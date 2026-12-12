@@ -488,7 +488,7 @@ func TestExpiry_AnUnservableValueBeneathHidesTheRoot(t *testing.T) {
 		t.Errorf("/metrics %q, want the expired 5 put back: nothing beneath serves the key", got)
 	}
 	m := MergeTenantWithRootDefaults(writeUndeliverableTree(t, files), "tx", []byte(files["t.yaml"]), fixedNow)
-	if got := strings.Join(offRows(&m.ThresholdConfig, "tx", "redis", expiryAt), "|"); got != "redis_connected_clients warning 5" {
+	if got := strings.Join(offRows(&m.display, "tx", "redis", expiryAt), "|"); got != "redis_connected_clients warning 5" {
 		t.Errorf("tenant-api %q, want the expired 5 /metrics serves", got)
 	}
 }
@@ -505,7 +505,7 @@ func TestExpiry_AReservedKeyIsNeverCut(t *testing.T) {
 		t.Errorf("/metrics: _severity_dedup = %+v (held %v), want disable", sv, ok)
 	}
 	m := MergeTenantWithRootDefaults(writeUndeliverableTree(t, files), "tx", []byte(body), fixedNow)
-	if sv, ok := m.Tenants["tx"]["_severity_dedup"]; !ok || sv.Default != "disable" {
+	if sv, ok := m.display.Tenants["tx"]["_severity_dedup"]; !ok || sv.Default != "disable" {
 		t.Errorf("tenant-api: _severity_dedup = %+v (held %v), want disable", sv, ok)
 	}
 }

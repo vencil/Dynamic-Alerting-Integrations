@@ -217,7 +217,7 @@ func TestMergeTenantPlatformLayerMatchesMetrics(t *testing.T) {
 
 			// A platform file cannot create a tenant: the merge holds exactly
 			// the tenants the body declares.
-			for tid := range byteMerge.Tenants {
+			for tid := range byteMerge.display.Tenants {
 				if tid != "tx" {
 					t.Errorf("merge created tenant %q the body does not declare", tid)
 				}
@@ -226,8 +226,8 @@ func TestMergeTenantPlatformLayerMatchesMetrics(t *testing.T) {
 			// reads metadata); the metadata readers merge the platform layer
 			// per key (#2370, metadata_layers.go). The oracle side is
 			// asserted too: /metrics does carry the platform entry's value.
-			if _, ok := byteMerge.Tenants["tx"]["_metadata"]; ok {
-				t.Errorf("platform _metadata was inherited into the tenant: %v", byteMerge.Tenants["tx"]["_metadata"])
+			if _, ok := byteMerge.display.Tenants["tx"]["_metadata"]; ok {
+				t.Errorf("platform _metadata was inherited into the tenant: %v", byteMerge.display.Tenants["tx"]["_metadata"])
 			}
 			if strings.Contains(tc.files["_platform.yaml"], "_metadata") {
 				metricsOwner := ""
@@ -377,8 +377,8 @@ func TestZeroRootPlatformIsAnEmptyRoot(t *testing.T) {
 		t.Errorf("zero root rows %v, empty root rows %v", a, b)
 	}
 	// #3832: no carrier ⇒ the built-in layer alone.
-	if !sameDefaults(got.Defaults, builtinLayer()) || len(got.Tenants["tx"]) != 1 {
-		t.Errorf("zero root merged to Defaults %v, Tenants %v", got.Defaults, got.Tenants)
+	if !sameDefaults(got.display.Defaults, builtinLayer()) || len(got.display.Tenants["tx"]) != 1 {
+		t.Errorf("zero root merged to Defaults %v, Tenants %v", got.display.Defaults, got.display.Tenants)
 	}
 	gv, wv := got.ValidateTenantKeys(), want.ValidateTenantKeys()
 	if strings.Join(gv.Errors, "|") != strings.Join(wv.Errors, "|") || strings.Join(gv.Notices, "|") != strings.Join(wv.Notices, "|") {
@@ -398,7 +398,7 @@ func TestMergeTenantPlatformLayerSeesAnEdit(t *testing.T) {
 	})
 	value := func() string {
 		m := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
-		return m.Tenants["tx"]["redis_memory"].Default
+		return m.display.Tenants["tx"]["redis_memory"].Default
 	}
 	if got := value(); got != "41" {
 		t.Fatalf("redis_memory = %q, want 41", got)
@@ -428,12 +428,12 @@ func TestMergeTenantPlatformLayerConcurrent(t *testing.T) {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
 				m := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
-				if m.Tenants["tx"]["redis_memory"].Default != "43" {
-					errs <- fmt.Sprintf("goroutine %d: redis_memory = %q", i, m.Tenants["tx"]["redis_memory"].Default)
+				if m.display.Tenants["tx"]["redis_memory"].Default != "43" {
+					errs <- fmt.Sprintf("goroutine %d: redis_memory = %q", i, m.display.Tenants["tx"]["redis_memory"].Default)
 					return
 				}
 				// Writing into this merge's maps must not reach the cache.
-				m.Tenants["tx"]["redis_memory"] = ScheduledValue{Default: fmt.Sprint(i)}
+				m.display.Tenants["tx"]["redis_memory"] = ScheduledValue{Default: fmt.Sprint(i)}
 				_ = m.ValidateTenantKeys()
 			}
 		}(i)

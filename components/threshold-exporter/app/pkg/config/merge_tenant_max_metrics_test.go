@@ -120,7 +120,7 @@ func TestMergeTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := EffectiveMaxMetricsPerTenant(byteMerge.MaxMetricsPerTenant); got != limit {
+			if got := EffectiveMaxMetricsPerTenant(byteMerge.display.MaxMetricsPerTenant); got != limit {
 				t.Errorf("merge's effective cap = %d, RootMaxMetricsPerTenant = %d", got, limit)
 			}
 		})

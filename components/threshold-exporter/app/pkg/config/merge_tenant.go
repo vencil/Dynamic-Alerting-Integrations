@@ -52,46 +52,43 @@ func CheckTenantRootKeys(yamlContent []byte) []string {
 // TenantMerge is the tenant-api merge core's result (#2208): the config GET
 // resolves, plus what it takes to validate only what the TENANT wrote.
 //
-// The embedded ThresholdConfig is the display merge — the root defaults
-// carrier's Defaults / OptionalOverrides / StateFilters, then per tenant the
-// root platform files' `tenants:` entries (the layer /metrics applies), then
-// the tenant body, key by key, and finally the profile the tenant elects,
-// filling in only the keys neither of those sets (#1385). ResolveAt on it
-// serves what /metrics serves for the tenant (see mergeTenantConfig).
+// It holds the display merge — the root defaults carrier's Defaults /
+// OptionalOverrides / StateFilters, then per tenant the root platform files'
+// `tenants:` entries (the layer /metrics applies), then the tenant body, key
+// by key, and finally the profile the tenant elects, filling in only the
+// keys neither of those sets (#1385). Resolving it serves what /metrics
+// serves for the tenant (see mergeTenantConfig).
 //
-// ⛔ ValidateTenantKeys IS SHADOWED ON PURPOSE. TenantMerge.ValidateTenantKeys
-// judges the tenant layer (root defaults + the body — exactly the merge the
-// write gate always judged) for Errors, and reports problems in a platform
-// file's entry, or in the part of an elected profile that reaches the
-// tenant, as Notices naming the file. Calling the EMBEDDED method
-// (m.ThresholdConfig.ValidateTenantKeys()) would judge the platform and
-// profile keys as if the tenant had written them — a write refused for a
-// key the tenant cannot fix in its own file. Every caller goes through the
-// TenantMerge one.
+// ⛔ The display merge is an unexported field, not an embedded
+// ThresholdConfig, so no ThresholdConfig method reaches a TenantMerge
+// caller. Every method TenantMerge has is written here on purpose, for one
+// of two reasons:
 //
-// ⛔ SO ARE THE THRESHOLD RESOLVE ENTRY POINTS (#2397). TenantMerge.Resolve /
-// ResolveAt / ResolveAtWithStats / ResolveAtWithKeys return exactly the embedded
-// methods' rows and stats, but write none of the resolver's ERROR/WARN lines
-// (cardinality truncation, unknown / invalid values, dangling `_critical`,
-// bad dimensional keys, bad time windows, rejected custom alerts) to the
-// process log: the merge runs per request, and a GET must not log the
-// tenant's resolver findings on every call. The lines are dropped, not
-// handed on: some of the same facts reach the caller as ValidateTenantKeys
-// Errors / notices (a dangling `_critical`, for one), but not all (a
-// non-numeric base value is not flagged there). /metrics resolves a
-// ThresholdConfig, not a TenantMerge, and keeps logging every line.
+//   - ValidateTenantKeys / ValidateTenantKeysByTenant judge the tenant layer
+//     (root defaults + the body — exactly the merge the write gate always
+//     judged) for Errors, and report problems in a platform file's entry, or
+//     in the part of an elected profile that reaches the tenant, as Notices
+//     naming the file. ThresholdConfig's own would judge the platform and
+//     profile keys as if the tenant had written them — a write refused for a
+//     key the tenant cannot fix in its own file.
+//   - The threshold resolve entry points (#2397) return exactly
+//     ThresholdConfig's rows and stats, but write none of the resolver's
+//     ERROR/WARN lines (cardinality truncation, unknown / invalid values,
+//     dangling `_critical`, bad dimensional keys, bad time windows, rejected
+//     custom alerts) to the process log: the merge runs per request, and a
+//     GET must not log the tenant's resolver findings on every call. The
+//     lines are dropped, not handed on: some of the same facts reach the
+//     caller as ValidateTenantKeys Errors / notices (a dangling `_critical`,
+//     for one), but not all (a non-numeric base value is not flagged there).
+//     /metrics resolves a ThresholdConfig, not a TenantMerge, and keeps
+//     logging every line.
 //
-// ⚠️ ONLY those four. The other promoted resolvers — ResolveStateFilters(At),
-// ResolveSilentModes(At), OperationalStatesAt, ResolveMaintenanceExpiries(At),
-// ResolveThresholdExpiries(At), ResolveSeverityDedup, ResolveMetadata,
-// ResolveRouting, ApplyProfiles — are NOT shadowed and still write the
-// exporter's WARNs when called on a TenantMerge. No tenant-api caller calls
-// them on one today (GET uses ResolveAt and ValidateTenantKeys); a caller
-// that starts to, per request, needs the same treatment first. (The list /
-// search paths read a plain *ThresholdConfig, not a TenantMerge, through
-// OperationalStatesAtLogf with a nil sink — #2467.)
+// The rest is SetKnownTenants. A caller that needs another resolver on a
+// TenantMerge adds a method here that resolves without the process log.
 type TenantMerge struct {
-	ThresholdConfig
+	// display is the display merge (see TenantMerge). Unexported so that no
+	// ThresholdConfig method is promoted onto TenantMerge.
+	display ThresholdConfig
 
 	// own is the tenant layer per tenant: the body's entry, read-only. The
 	// display maps are separate copies.
@@ -113,7 +110,7 @@ type TenantMerge struct {
 // platformNotices is the platform-side notices both ValidateTenantKeys and
 // ValidateTenantKeysByTenant open with.
 func (m *TenantMerge) platformNotices() []string {
-	n := m.defaultsKeyNotices()
+	n := m.display.defaultsKeyNotices()
 	if m.carrierNotice != "" {
 		n = append([]string{m.carrierNotice}, n...)
 	}
@@ -130,14 +127,14 @@ func (m *TenantMerge) ResolveAt(now time.Time) []ResolvedThreshold {
 // ResolveAtWithStats is ThresholdConfig.ResolveAtWithStats without the
 // resolver's log lines — see TenantMerge.
 func (m *TenantMerge) ResolveAtWithStats(now time.Time) ([]ResolvedThreshold, ResolveStats) {
-	return m.resolveAtWithStats(now, nil, nil, nil)
+	return m.display.resolveAtWithStats(now, nil, nil, nil)
 }
 
 // ResolveAtWithKeys is ThresholdConfig.ResolveAtWithKeys without the
 // resolver's log lines — see TenantMerge.
 func (m *TenantMerge) ResolveAtWithKeys(now time.Time) ([]KeyedThreshold, ResolveStats, error) {
 	var keyed []KeyedThreshold
-	rows, stats := m.resolveAtWithStats(now, &keyed, nil, nil)
+	rows, stats := m.display.resolveAtWithStats(now, &keyed, nil, nil)
 	if err := checkKeyed(rows, keyed); err != nil {
 		return nil, stats, err
 	}
@@ -212,15 +209,15 @@ func (m *TenantMerge) ValidateTenantKeys() KeyValidation {
 
 // ValidateTenantKeysByTenant is ValidateTenantKeys split by tenant: the
 // same messages, each under the tenant it is about (tenant-api tells a
-// reader only about the tenants it may read, #3039). Shadowed for the same
-// reason as ValidateTenantKeys: the promoted one would judge the platform and
-// profile keys as the tenant's.
+// reader only about the tenants it may read, #3039). TenantMerge's own for
+// the same reason as ValidateTenantKeys: ThresholdConfig's would judge the
+// platform and profile keys as the tenant's.
 func (m *TenantMerge) ValidateTenantKeysByTenant() KeyValidationByTenant {
 	out := KeyValidationByTenant{
 		Platform: KeyValidation{Notices: m.platformNotices()},
 		Tenants:  make(map[string]KeyValidation, len(m.own)),
 	}
-	canonDeclared := canonicalizeOptionalOverrides(m.OptionalOverrides)
+	canonDeclared := canonicalizeOptionalOverrides(m.display.OptionalOverrides)
 	for tid := range m.own {
 		v := m.ownLayerKeys(tid)
 		v.Notices = append(v.Notices, m.platformLayerNotices(tid)...)
@@ -233,7 +230,7 @@ func (m *TenantMerge) ValidateTenantKeysByTenant() KeyValidationByTenant {
 // ownLayerKeys is the key checks on tenant tid's own layer (m.own[tid]),
 // both ValidateTenantKeys and ValidateTenantKeysByTenant take.
 func (m *TenantMerge) ownLayerKeys(tid string) KeyValidation {
-	layer := m.tenantLayer(tid, m.own[tid])
+	layer := m.display.tenantLayer(tid, m.own[tid])
 	return layer.validateOverrideKeys()
 }
 
@@ -242,7 +239,7 @@ func (m *TenantMerge) ownLayerKeys(tid string) KeyValidation {
 func (m *TenantMerge) platformLayerNotices(tid string) []string {
 	var out []string
 	for _, sup := range m.platform[tid] {
-		layer := m.tenantLayer(tid, sup.keys)
+		layer := m.display.tenantLayer(tid, sup.keys)
 		// Whether any reader reads a key is the shared key verdict's: it
 		// reports a platform file's keys itself (ADR-038 decision 6).
 		pv := layer.validateOverrideKeys()
@@ -274,7 +271,7 @@ func (m *TenantMerge) platformLayerNotices(tid string) []string {
 // (#3267) a threshold value the row resolvers refuse
 // (`mysql_connection_usage_percent: abc`) — and nothing else.
 func (m *TenantMerge) profileLayerNotices() []string {
-	if len(m.Profiles) == 0 || len(m.own) == 0 {
+	if len(m.display.Profiles) == 0 || len(m.own) == 0 {
 		return nil
 	}
 	tenants := make([]string, 0, len(m.own))
@@ -282,7 +279,7 @@ func (m *TenantMerge) profileLayerNotices() []string {
 		tenants = append(tenants, tid)
 	}
 	sort.Strings(tenants)
-	canonDeclared := canonicalizeOptionalOverrides(m.OptionalOverrides)
+	canonDeclared := canonicalizeOptionalOverrides(m.display.OptionalOverrides)
 	var out []string
 	for _, tid := range tenants {
 		out = append(out, m.profileLayerNoticesFor(tid, canonDeclared)...)
@@ -291,7 +288,7 @@ func (m *TenantMerge) profileLayerNotices() []string {
 }
 
 // profileLayerNoticesFor is profileLayerNotices for one tenant; canonDeclared
-// is canonicalizeOptionalOverrides(m.OptionalOverrides).
+// is canonicalizeOptionalOverrides(m.display.OptionalOverrides).
 func (m *TenantMerge) profileLayerNoticesFor(tid string, canonDeclared map[string]struct{}) []string {
 	// The layer ApplyProfiles read: the tenant's own keys and what the
 	// platform files supply (never a key the tenant writes).
@@ -309,7 +306,7 @@ func (m *TenantMerge) profileLayerNoticesFor(tid string, canonDeclared map[strin
 		return nil
 	}
 	name := strings.TrimSpace(sv.Default)
-	profile, found := m.Profiles[name]
+	profile, found := m.display.Profiles[name]
 	if name == "" || !found {
 		return nil // unknown: the tenant layer's Error or a platform notice says so
 	}
@@ -331,7 +328,7 @@ func (m *TenantMerge) profileLayerNoticesFor(tid string, canonDeclared map[strin
 	for _, f := range m.profileFileOrder {
 		var msgs []string
 		if keys := byFile[f]; len(keys) > 0 {
-			pl := m.tenantLayer(tid, keys)
+			pl := m.display.tenantLayer(tid, keys)
 			// As platformLayerNotices: unread keys are the key verdict's.
 			pv := pl.validateOverrideKeys()
 			msgs = append(append(msgs, pv.Errors...), pv.Notices...)
@@ -721,7 +718,7 @@ func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge
 	}
 	out.profileFiles, out.profileFileOrder = root.mergeProfilesInto(merged.Profiles)
 
-	out.ThresholdConfig = merged
+	out.display = merged
 	return out
 }
 
@@ -1011,7 +1008,7 @@ func mergeTenantAt(root rootPlatform, tenantCfg ThresholdConfig, at time.Time) T
 		body := tenantCfg
 		body.Tenants, _ = filterBodies(tenantCfg.Tenants, keep)
 		m := mergeTenantConfig(root.filtered(keep), body)
-		m.applyProfiles(nil)
+		m.display.applyProfiles(nil)
 		return m
 	}
 	timed := expiryScan{at: at}
@@ -1020,9 +1017,9 @@ func mergeTenantAt(root rootPlatform, tenantCfg ThresholdConfig, at time.Time) T
 	if timed.any {
 		full = run(func(ScheduledValue) bool { return true })
 		untimed := run(keepUntimed)
-		decideExpiry(at, &full.ThresholdConfig, &now.ThresholdConfig, &untimed.ThresholdConfig, timed.last, timed.next)
+		decideExpiry(at, &full.display, &now.display, &untimed.display, timed.last, timed.next)
 	} else {
-		now.expiry = &expiryState{} // nothing time-boxed
+		now.display.expiry = &expiryState{} // nothing time-boxed
 	}
 	now.own = full.own
 	return now

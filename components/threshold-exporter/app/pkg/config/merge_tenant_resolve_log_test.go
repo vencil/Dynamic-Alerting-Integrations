@@ -90,18 +90,18 @@ func TestTenantMergeResolveWritesNoLog(t *testing.T) {
 			if buf.Len() != 0 {
 				t.Fatalf("%s GET %d: TenantMerge resolve wrote to the global log:\n%s", id, i+1, buf.String())
 			}
-			// The same answer the embedded (logging) resolve gives at the same
+			// The same answer the display merge's own (logging) resolve gives at the same
 			// instant: rows compared whole, in a canonical order (the resolver's
 			// order within a segment follows map iteration).
-			loudRows, loudStats := m.ThresholdConfig.ResolveAtWithStats(platformMergeNow)
+			loudRows, loudStats := m.display.ResolveAtWithStats(platformMergeNow)
 			if !reflect.DeepEqual(sortedRows(rows), sortedRows(loudRows)) {
-				t.Fatalf("%s: quiet rows differ from the embedded resolve's:\n%+v\nvs\n%+v", id, rows, loudRows)
+				t.Fatalf("%s: quiet rows differ from the display merge's resolve:\n%+v\nvs\n%+v", id, rows, loudRows)
 			}
 			if !reflect.DeepEqual(stats, loudStats) {
-				t.Fatalf("%s: quiet stats differ from the embedded resolve's: %+v vs %+v", id, stats, loudStats)
+				t.Fatalf("%s: quiet stats differ from the display merge's resolve: %+v vs %+v", id, stats, loudStats)
 			}
 			if buf.Len() == 0 {
-				t.Fatalf("%s precondition: the embedded resolve wrote nothing, so this tree trips no log line", id)
+				t.Fatalf("%s precondition: the display merge's resolve wrote nothing, so this tree trips no log line", id)
 			}
 			buf.Reset()
 		}

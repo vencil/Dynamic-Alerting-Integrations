@@ -250,7 +250,7 @@ func TestMergeTenantWithRootDefaults_BuiltinLayer(t *testing.T) {
 			}
 			m := MergeTenantWithRootDefaults(dir, "t1", tenant, fixedNow)
 			for k, v := range builtinDefaults {
-				got, ok := m.Defaults[k]
+				got, ok := m.display.Defaults[k]
 				switch {
 				case !tc.builtin && ok:
 					t.Errorf("%s = %v laid over a root that cannot be read", k, got)

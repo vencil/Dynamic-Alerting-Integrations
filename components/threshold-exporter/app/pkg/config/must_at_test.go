@@ -119,7 +119,7 @@ func TestNonZeroInstantDoesNotPanic(t *testing.T) {
 	if _, _, err := LoadDirAt(dir, nil, fixedNow); err != nil {
 		t.Fatal(err)
 	}
-	if m := MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx: {}\n"), fixedNow); m.Tenants == nil {
+	if m := MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx: {}\n"), fixedNow); m.display.Tenants == nil {
 		t.Fatal("merge with an instant returned no tenants")
 	}
 	prior, err := ScanDirTree(dir, nil, nil, discardLogger)

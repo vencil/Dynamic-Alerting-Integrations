@@ -37,7 +37,7 @@ func TestMergeTenantReadsTheSelectedRootCarrier(t *testing.T) {
 			}
 		}
 		merged := MergeTenantWithRootDefaults(dir, "t-m", body, fixedNow)
-		if got := merged.Defaults["cpu_pct"]; got != tc.want {
+		if got := merged.display.Defaults["cpu_pct"]; got != tc.want {
 			t.Errorf("%s: Defaults[cpu_pct] = %v, want %v", tc.name, got, tc.want)
 		}
 		if errs := merged.ValidateTenantKeys().Errors; len(errs) != 0 {

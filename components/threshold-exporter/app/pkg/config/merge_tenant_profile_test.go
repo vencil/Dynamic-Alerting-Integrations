@@ -312,14 +312,14 @@ func TestMergeTenantProfileExpansionDoesNotReachTheCache(t *testing.T) {
 		"_platform.yaml": "tenants:\n  tx:\n    redis_memory: \"61\"\n",
 	})
 	a := MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx:\n    _profile: strict\n"), fixedNow)
-	a.Profiles["strict"]["redis_memory"] = ScheduledValue{Default: "1"}
-	a.Tenants["tx"]["pg_connections"] = ScheduledValue{Default: "2"}
+	a.display.Profiles["strict"]["redis_memory"] = ScheduledValue{Default: "1"}
+	a.display.Tenants["tx"]["pg_connections"] = ScheduledValue{Default: "2"}
 	b := MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx: {}\n"), fixedNow)
-	if _, ok := b.Profiles["strict"]["redis_memory"]; ok {
-		t.Errorf("a write into one merge's profile reached the next: %v", b.Profiles["strict"])
+	if _, ok := b.display.Profiles["strict"]["redis_memory"]; ok {
+		t.Errorf("a write into one merge's profile reached the next: %v", b.display.Profiles["strict"])
 	}
-	if _, ok := b.Tenants["tx"]["pg_connections"]; ok || b.Tenants["tx"]["redis_memory"].Default != "61" {
-		t.Errorf("tenant map shared across merges: %v", b.Tenants["tx"])
+	if _, ok := b.display.Tenants["tx"]["pg_connections"]; ok || b.display.Tenants["tx"]["redis_memory"].Default != "61" {
+		t.Errorf("tenant map shared across merges: %v", b.display.Tenants["tx"])
 	}
 }
 

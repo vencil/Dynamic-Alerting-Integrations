@@ -63,11 +63,11 @@ func benchPlatformMerge(b *testing.B, entries int, uncached bool) {
 		}
 		// #3832: the root's 100 plus the built-in layer's — its table of
 		// values and its off table (#4163).
-		if want := 100 + len(builtinDefaults) + len(builtinOffKeys); len(m.Defaults) != want {
-			b.Fatalf("Defaults = %d keys, want %d", len(m.Defaults), want)
+		if want := 100 + len(builtinDefaults) + len(builtinOffKeys); len(m.display.Defaults) != want {
+			b.Fatalf("Defaults = %d keys, want %d", len(m.display.Defaults), want)
 		}
-		if entries > 1 && m.Tenants["tenant-001"]["metric_002"].Default != want {
-			b.Fatalf("platform layer not applied: %+v", m.Tenants["tenant-001"])
+		if entries > 1 && m.display.Tenants["tenant-001"]["metric_002"].Default != want {
+			b.Fatalf("platform layer not applied: %+v", m.display.Tenants["tenant-001"])
 		}
 	}
 }

@@ -37,7 +37,7 @@ func TestMergeTenantOverRootPlatform_UndeclaredTenantGetsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := MergeTenantOverRootPlatform(root, "tx", []byte(body), fixedNow)
-			if got, ok := m.Tenants["tx"]; ok {
+			if got, ok := m.display.Tenants["tx"]; ok {
 				t.Fatalf("tx is not declared by the body, yet the merge holds it: %v", got)
 			}
 			if got, ok := m.own["tx"]; ok {
@@ -70,8 +70,8 @@ func TestMergeTenantEntryPoints_AgreeOnAnUndeclaredTenant(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: decode: %v", name, err)
 		}
-		_, inBytes := MergeTenantWithRootDefaults(dir, "tx", []byte(body), fixedNow).Tenants["tx"]
-		_, inParsed := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow).Tenants["tx"]
+		_, inBytes := MergeTenantWithRootDefaults(dir, "tx", []byte(body), fixedNow).display.Tenants["tx"]
+		_, inParsed := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow).display.Tenants["tx"]
 		if inBytes || inParsed {
 			t.Errorf("%s: byte entry point holds tx %v, parsed %v; want neither", name, inBytes, inParsed)
 		}
@@ -83,7 +83,7 @@ func TestMergeTenantOverRootPlatform_DeclaredTenantStillMergedAndJudged(t *testi
 	t.Parallel()
 	var root RootPlatform
 	m := MergeTenantOverRootPlatform(root, "tx", []byte("tenants:\n  tx:\n    container_cpu: \"70\"\n    mysql_connections: abc\n"), fixedNow)
-	if got := m.Tenants["tx"]["container_cpu"].Default; got != "70" {
+	if got := m.display.Tenants["tx"]["container_cpu"].Default; got != "70" {
 		t.Fatalf("container_cpu = %q, want 70", got)
 	}
 	n := 0

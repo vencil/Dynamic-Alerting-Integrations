@@ -129,7 +129,7 @@ func TestSpellingFold_AnExpiredCanonicalLineGivesWayToTheOtherSpelling(t *testin
 	}
 	// The tenant-api merge reads the wall clock — past the June expires:.
 	m := MergeTenantWithRootDefaults(writeUndeliverableTree(t, files), "tx", []byte(files["t.yaml"]), fixedNow)
-	if got := threadsRows(&m.ThresholdConfig); got != "mysql_threads_running warning 7" {
+	if got := threadsRows(&m.display); got != "mysql_threads_running warning 7" {
 		t.Errorf("tenant-api after expires: %q, want /metrics' 7", got)
 	}
 }
