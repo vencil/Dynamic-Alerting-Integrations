@@ -439,7 +439,7 @@ _USAGE_EXAMPLES = (
     "da-tools check-alert MariaDBHighConnections db-a --prometheus http://prometheus:9090",
     "da-tools baseline --tenant db-a --prometheus http://prometheus:9090",
     "da-tools validate --mapping .migration/mapping/<tenant>.yaml --prometheus http://prometheus:9090",
-    "da-tools migrate legacy-rules.yml --dry-run --triage",
+    "da-tools migrate legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run",
     "da-tools scaffold --tenant db-c --db mariadb,redis --non-interactive",
     "da-tools lint /path/to/custom-rules/ --ci",
     "da-tools onboard --alertmanager-config alertmanager.yaml --tenant-label organization",
@@ -634,8 +634,15 @@ def _print_version(tools_dir=None):
     tools_dir = tools_dir or TOOLS_DIR
     version_file = os.path.join(tools_dir, "VERSION")
     if os.path.isfile(version_file):
-        with open(version_file, encoding="utf-8") as f:
-            text = f"da-tools {f.read().strip()}"
+        # A VERSION that is there but cannot be read (permissions, not UTF-8)
+        # is the dispatcher not doing its job: EXIT_CALLER_ERROR with one
+        # line, as for an unknown command — it was a traceback at rc 1.
+        try:
+            with open(version_file, encoding="utf-8") as f:
+                text = f"da-tools {f.read().strip()}"
+        except (OSError, UnicodeDecodeError) as exc:
+            _exit_caller_error(_t(f"錯誤: 無法讀取 {version_file}: {exc}",
+                                  f"Error: cannot read {version_file}: {exc}"))
     else:
         text = "da-tools (dev)"
     try:

@@ -872,3 +872,75 @@ class TestAllTimestampsNonFinite:
         with patch("_lib_prometheus.http_get_json", return_value=(body, None)):
             got = cf.query_cardinality_range("http://prom:9090", non_finite_dropped=dropped)
         assert (got, dropped) == ({}, {"db-x": 2})
+
+
+# ═══════════════════════════════════════════════════════════════════
+# 重構 W2：查的是平台真的產出的指標；時間一律帶時區的 UTC
+# ═══════════════════════════════════════════════════════════════════
+
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+
+class TestQueriesARealExporterMetric:
+    """以前查 ``tenant_threshold_.*``——平台裡沒有任何東西產出這個名字，
+    於是對真的 Prometheus 永遠是「沒有基數資料」。per-tenant 上限
+    （max_metrics_per_tenant）截斷的是 user_threshold 列，所以數的是它。"""
+
+    def _sent_query(self):
+        from urllib.parse import parse_qs, urlsplit
+        body = {"status": "success", "data": {"resultType": "matrix", "result": []}}
+        with patch("_lib_prometheus.http_get_json", return_value=(body, None)) as m:
+            cf.query_cardinality_range("http://prom:9090")
+        url = m.call_args[0][0]
+        return parse_qs(urlsplit(url).query)["query"][0]
+
+    def test_the_query_counts_user_threshold_by_tenant(self):
+        q = self._sent_query()
+        assert "tenant_threshold" not in q, q
+        assert q == "count by (tenant)(user_threshold)", q
+
+    def test_the_metric_name_is_one_the_exporter_emits(self):
+        """名字對到 exporter 原始碼裡的那個字面值，不是又一個憑空的名字。"""
+        src = os.path.join(_REPO_ROOT, "components", "threshold-exporter", "app",
+                           "internal", "thresholdmetric", "thresholdmetric.go")
+        with open(src, encoding="utf-8") as fh:
+            assert '"user_threshold"' in fh.read()
+        assert "user_threshold" in self._sent_query()
+
+    def test_the_no_data_hint_names_the_real_metric(self, capsys):
+        body = {"status": "success", "data": {"resultType": "matrix", "result": []}}
+        with patch("_lib_prometheus.http_get_json", return_value=(body, None)):
+            emit_result(cf.main(["--prometheus", "http://prom:9090"]))
+        err = capsys.readouterr().err
+        assert "tenant_threshold" not in err and "user_threshold" in err, err
+
+
+class TestTimesAreUtc:
+    """以前 generated_at／predicted_date 用本機時區且不標時區（naive）。"""
+
+    @pytest.fixture
+    def far_east_tz(self, monkeypatch):
+        if not hasattr(time, "tzset"):
+            pytest.skip("time.tzset unavailable")
+        monkeypatch.setenv("TZ", "Etc/GMT-14")   # UTC+14
+        time.tzset()
+        yield
+        monkeypatch.undo()
+        time.tzset()
+
+    def test_generated_at_is_timezone_aware_utc(self, far_east_tz):
+        from datetime import datetime, timedelta
+        stamp = cf.generate_forecast({}).generated_at
+        dt = datetime.fromisoformat(stamp)
+        assert dt.utcoffset() == timedelta(0), stamp
+
+    def test_predicted_date_is_the_utc_date(self, far_east_tz):
+        # now = 2026-01-01T12:00:00Z；300→400、每天 +10 → 10 天後觸頂，即
+        # 2026-01-11T12:00Z：UTC 日期 01-11，UTC+14 的本機日期卻是 01-12。
+        now = 1767225600.0 + 12 * 3600
+        day = cf.SECONDS_PER_DAY
+        ts = [(now - 10 * day + i * day, 300.0 + i * 10.0) for i in range(11)]
+        with patch.object(cf.time, "time", return_value=now):
+            f = cf.analyze_tenant("t-alpha", ts, limit=500, warn_days=7)
+        assert f.days_to_limit == 10.0, f
+        assert f.predicted_date == "2026-01-11", f.predicted_date

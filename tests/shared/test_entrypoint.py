@@ -889,3 +889,49 @@ def test_dispatcher_keeps_rc_2_when_stderr_reader_is_gone(tmp_path, path, unbuff
     rc = _dispatch_with_reader_gone(entry, argv, unbuffered=unbuffered,
                                     stdout_gone=stdout_gone)
     assert rc == entrypoint.EXIT_CALLER_ERROR, rc
+
+
+
+# ── 重構 W2：--version 讀不到 VERSION 是 rc 2；說明裡的範例要能被解析 ──
+class TestVersionUnreadable:
+    def test_an_unreadable_version_file_is_rc2_not_a_crash(self, capsys, tmp_path):
+        """以前 VERSION 在但讀不了（非 UTF-8、權限）時 traceback、rc 1。"""
+        (tmp_path / "VERSION").write_bytes(b"\xff\xfe")
+        with pytest.raises(SystemExit) as exc_info:
+            entrypoint._print_version(str(tmp_path))
+        assert exc_info.value.code == entrypoint.EXIT_CALLER_ERROR == 2
+        err = capsys.readouterr().err
+        assert "VERSION" in err and "Traceback" not in err, err
+
+
+class TestUsageExamplesParse:
+    """`_USAGE_EXAMPLES` 的 migrate 範例以前是 `--dry-run --triage`：`--triage`
+    不存在、`--tenant`／`--owner`／`--expiry` 都缺，照抄就是 argparse rc 2。"""
+
+    def test_the_migrate_example_is_accepted_by_migrate_rule_argparse(self, monkeypatch, tmp_path):
+        import shlex
+        tools_ops = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops")
+        monkeypatch.syspath_prepend(tools_ops)
+        import migrate_rule
+
+        [example] = [e for e in entrypoint._USAGE_EXAMPLES
+                     if shlex.split(e)[1] == "migrate"]
+        argv = shlex.split(example)[2:]
+        # The example names its input file; give it one so argparse's
+        # declared-input check reads a real file.
+        (tmp_path / argv[0]).write_text("groups: []\n", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+
+        class Parsed(Exception):
+            pass
+
+        real = _lib_exitcodes.ToolArgumentParser.parse_args
+
+        def stop_after_parse(self, *a, **k):
+            raise Parsed(real(self, *a, **k))
+        monkeypatch.setattr(_lib_exitcodes.ToolArgumentParser, "parse_args", stop_after_parse)
+        monkeypatch.setattr(sys, "argv", ["migrate_rule.py", *argv])
+        with pytest.raises(Parsed) as got:
+            migrate_rule.main()
+        ns = got.value.args[0]
+        assert ns.tenant and ns.owner and ns.expiry and ns.dry_run, ns

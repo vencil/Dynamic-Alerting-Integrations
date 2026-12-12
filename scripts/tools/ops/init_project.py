@@ -3444,23 +3444,33 @@ def _prompt_multi(prompt_text: str, choices: list[str], defaults: Optional[list[
     else:
         hint = ""
 
-    raw = _ask(f"\nEnter numbers or names, comma-separated{hint}\n> ").strip()
-    if not raw and defaults:
-        return defaults
-
-    selected = []
-    for token in raw.split(','):
-        token = token.strip()
-        if token in choices:
-            selected.append(token)
-        else:
-            try:
-                num = int(token)
-                if 1 <= num <= len(choices):
-                    selected.append(choices[num - 1])
-            except ValueError:
-                pass
-    return selected or (defaults or [])
+    # An entry that is neither a choice nor its number is named and the
+    # question asked again: it used to be dropped without a word (and an
+    # answer of typos only fell back to the defaults). A choice given twice
+    # is kept once, where it first appears.
+    while True:
+        raw = _ask(f"\nEnter numbers or names, comma-separated{hint}\n> ").strip()
+        if not raw:
+            return list(defaults or [])
+        selected, unknown = [], []
+        for token in (t.strip() for t in raw.split(',')):
+            if not token:
+                continue
+            if token in choices:
+                pick = token
+            elif token.isdigit() and 1 <= int(token) <= len(choices):
+                pick = choices[int(token) - 1]
+            else:
+                unknown.append(token)
+                continue
+            if pick not in selected:
+                selected.append(pick)
+        if unknown:
+            print(("  無法辨識: " if is_zh else "  Not a choice: ") + ", ".join(unknown)
+                  + ("，請重新輸入。" if is_zh else "; try again."))
+            continue
+        if selected:
+            return selected
 
 
 def _prompt_text(prompt_text: str, default: str = '') -> str:

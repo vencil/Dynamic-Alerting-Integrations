@@ -308,7 +308,9 @@ def prompt_multi(question: str, options: list[tuple[str, str]]) -> list[str]:
         try:
             indices = [int(x.strip()) for x in raw.split(",")]
             if all(1 <= i <= len(options) for i in indices):
-                return [options[i - 1][0] for i in indices]
+                # dict.fromkeys: a number given twice is one pick, in the
+                # order first given (it used to be returned twice).
+                return list(dict.fromkeys(options[i - 1][0] for i in indices))
         except ValueError:
             pass
         print("  無效選擇，請重試。")

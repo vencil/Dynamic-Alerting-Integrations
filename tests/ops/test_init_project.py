@@ -6011,3 +6011,39 @@ class TestDuplicateKeyIsNamed:
         assert ip._read_ownership(str(out)).state == ip._OWN_LEDGER
         for rel in listed:
             assert (out / rel).exists(), rel
+
+
+
+# ── 重構 W2：互動多選不吞打錯的項目、不重複 ───────────────────────────
+class TestPromptMultiRejectsTyposAndDedupes:
+    """以前 `_prompt_multi` 把認不得的項目靜默丟掉（全打錯就回預設值），
+    重複的項目照收。"""
+
+    def _run(self, monkeypatch, answers, defaults=None):
+        it = iter(answers)
+        asked = []
+
+        def ask(prompt):
+            asked.append(prompt)
+            return next(it)
+        monkeypatch.setattr(ip, "_ask", ask)
+        got = ip._prompt_multi("pick", ["mariadb", "redis", "kafka"], defaults)
+        return got, asked
+
+    def test_an_unknown_entry_is_named_and_asked_again(self, monkeypatch, capsys):
+        got, asked = self._run(monkeypatch, ["mariadb,rediss", "mariadb,redis"])
+        assert got == ["mariadb", "redis"]
+        assert len(asked) == 2
+        assert "rediss" in capsys.readouterr().out
+
+    def test_all_typos_do_not_fall_back_to_the_defaults(self, monkeypatch):
+        got, asked = self._run(monkeypatch, ["mariadbb", "9", "kafka"], defaults=["mariadb"])
+        assert got == ["kafka"] and len(asked) == 3
+
+    def test_duplicates_are_dropped_keeping_the_first_order(self, monkeypatch):
+        got, _ = self._run(monkeypatch, ["redis,1,mariadb,2"])
+        assert got == ["redis", "mariadb"]
+
+    def test_empty_answer_still_takes_the_defaults(self, monkeypatch):
+        got, _ = self._run(monkeypatch, [""], defaults=["mariadb"])
+        assert got == ["mariadb"]

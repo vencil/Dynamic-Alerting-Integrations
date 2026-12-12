@@ -136,3 +136,17 @@ def test_an_answer_that_is_not_one_is_rc2_not_inactive(monkeypatch, capsys, payl
     out = capsys.readouterr()
     assert out.out == ""
     assert defect in out.err, out.err
+
+
+# ── 重構 W2：tenant 比對是整個 label 值相等，不是子字串 ─────────────────
+@pytest.mark.parametrize("labels", [
+    {"alertname": "HighCPU", "tenant": "tenant-10"},       # 前綴相同的另一個租戶
+    {"alertname": "HighCPU", "instance": "tenant-1:9104"},  # instance 只是含它
+    {"alertname": "HighCPU", "job": "tenant-1-exporter"},   # 別的 label 含它
+], ids=["sibling-tenant", "instance-contains", "other-label-contains"])
+def test_a_label_that_merely_contains_the_tenant_does_not_match(monkeypatch, capsys, labels):
+    """以前多一個 ``tenant in str(labels)``：``tenant-1`` 會吃到 ``tenant-10``
+    的告警，回報 firing。"""
+    _stub_http(monkeypatch, {"data": {"alerts": [{"labels": labels, "state": "firing"}]}})
+    assert emit_result(ca.check_alert("HighCPU", "tenant-1", "http://localhost:9090")) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "inactive"
