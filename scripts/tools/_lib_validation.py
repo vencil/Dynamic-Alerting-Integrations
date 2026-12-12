@@ -1091,7 +1091,6 @@ CREDENTIAL_PLAINTEXT_SITES: tuple[CredentialPlaintextSite, ...] = (
 NEEDS_REFERENCE = "needs_reference"        # write a Secret reference instead
 URL_USERINFO = "userinfo"                  # a URL carrying user[:password]@
 PROXY_CREDENTIAL = "proxy_credential"      # a proxy credential the tenant may not write
-PLAINTEXT_CATEGORIES = (NEEDS_REFERENCE, URL_USERINFO, PROXY_CREDENTIAL)
 
 
 class PlaintextFinding(NamedTuple):
@@ -1230,37 +1229,6 @@ def credential_shape_problems(receiver: Any, rtype: Optional[str] = None) -> lis
 
     for site in sites:
         walk(receiver, site, ())
-    return list(dict.fromkeys(found))
-
-
-def value_paths_to_mask(receiver: Any, rtype: Optional[str] = None) -> list[RefPath]:
-    """The concrete path of every written-out scalar *receiver* holds on or
-    below a credential site of either table (reference or not, allowed or
-    not) — what a tool masks before it shows a receiver's text. A reference
-    is not written out; its key names nothing secret, so it is not listed."""
-    if rtype is None:
-        rtype = receiver.get("type") if isinstance(receiver, dict) else None
-    if not isinstance(receiver, dict) or not isinstance(rtype, str):
-        return []
-    found: list[RefPath] = []
-
-    def scalars(value: Any, here: RefPath) -> None:
-        if is_secret_ref(value):
-            return
-        if isinstance(value, dict):
-            for k, v in value.items():
-                scalars(v, here + (k,))
-        elif isinstance(value, list):
-            for i, v in enumerate(value):
-                scalars(v, here + (i,))
-        elif _written_out(value):
-            found.append(here)
-
-    sites = ([s.path for s in CREDENTIAL_REF_SITES if s.rtype == rtype]
-             + [s.path for s in CREDENTIAL_PLAINTEXT_SITES if s.rtype == rtype])
-    for site in sites:
-        for path, value in _walk_present(receiver, site, ()):
-            scalars(value, path)
     return list(dict.fromkeys(found))
 
 

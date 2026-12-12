@@ -70,10 +70,7 @@ from _lib_tenant_values import (  # noqa: E402
     print_load_error,
 )
 
-try:
-    import yaml  # output only (--format yaml): never a conf.d read
-except ImportError:
-    yaml = None
+import yaml  # noqa: E402  (output only, --format yaml: never a conf.d read)
 
 # #1549: the reason a tenant of a refused tree has no merged_hash. Fixed
 # words that name no file: the cause, with da-guard's own lines, is on stderr.
@@ -641,12 +638,7 @@ def main() -> "int | Report":
     warn_not_read(scanner)
 
     def _as_yaml() -> bool:
-        if args.format == "yaml":
-            if yaml:
-                return True
-            print("⚠️  PyYAML not installed — falling back to JSON output "
-                  "(pip install pyyaml)", file=sys.stderr)
-        return False
+        return args.format == "yaml"
 
     def _text(data: Any) -> str:
         """The document as -o writes it (#4206: JSON from the one encoder)."""

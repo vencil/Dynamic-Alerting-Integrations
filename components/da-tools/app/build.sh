@@ -255,9 +255,9 @@ TOOL_FILES=(
     # #3107 — the one atomic writer (moved from dx/): _lib_output.write_repo_artifact
     # is its entry point; state-reconcile rewrites its manifest atomically.
     _lib_atomic_write.py
-    # v2.10.0 (da-tools ROI r5) — minimal CRD YAML serializer shared by
-    # ops/operator_generate.py + ops/migrate_to_operator.py (write_yaml_crd
-    # + _dict_to_yaml). Writes through _lib_output's operator entry (above).
+    # v2.10.0 (da-tools ROI r5) — CRD YAML writer shared by
+    # ops/operator_generate.py + ops/migrate_to_operator.py (write_yaml_crd).
+    # Writes through _lib_output's operator entry (above).
     _lib_yaml.py
     # v2.8.0 PR-2 — shared dispatcher for the Go-binary
     # subcommands (guard / parser). Imported by their

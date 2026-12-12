@@ -1503,11 +1503,6 @@ def _configmap_value_is_rule_file(text: "str | bytes", crdecode_binary: str | No
     return rf.problem is None and _documents_declare_rule_groups(rf.documents)
 
 
-#: ``(manifest, kind, key, text | None, problem | None, metadata.name | None,
-#: object number)``
-_Keyed = "tuple[str, str, str, str | None, str | None, str | None, int]"
-
-
 #: The kinds whose documents deliver rule files to Prometheus.
 RULE_FILE_KINDS = ("ConfigMap", "PrometheusRule")
 

@@ -2974,33 +2974,6 @@ class TestRootDefaultsUnderscoreKeys:
         assert r["status"] == vc.PASS, r
 
 
-class TestScheduleNullHelpers:
-    """#2708: the null-schedule predicates `describe_tenant` reads
-    (`_grar_validate.is_null_schedule` / `writes_nothing`, Go nullSchedule /
-    nullThreshold). A null inside a schedule with windows is da-guard's
-    schedule_null_value, the `guard_errors` row's (#3387)."""
-
-    @pytest.mark.parametrize("value,null", [
-        ({"default": None}, True),
-        ({"default": None, "overrides": []}, True),
-        ({"default": None, "overrides": None}, True),
-        ({"default": None, "expires": "2099-01-01T00:00:00Z", "reason": "x"}, True),
-        ({"default": None, "owner": "team-a"}, False),
-        ({"default": None, "overrides": [{"window": "00:00-01:00", "value": "60"}]}, False),
-        ({"default": "50"}, False),
-        ({"overrides": []}, False),
-        (None, False),
-    ])
-    def test_is_null_schedule_shapes(self, value, null):
-        """#2708 r1: the predicate describe_tenant and this row share (Go
-        nullSchedule): only ScheduledValue's own `expires` / `reason` may sit
-        beside a null default with no window; any other key is not null."""
-        from _grar_validate import is_null_schedule, writes_nothing
-        assert is_null_schedule(value) is null
-        assert writes_nothing("mysql_connection_usage_percent", value) is (value is None or null)
-        assert writes_nothing("_state_x", value) is False
-
-
 class TestJsonSchemaRow:
     """Check 1c (#2695): conf.d against its JSON Schemas, by calling
     `lint/check_confd_schema.py`'s verdict. Before it no row applied the

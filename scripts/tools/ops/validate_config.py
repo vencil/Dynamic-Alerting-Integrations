@@ -198,7 +198,7 @@ import sys
 import yaml
 
 from _lib_python import (  # noqa: E402
-    load_yaml_file, DOCS_SITE_BASE,
+    DOCS_SITE_BASE,
 )
 # #1577 / #2114: tenant declarations are scanned by
 # `_lib_confd.tenant_declarations` since #2315. `check_profiles` reads

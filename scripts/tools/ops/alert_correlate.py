@@ -44,7 +44,6 @@ import _lib_input  # noqa: E402  (#3445: --input is read by the lib)
 # ---------------------------------------------------------------------------
 DEFAULT_WINDOW_SECS = 300  # 5 minutes
 MIN_CORRELATION_SCORE = 0.3
-ISO_FORMAT = "%Y-%m-%dT%H:%M:%S"
 
 _HELP = {
     "zh": {

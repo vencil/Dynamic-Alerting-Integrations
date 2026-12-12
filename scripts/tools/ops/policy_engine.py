@@ -68,37 +68,19 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-
-# ---------------------------------------------------------------------------
-# Repo-layout import compatibility: the repo subdir layout needs the
-# parent dir. Shipped unmodified; in the flat image it points at /opt,
-# which is harmless (#2313).
-# ---------------------------------------------------------------------------
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-try:
-    from _lib_python import (
-        YamlFileError,
-        detect_cli_lang,
-        parse_duration_seconds,
-        safe_label,
-    )
-except ImportError:
-    from scripts.tools._lib_python import (  # type: ignore[no-redef]
-        YamlFileError,
-        detect_cli_lang,
-        parse_duration_seconds,
-        safe_label,
-    )
+from _lib_python import (  # noqa: E402
+    YamlFileError,
+    detect_cli_lang,
+    parse_duration_seconds,
+    safe_label,
+)
 # ADR-036 step 4 (#2906): every policy file is read by `da-guard parse-tree`
 # (yaml.v3), as the tenants the rules compare with are read by Go — a conf.d
 # file (`_defaults.yaml`'s `_policies`) from the tree's one document, as the
 # route generator this tool asks for `_routing` reads it; a standalone policy
 # file (`--policy`, validate-config's `--policy-dsl`) in parse-tree's file
 # mode, in no tree. A key written twice is a file parse-tree cannot read.
-try:
-    from _lib_io import load_confd_file
-except ImportError:
-    from scripts.tools._lib_io import load_confd_file  # type: ignore[no-redef]
+from _lib_io import load_confd_file  # noqa: E402
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 import _lib_parse_tree  # noqa: E402
