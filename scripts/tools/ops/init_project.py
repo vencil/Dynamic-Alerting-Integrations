@@ -209,7 +209,7 @@ def _h(key: str) -> str:
 # stage is a GitLab `script:` block, which the runner executes through a shell
 # inside this image, so it needs a shell and `kubectl` — and nothing else:
 # the overlay is built with `kubectl kustomize` (kubectl embeds kustomize;
-# 1.37.1 through 1.37.3 ship kustomize v5.8.1), not with a standalone
+# 1.37.1 through 1.37.4 ship kustomize v5.8.1), not with a standalone
 # `kustomize` binary.
 # `alpine/kubectl` is that and only that (busybox + kubectl). It replaced
 # `alpine/k8s`, same publisher, whose fixable HIGH/CRITICAL findings (32 on
@@ -227,6 +227,9 @@ def _h(key: str) -> str:
 # HELM_VERSION (alpine/helm 4.3.2: 7, same date and flags).
 # Re-measured 2026-12-10 (same flags, trivy 0.74.0): alpine/helm 4.3.2 7 ->
 # 4.3.3 0, which is why HELM_VERSION moved to 4.3.3.
+# Re-measured 2026-12-12 (same flags, trivy 0.74.0, linux/amd64 and
+# linux/arm64): alpine/kubectl 1.37.3 3 -> 1.37.4 0 on both platforms, which
+# is why this default moved to 1.37.4.
 # ⛔ Two images were rejected on measurement, not on preference:
 #   * `bitnami/kubectl` is no longer pinnable at all — Broadcom moved the
 #     versioned catalog behind a subscription and deleted the free version tags
@@ -241,7 +244,7 @@ def _h(key: str) -> str:
 # at 1.34.2, so staying on an older minor would mean an unpatched image. A
 # customer whose control plane sits further back overrides DA_KUBECTL_IMAGE
 # (e.g. alpine/kubectl:1.36.4 covers 1.35–1.37).
-GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.3'
+GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.4'
 
 # ⛔ The MAJOR is a decision, pinned by `test_helm_image_stays_on_its_major_line`,
 # because a comment alone did not stop this: `alpine/helm:latest` once walked
