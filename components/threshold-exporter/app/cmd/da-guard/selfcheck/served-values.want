@@ -42,6 +42,8 @@
         "db2_tablespace_used_percent": 80,
         "es_disk_usage_percent": 85,
         "es_heap_usage_percent": 85,
+        "kafka_under_replicated_partitions": 0,
+        "mongodb_replication_lag": 10,
         "mysql_connection_usage_percent": 70,
         "mysql_replication_lag": 30,
         "oracle_process_usage_percent": 85,
@@ -59,6 +61,8 @@
         "db2_tablespace_used_percent": "warning",
         "es_disk_usage_percent": "warning",
         "es_heap_usage_percent": "warning",
+        "kafka_under_replicated_partitions": "warning",
+        "mongodb_replication_lag": "warning",
         "mysql_connection_usage_percent": "warning",
         "mysql_replication_lag": "warning",
         "oracle_process_usage_percent": "warning",
@@ -183,6 +187,36 @@
               "tenant": "t1"
             },
             "metric_key": "es_heap_usage_percent",
+            "legacy_twin": false,
+            "dimensions": {},
+            "dimensions_regex": {}
+          }
+        ],
+        "kafka_under_replicated_partitions": [
+          {
+            "name": "user_threshold",
+            "labels": {
+              "component": "kafka",
+              "metric": "under_replicated_partitions",
+              "severity": "warning",
+              "tenant": "t1"
+            },
+            "metric_key": "kafka_under_replicated_partitions",
+            "legacy_twin": false,
+            "dimensions": {},
+            "dimensions_regex": {}
+          }
+        ],
+        "mongodb_replication_lag": [
+          {
+            "name": "user_threshold",
+            "labels": {
+              "component": "mongodb",
+              "metric": "replication_lag",
+              "severity": "warning",
+              "tenant": "t1"
+            },
+            "metric_key": "mongodb_replication_lag",
             "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}

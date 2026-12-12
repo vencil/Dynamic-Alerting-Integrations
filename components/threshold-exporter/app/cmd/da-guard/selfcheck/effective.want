@@ -9,7 +9,7 @@
       "tenant_id": "t1",
       "source_file": "team/t1.yaml",
       "source_hash": "dbaf121294522b16",
-      "merged_hash": "79f94eef4598c863",
+      "merged_hash": "91438ea67e7fd6ae",
       "defaults_chain": [
         "_defaults.yaml"
       ],
@@ -33,6 +33,8 @@
         "db2_tablespace_used_percent": 80,
         "es_disk_usage_percent": 85,
         "es_heap_usage_percent": 85,
+        "kafka_under_replicated_partitions": 0,
+        "mongodb_replication_lag": 10,
         "mysql_connection_usage_percent": "70",
         "mysql_replication_lag": 30,
         "mysql_slave_lag": "disable",
@@ -76,6 +78,12 @@
         "es_heap_usage_percent": {
           "layer": "builtin"
         },
+        "kafka_under_replicated_partitions": {
+          "layer": "builtin"
+        },
+        "mongodb_replication_lag": {
+          "layer": "builtin"
+        },
         "mysql_connection_usage_percent": {
           "layer": "tenant",
           "file": "team/t1.yaml"
@@ -111,7 +119,7 @@
   "root_defaults_refused": [],
   "root_defaults_reserved": [],
   "builtin_defaults": {
-    "digest": "981b5923a866",
+    "digest": "14cb7cef7df9",
     "keys": {
       "container_cpu": {
         "value": 80,
@@ -150,6 +158,16 @@
       },
       "es_heap_usage_percent": {
         "value": 85,
+        "state": "builtin",
+        "tenants": 1
+      },
+      "kafka_under_replicated_partitions": {
+        "value": 0,
+        "state": "builtin",
+        "tenants": 1
+      },
+      "mongodb_replication_lag": {
+        "value": 10,
         "state": "builtin",
         "tenants": 1
       },
@@ -265,22 +283,12 @@
         "state": "off",
         "configured": 0
       },
-      "kafka_under_replicated_partitions": {
-        "pack": "kafka",
-        "state": "off",
-        "configured": 0
-      },
       "mongodb_connections_current": {
         "pack": "mongodb",
         "state": "off",
         "configured": 0
       },
       "mongodb_opcounters_rate": {
-        "pack": "mongodb",
-        "state": "off",
-        "configured": 0
-      },
-      "mongodb_replication_lag": {
         "pack": "mongodb",
         "state": "off",
         "configured": 0

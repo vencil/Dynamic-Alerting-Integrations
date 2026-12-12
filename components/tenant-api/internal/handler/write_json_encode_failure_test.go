@@ -109,7 +109,7 @@ func TestGetTenantEffective_NonFiniteFloat_ReadableWithPythonHash(t *testing.T) 
 	// RoutingOverrideInf test). #3832: the merged config also holds the
 	// built-in layer, so the body is `_routing` beside the built-in keys; it
 	// was b35b4f8f5c95253c for `_routing` alone.
-	if ec.MergedHash != "9faaef91e3c5b555" {
-		t.Errorf("merged_hash = %q, want 9faaef91e3c5b555", ec.MergedHash)
+	if ec.MergedHash != "ea93228879926136" {
+		t.Errorf("merged_hash = %q, want ea93228879926136", ec.MergedHash)
 	}
 }
