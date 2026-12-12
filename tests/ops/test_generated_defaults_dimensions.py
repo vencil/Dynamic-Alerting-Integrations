@@ -1,10 +1,10 @@
-"""The onboarding generators write the `dimensions:` the chart ships (#3475).
+"""The onboarding generators write the `dimensions:` declaration (#3475).
 
 `da-tools init` and `scaffold_tenant` write the customer-side root
-`_defaults.yaml`. On the GitOps topology (tenant-api reading the customer
-repo) and on an `existingConfigMap` / kustomize deployment that file is the
-only `dimensions:` the exporter and the write gate see, so without it a
-`container_cpu{version="v2"}` the Helm chart serves is unread there.
+`_defaults.yaml`. The chart carries no conf.d values (#4477, ADR-042), so on
+every deployment that file is the only `dimensions:` the exporter and the
+write gate see, and without it a `container_cpu{version="v2"}` a tenant
+writes is unread.
 Asserted on the shared key verdict over the generated file, not on its text.
 """
 from __future__ import annotations

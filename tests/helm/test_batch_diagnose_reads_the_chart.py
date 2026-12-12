@@ -4,8 +4,9 @@
 the exporter Deployment mounts as volume `CONFIG_VOLUME` (#4477, ADR-042
 item 8), not by a fixed name or by the shards' label. That volume's name and
 shape are the chart's (`threshold-exporter.configSource`), so this renders
-the chart in both of its shapes — the single ConfigMap and the projected
-shards — and runs the tool's own reader on the rendered Deployment: a rename
+the chart with one shard and with several (one projected volume either way;
+the reader still takes the single-ConfigMap volume of a Deployment an older
+chart rendered) and runs the tool's own reader on the rendered Deployment: a rename
 of the volume or of `-config-decode-dir`, or a new shape, fails here instead
 of in an operator's run.
 """
@@ -47,12 +48,12 @@ def _deployment(*sets: str) -> dict:
 
 @_needs_helm
 @pytest.mark.parametrize("sets, want, decodes", [
-    ((), ["threshold-config"], True),
-    (("thresholdConfig.pathEncoded=false",), ["threshold-config"], False),
-    (("thresholdConfig.existingConfigMap=my-conf",), ["my-conf"], True),
+    (("thresholdConfig.configMaps={threshold-config-aaa}",), ["threshold-config-aaa"], True),
+    (("thresholdConfig.configMaps={threshold-config-aaa}", "thresholdConfig.pathEncoded=false"),
+     ["threshold-config-aaa"], False),
     (("thresholdConfig.configMaps={threshold-config-aaa,threshold-config-bbb}",),
      ["threshold-config-aaa", "threshold-config-bbb"], True),
-], ids=["single", "single-flat", "existing", "shards"])
+], ids=["one-shard", "one-shard-flat", "shards"])
 def test_the_reader_names_what_the_chart_mounts(sets, want, decodes) -> None:
     """The ConfigMaps, and whether the exporter decodes them: a marker on a
     mount the exporter does not decode is refused by the exporter, so the

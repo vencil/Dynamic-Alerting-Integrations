@@ -35,6 +35,7 @@ lang: en
 | 2026-11-21 | A `<key>_critical` under the root `defaults:` is every tenant's critical default, which a tenant overrides; it is not served while its base has no value, and goes off with its base | Decisions 3, 11 |
 | 2026-11-22 | The Helm chart's `thresholdConfig.defaults` is empty by default and writes no registry key; init no longer writes an `optional_overrides:` list either | Decision 11, Alternatives E |
 | 2026-11-24 | A threshold past its `expires:` serves what the tenant would get with that line deleted (the value of the layer beneath, else the root's), for `<key>_critical` and dimensional keys too; with nothing beneath the value is still served. At the next `expires:` the tree is merged again even with no file changed | Decisions 7, 10, 11 |
+| 2026-12-12 | The Helm chart has no `thresholdConfig.defaults` or `max_metrics_per_tenant` any more, so platform settings live only in the root `_defaults.yaml`; deployed with the chart, a config change is a rolling restart ([ADR-042](042-immutable-configmap-shards.en.md)) | Terms, Decision 11 |
 
 ## Terms
 
@@ -42,7 +43,7 @@ lang: en
 - **Effective config**: what applies to a tenant after every defaults level is stacked in order and the tenant file is stacked on top. Read it with `da-guard effective`, tenant-api's `GET /api/v1/tenants/{id}/effective`, or `describe_tenant.py`.
 - **da-guard**: this repo's conf.d/ checking tool. `da-guard effective` prints the effective config tenant-api's `/effective` would return, and `da-guard served-values` prints the values the exporter's `/metrics` would serve.
 - **`/metrics`**: the metrics the exporter exposes to Prometheus; thresholds are served as `user_threshold` series. `da-guard served-values` prints the values it serves.
-- **Hot reload**: the exporter rescans the directory periodically and applies new config without a restart.
+- **Hot reload**: the exporter rescans the directory periodically and applies new config without a restart. Deployed with the chart on Kubernetes, the configuration is immutable ConfigMap shards, and a config change is a rolling restart, not a hot reload ([ADR-042](042-immutable-configmap-shards.en.md)); this ADR's two hashes are still computed as each new pod loads.
 
 ## Context
 
@@ -205,7 +206,7 @@ This table is not complete. For a key that is not in it, find the code that read
 
 **The root `profiles:` block** (usually written in `_profiles.yaml`) enters too: when a tenant picks a profile with `_profile: std`, the profile's values enter its effective config (`key_sources` marks them `layer: profile`); when a value in the profile changes, the `merged_hash` moves for the tenants whose `key_sources` mark that key `layer: profile` with `file` naming the file that changed, and `tenant-verify --expect-merged-hash` given the hash recorded before the change exits 1; tenants for which the key is overridden by their tenant file or by a root platform file's `tenants:` block are unaffected.
 
-**`max_metrics_per_tenant`** caps how many threshold series one tenant may serve, and is read only from the top level of the root `_defaults.yaml`; written in a subdirectory `_defaults.yaml` or a tenant file it is ignored with a WARN, so a tenant cannot raise its own cap. Unset or 0 means a cap of 500; a negative value means no truncation. The Helm chart key is `thresholdConfig.max_metrics_per_tenant`.
+**`max_metrics_per_tenant`** caps how many threshold series one tenant may serve, and is read only from the top level of the root `_defaults.yaml`; written in a subdirectory `_defaults.yaml` or a tenant file it is ignored with a WARN, so a tenant cannot raise its own cap. Unset or 0 means a cap of 500; a negative value means no truncation. The Helm chart has no value for it; write it in conf.d's root `_defaults.yaml`.
 
 ### 6. Do not indent top-level keys into `defaults:`
 
@@ -336,7 +337,7 @@ The state of the root file decides whether the built-in layer gives values:
 | Absent, or its `defaults:` is empty | Gives values. This is a legal tree |
 | Cannot be read: a syntax error, or the file is there but cannot be read (for example a symlink to a file that does not exist) | Gives none; the whole tree serves no default row (da-guard exits 3). A root that cannot be read hides the overrides and opt-outs written in it; serving the platform's values then would switch on alerts the customer switched off |
 
-The built-in layer gives every tenant its values, whether or not the matching rule pack is deployed: an extra row is not an extra alert, since an alert also needs the rule pack deployed and the metric present. The Helm chart's `thresholdConfig.defaults` is empty by default and renders no registry key, so the chart and the exporter image are upgraded together; a number the deployment writes there is, in the ConfigMap, a number the root writes.
+The built-in layer gives every tenant its values, whether or not the matching rule pack is deployed: an extra row is not an extra alert, since an alert also needs the rule pack deployed and the metric present. The Helm chart carries no defaults; a number the deployment writes goes in the root `_defaults.yaml`, and is a number the root writes.
 
 **Keys the platform ships no value for: the built-in layer gives them off.** A key the registry marks `operator` is valued off in the built-in layer. Off counts as "a value in the root `defaults:`", so the rule above holds for it: a value from a tenant, a profile or a subdirectory is served, and a tenant's `<key>_critical` is served as a critical row even when the tenant gives no base value; but off itself serves no base row and switches no family off. A customer's root therefore no longer writes these keys under `defaults:` or lists them under `optional_overrides:` for tenants to set them. A number at the root still replaces off, `null` is no write (still off, the tenant's value is served), and `"disable"` switches the family off as described under "`"disable"` at the root" below. A root that still lists these keys under `optional_overrides:` is fine: the listing is redundant for a key of the built-in layer and does not stop a profile from giving it a value. Two things differ from a key with a number: `expires:` applies to these keys only when a layer beneath gives a value (a root platform file's `tenants:`, a profile or a subdirectory `_defaults.yaml`; past its `expires:` that layer's value is served); with no layer beneath, lapsing would mean falling back to off and the alert would go away in silence, so a value past its `expires:` is still served, tenant-api refuses the write, and for one already on disk the exporter logs a WARN each time it loads the config; and the `platform_defaults` row of `validate-config` lists them one line per rule pack, with how many tenants set a threshold or `disable` for each (`0/N` means the key's alerts never fire for any tenant).
 

@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-04-18
-updated_at: 2026-11-28
+updated_at: 2026-12-12
 ---
 # ADR-017: _defaults.yaml 多層繼承與雙雜湊熱重載
 
@@ -40,6 +40,7 @@ updated_at: 2026-11-28
 | 2026-11-21 | 根目錄 `defaults:` 的 `<鍵>_critical` 是每個租戶的 critical 預設值，租戶可覆寫；基底沒有值時不送，基底關掉時跟著關 | 決策 3、11 |
 | 2026-11-22 | Helm chart 的 `thresholdConfig.defaults` 預設為空，不寫登錄表的鍵；init 也不再寫 `optional_overrides:` 清單 | 決策 11、替代方案 E |
 | 2026-11-24 | 閾值過了 `expires:`，改送刪掉那一行時租戶會拿到的值（下面一層的值，沒有就是根目錄的值），`<鍵>_critical` 與維度鍵也適用；下面沒有任何值時照送原值。到了下一個 `expires:` 時刻，檔案沒變也會重新合併 | 決策 7、10、11 |
+| 2026-12-12 | Helm chart 不再有 `thresholdConfig.defaults` 與 `max_metrics_per_tenant`，平台設定只寫在根目錄 `_defaults.yaml`；以 chart 部署時換設定是滾動重啟（[ADR-042](042-immutable-configmap-shards.md)） | 名詞、決策 11 |
 
 ## 名詞
 
@@ -47,7 +48,7 @@ updated_at: 2026-11-28
 - **最終設定（effective config）**：各層預設值依序疊上、再疊上租戶檔之後，這個租戶適用的設定。用 `da-guard effective`、tenant-api 的 `GET /api/v1/tenants/{id}/effective` 或 `describe_tenant.py` 查看。
 - **da-guard**：本 repo 的 conf.d/ 檢查工具。`da-guard effective` 印出 tenant-api `/effective` 會給的最終設定，`da-guard served-values` 印出 exporter `/metrics` 會送的值。
 - **`/metrics`**：exporter 給 Prometheus 抓的指標，閾值以 `user_threshold` series 送出。`da-guard served-values` 印出它會送的值。
-- **熱重載**：exporter 不重啟，定期重新掃描目錄並套用新設定。
+- **熱重載**：exporter 不重啟，定期重新掃描目錄並套用新設定。用 chart 部署在 Kubernetes 上時，設定是不可變的 ConfigMap 切片，改設定是滾動重啟、不是熱重載（[ADR-042](042-immutable-configmap-shards.md)）；本篇的雙雜湊照樣在每個新 pod 載入時算。
 
 ## 背景
 
@@ -210,7 +211,7 @@ tenants:
 
 **根目錄 `profiles:` 區塊**（通常寫在 `_profiles.yaml`）也會進：租戶寫 `_profile: std` 選用一個 profile 時，profile 的值進入最終設定（`key_sources` 標 `layer: profile`）；改 profile 裡的值時，`key_sources` 把該鍵標為 `layer: profile`、且 `file` 是改的那個檔的租戶 `merged_hash` 跟著變，以 `tenant-verify --expect-merged-hash` 帶入變更前記下的雜湊時回 1；該鍵被租戶檔或根目錄平台檔的 `tenants:` 蓋掉的租戶不受影響。
 
-**`max_metrics_per_tenant`** 是每個租戶最多送幾條閾值 series 的上限，只認根目錄 `_defaults.yaml` 的頂層；子目錄 `_defaults.yaml` 或租戶檔寫了會記 WARN 並忽略，租戶因此不能替自己調高上限。未設或 0 時上限是 500，負值表示不截斷。Helm chart 的設定鍵是 `thresholdConfig.max_metrics_per_tenant`。
+**`max_metrics_per_tenant`** 是每個租戶最多送幾條閾值 series 的上限，只認根目錄 `_defaults.yaml` 的頂層；子目錄 `_defaults.yaml` 或租戶檔寫了會記 WARN 並忽略，租戶因此不能替自己調高上限。未設或 0 時上限是 500，負值表示不截斷。Helm chart 沒有對應的值，寫在 conf.d 根目錄的 `_defaults.yaml`。
 
 ### 6. 不要把頂層鍵縮排進 `defaults:`
 
@@ -341,7 +342,7 @@ resolved(t) = rd(t) ⊕ profiles[t._routing_profile] ⊕ t._routing
 | 不存在，或 `defaults:` 是空的 | 給值。這是合法的樹 |
 | 讀不了：語法錯，或檔案存在卻讀不到（例如 symlink 指向不存在的檔） | 不給值，整棵樹不送任何預設列（da-guard 結束碼 3）。根目錄讀不了時，寫在裡面的覆寫與退出也讀不到；這時送出平台值，等於替客戶打開他關掉的告警 |
 
-內建層對每個租戶都給值，不看部署裡有沒有裝對應的規則包：多一列不等於多一條告警，告警要響還需要規則包已部署、指標存在。Helm chart 的 `thresholdConfig.defaults` 預設是空的，不渲染任何登錄表的鍵，所以 chart 與 exporter 映像要一起升級；部署方在那裡寫的數字，在 ConfigMap 裡算根目錄寫的數字。
+內建層對每個租戶都給值，不看部署裡有沒有裝對應的規則包：多一列不等於多一條告警，告警要響還需要規則包已部署、指標存在。Helm chart 不帶任何預設值，部署方的數字寫在根目錄 `_defaults.yaml`，就是根目錄寫的數字。
 
 **平台不給值的鍵：內建層給 off。** 登錄表標 `operator` 的鍵在內建層的值是 off：它算「根目錄 `defaults:` 有值」，所以上面那條規則照樣適用——租戶、profile、子目錄給的值都送出，租戶寫的 `<鍵>_critical` 也送 critical 列，即使租戶沒給基底值；但 off 本身不送基底列，也不關掉整族。客戶的根目錄因此不必再把這些鍵寫進 `defaults:` 或列在 `optional_overrides:`，租戶才寫得動它們。根目錄給數字照舊蓋過 off，寫 `null` 等於沒寫（仍是 off，租戶的值照送），寫 `"disable"` 照下方「根目錄的 `"disable"`」整族關閉。根目錄 `optional_overrides:` 還列著這些鍵也無妨：列名對內建層裡的鍵是多餘的，不擋 profile 給值。兩點與有數字的鍵不同：這些鍵的 `expires:` 只在下面還有一層給值時生效（平台檔的 `tenants:`、profile 或子目錄的 `_defaults.yaml`，過期後送那一層的值）；下面沒有任何一層給值時，過期等於退回 off，告警會悄悄消失，所以值過了 `expires:` 照送，tenant-api 寫入時擋下，已在磁碟上的由 exporter 每次載入設定時記一行 WARN；`validate-config` 的 `platform_defaults` 列把它們按規則包分行列出，附設定了門檻或 `disable` 的租戶數（`0/N` 表示這個鍵的告警對所有租戶都不會響）。
 

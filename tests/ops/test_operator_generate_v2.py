@@ -108,8 +108,12 @@ class TestHelmChartThresholdExporter:
             reason = helm_required()
             assert not reason, f"{reason}: but no `helm` on PATH"
             pytest.skip("helm CLI not on PATH")
+        sys.path.insert(0, str(_REPO_ROOT / "tests" / "helm"))
+        from _render_baseline import (  # noqa: PLC0415
+            EXPORTER_BASELINE_CONFIGMAPS, baseline_args)
         proc = subprocess.run(
-            ["helm", "template", "t", str(chart_dir), "--set", f"rules.mode={mode}"],
+            ["helm", "template", "t", str(chart_dir), *baseline_args(chart_dir),
+             "--set", f"rules.mode={mode}"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=120,
         )
@@ -118,8 +122,9 @@ class TestHelmChartThresholdExporter:
                   if d and d.get("kind") == "Deployment"]
         pod = dep["spec"]["template"]["spec"]
         vols = {v["name"]: v for v in pod["volumes"]}
-        assert vols["config"] == {"name": "config",
-                                  "configMap": {"name": "threshold-config"}}
+        # #4477: the shards the list names, through one projected volume.
+        assert vols["config"] == {"name": "config", "projected": {"sources": [
+            {"configMap": {"name": n}} for n in EXPORTER_BASELINE_CONFIGMAPS]}}
         mounts = {m["name"] for c in pod["containers"] for m in c.get("volumeMounts", [])}
         assert "config" in mounts
 

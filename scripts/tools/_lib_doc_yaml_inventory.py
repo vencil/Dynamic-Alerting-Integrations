@@ -114,10 +114,10 @@ Which consumer reads a unit:
   author to declare the fence — the refusal says nothing about whether the
   example is right, only that the conf.d reader cannot tell.
 
-A `{.helm-values}` unit's `thresholdConfig` is the conf.d the
-threshold-exporter chart renders from it (`helm_values_confd`, held to the
-chart's template by a test): the schema check judges those files as conf.d
-(#3748).
+A `{.helm-values}` unit's `thresholdConfig` may hold only the keys the
+threshold-exporter chart's values schema declares (`helm_values_errors`;
+the chart renders no conf.d from values since ADR-042, so a threshold or a
+tenant written there is an example the chart refuses).
 
 CLI (`--json`) prints the inventory for a program that is not Python (the Go
 loader test). Exit codes: 0, 2 when a reader could not answer.
@@ -129,7 +129,6 @@ and CI job that builds the inventory installs them.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
@@ -142,6 +141,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import _lib_consumer_read  # noqa: E402
 import _lib_exitcodes  # noqa: E402  (#3216: the one JSON encoder)
+import _lib_input  # noqa: E402  (#4695: the one decoding of an input file)
 import _lib_parse_tree  # noqa: E402
 
 # ── vocabulary ──────────────────────────────────────────────────────────────
@@ -818,43 +818,36 @@ def _judge_refusals(u: Unit) -> None:
                 "declare the block's real consumer")
 
 
-# ── the chart's conf.d (`{.helm-values}`) ───────────────────────────────────
+# ── the chart's values (`{.helm-values}`) ───────────────────────────────────
 
-#: helm/threshold-exporter/templates/configmap.yaml: the `thresholdConfig`
-#: keys the chart writes as top-level keys of `_defaults.yaml`, each with when
-#: it is written (`defaults` always; the three others when truthy;
-#: `max_metrics_per_tenant` when not 0). `tenants.<t>` becomes `<t>.yaml`,
-#: `tenants: {<t>: …}`; `existingConfigMap` set renders no ConfigMap at all.
-#: tests/lint/test_doc_yaml_inventory.py reads the template and holds it to
-#: this mapping.
-HELM_DEFAULTS_FILE = "_defaults.yaml"
-HELM_PLATFORM_KEYS = ("defaults", "optional_overrides", "dimensions", "state_filters",
-                      "max_metrics_per_tenant")
+#: The threshold-exporter chart's values schema: the one list of the
+#: `thresholdConfig` keys it takes (the only chart with that key).
+CHART_VALUES_SCHEMA = "helm/threshold-exporter/values.schema.json"
 
 
-def helm_values_confd(values: Any) -> "list[tuple[str, dict]]":
-    """The conf.d files the threshold-exporter chart renders from Helm values
-    *values* — (file name, content) — as far as *values* writes them: a key
-    it leaves out is the chart's own `values.yaml`, not the documented
-    example's. Empty when the chart renders no ConfigMap
-    (`thresholdConfig.existingConfigMap`) or *values* has no `thresholdConfig`."""
+def chart_threshold_config_keys(root: "Path | str") -> "frozenset[str]":
+    """The `thresholdConfig` keys the chart's values schema declares."""
+    path = Path(root) / CHART_VALUES_SCHEMA
+    schema = _lib_input.decode_bytes(path.read_bytes(), fmt="json", name=str(path))
+    return frozenset(schema["properties"]["thresholdConfig"]["properties"])
+
+
+def helm_values_errors(values: Any, keys: "frozenset[str]") -> "list[str]":
+    """Why Helm values *values* would be refused by the threshold-exporter
+    chart's schema for their `thresholdConfig` (*keys*: what it declares)."""
     tc = values.get("thresholdConfig") if isinstance(values, dict) else None
-    if not isinstance(tc, dict) or tc.get("existingConfigMap"):
+    if tc is None:
         return []
-    platform: "dict[str, Any]" = {}
-    for key in HELM_PLATFORM_KEYS:
-        value = tc.get(key)
-        if key == "defaults" and key in tc:
-            platform[key] = value
-        elif key == "max_metrics_per_tenant" and value is not None and value != 0:
-            platform[key] = value
-        elif key not in ("defaults", "max_metrics_per_tenant") and value:
-            platform[key] = value
-    out = [(HELM_DEFAULTS_FILE, platform)] if platform else []
-    tenants = tc.get("tenants")
-    if isinstance(tenants, dict):
-        out.extend((f"{t}.yaml", {"tenants": {t: body}}) for t, body in tenants.items())
-    return out
+    if not isinstance(tc, dict):
+        return [f"thresholdConfig is a {type(tc).__name__}; the chart takes a mapping "
+                f"({CHART_VALUES_SCHEMA})"]
+    gone = sorted(set(tc) - keys)
+    if not gone:
+        return []
+    return [f"thresholdConfig.{', thresholdConfig.'.join(gone)}: the chart's values schema "
+            f"({CHART_VALUES_SCHEMA}) takes only {sorted(keys)}. Thresholds and tenants "
+            "live in conf.d and reach the chart as ConfigMap shards (ADR-042): write them "
+            "as a ```yaml {.confd} example instead"]
 
 
 def build(repo_root: "Path | str", *,
@@ -926,8 +919,25 @@ def build(repo_root: "Path | str", *,
         else:
             u.documents, u.node = [value], node   # no consumer: parse-tree's reading
     _read_other(inv.units, wanted)
+    chart_keys = None   # read when the first `{.helm-values}` unit needs it
+    chart_unread = None  # why the schema could not be read, when it could not
     for u in inv.units:
         _judge_refusals(u)
+        if u.consumer == "helm-values" and u.read and not u.errors:
+            if chart_keys is None and chart_unread is None:
+                try:
+                    chart_keys = chart_threshold_config_keys(root)
+                except (OSError, _lib_input.DocumentError, KeyError, TypeError) as exc:
+                    chart_unread = f"{type(exc).__name__}: {exc}"
+            if chart_unread is not None:
+                # Fail closed and named: a unit the chart's schema could not
+                # judge is an error, never a silent pass.
+                u.errors.append(
+                    f"the chart's values schema ({CHART_VALUES_SCHEMA}) could not be "
+                    f"read, so this unit cannot be judged ({chart_unread})")
+                continue
+            for doc in u.documents:
+                u.errors.extend(helm_values_errors(doc, chart_keys))
     return inv
 
 
@@ -946,12 +956,6 @@ class Inventory:
 
     def exemptions(self) -> "list[Unit]":
         return [u for u in self.units if u.exemption is not None]
-
-    def helm_confd(self) -> "list[tuple[Unit, str, dict]]":
-        """(unit, file name, content) of every conf.d file the chart renders
-        from a judged `{.helm-values}` unit (`helm_values_confd`)."""
-        return [(u, fname, data) for u in self.judged("helm-values")
-                for doc in u.documents for fname, data in helm_values_confd(doc)]
 
     def judged(self, consumer: "str | None" = ...) -> "list[Unit]":
         """Units with a reading and no error or exemption — what a gate

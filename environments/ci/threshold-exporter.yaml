@@ -27,21 +27,8 @@ exporter:
   listenAddr: ":8080"
   reloadInterval: "60s"    # Less frequent in CI
 
-# CI threshold config — thresholds would be managed via GitOps
-# ⚠️ 這裡的 defaults 會 deep-merge 覆蓋 helm/threshold-exporter/values.yaml 的同名 key，
-#    所以必須與 chart 預設同步 — 否則 `-f environments/ci/...` 會把已校準的預設靜默蓋回舊值。
-thresholdConfig:
-  # 規則包的閾值都內建在 exporter 裡（#3832、#4163），這裡一個都不寫（#3924）：
-  # 平台值跟著 exporter 映像，沒有平台值的鍵由租戶給。
-  defaults: {}
-  state_filters:
-    container_crashloop:
-      reasons: ["CrashLoopBackOff"]
-      severity: "critical"
-    container_imagepull:
-      reasons: ["ImagePullBackOff", "InvalidImageName"]
-      severity: "warning"
-  tenants: {}    # Populated per-environment via values override
+# 閾值與租戶不在這裡：chart 不再從 values 產生 ConfigMap（ADR-042），
+# conf.d 組裝成切片後以 `-f <切片的 values.yaml>` 一起帶進 helm upgrade。
 
 resources:
   requests:

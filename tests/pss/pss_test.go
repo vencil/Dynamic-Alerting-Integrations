@@ -279,6 +279,8 @@ var defaultsDoNotRender = map[string]string{
 	"tenant-api": "writeBack.mode must be",
 	// auth.mode defaults to enforce (#1295): every consumer must name its Secret.
 	"victorialogs": "needs a Secret for every consumer in auth.existingSecrets",
+	// ADR-042: the chart mounts the assembler's ConfigMap list and renders none.
+	"threshold-exporter": "thresholdConfig.configMaps is empty",
 }
 
 // needsPrivilegedPrefix marks a ci/ value set as a DECLARED exception: a

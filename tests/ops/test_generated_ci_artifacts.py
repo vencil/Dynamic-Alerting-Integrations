@@ -6836,10 +6836,9 @@ def test_the_helm_values_file_carries_no_tenant_config(generated) -> None:
     """⛔ #4477: the ABSENCE is the contract, so it is pinned like a presence.
 
     The helm apply passes the values file `da-tools guard confd-split` wrote
-    (`thresholdConfig.configMaps`) after this one, and with that list set the
-    chart renders no ConfigMap of its own: `thresholdConfig.tenants` or
-    `defaults` here would be ignored, and `existingConfigMap` is refused
-    together with the list. conf.d/ is the one place tenant config lives.
+    (`thresholdConfig.configMaps`) after this one; the chart renders no
+    ConfigMap of its own and its values schema refuses `thresholdConfig.tenants`
+    and `defaults`. conf.d/ is the one place tenant config lives.
     """
     text = (generated[("both", "helm")] / _HELM_VALUES).read_text(encoding="utf-8")
     doc = yaml.safe_load(text)

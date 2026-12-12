@@ -440,14 +440,12 @@ _REGISTRY_KEYS: set[str] = set()
 # Structured artifacts that carry threshold values. The docs' ```yaml examples
 # are not listed here: they are the inventory's units (`_doc_units`).
 # The registry is the repo's own data (read by `_registry_lib.load_registry`,
-# Python only); every other entry is a Helm values file or a manifest, read
-# the way Helm / kubectl read it (da-crdecode, ADR-036 §12, #3206).
+# Python only); the other entry is a manifest, read the way kubectl reads it
+# (da-crdecode, ADR-036 §12, #3206). The chart and its environment overlays
+# carry no thresholds since ADR-042 (the conf.d trees below do).
 _REGISTRY_REL = "rule-packs/threshold-registry.yaml"
 _YAML_GLOBS = [
     _REGISTRY_REL,
-    "helm/threshold-exporter/values.yaml",
-    "environments/local/threshold-exporter.yaml",
-    "environments/ci/threshold-exporter.yaml",
     "k8s/crd/examples/example-thresholdconfig.yaml",
 ]
 _YAML_DIRS = [

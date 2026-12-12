@@ -61,14 +61,21 @@ defaults:
 
 ```bash
 # threshold-exporter 透過 Helm chart 部署（Chart 在 helm/threshold-exporter/）。
-# image 預設自動解析為 ghcr.io/vencil/threshold-exporter:v<appVersion>（published、可拉取）：
-helm install threshold-exporter ./helm/threshold-exporter/ \
-  -n monitoring --create-namespace
+# image 預設自動解析為 ghcr.io/vencil/threshold-exporter:v<appVersion>（published、可拉取）。
+# chart 不產生 conf.d 的 ConfigMap（ADR-042）：先把 conf.d 切成不可變的 ConfigMap 切片並套用，
+# 再把列出切片的 values.yaml 交給 helm；--out-dir 不能放在 conf.d 裡面。
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -   # 已存在也不報錯
+kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
+helm upgrade --install threshold-exporter ./helm/threshold-exporter/ \
+  -n monitoring -f .build/threshold-config/values.yaml
 # 驗證副本運行
 kubectl get pod -n monitoring | grep threshold-exporter
 ```
 
-> 本機 kind 開發要用 `kind load` 載入的本地 image，改帶 `-f environments/local/threshold-exporter.yaml`（pin `:dev` + `pullPolicy: Never`）。
+> conf.d 改了就重跑這三步：新的切片名稱就是新的 pod 模板，exporter 以 rolling restart 換上新設定（不是就地熱重載）；舊切片由垃圾回收移除。完整步驟、CI 寫法與退出碼見 [GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)；從舊版 chart 的 `thresholdConfig.tenants`／`defaults` 等 values 遷移見[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)。⚠️ 已發布的 chart 2.9.0 仍自己渲染 ConfigMap、v2.9.0 的 da-tools 映像也沒有 `confd-split`；這套流程隨下一版 exporter／chart 發布。
+
+> 本機 kind 開發要用 `kind load` 載入的本地 image：`make component-deploy COMP=threshold-exporter ENV=local` 會把本 repo 的開發範例 conf.d 組成切片、server-side 套用，再以 `environments/local/threshold-exporter.yaml`（pin `:dev` + `pullPolicy: Never`）加切片清單 `helm upgrade`。
 
 > 客戶自帶 GitOps（Argo CD / Flux）時，把 chart path 寫入 Application/Kustomization 即可 — 不需要 raw manifests。有發佈到 registry 的 chart 是 `oci://ghcr.io/vencil/charts/threshold-exporter` 與 `oci://ghcr.io/vencil/charts/tenant-api`；其餘 chart 從 repo checkout 安裝。airgapped 環境可走 [migration-toolkit-installation.md](../migration-toolkit-installation.md) 的 Path C。
 
@@ -109,7 +116,7 @@ helm install tenant-api ./helm/tenant-api/ -n tenant-api --create-namespace \
 - **身分**：chart 一律帶 oauth2-proxy sidecar（provider 預設 github；沒有關掉它的開關），須先建好 `oauth2-proxy-secrets`（見 chart 的 `secret-oauth2proxy.yaml` 模板）。production 由 oauth2-proxy 注入 `X-Forwarded-Email`；本機 dev 才用 `--dev-bypass-auth`（[ADR-022](../adr/022-dev-auth-bypass-four-layer-containment.md)；旗標在 published image 裡，但在 Kubernetes 內啟動會 panic，且禁止出現在部署 manifest）。缺 `X-Forwarded-Email` 時 `/api/v1/me` 回 401；有 `_rbac.yaml` 時，沒有任何規則授予讀取權限的人在資料端點回 403（`/me` 只要求身分，回 200 與空的授權摘要）；授權只有單租戶或前綴（如 `["db-a-*"]`）的人也進得來，列表只看到自己的租戶（[#2520](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2520)；先前這類人一律 403）。saved views 仍只給規則寫了 `tenants: ["*"]`、且不帶 `org-scope` 的人（[#3160](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3160)）。
 - **conf.d 來源**：`gitRepoUrl` 指向放 conf.d 的 git repo（init container clone）；留空則 conf.d 為空、`_rbac.yaml` 由 configmap 掛 `/etc/rbac`。這個 repo 不能依賴 git 的 filter／diff／merge driver（git-lfs、git-crypt 都是）：tenant-api 跑 git 時讀得到的設定裡有任一個就拒絕啟動，啟動後才出現則拒絕寫入與預覽；repo 的 hooks 照常執行（[#3175](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3175)；見 [tenant-api 硬化 §3.11](../api/tenant-api-hardening.md)）。
 - **Pod Security**：除了 Vector，每個 chart 的 pod 都符合 Kubernetes Pod Security Standards 的 `restricted`，由 CI 以上游 admission 程式碼判定（[#1018](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1018)），所以可以讓它們的 namespace enforce `restricted`。enforce 之前先以 `kubectl label --dry-run=server --overwrite ns <ns> pod-security.kubernetes.io/enforce=restricted` 檢查同一個 namespace 裡的其他 workload（例如 node-exporter 需要 hostNetwork／hostPath，會被擋）。例外：Vector（以 root 讀節點上的 log，`Chart.yaml` 宣告 `privileged`）要裝在只放它的 namespace，並 enforce `privileged`。再加上 `pod-security.kubernetes.io/enforce-version=v1.<你的叢集 minor>`，叢集升級時規則才不會跟著收緊。
-- **寫回（必填）**：`writeBack.mode` 沒有預設值，不設 chart 就不 render（[#2855](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2855)）。`pr-github` / `pr-gitlab` 每筆寫入開一個 PR/MR，合併後由你的 GitOps 流程組出 exporter 讀的 `threshold-config` ConfigMap（[ADR-011](../adr/011-pr-based-write-back.md)）；需要 `gitRepoUrl` 與放 forge token 的 Secret（`writeBack.token.secretName`），clone 與 push 都用它認證，token 不會出現在 URL 或 ConfigMap。`direct` 只把寫入留在 pod 自己的 `/conf.d`：不 push、送不到 exporter，`confDir` 用預設 emptyDir 時重啟即失，只適合試用，且要另設 `writeBack.directAcknowledgeNotDelivered=true`。single-writer 約束需 `replicaCount=1`。
+- **寫回（必填）**：`writeBack.mode` 沒有預設值，不設 chart 就不 render（[#2855](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2855)）。`pr-github` / `pr-gitlab` 每筆寫入開一個 PR/MR，合併後由你的 GitOps 流程組出 exporter 讀的 ConfigMap 切片（[ADR-042](../adr/042-immutable-configmap-shards.md)；[ADR-011](../adr/011-pr-based-write-back.md)）；需要 `gitRepoUrl` 與放 forge token 的 Secret（`writeBack.token.secretName`），clone 與 push 都用它認證，token 不會出現在 URL 或 ConfigMap。`direct` 只把寫入留在 pod 自己的 `/conf.d`：不 push、送不到 exporter，`confDir` 用預設 emptyDir 時重啟即失，只適合試用，且要另設 `writeBack.directAcknowledgeNotDelivered=true`。single-writer 約束需 `replicaCount=1`。
 - **state store 的備份與還原**：群組、saved views、federation 設定與 AccountID 帳本存在 `tenant-api-state` ConfigMap，`kubectl -n tenant-api get configmap tenant-api-state -o yaml > backup.yaml` 即為完整快照。⛔ **不要用 `kubectl apply` 把備份蓋回去**：備份之後配發的 AccountID 會被下一個租戶再拿到一次（跨租戶 log 洩漏）。還原一律經 `tenant-api state restore`，帳本只合併、不覆蓋（[#2884](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2884)；用法見 [tenant-api README §state store 的備份與還原](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#state-store-的備份與還原)）。
 - **產生器容器（必備）**：pod 裡固定有一個 da-tools 容器跑 `da-tools generator-service`（[ADR-036 §3](../adr/036-single-parser-effective-config.md)），以唯讀方式讀同一個 conf.d repo；tenant-api 每筆會改變 conf.d 內容的寫入，commit 前都經只有兩者掛載的 Unix socket 問它「這筆寫入後整棵 conf.d 能否通過 `generate-routes --validate --strict`」，通過才寫入（[#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903)；回應碼見 [tenant-api 硬化 §3.9](../api/tenant-api-hardening.md)）。需要 git repo（`gitRepoUrl`，或 `confDir.type=pvc` 裡已有的 repo；節點上已有的 repo 先放進一個 PV，再以 `confDir.pvc.existingClaim` 指定綁到它的 PVC），否則 chart 不 render；資源 request＝limit（預設 512Mi／1 CPU）。部署端 policy 檔（`allowed_domains`）放在你自己管的 ConfigMap，以 `generator.policy.existingConfigMap`／`generator.policy.key` 指定，chart 不內建內容；同一份會掛進 tenant-api，用來核對產生器判定時用的是同一份。容器不可用或 policy 檔不可用時，寫入一律回 503，讀取不受影響（`tenant_api_policy_available` 為 0，告警 `TenantApiPolicyUnavailable`）。⚠️ chart 預設的 `tools/v2.9.0` 映像沒有這個子指令，要把 `generator.image` 指到含它的 da-tools 映像（下一個 tools 版本發布時預設會一起調升），否則容器反覆重啟、連帶 tenant-api 不 Ready。設了 `generator.image.digest` 時以 digest 為準，只改 tag 不會換映像：要同時更新或清除 digest，兩者都要指向含 `generator-service` 的映像。
 

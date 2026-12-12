@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _render_baseline import baseline_args
 
 _CHART = "helm/threshold-exporter"
 _BASE = {"app": "threshold-exporter", "app.kubernetes.io/part-of": "dynamic-alerting"}
@@ -35,7 +36,8 @@ def repo_root() -> Path:
 
 def _render(repo_root: Path, *args: str):
     return subprocess.run(
-        ["helm", "template", "t", str(repo_root / _CHART), "--set", "rules.mode=operator", *args],
+        ["helm", "template", "t", str(repo_root / _CHART), *baseline_args(repo_root / _CHART),
+         "--set", "rules.mode=operator", *args],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
     )
 

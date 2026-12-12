@@ -2,14 +2,14 @@
 """Init chart-pin gate — the chart `da-tools init` pins must be the chart in the tree.
 
 WHY (#1425): `init` prints `helm upgrade --install … --version <pin>` with
-settings written against THIS tree's chart (`--set
-thresholdConfig.existingConfigMap=…`). The pin is
+settings written against THIS tree's chart (`-f <shard values>`, which sets
+`thresholdConfig.configMaps`). The pin is
 `THRESHOLD_EXPORTER_CHART_VERSION`, held equal to `Chart.yaml` `version` by
 `test_the_chart_pin_is_the_charts_own_version` — but feature PRs change the
 chart without bumping that version, so between releases the pin names an
 already-PUBLISHED chart that lacks what the tree's chart has. Published 2.9.0
-has no values schema: it takes `existingConfigMap`, ignores it, and renders a
-second writer of `threshold-config`. The release playbook pushes `exporter/v*`
+has no values schema: it takes `thresholdConfig.configMaps`, ignores it, and
+renders its own `threshold-config` instead of mounting the shards. The release playbook pushes `exporter/v*`
 together with `tools/v*`, and also says to push only the lines that changed;
 nothing stopped a `tools/v*`-only release from shipping a da-tools image whose
 instructions the pinned chart silently ignores.

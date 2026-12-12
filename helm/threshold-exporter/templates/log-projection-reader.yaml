@@ -5,9 +5,8 @@ through the Kubernetes API (a projected volume cannot reach across
 namespaces), and the ConfigMaps' names change with their content, so a Role
 in the Vector chart could not name them. This chart can: it renders the
 index and the Role from the one list its Deployment mounts
-(threshold-exporter.configMaps, or the single ConfigMap without it), in the
-same `helm upgrade`. The generator takes the index once per read, then each
-ConfigMap it names.
+(threshold-exporter.configMaps), in the same `helm upgrade`. The generator
+takes the index once per read, then each ConfigMap it names.
 
 Between the Role and the index changing, a read may be refused once: the
 generator writes nothing that round and the last config stays in force.
@@ -18,9 +17,6 @@ generator writes nothing that round and the last config stays in force.
 {{- $sa := required "logProjectionReader.serviceAccount is required when logProjectionReader.enabled: the generator's ServiceAccount (helm/vector: <chart name>-log-projection)" $r.serviceAccount }}
 {{- $index := required "logProjectionReader.indexName is required when logProjectionReader.enabled" $r.indexName }}
 {{- $list := include "threshold-exporter.configMaps" . | fromJsonArray }}
-{{- if not $list }}
-{{- $list = list (include "threshold-exporter.configMapName" .) }}
-{{- end }}
 {{- if has $index $list }}
 {{- fail (printf "logProjectionReader.indexName %q is also a conf.d ConfigMap: name the index something else" $index) }}
 {{- end }}

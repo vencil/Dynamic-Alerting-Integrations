@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-06
-updated_at: 2026-12-11
+updated_at: 2026-12-12
 ---
 
 # ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定
@@ -18,7 +18,7 @@ updated_at: 2026-12-11
 
 ## 狀態
 
-✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。2026-12-10 修訂：讀取者讀 exporter 的 Deployment 掛載的清單，不依 label 列出切片（見第 8 點）。2026-12-11 修訂：GitOps 的切片不靠 Flux `dependsOn` 排序，Pod 會等它掛載的 ConfigMap 出現（見下面 Argo CD、Flux 一段）；`--deploy kustomize` 的 base 改為提交 assembler 的產物。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；assembler 給切片加上下面 Argo CD、Flux 一段的 sync-wave、prune 與 compare annotation；`batch_diagnose` 讀 Deployment 掛載的清單；`patch-config` 改成修改本機 conf.d 的檔案、不再連叢集；`da-tools init --deploy kustomize` 的 base 提交切片與 values 片段，產生的 pipeline 重切比對後套用切片、再以該 values 片段升級 chart，`gitops-check --kustomize-base` 已移除；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
+✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。2026-12-10 修訂：讀取者讀 exporter 的 Deployment 掛載的清單，不依 label 列出切片（見第 8 點）。2026-12-11 修訂：GitOps 的切片不靠 Flux `dependsOn` 排序，Pod 會等它掛載的 ConfigMap 出現（見下面 Argo CD、Flux 一段）；`--deploy kustomize` 的 base 改為提交 assembler 的產物。2026-12-12 修訂：chart 不再自己渲染 ConfigMap，清單必填（見第 5 點與「breaking」一段）。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 只讀這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），不再渲染自己的 ConfigMap，寫那一份用的 values 已移除；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；assembler 給切片加上下面 Argo CD、Flux 一段的 sync-wave、prune 與 compare annotation；`batch_diagnose` 讀 Deployment 掛載的清單；`patch-config` 改成修改本機 conf.d 的檔案、不再連叢集；`da-tools init --deploy kustomize` 的 base 提交切片與 values 片段，產生的 pipeline 重切比對後套用切片、再以該 values 片段升級 chart，`gitops-check --kustomize-base` 已移除；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。[ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述已照本篇修訂。
 
 ## 決策
 
@@ -40,7 +40,7 @@ updated_at: 2026-12-11
 2. **分組邊界由 key 決定，大小只決定要不要對半切。** key 排序後，凡是 key 的 SHA-256 前 16 位元除以 64 餘 0，就在它之後切開成一組，平均每組 64 個檔。一組超過 512 KiB 時從中間的 key 對半再切，直到每片都不超過。分組邊界只看 key，所以改一個檔的內容只會讓同一組 key 裡的切片改名：通常就是它所在的那一片；只有那組因為超過 512 KiB 而對半切過、這次修改又改變了切法時，同組的其他片才跟著改名。增刪一個檔只影響它前後的切片。路徑編碼的標記 key（`.da-confd-encoding`）只放在第一片：projected volume 各來源若有同名的 key，其中一個會被默默蓋掉。
 3. **名稱取內容雜湊。** 每片名為 `threshold-config-<雜湊>`，雜湊取自該片排序後的全部 key 與內容。內容沒變的切片名稱不變，重跑 assembler 不會產生新物件。
 4. **helm values 片段，先建 ConfigMap 再升級。** assembler 另寫一份 values 檔，只含 `thresholdConfig.configMaps: [<名稱>, …]`。部署步驟先以 server-side apply 建立這些 ConfigMap，再 `helm upgrade -f <該檔>`。順序反過來時，新 pod 會停在建立中、等 ConfigMap 出現後自己起來；風險在 `helm upgrade --wait`／`--atomic`，等不到就逾時、甚至自動回滾。
-5. **讀設定的元件都掛同一個 projected volume，每個來源都必要。** exporter 的 Deployment 與 config-validation CronJob 都以這份清單掛 projected volume，每個名稱一個來源、不設 `optional`。少一片，pod 就不會啟動，而不是帶著半棵樹啟動。清單為空時 chart 渲染失敗並說明原因。`checksum/config` annotation 拿掉：名稱本身就帶雜湊。Vector chart 的 log-projection 產生器跑在 Vector 的 namespace，projected volume 只能引用 pod 自己 namespace 的 ConfigMap，所以它不掛載，而是經 API 讀：exporter chart 開了 `logProjectionReader` 時，另外渲染一份固定名字的索引 ConfigMap（預設 `threshold-config-index`，鍵 `configmaps.json` 是所掛名稱的 JSON 陣列、依掛載順序），以及只對索引與那些名稱有 `get` 的 Role，跨 namespace 綁給產生器的 service account。產生器讀索引、再逐一讀清單上的 ConfigMap，同一個 key 出現在兩份裡就拒絕。名稱只有掛載它們的這張 chart 寫得出來，所以授權也由它給；單一 ConfigMap 時索引就列那一個名字。exporter 解碼用的 emptyDir，`sizeLimit` 改由 chart 依清單長度算出，16 Mi 只當下限。
+5. **讀設定的元件都掛同一個 projected volume，每個來源都必要。** exporter 的 Deployment 與 config-validation CronJob 都以這份清單掛 projected volume，每個名稱一個來源、不設 `optional`。少一片，pod 就不會啟動，而不是帶著半棵樹啟動。清單為空時 chart 渲染失敗，訊息列出 assembler、套用、升級三步；chart 本身不渲染任何承載 conf.d 的 ConfigMap。`checksum/config` annotation 拿掉：名稱本身就帶雜湊。Vector chart 的 log-projection 產生器跑在 Vector 的 namespace，projected volume 只能引用 pod 自己 namespace 的 ConfigMap，所以它不掛載，而是經 API 讀：exporter chart 開了 `logProjectionReader` 時，另外渲染一份固定名字的索引 ConfigMap（預設 `threshold-config-index`，鍵 `configmaps.json` 是所掛名稱的 JSON 陣列、依掛載順序），以及只對索引與那些名稱有 `get` 的 Role，跨 namespace 綁給產生器的 service account。產生器讀索引、再逐一讀清單上的 ConfigMap，同一個 key 出現在兩份裡就拒絕。名稱只有掛載它們的這張 chart 寫得出來，所以授權也由它給。exporter 解碼用的 emptyDir，`sizeLimit` 改由 chart 依清單長度算出，16 Mi 只當下限。
 6. **滾動重啟的安全條件。** 維持現在的 `replicaCount: 2`、`maxUnavailable: 0`、`maxSurge: 1` 與 `replicaCount > 1` 時的 PodDisruptionBudget。新 pod 第一次載入失敗時程式結束（現在的行為），pod 反覆重啟、永遠不 ready，舊 pod 因 `maxUnavailable: 0` 留著繼續服務，rollout 停在那裡直到逾時，不會自動回滾。個別檔案解析失敗時 exporter 現在略過該檔、照常 ready；這在部署前已由第 1 件事擋下。
 7. **舊切片由 Kubernetes 的垃圾回收移除，保留的範圍就是 ReplicaSet 的保留範圍。** assembler 給每片加上 label `dynamic-alerting.io/config-shard`，值是名稱的前綴（預設 `threshold-config`）。exporter 的每個 pod 有一個 init container（在主容器之前跑完的容器），把自己所屬的 ReplicaSet（Deployment 每一版 pod 模板對應的物件）加進它掛載的每個切片的 `ownerReferences`。Kubernetes 的垃圾回收在一個物件的擁有者全部消失後刪掉它，所以一個切片在最後一個掛過它的 ReplicaSet 被 Deployment 的 `revisionHistoryLimit`（預設 10）清掉時跟著消失。`kubectl rollout undo` 只能回到留著的 ReplicaSet，所以它做得到的回滾都找得到切片。`helm rollback`（Deployment 由 helm 管，這是主要的回滾方式）依 helm 自己存的 release 歷史（`--history-max`，預設 10），與 ReplicaSet 的保留各算各的：`kubectl rollout restart` 只增加 ReplicaSet、不增加 release，沒改 pod 模板的升級只增加 release。回到一個 ReplicaSet 已被清掉的 release 前，先重跑該版本的 assembler、重新套用它的切片（見下面的「後果」）。保留以版數計，不是天數。
 
@@ -102,8 +102,8 @@ Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。現在整棵 conf.d �
 - **一個 pod 不會讀到兩代設定。** 不可變切片在 pod 的生命週期內不變，所以不需要另外做「確認各切片屬於同一代」的檢查。
 - **改一個租戶也會重啟所有 pod。** 切片邊界穩定只省下物件與回收的數量，滾動重啟的次數不變。
 - **breaking。** 受影響的對象：
-  - 用 helm values 放租戶設定（`thresholdConfig.defaults` 等）的使用者：改成在 conf.d 的 `_defaults.yaml` 寫。repo 自己的 `environments/local`、try-local 與 chart 測試也是這種用法，要一起改。
-  - 用 `thresholdConfig.existingConfigMap` 或 kustomize base 的使用者：改用 assembler 產生的清單。
+  - 用 helm values 放租戶設定（`thresholdConfig.defaults` 等）的使用者：改成在 conf.d 的 `_defaults.yaml` 與各租戶檔寫。`thresholdConfig.defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`、`tenants` 已從 chart 移除，values schema 點名拒絕；舊 chart 在叢集上渲染的 `threshold-config` 本身就是一棵 conf.d，可以倒出來當起點（[遷移指南](../migration-guide.md)〈chart 不再產生 ConfigMap〉）。
+  - 用 `thresholdConfig.existingConfigMap` 或 kustomize base 的使用者：改用 assembler 產生的清單；`existingConfigMap` 同樣已移除。
   - 用 `patch-config` 就地改 ConfigMap 的使用者：改成修改 conf.d 的檔案。
   - 開了 Vector log-projection 的使用者：`logProjection.confd.configMapName` 換成 `logProjection.confd.indexName`，並在 threshold-exporter chart 開 `logProjectionReader.enabled`、把 `logProjectionReader.namespace` 設成 Vector release 的 namespace。
 - **`gitops-check --kustomize-base` 移除。** 它檢查的是「kustomize 的 `files:` 清單漏了 conf.d 的檔案」；assembler 讀整棵樹，這類漂移不再存在。提交的產物與 conf.d 不一致，改由 CI 重切比對擋下。

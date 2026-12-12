@@ -584,6 +584,21 @@ def _build_exporter_rules():
             "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
             "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
         },
+        # #4477: the playbook's helm example deploys conf.d shards, which only
+        # a chart after 2.9.0 mounts; a pin left behind installs a chart
+        # that ignores them.
+        {
+            "file": "docs/scenarios/incremental-migration-playbook.md",
+            "desc": "OCI chart --version in incremental migration playbook",
+            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
+            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
+        },
+        {
+            "file": "docs/scenarios/incremental-migration-playbook.en.md",
+            "desc": "OCI chart --version in incremental migration playbook (en)",
+            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
+            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
+        },
         {
             "file": "components/da-tools/README.md",
             "desc": "exporter version in da-tools strategy table",
