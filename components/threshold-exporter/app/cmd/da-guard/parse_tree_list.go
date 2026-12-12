@@ -273,9 +273,9 @@ func runParseTreeList(f *parseTreeFlags, stdin io.Reader, stdout io.Writer, fail
 		if err != nil {
 			return fail("--names: %v", err)
 		}
-		// decodeStringList refuses bytes that are not UTF-8 before decoding:
-		// encoding/json would turn each into U+FFFD, so two different names
-		// could come out as one.
+		// decodeStringList refuses bytes that are not UTF-8 and lone surrogate
+		// escapes before decoding: encoding/json would turn each into U+FFFD,
+		// so two different names could come out as one.
 		var names []string
 		if names, err = decodeStringList(raw); err != nil {
 			return fail("--names: not a JSON array of strings: %v", err)
