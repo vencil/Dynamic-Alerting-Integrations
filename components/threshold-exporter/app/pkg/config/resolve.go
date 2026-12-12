@@ -811,7 +811,7 @@ func (c *ThresholdConfig) resolveDeclaredRows(tenant string, defaults map[string
 			continue
 		}
 		// resolveDimensionalRows owns dimensional keys: it serves one whose
-		// base is declared (dimensionalBaseNamed, ADR-038 §11).
+		// labels are declared for its base (dimensionDeclared, ADR-038 §11).
 		if strings.Contains(metricKey, "{") {
 			continue
 		}
@@ -1810,12 +1810,9 @@ func (c *ThresholdConfig) ValidateTenantKeys() KeyValidation {
 // validateTenantKeys is ValidateTenantKeys' body, shared with the tenant-api
 // merge core (TenantMerge.ValidateTenantKeys).
 //
-// ⚠️ There used to be an `aliasShadow` hook here: a tenant's legacy
-// key whose canonical spelling a root platform file supplied was reported as
-// "not applied", because the platform's canonical spelling won. #2368 made
-// the tenant win across spellings on every plane, so no layer can shadow a
-// tenant key any more; the hook and its "not applied" notice were removed
-// rather than left describing a merge that no longer happens.
+// ⚠️ No "not applied" notice for a tenant's legacy key whose canonical
+// spelling a root platform file supplies: the tenant wins across spellings on
+// every plane, so no layer can shadow a tenant key.
 func (c *ThresholdConfig) validateTenantKeys() KeyValidation {
 	v := KeyValidation{Notices: c.defaultsKeyNotices()}
 	o := c.validateOverrideKeys()
@@ -2131,7 +2128,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 // sentence, without the name (the key verdict prints it; a caller
 // that words its own message names the value itself). It does not say
 // "platform file": tenant-api's notices use those words for a problem that
-// is a root platform file's, and this one is the tenant's. validateOverrideKeysOf
+// is a root platform file's, and this one is the tenant's. validateOverrideKeys
 // and the shared key verdict's value findings (LayerValueProblems) both
 // read it.
 func unknownProfileProblem(profiles map[string]map[string]ScheduledValue, sv ScheduledValue) string {

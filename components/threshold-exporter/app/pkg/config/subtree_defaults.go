@@ -45,16 +45,15 @@ import (
 // number of (tenant, key) pairs filled in — 0 for a flat tree, which is what
 // makes it free for deployments that never nest.
 //
-// ⛔ ROOT DEFAULTS ARE SKIPPED BY PATH, NOT BY INDEX. The earlier version
-// dropped `chain[0]` on the assumption that it is always the conf.d root's
-// `_defaults.yaml`. It is not: `collectDefaultsChain` appends only the levels
-// that actually HAVE a defaults file, so on a tree whose root carries none,
-// `chain[0]` is the shallowest SUBTREE file — and skipping it dropped every
-// key that level introduced. Measured on root(none) → finance(60) →
-// finance/us(70): `/effective` reported both keys, the series reported
-// neither. Comparing the file's directory against the scan root answers the
+// ⛔ ROOT DEFAULTS ARE SKIPPED BY PATH, NOT BY INDEX. `chain[0]` is not
+// always the conf.d root's `_defaults.yaml`: `chainFromCarriers` appends only
+// the levels that actually HAVE a defaults file, so on a tree whose root
+// carries none, `chain[0]` is the shallowest SUBTREE file, and skipping it by
+// index would drop every key that level introduces (root(none) → finance(60)
+// → finance/us(70): `/effective` reports both keys, the series would report
+// neither). Comparing the file's directory against the scan root answers the
 // real question ("is this the global defaults file?") instead of a proxy for
-// it. (#1569 blind review.)
+// it.
 //
 // ⛔ Root defaults are still skipped, and for the original reason: they are
 // already in `cfg.Defaults` and already applied to every tenant, so writing
@@ -85,7 +84,7 @@ func applySubtreeDefaults(
 	}
 	// ⛔ ABSOLUTE, because the chain is. `scanDirTree` stores every defaults
 	// path under the absolutised, cleaned AND symlink-resolved root
-	// (`absScanRoot`), while `m.path` is whatever `-config-dir` was given —
+	// (`AbsScanRoot`), while `m.path` is whatever `-config-dir` was given —
 	// frequently relative. Comparing a relative root against an absolute
 	// chain entry never matches, so EVERY defaults file looked like a
 	// subtree file, including the root's. Measured on the repo's own golden
@@ -536,9 +535,8 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 	if declaredAnywhere(cfg, key) {
 		return true
 	}
-	// ⛔ CANONICALIZE BEFORE GIVING UP. `Resolve` runs
-	// `canonicalizeDefaults`/`canonicalizeOverrides` before any row is built,
-	// so a subtree key written with a retired spelling emits under its
+	// ⛔ CANONICALIZE BEFORE GIVING UP. The decode keys the defaults and the
+	// overrides canonically before `Resolve` builds any row, so a subtree key written with a retired spelling emits under its
 	// canonical name. Measured: with `mysql_threads_running` as a root default
 	// and the retired spelling carrying 42 inherited from a subtree, a tenant authoring
 	// `mysql_cpu` emitted 42 on both the canonical and the legacy twin while
@@ -574,10 +572,9 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 // the common case — the base IS a root default — delivered.
 //
 // ⛔ A DIMENSIONAL KEY IS NOT ANSWERED HERE EITHER (ADR-038 §11): its
-// resolver serves it only when the platform names its base
-// (dimensionalBaseNamed), and keyCanReachTheOutputPlane asks that before
-// this function. It used to pass unconditionally, when the resolver served
-// a dimensional key whatever its base. An unparseable label set still WARNs
+// resolver serves it only when the platform declares its labels for its
+// base (dimensionDeclared), and keyCanReachTheOutputPlane asks that before
+// this function. An unparseable label set still WARNs
 // on its own.
 //
 // The exclusions below are not invented here. They are copied from what
@@ -596,11 +593,11 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 
 // criticalBaseValued is resolveCriticalRows' entry condition for a critical
 // key with base base (criticalRowBase), asked of the config the resolver will
-// read: the canonical root defaults (canonicalizeDefaults) hold base. Both
-// #1231 directions, as declaredAnywhere's legacy arm: the subtree may spell
-// the key either way (the resolver canonicalizes the override map first), and
-// the root may still hold the retired spelling of the base (it canonicalizes
-// the defaults too). Existence only, as the resolver asks it: a root value
+// read: the canonical root defaults (keyed canonically by the decode) hold
+// base. Both #1231 directions, as declaredAnywhere's legacy arm: the subtree
+// may spell the key either way (the override map is keyed canonically too),
+// and the root may still hold the retired spelling of the base (the decode
+// folds it). Existence only, as the resolver asks it: a root value
 // the decode refused (a NaN there, RefusedRootDefaults) still passes the
 // lookup.
 func criticalBaseValued(cfg *ThresholdConfig, base string) bool {
@@ -684,7 +681,7 @@ func declaredAnywhere(cfg *ThresholdConfig, key string) bool {
 	// It does not cover the other, more common transition state: the ROOT
 	// still uses the retired spelling and the subtree has already moved to
 	// the canonical one — the very spelling the rename NOTICE tells authors
-	// to switch to. `resolveBaseRows` walks `canonicalizeDefaults(c.Defaults)`,
+	// to switch to. `resolveBaseRows` walks `c.Defaults`, keyed canonically by the decode,
 	// so the root's legacy default is already canonical by the time rows are
 	// built and the subtree's key DOES reach the plane. Measured with
 	// the retired spelling as the only root default: a tenant AUTHORING

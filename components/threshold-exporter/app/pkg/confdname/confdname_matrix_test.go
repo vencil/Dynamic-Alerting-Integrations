@@ -2,10 +2,9 @@ package confdname
 
 // confdname_matrix_test.go — the predicate-level pin for this package.
 //
-// ⛔ WHY THIS EXISTS SEPARATELY from the allocator's parity test. That test
-// drives these predicates through `AllocateFiles` and asserts the ROUTING
-// outcome, which is the right thing to pin for the allocator — but it cannot
-// see a predicate that is wrong in a way the routing happens to absorb. A
+// ⛔ WHY THIS EXISTS SEPARATELY from a routing-level test. A test that
+// drives these predicates through a caller and asserts the ROUTING outcome
+// cannot see a predicate that is wrong in a way the routing happens to absorb. A
 // mutation reviewer measured exactly that: deleting the reserved-prefix rule
 // from `TenantNamedBy` left every test in this change GREEN, and `SplitCarrier`
 // disagreed with the matrix on `.yaml` for the same reason (the name still came

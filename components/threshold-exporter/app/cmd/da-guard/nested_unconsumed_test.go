@@ -86,9 +86,7 @@ func TestRun_NestedFileParseTreeRefusesIsExitThree(t *testing.T) {
 
 // TestRun_NestedFileWithARepeatedKeyIsExitThree (#2439 review F1,
 // #3206): the route generator refuses a repeated key in any file of the tree,
-// the nested `_` files the exporter never reads included. Until #2905
-// withGeneratorDuplicates named them in exit 3, then parse-tree as
-// undetermined evidence (exit 4); since ADR-036 step 6 the exporter's nested
+// the nested `_` files the exporter never reads included. The exporter's nested
 // probe refuses them on parse-tree's duplicate_key, so each is exit 3 and in
 // served-values' parse_failed, like the root control.
 func TestRun_NestedFileWithARepeatedKeyIsExitThree(t *testing.T) {

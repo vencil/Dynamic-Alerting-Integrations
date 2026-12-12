@@ -10,7 +10,7 @@ package config
 // ScopeEffective (da-guard) and the exporter's merged_hash — apply the same
 // layer instead of reading only the defaults chain and the tenant file. The
 // tenant-api merge core (merge_tenant.go) applies it too, from the
-// typed decode (it resolves ScheduledValues, not the untyped values here).
+// typed decode (it resolves each ScheduledValue, not the untyped values here).
 //
 // Semantics (the oracle is tests/shared/platform_tenant_overlay_matrix.json):
 //

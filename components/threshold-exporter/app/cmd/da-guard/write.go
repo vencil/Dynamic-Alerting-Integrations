@@ -7,7 +7,7 @@ package main
 // (pkg/confedit), judges the tree as it would be with every file of the call
 // written, and writes the files itself, or writes nothing.
 //
-// Each file of a call is one of six kinds (writeKind*): edit an existing
+// Each file of a call is one of six kinds (writeKindEdit…): edit an existing
 // file with ops; create a new one from a value (comments in it are layout:
 // confedit.Entry, confedit.Item, head_comment, foot_comment); replace a file
 // whole with a value (a create that may overwrite: nothing of the old file is
@@ -62,7 +62,7 @@ package main
 // create); a delete's path as a move's source, the tree without it as a
 // move's (prepareDelete; no file there: unchanged).
 //
-// Each refusal is exit 1 and names its file and reason (writeReason*); with
+// Each refusal is exit 1 and names its file and reason (writeReasonNotRead…); with
 // --json the one stdout document lists every file.
 
 import (
@@ -220,7 +220,7 @@ type writeFileResult struct {
 	// Path is the file's path as given, cleaned ('/'); for a move, the
 	// target.
 	Path string `json:"path"`
-	// Kind is the entry's kind (writeKind*); From a move's source (cleaned),
+	// Kind is the entry's kind (writeKindEdit…); From a move's source (cleaned),
 	// else null (a copy's source is outside the tree, named in its messages:
 	// From lists only paths of the tree the call may change).
 	Kind   string  `json:"kind"`

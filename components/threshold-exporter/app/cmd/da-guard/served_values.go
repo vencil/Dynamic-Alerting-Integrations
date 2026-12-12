@@ -311,7 +311,8 @@ type servedCustomAlert struct {
 	Index int `json:"index"`
 	// Spec: config.CustomAlertSpec.Fields — the entry as decoded.
 	Spec map[string]any `json:"spec"`
-	// Status: served, disabled, rejected or duplicate (config.CustomAlert*).
+	// Status: served, disabled, rejected or duplicate (config.CustomAlertServed,
+	// CustomAlertDisabled, CustomAlertRejected, CustomAlertDuplicated).
 	Status string `json:"status"`
 	// Reason: why a rejected or duplicate entry is not served.
 	Reason string `json:"reason,omitempty"`
@@ -446,7 +447,7 @@ func servedKeyChecksOf(checks []config.KeyCheck) servedKeyChecks {
 type servedKey struct {
 	Exporter bool `json:"exporter"`
 	// Reason is why the exporter does not read the key, one of the
-	// keyReason* values; absent when Exporter is true.
+	// keyReasonDisabled… constants; absent when Exporter is true.
 	Reason string `json:"reason,omitempty"`
 	// Registered is set for a `_` key only: whether reserved_keys.json lists
 	// it (or a prefix of it). A retired key is not registered.
@@ -541,7 +542,7 @@ const (
 	keyReasonBaseDisabled = "base_disabled"
 )
 
-// refusedReason is the keyReason* / segment reason of a refusal
+// refusedReason is the keyReasonDisabled… / segment reason of a refusal
 // (config.RefusedValueAt) that leaves no row.
 func refusedReason(refused string) string {
 	if refused == config.RefusedNonFinite {
@@ -623,7 +624,7 @@ type scheduleSegment struct {
 	// Reason, only on a segment whose Value is null: why the key
 	// serves no row there — "disabled" (a disable written for that part of
 	// the day), "value_non_finite" or "value_unparsed" (a value the resolver
-	// refused; keyReason*). Absent when there is nothing to serve.
+	// refused; the keyReasonDisabled… constants). Absent when there is nothing to serve.
 	Reason string `json:"reason,omitempty"`
 }
 

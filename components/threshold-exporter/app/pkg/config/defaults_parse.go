@@ -57,8 +57,7 @@ type DefaultsSource func(absPath string) (raw []byte, parsed ChainDefaults, err 
 // ParseDefaultsFiles parses every defaults file of a scan (TreeScan.Defaults)
 // with parseDefaultsBytes' contract, keyed by the same absolute path. A file
 // that cannot be read or parsed is logged and left out, so one broken
-// defaults file cannot poison the rest. Moved from package main's
-// populateHierarchyStateFrom; src and logger must be non-nil.
+// defaults file cannot poison the rest. src and logger must be non-nil.
 func ParseDefaultsFiles(defaults map[string]bool, src DefaultsSource, logger *log.Logger) map[string]map[string]any {
 	newParsedDefaults := make(map[string]map[string]any, len(defaults))
 	for dp := range defaults {

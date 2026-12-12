@@ -95,7 +95,7 @@ func ResolveEffectiveFromScan(scan *TreeScan, tenantID string, now time.Time) (*
 // effectiveScanView is the subset of scan that tenantID's resolve and build
 // read (see ResolveEffectiveFromScan), with every file's bytes present: the
 // scan's own when it cached them, else read from disk and checked against
-// the scan's hash. A fresh TreeScan whose TreeFiles are copies, so scan
+// the scan's hash. A fresh TreeScan whose Files are copies, so scan
 // itself is not touched.
 func effectiveScanView(scan *TreeScan, tenantID, tenantFile string) (*TreeScan, error) {
 	// The directories from the tenant's up to the root: their defaults

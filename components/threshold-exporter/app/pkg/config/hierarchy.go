@@ -299,11 +299,10 @@ type effectiveResolver struct {
 }
 
 // newEffectiveResolver reads the chain rule off the scan — the SAME
-// selection the exporter's inheritance graph is built from. Until
-// then this file kept its own case-folding rule (legacyDefaultsByDir) while
-// the graph matched only the exact lower-case names, so `_DEFAULTS.YAML`
-// entered /effective's chain and not the exporter's. The rule that function
-// implemented is the one SelectDefaultsCarriers now carries for everyone.
+// selection (SelectDefaultsCarriers) the exporter's inheritance graph is
+// built from, so a case variant such as `_DEFAULTS.YAML` enters /effective's
+// chain exactly when it enters the exporter's. A resolver-local rule would
+// let the two disagree.
 func newEffectiveResolver(scan *TreeScan) *effectiveResolver {
 	return &effectiveResolver{scan: scan, defaultsByDir: scan.DefaultsCarriers().ByDir, docs: make(map[string]*TenantDoc)}
 }
@@ -881,8 +880,8 @@ func dropShadowedSpellings(m map[string]any) map[string]any {
 
 // isDimensionalKey is resolveDimensionalRows' shape test (keyCanReachTheOutputPlane
 // asks it too): a key with a label segment that no reserved-key resolver
-// claims first. Whether the key is served also needs its base named
-// (dimensionalBaseNamed).
+// claims first. Whether the key is served also needs its labels declared
+// for its base (dimensionDeclared).
 func isDimensionalKey(k string) bool {
 	return strings.Contains(k, "{") && !reservedShapeWins(k)
 }

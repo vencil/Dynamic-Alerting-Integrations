@@ -398,7 +398,7 @@ func loadDirBuild(scan *TreeScan, dir string, logger *log.Logger, profileLogf fu
 // the subtree chain the build was given (subtreeReservedKeys) rather
 // than deriving its own.
 func loadDirBuildInput(scan *TreeScan, dir string, logger *log.Logger, profileLogf func(format string, args ...any)) FlatBuildInput {
-	// Mirrors populateHierarchyStateFrom: a tree with neither a defaults file
+	// A tree with neither a defaults file
 	// nor a tenant installs no hierarchy state, so no subtree chain applies.
 	var tenantDefaults map[string][]string
 	var parsedDefaults map[string]map[string]any

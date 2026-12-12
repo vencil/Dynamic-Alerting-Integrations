@@ -11,7 +11,7 @@ package config
 // merge_tenant_platform_test.go.
 //
 // The cap is a READ-side concern only: the write gate (ValidateTenantKeys on
-// the MergeParsed* merge) must accept and refuse exactly what it did before,
+// the TenantMerge) must accept and refuse exactly what it did before,
 // whatever the cap. TestMergeTenantMaxMetricsDoesNotReachTheWriteGate pins it.
 //
 // Seams: none — t.TempDir() trees; LoadDirAt discards its log.

@@ -51,7 +51,7 @@ func hex4(b []byte, at int) (rune, bool) {
 }
 
 // checkSurrogates walks the JSON strings' escapes: a high surrogate
-// (\uD800-\uDBFF) must be followed at once by a low one (\uDC00-\uDFFF); a
+// (U+D800 to U+DBFF) must be followed at once by a low one (U+DC00 to U+DFFF); a
 // low one alone is refused.
 func checkSurrogates(raw []byte) error {
 	in := false

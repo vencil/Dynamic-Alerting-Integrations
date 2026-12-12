@@ -24,7 +24,7 @@ import (
 )
 
 // runOnce is the test harness — wraps run() with captured stdout
-// + stderr and returns (exitCode, stdoutBody, stderrBody).
+// + stderr and returns (exit code, stdout, stderr).
 func runOnce(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer

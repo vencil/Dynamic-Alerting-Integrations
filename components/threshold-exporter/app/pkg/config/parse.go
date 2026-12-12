@@ -155,7 +155,7 @@ func firstWindowAt(n int, window func(i int) (start, end int, ok bool), minute i
 // other window that never applies); logf (nil = silent) is told why.
 //
 // ⛔ ok == false is also the not_served verdict window_invalid
-// (recordInvalidWindows): the exporter's load-time report, da-guard's
+// (noteInvalidWindows): the exporter's load-time report, da-guard's
 // value_not_served and validate-config read this function's answer.
 func parseTimeWindow(window string, logf func(format string, args ...any)) (start, end int, ok bool) {
 	if logf == nil {

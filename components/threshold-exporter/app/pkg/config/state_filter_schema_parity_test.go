@@ -4,7 +4,7 @@ package config
 // docs/schemas/tenant-config.schema.json takes for a `_state_<filter>` key
 // are the state-filter reader's (resolveStateFiltersAt): `enable`, and the
 // words that switch a key off (disabledWords). Every `_state_` key but
-// `_state_maintenance` reaches that definition through one patternProperty
+// `_state_maintenance` reaches that definition through one patternProperties entry
 // (before #3269 it fell to additionalProperties, which took the scheduled
 // form), and `_state_maintenance`'s scalar branch is the same definition.
 
@@ -42,7 +42,7 @@ func TestStateFilterSchemaMatchesReader(t *testing.T) {
 	}
 	def := schema.Definitions
 
-	// Wired: the patternProperty for every other `_state_` key, and
+	// Wired: the patternProperties entry for every other `_state_` key, and
 	// `_state_maintenance`'s scalar branch.
 	var stateRefs []string
 	for pat, sub := range def.TenantConfig.PatternProperties {

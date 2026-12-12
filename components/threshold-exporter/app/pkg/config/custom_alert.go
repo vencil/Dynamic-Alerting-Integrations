@@ -961,8 +961,8 @@ func resolveOneCustomAlert(tenant string, spec CustomAlertSpec) ([]ResolvedThres
 // resolveSloBurnRate validates one slo_burn_rate spec (ADR-031) and fans it out
 // to its TWO user_threshold rows sharing one recipe_id:
 //
-//	critical ← fast burn (1h & 5m):  value = fastM × (1 − objective/100)
-//	warning  ← slow burn (6h & 30m): value = slowM × (1 − objective/100)
+//	critical ← fast burn (1h & 5m):  value = M_fast × (1 − objective/100)
+//	warning  ← slow burn (6h & 30m): value = M_slow × (1 − objective/100)
 //
 // where the multipliers come from sloBurnMultipliers[slo_period] (30d→14.4/6,
 // 28d→13.44/5.6). Severity is decided by the RECIPE (a deliberate departure from

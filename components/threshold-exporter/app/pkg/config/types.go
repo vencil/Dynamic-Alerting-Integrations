@@ -112,10 +112,10 @@ type RecurringSchedule struct {
 // Unconditionally emitted for ALL tenants — unset fields default to empty string.
 // This guarantees PromQL group_left joins always succeed (no False Negatives).
 //
-// v2.5.0: Added environment, region, domain, tags, groups for API/UI grouping.
-// (v2.5.0 also added `db_type`; #4097 removed it — what a tenant runs is the
-// top-level `_expected_exporters`, expected_exporters.go — and a `_metadata`
-// that still writes it is refused, retiredMetadataFields.)
+// environment, region, domain, tags and groups are for API/UI grouping.
+// `db_type` is retired — what a tenant runs is the top-level
+// `_expected_exporters` (expected_exporters.go) — and a `_metadata` that
+// still writes it is refused (metadataWritesRetiredField).
 // These new fields are NOT emitted as Prometheus labels (cardinality concern) —
 // they are consumed by tenant-api and generate_tenant_metadata.py only.
 type TenantMetadata struct {
@@ -179,7 +179,7 @@ type ScheduledValue struct {
 	// nil = permanent override. Behind a POINTER so the common (no-expiry)
 	// ScheduledValue stays small — it is held per-override in
 	// map[tenant]map[metric]ScheduledValue and copied on every config merge /
-	// scrape, so two inline strings measurably regressed ResolveSilentModes /
+	// scrape, so two inline strings measurably regressed ResolveSilentModesAt /
 	// MergePartialConfigs (bench-gate #871). Honored only on base standard metrics
 	// (those in _defaults.yaml); ignored elsewhere (v1).
 	Expiry *ExpiryMeta

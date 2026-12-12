@@ -67,14 +67,14 @@ type silentModeCanonical struct {
 	// Reason (Active only): the structured reason as written.
 	Reason string
 	// Invalid (the problem Kinds only): what the WARN names — the trimmed,
-	// lower-cased scalar (UnknownScalar) or target (UnknownTarget), the
-	// expires string as written (InvalidExpires), or the parser's error text
-	// (ParseError).
+	// lower-cased scalar (silentModeUnknownScalar) or target (silentModeUnknownTarget), the
+	// expires string as written (silentModeInvalidExpires), or the parser's
+	// error text (silentModeParseError).
 	Invalid string
 }
 
 // silentModeReading is silentModeOf's result: what the reader decided, and
-// only the inputs it acts on. ResolveSilentModes reads every tenant on every
+// only the inputs it acts on. ResolveSilentModesAt reads every tenant on every
 // scrape, so the forms only the write gate needs — the comparable canonical()
 // and the problem() sentence — are derived from it on demand, never built on
 // the read path.
@@ -82,12 +82,13 @@ type silentModeReading struct {
 	kind       silentModeKind
 	hasExpires bool // Active: expires was set
 	// target: the normalized target (Active — what resolveSilentTarget
-	// expands), or the unknown word the WARN names (UnknownScalar,
-	// UnknownTarget), or the expires as written (InvalidExpires).
+	// expands), or the unknown word the WARN names (silentModeUnknownScalar,
+	// silentModeUnknownTarget), or the expires as written
+	// (silentModeInvalidExpires).
 	target  string
 	expires time.Time // Active: the expires as parsed, location kept
 	reason  string    // Active: the structured reason as written
-	err     error     // ParseError / InvalidExpires: the error the WARN prints
+	err     error     // silentModeParseError / silentModeInvalidExpires: the error the WARN prints
 }
 
 // silentModeOf reads a _silent_mode value the way the exporter does: only
@@ -165,7 +166,7 @@ func (r *silentModeReading) canonical() silentModeCanonical {
 		return silentModeCanonical{Kind: r.kind, Invalid: r.err.Error()}
 	case silentModeOff:
 		return silentModeCanonical{Kind: r.kind}
-	default: // UnknownScalar, UnknownTarget, InvalidExpires
+	default: // silentModeUnknownScalar, silentModeUnknownTarget, silentModeInvalidExpires
 		return silentModeCanonical{Kind: r.kind, Invalid: r.target}
 	}
 }
@@ -201,7 +202,7 @@ func silentModeSeverities(target string) string {
 }
 
 // silentModeSeveritiesOfTarget[i] is silentModeSeverities(silentModeTargets[i]),
-// built once from resolveSilentTarget itself: ResolveSilentModes reads every
+// built once from resolveSilentTarget itself: ResolveSilentModesAt reads every
 // tenant on every scrape, so the read is a scan of three strings, not an
 // expand-and-sort. A target the resolver expands but silentModeTargets does
 // not list would read as unknown here; TestSilentModeTargetsMatchResolver

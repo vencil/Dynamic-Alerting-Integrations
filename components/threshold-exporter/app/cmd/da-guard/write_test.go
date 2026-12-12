@@ -301,7 +301,7 @@ func TestWrite_RefusalsWriteNothing(t *testing.T) {
 // no refusal by itself (an edit may repair, never worsen): a tenant key whose
 // value is a list (unservable) set to a scalar is written, and the written
 // file carries no verdict. A syntax-broken original is still refused as
-// unreadable (RefusalsWriteNothing).
+// unreadable (TestWrite_RefusalsWriteNothing).
 func TestWrite_RepairsAFileTheExporterCannotServe(t *testing.T) {
 	broken := "# kept\ntenants:\n  t1:\n    cpu:\n      default: [1, 2]\n    mem: \"5\"\n"
 	root := writeTreeDeclared(t, map[string]string{"t1.yaml": broken})

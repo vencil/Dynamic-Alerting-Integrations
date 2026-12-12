@@ -56,8 +56,8 @@ type ConfigSource interface {
 	// path-cleaning scheme MUST match the caller's expectation — for
 	// InMemoryConfigSource, paths are POSIX (path.Clean); for any
 	// future disk-backed source, OS-native (filepath.Clean) would be
-	// appropriate. ScanFromConfigSource currently treats them as POSIX
-	// (only InMemory caller exists today). The map is owned by the
+	// appropriate. ScanFromConfigSource treats them as POSIX
+	// (InMemoryConfigSource is the one implementation). The map is owned by the
 	// source — callers must treat byte slices as read-only.
 	//
 	// rootPath is the conf.d/ root the caller intends to scan.

@@ -324,7 +324,7 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 }
 
 // metricSideOnEveryOp are the recipes whose metric-side records the compiler
-// emits for every op, `==` included: customAlertRecords emits forecastRecords
+// emits for every op, `==` included: emitShape emits forecastRecords
 // before it looks at the op, while the other recipes skip their metric record
 // for `==` (eqCoreRecord compares the raw series instead).
 var metricSideOnEveryOp = map[string]bool{"forecast": true}

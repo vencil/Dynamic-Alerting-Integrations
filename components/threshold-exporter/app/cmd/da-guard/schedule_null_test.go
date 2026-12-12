@@ -39,7 +39,7 @@ type scheduleNullLayer struct {
 	name     string
 	files    func(v string) map[string]string
 	below    float64
-	layer    string // config.KeyLayer* of the value below
+	layer    string // config.KeyLayerTenant… of the value below
 	file     string // its file
 	finding  string // the schedule_null_value Field when v is refused
 	tenantID string // the finding's TenantID

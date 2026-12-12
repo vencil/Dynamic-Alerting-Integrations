@@ -308,11 +308,7 @@ func TestRootPlatformScanSelectsWhatTheFullScanSelects(t *testing.T) {
 // (mysql_threads_running). The tenant wins key by key across spellings
 // on /metrics and GET alike, so the tenant hears the ordinary rename
 // notice — "the old name still resolves" is now true — and nothing claims
-// the key is not applied.
-//
-// ⚠️ Until #2368 this test pinned the opposite: the platform's 11 was served
-// (canonical-wins dedup over a merge that kept both spellings) and the notice
-// said the tenant's key was not applied (#2208's aliasShadow, removed).
+// the key is not applied (#2368).
 func TestMergeTenantLegacyKeyBeatsPlatformCanonical(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{

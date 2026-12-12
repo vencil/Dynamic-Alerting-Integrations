@@ -444,8 +444,8 @@ func TestValidationContract_GoldenVectors(t *testing.T) {
 
 // TestSloBurnRate_FanOut pins the recipe's fixed severity fan-out: ONE
 // declaration resolves to TWO user_threshold rows sharing one recipe_id —
-// critical carries the fast-burn threshold (fastM × budget), warning the
-// slow-burn one (slowM × budget) — for both slo_period variants.
+// critical carries the fast-burn threshold (M_fast × budget), warning the
+// slow-burn one (M_slow × budget) — for both slo_period variants.
 func TestSloBurnRate_FanOut(t *testing.T) {
 	cases := []struct {
 		name               string

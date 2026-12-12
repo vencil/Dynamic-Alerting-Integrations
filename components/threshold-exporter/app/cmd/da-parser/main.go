@@ -79,7 +79,7 @@ func configureGlobalLog() {
 }
 
 // run is the testable entry point. Dispatches the first arg to a
-// subcommand's runX(). errOut receives caller-facing diagnostics;
+// subcommand's run function (runImport, runAllowlist). errOut receives caller-facing diagnostics;
 // stdout receives the actual payload (JSON, allowlist, etc.).
 func run(args []string, stdout, errOut io.Writer) int {
 	if len(args) == 0 || isHelpArg(args[0]) {

@@ -227,7 +227,7 @@ func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 		},
 		{
 			// The same keys with `_state_maintenance` and `_metadata` in
-			// optional_overrides (the review's exB).
+			// optional_overrides.
 			name: "reserved-keys-declared",
 			files: map[string]string{
 				"_defaults.yaml": "defaults:\n  mysql_connections: 80\n" + stateFilters +
@@ -239,7 +239,7 @@ func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 		},
 		{
 			// A schedule at finance/, a scalar below: since #3341 a subtree
-			// carries neither (the review's exC); subtree_default_reserved_key
+			// carries neither; subtree_default_reserved_key
 			// reports it.
 			name: "schedule-then-scalar-state",
 			files: map[string]string{

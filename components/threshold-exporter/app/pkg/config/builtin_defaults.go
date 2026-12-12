@@ -48,7 +48,7 @@ package config
 //     merged;
 //   - the generic defaults chain (/effective, merged_hash, key_sources,
 //     /simulate): builtinChainBase under the fold (foldDefaults' first
-//     input) and under the view (viewChainBlocks).
+//     input) and under the view (effectiveView).
 //
 // ⛔ WITHHELD WHEN THE ROOT CANNOT BE READ. A root carrier that exists but
 // does not parse, or cannot be stat'ed or read (TreeScan.RootDefaultsUnreadable),
@@ -219,7 +219,8 @@ const (
 type BuiltinDefaultState struct {
 	// Value is the platform's value (the built-in table's).
 	Value float64
-	// State is one of the BuiltinState* constants.
+	// State is one of BuiltinStateBuiltin, BuiltinStateOverridden,
+	// BuiltinStateOptedOut, BuiltinStateWithheld.
 	State string
 	// Root is the number `defaults:` gives the key, which every tenant
 	// inherits; set for BuiltinStateOverridden only.

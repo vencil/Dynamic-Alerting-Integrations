@@ -147,14 +147,11 @@ func guardMtime(st FileStat, link *FileStat) int64 {
 type ScanObserver interface {
 	// ObserveScanElapsed records one scan's wall-clock duration.
 	//
-	// ⚠️ Deliberately NOT the `ObserveScanDuration() func()` shape main's
-	// *configMetrics used to have (removed in #1941): a closure returned
-	// through an interface
-	// call cannot be inlined, so it escaped to the heap — measured +1
-	// allocs/op on every scan, the warm fast-path included
-	// (ScanDirTree_100_Warm 871→872, IncrementalLoad_1000_NoChange_MtimeGuard
-	// 8096→8097). ScanDirTree takes t0 itself and hands over the elapsed
-	// time, which keeps the fast path at the pre-#1941 allocation count.
+	// ⚠️ Takes the elapsed time rather than returning a `func()` to call at
+	// the end: a closure returned through an interface call cannot be
+	// inlined, so it escapes to the heap — one more alloc/op on every scan,
+	// the warm fast-path included. ScanDirTree takes t0 itself and hands
+	// over the elapsed time.
 	ObserveScanElapsed(d time.Duration)
 	// SetLastScanComplete stamps the last-clean-scan gauge.
 	SetLastScanComplete(t time.Time)
@@ -288,7 +285,7 @@ type NotFile struct {
 type TreeScan struct {
 	AbsRoot   string
 	Files     map[string]*TreeFile // RelKey → file
-	Keys      []string             // RelKeys sorted; treeIdentity's file order
+	Keys      []string             // the Files keys, sorted; treeIdentity's file order
 	Composite string               // the walk's identity: treeIdentity
 
 	// Partials is RelKey → the file's decoded ThresholdConfig, for every
@@ -756,7 +753,7 @@ func scanRootPlatform(root string) (*TreeScan, error) {
 // dirLinkTargetIsWalked reports whether the directory symlink at linkPath
 // resolves to a directory the walk from absRoot (already symlink-resolved,
 // see AbsScanRoot) reaches by itself: inside absRoot, with no `.`-prefixed
-// segment on the way (walkFull SkipDirs those). Then nothing under the link
+// segment on the way (walkFull returns fs.SkipDir for those). Then nothing under the link
 // is lost — the same files are loaded through their real path — and #1972's
 // WARN would be a false alarm. The root itself counts as reached.
 //

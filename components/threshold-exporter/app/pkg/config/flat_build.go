@@ -745,7 +745,7 @@ func declaredTenantIDs(scan *TreeScan) map[string]struct{} {
 // file in `configs` carries a `tenants:` block, and nil otherwise.
 //
 // ⛔ nil MEANS "NOTHING TO FILTER", and every consumer reads it that way
-// (mergePartialConfigs, patchTenants, reportPlatformOrphans). With no
+// (mergePartialConfigs, PatchTenants, reportPlatformOrphans). With no
 // platform `tenants:` entry in the merge, every tenant in it came from a
 // tenant file and therefore exists — so the set would answer "yes" to every
 // question asked of it. Not building it keeps the common tree (no platform
@@ -763,7 +763,7 @@ func tenantExistenceFor(configs map[string]ThresholdConfig, scan *TreeScan) map[
 // reportPlatformOrphans WARNs once per (platform file, tenant) for every
 // tenant a root platform file's `tenants:` block names that no tenant file
 // declares. The merge drops those entries (mergePartialConfigs,
-// patchTenants); this is the sentence that says so. Called on every commit
+// PatchTenants); this is the sentence that says so. Called on every commit
 // that builds the flat config, never on a quiet tick, so it repeats once per
 // load/reload like the other boundary WARNs.
 func reportPlatformOrphans(configs map[string]ThresholdConfig, exists map[string]struct{}, logger *log.Logger) {
@@ -948,7 +948,7 @@ func isUnselectedRootCarrier(key, rootCarrier string) bool {
 //
 // ⛔ CALLED ONLY WHERE A FULL LOAD BUILDS THE FLAT CONFIG (BuildFlatConfig),
 // never on the quiet watch tick — detectChange does not merge — so a
-// misconfigured tree logs once per load/reload, not every WatchInterval.
+// misconfigured tree logs once per load/reload, not on every watch tick.
 // The selection is the scan's own (TreeScan.DefaultsCarriers), the one that
 // scan's inheritance graph is built from, so within one load /metrics' root
 // Defaults and the chain's L0 are the same file. ⚠️ That is a statement

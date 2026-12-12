@@ -32,7 +32,8 @@ type notCompiledEntry struct {
 	Tenant string `json:"tenant"`
 	Index  int    `json:"index"`
 	Name   string `json:"name"`
-	// Status: rejected or duplicate (config.CustomAlert*).
+	// Status: rejected or duplicate (config.CustomAlertRejected /
+	// config.CustomAlertDuplicated).
 	Status string `json:"status"`
 	Reason string `json:"reason"`
 }

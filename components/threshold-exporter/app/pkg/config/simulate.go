@@ -130,9 +130,9 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 	//   ...
 	//   /sim/lvl1/.../tenant.yaml    ← tenant file (deepest)
 	//
-	// This guarantees collectDefaultsChain (called by
+	// This guarantees chainFromCarriers (called by
 	// ScanFromConfigSource) reproduces exactly the chain the caller
-	// asked for. We could skip the scan and call computeEffectiveConfig
+	// asked for. We could skip the scan and compute the effective config
 	// directly, but going through the scan exercises the same code
 	// path the parity test needs — keeping one road keeps both roads
 	// honest.

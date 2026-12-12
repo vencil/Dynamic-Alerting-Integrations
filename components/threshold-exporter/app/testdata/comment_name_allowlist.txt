@@ -1,44 +1,93 @@
 # camelCase names that comments may use although this module does not declare them.
 # One name per line; text after # is a note.
+AccountID                        # tenant-api field (account_id)
 AppendString                     # third-party (metricsql Expr method)
 applyPatch                       # placeholder (example doc comment)
 AtomicWriter                     # k8s (kubelet)
+cAdvisor                         # product
+CodeQL                           # product
 CodeRabbit                       # product
+CommonMark                       # spec
+ConfDScanner                     # Python class (describe_tenant.py)
+ConfigDefaultsParseFailure       # alert name in rule-packs
 ConfigExpiryRebuildOverdue       # alert name in rule-packs
+ConfigParseFailure               # alert name in rule-packs
 ConstMetric                      # client_golang (prometheus.MustNewConstMetric)
+convertToJSONableObject          # third-party (sigs.k8s.io/yaml internal)
 CopyFS                           # stdlib (os.CopyFS)
+CronJob                          # k8s kind
+customAlertInstance              # JSON schema definition (tenant-config.schema.json)
 CustomAlertReplicasDisagree      # alert name in rule-packs
+decodeToList                     # k8s apimachinery internal
 DefaultRegisterer                # client_golang
 E2E                              # abbreviation (end-to-end)
+ensureNotDeclaredElsewhereIn     # tenant-api
 ErrorHandling                    # client_golang (promhttp.HandlerOpts field)
+ErrValidation                    # tenant-api
 exitCodeForApply                 # placeholder (example of a stale doc name)
 exitCodeForSummary               # placeholder (example of a stale doc name)
 FileServer                       # stdlib (net/http)
+findingReadable                  # tenant-api
 FindingX                         # placeholder
 FindingY                         # placeholder
+FlagOf                           # tenant-api (logprojection)
 GatherAndCompare                 # client_golang (testutil)
+GetAPIVersion                    # k8s apimachinery (unstructured)
+GetKind                          # k8s apimachinery (unstructured)
+getNestedString                  # k8s apimachinery internal
 GitHub                           # product
+GitOps                           # product category
+handleErr                        # third-party (yaml.v3 internal)
+hasChDirPrefix                   # k8s apimachinery internal
 ImportDir                        # stdlib (go/build)
+InvalidPolicyRules               # Python exception (policy_engine)
+JavaScript                       # language
+keyVerdictRefusal                # tenant-api
+KiB                              # unit
 listenUnix                       # placeholder (example doc comment)
+loadAllTenants                   # tenant-api
 lowerCamel                       # placeholder (naming style)
+mergedFields                     # third-party (yaml.v3 internal)
 MethodByName                     # stdlib (reflect)
 MetricsQL                        # product (VictoriaMetrics query language)
 MixedMode                        # fragment of the CI BENCH_RE regex
 MultiError                       # client_golang (prometheus.MultiError)
+NewFastRegexMatcher              # prometheus (model/labels)
+NewLocalBuilder                  # k8s cli-runtime
 OpenMetrics                      # spec
+PagerDuty                        # product
 ParseDir                         # stdlib (go/parser)
 ParseGlob                        # stdlib (text/template)
+parseTenantYaml                  # portal (JS)
 ReadDirent                       # stdlib (syscall)
 ReadDirFile                      # stdlib (io/fs)
 ReadDirFS                        # stdlib (io/fs)
+RecipeBuilder                    # portal (JSX component)
 RedisThresholdNotConfigured      # alert name in rule-packs
+ReplicaSet                       # k8s kind
+ResolveTenantFile                # tenant-api (confd)
+scheduledValue                   # JSON schema definition (tenant-config.schema.json)
+SkippedEntryWarning              # Python warning class
+StreamVisitor                    # k8s cli-runtime
+StrictLoader                     # Python class (route generator)
+tenantConfigError                # tenant-api
 TenantConfigEvent                # alert name in rule-packs
 TenantExporterUndeclared         # alert name in rule-packs
+TenantFileManagement             # tenant-api
+TenantSummary                    # tenant-api
 terminationGracePeriodSeconds    # k8s (Pod spec field)
 TestMain                         # stdlib (testing)
 TestPlatformAlertSourceContract  # pytest class in tests/ops
+TextMarshaler                    # stdlib (encoding)
 ThresholdExporterDown            # alert name in rule-packs
 ThresholdNotConfigured           # alert name suffix in rule-packs
+treeScanTimeout                  # tenant-api
+TupleHash                        # spec (NIST SP 800-185)
+UnstructuredJSONScheme           # k8s apimachinery (unstructured)
 UpperCamel                       # placeholder (naming style)
+ValidateConfigMap                # k8s apimachinery (validation)
+validateShape                    # tenant-api
 vX                               # placeholder (version)
+walkTree                         # tenant-api
 wholeLog                         # placeholder
+XxxOpts                          # placeholder

@@ -110,7 +110,7 @@ func reservedNull(key string, raw any) bool {
 // takes its no-key branch — the platform default.
 //
 // ⛔ A MARKER IN THE MAP, NOT A KEY DELETED AFTER THE MERGE. The exporter's
-// incremental reload (package main's patchTenants) reuses the published
+// incremental reload (PatchTenants) reuses the published
 // maps of the tenants it does not re-read and runs ApplyProfiles over them
 // again; a key deleted after the first build would then be filled from the
 // profile on the next reload of an unrelated file — and written into a map
