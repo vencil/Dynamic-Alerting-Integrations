@@ -37,31 +37,14 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402  (#3528)
-
-# ---------------------------------------------------------------------------
-# Repo-layout import compatibility: the repo subdir layout needs the
-# parent dir. Shipped unmodified; in the flat image it points at /opt,
-# which is harmless (#2313).
-# ---------------------------------------------------------------------------
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-try:
-    from _lib_python import (
-        detect_cli_lang,
-        parse_duration_seconds,
-        prometheus_range,
-        safe_label,
-        QueryError,
-    )
-    from _lib_prometheus import finite_row_samples  # #3213: one sample reading
-except ImportError:
-    from scripts.tools._lib_python import (  # type: ignore[no-redef]
-        detect_cli_lang,
-        parse_duration_seconds,
-        prometheus_range,
-        safe_label,
-        QueryError,
-    )
-    from scripts.tools._lib_prometheus import finite_row_samples  # type: ignore[no-redef]
+from _lib_python import (  # noqa: E402
+    detect_cli_lang,
+    parse_duration_seconds,
+    prometheus_range,
+    safe_label,
+    QueryError,
+)
+from _lib_prometheus import finite_row_samples  # noqa: E402  (#3213: one sample reading)
 
 # ---------------------------------------------------------------------------
 # Constants

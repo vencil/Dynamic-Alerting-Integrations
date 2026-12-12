@@ -46,10 +46,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 
-try:
-    import yaml
-except ImportError:
-    yaml = None
+import yaml  # noqa: E402
 
 from _lib_python import detect_cli_lang, i18n_text, output_dir_type  # noqa: E402
 from _lib_io import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402
@@ -58,7 +55,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, Report, die_caller_error, encode_json)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
-from _lib_yaml import _dict_to_yaml, write_yaml_crd  # noqa: E402
+from _lib_yaml import write_yaml_crd  # noqa: E402
 from _lib_confd import warn_nested  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (parse_tree_error_line)
 import _lib_parse_tree  # noqa: E402
@@ -1109,15 +1106,10 @@ def plan_stdout(
         docs.append(checklist + "\n")
         docs.append("\n# CRD PREVIEW\n\n")
         all_crds = [item["crd"] for item in result["prometheus_rules"]]
-        if yaml:
-            for i, crd in enumerate(all_crds):
-                if i > 0:
-                    docs.append("---\n")
-                docs.append(yaml.dump(crd, default_flow_style=False, allow_unicode=True))
-        else:
-            for crd in all_crds:
-                docs.append(_dict_to_yaml(crd) + "\n")
+        for i, crd in enumerate(all_crds):
+            if i > 0:
                 docs.append("---\n")
+            docs.append(yaml.dump(crd, default_flow_style=False, allow_unicode=True))
     # else: write mode — CRDs + checklist go to files and progress lines go
     # to stderr (both are main()'s job); stdout carries only the JSON summary
     # below (text mode: nothing).

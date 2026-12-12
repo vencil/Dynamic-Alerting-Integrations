@@ -241,7 +241,6 @@ modules:
   scripts/tools/_lib_yaml.py:
     excluded:
       write_yaml_crd: "Side-effecting I/O (writes YAML to disk via write_operator_output, #3107); the entry is held by the write audit of tests/shared/test_output_path_write_failure.py (operator_generate, migrate_to_operator rows)"
-      _dict_to_yaml: "Pure minimal-YAML fallback emitter; byte-output locked by golden characterization tests in tests/ops/test_lib_yaml.py (nested/list/bool/quote/unicode/empty-container cases)"
 
   scripts/tools/_lib_prometheus.py:
     covered:
