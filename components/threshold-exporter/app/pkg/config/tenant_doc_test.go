@@ -225,8 +225,8 @@ func TestTenantDocKeepsEachTenantsErrors(t *testing.T) {
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("%s: result %+v, own parse %+v", tid, got, want)
 				}
-				h, herr := ComputeMergedHashDoc(doc, tid, tc.chain)
-				wh, wherr := ComputeMergedHash([]byte(tc.tenant), tid, tc.chain)
+				h, herr := effectiveMergedHashDoc(doc, tid, tc.chain, TenantLayers{})
+				wh, wherr := effectiveMergedHash([]byte(tc.tenant), tid, tc.chain, TenantLayers{})
 				if h != wh || fmt.Sprint(herr) != fmt.Sprint(wherr) {
 					t.Errorf("%s: hash %q/%v, own parse %q/%v", tid, h, herr, wh, wherr)
 				}

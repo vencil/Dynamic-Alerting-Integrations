@@ -66,8 +66,8 @@ func TestComputeMergedHashFromChainEqualsComputeMergedHash(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			want, wantErr := ComputeMergedHash([]byte(tc.tenant), tc.tid, toBytesChain(tc.chain))
-			got, gotErr := ComputeMergedHashFromChain([]byte(tc.tenant), tc.tid, parseChain(tc.chain))
+			want, wantErr := effectiveMergedHash([]byte(tc.tenant), tc.tid, toBytesChain(tc.chain), TenantLayers{})
+			got, gotErr := ComputeMergedHashFromChain([]byte(tc.tenant), tc.tid, parseChain(tc.chain), TenantLayers{})
 			if got != want {
 				t.Errorf("hash %q, ComputeMergedHash %q", got, want)
 			}
@@ -125,11 +125,11 @@ func TestSharedParsedDefaultsIsNeverWritten(t *testing.T) {
 		for i, body := range tenantBodies {
 			tid := fmt.Sprintf("t%d", i)
 			tenant := []byte("tenants:\n  " + tid + ":\n" + body)
-			got, err := ComputeMergedHashFromChain(tenant, tid, chain)
+			got, err := ComputeMergedHashFromChain(tenant, tid, chain, TenantLayers{})
 			if err != nil {
 				t.Fatalf("%s: %v", tid, err)
 			}
-			want, werr := ComputeMergedHash(tenant, tid, toBytesChain(chainSrc))
+			want, werr := effectiveMergedHash(tenant, tid, toBytesChain(chainSrc), TenantLayers{})
 			if werr != nil || got != want {
 				t.Errorf("round %d %s: shared-chain hash %s, fresh-parse hash %s (%v)", round, tid, got, want, werr)
 			}

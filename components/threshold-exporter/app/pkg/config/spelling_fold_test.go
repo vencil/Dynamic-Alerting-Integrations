@@ -194,7 +194,7 @@ func TestSpellingFold_MergedHashIsOneOnEveryPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	merge, err := ComputeMergedHash([]byte(tenant), "tx", [][]byte{[]byte(root)})
+	merge, err := effectiveMergedHash([]byte(tenant), "tx", [][]byte{[]byte(root)}, TenantLayers{})
 	if err != nil {
 		t.Fatal(err)
 	}

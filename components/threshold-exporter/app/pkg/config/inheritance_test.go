@@ -274,7 +274,7 @@ func TestComputeMergedHash_NoDefaults(t *testing.T) {
       memory: 75
     alert_group: default
 `)
-	got, err := ComputeMergedHash(tenantYAML, "tenant-a", nil)
+	got, err := ComputeMergedHashFromChain(tenantYAML, "tenant-a", nil, TenantLayers{})
 	if err != nil {
 		t.Fatalf("ComputeMergedHash: %v", err)
 	}
@@ -302,12 +302,12 @@ func TestComputeMergedHash_Deterministic(t *testing.T) {
     f: 6
 `)
 	const runs = 50
-	first, err := ComputeMergedHash(tenantYAML, "t", nil)
+	first, err := ComputeMergedHashFromChain(tenantYAML, "t", nil, TenantLayers{})
 	if err != nil {
 		t.Fatalf("ComputeMergedHash: %v", err)
 	}
 	for i := 0; i < runs; i++ {
-		got, err := ComputeMergedHash(tenantYAML, "t", nil)
+		got, err := ComputeMergedHashFromChain(tenantYAML, "t", nil, TenantLayers{})
 		if err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
@@ -325,7 +325,7 @@ func TestComputeMergedHash_MissingTenantErrors(t *testing.T) {
   tenant-a:
     x: 1
 `)
-	_, err := ComputeMergedHash(tenantYAML, "tenant-missing", nil)
+	_, err := ComputeMergedHashFromChain(tenantYAML, "tenant-missing", nil, TenantLayers{})
 	if err == nil {
 		t.Fatal("expected error for missing tenant, got nil")
 	}

@@ -93,7 +93,6 @@ pkg/config BuiltinDefaults
 pkg/config BuiltinOffKeys
 pkg/config CanonicalJSON
 pkg/config ComputeEffectiveConfig
-pkg/config ComputeMergedHash
 pkg/config DeprecatedKeyAliases
 pkg/config EffectiveTree
 pkg/config KeyCheckKinds

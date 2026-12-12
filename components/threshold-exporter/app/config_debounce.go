@@ -884,8 +884,8 @@ func (m *ConfigManager) diffAndReload() (reloaded, noOp int, err error) {
 // tenantFiles (#2153): read and parsed on the first tenant of that file this
 // tick, reused for the rest. Same errors in the same order — the tenant
 // file's read error first, then the chain's, then the chain's parse errors,
-// then the tenant file's (config.ComputeMergedHashDoc keeps a syntax error
-// until the merge reaches the tenant file, as the byte form did).
+// then the tenant file's (config.ParseChainDefaults keeps a syntax error
+// until config.ComputeMergedHash's merge reaches that file).
 //
 // Returns empty string + error if the tenant file or any chain entry is
 // unreadable; the merge itself errors only on parse failures,
@@ -911,15 +911,15 @@ func (m *ConfigManager) recomputeMergedHashWith(tenantID, tenantFile string, def
 	if err != nil {
 		return "", mergeReadError{err}
 	}
-	chainBytes := make([][]byte, 0, len(defaultsChain))
+	chain := make([]config.ChainDefaults, 0, len(defaultsChain))
 	for _, dp := range defaultsChain {
 		b, rerr := read(dp)
 		if rerr != nil {
 			return "", mergeReadError{rerr}
 		}
-		chainBytes = append(chainBytes, b)
+		chain = append(chain, config.ParseChainDefaults(b))
 	}
-	h, mergeErr := config.ComputeMergedHashDoc(doc, tenantID, chainBytes, layers)
+	h, mergeErr := config.ComputeMergedHash(doc, tenantID, chain, layers)
 	if mergeErr != nil {
 		emitParseFailureSignal(m.getMetrics(), m.getLogger(), tenantID, tenantFile, defaultsChain, mergeErr)
 	}
@@ -1155,10 +1155,9 @@ func tenantsByFile(tenants map[string]string) []string {
 // errors stay at WARN via logMergeSkip — those are per-tenant noise,
 // not infra-wide.
 //
-// Format contract: the errors come from config.ComputeMergedHashDoc
-// (recomputeMergedHashWith) and config.ComputeMergedHashFromChainDoc
-// (coldMergedHash), which report defaults parse errors as
-// `parse defaults[%d]: …` and tenant errors as `parse tenant: …` (text
+// Format contract: the errors come from config.ComputeMergedHash
+// (recomputeMergedHashWith and coldMergedHash), which reports defaults
+// parse errors as `parse defaults[%d]: …` and tenant errors as `parse tenant: …` (text
 // defined in pkg/config/errors.go). We string-match the prefix to map the index
 // back to defaultsChain[i] for filename attribution.
 //
