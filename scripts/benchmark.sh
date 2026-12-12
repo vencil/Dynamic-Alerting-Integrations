@@ -95,6 +95,24 @@ prom_query() {
     --data-urlencode "query=${query}" 2>/dev/null
 }
 
+# How many of synth-0000 .. synth-(N-1) have a user_threshold sample scraped
+# after epoch second SINCE: this run's tenants, by name, from this rollout. A
+# series of an earlier target can stay selectable until its stale marker is
+# written; its samples are older than SINCE. Prometheus' clock is compared
+# with this host's (the same machine on a kind cluster).
+prom_synth_seen() {
+  local n="$1" since="$2" result
+  result=$(prom_query "count by (tenant) (timestamp(user_threshold{tenant=~\"synth-[0-9]{4}\"}) > ${since})" \
+    | python3 -c "
+import sys, json
+try:
+  got = {r['metric'].get('tenant') for r in json.load(sys.stdin)['data']['result']}
+  print(len(got & {f'synth-{i:04d}' for i in range(${n})}))
+except Exception: print(0)
+" 2>/dev/null) || result=0
+  echo "${result:-0}"
+}
+
 # Extract single scalar value from instant query
 prom_scalar() {
   local query="$1" default="${2:-0}"
@@ -271,12 +289,12 @@ if [[ "${UNDER_LOAD}" == true ]]; then
 
   # --- Wait for the new exporter pods' series (the rollout above waited for
   # the pods to be ready; this waits for Prometheus to scrape them). Done when
-  # every synthetic tenant has a series — the inject refused a tree that
-  # declares any synth-* tenant, so each one seen is this run's ---
+  # each of this run's synthetic tenants, by name, has a sample scraped after
+  # the inject started (prom_synth_seen) ---
   info "Waiting for the synthetic tenants' series (up to 90s)..."
   RELOAD_OK=false
   for i in $(seq 1 30); do
-    SEEN_SYNTH=$(prom_count 'count by (tenant) (user_threshold{tenant=~"synth-[0-9]{4}"})' '0')
+    SEEN_SYNTH=$(prom_synth_seen "${SYNTH_TENANTS}" "$((RELOAD_START / 1000000000))")
     if [[ "${SEEN_SYNTH}" -ge "${SYNTH_TENANTS}" ]] 2>/dev/null; then
       RELOAD_OK=true
       break

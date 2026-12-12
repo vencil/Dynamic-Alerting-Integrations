@@ -526,3 +526,52 @@ def test_both_shard_sets_come_from_one_snapshot(cluster, monkeypatch):
     assert len(deployed) == 1
     assert "synth-0001" in deployed[0]
     assert "tenant-late" not in deployed[0]
+
+
+def _prom_synth_seen(tmp_path, answer, n, since):
+    """benchmark.sh's prom_query + prom_synth_seen, run against a stand-in
+    curl that records the query and prints *answer*."""
+    text = (REPO / "scripts" / "benchmark.sh").read_text(encoding="utf-8")
+    start = text.index("prom_query() {")
+    end = text.index("\n}\n", text.index("prom_synth_seen() {")) + 3
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (tmp_path / "answer.json").write_text(json.dumps(answer), encoding="utf-8")
+    curl = bin_dir / "curl"
+    curl.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{tmp_path}/args"\n'
+                    f'cat "{tmp_path}/answer.json"\n', encoding="utf-8", newline="\n")
+    curl.chmod(0o755)
+    script = text[start:end] + f'\nprom_synth_seen {n} {since}\n'
+    env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    r = subprocess.run([_BASH, "-c", script], capture_output=True, text=True,
+                       encoding="utf-8", env=env, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip(), (tmp_path / "args").read_text(encoding="utf-8")
+
+
+def _tenants(*names):
+    return {"status": "success", "data": {"resultType": "vector", "result": [
+        {"metric": {"tenant": t}, "value": [0, "1"]} for t in names]}}
+
+
+@_posix
+def test_latency_waits_for_this_runs_tenants_by_name(tmp_path):
+    """數的是 synth-0000..N-1 這幾個名字；別的 synth-* 不算（CodeRabbit #4716）。"""
+    for sub, names, want in (("a", ("synth-0000", "synth-0042"), "1"),
+                             ("b", ("synth-0000", "synth-0001"), "2")):
+        (tmp_path / sub).mkdir()
+        seen, _ = _prom_synth_seen(tmp_path / sub, _tenants(*names), 2, 100)
+        assert seen == want, names
+
+
+@_posix
+def test_latency_counts_only_samples_scraped_after_the_inject(tmp_path):
+    """舊 target 的 series 在 stale marker 前仍可選到；只數時間戳晚於注入開始的樣本。"""
+    _, args = _prom_synth_seen(tmp_path, _tenants(), 2, 1765526400)
+    assert "timestamp(user_threshold" in args and "> 1765526400" in args
+
+
+@_posix
+def test_latency_probe_reads_an_unreachable_prometheus_as_none_seen(tmp_path):
+    seen, _ = _prom_synth_seen(tmp_path, "not json", 2, 100)
+    assert seen == "0"
