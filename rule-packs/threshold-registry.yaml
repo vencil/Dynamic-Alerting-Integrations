@@ -711,7 +711,7 @@ keys:
     portability: portable
     blocker:
       kind: unmeasured
-      tracking: 3979
+      tracking: 4707
       reason: "One source, and not Redis's own: Zabbix warns at 30s on master_last_io_seconds_ago (the replica's view), not the per-replica lag the master reports. Redis Cloud's 600s is for Replica Of between databases; AWS ElastiCache gives no number. 30s copies the MySQL/PostgreSQL anchor"
       reason_zh: "只有一個來源，且不是 Redis 自己的：Zabbix 在 30 秒告警，但讀的是 replica 端的 master_last_io_seconds_ago，不是 master 回報的各 replica lag。Redis Cloud 的 600 秒是資料庫之間的 Replica Of；AWS ElastiCache 不給數字。30 秒是比照 MySQL／PostgreSQL 訂的"
   redis_connected_clients_critical:
@@ -959,7 +959,7 @@ keys:
     portability: portable
     blocker:
       kind: unmeasured
-      tracking: 4538
+      tracking: 4707
       reason: "No vendor default exists (Oracle EM leaves its parse metrics Not Defined). 20 sits between what #1174 measured on Oracle Free 23: healthy work 0.2-1.5%, dictionary stats gathering 12%, a hard-parse storm diluted by a recursive batch 38%, undiluted 73%"
       reason_zh: "沒有 vendor 預設值（Oracle EM 的 parse 指標閾值為 Not Defined）。20 落在 #1174 於 Oracle Free 23 實測的區間：健康負載 0.2–1.5%、字典統計收集 12%、被遞迴批次稀釋的 hard parse 風暴 38%、未稀釋 73%"
   oracle_process_usage_percent:
@@ -994,7 +994,7 @@ keys:
     portability: portable
     blocker:
       kind: unmeasured
-      tracking: 1320
+      tracking: 4707
       reason: "No public alert rule or vendor default states a share of PGA_AGGREGATE_LIMIT to warn at; 85 matches the process and session shares and is a starting point"
       reason_zh: "沒有公開的告警規則或 vendor 預設值給出佔 PGA_AGGREGATE_LIMIT 多少比例該警告；85 與 process、session 比例一致，只是起點"
   oracle_sessions_active_critical:
@@ -1223,7 +1223,7 @@ keys:
     portability: portable
     blocker:
       kind: unmeasured
-      tracking: 3979
+      tracking: 4707
       reason: "A broker restart leaves every partition it hosts under-replicated for its downtime plus about 25 s (measured on a 3-broker cluster built from the pinned image tags, #3979), so both alerts wait 5m (Grafana Labs and Redpanda ship 5m): one broker down for under about 4.5 min does not fire, and a rolling restart stays quiet only if it waits for the count to read 0 before the next broker, since the tenant-wide sum otherwise keeps for: running across brokers; how long a real deployment keeps a broker down (pod scheduling, volume attach, log recovery, catch-up) is unmeasured"
       reason_zh: "broker 重啟時，它上面的 partition 全部會複製不足，持續停機時間加約 25 秒（以釘住的同版映像另搭 3 個 broker 實測，#3979），所以兩條告警都等 5 分鐘（Grafana Labs 與 Redpanda 出貨 5 分鐘）：單一 broker 停機約 4.5 分鐘以內不會觸發；滾動重啟要等數值回到 0 才換下一台，否則租戶層的加總不歸零，for: 會跨 broker 一直累計；實際部署一次停機多久（排 pod、掛 volume、log recovery、追資料）尚未量測"
   kafka_broker_count:
