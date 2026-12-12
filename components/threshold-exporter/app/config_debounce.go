@@ -50,6 +50,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/vencil/threshold-exporter/internal/scrape"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -60,11 +61,14 @@ import (
 // always agree string-for-string. Python describe_tenant.py doesn't emit
 // these; they are Go-exporter internal observability.
 const (
-	ReloadReasonSource    = "source"   // a tenant YAML changed
-	ReloadReasonDefaults  = "defaults" // a _defaults.yaml changed
-	ReloadReasonNewTenant = "new"      // scan discovered a tenant ID absent previously
-	ReloadReasonDelete    = "delete"   // a tenant file disappeared
-	ReloadReasonForced    = "forced"   // manual trigger (SIGHUP-style, reserved)
+	ReloadReasonSource    = string(scrape.BlastReasonSource)    // a tenant YAML changed
+	ReloadReasonDefaults  = string(scrape.BlastReasonDefaults)  // a _defaults.yaml changed
+	ReloadReasonNewTenant = string(scrape.BlastReasonNewTenant) // scan discovered a tenant ID absent previously
+	ReloadReasonDelete    = string(scrape.BlastReasonDelete)    // a tenant file disappeared
+	// ReloadReasonForced is a debounce trigger only (detectChange's
+	// hierarchical verdict, before the tick attributes each tenant): never a
+	// blast-radius reason.
+	ReloadReasonForced = "forced"
 )
 
 // triggerDebouncedReload records a reload trigger and arms (or resets) the
@@ -488,7 +492,11 @@ func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reload
 // Observe(N=count) per non-empty bucket afterwards. Preserves dimensional
 // detail (a tick can fire applied/shadowed/cosmetic concurrently) without
 // conflating distinct events into one sample.
-type reloadEmissionKey struct{ reason, scope, effect string }
+type reloadEmissionKey struct {
+	reason scrape.BlastReason
+	scope  scrape.BlastScope
+	effect scrape.BlastEffect
+}
 
 // rebuildParsedDefaults rebuilds the parsedDefaults cache for a reload tick
 // (Issue #61): it reuses the prior parse for any defaults file whose hash did
@@ -630,10 +638,10 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 		res.reloaded++
 		if wasKnown {
 			m.getMetrics().IncReloadTrigger(ReloadReasonSource)
-			buckets[reloadEmissionKey{ReloadReasonSource, "tenant", "applied"}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonSource, scrape.BlastScopeTenant, scrape.BlastEffectApplied}]++
 		} else {
 			m.getMetrics().IncReloadTrigger(ReloadReasonNewTenant)
-			buckets[reloadEmissionKey{ReloadReasonNewTenant, "tenant", "applied"}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonNewTenant, scrape.BlastScopeTenant, scrape.BlastEffectApplied}]++
 		}
 	} else if defaultsChanged {
 		scope := widestPathScope(scopePaths, m.path)
@@ -641,7 +649,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			// Defensive: defaultsChanged was true but no path was
 			// attributed. Only reachable when the chain was reordered
 			// with identical membership and hashes — fall back to unknown.
-			scope = "unknown"
+			scope = scrape.BlastScopeUnknown
 		}
 		if prev, ok := prior.mergedHashes[tid]; ok && prev == mh {
 			// Defaults file changed but the resulting merged_hash
@@ -659,7 +667,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			// no new label.
 			res.noOp++
 			tenantBytes, err := config.ReadConfFile(srcPath)
-			var effect string
+			var effect scrape.BlastEffect
 			if err == nil {
 				effect, err = classifyDefaultsNoOpEffect(
 					tenantBytes, tid, defaultsChain,
@@ -672,19 +680,19 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			}
 			if err != nil {
 				m.getLogger().Printf("WARN: tenant=%s: defaults change left merged_hash steady; its effect not determined: %v", tid, err)
-				effect = effectUnknown
+				effect = scrape.BlastEffectUnknown
 			}
 			switch effect {
-			case "shadowed":
+			case scrape.BlastEffectShadowed:
 				m.getMetrics().IncDefaultsShadowed()
-			case "cosmetic":
+			case scrape.BlastEffectCosmetic:
 				m.getMetrics().IncDefaultsNoop()
 			}
-			buckets[reloadEmissionKey{ReloadReasonDefaults, scope, effect}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonDefaults, scope, effect}]++
 		} else {
 			res.reloaded++
 			m.getMetrics().IncReloadTrigger(ReloadReasonDefaults)
-			buckets[reloadEmissionKey{ReloadReasonDefaults, scope, "applied"}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonDefaults, scope, scrape.BlastEffectApplied}]++
 		}
 	}
 }
@@ -737,7 +745,7 @@ func (m *ConfigManager) classifyAndCount(prior reloadPriorState, scan reloadScan
 		if _, stillKnown := scan.tenants[tid]; !stillKnown {
 			res.reloaded++
 			m.getMetrics().IncReloadTrigger(ReloadReasonDelete)
-			buckets[reloadEmissionKey{ReloadReasonDelete, "tenant", "applied"}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonDelete, scrape.BlastScopeTenant, scrape.BlastEffectApplied}]++
 		}
 	}
 

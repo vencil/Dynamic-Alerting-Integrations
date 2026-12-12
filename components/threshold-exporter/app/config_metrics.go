@@ -424,11 +424,11 @@ func (cm *configMetrics) IncDefaultsShadowedBy(n int) {
 // n <= 0 is silently no-op (caller can pass an empty bucket without
 // guarding) so the per-tick group-by emission loop in diffAndReload
 // can iterate over a sparse map without conditional logic.
-func (cm *configMetrics) ObserveBlastRadius(reason, scope, effect string, n int) {
+func (cm *configMetrics) ObserveBlastRadius(reason scrape.BlastReason, scope scrape.BlastScope, effect scrape.BlastEffect, n int) {
 	if n <= 0 {
 		return
 	}
-	cm.BlastRadius.WithLabelValues(reason, scope, effect).Observe(float64(n))
+	cm.BlastRadius.WithLabelValues(string(reason), string(scope), string(effect)).Observe(float64(n))
 }
 
 // ObserveReloadDuration records one diffAndReload elapsed-time sample
