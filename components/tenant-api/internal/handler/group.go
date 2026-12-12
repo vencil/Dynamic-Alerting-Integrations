@@ -1,20 +1,18 @@
 package handler
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
-	"gopkg.in/yaml.v3"
-
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"gopkg.in/yaml.v3"
 )
 
 // GroupResponse is the response body for a single group.
@@ -189,6 +187,10 @@ func GetGroup(d *Deps) http.HandlerFunc {
 // cover values but the per-pair field-path reporting needs custom
 // rendering for the JSON `field` response value).
 type PutGroupRequest struct {
+	// ID is optional (absent or null: not checked); a string must equal the
+	// id in the URL (else 400), so
+	// a GroupResponse sent back as it came is a valid PUT (#4714).
+	ID          *string           `json:"id,omitempty"`
 	Label       string            `json:"label" validate:"required,min=1,max=256"`
 	Description string            `json:"description" validate:"max=4096"`
 	Filters     map[string]string `json:"filters" validate:"max=20"`
@@ -253,8 +255,7 @@ func PutGroup(d *Deps) http.HandlerFunc {
 		}
 
 		var req PutGroupRequest
-		if err := json.Unmarshal(body, &req); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		if !decodeBody(w, r, body, &req) || !bodyIDMatchesURL(w, r, req.ID, groupID) {
 			return
 		}
 

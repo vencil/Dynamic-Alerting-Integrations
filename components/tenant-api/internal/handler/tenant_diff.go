@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -83,8 +82,7 @@ func DiffTenant(d *Deps) http.HandlerFunc {
 			ct := r.Header.Get("Content-Type")
 			if strings.Contains(ct, "json") || (len(body) > 0 && body[0] == '{') {
 				var req DiffRequest
-				if err := json.Unmarshal(body, &req); err != nil {
-					WriteJSONError(rw, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
+				if !decodeBody(rw, r, body, &req) {
 					return "", false
 				}
 				return req.Proposed, true

@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -28,6 +27,7 @@ import (
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 	"gopkg.in/yaml.v3"
 )
 
@@ -175,37 +175,26 @@ func PutTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 	}
 }
 
-// decodeLogVisibilityBody reads a PUT body strictly. Go's json decoding
-// matches keys case-insensitively, ignores a missing key and stops after the
-// first value, and each of those would turn a malformed body into
-// `fields: null` — the widest selection — so the body is read as a raw object
-// first and each of them refused.
+// decodeLogVisibilityBody reads a PUT body through strictjson (#4714): an
+// unknown or case-only key, a key given twice and anything after the object
+// are refused, each of which plain encoding/json would read as `fields: null`
+// — the widest selection. A missing key is refused here: `fields` must be
+// sent, `null` being the explicit return to the platform default.
 func decodeLogVisibilityBody(body []byte) (*logvis.Selection, error) {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	var raw map[string]json.RawMessage
-	if err := dec.Decode(&raw); err != nil {
+	var req struct {
+		Fields json.RawMessage `json:"fields"`
+	}
+	if err := strictjson.Decode(body, &req); err != nil {
 		return nil, fmt.Errorf("invalid JSON: %v", err)
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("invalid JSON: trailing data after the request object")
-	}
-	if raw == nil {
-		return nil, errors.New(`request body must be a JSON object with a "fields" key`)
-	}
-	for k := range raw {
-		if k != "fields" {
-			return nil, fmt.Errorf(`unknown key %q: the only key is "fields"`, k)
-		}
-	}
-	fv, ok := raw["fields"]
-	if !ok {
+	if len(req.Fields) == 0 {
 		return nil, errors.New(`"fields" is required; send {"fields": null} to return to the platform default`)
 	}
-	if bytes.Equal(bytes.TrimSpace(fv), []byte("null")) {
+	if bytes.Equal(req.Fields, []byte("null")) {
 		return &logvis.Selection{}, nil
 	}
 	var fields []string
-	if err := json.Unmarshal(fv, &fields); err != nil {
+	if err := strictjson.Decode(req.Fields, &fields); err != nil {
 		return nil, fmt.Errorf(`"fields" must be null or a list of field names: %v`, err)
 	}
 	if fields == nil {
