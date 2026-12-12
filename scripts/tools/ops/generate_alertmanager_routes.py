@@ -1244,7 +1244,39 @@ def _build_parser() -> argparse.ArgumentParser:
                              "PATH, atomically, on every exit (usage errors "
                              "and exceptions included); stdout, stderr and "
                              "the exit code are unchanged")
+    _refuse_repeated_path_flags(parser)
     return parser
+
+
+def _once_action(base: type[argparse.Action]) -> type[argparse.Action]:
+    """*base*, refusing its second occurrence on one command line (#4686).
+    *base* is bound here, not looked up from the instance, so wrapping an
+    already wrapped action cannot call itself."""
+    def __call__(self: argparse.Action, parser: argparse.ArgumentParser,
+                 namespace: argparse.Namespace, values: object,
+                 option_string: str | None = None) -> None:
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"argument {'/'.join(self.option_strings)}: given more than "
+                         "once — name each file once (argparse would keep only the "
+                         "last, and the --findings-json guard reads what is kept)")
+        base.__call__(self, parser, namespace, values, option_string)
+    return type(f"_Once{base.__name__}", (base,), {"__call__": __call__})
+
+
+def _refuse_repeated_path_flags(parser: argparse.ArgumentParser) -> None:
+    """Make every file flag of :data:`FINDINGS_MUST_NOT_REPLACE`, and
+    --findings-json itself, a usage error when given twice (#4686).
+
+    argparse keeps the last of a repeated flag, so a parsed namespace would
+    not show the file the first one named, and the --findings-json guard
+    (``findings_path_taken_by``) reads the parsed namespace. Refused here,
+    the parser stays the one reading of these flags: a parse that succeeds
+    has every file they name in *args*. Each flag's default is None, so a
+    value already there is an earlier occurrence."""
+    dests = set(FINDINGS_MUST_NOT_REPLACE) | {"findings_json"}
+    for action in parser._actions:
+        if action.dest in dests:
+            action.__class__ = _once_action(type(action))
 
 
 # ── #2766 (ADR-036 §4): --findings-json ────────────────────────────────
@@ -1841,13 +1873,18 @@ def refuse_unwritable_artifact(args: argparse.Namespace) -> None:
 
 
 #: #1560: the flags whose value names a file on THIS host (argparse dest →
-#: flag), read from the raw argv as well as from the parse: the
-#: --findings-json document never lands on any of them. Not listed:
-#: --config-dir (a directory — the document's write to it fails anyway),
+#: flag), read from the parse (each given at most once,
+#: ``_refuse_repeated_path_flags``): the --findings-json document never
+#: lands on any of them. A command line that does not parse is read without
+#: them, every argument as a possible path (``_argv_values``).
+#: --config-dir is listed although it names a directory: a mistyped one that
+#: is a file would otherwise be replaced (``_same_file`` takes no directory,
+#: so a real conf.d is never refused). Not listed:
 #: --secret-mount-root (a path inside the Alertmanager container, never
 #: opened here); the rest of the flags name no path.
 FINDINGS_MUST_NOT_REPLACE = {"output": "-o/--output", "mount_list_out": "--secret-mounts-out",
-                             "base_config": "--base-config", "policy": "--policy"}
+                             "base_config": "--base-config", "policy": "--policy",
+                             "config_dir": "--config-dir"}
 #: Of those, the flags for which `-` names no file: an operator output's `-`
 #: is stdout; `-o -` is refused at parse time (#3107 ③a) and writes nothing,
 #: so a `--findings-json ./-` beside it takes no file of its.
@@ -1856,19 +1893,27 @@ _STDOUT_DASH_FLAGS = frozenset({"--secret-mounts-out", "-o/--output"})
 
 def findings_path_taken_by(findings: str | None, early: argparse.Namespace,
                            args: argparse.Namespace | None) -> str | None:
-    """The flag (of ``FINDINGS_MUST_NOT_REPLACE``) whose file *findings*
-    would replace, or None. Its values come from the raw-argv scan
-    (``early.path_values``, every spelling argparse accepts) and, when the
-    parse succeeded, from *args* — independent of the mode and of whether
-    the run was refused. ``_same_file`` judges (a path that is not a
-    regular file is never taken). A findings path that is stdout is not a
-    file: stdout has its own owners (``claim_stdout``)."""
+    """What names the file *findings* would replace, or None —
+    independent of the mode and of whether the run was refused.
+
+    When the parse succeeded, the flag of ``FINDINGS_MUST_NOT_REPLACE``
+    whose value it is, read from *args*: the parser is the one reading of
+    the command line, and refuses a path flag given twice, so *args* holds
+    every file those flags name. When it did not (a usage error, ``-h``),
+    no flag is known to have been read, so every argument is a possible
+    path whatever spells it (``early.argv_values``, #4686): the description
+    of the argument it came from. Reading too much only STOPS a write; a
+    second, hand-kept reading of the grammar is what once let a misspelled
+    ``--base`` replace the source (#1560, #4686). ``_same_file`` judges. A
+    findings path that is stdout is not a file: stdout has its own owners
+    (``claim_stdout``)."""
     if findings is None or _lib_io.targets_stdout(findings):
         return None
-    values = list(getattr(early, "path_values", []))
     if args is not None:
-        values += [(flag, getattr(args, dest, None))
-                   for dest, flag in FINDINGS_MUST_NOT_REPLACE.items()]
+        values = [(flag, getattr(args, dest, None))
+                  for dest, flag in FINDINGS_MUST_NOT_REPLACE.items()]
+    else:
+        values = list(getattr(early, "argv_values", []))
     for flag, value in values:
         if value is None or (value == _lib_io.STDOUT_PATH and flag in _STDOUT_DASH_FLAGS):
             continue
@@ -1913,59 +1958,67 @@ def _write_findings_if_asked(early: argparse.Namespace,
         write_findings_json(src.findings_json, doc)
 
 
-def _path_flag_values(argv: list[str]) -> list[tuple[str, str]]:
-    """``(flag, value)`` of every ``FINDINGS_MUST_NOT_REPLACE`` flag on the
-    raw *argv* (#1560), in every spelling argparse accepts — ``--flag V``,
-    ``--flag=V``, an abbreviation (``--secret-mounts-o``), ``-o V``, ``-oV``.
-    An abbreviation that could be more than one flag is read as each: this
-    list only ever STOPS a write, so reading too much is safe and reading
-    too little overwrote a file (review of #3615)."""
-    longs = [f.split("/")[-1] if f.startswith("-o/") else f
-             for f in FINDINGS_MUST_NOT_REPLACE.values()]
+def _argv_values(argv: list[str]) -> list[tuple[str, str]]:
+    """``(argument, value)`` for every value an argument of the raw *argv*
+    could carry, whatever flag (or none) spells it (#4686): the token
+    itself, what follows its first ``=``, and, for a token of short flags
+    (``-hoV``), every tail after its first two characters. The
+    --findings-json tokens themselves are left out, and so is a ``-`` right
+    after an output flag (stdout, ``_STDOUT_DASH_FLAGS``). Read only when the
+    command line did not parse (``findings_path_taken_by``): no flag is
+    known to have been read then, and reading too much only STOPS a
+    write."""
+    # The tokens _early_findings_args reads as the findings path: a value
+    # after `--findings-json` only when it does not start with `-` (a flag
+    # there is read as a flag, so it is read here too).
+    own: set[int] = set()
+    for i, tok in enumerate(argv):
+        if tok == "--findings-json":
+            own.add(i)
+            if i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+                own.add(i + 1)
+        elif tok.startswith("--findings-json="):
+            own.add(i)
+    # #3107 ③a: an output flag's `-` is stdout, never a file — the same
+    # exception findings_path_taken_by makes on a parsed command line — in
+    # every spelling: `-o -`, `--output=-`, `-o-` (`-ho-`).
+    stdout_flags = {o for f in _STDOUT_DASH_FLAGS for o in f.split("/")}
+    stdout_shorts = {o[1] for o in stdout_flags if len(o) == 2}
+    dash = _lib_io.STDOUT_PATH
     found: list[tuple[str, str]] = []
     for i, tok in enumerate(argv):
-        if tok == "--":
-            break
-        nxt = argv[i + 1] if i + 1 < len(argv) else None
-        follows = nxt if nxt is not None and (nxt == "-" or not nxt.startswith("-")) else None
-        if tok.startswith("--"):
-            name, eq, value = tok.partition("=")
-            for long in longs:
-                if len(name) >= 3 and long.startswith(name):
-                    flag = "-o/--output" if long == "--output" else long
-                    v = value if eq else follows
-                    if v is not None:
-                        found.append((flag, v))
-        elif len(tok) > 1 and "o" in tok[1:]:
-            # Short flags, argparse's way: this tool's are `-h` (no value)
-            # and `-o`, which may follow others in one token (`-ho V`,
-            # `-hoV`). After the `o`, the rest of the token is the value
-            # (`-oV`); an `o` at the end takes the next token. `-o=V` is read
-            # both ways (argparse's reading of the `=` has changed between
-            # versions), which is safe here.
-            rest = tok[tok.index("o", 1) + 1:]
-            if not rest:
-                if follows is not None:
-                    found.append(("-o/--output", follows))
-            else:
-                found.append(("-o/--output", rest))
-                if rest.startswith("="):
-                    found.append(("-o/--output", rest[1:]))
+        if i in own:
+            continue
+        prev = argv[i - 1] if i > 0 else ""
+        # Quoted with the flag before it only when it is that flag's value.
+        takes_it = (prev.startswith("-") and prev != dash and "=" not in prev
+                    and not tok.startswith("-"))
+        spelled = f"{prev} {tok}" if takes_it else tok
+        what = f"the argument {safe_label(spelled)} on the command line"
+        if not (tok == dash and prev in stdout_flags):
+            found.append((what, tok))
+        name, eq, value = tok.partition("=")
+        if eq and not (value == dash and name in stdout_flags):
+            found.append((what, value))
+        if tok.startswith("-") and not tok.startswith("--"):
+            found += [(what, tok[k:]) for k in range(2, len(tok))
+                      if not (tok[k:] == dash and tok[k - 1] in stdout_shorts)]
     return found
 
 
 def _early_findings_args(argv: list[str] | None = None) -> argparse.Namespace:
     """The flags the --findings-json document needs, read from argv before
-    the full parse (#2766), so a usage error still replaces a stale document
-    — and ``--base-config``, so it never replaces the source (#1211 gap 2). A plain scan, not a second parser (the CLI contract check reads
-    this file's parser): the exact spellings ``--flag VALUE`` /
-    ``--flag=VALUE`` only — an abbreviated flag is found by the full parse
-    alone."""
+    the full parse (#2766), so a usage error still replaces a stale document,
+    and the values of every argument (``_argv_values``), so on a usage error
+    it never replaces a file the command line names (#1211 gap 2, #4686). A
+    plain scan, not a second parser (the CLI contract check reads this
+    file's parser): the exact spellings ``--flag VALUE`` / ``--flag=VALUE``
+    only — abbreviations are refused by the parser (#4056)."""
     argv = sys.argv[1:] if argv is None else argv
-    early = argparse.Namespace(findings_json=None, config_dir=None, base_config=None,
+    early = argparse.Namespace(findings_json=None, config_dir=None,
                                validate="--validate" in argv,
                                strict="--strict" in argv,
-                               path_values=_path_flag_values(argv))
+                               argv_values=_argv_values(argv))
     for i, tok in enumerate(argv):
         if tok == "--":
             break
@@ -1976,16 +2029,6 @@ def _early_findings_args(argv: list[str] | None = None) -> argparse.Namespace:
                 setattr(early, dest, argv[i + 1])
             elif tok.startswith(flag + "="):
                 setattr(early, dest, tok[len(flag) + 1:])
-        # ⛔ --base-config is read in every spelling argparse accepts — an
-        # abbreviation too (`--base`; no other flag starts with `--b`): it
-        # only ever STOPS a write (`_names_the_source`), so reading too much
-        # is safe and reading too little overwrote the source (review F4').
-        name, eq, value = tok.partition("=")
-        if len(name) >= 3 and "--base-config".startswith(name):
-            if eq:
-                early.base_config = value
-            elif i + 1 < len(argv) and not argv[i + 1].startswith("-"):
-                early.base_config = argv[i + 1]
     return early
 
 

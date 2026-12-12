@@ -99,6 +99,11 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "ops/_federation_revocation_reconciler.py": 1,
     "ops/_grar_render.py": 1,
     "ops/_gsvc_child.py": 1,
+    # The generator service's request envelope is no caller's input: the
+    # socket is 0600, mounted by tenant-api and the generator alone, and
+    # every peer must be the service's uid (SO_PEERCRED); tenant-api writes
+    # the body with Go's json.Marshal of a fixed struct, so no name comes
+    # twice, and Python is its one reader (#4695, owner 2026-12-12).
     "ops/_gsvc_proto.py": 3,
     "ops/_registry_lib.py": 1,
     "ops/_render_diff.py": 1,
@@ -110,12 +115,7 @@ JSON_DECODE_CALLS: dict[str, int] = {
 
 #: (file, scope) -> (issue, the `_lib_input` entry it is to take): references
 #: known to read a caller's input with json's own decoder.
-DECODE_DEBT: dict[tuple[str, str], tuple[str, str]] = {
-    # The generator service's request body: tenant-api writes it with Go's
-    # encoding/json and both sides keep a name's last value, so they agree,
-    # but neither refuses it; a name given twice is to be a RequestError.
-    ("ops/_gsvc_proto.py", "parse_validate_request"): ("#4695", "decode_bytes(fmt='json')"),
-}
+DECODE_DEBT: dict[tuple[str, str], tuple[str, str]] = {}
 
 
 def json_decode_counts(root: pathlib.Path = TOOLS) -> dict[str, int]:
