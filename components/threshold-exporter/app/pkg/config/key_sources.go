@@ -1,6 +1,6 @@
 package config
 
-// Per-key attribution of an effective config (#2564): for every top-level
+// Per-key attribution of an effective config: for every top-level
 // key of EffectiveConfig.EffectiveConfig, the layer and the file its value
 // came from. `da-guard effective` prints it so the Python readers stop
 // re-deriving "where does this value come from" with their own walker.
@@ -26,7 +26,7 @@ package config
 // deletes the value, so the key is not in the effective config at all.
 //
 // ⚠️ Granularity is the TOP-LEVEL key, like PlatformOverlay / ProfileOverlay.
-// A schedule is one layer's value, whole (#2115). Any other mapping value is
+// A schedule is one layer's value, whole. Any other mapping value is
 // merged leaf by leaf across layers; its source names the highest layer that
 // wrote any part of it, and lower layers may have supplied other leaves.
 
@@ -81,7 +81,7 @@ func keySources(
 	for i, block := range chainBlocks {
 		for k, v := range block {
 			if v == nil || nullThreshold(k, v) {
-				continue // writes nothing (deepMerge skips it; #2708)
+				continue // writes nothing (deepMerge skips it)
 			}
 			if _, in := merged[k]; in {
 				level := i

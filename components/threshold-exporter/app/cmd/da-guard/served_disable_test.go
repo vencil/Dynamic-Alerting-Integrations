@@ -71,7 +71,7 @@ func TestServedValues_DisableEffects(t *testing.T) {
 	if got := disableOf(t, doc, "b", "mysql_connections"); got != disableEffective {
 		t.Errorf("b: keys[mysql_connections].disable = %q, want effective", got)
 	}
-	// #3046: a key switched off with its base has no disable of its own; it
+	// A key switched off with its base has no disable of its own; it
 	// is served no row, reason base_disabled.
 	for _, k := range []string{"redis_memory_critical", `redis_queue_length{ queue = "tasks" }`} {
 		e := doc.Tenants["a"].Keys[k]
@@ -217,7 +217,7 @@ func TestFamilyLeak(t *testing.T) {
 
 // A `_critical` key no phase reads (its base has no root value) is no_row,
 // not base_disabled, though its base reads `disable`: base_disabled is a key
-// the phase read and switched off (#3046).
+// the phase read and switched off.
 func TestServedValues_BaseDisabledOnlyForAKeyAPhaseReads(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := servedWith(t, map[string]string{
@@ -234,7 +234,7 @@ func TestServedValues_BaseDisabledOnlyForAKeyAPhaseReads(t *testing.T) {
 }
 
 // A root `defaults:` dimensional default is switched off with the tenant's
-// base too, and its keys entry says so (#3046): base_disabled, not no_row.
+// base too, and its keys entry says so: base_disabled, not no_row.
 func TestServedValues_ARootDimensionalDefaultIsSwitchedOffWithItsBase(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := servedWith(t, map[string]string{
@@ -255,7 +255,7 @@ func TestServedValues_ARootDimensionalDefaultIsSwitchedOffWithItsBase(t *testing
 
 // A root dimensional default whose label `dimensions:` does not declare is
 // read by no phase: it stays an unread error, though the tenant's base is
-// switched off — base_disabled is only a key the phase reads (#3046).
+// switched off — base_disabled is only a key the phase reads.
 func TestKeyVerdict_AnUndeclaredRootDimensionalDefaultStaysUnread(t *testing.T) {
 	t.Parallel()
 	root := writeTree(t, map[string]string{
@@ -283,8 +283,7 @@ func TestKeyVerdict_AnUndeclaredRootDimensionalDefaultStaysUnread(t *testing.T) 
 }
 
 // schedules name base_disabled for a root dimensional default too, and read
-// the base's `expires:` at --at, as the resolver reads each part of the day
-// (#3046).
+// the base's `expires:` at --at, as the resolver reads each part of the day.
 func TestServedSchedules_BaseDisabledForARootDefaultAndAtExpiry(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := servedS(t, map[string]string{
@@ -300,7 +299,7 @@ func TestServedSchedules_BaseDisabledForARootDefaultAndAtExpiry(t *testing.T) {
 }
 
 // `da-guard effective` (and /effective) names a key switched off with its
-// base in not_served: base_disabled, the file its value comes from (#3046).
+// base in not_served: base_disabled, the file its value comes from.
 func TestEffective_NotServedNamesBaseDisabled(t *testing.T) {
 	t.Parallel()
 	dir := writeTree(t, map[string]string{
@@ -327,7 +326,7 @@ func TestEffective_NotServedNamesBaseDisabled(t *testing.T) {
 	}
 }
 
-// A base only `dimensions:` names is a family head (#3046): a subtree
+// A base only `dimensions:` names is a family head: a subtree
 // `_defaults.yaml` that switches it off reaches the tenant and switches its
 // dimensional keys off — /metrics, served-values and the verdict agree with
 // /effective. Any other value of it there is read by no phase: the overlay
@@ -357,7 +356,7 @@ func TestServedValues_ASubtreeDisableOfABaseOnlyDimensionsNames(t *testing.T) {
 }
 
 // --disable-effects names, on each family key, the base whose `disable`
-// switches it off in some part of the day — read off /metrics (#3046):
+// switches it off in some part of the day — read off /metrics:
 // the tenant's own and an inherited key alike, under a scheduled base, a
 // profile's `disable` and a retired spelling; a key its base never switches
 // off names none.
@@ -465,7 +464,7 @@ func TestServedValues_DisableEffectsCountTheUnsetNotice(t *testing.T) {
 	}
 }
 
-// #4263: the `disable` /metrics serves is the one described — a profile's
+// The `disable` /metrics serves is the one described — a profile's
 // `disable` an expired tenant value gave way to is effective and listed as
 // disabled, as it is with that tenant line deleted.
 func TestServedValues_DisableEffectsDescribeWhatIsServed(t *testing.T) {
@@ -484,7 +483,7 @@ func TestServedValues_DisableEffectsDescribeWhatIsServed(t *testing.T) {
 	}
 }
 
-// #4263: an expired `disable` is listed, its effect none, whatever it gave
+// An expired `disable` is listed, its effect none, whatever it gave
 // way to — a profile's number as much as the root's.
 func TestServedValues_AnExpiredDisableIsListedWhateverIsBeneath(t *testing.T) {
 	t.Parallel()
@@ -506,7 +505,7 @@ func TestServedValues_AnExpiredDisableIsListedWhateverIsBeneath(t *testing.T) {
 	}
 }
 
-// #4263: an expired `disable` written under a retired spelling, under a
+// An expired `disable` written under a retired spelling, under a
 // profile serving the canonical one: the served spelling is the one
 // described — no second entry for the threshold — and the run succeeds.
 func TestServedValues_AnExpiredDisableUnderAnotherSpelling(t *testing.T) {
@@ -528,7 +527,7 @@ func TestServedValues_AnExpiredDisableUnderAnotherSpelling(t *testing.T) {
 	}
 }
 
-// #4263: an expired `disable` is listed whatever spelling either layer
+// An expired `disable` is listed whatever spelling either layer
 // writes: under the spelling the threshold is described by, as when every
 // layer writes the current one.
 func TestServedValues_AnExpiredDisableIsListedUnderTheDescribedSpelling(t *testing.T) {

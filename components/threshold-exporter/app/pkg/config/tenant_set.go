@@ -10,12 +10,12 @@ import (
 
 // TenantSet is the answer to "which tenants does this conf.d tree hold", for
 // a reader that is not the exporter but must agree with it (tenant-api's
-// fleet checks, AccountID backfill and orphan detection, #4609).
+// fleet checks, AccountID backfill and orphan detection).
 //
 // ⛔ IDs IS declaredTenantIDs, NOT A SECOND RULE. A tenant exists when some
 // tenant (non-`_`) file declares it on the walker's own full decode — at any
 // depth, several to a file — which is what /metrics, /effective's Locate and
-// the federation token check (#4601) all read. A file's NAME says nothing:
+// the federation token check all read. A file's NAME says nothing:
 // `team-a-pair.yaml` declaring `pa` and `pb` holds two tenants and no
 // `team-a-pair`.
 //
@@ -25,7 +25,7 @@ import (
 // under-counting is the dangerous direction (the orphan detector: every
 // artifact of a hidden tenant would be flagged; the empty-fleet guards: a
 // lost AccountID ledger would look like Day 0) must read a non-empty Unread
-// as "the set may be larger" (#1680). That is the reader's call, not this
+// as "the set may be larger". That is the reader's call, not this
 // type's: IDs is exactly the exporter's set either way.
 type TenantSet struct {
 	// IDs is every declared tenant, sorted, each once — a tenant declared in
@@ -59,9 +59,9 @@ type TenantSet struct {
 	// Declaring maps the root-relative slash path of every tenant (non-`_`)
 	// file that declares at least one tenant to the ids it declares, sorted.
 	// A tenant declared in two files is under both. Files turns it around
-	// (tenant-api's list and GET of a tenant with no root file of its name,
-	// #4623). The orphan detector reads IDs and Unread alone: it remembers
-	// nothing of what a file declared before it turned Empty (#4633).
+	// (tenant-api's list and GET of a tenant with no root file of its name).
+	// The orphan detector reads IDs and Unread alone: it remembers
+	// nothing of what a file declared before it turned Empty.
 	Declaring map[string][]string
 }
 
@@ -120,7 +120,7 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 // Conflict) is not in it: no one file is its own. It is Declaring turned
 // around, not a second walk of the scan. A reader that shows a tenant's
 // content reads it from this file (tenant-api's list and GET of a tenant
-// with no file of its own name, #4623).
+// with no file of its own name).
 func (t TenantSet) Files() map[string]string {
 	files := make(map[string]string, len(t.IDs))
 	twice := map[string]struct{}{}

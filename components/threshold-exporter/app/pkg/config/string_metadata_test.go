@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// #2859: ParseConfigFile records which entries wrote `_metadata` as a
+// ParseConfigFile records which entries wrote `_metadata` as a
 // string. #3638: the string form is no longer read — only a mapping is.
 func TestParseConfigFileRecordsStringMetadata(t *testing.T) {
 	data := []byte("profiles:\n" +
@@ -31,7 +31,7 @@ func TestParseConfigFileRecordsStringMetadata(t *testing.T) {
 		t.Fatalf("StringMetadataEntries = %q, want %q", got, want)
 	}
 	// The mapping is read; the string form, whatever its text reads like,
-	// is not (#3638): every field empty, reported as not decoded.
+	// is not: every field empty, reported as not decoded.
 	if meta, ok, decoded := (MetadataResolver{}).ResolveFile("t-map", data); !ok || !decoded || meta.Environment != "production" {
 		t.Errorf("t-map: metadata = %+v (ok %v, decoded %v); want environment production", meta, ok, decoded)
 	}
@@ -72,7 +72,7 @@ func TestTenantWritesStringMetadata(t *testing.T) {
 	}
 }
 
-// #2859 review: a `_metadata` brought in by a merge key (`<<`) is decoded
+// A `_metadata` brought in by a merge key (`<<`) is decoded
 // like a written one, so it is listed like one — with yaml.v3's precedence:
 // a written key wins over a merged one, and the earlier merge source wins.
 func TestStringMetadataThroughMergeKeys(t *testing.T) {

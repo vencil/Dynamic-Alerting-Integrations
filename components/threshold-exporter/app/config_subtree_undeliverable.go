@@ -1,12 +1,12 @@
 package main
 
 // ============================================================
-// Subtree-only defaults the collector cannot deliver (#1521 → #1957 → #1976)
+// Subtree-only defaults the collector cannot deliver
 // ============================================================
 //
 // WHAT THIS FILE REPORTS
 //
-// conf.d/ feeds two planes from ONE walk and, since #1957, ONE decode:
+// conf.d/ feeds two planes from ONE walk and ONE decode:
 //
 //	scanDirTreeAt → commitFlatFrom → mergePartialConfigs → m.config
 //	            → GetConfig() → ThresholdCollector → /metrics
@@ -16,20 +16,21 @@ package main
 // GET /api/v1/tenants/{id}/effective — pkg/config.ResolveEffective — which
 // reads the same conf.d tree from disk on each request.)
 //
-// So the same file gets the same tenant verdict on both planes — on every
-// reload path since #1980, which removed the incremental tenant-only reload's
-// "keep a now-broken file's last good tenants". What this audit reports is one KEY shape: a key that exists ONLY in a subtree `_defaults.yaml`.
+// So the same file gets the same tenant verdict on both planes, on every
+// reload path: a now-broken file's tenants are dropped, never kept from the
+// last good scan. What this audit reports is one KEY shape: a key that
+// exists ONLY in a subtree `_defaults.yaml`.
 // /effective resolves the tenant's inheritance chain and reports the value;
 // the collector cannot emit it, because it iterates the ROOT defaults and the
 // declared surface (`optional_overrides:`), and a nested `_` file feeds
 // neither (applySubtreeDefaults refuses to widen either global list — see
-// pkg/config/subtree_defaults.go for the four defects that caused). Such a tenant
+// pkg/config/subtree_defaults.go for why). Such a tenant
 // shows a threshold on /effective that never becomes a series, so the alert
 // can never fire. That set — tenantID → undeliverable keys, the manager's
 // `unreachableInherited` — is what this file publishes, as the gauge
 // da_config_subtree_undeliverable_tenants plus an ERROR log.
 //
-// ⛔ THE SET IS DA-GUARD'S, NOT A SECOND ONE (#3379). It is
+// ⛔ THE SET IS DA-GUARD'S, NOT A SECOND ONE. It is
 // config.FlatBuild.UndeliverableKeys: the build's unreachable keys filtered
 // by pkg/config's undeliverableThresholds — the same field da-guard's
 // subtree_default_undeliverable reads — so the gauge counts a tenant exactly
@@ -44,20 +45,13 @@ package main
 // undeliverableLogState, one instance each), not once per reload. Before #3379 the exporter read the unfiltered set: it paged on such a
 // disable while da-guard passed the tree.
 //
-// ⛔ HISTORY, because the gauge had another cause until #1957. It was the
-// "dual-scanner divergence" audit (#1521), and its cause (a) was a tenant the
-// hierarchical walker registered but the merged config lacked: the walker
-// decoded only `tenants:` while the flat plane decoded the whole file, so a
-// file whose `defaults:` block (or a tenant body) failed the full decode was
-// dropped by one plane and kept by the other. #1957 made the walker judge
-// every file with config.ParseConfigFile — the flat plane's decode — so a
-// file's bytes no longer get two verdicts, and cause (a) was removed rather
-// than kept as an alarm for a state one decode cannot produce (the two
-// remaining exceptions above are not scanner disagreements). What remains is a
-// known delivery gap, not a divergence between scanners. #1976 settled it at
-// validation time: da-guard reports such a key as subtree_default_undeliverable,
-// an error (exit 1). The exporter still does not deliver it; this audit is
-// what a tree that reached the exporter without da-guard gets.
+// ⛔ ONE CAUSE, NOT A SCANNER-DIVERGENCE ALARM. Both planes judge every file
+// with config.ParseConfigFile, so a file's bytes get one verdict and no tenant
+// is registered by one plane and dropped by the other. What the gauge counts
+// is a known delivery gap: da-guard reports such a key as
+// subtree_default_undeliverable, an error (exit 1). The exporter still does
+// not deliver it; this audit is what a tree that reached the exporter without
+// da-guard gets.
 //
 // ⛔ WHY THIS IS NOT FAIL-CLOSED (rejecting the load when the set is non-empty)
 //
@@ -70,7 +64,7 @@ package main
 //
 // So: loud, precise, and non-blocking. ERROR log + gauge, load proceeds.
 // Rejecting such a key belongs at VALIDATION time (the write gate), and that
-// is where it is rejected (da-guard's subtree_default_undeliverable, #1976) —
+// is where it is rejected (da-guard's subtree_default_undeliverable) —
 // not a side effect of this observability.
 
 import (
@@ -87,7 +81,7 @@ import (
 const undeliverableLogSampleLimit = 10
 
 // undeliverableDocPointer is where operators are pointed: the da-guard
-// finding that rejects such a key when it is written (#1976), documented
+// finding that rejects such a key when it is written, documented
 // under the guard subcommand.
 const undeliverableDocPointer = "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#guard (finding subtree_default_undeliverable)"
 
@@ -162,17 +156,13 @@ func formatUndeliverableLog(
 // path (diffAndReload → installNewHierarchyState → commitFlatFrom).
 //
 // ⛔ BOTH halves are passed in, and that is the whole point: they must come
-// from ONE lock window. An earlier revision read `m.hierarchy.tenantSources`
-// here under its own RLock, after commitConfig had already released m.mu.
-// Reloads were not serialised then — `fireDebounced` (config_debounce.go)
-// sets `debounce.timer = nil`, unlocks, and only then calls diffAndReload, so
-// a fresh event could arm a new timer and a second reload could overlap the
-// first. In that window the audit could pair reload N's refused set with
-// reload N+1's sources and report a state that never existed at any single
-// instant. ConfigManager.reloadMu (#2122) now serialises the debounced and
-// synchronous reload entries, so that overlap no longer happens on those
-// paths; passing both halves in is kept because it makes the pairing a
-// property of this function's inputs rather than of who holds which lock.
+// from ONE lock window. Reading `m.hierarchy.tenantSources` under its own
+// RLock after commitConfig released m.mu would let the audit pair reload N's
+// refused set with reload N+1's sources — a state that never existed at any
+// single instant. ConfigManager.reloadMu serialises the debounced and
+// synchronous reload entries today; passing both halves in still makes the
+// pairing a property of this function's inputs rather than of who holds
+// which lock.
 //
 // Reading both under commitConfig's existing Lock buys exactly one thing: the
 // pair is the manager's OWN state at one instant — what the committed
@@ -229,15 +219,14 @@ type undeliverableLogState struct {
 // recordAndDecide sets the gauge, updates the memory, and answers whether
 // this audit should write the ERROR line — ALL THREE under one lock.
 //
-// ⛔ THE GAUGE UPDATE IS IN HERE ON PURPOSE, and leaving it outside was a
-// signal-losing bug in the first version of this de-duplication. Those were
-// three unsynchronised statements, and overlapping reloads are real (see the
-// pairing note above), so this interleaving was reachable:
+// ⛔ THE GAUGE UPDATE IS IN HERE ON PURPOSE. As three unsynchronised
+// statements (set the gauge, decide, update the memory), overlapping reloads
+// (see the pairing note above) can interleave like this:
 //
 //	A (affected = D):      Set(1)
 //	B (affected = empty):         Set(0)
 //	B:                            clear()      → last = ""
-//	A:                     isNew(D) → true, logs, last = D
+//	A:                     D new? → true, logs, last = D
 //	                       ⇒ gauge = 0 while last = D
 //
 // The manager then believes it has already reported D while the gauge says
@@ -257,15 +246,13 @@ func (d *undeliverableLogState) recordAndDecide(
 ) bool {
 	// The key carries the SOURCE PATHS, not just the tenant IDs, because the
 	// log line names both: with IDs alone, the same tenants moving to a new
-	// file kept the key identical, so nothing re-printed and the one line the
-	// operator had went on pointing at a path that no longer existed.
+	// file would keep the key identical, nothing would re-print, and the one
+	// line the operator has would point at a path that no longer exists.
 	//
 	// ⛔ AND IT CARRIES THE UNDELIVERABLE KEYS FOR THE SAME REASON, one field
-	// down. Measured with `finance/_defaults.yaml` rewritten from
-	// `redis_evicted_keys` to `kafka_lag_seconds`: keyed on tenant and path
-	// only, the second load printed ZERO lines while the gauge correctly
-	// stayed at 1, so the operator's line went on naming a key that no longer
-	// existed. (#1569 blind review.)
+	// down: keyed on tenant and path only, a defaults file rewritten from one
+	// subtree-only key to another prints ZERO lines while the gauge correctly
+	// stays at 1, so the operator's line names a key that no longer exists.
 	var b strings.Builder
 	for _, tid := range affected {
 		b.WriteString(tid)
@@ -324,7 +311,7 @@ func (m *ConfigManager) auditSubtreeDisabledUndeclared(disabled map[string][]str
 // base and itself have no value in the root `defaults:` (criticalBaseValued /
 // rootDefaultsHold). /metrics is the same as if the root served the key and
 // the subtree disabled it, so this is not the undeliverable ERROR and the
-// gauge does not count it (#3379); a disable of a key nothing serves may
+// gauge does not count it; a disable of a key nothing serves may
 // still be a typo of one that is. Nothing when disabled is empty.
 func warnSubtreeDisabledUndeclared(logger interface{ Print(...any) }, disabled map[string][]string, root string) {
 	if len(disabled) == 0 {

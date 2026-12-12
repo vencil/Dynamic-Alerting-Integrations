@@ -6,12 +6,10 @@ package main
 //
 // The walker itself — the skip rules, the mtime fast-path that carries
 // tenant declarations, the flat and hierarchy products, the metric
-// contract — moved to pkg/config (#1941, #1911 ①(a)) so that
+// contract — moved to pkg/config (#1911 ①(a)) so that
 // pkg/config.ResolveEffective / ScopeEffective could consume the same walk,
-// which they do since W2 (#1677). That move changed nothing on this side: package main keeps
-// its historical names through the aliases and the one-line adapter below,
-// and every call site reads the same as before except for the (now
-// exported) field and method names.
+// which they do. Package main keeps its own names through the aliases and
+// the one-line adapter below.
 //
 // ⛔ package main defines NO walker. scanDirTreeAt below is the only entry
 // into the walk from this package; the tests' scanDirTree and the two
@@ -39,14 +37,14 @@ type (
 // on a clean, conflict-free success). metrics may be nil (no metric
 // touched); logger nil falls back to log.Default().
 //
-// #2592: every walk that returns a scan also re-Sets
+// Every walk that returns a scan also re-Sets
 // da_config_unreadable_files from its TreeScan.Unreadable — here, at the one
 // entry every manager walk takes, so no load or reload path can skip it.
 //
 // The walk's clock is handed in: the manager's walks pass m.walkClock() (the wall clock unless a test pinned
 // one from the files' own mtimes — see ConfigManager.walkNow), so whether a
 // file is inside config.TreeScanMtimeGuard is the test's stated
-// precondition, not an accident of how fast it ran (#4458).
+// precondition, not an accident of how fast it ran.
 func scanDirTreeAt(root string, prior *treeScan, metrics *configMetrics, logger *log.Logger, now func() time.Time) (*treeScan, error) {
 	scan, err := config.ScanDirTreeWith(root, prior, scanObserverFor(metrics), logger, config.ScanOptions{Now: now})
 	if err == nil {

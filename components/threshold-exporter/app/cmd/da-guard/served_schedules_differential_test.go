@@ -1,6 +1,6 @@
 package main
 
-// served_schedules_differential_test.go — #3808: addSchedules reads each
+// served_schedules_differential_test.go — addSchedules reads each
 // tenant alone at its own cuts; the document it gives must be, byte for
 // byte, the one the whole-tree reading it replaced gave (every tenant read at
 // every tenant's cuts, every piece kept). That reading lives on here, as the
@@ -24,7 +24,7 @@ import (
 // parts of the day (tenant-a 15:00–17:00, tenant-b 16:00–18:00, so the
 // whole tree's Gather names one, both, then the other), each with other
 // windows of its own, a tenant that never collides, a profile with a
-// schedule, a subtree `_defaults.yaml`, a retired spelling (#1231) and
+// schedule, a subtree `_defaults.yaml`, a retired spelling and
 // time-boxed keys before and past their `expires:`.
 var collidingTree = map[string]string{
 	"_defaults.yaml": fixtureDims + `defaults:
@@ -88,7 +88,7 @@ var collidingTree = map[string]string{
 `,
 }
 
-// TestServedSchedules_PerTenantMatchesWholeTree (#3808): served-values
+// TestServedSchedules_PerTenantMatchesWholeTree: served-values
 // --schedules prints, byte for byte, what the whole-tree reading printed —
 // on the fixed trees of the schedule tests and on random trees whose tenants
 // collide in their own, overlapping windows — at an --at in every kind of
@@ -103,7 +103,7 @@ func TestServedSchedules_PerTenantMatchesWholeTree(t *testing.T) {
 	// -short (the nightly -race -count=10 run) keeps 5 of the 40 seeded
 	// trees: the seeds are fixed, so repeating all 40 ten times under the
 	// race detector re-checks the same documents, and this one test was
-	// half of the package's nightly time (#4100: 860 s of 1682 s). PR CI
+	// half of the package's nightly time (860 s of 1682 s). PR CI
 	// runs without -short and keeps every seed.
 	seeds := int64(40)
 	if testing.Short() {
@@ -127,7 +127,7 @@ func TestServedSchedules_PerTenantMatchesWholeTree(t *testing.T) {
 		}
 		testutil.WriteTree(t, filepath.Dir(dir), tree)
 		for _, at := range ats {
-			// #3877: --schedules-only too, whose reading at an --at that
+			// --schedules-only too, whose reading at an --at that
 			// cannot be gathered goes on without the served values.
 			for _, mode := range []string{"--schedules", "--schedules-only"} {
 				args := []string{"--config-dir", dir, "--at", at, mode}
@@ -255,7 +255,7 @@ func addSchedulesWholeTree(cfg *config.ThresholdConfig, at time.Time, tenants ma
 			expiryOf[te.Tenant] = map[string]config.ResolvedThresholdExpiry{}
 		}
 		if prev, dup := expiryOf[te.Tenant][canon]; dup {
-			// #4263: the expired value that gave way and the time-boxed one
+			// The expired value that gave way and the time-boxed one
 			// now served; the served one's `expires:` is the key's.
 			if prev.Expired == te.Expired {
 				return nil, fmt.Errorf("internal: tenant %s: keys %q and %q both time-box %q", te.Tenant, prev.MetricKey, te.MetricKey, canon)
@@ -278,7 +278,7 @@ func addSchedulesWholeTree(cfg *config.ThresholdConfig, at time.Time, tenants ma
 		for k := range expiryOf[tenant] {
 			keys[k] = true
 		}
-		// #3140: why a segment serves no row, read off the key's written
+		// Why a segment serves no row, read off the key's written
 		// value at the segment's start (nullReason). k is the served,
 		// canonical name, so a retired spelling is found under it; when the
 		// tenant writes both, the canonical one is read (keys' shadowed).
@@ -307,7 +307,7 @@ func addSchedulesWholeTree(cfg *config.ThresholdConfig, at time.Time, tenants ma
 		tv.Schedules = &schedules
 		tenants[tenant] = tv
 	}
-	// #3991: the document's ungathered, read off the whole tree's own
+	// The document's ungathered, read off the whole tree's own
 	// pieces — every piece whose Gather fails, merged with the one before
 	// it when that one ends where it starts with the same error.
 	ungathered := []ungatheredPart{}

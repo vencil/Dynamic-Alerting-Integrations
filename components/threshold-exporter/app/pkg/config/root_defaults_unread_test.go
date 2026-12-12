@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// #4031: the `_` keys of the root `defaults:` no reader reads — the ones
+// The `_` keys of the root `defaults:` no reader reads — the ones
 // RootDefaultsReservedKey leaves out — and nothing else.
 func TestRootDefaultsUnreadKeys(t *testing.T) {
 	t.Parallel()

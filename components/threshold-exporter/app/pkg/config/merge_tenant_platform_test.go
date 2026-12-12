@@ -3,7 +3,7 @@ package config
 // merge_tenant_platform_test.go — the tenant-api merge core
 // (RootPlatform.Merge: GET /tenants/{id}, POST …/validate and the write
 // gate) reads the ROOT platform files' per-tenant `tenants:` layer the way
-// /metrics does (#2208).
+// /metrics does.
 //
 // The oracle is /metrics itself: LoadDirAt (ScanDirTree → BuildFlatConfig, the
 // flat plane) resolved at one instant. Each tree is compared row for row, so a
@@ -110,7 +110,7 @@ func platformMergeTrees() []struct {
 		{"platform null on a threshold key", withDefaults(map[string]string{
 			"_platform.yaml": "tenants:\n  tx:\n    redis_memory: null\n    pg_connections: \"63\"\n",
 			"tx.yaml":        tenant}), true},
-		// #2518: a threshold written as null is no write, so the platform's
+		// A threshold written as null is no write, so the platform's
 		// 62 shows through (main, with no platform layer, serves the root's).
 		{"tenant null over a platform value", withDefaults(map[string]string{
 			"_platform.yaml": "tenants:\n  tx:\n    redis_memory: \"62\"\n",
@@ -224,7 +224,7 @@ func TestMergeTenantPlatformLayerMatchesMetrics(t *testing.T) {
 			}
 			// `_metadata`: this core does not carry it (nothing it resolves
 			// reads metadata); the metadata readers merge the platform layer
-			// per key (#2370, metadata_layers.go). The oracle side is
+			// per key (metadata_layers.go). The oracle side is
 			// asserted too: /metrics does carry the platform entry's value.
 			if _, ok := byteMerge.display.Tenants["tx"]["_metadata"]; ok {
 				t.Errorf("platform _metadata was inherited into the tenant: %v", byteMerge.display.Tenants["tx"]["_metadata"])
@@ -306,13 +306,9 @@ func TestRootPlatformScanSelectsWhatTheFullScanSelects(t *testing.T) {
 // TestMergeTenantLegacyKeyBeatsPlatformCanonical: the tenant writes the
 // LEGACY spelling (mysql_cpu), a platform file the CANONICAL one
 // (mysql_threads_running). The tenant wins key by key across spellings
-// (#2368) on /metrics and GET alike, so the tenant hears the ordinary rename
+// on /metrics and GET alike, so the tenant hears the ordinary rename
 // notice — "the old name still resolves" is now true — and nothing claims
-// the key is not applied.
-//
-// ⚠️ Until #2368 this test pinned the opposite: the platform's 11 was served
-// (canonical-wins dedup over a merge that kept both spellings) and the notice
-// said the tenant's key was not applied (#2208's aliasShadow, removed).
+// the key is not applied (#2368).
 func TestMergeTenantLegacyKeyBeatsPlatformCanonical(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
@@ -376,7 +372,7 @@ func TestZeroRootPlatformIsAnEmptyRoot(t *testing.T) {
 	if a, b := resolvedRows(&got, "tx"), resolvedRows(&want, "tx"); strings.Join(a, "\n") != strings.Join(b, "\n") {
 		t.Errorf("zero root rows %v, empty root rows %v", a, b)
 	}
-	// #3832: no carrier ⇒ the built-in layer alone.
+	// No carrier ⇒ the built-in layer alone.
 	if !sameDefaults(got.display.Defaults, builtinLayer()) || len(got.display.Tenants["tx"]) != 1 {
 		t.Errorf("zero root merged to Defaults %v, Tenants %v", got.display.Defaults, got.display.Tenants)
 	}

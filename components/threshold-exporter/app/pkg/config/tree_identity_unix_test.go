@@ -2,7 +2,7 @@
 
 package config
 
-// #4042: an Unreadable record names the path, not why. The same path
+// An Unreadable record names the path, not why. The same path
 // failing for another reason (a dangling link, then a FIFO) leaves the
 // identity alone, so a reason that flaps on a flaky filesystem does not
 // reload the exporter on every flip; the entry is dropped from what is

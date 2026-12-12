@@ -1,6 +1,6 @@
 package main
 
-// #2518: a threshold written as YAML null, at every layer that can carry one,
+// A threshold written as YAML null, at every layer that can carry one,
 // in both #1231 spellings. Owner's ruling (option a): a null means "this
 // layer has no value — use the next layer down", the walker's rule.
 //
@@ -216,7 +216,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 						// Nothing else is written into dir, and every reader in
 						// nullMatrixObserve is a cold scan (no prior, no mtime
 						// fast-path), so a cell reads the tree a fresh TempDir
-						// would have given it (#3180). Cost of the full run: 8125
+						// would have given it. Cost of the full run: 8125
 						// cells over 625 trees (13 tenant states each; `-short`
 						// 7), each cell one LoadDirReportAt + one EffectiveTree +
 						// one guard run.
@@ -240,7 +240,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 									break
 								}
 							}
-							// #4163: the built-in layer values the alias pair off,
+							// The built-in layer values the alias pair off,
 							// so the root declares it whatever it writes: a root
 							// null or nothing falls to off, and the topmost
 							// non-null layer is served.
@@ -262,7 +262,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 								bad = true
 								t.Errorf("%s: effective shows %s, /metrics serves nothing, and nothing names it", name, want)
 							case root.value == "null" && o.findings != 0:
-								// #4163: a root null of a key of the built-in layer
+								// A root null of a key of the built-in layer
 								// leaves the layer's value, so it causes nothing.
 								bad = true
 								t.Errorf("%s: root null with effective %s: %d findings name it, want none", name, want, o.findings)

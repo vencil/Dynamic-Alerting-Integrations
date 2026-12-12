@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// /api/v1/tenants/simulate HTTP handler (v2.8.0 Phase .c C-7b)
+// /api/v1/tenants/simulate HTTP handler
 // ============================================================
 //
 // Thin transport wrapper over SimulateEffective. All semantic
@@ -21,21 +21,21 @@ package main
 //   200 → SimulateResponse JSON
 //   400 → {"error": "<msg>"}            // bad request shape / parse failure,
 //                                       // incl. a tenant_yaml or L0 the
-//                                       // exporter would skip on load (#1981)
+//                                       // exporter would skip on load
 //   404 → {"error": "<msg>"}            // tenant_id not in tenant_yaml
 //   405 → {"error": "method not allowed"}
 //   413 → {"error": "request too large"}
 //
-// ⚠️ 400 BEFORE 404 (#1981): a tenant_yaml or L0 the exporter would skip
+// ⚠️ 400 BEFORE 404: a tenant_yaml or L0 the exporter would skip
 // is a 400 even when tenant_id is also absent from the file — the whole
 // file is dropped, so its tenant set is not the thing to fix first. That
 // 400's {error} lists at most 10 decode errors plus "… and M more errors
 // (N total)".
 //
 // ⚠️ The request carries no platform files, so the root platform files'
-// per-tenant `tenants:` layer that /effective applies (#2019) is NOT
+// per-tenant `tenants:` layer that /effective applies is NOT
 // applied here — see config.SimulateEffective's header. A tenant's
-// `_profile` IS expanded (#2117), but only from the `profiles:` block of
+// `_profile` IS expanded, but only from the `profiles:` block of
 // the chain's ROOT entry (L0): `_profiles.yaml` is not part of the request
 // shape, so a profile defined only there is not expanded here.
 //
@@ -54,6 +54,7 @@ import (
 	"net/http"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 // simulateMaxBodyBytes caps a single /simulate request body. 1 MiB
@@ -76,24 +77,30 @@ func simulateHandler() http.HandlerFunc {
 		// chunked uploads too.
 		body := http.MaxBytesReader(w, r.Body, simulateMaxBodyBytes)
 		defer func() { _ = body.Close() }()
-
-		var req config.SimulateRequest
-		dec := json.NewDecoder(body)
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&req); err != nil {
+		raw, err := io.ReadAll(body)
+		if err != nil {
 			var maxErr *http.MaxBytesError
-			switch {
-			case errors.As(err, &maxErr):
+			if errors.As(err, &maxErr) {
 				writeSimulateError(w, http.StatusRequestEntityTooLarge, "request too large")
-			case errors.Is(err, io.EOF):
-				// io.EOF here = client sent an empty body (zero-byte
-				// POST). Distinct failure mode from "body exceeded cap"
-				// even though the symptom (no SimulateRequest decoded)
-				// is the same. 400 keeps callers honest.
-				writeSimulateError(w, http.StatusBadRequest, "empty request body")
-			default:
-				writeSimulateError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+				return
 			}
+			writeSimulateError(w, http.StatusBadRequest, "failed to read request body")
+			return
+		}
+		if len(bytes.TrimSpace(raw)) == 0 {
+			// A zero-byte (or whitespace-only) POST: a distinct failure from
+			// a malformed body, named as such.
+			writeSimulateError(w, http.StatusBadRequest, "empty request body")
+			return
+		}
+
+		// The one reading of a caller's JSON body, shared with tenant-api:
+		// a name given twice (`tenant_id` twice included), a name that is
+		// not a field (case included) and anything after the object are a
+		// 400 naming the path.
+		var req config.SimulateRequest
+		if err := strictjson.Decode(raw, &req); err != nil {
+			writeSimulateError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
 			return
 		}
 

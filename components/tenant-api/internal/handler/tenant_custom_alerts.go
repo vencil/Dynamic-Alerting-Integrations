@@ -18,15 +18,14 @@ package handler
 // YAML round-trip. See ADR-024 §3.
 
 import (
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
-	"gopkg.in/yaml.v3"
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/customalerts"
@@ -34,6 +33,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"gopkg.in/yaml.v3"
 )
 
 // PutCustomAlertsRequest is the body of PUT /tenants/{id}/custom-alerts.
@@ -140,8 +140,7 @@ func PutTenantCustomAlerts(d *Deps) http.HandlerFunc {
 			return
 		}
 		var req PutCustomAlertsRequest
-		if err := json.Unmarshal(body, &req); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		if !decodeBody(w, r, body, &req) {
 			return
 		}
 		// F1: an absent/null `custom_alerts` must not be read as delete-all.

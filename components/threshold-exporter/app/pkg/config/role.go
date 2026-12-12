@@ -8,7 +8,7 @@ package config
 // the facts (TreeScan.Dirs, TreeScan.Unreadable, TreeScan.NotFiles,
 // TreeScan.RootWalkErr), these methods judge them, and `da-guard
 // parse-tree` writes the judgement into its document ("role") so that no
-// reader composes one of its own from the facts (ADR-036 §7, #3206).
+// reader composes one of its own from the facts (ADR-036 §7).
 //
 // ⛔ A WHITELIST. Only what shows the exporter's walk cannot reach a
 // regular file at a path makes it RoleNotAFile; every other failure — a
@@ -26,7 +26,7 @@ const (
 	// no reader reads); so is every unreadable entry not shown to be
 	// something else.
 	RoleConfig Role = "config"
-	// RoleDir: a directory below the root the walk enters and lists (#3206):
+	// RoleDir: a directory below the root the walk enters and lists:
 	// every one has an entry, so a reader asks the index which directories
 	// there are instead of listing them itself. A config-named one
 	// (`x.yaml/`) is a RoleDir too — the walk descends it like any directory

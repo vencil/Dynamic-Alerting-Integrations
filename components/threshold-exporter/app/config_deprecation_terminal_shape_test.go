@@ -1,6 +1,6 @@
 package main
 
-// Where the exporter's own loader meets `deprecate_rule --execute` (#1787).
+// Where the exporter's own loader meets `deprecate_rule --execute`.
 //
 // A string under a root `defaults:` does not disable one metric. Before #3250
 // it failed the decode and `parsePartialConfig` dropped the WHOLE carrier,
@@ -83,7 +83,7 @@ func TestDeprecatedMetricTerminalShape_CarrierStillParses(t *testing.T) {
 		doc     []byte
 		wantOK  bool
 		wantLog string // substring the loader must log when it rejects the file
-		// refused: the root key the carrier still writes, refused alone (#3250).
+		// refused: the root key the carrier still writes, refused alone.
 		refused string
 	}{
 		{
@@ -200,7 +200,7 @@ func TestDeprecatedMetricTerminalShape_CarrierStillParses(t *testing.T) {
 // TestDeprecatedMetricTerminalShape_WholeTreeReload measures the same two
 // shapes where an operator would notice: the series the exporter resolves for
 // a whole conf.d. Deleting the key costs exactly the deprecated metric's rows;
-// since #3250 so does the `disable` sentinel (before, it cost the entire tree
+// so does the `disable` sentinel (before, it cost the entire tree
 // that carrier fed, state filters included).
 func TestDeprecatedMetricTerminalShape_WholeTreeReload(t *testing.T) {
 	arms := []struct {
@@ -245,7 +245,7 @@ func TestDeprecatedMetricTerminalShape_WholeTreeReload(t *testing.T) {
 			cfg := mgr.GetConfig()
 
 			got := map[string]bool{}
-			// The built-in layer's rows (#3832) are not this test's.
+			// The built-in layer's rows are not this test's.
 			for _, r := range dropBuiltinRows(cfg.ResolveAt(fixedNow)) {
 				got[r.Component+"_"+r.Metric] = true
 			}
@@ -277,7 +277,7 @@ type carrierOracleCase struct {
 	Key      *string  `json:"key"`      // nil for document-level rows
 	Value    *float64 `json:"value"`    // only for finite accepted values
 	// DefaultRow false: key decodes, but the resolver serves no default row
-	// for it — a non-finite number (#3140). Absent = true.
+	// for it — a non-finite number. Absent = true.
 	DefaultRow *bool `json:"default_row"`
 }
 
@@ -316,7 +316,7 @@ func assertCarrierVerdict(t *testing.T, name string, doc []byte, want string, ke
 		}
 		got, present := cfg.Defaults[*key]
 		if want == "absent" {
-			// #2518: a null is no write — not a 0 threshold.
+			// A null is no write — not a 0 threshold.
 			if present {
 				t.Fatalf("%s: defaults[%q] = %v, want the key absent", name, *key, got)
 			}

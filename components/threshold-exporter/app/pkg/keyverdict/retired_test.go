@@ -1,6 +1,6 @@
 package keyverdict
 
-// #3829: a threshold key the threshold registry retired (`retired_keys:`) is
+// A threshold key the threshold registry retired (`retired_keys:`) is
 // unread at error, reason retired, whatever reads it and wherever it is
 // written. The committed registry retires no key yet, so the table is the
 // test's own (Input.Retired) — no global is swapped. Key names are fixture
@@ -48,7 +48,7 @@ func TestJudge_ARetiredThresholdKeyIsAnErrorInEveryLayerThoughTheExporterReadsIt
 		src  config.KeySource
 	}{
 		// The deployment's own root `_defaults.yaml` (level 0): the case
-		// the advisory `no_alert` row alone reported (#3829).
+		// the advisory `no_alert` row alone reported.
 		{"root defaults", retiredKey, config.KeySource{Layer: config.KeyLayerDefaults, File: "_defaults.yaml", Level: level(0)}},
 		{"subtree defaults", retiredKey, config.KeySource{Layer: config.KeyLayerDefaults, File: "a/_defaults.yaml", Level: level(1)}},
 		{"tenant", retiredKey, config.KeySource{Layer: config.KeyLayerTenant, File: "t1.yaml"}},

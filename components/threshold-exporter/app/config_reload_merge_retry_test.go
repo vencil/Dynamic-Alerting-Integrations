@@ -1,6 +1,6 @@
 package main
 
-// #2100 — a reload tick whose merged_hash recompute fails to READ a file
+// A reload tick whose merged_hash recompute fails to READ a file
 // keeps the tenant's last-known-good merged_hash but commits the tick's
 // inputs (hashes, graph, platform). Measured before the fix: the next tick
 // with nothing changed on disk found no change (detectChange compares the
@@ -42,7 +42,7 @@ import (
 )
 
 // mergeRetryFixture is a two-level tree: a root `_defaults.yaml` that also
-// carries a platform `tenants:` entry for tx (#2019), a nested
+// carries a platform `tenants:` entry for tx, a nested
 // `team/_defaults.yaml` in tx's chain, and tx's own file.
 type mergeRetryFixture struct {
 	dir, root, nested, tenant string

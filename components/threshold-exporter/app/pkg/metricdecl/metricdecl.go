@@ -1,5 +1,5 @@
 // Package metricdecl reads, from Go source, which metric families a component
-// serves on /metrics and the label names of each (#4387).
+// serves on /metrics and the label names of each.
 //
 // It is read with go/ast, never by scraping: most series appear only under a
 // config that triggers them, so one scrape cannot enumerate them (the README
@@ -18,7 +18,7 @@
 // Labels — never "no labels". A reader asking "does this family carry label
 // X" must take Dynamic as "it may".
 //
-// ⛔ ClientGolang FAILS CLOSED ON NAMES (#4533): its reading is taken as the
+// ⛔ ClientGolang FAILS CLOSED ON NAMES: its reading is taken as the
 // complete list of families a component serves (scripts/tools/metric_labels.json:
 // "not listed" is read as "not served"). So a constructor call whose served
 // name it cannot read off a string literal is an error, never a silent skip:

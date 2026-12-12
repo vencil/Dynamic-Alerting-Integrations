@@ -6,7 +6,7 @@ import (
 )
 
 // DecodeError is a resolve failure caused by one file's bytes failing decode
-// during resolve (chainParseError / tenantParseError; #2123). It exists
+// during resolve (chainParseError / tenantParseError). It exists
 // because `_`-prefixed files are never decoded by the walker, so
 // TreeFile.ParseFailed cannot name a broken defaults file.
 //
@@ -70,24 +70,16 @@ func IsTenantParseError(err error) bool {
 // returned by TreeScan.Locate — which is how ResolveEffective (hierarchy.go)
 // and ScopeEffective (scope.go) surface it. ScanFromConfigSource
 // (source.go), the in-memory scanner, returns it too. All consumers detect
-// it via `errors.As(err, &DuplicateTenantError{})` (issue #127, v2.8.x
-// hardening).
+// it via `errors.As(err, &DuplicateTenantError{})`.
 //
-// Before v2.8.x: the exporter's hierarchical scanner (since replaced by
-// ScanDirTree) returned a generic fmt.Errorf, and Load() swallowed it with
-// a WARN log. Customers could deploy
-// with a duplicate tenant silently merged via map last-wins iteration — easy
-// to miss in production.
+// Why typed: a duplicate tenant that only logs a WARN would deploy as a
+// silent map last-wins merge. The typed error lets Load() / fullDirLoad()
+// reject the misconfig at the boundary; other scan errors (permissions,
+// malformed file) keep the log-and-continue policy because hierarchical
+// mode is opt-in and shouldn't tear down a flat-only deploy.
 //
-// After v2.8.x: the typed error lets Load() / fullDirLoad() reject the
-// misconfig at the boundary; other scan errors (permissions, malformed file)
-// keep the log-and-continue policy because hierarchical mode is opt-in and
-// shouldn't tear down a flat-only deploy.
-//
-// Lowered into pkg/config (candidate C6-A, #127 library-side gap): the walkers
-// used by library consumers (tenant-api, cmd/da-guard, simulate) previously
-// returned a stringly fmt.Errorf, so those consumers could only string-match
-// the message. Owning the type here lets them unpack the same typed error the
+// It lives in pkg/config so library consumers (tenant-api, cmd/da-guard,
+// simulate) need not string-match a message: they unpack the same typed error the
 // exporter already does.
 type DuplicateTenantError struct {
 	TenantID string

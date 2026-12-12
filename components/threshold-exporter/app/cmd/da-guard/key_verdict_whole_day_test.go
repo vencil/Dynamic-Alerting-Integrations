@@ -1,6 +1,6 @@
 package main
 
-// #3835: the key verdict is judged over each tenant's whole UTC day; --at
+// The key verdict is judged over each tenant's whole UTC day; --at
 // decides what has expired and nothing else. Every tree here is run at a
 // minute inside its window (01:15) and one outside it (12:00) of the same
 // day: the documents must be byte-for-byte the same but for `at`, and
@@ -231,7 +231,7 @@ func TestKeyVerdict_ExpiresStillDependsOnAt(t *testing.T) {
 	}
 }
 
-// No row of the document carries what /metrics served at --at (#3835: v3
+// No row of the document carries what /metrics served at --at (v3
 // has no `served`).
 func TestKeyVerdict_NoFieldOfOneInstant(t *testing.T) {
 	t.Parallel()

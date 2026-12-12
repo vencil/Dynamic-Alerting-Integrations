@@ -1,15 +1,14 @@
 package guard
 
-// `_custom_alerts` entries whose series an earlier entry already serves
-// (#2031, #3112).
+// `_custom_alerts` entries whose series an earlier entry already serves.
 //
 // Two entries of one tenant's list putting the same series on /metrics — a
 // custom alert with the same name and shape twice, or two slo_burn_rate
-// alerts of one shape (one user_slo_objective{tenant, recipe_id}) — used to
-// fail the exporter's whole Gather: /metrics answered 500 for every tenant.
+// alerts of one shape (one user_slo_objective{tenant, recipe_id}) — would
+// fail the exporter's whole Gather: /metrics answers 500 for every tenant.
 // Two entries of one shape and severity under different names or modes put
 // two series on the side the shape's shared rule joins on, and its
-// evaluation failed for every tenant of the shape (#3112). The exporter now
+// evaluation failed for every tenant of the shape. The exporter now
 // serves the first and drops the later one (da_custom_alert_parse_errors, an
 // ERROR line); this check refuses it before merge.
 //

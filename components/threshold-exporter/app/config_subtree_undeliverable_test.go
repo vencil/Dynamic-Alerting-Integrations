@@ -9,12 +9,11 @@ package main
 // where every inherited key is deliverable. Both halves are asserted — the
 // silent (control) half is what makes the loud half mean something.
 //
-// ⛔ Since #1957 a tenant that /effective serves and /metrics lacks is NOT
-// this audit's business any more: both planes judge a file with one decode,
-// so the same bytes get the same tenant verdict (pinned by
-// config_unified_parse_test.go, the incremental tenant-only reload included
-// since #1980). The tests below that used to hand the audit
-// "a tenant missing from cfg" now hand it "a tenant with a refused key".
+// ⛔ A tenant that /effective serves and /metrics lacks is NOT this
+// audit's business: both planes judge a file with one decode, so the same
+// bytes get the same tenant verdict (pinned by config_unified_parse_test.go,
+// the incremental tenant-only reload included). The tests below hand the
+// audit "a tenant with a refused key".
 //
 // Injection discipline (CLAUDE.md §測試注入 Seam): metrics via SetMetrics
 // + freshMetrics, logger via SetLogger. No global swaps.
@@ -248,7 +247,7 @@ func TestUndeliverableAudit_HotReload_FlatModeDetects(t *testing.T) {
 // TestSubtreeUndeliverableTenants_OnlyServedTenantsWithARefusedKey pins the
 // pure helper's selection.
 //
-// ⛔ The "absent from the merged config" arm is GONE (#1957), and this is
+// ⛔ The "absent from the merged config" arm is GONE, and this is
 // where that is asserted: the helper no longer takes the merged config at
 // all, so a tenant /effective serves is reported iff it has a refused key.
 // A tenant with an empty refused list, or a refused list for a tenant the
@@ -338,7 +337,7 @@ func TestFormatUndeliverableLog_CapsTheSample(t *testing.T) {
 	}
 }
 
-// #3475: the fix names the root `dimensions:` for a dimensional key, which
+// The fix names the root `dimensions:` for a dimensional key, which
 // declaring the key or its base never serves.
 func TestFormatUndeliverableLog_NamesDimensionsForADimensionalKey(t *testing.T) {
 	t.Parallel()
@@ -347,7 +346,7 @@ func TestFormatUndeliverableLog_NamesDimensionsForADimensionalKey(t *testing.T) 
 	if !strings.Contains(line, "declare its labels for its base under the ROOT `dimensions:`") {
 		t.Errorf("log must name the root `dimensions:` for a dimensional key, got:\n%s", line)
 	}
-	// #3556: no declaration serves a `<key>_critical{…}` key, so the fix
+	// No declaration serves a `<key>_critical{…}` key, so the fix
 	// names its N:critical form too.
 	if !strings.Contains(line, "`<key>_critical{…}` key is served by no declaration: write it as `<key>{…}: \"N:critical\"`") {
 		t.Errorf("log must give the N:critical form for a `_critical` dimensional key, got:\n%s", line)
@@ -438,7 +437,7 @@ func TestUndeliverableAudit_SnapshotIsTakenInsideTheLockWindow(t *testing.T) {
 //
 // ⛔ Every other test reads the Go field through `testutil.ToFloat64`, which
 // bypasses the registry entirely: deleting `reg.MustRegister(...)` or
-// renaming the metric left the package green before this test existed.
+// renaming the metric would leave the package green without this test.
 func TestUndeliverableAudit_GaugeIsRegisteredUnderItsPublishedName(t *testing.T) {
 	t.Parallel()
 	const name = "da_config_subtree_undeliverable_tenants"

@@ -1,7 +1,7 @@
 package main
 
 // served_schedules_test.go — served-values' `schedules` (#2115 (c)), and
-// the alias table it no longer carries (#3556).
+// the alias table it no longer carries.
 
 import (
 	"encoding/json"
@@ -246,7 +246,7 @@ func TestServedSchedules_AgreeWithServedValuesEveryMinute(t *testing.T) {
 	mustOK(t, code, stderr)
 	// Loaded for the day being compared, not for the wall clock: the merge
 	// decides `expires:` at load, and the tree's expiries lie between
-	// scheduleAt and today (#4411).
+	// scheduleAt and today.
 	day := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	cfg, _, err := config.LoadDirAt(dir, nil, day)
 	if err != nil {
@@ -327,7 +327,7 @@ func TestServedSchedules_ScalarTreeIsOneSegment(t *testing.T) {
 }
 
 // TestServedValues_NoAliasTable: the document carries no alias table
-// (#3556) — a reader asks `key-spellings` for a retired spelling, so the
+// — a reader asks `key-spellings` for a retired spelling, so the
 // table Python rebuilt its own copies of the rule from is not handed out.
 func TestServedValues_NoAliasTable(t *testing.T) {
 	t.Parallel()
@@ -409,7 +409,7 @@ func TestServedSchedules_UngatherableSegmentCarriesTheError(t *testing.T) {
 				t.Errorf("%s %s: segment %v carries an error", tc.tenant, tc.key, s)
 			}
 			delete(s, "error")
-			// #2750: a segment that serves carries its series; a null or
+			// A segment that serves carries its series; a null or
 			// error segment carries none.
 			if list, has := s["series"].([]any); (s["value"] != nil) != (has && len(list) > 0) {
 				t.Errorf("%s %s: segment %v: series present=%v, value=%v", tc.tenant, tc.key, s, has, s["value"])
@@ -427,7 +427,7 @@ func TestServedSchedules_UngatherableSegmentCarriesTheError(t *testing.T) {
 	}
 }
 
-// TestServedSchedules_EmptySeverityIsWritten (#3060): a served segment always
+// TestServedSchedules_EmptySeverityIsWritten: a served segment always
 // carries `severity`, and it says what `severities` says. `"70:"` once served
 // its row with severity "" (the case this was written for); since #3071 its
 // empty suffix makes the value unreadable, so the row is the default's, with
@@ -523,7 +523,7 @@ func TestServedValues_SchedulesAreOptIn(t *testing.T) {
 			t.Errorf("tenant %s: the document differs beyond schedules:\n without %v\n with    %v", name, tv, w)
 		}
 	}
-	// #3991: the parts of the day the tree cannot be gathered in are read
+	// The parts of the day the tree cannot be gathered in are read
 	// with the schedules only — [] here, the tree gathering all day.
 	if _, ok := without["ungathered"]; ok {
 		t.Error("ungathered present without --schedules")
@@ -541,7 +541,7 @@ func TestServedValues_SchedulesAreOptIn(t *testing.T) {
 
 // TestServedSchedules_NullReasonUnderARetiredSpelling: a key the tenant
 // writes under a retired spelling is keyed by its canonical name in
-// schedules; its null segments still say why (#3140) — the written key is
+// schedules; its null segments still say why — the written key is
 // found from the canonical one, not from the name the exporter served.
 func TestServedSchedules_NullReasonUnderARetiredSpelling(t *testing.T) {
 	t.Parallel()
@@ -567,7 +567,7 @@ func TestServedSchedules_NullReasonUnderARetiredSpelling(t *testing.T) {
 	code, doc, _, stderr := servedS(t, files, scheduleAt)
 	mustOK(t, code, stderr)
 	checkNullReason(t, doc, "tenant-a", "mysql_threads_running", map[string]string{"01:00": keyReasonDisabled})
-	// #3046: its critical tier is switched off with the base in 01:00–02:00.
+	// Its critical tier is switched off with the base in 01:00–02:00.
 	checkNullReason(t, doc, "tenant-a", "mysql_threads_running_critical",
 		map[string]string{"01:00": keyReasonBaseDisabled, "05:00": "value_non_finite"})
 	for _, tn := range both {

@@ -1,12 +1,10 @@
 package handler
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -15,6 +13,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/recipepreview"
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 // RecipePreviewer is the recipe-preview container's client (ADR-027 §5) as
@@ -112,15 +111,10 @@ func PreviewRecipe(d *Deps) http.HandlerFunc {
 			Recipe   json.RawMessage `json:"recipe"`
 			Scenario json.RawMessage `json:"scenario"`
 		}
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&in); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
-			return
-		}
-		// One JSON object and nothing after it.
-		if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-			WriteJSONError(w, r, http.StatusBadRequest, "the body must be one JSON object, with nothing after it")
+		// One JSON object and nothing after it; a name given twice is refused
+		// at any depth, recipe included — the container would read it its
+		// own way.
+		if !decodeBody(w, r, raw, &in) {
 			return
 		}
 		if !nonEmptyObject(in.Recipe) {
@@ -166,10 +160,10 @@ func PreviewRecipe(d *Deps) http.HandlerFunc {
 
 func isObject(raw json.RawMessage) bool {
 	var m map[string]json.RawMessage
-	return json.Unmarshal(raw, &m) == nil && m != nil
+	return strictjson.Decode(raw, &m) == nil && m != nil
 }
 
 func nonEmptyObject(raw json.RawMessage) bool {
 	var m map[string]json.RawMessage
-	return json.Unmarshal(raw, &m) == nil && len(m) > 0
+	return strictjson.Decode(raw, &m) == nil && len(m) > 0
 }

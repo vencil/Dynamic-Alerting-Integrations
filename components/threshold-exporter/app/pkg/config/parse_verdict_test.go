@@ -1,6 +1,6 @@
 package config
 
-// parse_verdict_test.go — ADR-036 step 6 (#3206): every decode entry asks
+// parse_verdict_test.go — ADR-036 step 6: every decode entry asks
 // parse-tree first (parse_verdict.go), so a conf.d file parsetree.Parse
 // refuses is refused by the exporter's load too, with the same kind.
 //

@@ -1,6 +1,6 @@
 // Package parsetree reads one conf.d file the way ADR-036 §2 defines the
 // "parse result": yaml.v3's decoded structure as plain data, or a fixed
-// reason the file cannot be read (#2897). It is the YAML layer of
+// reason the file cannot be read. It is the YAML layer of
 // `da-guard parse-tree`; which files a reader selects is the caller's
 // question (pkg/config's walker), not this package's.
 //
@@ -16,7 +16,7 @@
 // yaml.v3 skips a merge source's key that the parent already sets
 // (decode.go, mergedFields) and never decodes its value, so a `!!bool y`
 // sitting there passes a whole-document decode while PyYAML — which
-// builds every node — refuses the file (#2713). checkNode walks the parsed
+// builds every node — refuses the file. checkNode walks the parsed
 // tree itself, so such a value is refused wherever it is written.
 package parsetree
 
@@ -99,7 +99,7 @@ const (
 // pins both directions row by row.
 //
 // ⛔ A FRESH COPY EACH CALL. The list is read by more than one module
-// (da-guard prints it, tenant-api judges with this package, #3206), and a
+// (da-guard prints it, tenant-api judges with this package), and a
 // package-level slice is one any importer can append to or overwrite — a
 // "closed" list that is not. Mutating the returned slice changes nothing
 // here.
@@ -134,7 +134,7 @@ func (u *Unreadable) Error() string { return string(u.Kind) + ": " + u.message }
 // byte offset, a bound). kindName's closed vocabulary and the allowed-tag
 // lists are spelt into the constants.
 //
-// ⛔ NO AUTHOR TEXT IN A MESSAGE (#3703). A message is printed by every reader
+// ⛔ NO AUTHOR TEXT IN A MESSAGE. A message is printed by every reader
 // (the exporter log, tenant-api, da-guard's reports, the route generator's
 // stdout, stderr and findings JSON), and conf.d text — a key, a value, a tag,
 // an anchor name — is not theirs to repeat. So a message says what kind of
@@ -245,7 +245,7 @@ func Judge(data []byte) *Unreadable {
 
 // JudgeDocument is Judge, and on a file it reads also the document it
 // parsed (nil when the file holds none: empty, or comments only) — the node
-// yaml.Unmarshal(data, &doc) builds, from the same parser (#4535: a reader
+// yaml.Unmarshal(data, &doc) builds, from the same parser (a reader
 // that decodes the file after the verdict decodes this node rather than
 // parsing the bytes a second time). Nothing here writes the node, and it is
 // the caller's alone. TestJudgeDocumentIsUnmarshalsNode holds it to

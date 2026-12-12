@@ -8869,7 +8869,8 @@ def test_github_helm_apply_installs_the_pinned_helm_before_using_it(
     # runner's own helm back while every line above still reads "installed".
     assert not ({"if", "continue-on-error"} & set(step)), step
     assert set(step.get("with") or {}) == {"version"}, step.get("with")
-    gitlab_tag = ip.GITLAB_HELM_IMAGE.rsplit(":", 1)[1]
+    # The tag, not the trailing `sha256:…` (#4653 pins `tag@digest`).
+    gitlab_tag = ip.GITLAB_HELM_IMAGE.split("@", 1)[0].rsplit(":", 1)[1]
     assert steps[setup[0]].get("with", {}).get("version") == f"v{gitlab_tag}", (
         f"GitHub installs helm {steps[setup[0]].get('with')!r}, GitLab runs "
         f"{ip.GITLAB_HELM_IMAGE!r} — one generated project, two helms.")

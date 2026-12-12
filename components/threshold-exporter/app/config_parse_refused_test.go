@@ -1,6 +1,6 @@
 package main
 
-// config_parse_refused_test.go — ADR-036 step 6 (#3206): the exporter does not
+// config_parse_refused_test.go — ADR-036 step 6: the exporter does not
 // serve a conf.d file `da-guard parse-tree` refuses, and says so with the
 // kind: da_config_parse_failure_total as for any parse failure, plus
 // da_config_parse_refused_total{file_basename,kind}, and the kind in the

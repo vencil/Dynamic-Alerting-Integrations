@@ -9,7 +9,7 @@ import (
 )
 
 // scheduledReservedOf lists, sorted, the entries of the config being
-// committed that write a reserved key with a schedule (#3269), as
+// committed that write a reserved key with a schedule, as
 // "<file>: tenants.<id>.<key>" (directory mode) or "tenants.<id>.<key>"
 // (single file) — the entries whose schedule the decode dropped, keeping
 // only the `default` every reader of the key reads

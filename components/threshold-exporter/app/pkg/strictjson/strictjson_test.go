@@ -1,0 +1,282 @@
+package strictjson
+
+import (
+	"encoding/json"
+	"errors"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+type inner struct {
+	Name string `json:"name"`
+}
+
+type Embedded struct {
+	Shared string `json:"shared"`
+}
+
+// selfDecoding reads an object its own way: its names are not Go fields.
+type selfDecoding struct{ Only string }
+
+func (s *selfDecoding) UnmarshalJSON(b []byte) error {
+	var m map[string]string
+	if err := json.Unmarshal(b, &m); err != nil {
+		return err
+	}
+	s.Only = m["Anything"]
+	return nil
+}
+
+type request struct {
+	Embedded
+	Self     *selfDecoding     `json:"self,omitempty"`
+	Alerts   *[]map[string]any `json:"custom_alerts"`
+	BaseHash string            `json:"base_hash"`
+	Raw      json.RawMessage   `json:"raw,omitempty"`
+	Inner    *inner            `json:"inner,omitempty"`
+	List     []inner           `json:"list,omitempty"`
+	Any      any               `json:"any,omitempty"`
+	When     *time.Time        `json:"when,omitempty"`
+	Skipped  string            `json:"-"`
+	Untagged string
+	hidden   string //nolint:unused // proves an unexported field is no JSON name
+}
+
+func TestDecode_Accepts(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{
+		`{"custom_alerts":[{"name":"a","extra":{"x":1}}],"base_hash":"h"}`,
+		`{"shared":"s","Untagged":"u"}`,
+		`{"raw":{"a":{"b":1e400}}}`,
+		`{"inner":{"name":"n"},"list":[{"name":"a"},{"name":"b"}]}`,
+		`{"any":{"Whatever":[1,2,{"k":true}]}}`,
+		`{"when":"2026-12-12T00:00:00Z"}`,
+		`{"self":{"Anything":"x"}}`,
+		`{"base_hash":"\ud83d\ude00 \uD83D\uDE00"}`, // a valid pair, either case (#4722)
+		`{"base_hash":"\\ud800"}`,                   // an escaped backslash, then text
+		`{"base_hash":"\u00e9 é"}`,
+		"  {}\n\t ",
+	} {
+		var got request
+		if err := Decode([]byte(body), &got); err != nil {
+			t.Errorf("Decode(%s) = %v, want nil", body, err)
+		}
+	}
+}
+
+func TestDecode_StoresTheValue(t *testing.T) {
+	t.Parallel()
+	var got request
+	if err := Decode([]byte(`{"custom_alerts":[{"name":"a"}],"base_hash":"h"}`), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.BaseHash != "h" || got.Alerts == nil || len(*got.Alerts) != 1 {
+		t.Fatalf("decoded %+v", got)
+	}
+}
+
+// Each refusal names its path. Every row is a body plain encoding/json
+// accepts without an error (TestDecode_RowsAreLaxForEncodingJSON), so each
+// row turns green under a Decode that drops its check.
+var refusals = []struct {
+	name, body, path, reason string
+}{
+	{"case-only twin", `{"custom_alerts":[{"name":"a"}],"base_hash":"h","CUSTOM_ALERTS":[]}`,
+		"$.CUSTOM_ALERTS", `did you mean "custom_alerts"`},
+	{"top-level duplicate", `{"custom_alerts":[{"name":"a"}],"base_hash":"h","custom_alerts":[]}`,
+		"$.custom_alerts", "name given twice"},
+	{"duplicate inside a map", `{"custom_alerts":[{"name":"a","name":"b"}],"base_hash":"h"}`,
+		"$.custom_alerts[0].name", "name given twice"},
+	{"duplicate inside a RawMessage", `{"raw":{"a":1,"a":2}}`,
+		"$.raw.a", "name given twice"},
+	{"duplicate inside an interface", `{"any":[{"k":1,"k":2}]}`,
+		"$.any[0].k", "name given twice"},
+	{"unknown field", `{"custom_alerts":[],"base_hash":"h","basehash_typo":"x"}`,
+		"$.basehash_typo", "not a field of this request"},
+	{"unknown field of a nested struct", `{"inner":{"name":"n","nmae":"x"}}`,
+		"$.inner.nmae", "not a field of this request"},
+	{"case-only field of a struct in a list", `{"list":[{"Name":"n"}]}`,
+		"$.list[0].Name", `did you mean "name"`},
+	{"field of an embedded struct, wrong case", `{"Shared":"s"}`,
+		"$.Shared", `did you mean "shared"`},
+	{"json:\"-\" field", `{"Skipped":"x"}`, "$.Skipped", "not a field of this request"},
+	{"unexported field", `{"hidden":"x"}`, "$.hidden", "not a field of this request"},
+	{"duplicate inside a self-decoding value", `{"self":{"k":"1","k":"2"}}`,
+		"$.self.k", "name given twice"},
+	{"trailing value", `{"custom_alerts":[],"base_hash":"h"} {}`,
+		"$", "data after the JSON value"},
+	{"odd member name", `{"a b":1}`, `$["a b"]`, "not a field of this request"},
+	// #4722: encoding/json reads each of these by putting U+FFFD in place of
+	// part of the text, so two different bodies read as one value.
+	{"bytes that are not UTF-8", "{\"base_hash\":\"a\xffb\"}", "$", "not valid UTF-8 (byte 15)"},
+	{"lone high surrogate", `{"base_hash":"\ud800x"}`, "$", `unpaired surrogate escape \uD800 at byte 14`},
+	{"high surrogate ending the string", `{"base_hash":"\uD800"}`, "$", `unpaired surrogate escape \uD800`},
+	{"high surrogate before a non-surrogate escape", `{"base_hash":"\ud800\u0041"}`, "$", `unpaired surrogate escape \uD800`},
+	{"lone low surrogate", `{"base_hash":"\udc00x"}`, "$", `unpaired surrogate escape \uDC00 at byte 14`},
+	{"lone surrogate in a member name", `{"any":{"\udbff":1}}`, "$", `unpaired surrogate escape \uDBFF`},
+}
+
+func TestDecode_Refuses(t *testing.T) {
+	t.Parallel()
+	for _, tc := range refusals {
+		var got request
+		err := Decode([]byte(tc.body), &got)
+		var se *Error
+		if !errors.As(err, &se) {
+			t.Errorf("%s: Decode = %v, want *Error", tc.name, err)
+			continue
+		}
+		if se.Path != tc.path || !strings.Contains(se.Reason, tc.reason) {
+			t.Errorf("%s: got %q, want path %q reason containing %q", tc.name, err, tc.path, tc.reason)
+		}
+	}
+}
+
+// The rows above are the lax readings #4714 is about: plain encoding/json
+// takes every one without an error (the unknown-field rows are covered by
+// DisallowUnknownFields only up to case, so that is not used here). If one of
+// them starts failing here, it no longer proves anything in TestDecode_Refuses.
+func TestDecode_RowsAreLaxForEncodingJSON(t *testing.T) {
+	t.Parallel()
+	for _, tc := range refusals {
+		var got request
+		dec := json.NewDecoder(strings.NewReader(tc.body))
+		if err := dec.Decode(&got); err != nil {
+			t.Errorf("%s: encoding/json refuses it already (%v); the row proves nothing", tc.name, err)
+		}
+	}
+}
+
+func TestDecode_NotJSON(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{``, `   `, `{`, `{"base_hash":}`, `[1,`, `{"a" 1}`} {
+		var got request
+		if err := Decode([]byte(body), &got); err == nil {
+			t.Errorf("Decode(%q) = nil, want an error", body)
+		}
+	}
+}
+
+func TestDecode_TypeMismatchIsEncodingJSONs(t *testing.T) {
+	t.Parallel()
+	var got request
+	err := Decode([]byte(`{"base_hash":1}`), &got)
+	var te *json.UnmarshalTypeError
+	if !errors.As(err, &te) {
+		t.Fatalf("Decode = %v, want *json.UnmarshalTypeError", err)
+	}
+}
+
+func TestDecode_Depth(t *testing.T) {
+	t.Parallel()
+	body := strings.Repeat("[", maxDepth+2) + strings.Repeat("]", maxDepth+2)
+	var got any
+	err := Decode([]byte(body), &got)
+	var se *Error
+	if !errors.As(err, &se) || !strings.Contains(se.Reason, "nested deeper") {
+		t.Fatalf("Decode = %v, want the depth refusal", err)
+	}
+}
+
+func TestDecode_NeedsAPointer(t *testing.T) {
+	t.Parallel()
+	var got request
+	if err := Decode([]byte(`{}`), got); err == nil {
+		t.Fatal("Decode into a non-pointer = nil, want an error")
+	}
+	if err := Decode([]byte(`{}`), (*request)(nil)); err == nil {
+		t.Fatal("Decode into a nil pointer = nil, want an error")
+	}
+}
+
+// The path to a value is text only in a refusal. A path string built at
+// every level costs its length at every depth: this 1 MB body (9999 nested
+// 95-byte names) allocated 4.6 GB that way. Not parallel: TotalAlloc is
+// process-wide, and the parallel tests wait until this one is done.
+func TestDecode_DeepBodyAllocatesLinearly(t *testing.T) {
+	type req struct {
+		Filters map[string]string `json:"filters"`
+	}
+	key := strings.Repeat("a", 95)
+	body := `{"filters":` + strings.Repeat(`{"`+key+`":`, 9999) + `1` + strings.Repeat("}", 10000)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	var got req
+	_ = Decode([]byte(body), &got)
+	runtime.ReadMemStats(&after)
+	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 100 {
+		t.Fatalf("decoding a %d-byte body allocated %d MB, want under 100", len(body), mb)
+	}
+}
+
+type recursive struct {
+	*recursive     //nolint:unused // the recursive embedding is the shape under test
+	N          int `json:"n"`
+}
+
+// encoding/json visits an embedded type once; so does the field walk.
+func TestDecode_RecursiveEmbeddedType(t *testing.T) {
+	t.Parallel()
+	var got recursive
+	if err := Decode([]byte(`{"n":1}`), &got); err != nil || got.N != 1 {
+		t.Fatalf("Decode = %v (N=%d), want nil and N=1", err, got.N)
+	}
+}
+
+type embB struct {
+	X map[string]string
+}
+type embA struct{ embB }
+type embC struct {
+	X struct {
+		Y string `json:"y"`
+	}
+}
+type embT struct {
+	embA
+	embC
+}
+type embTwin1 struct {
+	Z string `json:"z"`
+}
+type embTwin2 struct {
+	Z string `json:"z"`
+}
+type embAmbiguous struct {
+	embTwin1
+	embTwin2 //nolint:govet // the repeated "z" is the ambiguity under test
+}
+
+// Field names resolve as encoding/json's do: the shallower embedded field
+// wins (embC.X at depth 1, not embA.embB.X at depth 2, so X is a struct and
+// its "Y" is a case-only name), and a name two fields claim at one depth is
+// no field at all.
+func TestDecode_EmbeddedPrecedence(t *testing.T) {
+	t.Parallel()
+	var got embT
+	err := Decode([]byte(`{"X":{"Y":"v"}}`), &got)
+	var se *Error
+	if !errors.As(err, &se) || se.Path != "$.X.Y" {
+		t.Errorf("shallower field: Decode = %v, want a refusal at $.X.Y", err)
+	}
+	var amb embAmbiguous
+	err = Decode([]byte(`{"z":"v"}`), &amb)
+	if !errors.As(err, &se) || se.Path != "$.z" {
+		t.Errorf("ambiguous name: Decode = %v, want a refusal at $.z", err)
+	}
+}
+
+func TestDecode_TruncatedBodyIsUnexpectedEnd(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{`{"base_hash":"a"`, `{"list":[{"name":"a"}`, `{"base_hash":`} {
+		var got request
+		err := Decode([]byte(body), &got)
+		var se *Error
+		if !errors.As(err, &se) || se.Reason != "unexpected end of JSON input" {
+			t.Errorf("Decode(%s) = %v, want unexpected end of JSON input", body, err)
+		}
+	}
+}

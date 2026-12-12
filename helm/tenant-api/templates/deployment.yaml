@@ -74,8 +74,8 @@ spec:
       initContainers:
       {{- if .Values.gitRepoUrl }}
         - name: git-clone
-          image: alpine/git:v2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec
-          imagePullPolicy: IfNotPresent
+          image: "{{ .Values.gitInit.image.repository }}:{{ .Values.gitInit.image.tag }}{{ with .Values.gitInit.image.digest }}@{{ . }}{{ end }}"
+          imagePullPolicy: {{ .Values.gitInit.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false
@@ -114,12 +114,12 @@ spec:
         # ADR-036 §3 (#2902): gc.auto=0 on a repository that is already in a
         # pvc conf.d (no gitRepoUrl, so git-clone above does not run
         # and cannot set it). No repository yet = nothing to set: skipped, not
-        # failed. Same pinned alpine/git image as git-clone — tools/v2.9.0's
+        # failed. Same gitInit.image as git-clone — tools/v2.9.0's
         # da-tools image has no git, and a da-tools container running git is
         # an entry point check_image_pin_capability.py cannot verify.
         - name: git-gc-off
-          image: alpine/git:v2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec
-          imagePullPolicy: IfNotPresent
+          image: "{{ .Values.gitInit.image.repository }}:{{ .Values.gitInit.image.tag }}{{ with .Values.gitInit.image.digest }}@{{ . }}{{ end }}"
+          imagePullPolicy: {{ .Values.gitInit.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

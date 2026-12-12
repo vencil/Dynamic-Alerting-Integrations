@@ -1,6 +1,6 @@
 package config_test
 
-// Cold-load cost of the walker plane's two library readers (#2019):
+// Cold-load cost of the walker plane's two library readers:
 // ResolveEffective (one tenant, tenant-api /effective) and ScopeEffective
 // (every tenant, da-guard). Each call is one cold ScanDirTree plus the merge,
 // so these measure what the platform per-tenant layer adds to a request.

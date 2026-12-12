@@ -411,6 +411,8 @@ PR（GitLab 的 merge request）階段的驗證也以同一個 `confd-split` 試
 
 **helm 本身的版本也是固定的**：GitLab pipeline 以 `DA_HELM_IMAGE` 執行（`alpine/helm` 映像，版本由 `da-tools init` 寫進產生的 pipeline）；GitHub workflow 的 apply job 在 `helm upgrade` 前用 `azure/setup-helm` 安裝同一版。runner 預裝的 helm 會跟著 runner 映像換版：`ubuntu-latest` 正從 Ubuntu 24.04（Helm 3.22.1）分批換成 26.04（Helm 4.3.1），2026-10-19 開始、GitHub 預定 2026-11-19 完成；被換到的 runner 上，沒有這一步的 workflow 會在你沒改任何東西的情況下跨到 Helm 4。⚠️ v2.9.0 映像的 `init` 產生的 GitHub workflow 沒有這一步；用它產生的專案請在 apply job 的 `actions/checkout` 之後自行加上 `- uses: azure/setup-helm@v5` 與 `with: {version: v3.22.1}`。 <!-- image-caveat: v2.9.0 -->
 
+**GitLab 的 kubectl／helm 映像以 digest 釘住**：`DA_KUBECTL_IMAGE` 與 `DA_HELM_IMAGE` 寫成 `<映像>:<tag>@sha256:<digest>`，digest 是 multi-arch index 的 digest，所以 amd64 與 arm64 的 runner 拉到同一份。拉取一律依 digest，tag 只是標示：上游把 tag 改指到別的內容，pipeline 照樣跑原本那份映像，不會在你沒察覺時換掉 production job 裡的映像；只有那份 digest 從 registry 刪除時才會拉不到。⚠️ 你若把映像搬進自己的 registry（mirror 或 air-gapped 環境），用 `docker pull`／`docker tag`／`docker push` 搬會產生**不同的** index digest，原本的 ref 在你的 registry 裡拉不到。兩種做法擇一：依 digest 搬，`skopeo copy --all --preserve-digests docker://<映像>@<digest> docker://<你的 registry>/<映像>:<tag>`（`--all` 保留 multi-arch index；`--preserve-digests` 在 digest 保不住時直接失敗，不會默默改寫），再把變數的 registry 前綴換成你的；或把變數改成只帶 tag（`<你的 registry>/<映像>:<tag>`），代價是失去上面的改指保護。⚠️ v2.9.0 映像的 `init` 寫的仍是只帶 tag 的 ref，下一版映像起才帶 digest。 <!-- image-caveat: v2.9.0 -->
+
 ### 3.3 ArgoCD（你自己的 Application，不是 `--deploy` 的一個值）
 
 適合：已經使用 ArgoCD 做 GitOps 的團隊。

@@ -1,6 +1,6 @@
 package config
 
-// #2914: a threshold profile may not carry a routing-layer key
+// A threshold profile may not carry a routing-layer key
 // (`_severity_dedup`, `_routing*`). Both planes leave it out of the tenant
 // (profileFill), and ProfileRoutingKeys names every one a profile source
 // the exporter reads writes — whether or not a tenant elects the profile.

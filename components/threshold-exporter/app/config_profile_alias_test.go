@@ -1,7 +1,7 @@
 package main
 
 // config_profile_alias_test.go — pins for the partial-cache aliasing fix in
-// reclaimTenantFrom (#1568 round 2, G1).
+// reclaimTenantFrom.
 //
 // The shape: a tenant-only reload patches tenant X through
 // reclaimTenantFrom; if that hands back the parsed partial's OWN map,

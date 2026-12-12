@@ -67,7 +67,7 @@ type ResolvedThresholdExpiry struct {
 	Tenant    string
 	MetricKey string // full conf.d key, e.g. "mysql_connection_usage_percent"
 	Expires   time.Time
-	// ExpiresText is the `expires:` as written (#4263: the value may be
+	// ExpiresText is the `expires:` as written (the value may be
 	// one the merge at the instant left out, so readers take it from here).
 	ExpiresText string
 	Reason      string
@@ -83,9 +83,9 @@ type silentModeStructured struct {
 
 // maintenanceModeStructured is the intermediate struct for parsing
 // structured _state_maintenance YAML; stateValueOf (state_value.go) is its
-// one reader and decides what the fields mean (#3620).
+// one reader and decides what the fields mean.
 type maintenanceModeStructured struct {
-	Target string `yaml:"target"` // the switch: "enable" or a disable word; no default (#3620)
+	Target string `yaml:"target"` // the switch: "enable" or a disable word; no default
 	// Enabled is the boolean switch. stateValueOf checks its type on the
 	// generic decode first: decoded into a bool, yaml.v3 takes `off` / `yes`
 	// as booleans.
@@ -95,7 +95,7 @@ type maintenanceModeStructured struct {
 	Recurring []RecurringSchedule `yaml:"recurring"` // #3639: weekly windows the exporter evaluates
 }
 
-// RecurringSchedule is one recurring maintenance window (#3639): the
+// RecurringSchedule is one recurring maintenance window: the
 // weekdays it opens on and a UTC "HH:MM-HH:MM" window — the threshold
 // time-window dialect. The exporter evaluates it on every scrape and turns
 // the maintenance filter on inside it (maintenance_window.go, which reads
@@ -112,10 +112,10 @@ type RecurringSchedule struct {
 // Unconditionally emitted for ALL tenants — unset fields default to empty string.
 // This guarantees PromQL group_left joins always succeed (no False Negatives).
 //
-// v2.5.0: Added environment, region, domain, tags, groups for API/UI grouping.
-// (v2.5.0 also added `db_type`; #4097 removed it — what a tenant runs is the
-// top-level `_expected_exporters`, expected_exporters.go — and a `_metadata`
-// that still writes it is refused, retiredMetadataFields.)
+// environment, region, domain, tags and groups are for API/UI grouping.
+// `db_type` is retired — what a tenant runs is the top-level
+// `_expected_exporters` (expected_exporters.go) — and a `_metadata` that
+// still writes it is refused (metadataWritesRetiredField).
 // These new fields are NOT emitted as Prometheus labels (cardinality concern) —
 // they are consumed by tenant-api and generate_tenant_metadata.py only.
 type TenantMetadata struct {
@@ -179,32 +179,32 @@ type ScheduledValue struct {
 	// nil = permanent override. Behind a POINTER so the common (no-expiry)
 	// ScheduledValue stays small — it is held per-override in
 	// map[tenant]map[metric]ScheduledValue and copied on every config merge /
-	// scrape, so two inline strings measurably regressed ResolveSilentModes /
+	// scrape, so two inline strings measurably regressed ResolveSilentModesAt /
 	// MergePartialConfigs (bench-gate #871). Honored only on base standard metrics
 	// (those in _defaults.yaml); ignored elsewhere (v1).
 	Expiry *ExpiryMeta
-	// fold is what the decode's #1231 fold did to this line (foldSpellings,
-	// #4253): nil for a line written under the canonical key with no other
+	// fold is what the decode's fold did to this line (foldSpellings):
+	// nil for a line written under the canonical key with no other
 	// spelling beside it — every line but a retired spelling's. Behind a
 	// pointer for Expiry's reason.
 	fold *valueFold
 	// deleted marks a reserved (`_`) key a `tenants:` / `profiles:` body
-	// wrote as null: "delete the inherited value" (#3341,
-	// reservedNullMarker). Its Default is "", so a reader that does not ask
+	// wrote as null: "delete the inherited value"
+	// (reservedNullMarker). Its Default is "", so a reader that does not ask
 	// reads what it always read; the readers for which "" and "no key" part
 	// ask through tenantReserved.
 	deleted bool
 	// structured marks a Default that is a YAML mapping or sequence the
 	// decode re-serialised as text (UnmarshalYAML's mapping and sequence
-	// branches, #3638). Only such a value is read for structure, and only
+	// branches). Only such a value is read for structure, and only
 	// through structureOf (structured_value.go); a scalar whose text looks
 	// like YAML (`"target: critical"`) stays the scalar it was written as.
 	// Beside deleted, in the struct's padding: ScheduledValue stays 56 bytes.
 	structured bool
 	// scheduleForm marks a value UnmarshalYAML decoded through its schedule
 	// branch (a mapping with a `default` key): what keepReservedMappings
-	// re-reads whole for a reserved mapping key (#2859). Exact where the text
-	// sniff it replaces missed a `default` whose text holds `:` (#3638).
+	// re-reads whole for a reserved mapping key. Exact where the text
+	// sniff it replaces missed a `default` whose text holds `:`.
 	// Same padding, same 56 bytes.
 	scheduleForm bool
 }
@@ -220,7 +220,7 @@ type ExpiryMeta struct {
 // DefaultMaxMetricsPerTenant is the per-tenant cardinality limit used when
 // ThresholdConfig.MaxMetricsPerTenant is 0 (unset). A NEGATIVE value there
 // disables truncation entirely (resolve.go only truncates when limit > 0).
-// In directory mode only the ROOT `_defaults.yaml` may set it (#2028).
+// In directory mode only the ROOT `_defaults.yaml` may set it.
 const DefaultMaxMetricsPerTenant = 500
 
 // ThresholdConfig represents the YAML config structure.
@@ -229,7 +229,7 @@ const DefaultMaxMetricsPerTenant = 500
 //
 //	defaults:
 //	  mysql_connection_usage_percent: 80
-//	  mysql_threads_running: 30              # threads_running saturation, NOT host CPU% (#944; renamed from mysql_cpu, #1231)
+//	  mysql_threads_running: 30              # threads_running saturation, NOT host CPU% (renamed from mysql_cpu)
 //	state_filters:
 //	  container_crashloop:
 //	    reasons: ["CrashLoopBackOff"]
@@ -248,8 +248,8 @@ const DefaultMaxMetricsPerTenant = 500
 type ThresholdConfig struct {
 	Defaults map[string]float64 `yaml:"defaults"`
 	// OptionalOverrides names keys the platform RECOGNISES but asserts no value
-	// for. Every threshold-registry key is built into the readers since #4163
-	// (and the registry has no `tier` since #4195), so this list now only
+	// for. Every threshold-registry key is built into the readers (and the
+	// registry has no `tier`), so this list only
 	// matters for keys outside the registry — an operator's own rules.
 	//
 	// The config model used to have exactly two expressible states: a key is in
@@ -276,7 +276,7 @@ type ThresholdConfig struct {
 	// gate via a direct GitOps push.
 	OptionalOverrides []string `yaml:"optional_overrides"`
 	// Dimensions names, per base threshold key, the labels a dimensional key
-	// of that base may carry (ADR-038 §11, #3475): `container_cpu: [version]`
+	// of that base may carry (ADR-038 §11): `container_cpu: [version]`
 	// lets `container_cpu{version="v2"}` be served. A dimensional key is
 	// served only when EVERY label of its selector is listed under its
 	// canonical base (dimensionDeclared) — whichever layer writes it, the
@@ -295,7 +295,7 @@ type ThresholdConfig struct {
 
 	// spelled is set by ParseConfigFile when the file writes a dimensional
 	// key in another spelling than the canonical one, or a threshold under
-	// two spellings in one map (normalizeKeys, #2031): the readers that give
+	// two spellings in one map (normalizeKeys): the readers that give
 	// keys back as written, or count the duplicates, resolve the effective
 	// config of the tenants it bears on (spellingCandidates). Not merged:
 	// only a file's own decode carries it.
@@ -304,24 +304,24 @@ type ThresholdConfig struct {
 	// notes is set by ParseConfigFile when the file has something to say
 	// about entries it decoded (fileNotes); nil otherwise, and for a merged
 	// config. Behind a pointer so the common file pays one word, not a slice
-	// header per note (#3269: ThresholdConfig is held per file and copied on
+	// header per note (ThresholdConfig is held per file and copied on
 	// every merge).
 	notes *fileNotes
 
-	// rootFolds is what the decode folded in `defaults:` (foldSpellings,
-	// #4253), per canonical key: the spelling the kept line was written in,
+	// rootFolds is what the decode folded in `defaults:` (foldSpellings),
+	// per canonical key: the spelling the kept line was written in,
 	// and the line folded away beside it. Merged with Defaults, key by key,
 	// for the readers that report what the root wrote (defaultsKeyNotices,
 	// RootSpellingKept). nil when no root file writes a retired spelling.
 	rootFolds map[string]spellingFold
 
 	// expiry is what the build decided about `expires:` at its instant
-	// (expiry.go, #4263): nil for a config assembled by hand or one file's
+	// (expiry.go): nil for a config assembled by hand or one file's
 	// decode, which read `expires:` at resolve time against the root alone.
 	expiry *expiryState
 
 	// knownTenants is the tenants of the whole conf.d tree, for a caller
-	// that judges part of it (WithKnownTenants, #4391); nil = the tenants
+	// that judges part of it (WithKnownTenants); nil = the tenants
 	// Tenants (or universeTenants) holds. universeTenants is the tenant map
 	// of the config a one-tenant layer was cut from (tenantLayer), so a
 	// layer still judges `_partition_owners` against every tenant.
@@ -333,11 +333,11 @@ type ThresholdConfig struct {
 // the readers read, about its `tenants:` / `profiles:` entries.
 type fileNotes struct {
 	// stringMetadata: the entries that write `_metadata` as a string rather
-	// than a mapping (stringMetadataEntries, #2859).
+	// than a mapping (stringMetadataEntries).
 	stringMetadata []string
 	// scheduledReserved: the entries whose reserved key the file wrote with
 	// a schedule, which the decode kept only the `default` of
-	// (stripScheduledReserved, #3269).
+	// (stripScheduledReserved).
 	scheduledReserved []ScheduledReservedEntry
 }
 
@@ -354,7 +354,7 @@ type ResolvedThreshold struct {
 	RegexLabels  map[string]string // regex labels from {key=~"pattern"} syntax
 
 	// legacyTwinOf carries the canonical base key when this row is the
-	// transition-window legacy dual-emit twin of that key (#1231), and is
+	// transition-window legacy dual-emit twin of that key, and is
 	// empty on every other row. Unexported by design: it is resolve-internal
 	// ordering metadata — truncationSortKey sorts a twin immediately AFTER
 	// its canonical row so the cardinality-cap cut can never keep the twin
@@ -382,7 +382,7 @@ type ResolvedSeverityDedup struct {
 // reserved_keys.json — the one list of top-level `_` keys (ADR-038); the
 // Python constants and the two schemas' `_` keys come from the same file.
 // tenantRoutingKeys / platformRoutingKeys are the `_routing`-prefixed keys
-// the route generator reads (#2983): a tenant's own, and those it takes from
+// the route generator reads: a tenant's own, and those it takes from
 // the top level of a conf.d `_` file. The `_routing` PREFIX keeps every
 // other spelling reserved (not a metric), so `_routing_profle` passed every
 // key check while nothing read it; the generator names such a key
@@ -468,10 +468,10 @@ func IsReservedKey(k string) bool {
 // prefix or a retired key of it — `_myth`, `_myth_critical`,
 // `_myth{x="a"}`, `_silent_bogus`. The `_` namespace is the registry's, as
 // the JSON schema says: nothing reads such a key in any layer — no row
-// phase reads ANY `_` key (baseRowsSkipKey; before #3045 a root
-// `defaults:` entry made one a threshold) — so it is the not_served reason
+// phase reads ANY `_` key (baseRowsSkipKey), not even one a root
+// `defaults:` values — so it is the not_served reason
 // `unregistered`, which the shared key verdict refuses on write, even when a
-// `defaults:` declares it (#3045, ADR-038 §11).
+// `defaults:` declares it (ADR-038 §11).
 //
 // The retired-key test cannot be told apart from `true` with today's
 // registry: its one retired key, `_routing_receiver_type`, is under the
@@ -490,7 +490,7 @@ func IsUnregisteredUnderscoreKey(k string) bool {
 }
 
 // IsRoutingKey reports whether k is a routing key: `_routing` or
-// `_routing_<…>` — the keys the route generator reads by name (#2291; its
+// `_routing_<…>` — the keys the route generator reads by name (its
 // own predicate is _grar_parse._is_routing_key). Narrower than the
 // `_routing` reserved PREFIX: `_routingProfile` / `_routings` are reserved
 // keys (IsReservedKey) but not routing keys. The #2388 report
@@ -504,7 +504,7 @@ func IsRoutingKey(k string) bool {
 // _grar_parse._is_routing_layer_key). The resolvers skip such a key when they
 // build threshold rows (baseRowsSkipKey, resolveDimensionalRows,
 // reservedShapeWins); profileFill does not fill one in from a threshold
-// profile and ProfileRoutingKeys names each one a profile writes (#2914; why:
+// profile and ProfileRoutingKeys names each one a profile writes (why:
 // routing_in_unread_location in docs/cli-reference.md#guard). Broader than
 // IsRoutingKey, which is the routing keys alone (`_routing`, `_routing_<…>`).
 // Every key the registry says the route generator reads must be one

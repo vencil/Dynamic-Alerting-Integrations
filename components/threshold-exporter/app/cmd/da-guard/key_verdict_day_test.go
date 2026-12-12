@@ -1,6 +1,6 @@
 package main
 
-// #3835: servedDay, the whole-day served reading the key verdict judges on.
+// servedDay, the whole-day served reading the key verdict judges on.
 // Tenant ids are fixture names (CLAUDE.md #9).
 
 import (
@@ -39,7 +39,7 @@ func TestReservedValueKeys_AreServedValuesOwn(t *testing.T) {
 }
 
 // A value the resolver refuses — non-finite or unparsed — all day is a key
-// the resolver read: the key verdict does not judge values (#3835); the main
+// the resolver read: the key verdict does not judge values; the main
 // gate's value_not_served does. Before #3835 such a key was unread at
 // error (value_non_finite / value_unparsed).
 func TestKeyVerdict_ARefusedValueIsARead(t *testing.T) {

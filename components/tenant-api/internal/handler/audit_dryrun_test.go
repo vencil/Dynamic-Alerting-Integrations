@@ -263,13 +263,13 @@ func TestDryRun_AuthorizedCaller400s(t *testing.T) {
 		{"malformed id", "bad..id", "", valid, "", ""},
 		{"unknown view value", dryrunTenantLabeled, "?view=redcated", valid, "", "view value"},
 		{"unknown include value", dryrunTenantLabeled, "?include=everything", valid, "", "include value"},
-		{"broken JSON shell", dryrunTenantLabeled, "", "{not json", "", "invalid JSON body"},
+		{"broken JSON shell", dryrunTenantLabeled, "", "{not json", "", "invalid JSON: "},
 		// Strict body: an unknown field fails loud rather than being silently
 		// dropped — this is the tenant_orgs_yaml extension slot's guarantee.
 		{"unknown top-level field", dryrunTenantLabeled, "",
-			`{"candidate":{"rbac_yaml":"groups: []\n"},"tenant_orgs_yaml":"x"}`, "", "invalid JSON body"},
+			`{"candidate":{"rbac_yaml":"groups: []\n"},"tenant_orgs_yaml":"x"}`, "", "invalid JSON: "},
 		{"unknown candidate field", dryrunTenantLabeled, "",
-			`{"candidate":{"rbac_yaml":"groups: []\n","tenant_orgs_yaml":"x"}}`, "", "invalid JSON body"},
+			`{"candidate":{"rbac_yaml":"groups: []\n","tenant_orgs_yaml":"x"}}`, "", "invalid JSON: "},
 		{"missing candidate", dryrunTenantLabeled, "", "{}", "", "candidate.rbac_yaml is required"},
 		{"missing rbac_yaml", dryrunTenantLabeled, "", `{"candidate":{}}`, "", "candidate.rbac_yaml is required"},
 		{"candidate invalid — undeclared org-scope key", dryrunTenantLabeled, "",

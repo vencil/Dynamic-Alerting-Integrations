@@ -1,10 +1,10 @@
 package config
 
-// state_filter_schema_parity_test.go (#3269) — the words
+// state_filter_schema_parity_test.go — the words
 // docs/schemas/tenant-config.schema.json takes for a `_state_<filter>` key
 // are the state-filter reader's (resolveStateFiltersAt): `enable`, and the
 // words that switch a key off (disabledWords). Every `_state_` key but
-// `_state_maintenance` reaches that definition through one patternProperty
+// `_state_maintenance` reaches that definition through one patternProperties entry
 // (before #3269 it fell to additionalProperties, which took the scheduled
 // form), and `_state_maintenance`'s scalar branch is the same definition.
 
@@ -42,7 +42,7 @@ func TestStateFilterSchemaMatchesReader(t *testing.T) {
 	}
 	def := schema.Definitions
 
-	// Wired: the patternProperty for every other `_state_` key, and
+	// Wired: the patternProperties entry for every other `_state_` key, and
 	// `_state_maintenance`'s scalar branch.
 	var stateRefs []string
 	for pat, sub := range def.TenantConfig.PatternProperties {
@@ -91,7 +91,7 @@ func TestStateFilterSchemaMatchesReader(t *testing.T) {
 	}
 }
 
-// #3620: the structured branch of definitions.maintenanceMode is the
+// The structured branch of definitions.maintenanceMode is the
 // reader's structured form (stateValueOf), in both directions: the same
 // fields, the same switch words, no default switch, the fields that make an
 // object say something (anyOf), and the target / enabled pairs that
@@ -229,7 +229,7 @@ func TestMaintenanceSchemaMatchesReader(t *testing.T) {
 		t.Error("reason alone is read, but the schema's anyOf refuses it")
 	}
 	// No switch: expires turns it on; recurring alone only inside its window
-	// (now is a Thursday noon; the window is Sunday 02:00-03:00, #3639).
+	// (now is a Thursday noon; the window is Sunday 02:00-03:00).
 	if !r(alone["expires"]).onAt(now) || r(alone["recurring"]).onAt(now) {
 		t.Error("no switch: expires must turn it on and a closed recurring window must not")
 	}
@@ -273,7 +273,7 @@ func TestMaintenanceSchemaMatchesReader(t *testing.T) {
 	}
 }
 
-// recurringSchedule is the reader's recurring entry (#3639): the same fields,
+// recurringSchedule is the reader's recurring entry: the same fields,
 // the same weekday spellings, no other field, no repeated or missing weekday,
 // and a window in the threshold time-window syntax (the same $ref). The
 // reader must never accept what the schema refuses — the write gate would

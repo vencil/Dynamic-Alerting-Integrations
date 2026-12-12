@@ -185,7 +185,7 @@ func TestEdit_EachOpChangesOnlyTheEdit(t *testing.T) {
 	}
 	// `n` and `on` are keys no reader of the exporter reads: a policy rule
 	// names them, so the write is not refused as one that leaves the tenant
-	// a key nobody reads (worsens_tree, kind unread; #3489).
+	// a key nobody reads (worsens_tree, kind unread).
 	const defaults = "defaults: {}\n_policies:\n  - {name: n, target: n}\n  - {name: on, target: \"on\"}\n"
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -301,7 +301,7 @@ func TestWrite_RefusalsWriteNothing(t *testing.T) {
 // no refusal by itself (an edit may repair, never worsen): a tenant key whose
 // value is a list (unservable) set to a scalar is written, and the written
 // file carries no verdict. A syntax-broken original is still refused as
-// unreadable (RefusalsWriteNothing).
+// unreadable (TestWrite_RefusalsWriteNothing).
 func TestWrite_RepairsAFileTheExporterCannotServe(t *testing.T) {
 	broken := "# kept\ntenants:\n  t1:\n    cpu:\n      default: [1, 2]\n    mem: \"5\"\n"
 	root := writeTreeDeclared(t, map[string]string{"t1.yaml": broken})
@@ -396,7 +396,7 @@ func TestEmit_KeepsTheCallersOrder(t *testing.T) {
 			["recipe",{"str":"threshold"}],["metric",{"str":"qd"}],["op",{"str":">"}],["window",{"str":"5m"}],
 			["threshold",{"str":"80"}]]}]}]]}]]}],
 		["defaults",{"map":[]}]]}}`
-	// A platform file: a tenant file holds `tenants` alone (#3671), and the
+	// A platform file: a tenant file holds `tenants` alone, and the
 	// order kept here needs a second top-level key.
 	code, res := runW(t, writeCmd, in, "--config-dir", root, "--path", "team/_t9.yaml")
 	if code != exitOK || res.Status != writeStatusWritten {

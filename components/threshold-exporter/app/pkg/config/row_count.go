@@ -1,12 +1,12 @@
 package config
 
 // row_count.go — how many user_threshold rows the resolver behind /metrics
-// produces per tenant, at its busiest minute of the UTC day (#3380).
+// produces per tenant, at its busiest minute of the UTC day.
 //
 // da-guard's cardinality check compares this count with the per-tenant cap.
 // It is the resolver's own count (ResolveStats.PerTenantRowCount), not a
 // count of config keys: a key the build does not deliver produces no row, a
-// `_critical` key, a dimensional key, a #1231 legacy twin or a custom-alert
+// `_critical` key, a dimensional key, a legacy twin or a custom-alert
 // recipe produces the rows the resolver gives it, and a "disable" none.
 
 import (
@@ -18,7 +18,7 @@ import (
 // resolver produces for it at any minute of the UTC day, counted BEFORE the
 // max_metrics_per_tenant cut (ResolveStats.PerTenantRowCount): the cut
 // truncates at the busiest minute, so that minute is the one to compare with
-// the cap. `expires:` is read at now — the caller's instant (#3368: pkg/config
+// the cap. `expires:` is read at now — the caller's instant (pkg/config
 // reads no wall clock). Silent; c is not modified. Every tenant of c has an
 // entry.
 //

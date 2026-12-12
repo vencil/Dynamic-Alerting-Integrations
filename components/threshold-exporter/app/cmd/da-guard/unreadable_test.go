@@ -1,8 +1,8 @@
 package main
 
-// unreadable_test.go — #2588: `da-guard effective` and the default guard
+// unreadable_test.go — `da-guard effective` and the default guard
 // name the paths the walk cannot stat, read or list (unreadable:
-// [{file, reason}]) exactly as served-values does (#2115), and exit 3.
+// [{file, reason}]) exactly as served-values does, and exit 3.
 // Before, both dropped them silently: a tenant in such a file vanished, a
 // value an unreadable `_defaults.yaml` gave vanished from every tenant, and
 // the run exited 0.
@@ -62,7 +62,7 @@ type unreadableShape struct {
 	tenantB map[string]any
 }
 
-// withBuiltin is m over the built-in layer (#3832): what a tenant of a tree
+// withBuiltin is m over the built-in layer: what a tenant of a tree
 // whose root reads gets for every default-armed key it does not write. A
 // root that cannot be read withholds it (the `_defaults.yaml` shapes: {}).
 func withBuiltin(m map[string]any) map[string]any {
@@ -410,7 +410,7 @@ func TestUnreadable_GuardScope_UnlistableDirBelowScopeBesideReadableTenant(t *te
 // beside the scope does not bear on it. Neither is exit 3 — but the route
 // generator reads the whole tree and cannot read either, so since #2904 the
 // scoped run is undetermined (exit 4; unreadable_outside_run since ADR-036
-// step 6, #3206), never 0.
+// step 6), never 0.
 func TestUnreadable_GuardScope_FollowsTheParseFailedRule(t *testing.T) {
 	t.Parallel()
 	t.Run("unlistable _ directory beside the scope", func(t *testing.T) {
@@ -503,9 +503,9 @@ func TestUnreadable_CleanTree_EffectiveListsEmpty(t *testing.T) {
 
 // A root `_defaults.yaml` the exporter's typed decode read (it skips the
 // unknown `x`) and the defaults-chain merge refused used to stop the resolve
-// (no tenant). Since ADR-036 step 6 (#3206) both ask parse-tree first, which
+// (no tenant). Since ADR-036 step 6 both ask parse-tree first, which
 // refuses `!!int abc` (decode_error): the exporter drops the file and the
-// chain reads it as empty (#2296, TestEffective_ChainFileTheResolveRejects_ExitsThree),
+// chain reads it as empty (TestEffective_ChainFileTheResolveRejects_ExitsThree),
 // so the tenants are resolved — and the path the walk could not read is
 // still named, by effective and the guard.
 func TestUnreadable_DroppedChainFileStillNamesUnreadable(t *testing.T) {
@@ -604,7 +604,7 @@ func TestUnreadable_UnlistableConfigDir_ExitsThree(t *testing.T) {
 	}
 	// The reason is named in the scoped mode (guard), the whole-tree mode
 	// (effective) and served-values — not "no .yaml files found" (#2588
-	// review, #2627).
+	// review).
 	for _, args := range [][]string{{"--config-dir", dir}, {effectiveCmd, "--config-dir", dir}, {servedValuesCmd, "--config-dir", dir}} {
 		_, _, stderr := runOnce(t, args...)
 		if !strings.Contains(stderr, "cannot list configDir") || !strings.Contains(stderr, "permission denied") ||
@@ -718,7 +718,7 @@ func TestScopeHelp_TeachesConfigDirRelativeSpelling(t *testing.T) {
 // "no .yaml files": effective exits 3 naming them, as the guard does and as
 // effective does when one readable file is beside them (#2588 review N2).
 // served-values too: it used to exit 2 with "no .yaml files found" and no
-// JSON (#2627); it now writes the document with no tenant and the files in
+// JSON; it now writes the document with no tenant and the files in
 // unreadable, and exits 3.
 func TestUnreadable_EveryFileUnreadable_EffectiveExitsThree(t *testing.T) {
 	t.Parallel()
@@ -853,7 +853,7 @@ func TestUnreadable_TrulyEmptyTree_ServedValuesExitsTwo(t *testing.T) {
 // A --scope the process may not stat (permission denied: under a directory
 // it may not search) is a path it cannot read: exit 3, naming the scope and
 // the directory that hides it in the unreadable format — as a scope the walk
-// cannot list already is. It used to be exit 2 with the stat error (#2627).
+// cannot list already is. It used to be exit 2 with the stat error.
 // A --scope that does not exist stays exit 2.
 func TestUnreadable_GuardScope_StatDeniedIsUnreadable(t *testing.T) {
 	t.Parallel()
@@ -905,7 +905,7 @@ func TestUnreadable_GuardScope_StatDeniedIsUnreadable(t *testing.T) {
 }
 
 // mustUndetermined: exit 4, with file named unreadable_outside_run (#2904;
-// generator_unreadable until ADR-036 step 6, #3206).
+// generator_unreadable until ADR-036 step 6).
 func mustUndetermined(t *testing.T, code int, doc guardUnreadableOut, stderr, file string) {
 	t.Helper()
 	if code != exitUndetermined {

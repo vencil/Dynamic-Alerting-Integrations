@@ -14,7 +14,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// #2939: every da-guard subcommand reads conf.d through the exporter's walk,
+// Every da-guard subcommand reads conf.d through the exporter's walk,
 // so a FIFO named like a config file blocked all of them except parse-tree
 // (`da-guard served-values` was the reproduction: rc 124 under `timeout`).
 // Now each one ends, names the FIFO, and exits as it does for any file the

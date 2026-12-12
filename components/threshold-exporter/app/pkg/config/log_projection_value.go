@@ -2,7 +2,7 @@ package config
 
 import "strings"
 
-// `_log_projection` (#4212, #4358): whether Vector copies a tenant's own
+// `_log_projection`: whether Vector copies a tenant's own
 // platform logs into its log partition. Its reader is the tenant log
 // projection generator (`tenant-api log-projection`, registry reader
 // `log_projection`), not the exporter; the reading lives here, beside the
@@ -18,7 +18,7 @@ const (
 // `enable`, off for `disable` or a null (no value), and ok=false for anything
 // else — another spelling or case, surrounding space, a boolean, a mapping
 // leaves the tenant unprojected: only the one word turns it on. A reserved
-// key has no schedule (#3269): only the default is read.
+// key has no schedule: only the default is read.
 func LogProjectionOf(sv ScheduledValue) (enabled, ok bool) {
 	switch sv.Default {
 	case LogProjectionEnable:

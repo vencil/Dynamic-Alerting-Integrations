@@ -19,7 +19,7 @@ import (
 // tenantDocTrees are the shapes one shared parse must survive: several
 // tenants per file (empty body, nested maps, a scheduled value, `_metadata`,
 // a reserved-key null), a defaults chain, the root platform files' per-tenant
-// blocks (#2019) and profiles (#2117), and several files per tree.
+// blocks and profiles, and several files per tree.
 func tenantDocTrees() map[string]map[string]string {
 	return map[string]map[string]string{
 		"one-file-many-tenants": {
@@ -86,7 +86,7 @@ func TestScopeEffectiveSharedParseMatchesPerTenantResolve(t *testing.T) {
 				if err != nil {
 					t.Fatalf("ResolveEffective(%s): %v", got.TenantID, err)
 				}
-				// #2296: the not-served tables are ResolveEffective's and
+				// The not-served tables are ResolveEffective's and
 				// EffectiveTree's; #2065: the gate (ScopeEffective) names the
 				// same keys, but reads no dropped chain file as empty, so
 				// ChainParseFailed is theirs alone — compared against the

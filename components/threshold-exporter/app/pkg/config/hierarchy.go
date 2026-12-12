@@ -6,15 +6,14 @@ package config
 //
 // This file provides a standalone hierarchy resolver that does not depend on
 // the exporter's `main` package ConfigManager. It is imported by tenant-api
-// (components/tenant-api) for the GET /tenants/{id}/effective endpoint
-// introduced in v2.7.0 (§8.11.3 Phase 6).
+// (components/tenant-api) for the GET /tenants/{id}/effective endpoint.
 //
 // Not a second implementation. The WALK is the exporter's own: ResolveEffective
 // runs one ScanDirTree (tree_scan.go, the one conf.d walker the exporter's
 // ConfigManager also uses) and reads the tenant's file, the defaults set and
-// every file's bytes off that scan (W2, #1677). The MERGE core below is the
+// every file's bytes off that scan. The MERGE core below is the
 // one the exporter calls too (ComputeMergedHash, on a cold load and a
-// reload). And since #1674
+// reload). And
 // the defaults CHAIN is the exporter's too: one carrier per directory from
 // TreeScan.DefaultsCarriers, the selection its inheritance graph is built
 // from. The golden-fixture tests pin the 16-char merged_hash against
@@ -31,7 +30,7 @@ package config
 //   - canonical JSON = sort_keys + no-space + no-HTML-escape + no-trailing-newline
 //   - defaults chain is L0→Ln (root first, leaf last)
 //   - between the chain and the tenant file: the ROOT platform files'
-//     `tenants:` entries for the tenant (#2019, platform_overlay.go), per
+//     `tenants:` entries for the tenant (platform_overlay.go), per
 //     top-level key, the tenant file winning — the /metrics plane's order
 //   - under both: the profile the tenant's layer elects (`_profile`; #2117,
 //     profile_overlay.go) fills in the keys neither writes — ApplyProfiles'
@@ -69,7 +68,7 @@ var ErrTenantNotFound = errors.New("tenant not found in config tree")
 // EffectiveConfig is the merged tenant view returned by the resolver and the
 // /effective handler. JSON-serialized fields match describe_tenant.py (16 hex
 // chars for hashes); the trailing `json:"-"` fields are populated for the
-// guard caller (v2.8.0 PR-5 redundant-override warn-tier) but stay out of the
+// guard caller (the redundant-override warn tier) but stay out of the
 // HTTP response so tenant-api's /effective contract doesn't grow surface for
 // downstream consumers that don't need it.
 type EffectiveConfig struct {
@@ -79,7 +78,7 @@ type EffectiveConfig struct {
 	MergedHash    string   `json:"merged_hash"`
 	DefaultsChain []string `json:"defaults_chain"`
 	// PlatformOverlay names the root platform files whose `tenants:` block
-	// supplied values to EffectiveConfig (#2019), in merge order, each with
+	// supplied values to EffectiveConfig, in merge order, each with
 	// the top-level keys it supplied — only keys the tenant file does not
 	// write and no later platform file overwrote. Omitted when that layer
 	// contributes nothing. Same name and shape as describe_tenant.py.
@@ -88,7 +87,7 @@ type EffectiveConfig struct {
 	// the tenant file or the platform overlay) and, per root platform file
 	// that profile's filled-in values came from (merge order), the
 	// top-level keys it supplied to EffectiveConfig — only keys neither the
-	// tenant file nor the platform overlay writes (#2117). Omitted when the
+	// tenant file nor the platform overlay writes. Omitted when the
 	// profile contributes nothing (no `_profile`, an unknown profile, or
 	// every key already set). Same name and shape as describe_tenant.py.
 	ProfileOverlay  []ProfileOverlaySource `json:"profile_overlay,omitempty"`
@@ -96,20 +95,20 @@ type EffectiveConfig struct {
 	Warnings        []string               `json:"warnings,omitempty"`
 	// NotServed names each key of EffectiveConfig whose value, as shown,
 	// /metrics does not serve, with the reason the exporter's own build or
-	// resolver gives for it and the file of the value shown (#2296,
-	// not_served.go). EffectiveConfig keeps the value as written. It also
+	// resolver gives for it and the file of the value shown
+	// (not_served.go). EffectiveConfig keeps the value as written. It also
 	// names a reserved key a subtree `_defaults.yaml` writes but does not
-	// carry, which neither EffectiveConfig nor /metrics holds (#3341;
-	// withNotCarried), with that file; and a key the tenant's profile
+	// carry, which neither EffectiveConfig nor /metrics holds
+	// (withNotCarried), with that file; and a key the tenant's profile
 	// writes but may not fill in, the root declaring it without a platform
-	// value (#3395; withProfileNotFilled), with the profile file. Filled by
+	// value (withProfileNotFilled), with the profile file. Filled by
 	// ResolveEffective and EffectiveTree; nil from ScopeEffective, and
 	// omitted when no key is named.
 	NotServed map[string]NotServedKey `json:"not_served,omitempty"`
 	// DeadEntries names each threshold key of EffectiveConfig written as a
 	// schedule with an entry /metrics serves at no minute of the UTC day —
 	// a window the windows before it cover, or a `default` the windows
-	// cover (#3502, ScheduledValue.DeadEntries) — with those entries. Not
+	// cover (ScheduledValue.DeadEntries) — with those entries. Not
 	// part of NotServed: the key is still served in some part of the day,
 	// and what never applies is an entry of its value. A key may be in both
 	// (its schedule also has a window that does not parse, window_invalid);
@@ -121,7 +120,7 @@ type EffectiveConfig struct {
 	// ChainParseFailed is every file of DefaultsChain that does not parse
 	// and that /metrics therefore does not read at all (it is in the build's
 	// ParseFailed): the resolve reads it as an empty file, as the exporter
-	// does, instead of failing the tenant (#2296). Root-relative, chain
+	// does, instead of failing the tenant. Root-relative, chain
 	// order. Filled by ResolveEffective and EffectiveTree; omitted when none.
 	ChainParseFailed []string `json:"chain_parse_failed,omitempty"`
 
@@ -132,21 +131,21 @@ type EffectiveConfig struct {
 	TenantOverridesRaw map[string]any `json:"-"`
 
 	// tenantTwins: the keys of TenantOverridesRaw the tenant's own block
-	// writes twice — under both #1231 spellings, which the decode folds into
-	// one (#4253), or two label spellings of one dimensional key (#2031).
+	// writes twice — under both spellings, which the decode folds into
+	// one, or two label spellings of one dimensional key.
 	// Deleting the kept line serves the other one, which no inherited value
 	// can stand for (JudgeableTenantOverrides).
 	tenantTwins map[string][]string
 
 	// MergedDefaults is the defaults chain merged together for this
 	// tenant's directory, BEFORE the tenant override is applied — with the
-	// root platform files' values for this tenant (#2019) merged over it,
+	// root platform files' values for this tenant merged over it,
 	// because deleting such a key from the tenant file falls back to THAT
 	// value, not to the chain's (a mapping platform value — the schedule
-	// form — included, #2191). A key the tenant writes as a mapping is
+	// form — included). A key the tenant writes as a mapping is
 	// replaced wholesale by the tenant's value, so its leaves fall back to
 	// the chain and are left as the chain has them (platformInherited).
-	// Under those, the elected profile's values (#2117, PlatformProfiles.inherited): a
+	// Under those, the elected profile's values (PlatformProfiles.inherited): a
 	// key deleted from a tenant on a profile falls back to the PROFILE's
 	// value on /metrics, and a chain-only view told the tenant to delete an
 	// override whose removal changed what /metrics serves. This
@@ -163,18 +162,18 @@ type EffectiveConfig struct {
 	// "" for none: no `_profile`, or a name no profile carries. Bound even
 	// when the profile fills in nothing (ProfileOverlay is then omitted).
 	// Populated by every resolve. Not serialized, so tenant-api's
-	// /effective body is unchanged; `da-guard effective` prints it (#2564).
+	// /effective body is unchanged; `da-guard effective` prints it.
 	BoundProfile string `json:"-"`
 
 	// KeySources names, per top-level key of EffectiveConfig, the layer and
 	// the file its value came from (key_sources.go). Populated only by
-	// EffectiveTree (#2564) — nil from ResolveEffective and ScopeEffective,
+	// EffectiveTree — nil from ResolveEffective and ScopeEffective,
 	// which do not pay for it. Not serialized, like BoundProfile.
 	KeySources map[string]KeySource `json:"-"`
 
 	// KeySpellings maps a key of EffectiveConfig to the spelling the layer
-	// that supplied its value wrote it in, where that is not the key itself
-	// (#2031): every layer's map is keyed by the canonical dimensional
+	// that supplied its value wrote it in, where that is not the key itself:
+	// every layer's map is keyed by the canonical dimensional
 	// spelling before the merge, so EffectiveConfig, KeySources, NotServed
 	// and the overlays' Keys hold that spelling. AsWritten gives them back
 	// as written; da-guard's findings are spelled through it. nil when no
@@ -184,7 +183,7 @@ type EffectiveConfig struct {
 	// MergedConfig is the leaf-by-leaf merge merged_hash hashes — each
 	// layer's own spelling side by side, a schedule merged with the one
 	// below — where EffectiveConfig is built per threshold from the same
-	// layers as /metrics serves it (effectiveView, #2115). da-guard's main gate
+	// layers as /metrics serves it (effectiveView). da-guard's main gate
 	// (schema / required fields / cardinality) judges this one: its
 	// findings are not changed by #2115. Not serialized.
 	MergedConfig map[string]any `json:"-"`
@@ -195,7 +194,7 @@ type EffectiveConfig struct {
 // _defaults.yaml chain from root down to the tenant's directory, and returns
 // the merged config plus dual hashes. The root platform files' `tenants:`
 // entries for the tenant are merged between the chain and the tenant file
-// and reported in PlatformOverlay (#2019).
+// and reported in PlatformOverlay.
 //
 // Returns (nil, ErrTenantNotFound) when the tenant isn't present — callers
 // should translate to 404. A tenant declared in two files returns its own
@@ -210,16 +209,15 @@ type EffectiveConfig struct {
 //
 // ⚠️ An unreadable file is logged-and-dropped by the walker (and the log is
 // discarded here), so an unreadable tenant file reads as "not found" and an
-// unreadable _defaults.yaml drops out of the chain. Before W2 (#1677) an
-// unreadable defaults file was a hard error on this path.
+// unreadable _defaults.yaml drops out of the chain.
 //
-// A COLD scan per call (prior nil): every file is read and, since #1957,
+// A COLD scan per call (prior nil): every file is read and
 // every tenant file decoded in full — the unified parse that makes a tenant
 // the exporter rejects 404 here too. A caller that keeps a prior across calls
-// resolves on its own warm scan with ResolveEffectiveFromScan (#1977,
-// tenant-api's /effective); this function is that, over a cold scan.
+// resolves on its own warm scan with ResolveEffectiveFromScan
+// (tenant-api's /effective); this function is that, over a cold scan.
 //
-// NotServed / ChainParseFailed (#2296) come from the exporter's own build
+// NotServed / ChainParseFailed come from the exporter's own build
 // (loadDirBuild, its log discarded) over the files the tenant's answer reads
 // (see ResolveEffectiveFromScan): a chain `_defaults.yaml` the exporter drops
 // for a syntax error is read as empty here too — the tenant is answered, the
@@ -248,18 +246,18 @@ type effectiveResolver struct {
 	scan          *TreeScan
 	defaultsByDir map[string]string // dir → the one carrier TreeScan.DefaultsCarriers picks there
 
-	// platform is every root platform file's `tenants:` block (#2019),
+	// platform is every root platform file's `tenants:` block,
 	// decoded on the first resolve and shared by every tenant after it.
 	platform     []PlatformTenants
 	platformDone bool
 
-	// profiles is the root platform files' `profiles:` set (#2117),
+	// profiles is the root platform files' `profiles:` set,
 	// decoded on the first resolve and shared by every tenant after it.
 	profiles     *PlatformProfiles
 	profilesDone bool
 
 	// docs is each tenant file parsed once (ParseTenantDoc) and shared by
-	// every tenant it declares that this resolver resolves (#2153): a
+	// every tenant it declares that this resolver resolves: a
 	// ScopeEffective over a file declaring T tenants parsed it T times.
 	// Keyed by absolute path; the bytes are the scan's own (bytesOf), so
 	// one key always names the same bytes. Lives and dies with the
@@ -271,14 +269,13 @@ type effectiveResolver struct {
 	// package global, so a parallel test observes only its own resolver.
 	onTenantParse func(absPath string)
 
-	// withSources makes resolve fill EffectiveConfig.KeySources (#2564).
+	// withSources makes resolve fill EffectiveConfig.KeySources.
 	// Off for ResolveEffective / ScopeEffective: only EffectiveTree's
 	// callers read the attribution.
 	withSources bool
 	// chainBlocks is each chain file's defaults block parsed once per
 	// resolver (keyed by absolute path), for the reported view
-	// (effectiveView, #2115), the attribution and the level's spellings
-	// (#2031).
+	// (effectiveView), the attribution and the level's spellings.
 	chainBlocks map[string]ChainDefaults
 	// mergeBlocks is each chain file's parse as the merge folds it
 	// (ParseChainDefaults, every level alike), once per resolver, keyed by
@@ -288,30 +285,29 @@ type effectiveResolver struct {
 	// mergeBlock parse.
 	onMergeParse func(absPath string)
 
-	// served is the exporter's build's not-served tables (#2296): with it,
+	// served is the exporter's build's not-served tables: with it,
 	// resolve fills NotServed and reads a chain file the build dropped for a
 	// syntax error as empty (ChainParseFailed). nil for ScopeEffective, whose
 	// gate keeps stopping on such a file (*DecodeError).
 	served *servedVerdicts
 
 	// readUncached lets bytesOf read a file a warm scan did not cache from
-	// disk, refusing bytes whose SHA-256 is not the scan's (#2065: the
+	// disk, refusing bytes whose SHA-256 is not the scan's (the
 	// exporter's commit, RejectedShownCache.Shown). false: a missing byte cache
 	// is an error, as for every cold-scan reader.
 	readUncached bool
 }
 
 // newEffectiveResolver reads the chain rule off the scan — the SAME
-// selection the exporter's inheritance graph is built from (#1674). Until
-// then this file kept its own case-folding rule (legacyDefaultsByDir) while
-// the graph matched only the exact lower-case names, so `_DEFAULTS.YAML`
-// entered /effective's chain and not the exporter's. The rule that function
-// implemented is the one SelectDefaultsCarriers now carries for everyone.
+// selection (SelectDefaultsCarriers) the exporter's inheritance graph is
+// built from, so a case variant such as `_DEFAULTS.YAML` enters /effective's
+// chain exactly when it enters the exporter's. A resolver-local rule would
+// let the two disagree.
 func newEffectiveResolver(scan *TreeScan) *effectiveResolver {
 	return &effectiveResolver{scan: scan, defaultsByDir: scan.DefaultsCarriers().ByDir, docs: make(map[string]*TenantDoc)}
 }
 
-// tenantDoc is absPath's bytes parsed once per resolver (#2153).
+// tenantDoc is absPath's bytes parsed once per resolver.
 func (r *effectiveResolver) tenantDoc(absPath string, b []byte) *TenantDoc {
 	if d, ok := r.docs[absPath]; ok {
 		return d
@@ -410,7 +406,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		if berr != nil {
 			return nil, fmt.Errorf("read defaults %q: %w", p, berr)
 		}
-		// #2296: a chain file /metrics does not read (the build dropped it)
+		// A chain file /metrics does not read (the build dropped it)
 		// and the merge cannot parse is an empty file to this resolve, as
 		// to the exporter — not a failure of the tenant. Only a file the
 		// build dropped is parsed here, so a healthy chain is not.
@@ -423,15 +419,15 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 
 	overlay := PlatformOverlayFor(r.platformTenants(), tenantID)
 	doc := r.tenantDoc(tenantFile, tenantBytes)
-	// #3832: the built-in layer is withheld when the root carrier cannot be
-	// read: unreadable on the walk, or dropped by the build (#2296, above).
+	// The built-in layer is withheld when the root carrier cannot be
+	// read: unreadable on the walk, or dropped by the build (above).
 	rootDropped := rootLevel >= 0 && slices.Contains(chainParseFailed, r.rel(chain[rootLevel]))
 	builtin := !r.scan.RootBuiltinWithheld() && !rootDropped
 	parts, err := computeEffectiveConfigChainAt(doc, tenantID, len(chain),
 		func(i int) ChainDefaults { return r.mergeBlock(chain[i], defaultsYAML[i]) },
 		overlay, r.platformProfiles(), rootLevel, builtin)
 	if err != nil {
-		// #2123: name the file whose bytes the decode rejected, so a caller
+		// name the file whose bytes the decode rejected, so a caller
 		// can tell "this file is broken" from any other resolve failure
 		// (errors.As *DecodeError). The text is unchanged.
 		var cpe *chainParseError
@@ -457,7 +453,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		relChain[i] = r.rel(p)
 	}
 
-	// #2115: the reported config is laid per threshold, as /metrics serves
+	// The reported config is laid per threshold, as /metrics serves
 	// it (effectiveView); merged_hash above stays the merge's own.
 	blocks := make([]map[string]any, len(chain))
 	spells := layerSpellings{tenant: doc.spell[tenantID]}
@@ -468,10 +464,10 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 	}
 	spells.addPlatform(overlay)
 	spells.addProfile(r.platformProfiles(), parts.profile)
-	// #3341: a reserved key a subtree level does not carry is not laid —
+	// A reserved key a subtree level does not carry is not laid —
 	// /metrics applies none — and is named in not_served below.
 	blocks, notCarried := withoutSubtreeReserved(blocks, rootLevel)
-	// #3832: a refused root value of a built-in key shows the built-in value.
+	// A refused root value of a built-in key shows the built-in value.
 	blocks = rootRefusedAsBuiltin(blocks, rootLevel, builtin)
 	view := effectiveView(withBuiltinBase(blocks, builtin), parts.override)
 
@@ -507,7 +503,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		if r.served != nil {
 			ec.NotServed = r.served.notServed(tenantID, view, ks, rootLevel, unparsed)
 		}
-		// #2031: the spelling each key's winning layer wrote, and the
+		// The spelling each key's winning layer wrote, and the
 		// spellings a layer wrote beside the one /metrics serves.
 		var dups map[string]NotServedKey
 		ec.KeySpellings, dups = spells.forView(view, ks)
@@ -528,9 +524,9 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 
 // withProfileNotFilled adds to notServed each key the tenant's profile
 // writes but does not fill in, because the root declares the key without a
-// platform value (#1189: profileFill's onDeclared, the same decision
+// platform value (profileFill's onDeclared, the same decision
 // ApplyProfiles WARNs about on /metrics) — profile_not_filled, with the
-// profile file (#3395). Like withNotCarried, the value is applied by no
+// profile file. Like withNotCarried, the value is applied by no
 // plane, so it is not in the effective config and is named only here.
 //
 // The key is the canonical name profileFill decides on (it runs over
@@ -545,7 +541,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 // — a subtree `_defaults.yaml` valuing it. Then effective shows and
 // /metrics serves the chain's value, and the profile's value is discarded
 // with ApplyProfiles' WARN as its only trace: the one shape where /metrics
-// reports the decision and not_served does not (#3395).
+// reports the decision and not_served does not.
 func withProfileNotFilled(notServed map[string]NotServedKey, view map[string]any, notFilled map[string]string) map[string]NotServedKey {
 	for k, file := range notFilled {
 		if hasAliasEquivalent(view, k) {
@@ -564,7 +560,7 @@ func withProfileNotFilled(notServed map[string]NotServedKey, view map[string]any
 // level writing it) that the view does not hold — the tenant side sets no
 // value of it, so neither /effective nor /metrics has one: value_rejected
 // (unregistered for a `_` key the registry does not list), with that
-// level's file (#3341). A key the view holds is the tenant side's
+// level's file. A key the view holds is the tenant side's
 // own value, which is served.
 func withNotCarried(notServed map[string]NotServedKey, view map[string]any, notCarried map[string]int, relChain []string) map[string]NotServedKey {
 	for k, level := range notCarried {
@@ -633,24 +629,24 @@ type effectiveParts struct {
 	profile                           string // EffectiveConfig.BoundProfile
 	// profileNotFilled is each key the elected profile writes that it does
 	// not fill in, because the root declares it without a platform value
-	// (#1189) → the profile file (PlatformProfiles.expand; #3395). nil: none.
+	// → the profile file (PlatformProfiles.expand). nil: none.
 	profileNotFilled map[string]string
 	// override is the tenant side as ONE layer — the tenant file's block
 	// with the platform overlay and the profile filled in — exactly what
-	// `merged` laid over the chain. effectiveView lays it per threshold
-	// (#2115). Shared with nothing that writes it.
+	// `merged` laid over the chain. effectiveView lays it per threshold.
+	// Shared with nothing that writes it.
 	override map[string]any
 }
 
 // computeEffectiveConfigBytesDetailed extends the legacy helper with
-// the two intermediate maps the C-12 PR-5 redundant-override check
+// the two intermediate maps the redundant-override check
 // needs:
 //
 //   - mergedDefaults: the defaults chain merged together, BEFORE the
 //     tenant override is applied — with the platform values a deleted
-//     tenant key falls back to merged over it (#2019, platformInherited:
-//     every platform value except a key the tenant writes as a mapping,
-//     #2191). Captured as a copy so
+//     tenant key falls back to merged over it (platformInherited:
+//     every platform value except a key the tenant writes as a mapping).
+//     Captured as a copy so
 //     subsequent merging into `merged` doesn't mutate it.
 //   - tenantRaw:      the tenant.yaml override block, raw. Returned
 //     by extractTenantRaw and never mutated past this point.
@@ -675,11 +671,11 @@ func computeEffectiveConfigBytesDetailed(
 }
 
 // computeEffectiveConfigDocDetailed is computeEffectiveConfigBytesDetailed
-// over a tenant file already parsed by ParseTenantDoc (#2153) — the one
+// over a tenant file already parsed by ParseTenantDoc — the one
 // implementation: the byte form above only parses and calls it.
 //
 // It does not know which chain entry is the conf.d root's `_defaults.yaml`,
-// so its mergedDefaults keeps a root-only reserved key (#3250; see
+// so its mergedDefaults keeps a root-only reserved key (see
 // computeEffectiveConfigDocAt); only
 // ResolveEffective, which knows the chain's paths, hands da-guard a
 // mergedDefaults without them.
@@ -716,7 +712,7 @@ func computeEffectiveConfigDocAt(
 // `_defaults.yaml`, or -1 when the chain has none or the caller does not
 // know. The merged config does not depend on it; only mergedDefaults does.
 //
-// builtin: the built-in layer (#3832, builtin_defaults.go) is the bottom of
+// builtin: the built-in layer (builtin_defaults.go) is the bottom of
 // the fold; false withholds it (the root carrier cannot be read). Unlike
 // rootLevel it moves the merged config: merged_hash covers the built-in
 // values. A root value the root decode refuses stays in the merged config,
@@ -724,7 +720,7 @@ func computeEffectiveConfigDocAt(
 // fallback da-guard compares against, takes the built-in value instead, as
 // /metrics serves it.
 //
-// #4173: a `<metric>_critical` key (either #1231 spelling) the root level
+// A `<metric>_critical` key (either spelling) the root level
 // writes is every tenant's critical default (resolveCriticalRows), so it is a
 // fallback like any root threshold: a tenant writing the same value is
 // redundant, and deleting it keeps the critical row. (Before, the root's key
@@ -757,7 +753,7 @@ func computeEffectiveConfigChainAt(
 		// The merge — merged_hash's input — decodes every level alike, as
 		// every path that hashes it does (ComputeMergedHash, the exporter's
 		// cold hash), which knows no root level; the view reads the root by
-		// the root decode (chainBlock, #4253).
+		// the root decode (chainBlock).
 		pd := level(i)
 		if merged, err = foldDefaults(merged, i, pd); err != nil {
 			return effectiveParts{}, err
@@ -786,15 +782,15 @@ func computeEffectiveConfigChainAt(
 	// untouched by the merge above (deepMerge copies its base), and is
 	// copied here so a caller mutating MergedDefaults cannot alias the
 	// effective config. Over it, what deleting a tenant key really falls
-	// back to: the profile's values (#2117, PlatformProfiles.inherited),
+	// back to: the profile's values (PlatformProfiles.inherited),
 	// then the platform overlay's (platformInherited) — not the whole
 	// platform union (a key the tenant writes as a mapping is replaced
 	// wholesale, so the platform's value for it is not a fallback).
 	pr := profiles.inherited(p.own, p.tenantRaw, overlay)
 	pi := platformInherited(overlay, p.tenantRaw)
 	//
-	// Each layer goes on per THRESHOLD, not per spelling (#2368,
-	// mergeOverSpellings): the platform's `mysql_threads_running` is what
+	// Each layer goes on per THRESHOLD, not per spelling
+	// (mergeOverSpellings): the platform's `mysql_threads_running` is what
 	// deleting the tenant's `mysql_cpu` falls back to on /metrics, so the
 	// chain's `mysql_cpu` must not stay beside it for the guard to compare
 	// against. And before that, each layer on its own takes resolve's
@@ -804,27 +800,27 @@ func computeEffectiveConfigChainAt(
 	//
 	// ⚠️ On `pr` (the profile layer) the dedup is defensive and unreachable
 	// today: profileFor hands inherited a canonicalView of the profile, so
-	// `pr` never holds both spellings. Measured (#2368 round 3): passing `pr`
+	// `pr` never holds both spellings. Measured: passing `pr`
 	// through undeduped leaves every da-guard alias test — the 16128-cell
 	// product included — unchanged. Kept so this call site does not depend
 	// on that upstream detail.
 	//
 	// And inside the chain, a deeper `_defaults.yaml` beats a shallower one
-	// per threshold too (#2414, dropShallowerSpellings): /metrics hands a
+	// per threshold too (dropShallowerSpellings): /metrics hands a
 	// subtree level's value down over any other spelling a shallower level
 	// set, so that shallower spelling is no fallback either.
 	//
-	// And a `_` key only the root level writes is dropped (#3250,
-	// dropRootOnlyTenantMapKeys, RootDefaultsReservedKey): the
+	// And a `_` key only the root level writes is dropped
+	// (dropRootOnlyTenantMapKeys, RootDefaultsReservedKey): the
 	// root decode hands no tenant a reserved key, so deleting the tenant's
 	// own falls back to nothing from there. The
 	// platform entry and the profile layered on below DO reach the tenant's
 	// override map, so such a key they write stays a fallback. (A root-only
-	// dimensional key, #2419, is a fallback since #2031: resolveDimensionalRows
+	// dimensional key is a fallback: resolveDimensionalRows
 	// serves it as the labelled series for a tenant that does not write it.)
 	chainD := dropRootOnlyTenantMapKeys(
 		dropShadowedSpellings(dropShallowerSpellings(chain, writers)), rootLevel, subtreeDims, rootRefused)
-	// #3832: a built-in key the root writes as a refused value falls back to
+	// A built-in key the root writes as a refused value falls back to
 	// the built-in value, not to nothing — unless a deeper level writes it.
 	// dropRootOnlyTenantMapKeys has dropped it (so chainD is a copy).
 	if builtin {
@@ -884,21 +880,21 @@ func dropShadowedSpellings(m map[string]any) map[string]any {
 
 // isDimensionalKey is resolveDimensionalRows' shape test (keyCanReachTheOutputPlane
 // asks it too): a key with a label segment that no reserved-key resolver
-// claims first. Whether the key is served also needs its base named
-// (dimensionalBaseNamed).
+// claims first. Whether the key is served also needs its labels declared
+// for its base (dimensionDeclared).
 func isDimensionalKey(k string) bool {
 	return strings.Contains(k, "{") && !reservedShapeWins(k)
 }
 
 // tenantMapOnlyKey is a key whose value reaches a tenant only through its
 // override map, which the root level does not fill: a reserved one
-// (RootDefaultsReservedKey, #3250). A `_critical` key is no longer one
-// (#4173): the root's value of it is every tenant's critical default
+// (RootDefaultsReservedKey). A `_critical` key is no longer one:
+// the root's value of it is every tenant's critical default
 // (resolveCriticalRows), a fallback like any root threshold.
 func tenantMapOnlyKey(k string) bool { return RootDefaultsReservedKey(k) }
 
 // refusedRootThresholds is the threshold keys (not baseRowsSkipKey) of the
-// root level's block whose value the root decode refuses (#3250): text
+// root level's block whose value the root decode refuses: text
 // thresholdTextNumber does not read — withThresholdLeaves leaves such a value
 // as its text — or a non-finite number. No tenant falls back to one of them
 // (the resolver serves no default row), so, like a tenantMapOnlyKey, it is no
@@ -952,7 +948,7 @@ func noteTenantMapOnlyWriters(s map[string]bool, block map[string]any, rootRefus
 
 // dropRootOnlyTenantMapKeys is the merged chain without the
 // tenantMapOnlyKey keys, and the rootRefused ones, no non-root level writes
-// (#3250: their value comes only from the tenant's override map,
+// (their value comes only from the tenant's override map,
 // which the root does not fill, or from no layer at all; see
 // computeEffectiveConfigDocAt). With rootLevel < 0 nothing is dropped.
 // Returns m itself when nothing is dropped.
@@ -1000,7 +996,7 @@ func noteSpellingWriters(w map[string]int, i int, block map[string]any) map[stri
 }
 
 // dropShallowerSpellings is the merged defaults chain with every spelling a
-// DEEPER level overrides under another spelling removed (#2414): the chain
+// DEEPER level overrides under another spelling removed: the chain
 // merge is per threshold, deepest level wins — what applySubtreeDefaults
 // hands /metrics. Spellings written at the same level are left for
 // dropShadowedSpellings (canonical wins). Returns m itself when nothing is
@@ -1038,7 +1034,7 @@ func dropShallowerSpellings(m map[string]any, writers map[string]int) map[string
 }
 
 // mergeOverSpellings is deepMerge(base, over) where a key means the
-// THRESHOLD, not its spelling (#2368): a key `over` sets drops every other
+// THRESHOLD, not its spelling: a key `over` sets drops every other
 // spelling of it from base. `over` never carries both spellings of one
 // threshold — the caller passes it through dropShadowedSpellings first.
 //
@@ -1049,7 +1045,7 @@ func dropShallowerSpellings(m map[string]any, writers map[string]int) map[string
 // the tenant's `mysql_cpu` with the chain's 30 and advised deleting it, and
 // deleting it moved /metrics from 30 to 70. The merge merged_hash hashes is
 // NOT built with it (that would move every merged_hash); the effective config
-// /effective reports is laid per threshold by effectiveView (#2115) instead.
+// /effective reports is laid per threshold by effectiveView instead.
 //
 // A null in `over` drops nothing: on a threshold key deepMerge ignores it,
 // so the base value is still the fallback.
@@ -1084,7 +1080,7 @@ func mergeOverSpellings(base, over map[string]any) map[string]any {
 // — exactly as computeEffectiveConfigBytesDetailed takes every chain entry
 // (that function is built on it, so the two cannot drift). It exists so a
 // caller merging MANY tenants over one tree can parse each defaults file
-// once instead of once per tenant whose chain contains it (#1978: a
+// once instead of once per tenant whose chain contains it (a
 // 1000-tenant, four-level cold load parsed the root `_defaults.yaml` 1000
 // times). The zero value is an empty file.
 //
@@ -1096,7 +1092,7 @@ func mergeOverSpellings(base, over map[string]any) map[string]any {
 type ChainDefaults struct {
 	block map[string]any // nil: the document has no defaults mapping (skipped by the merge)
 	err   error          // the yaml.Unmarshal error, unwrapped
-	// spell is what normalizeKeys changed in block (#2031): the level's own
+	// spell is what normalizeKeys changed in block: the level's own
 	// spellings and the thresholds it writes twice. nil: nothing.
 	spell *keySpellings
 }
@@ -1178,7 +1174,7 @@ func foldDefaults(merged map[string]any, i int, pd ChainDefaults) (map[string]an
 // TenantDoc is one tenant file taken through the first half of the tenant
 // merge — yaml.Unmarshal and normalizeYAMLToJSON — once, so a caller merging
 // every tenant a file declares parses the file once instead of once per
-// tenant (#2153: a file declaring T tenants was parsed T times per cold load
+// tenant (a file declaring T tenants was parsed T times per cold load
 // and per reload, each parse also paying yaml.v3's duplicate-key check over
 // the whole `tenants:` mapping — quadratic in T). The byte-input merge
 // (computeEffectiveConfigBytesDetailed) is built on it, so the two cannot
@@ -1200,8 +1196,8 @@ func foldDefaults(merged map[string]any, i int, pd ChainDefaults) (map[string]an
 type TenantDoc struct {
 	doc any   // normalizeYAMLToJSON of the document; nil when err != nil
 	err error // the yaml.Unmarshal error, unwrapped
-	// spell is, per tenant id, what normalizeKeys changed in its block
-	// (#2031). nil: nothing, for every tenant.
+	// spell is, per tenant id, what normalizeKeys changed in its block.
+	// nil: nothing, for every tenant.
 	spell map[string]*keySpellings
 }
 
@@ -1218,7 +1214,7 @@ func ParseTenantDoc(b []byte) *TenantDoc {
 		return &TenantDoc{err: err}
 	}
 	d := &TenantDoc{doc: doc}
-	// #2031: each tenant's block keyed by the canonical dimensional
+	// Each tenant's block keyed by the canonical dimensional
 	// spelling, before any merge reads it (normalizeKeys). The shared
 	// document is re-keyed here, once; tenantRaw copies from it.
 	if m, ok := doc.(map[string]any); ok {
@@ -1229,7 +1225,7 @@ func ParseTenantDoc(b []byte) *TenantDoc {
 					continue
 				}
 				// Re-keyed even with nothing to record: a lone retired
-				// spelling is folded too (#4253).
+				// spelling is folded too.
 				nb, s := normalizeKeysTaking(b, levelTakes) // #2031, #4253
 				block[tid] = nb
 				if s == nil {
@@ -1248,7 +1244,7 @@ func ParseTenantDoc(b []byte) *TenantDoc {
 // TenantRaw is tenantID's override block from the parsed file — a fresh
 // deep copy — or an error (the file did not parse, has no `tenants:`
 // mapping, or does not declare tenantID). For the exporter's reload-side
-// readers that need one tenant's own block (#2118): reading it through here
+// readers that need one tenant's own block: reading it through here
 // keys the tenant the way the merge does.
 func (d *TenantDoc) TenantRaw(tenantID string) (map[string]any, error) {
 	return d.tenantRaw(tenantID)
@@ -1256,7 +1252,7 @@ func (d *TenantDoc) TenantRaw(tenantID string) (map[string]any, error) {
 
 // decodeTenantFile is yaml.Unmarshal into `any` + normalizeYAMLToJSON — the
 // same parse, the same errors — except that the keys of the top-level
-// `tenants:` mapping are the tenant ids the flat plane serves (#2118).
+// `tenants:` mapping are the tenant ids the flat plane serves.
 //
 // The flat plane decodes `tenants:` into a map[string] (ParseConfigFile, and
 // simulate's tenant enumeration in source.go), so a key is its scalar TEXT
@@ -1300,7 +1296,7 @@ func decodeTenantFile(b []byte) (any, error) {
 	if block, ok := m["tenants"].(map[string]any); ok {
 		withTenantThresholdLeaves(block, mappingValue(documentMapping(&root), "tenants")) // #3250
 	}
-	// A scalar `_profile` is its text, as on the flat plane (#2433): bare
+	// A scalar `_profile` is its text, as on the flat plane: bare
 	// `010` names profile "010", not int 8.
 	if block, ok := m["tenants"].(map[string]any); ok && tenantsWriteProfile(block) {
 		texts := profileTexts(root.Decode)
@@ -1378,7 +1374,7 @@ func (d *TenantDoc) tenantRaw(tenantID string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A threshold written as null is no write (#2518): taken out here, so
+	// A threshold written as null is no write: taken out here, so
 	// the platform overlay and the profile fill see the key as absent and
 	// the layer below shows through, as on /metrics (ParseConfigFile).
 	return withoutNullThresholds(deepCopyMap(raw)), nil
@@ -1395,9 +1391,9 @@ type tenantMerge struct {
 
 // mergeTenantOver applies tenantID's override block from the parsed tenant
 // file on top of the merged defaults — with the platform overlay's keys
-// the tenant file does not write filled in first (overlayTenant; #2019),
+// the tenant file does not write filled in first (overlayTenant),
 // then the elected profile's keys neither of those writes
-// (PlatformProfiles.expand; #2117). `profiles` nil = no profile expansion.
+// (PlatformProfiles.expand). `profiles` nil = no profile expansion.
 // The block is the tenant's own copy (TenantDoc.tenantRaw), so nothing done
 // to it here or by a caller holding effectiveParts.tenantRaw reaches the
 // shared document.
@@ -1428,7 +1424,7 @@ var mergeDroppedKeys = map[string]bool{"_metadata": true}
 
 // MergeDroppedKeys lists, sorted, the keys the defaults-chain merge drops
 // from every level (mergeDroppedKeys). da-guard reads it to leave such keys
-// out of its `defaults:` wrapper findings (#2386).
+// out of its `defaults:` wrapper findings.
 func MergeDroppedKeys() []string {
 	out := make([]string, 0, len(mergeDroppedKeys))
 	for k := range mergeDroppedKeys {
@@ -1453,7 +1449,7 @@ func deepMerge(base, override map[string]any) map[string]any {
 			//
 			// It must not apply to a threshold key, because the emitting
 			// path does not honour it: on /metrics a threshold written as
-			// null is no write (ParseConfigFile drops it, #2518), so the
+			// null is no write (ParseConfigFile drops it), so the
 			// layer below is still being emitted. A diagnostic path that
 			// deleted the key here would tell the operator the threshold
 			// is gone while /metrics still carries it — and /effective is
@@ -1478,7 +1474,7 @@ func deepMerge(base, override map[string]any) map[string]any {
 			continue
 		}
 		if nullThreshold(k, v) {
-			// A schedule that writes nothing (`{default: null}`, #2708) is
+			// A schedule that writes nothing (`{default: null}`) is
 			// the null above: the defaults chain reaches here with one, and
 			// /metrics' subtree overlay skips it (not threshold-shaped).
 			continue
@@ -1731,15 +1727,15 @@ func CanonicalJSON(data any) ([]byte, error) { return canonicalJSON(data) }
 
 // TenantLayers is what the merge applies between the defaults chain and the
 // tenant file, besides the tenant file itself: the root platform files'
-// entries for the tenant (PlatformOverlayFor; #2019) — applied key by key
+// entries for the tenant (PlatformOverlayFor) — applied key by key
 // with the tenant file winning — and the root platform files' profiles
-// (LoadRootPlatformProfiles; #2117), whose elected profile fills in the
+// (LoadRootPlatformProfiles), whose elected profile fills in the
 // keys neither of those writes. The zero value applies neither.
 type TenantLayers struct {
 	Overlay  []PlatformBlock
 	Profiles *PlatformProfiles
 	// WithholdBuiltin: the tree's root carrier cannot be read
-	// (TreeScan.RootBuiltinWithheld), so the built-in layer (#3832) is not
+	// (TreeScan.RootBuiltinWithheld), so the built-in layer is not
 	// the bottom of the merge — as /metrics serves no default row then. The
 	// zero value merges it.
 	WithholdBuiltin bool
@@ -1751,7 +1747,7 @@ type TenantLayers struct {
 // applies neither). It has no caller outside tests at present (package
 // main's golden parity and platform-overlay reload tests and da-guard's
 // call it). The exporter's merged_hash and /effective pass the same layers,
-// so the two agree (#2019, #2117).
+// so the two agree.
 func ComputeEffectiveConfig(
 	tenantYAMLBytes []byte,
 	tenantID string,
@@ -1768,9 +1764,9 @@ func ComputeEffectiveConfig(
 // with describe_tenant.py is pinned by the golden fixtures under
 // tests/golden/.
 //
-// The tenant file is parsed by ParseTenantDoc (#2153; a caller hashing many
+// The tenant file is parsed by ParseTenantDoc (a caller hashing many
 // tenants of one file parses it once and passes the same TenantDoc for
-// each) and every defaults file by ParseChainDefaults (#1978; one parse per
+// each) and every defaults file by ParseChainDefaults (one parse per
 // file per load, shared by every tenant's chain). A chain file's parse
 // error becomes the merge error (`parse defaults[i]: …`) only here, when a
 // chain containing it is merged. Same pipeline, same errors, same value as

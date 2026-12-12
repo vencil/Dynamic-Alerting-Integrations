@@ -15,7 +15,7 @@ import (
 )
 
 // The manifest reading: what `kubectl apply -f` makes of one converted
-// document (#3426). Measured against k8s.io/apimachinery v0.37.0
+// document. Measured against k8s.io/apimachinery v0.37.0
 // (unstructured.UnstructuredJSONScheme) and k8s.io/cli-runtime v0.37.0 (the
 // local builder, unstructured, flattened — what `kubectl apply -f` visits):
 //
@@ -57,7 +57,7 @@ import (
 //     `metadata` and `items` (a ConfigMap's `data`, a PrometheusRule's
 //     `spec`) — is discarded by kubectl without a word. That is no reading
 //     of the file a caller can stand on (rules written there never deploy),
-//     so here the document is refused, naming the keys (#3438), which is
+//     so here the document is refused, naming the keys, which is
 //     stricter than kubectl. It is checked after every refusal kubectl
 //     makes of the list itself (its `items`, an item that is no mapping,
 //     its metadata), so that a list kubectl refuses is refused for

@@ -1,6 +1,6 @@
 package main
 
-// config_hash_parity_test.go — #3965: every document da-guard computes from a
+// config_hash_parity_test.go — every document da-guard computes from a
 // walk of --config-dir names that walk's identity as `config_hash`, the value
 // `parse-tree` reports for the same tree (pkg/config treeIdentity). A tool
 // that judged a tree with parse-tree reads another document of it later and
@@ -238,7 +238,7 @@ func writeBatchWithExpect(expect, value string) string {
 	return b + `}`
 }
 
-// #3965: `write` writes only to the tree the caller judged. Given the
+// `write` writes only to the tree the caller judged. Given the
 // identity the caller judged (expect_config_hash), a tree whose walk is
 // another is refused before anything is judged or written; on a write the
 // document names the tree the call left — what a parse-tree of it gives.
@@ -277,7 +277,7 @@ func TestConfigHash_WriteTakesTheJudgedIdentity(t *testing.T) {
 	}
 }
 
-// #3965: the walks of one run read one tree. A tree changed between two of
+// The walks of one run read one tree. A tree changed between two of
 // them (betweenWalks, at the nth call) ends the run with exit 2 and no
 // document — never an answer mixed from two trees. Not parallel: the hook
 // is package state, and parallel tests start only after these end.
@@ -321,7 +321,7 @@ func TestConfigHash_ATreeChangedBetweenWalksIsNotJudged(t *testing.T) {
 		{"default check: the root gone before its last walk", "", 1, removeRoot, []string{"--cardinality-limit", "0"}, nil},
 		{"key-verdict: between the facts and the served reading", keyVerdictCmd, 1, addFile, nil, nil},
 		{"key-verdict: every file unreadable after the facts", keyVerdictCmd, 1, dangleAll, nil, nil},
-		// #4330: a line deleting which serves the same has redundant_override
+		// A line deleting which serves the same has redundant_override
 		// ask the key verdict, which walks the tree after the run's last
 		// bracketing walk.
 		{"default check: before redundant_override's key verdict", "", 2, addFile, nil, repeatsInherited},
@@ -358,7 +358,7 @@ func TestConfigHash_ATreeChangedBetweenWalksIsNotJudged(t *testing.T) {
 	}
 }
 
-// #4535: the key verdict's effective reading is of its served reading's own
+// The key verdict's effective reading is of its served reading's own
 // walk (config.EffectiveTreeFromScan), not a second walk — so a tree changed
 // after that walk (betweenWalks' nth call) reaches no part of the answer:
 // the run answers exit 0 with the document of the tree as it was, byte for

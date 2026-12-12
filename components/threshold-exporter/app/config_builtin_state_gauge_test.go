@@ -1,6 +1,6 @@
 package main
 
-// #3831: da_config_builtin_default_state{key,state} and
+// da_config_builtin_default_state{key,state} and
 // da_config_builtin_defaults_info{digest}. Observed through the metrics seam
 // (freshMetrics + SetMetrics; test-map.md), on every load path of the
 // exporter: the full directory build, the flat incremental reload (both its

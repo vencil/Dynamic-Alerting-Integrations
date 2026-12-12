@@ -1,6 +1,6 @@
 package confedit
 
-// The write invariant (ADR-036 §4, #2903). A write decodes the file into
+// The write invariant (ADR-036 §4). A write decodes the file into
 // yaml.v3 nodes, edits some keys and re-encodes the WHOLE file. A reader
 // that judges only the result cannot tell a value the edit meant to change
 // from one the re-encode changed on its own (a block scalar's leading blank
