@@ -177,6 +177,10 @@ ALLOWED = {
         (1, "a dashboard held in a ConfigMap, read by _lib_input.decode_bytes as JSON (#4064): the scan reads names, no YAML is parsed"),
     ('scripts/tools/ops/state_reconcile.py', '_decode_state'):
         (1, "a state file of --state-dir, read by _lib_input.decode_bytes as JSON (#4064): the scan reads names, no YAML is parsed"),
+    ('scripts/tools/ops/config_history.py', '_load_history'):
+        (1, "the history index beside --config-dir (.da-history/history.json), read by _lib_input.decode_bytes as JSON (#4694): no YAML is parsed"),
+    ('scripts/tools/ops/config_history.py', '_snapshot_copy'):
+        (1, "a snapshot's copy of a conf.d file, read by _lib_input.decode_bytes as text (#4694) to diff its lines: no YAML is parsed"),
     ('scripts/tools/ops/lint_custom_rules.py', 'main'):
         (1, "the custom-rule lint policy (--policy), this tool's own input"),
     ('scripts/tools/ops/rule_pack_diff.py', 'main'):
@@ -189,7 +193,7 @@ ALLOWED = {
         (1, 'the prefix-mapping file (YAML), the readiness JSON and the report CSV (text), migration inputs read only by Python tools'),
     # #3797: the G1 `file` / Python-read `reader` inputs, declared documents now.
     ('scripts/tools/_lib_tenant_state.py', 'load_state'):
-        (1, "`tenant-api state show` JSON (--state), read through _lib_input.document as text (#3797): no YAML is parsed in Python, then json.loads"),
+        (2, "`tenant-api state show` JSON (--state), read through _lib_input.document as text (#3797), then _lib_input.decode_bytes as JSON (#4693): no YAML is parsed in Python"),
     ('scripts/tools/ops/_grar_render.py', 'load_base_config_file'):
         (1, "the base Alertmanager config by path (a library caller's), read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-read alertmanager reads it"),
     ('scripts/tools/ops/explain_keys.py', '_main'):

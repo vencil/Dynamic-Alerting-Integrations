@@ -906,9 +906,10 @@ ROWS: list[Row] = [
     # every path it writes hangs off `<--config-dir>/../.da-history`, so the
     # flag it must name is the input one. The FOURTH sink — `_save_history`'s
     # `history.json` write — has no row: every shape that makes history.json
-    # unwritable also makes it unreadable, and the deliberately unguarded READ
-    # at `_load_history` dies first (measured: rc=1 traceback at that line).
-    # It is wrapped; the static pin is the only evidence for it.
+    # unwritable also makes it unreadable, and the READ at `_load_history`
+    # refuses first (#4694: rc 2 naming --config-dir and history.json; before,
+    # an rc=1 traceback). The write is wrapped; the static pin is the only
+    # evidence for it.
     # #3982 (owner 2026-11-18): artifact — `history.json` is read back on
     # every run and the `snap-N/` copies by `show` / `diff`; both through
     # `write_repo_artifact(mode=0o600)`, the directories through `ensure_dir`.
@@ -3008,6 +3009,17 @@ NO_ROW: dict[Key, str] = {
         "sentinel that cannot be written skips that run / degrades to "
         "not-cached, named; a cached file that is a FIFO or not UTF-8 is "
         "skipped, named, not a hang or an internal error.",
+    ("dx/scan_image_platforms.py", "--out"):
+        "#4657. A clean run needs a registry (the image index, read over "
+        "HTTPS) and the pinned trivy pulling each platform; this suite is "
+        "offline. The tool's own writes there are the directory "
+        "(ensure_dir, flag --out), one report per platform and scan.json "
+        "last (write_operator_output, flag --out). What speaks for them: "
+        "tests/dx/test_scan_image_platforms.py — a --out that cannot be a "
+        "directory is rc 2, one line naming the flag, before the registry "
+        "is asked; a non-empty one is refused the same way; a report that "
+        "proves nothing leaves no scan.json; the summarizer reads the "
+        "directory a faked run writes.",
     ("dx/generate_rulepack_derived.py", "--rule-packs-dir"):
         "#3981, fifth batch. The flag names the INPUT directory, whose packs "
         "the tool rewrites in place: a row's bad-path shapes (a missing "
@@ -3090,7 +3102,7 @@ NO_ROW: dict[Key, str] = {
         "`test_a_timings_file_that_cannot_be_written_names_the_flag` (the file "
         "write, with gh stubbed out).",
 }
-_NO_ROW_CEILING = 10
+_NO_ROW_CEILING = 11
 
 
 def test_every_flag_named_at_a_writer_has_a_row():

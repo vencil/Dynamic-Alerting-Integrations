@@ -423,7 +423,7 @@ if [ "$existence_on" -eq 1 ]; then
       explain_para="❓ **Existence NOT determined for ${ex_unans} ref(s)** — the registry gave no answer during the existence check for: ${unans_refs}. Whether they resolve was not checked; they are not counted as unresolvable."
     fi
     if [ "$unexplained" -gt 0 ] && [ "$ex_unans" -eq 0 ]; then
-      explain_para="ℹ️ **${unexplained} unscanned leg(s) NOT explained by an unresolvable ref** — the existence check resolved every ref it did not report, so the pull failure is most likely a registry rate limit or a transient error (the Docker Hub refs are pulled anonymously from shared runners)."
+      explain_para="ℹ️ **${unexplained} unscanned leg(s) NOT explained by an unresolvable ref** — the existence check resolved every ref it did not report, so the cause is most likely a registry rate limit or a transient error, or a ref that does not ship every platform we deploy on (the scan step's log names which)."
     fi
   fi
 fi

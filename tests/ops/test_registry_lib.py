@@ -634,8 +634,8 @@ def test_former_candidates_point_at_their_tracking_issue():
                      "kafka_under_replicated_partitions")}
     assert got == {
         "jvm_memory": ("aggregation_bug", 3976),
-        "redis_replication_lag": ("unmeasured", 3979),
-        "kafka_under_replicated_partitions": ("unmeasured", 3979)}
+        "redis_replication_lag": ("unmeasured", 4707),
+        "kafka_under_replicated_partitions": ("unmeasured", 4707)}
 
 
 # #3783: the declared danielqsj/kafka_exporter exports neither metric (one is a
