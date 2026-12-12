@@ -86,16 +86,15 @@ func DecodeBody(w http.ResponseWriter, r *http.Request, body []byte, v any) bool
 	return decodeBody(w, r, body, v)
 }
 
-// bodyIDMatchesURL answers a PUT whose body names a record other than the
-// one in its URL: 400, returning false. A body with no id, or `"id": null`,
-// is fine. This is
-// Kubernetes' rule for a PUT of a whole object (metadata.name must match the
-// URL), and it is what lets a GET response be sent back as the PUT body
-// without either id silently winning (#4714).
 // maxEchoedID is how much of a mismatched body id the 400 repeats: the
 // longest id the URL accepts is shorter.
 const maxEchoedID = 256
 
+// bodyIDMatchesURL answers a PUT whose body names a record other than the
+// one in its URL: 400, returning false. A body with no id, or `"id": null`,
+// is fine. This is Kubernetes' rule for a PUT of a whole object
+// (metadata.name must match the URL), and it is what lets a GET response be
+// sent back as the PUT body without either id silently winning (#4714).
 func bodyIDMatchesURL(w http.ResponseWriter, r *http.Request, bodyID *string, urlID string) bool {
 	if bodyID == nil || *bodyID == urlID {
 		return true
