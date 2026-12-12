@@ -127,7 +127,7 @@ func (m *TenantMerge) ResolveAt(now time.Time) []ResolvedThreshold {
 // Resolve is ThresholdConfig.Resolve on the display merge, always silent:
 // opts.Silent is implied, never needed — see TenantMerge.
 func (m *TenantMerge) Resolve(now time.Time, opts ResolveOptions) (Resolution, error) {
-	return m.display.resolveWith(now, opts.Keys, nil)
+	return m.display.resolveWith(now, opts.Keys, nil, nil)
 }
 
 // platformSupply is one root platform file's contribution to one tenant: the

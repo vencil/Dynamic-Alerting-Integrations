@@ -48,6 +48,10 @@ type Collector struct {
 	// WARN lines go: log.Printf on the exporter; discarded under
 	// Hooks.Quiet.
 	logf func(format string, args ...any)
+	// customAlerts is the collector's `_custom_alerts` memo, kept from one
+	// scrape to the next: a tenant's value is walked again only when its
+	// text moved (config.CustomAlertMemo).
+	customAlerts *config.CustomAlertMemo
 }
 
 // Reserved is what one scrape resolved for the reserved keys the collector
@@ -70,7 +74,7 @@ type Reserved struct {
 
 // NewCollector is the exporter's collector over src.
 func NewCollector(src Source) *Collector {
-	return &Collector{src: src, logf: log.Printf}
+	return &Collector{src: src, logf: log.Printf, customAlerts: config.NewCustomAlertMemo()}
 }
 
 // Hooks are the seams a reader outside the exporter sets. All nil is the
@@ -98,7 +102,8 @@ type Hooks struct {
 
 // NewCollectorWithHooks is NewCollector with the Hooks set.
 func NewCollectorWithHooks(src Source, h Hooks) *Collector {
-	c := &Collector{src: src, resolve: h.Resolve, report: h.Report, observe: h.Observe, logf: log.Printf}
+	c := &Collector{src: src, resolve: h.Resolve, report: h.Report, observe: h.Observe, logf: log.Printf,
+		customAlerts: config.NewCustomAlertMemo()}
 	if h.Quiet {
 		c.logf = func(string, ...any) {}
 	}
@@ -134,7 +139,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	if c.resolve != nil {
 		resolved, stats = c.resolve(cfg, now)
 	} else {
-		res, _ := cfg.Resolve(now, config.ResolveOptions{}) // err: Keys only
+		res, _ := cfg.Resolve(now, config.ResolveOptions{CustomAlerts: c.customAlerts}) // err: Keys only
 		resolved, stats = res.Rows, res.Stats
 	}
 

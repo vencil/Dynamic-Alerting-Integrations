@@ -72,6 +72,12 @@ type ResolveOptions struct {
 	// them to the process log (#2397): for a reader that resolves only to
 	// judge or display (a repeated reading of the same tree, a GET).
 	Silent bool
+	// CustomAlerts, when set, resolves each tenant's `_custom_alerts`
+	// through the memo (CustomAlertMemo): the same rows, counts and lines,
+	// without walking a value whose text the memo has already resolved. A
+	// reader resolving one tree again and again (the exporter's collector)
+	// keeps one for its lifetime.
+	CustomAlerts *CustomAlertMemo
 }
 
 // Resolution is Resolve's answer.
@@ -119,7 +125,7 @@ func (c *ThresholdConfig) Resolve(now time.Time, opts ResolveOptions) (Resolutio
 	if opts.Silent {
 		logf = nil
 	}
-	return c.resolveWith(now, opts.Keys, logf)
+	return c.resolveWith(now, opts.Keys, logf, opts.CustomAlerts)
 }
 
 // ResolveAt is Resolve(now, ResolveOptions{}).Rows: the rows, with the
@@ -129,14 +135,15 @@ func (c *ThresholdConfig) ResolveAt(now time.Time) []ResolvedThreshold {
 	return res.Rows
 }
 
-// resolveWith is Resolve with the log sink given: logf nil is silent.
-func (c *ThresholdConfig) resolveWith(now time.Time, keys bool, logf func(format string, args ...any)) (Resolution, error) {
+// resolveWith is Resolve with the log sink given (logf nil is silent) and
+// `_custom_alerts` resolved through ca (nil: walked on every call).
+func (c *ThresholdConfig) resolveWith(now time.Time, keys bool, logf func(format string, args ...any), ca *CustomAlertMemo) (Resolution, error) {
 	if !keys {
-		rows, stats := c.resolveAtWithStats(now, nil, logf, nil)
+		rows, stats := c.resolveRows(now, nil, logf, nil, ca)
 		return Resolution{Rows: rows, Stats: stats}, nil
 	}
 	var keyed []KeyedThreshold
-	rows, stats := c.resolveAtWithStats(now, &keyed, logf, nil)
+	rows, stats := c.resolveRows(now, &keyed, logf, nil, ca)
 	if err := checkKeyed(rows, keyed); err != nil {
 		return Resolution{Stats: stats}, err
 	}
@@ -171,6 +178,12 @@ const customAlertsKey = "_custom_alerts"
 // not_served.go); every scrape passes nil, and the record sites sit inside
 // the WARN branches, so a nil rec costs nothing on the healthy path.
 func (c *ThresholdConfig) resolveAtWithStats(now time.Time, keyed *[]KeyedThreshold, logf func(format string, args ...any), rec *rejectRecorder) ([]ResolvedThreshold, ResolveStats) {
+	return c.resolveRows(now, keyed, logf, rec, nil)
+}
+
+// resolveRows is resolveAtWithStats resolving each tenant's `_custom_alerts`
+// through ca (nil: walked on every call).
+func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, logf func(format string, args ...any), rec *rejectRecorder, ca *CustomAlertMemo) ([]ResolvedThreshold, ResolveStats) {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
@@ -260,7 +273,14 @@ func (c *ThresholdConfig) resolveAtWithStats(now time.Time, keyed *[]KeyedThresh
 		// deterministically alongside regular thresholds (truncationSortKey folds
 		// CustomLabels via canonicalLabelKey, so recipe_id/name/mode keep the
 		// ordering total + stable). Malformed entries are dropped + counted.
-		caRows, caObjs, caErrs := resolveTenantCustomAlertsLogf(tenant, overrides, logf)
+		var caRows []ResolvedThreshold
+		var caObjs []ResolvedSloObjective
+		var caErrs int
+		if ca != nil {
+			caRows, caObjs, caErrs = ca.resolve(tenant, overrides, logf)
+		} else {
+			caRows, caObjs, caErrs = resolveTenantCustomAlertsLogf(tenant, overrides, logf)
+		}
 		if len(caRows) > 0 || caErrs > 0 {
 			result = append(result, caRows...)
 			perTenantCustomAlertErrors[tenant] = caErrs
@@ -338,6 +358,9 @@ func (c *ThresholdConfig) resolveAtWithStats(now time.Time, keyed *[]KeyedThresh
 		}
 	}
 
+	if ca != nil {
+		ca.prune(c.Tenants)
+	}
 	return result, ResolveStats{
 		PerTenantOverLimit:         perTenantOverLimit,
 		PerTenantCustomAlertErrors: perTenantCustomAlertErrors,
