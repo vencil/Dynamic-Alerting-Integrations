@@ -12,12 +12,6 @@ package guard
 // its name or build constraint (go/build's default context would skip an
 // `_arm64.go` file): every registered kind is used by some file, else it is
 // stale.
-//
-// Until #2905 this test also split the kinds into a routing and a threshold
-// plane and wrote that table out for tests/shared/test_routing_policy_parity.py,
-// the gate for deleting da-guard's routing checks. Those checks and their
-// kinds are deleted (ADR-036 §7 step 3), so the split and the table went
-// with them.
 
 import (
 	"go/ast"

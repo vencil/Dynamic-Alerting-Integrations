@@ -88,7 +88,7 @@ func unreadableShapes() []unreadableShape {
 			tenantB: withBuiltin(map[string]any{"mysql_connections": float64(80)}),
 		},
 		{
-			// The #2588 extreme: a tenant with no value of its own reads as
+			// The extreme case: a tenant with no value of its own reads as
 			// "nothing configured" when the defaults it inherits are gone.
 			name: "dangling symlink _defaults.yaml",
 			breakIt: func(t *testing.T, dir string) {
@@ -174,10 +174,9 @@ func servedUnreadable(t *testing.T, dir string) []skippedFile {
 }
 
 type guardUnreadableOut struct {
-	SourceFiles []string      `json:"source_files"`
-	ParseFailed []string      `json:"parse_failed"`
-	Unreadable  []skippedFile `json:"unreadable"`
-	// #2904
+	SourceFiles  []string           `json:"source_files"`
+	ParseFailed  []string           `json:"parse_failed"`
+	Unreadable   []skippedFile      `json:"unreadable"`
 	Undetermined []undeterminedItem `json:"undetermined"`
 	Report       *struct {
 		Summary struct {
@@ -408,9 +407,8 @@ func TestUnreadable_GuardScope_UnlistableDirBelowScopeBesideReadableTenant(t *te
 // outside the scope does not; the root `_defaults.yaml` does. A directory the
 // walk cannot list follows the directory rule only: a `_`-named directory
 // beside the scope does not bear on it. Neither is exit 3 — but the route
-// generator reads the whole tree and cannot read either, so since #2904 the
-// scoped run is undetermined (exit 4; unreadable_outside_run since ADR-036
-// step 6), never 0.
+// generator reads the whole tree and cannot read either, so the
+// scoped run is undetermined (exit 4, unreadable_outside_run), never 0.
 func TestUnreadable_GuardScope_FollowsTheParseFailedRule(t *testing.T) {
 	t.Parallel()
 	t.Run("unlistable _ directory beside the scope", func(t *testing.T) {
@@ -470,8 +468,8 @@ func TestUnreadable_GuardScope_FollowsTheParseFailedRule(t *testing.T) {
 
 // A config-named symlink to a directory is skipped, not unreadable: exit 0
 // and unreadable [] for effective, nothing in the guard's unreadable. The
-// route generator would read it (parse-tree: not_regular_file), so since
-// #2904 the guard run is undetermined (exit 4), not 0.
+// route generator would read it (parse-tree: not_regular_file), so the
+// guard run is undetermined (exit 4), not 0.
 func TestUnreadable_DirectorySymlinkIsNotUnreadable(t *testing.T) {
 	t.Parallel()
 	dir := writeParityTree(t, unreadableBase())
@@ -545,8 +543,8 @@ func TestUnreadable_DroppedChainFileStillNamesUnreadable(t *testing.T) {
 }
 
 // A --config-dir the walk cannot list at all is not an empty tree — never the
-// vacuously-safe 0 (#2588 review F1). It is a path that cannot be read, so
-// exit 3 like every other one (#2627; it was exit 2 before): the guard,
+// vacuously-safe 0. It is a path that cannot be read, so
+// exit 3 like every other one: the guard,
 // effective and served-values all name the root as "." (walk_error) in
 // unreadable — in the JSON too — and say why on stderr, not "no .yaml files
 // found". A --config-dir that does not exist stays exit 2.
@@ -603,8 +601,7 @@ func TestUnreadable_UnlistableConfigDir_ExitsThree(t *testing.T) {
 		t.Errorf("md: exit = %d report = %q, want %d naming `.`; stderr=%q", code, md, exitParseFailed, stderr)
 	}
 	// The reason is named in the scoped mode (guard), the whole-tree mode
-	// (effective) and served-values — not "no .yaml files found" (#2588
-	// review).
+	// (effective) and served-values — not "no .yaml files found".
 	for _, args := range [][]string{{"--config-dir", dir}, {effectiveCmd, "--config-dir", dir}, {servedValuesCmd, "--config-dir", dir}} {
 		_, _, stderr := runOnce(t, args...)
 		if !strings.Contains(stderr, "cannot list configDir") || !strings.Contains(stderr, "permission denied") ||
@@ -612,7 +609,7 @@ func TestUnreadable_UnlistableConfigDir_ExitsThree(t *testing.T) {
 			t.Errorf("%v: stderr does not say why: %q", args, stderr)
 		}
 		// Once: served-values' load does not also log the walker's WARN for
-		// the root (#2627 review).
+		// the root.
 		if n := strings.Count(stderr, "permission denied"); n != 1 {
 			t.Errorf("%v: the reason is printed %d times, want 1: %q", args, n, stderr)
 		}
@@ -622,7 +619,7 @@ func TestUnreadable_UnlistableConfigDir_ExitsThree(t *testing.T) {
 // A --config-dir the process may not even stat (under a directory it may not
 // search) is a path it cannot read: exit 3 from the guard, effective and
 // served-values, the root named as "." (stat_error) in the JSON and on
-// stderr, the reason printed once. It was exit 2 (#2627 review). A
+// stderr, the reason printed once. A
 // --config-dir that does not exist stays exit 2
 // (TestUnreadable_UnlistableConfigDir_ExitsThree).
 func TestUnreadable_ConfigDirStatDenied_ExitsThree(t *testing.T) {
@@ -661,8 +658,8 @@ func TestUnreadable_ConfigDirStatDenied_ExitsThree(t *testing.T) {
 // A --scope through a symlink to a directory outside --config-dir is a
 // caller error (outside configDir) whether or not the target can be read:
 // `a` and `a/b` alike — a/b is no path the exporter reads (it never follows a
-// directory symlink). Before, `a/b` under an unreadable target was exit 3,
-// "unreadable a/b" (#2627 review). A symlink to a directory inside the tree
+// directory symlink), so `a/b` under an unreadable target is not exit 3
+// "unreadable a/b". A symlink to a directory inside the tree
 // resolves to it, as any resolvable link does: its unreadable paths are named.
 func TestUnreadable_GuardScope_SymlinkOutsideIsCallerError(t *testing.T) {
 	t.Parallel()
@@ -696,8 +693,8 @@ func TestUnreadable_GuardScope_SymlinkOutsideIsCallerError(t *testing.T) {
 	}
 }
 
-// The --scope help must teach the spelling the flag now takes: a directory
-// relative to --config-dir, not a repo-relative dirname (#2588 review).
+// The --scope help must teach the spelling the flag takes: a directory
+// relative to --config-dir, not a repo-relative dirname.
 func TestScopeHelp_TeachesConfigDirRelativeSpelling(t *testing.T) {
 	t.Parallel()
 	_, _, stderr := runOnce(t, "-h")
@@ -716,10 +713,10 @@ func TestScopeHelp_TeachesConfigDirRelativeSpelling(t *testing.T) {
 
 // A tree whose root lists but whose every config file is unreadable is not
 // "no .yaml files": effective exits 3 naming them, as the guard does and as
-// effective does when one readable file is beside them (#2588 review N2).
-// served-values too: it used to exit 2 with "no .yaml files found" and no
-// JSON; it now writes the document with no tenant and the files in
-// unreadable, and exits 3.
+// effective does when one readable file is beside them.
+// served-values too: not exit 2 with "no .yaml files found" and no
+// JSON, but the document with no tenant and the files in
+// unreadable, and exit 3.
 func TestUnreadable_EveryFileUnreadable_EffectiveExitsThree(t *testing.T) {
 	t.Parallel()
 	for _, s := range []struct {
@@ -740,7 +737,7 @@ func TestUnreadable_EveryFileUnreadable_EffectiveExitsThree(t *testing.T) {
 			want: []skippedFile{{"t.yaml", config.UnreadableStatError}},
 		},
 		{
-			// The #2627 shape, for every user: `_defaults.yaml` unreadable too.
+			// For every user: `_defaults.yaml` unreadable too.
 			name: "tenant file and _defaults.yaml dangling symlinks",
 			breakIt: func(t *testing.T, dir string) {
 				p := filepath.Join(dir, "t.yaml")
@@ -839,7 +836,7 @@ func TestUnreadable_EveryFileUnreadable_EffectiveExitsThree(t *testing.T) {
 }
 
 // A tree with no config file at all is still "no .yaml files found", exit 2
-// — the #2627 change is only for files that are there and cannot be read.
+// — exit 3 is only for files that are there and cannot be read.
 func TestUnreadable_TrulyEmptyTree_ServedValuesExitsTwo(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -904,8 +901,7 @@ func TestUnreadable_GuardScope_StatDeniedIsUnreadable(t *testing.T) {
 	})
 }
 
-// mustUndetermined: exit 4, with file named unreadable_outside_run (#2904;
-// generator_unreadable until ADR-036 step 6).
+// mustUndetermined: exit 4, with file named unreadable_outside_run.
 func mustUndetermined(t *testing.T, code int, doc guardUnreadableOut, stderr, file string) {
 	t.Helper()
 	if code != exitUndetermined {

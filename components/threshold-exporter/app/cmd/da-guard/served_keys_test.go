@@ -19,7 +19,7 @@ type wantKey struct {
 func yes() *bool { b := true; return &b }
 func no() *bool  { b := false; return &b }
 
-// retiredCPU is the #1231 retired spelling of mysql_threads_running, built so
+// retiredCPU is the retired spelling of mysql_threads_running, built so
 // the forbid-legacy-mysql-cpu-key hook does not read it as a live value.
 const retiredCPU = "mysql_" + "cpu"
 
@@ -58,9 +58,9 @@ func TestServedValues_KeysSayWhetherTheExporterReadsEachKey(t *testing.T) {
 		"_silent_mode":                  {exporter: true, registered: yes()}, // from the profile
 		"mysql_conections":              {reason: keyReasonNoRow},
 		"mysql_slave_lagg":              {reason: keyReasonDisabled},
-		"_routng":                       {reason: keyReasonUnregistered, registered: no()}, // its `disable` switches nothing off (#3045)
+		"_routng":                       {reason: keyReasonUnregistered, registered: no()}, // its `disable` switches nothing off
 		"redis_memory":                  {reason: keyReasonDisabled},
-		"redis_memory_critical":         {reason: keyReasonBaseDisabled}, // switched off with redis_memory (#3046)
+		"redis_memory_critical":         {reason: keyReasonBaseDisabled}, // switched off with redis_memory
 		"_namespaces":                   {reason: keyReasonNotExporterKey, registered: yes(), declared: map[string][]string{"annotation": {"tenant", "platform_tenants"}}},
 		"_routing":                      {reason: keyReasonNotExporterKey, registered: yes(), declared: map[string][]string{"generator": {"tenant", "platform_tenants"}}},
 		"_state_maint":                  {exporter: true, registered: yes()},
@@ -68,11 +68,11 @@ func TestServedValues_KeysSayWhetherTheExporterReadsEachKey(t *testing.T) {
 		"_routing_receiver_type":        {reason: keyReasonRetired, registered: no()},
 		retiredCPU:                      {reason: keyReasonShadowed},
 		"mysql_threads_running":         {exporter: true},
-		"_myth":                         {reason: keyReasonUnregistered, registered: no()}, // the root declares it: still not served (#3045)
+		"_myth":                         {reason: keyReasonUnregistered, registered: no()}, // the root declares it: still not served
 		`mysql_connections{tenant="x"}`: {exporter: true},
 		"redis_evicted_keys":            {reason: keyReasonUndeliverable},
 		`_myth{__x="a"}`:                {reason: keyReasonUnregistered, registered: no()},
-		`redis_memory{ db = "a" }`:      {reason: keyReasonBaseDisabled}, // keyed as written; switched off with redis_memory (#3046)
+		`redis_memory{ db = "a" }`:      {reason: keyReasonBaseDisabled}, // keyed as written; switched off with redis_memory
 	}
 	for k, w := range want {
 		e, ok := got[k]

@@ -93,8 +93,7 @@ func TestRun_DefaultsWrapper(t *testing.T) {
 		{
 			// The two merged-whole subtree cases above and this one serve the
 			// subtree's threshold but not its `_severity_dedup: disable` — a
-			// subtree carries no reserved key (#3341; it was served until then)
-			// — and are reported as the error subtree_default_reserved_key.
+			// subtree carries no reserved key — and are reported as the error subtree_default_reserved_key.
 			name: "subtree-keys-under-defaults",
 			files: map[string]string{"_defaults.yaml": root,
 				"team/_defaults.yaml": "defaults:\n  _severity_dedup: disable\n  mysql_connections: 70\n", "team/tx.yaml": tenant},

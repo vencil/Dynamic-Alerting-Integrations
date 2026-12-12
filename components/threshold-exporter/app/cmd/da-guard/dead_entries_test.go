@@ -89,7 +89,7 @@ func TestDeadEntries_ThroughEveryDocument(t *testing.T) {
 	}
 }
 
-// A key /metrics serves nothing of is no dead_entry finding (#3502 review):
+// A key /metrics serves nothing of is no dead_entry finding:
 // an undeclared key and an undeliverable subtree value say why through their
 // own reason, effective's not_served and served-values' keys[].reason alike,
 // and the key verdict's unread error is the one finding. served-values'

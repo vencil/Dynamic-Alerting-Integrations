@@ -16,8 +16,8 @@ import (
 // root platform file's `tenants:` entry, a subtree `_defaults.yaml`, a
 // retired alias spelling, a dimensional key, a schedule window, a switched-off
 // key, a time-boxed silence, a custom alert and its duplicate, _routing, and
-// a `_partition_owners` entry handing a partition to another tenant (#4391:
-// judged against the whole tree's tenants, not the requested ones).
+// a `_partition_owners` entry handing a partition to another tenant
+// (judged against the whole tree's tenants, not the requested ones).
 var subsetTree = map[string]string{
 	"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_slave_lag: 30\n  redis_memory: 70\n" +
 		"state_filters:\n  maintenance:\n    severity: warning\n" +

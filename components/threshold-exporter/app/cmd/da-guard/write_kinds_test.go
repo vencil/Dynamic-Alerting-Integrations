@@ -302,7 +302,7 @@ func TestWrite_AFootCommentEndsTheFile(t *testing.T) {
 	t.Run("an edit keeps them", func(t *testing.T) {
 		root := writeTreeDeclared(t, map[string]string{})
 		// A sequence a reader reads (`_metadata.tags`), so the key verdict,
-		// which judges a tree with no root file since #3832, passes it.
+		// which judges a tree with no root file, passes it.
 		in := `{"files":[{"path":"t.yaml","foot_comment":"declared","create":{"map":[["tenants",{"map":[["t1",{"map":[` +
 			`["_metadata",{"map":[["tags",{"seq":[{"str":"a"},[{"str":"b"},{"head":"h","line":"l"}]]}]]}]]}]]}]]}}]}`
 		if code, res := runBatch(t, writeCmd, in, "--config-dir", root); code != exitOK {

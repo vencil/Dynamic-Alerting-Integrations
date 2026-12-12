@@ -1,6 +1,6 @@
 package main
 
-// #2368 round 2: the redundant-override advice across the #1231 alias
+// The redundant-override advice across the legacy alias
 // spellings, over the PRODUCT of every layer that can carry a threshold —
 // defaults chain × elected profile × two root platform `tenants:` entries ×
 // the tenant writing one spelling or both × each spelling × a value set. The
@@ -12,9 +12,6 @@ package main
 // MergedDefaults is conservative by design (it never renames a lone legacy
 // spelling, and a threshold the tenant writes twice is not judged).
 //
-// Measured when written: 16128 cells; before round 2 (705c2045) 315 wrong,
-// on main 218; after it 0.
-//
 // ⚠️ `-short` runs only the values 30 and 71, which cannot see the chain-
 // and profile-layer both-spellings cells (the losing spelling is 31 / 51, so
 // a tenant must write that value to be judged against it). The chain shape
@@ -23,9 +20,6 @@ package main
 // platform_alias_guard_test.go; the profile layer never carries both
 // spellings (profileFor canonicalizes it — see the note in
 // pkg/config/hierarchy.go), so only the full run exercises those cells.
-//
-// Origin: the blind reviewer's combinatorial probe, kept as the regression
-// test it proved to be.
 
 import (
 	"fmt"
@@ -61,7 +55,7 @@ func aliasServed(t *testing.T, dir, body string) string {
 	if err := os.WriteFile(filepath.Join(dir, "tx.yaml"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at (#4436)
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}

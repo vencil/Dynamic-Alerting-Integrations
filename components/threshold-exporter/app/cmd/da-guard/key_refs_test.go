@@ -25,7 +25,7 @@ func runKeyRefsOn(t *testing.T, args ...string) (int, keyRefsDoc, string) {
 	return code, doc, stderr
 }
 
-// The alias shape of #1822's first gap: the tenant writes the retired
+// The alias shape: the tenant writes the retired
 // spelling of the metric being retired.
 func TestKeyRefs_LegacyAliasListed(t *testing.T) {
 	t.Parallel()

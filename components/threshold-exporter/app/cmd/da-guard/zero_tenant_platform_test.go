@@ -5,12 +5,12 @@ package main
 // is when the scope has some. The "no tenants → vacuously safe" exit 0 holds
 // only for a run with no finding and nothing undetermined.
 //
-// The routing-tree problems (one row per Problem kind the Go routing
-// loader had, read from the whole tree at --config-dir) and the
-// `_routing_enforced` route are no longer judged by the default check; on a
-// scope with no tenant each of those trees is undetermined (exit 4), never
-// the vacuous 0. #2905 deleted that loader (pkg/routingpolicy) and its
-// finding kinds; the trees stay, each row naming the kind it used to report.
+// The routing-tree problems (one row per Problem kind the deleted Go routing
+// loader pkg/routingpolicy declared, read from the whole tree at
+// --config-dir) and the `_routing_enforced` route are not judged by the
+// default check; on a scope with no tenant each of those trees is
+// undetermined (exit 4), never the vacuous 0. Each row names the routing
+// problem its tree carries.
 
 import (
 	"path/filepath"
@@ -26,9 +26,9 @@ import (
 
 // zeroTenantPlatformCase is one tree on a scope with no tenant: the files of
 // the conf.d tree, the --scope (relative to it; "" = the whole tree) and the
-// finding the run must carry — or, for a routing row, was: the finding kind
-// the CLI carried before #2904, kept as the row's record (#2905 deleted the
-// kind itself).
+// finding the run must carry — or, for a routing row, was: the name of the
+// routing problem the tree carries, printed in the failure message (no
+// registered finding kind has that name).
 type zeroTenantPlatformCase struct {
 	files   map[string]string
 	scope   string
@@ -183,11 +183,10 @@ const (
 // when every finding of it judges a tenant in scope (none can come out of a
 // scope with no tenant), kindTreeLevel when some finding of it is judged
 // without one. TestGuard_EveryFindingKindIsClassifiedForZeroTenants holds
-// it to findingkind.All() (the routing kinds, which the CLI reported on no
-// tree since #2904, left the registry with #2905) and holds every kindTreeLevel kind to a
-// row of zeroTenantTreeLevelCases — so a new kind is red until someone says
-// which it is, and a tree-level one until a zero-tenant run is shown to
-// report it.
+// it to findingkind.All() (which holds no routing kind) and holds every
+// kindTreeLevel kind to a row of zeroTenantTreeLevelCases — so a new kind is
+// red until someone says which it is, and a tree-level one until a
+// zero-tenant run is shown to report it.
 var zeroTenantKindClass = map[string]string{
 	// Judged per tenant in EffectiveConfigs / the per-tenant maps
 	// buildCheckInput fills from scoped.Tenants.
@@ -301,7 +300,7 @@ func assertZeroTenantFinding(t *testing.T, tc zeroTenantPlatformCase) {
 
 // zeroTenantRoutingCases are the other routing trees with no tenant in
 // scope: the single-shape `_routing_enforced` route the generator renders
-// whatever the tenants (#2503; generate_alertmanager_routes.py --validate
+// whatever the tenants (generate_alertmanager_routes.py --validate
 // --strict: "ERROR: _routing_enforced: group_by[1] is int 5, not a string",
 // rc 1).
 var zeroTenantRoutingCases = map[string]zeroTenantPlatformCase{
@@ -319,9 +318,9 @@ var zeroTenantRoutingCases = map[string]zeroTenantPlatformCase{
 	},
 }
 
-// #2904 (absorbs #2991): every routing-tree problem on a scope with no
-// tenant is undetermined — exit 4, no finding, the evidence listed — where
-// the run used to report it (exit 1) and must never be the vacuous 0.
+// Every routing-tree problem on a scope with no tenant is undetermined —
+// exit 4, no finding, the evidence listed — never a finding (exit 1) and
+// never the vacuous 0.
 func TestGuard_RoutingProblemOnZeroTenantScopeIsUndetermined(t *testing.T) {
 	t.Parallel()
 	all := map[string]zeroTenantPlatformCase{}
@@ -391,9 +390,9 @@ func TestGuard_ZeroTenantRunReportsWhatATenantRunDoes(t *testing.T) {
 }
 
 // The `{{tenant}}` shape of `_routing_enforced` renders one route per
-// tenant: before #2904 the CLI judged its group_by only with a tenant (exit 0
-// without one, 1 with one), as the generator does. Since #2904 it judges
-// neither: both runs are undetermined, with no finding.
+// tenant, so the generator judges its group_by only with a tenant. The CLI
+// judges neither run: both, with and without a tenant, are undetermined,
+// with no finding.
 func TestGuard_EnforcedTenantShapeGroupBy_IsUndetermined(t *testing.T) {
 	t.Parallel()
 	tc := zeroTenantPlatformCase{

@@ -180,7 +180,7 @@ func TestRefusesWhatKubernetesClientsRefuse(t *testing.T) {
 		// parser's line numbers are the file's.
 		{"refused-second-document", "a: 1\n---\nb: .inf\n", "the document starting at line 3"},
 		{"line-numbers-are-the-files", "a: 1\n---\nb: 1\nc: [\n", "the document starting at line 3: yaml: line 4:"},
-		// #2476 F1: the int 8 and the string "8" are one JSON key; which one
+		// The int 8 and the string "8" are one JSON key; which one
 		// YAMLToJSON keeps depends on Go's map iteration order.
 		{"int-and-string-collide", "010: a\n\"8\": b\n\"010\": c\n", `the same JSON key "8"`},
 		{"collide-nested", "spec:\n  tenants:\n    010: {}\n    \"8\": {}\n", "in spec.tenants"},
@@ -260,7 +260,7 @@ func TestMapDecodeAppliesMerge(t *testing.T) {
 }
 
 // Keys that are one YAML value are not a collision: go-yaml keeps the last,
-// every time (as before #2476).
+// every time.
 func TestSameValueKeysStillDecode(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
@@ -329,7 +329,7 @@ func TestCallerErrors(t *testing.T) {
 	}
 }
 
-// #3206 (ADR-036 §12): a file of several documents is split as `kubectl
+// ADR-036 §12: a file of several documents is split as `kubectl
 // apply -f` splits it (YAMLReader + StreamVisitor): one entry per document
 // kubectl applies, in file order. A piece that converts to nothing or to null
 // — only `---`, blank lines, comments, an explicit null — is skipped, as

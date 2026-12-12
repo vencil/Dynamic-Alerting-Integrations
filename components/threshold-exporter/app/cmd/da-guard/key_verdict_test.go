@@ -322,7 +322,7 @@ func TestWrite_ANewUnreadKeyWorsensTheTree(t *testing.T) {
 	})
 	t.Run("a key a policy rule names in the other #1231 spelling is read, not refused", func(t *testing.T) {
 		t.Parallel()
-		// #3489 review: the exporter serves a dimensional retired `_critical`
+		// The exporter serves a dimensional retired `_critical`
 		// as written, but Policy-as-Code reads it in the canonical spelling.
 		root := writeTree(t, map[string]string{
 			"_defaults.yaml": kvRoot + "_policies:\n  - {name: p, target: 'mysql_threads_running_critical{db=\"a\"}', " +
@@ -443,9 +443,8 @@ func TestWrite_ANewUnreadKeyWorsensTheTree(t *testing.T) {
 	})
 	// A tree whose /metrics cannot be gathered (two keys, one series)
 	// is judged off the rows built before the Gather, before the call and
-	// after it — the collision is the main gate's metrics_not_gatherable.
-	// Before #3835 such a tree was not judged here at all: a note, and a
-	// typo written beside the collision passed.
+	// after it — the collision is the main gate's metrics_not_gatherable —
+	// so a typo written beside the collision is still refused.
 	collision := "tenants:\n  tx:\n    mysql_connection_usage_percent: \"70:critical\"\n    mysql_connection_usage_percent_critical: 95\n"
 	typo := `{"op":"set","path":["tenants","tx","mysql_conections"],"value":{"str":"1"}}`
 	unjudgedNote := func(stderr string) bool {

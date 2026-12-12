@@ -10,7 +10,7 @@ import (
 // name or path. The shared matrix (confdname_matrix_test.go) pins the name
 // predicates column by column; these rows add what the matrix has no column
 // for — the path rule (HasHiddenSegment, IsScannedPath) and IsScanned — and
-// the tenant-file rows tenant-api's own copy of the rule carried until #3206.
+// the tenant-file rows.
 func TestNameRuleTable(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -105,8 +105,7 @@ func TestNameRuleTable(t *testing.T) {
 // TestPrefixesNeedNoCaseFolding is the measurement behind IsHidden and
 // IsReserved NOT folding, kept as a test rather than as a sentence: sweeping
 // the whole Unicode range, no code point's lower- or upper-case image starts
-// with '_' or '.' unless it already is '_' or '.'. (Moved from tenant-api,
-// whose copy of the rule it used to justify, #1537 → #3206.)
+// with '_' or '.' unless it already is '_' or '.'.
 func TestPrefixesNeedNoCaseFolding(t *testing.T) {
 	t.Parallel()
 	for r := rune(0); r <= unicode.MaxRune; r++ {
@@ -124,8 +123,8 @@ func TestPrefixesNeedNoCaseFolding(t *testing.T) {
 }
 
 // TestExtensionBytesHaveNoNonASCIIFoldImage is why SplitCarrier's EqualFold on
-// the last bytes and `HasSuffix(ToLower(name), ext)` — the relation the walker
-// and tenant-api used before #3206 — give one answer on every name: no code
+// the last bytes and `HasSuffix(ToLower(name), ext)` give one answer on every
+// name: no code
 // point outside ASCII lowercases to, or shares a simple-fold orbit with, a
 // byte of `.yaml` / `.yml`. (Contrast `s`, whose orbit holds U+017F, which is
 // why IsDefaults compares ToLower and not EqualFold.)
