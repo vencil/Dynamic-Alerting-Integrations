@@ -1,7 +1,7 @@
 package config
 
 // ============================================================
-// Simulate primitive (v2.8.0 Phase .c C-7b)
+// Simulate primitive
 // ============================================================
 //
 // SimulateEffective answers "if I committed this tenant.yaml under this
@@ -16,7 +16,7 @@ package config
 //
 // ⚠️ "Same merged_hash" is NOT "same path as the exported metric". The
 // returned config is the per-threshold view /effective reports
-// (effectiveView, #2115), while the hash is still that of the leaf-by-leaf
+// (effectiveView), while the hash is still that of the leaf-by-leaf
 // merge; the series `user_threshold` is produced by collector.go →
 // ThresholdConfig.Resolve, a different resolver that decodes
 // into typed ScheduledValue rather than merging `map[string]any`. The view
@@ -25,7 +25,7 @@ package config
 // so read a simulate result as "what /effective would report", not as
 // "what /metrics will emit".
 //
-// ⚠️ NO PLATFORM PER-TENANT LAYER (#2019). /effective, da-guard and the
+// ⚠️ NO PLATFORM PER-TENANT LAYER. /effective, da-guard and the
 // exporter's merged_hash also apply the root platform files' `tenants:`
 // entries for the tenant (PlatformOverlayFor). A /simulate request carries
 // a tenant file and a defaults chain only — no platform files — so that
@@ -34,7 +34,7 @@ package config
 // by exactly that layer. Deliberate: the request shape is unchanged, and
 // the result is "tenant file + this chain", nothing read from disk.
 //
-// PROFILES (#2117): a `_profile` the tenant elects IS expanded, from the
+// PROFILES: a `_profile` the tenant elects IS expanded, from the
 // `profiles:` block of the chain's ROOT entry (L0) only — see
 // simulateProfiles. `_profiles.yaml` is not part of the request shape, so a
 // profile defined only there expands on /effective and /metrics but not
@@ -106,8 +106,8 @@ var ErrSimulateTenantNotFound = errors.New("tenant id not present in tenant_yaml
 //   - len(TenantYAML) == 0                          → fmt error
 //   - YAML parse failure (any defaults or tenant)   → fmt error
 //   - tenant_yaml, or the chain's ROOT entry (L0), that the exporter's own
-//     decode rejects                                → fmt error (#1981;
-//     see rejectWhatTheExporterSkips)
+//     decode rejects                                → fmt error
+//     (see rejectWhatTheExporterSkips)
 //   - TenantID not in tenant_yaml `tenants:` block  → ErrSimulateTenantNotFound
 //
 // On success the returned Config is freshly allocated and owned by
@@ -168,7 +168,7 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 
 	// The request tree is in memory: its root entry, when it has one, is
 	// read and parsed (rejectWhatTheExporterSkips refused it otherwise), so
-	// the built-in layer (#3832) is never withheld here.
+	// the built-in layer is never withheld here.
 	parts, err := computeEffectiveConfigBytesDetailed(req.TenantYAML, req.TenantID, chainBytes, nil, simulateProfiles(chain, files), true)
 	if err != nil {
 		return nil, fmt.Errorf("simulate merge: %w", err)
@@ -179,7 +179,7 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 		return nil, fmt.Errorf("simulate hash: %w", err)
 	}
 
-	// #2115: effective_config is the per-threshold view /effective
+	// effective_config is the per-threshold view /effective
 	// reports (effectiveView), merged_hash the merge's — as ResolveEffective
 	// builds them, so a simulate response stays the /effective answer for
 	// the same tree. The merge succeeded over these bytes, so every chain
@@ -193,7 +193,7 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 			rootLevel = i
 		}
 	}
-	// #3341: a subtree level's reserved keys are not laid, as /effective.
+	// A subtree level's reserved keys are not laid, as /effective.
 	blocks, _ = withoutSubtreeReserved(blocks, rootLevel)
 
 	return &SimulateResponse{
@@ -205,7 +205,7 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 	}, nil
 }
 
-// simulateProfiles is the profile set a /simulate request carries (#2117):
+// simulateProfiles is the profile set a /simulate request carries:
 // the `profiles:` block (and `optional_overrides:`) of the chain's ROOT
 // entry — L0, placed at SimRoot/_defaults.yaml — decoded exactly as the
 // walker plane decodes a root platform file (newPlatformProfiles).
@@ -231,7 +231,7 @@ func simulateProfiles(chain []string, files map[string][]byte) *PlatformProfiles
 }
 
 // rejectWhatTheExporterSkips refuses a request whose tenant file, or whose
-// chain ROOT entry (L0), the exporter would drop on load (#1981): a dry run
+// chain ROOT entry (L0), the exporter would drop on load: a dry run
 // must fail where the real path fails, or it answers "fine" for a commit
 // that never takes effect.
 //
@@ -286,7 +286,7 @@ func rejectWhatTheExporterSkips(req SimulateRequest) error {
 }
 
 // simulateErrorLines / simulateErrorBytes bound a decode error's rendering
-// in a /simulate 400 (#1981).
+// in a /simulate 400.
 const (
 	simulateErrorLines = 10
 	simulateErrorBytes = 4096

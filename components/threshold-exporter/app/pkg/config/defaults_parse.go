@@ -10,7 +10,7 @@ import (
 // elsewhere in the codebase. Returns an empty (non-nil) map with no error for
 // an empty document (legacy flat configs may have empty/whitespace-only files).
 //
-// The parse is the merge's own first half (ParseChainDefaults, #1978),
+// The parse is the merge's own first half (ParseChainDefaults),
 // stopped before the merge step — we only need the parsed dict for
 // key-level diffing — so a cold load that already parsed a file for the
 // merge hands the same parse here (defaultsDictOf) instead of a second one.
@@ -50,7 +50,7 @@ func (p ChainDefaults) defaultsDict() (map[string]any, error) {
 
 // DefaultsSource yields one defaults file's bytes and its ParseChainDefaults
 // parse, or the error reading it. A cold load passes the source its merge
-// already filled (#1978), so the cache below and the merged_hash chains share
+// already filled, so the cache below and the merged_hash chains share
 // one read and one parse per file.
 type DefaultsSource func(absPath string) (raw []byte, parsed ChainDefaults, err error)
 
@@ -58,7 +58,7 @@ type DefaultsSource func(absPath string) (raw []byte, parsed ChainDefaults, err 
 // with parseDefaultsBytes' contract, keyed by the same absolute path. A file
 // that cannot be read or parsed is logged and left out, so one broken
 // defaults file cannot poison the rest. Moved from package main's
-// populateHierarchyStateFrom (#1988); src and logger must be non-nil.
+// populateHierarchyStateFrom; src and logger must be non-nil.
 func ParseDefaultsFiles(defaults map[string]bool, src DefaultsSource, logger *log.Logger) map[string]map[string]any {
 	newParsedDefaults := make(map[string]map[string]any, len(defaults))
 	for dp := range defaults {

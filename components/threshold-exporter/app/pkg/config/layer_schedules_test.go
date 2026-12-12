@@ -1,7 +1,7 @@
 package config
 
-// layer_schedules_test.go (#3834) — a reserved key written with a schedule
-// its readers ignore (#3269) is judged in the file and layer that writes it,
+// layer_schedules_test.go — a reserved key written with a schedule
+// its readers ignore is judged in the file and layer that writes it,
 // by the same files, layers and "read in that layer" rule as an unread
 // value (LayerValueProblems), and read as written, schedule included.
 
@@ -20,7 +20,7 @@ func TestLayerScheduleProblems_JudgedWhereWritten(t *testing.T) {
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\nprofiles:\n  gold:\n" +
 			"    _silent_mode:\n      default: disable\n      overrides:\n" +
 			"        - {window: \"01:00-02:00\", value: all}\n" +
-			// Not read in a profile (#2914): the verdict's unread notice,
+			// Not read in a profile: the verdict's unread notice,
 			// no schedule problem on top of it.
 			sched("_severity_dedup"),
 		// A profile and a tenant entry of one name in one file: each is
@@ -33,7 +33,7 @@ func TestLayerScheduleProblems_JudgedWhereWritten(t *testing.T) {
 		// A threshold key's schedule is read: no problem.
 		"tb.yaml": "tenants:\n  tb:\n    mysql_connections:\n      default: \"70\"\n" +
 			"      overrides:\n        - {window: \"01:00-02:00\", value: \"90\"}\n",
-		// `{default: x}` alone is no schedule (#2433).
+		// `{default: x}` alone is no schedule.
 		"tc.yaml": "tenants:\n  tc:\n    _silent_mode: {default: disable}\n",
 		// Read by a reader other than the exporter (the generator, the
 		// annotation), which reads the `default` alone as well.

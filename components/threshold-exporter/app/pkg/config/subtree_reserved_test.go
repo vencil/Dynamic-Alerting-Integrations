@@ -3,7 +3,7 @@ package config
 // subtree_reserved_test.go — #2388: ScopedTenants.SubtreeReserved lists, per
 // in-scope tenant, the reserved keys (subtreeReservedUnsupported) a SUBTREE
 // `_defaults.yaml` of its chain writes, whatever the value, each file with
-// its value (#3341: what an operator moves into the tenant's entry). It and #1976's
+// its value (what an operator moves into the tenant's entry). It and #1976's
 // ScopedTenants.Undeliverable split one key space with one predicate: a key a
 // subtree writes and the build cannot deliver is in exactly one of the two.
 //
@@ -59,7 +59,7 @@ func TestScopeEffective_SubtreeReservedKeys(t *testing.T) {
 	if !reflect.DeepEqual(scoped.SubtreeReserved, wantReserved) {
 		t.Errorf("SubtreeReserved = %v, want %v", scoped.SubtreeReserved, wantReserved)
 	}
-	// The other half of the partition (#1976): the undeliverable keys the
+	// The other half of the partition: the undeliverable keys the
 	// predicate does not refuse, and none it does.
 	wantUndeliverable := map[string][]string{"tenant-a": {"redis_x"}}
 	if !reflect.DeepEqual(scoped.Undeliverable, wantUndeliverable) {

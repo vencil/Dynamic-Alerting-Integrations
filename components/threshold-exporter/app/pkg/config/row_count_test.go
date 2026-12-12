@@ -1,6 +1,6 @@
 package config
 
-// row_count_test.go — PeakTenantRowCounts (#3380): da-guard's cardinality
+// row_count_test.go — PeakTenantRowCounts: da-guard's cardinality
 // prediction is the resolver's own row count, before the cut, at the busiest
 // minute of the UTC day. The oracle is ResolveAt itself, read at every one of
 // the day's 1440 minutes with the cap lifted; each row also pins the count by
@@ -42,7 +42,7 @@ func loadRowCountTree(t *testing.T, files map[string]string) *ThresholdConfig {
 	t.Helper()
 	tmp := t.TempDir()
 	testutil.WriteTree(t, tmp, files)
-	// #4263: the config answers for the instant the tests read it at.
+	// The config answers for the instant the tests read it at.
 	cfg, pf, err := LoadDirAt(tmp, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(pf) > 0 {
 		t.Fatalf("LoadDirAt: err=%v parseFailed=%v", err, pf)
@@ -75,7 +75,7 @@ func TestPeakTenantRowCounts_IsTheResolversRowCount(t *testing.T) {
 			"tx.yaml": "tenants:\n  tx:\n    redis_keys{db=\"db0\"}: \"10\"\n" +
 				"    redis_keys{db=~\"db[0-9]+\"}: \"20\"\n",
 		}, want: 3},
-		// #1231: every mysql_threads_running row ships with its legacy twin,
+		// Every mysql_threads_running row ships with its legacy twin,
 		// whichever spelling wrote it — two rows per threshold.
 		{name: "legacy twin", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  redis_keys: [db, db_re]\ndefaults:\n  mysql_threads_running: 30\n",
@@ -112,7 +112,7 @@ func TestPeakTenantRowCounts_IsTheResolversRowCount(t *testing.T) {
 			if oracle := rowsEveryMinute(cfg)["tx"]; got != oracle {
 				t.Errorf("PeakTenantRowCounts = %d, ResolveAt's most rows over the day = %d", got, oracle)
 			}
-			// #3832: every tenant also gets one row per built-in key.
+			// Every tenant also gets one row per built-in key.
 			if want := tc.want + len(builtinDefaults); got != want {
 				t.Errorf("PeakTenantRowCounts = %d, want %d", got, want)
 			}
@@ -133,7 +133,7 @@ func TestPeakTenantRowCounts_SameAtEveryInstant(t *testing.T) {
 	day := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
 	for _, at := range []time.Time{day, day.Add(150 * time.Minute), day.Add(4 * time.Hour), day.Add(23*time.Hour + 59*time.Minute)} {
 		got := cfg.PeakTenantRowCounts(at)
-		// #3832: plus one row per built-in key each.
+		// plus one row per built-in key each.
 		if want := 2 + len(builtinDefaults); got["tx"] != want || got["ty"] != want {
 			t.Errorf("at %s: %v, want tx %d, ty %d", at.Format("15:04"), got, want, want)
 		}
@@ -159,7 +159,7 @@ func TestPeakTenantRowCounts_CountsBeforeTheCut(t *testing.T) {
 		t.Fatalf("control: the exporter serves %d rows of tx, want 2 (its cap)", served)
 	}
 	got := cfg.PeakTenantRowCounts(fixedNow)["tx"]
-	// #3832: 5 of the tree's own plus one per built-in key, before the cut.
+	// 5 of the tree's own plus one per built-in key, before the cut.
 	if want := 5 + len(builtinDefaults); got != rowsEveryMinute(cfg)["tx"] || got != want {
 		t.Errorf("PeakTenantRowCounts = %d, want %d (uncut ResolveAt = %d)", got, want, rowsEveryMinute(cfg)["tx"])
 	}

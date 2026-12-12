@@ -2,20 +2,18 @@ package config
 
 // InheritanceGraph + the defaults-chain walker that builds it.
 //
-// v2.8.0 PR-8 promoted these from the exporter's package main so that
-// `pkg/config/source.go` (also new in PR-8) and any future cmd/da-guard
-// or tenant-api consumer can construct the graph without depending on
-// `package main`. The exporter's disk walker, ScanDirTree (tree_scan.go),
-// has since moved into this package too (#1941), mtime cache included.
-// Its graph (TreeScan.InheritanceGraph) selects carriers ONCE per scan
+// They live in pkg/config so `pkg/config/source.go`, cmd/da-guard and
+// tenant-api can construct the graph without depending on `package main`.
+// The exporter's disk walker, ScanDirTree (tree_scan.go, mtime cache
+// included), is in this package too. Its graph (TreeScan.InheritanceGraph) selects carriers ONCE per scan
 // (TreeScan.DefaultsCarriers → SelectDefaultsCarriers) and walks each
-// directory's chain with chainFromCarriers (#1674).
+// directory's chain with chainFromCarriers.
 //
 // Semantic rules (parity-pinned against describe_tenant.py + golden
 // fixtures):
 //   - chain is L0..Ln (root first, leaf last)
 //   - ONE carrier per level, chosen by SelectDefaultsCarriers from the
-//     walker's case-folded defaults set (#1674): a `.yaml` spelling beats a
+//     walker's case-folded defaults set: a `.yaml` spelling beats a
 //     `.yml` one, and a directory with more than one carrier is WARNed about
 //   - filepath.Clean'd paths so equality compares stable across calls
 
@@ -87,12 +85,12 @@ func (g *InheritanceGraph) TenantsAffectedBy(defaultsPath string) []string {
 }
 
 // DefaultsCarriers is the ONE answer to "which defaults file does this
-// directory's chain read" (#1674, B8). Every plane reads it: the exporter's
+// directory's chain read" (B8). Every plane reads it: the exporter's
 // inheritance graph (TreeScan.InheritanceGraph), /effective and da-guard
 // (ResolveEffective / ScopeEffective), the in-memory simulate source
 // (ScanFromConfigSource), and the flat plane's root `Defaults` on /metrics
 // (package main, the ROOT directory's entry). describe_tenant.py reads it
-// from `da-guard parse-tree` (`defaults_carriers`, #3206), and the golden
+// from `da-guard parse-tree` (`defaults_carriers`), and the golden
 // fixtures pin the two languages to one merged_hash.
 type DefaultsCarriers struct {
 	// ByDir maps a directory (Clean'd, in the path flavour of the input
@@ -115,9 +113,9 @@ type DefaultsCarriers struct {
 //     variants the FIRST.
 //
 // ⚠️ The asymmetry in the second bullet is deliberate, not a bug to tidy. It
-// is exactly what /effective did before #1674 — its own walk overwrote on
-// `.yaml` and kept the first `.yml` — and the owner ruling on #1674 kept that
-// rule when the chain was made to follow the case-folded classification.
+// overwrites on `.yaml` and keeps the first `.yml`, a rule the owner ruling
+// on #1674 kept when the chain was made to follow the case-folded
+// classification.
 // Only a directory with two case variants of ONE extension can observe it,
 // and such a directory is WARNed about anyway.
 //

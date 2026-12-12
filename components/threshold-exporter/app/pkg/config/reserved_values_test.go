@@ -13,10 +13,10 @@ import (
 // The lists tenant-api keeps by hand today (tenant-api internal/handler/body_validator.go
 // unsetAllowedKeys, internal/handler/batch_common.go scopeMetadataKeys); the registry's
 // derivation must give the same keys before tenant-api reads it instead, plus
-// the registry's retired threshold keys (#3783), listed by their base spelling.
+// the registry's retired threshold keys, listed by their base spelling.
 func TestBatchUnsettableKeys_EqualTheHandlerList(t *testing.T) {
 	t.Parallel()
-	// Every retired threshold key rides along (#3829), so the list grows with
+	// Every retired threshold key rides along, so the list grows with
 	// `retired_keys:` (#3778 registered mysql_connections).
 	want := sortedCopy(append([]string{"_routing", "_routing_receiver_type"},
 		retiredThresholdKeyNames(retiredThresholdKeys)...))
@@ -64,7 +64,7 @@ func TestPatchableAsString(t *testing.T) {
 			t.Errorf("PatchableAsString(%q) = %v, %q; want true", k, ok, reason)
 		}
 	}
-	// tenant-api's refusal text for `_metadata`, unchanged (#2859).
+	// tenant-api's refusal text for `_metadata`, unchanged.
 	_, reason := PatchableAsString("_metadata")
 	want := "_metadata is a mapping and a batch patch value is a string, so a batch cannot set it; " +
 		"write it as a mapping with PUT /api/v1/tenants/{id} (#2859)"
@@ -110,7 +110,7 @@ func TestValueChecks_BoundBothWays(t *testing.T) {
 			t.Errorf("reserved_keys.json: %s names value.check %q, but valueChecks binds no complete check to it", where, name)
 			continue
 		}
-		// #4358: a value is judged for the reader whose reading the check
+		// A value is judged for the reader whose reading the check
 		// is, so the key must list that reader.
 		// A prefix's readers are those of a key under it, unlisted.
 		k, isKey := strings.CutPrefix(where, "keys.")
@@ -134,7 +134,7 @@ func TestCheckReservedValue_UsesTheBinding(t *testing.T) {
 	names := map[string]string{"_probe": "probe"}
 	prefixNames := map[string]string{"_pfx_": "probe"}
 	fns := map[string]valueCheck{
-		// The check is handed the key it judges (#3620: a prefix's check
+		// The check is handed the key it judges (a prefix's check
 		// tells `_state_maintenance` from another filter by it).
 		"probe": {problem: func(k string, sv ScheduledValue) string {
 			if sv.Default == "bad" {
@@ -149,7 +149,7 @@ func TestCheckReservedValue_UsesTheBinding(t *testing.T) {
 		{"_probe", "bad", "bad value of _probe"},
 		{"_probe", "good", ""},
 		{"_other", "bad", ""}, // no check named: nothing to judge
-		// #3620: a key under a prefix with a check is judged by it.
+		// A key under a prefix with a check is judged by it.
 		{"_pfx_x", "bad", "bad value of _pfx_x"},
 		{"_pfx_x", "good", ""},
 		{"_pfx_", "bad", ""}, // the bare prefix is no key under it
@@ -166,7 +166,7 @@ func TestCheckReservedValue_UsesTheBinding(t *testing.T) {
 	}
 }
 
-// #3620: the real tables — every `_state_<filter>` is judged by the
+// The real tables — every `_state_<filter>` is judged by the
 // state-value reading through the `_state_` prefix, and a `_silent_mode`
 // still by its own key's check.
 func TestCheckReservedValue_StateFilterThroughThePrefix(t *testing.T) {

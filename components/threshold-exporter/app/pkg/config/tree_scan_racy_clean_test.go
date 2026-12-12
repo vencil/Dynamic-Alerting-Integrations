@@ -1,6 +1,6 @@
 package config
 
-// #4632: a file read while its mtime was still inside TreeScanMtimeGuard is
+// A file read while its mtime was still inside TreeScanMtimeGuard is
 // read again by the next scan, even with its stat unchanged. On a
 // coarse-mtime filesystem a rewrite within the same mtime tick, to the same
 // size, leaves the stat as it was (git's "racily clean" file), so bytes read

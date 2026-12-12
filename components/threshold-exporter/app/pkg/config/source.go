@@ -1,7 +1,7 @@
 package config
 
 // ============================================================
-// ConfigSource abstraction (v2.8.0 Phase .c C-7a)
+// ConfigSource abstraction
 // ============================================================
 //
 // Two production code paths share the hierarchical merge engine:
@@ -226,7 +226,7 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 
 	for p, data := range corpus {
 		// ⛔ The hidden test is on the whole PATH below the root, not on
-		// the basename (#1589). The disk walker prunes hidden DIRECTORIES
+		// the basename. The disk walker prunes hidden DIRECTORIES
 		// with `fs.SkipDir`, so it never visits `<root>/.git/inside.yaml`
 		// at all. This loop sees a flat map, where that path's basename is
 		// `inside.yaml` — not dot-prefixed, so a basename test admitted it
@@ -234,11 +234,6 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		// the corpus in config_source_oracle_parity_test.go: this scanner
 		// answered `[fromcache fromgit nested plain]` where the walker
 		// answered `[nested plain]`, at arbitrary depth (`.cache/deep/`).
-		//
-		// ⛔ The comment previously here said it matched the disk walker
-		// (then the exporter's hierarchical scanner, now ScanDirTree)
-		// while doing the opposite. That sentence is why the divergence
-		// survived: every reader who checked took the claim for the check.
 		//
 		// ⛔ HasHiddenSegment gets `rel`, NOT the full path: the walker never
 		// prunes its own starting point, so a source rooted at
@@ -267,8 +262,8 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		// EqualFold was measured to turn that test red).
 		//
 		// The carrier test is `confdname.IsDefaults` — the walker's own
-		// predicate (tree_scan.go) — no longer a private copy of it (#1674;
-		// the reserved test beside it is confdname too since #3206).
+		// predicate (tree_scan.go) — no longer a private copy of it
+		// (the reserved test beside it is confdname too).
 		if confdname.IsReserved(name) {
 			if confdname.IsDefaults(name) {
 				defaults[p] = true
@@ -281,7 +276,7 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		// Tenant file: parse `tenants:` block. Lightweight shape — full
 		// config re-parsed by ComputeMergedHash on demand.
 		//
-		// ⚠️ NO LONGER THE WALKER'S DECODE. Since #1957 ScanDirTree judges a
+		// ⚠️ NOT THE WALKER'S DECODE. ScanDirTree judges a
 		// tenant file with the full ParseConfigFile, so a file whose body
 		// the full decode rejects (a scalar tenant body, a `defaults:` block
 		// of the wrong shape) is dropped there but still registers its
@@ -330,7 +325,7 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 	}
 
 	graph = NewInheritanceGraph()
-	// One carrier selection for the whole corpus (#1674): the rule the disk
+	// One carrier selection for the whole corpus: the rule the disk
 	// walker's graph uses, over POSIX paths.
 	byDir := selectDefaultsCarriers(defaults, posixPathOps).ByDir
 	chainCache := make(map[string][]string)

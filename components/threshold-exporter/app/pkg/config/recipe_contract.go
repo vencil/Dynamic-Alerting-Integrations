@@ -1,6 +1,6 @@
 package config
 
-// The custom-alert recipe contract (#3229, ADR-024): recipe_contract.json is
+// The custom-alert recipe contract (ADR-024): recipe_contract.json is
 // the one place the recipe enums, patterns, bands, per-recipe fields,
 // lifecycle and SLO windows/multipliers are written. The exporter reads it here; tenant-api
 // reads it through the exported accessors below; every other copy (schema,
@@ -38,7 +38,7 @@ type recipeContractRecipe struct {
 	FixedOp string `json:"fixed_op" optional:"true"`
 	// GroupBy says whether group_by (per-dimension eval) applies.
 	GroupBy bool `json:"group_by"`
-	// Instances is the recipe's instance semantics per mode (#4276): what
+	// Instances is the recipe's instance semantics per mode: what
 	// the alert is judged on when the metric has several series in one
 	// group. Key "default", or the field whose presence switches the mode
 	// (instanceModeFields); value instancePerInstanceAny or
@@ -46,7 +46,7 @@ type recipeContractRecipe struct {
 	Instances map[string]string `json:"instances"`
 }
 
-// The instance semantics a recipe mode declares (#4276).
+// The instance semantics a recipe mode declares.
 const (
 	// instancePerInstanceAny: the alert fires when ANY one instance crosses
 	// the threshold. Under one threshold, `max > t` ⇔ some instance > t and
@@ -116,12 +116,12 @@ type recipeContract struct {
 		Label   string `json:"label"`
 		Window  string `json:"window"`
 		Decimal string `json:"decimal"`
-		// ThresholdNumber is the one grammar of a threshold number (#3457):
+		// ThresholdNumber is the one grammar of a threshold number:
 		// see thresholdNumberRe.
 		ThresholdNumber string `json:"thresholdNumber"`
 	} `json:"patterns"`
 	// EditNumber is the one grammar of a number the conf.d writer takes
-	// (pkg/confedit, #3866): see EditIntRe / EditFloatRe / EditIntMaxLength.
+	// (pkg/confedit): see EditIntRe / EditFloatRe / EditIntMaxLength.
 	EditNumber struct {
 		Comment      string `json:"_comment" optional:"true"`
 		Int          string `json:"int"`
@@ -375,7 +375,7 @@ func instanceSemantics(sh customAlertShape) string {
 	return r.Instances["default"]
 }
 
-// The grammar of a number the conf.d writer takes (pkg/confedit, #3866),
+// The grammar of a number the conf.d writer takes (pkg/confedit),
 // from the contract's edit_number: an {"int": ...} value's text matches
 // EditIntRe and is at most EditIntMaxLength characters long; a {"float": ...}
 // value's text matches EditFloatRe. Every such text is read as the same type

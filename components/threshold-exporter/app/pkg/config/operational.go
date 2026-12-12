@@ -1,6 +1,6 @@
 package config
 
-// The collector's reading of silent mode and maintenance, in one place (#1988).
+// The collector's reading of silent mode and maintenance, in one place.
 //
 // ⛔ ONE READING, TWO CONSUMERS. The exporter's collector turns these into
 // user_silent_mode / da_config_event{event="silence_expired"} /
@@ -9,7 +9,7 @@ package config
 // only in collector.go, and tenant-api's only other option was
 // IsMaintenanceActive — which disagreed with the collector on `""` / `~` (it
 // said inactive; ResolveStateFiltersAt then treated any non-disable value as
-// enabled — since #3620 neither is on: stateValueOf)
+// enabled — neither is on: stateValueOf)
 // and ignored the platform's `state_filters.maintenance` entirely (no filter →
 // the collector emits nothing; `default_state` unset → it emits for every
 // tenant without an override). A second reader re-deriving any of this is the
@@ -52,7 +52,7 @@ func (c *ThresholdConfig) OperationalStatesAt(now time.Time) OperationalStates {
 // OperationalStatesAtLogf is OperationalStatesAt with the resolvers' WARN sink
 // as a parameter; nil = silent. The states are identical whatever the sink.
 //
-// ⛔ A PARAMETER, NOT A PROCESS-GLOBAL SWITCH OR A CONFIG FLAG (#2467, as
+// ⛔ A PARAMETER, NOT A PROCESS-GLOBAL SWITCH OR A CONFIG FLAG (as
 // #2397 did for the threshold resolve): tenant-api's tenant list / search call
 // this per request (nil — a request must not write the tenant's findings to
 // the log each time) while, in the same process or a test binary, the

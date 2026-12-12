@@ -1,7 +1,7 @@
 package config
 
 // ============================================================
-// The ONE conf.d tree walker (#1568, the #1911 family's end state)
+// The ONE conf.d tree walker (the #1911 family's end state)
 // ============================================================
 //
 // Before this walker the same conf.d tree was walked by two independent
@@ -11,10 +11,10 @@ package config
 // survive only as test projections onto this walk in
 // app/scan_wrappers_test.go.
 //
-// Two enumerators over one tree is the defect CLASS (#1911): every cell of
+// Two enumerators over one tree is the defect CLASS: every cell of
 // the skip rule — hidden dir, hidden file, extension case, `_` prefix,
 // symlinked root, walk error, empty tree — had to be kept equal by hand, and
-// the scanner-divergence audit (#1521, retired by #1957) existed because it
+// the scanner-divergence audit (retired by #1957) existed because it
 // was not.
 //
 // ScanDirTree is the single walk. It produces BOTH products in one pass.
@@ -27,7 +27,7 @@ package config
 // tenant_list.go, internal/confd/resolve.go, internal/federation/orphan/
 // detector.go — and describe_tenant.py walks it in Python.) The
 // exporter's manager (package main) reaches it through the adapter
-// `scanDirTreeAt` (app/config_tree_scan.go), and since W2 (#1677) the two
+// `scanDirTreeAt` (app/config_tree_scan.go), and the two
 // library readers in THIS package consume its product instead of walking on
 // their own — ResolveEffective (hierarchy.go; tenant-api's /effective) and
 // ScopeEffective (scope.go; cmd/da-guard) each run exactly one ScanDirTree
@@ -38,7 +38,7 @@ package config
 // name-classification matrix (app/confd_name_classification_parity_test.go),
 // so /metrics and /effective agree by construction rather than by audit.
 //
-// The defaults CHAIN is one rule too since #1674 (B8): the walker classifies
+// The defaults CHAIN is one rule too: the walker classifies
 // carriers case-folded (confdname.IsDefaults, so `_DEFAULTS.YML` is one), and
 // every chain — the exporter's graph, ResolveEffective, ScopeEffective, the
 // flat plane's root Defaults — picks one carrier per directory from that set
@@ -105,7 +105,7 @@ const TreeScanMtimeGuard = 2 * time.Second
 
 // FileStat is the mtime fast-path's identity of one file: ModTime+Size of
 // the file the entry NAMES — the directory entry's own stat for a regular
-// file, the TARGET's stat for a symlink (#1969; see walkDirTree, and
+// file, the TARGET's stat for a symlink (see walkDirTree, and
 // TreeFile.LinkStat for the link's own half).
 // Zero-value-comparable on purpose (the fast-path compares with ==).
 type FileStat struct {
@@ -162,7 +162,7 @@ type ScanObserver interface {
 	// by file basename.
 	IncParseFailure(fileBasename string)
 	// IncParseRefused counts one parse failure that is parse-tree's refusal
-	// (ADR-036 step 6, #3206), by file basename and parsetree.Kind; it is
+	// (ADR-036 step 6), by file basename and parsetree.Kind; it is
 	// always called right after IncParseFailure for the same file.
 	IncParseRefused(fileBasename, kind string)
 }
@@ -174,7 +174,7 @@ type TreeFile struct {
 	Hash    string // full SHA-256 hex
 	Stat    FileStat
 	// LinkStat is the link's OWN lstat (ModTime+Size) when the entry is a
-	// symlink, nil for a regular file (#1969): Stat is then the target's,
+	// symlink, nil for a regular file: Stat is then the target's,
 	// and the fast-path needs BOTH unchanged. A pointer, not a second
 	// FileStat, so a regular file's TreeFile stays in its allocation size
 	// class (the warm-path benches' B/op).
@@ -211,7 +211,7 @@ type TreeFile struct {
 	// walkers this one replaced; broken files are rare, so the cost is nil.
 	ParseFailed bool
 	// ReadInsideGuard records that THIS scan read the file while its mtime
-	// was still within TreeScanMtimeGuard of the scan's clock (#4632). Bytes
+	// was still within TreeScanMtimeGuard of the scan's clock. Bytes
 	// read then are not proven settled: on a coarse-mtime filesystem the file
 	// can be rewritten within the same mtime tick, to the same size, leaving
 	// its stat unchanged — git's "racily clean" file. ⛔ Such a file NEVER
@@ -243,7 +243,7 @@ const (
 	// UnreadableSpecialFile: the entry (or, for a symlink, its target) is
 	// neither a regular file nor a directory — a FIFO, a socket, a device
 	// (IsSpecialFile). It is never opened: a FIFO with no writer blocks the
-	// read forever (#2939).
+	// read forever.
 	UnreadableSpecialFile = "special_file"
 )
 
@@ -292,7 +292,7 @@ type TreeScan struct {
 	Composite string               // the walk's identity: treeIdentity
 
 	// Partials is RelKey → the file's decoded ThresholdConfig, for every
-	// file THIS scan parsed successfully (#1957). The walker decides a
+	// file THIS scan parsed successfully. The walker decides a
 	// file's validity and tenant set with ParseConfigFile — the same decode
 	// the exporter's flat plane builds /metrics from — and hands the result
 	// over here so that plane does not decode the same bytes a second time.
@@ -320,11 +320,11 @@ type TreeScan struct {
 	Conflict *DuplicateTenantError
 
 	// Unreadable is every config-named entry the walk dropped because its
-	// stat or its read failed or because it is a special file (#2939: a FIFO,
+	// stat or its read failed or because it is a special file (a FIFO,
 	// a socket, a device, or a symlink to one — never opened), and every
 	// directory below the root it could not list — the "cannot stat" /
-	// "cannot read" / "not a regular file" / "walk error" WARNs as data
-	// (#2115), sorted by RelKey; nil when there is none. Such an entry
+	// "cannot read" / "not a regular file" / "walk error" WARNs as data,
+	// sorted by RelKey; nil when there is none. Such an entry
 	// is in no other map, exactly as before: this records the drop, it does
 	// not change it. An entry whose target is a directory (a config-named
 	// symlink to a directory) is NOT listed: the walk never follows one, and
@@ -336,12 +336,12 @@ type TreeScan struct {
 	// holds no file, and the exporter's load stops on "no .yaml files". The
 	// readers that name unreadable paths (LoadDirReportAt, ScopeEffective) read
 	// it to tell "empty" from "could not be listed" and name the root as
-	// RootUnreadable (#2588, #2627).
+	// RootUnreadable.
 	RootWalkErr error
 
 	// NotFiles is every entry the full walk met that a reader of conf.d
-	// could take for a config file but that is not one, sorted by RelKey
-	// (#2897): a config-named directory (NotFileDirectory — the walk
+	// could take for a config file but that is not one, sorted by RelKey:
+	// a config-named directory (NotFileDirectory — the walk
 	// descends it like any directory), a config-named symlink to a
 	// directory, and a symlink to a directory the walk does not reach by
 	// itself, whatever its name (NotFileDirLink — the #1972 WARN). The
@@ -356,7 +356,7 @@ type TreeScan struct {
 
 	// Dirs is every directory under the root that the full walk enters,
 	// whose name is not a config file name (a config-named one is a NotFile,
-	// NotFileDirectory), sorted (#3206): with NotFiles, Unreadable and
+	// NotFileDirectory), sorted: with NotFiles, Unreadable and
 	// RootWalkErr the record of the walk is complete, so `parse-tree` gives
 	// every directory an entry (role "dir") and no reader lists a directory
 	// itself. A directory it enters but cannot list is in Unreadable
@@ -445,14 +445,14 @@ func (s *TreeScan) InheritanceGraph() *InheritanceGraph {
 //   - root is absolutised, cleaned and symlink-resolved via AbsScanRoot; a
 //     missing root or a root that is not a directory is an error.
 //   - a walk error is logged and the walk continues (never SkipDir); one
-//     on a directory below the root is recorded in Unreadable (#2115).
+//     on a directory below the root is recorded in Unreadable.
 //   - directories whose name starts with '.' are pruned whole (never the
 //     root); files whose name starts with '.' are skipped.
 //   - only files whose lower-cased name ends in `.yaml` / `.yml` are kept.
 //   - an entry whose stat or read fails is logged and dropped from every map;
 //     a symlinked file is statted through its target too, so a dangling
-//     link is dropped here (#1969). The drop is recorded in Unreadable
-//     (#2115), except for a symlink whose target is a directory.
+//     link is dropped here. The drop is recorded in Unreadable,
+//     except for a symlink whose target is a directory.
 //   - `_`-prefixed files are hashed but never parsed for tenants; the ones
 //     confdname.IsDefaults accepts are entered in `Defaults` (every spelling;
 //     which ONE a directory's chain reads is DefaultsCarriers' question).
@@ -469,12 +469,12 @@ func (s *TreeScan) InheritanceGraph() *InheritanceGraph {
 // prior's (for a symlink: the link's lstat AND the target's stat) and that
 // is older than TreeScanMtimeGuard reuses the prior's hash
 // AND TenantIDs without being read — unless the prior READ it while its
-// mtime was still inside the guard (TreeFile.ReadInsideGuard, #4632): those
+// mtime was still inside the guard (TreeFile.ReadInsideGuard): those
 // bytes may predate a same-tick, same-size rewrite, so that file is read
 // once more first. prior may be nil (cold scan: every file is read and
 // cached).
 //
-// Permission-only changes are not seen by the fast-path (#4458): chmod (or
+// Permission-only changes are not seen by the fast-path: chmod (or
 // chown, an ACL change) moves neither ModTime nor Size, so a file that was
 // read once and then made unreadable (a tenant file whose prior is
 // ParseFailed is always re-read; reserved `_` files are never parsed here,
@@ -496,11 +496,11 @@ func (s *TreeScan) InheritanceGraph() *InheritanceGraph {
 // including error returns (a scan that errors out fast is itself useful
 // signal), and the last-scan-complete gauge is stamped ONLY on a clean
 // success — never on an error, a duplicate-tenant conflict, an unlistable
-// root or a tree with no kept file (TreeScan.Usable, #2592), so a rejected
+// root or a tree with no kept file (TreeScan.Usable), so a rejected
 // tree cannot look like a completed scan. logger nil falls back
 // to log.Default().
 //
-// ⛔ A prior or an obs needs a clock, and pkg/config reads none (#4458): pass
+// ⛔ A prior or an obs needs a clock, and pkg/config reads none: pass
 // it through ScanDirTreeWith's ScanOptions.Now. ScanDirTree itself has no
 // clock, so with a non-nil prior or obs it panics (ScanDirTreeWith).
 func ScanDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Logger) (*TreeScan, error) {
@@ -513,19 +513,19 @@ func ScanDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 // which passes none, reads exactly what it always read.
 type ScanOptions struct {
 	// Overlay, when non-nil, is one file's bytes read at one path of the
-	// tree in place of the disk (`da-guard effective --overlay`, #2906).
+	// tree in place of the disk (`da-guard effective --overlay`).
 	Overlay *FileOverlay
 	// Overlays are more files read in place of the disk, in the same walk
 	// (`da-guard write` judging the tree with its whole batch
-	// written, #3206); no two (Overlay included) may name one path.
+	// written); no two (Overlay included) may name one path.
 	// OverlayMakesDirs is ScanDirTreeFilesWith's mkdirs for them.
 	Overlays         []FileOverlay
 	OverlayMakesDirs bool
 	// SkipDuplicated (ScopeEffective): a tenant declared in two or more
 	// files is set aside (ScopedTenants.Duplicated) instead of stopping the
 	// scope with a DuplicateTenantError, so every other tenant is still
-	// judged — what `da-guard write` compares a tree's validation by
-	// (#3206). The scan ignores it.
+	// judged — what `da-guard write` compares a tree's validation by.
+	// The scan ignores it.
 	SkipDuplicated bool
 	// Tenants, when non-nil, is the only tenants EffectiveTree resolves
 	// (`da-guard effective --tenant`, ADR-038 §5): the walk, the platform
@@ -534,12 +534,12 @@ type ScanOptions struct {
 	Tenants map[string]bool
 	// QuietBuild (ScopeEffective / EffectiveTree): the build's
 	// profile WARNs (a tenant electing an unknown profile), which otherwise
-	// reach the process log (scopeParseFailed, #2513), are discarded — for a
+	// reach the process log (scopeParseFailed), are discarded — for a
 	// reader that resolves a tree only to judge it (`da-guard write`'s key
-	// verdict, #3489), whose caller already prints them once. The scan
+	// verdict), whose caller already prints them once. The scan
 	// ignores it.
 	QuietBuild bool
-	// Now is the walk's clock (#4458): the mtime fast-path ages a file
+	// Now is the walk's clock: the mtime fast-path ages a file
 	// against it (TreeScanMtimeGuard) and obs is told the scan's duration
 	// and completion instant by it. pkg/config reads no wall clock, so the
 	// composition root hands its own in (package main: time.Now). Required
@@ -567,7 +567,7 @@ type FileOverlay struct {
 	Rel  string
 	Data []byte
 	// Remove: the file the walk lists at Rel is taken as gone (Data is not
-	// read) — the source of a move (`da-guard write`, #3206). Rel must be a
+	// read) — the source of a move (`da-guard write`). Rel must be a
 	// file the walk lists.
 	Remove bool
 }
@@ -590,7 +590,7 @@ func (e *OverlayError) Unwrap() error { return ErrOverlay }
 
 // ScanDirTreeWith is ScanDirTree with opts (see ScanOptions; the zero value
 // is ScanDirTree itself). A non-nil prior or obs with no opts.Now panics: the
-// caller forgot the clock (#4458).
+// caller forgot the clock.
 func ScanDirTreeWith(root string, prior *TreeScan, obs ScanObserver, logger *log.Logger, opts ScanOptions) (*TreeScan, error) {
 	if logger == nil {
 		logger = log.Default()
@@ -625,7 +625,7 @@ func ScanDirTreeWith(root string, prior *TreeScan, obs ScanObserver, logger *log
 // Usable reports whether the scan is a whole tree a consumer may apply: no
 // duplicate-tenant Conflict, the root itself was listed (RootWalkErr nil),
 // and at least one config file was kept. It is the condition for
-// ScanDirTree's last-scan-complete stamp (#2592): an unlistable root or an
+// ScanDirTree's last-scan-complete stamp: an unlistable root or an
 // emptied tree is a frozen exporter, not a completed scan, and stamping it
 // kept ConfigScanFailing quiet. Package main's scanVerdict asks the same
 // three questions to pick a scan-failure reason.
@@ -648,23 +648,22 @@ const (
 	// walkRootPlatform visits ONLY the root directory and keeps every
 	// `_`-prefixed entry there — the defaults carriers AND the other root
 	// platform files — so one walk answers both "which carrier" and "which
-	// files carry a per-tenant `tenants:` layer" (#2208).
+	// files carry a per-tenant `tenants:` layer".
 	walkRootPlatform
 	// walkListOnly is walkFull without the tenant-declaration parse. For
-	// ScanDirTreeFiles (`da-guard parse-tree`, #2897) only. (It used to be
-	// the only mode that refused a special file; since #2939 every mode
-	// does, by the same IsSpecialFile.)
+	// ScanDirTreeFiles (`da-guard parse-tree`) only. (Every mode refuses a
+	// special file, by the same IsSpecialFile.)
 	walkListOnly
 	// walkNamesOnly is walkListOnly without reading any file: each kept
 	// entry is opened (OpenConfFile, which also refuses a directory or a
 	// special file) and closed, never read or hashed. For ScanDirTreeNames
-	// (`da-guard parse-tree --list-only`, #3206) only.
+	// (`da-guard parse-tree --list-only`) only.
 	walkNamesOnly
 )
 
 // ScanDirTreeFiles is the walk of ScanDirTree — the same files, the same
 // unreadable entries, the same defaults carriers, the same NotFiles — for a
-// reader that wants every kept file's bytes and nothing decoded (#2897): no
+// reader that wants every kept file's bytes and nothing decoded: no
 // tenant file is parsed, so Tenants, Partials and Conflict are empty, and
 // no metric or mtime fast path is involved. A special file is in
 // Unreadable (UnreadableSpecialFile), never read, exactly as in ScanDirTree.
@@ -676,7 +675,7 @@ func ScanDirTreeFiles(root string, logger *log.Logger) (*TreeScan, error) {
 }
 
 // ScanDirTreeFilesWith is ScanDirTreeFiles of the tree as it is once every
-// overlay is written (`da-guard write`, #3206): each one's bytes are
+// overlay is written (`da-guard write`): each one's bytes are
 // read at its path in place of the disk, as FileOverlay says, all in the one
 // walk; no two may name one path. mkdirs: a create whose directories are
 // missing is taken as the writer that makes them leaves it — each missing
@@ -699,7 +698,7 @@ type overlaySet struct {
 	mkdirs bool
 }
 
-// ScanDirTreeNames is ScanDirTreeFiles without reading a byte (#3206): the
+// ScanDirTreeNames is ScanDirTreeFiles without reading a byte: the
 // same walk, the same files, unreadable entries, defaults carriers and
 // NotFiles, but each kept file is only opened and closed (OpenConfFile), so
 // no TreeFile has Data or a Hash and Composite means nothing. It answers
@@ -717,11 +716,10 @@ func ScanDirTreeNames(root string, logger *log.Logger) (*TreeScan, error) {
 	return walkDirTree(root, nil, nil, logger, walkNamesOnly, nil, nil)
 }
 
-// scanRootDefaults is the root-only, carriers-only mode of the ONE walker
-// (#1674 round 2). It exists for callers that need exactly one answer —
+// scanRootDefaults is the root-only, carriers-only mode of the ONE walker.
+// It exists for callers that need exactly one answer —
 // "which defaults carrier does the chain read at the root, and what are its
-// bytes" (RootMaxMetricsPerTenant, i.e. da-guard; until #2208 also the
-// tenant-api merge core, which now reads scanRootPlatform) — and must not pay
+// bytes" (RootMaxMetricsPerTenant, i.e. da-guard) — and must not pay
 // a full walk for it: measured on a 1000-file tree, a full ScanDirTree per
 // call was ~100x main's cost.
 //
@@ -736,8 +734,8 @@ func scanRootDefaults(root string) (*TreeScan, error) {
 	return walkDirTree(root, nil, nil, discardLogger, walkRootCarriers, nil, nil)
 }
 
-// scanRootPlatform is the root-only, platform-files mode of the ONE walker
-// (#2208), for the tenant-api merge core (mergeTenantConfig): it needs the
+// scanRootPlatform is the root-only, platform-files mode of the ONE walker,
+// for the tenant-api merge core (mergeTenantConfig): it needs the
 // root defaults carrier AND every other root platform file, whose
 // `tenants:` blocks /metrics applies to a tenant (rootPlatformKeys).
 //
@@ -839,13 +837,13 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 			logger.Printf("WARN: walk error at %s: %v", path, werr)
 			// A real directory below the root that cannot be listed (e.g.
 			// permission denied): every file under it is lost, so it is
-			// recorded like an unreadable file (#2115). The root's own
+			// recorded like an unreadable file. The root's own
 			// failure is not recorded here: the tree then holds no file and
 			// the caller's "no .yaml files" error already stops the load. A
 			// symlink to a directory never gets here (it is a leaf, not
 			// walked).
 			if path != absRoot {
-				// ⛔ ONE RECORD PER PATH (#3206). A config-named directory
+				// ⛔ ONE RECORD PER PATH. A config-named directory
 				// was recorded as a NotFile when WalkDir entered it; that it
 				// cannot be listed is the stronger fact (nothing under it was
 				// seen), and it says "a directory" as well — so the walk error
@@ -876,7 +874,7 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 			return nil
 		}
 		if !confdname.IsScanned(name) {
-			// ⛔ A DIRECTORY SYMLINK IS NOT FOLLOWED — SAY SO (#1972).
+			// ⛔ A DIRECTORY SYMLINK IS NOT FOLLOWED — SAY SO.
 			// WalkDir lstat's every entry, so a symlink to a directory is a
 			// non-dir leaf here and, lacking a config name, used to be dropped
 			// in silence. kubelet's AtomicWriter projects a ConfigMap
@@ -914,7 +912,7 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 		if mode == walkRootPlatform && !confdname.IsReserved(name) {
 			return nil
 		}
-		// ⛔ A SYMLINKED FILE IS JUDGED BY ITS LINK *AND* ITS TARGET (#1969).
+		// ⛔ A SYMLINKED FILE IS JUDGED BY ITS LINK *AND* ITS TARGET.
 		// d.Info() is the entry's LSTAT: for a symlink that is the link's own
 		// mtime and size, which never move when the target does — a K8s
 		// ConfigMap volume swaps `..data` to a new payload directory and
@@ -1008,7 +1006,7 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 		entries = append(entries, entry{abs: filepath.Clean(path), rel: filepath.ToSlash(rel), stat: st, link: link})
 		return nil
 	})
-	// ⚠️ Unreachable today (#2592): the callback above returns only nil or
+	// ⚠️ Unreachable today: the callback above returns only nil or
 	// fs.SkipDir, and WalkDir turns SkipDir into nil, so a walk error never
 	// gets here — it is logged (and, below the root, recorded in Unreadable;
 	// on the root, in RootWalkErr) by the callback instead. Kept so that a
@@ -1149,7 +1147,7 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 			// The guard clock for ReadInsideGuard, taken BEFORE the read: a
 			// stall between the read and a later clock would age the bytes
 			// past the guard they were read inside. An earlier instant only
-			// flags more reads, never fewer (#4632).
+			// flags more reads, never fewer.
 			var readAt time.Time
 			if now != nil {
 				readAt = now()
@@ -1187,7 +1185,7 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 				continue
 			}
 			// Read while its mtime was still inside the guard: the next scan
-			// reads it again instead of reusing it (#4632, ReadInsideGuard). A
+			// reads it again instead of reusing it (ReadInsideGuard). A
 			// scan with no clock (a cold scan, no prior, no observer) cannot
 			// tell, so it says inside: a later scan re-reads once, never reuses
 			// bytes nobody judged settled.
@@ -1324,10 +1322,10 @@ func (s *TreeScan) Locate(tenantID string) (absPath string, err error) {
 }
 
 // parseTenantDecls judges one tenant file with the FULL decode
-// (ParseConfigFile, #1957) and returns its sorted tenant IDs — the keys of
+// (ParseConfigFile) and returns its sorted tenant IDs — the keys of
 // the decoded Tenants — together with the decoded config, which the caller
 // hands to the flat plane through TreeScan.Partials. It calls it through
-// ParseTenantFile, which also rejects a non-UTF-8 tenant id (#2266).
+// ParseTenantFile, which also rejects a non-UTF-8 tenant id.
 //
 // ⛔ THE FULL DECODE, NOT THE SHAPE THIS FUNCTION NEEDS. It used to decode
 // only `tenants:` into map[string]yaml.Node, which accepted files the flat
@@ -1338,15 +1336,14 @@ func (s *TreeScan) Locate(tenantID string) (absPath string, err error) {
 // the whole file is paid once: the flat plane reuses the result instead of
 // decoding the same bytes again.
 //
-// ⛔ THE ONE PLACE A TENANT FILE'S PARSE FAILURE IS REPORTED (#1957).
+// ⛔ THE ONE PLACE A TENANT FILE'S PARSE FAILURE IS REPORTED.
 // Returns (nil, _, true) for a file the decode rejects: logged in the flat
 // plane's historical wording (`WARN: skip unparseable file …`) and counted on
 // obs (when non-nil) exactly ONCE per scan (a watch tick that detects a
 // change scans twice; see package main's IncParseFailure for the defaults-
 // file unit, which differs). The flat plane reads
-// TreeFile.ParseFailed and neither re-logs nor re-counts — before #1957 a
-// syntax error was counted by both, and after the decode was unified a type
-// error would have been too. Returns (nil, cfg, false) for a valid file
+// TreeFile.ParseFailed and neither re-logs nor re-counts — a second count
+// would count every syntax or type error twice. Returns (nil, cfg, false) for a valid file
 // without tenants (a commented-out placeholder, a file carrying only
 // profiles, is not an error).
 func parseTenantDecls(absPath string, data []byte, obs ScanObserver, logger *log.Logger) (ids []string, cfg ThresholdConfig, failed bool) {
@@ -1451,8 +1448,7 @@ func AbsScanRoot(dir string) string {
 // `tenantSources` was empty, so the tenant's series carried the ROOT default
 // (50) instead of the subtree's (90) — and the divergence audit reports only
 // the opposite direction, so the gauge stayed at 0. (#1569 blind review.)
-// ResolveEffective / ScopeEffective reach it through ScanDirTree since W2
-// (#1677 F1), and ScopeEffective also resolves its --scope with AbsScanRoot
+// ResolveEffective / ScopeEffective reach it through ScanDirTree, and ScopeEffective also resolves its --scope with AbsScanRoot
 // so a root and a scope spelled through different links still compare as
 // one tree (pinned by tree_scan_parity_test.go).
 //
@@ -1521,7 +1517,7 @@ func overlayCheck(absRoot, rel string, listed, mkdirs bool, unreadable []Unreada
 	return missing, nil
 }
 
-// treeIdentity is the walk's identity (TreeScan.Composite, #4042): the
+// treeIdentity is the walk's identity (TreeScan.Composite): the
 // SHA-256 of one record per thing the walk saw that an answer read from the
 // tree can depend on, in this order —
 //
@@ -1531,7 +1527,7 @@ func overlayCheck(absRoot, rel string, listed, mkdirs bool, unreadable []Unreada
 //
 // The key is in the record: a file renamed into another class
 // (`db.yaml` → `_db.yaml`) or moved into a subdirectory changes what is served
-// and, until #4042, left the hash of hashes alone. An Unreadable record
+// even when every per-file hash stays the same. An Unreadable record
 // names the path only, not why: a reason that flaps between stat and read
 // failures on a flaky filesystem would otherwise reload on every flip, and
 // the entry is dropped from what is served either way. Directories (Dirs)
@@ -1549,7 +1545,7 @@ func overlayCheck(absRoot, rel string, listed, mkdirs bool, unreadable []Unreada
 // identity of the tree the overlay describes, not of the one on disk.
 func treeIdentity(scan *TreeScan) string {
 	h := sha256.New()
-	// One buffer for every record (#1939): `Write([]byte(s))` made a fresh
+	// One buffer for every record: `Write([]byte(s))` made a fresh
 	// copy per file — 1000 allocations per tick on a 1000-file tree.
 	var buf []byte
 	for _, k := range scan.Keys {

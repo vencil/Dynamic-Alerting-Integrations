@@ -9,7 +9,7 @@ import (
 )
 
 // confdname.IsScannedPath answers, for a relative path, what the walk reads
-// (#1988: tenant-api asks it about untracked files). The walk classifies by
+// (tenant-api asks it about untracked files). The walk classifies by
 // the same package, but it also prunes directories as it descends; pinned
 // against the walk itself, so a path predicate and a pruning walk cannot
 // drift.

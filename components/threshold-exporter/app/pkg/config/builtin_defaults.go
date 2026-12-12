@@ -1,7 +1,7 @@
 package config
 
 // builtin_defaults.go — the thresholds the platform ships armed, compiled into
-// every reader of conf.d (#3832).
+// every reader of conf.d.
 //
 // The threshold registry (rule-packs/threshold-registry.yaml) marks a key
 // `arming: default` when the platform ships its value armed. The table of
@@ -9,7 +9,7 @@ package config
 // `check_threshold_registry.py --regen`; `--ci` fails while it is stale. This
 // file is the read access to it.
 //
-// THE BUILT-IN LAYER (#3832). The table is the bottom of every reader's
+// THE BUILT-IN LAYER. The table is the bottom of every reader's
 // merge, below the conf.d root's `defaults:`. One rule decides all of its
 // behaviour: a value the built-in layer gives has the effect of the same
 // number written under the root `defaults:`; only the source differs
@@ -19,7 +19,7 @@ package config
 // every rule that holds for a root-valued key (a subtree or tenant `disable`,
 // a tenant's `<key>_critical` row, the key verdict) holds for it.
 //
-// THE OFF TABLE (#4163). Every key the platform ships no value for
+// THE OFF TABLE. Every key the platform ships no value for
 // (`arming: operator`, the generated unsetThresholdKeys) is in the layer too,
 // with the value off (builtinOffDefault): the key is valued at the root, so
 // a tenant may set it, a profile or a subtree may give it a value and a
@@ -58,7 +58,7 @@ package config
 // carrier, or one whose `defaults:` is empty, is a legal tree and gets the
 // whole table.
 //
-// ⚠️ No key of the table may have a #1231 alias spelling
+// ⚠️ No key of the table may have a alias spelling
 // (TestBuiltinDefaults_NoAliasSpelling): the spelling machinery of the chain
 // (dropShallowerSpellings and the like) is not taught a level with no file.
 //
@@ -139,7 +139,7 @@ func seedBuiltinDefaults(d map[string]float64) []string {
 	return seeded
 }
 
-// builtinOffKeys is the built-in layer's off table (#4163): every threshold
+// builtinOffKeys is the built-in layer's off table: every threshold
 // key the platform ships no value for (`arming: operator`), the keys of the
 // generated unsetThresholdKeys — one table, so the keys the unset notice
 // names and the keys the layer values off cannot differ.
@@ -169,7 +169,7 @@ func BuiltinOffKeys() []string {
 }
 
 // seedBuiltinOff lays the off table under d in place: every off key d holds
-// no value for, under ANY #1231 spelling, gets the off value (builtinOffNaN).
+// no value for, under ANY spelling, gets the off value (builtinOffNaN).
 // Unlike the table of values, a key of this table may have a retired
 // spelling (`mysql_cpu` → `mysql_threads_running`): a root that values the
 // retired spelling values the key, and an off value under the canonical
@@ -199,7 +199,7 @@ func seedBuiltinOff(d map[string]float64) {
 // read the off table's value through it.
 func SeedBuiltinDefaults(d map[string]float64) []string { return seedBuiltinDefaults(d) }
 
-// The states of BuiltinDefaultState.State (#3832).
+// The states of BuiltinDefaultState.State.
 const (
 	// BuiltinStateBuiltin: the tree's `defaults:` gives the key no value, so
 	// the built-in layer gives the platform's.
@@ -251,7 +251,7 @@ func servesBuiltinValue(sv ScheduledValue, ok bool) bool {
 // exporter's own build of the tree does with it (FlatBuild.BuiltinSeeded and
 // BuiltinWithheld, read off the same build as Config): the tree-level answer
 // beneath every tenant's key_sources, with the number of tenants /metrics
-// serves the built-in value. nil when no build ran (#3832; validate-config's
+// serves the built-in value. nil when no build ran (validate-config's
 // platform_defaults row).
 func (s *ScopedTenants) BuiltinDefaultStates() map[string]BuiltinDefaultState {
 	if s == nil || s.built == nil {
@@ -268,7 +268,7 @@ func (s *ScopedTenants) BuiltinDefaultStates() map[string]BuiltinDefaultState {
 // layer was withheld (RootBuiltinWithheld). It is the one derivation
 // behind both `da-guard effective`'s builtin_defaults
 // (ScopedTenants.BuiltinDefaultStates) and the exporter's
-// da_config_builtin_default_state gauge (#3831), so the two cannot name a
+// da_config_builtin_default_state gauge, so the two cannot name a
 // key's state differently.
 func BuiltinStatesOf(cfg *ThresholdConfig, seeded []string, withheld bool) map[string]BuiltinDefaultState {
 	out := make(map[string]BuiltinDefaultState, len(builtinDefaults))
@@ -297,10 +297,10 @@ func BuiltinStatesOf(cfg *ThresholdConfig, seeded []string, withheld bool) map[s
 
 // BuiltinStateOff: the tree's `defaults:` gives a key of the off table no
 // value (not written, null, or a value the root decode refuses), so the
-// built-in layer values it off (#4163).
+// built-in layer values it off.
 const BuiltinStateOff = "off"
 
-// BuiltinOffState is one key of ScopedTenants.BuiltinOffStatesAt (#4163).
+// BuiltinOffState is one key of ScopedTenants.BuiltinOffStatesAt.
 type BuiltinOffState struct {
 	// Pack is the rule pack whose rules read the key.
 	Pack string
@@ -358,7 +358,7 @@ func (s *ScopedTenants) BuiltinOffStatesAt(at time.Time) map[string]BuiltinOffSt
 }
 
 // BuiltinStates is the closed set of BuiltinDefaultState.State, in the
-// order da_config_builtin_default_state's series are created (#3831).
+// order da_config_builtin_default_state's series are created.
 func BuiltinStates() []string {
 	return []string{BuiltinStateBuiltin, BuiltinStateOverridden, BuiltinStateOptedOut, BuiltinStateWithheld}
 }
@@ -380,7 +380,7 @@ func BuiltinDefaultKeys() []string {
 // of the day — one past its `expires:` at at, or one whose default or some
 // time window is no number it reads (a `disable` of its own included). A
 // tenant whose value is a number it reads all day has the family back and
-// is not listed. (Built-in keys have no #1231 alias spelling,
+// is not listed. (Built-in keys have no alias spelling,
 // TestBuiltinDefaults_NoAliasSpelling, so the tenant writes one spelling.) da-guard reads each key listed as
 // a `disable` of the tenant's (served-values keys[], --disable-effects),
 // judged against the built-in value, as it judges a tenant's own `disable`

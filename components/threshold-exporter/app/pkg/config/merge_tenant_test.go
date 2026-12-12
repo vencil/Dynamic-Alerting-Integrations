@@ -12,7 +12,7 @@ import (
 )
 
 // TestMergeTenantWithRootDefaults_PopulatesDefaults verifies the consolidation
-// behind the GET / validate / write-boundary parity (#704): a
+// behind the GET / validate / write-boundary parity: a
 // tenant-only body merged against a root _defaults.yaml yields a config whose
 // Defaults are populated, so ValidateTenantKeys recognises plain metric keys
 // instead of flagging them "unknown key not in defaults".
@@ -39,8 +39,8 @@ func TestMergeTenantWithRootDefaults_PopulatesDefaults(t *testing.T) {
 }
 
 // TestMergeTenantWithRootDefaults_NoDefaultsFile confirms a missing
-// _defaults.yaml is tolerated: Defaults is the built-in layer alone (#3832,
-// a tree with no root carrier is a legal tree and gets the platform's
+// _defaults.yaml is tolerated: Defaults is the built-in layer alone
+// (a tree with no root carrier is a legal tree and gets the platform's
 // default-armed values), nothing else is fabricated. Whether a
 // key with no platform value is read is the shared key verdict's (ADR-038
 // §11), so ValidateTenantKeys says nothing about it.
@@ -59,7 +59,7 @@ func TestMergeTenantWithRootDefaults_NoDefaultsFile(t *testing.T) {
 	}
 }
 
-// TestCheckTenantRootKeys covers the root-key contract (#705): a tenant body may
+// TestCheckTenantRootKeys covers the root-key contract: a tenant body may
 // carry ONLY a top-level `tenants` block (tenant-config.schema.json
 // additionalProperties:false). Shared by the PUT write boundary + POST /validate.
 func TestCheckTenantRootKeys(t *testing.T) {
@@ -101,7 +101,7 @@ func TestCheckTenantRootKeys(t *testing.T) {
 // (tenants-block, a flat body with no `tenants:` wrapper, and
 // unparseable/empty) shape the resulting Tenants map. It pins two non-obvious
 // behaviors: a tenant comes only from a `tenants:` block, so a flat body
-// merges nothing (#3504: no flat key-value re-read under tenantID); and a
+// merges nothing (no flat key-value re-read under tenantID); and a
 // multi-tenant body merges EVERY tenant in the block, not just tenantID.
 func TestMergeTenantWithRootDefaults_BodyShapes(t *testing.T) {
 	t.Parallel()
@@ -271,7 +271,7 @@ func TestMergeParsedTenantWithRootDefaults_MatchesByteVariant(t *testing.T) {
 			parsed := LoadRootPlatform(dir).Merge(tcfg, fixedNow)
 			bytewise := mergeTenantBytes(dir, []byte(tt.body), fixedNow)
 			// The config by sameConfig: the built-in layer's off value
-			// (#4163) is a NaN, never == itself; the rest by DeepEqual.
+			// is a NaN, never == itself; the rest by DeepEqual.
 			p, b := parsed, bytewise
 			p.display, b.display = ThresholdConfig{}, ThresholdConfig{}
 			if !sameConfig(parsed.display, bytewise.display) || !reflect.DeepEqual(p, b) {

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// #3250: a root `defaults:` value is read as a tenant's is — its text through
+// A root `defaults:` value is read as a tenant's is — its text through
 // parseThresholdNumber. Every value of tests/shared/threshold_value_matrix.json
 // without a `:` (a root default is a number only) is written, quoted, under a
 // root key: it is served iff the matrix's float_ok (Go's own verdict, written
@@ -66,7 +66,7 @@ func TestRootDefaults_ReadLikeATenantValue(t *testing.T) {
 // The YAML spellings yaml.v3's float64 decode read its own way are the text
 // now: `0x1F` was 31 and is refused (the tenant path refuses it), `1_000`
 // was 1000 and `0x1p4` dropped the file, and both are refused as text outside
-// the grammar of a threshold number (#3457), `.nan` was NaN and is refused
+// the grammar of a threshold number, `.nan` was NaN and is refused
 // as text that names no number, and a value yaml.v3 could not put in a
 // float64 no longer drops the file.
 func TestRootDefaults_YAMLSpellings(t *testing.T) {
@@ -165,8 +165,8 @@ func TestRootDefaults_Shapes(t *testing.T) {
 			t.Errorf("%s = %v, want %v", k, got, want)
 		}
 	}
-	// `defaults:` through a top-level `<<` merge is read the same way (#3250
-	// review): a value the decode refuses refuses that key alone.
+	// `defaults:` through a top-level `<<` merge is read the same way:
+	// a value the decode refuses refuses that key alone.
 	merged, err := parseConfigFile([]byte("x-base: &d {defaults: {a: abc, b: 017}}\n<<: *d\n"), false)
 	if err != nil {
 		t.Fatalf("merged defaults: %v", err)

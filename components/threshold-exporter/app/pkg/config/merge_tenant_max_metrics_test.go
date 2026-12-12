@@ -2,7 +2,7 @@ package config
 
 // merge_tenant_max_metrics_test.go — the tenant-api merge core carries the
 // ROOT carrier's max_metrics_per_tenant, so GET /tenants/{id}'s ResolveAt
-// cuts at the cap /metrics cuts at (#2369). Before the fix the merge left the
+// cuts at the cap /metrics cuts at. Before the fix the merge left the
 // field 0, so GET always cut at the built-in DefaultMaxMetricsPerTenant (500):
 // it listed rows /metrics had truncated (cap < key count) and dropped rows
 // /metrics served (cap > 500).
@@ -44,7 +44,7 @@ func capTree(capLine string, n int) map[string]string {
 
 func TestMergeTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 	t.Parallel()
-	// #3832: every tenant also gets one row per built-in key (below a cap
+	// Every tenant also gets one row per built-in key (below a cap
 	// that does not cut).
 	nb := len(builtinDefaults)
 	for _, tc := range []struct {
@@ -61,7 +61,7 @@ func TestMergeTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 		// Controls: no cap → built-in 500, both sides.
 		{"no cap, few keys", capTree("", 4), 4 + nb},
 		{"no cap, above 500", capTree("", 510), 500},
-		// Only the ROOT carrier sets it (#2028): a tenant file's own cap is
+		// Only the ROOT carrier sets it: a tenant file's own cap is
 		// ignored by /metrics and must be by GET too.
 		{"tenant file cap ignored", map[string]string{
 			"_defaults.yaml": "defaults:\n  m1_x: 1\n  m2_x: 1\n  m3_x: 1\n",

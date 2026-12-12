@@ -1,6 +1,6 @@
 package config
 
-// `_expected_exporters` (#4097): the reader, its check, the layers, and the
+// `_expected_exporters`: the reader, its check, the layers, and the
 // refusal of the `_metadata.db_type` it replaces. Tenant and profile names
 // are fixture names.
 
@@ -127,7 +127,7 @@ func TestExpectedExportersOf(t *testing.T) {
 						t.Errorf("problem does not name the allowed kind %q: %q", k, problem)
 					}
 				}
-				// ... and never the entry (#3703): no cluster a case wrote
+				// ... and never the entry: no cluster a case wrote
 				// is in it.
 				for _, written := range []string{"east", "west", "edge", "東", strings.Repeat("a", 20)} {
 					if strings.Contains(tc.value, written) && strings.Contains(problem, written) {
@@ -354,7 +354,7 @@ func TestLayerValueProblems_EveryLayer(t *testing.T) {
 // It names the replacement key; it prints the exact line to write when every
 // value is an exporter kind — built from the kind table; otherwise it counts
 // the values that are not a kind and lists the allowed ones (never the value
-// itself, #3703); and it says that declaring turns the absence alert on.
+// itself); and it says that declaring turns the absence alert on.
 func TestMetadataCheck_RemovedDBTypeIsTheMigrationInstruction(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

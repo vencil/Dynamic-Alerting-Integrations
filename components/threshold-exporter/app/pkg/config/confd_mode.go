@@ -4,8 +4,8 @@ import "os"
 
 // ConfDFileMode is the mode of every file written into a conf.d tree — by
 // da-guard (create, copy, replace, edit; a move renames the same file and
-// writes nothing) and by tenant-api (#3535,
-// owner ruling 2026-11-03). A conf.d file is a repo artifact: it is committed
+// writes nothing) and by tenant-api
+// (owner ruling 2026-11-03). A conf.d file is a repo artifact: it is committed
 // (git records 100644 / 100755 only, so a 0600 never survives a checkout)
 // and read by another uid (the exporter beside tenant-api in try-local, a
 // shared volume), so it is neither kept from the file it replaces nor
@@ -23,7 +23,7 @@ import "os"
 const ConfDFileMode os.FileMode = 0o644
 
 // ConfDDirMode is the mode of a directory da-guard makes in a conf.d tree for
-// a file it writes (#3535): readable and enterable by another uid, set with
+// a file it writes: readable and enterable by another uid, set with
 // chmod after mkdir so the umask does not narrow it (a 0700 directory would
 // hide the 0644 file inside it).
 const ConfDDirMode os.FileMode = 0o755

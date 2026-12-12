@@ -13,7 +13,7 @@ package config
 //	                         only: a row exists iff the tenant supplied a value)
 //	dimensional accepted   — resolveDimensionalRows does not need defaults[base],
 //	                         so the row emits once root `dimensions:` declares
-//	                         its labels (#3475)
+//	                         its labels
 //	_critical   REFUSED    — resolveCriticalRows keys off defaults[base] and
 //	                         drops the row otherwise; accepting would mean
 //	                         "write succeeds, nothing emits, log-only signal".
@@ -142,7 +142,7 @@ func TestDeclaredKey_TenantUsesRetiredSpellingOfDeclaredKey(t *testing.T) {
 
 // resolveDimensionalRows does not need defaults[base], so a dimensional
 // override on a declared base resolves and emits once root `dimensions:`
-// declares its labels (#3475).
+// declares its labels.
 // Accepting it promises nothing the resolver won't deliver.
 func TestDeclaredKey_DimensionalOverrideIsAccepted(t *testing.T) {
 	t.Parallel()

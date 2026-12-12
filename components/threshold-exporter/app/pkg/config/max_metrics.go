@@ -8,7 +8,7 @@ import "fmt"
 // only truncates when the limit is > 0.
 //
 // ⛔ ONE READING. Resolve (the runtime truncation) and da-guard's
-// PR-time prediction (#2043) both go through here; before #2043 da-guard was
+// PR-time prediction both go through here; before #2043 da-guard was
 // handed a hard-coded 500 by its CI workflow, which silently disagreed with
 // the runtime as soon as #2028 made the configured value take effect.
 func EffectiveMaxMetricsPerTenant(configured int) int {
@@ -25,7 +25,7 @@ func EffectiveMaxMetricsPerTenant(configured int) int {
 // It reads the ROOT defaults carrier the exporter's chain selects
 // (rootDefaultsCarrier — same walker, same carrier choice) and decodes it
 // with ParseConfigFile, the exporter's one decode. Only the root counts: in
-// directory mode a max_metrics_per_tenant anywhere else is ignored (#2028).
+// directory mode a max_metrics_per_tenant anywhere else is ignored.
 //
 // A root carrier that fails to decode is an error rather than the built-in
 // default: the exporter would drop that whole file, so every prediction made
@@ -37,7 +37,7 @@ func RootMaxMetricsPerTenant(configDir string) (limit int, source string, err er
 
 // RootMaxMetricsPerTenant is the package function's answer for the tree this
 // scan read (an overlay included: `da-guard write` judges the tree as
-// it is once their batch is written, #3206). The scan must hold the root
+// it is once their batch is written). The scan must hold the root
 // carrier's bytes (a cold ScanDirTree / ScanDirTreeFiles).
 func (s *TreeScan) RootMaxMetricsPerTenant() (limit int, source string, err error) {
 	return maxMetricsOf(rootCarrierOf(s))

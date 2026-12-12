@@ -323,7 +323,7 @@ func TestDeclaredEmission_AliasTargetDualEmits(t *testing.T) {
 	}
 }
 
-// #4163: every registry key is in the built-in layer (valued at the root,
+// Every registry key is in the built-in layer (valued at the root,
 // if only off), so its listing blocks nothing; the declared tier's rule below
 // is about a key outside the layer — `app_queue_depth`, the platform's own.
 //

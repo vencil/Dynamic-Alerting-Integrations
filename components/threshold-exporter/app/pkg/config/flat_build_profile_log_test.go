@@ -1,6 +1,6 @@
 package config
 
-// #2513: BuildFlatConfig's profile expansion writes its WARNs to the
+// BuildFlatConfig's profile expansion writes its WARNs to the
 // caller's logger (FlatBuildInput.Logger), not to the process-global log.
 // LoadDirAt(dir, nil) — tenant-api's snapshot reload — therefore writes
 // nothing; a LoadDirAt handed a logger gets both WARN classes there, verbatim.

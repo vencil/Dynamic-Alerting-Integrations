@@ -1,22 +1,22 @@
 package config
 
-// Walker-plane half of the platform per-tenant layer (#2019).
+// Walker-plane half of the platform per-tenant layer.
 //
 // A ROOT platform file (`_defaults.yaml`, `_profiles.yaml`, any root
 // `_`-prefixed file) may carry a `tenants:` block: the platform's per-tenant
-// DEFAULT. The flat plane (/metrics) has applied it since #1982
+// DEFAULT. The flat plane (/metrics) applies it
 // (sortFlatMergeOrder / mergePartialConfigs); this file is what lets the
 // merge core the walker plane shares — ResolveEffective (/effective),
 // ScopeEffective (da-guard) and the exporter's merged_hash — apply the same
 // layer instead of reading only the defaults chain and the tenant file. The
-// tenant-api merge core (merge_tenant.go, #2208) applies it too, from the
+// tenant-api merge core (merge_tenant.go) applies it too, from the
 // typed decode (it resolves ScheduledValues, not the untyped values here).
 //
 // Semantics (the oracle is tests/shared/platform_tenant_overlay_matrix.json):
 //
 //   - WHICH FILES: rootPlatformKeys (flat_build.go) — the flat merge's own
-//     predicates; a nested platform file's block is read by no plane (#1576)
-//     and an unselected root carrier contributes nothing (#1674).
+//     predicates; a nested platform file's block is read by no plane
+//     and an unselected root carrier contributes nothing.
 //   - WHICH TENANTS: only one that EXISTS, i.e. that a tenant file declares.
 //     The walker plane only ever merges such a tenant (Locate / the scan's
 //     Tenants), so a platform entry cannot create one here either.
@@ -44,7 +44,7 @@ type PlatformTenants struct {
 	AbsPath string // TreeFile.AbsPath — the reload's scope attribution
 	Hash    string // TreeFile.Hash the block was decoded from — the reload's reuse key
 	tenants map[string]map[string]any
-	spell   map[string]*keySpellings // per tenant: what normalizeKeys changed (#2031); nil: nothing
+	spell   map[string]*keySpellings // per tenant: what normalizeKeys changed; nil: nothing
 }
 
 // Block returns the file's entry for tenantID (read-only), if any.
@@ -59,7 +59,7 @@ func (pt PlatformTenants) Block(tenantID string) (map[string]any, bool) {
 type PlatformBlock struct {
 	File  string
 	Block map[string]any
-	spell *keySpellings // what normalizeKeys changed in Block (#2031); nil: nothing
+	spell *keySpellings // what normalizeKeys changed in Block; nil: nothing
 }
 
 // PlatformOverlaySource is one entry of EffectiveConfig.PlatformOverlay: a
@@ -67,7 +67,7 @@ type PlatformBlock struct {
 // config it supplied (the tenant file does not write them and no later
 // platform file overwrote them). Field names match describe_tenant.py.
 //
-// Keys are CANONICAL spellings (#2368): a platform entry written as
+// Keys are CANONICAL spellings: a platform entry written as
 // `mysql_cpu` is attributed as `mysql_threads_running`, the key /metrics
 // serves — while EffectiveConfig keeps the spelling the file used.
 type PlatformOverlaySource struct {
@@ -94,7 +94,7 @@ func parsePlatformTenants(key string, f *TreeFile, data []byte) PlatformTenants 
 	if _, err := ParseConfigFile(data); err != nil {
 		return pt
 	}
-	var texts map[string]string // a scalar `_profile` is its text (#2433)
+	var texts map[string]string // a scalar `_profile` is its text
 	var nodes struct {
 		Tenants map[string]yaml.Node `yaml:"tenants"`
 	}
@@ -104,7 +104,7 @@ func parsePlatformTenants(key string, f *TreeFile, data []byte) PlatformTenants 
 		if n, has := nodes.Tenants[tid]; has && ok {
 			withThresholdLeaves(m, resolveAlias(&n)) // #3250
 		}
-		// A threshold written as null is no write (#2518): the entry does
+		// A threshold written as null is no write: the entry does
 		// not own the key, so an earlier file's or the profile's value, or
 		// the chain's, shows through — as on /metrics (ParseConfigFile).
 		m = withoutNullThresholds(m)
@@ -206,7 +206,7 @@ func overlayTenant(tenantRaw map[string]any, overlay []PlatformBlock, chain map[
 	}
 	combined := make(map[string]any, len(tenantRaw)+len(overlay[0].Block))
 	owner := make(map[string]int)
-	// Per THRESHOLD, not per spelling (#2368) — the flat plane's
+	// Per THRESHOLD, not per spelling — the flat plane's
 	// mergePartialInto rule: a later layer writing either spelling drops
 	// the other spelling an earlier layer wrote.
 	for i, pb := range overlay {
@@ -270,7 +270,7 @@ func overlayTenant(tenantRaw map[string]any, overlay []PlatformBlock, chain map[
 // value is kept — including a MAPPING platform value (the schedule form)
 // over a scalar the tenant writes: deleting the scalar falls back to the
 // platform's mapping, so MergedDefaults holds its leaves and the guard never
-// calls the scalar redundant (#2191; dropping it made the guard compare the
+// calls the scalar redundant (dropping it made the guard compare the
 // scalar with the chain's value and advise a deletion that moved /metrics).
 // Same rule as PlatformProfiles.inherited. The cost is conservative: a
 // scalar equal to a schedule's value (platform `{default: 80}`, tenant 80)
@@ -281,12 +281,12 @@ func platformInherited(overlay []PlatformBlock, tenantRaw map[string]any) map[st
 		if out == nil && len(pb.Block) > 0 {
 			out = make(map[string]any)
 		}
-		overlayAcrossSpellings(out, pb.Block) // overlayTenant's layering (#2368)
+		overlayAcrossSpellings(out, pb.Block) // overlayTenant's layering
 	}
 	var buf [2]string
 	for k := range out {
 		// The tenant's mapping replaces the platform value under ANY
-		// spelling of the threshold (#2368), as it does in overlayTenant.
+		// spelling of the threshold, as it does in overlayTenant.
 		//
 		// ⚠️ Not observable today, measured: with this cross-spelling half
 		// reverted to `tenantRaw[k]`, da-guard's findings are identical on

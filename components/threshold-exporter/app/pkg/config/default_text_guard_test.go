@@ -55,7 +55,7 @@ type defaultTextSite struct {
 
 // defaultTextTheDecoder is the one site stage 2 converges on, and stays:
 // structureOf decodes the text of a value ScheduledValue.structured marks
-// as a mapping or sequence — never a scalar's (#3638). A reader asks it,
+// as a mapping or sequence — never a scalar's. A reader asks it,
 // not the text. Counted, with stale entries refused, as described above.
 var defaultTextTheDecoder = map[defaultTextSite]int{
 	{"structured_value.go", "structureOf", "redecode"}: 1,
@@ -66,7 +66,7 @@ var defaultTextTheDecoder = map[defaultTextSite]int{
 // rules as defaultTextTheDecoder; keep it short and justify each entry.
 var defaultTextNotStructure = map[defaultTextSite]int{
 	// ":" on a scalar threshold string: detects the `<value>:<severity>`
-	// suffix of `disable:critical` (#3042), not a YAML key.
+	// suffix of `disable:critical`, not a YAML key.
 	{"threshold_value.go", "thresholdRowDisabled", "sniff"}: 1,
 }
 

@@ -77,7 +77,7 @@ type silentModeCanonical struct {
 // only the inputs it acts on. ResolveSilentModes reads every tenant on every
 // scrape, so the forms only the write gate needs — the comparable canonical()
 // and the problem() sentence — are derived from it on demand, never built on
-// the read path (#3262).
+// the read path.
 type silentModeReading struct {
 	kind       silentModeKind
 	hasExpires bool // Active: expires was set
@@ -94,13 +94,13 @@ type silentModeReading struct {
 // sv.Default (time-window overrides are not consulted), the structured form
 // for a mapping written with a `target` key, the scalar form otherwise.
 //
-// #3638: which form is the structure's (structureOf), never the text's — a
+// Which form is the structure's (structureOf), never the text's — a
 // scalar `"target: critical"` is the unknown scalar it was written as, not
 // the mapping its text reads like. A mapping or sequence without a top-level
 // `target` key is its text read as an unknown scalar (WARN, refused on
-// write) — before #3638 one whose text held "target:" somewhere
-// (`{reason: "target: x"}`, `[{target: all}]`) read as off or as a parse
-// error instead.
+// write) — so a value whose text holds "target:" somewhere
+// (`{reason: "target: x"}`, `[{target: all}]`) never reads as off or as a
+// parse error.
 func silentModeOf(sv ScheduledValue) silentModeReading {
 	node, structured, err := structureOf(sv)
 	if structured && err != nil {
@@ -173,7 +173,7 @@ func (r *silentModeReading) canonical() silentModeCanonical {
 // problem is non-empty exactly when the reader writes a WARN for r and
 // ignores it; tenant-free, for callers that word their own message. Write
 // gate and key verdict only; the reader prints logWarn's text instead.
-// Constants only (#3703): the sentence never carries the value or a parser's
+// Constants only: the sentence never carries the value or a parser's
 // error, which quotes it — the caller names the file, the tenant and the key.
 func (r *silentModeReading) problem() string {
 	switch r.kind {
@@ -234,7 +234,7 @@ func (r *silentModeReading) logWarn(logf func(format string, args ...any), tenan
 	case silentModeParseError:
 		logf("WARN: failed to parse structured _silent_mode for tenant=%s: %v", tenant, r.err)
 	case silentModeInvalidExpires:
-		// #2000: fail-CLOSED — an unparseable expires drops the whole
+		// fail-CLOSED — an unparseable expires drops the whole
 		// structured _silent_mode (no silent entry → notifications NOT
 		// suppressed) rather than silencing with no end. Same reasoning as
 		// the maintenance branch in ResolveStateFiltersAt.
