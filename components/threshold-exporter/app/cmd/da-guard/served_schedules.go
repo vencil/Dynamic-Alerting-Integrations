@@ -28,7 +28,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// addSchedules fills the Schedules of every tenant of tenants (servedValues'
+// addSchedules fills the Schedules of every tenant of tenants (servedValuesFilled's
 // reading of cfg at `at`). expiries is the collector's time-boxed threshold
 // reading of the same scrape (scrape.Reserved.ThresholdExpiries).
 //
@@ -38,7 +38,7 @@ import (
 // A piece of the day in which the exporter's /metrics cannot be gathered
 // (its scrape fails as a whole, HTTP 500) does not fail the run: every key
 // of every tenant carries that piece as a segment with Error set. At `at`
-// itself servedValues' Gather is that piece's: with --schedules the run
+// itself servedValuesFilled's Gather is that piece's: with --schedules the run
 // already failed (exit 2) before reaching here; with --schedules-only
 // (#3877) it is called with instantGathered false and tenants holding
 // nothing read at `at`, and the piece holding `at` is such a segment too.

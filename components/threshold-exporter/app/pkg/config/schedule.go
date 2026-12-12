@@ -98,12 +98,6 @@ const (
 	DeadEntryWindowCovered = "window_covered"
 )
 
-// DeadEntryReasons is the closed set of DeadEntry.Reason, in the order a
-// reader lists them.
-func DeadEntryReasons() []string {
-	return []string{DeadEntryDefaultCovered, DeadEntryWindowCovered}
-}
-
 // DeadEntries is every entry of sv that serves no minute of the UTC day, in
 // the order written (the default first); nil when every entry serves some
 // minute, and for a value with no schedule. Which entry serves a minute is

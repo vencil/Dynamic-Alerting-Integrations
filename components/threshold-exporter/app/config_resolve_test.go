@@ -7,6 +7,8 @@ package main
 import (
 	"sort"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // region ThresholdResolution — basic Resolve/ResolveAt tests
@@ -160,9 +162,9 @@ func TestParseMetricKey(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		comp, met := parseMetricKey(tt.input)
+		comp, met := config.ParseMetricKey(tt.input)
 		if comp != tt.wantComp || met != tt.wantMet {
-			t.Errorf("parseMetricKey(%q) = (%q, %q), want (%q, %q)",
+			t.Errorf("config.ParseMetricKey(%q) = (%q, %q), want (%q, %q)",
 				tt.input, comp, met, tt.wantComp, tt.wantMet)
 		}
 	}

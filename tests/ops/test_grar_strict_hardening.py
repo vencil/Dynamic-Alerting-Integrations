@@ -1220,7 +1220,7 @@ class TestTheGoAsymmetryWarningStaysTrue:
     # actually carries the "including its `defaults:`" half:
     #   * `pkg/config/types.go` — the `tenants` field decodes into a map, so
     #     a YAML sequence there is a decode error;
-    #   * `flat_scanner.go` — `parsePartialConfig` returns `ok=false` on it.
+    #   * `pkg/config/flat_build.go` — `parsePartialConfig` returns `ok=false` on it.
     #     ⚠️ This alone does NOT establish the consequence: yaml.v3 fills in
     #     the fields it could decode before returning a `*yaml.TypeError`, so
     #     the returned `partial` still carries `defaults:`;

@@ -64,7 +64,7 @@ import (
 // file parsetree.Parse refuses is refused here, before either decode, with an
 // *UnreadableFileError naming its kind — so its error text is parse-tree's,
 // also for what yaml.v3 refuses on its own (a syntax error, a repeated key).
-// parseConfigFile below is the decode alone, for tests that need it.
+// The tests' parseConfigFile (testonly_test.go) is the decode alone.
 func ParseConfigFile(data []byte) (ThresholdConfig, error) {
 	doc, err := judgeConfDoc(data)
 	if err != nil {
@@ -73,16 +73,11 @@ func ParseConfigFile(data []byte) (ThresholdConfig, error) {
 	return parseConfigFileDoc(data, doc, false)
 }
 
-// parseConfigFile is ParseConfigFile; generic additionally requires the
+// parseConfigFileDoc is ParseConfigFile after the verdict: the decode of
+// data, reading doc, the verdict's parse of data, when there is one
+// (judgeConfDoc; nil: data is parsed here). generic additionally requires the
 // generic decode of the same parsed node to succeed (ParseTenantFile, #3063),
 // before the post-decode steps run.
-// It does NOT ask parse-tree (ParseConfigFile and ParseTenantFile do, first).
-func parseConfigFile(data []byte, generic bool) (ThresholdConfig, error) {
-	return parseConfigFileDoc(data, nil, generic)
-}
-
-// parseConfigFileDoc is parseConfigFile decoding doc, the verdict's parse of
-// data, when there is one (judgeConfDoc; nil: data is parsed here).
 func parseConfigFileDoc(data []byte, doc *yaml.Node, generic bool) (ThresholdConfig, error) {
 	cfg, err := decodeConfigFile(data, doc, generic)
 	if err == nil {
@@ -100,7 +95,7 @@ func parseConfigFileDoc(data []byte, doc *yaml.Node, generic bool) (ThresholdCon
 	return cfg, err
 }
 
-// decodeConfigFile is parseConfigFile before its last step: the reserved
+// decodeConfigFile is parseConfigFileDoc before its last step: the reserved
 // keys' schedules are still in the values, as written. For the one reader
 // that judges what a tenant wrote rather than what is served —
 // MergeTenantOverRootPlatform's tenant layer, which its ValidateTenantKeys
@@ -279,14 +274,9 @@ func ParseTenantFile(data []byte) (ThresholdConfig, error) {
 	return parseTenantFileDecodeDoc(data, doc)
 }
 
-// parseTenantFileDecode is ParseTenantFile without parse-tree's verdict: the
-// typed and generic decodes and the non-UTF-8 id rejection. For tests.
-func parseTenantFileDecode(data []byte) (ThresholdConfig, error) {
-	return parseTenantFileDecodeDoc(data, nil)
-}
-
-// parseTenantFileDecodeDoc is parseTenantFileDecode decoding doc when the
-// verdict handed one over (parseConfigFileDoc).
+// parseTenantFileDecodeDoc is ParseTenantFile without parse-tree's verdict:
+// the typed and generic decodes and the non-UTF-8 id rejection, decoding doc
+// when the verdict handed one over (parseConfigFileDoc).
 func parseTenantFileDecodeDoc(data []byte, doc *yaml.Node) (ThresholdConfig, error) {
 	cfg, err := parseConfigFileDoc(data, doc, true)
 	if err != nil {

@@ -1,0 +1,177 @@
+package config
+
+// Readings of this package that only its tests take, kept out of the
+// production build (tests/ops/test_exporter_deadcode_ratchet.py: no function
+// a main does not reach). Each is the production function or table it names,
+// read the way the tests need; none is a second implementation.
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"log"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// CollectDefaultsChain walks from leafDir up to (and including) root,
+// picking at each level the carrier SelectDefaultsCarriers chooses, and
+// returns the chain root-first (chain[0] is L0).
+//
+// `defaults` is the walker's defaults set (TreeScan.Defaults: case-folded
+// membership, values unused). ⚠️ Before #1674 this function matched only the
+// two exact lower-case names, so `_DEFAULTS.YAML` was classified a carrier
+// and then left out of the chain; the set and the chain now read one rule.
+//
+// Convenience for one leaf: it selects over the whole set on every call.
+// Callers that walk many directories (TreeScan.InheritanceGraph,
+// ResolveEffective, ScanFromConfigSource) select once and call
+// chainFromCarriers.
+func CollectDefaultsChain(leafDir, root string, defaults map[string]bool) []string {
+	return chainFromCarriers(leafDir, root, selectDefaultsCarriers(defaults, nativePathOps).ByDir, nativePathOps)
+}
+
+// CollectDefaultsChainPOSIX is CollectDefaultsChain over POSIX paths
+// (posixPathOps; why the two exist: pathOps).
+func CollectDefaultsChainPOSIX(leafDir, root string, defaults map[string]bool) []string {
+	return chainFromCarriers(leafDir, root, selectDefaultsCarriers(defaults, posixPathOps).ByDir, posixPathOps)
+}
+
+// ComputeMergedHashFromChain is ComputeMergedHashFromChainDoc over the
+// tenant file's bytes. `layers` as for ComputeEffectiveConfig.
+func ComputeMergedHashFromChain(
+	tenantYAMLBytes []byte,
+	tenantID string,
+	defaultsChain []ChainDefaults,
+	layers ...TenantLayers,
+) (string, error) {
+	return ComputeMergedHashFromChainDoc(ParseTenantDoc(tenantYAMLBytes), tenantID, defaultsChain, layers...)
+}
+
+// computeEffectiveConfigBytes is ComputeEffectiveConfig with the platform
+// overlay as its only layer (no profiles, the built-in layer merged).
+func computeEffectiveConfigBytes(
+	tenantYAMLBytes []byte,
+	tenantID string,
+	defaultsChainYAML [][]byte,
+	overlay []PlatformBlock,
+) (map[string]any, error) {
+	parts, err := computeEffectiveConfigBytesDetailed(tenantYAMLBytes, tenantID, defaultsChainYAML, overlay, nil, true)
+	return parts.merged, err
+}
+
+// DeadEntryReasons is the closed set of DeadEntry.Reason, in the order a
+// reader lists them.
+func DeadEntryReasons() []string {
+	return []string{DeadEntryDefaultCovered, DeadEntryWindowCovered}
+}
+
+// NotServedReasons is a copy of the closed set of NotServedKey.Reason —
+// what a reader of `da-guard effective`'s not_served may meet, and refuses
+// anything else (scripts/tools/_lib_tenant_values.py NOT_SERVED_REASONS,
+// pinned to this list by TestNotServedReasons_PythonReaderIsThisList).
+func NotServedReasons() []string {
+	out := make([]string, len(notServedReasonTable))
+	for i, r := range notServedReasonTable {
+		out[i] = r.reason
+	}
+	return out
+}
+
+// refusedThresholdWrites is, sorted by key, the thresholdRefusal of every
+// threshold key of overrides (not `_`-prefixed) that has one. For tests: ValidateTenantKeys
+// asks thresholdRefusalIn key by key.
+func refusedThresholdWrites(overrides map[string]ScheduledValue) []thresholdRefusal {
+	var out []thresholdRefusal
+	for key, sv := range overrides {
+		if baseRowsSkipKey(key) {
+			continue
+		}
+		canon, _ := CanonicalKeyFor(key)
+		if r, ok := thresholdRefusalIn(canon, sv); ok {
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// ValueShape is k's registry value shape (Shape*), or "" when k is not a
+// registered key or declares none.
+func ValueShape(k string) string { return reservedValueShapes[k] }
+
+// ProfileRoutingKeys is ProfileRoutingKeys over the WHOLE tree's build —
+// every routing-layer key a threshold profile writes, in every profile source
+// the exporter reads, whatever the scope and whether or not a tenant elects
+// the profile (#2914). nil when there is none, or when the tree has no file.
+func (s *ScopedTenants) ProfileRoutingKeys() []ProfileRoutingKey {
+	if s == nil || s.built == nil {
+		return nil
+	}
+	return ProfileRoutingKeys(s.built.FileConfigs)
+}
+
+// builtinDefaultsDigestOf is the digest of a layer: the first 12 hex digits
+// of the SHA-256 of its `key=value` lines, sorted by key, each ended by a
+// newline — one line per key of table, and `key=off` per key of off (#4163;
+// the two never share a key). A value is written without a fraction when it
+// is integral (`80`), otherwise in the shortest form that reads back as the
+// same number (`0.5`) — the text the generator writes, so the generated
+// constant and this function agree on every layer
+// (TestBuiltinDefaultsDigest_IsOfTheTable).
+func builtinDefaultsDigestOf(table map[string]float64, off []string) string {
+	text := make(map[string]string, len(table)+len(off))
+	for k, v := range table {
+		if v == 0 {
+			v = 0 // a negative zero is written as the generator writes it: `0`
+		}
+		text[k] = strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	for _, k := range off {
+		text[k] = "off"
+	}
+	keys := make([]string, 0, len(text))
+	for k := range text {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		b.WriteString(k)
+		b.WriteByte('=')
+		b.WriteString(text[k])
+		b.WriteByte('\n')
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(sum[:])[:12]
+}
+
+// parseConfigFile is parseConfigFileDoc parsing data itself. It does NOT ask
+// parse-tree (ParseConfigFile and ParseTenantFile do, first).
+func parseConfigFile(data []byte, generic bool) (ThresholdConfig, error) {
+	return parseConfigFileDoc(data, nil, generic)
+}
+
+// parseTenantFileDecode is parseTenantFileDecodeDoc parsing data itself.
+func parseTenantFileDecode(data []byte) (ThresholdConfig, error) {
+	return parseTenantFileDecodeDoc(data, nil)
+}
+
+// resolveTenantCustomAlerts is resolveTenantCustomAlertsLogf with log.Printf.
+func resolveTenantCustomAlerts(tenant string, overrides map[string]ScheduledValue) ([]ResolvedThreshold, []ResolvedSloObjective, int) {
+	return resolveTenantCustomAlertsLogf(tenant, overrides, log.Printf)
+}
+
+// reset empties the cache (benchmarks measuring the uncached cost).
+func (c *platformParseCache) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = nil
+	c.order = nil
+}
+
+// judge is judgeConfFile over this cache.
+func (c *verdictCache) judge(data []byte) error {
+	_, err := c.judgeDoc(data)
+	return err
+}

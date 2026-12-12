@@ -35,7 +35,7 @@ func freshMetrics(t *testing.T) (*configMetrics, *prometheus.Registry) {
 	t.Helper()
 	fresh := newConfigMetrics()
 	reg := prometheus.NewRegistry()
-	registerConfigMetrics(reg, fresh)
+	reg.MustRegister(fresh.set.Collectors()...)
 	return fresh, reg
 }
 

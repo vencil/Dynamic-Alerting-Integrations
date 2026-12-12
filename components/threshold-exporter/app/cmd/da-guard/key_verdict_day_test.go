@@ -22,7 +22,7 @@ func TestReservedValueKeys_AreServedValuesOwn(t *testing.T) {
 		"ta.yaml": "tenants:\n  ta:\n    cpu_pct: \"70\"\n",
 	})
 	cfg := loadTree(t, root)
-	served, err := servedValues(cfg, time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC), nil, false, nil, nil)
+	served, err := servedValuesFilled(cfg, time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC), nil, nil, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,36 +4,13 @@ import (
 	"bytes"
 	"log"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// The three seams that live in the scanner/reload layer. See
+// The seams that live in the scanner/reload layer (the merge's own union of
+// the field: TestMergePartialIntoUnionsOptionalOverrides, pkg/config). See
 // pkg/config/optional_overrides_test.go for the field-level pins.
-
-func TestMergePartialIntoUnionsOptionalOverrides(t *testing.T) {
-	merged := ThresholdConfig{
-		Defaults:     map[string]float64{},
-		StateFilters: map[string]StateFilter{},
-		Tenants:      map[string]map[string]ScheduledValue{},
-		Profiles:     map[string]map[string]ScheduledValue{},
-	}
-	mergePartialInto(&merged, ThresholdConfig{OptionalOverrides: []string{"a", "b"}})
-	mergePartialInto(&merged, ThresholdConfig{OptionalOverrides: []string{"b", "c"}})
-
-	// Union, and de-duplicated: the same key legitimately appears at more than
-	// one level of the _defaults.yaml hierarchy.
-	if len(merged.OptionalOverrides) != 3 {
-		t.Fatalf("want [a b c] after union+dedupe, got %v", merged.OptionalOverrides)
-	}
-	seen := map[string]int{}
-	for _, k := range merged.OptionalOverrides {
-		seen[k]++
-	}
-	for _, k := range []string{"a", "b", "c"} {
-		if seen[k] != 1 {
-			t.Fatalf("key %q appears %d times: %v", k, seen[k], merged.OptionalOverrides)
-		}
-	}
-}
 
 // ⛔ SECURITY. A tenant-owned file naming its own keys here would be
 // self-authorising: the write gate refuses keys outside the platform surface,
@@ -44,7 +21,7 @@ func TestApplyBoundaryRulesStripsOptionalOverridesFromTenantFiles(t *testing.T) 
 	logger := log.New(&buf, "", 0)
 
 	tenantFile := ThresholdConfig{OptionalOverrides: []string{"anything_i_want"}}
-	applyBoundaryRules("acme.yaml", &tenantFile, logger)
+	config.ApplyBoundaryRules("acme.yaml", &tenantFile, logger)
 	if tenantFile.OptionalOverrides != nil {
 		t.Fatalf("tenant file kept a platform-scoped field: %v", tenantFile.OptionalOverrides)
 	}
@@ -54,7 +31,7 @@ func TestApplyBoundaryRulesStripsOptionalOverridesFromTenantFiles(t *testing.T) 
 
 	// ...and the platform's own file keeps it.
 	platformFile := ThresholdConfig{OptionalOverrides: []string{"db2_log_usage_percent"}}
-	applyBoundaryRules("_defaults.yaml", &platformFile, log.New(&bytes.Buffer{}, "", 0))
+	config.ApplyBoundaryRules("_defaults.yaml", &platformFile, log.New(&bytes.Buffer{}, "", 0))
 	if len(platformFile.OptionalOverrides) != 1 {
 		t.Fatalf("_defaults.yaml must keep it, got %v", platformFile.OptionalOverrides)
 	}

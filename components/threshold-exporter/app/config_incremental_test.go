@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // region IncrementalReloading — hot-reload, file hash detection, and directory watching
@@ -547,7 +549,7 @@ profiles:
 
 func TestMergePartialConfigs_Empty(t *testing.T) {
 	t.Parallel()
-	merged := mergePartialConfigs(map[string]ThresholdConfig{}, nil)
+	merged := config.MergePartialConfigs(map[string]ThresholdConfig{}, nil)
 	if len(merged.Defaults) != 0 || len(merged.Tenants) != 0 {
 		t.Error("empty merge should produce empty config")
 	}
@@ -564,7 +566,7 @@ func TestMergePartialConfigs_DeterministicOrder(t *testing.T) {
 		},
 	}
 	// b.yaml sorts after a.yaml, so b's value should win
-	merged := mergePartialConfigs(configs, nil)
+	merged := config.MergePartialConfigs(configs, nil)
 	if merged.Defaults["mysql_connections"] != 90 {
 		t.Errorf("expected 90 (b.yaml wins), got %.0f", merged.Defaults["mysql_connections"])
 	}
@@ -576,7 +578,7 @@ func TestApplyBoundaryRules_DefaultsFile(t *testing.T) {
 		Defaults:     map[string]float64{"x": 1},
 		StateFilters: map[string]StateFilter{"f": {Severity: "warning"}},
 	}
-	applyBoundaryRules("_defaults.yaml", &partial, nil)
+	config.ApplyBoundaryRules("_defaults.yaml", &partial, nil)
 	if len(partial.Defaults) != 1 {
 		t.Error("defaults file should keep its defaults")
 	}
@@ -592,7 +594,7 @@ func TestApplyBoundaryRules_TenantFile(t *testing.T) {
 		StateFilters: map[string]StateFilter{"f": {Severity: "warning"}},
 		Profiles:     map[string]map[string]ScheduledValue{"p": {"k": SV("v")}},
 	}
-	applyBoundaryRules("db-a.yaml", &partial, nil)
+	config.ApplyBoundaryRules("db-a.yaml", &partial, nil)
 	if partial.Defaults != nil {
 		t.Error("tenant file defaults should be cleared")
 	}

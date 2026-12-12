@@ -69,7 +69,7 @@ func FuzzClampDuration(f *testing.F) {
 	f.Fuzz(func(t *testing.T, value string) {
 		// Use a known-defined param so the guardrail lookup hits.
 		out := clampDuration(value, "group_wait", "fuzz-tenant")
-		// ClampDuration always returns a string — assert it doesn't crash
+		// clampDuration always returns a string — assert it doesn't crash
 		// during string ops downstream by exercising one len() check.
 		_ = len(out)
 	})

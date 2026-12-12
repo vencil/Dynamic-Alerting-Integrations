@@ -156,7 +156,7 @@ func assertColdStateMatchesRecompute(t *testing.T, mgr *ConfigManager) int {
 		if rerr != nil {
 			t.Fatalf("read %s: %v", p, rerr)
 		}
-		if parsed, perr := parseDefaultsBytes(b); perr == nil {
+		if parsed, perr := config.ParseDefaultsBytes(b); perr == nil {
 			wantParsed[p] = parsed
 		}
 		return nil
@@ -516,7 +516,7 @@ func TestColdLoadMergesFromTheScanBytesAndParsesEachDefaultsFileOnce(t *testing.
 		}
 		want[tid] = h
 	}
-	wantRootDefaults, err := parseDefaultsBytes(scan.Files["_defaults.yaml"].Data)
+	wantRootDefaults, err := config.ParseDefaultsBytes(scan.Files["_defaults.yaml"].Data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,4 +580,11 @@ func TestColdLoadMergesFromTheScanBytesAndParsesEachDefaultsFileOnce(t *testing.
 	if !reflect.DeepEqual(gotRoot, wantRootDefaults) {
 		t.Errorf("parsedDefaults[root] = %v, want the scanned bytes' %v", gotRoot, wantRootDefaults)
 	}
+}
+
+// recomputeMergedHash is recomputeMergedHashWith with a fresh
+// tenantFilesOnce: one tenant's merged_hash with a read and parse of its own,
+// the oracle the cold load and the parse-once paths are checked against.
+func (m *ConfigManager) recomputeMergedHash(tenantID, tenantFile string, defaultsChain []string, layers config.TenantLayers) (string, error) {
+	return m.recomputeMergedHashWith(tenantID, tenantFile, defaultsChain, layers, &tenantFilesOnce{})
 }

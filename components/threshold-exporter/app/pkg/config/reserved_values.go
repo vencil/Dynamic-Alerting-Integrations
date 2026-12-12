@@ -132,10 +132,6 @@ var valueChecks = map[string]valueCheck{
 const metadataPatchReason = "_metadata is a mapping and a batch patch value is a string, so a batch cannot set it; " +
 	"write it as a mapping with PUT /api/v1/tenants/{id} (#2859)"
 
-// ValueShape is k's registry value shape (Shape*), or "" when k is not a
-// registered key or declares none.
-func ValueShape(k string) string { return reservedValueShapes[k] }
-
 // PatchableAsString reports whether a string (a batch patch value) can set
 // k. A mapping or a list cannot: reason says so and where to write it. Any
 // other key — a scalar reserved key, a threshold key — can.

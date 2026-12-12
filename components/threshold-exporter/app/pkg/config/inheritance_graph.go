@@ -9,8 +9,7 @@ package config
 // has since moved into this package too (#1941), mtime cache included.
 // Its graph (TreeScan.InheritanceGraph) selects carriers ONCE per scan
 // (TreeScan.DefaultsCarriers → SelectDefaultsCarriers) and walks each
-// directory's chain with chainFromCarriers; CollectDefaultsChain below is
-// the one-leaf convenience over the same two functions (#1674).
+// directory's chain with chainFromCarriers (#1674).
 //
 // Semantic rules (parity-pinned against describe_tenant.py + golden
 // fixtures):
@@ -199,45 +198,21 @@ func (c DefaultsCarriers) AmbiguityWarnings() []string {
 	return out
 }
 
-// CollectDefaultsChain walks from leafDir up to (and including) root,
-// picking at each level the carrier SelectDefaultsCarriers chooses, and
-// returns the chain root-first (chain[0] is L0).
-//
-// `defaults` is the walker's defaults set (TreeScan.Defaults: case-folded
-// membership, values unused). ⚠️ Before #1674 this function matched only the
-// two exact lower-case names, so `_DEFAULTS.YAML` was classified a carrier
-// and then left out of the chain; the set and the chain now read one rule.
-//
-// Convenience for one leaf: it selects over the whole set on every call.
-// Callers that walk many directories (TreeScan.InheritanceGraph,
-// ResolveEffective, ScanFromConfigSource) select once and call
-// chainFromCarriers.
-func CollectDefaultsChain(leafDir, root string, defaults map[string]bool) []string {
-	return chainFromCarriers(leafDir, root, selectDefaultsCarriers(defaults, nativePathOps).ByDir, nativePathOps)
-}
-
-// CollectDefaultsChainPOSIX is the POSIX-only sibling of CollectDefaultsChain.
-// Identical semantics, but uses path.* (always /) instead of filepath.* (OS-aware).
-//
-// Why a separate function: the disk scanner walks real filesystem paths where
-// filepath.* is correct (handles \\ on Windows). The in-memory scanner
-// (ScanFromConfigSource → simulate) walks synthetic POSIX paths under /sim,
-// where filepath.* on Windows would convert / to \\ and break the prefix +
-// map-key semantics — InMemoryConfigSource is documented as POSIX-only.
-//
-// History: discovered while triaging Simulate Windows-host flake (4 tests in
-// config_simulate_test.go failed locally on zh-TW Windows but passed on
-// Linux/CI). filepath.Dir("/sim/foo") on Windows returns "\\sim", which
-// missed the POSIX-keyed defaults map → empty chain → inherited keys
-// silently dropped from the merged config.
-func CollectDefaultsChainPOSIX(leafDir, root string, defaults map[string]bool) []string {
-	return chainFromCarriers(leafDir, root, selectDefaultsCarriers(defaults, posixPathOps).ByDir, posixPathOps)
-}
-
 // pathOps abstracts the path-manipulation functions the defaults-chain walk
 // needs, so one implementation can run over either OS-native filesystem
 // paths (filepath.*) or the synthetic POSIX paths (path.*) the in-memory
 // config source uses. path.* and filepath.* share these signatures exactly.
+//
+// Why two: the disk scanner walks real filesystem paths where filepath.* is
+// correct (handles \\ on Windows). The in-memory scanner
+// (ScanFromConfigSource → simulate) walks synthetic POSIX paths under /sim,
+// where filepath.* on Windows would convert / to \\ and break the prefix +
+// map-key semantics — InMemoryConfigSource is documented as POSIX-only.
+// History: discovered while triaging a Simulate Windows-host flake (4 tests
+// in config_simulate_test.go failed locally on zh-TW Windows but passed on
+// Linux/CI). filepath.Dir("/sim/foo") on Windows returns "\\sim", which
+// missed the POSIX-keyed defaults map → empty chain → inherited keys
+// silently dropped from the merged config.
 type pathOps struct {
 	clean func(string) string
 	dir   func(string) string

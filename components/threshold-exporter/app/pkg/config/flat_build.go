@@ -3,8 +3,8 @@ package config
 // Flat-plane parse helpers + multi-file merge, and BuildFlatConfig — the
 // build of the ThresholdConfig the exporter's collector serves. Moved from
 // package main (flat_scanner.go, and the body of config.go's commitFlatFrom)
-// in #1988 so the build can be shared; package main keeps same-named
-// forwarders. The directory walk itself is ScanDirTree (tree_scan.go).
+// in #1988 so the build can be shared; package main calls the exported forms
+// below. The directory walk itself is ScanDirTree (tree_scan.go).
 //
 // Functions:
 //
@@ -1044,8 +1044,8 @@ func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 	}
 }
 
-// Exported forms of the helpers above, for package main's forwarders
-// (flat_scanner.go). Behavior pin: every one is `return x(args...)`.
+// Exported forms of the helpers above, for package main's reload paths
+// (config.go). Behavior pin: every one is `return x(args...)`.
 
 func ScanKeyBase(key string) string        { return scanKeyBase(key) }
 func IsNestedPlatformFile(key string) bool { return isNestedPlatformFile(key) }
@@ -1071,7 +1071,4 @@ func ApplyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logge
 }
 func MergePartialConfigs(configs map[string]ThresholdConfig, exists map[string]struct{}) ThresholdConfig {
 	return mergePartialConfigs(configs, exists)
-}
-func MergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
-	mergePartialInto(merged, partial)
 }

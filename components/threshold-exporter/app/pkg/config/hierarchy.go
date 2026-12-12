@@ -13,8 +13,8 @@ package config
 // runs one ScanDirTree (tree_scan.go, the one conf.d walker the exporter's
 // ConfigManager also uses) and reads the tenant's file, the defaults set and
 // every file's bytes off that scan (W2, #1677). The MERGE core below is the
-// one the exporter calls too — app/config_inheritance.go is a set of thin
-// wrappers over DeepMerge / ComputeMergedHash in this file. And since #1674
+// one the exporter calls too (ComputeMergedHashFromChainDoc on a cold load,
+// ComputeMergedHashDoc on a reload). And since #1674
 // the defaults CHAIN is the exporter's too: one carrier per directory from
 // TreeScan.DefaultsCarriers, the selection its inheritance graph is built
 // from. The golden-fixture tests pin the 16-char merged_hash against
@@ -591,22 +591,11 @@ func (r *effectiveResolver) chainBlock(absPath string, b []byte, root bool) Chai
 }
 
 // ============================================================
-// Internals — the only Go implementation. app/config_inheritance.go just
-// forwards to these (every wrapper is `return config.X(...)`), so there is
-// no second Go copy to keep in step. The drift that can happen is Go vs the
-// Python implementation (describe_tenant.py): app/config_golden_parity_test.go
-// pins both to the same hashes on its fixtures.
+// Internals — the only Go implementation, so there is no second Go copy to
+// keep in step. The drift that can happen is Go vs the Python implementation
+// (describe_tenant.py): app/config_golden_parity_test.go pins both to the
+// same hashes on its fixtures.
 // ============================================================
-
-func computeEffectiveConfigBytes(
-	tenantYAMLBytes []byte,
-	tenantID string,
-	defaultsChainYAML [][]byte,
-	overlay []PlatformBlock,
-) (map[string]any, error) {
-	parts, err := computeEffectiveConfigBytesDetailed(tenantYAMLBytes, tenantID, defaultsChainYAML, overlay, nil, true)
-	return parts.merged, err
-}
 
 // effectiveParts is computeEffectiveConfigBytesDetailed's result.
 type effectiveParts struct {
@@ -1064,18 +1053,13 @@ type ChainDefaults struct {
 }
 
 // ParseChainDefaults parses one defaults file's bytes for
-// ComputeMergedHashFromChain. A syntax error is kept, not returned: it becomes
+// ComputeMergedHashFromChainDoc. A syntax error is kept, not returned: it becomes
 // the tenant's merge error (`parse defaults[i]: …`, i being the file's index
 // in THAT tenant's chain) only when a chain containing the file is merged.
 //
 // parse-tree's verdict first (ADR-036 step 6, #3206; parse_verdict.go): a file
 // it refuses keeps the *UnreadableFileError as that syntax error is kept.
 func ParseChainDefaults(b []byte) ChainDefaults { return parseChainDefaults(b, false) }
-
-// ParseRootChainDefaults is ParseChainDefaults for the conf.d root's own
-// `_defaults.yaml`: its #1231 fold takes the lines the root decode takes
-// (rootTakesRaw), as the typed root decode does (foldRootSpellings, #4253).
-func ParseRootChainDefaults(b []byte) ChainDefaults { return parseChainDefaults(b, true) }
 
 func parseChainDefaults(b []byte, root bool) ChainDefaults {
 	if err := judgeConfFile(b); err != nil {
@@ -1667,17 +1651,8 @@ func writeCanonicalNonFinite(buf *bytes.Buffer, v any) error {
 }
 
 // ============================================================
-// Public re-exports — v2.8.0 PR-4 collapsed app/config_inheritance.go
-// into thin wrappers calling these. Same semantic contract as the
-// private impls above; the wrappers keep `package main` callers from
-// having to switch every call site to a config-qualified name.
+// Public re-exports of the internals above, same semantic contract.
 // ============================================================
-
-// DeepMerge implements ADR-017 inheritance semantics. See `deepMerge`
-// for the rule list.
-func DeepMerge(base, override map[string]any) map[string]any {
-	return deepMerge(base, override)
-}
 
 // NormalizeYAMLToJSON walks a yaml.v3-decoded `any` tree and rewrites
 // `map[any]any` (yaml.v3 default for mappings) into `map[string]any`
@@ -1698,18 +1673,6 @@ func DefaultsBlockWrapped(doc any) bool {
 	}
 	_, wrapped := defaultsWrapper(m)
 	return wrapped
-}
-
-// ExtractTenantRaw returns `doc.tenants[tenantID]` from a parsed
-// `<tenant>.yaml`-shaped doc, or an error if the document doesn't
-// have the expected `tenants:` wrapper.
-//
-// ⚠️ Over a doc from yaml.Unmarshal + NormalizeYAMLToJSON, a bare
-// non-string key (`010:`) is re-spelled ("8") and the flat plane's id
-// ("010") is not found (#2118). To read a tenant FILE by the flat plane's
-// id, use ParseTenantDoc(b).TenantRaw(id).
-func ExtractTenantRaw(doc any, tenantID string) (map[string]any, error) {
-	return extractTenantRaw(doc, tenantID)
 }
 
 // CanonicalJSON encodes data with sort_keys + no-space + no-HTML-escape
@@ -1747,9 +1710,10 @@ func oneLayers(layers []TenantLayers) TenantLayers {
 	panic(fmt.Sprintf("config: %d TenantLayers passed, want at most one", len(layers)))
 }
 
-// ComputeEffectiveConfig is the byte-input version of
-// computeEffectiveConfigBytes. It has no caller outside tests at present
-// (package main's golden parity and platform-overlay reload tests call it).
+// ComputeEffectiveConfig is the effective config of tenantID: the defaults
+// chain merged, then the tenant file over it. It has no caller outside tests
+// at present (package main's golden parity and platform-overlay reload tests
+// and da-guard's call it).
 //
 // `layers` (at most one) is the tenant's platform overlay and the tree's
 // profiles (TenantLayers). ⛔ Variadic ON PURPOSE: a caller that passes
@@ -1800,26 +1764,14 @@ func ComputeMergedHashDoc(
 	return mergedHashOf(parts.merged)
 }
 
-// ComputeMergedHashFromChain is ComputeMergedHash over a defaults chain whose
-// files were already parsed by ParseChainDefaults (#1978). Same pipeline,
-// same errors, same 16-char value for the same bytes — the byte-input
-// function above shares both halves with it — ParseChainDefaults for the
-// parse and foldDefaults for the per-file fold (mergeDefaultsChain here,
-// computeEffectiveConfigBytesDetailed there) — so this is not a second merge. It only skips the
-// merged-defaults snapshot ComputeMergedHash computes and discards.
-// `layers` as for ComputeEffectiveConfig.
-func ComputeMergedHashFromChain(
-	tenantYAMLBytes []byte,
-	tenantID string,
-	defaultsChain []ChainDefaults,
-	layers ...TenantLayers,
-) (string, error) {
-	return ComputeMergedHashFromChainDoc(ParseTenantDoc(tenantYAMLBytes), tenantID, defaultsChain, layers...)
-}
-
-// ComputeMergedHashFromChainDoc is ComputeMergedHashFromChain over a tenant
+// ComputeMergedHashFromChainDoc is ComputeMergedHashDoc over a defaults chain
+// whose files were already parsed by ParseChainDefaults (#1978), and a tenant
 // file already parsed by ParseTenantDoc (#2153): the cold load's form, with
-// both the defaults chain and the tenant file parsed once per load.
+// both parsed once per load. Same pipeline, same errors, same 16-char value
+// for the same bytes — ParseChainDefaults for the parse and foldDefaults for
+// the per-file fold (mergeDefaultsChain here, computeEffectiveConfigBytesDetailed
+// there) — so this is not a second merge. It only skips the merged-defaults
+// snapshot ComputeMergedHashDoc computes and discards.
 func ComputeMergedHashFromChainDoc(
 	tenantDoc *TenantDoc,
 	tenantID string,

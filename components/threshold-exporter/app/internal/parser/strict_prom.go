@@ -82,10 +82,3 @@ func ValidateStrictPromQL(expr string) error {
 	}
 	return nil
 }
-
-// IsStrictPromQLCompatible is a convenience boolean wrapper around
-// ValidateStrictPromQL. Use this when you only care about the
-// outcome, not the diagnostic message.
-func IsStrictPromQLCompatible(expr string) bool {
-	return ValidateStrictPromQL(expr) == nil
-}

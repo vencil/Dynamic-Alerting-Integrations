@@ -8,7 +8,6 @@ package main
 
 import (
 	"sort"
-	"strings"
 	"testing"
 	"time"
 
@@ -337,114 +336,6 @@ tenants:
 
 	if resolved[0].Tenant != "db-a" || resolved[0].Value != 70 {
 		t.Errorf("db-a outside window: expected 70, got %.0f", resolved[0].Value)
-	}
-}
-
-func TestMatchTimeWindow(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		window string
-		hour   int
-		minute int
-		want   bool
-	}{
-		// Same-day window 01:00-09:00
-		{"01:00-09:00", 0, 30, false}, // before
-		{"01:00-09:00", 1, 0, true},   // start (inclusive)
-		{"01:00-09:00", 5, 30, true},  // middle
-		{"01:00-09:00", 8, 59, true},  // just before end
-		{"01:00-09:00", 9, 0, false},  // end (exclusive)
-		{"01:00-09:00", 12, 0, false}, // after
-
-		// Cross-midnight window 22:00-06:00
-		{"22:00-06:00", 21, 59, false}, // before
-		{"22:00-06:00", 22, 0, true},   // start (inclusive)
-		{"22:00-06:00", 23, 30, true},  // late night
-		{"22:00-06:00", 0, 0, true},    // midnight
-		{"22:00-06:00", 3, 0, true},    // early morning
-		{"22:00-06:00", 5, 59, true},   // just before end
-		{"22:00-06:00", 6, 0, false},   // end (exclusive)
-		{"22:00-06:00", 12, 0, false},  // midday
-
-		// Edge: full day (should never match if start==end)
-		{"00:00-00:00", 12, 0, false},
-
-		// Edge: minute precision
-		{"08:30-09:15", 8, 29, false},
-		{"08:30-09:15", 8, 30, true},
-		{"08:30-09:15", 9, 14, true},
-		{"08:30-09:15", 9, 15, false},
-	}
-
-	for _, tt := range tests {
-		now := time.Date(2026, 1, 15, tt.hour, tt.minute, 0, 0, time.UTC)
-		got := matchTimeWindow(tt.window, now)
-		if got != tt.want {
-			t.Errorf("matchTimeWindow(%q, %02d:%02d) = %v, want %v", tt.window, tt.hour, tt.minute, got, tt.want)
-		}
-	}
-}
-
-func TestMatchTimeWindow_NonUTCInput(t *testing.T) {
-	t.Parallel()
-	// Input in JST (+9), window is UTC. 03:00 JST = 18:00 UTC
-	jst := time.FixedZone("JST", 9*3600)
-	now := time.Date(2026, 1, 15, 3, 0, 0, 0, jst) // 18:00 UTC
-
-	// Window 01:00-09:00 UTC — 18:00 UTC should NOT match
-	if matchTimeWindow("01:00-09:00", now) {
-		t.Error("expected false: 18:00 UTC is outside 01:00-09:00 UTC")
-	}
-
-	// Window 17:00-20:00 UTC — 18:00 UTC should match
-	if !matchTimeWindow("17:00-20:00", now) {
-		t.Error("expected true: 18:00 UTC is inside 17:00-20:00 UTC")
-	}
-}
-
-func TestParseHHMM(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		input  string
-		wantH  int
-		wantM  int
-		wantOK bool
-	}{
-		{"00:00", 0, 0, true},
-		{"23:59", 23, 59, true},
-		{"09:30", 9, 30, true},
-		{"  01:00  ", 1, 0, true}, // whitespace trimmed
-		{"24:00", 0, 0, false},    // invalid hour (above upper bound)
-		{"12:60", 0, 0, false},    // invalid minute (above upper bound)
-		// Lower-bound rejection — surfaced as a real test gap by the
-		// Go mutation pilot (#348). Without these cases, dropping the
-		// `h < 0` / `m < 0` checks in parseHHMM doesn't fail any test.
-		{"-5:00", 0, 0, false}, // invalid hour (below lower bound)
-		{"12:-5", 0, 0, false}, // invalid minute (below lower bound)
-		{"abc", 0, 0, false},   // garbage
-		{"12", 0, 0, false},    // no colon
-	}
-	// A value with no colon is refused as malformed by the split check
-	// itself, not by an empty minute further down (#3502: SplitN became
-	// strings.Cut, so dropping the check no longer panics — the Go
-	// mutation pilot's "drop format split check" needs this to be killed).
-	if _, _, err := parseHHMM("12"); err == nil || !strings.Contains(err.Error(), "invalid HH:MM format") {
-		t.Errorf("parseHHMM(%q): error %v, want the HH:MM format error", "12", err)
-	}
-
-	for _, tt := range tests {
-		h, m, err := parseHHMM(tt.input)
-		if tt.wantOK {
-			if err != nil {
-				t.Errorf("parseHHMM(%q): unexpected error %v", tt.input, err)
-			} else if h != tt.wantH || m != tt.wantM {
-				t.Errorf("parseHHMM(%q) = (%d, %d), want (%d, %d)", tt.input, h, m, tt.wantH, tt.wantM)
-			}
-		} else {
-			if err == nil {
-				t.Errorf("parseHHMM(%q): expected error, got (%d, %d)", tt.input, h, m)
-			}
-		}
 	}
 }
 

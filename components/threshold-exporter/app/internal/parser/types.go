@@ -118,7 +118,7 @@ type ParsedRule struct {
 // single Parse call shares the same provenance.
 type Provenance struct {
 	// GeneratedBy identifies the tool + version. Conventional
-	// format: `da-tools@tools-vX.Y.Z parser@<git-sha>`. ParsePromRules
+	// format: `da-tools@tools-vX.Y.Z parser@<git-sha>`. ParsePromRulesWithOptions
 	// stores whatever the caller passes verbatim; the future CLI
 	// subcommand populates it from build metadata, library callers
 	// supply their own identifier.
@@ -137,7 +137,7 @@ type Provenance struct {
 	SourceChecksum string `json:"source_checksum"`
 }
 
-// ParseResult is the top-level return from ParsePromRules.
+// ParseResult is the top-level return from ParsePromRulesWithOptions.
 type ParseResult struct {
 	Provenance Provenance   `json:"provenance"`
 	Rules      []ParsedRule `json:"rules"`
@@ -145,7 +145,7 @@ type ParseResult struct {
 	// Warnings collects non-fatal issues encountered during parse:
 	// missing alert/record name, unknown rule shape, etc. Fatal
 	// parse errors (malformed YAML, missing `spec.groups`) return
-	// an error from ParsePromRules instead.
+	// an error from ParsePromRulesWithOptions instead.
 	Warnings []string `json:"warnings,omitempty"`
 }
 

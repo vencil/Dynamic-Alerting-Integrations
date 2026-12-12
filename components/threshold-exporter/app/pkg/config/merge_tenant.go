@@ -937,14 +937,6 @@ func (c *platformParseCache) get(hash string, data []byte) *parsedPlatformFile {
 	return p
 }
 
-// reset empties the cache (benchmarks measuring the uncached cost).
-func (c *platformParseCache) reset() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.entries = nil
-	c.order = nil
-}
-
 // rootDefaultsCarrier returns the path and bytes of the ROOT defaults carrier
 // the exporter's chain selects in configDir (TreeScan.DefaultsCarriers), and
 // false when the root has none or the directory cannot be walked.

@@ -8,9 +8,9 @@ package main
 //
 // conf.d/ feeds two planes from ONE walk and, since #1957, ONE decode:
 //
-//	scanDirTree → commitFlatFrom → mergePartialConfigs → m.config
+//	scanDirTreeAt → commitFlatFrom → mergePartialConfigs → m.config
 //	            → GetConfig() → ThresholdCollector → /metrics
-//	scanDirTree → m.hierarchy.tenantSources → mergedHashes
+//	scanDirTreeAt → m.hierarchy.tenantSources → mergedHashes
 //
 // (The exporter serves no /effective. "/effective" below is tenant-api's
 // GET /api/v1/tenants/{id}/effective — pkg/config.ResolveEffective — which

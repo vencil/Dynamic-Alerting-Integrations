@@ -19,71 +19,6 @@ import (
 // Phase 2B: Dimensional Metrics Tests
 // ============================================================
 
-func TestParseKeyWithLabels(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		input      string
-		wantBase   string
-		wantLabels map[string]string
-		wantRegex  map[string]string
-	}{
-		// No labels
-		{"redis_memory", "redis_memory", nil, nil},
-		{"standalone", "standalone", nil, nil},
-		// Single label (double quotes)
-		{`redis_db_keys{db="db0"}`, "redis_db_keys", map[string]string{"db": "db0"}, nil},
-		// Single label (single quotes)
-		{`redis_db_keys{db='db0'}`, "redis_db_keys", map[string]string{"db": "db0"}, nil},
-		// Multiple labels
-		{`redis_queue_length{queue="tasks", priority="high"}`, "redis_queue_length", map[string]string{"queue": "tasks", "priority": "high"}, nil},
-		// Spaces around equals and commas
-		{`es_index_size{index = "logstash-*" , tier = "hot"}`, "es_index_size", map[string]string{"index": "logstash-*", "tier": "hot"}, nil},
-		// B1: Regex label
-		{`oracle_tablespace{tablespace=~"SYS.*"}`, "oracle_tablespace", nil, map[string]string{"tablespace": "SYS.*"}},
-		// B1: Mixed exact + regex
-		{`oracle_ts{env="prod", tablespace=~"SYS.*"}`, "oracle_ts", map[string]string{"env": "prod"}, map[string]string{"tablespace": "SYS.*"}},
-	}
-
-	for _, tt := range tests {
-		base, labels, regex := parseKeyWithLabels(tt.input)
-		if base != tt.wantBase {
-			t.Errorf("parseKeyWithLabels(%q): base = %q, want %q", tt.input, base, tt.wantBase)
-		}
-		// Check exact labels
-		if tt.wantLabels == nil {
-			if labels != nil {
-				t.Errorf("parseKeyWithLabels(%q): labels = %v, want nil", tt.input, labels)
-			}
-		} else {
-			if len(labels) != len(tt.wantLabels) {
-				t.Errorf("parseKeyWithLabels(%q): labels count = %d, want %d", tt.input, len(labels), len(tt.wantLabels))
-				continue
-			}
-			for k, v := range tt.wantLabels {
-				if labels[k] != v {
-					t.Errorf("parseKeyWithLabels(%q): labels[%q] = %q, want %q", tt.input, k, labels[k], v)
-				}
-			}
-		}
-		// Check regex labels
-		if tt.wantRegex == nil {
-			if regex != nil {
-				t.Errorf("parseKeyWithLabels(%q): regex = %v, want nil", tt.input, regex)
-			}
-		} else {
-			if len(regex) != len(tt.wantRegex) {
-				t.Errorf("parseKeyWithLabels(%q): regex count = %d, want %d", tt.input, len(regex), len(tt.wantRegex))
-				continue
-			}
-			for k, v := range tt.wantRegex {
-				if regex[k] != v {
-					t.Errorf("parseKeyWithLabels(%q): regex[%q] = %q, want %q", tt.input, k, regex[k], v)
-				}
-			}
-		}
-	}
-}
-
 func TestResolve_DimensionalBasic(t *testing.T) {
 	t.Parallel()
 	cfg := &ThresholdConfig{
@@ -266,38 +201,6 @@ tenants:
 // ============================================================
 // Phase 11 B1: Regex Dimensional Labels Tests
 // ============================================================
-
-func TestParseLabelsStringWithOp(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		input     string
-		wantExact map[string]string
-		wantRegex map[string]string
-	}{
-		// Pure exact
-		{`queue="tasks"`, map[string]string{"queue": "tasks"}, map[string]string{}},
-		// Pure regex
-		{`tablespace=~"SYS.*"`, map[string]string{}, map[string]string{"tablespace": "SYS.*"}},
-		// Mixed
-		{`env="prod", tablespace=~"SYS.*"`, map[string]string{"env": "prod"}, map[string]string{"tablespace": "SYS.*"}},
-		// Multiple regex
-		{`ns=~"db-.*", table=~"SYS.*"`, map[string]string{}, map[string]string{"ns": "db-.*", "table": "SYS.*"}},
-	}
-
-	for _, tt := range tests {
-		exact, regex := parseLabelsStringWithOp(tt.input)
-		for k, v := range tt.wantExact {
-			if exact[k] != v {
-				t.Errorf("parseLabelsStringWithOp(%q): exact[%q] = %q, want %q", tt.input, k, exact[k], v)
-			}
-		}
-		for k, v := range tt.wantRegex {
-			if regex[k] != v {
-				t.Errorf("parseLabelsStringWithOp(%q): regex[%q] = %q, want %q", tt.input, k, regex[k], v)
-			}
-		}
-	}
-}
 
 func TestResolve_RegexDimensional(t *testing.T) {
 	t.Parallel()

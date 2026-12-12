@@ -199,7 +199,7 @@ type undeterminedItem struct {
 	Reason string `json:"reason"`
 }
 
-// undeterminedEvidence lists, for the conf.d tree at configDir, every item
+// undeterminedEvidenceOf lists, for the conf.d tree at configDir, every item
 // only the route generator can judge, sorted (file, field, reason); never
 // nil, so the JSON field encodes as [] when there is none. reported is the
 // paths this run names under exit 3 (ParseFailed and Unreadable, relative to
@@ -209,14 +209,9 @@ type undeterminedItem struct {
 // reported holds "."; its reason goes to errOut unless rootReported: the
 // exporter's own walk already named the root as unreadable and printed that
 // same reason, and stderr names the root and its reason once (exit 3, #2627).
-func undeterminedEvidence(configDir string, rootReported bool, reported map[string]bool, errOut io.Writer) []undeterminedItem {
-	items, _ := undeterminedEvidenceOf(configDir, rootReported, reported, errOut)
-	return items
-}
-
-// undeterminedEvidenceOf is undeterminedEvidence and the identity of the
-// walk it read ("" when the walk failed) — the default check's last walk,
-// compared with its first (#3965, sameWalks).
+//
+// identity is the walk it read ("" when the walk failed) — the default
+// check's last walk, compared with its first (#3965, sameWalks).
 func undeterminedEvidenceOf(configDir string, rootReported bool, reported map[string]bool,
 	errOut io.Writer) (out []undeterminedItem, identity string) {
 	out = []undeterminedItem{}
@@ -240,7 +235,7 @@ func undeterminedEvidenceOf(configDir string, rootReported bool, reported map[st
 	return append(out, undeterminedFromParseTree(doc, reported)...), identity
 }
 
-// undeterminedFromParseTree is undeterminedEvidence over one parse-tree
+// undeterminedFromParseTree is undeterminedEvidenceOf over one parse-tree
 // document.
 func undeterminedFromParseTree(doc *parseTreeDoc, reported map[string]bool) []undeterminedItem {
 	out := []undeterminedItem{}

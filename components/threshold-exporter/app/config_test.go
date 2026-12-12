@@ -6,8 +6,7 @@ package main
 //     *_test.go file (Go same-package _test.go files share helpers)
 //   - writeTestFile — directory-mode YAML helper, ditto
 //   - ConfigManagerBasics — single-file Load + state-filter Load
-//   - UtilityFunctionsAndHelpers — duration parsing, IsDisabled,
-//     ClampDuration, FormatDuration_NoDay,
+//   - UtilityFunctionsAndHelpers — IsDisabled,
 //     LogConfigStats_Format, WatchLoop_Integration
 //   - ConfigSourceDetectionAndReload — DetectConfigSource +
 //     FailSafeReload_InvalidYAML
@@ -185,65 +184,21 @@ func TestLogConfigStats_TenantReservedNullIsNoEntry(t *testing.T) {
 }
 
 // ============================================================
-// isDisabled — direct unit tests
+// config.IsDisabled — direct unit tests
 // ============================================================
 
 func TestIsDisabled(t *testing.T) {
 	trueCases := []string{"disable", "disabled", "off", "false"}
 	for _, s := range trueCases {
-		if !isDisabled(s) {
-			t.Errorf("isDisabled(%q) = false, want true", s)
+		if !config.IsDisabled(s) {
+			t.Errorf("config.IsDisabled(%q) = false, want true", s)
 		}
 	}
 	falseCases := []string{"enable", "warning", "80", "", "true", "on"}
 	for _, s := range falseCases {
-		if isDisabled(s) {
-			t.Errorf("isDisabled(%q) = true, want false", s)
+		if config.IsDisabled(s) {
+			t.Errorf("config.IsDisabled(%q) = true, want false", s)
 		}
-	}
-}
-
-// ============================================================
-// clampDuration — direct unit tests
-// ============================================================
-
-func TestClampDuration(t *testing.T) {
-	tests := []struct {
-		name   string
-		value  string
-		param  string
-		expect string
-	}{
-		// Within bounds — no clamping
-		{"within_group_wait", "30s", "group_wait", "30s"},
-		{"within_group_interval", "1m", "group_interval", "1m"},
-		{"within_repeat_interval", "1h", "repeat_interval", "1h"},
-		// Below minimum — clamp up
-		{"below_min_group_wait", "1s", "group_wait", "5s"},
-		{"below_min_repeat_interval", "10s", "repeat_interval", "1m"},
-		// Above maximum — clamp down
-		{"above_max_group_wait", "10m", "group_wait", "5m"},
-		{"above_max_repeat_interval", "100h", "repeat_interval", "72h"},
-		// Invalid value — returns empty (logged as warning, value ignored)
-		{"invalid_value", "abc", "group_wait", ""},
-		// #2490: Alertmanager's syntax — multi-unit in order, d/w/y, no
-		// fractions, no sub-millisecond units (am_duration_matrix.json has more)
-		{"multi_unit_kept", "1h30m", "repeat_interval", "1h30m"},
-		{"day_unit_kept", "1d", "repeat_interval", "1d"},
-		{"day_unit_clamped", "4d", "repeat_interval", "72h"},
-		{"fraction_dropped", "1.5h", "repeat_interval", ""},
-		{"units_out_of_order_dropped", "30m1h", "repeat_interval", ""},
-		{"nanoseconds_dropped", "1ns", "group_wait", ""},
-		// Unknown param — return as-is (no guardrails defined)
-		{"unknown_param", "30s", "unknown_param", "30s"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := clampDuration(tt.value, tt.param, "test-tenant")
-			if got != tt.expect {
-				t.Errorf("clampDuration(%q, %q) = %q, want %q", tt.value, tt.param, got, tt.expect)
-			}
-		})
 	}
 }
 
@@ -459,6 +414,12 @@ tenants:
 func writeTestFile(t *testing.T, dir, name, content string) {
 	t.Helper()
 	testutil.WriteFileMode(t, dir, name, content, 0600)
+}
+
+// NewConfigManager is NewConfigManagerWithDebounce with the production
+// default window (DefaultDebounceWindow, main.go's --scan-debounce default).
+func NewConfigManager(path string) *ConfigManager {
+	return NewConfigManagerWithDebounce(path, DefaultDebounceWindow)
 }
 
 // endregion

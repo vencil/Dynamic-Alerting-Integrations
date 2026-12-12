@@ -103,7 +103,7 @@ func TestDeprecatedMetricTerminalShape_CarrierStillParses(t *testing.T) {
 		a := a
 		t.Run(a.name, func(t *testing.T) {
 			var logBuf bytes.Buffer
-			cfg, ok := parsePartialConfig(
+			cfg, ok := config.ParsePartialConfig(
 				"_defaults.yaml", "/conf.d/_defaults.yaml", a.doc,
 				newConfigMetrics(), log.New(&logBuf, "", 0))
 
@@ -299,7 +299,7 @@ func loadCarrierOracle(t *testing.T) []carrierOracleCase {
 func assertCarrierVerdict(t *testing.T, name string, doc []byte, want string, key *string, value *float64) {
 	t.Helper()
 	var logBuf bytes.Buffer
-	cfg, ok := parsePartialConfig(
+	cfg, ok := config.ParsePartialConfig(
 		"_defaults.yaml", "/conf.d/_defaults.yaml", doc,
 		newConfigMetrics(), log.New(&logBuf, "", 0))
 	switch want {
@@ -337,7 +337,7 @@ func assertCarrierVerdict(t *testing.T, name string, doc []byte, want string, ke
 // resolver serves key's default row to a tenant that writes nothing.
 func assertDefaultRow(t *testing.T, name string, doc []byte, key string, want bool) {
 	t.Helper()
-	cfg, _ := parsePartialConfig("_defaults.yaml", "/conf.d/_defaults.yaml", doc,
+	cfg, _ := config.ParsePartialConfig("_defaults.yaml", "/conf.d/_defaults.yaml", doc,
 		newConfigMetrics(), log.New(io.Discard, "", 0))
 	cfg.Tenants = map[string]map[string]ScheduledValue{"t": {}}
 	keyed, _, err := cfg.ResolveAtWithKeysSilent(fixedNow)

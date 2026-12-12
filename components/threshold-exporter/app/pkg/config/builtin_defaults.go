@@ -68,8 +68,6 @@ package config
 // compare. Two components hold the same table when their digests are equal.
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"slices"
 	"sort"
 	"strconv"
@@ -115,43 +113,9 @@ func BuiltinDefault(key string) (float64, bool) {
 }
 
 // BuiltinDefaultsDigest names the built-in layer this binary was compiled
-// with (builtinDefaultsDigestOf of its table of values and its off table).
+// with: the first 12 hex digits of the SHA-256 of its `key=value` lines,
+// generated with the table (TestBuiltinDefaultsDigest_IsOfTheTable).
 func BuiltinDefaultsDigest() string { return builtinDefaultsDigest }
-
-// builtinDefaultsDigestOf is the digest of a layer: the first 12 hex digits
-// of the SHA-256 of its `key=value` lines, sorted by key, each ended by a
-// newline — one line per key of table, and `key=off` per key of off (#4163;
-// the two never share a key). A value is written without a fraction when it
-// is integral (`80`), otherwise in the shortest form that reads back as the
-// same number (`0.5`) — the text the generator writes, so the generated
-// constant and this function agree on every layer
-// (TestBuiltinDefaultsDigest_IsOfTheTable).
-func builtinDefaultsDigestOf(table map[string]float64, off []string) string {
-	text := make(map[string]string, len(table)+len(off))
-	for k, v := range table {
-		if v == 0 {
-			v = 0 // a negative zero is written as the generator writes it: `0`
-		}
-		text[k] = strconv.FormatFloat(v, 'f', -1, 64)
-	}
-	for _, k := range off {
-		text[k] = "off"
-	}
-	keys := make([]string, 0, len(text))
-	for k := range text {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var b strings.Builder
-	for _, k := range keys {
-		b.WriteString(k)
-		b.WriteByte('=')
-		b.WriteString(text[k])
-		b.WriteByte('\n')
-	}
-	sum := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(sum[:])[:12]
-}
 
 // seedBuiltinDefaults lays the built-in layer under d, a merged root
 // `defaults:` (ThresholdConfig.Defaults), in place: every built-in key d
@@ -229,10 +193,10 @@ func seedBuiltinOff(d map[string]float64) {
 	}
 }
 
-// SeedBuiltinDefaults is seedBuiltinDefaults, for package main's flat
-// incremental reload (config.go) and its single-file load, each of which
-// asks RootBuiltinWithheld itself first. It returns the keys it seeded, which
-// those loads hand to BuiltinStatesOf for the exporter's state gauge (#3831).
+// SeedBuiltinDefaults is seedBuiltinDefaults: it lays the built-in layer
+// under d and returns the keys it seeded. No production caller — MergeFlatAt
+// and SingleFileAt seed through seedBuiltinDefaults; package main's tests
+// read the off table's value through it.
 func SeedBuiltinDefaults(d map[string]float64) []string { return seedBuiltinDefaults(d) }
 
 // The states of BuiltinDefaultState.State (#3832).

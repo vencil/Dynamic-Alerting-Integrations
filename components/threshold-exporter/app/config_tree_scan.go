@@ -13,9 +13,9 @@ package main
 // and every call site reads the same as before except for the (now
 // exported) field and method names.
 //
-// ⛔ package main defines NO walker. scanDirTree / scanDirTreeAt below are
-// the only entries into the walk from this package; the two historical functions survive as
-// projections in scan_wrappers_test.go.
+// ⛔ package main defines NO walker. scanDirTreeAt below is the only entry
+// into the walk from this package; the tests' scanDirTree and the two
+// historical functions survive as projections in scan_wrappers_test.go.
 
 import (
 	"log"
@@ -33,13 +33,8 @@ type (
 	fileStat = config.FileStat
 )
 
-// absScanRoot / resolveScanRoot — see config.AbsScanRoot /
-// config.ResolveScanRoot, the ONE derivation of the conf.d root.
-func absScanRoot(dir string) string     { return config.AbsScanRoot(dir) }
-func resolveScanRoot(dir string) string { return config.ResolveScanRoot(dir) }
-
-// scanDirTree is config.ScanDirTree with this package's metrics type. See
-// config.ScanDirTree for the rules and the metric contract (duration
+// scanDirTreeAt is config.ScanDirTreeWith with this package's metrics type.
+// See config.ScanDirTree for the rules and the metric contract (duration
 // observed on every call including errors; last-scan-complete stamped only
 // on a clean, conflict-free success). metrics may be nil (no metric
 // touched); logger nil falls back to log.Default().
@@ -47,16 +42,8 @@ func resolveScanRoot(dir string) string { return config.ResolveScanRoot(dir) }
 // #2592: every walk that returns a scan also re-Sets
 // da_config_unreadable_files from its TreeScan.Unreadable — here, at the one
 // entry every manager walk takes, so no load or reload path can skip it.
-func scanDirTree(root string, prior *treeScan, metrics *configMetrics, logger *log.Logger) (*treeScan, error) {
-	// The walk's clock is the wall clock (#4458: pkg/config reads none, the
-	// composition root hands it in). Not the manager's injectable `clock`:
-	// the mtime fast-path ages a file's kernel mtime, which a fake clockwork
-	// clock is not comparable to.
-	return scanDirTreeAt(root, prior, metrics, logger, time.Now)
-}
-
-// scanDirTreeAt is scanDirTree with the walk's clock handed in: the
-// manager's walks pass m.walkClock() (the wall clock unless a test pinned
+//
+// The walk's clock is handed in: the manager's walks pass m.walkClock() (the wall clock unless a test pinned
 // one from the files' own mtimes — see ConfigManager.walkNow), so whether a
 // file is inside config.TreeScanMtimeGuard is the test's stated
 // precondition, not an accident of how fast it ran (#4458).

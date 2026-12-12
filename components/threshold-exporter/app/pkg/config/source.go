@@ -251,7 +251,7 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		// path.Base (POSIX) not filepath.Base — the loop variable was
 		// renamed from `path` to `p` to avoid shadowing the `path`
 		// package; same Windows-host fix family as YAMLFiles +
-		// CollectDefaultsChainPOSIX above.
+		// posixPathOps (inheritance_graph.go).
 		name := path.Base(p)
 		hashes[p] = fmt.Sprintf("%x", sha256.Sum256(data))
 
@@ -279,7 +279,7 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		}
 
 		// Tenant file: parse `tenants:` block. Lightweight shape — full
-		// config re-parsed by computeMergedHash on demand.
+		// config re-parsed by ComputeMergedHash on demand.
 		//
 		// ⚠️ NO LONGER THE WALKER'S DECODE. Since #1957 ScanDirTree judges a
 		// tenant file with the full ParseConfigFile, so a file whose body
@@ -346,8 +346,8 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		// path.Dir + posixPathOps: in-memory contract is POSIX-only;
 		// filepath.Dir on Windows would convert /sim/foo to \sim and break
 		// the chain lookup against the POSIX-keyed defaults map (Simulate
-		// Windows-host flake — see CollectDefaultsChainPOSIX docstring for
-		// the full triage).
+		// Windows-host flake — see pathOps (inheritance_graph.go) for the
+		// full triage).
 		dir := path.Dir(srcPath)
 		chain, cached := chainCache[dir]
 		if !cached {

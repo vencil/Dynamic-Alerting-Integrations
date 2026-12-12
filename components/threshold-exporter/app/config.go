@@ -22,7 +22,7 @@ import (
 // ============================================================
 
 // flatScanState bundles the v2.1.0 incremental-reload caches used by the
-// flat-mode pipeline (`scanDirTree` + `incrementalLoadFrom`). Per-file
+// flat-mode pipeline (`scanDirTreeAt` + `incrementalLoadFrom`). Per-file
 // SHA-256 + parsed partial config + mtime fast-path stat. nil maps when
 // the manager is in single-file mode or has not yet completed its first
 // directory scan.
@@ -177,8 +177,8 @@ type debouncerState struct {
 }
 
 // builtinCommit is what one load did with the built-in defaults layer
-// (#3832): the keys it gave the platform's value (config.SeedBuiltinDefaults'
-// answer, FlatBuild.BuiltinSeeded) and whether the layer was withheld
+// (#3832): the keys it gave the platform's value (config.MergeFlatAt's
+// seeded keys, FlatBuild.BuiltinSeeded) and whether the layer was withheld
 // (TreeScan.RootBuiltinWithheld). commitConfig turns it into
 // da_config_builtin_default_state (#3831) through config.BuiltinStatesOf.
 type builtinCommit struct {
@@ -367,16 +367,12 @@ type ConfigManager struct {
 	debounce  debouncerState
 }
 
-// DefaultDebounceWindow is the default burst-coalescing window applied by
-// NewConfigManager. Chosen to match fsnotify storms from K8s ConfigMap volume
+// DefaultDebounceWindow is the default burst-coalescing window (the
+// --scan-debounce flag's default). Chosen to match fsnotify storms from K8s ConfigMap volume
 // symlink rotation (~50-200ms) with a safety margin; tunable via the
 // --scan-debounce flag (see main.go) and overridable for tests via
 // NewConfigManagerWithDebounce.
 const DefaultDebounceWindow = 300 * time.Millisecond
-
-func NewConfigManager(path string) *ConfigManager {
-	return NewConfigManagerWithDebounce(path, DefaultDebounceWindow)
-}
 
 // NewConfigManagerWithDebounce constructs a ConfigManager with a custom
 // debounce window. Pass 0 to disable debouncing (WatchLoop reloads
@@ -598,7 +594,7 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 		// #2592: the `_defaults` files this commit could not parse — state,
 		// not an event, so a broken root `_defaults.yaml` stays visible for
 		// as long as its block is missing. The UNREADABLE ones are set per
-		// walk instead (scanDirTree → SetUnreadableFiles): a dropped file is
+		// walk instead (scanDirTreeAt → SetUnreadableFiles): a dropped file is
 		// not a change-detection input, so no commit follows its removal.
 		m.getMetrics().SetDefaultsParseFailures(flatScan.parseFailed)
 	}
@@ -664,17 +660,12 @@ func (m *ConfigManager) installConfig(
 	return m.hierarchy.tenantSources, m.hierarchy.unreachableInherited, m.afterCommitUnlock
 }
 
-// rejectDuplicateTenant forwards to config.RejectDuplicateTenant
-// (pkg/config/loaddir.go), the issue-#127 hard reject every full load shares
-// with config.LoadDirAt (#1988).
-func rejectDuplicateTenant(scan *treeScan) error { return config.RejectDuplicateTenant(scan) }
-
 // Load loads config from either a single file or a directory.
 //
 // Directory mode delegates to the single fullDirLoad path also used by the
 // watch loop's cold start (no flat cache yet → fullDirLoadFrom on the
 // reload's own scan). Sharing it means the
-// initial commit uses the same composite-hash construction (scanDirTree
+// initial commit uses the same composite-hash construction (scanDirTreeAt
 // hash-of-hashes) that the first watch tick recomputes — so the first tick no
 // longer sees a phantom change against a differently-built byte composite — and
 // the flat cache plus the retained scan are populated up front so the next
@@ -798,7 +789,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 			m.path, len(scan.Defaults))
 	}
 	for _, k := range scan.Keys {
-		if confdname.IsDefaults(scanKeyBase(k)) {
+		if confdname.IsDefaults(config.ScanKeyBase(k)) {
 			return fmt.Errorf(
 				"incremental reload of %s was handed a scan whose files include the `_defaults` carrier %s "+
 					"but whose carrier set is empty; only a tree with none reloads incrementally — "+
@@ -920,7 +911,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 		// unless its parse failed: its hash moved against the prior, so the
 		// walker could not carry it.
 		if partial, ok := scan.Partials[name]; ok {
-			applyBoundaryRules(name, &partial, m.getLogger())
+			config.ApplyBoundaryRules(name, &partial, m.getLogger())
 			newConfigs[name] = partial
 			continue
 		}
@@ -964,23 +955,23 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 		// recursion introduced). The probe below separates the two: a syntax
 		// error is still counted and still loud; content this plane simply
 		// does not want is skipped in silence. (#1569 blind review.)
-		if isNestedPlatformFile(name) {
-			if probe, ok := reportUnparseableNestedPlatformFile(fullPath, data, m.getMetrics(), m.getLogger()); ok {
-				reportNestedPlatformTenants(fullPath, probe, m.getLogger())
+		if config.IsNestedPlatformFile(name) {
+			if probe, ok := config.ReportUnparseableNestedPlatformFile(fullPath, data, scanObserverFor(m.getMetrics()), m.getLogger()); ok {
+				config.ReportNestedPlatformTenants(fullPath, probe, m.getLogger())
 			} else {
 				reparseFailed[name] = true
 			}
 			delete(newConfigs, name)
 			continue
 		}
-		partial, ok := parsePartialConfig(name, fullPath, data, m.getMetrics(), m.getLogger())
+		partial, ok := config.ParsePartialConfig(name, fullPath, data, scanObserverFor(m.getMetrics()), m.getLogger())
 		if !ok {
 			reparseFailed[name] = true
 			delete(newConfigs, name)
 			continue
 		}
 		// Apply boundary enforcement (same rules as fullDirLoad)
-		applyBoundaryRules(name, &partial, m.getLogger())
+		config.ApplyBoundaryRules(name, &partial, m.getLogger())
 		newConfigs[name] = partial
 	}
 
@@ -1043,7 +1034,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// the two disagree about which file owns a tenant (a duplicate the fast
 	// path accepts), the hierarchical one stands.
 	refreshTenantSources := func() {
-		scanRoot := absScanRoot(m.path)
+		scanRoot := config.AbsScanRoot(m.path)
 		scanKey := func(absPath string) (string, bool) {
 			rel, err := filepath.Rel(scanRoot, filepath.Clean(absPath))
 			if err != nil {
@@ -1082,7 +1073,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 			// declares was attributed to `_defaults.yaml` here, so the
 			// incremental path kept in tenantSources a tenant the full load
 			// never locates.
-			if isPlatformKey(key) {
+			if config.IsPlatformKey(key) {
 				continue
 			}
 			for tid := range partial.Tenants {
@@ -1100,7 +1091,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// by removing the only tenant file that declared the tenant, or by that
 	// file failing to parse (#1980: its tenants are dropped, as a full load
 	// drops them, so the orphan WARN is right to name them).
-	exists := tenantExistenceFor(newConfigs, scan)
+	exists := config.TenantExistenceFor(newConfigs, scan)
 	// ONE snapshot of the published config, read under the lock, serves the
 	// branch decision and the patch itself — the branch test used to read
 	// m.config outside the lock, and each consumer took its own read.
@@ -1116,7 +1107,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// another instant — a tree holding a time-boxed value is merged whole.
 	patchBranch := isTenantOnlyChange(changed, added, removed) && prev != nil &&
 		(len(prev.Defaults) == 0) == withhold && !config.HoldsTimedValue(newConfigs)
-	reportPlatformOrphans(newConfigs, exists, m.getLogger())
+	config.ReportPlatformOrphans(newConfigs, exists, m.getLogger())
 	builtin := builtinCommit{withheld: withhold}
 	if patchBranch {
 		// Incremental patch: copy existing merged config, patch only affected
@@ -1196,7 +1187,7 @@ func incrementalParseFailed(scan *treeScan, prior, reparse []string, reparseFail
 		}
 	}
 	for _, k := range prior {
-		if judged[k] || scan.Files[k] == nil || !strings.HasPrefix(scanKeyBase(k), "_") {
+		if judged[k] || scan.Files[k] == nil || !strings.HasPrefix(config.ScanKeyBase(k), "_") {
 			continue
 		}
 		set[k] = struct{}{}
@@ -1246,7 +1237,7 @@ func isTenantOnlyChange(changed, added, removed []string) bool {
 			// basename: a nested `_defaults.yaml` is still a platform file, and
 			// routing it into the tenant-patch fast path would apply a defaults
 			// edit as if it were a tenant edit (#1521).
-			if strings.HasPrefix(scanKeyBase(name), "_") {
+			if strings.HasPrefix(config.ScanKeyBase(name), "_") {
 				return false
 			}
 		}
@@ -1274,7 +1265,7 @@ func indexTenantDeclarations(newConfigs map[string]ThresholdConfig) tenantDeclar
 	for name := range newConfigs {
 		names = append(names, name)
 	}
-	sortFlatMergeOrder(names)
+	config.SortFlatMergeOrder(names)
 
 	idx := tenantDeclarations{single: make(map[string]string, len(newConfigs))}
 	for _, name := range names {
@@ -1303,7 +1294,7 @@ func indexTenantDeclarations(newConfigs map[string]ThresholdConfig) tenantDeclar
 // for the answer where it is boring.
 //
 // ⛔ A `map[string][]string` COSTS A SLICE PER TENANT, and a tenant declared
-// in two files is invalid — `rejectDuplicateTenant` refuses it on a full load
+// in two files is invalid — `config.RejectDuplicateTenant` refuses it on a full load
 // — so the slice is waste on essentially every entry. Measured at 1000 tenants:
 // the slice-per-tenant form added ~1005 allocs/op to every incremental reload
 // (16242 → 17247 on BenchmarkIncrementalLoad_1000_OneFileChanged); splitting
@@ -1322,7 +1313,7 @@ type tenantDeclarations struct {
 // `patchedTenants` — the tenants reintroduced by files reparsed THIS round.
 // That is "did it move in this reload", a different question again: a tenant
 // declared in two files at once (invalid, hard-rejected by
-// `rejectDuplicateTenant` on a full load, but silently accepted by this fast
+// `config.RejectDuplicateTenant` on a full load, but silently accepted by this fast
 // path) vanished the moment either owning file was edited, because the other
 // file did not change and so was absent from `patchedTenants`.
 //
@@ -1656,7 +1647,7 @@ func (m *ConfigManager) fullDirLoad() error {
 // presence check, reported every tenant the operator just deleted as
 // divergent) until the next commit.
 func (m *ConfigManager) fullDirLoadFrom(scan *treeScan) error {
-	if err := rejectDuplicateTenant(scan); err != nil {
+	if err := config.RejectDuplicateTenant(scan); err != nil {
 		return err
 	}
 	if len(scan.Files) == 0 {
@@ -1755,7 +1746,7 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan) error {
 //
 // It is a no-op if the tree holds neither a _defaults.yaml nor a tenant
 // (flat mode — hierarchicalMode stays false; nothing to populate). The
-// scan cannot fail here: walk errors were returned by scanDirTree and a
+// scan cannot fail here: walk errors were returned by scanDirTreeAt and a
 // duplicate tenant was rejected by the caller. Merge failures and
 // unreadable defaults files are logged and skipped per tenant / per file.
 //
@@ -1770,10 +1761,10 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan) error {
 // and for the parsedDefaults cache. Measured before the change on the
 // 1000-tenant four-level bench fixture: each `_defaults.yaml` was read
 // 2 + (tenants below it) times and parsed 1 + (tenants below it) times —
-// the root file 1002 reads / 1001 parses — and recomputeMergedHash was ~68%
+// the root file 1002 reads / 1001 parses — and recomputeMergedHashWith was ~68%
 // of fullDirLoad's CPU. The merged_hash is the same function of the same
-// bytes (config.ComputeMergedHashFromChain shares its two halves with
-// ComputeMergedHash), pinned by TestColdLoadMergedHashesMatchRecompute.
+// bytes (config.ComputeMergedHashFromChainDoc shares its two halves with
+// ComputeMergedHashDoc), pinned by TestColdLoadMergedHashesMatchRecompute.
 // ⚠️ What remains: each tenant file is still YAML-decoded twice — once by
 // the walker into a typed ThresholdConfig (#1957; TreeScan.Partials) and
 // once here into the untyped document the hash is taken over. Hashing the
@@ -1876,7 +1867,7 @@ func (m *ConfigManager) populateHierarchyStateWith(scan *treeScan, in *coldMerge
 // file's parse it holds at a time (tenantFilesOnce, #2153).
 //
 // ⛔ Cold load only. The debounced path (classifyTenant) keeps
-// recomputeMergedHash's reads: it re-merges only the tenants whose inputs
+// recomputeMergedHashWith's reads: it re-merges only the tenants whose inputs
 // moved, and a file its scan carried unread has no bytes to hand out. It
 // shares the tenant-file half (tenantFilesOnce) with this one.
 type coldMergeInputs struct {
@@ -1915,7 +1906,7 @@ func newColdMergeInputs(scan *treeScan) *coldMergeInputs {
 
 // bytesOf is the scan's bytes for absPath, or a read of the file when the
 // scan did not keep them (a warm fullDirLoad whose walker carried the file
-// by the mtime fast-path) — the read recomputeMergedHash always made.
+// by the mtime fast-path) — the read recomputeMergedHashWith always made.
 func (in *coldMergeInputs) bytesOf(absPath string) ([]byte, error) {
 	if b, ok := in.data[absPath]; ok {
 		return b, nil
@@ -1933,7 +1924,7 @@ func (in *coldMergeInputs) defaultsEntry(absPath string) *coldDefaultsEntry {
 	e := &coldDefaultsEntry{}
 	e.raw, e.readErr = in.bytesOf(absPath)
 	if e.readErr == nil {
-		e.parsed = parseChainDefaults(e.raw)
+		e.parsed = config.ParseChainDefaults(e.raw)
 		if in.onParse != nil {
 			in.onParse(absPath)
 		}
@@ -1949,10 +1940,10 @@ func (in *coldMergeInputs) defaultsSource(absPath string) ([]byte, config.ChainD
 	return e.raw, e.parsed, e.readErr
 }
 
-// coldMergedHash is recomputeMergedHash over coldMergeInputs: the same
+// coldMergedHash is recomputeMergedHashWith over coldMergeInputs: the same
 // merged_hash, the same error for the same bytes, and the same
 // emitParseFailureSignal on a merge failure. Read errors keep their
-// precedence over parse errors (recomputeMergedHash reads the tenant file
+// precedence over parse errors (recomputeMergedHashWith reads the tenant file
 // and every chain file before it parses anything).
 func (m *ConfigManager) coldMergedHash(tenantID, tenantFile string, defaultsChain []string, in *coldMergeInputs, layers config.TenantLayers) (string, error) {
 	doc, err := in.tenants.get(tenantFile, in.bytesOf)
@@ -2197,7 +2188,7 @@ func (m *ConfigManager) tickOnce() {
 // depending on whether hierarchical mode has been activated for this
 // config root.
 //
-// Both paths are ONE walk (scanDirTree with the retained scan as the
+// Both paths are ONE walk (scanDirTreeAt with the retained scan as the
 // prior, so an unchanged file costs a stat, not a read); they differ in
 // what they compare and in the reason they return:
 //

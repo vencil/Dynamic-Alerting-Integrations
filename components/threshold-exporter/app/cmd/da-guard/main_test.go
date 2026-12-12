@@ -751,7 +751,7 @@ func TestRun_Determinism_TwoRunsByteIdentical(t *testing.T) {
 
 func TestRun_VersionFlag(t *testing.T) {
 	// Not t.Parallel(): it writes the process-global Version, which every
-	// run() reads (newParseTreeDoc, via undeterminedEvidence since #2904).
+	// run() reads (newParseTreeDoc, via undeterminedEvidenceOf since #2904).
 	// A serial top-level test finishes before any parallel one resumes, so
 	// the swap cannot overlap another test's read; save-then-restore under
 	// t.Parallel() raced (-race, TestRun_ReceiverReadBesideNonStringKeys).

@@ -212,7 +212,7 @@ func TestBothWrappersAreProjectionsOfOneScan(t *testing.T) {
 		t.Fatalf("scanDirHierarchicalWithMetrics: %v", err)
 	}
 
-	absRoot := absScanRoot(root)
+	absRoot := config.AbsScanRoot(root)
 	want := []string{"UPPER.YML", "_defaults.yaml", "_profiles.yaml", "nested/_defaults.yaml", "nested/t-beta.yaml", "t-alpha.yaml"}
 	if got := scanKeysOf(flat); !reflect.DeepEqual(got, want) {
 		t.Errorf("flat keys = %v, want %v", got, want)

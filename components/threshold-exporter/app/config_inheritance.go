@@ -1,27 +1,10 @@
 package main
 
-// Lowercase wrappers around `pkg/config` inheritance helpers + app-only
-// `logMergeSkip`.
-//
-// v2.8.0 PR-4 collapsed the parallel `app/config_inheritance.go` ↔
-// `pkg/config/hierarchy.go` trees. The canonical impls live in
-// `pkg/config` (with capital exports for library consumers like
-// `cmd/da-guard` and `tenant-api`).
-//
-// Behavior pin: every wrapper is `return config.X(args...)`, no extra
-// logic. Current callers outside tests: `parseChainDefaults` /
-// `chainDefaults` (config.go, the cold-merge chain cache) and
-// `logMergeSkip` (config.go, config_debounce.go). `deepMerge`,
-// `normalizeYAMLToJSON`, `extractDefaultsBlock`, `canonicalJSON` and
-// `computeMergedHash` are called only from tests
-// (config_inheritance_test.go, config_golden_parity_test.go).
-// #2586 removed `computeEffectiveConfig` and `computeSourceHash`; their
-// tests call config.ComputeEffectiveConfig / config.ComputeSourceHash.
-//
-// The 8 semantic traps from §8.11.2 are enforced inside `pkg/config`
-// (DeepMerge / ComputeEffectiveConfig / ComputeMergedHash). Golden
-// fixtures in config_golden_parity_test.go pin the 16-char merged_hash
-// output across Go and Python implementations.
+// The package-main name of the cold load's parsed defaults chain, and the
+// app-only `logMergeSkip`. The inheritance merge itself lives in pkg/config
+// (ComputeEffectiveConfig / ComputeMergedHash and their Doc forms); golden fixtures in
+// config_golden_parity_test.go pin the 16-char merged_hash output across Go
+// and Python implementations.
 
 import (
 	"log"
@@ -29,50 +12,13 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// deepMerge implements ADR-017 inheritance semantics — see
-// pkg/config.DeepMerge for the rule list.
-func deepMerge(base, override map[string]any) map[string]any {
-	return config.DeepMerge(base, override)
-}
-
-// normalizeYAMLToJSON rewrites yaml.v3's map[any]any into
-// map[string]any so encoding/json can marshal it.
-func normalizeYAMLToJSON(v any) any {
-	return config.NormalizeYAMLToJSON(v)
-}
-
-// extractDefaultsBlock returns the `defaults:` sub-tree, or nil.
-func extractDefaultsBlock(doc any) map[string]any {
-	return config.ExtractDefaultsBlock(doc)
-}
-
-// canonicalJSON: sort_keys + no-space + no-HTML-escape +
-// no-trailing-newline. Parity-pinned by golden fixtures.
-func canonicalJSON(data any) ([]byte, error) {
-	return config.CanonicalJSON(data)
-}
-
-// computeMergedHash returns the 16-char tenant-config fingerprint.
-// `layers` is the tenant's platform overlay (#2019) and the tree's
-// profiles (#2117); see config.ComputeEffectiveConfig.
-func computeMergedHash(
-	tenantYAMLBytes []byte,
-	tenantID string,
-	defaultsChainYAML [][]byte,
-	layers ...config.TenantLayers,
-) (string, error) {
-	return config.ComputeMergedHash(tenantYAMLBytes, tenantID, defaultsChainYAML, layers...)
-}
-
-// chainDefaults / parseChainDefaults: the parse-once defaults chain of a
-// cold load (#1978) — see config.ChainDefaults; coldMergedHash hashes over
-// it with config.ComputeMergedHashFromChainDoc. Named for the merge CHAIN on
-// purpose: it is not the `hierarchy.parsedDefaults` cache (a map of plain
-// defaults dicts), even though a cold load fills that cache from these very
-// parses.
+// chainDefaults: the parse-once defaults chain of a cold load (#1978) — see
+// config.ChainDefaults (built by config.ParseChainDefaults); coldMergedHash
+// hashes over it with config.ComputeMergedHashFromChainDoc. Named for the
+// merge CHAIN on purpose: it is not the `hierarchy.parsedDefaults` cache (a
+// map of plain defaults dicts), even though a cold load fills that cache from
+// these very parses.
 type chainDefaults = config.ChainDefaults
-
-func parseChainDefaults(b []byte) chainDefaults { return config.ParseChainDefaults(b) }
 
 // logMergeSkip — APP-ONLY. Standardizes the skip-with-context log line
 // used when one tenant's merge fails while others succeed. Stays in

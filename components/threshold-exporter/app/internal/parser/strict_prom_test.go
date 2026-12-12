@@ -21,9 +21,6 @@ func TestValidateStrictPromQL_ValidExpressions(t *testing.T) {
 			if err := ValidateStrictPromQL(tc.expr); err != nil {
 				t.Errorf("ValidateStrictPromQL(%q) = %v, want nil", tc.expr, err)
 			}
-			if !IsStrictPromQLCompatible(tc.expr) {
-				t.Errorf("IsStrictPromQLCompatible(%q) = false, want true", tc.expr)
-			}
 		})
 	}
 }
@@ -45,9 +42,6 @@ func TestValidateStrictPromQL_RejectsVMOnlyFunctions(t *testing.T) {
 			t.Parallel()
 			if err := ValidateStrictPromQL(tc.expr); err == nil {
 				t.Errorf("ValidateStrictPromQL(%q) = nil, want non-nil — VM-only fns must fail strict PromQL", tc.expr)
-			}
-			if IsStrictPromQLCompatible(tc.expr) {
-				t.Errorf("IsStrictPromQLCompatible(%q) = true, want false", tc.expr)
 			}
 		})
 	}
@@ -83,9 +77,6 @@ func TestValidateStrictPromQL_EmptyExpression(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "empty") {
 		t.Errorf("error %q does not mention 'empty'", err.Error())
-	}
-	if IsStrictPromQLCompatible("") {
-		t.Error("IsStrictPromQLCompatible(\"\") = true, want false")
 	}
 }
 
@@ -180,28 +171,6 @@ func TestParsePromRulesWithOptions_StrictOffLeavesFieldsZero(t *testing.T) {
 		}
 		if r.StrictPromError != "" {
 			t.Errorf("rule[%d] StrictPromError = %q with StrictPromQL=false; want empty", i, r.StrictPromError)
-		}
-	}
-}
-
-func TestParsePromRules_BackwardsCompatPreservesPR1Behavior(t *testing.T) {
-	t.Parallel()
-	// ParsePromRules is the PR-1 contract. PR-2 made it a thin
-	// wrapper around ParsePromRulesWithOptions(opts={}); this test
-	// pins that the wrapper doesn't accidentally turn StrictPromQL
-	// on (would force every legacy caller to take a perf hit + a
-	// new dependency surface).
-	src := mustReadTestdata(t, "promrule_basic.yaml")
-	res, err := ParsePromRules(src, "promrule_basic.yaml", testGeneratedBy)
-	if err != nil {
-		t.Fatalf("ParsePromRules: %v", err)
-	}
-	for i, r := range res.Rules {
-		if r.PromCompatible {
-			t.Errorf("rule[%d] PromCompatible = true via PR-1 API; want zero value", i)
-		}
-		if r.StrictPromError != "" {
-			t.Errorf("rule[%d] StrictPromError populated via PR-1 API; want empty", i)
 		}
 	}
 }

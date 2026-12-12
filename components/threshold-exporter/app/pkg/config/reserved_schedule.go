@@ -14,7 +14,7 @@ package config
 // One judgement, scheduledReserved, and the value every reader reads,
 // servedValue — the `default` alone, so what is served does not change:
 //
-//   - the typed decode (parseConfigFile) keeps only the default of every
+//   - the typed decode (parseConfigFileDoc) keeps only the default of every
 //     such value it decodes and records where it did (ScheduledReservedEntries;
 //     the exporter WARNs at commit), so no ThresholdConfig built from a file
 //     carries the window: not /metrics, not da-guard's served-values;

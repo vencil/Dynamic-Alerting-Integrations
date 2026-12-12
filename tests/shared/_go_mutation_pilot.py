@@ -34,7 +34,7 @@ Targets
 MODULE "exporter" — `pkg/config/parse.go`
   - parseHHMM         — pure HH:MM parser, range-checked (6 muts)
   - windowContains    — same/cross-midnight branch (3 muts; was matchTimeWindow)
-  - clampDuration     — routing timing guardrail over Alertmanager's
+  - clampDurationLogf — routing timing guardrail over Alertmanager's
                         model.ParseDuration (#2490; 2 muts)
 
 MODULE "exporter" — `pkg/config/hierarchy.go`
@@ -63,13 +63,11 @@ MODULE "tenant-api" — `internal/federation/token/manager.go`
 
 Total: 31 mutations across 15 functions (15 exporter + 16 tenant-api).
 
-Kill targets, exporter: existing Go tests in the parent `package main`
-(e.g., config_three_state_test.go for parseHHMM, config_hierarchy_test.go
-for deepMerge, golden-parity tests). The lowercase functions in
-`pkg/config` are exercised indirectly via the lowercase wrappers in
-`app/config_inheritance.go`, so the runner uses `go test ./...` from
-`app/` (the in-package pkg/config tests only cover scope-resolution +
-benchmarks, not the parse/merge primitives).
+Kill targets, exporter: the in-package pkg/config tests (parse_test.go
+for parseHHMM / windowContains / clampDurationLogf, inheritance_test.go for
+deepMerge / extractDefaultsBlock) and the parent `package main` tests that
+reach the same primitives through the loader (golden-parity tests). The
+runner uses `go test ./...` from `app/` so both halves run.
 
 Kill targets, tenant-api: the round-3-reorganised rbac test files
 (match_eval_test.go for tenantMatches/permCovers, org_scope_test.go for
@@ -309,7 +307,7 @@ MUTATIONS: list[Mutation] = [
         target_file="pkg/config/parse.go",
         test_target="./...",
         label="clampDuration: keep an invalid value instead of dropping it",
-        fn_name="clampDuration",
+        fn_name="clampDurationLogf",
         old="ignoring\", param, value, tenant, err)\n\t\treturn \"\"",
         new="ignoring\", param, value, tenant, err)\n\t\treturn value",
     ),
@@ -317,7 +315,7 @@ MUTATIONS: list[Mutation] = [
         target_file="pkg/config/parse.go",
         test_target="./...",
         label="clampDuration: drop the lower-bound clamp",
-        fn_name="clampDuration",
+        fn_name="clampDurationLogf",
         old="if d < bounds[0] {",
         new="if false {",
     ),

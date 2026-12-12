@@ -91,8 +91,8 @@ func TestDeclaredEmission_DisableEmitsNothing(t *testing.T) {
 
 func TestDeclaredEmission_TimeWindowAndInlineSeverity(t *testing.T) {
 	t.Parallel()
-	// ⚠️ Fixed instant, not time.Now(). matchTimeWindow is end-EXCLUSIVE
-	// (`now >= start && now < end`), so "00:00-23:59" is shut for the whole
+	// ⚠️ Fixed instant, not time.Now(). A window is end-EXCLUSIVE (windowContains:
+	// `now >= start && now < end`), so "00:00-23:59" is shut for the whole
 	// 23:59 minute — a 1-in-1440 flake if the test read the wall clock. That is
 	// exactly what the `now` parameter exists for.
 	at := time.Date(2026, 8, 1, 10, 0, 0, 0, time.UTC)
