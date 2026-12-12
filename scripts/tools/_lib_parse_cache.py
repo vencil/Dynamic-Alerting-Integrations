@@ -300,6 +300,15 @@ class ConfdReader:
         #: reader of its own (tenant-verify's scanner) names the flag too.
         key = _declared_key(root)
         self.declared: "Optional[tuple[str, str]]" = None if key is None else _DECLARED[key]
+        #: `tree`'s verdicts already taken on its document (W4): the
+        #: ``(document, declared)`` whose root `_judge_root` passed, and the
+        #: ``(document, _FORGOTTEN)`` the refusal passed on and `_SERVABLE`
+        #: holds the root for. Both are pure in what they are keyed on — a
+        #: verdict that passed passes again — so each accessor no longer
+        #: re-scans every entry and re-resolves the root. A new document, a
+        #: changed `declared` or a `forget` since takes them again.
+        self._root_judged: "Optional[tuple[Tree, Optional[tuple[str, str]]]]" = None
+        self._servable_as: "Optional[tuple[Tree, int]]" = None
 
     def _judge_root(self, entries: "Iterable[_lib_parse_tree.Entry]") -> None:
         if self.declared is not None:
@@ -327,11 +336,18 @@ class ConfdReader:
             # judgement to compare with.
             check_judged(self.root, tree.config_hash, "da-guard parse-tree")
             self._tree = tree
-        self._judge_root(self._tree.entries)
+        tree = self._tree
+        judged = self._root_judged
+        if judged is None or judged[0] is not tree or judged[1] != self.declared:
+            self._judge_root(tree.entries)
+            self._root_judged = (tree, self.declared)
         if refuses():
-            _lib_parse_tree.refuse_unservable(self._tree.entries, self.root)
-            _SERVABLE.add(os.path.realpath(self.root))
-        return self._tree
+            servable = self._servable_as
+            if servable is None or servable[0] is not tree or servable[1] != _FORGOTTEN:
+                _lib_parse_tree.refuse_unservable(tree.entries, self.root)
+                _SERVABLE.add(os.path.realpath(self.root))
+                self._servable_as = (tree, _FORGOTTEN)
+        return tree
 
     def listing(self) -> "_lib_parse_tree.Listing":
         """Which paths the tree holds and what each one is (Go's `role`), as
@@ -665,6 +681,10 @@ def refuses() -> bool:
 #: and found servable: the run's index of that tree, already taken.
 _SERVABLE: "set[str]" = set()
 
+#: How many times `forget` has run: a reader that found its tree servable
+#: before a `forget` adds its root to `_SERVABLE` again on its next read.
+_FORGOTTEN = 0
+
 
 def forget(root: "str | os.PathLike[str]") -> None:
     """Drop *root* from this process's index of servable trees — for a
@@ -672,6 +692,8 @@ def forget(root: "str | os.PathLike[str]") -> None:
     temporary conf.d, #3229): a later tree at a recycled path is read
     again, never taken as already read, and the index does not grow with
     every tree the process ever read."""
+    global _FORGOTTEN
+    _FORGOTTEN += 1
     _SERVABLE.discard(os.path.realpath(root))
 
 

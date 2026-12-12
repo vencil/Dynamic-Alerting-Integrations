@@ -10,6 +10,7 @@ through it without importing the ``da-tools policy`` tool; the engine
 """
 from __future__ import annotations
 
+import functools
 import math
 import re
 from dataclasses import dataclass, field
@@ -194,8 +195,15 @@ def _has_nested_repeat(pattern: str) -> bool:
     return _repeat_in(tree, False)
 
 
+@functools.lru_cache(maxsize=1024)
 def _regex_refusal(pattern: str) -> Optional[str]:
-    """Why `matches` will not run *pattern* (it then never matches), or None."""
+    """Why `matches` will not run *pattern* (it then never matches), or None.
+
+    A function of *pattern* alone, so it is judged once per pattern (W4):
+    `policy_engine._evaluate_operator` asks it on every `matches`
+    evaluation — every tenant, every element of a list field — and the rule
+    check at load asks it again; the parse behind it cost ~15µs a time
+    against ~1µs for the search itself."""
     if len(pattern) > _REGEX_MAX_LEN:
         return f"is longer than {_REGEX_MAX_LEN} characters (ReDoS guard)"
     if _NESTED_QUANTIFIER.search(pattern) or _has_nested_repeat(pattern):

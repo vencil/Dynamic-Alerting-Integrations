@@ -354,6 +354,7 @@ def _answer(verb: str, args: Sequence[str], what: str, timeout: float, *,
 
 
 def kubectl_list(kind: str, *, namespace: Optional[str] = None,
+                 all_namespaces: bool = False,
                  selector: Optional[str] = None,
                  field_selector: Optional[str] = None,
                  kubeconfig: Optional[str] = None,
@@ -363,19 +364,25 @@ def kubectl_list(kind: str, *, namespace: Optional[str] = None,
     """The objects of *kind* kubectl lists, or ``KubectlError``.
 
     *selector* is a label selector (``-l``), *field_selector* a field
-    selector; *namespace* None lists in kubectl's current namespace;
+    selector; *namespace* None lists in kubectl's current namespace, and
+    *all_namespaces* in every namespace (``-A``; not with *namespace*);
     *context* is kubectl's ``--context``; *inherit_stdin* gives kubectl the
     tool's own stdin instead of ``/dev/null``.
     """
+    if all_namespaces and namespace is not None:
+        raise ValueError("kubectl_list: namespace and all_namespaces both given")
     args = [kind]
     if namespace is not None:
         args += ["-n", namespace]
+    if all_namespaces:
+        args += ["-A"]
     if selector:
         args += ["-l", selector]
     if field_selector:
         args += ["--field-selector", field_selector]
     args += ["-o", "json"]
-    what = f"`kubectl get {kind}`" + (f" in namespace {namespace!r}" if namespace is not None else "")
+    what = f"`kubectl get {kind}`" + (f" in namespace {namespace!r}" if namespace is not None
+                                      else " in every namespace" if all_namespaces else "")
     out = _answer("get", args, what, timeout, kubeconfig=kubeconfig, context=context,
                   inherit_stdin=inherit_stdin)
     try:
