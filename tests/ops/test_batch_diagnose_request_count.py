@@ -164,6 +164,11 @@ class TestOneReadForEveryTenant:
         world = _World(monkeypatch, batch_fails=True)
         _rc, doc = _report(capsys, cli_argv, *_TENANTS)
         assert [q for q in world.queries if 'tenant="' in q], "fell back per tenant"
+        # The first batched read that errors stops the rest: a timed-out
+        # Prometheus would make each one wait out the same budget, before
+        # every tenant is asked on its own anyway.
+        assert len([q for q in world.queries if 'tenant="' not in q]) == 1, world.queries
+        assert ["get", "pods", "-A", "-l", "app=mariadb", "-o", "json"] not in world.pod_reads()
         _World(monkeypatch)
         assert _alone(capsys, cli_argv) == doc["tenants"]
 

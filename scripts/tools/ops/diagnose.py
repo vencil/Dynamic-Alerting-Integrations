@@ -332,9 +332,17 @@ def prefetch_answers(tenants: "list[str]", prom_url: str) -> Answers:
     fails, or whose rows do not each name a tenant, answers nothing — those
     tenants are asked one by one, so a failure reads as it always did."""
     rows: dict[str, list] = {}
+    # A batched read that errors (a timeout, Prometheus down) stops the rest:
+    # each would wait out the same budget, and every tenant is asked on its
+    # own afterwards anyway, so the run is not held up twice.
+    failed = False
 
     def fetch(build) -> "dict[str, list] | None":
+        nonlocal failed
+        if failed:
+            return None
         got, err = query_prometheus(prom_url, _BATCHED[build])
+        failed = bool(err)
         split = None if err else _by_tenant(got or [], tenants, _row_tenant)
         if split is not None:
             rows.update((build(t), split[t]) for t in tenants)
@@ -345,8 +353,9 @@ def prefetch_answers(tenants: "list[str]", prom_url: str) -> Answers:
         (r.get("metric") or {}).get("pack") == MARIADB_KIND
         for rs in expected.values() for r in rs)
     pods = None
-    if mariadb:
+    if mariadb and not failed:
         fetch(up_query)
+    if mariadb and not failed:
         try:
             listed = kubectl_list("pods", all_namespaces=True, selector=_POD_SELECTOR,
                                   timeout=kubectl_budget())

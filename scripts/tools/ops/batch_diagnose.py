@@ -670,11 +670,15 @@ def main():
     # matcher, split by the rows' `tenant`) and the Pods in one list across
     # namespaces, instead of up to four queries and a kubectl per tenant;
     # each tenant is still judged by check() on its own rows. Bounded as one
-    # tenant's check is. One tenant is asked as `diagnose` asks it.
+    # tenant's check is, on half of --timeout: a prefetch that cannot finish
+    # leaves every tenant to its own --timeout afterwards, so the run waits
+    # at most 1.5x a tenant's budget before the first one is asked, not 2x.
+    # One tenant is asked as `diagnose` asks it.
     answers = None
     if len(tenants) > 1:
-        with diagnose_deadline(time.monotonic() + args.timeout,
-                               grace=min(DEADLINE_GRACE_S, args.timeout / 4)):
+        prefetch_budget = args.timeout / 2
+        with diagnose_deadline(time.monotonic() + prefetch_budget,
+                               grace=min(DEADLINE_GRACE_S, prefetch_budget / 4)):
             answers = prefetch_answers(tenants, prom)
     results = []
     with ThreadPoolExecutor(max_workers=args.workers) as executor:
