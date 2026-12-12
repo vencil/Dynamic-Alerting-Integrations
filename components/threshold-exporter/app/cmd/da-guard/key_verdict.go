@@ -44,11 +44,10 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/vencil/threshold-exporter/internal/guard"
 	"github.com/vencil/threshold-exporter/pkg/config"
 	"github.com/vencil/threshold-exporter/pkg/keyverdict"
+	"github.com/vencil/threshold-exporter/pkg/parsetree"
 )
 
 // keyVerdictCmd is the subcommand name: `da-guard key-verdict ...`.
@@ -512,8 +511,10 @@ func setAsideOverlays(root string, overlays []config.FileOverlay, aside map[stri
 }
 
 // policyHeadsOf is Python's `policy_targets(_tree_rules(...))` over the root
-// carrier's bytes: the top-level `policies` when the document has that key
-// (whatever its value), else `_policies`; each rule's `target` and
+// carrier's bytes, read as Policy-as-Code reads them: parse-tree's content
+// of the file (parsetree.Parse, POLICY_READ), so `<<` merges and aliases
+// resolve as they do there. The top-level `policies` when the document has
+// that key (whatever its value), else `_policies`; each rule's `target` and
 // `when.target` up to the first ".", with its `exclude_tenants` read as
 // scalar source text (`010` stays "010", #2114).
 //
@@ -523,40 +524,35 @@ func setAsideOverlays(root string, overlays []config.FileOverlay, aside map[stri
 // carrying such rules is one Python judges not at all; this side judges it
 // without them.
 func policyHeadsOf(data []byte) []keyverdict.PolicyHead {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil || len(doc.Content) == 0 {
+	top, bad := parsetree.Parse(data)
+	if bad != nil {
 		return nil
 	}
-	top := doc.Content[0]
-	if top.Kind != yaml.MappingNode {
-		return nil
+	rules, has := top["policies"]
+	if !has {
+		rules = top["_policies"]
 	}
-	rules := mappingValue(top, "policies")
-	if rules == nil {
-		rules = mappingValue(top, "_policies")
-	}
-	if rules == nil || rules.Kind != yaml.SequenceNode {
-		return nil
-	}
+	list, _ := rules.([]any)
 	var out []keyverdict.PolicyHead
-	for _, rule := range rules.Content {
-		if rule.Kind != yaml.MappingNode {
+	for _, item := range list {
+		rule, ok := item.(map[string]any)
+		if !ok {
 			continue
 		}
 		var targets []string
-		if t := stringScalar(mappingValue(rule, "target")); t != "" {
+		if t := stringScalar(rule["target"]); t != "" {
 			targets = append(targets, t)
 		}
-		if w := mappingValue(rule, "when"); w != nil && w.Kind == yaml.MappingNode {
-			if t := stringScalar(mappingValue(w, "target")); t != "" {
+		if w, ok := rule["when"].(map[string]any); ok {
+			if t := stringScalar(w["target"]); t != "" {
 				targets = append(targets, t)
 			}
 		}
 		excluded := map[string]bool{}
-		if ex := mappingValue(rule, "exclude_tenants"); ex != nil && ex.Kind == yaml.SequenceNode {
-			for _, item := range ex.Content {
-				if item.Kind == yaml.ScalarNode {
-					excluded[item.Value] = true
+		if ex, ok := rule["exclude_tenants"].([]any); ok {
+			for _, it := range ex {
+				if sc, ok := it.(parsetree.Scalar); ok {
+					excluded[sc.Text] = true
 				}
 			}
 		}
@@ -568,29 +564,14 @@ func policyHeadsOf(data []byte) []keyverdict.PolicyHead {
 	return out
 }
 
-// mappingValue is the value node of key in mapping m (aliases followed),
-// nil when m has no such key; a key present with a null value is a null
-// node, not nil (Python's `"policies" in data`).
-func mappingValue(m *yaml.Node, key string) *yaml.Node {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if k := m.Content[i]; k.Kind == yaml.ScalarNode && k.Value == key {
-			v := m.Content[i+1]
-			for v.Kind == yaml.AliasNode && v.Alias != nil {
-				v = v.Alias
-			}
-			return v
-		}
-	}
-	return nil
-}
-
 // stringScalar is a `!!str` scalar's text, "" for anything else (Python
 // takes only a string target).
-func stringScalar(n *yaml.Node) string {
-	if n == nil || n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
+func stringScalar(v any) string {
+	sc, ok := v.(parsetree.Scalar)
+	if !ok || sc.Tag != "!!str" {
 		return ""
 	}
-	return n.Value
+	return sc.Text
 }
 
 func sortedKeys[V any](m map[string]V) []string {
