@@ -1,0 +1,14 @@
+tenants:
+  %s:
+    mysql_connections: "%d"
+    mysql_threads_running: "%d"
+    container_cpu:
+      default: "%d"
+      overrides:
+        - window: "22:00-06:00"
+          value: "95"
+    container_memory: "%d"
+    oracle_sessions_active: "%d"
+    oracle_tablespace_used_pct: "%d"
+    db2_connections_active: "%d"
+    db2_bufferpool_hit_ratio: "0.%d"
