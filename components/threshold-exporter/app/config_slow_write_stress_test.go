@@ -94,7 +94,7 @@ func waitForQuiescence(
 // and verifies the post-quiescence contract:
 //
 //	(1) Every triggerDebouncedReload coalesced into some fired window —
-//	    debounceBatch histogram _sum == numFiles. Catches the
+//	    da_config_debounce_batch_size histogram _sum == numFiles. Catches the
 //	    "lost-trigger" bug class directly.
 //	(2) Every mutated tenant's merged_hash advanced past its baseline
 //	    after quiescence. Catches the "lost-write" bug class (a fire

@@ -355,7 +355,7 @@ defaults:
 	m := &ConfigManager{
 		path:   dir,
 		source: dirSource{},
-		// No fileHashes cache — first load
+		// No flat.hashes cache — first load
 	}
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload no-cache fallback failed: %v", err)

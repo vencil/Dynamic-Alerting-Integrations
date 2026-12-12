@@ -145,7 +145,7 @@ func TestTriggerDebouncedReload_TimerResetExtendsWindow(t *testing.T) {
 }
 
 // TestTriggerDebouncedReload_ZeroWindowIsSynchronous verifies the opt-out
-// path: debounceWindow == 0 executes diffAndReload inline, one reload per
+// path: m.debounce.window == 0 executes diffAndReload inline, one reload per
 // detected tick.
 func TestTriggerDebouncedReload_ZeroWindowIsSynchronous(t *testing.T) {
 	dir := t.TempDir()
@@ -366,7 +366,7 @@ func TestPendingDebounceReasons_AccumulatesThenClears(t *testing.T) {
 
 // TestFireDebounced_EmitsBatchAndDuration verifies the invariant that
 // every fired debounce window produces exactly one ReloadDuration
-// sample AND one debounceBatch sample, with the batch sums totaling
+// sample AND one DebounceBatch sample, with the batch sums totaling
 // the number of triggers seen.
 //
 // Earlier versions asserted "_count == 1" by timing assumption (4
@@ -427,10 +427,9 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 		t.Fatalf("expected at least 1 fire, got %d (base=%d)", deltaFire, baseFire)
 	}
 
-	// Goroutine-late-observation race (per S#32 / S#35 / S#37): an
-	// in-flight fireDebounced from earlier in THIS test may complete
-	// after our final read. The S#35 fix asserted "deltaReload ==
-	// deltaBatch lockstep" but that claim was WRONG — only batch +
+	// Goroutine-late-observation race: an in-flight fireDebounced from
+	// earlier in THIS test may complete after our final read. Reload and
+	// batch are not in lockstep — only batch +
 	// DebounceFiredCount() are atomic (Step 1+2 of fireDebounced under
 	// m.debounce.mu). Reload is observed AFTER diffAndReload (Step 4),
 	// making its leak window much wider:
@@ -441,9 +440,10 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	//        ----- diffAndReload runs (~ms-100ms) -----
 	//     4. ObserveReloadDuration(elapsed)       ← reload leaks LATE
 	//
-	// PR #90 CI run #24946980383 observed deltaReload=2, deltaBatch=1 —
-	// invalidating the lockstep claim. The truly testable invariants:
-	//   1. deltaBatch == deltaFire (these ARE atomic per fireDebounced)
+	// A late reload observation can leave deltaReload=2 with
+	// deltaBatchCount=1, so reload and batch are not in lockstep. The
+	// testable invariants:
+	//   1. deltaBatchCount == deltaFire (these ARE atomic per fireDebounced)
 	//   2. deltaReload >= deltaFire (we observed at least our own fires;
 	//      prior leak's late ObserveReloadDuration may add more)
 	//   3. when deltaReload == deltaFire AND deltaFire == 1 (no leak
@@ -484,7 +484,7 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 }
 
 // TestSyncFallback_EmitsReloadDurationButNoBatch verifies the
-// debounceWindow=0 path observes reload duration (so SLO histograms
+// m.debounce.window=0 path observes reload duration (so SLO histograms
 // stay accurate) but skips the batch histogram (no batching to
 // observe — folding "1" samples in would skew p50).
 func TestSyncFallback_EmitsReloadDurationButNoBatch(t *testing.T) {

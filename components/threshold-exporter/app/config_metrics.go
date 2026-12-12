@@ -435,7 +435,7 @@ func (cm *configMetrics) ObserveReloadDuration(d time.Duration) {
 
 // ObserveDebounceBatch records one debounce-window batch-size sample.
 // Called once per fireDebounced with the count of triggers
-// collapsed into the window. Synchronous fallback (debounceWindow=0)
+// collapsed into the window. Synchronous fallback (m.debounce.window=0)
 // does NOT contribute to this histogram — it has no batching semantics
 // to observe, and folding "1" samples in would skew the p50 baseline
 // that ops use to detect debounce regressions.

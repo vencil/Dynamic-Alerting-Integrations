@@ -26,7 +26,7 @@ import (
 
 // TestFullDirLoad_PopulatesHierarchyState verifies that a fresh Load on
 // a directory with _defaults.yaml populates tenantSources, mergedHashes,
-// and inheritanceGraph — so the /effective handler works without needing
+// and hierarchy.graph — so the /effective handler works without needing
 // a reload cycle first.
 func TestFullDirLoad_PopulatesHierarchyState(t *testing.T) {
 	dir := t.TempDir()
@@ -196,7 +196,7 @@ tenants:
 // tenant is cleared **in the same atomic swap** — not only the visible
 // `tenantSources` / `mergedHashes` maps but also the internal
 // `m.hierarchy.hashes` lookup, the retained scan (`m.flat.tree`) and the
-// `inheritanceGraph.TenantDefaults` chain entry.
+// `m.hierarchy.graph.TenantDefaults` chain entry.
 //
 // Also asserts no goroutine leak: the test fires an entire reload cycle
 // then closes the manager; runtime.NumGoroutine() before/after should

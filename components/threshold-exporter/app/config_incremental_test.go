@@ -462,7 +462,7 @@ tenants:
 	if !mgr.IsLoaded() {
 		t.Error("should be loaded")
 	}
-	// fileHashes should remain nil (single-file mode doesn't use incremental)
+	// flat.hashes should remain nil (single-file mode doesn't use incremental)
 	if mgr.flat.hashes != nil {
 		t.Error("fileHashes should be nil for single-file mode")
 	}

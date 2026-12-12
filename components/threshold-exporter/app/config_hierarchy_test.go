@@ -247,7 +247,7 @@ func TestInheritanceGraph_AddTenantDefensiveCopy(t *testing.T) {
 // accumulates tenants in deterministic order (sorted by tenant ID via the
 // scan path). This matters for test stability and for debounced reload
 // batching. Direct AddTenant calls preserve insertion order; it's the
-// scanner's responsibility (via sortStrings) to make insertions sorted.
+// scanner's responsibility (via sort.Strings) to make insertions sorted.
 func TestInheritanceGraph_DefaultsToTenantsOrder(t *testing.T) {
 	g := NewInheritanceGraph()
 	g.AddTenant("tenant-b", []string{"/root/_defaults.yaml"})

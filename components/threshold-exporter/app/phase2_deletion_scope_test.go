@@ -41,10 +41,6 @@ package main
 // reliant, nothing here proves it. A row is a directory × test-or-not, so a listed user that adds
 // another file importing the package stays green: this lists users, not how
 // much each uses.
-//
-// Until #2905 the table also listed every `.SpacesOnly` call, the option of
-// the vendored yaml.v3 spaces-only patch; the patch and its one caller
-// (pkg/routingpolicy) are deleted, so that list went with them.
 
 import (
 	"bufio"

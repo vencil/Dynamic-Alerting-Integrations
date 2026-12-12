@@ -31,7 +31,7 @@ package main
 //     conf.d/ layouts keep their existing semantics untouched.
 //   - When hierarchicalMode == true, diffAndReload owns the reload pipeline
 //     end-to-end: ONE scan → diff → per-tenant merged_hash → atomic swap of
-//     mergedHashes + inheritanceGraph, then commitFlatFrom on the SAME scan
+//     hierarchy.mergedHashes + hierarchy.graph, then commitFlatFrom on the SAME scan
 //     for the ThresholdConfig view consumed by the collector (#1568: a
 //     reload tick walks the tree once).
 //
@@ -79,7 +79,7 @@ const (
 //     m.debounce.window elapsed.
 //   - Subsequent calls within the window: reset the timer — the reload
 //     slides forward, keeping the total batch bounded by the slowest caller.
-//   - debounceWindow == 0: synchronous fallback. Calls diffAndReload
+//   - m.debounce.window == 0: synchronous fallback. Calls diffAndReload
 //     inline, for call-sites that explicitly opt out (e.g. first-load
 //     bootstrap).
 //
