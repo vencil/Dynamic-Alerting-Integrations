@@ -144,11 +144,8 @@ scripts/tools/ops/onboard_platform.py function generate_tenant_routing_yamls
 scripts/tools/ops/onboard_platform.py function parse_scrape_configs
 scripts/tools/ops/onboard_platform.py function scan_rule_files
 scripts/tools/ops/state_reconcile.py function read_state
-# Kept, owner to decide: environment_failure_text is the #4640 review's
-# read/write wording that cutover_tenant does not call (it indexes
-# ENVIRONMENT_FAILURE_TEXT directly); confd_encode is the only Python client
-# of `da-guard confd-encode`, and its tests pin that subcommand's answer.
-scripts/tools/_lib_kubectl.py function environment_failure_text
+# Kept (owner, 2026-12-12): confd_encode is the only Python client of
+# `da-guard confd-encode`, and its tests pin that subcommand's answer.
 scripts/tools/_lib_parse_tree.py function confd_encode
 
 [unused] nothing calls or reads it, tests included (a test may name it in a docstring or a scan, never use it)
