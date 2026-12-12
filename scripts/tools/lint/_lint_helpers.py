@@ -395,22 +395,6 @@ def parse_build_sh_tool_paths(path: Path) -> Set[str]:
     return _parse_build_sh_array(path, "TOOL_FILES")
 
 
-def parse_build_sh_repo_data_files(path: Path) -> Set[str]:
-    """Parse the ``REPO_DATA_FILES`` array from a build.sh at *path*
-    (repo-root-relative; an older build.sh, see :func:`parse_build_sh_tools`).
-
-    ``TOOL_FILES`` entries resolve against ``scripts/tools``; this second array
-    carries the files a shipped tool reads from elsewhere in the repo tree and
-    which therefore need copying into the flat image by their own loop (#1494).
-    Returned paths are PROJECT_ROOT-relative as written, e.g.
-    ``k8s/03-monitoring/configmap-rules-platform.yaml``.
-
-    An absent array is not an error — it yields the empty set, so callers that
-    only care about ``TOOL_FILES`` keep working against an older build.sh.
-    """
-    return _parse_build_sh_array(path, "REPO_DATA_FILES")
-
-
 _BASH_COMMENT_RE = re.compile(r"(?:^|\s)#.*$")
 
 
