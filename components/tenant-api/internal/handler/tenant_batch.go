@@ -156,7 +156,7 @@ type BatchResponse struct {
 // @Accept      json
 // @Produce     json
 // @Param       body body     BatchRequest true "Batch operations"
-// @Param       async query   string       false "Enable async mode; any other value is a 400" Enums(true, false)
+// @Param       async query   string       false "Enable async mode: true or false; empty runs synchronously; any other value is a 400" Enums(true, false)
 // @Success     200  {object} BatchResponse
 // @Success     202  {object} map[string]interface{}
 // @Failure     400  {object} ErrorResponse

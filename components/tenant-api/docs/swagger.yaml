@@ -2423,7 +2423,8 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/internal_handler.GroupBatchRequest'
-      - description: Enable async mode; any other value is a 400
+      - description: 'Enable async mode: true or false; empty runs synchronously;
+          any other value is a 400'
         enum:
         - "true"
         - "false"
@@ -3624,7 +3625,8 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/internal_handler.BatchRequest'
-      - description: Enable async mode; any other value is a 400
+      - description: 'Enable async mode: true or false; empty runs synchronously;
+          any other value is a 400'
         enum:
         - "true"
         - "false"

@@ -741,7 +741,7 @@ const docTemplate = `{
                             "false"
                         ],
                         "type": "string",
-                        "description": "Enable async mode; any other value is a 400",
+                        "description": "Enable async mode: true or false; empty runs synchronously; any other value is a 400",
                         "name": "async",
                         "in": "query"
                     }
@@ -970,7 +970,7 @@ const docTemplate = `{
                             "false"
                         ],
                         "type": "string",
-                        "description": "Enable async mode; any other value is a 400",
+                        "description": "Enable async mode: true or false; empty runs synchronously; any other value is a 400",
                         "name": "async",
                         "in": "query"
                     }

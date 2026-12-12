@@ -86,7 +86,7 @@ type GroupBatchResponse struct {
 // @Produce     json
 // @Param       id    path     string            true "Group ID"
 // @Param       body  body     GroupBatchRequest true "Patch to apply"
-// @Param       async query   string            false "Enable async mode; any other value is a 400" Enums(true, false)
+// @Param       async query   string            false "Enable async mode: true or false; empty runs synchronously; any other value is a 400" Enums(true, false)
 // @Success     200   {object} GroupBatchResponse
 // @Success     202   {object} map[string]interface{}
 // @Failure     400   {object} ErrorResponse
