@@ -1,0 +1,2 @@
+# camelCase names that comments may use although this module does not declare them.
+# One name per line; text after # is a note.
