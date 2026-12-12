@@ -1,12 +1,12 @@
 package main
 
 // ============================================================
-// Subtree-only defaults the collector cannot deliver (#1521 → #1957 → #1976)
+// Subtree-only defaults the collector cannot deliver
 // ============================================================
 //
 // WHAT THIS FILE REPORTS
 //
-// conf.d/ feeds two planes from ONE walk and, since #1957, ONE decode:
+// conf.d/ feeds two planes from ONE walk and ONE decode:
 //
 //	scanDirTreeAt → commitFlatFrom → mergePartialConfigs → m.config
 //	            → GetConfig() → ThresholdCollector → /metrics
@@ -16,14 +16,15 @@ package main
 // GET /api/v1/tenants/{id}/effective — pkg/config.ResolveEffective — which
 // reads the same conf.d tree from disk on each request.)
 //
-// So the same file gets the same tenant verdict on both planes — on every
-// reload path since #1980, which removed the incremental tenant-only reload's
-// "keep a now-broken file's last good tenants". What this audit reports is one KEY shape: a key that exists ONLY in a subtree `_defaults.yaml`.
+// So the same file gets the same tenant verdict on both planes, on every
+// reload path: a now-broken file's tenants are dropped, never kept from the
+// last good scan. What this audit reports is one KEY shape: a key that
+// exists ONLY in a subtree `_defaults.yaml`.
 // /effective resolves the tenant's inheritance chain and reports the value;
 // the collector cannot emit it, because it iterates the ROOT defaults and the
 // declared surface (`optional_overrides:`), and a nested `_` file feeds
 // neither (applySubtreeDefaults refuses to widen either global list — see
-// pkg/config/subtree_defaults.go for the four defects that caused). Such a tenant
+// pkg/config/subtree_defaults.go for why). Such a tenant
 // shows a threshold on /effective that never becomes a series, so the alert
 // can never fire. That set — tenantID → undeliverable keys, the manager's
 // `unreachableInherited` — is what this file publishes, as the gauge

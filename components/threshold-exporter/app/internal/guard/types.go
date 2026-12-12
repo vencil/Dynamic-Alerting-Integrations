@@ -1,125 +1,37 @@
-// Package guard is the v2.8.0 Phase .c C-12 Dangling Defaults
-// Guard. It answers "if I merge this `_defaults.yaml` change, will
-// any tenant under it become invalid or carry redundant overrides?"
-// before the change reaches the WatchLoop.
+// Package guard is the Dangling Defaults Guard. It answers "if I merge
+// this `_defaults.yaml` change, will any tenant under it become invalid or
+// carry redundant overrides?" before the change reaches the WatchLoop.
 //
 // The guard exists to defend the conf.d contract (ADR-018): shared
-// structure lives in directory-level `_defaults.yaml` files. That move only stays safe if subsequent
-// edits to those defaults can't (a) silently break tenants by
-// removing fields they rely on, (b) leave tenants with overrides
-// that are exact duplicates of the new defaults — a smell that
-// accumulates into the pre-existing-orphan problem flagged in
-// risk #16. The guard is the automation that flags both.
+// structure lives in directory-level `_defaults.yaml` files. That move only
+// stays safe if subsequent edits to those defaults can't (a) silently break
+// tenants by removing fields they rely on, or (b) leave tenants with
+// overrides that are exact duplicates of the new defaults. The guard is the
+// automation that flags both.
 //
-// Triggers (planning §C-12):
-//   - GitHub Actions `on: pull_request` against any
-//     `**/_defaults.yaml` change.
-//   - Customer-side pre-commit hook (the same Go code packaged in
-//     a CLI subcommand by C-11 Migration Toolkit).
+// Callers: CI on any `**/_defaults.yaml` change, and the customer-side
+// pre-commit hook (the same Go code behind a CLI subcommand).
 //
-// Pure library — operates on already-merged effective configs
-// supplied by the caller, never touches disk; the one YAML decode is
-// of the root defaults carrier's bytes, also supplied by the caller
-// (check 5). Checks shipped:
+// Pure library — operates on already-merged effective configs supplied by
+// the caller, never touches disk; the one YAML decode is of the root
+// defaults carrier's bytes, also supplied by the caller (rootdefaults.go).
 //
-//  1. Schema validation (Severity=error, PR-1)
-//     For every tenant under the affected scope: required fields
-//     must be present and non-nil after merge. Missing fields
-//     block merge.
+// The checks, and the order they run in, are the check* calls in
+// CheckDefaultsImpact (run.go); each check's doc comment, in its own file,
+// states what it flags and at which severity, and every finding's Kind is
+// declared in package findingkind. This header deliberately does not list
+// them: a second list here is one more place to forget when a check is
+// added. Where a check reads a set the exporter's own build computed
+// (CheckInput.UndeliverableInherited, SubtreeReservedKeys, ValuesNotServed,
+// …), it reports that set and does not re-derive it.
 //
-//  2. Redundant override (Severity=warn, PR-1)
-//     Per planning §C-12 Claude补. When a tenant.yaml field has
-//     the same value as the new _defaults.yaml at the same
-//     dotted path, the override carries no information — it just
-//     duplicates the inherited value. Warning only; the
-//     duplication is harmless at runtime.
+// Routing and domain policy are not judged here: the route generator
+// (`da-tools generate-routes --config-dir <dir> --validate --strict`) is
+// their one judge, and the CLI names a tree that holds them as undetermined
+// (cmd/da-guard/undetermined.go, exit 4) (ADR-036 §7).
 //
-//  3. Routing schema guardrails — deleted (ADR-036 §7 step 3).
-//     The route generator
-//     (`da-tools generate-routes --config-dir <dir> --validate --strict`)
-//     is the one judge of routing and domain policy; the CLI names a tree
-//     that holds them as undetermined (cmd/da-guard/undetermined.go, exit 4).
-//     The number is kept so the check numbers below stay as cited.
-//
-//  4. Cardinality guard (PR-3; see cardinality.go)
-//     Compares the user_threshold rows the exporter's resolver
-//     produces for each tenant (busiest minute of the day, before
-//     the cut; CheckInput.PredictedRowCounts) with the
-//     configured per-tenant ceiling; intent is to catch "this
-//     defaults change blows past the runtime truncation threshold"
-//     before it lands. Two tiers: SeverityWarn at WarnRatio×Limit
-//     (80% by default), SeverityError above Limit.
-//
-//  5. Defaults wrapper (#2386; see rootdefaults.go), both errors:
-//     the conf.d root `_defaults.yaml` with no `defaults:` mapping
-//     (its top-level thresholds are not served on /metrics, while the
-//     merged effective configs show them), and a `_defaults.yaml` at
-//     any level whose `defaults:` mapping leaves top-level keys out of
-//     the defaults merge.
-//
-//  6. Root `_critical` keys (#4173; see rootdefaults.go), warn: a
-//     `<metric>_critical` key under the conf.d root `defaults:` is every
-//     tenant's critical default, served only over a valued base; one whose
-//     base has no value at the root or from the built-in layer serves
-//     nothing. Over a valued base it is a fallback like any root threshold,
-//     and check 2 judges a tenant's key against it.
-//
-//  7. Undeliverable subtree defaults (#1976; see subtree.go), error:
-//     a tenant inherits a threshold key only a subtree `_defaults.yaml`
-//     names, which the exporter serves no series for. The set is the
-//     exporter's build's own (CheckInput.UndeliverableInherited), filtered
-//     by pkg/config's undeliverableThresholds, not re-derived here.
-//
-//  8. Reserved keys in subtree defaults (#2388, #3341; see
-//     subtree_reserved.go), error: a subtree `_defaults.yaml` in a tenant's
-//     chain carries a reserved key (`_state_*`, `_silent_mode`, …) in its
-//     defaults, which the exporter does not apply. The set is read off the
-//     exporter's build's chain (CheckInput.SubtreeReservedKeys).
-//
-//  9. Root defaults written as null (#2518; see rootnull.go), warn: the
-//     tenant's config sets a threshold the conf.d root `_defaults.yaml`
-//     writes as null, which declares nothing, so the exporter serves no
-//     series for it. The set is the build's (CheckInput.RootNullUndeclared).
-//
-//  10. Nulls inside a schedule with override windows (#2708; see
-//     schedule_null.go), error: a window's `value: null`, or a null
-//     `default:` beside windows. The set is pkg/config's
-//     (CheckInput.ScheduleNulls).
-//
-//  11. Values /metrics does not serve as written (#2065; see
-//     value_not_served.go), error: a tenant value that is not a number the
-//     exporter reads, a schedule window it does not accept, or a subtree
-//     defaults value it refuses. The set is the effective config's
-//     NotServed (CheckInput.ValuesNotServed), the table `da-guard
-//     effective` prints as not_served; and a `_custom_alerts` entry the
-//     exporter rejects for its `threshold:` (#3209,
-//     CheckInput.CustomAlertsRefused).
-//
-//  12. Custom alerts serving one series twice (#2031; see
-//     custom_alert_duplicate.go), error: a `_custom_alerts` entry the
-//     exporter drops because an earlier entry already serves its series. The
-//     set is the exporter's own (CheckInput.CustomAlertDuplicates).
-//
-//  13. Custom alerts the exporter rejects for a field other than
-//     `threshold:` (#3235; see custom_alert_rejected.go), error. Which
-//     finding a custom alert that is not served is — this one,
-//     value_not_served or custom_alert_duplicate_series — is
-//     CustomAlertFindingKind (CheckInput.CustomAlertsRejected).
-//
-//  14. A tree whose /metrics cannot be gathered (#2031; see
-//     metrics_not_gatherable.go), error: some series is produced twice, so
-//     the exporter's scrape fails as a whole (CheckInput.MetricsNotGatherable),
-//     over the whole tree.
-//
-// Future PRs in the C-12 family:
-//   - PR-4: CLI subcommand `da-tools guard defaults-impact` plus
-//     YAML parsing convenience layer that runs the actual merge
-//     before invoking this library.
-//   - PR-5: GitHub Actions wrapper that posts the rendered Markdown
-//     report as a PR comment.
-//
-// A programmatic caller merges defaults + tenant overrides itself,
-// then hands the merged maps to CheckDefaultsImpact.
+// A programmatic caller merges defaults + tenant overrides itself, then
+// hands the merged maps to CheckDefaultsImpact.
 package guard
 
 import (
@@ -127,8 +39,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// Severity classifies a Finding. Two tiers in PR-1; PR-2/3 may add
-// "info" for the routing/cardinality layers if useful.
+// Severity classifies a Finding.
 type Severity string
 
 const (
@@ -137,8 +48,7 @@ const (
 	SeverityError Severity = "error"
 
 	// SeverityWarn — surfaces in the report but doesn't block.
-	// Used for redundant-override hints and (future) cosmetic
-	// drift signals.
+	// Used for hints such as redundant overrides.
 	SeverityWarn Severity = "warn"
 )
 
@@ -151,7 +61,7 @@ type Finding struct {
 
 	// TenantID identifies which tenant the finding applies to.
 	// Empty for findings that span the whole defaults change rather
-	// than any one tenant (none in PR-1; PR-2/3 may emit some).
+	// than any one tenant (a platform file's finding).
 	TenantID string `json:"tenant_id,omitempty"`
 
 	// Field is a dotted-path pointer into the merged config map,
@@ -208,10 +118,9 @@ type GuardSummary struct {
 }
 
 // CheckInput is the contract between the caller and the guard.
-// PR-1 deliberately operates on already-merged maps so the guard
-// package has zero dependency on YAML parsing or the main
-// package's merge engine. The CLI / GitHub Actions wrapper (PR-4 /
-// PR-5) is where YAML → map[string]any conversion lives.
+// It deliberately carries already-merged maps so the guard package has
+// zero dependency on YAML parsing or the main package's merge engine; the
+// CLI (cmd/da-guard) is where YAML → map[string]any conversion lives.
 type CheckInput struct {
 	// EffectiveConfigs maps tenant ID → the post-merge effective
 	// config (i.e. new defaults deepMerged with the tenant's
@@ -240,15 +149,15 @@ type CheckInput struct {
 
 	// NewDefaultsByTenant maps tenant ID → the merged defaults map
 	// that THAT tenant inherits before its own override is applied.
-	// PR-5 extension: the C-12 PR-4 CLI populates this
-	// from `pkg/config.EffectiveConfig.MergedDefaults` so the
+	// The CLI populates this from
+	// `pkg/config.EffectiveConfig.MergedDefaults` so the
 	// redundant-override check correctly compares each tenant's
 	// override against ITS chain of cascading defaults rather
 	// than a single global defaults map.
 	//
 	// Resolution rule per tenant: NewDefaultsByTenant[id] wins when
-	// present; otherwise fall back to NewDefaults (preserves the
-	// PR-1 single-map API for callers that haven't migrated).
+	// present; otherwise fall back to NewDefaults (the single-map
+	// form).
 	// Tenants absent from both have the redundant-override check
 	// skipped silently — no finding emitted.
 	NewDefaultsByTenant map[string]map[string]any `json:"new_defaults_by_tenant,omitempty"`
@@ -258,11 +167,8 @@ type CheckInput struct {
 	// config. Empty/nil disables the schema check. A path under a
 	// routing key is the CLI's caller error (exit 2, ADR-036 §9): the
 	// route generator judges routing, and the effective config is not
-	// what it renders.
-	//
-	// PR-1 keeps this caller-supplied (no built-in schema). A future
-	// PR may add an optional `internal/schema/required.yaml` loader
-	// once the v2.8.0 mandatory-fields list lands.
+	// what it renders. The list is caller-supplied; the guard has no
+	// built-in schema.
 	RequiredFields []string `json:"required_fields,omitempty"`
 
 	// CardinalityLimit is the per-tenant ceiling the cardinality

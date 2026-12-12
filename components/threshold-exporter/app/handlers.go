@@ -11,7 +11,7 @@ package main
 //   - configViewHandler(*ConfigManager) — closure, captures the manager
 //
 // Keeping these in their own file isolates the transport layer from
-// boot wiring (main.go) and config logic (config.go / config_resolve.go).
+// boot wiring (main.go) and config logic (config*.go).
 
 import (
 	"fmt"

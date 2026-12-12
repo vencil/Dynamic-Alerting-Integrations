@@ -2,13 +2,11 @@ package parser
 
 // VictoriaMetrics-only function allowlist.
 //
-// PR-1 hard-coded the allowlist in this Go file. PR-2 promotes the
-// list to an external `vm_only_functions.yaml` (embedded at build
-// time) so that:
+// The list lives in `vm_only_functions.yaml` (embedded at build time),
+// not in Go source, so that:
 //
-//   1. Updating the allowlist no longer requires touching Go source —
-//      a YAML edit + freshness CI gate is enough.
-//   2. The freshness gate (test_vm_only_functions_freshness.go) reads
+//   1. Updating the allowlist is a YAML edit + the freshness CI gate.
+//   2. The freshness gate (vm_only_functions_freshness_test.go) reads
 //      the same YAML and diffs it against the metricsql release in
 //      go.mod, failing CI when an upstream version-bump introduces
 //      new function names that haven't been triaged here.
