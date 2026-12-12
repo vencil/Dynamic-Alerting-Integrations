@@ -120,25 +120,13 @@ func (m *ConfigManager) triggerDebouncedReload(reason string) {
 		m.debounce.mu.Unlock()
 		return
 	}
-	// Subsequent event — reset. Stop() returns false if the timer has already
-	// fired or been stopped; in the "fired" case the AfterFunc callback is
-	// already running (or done) and we should not re-arm from this
-	// goroutine — the callback's own code path handles that. Stop() racing
-	// with fire is cheap to absorb: we simply let the fired callback swap
-	// the pointer to nil and start fresh on the next call.
+	// Subsequent event: slide the window. Stop() returning false means the
+	// timer has fired and its fireDebounced is waiting on debounce.mu (a
+	// completed fire would have cleared m.debounce.timer). That fire will
+	// take the reason appended above, so the spent timer must not be
+	// re-armed: a Reset on it would schedule a second, empty fire.
 	if m.debounce.timer.Stop() {
-		// Successfully cancelled before fire → safe to re-arm in place.
 		m.debounce.timer.Reset(m.debounce.window)
-	} else {
-		// Already firing; fireDebounced will observe the newly-appended
-		// reason on the next pass since we hold the mutex and it acquires
-		// the same one. If Stop() returned false AND the timer was already
-		// nil'd by a completed fire, arm a fresh one.
-		if m.debounce.timer == nil {
-			m.debounce.timer = m.clock.AfterFunc(m.debounce.window, m.fireDebounced)
-		} else {
-			m.debounce.timer.Reset(m.debounce.window)
-		}
 	}
 	m.debounce.mu.Unlock()
 }

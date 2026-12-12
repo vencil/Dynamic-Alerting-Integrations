@@ -750,3 +750,53 @@ func TestDebounceWindow_ServedAndCommittedStateLagDiskUntilFire(t *testing.T) {
 		t.Errorf("after fire: committed merged_hash = %s, want the disk's %s", after.MergedHash, disk.MergedHash)
 	}
 }
+
+// TestTriggerDebouncedReload_TriggerAfterFireDoesNotRearm pins the window
+// where the debounce timer has already fired but its callback has not yet
+// taken debounce.mu: a trigger landing there must hand its reason to that
+// pending fire, not re-arm the spent timer. A re-armed timer fires a second
+// time with an empty batch — one extra reload per race.
+func TestTriggerDebouncedReload_TriggerAfterFireDoesNotRearm(t *testing.T) {
+	dir := t.TempDir()
+	writeHierarchicalFixture(t, dir, "90")
+
+	const window = 60 * time.Second
+	m := NewConfigManagerWithDebounce(dir, window)
+	defer m.Close()
+	fc := clockwork.NewFakeClock()
+	m.SetClock(fc)
+	m.SetLogger(log.New(io.Discard, "", 0))
+	if err := m.Load(); err != nil {
+		t.Fatalf("initial Load: %v", err)
+	}
+
+	// Arm the window by hand with a callback that parks before fireDebounced:
+	// this is the state "timer fired, callback waiting on debounce.mu".
+	gate := make(chan struct{})
+	var calls sync.WaitGroup
+	calls.Add(1)
+	m.debounce.mu.Lock()
+	m.debounce.pendingReasons = append(m.debounce.pendingReasons, ReloadReasonSource)
+	spent := fc.AfterFunc(window, func() {
+		defer calls.Done()
+		<-gate
+		m.fireDebounced()
+	})
+	m.debounce.timer = spent
+	m.debounce.mu.Unlock()
+	fc.Advance(window)
+
+	m.triggerDebouncedReload(ReloadReasonDefaults)
+
+	if spent.Stop() {
+		t.Errorf("a trigger after the timer fired re-armed the spent timer; it would fire a second, empty batch")
+	}
+	close(gate)
+	calls.Wait()
+	if got := m.DebounceFiredCount(); got != 1 {
+		t.Errorf("fired = %d, want 1", got)
+	}
+	if got := m.PendingDebounceReasons(); len(got) != 0 {
+		t.Errorf("reasons left behind after the fire: %v; the pending fire must consume the late trigger's reason", got)
+	}
+}
