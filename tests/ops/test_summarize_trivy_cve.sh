@@ -153,4 +153,79 @@ TRIVY_WAIVER_REGISTER=regq.yaml bash "$SCRIPT" imgA >/dev/null
 grep -q 'earliest expiry 2027-03-01' frag-imgA.txt || fail "case12 quoted date not read"
 echo "ok: case12 (expired split out, quoted date read)"
 
+# --- Case 13: a scan directory (#4657) — every platform's report is read; a CVE
+#     counts once, with the platforms it was found on; the register is scan.json's ---
+mkdir -p scanD
+cat > scanD/linux-amd64.json <<'JSON'
+{"Results": [{"Target": "d", "Vulnerabilities": [
+  {"Severity": "HIGH", "VulnerabilityID": "CVE-2026-1111", "PkgName": "libfoo", "InstalledVersion": "1.0", "FixedVersion": "1.1"},
+  {"Severity": "HIGH", "VulnerabilityID": "CVE-2026-3333", "PkgName": "libamd", "InstalledVersion": "1.0", "FixedVersion": "1.1"}]}]}
+JSON
+cat > scanD/linux-arm64.json <<'JSON'
+{"Results": [{"Target": "d", "Vulnerabilities": [
+  {"Severity": "HIGH", "VulnerabilityID": "CVE-2026-1111", "PkgName": "libfoo", "InstalledVersion": "1.0", "FixedVersion": "1.1"},
+  {"Severity": "CRITICAL", "VulnerabilityID": "CVE-2026-4444", "PkgName": "libarm", "InstalledVersion": "1.0", "FixedVersion": "1.1"}]}]}
+JSON
+cat > scanD/scan.json <<'JSON'
+{"ref": "r:v1", "index": "sha256:i", "register": "regq.yaml", "platforms": [
+  {"platform": "linux/amd64", "digest": "sha256:a", "report": "linux-amd64.json"},
+  {"platform": "linux/arm64/v8", "digest": "sha256:b", "report": "linux-arm64.json"}]}
+JSON
+WAIVER_TODAY=2026-12-11 bash "$SCRIPT" imgD scanD >/dev/null
+[ "$(head -n1 frag-imgD.txt)" = "$(printf 'imgD\t3')" ] || fail "case13 expected 3 unique CVEs, got '$(head -n1 frag-imgD.txt)'"
+grep -qF '| HIGH | CVE-2026-1111 | libfoo 1.0 → 1.1 | all |' frag-imgD.txt || fail "case13 shared CVE not 'all'"
+grep -qF '| HIGH | CVE-2026-3333 | libamd 1.0 → 1.1 | linux/amd64 |' frag-imgD.txt || fail "case13 amd64-only CVE"
+grep -qF '| CRITICAL | CVE-2026-4444 | libarm 1.0 → 1.1 | linux/arm64/v8 |' frag-imgD.txt || fail "case13 arm64-only CVE"
+grep -qF '(scanned linux/amd64, linux/arm64/v8)' frag-imgD.txt || fail "case13 platforms not named"
+grep -q 'waived by `regq.yaml`' frag-imgD.txt || fail "case13 register from scan.json not reported"
+echo "ok: case13 (scan dir: per-platform union, register from scan.json)"
+
+# --- Case 14: a scan directory without scan.json (the scan did not finish) → abort ---
+mkdir -p scanE && cp scanD/linux-*.json scanE/
+if bash "$SCRIPT" imgE scanE >/dev/null 2>&1; then fail "case14 no scan.json should abort"; fi
+echo "ok: case14 (no scan.json → abort)"
+
+# --- Case 15: a platform report scan.json names is missing → abort ---
+mkdir -p scanG && cp scanD/scan.json scanD/linux-amd64.json scanG/
+if bash "$SCRIPT" imgG scanG >/dev/null 2>&1; then fail "case15 missing platform report should abort"; fi
+echo "ok: case15 (missing platform report → abort)"
+
+# --- Case 16: TRIVY_WAIVER_REGISTER beside a scan directory → abort (two sources) ---
+if TRIVY_WAIVER_REGISTER=regq.yaml bash "$SCRIPT" imgD scanD >/dev/null 2>&1; then
+  fail "case16 env register with a scan dir should abort"
+fi
+echo "ok: case16 (env register + scan dir → abort)"
+
+# --- Case 17: no inventory on every platform → no-inventory line; on one only → abort ---
+mkdir -p scanH
+cp trivy-imgF.json scanH/linux-amd64.json; cp trivy-imgF.json scanH/linux-arm64.json
+jq '.register = null' scanD/scan.json > scanH/scan.json
+TRIVY_ALLOW_NO_INVENTORY=true bash "$SCRIPT" imgH scanH >/dev/null
+grep -q 'no package inventory' frag-imgH.txt || fail "case17 missing no-inventory line"
+cp scanD/linux-arm64.json scanH/linux-arm64.json
+if TRIVY_ALLOW_NO_INVENTORY=true bash "$SCRIPT" imgH scanH >/dev/null 2>&1; then
+  fail "case17 platforms disagreeing on inventory should abort"
+fi
+echo "ok: case17 (no inventory: all platforms or abort)"
+
+# --- Case 18: a CVE whose severity differs across platforms → reported at the highest ---
+mkdir -p scanJ
+jq '.Results[0].Vulnerabilities[0].Severity = "CRITICAL"' scanD/linux-arm64.json > scanJ/linux-arm64.json
+cp scanD/linux-amd64.json scanD/scan.json scanJ/
+WAIVER_TODAY=2026-12-11 bash "$SCRIPT" imgJ scanJ >/dev/null
+grep -qF '| CRITICAL | CVE-2026-1111 | libfoo 1.0 → 1.1 | all |' frag-imgJ.txt || fail "case18 severity not the highest across platforms"
+echo "ok: case18 (severity across platforms: the highest)"
+
+# --- Case 19: findings larger than one argv argument (128 KiB) are still summarised ---
+mkdir -p scanK
+jq -n '{Results: [{Target: "k", Vulnerabilities: [range(0; 3000) | {Severity: "HIGH",
+  VulnerabilityID: "CVE-2026-\(10000 + .)", PkgName: "libbig\(.)", InstalledVersion: "1.0", FixedVersion: "1.1"}]}]}' \
+  > scanK/linux-amd64.json
+cp scanK/linux-amd64.json scanK/linux-arm64.json
+jq '.register = null' scanD/scan.json > scanK/scan.json
+[ "$(stat -c %s scanK/linux-amd64.json)" -gt 131072 ] || fail "case19 fixture is not larger than one argv argument"
+bash "$SCRIPT" imgK scanK >/dev/null || fail "case19 large report aborted the summary"
+[ "$(head -n1 frag-imgK.txt)" = "$(printf 'imgK\t3000')" ] || fail "case19 expected 3000 CVEs, got '$(head -n1 frag-imgK.txt)'"
+echo "ok: case19 (findings beyond the argv limit)"
+
 echo "PASS: all summarize_trivy_cve.sh cases"
