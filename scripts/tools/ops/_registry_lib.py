@@ -819,6 +819,8 @@ _RULE_PACKS_MODULE_HEADER = (
     "readers build in with a platform value (`arming: default`, the same derivation\n"
     "as builtin_defaults_gen.go, #3832), and EXPECTED_EXPORTER_KINDS: the packs with\n"
     "`presence:`, the kinds a tenant may name in `_expected_exporters` (#4097).\n"
+    "SHIPS_WITH: the packs' files, which the da-tools image carries beside this\n"
+    "module (scripts/tools/lint/_shipped_set.py reads it).\n"
     "Edit the registry, then run\n"
     "  python3 scripts/tools/lint/check_threshold_registry.py --regen\n"
     "`--ci` (pre-commit, CI) fails while this file is stale.\n"
@@ -895,9 +897,15 @@ def render_rule_packs_module(doc: dict) -> str:
                           sort_dicts=False)
     builtin = ", ".join(repr(k) for k in sorted(builtin_defaults(doc)))
     kinds = ", ".join(repr(k) for k in expected_exporter_kinds(doc))
+    # The image's copy of each threshold pack (#4481, #1494): the one roster
+    # of them is the registry, so the packaging reads it from here.
+    pack_files = "".join(f"    {f!r},\n" for f in sorted(
+        {meta["rule_pack_file"] for meta in (doc.get("packs") or {}).values()
+         if meta.get("rule_pack_file")}))
     return (_RULE_PACKS_MODULE_HEADER + "\nTHRESHOLD_PACKS = " + body + "\n"
             + "\nBUILTIN_DEFAULT_KEYS = frozenset({" + builtin + "})\n"
-            + "\nEXPECTED_EXPORTER_KINDS = (" + kinds + (",)\n" if kinds else ")\n"))
+            + "\nEXPECTED_EXPORTER_KINDS = (" + kinds + (",)\n" if kinds else ")\n")
+            + "\nSHIPS_WITH = (\n" + pack_files + ")\n")
 
 
 def packaged_registry_doc() -> dict:

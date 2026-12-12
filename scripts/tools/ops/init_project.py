@@ -38,6 +38,7 @@ _THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 from _lib_python import output_dir_type  # noqa: E402
@@ -166,7 +167,7 @@ _HELP = {
 }
 
 def _h(key: str) -> str:
-    return _HELP[key].get(_init_lang.CLI_LANG, _HELP[key]['en'])
+    return lookup(_HELP, key, _init_lang.CLI_LANG)
 
 
 # ============================================================

@@ -137,6 +137,8 @@ COPY scripts/tools/_lib_tenant_values.py        ./core/_lib_tenant_values.py
 COPY scripts/tools/_lib_parse_cache.py          ./core/_lib_parse_cache.py
 COPY scripts/tools/_lib_parse_tree.py           ./core/_lib_parse_tree.py
 COPY scripts/tools/_lib_godispatch.py           ./core/_lib_godispatch.py
+# W3a-2: _lib_godispatch → _lib_i18n (detect_cli_lang, a leaf module).
+COPY scripts/tools/_lib_i18n.py                 ./core/_lib_i18n.py
 COPY scripts/tools/_lib_consumer_read.py        ./core/_lib_consumer_read.py
 # #3862: the three readers above record "this program did not run" there.
 COPY scripts/tools/_lib_tool_fault.py           ./core/_lib_tool_fault.py

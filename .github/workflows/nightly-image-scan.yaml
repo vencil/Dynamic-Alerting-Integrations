@@ -157,7 +157,9 @@ jobs:
         if: matrix.name == 'da-tools'
         run: |
           mkdir -p components/da-tools/app/tools
-          for b in da-guard da-parser da-crdecode da-read; do
+          # The binaries: components/da-tools/app/go-binaries.txt, the one list.
+          bins="$(sh scripts/ops/da_tools_go_binaries.sh)"
+          for b in $bins; do
             for a in amd64 arm64; do
               touch "components/da-tools/app/$b.$a"
             done

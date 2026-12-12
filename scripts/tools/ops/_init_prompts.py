@@ -15,6 +15,7 @@ for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
         sys.path.insert(0, _p)
 from _lib_exitcodes import CallerError  # noqa: E402
 from _lib_prompt import prompt_line  # noqa: E402
+import _lib_prompt  # noqa: E402  (the choice / multi / text questions)
 import _init_lang  # noqa: E402
 from _init_pins import DA_TOOLS_IMAGE  # noqa: E402
 from _init_confd_content import (  # noqa: E402
@@ -43,24 +44,8 @@ def _ask(prompt: str) -> str:
 
 
 def _prompt_choice(prompt_text: str, choices: list[str], default: str) -> str:
-    """Prompt user to choose from a list."""
-    while True:
-        print(f"\n{prompt_text}")
-        for i, c in enumerate(choices, 1):
-            marker = ' (default)' if c == default else ''
-            print(f"  {i}. {c}{marker}")
-        raw = _ask(f"\n> ").strip()
-        if not raw:
-            return default
-        if raw in choices:
-            return raw
-        try:
-            idx = int(raw)
-            if 1 <= idx <= len(choices):
-                return choices[idx - 1]
-        except ValueError:
-            pass
-        print(f"  Invalid choice. Please enter 1-{len(choices)} or a value from the list.")
+    """Prompt user to choose from a list (`_lib_prompt.prompt_choice`)."""
+    return _lib_prompt.prompt_choice(_ask, prompt_text, choices, default)
 
 
 def _prompt_multi(prompt_text: str, choices: list[str], defaults: Optional[list[str]] = None) -> list[str]:
@@ -87,40 +72,15 @@ def _prompt_multi(prompt_text: str, choices: list[str], defaults: Optional[list[
     else:
         hint = ""
 
-    # An entry that is neither a choice nor its number is named and the
-    # question asked again: it used to be dropped without a word (and an
-    # answer of typos only fell back to the defaults). A choice given twice
-    # is kept once, where it first appears.
-    while True:
-        raw = _ask(f"\nEnter numbers or names, comma-separated{hint}\n> ").strip()
-        if not raw:
-            return list(defaults or [])
-        selected, unknown = [], []
-        for token in (t.strip() for t in raw.split(',')):
-            if not token:
-                continue
-            if token in choices:
-                pick = token
-            elif token.isascii() and token.isdigit() and 1 <= int(token) <= len(choices):
-                pick = choices[int(token) - 1]
-            else:
-                unknown.append(token)
-                continue
-            if pick not in selected:
-                selected.append(pick)
-        if unknown:
-            print(("  無法辨識: " if is_zh else "  Not a choice: ") + ", ".join(unknown)
-                  + ("，請重新輸入。" if is_zh else "; try again."))
-            continue
-        if selected:
-            return selected
+    # `_lib_prompt.prompt_multi`: an entry that is neither a choice nor its
+    # number is named and the question asked again; a repeat is kept once.
+    return _lib_prompt.prompt_multi(_ask, f"\nEnter numbers or names, comma-separated{hint}\n> ",
+                                    choices, defaults, lang='zh' if is_zh else 'en')
 
 
 def _prompt_text(prompt_text: str, default: str = '') -> str:
-    """Prompt for free-text input."""
-    hint = f" [{default}]" if default else ""
-    raw = _ask(f"\n{prompt_text}{hint}\n> ").strip()
-    return raw or default
+    """Prompt for free-text input (`_lib_prompt.prompt_text`)."""
+    return _lib_prompt.prompt_text(_ask, prompt_text, default)
 
 
 def _interactive_flow(ci_choices: list[str], deploy_choices: list[str]) -> dict:

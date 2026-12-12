@@ -55,6 +55,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_prometheus import http_get_json  # noqa: E402  (#3133: the reachability probe; not a query)
@@ -1799,10 +1800,7 @@ def _main():
                                        "(--json prints this JSON document)"),
         help="Write JSON report to file",
     )
-    parser.add_argument(
-        "--json", action="store_true",
-        help="Output JSON only",
-    )
+    add_json_arg(parser, "Output JSON only")
     parser.add_argument(
         "--markdown-output",
         type=operator_file_type(stdout="this tool prints its report there"),

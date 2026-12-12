@@ -744,15 +744,16 @@ def check_pinned_subcommands_against(command_map: Dict[str, str],
     workload, because "can this image run this" has the same answer here:
 
       1. is the subcommand in COMMAND_MAP?  (else `Unknown command`)
-      2. is the script it maps to in build.sh TOOL_FILES?  (else the command
-         dispatches and the container dies on a missing file)
+      2. is the script it maps to in the shipped set (scripts/tools/lint/
+         _shipped_set.py)?  (else the command dispatches and the container
+         dies on a missing file)
 
     ⛔ Asking only (1) is the #1044 shape — registered but never copied into the
     image. It reads as covered while the customer's run fails at a different
     layer. The two are separate findings because the fixes differ: (1) is the
-    doc naming the wrong command, (2) is build.sh not shipping a real one.
+    doc naming the wrong command, (2) is the image not shipping a real one.
 
-    ⛔ An empty COMMAND_MAP or TOOL_FILES is refused rather than reported clean
+    ⛔ An empty COMMAND_MAP or shipped set is refused rather than reported clean
     — an oracle that knows nothing marks every invocation bad or (if inverted)
     every invocation fine, and both are indistinguishable from "no findings" at
     the call site. `capabilities_for_tag` refuses the same way, for the reason.
@@ -760,7 +761,7 @@ def check_pinned_subcommands_against(command_map: Dict[str, str],
     if not command_map or not tool_files:
         raise ValueError(
             "refusing to check documented invocations against an empty "
-            "COMMAND_MAP and/or TOOL_FILES — the capability oracle is the "
+            "COMMAND_MAP and/or shipped set — the capability oracle is the "
             "thing being trusted here, and an empty one silently grades "
             "everything."
         )
@@ -780,9 +781,10 @@ def check_pinned_subcommands_against(command_map: Dict[str, str],
                 "datools-pin-not-shipped", inv.file, inv.line,
                 f"documented `da-tools:{inv.tag}` runs '{inv.subcommand}', "
                 f"which COMMAND_MAP maps to {script} — but that file is NOT in "
-                f"build.sh TOOL_FILES, so it is registered and never copied "
-                f"into the image. The command dispatches and then fails on a "
-                f"missing file. Add {script} to TOOL_FILES, or stop "
+                f"the image's shipped set (scripts/tools/lint/_shipped_set.py), "
+                f"so it is registered and never copied into the image. The "
+                f"command dispatches and then fails on a missing file. Point "
+                f"its COMMANDS row at the script that exists, or stop "
                 f"documenting the command."))
     return issues
 

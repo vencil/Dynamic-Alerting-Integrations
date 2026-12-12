@@ -89,7 +89,7 @@ from _lib_metric_sources import TENANT_EXPORTER_JOB  # noqa: E402  (the scrape j
 import _registry_lib as registry_lib  # noqa: E402
 from _lib_exitcodes import Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[3]
 DRIVERS_DIR = _REPO / "scripts" / "ops" / "exporter_capture"

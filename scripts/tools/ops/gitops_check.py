@@ -31,6 +31,7 @@ from typing import Any, Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from _lib_python import detect_cli_lang  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -184,11 +185,7 @@ def main() -> "Report | None":
         empty=_lib_input.EMPTY_ALLOWED, required=True,
         help=_h("配置目錄路徑", "Config directory path"),
     )
-    local_parser.add_argument(
-        "--json",
-        action="store_true",
-        help=_h("輸出 JSON 格式", "Output JSON format"),
-    )
+    add_json_arg(local_parser, _h("輸出 JSON 格式", "Output JSON format"))
 
     args = parser.parse_args()
 
