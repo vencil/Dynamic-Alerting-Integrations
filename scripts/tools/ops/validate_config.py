@@ -7,64 +7,12 @@ config (including a file in config-dir this tool could not read), exit 2 =
 this run could not be completed for a reason that is not the config's fault
 (a prerequisite tool missing or timed out).
 
-Checks:
-  1. YAML syntax  — Every file in config-dir decodes as UTF-8, parses, and
-                    has a mapping at its top level (#1448: the other two are
-                    as fatal to every consumer as a syntax error, and this is
-                    the only check that opens each file by name, so it is the
-                    only one that can name one. ⚠️ It enumerates via
-                    `iter_config_files`, which yields FILES — a *directory*
-                    named `x.yaml` is invisible to it while the routing
-                    reader does see it, so that one shape is a stderr WARN
-                    and a PASS row here. Tracked separately.)
-  1b. Quoting      — A value in a field the JSON Schema types as a string,
-                    that yaml.v3 (every reader of conf.d, #2906) reads as a
-                    boolean / number / timestamp / null (`channel: 1e3` →
-                    1000.0; `channel: yes` is the string "yes"). parse-tree's
-                    tag and the schema's types decide; no word list (#2164)
-  1c. JSON Schema  — conf.d against tenant-config / platform-defaults /
-                    routing-profiles JSON Schema, by calling
-                    `lint/check_confd_schema.py`'s verdict; a misread scalar
-                    is left to 1b. WARN "not checked" without jsonschema (#2695)
-  3. Routes        — `generate-routes --validate` on the tree (with --policy
-                    and --strict as given): the row is that command's verdict,
-                    the shared key verdict included (`_lib_key_verdict`,
-                    ADR-038: keys no reader reads, #3873)
-  5. Custom rules  — Deny-list linting on rule-packs/ (if --rule-packs provided),
-                    by the lint policy --lint-policy names (#3797)
-  6. Profiles      — Tenant _profile references validation
-  7. Versions      — bump_docs.py --check version consistency (if --version-check)
-  8. Policy-as-Code — Declarative DSL policy evaluation (if _policies in _defaults.yaml or --policy-dsl)
-  9. Tenant uniqueness — one tenant id declared by two files makes the exporter
-                    reject the ENTIRE config dir (`DuplicateTenantError`), so
-                    this one FAIL is about every tenant in the tree (#1577)
-  9b. Tenant file name — a tenant file's name (stem) is the one tenant id it
-                    declares; tenant-api takes the id from the name, the
-                    exporter from `tenants:`, so a mismatch (or a file that
-                    declares several tenants) is a FAIL (#3157)
-  10. Root defaults — `defaults:` in the root _defaults.yaml, as the
-                    exporter decodes it: a mapping or a list as a value makes
-                    the exporter drop every platform threshold, and an empty
-                    value leaves the key undeclared (#1414, #2518); a scalar
-                    it refuses is da-guard's error (row 13); and no `_routing*`
-                    key there — the route generator reads routing only from
-                    top-level `_routing_defaults` (#2291)
-  13. Guard errors — every error finding of da-guard's own check
-                    (`da-guard --format json`, `report.findings` with
-                    `severity: error`), whatever its kind: da-guard is the one
-                    source of the severity (#3387). Its exit 3 (files the load
-                    drops) is a FAIL; its exit 4 (routing / domain policy,
-                    which the `routes` row judges) is not
-  15. Custom alert sources — the custom alerts the compiler builds a rule
-                    for beside the ones the exporter serves a threshold for
-                    (#3042): a rule that never fires, a served threshold no
-                    rule reads. Report only; run only where the compiler is
-                    installed (the repo — the da-tools image ships none)
-  16. Platform defaults — what the tree does with each threshold the
-                    platform ships armed (`arming: default`): served from the
-                    built-in layer, overridden at the root, or opted out
-                    there. An explanation: PASS, WARN only when it cannot
-                    say (#3832)
+Checks: one report row each, in the order of `CHECKS` (the check registry,
+under "Check registry" below). Each entry names the check, the
+`check_<name>` function that judges it and what that function is handed,
+whether this run asks for it, and its suggested action. The report, the
+--json document, the summary counts and the exit code are built from the
+rows, so a new check is its function plus its entry there.
 
 Hierarchical trees: a row may get its input from a reader that is FLAT — it
 reads only the top level of --config-dir — while threshold-exporter reads the
@@ -109,6 +57,7 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -116,7 +65,9 @@ import os
 import sys
 import tempfile
 import traceback
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 # Add script dir to path for lib imports
 _THIS_DIR = Path(__file__).resolve().parent
@@ -409,7 +360,7 @@ def _make_result(
     invented filenames out of its own sentences. Structure computed upstream
     does not get re-guessed from a string downstream.
 
-    #1448: ``hint`` replaces the generic ``_CHECK_HINTS`` line for this run
+    #1448: ``hint`` replaces the generic `CHECKS` hint line for this run
     when the check knows the generic advice would be wrong.
     """
     return {"check": name, "status": status, "details": details or [],
@@ -883,7 +834,7 @@ def _with_key_hint(row: dict[str, object], hint: str | None,
         row["hint"] = key_hint
         row["hint_docs"] = "docs/cli-reference.md#validate-config"
     else:
-        row["hint"] = f"{hint or _CHECK_HINTS['routes'][0]} {key_hint}"
+        row["hint"] = f"{hint or _check_hint('routes')[0]} {key_hint}"
     return row
 
 
@@ -1754,7 +1705,7 @@ def check_tenant_uniqueness(config_dir: str) -> dict[str, object]:
         return _make_result("tenant_uniqueness", FAIL, details)
 
     if unreadable:
-        # ⛔ Its own hint, not the check-level one. `_CHECK_HINTS` is keyed by
+        # ⛔ Its own hint, not the check-level one. The check's hint is keyed by
         # check NAME, so the FAIL advice ("decide which single file owns each
         # tenant listed above") also printed under this row — where nothing is
         # listed above, because this row just said there is no duplicate.
@@ -2650,7 +2601,7 @@ def _docs_url(rel_path: str) -> str:
     this report is a customer whose repository holds ``conf.d/`` and the
     files ``da-tools init`` wrote — there is no ``docs/`` tree there, so the
     pointer named a file they cannot open. Deriving the URL keeps
-    ``_CHECK_HINTS`` greppable as repo paths while what gets *printed* is
+    the hints in ``CHECKS`` greppable as repo paths while what gets *printed* is
     reachable from outside this repository.
 
     ``mkdocs.yml`` builds every page under ``docs/`` (only ``exclude_docs``
@@ -2679,23 +2630,93 @@ def _docs_url(rel_path: str) -> str:
     return f"{base}{sep}{anchor}" if sep else base
 
 
-# v2.5.0 Phase C: Suggested actions for each check type.
-# Maps check name → (hint_message, docs_link).
-# ⛔ The link is stored as a repo-relative path and rendered through
+# ============================================================
+# Check registry
+# ============================================================
+@dataclass
+class RunInputs:
+    """What one run hands its checks: argv, and the documents `_main` judged
+    and read once before any row runs (#3797), plus the key verdict the
+    `routes` row leaves for `no_alert` (#3873)."""
+
+    args: argparse.Namespace
+    policy: object
+    policy_dsl_text: "str | None"
+    verdicts: list = field(default_factory=list)
+
+
+def _call(fn, *args, **kwargs) -> tuple:
+    """One check's invocation, as `_run_check` takes it."""
+    return fn, args, kwargs
+
+
+@dataclass(frozen=True)
+class Check:
+    """One row of the report.
+
+    ``name`` is the row's ``check`` key: its title in the text report and its
+    ``check`` in --json. ``call`` takes the run's `RunInputs` and returns the
+    check's invocation (`_call`), or None when this run did not ask for the
+    check (no row). ``hint`` / ``docs`` are the suggested action a non-PASS
+    row prints and the page it points at; a row that knows the generic
+    advice would be wrong carries its own (`_make_result`'s ``hint``).
+
+    ⛔ ``call`` names its ``check_*`` function inside a lambda, so the
+    function is looked up in this module when the row runs, not when the
+    registry is built: a test that replaces ``validate_config.check_<name>``
+    (`TestNoCheckCanKillTheReport`) replaces what the run calls.
+    """
+
+    name: str
+    call: "Callable[[RunInputs], tuple | None]"
+    hint: str
+    docs: str
+
+
+def _no_alert_call(inputs: RunInputs) -> tuple:
+    """`no_alert` reads the key verdict `routes` gave; judges one only when
+    that row ended before judging keys (a refusal: it left None), and none
+    when it tried and could not (it left something else)."""
+    given = inputs.verdicts[0] if inputs.verdicts else None
+    return _call(check_no_alert, inputs.args.config_dir,
+                 verdict=given if isinstance(given, key_verdict.TreeVerdict) else None,
+                 judge=given is None)
+
+
+# ⛔ The links are stored as repo-relative paths and rendered through
 # `_docs_url()`; `tests/ops/test_validate_config.py` asserts every target
 # resolves to something a reader outside this repository can open, so a hint
 # pointing at an unreachable page fails there rather than in their terminal.
-_CHECK_HINTS: dict[str, tuple[str, str]] = {
-    # #1448 widened this check beyond syntax (encoding, top-level shape), so
-    # the one-line remedy had to widen with it: a file rejected for its
-    # encoding sends the reader hunting for indentation that is not wrong.
-    # Each listed file states its own remedy on its own line above this.
-    "yaml_syntax": (
+#
+# The order here is the report's order. A check that reads another's result
+# comes after it (`no_alert` reads the key verdict `routes` gives).
+CHECKS: "tuple[Check, ...]" = (
+    # Every file in --config-dir decodes as UTF-8, parses, and has a mapping
+    # at its top level (#1448: the other two are as fatal to every consumer
+    # as a syntax error, and this is the only check that opens each file by
+    # name, so it is the only one that can name one). ⚠️ It enumerates via
+    # `iter_config_files`, which yields FILES — a *directory* named `x.yaml`
+    # is invisible to it while the routing reader does see it, so that one
+    # shape is a stderr WARN and a PASS row here.
+    # The hint: #1448 widened this check beyond syntax (encoding, top-level
+    # shape), so the one-line remedy had to widen with it: a file rejected
+    # for its encoding sends the reader hunting for indentation that is not
+    # wrong. Each listed file states its own remedy on its own line above it.
+    Check(
+        "yaml_syntax",
+        lambda i: _call(check_yaml_syntax, i.args.config_dir),
         "Fix each file listed above as it says — YAML syntax (indentation, "
         "quoting, colons), file encoding, or top-level shape.",
         "docs/getting-started/for-platform-engineers.md",
     ),
-    "yaml_quoting": (
+    # A value in a field the JSON Schema types as a string that yaml.v3
+    # (every reader of conf.d, #2906) reads as a boolean / number /
+    # timestamp / null (`channel: 1e3` → 1000.0; `channel: yes` is the
+    # string "yes"). parse-tree's tag and the schema's types decide; no word
+    # list (#2164).
+    Check(
+        "yaml_quoting",
+        lambda i: _call(check_yaml_quoting, i.args.config_dir),
         "Fix each value listed above as its own line says. A plain true / 123 / "
         "1e3 / 2024-01-02 in a field the schema types as a string is read as "
         "a boolean, number or timestamp by yaml.v3 — by every reader of "
@@ -2705,24 +2726,51 @@ _CHECK_HINTS: dict[str, tuple[str, str]] = {
         "decimal: write the value the line names, unquoted (#3764).",
         "docs/cli-reference.md#validate-config",
     ),
-    "json_schema": (
+    # conf.d against the tenant-config / platform-defaults / routing-profiles
+    # JSON Schema, by calling `lint/check_confd_schema.py`'s verdict; a
+    # misread scalar is left to `yaml_quoting`, so this comes after it. WARN
+    # "not checked" without jsonschema (#2695).
+    Check(
+        "json_schema",
+        lambda i: _call(check_json_schema, i.args.config_dir),
         "Fix each value listed above to the shape its JSON Schema requires "
         "(the message names the field path after `@`). This is the same "
         "verdict as scripts/tools/lint/check_confd_schema.py.",
         "docs/cli-reference.md#validate-config",
     ),
-    "routes": (
+    # `generate-routes --validate` on the tree (with --policy / --strict as
+    # given): the one verdict on routing, the generator's tree checks, the
+    # domain policy and the shared key verdict (`_lib_key_verdict`, ADR-038:
+    # keys no reader reads, #3873). There is no row beside it that re-reads
+    # its findings or judges the keys again.
+    Check(
+        "routes",
+        lambda i: _call(check_routes, i.args.config_dir, i.policy,
+                        strict=i.args.strict, verdict_out=i.verdicts),
         "Check _routing and _routing_defaults for invalid receiver types, "
         "group_by, or timing values. "
         "Run: da-tools explain-route --config-dir <dir> --tenant <id>",
         "docs/scenarios/alert-routing-split.md",
     ),
-    "custom_rules": (
+    # Deny-list linting on --rule-packs, by the lint policy --lint-policy
+    # names (#3797). Only with --rule-packs.
+    # ⛔ THIS entry IS the verdict site. `check_custom_rules` has exactly one
+    # call site — this one — so there is no unconditional second path to
+    # catch an unusable value. MEASURED: reverting `is not None` to
+    # truthiness takes `--rule-packs ""` from rc=2 to rc=0 with the whole
+    # report reading PASS, verdict and row gone together.
+    Check(
+        "custom_rules",
+        lambda i: (_call(check_custom_rules, i.args.rule_packs, i.args.lint_policy)
+                   if i.args.rule_packs is not None else None),
         "Validate rule pack YAML syntax and ensure referenced profiles exist. "
         "Run: da-tools rule-pack-split --check to verify.",
         "docs/internal/test-coverage-matrix.md",
     ),
-    "profiles": (
+    # Tenant `_profile` references (v1.12.0).
+    Check(
+        "profiles",
+        lambda i: _call(check_profiles, i.args.config_dir),
         "Write each `_profile` in the tenant's own entry (its tenant file, or a "
         "root `_` file's `tenants:`), naming a profile defined under `profiles:` "
         "in a `_` file at the conf.d ROOT (e.g. `_profiles.yaml`): the exporter "
@@ -2730,29 +2778,49 @@ _CHECK_HINTS: dict[str, tuple[str, str]] = {
         "inherited from a `_defaults.yaml`.",
         "docs/architecture-and-design.md",
     ),
-    "versions": (
+    # `bump_docs.py --check` version consistency. Only with --version-check.
+    Check(
+        "versions",
+        lambda i: _call(check_versions) if i.args.version_check else None,
         "Run: make version-check && make bump-docs to synchronize version numbers.",
         "docs/internal/github-release-playbook.md",
     ),
-    "policy_dsl": (
+    # Declarative Policy-as-Code DSL evaluation (`_policies` in the root
+    # _defaults.yaml, or --policy-dsl).
+    Check(
+        "policy_dsl",
+        lambda i: _call(check_policy_dsl, i.args.config_dir, i.args.policy_dsl,
+                        i.policy_dsl_text),
         "Check Policy-as-Code DSL syntax. "
         "Run: da-tools opa-evaluate --policy <file> --config-dir <dir>",
         "docs/scenarios/gitops-ci-integration.md",
     ),
-    # ⛔ This hint deliberately does NOT say "delete the duplicate file". Each
-    # row above already names every file holding the id, and which of them is
-    # the survivor is a question about the customer's intent — the cheapest
-    # way to a green run here is to delete one at random, and that discards
+    # One tenant id declared by two files makes the exporter reject the
+    # ENTIRE config dir (`DuplicateTenantError`), so this one FAIL is about
+    # every tenant in the tree (#1577). Unconditional: there is no flag under
+    # which a customer would want this one skipped.
+    # ⛔ The hint deliberately does NOT say "delete the duplicate file". Each
+    # row already names every file holding the id, and which of them is the
+    # survivor is a question about the customer's intent — the cheapest way
+    # to a green run here is to delete one at random, and that discards
     # whatever only that file declared, silently.
-    "tenant_uniqueness": (
+    Check(
+        "tenant_uniqueness",
+        lambda i: _call(check_tenant_uniqueness, i.args.config_dir),
         "Decide which single file owns each tenant listed above and move the "
         "other file's settings into it before removing anything — the "
         "exporter refuses the whole config dir while a tenant is declared "
         "twice.",
         "docs/scenarios/multi-domain-conf-layout.md",
     ),
-    # #3157: each row already names the file, the declared id and the new name.
-    "tenant_file_name": (
+    # A tenant file's name (stem) is the one tenant id it declares:
+    # tenant-api takes the id from the name, the exporter from `tenants:`, so
+    # a mismatch (or a file that declares several tenants) is a FAIL (#3157).
+    # Unconditional: a platform invariant. Each row names the file, the
+    # declared id and the new name.
+    Check(
+        "tenant_file_name",
+        lambda i: _call(check_tenant_file_name, i.args.config_dir),
         "Rename each listed file to the tenant id it declares (`<id>.yaml`, in "
         "the same directory, keeping its history), and split a file that "
         "declares several tenants into one file per tenant. A tenant file's "
@@ -2760,10 +2828,17 @@ _CHECK_HINTS: dict[str, tuple[str, str]] = {
         "`tenants:`.",
         "docs/cli-reference.md#validate-config",
     ),
-    # #2291 / #1414: `defaults:` is for numeric thresholds; routing defaults
-    # are a sibling block. Each row above already says which key and what to
-    # do with it.
-    "root_defaults": (
+    # `defaults:` in the root _defaults.yaml, as the exporter decodes it: a
+    # mapping or a list as a value makes the exporter drop every platform
+    # threshold, and an empty value leaves the key undeclared (#1414, #2518);
+    # a scalar it refuses is da-guard's error (`guard_errors`); and no
+    # `_routing*` key there — the route generator reads routing only from
+    # top-level `_routing_defaults` (#2291). Unconditional: a `_routing`
+    # mapping there costs the exporter every platform threshold. Each row
+    # says which key and what to do with it.
+    Check(
+        "root_defaults",
+        lambda i: _call(check_root_defaults, i.args.config_dir),
         "`defaults:` in the root _defaults.yaml holds plain numbers only: "
         "write each threshold as an unquoted number; declare a key without a "
         "platform value under `optional_overrides:` rather than leaving it "
@@ -2772,26 +2847,60 @@ _CHECK_HINTS: dict[str, tuple[str, str]] = {
         "defaults are read from).",
         "docs/cli-reference.md#validate-config",
     ),
-    # #3387: each line is one of da-guard's error findings, as it wrote it.
-    "guard_errors": (
+    # Every error finding of da-guard's own check (`da-guard --format json`,
+    # `report.findings` with `severity: error`), whatever its kind: da-guard
+    # is the one source of the severity (#3387; it replaced the rows that
+    # copied one finding each: values_not_served, defaults_wrapper,
+    # schedule_null, custom_alert_cap, and root_defaults' share). Its exit 3
+    # (files the load drops) is a FAIL; its exit 4 (routing / domain policy,
+    # which `routes` judges) is not. Unconditional. Each line is one of
+    # da-guard's findings, as it wrote it.
+    Check(
+        "guard_errors",
+        lambda i: _call(check_guard_errors, i.args.config_dir),
         "Fix each finding as its own message says (each line is da-guard's "
         "finding: its kind, the field, the tenants it affects). `da-tools guard "
         "defaults-impact --config-dir <dir>` prints the same report.",
         "docs/cli-reference.md#validate-config",
     ),
-    # ADR-038: each line names the file, the key, the reason and the tenants.
-    "no_alert": (_NO_ALERT_HINT, "docs/cli-reference.md#validate-config"),
-    "platform_defaults": (_PLATFORM_DEFAULTS_HINT, "docs/cli-reference.md#validate-config"),
-    "tier_inversion": (_TIER_INVERSION_HINT, "docs/cli-reference.md#validate-config"),
-    # #1653: not a check — the one row `main()` emits under --json when
-    # --config-dir is not a directory and no check could run at all.
-    "config_dir": (
-        "Point --config-dir at an existing directory (the conf.d/ tree that "
-        "holds your tenant YAML files). No check ran, so this is the only "
-        "row in the report.",
+    # Served keys no shipped alert compares (ADR-038 decision 10, #3591) —
+    # unconditional, advisory: WARN at most, never a FAIL. It reads the key
+    # verdict the `routes` row gave (`_no_alert_call`). Each line names the
+    # file, the key, the reason and the tenants.
+    Check(
+        "no_alert",
+        _no_alert_call,
+        _NO_ALERT_HINT,
         "docs/cli-reference.md#validate-config",
     ),
-}
+    # What the tree does with each threshold the platform ships armed
+    # (`arming: default`): served from the built-in layer, overridden at the
+    # root, or opted out there (#3832) — unconditional, an explanation: PASS,
+    # WARN only when it cannot say.
+    Check(
+        "platform_defaults",
+        lambda i: _call(check_platform_defaults, i.args.config_dir),
+        _PLATFORM_DEFAULTS_HINT,
+        "docs/cli-reference.md#validate-config",
+    ),
+    # A tenant's served critical not stricter than its warning, across files
+    # (#3691) — unconditional; FAIL on an inverted pair.
+    Check(
+        "tier_inversion",
+        lambda i: _call(check_tier_inversion, i.args.config_dir),
+        _TIER_INVERSION_HINT,
+        "docs/cli-reference.md#validate-config",
+    ),
+)
+
+
+def _check_hint(name: str) -> tuple[str, str]:
+    """A check's (suggested action, docs link), read from `CHECKS` when the
+    report is written; ("", "") for a row that is no registered check."""
+    for check in CHECKS:
+        if check.name == name:
+            return check.hint, check.docs
+    return "", ""
 
 
 def _unusable_files(results: list[dict[str, object]]) -> list[str]:
@@ -2872,7 +2981,7 @@ def json_document(results: list[dict[str, object]]) -> list[dict[str, object]]:
         if unusable and _caveat_applies(r):
             entry["skipped_unusable_files"] = unusable
         if r["status"] != PASS:
-            hint, docs = _CHECK_HINTS.get(r["check"], ("", ""))
+            hint, docs = _check_hint(r["check"])
             hint = r.get("hint") or hint
             docs = r.get("hint_docs") or docs
             if hint:
@@ -2911,7 +3020,7 @@ def print_report(results: list[dict[str, object]]) -> None:
 
         # v2.5.0 Phase C: Show suggested action for non-passing checks
         if r["status"] != PASS:
-            hint, docs = _CHECK_HINTS.get(r["check"], ("", ""))
+            hint, docs = _check_hint(r["check"])
             hint = r.get("hint") or hint
             docs = r.get("hint_docs") or docs
             if hint:
@@ -3021,7 +3130,7 @@ POLICY_DSL_NESTED_NO_ROOT_HINT = (
     "--policy-dsl.")
 
 #: Where `FLAT_READER_HINT` points. A row carrying that hint gets THIS link
-#: instead of its check's `_CHECK_HINTS` page: the advice and the page it
+#: instead of its check's `CHECKS` page: the advice and the page it
 #: sends the reader to have to be about the same thing.
 FLAT_READER_DOCS = "docs/cli-reference.md#hierarchical-confd"
 
@@ -3261,6 +3370,33 @@ def _run_check(name: str, fn, *args, _config_dir: str | None = None,
         return _flag_flat_reads(row, flat_reads, _config_dir)
 
 
+def run_checks(inputs: RunInputs) -> list[dict[str, object]]:
+    """Every check this run asks for, in `CHECKS` order, one row each.
+
+    `_run_check` turns whatever a check raises into its row, so one check
+    cannot stop the ones after it, nor the report (#1448). That includes the
+    entry's own `call`, which derives the check's arguments from the run: an
+    entry that reads a flag the parser never defined is that check's row, not
+    an empty report."""
+    config_dir = inputs.args.config_dir
+    results = []
+    for check in CHECKS:
+        try:
+            call = check.call(inputs)
+        except Exception as exc:  # noqa: BLE001 — _run_check classifies it
+            def _reraise(exc: BaseException = exc) -> None:
+                raise exc
+            results.append(_run_check(check.name, _reraise,
+                                      _config_dir=config_dir))
+            continue
+        if call is None:
+            continue
+        fn, args, kwargs = call
+        results.append(_run_check(check.name, fn, *args, _config_dir=config_dir,
+                                  **kwargs))
+    return results
+
+
 # ============================================================
 # Main
 # ============================================================
@@ -3391,99 +3527,13 @@ def _main() -> "Report | None":
         print(f"  hint: {safe_label(hint)}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    results = []
     # #2740: the rows below share one `da-guard effective` run; closed after
     # them. `_run_check` catches everything a row raises, so nothing skips
     # the close.
     global _effective_runs
     _effective_runs = {}
 
-    # 1. YAML syntax
-    results.append(_run_check("yaml_syntax", check_yaml_syntax,
-                              args.config_dir, _config_dir=args.config_dir))
-
-    # 1b. Quoting of string-typed fields (#2164)
-    results.append(_run_check("yaml_quoting", check_yaml_quoting,
-                              args.config_dir, _config_dir=args.config_dir))
-
-    # 1c. JSON Schema (#2695) — after 1b, whose findings it leaves out.
-    results.append(_run_check("json_schema", check_json_schema,
-                              args.config_dir, _config_dir=args.config_dir))
-
-    # 3. `generate-routes --validate` (with --policy / --strict as given):
-    # the one verdict on routing, the generator's tree checks, the domain
-    # policy and the shared key verdict (#3873). There is no row beside it
-    # that re-reads its findings or judges the keys again.
-    verdicts: list = []
-    results.append(_run_check("routes", check_routes, args.config_dir,
-                              policy, strict=args.strict, verdict_out=verdicts,
-                              _config_dir=args.config_dir))
-
-    # 5. Custom rule lint (if rule-packs dir provided)
-    # ⛔ THIS dispatcher IS the verdict site.
-    # `check_custom_rules` has exactly one call site — this one — so there is no
-    # unconditional second path to catch an unusable value. MEASURED: reverting
-    # this line to truthiness takes `--rule-packs ""` from rc=2 to rc=0 with the
-    # whole report reading PASS, verdict and row gone together.
-    if args.rule_packs is not None:
-        results.append(_run_check("custom_rules", check_custom_rules,
-                                  args.rule_packs, args.lint_policy,
-                                  _config_dir=args.config_dir))
-
-    # 6. Profile references (v1.12.0)
-    results.append(_run_check("profiles", check_profiles, args.config_dir, _config_dir=args.config_dir))
-
-    # 7. Version consistency (if requested)
-    if args.version_check:
-        results.append(_run_check("versions", check_versions, _config_dir=args.config_dir))
-
-    # 8. Policy-as-Code (DSL evaluation)
-    results.append(_run_check("policy_dsl", check_policy_dsl,
-                              args.config_dir, args.policy_dsl, policy_dsl_text,
-                              _config_dir=args.config_dir))
-
-    # 9. Tenant declaration uniqueness (#1577) — unconditional: the state it
-    # finds makes the exporter refuse the whole tree, so there is no flag
-    # under which a customer would want this one skipped.
-    results.append(_run_check("tenant_uniqueness", check_tenant_uniqueness,
-                              args.config_dir, _config_dir=args.config_dir))
-
-    # 9b. Tenant file name = declared tenant id (#3157) — unconditional: a
-    # platform invariant; tenant-api and the exporter name the tenant apart.
-    results.append(_run_check("tenant_file_name", check_tenant_file_name,
-                              args.config_dir, _config_dir=args.config_dir))
-
-    # 10. Root `defaults:` block (#2291) — unconditional, same reason: a
-    # `_routing` mapping there costs the exporter every platform threshold.
-    results.append(_run_check("root_defaults", check_root_defaults,
-                              args.config_dir, _config_dir=args.config_dir))
-
-    # 13. Every error finding of da-guard's own check (#3387) — unconditional:
-    # the severity is da-guard's alone (it replaced the rows that copied one
-    # finding each: values_not_served, defaults_wrapper, schedule_null,
-    # custom_alert_cap, and root_defaults' share).
-    results.append(_run_check("guard_errors", check_guard_errors,
-                              args.config_dir, _config_dir=args.config_dir))
-
-    # 15. Served keys no shipped alert compares (ADR-038 decision 10, #3591)
-    # — unconditional, advisory: WARN at most, never a FAIL. It reads the
-    # key verdict the routes row gave; judges one only when that row ended
-    # before judging keys (a refusal), and none when it tried and could not.
-    given = verdicts[0] if verdicts else None
-    results.append(_run_check("no_alert", check_no_alert, args.config_dir,
-                              verdict=given if isinstance(given, key_verdict.TreeVerdict) else None,
-                              judge=given is None, _config_dir=args.config_dir))
-
-    # 16. What the tree does with each threshold the platform ships armed:
-    # served from the built-in layer or overridden at the root (#3832) —
-    # unconditional, an explanation: PASS, WARN only when it cannot say.
-    results.append(_run_check("platform_defaults", check_platform_defaults,
-                              args.config_dir, _config_dir=args.config_dir))
-
-    # 17. A tenant's served critical not stricter than its warning, across
-    # files (#3691) — unconditional; FAIL on an inverted pair.
-    results.append(_run_check("tier_inversion", check_tier_inversion, args.config_dir,
-                              _config_dir=args.config_dir))
+    results = run_checks(RunInputs(args, policy, policy_dsl_text))
 
     _effective_runs = None
 
