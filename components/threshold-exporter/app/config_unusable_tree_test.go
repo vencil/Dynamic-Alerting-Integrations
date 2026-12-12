@@ -700,7 +700,7 @@ func TestPlatformFilesUnusableGauge_ParseFailureHeldUntilFixed(t *testing.T) {
 	}
 }
 
-// #4415, cold start: a broken root platform file at Load is counted too.
+// Cold start: a broken root platform file at Load is counted too.
 func TestPlatformFilesUnusableGauge_ColdLoad(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -719,7 +719,7 @@ func TestPlatformFilesUnusableGauge_ColdLoad(t *testing.T) {
 	}
 }
 
-// #4415, the counting rule on synthetic input: root `_` files other than
+// The counting rule on synthetic input: root `_` files other than
 // `_defaults` count; a `_defaults` file (its own gauge), a nested `_` file
 // (never merged) and a tenant file do not.
 func TestSetPlatformFilesUnusable_CountsOnlyRootPlatformFiles(t *testing.T) {

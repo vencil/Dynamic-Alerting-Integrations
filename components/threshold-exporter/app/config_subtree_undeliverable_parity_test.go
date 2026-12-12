@@ -275,7 +275,7 @@ func (p printer) Print(v ...any) {
 	}
 }
 
-// #3379 review: the WARN is written once per change of DisabledUndeclared,
+// The WARN is written once per change of DisabledUndeclared,
 // through the ERROR's own memory (undeliverableLogState), not once per
 // reload. Driven through the watch path's reload (diffAndReload), which
 // rebuilds the flat config — and so reaches commitFlatFrom — on a

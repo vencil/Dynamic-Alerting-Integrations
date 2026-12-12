@@ -337,7 +337,7 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 			offKey := config.BuiltinOff(canon)
 			off := ""
 			if config.IsDisabled(strings.ToLower(strings.TrimSpace(r.Text))) {
-				// #3832 decision 3: the root reads one opt-out word only,
+				// The root reads one opt-out word only,
 				// `disable`, and only for a key of the built-in layer.
 				switch {
 				case (armed || offKey) && canon != r.Key:

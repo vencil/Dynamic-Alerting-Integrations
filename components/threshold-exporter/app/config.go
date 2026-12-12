@@ -1687,7 +1687,7 @@ func logConfigStats(logger *log.Logger, cfg *ThresholdConfig, prefix string) {
 		prefix, defaultsCount, len(cfg.Profiles), len(cfg.StateFilters), len(cfg.Tenants),
 		overrideCount, stateCount, silentCount)
 
-	// #1231 c2: Errors (blocking channel — same set the tenant-api write
+	// Errors (blocking channel — same set the tenant-api write
 	// gate rejects on) first, then Notices (advisory deprecation channel).
 	// Whether any reader reads a key is not judged here (ADR-038 §11): the
 	// shared key verdict does; this exporter states what it reads itself

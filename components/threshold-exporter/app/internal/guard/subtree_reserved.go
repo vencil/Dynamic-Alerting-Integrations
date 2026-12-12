@@ -70,8 +70,8 @@ func checkSubtreeReservedKeys(input CheckInput) []Finding {
 // key verdict's unread `subtree_default_reserved_key` (da-guard key-verdict,
 // and through it `generate-routes --validate`) read it, so a key is never in
 // one and not the other. Two writes do not count:
-//   - one in a file the exporter drops (parseFailed — since ADR-036 step 6,
-//     #3206, every file parse-tree refuses): it applies nothing, so it writes
+//   - one in a file the exporter drops (parseFailed — every file
+//     parse-tree refuses): it applies nothing, so it writes
 //     no reserved key, as checkDefaultsWrapper skips it;
 //   - a TopLevelReadElsewhere key at the top level of a file with no
 //     `defaults:` mapping (writtenInsideDefaults): another reader reads it

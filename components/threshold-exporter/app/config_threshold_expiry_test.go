@@ -111,7 +111,7 @@ func TestValidateTenantKeys_ExpiresFailLoud(t *testing.T) {
 			"db-scope":     {"unmapped_widget": {Default: "5", Expiry: &ExpiryMeta{Expires: "2026-07-01T00:00:00Z"}}},      // out of scope → warn
 		},
 	}
-	// #1231 c2: expires misuse is a blocking warning → Errors channel.
+	// Expires misuse is a blocking warning → Errors channel.
 	all := strings.Join(cfg.ValidateTenantKeys().Errors, "\n")
 	if !strings.Contains(all, "invalid `expires:`") || !strings.Contains(all, "db-malformed") {
 		t.Errorf("expected malformed-expires warning for db-malformed, got:\n%s", all)

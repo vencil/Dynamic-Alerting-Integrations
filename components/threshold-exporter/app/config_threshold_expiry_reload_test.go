@@ -271,7 +271,7 @@ func TestThresholdExpiry_TheTickDoesNotStarveTheMerge(t *testing.T) {
 	t.Errorf("10 minutes past the expires: the merge never committed (debounce fired %d times)", m.DebounceFiredCount())
 }
 
-// #4333 review: in single-file mode the expiry timer reloads through
+// In single-file mode the expiry timer reloads through
 // triggerDebouncedReload, under reloadMu; the tick's own reload of a changed
 // file takes reloadMu too, so the two never interleave (an older read
 // committing over a newer one).

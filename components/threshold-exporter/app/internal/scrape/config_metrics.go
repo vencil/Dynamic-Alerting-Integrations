@@ -83,7 +83,7 @@ type ConfigMetrics struct {
 	// reload frequency rather than misconfiguration severity. Set on every
 	// commitConfig — see config_subtree_undeliverable.go.
 	SubtreeUndeliverableTenants prometheus.Gauge
-	// #2153 (D): the two size axes that drive the cold-load parse cost —
+	// The two size axes that drive the cold-load parse cost —
 	// the widest `tenants:` block in any one file, and the largest key
 	// count of any one mapping the flat plane decodes. Whole-tree maxima,
 	// NOT per-file series: a conf.d tree can hold thousands of files, and
@@ -91,7 +91,7 @@ type ConfigMetrics struct {
 	// Re-Set on every config commit (see config_shape.go).
 	MaxTenantsPerFile prometheus.Gauge
 	MaxMappingKeys    prometheus.Gauge
-	// #2153 (D): wall-clock seconds of the startup load (LoadInitial). A
+	// Wall-clock seconds of the startup load (LoadInitial). A
 	// gauge, not a sample in reloadDuration: the startup load happens once
 	// per process and is a different operation (cold scan, every
 	// merged_hash) from the debounced reload that histogram's p99 describes.
@@ -139,13 +139,13 @@ type ConfigMetrics struct {
 	// profiles of the committed config write. The exporter does not apply
 	// them.
 	ProfileRoutingKeys prometheus.Gauge
-	// #3206 (ADR-036 step 6): the parse failures that are parse-tree's
+	// The parse failures that are parse-tree's
 	// refusal, by file_basename and parse-tree kind. Every one is also a
 	// da_config_parse_failure_total increment; a counter of its own so that
 	// series keeps its one label (alert rules and patch-config key it by
 	// file_basename alone).
 	ParseRefused *prometheus.CounterVec
-	// #3831 (#3832 decision 8): the built-in defaults table this binary was
+	// The built-in defaults table this binary was
 	// compiled with, as an info series carrying its digest — the one the
 	// platform rule pack's BuiltinDefaultsDigestMismatch compares with the
 	// digest of the registry the pack was generated from. Set once, here.
