@@ -1231,6 +1231,30 @@ class TestARegisteredCheckNeedsNoOtherEdit:
         assert row["suggested_action"] == self.HINT, row
         assert row["docs_link"] == vc._docs_url("docs/cli-reference.md#validate-config"), row
 
+    def test_an_entry_whose_call_raises_is_its_own_row(
+            self, tmp_path, monkeypatch, capsys, cli_argv):
+        """The entry's `call` derives the check's arguments: one that reads a
+        flag the parser never defined must cost that check's row, not the
+        report (measured before this: rc 2, zero bytes on stdout)."""
+        probe = vc.Check("probe", lambda i: vc._call(print, i.args.probe_flag),
+                         self.HINT, "docs/cli-reference.md#validate-config")
+        monkeypatch.setattr(vc, "CHECKS", (vc.CHECKS[0], probe) + vc.CHECKS[1:])
+        conf_d = TestNoCheckCanKillTheReport._conf_d(tmp_path)
+        cli_argv("validate_config", "--config-dir", conf_d, "--json")
+        with pytest.raises(SystemExit):
+            _as_run(vc.main())
+        rows = json.loads(capsys.readouterr().out)
+        names = [r["check"] for r in rows]
+        assert names[1] == "probe", names
+        assert rows[1]["status"] == vc.FAIL, rows[1]
+        assert "tier_inversion" in names, names
+
+    def test_check_names_are_unique(self):
+        """`_check_hint` returns the first entry of a name: a second one would
+        be silently shadowed."""
+        names = [c.name for c in vc.CHECKS]
+        assert len(names) == len(set(names)), names
+
 
 class TestRunCheckContract:
     """Both directions: what _run_check absorbs, and how it classifies it."""

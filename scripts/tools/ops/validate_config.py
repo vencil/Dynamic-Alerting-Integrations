@@ -3358,11 +3358,21 @@ def run_checks(inputs: RunInputs) -> list[dict[str, object]]:
     """Every check this run asks for, in `CHECKS` order, one row each.
 
     `_run_check` turns whatever a check raises into its row, so one check
-    cannot stop the ones after it, nor the report (#1448)."""
+    cannot stop the ones after it, nor the report (#1448). That includes the
+    entry's own `call`, which derives the check's arguments from the run: an
+    entry that reads a flag the parser never defined is that check's row, not
+    an empty report."""
     config_dir = inputs.args.config_dir
     results = []
     for check in CHECKS:
-        call = check.call(inputs)
+        try:
+            call = check.call(inputs)
+        except Exception as exc:  # noqa: BLE001 — _run_check classifies it
+            def _reraise(exc: BaseException = exc) -> None:
+                raise exc
+            results.append(_run_check(check.name, _reraise,
+                                      _config_dir=config_dir))
+            continue
         if call is None:
             continue
         fn, args, kwargs = call
