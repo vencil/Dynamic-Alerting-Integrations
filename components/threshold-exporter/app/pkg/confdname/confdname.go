@@ -1,5 +1,5 @@
 // Package confdname is the ONE copy of "what does this conf.d name mean" in
-// Go (ADR-036 §2, §7 step 9; #3206). The exporter's walker
+// Go (ADR-036 §2, §7 step 9). The exporter's walker
 // (pkg/config.ScanDirTree), the in-memory source behind /simulate
 // (pkg/config.ScanFromConfigSource), da-guard (parse-tree and the routing
 // evidence) and tenant-api (its
@@ -7,13 +7,10 @@
 // them restates a rule. It lives under pkg/ so tenant-api, a separate module,
 // can import it.
 //
-// ⛔ WHY ONE COPY. The #1911 family is one shape repeated: a single conf.d
-// tree, several enumerators, each with its own hand-written name rules, quietly
-// disagreeing. #1605 measured the write plane's copy — a since-retired
-// PR allocator answered differently from the exporter's walker on eleven of the
-// shared matrix's twenty-three names, four of them silently. Until #3206 there
-// were still four Go copies (this package, two in pkg/config, one in
-// tenant-api) kept equal only by each asserting the same JSON matrix.
+// ⛔ WHY ONE COPY. A single conf.d tree read by several enumerators, each with
+// its own hand-written name rules, disagrees quietly: a copy kept equal only by
+// asserting a shared matrix still drifts on names the matrix does not hold.
+// Every Go reader of conf.d names takes them from here.
 //
 // The authority for the NAME rules is the exporter's production hot-reload
 // walker, which decides which files are read at all — and that walker now
@@ -85,12 +82,11 @@ func SplitCarrier(base string) (stem string, ok bool) {
 // IsDefaults reports whether `base` is the inheritance-chain carrier.
 //
 // ⛔ The comparison is against the two whole literals, not a `_defaults`
-// PREFIX. `_defaults-multidb.yaml` was a real file in this repo
-// (`conf.d/examples/`, until #3014) that is NOT the chain carrier; a prefix implementation
-// passes every other name and was measured (#1588) to make `describe_tenant`
-// reproduce the exporter's merged hash on only three of five shipped tenants.
+// PREFIX. A name such as `_defaults-multidb.yaml` is NOT the chain carrier; a
+// prefix implementation passes every other name and makes `describe_tenant`
+// disagree with the exporter's merged hash on tenants under such a file.
 //
-// ⛔ And the comparison is `strings.ToLower` + `==`, NOT `strings.EqualFold` (#1670).
+// ⛔ And the comparison is `strings.ToLower` + `==`, NOT `strings.EqualFold`.
 // The two are different relations: EqualFold is Unicode SIMPLE CASE FOLDING,
 // which puts U+017F `ſ` (LATIN SMALL LETTER LONG S) in the same fold orbit as
 // `s` and `S`, while ToLower leaves `ſ` alone because it is already lowercase.
@@ -120,7 +116,7 @@ func SplitCarrier(base string) (stem string, ok bool) {
 // (TestExtensionBytesHaveNoNonASCIIFoldImage sweeps the whole range). That is
 // why the walker's former `HasSuffix(ToLower(name), …)` and tenant-api's
 // former copy of it could be replaced by SplitCarrier without changing an
-// answer (#3206).
+// answer.
 func IsDefaults(base string) bool {
 	lower := strings.ToLower(base)
 	return lower == "_defaults.yaml" || lower == "_defaults.yml"
@@ -136,9 +132,9 @@ func IsDefaults(base string) bool {
 // chain reads.
 //
 // ⛔ A prefix on purpose, and kept beside IsDefaults so the two questions
-// stay one decision each (#1588 collapsed them once and measured the damage).
+// stay one decision each: collapsing them changes which files the chain reads.
 // `da-guard parse-tree` writes it on every entry (`defaults_document`), so a
-// Python schema reader reads it there instead of keeping a copy (#3206).
+// Python schema reader reads it there instead of keeping a copy.
 func IsDefaultsDocument(base string) bool {
 	return IsScanned(base) && strings.HasPrefix(strings.ToLower(base), "_defaults")
 }

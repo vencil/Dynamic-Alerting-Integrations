@@ -9,7 +9,7 @@ import (
 )
 
 // keyCollision returns an error when two keys of one mapping in *data* are
-// different YAML values but the same JSON key (#2476): `010:` (the int 8)
+// different YAML values but the same JSON key: `010:` (the int 8)
 // and `"8":` (the string "8"). YAMLToJSON decodes the mapping into a Go map
 // and converts each key to a string while ranging over it, so which of the
 // two values survives depends on Go's map iteration order — the same file

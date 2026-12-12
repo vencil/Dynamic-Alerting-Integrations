@@ -1,10 +1,10 @@
 package main
 
-// key_verdict_gate_kind_test.go — gate_kind (#3996): the key verdict names,
+// key_verdict_gate_kind_test.go — gate_kind: the key verdict names,
 // on a finding, the kind of da-guard's own (main gate) finding that reports
 // the same fact, read off the set the gate reports it from. validate-config
-// shows such a fact once (its guard_errors row); without the mark it showed
-// it in both rows, and the names differ for three of the four facts, so no
+// shows such a fact once (its guard_errors row); without the mark it would
+// show it in both rows, and the names differ for most of the facts, so no
 // reader can pair them by name.
 
 import (
@@ -24,7 +24,7 @@ func TestKeyVerdict_GateKindNamesTheGatesFindingOfTheSameFact(t *testing.T) {
 		"subtree-reserved": {map[string]string{"_defaults.yaml": root, "team/_defaults.yaml": "_silent_mode: warning\n",
 			"team/ta.yaml": tenant}, "_silent_mode", "subtree_default_reserved_key", "subtree_default_reserved_key"},
 		"subtree-undeliverable": {map[string]string{"_defaults.yaml": root,
-			// #4163: a registry key is in the built-in layer, so the root
+			// A registry key is in the built-in layer, so the root
 			// declares it; a key outside the layer is what stays undeliverable.
 			"team/_defaults.yaml": "defaults:\n  my_own_threshold: 30\n", "team/ta.yaml": tenant},
 			"my_own_threshold", "undeliverable", "subtree_default_undeliverable"},

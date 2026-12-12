@@ -1,6 +1,6 @@
 package main
 
-// nested_unconsumed_test.go — #2439, revised by ADR-036 step 6 (#3206): a
+// nested_unconsumed_test.go — #2439, revised by ADR-036 step 6: a
 // `!!null x` (a tag yaml.v3's decode into `any` refuses) or a repeated key in
 // a nested `_` file the exporter never reads. #2439 kept it out of exit 3,
 // and from #2904 to step 6 it was undetermined evidence (exit 4,
@@ -84,7 +84,7 @@ func TestRun_NestedFileParseTreeRefusesIsExitThree(t *testing.T) {
 	}
 }
 
-// TestRun_NestedFileWithARepeatedKeyIsExitThree (#2439 review F1, #2905,
+// TestRun_NestedFileWithARepeatedKeyIsExitThree (#2439 review F1,
 // #3206): the route generator refuses a repeated key in any file of the tree,
 // the nested `_` files the exporter never reads included. Until #2905
 // withGeneratorDuplicates named them in exit 3, then parse-tree as

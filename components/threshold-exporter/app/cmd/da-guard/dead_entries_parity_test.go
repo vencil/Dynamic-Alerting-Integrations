@@ -1,6 +1,6 @@
 package main
 
-// #3718: the write gate (config.ValidateTenantKeys, what tenant-api and
+// The write gate (config.ValidateTenantKeys, what tenant-api and
 // `da-guard write` refuse) and the shared key verdict (keyverdict.Judge,
 // what da-guard key-verdict blocks on) must agree on WHICH keys' dead
 // schedule entries are reported — one question, "does the resolver read

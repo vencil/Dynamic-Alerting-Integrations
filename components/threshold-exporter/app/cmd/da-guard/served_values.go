@@ -1,7 +1,7 @@
 package main
 
-// served-values: what the exporter's /metrics serves per tenant, as JSON
-// (#2115). The Python readers (`scripts/tools/_lib_tenant_values.py`) call
+// served-values: what the exporter's /metrics serves per tenant, as JSON.
+// The Python readers (`scripts/tools/_lib_tenant_values.py`) call
 // this instead of re-deriving the exporter's merge, profile, schedule and
 // disable rules.
 //
@@ -46,14 +46,14 @@ const servedValuesCmd = "served-values"
 // value (and a document without one), so a change to the shape a reader
 // relies on is a new value here (ADR-037), and a reader names an earlier
 // value as a da-guard older than itself. v1 wrote each tenant's key_checks
-// as sentences that quoted the key; v2 writes records (#3703); v3 adds
-// `ungathered` beside the schedules (#3991); v4 adds each --schedules-only
-// tenant's `unserved_thresholds` (#4073); v5 adds each --config-facts
-// tenant's `routing` (#4109); v6 serves `_expected_exporters` (`values`, and
+// as sentences that quoted the key; v2 writes records; v3 adds
+// `ungathered` beside the schedules; v4 adds each --schedules-only
+// tenant's `unserved_thresholds`; v5 adds each --config-facts
+// tenant's `routing`; v6 serves `_expected_exporters` (`values`, and
 // `expected_exporters` of a --config-facts tenant) and drops `db_type` from
-// `_metadata` (#4097); v7 adds each --config-facts tenant's `severity_dedup`
+// `_metadata`; v7 adds each --config-facts tenant's `severity_dedup`
 // and the document's `severity_dedup_problems` / `severity_dedup_schedules`,
-// which replace the retired `da-guard severity-dedup` (#4535).
+// which replace the retired `da-guard severity-dedup`.
 const servedValuesSchema = "da-guard.served-values/v7"
 
 // customAlertsKey is the reserved key whose rows are the tenant's custom
@@ -70,7 +70,7 @@ type servedValuesDoc struct {
 	// ConfigHash: the identity of the walk this document read (configHashField).
 	ConfigHash *string `json:"config_hash"`
 	// At: the instant the document was read at (--at, default the run's
-	// clock). Absent with --config-facts, which reads no instant (#3918):
+	// clock). Absent with --config-facts, which reads no instant:
 	// the document must not change with the time the run starts at.
 	At string `json:"at,omitempty"`
 	// ParseFailed is LoadDirAt's parseFailed: the files the exporter's load
@@ -78,7 +78,7 @@ type servedValuesDoc struct {
 	ParseFailed []string `json:"parse_failed"`
 	// Skipped: the files the exporter's load read but serves no tenant from
 	// (config.LoadReport.NoTenant), each with the load's reason, so a reader
-	// can name them without judging a file's format itself (#2115 R3).
+	// can name them without judging a file's format itself.
 	// Always present ([] when none).
 	Skipped []skippedFile `json:"skipped"`
 	// Unreadable: the config-named files the exporter's load could not stat
@@ -87,16 +87,16 @@ type servedValuesDoc struct {
 	// config.UnreadableStatError, UnreadableReadError or UnreadableWalkError,
 	// never the OS error text. The exporter WARNs and serves the tree without them, so
 	// the tenants they hold are absent from Tenants; the exit code is 3, as
-	// for ParseFailed, so a caller that does not know this field fails too
-	// (#2115). A symlink to a directory is not listed. Always present ([]
+	// for ParseFailed, so a caller that does not know this field fails too. A
+	// symlink to a directory is not listed. Always present ([]
 	// when none). When every config file of the tree is unreadable, the
-	// document still comes out, with no tenant and those files here (#2627).
+	// document still comes out, with no tenant and those files here.
 	Unreadable []skippedFile `json:"unreadable"`
 	// Tenants: map[string]servedTenantValues; with --schedules-only,
-	// map[string]servedTenantDay (#3877); with --config-facts,
-	// map[string]servedTenantFacts (#3918).
+	// map[string]servedTenantDay; with --config-facts,
+	// map[string]servedTenantFacts.
 	Tenants any `json:"tenants"`
-	// Ungathered (#3991), only with --schedules or --schedules-only (absent
+	// Ungathered, only with --schedules or --schedules-only (absent
 	// otherwise, [] when there is none): every part of the UTC day in which
 	// the exporter's /metrics cannot be gathered at all — its scrape fails
 	// as a whole (HTTP 500), so no tenant is served anything then — in
@@ -106,12 +106,12 @@ type servedValuesDoc struct {
 	// a tree that cannot be gathered all day (every tenant's schedules {}),
 	// is read here. With --tenant, over the requested tenants alone.
 	Ungathered *[]ungatheredPart `json:"ungathered,omitempty"`
-	// ⛔ No alias table (#3556): Values, Severities, Schedules and Dropped
+	// ⛔ No alias table: Values, Severities, Schedules and Dropped
 	// are keyed by the canonical spelling, and a reader holding a key in a
 	// retired spelling asks `key-spellings` for it. The table this field
 	// once carried is what Python rebuilt its own copies of the rule from.
 	// UnreadKeys: keys a config file writes that the exporter's load does
-	// not read (config.LoadReport.RootDefaultsUnread, #2296), each
+	// not read (config.LoadReport.RootDefaultsUnread), each
 	// {file, key, reason}. Today one reason: root_defaults_unwrapped — the
 	// root `_defaults.yaml` has no `defaults:` mapping, so its top-level
 	// keys are not platform defaults to /metrics, while /effective shows
@@ -119,7 +119,7 @@ type servedValuesDoc struct {
 	// is unchanged. Always present ([] when none).
 	UnreadKeys []unreadKey `json:"unread_keys"`
 	// RootDefaultsRefused: the root `defaults:` thresholds (not `_` keys)
-	// whose value the exporter refuses (#3250: parseThresholdNumber on the
+	// whose value the exporter refuses (parseThresholdNumber on the
 	// text as written, config.RootDefaultRefusals' verdict), each {key, text,
 	// refused}, sorted by key: no tenant gets a default row for one. The
 	// tree's verdict, not a tenant's — a tenant that does not write the key
@@ -127,7 +127,7 @@ type servedValuesDoc struct {
 	// when none, null when the exporter dropped the root carrier itself (no
 	// verdict), as effective's.
 	RootDefaultsRefused []rootDefaultRefused `json:"root_defaults_refused"`
-	// SeverityDedupProblems / SeverityDedupSchedules (#4535), with
+	// SeverityDedupProblems / SeverityDedupSchedules, with
 	// --config-facts only (absent otherwise, [] when none): the tree's
 	// `_severity_dedup` values the exporter does not read, and those written
 	// with a schedule (severityDedupReport). The tree's verdict, as
@@ -201,7 +201,7 @@ type servedTenantValues struct {
 	Values map[string]any `json:"values"`
 	// Severities: the severity label of each threshold key in Values.
 	Severities map[string]string `json:"severities"`
-	// Series (#2750): for each threshold key in Severities — exactly those
+	// Series: for each threshold key in Severities — exactly those
 	// keys — the /metrics series its rows are (metricsSeries: the family name
 	// and full label set as the Gather returns them, the resolver's metric
 	// key, the legacy-twin mark, the dimensional labels). One series, or two
@@ -215,7 +215,7 @@ type servedTenantValues struct {
 	// (switched off, or served by nothing), keyed as the merged config spells
 	// them, value as written — plus the threshold keys the tenant inherits
 	// from a subtree `_defaults.yaml` that the exporter's build cannot
-	// deliver (config.LoadReport.Undeliverable, #1976; reserved keys, keys
+	// deliver (config.LoadReport.Undeliverable; reserved keys, keys
 	// the exporter never serves as a row and switched-off keys are not
 	// included): the build leaves them out of the tenant's map, so the merged
 	// config does not carry them, but the tenant's effective config shows
@@ -223,15 +223,15 @@ type servedTenantValues struct {
 	// written but the build's normalised rendering of the deepest level that
 	// writes the key in a threshold shape (a YAML `1e6` is "1e+06"). Also
 	// the root `defaults:` entries the tenant does not write that serve it
-	// no row: a dimensional key (#2031) and a `_` key the registry does not
-	// list (#3045), with the root's value.
+	// no row: a dimensional key and a `_` key the registry does not
+	// list, with the root's value.
 	Unserved map[string]any `json:"unserved"`
 	// Dropped: keys the resolver produced a row for but whose series the
 	// exporter cannot build (client_golang rejects the label set), so
 	// /metrics drops the row. Canonical key → the rejection of each dropped
 	// row. Such a key is in Values only if another of its rows was kept.
 	Dropped map[string][]string `json:"dropped"`
-	// Schedules (#2115 (c)), only with --schedules (nil, and absent from
+	// Schedules, only with --schedules (nil, and absent from
 	// the JSON, without it — the reading costs one resolve and Gather per
 	// piece of the day): the whole UTC day of every threshold key that
 	// /metrics serves at some minute of it, or whose time-boxed override the
@@ -271,7 +271,7 @@ type servedTenantValues struct {
 	// Keys (ADR-038 decision 5): for every key of the tenant's merged
 	// config and every key of Unserved, whether the exporter reads it, why
 	// not, and what the reserved-key registry declares for a `_` key — and
-	// (#3140, #3250) for every threshold key the root `defaults:` writes as a
+	// for every threshold key the root `defaults:` writes as a
 	// value the root decode refuses that the tenant does not write (reason
 	// root_default_refused). Facts only: no verdict on keys another
 	// reader owns. Always present.
@@ -279,27 +279,27 @@ type servedTenantValues struct {
 	// KeyChecks (ADR-038 §11): the two checks on the tenant's keys as
 	// written that the CI readers print and no longer judge themselves —
 	// ValidateTenantKeys' records about a `version` label and about a
-	// retired spelling, as structured fields with a constant reason (#3703).
+	// retired spelling, as structured fields with a constant reason.
 	// Always present ([] when none).
 	KeyChecks servedKeyChecks `json:"key_checks"`
 	// CustomAlertRows: the custom-alert rows the tenant's `_custom_alerts`
 	// asks /metrics to serve, counted before the per-tenant metric limit
 	// (max_metrics_per_tenant) truncates them (config.CustomAlertRowCount)
-	// — what the per-tenant cap on custom alerts is judged on (#3042). The
+	// — what the per-tenant cap on custom alerts is judged on. The
 	// `_custom_alerts` entry of Values is what survives the truncation.
 	// Always present (0 when none).
 	CustomAlertRows int `json:"custom_alert_rows"`
 	// CustomAlerts: every element of the tenant's `_custom_alerts`, in
 	// declaration order, as the exporter's resolver judges it
 	// (config.CustomAlertEntries): what the custom-alert compiler builds its
-	// rules from (#3042). Not truncated: truncation is per scrape and depends
+	// rules from. Not truncated: truncation is per scrape and depends
 	// on the tenant's other keys. Always present ([] when none, and when the
 	// block does not decode — CustomAlertsError then says why).
 	CustomAlerts []servedCustomAlert `json:"custom_alerts"`
 	// CustomAlertsError: why the tenant's `_custom_alerts` does not decode
 	// (the exporter serves none of it); absent when it does.
 	CustomAlertsError string `json:"custom_alerts_error,omitempty"`
-	// CustomAlertsFinding (#3235): the kind of the error da-guard reports for
+	// CustomAlertsFinding: the kind of the error da-guard reports for
 	// a block that does not decode (guard.CustomAlertBlockFindingKind,
 	// custom_alert_rejected on Field `_custom_alerts`); null when it decodes.
 	// Always present, like custom_alerts[].finding.
@@ -319,13 +319,13 @@ type servedCustomAlert struct {
 	// serves (would serve, switched back on), in row order.
 	RecipeID   string   `json:"recipe_id,omitempty"`
 	Severities []string `json:"severities,omitempty"`
-	// Refused (#3209), on a rejected entry only: the exporter rejects it
+	// Refused, on a rejected entry only: the exporter rejects it
 	// because it refuses its `threshold:` as a threshold value —
 	// "non_finite" or "unparsed" (config.CustomAlertEntry.Refused), the
 	// classes keys[].refused uses. da-guard reports such an entry as
 	// value_not_served. Absent for any other rejection.
 	Refused string `json:"refused,omitempty"`
-	// Finding (#3234, #3235): the kind of the error da-guard reports for this
+	// Finding: the kind of the error da-guard reports for this
 	// entry (guard.CustomAlertFindingKind) — value_not_served,
 	// custom_alert_duplicate_series or custom_alert_rejected; null when
 	// da-guard reports none (served, disabled, or switched off). Always
@@ -342,7 +342,7 @@ func customAlertFinding(e config.CustomAlertEntry) *string {
 // customAlertsOf is a tenant's `custom_alerts`, `custom_alerts_error` and
 // `custom_alerts_finding` (overrides: its built map) — the exporter's walk of
 // its `_custom_alerts` (config.CustomAlertEntries), which reads no instant:
-// the one builder of those fields, for every mode of served-values (#3918).
+// the one builder of those fields, for every mode of served-values.
 func customAlertsOf(tenant string, overrides map[string]config.ScheduledValue) ([]servedCustomAlert, string, *string) {
 	entries, blockErr := config.CustomAlertEntries(tenant, overrides)
 	out := make([]servedCustomAlert, 0, len(entries))
@@ -356,7 +356,7 @@ func customAlertsOf(tenant string, overrides map[string]config.ScheduledValue) (
 
 // metadataReading is a tenant's `_metadata` as the exporter's resolver reads
 // it (config.ResolvedMetadata, which reads no instant): `values._metadata`
-// of the default mode and `metadata` of --config-facts (#3918).
+// of the default mode and `metadata` of --config-facts.
 func metadataReading(m config.ResolvedMetadata) map[string]any {
 	return map[string]any{
 		"runbook_url": m.RunbookURL,
@@ -383,7 +383,7 @@ func kindOrNil(k findingkind.Kind) *string {
 // config.KeyCheck of the tenant, sorted by key, then kind.
 type servedKeyChecks []servedKeyCheck
 
-// servedKeyCheck is one config.KeyCheck (#3703). Key and Head are the only
+// servedKeyCheck is one config.KeyCheck. Key and Head are the only
 // fields that carry what the author wrote; every other field is a closed-set
 // kind, a name from the alias table, or a constant sentence — so a reader
 // that prints them names the key from Key / Head its own way (Python's
@@ -437,7 +437,7 @@ func servedKeyChecksOf(checks []config.KeyCheck) servedKeyChecks {
 // Exporter, for a key that is not `_`-prefixed and `_custom_alerts`: the
 // key owns a row the resolver produced — kept (Values) or dropped (Dropped).
 // For a `_` key the registry does not list it is false: the exporter reads
-// it in no layer (#3045). For any other registered `_` key it is what
+// it in no layer. For any other registered `_` key it is what
 // the registry declares (reserved_keys.json, whose layers
 // tests/shared/test_reserved_key_probes.py measures; the merged config holds
 // only what the exporter's build took in), whether or not the resolver
@@ -457,10 +457,10 @@ type servedKey struct {
 	Declared map[string][]string `json:"declared,omitempty"`
 	// Hint is the registry's hint for a retired key: a retired reserved
 	// key (Reason retired), or a retired threshold key (the threshold
-	// registry's `retired_keys:`, #3829), whose Exporter / Reason stay what
+	// registry's `retired_keys:`), whose Exporter / Reason stay what
 	// /metrics measured.
 	Hint string `json:"hint,omitempty"`
-	// Refused (#3140), for a threshold key only: why the row resolver
+	// Refused, for a threshold key only: why the row resolver
 	// refused the key's value at --at — config.RefusedNonFinite
 	// ("non_finite": NaN or ±Inf) or config.RefusedUnparsed ("unparsed") —
 	// whether it then served the platform default (a base key: Exporter
@@ -480,13 +480,13 @@ type servedKey struct {
 	// SwitchedOffWith, only with --disable-effects: for a `<key>_critical`
 	// / `<key>{…}` key the tenant's base `<key>: disable` switches off in
 	// some part of the day, that base (as the tenant's config spells it) —
-	// read off /metrics by the same counterfactual (#3046).
+	// read off /metrics by the same counterfactual.
 	SwitchedOffWith string `json:"switched_off_with,omitempty"`
-	// DeadEntries (#3502), for a threshold key the tenant's merged config
+	// DeadEntries, for a threshold key the tenant's merged config
 	// writes as a schedule: the entries of that schedule /metrics serves at
 	// no minute of the UTC day (config.ScheduledValue.DeadEntries — the
 	// resolver's own reading of which entry serves a minute), read off the
-	// schedule as written whatever --at is (deadEntriesOf, #3835). Absent
+	// schedule as written whatever --at is (deadEntriesOf). Absent
 	// when none, and for a key shadowed or undeliverable, whose value is
 	// never the one served. A key with no row at --at (no_row) keeps its
 	// entries: whether it is read is judged over the whole day.
@@ -502,7 +502,7 @@ const (
 	// produced no row for — a misspelt key and a key the platform does not
 	// declare alike.
 	keyReasonNoRow = "no_row"
-	// keyReasonUndeliverable: LoadReport.Undeliverable (#1976).
+	// keyReasonUndeliverable: LoadReport.Undeliverable.
 	keyReasonUndeliverable = "undeliverable"
 	// keyReasonShadowed: a retired spelling whose canonical key the same
 	// tenant writes; the canonical key's value is served.
@@ -514,18 +514,18 @@ const (
 	// root `state_filters:` does not declare.
 	keyReasonStateFilterUndeclared = "state_filter_undeclared"
 	// keyReasonUnregistered: a `_` key the registry does not list; the
-	// exporter reads it in no layer, a `disable` included (#3045).
+	// exporter reads it in no layer, a `disable` included.
 	keyReasonUnregistered = "unregistered"
 	// keyReasonRetired: a retired key (Hint says what replaced it).
 	keyReasonRetired = "retired"
-	// keyReasonValueNonFinite (#3140): the resolver refused the key's value
+	// keyReasonValueNonFinite: the resolver refused the key's value
 	// as a non-finite number (NaN, ±Inf) and serves no row for it — not a
 	// switch-off: the alert the value was written for can never fire.
 	keyReasonValueNonFinite = "value_non_finite"
-	// keyReasonValueUnparsed (#3140): the resolver refused the key's value
+	// keyReasonValueUnparsed: the resolver refused the key's value
 	// as one it cannot read and serves no row for it.
 	keyReasonValueUnparsed = "value_unparsed"
-	// keyReasonRootDefaultRefused (#3140, #3250): a threshold key the
+	// keyReasonRootDefaultRefused: a threshold key the
 	// tenant does not write, whose root `defaults:` value the resolver
 	// refuses (config.RefusedRootDefaults: parseThresholdNumber on the text
 	// as written): it serves no default row for it, so the tenant has none —
@@ -533,7 +533,7 @@ const (
 	// tenant values' own words (non_finite, unparsed). da-guard reports the
 	// root value as root_default_refused.
 	keyReasonRootDefaultRefused = "root_default_refused"
-	// keyReasonBaseDisabled (#3046): a `<base>_critical` / `<base>{…}` key
+	// keyReasonBaseDisabled: a `<base>_critical` / `<base>{…}` key
 	// the critical or dimensional phase reads and serves no row for at --at,
 	// because the tenant switches its base off there
 	// (config.FamilyHeadOffAt) — what the base's `disable` asks. Read: the
@@ -605,9 +605,9 @@ type servedSchedule struct {
 // the key has no /metrics row in that segment (switched off, dropped, or
 // nothing to serve). Severity is the row's severity label, written whenever
 // Value is a number — also when it is empty (`"70:"` serves severity="", as
-// Severities says; #3060) — and absent when Value is null. It is a pointer
+// Severities says) — and absent when Value is null. It is a pointer
 // for that reason: nil is "absent", a pointer to "" is the empty label.
-// Series (#2750) is the key's series in that segment, as in
+// Series is the key's series in that segment, as in
 // servedTenantValues.Series — read from that segment's own Gather, since a
 // window's `N:critical` serves another series; absent when Value is null.
 // Error, set only on a segment in which the exporter's /metrics cannot be
@@ -620,7 +620,7 @@ type scheduleSegment struct {
 	Severity *string         `json:"severity,omitempty"`
 	Series   []metricsSeries `json:"series,omitempty"`
 	Error    string          `json:"error,omitempty"`
-	// Reason (#3140), only on a segment whose Value is null: why the key
+	// Reason, only on a segment whose Value is null: why the key
 	// serves no row there — "disabled" (a disable written for that part of
 	// the day), "value_non_finite" or "value_unparsed" (a value the resolver
 	// refused; keyReason*). Absent when there is nothing to serve.
@@ -728,7 +728,7 @@ func parseServedValuesFlags(args []string, errOut io.Writer) (*servedValuesFlags
 		return nil, errors.New("--schedules-only with --disable-effects")
 	}
 	if f.configFacts {
-		// #1650's class: a flag accepted and then never read is a caller error.
+		// A flag accepted and then never read is a caller error.
 		for _, other := range []struct {
 			given bool
 			name  string
@@ -753,7 +753,7 @@ func runServedValues(c *cmdCtx, args []string) int {
 
 // runServedValuesFilled is runServedValues with fill as what --schedules
 // runs (addSchedules); a test passes the whole-tree reading it replaced
-// (#3808) to compare the two documents byte for byte.
+// to compare the two documents byte for byte.
 func runServedValuesFilled(c *cmdCtx, args []string, fill scheduleFiller) int {
 	f, err := parseServedValuesFlags(args, c.errOut)
 	if err != nil {
@@ -768,12 +768,12 @@ func runServedValuesFilled(c *cmdCtx, args []string, fill scheduleFiller) int {
 	}
 
 	// --config-facts also reports the `_severity_dedup` values of the files
-	// themselves (the load's layer reports): the same one load (#4535).
+	// themselves (the load's layer reports): the same one load.
 	cfg, rep, written, allUnreadable, ok := loadJSONTree(c, f.configDir, at, f.configFacts)
 	if !ok {
 		return exitCallerErr
 	}
-	// What fill returned last, kept for the document (#3991): a run calls
+	// What fill returned last, kept for the document: a run calls
 	// it once at most when it does not fail — servedSchedulesOnly calls it
 	// itself only where the reading at --at, which would have, failed first.
 	// [] until then: a tree whose every file is unreadable reads nothing,
@@ -862,9 +862,9 @@ func runServedValuesFilled(c *cmdCtx, args []string, fill scheduleFiller) int {
 
 // loadJSONTree is the load every JSON subcommand that reads a whole tree as
 // the exporter serves it starts with (served-values, compile-custom-alerts):
-// refuse a conf.d path that is not valid UTF-8 (utf8_names.go, #3206), load
+// refuse a conf.d path that is not valid UTF-8 (utf8_names.go), load
 // the tree, and refuse what JSON cannot carry (checkUTF8). A tree whose every
-// config file is unreadable is not "no .yaml files" (#2627): the exporter
+// config file is unreadable is not "no .yaml files": the exporter
 // serves nothing from it, so allUnreadable is set and the caller writes a
 // document that names the files in unreadable (exit 3) — a --config-dir the
 // walk cannot list too, named as "." (walk_error). Only a tree with no
@@ -886,7 +886,7 @@ func loadJSONTree(c *cmdCtx, dir string, at time.Time, layers bool) (cfg *config
 		return nil, rep, nil, false, false
 	}
 	if rep.RootListErr != nil {
-		// The reason; the root itself is named in unreadable as "." (#2627).
+		// The reason; the root itself is named in unreadable as ".".
 		c.say("%v", rep.RootListErr)
 	}
 	if !allUnreadable {
@@ -903,7 +903,7 @@ func loadJSONTree(c *cmdCtx, dir string, at time.Time, layers bool) (cfg *config
 // cannot carry such a string: encoding/json writes U+FFFD for the bad bytes,
 // so two distinct keys can come out as one and a reader silently loses one of
 // them. It must run before the Gather: the exporter's collector panics on
-// such a tenant id (#2266). checkOutputUTF8 is the net over everything else
+// such a tenant id. checkOutputUTF8 is the net over everything else
 // the output carries.
 func checkUTF8(cfg *config.ThresholdConfig) error {
 	for tenant, overrides := range cfg.Tenants {
@@ -1047,16 +1047,16 @@ func joinPath(path, name string) string {
 
 // scheduleFiller fills the Schedules of servedValuesFilled'ss tenants: addSchedules.
 // instantGathered says whether /metrics could be gathered at `at` itself:
-// when it could not (--schedules-only, #3877), tenants hold nothing read at
+// when it could not (--schedules-only), tenants hold nothing read at
 // `at` and only Schedules is filled. It returns the document's Ungathered.
 type scheduleFiller func(cfg *config.ThresholdConfig, at time.Time, tenants map[string]servedTenantValues,
 	expiries []config.ResolvedThresholdExpiry, name keyNamer, instantGathered bool) ([]ungatheredPart, error)
 
-// servedTenantDay is one tenant of the --schedules-only document (#3877):
+// servedTenantDay is one tenant of the --schedules-only document:
 // its schedules, as --schedules writes them, and nothing read at --at alone.
 type servedTenantDay struct {
 	Schedules map[string]servedSchedule `json:"schedules"`
-	// UnservedThresholds (#4073): the threshold keys (no `_` prefix) the
+	// UnservedThresholds: the threshold keys (no `_` prefix) the
 	// default mode's Unserved would list at every minute of the day — keys
 	// of the tenant's merged config, root `defaults:` dimensional defaults
 	// and the build's undeliverable keys, keyed and valued as Unserved —
@@ -1069,7 +1069,7 @@ type servedTenantDay struct {
 	UnservedThresholds *map[string]any `json:"unserved_thresholds"`
 }
 
-// servedTenantFacts is one tenant of the --config-facts document (#3918):
+// servedTenantFacts is one tenant of the --config-facts document:
 // the fields the exporter reads at no instant, as the default mode writes
 // them, read without resolving or gathering anything — so neither the time
 // of day nor whether /metrics can be gathered changes them, and the reading
@@ -1083,21 +1083,21 @@ type servedTenantFacts struct {
 	// Metadata: the tenant's `_metadata` as the exporter's resolver reads it
 	// (metadataReading) — the default mode's `values._metadata`.
 	Metadata map[string]any `json:"metadata"`
-	// ExpectedExporters (#4097): the default mode's
+	// ExpectedExporters: the default mode's
 	// `values._expected_exporters` — the kinds the tenant declares, as the
 	// exporter reads them ([] for none).
 	ExpectedExporters []string `json:"expected_exporters"`
-	// Routing (#4109): the default mode's `routing` (routingReading) — the
+	// Routing: the default mode's `routing` (routingReading) — the
 	// resolver takes no instant. Absent when it accepts no `_routing`.
 	Routing map[string]any `json:"routing,omitempty"`
-	// SeverityDedup (#4535): "enable" or "disable", the default mode's
+	// SeverityDedup: "enable" or "disable", the default mode's
 	// `values._severity_dedup` (severityDedupModes).
 	SeverityDedup string `json:"severity_dedup"`
 }
 
-// servedConfigFacts is --config-facts' tenants (#3918). The resolvers'
+// servedConfigFacts is --config-facts' tenants. The resolvers'
 // `_metadata` and `_routing` WARN lines are printed here once, as the
-// default mode prints them (#2374: never twice in one run).
+// default mode prints them (never twice in one run).
 func servedConfigFacts(cfg *config.ThresholdConfig) map[string]servedTenantFacts {
 	out := make(map[string]servedTenantFacts, len(cfg.Tenants))
 	routing := map[string]config.RoutingConfig{}
@@ -1131,7 +1131,7 @@ func routingReading(rc config.RoutingConfig) map[string]any {
 	}
 }
 
-// servedSchedulesOnly is --schedules-only's tenants (#3877). The tree is
+// servedSchedulesOnly is --schedules-only's tenants. The tree is
 // read as --schedules reads it — the reading at `at` included, so the piece
 // of the day holding `at` is still checked against it (sameAsValues) — but
 // a /metrics that cannot be gathered at `at` does not fail the run: the
@@ -1224,7 +1224,7 @@ func servesARow(s servedSchedule) bool {
 // default shows in Unserved. quiet discards every resolver WARN line (the
 // rows', the collector's reserved keys', _routing's) instead of writing it to
 // the process log — for a reader that resolves a tree only to judge it
-// (`da-guard write`'s key verdict, #3489). The reading is the same.
+// (`da-guard write`'s key verdict). The reading is the same.
 func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 	undeliverable map[string]map[string]config.ScheduledValue, withSchedules scheduleFiller,
 	written map[string]map[string]string, refusedTexts map[string]string, quiet bool,
@@ -1241,7 +1241,7 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 
 	// The reserved keys are read from what the collector's scrape resolved
 	// (Hooks.Observe), not by calling those resolvers a second time: a second
-	// call would print each of their WARN lines twice (#2374).
+	// call would print each of their WARN lines twice.
 	metadata := map[string]config.ResolvedMetadata{}
 	for _, m := range res.Metadata {
 		metadata[m.Tenant] = m
@@ -1250,7 +1250,7 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 	for _, d := range res.SeverityDedup {
 		dedup[d.Tenant] = d.Mode
 	}
-	// #4391 (ADR-040): the entries da_partition_owner is served from, per
+	// The entries (ADR-040) da_partition_owner is served from, per
 	// owner (ResolvePartitionOwners logs nothing, so it is read here).
 	partitionOwners := map[string][]config.PartitionOwner{}
 	for _, o := range cfg.ResolvePartitionOwners() {
@@ -1301,7 +1301,7 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 		stateOn[sf.Tenant][sf.FilterName] = servedStateFilter{Severity: sf.Severity}
 	}
 
-	// #3140, #3250: the root defaults the resolver serves no default row for.
+	// The root defaults the resolver serves no default row for.
 	rootRefused := cfg.RefusedRootDefaults()
 
 	out := make(map[string]servedTenantValues, len(cfg.Tenants))
@@ -1353,11 +1353,11 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 		reserved := map[string]any{}
 		m := metadata[tenant]
 		reserved["_metadata"] = metadataReading(m)
-		// #4097: the declared exporter kinds, as tenant_expected_exporter is
+		// The declared exporter kinds, as tenant_expected_exporter is
 		// served from them ([] for a tenant that declares none, or a value
 		// the exporter does not read).
 		reserved["_expected_exporters"] = nonNilStrings(config.ExpectedExportersOf(cfg.Tenants[tenant]))
-		// #4391: the partitions the tenant hands to others, as
+		// The partitions the tenant hands to others, as
 		// da_partition_owner is served from them ([] for none, or a value the
 		// exporter does not read).
 		reserved["_partition_owners"] = partitionOwnerRows(partitionOwners[tenant])
@@ -1382,9 +1382,9 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 		}
 
 		addUnserved(tv, cfg, overrides, rootRefused, refusedTexts)
-		// #1976: the build's own verdict (LoadReport.Undeliverable:
+		// The build's own verdict (LoadReport.Undeliverable:
 		// FlatBuild.Undeliverable, undeliverableThresholds' filter — the set
-		// the exporter's ERROR and gauge read, #3379), never re-judged here. Invariant, so no membership check: such
+		// the exporter's ERROR and gauge read), never re-judged here. Invariant, so no membership check: such
 		// a key is in neither Unserved nor Values. Not in Unserved — Unserved
 		// above comes from the tenant's merged map, and the build judges only
 		// keys the tenant's map lacks under every spelling
@@ -1400,7 +1400,7 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 			tv.Unserved[k] = rawScheduledValue(sv)
 		}
 		view := cfg.FamilyView(tenant)
-		// #4263: keys are the tenant's lines as written — an expired one
+		// Keys are the tenant's lines as written — an expired one
 		// included, which the merge at --at left out of what is served.
 		tv.Keys = servedKeys(tv, cfg.DescribedTenant(tenant), undeliverable[tenant], at, recordedReasons(cfg, tenant, at),
 			func(k string) bool { return view.SwitchedOffWithBase(k, at, at) })
@@ -1431,12 +1431,12 @@ func addUnserved(tv servedTenantValues, cfg *config.ThresholdConfig, overrides m
 }
 
 // unservedOf is addUnserved's rule, with served saying whether the tenant
-// is served the key under its canonical spelling (#4073: at one instant, or
+// is served the key under its canonical spelling (at one instant, or
 // at some minute of the day); it writes into dst.
 func unservedOf(dst map[string]any, cfg *config.ThresholdConfig, overrides map[string]config.ScheduledValue,
 	rootRefused map[string]string, refusedTexts map[string]string, served func(canon string) bool) {
 	for k, sv := range overrides {
-		// #4253: the decode holds one line per threshold, the one the
+		// The decode holds one line per threshold, the one the
 		// tenant layer takes, under the canonical key; the other spelling's
 		// line beside it is never served, and is listed as written.
 		if spelling, line, folded := config.FoldedLine(sv); folded {
@@ -1448,10 +1448,10 @@ func unservedOf(dst map[string]any, cfg *config.ThresholdConfig, overrides map[s
 		}
 		dst[config.WrittenSpellingOf(overrides, k)] = rawScheduledValue(sv)
 	}
-	// #2031: a root dimensional default the tenant does not write is the
-	// tenant's labelled series; one with no row is unserved. #3045: so is
+	// A root dimensional default the tenant does not write is the
+	// tenant's labelled series; one with no row is unserved. So is
 	// a root default under a `_` key the registry does not list, which
-	// serves no row for any tenant. #4173: so is a root `<base>_critical`
+	// serves no row for any tenant. So is a root `<base>_critical`
 	// (every tenant's critical default) with no row — its base switched off
 	// (base_disabled) or unvalued.
 	for k, v := range cfg.Defaults {
@@ -1465,7 +1465,7 @@ func unservedOf(dst map[string]any, cfg *config.ThresholdConfig, overrides map[s
 		if served(canon) || own || !perTenant {
 			continue
 		}
-		// #3250: a refused `_` key's value is the text the file wrote,
+		// A refused `_` key's value is the text the file wrote,
 		// as for a tenant's (rawScheduledValue): JSON has no NaN.
 		if _, refused := config.RefusedDefault(v); refused {
 			dst[k] = refusedTexts[k]
@@ -1496,8 +1496,8 @@ func addDisableEffectsWith(cfg *config.ThresholdConfig, at time.Time,
 		tv := tenants[tenant]
 		for k, eff := range byKey {
 			if _, ok := tv.Keys[k]; !ok && eff.effect == "" {
-				// A family key is named as /metrics serves it — canonical
-				// (#1231); the tenant's map may spell it the retired way.
+				// A family key is named as /metrics serves it — canonical; the
+				// tenant's map may spell it the retired way.
 				k = keyAsSpelt(tv.Keys, k)
 			}
 			e, ok := tv.Keys[k]
@@ -1517,7 +1517,7 @@ func addDisableEffectsWith(cfg *config.ThresholdConfig, at time.Time,
 	return nil
 }
 
-// keyAsSpelt is the key of keys spelling canonical key k (#1231): k itself
+// keyAsSpelt is the key of keys spelling canonical key k: k itself
 // when keys holds it, else the retired spelling keys holds; k when none.
 func keyAsSpelt(keys map[string]servedKey, k string) string {
 	if _, ok := keys[k]; ok {
@@ -1579,7 +1579,7 @@ func servedKeys(tv servedTenantValues,
 				e.Reason, e.Refused = refusedReason(refused), refused
 			case withBase(k):
 				// Written or inherited — a root `defaults:` dimensional
-				// default the tenant's base switches off too (#3046).
+				// default the tenant's base switches off too.
 				e.Reason = keyReasonBaseDisabled
 			default:
 				e.Reason = keyReasonNoRow
@@ -1587,7 +1587,7 @@ func servedKeys(tv servedTenantValues,
 		}
 		if !strings.HasPrefix(k, "_") {
 			threshold()
-			// #3829: a retired threshold key keeps what /metrics measured
+			// A retired threshold key keeps what /metrics measured
 			// (Exporter, Reason) and carries the registry's hint, which the
 			// shared key verdict refuses it with.
 			e.Hint = config.RetiredThresholdHint(k)
@@ -1611,7 +1611,7 @@ func servedKeys(tv servedTenantValues,
 			e.Reason, e.Hint = keyReasonRetired, config.RetiredHint(k)
 		case !registered:
 			// The row generator reads no `_` key the registry does not
-			// list, wherever it is written (#3045): no row, no switch-off.
+			// list, wherever it is written: no row, no switch-off.
 			e.Reason = keyReasonUnregistered
 		case k == customAlertsKey:
 			// Measured: the recipes the exporter serves are its rows.
@@ -1640,10 +1640,10 @@ func servedKeys(tv servedTenantValues,
 	return out
 }
 
-// deadEntriesOf is threshold key k's dead entries (#3502): the entries of the
+// deadEntriesOf is threshold key k's dead entries: the entries of the
 // schedule the tenant's merged config (overrides) writes for it that /metrics
 // serves at no minute of the UTC day (config.ScheduledValue.DeadEntries) —
-// read off the schedule as written, so the same at every instant (#3835).
+// read off the schedule as written, so the same at every instant.
 // None for a key the merged config does not write, a key the build cannot
 // deliver (undeliverable), and a retired spelling whose canonical key the
 // tenant also writes (shadowed: its value is never the one served).
@@ -1664,7 +1664,7 @@ func deadEntriesOf(overrides, undeliverable map[string]config.ScheduledValue, k 
 // and Refused the reason, for every key of rootRefused
 // (config.RefusedRootDefaults) the tenant does not write under any
 // spelling and has no row for: the root's value is refused, so the tenant
-// gets no default row (#3140, #3250). A tenant that writes the key is read as
+// gets no default row. A tenant that writes the key is read as
 // any key it writes (servedKeys).
 func addRootRefused(tv servedTenantValues, overrides map[string]config.ScheduledValue, rootRefused map[string]string) {
 	if len(rootRefused) == 0 {
@@ -1690,13 +1690,13 @@ func addRootRefused(tv servedTenantValues, overrides map[string]config.Scheduled
 
 // addRootDisabled gives tv.Keys an entry, reason disabled, for every root
 // `disable` of a built-in key the tenant inherits
-// (config.InheritedRootDisables, #3832 decision 3): read as the `disable`
+// (config.InheritedRootDisables): read as the `disable`
 // a subtree `_defaults.yaml` hands the tenant is, whose effect
 // --disable-effects decides.
 func addRootDisabled(tv servedTenantValues, cfg *config.ThresholdConfig, tenant string, at time.Time) {
 	for _, k := range cfg.InheritedRootDisables(tenant, at) {
 		e, listed := tv.Keys[k]
-		// #4333 review: a tenant line that expired and gave way is read as
+		// A tenant line that expired and gave way is read as
 		// deleted — the root's `disable` is what the tenant is served, not
 		// the no_row servedKeys made of the line as written.
 		if !listed || (e.Reason == keyReasonNoRow && cfg.GaveWay(tenant, k)) {
@@ -1706,7 +1706,7 @@ func addRootDisabled(tv servedTenantValues, cfg *config.ThresholdConfig, tenant 
 }
 
 // spellAsWritten re-keys each tenant's maps with its keys as written
-// (config.LoadDirReportWrittenAt, #2031): the exporter's config keys a dimensional
+// (config.LoadDirReportWrittenAt): the exporter's config keys a dimensional
 // key by its canonical spelling, and `da-guard effective` shows it as the
 // layer that supplied it wrote it — a reader joins the two documents by key.
 // The base keeps this document's canonical #1231 spelling (config.WrittenKey).
@@ -1742,8 +1742,7 @@ func renamed[V any](m map[string]V, name func(string) string) map[string]V {
 	return out
 }
 
-// keyNamer spells a key of the exporter's config for a message: as written
-// (#2031).
+// keyNamer spells a key of the exporter's config for a message: as written.
 type keyNamer func(tenant, key string) string
 
 // writtenNamer is a keyNamer over the written-key table written returns
@@ -1790,7 +1789,7 @@ func (e *notGatherableError) verdict() string {
 // resolver's WARN lines discarded: the first notGatherableError.verdict, ""
 // when /metrics can be gathered all day (or when the reading failed for
 // another reason, which served-values reports). For the main gate's
-// metrics_not_gatherable (#2031).
+// metrics_not_gatherable.
 func gatherVerdict(cfg *config.ThresholdConfig, at time.Time, name keyNamer) string {
 	if cfg == nil {
 		return ""
@@ -1828,7 +1827,7 @@ func gatherVerdict(cfg *config.ThresholdConfig, at time.Time, name keyNamer) str
 // fails here as it would on /metrics; the collector writes nothing to them.
 //
 // That failure is a *notGatherableError: the main gate's
-// metrics_not_gatherable reads this same verdict (gatherVerdict, #2031).
+// metrics_not_gatherable reads this same verdict (gatherVerdict).
 func keyedRowsWith(cfg *config.ThresholdConfig, at time.Time,
 	silent bool, name keyNamer, quiet bool,
 ) (

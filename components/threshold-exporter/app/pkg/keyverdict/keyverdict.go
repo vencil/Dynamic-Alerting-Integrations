@@ -12,15 +12,15 @@
 // A key is read when some reader reads it (the exporter, a reader the
 // reserved-key registry declares in the key's layer, a Policy-as-Code rule
 // that names it) in some part of the UTC day; unread when none does all day
-// (#3835: the served reading is the whole day's, ServedKey; only what has
+// (the served reading is the whole day's, ServedKey; only what has
 // expired — `expires:` — depends on the instant it is read at). A tree
 // with no root platform file is judged as any other: the built-in layer
-// gives the default-armed keys their value (#3832, decision 7). A `_` key
-// the registry does not list is read by no reader (#3045).
+// gives the default-armed keys their value (decision 7). A `_` key
+// the registry does not list is read by no reader.
 //
 // Every unread key is an error, wherever it is written — a tenant file, a
 // profile, a subtree `_defaults.yaml`, a root platform file's `tenants:`
-// (decision 4, #3394). Two exceptions: a key unread only because its
+// (decision 4). Two exceptions: a key unread only because its
 // `disable` switches nothing off is a warning, and a `_state_<filter>` whose
 // filter the root does not declare is a notice (the platform's missing
 // declaration, decision 7). The severity describes the defect, not who is
@@ -35,11 +35,11 @@
 // other reason is unread for that reason, whatever its `disable` does
 // elsewhere.
 //
-// A base's `disable` switches its family off with it (#3046), so a
+// A base's `disable` switches its family off with it, so a
 // `<base>_critical` / `<base>{…}` key served no row for that reason
 // (ReasonBaseDisabled) is read: the exporter read it to switch it off.
 //
-// Values are not judged here (#3835): a key whose value the resolver
+// Values are not judged here: a key whose value the resolver
 // refuses (non-finite, unparsed) is read — the main gate's value_not_served
 // and config.KeyValidation judge the value, over the whole day.
 //
@@ -47,16 +47,16 @@
 // registry's `profile` layer, whether or not a tenant binds the profile: a
 // key no reader reads there is ONE error on that file, with the tenants
 // that bind the profile — it replaces the finding the tenants' keys would
-// give (#3042).
+// give.
 //
-// A threshold key the threshold registry retired (`retired_keys:`, #3829)
+// A threshold key the threshold registry retired (`retired_keys:`)
 // is unread at error, reason `retired`, whatever reads it and in whichever
 // layer it is written — a root `defaults:` included, where the exporter
 // still serves a row for it; its Hint names the key that replaces it.
 //
 // A tenant file's top-level key other than `tenants`
 // (config.TenantFileTopLevelKey) is no tenant's key and no reader reads it:
-// ONE error on that file, naming no tenant (#3671).
+// ONE error on that file, naming no tenant.
 //
 // Input.Tenants, given, is the subset the readings were computed for (a
 // write's tenants, ADR-038 §5): only those tenants are judged; a profile's
@@ -88,16 +88,16 @@ const (
 const (
 	KindUnread      = "unread"
 	KindDisableNoop = "disable_noop"
-	// KindDisableCascade (#3046): a `<base>_critical` / `<base>{…}` key the
+	// KindDisableCascade: a `<base>_critical` / `<base>{…}` key the
 	// tenant's own file writes, switched off in some part of the day with
 	// its base's `disable` (from any layer) — what the old semantics kept
 	// served. A warning: the key is read, its value serves nothing there.
 	KindDisableCascade = "disable_cascade"
 	// KindProfileNotJudged: a threshold key of a profile no tenant binds —
 	// not judged (whether the exporter reads it is measured on a tenant),
-	// said so rather than left to read as judged and fine (#3395).
+	// said so rather than left to read as judged and fine.
 	KindProfileNotJudged = "profile_not_judged"
-	// KindValueUnread (#3591, ADR-038 decision 10): a reserved key's value
+	// KindValueUnread (ADR-038 decision 10): a reserved key's value
 	// the exporter reads in no way it was written to be read — an unknown
 	// word, a `_metadata` field TenantMetadata does not know, a `_profile`
 	// naming no profile — judged in the file and layer that writes it
@@ -105,10 +105,10 @@ const (
 	// it, is not. An error in a tenant file; a notice in a root platform
 	// file's `tenants:` entry or a profile, which the tenant cannot fix in
 	// its own file — except a problem the reader marks an error in every
-	// layer (config.LayerValueProblem.EveryLayer, #4097: an unread
+	// layer (config.LayerValueProblem.EveryLayer: an unread
 	// `_expected_exporters`, the removed `_metadata.db_type`).
 	KindValueUnread = "value_unread"
-	// KindDeadEntry (#3502): a key read, whose schedule has an entry
+	// KindDeadEntry: a key read, whose schedule has an entry
 	// /metrics serves at no minute of the UTC day — a window the windows
 	// written before it cover, or a `default` the windows cover
 	// (config.ScheduledValue.DeadEntries, the served reading's
@@ -117,9 +117,9 @@ const (
 	// subtree `_defaults.yaml` (decision 6): the author wrote a value that
 	// never applies. DeadEntries lists the entries; Reason is the first's.
 	KindDeadEntry = "dead_entry"
-	// KindScheduleUnread (#3834): a reserved key written with a schedule —
+	// KindScheduleUnread: a reserved key written with a schedule —
 	// a time window (`overrides:`) or an `expires:` / `reason:` — that its
-	// readers ignore: every reader reads the `default` alone (#3269,
+	// readers ignore: every reader reads the `default` alone (
 	// config.LayerScheduleProblems). The key and its `default` are read;
 	// the schedule is not. Judged in the file and layer that writes it as
 	// KindValueUnread is (decision 10): an error in a tenant file, a notice
@@ -132,16 +132,16 @@ const (
 // as they are.
 const (
 	// ReasonDisabled: the served reading's reason for a key switched off in
-	// every part of the day it is not read in (#3835); whether that changed
+	// every part of the day it is not read in; whether that changed
 	// what /metrics serves is Disable's.
 	ReasonDisabled = "disabled"
 	// ReasonBaseDisabled: the served reading's reason for a `<base>_critical`
 	// / `<base>{…}` key served no row in some part of the day because the
-	// tenant switches its base off there (#3046) — read, by the phase that
+	// tenant switches its base off there — read, by the phase that
 	// switches it off.
 	ReasonBaseDisabled = "base_disabled"
 	// ReasonRetired: a retired reserved key, or a retired threshold key (the
-	// threshold registry's `retired_keys:`, #3829) — the latter an error in
+	// threshold registry's `retired_keys:`) — the latter an error in
 	// every layer whatever reads it, with a Hint naming its replacement.
 	ReasonRetired = "retired"
 	// ReasonUnregistered: a `_` key the registry does not list.
@@ -159,18 +159,18 @@ const (
 	ReasonNotReadInProfile = "not_read_in_profile"
 	// ReasonProfileUnbound: KindProfileNotJudged's reason.
 	ReasonProfileUnbound = "profile_unbound"
-	// ReasonTenantFileTopLevel (#3671): a top-level key of a tenant file
+	// ReasonTenantFileTopLevel: a top-level key of a tenant file
 	// other than config.TenantFileTopLevelKey's — the exporter takes a
 	// tenant's keys from `tenants.<id>` alone, and no other reader reads a
 	// tenant file.
 	ReasonTenantFileTopLevel = "tenant_file_top_level"
-	// ReasonSubtreeDefaultReservedKey (#3881): a key a subtree
+	// ReasonSubtreeDefaultReservedKey: a key a subtree
 	// `_defaults.yaml` writes that subtree defaults do not carry — a
-	// reserved key, or one no threshold row is made of (#2388, #3341) — so
+	// reserved key, or one no threshold row is made of — so
 	// no reader reads it there, whatever its value or schedule. The name of
 	// da-guard's own finding on the same set (Input.SubtreeReserved).
 	ReasonSubtreeDefaultReservedKey = "subtree_default_reserved_key"
-	// ReasonMergeDropped (#4031): a key the defaults-chain merge drops at
+	// ReasonMergeDropped: a key the defaults-chain merge drops at
 	// every level (config.IsMergeDroppedKey: `_metadata`), written under the
 	// root `defaults:` — which the exporter reads for thresholds only — so
 	// no reader reads it there.
@@ -184,7 +184,7 @@ const (
 )
 
 // ServedKey is what the served reading says of one key of a tenant's merged
-// config over the whole UTC day (#3835: da-guard's servedDay, served-values'
+// config over the whole UTC day (da-guard's servedDay, served-values'
 // keys[] read at every part of the day and folded).
 type ServedKey struct {
 	// Exporter: the exporter reads the key in some part of the day.
@@ -202,10 +202,10 @@ type ServedKey struct {
 	// reads no disable.
 	Disable string
 	// SwitchedOffWith: the base whose `disable` switches this key off in
-	// some part of the day (#3046); "" for none.
+	// some part of the day; "" for none.
 	SwitchedOffWith string
 	// DeadEntries: the entries of the key's schedule /metrics serves at no
-	// minute of the day (#3502); nil for none.
+	// minute of the day; nil for none.
 	DeadEntries []config.DeadEntry
 }
 
@@ -216,7 +216,7 @@ type ServedTenant struct {
 	Keys map[string]ServedKey
 	// Values: the keys /metrics serves a row for in some part of the day
 	// (canonical spelling) and the reserved keys the exporter's resolvers
-	// read. Only which keys it holds is read, never their values (#3835: no
+	// read. Only which keys it holds is read, never their values (no
 	// value read at one instant reaches the verdict).
 	Values map[string]any
 	// Rows: every key (canonical spelling) with a /metrics threshold row or
@@ -237,7 +237,7 @@ type EffectiveTenant struct {
 	DefaultsChain []string
 	// NotServed: effective's not_served (keys as written). A
 	// profile_not_filled entry is a key the tenant's profile writes that the
-	// exporter does not fill in (#1189), in no layer of Config (#3395).
+	// exporter does not fill in, in no layer of Config.
 	NotServed map[string]config.NotServedKey
 }
 
@@ -262,31 +262,31 @@ type Input struct {
 	// Effective hold are judged; a profile's names the tenants among them
 	// that bind it.
 	Values []config.LayerValueProblem
-	// Schedules (#3834): the reserved values written with a schedule their
+	// Schedules: the reserved values written with a schedule their
 	// readers ignore, per file and layer (LoadReport.ScheduleProblems),
 	// judged as Values are.
 	Schedules []config.LayerValueProblem
-	// SubtreeReserved (#3881): tenant → key → the subtree `_defaults.yaml`
+	// SubtreeReserved: tenant → key → the subtree `_defaults.yaml`
 	// writes of it that count, as da-guard's subtree_default_reserved_key
 	// reports them (guard.SubtreeReservedReported over
 	// LoadReport.SubtreeReserved — the caller filters, so the two reports
 	// read one set). Only the tenants Served or Effective hold are judged.
 	// nil: none.
 	SubtreeReserved map[string]map[string][]config.SubtreeReservedWrite
-	// Undeliverable (#3996): tenant → the keys it inherits from a subtree
+	// Undeliverable: tenant → the keys it inherits from a subtree
 	// `_defaults.yaml` that the build cannot deliver
 	// (LoadReport.Undeliverable — the set da-guard's
 	// subtree_default_undeliverable finding reports, filtered alike).
 	Undeliverable map[string]map[string]config.ScheduledValue
-	// TenantFiles (#3671): tenant file (scan key) → its top-level keys as
+	// TenantFiles: tenant file (scan key) → its top-level keys as
 	// the file spells them (parse-tree's content), for the tenant files the
 	// caller judges. nil: none judged.
 	TenantFiles map[string][]string
-	// RootDefaults (#4031): the root carrier and the `_` keys of its
+	// RootDefaults: the root carrier and the `_` keys of its
 	// `defaults:` no reader reads (config.RootDefaultsUnreadKeys). nil: not
 	// judged (no root carrier, or one the load drops).
 	RootDefaults *RootDefaultsKeys
-	// Retired (#3829): the hint for a retired threshold key, "" for any other
+	// Retired: the hint for a retired threshold key, "" for any other
 	// key. nil: config.RetiredThresholdHint (the registry's `retired_keys:`).
 	Retired func(key string) string
 	// Whole: Served and Effective hold every tenant of the tree (no
@@ -313,7 +313,7 @@ type KeyVerdict struct {
 	// effective has no source for the key.
 	Layer *string `json:"layer"`
 	// File: the file the tenant's value comes from; nil as Layer, and nil
-	// for a value of the built-in layer (#3832: config.KeyLayerBuiltin, no
+	// for a value of the built-in layer (config.KeyLayerBuiltin, no
 	// file).
 	File *string `json:"file"`
 	// ReadBy: the readers that read it, sorted; [] for none.
@@ -322,21 +322,21 @@ type KeyVerdict struct {
 	Severity *string  `json:"severity"`
 	Reason   *string  `json:"reason"`
 	Disable  *string  `json:"disable"`
-	// Hint (#3829): for a retired threshold key, what replaces it; nil
+	// Hint: for a retired threshold key, what replaces it; nil
 	// otherwise.
 	Hint *string `json:"hint"`
 	// SwitchedOffWith: the base whose `disable` switches this key off in
-	// some part of the day (#3046); nil for none.
+	// some part of the day; nil for none.
 	SwitchedOffWith *string `json:"switched_off_with"`
-	// DeadEntries (#3502): the entries of the key's schedule /metrics
+	// DeadEntries: the entries of the key's schedule /metrics
 	// serves at no minute of the UTC day, as the served reading names them;
 	// [] for none.
 	DeadEntries []config.DeadEntry `json:"dead_entries"`
 	// Value: the effective config's value as written; nil when absent.
-	// (v3, #3835: no `served` — what /metrics served at one instant is
+	// (No `served`: what /metrics served at one instant is
 	// served-values'.)
 	Value any `json:"value"`
-	// GateKind (#3996): the kind of da-guard's own (main gate) finding that
+	// GateKind: the kind of da-guard's own (main gate) finding that
 	// reports this very fact, read off the set the gate reports it from —
 	// nil when the gate reports nothing of it. See gateKindOf.
 	GateKind *string `json:"gate_kind"`
@@ -353,13 +353,13 @@ type Finding struct {
 	// file's top-level key, which is no tenant's.
 	Tenants []string `json:"tenants"`
 	Reason  *string  `json:"reason"`
-	// Hint (#3829): a retired threshold key's hint, naming what replaces
+	// Hint: a retired threshold key's hint, naming what replaces
 	// it; nil for any other finding.
 	Hint *string `json:"hint"`
 	// Base: a disable_cascade's base, whose `disable` switches the key off;
 	// nil for any other kind.
 	Base *string `json:"base"`
-	// GateKind (#3996): as KeyVerdict.GateKind — the main gate's finding
+	// GateKind: as KeyVerdict.GateKind — the main gate's finding
 	// kind for the same fact, so a reader showing both (validate-config's
 	// routes and guard_errors rows) shows it once; nil for none.
 	GateKind *string `json:"gate_kind"`
@@ -405,7 +405,7 @@ var registryLayers = map[string]string{
 // tenant's config (config.ActsWhenMerged) — so it is not judged as a
 // tenant's key; with the wrapper effective does not show it at all. Inside
 // `defaults:` such a key is reported by validate-config's `root_defaults`
-// row and the route generator, not here (#3016: once the gates block, a
+// row and the route generator, not here (once the gates block, a
 // valid routing-only `_defaults.yaml` must not fail them).
 func fileLevelKey(key string) bool {
 	if config.RootDecodedKeys()[key] || config.IsRoutingKey(key) {
@@ -421,9 +421,9 @@ func fileLevelKey(key string) bool {
 
 // Judge is the verdict over the readings in.
 func Judge(in Input) Tree {
-	// A key in the exporter's canonical spelling (#1231, canonicalSpelling):
+	// A key in the exporter's canonical spelling (canonicalSpelling):
 	// it looks a key up in the served reading, and it is how a policy rule
-	// names a key — one rule for both (#3556).
+	// names a key — one rule for both.
 	canon := canonicalSpelling
 	policy := canonicalSpelling
 	retired := in.Retired
@@ -552,12 +552,12 @@ func judgeKey(tenant, key string, sk ServedKey, hasSk bool, src config.KeySource
 	if hasSk && disable == DisableEffective {
 		// Its `disable` switches something off in some part of the day: the
 		// exporter read it to do so (decision 8) — whatever the key's reason
-		// in the rest of the day (#3835).
+		// in the rest of the day.
 		readBy["exporter"] = true
 		reason = ""
 	}
 	if hasSk && reason == ReasonBaseDisabled {
-		// #3046: read by the critical / dimensional phase, which switches
+		// Read by the critical / dimensional phase, which switches
 		// it off with its base.
 		readBy["exporter"] = true
 		reason = ""
@@ -575,7 +575,7 @@ func judgeKey(tenant, key string, sk ServedKey, hasSk bool, src config.KeySource
 		readBy["policy_engine"] = true
 	}
 
-	// #3829: a threshold key the registry retired is refused whatever reads
+	// A threshold key the registry retired is refused whatever reads
 	// it and wherever it is written — the exporter still serves a row for a
 	// retired key a `defaults:` declares, and only the registry knows no
 	// rule pack reads it any more.
@@ -606,7 +606,7 @@ func judgeKey(tenant, key string, sk ServedKey, hasSk bool, src config.KeySource
 			// the key is unread in, it reads `disable` — and that switches
 			// nothing off. A key with no row in some part of the day for
 			// another reason (no_row: a key the platform does not declare)
-			// keeps that reason and its severity (#3835).
+			// keeps that reason and its severity.
 			severity, reason = SeverityWarning, ReasonDisableNoop
 		case reason == ReasonStateFilterUndeclared:
 			// The root's missing declaration, not a misspelling (decision 7).
@@ -643,7 +643,7 @@ func namedByPolicy(tenant, key string, heads []PolicyHead, policy func(string) s
 // canonicalSpelling is a key in the exporter's canonical spelling
 // (config.CanonicalKeyFor): the one rule every reader compares #1231
 // spellings by — Policy-as-Code included, which asks it through `da-guard
-// key-spellings` rather than keeping a copy (#3556).
+// key-spellings` rather than keeping a copy.
 func canonicalSpelling(key string) string {
 	c, _ := config.CanonicalKeyFor(key)
 	return c
@@ -660,7 +660,7 @@ type groupKey struct {
 	// tenant, so the same file and key are not the same entries.
 	reading string
 	// gate: an unread finding's KeyVerdict.GateKind — rows the gate reports
-	// and rows it does not are not one finding (#3996).
+	// and rows it does not are not one finding.
 	gate string
 }
 
@@ -705,14 +705,14 @@ func findingsOf(keys map[string][]KeyVerdict, rootDefaults map[string]string) []
 				kinds = append(kinds, k)
 			}
 			if v.SwitchedOffWith != nil && deref(v.Layer) == config.KeyLayerTenant {
-				// #3046: the tenant's own sibling the base's `disable`
+				// The tenant's own sibling the base's `disable`
 				// switches off — a sibling it inherits is the cascade asked.
 				kinds = append(kinds, KindDisableCascade)
 			}
 			if len(v.DeadEntries) > 0 && v.Verdict == Read {
-				// #3502: read in some part of the day, and part of its
+				// Read in some part of the day, and part of its
 				// schedule never applies — the schedule as written, judged
-				// whatever --at is (#3835). A key no reader reads all day has
+				// whatever --at is. A key no reader reads all day has
 				// its own finding; its entries are not judged on top of it.
 				kinds = append(kinds, KindDeadEntry)
 			}
@@ -779,7 +779,7 @@ func findingsOf(keys map[string][]KeyVerdict, rootDefaults map[string]string) []
 // tenant's entry; in a root platform file's `tenants:` entry a notice on
 // that tenant; in a profile a notice naming the judged tenants that bind it
 // ([] for none) — an error in each of those layers when the problem is one
-// the reader marks so (EveryLayer, #4097). Never charged to a tenant through a layer it inherits
+// the reader marks so (EveryLayer). Never charged to a tenant through a layer it inherits
 // (config.LayerValueProblems).
 func valueFindings(values []config.LayerValueProblem, tenants map[string]bool,
 	effective map[string]EffectiveTenant) []Finding {
@@ -823,7 +823,7 @@ func valueFindings(values []config.LayerValueProblem, tenants map[string]bool,
 }
 
 // tenantFileFindings is one unread error per top-level key of a tenant file
-// that config.TenantFileTopLevelKey does not admit, on that file (#3671). It
+// that config.TenantFileTopLevelKey does not admit, on that file. It
 // names no tenant: the key is in no tenant's config, so no tenant's verdict
 // row carries it — and a tenant entry the same file writes under the same
 // name is the tenant's own key, judged on its own.
@@ -841,7 +841,7 @@ func tenantFileFindings(files map[string][]string) []Finding {
 	return out
 }
 
-// rootDefaultsFindings (#4031) is one unread error on the root carrier per
+// rootDefaultsFindings is one unread error on the root carrier per
 // `_` key of its `defaults:` no reader reads (Input.RootDefaults) that no
 // tenant's verdict row already reports there. A key a tenant inherits from
 // the root is such a row's finding already (findingsOf), naming the tenants
@@ -872,7 +872,7 @@ func rootDefaultsFindings(rd RootDefaultsKeys, have []Finding) []Finding {
 	return out
 }
 
-// gateKindOf (#3996) is the kind of da-guard's own finding that reports the
+// gateKindOf is the kind of da-guard's own finding that reports the
 // same fact as a tenant's verdict row on key, read off the set that finding
 // is reported from — never off the row's reason, which names why the key
 // is unread, not who else says so (a retired key a subtree `defaults:`
@@ -897,8 +897,8 @@ func gateKindOf(key string, undeliverable map[string]config.ScheduledValue,
 
 // subtreeReservedFindings is one unread error per subtree `_defaults.yaml`
 // and key of reserved (Input.SubtreeReserved), on that file, naming the
-// judged tenants that inherit it (#3881). No verdict row carries the key:
-// the effective config leaves it out (#3341), as no tenant's config holds a
+// judged tenants that inherit it. No verdict row carries the key:
+// the effective config leaves it out, as no tenant's config holds a
 // tenant file's top-level key (tenantFileFindings). An error wherever the
 // subtree file sits, as dead_entry is there (decision 6): the value the file
 // asks for is not in effect for any tenant.
@@ -923,7 +923,7 @@ func subtreeReservedFindings(reserved map[string]map[string][]config.SubtreeRese
 	for at, who := range byAt {
 		out = append(out, Finding{Severity: SeverityError, Kind: KindUnread, Key: at[1], File: optional(at[0]),
 			Tenants: sortedKeys(who), Reason: optional(ReasonSubtreeDefaultReservedKey),
-			// The very set da-guard's own finding reports (#3996).
+			// The very set da-guard's own finding reports.
 			GateKind: optional(findingkind.FindingSubtreeDefaultReservedKey.String())})
 	}
 	return out
@@ -991,8 +991,8 @@ func profileLayerFindings(byFile map[string]map[string]any, effective map[string
 
 // profileNotFilled is a row for every key the tenant's profile writes that
 // the exporter does not fill in — the root declares it without a platform
-// value (#1189) — as effective names it (not_served profile_not_filled,
-// #3395): no reader reads the profile's value, so it is unread, on the
+// value — as effective names it (not_served profile_not_filled):
+// no reader reads the profile's value, so it is unread, on the
 // profile file. A key the tenant's config holds otherwise (all) has its
 // own row.
 func profileNotFilled(tenant string, notServed map[string]config.NotServedKey, all map[string]bool) []KeyVerdict {
@@ -1011,7 +1011,7 @@ func profileNotFilled(tenant string, notServed map[string]config.NotServedKey, a
 }
 
 // unboundProfileFindings is a notice for every threshold key of a profile
-// no tenant binds (#3395, ADR-038 decision 4): whether the exporter reads
+// no tenant binds (ADR-038 decision 4): whether the exporter reads
 // it is what it does on a tenant, and no tenant has it, so it is not
 // judged — said so, once per file and key, rather than left to read as
 // judged and fine. A `_` key there is judged by the registry

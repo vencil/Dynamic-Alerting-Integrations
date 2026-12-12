@@ -1,6 +1,6 @@
 package main
 
-// #3378: da-guard reports a subtree `<base>_critical` whose base holds no
+// da-guard reports a subtree `<base>_critical` whose base holds no
 // value in the root `defaults:` as subtree_default_undeliverable (error),
 // as the exporter refuses it; with the base valued at the root nothing is
 // reported. A tenant writing such a `_critical` itself is not the overlay's
@@ -36,7 +36,7 @@ func TestGuard_SubtreeCriticalOverAnUnvaluedBase(t *testing.T) {
 			"_defaults.yaml":      "defaults:\n  mysql_connections: 80\noptional_overrides: [redis_memory]\n",
 			"team/_defaults.yaml": sub, "team/tx.yaml": "tenants:\n  tx:\n    redis_memory: \"70\"\n",
 		}, exitFindings, []string{"subtree_default_undeliverable/tx/redis_memory_critical"}},
-		// #4173: a root `_critical` is a critical default, served only over
+		// A root `_critical` is a critical default, served only over
 		// a valued base — so it values no base, and the subtree's value over
 		// it is as undeliverable as without it; root_defaults_critical_key
 		// names the root's own line, which serves nothing either.

@@ -1,7 +1,7 @@
 package main
 
 // key_verdict.go — the shared key verdict (ADR-038 decisions 4–7) over a
-// tree: da-guard reads the tree, pkg/keyverdict judges (#3489 step 2).
+// tree: da-guard reads the tree, pkg/keyverdict judges.
 // `da-guard key-verdict` prints it; `da-guard write` refuses a batch that
 // leaves a tenant a key no reader reads at ERROR (write_worsen.go).
 //
@@ -14,20 +14,20 @@ package main
 //     exporter reads a key in some part of the day, why not, the registry's
 //     other readers of a `_` key, what a `disable` does;
 //   - effective (config.EffectiveTreeFromScan — runEffective's
-//     EffectiveTree over the served reading's own walk, #4535 —
+//     EffectiveTree over the served reading's own walk —
 //     AsWritten): the layer and file each key of a tenant's effective config
 //     comes from;
 //   - the Policy-as-Code rules of the root carrier (TreeScan.RootCarrier):
 //     a rule's `target` / `when.target` head names a key it reads;
 //   - parse-tree's document of the tree (parseTreeOf): whether a root
 //     platform file is read (decision 7), the `profiles:` of those files and
-//     the top-level keys of each tenant file (#3671).
+//     the top-level keys of each tenant file.
 //
 // It is the only verdict: the Python tools read `da-guard key-verdict`'s
 // document (scripts/tools/_lib_key_verdict.py) and judge nothing themselves.
 // key_verdict_golden_test.go pins the document.
 //
-// ⛔ WHOLE DAY (#3835). Every reading is of each tenant's whole UTC day:
+// ⛔ WHOLE DAY. Every reading is of each tenant's whole UTC day:
 // --at decides what has expired (`expires:`) and nothing else, so the same
 // tree gives the same document at any time of day (the document's `at`
 // aside) — key_verdict_whole_day_test.go. No field reads one instant.
@@ -54,13 +54,13 @@ import (
 const keyVerdictCmd = "key-verdict"
 
 // keyVerdictSchema names the document's shape (see servedValuesSchema).
-// v6 (#3832): `undecidable` and `undecidable_blocks` gone — since the
+// v6: `undecidable` and `undecidable_blocks` gone — since the
 // built-in layer every tree is judged, a tree with no root platform file
-// too, so no key's verdict is "undecidable". v5 (#3996): every key row and finding carries gate_kind — the main gate's
-// finding kind for the same fact, or null. v4 (#3703): key_checks, per tenant, a list of structured records
+// too, so no key's verdict is "undecidable". v5: every key row and finding carries gate_kind — the main gate's
+// finding kind for the same fact, or null. v4: key_checks, per tenant, a list of structured records
 // {kind, key, head, replacement_head, reason} instead of
-// {version_labels, renames} sentences that quoted the key. v3 (#3835): judged over the whole day, the per-key `served` (what /metrics
-// served at --at) gone. v2 (#3489 step 2): the whole verdict; v1 carried
+// {version_labels, renames} sentences that quoted the key. v3: judged over the whole day, the per-key `served` (what /metrics
+// served at --at) gone. v2: the whole verdict; v1 carried
 // the ERROR layer only.
 const keyVerdictSchema = "da-guard.key-verdict/v6"
 
@@ -82,10 +82,10 @@ type keyVerdictDoc struct {
 	// ConfigHash: the identity of the walk this document read (configHashField).
 	ConfigHash *string `json:"config_hash"`
 	// At: the instant `expires:` is read at — the one input of the verdict
-	// that is not the whole day (#3835).
+	// that is not the whole day.
 	At string `json:"at"`
 	// Blocks: a gate that judges the whole tree refuses it — some finding
-	// blocks (keyverdict.Blocks; #3016).
+	// blocks (keyverdict.Blocks).
 	Blocks bool `json:"blocks"`
 	// Tenants: tenant → the verdict on each of its keys, sorted by key.
 	Tenants map[string][]keyverdict.KeyVerdict `json:"tenants"`
@@ -108,7 +108,7 @@ type keyVerdictDoc struct {
 // cannot be judged at all — the exporter's load or effective refuses it (a
 // tenant declared twice, no config file, a file the merge cannot decode);
 // why says so. A /metrics that cannot be gathered in some part of the day
-// is judged (#3835: key_verdict_day.go reads that part off the rows built
+// is judged (key_verdict_day.go reads that part off the rows built
 // before the Gather).
 type keyVerdictResult struct {
 	judged bool
@@ -132,11 +132,11 @@ type keyVerdictResult struct {
 	noConfig bool
 	// identity: the walk identity of the tree as it is on disk (the first
 	// scan), "" when the verdict read another — the caller's overlays, or
-	// the declaring files of a duplicate set aside (#3965).
+	// the declaring files of a duplicate set aside.
 	identity string
 	// setAside: with ScanOptions.SkipDuplicated, every tenant left out of
 	// the judgment because a file declaring it also declares a tenant
-	// another file declares (setAsideDuplicates).
+	// another file declares (duplicateDeclarers).
 	setAside map[string]bool
 }
 
@@ -156,10 +156,10 @@ type keyVerdictOpts struct {
 	// need not stay in memory through the verdict.
 	profiles map[string]map[string]any
 	// tenantFiles: tenantFileKeysOf the same document — each tenant file's
-	// top-level keys (#3671); nil: not judged.
+	// top-level keys; nil: not judged.
 	tenantFiles map[string][]string
 	// factsIdentity: the identity of the walk profiles / tenantFiles came
-	// from ("": none taken), compared with the verdict's own walk (#3965).
+	// from ("": none taken), compared with the verdict's own walk.
 	factsIdentity string
 }
 
@@ -178,7 +178,7 @@ func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResu
 	if len(overlays) == 0 {
 		identity = scan.Composite // before a set-aside re-scan reads another tree
 	}
-	// #3965: the facts' walk (profiles, tenant files) and this one read the
+	// The facts' walk (profiles, tenant files) and this one read the
 	// same tree — asked before any return below can answer from this walk.
 	if identity != "" && opts.factsIdentity != "" && opts.factsIdentity != identity {
 		return keyVerdictResult{}, fmt.Errorf(
@@ -236,9 +236,9 @@ func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResu
 	}
 	// Quiet: every resolver WARN discarded. This reading is a judgment's,
 	// not a report: `da-guard write`'s stderr stays what it was before the
-	// key verdict joined it, and `key-verdict` prints JSON only (#3489).
+	// key verdict joined it, and `key-verdict` prints JSON only.
 	sub := subsetConfig(cfg, opts.tenants)
-	// #3835: over each tenant's whole day (key_verdict_day.go), --at
+	// Over each tenant's whole day (key_verdict_day.go), --at
 	// deciding only what has expired.
 	served, err := servedDay(sub, at, rep.Undeliverable, refusedTextsOf(rep))
 	if err == nil {
@@ -256,8 +256,8 @@ func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResu
 			effOpts.Tenants[t] = true
 		}
 	}
-	// #3965: one run, one tree — the effective reading is of the served
-	// reading's own walk (#4535: EffectiveTreeFromScan, no second walk), so
+	// One run, one tree — the effective reading is of the served
+	// reading's own walk (EffectiveTreeFromScan, no second walk), so
 	// the two cannot read different bytes, and the tree is decoded once.
 	tree, err := config.EffectiveTreeFromScan(scan, dir, discard, effOpts, at)
 	if err != nil {
@@ -267,7 +267,7 @@ func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResu
 		Served:    servedForVerdict(served),
 		Effective: make(map[string]keyverdict.EffectiveTenant, len(tree.Tenants)),
 		Heads:     heads,
-		// #3832: a tree with no root platform file gets the built-in layer,
+		// A tree with no root platform file gets the built-in layer,
 		// so every threshold key is judged as in any other tree (ADR-038
 		// decision 7).
 	}
@@ -281,13 +281,13 @@ func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResu
 	in.RootProfiles = opts.profiles
 	in.Values = rep.ValueProblems
 	in.Schedules = rep.ScheduleProblems
-	// #3881: the subtree_default_reserved_key set, filtered as da-guard's own
+	// The subtree_default_reserved_key set, filtered as da-guard's own
 	// finding filters it — one set for both.
 	in.SubtreeReserved = guard.SubtreeReservedReported(rep.SubtreeReserved, rep.DefaultsFiles, rep.ParseFailed)
 	in.Undeliverable = rep.Undeliverable // #3996: subtree_default_undeliverable's set
 	in.TenantFiles = judgedTenantFiles(opts.tenantFiles, scan, opts.tenants, setAsideFiles)
 	in.RootDefaults = rootDefaultsKeys(scan, rep.ParseFailed)
-	// A profile no tenant binds is known only over every tenant (#3395):
+	// A profile no tenant binds is known only over every tenant:
 	// not with a --tenant subset, and not when a file the load drops, or a
 	// tenant set aside, may be the one binding it.
 	in.Whole = opts.tenants == nil && len(rep.ParseFailed) == 0 && len(rep.Unreadable) == 0 && len(setAside) == 0
@@ -370,7 +370,7 @@ func rootProfilesOf(doc *parseTreeDoc) map[string]map[string]any {
 }
 
 // tenantFileKeysOf is the top-level keys of each tenant file parse-tree
-// reads (#3671): file → its keys, sorted, as the file spells them. A file
+// reads: file → its keys, sorted, as the file spells them. A file
 // parse-tree cannot read has no content and gives none (its problem is the
 // load's parse_failed / unreadable).
 func tenantFileKeysOf(doc *parseTreeDoc) map[string][]string {
@@ -386,7 +386,7 @@ func tenantFileKeysOf(doc *parseTreeDoc) map[string][]string {
 	return out
 }
 
-// rootDefaultsKeys (#4031) is the root carrier, by its scan key (as a
+// rootDefaultsKeys is the root carrier, by its scan key (as a
 // tenant's DefaultsChain names it), with the `_` keys of its `defaults:` no
 // reader reads; nil when the tree has no root carrier or the load drops it
 // (parseFailed: its parse_failed finding speaks for the file).
@@ -516,11 +516,11 @@ func setAsideOverlays(root string, overlays []config.FileOverlay, aside map[stri
 // resolve as they do there. The top-level `policies` when the document has
 // that key (whatever its value), else `_policies`; each rule's `target` and
 // `when.target` up to the first ".", with its `exclude_tenants` read as
-// scalar source text (`010` stays "010", #2114).
+// scalar source text (`010` stays "010").
 //
 // ⚠️ Lenient where Python is not: a document, rule list, rule or field that
 // cannot be read is skipped here, while policy_engine raises
-// InvalidPolicyRules (#2961) and the Python verdict fails with it. A tree
+// InvalidPolicyRules and the Python verdict fails with it. A tree
 // carrying such rules is one Python judges not at all; this side judges it
 // without them.
 func policyHeadsOf(data []byte) []keyverdict.PolicyHead {

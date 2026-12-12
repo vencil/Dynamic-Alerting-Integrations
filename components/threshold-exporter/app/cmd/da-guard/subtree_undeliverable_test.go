@@ -1,6 +1,6 @@
 package main
 
-// subtree_undeliverable_test.go — #1976: a key only a subtree `_defaults.yaml`
+// subtree_undeliverable_test.go — a key only a subtree `_defaults.yaml`
 // names is one the exporter serves no series for (it logs an ERROR and counts
 // the tenant on da_config_subtree_undeliverable_tenants). da-guard reports it
 // as a subtree_default_undeliverable error (exit 1, no flag needed)
@@ -142,7 +142,7 @@ func TestServedValues_UndeliverableKeyIsUnserved(t *testing.T) {
 // switches off are not reported — nor counted by the exporter's ERROR and
 // gauge, which read the same set since #3379 (a switched-off key is the
 // exporter's WARN instead). The first two kinds are reported as
-// subtree_default_reserved_key instead (#2388, wantReserved): one predicate
+// subtree_default_reserved_key instead (wantReserved): one predicate
 // splits the two findings, so no key is in both. An unrecognised `_` key is a
 // threshold to the exporter and is reported; declared at the root (the
 // finding's fix), the tenant serves the subtree's value.
@@ -181,7 +181,7 @@ func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 				"  redis_u: Disable\n  redis_v: \" DISABLE \"\n"),
 		},
 		{
-			// The review's t6. #3045: a `_` key the registry does not list
+			// The review's t6. A `_` key the registry does not list
 			// serves no row in any layer, so declaring the subtree's `_myth2`
 			// at the root is no fix: it is reported as a key nothing reads
 			// (subtree_default_reserved_key, as `_silent_bogus`), not as
@@ -205,7 +205,7 @@ func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 		},
 		{
 			// A non-reserved `_` key listed in optional_overrides does not
-			// count for the build's reachability test (#2707):
+			// count for the build's reachability test:
 			// resolveDeclaredRows skips every `_` key. Since #3045 no layer
 			// serves it at all, so it is reported as a key nothing reads, not
 			// as undeliverable.
@@ -310,7 +310,7 @@ func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 }
 
 // A RESERVED key listed in optional_overrides does not make a subtree's
-// value of it served: a subtree carries no reserved key (#3341), so the
+// value of it served: a subtree carries no reserved key, so the
 // subtree `_state_maintenance` schedule whose default is disable serves true
 // at 12:00, as the control with no subtree value. Until #3341 the listing
 // kept the subtree value applied (false); this pins the sunset.
@@ -352,7 +352,7 @@ func TestServedValues_RootDeclaredKeyIsServed(t *testing.T) {
 	}
 }
 
-// #3379: the shapes on which the exporter's ERROR and gauge used to disagree
+// The shapes on which the exporter's ERROR and gauge used to disagree
 // with this finding, through the real CLI. The exporter side of the same
 // fixtures (gauge, log, /metrics, and its tenant set equal to this finding's)
 // is TestSubtreeUndeliverable_ExporterAndGuardReadOneSet in package main.

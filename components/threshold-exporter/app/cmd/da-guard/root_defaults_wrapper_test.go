@@ -34,7 +34,7 @@ func servedTx(t *testing.T, files map[string]string) (any, any) {
 	return v["mysql_connections"], v["_severity_dedup"]
 }
 
-// #2386: each shape's finding, and — so the finding's premise stays measured
+// Each shape's finding, and — so the finding's premise stays measured
 // — what /metrics serves for it. The subtree shapes carry the same two
 // top-level keys; only the `defaults:` line differs.
 func TestRun_DefaultsWrapper(t *testing.T) {
@@ -105,7 +105,7 @@ func TestRun_DefaultsWrapper(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			// #2904: `_severity_dedup` is a routing-layer key, so a tree
+			// `_severity_dedup` is a routing-layer key, so a tree
 			// carrying one is undetermined (exit 4) unless an error wins.
 			assertRoutingNotJudged(t, tc.wantCode, tc.want, false, runJudged(t, tc.files, ""))
 			conn, dedup := servedTx(t, tc.files)

@@ -10,7 +10,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// #4458: one run, one instant. The LOAD decides `expires:` at the instant the
+// One run, one instant. The LOAD decides `expires:` at the instant the
 // entry point took — never a zero one (it used to fall back to its own clock
 // read). Here the `70:critical` value that, beside the `_critical` key, makes
 // /metrics ungatherable expires on 2026-08-02 (the root's plain 80 serves

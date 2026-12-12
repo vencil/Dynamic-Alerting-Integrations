@@ -267,7 +267,7 @@ func TestMatrixStillCoversWhatThesePredicatesCanGetWrong(t *testing.T) {
 			match: func(r matrixRow) bool { return !r.YAMLExtension },
 		},
 		// Moved here from the Python half of this pin when that half was
-		// deleted with the Python copy of these rules (#3206): this package's
+		// deleted with the Python copy of these rules: this package's
 		// test is the table's only owner now.
 		{
 			why: "a non-lowercase spelling of the chain carrier — the exporter " +

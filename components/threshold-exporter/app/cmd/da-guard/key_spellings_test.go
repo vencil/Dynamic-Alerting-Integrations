@@ -10,7 +10,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// #3556: key-spellings prints config.SpellingsOf for each key, in input
+// key-spellings prints config.SpellingsOf for each key, in input
 // order — the retired spelling taken from the alias table, so this file need
 // not spell it.
 func TestKeySpellings_EveryShapeInOrder(t *testing.T) {

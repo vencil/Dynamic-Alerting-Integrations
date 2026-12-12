@@ -120,7 +120,7 @@ func ParseAll(data []byte) ([]*yaml.Node, error) {
 }
 
 // DropImplicitTags clears the tag of every node whose tag was not written
-// (no explicit `!!x`), before a re-encode (#2903). yaml.v3 fills in the tag
+// (no explicit `!!x`), before a re-encode. yaml.v3 fills in the tag
 // it resolved, and its encoder writes some of those back out explicitly —
 // a `<<` merge key comes back as `!!merge <<` — so a file would not be
 // re-emitted as it was written. With the tag cleared the encoder resolves
@@ -175,7 +175,7 @@ func BlockStringNode(s string) *yaml.Node {
 
 // LiteralBlockKeeps is config.LiteralBlockKeeps: the one rule for whether a
 // text keeps its literal block, shared with the conf.d reader's
-// re-serialization (#4370).
+// re-serialization.
 func LiteralBlockKeeps(s string) bool { return config.LiteralBlockKeeps(s) }
 
 // KeyNode is a new mapping key k as the writer writes it (da-guard's writer;

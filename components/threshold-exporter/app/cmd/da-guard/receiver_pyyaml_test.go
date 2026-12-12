@@ -1,6 +1,6 @@
 package main
 
-// receiver_pyyaml_test.go — #2295 / #2431 / #2960: the receivers as PyYAML
+// receiver_pyyaml_test.go — the receivers as PyYAML
 // reads them. Before #2904 the CLI re-read each tenant file the way the route
 // generator's PyYAML does and judged the receivers on that reading. Since
 // #2904 (ADR-036 §9 step 2) the generator judges them itself — it IS that
@@ -24,7 +24,7 @@ func assertReceiverTreeNotJudged(t *testing.T, label string, files map[string]st
 	}
 }
 
-// TestRun_ReceiverReadAsPyYAMLReadsIt (#2295): in every layer the route
+// TestRun_ReceiverReadAsPyYAMLReadsIt: in every layer the route
 // generator merges — the tenant file, the root platform overlay, a routing
 // profile, `_routing_defaults` — a receiver string field written as plain
 // `on` / `1:30` is what PyYAML reads (a boolean, an integer: the generator
@@ -122,7 +122,7 @@ func TestRun_ReceiverReadBesideNonStringKeys(t *testing.T) {
 		}
 	}
 	// A `~:` key beside the receiver was a shape here too. Since ADR-036
-	// step 6 (#3206) parse-tree refuses a null key (null_key), so the
+	// step 6 parse-tree refuses a null key (null_key), so the
 	// exporter drops tx.yaml: exit 3 naming it, whatever the token.
 	for _, tok := range []string{"on", `"on"`} {
 		r := runDupTree(t, map[string]string{"tx.yaml": rsTenant + "    _routing:\n      ~: x" + recv(6, tok)})
@@ -153,7 +153,7 @@ func TestRun_PlatformIntKey(t *testing.T) {
 			"_platform.yaml": "tenants:\n  tx:\n    _routing:\n      1: x\n      receiver: " + bad + "\n"}, 1},
 		{"platform 1: in tenant body, bad receiver", map[string]string{"tx.yaml": rsTenant,
 			"_platform.yaml": "tenants:\n  tx:\n    1: x\n    _routing:\n      receiver: " + bad + "\n"}, 1},
-		// #2960: the `1:` itself is a key the generator does not read.
+		// The `1:` itself is a key the generator does not read.
 		{"platform 1: beside _routing, good receiver", map[string]string{"tx.yaml": rsTenant,
 			"_platform.yaml": "tenants:\n  tx:\n    _routing:\n      1: x\n      receiver: " + good + "\n"}, 1},
 		{"platform 1: in tenant body, good receiver", map[string]string{"tx.yaml": rsTenant,

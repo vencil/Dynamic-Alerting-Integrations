@@ -1,31 +1,15 @@
 // da-guard is the CLI wrapper around internal/guard.CheckDefaultsImpact.
 //
-// It's the v2.8.0 Phase .c C-12 PR-4 deliverable: the first PR that
-// turns the guard library (PR-1 schema, PR-2 routing, PR-3
-// cardinality) into a customer-runnable binary. Since #2904 the CLI no
-// longer runs the routing checks: the route generator judges routing and
-// domain policy (exit 4 below). Customers run it
-// from a pre-commit hook, a CI workflow, or a local "is my conf.d/
-// safe?" sanity check before opening a PR.
+// Customers run it from a pre-commit hook, a CI workflow, or a local "is my
+// conf.d/ safe?" check before opening a PR. It does not judge routing or
+// domain policy: the route generator does (exit 4 below).
 //
-// Scope simplification vs. planning §C-12 ("trigger when
-// _defaults.yaml changes, validate impact"):
-//
-//	The planning row described a *delta-aware* tool that takes a
-//	defaults change as input and predicts impact. PR-4 ships a
-//	*current-working-tree* validator instead: it reads conf.d/
-//	from disk and validates whatever's there. The two are
-//	equivalent in every realistic CI / pre-commit flow because by
-//	the time the tool runs, the proposed change is already on
-//	disk (PR head commit; staged hunks; local edit). The
-//	disk-state model also handles the "_defaults.yaml deleted
-//	entirely" case (deletion is just one valid post-edit state
-//	among many) without special-casing.
-//
-//	Speculative simulation — "would this change break things?"
-//	without writing the change first — is a richer feature and
-//	already partially served by C-7b /simulate for one tenant
-//	at a time. Out of PR-4 scope.
+// It validates the working tree as it is on disk, not a proposed delta: by
+// the time the tool runs in CI or a pre-commit hook the change is already on
+// disk (head commit, staged hunks, local edit), so the two are the same
+// question, and a deleted `_defaults.yaml` is one more post-edit state with
+// no special case. "Would this change break things?" without writing it
+// first is tenant-api's /simulate, one tenant at a time.
 //
 // Exit codes (stable contract for CI YAML / hook scripts):
 //
@@ -33,33 +17,33 @@
 //	1  guard found one or more SeverityError findings
 //	2  caller error (bad flags, missing/invalid path, IO failure), or a
 //	   conf.d path that is not valid UTF-8 — refused by every subcommand
-//	   that walks conf.d, through one check (utf8_names.go, #3206)
-//	3  config files the exporter drops (#2123, #2179; the one definition
+//	   that walks conf.d, through one check (utf8_names.go)
+//	3  config files the exporter drops (the one definition
 //	   of which files: docs/cli-reference.md §guard): the files
 //	   ScopeEffective reports in ParseFailed — the exporter's own load's
 //	   parse-failure list, kept when the file bears on --scope — or a
 //	   config.DecodeError met while resolving — plus the paths the walk
 //	   cannot stat, read or list that bear on --scope
-//	   (ScopedTenants.Unreadable, #2588: the tenants and defaults in them
+//	   (ScopedTenants.Unreadable: the tenants and defaults in them
 //	   are absent from what is checked). Independent of
 //	   --cardinality-limit. The report names them (relative to
 //	   --config-dir). A DecodeError stops the run before any tenant is
 //	   checked, so only that first undecodable file is named (the
-//	   unreadable paths still are). Since ADR-036 step 6 (#3206) the
+//	   unreadable paths still are). The
 //	   exporter's load refuses every file parse-tree names unreadable (a
 //	   second document, a tag outside the allowed set, a byte order mark
 //	   past the start, a null key, a key repeated through an alias, …;
 //	   pkg/config parse_verdict.go), so those files are exit 3 here exactly
 //	   when they bear on --scope — the same files the route generator
 //	   refuses.
-//	4  undetermined (#2904, ADR-036 §9 step 2): the tree — the whole of
+//	4  undetermined (ADR-036 §9 step 2): the tree — the whole of
 //	   --config-dir, whatever --scope says — holds what only the route
 //	   generator judges (undetermined.go: a routing key at any depth, a
 //	   domain policy or routing profiles file, a tenant id the tenant-id rule
 //	   refuses or two tenant files declare, or a path parse-tree names
 //	   unreadable that this run's exit 3 does not name — outside --scope, a
 //	   config-named directory or directory symlink), and this check
-//	   no longer judges routing or domain policy: it reports no routing
+//	   does not judge routing or domain policy: it reports no routing
 //	   finding at all. The report lists the evidence (`undetermined`, always
 //	   present in the JSON, [] when there is none); the remedy is
 //	   `da-tools generate-routes --config-dir <dir> --validate --strict`
@@ -76,12 +60,12 @@
 // actionable answer. 3 also replaces the vacuously-safe 0 of an
 // empty scope — a scope whose only tenant file is broken has no
 // tenants to check, and that is not "safe" — nor is a scope with paths the
-// walk cannot stat, read or list (3, #2588). A --config-dir the walk cannot
+// walk cannot stat, read or list (3). A --config-dir the walk cannot
 // list at all is a path it cannot read too: 3, the root named in unreadable
 // as "." (walk_error) and the walk's reason on stderr, as for served-values
-// and effective (#2627; it was 2 before — never the vacuously-safe 0).
+// and effective — never 2, and never the vacuously-safe 0.
 // A --config-dir or --scope whose stat fails is split by
-// config.StatErrIsWrongPath (#2627): ENOENT, ENOTDIR or ELOOP is a wrong
+// config.StatErrIsWrongPath: ENOENT, ENOTDIR or ELOOP is a wrong
 // path, a caller error (2); any other failure (permission denied, EIO, a
 // name too long, …) is a path that cannot be read: 3, named in unreadable
 // as stat_error ("." for --config-dir), as the walker records any failed
@@ -91,45 +75,45 @@
 // Warnings never affect exit code (`--warn-as-error` flips this if
 // a customer wants strict mode).
 //
-// Subcommand `served-values` (#2115, served_values.go) prints what /metrics
+// Subcommand `served-values` (served_values.go) prints what /metrics
 // serves per tenant as JSON, for the Python readers. Same exit codes: 0 ok,
 // 2 caller error or a tree the exporter's load rejects, 3 files the load
 // skips or cannot read (the JSON is still written, naming them in
 // parse_failed / unreadable).
 //
-// Subcommand `effective` (#2564, effective.go) prints every tenant's
+// Subcommand `effective` (effective.go) prints every tenant's
 // effective config as tenant-api's /effective resolves it, with profile
 // binding and per-key sources, as JSON. Same exit codes as served-values
-// (3 also for paths the walk cannot read, named in unreadable, #2588).
+// (3 also for paths the walk cannot read, named in unreadable).
 //
-// Subcommand `key-refs` (#1822, key_refs.go) prints, as JSON, every key of a
+// Subcommand `key-refs` (key_refs.go) prints, as JSON, every key of a
 // tree whose platform key is one of the --metric keys as ValidateTenantKeys
 // judges it (retired alias spellings, `_critical`, dimensional keys), beside
 // the load's parse_failed / unreadable, for deprecate_rule's pre-check. Same
 // exit codes as served-values.
 //
-// Subcommand `parse-tree` (#2897, parse_tree.go) prints, as JSON, which
+// Subcommand `parse-tree` (parse_tree.go) prints, as JSON, which
 // conf.d files the exporter and the route generator read, every readable
 // file's content as yaml.v3 decodes it, and the files that cannot be read,
 // each with a fixed kind (ADR-036 §2); with --path / --input, the same for
 // one text meant for one path. Exit codes: 0 ok (an unreadable file is data,
 // not a verdict), 2 caller error.
 //
-// Subcommand `compile-custom-alerts` (#3229, compile_custom_alerts.go)
+// Subcommand `compile-custom-alerts` (compile_custom_alerts.go)
 // prints, as JSON, the custom-alert rule pack (ADR-024 Capability B) compiled
 // from the entries served-values lists, beside the entries it does not serve,
 // the non-active recipes in use and the load's parse_failed / skipped /
 // unreadable. Same exit codes as served-values; a tree whose /metrics cannot
 // be gathered, or two shapes on one recipe_id, is 2.
 //
-// Subcommand `threshold-values` (#3267, threshold_values.go) reads, from
+// Subcommand `threshold-values` (threshold_values.go) reads, from
 // stdin, a JSON array of {key, text} and prints, as a JSON array in the same
 // order, how the exporter reads each threshold value text (number,
 // non_finite, severity, refused: config.ReadThresholdText), for the
 // unit-sanity lint. It reads no tree. Exit codes: 0 ok, 2 caller error (an
 // argument, stdin unreadable or not such an array).
 //
-// Subcommand `key-spellings` (#3556, key_spellings.go) reads, from stdin, a
+// Subcommand `key-spellings` (key_spellings.go) reads, from stdin, a
 // JSON array of tenant-config keys and prints, as a JSON array in the same
 // order, {key, canonical, spellings} (config.SpellingsOf), for the Python
 // readers that compare keys across #1231 spellings. It reads no tree. Exit
@@ -166,7 +150,7 @@
 // subcommands.go), which the root usage is written from; a test holds this
 // comment to naming each of them.
 //
-// Subcommand `self-check` (#3943, selfcheck.go) runs every subcommand of the
+// Subcommand `self-check` (selfcheck.go) runs every subcommand of the
 // dispatch table (`subcommands`) and the default check on a fixture built
 // into the binary and compares the answers with those built in: exit 0 and
 // {"self_check":"passed"} on stdout, or exit 1 and {"self_check":"failed"},
@@ -210,7 +194,7 @@ const (
 	exitParseFailed = 3
 	// exitUndetermined: the tree holds what only the route generator judges
 	// (routing, domain policy; undetermined.go), which this check does not
-	// (#2904, ADR-036 §9). Below 3 and 1, above 0.
+	// (ADR-036 §9). Below 3 and 1, above 0.
 	exitUndetermined = 4
 )
 
@@ -272,7 +256,7 @@ func parseFlags(args []string, errOut io.Writer) (*flags, error) {
 		"Print version and exit.")
 	// -h / -help / --help are deliberately NOT registered: the flag package
 	// then prints fs.Usage and returns flag.ErrHelp, which run() maps to
-	// exit 0. Registering them as bools (before #2179) swallowed the usage.
+	// exit 0. Registered as bools they would swallow the usage.
 
 	fs.Usage = func() {
 		fmt.Fprintf(errOut, "Usage: %s [flags]\n", programName)
@@ -310,7 +294,7 @@ func run(args []string, stdout, errOut io.Writer) int {
 
 // checkFunc is guard.CheckDefaultsImpact's shape; runWith takes it so a test
 // can hand the CLI a report no real check produces (a finding with an
-// unregistered kind, #2904).
+// unregistered kind).
 type checkFunc func(guard.CheckInput) (*guard.GuardReport, error)
 
 // defaultMode names the default check (no subcommand) where the self-check
@@ -324,7 +308,7 @@ func runWith(args []string, stdout, errOut io.Writer, check checkFunc) int {
 
 // dispatch runs the subcommand args[0] names, or else the default check.
 func dispatch(args []string, stdin io.Reader, stdout, errOut io.Writer, check checkFunc) int {
-	// run() never touches the process-global `log` (see main, #2444).
+	// run() never touches the process-global `log` (see main).
 	if len(args) > 0 {
 		if spec, ok := lookupSubcommand(args[0]); ok {
 			return spec.run(&cmdCtx{name: spec.name, stdin: stdin, stdout: stdout, errOut: errOut}, args[1:])
@@ -362,7 +346,7 @@ func runDefault(c *cmdCtx, args []string, check checkFunc) int {
 	if c.refusesTree(f.configDir) {
 		return exitCallerErr // utf8_names.go: every subcommand that walks conf.d (#3206)
 	}
-	// The run's one instant (#3368): the effective resolve's not_served and
+	// The run's one instant: the effective resolve's not_served and
 	// the /metrics gather verdict read `expires:` at it.
 	now := time.Now().UTC()
 	scoped, err := config.ScopeEffective(f.configDir, f.scopeDir, config.ScanOptions{}, now)
@@ -371,11 +355,11 @@ func runDefault(c *cmdCtx, args []string, check checkFunc) int {
 	}
 	if err != nil {
 		fmt.Fprintf(errOut, "%s: %v\n", programName, err)
-		// #2123: a resolve failure that is one file failing the decode (a
+		// A resolve failure that is one file failing the decode (a
 		// `_defaults.yaml` in the chain) is the author's to fix — exit 3,
-		// not 2. A tenant file no longer gets here: since #3063 the walker
+		// not 2. A tenant file does not get here: the walker
 		// refuses every tenant file the merge's decode would (a ParseFailed
-		// file, also exit 3). Since ADR-036 step 6 (#3206) no file content
+		// file, also exit 3). No file content
 		// gets here either: the build and the chain merge both ask parse-tree
 		// first, so a file the merge would refuse is one the build drops and
 		// the chain reads as empty (pkg/config
@@ -384,7 +368,7 @@ func runDefault(c *cmdCtx, args []string, check checkFunc) int {
 		var de *config.DecodeError
 		if errors.As(err, &de) {
 			// ScopeEffective returns the files the walk could not read
-			// beside a DecodeError (#2588); name them too.
+			// beside a DecodeError; name them too.
 			var unreadable []skippedFile
 			identity := ""
 			if scoped != nil {
@@ -411,17 +395,17 @@ func runDefault(c *cmdCtx, args []string, check checkFunc) int {
 		return exitCallerErr
 	}
 	if scoped.RootListErr != nil {
-		// The reason; the root itself is named in unreadable (exit 3, #2627).
+		// The reason; the root itself is named in unreadable (exit 3).
 		fmt.Fprintf(errOut, "%s: %v\n", programName, scoped.RootListErr)
 	}
-	// #2043: without an explicit --cardinality-limit, predict against the cap
+	// Without an explicit --cardinality-limit, predict against the cap
 	// the exporter will actually enforce for this tree, not a constant. The
 	// root carrier is read from --config-dir, never from --scope: the cap is
-	// one global value (#2028), so a scoped run must use the same one.
+	// one global value, so a scoped run must use the same one.
 	if !f.cardinalityLimitSet {
 		limit, source, err := config.RootMaxMetricsPerTenant(f.configDir)
 		if err != nil {
-			// #2179: a root carrier that fails the decode is a file the
+			// A root carrier that fails the decode is a file the
 			// exporter drops, so it is in scoped.ParseFailed and this run
 			// ends in exit 3. The exporter then enforces the built-in cap
 			// (nothing sets max_metrics_per_tenant), so predict against that.
@@ -443,7 +427,7 @@ func runDefault(c *cmdCtx, args []string, check checkFunc) int {
 			programName, limit, source)
 	}
 
-	// The run's last walk (#3965): the route generator's evidence, read
+	// The run's last walk: the route generator's evidence, read
 	// after the root carrier's cap so the two walks bracket that read too.
 	// A tree that changed between the first walk and this one is judged by
 	// no one: exit 2, never a report mixed from two trees.
@@ -458,9 +442,9 @@ func runDefault(c *cmdCtx, args []string, check checkFunc) int {
 		fmt.Fprintf(errOut, "%s: NOTICE: %s\n", programName, n)
 	}
 
-	// The checks run whether or not the scope has tenants (#2991): what is
+	// The checks run whether or not the scope has tenants: what is
 	// judged on the whole tree or on the scope's own files — the defaults
-	// carriers, the /metrics gather verdict (#2031) — is reported with no
+	// carriers, the /metrics gather verdict — is reported with no
 	// tenant exactly as with some. The per-tenant checks find nothing on zero
 	// tenants.
 	input, err := buildCheckInput(scoped, f, now)
@@ -481,11 +465,11 @@ func runDefault(c *cmdCtx, args []string, check checkFunc) int {
 	// defaults file under a directory with no tenants yet (e.g. brand-new
 	// domain skeleton) is a real, valid scenario.
 	//
-	// ⛔ Unless a file in scope failed the exporter's decode (#2123) or
-	// could not be read at all (#2588): the walker skipped it, so "no
+	// ⛔ Unless a file in scope failed the exporter's decode or
+	// could not be read at all: the walker skipped it, so "no
 	// tenants" may be exactly the tenants that file declares. That is exit
 	// 3, never the vacuous 0. Nor when the tree holds what only the route
-	// generator judges (#2991, #2904): that is exit 4.
+	// generator judges: that is exit 4.
 	if len(scoped.Tenants) == 0 && len(report.Findings) == 0 {
 		if err := writeEmptyReport(stdout, errOut, f, scoped.TreeIdentity, scoped.ParseFailed, scoped.Unreadable, undetermined); err != nil {
 			fmt.Fprintf(errOut, "%s: %v\n", programName, err)
@@ -495,7 +479,7 @@ func runDefault(c *cmdCtx, args []string, check checkFunc) int {
 	}
 
 	spellFindingsAsWritten(report, scoped)
-	// #2904: the report comes sealed (internal/guard/seal.go); its summary,
+	// The report comes sealed (internal/guard/seal.go); its summary,
 	// and so the exit code below, already counts these as errors.
 	if n := report.UnregisteredKinds(); n > 0 {
 		fmt.Fprintf(errOut, "%s: %d finding(s) carried no registered kind; reported as %q with severity error (a da-guard bug: please report it)\n",
@@ -532,7 +516,7 @@ func undeterminedExit(errOut io.Writer, configDir string, undetermined []undeter
 }
 
 // reportDroppedFiles: when the scope has files the exporter's load drops
-// (ParseFailed) or the walk cannot read (Unreadable, #2588), name them on
+// (ParseFailed) or the walk cannot read (Unreadable), name them on
 // stderr and return exitParseFailed; otherwise return otherwise.
 func reportDroppedFiles(errOut io.Writer, scoped *config.ScopedTenants, otherwise int) int {
 	if len(scoped.ParseFailed) == 0 && len(scoped.Unreadable) == 0 {
@@ -570,7 +554,7 @@ func rootCarrierDropped(configDir, source string, parseFailed []string) bool {
 // redundantThresholds is, for every threshold key of each tenant's own file
 // (a top-level key of overrides not starting with `_`; overrides is
 // TenantOverrides, the double-spelled thresholds already left out), whether
-// the line is redundant (#4330):
+// the line is redundant:
 //   - deleting it leaves what the exporter serves for the tenant the same
 //     from now on (config.ScopedTenants.ServedUnchangedWithout — the
 //     exporter's own build and resolve), and
@@ -583,7 +567,7 @@ func rootCarrierDropped(configDir, source string, parseFailed []string) bool {
 //     whenever a line is left unchanged.
 //
 // ownedReserved is, for every reserved key of a tenant's own file the guard
-// may judge by value (config.RedundancyJudgedByValue, #4331), whether
+// may judge by value (config.RedundancyJudgedByValue), whether
 // another finding owns the line by the same rule — value_not_served, or a
 // finding of the key verdict naming it — so redundant_override leaves it to
 // that finding (one cause, one finding).
@@ -595,7 +579,7 @@ func rootCarrierDropped(configDir, source string, parseFailed []string) bool {
 //
 // ⛔ The key verdict walks the tree again, after the run's last bracketing
 // walk (sameWalks in runWith): a tree changed since the run's first walk is
-// the error (#3965 — one run, one tree; the caller ends the run with exit 2),
+// the error (one run, one tree; the caller ends the run with exit 2),
 // never ownership read from another tree.
 func redundantThresholds(scoped *config.ScopedTenants, f *flags, overrides map[string]map[string]any,
 	notServed map[string]map[string]config.NotServedKey, now time.Time,
@@ -664,7 +648,7 @@ func redundantThresholds(scoped *config.ScopedTenants, f *flags, overrides map[s
 			scoped.TreeIdentity, walkName(opts.factsIdentity))
 	}
 	// keyVerdictOf compares its one walk with the facts' (factsIdentity): a
-	// change before that walk is its error; one after it is not read (#4535).
+	// change before that walk is its error; one after it is not read.
 	opts.scan = config.ScanOptions{SkipDuplicated: true}
 	kv, err := keyVerdictOf(root, opts, now)
 	if err != nil {
@@ -713,15 +697,15 @@ func redundantThresholds(scoped *config.ScopedTenants, f *flags, overrides map[s
 // resolution. It's where the YAML-shape → guard-input mapping lives:
 //
 //   - EffectiveConfigs[id]      ← ec.MergedConfig (the merge, not the
-//     per-threshold view /effective reports: #2115 changed that view and
+//     per-threshold view /effective reports: that view may change and
 //     must not change this gate's findings)
-//   - TenantOverrides[id]       ← ec.TenantOverridesRaw (PR-5)
-//   - NewDefaultsByTenant[id]   ← ec.MergedDefaults      (PR-5)
+//   - TenantOverrides[id]       ← ec.TenantOverridesRaw
+//   - NewDefaultsByTenant[id]   ← ec.MergedDefaults
 //
-// ⛔ No routing input (#2904, ADR-036 §9 step 2): the CLI reports no routing
+// ⛔ No routing input (ADR-036 §9 step 2): the CLI reports no routing
 // or domain-policy finding. What only the route generator judges
-// is named as undetermined instead (undetermined.go, exit 4). ADR-036 step 3
-// (#2905) deleted the routing checks of internal/guard and those fields.
+// is named as undetermined instead (undetermined.go, exit 4); guard.CheckInput
+// has no routing fields.
 //
 // We deliberately use NewDefaultsByTenant rather than NewDefaults: a
 // scope spanning multiple cascading _defaults.yaml levels means
@@ -729,7 +713,7 @@ func redundantThresholds(scoped *config.ScopedTenants, f *flags, overrides map[s
 // the guard's per-tenant resolution honors that. See
 // guard.CheckInput documentation for the resolution rule.
 //
-// now is the run's instant, the one ScopeEffective resolved at (#3368).
+// now is the run's instant, the one ScopeEffective resolved at.
 //
 // The error is a tree changed during the run (redundantThresholds): the
 // caller ends the run with exit 2 and no document.
@@ -741,14 +725,14 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 
 	for _, ec := range scoped.Tenants {
 		effective[ec.TenantID] = ec.MergedConfig
-		// PR-5: redundant-override warn-tier inputs. We populate
+		// Redundant-override warn-tier inputs. We populate
 		// both fields as soon as the resolver hands them to us; an
 		// absent tenant.yaml block (TenantOverridesRaw == nil) or
 		// a defaults-less tree (MergedDefaults == nil) leaves the
 		// per-tenant entry out of the map, which the guard treats
 		// as "skip this tenant for redundant-override".
 		if ec.TenantOverridesRaw != nil {
-			// #2368, #4253: a threshold the tenant writes twice (both #1231
+			// A threshold the tenant writes twice (both #1231
 			// spellings, folded into one at the decode) is not judged —
 			// deleting the kept line serves the other one's value, which no
 			// inherited value can stand for.
@@ -757,7 +741,7 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 		if ec.MergedDefaults != nil {
 			newDefaultsByTenant[ec.TenantID] = ec.MergedDefaults
 		}
-		// #2065: what /metrics does not serve as the effective config shows
+		// What /metrics does not serve as the effective config shows
 		// it — ScopeEffective fills it as `da-guard effective` does.
 		if len(ec.NotServed) > 0 {
 			if notServed == nil {
@@ -776,7 +760,7 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 	if f.cardinalityLimit > 0 {
 		rowCounts = predictedRowCounts(scoped, now)
 		if scoped.Config != nil {
-			// The cap the resolver itself cuts at (#3380): the findings say
+			// The cap the resolver itself cuts at: the findings say
 			// whether it truncates, whatever --cardinality-limit is.
 			exporterCap = config.EffectiveMaxMetricsPerTenant(scoped.Config.MaxMetricsPerTenant)
 		}
@@ -787,49 +771,49 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 		// runWith refuses a routing path here (exit 2) before this runs.
 		RequiredFields:  splitNonEmpty(f.requiredFields),
 		TenantOverrides: tenantOverrides,
-		// #4330: redundant_override's counterfactual for threshold keys.
+		// redundant_override's counterfactual for threshold keys.
 		RedundantThresholds: redundant,
-		// #4331: the reserved keys another finding owns.
+		// The reserved keys another finding owns.
 		ReservedOwnedElsewhere: ownedReserved,
 		NewDefaultsByTenant:    newDefaultsByTenant,
 		CardinalityLimit:       f.cardinalityLimit,
 		CardinalityWarnRatio:   f.cardinalityWarnRatio,
-		// #3380: what the exporter's own resolver produces, not a key count.
+		// What the exporter's own resolver produces, not a key count.
 		PredictedRowCounts: rowCounts,
 		ExporterRowCap:     exporterCap,
 		DefaultsFiles:      scoped.DefaultsFiles,
 		ParseFailed:        scoped.ParseFailed,
-		// #1976: the exporter's own build's undeliverable set, in-scope
+		// The exporter's own build's undeliverable set, in-scope
 		// tenants only (ScopeEffective filters it).
 		UndeliverableInherited: scoped.Undeliverable,
-		// #2388: reserved keys in the tenants' subtree defaults, in-scope
+		// Reserved keys in the tenants' subtree defaults, in-scope
 		// tenants only (ScopeEffective filters it).
 		SubtreeReservedKeys:  scoped.SubtreeReserved,
 		DeclaredStateFilters: scoped.DeclaredStateFilters,
 		RootNullUndeclared:   scoped.RootNullUndeclared,
-		// #2708: nulls inside a schedule with windows, in-scope only.
+		// Nulls inside a schedule with windows, in-scope only.
 		ScheduleNulls: scoped.ScheduleNulls,
-		// #2065: the effective configs' not_served, in-scope tenants only.
+		// The effective configs' not_served, in-scope tenants only.
 		ValuesNotServed: notServed,
-		// #3209: custom alerts whose threshold the exporter refuses — the
+		// Custom alerts whose threshold the exporter refuses — the
 		// same value_not_served as a refused threshold row.
-		// #3235: custom alerts rejected for anything else. Both are
+		// Custom alerts rejected for anything else. Both are
 		// dispatched by guard.CustomAlertFindingKind.
 		CustomAlertsRefused:    refused,
 		CustomAlertsRejected:   rejected,
 		CustomAlertBlockErrors: blockErrs,
-		// #2031: the exporter's own build drops these entries.
+		// The exporter's own build drops these entries.
 		CustomAlertDuplicates: customAlertDuplicates(scoped),
 		CustomAlertsOverCap:   customAlertsOverCap(scoped),
-		// #2031: the whole tree, whatever the scope — one series two keys
+		// The whole tree, whatever the scope — one series two keys
 		// share fails the scrape for every tenant.
 		MetricsNotGatherable: gatherVerdict(scoped.Config, now, writtenNamer(scoped.WrittenKeys)),
 	}, nil
 }
 
 // spellFindingsAsWritten re-spells, in place, each finding's Field and
-// Message with its tenant's keys as the layer that supplied them wrote them
-// (#2031): the guard reads maps keyed by the canonical dimensional spelling
+// Message with its tenant's keys as the layer that supplied them wrote them:
+// the guard reads maps keyed by the canonical dimensional spelling
 // (config.EffectiveConfig.KeySpellings). A field below a key (`key.leaf`)
 // keeps its leaf. In a message only a whole key is replaced — between
 // backticks, or quoted whole with %q — never a key inside another one.
@@ -864,8 +848,8 @@ func spellFindingsAsWritten(report *guard.GuardReport, scoped *config.ScopedTena
 // tree (scoped.Config, the build served-values and not_served read) makes
 // its resolver produce at the busiest minute of the UTC day, before the
 // max_metrics_per_tenant cut (config.PeakTenantRowCountsOf, only the in-scope
-// tenants are resolved, #3380). now is the
-// run's instant, the one `expires:` is read at (#3368). nil when there is no
+// tenants are resolved). now is the
+// run's instant, the one `expires:` is read at. nil when there is no
 // build.
 func predictedRowCounts(scoped *config.ScopedTenants, now time.Time) map[string]int {
 	if scoped.Config == nil {
@@ -886,7 +870,7 @@ func predictedRowCounts(scoped *config.ScopedTenants, now time.Time) map[string]
 // customAlertDuplicates is guard.CheckInput.CustomAlertDuplicates: the
 // `_custom_alerts` entries the exporter's own build of the tree drops because
 // an earlier entry serves their series or a row of their shape and severity
-// (config.CustomAlertDuplicates, #2031 / #3112), for
+// (config.CustomAlertDuplicates), for
 // the in-scope tenants. nil when none.
 func customAlertDuplicates(scoped *config.ScopedTenants) map[string][]config.CustomAlertDuplicate {
 	if scoped.Config == nil {
@@ -907,8 +891,8 @@ func customAlertDuplicates(scoped *config.ScopedTenants) map[string][]config.Cus
 // customAlertVerdicts is guard.CheckInput.CustomAlertsRefused and
 // CustomAlertsRejected: for each in-scope tenant, the `_custom_alerts`
 // entries of the exporter's own build guard.CustomAlertFindingKind reports
-// as value_not_served (a refused `threshold:`, #3209) or as
-// custom_alert_rejected (#3235), and why each tenant's block does not decode
+// as value_not_served (a refused `threshold:`) or as
+// custom_alert_rejected, and why each tenant's block does not decode
 // (guard.CustomAlertBlockFindingKind). nil when none. No file is named:
 // ScopeEffective attributes no key to a layer (EffectiveConfig.KeySources is
 // nil there), and a profile or a root platform file may supply the list.
@@ -949,7 +933,7 @@ func customAlertVerdicts(scoped *config.ScopedTenants) (refused map[string][]gua
 
 // customAlertsOverCap is guard.CheckInput.CustomAlertsOverCap: for each
 // in-scope tenant whose OWN `_custom_alerts` asks the exporter to serve more rows
-// than config.MaxCustomRecipesDefault, the rows it serves (#3042). A list a
+// than config.MaxCustomRecipesDefault, the rows it serves. A list a
 // profile fills in (ProfileOverlay) is a shape the profile's tenants share
 // and is not counted. nil when none.
 func customAlertsOverCap(scoped *config.ScopedTenants) map[string]int {
@@ -1026,7 +1010,7 @@ func writeReport(stdout, errOut io.Writer, f *flags, scoped *config.ScopedTenant
 			Notices     []string      `json:"notices,omitempty"`
 			ParseFailed []string      `json:"parse_failed,omitempty"`
 			Unreadable  []skippedFile `json:"unreadable,omitempty"`
-			// #2904: always present, [] when there is none.
+			// Always present, [] when there is none.
 			Undetermined []undeterminedItem `json:"undetermined"`
 			Report       *guard.GuardReport `json:"report"`
 		}{
@@ -1076,7 +1060,7 @@ func renderMarkdown(configDir string, scoped *config.ScopedTenants, report *guar
 	b.WriteString(undeterminedMarkdown(configDir, undetermined))
 	body := report.Markdown()
 	if len(scoped.ParseFailed) > 0 || len(scoped.Unreadable) > 0 {
-		// #2123: the guard library's all-clear line says the change is safe
+		// The guard library's all-clear line says the change is safe
 		// to merge; with files the exporter cannot decode it is not. Swapped
 		// here, not in GuardReport.Markdown(), so no other caller's output
 		// changes. TestRun_ParseFailedFileBesideGoodFile_ExitsThree asserts
@@ -1084,7 +1068,7 @@ func renderMarkdown(configDir string, scoped *config.ScopedTenants, report *guar
 		// past this replacement unseen.
 		body = strings.Replace(body, noFindingsSafeLine, noFindingsNotSafeLine, 1)
 	} else if len(undetermined) > 0 {
-		// #2904: nor is it with routing nobody here judged.
+		// Nor is it with routing nobody here judged.
 		body = strings.Replace(body, noFindingsSafeLine, noFindingsUndeterminedLine, 1)
 	}
 	b.WriteString(body)
@@ -1115,11 +1099,11 @@ func writeEmptyReport(stdout, errOut io.Writer, f *flags, identity string, parse
 		verdict := "_No tenants under the requested scope; defaults change is vacuously safe._\n"
 		switch {
 		case len(parseFailed) > 0 || len(unreadable) > 0:
-			// #2123, #2588: not "safe" — the tenants may be in the files listed.
+			// Not "safe" — the tenants may be in the files listed.
 			verdict = "_No tenant could be checked under the requested scope; " +
 				"the files listed above cannot be decoded or read, so this is NOT a safe result._\n"
 		case len(undetermined) > 0:
-			// #2904: nor with routing nobody here judged.
+			// Nor with routing nobody here judged.
 			verdict = "_No tenants under the requested scope; the routing and domain policy listed above " +
 				"are not judged here, so this is NOT a safe result (exit 4)._\n"
 		}
@@ -1181,7 +1165,7 @@ func writeEmptyReport(stdout, errOut io.Writer, f *flags, identity string, parse
 }
 
 // writeDecodeStopReport is the report for a run that stopped while resolving
-// the scope because one file failed the decode (#2123, exit 3). No tenant was
+// the scope because one file failed the decode (exit 3). No tenant was
 // checked: ScopeEffective fails the whole scope on the first such file, so
 // the list names that file only — fix it and re-run to see the next one.
 func writeDecodeStopReport(stdout, errOut io.Writer, f *flags, identity string, de *config.DecodeError, unreadable []skippedFile,
@@ -1230,13 +1214,13 @@ func writeDecodeStopReport(stdout, errOut io.Writer, f *flags, identity string, 
 }
 
 // noFindingsSafeLine is internal/guard's all-clear line (render.go);
-// noFindingsNotSafeLine replaces it when files failed the decode (#2123).
+// noFindingsNotSafeLine replaces it when files failed the decode.
 const (
 	noFindingsSafeLine    = "✅ No findings — defaults change is safe to merge.\n"
 	noFindingsNotSafeLine = "No findings among the tenants that were checked; the change cannot be " +
 		"judged until the files listed above can be decoded and read (exit 3).\n"
 	// noFindingsUndeterminedLine replaces it when the tree holds routing or
-	// domain policy (#2904).
+	// domain policy.
 	noFindingsUndeterminedLine = "No threshold findings; routing and domain policy, listed above, are not " +
 		"judged here (exit 4).\n"
 )
@@ -1251,7 +1235,7 @@ func nonNilUndetermined(items []undeterminedItem) []undeterminedItem {
 }
 
 // parseFailedMarkdown is the report block naming the files whose exporter
-// YAML decode fails (#2123); "" when there are none, so a clean tree's
+// YAML decode fails; "" when there are none, so a clean tree's
 // report is byte-identical to before. Neutral on purpose: the list may hold
 // a root `_defaults.yaml` outside --scope, or a tenant file the walker
 // accepted and only the merge rejects — neither is "skipped by the exporter".
@@ -1270,7 +1254,7 @@ func parseFailedMarkdown(files []string) string {
 }
 
 // unreadableMarkdown is the report block naming the paths the walk cannot
-// stat, read or list (#2588); "" when there are none, so a clean tree's
+// stat, read or list; "" when there are none, so a clean tree's
 // report is unchanged.
 func unreadableMarkdown(us []config.UnreadableFile) string {
 	return unreadableMarkdownEntries(unreadableEntries(us))
@@ -1345,7 +1329,7 @@ func unreadableEntries(us []config.UnreadableFile) []skippedFile {
 }
 
 // reportUnreadable is the stderr line for exit 3 when the walk could not
-// stat, read or list paths (#2115, #2588), so a CI log names them even when
+// stat, read or list paths, so a CI log names them even when
 // the report went to --output. who is the program name, plus the subcommand
 // for one.
 func reportUnreadable(errOut io.Writer, who string, files []skippedFile) {
@@ -1369,7 +1353,7 @@ func main() {
 // ⛔ Called from main, once, and never from run(): run() pointing the global
 // logger at its errOut made every t.Parallel test calling run() hand its
 // buffer to every other test's resolver, and -race failed whichever pair
-// overlapped (#2444). The global keeps the binary's own stderr.
+// overlapped. The global keeps the binary's own stderr.
 func configureGlobalLog() {
 	log.SetFlags(0)
 }

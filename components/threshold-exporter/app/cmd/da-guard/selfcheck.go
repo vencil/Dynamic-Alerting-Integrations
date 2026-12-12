@@ -76,7 +76,7 @@ var selfCheckCases = []selfCheckCase{
 	// the route generator judges
 	{"default", []string{"--config-dir", selfCheckTree, "--format", "json"}, exitUndetermined},
 	{"served-values", []string{servedValuesCmd, "--config-dir", selfCheckTree, "--at", "2026-01-01T00:00:00Z"}, exitOK},
-	// #4535: the route generator's one reading of the tree, severity-dedup
+	// The route generator's one reading of the tree, severity-dedup
 	// fields included
 	{"served-values-config-facts", []string{servedValuesCmd, "--config-dir", selfCheckTree, "--config-facts"}, exitOK},
 	{"effective", []string{effectiveCmd, "--config-dir", selfCheckTree}, exitOK},

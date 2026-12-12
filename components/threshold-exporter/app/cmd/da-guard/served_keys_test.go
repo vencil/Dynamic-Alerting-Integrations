@@ -92,7 +92,7 @@ func TestServedValues_KeysSayWhetherTheExporterReadsEachKey(t *testing.T) {
 			}
 		}
 	}
-	// #3045: a `_` key the registry does not list is read in no layer — not
+	// A `_` key the registry does not list is read in no layer — not
 	// as a threshold even when the root `defaults:` declares it, so its
 	// `disable` switches nothing off either. `_custom_alerts` is read only
 	// when it serves a recipe.
@@ -198,7 +198,7 @@ func boolOrNil(b *bool) any {
 	return *b
 }
 
-// #3140: a value the row resolver refuses is named as a refusal, not as a
+// A value the row resolver refuses is named as a refusal, not as a
 // switch-off or a key nobody declares — per key (keys[].refused, and
 // keys[].reason value_non_finite / value_unparsed when no row is left) and
 // per no-row part of the day (segments[].reason). A misspelt key holding a
