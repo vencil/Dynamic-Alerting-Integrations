@@ -214,7 +214,7 @@ graph LR
 | Routing Guardrails | `da-tools validate-config` | group_wait 5s–5m、group_interval 5s–5m、repeat_interval 1m–72h | 超上界／低下界是 **WARN**，且**照常產出**（3 個參數 × 2＝6 種情境 exit 0）；**Alertmanager 讀不了的寫法**（`banana`、`1.5h`、`30m1h`，#2490）在 v2.9.0 之後是 **FAIL、exit 1**——那份設定 Alertmanager 會整份拒收。⚠️ 前提是值寫成加引號的字串：未加引號的數字（如 `repeat_interval: 999999`）會讓 `yaml_quoting` 那列 FAIL、exit 1。⚠️ 替代值分兩種、不是一種：超上界／低下界會 **clamp 成邊界值**，而**無法解析**（如 `repeat_interval: banana`）拿的是**平台預設值**、不是邊界值（`_grar_merge.py` 的 `_apply_timing_params`）。⚠️ v2.9.0 映像對無法解析的值也只有 WARN、exit 0，且把 `1h30m` 當成無法解析、把 `1.5h` 原樣輸出。⚠️ **不要照這句加 `--strict`**：那個旗標是 v2.9.0 之後才進 `validate-config` 的，**你手上這顆映像不接受**——實測 `rc=2`、`unrecognized arguments: --strict`、stdout 零位元組。等到映像有它之後也不影響本列：`--strict` 管的是 domain policy，不改變上述結束碼（原始碼實測） <!-- image-caveat: v2.9.0 --> |
 | Domain Policy | `da-tools evaluate-policy` | 業務域約束（如金融禁止 Slack） | ⚠️ **`da-tools init` 產出的 pre-commit hook 與 CI 都沒有呼叫這支命令**。同一套規則以 `policy_dsl` 的形式內嵌在 `validate-config` 裡，但它需要 `_defaults.yaml` 有 `_policies:` 區段，而 `init` 產出的那份沒有 ⇒ 新 repo 會直接印 `No _policies defined — skipped` |
 | Custom Rule Lint | `da-tools lint` | 自訂規則禁止列表檢查 | ⚠️ 不在 pre-commit hook 裡。產出的 GitHub workflow 有這一步，但它被 `if [ -d "rule-packs/custom" ]` 包住，而 `init` **不建立 `rule-packs/`** ⇒ 在新 repo 是 no-op，直到你自己建立那個目錄為止 |
-| 切片試切 | `da-tools guard confd-split` | conf.d 以 ConfigMap 切片部署（§3.1、§3.2）；這裡以同一個命令切進暫存目錄、不套用。`--deploy kustomize` 另把結果與提交的 `kustomize/base/rendered/` 逐檔比對 | **FAIL、exit 1**：路徑做不成 ConfigMap key、或單一檔案超過 512 KiB，點名該檔；kustomize 下提交的切片與重切結果不同（改了 conf.d 沒重切、或手改了 `rendered/`）也是，印出差異與該跑的指令。`DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split` 時也是 FAIL、exit 1，並點名映像（v2.9.0 映像就沒有） <!-- image-caveat: v2.9.0 --> |
+| 切片試切 | `da-tools guard confd-split` | conf.d 以 ConfigMap 切片部署（§3.1、§3.2）；這裡以同一個命令切進暫存目錄、不套用。`--deploy kustomize` 另以 pre-commit hook 同一個命令（`--render-config da-render.yaml`）切一份副本，與 `kustomize/base/rendered/`（固定位置，da-guard 定義的慣例）裡提交的切片逐檔比對 | **FAIL、exit 1**：路徑做不成 ConfigMap key、或單一檔案超過 512 KiB，點名該檔；kustomize 下提交的切片與重切結果不同（改了 conf.d 沒重切、或手改了 `rendered/`）也是，印出差異與該跑的指令。`DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split` 時也是 FAIL、exit 1，並點名映像（v2.9.0 映像就沒有） <!-- image-caveat: v2.9.0 --> |
 
 ⛔ **這張表列的是「有沒有人在看」，不是「壞的東西過不去」。** 上面五列裡，會讓驗證 FAIL 的
 只有語法錯、讀不了租戶樹（例如找不到 da-guard，這時是 exit 2），以及表裡明寫「FAIL、exit 1」的那幾種；其他都是 WARN，而 **WARN 不影響 exit code**。
@@ -326,32 +326,49 @@ workflow 經由 step 的 `env:` 讀它（不會把值直接展開進 `run:` 腳�
 **每次改完 conf.d 都要重切並一起提交：**
 
 ```bash
-da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered --namespace monitoring
+da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
 ```
+
+切片帶哪個 namespace（`namespace`）與名稱前綴（`name`）兩個值寫在 `init` 輸出目錄（與 `conf.d/` 同層；`-o` 指向 repo 內子目錄時就在該子目錄）的 `da-render.yaml`（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)）。pre-commit hook、CI 的比對、apply 階段都從這個檔讀，產生的 workflow、pipeline 與 hook 都不寫這兩個值。切到哪裡**不是設定**：da-guard 一律寫進該檔所在目錄下的 `kustomize/base/rendered/`，這是固定慣例（`--print out_dir` 印出它），所以 `kustomize/base/kustomization.yaml` 列出的 `rendered/configmaps.yaml` 也不會與它分歧：
+
+```yaml
+namespace: monitoring
+name: threshold-config
+```
+
+兩個鍵都必填、不接受其他鍵；缺鍵、多鍵、重複鍵、型別不是字串時 `confd-split` 以 exit 2 拒絕並點名檔案與鍵。寫了 `out_dir` 鍵也一樣以 exit 2 拒絕，訊息說明輸出目錄是固定慣例。`--render-config` 不能與 `--out-dir`／`--namespace`／`--name` 同時給。
 
 - 切法是決定性的：同一份 `conf.d/` 永遠切出逐位元組相同的檔案；改一個租戶通常只換掉它所在的那一片。
 - `init` 產出的 pre-commit hook `da-render-shards` 每個 commit 都會重切（只刪掉 conf.d 檔的 commit 也是：pre-commit 的 `files:` 篩選看不到刪除）；檔案有變時 commit 會停下，把變更 `git add` 後再 commit 一次。
 - CI 的 validate 階段重切一次並與提交的 `rendered/` 比對，不同就 FAIL（見 §2.2）。所以 `rendered/` 不要手改，沒重切的 conf.d 變更也合不進去。
+- **namespace 的保證在 apply**：GitHub 的 apply job 與 GitLab 的 `apply-shards` 在 `kustomize build`／`kubectl kustomize` 之後，先對建出的全部物件做一次 server-side dry-run（`kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml`），通過才正式套用，正式套用也帶 `-n "$DA_RENDER_NAMESPACE"`。物件自己的 `metadata.namespace` 與 `-n` 不同時 kubectl 會拒絕（`the namespace from the provided object ... does not match`），dry-run 就失敗、什麼都不套用——這就是切片一定落在 chart 掛載的那個 namespace 的保證。GitLab 的 `apply-shards` 因此 `needs: render-config`（只為了 `-n`）。
 - 不需要任何對 repo 的寫入權限：重切是作者在自己的分支上做，CI 只比對。
-- ⚠️ 切片的 namespace 在 init 時寫進 pre-commit hook 與 README 的 `--namespace`，CI 用 `MONITORING_NS`：改 namespace 時兩處一起改，否則 hook 會照舊值重切、CI 一直擋。
+- 改 namespace 或名稱前綴：只改 `da-render.yaml`，再重切並提交（hook 會做）。`kustomize/base/kustomization.yaml` 與 overlay **不寫 `namespace:`**——切片自己的 `metadata.namespace` 就是 `da-render.yaml` 的值，kustomize 的 namespace transformer 會把它覆寫成第二份值。
 - ⚠️ tenant-api 寫入 `conf.d/` 時不會重切：它寫進這種 repo 的 commit 或 PR 會被上面的比對擋下，要有人照錯誤訊息裡的命令重切、把 `rendered/` 一起 commit。
 
-**CI 中 apply**（GitHub 在同一個 job；GitLab 拆成 `check-chart` → `apply-shards` → `apply`）：
+**CI 中 apply**（GitHub 在同一個 job；GitLab 拆成 `check-chart` → `apply-shards` → `apply`，namespace 與輸出目錄由 `render-config` job 讀 `da-render.yaml` 後以 dotenv report 傳下去）。namespace 放在 `DA_RENDER_NAMESPACE`，**不用 `MONITORING_NS`**：GitLab 的 dotenv 變數優先序低於 project／group／pipeline 變數，你自己設的同名變數會默默蓋掉檔案的值。舊版 `init` 則是把 `MONITORING_NS` 寫進產生檔的 `variables:`／`env:`，手動遷移時可能殘留。不論是手動遷移殘留在產生檔裡的 `env:`／`variables:`，還是你在 GitLab 設的 project／group／pipeline 變數，只要 `MONITORING_NS` 有值且與 `da-render.yaml` 的 namespace 不同，apply 前就 FAIL 並點名；移除那個設定即可。GitHub 的 `vars.*`（repository／organization variables）不會進入 shell 環境，不在這道檢查範圍內：
 
 ```bash
+# namespace 與輸出目錄取自 da-render.yaml，不寫在 pipeline 裡
+DA_RENDER_NAMESPACE="$(da-tools guard confd-split --render-config da-render.yaml --print namespace)"
+DA_RENDERED_DIR="$(da-tools guard confd-split --render-config da-render.yaml --print out_dir)"
 # 釘住的 chart 必須認得 thresholdConfig.configMaps，見 §3.2 的 ⛔
 kustomize build kustomize/overlays/prod > /tmp/manifests.yaml
-kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
+# 全部物件先 dry-run；namespace 與 -n 不同就在這裡失敗、什麼都不套用
+kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
+kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -f environments/prod/values.yaml \
-  -f kustomize/base/rendered/values.yaml \
-  -n monitoring --wait --timeout 5m
+  -f "$DA_RENDERED_DIR/values.yaml" \
+  -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m
 ```
+
+`--print KEY`（`namespace`、`out_dir`、`name`）只能與 `--render-config` 並用，印出該值一行就結束、不寫任何檔；`out_dir` 印的是固定慣例 `kustomize/base/rendered` 接在該檔所在目錄之後、以目前工作目錄解析的路徑。GitHub apply job 的 `concurrency.group` 因為不能在執行時取值，改成不含 namespace 的固定值 `dynamic-alerting-apply`（一個 repo 只有一份 `da-render.yaml`，也就只有一個 namespace）。
 
 ⛔ **分片名稱跟著內容變，所以每次改 conf.d 都要升級 chart**，讓 chart 改掛新的那幾片。這也是 kustomize 模式現在也寫 `environments/prod/values.yaml`、apply 也跑 `helm upgrade` 的原因；chart 不再渲染自己的 ConfigMap，`thresholdConfig` 的 `tenants`、`defaults`、`existingConfigMap` 等鍵已移除、schema 拒收（從舊 values 遷移見[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)）。以 GitOps 控制器部署時同理，分兩部分：
 
-- **Argo CD**：一個 Application 指向 `kustomize/overlays/prod`（分片），另一個 Application 部署 chart，`valueFiles` 為 `environments/prod/values.yaml` 與 `kustomize/base/rendered/values.yaml`（multi-source Application，`ref: values`）。
+- **Argo CD**：一個 Application 指向 `kustomize/overlays/prod`（分片），另一個 Application 部署 chart，`valueFiles` 為 `environments/prod/values.yaml` 與 `kustomize/base/rendered/values.yaml`（multi-source Application，`ref: values`），destination namespace 用 `da-render.yaml` 的 `namespace`。
 - **Flux**：一個 Kustomization 指向 `kustomize/overlays/prod`，一個 HelmRelease 帶同樣兩個 values 檔。
 
 分片已帶好控制器需要的設定，不必在 overlay 另加：server-side apply（分片可達 512 KiB，超過 client-side apply 的 256 KiB annotation 上限）、Argo CD `Prune=false` 與 Flux `prune: disabled`（還在跑舊版的 Pod 仍掛著舊分片；舊分片由 Kubernetes 垃圾回收在沒有 ReplicaSet 參照時移除，見 §3.2 末段）、Argo CD sync-wave `-1`。先後順序不是必要條件：Pod 會等到它掛載的 ConfigMap 存在才啟動，舊的 Pod 照常服務。
@@ -490,13 +507,13 @@ repos:
         entry: >-
           ghcr.io/vencil/da-tools:v2.9.0
           guard confd-split --config-dir "/src/conf.d"
-          --out-dir "/src/kustomize/base/rendered" --namespace monitoring
+          --render-config "/src/da-render.yaml"
         language: docker_image
         always_run: true
         pass_filenames: false
 ```
 
-`da-render-shards` 只在 `--deploy kustomize` 產生（§3.1）：它把 `conf.d/` 重切進 `kustomize/base/rendered/`，有變更時讓 commit 停下、留下改好的檔案給你 `git add`。
+`da-render-shards` 只在 `--deploy kustomize` 產生（§3.1）：它依 `da-render.yaml` 把 `conf.d/` 重切進該檔旁的 `kustomize/base/rendered/`，有變更時讓 commit 停下、留下改好的檔案給你 `git add`。它每個 commit 都跑（`always_run`），所以只改 `da-render.yaml` 的 commit 也會重切。
 
 ⚠️ **`language: docker_image` 與 `/src` 開頭的路徑是綁在一起的，不要拆開改。** pre-commit 用 `shlex` 切開 `entry` 之後**不經 shell** 直接 exec，所以寫成 `language: system` + `docker run -v ${PWD}/conf.d:...` 的形式會把字面字串 `${PWD}` 交給 docker，每一個動到 `conf.d/` 的 commit 都失敗。`docker_image` 讓 pre-commit 自己組 `docker run`，並把你的工作樹掛在 `/src`（`-v <cwd>:/src:rw,Z --workdir /src`）——所以 `--config-dir` 必須是 `/src` 相對路徑。⚠️ 那個路徑**加了引號**，而引號不是裝飾：`shlex` 會把未加引號的空白切成兩個參數，所以 `-o "alerting app/"` 這種含空白的安裝位置在沒有引號時會讓 `--config-dir` 只收到 `/src/alerting`。
 
@@ -578,7 +595,7 @@ python3 scripts/tools/ops/assemble_config_dir.py \
 | 驗證全 PASS，但你改的東西沒生效 | `da-tools validate-config --config-dir conf.d/`（自己跑，不要只看 commit 時的綠勾） | 多數問題只會產生 **WARN**，而 WARN 不影響 exit code、也不會在 `git commit` 時顯示（pre-commit 只印失敗 hook 的輸出）。逐項對照 §2.2 的「違規時會擋下嗎」欄 |
 | ConfigMap 更新後 exporter 沒反應 | 確認 `reloadInterval` 設定、檢查 exporter logs | `kubectl logs -l app=threshold-exporter -n monitoring` |
 | Alertmanager 路由不生效 | `da-tools explain-route --tenant <name> --config-dir conf.d/` | 檢查四層合併順序 |
-| CI validate 失敗：`kustomize/base/rendered is not the split of conf.d` | 改了 conf.d 卻沒重切，或手改了 `rendered/`；上方的 diff 是提交的版本（`-`）與重切結果（`+`）的差異 | 照訊息裡的指令重切並提交：`da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered --namespace monitoring`（裝了 pre-commit hook `da-render-shards` 就不會再發生） |
+| CI validate 失敗：`kustomize/base/rendered is not the split of conf.d` | 改了 conf.d 卻沒重切，或手改了 `rendered/`；上方的 diff 是提交的版本（`-`）與重切結果（`+`）的差異 | 照訊息裡的指令重切並提交：`da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml`（裝了 pre-commit hook `da-render-shards` 就不會再發生） |
 | 配置全綠、告警卻從來不觸發 | `da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance` | 該 key 若出現在 `declared` 段，代表平台認得它但不主張值（⚠️ v2.9.0 映像不印該段，見 §5）——**你不填就是靜默且無錯誤訊息**，填上你自己 baseline 校準出的值即可 <!-- image-caveat: v2.9.0 --> |
 
 ## 相關文件
