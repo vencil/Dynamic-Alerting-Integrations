@@ -98,3 +98,29 @@ optional_overrides:
 		t.Fatalf("defaults regressed: %v", merged.Defaults)
 	}
 }
+
+func TestMergePartialIntoUnionsOptionalOverrides(t *testing.T) {
+	merged := ThresholdConfig{
+		Defaults:     map[string]float64{},
+		StateFilters: map[string]StateFilter{},
+		Tenants:      map[string]map[string]ScheduledValue{},
+		Profiles:     map[string]map[string]ScheduledValue{},
+	}
+	mergePartialInto(&merged, ThresholdConfig{OptionalOverrides: []string{"a", "b"}})
+	mergePartialInto(&merged, ThresholdConfig{OptionalOverrides: []string{"b", "c"}})
+
+	// Union, and de-duplicated: the same key legitimately appears at more than
+	// one level of the _defaults.yaml hierarchy.
+	if len(merged.OptionalOverrides) != 3 {
+		t.Fatalf("want [a b c] after union+dedupe, got %v", merged.OptionalOverrides)
+	}
+	seen := map[string]int{}
+	for _, k := range merged.OptionalOverrides {
+		seen[k]++
+	}
+	for _, k := range []string{"a", "b", "c"} {
+		if seen[k] != 1 {
+			t.Fatalf("key %q appears %d times: %v", k, seen[k], merged.OptionalOverrides)
+		}
+	}
+}

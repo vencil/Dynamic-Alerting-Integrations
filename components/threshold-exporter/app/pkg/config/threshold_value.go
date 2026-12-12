@@ -294,24 +294,6 @@ func thresholdValueRefusal(key, raw string) (thresholdRefusal, bool) {
 	return thresholdRefusal{Key: key, Value: raw, Message: refusedThresholdWriteMessage(key, raw, whole)}, true
 }
 
-// refusedThresholdWrites is, sorted by key, the thresholdRefusal of every
-// threshold key of overrides (not `_`-prefixed) that has one. For tests: ValidateTenantKeys
-// asks thresholdRefusalIn key by key.
-func refusedThresholdWrites(overrides map[string]ScheduledValue) []thresholdRefusal {
-	var out []thresholdRefusal
-	for key, sv := range overrides {
-		if baseRowsSkipKey(key) {
-			continue
-		}
-		canon, _ := CanonicalKeyFor(key)
-		if r, ok := thresholdRefusalIn(canon, sv); ok {
-			out = append(out, r)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
-	return out
-}
-
 // refusedThresholdWriteMessage is the thresholdRefusal message for raw on
 // key; whole: resolveCriticalRows' whole-value reading refused it.
 func refusedThresholdWriteMessage(key, raw string, whole bool) string {

@@ -408,7 +408,7 @@ type reloadResult struct {
 // I/O + YAML parses run unblocked from /metrics scrapers.
 //
 // Trap codified in the original v2.7.0 diffAndReload header: never hold
-// m.mu across recomputeMergedHash — long holds stall scrapes.
+// m.mu across recomputeMergedHashWith — long holds stall scrapes.
 func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -427,7 +427,7 @@ func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 	}
 }
 
-// scanAndCheckHierarchical walks the tree ONCE (scanDirTree with the
+// scanAndCheckHierarchical walks the tree ONCE (scanDirTreeAt with the
 // retained prior) and decides the path:
 //
 //	hierarchical → return scan, fallback=false; caller continues
@@ -438,7 +438,7 @@ func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 // always reported it. hierarchicalMode is sticky once activated: a config
 // that introduces `_defaults.yaml` flips the bit ON, and even if the file
 // is later deleted we keep using the hierarchical path because
-// computeMergedHash with an empty chain is well-defined.
+// config.ComputeMergedHash with an empty chain is well-defined.
 func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reloadScanState, bool, error) {
 	// #4266: the caller holds reloadMu, so the tree this reload walks and
 	// later re-reads is the generation decoded here.
@@ -539,7 +539,7 @@ func (m *ConfigManager) rebuildParsedDefaults(prior reloadPriorState, scan reloa
 			m.getLogger().Printf("WARN: parsedDefaults: read %q: %v", dp, rerr)
 			continue
 		}
-		parsed, perr := parseDefaultsBytes(b)
+		parsed, perr := config.ParseDefaultsBytes(b)
 		if perr != nil {
 			m.getLogger().Printf("WARN: parsedDefaults: parse %q: %v", dp, perr)
 			continue
@@ -859,7 +859,7 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 //
 //  1. snapshotPriorState        — RLock-and-copy m.* hierarchy fields +
 //     the retained *treeScan (the prior)
-//  2. scanAndCheckHierarchical  — ONE scanDirTree; fall back to
+//  2. scanAndCheckHierarchical  — ONE scanDirTreeAt; fall back to
 //     incrementalLoadFrom on that same scan
 //     if neither hierarchical mode is active
 //     nor `_defaults.yaml` was found
@@ -874,7 +874,7 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 //
 // Single-file mode short-circuits at the very top (no hierarchical
 // concept). Trap unchanged from v2.7.0: never hold m.mu across
-// recomputeMergedHash — long holds stall /metrics scrapes.
+// recomputeMergedHashWith — long holds stall /metrics scrapes.
 func (m *ConfigManager) diffAndReload() (reloaded, noOp int, err error) {
 	// #4414: a reload that returns without error leaves a committed config
 	// that answers for the tree (committed now, or nothing to commit).
@@ -905,11 +905,13 @@ func (m *ConfigManager) diffAndReload() (reloaded, noOp int, err error) {
 	return result.reloaded, result.noOp, nil
 }
 
-// recomputeMergedHash reads the tenant file + each file in its defaults
-// chain, then merges and hashes them. It is recomputeMergedHashWith with a
-// fresh tenantFilesOnce; the production paths (the debounced reload and the
-// merged-hash retry) call recomputeMergedHashWith directly, and this entry
-// is called only from tests.
+// recomputeMergedHashWith reads the tenant file + each file in its defaults
+// chain, then merges and hashes them, taking the tenant file from
+// tenantFiles (#2153): read and parsed on the first tenant of that file this
+// tick, reused for the rest. Same errors in the same order — the tenant
+// file's read error first, then the chain's, then the chain's parse errors,
+// then the tenant file's (config.ComputeMergedHashDoc keeps a syntax error
+// until the merge reaches the tenant file, as the byte form did).
 //
 // Returns empty string + error if the tenant file or any chain entry is
 // unreadable; the merge itself errors only on parse failures,
@@ -929,16 +931,6 @@ func (m *ConfigManager) diffAndReload() (reloaded, noOp int, err error) {
 // `layers` is the tenant's root-platform-file entries (#2019,
 // config.PlatformOverlayFor) and the tree's profiles (#2117) — part of what
 // merged_hash is a hash of.
-func (m *ConfigManager) recomputeMergedHash(tenantID, tenantFile string, defaultsChain []string, layers config.TenantLayers) (string, error) {
-	return m.recomputeMergedHashWith(tenantID, tenantFile, defaultsChain, layers, &tenantFilesOnce{})
-}
-
-// recomputeMergedHashWith is recomputeMergedHash taking the tenant file from
-// tenantFiles (#2153): read and parsed on the first tenant of that file this
-// tick, reused for the rest. Same errors in the same order — the tenant
-// file's read error first, then the chain's, then the chain's parse errors,
-// then the tenant file's (config.ComputeMergedHashDoc keeps a syntax error
-// until the merge reaches the tenant file, as the byte form did).
 func (m *ConfigManager) recomputeMergedHashWith(tenantID, tenantFile string, defaultsChain []string, layers config.TenantLayers, tenantFiles *tenantFilesOnce) (string, error) {
 	read := tenantFiles.reader()
 	doc, err := tenantFiles.get(tenantFile, read)

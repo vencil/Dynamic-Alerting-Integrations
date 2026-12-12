@@ -26,8 +26,8 @@ package config
 // lists it with its own non-recursive os.ReadDir — internal/handler/
 // tenant_list.go, internal/confd/resolve.go, internal/federation/orphan/
 // detector.go — and describe_tenant.py walks it in Python.) The
-// exporter's manager (package main) reaches it through the one-line adapter
-// `scanDirTree` (app/config_tree_scan.go), and since W2 (#1677) the two
+// exporter's manager (package main) reaches it through the adapter
+// `scanDirTreeAt` (app/config_tree_scan.go), and since W2 (#1677) the two
 // library readers in THIS package consume its product instead of walking on
 // their own — ResolveEffective (hierarchy.go; tenant-api's /effective) and
 // ScopeEffective (scope.go; cmd/da-guard) each run exactly one ScanDirTree
@@ -52,7 +52,7 @@ package config
 // implementation (ADR-016; scripts/tools/dx/describe_tenant.py):
 //
 //	ConfDScanner._scan()          → ScanDirTree (this file)
-//	ConfDScanner.effective_config → computeMergedHash (app/config_inheritance.go)
+//	ConfDScanner.effective_config → ComputeMergedHash (hierarchy.go)
 //
 // The port is a *semantic translation*: any divergence from
 // describe_tenant.py that changes the 16-char merged_hash is a bug, and

@@ -10,11 +10,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/vencil/threshold-exporter/pkg/confdname"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/vencil/threshold-exporter/pkg/confdname"
 )
 
 // ErrScanStale is returned by ResolveEffectiveFromScan when a file the resolve

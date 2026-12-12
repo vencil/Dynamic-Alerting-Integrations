@@ -9,7 +9,7 @@ package main
 //   da_config_scan_duration_seconds        (Histogram)
 //     buckets 1ms, 5ms, 10ms, 50ms, 100ms, 500ms, 1s, 5s,
 //             10s, 30s, 60s, 120s (the last four since #2153)
-//     observed once per conf.d tree scan (scanDirTree, both planes; #1568)
+//     observed once per conf.d tree scan (scanDirTreeAt, both planes; #1568)
 //
 //   da_config_reload_trigger_total         (CounterVec, labels=[reason])
 //     reason ∈ {source, defaults, new, delete, forced}
@@ -331,7 +331,7 @@ var defaultsUnusableReasons = []string{
 // Default metric instance used by the production server. Tests that want
 // isolation construct a fresh instance via newConfigMetrics() (or the
 // freshMetrics test helper) and inject it on the consumer via
-// ConfigManager.SetMetrics or scanDirTree's metrics parameter — see #4a
+// ConfigManager.SetMetrics or scanDirTreeAt's metrics parameter — see #4a
 // for the global-swap migration. setConfigMetrics was removed; reading
 // from the singleton via getConfigMetrics is the only legitimate
 // production access path.
@@ -404,14 +404,6 @@ func getConfigMetrics() *configMetrics {
 	return configMetricsInst
 }
 
-// registerConfigMetrics installs all metrics on the given registry.
-// Called by MetricsHandler during /metrics wiring.
-func registerConfigMetrics(reg prometheus.Registerer, m *configMetrics) {
-	for _, x := range m.set.Collectors() {
-		reg.MustRegister(x)
-	}
-}
-
 // ─────────────────────────────────────────────────────────────────────
 // Method-form helpers on *configMetrics (#4a).
 //
@@ -420,7 +412,7 @@ func registerConfigMetrics(reg prometheus.Registerer, m *configMetrics) {
 // The two consumers are: (1) ConfigManager, which holds its own
 // *configMetrics field and reaches it via m.getMetrics() — tests inject a
 // fresh instance via SetMetrics and assert against it without racing the
-// package-level singleton; (2) the tree walker (scanDirTree) and the flat
+// package-level singleton; (2) the tree walker (scanDirTreeAt) and the flat
 // parse helpers, which receive a *configMetrics parameter that production
 // wiring fills from m.getMetrics() and tests fill with freshMetrics.
 //
@@ -611,7 +603,7 @@ func (cm *configMetrics) ObserveDebounceBatch(n int) {
 }
 
 // SetLastScanComplete records the wall-clock unix seconds at successful
-// conf.d tree scan completion (v2.8.0 B-1.P2-a; stamped by scanDirTree on
+// conf.d tree scan completion (v2.8.0 B-1.P2-a; stamped by scanDirTreeAt on
 // every clean scan, both planes, every tick). The e2e harness reads
 // this gauge as anchor T1 in the 5-anchor measurement model; production
 // uses `time() - <gauge>` for stuck-scanner alerting.
@@ -760,7 +752,7 @@ func (cm *configMetrics) SetInitialLoadDuration(d time.Duration) {
 // set at commit would stay stale in both directions (a critical alert that
 // never resolves, or one that never fires). The walk always knows.
 //
-// Called by scanDirTree on every walk that returns a scan — including one
+// Called by scanDirTreeAt on every walk that returns a scan — including one
 // scanVerdict then rejects, so a tree whose every file is unreadable shows
 // them beside scan_failures{empty_tree}. A walk that itself fails (the root
 // is missing or not a directory) returns no scan and leaves both as they

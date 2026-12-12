@@ -21,7 +21,7 @@ import (
 
 // readTreeFile is a reload tick's bytes for a scan file: the scan's own when
 // it read them (the hash moved), else a read of the file — the same
-// fallback recomputeMergedHash always makes.
+// fallback recomputeMergedHashWith always makes.
 func readTreeFile(f *config.TreeFile) ([]byte, error) {
 	if f.Data != nil {
 		return f.Data, nil
@@ -115,7 +115,7 @@ func platformBlocksOf(files []config.PlatformTenants, tid string, abs map[string
 // ⚠️ Reads and decodes the tenant file — only on a tick where some profile
 // changed (scan.changedProfiles non-empty), never on the common tick. An
 // unreadable or undecodable file answers nil: its merge fails and is
-// reported by recomputeMergedHash on the tick that touches it.
+// reported by recomputeMergedHashWith on the tick that touches it.
 func profileDeltaFor(tid, srcPath string, prior reloadPriorState, scan reloadScanState) (paths, keys []string) {
 	b, err := config.ReadConfFile(srcPath)
 	if err != nil {

@@ -478,29 +478,6 @@ tenants:
 	}
 }
 
-// TestFormatDuration_NoDay verifies formatDuration never outputs "d" suffix
-// (Prometheus/Alertmanager only supports s/m/h).
-func TestFormatDuration_NoDay(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		input time.Duration
-		want  string
-	}{
-		{72 * time.Hour, "72h"},
-		{24 * time.Hour, "24h"},
-		{48 * time.Hour, "48h"},
-		{1 * time.Hour, "1h"},
-		{5 * time.Minute, "5m"},
-		{30 * time.Second, "30s"},
-	}
-	for _, tt := range tests {
-		got := formatDuration(tt.input)
-		if got != tt.want {
-			t.Errorf("formatDuration(%v) = %q, want %q", tt.input, got, tt.want)
-		}
-	}
-}
-
 // ============================================================
 // Cardinality Guard (v1.5.0)
 // ============================================================

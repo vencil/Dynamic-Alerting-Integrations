@@ -22,7 +22,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"math"
 	"reflect"
 	"regexp"
@@ -1050,18 +1049,13 @@ func resolveSloBurnRate(tenant string, spec CustomAlertSpec) ([]ResolvedThreshol
 	}, nil
 }
 
-// resolveTenantCustomAlerts re-parses a tenant's _custom_alerts YAML string and
-// returns the resolved user_threshold rows, the slo_burn_rate objectives for the
-// user_slo_objective gauge (ADR-031; nil when the tenant declares none), plus the
-// count of malformed entries (for the da_custom_alert_parse_errors gauge —
-// fail-loud, never silent-skip).
-func resolveTenantCustomAlerts(tenant string, overrides map[string]ScheduledValue) ([]ResolvedThreshold, []ResolvedSloObjective, int) {
-	return resolveTenantCustomAlertsLogf(tenant, overrides, log.Printf)
-}
-
-// resolveTenantCustomAlertsLogf is resolveTenantCustomAlerts with the
-// rejected-alert ERROR sink as a parameter (#2397; nil = silent). The returned
-// error count — the da_custom_alert_parse_errors gauge — does not depend on it.
+// resolveTenantCustomAlertsLogf re-parses a tenant's _custom_alerts YAML
+// string and returns the resolved user_threshold rows, the slo_burn_rate
+// objectives for the user_slo_objective gauge (ADR-031; nil when the tenant
+// declares none), plus the count of malformed entries (for the
+// da_custom_alert_parse_errors gauge — fail-loud, never silent-skip). logf is
+// the rejected-alert ERROR sink (#2397; nil = silent); the returned error
+// count does not depend on it.
 func resolveTenantCustomAlertsLogf(tenant string, overrides map[string]ScheduledValue, logf func(format string, args ...any)) ([]ResolvedThreshold, []ResolvedSloObjective, int) {
 	out, objectives, errCount, _ := resolveCustomAlertSpecs(tenant, overrides, logf)
 	return out, objectives, errCount

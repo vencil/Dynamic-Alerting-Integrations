@@ -11,7 +11,7 @@ package main
 //      atomically when files change
 //
 // They complement the pure-scanner tests in config_hierarchy_test.go and
-// the pure-merge tests in config_inheritance_test.go by covering the
+// the pure-merge tests in pkg/config/inheritance_test.go by covering the
 // integration seams that previously existed only in the §8.11.2 pre-plan.
 
 import (
@@ -20,6 +20,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // TestFullDirLoad_PopulatesHierarchyState verifies that a fresh Load on
@@ -295,7 +297,7 @@ defaults:
 	// so never measured anything. The per-file stats now live only on the
 	// retained scan (flatScanState.tree, root-relative keys); the hierarchy
 	// plane's own mtimes map was write-only and is gone (#1568 round 2).
-	if _, stillHere := m.hierarchy.hashes[filepath.Join(absScanRoot(dir), "team-a", "tenant-b.yaml")]; stillHere {
+	if _, stillHere := m.hierarchy.hashes[filepath.Join(config.AbsScanRoot(dir), "team-a", "tenant-b.yaml")]; stillHere {
 		t.Errorf("m.hierarchy.hashes still has team-a/tenant-b.yaml")
 	}
 	if _, stillHere := m.flat.tree.Files["team-a/tenant-b.yaml"]; stillHere {

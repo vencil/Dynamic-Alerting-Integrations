@@ -105,15 +105,6 @@ func defaultsPathLevel(path, root string) string {
 	}
 }
 
-// widestChangedScope returns the widest (smallest scopeRank) level
-// among defaults files in `chain` whose hash moved between prior and
-// current scan. Returns "unknown" only if every changed file resolves
-// to "unknown"; returns "" if no file in the chain actually changed
-// (caller should not enter the defaults-effect branch in that case).
-func widestChangedScope(chain []string, hashes, priorHashes map[string]string, root string) string {
-	return widestPathScope(hashChangedChainPaths(chain, hashes, priorHashes), root)
-}
-
 // hashChangedChainPaths returns the entries of `chain` whose hash moved
 // between the prior and current scan, in chain order.
 func hashChangedChainPaths(chain []string, hashes, priorHashes map[string]string) []string {
@@ -165,10 +156,6 @@ func widestPathScope(paths []string, root string) string {
 	}
 	return widest
 }
-
-// parseDefaultsBytes forwards to config.ParseDefaultsBytes
-// (pkg/config/defaults_parse.go, moved there in #1988).
-func parseDefaultsBytes(b []byte) (map[string]any, error) { return config.ParseDefaultsBytes(b) }
 
 // changedDefaultsKeys returns the dot-path keys whose values differ
 // between prev and next, recursing into nested maps. Each leaf

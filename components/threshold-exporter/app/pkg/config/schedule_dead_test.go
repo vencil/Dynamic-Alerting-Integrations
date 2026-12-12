@@ -59,7 +59,7 @@ func TestDeadEntries_Exact(t *testing.T) {
 
 // TestDeadEntries_AgreeWithMatchTimeWindowEveryMinute is the oracle: an
 // entry is dead exactly when, read minute by minute with the at-instant
-// window reader (MatchTimeWindow, first match wins — not entryAtMinute), no
+// window reader (matchTimeWindow, first match wins — not entryAtMinute), no
 // minute of the day is served by it.
 func TestDeadEntries_AgreeWithMatchTimeWindowEveryMinute(t *testing.T) {
 	fixtures := map[string]ScheduledValue{}
@@ -84,7 +84,7 @@ func TestDeadEntries_AgreeWithMatchTimeWindowEveryMinute(t *testing.T) {
 			at := scheduleDay.Add(time.Duration(m) * time.Minute)
 			entry := "default"
 			for i, o := range sv.Overrides {
-				if MatchTimeWindow(o.Window, at) {
+				if matchTimeWindow(o.Window, at) {
 					entry = fmt.Sprintf("overrides[%d]", i)
 					break
 				}

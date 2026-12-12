@@ -148,38 +148,11 @@ func firstWindowAt(n int, window func(i int) (start, end int, ok bool), minute i
 	return entryDefault
 }
 
-// MatchTimeWindow checks if the given time falls within a UTC "HH:MM-HH:MM" window.
-// Supports cross-midnight windows (e.g., "22:00-06:00").
-func MatchTimeWindow(window string, now time.Time) bool {
-	return matchTimeWindow(window, now)
-}
-
-func matchTimeWindow(window string, now time.Time) bool {
-	return matchTimeWindowLogf(window, now, log.Printf)
-}
-
-// matchTimeWindowLogf is matchTimeWindow with its WARN sink as a parameter
-// (#2397); nil = silent.
-//
-// ⛔ It is parseTimeWindow + windowContains, the same two functions
-// ScheduledValue.DaySegments (schedule.go) cuts the day with, so the
-// at-instant reading and the whole-day reading cannot disagree on what a
-// window means (TestDaySegments_AgreeWithResolveValueEveryMinute).
-func matchTimeWindowLogf(window string, now time.Time, logf func(format string, args ...any)) bool {
-	start, end, ok := parseTimeWindow(window, logf)
-	if !ok {
-		return false
-	}
-	utcNow := now.UTC()
-	return windowContains(start, end, utcNow.Hour()*60+utcNow.Minute())
-}
-
 // parseTimeWindow parses a UTC "HH:MM-HH:MM" window into its start and end
 // minute of the day. ok is false for a window that is not of that form, and
 // for one whose start equals its end (#2065: such a window matches no minute,
 // so it was never what its author meant — it is refused, and told, like any
-// other window that never applies); logf (nil = silent) is told why, in the
-// words matchTimeWindow always used.
+// other window that never applies); logf (nil = silent) is told why.
 //
 // ⛔ ok == false is also the not_served verdict window_invalid
 // (recordInvalidWindows): the exporter's load-time report, da-guard's
@@ -222,9 +195,6 @@ func windowContains(start, end, minute int) bool {
 	return minute >= start || minute < end
 }
 
-// ParseHHMM parses "HH:MM" into hour and minute (exported for testing).
-func ParseHHMM(s string) (int, int, error) { return parseHHMM(s) }
-
 // parseHHMM parses "HH:MM" into hour and minute.
 func parseHHMM(s string) (int, int, error) {
 	s = strings.TrimSpace(s)
@@ -244,11 +214,9 @@ func parseHHMM(s string) (int, int, error) {
 	return h, m, nil
 }
 
-// ClampDuration validates a duration string against guardrails (exported for testing).
-func ClampDuration(value, param, tenant string) string { return clampDuration(value, param, tenant) }
-
-// clampDuration validates a duration string against guardrails.
-// Returns the original string if within bounds, or the clamped value with a warning.
+// clampDurationLogf validates a duration string against guardrails, telling
+// logf (ResolveRoutingLogf's; must not be nil) what it did. Returns the
+// original string if within bounds, or the clamped value.
 //
 // #2490: the value is read the way Alertmanager reads it —
 // prometheus/common model.ParseDuration, ordered integer units
@@ -256,12 +224,6 @@ func ClampDuration(value, param, tenant string) string { return clampDuration(va
 // 30m1h, 1ns, " 1h") is dropped here instead of being clamped or passed
 // through. tests/shared/am_duration_matrix.json pins it
 // (am_duration_parity_test.go).
-func clampDuration(value, param, tenant string) string {
-	return clampDurationLogf(value, param, tenant, log.Printf)
-}
-
-// clampDurationLogf is clampDuration with the WARN sink as a parameter
-// (ResolveRoutingLogf's); logf must not be nil.
 func clampDurationLogf(value, param, tenant string, logf func(format string, args ...any)) string {
 	bounds, ok := routingGuardrails[param]
 	if !ok {
@@ -288,9 +250,6 @@ func clampDurationLogf(value, param, tenant string, logf func(format string, arg
 
 	return value
 }
-
-// FormatDuration formats a duration as a Prometheus-style string (exported for testing).
-func FormatDuration(d time.Duration) string { return formatDuration(d) }
 
 // formatDuration formats a time.Duration as a human-readable Prometheus-style string.
 func formatDuration(d time.Duration) string {
@@ -356,11 +315,6 @@ func parseMetricKey(key string) (component, metric string) {
 // keyWithLabelsRe matches "metric_name{label1=\"val1\", label2=\"val2\"}"
 var keyWithLabelsRe = regexp.MustCompile(`^([a-zA-Z0-9_]+)\{(.+)\}$`)
 
-// ParseKeyWithLabels splits a dimensional metric key (exported for testing).
-func ParseKeyWithLabels(key string) (string, map[string]string, map[string]string) {
-	return parseKeyWithLabels(key)
-}
-
 // parseKeyWithLabels splits a metric key that may contain dimensional labels.
 // Returns base key, exact-match labels (=), and regex-match labels (=~).
 //
@@ -387,11 +341,6 @@ func parseKeyWithLabels(key string) (string, map[string]string, map[string]strin
 		return baseKey, nil, nil
 	}
 	return baseKey, exact, regex
-}
-
-// ParseLabelsStringWithOp parses label pairs with = and =~ operators (exported for testing).
-func ParseLabelsStringWithOp(s string) (map[string]string, map[string]string) {
-	return parseLabelsStringWithOp(s)
 }
 
 // parseLabelsStringWithOp parses a comma-separated label string into exact and regex maps.

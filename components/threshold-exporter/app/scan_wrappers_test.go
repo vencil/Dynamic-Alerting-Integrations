@@ -21,6 +21,7 @@ package main
 
 import (
 	"log"
+	"time"
 )
 
 // scanDirFileHashes scans a directory and returns per-file SHA-256 hashes,
@@ -140,4 +141,14 @@ func scanDirHierarchicalWithMetrics(rootPath string, priorMtimes map[string]file
 		return nil, nil, nil, nil, nil, scan.Conflict
 	}
 	return scan.Tenants, scan.Defaults, scan.AbsHashes(), treeScanAbsMtimes(scan), scan.InheritanceGraph(), nil
+}
+
+// scanDirTree is scanDirTreeAt on the wall clock, for the tests that walk a
+// tree outside a manager.
+func scanDirTree(root string, prior *treeScan, metrics *configMetrics, logger *log.Logger) (*treeScan, error) {
+	// The walk's clock is the wall clock (#4458: pkg/config reads none, the
+	// composition root hands it in). Not the manager's injectable `clock`:
+	// the mtime fast-path ages a file's kernel mtime, which a fake clockwork
+	// clock is not comparable to.
+	return scanDirTreeAt(root, prior, metrics, logger, time.Now)
 }

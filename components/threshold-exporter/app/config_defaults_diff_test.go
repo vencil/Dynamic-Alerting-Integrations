@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // ============================================================
@@ -136,7 +138,7 @@ func TestWidestChangedScope_NoneChangedReturnsEmpty(t *testing.T) {
 func TestParseDefaultsBytes_WrappedDefaultsKey(t *testing.T) {
 	t.Parallel()
 	b := []byte("defaults:\n  mysql_connections: 80\n")
-	got, err := parseDefaultsBytes(b)
+	got, err := config.ParseDefaultsBytes(b)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -148,7 +150,7 @@ func TestParseDefaultsBytes_WrappedDefaultsKey(t *testing.T) {
 func TestParseDefaultsBytes_NakedDict(t *testing.T) {
 	t.Parallel()
 	b := []byte("mysql_connections: 80\n")
-	got, err := parseDefaultsBytes(b)
+	got, err := config.ParseDefaultsBytes(b)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -159,7 +161,7 @@ func TestParseDefaultsBytes_NakedDict(t *testing.T) {
 
 func TestParseDefaultsBytes_EmptyReturnsEmptyMap(t *testing.T) {
 	t.Parallel()
-	got, err := parseDefaultsBytes([]byte("   \n  \n"))
+	got, err := config.ParseDefaultsBytes([]byte("   \n  \n"))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -170,7 +172,7 @@ func TestParseDefaultsBytes_EmptyReturnsEmptyMap(t *testing.T) {
 
 func TestParseDefaultsBytes_InvalidYAMLReturnsError(t *testing.T) {
 	t.Parallel()
-	if _, err := parseDefaultsBytes([]byte("not: : valid: yaml: :\n")); err == nil {
+	if _, err := config.ParseDefaultsBytes([]byte("not: : valid: yaml: :\n")); err == nil {
 		t.Errorf("expected error for malformed YAML, got nil")
 	}
 }
@@ -440,4 +442,13 @@ func TestClassifyDefaultsNoOpEffect_ShadowedAcrossMultipleChainEntries(t *testin
 	if got != "shadowed" {
 		t.Errorf("expected shadowed (tenant overrides both changed keys), got %q", got)
 	}
+}
+
+// widestChangedScope returns the widest (smallest scopeRank) level
+// among defaults files in `chain` whose hash moved between prior and
+// current scan. Returns "unknown" only if every changed file resolves
+// to "unknown"; returns "" if no file in the chain actually changed
+// (caller should not enter the defaults-effect branch in that case).
+func widestChangedScope(chain []string, hashes, priorHashes map[string]string, root string) string {
+	return widestPathScope(hashChangedChainPaths(chain, hashes, priorHashes), root)
 }

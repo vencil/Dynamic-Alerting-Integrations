@@ -20,7 +20,7 @@ import (
 // refuses, each with the same parsetree.Kind.
 //
 // WHERE IT RUNS: at the decode entries, the functions every plane hands one
-// file's bytes to first — parseConfigFile (ParseConfigFile, ParseTenantFile),
+// file's bytes to first — parseConfigFileDoc (ParseConfigFile, ParseTenantFile),
 // ParseChainDefaults, decodeTenantFile (ParseTenantDoc) and the nested
 // platform-file probe (reportUnparseableNestedPlatformFile). Not at the read
 // (ReadConfFile): a read hands its bytes to the decode entry of the plane that
@@ -123,12 +123,6 @@ var defaultVerdictCache = newVerdictCache(verdictCacheMax, log.Printf)
 
 func newVerdictCache(max int, logf func(string, ...any)) *verdictCache {
 	return &verdictCache{max: max, logf: logf, m: make(map[[sha256.Size]byte]*UnreadableFileError)}
-}
-
-// judge is judgeConfFile over this cache.
-func (c *verdictCache) judge(data []byte) error {
-	_, err := c.judgeDoc(data)
-	return err
 }
 
 // judgeDoc is judgeConfDoc over this cache: the document is handed over

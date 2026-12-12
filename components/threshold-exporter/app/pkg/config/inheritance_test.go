@@ -1,7 +1,7 @@
-package main
+package config
 
-// Unit tests for deepMerge + canonicalJSON + computeMergedHash isolated
-// from the golden fixtures. The golden parity test (config_golden_parity_test.go)
+// Unit tests for deepMerge + canonicalJSON + ComputeMergedHash isolated
+// from the golden fixtures. The golden parity test (app/config_golden_parity_test.go)
 // drives the full Python-parity path; these tests cover individual semantic
 // rules from ADR-017 so that a regression can be localized quickly.
 
@@ -274,9 +274,9 @@ func TestComputeMergedHash_NoDefaults(t *testing.T) {
       memory: 75
     alert_group: default
 `)
-	got, err := computeMergedHash(tenantYAML, "tenant-a", nil)
+	got, err := ComputeMergedHash(tenantYAML, "tenant-a", nil)
 	if err != nil {
-		t.Fatalf("computeMergedHash: %v", err)
+		t.Fatalf("ComputeMergedHash: %v", err)
 	}
 	// Matches golden flat/tenant-a. The merge lays the built-in layer
 	// (#3832) under the tenant even with no chain, so the hash is that of the
@@ -302,12 +302,12 @@ func TestComputeMergedHash_Deterministic(t *testing.T) {
     f: 6
 `)
 	const runs = 50
-	first, err := computeMergedHash(tenantYAML, "t", nil)
+	first, err := ComputeMergedHash(tenantYAML, "t", nil)
 	if err != nil {
-		t.Fatalf("computeMergedHash: %v", err)
+		t.Fatalf("ComputeMergedHash: %v", err)
 	}
 	for i := 0; i < runs; i++ {
-		got, err := computeMergedHash(tenantYAML, "t", nil)
+		got, err := ComputeMergedHash(tenantYAML, "t", nil)
 		if err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
@@ -325,7 +325,7 @@ func TestComputeMergedHash_MissingTenantErrors(t *testing.T) {
   tenant-a:
     x: 1
 `)
-	_, err := computeMergedHash(tenantYAML, "tenant-missing", nil)
+	_, err := ComputeMergedHash(tenantYAML, "tenant-missing", nil)
 	if err == nil {
 		t.Fatal("expected error for missing tenant, got nil")
 	}

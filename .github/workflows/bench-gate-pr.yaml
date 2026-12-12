@@ -124,7 +124,7 @@ on:
       # pattern matches AND no *later* `!` pattern excludes it, so the
       # `*_test.go` exclusion must follow the `**/*.go` include. `**/*.go`
       # is globstar (zero-or-more dirs), so it also matches non-test `.go`
-      # files directly in app/ root (config_parse.go, collector.go, …) —
+      # files directly in app/ root (config.go, collector.go, …) —
       # real-perf-PR coverage (e.g. #502) is preserved.
       - 'components/threshold-exporter/app/**/*.go'
       - '!components/threshold-exporter/app/**/*_test.go'

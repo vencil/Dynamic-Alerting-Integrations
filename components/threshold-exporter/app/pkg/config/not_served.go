@@ -199,18 +199,6 @@ var notServedReasonTable = []struct {
 	{NotServedUnconsumed, false}, {NotServedProfileNotFilled, false}, {NotServedBaseDisabled, true},
 }
 
-// NotServedReasons is a copy of the closed set of NotServedKey.Reason —
-// what a reader of `da-guard effective`'s not_served may meet, and refuses
-// anything else (scripts/tools/_lib_tenant_values.py NOT_SERVED_REASONS,
-// pinned to this list by TestNotServedReasons_PythonReaderIsThisList).
-func NotServedReasons() []string {
-	out := make([]string, len(notServedReasonTable))
-	for i, r := range notServedReasonTable {
-		out[i] = r.reason
-	}
-	return out
-}
-
 // notServedKeyServed reports whether a key not_served for reason still has
 // its value served in some part of the day (notServedReasonTable) — and so
 // whether entries of its schedule can be dead (#3502): a key /metrics serves

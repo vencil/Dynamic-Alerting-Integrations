@@ -5,7 +5,7 @@ package main
 // This test reads tests/golden/golden.json (captured with Python
 // describe_tenant.py, whose merged_hash is read from `da-guard effective`
 // since #1549; tests/golden/test_merge_parity.py checks describe_tenant's own
-// canonical hash against the same value) and runs the Go computeMergedHash +
+// canonical hash against the same value) and runs the Go config.ComputeMergedHash +
 // config.ComputeSourceHash against the same fixtures. Byte-for-byte hash equality is required;
 // any divergence is a §8.11.2 semantic trap and a ship blocker.
 //
@@ -218,10 +218,10 @@ func TestGoldenParity_MergedHash(t *testing.T) {
 
 			// #3832: the built-in layer is withheld where the exporter
 			// drops the fixture's root carrier, as the golden records.
-			got, err := computeMergedHash(tenantBytes, g.TenantID, defaultsBytes,
+			got, err := config.ComputeMergedHash(tenantBytes, g.TenantID, defaultsBytes,
 				config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)})
 			if err != nil {
-				t.Fatalf("computeMergedHash: %v", err)
+				t.Fatalf("config.ComputeMergedHash: %v", err)
 			}
 			if got != g.MergedHash {
 				t.Errorf("merged_hash drift for %s/%s:\n"+
@@ -289,11 +289,11 @@ func TestGoldenParity_EffectiveConfig(t *testing.T) {
 			// Compare via canonical JSON round-trip so int vs float coercion
 			// can't false-positive a "different" result — if both sides
 			// serialize identically, we consider them equal.
-			gotJSON, err := canonicalJSON(got)
+			gotJSON, err := config.CanonicalJSON(got)
 			if err != nil {
 				t.Fatalf("canonicalJSON(got): %v", err)
 			}
-			wantJSON, err := canonicalJSON(want)
+			wantJSON, err := config.CanonicalJSON(want)
 			if err != nil {
 				t.Fatalf("canonicalJSON(want): %v", err)
 			}
@@ -457,11 +457,11 @@ func TestGoldenParity_ResolveEffective(t *testing.T) {
 				t.Errorf("merged_hash drift for %s/%s: got %q want %q (chain %q)",
 					g.Scenario, g.TenantID, got.MergedHash, g.MergedHash, gotChain)
 			}
-			gotJSON, err := canonicalJSON(got.EffectiveConfig)
+			gotJSON, err := config.CanonicalJSON(got.EffectiveConfig)
 			if err != nil {
 				t.Fatalf("canonicalJSON(got): %v", err)
 			}
-			wantJSON, err := canonicalJSON(g.EffectiveConfig)
+			wantJSON, err := config.CanonicalJSON(g.EffectiveConfig)
 			if err != nil {
 				t.Fatalf("canonicalJSON(want): %v", err)
 			}

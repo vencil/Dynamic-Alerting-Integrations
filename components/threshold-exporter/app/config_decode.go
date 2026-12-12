@@ -12,7 +12,7 @@ package main
 // brings the directory to the mount's current generation. The ONE walker
 // (pkg/config.ScanDirTree) then reads a real tree and is not changed; nor is
 // any of the reload machinery that later re-reads files by absolute path
-// (coldMergeInputs.bytesOf, rebuildParsedDefaults, recomputeMergedHash …):
+// (coldMergeInputs.bytesOf, rebuildParsedDefaults, recomputeMergedHashWith …):
 // those paths are under the decode directory, which does not move.
 //
 // ⛔ WHEN THE DIRECTORY IS WRITTEN. Materialize is the only writer, and it

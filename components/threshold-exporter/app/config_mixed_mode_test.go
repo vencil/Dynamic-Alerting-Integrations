@@ -119,7 +119,7 @@ func TestMixedMode_RootDefaultsCascadeToBoth(t *testing.T) {
 	}
 
 	// merged_hash present for both — proves both went through
-	// computeMergedHash with the chain applied.
+	// config.ComputeMergedHash with the chain applied.
 	mgr.mu.RLock()
 	flatHash := mgr.hierarchy.mergedHashes["db-flat"]
 	hierHash := mgr.hierarchy.mergedHashes["db-fin"]

@@ -21,6 +21,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // --- pair 1: the two enumerators -------------------------------------------
@@ -58,9 +60,9 @@ func TestBothScannersSeeTheSameFiles(t *testing.T) {
 
 			// The flat scanner keys on root-relative slash paths; the
 			// hierarchical one stores absolute paths. Normalise to the former.
-			absRoot := resolveScanRoot(mustAbs(t, dir))
+			absRoot := config.ResolveScanRoot(mustAbs(t, dir))
 			rel := func(p string) string {
-				r, err := filepath.Rel(absRoot, resolveScanRoot(filepath.Clean(p)))
+				r, err := filepath.Rel(absRoot, config.ResolveScanRoot(filepath.Clean(p)))
 				if err != nil {
 					t.Fatalf("Rel(%q, %q): %v", absRoot, p, err)
 				}
@@ -544,12 +546,12 @@ func publishedStateFingerprint(t *testing.T, m *ConfigManager, root string) stri
 	}
 	writeSorted("state_filters", filters)
 
-	absRoot := resolveScanRoot(mustAbs(t, root))
+	absRoot := config.ResolveScanRoot(mustAbs(t, root))
 	m.mu.RLock()
 	sources, unreachable := m.hierarchy.tenantSources, m.hierarchy.unreachableInherited
 	var srcRows, unRows []string
 	for tenant, path := range sources {
-		r, err := filepath.Rel(absRoot, resolveScanRoot(filepath.Clean(path)))
+		r, err := filepath.Rel(absRoot, config.ResolveScanRoot(filepath.Clean(path)))
 		if err != nil {
 			r = path
 		}

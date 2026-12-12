@@ -10,12 +10,13 @@ import (
 	"errors"
 	"math"
 
-	"gopkg.in/yaml.v3"
 	"math/rand"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // maxThresholdMantissaDigits is the most digits a threshold number's mantissa

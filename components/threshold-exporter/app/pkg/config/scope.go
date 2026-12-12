@@ -287,17 +287,6 @@ func EffectiveTree(configDir string, now time.Time) (*ScopedTenants, error) {
 	return scopeEffective(configDir, "", true, nil, ScanOptions{}, now)
 }
 
-// EffectiveTreeLogged is EffectiveTree with the exporter's own load logging
-// to logger, as LoadDirReportAt's does (#2115): the walk's lines (e.g. `WARN:
-// skip unparseable file …: yaml: unmarshal errors: …`) and the build's
-// (`ERROR: skip unparseable defaults/profiles file …`) — the reasons
-// ParseFailed alone does not carry. The walker's WARN for the root itself is
-// held back and dropped when RootListErr carries the same reason, as
-// LoadDirReportAt does (withRootWalkWarnHeld). nil logs nothing (EffectiveTree).
-func EffectiveTreeLogged(configDir string, logger *log.Logger, now time.Time) (*ScopedTenants, error) {
-	return scopeEffective(configDir, "", true, logger, ScanOptions{}, now)
-}
-
 // RootDefaultsRefused is the build's FlatBuild.RootDefaultsRefused (#3250):
 // every key of the root carrier's `defaults:` whose value the root decode
 // refuses, with the text the file wrote.
@@ -321,19 +310,25 @@ func (s *ScopedTenants) RootDefaultsReserved() (reserved []string, judged bool) 
 	return s.built.Config.ReservedRootDefaults(), true
 }
 
-// EffectiveTreeWith is EffectiveTreeLogged over the tree as opts makes it
-// read (ScanOptions; `da-guard effective --overlay`, #2906): the one walk
-// reads the overlay's bytes at its path, and every product — tenants,
-// chains, hashes, the exporter's build — is of that tree. A refused overlay
-// is an error wrapping ErrOverlay, with a nil result. The zero opts is
-// EffectiveTreeLogged.
+// EffectiveTreeWith is EffectiveTree with the exporter's own load logging
+// to logger, as LoadDirReportAt's does (#2115): the walk's lines (e.g. `WARN:
+// skip unparseable file …: yaml: unmarshal errors: …`) and the build's
+// (`ERROR: skip unparseable defaults/profiles file …`) — the reasons
+// ParseFailed alone does not carry. The walker's WARN for the root itself is
+// held back and dropped when RootListErr carries the same reason, as
+// LoadDirReportAt does (withRootWalkWarnHeld). nil logs nothing.
+//
+// It reads the tree as opts makes it read (ScanOptions; `da-guard effective
+// --overlay`, #2906): the one walk reads the overlay's bytes at its path, and
+// every product — tenants, chains, hashes, the exporter's build — is of that
+// tree. A refused overlay is an error wrapping ErrOverlay, with a nil result.
 func EffectiveTreeWith(configDir string, logger *log.Logger, opts ScanOptions, now time.Time) (*ScopedTenants, error) {
 	return scopeEffective(configDir, "", true, logger, opts, now)
 }
 
 // scopeEffective is ScopeEffective; wholeTree is EffectiveTree's mode (key
 // attribution on, an empty tree refused). logger takes the walk's and the
-// build's log lines (EffectiveTreeLogged); nil discards them. now is the
+// build's log lines (EffectiveTreeWith); nil discards them. now is the
 // instant NotServed reads `expires:` at (the caller's clock, #3368).
 func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logger, opts ScanOptions, now time.Time) (st *ScopedTenants, err error) {
 	// Before the walk, as loadDirReport (#4458): an empty tree (scopeParseFailed
@@ -665,7 +660,7 @@ func anyDuplicated(scan *TreeScan, ids map[string]struct{}) bool {
 // root `state_filters:` names (ScopedTenants.DeclaredStateFilters). built is
 // that build itself, for EffectiveTree's not-served tables (#2296). logger
 // takes the build's log lines — among them why a file is dropped
-// (EffectiveTreeLogged); discardLogger for none.
+// (EffectiveTreeWith); discardLogger for none.
 func scopeParseFailed(scan *TreeScan, scopeRel string, logger *log.Logger, quiet bool, now time.Time) (
 	parseFailed []string, unreachable map[string][]string, reserved map[string]map[string][]SubtreeReservedWrite,
 	stateFilters map[string]bool, rootNull map[string][]RootNullKey, built *FlatBuild, err error,
@@ -841,17 +836,6 @@ func pathAtOrBelow(p, dir string, wholeTree bool) bool {
 		return true
 	}
 	return strings.HasPrefix(p, dir+string(filepath.Separator))
-}
-
-// ProfileRoutingKeys is ProfileRoutingKeys over the WHOLE tree's build —
-// every routing-layer key a threshold profile writes, in every profile source
-// the exporter reads, whatever the scope and whether or not a tenant elects
-// the profile (#2914). nil when there is none, or when the tree has no file.
-func (s *ScopedTenants) ProfileRoutingKeys() []ProfileRoutingKey {
-	if s == nil || s.built == nil {
-		return nil
-	}
-	return ProfileRoutingKeys(s.built.FileConfigs)
 }
 
 // WrittenKeys is, over the whole tree, each tenant's

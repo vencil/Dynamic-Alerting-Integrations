@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // silenceLogs suppresses log output for the duration of the benchmark,
@@ -399,10 +401,10 @@ func BenchmarkMergePartialConfigs_100(b *testing.B) {
 	mgr := NewConfigManager(dir)
 	mgr.fullDirLoad()
 	configs := mgr.flat.configs
-	exists := tenantExistenceFor(configs, mgr.flat.tree)
+	exists := config.TenantExistenceFor(configs, mgr.flat.tree)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		mergePartialConfigs(configs, exists)
+		config.MergePartialConfigs(configs, exists)
 	}
 }
 
@@ -548,9 +550,9 @@ func BenchmarkMergePartialConfigs_1000(b *testing.B) {
 	mgr := NewConfigManager(dir)
 	mgr.fullDirLoad()
 	configs := mgr.flat.configs
-	exists := tenantExistenceFor(configs, mgr.flat.tree)
+	exists := config.TenantExistenceFor(configs, mgr.flat.tree)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		mergePartialConfigs(configs, exists)
+		config.MergePartialConfigs(configs, exists)
 	}
 }

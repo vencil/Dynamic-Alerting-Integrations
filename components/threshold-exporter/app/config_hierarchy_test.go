@@ -511,7 +511,7 @@ func TestScanDirHierarchical_MixedValidInvalid(t *testing.T) {
 // Track A A4 hierarchical-path companion to TestConfigManager_LoadDir_
 // UnparseableDefaultsErrorAndMetric in config_test.go) locks the same
 // cycle-6 RCA contract on the **production hot path** (`recomputeMergedHash`
-// → `computeMergedHash`):
+// → `config.ComputeMergedHash`):
 //
 //  1. Broken `_defaults.yaml` in the inheritance chain → ERROR-level log
 //     that mentions "skip unparseable defaults/profiles file" + the
