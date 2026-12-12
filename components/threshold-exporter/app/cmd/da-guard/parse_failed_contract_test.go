@@ -28,7 +28,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// contractCases is #2179 step 0's matrix: one broken file per case, at every
+// contractCases is the parse-failure matrix: one broken file per case, at every
 // level the exporter treats differently (root platform files, a nested
 // `_defaults.yaml`, a tenant file) × type error / syntax error / repeated key,
 // plus the healthy controls. A nested `_defaults.yaml` type error is a
@@ -82,7 +82,7 @@ func contractCases() map[string]map[string]string {
 		"N5_nested_policy_tag":   base(map[string]string{"db/_domain_policy.yaml": "domain_policies:\n  d1:\n    tenants: [tenant-b]\n    note: !!null x\n"}),
 		"N6_nested_notes_tag":    base(map[string]string{"db/_notes.yaml": "note: !!null x\n"}),
 		"N7_nested_notes_syntax": base(map[string]string{"db/_notes.yaml": "note: [1,\n"}),
-		// #2439 review F1: a repeated key there is the generator's refusal.
+		// A repeated key there is the generator's refusal.
 		"N8_nested_notes_dupkey":          base(map[string]string{"db/_notes.yaml": "note: 1\nnote: 2\n"}),
 		"N9_nested_route_profiles_dupkey": base(map[string]string{"db/_routing_profiles.yaml": "routing_profiles:\n  p1: {}\n  p1: {}\n"}),
 
@@ -290,9 +290,9 @@ func TestExitThree_NamesExactlyTheFilesTheExporterDrops(t *testing.T) {
 	}
 }
 
-// The md report of an exit-3 run must not carry an all-clear: before #2179 a
-// root `_defaults.yaml` with a type error plus --cardinality-limit printed
-// "safe to merge", and the same file under an empty scope "vacuously safe".
+// The md report of an exit-3 run must not carry an all-clear: a root
+// `_defaults.yaml` with a type error plus --cardinality-limit must not print
+// "safe to merge", nor the same file under an empty scope "vacuously safe".
 func TestExitThree_RootDefaultsTypeError_IsNeverSafe(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()

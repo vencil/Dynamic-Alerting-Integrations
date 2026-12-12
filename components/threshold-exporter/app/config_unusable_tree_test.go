@@ -62,10 +62,10 @@ func chmodRestore(t *testing.T, p string, mode, restore fs.FileMode) {
 // whose stat equals the prior scan's is re-read — and its EACCES seen —
 // only while it is inside config.TreeScanMtimeGuard (age ≤ the guard);
 // past it the mtime fast-path reuses the prior hash without opening the
-// file. Before #4458 these tests left that to the wall clock: they passed
-// because the fixture was younger than 2s by the time the tick ran, and
-// failed under the weekly clock-shift run (time.Now 398 days ahead of the
-// kernel's mtimes). Set it before the tick: read on the reloading goroutine.
+// file. Left to the wall clock, these tests pass only while the fixture is
+// younger than 2s when the tick runs, and fail under the weekly clock-shift
+// run (time.Now 398 days ahead of the kernel's mtimes). Set it before the
+// tick: read on the reloading goroutine.
 func pinWalkClock(t *testing.T, m *ConfigManager, p string, age time.Duration) {
 	t.Helper()
 	fi, err := os.Stat(p)
@@ -569,7 +569,7 @@ func TestUnusableTreeSetters_NilReceiver(t *testing.T) {
 //     not otherwise move; the gauge must rise to 1 although nothing has
 //     reloaded.
 //
-// Since #4042 an unreadable entry is in the walk's identity, so adding or
+// An unreadable entry is in the walk's identity, so adding or
 // deleting one does schedule a reload — and until it runs (the debounce
 // window; with -scan-debounce past -reload-interval each tick re-arms it and
 // it never runs) the gauge has only the walk to follow. An hour's debounce

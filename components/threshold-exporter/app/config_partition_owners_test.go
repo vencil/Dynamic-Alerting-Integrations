@@ -1,6 +1,6 @@
 package main
 
-// /metrics half of #4391: da_partition_owner is served from
+// The /metrics half of partition owners: da_partition_owner is served from
 // `_partition_owners`, hot-reloaded with the tree — read off a real scrape.
 
 import (

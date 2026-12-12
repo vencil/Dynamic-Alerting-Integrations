@@ -1,13 +1,12 @@
 package main
 
-// config_unified_parse_test.go — the exporter-side pins of #1957: the same
-// file content gets the same tenant verdict on /metrics and /effective,
-// because both are judged by one decode (config.ParseConfigFile; the walker's
-// verdict, handed to the flat plane through TreeScan.Partials). The former
-// exception on these paths — the incremental tenant-only reload keeping a
-// broken file's last good values, which the stateless readers cannot — was
-// removed by #1980 and is pinned gone by
-// TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders.
+// config_unified_parse_test.go — the exporter-side pins of the one decode:
+// the same file content gets the same tenant verdict on /metrics and
+// /effective, because both are judged by one decode (config.ParseConfigFile;
+// the walker's verdict, handed to the flat plane through TreeScan.Partials).
+// That holds on the incremental tenant-only reload too: it does not keep a
+// broken file's last good values, which the stateless readers cannot do
+// (TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders).
 // `_`-prefixed files declaring `tenants:` are out of scope.
 //
 // The per-file differential against a plain yaml.Unmarshal lives in
@@ -31,9 +30,9 @@ import (
 )
 
 // unifiedParseVariants are tenant-file bodies for tenant "t-x". The ones the
-// full decode rejects are exactly the ones the walker's pre-#1957 decode
-// accepted (see pkg/config lighterDecodeWouldAccept) plus a syntax error,
-// which both decodes always rejected.
+// full decode rejects are exactly the ones a lighter walker decode would
+// accept (see pkg/config lighterDecodeWouldAccept) plus a syntax error,
+// which both decodes reject.
 var unifiedParseVariants = map[string]string{
 	"valid":                   "tenants:\n  t-x:\n    mysql_connections: \"70\"\n",
 	"tenant body is a scalar": "tenants:\n  t-x: \"70\"\n",
@@ -126,8 +125,7 @@ func TestOneTenantSet_HierarchicalHotReload(t *testing.T) {
 // change takes config.PatchTenants, which drops a now-rejected file's
 // tenants exactly as a full load does, so the subject is served exactly when
 // the one decode accepts the file — the same expectation as the hierarchical
-// leg above. (Until #1980 this leg expected served=true for every variant:
-// the patch path kept the file's last good values.)
+// leg above: the patch path does not keep the file's last good values.
 func TestOneTenantSet_FlatIncrementalReload(t *testing.T) {
 	t.Parallel()
 	for name, body := range unifiedParseVariants {
@@ -156,12 +154,9 @@ func TestOneTenantSet_FlatIncrementalReload(t *testing.T) {
 // plane consumes the scan. The walker judges the file and counts; the flat
 // plane reads TreeFile.ParseFailed and does not count again.
 //
-// ⛔ BOTH ERROR KINDS, because they double-counted for different reasons.
-// A syntax error was rejected by both decodes before #1957, so the walker
-// and the flat plane each counted it (2 per cold load). A type error (a
-// scalar tenant body) was accepted by the walker's lighter decode and
-// counted by the flat plane alone — until the decode was unified, after
-// which it too would have been counted by both.
+// ⛔ BOTH ERROR KINDS. A syntax error and a type error (a scalar tenant
+// body) are both rejected by the one decode, so either would be counted
+// twice (2 per cold load) if the walker and the flat plane each counted it.
 //
 // Each leg drives exactly ONE scan (a cold Load, one diffAndReload — on the
 // flat leg through watchReload, i.e. incrementalLoadFrom fed that scan), so
@@ -227,19 +222,14 @@ func TestAParseFailureIsCountedOncePerScan(t *testing.T) {
 }
 
 // TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders pins
-// that the place where "same file content ⇒ same verdict on every plane" used
-// not to hold is closed. A flat-mode incremental reload whose only
-// change is a tenant file that now fails the one decode takes config.PatchTenants'
-// tenant-only branch, which until #1980 KEPT the file's last good values (a
-// fail-safe the owner ruled out). It now drops them, from /metrics and from
-// the exporter's committed hierarchy (refreshTenantSources), which is what
-// the stateless readers — config.ResolveEffective (tenant-api) and
-// config.ScopeEffective (da-guard) — always answered: they judge the bytes on
-// disk and answer 404.
-//
-// (Formerly TestOneTenantSet_KnownException_IncrementalKeepsLastGood, which
-// asserted the divergent shape; its exporter-side assertions are inverted,
-// the stateless-reader assertions are unchanged.)
+// "same file content ⇒ same verdict on every plane" on the incremental
+// path. A flat-mode incremental reload whose only change is a tenant file
+// that now fails the one decode takes config.PatchTenants' tenant-only
+// branch, which drops the file's tenants — it keeps no last good values —
+// from /metrics and from the exporter's committed hierarchy
+// (refreshTenantSources). That is what the stateless readers —
+// config.ResolveEffective (tenant-api) and config.ScopeEffective (da-guard)
+// — answer: they judge the bytes on disk and answer 404.
 func TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders(t *testing.T) {
 	t.Parallel()
 	for name, body := range map[string]string{
@@ -292,7 +282,7 @@ func TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders(t *test
 // once per scan" as universal: a broken ROOT `_defaults.yaml` in hierarchical
 // mode is counted once by the flat plane AND once per affected tenant by the
 // hierarchy's merged_hash computation (emitParseFailureSignal — intentional:
-// the count is the blast radius). Same value on origin/main before #1957.
+// the count is the blast radius).
 func TestADefaultsParseFailureCountsOncePlusOncePerTenant(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

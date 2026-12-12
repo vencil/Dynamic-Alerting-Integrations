@@ -73,12 +73,10 @@ func TestRun_MissingRequired_ExitsOne(t *testing.T) {
 		// never does, so cpu is absent from tenant-b's effective config
 		// and the guard must flag it.
 		//
-		// This used to be written as `tenant-b: {cpu: ~}`, on the old
-		// blanket ADR-017 rule that a null deletes the inherited default.
-		// #1339 narrowed that rule: on a threshold key a null is a no-op,
-		// because collector.go keeps emitting the platform default for it
-		// — so that fixture no longer describes a tenant that is missing
-		// anything. See TestRun_NullThreshold_IsNotMissing below.
+		// `tenant-b: {cpu: ~}` would not describe a missing field: on a
+		// threshold key a null is a no-op, because collector.go keeps
+		// emitting the platform default for it. See
+		// TestRun_NullThreshold_IsNotMissing below.
 		"conf.d/_defaults.yaml": "defaults:\n  mem: 70\n",
 		"conf.d/tenant-a.yaml":  "tenants:\n  tenant-a:\n    cpu: 80\n",
 		"conf.d/tenant-b.yaml":  "tenants:\n  tenant-b:\n    mem: 75\n",
@@ -98,7 +96,7 @@ func TestRun_MissingRequired_ExitsOne(t *testing.T) {
 	}
 }
 
-// TestRun_NullThreshold_IsNotMissing — #1339. A null on a threshold key is
+// TestRun_NullThreshold_IsNotMissing — a null on a threshold key is
 // not an opt-out, so the guard must NOT report the tenant as missing the
 // field: collector.go still exports the platform default for it, and a guard
 // that blocked the merge here would be blocking on a phantom.
@@ -124,8 +122,8 @@ func TestRun_NullThreshold_IsNotMissing(t *testing.T) {
 
 // --- routing: unknown receiver type --------------------------------
 
-// Before #2904 an unknown receiver type was exit 1 here; the default check
-// now judges no routing (ADR-036 §9 step 2): exit 4, the tenant's `_routing`
+// An unknown receiver type is not exit 1 here: the default check
+// judges no routing (ADR-036 §9 step 2): exit 4, the tenant's `_routing`
 // named as undetermined, and no routing finding. The generator's
 // --validate --strict reports the receiver.
 func TestRun_UnknownReceiverType_IsUndetermined(t *testing.T) {
@@ -311,7 +309,7 @@ func TestRun_ParseFailedFileBesideGoodFile_ExitsThree(t *testing.T) {
 			if !strings.Contains(stdout, "Tenants in scope: **1**") {
 				t.Errorf("the readable tenant should still be checked: %q", stdout)
 			}
-			// #2123 round 5: exit 3 must not come with the library's
+			// Exit 3 must not come with the library's
 			// "safe to merge" all-clear (the "good file clean" arm is the
 			// one that has no findings and would print it).
 			if strings.Contains(stdout, "safe to merge") {
@@ -324,9 +322,9 @@ func TestRun_ParseFailedFileBesideGoodFile_ExitsThree(t *testing.T) {
 	}
 }
 
-// Only a broken file in scope: before #2123 this was the vacuously-safe
-// branch (exit 0, "defaults change is vacuously safe") — the tenant the
-// file declares simply did not exist for the guard. JSON carries the list.
+// Only a broken file in scope: exit 3, not the vacuously-safe
+// branch (exit 0, "defaults change is vacuously safe") that would treat the
+// tenant the file declares as absent. JSON carries the list.
 func TestRun_OnlyParseFailedFile_ExitsThreeNotVacuous(t *testing.T) {
 	t.Parallel()
 	for _, format := range []string{"md", "json"} {
@@ -365,14 +363,14 @@ func TestRun_OnlyParseFailedFile_ExitsThreeNotVacuous(t *testing.T) {
 	}
 }
 
-// Two decode failures (#2123 round 2): a `_defaults.yaml` (never decoded by
+// Two decode failures: a `_defaults.yaml` (never decoded by
 // the walker, `_`-prefixed) with a repeated key, and a tenant file whose
 // repeated key sits under a top-level field the typed decode ignores but the
-// effective-config merge (into `any`) rejects. Both used to surface as a
-// resolve error → exit 2 ("caller error"); they are the author's file to fix
-// → exit 3, file named. Since #3063 the walker refuses the tenant file itself
+// effective-config merge (into `any`) rejects. Neither is a resolve error →
+// exit 2 ("caller error"); they are the author's file to fix
+// → exit 3, file named. The walker refuses the tenant file itself
 // (ParseTenantFile runs the merge's generic decode), so it reaches exit 3 as
-// a ParseFailed file rather than through the resolve; the verdict is the same.
+// a ParseFailed file rather than through the resolve.
 func TestRun_DecodeFailureWhileResolving_ExitsThree(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -422,8 +420,8 @@ func TestRun_DecodeFailureWhileResolving_ExitsThree(t *testing.T) {
 
 // Paired control: the broken file is OUTSIDE --scope, so it is not this
 // run's exit 3 — but the route generator refuses it whole and judges the
-// whole tree, so since #2904 the empty scope is undetermined (exit 4), never
-// the vacuous 0; since ADR-036 step 6 as unreadable_outside_run.
+// whole tree, so the empty scope is undetermined (exit 4, as
+// unreadable_outside_run), never the vacuous 0.
 func TestRun_ParseFailedFileOutsideScope_IsNotExitThree(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
@@ -751,7 +749,7 @@ func TestRun_Determinism_TwoRunsByteIdentical(t *testing.T) {
 
 func TestRun_VersionFlag(t *testing.T) {
 	// Not t.Parallel(): it writes the process-global Version, which every
-	// run() reads (newParseTreeDoc, via undeterminedEvidenceOf since #2904).
+	// run() reads (newParseTreeDoc, via undeterminedEvidenceOf).
 	// A serial top-level test finishes before any parallel one resumes, so
 	// the swap cannot overlap another test's read; save-then-restore under
 	// t.Parallel() raced (-race, TestRun_ReceiverReadBesideNonStringKeys).
@@ -842,7 +840,7 @@ func TestRun_PathSeparators_OnAnyOS(t *testing.T) {
 	}
 }
 
-// --- #2280: resolved routing, routes, domain policies --------------------
+// --- resolved routing, routes, domain policies ---------------------------
 
 // adr007Tree is the ADR-007 worked example from the parity matrix.
 func adr007Tree(t *testing.T) map[string]string {
@@ -914,12 +912,11 @@ func TestRun_SyntaxBrokenPlatformFile_ExitThreeNamedOnce(t *testing.T) {
 	}
 }
 
-// routingOnlyTrees are the pre-#2904 fixtures of the #2280 routing checks —
+// routingOnlyTrees are trees whose findings are all routing-plane —
 // the ADR-007 worked example and its control without the policy file, an
 // unusable policy / profiles structure, a `!!null`-tagged
 // require_critical_escalation in and outside the policy file, `{{tenant}}`
-// in a receiver URL, `_routing_defaults.routes` — each a tree whose findings
-// were all routing-plane.
+// in a receiver URL, `_routing_defaults.routes`.
 func routingOnlyTrees(t *testing.T) map[string]map[string]string {
 	t.Helper()
 	trees := map[string]map[string]string{}
@@ -1070,8 +1067,8 @@ type jsonFinding struct {
 	Field    string `json:"field"`
 }
 
-// writeParityTree writes files (root-relative slash paths, any depth —
-// #2326) under a fresh conf.d and returns it.
+// writeParityTree writes files (root-relative slash paths, any depth)
+// under a fresh conf.d and returns it.
 func writeParityTree(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "conf.d")

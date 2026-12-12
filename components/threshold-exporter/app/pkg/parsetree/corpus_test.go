@@ -1,6 +1,6 @@
 package parsetree
 
-// Go half of tests/shared/parse_tree_corpus.json (#2897; Python half:
+// Go half of tests/shared/parse_tree_corpus.json (Python half:
 // tests/shared/test_parse_tree_corpus.py, which freezes today's route
 // generator verdict on every row and checks each category against it).
 //

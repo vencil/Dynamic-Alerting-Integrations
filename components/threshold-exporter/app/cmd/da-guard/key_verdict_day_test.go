@@ -40,8 +40,8 @@ func TestReservedValueKeys_AreServedValuesOwn(t *testing.T) {
 
 // A value the resolver refuses — non-finite or unparsed — all day is a key
 // the resolver read: the key verdict does not judge values; the main
-// gate's value_not_served does. Before #3835 such a key was unread at
-// error (value_non_finite / value_unparsed).
+// gate's value_not_served does. Such a key is not unread at error
+// (value_non_finite / value_unparsed).
 func TestKeyVerdict_ARefusedValueIsARead(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{"_defaults.yaml": wholeDayRoot,

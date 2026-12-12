@@ -1,11 +1,11 @@
 package main
 
-// config_explicit_tag_test.go — #3063: a tenant file with a scalar whose
+// config_explicit_tag_test.go — a tenant file with a scalar whose
 // explicit tag its text does not satisfy (`mysql_connections: !!int x`) is
 // skipped whole by the real ConfigManager.Load, with the signals every other
 // unparseable tenant file gets (WARN, da_config_parse_failure_total), and the
-// file's other tenant goes with it. Before #3063 the file was served, the
-// threshold at its default, while the merge plane refused it.
+// file's other tenant goes with it. Serving the file with the threshold at
+// its default would disagree with the merge plane, which refuses it.
 
 import (
 	"path/filepath"

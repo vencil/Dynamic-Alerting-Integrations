@@ -1,24 +1,20 @@
 package main
 
-// routing_source_test.go — da-guard judged the routing the route
-// generator RENDERS, read from where the generator reads it, and named the
-// routing written anywhere else.
+// routing_source_test.go — the routing the route generator RENDERS, read
+// from where the generator reads it, against routing written anywhere else.
 //
-// Since #2904 (ADR-036 §9 step 2) the CLI judges no routing: the route
-// generator does. The cases below keep their pre-#2904 expectations as the
-// fixture corpus, and each run is held to the new contract by
-// assertRoutingNotJudged (undetermined_test.go): no routing-plane finding,
-// the other findings unchanged, every tree the old CLI reported routing on
-// undetermined (exit 4 below 3 and 1), and a `--required-fields` path under
-// a routing key a caller error (exit 2).
+// The CLI judges no routing (ADR-036 §9 step 2): the route generator does.
+// Each case's wantCode / want is the expectation of a CLI that judges
+// routing, kept as the fixture corpus, and each run is held to the
+// no-routing contract by assertRoutingNotJudged (undetermined_test.go): no
+// routing-plane finding, the other findings unchanged, every tree whose
+// expectation holds a routing finding undetermined (exit 4 below 3 and 1),
+// and a `--required-fields` path under a routing key a caller error (exit 2).
 //
-// Before, the routing checks resolved over the tenant's EFFECTIVE config,
-// which also carries the defaults chain and the threshold profile. A
-// `_routing` in a `defaults:` block or a profile — never rendered — was
-// judged as the tenant's routing (an unknown receiver type blocked the
-// merge for a route that does not exist), and `--required-fields
-// _routing.*` answered off the same map, so a receiver supplied the right
-// way (`_routing_defaults`) was reported missing.
+// The trees are the shapes where the tenant's EFFECTIVE config, which also
+// carries the defaults chain and the threshold profile, differs from the
+// rendered routing: a `_routing` in a `defaults:` block or a profile is never
+// rendered, and a receiver supplied through `_routing_defaults` is.
 
 import (
 	"strings"
@@ -137,7 +133,7 @@ func TestRun_RoutingSource(t *testing.T) {
 			want:     []string{},
 		},
 		{
-			// #2326 (b): `_routing_enforced` below the root is refused.
+			// `_routing_enforced` below the root is refused.
 			name: "routing-enforced-below-the-root-is-an-error",
 			files: map[string]string{
 				"_defaults.yaml":        rsDefaults,
@@ -239,7 +235,7 @@ func TestRun_RoutingSource(t *testing.T) {
 			want:     []string{"error unknown_receiver_type tx receiver.type"},
 		},
 		{
-			// #2291 review: a `_routing` supplied through a YAML merge key
+			// A `_routing` supplied through a YAML merge key
 			// is read — the generator's decoder expands `<<:` too.
 			name: "platform-overlay-routing-through-a-merge-key-is-judged",
 			files: map[string]string{

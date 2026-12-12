@@ -100,13 +100,11 @@ func TestProfileEditSurvivesAReusedPartial(t *testing.T) {
 	}
 }
 
-// TestProfileEditReachesAPatchedTenantOnIncrementalReload is the
-// comparison measurement for the SAME aliasing on the pre-#1568 path: a
-// pure `_profiles.yaml` edit is a `_` file change, so incrementalLoadFrom
-// rebuilds via mergePartialConfigs from the cached partials — and a partial
-// polluted by an earlier tenant-only patch carried the old value there too.
-// Whether this was red before the copy landed is answered by the report's
-// intentional-break run, not by this comment.
+// TestProfileEditReachesAPatchedTenantOnIncrementalReload pins the SAME
+// aliasing on the incremental path: a pure `_profiles.yaml` edit is a `_`
+// file change, so incrementalLoadFrom rebuilds via mergePartialConfigs from
+// the cached partials — and a partial polluted by an earlier tenant-only
+// patch would carry the old value there too.
 func TestProfileEditReachesAPatchedTenantOnIncrementalReload(t *testing.T) {
 	t.Parallel()
 	dir := profileAliasTree(t, "95")

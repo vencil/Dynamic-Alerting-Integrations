@@ -1,7 +1,7 @@
 package scrape
 
 // Every family resolves at the source's Now — including the maintenance
-// expiry event, which until #3368 re-read the wall clock on the exporter.
+// expiry event, which must not re-read the wall clock on the exporter.
 
 import (
 	"fmt"

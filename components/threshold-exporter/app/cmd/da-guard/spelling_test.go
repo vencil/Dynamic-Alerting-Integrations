@@ -112,7 +112,7 @@ func TestSpelling_AcrossLayers_OneThresholdAsWritten(t *testing.T) {
 
 // In one layer: the canonical spelling (else the smallest text) is served,
 // the other is a spelling_duplicate the gate refuses — for a dimensional key
-// and for the two #1231 spellings alike.
+// and for the two alias spellings alike.
 func TestSpelling_OneLayer_DuplicateIsRefused(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

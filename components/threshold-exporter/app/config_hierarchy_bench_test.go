@@ -2,11 +2,11 @@
 //
 // These benchmarks measure the hierarchical production hot path: WatchLoop
 // → diffAndReload over a domain/region/env tree with `_defaults.yaml` at
-// every level and tenant YAML at leaves. Since #1568 one walker
+// every level and tenant YAML at leaves. One walker
 // (`config.ScanDirTree`, pkg/config/tree_scan.go) serves both planes; the flat
 // benchmarks in `config_bench_test.go` drive the same walker over a flat
-// fixture. The historical `scanDirHierarchical` is a test-only projection
-// now (scan_wrappers_test.go) and no benchmark measures it.
+// fixture. `scanDirHierarchical` is a test-only projection
+// (scan_wrappers_test.go) and no benchmark measures it.
 //
 // Scope: synthetic 1000-tenant fixture, infrastructure SLOs (scan / reload /
 // effective). No Prometheus + Alertmanager integration, no customer sample
@@ -267,9 +267,8 @@ func BenchmarkFullDirLoad_Hierarchical_1000(b *testing.B) {
 // the same tree with every region defaults file carrying a value that is
 // not threshold-shaped (a string), so every tenant is a value_rejected
 // candidate and the load pays one effective resolve per tenant
-// (RejectedShownCache.Shown). Until #3467 this was what
-// BenchmarkFullDirLoad_Hierarchical_1000 measured by accident; it is kept
-// as its own bench so that path stays watched.
+// (RejectedShownCache.Shown). BenchmarkFullDirLoad_Hierarchical_1000 does
+// not take that path, so this bench is the one that keeps it watched.
 func BenchmarkFullDirLoad_Hierarchical_1000_RejectedValues(b *testing.B) {
 	dir := buildDirConfigHierarchicalFresh(b, 1000)
 	for _, domain := range benchDomains {
