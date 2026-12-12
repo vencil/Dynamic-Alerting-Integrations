@@ -2698,19 +2698,14 @@ def _da_tools_subcommands() -> dict[str, set[str]]:
     `generate` and `apply` down with it via `needs:`. Measured through the real
     dispatcher: `unrecognized arguments: --ci`, exit 2.
     """
-    tree = ast.parse(_ENTRYPOINT.read_text(encoding="utf-8"))
-    dispatch: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Dict):
-            continue
-        pairs = {
-            k.value: v.value
-            for k, v in zip(node.keys, node.values)
-            if isinstance(k, ast.Constant) and isinstance(v, ast.Constant)
-            and isinstance(k.value, str) and isinstance(v.value, str)
-        }
-        if pairs and all(str(v).endswith(".py") for v in pairs.values()):
-            dispatch.update(pairs)
+    # The repo's one reader of the COMMANDS table (_lint_helpers), not a
+    # re-derivation of its shape here.
+    sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "lint"))
+    try:
+        from _lint_helpers import parse_command_map
+    finally:
+        sys.path.remove(str(_REPO_ROOT / "scripts" / "tools" / "lint"))
+    dispatch: dict[str, str] = dict(parse_command_map(_ENTRYPOINT))
     assert len(dispatch) >= 5, (
         f"only {len(dispatch)} subcommand→script entries found in "
         f"{_ENTRYPOINT} — the dispatch-table reader stopped matching, so the "
@@ -2767,19 +2762,14 @@ def _da_tools_positionals() -> dict[str, tuple[str, ...]]:
     real question the pre-commit artifact's ``pass_filenames`` setting asks, and
     the answer has to come from argparse rather than from a hand-kept list.
     """
-    tree = ast.parse(_ENTRYPOINT.read_text(encoding="utf-8"))
-    dispatch: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Dict):
-            continue
-        pairs = {
-            k.value: v.value
-            for k, v in zip(node.keys, node.values)
-            if isinstance(k, ast.Constant) and isinstance(v, ast.Constant)
-            and isinstance(k.value, str) and isinstance(v.value, str)
-        }
-        if pairs and all(str(v).endswith(".py") for v in pairs.values()):
-            dispatch.update(pairs)
+    # The repo's one reader of the COMMANDS table (_lint_helpers), not a
+    # re-derivation of its shape here.
+    sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "lint"))
+    try:
+        from _lint_helpers import parse_command_map
+    finally:
+        sys.path.remove(str(_REPO_ROOT / "scripts" / "tools" / "lint"))
+    dispatch: dict[str, str] = dict(parse_command_map(_ENTRYPOINT))
 
     out: dict[str, tuple[str, ...]] = {}
     for sub, script in dispatch.items():

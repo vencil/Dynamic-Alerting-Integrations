@@ -57,22 +57,20 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work" "$out" "$err" "$cmds_file"' EXIT
 chmod 0755 "$work"
 
-# COMMAND_MAP is read with ast, not by importing entrypoint.py: the import
-# runs the module's top level, and a dict literal is all this needs.
-if ! python3 - "$ENTRYPOINT" > "$cmds_file" <<'PY'
-import ast, sys
-tree = ast.parse(open(sys.argv[1], encoding="utf-8").read())
-maps = [n.value for n in tree.body if isinstance(n, ast.Assign)
-        and any(getattr(t, "id", None) == "COMMAND_MAP" for t in n.targets)]
-if len(maps) != 1:
-    sys.exit(f"expected one COMMAND_MAP assignment in {sys.argv[1]}, found {len(maps)}")
-keys = list(ast.literal_eval(maps[0]))
+# The subcommands are read with ast, not by importing entrypoint.py (the
+# import runs the module's top level), through the one reader of its COMMANDS
+# table, _lint_helpers.parse_command_table.
+if ! python3 - "$ROOT" > "$cmds_file" <<'PY'
+import sys
+sys.path.insert(0, f"{sys.argv[1]}/scripts/tools/lint")
+from _lint_helpers import parse_command_table
+keys = list(parse_command_table())
 if not keys:
-    sys.exit("COMMAND_MAP is empty")
+    sys.exit("COMMANDS is empty")
 print("\n".join(keys))
 PY
 then
-    echo "::error::cannot read COMMAND_MAP from $ENTRYPOINT" >&2
+    echo "::error::cannot read the COMMANDS table from $ENTRYPOINT" >&2
     exit 2
 fi
 
@@ -97,7 +95,7 @@ while IFS= read -r cmd; do
     help_check "da-tools $cmd --help" "$cmd" --help
     n=$((n + 1))
 done < "$cmds_file"
-echo "▸ --help ran for $n COMMAND_MAP subcommand(s)"
+echo "▸ --help ran for $n COMMANDS subcommand(s)"
 
 # ── 2. config-diff reads mounted trees as the image's own user ────────────
 if ! image_uid="$(docker run --rm --platform "$PLATFORM" --entrypoint id "$IMG" -u)" \

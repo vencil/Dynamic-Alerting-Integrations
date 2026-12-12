@@ -675,15 +675,19 @@ def receiver_exactly_one_problem(rtype: str, receiver: dict[str, Any]) -> Option
 
 
 _TENANT_SCHEMA_BASENAME = "tenant-config.schema.json"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the tenant schema, which holds
+#: the receiver URL / smarthost `pattern` (#2180). Its reader fails closed
+#: without it, so every generate-routes run with such a receiver would stop.
+SHIPS_WITH = ("docs/schemas/tenant-config.schema.json",)
 _RECEIVER_FIELD_SCHEMAS: Optional[dict[str, dict[str, dict[str, Any]]]] = None
 
 
 def _find_tenant_schema() -> Optional[Path]:
     """Locate tenant-config.schema.json in either shipping layout.
 
-    Flat first: the da-tools image copies it beside this module (build.sh
-    ``REPO_DATA_FILES``, paired by ``REQUIRED_DATA_FILES`` in
-    check_build_completeness.py) and has no repo tree. Otherwise
+    Flat first: the da-tools image copies it beside this module
+    (``SHIPS_WITH``) and has no repo tree. Otherwise
     ``docs/schemas/`` under THIS tree's root (``find_project_root``; #1494 no
     counting of levels, #2845 never an enclosing project's).
     """

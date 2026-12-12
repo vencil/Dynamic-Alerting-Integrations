@@ -149,7 +149,7 @@ lang: zh
 | `check_bilingual_content.py` | 雙語內容一致性 lint |
 | `check_bilingual_structure.py` | ZH/EN 文件結構同步 lint |
 | `check_blocker_tracking_open.py` | registry 的 blocker 要指向開著的票（#4534）。 |
-| `check_build_completeness.py` | build.sh ↔ COMMAND_MAP 雙向同步檢查。 |
+| `check_build_completeness.py` | da-tools 映像出貨集合的完整性檢查。 |
 | `check_changelog_no_tbd.py` | Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c). |
 | `check_changelog_tag_parity.py` | CHANGELOG release headings match the git tags. |
 | `check_chart_image_flags.py` | Chart image-flag gate: the pinned exporter image must register every default chart flag (#4477). |
@@ -318,5 +318,6 @@ lang: zh
 - `scripts/tools/lint/_lint_helpers.py`：Shared utilities for lint tools.
 - `scripts/tools/lint/_rule_tree.py`：Rule-tree reader — what alerting rules this repo actually ships.
 - `scripts/tools/lint/_rule_tripwire.py`：Coverage tripwire: rule-shaped YAML outside the rule-source declaration (#3438).
+- `scripts/tools/lint/_shipped_set.py`：The files the da-tools image ships, computed.
 - `scripts/tools/lint/_version_patterns.py`：Version pattern registry for validate_docs_versions.py
 - `scripts/_lib.sh`：Shell scenario/benchmark 共用

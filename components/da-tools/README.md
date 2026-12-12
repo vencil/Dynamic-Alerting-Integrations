@@ -410,7 +410,7 @@ kind load docker-image da-tools:dev --name dynamic-alerting-cluster
 ```
 
 `build.sh` 的工作流程：
-1. 從 [`scripts/tools/`](../../scripts/tools/) 複製 [TOOL_FILES](app/build.sh) 列表內的 Python 工具進 build context（原樣複製、攤平成單層目錄，不改寫原始碼——repo 佈局用的 parent-dir `sys.path.insert` 在映像裡指向 `/opt`，無害，見 [#2313](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2313)）
+1. 複製**計算出來的**出貨集合進 build context（原樣複製、攤平成單層目錄，不改寫原始碼——repo 佈局用的 parent-dir `sys.path.insert` 在映像裡指向 `/opt`，無害，見 [#2313](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2313)）。集合由 [`scripts/tools/lint/_shipped_set.py`](../../scripts/tools/lint/_shipped_set.py) 算出：`entrypoint.py` 的 `COMMANDS` 指到的腳本（加上少數宣告過的非命令入口）→ 它們在 `scripts/tools/` 內的 import 閉包 → 各模組自己用 `SHIPS_WITH = (...)` 宣告的資料檔。新增命令只要在 `COMMANDS` 加一列；模組要帶資料檔就寫在那個模組的 `SHIPS_WITH`，不必改 `build.sh`
 2. 編 [`app/go-binaries.txt`](app/go-binaries.txt) 列出的每顆 Go binary 的 linux/amd64 與 arm64 版本
 3. `docker build` → 清理臨時檔
 
