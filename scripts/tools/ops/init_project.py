@@ -211,8 +211,8 @@ def _h(key: str) -> str:
 # `docker pull/tag/push` gets a DIFFERENT index digest, so the pinned ref
 # does not resolve there. Copy by digest with `skopeo copy --all
 # --preserve-digests <image>@<digest>` (keeps the index), or
-# override the variable with the tag alone. docs/scenarios/
-# gitops-ci-integration.md says so to the customer.
+# override the variable with the tag alone.
+# docs/scenarios/gitops-ci-integration.md says so to the customer.
 # Contrast DA_TOOLS_IMAGE: ours, tag-only, moved by the release flow.
 #
 # ⛔ On a hand bump, read the index digest and confirm the pinned ref
