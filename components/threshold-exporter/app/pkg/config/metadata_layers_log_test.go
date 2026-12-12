@@ -2,8 +2,8 @@ package config
 
 // #2830: MetadataResolver writes nothing to the process log — not the root
 // carrier's parse ERROR, not ApplyProfiles' unknown-profile WARN, not
-// ResolveMetadata's decode WARN — while the tenant-api merge core keeps the
-// carrier ERROR on the same tree (the control below).
+// ResolveMetadata's decode WARN — while the same tree does carry the
+// carrier's parse failure (the control below: the merge core's notice).
 //
 // ⛔ NOT t.Parallel(): swaps the process-global log output (captureGlobalLog
 // — an idempotent reset to os.Stderr, never a save-then-restore).
@@ -49,9 +49,10 @@ func TestMetadataResolverWritesNoLog(t *testing.T) {
 		t.Errorf("MetadataResolver wrote to the log:\n%s", buf.String())
 	}
 
-	// Control: the tree does make the merge core log the carrier ERROR.
-	MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx: {}\n"), fixedNow)
-	if !strings.Contains(buf.String(), "failed to parse") {
-		t.Errorf("control: merge core logged %q, want the carrier parse ERROR", buf.String())
+	// Control: the tree's carrier does fail to parse — the merge core
+	// reports it as a notice.
+	m := MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx: {}\n"), fixedNow)
+	if n := m.ValidateTenantKeys().Notices; !strings.Contains(strings.Join(n, "\n"), "failed to parse") {
+		t.Errorf("control: merge core notices %q, want the carrier parse failure", n)
 	}
 }

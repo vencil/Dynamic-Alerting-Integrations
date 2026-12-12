@@ -271,7 +271,7 @@ $ da-guard effective --config-dir conf.d | jq -jcS '.tenants["fin-db-001"].effec
 | `da_config_reload_trigger_total` | counter | `reason`：`source` / `defaults` / `new` / `delete` | 逐租戶累計記成 applied 的次數 |
 | `da_config_defaults_change_noop_total` | counter | — | 記成 cosmetic 的次數 |
 | `da_config_defaults_shadowed_total` | counter | — | 記成 shadowed 的次數 |
-| `da_config_blast_radius_tenants_affected` | histogram | `reason` / `scope` / `effect` | 每次重新載入受影響租戶數的分布；`effect` 是 `applied` / `shadowed` / `cosmetic` |
+| `da_config_blast_radius_tenants_affected` | histogram | `reason` / `scope` / `effect` | 每次重新載入受影響租戶數的分布；`effect` 是 `applied` / `shadowed` / `cosmetic`；merged_hash 未變、卻因所需檔案解析不了而分不出 shadowed 或 cosmetic 時為 `unknown` |
 
 雜湊不當 metric label 用，避免 series 數量爆增；`_defaults.yaml` 也不產生自己的 series，它的值算進各租戶的閾值，受 `max_metrics_per_tenant` 限制。
 

@@ -32,10 +32,10 @@ func TestClassifyDefaultsNoOpEffect_PlatformKeyShadowedAcrossSpellings(t *testin
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := classifyDefaultsNoOpEffect([]byte(tc.body), "t1", nil, nil, nil, nil, nil, nil, nil,
+			got, err := classifyDefaultsNoOpEffect([]byte(tc.body), "t1", nil, nil, nil, nil, nil, nil, nil,
 				[]string{"mysql_threads_running"}, nil, nil, nil)
-			if got != tc.want {
-				t.Errorf("got %q, want %q", got, tc.want)
+			if err != nil || got != tc.want {
+				t.Errorf("got %q (err %v), want %q", got, err, tc.want)
 			}
 		})
 	}

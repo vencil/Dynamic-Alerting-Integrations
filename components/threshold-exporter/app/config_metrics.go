@@ -60,7 +60,7 @@ package main
 //                                                   reasons inside
 //                                                   diffAndReload)
 //       scope  ∈ {global, domain, region, env, tenant, unknown}
-//       effect ∈ {applied, shadowed, cosmetic}
+//       effect ∈ {applied, shadowed, cosmetic, unknown}
 //     buckets = [1, 5, 25, 100, 500, 1000, 2500, 5000, 10000]
 //     observed once per (reason, scope, effect) bucket per
 //     diffAndReload tick, with N = tenants in that bucket.

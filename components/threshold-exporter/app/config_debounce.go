@@ -51,8 +51,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jonboulle/clockwork"
-
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -86,12 +84,7 @@ const (
 // unfiltered for duplicates — a storm of 10 "source" events is itself a
 // signal and we want to count them as 10 increments.
 func (m *ConfigManager) triggerDebouncedReload(reason string) {
-	// Defensive: tests that build ConfigManager via struct literal won't
-	// have a clock; install a real one rather than nil-panic. Production
-	// constructors set it up via NewConfigManagerWithDebounce.
-	if m.clock == nil {
-		m.clock = clockwork.NewRealClock()
-	}
+	clock := m.getClock()
 	if m.debounce.window <= 0 {
 		// Synchronous fallback — useful for v2.6.0 parity tests and for
 		// the initial Load() bootstrap where we don't want to gate startup
@@ -116,29 +109,17 @@ func (m *ConfigManager) triggerDebouncedReload(reason string) {
 	m.debounce.pendingReasons = append(m.debounce.pendingReasons, reason)
 	if m.debounce.timer == nil {
 		// First event in this window — arm the timer.
-		m.debounce.timer = m.clock.AfterFunc(m.debounce.window, m.fireDebounced)
+		m.debounce.timer = clock.AfterFunc(m.debounce.window, m.fireDebounced)
 		m.debounce.mu.Unlock()
 		return
 	}
-	// Subsequent event — reset. Stop() returns false if the timer has already
-	// fired or been stopped; in the "fired" case the AfterFunc callback is
-	// already running (or done) and we should not re-arm from this
-	// goroutine — the callback's own code path handles that. Stop() racing
-	// with fire is cheap to absorb: we simply let the fired callback swap
-	// the pointer to nil and start fresh on the next call.
+	// Subsequent event: slide the window. Stop() returning false means the
+	// timer has fired and its fireDebounced is waiting on debounce.mu (a
+	// completed fire would have cleared m.debounce.timer). That fire will
+	// take the reason appended above, so the spent timer must not be
+	// re-armed: a Reset on it would schedule a second, empty fire.
 	if m.debounce.timer.Stop() {
-		// Successfully cancelled before fire → safe to re-arm in place.
 		m.debounce.timer.Reset(m.debounce.window)
-	} else {
-		// Already firing; fireDebounced will observe the newly-appended
-		// reason on the next pass since we hold the mutex and it acquires
-		// the same one. If Stop() returned false AND the timer was already
-		// nil'd by a completed fire, arm a fresh one.
-		if m.debounce.timer == nil {
-			m.debounce.timer = m.clock.AfterFunc(m.debounce.window, m.fireDebounced)
-		} else {
-			m.debounce.timer.Reset(m.debounce.window)
-		}
 	}
 	m.debounce.mu.Unlock()
 }
@@ -263,9 +244,7 @@ const reasonThresholdExpiry = "threshold_expiry"
 // other and scrapes never wait on it; until it commits (the debounce window
 // plus one build) the previous config is served. No ValidUntil: none.
 func (m *ConfigManager) armExpiryReload(cfg *ThresholdConfig) {
-	if m.clock == nil {
-		m.clock = clockwork.NewRealClock()
-	}
+	clock := m.getClock()
 	m.debounce.mu.Lock()
 	defer m.debounce.mu.Unlock()
 	if m.debounce.expiryTimer != nil {
@@ -276,20 +255,11 @@ func (m *ConfigManager) armExpiryReload(cfg *ThresholdConfig) {
 	if !ok {
 		return
 	}
-	d := until.Sub(m.clock.Now())
+	d := until.Sub(clock.Now())
 	if d < 0 {
 		d = 0
 	}
-	m.debounce.expiryTimer = m.clock.AfterFunc(d, func() { m.triggerDebouncedReload(reasonThresholdExpiry) })
-}
-
-// now is the manager's clock (time.Now() when none was set: a manager
-// assembled by hand in a test).
-func (m *ConfigManager) now() time.Time {
-	if m.clock == nil {
-		return time.Now()
-	}
-	return m.clock.Now()
+	m.debounce.expiryTimer = clock.AfterFunc(d, func() { m.triggerDebouncedReload(reasonThresholdExpiry) })
 }
 
 // walkClock is the clock this manager's conf.d walks age mtimes against:
@@ -314,7 +284,7 @@ func (m *ConfigManager) debouncePending() bool {
 // safety net under armExpiryReload — or before the last one it saw pass (the
 // clock set back).
 func (m *ConfigManager) expiredCommit() bool {
-	return !m.GetConfig().ValidAt(m.now())
+	return !m.GetConfig().ValidAt(m.Now())
 }
 
 // reloadPriorState bundles every m.* hierarchy field captured under
@@ -689,10 +659,10 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			// entry already supplies reads as cosmetic — same two effects,
 			// no new label.
 			res.noOp++
-			tenantBytes, terr := config.ReadConfFile(srcPath)
-			effect := "cosmetic"
-			if terr == nil {
-				effect = classifyDefaultsNoOpEffect(
+			tenantBytes, err := config.ReadConfFile(srcPath)
+			var effect string
+			if err == nil {
+				effect, err = classifyDefaultsNoOpEffect(
 					tenantBytes, tid, defaultsChain,
 					prior.parsedDefaults, res.newParsedDefaults,
 					scan.hashes, prior.hashes,
@@ -701,10 +671,14 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 					profileKeys, scan.profiles,
 				)
 			}
+			if err != nil {
+				m.getLogger().Printf("WARN: tenant=%s: defaults change left merged_hash steady; its effect not determined: %v", tid, err)
+				effect = effectUnknown
+			}
 			switch effect {
 			case "shadowed":
 				m.getMetrics().IncDefaultsShadowed()
-			default:
+			case "cosmetic":
 				m.getMetrics().IncDefaultsNoop()
 			}
 			buckets[reloadEmissionKey{ReloadReasonDefaults, scope, effect}]++

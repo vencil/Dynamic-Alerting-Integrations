@@ -886,7 +886,7 @@ func runServedValuesFilled(args []string, stdout, errOut io.Writer, fill schedul
 		return exitCallerErr
 	}
 	if len(parseFailed) > 0 {
-		reportParseFailed(errOut, parseFailed)
+		reportParseFailed(errOut, programName+" "+servedValuesCmd, parseFailed)
 	}
 	if len(unreadable) > 0 {
 		reportUnreadable(errOut, programName+" "+servedValuesCmd, unreadable)

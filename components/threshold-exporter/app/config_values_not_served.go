@@ -244,17 +244,11 @@ func formatKeysUnreadLog(ku []valueNotServed, context string) string {
 	return b.String()
 }
 
-// Now is the manager's clock (a test's fake one when set), else time.Now —
+// Now is the manager's clock's instant (a test's fake one when set) —
 // the one instant this manager's schedule resolves read (#3368): the
 // values-not-served audit, every /metrics scrape (scrape.Source) and /config.
 func (m *ConfigManager) Now() time.Time {
-	m.mu.RLock()
-	c := m.clock
-	m.mu.RUnlock()
-	if c == nil {
-		return time.Now()
-	}
-	return c.Now()
+	return m.getClock().Now()
 }
 
 // valuesNotServedLogState is undeliverableLogState's de-duplication for this

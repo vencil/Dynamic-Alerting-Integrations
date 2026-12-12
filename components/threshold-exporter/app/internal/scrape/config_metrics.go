@@ -143,7 +143,7 @@ func NewConfigMetrics() *ConfigMetrics {
 		}),
 		BlastRadius: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: "da_config_blast_radius_tenants_affected",
-			Help: "Distribution of tenants affected per diffAndReload tick, grouped by (reason, scope, effect) (v2.8.0 Issue #61, RFC). reason=source/defaults/new/delete; scope=global/domain/region/env/tenant/unknown (widest changed defaults level for reason=defaults; tenant for source/new/delete); effect=applied (merged_hash moved) / shadowed (defaults change blocked by tenant override) / cosmetic (no semantic key change). Alert on histogram_quantile(0.99, sum by (le)(rate(...{effect=\"applied\"}_bucket[5m]))) > 500 for high-impact change detection.",
+			Help: "Distribution of tenants affected per diffAndReload tick, grouped by (reason, scope, effect) (v2.8.0 Issue #61, RFC). reason=source/defaults/new/delete; scope=global/domain/region/env/tenant/unknown (widest changed defaults level for reason=defaults; tenant for source/new/delete); effect=applied (merged_hash moved) / shadowed (defaults change blocked by tenant override) / cosmetic (no semantic key change) / unknown (merged_hash steady, shadowed vs cosmetic not determinable: the tenant file or a changed defaults file has no parse). Alert on histogram_quantile(0.99, sum by (le)(rate(...{effect=\"applied\"}_bucket[5m]))) > 500 for high-impact change detection.",
 			// Buckets chosen to surface low-impact (1-5 affected) vs
 			// catastrophic-blast (5000+) reloads. 2500/10000 added per
 			// CHANGELOG sharding-decision: ≤2000 fine; 5000-10000 is the

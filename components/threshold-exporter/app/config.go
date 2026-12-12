@@ -84,8 +84,12 @@ type flatScanState struct {
 // state. A reload always produces both views from ONE walk (#1568), so
 // the two can no longer disagree about which files exist.
 //
-// When `enabled` is false, all maps/graph are nil and diffAndReload falls
-// back to incrementalLoadFrom (flat path).
+// When `enabled` is false, diffAndReload falls back to incrementalLoadFrom
+// (flat path). The state is still populated by a cold load of a tree that
+// has tenants, and each flat incremental commit keeps tenantSources and
+// hashes current and drops the merged_hash of a tenant whose source moved:
+// it is the prior the tick that enables hierarchical mode classifies
+// against. graph, parsedDefaults, platform and profiles are the cold load's.
 //
 // All fields atomic-swap together at the end of diffAndReload under
 // `ConfigManager.mu.Lock()`. A desync between, e.g., `hashes[X]=H_new`
@@ -320,6 +324,7 @@ type ConfigManager struct {
 	// #3368: it is also the instant every schedule resolve of this manager
 	// reads (Now) — /metrics, /config and the values-not-served audit — so
 	// a test that sets a fake one pins `window:` / `expires:` for all three.
+	// Guarded by mu: read through getClock, written by SetClock.
 	clock clockwork.Clock
 
 	// metrics is this manager's *configMetrics instance. Production
@@ -401,6 +406,24 @@ func (m *ConfigManager) SetClock(c clockwork.Clock) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.clock = c
+}
+
+// getClock returns the manager's clock, read under m.mu like every other
+// access to it; a manager built without one (a test's struct literal) gets
+// a real clock installed on first use. Never call it with m.mu held.
+func (m *ConfigManager) getClock() clockwork.Clock {
+	m.mu.RLock()
+	c := m.clock
+	m.mu.RUnlock()
+	if c != nil {
+		return c
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.clock == nil {
+		m.clock = clockwork.NewRealClock()
+	}
+	return m.clock
 }
 
 // SetMetrics swaps the *configMetrics instance this manager bumps.
@@ -551,7 +574,7 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 	// config + config-info land in one consistent lock window.
 	configSource, gitCommit := m.detectConfigSource()
 
-	hierTenantSources, unreachableInherited, afterUnlock := m.installConfig(
+	hierTenantSources, unreachableInherited, parsedDefaults, afterUnlock := m.installConfig(
 		cfg, hash, flatScan, builtin, configSource, gitCommit)
 	if afterUnlock != nil {
 		// Test-only seam, and it must stay the FIRST statement after the
@@ -578,9 +601,6 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 	publishMetadataStringForm(m.getMetrics(), m.getLogger(), metadataStringFormOf(cfg, flatScan))
 	// #3269: the reserved keys written with a schedule, whose `default`
 	// alone is read.
-	m.mu.RLock()
-	parsedDefaults := m.hierarchy.parsedDefaults
-	m.mu.RUnlock()
 	defaultOnly, notApplied := scheduledReservedOf(cfg, flatScan, m.path, parsedDefaults)
 	warnScheduledReserved(m.getLogger(), defaultOnly, notApplied)
 	// #2914: routing-layer keys in a threshold profile, which the expansion
@@ -618,8 +638,9 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 }
 
 // installConfig performs the atomic swap under m.mu and RETURNS the
-// hierarchical tenant population as it stood at that instant, together
-// with the test-only after-unlock hook read in the same window.
+// hierarchical tenant population and the parsed subtree defaults as they
+// stood at that instant, together with the test-only after-unlock hook read
+// in the same window.
 //
 // ⛔ The first return value is the whole reason this function exists, and
 // the reason it is a return value rather than a comment. An earlier
@@ -644,20 +665,21 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 func (m *ConfigManager) installConfig(
 	cfg *ThresholdConfig, hash string, flatScan *flatScanState, builtin builtinCommit,
 	configSource, gitCommit string,
-) (hierTenantSources map[string]string, unreachable map[string][]string, afterUnlock func()) {
+) (hierTenantSources map[string]string, unreachable map[string][]string, parsedDefaults map[string]map[string]any, afterUnlock func()) {
+	at := m.Now() // before the lock: Now takes m.mu
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.config = cfg
 	m.builtin = builtin
 	m.loaded = true
-	m.lastReload = time.Now()
+	m.lastReload = at
 	m.lastHash = hash
 	if flatScan != nil {
 		m.flat = *flatScan
 	}
 	m.configSource = configSource
 	m.gitCommit = gitCommit
-	return m.hierarchy.tenantSources, m.hierarchy.unreachableInherited, m.afterCommitUnlock
+	return m.hierarchy.tenantSources, m.hierarchy.unreachableInherited, m.hierarchy.parsedDefaults, m.afterCommitUnlock
 }
 
 // Load loads config from either a single file or a directory.
@@ -708,7 +730,7 @@ func (m *ConfigManager) Load() (err error) {
 	// after the shape, which is the file's as written.
 	// The built-in layer and the profiles (v1.12.0), with the file's
 	// `expires:` decided at this instant (#4263, config.SingleFileAt).
-	cfg, seeded := config.SingleFileAt(cfg, m.now(), log.Printf)
+	cfg, seeded := config.SingleFileAt(cfg, m.Now(), m.getLogger().Printf)
 	// #3556: directory mode logs this in applyBoundaryRules; the single file
 	// applies no boundary rules, so it is logged here.
 	config.WarnRefusedDimensionBases(m.path, cfg.Dimensions, m.getLogger())
@@ -1083,7 +1105,24 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 				next[tid] = filepath.Join(scanRoot, filepath.FromSlash(key))
 			}
 		}
+		// The file hashes and merged_hashes are the prior the first
+		// hierarchical tick (a `_defaults.yaml` appearing) classifies
+		// against: keep the hashes this commit's, and keep a merged_hash
+		// only for a tenant whose source file is the one, unchanged, it was
+		// computed from — the others are recomputed on that tick.
+		hashes := scan.AbsHashes()
+		mergedHashes := make(map[string]string, len(m.hierarchy.mergedHashes))
+		for tid, mh := range m.hierarchy.mergedHashes {
+			src, ok := next[tid]
+			if !ok || src != m.hierarchy.tenantSources[tid] || hashes[src] != m.hierarchy.hashes[src] {
+				continue
+			}
+			mergedHashes[tid] = mh
+		}
 		m.hierarchy.tenantSources = next
+		m.hierarchy.hashes = hashes
+		m.hierarchy.mergedHashes = mergedHashes
+		m.hierarchy.gen++ // an install of the state retryFailedMergedHashes snapshots
 	}
 
 	// Existence is THIS scan's verdict, on both branches (see
@@ -1122,7 +1161,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 		// Full rebuild: _defaults or _profiles changed, must re-merge everything
 		// #4263: the tree's `expires:` decided at this instant, as
 		// BuildFlatConfig decides them.
-		merged, builtin.seeded = config.MergeFlatAt(newConfigs, exists, withhold, m.now())
+		merged, builtin.seeded = config.MergeFlatAt(newConfigs, exists, withhold, m.Now())
 	}
 	// ⛔ BOTH BRANCHES, NOT JUST THE REBUILD. `ApplyProfiles` used to sit inside
 	// the else above, so the tenant-patch path published tenants exactly as
@@ -1701,7 +1740,7 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan) error {
 		ParsedDefaults: parsedDefaults,
 		Obs:            scanObserverFor(m.getMetrics()),
 		Logger:         m.getLogger(),
-		At:             m.now(), // #4263: the instant the tree answers for
+		At:             m.Now(), // #4263: the instant the tree answers for
 	})
 	if err != nil {
 		return err
@@ -2076,14 +2115,8 @@ func warnInvalidTenantIDs(logger *log.Logger, cfg *ThresholdConfig) {
 // means only changed files are re-parsed, reducing reload latency for large
 // multi-tenant deployments.
 func (m *ConfigManager) WatchLoop(interval time.Duration, stopCh <-chan struct{}) {
-	// Defensive: ConfigManager constructed via struct literal (test
-	// shortcut) wouldn't have called NewConfigManagerWithDebounce, so the
-	// clock field is nil. Fall back to a real clock; tests that want a
-	// fake clock must call SetClock before WatchLoop.
-	if m.clock == nil {
-		m.clock = clockwork.NewRealClock()
-	}
-	ticker := m.clock.NewTicker(interval)
+	// Tests that want a fake clock must call SetClock before WatchLoop.
+	ticker := m.getClock().NewTicker(interval)
 	defer ticker.Stop()
 
 	for {

@@ -33,6 +33,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -127,7 +128,6 @@ type importFlags struct {
 	validateStrictProm bool
 	failOnNonPortable  bool
 	failOnAmbiguous    bool
-	help               bool
 }
 
 func parseImportFlags(args []string, errOut io.Writer) (*importFlags, error) {
@@ -150,9 +150,6 @@ func parseImportFlags(args []string, errOut io.Writer) (*importFlags, error) {
 		"Exit 1 if any rule has prom_compatible=false. Implies --validate-strict-prom.")
 	fs.BoolVar(&f.failOnAmbiguous, "fail-on-ambiguous", false,
 		"Exit 1 if any rule has dialect=ambiguous (parse error). Off by default.")
-	fs.BoolVar(&f.help, "help", false, "Print usage and exit.")
-	fs.BoolVar(&f.help, "h", false, "Alias for --help.")
-
 	fs.Usage = func() {
 		fmt.Fprintf(errOut, "Usage: %s import [flags]\n\n", programName)
 		fmt.Fprintf(errOut, "Parse a PrometheusRule YAML file and emit a JSON ParseResult.\n\n")
@@ -167,16 +164,20 @@ func parseImportFlags(args []string, errOut io.Writer) (*importFlags, error) {
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(errOut, "%s import: unexpected argument %q\n", programName, fs.Arg(0))
+		return nil, errors.New("unexpected argument")
+	}
 	return f, nil
 }
 
 func runImport(args []string, stdout, errOut io.Writer) int {
 	f, err := parseImportFlags(args, errOut)
+	if errors.Is(err, flag.ErrHelp) {
+		return exitOK
+	}
 	if err != nil {
 		return exitCallerErr
-	}
-	if f.help {
-		return exitOK
 	}
 	if f.input == "" {
 		fmt.Fprintf(errOut, "%s import: --input is required (use '-' for stdin)\n", programName)
@@ -313,14 +314,9 @@ func evaluateGate(res *parser.ParseResult, f *importFlags) gateOutcome {
 func runAllowlist(args []string, stdout, errOut io.Writer) int {
 	fs := flag.NewFlagSet(programName+" allowlist", flag.ContinueOnError)
 	fs.SetOutput(errOut)
-	var (
-		format string
-		help   bool
-	)
+	var format string
 	fs.StringVar(&format, "format", "text",
 		"Output format: 'text' (one name per line) or 'json' (sorted array + version).")
-	fs.BoolVar(&help, "help", false, "Print usage and exit.")
-	fs.BoolVar(&help, "h", false, "Alias for --help.")
 
 	fs.Usage = func() {
 		fmt.Fprintf(errOut, "Usage: %s allowlist [flags]\n\n", programName)
@@ -328,10 +324,14 @@ func runAllowlist(args []string, stdout, errOut io.Writer) int {
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return exitOK
+		}
 		return exitCallerErr
 	}
-	if help {
-		return exitOK
+	if fs.NArg() > 0 {
+		fmt.Fprintf(errOut, "%s allowlist: unexpected argument %q\n", programName, fs.Arg(0))
+		return exitCallerErr
 	}
 	if format != "text" && format != "json" {
 		fmt.Fprintf(errOut, "%s allowlist: --format must be 'text' or 'json' (got %q)\n", programName, format)
