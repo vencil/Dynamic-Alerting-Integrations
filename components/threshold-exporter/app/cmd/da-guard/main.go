@@ -458,7 +458,7 @@ func runDefault(args []string, stdout, errOut io.Writer, check checkFunc) int {
 				fmt.Fprintf(errOut, "%s: %v\n", programName, werr)
 				return exitCallerErr
 			}
-			reportParseFailed(errOut, []string{de.Path})
+			reportParseFailed(errOut, programName, []string{de.Path})
 			if len(unreadable) > 0 {
 				reportUnreadable(errOut, programName, unreadable)
 			}
@@ -595,7 +595,7 @@ func reportDroppedFiles(errOut io.Writer, scoped *config.ScopedTenants, otherwis
 		return otherwise
 	}
 	if len(scoped.ParseFailed) > 0 {
-		reportParseFailed(errOut, scoped.ParseFailed)
+		reportParseFailed(errOut, programName, scoped.ParseFailed)
 	}
 	if len(scoped.Unreadable) > 0 {
 		reportUnreadable(errOut, programName, unreadableEntries(scoped.Unreadable))
@@ -1357,11 +1357,12 @@ func unreadableOrNil(us []config.UnreadableFile) []skippedFile {
 }
 
 // reportParseFailed is the stderr line for exit 3, so a CI log names the
-// files even when the report went to --output.
-func reportParseFailed(errOut io.Writer, files []string) {
+// files even when the report went to --output. who is the line's prefix:
+// programName, or programName and the subcommand (as reportUnreadable).
+func reportParseFailed(errOut io.Writer, who string, files []string) {
 	fmt.Fprintf(errOut, "%s: %d file(s) cannot be decoded: %s — "+
 		"fix them and re-run (exit 3)\n",
-		programName, len(files), strings.Join(files, ", "))
+		who, len(files), strings.Join(files, ", "))
 }
 
 // reportedPaths is the set of paths a run names under exit 3: the files it
@@ -1414,14 +1415,17 @@ func reportUnreadable(errOut io.Writer, who string, files []skippedFile) {
 
 func main() {
 	args := os.Args[1:]
-	// The report path prints dependency WARNs (pkg/config, the collector —
-	// they log through the process-global `log`) without timestamps.
-	// ⛔ Set here, once, and never in run(): run() pointing the global logger
-	// at its errOut made every t.Parallel test calling run() hand its buffer
-	// to every other test's resolver, and -race failed whichever pair
-	// overlapped (#2444). The global keeps the binary's own stderr.
-	if len(args) == 0 || args[0] != servedValuesCmd {
-		log.SetFlags(0)
-	}
+	configureGlobalLog()
 	os.Exit(run(args, os.Stdout, os.Stderr))
+}
+
+// configureGlobalLog sets up the process-global `log` the binary's
+// dependencies (pkg/config, the collector) write their WARNs through: no
+// timestamps, for every subcommand.
+// ⛔ Called from main, once, and never from run(): run() pointing the global
+// logger at its errOut made every t.Parallel test calling run() hand its
+// buffer to every other test's resolver, and -race failed whichever pair
+// overlapped (#2444). The global keeps the binary's own stderr.
+func configureGlobalLog() {
+	log.SetFlags(0)
 }

@@ -180,11 +180,18 @@ type platformSupply struct {
 //     expands from): a name no root platform file defines is still an
 //     Error, as it always was; a defined one is not (#1385 — before
 //     profiles were read here, every `_profile` was reported unknown).
+//   - Order: each part lists its tenants in tenant-id order, so the same
+//     merge gives the same lists on every call.
 func (m *TenantMerge) ValidateTenantKeys() KeyValidation {
 	// The tenant layer: one ownLayerKeys per tenant, the judgement
 	// ValidateTenantKeysByTenant gives each — so the two cannot part.
 	v := KeyValidation{Notices: m.platformNotices()}
+	own := make([]string, 0, len(m.own))
 	for tid := range m.own {
+		own = append(own, tid)
+	}
+	sort.Strings(own)
+	for _, tid := range own {
 		o := m.ownLayerKeys(tid)
 		v.Errors = append(v.Errors, o.Errors...)
 		v.Notices = append(v.Notices, o.Notices...)

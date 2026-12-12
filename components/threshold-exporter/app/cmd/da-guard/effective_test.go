@@ -359,10 +359,14 @@ func TestEffective_ParseFailedStderrCarriesTheReason(t *testing.T) {
 			}
 			// Every line served-values' load wrote is effective's too. The
 			// root is spelled as given there and resolved here (AbsScanRoot),
-			// so both spellings are folded to one before comparing.
+			// so both spellings are folded to one before comparing; so is the
+			// subcommand each summary line is prefixed with.
 			fold := func(s string) string {
 				if real, err := filepath.EvalSymlinks(dir); err == nil {
 					s = strings.ReplaceAll(s, real, "<root>")
+				}
+				for _, cmd := range []string{servedValuesCmd, effectiveCmd} {
+					s = strings.ReplaceAll(s, programName+" "+cmd+": ", programName+" <cmd>: ")
 				}
 				return strings.ReplaceAll(s, dir, "<root>")
 			}

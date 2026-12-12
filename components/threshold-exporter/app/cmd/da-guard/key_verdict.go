@@ -724,7 +724,7 @@ func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
 		return fail(err)
 	}
 	if len(res.parseFailed) > 0 {
-		reportParseFailed(errOut, res.parseFailed)
+		reportParseFailed(errOut, programName+" "+keyVerdictCmd, res.parseFailed)
 	}
 	if len(res.unreadable) > 0 {
 		reportUnreadable(errOut, programName+" "+keyVerdictCmd, res.unreadable)

@@ -162,7 +162,7 @@ func runKeyRefs(args []string, stdout, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "%s %s: WARN: keys of %s not listed: %s\n", programName, keyRefsCmd, u.File, u.Reason)
 	}
 	if len(doc.ParseFailed) > 0 {
-		reportParseFailed(errOut, doc.ParseFailed)
+		reportParseFailed(errOut, programName+" "+keyRefsCmd, doc.ParseFailed)
 	}
 	if len(doc.Unreadable) > 0 {
 		reportUnreadable(errOut, programName+" "+keyRefsCmd, doc.Unreadable)

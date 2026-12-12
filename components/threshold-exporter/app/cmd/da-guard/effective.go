@@ -415,7 +415,7 @@ func runEffective(args []string, stdout, errOut io.Writer) int {
 		return exitCallerErr
 	}
 	if len(doc.ParseFailed) > 0 {
-		reportParseFailed(errOut, doc.ParseFailed)
+		reportParseFailed(errOut, programName+" "+effectiveCmd, doc.ParseFailed)
 	}
 	if len(doc.Unreadable) > 0 {
 		reportUnreadable(errOut, programName+" "+effectiveCmd, doc.Unreadable)
