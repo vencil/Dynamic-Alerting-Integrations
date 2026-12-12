@@ -286,7 +286,7 @@ lang: en
 - `scripts/tools/_lib_policy_rules.py`: Policy-as-Code rules as written: read, checked, and refused when unreadable.
 - `scripts/tools/_lib_portal_bundle.py`: The repo files the portal's production bundle ships, as esbuild reports them (#4402).
 - `scripts/tools/_lib_prometheus.py`: HTTP and Prometheus query helpers for Dynamic Alerting platform.
-- `scripts/tools/_lib_prompt.py`: `prompt_line`: the one read of an interactive answer from stdin (#3822).
+- `scripts/tools/_lib_prompt.py`: The one read of an interactive answer from stdin, and the questions on it.
 - `scripts/tools/_lib_python.py`: Shared library for Dynamic Alerting Python tools.
 - `scripts/tools/_lib_redact.py`: Which config fields hold a credential, and how a report prints them.
 - `scripts/tools/_lib_registry.py`: Does an image ref resolve? Asked of its registry through the distribution v2 API (#3611).
