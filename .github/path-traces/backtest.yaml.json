@@ -158,7 +158,6 @@
         "components/threshold-exporter/app/cmd/da-guard/write_copy_test.go",
         "components/threshold-exporter/app/cmd/da-guard/write_copy_unix_test.go",
         "components/threshold-exporter/app/cmd/da-guard/write_fixture_test.go",
-        "components/threshold-exporter/app/cmd/da-guard/write_input.go",
         "components/threshold-exporter/app/cmd/da-guard/write_kinds_test.go",
         "components/threshold-exporter/app/cmd/da-guard/write_other.go",
         "components/threshold-exporter/app/cmd/da-guard/write_owner_test.go",

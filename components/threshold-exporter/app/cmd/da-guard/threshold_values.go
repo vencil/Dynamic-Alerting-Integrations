@@ -20,6 +20,7 @@ import (
 	"math"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 // thresholdValuesCmd is the subcommand name: `da-guard threshold-values`.
@@ -109,80 +110,27 @@ func runThresholdValues(c *cmdCtx, args []string) int {
 var errNotPairs = errors.New("not a JSON array of {\"key\": string, \"text\": string}")
 
 // decodeThresholdValues reads raw as exactly one JSON array of objects whose
-// keys are exactly `key` and `text`, each once, each a string. Anything else
-// — another JSON value, an element that is not such an object, a field
-// missing, null, repeated or unknown (encoding/json would take `KEY` or
-// `Key` for `key`, and the last of two; this reader takes neither), trailing
-// data — is an error, never a partial answer.
+// keys are exactly `key` and `text`, each once, each a string (strictjson,
+// #4723). Anything else — another JSON value, an element that is not such an
+// object, a field missing, null, repeated or unknown (encoding/json would
+// take `KEY` or `Key` for `key`, and the last of two; strictjson takes
+// neither), trailing data — is an error, never a partial answer.
 func decodeThresholdValues(raw []byte) ([]thresholdValueIn, error) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	fail := func(format string, a ...any) ([]thresholdValueIn, error) {
-		return nil, fmt.Errorf("%w: "+format, append([]any{errNotPairs}, a...)...)
+	var in *[]*thresholdValueIn
+	if err := strictjson.Decode(raw, &in); err != nil {
+		return nil, fmt.Errorf("%w: %v", errNotPairs, err)
 	}
-	if t, err := dec.Token(); err != nil || t != json.Delim('[') {
-		return fail("does not start with [ (%v)", tokenOrErr(t, err))
+	if in == nil {
+		return nil, fmt.Errorf("%w: $: null, not an array", errNotPairs)
 	}
-	in := []thresholdValueIn{}
-	for dec.More() {
-		i := len(in)
-		if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-			return fail("element %d is not an object (%v)", i, tokenOrErr(t, err))
+	out := make([]thresholdValueIn, len(*in))
+	for i, v := range *in {
+		if v == nil || v.Key == nil || v.Text == nil {
+			return nil, fmt.Errorf("%w: $[%d] needs both \"key\" and \"text\", each a string", errNotPairs, i)
 		}
-		var v thresholdValueIn
-		for dec.More() {
-			kt, err := dec.Token()
-			if err != nil {
-				return fail("element %d: %v", i, err)
-			}
-			name, _ := kt.(string)
-			vt, err := dec.Token()
-			if err != nil {
-				return fail("element %d: %v", i, err)
-			}
-			text, ok := vt.(string)
-			if !ok {
-				return fail("element %d: %q is not a string (%v)", i, name, tokenOrErr(vt, nil))
-			}
-			var slot **string
-			switch name {
-			case "key":
-				slot = &v.Key
-			case "text":
-				slot = &v.Text
-			default:
-				return fail("element %d: field %q (only \"key\" and \"text\", exactly so spelt)", i, name)
-			}
-			if *slot != nil {
-				return fail("element %d: field %q given twice", i, name)
-			}
-			*slot = &text
-		}
-		if _, err := dec.Token(); err != nil { // '}'
-			return fail("element %d: %v", i, err)
-		}
-		if v.Key == nil || v.Text == nil {
-			return fail("element %d needs both \"key\" and \"text\"", i)
-		}
-		in = append(in, v)
+		out[i] = *v
 	}
-	if _, err := dec.Token(); err != nil { // ']'
-		return fail("%v", err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return fail("data after the array")
-	}
-	return in, nil
-}
-
-// tokenOrErr names what a refused token was, for the message.
-func tokenOrErr(t json.Token, err error) string {
-	if err != nil {
-		return err.Error()
-	}
-	if t == nil {
-		return "null"
-	}
-	return fmt.Sprintf("%v", t)
+	return out, nil
 }
 
 // thresholdValueOf is config.ReadThresholdText's answer in the output shape.

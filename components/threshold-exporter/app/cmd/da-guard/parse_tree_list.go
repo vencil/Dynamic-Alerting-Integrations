@@ -16,7 +16,6 @@ package main
 // shared with tree mode: the two modes cannot list a path differently.
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -274,14 +273,11 @@ func runParseTreeList(f *parseTreeFlags, stdin io.Reader, stdout io.Writer, fail
 		if err != nil {
 			return fail("--names: %v", err)
 		}
-		// Before decoding: json.Unmarshal turns each invalid byte into
-		// U+FFFD, so a name checked after it is always valid UTF-8 — and two
-		// different names could come out as one.
-		if !utf8.Valid(raw) {
-			return fail("--names: the input is not valid UTF-8; JSON cannot carry such a name")
-		}
+		// decodeStringList refuses bytes that are not UTF-8 before decoding:
+		// encoding/json would turn each into U+FFFD, so two different names
+		// could come out as one.
 		var names []string
-		if err := json.Unmarshal(raw, &names); err != nil {
+		if names, err = decodeStringList(raw); err != nil {
 			return fail("--names: not a JSON array of strings: %v", err)
 		}
 		idx, err = parseTreeNamesOf(names)

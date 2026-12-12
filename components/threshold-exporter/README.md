@@ -301,6 +301,8 @@ echo '["mysql_threads_running_critical{db=\"a\"}","mysql_connection_usage_percen
 #  {"key":"mysql_connection_usage_percent","canonical":"mysql_connection_usage_percent","spellings":["mysql_connection_usage_percent"]}]
 ```
 
+da-guard 讀的每一份 JSON 輸入（`write --input`、`parse-tree --inputs`／`--names`、`threshold-values`、`key-spellings`、`confd-encode`、`confd-decode --keys`）都經 `pkg/strictjson` 判讀，與 tenant-api 的請求本文同一份（[#4723](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4723)）：同名鍵出現兩次、不是欄位的鍵（含只差大小寫，訊息列出可用欄位）、JSON 值之後還有資料、不是 UTF-8 的位元組、沒有成對的代理跳脫，一律結束碼 2；`null` 也拒收（字串陣列的頂層或元素、`threshold-values` 的欄位）。以前有幾個入口收下其中幾種，結束碼 0：`parse-tree --inputs` 重複的 `path` 取最後一個值、`PATH` 對上 `path`，它與 `threshold-values` 把不是 UTF-8 的位元組和孤立代理讀成 U+FFFD；`parse-tree --names` 把頂層 `null` 當成沒有名稱、孤立代理讀成 U+FFFD；`confd-encode`、`confd-decode --keys` 只讀第一個值、把 `null` 當成空陣列。golangci 的 forbidigo 擋下 `cmd/da-guard` 直接用 `json.Unmarshal`／`json.NewDecoder`。
+
 `served-values --config-facts` 的每個租戶帶 `severity_dedup`（[#3621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3621)）：`_severity_dedup` 的模式（`enable`／`disable`），取自 exporter 自己的載入（合併各層）與 `ResolveSeverityDedupLogf`（collector 用的同一個 resolver）；文件另列 exporter 讀不懂的值（`severity_dedup_problems`，在寫出它的檔與層判，與 key verdict 的 value_unread 同一個來源）與寫成排程的值（`severity_dedup_schedules`：reserved key 沒有排程，exporter 只讀 `default`）。路由產生器據此決定哪些租戶列進那一條 severity dedup inhibit rule 的 `tenant!~` 排除清單（`disable` 的租戶），Python 不另有詞表；每次載入只跑這一次，custom-alert 送達檢查讀同一份結果（[#4535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4535)）。
 
 ```bash

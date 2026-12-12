@@ -74,9 +74,12 @@ func runConfdEncode(c *cmdCtx, args []string) int {
 	if fs.NArg() > 0 {
 		return fail("unexpected argument %q", fs.Arg(0))
 	}
-	var rels []string
-	dec := json.NewDecoder(stdin)
-	if err := dec.Decode(&rels); err != nil {
+	raw, err := io.ReadAll(stdin)
+	if err != nil {
+		return fail("stdin: %v", err)
+	}
+	rels, err := decodeStringList(raw)
+	if err != nil {
 		return fail("stdin must be a JSON array of strings: %v", err)
 	}
 	out := confdEncodeOut{Marker: confdmount.MarkerKey, MarkerValue: confdmount.MarkerValue,
@@ -109,8 +112,12 @@ type confdDecodeKeysOut struct {
 // decodeKeysFrom is `confd-decode --keys`: the keys of one ConfigMap (the
 // marker left out) decoded with the mount's rules, set checks included.
 func decodeKeysFrom(stdin io.Reader, stdout io.Writer, fail func(int, string, ...any) int) int {
-	var ks []string
-	if err := json.NewDecoder(stdin).Decode(&ks); err != nil {
+	raw, err := io.ReadAll(stdin)
+	if err != nil {
+		return fail(exitCallerErr, "stdin: %v", err)
+	}
+	ks, err := decodeStringList(raw)
+	if err != nil {
 		return fail(exitCallerErr, "stdin must be a JSON array of strings: %v", err)
 	}
 	out := confdDecodeKeysOut{Paths: map[string]string{}, Problems: []confdKeyProblem{}}

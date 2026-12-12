@@ -84,6 +84,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/confedit"
 	"github.com/vencil/threshold-exporter/pkg/config"
 	"github.com/vencil/threshold-exporter/pkg/parsetree"
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 const (
@@ -277,7 +278,7 @@ const (
 )
 
 // fileInput is one element of the input's "files": edit gives "ops", emit
-// "content" (checkMemberNames refuses the other one).
+// "create" (takeInput refuses an entry that combines them).
 type fileInput struct {
 	Path        *string         `json:"path"`
 	Ops         []editOp        `json:"ops"`
@@ -742,14 +743,13 @@ func (w *writer) takeInput(raw []byte) ([]*writeFile, int, bool) {
 	bad := func(format string, a ...any) ([]*writeFile, int, bool) {
 		return nil, w.callerError(writeReasonBadInput, "--input: "+format, a...), false
 	}
-	if err := checkInputText(raw); err != nil {
-		return bad("%v", err)
-	}
-	if err := checkMemberNames(raw); err != nil {
-		return bad("%v", err)
-	}
+	// strictjson (#4723): no U+FFFD in place of a bad byte, no last-of-two,
+	// no "FILES" for "files". Like encoding/json it reads null as the zero
+	// value, so a null element of "tenants" or of an op's "path" is "" here,
+	// as it was before #4723 (Python sends neither). Which members an entry
+	// may combine is checked below.
 	var in writeInput
-	if err := decodeStrict(raw, &in); err != nil {
+	if err := strictjson.Decode(raw, &in); err != nil {
 		return bad("%v", err)
 	}
 	w.expect = in.ExpectConfigHash
@@ -880,23 +880,6 @@ func canonicalRelPath(p string) (string, error) {
 		return "", fmt.Errorf("is not in its clean form (it names %q): send that path", clean)
 	}
 	return clean, nil
-}
-
-// decodeStrict reads exactly one JSON object with no unknown member.
-func decodeStrict(raw []byte, v any) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		return err
-	}
-	if dec.More() {
-		return errors.New("more than one JSON document")
-	}
-	var extra json.RawMessage
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return errors.New("trailing data after the JSON document")
-	}
-	return nil
 }
 
 func checkOps(ops []editOp) error {

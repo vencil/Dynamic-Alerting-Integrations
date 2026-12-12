@@ -23,6 +23,7 @@ import (
 	"os"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 // parseTreeBatchItem is one item of --inputs: Input is the text of Path, in
@@ -49,7 +50,7 @@ func runParseTreeBatch(f *parseTreeFlags, stdin io.Reader, stdout io.Writer,
 		return fail("--inputs: %v", err)
 	}
 	var items []parseTreeBatchItem
-	if err := decodeStrict(raw, &items); err != nil || items == nil {
+	if err := strictjson.Decode(raw, &items); err != nil || items == nil {
 		if err == nil {
 			err = errors.New("one array expected")
 		}
