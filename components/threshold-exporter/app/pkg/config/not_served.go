@@ -1,3 +1,5 @@
+//config:layer view
+
 package config
 
 // not_served: which keys of an effective config /metrics does not serve as

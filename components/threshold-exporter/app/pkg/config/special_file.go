@@ -1,3 +1,5 @@
+//config:layer scan
+
 package config
 
 import (

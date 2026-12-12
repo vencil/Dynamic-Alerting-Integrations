@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // Role is what one path the walk recorded IS, for every reader of the tree:

@@ -1,3 +1,5 @@
+//config:layer merge
+
 package config
 
 // Flat-plane parse helpers + multi-file merge, and BuildFlatConfig — the

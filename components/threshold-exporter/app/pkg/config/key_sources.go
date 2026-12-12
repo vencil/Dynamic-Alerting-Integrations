@@ -1,3 +1,5 @@
+//config:layer merge
+
 package config
 
 // Per-key attribution of an effective config: for every top-level

@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // Custom Alerts data-plane emission (ADR-024 能力 B, #741 S3a).

@@ -2,6 +2,8 @@
 // Source: rule-packs/threshold-registry.yaml, the `metric_prefixes` of the packs
 // without `presence:` (#4178).
 
+//config:layer value
+
 package config
 
 // namespaceKeyedPrefixes name the metrics the platform scrapes itself, whose

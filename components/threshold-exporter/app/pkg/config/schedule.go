@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // schedule.go — a value's whole UTC day, cut where its schedule changes

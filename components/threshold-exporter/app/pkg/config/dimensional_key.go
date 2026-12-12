@@ -1,3 +1,5 @@
+//config:layer merge
+
 package config
 
 // Dimensional keys in one spelling.
