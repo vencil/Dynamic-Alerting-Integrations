@@ -2130,24 +2130,20 @@ def print_reader_warnings(source: "TenantTree | dict") -> None:
 # #1560 ⑤-a: every receiver as a file writes it
 # ============================================================
 
-#: Where a receiver is written (``RawReceiver.place``). The tenant's own:
-#: its `_routing` receiver, an `overrides[i]` / `routes[i]` receiver, and a
-#: `_routing_enforced` under its `tenants:` entry. The platform's (no
-#: tenant): `_routing_defaults` (receiver / overrides[i]), a routing profile
-#: (receiver / overrides[i] / routes[i]) and a top-level `_routing_enforced`.
-#: #1560 ⑤-b (blind review F3): a `_routing` at a file's top level, which no
-#: plane reads (a tenant's `_routing` is read under its `tenants:` entry
-#: only) — a credential written there is in the repository all the same.
-RAW_PLACES = ("tenant_routing", "tenant_enforced", "routing_defaults",
-              "routing_profile", "routing_enforced", "top_level_routing")
-
-
 class RawReceiver(NamedTuple):
     """One receiver as written in one file (#1560 ⑤-a). ``file``: root-
     relative path; ``path``: the keys (and list indices) from the file's top
     level to the receiver; ``tenant``: whose it is (None: the platform's —
-    defaults, profiles, the root's enforced route); ``place``: a
-    ``RAW_PLACES`` word; ``receiver``: the value as written (the routing
+    defaults, profiles, the root's enforced route); ``place``: where it is
+    written — the tenant's own: ``tenant_routing`` (its `_routing` receiver,
+    an `overrides[i]` / `routes[i]` receiver) and ``tenant_enforced`` (a
+    `_routing_enforced` under its `tenants:` entry); the platform's (no
+    tenant): ``routing_defaults`` (`_routing_defaults` receiver /
+    overrides[i]), ``routing_profile`` (receiver / overrides[i] / routes[i])
+    and ``routing_enforced`` (a top-level `_routing_enforced`); and
+    ``top_level_routing`` (#1560 ⑤-b, blind review F3: a `_routing` at a
+    file's top level, which no plane reads — a credential written there is in
+    the repository all the same); ``receiver``: the value as written (the routing
     reader's ``ROUTING_READ`` conversion), never merged with any layer.
     ``read``: whether the route generator reads this place at all (the
     rules of ``_parse_platform_config`` / ``_parse_nested_config`` /

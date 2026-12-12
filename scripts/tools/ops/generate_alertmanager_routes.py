@@ -1747,7 +1747,6 @@ def _assembled_judge(undelivered: list[UndeliveredCustomAlerts], *, strict: bool
 
 # #1560 ⑤-a: the one "do these two outputs land in one file" judgement,
 # shared with migrate-credentials (``_lib_io.same_file``).
-_is_special_file = _lib_io.is_special_file
 _same_file = _lib_io.same_file
 
 

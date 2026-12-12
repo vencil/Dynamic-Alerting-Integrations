@@ -1091,7 +1091,6 @@ CREDENTIAL_PLAINTEXT_SITES: tuple[CredentialPlaintextSite, ...] = (
 NEEDS_REFERENCE = "needs_reference"        # write a Secret reference instead
 URL_USERINFO = "userinfo"                  # a URL carrying user[:password]@
 PROXY_CREDENTIAL = "proxy_credential"      # a proxy credential the tenant may not write
-PLAINTEXT_CATEGORIES = (NEEDS_REFERENCE, URL_USERINFO, PROXY_CREDENTIAL)
 
 
 class PlaintextFinding(NamedTuple):

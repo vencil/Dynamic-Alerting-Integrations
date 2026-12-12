@@ -59,7 +59,6 @@ def validate_answer_problem(status: int, doc: object) -> Optional[str]:
 #: each record — program, subcommand, reason — never a path or its stderr.
 TOOL_FAULT_MESSAGE = ("an external program the judgement runs did not run, so no "
                       "verdict was reached: ")
-_TOOL_FAULT_FIELDS = ("binary", "subcommand", "reason")
 _SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]{0,63}")
 
 

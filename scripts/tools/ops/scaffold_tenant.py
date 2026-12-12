@@ -276,25 +276,6 @@ def saturation_critical_head(at: tuple, value: object) -> str | None:
     return None
 
 
-def prompt_choice(question: str, options: list[tuple[str, str]], default: str | None = None) -> str:
-    """Interactive single-choice prompt."""
-    print(f"\n{question}")
-    for i, (key, label) in enumerate(options, 1):
-        marker = " (default)" if key == default else ""
-        print(f"  {i}. {label}{marker}")
-    while True:
-        raw = _ask(f"選擇 [1-{len(options)}]: ").strip()
-        if not raw and default:
-            return default
-        try:
-            idx = int(raw)
-            if 1 <= idx <= len(options):
-                return options[idx - 1][0]
-        except ValueError:
-            pass
-        print("  無效選擇，請重試。")
-
-
 def prompt_multi(question: str, options: list[tuple[str, str]]) -> list[str]:
     """Interactive multi-choice prompt. Returns list of selected keys."""
     print(f"\n{question}")

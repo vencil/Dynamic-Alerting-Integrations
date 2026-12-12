@@ -409,17 +409,6 @@ def collect_not_measured(
 
 
 # ---------------------------------------------------------------------------
-# The edit: Go applies it (ADR-036 §2 — only Go writes conf.d; #3206)
-# ---------------------------------------------------------------------------
-#: Staged copies of a --config-dir for `da-guard write` (`_stage`), one per
-#: directory for the process; removed at exit.
-_STAGES: dict[str, str] = {}
-
-
-
-
-
-# ---------------------------------------------------------------------------
 # Reporting
 # ---------------------------------------------------------------------------
 def format_text_report(

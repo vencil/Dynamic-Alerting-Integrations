@@ -119,10 +119,6 @@ def _top(reader):
     return {e.path: e for e in reader.listing().entries if e.depth == 0}
 
 
-def _unreadable_text(exc):
-    return f"da-guard parse-tree：{exc.kind}：{exc.message}"
-
-
 def _tree_read(reader, rel):
     """parse-tree 讀出的 *rel*（yaml.v3 的值）。#3206：這一輪的索引通過了共用
     的拒絕，被選的檔沒有讀不了的（有 problem 的路徑都有 verdict），所以不必再
@@ -133,31 +129,6 @@ def _tree_read(reader, rel):
 def _read_as(root, rel, data):
     """parse-tree 單檔模式：*data* 當成 conf.d *root* 裡 *rel* 那個檔讀（`Tree`）。"""
     return _lib_parse_tree.load_file(root, rel, data)
-
-
-def _read_yaml(path):
-    """`(data, error)`: 讀不到／解析失敗／頂層不是 mapping 時 `error` 是一句話。
-
-    ADR-036 §2（#2906）：內容一律是 `da-guard parse-tree` 的讀法——這份檔的
-    位元組以單檔模式、當成它所在目錄的那個檔讀（一個值是什麼、要不要改都依它
-    判）。
-    """
-    p = Path(path)
-    try:
-        raw = p.read_bytes()
-    except OSError as e:
-        return None, e.strerror or e.__class__.__name__
-    try:
-        tree = _read_as(p.parent, p.name, raw)
-        return _lib_parse_tree.to_python(tree.node(p.name)), None
-    except _lib_parse_tree.FileUnreadable as exc:
-        return None, _unreadable_text(exc)
-
-
-def load_yaml_file(path):
-    """讀 YAML mapping（parse-tree 的讀法）；讀不到就回 None（呼叫端自己具名，這裡不印）。"""
-    data, _err = _read_yaml(path)
-    return data
 
 
 def _type_name(node):

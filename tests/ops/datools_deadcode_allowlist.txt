@@ -12,9 +12,10 @@
 # "Shipped set" is what vulture sees: a name used ONLY outside it (a repo
 # lint/dx tool, a test) is dead weight in the image even though the repo uses it.
 
-[false-positive] vulture cannot see the caller: a stdlib protocol method or attribute (io writable, BaseHTTPRequestHandler do_GET/log_message, HTTPRedirectHandler.redirect_request and its fixed parameters, PEP 562 module __getattr__, sys.__stdin__, __qualname__), or a name read through getattr
+[false-positive] vulture cannot see the caller: a stdlib protocol method or attribute (io writable, BaseHTTPRequestHandler do_GET/log_message, HTTPRedirectHandler.redirect_request and its fixed parameters, PEP 562 module __getattr__, sys.__stdin__, __qualname__), a name read through getattr, or a type alias named only inside a string annotation
 components/da-tools/app/entrypoint.py attribute __stdin__
 scripts/tools/_lib_exitcodes.py attribute __stdin__
+scripts/tools/_lib_confedit.py variable HeadFor
 scripts/tools/_lib_exitcodes.py method writable
 scripts/tools/_lib_output.py method writable
 scripts/tools/_lib_io.py attribute env_fallback
@@ -94,6 +95,8 @@ scripts/tools/_lib_confedit.py function emit_all
 scripts/tools/_lib_consumer_read.py class ChartValuesRules
 scripts/tools/_lib_consumer_read.py function stale_rule_source_entries
 scripts/tools/_lib_exitcodes.py function reset_exit_state
+scripts/tools/_lib_exitcodes.py function note_stdout_failure
+scripts/tools/_lib_io.py function load_yaml_file
 scripts/tools/_lib_kubectl.py function environment_failure_text
 scripts/tools/_lib_metric_sources.py function federated_infra_keep_regex
 scripts/tools/_lib_metric_sources.py function federated_infra_selector
@@ -103,6 +106,8 @@ scripts/tools/_lib_parse_cache.py function refusal_now
 scripts/tools/_lib_parse_tree.py function confd_encode
 scripts/tools/_lib_parse_tree.py property not_a_file
 scripts/tools/_lib_paths.py function require_file
+scripts/tools/_lib_prometheus.py function query_prometheus_instant
+scripts/tools/_lib_prometheus.py function query_prometheus_range
 scripts/tools/_lib_tenant_state.py function load_state_file
 scripts/tools/_lib_validation.py function value_paths_to_mask
 scripts/tools/_lib_validation.py function yaml_bool_literals
@@ -120,7 +125,6 @@ scripts/tools/ops/_registry_lib.py function generated_file_paths
 scripts/tools/ops/_registry_lib.py function regen_surfaces
 scripts/tools/ops/_registry_lib.py function validation_candidates
 scripts/tools/ops/_threshold_alerts.py function build_index
-scripts/tools/ops/analyze_rule_pack_gaps.py variable SCRIPT_DIR
 scripts/tools/ops/backtest_threshold.py variable IMPACT_KINDS
 scripts/tools/ops/config_diff.py variable GITHUB_COMMENT_HARD_LIMIT
 scripts/tools/ops/deprecate_rule.py function carrier_health
@@ -143,26 +147,5 @@ scripts/tools/ops/shadow_verify.py function run_cmd
 scripts/tools/ops/state_reconcile.py function read_state
 
 [unused] nothing calls or reads it, tests included (a test may name it in a docstring or a scan, never use it)
-scripts/tools/_lib_confedit.py variable HeadFor
-scripts/tools/_lib_exitcodes.py function note_stdout_failure
-scripts/tools/_lib_io.py function add_ci_arg
-scripts/tools/_lib_io.py function add_config_dir_arg
-scripts/tools/_lib_io.py function add_json_arg
-scripts/tools/_lib_io.py function load_yaml_file
-scripts/tools/_lib_parse_cache.py function read_file_alone
-scripts/tools/_lib_prometheus.py function query_prometheus_instant
-scripts/tools/_lib_prometheus.py function query_prometheus_range
-scripts/tools/_lib_tenant_values.py variable KeyChecks
-scripts/tools/_lib_validation.py variable PLAINTEXT_CATEGORIES
-scripts/tools/dx/compile_custom_alerts.py variable PACK_NAME
-scripts/tools/lint/check_confd_schema.py variable file_schema_name
-scripts/tools/ops/_grar_parse.py variable RAW_PLACES
-scripts/tools/ops/alert_correlate.py variable ISO_FORMAT
-scripts/tools/ops/deprecate_rule.py function load_yaml_file
-scripts/tools/ops/migrate_credentials.py variable TOOL
-scripts/tools/ops/scaffold_tenant.py function prompt_choice
-scripts/tools/ops/shadow_verify.py variable all_checks
 
 [unused-import] an import nothing in the file uses (vulture 90% confidence): delete it, or re-export with `# noqa: F401` if a caller imports it from here
-scripts/tools/_lib_confd.py import Collection
-scripts/tools/ops/validate_config.py import load_yaml_file

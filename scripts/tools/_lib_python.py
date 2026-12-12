@@ -44,9 +44,6 @@ from _lib_io import (  # noqa: F401
     exit_on_output_write_error,
     write_onboard_hints,
     safe_label,
-    add_config_dir_arg,
-    add_json_arg,
-    add_ci_arg,
     add_prometheus_arg,
     prometheus_url,
 )

@@ -487,7 +487,6 @@ def main():
     """CLI entry point: Shadow Monitoring readiness and convergence verification."""
     args = build_parser().parse_args()
 
-    all_checks = []
     all_results = []
     has_failure = False
     caller_error = False  # #452/#737: transport/load failure → exit 2, not 1

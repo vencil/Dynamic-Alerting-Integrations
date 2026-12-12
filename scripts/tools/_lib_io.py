@@ -689,40 +689,6 @@ def write_onboard_hints(
 # Extracted in v2.4.0 Phase B to eliminate argparse boilerplate across 20+ tools.
 
 
-def add_config_dir_arg(
-    parser: argparse.ArgumentParser,
-    *,
-    required: bool = True,
-    default: str | None = None,
-    help_text: str = "Path to tenant config directory (conf.d/)",
-) -> None:
-    """Add ``--config-dir`` argument with standard defaults."""
-    parser.add_argument(
-        "--config-dir",
-        required=required and default is None,
-        default=default,
-        help=help_text,
-    )
-
-
-def add_json_arg(
-    parser: argparse.ArgumentParser,
-    *,
-    help_text: str = "Output as JSON (for CI integration)",
-) -> None:
-    """Add ``--json`` boolean flag for machine-readable output."""
-    parser.add_argument("--json", action="store_true", dest="json_output", help=help_text)
-
-
-def add_ci_arg(
-    parser: argparse.ArgumentParser,
-    *,
-    help_text: str = "CI mode: exit 1 on any issue",
-) -> None:
-    """Add ``--ci`` boolean flag for CI exit-code behaviour."""
-    parser.add_argument("--ci", action="store_true", help=help_text)
-
-
 #: Where ``--prometheus`` points when neither it nor ``$PROMETHEUS_URL`` is given.
 PROMETHEUS_DEFAULT_URL = "http://localhost:9090"
 #: The env var a flag made by :func:`add_prometheus_arg` falls back to; also
