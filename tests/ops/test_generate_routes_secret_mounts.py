@@ -487,8 +487,14 @@ def test_findings_never_replace_a_file_another_path_flag_names(tmp_path, mode, o
     r = _run(tmp_path, d, *mode, other, str(target), "--findings-json", str(target))
     assert r.returncode == 2, (r.stdout, r.stderr)
     assert target.read_text(encoding="utf-8") == "kept\n"
-    named = "-o/--output" if other == "-o" else other
-    assert f"--findings-json names the same file as {named}" in r.stderr, r.stderr
+    if "--bogus" in mode:
+        # #4686: a command line that does not parse names no flag as read —
+        # the argument that carries the file is quoted as spelled.
+        assert (f"--findings-json names the same file as the argument {other} {target} "
+                "on the command line") in r.stderr, r.stderr
+    else:
+        named = "-o/--output" if other == "-o" else other
+        assert f"--findings-json names the same file as {named}" in r.stderr, r.stderr
 
 
 def test_an_abbreviated_path_flag_is_read_too(tmp_path):
@@ -522,7 +528,8 @@ def test_dev_null_is_no_stdout_owner_even_when_stdout_is_dev_null(tmp_path):
 def test_every_short_o_spelling_is_read(tmp_path, spelling):
     """`-oV`, `-o=V` and `-o` after `-h` in one token (`-ho V`, `-hoV`) name
     the -o file too. `--bogus` makes the parse fail (and `-h` exits before
-    it ends), so only the raw-argv scan can protect the file."""
+    it ends), so only the raw-argv scan can protect the file — which reads
+    every argument as a possible path, whatever spells it (#4686)."""
     d, _ = _out_args(tmp_path)
     target = tmp_path / "one.file"
     target.write_text("kept\n", encoding="utf-8")
@@ -531,7 +538,7 @@ def test_every_short_o_spelling_is_read(tmp_path, spelling):
              "--findings-json", str(target))
     assert r.returncode in (0, 2), (r.stdout, r.stderr)
     assert target.read_text(encoding="utf-8") == "kept\n"
-    assert "--findings-json names the same file as -o/--output" in r.stderr, r.stderr
+    assert "--findings-json names the same file as the argument" in r.stderr, r.stderr
 
 
 # ── #1560 ③-c：http_config 的參照 render 後也列進掛載清單 ─────────────────────

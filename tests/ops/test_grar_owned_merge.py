@@ -949,9 +949,13 @@ def test_control_findings_json_elsewhere_is_written(tmp_path):
 
 # ── 第二輪盲審 ─────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("spelling", ["--base", "--base-con", "--base=", "--base-c="])
+@pytest.mark.parametrize("spelling", ["--base", "--base-con", "--base=", "--base-c=",
+                                      "--bsae-config", "--bsae-config="])
 def test_an_abbreviated_base_config_with_a_usage_error_keeps_the_source(tmp_path, spelling):
-    """argparse 接受縮寫；usage error 時只有早期掃描在看，它也得認得縮寫。"""
+    """縮寫與拼錯的旗標都是 usage error（parser 拒收縮寫，#4056），而
+    findings 文件在 usage error 時照樣寫（#2766）：此時只有早期掃描在看，
+    它不認旗標名稱，把每個參數都當成可能的路徑（#4686），所以使用者想指名
+    的來源檔不會被蓋掉。"""
     base = _base(tmp_path)
     before = base.read_bytes()
     pair = ([spelling + str(base)] if spelling.endswith("=") else [spelling, str(base)])
@@ -959,6 +963,27 @@ def test_an_abbreviated_base_config_with_a_usage_error_keeps_the_source(tmp_path
                 *pair, "--findings-json", str(base), "--no-such-flag")
     assert proc.returncode == 2, proc.stderr[-3000:]
     assert base.read_bytes() == before, "the source was overwritten"
+
+
+@pytest.mark.parametrize("flag", ["--base-config", "-o", "--policy", "--secret-mounts-out",
+                                  "--findings-json"])
+def test_a_path_flag_given_twice_is_a_usage_error(tmp_path, flag):
+    """argparse 對重複的旗標只留最後一個；被丟掉的那個檔案，parse 後的
+    namespace 看不到，findings 守衛也就看不到。所以重複的路徑旗標以 rc 2
+    拒收（#4686），parser 仍是這些旗標唯一的讀法。"""
+    first = tmp_path / "first.yml"
+    first.write_text("kept\n", encoding="utf-8")
+    twice = [flag, str(first), flag, str(tmp_path / "second.yml")]
+    if flag == "--findings-json":
+        # 兩個都是 findings 的目標，沒有別的檔案要守：只量拒收本身。
+        proc = _run("--config-dir", str(_tree(tmp_path)), "--output-alertmanager", *twice)
+    else:
+        proc = _run("--config-dir", str(_tree(tmp_path)), "--output-alertmanager", *twice,
+                    "--findings-json", str(first))
+    assert proc.returncode == 2, proc.stderr[-3000:]
+    assert "given more than once" in proc.stderr, proc.stderr[-3000:]
+    if flag != "--findings-json":
+        assert first.read_text(encoding="utf-8") == "kept\n", "the first file was overwritten"
 
 
 def test_a_bom_in_front_of_the_marker_is_still_an_output(tmp_path):
