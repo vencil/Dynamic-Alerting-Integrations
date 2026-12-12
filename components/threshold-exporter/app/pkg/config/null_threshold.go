@@ -231,7 +231,7 @@ type RootNullKey struct {
 	// RootSpellings is how the root `_defaults.yaml` spells what it writes
 	// as null — NullKey's spelling(s) in the file, sorted — so the report
 	// names text the root actually holds even when the tenant uses the
-	// other #1231 spelling.
+	// other spelling.
 	RootSpellings []string
 	// CriticalRow: Key is a `<base>_critical` key, which resolveCriticalRows
 	// serves only when the root defaults hold <base> — `optional_overrides:`

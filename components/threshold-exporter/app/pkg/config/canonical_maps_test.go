@@ -6,7 +6,7 @@ import (
 )
 
 // The typed config holds every threshold under its canonical key —
-// the decode folds a layer's #1231 retired spelling, the subtree
+// the decode folds a layer's retired spelling, the subtree
 // overlay writes canonically (applySubtreeDefaults), and the spelling a layer
 // wrote rides on the value (ScheduledValue.fold). Every reader downstream may
 // therefore look a threshold up by its canonical key alone. loadTree and
@@ -119,7 +119,7 @@ func TestCanonicalMaps_SubtreeRetiredSpellingOutsideUnchanged(t *testing.T) {
 	}
 }
 
-// GaveWay answers for a threshold whichever #1231 spelling it is
+// GaveWay answers for a threshold whichever spelling it is
 // asked by — the maps it reads are keyed canonically.
 func TestCanonicalMaps_GaveWayByEitherSpelling(t *testing.T) {
 	t.Parallel()

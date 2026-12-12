@@ -171,7 +171,7 @@ func normalizeBodies(m map[string]map[string]ScheduledValue) bool {
 	return spelled
 }
 
-// foldConfigSpellings is the decode's #1231 fold (foldSpellings):
+// foldConfigSpellings is the decode's fold (foldSpellings):
 // after it no map of cfg holds a retired spelling. Every decode runs it; a
 // config assembled by hand (a test's) runs it to be one a decode produced.
 // It reports whether some map wrote one threshold under both spellings —
@@ -263,7 +263,7 @@ func rootTakes(v float64) bool { return finiteThreshold(v) || RootDisabledDefaul
 // It refuses everything the generic decode refuses (parse-tree decodes
 // the whole document into `any` too) and more — a second document, a tag
 // outside its allowed set (`!custom` included, which both decodes read as a
-// string), a byte order mark past the start, a null key — so the #3063 decode
+// string), a byte order mark past the start, a null key — so the decode
 // below now refuses nothing parse-tree lets through; it stays as the decode
 // this function's verdict was built on.
 func ParseTenantFile(data []byte) (ThresholdConfig, error) {

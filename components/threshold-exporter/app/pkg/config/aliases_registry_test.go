@@ -3,8 +3,8 @@ package config
 // aliases_registry_test.go — pins deprecatedKeyAliases to the threshold
 // registry's deprecated_aliases section (#1231 commit 2).
 //
-// SSOT wiring: rule-packs/threshold-registry.yaml (hand-authored since
-// D-A PR-3) is the alias SSOT; this package's
+// SSOT wiring: rule-packs/threshold-registry.yaml (hand-authored) is the
+// alias SSOT; this package's
 // deprecatedKeyAliases table is a runtime mirror. This test asserts the two
 // are EQUAL — both directions — so a rename landing in the registry without
 // the Go mirror (or an alias window closed in the registry but left open

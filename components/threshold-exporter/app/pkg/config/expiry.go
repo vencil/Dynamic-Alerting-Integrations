@@ -109,7 +109,7 @@ func (c *ThresholdConfig) describedTenant(tenant string) map[string]ScheduledVal
 	return m
 }
 
-// GaveWay reports whether tenant's line for key (any #1231 spelling) passed
+// GaveWay reports whether tenant's line for key (any spelling) passed
 // its `expires:` at the instant the config was built and gave way: the merge
 // left it out, so what the tenant is served is what the tree serves with the
 // line deleted. A describe-reader reads such a key as that.
@@ -358,7 +358,7 @@ func filterLevels(parsed map[string]map[string]any, keep expiryKeep) map[string]
 }
 
 // servable reports whether view serves the tenant something for key (any
-// #1231 spelling): the tenant's merged map holds a value a reader takes — a
+// spelling): the tenant's merged map holds a value a reader takes — a
 // number, a schedule or a `disable` (isThresholdShaped) — or, with none, the
 // root gives the key a value a resolver serves (lapsesToRoot). The silence
 // test of PREVENT #656.
@@ -420,7 +420,7 @@ func lapsesToRoot(key string, defaults map[string]float64) bool {
 // The events are the expired values that gave way — the one each tenant got
 // in the whole tree — and the time-boxed values now serves that can give way.
 // An event names the line as the tenant wrote it (the decode holds a
-// #1231 retired spelling under the canonical key).
+// retired spelling under the canonical key).
 // ⚠️ Of several expired values stacked over one key, only the one the tenant
 // got names its expiry: the ones under it never served.
 func decideExpiry(at time.Time, full, now, untimed *ThresholdConfig, last, next time.Time) {

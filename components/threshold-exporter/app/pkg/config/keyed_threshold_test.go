@@ -18,7 +18,7 @@ import (
 )
 
 // keyedTree reaches every row source the resolver has — base, `:severity`,
-// `_critical`, dimensional (exact and regex), declared, a #1231 alias (and so
+// `_critical`, dimensional (exact and regex), declared, a alias (and so
 // a legacy twin), custom alerts, a schedule — with tenant-a over the
 // cardinality cap, so the sorted-and-cut path runs with keys too.
 var keyedTree = map[string]string{
@@ -156,7 +156,7 @@ func TestResolveAtWithKeys_EveryKeyDescribesItsRow(t *testing.T) {
 		for _, k := range keyed {
 			component, metric, custom, regex, critical := expectedIdentity(k.Key)
 			if k.legacyTwinOf != "" {
-				// A #1231 twin carries its key's value under the legacy name.
+				// A twin carries its key's value under the legacy name.
 				legacy, ok := LegacySpellingFor(k.legacyTwinOf)
 				if !ok {
 					t.Errorf("%s: twin of %q has no legacy spelling", at, k.legacyTwinOf)

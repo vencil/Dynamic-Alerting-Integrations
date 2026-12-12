@@ -23,14 +23,10 @@ package config
 //	SCOPE    ScopeEffective(root, scope) → err | tenant ids (a row may spell
 //	         the scope path differently from the root — scopeDir)
 //
-// W1 moved the walker into this package with ZERO behavior change on
-// either side; W2 made ResolveEffective / ScopeEffective consume it,
-// which flipped the symlinked-root, null-body, hidden-scope and
-// duplicate-plus-innocent rows to agree. B8 made every chain read
-// one carrier selection (SelectDefaultsCarriers over the case-folded
-// defaults set), which flipped the two upper-case _DEFAULTS.YAML rows; #1957
-// made the walker judge each file by the full decode (ParseConfigFile), which
-// flipped the scalar-body row — no row is diverge now. Every row pins the
+// ResolveEffective / ScopeEffective consume the walker's scan, every chain
+// reads one carrier selection (SelectDefaultsCarriers over the case-folded
+// defaults set), and the walker judges each file by the full decode
+// (ParseConfigFile) — so no row is diverge. Every row pins the
 // CURRENT observation
 // of all three planes exactly — for the walker that includes which files it
 // kept (Files) and which it classified as defaults (Defaults), so a change to
@@ -155,7 +151,7 @@ func observeParity(t *testing.T, root string, queries []string, scopeRel string,
 		if scan.Tenants != nil || graph != nil {
 			t.Fatalf("scan has a conflict but Tenants=%v graph=%v — the exporter's whole-tree rejection contract is broken", scan.Tenants, graph)
 		}
-		// The exporter's whole-tree verdict, unchanged by W2.
+		// The exporter's whole-tree verdict.
 		obs.walkerTenants = norm(scan.Conflict)
 
 		// Scope under a conflict: ERR iff an IN-SCOPE tenant is a duplicate

@@ -53,7 +53,7 @@ type ResolveStats struct {
 	// opt-out, matching its absent user_threshold rows).
 	SloObjectives []ResolvedSloObjective
 	// per-tenant count of the user_threshold rows the phases produced
-	// (base, critical, dimensional, declared, custom-alert, #1231 legacy
+	// (base, critical, dimensional, declared, custom-alert, legacy
 	// twins), BEFORE the max_metrics_per_tenant cut — the count the cut is
 	// judged against. Every visited tenant has an entry. da-guard's
 	// cardinality check reads it (PeakTenantRowCounts).
@@ -153,7 +153,7 @@ func (c *ThresholdConfig) resolveWith(now time.Time, keys bool, logf func(format
 // rowSink is told, for a threshold row a resolve phase produces, the
 // canonical tenant-config key the row serves and the metric key the
 // row's component / metric labels were parsed from ("" for a
-// custom-alert row), and whether the row is a #1231 legacy twin. nil on the
+// custom-alert row), and whether the row is a legacy twin. nil on the
 // public resolve path, so the phases skip the reporting entirely.
 type rowSink func(key, metricKey string, legacyTwin bool, row ResolvedThreshold)
 
@@ -372,17 +372,17 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 
 // KeyedThreshold is one resolved threshold row paired with the canonical
 // tenant-config key it serves: the whole key (`X_critical`,
-// `X{label="v"}`), a #1231 legacy twin under the same key as the row it
+// `X{label="v"}`), a legacy twin under the same key as the row it
 // shadows, and every custom-alert row under `_custom_alerts`.
 type KeyedThreshold struct {
 	Key string
 	// MetricKey is the metric key the row's component and metric labels
 	// were parsed from, as the resolver held it: the key itself for
 	// a base or declared row, `X` for `X_critical`'s critical row and for a
-	// dimensional `X{...}` row, the retired base for a #1231 legacy twin.
+	// dimensional `X{...}` row, the retired base for a legacy twin.
 	// Empty for a custom-alert row, which no metric key names.
 	MetricKey string
-	// LegacyTwin is true on a #1231 legacy twin: the row a key derived from
+	// LegacyTwin is true on a legacy twin: the row a key derived from
 	// an alias target (the target itself, its `_critical`, a dimensional
 	// spelling) is served a second time under the retired metric identity.
 	LegacyTwin bool
@@ -591,7 +591,7 @@ func (v FamilyView) headOff(key string, expiryAt, valueAt time.Time) bool {
 	return familyHeadOffSplit(canon, v.defaults, v.overrides, expiryAt, valueAt)
 }
 
-// SwitchedOffWithBase reports whether key (any #1231 spelling; the
+// SwitchedOffWithBase reports whether key (any spelling; the
 // tenant's or a root `defaults:` one) is one the critical or dimensional
 // phase reads — their own entry tests, criticalRowRead and
 // dimensionalRowRead — and serves no row for because the tenant switches
@@ -1012,7 +1012,7 @@ func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string
 		}, sink, key)
 	}
 	// The root's critical value, for every `<base>_critical` the
-	// tenant gives no value of its own (any #1231 spelling: both maps are
+	// tenant gives no value of its own (any spelling: both maps are
 	// canonical). Its base must be valued as for a tenant's key; a root value
 	// the decode refused serves nothing (root_default_refused names it).
 	for key, rv := range defaults {
@@ -1135,7 +1135,7 @@ func warnUnparsedRootDims(defaults map[string]float64, logf func(format string, 
 	}
 }
 
-// appendDimensionalRow appends the row (and #1231 twin) dimensional key's
+// appendDimensionalRow appends the row (and twin) dimensional key's
 // value sv serves for tenant — nothing for a disabled or unparseable value,
 // nor when familyOff: the tenant switches the key's base off.
 func (c *ThresholdConfig) appendDimensionalRow(rows []ResolvedThreshold, tenant, key string, sv ScheduledValue, familyOff bool, now time.Time, sink rowSink, logf func(format string, args ...any), rec *rejectRecorder) []ResolvedThreshold {
@@ -1204,7 +1204,7 @@ func (c *ThresholdConfig) appendDimensionalRow(rows []ResolvedThreshold, tenant,
 // labels) makes the order total and stable so the sort result is identical
 // across processes regardless of map iteration order.
 //
-// #1231 twin sub-ordering (review F3, WITHIN the tier contract above, which is
+// twin sub-ordering (review F3, WITHIN the tier contract above, which is
 // unchanged): a transition-window legacy twin sorts under its CANONICAL
 // identity plus a trailing twin rank — i.e. immediately after the canonical
 // row it shadows. A cardinality cut landing inside the pair therefore drops
@@ -1955,7 +1955,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 					keyCheck(newKeyCheck(KeyCheckRenamedShadowed, tenant, f.folded, key, ""))
 				}
 			}
-			// #1231 alias canonicalization — BEFORE any other check, mirroring
+			// alias canonicalization — BEFORE any other check, mirroring
 			// the resolve boundary. Aliased keys get a notice (never an error);
 			// validation below then runs on the canonical spelling.
 			canonKey, wasAlias := canonicalKeyFor(key)

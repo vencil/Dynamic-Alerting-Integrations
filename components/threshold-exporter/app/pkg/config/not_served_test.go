@@ -2,7 +2,7 @@ package config
 
 // not_served_test.go — EffectiveConfig.NotServed / ChainParseFailed
 // per tree shape: every reason, and the shapes that must name nothing (the
-// controls, the #1231 retired spellings, `"60:critical"`, an unparseable
+// controls, the retired spellings, `"60:critical"`, an unparseable
 // value whose fallback IS the value shown). Each row is checked through both
 // readers that fill the fields — EffectiveTree (da-guard effective) and
 // ResolveEffective (tenant-api /effective) — which must agree exactly.
@@ -15,7 +15,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// retiredCPU is the #1231 retired spelling of mysql_threads_running, built
+// retiredCPU is the retired spelling of mysql_threads_running, built
 // so the repo's re-introduction guard (forbid-legacy-mysql-cpu-key) does not
 // read these fixtures as live config.
 const retiredCPU = "mysql_" + "cpu"

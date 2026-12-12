@@ -171,7 +171,7 @@ func TestBuiltinDefault_MatchesTheKeyExactly(t *testing.T) {
 	}
 }
 
-// No key of the built-in table may have a #1231 alias spelling: the chain's
+// No key of the built-in table may have a alias spelling: the chain's
 // spelling machinery (dropShallowerSpellings, noteSpellingWriters) is not
 // taught a level with no file, so a root writing the other spelling would
 // not beat the built-in value. Arming an aliased key needs that taught first.

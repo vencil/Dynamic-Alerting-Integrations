@@ -5,7 +5,7 @@ package config
 // moved out of package main). The exporter-side pins against the real
 // *configMetrics — including both typed-nil defences — live in
 // app/config_tree_scan_test.go; this file pins the contract at the
-// interface, where W2's callers will meet it.
+// interface, where the library readers meet it.
 
 import (
 	"io"

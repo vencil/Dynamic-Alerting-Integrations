@@ -2,7 +2,7 @@ package config
 
 // The subtree overlay delivers a `<base>_critical` only when
 // resolveCriticalRows would serve it — the base holds a value in the root
-// `defaults:` (criticalBaseValued, either #1231 spelling). Otherwise the key
+// `defaults:` (criticalBaseValued, either spelling). Otherwise the key
 // is the overlay's undeliverable value (subtree_default_undeliverable), not a
 // value written into the tenant's map that no row reads. Each case is
 // measured on the output: the rows /metrics serves (Resolve (Keys) over

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// retiredSpelling is the #1231 retired spelling of mysql_threads_running,
+// retiredSpelling is the retired spelling of mysql_threads_running,
 // built so no test line writes it as a live key.
 const retiredSpelling = "mysql_" + "cpu"
 

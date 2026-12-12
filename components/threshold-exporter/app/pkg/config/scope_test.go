@@ -242,9 +242,9 @@ func TestScopeEffective_WholeTree(t *testing.T) {
 	}
 }
 
-// PR-5: confirm the EffectiveConfig.MergedDefaults + TenantOverridesRaw
+// Confirm the EffectiveConfig.MergedDefaults + TenantOverridesRaw
 // pre-merge snapshots are populated and reflect the chain at each
-// tenant's level. This is the contract C-12 redundant-override depends
+// tenant's level. This is the contract the redundant-override check depends
 // on (different tenants under cascading _defaults.yaml see different
 // merged defaults).
 func TestScopeEffective_ExposesPreMergeSnapshots(t *testing.T) {
@@ -290,7 +290,7 @@ func TestScopeEffective_ExposesPreMergeSnapshots(t *testing.T) {
 	}
 }
 
-// PR-5: MergedDefaults must NOT alias EffectiveConfig — they share
+// MergedDefaults must NOT alias EffectiveConfig — they share
 // inputs but a mutation to one must not be visible in the other.
 // This guards the "snapshot before tenant merge" contract that
 // computeEffectiveConfigBytesDetailed promises.

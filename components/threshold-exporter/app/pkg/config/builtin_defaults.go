@@ -58,7 +58,7 @@ package config
 // carrier, or one whose `defaults:` is empty, is a legal tree and gets the
 // whole table.
 //
-// ⚠️ No key of the table may have a #1231 alias spelling
+// ⚠️ No key of the table may have a alias spelling
 // (TestBuiltinDefaults_NoAliasSpelling): the spelling machinery of the chain
 // (dropShallowerSpellings and the like) is not taught a level with no file.
 //
@@ -169,7 +169,7 @@ func BuiltinOffKeys() []string {
 }
 
 // seedBuiltinOff lays the off table under d in place: every off key d holds
-// no value for, under ANY #1231 spelling, gets the off value (builtinOffNaN).
+// no value for, under ANY spelling, gets the off value (builtinOffNaN).
 // Unlike the table of values, a key of this table may have a retired
 // spelling (`mysql_cpu` → `mysql_threads_running`): a root that values the
 // retired spelling values the key, and an off value under the canonical
@@ -380,7 +380,7 @@ func BuiltinDefaultKeys() []string {
 // of the day — one past its `expires:` at at, or one whose default or some
 // time window is no number it reads (a `disable` of its own included). A
 // tenant whose value is a number it reads all day has the family back and
-// is not listed. (Built-in keys have no #1231 alias spelling,
+// is not listed. (Built-in keys have no alias spelling,
 // TestBuiltinDefaults_NoAliasSpelling, so the tenant writes one spelling.) da-guard reads each key listed as
 // a `disable` of the tenant's (served-values keys[], --disable-effects),
 // judged against the built-in value, as it judges a tenant's own `disable`

@@ -25,7 +25,7 @@ package config
 //     Tenants, and TreeScan.Partials holds exactly the oracle's value.
 //
 // ⛔ Claim 2 is the one with detection power. Putting the walker back on its
-// pre-#1957 decode (`tenants:` into map[string]yaml.Node) reddens every row in
+// pre-decode (`tenants:` into map[string]yaml.Node) reddens every row in
 // lighterDecodeWouldAccept below — and that set is itself pinned, so the corpus
 // cannot quietly lose the rows that tell the two decodes apart.
 
@@ -114,7 +114,7 @@ var decodeDrops = map[string][]string{
 	"profile threshold null":                      {"profiles/std/cpu"},
 }
 
-// decodeFolds is where the oracle moves a retired #1231 spelling into its
+// decodeFolds is where the oracle moves a retired spelling into its
 // canonical key, as the root decode folds it (foldSpellings) — after
 // decodeDrops, in decodeDrops' notation (the retired key's ref).
 var decodeFolds = map[string][]string{
@@ -153,7 +153,7 @@ func dropRef(cfg *ThresholdConfig, ref string, drop bool) bool {
 	return present
 }
 
-// lighterDecodeWouldAccept is the set of rows the walker's PRE-#1957 decode
+// lighterDecodeWouldAccept is the set of rows the walker's PRE-decode
 // (`tenants:` into map[string]yaml.Node) accepted while the full decode
 // rejects them — i.e. every row where #1957 changed which tenants /effective,
 // da-guard and tenant-api see. Pinned so a corpus edit cannot drop the rows

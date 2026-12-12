@@ -608,7 +608,7 @@ func criticalBaseValued(cfg *ThresholdConfig, base string) bool {
 }
 
 // rootDefaultsHold reports whether the root defaults the resolver walks hold
-// key under either #1231 spelling — cfg.Defaults is keyed canonically (the
+// key under either spelling — cfg.Defaults is keyed canonically (the
 // decode folds a retired spelling), so by its canonical key.
 func rootDefaultsHold(cfg *ThresholdConfig, key string) bool {
 	canon, _ := canonicalKeyFor(key)
@@ -625,7 +625,7 @@ func reservedShapeWins(key string) bool {
 		IsRoutingLayerKey(key)
 }
 
-// dimensionsNameBase reports whether key (any #1231 spelling) is a base the
+// dimensionsNameBase reports whether key (any spelling) is a base the
 // root `dimensions:` names: a family head, whose `disable`
 // resolveDimensionalRows reads through familyHeadOff, though no `defaults:`
 // value or `optional_overrides:` entry declares it. A `_` key and a

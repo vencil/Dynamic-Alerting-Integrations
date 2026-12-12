@@ -9,7 +9,7 @@ import "strings"
 // The merge that feeds merged_hash (deepMerge over every layer) is not that
 // in two shapes, both measured on main fc5438c4:
 //
-//   - F1, one threshold under two #1231 spellings across layers. Root
+//   - F1, one threshold under two spellings across layers. Root
 //     `mysql_threads_running` at 30, subtree `_defaults.yaml` the retired
 //     spelling at 40: the merge kept both keys (40 and 30) while /metrics
 //     serves 40 — applySubtreeDefaults hands the deeper level down per

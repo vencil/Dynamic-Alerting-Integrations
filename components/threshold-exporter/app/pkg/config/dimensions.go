@@ -50,7 +50,7 @@ func canonicalDimensionBase(base string) string {
 // no base value it serves nothing, root_defaults_critical_key). A
 // dimensional `<base>_critical{…}` is no tier:
 // when declared it was served as a metric of its own, `<base>_critical` at
-// severity=warning, which no rule pack reads and which has no #1231 twin. A
+// severity=warning, which no rule pack reads and which has no twin. A
 // per-dimension critical threshold is `<base>{label="v"}: "N:critical"`. So
 // such a base declares nothing (dimensionDeclared) in every case, the
 // root declaration is an error (da-guard's

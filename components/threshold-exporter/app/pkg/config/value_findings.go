@@ -27,20 +27,20 @@ type ValueFinding struct {
 	Problem string
 	// Message is the Errors entry, word for word.
 	Message string
-	// schedule marks the #3269 kind (newScheduleFinding): a reserved key
+	// schedule marks the kind (newScheduleFinding): a reserved key
 	// written with a schedule its readers ignore.
 	schedule bool
-	// threshold marks the #3267 kind (newThresholdFinding): a threshold
+	// threshold marks the kind (newThresholdFinding): a threshold
 	// key's value the row resolvers refuse. Value is compared by the
 	// resolver's reading (readAlike), like a reserved value.
 	threshold bool
 	// refusal is the threshold kind's thresholdRefusal.
 	refusal thresholdRefusal
-	// dead is the #3502 kind's entries (newDeadEntryFinding): a threshold
+	// dead is the kind's entries (newDeadEntryFinding): a threshold
 	// key's schedule with entries /metrics never serves. nil for any other
 	// kind.
 	dead []DeadEntry
-	// invalid is the #3683 kind's entries (newInvalidWindowFinding): a
+	// invalid is the kind's entries (newInvalidWindowFinding): a
 	// threshold key's schedule with a `window:` parseTimeWindow refuses.
 	// nil for any other kind.
 	invalid []invalidWindow

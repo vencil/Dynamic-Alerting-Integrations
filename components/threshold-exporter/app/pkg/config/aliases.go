@@ -64,7 +64,7 @@ func CanonicalKeyFor(key string) (string, bool) { return canonicalKeyFor(key) }
 // SpellingsOf is every spelling of key's threshold, the canonical one first
 // (canonicalKeyFor, then its legacySpellingFor): `[key]` for a key no alias
 // touches. It is what `da-guard key-spellings` prints, so a reader that
-// compares keys across #1231 spellings (Policy-as-Code, diagnose, the
+// compares keys across spellings (Policy-as-Code, diagnose, the
 // threshold tools) asks this rule instead of keeping its own.
 func SpellingsOf(key string) (canonical string, spellings []string) {
 	canonical, _ = canonicalKeyFor(key)
@@ -126,7 +126,7 @@ func canonicalKeyFor(key string) (string, bool) {
 // wrote both (folded). Keyed by the canonical key.
 type spellingFold struct{ written, folded string }
 
-// foldSpellings is m with every retired #1231 spelling folded into its
+// foldSpellings is m with every retired spelling folded into its
 // canonical key — the one rule for which line of a map a threshold
 // is: with one spelling written, that line, now under the canonical key;
 // with both, the line the layer adopts (adopts: the layer's own reading — a
@@ -173,7 +173,7 @@ func foldSpellings[V any](m map[string]V, adopts func(key string, v V) bool) (ma
 	return out, folds
 }
 
-// valueFold is ScheduledValue.fold: what the decode's #1231 fold did to the
+// valueFold is ScheduledValue.fold: what the decode's fold did to the
 // line.
 type valueFold struct {
 	// written is the retired spelling the line was written in; "" for the
@@ -244,7 +244,7 @@ func levelTakes(key string, raw any) bool {
 // the typed decode's.
 func rootTakesRaw(key string, raw any) bool { return raw != nil && !rootRefusesRaw(key, raw) }
 
-// normalizeKeysTaking is normalizeKeys, then the #1231 twin rule with takes,
+// normalizeKeysTaking is normalizeKeys, then the twin rule with takes,
 // the layer's reading (foldSpellings): of two spellings of one
 // threshold in the map, the line the layer does not take is no line, and the
 // canonical one wins when it takes both or neither. The walker's maps are
@@ -296,7 +296,7 @@ func normalizeKeysTaking[V any](m map[string]V, takes func(string, V) bool) (map
 }
 
 // TwinSpelledThresholds is, for one decoded tenant body (DecodeTenantBody),
-// every threshold it writes under both #1231 spellings — canonical
+// every threshold it writes under both spellings — canonical
 // key → the two spellings as written, the kept line's first. For the
 // tenant-api write gate, which refuses such a pair only where the write
 // puts it there.

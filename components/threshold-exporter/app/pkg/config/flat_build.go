@@ -413,7 +413,7 @@ func (s *TreeScan) DroppedFiles() []string {
 	return out
 }
 
-// bothSpellings reports whether block also holds another #1231 spelling of k.
+// bothSpellings reports whether block also holds another spelling of k.
 func bothSpellings(block map[string]any, k string) bool {
 	var buf [2]string
 	for _, s := range otherSpellings(k, &buf) {

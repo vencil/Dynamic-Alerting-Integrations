@@ -90,7 +90,7 @@ func TestNormalizeKeys_CanonicalMapIsFree(t *testing.T) {
 	}
 }
 
-// retiredBase is the #1231 retired base key, spelled so the repo's
+// retiredBase is the retired base key, spelled so the repo's
 // retired-key hook does not read it as a live value.
 const retiredBase = "mysql_" + "cpu"
 
@@ -127,7 +127,7 @@ func TestNormalizeKeys(t *testing.T) {
 			in:   map[string]any{`x{q=~"A,B"}`: 1, `x{q=~"A"}`: 2},
 			want: map[string]any{`x{q=~"A,B"}`: 1, `x{q=~"A"}`: 2},
 		},
-		// The #1231 fold (normalizeKeysTaking) keeps the canonical
+		// The fold (normalizeKeysTaking) keeps the canonical
 		// line the layer takes and records the retired one, as written.
 		"both #1231 spellings: folded, the retired one is a duplicate": {
 			in:   map[string]any{retiredBase: 1, "mysql_threads_running": 2},

@@ -131,7 +131,7 @@ type EffectiveConfig struct {
 	TenantOverridesRaw map[string]any `json:"-"`
 
 	// tenantTwins: the keys of TenantOverridesRaw the tenant's own block
-	// writes twice — under both #1231 spellings, which the decode folds into
+	// writes twice — under both spellings, which the decode folds into
 	// one, or two label spellings of one dimensional key.
 	// Deleting the kept line serves the other one, which no inherited value
 	// can stand for (JudgeableTenantOverrides).
@@ -721,7 +721,7 @@ func computeEffectiveConfigDocAt(
 // fallback da-guard compares against, takes the built-in value instead, as
 // /metrics serves it.
 //
-// A `<metric>_critical` key (either #1231 spelling) the root level
+// A `<metric>_critical` key (either spelling) the root level
 // writes is every tenant's critical default (resolveCriticalRows), so it is a
 // fallback like any root threshold: a tenant writing the same value is
 // redundant, and deleting it keeps the critical row. (Before, the root's key

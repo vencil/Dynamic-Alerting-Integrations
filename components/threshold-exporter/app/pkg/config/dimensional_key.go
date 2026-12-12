@@ -232,7 +232,7 @@ func (s *keySpellings) writtenOf(key string) string {
 // is canonical wins, else the smallest text; a spelling that writes nothing
 // (null, nullThreshold) never wins over one that writes, and is not a
 // duplicate either (#2418's rule: a null beside another spelling writes
-// nothing). The losers are recorded in dups. A #1231 retired spelling is
+// nothing). The losers are recorded in dups. A retired spelling is
 // not this function's: the decode folds it first (normalizeKeysTaking).
 func normalizeKeys[V any](m map[string]V) (map[string]V, *keySpellings) {
 	out := m
@@ -385,7 +385,7 @@ func (l layerSpellings) of(src KeySource) *keySpellings {
 // wrote, where that is not the key (EffectiveConfig.KeySpellings), and the
 // spellings that layer wrote beside the one it serves, each a
 // NotServedSpellingDuplicate in that layer's file. A layer is asked under
-// every #1231 spelling of the key: the profile layer is laid canonically.
+// every spelling of the key: the profile layer is laid canonically.
 func (l layerSpellings) forView(view map[string]any, ks map[string]KeySource) (written map[string]string, dups map[string]NotServedKey) {
 	if !l.any() {
 		return nil, nil
@@ -419,7 +419,7 @@ func (l layerSpellings) forView(view map[string]any, ks map[string]KeySource) (w
 }
 
 // WrittenKey is key as spellings (an EffectiveConfig.KeySpellings) spells
-// it, asked under every #1231 spelling of key: a reader may hold the
+// it, asked under every spelling of key: a reader may hold the
 // canonical base (an overlay's Keys, served-values) where EffectiveConfig
 // keeps the layer's. Only the `{…}` part is taken from spellings; key itself
 // when spellings has none of them.

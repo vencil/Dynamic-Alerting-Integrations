@@ -125,7 +125,7 @@ package config
 //
 // The effective side only answers WHOSE value the effective config shows
 // (keySources, the winning layer and file) and looks that up in the tables
-// above. A #1231 retired spelling is not a reason: /metrics serves it under
+// above. A retired spelling is not a reason: /metrics serves it under
 // the canonical spelling (`da-guard key-spellings` maps one to the other).
 
 import (
@@ -156,7 +156,7 @@ const (
 	NotServedRootDefaultsReserved = "root_defaults_reserved"
 	// NotServedSpellingDuplicate: one layer — one file's map —
 	// writes a threshold under two spellings (two spellings of one
-	// dimensional key, or both #1231 spellings); /metrics serves one of them
+	// dimensional key, or both spellings); /metrics serves one of them
 	// (keySpellings.dups).
 	NotServedSpellingDuplicate = "spelling_duplicate"
 	// NotServedUnregistered: a `_` key the reserved-key registry does

@@ -183,7 +183,7 @@ type ScheduledValue struct {
 	// MergePartialConfigs (bench-gate #871). Honored only on base standard metrics
 	// (those in _defaults.yaml); ignored elsewhere (v1).
 	Expiry *ExpiryMeta
-	// fold is what the decode's #1231 fold did to this line (foldSpellings):
+	// fold is what the decode's fold did to this line (foldSpellings):
 	// nil for a line written under the canonical key with no other
 	// spelling beside it — every line but a retired spelling's. Behind a
 	// pointer for Expiry's reason.

@@ -6,7 +6,7 @@ package config
 // da-guard's cardinality check compares this count with the per-tenant cap.
 // It is the resolver's own count (ResolveStats.PerTenantRowCount), not a
 // count of config keys: a key the build does not deliver produces no row, a
-// `_critical` key, a dimensional key, a #1231 legacy twin or a custom-alert
+// `_critical` key, a dimensional key, a legacy twin or a custom-alert
 // recipe produces the rows the resolver gives it, and a "disable" none.
 
 import (

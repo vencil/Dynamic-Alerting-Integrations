@@ -215,8 +215,8 @@ func TestCustomAlert_ValidationNegatives(t *testing.T) {
 		"forecast no horizon":       "      - {recipe: forecast, name: x, metric: m, op: \"<\", threshold: \"0.5:warning\"}\n",
 		"forecast bad horizon":      "      - {recipe: forecast, name: x, metric: m, op: \"<\", horizon: 3h, threshold: \"0.5:warning\"}\n",
 		"forecast ratio floor >=1":  "      - {recipe: forecast, name: x, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"1.5:warning\"}\n",
-		// W1 band guard: a ratio floor in [band, 1) was allowed by the old (0,1) check
-		// but is silently neutered by the compiler's `custom:fcbase < band` gate → now rejected.
+		// Band guard: a ratio floor in [band, 1) would be silently neutered by the
+		// compiler's `custom:fcbase < band` gate, so it is rejected.
 		"forecast ratio floor >= band": "      - {recipe: forecast, name: x, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"0.6:warning\"}\n",
 		"forecast ratio floor == band": "      - {recipe: forecast, name: x, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"0.5:warning\"}\n",
 	}
@@ -233,7 +233,7 @@ func TestCustomAlert_ValidationNegatives(t *testing.T) {
 
 func TestCustomAlert_ForecastRatioBelowBandResolves(t *testing.T) {
 	// A ratio-mode forecast floor below the current-state band resolves cleanly —
-	// guards the W1 band guard against over-rejecting valid low disk-fill thresholds.
+	// guards the band guard against over-rejecting valid low disk-fill thresholds.
 	listYAML := "      - {recipe: forecast, name: disk, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"0.15:warning\"}\n"
 	cfg := customAlertsConfig(t, "t1", listYAML)
 	got, _, errs := resolveTenantCustomAlerts("t1", cfg.Tenants["t1"])
