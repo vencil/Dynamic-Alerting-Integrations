@@ -204,7 +204,9 @@ def test_no_tag_anywhere_fails() -> None:
     # container itself would run `da-tools:`), so the render stops there, before
     # the recipePreview tag helper's own fail.
     out = _helm(*_ON, "generator.image.tag=", "recipePreview.image.tag=")
-    assert out.returncode != 0 and "/generator/image/tag" in out.stderr, out.stderr
+    # helm 4 names the field /generator/image/tag, helm 3 generator.image.tag.
+    assert out.returncode != 0 and any(
+        f in out.stderr for f in ("/generator/image/tag", "generator.image.tag")), out.stderr
 
 
 # ── settings ─────────────────────────────────────────────────────────────────
