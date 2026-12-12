@@ -986,6 +986,38 @@ def test_a_path_flag_given_twice_is_a_usage_error(tmp_path, flag):
         assert first.read_text(encoding="utf-8") == "kept\n", "the first file was overwritten"
 
 
+@pytest.mark.parametrize("second", [["--base-config=SRC"], ["-oSRC"], ["--base-config", "SRC"]])
+def test_a_flag_right_after_a_bare_findings_json_is_still_read(tmp_path, second):
+    """`--findings-json` 後面緊接的若是另一個旗標，它不是 findings 的值，
+    早期掃描也不把它當成 findings 的值；守衛也不能把它略過，否則前面
+    `--findings-json=SRC` 的文件會蓋掉 SRC（#4686 盲審）。"""
+    base = _base(tmp_path)
+    before = base.read_bytes()
+    tail = [a.replace("SRC", str(base)) for a in second]
+    proc = _run("--config-dir", str(_tree(tmp_path)), "--output-alertmanager",
+                f"--findings-json={base}", "--findings-json", *tail)
+    assert proc.returncode == 2, proc.stderr[-3000:]
+    assert base.read_bytes() == before, "the source was overwritten"
+
+
+def test_a_config_dir_that_is_a_file_is_not_replaced(tmp_path):
+    """--config-dir 指向一般檔案時（打錯），findings 文件也不能蓋掉它（#4686 盲審）。"""
+    wrong = tmp_path / "am.yml"
+    wrong.write_text("kept\n", encoding="utf-8")
+    proc = _run("--config-dir", str(wrong), "--validate", "--findings-json", str(wrong))
+    assert proc.returncode != 0, proc.stderr[-3000:]
+    assert wrong.read_text(encoding="utf-8") == "kept\n", "the file was overwritten"
+
+
+def test_refusing_repeats_twice_on_one_parser_still_parses(tmp_path):
+    """包兩次不能讓 action 互相呼叫到無限遞迴（#4686 盲審）。"""
+    import generate_alertmanager_routes as gar
+    parser = gar._build_parser()
+    gar._refuse_repeated_path_flags(parser)
+    args = parser.parse_args(["--config-dir", str(tmp_path), "--validate", "-o", "x.yml"])
+    assert args.output == "x.yml"
+
+
 def test_a_bom_in_front_of_the_marker_is_still_an_output(tmp_path):
     conf_d = _routeless_tree(tmp_path)
     first = _emit_am(tmp_path, conf_d, _base(tmp_path), "first.yml")

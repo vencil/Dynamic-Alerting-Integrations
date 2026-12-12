@@ -447,6 +447,34 @@ def test_a_refused_dash_o_takes_no_file_from_the_findings(tmp_path):
     assert json.loads((tmp_path / "-").read_text(encoding="utf-8"))["exit_code"] == 2
 
 
+@pytest.mark.parametrize("dash", [["-o-"], ["--output=-"], ["--output", "-"],
+                                  ["--secret-mounts-out=-", "-o", "am.yml"],
+                                  ["--secret-mounts-out", "-", "-o", "am.yml"]])
+def test_a_dash_for_an_output_flag_takes_no_file_in_any_spelling(tmp_path, dash):
+    """輸出旗標的 `-` 是 stdout，不論怎麼拼（#3107 ③a、#4686 盲審）：解析失敗時，
+    findings 文件仍寫到 `./-` 這個檔案，不留下前一次的舊文件。"""
+    d, _ = _out_args(tmp_path)
+    (tmp_path / "-").write_text("old-doc\n", encoding="utf-8")
+    r = subprocess.run([sys.executable, str(_GAR), "--config-dir", str(d),
+                        "--output-alertmanager", *dash, "--findings-json", "./-", "--bogus"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=300, cwd=tmp_path)
+    assert r.returncode == 2, r.stderr
+    assert "names the same file as" not in r.stderr, r.stderr
+    assert json.loads((tmp_path / "-").read_text(encoding="utf-8"))["exit_code"] == 2
+
+
+def test_the_quoted_argument_is_not_glued_to_an_unrelated_flag(tmp_path):
+    """被點名的參數只在它是前一個旗標的值時才連同那個旗標引述（#4686 盲審）。"""
+    d, _ = _out_args(tmp_path)
+    target = tmp_path / "one.file"
+    target.write_text("kept\n", encoding="utf-8")
+    r = _run(tmp_path, d, "--output-alertmanager", f"-o{target}",
+             "--findings-json", str(target), "--bogus")
+    assert r.returncode == 2, (r.stdout, r.stderr)
+    assert f"the argument -o{target} on the command line" in r.stderr, r.stderr
+
+
 def test_the_base_configs_templates_reach_the_list_through_the_cli(tmp_path):
     d = _tree(tmp_path, {"t-a": _PLAIN})
     base = tmp_path / "base.yml"

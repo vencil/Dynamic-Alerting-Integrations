@@ -1248,15 +1248,19 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _once_call(self: argparse.Action, parser: argparse.ArgumentParser,
-               namespace: argparse.Namespace, values: object,
-               option_string: str | None = None) -> None:
-    """The action of a path flag, refusing its second occurrence (#4686)."""
-    if getattr(namespace, self.dest, None) is not None:
-        parser.error(f"argument {'/'.join(self.option_strings)}: given more than "
-                     "once — name each file once (argparse would keep only the "
-                     "last, and the --findings-json guard reads what is kept)")
-    super(type(self), self).__call__(parser, namespace, values, option_string)
+def _once_action(base: type[argparse.Action]) -> type[argparse.Action]:
+    """*base*, refusing its second occurrence on one command line (#4686).
+    *base* is bound here, not looked up from the instance, so wrapping an
+    already wrapped action cannot call itself."""
+    def __call__(self: argparse.Action, parser: argparse.ArgumentParser,
+                 namespace: argparse.Namespace, values: object,
+                 option_string: str | None = None) -> None:
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"argument {'/'.join(self.option_strings)}: given more than "
+                         "once — name each file once (argparse would keep only the "
+                         "last, and the --findings-json guard reads what is kept)")
+        base.__call__(self, parser, namespace, values, option_string)
+    return type(f"_Once{base.__name__}", (base,), {"__call__": __call__})
 
 
 def _refuse_repeated_path_flags(parser: argparse.ArgumentParser) -> None:
@@ -1272,8 +1276,7 @@ def _refuse_repeated_path_flags(parser: argparse.ArgumentParser) -> None:
     dests = set(FINDINGS_MUST_NOT_REPLACE) | {"findings_json"}
     for action in parser._actions:
         if action.dest in dests:
-            base = type(action)
-            action.__class__ = type(f"_Once{base.__name__}", (base,), {"__call__": _once_call})
+            action.__class__ = _once_action(type(action))
 
 
 # ── #2766 (ADR-036 §4): --findings-json ────────────────────────────────
@@ -1873,12 +1876,15 @@ def refuse_unwritable_artifact(args: argparse.Namespace) -> None:
 #: flag), read from the parse (each given at most once,
 #: ``_refuse_repeated_path_flags``): the --findings-json document never
 #: lands on any of them. A command line that does not parse is read without
-#: them, every argument as a possible path (``_argv_values``). Not listed:
-#: --config-dir (a directory — the document's write to it fails anyway),
+#: them, every argument as a possible path (``_argv_values``).
+#: --config-dir is listed although it names a directory: a mistyped one that
+#: is a file would otherwise be replaced (``_same_file`` takes no directory,
+#: so a real conf.d is never refused). Not listed:
 #: --secret-mount-root (a path inside the Alertmanager container, never
 #: opened here); the rest of the flags name no path.
 FINDINGS_MUST_NOT_REPLACE = {"output": "-o/--output", "mount_list_out": "--secret-mounts-out",
-                             "base_config": "--base-config", "policy": "--policy"}
+                             "base_config": "--base-config", "policy": "--policy",
+                             "config_dir": "--config-dir"}
 #: Of those, the flags for which `-` names no file: an operator output's `-`
 #: is stdout; `-o -` is refused at parse time (#3107 ③a) and writes nothing,
 #: so a `--findings-json ./-` beside it takes no file of its.
@@ -1962,27 +1968,41 @@ def _argv_values(argv: list[str]) -> list[tuple[str, str]]:
     command line did not parse (``findings_path_taken_by``): no flag is
     known to have been read then, and reading too much only STOPS a
     write."""
+    # The tokens _early_findings_args reads as the findings path: a value
+    # after `--findings-json` only when it does not start with `-` (a flag
+    # there is read as a flag, so it is read here too).
     own: set[int] = set()
     for i, tok in enumerate(argv):
         if tok == "--findings-json":
-            own |= {i, i + 1}
+            own.add(i)
+            if i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+                own.add(i + 1)
         elif tok.startswith("--findings-json="):
             own.add(i)
-    # #3107 ③a: `-` after an output flag is stdout, never a file — the same
-    # exception findings_path_taken_by makes on a parsed command line.
+    # #3107 ③a: an output flag's `-` is stdout, never a file — the same
+    # exception findings_path_taken_by makes on a parsed command line — in
+    # every spelling: `-o -`, `--output=-`, `-o-` (`-ho-`).
     stdout_flags = {o for f in _STDOUT_DASH_FLAGS for o in f.split("/")}
+    stdout_shorts = {o[1] for o in stdout_flags if len(o) == 2}
+    dash = _lib_io.STDOUT_PATH
     found: list[tuple[str, str]] = []
     for i, tok in enumerate(argv):
-        if i in own or (tok == _lib_io.STDOUT_PATH and i > 0 and argv[i - 1] in stdout_flags):
+        if i in own:
             continue
-        follows_flag = i > 0 and argv[i - 1].startswith("-") and argv[i - 1] != "-"
-        spelled = f"{argv[i - 1]} {tok}" if follows_flag else tok
+        prev = argv[i - 1] if i > 0 else ""
+        # Quoted with the flag before it only when it is that flag's value.
+        takes_it = (prev.startswith("-") and prev != dash and "=" not in prev
+                    and not tok.startswith("-"))
+        spelled = f"{prev} {tok}" if takes_it else tok
         what = f"the argument {safe_label(spelled)} on the command line"
-        found.append((what, tok))
-        if "=" in tok:
-            found.append((what, tok.split("=", 1)[1]))
+        if not (tok == dash and prev in stdout_flags):
+            found.append((what, tok))
+        name, eq, value = tok.partition("=")
+        if eq and not (value == dash and name in stdout_flags):
+            found.append((what, value))
         if tok.startswith("-") and not tok.startswith("--"):
-            found += [(what, tok[k:]) for k in range(2, len(tok))]
+            found += [(what, tok[k:]) for k in range(2, len(tok))
+                      if not (tok[k:] == dash and tok[k - 1] in stdout_shorts)]
     return found
 
 
