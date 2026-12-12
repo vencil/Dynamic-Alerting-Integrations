@@ -112,12 +112,11 @@ func TestScanDirFileHashes_SkipsHiddenAndSubdirs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed: %v", err)
 	}
-	// ⛔ CONTRACT CHANGED BY #1521, and only one half of it. A subdirectory is
-	// now DESCENDED (its tenants used to resolve through `/effective` and emit
-	// no metrics at all); a dot-file is still skipped. The old assertion —
-	// `len(hashes) != 1`, "hidden + subdir skipped" — conflated the two, so it
-	// could not tell the fix from a regression in hidden-file handling. Assert
-	// the keys, not the count.
+	// ⛔ Two halves with opposite verdicts. A subdirectory is DESCENDED (a
+	// tenant there that resolved through `/effective` but emitted no metrics
+	// would be silent); a dot-file is skipped. A count alone conflates the
+	// two, so it cannot tell a descended subdirectory from a dot-file read.
+	// Assert the keys, not the count.
 	if _, ok := hashes["_defaults.yaml"]; !ok {
 		t.Errorf("root file missing from scan: %v", scanKeysOf(hashes))
 	}
@@ -937,7 +936,7 @@ tenants:
 	}
 }
 
-// TestTheIncrementalReloadRefusesACarrierScan pins the invariant #2593 put at
+// TestTheIncrementalReloadRefusesACarrierScan pins the invariant at
 // the top of incrementalLoadFrom: a scan holding a `_defaults` carrier is
 // refused and the previous config stays live. The watch path never hands it
 // one (a carrier sends the reload down the hierarchical path), and the

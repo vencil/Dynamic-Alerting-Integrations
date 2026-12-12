@@ -26,16 +26,13 @@ package main
 // produces identical inter-arrival patterns; observed-state is checked
 // post-quiescence so wall-clock scheduler jitter doesn't flake.
 //
-// **History (issue #157)**: this test originally asserted "fire count
-// stays at 0 throughout the burst" + "exactly 1 fire after settle".
-// Both are wall-clock claims — they test scheduler timing, not the
-// debounce contract. On loaded CI runners the burst occasionally split
-// into 2 windows, failing the "exactly 0 / exactly 1" assertions even
-// though final convergence held. PRs #151 + #155 each hit this flake;
-// codified rewrite per testing-playbook §"Race-flake battles" lesson §2
-// (canonical quiescence pattern). The new invariants are stable across
-// runner contention while still catching the genuine bug class
-// (lost-trigger / lost-write).
+// **No wall-clock claims**: "fire count stays at 0 throughout the burst"
+// and "exactly 1 fire after settle" would test scheduler timing, not the
+// debounce contract — on loaded CI runners the burst can split into 2
+// windows while final convergence holds. The invariants follow the
+// canonical quiescence pattern (testing-playbook §"Race-flake battles"
+// lesson §2): stable across runner contention while still catching the
+// genuine bug class (lost-trigger / lost-write).
 
 import (
 	"fmt"
@@ -226,13 +223,12 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	//   — a spurious/duplicate fire, a genuine debounce bug.
 	//
 	// What is deliberately NOT asserted: any *small* upper bound on
-	// `_count`. `_count` (fired-window count) is wall-clock-dependent —
-	// exactly the claim the issue #157 rewrite removed (see file header,
-	// and assertion (3) which logs the same quantity as "informational,
-	// NOT asserted exact"). An earlier revision asserted `_count <= 2` as
-	// a "runner-jitter envelope"; that flaked on PR #526 and PR #530 when
-	// a healthy debounce under loaded `-race` CI legitimately split the
-	// 50-write burst into 19 windows (sleeps overran the 100ms window).
+	// `_count`. `_count` (fired-window count) is wall-clock-dependent
+	// (see file header, and assertion (3) which logs the same quantity as
+	// "informational, NOT asserted exact"). Even a `_count <= 2`
+	// "runner-jitter envelope" flakes: a healthy debounce under loaded
+	// `-race` CI can split the 50-write burst into 19 windows (sleeps
+	// overrun the 100ms window).
 	// There is no scheduler-independent threshold between "broken
 	// debounce" and "slow runner", so no small bound can be both
 	// meaningful and deterministic. The "window never coalesces" bug

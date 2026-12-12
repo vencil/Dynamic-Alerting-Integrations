@@ -19,8 +19,8 @@ var probeRound int
 // loop into its two halves and reports the LATENCY DISTRIBUTION of each, instead
 // of reporting one mean.
 //
-// Why this exists. #1497 lists two candidate mechanisms for that benchmark's
-// bimodal ratio. Mechanism 2 (an mtime-tick collision flipping the scanner to a
+// Why this exists. That benchmark's bimodal ratio has two candidate
+// mechanisms. Mechanism 2 (an mtime-tick collision flipping the scanner to a
 // different branch) is structurally impossible: the target file is rewritten
 // every iteration, so `age > 2*time.Second` always fails before `cur == prev`
 // is ever evaluated, and an instrumented branch count measured exactly one

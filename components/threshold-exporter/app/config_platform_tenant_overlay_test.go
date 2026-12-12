@@ -54,17 +54,17 @@ type overlayMatrix struct {
 	Trees   []struct {
 		Name string `json:"name"`
 		// MetricKey is the threshold the metric / tenant_api columns read
-		// (#2368 alias rows); empty = overlayMetricKey.
+		// (the alias rows set it); empty = overlayMetricKey.
 		MetricKey string            `json:"metric_key"`
 		Files     map[string]string `json:"files"`
 		Expect    map[string]struct {
 			Metric        *float64       `json:"metric"`
-			TenantAPI     *float64       `json:"tenant_api"` // #2208: the tenant-api merge core (GET / write gate)
+			TenantAPI     *float64       `json:"tenant_api"` // the tenant-api merge core (GET / write gate)
 			Dedup         *string        `json:"dedup"`      // Python routing plane
 			GroupWait     *string        `json:"group_wait"` // Python routing plane
 			ExporterDedup *string        `json:"exporter_dedup"`
 			SilentMode    *string        `json:"silent_mode"`
-			Walker        *overlayWalker `json:"walker"` // #2019: /effective + describe_tenant
+			Walker        *overlayWalker `json:"walker"` // /effective + describe_tenant
 			// Metadata (optional): the exporter's resolved _metadata,
 			// non-empty string fields by YAML key; nil = not asserted.
 			Metadata map[string]string `json:"metadata"`
@@ -77,7 +77,7 @@ type overlayMatrix struct {
 type overlayWalker struct {
 	EffectiveConfig map[string]any                 `json:"effective_config"`
 	PlatformOverlay []config.PlatformOverlaySource `json:"platform_overlay"`
-	ProfileOverlay  []config.ProfileOverlaySource  `json:"profile_overlay"` // #2117
+	ProfileOverlay  []config.ProfileOverlaySource  `json:"profile_overlay"`
 }
 
 func loadOverlayMatrix(t *testing.T) overlayMatrix {
@@ -135,7 +135,7 @@ func servedValue(m *ConfigManager, tenant string) (float64, bool) {
 	return servedValueFor(m, tenant, overlayMetricKey)
 }
 
-// servedValueFor is servedValue for any threshold key (#2368 alias rows).
+// servedValueFor is servedValue for any threshold key (the alias rows).
 func servedValueFor(m *ConfigManager, tenant, key string) (float64, bool) {
 	cfg := m.GetConfig()
 	if cfg == nil {
@@ -232,7 +232,7 @@ func assertServed(t *testing.T, m *ConfigManager, where, tenant string, want *fl
 }
 
 // assertServedKey is assertServed for any threshold key. For a key that is
-// the target of a #1231 alias it also checks the legacy twin series
+// the target of an alias it also checks the legacy twin series
 // (`metric="cpu"` for mysql_threads_running): the transition-window
 // dual-emit must carry the same value, or a stale twin passes unseen.
 func assertServedKey(t *testing.T, m *ConfigManager, where, tenant, key string, want *float64) {
@@ -419,7 +419,7 @@ func assertWalkerRow(t *testing.T, dir, tree, tenant string, want *overlayWalker
 	}
 }
 
-// assertWalkerCriticalRowsServed is the #2117 `_critical` cross-check: every
+// assertWalkerCriticalRowsServed is the `_critical` cross-check: every
 // `<base>_critical` key the walker column carries is the value of the
 // critical-severity row /metrics serves for <base>. A profile supplying
 // `pg_connections_critical` produces a real critical row (ApplyProfiles'
@@ -456,8 +456,8 @@ func assertWalkerCriticalRowsServed(t *testing.T, m *ConfigManager, tree, tenant
 // the /metrics columns say the exporter resolves (absent `_severity_dedup` =
 // "enable", absent `_silent_mode` = "").
 //
-// For an alias target key (#2368 rows) the walker's effective config carries
-// the threshold under exactly ONE spelling — the winning layer's:
+// For an alias target key (the alias rows) the walker's effective config
+// carries the threshold under exactly ONE spelling — the winning layer's:
 // both spellings present is a failure on its own, whatever their values.
 // A schedule value is compared by its `default:` and only when it has no
 // window (the metric column is read at the wall clock, so a window would
@@ -768,10 +768,9 @@ func TestPlatformTenantOverlayReloadMatchesFreshLoad(t *testing.T) {
 // ⚠️ TWO TREES, ONE ANSWER. The watch path reaches the incremental
 // patch path only for a tree with no `_defaults` carrier (the flat leg, whose
 // per-tenant platform values live in `_profiles.yaml`); with a carrier every
-// reload is the hierarchical path's full flat rebuild. Until #1980 the flat
-// leg kept tx on its last good values (the patch path's fail-safe) and
-// asserted NO orphan WARN; the owner removed that fail-safe, so both legs now
-// drop tx, as a restart does, and both expect exactly one WARN.
+// reload is the hierarchical path's full flat rebuild. The patch path has no
+// fail-safe that keeps tx on its last good values, so both legs drop tx, as
+// a restart does, and both expect exactly one WARN.
 func TestPlatformOrphanWarnFollowsWhatIsServed(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

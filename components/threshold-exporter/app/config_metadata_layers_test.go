@@ -1,6 +1,6 @@
 package main
 
-// /metrics half of #2370: a tenant's `_metadata` is the per-key merge of the
+// The /metrics half of tenant metadata: a tenant's `_metadata` is the per-key merge of the
 // root platform files' `tenants.<id>._metadata` (merge order) and the tenant
 // file's own, the tenant file winning a key both write.
 //

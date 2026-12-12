@@ -35,10 +35,9 @@ func cachedMergedHash(m *ConfigManager, tid string) string {
 
 // committedTenant is what the last commit cached for one tenant on the
 // hierarchical plane. It reads no file, so it moves only when a reload
-// commits — the same state /metrics is served from. (#2586: it replaces
-// ConfigManager.Resolve, which re-read the tenant and defaults files on
-// every call and so, inside a debounce window, answered with bytes the
-// exporter had not committed.)
+// commits — the same state /metrics is served from. (Re-reading the tenant
+// and defaults files on every call would, inside a debounce window, answer
+// with bytes the exporter has not committed.)
 type committedTenant struct {
 	SourceFile    string
 	DefaultsChain []string // root first

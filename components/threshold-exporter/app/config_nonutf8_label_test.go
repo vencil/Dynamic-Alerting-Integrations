@@ -1,24 +1,24 @@
 package main
 
-// config_nonutf8_label_test.go — #2266: a string that is not valid UTF-8
-// reaching a Prometheus label value. client_golang's WithLabelValues panics
-// on one; two data sources fed it:
+// config_nonutf8_label_test.go — a string that is not valid UTF-8 must
+// never reach a Prometheus label value. client_golang's WithLabelValues
+// panics on one, and two data sources can carry it:
 //
-//   - a tenant id (`!!binary dP8=` decodes to "t\xff") — the panic fired in
+//   - a tenant id (`!!binary dP8=` decodes to "t\xff") — the panic fires in
 //     Collect, on the goroutine Registry.Gather starts without a recover, so
-//     the first scrape killed the process;
+//     the first scrape kills the process;
 //   - the basename of a file that fails to parse (Linux file names are
-//     bytes) — the panic fired inside Load.
+//     bytes) — the panic fires inside Load.
 //
 // The tree tests drive the real ConfigManager.Load and the real /metrics
-// handler, so the first two fail (the binary panics) on a tree without the
-// fix. The rest pin the fix's edges, and that no log line carries a file
-// name's raw bytes.
+// handler, so the first two fail (the binary panics) if either source
+// reaches a label. The rest pin the edges, and that no log line carries a
+// file name's raw bytes.
 //
-// ⚠️ Since ADR-036 step 6 no conf.d file can spell a non-UTF-8 tenant
-// id any more: parse-tree refuses `!!binary` (tag_not_allowed) and raw bytes
+// ⚠️ Under ADR-036 step 6 no conf.d file can spell a non-UTF-8 tenant
+// id: parse-tree refuses `!!binary` (tag_not_allowed) and raw bytes
 // that are not UTF-8 (invalid_utf8) before any decode, for a tenant file and a
-// `_` platform file alike. The #2266 rejection (pkg/config's
+// `_` platform file alike. The decode's own rejection (pkg/config's
 // parseTenantFileDecode, pinned there) and the scrape backstop stay.
 
 import (
@@ -147,8 +147,7 @@ func TestScrape_NonUTF8TenantInConfig_Skipped(t *testing.T) {
 }
 
 // A `_` platform file's `tenants:` entry never declares a tenant, so a
-// non-UTF-8 key there cannot reach a label. #2266 (blind review, F1) dropped
-// it as an orphan and kept the rest of the file. Since ADR-036 step 6
+// non-UTF-8 key there cannot reach a label. Under ADR-036 step 6
 // the `!!binary` that spells it makes parse-tree refuse the file
 // (tag_not_allowed), and a `_` platform file parse-tree refuses is dropped
 // whole, as for a syntax error (ADR-036 §2): counted with its kind,

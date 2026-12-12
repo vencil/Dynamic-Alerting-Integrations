@@ -103,7 +103,7 @@ func TestCollector_Collect_MaintenanceExpiry(t *testing.T) {
 	_ = eventCount // Just verify no panic
 }
 
-// Collect — expired threshold override emits da_config_event (PREVENT #656).
+// Collect — expired threshold override emits da_config_event.
 // The metric key is encoded into the reason so each (tenant, metric) event is a
 // distinct series; the threshold VALUE itself fail-safes to the default
 // (user_threshold, not compared here).

@@ -5,16 +5,16 @@ package main
 // The defect: Go ends a doc comment at a blank line, so a paragraph that is
 // not separated from the next one gets merged and attaches to the FOLLOWING
 // declaration — while the declaration it actually describes ends up with no
-// doc at all. gofmt, go vet, the compiler and the tests are all blind to it;
-// #1730 shipped 3 such sites and #1738 another 10, one of them printing an
-// uncallable name on the public godoc face.
+// doc at all. gofmt, go vet, the compiler and the tests are all blind to it,
+// and a merged paragraph can print an uncallable name on the public godoc
+// face.
 //
-// Why this is a test and not golangci: `godoclint` (enabled in .golangci.yml
-// by #1743) implements the EXPORTED half — its start-with-name rule fires on
-// whether the declaration HOLDING the comment is exported, so it is blind
-// whenever the swallowing host is unexported, which is what all three #1730
-// sites and nine of the ten #1738 sites looked like. Measured on the pre-fix
-// trees, godoclint reported 1 of those 13. No golangci linter can express
+// Why this is a test and not golangci: `godoclint` (enabled in
+// .golangci.yml) implements the EXPORTED half — its start-with-name rule
+// fires on whether the declaration HOLDING the comment is exported, so it is
+// blind whenever the swallowing host is unexported, the common shape.
+// Measured on trees with 13 such sites, godoclint reported 1 of them. No
+// golangci linter can express
 // "the identifier this paragraph names is a DIFFERENT declaration in this
 // package, and that declaration has no doc of its own" — that needs the
 // package-wide symbol table this walk builds.
@@ -54,12 +54,11 @@ package main
 //     name with a documented sibling.
 //  3. It has no name-history oracle, so a doc naming an identifier that no
 //     longer exists (a rename leftover — a doc for `exitCodeForSummary` still
-//     naming `exitCodeForApply`, fixed by hand in #1738) is indistinguishable
+//     naming `exitCodeForApply`) is indistinguishable
 //     from ordinary prose.
 //
 // Widening any of the three means another walk or another predicate layer, and
 // the point of this file is one cheap derivable check, not full coverage.
-// Tracked in #1736.
 
 import (
 	"fmt"

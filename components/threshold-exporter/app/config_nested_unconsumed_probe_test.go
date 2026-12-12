@@ -1,16 +1,14 @@
 package main
 
-// config_nested_unconsumed_probe_test.go — #2439, revised by ADR-036 step 6:
-// a nested `_` file is judged by parse-tree's verdict.
+// config_nested_unconsumed_probe_test.go — under ADR-036 step 6, a nested
+// `_` file is judged by parse-tree's verdict.
 //
-// The flat plane's nested probe (pkg/config reportUnparseableNestedPlatformFile)
-// used to decode every nested `_*.yaml` into `any`; #2439 narrowed it to the
-// YAML parser for a non-carrier (a `!!null x` the route generator's PyYAML
-// read fine was not a parse failure). Since step 6 the route generator reads
-// every nested `_` file through `da-guard parse-tree`, which refuses such a
-// tag (decode_error) and a repeated key (duplicate_key), and refuses the
-// whole tree on it; the probe asks parse-tree first, so those files are a
-// parse failure again — counted (with the kind), ERROR-logged and in
+// The route generator reads every nested `_` file through
+// `da-guard parse-tree`, which refuses a tag such as `!!null x`
+// (decode_error) and a repeated key (duplicate_key), and refuses the whole
+// tree on it. The flat plane's nested probe (pkg/config
+// reportUnparseableNestedPlatformFile) asks parse-tree first, so such a file
+// is a parse failure — counted (with the kind), ERROR-logged and in
 // LoadDirAt's parseFailed (da-guard exit 3) — like a syntax error. A file
 // parse-tree reads is not one, whatever the file.
 
@@ -138,10 +136,10 @@ func TestNestedDefaults_DimensionsIsWarnedAndIgnored(t *testing.T) {
 	}
 }
 
-// TestNestedPlatformFileProbe_ReadableFileKeepsItsWarnings (#2439 review
-// F2): the two WARNs that read a nested non-carrier's top-level keys fire for
-// a file parse-tree reads. One it refuses (here a `!!null x` beside them) is
-// a parse failure since ADR-036 step 6: ERROR, counted with its kind,
+// TestNestedPlatformFileProbe_ReadableFileKeepsItsWarnings: the two WARNs
+// that read a nested non-carrier's top-level keys fire for a file parse-tree
+// reads. One it refuses (here a `!!null x` beside them) is a parse failure
+// under ADR-036 step 6: ERROR, counted with its kind,
 // and no WARN about content that is not read.
 func TestNestedPlatformFileProbe_ReadableFileKeepsItsWarnings(t *testing.T) {
 	t.Parallel()

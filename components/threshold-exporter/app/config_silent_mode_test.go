@@ -627,7 +627,7 @@ func TestResolveAtWithStats_PerTenantOverLimitMagnitude(t *testing.T) {
 // time T1 and drops back below at time T2 must have magnitude 0 in
 // T2's stats, NOT carry the T1 over-limit value forward. This is the
 // state-coded-gauge contract that motivated the Gauge-over-Counter
-// design decision (#652 issue body).
+// design decision.
 func TestResolveAtWithStats_ClearOnReturnBelowCap(t *testing.T) {
 	t.Parallel()
 
