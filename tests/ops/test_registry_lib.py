@@ -498,8 +498,12 @@ def test_notes_say_why_and_render_nothing_for_a_clean_default():
     cand = {"arming": "operator", "portability": "portable"}
     assert lib.arming_notes_zh(cand) == [
         f"未啟用（{lib.CANDIDATE_LABEL_ZH}）：{lib.CANDIDATE_NOTE_ZH}"]
-    # A registered basis that holds leaves only the promtool binding to do;
-    # one that does not hold says nothing is registered yet (#3979 review).
+    # A registered basis that holds says so; one that does not hold says
+    # nothing is registered yet (#3979 review). Neither promises shipping
+    # once something passes: arming by default is its own decision (#3979).
+    for note in (lib.CANDIDATE_NOTE_ZH, lib.CANDIDATE_BASED_NOTE_ZH):
+        assert note.endswith("是否預設出貨另行決定")
+        assert "通過後" not in note
     basis = {"basis": "consensus", "sources": [
         {"org": "A", "url": "https://a.example/x", "quote": "warn at 10", "value": 10},
         {"org": "B", "url": "https://b.example/y", "quote": "warn at 30", "value": 30}]}

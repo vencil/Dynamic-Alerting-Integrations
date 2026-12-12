@@ -164,8 +164,8 @@ BLOCKER_LABEL_ZH = {
     "value_disputed": "值有爭議",
 }
 CANDIDATE_LABEL_ZH = "可攜，待驗證"
-CANDIDATE_NOTE_ZH = ("這個值可跨部署沿用，但還沒通過出貨驗證"
-                     "（綁定 promtool 測試、登記廠商或共識依據），通過後才出貨")
+CANDIDATE_NOTE_ZH = ("這個值可跨部署沿用，但出貨依據（廠商或共識）還沒登記；"
+                     "是否預設出貨另行決定")
 #: The same, once its vendor or consensus basis is registered and holds. It does
 #: not say what is left: arming a key by default is its own decision, not the
 #: next step after a basis (#3979).

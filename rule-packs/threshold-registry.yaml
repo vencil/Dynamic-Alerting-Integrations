@@ -1230,7 +1230,7 @@ keys:
         value: 0
         tier: warning
       - org: "Grafana Labs"
-        url: https://github.com/grafana/jsonnet-libs/blob/477d478/kafka-observ-lib/alerts.libsonnet#L160-L168
+        url: https://github.com/grafana/jsonnet-libs/blob/477d478/kafka-observ-lib/alerts.libsonnet#L160-L171
         quote: "sum by (%s) (%s) > 0"
         value: 0
         tier: critical

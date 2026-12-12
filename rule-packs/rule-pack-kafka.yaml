@@ -162,8 +162,8 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        # 5m（Grafana Labs、Redpanda 出貨值；#3979）：broker 重啟時它的 partition 會在停機時間再加約 25 秒內全數複製不足
-        # （3 broker 實測下限），所以單一 broker 停機約 4.5 分鐘以內不響。滾動重啟要等數值回到 0 再換下一台，
+        # 5m（Grafana Labs、Redpanda 出貨值；#3979）：broker 重啟時它的 partition 全數複製不足，持續時間約為
+        # 停機時間再加 25 秒（3 broker 實測），所以單一 broker 停機約 4.5 分鐘以內不響。滾動重啟要等數值回到 0 再換下一台，
         # 否則租戶層加總不歸零、for: 跨 broker 累計。重啟不誤響所需的長度依部署而定，沒有單一值。
         for: 5m
         labels:
@@ -192,8 +192,8 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        # 5m（Grafana Labs、Redpanda 出貨值；#3979）：broker 重啟時它的 partition 會在停機時間再加約 25 秒內全數複製不足
-        # （3 broker 實測下限），所以單一 broker 停機約 4.5 分鐘以內不響。滾動重啟要等數值回到 0 再換下一台，
+        # 5m（Grafana Labs、Redpanda 出貨值；#3979）：broker 重啟時它的 partition 全數複製不足，持續時間約為
+        # 停機時間再加 25 秒（3 broker 實測），所以單一 broker 停機約 4.5 分鐘以內不響。滾動重啟要等數值回到 0 再換下一台，
         # 否則租戶層加總不歸零、for: 跨 broker 累計。重啟不誤響所需的長度依部署而定，沒有單一值。
         for: 5m
         labels:
