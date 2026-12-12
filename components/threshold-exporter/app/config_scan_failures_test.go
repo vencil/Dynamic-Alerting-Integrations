@@ -195,12 +195,12 @@ func TestTickOnce_FlatMode_DuplicateTenant_CountsScanFailure(t *testing.T) {
 	}
 }
 
-// The CodeRabbit shape on #2581: flat mode with -scan-debounce longer than
-// -reload-interval. When flat detectChange ignored the Conflict, every tick
-// saw the tree "changed" and re-armed the debounce timer before it could
-// fire, so the reload whose scan would have counted the duplicate never ran
-// and the counter sat at 0 for as long as the duplicate stayed. The ticks
-// here advance a fake clock by the interval, exactly as WatchLoop does.
+// Flat mode with -scan-debounce longer than -reload-interval: the duplicate
+// must still be counted. If flat detectChange ignored the Conflict, every
+// tick would see the tree "changed" and re-arm the debounce timer before it
+// could fire, so the reload whose scan counts the duplicate would never run
+// and the counter would sit at 0 for as long as the duplicate stayed. The
+// ticks here advance a fake clock by the interval, exactly as WatchLoop does.
 func TestTickOnce_FlatMode_DuplicateTenant_DebounceLongerThanInterval(t *testing.T) {
 	t.Parallel()
 	const (

@@ -126,7 +126,7 @@ tenants:
 		t.Errorf("expected db-b mysql_threads_running=60, got %s", cfg.Tenants["db-b"]["mysql_threads_running"].Default)
 	}
 
-	// db-a: 3 metrics, db-b: 3 metrics = 6; #1231 adds one legacy
+	// db-a: 3 metrics, db-b: 3 metrics = 6; plus one legacy
 	// metric="cpu" twin per tenant for the mysql_threads_running alias
 	// window (retired spelling: mysql_threads_running) = 8.
 	// Plus, per tenant, a default row for each built-in key the
@@ -299,15 +299,12 @@ tenants:
   db-a:
     mysql_connections: "70"
 `)
-	// ⛔ THE HIDDEN FILE DECLARES A TENANT, and that is the fix to this test
-	// rather than a decoration. It used to carry only `defaults: 999`, and the
-	// `!= 80` assertion below could not fail: the merge is last-writer-wins
-	// over sorted keys and `.hidden.yaml` (0x2E) sorts BEFORE `_defaults.yaml`
-	// (0x5F), so the root's 80 overwrote the 999 whether or not dot-files were
-	// skipped. Measured: with the dot-file skip deleted from the scanner, this
-	// test still PASSED — only `TestScanDirFileHashes_SkipsHiddenAndSubdirs`
-	// went red. A tenant is detectable regardless of merge order. (#1569
-	// blind review.)
+	// ⛔ THE HIDDEN FILE DECLARES A TENANT, and that is what lets this test
+	// fail rather than a decoration. With only `defaults: 999` the `!= 80`
+	// assertion below cannot fail: the merge is last-writer-wins over sorted
+	// keys and `.hidden.yaml` (0x2E) sorts BEFORE `_defaults.yaml` (0x5F), so
+	// the root's 80 overwrites the 999 whether or not dot-files are skipped.
+	// A tenant is detectable regardless of merge order.
 	writeTestFile(t, dir, ".hidden.yaml", `
 defaults:
   mysql_connections: 999
@@ -346,10 +343,9 @@ tenants:
 	if cfg.Defaults["mysql_connections"] != 80 {
 		t.Errorf("expected 80 (hidden file ignored), got %.0f", cfg.Defaults["mysql_connections"])
 	}
-	// ⛔ CONTRACT CHANGED BY #1521: a tenant in a subdirectory now reaches the
-	// merged config. It always resolved through `ResolveAt` / `/effective`;
-	// what it never reached was `GetConfig()`, and therefore the collector —
-	// so its alerts could not fire.
+	// ⛔ A tenant in a subdirectory reaches the merged config, not only
+	// `ResolveAt` / `/effective`: `GetConfig()` is what the collector reads,
+	// so a tenant missing there has alerts that cannot fire.
 	if _, ok := cfg.Tenants["db-c"]; !ok {
 		t.Errorf("subdirectory tenant db-c missing from the merged config; "+
 			"got %d tenant(s)", len(cfg.Tenants))

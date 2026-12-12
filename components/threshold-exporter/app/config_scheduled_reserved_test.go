@@ -67,8 +67,8 @@ func TestLoad_SingleFile_WarnsScheduledReserved(t *testing.T) {
 // tenant file, worded by what the overlay does with the value (the verdict
 // applySubtreeDefaults acts on): a subtree hands no reserved key
 // down, so every such entry is "not applied at all" — a windowed `_state_`
-// key whose default is `disable` among them (until #3341 that one was used
-// as its `default` alone).
+// key whose default is `disable` among them (it is not used as its
+// `default` alone either).
 func TestLoad_DirMode_WarnsSubtreeScheduledReserved(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

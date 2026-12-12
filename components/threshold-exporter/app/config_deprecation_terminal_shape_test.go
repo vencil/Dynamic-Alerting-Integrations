@@ -2,11 +2,11 @@ package main
 
 // Where the exporter's own loader meets `deprecate_rule --execute`.
 //
-// A string under a root `defaults:` does not disable one metric. Before #3250
-// it failed the decode and `parsePartialConfig` dropped the WHOLE carrier,
-// `state_filters:` and all; since, the value is refused alone (readRootDefaults:
-// no default row for the key, da-guard's root_default_refused error) and the
-// rest of the carrier loads. Either way it is not the tool's output: the tool
+// A string under a root `defaults:` does not disable one metric. The value is
+// refused alone (readRootDefaults: no default row for the key, da-guard's
+// root_default_refused error) and the rest of the carrier loads, not the
+// WHOLE carrier dropped with `state_filters:` and all. It is not the tool's
+// output either: the tool
 // deletes keys, and two fixtures under
 // tests/golden/fixtures link the two sides byte for byte:
 //
@@ -25,10 +25,10 @@ package main
 //     must reach the same verdict from the same bytes. A verdict in that file
 //     changes only when this test proves it.
 //
-// ⚠️ The `disable-sentinel` arm of each terminal-shape test is a CONTROL. Since
-// #3250 it loads with `cpu_usage` refused: the same series as the delete-key
+// ⚠️ The `disable-sentinel` arm of each terminal-shape test is a CONTROL. It
+// loads with `cpu_usage` refused: the same series as the delete-key
 // arm, the deprecated key still written and reported. If `cpu_usage` ever
-// resolves to a row, or the carrier is dropped again, the root `defaults:`
+// resolves to a row, or the whole carrier is dropped, the root `defaults:`
 // reading moved — ADR-017's defaults/tenants type boundary, not this test, is
 // the thing to revisit.
 

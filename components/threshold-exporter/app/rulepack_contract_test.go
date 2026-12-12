@@ -2,14 +2,15 @@ package main
 
 // rulepack_contract_test.go — exporter↔rule-pack metric-label contract.
 //
-// Root cause of #731: rule-pack threshold-normalization recording rules queried
-// `user_threshold{metric="<full conf.d key>"}` while the exporter actually emits
-// `user_threshold{component=<prefix>, metric=<stripped>}` (collector.go +
-// config.ParseMetricKey split on the first "_"). The two never matched → the
-// `tenant:alert_threshold:<key>` recording rule was an empty set → alerts never
-// fired (fail-silent). promtool fixtures hid it because they hand-wrote the
-// `user_threshold` shape to match the (broken) query rather than the real
-// exporter output — an echo chamber.
+// The failure this guards: a rule-pack threshold-normalization recording rule
+// that queries `user_threshold{metric="<full conf.d key>"}` while the exporter
+// actually emits `user_threshold{component=<prefix>, metric=<stripped>}`
+// (collector.go + config.ParseMetricKey split on the first "_"). The two never
+// match → the `tenant:alert_threshold:<key>` recording rule is an empty set →
+// alerts never fire (fail-silent): the empty-set failure class. promtool
+// fixtures cannot catch it when they hand-write the `user_threshold` shape to
+// match the (broken) query rather than the real exporter output — an echo
+// chamber.
 //
 // This test is the anti-echo-chamber backstop. It walks EVERY `user_threshold`
 // vector selector in EVERY rule pack via the real Prometheus PromQL AST parser
@@ -49,7 +50,7 @@ var thresholdRecordRe = regexp.MustCompile(`^tenant(?:_version)?:alert_threshold
 
 // alertThresholdRefRe matches a reference to a threshold-normalization record
 // ANYWHERE inside an expr (unanchored, no severity/label suffix) — used by the
-// #734 orphan check to find which records are consumed by an alert or a
+// orphan check to find which records are consumed by an alert or a
 // downstream recording rule. The base name only (label selectors like
 // `{severity="warning"}` are stripped by stopping at a non-identifier char).
 var alertThresholdRefRe = regexp.MustCompile(`tenant(?:_version)?:alert_threshold:[A-Za-z0-9_]+`)
@@ -69,7 +70,7 @@ var versionAwareAllowlist = map[string]bool{
 // severity} (+ ADR-024 version, + dimensional custom labels which the
 // threshold-normalization rules do not query). ANY other narrowing matcher
 // (e.g. a stray `instance="x"`) selects an empty set in prod — the exact
-// silent-alert failure class of #731 — yet would otherwise pass the
+// silent-alert empty-set failure class — yet would otherwise pass the
 // component/metric check. So reject unknown matchers outright (review-gate:
 // adding a genuinely-needed dimensional label here is a deliberate edit).
 var permittedThresholdLabels = map[string]bool{
@@ -82,7 +83,7 @@ var permittedThresholdLabels = map[string]bool{
 }
 
 // customAlertPermittedLabels are the extra labels the exporter emits ONLY for
-// custom-alert user_threshold series (ADR-024 能力 B, #741 S3a). They are
+// custom-alert user_threshold series (ADR-024 能力 B). They are
 // permitted as selector matchers ONLY when the selector also pins
 // component="custom" (see assertComponentMetric) — the global closed set above
 // stays intact for platform packs. recipe_id disambiguates shapes sharing a
@@ -208,14 +209,14 @@ func assertComponentMetric(t *testing.T, where string, vs *promqlparser.VectorSe
 		t.Errorf("%s: user_threshold selector is missing a `component` matcher (the #731 bug shape): %s", where, vs.String())
 		ok = false
 	}
-	// Custom Alerts (#741 S7/S8): the SINGLE global `CustomRecipeSilent` sentinel
+	// Custom Alerts: the SINGLE global `CustomRecipeSilent` sentinel
 	// selects `user_threshold{component="custom", mode="silent"}` to drive an
 	// inhibit — it INTENTIONALLY spans every silent recipe's metric, so a `metric`
 	// matcher would be wrong. Exempt ONLY that exact shape (custom + EXACT
 	// mode="silent", no metric) from the metric requirement. Every other selector —
 	// all custom threshold-records (which carry metric), and any non-silent or
 	// regex-mode custom selector — still requires it, so platform packs and the
-	// #731 empty-set guard are unaffected.
+	// empty-set guard are unaffected.
 	sentinelShape := component == "custom" && hasSilentMode && !hasMetric
 	// Replica-disagreement audit: CustomAlertReplicasDisagree counts the
 	// distinct (name, mode) every replica serves for each (tenant, recipe_id,
@@ -229,14 +230,14 @@ func assertComponentMetric(t *testing.T, where string, vs *promqlparser.VectorSe
 		t.Errorf("%s: user_threshold selector is missing a `metric` matcher: %s", where, vs.String())
 		ok = false
 	}
-	// Closed-label guard (review M2): an UNEXPECTED narrowing matcher selects an
-	// empty set in prod — the same silent-alert failure class as #731 — but would
-	// otherwise sail past the component/metric check. Reject any matcher outside
-	// the permitted set.
+	// Closed-label guard: an UNEXPECTED narrowing matcher selects an
+	// empty set in prod — the same silent-alert empty-set failure class — but
+	// would otherwise sail past the component/metric check. Reject any matcher
+	// outside the permitted set.
 	//
-	// Custom Alerts (#741 S3a) surgically widen this ONLY for component="custom":
+	// Custom Alerts surgically widen this ONLY for component="custom":
 	// the exporter DOES emit recipe_id/name/mode on those user_threshold series
-	// (pkg/config/custom_alert.go), so they are not the #731 empty-set class. The
+	// (pkg/config/custom_alert.go), so they are not the empty-set class. The
 	// global permittedThresholdLabels set is unchanged, so platform packs still
 	// cannot introduce these labels.
 	for _, m := range vs.LabelMatchers {
@@ -315,7 +316,7 @@ func TestRulePackExporterContract(t *testing.T) {
 					component, metric, ok := assertComponentMetric(t, where, vs, r.Alert != "" && r.Labels["alert_source"] == "platform")
 					// If this selector lives in a threshold-normalization recording
 					// rule, its (component, metric) must equal the exporter's real
-					// split of the record's conf.d key — the load-bearing #731 check.
+					// split of the record's conf.d key — the load-bearing check.
 					if m := thresholdRecordRe.FindStringSubmatch(r.Record); m != nil {
 						thresholdSelectorCount++
 						if !ok {
@@ -359,7 +360,8 @@ func TestRulePackExporterContract(t *testing.T) {
 	}
 
 	// Anti-echo-chamber: a green run over an empty/under-discovered set is the
-	// exact failure mode #731 is about. Fail loudly if discovery undershoots.
+	// exact failure mode this test is about. Fail loudly if discovery
+	// undershoots.
 	if packCount < minRulePacks {
 		t.Fatalf("discovered only %d rule packs (< %d expected) — contract scan undershot; "+
 			"a green run over too few packs is itself a new echo chamber", packCount, minRulePacks)
@@ -395,13 +397,13 @@ type promtoolTestDoc struct {
 // scraped user_threshold series, so a fixture modelling the stored
 // series may carry them — a replica-dedup test needs two series that
 // differ ONLY in pod/instance. Permitted on fixture input_series ONLY, and only
-// as exact matchers: a rule selector narrowing on them is still the #731
+// as exact matchers: a rule selector narrowing on them is still the
 // empty-set class, so permittedThresholdLabels / customAlertPermittedLabels
 // (which also gate rule expressions) deliberately stay without them.
 //
 // `da_cluster` is of the same kind: the exporter never emits it, the Prometheus
 // that hands the series on stamps it (its external label, ADR-006), so a
-// fixture of what a central Prometheus sees carries it (#4097: a threshold
+// fixture of what a central Prometheus sees carries it (a threshold
 // series federated from two edges must still gate a sentinel once).
 var fixtureScrapeTargetLabels = map[string]bool{
 	"pod":        true,
@@ -428,7 +430,8 @@ func withoutScrapeTargetLabels(vs *promqlparser.VectorSelector) *promqlparser.Ve
 // TestRulePackFixturesCarryComponent asserts every `user_threshold{...}` series
 // in the promtool fixtures carries a `component` (and `metric`) exact matcher.
 // This locks the fixtures to the real exporter output shape so they can never
-// silently regress to the component-less form that masked #731.
+// silently regress to the component-less form that masks the empty-set
+// failure.
 func TestRulePackFixturesCarryComponent(t *testing.T) {
 	root := findRepoRoot(t)
 	fixtures, err := filepath.Glob(filepath.Join(root, "tests", "rulepacks", "*_test.yaml"))
@@ -471,17 +474,17 @@ func TestRulePackFixturesCarryComponent(t *testing.T) {
 
 // minThresholdRecords is an anti-undershoot floor: if discovery finds fewer
 // threshold-normalization records than this, the orphan check below is scanning
-// an empty/under-discovered set (a green-over-nothing — the same #731 failure
-// shape). 63 across 13 packs today; floor a bit lower to allow churn.
+// an empty/under-discovered set (a green-over-nothing — the same empty-set
+// failure shape). 63 across 13 packs today; floor a bit lower to allow churn.
 const minThresholdRecords = 50
 
-// TestThresholdRecordsAreConsumed closes the #734 (M3) gap.
+// TestThresholdRecordsAreConsumed: every threshold record is consumed.
 //
 // TestRulePackExporterContract proves a threshold record's selector is
 // SELF-CONSISTENT with its own name — but a record whose name is a typo (e.g.
 // `tenant:alert_threshold:rediss_memory_used_bytes`, "rediss") is self-consistent
 // and passes, while no tenant ever writes `rediss_*`, so the recording rule is a
-// silent empty set (the #731 symptom from a different cause).
+// silent empty set (the empty-set symptom from a different cause).
 //
 // The load-bearing invariant that catches a typo'd record name: every
 // `tenant[_version]:alert_threshold:<K>` recording rule must be CONSUMED by at

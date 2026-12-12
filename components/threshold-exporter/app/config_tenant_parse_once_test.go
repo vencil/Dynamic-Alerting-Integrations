@@ -80,7 +80,7 @@ func assertHashesMatchPerTenantParse(t *testing.T, mgr *ConfigManager) int {
 	profiles := mgr.hierarchy.profiles
 	mgr.mu.RUnlock()
 
-	withhold := builtinWithheldOn(t, mgr.path) // #3832
+	withhold := builtinWithheldOn(t, mgr.path)
 	oracle := NewConfigManager(mgr.path)
 	oracleMetrics, _ := freshMetrics(t)
 	oracleLog, _ := newTestLogger()
