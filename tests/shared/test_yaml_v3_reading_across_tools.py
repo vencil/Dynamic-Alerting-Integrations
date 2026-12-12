@@ -183,6 +183,9 @@ _GO_KEYS = (_GO + "; Python reads only key names / truthiness from parse-tree, n
 #: are in tests/shared/test_writers_confirm_parse_tree.py.
 _GO_WRITER = (_GO + "; a conf.d writer confirmed by parse-tree before it writes — "
               "tests/shared/test_writers_confirm_parse_tree.py")
+#: A part of `ops/init_project.py` (split into `_init_*` siblings): no CLI of
+#: its own, so nothing to probe apart from init, which is `_GO_WRITER`.
+_INIT_PART = "a part of ops/init_project.py, no CLI of its own: " + _GO_WRITER
 #: The tools that change an EXISTING conf.d file through `da-guard write`
 #: (ADR-036 §7 step 10, #3206): Go writes the text, so what is left to probe
 #: is their reading, which is parse-tree's (same rows).
@@ -290,6 +293,22 @@ _NOT_PROBED: dict[str, str] = {
     "ops/drift_detect.py": _NAMES, "ops/explain_keys.py": _GO,
     "ops/gitops_check.py": _GO_KEYS,
     "ops/init_project.py": _GO_WRITER, "ops/migrate_rule.py": _GO_WRITER,
+    # init_project.py split by concern: each part that names conf.d is that
+    # one tool's code, run (and judged) only as `da-tools init`.
+    "ops/_init_ci_common.py": _INIT_PART,
+    "ops/_init_ci_github.py": _INIT_PART,
+    "ops/_init_ci_gitlab.py": _INIT_PART,
+    "ops/_init_confd_content.py": _INIT_PART,
+    "ops/_init_confd_tree.py": _INIT_PART,
+    "ops/_init_deploy.py": _INIT_PART,
+    "ops/_init_dry_run.py": _INIT_PART,
+    "ops/_init_generate.py": _INIT_PART,
+    "ops/_init_layout.py": _INIT_PART,
+    "ops/_init_ownership.py": _INIT_PART,
+    "ops/_init_plan.py": _INIT_PART,
+    "ops/_init_precommit.py": _INIT_PART,
+    "ops/_init_prompts.py": _INIT_PART,
+    "ops/_init_summary.py": _INIT_PART,
     "ops/migrate_to_operator.py": _GO_KEYS,
     "ops/migrate_credentials.py": (_GO + "; receivers as files write them, through the route "
                                    "generator's own reader (_grar_parse.raw_receivers, "
