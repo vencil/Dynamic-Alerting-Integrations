@@ -940,12 +940,58 @@ func checkUTF8(cfg *config.ThresholdConfig) error {
 // exported or not, is walked as JSON promotes it: its fields at the
 // embedding struct's path (tenantSubset is one).
 func checkOutputUTF8(path string, v reflect.Value) error {
+	if !holdsInvalidUTF8(v) {
+		return nil
+	}
+	return checkOutputUTF8Walk(path, v)
+}
+
+// holdsInvalidUTF8 reports whether a string checkOutputUTF8Walk visits is
+// not valid UTF-8: the same walk, with no path built and no key sorted, so
+// the common document — every string valid — costs one pass. Only when it
+// finds one does checkOutputUTF8Walk run, to name the first in its order.
+func holdsInvalidUTF8(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		return !v.IsNil() && holdsInvalidUTF8(v.Elem())
+	case reflect.String:
+		return !utf8.ValidString(v.String())
+	case reflect.Struct:
+		t := v.Type()
+		for i := 0; i < v.NumField(); i++ {
+			f := t.Field(i)
+			if (f.Anonymous && f.Type.Kind() == reflect.Struct) || f.IsExported() {
+				if holdsInvalidUTF8(v.Field(i)) {
+					return true
+				}
+			}
+		}
+	case reflect.Map:
+		it := v.MapRange()
+		for it.Next() {
+			if holdsInvalidUTF8(it.Key()) || holdsInvalidUTF8(it.Value()) {
+				return true
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			if holdsInvalidUTF8(v.Index(i)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// checkOutputUTF8Walk is checkOutputUTF8's naming walk: map keys in sorted
+// order, the path of the first string that is not valid UTF-8.
+func checkOutputUTF8Walk(path string, v reflect.Value) error {
 	switch v.Kind() {
 	case reflect.Interface, reflect.Pointer:
 		if v.IsNil() {
 			return nil
 		}
-		return checkOutputUTF8(path, v.Elem())
+		return checkOutputUTF8Walk(path, v.Elem())
 	case reflect.String:
 		if !utf8.ValidString(v.String()) {
 			return fmt.Errorf("%s: %q is not valid UTF-8; JSON cannot carry it", path, v.String())
@@ -954,7 +1000,7 @@ func checkOutputUTF8(path string, v reflect.Value) error {
 		t := v.Type()
 		for i := 0; i < v.NumField(); i++ {
 			if f := t.Field(i); f.Anonymous && f.Type.Kind() == reflect.Struct {
-				if err := checkOutputUTF8(path, v.Field(i)); err != nil {
+				if err := checkOutputUTF8Walk(path, v.Field(i)); err != nil {
 					return err
 				}
 				continue
@@ -966,7 +1012,7 @@ func checkOutputUTF8(path string, v reflect.Value) error {
 			if tag := strings.Split(t.Field(i).Tag.Get("json"), ",")[0]; tag != "" {
 				name = tag
 			}
-			if err := checkOutputUTF8(joinPath(path, name), v.Field(i)); err != nil {
+			if err := checkOutputUTF8Walk(joinPath(path, name), v.Field(i)); err != nil {
 				return err
 			}
 		}
@@ -975,16 +1021,16 @@ func checkOutputUTF8(path string, v reflect.Value) error {
 		sort.Slice(keys, func(i, j int) bool { return fmt.Sprint(keys[i]) < fmt.Sprint(keys[j]) })
 		for _, k := range keys {
 			kp := fmt.Sprintf("%s[%q]", path, fmt.Sprint(k.Interface()))
-			if err := checkOutputUTF8(kp+" (key)", k); err != nil {
+			if err := checkOutputUTF8Walk(kp+" (key)", k); err != nil {
 				return err
 			}
-			if err := checkOutputUTF8(kp, v.MapIndex(k)); err != nil {
+			if err := checkOutputUTF8Walk(kp, v.MapIndex(k)); err != nil {
 				return err
 			}
 		}
 	case reflect.Slice, reflect.Array:
 		for i := 0; i < v.Len(); i++ {
-			if err := checkOutputUTF8(fmt.Sprintf("%s[%d]", path, i), v.Index(i)); err != nil {
+			if err := checkOutputUTF8Walk(fmt.Sprintf("%s[%d]", path, i), v.Index(i)); err != nil {
 				return err
 			}
 		}
