@@ -198,7 +198,7 @@ func TestRootDisable_OnlyTheWordDisableOfABuiltinKeyIsAnOptOut(t *testing.T) {
 		"false":    {"container_memory: false", "container_memory", "write `container_memory: disable`", true},
 		"off":      {"container_memory: \"off\"", "container_memory", "write `container_memory: disable`", true},
 		"disabled": {"container_memory: disabled", "container_memory", "write `container_memory: disable`", true},
-		// #4163: every registry key is in the layer; a key outside it has
+		// Every registry key is in the layer; a key outside it has
 		// nothing to switch off.
 		"disable of a key outside the layer": {"my_own_threshold: disable", "my_own_threshold", "is not one", false},
 	} {
@@ -351,7 +351,7 @@ func TestRootDisable_ATenantValueThatDoesNotApplyLeavesTheFamilyToIt(t *testing.
 	}
 }
 
-// #4173: a root `_critical` beside a root disable of its base is that
+// A root `_critical` beside a root disable of its base is that
 // family's critical default, so the disable switches it off with the family:
 // no tenant is served it, and the error names the line as serving none.
 // (Before #4173 the root `_critical` was a warning row of its own, served.)

@@ -1,6 +1,6 @@
 package config
 
-// #2830: MetadataResolver (the tenant-api metadata readers) reads a tenant's `_metadata` as /metrics does. The oracle is
+// MetadataResolver (the tenant-api metadata readers) reads a tenant's `_metadata` as /metrics does. The oracle is
 // LoadDirAt + ResolveMetadata over the same tree; every tree also states the
 // expected value, so a tree where both sides read nothing cannot pass by
 // agreeing on empty.
@@ -33,7 +33,7 @@ func tenantMetadataTrees() []struct {
 			want: ResolvedMetadata{Environment: "production", Domain: "finance", Owner: "team-p"},
 		},
 		{
-			// #3638: a string is no mapping, whatever its text reads like.
+			// A string is no mapping, whatever its text reads like.
 			name: "string form is not read",
 			files: map[string]string{
 				"tx.yaml": "tenants:\n  tx:\n    _metadata: \"environment: production\\ndomain: finance\\nowner: team-s\\n\"\n",
@@ -89,7 +89,7 @@ func tenantMetadataTrees() []struct {
 			want: ResolvedMetadata{},
 		},
 		{
-			// #3638: a string layer is no mapping, so it replaces the platform
+			// A string layer is no mapping, so it replaces the platform
 			// mapping whole (the non-mapping rule) — and is not read itself.
 			name: "string form over a platform mapping replaces it and is not read",
 			files: map[string]string{
@@ -132,7 +132,7 @@ func tenantMetadataTrees() []struct {
 			want: ResolvedMetadata{Owner: "team-b"},
 		},
 		{
-			// #4097: `db_type` is removed — no field decodes it, whatever
+			// `db_type` is removed — no field decodes it, whatever
 			// its shape, and the fields beside it are read as before (the
 			// key verdict refuses the tree; this reader serves what is left).
 			name: "the removed db_type is not read, the fields beside it are",

@@ -6,7 +6,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// A threshold's value has one reading (#3250, #3361): the text the file
+// A threshold's value has one reading: the text the file
 // wrote — what the flat plane's typed decode keeps (ScheduledValue holds a
 // scalar's text; a schedule's `default:` and each window's `value:` too) —
 // through thresholdTextNumber. The exporter reads every layer that way:
@@ -31,7 +31,7 @@ import (
 // thresholdLeaf is a threshold leaf's value in the generic tree, given its
 // generic decode g and the text the file wrote: g when g is a string (the
 // text itself) or a number equal to the text's reading, else the text. A
-// null stays null (#2518: no write).
+// null stays null (no write).
 func thresholdLeaf(g any, text string) any {
 	switch g.(type) {
 	case nil, string:
@@ -86,7 +86,7 @@ func withThresholdLeaves(block map[string]any, n *yaml.Node) {
 	}
 	eachPair(n, func(k string, node *yaml.Node) {
 		if k == customAlertsKey {
-			// #3370: a reserved key, but its elements' `threshold:` is a
+			// A reserved key, but its elements' `threshold:` is a
 			// threshold the exporter reads as written.
 			if vn := resolveAlias(node); vn.Kind == yaml.SequenceNode {
 				CustomAlertThresholdTexts(block[k], vn)
@@ -279,10 +279,10 @@ func withTenantThresholdLeaves(block map[string]any, n *yaml.Node) {
 
 // CustomAlertThresholdTexts rewrites, in place, the `threshold:` of each
 // element of raw — a `_custom_alerts` list as yaml.v3's generic decode typed
-// it — to thresholdLeaf of the text seq, the list's node, wrote for it
-// (#3370). The list is re-serialized and re-read into CustomAlertSpec, so a
+// it — to thresholdLeaf of the text seq, the list's node, wrote for it.
+// The list is re-serialized and re-read into CustomAlertSpec, so a
 // bare `0x1F` would otherwise reach parseThresholdNumber as "31" and `017`
-// as "15": the one reading every other threshold leaf takes (#3250) reads
+// as "15": the one reading every other threshold leaf takes reads
 // the text — 0x1F refused, 017 as 17. Only a leaf YAML misstates changes.
 //
 // ⛔ Every reader of a `_custom_alerts` list decoded generically takes it:

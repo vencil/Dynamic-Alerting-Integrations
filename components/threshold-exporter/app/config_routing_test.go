@@ -1,16 +1,15 @@
 package main
 
 // Profile + Routing tests — _routing_profiles resolution, receiver type
-// validation, matcher dedup, RoutingMap YAML round-trip, ProfileRef
-// fallback chain (tenant override → profile → defaults). Split out of
-// config_test.go in PR-2; shared helpers live in config_test.go.
+// validation, matcher dedup, routing-map YAML round-trip, profile-ref
+// fallback chain (tenant override → profile → defaults). Shared helpers live in config_test.go.
 
 import (
 	"testing"
 	"time"
 )
 
-// region ProfilesAndRouting — profile resolution, routing configuration, and profile merging
+// region Profiles and routing — profile resolution, routing configuration, and profile merging
 
 func TestValidateTenantKeys_MetadataReservedKey(t *testing.T) {
 	t.Parallel()
@@ -30,7 +29,7 @@ func TestValidateTenantKeys_MetadataReservedKey(t *testing.T) {
 }
 
 // ============================================================
-// Profile Tests (v1.12.0)
+// Profile Tests
 // ============================================================
 
 func TestResolve_ProfileBasic(t *testing.T) {
@@ -94,7 +93,7 @@ func TestResolve_ProfileFallbackToDefaults(t *testing.T) {
 	}
 	cfg.ApplyProfiles()
 	result := cfg.ResolveAt(fixedNow)
-	// #1231: mysql_threads_running dual-emits a legacy metric="cpu" twin
+	// mysql_threads_running dual-emits a legacy metric="cpu" twin
 	// during the alias transition window → 3 rows.
 	if len(result) != 3 {
 		t.Fatalf("expected 3 resolved thresholds, got %d", len(result))
@@ -181,7 +180,7 @@ func TestResolve_ProfileWithSilentMode(t *testing.T) {
 	}
 }
 
-// #2914: a threshold profile's `_routing` and `_severity_dedup` are not
+// A threshold profile's `_routing` and `_severity_dedup` are not
 // filled in — the route generator never reads them from a profile, so
 // applying them made the exporter's answer differ from the routes and
 // inhibit rules Alertmanager gets. Its `_metadata` and thresholds still are.
@@ -369,7 +368,7 @@ profiles:
 		t.Error("profiles in tenant file should be ignored")
 	}
 
-	// The built-in layer's rows (#3832) are not this test's.
+	// The built-in layer's rows are not this test's.
 	result := dropBuiltinRows(cfg.ResolveAt(fixedNow))
 	if len(result) != 1 || result[0].Value != 85 {
 		t.Errorf("expected profile value 85, got %v", result)
@@ -408,14 +407,14 @@ tenants:
 		t.Fatalf("Load() failed: %v", err)
 	}
 	cfg := mgr.GetConfig()
-	// The built-in layer's rows (#3832) are not this test's — and the loop
+	// The built-in layer's rows are not this test's — and the loop
 	// below matches the metric label alone, which `pg_connections` and
 	// `container_cpu` share.
 	result := dropBuiltinRows(cfg.ResolveAt(fixedNow))
 
 	// db-a: connections=95 (tenant override), threads_running=75 (profile)
 	// db-b: connections=85 (profile), threads_running=75 (profile)
-	// #1231: each tenant's mysql_threads_running profile value dual-emits a
+	// Each tenant's mysql_threads_running profile value dual-emits a
 	// legacy metric="cpu" twin → 4 + 2 = 6 rows.
 	if len(result) != 6 {
 		t.Fatalf("expected 6 resolved thresholds, got %d", len(result))

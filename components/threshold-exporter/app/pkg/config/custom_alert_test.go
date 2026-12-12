@@ -65,7 +65,7 @@ func findRecipeIDVectors(t *testing.T) string {
 }
 
 // TestRecipeID_GoldenVectors pins the slug to the golden vectors. The served
-// row and the compiled rules take it from one function (#3229), so a change
+// row and the compiled rules take it from one function, so a change
 // here renames every deployed rule and series: deliberate, never incidental.
 func TestRecipeID_GoldenVectors(t *testing.T) {
 	// JSON is a YAML subset → yaml.Unmarshal reads the file straight into specs
@@ -118,7 +118,7 @@ func TestRecipeID_SelectorOrderIndependent(t *testing.T) {
 
 // customAlertsConfig builds a ThresholdConfig whose tenant carries a
 // _custom_alerts list — exercising the parse.go SequenceNode passthrough
-// (list → ScheduledValue.Default YAML string) + ResolveCustomAlerts.
+// (list → ScheduledValue.Default YAML string) + customAlertSpecsOf.
 func customAlertsConfig(t *testing.T, tenant, listYAML string) *ThresholdConfig {
 	t.Helper()
 	doc := fmt.Sprintf("tenants:\n  %s:\n    _custom_alerts:\n%s", tenant, listYAML)
@@ -217,8 +217,8 @@ func TestCustomAlert_ValidationNegatives(t *testing.T) {
 		"forecast no horizon":       "      - {recipe: forecast, name: x, metric: m, op: \"<\", threshold: \"0.5:warning\"}\n",
 		"forecast bad horizon":      "      - {recipe: forecast, name: x, metric: m, op: \"<\", horizon: 3h, threshold: \"0.5:warning\"}\n",
 		"forecast ratio floor >=1":  "      - {recipe: forecast, name: x, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"1.5:warning\"}\n",
-		// W1 band guard: a ratio floor in [band, 1) was allowed by the old (0,1) check
-		// but is silently neutered by the compiler's `custom:fcbase < band` gate → now rejected.
+		// Band guard: a ratio floor in [band, 1) would be silently neutered by the
+		// compiler's `custom:fcbase < band` gate, so it is rejected.
 		"forecast ratio floor >= band": "      - {recipe: forecast, name: x, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"0.6:warning\"}\n",
 		"forecast ratio floor == band": "      - {recipe: forecast, name: x, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"0.5:warning\"}\n",
 	}
@@ -235,7 +235,7 @@ func TestCustomAlert_ValidationNegatives(t *testing.T) {
 
 func TestCustomAlert_ForecastRatioBelowBandResolves(t *testing.T) {
 	// A ratio-mode forecast floor below the current-state band resolves cleanly —
-	// guards the W1 band guard against over-rejecting valid low disk-fill thresholds.
+	// guards the band guard against over-rejecting valid low disk-fill thresholds.
 	listYAML := "      - {recipe: forecast, name: disk, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"0.15:warning\"}\n"
 	cfg := customAlertsConfig(t, "t1", listYAML)
 	got, _, errs := resolveTenantCustomAlerts("t1", cfg.Tenants["t1"])
@@ -345,7 +345,7 @@ func TestValidateTenantCustomAlerts(t *testing.T) {
 	}
 }
 
-// #3042: the per-tenant cap is judged on CustomAlertRowCount in CI (da-guard
+// The per-tenant cap is judged on CustomAlertRowCount in CI (da-guard
 // custom_alert_over_cap, which validate-config's guard_errors reports) and on
 // ValidateTenantCustomAlerts' own count at tenant-api's write. Both count one
 // per user_threshold row; they part only on a duplicate, which the exporter
@@ -446,8 +446,8 @@ func TestValidationContract_GoldenVectors(t *testing.T) {
 
 // TestSloBurnRate_FanOut pins the recipe's fixed severity fan-out: ONE
 // declaration resolves to TWO user_threshold rows sharing one recipe_id —
-// critical carries the fast-burn threshold (fastM × budget), warning the
-// slow-burn one (slowM × budget) — for both slo_period variants.
+// critical carries the fast-burn threshold (M_fast × budget), warning the
+// slow-burn one (M_slow × budget) — for both slo_period variants.
 func TestSloBurnRate_FanOut(t *testing.T) {
 	cases := []struct {
 		name               string
@@ -775,7 +775,7 @@ func TestValidateTenantCustomAlerts_SloBurnRate(t *testing.T) {
 	}
 }
 
-// #3042: CustomAlertEntries judges every entry of the list as the exporter
+// CustomAlertEntries judges every entry of the list as the exporter
 // serves it — the rows of its served entries are exactly the rows
 // resolveCustomAlertSpecs serves, and a disabled entry is one that switching
 // back on serves (same recipe_id), else it is rejected.
@@ -868,7 +868,7 @@ func TestCustomAlertEntries(t *testing.T) {
 func TestCustomAlertEntries_BlockError(t *testing.T) {
 	overrides := map[string]ScheduledValue{"_custom_alerts": valueAsWritten("{not: a list}")}
 	entries, blockErr := CustomAlertEntries("t1", overrides)
-	// The mapping's own decode error, not the scalar refusal (#3638).
+	// The mapping's own decode error, not the scalar refusal.
 	if entries != nil || !strings.Contains(blockErr, "cannot parse _custom_alerts") ||
 		!strings.Contains(blockErr, "cannot unmarshal !!map") {
 		t.Errorf("entries %v, blockErr %q", entries, blockErr)
@@ -895,7 +895,7 @@ func TestCustomAlertSpec_Fields(t *testing.T) {
 	}
 }
 
-// #3209: an entry rejected because its `threshold:` is a value the threshold
+// An entry rejected because its `threshold:` is a value the threshold
 // rows' grammar and finite-number reader refuse carries Refused, classed as
 // RefusedValueAt classes a threshold key's value; any other rejection, a
 // switched-off entry and a served one carry none. The rejection text is
@@ -934,8 +934,8 @@ func TestCustomAlertEntries_ThresholdRefused(t *testing.T) {
 	}
 }
 
-// #3370: a custom alert's `threshold:` is read as the text the file wrote,
-// by the one reading every threshold leaf takes (#3250) — not as YAML's
+// A custom alert's `threshold:` is read as the text the file wrote,
+// by the one reading every threshold leaf takes — not as YAML's
 // typing of it re-serialized (a bare `0x1F` was served as 31, `017` as 15).
 // For every spelling, the custom alert serves exactly what parseThresholdNumber
 // reads from the text, and refuses exactly what it refuses.

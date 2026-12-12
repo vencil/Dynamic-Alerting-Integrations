@@ -1,7 +1,7 @@
 package main
 
 // undetermined: what in a conf.d tree only the route generator can judge
-// (#2904, ADR-036 §9 step 2). da-guard's default check no longer judges
+// (ADR-036 §9 step 2). da-guard's default check does not judge
 // routing or domain policy; when the tree holds anything of that plane, the
 // report says so — "undetermined" — and the run ends in exit 4 unless 3 or 1
 // applies, so "not judged" is never read as "judged, nothing wrong".
@@ -15,7 +15,7 @@ package main
 //
 // ⛔ THE WHOLE TREE, whatever --scope says: the generator refuses the whole
 // tree on a blocking shape anywhere in it, as the routing loader da-guard used
-// to run read it (#2326).
+// to run read it.
 //
 // ⛔ FAIL TOWARD UNDETERMINED. A spelling the generator would ignore still
 // counts (`_routing_profle`), as does a tree the walk cannot list: reporting 4
@@ -50,7 +50,7 @@ const (
 	// undeterminedDomainPolicy: a `_domain_policy.yaml` / `.yml` file, any
 	// level (Field is ""), or a top-level `domain_policies` key in any other
 	// file the generator reads (Field is "domain_policies"): the generator
-	// refuses the whole tree on such a block in every mode (#3126).
+	// refuses the whole tree on such a block in every mode.
 	undeterminedDomainPolicy = "domain_policy"
 	// undeterminedRoutingProfilesFile: a `_routing_profiles.yaml` / `.yml`
 	// file, any level. Field is "".
@@ -61,7 +61,7 @@ const (
 	// cannot scan at all is one item for "." with read_failure.
 	//
 	// ⚠️ NARROWER THAN `generator_unreadable`, which it replaces (ADR-036 §9,
-	// step 6, #3206). That one named every such path, whether or not the
+	// step 6). That one named every such path, whether or not the
 	// exporter read it. Since step 6 the exporter refuses every file whose
 	// content parse-tree refuses (pkg/config parse_verdict.go), so such a file
 	// is in ParseFailed and one the walk cannot read in Unreadable — exit 3 on
@@ -90,15 +90,15 @@ const configDirPlaceholder = "<dir>"
 
 // generatorCommand is the route generator's command as da-guard tells a reader
 // to run it, for the conf.d at configDir — the --config-dir value as the caller
-// gave it, so the line is right when pasted where da-guard ran (#3420). It is
+// gave it, so the line is right when pasted where da-guard ran. It is
 // shell-quoted (shellQuote): what the shell splits it into is what argparse
 // reads. A value argparse would take for an option (a leading '-') is joined
 // with '=': `--config-dir -x` is a usage error there, `--config-dir=-x` is not.
 //
 // ⛔ THE ONE SPELLING. Every place da-guard names this command — the report,
-// stderr, the help — takes it from here (generatorHelpCommand for the help);
-// before #3420 three hand-written copies all lacked the required --config-dir,
-// so the line pasted as told ended in rc 2.
+// stderr, the help — takes it from here (generatorHelpCommand for the help),
+// so no hand-written copy can drop the required --config-dir and hand the
+// reader a line that ends in rc 2 when pasted as told.
 // tests/shared/test_da_guard_generator_hint.py parses what da-guard prints
 // with the generator's own argparse parser.
 func generatorCommand(configDir string) string {
@@ -208,10 +208,10 @@ type undeterminedItem struct {
 // unreadable_outside_run item for "." (fail toward undetermined) unless
 // reported holds "."; its reason goes to errOut unless rootReported: the
 // exporter's own walk already named the root as unreadable and printed that
-// same reason, and stderr names the root and its reason once (exit 3, #2627).
+// same reason, and stderr names the root and its reason once (exit 3).
 //
 // identity is the walk it read ("" when the walk failed) — the default
-// check's last walk, compared with its first (#3965, sameWalks).
+// check's last walk, compared with its first (sameWalks).
 func undeterminedEvidenceOf(configDir string, rootReported bool, reported map[string]bool,
 	errOut io.Writer) (out []undeterminedItem, identity string) {
 	out = []undeterminedItem{}

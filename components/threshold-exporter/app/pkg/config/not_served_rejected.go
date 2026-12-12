@@ -1,9 +1,9 @@
 package config
 
 // RejectedShownCache: which tenants are shown a subtree defaults value the
-// build refused (#2065, the exporter's value_rejected count), or a spelling
+// build refused (the exporter's value_rejected count), or a spelling
 // of a threshold its layer also writes under the spelling /metrics serves
-// (#2031, spelling_duplicate).
+// (spelling_duplicate).
 
 import (
 	"hash/fnv"
@@ -49,7 +49,7 @@ type rejectedShownEntry struct {
 // value_rejected), or when a file its resolve reads re-spelled a key
 // (spellingCandidates; no other tenant can be named spelling_duplicate), and
 // the reason is read off the result. Keys are spelled as the resolver keys
-// effective_config (canonically, #2031), and a spelling_duplicate key as
+// effective_config (canonically), and a spelling_duplicate key as
 // written.
 //
 // scan is the scan built came from; a file a warm scan did not cache is read
@@ -194,7 +194,7 @@ func (b *FlatBuild) maySpell() bool {
 
 // spellingCandidates is the tenants of scan whose effective config reads a
 // file that wrote a dimensional key in another spelling than the canonical
-// one, or a threshold twice (#2031): its tenant file or a root platform file
+// one, or a threshold twice: its tenant file or a root platform file
 // (the build's own decode, ThresholdConfig.spelled), or a file of its
 // defaults chain that may have (FlatBuild.respelledChain). Only those can be
 // shown a key as written that is not its canonical spelling, or a
@@ -243,7 +243,7 @@ func spellingCandidates(scan *TreeScan, built *FlatBuild, r *effectiveResolver) 
 
 // writtenKeys is, per tenant of scan its effective config shows a key of in
 // another spelling than the resolver keys it by, that tenant's
-// EffectiveConfig.KeySpellings (#2031) — what `da-guard served-values` spells
+// EffectiveConfig.KeySpellings — what `da-guard served-values` spells
 // its keys with, so they read as `da-guard effective`'s do. nil when none.
 func writtenKeys(scan *TreeScan, built *FlatBuild) map[string]map[string]string {
 	if !built.maySpell() {

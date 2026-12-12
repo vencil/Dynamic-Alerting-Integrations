@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// #4330: redundant_override on a threshold key is the counterfactual —
+// redundant_override on a threshold key is the counterfactual —
 // deleting the line leaves what the exporter serves for the tenant the same
 // all day — and no other finding owns the line. Each case is a shape a
 // predicate comparing the tenant's value with the inherited one got wrong.
@@ -79,7 +79,7 @@ func TestGuard_RedundantOverrideIsTheCounterfactual(t *testing.T) {
 				"tx.yaml": "tenants:\n  tx:\n    pg_connections: disable\n    pg_connections_critical: 95\n"},
 			"pg_connections_critical", false},
 		// A retired key the exporter still serves: the key verdict reports
-		// the line (retired), so it is that finding's (owner call, #4330).
+		// the line (retired), so it is that finding's (owner call).
 		{"retired key repeating the inherited value",
 			map[string]string{"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 				"tx.yaml": "tenants:\n  tx:\n    mysql_connections: \"80\"\n"},
@@ -91,7 +91,7 @@ func TestGuard_RedundantOverrideIsTheCounterfactual(t *testing.T) {
 				"a/_defaults.yaml": "defaults:\n  pg_connections:\n    default: \"50\"\n    expires: \"2099-01-01T00:00:00Z\"\n",
 				"a/tx.yaml":        "tenants:\n  tx:\n    pg_connections: \"50\"\n"},
 			"pg_connections", false},
-		// The tenant's own value expires (#4263): past it the merge serves the
+		// The tenant's own value expires: past it the merge serves the
 		// layer beneath — here the same subtree value, so the line changes
 		// nothing at any instant.
 		{"own expiring value equal to the layer beneath",
@@ -143,7 +143,7 @@ func TestGuard_RedundantOverrideIsTheCounterfactual(t *testing.T) {
 	}
 }
 
-// #4331: a reserved key is judged by its value only where the registry names
+// A reserved key is judged by its value only where the registry names
 // the exporter as its one reader in every layer it can be inherited from —
 // end to end, over a root platform file's `tenants:` entry and a profile.
 func TestGuard_RedundantReservedKeyFollowsTheRegistry(t *testing.T) {

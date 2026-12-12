@@ -1,6 +1,6 @@
 package main
 
-// go/ast pin for the end state of the conf.d enumeration family (#1911): in
+// go/ast pin for the end state of the conf.d enumeration family: in
 // the exporter module's production code, the only function that references a
 // stdlib DIRECT directory-listing entry point is walkDirTree in
 // pkg/config/tree_scan.go (behind config.ScanDirTree, the conf.d walker), and
@@ -82,7 +82,7 @@ var confdWalkerExclusions = map[string]struct {
 }{
 	"cmd/da-guard/selfcheck.go · copyTree":   {1, "walks the self-check fixture embedded in the binary (embed.FS) to write a copy of it; the copy is read by the subcommands themselves, through the walker — #3943"},
 	"pkg/metricdecl/metricdecl.go · goFiles": {1, "walks a component's Go source tree for its metric declarations (da-guard metric-labels, the README parity tests), never a conf.d — #4387"},
-	// #4266 D′: the decoder of a path-encoded ConfigMap mount. None of the
+	// The decoder of a path-encoded ConfigMap mount. None of the
 	// three reads a conf.d for its configuration: the mount is flat keys
 	// (readFlat), and the decode directory is the decoder's own output,
 	// listed only to replace it (ensureOwned, syncTree). The tree it writes

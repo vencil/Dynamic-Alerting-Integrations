@@ -1,6 +1,6 @@
 package config
 
-// #4370: a mapping or sequence value (`_custom_alerts`, `_routing`, …) is
+// A mapping or sequence value (`_custom_alerts`, `_routing`, …) is
 // decoded to interface{} and written back to a YAML string (marshalStable),
 // which its readers decode again. A string written there must read back as
 // the same string, or what the tenant wrote is not what is judged and served.

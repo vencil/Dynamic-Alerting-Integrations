@@ -1,6 +1,6 @@
 package config
 
-// #3071: the `value:severity` suffix of a threshold value has one grammar —
+// The `value:severity` suffix of a threshold value has one grammar —
 // splitThresholdSeverity, shared with custom alerts — and a severity outside
 // ThresholdSeverities() makes the whole value unreadable. No rule-pack
 // threshold rule selects any other severity, so serving `70:high` as

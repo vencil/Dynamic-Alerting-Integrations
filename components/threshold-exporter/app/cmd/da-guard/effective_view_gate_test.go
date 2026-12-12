@@ -5,7 +5,7 @@ package main
 // per threshold). da-guard's main gate — schema / required fields — keeps
 // judging the leaf-by-leaf merge (EffectiveConfig.MergedConfig): #2115
 // changes no finding of the main report. (Cardinality reads neither since
-// #3380: it counts the rows the exporter produces.)
+// It counts the rows the exporter produces.)
 //
 // Measured on 26229806 (the gate fed the view): the tree below with
 // `--required-fields mysql_threads_running` gave missing_required, rc 1 —
@@ -27,7 +27,7 @@ import (
 // effectiveViewGateTree: root canonical, subtree retired spelling, the
 // tenant writing only the retired spelling's `_critical` key. The merge has
 // 3 keys of its own, the per-threshold view 2; /metrics serves tx 4 series of
-// its own, plus one per built-in key (#3832).
+// its own, plus one per built-in key.
 var effectiveViewGateTree = map[string]string{
 	"conf.d/_defaults.yaml":     "defaults:\n  mysql_threads_running: 30\n",
 	"conf.d/sub/_defaults.yaml": "defaults:\n  mysql_cpu: 40\n",
@@ -50,7 +50,7 @@ func TestMainGate_RequiredFieldsJudgeTheMergeNotTheView(t *testing.T) {
 
 	// Must-trigger control: a key neither the merge nor the view carries is
 	// still reported missing, so the green above is not a gate that stopped
-	// looking. Not a default-armed key: the built-in layer (#3832) would
+	// looking. Not a default-armed key: the built-in layer would
 	// carry that one into both.
 	code, stdout, _ = runOnce(t, "--config-dir", dir, "--required-fields", "redis_connected_clients", "--format", "md")
 	if code != exitFindings || !strings.Contains(stdout, "missing_required") {
@@ -66,7 +66,7 @@ func TestMainGate_CardinalityCountsWhatMetricsServes(t *testing.T) {
 	tmp := t.TempDir()
 	testutil.WriteTree(t, tmp, effectiveViewGateTree)
 	dir := filepath.Join(tmp, "conf.d")
-	// #3832: every built-in key adds one row of tx; the limit moves with it.
+	// Every built-in key adds one row of tx; the limit moves with it.
 	n := len(config.BuiltinDefaults())
 	if served := metricsRows(t, loadTree(t, dir), fixedNow, "tx", true); served != 4+n {
 		t.Fatalf("control: /metrics serves %d series of tx, want %d", served, 4+n)

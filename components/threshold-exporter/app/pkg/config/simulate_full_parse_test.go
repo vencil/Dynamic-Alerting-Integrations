@@ -1,6 +1,6 @@
 package config
 
-// #1981: /simulate refuses what the exporter would drop on load. Each case
+// /simulate refuses what the exporter would drop on load. Each case
 // builds the same tree on disk and asks the exporter's own load (LoadDirAt) for
 // its verdict, so "simulate rejects" is checked against "the real path skips
 // the file" rather than against a hand-kept list.
@@ -51,7 +51,7 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 			wantFailed: "tx.yaml",
 		},
 		{
-			// #3250: a `defaults:` value that is not a number refuses that
+			// A `defaults:` value that is not a number refuses that
 			// value, not the file.
 			name:    "tenant file defaults value is a string",
 			l0:      validL0,
@@ -67,8 +67,8 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 		},
 		{
 			// Pins ParseTenantFile, not bare ParseConfigFile: the latter
-			// admitted a non-UTF-8 tenant id, the walker (#2266) did not.
-			// Since ADR-036 step 6 (#3206) the `!!binary` that spells one
+			// admitted a non-UTF-8 tenant id, the walker did not.
+			// Since ADR-036 step 6 the `!!binary` that spells one
 			// is refused before either decode (parse-tree's tag_not_allowed),
 			// by the walker and by simulate alike.
 			name:       "tenant file declares a non-UTF-8 tenant id",
@@ -86,7 +86,7 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 			wantFailed: "_defaults.yaml",
 		},
 		{
-			// #3250: the root keeps the file and refuses the value alone.
+			// The root keeps the file and refuses the value alone.
 			name:    "L0 defaults value is a string",
 			l0:      "defaults:\n  mysql_connections: abc\n  cpu: 80\n",
 			tenant:  validTenant,
@@ -192,8 +192,8 @@ func TestSimulate_L1QuotedNumberIsServed(t *testing.T) {
 }
 
 // The control tree's merged_hash is the one measured before #1981
-// (origin/main 9b1f4e47), c0c3733f5958582f, moved only by the built-in layer
-// (#3832): the full-parse gate adds a refusal, never a change to an accepted
+// (origin/main 9b1f4e47), c0c3733f5958582f, moved only by the built-in layer:
+// the full-parse gate adds a refusal, never a change to an accepted
 // request's result. The value below is that body ({cpu: "70",
 // mysql_connections: "90"}) with the built-in keys beside it, hashed by
 // Python's json.dumps(sort_keys, ensure_ascii=False, separators=(",", ":")).

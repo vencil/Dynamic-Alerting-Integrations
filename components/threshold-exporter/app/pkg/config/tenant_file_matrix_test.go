@@ -1,7 +1,7 @@
 package config
 
-// tenant_file_matrix_test.go — Go's half of tests/shared/tenant_file_matrix.json
-// (#3999), and the program that writes its `served` column.
+// tenant_file_matrix_test.go — Go's half of tests/shared/tenant_file_matrix.json,
+// and the program that writes its `served` column.
 //
 // Each row is a tenant's key map as the portal's simulator pages take it
 // (`body`), and whether the exporter serves the tenant file that holds it:
@@ -17,7 +17,7 @@ package config
 // schedule's `default` key, times each shape of its fields, times each way
 // of writing the key that holds the schedule (as is, as an alias, brought in
 // by a root merge). Within those dimensions a combination nobody thought of
-// (an alias key, #3999) is a row without anyone adding it; outside them, add
+// (an alias key) is a row without anyone adding it; outside them, add
 // a hand row with only `body`, then regenerate:
 //
 //	DA_REGEN_TENANT_FILE_MATRIX=1 go test ./pkg/config -run TestTenantFileMatrix

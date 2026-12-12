@@ -76,7 +76,7 @@ func TestJudge_ASubtreeDefaultsSourceIsTheSubtreeLayer(t *testing.T) {
 	}
 }
 
-// #3046: a `<base>_critical` / `<base>{…}` key served no row because its
+// A `<base>_critical` / `<base>{…}` key served no row because its
 // base is switched off (ReasonBaseDisabled) is read by the exporter — the
 // phase that switches it off read it — so it is no finding, wherever it is
 // written; any other no-row key of the same shape stays unread.
@@ -109,7 +109,7 @@ func TestJudge_AKeySwitchedOffWithItsBaseIsRead(t *testing.T) {
 
 // A Policy-as-Code rule names a key in either #1231 spelling
 // (canonicalSpelling, the exporter's own rule) — a dimensional `_critical`
-// included (#3556): the rule reads it, so it is read.
+// included: the rule reads it, so it is read.
 func TestJudge_APolicyRuleNamesAKeyAsPolicyAsCodeSpellsIt(t *testing.T) {
 	t.Parallel()
 	judged := func(key, head string) string {
@@ -143,7 +143,7 @@ func TestJudge_APolicyRuleNamesAKeyAsPolicyAsCodeSpellsIt(t *testing.T) {
 // read it in (the root's top level, level 0: no registry layer) is read by no
 // one — the served reading's values list `_silent_mode` for every tenant,
 // which is no evidence it was read. An error, though the file is the
-// platform's (#3394: the severity describes the defect).
+// platform's (the severity describes the defect).
 func TestJudge_AReservedKeyInALayerTheExporterDoesNotReadIsUnread(t *testing.T) {
 	t.Parallel()
 	yes := true
@@ -167,7 +167,7 @@ func TestJudge_AReservedKeyInALayerTheExporterDoesNotReadIsUnread(t *testing.T) 
 // document as inherited, its own top-level keys too. `_routing_defaults`
 // (the route generator reads it there) and `optional_overrides` (a field of
 // the file) are no tenant's keys and are not judged — once the gates block,
-// a valid routing-only `_defaults.yaml` must not fail them (#3016). A
+// a valid routing-only `_defaults.yaml` must not fail them. A
 // misspelt `_` key there is still a tenant's key no one reads.
 func TestJudge_AFileLevelKeyOfADefaultsFileIsNotATenantsKey(t *testing.T) {
 	t.Parallel()
@@ -194,7 +194,7 @@ func TestJudge_AFileLevelKeyOfADefaultsFileIsNotATenantsKey(t *testing.T) {
 
 // A threshold key of a profile no tenant binds is not judged — whether the
 // exporter reads it is measured on a tenant — and says so with a notice
-// that blocks nothing (#3395); only over the whole tree, where "no tenant
+// that blocks nothing; only over the whole tree, where "no tenant
 // binds it" is known. A bound profile's keys are judged through its
 // tenants; an unbound profile's `_` key by the registry.
 func TestJudge_AnUnboundProfilesThresholdKeyIsNotJudged(t *testing.T) {
@@ -231,9 +231,9 @@ func TestJudge_AnUnboundProfilesThresholdKeyIsNotJudged(t *testing.T) {
 }
 
 // A key a bound profile writes that the exporter does not fill in (the
-// root declares it in optional_overrides without a value, #1189) is in no
+// root declares it in optional_overrides without a value) is in no
 // layer of the tenant's config; effective names it profile_not_filled, and
-// it is unread — an error on the profile file listing the tenants (#3395).
+// it is unread — an error on the profile file listing the tenants.
 // A key the tenant's config holds otherwise keeps its own row.
 func TestJudge_AProfileKeyNotFilledInIsUnread(t *testing.T) {
 	t.Parallel()
@@ -265,7 +265,7 @@ func TestJudge_AProfileKeyNotFilledInIsUnread(t *testing.T) {
 	}
 }
 
-// #3046: a family key switched off with its base (SwitchedOffWith) is a
+// A family key switched off with its base (SwitchedOffWith) is a
 // disable_cascade warning, naming the base, only when the tenant's own file
 // writes it; one it inherits is what the cascade asks — no finding. It stays
 // read either way.
@@ -309,7 +309,7 @@ func TestJudge_DisableCascadeOnlyForTheTenantsOwnKey(t *testing.T) {
 	}
 }
 
-// #3671: a tenant file's top-level key other than `tenants` is no tenant's
+// A tenant file's top-level key other than `tenants` is no tenant's
 // key and no reader reads it — one unread error on that file, naming no
 // tenant, that blocks; `tenants` itself is no finding.
 func TestJudge_ATenantFilesStrayTopLevelKeyIsOneErrorOnTheFile(t *testing.T) {

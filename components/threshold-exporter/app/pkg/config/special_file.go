@@ -10,16 +10,16 @@ import (
 )
 
 // ============================================================
-// Special files: the ONE judgement (#2939)
+// Special files: the ONE judgement
 // ============================================================
 //
 // A conf.d entry named like a config file can be something that is neither a
 // regular file nor a directory: a FIFO, a unix socket, a device — or a
 // symlink to one. Opening a FIFO that has no writer blocks in open(2), and
 // reading it blocks until a writer closes; a character device such as
-// /dev/zero never reaches EOF. Before #2939 only parse-tree's walk refused
-// such an entry (#2897); the exporter's walk read it, so one `mkfifo` in
-// conf.d hung every reload tick and every da-guard subcommand.
+// /dev/zero never reaches EOF. Every walk must refuse such an entry: one
+// that read it would let one `mkfifo` in conf.d hang every reload tick and
+// every da-guard subcommand.
 //
 // IsSpecialFile is the predicate; the walk applies it to every entry before
 // any read, in every mode, and records the entry as UnreadableSpecialFile.
@@ -71,7 +71,7 @@ var openNonBlock = func() int {
 // ⛔ The one open of a conf.d entry outside the walk's own listing: the
 // exporter's re-reads (ReadConfFile) and every tenant-api read of a tenant
 // file (its confd package) go through it, so "may this be read" has one
-// answer — IsSpecialFile, the walk's (#2939).
+// answer — IsSpecialFile, the walk's.
 func OpenConfFile(name string) (*os.File, fs.FileInfo, error) {
 	f, err := os.OpenFile(name, os.O_RDONLY|openNonBlock, 0) // #nosec G304 -- a conf.d path the caller resolved
 	if err != nil {

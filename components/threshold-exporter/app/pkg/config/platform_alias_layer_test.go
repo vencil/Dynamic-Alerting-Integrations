@@ -31,7 +31,7 @@ func TestPlatformTenantsLayerStacksAcrossAliasSpellings(t *testing.T) {
 		// legacy twin carry the same value).
 		rows []string
 		// effective is the walker's mysql_* keys — one per threshold, in the
-		// winning layer's spelling (#2115); overlay its attribution.
+		// winning layer's spelling; overlay its attribution.
 		effective map[string]any
 		overlay   []PlatformOverlaySource
 	}{
@@ -207,7 +207,7 @@ func TestTouchesAliasIsExactlyTheAliasShapes(t *testing.T) {
 }
 
 // mysqlRows is the rows of the mysql_* thresholds the trees write: the
-// built-in layer's mysql_* keys (#3832) are left out.
+// built-in layer's mysql_* keys are left out.
 func mysqlRows(rows []string) []string {
 	var out []string
 	for _, r := range rows {

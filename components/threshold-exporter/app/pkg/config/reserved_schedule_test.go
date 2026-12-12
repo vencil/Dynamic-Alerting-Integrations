@@ -313,7 +313,7 @@ func rsTree(t *testing.T, files map[string]string) string {
 	return writeUndeliverableTree(t, all)
 }
 
-// A subtree `_defaults.yaml` hands no reserved key down (#3341), windowed or
+// A subtree `_defaults.yaml` hands no reserved key down, windowed or
 // not: `_silent_mode` / `_severity_dedup` / a windowed `_state_` key whose
 // default is `disable` are all left out, as the scalar `disable` is. (Until
 // #3341 the overlay applied their `disable` default alone, #3295; this test
@@ -365,7 +365,7 @@ func TestLoadDir_TenantScheduledReservedIsNoCut(t *testing.T) {
 // The walker's reported config (/effective, `da-guard effective`) shows a
 // scheduled reserved value as its default; a mapping key keeps its mapping.
 // merged_hash still hashes the merge as written. A subtree's scheduled
-// reserved key is not shown at all (#3341): not_served names its file.
+// reserved key is not shown at all: not_served names its file.
 func TestResolveEffective_ScheduledReservedShowsDefault(t *testing.T) {
 	t.Parallel()
 	dir := rsTree(t, map[string]string{

@@ -1,7 +1,7 @@
 package guard
 
-// A defaults file the exporter drops (ParseFailed — since ADR-036 step 6,
-// #3206, every file `da-guard parse-tree` refuses) writes no reserved key:
+// A defaults file the exporter drops (ParseFailed — every file
+// `da-guard parse-tree` refuses) writes no reserved key:
 // checkSubtreeReservedKeys skips it, as checkDefaultsWrapper does, so an
 // exit-3 tree carries no subtree_default_reserved_key finding for it.
 

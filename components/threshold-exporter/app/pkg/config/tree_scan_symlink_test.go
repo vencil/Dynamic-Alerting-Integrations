@@ -6,7 +6,7 @@ package config
 //
 // Every link is aged past TreeScanMtimeGuard with testutil.SetSymlinkMtime
 // (the link's OWN mtime; os.Chtimes follows links), from fixedNow — the
-// clock every warm scan here walks with (scanAt, #4458). Without that, the defective
+// clock every warm scan here walks with (scanAt). Without that, the defective
 // walker re-reads the young link through the guard and these tests pass on
 // the defect. The app-level end-to-end twin (the manager's watch tick and
 // its reload) is app/config_symlink_reload_test.go.
@@ -321,7 +321,7 @@ func testDanglingSymlinkedCarrier(t *testing.T, collide bool) {
 	}
 }
 
-// TestScanDirTree_KubeletDirSymlinkIsAudible (#1972): the two layouts
+// TestScanDirTree_KubeletDirSymlinkIsAudible: the two layouts
 // kubelet's AtomicWriter actually produces for a ConfigMap volume.
 //
 //   - nested: an `items[].path` with a sub-directory (`team-a/x.yaml`) is

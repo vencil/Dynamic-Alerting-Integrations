@@ -1,6 +1,6 @@
 package config
 
-// The `metadata` value check (#3591, ADR-038 decision 10): a `_metadata`
+// The `metadata` value check (ADR-038 decision 10): a `_metadata`
 // value as the exporter reads it — decodeTenantMetadata, the decode
 // tenantMetadataOf serves tenant_metadata_info from — and the part of it the
 // exporter does not read. TenantMetadata is the reader, so it is the
@@ -20,7 +20,7 @@ import (
 )
 
 // decodeTenantMetadata is the exporter's one decode of a `_metadata` value:
-// the mapping it was written as (structureOf, #3638) — a non-string scalar
+// the mapping it was written as (structureOf) — a non-string scalar
 // field is read as its text, a field it does not know is dropped, and a
 // value that does not decode into TenantMetadata is an error; every field
 // then reads empty (tenantMetadataOf). A value written as a string is no
@@ -90,7 +90,7 @@ func unknownMetadataFields(sv ScheduledValue) []string {
 // metadataProblem is the `metadata` check's problem: "" when the exporter
 // reads all of the value — a null or empty value (no metadata), or one that
 // decodes into TenantMetadata with no field it does not know. Constants and
-// a count only (#3703): never a field name the author wrote, nor the
+// a count only: never a field name the author wrote, nor the
 // decoder's error, which quotes the value.
 func metadataProblem(_ string, sv ScheduledValue) string {
 	if sv.deleted || sv.Default == "" {
@@ -135,7 +135,7 @@ func metadataReading(k string, sv ScheduledValue) any {
 }
 
 // retiredDBTypeField is the one `_metadata` field that was removed rather
-// than never known (#4097): until v2.9 `db_type` was a grouping string, then
+// than never known: until v2.9 `db_type` was a grouping string, then
 // (unreleased) the list tenant_expected_exporter was served from. Its job is
 // the top-level `_expected_exporters` key's now (expected_exporters.go).
 const retiredDBTypeField = "db_type"
@@ -176,7 +176,7 @@ func retiredDBTypeValue(sv ScheduledValue) (raw any, writes bool) {
 // retiredMetadataFieldProblem is the migration instruction for a `_metadata`
 // that still writes `db_type`; "" when it does not. The line to write is
 // printed only when every value it held is an exporter kind — then it is
-// built from the kind table, not from the value (#3703); otherwise the
+// built from the kind table, not from the value; otherwise the
 // sentence carries a count and the allowed kinds.
 func retiredMetadataFieldProblem(sv ScheduledValue) string {
 	raw, writes := retiredDBTypeValue(sv)

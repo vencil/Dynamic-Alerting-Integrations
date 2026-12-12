@@ -1,6 +1,6 @@
 package parsetree
 
-// A refusal's message carries no text the file's author wrote (#3703): every
+// A refusal's message carries no text the file's author wrote: every
 // reader prints it — the route generator's stdout, stderr and findings JSON
 // among them — and a key, a value, a tag or an anchor name is not theirs to
 // repeat. The canary matrix puts one marker in every place an author writes

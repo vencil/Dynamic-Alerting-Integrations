@@ -1,6 +1,6 @@
 package main
 
-// #2914: da_config_profile_routing_keys and its ERROR. Observed through the
+// da_config_profile_routing_keys and its ERROR. Observed through the
 // metrics and logger seams (freshMetrics + SetMetrics, SetLogger;
 // test-map.md).
 

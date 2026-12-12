@@ -1,7 +1,7 @@
 package main
 
 // rulepack_severity_test.go — the severities the rule packs select on
-// user_threshold are config.ThresholdSeverities(), exactly (#3071).
+// user_threshold are config.ThresholdSeverities(), exactly.
 //
 // The exporter serves a threshold row only with a severity in that set (a
 // value with any other suffix is unreadable: pkg/config/threshold_value.go).

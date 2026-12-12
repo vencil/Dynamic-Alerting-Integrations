@@ -1,6 +1,6 @@
 package main
 
-// go/ast guard for the phase-2 deletion scope of ADR-036 §11 (#2766, #2486):
+// go/ast guard for the phase-2 deletion scope of ADR-036 §11:
 // phase 2 deletes the Go code that imitates PyYAML, and what may be deleted
 // is decided by who still uses it. tests/shared/phase2_deletion_scope.json
 // declares those users; this test lists them from the source and goes red
@@ -41,10 +41,6 @@ package main
 // reliant, nothing here proves it. A row is a directory × test-or-not, so a listed user that adds
 // another file importing the package stays green: this lists users, not how
 // much each uses.
-//
-// Until #2905 the table also listed every `.SpacesOnly` call, the option of
-// the vendored yaml.v3 spaces-only patch; the patch and its one caller
-// (pkg/routingpolicy) are deleted, so that list went with them.
 
 import (
 	"bufio"

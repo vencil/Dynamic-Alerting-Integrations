@@ -1,6 +1,6 @@
 package config
 
-// #3504: a tenant's config comes only from a `tenants.<id>` block — the one
+// A tenant's config comes only from a `tenants.<id>` block — the one
 // place /metrics reads it, and the tenant-config schema's one top-level
 // property. The byte entry point used to re-read a file that did not declare
 // the requested tenant as a flat key-value document and file the result under

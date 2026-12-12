@@ -1,16 +1,16 @@
 package main
 
 // ============================================================
-// #1964 — reload recomputes merged_hash when defaults-chain MEMBERSHIP changes
+// Reload recomputes merged_hash when defaults-chain MEMBERSHIP changes
 // ============================================================
 //
-// classifyTenant used to decide "defaults changed" by comparing the hash of
-// every entry in the NEW chain against the prior scan. A chain whose
+// classifyTenant must not decide "defaults changed" only by comparing the
+// hash of every entry in the NEW chain against the prior scan. A chain whose
 // membership changed without any surviving entry changing hash — a subtree
 // `_defaults.yaml` deleted, or a co-located `.yaml`/`.yml` pair losing its
-// `.yaml` so the (already-known) `.yml` becomes the carrier — was read as
-// "nothing moved", and the reload kept the stale merged_hash while
-// pkg/config.ResolveEffective (tenant-api /effective) computed the new one.
+// `.yaml` so the (already-known) `.yml` becomes the carrier — would read as
+// "nothing moved", and the reload would keep the stale merged_hash while
+// pkg/config.ResolveEffective (tenant-api /effective) computes the new one.
 //
 // Each case: Load → mutate → pin every surviving file's mtime to a fixed
 // future instant (os.Chtimes, so the scanner's mtime fast-path cannot mask

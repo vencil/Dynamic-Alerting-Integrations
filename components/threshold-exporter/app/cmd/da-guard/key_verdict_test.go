@@ -1,6 +1,6 @@
 package main
 
-// The shared key verdict (key_verdict.go, pkg/keyverdict, #3489) over real
+// The shared key verdict (key_verdict.go, pkg/keyverdict) over real
 // trees — its ERROR layer and `da-guard key-verdict`'s document — and `da-guard
 // write` refusing a batch that adds such an error (worsens_tree, kind
 // unread). tests/shared/test_key_verdict.py pins its answers over the trees the
@@ -71,8 +71,8 @@ func TestKeyVerdict_TheErrorLayer(t *testing.T) {
 			map[string]string{"_defaults.yaml": "dimensions:\n  redis_queue_length: [queue]\n" + kvRoot,
 				"a.yaml": tenant(a, "    'redis_queue_length{queue=\"q\"}': 5\n")},
 			[]string{}},
-		// #3395: the profile's key only optional_overrides declares, with no
-		// platform value, is not filled in (#1189): unread on the profile file.
+		// The profile's key only optional_overrides declares, with no
+		// platform value, is not filled in: unread on the profile file.
 		{"a bound profile's key the exporter does not fill in",
 			map[string]string{"_defaults.yaml": kvRoot + "optional_overrides:\n  - redis_evicted_keys\n",
 				"_profiles.yaml": "profiles:\n  gold:\n    redis_evicted_keys: \"11\"\n",
@@ -98,7 +98,7 @@ func TestKeyVerdict_TheErrorLayer(t *testing.T) {
 					"  - {name: p, target: mysql_connection_usage_percent, operator: lte, value: 100, when: {target: owner_tag, operator: required}}\n",
 				"a.yaml": tenant(a, "    owner_tag: x\n")},
 			[]string{}},
-		// #3832: the built-in layer is the platform surface of a tree with no
+		// The built-in layer is the platform surface of a tree with no
 		// root platform file, so its threshold keys are judged too (ADR-038
 		// decision 7), no longer undecidable.
 		{"no root platform file: threshold keys judged against the built-in layer",
@@ -135,7 +135,7 @@ func TestPolicyHeads_ReadAsPolicyAsCodeReadsThem(t *testing.T) {
 		// `policies` wins over `_policies`, even when it holds no rule.
 		{"policies:\n  - {target: a}\n_policies:\n  - {target: b}\n", "[a[]]"},
 		{"policies:\n_policies:\n  - {target: b}\n", "[]"},
-		// exclude_tenants as source text (#2114): 010 stays "010".
+		// exclude_tenants as source text: 010 stays "010".
 		{"_policies:\n  - {target: a.b, exclude_tenants: [010, x]}\n", "[a[010 x]]"},
 		// What Python refuses (InvalidPolicyRules) is skipped here.
 		{"_policies:\n  - target: 5\n  - x\n  - {target: c, when: {target: d.e}}\n", "[c[] d[]]"},
@@ -174,7 +174,7 @@ func TestKeyVerdict_Subcommand(t *testing.T) {
 	if doc["schema"] != keyVerdictSchema || doc["at"] != "2026-07-01T03:00:00Z" || doc["blocks"] != true {
 		t.Fatalf("head %v %v %v", doc["schema"], doc["at"], doc["blocks"])
 	}
-	// v6 (#3832): no key is undecidable, so neither field is written.
+	// v6: no key is undecidable, so neither field is written.
 	for _, gone := range []string{"undecidable", "undecidable_blocks"} {
 		if _, ok := doc[gone]; ok {
 			t.Errorf("%s still written: %v", gone, doc[gone])
@@ -184,7 +184,7 @@ func TestKeyVerdict_Subcommand(t *testing.T) {
 		"verdict": "unread", "severity": "error", "reason": "no_row", "disable": nil, "hint": nil, "switched_off_with": nil,
 		"dead_entries": []any{}, "value": "70", "gate_kind": nil}
 	rows := doc["tenants"].(map[string]any)["t1"].([]any)
-	// #3832: t1 also holds every built-in key kvRoot does not write.
+	// t1 also holds every built-in key kvRoot does not write.
 	n := 4
 	for k := range config.BuiltinDefaults() {
 		if !strings.Contains(kvRoot, "  "+k+":") {
@@ -441,7 +441,7 @@ func TestWrite_ANewUnreadKeyWorsensTheTree(t *testing.T) {
 			t.Fatalf("exit %d worsened %v", code, worsenedOf(res))
 		}
 	})
-	// #3835: a tree whose /metrics cannot be gathered (two keys, one series)
+	// A tree whose /metrics cannot be gathered (two keys, one series)
 	// is judged off the rows built before the Gather, before the call and
 	// after it — the collision is the main gate's metrics_not_gatherable.
 	// Before #3835 such a tree was not judged here at all: a note, and a
@@ -520,7 +520,7 @@ func childStderr(t *testing.T, args ...string) string {
 	return stderr.String()
 }
 
-// The key verdict reads the tree quietly (#3489): the two served-values
+// The key verdict reads the tree quietly: the two served-values
 // readings and the effective resolve a `da-guard write` now adds write no
 // resolver line to its stderr. The control is served-values over the same
 // tree, which prints them.
@@ -564,7 +564,7 @@ func TestKeyVerdict_ReadsTheTreeQuietly(t *testing.T) {
 	}
 }
 
-// #3395: "no tenant binds the profile" is said only over the whole tree —
+// "no tenant binds the profile" is said only over the whole tree —
 // not when a tenant file the load drops may be the one binding it.
 func TestKeyVerdict_AnUnboundProfileNeedsTheWholeTree(t *testing.T) {
 	t.Parallel()

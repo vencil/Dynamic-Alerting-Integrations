@@ -79,7 +79,7 @@ func TestVendoredYAMLUnhashableMergeKeyIsAnError(t *testing.T) {
 
 // ParseTenantFile — what the exporter's reload and tenant-api's validation
 // call — answers an error, as for any other file that does not parse. Since
-// ADR-036 step 6 (#3206) that error is parse-tree's non_scalar_key, given
+// ADR-036 step 6 that error is parse-tree's non_scalar_key, given
 // before any typed decode runs; the typed decode alone (parseConfigFile, which
 // skips the verdict) still answers the vendored fix's "unhashable" error
 // rather than a panic.

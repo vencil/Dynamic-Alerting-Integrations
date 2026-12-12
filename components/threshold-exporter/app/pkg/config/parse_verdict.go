@@ -12,7 +12,7 @@ import (
 )
 
 // ⛔ ONE VERDICT ON WHICH conf.d FILES CAN BE READ (ADR-036 §2 "Go 端的讀取者也
-// 照這份判定", step 6 of §7, #3206). parsetree.Parse — the judgement
+// 照這份判定", step 6 of §7). parsetree.Parse — the judgement
 // `da-guard parse-tree` prints and the route generator reads — runs before
 // any decode of a conf.d file's bytes, and a file it refuses fails that
 // decode with *UnreadableFileError. So the exporter, tenant-api's readers
@@ -59,7 +59,7 @@ func judgeConfFile(data []byte) error {
 // judgeConfDoc is judgeConfFile, and also the document parse-tree parsed
 // when it judged data on this call (parsetree.JudgeDocument) — nil when the
 // verdict came from the cache or the file holds no document. A decode entry
-// decodes that node instead of parsing data again (#4535); on nil it parses
+// decodes that node instead of parsing data again; on nil it parses
 // data itself (parsedOrUnmarshal), so what it decodes is the same node either
 // way.
 func judgeConfDoc(data []byte) (*yaml.Node, error) {
@@ -80,7 +80,7 @@ func parsedOrUnmarshal(data []byte, doc *yaml.Node) (*yaml.Node, error) {
 
 // unreadableFileError is the error for parse-tree's refusal bad, as parse-tree
 // gives it: its Message is one of parse-tree's fixed sentences (a kind and a
-// line, never the file's text, #3703), so every interface carries the same
+// line, never the file's text), so every interface carries the same
 // text.
 func unreadableFileError(bad *parsetree.Unreadable) *UnreadableFileError {
 	return &UnreadableFileError{Kind: bad.Kind, Message: bad.Message()}
@@ -92,7 +92,7 @@ func unreadableFileError(bad *parsetree.Unreadable) *UnreadableFileError {
 // ⚠️ WHY. One load asks for the same bytes more than once (the walker, then
 // the chain merge for every defaults carrier and the tenant merge; every
 // reload re-reads the unchanged carriers), and the verdict is a pure function
-// of the bytes. Measured (#3206): a 1000-file cold scan 109 ms judging every
+// of the bytes. Measured: a 1000-file cold scan 109 ms judging every
 // file, 70 ms with every verdict kept.
 //
 // ⚠️ BOUNDED, AND WHAT THAT COSTS. At max entries the set is dropped whole

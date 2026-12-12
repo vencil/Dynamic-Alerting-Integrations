@@ -1,7 +1,7 @@
 package main
 
-// effective_overlay_test.go — `da-guard effective --overlay <rel>=<file>`
-// (#2906): "these bytes at this tree path", judged by the exporter's own
+// effective_overlay_test.go — `da-guard effective --overlay <rel>=<file>`:
+// "these bytes at this tree path", judged by the exporter's own
 // walk. The oracle for substitute and create is the same tree with the
 // bytes really written there: the two documents must be byte-identical.
 
@@ -57,7 +57,7 @@ func overlayMatchesDisk(t *testing.T, rel, draft string, substitute bool) string
 	written[rel] = draft
 	code, want, stderr := runOnce(t, effectiveCmd, "--config-dir", writeParityTree(t, written))
 	mustOK(t, code, stderr)
-	// The one difference by design (#3965): the overlaid run read a tree
+	// The one difference by design: the overlaid run read a tree
 	// that is not on disk and claims no identity; the written one names its walk.
 	if !strings.Contains(got, `"config_hash": null`) || !walkHash.MatchString(want) {
 		t.Fatalf("config_hash: overlaid run %q, written tree %q", walkHash.FindString(got), walkHash.FindString(want))

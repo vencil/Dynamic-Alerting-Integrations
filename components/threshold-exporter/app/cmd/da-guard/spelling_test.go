@@ -1,6 +1,6 @@
 package main
 
-// #2031: two spellings of one dimensional key — labels in another order, or
+// Two spellings of one dimensional key — labels in another order, or
 // quoted differently — are one threshold. In two layers the deeper one wins
 // as for any key; in one layer one spelling is served and the other is
 // refused by the gate (value_not_served, spelling_duplicate). Every output

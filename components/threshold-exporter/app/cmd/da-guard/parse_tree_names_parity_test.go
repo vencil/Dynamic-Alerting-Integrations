@@ -1,7 +1,7 @@
 package main
 
-// parse_tree_names_parity_test.go — names mode answers what tree mode answers
-// (#3206). A Python caller that holds names but no tree (a ConfigMap's keys,
+// parse_tree_names_parity_test.go — names mode answers what tree mode answers.
+// A Python caller that holds names but no tree (a ConfigMap's keys,
 // a file it is about to write, a hidden name the walk never lists) asks
 // `parse-tree --list-only --names`; it must get, for every row of the shared
 // name table, the answer a walk of a directory holding those names gives:

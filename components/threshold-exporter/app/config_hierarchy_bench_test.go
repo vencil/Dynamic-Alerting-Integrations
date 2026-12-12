@@ -1,4 +1,4 @@
-// Hierarchical 1000-tenant baseline benchmarks (v2.8.0 B-1 Phase 1).
+// Hierarchical 1000-tenant baseline benchmarks.
 //
 // These benchmarks measure the hierarchical production hot path: WatchLoop
 // → diffAndReload over a domain/region/env tree with `_defaults.yaml` at
@@ -8,16 +8,12 @@
 // fixture. The historical `scanDirHierarchical` is a test-only projection
 // now (scan_wrappers_test.go) and no benchmark measures it.
 //
-// Scope clarifications (from v2.8.0-planning.md §4 B-1):
-//   - Phase 1 (this file): synthetic 1000-tenant fixture, infrastructure
-//     SLOs (scan / reload / effective). No Prometheus + Alertmanager
-//     integration, no customer sample calibration.
-//   - Phase 2 (future, blocked on customer data): alert fire-through
-//     e2e, customer anonymized sample, definitive SLO sign-off.
+// Scope: synthetic 1000-tenant fixture, infrastructure SLOs (scan / reload /
+// effective). No Prometheus + Alertmanager integration, no customer sample
+// calibration.
 //
-// Pair of B-8 (blast-radius) bench is in this file because it uses the
-// same hierarchical fixture and natural extension of the change-detection
-// benchmarks.
+// The blast-radius bench is in this file because it uses the same
+// hierarchical fixture and extends the change-detection benchmarks.
 package main
 
 import (
@@ -64,11 +60,11 @@ var benchEnvs = testutil.HierEnvs
 //
 // Filesystem writes are NOT counted against benchmark time (b.Helper +
 // fixture built before b.ResetTimer by the caller). Fixtures are cached
-// per numTenants+benchSignature via hierarchicalFixtureCache — repeated
+// per numTenants via hierFixtureCache — repeated
 // benchmark invocations in one `go test` run reuse the same tmpdir.
 func buildDirConfigHierarchical(b *testing.B, numTenants int) string {
 	b.Helper()
-	return fetchHierarchicalFixture(b, numTenants, false /*withMutation*/)
+	return fetchHierarchicalFixture(b, numTenants, false /*freshDir*/)
 }
 
 // buildDirConfigHierarchicalFresh is the non-cached variant for benchmarks
@@ -149,7 +145,7 @@ func writeYAMLFile(path, content string) error {
 }
 
 // ---------------------------------------------------------------------------
-// Resource metrics helper (v2.8.0 B-2 Phase 1)
+// Resource metrics helper
 // ---------------------------------------------------------------------------
 //
 // Emits custom benchmark metrics via b.ReportMetric so they appear in the
@@ -192,18 +188,18 @@ func reportResourceMetrics(b *testing.B) {
 //   BenchmarkScanDirTree_1000_Cold                  BenchmarkScanDirTree_Hierarchical_{1000,2000,5000}_Cold
 //
 // ⚠️ The NoChange row pairs the SCENARIO, not the mtime mode: flat
-// ..._NoChange / ..._OneFileChanged are pinned to Reread (#2344), the
-// hierarchical ..._NoChange to Warm (#2048). Mode-matched pairs are flat
+// ..._NoChange / ..._OneFileChanged are pinned to Reread, the
+// hierarchical ..._NoChange to Warm. Mode-matched pairs are flat
 // ..._NoChange ↔ ..._1000_NoChange_Reread and flat ..._NoChange_MtimeGuard ↔
 // ..._1000_NoChange_Warm.
 //
-// Plus the new B-8 blast-radius bench (see below).
+// Plus the blast-radius bench (see below).
 //
 // 2000 / 5000 variants added so we can verify scaling characteristics
 // (linear vs super-linear) and inform the sharding decision empirically
 // — not via 10× extrapolation from a single 1000-tenant data point.
 
-// Note on the flat benchmarks vs these: since #1577 both families drive
+// Note on the flat benchmarks vs these: both families drive
 // diffAndReload (the flat ones through watchReload, or a tick for NoChange),
 // and buildDirConfig's tree has a root `_defaults.yaml`, so the flat
 // OneFileChanged benchmarks also take the hierarchical reload — the
@@ -239,7 +235,7 @@ func benchFullDirLoadHierarchicalAtSize(b *testing.B, n int) {
 func benchDiffAndReloadHierarchicalNoChangeAtSize(b *testing.B, n int) {
 	b.Helper()
 	dir := buildDirConfigHierarchical(b, n)
-	// Pin Warm mode (#2048) — see the note under the 1000 wrapper below.
+	// Pin Warm mode — see the note under the 1000 wrapper below.
 	setFixtureMtimes(b, dir, time.Now().Add(-time.Hour))
 	silenceLogs(b)
 	mgr := NewConfigManager(dir)
@@ -302,7 +298,7 @@ func BenchmarkDiffAndReload_Hierarchical_1000_NoChange(b *testing.B) {
 	benchDiffAndReloadHierarchicalNoChangeAtSize(b, 1000)
 }
 
-// ..._NoChange (all sizes) is pinned to Warm mode (#2048). Its fixture is
+// ..._NoChange (all sizes) is pinned to Warm mode. Its fixture is
 // written moments before the loop, so while files are younger than
 // TreeScanMtimeGuard (2s) every tick re-reads and re-hashes them (~42.9k
 // allocs/op at 1000); after that the mtime fast-path takes them (~33.3k).
@@ -312,8 +308,8 @@ func BenchmarkDiffAndReload_Hierarchical_1000_NoChange(b *testing.B) {
 // fixture, so those numbers were always Warm and see no step from pinning;
 // run alone or under a narrow regex it flipped (1000 @1s: 42943; 2000 @1s:
 // 66337 vs @3s: 48726). Backdating mtimes before the load removes that.
-// The shared fixture's other users (ScanDirTree prior=nil, FullDirLoad with
-// a new manager each op) have no prior to compare against, so the backdate
+// The shared fixture's other users (ScanDirTree prior=nil, BenchmarkFullDirLoad_Hierarchical_1000
+// with a new manager each op) have no prior to compare against, so the backdate
 // does not affect them.
 //
 // At 1000, ..._NoChange_Warm below now measures the same thing; it keeps
@@ -432,8 +428,9 @@ func BenchmarkDiffAndReload_Hierarchical_5000_NoChange(b *testing.B) {
 }
 
 // ---------------------------------------------------------------------------
-// v2.8.0 PR-9: 10%-churn benchmark — covers the gap between
-// OneTenantChanged (smallest possible diff) and BlastRadius (mid-tree
+// 10%-churn benchmark — covers the gap between
+// BenchmarkDiffAndReload_Hierarchical_1000_OneTenantChanged (smallest
+// possible diff) and BlastRadius (mid-tree
 // _defaults change). Real ops scenario: 100 of 1000 tenants change in
 // a single tick, mimicking a daily migration batch or a rolling
 // rebalance. Measures the reload pipeline at the throughput tail:
@@ -492,7 +489,7 @@ func BenchmarkDiffAndReload_Hierarchical_1000_Churn10pct(b *testing.B) {
 }
 
 // ---------------------------------------------------------------------------
-// B-8: Blast-radius benchmark
+// Blast-radius benchmark
 // ---------------------------------------------------------------------------
 //
 // Target scenario: operator changes a REGION-level _defaults.yaml (e.g.

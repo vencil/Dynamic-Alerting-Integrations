@@ -1,8 +1,8 @@
 package config
 
 // The inputs ValuesNotServed reads, for a caller that keeps its verdicts
-// between commits and recomputes only the tenants whose inputs moved (#2065:
-// the exporter's per-commit audit).
+// between commits and recomputes only the tenants whose inputs moved
+// (the exporter's per-commit audit).
 //
 // ⛔ THE FINGERPRINTS ARE OF THE RESOLVER'S OWN INPUT, not of the files. A
 // tenant's verdicts are a function of (its built map cfg.Tenants[id], the

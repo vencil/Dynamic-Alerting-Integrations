@@ -12,8 +12,8 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// refusedOut is stdout when the input is refused: the refusal document
-// (#3943), as refuse prints it.
+// refusedOut is stdout when the input is refused: the refusal document,
+// as refuse prints it.
 var refusedOut = func() string {
 	b, err := json.Marshal(refusal{Answer: answerRefused})
 	if err != nil {
@@ -31,7 +31,7 @@ func runOn(t *testing.T, content string) (int, string, string) {
 }
 
 // runManifest runs the CLI on *content* the default way: a manifest, every
-// document a Kubernetes object (#3426).
+// document a Kubernetes object.
 func runManifest(t *testing.T, content string) (int, string, string) {
 	t.Helper()
 	return runArgs(t, content)
@@ -68,7 +68,7 @@ func withoutReading(t *testing.T, out, reading string) string {
 	return strings.TrimSuffix(out, suffix) + "}\n"
 }
 
-// #3426: without --any-shape, every document must be what kubectl decodes
+// Without --any-shape, every document must be what kubectl decodes
 // into one object (unstructured.UnstructuredJSONScheme, measured at
 // apimachinery v0.37.0): a mapping with a non-empty string `kind`. The
 // refusal names the document's first line. Lists: TestManifestExpandsLists.
@@ -136,7 +136,7 @@ func TestDecodesAsKubernetesClientsDo(t *testing.T) {
 		name, in, want string
 	}{
 		// YAML 1.1 (PyYAML) reads these names as strings; the Kubernetes
-		// client conversion does not (#2476).
+		// client conversion does not.
 		{"octal-0o", "name: 0o17\n", `{"documents":[{"name":15}],"differs_from_text":[[]]}` + "\n"},
 		{"exponent", "name: 1e3\n", `{"documents":[{"name":1000}],"differs_from_text":[[]]}` + "\n"},
 		{"leading-zero", "name: 08\n", `{"documents":[{"name":8}],"differs_from_text":[[]]}` + "\n"},
@@ -303,7 +303,7 @@ func TestJSONKeyMatchesYAMLToJSON(t *testing.T) {
 }
 
 // TestCallerErrors: bad arguments and a file that cannot be opened are no
-// answer about the input — exit 2 with no refusal document (#3943), so a
+// answer about the input — exit 2 with no refusal document, so a
 // caller cannot take them for a refusal.
 func TestCallerErrors(t *testing.T) {
 	t.Parallel()
@@ -378,7 +378,7 @@ type failingWriter struct{}
 func (failingWriter) Write([]byte) (int, error) { return 0, os.ErrClosed }
 
 // A stdout that cannot be written is no answer either: exit 2, said on
-// stderr, whether the input is read or refused (#3943).
+// stderr, whether the input is read or refused.
 func TestStdoutThatCannotBeWritten(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{"kind: A\n", "a: 1\n"} {
@@ -447,7 +447,7 @@ func TestConfigMapInnerLayerThroughStandardInput(t *testing.T) {
 	}
 }
 
-// #3426: a list — any document with a top-level `items` — is replaced by its
+// A list — any document with a top-level `items` — is replaced by its
 // items, in order, as `kubectl apply -f` applies them (cli-runtime v0.37.0,
 // local builder, flattened: measured). Each item's differences are its own,
 // with paths from the item.
@@ -516,7 +516,7 @@ func TestManifestRefusesBadListItems(t *testing.T) {
 		// An empty array is a list to kubectl too.
 		{"item-with-empty-items", head + "- {apiVersion: v1, kind: ConfigMap, items: []}\n", "items[1] (line 5): a list inside a list is not read"},
 		{"items-not-a-list", "kind: List\nitems: {a: 1}\n", "a list document's `items` is object, not a list"},
-		// #3438: kubectl discards a list's own content without a word; named here.
+		// Kubectl discards a list's own content without a word; named here.
 		{"list-own-data", "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\nitems: []\ndata: {r.yml: x}\n",
 			"a list document (it has `items`) with content of its own: `data`"},
 		{"list-own-spec-and-data", "kind: List\nspec: {}\ndata: {}\nitems:\n- {apiVersion: v1, kind: A}\n",

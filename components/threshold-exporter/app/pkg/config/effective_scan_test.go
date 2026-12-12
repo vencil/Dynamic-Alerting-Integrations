@@ -1,6 +1,6 @@
 package config
 
-// effective_scan_test.go — ResolveEffectiveFromScan (#1977): its answer on a
+// effective_scan_test.go — ResolveEffectiveFromScan: its answer on a
 // WARM scan (a prior, ReleaseData'd, every file on the mtime fast-path) and
 // on a cold one is the answer of the whole-tree build it replaces, byte for
 // byte; it reads only the files the tenant's answer depends on; and it
@@ -91,7 +91,7 @@ func effectiveScanCorpus() map[string]map[string]string {
 		},
 		// Was a resolve error: a root `_defaults.yaml` the exporter's build
 		// read (its typed decode skips `extra`) and the merge's generic
-		// decode refused (the repeated key). Since ADR-036 step 6 (#3206)
+		// decode refused (the repeated key). Since ADR-036 step 6
 		// the build and the merge both ask parse-tree first, which refuses
 		// the repeated key (duplicate_key), so the build drops the file and
 		// the chain reads it as empty (chain parse failed): no file content
@@ -204,7 +204,7 @@ func warmScanOf(t *testing.T, root string) *TreeScan {
 	t.Helper()
 	// The cold scan carries the clock too, as both production chains' first
 	// scans do: a clockless scan cannot age its reads, so every file of it
-	// counts as read inside the guard and is read again (#4632).
+	// counts as read inside the guard and is read again.
 	prior, err := scanAt(root, nil, nil, discardLogger)
 	if err != nil {
 		t.Fatal(err)
@@ -343,7 +343,7 @@ func TestResolveEffectiveFromScan_CorpusCoversEveryField(t *testing.T) {
 		}
 	}
 	// No "error": a resolve error came from a file the build read and the
-	// merge refused, and since ADR-036 step 6 (#3206) both refuse exactly
+	// merge refused, and since ADR-036 step 6 both refuse exactly
 	// what parse-tree refuses — TestResolveEffective_NoFileTheBuildReadsFailsTheMerge.
 	for _, k := range []string{"404", "409", "chain_parse_failed", "platform_overlay", "profile_overlay",
 		NotServedParseFailed, NotServedRootDefaultsUnwrapped, NotServedValueRejected, NotServedValueUnparsed,
