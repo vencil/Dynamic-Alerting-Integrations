@@ -13,7 +13,7 @@ package main
 //  1. the walker's per-threshold value (`da-guard effective`: the
 //     effective_config spelling whose key_sources layer is highest) is the
 //     model's: the topmost layer writing a non-null value;
-//  2. /metrics (servedValues over LoadDirReportAt — exactly `da-guard
+//  2. /metrics (servedValuesFilled over LoadDirReportAt — exactly `da-guard
 //     served-values`, the collector's own Gather) serves that same value
 //     when the root declares the threshold. When the root does not (absent,
 //     or — the #2518 root cell — null), nothing is served, and a value the
@@ -106,9 +106,9 @@ func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
 	if err != nil {
 		t.Fatalf("LoadDirReportWrittenAt: %v", err)
 	}
-	sv, err := servedValues(cfg, at, rep.Undeliverable, false, nil, nil)
+	sv, err := servedValuesFilled(cfg, at, rep.Undeliverable, nil, nil, nil, false)
 	if err != nil {
-		t.Fatalf("servedValues: %v", err)
+		t.Fatalf("servedValuesFilled: %v", err)
 	}
 	o.served = noRow
 	if v, ok := sv["tx"].Values[aliasCanon]; ok {

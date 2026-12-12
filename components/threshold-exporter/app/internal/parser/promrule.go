@@ -52,7 +52,7 @@ import (
 
 // promRuleDoc is the lightweight YAML schema we decode into. We
 // intentionally accept both the wrapped (`spec.groups`) and unwrapped
-// (`groups:`) shapes — Decode() runs in two passes, see ParsePromRules.
+// (`groups:`) shapes — Decode() runs in two passes, see ParsePromRulesWithOptions.
 type promRuleDoc struct {
 	APIVersion string        `yaml:"apiVersion"`
 	Kind       string        `yaml:"kind"`
@@ -78,7 +78,7 @@ type promRuleItem struct {
 	Annotations map[string]string `yaml:"annotations"`
 }
 
-// ParsePromRules decodes one or more YAML documents containing
+// ParsePromRulesWithOptions decodes one or more YAML documents containing
 // PrometheusRule definitions and returns a ParseResult with one
 // ParsedRule per source rule, dialect-classified.
 //
@@ -90,17 +90,8 @@ type promRuleItem struct {
 //     Conventional format: `da-tools@tools-vX.Y.Z parser@<git-sha>`.
 //     Library callers may pass any identifier appropriate to their
 //     deployment.
-//
-// PR-1 contract; thin wrapper around ParsePromRulesWithOptions using
-// zero-value options (strict PromQL validation off). New callers
-// wanting `prom_compatible: bool` should use the With-options form.
-func ParsePromRules(yamlBytes []byte, sourceFile, generatedBy string) (*ParseResult, error) {
-	return ParsePromRulesWithOptions(yamlBytes, sourceFile, generatedBy, ParseOptions{})
-}
-
-// ParsePromRulesWithOptions is the PR-2 form that exposes
-// ParseOptions. ParsePromRules is the conservative default-options
-// shim around it (strict PromQL off — preserves PR-1 behaviour).
+//   - opts modulates the parse (ParseOptions); the zero value leaves
+//     strict PromQL validation off.
 func ParsePromRulesWithOptions(yamlBytes []byte, sourceFile, generatedBy string, opts ParseOptions) (*ParseResult, error) {
 	if len(yamlBytes) == 0 {
 		return nil, fmt.Errorf("parser: empty input")

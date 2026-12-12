@@ -1036,33 +1036,7 @@ func joinPath(path, name string) string {
 	return path + "." + name
 }
 
-// servedValues reads every tenant of cfg at `at`. undeliverable is the same
-// load's LoadReport.Undeliverable; its keys go to Unserved. withSchedules
-// also fills Schedules (--schedules). refusedTexts is the same load's
-// refusedTextsOf: the text a refused root default shows in Unserved.
-func servedValues(cfg *config.ThresholdConfig, at time.Time,
-	undeliverable map[string]map[string]config.ScheduledValue, withSchedules bool,
-	written map[string]map[string]string, refusedTexts map[string]string,
-) (map[string]servedTenantValues, error) {
-	return servedValuesWith(cfg, at, undeliverable, withSchedules, written, refusedTexts, false)
-}
-
-// servedValuesWith is servedValues; quiet discards every resolver WARN line
-// (the rows', the collector's reserved keys', _routing's) instead of writing
-// it to the process log — for a reader that resolves a tree only to judge
-// it (`da-guard write`'s key verdict, #3489). The reading is the same.
-func servedValuesWith(cfg *config.ThresholdConfig, at time.Time,
-	undeliverable map[string]map[string]config.ScheduledValue, withSchedules bool,
-	written map[string]map[string]string, refusedTexts map[string]string, quiet bool,
-) (map[string]servedTenantValues, error) {
-	var fill scheduleFiller
-	if withSchedules {
-		fill = addSchedules
-	}
-	return servedValuesFilled(cfg, at, undeliverable, fill, written, refusedTexts, quiet)
-}
-
-// scheduleFiller fills the Schedules of servedValues' tenants: addSchedules.
+// scheduleFiller fills the Schedules of servedValuesFilled'ss tenants: addSchedules.
 // instantGathered says whether /metrics could be gathered at `at` itself:
 // when it could not (--schedules-only, #3877), tenants hold nothing read at
 // `at` and only Schedules is filled. It returns the document's Ungathered.
@@ -1234,8 +1208,14 @@ func servesARow(s servedSchedule) bool {
 	return false
 }
 
-// servedValuesFilled is servedValuesWith with withSchedules, when not nil,
-// as what fills Schedules.
+// servedValuesFilled reads every tenant of cfg at `at`. undeliverable is the
+// same load's LoadReport.Undeliverable; its keys go to Unserved.
+// withSchedules, when not nil, fills Schedules (--schedules: addSchedules).
+// refusedTexts is the same load's refusedTextsOf: the text a refused root
+// default shows in Unserved. quiet discards every resolver WARN line (the
+// rows', the collector's reserved keys', _routing's) instead of writing it to
+// the process log — for a reader that resolves a tree only to judge it
+// (`da-guard write`'s key verdict, #3489). The reading is the same.
 func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 	undeliverable map[string]map[string]config.ScheduledValue, withSchedules scheduleFiller,
 	written map[string]map[string]string, refusedTexts map[string]string, quiet bool,
@@ -1494,7 +1474,7 @@ func addDisableEffects(cfg *config.ThresholdConfig, at time.Time,
 	return addDisableEffectsWith(cfg, at, tenants, written, false)
 }
 
-// addDisableEffectsWith is addDisableEffects; quiet as for servedValuesWith.
+// addDisableEffectsWith is addDisableEffects; quiet as for servedValuesFilled.
 func addDisableEffectsWith(cfg *config.ThresholdConfig, at time.Time,
 	tenants map[string]servedTenantValues, written map[string]map[string]string, quiet bool,
 ) error {
@@ -1544,7 +1524,7 @@ func keyAsSpelt(keys map[string]servedKey, k string) string {
 
 // servedKeys is servedTenantValues.Keys for one tenant: an entry for every
 // key of its merged config (overrides) and of tv.Unserved, read off what
-// servedValues already holds for it — no reading of its own beyond the
+// servedValuesFilled already holds for it — no reading of its own beyond the
 // registry lookup and the switch-off test (config.DisabledAt, the
 // resolver's own).
 func servedKeys(tv servedTenantValues,
@@ -1750,35 +1730,6 @@ func renamed[V any](m map[string]V, name func(string) string) map[string]V {
 	return out
 }
 
-// keyedRows gathers, at `at`, the registry the exporter's /metrics serves —
-// the same collector and config metrics, wired by the same scrape.Register —
-// and groups the user_threshold rows it keeps by tenant and key. Rows the
-// collector drops are returned apart, with client_golang's reason.
-//
-// ⛔ /metrics decides, not this file. A Gather error in any family means the
-// exporter's scrape fails as a whole (HTTP 500) and nothing is served, so it
-// is an error here too, with client_golang's text. The user_threshold rows
-// are resolved with ResolveAtWithKeys (the collector's Resolve hook), so each
-// row the collector reports on carries its key.
-//
-// It also returns the reserved-key readings that scrape resolved
-// (Hooks.Observe), for servedValues to read instead of resolving them again,
-// and each kept row's series as that same Gather returned it (keySeries).
-//
-// Not registered: the Go runtime collector the exporter adds — it reads no
-// config, so no tree can make it fail. The config metrics are a fresh set,
-// registered so a name the collector emits that collides with one of them
-// fails here as it would on /metrics; the collector writes nothing to them.
-//
-// That failure is a *notGatherableError: the main gate's
-// metrics_not_gatherable reads this same verdict (gatherVerdict, #2031).
-func keyedRows(cfg *config.ThresholdConfig, at time.Time, name keyNamer) (
-	served map[string]map[string][]config.ResolvedThreshold, dropped map[string]map[string][]string,
-	series map[string]map[string][]metricsSeries, reserved scrape.Reserved, err error,
-) {
-	return keyedRowsWith(cfg, at, (*config.ThresholdConfig).ResolveAtWithKeys, name, false)
-}
-
 // keyNamer spells a key of the exporter's config for a message: as written
 // (#2031).
 type keyNamer func(tenant, key string) string
@@ -1797,7 +1748,7 @@ func writtenNamer(written func() map[string]map[string]string) keyNamer {
 	}
 }
 
-// notGatherableError is keyedRows' verdict that the exporter's /metrics
+// notGatherableError is keyedRowsWith's verdict that the exporter's /metrics
 // cannot be gathered for the tree: the config keys behind it when they can
 // be named (sameSeriesKeys), and client_golang's error.
 type notGatherableError struct {
@@ -1822,7 +1773,7 @@ func (e *notGatherableError) verdict() string {
 		"as a whole (HTTP 500) and nothing is served" + e.keys
 }
 
-// gatherVerdict is keyedRows' Gather verdict over cfg at every schedule cut
+// gatherVerdict is keyedRowsWith's Gather verdict over cfg at every schedule cut
 // of the day (ScheduleCuts; `at` only for expiry readings), read with the
 // resolver's WARN lines discarded: the first notGatherableError.verdict, ""
 // when /metrics can be gathered all day (or when the reading failed for
@@ -1842,8 +1793,30 @@ func gatherVerdict(cfg *config.ThresholdConfig, at time.Time, name keyNamer) str
 	return ""
 }
 
-// keyedRowsWith is keyedRows with the user_threshold resolve as a parameter;
-// quiet discards the collector's reserved-key WARN lines (scrape.Hooks.Quiet).
+// keyedRowsWith gathers, at `at`, the registry the exporter's /metrics serves —
+// the same collector and config metrics, wired by the same scrape.Register —
+// and groups the user_threshold rows it keeps by tenant and key. Rows the
+// collector drops are returned apart, with client_golang's reason.
+//
+// ⛔ /metrics decides, not this file. A Gather error in any family means the
+// exporter's scrape fails as a whole (HTTP 500) and nothing is served, so it
+// is an error here too, with client_golang's text. The user_threshold rows
+// are resolved with resolve (ResolveAtWithKeys, or its silent twin: the
+// collector's Resolve hook), so each row the collector reports on carries its
+// key. quiet discards the collector's reserved-key WARN lines
+// (scrape.Hooks.Quiet).
+//
+// It also returns the reserved-key readings that scrape resolved
+// (Hooks.Observe), for servedValuesFilled to read instead of resolving them again,
+// and each kept row's series as that same Gather returned it (keySeries).
+//
+// Not registered: the Go runtime collector the exporter adds — it reads no
+// config, so no tree can make it fail. The config metrics are a fresh set,
+// registered so a name the collector emits that collides with one of them
+// fails here as it would on /metrics; the collector writes nothing to them.
+//
+// That failure is a *notGatherableError: the main gate's
+// metrics_not_gatherable reads this same verdict (gatherVerdict, #2031).
 func keyedRowsWith(cfg *config.ThresholdConfig, at time.Time,
 	resolve func(*config.ThresholdConfig, time.Time) ([]config.KeyedThreshold, config.ResolveStats, error),
 	name keyNamer, quiet bool,

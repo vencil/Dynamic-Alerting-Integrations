@@ -86,15 +86,8 @@ internal/testutil hierTenantDir
 internal/testutil writeFile
 
 [test-only] called only from _test.go files (this module's or tenant-api's): delete, or move into a test
-cmd/da-guard keyedRows
-cmd/da-guard servedValues
-cmd/da-guard servedValuesWith
-cmd/da-guard undeterminedEvidence
-internal/confdlayout LevelOf
 internal/guard NewGuardReport
 internal/guard/findingkind All
-internal/parser IsStrictPromQLCompatible
-internal/parser ParsePromRules
 pkg/config BuiltinDefaults
 pkg/config BuiltinOffKeys
 pkg/config CanonicalJSON

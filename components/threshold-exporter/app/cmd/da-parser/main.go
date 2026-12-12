@@ -1,4 +1,4 @@
-// da-parser is the CLI wrapper around internal/parser.ParsePromRules.
+// da-parser is the CLI wrapper around internal/parser.ParsePromRulesWithOptions.
 //
 // It is the v2.8.0 Phase .c C-8 PR-2 deliverable: turns the parser
 // library (PR-1 core + PR-2 strict-PromQL gate + freshness allowlist)

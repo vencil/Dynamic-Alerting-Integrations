@@ -237,7 +237,7 @@ func TestServedSchedules_Expiry(t *testing.T) {
 
 // TestServedSchedules_AgreeWithServedValuesEveryMinute: for each of the 1440
 // minutes of the day, what the schedules of one run say is served at that
-// minute is exactly what the exporter's /metrics reading (keyedRows, the
+// minute is exactly what the exporter's /metrics reading (keyedRowsWith, the
 // reading `values` comes from) serves at that minute — every threshold key,
 // value and severity, and no other key.
 func TestServedSchedules_AgreeWithServedValuesEveryMinute(t *testing.T) {
@@ -254,7 +254,7 @@ func TestServedSchedules_AgreeWithServedValuesEveryMinute(t *testing.T) {
 	}
 	for m := 0; m < config.MinutesPerDay; m++ {
 		now := day.Add(time.Duration(m) * time.Minute)
-		served, _, _, _, err := keyedRows(cfg, now, func(_, k string) string { return k })
+		served, _, _, _, err := keyedRowsWith(cfg, now, (*config.ThresholdConfig).ResolveAtWithKeys, func(_, k string) string { return k }, false)
 		if err != nil {
 			t.Fatalf("%s: %v", hhmm(m), err)
 		}

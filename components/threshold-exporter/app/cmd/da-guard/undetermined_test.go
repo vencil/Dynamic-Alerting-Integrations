@@ -649,7 +649,8 @@ func TestUndetermined_EvidenceOrderIsPinned(t *testing.T) {
 	}
 	for run := 0; run < 20; run++ {
 		var errOut bytes.Buffer
-		got := reasonsOf(undeterminedEvidence(tmp, false, nil, &errOut))
+		items, _ := undeterminedEvidenceOf(tmp, false, nil, &errOut)
+		got := reasonsOf(items)
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("run %d: evidence\n%q\nwant\n%q", run, got, want)
 		}
@@ -666,7 +667,7 @@ func TestUndetermined_UnscannableTreeIsUndetermined(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "missing")
 	var errOut bytes.Buffer
-	got := undeterminedEvidence(root, false, nil, &errOut)
+	got, _ := undeterminedEvidenceOf(root, false, nil, &errOut)
 	want := []undeterminedItem{{File: ".", Field: "read_failure", Reason: undeterminedUnreadableOutsideRun}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("evidence %+v, want %+v", got, want)
@@ -677,7 +678,7 @@ func TestUndetermined_UnscannableTreeIsUndetermined(t *testing.T) {
 	// The root the exporter's walk already reported: same evidence, the
 	// reason not printed a second time (#2627: named once).
 	var again bytes.Buffer
-	if got := undeterminedEvidence(root, true, nil, &again); !reflect.DeepEqual(got, want) {
+	if got, _ := undeterminedEvidenceOf(root, true, nil, &again); !reflect.DeepEqual(got, want) {
 		t.Errorf("rootReported: evidence %+v, want %+v", got, want)
 	}
 	if again.Len() != 0 {

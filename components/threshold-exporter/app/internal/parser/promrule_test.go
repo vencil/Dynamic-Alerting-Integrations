@@ -24,9 +24,9 @@ func mustReadTestdata(t *testing.T, name string) []byte {
 func TestParsePromRules_BasicWrappedShape(t *testing.T) {
 	t.Parallel()
 	src := mustReadTestdata(t, "promrule_basic.yaml")
-	res, err := ParsePromRules(src, "promrule_basic.yaml", testGeneratedBy)
+	res, err := ParsePromRulesWithOptions(src, "promrule_basic.yaml", testGeneratedBy, ParseOptions{})
 	if err != nil {
-		t.Fatalf("ParsePromRules: %v", err)
+		t.Fatalf("ParsePromRulesWithOptions: %v", err)
 	}
 	if len(res.Rules) != 2 {
 		t.Fatalf("got %d rules, want 2", len(res.Rules))
@@ -67,9 +67,9 @@ func TestParsePromRules_BasicWrappedShape(t *testing.T) {
 func TestParsePromRules_VMOnlyDialectClassified(t *testing.T) {
 	t.Parallel()
 	src := mustReadTestdata(t, "promrule_metricsql.yaml")
-	res, err := ParsePromRules(src, "promrule_metricsql.yaml", testGeneratedBy)
+	res, err := ParsePromRulesWithOptions(src, "promrule_metricsql.yaml", testGeneratedBy, ParseOptions{})
 	if err != nil {
-		t.Fatalf("ParsePromRules: %v", err)
+		t.Fatalf("ParsePromRulesWithOptions: %v", err)
 	}
 	if len(res.Rules) != 3 {
 		t.Fatalf("got %d rules, want 3", len(res.Rules))
@@ -90,9 +90,9 @@ func TestParsePromRules_VMOnlyDialectClassified(t *testing.T) {
 func TestParsePromRules_MixedDialectsPreserveIndividual(t *testing.T) {
 	t.Parallel()
 	src := mustReadTestdata(t, "promrule_mixed.yaml")
-	res, err := ParsePromRules(src, "promrule_mixed.yaml", testGeneratedBy)
+	res, err := ParsePromRulesWithOptions(src, "promrule_mixed.yaml", testGeneratedBy, ParseOptions{})
 	if err != nil {
-		t.Fatalf("ParsePromRules: %v", err)
+		t.Fatalf("ParsePromRulesWithOptions: %v", err)
 	}
 	if len(res.Rules) != 4 {
 		t.Fatalf("got %d rules, want 4", len(res.Rules))
@@ -114,9 +114,9 @@ func TestParsePromRules_MixedDialectsPreserveIndividual(t *testing.T) {
 func TestParsePromRules_UnwrappedShape(t *testing.T) {
 	t.Parallel()
 	src := mustReadTestdata(t, "promrule_unwrapped.yaml")
-	res, err := ParsePromRules(src, "promrule_unwrapped.yaml", testGeneratedBy)
+	res, err := ParsePromRulesWithOptions(src, "promrule_unwrapped.yaml", testGeneratedBy, ParseOptions{})
 	if err != nil {
-		t.Fatalf("ParsePromRules: %v", err)
+		t.Fatalf("ParsePromRulesWithOptions: %v", err)
 	}
 	if len(res.Rules) != 1 {
 		t.Fatalf("got %d rules, want 1", len(res.Rules))
@@ -129,9 +129,9 @@ func TestParsePromRules_UnwrappedShape(t *testing.T) {
 func TestParsePromRules_AmbiguousAndMissingNameWarning(t *testing.T) {
 	t.Parallel()
 	src := mustReadTestdata(t, "promrule_ambiguous.yaml")
-	res, err := ParsePromRules(src, "promrule_ambiguous.yaml", testGeneratedBy)
+	res, err := ParsePromRulesWithOptions(src, "promrule_ambiguous.yaml", testGeneratedBy, ParseOptions{})
 	if err != nil {
-		t.Fatalf("ParsePromRules: %v", err)
+		t.Fatalf("ParsePromRulesWithOptions: %v", err)
 	}
 	if len(res.Rules) != 2 {
 		t.Fatalf("got %d rules, want 2", len(res.Rules))
@@ -170,7 +170,7 @@ func TestParsePromRules_AmbiguousAndMissingNameWarning(t *testing.T) {
 
 func TestParsePromRules_EmptyInputErrors(t *testing.T) {
 	t.Parallel()
-	_, err := ParsePromRules(nil, "x.yaml", testGeneratedBy)
+	_, err := ParsePromRulesWithOptions(nil, "x.yaml", testGeneratedBy, ParseOptions{})
 	if err == nil {
 		t.Error("err = nil for empty input, want error")
 	}
@@ -178,7 +178,7 @@ func TestParsePromRules_EmptyInputErrors(t *testing.T) {
 
 func TestParsePromRules_MalformedYAMLErrors(t *testing.T) {
 	t.Parallel()
-	_, err := ParsePromRules([]byte("groups:\n  - [unclosed\n"), "broken.yaml", testGeneratedBy)
+	_, err := ParsePromRulesWithOptions([]byte("groups:\n  - [unclosed\n"), "broken.yaml", testGeneratedBy, ParseOptions{})
 	if err == nil {
 		t.Error("err = nil for malformed YAML, want fatal error")
 	}
@@ -190,7 +190,7 @@ func TestParsePromRules_WrongCRDShapeYieldsWarningNotFatal(t *testing.T) {
 	// wrong CRD shape) should surface as a warning, not a fatal
 	// error — partial-batch tolerance is a hard contract.
 	src := []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: not-a-rule\n")
-	res, err := ParsePromRules(src, "wrong.yaml", testGeneratedBy)
+	res, err := ParsePromRulesWithOptions(src, "wrong.yaml", testGeneratedBy, ParseOptions{})
 	if err != nil {
 		t.Fatalf("err = %v, want nil (warning path, not fatal)", err)
 	}
@@ -211,7 +211,7 @@ func TestParsePromRules_LegitimateEmptyGroupReturnsEmpty(t *testing.T) {
 	// migration phases. Parser must return an empty ParseResult, not
 	// an error.
 	src := []byte("groups:\n  - name: empty\n    rules: []\n")
-	res, err := ParsePromRules(src, "empty.yaml", testGeneratedBy)
+	res, err := ParsePromRulesWithOptions(src, "empty.yaml", testGeneratedBy, ParseOptions{})
 	if err != nil {
 		t.Fatalf("err = %v, want nil for empty-rules group", err)
 	}
@@ -226,9 +226,9 @@ func TestParsePromRules_LegitimateEmptyGroupReturnsEmpty(t *testing.T) {
 func TestParsePromRules_ProvenanceStamped(t *testing.T) {
 	t.Parallel()
 	src := mustReadTestdata(t, "promrule_basic.yaml")
-	res, err := ParsePromRules(src, "promrule_basic.yaml", testGeneratedBy)
+	res, err := ParsePromRulesWithOptions(src, "promrule_basic.yaml", testGeneratedBy, ParseOptions{})
 	if err != nil {
-		t.Fatalf("ParsePromRules: %v", err)
+		t.Fatalf("ParsePromRulesWithOptions: %v", err)
 	}
 
 	if res.Provenance.GeneratedBy != testGeneratedBy {
