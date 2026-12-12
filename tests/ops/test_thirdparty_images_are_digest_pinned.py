@@ -40,8 +40,9 @@ digest, values + template + matrix + EXPECTED count updated but
 * **First-party images** (`ghcr.io/vencil/`) are not digest-pinned on purpose;
   their currency is the release pipeline's (#902 out of scope).
 * **The `delivered` scope** (`--scope delivered`, what `da-tools init` writes
-  into a customer repo) is tag-only on purpose — see the extractor's notes next
-  to `_SCOPES`.
+  into a customer repo) is not this rule's: its two third-party pins carry an
+  index digest since #4653, held by `TestCustomerDeliveredImagePins` in
+  `test_init_project.py`; its da-tools ref is ours and tag-only.
 * **try-local/** is tag-only on purpose: nothing bumps it, so a digest would
   freeze the demo on a stale layer (`test_trylocal_compose_pins.py` docstring).
 * **Refs the extractor cannot see.** A ref hardcoded in a Helm TEMPLATE, or an

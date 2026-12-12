@@ -50,11 +50,48 @@
     },
     {
       "customType": "regex",
-      "description": "#902 L3 — the scan-thirdparty matrix 'ref:' entries in nightly-image-scan.yaml. Renovate updates these in the SAME branch as the deploy ref (identical depName) so the drift-guard test (matrix == deploy refs) stays green; a missed sync turns the drift-guard RED in the Renovate PR's own CI.",
+      "description": "#902 L3 — the scan-thirdparty matrix 'ref:' entries in nightly-image-scan.yaml. Renovate updates these in the SAME branch as the deploy ref (identical depName) so the drift-guard test (matrix == deploy refs) stays green; a missed sync turns the drift-guard RED in the Renovate PR's own CI. #4653: recursive, so only the scan-thirdparty job's block is read (from its key to the next job key): the scan-delivered rows also carry @sha256 and belong to the delivered manager, in another PR.",
       "managerFilePatterns": ["/^\\.github/workflows/nightly-image-scan\\.yaml$/"],
+      "matchStringsStrategy": "recursive",
       "matchStrings": [
+        "\\n  scan-thirdparty:\\n[\\s\\S]*?\\n  [a-z][a-z-]*:\\n",
         "ref:[ \\t]*[\"'](?<depName>[^\\s:\"']+(?:/[^\\s:\"']+)*):(?<currentValue>[^\\s\"'@]+)@(?<currentDigest>sha256:[0-9a-f]+)[\"']"
       ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "#4653 — the third-party images da-tools init writes into a CUSTOMER's GitLab pipeline (init_project.py). Each is a '# renovate:' anchor line and the two constants right under it: version, then the multi-arch index digest. depName is 'delivered/<image>' with packageName the real image, so these never share a depName — or a group — with the same image our charts deploy (alpine/kubectl in threshold-exporter's shardOwner rides the third-party group).",
+      "managerFilePatterns": ["/^scripts/tools/ops/init_project\\.py$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>delivered/\\S+) packageName=(?<packageName>\\S+)\\n[A-Z_]+ = '(?<currentValue>[^'@\\s]+)'\\n[A-Z_]+ = '(?<currentDigest>sha256:[0-9a-f]{64})'\\n"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "#4653 — the scan-delivered matrix rows in nightly-image-scan.yaml, recursive so only that job's block is read. Same depName as the init_project.py pair, so both move in one PR and the delivered drift guard (matrix == pin table) stays green. delivered-da-tools carries no digest and is not matched (ours; the release flow moves it).",
+      "managerFilePatterns": ["/^\\.github/workflows/nightly-image-scan\\.yaml$/"],
+      "matchStringsStrategy": "recursive",
+      "matchStrings": [
+        "\\n  scan-delivered:\\n[\\s\\S]*?\\n  [a-z][a-z-]*:\\n",
+        "ref:[ \\t]*\"(?<packageName>[^\\s:\"]+(?:/[^\\s:\"]+)*):(?<currentValue>[^\\s\"@]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "depNameTemplate": "delivered/{{{packageName}}}",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "#4653 — the portal CI/CD wizard's copy of HELM_VERSION: the helm its generated GitHub workflow installs with azure/setup-helm (a version, not an image, so no digest). Same depName as init_project.py's helm pair, so the byte-for-byte preview comparison in test_generated_ci_artifacts.py stays green.",
+      "managerFilePatterns": ["/^tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators\\.js$/"],
+      "matchStrings": [
+        "const CICD_HELM_VERSION = '(?<currentValue>[^'\\s]+)';"
+      ],
+      "depNameTemplate": "delivered/alpine/helm",
+      "packageNameTemplate": "alpine/helm",
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
     },
@@ -142,9 +179,10 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "#902 L3 — group all non-major third-party image updates (incl. digest-only refreshes) into ONE PR for low review noise. The self-hosted workflow's weekly cron sets the cadence; a manual workflow_dispatch (incl. dry-run) runs on demand. #1354: scoped to custom.regex so the Dockerfile / dev-container docker deps (also datasource=docker) do NOT fall into this group — each built-in manager has its own group below.",
+      "description": "#902 L3 — group all non-major third-party image updates (incl. digest-only refreshes) into ONE PR for low review noise. The self-hosted workflow's weekly cron sets the cadence; a manual workflow_dispatch (incl. dry-run) runs on demand. #1354: scoped to custom.regex so the Dockerfile / dev-container docker deps (also datasource=docker) do NOT fall into this group — each built-in manager has its own group below. #4653: and not the da-tools init images (delivered/*): a later rule's groupName would win, but prBodyNotes is mergeable and concatenates, so without this exclusion their PRs would also carry this group's 'opens red, run make renovate-fixup' note.",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["docker"],
+      "matchDepNames": ["!delivered/**"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "third-party container images",
       "prBodyNotes": ["⚠️ This PR opens red by design (#3799): on its branch run `make renovate-fixup` (dev container: `make dc-run CMD=\"make renovate-fixup\"`), review the diff and push. It refreshes components/da-read/go.sum, the tests/oauth2-proxy library, the federation-e2e and try-local compose refs, platform-data, the portal IMAGE_MIRROR and dist. A compile error left after that is an upstream API change in a bumped Go module: fix it by hand."]
@@ -166,6 +204,32 @@
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true
+    },
+    {
+      "description": "#4653 — da-tools init's kubectl image gets its own PR, never the third-party deploy group (this rule comes after that one, so its groupName wins). Release age 3 days is a cooling-off period before a new upstream release reaches customer pipelines; it is not a wait for a rebuild (neither publisher rebuilds old tags, measured in #4653). The PR opens red by design: the kustomize the new kubectl embeds is measured by hand (prBodyNotes).",
+      "matchDepNames": ["delivered/alpine/kubectl"],
+      "groupName": "da-tools init kubectl image",
+      "minimumReleaseAge": "3 days",
+      "prBodyNotes": ["⚠️ Opens red by design (#4653): tests/ops/test_generated_kustomize_build.py has no _KUBECTL_KUSTOMIZE row for the new kubectl. Download that version's kubectl from dl.k8s.io, verify its sha256, run `kubectl version --client`, add the row it prints, and update the measurement notes at GITLAB_KUBECTL_IMAGE in scripts/tools/ops/init_project.py. Add a changelog.d/ fragment: existing customer projects keep the old pin until re-generated."]
+    },
+    {
+      "description": "#4653 — da-tools init's helm image (GitLab) and the helm version its GitHub workflow installs, in their own PR, with the same 3-day release age.",
+      "matchDepNames": ["delivered/alpine/helm"],
+      "groupName": "da-tools init helm image",
+      "minimumReleaseAge": "3 days",
+      "prBodyNotes": ["⚠️ #4653: add a changelog.d/ fragment for the new delivered helm (existing customer projects keep the old pin until re-generated), and update the measurement notes at HELM_VERSION in scripts/tools/ops/init_project.py."]
+    },
+    {
+      "description": "#4653 — a kubectl MINOR moves the cluster versions a generated pipeline supports (kubectl is supported within one minor of the API server; init_project.py records the range), so it waits for a Dependency Dashboard tick.",
+      "matchDepNames": ["delivered/alpine/kubectl"],
+      "matchUpdateTypes": ["minor"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "#4653 — no MAJOR for either delivered image: a Helm major is an owner decision (test_helm_image_stays_on_its_major_line), and a kubectl major is not proposed blind either. Disabled rather than Dashboard-gated, which the docker major rule above would otherwise do.",
+      "matchDepNames": ["delivered/alpine/kubectl", "delivered/alpine/helm"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     },
     {
       "description": "#902 L3 — `python:3.x-slim` numbers its tag by Python FEATURE release, so a 3.13→3.14 bump is semver-MINOR to Docker but a real language-version jump (new interpreter, possible C-ABI / stdlib breakage for dependent components). Gate python's MINOR bumps behind the Dependency Dashboard like a major, rather than letting them auto-flow in the grouped PR. Digest-only refreshes (same tag, security re-pin) still auto-flow — only the version bump waits for a tick.",
