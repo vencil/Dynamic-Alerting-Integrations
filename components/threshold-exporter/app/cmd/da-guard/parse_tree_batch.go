@@ -1,7 +1,7 @@
 package main
 
 // Batch file mode (`parse-tree --config-dir <dir> --inputs <file|->`): file
-// mode for many paths over ONE walk of the tree (#3206, ADR-036 §3).
+// mode for many paths over ONE walk of the tree (ADR-036 §3).
 //
 // Why it exists: the generator container fills its per-file parse cache with
 // file mode, and file mode walks the whole tree (config.ScanDirTreeFiles) to

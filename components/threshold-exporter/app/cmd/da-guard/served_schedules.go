@@ -1,8 +1,8 @@
 package main
 
 // served_schedules.go — served-values' `schedules`: what /metrics serves for
-// each threshold key over the whole UTC day, not only at `--at` (#2115 (c):
-// a policy over a scheduled threshold must hold in every part of the day).
+// each threshold key over the whole UTC day, not only at `--at` (a policy
+// over a scheduled threshold must hold in every part of the day).
 //
 // ⛔ NO SCHEDULE READING OF ITS OWN, as for the rest of served-values. The
 // day is cut where config.ThresholdConfig.ScheduleCuts says some value may
@@ -40,11 +40,11 @@ import (
 // of every tenant carries that piece as a segment with Error set. At `at`
 // itself servedValuesFilled's Gather is that piece's: with --schedules the run
 // already failed (exit 2) before reaching here; with --schedules-only
-// (#3877) it is called with instantGathered false and tenants holding
+// it is called with instantGathered false and tenants holding
 // nothing read at `at`, and the piece holding `at` is such a segment too.
 // Either way the two readings must agree on whether that piece gathers.
 //
-// #3808: each tenant is read alone, at its own cuts only, and its readings
+// Each tenant is read alone, at its own cuts only, and its readings
 // are let go once its schedules are written — a tenant's user_threshold rows
 // depend on its own map and the config-wide settings, never on another
 // tenant's (row_count.go, not_served.go). The one effect that crosses
@@ -57,7 +57,7 @@ import (
 // gave (served_schedules_differential_test.go).
 //
 // The parts it returns are those same parts of the day, written once for
-// the whole document (#3991): a key's segments carry them only where the
+// the whole document: a key's segments carry them only where the
 // tenant serves the key, so a tenant serving no key in them — or a tree
 // that cannot be gathered all day — would leave no trace of them otherwise.
 func addSchedules(cfg *config.ThresholdConfig, at time.Time, tenants map[string]servedTenantValues,
@@ -89,7 +89,7 @@ func addSchedules(cfg *config.ThresholdConfig, at time.Time, tenants map[string]
 			expiryOf[te.Tenant] = map[string]config.ResolvedThresholdExpiry{}
 		}
 		if prev, dup := expiryOf[te.Tenant][canon]; dup {
-			// #4263: one key names at most two: the expired value that gave
+			// One key names at most two: the expired value that gave
 			// way and the time-boxed one it gave way to, now served — whose
 			// `expires:` is the served value's.
 			if prev.Expired == te.Expired {
@@ -184,7 +184,7 @@ func tenantSchedules(cfg *config.ThresholdConfig, at time.Time, tenant string, c
 	for k := range expiries {
 		keys[k] = true
 	}
-	// #3140: why a segment serves no row, read off the key's written
+	// Why a segment serves no row, read off the key's written
 	// value at the segment's start (nullReason). k is the served,
 	// canonical name, so a retired spelling is found under it; when the
 	// tenant writes both, the canonical one is read (keys' shadowed).
@@ -204,7 +204,7 @@ func tenantSchedules(cfg *config.ThresholdConfig, at time.Time, tenant string, c
 		}
 		sch := servedSchedule{Segments: daySegments(cuts, ends, passes, gatherErrs, tenant, k, why)}
 		if te, ok := expiries[k]; ok {
-			// #4263: the expiry event carries its `expires:` as written —
+			// The expiry event carries its `expires:` as written —
 			// an expired value that gave way is no longer in the merge.
 			expired := te.Expired
 			sch.Expires = te.ExpiresText
@@ -237,7 +237,7 @@ type ungatherableDay struct {
 	errs   []string
 }
 
-// ungatheredPart is one entry of the document's `ungathered` (#3991): a part
+// ungatheredPart is one entry of the document's `ungathered`: a part
 // [From, To) of the UTC day ("HH:MM", To at most "24:00") in which the
 // exporter's /metrics cannot be gathered at all, and Error, that Gather's
 // failure — the same text every key's segment there carries.
@@ -482,12 +482,12 @@ func hhmm(m int) string {
 
 // nullReason is why threshold key served (the served name) — written in
 // cfg's spelling, "" for a key the tenant's map does not write — serves no
-// row from minute of the UTC day of at (#3140): keyReasonDisabled for a
+// row from minute of the UTC day of at: keyReasonDisabled for a
 // disable written for that part of the day, keyReasonValueNonFinite /
 // keyReasonValueUnparsed for a value the resolver refuses (and recorded
 // refusing), keyReasonBaseDisabled for a `<base>_critical` / `<base>{…}` key
 // — written or a root `defaults:` one — whose base the tenant switches off
-// for that part of the day (#3046, FamilyView.SwitchedOffWithBase: the
+// for that part of the day (FamilyView.SwitchedOffWithBase: the
 // expiry read at at, as the resolver reads each part of the day), else ""
 // (nothing to serve: a lapsed or absent value).
 func nullReason(cfg *config.ThresholdConfig, tenant, served, written string, at time.Time, minute int,

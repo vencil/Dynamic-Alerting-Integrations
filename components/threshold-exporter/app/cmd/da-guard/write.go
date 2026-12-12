@@ -16,7 +16,7 @@ package main
 // byte, to a new path (or, with replace, over an existing one); delete an
 // existing file.
 //
-// ⛔ ONE CALL IS A BATCH (#3206 step 10c): the input names every file
+// ⛔ ONE CALL IS A BATCH: the input names every file
 // (`{"files": [...]}`, one file is a batch of one), and the whole batch is
 // judged once — every proposed text read at its path in ONE walk of the tree
 // (config.ScanDirTreeFilesWith: the disk with the batch's texts in place,
@@ -88,7 +88,7 @@ import (
 
 const (
 	writeCmd = "write"
-	// writeSchema names the --json document. v3 (#3206): one command for
+	// writeSchema names the --json document. v3: one command for
 	// edit, create and move; each file result names its kind.
 	writeSchema = "da-guard.write/v3"
 )
@@ -186,7 +186,7 @@ const (
 	// (also a move's).
 	writeReasonBadSource     = "bad_source"
 	writeReasonSourceMissing = "source_missing"
-	// writeReasonTreeChanged (#3965): the input's expect_config_hash is not
+	// writeReasonTreeChanged: the input's expect_config_hash is not
 	// the identity of the tree this call walks — the caller judged another
 	// tree; nothing is written.
 	writeReasonTreeChanged = "tree_changed"
@@ -208,7 +208,7 @@ type writeResult struct {
 	// have now, outside the batch's own entries (write_worsen.go; reason
 	// worsens_tree); [] when nothing.
 	Worsened []writeWorsened `json:"worsened"`
-	// ConfigHash (#3965): the identity of the tree on disk when the call
+	// ConfigHash: the identity of the tree on disk when the call
 	// ended (configHashField): the tree it walked when nothing was written
 	// (dry_run, unchanged, a refusal), the tree it left when it wrote; null
 	// when the call stopped before its walk or part-way through a write.
@@ -293,7 +293,7 @@ type fileInput struct {
 
 type writeInput struct {
 	Files []fileInput `json:"files"`
-	// ExpectConfigHash (#3965): the identity of the tree the caller judged
+	// ExpectConfigHash: the identity of the tree the caller judged
 	// (parse-tree's config_hash). The call writes only to that tree: one
 	// whose walk is another is refused (writeReasonTreeChanged) before any
 	// judgement or write — the precondition, not a check after the fact.
@@ -529,7 +529,7 @@ type writer struct {
 	read func(abs string) ([]byte, os.FileInfo, bool, error)
 	// expect: the input's expect_config_hash (nil: none given). written:
 	// the identity of the tree with the batch written, set once judged —
-	// what the call leaves when every file is put in place (#3965).
+	// what the call leaves when every file is put in place.
 	expect  *string
 	written string
 }

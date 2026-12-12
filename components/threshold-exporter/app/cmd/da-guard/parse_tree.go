@@ -1,6 +1,6 @@
 package main
 
-// parse-tree: the conf.d "parse result" of ADR-036 §2, as JSON (#2897) —
+// parse-tree: the conf.d "parse result" of ADR-036 §2, as JSON —
 // one entry per path the exporter's walk records (what the path is, who
 // reads it, what stops a read), every readable file's content as yaml.v3
 // decodes it, and, for the platform files, which render a key there reaches.
@@ -10,7 +10,7 @@ package main
 // (config.ScanDirTree: hidden names, extensions in any case, directories
 // below the root, the one defaults carrier per directory); what each walked
 // path IS — a config file, no file the walk can reach, a directory that could not
-// be listed — is config.Role, the one verdict (#3206); which files the route
+// be listed — is config.Role, the one verdict; which files the route
 // generator reads besides is stated once, in readersFor, from
 // `_grar_parse._parse_config_files`; what a file holds is pkg/parsetree.
 // The one table of its own is rendered_by (rendered_by.go): which render a
@@ -64,7 +64,7 @@ const (
 const (
 	// notReadUnselectedCarrier: a defaults carrier (`_defaults.yaml` /
 	// `.yml`, any case) that its directory's chain does not select — at the
-	// root or below it (#1674: every plane ignores it whole).
+	// root or below it (every plane ignores it whole).
 	notReadUnselectedCarrier = "unselected_defaults_carrier"
 	// notReadHidden (file mode): the path, or a directory on it, starts
 	// with '.'.
@@ -99,7 +99,7 @@ type parseTreeIndex struct {
 // parseTreeDoc is the tree- and file-mode document: the index plus content.
 type parseTreeDoc struct {
 	parseTreeIndex
-	// ConfigHash (#4042): tree mode, the walk's identity — the value the
+	// ConfigHash: tree mode, the walk's identity — the value the
 	// exporter reports as config_hash in /api/v1/config/identity for this
 	// tree (pkg/config treeIdentity, the one definition). null in file mode:
 	// that document is the tree as it would be with --path written. List and
@@ -109,7 +109,7 @@ type parseTreeDoc struct {
 	// text of --path whoever reads it) — parsetree.Content. A config entry
 	// with readers is in Files exactly when it has no Problem.
 	Files map[string]parsetree.Content `json:"files"`
-	// RenderedBy (#2962): for each readable `_` file in Files, the platform
+	// RenderedBy: for each readable `_` file in Files, the platform
 	// carriers it holds (renderedByKeys) → the readers whose render a change
 	// to that key can alter; [] = no render reads it there. A key outside
 	// renderedByKeys is absent (not answered).
@@ -148,7 +148,7 @@ type parseTreeEntry struct {
 	// the name or the path is: true for a hidden `.x.yaml`, for `.yaml`
 	// itself and for a directory named `x.yaml`; false for the root ".".
 	// Names mode answers it too, so a caller that holds a hidden name can
-	// ask whether it looks like config without composing the rule (#3206).
+	// ask whether it looks like config without composing the rule.
 	ConfigExtension bool
 	// Readers is who reads it; [] when no reader does (then NotRead says
 	// why — except for role dir and unlistable_dir: a directory is read by
@@ -409,7 +409,7 @@ func runParseTree(c *cmdCtx, args []string) int {
 		return flagParseExit(err)
 	}
 	fail := c.fail
-	// #4266: a path-encoded ConfigMap mount read as a tree would be a flat
+	// A path-encoded ConfigMap mount read as a tree would be a flat
 	// tree of files called `team..db.yaml` — every Python reader of conf.d
 	// reads it through here, so it is refused here, by name.
 	if f.configDir != "" {
@@ -464,7 +464,7 @@ func runParseTree(c *cmdCtx, args []string) int {
 	// ScanDirTreeFiles, not ScanDirTree: the exporter's walk without its
 	// tenant decode (yaml.v3 panics on some files parse-tree must name as
 	// unreadable, e.g. a collection key beside a merge). Like every mode of
-	// the walk it never opens a special file (#2939).
+	// the walk it never opens a special file.
 	scan, err := config.ScanDirTreeFiles(f.configDir, log.New(io.Discard, "", 0))
 	if err != nil {
 		return fail("%v", err)
@@ -514,7 +514,7 @@ func parseTreeOf(scan *config.TreeScan) (*parseTreeDoc, error) {
 		f, ok := scan.Files[e.Path]
 		if !ok || len(e.Readers) == 0 {
 			// Not a file the walk read, or one no reader reads (an
-			// unselected carrier is ignored whole: not parsed, #1674).
+			// unselected carrier is ignored whole: not parsed).
 			continue
 		}
 		content, bad := parsetree.Parse(f.Data)
