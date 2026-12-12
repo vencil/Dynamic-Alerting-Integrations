@@ -99,7 +99,7 @@ func benchScopeEffective(b *testing.B, withPlatform bool) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		s, err := config.ScopeEffective(root, root, benchNow)
+		s, err := config.ScopeEffective(root, root, config.ScanOptions{}, benchNow)
 		if err != nil {
 			b.Fatal(err)
 		}

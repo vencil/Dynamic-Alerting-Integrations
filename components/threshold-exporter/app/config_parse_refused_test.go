@@ -60,15 +60,15 @@ func TestParseRefusedMatrix_MetricAndLog(t *testing.T) {
 				failures := parseFailureCount(fresh, broken)
 				refused := 0.0
 				if s.kind != "" {
-					refused = promtest.ToFloat64(fresh.parseRefused.WithLabelValues(broken, s.kind))
+					refused = promtest.ToFloat64(fresh.ParseRefused.WithLabelValues(broken, s.kind))
 				}
 				t1, t1ok := seriesFor(t, m, "t1", "mysql_connections")
 				_, t2ok := seriesFor(t, m, "t2", "mysql_connections")
 				_, cpuOK := seriesFor(t, m, "t2", "mysql_slow_queries")
 
 				if s.kind == "" {
-					if failures != 0 || promtest.CollectAndCount(fresh.parseRefused) != 0 {
-						t.Errorf("control: parse_failure %v, parse_refused series %d; want 0 and 0", failures, promtest.CollectAndCount(fresh.parseRefused))
+					if failures != 0 || promtest.CollectAndCount(fresh.ParseRefused) != 0 {
+						t.Errorf("control: parse_failure %v, parse_refused series %d; want 0 and 0", failures, promtest.CollectAndCount(fresh.ParseRefused))
 					}
 					if !t1ok || t1 != 80 || !t2ok || !cpuOK {
 						t.Errorf("control: t1 %v (%v), t2 %v, t2 slow_queries %v; want all served", t1, t1ok, t2ok, cpuOK)
@@ -80,7 +80,7 @@ func TestParseRefusedMatrix_MetricAndLog(t *testing.T) {
 					t.Errorf("parse_failure{%s} = %v, parse_refused{%s,%s} = %v; want equal and > 0",
 						broken, failures, broken, s.kind, refused)
 				}
-				if got := promtest.CollectAndCount(fresh.parseRefused); got != 1 {
+				if got := promtest.CollectAndCount(fresh.ParseRefused); got != 1 {
 					t.Errorf("parse_refused has %d series, want 1 (one file, one kind)", got)
 				}
 				line := map[bool]string{false: "WARN: skip unparseable file", true: "ERROR: skip unparseable defaults/profiles file"}[inDefaults]
@@ -143,7 +143,7 @@ func TestParseRefused_OnReload(t *testing.T) {
 			if err := watchReload(m); err != nil {
 				t.Fatalf("reload: %v", err)
 			}
-			if got := promtest.ToFloat64(fresh.parseRefused.WithLabelValues(tc.file, "multiple_documents")); got == 0 {
+			if got := promtest.ToFloat64(fresh.ParseRefused.WithLabelValues(tc.file, "multiple_documents")); got == 0 {
 				t.Errorf("parse_refused{%s,multiple_documents} did not move on the reload", tc.file)
 			}
 			if !strings.Contains(logs.String(), "(kind multiple_documents)") {

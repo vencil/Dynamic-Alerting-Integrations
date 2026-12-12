@@ -21,7 +21,7 @@ func TestLoad_DirMode_WarnsScheduledReserved(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "b.yaml"), "tenants:\n  t-b:\n    key_0: \"1\"\n")
 
 	var buf syncBuffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetLogger(log.New(&buf, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -51,7 +51,7 @@ func TestLoad_SingleFile_WarnsScheduledReserved(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeTestYAML(t, path, "tenants:\n  t-a:\n"+scheduledSilentMode+"  t-b:\n    _silent_mode: disable\n")
 	var buf syncBuffer
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	m.SetLogger(log.New(&buf, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -85,7 +85,7 @@ func TestLoad_DirMode_WarnsSubtreeScheduledReserved(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "other", "t-b.yaml"), "tenants:\n  t-b:\n    key_0: \"1\"\n")
 
 	var buf syncBuffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetLogger(log.New(&buf, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -134,7 +134,7 @@ func TestCommit_ScheduledReservedJudgesParsedDefaultsOfItsLockWindow(t *testing.
 	writeTestYAML(t, filepath.Join(dir, "sub", "t-a.yaml"), "tenants:\n  t-a:\n    key_0: \"1\"\n")
 
 	var buf syncBuffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetLogger(log.New(&buf, "", 0))
 	m.SetAfterCommitUnlockForTest(func() {
 		m.mu.Lock()

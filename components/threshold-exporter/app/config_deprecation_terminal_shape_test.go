@@ -340,10 +340,11 @@ func assertDefaultRow(t *testing.T, name string, doc []byte, key string, want bo
 	cfg, _ := config.ParsePartialConfig("_defaults.yaml", "/conf.d/_defaults.yaml", doc,
 		newConfigMetrics(), log.New(io.Discard, "", 0))
 	cfg.Tenants = map[string]map[string]ScheduledValue{"t": {}}
-	keyed, _, err := cfg.ResolveAtWithKeysSilent(fixedNow)
+	res, err := cfg.Resolve(fixedNow, config.ResolveOptions{Keys: true, Silent: true})
 	if err != nil {
 		t.Fatalf("%s: resolve: %v", name, err)
 	}
+	keyed := res.Keyed
 	got := false
 	for _, k := range keyed {
 		got = got || k.Key == key

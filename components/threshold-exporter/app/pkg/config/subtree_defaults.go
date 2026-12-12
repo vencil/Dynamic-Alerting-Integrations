@@ -536,7 +536,7 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 	if declaredAnywhere(cfg, key) {
 		return true
 	}
-	// ⛔ CANONICALIZE BEFORE GIVING UP. `ResolveAtWithStats` runs
+	// ⛔ CANONICALIZE BEFORE GIVING UP. `Resolve` runs
 	// `canonicalizeDefaults`/`canonicalizeOverrides` before any row is built,
 	// so a subtree key written with a retired spelling emits under its
 	// canonical name. Measured: with `mysql_threads_running` as a root default
@@ -1080,7 +1080,7 @@ func floatsInTheGrammar(raw any) any {
 // places, measured on the repo's own `full-l0-l3` golden fixture:
 //
 //   - declared → `resolveDeclaredRows` logs `WARN: invalid declared threshold
-//     "us-east" …` — and that runs inside `ResolveAtWithStats`, i.e. ON EVERY
+//     "us-east" …` — and that runs inside `Resolve`, i.e. ON EVERY
 //     SCRAPE, so three junk keys became three WARN lines per scrape;
 //   - not declared → the exporter's keys-unread line names them on every
 //     config commit instead.

@@ -33,7 +33,7 @@ import (
 func blastRadiusSample(t *testing.T, m *configMetrics, reason, scope, effect string) (uint64, float64) {
 	t.Helper()
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(m.blastRadius); err != nil {
+	if err := reg.Register(m.BlastRadius); err != nil {
 		t.Fatalf("register blastRadius: %v", err)
 	}
 	families, err := reg.Gather()
@@ -127,7 +127,7 @@ func TestBlastRadius_AppliedOnDefaultsChange(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -170,7 +170,7 @@ func TestBlastRadius_ShadowedSplitFromApplied(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -207,7 +207,7 @@ func TestBlastRadius_CosmeticOnCommentEdit(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -265,7 +265,7 @@ tenants:
     redis_connections: "65"
 `)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -314,7 +314,7 @@ func TestBlastRadius_DeleteEmitsDeleteBucket(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -341,7 +341,7 @@ func TestBlastRadius_NewTenantEmitsNewBucket(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -370,7 +370,7 @@ func TestBlastRadius_UnchangedTickEmitsNothing(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -381,7 +381,7 @@ func TestBlastRadius_UnchangedTickEmitsNothing(t *testing.T) {
 
 	// Walk all observed series — none should exist for this metric.
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(fresh.blastRadius); err != nil {
+	if err := reg.Register(fresh.BlastRadius); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	families, err := reg.Gather()
@@ -408,7 +408,7 @@ func TestBlastRadius_UndeterminedEffectIsUnknownAndLogged(t *testing.T) {
 	writeBlastRadiusFixture(t, dir)
 
 	var buf syncBuffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&buf, "", 0))
 	defer m.Close()
@@ -435,7 +435,7 @@ defaults:
 	if c, _ := blastRadiusSample(t, fresh, "defaults", "global", "cosmetic"); c != 0 {
 		t.Errorf("an undetermined effect was reported as cosmetic (%d observations)", c)
 	}
-	if got := testutil.ToFloat64(fresh.defaultsNoop); got != 0 {
+	if got := testutil.ToFloat64(fresh.DefaultsNoop); got != 0 {
 		t.Errorf("defaults noop counter = %v, want 0 for an undetermined effect", got)
 	}
 	if !strings.Contains(buf.String(), "effect not determined") {

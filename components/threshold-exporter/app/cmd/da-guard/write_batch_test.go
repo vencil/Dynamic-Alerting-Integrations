@@ -109,7 +109,7 @@ func TestEmit_TheBatchIsJudgedAsOneTree(t *testing.T) {
 	// The entry is the tree's (decoded raw: parseTreeEntry has no
 	// UnmarshalJSON).
 	var out, errOut bytes.Buffer
-	runWrite(writeCmd, []string{"--config-dir", root, "--json", "--input", "-"}, strings.NewReader(in), &out, &errOut)
+	runWriteIO(writeCmd, []string{"--config-dir", root, "--json", "--input", "-"}, strings.NewReader(in), &out, &errOut)
 	var raw struct {
 		Files []struct {
 			Entry map[string]any `json:"entry"`
@@ -389,7 +389,7 @@ func TestWrite_SchemaV3Shape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
-			runWrite(writeCmd, []string{"--config-dir", root, "--json", "--input", "-"}, strings.NewReader(in), &out, &errOut)
+			runWriteIO(writeCmd, []string{"--config-dir", root, "--json", "--input", "-"}, strings.NewReader(in), &out, &errOut)
 			var doc map[string]json.RawMessage
 			if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
 				t.Fatal(err)

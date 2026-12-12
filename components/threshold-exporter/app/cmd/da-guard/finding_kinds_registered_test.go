@@ -48,7 +48,7 @@ func TestDaGuard_FixtureFindingsHaveRegisteredKinds(t *testing.T) {
 	judged := 0
 	for _, name := range names {
 		dir := trees[name]
-		scoped, err := config.ScopeEffective(dir, dir, fixedNow)
+		scoped, err := config.ScopeEffective(dir, dir, config.ScanOptions{}, fixedNow)
 		if err != nil {
 			// A tree the exporter refuses before any check (a duplicate
 			// tenant id, a decode stop) produces no findings to look at.

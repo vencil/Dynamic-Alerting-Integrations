@@ -2,7 +2,7 @@ package config
 
 // truncation_test.go — deterministic cardinality-cap truncation (ADR-024 §Consequences).
 //
-// The per-tenant cardinality cap in ResolveAtWithStats truncates a tenant's
+// The per-tenant cardinality cap in Resolve truncates a tenant's
 // resolved-threshold slice when it exceeds max_metrics_per_tenant. The slice
 // is built by iterating Go maps (Defaults + tenant overrides), whose order is
 // randomized per process. Before ADR-024 the truncation kept whatever subset
@@ -86,7 +86,7 @@ func TestResolveAtWithStats_DeterministicTruncation(t *testing.T) {
 	var first []string
 	const iterations = 40
 	for i := 0; i < iterations; i++ {
-		result, stats := newCfg().ResolveAtWithStats(now)
+		result, stats := rowsAndStats(newCfg().Resolve(now, ResolveOptions{}))
 
 		if len(result) != 5 {
 			t.Fatalf("iter %d: resolved %d thresholds, want 5 (cap)", i, len(result))
@@ -132,7 +132,7 @@ func TestResolveAtWithStats_ExplicitDefaultVersionProtected(t *testing.T) {
 
 	now := fixedNow
 	for i := 0; i < 40; i++ {
-		result, _ := cfg.ResolveAtWithStats(now)
+		result, _ := rowsAndStats(cfg.Resolve(now, ResolveOptions{}))
 		if len(result) != 2 {
 			t.Fatalf("iter %d: got %d, want 2", i, len(result))
 		}
@@ -220,7 +220,7 @@ func TestResolveAtWithStats_TruncationDropsLegacyTwinBeforeCanonical(t *testing.
 	}
 	sort.Strings(wantSplit)
 	for i := 0; i < 40; i++ {
-		result, _ := newCfg(2).ResolveAtWithStats(now)
+		result, _ := rowsAndStats(newCfg(2).Resolve(now, ResolveOptions{}))
 		got := survivorSet(result)
 		if !equalStringSlices(got, wantSplit) {
 			t.Fatalf("iter %d: cut inside the twin pair must keep the canonical row\n got: %v\nwant: %v",
@@ -235,14 +235,14 @@ func TestResolveAtWithStats_TruncationDropsLegacyTwinBeforeCanonical(t *testing.
 		"mysql/threads_running/warning/version=/val=30",
 	}
 	sort.Strings(wantAll)
-	result, _ := newCfg(3).ResolveAtWithStats(now)
+	result, _ := rowsAndStats(newCfg(3).Resolve(now, ResolveOptions{}))
 	if got := survivorSet(result); !equalStringSlices(got, wantAll) {
 		t.Fatalf("pair under cap must keep both rows\n got: %v\nwant: %v", got, wantAll)
 	}
 
 	// (c) Boundary above the pair (cap=1): canonical and twin die together.
 	wantNone := []string{"mysql/connections/warning/version=/val=50"}
-	result, _ = newCfg(1).ResolveAtWithStats(now)
+	result, _ = rowsAndStats(newCfg(1).Resolve(now, ResolveOptions{}))
 	if got := survivorSet(result); !equalStringSlices(got, wantNone) {
 		t.Fatalf("cut above the pair must drop canonical and twin together\n got: %v\nwant: %v", got, wantNone)
 	}

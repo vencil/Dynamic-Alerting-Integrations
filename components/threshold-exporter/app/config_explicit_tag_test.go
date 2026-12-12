@@ -37,7 +37,7 @@ func TestMismatchedExplicitTag_RejectsTheFile(t *testing.T) {
 	if strings.Contains(logs, "zzleak42") {
 		t.Errorf("the log carries the file's value (#3703)")
 	}
-	if got := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("a.yaml")); got != 1 {
+	if got := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("a.yaml")); got != 1 {
 		t.Errorf("da_config_parse_failure_total{file_basename=a.yaml} = %v, want 1", got)
 	}
 	if strings.Contains(body, "zzleak42") {
@@ -61,7 +61,7 @@ func TestSatisfiedExplicitTag_Served(t *testing.T) {
 	if strings.Contains(logs, "skip unparseable file") {
 		t.Errorf("file skipped:\n%s", logs)
 	}
-	if got := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("a.yaml")); got != 0 {
+	if got := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("a.yaml")); got != 0 {
 		t.Errorf("da_config_parse_failure_total{file_basename=a.yaml} = %v, want 0", got)
 	}
 }

@@ -1,0 +1,82 @@
+package atomicfile
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+)
+
+func TestWriteFileReplacesAndLeavesNoTemporary(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	p := filepath.Join(dir, "f.yaml")
+	if err := os.WriteFile(p, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteFile(p, []byte("new"), 0o644, ".f.yaml.tmp-"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(p)
+	if err != nil || string(got) != "new" {
+		t.Fatalf("content %q, %v; want \"new\"", got, err)
+	}
+	if runtime.GOOS != "windows" {
+		if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o644 {
+			t.Errorf("mode %v, %v; want 0644", fi.Mode().Perm(), err)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Errorf("directory holds %v (%v); want only f.yaml", entries, err)
+	}
+}
+
+func TestWriteFileIntoAMissingDirectoryLeavesNothing(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := WriteFile(filepath.Join(dir, "no", "f.yaml"), []byte("x"), 0o600, ".tmp-"); err == nil {
+		t.Fatal("WriteFile into a missing directory succeeded")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("directory holds %v; want nothing", entries)
+	}
+}
+
+func TestWriteFileOntoADirectoryRemovesTheTemporary(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	target := filepath.Join(dir, "sub")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "keep"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteFile(target, []byte("x"), 0o600, ".tmp-"); err == nil {
+		t.Fatal("renaming over a non-empty directory succeeded")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "sub" {
+		t.Errorf("directory holds %v (%v); want only sub", entries, err)
+	}
+}
+
+func TestWriteTempRunsPrepareAndReturnsAClosedFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var prepared *os.File
+	name, err := WriteTemp(dir, ".x-*", []byte("body"), 0o600, func(f *os.File) { prepared = f })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepared == nil || prepared.Name() != name {
+		t.Fatalf("prepare got %v, want the temporary file %s", prepared, name)
+	}
+	if _, err := prepared.Write([]byte("more")); err == nil {
+		t.Error("the temporary file is still open after WriteTemp")
+	}
+	if got, err := os.ReadFile(name); err != nil || string(got) != "body" {
+		t.Errorf("content %q, %v; want \"body\"", got, err)
+	}
+}

@@ -39,22 +39,21 @@ v2.7.0 將 98 個 `test_*.py` 從 `tests/` 根目錄搬入 `ops/` / `dx/` / `lin
 ## 測試注入 Seam (v2.8.0 後標準)
 
 > **適用範圍：** `components/threshold-exporter/app/*_test.go`（Go package main）。
-> v2.8.0 一連串 PR (#363–#369) 把三個 global-swap antipatterns 從測試中拆掉，
-> 改走 `ConfigManager` 上 mirror 自 `SetClock` 的 test-only setter 注入。寫新測試前**先用對 seam，不要再引入 global swap**；老的 helper 已經刪除。
+> metrics／logger／clock 是 `ConfigManager` 建構時就固定的 seam：production 由 `NewConfigManager(path, WithMetrics(...), WithLogger(...), WithClock(...))` 傳入，之後讀取不取鎖。測試可直接在建構時傳 option，或用 `config_seams_test.go` 裡的 test-only setter（`SetMetrics`／`SetLogger`／`SetClock`）——這些 setter 不取鎖，**必須在 WatchLoop、reload、scrape 等任何會在別的 goroutine 讀 manager 的動作開始前呼叫**。寫新測試前**先用對 seam，不要再引入 global swap**；老的 helper 已經刪除。
 
 ### 速查決策表
 
 | 測試要驗 | 用 | 不要再用 |
 |---|---|---|
-| metrics 寫入 | `fresh, _ := freshMetrics(t)` + `m.SetMetrics(fresh)` | ~~`withIsolatedMetrics(t)`~~（PR #365 移除） |
-| log 輸出 | `log.New(&buf, "", 0)` + `m.SetLogger(testLogger)` | ~~`log.SetOutput(&buf)`~~（PR #368 移除） |
+| metrics 寫入 | `fresh, _ := freshMetrics(t)` + `NewConfigManager(dir, WithMetrics(fresh))`（或建構後立刻 `m.SetMetrics(fresh)`） | ~~`withIsolatedMetrics(t)`~~（PR #365 移除） |
+| log 輸出 | `log.New(&buf, "", 0)` + `WithLogger(testLogger)`（或建構後立刻 `m.SetLogger(testLogger)`） | ~~`log.SetOutput(&buf)`~~（PR #368 移除） |
 | WatchLoop / 計時 | `startWatchLoopWithFakeClock(t, m, interval)` + `Advance` + `waitFor(state)` | ~~`time.Sleep` 等 ticker / debounce~~（PR #369 移除 WatchLoop tests） |
 | Scanner 直接呼叫 | `scanDirHierarchicalWithMetrics(dir, nil, fresh, nil)` | (legacy `scanDirHierarchical(dir, nil)` 仍 OK) |
-| 排程解析（`window:`／`expires:`） | `m.SetClock(clockwork.NewFakeClockAt(fixedNow))`（`/metrics`、`/config`、values-not-served 都讀 `m.Now()`）；直接解析時傳 `fixedNow` | ~~`time.Now()` 當解析時間點~~（[#3368](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3368)） |
+| 排程解析（`window:`／`expires:`） | `WithClock(clockwork.NewFakeClockAt(fixedNow))`（或建構後立刻 `m.SetClock(...)`）（`/metrics`、`/config`、values-not-served 都讀 `m.Now()`）；直接解析時傳 `fixedNow` | ~~`time.Now()` 當解析時間點~~（[#3368](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3368)） |
 
 ⛔ **排程解析一律帶明確時間點，測試不讀牆鐘**（[#3368](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3368)）：`pkg/config` 沒有讀 `time.Now()` 的解析入口；`window:` 是左閉右開 `[start, end)`，`"00:00-23:59"` 在 23:59 那一分鐘關閉，讀牆鐘的測試每 1440 次紅一次。
 
-⛔ **載入也一律帶明確時間點**（[#4458](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4458)）：`expires:` 在載入時決定，所以 `pkg/config` 的載入／合併入口（`LoadDirAt`、`LoadDirReportAt`、`LoadDirReportWrittenAt`、`LoadDirFromScanAt`、`KeyRefs`、`MergeTenantWithRootDefaults` 一族、`BuildFlatConfig` 的 `FlatBuildInput.At`、`MergeFlatAt`、`SingleFileAt`）都要呼叫端給時點，**零值直接 panic**，不再退回 `time.Now()`。帶 prior 或 observer 的 walk 要從 `ScanOptions.Now` 給時鐘（`ScanDirTree` 本身沒有時鐘，帶這兩者會 panic）。`pkg/config`（含測試）由 forbidigo 禁 `time.Now`／`Since`／`Until`，`//nolint:forbidigo` 由 `TestNoForbidigoNolintInPkgConfig` 擋；測試用 `fixedNow`、walk 用 `fixedClock`／`scanAt`，要走 mtime fast path 的檔從 `fixedNow` 往前設 mtime。`time.Now()` 只留在組合根（package main 的 `ConfigManager` 時鐘、`cmd/*` 各子命令入口、tenant-api 每個請求）。
+⛔ **載入也一律帶明確時間點**（[#4458](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4458)）：`expires:` 在載入時決定，所以 `pkg/config` 的載入／合併入口（`LoadDirAt`、`LoadDirReportAt`、`LoadDirReportWrittenAt`、`LoadDirFromScanAt`、`KeyRefs`、`RootPlatform.Merge`、`BuildFlatConfig` 的 `FlatBuildInput.At`、`MergeFlatAt`、`SingleFileAt`）都要呼叫端給時點，**零值直接 panic**，不再退回 `time.Now()`。帶 prior 或 observer 的 walk 要從 `ScanOptions.Now` 給時鐘（`ScanDirTree` 本身沒有時鐘，帶這兩者會 panic）。`pkg/config`（含測試）由 forbidigo 禁 `time.Now`／`Since`／`Until`，`//nolint:forbidigo` 由 `TestNoForbidigoNolintInPkgConfig` 擋；測試用 `fixedNow`、walk 用 `fixedClock`／`scanAt`，要走 mtime fast path 的檔從 `fixedNow` 往前設 mtime。`time.Now()` 只留在組合根（package main 的 `ConfigManager` 時鐘、`cmd/*` 各子命令入口、tenant-api 每個請求）。
 
 ⛔ **seam 的另一半在 production 端**：新增 metric 寫入時走既有的 DI 路徑（`m.getMetrics().Foo()`／`c.manager.getMetrics().Foo()`，見 `collector.go`），不要呼叫 package-level 的全域 helper——後者繞過 `SetMetrics(fresh)`，注入 fresh metrics 的測試會看不到那次寫入而假綠。
 
@@ -64,10 +63,9 @@ v2.7.0 將 98 個 `test_*.py` 從 `tests/` 根目錄搬入 `ops/` / `dx/` / `lin
 
 ```go
 fresh, _ := freshMetrics(t)
-m := NewConfigManager(dir)
-m.SetMetrics(fresh)
+m := NewConfigManager(dir, WithMetrics(fresh))
 m.Load()
-// assert via fresh.parseFailures.WithLabelValues("_defaults.yaml")
+// assert via fresh.ParseFailures.WithLabelValues("_defaults.yaml")
 ```
 
 **Logger injection** — assert log 內容：
@@ -75,8 +73,7 @@ m.Load()
 ```go
 var buf bytes.Buffer
 testLogger := log.New(&buf, "", 0)
-m := NewConfigManager(dir)
-m.SetLogger(testLogger)
+m := NewConfigManager(dir, WithLogger(testLogger))
 m.Load()
 if !strings.Contains(buf.String(), "ERROR: skip unparseable") { ... }
 ```
@@ -106,7 +103,8 @@ if !waitFor(t, 2*time.Second, func() bool {
 
 | 想找什麼 | 檔案 |
 |---|---|
-| 三個 setter + lazy getter 定義 | `components/threshold-exporter/app/config.go`（`SetMetrics` / `SetLogger` / `SetClock` + `getMetrics` / `getLogger`） |
+| 建構 option + getter 定義 | `components/threshold-exporter/app/config.go`（`NewConfigManager`、`WithMetrics` / `WithLogger` / `WithClock` + `getMetrics` / `getLogger` / `getClock`） |
+| test-only setter | `components/threshold-exporter/app/config_seams_test.go`（`SetMetrics` / `SetLogger` / `SetClock` / `SetFreeOSMemAfterReload`） |
 | `freshMetrics(t)` helper | `components/threshold-exporter/app/config_metrics_test.go` |
 | `startWatchLoopWithFakeClock(t, m, interval)` helper | `components/threshold-exporter/app/watchloop_test.go` |
 | `waitFor(t, d, cond)` poll helper | `components/threshold-exporter/app/config_debounce_test.go` |

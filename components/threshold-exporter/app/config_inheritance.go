@@ -14,7 +14,7 @@ import (
 
 // chainDefaults: the parse-once defaults chain of a cold load (#1978) — see
 // config.ChainDefaults (built by config.ParseChainDefaults); coldMergedHash
-// hashes over it with config.ComputeMergedHashFromChainDoc. Named for the
+// hashes over it with config.ComputeMergedHash. Named for the
 // merge CHAIN on purpose: it is not the `hierarchy.parsedDefaults` cache (a
 // map of plain defaults dicts), even though a cold load fills that cache from
 // these very parses.

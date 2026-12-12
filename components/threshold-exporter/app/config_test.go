@@ -415,11 +415,3 @@ func writeTestFile(t *testing.T, dir, name, content string) {
 	t.Helper()
 	testutil.WriteFileMode(t, dir, name, content, 0600)
 }
-
-// NewConfigManager is NewConfigManagerWithDebounce with the production
-// default window (DefaultDebounceWindow, main.go's --scan-debounce default).
-func NewConfigManager(path string) *ConfigManager {
-	return NewConfigManagerWithDebounce(path, DefaultDebounceWindow)
-}
-
-// endregion

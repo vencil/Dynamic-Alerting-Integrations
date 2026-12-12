@@ -155,7 +155,7 @@ func TestExpiry_ExpiredLineServesAsDeleted(t *testing.T) {
 	}
 }
 
-// #4263: tenant-api's merge of a tenant (MergeTenantWithRootDefaults: the
+// #4263: tenant-api's merge of a tenant (RootPlatform.Merge: the
 // tenant's file over the root platform files and profiles, no subtree
 // chain) reads an expired line exactly as /metrics does.
 func TestExpiry_TenantAPIMergeReadsAsMetrics(t *testing.T) {
@@ -169,7 +169,7 @@ func TestExpiry_TenantAPIMergeReadsAsMetrics(t *testing.T) {
 			t.Parallel()
 			files := c.files(false)
 			dir := writeUndeliverableTree(t, files)
-			m := MergeTenantWithRootDefaults(dir, "tx", []byte(files["s/t.yaml"]), fixedNow)
+			m := mergeTenantBytes(dir, []byte(files["s/t.yaml"]), fixedNow)
 			var got []string
 			for _, r := range m.ResolveAt(expiryAt) {
 				if r.Tenant == "tx" {
@@ -343,7 +343,7 @@ func TestExpiry_TenantAPIMergeStacksEveryPlatformFile(t *testing.T) {
 		"_b.yaml":        "tenants:\n  tx:\n    " + k + ":\n      default: \"60\"\n      expires: \"2020-01-01T00:00:00Z\"\n",
 		"t.yaml":         "tenants:\n  tx:\n    " + k + ":\n      default: \"5\"\n      expires: \"2020-01-01T00:00:00Z\"\n",
 	}
-	m := MergeTenantWithRootDefaults(writeUndeliverableTree(t, files), "tx", []byte(files["t.yaml"]), fixedNow)
+	m := mergeTenantBytes(writeUndeliverableTree(t, files), []byte(files["t.yaml"]), fixedNow)
 	var api []string
 	for _, r := range m.ResolveAt(expiryAt) {
 		if r.Component == "redis" {
@@ -487,8 +487,8 @@ func TestExpiry_AnUnservableValueBeneathHidesTheRoot(t *testing.T) {
 	if got := strings.Join(offRows(cfg, "tx", "redis", expiryAt), "|"); got != "redis_connected_clients warning 5" {
 		t.Errorf("/metrics %q, want the expired 5 put back: nothing beneath serves the key", got)
 	}
-	m := MergeTenantWithRootDefaults(writeUndeliverableTree(t, files), "tx", []byte(files["t.yaml"]), fixedNow)
-	if got := strings.Join(offRows(&m.ThresholdConfig, "tx", "redis", expiryAt), "|"); got != "redis_connected_clients warning 5" {
+	m := mergeTenantBytes(writeUndeliverableTree(t, files), []byte(files["t.yaml"]), fixedNow)
+	if got := strings.Join(offRows(&m.display, "tx", "redis", expiryAt), "|"); got != "redis_connected_clients warning 5" {
 		t.Errorf("tenant-api %q, want the expired 5 /metrics serves", got)
 	}
 }
@@ -504,8 +504,8 @@ func TestExpiry_AReservedKeyIsNeverCut(t *testing.T) {
 	if sv, ok := loadTreeAt(t, files, expiryAt).Tenants["tx"]["_severity_dedup"]; !ok || sv.Default != "disable" {
 		t.Errorf("/metrics: _severity_dedup = %+v (held %v), want disable", sv, ok)
 	}
-	m := MergeTenantWithRootDefaults(writeUndeliverableTree(t, files), "tx", []byte(body), fixedNow)
-	if sv, ok := m.Tenants["tx"]["_severity_dedup"]; !ok || sv.Default != "disable" {
+	m := mergeTenantBytes(writeUndeliverableTree(t, files), []byte(body), fixedNow)
+	if sv, ok := m.display.Tenants["tx"]["_severity_dedup"]; !ok || sv.Default != "disable" {
 		t.Errorf("tenant-api: _severity_dedup = %+v (held %v), want disable", sv, ok)
 	}
 }

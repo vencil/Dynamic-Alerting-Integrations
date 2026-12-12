@@ -17,7 +17,7 @@ package main
 //   - git-sync and operator batch writes can drop 10+ files inside a single
 //     rsync burst. Debouncing collapses those into one full rehash.
 //   - Tests need deterministic batching; a 1ms window via
-//     NewConfigManagerWithDebounce(path, time.Millisecond) lets us fire N
+//     NewConfigManager(path, WithDebounce(time.Millisecond)) lets us fire N
 //     events fast and assert exactly one reload.
 //
 // Why it lives beside the ConfigManager struct (package main) and not inside
@@ -47,10 +47,10 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/vencil/threshold-exporter/internal/scrape"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -61,11 +61,14 @@ import (
 // always agree string-for-string. Python describe_tenant.py doesn't emit
 // these; they are Go-exporter internal observability.
 const (
-	ReloadReasonSource    = "source"   // a tenant YAML changed
-	ReloadReasonDefaults  = "defaults" // a _defaults.yaml changed
-	ReloadReasonNewTenant = "new"      // scan discovered a tenant ID absent previously
-	ReloadReasonDelete    = "delete"   // a tenant file disappeared
-	ReloadReasonForced    = "forced"   // manual trigger (SIGHUP-style, reserved)
+	ReloadReasonSource    = string(scrape.BlastReasonSource)    // a tenant YAML changed
+	ReloadReasonDefaults  = string(scrape.BlastReasonDefaults)  // a _defaults.yaml changed
+	ReloadReasonNewTenant = string(scrape.BlastReasonNewTenant) // scan discovered a tenant ID absent previously
+	ReloadReasonDelete    = string(scrape.BlastReasonDelete)    // a tenant file disappeared
+	// ReloadReasonForced is a debounce trigger only (detectChange's
+	// hierarchical verdict, before the tick attributes each tenant): never a
+	// blast-radius reason.
+	ReloadReasonForced = "forced"
 )
 
 // triggerDebouncedReload records a reload trigger and arms (or resets) the
@@ -143,7 +146,7 @@ func (m *ConfigManager) recordReason(reason string) {
 // arrives mid-reload arms a NEW timer, and that timer can fire while this
 // reload is still running. The reload therefore runs under reloadMu
 // (#2122): the second fire waits for the first to finish instead of
-// interleaving its two install windows with ours. It is taken only after
+// committing between our walk and our commit. It is taken only after
 // debounce.mu is released — reloadMu is the outermost lock, and holding
 // debounce.mu while waiting on it would also stall every trigger for the
 // length of a reload.
@@ -330,10 +333,8 @@ type reloadPriorState struct {
 }
 
 // reloadScanState bundles the hierarchy projection of this tick's scan
-// when the scan committed to the hierarchical path, plus the scan itself
-// so the flat view is rebuilt from the same walk. When the scan resolves
-// to the flat path, scanAndCheckHierarchical returns fallback=true and
-// the caller short-circuits without populating this struct.
+// (hierarchyScanOf) when the tick reloads on the hierarchical plane, plus
+// the scan itself so the flat view is rebuilt from the same walk.
 type reloadScanState struct {
 	tenants  map[string]string
 	defaults map[string]bool
@@ -397,19 +398,10 @@ func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 	}
 }
 
-// scanAndCheckHierarchical walks the tree ONCE (scanDirTreeAt with the
-// retained prior) and decides the path:
-//
-//	hierarchical → return scan, fallback=false; caller continues
-//	flat         → incrementalLoadFrom(this scan), return fallback=true; caller short-circuits
-//	error        → return fallback=true + err; caller propagates
-//
-// A duplicate tenant is a scan error here, as the hierarchical wrapper
-// always reported it. hierarchicalMode is sticky once activated: a config
-// that introduces `_defaults.yaml` flips the bit ON, and even if the file
-// is later deleted we keep using the hierarchical path because
-// config.ComputeMergedHash with an empty chain is well-defined.
-func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reloadScanState, bool, error) {
+// reloadScan is a reload tick's walk: ONE scanDirTreeAt with the retained
+// prior, judged by scanVerdict. A failed scan is logged and counted here;
+// the caller applies nothing.
+func (m *ConfigManager) reloadScan(prior reloadPriorState) (*treeScan, error) {
 	// #4266: the caller holds reloadMu, so the tree this reload walks and
 	// later re-reads is the generation decoded here.
 	var scan *treeScan
@@ -421,38 +413,38 @@ func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reload
 		scanErr = scanVerdict(scan, m.path) // duplicate tenant, unlistable root, empty tree (#2592)
 	}
 	if scanErr != nil {
-		// #2587: the wording names no mode. This scan runs before the path
-		// is chosen (the flat/hierarchical decision below needs its
-		// result), so it fails the same way in both modes, and naming
-		// either one would send a flat-mode operator looking for a
-		// `_defaults.yaml` that is not there.
+		// #2587: the wording names no mode. This scan runs before the plane
+		// is chosen (the choice needs its result), so it fails the same way
+		// in both, and naming either one would send a flat-mode operator
+		// looking for a `_defaults.yaml` that is not there.
 		m.getLogger().Printf("ERROR: scan failed: %v", scanErr)
 		m.getMetrics().IncScanFailure(scanErr) // #2452
-		return reloadScanState{}, true, scanErr
+		return nil, scanErr
 	}
+	return scan, nil
+}
 
-	// If no _defaults.yaml was discovered AND we haven't activated
-	// hierarchical mode yet, stay on the flat path — fed this scan, so the
-	// flat tick does not walk again. With no flat cache yet there is
-	// nothing to diff against, so that case is a full load of the same
-	// scan instead.
-	if !prior.hierarchicalMode && len(scan.Defaults) == 0 {
-		m.mu.RLock()
-		hasCache := len(m.flat.hashes) > 0
-		m.mu.RUnlock()
-		var ierr error
-		if hasCache {
-			ierr = m.incrementalLoadFrom(scan)
-		} else {
-			ierr = m.fullDirLoadFrom(scan)
-		}
-		if ierr != nil {
-			m.getLogger().Printf("ERROR: incremental load failed: %v", ierr)
-			return reloadScanState{}, true, ierr
-		}
-		return reloadScanState{}, true, nil
+// reloadFlat is the flat plane's reload of a scan: incremental against the
+// flat cache, or — with no cache yet to diff against — a full load of the
+// same scan, so the flat tick does not walk again.
+func (m *ConfigManager) reloadFlat(scan *treeScan) error {
+	m.mu.RLock()
+	hasCache := len(m.flat.hashes) > 0
+	m.mu.RUnlock()
+	var err error
+	if hasCache {
+		err = m.incrementalLoadFrom(scan)
+	} else {
+		err = m.fullDirLoadFrom(scan)
 	}
+	if err != nil {
+		m.getLogger().Printf("ERROR: incremental load failed: %v", err)
+	}
+	return err
+}
 
+// hierarchyScanOf is the hierarchy projection of this tick's scan.
+func hierarchyScanOf(scan *treeScan, prior reloadPriorState) reloadScanState {
 	platform := config.LoadRootPlatformTenants(scan, prior.platform, readTreeFile)
 	platformMoved := platformFilesMoved(prior.platform, platform)
 	// #2117: the profiles come from the same files. Unmoved files ⇒ the
@@ -480,7 +472,19 @@ func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reload
 		changedProfiles: changedProfiles,
 		withholdBuiltin: withhold,
 		withholdMoved:   withhold != prior.withholdBuiltin,
-	}, false, nil
+	}
+}
+
+// reloadHierarchical is the hierarchical plane's reload of a scan:
+// per-tenant classification against the prior, then one commit of both
+// planes.
+func (m *ConfigManager) reloadHierarchical(prior reloadPriorState, tree *treeScan) (reloaded, noOp int, err error) {
+	scan := hierarchyScanOf(tree, prior)
+	result := m.classifyAndCount(prior, scan)
+	if err := m.installNewHierarchyState(scan, result); err != nil {
+		return result.reloaded, result.noOp, err
+	}
+	return result.reloaded, result.noOp, nil
 }
 
 // reloadEmissionKey is the group-by key for the per-tick blast-radius
@@ -489,12 +493,16 @@ func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reload
 // Observe(N=count) per non-empty bucket afterwards. Preserves dimensional
 // detail (a tick can fire applied/shadowed/cosmetic concurrently) without
 // conflating distinct events into one sample.
-type reloadEmissionKey struct{ reason, scope, effect string }
+type reloadEmissionKey struct {
+	reason scrape.BlastReason
+	scope  scrape.BlastScope
+	effect scrape.BlastEffect
+}
 
 // rebuildParsedDefaults rebuilds the parsedDefaults cache for a reload tick
 // (Issue #61): it reuses the prior parse for any defaults file whose hash did
 // not move and re-parses the rest. Read/parse failures are log-and-skip (same
-// policy as populateHierarchyStateFrom cold start). Extracted from classifyAndCount.
+// policy as coldHierarchyWith cold start). Extracted from classifyAndCount.
 func (m *ConfigManager) rebuildParsedDefaults(prior reloadPriorState, scan reloadScanState) map[string]map[string]any {
 	out := make(map[string]map[string]any, len(scan.defaults))
 	for dp := range scan.defaults {
@@ -631,10 +639,10 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 		res.reloaded++
 		if wasKnown {
 			m.getMetrics().IncReloadTrigger(ReloadReasonSource)
-			buckets[reloadEmissionKey{ReloadReasonSource, "tenant", "applied"}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonSource, scrape.BlastScopeTenant, scrape.BlastEffectApplied}]++
 		} else {
 			m.getMetrics().IncReloadTrigger(ReloadReasonNewTenant)
-			buckets[reloadEmissionKey{ReloadReasonNewTenant, "tenant", "applied"}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonNewTenant, scrape.BlastScopeTenant, scrape.BlastEffectApplied}]++
 		}
 	} else if defaultsChanged {
 		scope := widestPathScope(scopePaths, m.path)
@@ -642,7 +650,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			// Defensive: defaultsChanged was true but no path was
 			// attributed. Only reachable when the chain was reordered
 			// with identical membership and hashes — fall back to unknown.
-			scope = "unknown"
+			scope = scrape.BlastScopeUnknown
 		}
 		if prev, ok := prior.mergedHashes[tid]; ok && prev == mh {
 			// Defaults file changed but the resulting merged_hash
@@ -660,7 +668,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			// no new label.
 			res.noOp++
 			tenantBytes, err := config.ReadConfFile(srcPath)
-			var effect string
+			var effect scrape.BlastEffect
 			if err == nil {
 				effect, err = classifyDefaultsNoOpEffect(
 					tenantBytes, tid, defaultsChain,
@@ -673,19 +681,19 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			}
 			if err != nil {
 				m.getLogger().Printf("WARN: tenant=%s: defaults change left merged_hash steady; its effect not determined: %v", tid, err)
-				effect = effectUnknown
+				effect = scrape.BlastEffectUnknown
 			}
 			switch effect {
-			case "shadowed":
+			case scrape.BlastEffectShadowed:
 				m.getMetrics().IncDefaultsShadowed()
-			case "cosmetic":
+			case scrape.BlastEffectCosmetic:
 				m.getMetrics().IncDefaultsNoop()
 			}
-			buckets[reloadEmissionKey{ReloadReasonDefaults, scope, effect}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonDefaults, scope, effect}]++
 		} else {
 			res.reloaded++
 			m.getMetrics().IncReloadTrigger(ReloadReasonDefaults)
-			buckets[reloadEmissionKey{ReloadReasonDefaults, scope, "applied"}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonDefaults, scope, scrape.BlastEffectApplied}]++
 		}
 	}
 }
@@ -738,7 +746,7 @@ func (m *ConfigManager) classifyAndCount(prior reloadPriorState, scan reloadScan
 		if _, stillKnown := scan.tenants[tid]; !stillKnown {
 			res.reloaded++
 			m.getMetrics().IncReloadTrigger(ReloadReasonDelete)
-			buckets[reloadEmissionKey{ReloadReasonDelete, "tenant", "applied"}]++
+			buckets[reloadEmissionKey{scrape.BlastReasonDelete, scrape.BlastScopeTenant, scrape.BlastEffectApplied}]++
 		}
 	}
 
@@ -752,35 +760,28 @@ func (m *ConfigManager) classifyAndCount(prior reloadPriorState, scan reloadScan
 	return res
 }
 
-// installNewHierarchyState atom-swaps the hierarchy-only fields under
-// m.mu, then rebuilds and commits the ThresholdConfig view from the SAME
-// scan (commitFlatFrom, which takes m.mu itself), and stamps the
-// last-reload gauge. Two lock windows on purpose: the flat rebuild parses
-// YAML and we don't want the debounce goroutine to gate scrapes on it.
+// installNewHierarchyState builds the hierarchy plane this tick classified
+// and commits it together with the ThresholdConfig view rebuilt from the SAME
+// scan (commitFlatFrom), in one m.mu window, then stamps the last-reload
+// gauge. The flat build parses YAML outside the lock, so the debounce
+// goroutine never gates scrapes on it.
 //
-// ⛔ Two windows means a second reload must not run in between: hierW →
-// hierB → flatB → flatW would leave the service on W while the hierarchy
-// plane (the baseline detectChange compares against) says B, and nothing
-// would ever reload it back (#2122). The caller's reload entry holds
-// reloadMu for exactly that reason; this function does not take it itself
-// because it runs inside diffAndReload, below the outermost entry.
+// The hierarchy plane is built FIRST and handed to the flat build:
+// commitFlatFrom materialises subtree defaults from its graph and parsed
+// defaults, which must be this tick's, not the last one's, or a tenant added
+// under a subtree would carry the root value for one reload; and the
+// commit-time audit judges the config against its tenantSources.
 //
-// ⛔ Hierarchy FIRST, then the flat commit — the reverse of the historical
-// order, for two reasons that both come from having one walk:
-//
-//   - installConfig hands the commit-time audit the tenantSources standing
-//     in the commit's lock window. Committing the new config against the
-//     PREVIOUS tenantSources would judge this tick's refused keys against
-//     the previous population until the next commit.
-//   - commitFlatFrom materialises subtree defaults from the graph and the
-//     parsed defaults the manager holds; those must be this tick's, not
-//     the last one's, or a tenant added under a subtree would carry the
-//     root value for one reload.
+// ⛔ The prior this tick classified against was read before the scan, so a
+// second reload must not commit in between: it would install a newer tree,
+// and this one's commit would then replace it with an older one. The
+// caller's reload entry holds reloadMu for exactly that reason; this
+// function does not take it itself because it runs inside diffAndReload,
+// below the outermost entry.
 //
 // The only way the flat commit can fail after a successful scan — an
-// empty tree — is checked before anything is installed, so a failure
-// leaves BOTH planes on the previous state rather than one ahead of the
-// other.
+// empty tree — is checked before anything is built, so a failure leaves
+// both planes on the previous state.
 //
 // SetLastReloadComplete (v2.8.0 B-1.P2-a) is stamped strictly post
 // commit so the gauge cannot advance ahead of observable state.
@@ -791,28 +792,30 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 		return err
 	}
 
-	m.mu.Lock()
-	m.hierarchy.enabled = true
-	m.hierarchy.tenantSources = scan.tenants
-	m.hierarchy.hashes = scan.hashes
-	m.hierarchy.mergedHashes = result.newMergedHashes
-	m.hierarchy.graph = scan.graph
-	m.hierarchy.parsedDefaults = result.newParsedDefaults
-	m.hierarchy.platform = scan.platform
-	m.hierarchy.profiles = scan.profiles
-	m.hierarchy.withholdBuiltin = scan.withholdBuiltin
-	m.hierarchy.mergeRetry = result.newMergeRetry
-	m.hierarchy.gen++
-	afterHierarchyInstall := m.afterHierarchyInstall
-	m.mu.Unlock()
-
-	// Test-only seam (nil in production): the planes disagree right here,
-	// which is the instant #2122's regression test parks a reload in.
-	if afterHierarchyInstall != nil {
-		afterHierarchyInstall()
+	next := hierarchyState{
+		enabled:         true,
+		tenantSources:   scan.tenants,
+		hashes:          scan.hashes,
+		mergedHashes:    result.newMergedHashes,
+		graph:           scan.graph,
+		parsedDefaults:  result.newParsedDefaults,
+		platform:        scan.platform,
+		profiles:        scan.profiles,
+		withholdBuiltin: scan.withholdBuiltin,
+		mergeRetry:      result.newMergeRetry,
 	}
 
-	if err := m.commitFlatFrom(scan.tree); err != nil {
+	// Test-only seam (nil in production): the tick has classified and not
+	// yet committed, which is the instant #2122's regression test parks a
+	// reload in.
+	m.mu.RLock()
+	beforeCommit := m.beforeReloadCommit
+	m.mu.RUnlock()
+	if beforeCommit != nil {
+		beforeCommit()
+	}
+
+	if err := m.commitFlatFrom(scan.tree, &next); err != nil {
 		m.getLogger().Printf("ERROR: flat rebuild (commitFlatFrom) inside diffAndReload failed: %v", err)
 		return err
 	}
@@ -833,8 +836,8 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 //
 //  1. snapshotPriorState        — RLock-and-copy m.* hierarchy fields +
 //     the retained *treeScan (the prior)
-//  2. scanAndCheckHierarchical  — ONE scanDirTreeAt; fall back to
-//     incrementalLoadFrom on that same scan
+//  2. reloadScan + dirPlaneFor  — ONE scanDirTreeAt; the flat plane
+//     (incrementalLoadFrom on that same scan)
 //     if neither hierarchical mode is active
 //     nor `_defaults.yaml` was found
 //     (sticky once flipped)
@@ -842,50 +845,51 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 //     Issue #61 effect classification
 //     (applied / shadowed / cosmetic) +
 //     blast-radius bucket emission
-//  4. installNewHierarchyState  — atomic swap of the hierarchy fields,
-//     then commitFlatFrom on the same scan,
-//     then the SetLastReloadComplete stamp
+//  4. installNewHierarchyState  — commitFlatFrom on the same scan, which
+//     installs the hierarchy plane and the
+//     config in one lock window, then the
+//     SetLastReloadComplete stamp
 //
-// Single-file mode short-circuits at the very top (no hierarchical
-// concept). Trap unchanged from v2.7.0: never hold m.mu across
+// The mode's configSource runs it (single-file mode has no hierarchical
+// concept: reloadSingleFile). Never hold m.mu across
 // recomputeMergedHashWith — long holds stall /metrics scrapes.
 func (m *ConfigManager) diffAndReload() (reloaded, noOp int, err error) {
 	// #4414: a reload that returns without error leaves a committed config
 	// that answers for the tree (committed now, or nothing to commit).
 	defer func() { m.getMetrics().SetLastReloadSuccessful(err == nil) }()
-	if !m.isDir {
-		// Single-file mode has no hierarchical concept — just reload.
-		if err := m.Load(); err != nil {
-			m.getLogger().Printf("ERROR: single-file reload failed: %v", err)
-			return 0, 0, err
-		}
-		return 1, 0, nil
-	}
+	return m.src().reload(m)
+}
 
+// reloadSingleFile is diffAndReload in single-file mode, which has no
+// hierarchical concept: load the file again.
+func (m *ConfigManager) reloadSingleFile() (reloaded, noOp int, err error) {
+	if err := m.Load(); err != nil {
+		m.getLogger().Printf("ERROR: single-file reload failed: %v", err)
+		return 0, 0, err
+	}
+	return 1, 0, nil
+}
+
+// reloadDir is diffAndReload in directory mode: snapshot the prior, walk
+// once, and hand the scan to the plane that reloads it — hierarchical once
+// the installed state is (sticky) or the scan finds a `_defaults` file,
+// flat otherwise.
+func (m *ConfigManager) reloadDir() (reloaded, noOp int, err error) {
 	prior := m.snapshotPriorState()
-
-	scan, fallback, scanErr := m.scanAndCheckHierarchical(prior)
-	if fallback {
-		// Either an error (returned to caller) or a successful flat-mode
-		// incremental reload. Both cases: nothing more to do here.
-		return 0, 0, scanErr
+	scan, err := m.reloadScan(prior)
+	if err != nil {
+		return 0, 0, err
 	}
-
-	result := m.classifyAndCount(prior, scan)
-
-	if err := m.installNewHierarchyState(scan, result); err != nil {
-		return result.reloaded, result.noOp, err
-	}
-	return result.reloaded, result.noOp, nil
+	return dirPlaneFor(prior.hierarchicalMode || len(scan.Defaults) > 0).reload(m, prior, scan)
 }
 
 // recomputeMergedHashWith reads the tenant file + each file in its defaults
-// chain, then merges and hashes them, taking the tenant file from
-// tenantFiles (#2153): read and parsed on the first tenant of that file this
-// tick, reused for the rest. Same errors in the same order — the tenant
+// chain, then merges and hashes them, taking the tenant file and the chain
+// files from tenantFiles (#2153): each read and parsed on the first tenant
+// that needs it this pass, reused for the rest. Same errors in the same order — the tenant
 // file's read error first, then the chain's, then the chain's parse errors,
-// then the tenant file's (config.ComputeMergedHashDoc keeps a syntax error
-// until the merge reaches the tenant file, as the byte form did).
+// then the tenant file's (config.ParseChainDefaults keeps a syntax error
+// until config.ComputeMergedHash's merge reaches that file).
 //
 // Returns empty string + error if the tenant file or any chain entry is
 // unreadable; the merge itself errors only on parse failures,
@@ -911,15 +915,15 @@ func (m *ConfigManager) recomputeMergedHashWith(tenantID, tenantFile string, def
 	if err != nil {
 		return "", mergeReadError{err}
 	}
-	chainBytes := make([][]byte, 0, len(defaultsChain))
+	chain := make([]config.ChainDefaults, 0, len(defaultsChain))
 	for _, dp := range defaultsChain {
-		b, rerr := read(dp)
-		if rerr != nil {
-			return "", mergeReadError{rerr}
+		e := tenantFiles.chainEntry(dp, read)
+		if e.readErr != nil {
+			return "", mergeReadError{e.readErr}
 		}
-		chainBytes = append(chainBytes, b)
+		chain = append(chain, e.parsed)
 	}
-	h, mergeErr := config.ComputeMergedHashDoc(doc, tenantID, chainBytes, layers)
+	h, mergeErr := config.ComputeMergedHash(doc, tenantID, chain, layers)
 	if mergeErr != nil {
 		emitParseFailureSignal(m.getMetrics(), m.getLogger(), tenantID, tenantFile, defaultsChain, mergeErr)
 	}
@@ -1067,8 +1071,10 @@ func isMergeReadError(err error) bool {
 // memory stays that of one parsed file, as before — a map of every parsed
 // file would hold the whole tree's decoded documents until the pass ends.
 // A caller that interleaves files is still correct, it only parses again.
+// The defaults files of the pass are held differently (chain): every one,
+// since every tenant chain draws on the same few levels.
 //
-// ⛔ Lifetime: ONE pass. The owner (populateHierarchyStateWith's
+// ⛔ Lifetime: ONE pass. The owner (coldHierarchyWith's
 // coldMergeInputs, classifyAndCount's local) drops it with the pass, so a
 // parse never outlives the bytes it was taken from and there is nothing to
 // invalidate across reloads. One held path names one read: the tenants after
@@ -1091,6 +1097,18 @@ type tenantFilesOnce struct {
 	// defaults-chain file of the same merge (#2100). Set from
 	// ConfigManager.reloadMergeRead.
 	read func(string) ([]byte, error)
+	// chain is the pass's defaults files, each read and parsed once for
+	// every tenant chain that holds it; made on first use.
+	chain defaultsOnce
+}
+
+// chainEntry is the defaults file absPath of this pass, read with read on
+// first use.
+func (t *tenantFilesOnce) chainEntry(absPath string, read func(string) ([]byte, error)) *defaultsEntry {
+	if t.chain == nil {
+		t.chain = make(defaultsOnce)
+	}
+	return t.chain.get(absPath, read, nil)
 }
 
 // reader is t.read, or config.ReadConfFile when no seam is set.
@@ -1155,12 +1173,10 @@ func tenantsByFile(tenants map[string]string) []string {
 // errors stay at WARN via logMergeSkip — those are per-tenant noise,
 // not infra-wide.
 //
-// Format contract: the errors come from config.ComputeMergedHashDoc
-// (recomputeMergedHashWith) and config.ComputeMergedHashFromChainDoc
-// (coldMergedHash), which report defaults parse errors as
-// `parse defaults[%d]: …` and tenant errors as `parse tenant: …` (text
-// defined in pkg/config/errors.go). We string-match the prefix to map the index
-// back to defaultsChain[i] for filename attribution.
+// The errors come from config.ComputeMergedHash (recomputeMergedHashWith
+// and coldMergedHash); config.ChainParseIndex names the chain index of a
+// defaults parse failure, which maps back to defaultsChain[i] for filename
+// attribution, and config.IsTenantParseError names a tenant-file one.
 //
 // metrics + logger are plumbed in (not the package globals) so the
 // caller's ConfigManager.metrics + ConfigManager.logger instances are
@@ -1173,23 +1189,20 @@ func emitParseFailureSignal(metrics *configMetrics, logger *log.Logger, tenantID
 	if logger == nil {
 		logger = log.Default()
 	}
-	msg := mergeErr.Error()
-	for i, dp := range defaultsChain {
-		needle := fmt.Sprintf("parse defaults[%d]:", i)
-		if strings.Contains(msg, needle) {
-			metrics.IncParseFailure(filepath.Base(dp))
-			incParseRefused(metrics, filepath.Base(dp), mergeErr)
-			logger.Printf(
-				"ERROR: skip unparseable defaults/profiles file %q (chain index %d) for tenant=%s: %v (entire block dropped — fix file or remove)",
-				dp, i, tenantID, mergeErr,
-			)
-			return
-		}
+	if i, ok := config.ChainParseIndex(mergeErr); ok && i >= 0 && i < len(defaultsChain) {
+		dp := defaultsChain[i]
+		metrics.IncParseFailure(filepath.Base(dp))
+		incParseRefused(metrics, filepath.Base(dp), mergeErr)
+		logger.Printf(
+			"ERROR: skip unparseable defaults/profiles file %q (chain index %d) for tenant=%s: %v (entire block dropped — fix file or remove)",
+			dp, i, tenantID, mergeErr,
+		)
+		return
 	}
 	// Tenant-file parse failure: kept at WARN-class via the upstream
 	// logMergeSkip caller path; still bump the per-file counter so ops
 	// can detect persistently broken tenant files.
-	if strings.Contains(msg, "parse tenant:") {
+	if config.IsTenantParseError(mergeErr) {
 		metrics.IncParseFailure(filepath.Base(tenantFile))
 		incParseRefused(metrics, filepath.Base(tenantFile), mergeErr)
 	}

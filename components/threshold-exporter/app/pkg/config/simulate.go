@@ -18,7 +18,7 @@ package config
 // returned config is the per-threshold view /effective reports
 // (effectiveView, #2115), while the hash is still that of the leaf-by-leaf
 // merge; the series `user_threshold` is produced by collector.go →
-// ThresholdConfig.ResolveAtWithStats, a different resolver that decodes
+// ThresholdConfig.Resolve, a different resolver that decodes
 // into typed ScheduledValue rather than merging `map[string]any`. The view
 // follows /metrics for scalar, list and schedule thresholds; other shapes
 // (mappings without `default`, values /metrics drops — #2296) still differ,

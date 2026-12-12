@@ -123,7 +123,7 @@ func TestOneTenantSet_HierarchicalHotReload(t *testing.T) {
 
 // TestOneTenantSet_FlatIncrementalReload drives the watch path's reload on a
 // tree with no `_defaults.yaml`, so it is incrementalLoadFrom. A tenant-only
-// change takes patchTenants, which since #1980 drops a now-rejected file's
+// change takes config.PatchTenants, which since #1980 drops a now-rejected file's
 // tenants exactly as a full load does, so the subject is served exactly when
 // the one decode accepts the file — the same expectation as the hierarchical
 // leg above. (Until #1980 this leg expected served=true for every variant:
@@ -229,7 +229,7 @@ func TestAParseFailureIsCountedOncePerScan(t *testing.T) {
 // TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders pins
 // that the place where "same file content ⇒ same verdict on every plane" used
 // not to hold is closed (#1980). A flat-mode incremental reload whose only
-// change is a tenant file that now fails the one decode takes patchTenants'
+// change is a tenant file that now fails the one decode takes config.PatchTenants'
 // tenant-only branch, which until #1980 KEPT the file's last good values (a
 // fail-safe the owner ruled out). It now drops them, from /metrics and from
 // the exporter's committed hierarchy (refreshTenantSources), which is what
@@ -272,7 +272,7 @@ func TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders(t *test
 			if _, err := config.ResolveEffective(dir, "t-x", fixedNow); !errors.Is(err, config.ErrTenantNotFound) {
 				t.Errorf("ResolveEffective(t-x) err = %v, want ErrTenantNotFound", err)
 			}
-			scoped, err := config.ScopeEffective(dir, dir, fixedNow)
+			scoped, err := config.ScopeEffective(dir, dir, config.ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatalf("ScopeEffective: %v", err)
 			}

@@ -455,7 +455,7 @@ func TestCollector_Collect_ConfigInfo(t *testing.T) {
 // Collect emits da_tenant_metrics_over_limit (#652)
 // ============================================================
 //
-// The gauge is a per-scrape ConstMetric built from ResolveAtWithStats
+// The gauge is a per-scrape ConstMetric built from Resolve
 // (no longer a registered GaugeVec — see collectTenantMetricsOverLimit in
 // internal/scrape), so these read it straight off the collector: over-limit
 // tenants report their magnitude, compliant tenants report 0 (not

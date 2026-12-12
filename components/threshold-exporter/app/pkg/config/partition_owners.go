@@ -319,7 +319,7 @@ func (c ThresholdConfig) OnlyTenants(ids []string) ThresholdConfig {
 // SetKnownTenants is WithKnownTenants on m's merged config, for the key
 // checks TenantMerge runs on each layer.
 func (m *TenantMerge) SetKnownTenants(ids []string) {
-	m.ThresholdConfig = m.WithKnownTenants(ids)
+	m.display = m.display.WithKnownTenants(ids)
 }
 
 // tenantUniverse is the tenants a `_partition_owners` entry may name:

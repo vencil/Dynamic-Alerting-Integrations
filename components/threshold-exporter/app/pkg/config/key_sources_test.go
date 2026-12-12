@@ -37,14 +37,14 @@ func TestKeySources_OnlyEffectiveTreeFillsThem(t *testing.T) {
 	if ec.KeySources != nil || ec.BoundProfile != "p" {
 		t.Errorf("ResolveEffective: KeySources = %v, BoundProfile = %q", ec.KeySources, ec.BoundProfile)
 	}
-	sc, err := ScopeEffective(dir, "", fixedNow)
+	sc, err := ScopeEffective(dir, "", ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if sc.Tenants[0].KeySources != nil || sc.Tenants[0].BoundProfile != "p" {
 		t.Errorf("ScopeEffective: KeySources = %v, BoundProfile = %q", sc.Tenants[0].KeySources, sc.Tenants[0].BoundProfile)
 	}
-	tr, err := EffectiveTree(dir, fixedNow)
+	tr, err := EffectiveTree(dir, nil, ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,12 +25,12 @@ func TestMergeTenantWithRootDefaults_PopulatesDefaults(t *testing.T) {
 	}
 
 	body := []byte("tenants:\n  db-a:\n    container_cpu: \"70\"\n")
-	merged := MergeTenantWithRootDefaults(dir, "db-a", body, fixedNow)
+	merged := mergeTenantBytes(dir, body, fixedNow)
 
-	if merged.Defaults["container_cpu"] != 80 {
-		t.Errorf("expected container_cpu default 80, got %v", merged.Defaults["container_cpu"])
+	if merged.display.Defaults["container_cpu"] != 80 {
+		t.Errorf("expected container_cpu default 80, got %v", merged.display.Defaults["container_cpu"])
 	}
-	if _, ok := merged.Tenants["db-a"]["container_cpu"]; !ok {
+	if _, ok := merged.display.Tenants["db-a"]["container_cpu"]; !ok {
 		t.Error("tenant override container_cpu should be present in merged.Tenants")
 	}
 	if warnings := merged.ValidateTenantKeys().Errors; len(warnings) != 0 { // #1231 c2 accessor
@@ -49,10 +49,10 @@ func TestMergeTenantWithRootDefaults_NoDefaultsFile(t *testing.T) {
 	dir := t.TempDir() // no _defaults.yaml
 
 	body := []byte("tenants:\n  db-a:\n    container_cpu: \"70\"\n")
-	merged := MergeTenantWithRootDefaults(dir, "db-a", body, fixedNow)
+	merged := mergeTenantBytes(dir, body, fixedNow)
 
-	if !sameDefaults(merged.Defaults, builtinLayer()) {
-		t.Errorf("Defaults without a _defaults.yaml = %v, want the built-in layer %v", merged.Defaults, builtinLayer())
+	if !sameDefaults(merged.display.Defaults, builtinLayer()) {
+		t.Errorf("Defaults without a _defaults.yaml = %v, want the built-in layer %v", merged.display.Defaults, builtinLayer())
 	}
 	if warnings := merged.ValidateTenantKeys().Errors; len(warnings) != 0 { // #1231 c2 accessor
 		t.Errorf("a key name is judged here: %q", warnings)
@@ -159,8 +159,8 @@ func TestMergeTenantWithRootDefaults_BodyShapes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			merged := MergeTenantWithRootDefaults(t.TempDir(), tt.tenantID, []byte(tt.body), fixedNow)
-			if got := shape(merged.ThresholdConfig); !reflect.DeepEqual(got, tt.want) {
+			merged := mergeTenantBytes(t.TempDir(), []byte(tt.body), fixedNow)
+			if got := shape(merged.display); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("tenant shape = %v, want %v", got, tt.want)
 			}
 		})
@@ -183,11 +183,11 @@ func TestMergeTenantWithRootDefaults_PropagatesStateFilters(t *testing.T) {
 	}
 
 	body := []byte("tenants:\n  db-a:\n    container_cpu: \"70\"\n")
-	merged := MergeTenantWithRootDefaults(dir, "db-a", body, fixedNow)
+	merged := mergeTenantBytes(dir, body, fixedNow)
 
-	sf, ok := merged.StateFilters["container_crashloop"]
+	sf, ok := merged.display.StateFilters["container_crashloop"]
 	if !ok {
-		t.Fatalf("state_filters from _defaults.yaml should propagate, got: %v", merged.StateFilters)
+		t.Fatalf("state_filters from _defaults.yaml should propagate, got: %v", merged.display.StateFilters)
 	}
 	if sf.Severity != "critical" {
 		t.Errorf("severity = %q, want \"critical\"", sf.Severity)
@@ -216,20 +216,20 @@ func TestMergeTenantWithRootDefaults_MalformedDefaultsTolerated(t *testing.T) {
 	}
 
 	body := []byte("tenants:\n  db-a:\n    container_cpu: \"70\"\n")
-	merged := MergeTenantWithRootDefaults(dir, "db-a", body, fixedNow)
+	merged := mergeTenantBytes(dir, body, fixedNow)
 
-	if len(merged.Defaults) != 0 {
-		t.Errorf("malformed _defaults.yaml should yield empty Defaults, got: %v", merged.Defaults)
+	if len(merged.display.Defaults) != 0 {
+		t.Errorf("malformed _defaults.yaml should yield empty Defaults, got: %v", merged.display.Defaults)
 	}
-	if _, ok := merged.Tenants["db-a"]["container_cpu"]; !ok {
+	if _, ok := merged.display.Tenants["db-a"]["container_cpu"]; !ok {
 		t.Error("tenant body should still merge despite a malformed _defaults.yaml")
 	}
 }
 
 // TestMergeParsedTenantWithRootDefaults_MatchesByteVariant pins the #708
 // parse-once consolidation: for a tenants-block body (the tenant-api write-path
-// shape), the parsed-input MergeParsedTenantWithRootDefaults returns a config
-// deep-equal to the byte-input MergeTenantWithRootDefaults on the same body — so
+// shape), RootPlatform.Merge of a plain yaml.Unmarshal of the body returns a
+// config deep-equal to its merge of DecodeTenantBody's decode — so
 // the write boundary's switch from re-Unmarshalling raw bytes a third time to
 // threading the already-decoded ThresholdConfig is behavior-preserving.
 //
@@ -268,13 +268,13 @@ func TestMergeParsedTenantWithRootDefaults_MatchesByteVariant(t *testing.T) {
 			if err := yaml.Unmarshal([]byte(tt.body), &tcfg); err != nil {
 				t.Fatalf("decode body: %v", err)
 			}
-			parsed := MergeParsedTenantWithRootDefaults(dir, tcfg, fixedNow)
-			bytewise := MergeTenantWithRootDefaults(dir, tt.tenantID, []byte(tt.body), fixedNow)
+			parsed := LoadRootPlatform(dir).Merge(tcfg, fixedNow)
+			bytewise := mergeTenantBytes(dir, []byte(tt.body), fixedNow)
 			// The config by sameConfig: the built-in layer's off value
 			// (#4163) is a NaN, never == itself; the rest by DeepEqual.
 			p, b := parsed, bytewise
-			p.ThresholdConfig, b.ThresholdConfig = ThresholdConfig{}, ThresholdConfig{}
-			if !sameConfig(parsed.ThresholdConfig, bytewise.ThresholdConfig) || !reflect.DeepEqual(p, b) {
+			p.display, b.display = ThresholdConfig{}, ThresholdConfig{}
+			if !sameConfig(parsed.display, bytewise.display) || !reflect.DeepEqual(p, b) {
 				t.Errorf("parsed variant diverged from byte variant:\n parsed = %+v\n bytes  = %+v", parsed, bytewise)
 			}
 			// Absolute pins on the parsed result itself (independent of the byte
@@ -283,14 +283,14 @@ func TestMergeParsedTenantWithRootDefaults_MatchesByteVariant(t *testing.T) {
 			// fails here. Both table bodies carry db-a.container_cpu and share the
 			// _defaults.yaml above (container_cpu default + container_crashloop
 			// state_filter), so these hold for every case.
-			if parsed.Defaults["container_cpu"] != 80 {
-				t.Errorf("parsed: defaults overlay lost — container_cpu = %v, want 80", parsed.Defaults["container_cpu"])
+			if parsed.display.Defaults["container_cpu"] != 80 {
+				t.Errorf("parsed: defaults overlay lost — container_cpu = %v, want 80", parsed.display.Defaults["container_cpu"])
 			}
-			if sf, ok := parsed.StateFilters["container_crashloop"]; !ok || sf.Severity != "critical" {
-				t.Errorf("parsed: state_filters not propagated from _defaults.yaml, got: %v", parsed.StateFilters)
+			if sf, ok := parsed.display.StateFilters["container_crashloop"]; !ok || sf.Severity != "critical" {
+				t.Errorf("parsed: state_filters not propagated from _defaults.yaml, got: %v", parsed.display.StateFilters)
 			}
-			if _, ok := parsed.Tenants[tt.tenantID]["container_cpu"]; !ok {
-				t.Errorf("parsed: tenant override missing — Tenants[%q] = %v", tt.tenantID, parsed.Tenants[tt.tenantID])
+			if _, ok := parsed.display.Tenants[tt.tenantID]["container_cpu"]; !ok {
+				t.Errorf("parsed: tenant override missing — Tenants[%q] = %v", tt.tenantID, parsed.display.Tenants[tt.tenantID])
 			}
 		})
 	}

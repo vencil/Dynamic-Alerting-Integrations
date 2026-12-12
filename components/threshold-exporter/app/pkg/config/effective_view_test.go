@@ -198,7 +198,7 @@ func TestEffectiveView_MatchesMetricsPerThreshold(t *testing.T) {
 				t.Errorf("/metrics serves %v, want %v", rows, tc.row)
 			}
 
-			scoped, err := EffectiveTree(dir, fixedNow)
+			scoped, err := EffectiveTree(dir, nil, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -250,7 +250,7 @@ func TestEffectiveView_MergedHashStaysTheMerges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	merge, err := ComputeMergedHash([]byte(tenant), "tx", [][]byte{[]byte(root), []byte(sub)})
+	merge, err := effectiveMergedHash([]byte(tenant), "tx", [][]byte{[]byte(root), []byte(sub)}, TenantLayers{})
 	if err != nil {
 		t.Fatal(err)
 	}

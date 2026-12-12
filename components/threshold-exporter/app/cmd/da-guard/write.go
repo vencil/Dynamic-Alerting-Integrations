@@ -498,8 +498,8 @@ func writeUsage(cmd string, fs *flag.FlagSet, errOut io.Writer) {
 }
 
 // runWriteCmd is the subcommand's entry point.
-func runWriteCmd(args []string, stdin io.Reader, stdout, errOut io.Writer) int {
-	return runWrite(writeCmd, args, stdin, stdout, errOut)
+func runWriteCmd(c *cmdCtx, args []string) int {
+	return (&writer{cmd: c.name, stdout: c.stdout, errOut: c.errOut}).run(args, c.stdin)
 }
 
 // writer carries one call's output and the seams its tests swap.
@@ -626,10 +626,6 @@ func hasJSONFlag(args []string) bool {
 		}
 	}
 	return false
-}
-
-func runWrite(cmd string, args []string, stdin io.Reader, stdout, errOut io.Writer) int {
-	return (&writer{cmd: cmd, stdout: stdout, errOut: errOut}).run(args, stdin)
 }
 
 func (w *writer) run(args []string, stdin io.Reader) int {

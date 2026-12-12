@@ -37,7 +37,7 @@ func legacyCritical(t *testing.T) string {
 // rootCriticalFields is the Field of every root_defaults_critical_key finding.
 func rootCriticalFields(t *testing.T, dir string) map[string]bool {
 	t.Helper()
-	scoped, err := config.ScopeEffective(dir, dir, fixedNow)
+	scoped, err := config.ScopeEffective(dir, dir, config.ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

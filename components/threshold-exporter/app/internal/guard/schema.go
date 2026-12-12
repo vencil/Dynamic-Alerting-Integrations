@@ -16,7 +16,7 @@ package guard
 // override DELETES the inherited key", which was the blanket ADR-017
 // rule at the time. The rule is now per-key: null deletes only a
 // reserved (`_`-prefixed) key; on a THRESHOLD key it is a no-op,
-// because the emitting path (collector.go → ResolveAtWithStats)
+// because the emitting path (collector.go → Resolve)
 // ignores it and falls back to the platform default. Deleting it here
 // would have flagged a tenant whose series is being exported fine.
 //

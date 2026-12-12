@@ -43,7 +43,7 @@ func TestCompileCustomAlerts_OneInstantDecidesExpires(t *testing.T) {
 		{fixedNow.Add(48 * time.Hour), exitOK}, // after it: the root's 80, no collision
 	} {
 		var stdout, stderr strings.Builder
-		code := compileCustomAlertsAt([]string{"--config-dir", dir}, &stdout, &stderr, tc.at)
+		code := compileCustomAlertsAt(testCtx(compileCustomAlertsCmd, nil, &stdout, &stderr), []string{"--config-dir", dir}, tc.at)
 		if code != tc.want {
 			t.Errorf("at %s: exit = %d, want %d; stderr=%q", tc.at.Format(time.RFC3339), code, tc.want, stderr.String())
 		}
