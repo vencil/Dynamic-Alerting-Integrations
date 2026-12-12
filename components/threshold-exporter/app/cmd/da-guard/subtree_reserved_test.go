@@ -1,6 +1,6 @@
 package main
 
-// subtree_reserved_test.go — #2388, #3341: a subtree `_defaults.yaml`
+// subtree_reserved_test.go — a subtree `_defaults.yaml`
 // carrying a reserved key (`_state_*`, `_silent_mode`, …) in its defaults is
 // reported as a subtree_default_reserved_key error (exit 1), whatever the
 // value, and the exporter applies none of them: a subtree `disable` no longer
@@ -47,7 +47,7 @@ var reservedCases = []reservedCase{
 		wantKey: "_state_maintenance", wantMaint: false, wantSilent: []any{}},
 	{name: "SM", defaultState: "disable", subtree: "_silent_mode: warning", tenant: "{}",
 		wantKey: "_silent_mode", wantMaint: false, wantSilent: []any{}},
-	// #3341: the subtree `disable` is not applied — the filter follows the
+	// The subtree `disable` is not applied — the filter follows the
 	// root's default_state (enable). It was off until #3341.
 	{name: "DIS", defaultState: "enable", subtree: "_state_maintenance: disable", tenant: "{}",
 		wantKey: "_state_maintenance", wantMaint: true, wantSilent: []any{}},
@@ -145,7 +145,7 @@ func TestGuard_SubtreeReservedKey(t *testing.T) {
 				}
 			}
 
-			// What the exporter serves (#3341: no subtree reserved key).
+			// What the exporter serves (no subtree reserved key).
 			code, doc, _, stderr := served(t, c.files(), "2026-10-01T00:00:00Z")
 			mustOK(t, code, stderr)
 			tv := doc.Tenants["t1"]
@@ -179,7 +179,7 @@ func TestGuard_SubtreeReservedKeyFix(t *testing.T) {
 }
 
 // Root defaults are not a subtree level: a reserved key there is not reported
-// as subtree_default_reserved_key. It is root_defaults_reserved_key (#3250):
+// as subtree_default_reserved_key. It is root_defaults_reserved_key:
 // the root hands no tenant a reserved key.
 func TestGuard_RootReservedKeyIsNotSubtreeReserved(t *testing.T) {
 	t.Parallel()
@@ -224,7 +224,7 @@ func TestGuard_SubtreeReservedKeyFollowsScope(t *testing.T) {
 	}
 }
 
-// #3042: a subtree `_defaults.yaml`'s `_custom_alerts` is read by no one, at
+// A subtree `_defaults.yaml`'s `_custom_alerts` is read by no one, at
 // its top level or under `defaults:` (the compiler compiles what the exporter
 // serves, and the exporter has never served it): both are reported, with
 // where the list is read instead — and not as a key the exporter stops
@@ -261,7 +261,7 @@ func TestGuard_SubtreeCustomAlertsAreReadByNoOne(t *testing.T) {
 // #2388 r1b: the golden fixture tree mixed-mode/conf.d: every reserved key a
 // subtree level writes is named (the null-level shape is
 // TestScopeEffective_SubtreeReservedNullIsNotWritten's; the golden
-// reserved-null rows moved to a tree of their own, #3341).
+// reserved-null rows moved to a tree of their own).
 func TestGuard_SubtreeReservedGoldenMixedMode(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(goldenDir(t), "fixtures", "mixed-mode", "conf.d")
@@ -275,7 +275,7 @@ func TestGuard_SubtreeReservedGoldenMixedMode(t *testing.T) {
 	}
 	want := []string{
 		"tenant-date _silent_mode",
-		// #3045: `_x`, a `_` key the registry does not list, is read in no
+		// `_x`, a `_` key the registry does not list, is read in no
 		// layer, so the subtree's `_x` is named as a key nothing reads.
 		"tenant-keys _x",
 	}
@@ -310,7 +310,7 @@ func allFindings(t *testing.T, args ...string) []string {
 // (an error) and is not repeated here; since #2904 the default check judges
 // no routing, so it is undetermined, no finding. A top-level
 // `_routing_defaults` in an unwrapped subtree file is the generator's
-// spelling (#2326): neither reports.
+// spelling: neither reports.
 func TestGuard_SubtreeReservedRoutingKeys(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -369,7 +369,7 @@ func TestGuard_SubtreeReservedMessageShapes(t *testing.T) {
 		{key: "_routingProfile",
 			want: []string{"Key `_routingProfile`", "not a recognised key", "Delete it from this file."},
 			deny: []string{"Reserved key", "Set `_routingProfile`"}},
-		// #3341: no subtree value of a recognised key is applied, so
+		// No subtree value of a recognised key is applied, so
 		// deleting it changes nothing; the value is named to move.
 		{key: "_state_maintenance",
 			want: []string{"`a/_defaults.yaml`: `_state_maintenance: enable`",
@@ -420,7 +420,7 @@ func TestGuard_SubtreeReservedAdviceIsAFix(t *testing.T) {
 		"c/t.yaml":         "tenants:\n  t2: {}\n",
 	}
 	// Exit 4, not 0: t1's `_severity_dedup` is a routing-layer key the
-	// default check does not judge (#2904).
+	// default check does not judge.
 	code, got := reservedFindings(t, "--config-dir", writeReservedConfD(t, files))
 	if code != exitUndetermined || len(got) != 0 {
 		t.Errorf("exit = %d, findings = %+v; want 4 and none", code, got)
@@ -577,7 +577,7 @@ func TestGuard_SubtreeRefusedKeyDeleteFirst(t *testing.T) {
 	}
 }
 
-// #3341: a key the overlay applied until #3341 (a plain `disable`) is not
+// A key the overlay applied until #3341 (a plain `disable`) is not
 // applied any more, so following the message — delete it from the file —
 // keeps every served value and clears the findings; moving the value into
 // the tenant's own entry, as the message says, makes it take effect.
@@ -654,7 +654,7 @@ func TestGuard_RedundantOverrideSkipsRefusedSubtreeKey(t *testing.T) {
 		t.Errorf("m2: served _silent_mode = %#v, want [warning]", v)
 	}
 
-	// From the ROOT defaults no reserved key reaches the tenant either (#3250):
+	// From the ROOT defaults no reserved key reaches the tenant either:
 	// the root decode reads `defaults:` for thresholds only. A tenant writing
 	// the root's own `_severity_dedup: disable` is not told to drop it —
 	// dropping it moves /metrics from disable to enable — and the root key
@@ -680,7 +680,7 @@ func TestGuard_RedundantOverrideSkipsRefusedSubtreeKey(t *testing.T) {
 
 // #2388 A r2: with two subtree levels writing the key, the message names
 // each file with the value it writes and says to delete the key from every
-// listed file; doing that keeps every served value (#3341: neither is applied).
+// listed file; doing that keeps every served value (neither is applied).
 func TestGuard_SubtreeReservedNamesEachLevelsValue(t *testing.T) {
 	t.Parallel()
 	root := reservedRoot("enable")

@@ -1,6 +1,6 @@
 package main
 
-// schedule_null_test.go — #2708: a null inside a schedule-shaped threshold.
+// schedule_null_test.go — a null inside a schedule-shaped threshold.
 //
 // Owner's ruling: `{default: null}` (and `{default: null, overrides: []}`)
 // is exactly plain null — no write at that layer, the layer below shows

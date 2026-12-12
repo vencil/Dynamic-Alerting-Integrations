@@ -215,7 +215,7 @@ func TestEmit_RollBackLeavesAPathAnotherWriterReplaced(t *testing.T) {
 	}
 }
 
-// #3235: a `_custom_alerts` entry the exporter rejects is an error finding,
+// A `_custom_alerts` entry the exporter rejects is an error finding,
 // so a call that writes one more is refused — and a call that only moves an
 // entry already rejected (deleting a served one before it shifts its index)
 // does not worsen the tree and is written.
@@ -256,7 +256,7 @@ func TestWrite_ARejectedCustomAlertCountsNotItsIndex(t *testing.T) {
 	})
 }
 
-// #3591: a reserved value of a tenant's own entry its reader does not read
+// A reserved value of a tenant's own entry its reader does not read
 // is refused as value_unread (the value to fix, not a key to remove) when
 // the write makes it new — and replacing one unread value with another is
 // new (the Ratchet's rule: the same unread value only when it reads the
@@ -301,7 +301,7 @@ func TestWrite_AnUnreadValueIsRefusedWhenTheWriteMakesIt(t *testing.T) {
 	}
 }
 
-// #3834: a reserved key of a tenant's own entry written with a schedule its
+// A reserved key of a tenant's own entry written with a schedule its
 // readers ignore is refused as schedule_unread (the window to remove, not a
 // key nobody reads) when the write makes it new — and moving the window is
 // new (compared as written). A schedule the write leaves alone does not
@@ -350,7 +350,7 @@ func TestWrite_AReservedKeysScheduleIsRefusedWhenTheWriteMakesIt(t *testing.T) {
 	}
 }
 
-// #3502: a schedule entry /metrics never serves is refused as dead_entry
+// A schedule entry /metrics never serves is refused as dead_entry
 // (the entry to remove or the windows to reorder, not a key nobody reads)
 // when the write makes it new — and changing the dead entry as written is
 // new. A dead entry the write leaves alone does not block.

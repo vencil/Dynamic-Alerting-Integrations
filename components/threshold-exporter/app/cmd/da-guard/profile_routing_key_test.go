@@ -1,6 +1,6 @@
 package main
 
-// #2914: a routing-layer key (`_severity_dedup`, `_routing*`) in a threshold
+// A routing-layer key (`_severity_dedup`, `_routing*`) in a threshold
 // profile was a routing_in_unread_location error, for every root platform
 // file and whether or not a tenant elects the profile; and the exporter's
 // view da-guard reads (effective, served-values) no longer carries it for the

@@ -1,6 +1,6 @@
 package main
 
-// cardinality_rows_test.go — #3380: the cardinality check counts the
+// cardinality_rows_test.go — the cardinality check counts the
 // user_threshold rows the exporter's resolver produces for a tenant (before
 // its own max_metrics_per_tenant cut, at the busiest minute of the day), not
 // the keys of the tenant's effective config.
@@ -90,7 +90,7 @@ func predictedRows(t *testing.T, dir, tenant string) int {
 	return n
 }
 
-// builtinRows is the rows the built-in layer (#3832) adds to every tenant of
+// builtinRows is the rows the built-in layer adds to every tenant of
 // a fixture whose root writes none of its keys: one per default-armed key.
 // The counts below are the fixture's own plus these; the limits move with
 // them, so "at the limit" and "over it" stay what each test says.
@@ -98,7 +98,7 @@ func builtinRows() int { return len(config.BuiltinDefaults()) }
 
 func loadTree(t *testing.T, dir string) *config.ThresholdConfig {
 	t.Helper()
-	// #4263: the config answers for the instant the tests resolve at.
+	// The config answers for the instant the tests resolve at.
 	cfg, pf, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(pf) > 0 {
 		t.Fatalf("LoadDirAt: err=%v parseFailed=%v", err, pf)
@@ -134,7 +134,7 @@ func TestCardinality_PredictionIsWhatMetricsServes(t *testing.T) {
 			"tx.yaml": "tenants:\n  tx:\n    redis_keys{db=\"db0\"}: \"10\"\n" +
 				"    redis_keys{db=~\"db[0-9]+\"}: \"20\"\n",
 		}, tenant: "tx", want: 3},
-		// #1231: the twin is a series of its own on /metrics, so it counts.
+		// The twin is a series of its own on /metrics, so it counts.
 		{name: "legacy twin", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  redis_keys: [db, db_re]\ndefaults:\n  mysql_threads_running: 30\n",
 			"tx.yaml":        "tenants:\n  tx:\n    " + retired + "_critical: \"90\"\n",
@@ -305,7 +305,7 @@ func TestCardinality_ScopedRunPredictsInScopeTenantsAsTheWholeTree(t *testing.T)
 		}
 	}
 	// tb: mysql_connections, its critical, redis_keys — each plus the
-	// built-in rows (#3832).
+	// built-in rows.
 	if b := builtinRows(); got["ta"] != 2+b || got["tb"] != 3+b {
 		t.Errorf("predicted %v, want ta %d, tb %d", got, 2+b, 3+b)
 	}
@@ -382,7 +382,7 @@ func TestCardinality_ExpiresIsReadAtTheRunsInstant(t *testing.T) {
 }
 
 // An explicit --cardinality-limit below the exporter's own cap is a budget:
-// the finding says the exporter truncates none of the rows (#3380).
+// the finding says the exporter truncates none of the rows.
 func TestCardinality_ExplicitLimitBelowTheExportersCapSaysNoTruncation(t *testing.T) {
 	t.Parallel()
 	dir := writeTree(t, map[string]string{
@@ -400,10 +400,10 @@ func TestCardinality_ExplicitLimitBelowTheExportersCapSaysNoTruncation(t *testin
 
 // A --cardinality-limit above the exporter's own cap does not hide the cut:
 // rows over the root max_metrics_per_tenant are cardinality_exceeded whatever
-// the budget, and rows within it follow the budget (#3380).
+// the budget, and rows within it follow the budget.
 func TestCardinality_RaisedLimitStillReportsTheExportersCut(t *testing.T) {
 	t.Parallel()
-	// #3832: the cap moves with the built-in rows, so ty stays exactly at it
+	// The cap moves with the built-in rows, so ty stays exactly at it
 	// and tx one over.
 	limit := 3 + builtinRows()
 	dir := writeTree(t, map[string]string{
