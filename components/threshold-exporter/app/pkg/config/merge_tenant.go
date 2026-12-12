@@ -117,28 +117,16 @@ func (m *TenantMerge) platformNotices() []string {
 	return n
 }
 
-// ResolveAt is ThresholdConfig.ResolveAt without the resolver's log lines —
-// see TenantMerge.
+// ResolveAt is Resolve(now, ResolveOptions{}).Rows — see Resolve.
 func (m *TenantMerge) ResolveAt(now time.Time) []ResolvedThreshold {
-	rows, _ := m.ResolveAtWithStats(now)
-	return rows
+	res, _ := m.Resolve(now, ResolveOptions{})
+	return res.Rows
 }
 
-// ResolveAtWithStats is ThresholdConfig.ResolveAtWithStats without the
-// resolver's log lines — see TenantMerge.
-func (m *TenantMerge) ResolveAtWithStats(now time.Time) ([]ResolvedThreshold, ResolveStats) {
-	return m.display.resolveAtWithStats(now, nil, nil, nil)
-}
-
-// ResolveAtWithKeys is ThresholdConfig.ResolveAtWithKeys without the
-// resolver's log lines — see TenantMerge.
-func (m *TenantMerge) ResolveAtWithKeys(now time.Time) ([]KeyedThreshold, ResolveStats, error) {
-	var keyed []KeyedThreshold
-	rows, stats := m.display.resolveAtWithStats(now, &keyed, nil, nil)
-	if err := checkKeyed(rows, keyed); err != nil {
-		return nil, stats, err
-	}
-	return keyed, stats, nil
+// Resolve is ThresholdConfig.Resolve on the display merge, always silent:
+// opts.Silent is implied, never needed — see TenantMerge.
+func (m *TenantMerge) Resolve(now time.Time, opts ResolveOptions) (Resolution, error) {
+	return m.display.resolveWith(now, opts.Keys, nil)
 }
 
 // platformSupply is one root platform file's contribution to one tenant: the

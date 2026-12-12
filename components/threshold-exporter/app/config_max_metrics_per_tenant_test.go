@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // rootDefaultsWithCap has three default keys, so a cap of 2 truncates every
@@ -50,7 +52,8 @@ func TestRootDefaultsCapTakesEffectInDirectoryMode(t *testing.T) {
 			"directory mode is dropping the field again (#2028)", cfg.MaxMetricsPerTenant)
 	}
 	// End to end: the cap is what ResolveAt truncates to, not just a field.
-	_, stats := cfg.ResolveAtWithStats(fixedNow)
+	res, _ := cfg.Resolve(fixedNow, config.ResolveOptions{})
+	stats := res.Stats
 	// 3 metrics of the fixture plus one default row per built-in key
 	// (#3832), against a cap of 2.
 	if got, want := stats.PerTenantOverLimit["t-a"], 1+builtinKeysNotIn(); got != want {
@@ -70,8 +73,8 @@ func TestWithoutTheKeyTheBuiltInCapStillApplies(t *testing.T) {
 	if cfg.MaxMetricsPerTenant != 0 {
 		t.Fatalf("MaxMetricsPerTenant = %d, want 0 (unset → built-in)", cfg.MaxMetricsPerTenant)
 	}
-	if _, stats := cfg.ResolveAtWithStats(fixedNow); stats.PerTenantOverLimit["t-a"] != 0 {
-		t.Errorf("t-a over limit without a configured cap: %v", stats.PerTenantOverLimit)
+	if res, _ := cfg.Resolve(fixedNow, config.ResolveOptions{}); res.Stats.PerTenantOverLimit["t-a"] != 0 {
+		t.Errorf("t-a over limit without a configured cap: %v", res.Stats.PerTenantOverLimit)
 	}
 }
 

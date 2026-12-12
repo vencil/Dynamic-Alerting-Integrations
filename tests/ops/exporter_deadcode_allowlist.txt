@@ -35,8 +35,8 @@ pkg/config ResolveEffectiveFromScan
 pkg/config RootPlatform.MetadataResolver
 pkg/config ScanTenantIDs
 pkg/config ScopeMetadataKeys
+pkg/config TenantMerge.Resolve
 pkg/config TenantMerge.ResolveAt
-pkg/config TenantMerge.ResolveAtWithStats
 pkg/config TenantMerge.SetKnownTenants
 pkg/config TenantMerge.ValidateTenantKeysByTenant
 pkg/config TenantMerge.ownLayerKeys
@@ -103,7 +103,6 @@ pkg/config MergePartialConfigs
 pkg/config MergeTenantWithRootDefaults
 pkg/config Roles
 pkg/config SeedBuiltinDefaults
-pkg/config TenantMerge.ResolveAtWithKeys
 pkg/config TenantMerge.ValidateTenantKeys
 pkg/config TenantMerge.profileLayerNotices
 pkg/config ThresholdSeverities

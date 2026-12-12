@@ -143,7 +143,7 @@ func TestSpellingFold_WhatWasWrittenIsStillTold(t *testing.T) {
 		"t.yaml": "tenants:\n  tx:\n    " + retiredSpelling + ": \"7\"\n" +
 			"  ty:\n    mysql_threads_running: \"abc\"\n    " + retiredSpelling + ": \"7\"\n",
 	})
-	if _, st := cfg.ResolveAtWithStats(fixedNow); st.PerTenantDeprecatedKeys["tx"] != 1 || st.PerTenantDeprecatedKeys["ty"] != 1 {
+	if _, st := rowsAndStats(cfg.Resolve(fixedNow, ResolveOptions{})); st.PerTenantDeprecatedKeys["tx"] != 1 || st.PerTenantDeprecatedKeys["ty"] != 1 {
 		got := st.PerTenantDeprecatedKeys
 		t.Errorf("deprecated keys %v, want 1 for tx and ty", got)
 	}
@@ -211,7 +211,7 @@ func TestSpellingFold_AFoldedRetiredLineIsStillCounted(t *testing.T) {
 		"_defaults.yaml": "defaults:\n  mysql_threads_running: 30\n",
 		"t.yaml":         "tenants:\n  tx:\n    " + retiredSpelling + ": \"7\"\n    mysql_threads_running: \"9\"\n",
 	})
-	if _, st := cfg.ResolveAtWithStats(fixedNow); st.PerTenantDeprecatedKeys["tx"] != 1 {
+	if _, st := rowsAndStats(cfg.Resolve(fixedNow, ResolveOptions{})); st.PerTenantDeprecatedKeys["tx"] != 1 {
 		t.Errorf("deprecated keys %v, want tx 1", st.PerTenantDeprecatedKeys)
 	}
 }

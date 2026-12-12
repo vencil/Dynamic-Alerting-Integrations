@@ -48,7 +48,7 @@ func TestGetTenantWritesNoResolverLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf.Reset()
-	c.ResolveAtWithStats(time.Now())
+	_, _ = c.Resolve(time.Now(), cfg.ResolveOptions{})
 	if got := bytes.Count(buf.Bytes(), []byte("\n")); got != 3 {
 		t.Errorf("control: the exporter resolve wrote %d lines, want 3 (cut + two WARNs):\n%s", got, buf.String())
 	}

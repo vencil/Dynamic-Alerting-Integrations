@@ -77,7 +77,7 @@ func TestDeepMerge_ArrayReplaceNotConcat(t *testing.T) {
 // TestDeepMerge_NilOptOutIsReservedKeysOnly — KEY trap #6 from §8.11.2,
 // narrowed by #1339. YAML null (`~`) in an override removes the key only when
 // the key is reserved (`_`-prefixed). On a threshold key it is a no-op,
-// because the emitting path (collector.go → ResolveAtWithStats) ignores it and
+// because the emitting path (collector.go → Resolve) ignores it and
 // falls back to the platform default — deleting it here made /effective
 // contradict /metrics. Renamed from TestDeepMerge_NilDeletesKey, whose name
 // asserted the blanket rule that turned out to be the bug.

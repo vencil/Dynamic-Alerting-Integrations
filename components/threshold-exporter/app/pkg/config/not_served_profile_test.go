@@ -212,7 +212,7 @@ func TestNotServedProfileNotFilled_IsMetricsDecision(t *testing.T) {
 			if !reflect.DeepEqual(warned, want) && (len(warned) > 0 || len(want) > 0) {
 				t.Errorf("ApplyProfiles WARNs %q, want %q; log:\n%s", warned, want, buf.String())
 			}
-			keyed, _, err := cfg.ResolveAtWithKeys(fixedNow)
+			keyed, _, err := keyedOf(cfg.Resolve(fixedNow, ResolveOptions{Keys: true}))
 			if err != nil {
 				t.Fatal(err)
 			}

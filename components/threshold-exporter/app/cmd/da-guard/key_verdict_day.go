@@ -268,10 +268,11 @@ func reservedValueKeys(cfg *config.ThresholdConfig) []string {
 func rowsBeforeGather(cfg *config.ThresholdConfig, at time.Time) (
 	kept map[string]map[string][]config.ResolvedThreshold, dropped map[string]map[string][]string, err error,
 ) {
-	keyed, _, err := cfg.ResolveAtWithKeysSilent(at)
+	res, err := cfg.Resolve(at, config.ResolveOptions{Keys: true, Silent: true})
 	if err != nil {
 		return nil, nil, err
 	}
+	keyed := res.Keyed
 	rows := make([]config.ResolvedThreshold, len(keyed))
 	for i, k := range keyed {
 		rows[i] = k.ResolvedThreshold

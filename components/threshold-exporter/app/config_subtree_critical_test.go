@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 func TestSubtreeCritical_UndeliverableUnlessTheBaseIsValued(t *testing.T) {
@@ -56,10 +57,11 @@ func TestSubtreeCritical_UndeliverableUnlessTheBaseIsValued(t *testing.T) {
 			if logged != (tc.gauge > 0) {
 				t.Errorf("undeliverable ERROR names redis_memory_critical: %v, want %v\n%s", logged, tc.gauge > 0, logBuf.String())
 			}
-			keyed, _, err := m.GetConfig().ResolveAtWithKeys(fixedNow)
+			res, err := m.GetConfig().Resolve(fixedNow, config.ResolveOptions{Keys: true})
 			if err != nil {
 				t.Fatal(err)
 			}
+			keyed := res.Keyed
 			var got float64
 			for _, k := range keyed {
 				if k.Tenant == "tx" && k.Key == "redis_memory_critical" && !k.LegacyTwin {

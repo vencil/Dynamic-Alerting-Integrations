@@ -77,8 +77,8 @@ func TestTenantMergeResolveWritesNoLog(t *testing.T) {
 		for i := 0; i < 2; i++ {
 			m := MergeTenantWithRootDefaults(dir, id, body, fixedNow)
 			rows := m.ResolveAt(platformMergeNow)
-			_, stats := m.ResolveAtWithStats(platformMergeNow)
-			keyed, _, err := m.ResolveAtWithKeys(platformMergeNow)
+			_, stats := rowsAndStats(m.Resolve(platformMergeNow, ResolveOptions{}))
+			keyed, _, err := keyedOf(m.Resolve(platformMergeNow, ResolveOptions{Keys: true}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +93,7 @@ func TestTenantMergeResolveWritesNoLog(t *testing.T) {
 			// The same answer the display merge's own (logging) resolve gives at the same
 			// instant: rows compared whole, in a canonical order (the resolver's
 			// order within a segment follows map iteration).
-			loudRows, loudStats := m.display.ResolveAtWithStats(platformMergeNow)
+			loudRows, loudStats := rowsAndStats(m.display.Resolve(platformMergeNow, ResolveOptions{}))
 			if !reflect.DeepEqual(sortedRows(rows), sortedRows(loudRows)) {
 				t.Fatalf("%s: quiet rows differ from the display merge's resolve:\n%+v\nvs\n%+v", id, rows, loudRows)
 			}
@@ -126,9 +126,9 @@ func TestExporterResolveStillLogsEveryLine(t *testing.T) {
 		name string
 		run  func()
 	}{
-		{"ResolveAtWithStats", func() { cfg.ResolveAtWithStats(platformMergeNow) }},
+		{"Resolve", func() { _, _ = cfg.Resolve(platformMergeNow, ResolveOptions{}) }},
 		{"ResolveAt", func() { cfg.ResolveAt(platformMergeNow) }},
-		{"ResolveAtWithKeys", func() { _, _, _ = cfg.ResolveAtWithKeys(platformMergeNow) }},
+		{"Resolve(Keys)", func() { _, _ = cfg.Resolve(platformMergeNow, ResolveOptions{Keys: true}) }},
 	} {
 		buf.Reset()
 		resolve.run()
