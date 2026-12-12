@@ -977,7 +977,7 @@ repos:
 
       - id: datools-version-literals
         name: da-tools shipped code spells no vX.Y.Z in a string literal (allowlist only shrinks)
-        entry: python3 -X utf8 scripts/tools/lint/check_datools_version_literals.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_datools_version_literals.py --ci
         language: python
         pass_filenames: false
         # Every .py under scripts/tools, not only the shipped ones: whether a
