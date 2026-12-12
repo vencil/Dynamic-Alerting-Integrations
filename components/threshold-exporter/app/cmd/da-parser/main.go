@@ -1,9 +1,8 @@
 // da-parser is the CLI wrapper around internal/parser.ParsePromRulesWithOptions.
 //
-// It is the v2.8.0 Phase .c C-8 PR-2 deliverable: turns the parser
-// library (PR-1 core + PR-2 strict-PromQL gate + freshness allowlist)
-// into a customer-runnable binary. Customers run it from a migration
-// pipeline step or a one-shot triage:
+// It runs the parser library (with its strict-PromQL gate and the VM-only
+// function allowlist) as a customer-runnable binary. Customers run it from a
+// migration pipeline step or a one-shot triage:
 //
 //   - Convert kube-prometheus PrometheusRule YAML to ParseResult
 //     JSON for triage or a downstream script of the caller's own.
@@ -74,7 +73,7 @@ func main() {
 // configureGlobalLog sets up the process-global `log`: no timestamps, on
 // the binary's stderr. ⛔ Called from main, never from run(): run() pointing
 // the global logger at its caller's errOut hands every parallel test's
-// buffer to every other (#2444).
+// buffer to every other.
 func configureGlobalLog() {
 	log.SetFlags(0)
 }
