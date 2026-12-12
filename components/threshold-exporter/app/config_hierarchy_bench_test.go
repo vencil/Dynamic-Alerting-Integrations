@@ -8,16 +8,12 @@
 // fixture. The historical `scanDirHierarchical` is a test-only projection
 // now (scan_wrappers_test.go) and no benchmark measures it.
 //
-// Scope clarifications (from v2.8.0-planning.md §4 B-1):
-//   - Phase 1 (this file): synthetic 1000-tenant fixture, infrastructure
-//     SLOs (scan / reload / effective). No Prometheus + Alertmanager
-//     integration, no customer sample calibration.
-//   - Phase 2 (future, blocked on customer data): alert fire-through
-//     e2e, customer anonymized sample, definitive SLO sign-off.
+// Scope: synthetic 1000-tenant fixture, infrastructure SLOs (scan / reload /
+// effective). No Prometheus + Alertmanager integration, no customer sample
+// calibration.
 //
-// Pair of B-8 (blast-radius) bench is in this file because it uses the
-// same hierarchical fixture and natural extension of the change-detection
-// benchmarks.
+// The blast-radius bench is in this file because it uses the same
+// hierarchical fixture and extends the change-detection benchmarks.
 package main
 
 import (
@@ -197,7 +193,7 @@ func reportResourceMetrics(b *testing.B) {
 // ..._NoChange ↔ ..._1000_NoChange_Reread and flat ..._NoChange_MtimeGuard ↔
 // ..._1000_NoChange_Warm.
 //
-// Plus the new B-8 blast-radius bench (see below).
+// Plus the blast-radius bench (see below).
 //
 // 2000 / 5000 variants added so we can verify scaling characteristics
 // (linear vs super-linear) and inform the sharding decision empirically
@@ -432,7 +428,7 @@ func BenchmarkDiffAndReload_Hierarchical_5000_NoChange(b *testing.B) {
 }
 
 // ---------------------------------------------------------------------------
-// v2.8.0 PR-9: 10%-churn benchmark — covers the gap between
+// 10%-churn benchmark — covers the gap between
 // OneTenantChanged (smallest possible diff) and BlastRadius (mid-tree
 // _defaults change). Real ops scenario: 100 of 1000 tenants change in
 // a single tick, mimicking a daily migration batch or a rolling
@@ -492,7 +488,7 @@ func BenchmarkDiffAndReload_Hierarchical_1000_Churn10pct(b *testing.B) {
 }
 
 // ---------------------------------------------------------------------------
-// B-8: Blast-radius benchmark
+// Blast-radius benchmark
 // ---------------------------------------------------------------------------
 //
 // Target scenario: operator changes a REGION-level _defaults.yaml (e.g.

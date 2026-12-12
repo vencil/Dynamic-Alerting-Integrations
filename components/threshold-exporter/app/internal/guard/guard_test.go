@@ -71,7 +71,7 @@ func TestFlattenLeaves_ScalarsAndNested(t *testing.T) {
 			"c": "hello",
 			"d": map[string]any{"e": true},
 		},
-		// Empty submaps are skipped per the documented PR-1
+		// Empty submaps are skipped per the documented
 		// behaviour — they would never produce a redundant-override
 		// finding because scalarsEqual rejects map values.
 		"empty_map": map[string]any{},
@@ -261,7 +261,7 @@ func TestCheckRedundantOverrides_SkipsOverridesAbsentFromDefaults(t *testing.T) 
 	}
 }
 
-// --- PR-5: per-tenant defaults map (NewDefaultsByTenant) -----------
+// --- per-tenant defaults map (NewDefaultsByTenant) ----------------
 
 func TestCheckRedundantOverrides_NewDefaultsByTenant_PerTenantMaps(t *testing.T) {
 	t.Parallel()
@@ -269,7 +269,7 @@ func TestCheckRedundantOverrides_NewDefaultsByTenant_PerTenantMaps(t *testing.T)
 	// `db/_defaults.yaml` (cpu=80), t-web inherits `web/_defaults.yaml`
 	// (cpu=70). Both tenants override cpu=80. Only t-db's override is
 	// redundant; t-web's matches a different tenant's defaults but
-	// not its own. PR-1's single NewDefaults map can't distinguish.
+	// not its own. A single NewDefaults map can't distinguish.
 	got := checkRedundantOverrides(CheckInput{
 		TenantOverrides: map[string]map[string]any{
 			"t-db":  {"_silent_mode": "warning"},

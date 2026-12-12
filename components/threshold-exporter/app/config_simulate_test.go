@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Simulate primitive tests (v2.8.0 Phase .c C-7a + C-7b)
+// Simulate primitive tests
 // ============================================================
 //
 // Three layers:
@@ -15,7 +15,7 @@ package main
 //      identical bytes and asserts the committed MergedHash and
 //      DefaultsChain length, and config.ResolveEffective's SourceHash,
 //      MergedHash and effective Config map, are byte-identical. This is
-//      the contract Phase .c relies on: a /simulate response is the same
+//      the contract /simulate relies on: a /simulate response is the same
 //      thing /effective will produce after the caller commits.
 
 import (
@@ -355,13 +355,13 @@ func TestSimulateHandler_UnknownField(t *testing.T) {
 
 // --- Layer 3: Parity gate -------------------------------------------
 
-// TestSimulate_VsCommitted_ParityHash is the contract Phase .c relies on:
+// TestSimulate_VsCommitted_ParityHash is the contract /simulate relies on:
 // for a given (tenant.yaml, _defaults.yaml chain), the simulate path must
 // produce the merged_hash and chain length the exporter commits for the
 // same bytes on disk, and the SourceHash, MergedHash and effective Config
 // that config.ResolveEffective (/effective) reads for them. If this drifts,
 // /simulate stops being a useful preview of what would happen after
-// commit, and the C-7a/C-7b design is broken.
+// commit.
 //
 // Intentionally exercises a non-trivial case: 2-level chain, tenant
 // override at every level, plus a `_metadata` block in the tenant file

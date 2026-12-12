@@ -1,7 +1,7 @@
 package main
 
 // Tenant metadata tests — _metadata block resolution + ValidateTenantKeys
-// reserved-key handling. Split out of config_test.go in PR-2; shared
+// reserved-key handling. Shared
 // helpers live in config_test.go.
 
 import (

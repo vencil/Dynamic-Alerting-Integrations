@@ -25,7 +25,7 @@ import (
 //	fakeClock.BlockUntil(1)                  // wait until tickOnce returns + ticker re-arms
 //	// assert side effect via state poll, not via time.Sleep
 //
-// Replaces the TRK-217 sleep-as-sync pattern (#4c-F).
+// No sleep-as-sync: ticks fire on the fake clock.
 func startWatchLoopWithFakeClock(t *testing.T, m *ConfigManager, interval time.Duration) (*clockwork.FakeClock, func()) {
 	t.Helper()
 	fakeClock := clockwork.NewFakeClock()
@@ -85,8 +85,8 @@ tenants:
 	}
 
 	// FakeClock + helper handles deterministic ticker registration
-	// AND clean goroutine shutdown. The previous time.Sleep(100ms)
-	// was non-deterministic flake bait (TRK-217).
+	// AND clean goroutine shutdown; a time.Sleep here would be
+	// non-deterministic.
 	fakeClock, stop := startWatchLoopWithFakeClock(t, m, 50*time.Millisecond)
 
 	// Fire one tick so the loop is observably alive before we stop it.

@@ -1,6 +1,6 @@
 package main
 
-// Sweep B-2 of #1521 (PR #1569): the mechanism PAIRS that must agree.
+// The mechanism PAIRS that must agree.
 //
 // ⛔ WHY PAIRS ARE THEIR OWN CATEGORY. #1521 was not "a scanner had a bug".
 // It was two enumerators over one directory tree with different selection

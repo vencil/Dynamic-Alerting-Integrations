@@ -145,8 +145,8 @@ func TestTriggerDebouncedReload_TimerResetExtendsWindow(t *testing.T) {
 }
 
 // TestTriggerDebouncedReload_ZeroWindowIsSynchronous verifies the opt-out
-// path: debounceWindow == 0 executes diffAndReload inline, matching the
-// v2.6.0 tick→reload behavior for users who want the old semantics.
+// path: debounceWindow == 0 executes diffAndReload inline, one reload per
+// detected tick.
 func TestTriggerDebouncedReload_ZeroWindowIsSynchronous(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
@@ -288,7 +288,7 @@ defaults:
 
 // TestDiffAndReload_FlatModeFallback verifies that when there is no
 // _defaults.yaml anywhere in the tree, diffAndReload delegates to the
-// v2.6.0 incremental path (incrementalLoadFrom) and does not try to build an inheritance
+// flat incremental path (incrementalLoadFrom) and does not try to build an inheritance
 // graph.
 func TestDiffAndReload_FlatModeFallback(t *testing.T) {
 	dir := t.TempDir()

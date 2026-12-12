@@ -1,8 +1,7 @@
 package main
 
 // Dimensional metric tests — exact-match labels (`{queue='tasks'}`) and
-// regex labels (`{tablespace=~'SYS.*'}`). Split out of config_test.go in
-// PR-2; shared helpers (SV / SVScheduled / writeTestFile) live in
+// regex labels (`{tablespace=~'SYS.*'}`). Shared helpers (SV / SVScheduled / writeTestFile) live in
 // config_test.go.
 
 import (
@@ -16,7 +15,7 @@ import (
 // region DimensionalMetrics — label parsing and dimensional resolution
 
 // ============================================================
-// Phase 2B: Dimensional Metrics Tests
+// Dimensional Metrics Tests
 // ============================================================
 
 func TestResolve_DimensionalBasic(t *testing.T) {
@@ -199,7 +198,7 @@ tenants:
 // region RegexDimensionalMetrics — regex label parsing and regex-based threshold resolution
 
 // ============================================================
-// Phase 11 B1: Regex Dimensional Labels Tests
+// Regex Dimensional Labels Tests
 // ============================================================
 
 func TestResolve_RegexDimensional(t *testing.T) {

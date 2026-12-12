@@ -2,8 +2,7 @@ package main
 
 // Profile + Routing tests — _routing_profiles resolution, receiver type
 // validation, matcher dedup, RoutingMap YAML round-trip, ProfileRef
-// fallback chain (tenant override → profile → defaults). Split out of
-// config_test.go in PR-2; shared helpers live in config_test.go.
+// fallback chain (tenant override → profile → defaults). Shared helpers live in config_test.go.
 
 import (
 	"testing"

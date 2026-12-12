@@ -614,7 +614,7 @@ func TestCollector_MixedExactAndRegexLabels(t *testing.T) {
 }
 
 // ============================================================
-// v1.2.0 Silent Mode Collector Tests
+// Silent Mode Collector Tests
 // ============================================================
 
 func TestCollector_SilentMode_Warning(t *testing.T) {

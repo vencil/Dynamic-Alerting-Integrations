@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// B-7 — Slow-write torn-state stress (v2.8.0 Phase .b)
+// Slow-write torn-state stress
 // ============================================================
 //
 // Validates `config_debounce.go` sliding-debounce semantics under a
@@ -11,14 +11,14 @@ package main
 // ms apart). The contract under test:
 //
 //   * Every triggerDebouncedReload coalesces into SOME fired window
-//     (no lost triggers). The B-3 batch histogram's `_sum` equals
+//     (no lost triggers). The debounce batch histogram's `_sum` equals
 //     numFiles regardless of how many windows fired.
 //   * Every mutated tenant's merged_hash advances past its baseline
 //     post-quiescence (no torn-state observation that loses a tenant's
 //     final value).
 //   * No goroutine leaks (Close() drains).
 //
-// Production parameters (planning §B-7): 200 files, 50-500ms gaps.
+// Production shape: hundreds of files written with 50-500ms gaps.
 // Test parameters: scaled-down (50 files, 5-25ms gaps, 100ms window)
 // so CI completes in ~2s but the ratio (gap < window) is preserved.
 //
@@ -55,8 +55,8 @@ import (
 //
 // Use this for "wait for async work to settle" patterns where the
 // alternative — `time.Sleep(window + buffer)` — flakes under loaded
-// CI runners. See `docs/internal/testing-playbook.md` §v2.8.0 Lessons
-// Learned — Race-flake battles, lesson §2 for the pattern rationale.
+// CI runners. See `docs/internal/testing-playbook.md` for the pattern
+// rationale.
 //
 // Caller pitfall: a counter that NEVER moves (e.g. broken trigger,
 // dead system) also satisfies "unchanged for stableWindow" and the

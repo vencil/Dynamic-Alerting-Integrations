@@ -2,8 +2,7 @@ package main
 
 // Silent-mode + Maintenance-mode tests — _silent_mode (warning / critical
 // / all / disable), _state_maintenance (with expires + recurring), and
-// related ResolveStateFilters branches. Split out of config_test.go in
-// PR-2; shared helpers live in config_test.go.
+// related ResolveStateFilters branches. Shared helpers live in config_test.go.
 
 import (
 	"fmt"
@@ -126,7 +125,7 @@ func TestResolveSilentModes_MixedTenants(t *testing.T) {
 }
 
 // ============================================================
-// v1.2.0 Severity Dedup Tests
+// Severity Dedup Tests
 // ============================================================
 
 func TestResolveSeverityDedup(t *testing.T) {

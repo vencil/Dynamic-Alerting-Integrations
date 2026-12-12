@@ -24,7 +24,7 @@ func silenceLogs(b *testing.B) {
 // ── Helpers ─────────────────────────────────────────────────
 
 // buildScalarConfig creates a ThresholdConfig with N tenants, each having
-// simple scalar thresholds (the v0.1.0 baseline case).
+// simple scalar thresholds (the baseline case).
 func buildScalarConfig(numTenants int) *ThresholdConfig {
 	defaults := map[string]float64{
 		"mysql_connections":          80,
@@ -176,7 +176,7 @@ func BenchmarkResolveSilentModes_1000(b *testing.B) {
 	}
 }
 
-// ── Incremental Reload Benchmarks (v2.1.0 §5.6) ────────────
+// ── Incremental Reload Benchmarks ───────────────────────────
 
 // buildDirConfig creates a temporary directory with N tenant YAML files
 // plus a _defaults.yaml, suitable for benchmarking directory-mode reload.

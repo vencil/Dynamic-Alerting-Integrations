@@ -3,7 +3,7 @@ package main
 // Three-state + scheduled value tests — UTC time-window overrides,
 // scalar/structured ScheduledValue YAML round-trip, FirstMatchWins
 // semantics, cross-midnight windows, ResolveAt at arbitrary times.
-// Split out of config_test.go in PR-2; shared helpers live in
+// Shared helpers live in
 // config_test.go.
 
 import (
@@ -18,7 +18,7 @@ import (
 // region ScheduledValuesAndTimeWindows — YAML parsing, time-window resolution, and scheduled overrides
 
 // ============================================================
-// Phase 11 B4: Scheduled Value / Time-Window Override Tests
+// Scheduled Value / Time-Window Override Tests
 // ============================================================
 
 func TestScheduledValue_UnmarshalYAML_Scalar(t *testing.T) {

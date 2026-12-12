@@ -206,7 +206,7 @@ func TestLoadDirOperationalStatesMatchTheScrape(t *testing.T) {
 	}
 }
 
-// ⛔ W1: LoadDirAt skips a file that does not parse — as the exporter
+// ⛔ LoadDirAt skips a file that does not parse — as the exporter
 // does — and returns nil error, so its parse-failure list is the only thing
 // that tells a caller "this file is broken" apart from "there is no such
 // tenant". The oracle is again the exporter itself: the files it counts on

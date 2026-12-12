@@ -1,6 +1,6 @@
 package main
 
-// The end-to-end half of the declared-key emission contract (#1189 / TRK-337).
+// The end-to-end half of the declared-key emission contract.
 //
 // Why this file exists separately from the unit pins in pkg/config: a row
 // COUNT cannot distinguish "we correctly emitted one row" from "we emitted two

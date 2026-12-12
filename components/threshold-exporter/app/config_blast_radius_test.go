@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Issue #61 — blast-radius histogram integration tests
+// Blast-radius histogram integration tests
 // ============================================================
 //
 // These tests exercise the diffAndReload emission pipeline end-to-end:

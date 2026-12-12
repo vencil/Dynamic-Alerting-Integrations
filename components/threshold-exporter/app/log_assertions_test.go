@@ -1,6 +1,6 @@
 package main
 
-// Sweep B-5 of #1521 (PR #1569): assertions that read the WHOLE log.
+// Assertions that read the WHOLE log.
 //
 // ⛔ WHY THIS IS ITS OWN SWEEP. `strings.Contains(wholeLog, x)` asks "does
 // this string appear anywhere", which is almost never the question the test

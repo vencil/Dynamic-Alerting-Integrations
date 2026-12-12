@@ -1,6 +1,6 @@
 package main
 
-// Core test fixtures + loader-domain residuals after the PR-2 split.
+// Core test fixtures + loader-domain residuals.
 // Houses:
 //   - SV / SVScheduled — ScheduledValue builders used by every sibling
 //     *_test.go file (Go same-package _test.go files share helpers)

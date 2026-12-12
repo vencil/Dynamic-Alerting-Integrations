@@ -1,6 +1,6 @@
 package main
 
-// Sweep B-1 of #1521 (PR #1569): the key-shape × resolver-entry-condition
+// The key-shape × resolver-entry-condition
 // matrix.
 //
 // ⛔ WHY A MATRIX AND NOT MORE CASES. Rounds 1-5 each fixed the shapes a

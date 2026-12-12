@@ -329,7 +329,7 @@ func TestTenantOverridesAll_NilValueIsNotOverride(t *testing.T) {
 }
 
 // ============================================================
-// classifyDefaultsNoOpEffect — Issue #61 shadowed/cosmetic split
+// classifyDefaultsNoOpEffect — shadowed/cosmetic split
 // ============================================================
 
 func TestClassifyDefaultsNoOpEffect_CosmeticWhenNoKeyChanged(t *testing.T) {

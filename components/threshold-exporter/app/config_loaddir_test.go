@@ -2,7 +2,7 @@ package main
 
 // LoadDirAt tests — directory-mode YAML scanning, deep-merge, boundary-rule
 // enforcement, hash-change detection, hidden-file skip, _critical suffix
-// parsing. Split out of config_test.go in PR-2; shared helpers live in
+// parsing. Shared helpers live in
 // config_test.go.
 
 import (
@@ -64,7 +64,7 @@ tenants:
 }
 
 // ============================================================
-// Directory Mode Tests (Phase 2C)
+// Directory Mode Tests
 // ============================================================
 
 func TestConfigManager_LoadDir_BasicMerge(t *testing.T) {
@@ -226,8 +226,7 @@ func TestConfigManager_LoadDir_EmptyDir(t *testing.T) {
 	}
 }
 
-// TestConfigManager_LoadDir_UnparseableDefaultsErrorAndMetric (v2.8.0
-// Track A A4) locks the cycle-6-RCA fix (planning archive §S#37d): when
+// TestConfigManager_LoadDir_UnparseableDefaultsErrorAndMetric locks: when
 // `_defaults.yaml` (or any `_*` file) fails to parse, the entire defaults
 // block silently drops and every dependent tenant override breaks. The
 // signal must be ERROR-level (not WARN, which is too easy to miss in
@@ -282,8 +281,7 @@ tenants:
 	}
 
 	// Invariant #2: parse-failure metric incremented for `_defaults.yaml`
-	// basename. This may run via loadDir (initial scan) — the counter
-	// pattern matches A-8d.
+	// basename. This may run via loadDir (initial scan).
 	if count := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_defaults.yaml")); count < 1 {
 		t.Errorf("da_config_parse_failure_total{file_basename=_defaults.yaml} = %v, want >= 1", count)
 	}

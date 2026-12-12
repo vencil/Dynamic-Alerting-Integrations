@@ -1,7 +1,6 @@
 package main
 
 // Resolve / ResolveAt / ResolveStateFilters tests + ParseMetricKey.
-// Split out of config_test.go in PR-2 (4008-line monolith decomposition).
 // Shared helpers (SV / SVScheduled / writeTestFile) live in config_test.go.
 
 import (
