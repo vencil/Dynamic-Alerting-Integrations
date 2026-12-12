@@ -17,8 +17,11 @@ package main
 //     dotted phase labels, planning-section references) are not
 //     written in comments at all: they say when something happened, which
 //     belongs in the commit body.
-//   - Issue numbers in non-test comments are a ratchet: the count may only go
-//     down. A test may name the issue it guards; production code keeps one
+//   - Issue numbers in comments are a ratchet with two ceilings, one for
+//     non-test files (issueRefCeiling) and one for _test.go files
+//     (issueRefCeilingTest). Each count may only go down: above its ceiling
+//     fails, and below it fails until the ceiling is lowered to the new
+//     count. A test may name the issue it guards; production code keeps one
 //     only where the reason cannot be read without it.
 //
 // The walk reads third_party for its declarations only (vendored comments are
@@ -61,11 +64,16 @@ var issueRef = regexp.MustCompile(`#[0-9]{2,}\b|\bTRK-[0-9]+\b`)
 // Lower it when the count drops; raising it needs a reason in the commit.
 const issueRefCeiling = 403
 
+// issueRefCeilingTest is the number of issue references in _test.go comments.
+// Lower it when the count drops; raising it needs a reason in the commit.
+const issueRefCeilingTest = 682
+
 type commentScan struct {
 	declared         map[string]bool
 	words            map[string][]string // camelCase word -> first positions
 	markers          []string
 	issueRefsNonTest int
+	issueRefsTest    int
 }
 
 func scanModuleComments(t *testing.T, root string) commentScan {
@@ -132,7 +140,9 @@ func scanModuleComments(t *testing.T, root string) commentScan {
 				if m := deliveryMarker.FindString(c.Text); m != "" {
 					s.markers = append(s.markers, pos+": "+m)
 				}
-				if !isTest {
+				if isTest {
+					s.issueRefsTest += len(issueRef.FindAllString(c.Text, -1))
+				} else {
 					s.issueRefsNonTest += len(issueRef.FindAllString(c.Text, -1))
 				}
 			}
@@ -244,6 +254,17 @@ func TestCommentHygiene(t *testing.T) {
 		case n < issueRefCeiling:
 			t.Errorf("non-test comments carry %d issue references, below the ceiling %d: "+
 				"lower issueRefCeiling to %d so the drop holds", n, issueRefCeiling, n)
+		}
+	})
+
+	t.Run("test issue references only go down", func(t *testing.T) {
+		switch n := s.issueRefsTest; {
+		case n > issueRefCeilingTest:
+			t.Errorf("test comments carry %d issue references, ceiling %d: keep one "+
+				"only where the test cannot be read without it", n, issueRefCeilingTest)
+		case n < issueRefCeilingTest:
+			t.Errorf("test comments carry %d issue references, below the ceiling %d: "+
+				"lower issueRefCeilingTest to %d so the drop holds", n, issueRefCeilingTest, n)
 		}
 	})
 }
