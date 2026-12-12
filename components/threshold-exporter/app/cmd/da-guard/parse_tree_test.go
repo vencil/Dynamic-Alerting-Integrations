@@ -29,7 +29,7 @@ func writeTree(t *testing.T, files map[string]string) string {
 func runPT(t *testing.T, stdin string, args ...string) (int, map[string]any, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := runParseTree(args, strings.NewReader(stdin), &out, &errOut)
+	code := runParseTreeIO(args, strings.NewReader(stdin), &out, &errOut)
 	if code != exitOK {
 		if out.Len() != 0 {
 			t.Fatalf("exit %d with stdout %q", code, out.String())

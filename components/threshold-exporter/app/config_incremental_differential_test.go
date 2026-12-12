@@ -42,7 +42,7 @@ package main
 //
 // ⛔ TWO TREES, BECAUSE THE WATCH PATH HAS TWO RELOADS (#1577). Reloads go
 // through watchReload — the watch loop's own entry — and that reaches the
-// fast path (incrementalLoadFrom, patchTenants) only for a tree with no
+// fast path (incrementalLoadFrom, config.PatchTenants) only for a tree with no
 // `_defaults` carrier. This file used to drive the removed `IncrementalLoad()`
 // on a tree WITH one, so every catch rate above was measured on a combination
 // production never runs. The "flat" tree keeps the same competing-sources shape

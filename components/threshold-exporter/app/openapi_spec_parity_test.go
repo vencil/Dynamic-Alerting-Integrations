@@ -357,7 +357,7 @@ func TestOpenAPISpecSchemas(t *testing.T) {
 	if got, want := enum("schema"), []string{fmt.Sprint(configIdentitySchema)}; !reflect.DeepEqual(got, want) {
 		t.Errorf("ConfigIdentity.schema enum %v, configIdentitySchema is %v", got, want)
 	}
-	modes := []string{(&ConfigManager{isDir: true}).Mode(), (&ConfigManager{}).Mode()}
+	modes := []string{(&ConfigManager{source: dirSource{}}).Mode(), (&ConfigManager{}).Mode()}
 	sort.Strings(modes)
 	if got := enum("mode"); !reflect.DeepEqual(got, modes) {
 		t.Errorf("ConfigIdentity.mode enum %v, Mode() returns %v", got, modes)

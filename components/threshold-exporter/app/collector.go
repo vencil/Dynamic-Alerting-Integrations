@@ -59,7 +59,7 @@ func (c *ThresholdCollector) MetricsHandler() http.Handler {
 	// getConfigMetrics lazily instantiates the singleton so the first
 	// metric increment from a scan goroutine does not race with
 	// registration (registration itself takes a mutex internally).
-	scrape.Register(reg, c, getConfigMetrics().set, collectors.NewGoCollector())
+	scrape.Register(reg, c, getConfigMetrics().ConfigMetrics, collectors.NewGoCollector())
 
 	return promhttp.HandlerFor(reg, promhttp.HandlerOpts{
 		EnableOpenMetrics: false,

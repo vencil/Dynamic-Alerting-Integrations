@@ -65,14 +65,14 @@ func TestScopeEffectiveSharedParseMatchesPerTenantResolve(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := writePlatformTree(t, files)
-			scoped, err := ScopeEffective(dir, dir, fixedNow)
+			scoped, err := ScopeEffective(dir, dir, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if len(scoped.Tenants) < 4 {
 				t.Fatalf("only %d tenants in scope — the comparison would be near-vacuous", len(scoped.Tenants))
 			}
-			tree, err := EffectiveTree(dir, fixedNow)
+			tree, err := EffectiveTree(dir, nil, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -225,8 +225,8 @@ func TestTenantDocKeepsEachTenantsErrors(t *testing.T) {
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("%s: result %+v, own parse %+v", tid, got, want)
 				}
-				h, herr := ComputeMergedHashDoc(doc, tid, tc.chain)
-				wh, wherr := ComputeMergedHash([]byte(tc.tenant), tid, tc.chain)
+				h, herr := effectiveMergedHashDoc(doc, tid, tc.chain, TenantLayers{})
+				wh, wherr := effectiveMergedHash([]byte(tc.tenant), tid, tc.chain, TenantLayers{})
 				if h != wh || fmt.Sprint(herr) != fmt.Sprint(wherr) {
 					t.Errorf("%s: hash %q/%v, own parse %q/%v", tid, h, herr, wh, wherr)
 				}

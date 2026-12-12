@@ -49,7 +49,7 @@ func rowsAndNotServed(t *testing.T, files map[string]string) ([]string, map[stri
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
-	keyed, _, err := cfg.ResolveAtWithKeysSilent(now)
+	keyed, _, err := keyedOf(cfg.Resolve(now, ResolveOptions{Keys: true, Silent: true}))
 	if err != nil {
 		t.Fatal(err)
 	}

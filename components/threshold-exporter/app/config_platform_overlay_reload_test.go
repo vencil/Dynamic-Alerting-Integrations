@@ -108,7 +108,7 @@ func TestCommittedMergedHash_AgreesWithResolveEffective(t *testing.T) {
 		}
 		// The committed hash is the hash of /effective's own merge inputs
 		// under the committed layers.
-		h, err := config.ComputeMergedHash(readAll(t, got.SourceFile)[0], tid, readAll(t, got.DefaultsChain...), cachedLayers(m, tid))
+		h, err := config.ComputeMergedHash(config.ParseTenantDoc(readAll(t, got.SourceFile)[0]), tid, parsedChain(readAll(t, got.DefaultsChain...)), cachedLayers(m, tid))
 		if err != nil || h != got.MergedHash {
 			t.Errorf("%s: committed merged_hash(%s) %s is not the merge of its committed chain (%s, %v)", where, tid, got.MergedHash, h, err)
 		}
@@ -250,7 +250,7 @@ func TestReload_PlatformTenantsEdit_MovesMergedHash(t *testing.T) {
 				"ty.yaml":        "tenants:\n  ty: {}\n",
 			})
 			fresh, _ := freshMetrics(t)
-			m := NewConfigManagerWithDebounce(dir, 0)
+			m := NewConfigManager(dir, WithDebounce(0))
 			m.SetMetrics(fresh)
 			m.SetLogger(log.New(io.Discard, "", 0))
 			defer m.Close()
@@ -296,7 +296,7 @@ func TestReload_PlatformTenantsEdit_MovesMergedHash(t *testing.T) {
 }
 
 // TestColdLoad_MergedHashIncludesPlatformOverlay: the cold path
-// (populateHierarchyStateFrom → coldMergedHash) must hash the same merged
+// (coldHierarchyWith → coldMergedHash) must hash the same merged
 // config /effective serves, for every row of the shared matrix.
 func TestColdLoad_MergedHashIncludesPlatformOverlay(t *testing.T) {
 	t.Parallel()

@@ -43,7 +43,7 @@ type wireIndex struct {
 func runPTList(t *testing.T, stdin string, args ...string) (int, *wireIndex, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := runParseTree(append([]string{"--list-only"}, args...), strings.NewReader(stdin), &out, &errOut)
+	code := runParseTreeIO(append([]string{"--list-only"}, args...), strings.NewReader(stdin), &out, &errOut)
 	if code != exitOK {
 		if out.Len() != 0 {
 			t.Fatalf("exit %d with stdout %q", code, out.String())
@@ -116,10 +116,10 @@ func TestParseTree_ListEntriesAreTreeEntries(t *testing.T) {
 	}
 
 	var treeOut, listOut, errOut bytes.Buffer
-	if code := runParseTree([]string{"--config-dir", root}, strings.NewReader(""), &treeOut, &errOut); code != exitOK {
+	if code := runParseTreeIO([]string{"--config-dir", root}, strings.NewReader(""), &treeOut, &errOut); code != exitOK {
 		t.Fatalf("tree mode: exit %d: %s", code, errOut.String())
 	}
-	if code := runParseTree([]string{"--list-only", "--config-dir", root}, strings.NewReader(""), &listOut, &errOut); code != exitOK {
+	if code := runParseTreeIO([]string{"--list-only", "--config-dir", root}, strings.NewReader(""), &listOut, &errOut); code != exitOK {
 		t.Fatalf("list mode: exit %d: %s", code, errOut.String())
 	}
 	var tree, list map[string]any
@@ -382,7 +382,7 @@ func TestParseTreeList_CallerErrors(t *testing.T) {
 		t.Errorf("a name given twice: %q, want it named as given twice", msg)
 	}
 	var out, errOut bytes.Buffer
-	if code := runParseTree([]string{"--names", "-"}, strings.NewReader(`["a.yaml"]`), &out, &errOut); code != exitCallerErr {
+	if code := runParseTreeIO([]string{"--names", "-"}, strings.NewReader(`["a.yaml"]`), &out, &errOut); code != exitCallerErr {
 		t.Errorf("--names without --list-only: exit %d, want %d", code, exitCallerErr)
 	}
 	// A name JSON cannot carry refuses the whole listing, as in tree mode.

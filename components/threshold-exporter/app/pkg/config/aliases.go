@@ -467,7 +467,7 @@ func aliasHead(head string, table map[string]string) (string, bool) {
 // decode's fold of one layer's twin spellings is structural here).
 //
 // ⚠️ This DOES run per scrape as of the declared-key emission loop
-// (ResolveAtWithStats hoists it beside canonDefaults), so the empty-list fast
+// (Resolve hoists it beside canonDefaults), so the empty-list fast
 // path is load-bearing rather than cosmetic: with nothing declared — every
 // shipped config today — it must not allocate on the hot path. A nil map still
 // answers `_, ok := m[k]` correctly, so callers need no nil check.

@@ -96,7 +96,7 @@ func TestCanonicalMaps_SubtreeRetiredSpellingOutsideUnchanged(t *testing.T) {
 	if got := threadsRows(lone); got != "mysql_threads_running warning 40" {
 		t.Errorf("lone: %q, want the subtree's 40", got)
 	}
-	if _, st := lone.ResolveAtWithStats(fixedNow); st.PerTenantDeprecatedKeys["tx"] != 1 {
+	if _, st := rowsAndStats(lone.Resolve(fixedNow, ResolveOptions{})); st.PerTenantDeprecatedKeys["tx"] != 1 {
 		t.Errorf("lone: deprecated keys %v, want tx 1", st.PerTenantDeprecatedKeys)
 	}
 	if _, named := lone.DescribedTenant("tx")[r]; !named {
@@ -114,7 +114,7 @@ func TestCanonicalMaps_SubtreeRetiredSpellingOutsideUnchanged(t *testing.T) {
 	if got := threadsRows(deeper); got != "mysql_threads_running warning 45" {
 		t.Errorf("deeper canonical over shallower retired: %q, want the deeper 45", got)
 	}
-	if _, st := deeper.ResolveAtWithStats(fixedNow); st.PerTenantDeprecatedKeys["tx"] != 0 {
+	if _, st := rowsAndStats(deeper.Resolve(fixedNow, ResolveOptions{})); st.PerTenantDeprecatedKeys["tx"] != 0 {
 		t.Errorf("deeper: deprecated keys %v, want none (the line served is canonical)", st.PerTenantDeprecatedKeys)
 	}
 }

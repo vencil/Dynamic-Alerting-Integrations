@@ -279,7 +279,7 @@ func loadReachTree(t *testing.T, root, line, key string) (cfg *ThresholdConfig, 
 			}
 		}
 	}
-	scoped, err := config.ScopeEffective(dir, "", fixedNow)
+	scoped, err := config.ScopeEffective(dir, "", config.ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatalf("ScopeEffective: %v", err)
 	}

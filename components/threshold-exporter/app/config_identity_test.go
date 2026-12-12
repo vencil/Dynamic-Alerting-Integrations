@@ -90,7 +90,7 @@ func identityManager(t *testing.T, path string) (*ConfigManager, *bytes.Buffer) 
 	t.Helper()
 	fresh, _ := freshMetrics(t)
 	var buf bytes.Buffer
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&buf, "", 0))
 	t.Cleanup(m.Close)
@@ -473,7 +473,7 @@ func TestConfigIdentity_CrossLanguageGolden(t *testing.T) {
 func TestConfigIdentityHandler_Shape(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 9, 27, 1, 2, 3, 456789000, time.FixedZone("x", 8*3600))
-	m := &ConfigManager{isDir: true, loaded: true, lastReload: at, lastHash: "abc",
+	m := &ConfigManager{source: dirSource{}, loaded: true, lastReload: at, lastHash: "abc",
 		flat: flatScanState{parseFailed: []string{"a/_defaults.yaml", "t-b.yaml"}}}
 	mux := buildMux(m, NewThresholdCollector(m))
 
@@ -505,7 +505,7 @@ func TestConfigIdentityHandler_Shape(t *testing.T) {
 
 	// Nothing installed yet: still 200, loaded false, and parse_failed is a
 	// list (a consumer iterating it must not meet null).
-	empty := &ConfigManager{isDir: true}
+	empty := &ConfigManager{source: dirSource{}}
 	rec = httptest.NewRecorder()
 	configIdentityHandler(empty)(rec, httptest.NewRequest(http.MethodGet, "/api/v1/config/identity", nil))
 	body := strings.TrimSpace(rec.Body.String())

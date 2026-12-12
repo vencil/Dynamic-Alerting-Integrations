@@ -69,20 +69,15 @@ func thresholdValuesUsage(errOut io.Writer, fs *flag.FlagSet) func() {
 }
 
 // runThresholdValues is the subcommand's entry point.
-func runThresholdValues(args []string, stdin io.Reader, stdout, errOut io.Writer) int {
+func runThresholdValues(c *cmdCtx, args []string) int {
+	stdin, stdout, errOut := c.stdin, c.stdout, c.errOut
 	fs := flag.NewFlagSet(programName+" "+thresholdValuesCmd, flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = thresholdValuesUsage(errOut, fs)
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitCallerErr
+		return flagParseExit(err)
 	}
-	fail := func(format string, a ...any) int {
-		fmt.Fprintf(errOut, "%s %s: "+format+"\n", append([]any{programName, thresholdValuesCmd}, a...)...)
-		return exitCallerErr
-	}
+	fail := c.fail
 	if fs.NArg() > 0 {
 		return fail("unexpected argument %q (the values are read from stdin)", fs.Arg(0))
 	}

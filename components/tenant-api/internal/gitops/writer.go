@@ -2478,9 +2478,9 @@ func keyChecks(configDir, yamlContent string, tcfg cfg.ThresholdConfig, at time.
 	if configDir == "" {
 		return kvCfg.ValidateTenantKeysByTenant(), nil
 	}
-	// The parsed variant of MergeTenantWithRootDefaults (#708): the body is
-	// decoded above; the caller proved kvCfg.Tenants[tenantID] present.
-	merged := cfg.MergeParsedTenantWithRootDefaults(configDir, kvCfg, at)
+	// The body is decoded above, once (#708); the caller proved
+	// kvCfg.Tenants[tenantID] present.
+	merged := cfg.LoadRootPlatform(configDir).Merge(kvCfg, at)
 	if kvCfg.DeclaresPartitionOwners() {
 		// #4391: a `_partition_owners` entry may hand a partition only to a
 		// tenant the tree declares; the body and the root platform files

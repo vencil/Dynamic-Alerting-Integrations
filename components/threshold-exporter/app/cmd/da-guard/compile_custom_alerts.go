@@ -8,8 +8,6 @@ package main
 // config.CompileCustomAlertPack's. Nothing here judges an entry.
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -109,8 +107,8 @@ func parseCompileCustomAlertsFlags(args []string, errOut io.Writer) (string, err
 
 // runCompileCustomAlerts is the subcommand's entry point: it takes the run's
 // one instant (#4458).
-func runCompileCustomAlerts(args []string, stdout, errOut io.Writer) int {
-	return compileCustomAlertsAt(args, stdout, errOut, time.Now().UTC())
+func runCompileCustomAlerts(c *cmdCtx, args []string) int {
+	return compileCustomAlertsAt(c, args, time.Now().UTC())
 }
 
 // compileCustomAlertsAt is the subcommand answering for at: the load decides
@@ -119,23 +117,16 @@ func runCompileCustomAlerts(args []string, stdout, errOut io.Writer) int {
 // changes nothing it answers: the loaded config reads `expires:` at its load
 // instant and the verdict fixes every window — see
 // TestCompileCustomAlerts_OneInstantDecidesExpires.)
-func compileCustomAlertsAt(args []string, stdout, errOut io.Writer, at time.Time) int {
-	configDir, err := parseCompileCustomAlertsFlags(args, errOut)
-	if errors.Is(err, flag.ErrHelp) {
-		return exitOK
-	}
+func compileCustomAlertsAt(c *cmdCtx, args []string, at time.Time) int {
+	configDir, err := parseCompileCustomAlertsFlags(args, c.errOut)
 	if err != nil {
-		return exitCallerErr
+		return flagParseExit(err)
 	}
 	if configDir == "" {
-		fmt.Fprintf(errOut, "%s %s: --config-dir is required\n", programName, compileCustomAlertsCmd)
-		return exitCallerErr
+		return c.fail("--config-dir is required")
 	}
-	fail := func(err error) int {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, compileCustomAlertsCmd, err)
-		return exitCallerErr
-	}
-	cfg, rep, written, allUnreadable, ok := loadJSONTree(configDir, compileCustomAlertsCmd, errOut, at, false)
+	fail := func(err error) int { return c.fail("%v", err) }
+	cfg, rep, written, allUnreadable, ok := loadJSONTree(c, configDir, at, false)
 	if !ok {
 		return exitCallerErr
 	}
@@ -232,29 +223,10 @@ func compileCustomAlertsAt(args []string, stdout, errOut io.Writer, at time.Time
 		}
 	}
 
-	if err := checkOutputUTF8("", reflect.ValueOf(doc)); err != nil {
-		return fail(err)
+	// Not HTML-escaped: `<`, `>`, `&` in every expr would be escaped, which a
+	// reader decodes the same but a human reading the JSON cannot.
+	if !c.writeJSONDoc(doc, false) {
+		return exitCallerErr
 	}
-	// Not json.MarshalIndent: it HTML-escapes `<`, `>`, `&` in every expr,
-	// which a reader decodes the same but a human reading the JSON cannot.
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(doc); err != nil {
-		return fail(fmt.Errorf("encode JSON: %w", err))
-	}
-	if _, err := stdout.Write(buf.Bytes()); err != nil {
-		return fail(err)
-	}
-	if len(doc.ParseFailed) > 0 {
-		reportParseFailed(errOut, programName+" "+compileCustomAlertsCmd, doc.ParseFailed)
-	}
-	if len(doc.Unreadable) > 0 {
-		reportUnreadable(errOut, programName+" "+compileCustomAlertsCmd, doc.Unreadable)
-	}
-	if len(doc.ParseFailed) > 0 || len(doc.Unreadable) > 0 {
-		return exitParseFailed
-	}
-	return exitOK
+	return c.loadExit(doc.ParseFailed, doc.Unreadable)
 }

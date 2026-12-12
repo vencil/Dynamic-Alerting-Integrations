@@ -40,7 +40,7 @@ func TestApplyBoundaryRulesStripsOptionalOverridesFromTenantFiles(t *testing.T) 
 // Seam: the incremental reload path only re-parses changed tenant files, so
 // anything platform-scoped must be carried across explicitly. Omitting it gives
 // a config that is correct on a full rebuild and empty after the first
-// incremental reload — the full-vs-incremental drift patchTenants' own header
+// incremental reload — the full-vs-incremental drift config.PatchTenants' own header
 // warns about.
 func TestPatchTenantsCarriesOptionalOverrides(t *testing.T) {
 	prev := &ThresholdConfig{
@@ -50,7 +50,7 @@ func TestPatchTenantsCarriesOptionalOverrides(t *testing.T) {
 		Profiles:          map[string]map[string]ScheduledValue{},
 		Tenants:           map[string]map[string]ScheduledValue{"t1": {}},
 	}
-	got := patchTenants(prev, map[string]ThresholdConfig{}, map[string]ThresholdConfig{}, nil, nil, nil, nil)
+	got := config.PatchTenants(prev, map[string]ThresholdConfig{}, map[string]ThresholdConfig{}, nil, nil, nil, nil)
 	if len(got.OptionalOverrides) != 1 || got.OptionalOverrides[0] != "db2_log_usage_percent" {
 		t.Fatalf("incremental reload dropped the platform surface: %v", got.OptionalOverrides)
 	}

@@ -218,8 +218,7 @@ func TestGoldenParity_MergedHash(t *testing.T) {
 
 			// #3832: the built-in layer is withheld where the exporter
 			// drops the fixture's root carrier, as the golden records.
-			got, err := config.ComputeMergedHash(tenantBytes, g.TenantID, defaultsBytes,
-				config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)})
+			got, err := config.ComputeMergedHash(config.ParseTenantDoc(tenantBytes), g.TenantID, parsedChain(defaultsBytes), config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)})
 			if err != nil {
 				t.Fatalf("config.ComputeMergedHash: %v", err)
 			}
@@ -471,4 +470,13 @@ func TestGoldenParity_ResolveEffective(t *testing.T) {
 			}
 		})
 	}
+}
+
+// parsedChain is chain's defaults files parsed for config.ComputeMergedHash.
+func parsedChain(chain [][]byte) []config.ChainDefaults {
+	out := make([]config.ChainDefaults, len(chain))
+	for i, b := range chain {
+		out[i] = config.ParseChainDefaults(b)
+	}
+	return out
 }

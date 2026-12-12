@@ -98,7 +98,7 @@ func parseConfigFileDoc(data []byte, doc *yaml.Node, generic bool) (ThresholdCon
 // decodeConfigFile is parseConfigFileDoc before its last step: the reserved
 // keys' schedules are still in the values, as written. For the one reader
 // that judges what a tenant wrote rather than what is served —
-// MergeTenantOverRootPlatform's tenant layer, which its ValidateTenantKeys
+// RootPlatform.Merge's tenant layer (DecodeTenantBody), which its ValidateTenantKeys
 // judges as the write gate judges a body (#3269).
 //
 // It decodes parsed — the verdict's parse of data (judgeConfDoc), handed over

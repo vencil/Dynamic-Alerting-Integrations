@@ -35,6 +35,8 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -106,8 +108,8 @@ func servedDay(cfg *config.ThresholdConfig, at time.Time,
 ) (map[string]servedTenantValues, error) {
 	rootRefused := cfg.RefusedRootDefaults()
 	byMinute := map[int][]string{}
-	for tenant := range cfg.Tenants {
-		for _, m := range onlyTenants(cfg, []string{tenant}).ScheduleCuts() {
+	for tenant, cuts := range ownCuts(cfg, slices.Collect(maps.Keys(cfg.Tenants))) {
+		for _, m := range cuts {
 			byMinute[m] = append(byMinute[m], tenant)
 		}
 	}
@@ -268,10 +270,11 @@ func reservedValueKeys(cfg *config.ThresholdConfig) []string {
 func rowsBeforeGather(cfg *config.ThresholdConfig, at time.Time) (
 	kept map[string]map[string][]config.ResolvedThreshold, dropped map[string]map[string][]string, err error,
 ) {
-	keyed, _, err := cfg.ResolveAtWithKeysSilent(at)
+	res, err := cfg.Resolve(at, config.ResolveOptions{Keys: true, Silent: true})
 	if err != nil {
 		return nil, nil, err
 	}
+	keyed := res.Keyed
 	rows := make([]config.ResolvedThreshold, len(keyed))
 	for i, k := range keyed {
 		rows[i] = k.ResolvedThreshold

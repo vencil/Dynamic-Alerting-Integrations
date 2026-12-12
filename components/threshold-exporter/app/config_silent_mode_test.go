@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vencil/threshold-exporter/pkg/config"
 	"gopkg.in/yaml.v3"
 )
 
@@ -514,7 +515,7 @@ func TestCardinalityGuard(t *testing.T) {
 }
 
 // ============================================================
-// ResolveAtWithStats — per-tenant over-limit magnitudes (#652)
+// Resolve — per-tenant over-limit magnitudes (#652)
 // ============================================================
 //
 // Covers the side-channel ResolveStats return value that drives the
@@ -602,7 +603,8 @@ func TestResolveAtWithStats_PerTenantOverLimitMagnitude(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, stats := tt.cfg.ResolveAtWithStats(fixedNow)
+			res, _ := tt.cfg.Resolve(fixedNow, config.ResolveOptions{})
+			stats := res.Stats
 			if len(stats.PerTenantOverLimit) != len(tt.wantMag) {
 				t.Fatalf("stats has %d tenants, want %d (got %+v)",
 					len(stats.PerTenantOverLimit), len(tt.wantMag), stats.PerTenantOverLimit)
@@ -644,14 +646,16 @@ func TestResolveAtWithStats_ClearOnReturnBelowCap(t *testing.T) {
 		Tenants:             map[string]map[string]ScheduledValue{"t": {}},
 		MaxMetricsPerTenant: 500,
 	}
-	_, statsBefore := cfg.ResolveAtWithStats(fixedNow)
+	before, _ := cfg.Resolve(fixedNow, config.ResolveOptions{})
+	statsBefore := before.Stats
 	if statsBefore.PerTenantOverLimit["t"] != 100 {
 		t.Fatalf("before-trim magnitude = %d, want 100", statsBefore.PerTenantOverLimit["t"])
 	}
 
 	// Trim defaults to 400 — tenant now fits well within the 500 cap.
 	cfg.Defaults = defsWith400
-	_, statsAfter := cfg.ResolveAtWithStats(fixedNow)
+	after, _ := cfg.Resolve(fixedNow, config.ResolveOptions{})
+	statsAfter := after.Stats
 	if statsAfter.PerTenantOverLimit["t"] != 0 {
 		t.Errorf("after-trim magnitude = %d, want 0 (state-coded gauge contract: must clear on return to compliance, not stick at the previous over-limit value)",
 			statsAfter.PerTenantOverLimit["t"])

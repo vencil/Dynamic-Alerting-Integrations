@@ -464,10 +464,11 @@ func (s *tenantSnapshot) exporterRows(tenantID string) ([]cfg.ResolvedThreshold,
 		return nil, false
 	}
 	s.served.once.Do(func() {
-		keyed, _, err := c.ResolveAtWithKeysSilent(s.loadedAt)
+		res, err := c.Resolve(s.loadedAt, cfg.ResolveOptions{Keys: true, Silent: true})
 		if err != nil {
 			return
 		}
+		keyed := res.Keyed
 		s.served.byTenant = make(map[string][]cfg.ResolvedThreshold, len(c.Tenants))
 		for _, k := range keyed {
 			s.served.byTenant[k.Tenant] = append(s.served.byTenant[k.Tenant], k.ResolvedThreshold)

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // CollectDefaultsChain walks from leafDir up to (and including) root,
@@ -37,15 +38,54 @@ func CollectDefaultsChainPOSIX(leafDir, root string, defaults map[string]bool) [
 	return chainFromCarriers(leafDir, root, selectDefaultsCarriers(defaults, posixPathOps).ByDir, posixPathOps)
 }
 
-// ComputeMergedHashFromChain is ComputeMergedHashFromChainDoc over the
-// tenant file's bytes. `layers` as for ComputeEffectiveConfig.
+// ComputeMergedHashFromChain is ComputeMergedHash over the tenant file's
+// bytes.
 func ComputeMergedHashFromChain(
 	tenantYAMLBytes []byte,
 	tenantID string,
 	defaultsChain []ChainDefaults,
-	layers ...TenantLayers,
+	layers TenantLayers,
 ) (string, error) {
-	return ComputeMergedHashFromChainDoc(ParseTenantDoc(tenantYAMLBytes), tenantID, defaultsChain, layers...)
+	return ComputeMergedHash(ParseTenantDoc(tenantYAMLBytes), tenantID, defaultsChain, layers)
+}
+
+// mergeTenantBytes is LoadRootPlatform(configDir) merged with the
+// exporter's decode of tenantData, as tenant-api's GET merges a tenant file.
+func mergeTenantBytes(configDir string, tenantData []byte, at time.Time) TenantMerge {
+	return mergeBytesOver(LoadRootPlatform(configDir), tenantData, at)
+}
+
+// mergeBytesOver is root merged with DecodeTenantBody(tenantData) — its
+// zero value on a decode error, which contributes no overrides.
+func mergeBytesOver(root RootPlatform, tenantData []byte, at time.Time) TenantMerge {
+	body, _ := DecodeTenantBody(tenantData)
+	return root.Merge(body, at)
+}
+
+// effectiveMergedHash is the merged_hash of the byte-input merge /effective
+// takes (computeEffectiveConfigDocAt, via computeEffectiveConfigBytesDetailed):
+// the path the parity tests hold ComputeMergedHash to.
+func effectiveMergedHash(
+	tenantYAMLBytes []byte,
+	tenantID string,
+	defaultsChainYAML [][]byte,
+	layers TenantLayers,
+) (string, error) {
+	return effectiveMergedHashDoc(ParseTenantDoc(tenantYAMLBytes), tenantID, defaultsChainYAML, layers)
+}
+
+// effectiveMergedHashDoc is effectiveMergedHash over a parsed tenant file.
+func effectiveMergedHashDoc(
+	tenantDoc *TenantDoc,
+	tenantID string,
+	defaultsChainYAML [][]byte,
+	layers TenantLayers,
+) (string, error) {
+	parts, err := computeEffectiveConfigDocDetailed(tenantDoc, tenantID, defaultsChainYAML, layers.Overlay, layers.Profiles, !layers.WithholdBuiltin)
+	if err != nil {
+		return "", err
+	}
+	return mergedHashOf(parts.merged)
 }
 
 // computeEffectiveConfigBytes is ComputeEffectiveConfig with the platform

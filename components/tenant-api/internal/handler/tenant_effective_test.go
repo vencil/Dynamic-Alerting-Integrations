@@ -279,7 +279,7 @@ func TestGetTenantEffective_HashChangesOnContentEdit(t *testing.T) {
 // This endpoint is what a customer calls to ask "why is this alert still
 // firing?", so its answer has to be the one the exporter is acting on. YAML
 // null on a THRESHOLD key does not opt out: collector.go →
-// ResolveAtWithStats decodes it as an empty ScheduledValue.Default, warns,
+// Resolve decodes it as an empty ScheduledValue.Default, warns,
 // and falls back to the platform default. So the inherited 80 must still
 // be reported here.
 //

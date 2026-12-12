@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vencil/threshold-exporter/pkg/config"
 	"gopkg.in/yaml.v3"
 )
 
@@ -141,7 +142,8 @@ func TestResolveBaseRows_ExpiryWinsOverTimeWindows(t *testing.T) {
 			"db-active":  {"mysql_connections": {Default: "2000", Overrides: win, Expiry: &ExpiryMeta{Expires: "2999-01-01T00:00:00Z"}}},
 		},
 	}
-	rows, _ := cfg.ResolveAtWithStats(now)
+	res, _ := cfg.Resolve(now, config.ResolveOptions{})
+	rows := res.Rows
 	got := map[string]float64{}
 	for _, r := range rows {
 		got[r.Tenant] = r.Value

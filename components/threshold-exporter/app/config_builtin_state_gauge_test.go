@@ -27,7 +27,7 @@ func builtinStateGauge(t *testing.T, cm *configMetrics) map[string]string {
 	out := map[string]string{}
 	for _, k := range config.BuiltinDefaultKeys() {
 		for _, s := range config.BuiltinStates() {
-			switch v := testutil.ToFloat64(cm.builtinDefaultState.WithLabelValues(k, s)); v {
+			switch v := testutil.ToFloat64(cm.BuiltinDefaultState.WithLabelValues(k, s)); v {
 			case 1:
 				if out[k] != "" {
 					out[k] = "!"
@@ -71,7 +71,7 @@ func assertBuiltinStates(t *testing.T, what string, got, want map[string]string)
 func newGaugedManager(t *testing.T, path string) (*ConfigManager, *configMetrics) {
 	t.Helper()
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	t.Cleanup(m.Close)
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(io.Discard, "", 0))
@@ -100,7 +100,7 @@ func TestBuiltinStateGauge_HierarchicalTree(t *testing.T) {
 
 	// The same answer `da-guard effective` gives for the tree (one
 	// derivation, config.BuiltinStatesOf).
-	tree, err := config.ScopeEffective(dir, dir, time.Now())
+	tree, err := config.ScopeEffective(dir, dir, config.ScanOptions{}, time.Now())
 	if err != nil {
 		t.Fatalf("ScopeEffective: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestBuiltinStateGauge_SingleFileMode(t *testing.T) {
 func TestBuiltinDefaultsInfo_IsTheCompiledDigest(t *testing.T) {
 	t.Parallel()
 	fresh, reg := freshMetrics(t)
-	if got := testutil.ToFloat64(fresh.set.BuiltinDefaultsInfo.WithLabelValues(config.BuiltinDefaultsDigest())); got != 1 {
+	if got := testutil.ToFloat64(fresh.BuiltinDefaultsInfo.WithLabelValues(config.BuiltinDefaultsDigest())); got != 1 {
 		t.Fatalf("da_config_builtin_defaults_info{digest=%q} = %v, want 1", config.BuiltinDefaultsDigest(), got)
 	}
 	n, err := testutil.GatherAndCount(reg, "da_config_builtin_defaults_info")

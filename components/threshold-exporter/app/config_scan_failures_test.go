@@ -25,6 +25,7 @@ import (
 	"github.com/jonboulle/clockwork"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/vencil/threshold-exporter/internal/scrape"
 	"github.com/vencil/threshold-exporter/pkg/confdmount"
 )
 
@@ -36,7 +37,7 @@ func newScanFailureManager(t *testing.T) (*ConfigManager, *configMetrics, string
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	t.Cleanup(m.Close)
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(io.Discard, "", 0))
@@ -47,13 +48,13 @@ func newScanFailureManager(t *testing.T) (*ConfigManager, *configMetrics, string
 }
 
 func scanFailures(cm *configMetrics, reason string) float64 {
-	return testutil.ToFloat64(cm.scanFailures.WithLabelValues(reason))
+	return testutil.ToFloat64(cm.ScanFailures.WithLabelValues(reason))
 }
 
 // reloadTriggerSeries is the number of da_config_reload_trigger_total series
 // that exist — 0 means no reload of any reason was ever counted.
 func reloadTriggerSeries(cm *configMetrics) int {
-	return testutil.CollectAndCount(cm.reloadTriggers)
+	return testutil.CollectAndCount(cm.ReloadTriggers)
 }
 
 func tenantAThreshold(m *ConfigManager) string {
@@ -72,7 +73,7 @@ func TestTickOnce_DuplicateTenant_CountsScanFailureNotReloadTrigger(t *testing.T
 	m, fresh, dir := newScanFailureManager(t)
 	// Sentinel for the last-scan gauge (see the flat-mode test below).
 	const sentinel = 1
-	fresh.lastScanComplete.Set(sentinel)
+	fresh.LastScanComplete.Set(sentinel)
 
 	writeTestYAML(t, filepath.Join(dir, "tenant-a-copy.yaml"),
 		"tenants:\n  tenant-a:\n    mysql_connections: \"91\"\n")
@@ -87,10 +88,10 @@ func TestTickOnce_DuplicateTenant_CountsScanFailureNotReloadTrigger(t *testing.T
 		m.tickOnce()
 	}
 
-	if got := scanFailures(fresh, ScanFailureReasonDuplicateTenant); got != ticks {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonDuplicateTenant); got != ticks {
 		t.Errorf("scan_failures{duplicate_tenant} = %v after %d failing ticks, want %d", got, ticks, ticks)
 	}
-	if got := scanFailures(fresh, ScanFailureReasonWalkError); got != 0 {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonWalkError); got != 0 {
 		t.Errorf("scan_failures{walk_error} = %v, want 0 (the walk itself succeeded)", got)
 	}
 	if n := reloadTriggerSeries(fresh); n != 0 {
@@ -99,7 +100,7 @@ func TestTickOnce_DuplicateTenant_CountsScanFailureNotReloadTrigger(t *testing.T
 	if got := tenantAThreshold(m); got != "90" {
 		t.Errorf("tenant-a mysql_connections = %s while the duplicate is present, want the last good 90", got)
 	}
-	if got := testutil.ToFloat64(fresh.lastScanComplete); got != sentinel {
+	if got := testutil.ToFloat64(fresh.LastScanComplete); got != sentinel {
 		t.Errorf("last_scan_complete = %v while the duplicate is present, want it untouched (%d)", got, sentinel)
 	}
 
@@ -109,16 +110,16 @@ func TestTickOnce_DuplicateTenant_CountsScanFailureNotReloadTrigger(t *testing.T
 		t.Fatal(err)
 	}
 	m.tickOnce()
-	if got := scanFailures(fresh, ScanFailureReasonDuplicateTenant); got != ticks {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonDuplicateTenant); got != ticks {
 		t.Errorf("scan_failures{duplicate_tenant} = %v after the duplicate was removed, want it to stay %d", got, ticks)
 	}
-	if got := testutil.ToFloat64(fresh.reloadTriggers.WithLabelValues(ReloadReasonSource)); got != 1 {
+	if got := testutil.ToFloat64(fresh.ReloadTriggers.WithLabelValues(ReloadReasonSource)); got != 1 {
 		t.Errorf("reload_trigger_total{source} = %v after recovery, want 1", got)
 	}
 	if got := tenantAThreshold(m); got != "77" {
 		t.Errorf("tenant-a mysql_connections = %s after recovery, want 77", got)
 	}
-	if got := testutil.ToFloat64(fresh.lastScanComplete); got == sentinel {
+	if got := testutil.ToFloat64(fresh.LastScanComplete); got == sentinel {
 		t.Error("last_scan_complete not stamped by the first clean tick after recovery")
 	}
 }
@@ -138,7 +139,7 @@ func TestTickOnce_FlatMode_DuplicateTenant_CountsScanFailure(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "t-a.yaml"), "tenants:\n  t-a:\n    mysql_connections: \"11\"\n")
 	writeTestYAML(t, filepath.Join(dir, "t-b.yaml"), "tenants:\n  t-b:\n    mysql_connections: \"21\"\n")
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	t.Cleanup(m.Close)
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(io.Discard, "", 0))
@@ -152,7 +153,7 @@ func TestTickOnce_FlatMode_DuplicateTenant_CountsScanFailure(t *testing.T) {
 		t.Fatal("fixture must stay in flat mode (no _defaults.yaml)")
 	}
 	const sentinel = 1
-	fresh.lastScanComplete.Set(sentinel)
+	fresh.LastScanComplete.Set(sentinel)
 
 	before := m.GetConfig()
 	writeTestYAML(t, filepath.Join(dir, "t-a-copy.yaml"), "tenants:\n  t-a:\n    mysql_connections: \"12\"\n")
@@ -163,16 +164,16 @@ func TestTickOnce_FlatMode_DuplicateTenant_CountsScanFailure(t *testing.T) {
 		m.tickOnce()
 	}
 
-	if got := scanFailures(fresh, ScanFailureReasonDuplicateTenant); got != ticks {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonDuplicateTenant); got != ticks {
 		t.Errorf("flat: scan_failures{duplicate_tenant} = %v after %d failing ticks, want %d", got, ticks, ticks)
 	}
-	if got := scanFailures(fresh, ScanFailureReasonWalkError); got != 0 {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonWalkError); got != 0 {
 		t.Errorf("flat: scan_failures{walk_error} = %v, want 0", got)
 	}
 	if n := reloadTriggerSeries(fresh); n != 0 {
 		t.Errorf("flat: da_config_reload_trigger_total has %d series, want 0", n)
 	}
-	if got := testutil.ToFloat64(fresh.lastScanComplete); got != sentinel {
+	if got := testutil.ToFloat64(fresh.LastScanComplete); got != sentinel {
 		t.Errorf("flat: last_scan_complete = %v while the duplicate is present, want it untouched (%d)", got, sentinel)
 	}
 	if m.GetConfig() != before {
@@ -183,10 +184,10 @@ func TestTickOnce_FlatMode_DuplicateTenant_CountsScanFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.tickOnce()
-	if got := scanFailures(fresh, ScanFailureReasonDuplicateTenant); got != ticks {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonDuplicateTenant); got != ticks {
 		t.Errorf("flat: scan_failures{duplicate_tenant} = %v after recovery, want it to stay %d", got, ticks)
 	}
-	if got := testutil.ToFloat64(fresh.lastScanComplete); got == sentinel {
+	if got := testutil.ToFloat64(fresh.LastScanComplete); got == sentinel {
 		t.Error("flat: last_scan_complete not stamped by the first clean tick after recovery")
 	}
 	if m.GetConfig() == before {
@@ -211,7 +212,7 @@ func TestTickOnce_FlatMode_DuplicateTenant_DebounceLongerThanInterval(t *testing
 	writeTestYAML(t, filepath.Join(dir, "t-a.yaml"), "tenants:\n  t-a:\n    mysql_connections: \"11\"\n")
 	writeTestYAML(t, filepath.Join(dir, "t-b.yaml"), "tenants:\n  t-b:\n    mysql_connections: \"21\"\n")
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, window)
+	m := NewConfigManager(dir, WithDebounce(window))
 	t.Cleanup(m.Close)
 	fc := clockwork.NewFakeClock()
 	m.SetClock(fc)
@@ -233,7 +234,7 @@ func TestTickOnce_FlatMode_DuplicateTenant_DebounceLongerThanInterval(t *testing
 		fc.Advance(interval)
 	}
 
-	if got := scanFailures(fresh, ScanFailureReasonDuplicateTenant); got != ticks {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonDuplicateTenant); got != ticks {
 		t.Errorf("flat, debounce %v > interval %v: scan_failures{duplicate_tenant} = %v after %d ticks, want %d",
 			window, interval, got, ticks, ticks)
 	}
@@ -258,13 +259,13 @@ func TestTickOnce_NormalEdit_NoScanFailure(t *testing.T) {
 		"tenants:\n  tenant-a:\n    mysql_connections: \"77\"\n")
 	m.tickOnce()
 
-	if got := testutil.ToFloat64(fresh.reloadTriggers.WithLabelValues(ReloadReasonSource)); got != 1 {
+	if got := testutil.ToFloat64(fresh.ReloadTriggers.WithLabelValues(ReloadReasonSource)); got != 1 {
 		t.Errorf("reload_trigger_total{source} = %v, want 1", got)
 	}
-	if n := testutil.CollectAndCount(fresh.scanFailures); n != len(scanFailureReasons) {
-		t.Errorf("da_config_scan_failures_total has %d series, want %d (every reason pre-initialised)", n, len(scanFailureReasons))
+	if n := testutil.CollectAndCount(fresh.ScanFailures); n != len(scrape.ScanFailureReasons) {
+		t.Errorf("da_config_scan_failures_total has %d series, want %d (every reason pre-initialised)", n, len(scrape.ScanFailureReasons))
 	}
-	for _, r := range scanFailureReasons {
+	for _, r := range scrape.ScanFailureReasons {
 		if got := scanFailures(fresh, r); got != 0 {
 			t.Errorf("scan_failures{%s} = %v on a clean reload, want 0", r, got)
 		}
@@ -285,10 +286,10 @@ func TestTickOnce_MissingRoot_CountsWalkError(t *testing.T) {
 	}
 	m.tickOnce()
 
-	if got := scanFailures(fresh, ScanFailureReasonWalkError); got != 1 {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonWalkError); got != 1 {
 		t.Errorf("scan_failures{walk_error} = %v, want 1", got)
 	}
-	if got := scanFailures(fresh, ScanFailureReasonDuplicateTenant); got != 0 {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonDuplicateTenant); got != 0 {
 		t.Errorf("scan_failures{duplicate_tenant} = %v, want 0", got)
 	}
 	if n := reloadTriggerSeries(fresh); n != 0 {
@@ -308,7 +309,7 @@ func TestDiffAndReload_DuplicateTenant_CountsScanFailure(t *testing.T) {
 		t.Fatal("diffAndReload with a duplicate tenant: want an error")
 	}
 
-	if got := scanFailures(fresh, ScanFailureReasonDuplicateTenant); got != 1 {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonDuplicateTenant); got != 1 {
 		t.Errorf("scan_failures{duplicate_tenant} = %v, want 1", got)
 	}
 	if n := reloadTriggerSeries(fresh); n != 0 {
@@ -342,7 +343,7 @@ func TestDebouncedReload_ScanFailureLogNamesNoMode(t *testing.T) {
 					"tenants:\n  tenant-a:\n    mysql_connections: \"11\"\n")
 			}
 			fresh, _ := freshMetrics(t)
-			m := NewConfigManagerWithDebounce(dir, window)
+			m := NewConfigManager(dir, WithDebounce(window))
 			t.Cleanup(m.Close)
 			fc := clockwork.NewFakeClock()
 			m.SetClock(fc)
@@ -401,18 +402,18 @@ func TestClassifyScanFailure_ClosedSet(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"bare duplicate", dup, ScanFailureReasonDuplicateTenant},
-		{"wrapped duplicate", fmt.Errorf("hierarchical scan: %w", dup), ScanFailureReasonDuplicateTenant},
-		{"stat error", fmt.Errorf("stat %q: %w", "/x", os.ErrNotExist), ScanFailureReasonWalkError},
-		{"text mentions duplicate", errors.New("duplicate tenant ID \"tx\""), ScanFailureReasonWalkError},
+		{"bare duplicate", dup, scrape.ScanFailureReasonDuplicateTenant},
+		{"wrapped duplicate", fmt.Errorf("hierarchical scan: %w", dup), scrape.ScanFailureReasonDuplicateTenant},
+		{"stat error", fmt.Errorf("stat %q: %w", "/x", os.ErrNotExist), scrape.ScanFailureReasonWalkError},
+		{"text mentions duplicate", errors.New("duplicate tenant ID \"tx\""), scrape.ScanFailureReasonWalkError},
 		// #4477: the ConfigMap-mount failures keep their own reasons, wrapped
 		// or not, and a decode failure stays mount_decode whatever its cause.
-		{"decode failure", &mountDecodeError{src: "/m", dst: "/d", cause: os.ErrNotExist}, ScanFailureReasonMountDecode},
-		{"wrapped decode failure", fmt.Errorf("hierarchical scan: %w", &mountDecodeError{cause: errors.New("bad key")}), ScanFailureReasonMountDecode},
-		{"decode mode, mount missing", &mountDecodeError{cause: &confdmount.MountRootError{Dir: "/m", Missing: true, Err: os.ErrNotExist}}, ScanFailureReasonWalkError},
-		{"decode mode, mount unlistable", &mountDecodeError{cause: &confdmount.MountRootError{Dir: "/m", Err: os.ErrPermission}}, ScanFailureReasonRootUnreadable},
-		{"encoded mount without decode", &confdmount.EncodedRootError{Dir: "/m"}, ScanFailureReasonEncodedMount},
-		{"wrapped encoded mount", fmt.Errorf("x: %w", &confdmount.EncodedRootError{Dir: "/m"}), ScanFailureReasonEncodedMount},
+		{"decode failure", &mountDecodeError{src: "/m", dst: "/d", cause: os.ErrNotExist}, scrape.ScanFailureReasonMountDecode},
+		{"wrapped decode failure", fmt.Errorf("hierarchical scan: %w", &mountDecodeError{cause: errors.New("bad key")}), scrape.ScanFailureReasonMountDecode},
+		{"decode mode, mount missing", &mountDecodeError{cause: &confdmount.MountRootError{Dir: "/m", Missing: true, Err: os.ErrNotExist}}, scrape.ScanFailureReasonWalkError},
+		{"decode mode, mount unlistable", &mountDecodeError{cause: &confdmount.MountRootError{Dir: "/m", Err: os.ErrPermission}}, scrape.ScanFailureReasonRootUnreadable},
+		{"encoded mount without decode", &confdmount.EncodedRootError{Dir: "/m"}, scrape.ScanFailureReasonEncodedMount},
+		{"wrapped encoded mount", fmt.Errorf("x: %w", &confdmount.EncodedRootError{Dir: "/m"}), scrape.ScanFailureReasonEncodedMount},
 	}
 	for _, c := range cases {
 		if got := classifyScanFailure(c.err); got != c.want {
@@ -430,7 +431,7 @@ func TestIncScanFailure_NilReceiver(t *testing.T) {
 
 // #4477: the metric's HELP is what an operator reads off /metrics, and it
 // spells the reason set out by hand. Every member of the closed set must be
-// named there, so a reason added to scanFailureReasons cannot ship
+// named there, so a reason added to scrape.ScanFailureReasons cannot ship
 // undocumented on the scrape.
 func TestScanFailuresHelp_NamesEveryReason(t *testing.T) {
 	t.Parallel()
@@ -443,7 +444,7 @@ func TestScanFailuresHelp_NamesEveryReason(t *testing.T) {
 		if mf.GetName() != "da_config_scan_failures_total" {
 			continue
 		}
-		for _, r := range scanFailureReasons {
+		for _, r := range scrape.ScanFailureReasons {
 			if !strings.Contains(mf.GetHelp(), r+" (") {
 				t.Errorf("HELP of da_config_scan_failures_total does not name reason %q", r)
 			}

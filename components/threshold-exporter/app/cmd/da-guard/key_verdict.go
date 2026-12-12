@@ -14,7 +14,7 @@ package main
 //     exporter reads a key in some part of the day, why not, the registry's
 //     other readers of a `_` key, what a `disable` does;
 //   - effective (config.EffectiveTreeFromScan — runEffective's
-//     EffectiveTreeWith over the served reading's own walk, #4535 —
+//     EffectiveTree over the served reading's own walk, #4535 —
 //     AsWritten): the layer and file each key of a tenant's effective config
 //     comes from;
 //   - the Policy-as-Code rules of the root carrier (TreeScan.RootCarrier):
@@ -33,7 +33,6 @@ package main
 // aside) — key_verdict_whole_day_test.go. No field reads one instant.
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -41,16 +40,14 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/vencil/threshold-exporter/internal/guard"
 	"github.com/vencil/threshold-exporter/pkg/config"
 	"github.com/vencil/threshold-exporter/pkg/keyverdict"
+	"github.com/vencil/threshold-exporter/pkg/parsetree"
 )
 
 // keyVerdictCmd is the subcommand name: `da-guard key-verdict ...`.
@@ -514,8 +511,10 @@ func setAsideOverlays(root string, overlays []config.FileOverlay, aside map[stri
 }
 
 // policyHeadsOf is Python's `policy_targets(_tree_rules(...))` over the root
-// carrier's bytes: the top-level `policies` when the document has that key
-// (whatever its value), else `_policies`; each rule's `target` and
+// carrier's bytes, read as Policy-as-Code reads them: parse-tree's content
+// of the file (parsetree.Parse, POLICY_READ), so `<<` merges and aliases
+// resolve as they do there. The top-level `policies` when the document has
+// that key (whatever its value), else `_policies`; each rule's `target` and
 // `when.target` up to the first ".", with its `exclude_tenants` read as
 // scalar source text (`010` stays "010", #2114).
 //
@@ -525,40 +524,35 @@ func setAsideOverlays(root string, overlays []config.FileOverlay, aside map[stri
 // carrying such rules is one Python judges not at all; this side judges it
 // without them.
 func policyHeadsOf(data []byte) []keyverdict.PolicyHead {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil || len(doc.Content) == 0 {
+	top, bad := parsetree.Parse(data)
+	if bad != nil {
 		return nil
 	}
-	top := doc.Content[0]
-	if top.Kind != yaml.MappingNode {
-		return nil
+	rules, has := top["policies"]
+	if !has {
+		rules = top["_policies"]
 	}
-	rules := mappingValue(top, "policies")
-	if rules == nil {
-		rules = mappingValue(top, "_policies")
-	}
-	if rules == nil || rules.Kind != yaml.SequenceNode {
-		return nil
-	}
+	list, _ := rules.([]any)
 	var out []keyverdict.PolicyHead
-	for _, rule := range rules.Content {
-		if rule.Kind != yaml.MappingNode {
+	for _, item := range list {
+		rule, ok := item.(map[string]any)
+		if !ok {
 			continue
 		}
 		var targets []string
-		if t := stringScalar(mappingValue(rule, "target")); t != "" {
+		if t := stringScalar(rule["target"]); t != "" {
 			targets = append(targets, t)
 		}
-		if w := mappingValue(rule, "when"); w != nil && w.Kind == yaml.MappingNode {
-			if t := stringScalar(mappingValue(w, "target")); t != "" {
+		if w, ok := rule["when"].(map[string]any); ok {
+			if t := stringScalar(w["target"]); t != "" {
 				targets = append(targets, t)
 			}
 		}
 		excluded := map[string]bool{}
-		if ex := mappingValue(rule, "exclude_tenants"); ex != nil && ex.Kind == yaml.SequenceNode {
-			for _, item := range ex.Content {
-				if item.Kind == yaml.ScalarNode {
-					excluded[item.Value] = true
+		if ex, ok := rule["exclude_tenants"].([]any); ok {
+			for _, it := range ex {
+				if sc, ok := it.(parsetree.Scalar); ok {
+					excluded[sc.Text] = true
 				}
 			}
 		}
@@ -570,29 +564,14 @@ func policyHeadsOf(data []byte) []keyverdict.PolicyHead {
 	return out
 }
 
-// mappingValue is the value node of key in mapping m (aliases followed),
-// nil when m has no such key; a key present with a null value is a null
-// node, not nil (Python's `"policies" in data`).
-func mappingValue(m *yaml.Node, key string) *yaml.Node {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if k := m.Content[i]; k.Kind == yaml.ScalarNode && k.Value == key {
-			v := m.Content[i+1]
-			for v.Kind == yaml.AliasNode && v.Alias != nil {
-				v = v.Alias
-			}
-			return v
-		}
-	}
-	return nil
-}
-
 // stringScalar is a `!!str` scalar's text, "" for anything else (Python
 // takes only a string target).
-func stringScalar(n *yaml.Node) string {
-	if n == nil || n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
+func stringScalar(v any) string {
+	sc, ok := v.(parsetree.Scalar)
+	if !ok || sc.Tag != "!!str" {
 		return ""
 	}
-	return n.Value
+	return sc.Text
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -623,7 +602,8 @@ func treeFacts(dir string) (keyVerdictOpts, error) {
 
 // runKeyVerdict is `da-guard key-verdict --config-dir <dir> [--at <RFC3339>]
 // [--tenant <id> ...]`.
-func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
+func runKeyVerdict(c *cmdCtx, args []string) int {
+	errOut := c.errOut
 	fs := flag.NewFlagSet(programName+" "+keyVerdictCmd, flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	configDir := fs.String("config-dir", "", "Path to the conf.d/ root. Required.")
@@ -654,40 +634,23 @@ func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
 			"  3  config files the exporter cannot decode or cannot read (as served-values names them); the\n"+
 			"     JSON is still written, judged without them\n")
 	}
-	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
-		return exitOK
-	} else if err != nil {
-		return exitCallerErr
+	if err := fs.Parse(args); err != nil {
+		return flagParseExit(err)
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(errOut, "%s %s: unexpected argument %q\n", programName, keyVerdictCmd, fs.Arg(0))
-		return exitCallerErr
+		return c.fail("unexpected argument %q", fs.Arg(0))
 	}
 	if *configDir == "" {
-		fmt.Fprintf(errOut, "%s %s: --config-dir is required\n", programName, keyVerdictCmd)
+		return c.fail("--config-dir is required")
+	}
+	at, ok := c.parseAt(*atFlag, time.Now().UTC())
+	if !ok {
 		return exitCallerErr
 	}
-	at := time.Now().UTC()
-	if *atFlag != "" {
-		var err error
-		if at, err = time.Parse(time.RFC3339, *atFlag); err != nil {
-			fmt.Fprintf(errOut, "%s %s: --at must be RFC3339: %v\n", programName, keyVerdictCmd, err)
-			return exitCallerErr
-		}
-		// The zero instant is no point in time pkg/config will load at
-		// (#4458: it panics on it, a caller's mistake) — refuse it here.
-		if at.IsZero() {
-			fmt.Fprintf(errOut, "%s %s: --at must not be the zero instant\n", programName, keyVerdictCmd)
-			return exitCallerErr
-		}
-	}
-	if refuseNonUTF8Tree(*configDir, programName+" "+keyVerdictCmd, errOut) {
+	if c.refusesTree(*configDir) {
 		return exitCallerErr
 	}
-	fail := func(err error) int {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, keyVerdictCmd, err)
-		return exitCallerErr
-	}
+	fail := func(err error) int { return c.fail("%v", err) }
 	opts, err := treeFacts(*configDir)
 	if betweenWalks != nil {
 		betweenWalks(*configDir)
@@ -713,24 +676,5 @@ func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
 	if out.Unreadable == nil {
 		out.Unreadable = []skippedFile{}
 	}
-	if err := checkOutputUTF8("", reflect.ValueOf(out)); err != nil {
-		return fail(err)
-	}
-	b, err := json.MarshalIndent(out, "", "  ")
-	if err != nil {
-		return fail(err)
-	}
-	if _, err := stdout.Write(append(b, '\n')); err != nil {
-		return fail(err)
-	}
-	if len(res.parseFailed) > 0 {
-		reportParseFailed(errOut, programName+" "+keyVerdictCmd, res.parseFailed)
-	}
-	if len(res.unreadable) > 0 {
-		reportUnreadable(errOut, programName+" "+keyVerdictCmd, res.unreadable)
-	}
-	if len(res.parseFailed) > 0 || len(res.unreadable) > 0 {
-		return exitParseFailed
-	}
-	return exitOK
+	return c.emitJSONDoc(out, res.parseFailed, res.unreadable)
 }
