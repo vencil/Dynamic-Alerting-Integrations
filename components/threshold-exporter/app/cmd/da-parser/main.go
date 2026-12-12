@@ -139,7 +139,7 @@ func parseImportFlags(args []string, errOut io.Writer) (*importFlags, error) {
 	fs := flag.NewFlagSet(programName+" import", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	f := &importFlags{
-		validateStrictProm: true, // PR-2 default — anti-vendor-lock-in promise.
+		validateStrictProm: true, // on by default: the anti-vendor-lock-in promise.
 	}
 	fs.StringVar(&f.input, "input", "",
 		"Path to PrometheusRule YAML. Required. Pass '-' to read from stdin.")

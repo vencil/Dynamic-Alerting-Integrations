@@ -23,7 +23,7 @@ package config
 // different access pattern, used only by offline tooling. Keeping
 // them split keeps the runtime API minimal.
 //
-// Scope semantics (matches the planning §C-12 trigger model):
+// Scope semantics (matches the CI trigger model):
 //
 //   - configDir is the conf.d ROOT. Defaults chains start here so
 //     cascading parent _defaults.yaml files are honored — a tenant

@@ -1,8 +1,7 @@
 package config
 
-// Emission pins for the third slot (#1189 / TRK-337). PR-B taught the
-// validators that a declared key is settable; this is the pass that makes a
-// row exist. The contract is narrow on purpose — State 1 only, no platform
+// Emission pins for the third slot (#1189). The validators accept a declared
+// key as settable; these tests pin when such a key makes a row exist. The contract is narrow on purpose — State 1 only, no platform
 // fallback — so most of this file is about what must NOT be emitted.
 //
 // The three ownership skips are the load-bearing half. Every one of those
@@ -224,8 +223,8 @@ func TestDeclaredEmission_DoesNotDoubleEmitShapesOtherPhasesOwn(t *testing.T) {
 		cfg := declaredEmissionCfg(nil, []string{"oracle_wait_time_rate"},
 			map[string]ScheduledValue{`oracle_wait_time_rate{db="ORCL"}`: {Default: "50"}})
 		cfg.Dimensions = map[string][]string{"oracle_wait_time_rate": {"db"}}
-		// resolveDimensionalRows has emitted this since PR-B; the declared loop
-		// must not add a second one.
+		// resolveDimensionalRows emits this; the declared loop must not add a
+		// second one.
 		got := rowsFor(cfg.ResolveAt(fixedNow), "oracle_wait_time_rate")
 		if len(got) != 1 {
 			t.Fatalf("resolveDimensionalRows already owns dimensional keys; want 1 row, got %d: %+v", len(got), got)
