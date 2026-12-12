@@ -490,7 +490,7 @@ func writeRenderConfig(t *testing.T, body string) string {
 
 const goodRenderConfig = "# what the split writes\nnamespace: zz-render-ns\nname: zz-shards\n"
 
-// #4570: --render-config takes the namespace and the name from one file and
+// --render-config takes the namespace and the name from one file and
 // writes, into kustomize/base/rendered beside it, what the flags would have.
 func TestConfdSplit_RenderConfigSetsAllThree(t *testing.T) {
 	t.Parallel()

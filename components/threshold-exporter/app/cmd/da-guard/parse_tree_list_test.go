@@ -367,8 +367,8 @@ func TestParseTreeList_CallerErrors(t *testing.T) {
 		// A byte that is not UTF-8: refused before decoding, never read as
 		// U+FFFD (json.Unmarshal would) and so never passed as valid.
 		{"[\"bad\xff.yaml\"]", []string{"--names", "-"}},
-		// #4723: decodeStringList. A null list read as no names (rc 0), an
-		// unpaired surrogate as U+FFFD.
+		// decodeStringList refuses a null list and an unpaired surrogate;
+		// neither is read as no names or as U+FFFD.
 		{`null`, []string{"--names", "-"}},
 		{`["a.yaml", null]`, []string{"--names", "-"}},
 		{`["a\ud800.yaml"]`, []string{"--names", "-"}},
