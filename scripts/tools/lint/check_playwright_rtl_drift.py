@@ -70,6 +70,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -254,7 +255,7 @@ def _compute_exit_code(*, ci: bool, n_findings: int) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=(
             "Detect React Testing Library API names "
             "(getByDisplayValue / getByLabelText / getByPlaceholderText) "

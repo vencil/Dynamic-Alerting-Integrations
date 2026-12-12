@@ -173,8 +173,7 @@ _GO_KEYS = (_GO + "; Python reads only key names / truthiness from parse-tree, n
 #: Step E2 (#2906): the conf.d writers. Every decision is parse-tree's, PyYAML
 #: only produces the text of a write, and parse-tree reads that text back
 #: before it is written (ADR-036 §2). They take no conf.d argument a probe can
-#: drive without a cluster or an API (patch_config: a ConfigMap via kubectl;
-#: da_assembler: a CR), or write what they
+#: drive without a cluster or an API (da_assembler: a CR), or write what they
 #: generate rather than read a value (init_project, scaffold_tenant; and since
 #: step F1 onboard_platform, migrate_rule, generate_tenant_fixture, which read
 #: no conf.d at all — their inputs are Alertmanager / rule / scrape files, and

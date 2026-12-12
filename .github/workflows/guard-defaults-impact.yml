@@ -519,10 +519,13 @@ jobs:
           # So the scope is not one directory: it is one (config-dir, scope) pair
           # per tree that the PR actually touched. Resolution lives in a tested
           # helper rather than inline bash, because this is the step that failed.
-          python3 scripts/ops/guard_defaults_scopes.py --null \
+          # ⛔ Shown by `--echo` (through the output filter, on stderr), never
+          # by `cat` of the TSV: a path in a PR may hold `##[`, which the TSV
+          # carries as it is and the runner would read as a command (#4626).
+          echo "Resolved targets:"
+          python3 scripts/ops/guard_defaults_scopes.py --echo --null \
             --deleted "$RUNNER_TEMP/deleted-defaults.txt" - \
             < "$RUNNER_TEMP/changed-defaults.txt" > "$RUNNER_TEMP/guard-targets.tsv"
-          echo "Resolved targets:"; cat "$RUNNER_TEMP/guard-targets.tsv"
 
       - name: Run da-guard
         if: steps.detect.outputs.conf_d != ''

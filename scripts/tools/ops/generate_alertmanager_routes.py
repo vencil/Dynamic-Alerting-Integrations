@@ -76,6 +76,7 @@ from _lib_python import (  # noqa: E402, F401
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, die_caller_error,
     effective_crash_exit_code, json_file_text)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3751: --config-dir is a declared input)
 from _lib_prompt import prompt_line  # noqa: E402  (#3822: the one stdin read)
 
@@ -1112,7 +1113,7 @@ def _flags_this_mode_never_reads(args: argparse.Namespace) -> list[tuple[str, st
 
 def _build_parser() -> argparse.ArgumentParser:
     """The CLI parser, separately so tests can enumerate its dests (#1650)."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Generate Alertmanager route + receiver config from tenant YAML",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""

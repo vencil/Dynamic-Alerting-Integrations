@@ -12,7 +12,6 @@ Usage:
   python3 scripts/tools/dx/coverage_gap_analysis.py --ci --target 70
   python3 scripts/tools/dx/coverage_gap_analysis.py --coverage-file .coverage
 """
-import argparse
 import os
 import re
 import subprocess
@@ -25,6 +24,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent.parent
@@ -230,7 +230,7 @@ def json_document(report: CoverageReport) -> dict:
 
 def main(argv: Optional[List[str]] = None) -> "int | Report":
     """CLI entry point."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Per-file coverage ranking report with gap analysis",
     )
     parser.add_argument("--target", type=float, default=DEFAULT_TARGET,

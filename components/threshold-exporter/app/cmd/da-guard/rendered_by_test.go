@@ -42,8 +42,12 @@ func TestRenderedBy_Locations(t *testing.T) {
 			t.Errorf("%s (carrier=%v):\n got  %v\n want %v", tc.rel, tc.carrier, got, tc.want)
 		}
 	}
-	if got := renderedBy("db-a.yaml", false, all); got != nil {
-		t.Errorf("a tenant file has no entry, got %v", got)
+	tenantFile := map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n,
+		"profiles": n, "tenants": both, "_routing_defaults": n, "_routing_enforced": n, "routing_profiles": n}
+	for _, rel := range []string{"t1.yaml", "team/t2.yml"} {
+		if got := renderedBy(rel, false, all); !reflect.DeepEqual(got, tenantFile) {
+			t.Errorf("tenant file %s (#2825):\n got  %v\n want %v", rel, got, tenantFile)
+		}
 	}
 	if got := renderedBy("_x.yaml", false, parsetree.Content{"tenants": nil}); !reflect.DeepEqual(got, map[string][]string{"tenants": both}) {
 		t.Errorf("only the keys the file carries: %v", got)

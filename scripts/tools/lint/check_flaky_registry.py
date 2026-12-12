@@ -59,7 +59,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
@@ -71,6 +70,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_REGISTRY = REPO_ROOT / "flaky-tests.yaml"
@@ -290,7 +290,7 @@ def validate_registry(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Validate flaky-tests.yaml schema + expire_at lifecycle.",
     )
     parser.add_argument(

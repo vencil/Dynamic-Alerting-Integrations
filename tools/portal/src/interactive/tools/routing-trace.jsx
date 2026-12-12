@@ -74,7 +74,7 @@ function Field({ label, hint, error, children }) {
         </span>
       )}
       {error && (
-        <span className="block text-xs font-semibold text-[color:var(--da-color-error)] mt-1" role="alert">
+        <span className="block text-xs font-semibold text-[color:var(--da-color-error-text)] mt-1" role="alert">
           {error}
         </span>
       )}
@@ -322,7 +322,7 @@ export default function RoutingTrace() {
                     type="button"
                     onClick={() => removeAlertLabel(k)}
                     aria-label={t('移除', 'Remove')}
-                    className="px-2 text-sm font-bold text-[color:var(--da-color-error)]"
+                    className="px-2 text-sm font-bold text-[color:var(--da-color-error-text)]"
                   >
                     ✕
                   </button>
@@ -415,7 +415,7 @@ export default function RoutingTrace() {
                   type="button"
                   onClick={() => removeChildRoute(i)}
                   aria-label={t('移除', 'Remove')}
-                  className="text-xs text-[color:var(--da-color-error)] hover:underline"
+                  className="text-xs text-[color:var(--da-color-error-text)] hover:underline"
                 >
                   ✕ {t('移除', 'Remove')}
                 </button>
@@ -468,7 +468,7 @@ export default function RoutingTrace() {
                         type="button"
                         onClick={() => removeChildMatch(i, k)}
                         aria-label={t('移除', 'Remove')}
-                        className="px-2 text-sm font-bold text-[color:var(--da-color-error)]"
+                        className="px-2 text-sm font-bold text-[color:var(--da-color-error-text)]"
                       >
                         ✕
                       </button>

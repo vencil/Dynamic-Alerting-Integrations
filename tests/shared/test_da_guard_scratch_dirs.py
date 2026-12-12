@@ -23,8 +23,8 @@ da-guard 執行函式」的地方，必須是零。述詞：
 ``tempfile`` 以 ``import tempfile [as …]`` 或 ``from tempfile import
 TemporaryDirectory [as …]`` 引入都認得。
 
-已知盲點（構造上如此）：暫存目錄存在屬性上（``patch_config._ConfdView``
-的 ``self._tmp``，改用 ``scratch_dir``）、經過另一個函式才交給 da-guard，
+已知盲點（構造上如此）：暫存目錄存在屬性上（例如物件的 ``self._tmp``，改用
+``scratch_dir``）、經過另一個函式才交給 da-guard，
 或交給的是 ``_lib_tenant_values`` 等其他執行函式。下方逐站的行為測試
 （``_SITE_NAMES``）不靠這個述詞：每一站在沒有暫存目錄時都要是
 ``ParseTreeError``。da-guard 以外的工具自建暫存目錄（helm、amtool 等）不在
@@ -280,7 +280,6 @@ def _sites(tmp_path):
     import da_assembler
     import deprecate_rule
     import onboard_platform
-    import patch_config
     src = tmp_path / "_defaults.yaml"
     src.write_text("defaults:\n  cpu: 80\n", encoding="utf-8")
     return {
@@ -298,16 +297,13 @@ def _sites(tmp_path):
         "assemble_check": lambda: assemble_config_dir.judge({"_defaults.yaml": src}, None),
         "onboard_routing": lambda: onboard_platform.generate_tenant_routing_yamls(
             {"t1": {"receiver": {"type": "webhook", "url": "https://example.invalid/"}}}),
-        "patch_config_hash": lambda: patch_config.config_hash({"t1.yaml": b"a: 1\n"}),
-        "patch_config_view": lambda: patch_config._ConfdView({"t1.yaml": "a: 1\n"}),
         "deprecate_rule": lambda: deprecate_rule.exporter_verdicts(b"defaults:\n  cpu: 80\n"),
     }
 
 
 _SITE_NAMES = ["read_confd_texts", "read_text_alone", "reachability", "account_registry",
                "confedit_preview", "render_cr_files", "write_rendered_dry_run",
-               "assemble_check", "onboard_routing", "patch_config_hash", "patch_config_view",
-               "deprecate_rule"]
+               "assemble_check", "onboard_routing", "deprecate_rule"]
 
 
 @pytest.mark.parametrize("site", _SITE_NAMES)
@@ -339,8 +335,6 @@ def test_each_site_names_a_scratch_dir_it_cannot_have(site, tmp_path, monkeypatc
 # writes calls after the bytes are in; refused here as a full disk would.
 _WRITE_SITES = {
     "confedit_preview": "cannot write the preview's root _defaults.yaml for `da-guard write`",
-    "patch_config_hash": "cannot write the ConfigMap's keys out for `da-guard parse-tree`",
-    "patch_config_view": "cannot write the ConfigMap's keys out for `da-guard parse-tree`",
 }
 
 

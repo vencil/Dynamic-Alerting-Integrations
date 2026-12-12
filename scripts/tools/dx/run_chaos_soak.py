@@ -74,7 +74,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import csv
 import http.client
 import io
@@ -98,6 +97,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_prometheus import transport_error_text  # noqa: E402
 from _lib_output import (  # noqa: E402  (#1789; #3276; #3981: the artifact entry)
     OutputWriteError, check_writable_artifact, ensure_dir, exit_on_output_write_error,
@@ -194,7 +194,7 @@ def fetch_metrics(target_url: str, timeout_sec: float = 5.0) -> dict[str, float]
             text = resp.read().decode("utf-8", errors="replace")
         return parse_metrics(text)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        print(f"[warn] /metrics fetch failed: {exc}", file=sys.stderr)
+        print(f"[warn] /metrics fetch failed: {transport_error_text(exc)}", file=sys.stderr)
         return None
 
 
@@ -290,7 +290,7 @@ def main() -> int:
     # #3528 (imported here: a line added above would move the sink pins
     # test_output_write_sites_stay_guarded.py holds by line)
     from _lib_validation import output_dir_type, url_type
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1])
+    parser = ToolArgumentParser(description=__doc__.split("\n\n")[1])
     parser.add_argument("--target-url", required=True, type=url_type(empty="refuse"),  # #3528
                         help="threshold-exporter URL (e.g. http://localhost:8080)")
     parser.add_argument("--config-dir", required=True,

@@ -30,7 +30,6 @@ Usage:
     --prometheus http://localhost:9090
 """
 
-import argparse
 import os
 import subprocess
 import sys
@@ -61,6 +60,7 @@ MAINTENANCE_QUERY = collapse_replicas('user_state_filter{filter="maintenance"}')
 _DEFAULT_ALERTMANAGER = "http://localhost:9093"
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: the input files are read by the lib)
 from _lib_shadow_report import REPORT_COLUMNS, REPORT_FORMATS, parse_timestamp, split_tenant_cell  # noqa: E402  (#3662)
 import _lib_shadow_report as shadow_report  # noqa: E402  (#4227: mapping, statuses, readiness)
@@ -456,7 +456,7 @@ def format_output(phase, checks, json_output=False):
 def build_parser():
     """The shadow-verify parser (#3445: its input files declared with
     `_lib_input`)."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Shadow Monitoring readiness and convergence verification",
     )
     parser.add_argument(

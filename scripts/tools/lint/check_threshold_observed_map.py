@@ -51,7 +51,6 @@ nature (the map is a single SoT file, not a diff target).
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -68,6 +67,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 
 def run_check() -> dict[str, list[str]]:
@@ -87,7 +87,7 @@ def run_check() -> dict[str, list[str]]:
 
 def main(argv: list[str] | None = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Drift-guard for the threshold observed-map (#719)",
     )
     parser.add_argument(

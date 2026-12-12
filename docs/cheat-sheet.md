@@ -30,7 +30,7 @@ da-tools 命令速查表。完整文件見 [cli-reference.md](cli-reference.md)�
 | `fed-key` | 產生 / 輪替 federation JWT 簽章金鑰（ADR-020 §Token）：私鑰 Secret manifest + 公鑰 JWKS | --rotate, --existing-jwks <FILE>, --jwks-out <FILE>, --namespace <NS> | `da-tools fed-key --help` |
 | `grafana-import` | Grafana Dashboard 匯入工具（透過 ConfigMap sidecar 自動掛載） | --dashboard <FILE>, --dashboard-dir <DIR>, --name <NAME> | `da-tools grafana-import --help` |
 | `generate-routes` | 從 tenant YAML 產出 Alertmanager route + receiver + i... | --config-dir <PATH>, --output <FILE>, --output-configmap | `da-tools generate-routes --help` |
-| `patch-config` | ConfigMap 局部更新工具，支援 preview（--diff）和直接應用 | --diff, --json, --exporter-namespace <NS> | `da-tools patch-config --help` |
+| `patch-config` | 本機 conf.d 的單一閾值編輯，支援 preview（--diff）和直接寫入；不連叢集 | --config-dir <conf.d>, --diff, --json | `da-tools patch-config --help` |
 | `generator-service` | 產生器容器的服務：經 Unix socket 判定寫入後的 conf.d（ADR-036 §3） | --socket <PATH>, --repo <DIR>, --config-subdir <PATH>, --work-dir <DIR>, --policy <FILE> | `da-tools generator-service --help` |
 | `scaffold` | 產生新 tenant 配置（互動式或非互動式） | --non-interactive, --tenant <NAME>, --db <LIST> | `da-tools scaffold --help` |
 | `migrate` | 把一個租戶的傳統 Prometheus 規則原樣遷移成 migrated 規則（注入租戶隔離） | --tenant <ID>, --owner <OWNER>, --expiry <YYYY-MM-DD>, -o <DIR>, --dry-run | `da-tools migrate --help` |
@@ -86,7 +86,7 @@ da-tools 命令速查表。完整文件見 [cli-reference.md](cli-reference.md)�
 
 - **配置生成工具**
   - `generate-routes` — Tenant YAML → 合併進你的 Alertmanager 設定（`--output-alertmanager`／`--output-configmap`／`--apply`；`--validate` 只驗證）
-  - `patch-config` — ConfigMap 快速更新
+  - `patch-config` — 本機 conf.d 單一閾值編輯
   - `generator-service` — 產生器容器的服務（tenant-api 寫入前的判定）
 
 - **檔案系統工具**（離線可用）

@@ -22,8 +22,21 @@ data:
     \ (rate(redis_keyspace_hits_total[5m]))\\n/ (\\n  sum by(tenant, da_cluster) (rate(redis_keyspace_hits_total[5m]))\\\
     n  + sum by(tenant, da_cluster) (rate(redis_keyspace_misses_total[5m]))\\n)\\\
     n\"\n  - record: tenant:redis_replication_lag:max\n    expr: max by(tenant, da_cluster)\
-    \ (redis_connected_slave_lag_seconds)\n- name: redis-threshold-normalization\n\
-    \  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:redis_memory_used_bytes\n\
+    \ (redis_connected_slave_lag_seconds)\n  - record: tenant:redis_connection_usage:ratio\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  redis_connected_clients\\n  / ((redis_max_clients\
+    \ or redis_config_maxclients) > 0)\\n)\\n\"\n  - record: tenant:redis_memory_usage_noeviction:ratio\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  (redis_memory_used_bytes / (redis_memory_max_bytes\
+    \ > 0))\\n  and on(tenant, da_cluster, instance)\\n  redis_instance_info{maxmemory_policy=\\\
+    \"noeviction\\\", role=\\\"master\\\"}\\n)\\n\"\n  - record: tenant:redis_rejected_connections:increase5m\n\
+    \    expr: \"sum by(tenant, da_cluster) (\\n  increase(redis_rejected_connections_total[5m])\\\
+    n  and redis_rejected_connections_total offset 5m\\n)\\n\"\n  - record: tenant:redis_oom_errors:increase5m\n\
+    \    expr: \"sum by(tenant, da_cluster) (\\n  (\\n    increase(redis_errors_total{err=\\\
+    \"OOM\\\"}[5m])\\n    and redis_errors_total{err=\\\"OOM\\\"} offset 5m\\n  )\\\
+    n  or\\n  (\\n    (\\n      redis_errors_total{err=\\\"OOM\\\"}\\n      unless\
+    \ on(tenant, da_cluster, instance)\\n      redis_errors_total{err=\\\"OOM\\\"\
+    } offset 5m\\n    )\\n    and on(tenant, da_cluster, instance) (redis_up offset\
+    \ 5m == 1)\\n  )\\n)\\n\"\n- name: redis-threshold-normalization\n  interval:\
+    \ 15s\n  rules:\n  - record: tenant:alert_threshold:redis_memory_used_bytes\n\
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"memory_used_bytes\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:redis_memory_used_bytes_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"memory_used_bytes\"\
@@ -201,18 +214,99 @@ data:
     \ Redis replication lag critical on {{ $labels.tenant }}\n      summary_zh: '{{\
     \ $labels.tenant }} 的 Redis 複製延遲嚴重'\n      tier: '{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}'\n  - alert: RedisLowHitRatio\n    expr: 'tenant:redis_keyspace_hit_ratio:avg\
-    \ < 0.9\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 10m\n    labels:\n      maintenance: mute\n     \
-    \ severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Hit ratio: {{ $value | printf \"%.2f\" }} — check cache strategy'\n\
-    \      description_zh: '命中率: {{ $value | printf \"%.2f\" }} — 請檢查快取策略'\n     \
-    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ end }}{{ end }}'\n  - alert: RedisConnectionSaturation\n    expr: 'tenant:redis_connection_usage:ratio\
+    \ > 0.9\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    } == 1)\n\n      '\n    for: 5m\n    labels:\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ '{{ $value | humanizePercentage }} of maxclients in use on the fullest instance'\n\
+    \      description_zh: 最滿的實例已用 maxclients 的 {{ $value | humanizePercentage }}\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Redis connections near maxclients — new connections are\
+    \ refused at the limit; find the leaking client or raise maxclients'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: Redis 連線數接近 maxclients — 到上限後新連線會被拒絕；請找出洩漏連線的客戶端或調高 maxclients'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Redis connections near maxclients on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的 Redis 連線數接近 maxclients'\n      tier: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RedisMemoryNearMaxmemory\n\
+    \    expr: 'tenant:redis_memory_usage_noeviction:ratio > 0.9\n\n      unless on(tenant)\n\
+    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
+    \ 5m\n    labels:\n      maintenance: mute\n      severity: warning\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: '{{ $value | humanizePercentage\
+    \ }} of maxmemory in use on the fullest noeviction master'\n      description_zh:\
+    \ 最滿的 noeviction master 已用 maxmemory 的 {{ $value | humanizePercentage }}\n   \
+    \   owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: low cache hit ratio — cache strategy review'\n      platform_summary_zh:\
+    \ }}: Redis memory near maxmemory under noeviction — writes are refused at the\
+    \ limit; free memory or raise maxmemory'\n      platform_summary_zh: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ Redis 記憶體接近 maxmemory（noeviction）— 到上限後寫入會被拒絕；請釋放記憶體或調高 maxmemory'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Redis memory near maxmemory (noeviction) on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的 Redis 記憶體接近 maxmemory（noeviction）'\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RedisRejectedConnections\n\
+    \    expr: 'tenant:redis_rejected_connections:increase5m > 0\n\n      unless on(tenant)\n\
+    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    labels:\n\
+    \      maintenance: mute\n      severity: critical\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: Connections were refused at maxclients\
+    \ in the last 5 minutes\n      description_zh: 過去 5 分鐘內有連線在 maxclients 被拒絕\n \
+    \     owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Redis refused connections at maxclients — clients are\
+    \ failing to connect; find the leaking client or raise maxclients'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: Redis 在 maxclients 拒絕了連線 — 客戶端連不上；請找出洩漏連線的客戶端或調高 maxclients'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Redis refusing connections on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的 Redis 正在拒絕連線'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: RedisOOMRejectingWrites\n    expr: 'tenant:redis_oom_errors:increase5m\
+    \ > 0\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    } == 1)\n\n      '\n    labels:\n      maintenance: mute\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Commands\
+    \ were refused with OOM in the last 5 minutes\n      description_zh: 過去 5 分鐘內有指令被以\
+    \ OOM 拒絕\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Redis answered OOM to writes — maxmemory is full and nothing\
+    \ could be evicted; free memory, raise maxmemory or change the eviction policy'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Redis 對寫入回 OOM — maxmemory 已滿且沒有可驅逐的 key；請釋放記憶體、調高 maxmemory\
+    \ 或改 eviction policy'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Redis refusing writes at maxmemory on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 Redis 在 maxmemory 拒絕寫入'\n    \
+    \  tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RedisLowHitRatio\n\
+    \    expr: 'tenant:redis_keyspace_hit_ratio:avg < 0.9\n\n      unless on(tenant)\n\
+    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
+    \ 10m\n    labels:\n      maintenance: mute\n      severity: warning\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'Hit ratio: {{\
+    \ $value | printf \"%.2f\" }} — check cache strategy'\n      description_zh: '命中率:\
+    \ {{ $value | printf \"%.2f\" }} — 請檢查快取策略'\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ low cache hit ratio — cache strategy review'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}: 快取命中率過低 — 請檢查快取策略'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\

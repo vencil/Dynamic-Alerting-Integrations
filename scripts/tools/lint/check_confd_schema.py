@@ -67,7 +67,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -76,6 +75,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import (  # noqa: E402  (#2164, #2509, #3764)
     find_misread_scalars, find_nondecimal_numbers, find_yaml11_bool_words)
@@ -724,7 +724,7 @@ def validate_dir(config_dir: str, schema: dict, validator,
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Validate conf.d tenant YAML against tenant-config.schema.json (#880)")
     parser.add_argument("--config-dir", required=True, action="append", metavar="DIR",
                         help="conf.d directory to scan (recurses into examples/). "

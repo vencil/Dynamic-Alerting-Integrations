@@ -23,12 +23,12 @@ parent: architecture-and-design.en.md
 |-----------|----------------|-----------------|-------------|
 | MariaDB/MySQL | `prometheus-rules-mariadb` | 11 | 18 |
 | PostgreSQL | `prometheus-rules-postgresql` | 8 | 8 |
-| Redis | `prometheus-rules-redis` | 12 | 10 |
+| Redis | `prometheus-rules-redis` | 16 | 14 |
 | MongoDB | `prometheus-rules-mongodb` | 10 | 11 |
 | Elasticsearch | `prometheus-rules-elasticsearch` | 14 | 12 |
 | Oracle | `prometheus-rules-oracle` | 15 | 13 |
 | DB2 | `prometheus-rules-db2` | 17 | 13 |
-| ClickHouse | `prometheus-rules-clickhouse` | 10 | 7 |
+| ClickHouse | `prometheus-rules-clickhouse` | 12 | 9 |
 | Kafka | `prometheus-rules-kafka` | 8 | 6 |
 | RabbitMQ | `prometheus-rules-rabbitmq` | 16 | 12 |
 | JVM | `prometheus-rules-jvm` | 9 | 7 |
@@ -37,7 +37,7 @@ parent: architecture-and-design.en.md
 | Exporter Liveness | `prometheus-rules-liveness` | 0 | 6 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform | `prometheus-rules-platform` | 1 | 68 |
-| **Total** | | **176** | **219** (= **395** rules) |
+| **Total** | | **182** | **225** (= **407** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### Team split (illustrative — **not** an ownership declaration)

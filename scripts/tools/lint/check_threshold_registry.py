@@ -58,7 +58,6 @@ Exit codes (_lib_exitcodes): 0 clean / 1 violation (--ci) / 2 caller error
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 
@@ -75,6 +74,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import i18n_text  # noqa: E402
 from _lib_io import safe_label  # noqa: E402
 from _lib_parse_tree import ParseTreeError as _ParseTreeError  # noqa: E402
@@ -314,7 +314,7 @@ def run_check(
 
 def main(argv: list[str] | None = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "threshold registry gate：schema 驗證 + 自身一致性 + 生成面（含 "
             "RULE_PACKS 生成模組）新鮮度 + header 手寫 prose key membership"

@@ -40,7 +40,6 @@ missing or not in the shape this program reads).
 """
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import os
@@ -363,7 +362,8 @@ def fix_image_mirror(repo: Path, dry_run: bool) -> None:
 
 @exit_on_output_write_error
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    parser = ToolArgumentParser(
         description="Write the follow-on edits a Renovate third-party image PR cannot (#3799)")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the edits read from files already on disk; run no go/make "

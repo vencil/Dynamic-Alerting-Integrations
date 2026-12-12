@@ -51,13 +51,13 @@ Exit codes (scripts/tools/_lib_exitcodes.py): 0 clean / 1 finding /
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import i18n_text  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -208,7 +208,7 @@ def scan(root: Path, current: tuple[int, int, int]) -> list[dict]:
 
 
 def main() -> "int | Report":
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "檢查「已發布的映像還是舊行為」這類註記：標記版號舊於 da-tools VERSION、"
             "標記格式錯誤、或用了這類句型卻沒有標記時失敗",

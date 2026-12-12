@@ -39,6 +39,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276: stdlib only)
 from _lib_consumer_read import absolute_reader_binaries  # noqa: E402  (#3424: stdlib only)
 
@@ -104,7 +105,7 @@ class PreflightReport:
         print()
 
 
-def run(cmd: List[str], capture: bool = True, timeout: int = 120,
+def run(cmd: List[str], timeout: int = 120,
         env: Optional[dict] = None) -> subprocess.CompletedProcess:
     """Run a command with sensible defaults.
 
@@ -117,7 +118,7 @@ def run(cmd: List[str], capture: bool = True, timeout: int = 120,
     try:
         return subprocess.run(
             cmd,
-            capture_output=capture,
+            capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -1664,7 +1665,7 @@ def main() -> int:
     # emoji-print might happen. Idempotent + defensive (try/except inside
     # the helper); see _lib_compat.py docstring for rationale.
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="PR Preflight Check — branch 收尾前的自動化檢查",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""

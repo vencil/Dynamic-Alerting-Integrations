@@ -28,7 +28,8 @@ every other copy is GENERATED from it:
              .github/custom-rule-policy.yaml — the one line that carries
              `# forecast lookback` (#4099: that file is the lint's built-in
              policy, and the docs include it, so it is the only copy)
-  - Recipes: the `status:` line and each param's `required:` / `enum:` /
+  - Recipes: the `status:` and `instances:` lines (the recipe's instance
+             semantics, #4276) and each param's `required:` / `enum:` /
              `default:` in rule-packs/recipes/*.yaml, whose params must be
              exactly the recipe's (the rest is hand-written and kept)
 
@@ -67,6 +68,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #3981: sync_schema's reader and writer of generated targets — the output
 # entries from `_lib_output`, which does not load `_lib_constants` (a target).
 from sync_schema import (  # noqa: E402
@@ -475,6 +477,28 @@ def _set_token(line, token_re, rendered, after_re):
     return line[:m.end()] + rendered + ", " + line[m.end():]
 
 
+_INSTANCES_LINE = re.compile(r"^instances:.*$", re.M)
+
+
+def _set_instances_line(text, recipe, rel):
+    """*text* with its top-level ``instances:`` line (#4276) rendered from the
+    recipe's ``instances`` — a bare semantic when the recipe has one mode, a
+    flow mapping keyed by mode otherwise — placed right after ``status:``."""
+    inst = recipe.get("instances")
+    if not isinstance(inst, dict) or "default" not in inst:
+        raise ContractError(f"{CONTRACT_REL}: recipe {recipe.get('name')!r} has no instances.default")
+    value = inst["default"] if len(inst) == 1 else _yaml_flow(inst)
+    line = (f"instances: {value}   # per_instance_any: fires when ANY instance crosses; "
+            f"tenant_total: the tenant's aggregate is compared (#4276; SSOT = {CONTRACT_REL})")
+    found = _INSTANCES_LINE.findall(text)
+    if len(found) > 1:
+        raise ContractError(f"{rel}: expected at most one top-level instances: line")
+    if found:
+        return _INSTANCES_LINE.sub(lambda _m: line, text, count=1)
+    m = _STATUS_LINE.search(text)
+    return text[:m.end()] + "\n" + line + text[m.end():]
+
+
 def render_recipe_yaml(text, c, rel):
     name = Path(rel).stem
     recipe = next((r for r in c["recipes"] if r["name"] == name), None)
@@ -485,6 +509,7 @@ def render_recipe_yaml(text, c, rel):
     if len(_STATUS_LINE.findall(text)) != 1:
         raise ContractError(f"{rel}: expected exactly one top-level status: line")
     text = _STATUS_LINE.sub(lambda _m: status, text, count=1)
+    text = _set_instances_line(text, recipe, rel)
     required = set(c["base_required"]) | set(recipe["required"])
     seen = []
     out, in_params = [], False
@@ -558,7 +583,7 @@ def run(root, update):
 
 def main(argv=None):
     """CLI entry point: generate (--update) or check (--check) the copies."""
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = ToolArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=None,
                         help="repository root (default: the repository this script is in)")

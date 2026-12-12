@@ -70,7 +70,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -79,6 +78,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     DiffScanError,
@@ -184,7 +184,7 @@ def _diff_changed_bats(repo: Path, base: str) -> list[Path]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=(
             "Enforce ASCII-only + CRLF + no-BOM for .bat files under "
             "scripts/ops/ (pitfall #45 + pitfall row #2). "

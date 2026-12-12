@@ -19,7 +19,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from unittest import mock
 
 import pytest
 from _go_build import go_build_argv  # #3425: 建置旗標的單一來源，與出貨同形
@@ -37,7 +36,6 @@ import deprecate_rule  # noqa: E402
 import diagnose  # noqa: E402
 import patch_config as pc  # noqa: E402
 import policy_engine as pe  # noqa: E402
-from _patch_config_fake import FakeCluster  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 from _go_refusal import refuses  # noqa: E402  (#3206)
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)
@@ -753,40 +751,37 @@ def test_da_assembler_refuses_state_filters(tmp_path, caplog, extra):
 # `010:` / `8:` / `yes:` came back renamed and the write was refused (#2216,
 # fail-closed — a numeric tenant could not be patched at all), and two keys
 # the exporter reads as two tenants but PyYAML as one value (`8` and `010`)
-# were folded into one, the other tenant overwritten (#2237). Keys are now
-# read as source text, and since #3206 the carrier's new text is da-guard
-# edit's (only the patched node changes); the other tenant's block is still
-# compared as the exporter reads it. The patched value `3` is canonical
-# decimal, so it is written as a number.
+# were folded into one, the other tenant overwritten (#2237). Keys are read
+# as source text, and since #3206 the file's new text is da-guard write's
+# (only the patched node changes). Since #4477 patch-config edits a local
+# conf.d: the tenants live in `t.yaml` beside `_defaults.yaml`. The patched
+# value `3` is canonical decimal, so it is written as a number.
 
 _PC_BLOCK = "    connections: '1'\n    mem: '5'\n"
 _PC_DEFAULTS = "defaults:\n  connections: 100\n  mem: 80\n"
 
 
-def _pc_cm(mode: str, tenants_body: str) -> dict:
-    """A ConfigMap whose one tenant carrier holds `tenants_body`: multi-file
-    (`_defaults.yaml` + `t.yaml`) or legacy (one `config.yaml`)."""
-    if mode == "legacy":
-        return {"data": {"config.yaml": _PC_DEFAULTS + "tenants:\n" + tenants_body}}
-    return {"data": {"_defaults.yaml": _PC_DEFAULTS,
-                     "t.yaml": "tenants:\n" + tenants_body}}
+def _pc_patch(tmp_path, tenants_body, tenant, defaults=_PC_DEFAULTS):
+    """The tree `_defaults.yaml` + `t.yaml` (`tenants:` + *tenants_body*),
+    *tenant*'s `connections` patched to 3 in place: the text `t.yaml` has
+    after, and the tree's root."""
+    root = _tree(tmp_path / "conf.d", {"_defaults.yaml": defaults,
+                                       "t.yaml": "tenants:\n" + tenants_body})
+    doc = pc.patch(str(root), tenant, "connections", "3", dry_run=False)
+    assert (doc["file"], doc["written"]) == ("t.yaml", True), doc
+    return (root / "t.yaml").read_text(encoding="utf-8"), root
 
 
 def _pc_tenants(text: str) -> dict:
     return exporter_reading(text)["tenants"]
 
 
-@pytest.mark.parametrize("mode", ["multi-file", "legacy"])
 @pytest.mark.parametrize("row", _MATRIX_IDS, ids=lambda r: r["source"])
-def test_patch_config_keeps_every_matrix_spelling(row, mode):
+def test_patch_config_keeps_every_matrix_spelling(row, tmp_path, da_guard_env):
     """Every spelling of the shared Go/Python table: patched under the
     exporter's id, and read back as that id after the write."""
     tid = row["exporter_key"]
-    cm = _pc_cm(mode, f"  {row['source']}:\n" + _PC_BLOCK)
-    patch = pc.build_patch(cm, mode, tid, "connections", "3")
-    assert patch is not None
-    (key, text), = patch["data"].items()
-    assert key == ("config.yaml" if mode == "legacy" else "t.yaml")
+    text, _ = _pc_patch(tmp_path, f"  {row['source']}:\n" + _PC_BLOCK, tid)
     assert _pc_tenants(text) == {tid: {"connections": 3, "mem": "5"}}, text
 
 
@@ -798,47 +793,23 @@ _PC_COLLISIONS = [("8", "010"), ("true", "yes"), ("1", "true"),
 @pytest.mark.parametrize("patch_first", [True, False],
                          ids=["patch-first", "patch-second"])
 @pytest.mark.parametrize("pair", _PC_COLLISIONS, ids="/".join)
-def test_patch_config_leaves_the_colliding_tenant_alone(pair, patch_first):
-    """#2237: `8:` and `010:` in one legacy `config.yaml`. Before: the write
-    folded them and `8` got `010`'s block (the post-write check then rolled
-    it back, rc 1). Now only the named tenant changes."""
+def test_patch_config_leaves_the_colliding_tenant_alone(pair, patch_first, tmp_path,
+                                                        da_guard_env):
+    """#2237: `8:` and `010:` in one file. Before: the write folded them and
+    `8` got `010`'s block. Now only the named tenant changes."""
     a, b = pair
-    cm = _pc_cm("legacy", f"  {a}:\n    connections: '2'\n    mem: '50'\n"
-                          f"  {b}:\n" + _PC_BLOCK)
+    body = (f"  {a}:\n    connections: '2'\n    mem: '50'\n"
+            f"  {b}:\n" + _PC_BLOCK)
     target, other = (a, b) if patch_first else (b, a)
-    before = _pc_tenants(cm["data"]["config.yaml"])
-    patch = pc.build_patch(cm, "legacy", target, "connections", "3")
-    after = _pc_tenants(patch["data"]["config.yaml"])
+    before = _pc_tenants("tenants:\n" + body)
+    text, _ = _pc_patch(tmp_path, body, target)
+    after = _pc_tenants(text)
     assert set(after) == {a, b}, after
     assert after[other] == before[other], after
     assert after[target] == {**before[target], "connections": 3}, after
 
 
-def test_patch_config_keeps_a_profile_outside_tenants_typed():
-    """Only `tenants.<id>._profile` is read as text. The loader's opt-in
-    matches the key name at every depth: `defaults: {_profile: 010}` came
-    back `'010'`, and the exporter, which decodes `defaults:` as a float64
-    map, then refused the whole config (review of eecc80f1). The tenant's
-    own `_profile: 010` in the same file still stays text."""
-    text = (_PC_DEFAULTS + "  _profile: 010\n"
-            "tenants:\n  acme:\n    _profile: 010\n    connections: '1'\n")
-    cm = _pc_cm("legacy", "")
-    cm["data"]["config.yaml"] = text
-    patch = pc.build_patch(cm, "legacy", "acme", "connections", "3")
-    written = patch["data"]["config.yaml"]
-    got = exporter_reading(written)
-    assert got["defaults"] == {"connections": 100, "mem": 80, "_profile": 8}, written
-    assert all(isinstance(v, (int, float)) for v in got["defaults"].values()), written
-    # #2220: the tenant's `_profile: 010` is now written back plain, as it
-    # was read (the write used to quote it), so this reads it the way the
-    # exporter does — the scalar's text — instead of with PyYAML's typing,
-    # which says 8 for the plain spelling. Same invariant: the reference is
-    # still "010" while the `defaults:` one above stays a number.
-    tenants = exporter_reading(written, text_scalars=("_profile",))["tenants"]
-    assert tenants == {"acme": {"_profile": "010", "connections": 3}}, written
-
-
-def test_patch_config_keeps_a_profile_reference_bound(tmp_path, da_guard):
+def test_patch_config_keeps_a_profile_reference_bound(tmp_path, da_guard, da_guard_env):
     """`_profile: 010` names profile `010:`. With only the KEY read as text
     the rewrite still wrote `_profile: 8` — the binding silently broken at
     rc 0 (#2237 step 0). Same shape as the deprecate_rule test above,
@@ -848,58 +819,11 @@ def test_patch_config_keeps_a_profile_reference_bound(tmp_path, da_guard):
     readers' own agreement with that value: test_profile_ref_as_text.py.)"""
     defaults = ("defaults:\n  connections: 100\n  container_cpu: 80\n"
                 'profiles:\n  010:\n    container_cpu: "55"\n')
-    cm = {"data": {"_defaults.yaml": defaults,
-                   "t.yaml": ("tenants:\n  acme:\n    _profile: 010\n"
-                              "    connections: '1'\n")}}
-    patch = pc.build_patch(cm, "multi-file", "acme", "connections", "3")
-    written = patch["data"]["t.yaml"]
-    d = _tree(tmp_path, {"_defaults.yaml": defaults, "t.yaml": written})
-    assert _as_text_profiles(d / "t.yaml")["tenants"] == {
-        "acme": {"_profile": "010", "connections": 3}}, written
-    assert _served(d, da_guard)["acme"]["container_cpu"] == 55.0
-
-
-def _render_as_text(data, pod=None):
-    """`_patch_config_fake.render_thresholds`, keyed by source text as the
-    real exporter is (that toy reads with PyYAML typing, which would fold
-    `8` and `010` into one tenant's series)."""
-    lines = []
-    for key in sorted(data):
-        if key.startswith("_") or not data[key]:
-            continue
-        doc = exporter_reading(data[key], rel=key) or {}
-        for tenant, block in sorted((doc.get("tenants") or {}).items()):
-            for metric, value in sorted((block or {}).items()):
-                if not metric.startswith("_"):
-                    lines.append(f'user_threshold{{metric="{metric}",'
-                                 f'tenant="{tenant}"}} {value}')
-    return "\n".join(lines) + "\n"
-
-
-def test_patch_config_apply_sends_one_patch_for_the_colliding_pair(capsys):
-    """The #2237 fixture through `main()`'s apply path. Before: rc 1 and two
-    patches (the write, then the rollback the post-write check forced)."""
-    data = {"config.yaml": _PC_DEFAULTS + (
-        "tenants:\n  8:\n    connections: '2'\n    mem: '50'\n"
-        "  010:\n" + _PC_BLOCK)}
-    cluster = FakeCluster(data, render=_render_as_text, mode="single-file")
-    argv = ["patch_config.py", "010", "connections", "3",
-            "--poll-interval", "0.001", "--reload-timeout", "0.05"]
-    try:
-        with mock.patch("patch_config.run_cmd", side_effect=cluster), \
-                mock.patch("sys.argv", argv):
-            try:
-                pc.main()
-                code = 0
-            except SystemExit as exc:
-                code = exc.code
-    finally:
-        pc.SIGNALS.reset()  # apply keeps its signal handlers otherwise
-    assert code == 0, capsys.readouterr()
-    assert len(cluster.patches) == 1, cluster.patches
-    assert _pc_tenants(cluster.data["config.yaml"]) == {
-        "8": {"connections": "2", "mem": "50"},
-        "010": {"connections": 3, "mem": "5"}}
+    text, root = _pc_patch(tmp_path, "  acme:\n    _profile: 010\n    connections: '1'\n",
+                           "acme", defaults=defaults)
+    assert _as_text_profiles(root / "t.yaml")["tenants"] == {
+        "acme": {"_profile": "010", "connections": 3}}, text
+    assert _served(root, da_guard)["acme"]["container_cpu"] == 55.0
 
 
 # ── #2216: the remaining tenant-id readers ────────────────────────────

@@ -206,6 +206,10 @@ jobs:
       # Shared fail-loud summarizer → emits frag-<name>.txt for the report job.
       # Same script as the scan-thirdparty job (one implementation, not two).
       - name: Summarize findings
+        env:
+          # Same expression as the Trivy step's `trivyignores:` (equality pinned
+          # by the drift guard), so the report names what was waived.
+          TRIVY_WAIVER_REGISTER: ${{ matrix.name == 'recipe-preview' && 'components/recipe-preview/.trivyignore.yaml' || matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
         run: bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}'
 
       # Artifact prefixed `sb-` so the report buckets self-built apart from
@@ -242,9 +246,9 @@ jobs:
           - name: victoria-logs # helm/victorialogs/values.yaml
             ref: "victoriametrics/victoria-logs:v1.55.0@sha256:7bec543b83cbff641e4b568c6f28d8e9cd779e4eab3add9f8806c32af23ea1e1"
           - name: vmauth # helm/victorialogs/values.yaml auth.image (#1295)
-            ref: "victoriametrics/vmauth:v1.157.0@sha256:f2691155bd12c39153ec26439e5d1b145f3bedc326d6b4c72965b06220f1c092"
+            ref: "victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661"
           - name: chargeback-python # helm/chargeback-aggregator/values.yaml
-            ref: "gcr.io/distroless/python3-debian13:nonroot@sha256:72de1dda9d4c52c370e2ef2d93c28e3e1a8193c92058b7dfa42bace38a83d114"
+            ref: "gcr.io/distroless/python3-debian13:nonroot@sha256:a776eb5b6be753e3b29c1c45ddb7c4f1c1f813c35089f9598686d2b3b2e984ec"
           - name: envoy # helm/federation-gateway/values.yaml
             ref: "envoyproxy/envoy:distroless-v1.38.0@sha256:a7a56545102f7a682e0cafea2c9b8448af1b09ebb710eab688dfb931e3ec7ff6"
           - name: oauth2-proxy # helm/tenant-api values.yaml
@@ -255,7 +259,7 @@ jobs:
           - name: prom-label-proxy # helm/federation-proxy/values.yaml
             ref: "prometheuscommunity/prom-label-proxy:v0.16.2@sha256:5709cd2e1add82a57bc613fe34f0f6864fdba84d77c13f87e2508fc0eaf71888"
           - name: mariadb # helm/mariadb-instance/values.yaml
-            ref: "mariadb:11.8.10@sha256:73c35e8483b56390cc98f8d6d9840244bd03c929aea7109490641b9389a18088"
+            ref: "mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24"
           - name: mysqld-exporter # helm/mariadb-instance/values.yaml
             ref: "prom/mysqld-exporter:v0.21.0@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318"
           - name: grafana # k8s/03-monitoring/deployment-grafana.yaml
@@ -296,7 +300,9 @@ jobs:
             # inventory", never as clean.
             no_inventory: true
           - name: alpine-git # helm/tenant-api/templates/deployment.yaml (git-clone / git-gc-off init containers, hardcoded in the template)
-            ref: "alpine/git:v2.54.1@sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7"
+            ref: "alpine/git:v2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec"
+          - name: alpine-kubectl # helm/threshold-exporter/values.yaml (shardOwner init container)
+            ref: "alpine/kubectl:1.37.3@sha256:b35b0e25edaaa9ca3c2d2bd08a19a26983d82dfb82ab9e287f3c9610d0b5eb3d"
           # try-local demo stack ONLY (#1337 ①) — README points prospective customers
           # at it and try-local-smoke runs it nightly, but nothing under helm/ or k8s/
           # pulls these two, so the extractor cannot see them. The compose file keeps
@@ -335,10 +341,19 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: 0
+          # ONE register in this bucket (#1243): mariadb's bundled gosu, whose Go
+          # stdlib findings no mariadb tag clears and whose vulnerable code is
+          # not in the binary (evidence beside the register). Scoped by
+          # `paths:` to usr/local/bin/gosu, so the image's base-OS findings
+          # still report. Empty → no-op for every other third-party image.
+          trivyignores: ${{ matrix.name == 'mariadb' && '.github/trivy-waivers/mariadb/.trivyignore.yaml' || '' }}
 
       - name: Summarize findings
         env:
           TRIVY_ALLOW_NO_INVENTORY: ${{ matrix.no_inventory && 'true' || '' }}
+          # The same expression as the Trivy step's `trivyignores:` (equality
+          # pinned by the drift guard), so the report names what was waived.
+          TRIVY_WAIVER_REGISTER: ${{ matrix.name == 'mariadb' && '.github/trivy-waivers/mariadb/.trivyignore.yaml' || '' }}
         run: bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}'
 
       - name: Upload fragment
@@ -424,7 +439,7 @@ jobs:
           - name: delivered-kubectl # GITLAB_KUBECTL_IMAGE (init_project.py)
             ref: "alpine/kubectl:1.37.3"
           - name: delivered-helm # GITLAB_HELM_IMAGE (init_project.py)
-            ref: "alpine/helm:4.3.2"
+            ref: "alpine/helm:4.3.3"
           # ⛔ The PUBLISHED tool image, and the only delivered ref that reaches
           # 100% of generated projects — measured across all 6 `--ci` x
           # `--deploy` combinations, while no single project carries more than
@@ -647,8 +662,8 @@ jobs:
           bash scripts/ops/file_cve_report.sh frags-tp \
             nightly-cve-thirdparty \
             "🛡️ Nightly image scan — third-party upstream image CVEs on main" \
-            18 "third-party upstream image" \
-            "triage each image before assuming it is unfixable — #1243 cleared findings this way. Four levers, in the order worth checking: (1) a DIGEST-only refresh, for images whose version tag is mutable and gets re-pushed from a fresh base (alpine/git rebuilds every Sunday); (2) a patch tag published AFTER Renovate's last weekly run — Renovate runs Mondays at 06:17 UTC, so anything released later that day waits nearly a full week (grafana 12.4.6 was built 8 hours after that run); (3) the same release published to a registry we do not pin (prom-label-proxy v0.14.0 shipped to Docker Hub, never to quay); (4) replacing a release-dormant image with a maintained equivalent (configmap-reload, last released 2025-04-09, -> prometheus-config-reloader). What is usually NOT the lever: a gated major on the Renovate Dashboard (#929) — verify it actually carries the fix first. What is left after those four splits three ways, and the split matters for the next triage: (a) FIXED ON MAIN, UNRELEASED — the project already bumped the dependency but has cut no release (mysqld-exporter, alertmanager); (b) NO FIX EXISTS ANYWHERE YET — the upstream dependency's own fix is newer than every release of the image, so no version of it can carry the fix (grafana's kin-openapi CRITICAL); (c) A MAJOR WOULD NOT HELP EITHER — the finding comes from a component the next major ships identically (mariadb's gosu findings: a pre-compiled gosu binary that 12.x pins to the same version, and whose upstream rebuilds only for CVEs it judges reachable in gosu — and helm/mariadb-instance runs as non-root (runAsUser 999), the image entrypoint calls gosu only as root, and our probes run the mariadb client rather than the image's healthcheck.sh (which can call gosu), so that binary never executes in our deployment; mariadb's other findings are base-image packages and follow levers 1 and 2). Only (a) is a waiting game." || rc=1
+            19 "third-party upstream image" \
+            "triage each image before assuming it is unfixable — #1243 cleared findings this way. Four levers, in the order worth checking: (1) a DIGEST-only refresh, for images whose version tag is mutable and gets re-pushed from a fresh base (alpine/git rebuilds every Sunday); (2) a patch tag published AFTER Renovate's last weekly run — Renovate runs Mondays at 06:17 UTC, so anything released later that day waits nearly a full week (grafana 12.4.6 was built 8 hours after that run); (3) the same release published to a registry we do not pin (prom-label-proxy v0.14.0 shipped to Docker Hub, never to quay); (4) replacing a release-dormant image with a maintained equivalent (configmap-reload, last released 2025-04-09, -> prometheus-config-reloader). What is usually NOT the lever: a gated major on the Renovate Dashboard (#929) — verify it actually carries the fix first. What is left after those four splits three ways, and the split matters for the next triage: (a) FIXED ON MAIN, UNRELEASED — the project already bumped the dependency but has cut no release (mysqld-exporter, alertmanager); (b) NO FIX EXISTS ANYWHERE YET — the upstream dependency's own fix is newer than every release of the image, so no version of it can carry the fix (grafana's kin-openapi CRITICAL); (c) A MAJOR WOULD NOT HELP EITHER — the finding comes from a component the next major ships identically (mariadb's gosu findings: a pre-compiled gosu binary that 12.x pins to the same version, and whose upstream rebuilds only for CVEs it judges reachable in gosu — the vulnerable stdlib code is not linked into that binary, so they are waived by .github/trivy-waivers/mariadb/.trivyignore.yaml with govulncheck evidence beside it and the report lists them as waived rather than counting them; mariadb's other findings are base-image packages and follow levers 1 and 2). Only (a) is a waiting game." || rc=1
           # Customer-delivered — its own issue BECAUSE THE LEVER IS DIFFERENT.
           # The other two buckets end in an action we can merge; this one mostly
           # does not, because the ref is already frozen in someone else's repo.

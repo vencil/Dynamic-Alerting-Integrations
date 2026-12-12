@@ -63,6 +63,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 
 # Exit codes — documented in module docstring, kept as module constants so
@@ -638,7 +639,7 @@ def main() -> "int | Report":
     # emoji-print might happen. Idempotent + defensive (try/except inside
     # the helper); see _lib_compat docstring for rationale.
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Summarize failing CI checks for a PR via gh api (#446).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""

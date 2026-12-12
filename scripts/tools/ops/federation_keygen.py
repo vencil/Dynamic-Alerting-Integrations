@@ -26,7 +26,6 @@ header,故兩邊天然一致 —— gateway 的 jwt_authn 可用 `kid` O(1) 選�
   #   輪替順序見 docs/internal/federation-key-rotation-runbook.md
 """
 
-import argparse
 import base64
 import hashlib
 import json
@@ -41,8 +40,10 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 import _lib_io  # noqa: E402
 from _lib_exitcodes import EXIT_OK, die_caller_error, json_file_text  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import exit_on_output_write_error, output_write  # noqa: E402  (#1789)
 import _lib_input  # noqa: E402  (#3445: --existing-jwks is read by the lib)
+from _lib_label import printable_stderr  # noqa: E402  (#4626)
 
 #: --existing-jwks: a JWKS, a JSON object. Read before the keypair is made
 #: (#3445: content that was not UTF-8, or a top level that is no object, was
@@ -97,7 +98,7 @@ def _generate_keypair(bits: int):
     except subprocess.TimeoutExpired:
         die_caller_error(f"error: openssl timed out generating a {bits}-bit key")
     except subprocess.CalledProcessError as exc:
-        die_caller_error(f"error: openssl failed: {exc.stderr.decode('utf-8', 'replace').strip()}")
+        die_caller_error(f"error: openssl failed: {printable_stderr(exc.stderr)}")
 
     # `openssl rsa -modulus` prints `Modulus=<HEX>` (it reads the PKCS#8
     # key on stdin fine; only `genrsa` is deprecated, not `rsa`).
@@ -157,7 +158,7 @@ def _merge_jwks(doc: dict, new_jwk: dict, *, existing_path: str) -> dict:
 @exit_on_output_write_error
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         prog="da-tools fed-key",
         description="Generate / rotate the federation JWT signing keypair (ADR-020 §Token).",
     )

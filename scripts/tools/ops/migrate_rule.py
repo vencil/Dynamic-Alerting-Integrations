@@ -56,7 +56,6 @@ import re
 import math
 import os
 import json
-import argparse
 import datetime
 import tempfile
 from pathlib import Path
@@ -73,6 +72,7 @@ from _lib_python import (  # noqa: E402
 )
 from _lib_output import OutputWriteError, check_writable_artifact  # noqa: E402  (#4250)
 from _lib_exitcodes import die_caller_error  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_label import safe_label  # noqa: E402
 from _lib_io import exit_on_yaml_file_error  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
@@ -816,7 +816,7 @@ def _refuse(lines):
 def main():
     """CLI entry point: 把一個租戶的傳統規則原樣遷移成 migrated 規則。"""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="把一個租戶的傳統 Prometheus 規則原樣遷移成 migrated 規則：每個 selector "
                     "注入租戶隔離，加 tenant／da_migrated=true label 與 owner／expiry "
                     "annotation，附到期伴隨告警（#4226）"

@@ -56,6 +56,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #3981 / #4223: the output entries from `_lib_output`, which loads neither
 # PyYAML (`--check` is an isolated pre-commit hook) nor `_lib_constants` (a
 # target this tool repairs: a broken generated block must not stop --update).
@@ -699,7 +700,7 @@ def run(root, registry, update):
 
 def main(argv=None):
     """CLI entry point: generate (--update) or check (--check) the lists."""
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = ToolArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--registry", default=None,
                         help=f"the registry (default: <root>/{REGISTRY_REL})")

@@ -60,7 +60,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from dataclasses import dataclass
@@ -75,6 +74,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DOCS_ROOT = PROJECT_ROOT / "docs"
@@ -215,7 +215,7 @@ def collect_html_files() -> list[Path]:
 def main() -> int:
     """CLI entry point: scan raw HTML docs for link-pattern violations."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Lint raw HTML files under docs/ for MkDocs-incompatible link patterns."
     )
     parser.add_argument("--ci", action="store_true", help="Exit 1 on violations")

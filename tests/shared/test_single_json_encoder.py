@@ -26,8 +26,6 @@ from __future__ import annotations
 
 import ast
 import datetime
-import importlib
-import inspect
 import json
 import math
 import pathlib
@@ -39,7 +37,9 @@ import pytest
 REPO = pathlib.Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
 sys.path.insert(0, str(TOOLS))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import _lib_exitcodes as lib  # noqa: E402
+from _json_refs import ENCODE, json_counts  # noqa: E402
 from _lib_parse_tree import Timestamp  # noqa: E402
 
 
@@ -214,8 +214,7 @@ LIB = "_lib_exitcodes.py"
 #: sys.stdout)`. Not seen: a method or a nested function returning JSON
 #: text; a conditional expression (`a if c else b`); a stream held in a name
 #: (`sink = sys.stdout`); a value passed through a call, a container or an
-#: attribute before it is printed (patch_config's `_emit`, which answers with
-#: SIGINT / SIGTERM ignored first, is one); a write entry given `-`. Each of
+#: attribute before it is printed; a write entry given `-`. Each of
 #: them still encodes with `json` itself, and each reference to its
 #: encoders is counted per file by `JSON_CALLS` below (#4206): a new one is
 #: red, aliased or passed on too (what that count does not see: its docstring).
@@ -497,75 +496,19 @@ JSON_CALLS: dict[str, int] = {
     "ops/federation_keygen.py": 1,
     "ops/generate_rule_pack_split.py": 1,
     "ops/generator_service.py": 1,
-    "ops/init_project.py": 3,
     "ops/migrate_credentials.py": 3,
     "ops/migrate_rule.py": 7,
     "ops/notification_tester.py": 4,
-    "ops/patch_config.py": 2,
     "ops/policy_opa_bridge.py": 3,
     "ops/validate_migration.py": 1,
 }
 
 
-_ENCODERS = ("dump", "dumps", "JSONEncoder", "encoder")
-
-
-def _star(node: ast.ImportFrom) -> list[ast.alias]:
-    """*node*'s names, with `*` spelled out as Python binds it: the module's
-    `__all__`, else its public names — read from the module itself, so
-    `from json import *` binds `dumps` here exactly when it does at run time."""
-    if [a.name for a in node.names] != ["*"]:
-        return node.names
-    mod = importlib.import_module(node.module)
-    public = getattr(mod, "__all__", None)
-    if public is None:  # json.encoder: its functions and classes, not `re` or constants
-        public = [n for n, v in vars(mod).items() if not n.startswith("_")
-                  and callable(v) and not inspect.ismodule(v)]
-    return [ast.alias(name=n) for n in public]
-
-
 def json_call_counts(root: pathlib.Path = TOOLS) -> dict[str, int]:
-    """References to json's encoders per file under *root* (not `LIB`).
-
-    A reference, not a call: `json.dumps(x)`, `q = json.dumps`,
-    `map(json.dumps, ...)` and `class E(json.JSONEncoder)` count one each,
-    as does each use of a name imported from json for them (`_ENCODERS`) or
-    from `json.encoder`, and each use of the json module that is not one of
-    its other attributes (`getattr(json, ...)`, the module passed on). Not
-    seen: json reached without importing it by name (`importlib`,
-    `__import__`, `sys.modules`)."""
-    counts: dict[str, int] = {}
-    for path in sorted(root.rglob("*.py")):
-        rel = path.relative_to(root).as_posix()
-        if rel == LIB:
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        mods, names = set(), set()
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Import):
-                for a in n.names:
-                    if a.name == "json" or (a.name.startswith("json.") and not a.asname):
-                        mods.add(a.asname or "json")
-                    elif a.name.startswith("json.encoder"):
-                        names.add(a.asname)
-            elif isinstance(n, ast.ImportFrom) and n.module == "json":
-                names.update(a.asname or a.name for a in _star(n) if a.name in _ENCODERS)
-            elif isinstance(n, ast.ImportFrom) and (n.module or "").startswith("json.encoder"):
-                names.update(a.asname or a.name for a in _star(n))
-        parent = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
-        k = 0
-        for n in ast.walk(tree):
-            if not isinstance(n, ast.Name) or not isinstance(n.ctx, ast.Load):
-                continue
-            if n.id in names:
-                k += 1
-            elif n.id in mods:
-                up = parent.get(n)
-                if not (isinstance(up, ast.Attribute) and up.value is n) or up.attr in _ENCODERS:
-                    k += 1
-        if k:
-            counts[rel] = k
-    return counts
+    """References to json's encoders per file under *root* (not `LIB`): the
+    one counter both ledgers share (`_json_refs`, #4695), which says what a
+    reference is and what it does not see."""
+    return json_counts(root, ENCODE, skip=LIB)
 
 
 def test_no_file_calls_json_dumps_more_than_the_ledger_says():

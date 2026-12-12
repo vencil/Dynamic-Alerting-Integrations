@@ -906,9 +906,10 @@ ROWS: list[Row] = [
     # every path it writes hangs off `<--config-dir>/../.da-history`, so the
     # flag it must name is the input one. The FOURTH sink — `_save_history`'s
     # `history.json` write — has no row: every shape that makes history.json
-    # unwritable also makes it unreadable, and the deliberately unguarded READ
-    # at `_load_history` dies first (measured: rc=1 traceback at that line).
-    # It is wrapped; the static pin is the only evidence for it.
+    # unwritable also makes it unreadable, and the READ at `_load_history`
+    # refuses first (#4694: rc 2 naming --config-dir and history.json; before,
+    # an rc=1 traceback). The write is wrapped; the static pin is the only
+    # evidence for it.
     # #3982 (owner 2026-11-18): artifact — `history.json` is read back on
     # every run and the `snap-N/` copies by `show` / `diff`; both through
     # `write_repo_artifact(mode=0o600)`, the directories through `ensure_dir`.
@@ -2217,7 +2218,9 @@ SPAWNS: dict[Key, tuple[str, ...]] = {
     ("ops/generate_alertmanager_routes.py", "--secret-mounts-out"): ("da-crdecode", "da-guard", "da-read"),
     ("ops/generate_alertmanager_routes.py", "-o/--output"): ("da-crdecode", "da-guard", "da-read"),
     ("ops/generate_rule_pack_split.py", "--output-dir"): ("da-read",),
-    ("ops/init_project.py", "-o/--output-dir"): ("da-guard",),
+    # #4477: `--deploy kustomize` splits the conf.d it just wrote (handed
+    # da-guard by path) into a scratch dir; init writes `rendered/` itself.
+    ("ops/init_project.py", "-o/--output-dir"): ("da-guard", "da-guard [given the output path]"),
     ("ops/migrate_credentials.py", "--manifests-out"): ("da-guard",),
     ("ops/migrate_rule.py", "-o/--output-dir"): ("da-crdecode", "da-guard", "da-read"),
     ("ops/migrate_to_operator.py", "--output-dir"): ("da-crdecode", "da-guard", "da-read"),

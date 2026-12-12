@@ -54,7 +54,6 @@ Exit codes:
 
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
 from typing import Dict, List
@@ -68,6 +67,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import check_portal_asset_shipping as _shipping  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -260,7 +260,7 @@ def run_check() -> tuple[List[Dict], Dict]:
 
 def main() -> "int | Report":
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description="Portal dist bundle size budget")
+    parser = ToolArgumentParser(description="Portal dist bundle size budget")
     parser.add_argument("--ci", action="store_true", help="exit 1 on violation")
     parser.add_argument("--json", action="store_true", help="JSON output")
     args = parser.parse_args()

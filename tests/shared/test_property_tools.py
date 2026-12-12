@@ -687,6 +687,75 @@ _C0_DEL_C1 = (frozenset(chr(c) for c in range(0x00, 0x20))
               | frozenset(chr(c) for c in range(0x7f, 0xa0)))
 
 
+class TestPeerTextProperties:
+    """`peer_text` — #4626's one cut for what a peer says about itself: one
+    line, no control character, at most ERROR_TEXT_MAX characters (plus the
+    `…` that marks a cut), and otherwise the peer's text as it came."""
+
+    @given(st.text(max_size=600))
+    @PILOT_SETTINGS
+    def test_one_bounded_line_without_controls(self, s):
+        import _lib_label
+        out = _lib_label.peer_text(s)
+        assert not any(c in out for c in _C0_DEL_C1), out
+        assert len(out) <= _lib_label.ERROR_TEXT_MAX + 1
+
+    @given(st.text(max_size=600))
+    @PILOT_SETTINGS
+    def test_it_is_the_cleaned_text_or_its_marked_head(self, s):
+        import _lib_label
+        out, whole = _lib_label.peer_text(s), lio.safe_label(s.strip())
+        assert out == whole or (out.endswith("…") and whole.startswith(out[:-1])
+                                and len(out) == _lib_label.ERROR_TEXT_MAX + 1)
+
+
+class TestPrintableStderrProperties:
+    """`printable_stderr` — #4626's one cut for a child's text kept in lines:
+    no control character but the line break and the tab, at most `limit`
+    characters of the child's (behind a marker line naming what was cut), and
+    the tail kept."""
+
+    @given(st.text(max_size=600), st.integers(min_value=1, max_value=300))
+    @PILOT_SETTINGS
+    def test_bounded_lines_without_controls(self, s, limit):
+        import _lib_label
+        out = _lib_label.printable_stderr(s, limit)
+        assert not any(c in out for c in _C0_DEL_C1 if c not in "\n\t"), out
+        head, sep, tail = out.partition("\n")
+        if head.startswith("… (") and head.endswith(" earlier characters not shown)"):
+            assert sep and len(tail) == limit
+        else:
+            assert len(out) <= limit
+
+    @given(st.text(max_size=600), st.integers(min_value=1, max_value=300))
+    @PILOT_SETTINGS
+    def test_it_is_the_cleaned_text_or_its_marked_tail(self, s, limit):
+        import _lib_label
+        whole = s.replace("\r\n", "\n").strip("\n").translate(
+            _lib_label.UNPRINTABLE_KEEP_LINES)
+        out = _lib_label.printable_stderr(s, limit)
+        if not whole.strip():
+            assert out == ""
+        else:
+            assert out == whole or out.endswith("\n" + whole[-limit:])
+        # UTF-8 bytes are read as the text they encode.
+        assert _lib_label.printable_stderr(s.encode("utf-8"), limit) == out
+
+    def test_the_tail_is_kept_not_the_head(self):
+        import _lib_label
+        out = _lib_label.printable_stderr("first\n" + "x" * 50 + "\nwhy it failed", 20)
+        assert out == "… (50 earlier characters not shown)\n" + ("x" * 50 + "\nwhy it failed")[-20:]
+        assert out.endswith("why it failed") and "first" not in out
+
+    def test_bytes_that_are_not_utf8_are_shown_escaped(self):
+        import _lib_label
+        assert _lib_label.printable_stderr(b"bad \xff\xfe byte") == "bad \\xff\\xfe byte"
+
+    def test_only_blanks_is_nothing(self):
+        import _lib_label
+        assert _lib_label.printable_stderr("  \n\t \n") == ""
+
+
 class TestSafeLabelProperties:
     """`safe_label` — #1538's output-layer escape for untrusted names.
 

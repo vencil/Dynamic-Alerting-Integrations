@@ -102,6 +102,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_yaml_strict import strict_safe_load, strict_safe_load_all  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 # ADR-036 §12 (#3206): values files and manifests, read Helm's / kubectl's way.
 import _lib_consumer_read  # noqa: E402
@@ -500,7 +501,7 @@ def _apply_config(path: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=__doc__.strip().splitlines()[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

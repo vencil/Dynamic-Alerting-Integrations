@@ -68,7 +68,6 @@ Usage / Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import os
 import subprocess
 import sys
@@ -80,6 +79,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
@@ -368,7 +368,7 @@ def main(argv: "list[str] | None" = None) -> int:
     # ⛔ try_utf8_stdout() 要在 argparse 之前：`--help` 裡的 CJK 在 legacy Windows
     # console（cp950/cp936）會在 argparse 印出來之前就 UnicodeEncodeError。
     try_utf8_stdout()
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description=i18n_text(
             "依 coverage 實測，列出 coverage source 內每個模組是被 in-process、"
             "subprocess、兩者、或都沒有執行到。",

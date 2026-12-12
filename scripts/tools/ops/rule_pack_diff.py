@@ -88,6 +88,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
 import _lib_input  # noqa: E402  (#4040: --from / --to are read once, here)
@@ -501,7 +502,7 @@ def compute_exit_code(report: dict, *, ci: bool) -> int:
 
 def main(argv: list[str] | None = None) -> "int | Report":
     try_utf8_stdout()
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description="Mechanical diff between two Rule Pack YAML versions.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(

@@ -210,10 +210,10 @@ class TestUnreadablePacksAreUnknownInBothTools:
         request.getfixturevalue(cause)
         import patch_config as pc
         assert pc.find_affected_alerts("mysql_connection_usage_percent") is None
-        pc.print_diff({"tenant": "t", "metric_key": "mysql_connection_usage_percent",
-                       "configmap_mode": "multi-file", "changed": True,
-                       "after": {"value": "70", "state": "custom: 70"},
-                       "affected_alerts": None})
+        pc.print_result({"tenant": "t", "metric_key": "mysql_connection_usage_percent",
+                         "file": "t.yaml", "changed": True, "status": "dry_run",
+                         "written": False, "after": {"value": "70", "state": "custom: 70"},
+                         "affected_alerts": None})
         out = capsys.readouterr().out
         assert "Affected alerts: unknown" in out
         assert "Affected alerts: none" not in out

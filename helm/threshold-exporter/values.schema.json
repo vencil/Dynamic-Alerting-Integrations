@@ -102,6 +102,60 @@
         }
       }
     },
+    "logProjectionReader": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "ADR-021 / ADR-042: the index ConfigMap and the name-bound Role that let the Vector chart's log-projection generator read this release's conf.d. Closed: a typo'd key would leave the generator without access, silently.",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "serviceAccount": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$",
+          "description": "The generator's ServiceAccount (helm/vector: <chart name>-log-projection); required when enabled (render-time {{ fail }})."
+        },
+        "namespace": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "description": "The Vector chart's namespace; required when enabled (render-time {{ fail }})."
+        },
+        "indexName": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$",
+          "description": "The index ConfigMap; must equal helm/vector's logProjection.confd.indexName."
+        }
+      }
+    },
+    "shardOwner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "ADR-042 point 7: the init container that adds the pod's ReplicaSet to each listed shard's ownerReferences, so the garbage collector removes old shards. Only with thresholdConfig.configMaps.",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "tag"],
+          "properties": {
+            "repository": {"type": "string", "minLength": 1},
+            "tag": {"type": "string", "minLength": 1},
+            "digest": {"type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$"}
+          }
+        },
+        "apiServerEgress": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ports", "cidrs"],
+          "properties": {
+            "ports": {"type": "array", "minItems": 1, "uniqueItems": true,
+                      "items": {"type": "integer", "minimum": 1, "maximum": 65535}},
+            "cidrs": {"type": "array", "uniqueItems": true,
+                      "items": {"type": "string", "minLength": 1}}
+          }
+        },
+        "resources": {"type": "object"}
+      }
+    },
     "rules": {
       "type": "object",
       "additionalProperties": false,

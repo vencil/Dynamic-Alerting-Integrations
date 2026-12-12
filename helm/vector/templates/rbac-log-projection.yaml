@@ -3,14 +3,20 @@ The log-projection generator's identity (deployment-log-projection.yaml),
 ADR-021 §平台副本與租戶副本. Its own service account, held by no other pod — the
 Vector DaemonSet's account reads no ConfigMap at all:
   - `get` on tenant-api's state ConfigMap (the AccountID ledger and the
-    visibility records) and on the conf.d ConfigMap (the `_log_projection`
-    flags), each bound by name in its own namespace;
+    visibility records), bound by name in tenant-api's namespace;
   - `get` and `update` on the one output ConfigMap, in this namespace.
 No list, no watch, no create, no delete.
 
-⚠️ A Role cannot narrow to keys: the whole of both input ConfigMaps is
-readable to this account (conf.d may hold SMTP passwords and webhook URLs),
-which is why only the generator's pod holds it.
+conf.d (the `_log_projection` flags) is NOT granted here: its ConfigMaps
+(ADR-042) are named by their content, so a Role in this chart could not name
+them. The threshold-exporter chart grants `get` on its index and on exactly
+the ConfigMaps it mounts, to this account, when its logProjectionReader is
+enabled (helm/threshold-exporter/templates/log-projection-reader.yaml).
+
+⚠️ A Role cannot narrow to keys: the whole state ConfigMap (and, through the
+exporter chart's Role, all of conf.d, which may hold SMTP passwords and
+webhook URLs) is readable to this account, which is why only the
+generator's pod holds it.
 */}}
 {{- $lp := .Values.logProjection | default dict }}
 {{- if $lp.enabled }}
@@ -21,7 +27,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "vector.logProjection.labels" . | nindent 4 }}
-{{- $reads := list (dict "what" "state" "v" ($lp.state | default dict)) (dict "what" "confd" "v" ($lp.confd | default dict)) }}
+{{- $reads := list (dict "what" "state" "v" ($lp.state | default dict)) }}
 {{- range $r := $reads }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

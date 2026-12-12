@@ -181,11 +181,14 @@ OPS_SITES = [
     ("validate --mapping", "validate_migration.py", ["--mapping", "{F}"], "--mapping", None),
     ("cutover --readiness-json", "cutover_tenant.py",
      ["--readiness-json", "{F}", "--tenant", "t", "--config-dir", "{CONF}", "--dry-run",
-      "--json"], "--readiness-json", None),
+      "--json-output"], "--readiness-json", None),
     # #4227: the conf.d step 3 writes `_routing_migrated: active` into.
     ("cutover --config-dir", "cutover_tenant.py",
      ["--readiness-json", "{BOX}/cutover-readiness.json", "--tenant", "t", "--config-dir", "{D}",
-      "--dry-run", "--json"], "--config-dir", None),
+      "--dry-run", "--json-output"], "--config-dir", None),
+    # #4477: the conf.d patch-config edits in place.
+    ("patch-config --config-dir", "patch_config.py",
+     ["--config-dir", "{D}", "--json", "t", "k", "5"], "--config-dir", None),
     ("scaffold --from-onboard", "scaffold_tenant.py", ["--from-onboard", "{F}"],
      "--from-onboard", None),
     ("rule-pack-split --rule-packs-dir", "generate_rule_pack_split.py",
@@ -1471,6 +1474,9 @@ JUDGED_DECLARATIONS = {
     # #4227: new — the conf.d cutover writes `_routing_migrated: active`
     # into; an empty tree declares no tenant to cut over, refused naming the flag.
     "cutover --config-dir": ("refused", None, "refused"),
+    # #4477: new — the local conf.d patch-config edits; an empty tree is
+    # refused naming the flag (there is no tenant file and no _defaults).
+    "patch-config --config-dir": ("refused", None, "refused"),
     # #3901, measured on main as uid 65534: lint without --ci reads targets
     # holding no YAML as advisory (rc 0, #3462); the other two were rc 2.
     "lint paths": ("allowed", None, "refused"),

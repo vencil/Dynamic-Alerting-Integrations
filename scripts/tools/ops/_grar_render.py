@@ -68,6 +68,7 @@ from _grar_routes import (  # noqa: E402
     _build_migrated_alert_routes, MIGRATED_SHADOW_RECEIVER, MIGRATED_LABEL, MIGRATED_VALUE,
     _build_sentinel_sinkhole_route)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, CallerError  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#3276)
 from _lib_confd import WARN_LIMIT  # noqa: E402  (#1211: the alert names a line lists)
 from _grar_merge import Finding  # noqa: E402  (#1211: the undelivered-custom-alert finding)
@@ -77,6 +78,7 @@ from _lib_consumer_read import ConsumerReadError, InputRefused  # noqa: E402, F4
 from _lib_kubectl import (  # noqa: E402  (#3539: the one place kubectl is started)
     CONFIGMAP_DATA_LIMIT_BYTES,
     KubectlError,
+    kubectl_message,
     kubectl_run,
 )
 from _grar_validate import (  # noqa: E402
@@ -564,9 +566,8 @@ def load_base_config_file(path: str, *, show_loader_reason: bool = False) -> dic
     declaration (``BASE_CONFIG_DOCUMENT``) — a library caller's; a tool's
     ``--base-config`` is the declared document it reads. A file that cannot
     be judged or read raises BaseConfigInputError."""
-    import argparse  # noqa: PLC0415
     from _lib_exitcodes import CallerError  # noqa: PLC0415
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = ToolArgumentParser(add_help=False)
     _lib_input.add_input(parser, "--base-config", decode=BASE_CONFIG_DOCUMENT,
                          remedy=BASE_CONFIG_REMEDY)
     try:  # `--base-config=<path>`: a path that starts with "-" is the value
@@ -1367,7 +1368,8 @@ def _read_existing_configmap(namespace: str, configmap_name: str, *,
         warnings.append(f"ERROR: Failed to read ConfigMap {configmap_name}: {exc}")
         return None, warnings, None, None
     if result.returncode != 0:
-        warnings.append(f"ERROR: Failed to read ConfigMap {configmap_name}: {result.stderr}")
+        warnings.append(f"ERROR: Failed to read ConfigMap {configmap_name}: "
+                        f"{kubectl_message(result.stderr) or 'no message on stderr'}")
         return None, warnings, None, None
 
     # ⛔ This function must not hand the caller a `None` it cannot explain:
@@ -1583,7 +1585,7 @@ def _apply_merged_configmap(body: str, namespace: str, configmap_name: str) -> b
         print(f"ERROR: kubectl replace failed: {exc}", file=sys.stderr)
         return False
     if result.returncode != 0:
-        print(f"ERROR: kubectl replace failed (nothing was applied): {result.stderr.strip()}\n"
+        print(f"ERROR: kubectl replace failed (nothing was applied): {kubectl_message(result.stderr) or 'no message on stderr'}\n"
               "       If the ConfigMap was changed after --apply read it, run --apply again: "
               "it reads the ConfigMap afresh.", file=sys.stderr)
         return False

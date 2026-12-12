@@ -71,6 +71,7 @@ import _lib_consumer_read  # noqa: E402  (#3426: rule_pack_files, the one declar
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, die_caller_error,
     partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #1560: the mount-list document generate-routes writes, and the Operator's
 # mount root (the generator's default) — one definition, the generator's.
 from _grar_merge import (  # noqa: E402
@@ -599,7 +600,7 @@ class OperatorChecker:
 
 def build_parser(lang: str) -> argparse.ArgumentParser:
     """The command line, help in *lang*."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n("h_desc", lang),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

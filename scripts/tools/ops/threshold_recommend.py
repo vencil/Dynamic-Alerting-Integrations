@@ -89,6 +89,7 @@ from _lib_tenant_values import (  # noqa: E402
 from _lib_io import OutputWriteError, safe_label  # noqa: E402  (#1538; #1641; #3276)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, Report, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 import _observed_map_lib as observed_map_lib  # noqa: E402
@@ -1632,12 +1633,13 @@ def format_text_report(reports: list[TenantRecommendation]) -> str:
     def _rows(keys: list[KeyRecommendation], inherited: bool) -> list[str]:
         out: list[str] = []
         for r in keys:
-            current = str(r.current_value) if r.current_value is not None else "—"
+            # #1583: the key's name and its value are the tenant's own text.
+            current = safe_label(r.current_value) if r.current_value is not None else "—"
             p95 = f"{r.p95:.1f}" if r.p95 is not None else "—"
             rec = f"{r.recommended}" if r.recommended is not None else "—"
             delta = f"{r.delta_pct:+.1f}%" if r.delta_pct is not None else "—"
             out.append(
-                f"  {r.key:<22s} {current:>8s} {p95:>8s} {rec:>10s} {delta:>8s} {r.confidence:<10s}"
+                f"  {safe_label(r.key):<22s} {current:>8s} {p95:>8s} {rec:>10s} {delta:>8s} {r.confidence:<10s}"
             )
             if inherited:
                 out.append(f"    └─ from {safe_label(_source_note(r))}")
@@ -1715,11 +1717,13 @@ def format_markdown_report(reports: list[TenantRecommendation]) -> str:
 
     lines: list[str] = ["# Threshold Recommendations\n"]
     for report in reports:
-        lines.append(f"## Tenant: {report.tenant}\n")
+        lines.append(f"## Tenant: {markdown_text(report.tenant)}\n")
         lines.append(f"| Key | Current | P95 | Recommend | Delta | Confidence | Reason |")
         lines.append(f"|-----|---------|-----|-----------|-------|------------|--------|")
         for r in report.keys + report.inherited:
-            current = str(r.current_value) if r.current_value is not None else "—"
+            # #1583: the key's name and its value are the tenant's own text.
+            current = (markdown_text(str(r.current_value))
+                       if r.current_value is not None else "—")
             p95 = f"{r.p95:.1f}" if r.p95 is not None else "—"
             rec = f"{r.recommended}" if r.recommended is not None else "—"
             delta = f"{r.delta_pct:+.1f}%" if r.delta_pct is not None else "—"
@@ -1733,7 +1737,9 @@ def format_markdown_report(reports: list[TenantRecommendation]) -> str:
                 # escaping for every text that carries one — this reason too.
                 reason = markdown_text(reason) + "<br>per cluster: " + "; ".join(
                     markdown_text(line) for line in per_cluster)
-            lines.append(f"| {r.key} | {current} | {p95} | {rec} | {delta} | {r.confidence} | {reason} |")
+            else:
+                reason = safe_label(reason)
+            lines.append(f"| {markdown_text(r.key)} | {current} | {p95} | {rec} | {delta} | {r.confidence} | {reason} |")
         lines.append("")
 
     return "\n".join(lines)
@@ -2035,7 +2041,7 @@ def format_export_patch(reports: list[TenantRecommendation]) -> str:
 @_lib_parse_cache.exit_on_parse_tree_error  # #3751: no usable parse-tree → rc 2
 def main() -> "Report | None":
     """CLI entry point: threshold recommendation engine."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_HELP['description'][_LANG],
     )
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's

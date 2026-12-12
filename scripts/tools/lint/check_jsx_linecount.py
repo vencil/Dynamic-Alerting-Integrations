@@ -19,7 +19,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -94,7 +93,8 @@ def _compute_exit_code(*, ci: bool, strict: bool, hard: list, soft: list) -> int
 def main() -> int:
     """CLI entry point: flag portal JSX files grown too large to audit."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description="Line-count caps for the portal's JSX files")
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    parser = ToolArgumentParser(description="Line-count caps for the portal's JSX files")
     parser.add_argument("--ci", action="store_true", help="Exit 1 on a file over the hard cap")
     parser.add_argument("--strict", action="store_true",
                         help=f"With --ci, also exit 1 on a file over the soft cap "

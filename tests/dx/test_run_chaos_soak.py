@@ -117,6 +117,18 @@ class TestFetchMetrics:
         err = capsys.readouterr().err
         assert "warn" in err.lower()
 
+    def test_a_failed_fetchs_text_is_cleaned_and_cut(self, monkeypatch, capsys):
+        """#4626: the text of a failed fetch is the peer's: one line, cut."""
+        from _lib_label import ERROR_TEXT_MAX
+
+        def boom(*args, **kwargs):
+            raise OSError("\x1b[2J\n" + "E" * 3000)
+        monkeypatch.setattr(rcs.urllib.request, "urlopen", boom)
+        assert rcs.fetch_metrics("http://localhost:8080") is None
+        err = capsys.readouterr().err
+        assert err.count("\n") == 1 and "\x1b" not in err, err
+        assert "E" * (ERROR_TEXT_MAX - 10) in err and "E" * (ERROR_TEXT_MAX + 1) not in err
+
     def test_timeout_returns_none(self, monkeypatch):
         def boom(*args, **kwargs):
             raise TimeoutError("timed out")

@@ -58,8 +58,10 @@ import (
 // `tenants.<id>._metadata` with the tenant document's own `_metadata` merged
 // over it per key, else the elected profile's. The root platform files are
 // read once per resolver, on first use. When they cannot be read
-// (platformMetadataOrNone) the tenant document's own `_metadata` is used
-// alone, as before #2370.
+// (platformMetadataOrNone) no label can be read: every tenant is unlabeled,
+// as the list marks its metadata unknown (#4648) — never the tenant
+// document's own `_metadata` alone, a reading the list and the offline check
+// do not make.
 //
 // A tenant file that is absent or unusable fails SOFT to the empty pair — an
 // unlabeled tenant — which is exactly what the pre-#1597 metadata-blind write
@@ -70,25 +72,35 @@ type ScopeMetaFunc func(tenantID string) (environment, domain string)
 // use, for one resolver.
 type platformMetadataSource struct {
 	configDir string
-	once      sync.Once
-	metadata  cfg.MetadataResolver
+	// read reads the root platform layer; nil is platformMetadataOrNone. A
+	// test sets it to make the layer's reads disagree (treeJudge.platform).
+	read     func(configDir string) (cfg.RootPlatform, bool)
+	once     sync.Once
+	metadata cfg.MetadataResolver
+	// unread: the root platform layer could not be read (#4648).
+	unread bool
 }
 
 // environmentDomainOf is a ScopeMetaFunc's answer for a tenant document data that
 // declares tenantID (or that the caller proposes to write for it).
 func (s *platformMetadataSource) environmentDomainOf(data []byte, tenantID string) (string, string) {
 	// No configDir: the document's own `_metadata` alone (declaredIn).
-	// A `_metadata` that does not decode reads as the empty pair, as an
-	// unusable file does.
+	// Labels that cannot be read read as the empty pair, as an unusable
+	// file does.
 	e, dm, _, _ := s.declaredIn(data, tenantID)
 	return e, dm
 }
 
 // declaredIn is environmentDomainOf that also reports whether data declares
-// tenantID, and (ResolveFile's decoded) whether its `_metadata` decodes.
-func (s *platformMetadataSource) declaredIn(data []byte, tenantID string) (environment, domain string, ok, decoded bool) {
+// tenantID, and whether its labels can be read: its `_metadata` decodes
+// (ResolveFile's decoded) and the root platform layer was read. Labels that
+// cannot be read come back empty.
+func (s *platformMetadataSource) declaredIn(data []byte, tenantID string) (environment, domain string, ok, known bool) {
 	meta, ok, decoded := s.resolver().ResolveFile(tenantID, data)
-	return meta.Environment, meta.Domain, ok, decoded
+	if !decoded || s.platformUnread() {
+		return "", "", ok, false
+	}
+	return meta.Environment, meta.Domain, ok, true
 }
 
 // resolver is the root platform layer's metadata resolver, read on first use;
@@ -99,10 +111,24 @@ func (s *platformMetadataSource) resolver() cfg.MetadataResolver {
 		return cfg.MetadataResolver{}
 	}
 	s.once.Do(func() {
-		root, _ := platformMetadataOrNone(s.configDir, "write")
+		read := s.read
+		if read == nil {
+			read = func(configDir string) (cfg.RootPlatform, bool) {
+				return platformMetadataOrNone(configDir, "write")
+			}
+		}
+		root, known := read(s.configDir)
 		s.metadata = root.MetadataResolver()
+		s.unread = !known
 	})
 	return s.metadata
+}
+
+// platformUnread reports whether the root platform layer could not be read,
+// reading it on first use. No configDir reads no layer: nothing is unread.
+func (s *platformMetadataSource) platformUnread() bool {
+	s.resolver()
+	return s.unread
 }
 
 // labelOrigin is where a tenant's scope labels are read from (#4628).
@@ -209,6 +235,11 @@ func writeScopeMetaWith(configDir string, declaring *declaringLookup) ScopeMetaF
 	src := &platformMetadataSource{configDir: configDir}
 	return func(tenantID string) (string, string) {
 		if configDir == "" {
+			return "", ""
+		}
+		if src.platformUnread() {
+			// #4648: no tenant's labels can be read; the list marks every
+			// row's metadata unknown. Unlabeled, and no walk.
 			return "", ""
 		}
 		var environment, domain string
@@ -374,9 +405,14 @@ func requireOrgWriteProposedAt(w http.ResponseWriter, r *http.Request, d *Deps,
 // `_metadata` merged per key over configDir's root platform layer (#2370),
 // the value the tenant will have once the body is written.
 func proposedScopeMeta(configDir, yamlContent string) ScopeMetaFunc {
-	src := &platformMetadataSource{configDir: configDir}
+	return (&platformMetadataSource{configDir: configDir}).scopeMetaOver([]byte(yamlContent))
+}
+
+// scopeMetaOver is a ScopeMetaFunc over data, a tenant document, through
+// src's one read of the root platform layer.
+func (s *platformMetadataSource) scopeMetaOver(data []byte) ScopeMetaFunc {
 	return func(tenantID string) (string, string) {
-		return src.environmentDomainOf([]byte(yamlContent), tenantID)
+		return s.environmentDomainOf(data, tenantID)
 	}
 }
 
@@ -426,8 +462,15 @@ func fixedScopeMeta(pair scopePair) ScopeMetaFunc {
 // such a file as unlabeled, which on the base would turn a broken file into a
 // scope refusal; the write is refused for what it is further on (the merge
 // or the writer's validation). A file absent on the base is unlabeled and
-// judged, as a new tenant is.
-func freshWriteScope(configDir, tenantID string) (pair scopePair, judged bool) {
+// judged, as a new tenant is; so is every tenant when the base's root
+// platform layer cannot be read (#4648) — that is the platform's state, not
+// the tenant file's, and WriteScopeMeta reads it the same way.
+//
+// The root platform layer is read through src, the one read the rest of the
+// in-lock verdict reads (treeJudge.platformSource, #4668): the pre-state, the
+// post-state and the labels before the write all answer from one read.
+func freshWriteScope(src *platformMetadataSource, tenantID string) (pair scopePair, judged bool) {
+	configDir := src.configDir
 	path, err := confd.ResolveTenantFile(configDir, tenantID)
 	if errors.Is(err, confd.ErrTenantFileNotFound) {
 		return scopePair{}, true
@@ -439,10 +482,12 @@ func freshWriteScope(configDir, tenantID string) (pair scopePair, judged bool) {
 	if problem != confd.ProblemNone {
 		return scopePair{}, false
 	}
-	root, _ := platformMetadataOrNone(configDir, "write")
-	meta, ok, decoded := root.MetadataResolver().ResolveFile(tenantID, data)
+	meta, ok, decoded := src.resolver().ResolveFile(tenantID, data)
 	if !ok || !decoded {
 		return scopePair{}, false
+	}
+	if src.platformUnread() {
+		return scopePair{}, true
 	}
 	return scopePair{meta.Environment, meta.Domain}, true
 }

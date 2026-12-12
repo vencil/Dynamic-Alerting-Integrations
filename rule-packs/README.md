@@ -17,7 +17,7 @@ lang: zh
 
 | Rule Pack | File | Recording Rules | Alert Rules | Total |
 |-----------|------|-----------------|-------------|-------|
-| Clickhouse | rule-pack-clickhouse.yaml | 10 | 7 | 17 |
+| Clickhouse | rule-pack-clickhouse.yaml | 12 | 9 | 21 |
 | DB2 | rule-pack-db2.yaml | 17 | 13 | 30 |
 | Elasticsearch | rule-pack-elasticsearch.yaml | 14 | 12 | 26 |
 | JVM | rule-pack-jvm.yaml | 9 | 7 | 16 |
@@ -32,8 +32,8 @@ lang: zh
 | Platform | rule-pack-platform.yaml | 1 | 68 | 69 |
 | Postgresql | rule-pack-postgresql.yaml | 8 | 8 | 16 |
 | Rabbitmq | rule-pack-rabbitmq.yaml | 16 | 12 | 28 |
-| Redis | rule-pack-redis.yaml | 12 | 10 | 22 |
-| **TOTAL** | | **176** | **219** | **395** |
+| Redis | rule-pack-redis.yaml | 16 | 14 | 30 |
+| **TOTAL** | | **182** | **225** | **407** |
 
 ## 架構說明
 

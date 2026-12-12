@@ -19,7 +19,11 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/vencil/tenant-api/internal/federation/logprojection"
+	"github.com/vencil/threshold-exporter/pkg/confdmount"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
+
+type cfgT = cfg.ThresholdConfig
 
 func logProjFixture(t *testing.T) (confd, state, tpl string) {
 	t.Helper()
@@ -127,9 +131,10 @@ func TestLogProjRender_AnUnreadableConfdFileIsAnInputError(t *testing.T) {
 	}
 }
 
-// logProjCMClient is a fake API server holding a state ConfigMap, a conf.d
-// ConfigMap and the (empty) output ConfigMap, as `log-projection run` finds
-// them in a cluster.
+// logProjCMClient is a fake API server holding a state ConfigMap, conf.d as
+// two shards and the index the threshold-exporter chart renders over them,
+// and the (empty) output ConfigMap, as `log-projection run` finds them in a
+// cluster.
 func logProjCMClient() *fake.Clientset {
 	return fake.NewClientset(
 		&corev1.ConfigMap{
@@ -139,11 +144,16 @@ func logProjCMClient() *fake.Clientset {
 			},
 		},
 		&corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "threshold-config", Namespace: "monitoring"},
-			Data: map[string]string{
-				"_defaults.yaml": "defaults:\n  cpu: 80\n",
-				"t1.yaml":        "tenants:\n  t1:\n    cpu: 70\n    _log_projection: enable\n",
-			},
+			ObjectMeta: metav1.ObjectMeta{Name: "threshold-config-index", Namespace: "monitoring"},
+			Data:       map[string]string{ConfdIndexKey: `["threshold-config-aaaa","threshold-config-bbbb"]`},
+		},
+		&corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{Name: "threshold-config-aaaa", Namespace: "monitoring"},
+			Data:       map[string]string{"_defaults.yaml": "defaults:\n  cpu: 80\n"},
+		},
+		&corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{Name: "threshold-config-bbbb", Namespace: "monitoring"},
+			Data:       map[string]string{"t1.yaml": "tenants:\n  t1:\n    cpu: 70\n    _log_projection: enable\n"},
 		},
 		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "vector-projection", Namespace: "vector"}},
 	)
@@ -159,7 +169,7 @@ func TestLogProjIO_BuildsTheClientOnce(t *testing.T) {
 		return client, nil
 	}
 	sf := stateFlags{Kind: "configmap", ConfigMapName: "tenant-api-state", Namespace: "tenant-api"}
-	src, out, err := logProjIO(sf, "threshold-config", "monitoring", "vector-projection", "vector", newClient)
+	src, out, err := logProjIO(sf, "threshold-config-index", "monitoring", "vector-projection", "vector", newClient)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +263,7 @@ func TestLogProjRun_WritesTheOutputConfigMap(t *testing.T) {
 		t.Fatal(err)
 	}
 	sf := stateFlags{Kind: "configmap", ConfigMapName: "tenant-api-state", Namespace: "tenant-api"}
-	src, out, err := logProjIO(sf, "threshold-config", "monitoring", "vector-projection", "vector",
+	src, out, err := logProjIO(sf, "threshold-config-index", "monitoring", "vector-projection", "vector",
 		func() (kubernetes.Interface, error) { return client, nil })
 	if err != nil {
 		t.Fatal(err)
@@ -294,5 +304,148 @@ func TestLogProjRun_AMissingOutputIsAnErrorNotCreated(t *testing.T) {
 	store := &logprojection.ConfigMapStore{Client: client, Namespace: "vector", Name: "vector-projection"}
 	if _, err := store.Get(context.Background()); err == nil {
 		t.Fatal("a missing output ConfigMap read as empty")
+	}
+}
+
+func confdFromIndex(t *testing.T, objs ...*corev1.ConfigMap) (*cfgT, error) {
+	t.Helper()
+	client := fake.NewClientset()
+	for _, o := range objs {
+		o.Namespace = "monitoring"
+		if _, err := client.CoreV1().ConfigMaps("monitoring").Create(context.Background(), o, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read, err := confdSource("idx", "monitoring", "", func() (kubernetes.Interface, error) { return client, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return read(context.Background())
+}
+
+func cm(name string, data map[string]string) *corev1.ConfigMap {
+	return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name}, Data: data}
+}
+
+// ADR-042 (#4477): every ConfigMap the index lists is read, and together they
+// are one conf.d; a shard the index does not list is not read.
+func TestConfdSource_ReadsEveryListedShard(t *testing.T) {
+	c, err := confdFromIndex(t,
+		cm("idx", map[string]string{ConfdIndexKey: `["s1","s2"]`}),
+		cm("s1", map[string]string{"t1.yaml": "tenants:\n  t1:\n    _log_projection: enable\n"}),
+		cm("s2", map[string]string{"t2.yaml": "tenants:\n  t2:\n    _log_projection: enable\n"}),
+		cm("s-old", map[string]string{"t3.yaml": "tenants:\n  t3:\n    _log_projection: enable\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"t1", "t2"} {
+		if _, ok := c.Tenants[want]; !ok {
+			t.Errorf("tenant %s not read: %v", want, c.Tenants)
+		}
+	}
+	if _, ok := c.Tenants["t3"]; ok {
+		t.Error("a shard the index does not list was read")
+	}
+}
+
+// The reads that cannot give one conf.d fail the whole read (the runner then
+// writes nothing and the last config stays in force).
+func TestConfdSource_RefusesWhatIsNotOneConfd(t *testing.T) {
+	// Each case names the reason it must be refused for: two checks can
+	// refuse the same input (a name listed twice also puts its keys in "two"
+	// ConfigMaps), and a test that only asks for an error keeps passing when
+	// the check it names is gone.
+	cases := map[string]struct {
+		objs []*corev1.ConfigMap
+		why  string
+	}{
+		"no index": {[]*corev1.ConfigMap{cm("s1", map[string]string{"t1.yaml": "tenants: {}\n"})},
+			"get index ConfigMap"},
+		"index without its key": {[]*corev1.ConfigMap{cm("idx", map[string]string{"other": `["s1"]`})},
+			"no key " + ConfdIndexKey},
+		"index not a JSON list": {[]*corev1.ConfigMap{cm("idx", map[string]string{ConfdIndexKey: `s1`})},
+			"not a JSON array"},
+		"empty index": {[]*corev1.ConfigMap{cm("idx", map[string]string{ConfdIndexKey: `[]`})},
+			"lists no ConfigMap"},
+		"a name twice": {[]*corev1.ConfigMap{cm("idx", map[string]string{ConfdIndexKey: `["s1","s1"]`}),
+			cm("s1", map[string]string{"t1.yaml": "tenants: {}\n"})},
+			`lists "s1" twice`},
+		"not a ConfigMap name": {[]*corev1.ConfigMap{cm("idx", map[string]string{ConfdIndexKey: `["S_1"]`})},
+			"not a ConfigMap name"},
+		"a listed shard missing": {[]*corev1.ConfigMap{cm("idx", map[string]string{ConfdIndexKey: `["s1","s2"]`}),
+			cm("s1", map[string]string{"t1.yaml": "tenants: {}\n"})},
+			"get ConfigMap monitoring/s2"},
+		"one key in two shards": {[]*corev1.ConfigMap{cm("idx", map[string]string{ConfdIndexKey: `["s1","s2"]`}),
+			cm("s1", map[string]string{"t1.yaml": "tenants: {}\n"}),
+			cm("s2", map[string]string{"t1.yaml": "tenants: {}\n"})},
+			`key "t1.yaml" is in both ConfigMap s1 and s2`},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := confdFromIndex(t, tc.objs...)
+			if err == nil {
+				t.Fatal("read as a conf.d")
+			}
+			if !strings.Contains(err.Error(), tc.why) {
+				t.Fatalf("refused, but not for %q: %v", tc.why, err)
+			}
+		})
+	}
+}
+
+// confd-split writes a file that is not valid UTF-8 to binaryData, and the
+// exporter's projected volume mounts it: the generator reads it too, and a
+// key in binaryData counts for the one-key-in-two-ConfigMaps refusal.
+func TestConfdSource_ReadsBinaryData(t *testing.T) {
+	bin := func(name string, data map[string]string) *corev1.ConfigMap {
+		c := cm(name, nil)
+		c.BinaryData = map[string][]byte{}
+		for k, v := range data {
+			c.BinaryData[k] = []byte(v)
+		}
+		return c
+	}
+	c, err := confdFromIndex(t,
+		cm("idx", map[string]string{ConfdIndexKey: `["s1","s2"]`}),
+		cm("s1", map[string]string{"t1.yaml": "tenants:\n  t1:\n    _log_projection: enable\n"}),
+		bin("s2", map[string]string{"t2.yaml": "tenants:\n  t2:\n    _log_projection: enable\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Tenants["t2"]; !ok {
+		t.Fatalf("t2 from binaryData not read: %v", c.Tenants)
+	}
+	_, err = confdFromIndex(t,
+		cm("idx", map[string]string{ConfdIndexKey: `["s1","s2"]`}),
+		cm("s1", map[string]string{"t1.yaml": "tenants: {}\n"}),
+		bin("s2", map[string]string{"t1.yaml": "tenants: {}\n"}))
+	if err == nil || !strings.Contains(err.Error(), `key "t1.yaml" is in both ConfigMap s1 and s2`) {
+		t.Fatalf("a key in data of one and binaryData of another was not refused: %v", err)
+	}
+}
+
+// The shards carry path-encoded keys (ADR-016): they are decoded by the
+// exporter's own decoder, so a key that breaks the encoding is refused as
+// the exporter refuses it, not loaded as a flat file.
+func TestLoadConfdFiles_DecodesAsTheExporterDoes(t *testing.T) {
+	// fin/_defaults.yaml reaches t1 only through the decoded tree: loaded
+	// as the flat mount, t1 is still read but without cpu: 50.
+	c, err := loadConfdFiles(map[string]string{
+		confdmount.MarkerKey:  confdmount.MarkerValue,
+		"_defaults.yaml":      "defaults:\n  cpu: 80\n",
+		"fin.._defaults.yaml": "defaults:\n  cpu: 50\n",
+		"fin..t1.yaml":        "tenants:\n  t1:\n    _log_projection: enable\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Tenants["t1"]["cpu"].Default; got != "50" {
+		t.Fatalf("t1 under fin/ did not inherit fin/_defaults.yaml (cpu %q): %v", got, c.Tenants)
+	}
+	if _, err := loadConfdFiles(map[string]string{
+		confdmount.MarkerKey: confdmount.MarkerValue,
+		"a...b.yaml":         "tenants:\n  t1: {}\n",
+	}); err == nil {
+		t.Fatal("a key that breaks the encoding was loaded")
 	}
 }

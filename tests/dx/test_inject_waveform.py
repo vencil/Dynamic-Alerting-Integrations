@@ -700,3 +700,51 @@ def test_e2e_chained_record_alert_fires(tmp_path):
     assert {a["alertname"] for a in base["alerts"]} == {"SelftestDiskChainedHigh"}
     assert base["alerts"][0]["labels"]["waveform_signature"] == "0"
     assert rep["unattributed_alerts"] == []
+
+
+def _main_failing_with(monkeypatch, capsys, exc):
+    def _raise(*_a):
+        raise exc
+
+    monkeypatch.setattr(iw, "run_pipeline", _raise)
+    monkeypatch.setattr(sys, "argv", [
+        "inject_waveform.py", str(_DISK), "--rules", str(_RULES), "--allow-selftest"])
+    assert emit_result(iw.main()) == 2
+    return capsys.readouterr().err
+
+
+def test_a_failed_requests_text_is_cleaned_and_cut(monkeypatch, capsys):
+    """#4626: a failed request's text is the peer's (a reason phrase, a status
+    line): one line, its controls `?`, cut to ERROR_TEXT_MAX."""
+    from _lib_label import ERROR_TEXT_MAX
+
+    err = _main_failing_with(monkeypatch, capsys, OSError("refused: \x1b[2J\n" + "E" * 3000))
+    assert err.count("\n") == 1 and "\x1b" not in err, err
+    assert "E" * (ERROR_TEXT_MAX - 30) in err and "E" * (ERROR_TEXT_MAX + 1) not in err
+
+
+def test_a_harness_assertion_keeps_its_tail(monkeypatch, capsys):
+    """#4626: vm_harness quotes vmalert's stderr, whose fatal cause is at its
+    tail — the assertion is not cut."""
+    err = _main_failing_with(
+        monkeypatch, capsys, AssertionError("vmalert exited:\n" + "x" * 3000 + "\nFATAL: cause"))
+    assert "FATAL: cause" in err, err[-200:]
+    assert "vmalert exited:" in err and len(err) < iw.ASSERTION_HEAD + iw.ASSERTION_TAIL + 20
+
+
+def test_a_harness_assertion_quoting_an_error_answer_is_bounded(monkeypatch, capsys):
+    """#4626: vm_harness asserts with VictoriaMetrics' whole error answer:
+    its head and tail reach the output, not all of it."""
+    err = _main_failing_with(monkeypatch, capsys, AssertionError(
+        "VM query error: " + repr({"status": "error", "error": "E" * 3000})))
+    assert err.startswith("ERROR: VM query error:"), err[:100]
+    assert len(err) < iw.ASSERTION_HEAD + iw.ASSERTION_TAIL + 20, len(err)
+
+
+def test_a_timeout_keeps_its_cause(monkeypatch, capsys):
+    """#4626: a timeout's text is this tool's own — the argv, then the cause
+    last: not cut."""
+    import subprocess
+    argv = ["/usr/local/bin/vmalert", *(f"-flag{i}=" + "v" * 40 for i in range(8))]
+    err = _main_failing_with(monkeypatch, capsys, subprocess.TimeoutExpired(argv, 120))
+    assert "timed out after 120 seconds" in err, err[-200:]

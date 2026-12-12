@@ -52,6 +52,7 @@ except ImportError:
 
 from _lib_python import detect_cli_lang, i18n_text, output_dir_type  # noqa: E402
 from _lib_exitcodes import Report, die_caller_error  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import OutputWriteError, ensure_dir  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
 import _lib_metric_sources  # noqa: E402  (#1595 D1b: which platform rules operator mode can run)
@@ -394,7 +395,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
     Extracted from main() so the CLI surface is independently testable.
     """
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(_HELP["zh"]["desc"], _HELP["en"]["desc"]),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

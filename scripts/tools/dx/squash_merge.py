@@ -32,7 +32,6 @@ arguments, `gh` missing or failing).
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import subprocess
@@ -46,6 +45,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import detect_cli_lang  # noqa: E402
 import pr_preflight  # noqa: E402
 
@@ -221,7 +221,7 @@ def branch_messages(commits: Sequence[dict], head_sha: str) -> List[str]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     try_utf8_stdout()
     zh = detect_cli_lang() == "zh"
-    ap = argparse.ArgumentParser(description=(
+    ap = ToolArgumentParser(description=(
         "合併 PR 的唯一路徑：組出 squash 訊息、用 commit 規則引擎驗過，再釘 PR head 合併（#4224 A6）"
         if zh else __doc__.split("\n\n")[0]))
     ap.add_argument("pr", type=int, help="PR 號碼" if zh else "pull request number")

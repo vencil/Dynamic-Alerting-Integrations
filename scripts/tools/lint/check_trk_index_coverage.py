@@ -74,7 +74,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -86,6 +85,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 from _lib_prometheus import TRANSPORT_ERRORS, transport_error_text  # noqa: E402
@@ -183,7 +183,7 @@ def main(argv: list[str] | None = None) -> "int | Report":
     # ⛔ try_utf8_stdout() 要在 argparse 之前：`--help` 裡的 CJK 在 legacy Windows
     # console（cp950/cp936）會在 argparse 印出來之前就 UnicodeEncodeError。
     try_utf8_stdout()
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description=i18n_text(
             "斷言被引用的 TRK 都出現在 planning SSOT 的索引裡——"
             "表上有洞而號碼在外面被用，會讓下一個人配號撞號，而且是靜默的。",

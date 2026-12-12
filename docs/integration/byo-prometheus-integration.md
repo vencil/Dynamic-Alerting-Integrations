@@ -212,7 +212,7 @@ scrape_configs:
 
 > **前置條件**：與步驟 1 相同，Prometheus ≥ 2.41（`keepequal`），ServiceAccount 需要 `endpointslices` 的 list／watch 權限。
 
-> **NetworkPolicy**：chart 預設替 exporter 建 NetworkPolicy，入站**只限 metrics port、不限來源**（`networkPolicy.allowExternal: true`）——chart 無從得知你的 Prometheus 帶什麼 pod label，猜錯會讓 scrape 靜默斷掉。要把入站收到只放 Prometheus，設 `networkPolicy.allowExternal: false`，並填 `networkPolicy.prometheusNamespace`（它所在的 namespace）與 `networkPolicy.prometheusPodLabels`（它 pod 上的 label）；兩者都不可為空，否則 chart 拒絕 render。⚠️ 收緊後，`da-tools patch-config` 寫入前後經 apiserver 讀 exporter 的那條連線可能被擋，要另外放行：寫入前讀不到時 rc 4、什麼都沒寫，寫入後讀不到時會嘗試回滾（結束碼看回滾結果），見[跨租戶 ConfigMap 硬化基線〈NetworkPolicy 要放行 apiserver〉](../cross-tenant-configmap-hardening.md#networkpolicy-要放行-apiserver)。
+> **NetworkPolicy**：chart 預設替 exporter 建 NetworkPolicy，入站**只限 metrics port、不限來源**（`networkPolicy.allowExternal: true`）——chart 無從得知你的 Prometheus 帶什麼 pod label，猜錯會讓 scrape 靜默斷掉。要把入站收到只放 Prometheus，設 `networkPolicy.allowExternal: false`，並填 `networkPolicy.prometheusNamespace`（它所在的 namespace）與 `networkPolicy.prometheusPodLabels`（它 pod 上的 label）；兩者都不可為空，否則 chart 拒絕 render。
 
 ### 驗證
 
@@ -242,12 +242,12 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{compone
 |----------------|------|--------|
 | `prometheus-rules-mariadb` | `mariadb-recording.yml`, `mariadb-alert.yml` | 11R + 18A |
 | `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 36R + 17A |
-| `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 12R + 10A |
+| `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 16R + 14A |
 | `prometheus-rules-mongodb` | `mongodb-recording.yml`, `mongodb-alert.yml` | 10R + 11A |
 | `prometheus-rules-elasticsearch` | `elasticsearch-recording.yml`, `elasticsearch-alert.yml` | 14R + 12A |
 | `prometheus-rules-oracle` | `oracle-recording.yml`, `oracle-alert.yml` | 15R + 13A |
 | `prometheus-rules-db2` | `db2-recording.yml`, `db2-alert.yml` | 17R + 13A |
-| `prometheus-rules-clickhouse` | `clickhouse-recording.yml`, `clickhouse-alert.yml` | 10R + 7A |
+| `prometheus-rules-clickhouse` | `clickhouse-recording.yml`, `clickhouse-alert.yml` | 12R + 9A |
 | `prometheus-rules-postgresql` | `postgresql-recording.yml`, `postgresql-alert.yml` | 8R + 8A |
 | `prometheus-rules-kafka` | `kafka-recording.yml`, `kafka-alert.yml` | 8R + 6A |
 | `prometheus-rules-rabbitmq` | `rabbitmq-recording.yml`, `rabbitmq-alert.yml` | 16R + 12A |

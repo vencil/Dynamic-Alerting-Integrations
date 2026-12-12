@@ -1307,3 +1307,19 @@ class TestALateMainJobAfterAReleaseWrapUpIsNotRed:
         rc = gc.main()
         out = capsys.readouterr().out
         assert rc == EXIT_VIOLATION and "grew by" in out, out
+
+
+_TOOL = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "dx" / "generate_changelog.py"
+
+
+@pytest.mark.parametrize("mode", [["--assemble"], ["--fragments"], ["--check-consumed"],
+                                  ["--lint"], ["--check"]])
+def test_a_mode_that_does_not_write_o_refuses_it(tmp_path, mode):
+    """#4054: -o used to be taken and ignored outside the draft mode (rc 0,
+    no file)."""
+    out = tmp_path / "out.md"
+    r = subprocess.run([sys.executable, str(_TOOL), *mode, "-o", str(out)],
+                       capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    assert r.returncode == EXIT_CALLER_ERROR, (r.returncode, r.stderr[-500:])
+    assert "-o/--output is not read by" in r.stderr, r.stderr[-500:]
+    assert not out.exists()

@@ -22,7 +22,8 @@ service:
 # (k8s/03-monitoring/network-policies.yaml); a release installed anywhere else
 # got none, so the exporter silently lost its ingress isolation.
 # Ingress: the metrics port only. Egress: DNS only — the exporter reads its
-# mounted ConfigMap and talks to nothing else.
+# mounted ConfigMap and talks to nothing else — plus, with the shard list and
+# shardOwner, the API server ports in shardOwner.apiServerEgress.
 networkPolicy:
   enabled: true
   # true (default): any pod may reach the metrics port; the policy restricts
@@ -189,6 +190,82 @@ thresholdConfig:
   # is (the behaviour before #4266), and an encoded ConfigMap is refused by
   # name — the exporter keeps its previous config, and fails at startup.
   pathEncoded: true
+
+# ADR-042 point 7 — old shards are collected by Kubernetes' garbage collector,
+# not deleted by anyone. Only with thresholdConfig.configMaps (the shard list).
+# An init container in each exporter pod adds the pod's ReplicaSet to every
+# listed shard's ownerReferences (server-side apply, one field manager per
+# ReplicaSet, so owners accumulate and a re-apply of the shard keeps them). A
+# shard goes when the last ReplicaSet that mounted it is removed by the
+# Deployment's revisionHistoryLimit (default 10), counted in versions, not
+# days. `kubectl rollout undo` stays within the retained ReplicaSets;
+# `helm rollback` follows helm's own release history and can reach further:
+# re-apply that release's shards first (ADR-042, consequences).
+# The ServiceAccount `threshold-exporter` may `get` ReplicaSets (all of them in
+# the namespace: their names carry a hash) and `patch` and `delete` the
+# listed shards only; `delete` is what OwnerReferencesPermissionEnforcement
+# (on in OpenShift) requires for an ownerReferences write. The exporter
+# container itself gets no API token.
+# The init container never fails the pod: on an error it logs and exits 0, and
+# those shards lack this ReplicaSet as owner. Deleting or recreating the
+# Deployment collects every shard; shards no pod ever mounted are never
+# collected. What each of these means and how to handle it: ADR-042 point 7
+# and its consequences.
+shardOwner:
+  enabled: true
+  # kubectl is supported within one minor of the API server. Renovate owns
+  # this pin and its row in the nightly third-party scan; it is independent of
+  # the tag-only kubectl `da-tools init` writes into a customer's pipeline.
+  image:
+    # renovate: datasource=docker depName=alpine/kubectl
+    repository: alpine/kubectl
+    tag: "1.37.3"
+    # Pinned by digest like the other third-party images the charts deploy.
+    # The digest wins over the tag: to run another tag, set its digest too,
+    # or set digest to "" to pull by tag.
+    digest: "sha256:b35b0e25edaaa9ca3c2d2bd08a19a26983d82dfb82ab9e287f3c9610d0b5eb3d"
+  # Egress the init container needs, added to threshold-exporter-egress when
+  # networkPolicy.enabled (otherwise that policy allows DNS only and every
+  # owner write would time out). Most CNIs judge egress after the
+  # `kubernetes` Service address is rewritten to an API server endpoint, so
+  # the ports are the endpoints' (6443 on kubeadm, 443 on many managed
+  # clusters), not the Service's. cidrs empty: those ports to any address;
+  # set your API server endpoints' CIDRs to narrow it. The rule covers the
+  # whole pod (a NetworkPolicy cannot pick a container); the exporter
+  # container holds no token.
+  apiServerEgress:
+    ports: [443, 6443]
+    cidrs: []
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+# ADR-021 / ADR-042: lets the Vector chart's log-projection generator read
+# this release's conf.d. It runs in Vector's namespace and reads through the
+# Kubernetes API, so it cannot mount the ConfigMaps above, and their names
+# change with their content. Enabled, this chart renders in its own
+# namespace, from the same list the Deployment mounts (thresholdConfig.
+# configMaps, or the one ConfigMap without it):
+#   - the index ConfigMap `indexName`, whose `configmaps.json` lists those
+#     names (the generator's --confd-index);
+#   - a Role allowing `get` on the index and on exactly those names — no list,
+#     no watch — bound to `serviceAccount` in `namespace`.
+# Both change with every `helm upgrade`, so the generator follows each new
+# list without an upgrade of the Vector chart. ⚠️ A Role cannot narrow to
+# keys: all of conf.d (SMTP passwords, webhook URLs) is readable to that
+# account, which is why only the generator's pod holds it.
+logProjectionReader:
+  enabled: false
+  # The generator's ServiceAccount: helm/vector names it
+  # `<chart name>-log-projection`.
+  serviceAccount: vector-log-projection
+  # REQUIRED when enabled: the namespace the Vector chart is installed in.
+  namespace: ""
+  # Must equal helm/vector's logProjection.confd.indexName.
+  indexName: threshold-config-index
 
 # Rules deployment mode: configmap (default) or operator (CRD-based).
 # This chart does NOT ship Rule Packs in either mode — the mode only decides

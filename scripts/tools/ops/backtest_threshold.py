@@ -73,6 +73,7 @@ import _lib_parse_cache  # noqa: E402  (#3902 their one judgement)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, InputChanged,
     Report, json_file_text)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (#3066)
 from _lib_validation import THRESHOLD_SEVERITIES  # noqa: E402  (#3071)
 # #2119: both trees (`--config-dir` / `--baseline`) are read by the exporter,
@@ -1741,7 +1742,7 @@ def main():
 
 def _main():
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Backtest threshold changes against historical Prometheus data",
     )
 

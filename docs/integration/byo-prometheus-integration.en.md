@@ -213,7 +213,7 @@ scrape_configs:
 
 > **Prerequisites**: as in Step 1, Prometheus ≥ 2.41 (`keepequal`) and `endpointslices` list/watch for its ServiceAccount.
 
-> **NetworkPolicy**: the chart creates a NetworkPolicy for the exporter that, by default, restricts ingress to the metrics port **without restricting the source** (`networkPolicy.allowExternal: true`) — the chart cannot know your Prometheus's pod labels, and a wrong guess silently cuts the scrape. To admit only your Prometheus, set `networkPolicy.allowExternal: false` and fill in `networkPolicy.prometheusNamespace` (the namespace it runs in) and `networkPolicy.prometheusPodLabels` (its pod labels); both must be non-empty, or the chart refuses to render. ⚠️ Once tightened, the connection through which `da-tools patch-config` reads the exporter before and after a write comes from the apiserver and may be blocked, so admit it too: a failed read before the write is rc 4 with nothing written, after the write it tries to roll back (the exit code depends on how that ends); see [Cross-tenant ConfigMap hardening, "NetworkPolicy must admit the apiserver"](../cross-tenant-configmap-hardening.en.md#networkpolicy-must-admit-the-apiserver).
+> **NetworkPolicy**: the chart creates a NetworkPolicy for the exporter that, by default, restricts ingress to the metrics port **without restricting the source** (`networkPolicy.allowExternal: true`) — the chart cannot know your Prometheus's pod labels, and a wrong guess silently cuts the scrape. To admit only your Prometheus, set `networkPolicy.allowExternal: false` and fill in `networkPolicy.prometheusNamespace` (the namespace it runs in) and `networkPolicy.prometheusPodLabels` (its pod labels); both must be non-empty, or the chart refuses to render.
 
 ### Verification
 
@@ -243,12 +243,12 @@ Load pre-written Recording Rules + Alert Rules into your Prometheus to enable dy
 |---|---|---|
 | `prometheus-rules-mariadb` | `mariadb-recording.yml`, `mariadb-alert.yml` | 11R + 18A |
 | `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 36R + 17A |
-| `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 12R + 10A |
+| `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 16R + 14A |
 | `prometheus-rules-mongodb` | `mongodb-recording.yml`, `mongodb-alert.yml` | 10R + 11A |
 | `prometheus-rules-elasticsearch` | `elasticsearch-recording.yml`, `elasticsearch-alert.yml` | 14R + 12A |
 | `prometheus-rules-oracle` | `oracle-recording.yml`, `oracle-alert.yml` | 15R + 13A |
 | `prometheus-rules-db2` | `db2-recording.yml`, `db2-alert.yml` | 17R + 13A |
-| `prometheus-rules-clickhouse` | `clickhouse-recording.yml`, `clickhouse-alert.yml` | 10R + 7A |
+| `prometheus-rules-clickhouse` | `clickhouse-recording.yml`, `clickhouse-alert.yml` | 12R + 9A |
 | `prometheus-rules-postgresql` | `postgresql-recording.yml`, `postgresql-alert.yml` | 8R + 8A |
 | `prometheus-rules-kafka` | `kafka-recording.yml`, `kafka-alert.yml` | 8R + 6A |
 | `prometheus-rules-rabbitmq` | `rabbitmq-recording.yml`, `rabbitmq-alert.yml` | 16R + 12A |

@@ -40,7 +40,6 @@ Archived (registry opt-in, v2.8.0 A-5b):
   `archive_candidates` 列出自動建議（Tier3 deprecation_candidate + 長期未動 + 極小 LOC）。
 """
 from __future__ import annotations
-import argparse
 import json
 import re
 import os
@@ -56,6 +55,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, Report, encode_json  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import (  # noqa: E402  (#1789; #3982)
     ensure_dir, exit_on_output_write_error, write_operator_output)
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
@@ -544,7 +544,7 @@ def scan(today: datetime | None = None) -> dict:
 
 @exit_on_output_write_error
 def main() -> "int | Report":
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = ToolArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
         "--output", default=DEFAULT_OUTPUT,
         # #3982: the summary (or --stdout's full document) owns stdout, so

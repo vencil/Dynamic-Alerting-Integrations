@@ -325,6 +325,19 @@ class TestHttpTests:
         assert "500" in result.detail
 
     @patch("notification_tester.urllib.request.urlopen")
+    def test_a_reason_phrase_is_cleaned_and_cut(self, mock_urlopen):
+        """#4626: the reason phrase is the receiver's word: one line, cut."""
+        from _lib_label import ERROR_TEXT_MAX
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            url="https://hooks.example.com", code=500, msg="\x1b[2J\n" + "R" * 3000,
+            hdrs=None, fp=None,
+        )
+        recv = {"type": "webhook", "url": "https://hooks.example.com", "_label": "server-err"}
+        detail = nt.test_receiver(recv).detail
+        assert "\n" not in detail and "\x1b" not in detail, detail
+        assert "R" * (ERROR_TEXT_MAX - 10) in detail and "R" * (ERROR_TEXT_MAX + 1) not in detail
+
+    @patch("notification_tester.urllib.request.urlopen")
     def test_timeout(self, mock_urlopen):
         """連線逾時應返回 TIMEOUT。"""
         mock_urlopen.side_effect = urllib.error.URLError(reason="timed out")
@@ -571,6 +584,13 @@ class TestMalformedResponse:
         assert result.status == nt.STATUS_HTTP_ERROR, result.detail
         assert result.detail.startswith(f"malformed response: {exc_name}")
 
+    def test_a_malformed_status_line_is_cleaned(self):
+        """#4626: the status line is the receiver's: its controls `?`."""
+        with _raw_server(b"GARB\x1b[2J\x07AGE\r\n\r\n") as url:
+            result = nt.test_receiver(self._recv(url), timeout=5)
+        assert result.detail.startswith("malformed response: BadStatusLine"), result.detail
+        assert "\x1b" not in result.detail and "\x07" not in result.detail, result.detail
+
     @pytest.mark.parametrize("url", [
         "http://127.0.0.1:abc/hook",
         "http://127.0.0.1:9/ho ok",
@@ -682,6 +702,15 @@ class TestConnectionErrorClassification:
         result = nt.test_receiver(self._recv("https://hooks.example.com"))
         assert result.status == nt.STATUS_CONNECTION_ERROR
         assert result.detail.startswith("via proxy: ")
+
+    @patch("notification_tester.urllib.request.urlopen")
+    def test_a_proxys_reason_is_cleaned(self, mock_urlopen):
+        """#4626: the proxy's reason phrase is its own word: controls `?`."""
+        mock_urlopen.side_effect = urllib.error.URLError(
+            OSError("Tunnel connection failed: 504 \x1b[2J\nTimed Out"))
+        result = nt.test_receiver(self._recv("https://hooks.example.com"))
+        assert result.detail.startswith("via proxy: "), result.detail
+        assert "\x1b" not in result.detail and "\n" not in result.detail, result.detail
 
     # ── 實務上造不出的情況：mock urlopen ──────────────────────────────
     @patch("notification_tester.urllib.request.urlopen")

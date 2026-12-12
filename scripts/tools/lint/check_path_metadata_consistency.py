@@ -34,7 +34,6 @@ Usage:
 
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -44,7 +43,9 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
+from _lib_label import safe_label  # noqa: E402  (#1583)
 # ADR-036 step 4 (#2906): the tenant files, and what each holds, are
 # `da-guard parse-tree`'s — the exporter's walk, yaml.v3's reading (tenant
 # ids as source text, #2216).
@@ -227,12 +228,19 @@ def _display_path(file: str, repo_root: Path) -> Path:
         return Path(file)
 
 
+def _shown(m: Mismatch, repo_root: Path) -> "tuple[str, str, str, str]":
+    """The file, tenant, directory segment and `_metadata` value of *m*, each
+    one line: all four are the tenant's own text (#1583)."""
+    return (safe_label(_display_path(m.file, repo_root).as_posix()),
+            safe_label(m.tenant), safe_label(m.path_value), safe_label(m.metadata_value))
+
+
 def _format_mismatch(m: Mismatch, repo_root: Path) -> str:
-    display = _display_path(m.file, repo_root).as_posix()
+    display, tenant, path_value, metadata_value = _shown(m, repo_root)
     return (
         f"WARN path/metadata mismatch: {display}\n"
-        f"  tenant={m.tenant}  field={m.field}"
-        f"  path={m.path_value}  metadata={m.metadata_value}\n"
+        f"  tenant={tenant}  field={m.field}"
+        f"  path={path_value}  metadata={metadata_value}\n"
         f"  (_metadata is the one source; move the file or fix _metadata — "
         f"fails under --ci)"
     )
@@ -244,7 +252,7 @@ def main() -> int:
 
 
 def _main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=(
             "Report a conf.d/ directory path that contradicts tenant "
             "_metadata.domain or _metadata.environment (region is not compared). "
@@ -302,11 +310,11 @@ def _main() -> int:
 
     if args.ci:
         for m in mismatches:
-            display = _display_path(m.file, repo_root).as_posix()
+            display, tenant, path_value, metadata_value = _shown(m, repo_root)
             print(
                 f"{display}:0: error: path/metadata mismatch "
-                f"tenant={m.tenant} field={m.field} "
-                f"path={m.path_value} metadata={m.metadata_value}"
+                f"tenant={tenant} field={m.field} "
+                f"path={path_value} metadata={metadata_value}"
             )
     else:
         for m in mismatches:

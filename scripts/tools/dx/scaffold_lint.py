@@ -108,7 +108,6 @@ just not the specific hook.
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from dataclasses import dataclass
@@ -124,6 +123,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
@@ -237,6 +237,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 {helper_imports}
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -609,7 +610,7 @@ def _compute_exit_code(*, ci: bool, n_findings: int, n_unscanned: int = 0) -> in
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="{description}",
     )
     parser.add_argument(
@@ -1010,7 +1011,7 @@ def _read_config(path: Path) -> str:
 @exit_on_output_write_error
 def main(argv: Optional[list[str]] = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Generate a new pre-commit lint script from template."
     )
     parser.add_argument(

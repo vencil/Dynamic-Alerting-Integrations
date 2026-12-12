@@ -52,6 +52,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402  (#3528)
 
@@ -581,7 +582,7 @@ def build_parser() -> argparse.ArgumentParser:
     lang = detect_cli_lang()
 
     if lang == "zh":
-        parser = argparse.ArgumentParser(
+        parser = ToolArgumentParser(
             description="警報品質評估 — 分析 Prometheus ALERTS 歷史以識別問題警報",
         )
         add_prometheus_arg(parser, help_text=HELP_PROMETHEUS)
@@ -592,7 +593,7 @@ def build_parser() -> argparse.ArgumentParser:
         parser.add_argument("--ci", action="store_true", help="CI 模式: BAD 時 exit code 1")
         parser.add_argument("--min-score", type=float, default=0, help="CI 最低分數門檻（預設: 0）")
     else:
-        parser = argparse.ArgumentParser(
+        parser = ToolArgumentParser(
             description="Alert Quality Scoring — analyze the Prometheus ALERTS history to identify problem alerts",
         )
         add_prometheus_arg(parser, help_text=HELP_PROMETHEUS)

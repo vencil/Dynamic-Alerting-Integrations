@@ -25,6 +25,14 @@ capture_server_up() {
     sh_in "$replica" 'redis-cli info replication | grep -q "^master_link_status:up"'
   wait_until 30 "the replica as seen by the redis primary" \
     sh_in "$primary" 'redis-cli info replication | grep -q "^slave0:.*state=online"'
+  # One write refused for OOM on the primary, so errorstats serves err="OOM"
+  # (redis_errors_total{err="OOM"}, which RedisOOMRejectingWrites reads): a
+  # 1-byte maxmemory under the default noeviction refuses the SET, then the
+  # limit goes back to 0. The count stays until a restart or CONFIG RESETSTAT.
+  sh_in "$primary" 'redis-cli config set maxmemory 1 >/dev/null &&
+    redis-cli set capture-oom-probe x | grep -q "^OOM" &&
+    redis-cli config set maxmemory 0 >/dev/null' \
+    || cannot_run "could not make the redis primary refuse one write for OOM"
 }
 
 # sh_in <container> <script>: a shell pipeline inside the container.

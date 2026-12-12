@@ -239,8 +239,7 @@ def _declared_key(path: "str | os.PathLike[str]") -> "Optional[str]":
 def _declared_over(path: "str | os.PathLike[str]") -> "Optional[str]":
     """The `_DECLARED` key of the declared tree *path* is, or lies in: the
     NEAREST one (#3902) — a directory of a declared tree read on its own
-    (deprecate's `--subtree`: `da-guard key-refs` runs on it) belongs to
-    that tree, and under two nested declared trees a path belongs to the
+    (deprecate's `--subtree`, which it writes in) belongs to that tree, and under two nested declared trees a path belongs to the
     inner one. None when no declared tree holds it."""
     best: "Optional[str]" = None
     for where in _spellings(path):
@@ -1078,11 +1077,9 @@ def nested_defaults_carriers(tree: Tree) -> list[str]:
 
 
 def tenant_files(tree: Tree) -> list[str]:
-    """The tenant files of an in-memory document — a ConfigMap's keys
-    (`patch_config`), where no directory, link or special file can exist,
-    so `tenant_scope(...).unknown` is empty by construction — and of the
-    readers that name every flagged entry themselves from the same document
-    (`gitops_check`, `check_path_metadata_consistency`). ⛔ Any other reader
+    """The tenant files of an in-memory document, for the readers that name
+    every flagged entry themselves from the same document (`gitops_check`,
+    `check_path_metadata_consistency`). ⛔ Any other reader
     of the tenant set takes :func:`tenant_scope` (both halves); a test pins
     who calls this (`test_confd_tools_no_python_judgement`)."""
     return list(_lib_parse_tree.tenant_file_paths(tree.entries))

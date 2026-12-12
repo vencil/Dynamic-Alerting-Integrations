@@ -66,7 +66,7 @@
 | `/health` | GET | Liveness probe（process 起來即 200） |
 | `/ready` | GET | Readiness probe（config 載入完成才回 200，否則 503） |
 | `/api/v1/config` | GET | Resolved config + 租戶清單（debug；支援 `?at=<RFC3339>` 模擬未來時間點） |
-| `/api/v1/config/identity` | GET | 目前服務的那一版設定的 `config_hash` 與這一版位元組無法 parse 的檔案 `parse_failed`——**給機器讀的契約**（`schema: 1`；patch-config 寫後驗收用），欄位見 [API Reference §5](../../docs/api/README.md) |
+| `/api/v1/config/identity` | GET | 目前服務的那一版設定的 `config_hash` 與這一版位元組無法 parse 的檔案 `parse_failed`——**給機器讀的契約**（`schema: 1`），欄位見 [API Reference §5](../../docs/api/README.md) |
 | `/api/v1/tenants/simulate` | POST | Ephemeral 合併預覽——帶 base64 的 tenant YAML + defaults chain，回傳 `merged_hash` + 完整 inheritance 預覽。**不寫 disk、不改 manager 狀態**。exporter 載入時會整份丟棄的 payload（租戶檔、或 chain 根層 L0 `_defaults.yaml` 過不了 exporter 自己的完整解析，例如 `defaults` 值是字串）回 **400**，`{error}` 點名是 `tenant_yaml` 還是 `defaults_chain_yaml[0]`（[#1981](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1981)），錯誤最多列 10 條再附總數；租戶檔或 L0 會被整份丟棄時，即使 `tenant_id` 不在檔內也優先回 400 而非 404。L1 以下的 chain 檔值的型別寬鬆，與 exporter 相同；但 L1 以下出現 YAML 語法錯誤時 simulate 仍回 400（exporter 只丟該層），追蹤於 [#2296](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2296) |
 
 ### 3.2 旗標 / 環境變數
@@ -129,7 +129,7 @@
 | `da_config_builtin_default_state{key,state}` | Gauge | 內建表裡每個鍵在目前這份設定裡的處理，不帶租戶標籤（[#3831](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3831)）。每個鍵四條，目前的狀態為 1、其餘為 0。`state`：`builtin`（根層 `_defaults.yaml` 沒給值，由內建層給平台值）、`overridden`（根層 `defaults:` 給了數字，每個租戶繼承它）、`opted_out`（根層寫 `"disable"`，每個租戶繼承）、`withheld`（根層 `_defaults.yaml` 讀不了，內建層撤掉，這個鍵在根層沒有值；`ConfigDefaultsUnusable` 會響）。子目錄 `_defaults.yaml` 或租戶檔仍可在根層之下覆寫或關掉它，逐租戶的來源看 `da-guard effective`。每次 config commit 重設，第一次 commit 前沒有序列。沒有出貨 PrometheusRule |
 | `da_config_debounce_batch_size` | Histogram | 每次 fire 吸收的 trigger 數（debounce 健康指標） |
 | `da_config_parse_failure_total{file_basename}` | Counter | YAML parse 失敗次數（定位壞檔）。租戶檔：**每次掃描計一次**（#1957 起由 walker 計、平面層不重計）；注意 watch 偵測到變更的那個 tick 會掃兩次（detectChange＋reload），所以「每次掃描」≠「每次 reload」。壞掉的 defaults 檔：平面層計一次，**另外每個受影響租戶再計一次**（刻意的，計數即影響範圍；例如根目錄 `_defaults.yaml` 壞、底下 3 個租戶，一次冷載計 4） |
-| `da_config_parse_refused_total{file_basename,kind}` | Counter | 上一列的解析失敗中，原因是 `da-guard parse-tree` 判為讀不了的那些（封閉清單的每一種，語法錯誤與重複鍵也算；parse-tree 讀得了、只是 exporter 型別解碼失敗的只計上一列），帶 `kind`（parse-tree 的封閉清單，例如 `multiple_documents`、`tag_not_allowed`、`non_specific_tag`、`bom_not_at_start`、`null_key`、`syntax_error`；[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)，[ADR-036](../../docs/adr/036-single-parser-effective-config.md) §2）。計數單位與 `da_config_parse_failure_total` 相同，每次加一時那一支也加一；`kind` 另開一支 counter，好讓既有告警與 `patch-config` 仍以 `file_basename` 單一標籤讀那一支。修法：改正該檔，`da-guard --config-dir <dir>` 會以 exit 3 點名 |
+| `da_config_parse_refused_total{file_basename,kind}` | Counter | 上一列的解析失敗中，原因是 `da-guard parse-tree` 判為讀不了的那些（封閉清單的每一種，語法錯誤與重複鍵也算；parse-tree 讀得了、只是 exporter 型別解碼失敗的只計上一列），帶 `kind`（parse-tree 的封閉清單，例如 `multiple_documents`、`tag_not_allowed`、`non_specific_tag`、`bom_not_at_start`、`null_key`、`syntax_error`；[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)，[ADR-036](../../docs/adr/036-single-parser-effective-config.md) §2）。計數單位與 `da_config_parse_failure_total` 相同，每次加一時那一支也加一；`kind` 另開一支 counter，好讓既有告警仍以 `file_basename` 單一標籤讀那一支。修法：改正該檔，`da-guard --config-dir <dir>` 會以 exit 3 點名 |
 | `da_config_defaults_change_noop_total` | Counter | 純 cosmetic 的 `_defaults` 變更（註解 / 排序，無實質影響） |
 | `da_config_defaults_shadowed_total` | Counter | `_defaults` 變更被租戶 override 擋下的數量 |
 | `da_config_blast_radius_tenants_affected{reason,scope,effect}` | Histogram | 每次 tick 受影響租戶的分佈 |
@@ -354,7 +354,7 @@ ConfigMap 變更 → K8s 在 1–2 分鐘內 propagate 到 Pod volume → export
 | `make pre-tag` | ⛔ 打 tag 前必跑 |
 | `make pr-preflight` | ⛔ PR merge 前必跑 |
 
-本機快速 build + 跑見 [QUICKSTART.md](QUICKSTART.md)。改閾值用 `python3 scripts/tools/patch_config.py <tenant> <metric> <value>`（自動偵測單檔 / 多檔模式），exporter 下個 reload tick 自動載入。
+本機快速 build + 跑見 [QUICKSTART.md](QUICKSTART.md)。改閾值用 `python3 scripts/tools/ops/patch_config.py --config-dir <conf.d> <tenant> <metric> <value>`（只改本機 conf.d），部署後 exporter 下個 reload tick 自動載入。
 
 驗證部署：
 

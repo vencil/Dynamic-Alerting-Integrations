@@ -46,7 +46,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -57,6 +56,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_engine  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -138,7 +138,7 @@ def _no_verdict(why: str) -> int:
 def main() -> int:
     """CLI entry point: parse every portal source file the way the portal build does."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Parse the portal's JSX/JS sources with the build's esbuild")
     parser.add_argument("--ci", action="store_true", help="Exit 1 on a file that does not parse")
     parser.add_argument("--portal-dir", default=str(PORTAL_DIR),

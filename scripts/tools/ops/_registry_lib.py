@@ -116,7 +116,7 @@ CRITICAL_SUFFIX = "_critical"
 #   arming       default | operator — does the chart ship this key's value,
 #                or must the operator supply it (not `off`: YAML 1.1 reads
 #                an unquoted `off` as the boolean false).
-#   portability  portable | ratio_pending | site_specific — does ONE value
+#   portability  portable | site_specific — does ONE value
 #                carry across deployments. Required on shipped keys too:
 #                that is what lets the gate catch a shipped absolute count.
 #   blocker      optional {kind, tracking, reason, reason_zh} — something
@@ -133,8 +133,11 @@ ARMING_DEFAULT = "default"
 ARMING_OFF = "operator"
 ARMING_STATES = (ARMING_DEFAULT, ARMING_OFF)
 PORTABLE = "portable"
-PORTABILITY_STATES = (PORTABLE, "ratio_pending", "site_specific")
+PORTABILITY_STATES = (PORTABLE, "site_specific")
 BLOCKER_KINDS = ("unwired", "aggregation_bug", "unmeasured", "value_disputed")
+#: Blockers that wait on evidence for one value. A site_specific key says no
+#: single value exists, so these could never be lifted there (#1320).
+VALUE_BLOCKER_KINDS = ("unmeasured", "value_disputed")
 #: The authored fields that make up one key's arming.
 ARMING_FIELDS = ("arming", "portability", "portability_reason",
                  "portability_reason_zh", "blocker", "default_exception",
@@ -152,7 +155,6 @@ PORTABILITY_REASON_FIELDS = ("portability_reason", "portability_reason_zh")
 _BLOCKER_FIELDS = ("kind", "tracking", "reason", "reason_zh")
 #: How each state reads in a generated Chinese surface.
 PORTABILITY_LABEL_ZH = {
-    "ratio_pending": "待改比值",
     "site_specific": "依部署而定",
 }
 BLOCKER_LABEL_ZH = {
@@ -561,6 +563,11 @@ def arming_problems(keys: dict[str, dict], *, strict: bool) -> list[str]:
                 if blocker["kind"] not in BLOCKER_KINDS:
                     out.append(f"{key!r} blocker.kind {blocker['kind']!r} is not "
                                f"one of {list(BLOCKER_KINDS)}")
+                elif blocker["kind"] in VALUE_BLOCKER_KINDS and port != PORTABLE:
+                    out.append(f"{key!r} is {port} but its blocker is "
+                               f"{blocker['kind']!r}, which waits on evidence for "
+                               "one value — a key with no single value cannot "
+                               "lift it; remove the blocker")
                 p = _tracking_problem(key, "blocker", blocker["tracking"])
                 if p:
                     out.append(p)

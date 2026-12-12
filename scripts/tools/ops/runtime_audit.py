@@ -105,6 +105,7 @@ from _lib_prometheus import QueryError, prometheus_rules, rules_groups  # noqa: 
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3462: what --rule-packs-dir selects)
 
 # Finding categories.
@@ -468,7 +469,7 @@ def build_parser() -> argparse.ArgumentParser:
     # epilog keeps the English design-rationale docstring (supplementary
     # appendix); the description + option help are what switch language.
     lang = detect_cli_lang()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n("cli_desc", lang),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

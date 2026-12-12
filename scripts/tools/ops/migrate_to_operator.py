@@ -56,6 +56,7 @@ from _lib_io import OutputWriteError, ensure_dir, write_operator_output  # noqa:
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, Report, die_caller_error, encode_json)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_yaml import _dict_to_yaml, write_yaml_crd  # noqa: E402
 from _lib_confd import warn_nested  # noqa: E402
@@ -1171,7 +1172,7 @@ def refuse_routing_flags(args: argparse.Namespace, parser: argparse.ArgumentPars
 
 def main():
     """CLI entry point."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(_HELP["zh"]["desc"], _HELP["en"]["desc"]),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

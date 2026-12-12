@@ -41,7 +41,6 @@ Exit codes (per scripts/tools/_lib_exitcodes.py):
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
@@ -59,6 +58,7 @@ except Exception:  # pragma: no cover - compat shim optional
     def try_utf8_stdout() -> None:  # type: ignore
         pass
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 
 GIT_PUSH_RE = re.compile(r"\bgit\s+push\b")
@@ -170,7 +170,7 @@ def scan_repo(workflows_dir: Path) -> List[str]:
 
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Forbid a `git push` step in .github/workflows/ that isn't "
         "backed by an explicit contents: write permission grant."
     )

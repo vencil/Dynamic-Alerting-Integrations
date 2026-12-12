@@ -988,6 +988,39 @@ class TestOpaNotEvaluatedIsCallerError:
             srv.close()
         self._assert_caller_error(rc, out, err, needle)
 
+    def test_rest_error_body_is_cut_line_by_line(self, monkeypatch, capsys, tree):
+        """#4626: each line of OPA's error body is cleaned and cut; the count
+        of the lines left out still reaches the message."""
+        from _lib_label import ERROR_TEXT_MAX
+        srv = _Server(500, b"\n".join([b"\x1b[2J" + b"E" * 3000] * 5))
+        try:
+            rc, out, err = self._run(monkeypatch, capsys,
+                                     ["--config-dir", tree, "--opa-url", srv.url, "--ci"])
+        finally:
+            srv.close()
+        self._assert_caller_error(rc, out, err, "(+2 more lines)")
+        assert "\x1b" not in err and "E" * (ERROR_TEXT_MAX + 1) not in err, err[:400]
+        assert err.count("E" * (ERROR_TEXT_MAX - 4) + "…") == 3, err   # "?[2J" takes 4
+
+    def test_a_local_opa_evals_lines_are_not_cut(self):
+        """#4626: only OPA's words over REST are the peer's; a local `opa eval`
+        prints its own, whole."""
+        line = "load error: " + "p" * 500 + " FATAL"
+        assert pob._first_lines(line) == line
+
+    def test_rest_broken_exchange_text_is_cut(self, monkeypatch, capsys, tree):
+        """#4626: a failed exchange's text is the peer's (here its status
+        line): cleaned and cut."""
+        from _lib_label import ERROR_TEXT_MAX
+        srv = _RawServer(b"NOT-HTTP \x1b[2J" + b"x" * 3000 + b"\r\n\r\n")
+        try:
+            rc, out, err = self._run(monkeypatch, capsys,
+                                     ["--config-dir", tree, "--opa-url", srv.url, "--ci"])
+        finally:
+            srv.close()
+        self._assert_caller_error(rc, out, err, "BadStatusLine")
+        assert "\x1b" not in err and "x" * (ERROR_TEXT_MAX + 1) not in err, err[:400]
+
     def test_rest_warning_only_is_a_pass_under_ci(self, monkeypatch, capsys, tree):
         """By design: `--ci` fails on error-level items only."""
         srv = _Server(200, b'{"result": [{"msg": "soft", "severity": "warning", '

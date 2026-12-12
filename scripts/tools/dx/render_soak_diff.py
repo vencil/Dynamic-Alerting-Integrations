@@ -28,7 +28,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import csv
 import json
 import os
@@ -39,6 +38,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import exit_on_output_write_error, write_operator_output  # noqa: E402  (#1789; #3982)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
@@ -247,7 +247,7 @@ def render(input_dir: Path, warmup_sec_override: int | None = None) -> tuple[str
 
 @exit_on_output_write_error
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1])
+    parser = ToolArgumentParser(description=__doc__.split("\n\n")[1])
     parser.add_argument("--input-dir", required=True,
                         help="Output directory from run_chaos_soak.py")
     # #3982: the report is the only thing this tool prints to stdout, so `-`

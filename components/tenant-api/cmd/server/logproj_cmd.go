@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,17 +17,19 @@ import (
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/vencil/tenant-api/internal/federation/logprojection"
 	"github.com/vencil/tenant-api/internal/staterestore"
+	"github.com/vencil/threshold-exporter/pkg/confdmount"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // logProjCmdUsage is printed for `tenant-api log-projection` misuse.
 const logProjCmdUsage = `usage: tenant-api log-projection render --config-dir DIR --state-from FILE|DIR|- --template FILE [--out FILE]
        tenant-api log-projection run --template FILE --out-configmap NAME [--out-namespace NS]
-                                     [--confd-configmap NAME [--confd-namespace NS] | --config-dir DIR]
+                                     [--confd-index NAME [--confd-namespace NS] | --config-dir DIR]
                                      [--state-store configmap|dir ...] [--interval 30s] [--metrics-addr :9599]
 
 Writes Vector's tenant log projection config (ADR-021, #4212): the template
@@ -40,10 +43,11 @@ and writes the config to --out or standard output. Exit 0 written; 1 an
 input cannot be used (nothing is written); 2 usage.
 
 run keeps the ConfigMap --out-configmap (it must exist; Vector mounts it)
-equal to what the inputs say, every --interval: conf.d from the ConfigMap
---confd-configmap (read through the Kubernetes API) or the directory
---config-dir, the records from the state store (the server's --state-*
-flags). Each write replaces the ConfigMap's data only over the version read
+equal to what the inputs say, every --interval: conf.d from the ConfigMaps
+the index ConfigMap --confd-index lists (ADR-042's shards; the
+threshold-exporter chart renders the index and grants the reads by name),
+read through the Kubernetes API, or from the directory --config-dir; the
+records from the state store (the server's --state-* flags). Each write replaces the ConfigMap's data only over the version read
 (compare-and-swap). A run that cannot use an input writes nothing and the
 last config stays in force; only when the ConfigMap holds no config yet is
 the template written with no tenant in it. The config carries its own hash,
@@ -161,8 +165,8 @@ func runLogProjRun(args []string, stderr io.Writer) int {
 	tplPath := fs.String("template", "", "The template helm/vector renders")
 	outCM := fs.String("out-configmap", "", "The ConfigMap Vector mounts (must exist)")
 	outNS := fs.String("out-namespace", "", "Namespace of --out-configmap (default: the pod's own)")
-	cmName := fs.String("confd-configmap", "", "ConfigMap holding conf.d (instead of --config-dir)")
-	cmNS := fs.String("confd-namespace", "", "Namespace of --confd-configmap (default: the pod's own)")
+	cmName := fs.String("confd-index", "", "ConfigMap listing the conf.d ConfigMaps (instead of --config-dir)")
+	cmNS := fs.String("confd-namespace", "", "Namespace of --confd-index and the ConfigMaps it lists (default: the pod's own)")
 	interval := fs.Duration("interval", 30*time.Second, "How often to read the inputs")
 	metricsAddr := fs.String("metrics-addr", ":9599", "Listen address of /metrics (empty: none)")
 	if err := fs.Parse(args); err != nil {
@@ -248,53 +252,130 @@ func logProjIO(sf stateFlags, cmName, cmNS, outName, outNS string, newClient fun
 		&logprojection.ConfigMapStore{Client: outClient, Namespace: ns, Name: outName}, nil
 }
 
-// confdSource reads conf.d from the named ConfigMap (each data key one file
-// of a flat tree; ADR-042's shards are not read yet, #4477) or from dir.
-func confdSource(cmName, cmNS, dir string, newClient func() (kubernetes.Interface, error)) (func(context.Context) (*cfg.ThresholdConfig, error), error) {
-	if cmName == "" {
+// ConfdIndexKey is the key of the index ConfigMap that holds the conf.d
+// ConfigMaps' names, a JSON array of strings in the order they are mounted.
+// The threshold-exporter chart renders it (templates/log-projection-reader.yaml)
+// from the same list its Deployment mounts; tests/helm holds the two to one name.
+const ConfdIndexKey = "configmaps.json"
+
+// confdSource reads conf.d from the ConfigMaps the index ConfigMap indexName
+// lists (ADR-042's shards, or the one ConfigMap before them) or from dir.
+// Each read takes the index once and then every ConfigMap it names: the
+// shards are immutable, so one index read is one generation of conf.d.
+func confdSource(indexName, ns, dir string, newClient func() (kubernetes.Interface, error)) (func(context.Context) (*cfg.ThresholdConfig, error), error) {
+	if indexName == "" {
 		if dir == "" {
-			return nil, fmt.Errorf("--confd-configmap or --config-dir is required")
+			return nil, fmt.Errorf("--confd-index or --config-dir is required")
 		}
 		return func(context.Context) (*cfg.ThresholdConfig, error) { return loadConfd(dir) }, nil
 	}
 	client, err := newClient()
 	if err != nil {
-		return nil, fmt.Errorf("--confd-configmap: %w", err)
+		return nil, fmt.Errorf("--confd-index: %w", err)
 	}
-	ns := cmNS
 	if ns == "" {
 		if ns, err = inClusterNamespace(); err != nil {
-			return nil, fmt.Errorf("--confd-configmap: resolve namespace (or set --confd-namespace): %w", err)
+			return nil, fmt.Errorf("--confd-index: resolve namespace (or set --confd-namespace): %w", err)
 		}
 	}
 	return func(ctx context.Context) (*cfg.ThresholdConfig, error) {
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		cm, err := client.CoreV1().ConfigMaps(ns).Get(cctx, cmName, metav1.GetOptions{})
+		cms := client.CoreV1().ConfigMaps(ns)
+		idx, err := cms.Get(cctx, indexName, metav1.GetOptions{})
 		if err != nil {
-			return nil, fmt.Errorf("get ConfigMap %s/%s: %w", ns, cmName, err)
+			return nil, fmt.Errorf("get index ConfigMap %s/%s: %w", ns, indexName, err)
 		}
-		return loadConfdFiles(cm.Data)
+		names, err := parseConfdIndex(idx.Data)
+		if err != nil {
+			return nil, fmt.Errorf("index ConfigMap %s/%s: %w", ns, indexName, err)
+		}
+		files := map[string]string{}
+		from := map[string]string{}
+		for _, name := range names {
+			cm, err := cms.Get(cctx, name, metav1.GetOptions{})
+			if err != nil {
+				return nil, fmt.Errorf("get ConfigMap %s/%s (listed in %s): %w", ns, name, indexName, err)
+			}
+			// Both halves, as the projected volume mounts them: confd-split
+			// puts a file that is not valid UTF-8 in binaryData.
+			data := make(map[string]string, len(cm.Data)+len(cm.BinaryData))
+			for k, v := range cm.Data {
+				data[k] = v
+			}
+			for k, v := range cm.BinaryData {
+				if _, dup := data[k]; dup {
+					return nil, fmt.Errorf("key %q is in both data and binaryData of ConfigMap %s", k, name)
+				}
+				data[k] = string(v)
+			}
+			for k, v := range data {
+				if prev, dup := from[k]; dup {
+					// A projected volume would keep one of the two without a word.
+					return nil, fmt.Errorf("key %q is in both ConfigMap %s and %s", k, prev, name)
+				}
+				from[k], files[k] = name, v
+			}
+		}
+		return loadConfdFiles(files)
 	}, nil
 }
 
-// loadConfdFiles writes files (name → text) into a fresh directory and loads
-// it. A name that is not one plain file name is refused: the API server
-// already allows only [-._a-zA-Z0-9] in a key, so one is a sign the data is
-// not a conf.d ConfigMap.
+// parseConfdIndex reads the index's list: a JSON array of distinct ConfigMap
+// names, at least one. Anything else is not an index this build can trust,
+// so the read fails (and the last config stays in force).
+func parseConfdIndex(data map[string]string) ([]string, error) {
+	text, ok := data[ConfdIndexKey]
+	if !ok {
+		return nil, fmt.Errorf("no key %s", ConfdIndexKey)
+	}
+	var names []string
+	if err := json.Unmarshal([]byte(text), &names); err != nil {
+		return nil, fmt.Errorf("%s is not a JSON array of names: %v", ConfdIndexKey, err)
+	}
+	if len(names) == 0 {
+		return nil, fmt.Errorf("%s lists no ConfigMap", ConfdIndexKey)
+	}
+	seen := map[string]bool{}
+	for _, n := range names {
+		if errs := validation.IsDNS1123Subdomain(n); len(errs) > 0 {
+			return nil, fmt.Errorf("%s lists %q, not a ConfigMap name: %s", ConfdIndexKey, n, strings.Join(errs, "; "))
+		}
+		if seen[n] {
+			return nil, fmt.Errorf("%s lists %q twice", ConfdIndexKey, n)
+		}
+		seen[n] = true
+	}
+	return names, nil
+}
+
+// loadConfdFiles loads files (ConfigMap key → text), the content of a
+// conf.d mount, the exporter's way: written into a fresh directory, decoded
+// by the exporter's own decoder (confdmount: path-encoded keys become the
+// tree, a mount without the marker is copied as it is) and then loaded. A
+// name that is not one plain file name is refused: the API server already
+// allows only [-._a-zA-Z0-9] in a key, so one is a sign the data is not a
+// conf.d ConfigMap.
 func loadConfdFiles(files map[string]string) (*cfg.ThresholdConfig, error) {
-	dir, err := os.MkdirTemp("", "log-projection-confd-")
+	root, err := os.MkdirTemp("", "log-projection-confd-")
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	defer func() { _ = os.RemoveAll(root) }()
+	mount, tree := filepath.Join(root, "mount"), filepath.Join(root, "tree")
+	if err := os.Mkdir(mount, 0o700); err != nil {
+		return nil, err
+	}
 	for name, text := range files {
 		if name == "" || name == "." || name == ".." || filepath.Base(name) != name {
 			return nil, fmt.Errorf("ConfigMap key %q is not a file name", name)
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(mount, name), []byte(text), 0o600); err != nil {
 			return nil, err
 		}
 	}
-	return loadConfd(dir)
+	if _, err := confdmount.Materialize(mount, tree); err != nil {
+		return nil, err
+	}
+	return loadConfd(tree)
 }

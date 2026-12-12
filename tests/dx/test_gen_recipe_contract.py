@@ -135,6 +135,47 @@ def test_a_hand_edited_copy_is_caught(tmp_path):
     assert f"STALE: {gen.PORTAL_ENUMS_REL}" in r.stdout
 
 
+def test_instance_semantics_reach_the_governance_yaml(tmp_path):
+    """#4276: each recipe yaml's `instances:` line is the contract's, a bare
+    semantic for a one-mode recipe and a mapping keyed by mode otherwise; a
+    contract edit makes it stale and --update writes it back."""
+    c = json.loads((_REPO / gen.CONTRACT_REL).read_text(encoding="utf-8"))
+    for r in c["recipes"]:
+        doc = yaml.safe_load((_REPO / gen.RECIPES_DIR_REL / f"{r['name']}.yaml").read_text(encoding="utf-8"))
+        want = r["instances"]["default"] if len(r["instances"]) == 1 else r["instances"]
+        assert doc["instances"] == want, r["name"]
+    root = _tree(tmp_path)
+    _edit_contract(root, lambda d: next(x for x in d["recipes"] if x["name"] == "rate")
+                   ["instances"].update(default="per_instance_any"))
+    r = _cli(root, "--check")
+    assert r.returncode == 1 and f"STALE: {gen.RECIPES_DIR_REL}/rate.yaml" in r.stdout, r.stdout + r.stderr
+    assert _cli(root, "--update").returncode == 0
+    rate = yaml.safe_load((root / gen.RECIPES_DIR_REL / "rate.yaml").read_text(encoding="utf-8"))
+    assert rate["instances"] == "per_instance_any"
+
+
+def test_the_instances_line_is_placed_after_status_and_refuses_a_malformed_input():
+    """#4276: a recipe yaml without an `instances:` line gets one right after
+    `status:`; two of them, or a contract recipe without instances.default,
+    is a ContractError rather than a guess."""
+    recipe = {"name": "rate", "instances": {"default": "tenant_total"}}
+    text = "recipe: rate\nstatus: active\nsummary: s\n"
+    out = gen._set_instances_line(text, recipe, "rate.yaml")
+    lines = out.split("\n")
+    assert lines[1] == "status: active"
+    assert lines[2].startswith("instances: tenant_total   # "), lines
+    assert lines[3] == "summary: s"
+    assert yaml.safe_load(out)["instances"] == "tenant_total"
+    # idempotent: the line is rewritten in place, not added again
+    assert gen._set_instances_line(out, recipe, "rate.yaml") == out
+    with pytest.raises(gen.ContractError, match="at most one top-level instances"):
+        gen._set_instances_line(text + "instances: a\ninstances: b\n", recipe, "rate.yaml")
+    for bad in ({"name": "rate"}, {"name": "rate", "instances": {"capacity_metric": "tenant_total"}},
+                {"name": "rate", "instances": "tenant_total"}):
+        with pytest.raises(gen.ContractError, match="has no instances.default"):
+            gen._set_instances_line(text, bad, "rate.yaml")
+
+
 def test_op_enum_is_per_recipe():
     # `==` is threshold-only: the governance yamls offer it there and nowhere else.
     for path in sorted((_REPO / gen.RECIPES_DIR_REL).glob("*.yaml")):

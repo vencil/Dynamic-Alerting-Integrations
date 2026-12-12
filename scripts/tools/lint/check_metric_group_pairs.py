@@ -111,7 +111,6 @@ Exit codes (_lib_exitcodes): 0 clean / 1 violation (--ci) / 2 caller error.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -123,6 +122,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import i18n_text  # noqa: E402
 
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
@@ -432,7 +432,7 @@ def run_check(
 
 def main(argv: list[str] | None = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "metric_group 升級對 gate：每對 X/XCritical 告警須共享 metric_group 標籤（TRK-339 WS2a / #1200；bug #1199）",
             "Metric-group upgrade-pair gate: every X/XCritical alert pair "

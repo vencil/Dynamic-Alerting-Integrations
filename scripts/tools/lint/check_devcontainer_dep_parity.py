@@ -61,7 +61,6 @@ Exit codes (dev-rules #13)
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -76,6 +75,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 
@@ -220,7 +220,7 @@ def ci_packages(path: Path) -> set[str]:
 
 def main(argv: list[str] | None = None) -> "int | Report":
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "斷言 dev container 宣告安裝的 Python 套件集，涵蓋 CI 跑全套測試"
             "那個 job 所安裝的套件——缺的套件會讓測試靜默跳過而非失敗。",

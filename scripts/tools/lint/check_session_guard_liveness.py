@@ -34,7 +34,6 @@ Usage
 """
 from __future__ import annotations
 
-import argparse
 import datetime as _dt
 import json
 import os
@@ -49,6 +48,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 _REPO_ROOT = Path(_THIS_DIR).resolve().parents[2]
 _SETTINGS = _REPO_ROOT / ".claude" / "settings.json"
@@ -258,7 +258,7 @@ def check_heartbeat() -> str | None:
 
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Session-guard liveness gate (#824)."
     )
     parser.add_argument("--ci", action="store_true", help="CI mode (same checks)")

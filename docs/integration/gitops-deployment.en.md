@@ -143,8 +143,18 @@ thresholdConfig:
 ```
 
 Each shard is named `threshold-config-<content hash>` and carries the label
-`dynamic-alerting.io/config-shard: threshold-config` and the annotation
-`argocd.argoproj.io/sync-options: ServerSideApply=true`. A shard whose
+`dynamic-alerting.io/config-shard: threshold-config` and these annotations:
+
+| Annotation | Value | Effect |
+|---|---|---|
+| `argocd.argoproj.io/sync-options` | `ServerSideApply=true,Prune=false` | Argo CD applies it server-side (see the caveats below); an old shard that leaves git is not deleted, but left to garbage collection |
+| `argocd.argoproj.io/compare-options` | `IgnoreExtraneous` | an old shard still in the cluster does not hold the app out of sync |
+| `argocd.argoproj.io/sync-wave` | `"-1"` | when the shards and the Deployment are in the same Application, shards sync, and are healthy, before the wave the Deployment is in |
+| `kustomize.toolkit.fluxcd.io/prune` | `disabled` | Flux's prune does not delete old shards |
+
+Ordering is not load-bearing: a pod waits for a ConfigMap it mounts until it exists, and the previous pods keep serving, so Flux needs neither waves nor an added `dependsOn` (which only names the same kind: a Kustomization waits for Kustomizations, a HelmRelease for HelmReleases). Old shards are removed by Kubernetes' garbage collector with the last ReplicaSet that mounts them ([ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7).
+
+A shard whose
 content did not change keeps its name, so a rerun writes the same bytes;
 changing one file usually renames only the shard holding it. Only when that
 group of keys was halved for exceeding 512 KiB and the edit moves the cut do
@@ -266,16 +276,9 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   not ship. `make sharded-assemble`'s output is a directory (not a
   ConfigMap): source subdirectory files land at the same relative paths;
   run `make configmap-assemble` on it to deploy it as ConfigMaps. The
-  kustomize base `da-tools init --deploy kustomize` generates links (or
-  copies) each subdirectory file into the base under its key, lists it in
-  `files:`, and adds the marker literal, so the README's copy recipe builds
-  under kustomize's default load restrictor too. `files:` is the list as of
-  generation time; files added to conf.d later (top level or
-  subdirectory) must be added by hand. The pipeline init generates runs
-  `da-tools gitops-check local --dir <conf.d> --kustomize-base <base>` in
-  its validate stage, which fails (exit 1, naming them) when the list is
-  missing a file, holds a key with no file, or the marker is wrong; apply
-  does not run.
+  kustomize base `da-tools init --deploy kustomize` generates commits this
+  step's output (`kustomize/base/rendered/`), subdirectory files under
+  their keys as above.
 - **Extension case matches the exporter**: carriers like `DB-A.YAML` and
   `db-b.YML` **do** ship. ⚠️ Side effect: if you have both `db-a.yaml` and
   `DB-A.YAML` declaring the same tenant, this step refuses it.
@@ -296,32 +299,25 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   `kubectl.kubernetes.io/last-applied-configuration` annotation, and k8s
   caps an object's annotations at **256 KiB** in total — half a shard's
   limit; past it the answer is `metadata.annotations: Too long`, **naming no
-  file**. So every shard carries the annotation
-  `argocd.argoproj.io/sync-options: ServerSideApply=true`, and Argo CD
+  file**. So every shard's
+  `argocd.argoproj.io/sync-options` annotation includes `ServerSideApply=true`, and Argo CD
   applies those objects server-side without a change to the Application's
-  sync options. The single-ConfigMap kustomize base
-  `da-tools init --deploy kustomize` generates carries the same annotation
-  through `generatorOptions.annotations`, and the generated pipeline applies
-  it with the same command (build the base with
-  `kustomize build --load-restrictor LoadRestrictionsNone` and pipe it to
-  `-f -`: `kubectl apply -k` has no such flag and cannot build files linked
-  from outside the base); `da-tools gitops-check local --kustomize-base`
-  fails on a base without it, or whose total exceeds 1 MiB (append it after
-  a comma when other sync options are already there). `--force-conflicts`
-  keeps git overwriting fields other managers changed.
-- ⚠️ **Not yet covered**: the pipeline `da-tools init --deploy helm`
-  generates (and the portal wizard's GitHub preview) runs `confd-split` (see
-  [GitOps CI integration §3.2](../scenarios/gitops-ci-integration.en.md#32-helm)),
-  while the `--deploy kustomize` base is still the single ConfigMap; replaced
-  shards are not deleted — clean them up yourself (by the label
-  `dynamic-alerting.io/config-shard`). ⛔ Vector's log-projection
-  (`logProjection.confd.configMapName` in `helm/vector`) and the break-glass
-  path of [§6](#6-three-layer-change-flow) (`patch_config.py`) still read
-  and write the single `threshold-config` ConfigMap: deployed as shards, that
-  object does not exist, and a shard is `immutable: true`, so it cannot be
-  patched. A deployment that uses either stays on the single ConfigMap (the
-  `da-tools init --deploy kustomize` base) until ADR-042's remaining
-  implementation lands.
+  sync options. The pipeline
+  `da-tools init` generates applies them with the same command under either
+  `--deploy helm` or `--deploy kustomize` (for kustomize, the output of
+  `kustomize build kustomize/overlays/prod`). `--force-conflicts` keeps git
+  overwriting fields other managers changed.
+- **Every pipeline `da-tools init` generates deploys shards** (and so does
+  the portal wizard's GitHub preview): `--deploy helm` runs `confd-split`
+  in its apply stage (see
+  [GitOps CI integration §3.2](../scenarios/gitops-ci-integration.en.md#32-helm));
+  `--deploy kustomize` commits the split into `kustomize/base/rendered/`,
+  CI re-splits and compares, and apply applies the committed copy (§3.1 of
+  the same page), so a GitOps controller syncs exactly what review saw.
+  Vector's log-projection reads the shards through the exporter chart's index: turn on
+  `logProjectionReader.enabled` in `helm/threshold-exporter` and set
+  `logProjectionReader.namespace` to the vector release's namespace.
+- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7 and its consequences.
 
 ### Method B: Helm values overlay
 
@@ -427,10 +423,10 @@ spec:
                              ArgoCD / Flux sync (auto)    │
                                                           ▼
                ┌──────────────┐                  ┌────────────────┐
-               │ ② Break-Glass│   patch_config.py│   ConfigMap    │
-  Incident ───►│  SRE         ├─────────────────►│   (K8s)        │
-  Emergency    │  Runtime     │                  └───────┬────────┘
-  Bypass       │  Patch       │                         │
+               │ ② Break-Glass│  local commit +  │   ConfigMap    │
+  Incident ───►│  SRE skips   ├─────────────────►│   (K8s)        │
+  Emergency    │  PR review   │  §3 deploy steps └───────┬────────┘
+  Bypass       │              │                         │
                └──────┬───────┘                 SHA-256 hot-reload
                       │                                 ▼
                ┌──────▼───────┐                 ┌────────────────┐
@@ -444,15 +440,19 @@ spec:
 
 **① Standard Pathway** — Tenant edits YAML → PR → CI → merge → GitOps sync → ConfigMap → hot-reload. Average deployment time: < 2 minutes after PR merge.
 
-**② Break-Glass** — During P0 incidents, SRE can bypass Git and patch runtime directly:
+**② Break-Glass** — During P0 incidents, SRE can skip PR review: change the value in a conf.d checkout, commit, and run the [§3](#3-configmap-assembly) assembly and apply steps from that checkout directly:
 
 ```bash
-python3 scripts/tools/ops/patch_config.py <tenant> <key> <value>
+test -z "$(git status --porcelain)"   # start from a clean checkout (index included), so the commit holds only this change
+da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
+git add conf.d/ && git diff --cached --stat   # only the tenant file changed (or created) here
+git commit -m "break-glass: <tenant> <key>"
+# then §3's make configmap-assemble → kubectl apply --server-side → helm upgrade
 ```
 
-ConfigMap updates immediately, threshold-exporter auto-applies the change in the next reload cycle. It patches the key whose `tenants:` mapping declares the tenant; it refuses when that key cannot be determined (see [`cli-reference.en.md` patch-config](../cli-reference.en.md#patch-config)).
+`patch-config` changes the file whose `tenants:` mapping declares the tenant; it refuses when that file cannot be determined (see [`cli-reference.en.md` patch-config](../cli-reference.en.md#patch-config)). It does not touch the cluster: deployed as shards ([ADR-042](../adr/042-immutable-configmap-shards.en.md)) there is no ConfigMap to patch in place, and a value takes effect through new shards and `helm upgrade`.
 
-**③ Drift Reconciliation** — After break-glass patching, SRE **must** backfill a PR to sync changes back to Git. Otherwise, the next GitOps sync will overwrite the K8s config back to the Git version — this is GitOps' built-in self-healing feature, naturally preventing "emergency fix but forgot to update the code" technical debt.
+**③ Drift Reconciliation** — After break-glass, SRE **must** open a PR with that commit to merge it back to Git. Otherwise, the next GitOps sync will overwrite the K8s config back to the Git version — this is GitOps' built-in self-healing feature, naturally preventing "emergency fix but forgot to update the code" technical debt.
 
 ## 7. Tenant Self-Service Configuration Scope
 

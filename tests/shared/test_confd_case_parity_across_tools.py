@@ -130,6 +130,11 @@ EXTRA_ARGS: dict[str, list[str]] = {
     # #4227: cutover reads --config-dir to find the tenant's file (step 3) once its
     # readiness is read; `--dry-run` runs no kubectl and asks no Prometheus. The
     # readiness file is SANDBOX_FILES'.
+    # #4477: patch-config reads the conf.d to find the file declaring the
+    # tenant; `--diff` writes nothing. 90 is the value `alpha` already has:
+    # a no-op where the file is read, a new `alpha.yaml` where it is not —
+    # so the tree without tenant files answers differently.
+    "patch_config.py": ["--diff", "alpha", "pg_connections", "90"],
     "cutover_tenant.py": ["--readiness-json", "ready.json", "--tenant", "alpha",
                           "--dry-run"],
 }

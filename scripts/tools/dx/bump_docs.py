@@ -72,6 +72,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "lint"))
 from _lib_compat import SEMVER_PATTERN, try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
@@ -2792,7 +2793,7 @@ def _check_datools_pin_capability(new_ver: str) -> int:
 def main():
     """CLI entry point: 版號一致性管理工具."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Bump version references across docs and configs",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
@@ -2883,9 +2884,9 @@ def main():
         # is "did the caller spell it out in full". Measured: `--changelog-la`
         # and `--change` both reach argparse as `--changelog-lang` and both
         # slipped through with rc=0, i.e. the same silent discard this guard
-        # exists to end, one abbreviation over. Resolving prefixes here rather
-        # than setting `allow_abbrev=False` keeps the CLI's accepted spellings
-        # unchanged — this is a detection fix, not a behaviour change.
+        # exists to end, one abbreviation over. Since #4056 the parser is a
+        # ToolArgumentParser and refuses prefixes itself, so the resolution
+        # below no longer meets one from argv; it is kept as a second net.
         def _dest_for(name: str) -> str | None:
             if name in _opt_to_dest:
                 return _opt_to_dest[name]

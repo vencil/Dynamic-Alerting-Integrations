@@ -53,12 +53,14 @@
 # arming／portability／blocker（D-A A1，#3773 拆成正交欄位）：每個非 _critical 的
 # key 都要寫前兩個，_critical 都不寫（跟隨 base）。
 #   arming       default（讀取端內建平台值）| operator（內建為 off，要部署方或租戶給值）
-#   portability  portable（一個值可跨部署沿用）| ratio_pending（絕對值，正解是改比值，
-#                #1320）| site_specific（沒有普世的值）。非 portable 必附
+#   portability  portable（一個值可跨部署沿用）| site_specific（沒有普世的值；
+#                佔上限的比例另寫成不必填值的告警，#1320）。非 portable 必附
 #                portability_reason 與 portability_reason_zh，各一行。
 #   blocker      選填 {kind, tracking, reason, reason_zh}：kind 為 unwired（沒有資料源）、
 #                aggregation_bug、unmeasured、value_disputed；tracking 是負責拿掉這個 blocker
 #                的那張開著的 issue（證據寫在 reason，不靠 tracking）。
+#                unmeasured、value_disputed 等的是某個值的依據，site_specific 的 key 不得帶
+#                （沒有單一值，永遠拿不掉；要量就先改回 portable 再掛，#1320）。
 # 閘門：arming: default 必須 portable 且沒有 blocker；要出貨一個不可攜的值，得寫
 # default_exception: {tracking: <issue>}，tracking 同樣是承接它的那張開著的票。
 # 這兩種 tracking 指向的票關了（不論 completed 或 not_planned）、轉移或刪除，都由
@@ -296,6 +298,16 @@ packs:
         digest: sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
         flags: ["--", --prometheus.endpoint=/metrics, --prometheus.port=9363]
         states: [serving]
+    unchecked_alternatives:
+      - metric: ClickHouseAsyncMetrics_TCPSecureRejectedConnections
+        reason: >-
+          TLS 埠（tcp_port_secure）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics 不輸出（#4660）
+      - metric: ClickHouseAsyncMetrics_HTTPSecureRejectedConnections
+        reason: >-
+          TLS 埠（https_port）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics 不輸出（#4660）
+      - metric: ClickHouseAsyncMetrics_InterserverSecureRejectedConnections
+        reason: >-
+          TLS 埠（interserver_https_port）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics 不輸出（#4660）
   kafka:
     display: Apache Kafka (danielqsj/kafka-exporter)
     exporter: danielqsj/kafka-exporter
@@ -662,9 +674,9 @@ keys:
     desc: Memory usage warning
     metric_class: saturation
     arming: operator
-    portability: ratio_pending
-    portability_reason: "Absolute bytes do not carry across deployments; the portable form is a share of maxmemory (redis_memory_max_bytes), pending #1320"
-    portability_reason_zh: "絕對位元組跨部署沒有意義；可攜的形式是佔 maxmemory 的比例（redis_memory_max_bytes），待 #1320"
+    portability: site_specific
+    portability_reason: "Absolute bytes depend on the instance size. The share of maxmemory on noeviction masters is a separate alert that needs no value, RedisMemoryNearMaxmemory (90%); under an eviction policy a cache sits at maxmemory by design, and maxmemory 0 has no share"
+    portability_reason_zh: "絕對位元組取決於實例大小。noeviction master 佔 maxmemory 的比例另有一條不必填值的告警 RedisMemoryNearMaxmemory（90%）；有 eviction policy 的快取本來就貼著 maxmemory，maxmemory 為 0 則沒有比例"
   redis_connected_clients:
     pack: redis
     value: 200
@@ -672,9 +684,9 @@ keys:
     desc: Connected clients warning
     metric_class: saturation
     arming: operator
-    portability: ratio_pending
-    portability_reason: "An absolute client count does not carry across deployments; the portable form is a share of maxclients (redis_config_maxclients), pending #1320"
-    portability_reason_zh: "絕對連線數跨部署沒有意義；可攜的形式是佔 maxclients 的比例（redis_config_maxclients），待 #1320"
+    portability: site_specific
+    portability_reason: "A healthy client count depends on the client pools in front of the server. The share of maxclients is a separate alert that needs no value, RedisConnectionSaturation (90%)"
+    portability_reason_zh: "正常的連線數取決於伺服器前面的客戶端連線池。佔 maxclients 的比例另有一條不必填值的告警 RedisConnectionSaturation（90%）"
   redis_evicted_keys_rate:
     pack: redis
     value: 100
@@ -935,11 +947,6 @@ keys:
     portability: site_specific
     portability_reason: "The normal wait profile differs per workload"
     portability_reason_zh: "正常的等待輪廓因工作負載而異"
-    blocker:
-      kind: unmeasured
-      tracking: 1320
-      reason: "No measurement yet; #1320 keeps it declared until there is a signal"
-      reason_zh: "尚無實測；#1320 在有訊號前維持宣告"
   oracle_hard_parse_time_percent:
     pack: oracle
     value: 20
@@ -1189,11 +1196,6 @@ keys:
     portability: site_specific
     portability_reason: "The normal queue depth depends on the replication topology"
     portability_reason_zh: "正常的佇列深度取決於複寫拓撲"
-    blocker:
-      kind: unmeasured
-      tracking: 1320
-      reason: "No measurement yet; #1320 keeps it declared until there is a signal"
-      reason_zh: "尚無實測；#1320 在有訊號前維持宣告"
   clickhouse_active_connections_critical:
     pack: clickhouse
     value: 300
@@ -1222,8 +1224,8 @@ keys:
     blocker:
       kind: unmeasured
       tracking: 3979
-      reason: "Sources agree on > 0 (Strimzi and Google Cloud Managed Prometheus both on this exporter's metric, Zabbix on the broker's JMX), but none gives a for: that a rolling restart will not trip: Strimzi 10s, Google Cloud 1m, Zabbix none"
-      reason_zh: "來源都在 > 0 告警（Strimzi 與 Google Cloud Managed Prometheus 都讀這個 exporter 的指標，Zabbix 讀 broker 的 JMX），但沒有來源給出滾動重啟不會誤觸的 for: 長度：Strimzi 10 秒、Google Cloud 1 分鐘、Zabbix 沒有"
+      reason: "A broker restart leaves every partition it hosts under-replicated for its downtime plus about 25 s (measured on a 3-broker cluster built from the pinned image tags, #3979), so both alerts wait 5m (Grafana Labs and Redpanda ship 5m): one broker down for under about 4.5 min does not fire, and a rolling restart stays quiet only if it waits for the count to read 0 before the next broker, since the tenant-wide sum otherwise keeps for: running across brokers; how long a real deployment keeps a broker down (pod scheduling, volume attach, log recovery, catch-up) is unmeasured"
+      reason_zh: "broker 重啟時，它上面的 partition 全部會複製不足，持續停機時間加約 25 秒（以釘住的同版映像另搭 3 個 broker 實測，#3979），所以兩條告警都等 5 分鐘（Grafana Labs 與 Redpanda 出貨 5 分鐘）：單一 broker 停機約 4.5 分鐘以內不會觸發；滾動重啟要等數值回到 0 才換下一台，否則租戶層的加總不歸零，for: 會跨 broker 一直累計；實際部署一次停機多久（排 pod、掛 volume、log recovery、追資料）尚未量測"
   kafka_broker_count:
     pack: kafka
     value: 3
@@ -1285,9 +1287,9 @@ keys:
     desc: Connection count warning
     metric_class: saturation
     arming: operator
-    portability: ratio_pending
-    portability_reason: "An absolute connection count does not carry across deployments; the exporter's sockets_used/sockets_available is a candidate denominator, but it is file-descriptor derived, so #1320 decides"
-    portability_reason_zh: "絕對連線數跨部署沒有意義；exporter 的 sockets_used／sockets_available 是候選分母，但它由檔案描述符推得，由 #1320 決定"
+    portability: site_specific
+    portability_reason: "A healthy connection count depends on the client count. /metrics exports no connection ceiling (neither connection_max nor the vhost and user limits are served), so there is no share to alert on"
+    portability_reason_zh: "正常的連線數取決於客戶端數量。/metrics 不匯出連線上限（connection_max、vhost 與 user 上限都不輸出），沒有比例可以告警"
   rabbitmq_consumers:
     pack: rabbitmq
     value: 5

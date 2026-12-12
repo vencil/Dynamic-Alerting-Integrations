@@ -1477,6 +1477,34 @@ class TestTheRefusalDoesNotSendTheOperatorSomewhereWorse:
         assert "left over from an earlier run" not in err
 
 
+class TestAssemblerRenderHasItsOwnDirectory:
+    """#1832: `assembler-render` wrote its CR-rendered tenant files into the
+    directory `sharded-assemble` assembles into. The two write the same shape
+    of file, so one target's output read as the other's leftovers — a
+    sharded assembly refused a tenant id `assembler-render` had left there.
+
+    Asked of make itself (`make -n`): the directory each recipe really hands
+    its tool, after every variable is expanded."""
+
+    @staticmethod
+    def _flag_value(target: str, flag: str, *args: str) -> str:
+        if shutil.which("make") is None:
+            pytest.fail("make is not on PATH: the Makefile cannot be asked")
+        root = Path(__file__).resolve().parents[2]
+        r = subprocess.run(["make", "-n", "--no-print-directory", target, *args],
+                           cwd=root, capture_output=True, text=True, encoding="utf-8",
+                           timeout=60, check=False)
+        assert r.returncode == 0, r.stderr
+        found = re.findall(rf"{re.escape(flag)} (\S+)", r.stdout)
+        assert len(found) == 1, (target, flag, r.stdout)
+        return found[0]
+
+    def test_the_two_targets_write_different_directories(self):
+        sharded = self._flag_value("sharded-assemble", "--output", "SOURCES=a")
+        rendered = self._flag_value("assembler-render", "--config-dir", "CR=x.yaml")
+        assert os.path.normpath(sharded) != os.path.normpath(rendered), (sharded, rendered)
+
+
 class TestBothShardedTargetsAskAboutTheSameDirectory:
     """`sharded-check` is the dry run of `sharded-assemble`. It could not pass
     `--output`, so the hint printed by the tool ("pass --output …") named an

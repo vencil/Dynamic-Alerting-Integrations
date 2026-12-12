@@ -81,6 +81,32 @@ else
   printf '✅ **%s** — clean (0 fixable HIGH/CRITICAL)\n' "$NAME" >> "$FRAG"
 fi
 
+# A waiver register hides its entries from the JSON above, so without this line
+# a waived finding would vanish from the report. TRIVY_WAIVER_REGISTER is the
+# same expression the Trivy step passed as `trivyignores:` (the drift guard pins
+# the two equal); empty means this image has no register. Counted from the
+# register itself, the one source, and fail-loud if it is named but unreadable.
+# One `expired_at:` per entry (the drift guard requires it, and checks that this
+# count equals a YAML parse of every register). An entry past its date is no
+# longer waived — Trivy reports it again above — so it is counted apart.
+REGISTER="${TRIVY_WAIVER_REGISTER:-}"
+if [ -n "$REGISTER" ]; then
+  [ -f "$REGISTER" ] || { echo "ERROR: waiver register ${REGISTER} not found" >&2; exit 1; }
+  TODAY="${WAIVER_TODAY:-$(date -u +%F)}"
+  DATES="$(grep -E '^[[:space:]]+expired_at:' "$REGISTER" | awk '{print $2}' | tr -d "\"'" || true)"
+  [ -n "$DATES" ] || { echo "ERROR: waiver register ${REGISTER} has no entries" >&2; exit 1; }
+  ACTIVE="$(printf '%s\n' "$DATES" | awk -v t="$TODAY" '$1 >= t' | sort)"
+  EXPIRED="$(printf '%s\n' "$DATES" | awk -v t="$TODAY" '$1 < t' | grep -c . || true)"
+  if [ -n "$ACTIVE" ]; then
+    printf '🔕 **%s** — %s CVE ID(s) waived by `%s`, earliest expiry %s (not counted above; the register states the evidence per ID)\n' \
+      "$NAME" "$(printf '%s\n' "$ACTIVE" | grep -c .)" "$REGISTER" "$(printf '%s\n' "$ACTIVE" | head -n 1)" >> "$FRAG"
+  fi
+  if [ "$EXPIRED" -gt 0 ]; then
+    printf '⏰ **%s** — %s waiver entr(y/ies) in `%s` past expired_at: no longer waived, re-validate or remove them\n' \
+      "$NAME" "$EXPIRED" "$REGISTER" >> "$FRAG"
+  fi
+fi
+
 # Mirror into the job's Step Summary too (no-op when GITHUB_STEP_SUMMARY unset).
 { tail -n +2 "$FRAG"; echo; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "scanned ${NAME}: ${COUNT} fixable HIGH/CRITICAL"

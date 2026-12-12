@@ -203,7 +203,6 @@ def test_reading_the_entry_is_not_flagged(src) -> None:
 #: "which tenants does this tree declare" takes `tenant_scope` /
 #: `declared_tenants` (both halves).
 HALF_SCOPE_CALLERS = {
-    "tools/ops/patch_config.py": "a ConfigMap's keys: no directory, link or special file can exist",
     "tools/ops/gitops_check.py": "reads every selected entry itself and names each it cannot read",
     "tools/lint/check_path_metadata_consistency.py": "names every unreadable entry from the same "
                                                      "document itself (with a `_` rule of its "

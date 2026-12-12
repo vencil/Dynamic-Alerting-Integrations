@@ -16,9 +16,14 @@ lang: zh
 
 DX 工具改善追蹤見 [dx-tooling-backlog.md](../internal/dx-tooling-backlog.md)。
 
+## 現況
+
+- **已發布版本**：以 [CHANGELOG.md](../CHANGELOG.md) 最上方的版本條目為準，本頁不重抄版號或交付清單。合併了但還沒發布的變更在 repo 的 `changelog.d/` 片段。
+- **下一版要做什麼**：見下方「下一版方向」一節，進度以 GitHub milestone 為準。
+
 ---
 
-## v2.8.0 已交付（release 收尾中）
+## v2.8.0 已交付
 
 v2.7.0 奠定的 Scale Foundation I（`conf.d/` 階層 + `_defaults.yaml` 繼承 + dual-hash + `/effective`）+ 元件健壯化（Design Token 9 支 JSX + Component Health + dark mode ADR-015）+ 測試基礎設施（1000-tenant fixture + Blast Radius CI bot），在 v2.8.0 進化為**客戶導入 pipeline（部分出貨，見下）+ Scale 生產驗證 + 自動化收斂**。
 
@@ -65,21 +70,27 @@ v2.5.0 評估文 §7 原推薦切換 EN SSOT，pilot 工具於 `v2.7.0` 完成�
 ---
 
 
-## v2.9.0 發展方向：生產級硬化 (Customer Hardening)
+## v2.9.0 已交付：生產級硬化 (Customer Hardening)
 
-v2.9.0 的開發節奏由「功能堆疊」轉向「實戰硬化」。根據首批導入客戶的反饋，對平台進行深度的品質磨光與穩定性驗證。
+v2.9.0 的開發節奏由「功能堆疊」轉向「實戰硬化」，依首批導入客戶的反饋做品質磨光與穩定性驗證。交付內容見 [CHANGELOG.md](../CHANGELOG.md) 的 v2.9.0 與其後的 patch 條目；當時的任務清單留在 [v2.9.0 Milestone](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/1)。
 
-**即時追蹤** — 所有開發任務、Bug 修正、進度，請直接看 GitHub Milestone（避免文件版本與 issue 真相不一致）：
+---
 
-👉 **[v2.9.0 Milestone — 客戶實戰硬化](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/1)**
+## 下一版方向
 
-**核心聚焦領域：**
+**即時追蹤** — 開發任務、Bug 修正與進度一律看 GitHub Milestone，本頁不複製 issue 清單（避免文件與 issue 真相不一致）：
 
-- **穩定性硬化** — 4-hr soak / 真實客戶 corpus 校準 / 更嚴格的 release-time bench gate（main-only hard gate + Larger Runners）
-- **權限精細化** — Field-level RBAC 支援更複雜的企業組織授權模型
-- **安全治理進階** — Glossary-driven codename gate Layer 2（self-healing；取代正向列舉的 whack-a-mole 模式）
-- **維運自動化** — Rule Pack × threshold-calculator 資料流：[#457](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/457) R0 已拍板 → **採納 STAGE-1** `threshold_recommend --export-patch`（吐 conf.d patch）+ **延後**全自動 PR adapter（trigger：客戶 toil / RFP / maintainer poll）+ **不做**寫回 rule pack schema；論證見 [#457](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/457) / Local try-it-yourself onboarding（exporter / tenant-api / portal / da-tools standalone）
-- **遷移工具補完** — tenant-api SSE per-client idle timeout / server timeout 與 body-size 移到 Helm value
+👉 **[v2.10.0 Milestone](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/3)** — 下一個要發布的版本
+
+👉 **[v2.11.0 Milestone](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/4)** — v2.10.0 之後的工作
+
+**v2.10.0 核心聚焦領域：**
+
+- **租戶日誌聯邦** — Tenant Log Query 只在授權面整合、與日誌收集解耦（ADR-021）
+- **HA 感知告警** — instance／cluster／quorum 分級，取代多副本 drain 造成的告警噪音
+- **告警平面自我監控** — alerting-plane Watchdog 與外部 dead-man's switch（ADR-025），以及單一租戶 exporter 靜默時的偵測
+- **租戶範圍的基礎設施告警** — pod → node → tenant 關聯的節點健康告警
+- **既有能力兌現** — 租戶設定 schema 接上編輯器、would-fire 評估、門檻建議與分佈儀表板
 
 ---
 
@@ -101,6 +112,8 @@ v2.9.0 的開發節奏由「功能堆疊」轉向「實戰硬化」。根據首�
 
 | 版本 | 主題 | 里程碑 |
 |------|------|--------|
+| v2.9.0 | 租戶自助告警 (Custom Alerts) × 租戶聯邦 × 寫入平面韌性 | 完整內容見 CHANGELOG |
+| v2.8.0 | 客戶導入管線 × 千租戶 Scale 驗證 × 自動化收斂 | `da-parser`／`da-guard`、1000-tenant baseline、Server-side Search、cosign 簽章與 SBOM |
 | v2.7.0 | Scale Foundation × 元件健壯化 × 測試基礎設施 | ADR-012~017（6 新）、`conf.d/` 階層 + `_defaults.yaml` 繼承、dual-hash hot-reload、`/effective` endpoint、Component Health 5-dim、Design Token 9 支 JSX |
 | v2.6.0 | Operator × PR Write-back × Design System | ADR-011、GitLab MR、axe-core WCAG |
 | v2.5.0 | Multi-Tenant Grouping × E2E Testing | Playwright 基礎、Saved Views |

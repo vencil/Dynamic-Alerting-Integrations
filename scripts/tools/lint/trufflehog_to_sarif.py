@@ -49,7 +49,6 @@ Issue #445 AC ii — L2 layer of the L0/L1/L2/L3 multi-layer.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -65,6 +64,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_VIOLATION,
     json_file_text,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import exit_on_output_write_error, write_repo_artifact  # noqa: E402  (#1789; #3981)
 from _lib_validation import artifact_file_type  # noqa: E402  (#3981)
 
@@ -206,7 +206,7 @@ def parse_ndjson(raw: str) -> list[dict[str, Any]]:
 
 @exit_on_output_write_error
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Convert trufflehog JSON findings to SARIF 2.1.0 (#445 AC ii).",
     )
     parser.add_argument("--input", required=True,

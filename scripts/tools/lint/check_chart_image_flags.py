@@ -44,7 +44,6 @@ origin unreachable, no exporter container in the render).
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -54,6 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _lib_engine  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import i18n_text  # noqa: E402
 from check_iac_helm import locate_helm  # noqa: E402
 from check_image_pin_capability import HELM_TIMEOUT_S, iter_containers, parse_image_ref  # noqa: E402
@@ -255,7 +255,7 @@ def rendered_container(root: Path) -> tuple[str, list]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "檢查 threshold-exporter chart 以預設值傳給 exporter 的每個旗標，"
             "都是它釘的映像（exporter/v* tag 的原始碼）認得的旗標",

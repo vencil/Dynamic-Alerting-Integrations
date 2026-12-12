@@ -1396,10 +1396,10 @@ jobs:
       # esbuild (tools/portal/node_modules, installed below); without it those
       # tests skip — this var turns the skip into a failure.
       VIBE_REQUIRE_PORTAL_ESBUILD: "1"
-      # #1950: tests/ops/test_patch_config_exporter.py builds the real
-      # threshold-exporter and runs patch-config's post-write verification and
-      # rollback against it. Gated on `go` (shutil.which); this job sets Go up
-      # below, so a missing binary is a failure, not a skip.
+      # Tests that build the real threshold-exporter (e.g.
+      # tests/ops/test_profile_ref_as_text.py) are gated on `go`
+      # (shutil.which); this job sets Go up below, so a missing binary is a
+      # failure, not a skip.
       VIBE_REQUIRE_GO: "1"
       # #2293: `explain_route --trace` takes its verdict from amtool, so the
       # tests of that verdict need it; this job installs it below. Absent means

@@ -130,6 +130,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lint_helpers import (  # noqa: E402
     PythonSourceError,
     char_col_offset,
@@ -420,7 +421,7 @@ def _compute_exit_code(*, ci: bool, strict_subprocess_timeout: bool, n_violation
 
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=(
             "Flag subprocess calls (subprocess.run/call/check_*/communicate) "
             "without explicit timeout= kwarg. See script docstring for the "

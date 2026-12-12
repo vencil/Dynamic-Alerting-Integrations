@@ -70,6 +70,10 @@ from typing import Any, Optional, Sequence
 
 import _lib_engine
 from _lib_exitcodes import CallerError
+# #4626: the one cut for a child's text kept in lines lives with peer_text;
+# re-exported here for kubectl's callers.
+from _lib_label import UNPRINTABLE_KEEP_LINES as _UNPRINTABLE
+from _lib_label import printable_stderr  # noqa: F401
 
 
 #: What a ConfigMap's `data` (with `binaryData`) may total: k8s core
@@ -87,37 +91,6 @@ CONFIGMAP_DATA_LIMIT_BYTES = 1024 * 1024
 #: there with `metadata.annotations: Too long`; `--server-side` and
 #: `kubectl replace` store no such annotation (#3900).
 ANNOTATION_TOTAL_LIMIT_BYTES = 256 * 1024
-
-#: The per-object annotation that makes Argo CD sync an object with
-#: server-side apply (its `ServerSideApply=true` sync option, set on the
-#: object rather than on the Application). #4477: `threshold-config` is
-#: applied server-side only — a client-side apply stores the whole object in
-#: `last-applied-configuration` and fails at ANNOTATION_TOTAL_LIMIT_BYTES,
-#: a quarter of the data limit — so both producers of it (`make
-#: configmap-assemble`, i.e. `da-guard confd-split`, and the kustomize base
-#: `da-tools init --deploy kustomize` writes) put this on the object, and `gitops-check
-#: --kustomize-base` refuses a base without it.
-#: #4477: how the threshold-config ConfigMap is applied, the one form every
-#: remedy prints. Server-side, so no last-applied annotation (256 KiB) caps
-#: it; --force-conflicts keeps the overwrite the client-side apply it
-#: replaces always did (git wins over a break-glass `kubectl patch`).
-SERVER_SIDE_APPLY = "kubectl apply --server-side --force-conflicts"
-ARGOCD_SSA_ANNOTATION = ("argocd.argoproj.io/sync-options", "ServerSideApply=true")
-
-#: How many of the largest values a size refusal names.
-OVERFLOW_NAMED = 5
-
-
-def configmap_data_overflow(sizes: "dict[str, int]") -> "list[tuple[str, int]] | None":
-    """The ConfigMap size rule (CONFIGMAP_DATA_LIMIT_BYTES) for values of
-    *sizes* bytes, by key: None when their sum is within it, else the
-    largest OVERFLOW_NAMED (key, bytes), largest first — what a refusal
-    names, since the API server's own refusal names no key. Asked by
-    `gitops-check --kustomize-base` (#4477); `make configmap-assemble` is
-    `da-guard confd-split`, whose shards stop at 512 KiB each (ADR-042)."""
-    if sum(sizes.values()) <= CONFIGMAP_DATA_LIMIT_BYTES:
-        return None
-    return sorted(sizes.items(), key=lambda kv: (-kv[1], kv[0]))[:OVERFLOW_NAMED]
 
 
 class KubectlError(CallerError):
@@ -242,6 +215,37 @@ def _own_lines(stderr: str) -> "list[str]":
     return _split_lines(stderr)[0]
 
 
+#: kubectl's own failure line (``error: …``, ``Error: …``), which a hint
+#: line may follow (``ensure CRDs are installed first``).
+_ERROR_LINE = re.compile(r"(?:error|Error): ")
+
+
+def kubectl_reason(stderr: str) -> str:
+    """kubectl's failure in one line, for a table cell or a JSON detail.
+
+    Read as ``environment_failure`` reads it: after client-go's last log
+    line (a credential plugin's stderr may stand before it, #4621 review)
+    and past any ``Warning:`` line. In order: the cluster's answer
+    (``cluster_answer``); kubectl's last line naming an environment failure
+    (``ENVIRONMENT_FAILURES``: kubectl writes it last, after an object's
+    error); its first ``error:`` line (a hint may follow it); its last line.
+    Printable, at most 300 characters, as ``_last_line`` (#4626 review).
+    Residual, as ``environment_failure``'s: a plugin that succeeds writes no
+    log line, so its own ``error:`` line can stand in front of kubectl's."""
+    lines, start = _split_lines(stderr)
+    own = [line.strip() for line in lines[start:]
+           if line.strip() and not _WARNING_LINE.match(line)]
+    said = (cluster_answer(stderr)
+            or next((line for line in reversed(own)
+                     for _, p in ENVIRONMENT_FAILURES if p.match(line)), None)
+            or next((line for line in own if _ERROR_LINE.match(line)), None)
+            or (own[-1] if own else None))
+    if said:
+        return said.strip().translate(_UNPRINTABLE)[:300]
+    return ("no message of kubectl's own on stderr" if (stderr or "").strip()
+            else "no message on stderr")
+
+
 def kubectl_message(stderr: str, limit: int = 4000) -> str:
     """kubectl's own message on *stderr*: every line but client-go's log
     (``E1206 … memcache.go:381] …``, written before it on an unreachable
@@ -300,20 +304,6 @@ def environment_failure(stderr: str) -> Optional[str]:
                 return kind
     return "no_answer"
 
-
-#: kubectl's stderr is a cluster's and a plugin's words: every control
-#: character but the line break and the tab is replaced before it is printed.
-_UNPRINTABLE = {c: "?" for c in [*range(0x20), *range(0x7f, 0xa0)] if c not in (0x0a, 0x09)}
-
-
-def printable_stderr(text: str, limit: int = 4000) -> str:
-    """kubectl's stderr for an operator's terminal: whole (its last *limit*
-    characters when longer, marked), control characters replaced by ``?``,
-    line breaks kept."""
-    text = (text or "").replace("\r\n", "\n").strip("\n").translate(_UNPRINTABLE)
-    if len(text) > limit:
-        text = f"… ({len(text) - limit} earlier characters not shown)\n{text[-limit:]}"
-    return text
 
 
 def kubectl_run(verb: str, args: Sequence[str], *, timeout: float,

@@ -468,7 +468,7 @@ spec:
 
 threshold-exporter 只講 HTTP，沒有 TLS 旗標。它的端點不需認證：`/metrics` 與 `/api/v1/config` 會列出租戶名與閾值，`/api/v1/tenants/simulate` 接受 POST 試算。保護方式：
 
-- **叢集內限制來源**：chart 的 NetworkPolicy 預設只限 port、不限來源；設 `networkPolicy.allowExternal: false` 並填 scraper 的 namespace 與 pod label，就只放行你的 Prometheus（見 [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md)步驟 2 的 NetworkPolicy 說明）。收緊後 patch-config 經 apiserver 讀 exporter 的連線也要放行，見[硬化基線〈NetworkPolicy 要放行 apiserver〉](../cross-tenant-configmap-hardening.md#networkpolicy-要放行-apiserver)。
+- **叢集內限制來源**：chart 的 NetworkPolicy 預設只限 port、不限來源；設 `networkPolicy.allowExternal: false` 並填 scraper 的 namespace 與 pod label，就只放行你的 Prometheus（見 [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md)步驟 2 的 NetworkPolicy 說明）。
 - **組織要求傳輸加密**：用 service mesh 的 mTLS，並把它設成強制（Istio 是 PeerAuthentication 的 STRICT）。平台元件之間的連線都是 HTTP，由 mesh 一次涵蓋；對外入口的 TLS 要你自己在 Ingress 設（例如 tenant-api chart 的 `ingress.tls`，預設是空的）。兩件事要注意：
   - Istio 預設的 PERMISSIVE 模式明文與 mTLS 都收，mesh 外的 client 仍能以明文抓 exporter；改成 STRICT 後，這類 client（例如 mesh 外的 Prometheus）會連不上，要先加入 mesh。
   - chart 的 egress NetworkPolicy 只放行 DNS，也套用在同一個 pod 裡的 sidecar。sidecar 模式的 mesh 要另加一份 egress NetworkPolicy，放行到控制面（Istio 是 istiod 的 TCP 15012），否則 sidecar 拿不到憑證、pod 起不來。NetworkPolicy 是聯集，加一份就好，不必改 chart。

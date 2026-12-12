@@ -1,3 +1,6 @@
+# HELP redis_config_maxclients config_maxclients metric
+# TYPE redis_config_maxclients gauge
+redis_config_maxclients 10000
 # HELP redis_connected_clients connected_clients metric
 # TYPE redis_connected_clients gauge
 redis_connected_clients 2
@@ -9,7 +12,10 @@ redis_connected_slaves 0
 redis_evicted_keys_total 0
 # HELP redis_exporter_build_info redis exporter build_info
 # TYPE redis_exporter_build_info gauge
-redis_exporter_build_info{build_date="2026-11-04-06:56:48",commit_sha="72d2a71f1f7c91fc4564083bc4c58655df85e5d0",golang_version="go1.27.3",version="v1.97.0"} 1
+redis_exporter_build_info{build_date="",commit_sha="72d2a71f1f7c91fc4564083bc4c58655df85e5d0",golang_version="go1.27.3",version="v1.97.0"} 1
+# HELP redis_instance_info instance_info metric
+# TYPE redis_instance_info gauge
+redis_instance_info{master_replid="bf986f7abe7f72ef0ba9717c28d5467f62a0cd29",maxmemory_policy="noeviction",os="Linux 6.18.44-fc-v1422 x86_64",process_id="1",redis_build_id="b394e6906e232e3",redis_mode="standalone",redis_version="7.4.11",role="slave",run_id="85589ae31b4ba6fee66d2ca5424e303c1c2269bb",tcp_port="6379"} 1
 # HELP redis_keyspace_hits_total keyspace_hits_total metric
 # TYPE redis_keyspace_hits_total counter
 redis_keyspace_hits_total 0
@@ -18,10 +24,19 @@ redis_keyspace_hits_total 0
 redis_keyspace_misses_total 0
 # HELP redis_master_link_up Master link status on Redis slave
 # TYPE redis_master_link_up gauge
-redis_master_link_up{master_host="127.0.0.1",master_port="6391"} 1
+redis_master_link_up{master_host="cap-2297-srv-primary",master_port="6379"} 1
+# HELP redis_max_clients max_clients metric
+# TYPE redis_max_clients gauge
+redis_max_clients 10000
+# HELP redis_memory_max_bytes memory_max_bytes metric
+# TYPE redis_memory_max_bytes gauge
+redis_memory_max_bytes 0
 # HELP redis_memory_used_bytes memory_used_bytes metric
 # TYPE redis_memory_used_bytes gauge
-redis_memory_used_bytes 1.161976e+06
+redis_memory_used_bytes 1.040704e+06
+# HELP redis_rejected_connections_total rejected_connections_total metric
+# TYPE redis_rejected_connections_total counter
+redis_rejected_connections_total 0
 # HELP redis_up Information about the Redis instance
 # TYPE redis_up gauge
 redis_up 1

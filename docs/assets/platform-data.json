@@ -125,8 +125,8 @@
       "category": "database",
       "exporter": "redis_exporter",
       "configMap": "prometheus-rules-redis",
-      "recordingRules": 12,
-      "alertRules": 10,
+      "recordingRules": 16,
+      "alertRules": 14,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -309,8 +309,8 @@
       "category": "database",
       "exporter": "built-in /metrics",
       "configMap": "prometheus-rules-clickhouse",
-      "recordingRules": 10,
-      "alertRules": 7,
+      "recordingRules": 12,
+      "alertRules": 9,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -847,10 +847,10 @@
   },
   "totals": {
     "packs": 16,
-    "recordingRules": 176,
-    "alertRules": 219,
-    "tenantAlertRules": 151,
-    "total": 395
+    "recordingRules": 182,
+    "alertRules": 225,
+    "tenantAlertRules": 157,
+    "total": 407
   },
   "tenant_groups": {},
   "tenant_metadata": {

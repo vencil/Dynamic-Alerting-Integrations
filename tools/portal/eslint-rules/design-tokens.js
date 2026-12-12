@@ -488,6 +488,42 @@ export const SATURATED_TOKEN_RE = /(?<!\[color:)var\(--da-color-(error|warning)\
  * spaces counts; only the class shape `[color:var(…)]` is left to (c1).
  */
 export const SATURATED_CSS_RE = /(?<![\w-])(?:color|text|textColor)\s*:\s*[^,;}\n]*?(?<!\[color:)var\(--da-color-(error|warning)\)/g;
+/**
+ * The saturated tokens a foreground value reaches through a name this file
+ * declares (#1075): `const c = 'var(--da-color-error)'; … { color: c }`,
+ * `color: SEV.crit.fg`, `color: bad ? c : 'var(--da-color-fg)'`, a chain of
+ * such names, or a `${c}` inside a template. Names are followed with
+ * resolveName (one never-reassigned declaration, a non-computed member of
+ * an object literal); a parameter or an import — a JSX prop handed down
+ * from another component — is not followed. Strings written in the value
+ * itself are the Property pass's, not this one's.
+ */
+const indirectSaturated = (sourceCode, node, depth = 0, out = []) => {
+  if (!node || depth > 8) return out;
+  for (const leaf of valueLeaves(node)) {
+    if (leaf.type === 'TemplateLiteral') {
+      for (const e of leaf.expressions) indirectSaturated(sourceCode, e, depth + 1, out);
+      continue;
+    }
+    if (leaf.type !== 'Identifier' && leaf.type !== 'MemberExpression') continue;
+    const target = resolveName(sourceCode, leaf);
+    if (!target) continue;
+    for (const t of valueLeaves(target)) {
+      if (t.type === 'Identifier' || t.type === 'MemberExpression') {
+        indirectSaturated(sourceCode, t, depth + 1, out);
+        continue;
+      }
+      for (const [, text] of leafStrings(t)) {
+        for (const m of text.matchAll(SATURATED_TOKEN_RE)) out.push(m[1]);
+      }
+      if (t.type === 'TemplateLiteral') {
+        for (const e of t.expressions) indirectSaturated(sourceCode, e, depth + 1, out);
+      }
+    }
+  }
+  return out;
+};
+
 /** Foreground keys; background / border / stroke / fill keep the saturated hue on purpose. */
 export const FOREGROUND_KEYS = new Set(['color', 'text', 'textColor']);
 
@@ -522,6 +558,7 @@ export const noSaturatedTextToken = {
           asValue.add(node);
           for (const m of text.matchAll(SATURATED_TOKEN_RE)) report(node, m[1]);
         }
+        for (const token of indirectSaturated(context.sourceCode, prop.value)) report(prop.value, token);
       },
     };
   },

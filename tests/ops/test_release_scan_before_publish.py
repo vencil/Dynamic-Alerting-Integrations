@@ -1,67 +1,50 @@
-"""Release scan-before-publish ordering guard (#1278).
+"""Release scan-before-publish ordering guard (#1278, #3870, #3898).
 
 `release.yaml` used to build and push every component image straight to its
-formal tags (`:v<version>` + `:latest`), push the Helm chart, and only THEN run
-the Trivy hard gate. A fixable HIGH/CRITICAL therefore turned the Actions run
-red while the image — and for four jobs the chart — was already in the
-registry. The fix is structural, so this guard is too: it parses the workflow
-YAML (not a grep over its text) and, for every job that pushes an image with
-`docker/build-push-action`, asserts
+formal tags, push the Helm chart, and only THEN run the Trivy hard gate. Then
+(#3898) the gate was a trivy-action step given the candidate INDEX digest, and
+Trivy given an index scans one platform — the runner's, amd64 — so arm64 was
+published unscanned while this guard was green: it checked that the scanned
+digest was the published one, and it was; what was scanned behind it was not.
+
+Since #3898 the scan runs INSIDE the image publish
+(scripts/tools/dx/release_publish.py image): it expands the candidate index
+and scans every platform by its own digest, before it signs or writes a tag,
+with nothing in
+the workflow able to configure it (no TRIVY_* reaches trivy, it runs in an
+empty directory, the version is the pinned one, the waiver register is the
+image's own). Those properties are the tool's and are tested on the tool,
+tests/dx/test_release_publish.py — with mutations. What is left for the
+workflow is ORDER, which this guard parses from the YAML (not a grep over its
+text): for every job that pushes an image with `docker/build-push-action`,
 
   1. the build step pushes ONLY candidate tags (`:candidate-…`), never a
      formal one — nothing a customer pulls exists before the scan;
-  2. the job has exactly one Trivy step, and its `image-ref` is the build
-     step's own digest (`<image>@${{ steps.<build>.outputs.digest }}`), so the
-     scanned object IS the object that gets promoted — not a tag that could be
-     re-pointed between scan and publish;
-  3. every publishing step — promotion to formal tags, `helm push`, image
-     signing (all three inside `release_publish.py image|chart` since #3848),
-     `cosign sign-blob`, `syft` SBOM generation and the Release upload
-     (`release_publish.py assets`) — sits AFTER that Trivy step;
-  4. promotion and image signing name the same build-step digest.
-
-Ordering is worth nothing if the scan cannot fail the job (#3870): `if:
-false` on the Trivy step, `continue-on-error: true`, or `exit-code: 0` each
-left the scan running and the release publishing, with this guard green. So
-`check_scan_can_fail` reads the same parsed YAML and asserts, per job
-
-  5. the Trivy step has no key but `name` / `uses` / `with` — no `if:`,
-     `continue-on-error`, `env:`, `id:` (nothing may read its outcome);
-  6. the job has no `continue-on-error`, and no `env:` at job or workflow
-     level sets a `TRIVY_*` variable. Measured in trivy-action v0.36.0: an
-     input equal to the action's default is not exported, so the caller's
-     environment wins for it, and `TRIVY_CMD` replaces the binary outright;
-  7. `with:` holds only vetted keys: `_trivy_contract.NEUTRAL_KEYS`,
-     `exit-code` as the literal `1`, the shared `SCAN_FILTER` exactly
-     (`severity: CRITICAL,HIGH`, `ignore-unfixed: true` — the stance is
-     written in tests/_trivy_contract.py), and `trivyignores` only as the
-     literal `components/<repo>/.trivyignore.yaml` of the very image the step
-     scans. Any other input (`scanners`, `vuln-type`, `skip-dirs`,
-     `trivy-config`, `skip-setup-trivy`, …) narrows or replaces the scan;
-  8. no step after the scan has an `if:` calling a status function
+  2. the job has exactly one image publish step (`release_publish.py image`),
+     and its DIGEST is the build step's own digest
+     (`${{ steps.<build>.outputs.digest }}`), so the scanned object IS the
+     built one;
+  3. every other publishing step — `helm push` (`release_publish.py chart`),
+     `cosign sign-blob`, `syft` SBOM generation, the Release upload
+     (`release_publish.py assets`) — sits AFTER the image publish, so a
+     failed scan withholds them too;
+  4. no step after the image publish has an `if:` calling a status function
      (`always()` / `failure()` / `cancelled()` / `success()`, any case) —
-     such a step drops the implicit `success() &&` and can run after a failed
-     scan. Publish steps cannot carry `if:` at all
-     (test_release_immutable_wiring.py); this covers every other step;
-  9. the repo tracks neither `trivy.yaml` nor `trivy-secret.yaml` at its
-     root. Trivy v0.74.0 loads both from its working directory by default
-     (`--config`, `--secret-config`): the first can set anything the action
-     does not export (scanners, pkg types, skip dirs, ignore file), the second
-     can disable secret rules — and `image` scans `vuln,secret` by default, so
-     that disarms half the gate.
+     such a step drops the implicit `success() &&` and runs after a failed
+     scan. Publish steps cannot carry `if:` or `continue-on-error` at all, nor
+     can their jobs (test_release_immutable_wiring.py);
+  5. the repo tracks neither `trivy.yaml` nor `trivy-secret.yaml` at its
+     root. The release scan cannot read them (empty working directory), but
+     the nightly and PR-time trivy-action scans run in the checkout and would
+     (`--config` / `--secret-config` default to these names in v0.74.0),
+     and those scans must keep predicting the release gate.
 
-What a waiver file may contain (id, statement, justification, a real
-`expired_at`; never a plain-text `.trivyignore`) is governed in ONE place for
-every workflow: test_every_waiver_entry_has_expiry_and_justification in
-tests/ops/test_nightly_scan_matrix_drift.py. Rule 7 only decides which
-register a release scan may read.
+What a waiver file may contain is governed in ONE place for every workflow:
+test_every_waiver_entry_has_expiry_and_justification in
+tests/ops/test_nightly_scan_matrix_drift.py.
 
 ⛔ Threat model, as in test_release_immutable_wiring.py: this catches honest
-mistakes and structural drift, not deliberate obfuscation. Out of scope: a
-step that writes `trivy.yaml` / `.trivyignore` at run time, a `TRIVY_*`
-variable injected some other way than a literal `env:` key, an edit to the
-action's pinned sha (test_release_immutable_wiring.py allows the action, the
-pin is Renovate's).
+mistakes and structural drift, not deliberate obfuscation.
 
 Vacuity: a guard that finds no publishing job passes while covering nothing,
 so the discovered job set and the per-kind publish-step counts are asserted
@@ -78,13 +61,12 @@ import subprocess
 import pytest
 import yaml
 
-from _trivy_contract import NEUTRAL_KEYS, SCAN_FILTER, filter_mismatches
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yaml"
 
 _BUILD_ACTION = "docker/build-push-action"
-_TRIVY_ACTION = "aquasecurity/trivy-action"
+_IMAGE_PUBLISH = re.compile(r"\brelease_publish\.py\s+image\b")
 
 # Kinds of publishing step, keyed by how the step does it. Matched against the
 # `run:` script of a step (shell commands), never against its name or comments.
@@ -96,11 +78,10 @@ _TRIVY_ACTION = "aquasecurity/trivy-action"
 _PUBLISH_RUN_PATTERNS = {
     "promote": re.compile(r"\bimagetools\s+create\b|release_publish\.py\s+image\b"),
     "helm-push": re.compile(r"\bhelm\s+push\b|release_publish\.py\s+chart\b"),
-    "cosign": re.compile(r"\bcosign\s+sign(-blob)?\b|release_publish\.py\s+image\b.*--sign\b"),
+    "cosign": re.compile(r"\bcosign\s+sign(-blob)?\b"),
     "sbom": re.compile(r"\bsyft\s"),
     "gh-release": re.compile(r"\bgh\s+release\s+(create|upload)\b|release_publish\.py\s+assets\b"),
 }
-_IMAGE_SIGN = re.compile(r"\bcosign\s+sign\s|release_publish\.py\s+image\b.*--sign\b")
 
 
 def _strip_comments(script: str) -> str:
@@ -162,42 +143,40 @@ def check_release_workflow(doc: dict) -> list[str]:
                 if ":candidate-" not in tag:
                     problems.append(
                         f"{where}: build step {sid!r} pushes non-candidate tag {tag!r} "
-                        "before the Trivy scan — a formal tag must only appear by promotion"
+                        "before the scan — a formal tag must only appear by promotion"
                     )
 
-        trivy = [(i, s) for i, s in enumerate(steps) if _uses(s).startswith(_TRIVY_ACTION)]
-        if len(trivy) != 1:
-            problems.append(f"{where}: expected exactly one Trivy step, found {len(trivy)}")
+        publishes = [(i, s) for i, s in enumerate(steps)
+                     if _IMAGE_PUBLISH.search(_strip_comments(str(s.get("run") or "")))]
+        if len(publishes) != 1:
+            problems.append(f"{where}: expected exactly one image publish step "
+                            f"(release_publish.py image), found {len(publishes)}")
             continue
-        scan_idx, scan = trivy[0]
-        ref = str((scan.get("with") or {}).get("image-ref") or "")
-        digest_refs = set(re.findall(r"@\$\{\{\s*steps\.([\w-]+)\.outputs\.digest\s*\}\}", ref))
-        if not digest_refs or not digest_refs <= build_ids:
+        pub_idx, pub = publishes[0]
+        digest = str((pub.get("env") or {}).get("DIGEST") or "")
+        named = re.fullmatch(r"\$\{\{\s*steps\.([\w-]+)\.outputs\.digest\s*\}\}", digest)
+        if not named or named.group(1) not in build_ids:
             problems.append(
-                f"{where}: Trivy image-ref {ref!r} is not `<image>@${{{{ steps.<build>.outputs.digest }}}}` "
-                f"of this job's build step {sorted(build_ids)} — scanned object may differ from the published one"
+                f"{where}: the image publish step's DIGEST is {digest!r}, not "
+                f"`${{{{ steps.<build>.outputs.digest }}}}` of this job's build step "
+                f"{sorted(build_ids)} — what is scanned and promoted may differ from what was built"
             )
+        if not re.search(r'--digest\s+"\$DIGEST"', _strip_comments(str(pub.get("run") or ""))):
+            problems.append(f"{where}: the image publish step does not pass --digest \"$DIGEST\"")
 
         for i, s in enumerate(steps):
+            if i == pub_idx:
+                seen_kinds.add("promote")
+                continue
             script = _strip_comments(str(s.get("run") or ""))
             if not script:
                 continue
-            kinds = [k for k, pat in _PUBLISH_RUN_PATTERNS.items() if pat.search(script)]
-            for kind in kinds:
+            for kind in (k for k, pat in _PUBLISH_RUN_PATTERNS.items() if pat.search(script)):
                 seen_kinds.add(kind)
-                if i < scan_idx:
+                if i < pub_idx:
                     problems.append(
-                        f"{where}: {kind} step {s.get('name')!r} (#{i}) runs before the Trivy scan (#{scan_idx})"
-                    )
-            # Image signing (`cosign sign`, not `sign-blob`) and promotion must
-            # both name the build-step digest — the object Trivy scanned.
-            if "promote" in kinds or _IMAGE_SIGN.search(script):
-                blob = yaml.safe_dump({"env": s.get("env"), "run": s.get("run")})
-                named = set(re.findall(r"steps\.([\w-]+)\.outputs\.digest", blob))
-                if not named or not named <= build_ids:
-                    problems.append(
-                        f"{where}: step {s.get('name')!r} promotes/signs an image without naming "
-                        f"this job's build digest (steps.<{sorted(build_ids)}>.outputs.digest)"
+                        f"{where}: {kind} step {s.get('name')!r} (#{i}) runs before the image "
+                        f"publish (#{pub_idx}), which is where every platform is scanned"
                     )
 
     for kind in ("promote", "helm-push", "cosign", "sbom", "gh-release"):
@@ -206,89 +185,31 @@ def check_release_workflow(doc: dict) -> list[str]:
     return problems
 
 
-# ── the scan must be able to fail the job (#3870) ───────────────────────────
+# ── nothing after the publish may run when it failed (#3870) ────────────────
 
-_TRIVY_STEP_KEYS = frozenset({"name", "uses", "with"})
-_RELEASE_TRIVY_KEYS = NEUTRAL_KEYS | set(SCAN_FILTER) | {"exit-code", "trivyignores"}
 #: Any status function opts the step out of the implicit `success() &&` — including
 #: `success()` itself (`success() || inputs.force` runs after a failed scan).
 #: GitHub matches function names case-insensitively.
 _STATUS_FN = re.compile(r"\b(?:always|failure|cancelled|success)\s*\(", re.IGNORECASE)
-_REGISTER = re.compile(r"components/([a-z0-9][a-z0-9-]*)/\.trivyignore\.yaml")
-_SCANNED_REPO = re.compile(r"/([a-z0-9][a-z0-9._-]*)@\$\{\{")
 
 
-def _trivy_env(env, where: str) -> list[str]:
-    return [
-        f"{where}: env sets {key} — trivy-action does not export an input equal to its "
-        "default, so this overrides the scan (TRIVY_CMD replaces the binary)"
-        for key in (env or {}) if str(key).upper().startswith("TRIVY_")
-    ]
-
-
-def _is_literal_one(value) -> bool:
-    # `True == 1` in Python, so the type is checked, not just the value.
-    return (type(value) is int and value == 1) or value == "1"
-
-
-def check_scan_can_fail(doc: dict) -> list[str]:
-    """Return every way the Trivy step could run without being able to stop the release."""
-    problems = _trivy_env(doc.get("env"), "release.yaml")
-    scanned_jobs = 0
-    for job_name, job in (doc.get("jobs") or {}).items():
-        steps = (job or {}).get("steps") or []
-        trivy = [(i, s) for i, s in enumerate(steps) if _uses(s).startswith(_TRIVY_ACTION)]
-        if not trivy:
-            continue
-        scanned_jobs += 1
+def check_nothing_runs_past_a_failed_scan(doc: dict) -> list[str]:
+    """Every step after the image publish (where the scan is) that would run after it failed."""
+    problems: list[str] = []
+    for job_name, steps in _publishing_jobs(doc).items():
         where = f"release.yaml::{job_name}"
-        if "continue-on-error" in job:
-            problems.append(f"{where}: job sets continue-on-error — a failed scan would not fail the release")
-        problems += _trivy_env(job.get("env"), where)
-
-        for scan_idx, scan in trivy:
-            extra = sorted(set(scan) - _TRIVY_STEP_KEYS)
-            if extra:
+        pub = [i for i, s in enumerate(steps)
+               if _IMAGE_PUBLISH.search(_strip_comments(str(s.get("run") or "")))]
+        if not pub:
+            problems.append(f"{where}: no image publish step — nothing to order after")
+            continue
+        for i, s in enumerate(steps[pub[0] + 1:], start=pub[0] + 1):
+            cond = s.get("if")
+            if cond is not None and _STATUS_FN.search(str(cond)):
                 problems.append(
-                    f"{where}: Trivy step carries {extra} — only {sorted(_TRIVY_STEP_KEYS)} are allowed "
-                    "(`if:` skips it, `continue-on-error` swallows it, `env:` overrides it, "
-                    "an `id:` lets a later step read its outcome)"
+                    f"{where}: step {s.get('name')!r} (#{i}) after the image publish has "
+                    f"`if: {cond}` — it runs even when the scan failed"
                 )
-            with_ = scan.get("with") or {}
-            unknown = sorted(set(with_) - _RELEASE_TRIVY_KEYS)
-            if unknown:
-                problems.append(
-                    f"{where}: Trivy step passes unvetted input(s) {unknown} — inputs like "
-                    "scanners / vuln-type / skip-dirs / trivy-config narrow or replace the scan"
-                )
-            if not _is_literal_one(with_.get("exit-code")):
-                problems.append(
-                    f"{where}: Trivy exit-code is {with_.get('exit-code')!r}, not the literal 1 — "
-                    "a finding would not fail the job"
-                )
-            problems += [f"{where}: Trivy {m} — see tests/_trivy_contract.py" for m in filter_mismatches(with_)]
-            if "trivyignores" in with_:
-                ignores = with_["trivyignores"]
-                scanned = _SCANNED_REPO.findall(str(with_.get("image-ref") or ""))
-                m = _REGISTER.fullmatch(ignores) if isinstance(ignores, str) else None
-                if not m or not scanned or m.group(1) != scanned[0]:
-                    problems.append(
-                        f"{where}: trivyignores {ignores!r} is not the literal "
-                        f"components/<image>/.trivyignore.yaml of the image this step scans {scanned} — "
-                        "a waiver register is scoped to the image it was written for"
-                    )
-                elif not (ROOT / ignores).is_file():
-                    problems.append(f"{where}: trivyignores names a missing file {ignores!r}")
-
-            for i, s in enumerate(steps[scan_idx + 1:], start=scan_idx + 1):
-                cond = s.get("if")
-                if cond is not None and _STATUS_FN.search(str(cond)):
-                    problems.append(
-                        f"{where}: step {s.get('name')!r} (#{i}) after the Trivy scan has "
-                        f"`if: {cond}` — it runs even when the scan failed"
-                    )
-    if not scanned_jobs:
-        problems.append("no job runs a Trivy step — guard would be vacuous")
     return problems
 
 
@@ -318,42 +239,90 @@ def test_release_scans_before_it_publishes() -> None:
 
 
 def test_every_publishing_job_is_discovered() -> None:
-    """The set of image-pushing jobs must equal the set of jobs with a tag trigger arm.
+    """The set of image-pushing jobs must equal the set of jobs that publish an image.
 
     A job that stops using build-push-action (e.g. switches to raw `docker
     buildx build --push`) would silently drop out of the guard above.
     """
     doc = _load()
-    jobs_with_trivy = {
+    jobs_publishing = {
         name for name, job in doc["jobs"].items()
-        if any(_uses(s).startswith(_TRIVY_ACTION) for s in (job or {}).get("steps") or [])
+        if any(_IMAGE_PUBLISH.search(_strip_comments(str(s.get("run") or "")))
+               for s in (job or {}).get("steps") or [])
     }
-    assert jobs_with_trivy, "no Trivy step in release.yaml at all"
-    assert set(_publishing_jobs(doc)) == jobs_with_trivy
+    assert jobs_publishing, "no release_publish.py image step in release.yaml at all"
+    assert set(_publishing_jobs(doc)) == jobs_publishing
 
 
-@pytest.mark.parametrize("bad", ["formal-tag-at-build", "chart-before-scan", "scan-by-tag"])
+def _publish(doc: dict, job: str = "release-exporter") -> dict:
+    return next(s for s in doc["jobs"][job]["steps"]
+                if _IMAGE_PUBLISH.search(str(s.get("run") or "")))
+
+
+def _move_before_publish(doc: dict, needle: str, job: str = "release-exporter") -> None:
+    steps = doc["jobs"][job]["steps"]
+    step = next(s for s in steps if needle in str(s.get("run") or ""))
+    steps.remove(step)
+    steps.insert(steps.index(_publish(doc, job)), step)
+
+
+#: Each regression shape → a fragment of the message the rule that must catch it emits.
+ORDER_MUTATIONS = {
+    "formal-tag-at-build": (lambda d: next(
+        s for s in d["jobs"]["release-exporter"]["steps"] if _uses(s).startswith(_BUILD_ACTION)
+    )["with"].__setitem__("tags", "ghcr.io/vencil/threshold-exporter:latest\n"),
+        "pushes non-candidate tag"),
+    "chart-before-scan": (lambda d: _move_before_publish(d, "release_publish.py chart"),
+                          "helm-push step"),
+    "assets-before-scan": (lambda d: _move_before_publish(d, "release_publish.py assets",
+                                                          "release-da-tools"), "gh-release step"),
+    "publish-other-digest": (lambda d: _publish(d)["env"].__setitem__(
+        "DIGEST", "${{ steps.other.outputs.digest }}"), "DIGEST is"),
+    "publish-tag-digest": (lambda d: _publish(d)["env"].__setitem__(
+        "DIGEST", "sha256:" + "0" * 64), "DIGEST is"),
+    "publish-digest-not-passed": (lambda d: _publish(d).__setitem__(
+        "run", _publish(d)["run"].replace('--digest "$DIGEST"', '--digest "sha256:0"')),
+        'does not pass --digest'),
+    "two-image-publishes": (lambda d: d["jobs"]["release-exporter"]["steps"].append(
+        copy.deepcopy(_publish(d))), "expected exactly one image publish step"),
+}
+
+
+@pytest.mark.parametrize("bad", sorted(ORDER_MUTATIONS))
 def test_guard_rejects_known_regressions(bad: str) -> None:
-    """Each regression shape the guard exists for must produce a violation."""
-    doc = _load()
-    job = doc["jobs"]["release-exporter"]
-    steps = job["steps"]
-    build = next(s for s in steps if _uses(s).startswith(_BUILD_ACTION))
-    scan_idx = next(i for i, s in enumerate(steps) if _uses(s).startswith(_TRIVY_ACTION))
-    if bad == "formal-tag-at-build":
-        build["with"]["tags"] += "\nghcr.io/vencil/threshold-exporter:latest\n"
-    elif bad == "chart-before-scan":
-        push = next(s for s in steps if "release_publish.py chart" in str(s.get("run") or ""))
-        steps.remove(push)
-        steps.insert(scan_idx, push)
-    elif bad == "scan-by-tag":
-        steps[scan_idx]["with"]["image-ref"] = "ghcr.io/vencil/threshold-exporter:v1.2.3"
-    assert check_release_workflow(doc)
+    """Each regression shape must be refused BY ITS OWN RULE, not by a neighbour."""
+    mutate, expected = ORDER_MUTATIONS[bad]
+    doc = copy.deepcopy(_load())
+    mutate(doc)
+    problems = check_release_workflow(doc)
+    assert any(expected in p for p in problems), f"{bad}: no problem mentions {expected!r}: {problems}"
 
 
-def test_the_release_scan_can_fail_the_release() -> None:
-    problems = check_scan_can_fail(_load())
+def test_nothing_runs_past_a_failed_scan() -> None:
+    problems = check_nothing_runs_past_a_failed_scan(_load())
     assert not problems, "\n".join(problems)
+
+
+def _after_publish(doc: dict, job: str = "release-exporter") -> dict:
+    steps = doc["jobs"][job]["steps"]
+    return next(s for s in steps if "release_publish.py chart" in str(s.get("run") or ""))
+
+
+@pytest.mark.parametrize("cond", [
+    "always()", "${{ !cancelled() }}", "failure()", "success() || inputs.force", "Always()",
+])
+def test_a_step_that_runs_after_a_failed_scan_is_refused(cond: str) -> None:
+    doc = copy.deepcopy(_load())
+    _after_publish(doc).update({"if": cond})
+    problems = check_nothing_runs_past_a_failed_scan(doc)
+    assert any("runs even when the scan failed" in p for p in problems), problems
+
+
+def test_the_release_workflow_no_longer_carries_its_own_trivy_step() -> None:
+    """The scan is the publish's (#3898). A trivy-action step back in release.yaml
+    would be a second, amd64-only scan that reads as the gate and is not one."""
+    steps = [s for job in _load()["jobs"].values() for s in (job or {}).get("steps") or []]
+    assert not [s.get("name") for s in steps if _uses(s).startswith("aquasecurity/trivy-action")]
 
 
 def test_no_trivy_config_file_at_the_repo_root() -> None:
@@ -363,94 +332,6 @@ def test_no_trivy_config_file_at_the_repo_root() -> None:
     """
     problems = root_trivy_config_problems()
     assert not problems, "\n".join(problems)
-
-
-def _scan(doc: dict, job: str = "release-exporter") -> dict:
-    return next(s for s in doc["jobs"][job]["steps"] if _uses(s).startswith(_TRIVY_ACTION))
-
-
-def _after_scan(doc: dict, job: str = "release-exporter") -> dict:
-    steps = doc["jobs"][job]["steps"]
-    return next(s for s in steps if "release_publish.py chart" in str(s.get("run") or ""))
-
-
-#: Each regression shape → a fragment of the message the rule that must catch it emits.
-SCAN_MUTATIONS = {
-    "step-if-false": (lambda d: _scan(d).update({"if": "false"}), "Trivy step carries ['if']"),
-    "step-if-expr": (lambda d: _scan(d).update({"if": "${{ github.event_name == 'push' }}"}),
-                     "Trivy step carries ['if']"),
-    "step-continue-on-error": (lambda d: _scan(d).update({"continue-on-error": True}),
-                               "Trivy step carries ['continue-on-error']"),
-    "step-env-trivy-cmd": (lambda d: _scan(d).update(env={"TRIVY_CMD": "true"}),
-                           "Trivy step carries ['env']"),
-    "step-id": (lambda d: _scan(d).update(id="scan"), "Trivy step carries ['id']"),
-    "job-continue-on-error": (lambda d: d["jobs"]["release-exporter"].update({"continue-on-error": True}),
-                              "job sets continue-on-error"),
-    "job-env-trivy": (lambda d: d["jobs"]["release-exporter"].update(env={"TRIVY_SCANNERS": "secret"}),
-                      "env sets TRIVY_SCANNERS"),
-    "workflow-env-trivy": (lambda d: d["env"].update(TRIVY_CMD="true"), "env sets TRIVY_CMD"),
-    "exit-code-0": (lambda d: _scan(d)["with"].update({"exit-code": 0}), "exit-code is 0"),
-    "exit-code-expr": (lambda d: _scan(d)["with"].update({"exit-code": "${{ vars.TRIVY_EXIT }}"}),
-                       "not the literal 1"),
-    "exit-code-true": (lambda d: _scan(d)["with"].update({"exit-code": True}), "not the literal 1"),
-    "exit-code-removed": (lambda d: _scan(d)["with"].pop("exit-code"), "exit-code is None"),
-    "severity-critical-only": (lambda d: _scan(d)["with"].update(severity="CRITICAL"), "severity='CRITICAL'"),
-    "severity-low": (lambda d: _scan(d)["with"].update(severity="LOW"), "severity='LOW'"),
-    "severity-removed": (lambda d: _scan(d)["with"].pop("severity"), "severity=None"),
-    "ignore-unfixed-flipped": (lambda d: _scan(d)["with"].update({"ignore-unfixed": False}),
-                               "ignore-unfixed=False"),
-    "scanners": (lambda d: _scan(d)["with"].update(scanners="secret"), "unvetted input(s) ['scanners']"),
-    "trivy-config": (lambda d: _scan(d)["with"].update({"trivy-config": "trivy.yaml"}),
-                     "unvetted input(s) ['trivy-config']"),
-    "skip-setup": (lambda d: _scan(d)["with"].update({"skip-setup-trivy": True}),
-                   "unvetted input(s) ['skip-setup-trivy']"),
-    "borrowed-register": (lambda d: _scan(d)["with"].update(
-        trivyignores="components/recipe-preview/.trivyignore.yaml"), "of the image this step scans"),
-    "register-expression": (lambda d: _scan(d, "release-recipe-preview")["with"].update(
-        trivyignores="${{ 'components/recipe-preview/.trivyignore.yaml' }}"), "is not the literal"),
-    "register-two-files": (lambda d: _scan(d, "release-recipe-preview")["with"].update(
-        trivyignores="components/recipe-preview/.trivyignore.yaml,.trivyignore"), "is not the literal"),
-    "register-missing": (lambda d: _scan(d, "release-exporter")["with"].update(
-        trivyignores="components/threshold-exporter/.trivyignore.yaml"), "missing file"),
-    "publish-if-always": (lambda d: _after_scan(d).update({"if": "always()"}), "runs even when the scan failed"),
-    "publish-if-not-cancelled": (lambda d: _after_scan(d).update({"if": "${{ !cancelled() }}"}),
-                                 "runs even when the scan failed"),
-    "publish-if-failure": (lambda d: _after_scan(d).update({"if": "failure()"}),
-                           "runs even when the scan failed"),
-    "publish-if-success-or": (lambda d: _after_scan(d).update({"if": "success() || inputs.force"}),
-                              "runs even when the scan failed"),
-    "publish-if-always-case": (lambda d: _after_scan(d).update({"if": "Always()"}),
-                               "runs even when the scan failed"),
-}
-
-
-def test_the_real_da_tools_register_is_accepted() -> None:
-    """The da-tools gate reads its own register (bundled amtool, #3637) and nobody else's."""
-    with_ = _scan(_load(), "release-da-tools")["with"]
-    assert with_.get("trivyignores") == "components/da-tools/.trivyignore.yaml"
-
-
-def test_the_real_recipe_preview_register_is_accepted() -> None:
-    """A real waiver the release reads must pass rule 7 — else the mutations prove a broken rule."""
-    with_ = _scan(_load(), "release-recipe-preview")["with"]
-    assert with_.get("trivyignores") == "components/recipe-preview/.trivyignore.yaml"
-
-
-@pytest.mark.parametrize("bad", sorted(SCAN_MUTATIONS))
-def test_scan_guard_rejects_known_regressions(bad: str) -> None:
-    """Each shape that disarms the scan must be refused BY ITS OWN RULE, not by a neighbour."""
-    mutate, expected = SCAN_MUTATIONS[bad]
-    doc = copy.deepcopy(_load())
-    mutate(doc)
-    problems = check_scan_can_fail(doc)
-    assert any(expected in p for p in problems), f"{bad}: no problem mentions {expected!r}: {problems}"
-
-
-def test_scan_guard_is_not_vacuous() -> None:
-    doc = copy.deepcopy(_load())
-    for job in doc["jobs"].values():
-        job["steps"] = [s for s in job.get("steps") or [] if not _uses(s).startswith(_TRIVY_ACTION)]
-    assert check_scan_can_fail(doc) == ["no job runs a Trivy step — guard would be vacuous"]
 
 
 # Spelled out, not `ROOT_CONFIG_FILES`: a case list derived from the constant

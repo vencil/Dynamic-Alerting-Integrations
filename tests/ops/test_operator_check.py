@@ -653,8 +653,8 @@ class TestMain:
 
 # ---------------------------------------------------------------------------
 # #3137 — `--config-dir` was removed (it was declared but never read). Every
-# spelling of it is now an argparse caller error, and removing it changed
-# what the `--c` abbreviation resolves to.
+# spelling of it is now an argparse caller error; since #4056 so is any
+# abbreviation, `--c` included.
 # ---------------------------------------------------------------------------
 _OPERATOR_CHECK = os.path.join(_TOOLS_DIR, "operator_check.py")
 
@@ -694,18 +694,14 @@ class TestConfigDirRemoved:
         assert proc.stdout == ""
         assert "unrecognized arguments: --config-dir X" in proc.stderr
 
-    @pytest.mark.parametrize("argv, rc", [
-        (["--c"], 1),   # --c is now an unambiguous prefix of --ci
-        ([], 0),        # control: same failing check without --ci
-    ])
-    def test_c_abbreviation_now_resolves_to_ci(
-        self, monkeypatch, cli_argv, argv, rc,
-    ):
-        def one_failure(self):
-            self.checks = [oc.CheckResult("X", "fail")]
-        monkeypatch.setattr(oc.OperatorChecker, "run_all_checks", one_failure)
-        monkeypatch.setattr(oc.OperatorChecker, "print_human_report", lambda self: None)
-        cli_argv("operator_check.py", *argv)
+    def test_c_is_refused_not_read_as_ci(self, monkeypatch, cli_argv, capsys):
+        """`--c` once prefixed both --ci and --config-dir (ambiguous, rc 2);
+        #3137 removed --config-dir and it silently became --ci. Since #4056
+        no prefix names a flag, so `--c` is an unrecognized argument again:
+        a short spelling never changes what a run means."""
+        monkeypatch.setattr(oc.OperatorChecker, "run_all_checks", _never_check)
+        cli_argv("operator_check.py", "--c")
         with pytest.raises(SystemExit) as exc:
             oc.main()
-        assert exc.value.code == rc
+        assert exc.value.code == 2
+        assert "unrecognized arguments: --c" in capsys.readouterr().err

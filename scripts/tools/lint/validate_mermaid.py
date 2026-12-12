@@ -13,7 +13,6 @@
 呼叫端一律要傳 `--ci`，否則那一格只是裝飾（#1702）。
 """
 
-import argparse
 import atexit
 import os
 import re
@@ -30,6 +29,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_engine  # noqa: E402
 
 # Puppeteer config required for mmdc to launch headless Chrome inside
@@ -483,7 +483,7 @@ class MermaidValidator:
 def main():
     """CLI entry point: Mermaid 圖渲染驗證."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description='Validate Mermaid diagrams in Markdown files'
     )
     parser.add_argument(

@@ -38,7 +38,7 @@ def _build_help_text(lang):
 
 命令 (配置生成 — 讀取租戶 YAML):
     generate-routes   租戶 YAML → route/receiver/inhibit 合併進 Alertmanager 設定
-    patch-config      修補 threshold-config ConfigMap (含 --diff 預覽)
+    patch-config      修補本機 conf.d 的租戶閾值 (含 --diff 預覽)
     analyze-gaps      Rule Pack 間隙分析 (用於自訂規則)
 
 命令 (文件系統 — 離線):
@@ -127,7 +127,7 @@ Commands (Prometheus API — portable):
 
 Commands (Config Generation — reads tenant YAML):
     generate-routes   Tenant YAML → route/receiver/inhibit merged into Alertmanager config
-    patch-config      Patch threshold-config ConfigMap (with --diff preview)
+    patch-config      Patch a tenant's threshold in a local conf.d (with --diff preview)
     analyze-gaps      Rule Pack gap analysis for custom rules
 
 Commands (File System — offline):

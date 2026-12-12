@@ -34,6 +34,7 @@ from _lib_python import (  # noqa: E402
 # QueryError (rc 2) — never "no alerts".
 from _lib_prometheus import QueryError, alertmanager_alerts, prometheus_alerts  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --input is read by the lib)
 
 # ---------------------------------------------------------------------------
@@ -448,7 +449,7 @@ def build_parser() -> argparse.ArgumentParser:
     lang = detect_cli_lang()
     h = _HELP.get(lang, _HELP["en"])
 
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=h["desc"],
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""

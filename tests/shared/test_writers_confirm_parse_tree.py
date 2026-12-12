@@ -19,9 +19,9 @@ deprecate_rule、patch_config 改既有檔時改由 `da-guard write` 寫
 各工具既有測試檔裡同性質的列（例如 patch_config 的 TestDecisionsAreParseTrees、
 deprecate_rule 的封閉清單表）照留，這裡是逐工具、同一張表的那一份。
 
-沒有的列：patch_config 的第 4 列——它只寫 ConfigMap 裡宣告租戶的 key 或新建
-`<tenant>.yaml`，名字先經 `is_carrier_candidate`（YAML 副檔名、非隱藏、非 `_`），平面
-目錄裡這樣的名字一定有讀取端；da_assembler 的第 3、4 列——它從 CR 整份重新產生檔案、
+沒有的列：patch_config 的第 4 列——它只寫宣告租戶的那個租戶檔（parse-tree 選上的）或在
+根目錄新建 `<tenant>.yaml`，名字先經 Go 的檔名分類（`new_file_name`：租戶檔、非隱藏、
+非 `_`），這樣的名字一定有讀取端（tests/ops/test_patch_config.py 釘它）；da_assembler 的第 3、4 列——它從 CR 整份重新產生檔案、
 不以舊檔為基礎（舊檔不讀，`replace` 整份取代），檔名是 DNS-1123 名稱加 `.yaml`（兩條
 路徑都先驗），不會是隱藏或 `_` 名；
 init_project／scaffold_tenant 的第 3、4 列——只寫新產生的 `_defaults.yaml` 與
@@ -205,97 +205,72 @@ def test_deprecate_rule_judges_a_carrier_by_yaml_v3(tmp_path):
     assert "mem_usage: 0o17" in (root / "_defaults.yaml").read_text(encoding="utf-8")
 
 
-# ── patch_config ──────────────────────────────────────────────────────────
-
-def _pc(cm_data, *argv):
-    """rc, the --json document (None for an empty stdout: #3617, a caller
-    error prints no document), the cluster, and stderr's text."""
-    import io
-    import patch_config as pc
-    from _patch_config_fake import FakeCluster, run_main
-    cluster = FakeCluster(cm_data)
-    with mock.patch("patch_config.run_cmd", side_effect=cluster), \
-            mock.patch("sys.argv", ["patch_config.py", "--json", *argv,
-                                    "--poll-interval", "0.001"]), \
-            mock.patch("sys.stdout") as out, \
-            mock.patch("sys.stderr", new_callable=io.StringIO) as err:
-        try:
-            run_main()  # #3558: main answers with a Report; run_main writes it
-            rc = 0
-        except SystemExit as exc:
-            rc = exc.code
-        finally:
-            # apply leaves SIGINT/SIGTERM at SIG_IGN to the end of the process
-            # (the CLI's contract); in-process that is this xdist worker, and
-            # every later test's children would start with SIGTERM ignored
-            # (#3249). The seam puts the caller's handlers back.
-            pc.SIGNALS.reset()
-    text = "".join(c.args[0] for c in out.write.call_args_list)
-    return rc, (json.loads(text) if text else None), cluster, err.getvalue()
-
+# ── patch_config（#4477 起編輯本機 conf.d：宣告租戶的那個租戶檔）──────────
 
 _PC_DEFAULTS = "defaults:\n  cpu: 70\n"
 
 
-def test_patch_config_writes_what_reads_back():
-    rc, doc, c, err = _pc({"_defaults.yaml": _PC_DEFAULTS,
-                      "tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: '5'\n    mem: ~\n"},
-                     "tenant-a", "cpu", "6")
-    assert rc == 0, doc
-    assert len(c.patches) == 1
+def _pc(tmp_path, files, *argv, env=None):
+    """The tree `_defaults.yaml` + *files*, patch-config run on it with
+    --json: rc, the document (None for an empty stdout: #3617, a caller
+    error prints no document), stderr, the tree's root."""
+    root = _tree(tmp_path / "conf.d", {"_defaults.yaml": _PC_DEFAULTS, **files})
+    r = _run("ops/patch_config.py", "--config-dir", str(root), "--json", *argv, env=env)
+    return r.returncode, (json.loads(r.stdout) if r.stdout else None), r.stderr, root
+
+
+def test_patch_config_writes_what_reads_back(tmp_path):
+    rc, doc, err, root = _pc(tmp_path, {
+        "tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: '5'\n    mem: ~\n"},
+        "tenant-a", "cpu", "6")
+    assert rc == 0 and doc["written"], (doc, err)
     # an untouched `~` is written back as `~` (text production only)
-    assert "mem: ~" in c.data["tenant-a.yaml"], c.data
+    assert "mem: ~" in (root / "tenant-a.yaml").read_text(encoding="utf-8")
 
 
-def test_patch_config_refuses_a_rewrite_that_reads_back_differently():
+def test_patch_config_refuses_a_rewrite_that_reads_back_differently(tmp_path):
     # #3206: the text is da-guard write's, so an untouched `!!float 1` is kept
     # as written (PyYAML wrote `1.0` and the confirmation refused it). What is
-    # refused now is an edit da-guard cannot make without changing another
-    # node: `mem: *v` aliases the scalar being replaced.
-    rc, doc, c, err = _pc({"_defaults.yaml": _PC_DEFAULTS,
-                      "tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: &v '5'\n    mem: *v\n"},
-                     "tenant-a", "cpu", "6")
+    # refused is an edit da-guard cannot make without changing another node:
+    # `mem: *v` aliases the scalar being replaced.
+    files = {"tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: &v '5'\n    mem: *v\n"}
+    rc, doc, err, root = _pc(tmp_path / "a", files, "tenant-a", "cpu", "6")
     # #3617: a caller error prints no document; stderr names the refusal.
     assert (rc, doc) == (2, None), (doc, err)
-    assert "ERROR: _WriteRefused: tenant-a.yaml: da-guard write refused" in err, err
-    assert c.patches == []
-    rc, doc, c, err = _pc({"_defaults.yaml": _PC_DEFAULTS,
-                      "tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: '5'\n    mem: !!float 1\n"},
-                     "tenant-a", "cpu", "6")
-    assert rc == 0, doc
-    assert "mem: !!float 1\n" in c.data["tenant-a.yaml"], c.data
+    assert "tenant-a.yaml" in err and "da-guard write refused" in err, err
+    assert (root / "tenant-a.yaml").read_text(encoding="utf-8") == files["tenant-a.yaml"]
+    rc, doc, err, root = _pc(tmp_path / "b", {
+        "tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: '5'\n    mem: !!float 1\n"},
+        "tenant-a", "cpu", "6")
+    assert rc == 0, (doc, err)
+    assert "mem: !!float 1\n" in (root / "tenant-a.yaml").read_text(encoding="utf-8")
 
 
-def test_patch_config_does_not_write_an_unreadable_key():
-    rc, doc, c, err = _pc({"_defaults.yaml": _PC_DEFAULTS,
-                      "tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: '5'\n    cpu: '6'\n"},
-                     "tenant-a", "cpu", "7")
+def test_patch_config_does_not_write_an_unreadable_file(tmp_path):
+    files = {"tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: '5'\n    cpu: '6'\n"}
+    rc, doc, err, root = _pc(tmp_path, files, "tenant-a", "cpu", "7")
     # #3617: a caller error prints no document; stderr names the cause.
     assert (rc, doc) == (2, None), (doc, err)
-    assert "ERROR: ConfigMapShapeError: " in err and "duplicate_key" in err, err
-    assert c.patches == []
+    assert "duplicate_key" in err, err
+    assert (root / "tenant-a.yaml").read_text(encoding="utf-8") == files["tenant-a.yaml"]
 
 
-def test_patch_config_without_da_guard_is_exit_2(tmp_path, monkeypatch):
-    monkeypatch.setenv("DA_GUARD_BINARY", str(tmp_path / "no-such-da-guard"))
-    rc, doc, c, err = _pc({"_defaults.yaml": _PC_DEFAULTS,
-                      "tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: '5'\n"},
-                     "tenant-a", "cpu", "6")
+def test_patch_config_without_da_guard_is_exit_2(tmp_path):
+    files = {"tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: '5'\n"}
+    rc, doc, err, root = _pc(tmp_path, files, "tenant-a", "cpu", "6",
+                             env=_no_da_guard(tmp_path))
     # #3617: a caller error prints no document; stderr names the cause.
     assert (rc, doc) == (2, None), (doc, err)
-    assert "ERROR: BinaryMissing: da-guard binary not found" in err, err
-    assert c.patches == []
+    assert "da-guard" in err and "not found" in err, err
+    assert (root / "tenant-a.yaml").read_text(encoding="utf-8") == files["tenant-a.yaml"]
 
 
-def test_patch_config_locates_the_tenant_yaml_v3_reads():
-    # `on:` is the string key "on" to yaml.v3 (True to PyYAML's typing). The
-    # fake cluster's toy exporter reads with PyYAML, so this row stops at the
-    # patch apply would send.
-    import patch_config as pc
-    cm = {"data": {"_defaults.yaml": _PC_DEFAULTS,
-                   "team.yaml": "tenants:\n  on:\n    cpu: '5'\n"}}
-    patch = pc.build_patch(cm, "multi-file", "on", "cpu", "6")
-    assert patch == {"data": {"team.yaml": "tenants:\n  on:\n    cpu: 6\n"}}, patch
+def test_patch_config_locates_the_tenant_yaml_v3_reads(tmp_path):
+    # `on:` is the string key "on" to yaml.v3 (True to PyYAML's typing).
+    rc, doc, err, root = _pc(tmp_path, {"team.yaml": "tenants:\n  on:\n    cpu: '5'\n"},
+                             "on", "cpu", "6")
+    assert rc == 0 and doc["file"] == "team.yaml", (doc, err)
+    assert (root / "team.yaml").read_text(encoding="utf-8") == "tenants:\n  on:\n    cpu: 6\n"
 
 
 # ── da_assembler（CR 渲染出的 <name>/<name>.yaml 與 <name>/_defaults.yaml；#3206 10c 起
@@ -1102,15 +1077,6 @@ def test_migrate_conf_d_refuses_a_destination_outside_the_tree(tmp_path):
         assert r.returncode == 2, r.stdout + r.stderr
         assert "../tenant-a.yaml" in r.stderr and "inside --config-dir" in r.stderr, r.stderr
         assert _bytes(root) == before
-
-
-def test_patch_config_refuses_keys_that_differ_only_in_case():
-    import patch_config as pc
-    cm = {"data": {"_defaults.yaml": _PC_DEFAULTS,
-                   "Tenant-A.yaml": "tenants:\n  other: {}\n",
-                   "tenant-a.yaml": "tenants:\n  tenant-a:\n    cpu: '5'\n"}}
-    with pytest.raises(pc.ConfigMapShapeError, match="differ only in case"):
-        pc.build_patch(cm, "multi-file", "tenant-a", "cpu", "6")
 
 
 # ── check_threshold_registry --regen (two conf.d `_defaults.yaml`) ───────

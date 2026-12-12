@@ -655,7 +655,8 @@ def emit(render):
 
 def main(argv=None):
     try_utf8_stdout()
-    ap = argparse.ArgumentParser(
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    ap = ToolArgumentParser(
         description=__doc__.splitlines()[0],
         formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group(required=True)

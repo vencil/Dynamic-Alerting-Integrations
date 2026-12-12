@@ -74,6 +74,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_VIOLATION,
     EXIT_CALLER_ERROR,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the operator entry)
     exit_on_output_write_error, write_operator_output)
@@ -412,7 +413,7 @@ def _decide(args: argparse.Namespace) -> Decision:
 @exit_on_output_write_error
 def main(argv: Optional[List[str]] = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "發布前問 registry：這個版號已發布了嗎、內容是什麼。沒有 → 發布；"
             "相同（映像：同一個 commit；chart：逐檔相同）→ 不重發；不同 → 失敗。",

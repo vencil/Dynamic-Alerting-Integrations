@@ -43,6 +43,7 @@ from _lib_python import detect_cli_lang, add_prometheus_arg, prometheus_url  # n
 from _lib_prometheus import QueryError, prometheus_instant  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import require_dir  # noqa: E402  (#3276 / #3392)
 import _lib_input  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
@@ -858,7 +859,7 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
 @exit_on_served_values_error  # #2526: da-guard missing or failing → rc 2, named
 @_lib_parse_cache.exit_on_parse_tree_error  # #2906: no usable parse-tree → rc 2
 def main() -> Report:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_h('description'),
     )
     parser.add_argument("tenant", help=_h('tenant'))

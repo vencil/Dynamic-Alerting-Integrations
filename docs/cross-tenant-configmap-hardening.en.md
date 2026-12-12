@@ -115,37 +115,9 @@ rules:
   #   - patch / update on apps/deployments for federation-gateway / vector / tenant-api
 ```
 
-**What `patch-config` apply needs (outside the baseline above)**: `da-tools patch-config` verifies each write on every threshold-exporter pod (#1950), so the identity running it needs, besides `get` / `patch` on `threshold-config`, these two rules in the exporter's namespace. What it writes is the **cross-tenant** `threshold-config`, which is not the operator above's job to begin with — this is a platform-admin (break-glass) identity: give it its own Role, do not fold this into `tenant-operator-baseline`.
-
-```yaml
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["list"]            # find every exporter pod by -l app=threshold-exporter
-  - apiGroups: [""]
-    resources: ["pods/proxy"]
-    verbs: ["get"]             # kubectl get --raw …/pods/<pod>:<port>/proxy/{metrics,api/v1/config}
-```
-
-- **Why `pods/proxy`, not port-forward**: `create pods/portforward` is a runtime bypass §2.1 rule 4 withholds (the §2.3 script asserts it is `no`); a Service load-balances and cannot reach every pod.
-- **Scope**: GET only. But pod names are generated, so `resourceNames` cannot narrow it to the exporter ⇒ it allows a GET to **every port of every pod** in that namespace, including container ports a sidecar (an auth proxy, say) normally fronts. RBAC cannot narrow it to the exporter pods, so bind these two rules only to the identity that runs apply, with a Role + RoleBinding in the exporter's namespace (not a ClusterRole / ClusterRoleBinding); to narrow it further, run the exporter in its own namespace and point `--exporter-namespace` at it.
-- The §2.3 script asserts **nothing** about `pods/proxy` (neither that it is granted nor that it is not); granting it is the adopter's call.
+Since [#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477), `da-tools patch-config` edits a local conf.d and does not touch the cluster, so it no longer needs `list pods` / `get pods/proxy`; those two rules, if granted for it, can be withdrawn. The §2.3 script asserts nothing about `pods/proxy`; granting it is the adopter's call.
 
 > **Acceptance is not reading this YAML, it's querying effective permissions** — because permissions are the union of all bindings, a single Role can't guarantee a dangerous grant isn't added elsewhere. Verify against a **live cluster** with the §2.3 script.
-
-#### NetworkPolicy must admit the apiserver
-
-A `pods/proxy` connection is **the apiserver dialing into the pod**, not traffic from some pod. When the exporter's NetworkPolicy restricts the source (the threshold-exporter chart's `networkPolicy.allowExternal: false` admits only the scraper's pods), that connection is usually not admitted (the exception: an apiserver connecting from the pod's own node, which NetworkPolicy always allows), and patch-config cannot read the pods: before the write that is rc 4 with nothing written; after it, patch-config tries to roll back (if that fails, or another writer changed the key so it is not rolled back, the exit code differs; see [CLI reference, patch-config](cli-reference.en.md#patch-config)). When a read fails, patch-config hints at the likely cause from the error (it cannot read the policy, so it can only say "may").
-
-To verify after tightening, read the same path patch-config reads before a write; it is read-only and writes nothing (applying a value equal to the current one is a no-op that never reads the pods, so it verifies nothing):
-
-```bash
-kubectl get --raw /api/v1/namespaces/<exporter-ns>/pods/<pod>:<port>/proxy/api/v1/config/identity
-```
-
-How to admit the apiserver depends on the CNI; the chart has no field for it and this page copies no templates:
-
-- For ingress, Kubernetes NetworkPolicy itself only guarantees connections from the pod's own node; see [The two sorts of pod isolation](https://kubernetes.io/docs/concepts/services-networking/network-policies/#the-two-sorts-of-pod-isolation). When the apiserver is not on that node it must be admitted explicitly: with a control plane outside the cluster an `ipBlock` with its addresses can do it; otherwise use the CNI's own mechanism.
-- Cilium: use `fromEntities: [kube-apiserver]`; see [Entities based](https://docs.cilium.io/en/stable/security/policy/layer3/#entities-based). Cilium notes that this entity may not work for ingress on some distributions (AKS and GKE, for example), where the apiserver reaches pods through worker nodes; there, follow the same page and select the nodes' identity instead. When the apiserver runs on cluster nodes (a self-hosted control plane), CIDR / `ipBlock` selectors match no in-cluster node with default settings, so they do not select it; see [Selecting pods or nodes with CIDR / ipBlock](https://docs.cilium.io/en/stable/security/policy/layer3/#cidr-select-nodes).
 
 ### 2.3 Verification script `scripts/ops/verify_operator_rbac.sh`
 

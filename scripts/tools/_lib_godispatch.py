@@ -26,7 +26,8 @@ What this module absorbs (config-driven):
   - Binary resolution: --<flag> <path> | $<ENV> | shutil.which(<name>)
   - Subcommand allowlist
   - Friendly missing-binary error with install hints
-  - subprocess.run with stdio passthrough
+  - The binary's output streamed through the output filter
+    (_lib_compat.relay_child, #4626)
   - Exit code passthrough (binary's rc, or 2 for caller error)
 
 What stays in each shim (intentionally per-tool):
@@ -40,7 +41,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,7 +51,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 # Import-time stdout hardening (also reached transitively via _lib_python /
 # _lib_exitcodes below; explicit so a future refactor of those imports can't
 # silently drop it). Gate: tests/shared/test_console_encoding_resilience.py
-import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
+import _lib_compat  # noqa: E402  (import-time side effect, and relay_child)
 from _lib_python import detect_cli_lang  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 
@@ -293,12 +293,14 @@ class GoBinaryDispatcher:
             cmd = [binary] + forward_args
 
         try:
-            # Inherit stdio so output streams straight to the user.
-            # No timeout: orchestration across thousands of tenant
-            # configs / 10K rules can legitimately take 10+ minutes;
-            # user CTRL-C is the contract.
-            result = subprocess.run(cmd, check=False)  # subprocess-timeout: ignore
-            return result.returncode
+            # Streamed to the user as it comes, through the output filter
+            # (#4626): the binary prints the file names and tenant keys of
+            # an operator's tree as they are. No timeout: orchestration
+            # across thousands of tenant configs / 10K rules can
+            # legitimately take 10+ minutes; user CTRL-C is the contract.
+            return _lib_compat.relay_child(cmd)
+        except _lib_compat.RelayOutputError:
+            raise  # this process's own stdout / stderr: _lib_exitcodes says so
         except FileNotFoundError:
             # Race: binary disappeared between resolve and exec. Treat
             # as missing.

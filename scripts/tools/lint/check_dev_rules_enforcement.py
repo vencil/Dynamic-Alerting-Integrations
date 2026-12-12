@@ -54,7 +54,6 @@ so the lint catches itself if its own id is removed from
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from dataclasses import dataclass
@@ -70,6 +69,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEV_RULES_PATH = PROJECT_ROOT / "docs" / "internal" / "dev-rules.md"
@@ -230,7 +230,7 @@ def scan_for_drift(
 
 def main(argv: list[str] | None = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=(
             "Detect doc-drift in dev-rules.md: any pre-commit hook "
             "name claimed in the doc must actually exist in the "

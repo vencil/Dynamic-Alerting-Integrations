@@ -136,7 +136,6 @@ emitter, so the committed file is byte-stable).
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -502,7 +501,7 @@ def rewrite(text: str, alert: str, expr: str) -> str:
 @exit_on_output_write_error
 def main(argv: list[str] | None = None) -> int:
     zh = detect_cli_lang() == "zh"
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = _lib_exitcodes.ToolArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true",
                         help=("依 registry 的 presence 改寫各告警的 expr" if zh
                               else "rewrite the alerts' expr from the registry's presence table"))

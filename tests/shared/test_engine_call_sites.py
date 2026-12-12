@@ -172,6 +172,9 @@ MIGRATED: dict[Key, int] = {
     # sat in NOT_CALLS: a prerequisite tuple headed "helm"). The helm row now
     # names "kubectl / helm", so the literal the scanner counted is gone.
     ("scripts/tools/ops/init_project.py", "helm"): 1,
+    # #4477: not a migration either — patch-config became a local conf.d
+    # editor and starts no kubectl at all (its argv lists were NOT_CALLS).
+    ("scripts/tools/ops/patch_config.py", "kubectl"): 5,
 }
 
 #: Baseline sites the scanner counts that are not engine calls. They stay in
@@ -184,9 +187,6 @@ NOT_CALLS: dict[Key, str] = {
         "a tuple of directory names to scan, headed by helm/",
     ("scripts/tools/ops/init_project.py", "kubectl"):
         "a data tuple (prerequisite name, env var, description), not argv",
-    ("scripts/tools/ops/patch_config.py", "kubectl"):
-        "argv lists handed to run_cmd, which starts kubectl through "
-        "_lib_kubectl.kubectl_run (#4640)",
 }
 
 
@@ -606,7 +606,7 @@ def test_scan_ignores_an_engine_name_not_at_argv_head():
 
 def test_scan_reports_an_unclassified_binary():
     assert scan(ast.parse('shutil.which("brand-new-linter")'))[1] == {"brand-new-linter"}
-    assert scan(ast.parse('import subprocess\nsubprocess.run(["trivy", "fs"])'))[1] == {"trivy"}
+    assert scan(ast.parse('import subprocess\nsubprocess.run(["grype", "dir:."])'))[1] == {"grype"}
     assert scan(ast.parse('shutil.which("gh")'))[1] == set()
     assert scan(ast.parse('gh.run(["api", "x"])'))[1] == set()   # not subprocess
 
@@ -616,8 +616,8 @@ def test_scan_sees_an_f_string_shell_command():
         == {"helm": 1}
     assert _found('HELM = "helm"\nimport subprocess\n'
                   'subprocess.run(f"{HELM} template {x}", shell=True)') == {"helm": 1}
-    assert scan(ast.parse('import subprocess\nsubprocess.run(f"trivy fs {d}", shell=True)'))[1] \
-        == {"trivy"}
+    assert scan(ast.parse('import subprocess\nsubprocess.run(f"grype dir:{d}", shell=True)'))[1] \
+        == {"grype"}
 
 
 def test_scan_takes_no_half_word_from_an_f_string():

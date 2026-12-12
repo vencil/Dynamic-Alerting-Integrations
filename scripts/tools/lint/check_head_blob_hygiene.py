@@ -44,7 +44,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import subprocess
 import sys
 import time
@@ -61,6 +60,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file, keep_own_mode,
     write_repo_artifacts)
@@ -386,7 +386,7 @@ def _plan_fix(path: str) -> "tuple[bytes | None, str]":
 def main() -> int:
     """CLI entry point: scan HEAD blobs for hygiene defects."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Scan committed HEAD blobs for NUL bytes, missing EOF newlines, "
         "and truncated YAML/JSON."
     )
