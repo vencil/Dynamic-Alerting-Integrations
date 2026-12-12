@@ -13,7 +13,7 @@ package config
 // ConfigManager also uses) and reads the tenant's file, the defaults set and
 // every file's bytes off that scan. The MERGE core below is the
 // one the exporter calls too (ComputeMergedHash, on a cold load and a
-// reload). And since #1674
+// reload). And
 // the defaults CHAIN is the exporter's too: one carrier per directory from
 // TreeScan.DefaultsCarriers, the selection its inheritance graph is built
 // from. The golden-fixture tests pin the 16-char merged_hash against
@@ -211,7 +211,7 @@ type EffectiveConfig struct {
 // discarded here), so an unreadable tenant file reads as "not found" and an
 // unreadable _defaults.yaml drops out of the chain.
 //
-// A COLD scan per call (prior nil): every file is read and, since #1957,
+// A COLD scan per call (prior nil): every file is read and
 // every tenant file decoded in full — the unified parse that makes a tenant
 // the exporter rejects 404 here too. A caller that keeps a prior across calls
 // resolves on its own warm scan with ResolveEffectiveFromScan
@@ -817,7 +817,7 @@ func computeEffectiveConfigChainAt(
 	// own falls back to nothing from there. The
 	// platform entry and the profile layered on below DO reach the tenant's
 	// override map, so such a key they write stays a fallback. (A root-only
-	// dimensional key, #2419, is a fallback since #2031: resolveDimensionalRows
+	// dimensional key is a fallback: resolveDimensionalRows
 	// serves it as the labelled series for a tenant that does not write it.)
 	chainD := dropRootOnlyTenantMapKeys(
 		dropShadowedSpellings(dropShallowerSpellings(chain, writers)), rootLevel, subtreeDims, rootRefused)

@@ -562,13 +562,13 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 // entry condition is not the suffix but `defaults[base]` — a base the root
 // `defaults:` holds a value for — and keyCanReachTheOutputPlane asks exactly
 // that (criticalBaseValued) before this function — the one reader of such a
-// key since #4173 (resolveBaseRows no longer walks a root-valued
-// `_critical`). This arm used to pass every
-// `_critical` on the suffix alone, on the ground that the resolver WARNs when
-// the base is missing; but that WARN is a log line on every scrape, while a
-// subtree value written into the tenant's map then reached no row and no
-// report — `x_critical` in a subtree with `x` only in `optional_overrides:`
-// (or nowhere at the root) was served by nothing and named by nothing. Asking
+// key (resolveBaseRows does not walk a root-valued
+// `_critical`). Passing every `_critical` on the suffix alone is not enough,
+// even though the resolver WARNs when the base is missing: that WARN is a log
+// line on every scrape, while a subtree value written into the tenant's map
+// would reach no row and no report — `x_critical` in a subtree with `x` only
+// in `optional_overrides:` (or nowhere at the root) would be served by
+// nothing and named by nothing. Asking
 // the resolver's own condition makes it the overlay's unreachable value
 // (subtree_default_undeliverable, the exporter's ERROR and gauge), and keeps
 // the common case — the base IS a root default — delivered.
@@ -756,8 +756,7 @@ func optionalOverridesCanDeclare(key string) bool {
 //     conflicting threshold row (measured: a root `_namespaces: 1` grows a
 //     user_threshold row, a root `_metadata` makes served-values fail), and
 //     declaring it in `optional_overrides:` silences the verdict while the
-//     subtree value still does not take effect (measured, before #3295,
-//     with a scheduled `_state_maintenance`). Since #3341 the overlay does
+//     subtree value still does not take effect. The overlay does
 //     not carry a reserved key at all (subtreeReservedUnsupported), so the
 //     only ones that still reach this set are the routing keys
 //     (`_routing_bogus: 5`): the route generator's checks own them
@@ -1148,8 +1147,8 @@ func floatsInTheGrammar(raw any) any {
 // ⚠️ THE COST, STATED. Because the admitted domain is wider than the source
 // block's declared type, this function can admit key/value pairs that a ROOT
 // `_defaults.yaml` could not legally contain — which is why the reachability
-// gate below had to adjudicate reserved-key shapes, until #3341 stopped
-// handing those down. Every "silent shape"
+// gate below would otherwise have to adjudicate reserved-key shapes; the
+// overlay does not hand those down. Every "silent shape"
 // found by the #1569 sweeps is downstream of this coercion, not of any one
 // predicate. Narrowing the coercion is a real option and was considered; it was
 // not taken because it would break `"disable"` inheritance and the ADR-017

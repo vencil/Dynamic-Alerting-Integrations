@@ -20,9 +20,9 @@ import (
 //     decoded partials the walker hands over in TreeScan.Partials), which
 //     builds /metrics.
 //
-// ⛔ WHY ONE FUNCTION. Before #1957 the walker decoded only the shape it
-// needed (`tenants:` into map[string]yaml.Node) while the flat plane decoded
-// the whole ThresholdConfig, so the two disagreed on every file the lenient
+// ⛔ WHY ONE FUNCTION. If the walker decoded only the shape it needed
+// (`tenants:` into map[string]yaml.Node) while the flat plane decoded the
+// whole ThresholdConfig, the two would disagree on every file the lenient
 // decode accepted and the full one rejected: a tenant whose body is a scalar,
 // or a sibling `defaults:` / `max_metrics_per_tenant:` block of the wrong
 // shape. Such a tenant resolved through /effective while /metrics never

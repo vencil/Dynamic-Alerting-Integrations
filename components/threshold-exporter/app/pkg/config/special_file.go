@@ -17,9 +17,9 @@ import (
 // regular file nor a directory: a FIFO, a unix socket, a device — or a
 // symlink to one. Opening a FIFO that has no writer blocks in open(2), and
 // reading it blocks until a writer closes; a character device such as
-// /dev/zero never reaches EOF. Before #2939 only parse-tree's walk refused
-// such an entry; the exporter's walk read it, so one `mkfifo` in
-// conf.d hung every reload tick and every da-guard subcommand.
+// /dev/zero never reaches EOF. Every walk must refuse such an entry: one
+// that read it would let one `mkfifo` in conf.d hang every reload tick and
+// every da-guard subcommand.
 //
 // IsSpecialFile is the predicate; the walk applies it to every entry before
 // any read, in every mode, and records the entry as UnreadableSpecialFile.

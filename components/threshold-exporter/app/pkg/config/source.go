@@ -235,11 +235,6 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		// answered `[fromcache fromgit nested plain]` where the walker
 		// answered `[nested plain]`, at arbitrary depth (`.cache/deep/`).
 		//
-		// ⛔ The comment previously here said it matched the disk walker
-		// (then the exporter's hierarchical scanner, now ScanDirTree)
-		// while doing the opposite. That sentence is why the divergence
-		// survived: every reader who checked took the claim for the check.
-		//
 		// ⛔ HasHiddenSegment gets `rel`, NOT the full path: the walker never
 		// prunes its own starting point, so a source rooted at
 		// `.config/conf.d` must get its whole tree
@@ -268,7 +263,7 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		//
 		// The carrier test is `confdname.IsDefaults` — the walker's own
 		// predicate (tree_scan.go) — no longer a private copy of it
-		// (the reserved test beside it is confdname too since #3206).
+		// (the reserved test beside it is confdname too).
 		if confdname.IsReserved(name) {
 			if confdname.IsDefaults(name) {
 				defaults[p] = true
@@ -281,7 +276,7 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		// Tenant file: parse `tenants:` block. Lightweight shape — full
 		// config re-parsed by ComputeMergedHash on demand.
 		//
-		// ⚠️ NO LONGER THE WALKER'S DECODE. Since #1957 ScanDirTree judges a
+		// ⚠️ NOT THE WALKER'S DECODE. ScanDirTree judges a
 		// tenant file with the full ParseConfigFile, so a file whose body
 		// the full decode rejects (a scalar tenant body, a `defaults:` block
 		// of the wrong shape) is dropped there but still registers its

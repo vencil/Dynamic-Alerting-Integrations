@@ -248,8 +248,8 @@ const DefaultMaxMetricsPerTenant = 500
 type ThresholdConfig struct {
 	Defaults map[string]float64 `yaml:"defaults"`
 	// OptionalOverrides names keys the platform RECOGNISES but asserts no value
-	// for. Every threshold-registry key is built into the readers since #4163
-	// (and the registry has no `tier` since #4195), so this list now only
+	// for. Every threshold-registry key is built into the readers (and the
+	// registry has no `tier`), so this list only
 	// matters for keys outside the registry — an operator's own rules.
 	//
 	// The config model used to have exactly two expressible states: a key is in
@@ -468,8 +468,8 @@ func IsReservedKey(k string) bool {
 // prefix or a retired key of it — `_myth`, `_myth_critical`,
 // `_myth{x="a"}`, `_silent_bogus`. The `_` namespace is the registry's, as
 // the JSON schema says: nothing reads such a key in any layer — no row
-// phase reads ANY `_` key (baseRowsSkipKey; before #3045 a root
-// `defaults:` entry made one a threshold) — so it is the not_served reason
+// phase reads ANY `_` key (baseRowsSkipKey), not even one a root
+// `defaults:` values — so it is the not_served reason
 // `unregistered`, which the shared key verdict refuses on write, even when a
 // `defaults:` declares it (ADR-038 §11).
 //

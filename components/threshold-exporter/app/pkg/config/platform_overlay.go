@@ -4,7 +4,7 @@ package config
 //
 // A ROOT platform file (`_defaults.yaml`, `_profiles.yaml`, any root
 // `_`-prefixed file) may carry a `tenants:` block: the platform's per-tenant
-// DEFAULT. The flat plane (/metrics) has applied it since #1982
+// DEFAULT. The flat plane (/metrics) applies it
 // (sortFlatMergeOrder / mergePartialConfigs); this file is what lets the
 // merge core the walker plane shares — ResolveEffective (/effective),
 // ScopeEffective (da-guard) and the exporter's merged_hash — apply the same

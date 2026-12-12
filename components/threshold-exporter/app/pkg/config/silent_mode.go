@@ -98,9 +98,9 @@ type silentModeReading struct {
 // scalar `"target: critical"` is the unknown scalar it was written as, not
 // the mapping its text reads like. A mapping or sequence without a top-level
 // `target` key is its text read as an unknown scalar (WARN, refused on
-// write) — before #3638 one whose text held "target:" somewhere
-// (`{reason: "target: x"}`, `[{target: all}]`) read as off or as a parse
-// error instead.
+// write) — so a value whose text holds "target:" somewhere
+// (`{reason: "target: x"}`, `[{target: all}]`) never reads as off or as a
+// parse error.
 func silentModeOf(sv ScheduledValue) silentModeReading {
 	node, structured, err := structureOf(sv)
 	if structured && err != nil {

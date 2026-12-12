@@ -460,9 +460,9 @@ func refusedThresholdText(key, raw string) string {
 // the one that refused it.
 //
 // A `<key>_critical` is read by resolveCriticalRows alone (the whole value
-// is the number): since #4173 a root `defaults:` that values the `_critical`
-// key itself gives the critical phase its default, and resolveBaseRows no
-// longer walks it as a key of its own — so no tree is asked. Every other key
+// is the number): a root `defaults:` that values the `_critical`
+// key itself gives the critical phase its default, and resolveBaseRows does
+// not walk it as a key of its own — so no tree is asked. Every other key
 // is read by the shared `value[:severity]` grammar.
 func refusedThresholdTextWhole(key, raw string) (refused string, whole bool) {
 	_, critical := criticalRowBase(key)

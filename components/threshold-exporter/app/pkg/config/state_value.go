@@ -5,9 +5,9 @@ package config
 // ⛔ ONE READER. resolveStateFiltersAt (user_state_filter rows),
 // resolveMaintenanceExpiriesAt (da_config_event{event="maintenance_expired"}),
 // and the write gate's value check (registry `prefixes._state_.value.check`)
-// all classify a value here. Before #3620 each reader made its
-// own guess — any value that was not a disable word switched the filter on,
-// so `{target: disable}`, "yes" and garbage all muted alerts.
+// all classify a value here, not each reader on its own: a reader guessing
+// that any value other than a disable word switches the filter on would let
+// `{target: disable}`, "yes" and garbage all mute alerts.
 //
 // The reading (owner-approved semantics):
 //

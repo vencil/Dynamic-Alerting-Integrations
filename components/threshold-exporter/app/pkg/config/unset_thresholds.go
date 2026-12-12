@@ -33,7 +33,7 @@ package config
 //   - the tenant writes `disable` for it (in any window): the tenant does not
 //     want that alert, and the notice for it ends; or
 //   - the root `defaults:` writes it `disable` (RootDisabledDefault, legal
-//     for every key of the built-in layer since #4163): the platform switched
+//     for every key of the built-in layer): the platform switched
 //     it off for every tenant that gives it no value.
 //
 // Cost: only the generated keys are resolved — the defaults and the tenant

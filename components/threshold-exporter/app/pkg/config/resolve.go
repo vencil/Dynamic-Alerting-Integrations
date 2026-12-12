@@ -207,7 +207,7 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 	// da_config_deprecated_keys gauge (only tenants with >=1 entry appear).
 	perTenantDeprecatedKeys := make(map[string]int)
 
-	// No alias canonicalization happens here any more. Both
+	// No alias canonicalization happens here. Both
 	// maps reach the resolver keyed canonically: the decode folds a retired spelling into
 	// its canonical key and the subtree overlay writes canonically,
 	// so one threshold is one key — the guard against emitting two
@@ -945,7 +945,7 @@ func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string
 			// claimed only when the base lookup below can pass. With
 			// no base value the row is dropped ("has no matching default"),
 			// and the key is left for noteUnclaimed to record as
-			// NotServedUnconsumed. (Since #4173 no other phase reads a
+			// NotServedUnconsumed. (No other phase reads a
 			// `_critical` key: resolveBaseRows skips one the root values.)
 			if read {
 				rec.claim(key)
@@ -955,7 +955,7 @@ func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string
 		// PREVENT #656 v1: `expires:` is intentionally NOT honored on _critical
 		// overrides — most have no platform default to fail-safe back to (reverting
 		// would go SILENT, the very thing PREVENT avoids). A root
-		// `<base>_critical` is one since #4173, but the reading stays one for
+		// `<base>_critical` is one, but the reading stays one for
 		// every `_critical`: expires here is a no-op; ValidateTenantKeys warns
 		// the author. Honored only in resolveBaseRows.
 		override := sv.resolveValue(now, logf)

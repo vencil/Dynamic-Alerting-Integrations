@@ -38,7 +38,7 @@ package config
 // name-classification matrix (app/confd_name_classification_parity_test.go),
 // so /metrics and /effective agree by construction rather than by audit.
 //
-// The defaults CHAIN is one rule too since #1674 (B8): the walker classifies
+// The defaults CHAIN is one rule too: the walker classifies
 // carriers case-folded (confdname.IsDefaults, so `_DEFAULTS.YML` is one), and
 // every chain — the exporter's graph, ResolveEffective, ScopeEffective, the
 // flat plane's root Defaults — picks one carrier per directory from that set
@@ -651,9 +651,8 @@ const (
 	// files carry a per-tenant `tenants:` layer".
 	walkRootPlatform
 	// walkListOnly is walkFull without the tenant-declaration parse. For
-	// ScanDirTreeFiles (`da-guard parse-tree`) only. (It used to be
-	// the only mode that refused a special file; since #2939 every mode
-	// does, by the same IsSpecialFile.)
+	// ScanDirTreeFiles (`da-guard parse-tree`) only. (Every mode refuses a
+	// special file, by the same IsSpecialFile.)
 	walkListOnly
 	// walkNamesOnly is walkListOnly without reading any file: each kept
 	// entry is opened (OpenConfFile, which also refuses a directory or a
@@ -720,8 +719,7 @@ func ScanDirTreeNames(root string, logger *log.Logger) (*TreeScan, error) {
 // scanRootDefaults is the root-only, carriers-only mode of the ONE walker.
 // It exists for callers that need exactly one answer —
 // "which defaults carrier does the chain read at the root, and what are its
-// bytes" (RootMaxMetricsPerTenant, i.e. da-guard; until #2208 also the
-// tenant-api merge core, which now reads scanRootPlatform) — and must not pay
+// bytes" (RootMaxMetricsPerTenant, i.e. da-guard) — and must not pay
 // a full walk for it: measured on a 1000-file tree, a full ScanDirTree per
 // call was ~100x main's cost.
 //
@@ -1344,9 +1342,8 @@ func (s *TreeScan) Locate(tenantID string) (absPath string, err error) {
 // obs (when non-nil) exactly ONCE per scan (a watch tick that detects a
 // change scans twice; see package main's IncParseFailure for the defaults-
 // file unit, which differs). The flat plane reads
-// TreeFile.ParseFailed and neither re-logs nor re-counts — before #1957 a
-// syntax error was counted by both, and after the decode was unified a type
-// error would have been too. Returns (nil, cfg, false) for a valid file
+// TreeFile.ParseFailed and neither re-logs nor re-counts — a second count
+// would count every syntax or type error twice. Returns (nil, cfg, false) for a valid file
 // without tenants (a commented-out placeholder, a file carrying only
 // profiles, is not an error).
 func parseTenantDecls(absPath string, data []byte, obs ScanObserver, logger *log.Logger) (ids []string, cfg ThresholdConfig, failed bool) {
@@ -1530,7 +1527,7 @@ func overlayCheck(absRoot, rel string, listed, mkdirs bool, unreadable []Unreada
 //
 // The key is in the record: a file renamed into another class
 // (`db.yaml` → `_db.yaml`) or moved into a subdirectory changes what is served
-// and, until #4042, left the hash of hashes alone. An Unreadable record
+// even when every per-file hash stays the same. An Unreadable record
 // names the path only, not why: a reason that flaps between stat and read
 // failures on a flaky filesystem would otherwise reload on every flip, and
 // the entry is dropped from what is served either way. Directories (Dirs)

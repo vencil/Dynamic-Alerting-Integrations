@@ -200,7 +200,7 @@ func LoadRootPlatformProfiles(scan *TreeScan, bytesOf func(*TreeFile) ([]byte, e
 // A scalar `_profile` reaches here as its TEXT, not its decoded value:
 // decodeTenantFile and parsePlatformTenants re-read it with
 // withProfileText, as /metrics reads it (ScheduledValue keeps a scalar's
-// text) and as describe_tenant.py does since #2408. So bare `010` elects
+// text) and as describe_tenant.py does. So bare `010` elects
 // profile "010" (the generic decode gave int 8, which elected nothing),
 // and `!!binary MDEw` elects "MDEw" (the generic decode gave "010"). A
 // mapping with `default:` reaches here as its default's text too; the

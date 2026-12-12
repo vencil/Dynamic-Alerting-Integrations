@@ -113,9 +113,9 @@ type DefaultsCarriers struct {
 //     variants the FIRST.
 //
 // ⚠️ The asymmetry in the second bullet is deliberate, not a bug to tidy. It
-// is exactly what /effective did before #1674 — its own walk overwrote on
-// `.yaml` and kept the first `.yml` — and the owner ruling on #1674 kept that
-// rule when the chain was made to follow the case-folded classification.
+// overwrites on `.yaml` and keeps the first `.yml`, a rule the owner ruling
+// on #1674 kept when the chain was made to follow the case-folded
+// classification.
 // Only a directory with two case variants of ONE extension can observe it,
 // and such a directory is WARNed about anyway.
 //

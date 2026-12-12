@@ -98,8 +98,7 @@ type ScopedTenants struct {
 	// exporter rely on err == nil here. But a skipped file declares no
 	// tenant, so Tenants silently omits whatever it held — a caller that
 	// turns Tenants into a verdict must read this field too, or a broken
-	// file reads as "nothing in scope" (da-guard's vacuously-safe exit 0,
-	// before #2123).
+	// file reads as "nothing in scope" (da-guard's vacuously-safe exit 0).
 	ParseFailed []string
 
 	// DefaultsFiles is every defaults carrier a defaults chain reads (the
@@ -351,7 +350,7 @@ func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logg
 
 	// ONE walk, the exporter's own: tenant attribution, the
 	// defaults set and the bytes all come from this scan. A cold scan (no
-	// prior) that decodes every tenant file in full since #1957; reusing a
+	// prior) that decodes every tenant file in full; reusing a
 	// prior across runs is #1977.
 	scanLogger, rootWarn := withRootWalkWarnHeld(logger, absRoot)
 	scan, err := ScanDirTreeWith(absRoot, nil, nil, scanLogger, opts)

@@ -443,7 +443,7 @@ func respelledChainFiles(parsed map[string]map[string]any) map[string]bool {
 }
 
 // scanKeyBase is the underscore convention's unit of judgement: the FILE NAME,
-// not the whole scan key. Keys are root-relative slash paths since #1521
+// not the whole scan key. Keys are root-relative slash paths
 // (`nested/_defaults.yaml`), and every `_`-prefix test in this package means
 // "is this file platform-scoped" — a question the directory part cannot answer.
 // One helper so the three call sites cannot drift apart, and so
@@ -578,7 +578,7 @@ func applyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logge
 	if logger == nil {
 		logger = log.Default()
 	}
-	// ⛔ BASENAME, not the whole key. Keys are root-relative since #1521, so
+	// ⛔ BASENAME, not the whole key. Keys are root-relative, so
 	// `HasPrefix(name, "_")` would read `nested/_defaults.yaml` as a TENANT file
 	// and strip its platform sections with a WARN — quietly, and for a file the
 	// convention plainly marks as platform-scoped.

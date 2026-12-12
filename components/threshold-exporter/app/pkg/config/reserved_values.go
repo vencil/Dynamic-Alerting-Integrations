@@ -128,7 +128,7 @@ var valueChecks = map[string]valueCheck{
 }
 
 // metadataPatchReason is the refusal tenant-api has given for a batch patch
-// of `_metadata` since #2859; kept word for word.
+// of `_metadata`; kept word for word.
 const metadataPatchReason = "_metadata is a mapping and a batch patch value is a string, so a batch cannot set it; " +
 	"write it as a mapping with PUT /api/v1/tenants/{id} (#2859)"
 

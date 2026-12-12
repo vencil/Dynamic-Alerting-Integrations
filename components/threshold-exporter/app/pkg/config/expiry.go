@@ -521,10 +521,10 @@ func (c *ThresholdConfig) expiryCanLapse(tenant, key string, canonDefaults map[s
 // not take the instant — and panics, naming the fix. pkg/config never reads
 // the wall clock (forbidigo in .golangci.yml holds that); the instant is
 // taken once at the caller's entry point (package main's clock, a da-guard
-// subcommand's start, a tenant-api request) and handed down. Before #4458 a
-// zero at meant time.Now(), so a test that compared at a fixed instant but
-// loaded with a zero one went red once the real clock passed a fixture's
-// `expires:`.
+// subcommand's start, a tenant-api request) and handed down. A zero at
+// must not fall back to time.Now(): a test that compares at a fixed instant
+// but loads with a zero one would go red once the real clock passed a
+// fixture's `expires:`.
 func mustAt(at time.Time) time.Time {
 	if at.IsZero() {
 		panic("config: zero instant: the caller must pass the instant the load answers for " +
