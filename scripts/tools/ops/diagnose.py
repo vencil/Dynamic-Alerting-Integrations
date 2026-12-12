@@ -180,11 +180,50 @@ def kubectl_budget() -> float:
     return KUBECTL_TIMEOUT_S if left is None else min(KUBECTL_TIMEOUT_S, left)
 
 
+class Answers(NamedTuple):
+    """What `check` would ask Prometheus and kubectl, read once for many
+    tenants (batch-diagnose, `prefetch_answers`).
+
+    *rows*: a per-tenant PromQL of `check` (`expected_query` …) → the rows
+    Prometheus answers it with, split out of one query without the tenant
+    matcher. *pods*: namespace → its MariaDB Pods from one list across
+    namespaces, None when that list was not taken. A PromQL not in *rows*
+    (its batched query failed, or was not needed) is queried as before, and
+    so are the Pods when *pods* is None: a failure is the per-tenant one."""
+
+    rows: dict[str, list]
+    pods: "dict[str, list] | None" = None
+
+
+#: The `Answers` `check` reads in this context (this thread only — set by
+#: `answering`, as `_DEADLINE` is: a new thread does not inherit it).
+_ANSWERS: contextvars.ContextVar[Answers | None] = contextvars.ContextVar(
+    "diagnose_answers", default=None)
+
+
+@contextlib.contextmanager
+def answering(answers: Answers | None):
+    """Answer `check`'s queries and Pod read from *answers* (None: ask)."""
+    token = _ANSWERS.set(answers)
+    try:
+        yield
+    finally:
+        _ANSWERS.reset(token)
+
+
+#: The app label of the Pods the Pod check reads.
+_POD_SELECTOR = "app=mariadb"
+
+
 def pod_phase(tenant: str) -> str | None:
     """The phase of the tenant's first MariaDB Pod, None when kubectl answered
     and lists none. #3349: a read that got no answer (forbidden, unreachable,
     no kubectl, its budget out) is `KubectlError` (rc 2) — never "not found"."""
-    pods = kubectl_list("pods", namespace=tenant, selector="app=mariadb",
+    answers = _ANSWERS.get()
+    if answers is not None and answers.pods is not None:
+        pods = answers.pods.get(tenant, [])
+        return ((pods[0].get("status") or {}).get("phase") or None) if pods else None
+    pods = kubectl_list("pods", namespace=tenant, selector=_POD_SELECTOR,
                         timeout=kubectl_budget())
     return ((pods[0].get("status") or {}).get("phase") or None) if pods else None
 
@@ -222,6 +261,104 @@ POD_NOT_FOUND_ELSEWHERE = (
     "were not looked at, so this is not reported as an issue")
 
 
+# The four queries of `check`, each for one tenant (the tenant escaped as a
+# label value: unescaped, a `"` in it ended the string and added matchers),
+# beside the same query without the tenant matcher (`_BATCHED`): its rows
+# are every tenant's rows of the per-tenant one, each carrying `tenant`.
+def expected_query(tenant: str) -> str:
+    return f'tenant_expected_exporter{{tenant="{label_value(tenant)}"}}'
+
+
+def up_query(tenant: str) -> str:
+    # By `tenant`, not `instance`: since #3680 the tenant-exporters job keeps
+    # the real instance (<pod IP>:<port>), one series per pod — healthy when
+    # every pod is (`min`), and the job is the one name the rule packs
+    # select (#3720). And by cluster (ADR-006, #1200): `min by(tenant)` let
+    # one cluster's 1 stand for a cluster with no series at all, and named no
+    # cluster for a 0. A Prometheus that scraped the exporters itself has no
+    # `da_cluster` on them: one row, as before.
+    return (f'min by(tenant, {CLUSTER_IDENTITY_LABEL}) '
+            f'({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER},'
+            f'tenant="{label_value(tenant)}"}})')
+
+
+def maintenance_query(tenant: str) -> str:
+    return f'user_state_filter{{tenant="{label_value(tenant)}",filter="maintenance"}}'
+
+
+def silent_query(tenant: str) -> str:
+    return f'user_silent_mode{{tenant="{label_value(tenant)}"}}'
+
+
+_BATCHED = {
+    expected_query: "tenant_expected_exporter",
+    up_query: (f'min by(tenant, {CLUSTER_IDENTITY_LABEL}) '
+               f'({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER}}})'),
+    maintenance_query: 'user_state_filter{filter="maintenance"}',
+    silent_query: "user_silent_mode",
+}
+
+
+def _by_tenant(rows: list, tenants: "list[str]", key) -> "dict[str, list] | None":
+    """*rows* split by `key(row)` (the tenant a row is of) into each of
+    *tenants*' rows, in their order; None when a row names no tenant (a
+    shape the per-tenant answer would not have: ask per tenant instead)."""
+    wanted = set(tenants)
+    out: "dict[str, list]" = {t: [] for t in tenants}
+    for row in rows:
+        tenant = key(row)
+        if not isinstance(tenant, str):
+            return None
+        if tenant in wanted:
+            out[tenant].append(row)
+    return out
+
+
+def _row_tenant(row):
+    return (row.get("metric") or {}).get("tenant") if isinstance(row, dict) else None
+
+
+def prefetch_answers(tenants: "list[str]", prom_url: str) -> Answers:
+    """`check`'s queries of every one of *tenants* as one query each without
+    the tenant matcher, and its Pod read as one list across namespaces
+    (batch-diagnose). Only what `check` would ask for some tenant is read:
+    the exporter query and the Pods when some tenant declares MariaDB, the
+    silent-mode query when some tenant is not in maintenance.
+
+    ⛔ Fetching only: every value is still judged per tenant by `check`,
+    from the rows the per-tenant query would have had. A batched read that
+    fails, or whose rows do not each name a tenant, answers nothing — those
+    tenants are asked one by one, so a failure reads as it always did."""
+    rows: dict[str, list] = {}
+
+    def fetch(build) -> "dict[str, list] | None":
+        got, err = query_prometheus(prom_url, _BATCHED[build])
+        split = None if err else _by_tenant(got or [], tenants, _row_tenant)
+        if split is not None:
+            rows.update((build(t), split[t]) for t in tenants)
+        return split
+
+    expected = fetch(expected_query)
+    mariadb = expected is not None and any(
+        (r.get("metric") or {}).get("pack") == MARIADB_KIND
+        for rs in expected.values() for r in rs)
+    pods = None
+    if mariadb:
+        fetch(up_query)
+        try:
+            listed = kubectl_list("pods", all_namespaces=True, selector=_POD_SELECTOR,
+                                  timeout=kubectl_budget())
+        except (KubectlError, CommandTimeoutError):
+            listed = None   # each tenant's own read, and its own failure
+        if listed is not None:
+            pods = _by_tenant(listed, tenants,
+                              lambda p: (p.get("metadata") or {}).get("namespace"))
+    maintenance = fetch(maintenance_query)
+    if maintenance is None or not all(maintenance.values()):
+        fetch(silent_query)
+    return Answers(rows, pods)
+
+
 def tenant_expected_kind(tenant: str, prom_url: str,
                          declared: set[str] | None = None) -> tuple[str | None, str | None]:
     """Return (kind, error) from `tenant_expected_exporter{tenant=...}`'s
@@ -244,8 +381,7 @@ def tenant_expected_kind(tenant: str, prom_url: str,
     none (the kind alone: one cluster answering is enough). An out-parameter
     so the return stays the pair every caller and test double already has.
     """
-    results, err = query_prometheus(
-        prom_url, f'tenant_expected_exporter{{tenant="{label_value(tenant)}"}}')
+    results, err = query_prometheus(prom_url, expected_query(tenant))
     if err:
         return None, err
     if declared is not None:
@@ -354,7 +490,11 @@ def query_prometheus(prom_url: str, promql: str):
     below turns it into PROMETHEUS_FAILURE). Its timeout is bounded by the
     caller's deadline (#2968; see _DEADLINE). No grace: an abandoned query
     leaves no process behind. Past the deadline nothing is sent, and the
-    result is a failed query."""
+    result is a failed query. A query the context's `Answers` holds is
+    answered from them (batch-diagnose), nothing sent."""
+    answers = _ANSWERS.get()
+    if answers is not None and promql in answers.rows:
+        return answers.rows[promql], None
     left = _time_left(with_grace=False)
     if left is not None and left <= 0:
         return None, "not queried: the deadline has passed"
@@ -728,18 +868,7 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
         # 2. 檢查 Exporter (透過 Prometheus API)
         states = None
         try:
-            # By `tenant`, not `instance`: since #3680 the tenant-exporters job
-            # keeps the real instance (<pod IP>:<port>), one series per pod —
-            # healthy when every pod is (`min`), and the job is the one name
-            # the rule packs select (#3720). And by cluster (ADR-006, #1200):
-            # `min by(tenant)` let one cluster's 1 stand for a cluster with no
-            # series at all, and named no cluster for a 0. A Prometheus that
-            # scraped the exporters itself has no `da_cluster` on them: one
-            # row, as before.
-            up_results, up_err = query_prometheus(
-                prom_url, f'min by(tenant, {CLUSTER_IDENTITY_LABEL}) '
-                          f'({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER},'
-                          f'tenant="{label_value(tenant)}"}})')
+            up_results, up_err = query_prometheus(prom_url, up_query(tenant))
             if up_err:
                 exporter_found = [f"{PROMETHEUS_FAILURE} ({prom_url})"]
             else:
@@ -774,10 +903,7 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
     # #3133: a mode query not answered is not "normal" — the mode is unknown
     # and the run names the failed query (rc 2), as for the checks above.
     operational_mode = "normal"
-    # The tenant is escaped as a label value in every query (label_value):
-    # unescaped, a `"` in it ended the string and added matchers.
-    maint_results, maint_err = query_prometheus(
-        prom_url, f'user_state_filter{{tenant="{label_value(tenant)}",filter="maintenance"}}')
+    maint_results, maint_err = query_prometheus(prom_url, maintenance_query(tenant))
     if maint_err:
         operational_mode = "unknown"
         errors.append(f"{PROMETHEUS_FAILURE} ({prom_url})")
@@ -785,8 +911,7 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
         operational_mode = "maintenance"
 
     if operational_mode == "normal":
-        silent_results, silent_err = query_prometheus(
-            prom_url, f'user_silent_mode{{tenant="{label_value(tenant)}"}}')
+        silent_results, silent_err = query_prometheus(prom_url, silent_query(tenant))
         if silent_err:
             operational_mode = "unknown"
             errors.append(f"{PROMETHEUS_FAILURE} ({prom_url})")

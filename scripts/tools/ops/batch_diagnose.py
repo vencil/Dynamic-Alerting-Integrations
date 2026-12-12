@@ -53,6 +53,7 @@ from diagnose import issue_clusters  # noqa: E402  (#1200)
 from _lib_kubectl import KubectlError, kubectl_get  # noqa: E402  (#3349)
 from diagnose import CommandTimeoutError, DEADLINE_GRACE_S  # noqa: E402  (#2968)
 from diagnose import deadline as diagnose_deadline  # noqa: E402  (#2968)
+from diagnose import Answers, answering, prefetch_answers  # noqa: E402
 from _lib_python import (  # noqa: E402
     add_prometheus_arg, prometheus_url, positive_int, positive_seconds,
 )
@@ -289,9 +290,11 @@ def resolve_tenants(files, requested=None, *, where="ConfigMap threshold-config"
     partial read. *requested* (``--tenants``) picks among them; a name the
     tree does not have raises `TenantNotFoundError` naming every one.
     Each tenant's chain is resolved here, in the main thread, before any
-    health check runs.
+    health check runs — from ONE parse-tree document of the tree (a session:
+    each chain's `optional_overrides` read used to run parse-tree on the
+    whole tree again, once per tenant).
     """
-    with configmap_tree(files, configmap) as root:
+    with configmap_tree(files, configmap) as root, _lib_parse_cache.session():
         try:
             source = load_chain_source(root, where=where)
             named = _lib_parse_tree.classify_names(list(files)) if files else {}
@@ -325,7 +328,8 @@ def resolve_tenants(files, requested=None, *, where="ConfigMap threshold-config"
 def _check_tenant(tenant, prom_url, chain=None):
     """diagnose.check() for one tenant, as a result dict (never raises for the
     failures diagnose itself can report). *chain*: the tenant's chain,
-    already resolved (`resolve_tenants`)."""
+    already resolved (`resolve_tenants`); the queries are answered from the
+    thread's `answering` context when the batch read them."""
     try:
         # ⛔ check() returns its document and writes nothing to stdout
         # (#3216). Do NOT capture stdout here with `contextlib.redirect_stdout`:
@@ -348,7 +352,8 @@ def _check_tenant(tenant, prom_url, chain=None):
     return result
 
 
-def run_diagnose_for_tenant(tenant, prom_url, timeout_sec=30, chain=None):
+def run_diagnose_for_tenant(tenant, prom_url, timeout_sec=30, chain=None,
+                            answers: "Answers | None" = None):
     """Run diagnose.check() for a single tenant, giving up after timeout_sec.
 
     Returns dict: {tenant, status, ...}; status "error" when the check could
@@ -372,6 +377,9 @@ def run_diagnose_for_tenant(tenant, prom_url, timeout_sec=30, chain=None):
     machine, a kubectl can still outlive the batch (see
     diagnose.DEADLINE_GRACE_S). Only kubectl itself is killed, not a
     credential plugin it started (see diagnose._DEADLINE).
+
+    *answers*: what the batch already read for every tenant
+    (`diagnose.prefetch_answers`), set in the same thread as the deadline.
     """
     start = time.monotonic()
     box = {}
@@ -381,7 +389,7 @@ def run_diagnose_for_tenant(tenant, prom_url, timeout_sec=30, chain=None):
         try:
             # ⚠️ Set here, in the tenant's own thread: a new thread does not
             # inherit the context of the thread that started it.
-            with diagnose_deadline(start + timeout_sec, grace=grace):
+            with diagnose_deadline(start + timeout_sec, grace=grace), answering(answers):
                 box["result"] = _check_tenant(tenant, prom_url, chain)
         except BaseException as exc:  # noqa: BLE001 — re-raised in the caller below
             box["exc"] = exc
@@ -660,12 +668,22 @@ def main():
 
     # Run diagnose in parallel
     prom = prometheus_url(args.prometheus)  # #3528: env judged here
+    # W4: each of diagnose's queries once for every tenant (no tenant
+    # matcher, split by the rows' `tenant`) and the Pods in one list across
+    # namespaces, instead of up to four queries and a kubectl per tenant;
+    # each tenant is still judged by check() on its own rows. Bounded as one
+    # tenant's check is. One tenant is asked as `diagnose` asks it.
+    answers = None
+    if len(tenants) > 1:
+        with diagnose_deadline(time.monotonic() + args.timeout,
+                               grace=min(DEADLINE_GRACE_S, args.timeout / 4)):
+            answers = prefetch_answers(tenants, prom)
     results = []
     with ThreadPoolExecutor(max_workers=args.workers) as executor:
         futures = {
             executor.submit(
                 run_diagnose_for_tenant, tenant, prom, args.timeout,
-                chains[tenant],
+                chains[tenant], answers,
             ): tenant
             for tenant in tenants
         }
