@@ -41,6 +41,7 @@ pkg/config TenantMerge.SetKnownTenants
 pkg/config TenantMerge.ValidateTenantKeysByTenant
 pkg/config TenantMerge.ownLayerKeys
 pkg/config TenantMerge.platformLayerNotices
+pkg/config TenantMerge.platformNotices
 pkg/config TenantMerge.profileKeyFiles
 pkg/config TenantMerge.profileLayerNoticesFor
 pkg/config TenantWritesStringMetadata
