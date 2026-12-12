@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-04-18
-updated_at: 2026-12-11
+updated_at: 2026-12-12
 ---
 # ADR-016: conf.d/ 目錄分層 + 混合模式 + 遷移策略
 
@@ -30,6 +30,8 @@ updated_at: 2026-12-11
 2026-12-02 修訂（owner 裁決）：分層可以部署——ConfigMap 以路徑編碼的 key 帶整棵目錄樹，exporter 載入時解碼回目錄樹（決策 5）。
 
 2026-12-11 修訂：`--deploy kustomize` 的 base 改為提交切好的 ConfigMap，pipeline 重切比對（見「後果」）。
+
+2026-12-12 修訂：以 Helm chart 部署到 Kubernetes 時，設定是 [ADR-042](042-immutable-configmap-shards.md) 的不可變切片，換設定是滾動重啟；自己掛載可變的目錄或 ConfigMap 時仍就地熱重載（決策 5、「後果」）。
 
 ## 決策
 
@@ -58,7 +60,7 @@ conf.d/
 5. **部署時，ConfigMap 以路徑編碼的 key 帶整棵樹，exporter 載入時解碼回目錄樹。** ConfigMap 的 key 是平的、不能含 `/`，所以部署組裝（`make configmap-assemble`、`da-tools init --deploy kustomize` 產生的 kustomize base）把子目錄裡的檔以「相對路徑、`/` 寫成 `..`」當 key 放進去，另加一個標記 key `.da-confd-encoding`（內容 `path-v1`）。Kubernetes 只禁止 key 整個是 `.`、`..` 或以 `..` 開頭，中間的 `..` 合法。exporter 以 `-config-decode-dir`（chart 值 `thresholdConfig.pathEncoded`，預設開啟）啟動時，每次掃描前把掛載點的 key 解碼、寫進一個固定的真實目錄，再由原本的目錄掃描讀它，所以繼承、熱重載與 hash 的行為與直接讀那棵樹相同。
    - **編碼規則（組裝時強制，違反就結束碼 1、逐條具名、什麼都不寫）：** 每一段路徑非空、只含 `[-._a-zA-Z0-9]`、不含 `..`、不以 `.` 開頭也不以 `.` 結尾；整個 key 不超過 253 bytes；整組路徑不分大小寫比較時不得撞名（檔與檔、檔與目錄、目錄的兩種拼法）。在這些規則下，key 裡的 `..` 只可能是分隔符，解碼就是以 `..` 切段，結果唯一：`a...b` 切成 `a` 與 `.b`，`.b` 以 `.` 開頭，拒收而不是猜。
    - **標記是唯一的判定依據。** 解碼只在掛載點帶標記時發生；沒有標記的掛載（例如平的 ConfigMap）原樣複製，平的檔名 `a..b.yaml` 不會被誤解成目錄。反過來，沒開 `-config-decode-dir` 的 exporter 遇到帶標記的掛載會具名拒收、保留上一份設定，不會把 `finance..db.yaml` 當成平的租戶檔讀。平的樹組出來的 ConfigMap 沒有標記、key 與以前相同。
-   - **解碼目錄與同步方式。** 解碼目錄必須是真實目錄（不是 symlink），exporter 對每個檔的狀態以絕對路徑記錄，根目錄不能換位置。內容逐檔同步：位元組有變的檔先寫進同目錄的隱藏暫存檔再改名覆蓋，掛載點已沒有的檔刪除，沒變的檔不動。exporter 的解碼與每一次重載互斥（同一把重載鎖），watch tick 從解碼到它自己的掃描結束都持有這把鎖；所以重載期間延後的讀檔讀到的是那次重載掃描時的同一代內容，tick 的掃描也只看到它自己解碼的那一代。kubelet 以切換 `..data` 更新掛載點；解碼器先讀 `..data` 指向的那一代，讀完再確認它沒變，變了就重讀，不會混用兩代的 key。
+   - **解碼目錄與同步方式。** 解碼目錄必須是真實目錄（不是 symlink），exporter 對每個檔的狀態以絕對路徑記錄，根目錄不能換位置。內容逐檔同步：位元組有變的檔先寫進同目錄的隱藏暫存檔再改名覆蓋，掛載點已沒有的檔刪除，沒變的檔不動。exporter 的解碼與每一次重載互斥（同一把重載鎖），watch tick 從解碼到它自己的掃描結束都持有這把鎖；所以重載期間延後的讀檔讀到的是那次重載掃描時的同一代內容，tick 的掃描也只看到它自己解碼的那一代。kubelet 以切換 `..data` 更新掛載點；解碼器先讀 `..data` 指向的那一代，讀完再確認它沒變，變了就重讀，不會混用兩代的 key。chart 掛的是不可變切片，掛載點在 pod 的生命週期內不變，改設定是換切片名稱、滾動重啟（[ADR-042](042-immutable-configmap-shards.md)）；就地更新只發生在自己掛載可變 ConfigMap 或目錄的部署。
    - **Python 工具不自己解碼。** 要讀掛載點的工具（chart 的 config-validation CronJob 跑的 `validate-config`）遇到標記時，經 `da-guard confd-decode` 呼叫同一段 Go 解碼；`da-guard parse-tree` 遇到帶標記的目錄會具名拒收，所以其他工具不會把它當成平的樹讀。
 
    ```
@@ -134,10 +136,10 @@ Run with --apply to move them. (1 files will be moved)
 ## 後果與已知限制
 
 - **`_metadata` 是 domain／region／environment 的唯一來源，目錄路徑不提供預設值。** 其中 domain 與 environment 是 tenant-api 判定 RBAC 範圍的輸入，只有不受範圍限制的管理員能改（[ADR-027](027-tenant-api-caller-identity.md) §7）；若由路徑推斷，任何能移動檔案的人都能改變一個租戶的授權範圍。而且推斷出來的值幾乎沒有讀者：tenant-api 只讀根目錄的租戶檔，exporter 與路由生成器以 `_metadata` 為準、不讀路徑當 metadata。所以分層之後 `_metadata` 仍要手填；`migrate-conf-d` 依 `_metadata` 決定檔案放哪個目錄，方向一致。`check_path_metadata_consistency.py --ci` 在目錄第一段與 `domain` 矛盾、或某一段是已知環境名而與 `environment` 矛盾時擋下（結束碼 1），讓目錄結構不會誤導讀者。
-- **chart 預設就解碼。** `thresholdConfig.pathEncoded` 預設為 true：exporter 每次掃描前把掛載點複製進一個 emptyDir（`sizeLimit` 16Mi）——帶標記就解碼、沒有就原樣複製——所以平的與編碼的 ConfigMap 都能直接用，不會有「沒開解碼卻收到編碼的 ConfigMap、啟動失敗」的錯配。代價是每次 watch tick 多讀一遍掛載點：1000 個約 800 bytes 的 key、內容沒變時約 10 ms 與 4 MB 的短期配置（`BenchmarkMaterializeUnchanged`）。關掉它時 exporter 照舊直接讀掛載點，遇到帶標記的掛載具名拒收、保留上一份設定（啟動時則失敗）。`make sharded-assemble` 的輸出是一個目錄而不是 ConfigMap，所以它把來源的子目錄檔放到相同的相對路徑；要部署成 ConfigMap 時再對那個目錄跑 `make configmap-assemble`。
+- **chart 預設就解碼。** `thresholdConfig.pathEncoded` 預設為 true：exporter 每次掃描前把掛載點複製進一個 emptyDir（`sizeLimit` 依切片數算出、至少 16Mi）——帶標記就解碼、沒有就原樣複製——所以平的與編碼的 ConfigMap 都能直接用，不會有「沒開解碼卻收到編碼的 ConfigMap、啟動失敗」的錯配。代價是每次 watch tick 多讀一遍掛載點：1000 個約 800 bytes 的 key、內容沒變時約 10 ms 與 4 MB 的短期配置（`BenchmarkMaterializeUnchanged`）。關掉它時 exporter 照舊直接讀掛載點，遇到帶標記的掛載具名拒收、保留上一份設定（啟動時則失敗）。`make sharded-assemble` 的輸出是一個目錄而不是 ConfigMap，所以它把來源的子目錄檔放到相同的相對路徑；要部署成 ConfigMap 時再對那個目錄跑 `make configmap-assemble`。
 - **kustomize base 提交的切片會落後 conf.d，由 pipeline 擋下。** `da-tools init --deploy kustomize` 產生的 kustomize base 提交的是 conf.d 切好的 ConfigMap（`kustomize/base/rendered/`，[ADR-042](042-immutable-configmap-shards.md)），子目錄檔以它的 key 進切片。改了 conf.d 沒重切，叢集拿到的就是舊設定。init 產生的 pipeline 在 validate 階段、apply 之前重切一次、與提交的那份逐檔比對，不同就失敗並印出重切的命令；另附一個 pre-commit hook 在 commit 前重切（[GitOps CI 整合](../scenarios/gitops-ci-integration.md) §3.1）。重切用的是 da-tools 映像裡的 `da-guard confd-split`，不需要 kubectl。代價是 conf.d 每次改內容都要連產物一起 commit：tenant-api 寫入 conf.d 時不會重切，寫進這種 repo 後 pipeline 會擋下，要有人重切再 commit。
 - **解碼中途失敗時，解碼目錄留下一部分新檔。** 寫檔或改名被磁碟拒絕時，解碼回傳錯誤，目錄裡已經換掉的檔留著。這時沒有讀者讀它：tick 在掃描前就因錯誤返回、也不重試讀取失敗的 merged hash，重載在掃描前就返回，服務中的設定在記憶體裡。下一次成功的解碼會把不同的檔補齊。
-- **大小上限沒有改變。** 整棵樹仍要放進一個 ConfigMap（`data` 總和 1 MiB；client-side `kubectl apply` 另有 256 KiB 的 annotation 上限，改用 `--server-side` 可避開）。編碼只讓 key 變長，值不變。把一棵樹拆到多個 ConfigMap 目前不支援，組裝在超過上限時擋下並具名最大的幾個檔。
+- **大小上限在單一檔案，不在整棵樹。** 組裝把一棵樹切成多個不可變的 ConfigMap（[ADR-042](042-immutable-configmap-shards.md)），每片不超過 512 KiB；單一檔案超過 512 KiB 時擋下並具名。套用用 `kubectl apply --server-side`，避開 client-side 的 256 KiB annotation 上限。編碼只讓 key 變長，值不變。
 - **metric 不帶路徑。** 目錄深度不影響 metric label，`tenant` 仍是唯一的租戶鍵；搬目錄不會改變任何 series。
 - **子目錄 `_defaults.yaml` 裡的路由鍵不被讀。** 子目錄 `_defaults.yaml` 的 `defaults:` 區塊裡寫 `_routing*`，沒有任何元件消費；路由生成器會點名它（`routing_in_unread_location`），`--validate` 時擋下。
 

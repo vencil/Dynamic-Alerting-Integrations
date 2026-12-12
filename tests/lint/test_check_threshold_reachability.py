@@ -802,9 +802,10 @@ def test_the_real_repo_is_clean_and_reads_every_face():
     faces = gate._producer_faces()
     labels = set(faces)
     assert {"generator scaffold_tenant.generate_defaults",
-            "generator init_project._gen_defaults_yaml",
-            "helm values helm/threshold-exporter/values.yaml"} <= labels, labels
-    assert any(l.startswith("helm values environments/") for l in labels), labels
+            "generator init_project._gen_defaults_yaml"} <= labels, labels
+    # #4477: the chart and its environment overlays carry no conf.d values
+    # any more (the schema refuses them), so they are no producer face.
+    assert not any(l.startswith("helm values ") for l in labels), labels
     samples = {l for l in labels if l.startswith("sample ")}
     assert "sample try-local/seed/conf.d/_defaults.yaml" in samples, samples
     assert "sample components/threshold-exporter/config/conf.d/_defaults.yaml" in samples, samples
@@ -965,13 +966,12 @@ def test_precommit_filter_covers_every_input_this_gate_reads(tmp_path):
 
     Derived, not restated: the gate's transitive in-repo import closure
     (measured by the interpreter, #1413), its path constants, the demand-side
-    pack roster, the tracked defaults artifacts, and the helm values faces —
-    the chart and every `environments/*` overlay (#3924 made the overlays a
-    face; the filter did not name them until this test caught it).
+    pack roster and the tracked defaults artifacts. (The chart and its
+    `environments/*` overlays stopped being faces in #4477: the chart's
+    schema refuses conf.d values, so they produce no key.)
     A literal floor plus named members keeps a collapsed derivation from
     satisfying this vacuously.
     """
-    import glob
     import pathlib
 
     inputs: set[str] = {"scripts/tools/lint/check_threshold_reachability.py"}
@@ -987,20 +987,12 @@ def test_precommit_filter_covers_every_input_this_gate_reads(tmp_path):
     artifacts = gate._tracked_defaults_artifacts()
     assert artifacts, "no tracked defaults artifact — vacuous"
     inputs.update(artifacts)
-    overlays = sorted(
-        pathlib.Path(p).relative_to(REPO_ROOT).as_posix()
-        for p in glob.glob(str(REPO_ROOT / gate._ENVIRONMENT_VALUES_GLOB)))
-    assert overlays, "no environments/* values overlay — vacuous"
-    inputs.update(overlays)
-    inputs.add(gate._CHART_VALUES_REL)
 
     assert len(inputs) >= 20, sorted(inputs)
     for expected in ("scripts/tools/ops/init_project.py",
                      "scripts/tools/ops/scaffold_tenant.py",
                      "scripts/tools/ops/_registry_lib.py",
-                     "scripts/tools/lint/check_confd_schema.py",
-                     "helm/threshold-exporter/values.yaml",
-                     "environments/ci/threshold-exporter.yaml"):
+                     "scripts/tools/lint/check_confd_schema.py"):
         assert expected in inputs, (expected, sorted(inputs))
     assert any(p.startswith("rule-packs/") for p in inputs), sorted(inputs)
 

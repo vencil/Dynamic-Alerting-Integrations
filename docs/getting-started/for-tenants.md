@@ -41,14 +41,14 @@ tenants:
 
 這會讓你的 tenant 使用**平台目前供給的**預設閾值，沒有自訂路由（alert 會發到 Alertmanager 的 default receiver）。
 
-⚠️ **「預設閾值」不等於「全部閾值」；而「設得動」也不等於「告警活了」。** 平台給值的 key 只有少數，由讀取端內建（Helm chart 的 `thresholdConfig.defaults` 預設是空的，不另寫這些值）。其餘 key 分**兩類**，都不需要平台 operator 先動手：
+⚠️ **「預設閾值」不等於「全部閾值」；而「設得動」也不等於「告警活了」。** 平台給值的 key 只有少數，由讀取端內建（根層 `_defaults.yaml` 不必另寫這些值）。其餘 key 分**兩類**，都不需要平台 operator 先動手：
 
 - **平台不給值的 key**（目前 35 個）— 讀取端的內建層以 off 宣告它們：你直接在自己的 `conf.d/<tenant>.yaml` 填值就生效，根層 `_defaults.yaml` 不必寫進 `defaults:` 或列在 `optional_overrides:`（[#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)）。但平台刻意不給它們預設值，所以**你不填就是靜默，預設也不會有任何錯誤訊息**（可以訂閱提醒，見下方的 `<Pack>ThresholdNotConfigured`）——那是設計，不是漏掉的預設：這些閾值（例如 Oracle PGA 佔 `PGA_AGGREGATE_LIMIT` 的比例、DB2 每 5 分鐘的 deadlock 次數、MariaDB 的 `mysql_threads_running`——健康的 running threads 數隨主機 CPU 核數而定，#3778）只有你自己的 baseline 校準得出來，平台替你選一個數字，**兩個方向都可能出錯**——可能對你的正常運作誤警，也可能寬到接不到真的故障。⚠️ 別把它讀成「平台的數字一律偏低」：目前量到的反例都是誤警方向，但沒量到漏抓不代表不會漏抓。平台自家參考庫實際量到反例的 key，會逐條標在該規則包標頭（`rule-packs/rule-pack-<pack>.yaml`）該 key 底下（`⚠ 參考庫實測反例`），沒有標的就是沒測過。
 - **`<base>_critical`**（目前 34 個）— **你今天就設得動**，不必先寫 base：base 由內建層給平台值或 off，只寫 `<base>_critical` 也送出 critical 告警列。透過 Portal / Tenant API 寫入不會被擋，直接推 GitOps 也一樣。
 
 第一類你沒填時：沒有閾值 series ⇒ 規則配不到 ⇒ 回空，這是 config-driven join 的機制本身。
 
-**想知道哪些告警因此靜默，可以訂閱提醒**（[#1175](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1175)，預設關閉）。前提是根層 `_defaults.yaml` 的 `state_filters:` 有 `unset_thresholds`：新版 chart、`scaffold-tenant`、`da-tools init` 都會帶，既有部署要先請平台加上，否則租戶寫了也不會生效。之後在你的租戶檔寫 `_state_unset_thresholds: "enable"`（平台若已在 `state_filters:` 把 `unset_thresholds` 設成 `default_state: "enable"`，就不必自己寫；不想收則寫 `"disable"`）。之後對平台不出貨值、而你這邊沒有送出任何門檻值的 key，若這個 pack 的 exporter 正在為你回應，30 分鐘後會發 info 告警 `<Pack>ThresholdNotConfigured`（例如 `RedisThresholdNotConfigured`），標籤 `key` 是那個 key；寫一個門檻值就會啟用，不必平台先宣告。不需要某條告警就對那個 key 寫 `"disable"`，該則提醒隨之結束。寫了但不會被送出的值（打錯字、讀不了的值）不算設定；只寫 `<key>_critical` 算設定。維護模式下不發。
+**想知道哪些告警因此靜默，可以訂閱提醒**（[#1175](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1175)，預設關閉）。前提是根層 `_defaults.yaml` 的 `state_filters:` 有 `unset_thresholds`：`scaffold-tenant` 與 `da-tools init` 產生的 conf.d 會帶，其他方式準備的 conf.d 要先請平台在根層加上，否則租戶寫了也不會生效。之後在你的租戶檔寫 `_state_unset_thresholds: "enable"`（平台若已在 `state_filters:` 把 `unset_thresholds` 設成 `default_state: "enable"`，就不必自己寫；不想收則寫 `"disable"`）。之後對平台不出貨值、而你這邊沒有送出任何門檻值的 key，若這個 pack 的 exporter 正在為你回應，30 分鐘後會發 info 告警 `<Pack>ThresholdNotConfigured`（例如 `RedisThresholdNotConfigured`），標籤 `key` 是那個 key；寫一個門檻值就會啟用，不必平台先宣告。不需要某條告警就對那個 key 寫 `"disable"`，該則提醒隨之結束。寫了但不會被送出的值（打錯字、讀不了的值）不算設定；只寫 `<key>_critical` 算設定。維護模式下不發。
 
 **不確定某個 key 落在哪一類？不要用眼睛判**——下面〈自助驗證 › 檢視繼承鏈〉那一行指令會直接把答案分段列出來。
 
@@ -250,7 +250,7 @@ python3 scripts/tools/ops/scaffold_tenant.py
 ## 常見問題
 
 **Q: 我修改了 YAML 後多久生效？**
-A: threshold-exporter 每 15 秒檢查 ConfigMap 的 SHA-256 hash。偵測到變更後 hot-reload，不需重啟。
+A: 以 Helm chart 部署時，你的變更合併後由平台的 GitOps 流程切成新的 ConfigMap 切片並 `helm upgrade`，exporter 以 rolling restart 換上新設定，你不需要做任何事；花多久取決於那條流程。exporter 讀的是一個內容會就地更新的目錄時，它每 15 秒檢查 SHA-256 hash，偵測到變更後 hot-reload，不需重啟。
 
 **Q: 我可以只用部分 Rule Pack 嗎？**
 A: 不需要用的 Rule Pack 不會產生 alert（沒有對應的 exporter metric = 沒有數據 = 不觸發）。如果你想完全移除，Projected Volume 的 `optional: true` 機制允許安全卸載。

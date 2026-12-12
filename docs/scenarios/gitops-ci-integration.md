@@ -349,7 +349,7 @@ helm upgrade --install threshold-exporter \
   -n monitoring --wait --timeout 5m
 ```
 
-⛔ **分片名稱跟著內容變，所以每次改 conf.d 都要升級 chart**，讓 chart 改掛新的那幾片。這也是 kustomize 模式現在也寫 `environments/prod/values.yaml`、apply 也跑 `helm upgrade` 的原因；chart 不再渲染自己的 ConfigMap，`existingConfigMap` 不再使用。以 GitOps 控制器部署時同理，分兩部分：
+⛔ **分片名稱跟著內容變，所以每次改 conf.d 都要升級 chart**，讓 chart 改掛新的那幾片。這也是 kustomize 模式現在也寫 `environments/prod/values.yaml`、apply 也跑 `helm upgrade` 的原因；chart 不再渲染自己的 ConfigMap，`thresholdConfig` 的 `tenants`、`defaults`、`existingConfigMap` 等鍵已移除、schema 拒收（從舊 values 遷移見[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)）。以 GitOps 控制器部署時同理，分兩部分：
 
 - **Argo CD**：一個 Application 指向 `kustomize/overlays/prod`（分片），另一個 Application 部署 chart，`valueFiles` 為 `environments/prod/values.yaml` 與 `kustomize/base/rendered/values.yaml`（multi-source Application，`ref: values`）。
 - **Flux**：一個 Kustomization 指向 `kustomize/overlays/prod`，一個 HelmRelease 帶同樣兩個 values 檔。

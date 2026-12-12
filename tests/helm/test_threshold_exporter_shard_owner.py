@@ -1,12 +1,12 @@
 """test_threshold_exporter_shard_owner.py — ADR-042: shards are owned by ReplicaSets
 
-With `thresholdConfig.configMaps` set, an init container (`shard-owner`) adds
+The chart mounts `thresholdConfig.configMaps` (ADR-042); an init container (`shard-owner`) adds
 the pod's ReplicaSet to the ownerReferences of every listed shard; the
 garbage collector then removes a shard once no retained ReplicaSet owns it.
 
 Held here:
-  - render: the init container, its ServiceAccount and Role exist only in
-    shard mode with `shardOwner.enabled`; the Role patches and deletes only the
+  - render: the init container, its ServiceAccount and Role exist only with
+    `shardOwner.enabled` (the default); the Role patches and deletes only the
     listed shards (delete: OwnerReferencesPermissionEnforcement) and reads
     ReplicaSets, nothing else; only the init container holds
     an API token; its env carries the list and the Deployment's own name;
@@ -86,12 +86,8 @@ def _env(container: dict) -> dict:
 # ── render ──────────────────────────────────────────────────────────────────
 
 @_needs_helm
-@pytest.mark.parametrize("args", [
-    [],                                               # single ConfigMap
-    [*_SHARDS, "--set", "shardOwner.enabled=false"],  # shards, opted out
-])
-def test_nothing_is_rendered_without_shards_or_when_disabled(args):
-    docs = _docs(*args)
+def test_nothing_is_rendered_when_disabled():
+    docs = _docs(*_SHARDS, "--set", "shardOwner.enabled=false")
     for kind, name in (("ServiceAccount", "threshold-exporter"),
                        ("Role", "threshold-exporter-shard-owner"),
                        ("RoleBinding", "threshold-exporter-shard-owner")):
@@ -201,12 +197,8 @@ def test_the_egress_policy_lets_the_init_container_reach_the_api_server():
 
 
 @_needs_helm
-@pytest.mark.parametrize("args", [
-    [],
-    [*_SHARDS, "--set", "shardOwner.enabled=false"],
-])
-def test_no_api_server_egress_without_the_init_container(args):
-    assert len(_egress(_docs(*args))) == 1   # DNS only
+def test_no_api_server_egress_without_the_init_container():
+    assert len(_egress(_docs(*_SHARDS, "--set", "shardOwner.enabled=false"))) == 1   # DNS only
 
 
 # ── the script, against a kubectl stub ──────────────────────────────────────

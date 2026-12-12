@@ -40,6 +40,7 @@ sys.path.insert(0, str(_REPO / "tests"))
 sys.path.insert(0, str(_REPO / "scripts" / "tools"))
 
 from _helm_gate import HAS_HELM, helm_required  # noqa: E402
+from _render_baseline import baseline_args  # noqa: E402
 import _lib_metric_sources as ms  # noqa: E402
 
 _LABEL = "dynamic-alerting.io/scrape"
@@ -98,7 +99,8 @@ def _derived_charts() -> set[str]:
 
 def _render(chart: str, args: list[str]) -> list[dict]:
     out = subprocess.run(
-        ["helm", "template", "t", str(_REPO / chart), "-n", "some-ns", *args],
+        ["helm", "template", "t", str(_REPO / chart), *baseline_args(_REPO / chart),
+         "-n", "some-ns", *args],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         check=True, timeout=60)
     return [d for d in yaml.safe_load_all(out.stdout) if d]
@@ -233,7 +235,7 @@ def test_selector_label_defaults_and_overrides(chart: str) -> None:
                    if d.get("kind") == "ServiceMonitor")["metadata"]["labels"]
     assert "release" not in dropped, dropped
     res = subprocess.run(
-        ["helm", "template", "t", str(_REPO / chart), *_ENABLE[chart],
+        ["helm", "template", "t", str(_REPO / chart), *baseline_args(_REPO / chart), *_ENABLE[chart],
          "--set", "serviceMonitor.labels.app\\.kubernetes\\.io/name=x"],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     assert res.returncode != 0 and "must not set" in res.stderr, res.stderr[-400:]

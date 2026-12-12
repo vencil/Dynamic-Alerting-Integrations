@@ -20,6 +20,7 @@ import importlib.util
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -992,9 +993,15 @@ _RENDER_NAMESPACE = "da-render-probe"
 # the minimum that choice requires — tenant-api refuses until writeBack.mode is
 # chosen (#2855) and needs a git repository in conf.d (#2903); the shared test
 # baseline picks acknowledged direct mode + a pvc conf.d, adding no
-# Service or annotation of its own.
+# Service or annotation of its own; threshold-exporter refuses until
+# thresholdConfig.configMaps names its shards (#4477, ADR-042). The minimum is
+# the shared render baseline (tests/helm/_render_baseline.py).
+sys.path.insert(0, str(REPO_ROOT / "tests" / "helm"))
+from _render_baseline import baseline_args  # noqa: E402
+
 _RENDER_MINIMUM = {
-    "helm/tenant-api": ["-f", str(REPO_ROOT / "tests" / "helm" / "tenant_api_render_baseline.yaml")],
+    chart: baseline_args(REPO_ROOT / chart)
+    for chart in ("helm/tenant-api", "helm/threshold-exporter")
 }
 
 # Charts whose scrape Service does NOT render under DEFAULT values, so the

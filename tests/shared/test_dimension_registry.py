@@ -138,7 +138,6 @@ def test_the_shipped_declaration_is_the_registrys():
     want = {k: sorted(v) for k, v in _declared().items()}
     assert want, "the registry declares no dimension at all"
     surfaces = {
-        "helm/threshold-exporter/values.yaml": lambda d: (d.get("thresholdConfig") or {}).get("dimensions"),
         "components/threshold-exporter/config/conf.d/_defaults.yaml": lambda d: d.get("dimensions"),
         "try-local/seed/conf.d/_defaults.yaml": lambda d: d.get("dimensions"),
     }

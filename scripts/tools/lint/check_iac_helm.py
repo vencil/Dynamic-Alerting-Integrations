@@ -245,9 +245,14 @@ def describe(located) -> str:
 # Values a chart refuses to render without, applied to every variant as
 # `--set` (#2855: tenant-api needs writeBack.mode). The production shape is
 # set, so kube-linter judges what an operator deploys: the PR mode with its
-# forge flags and Secret references. A variant file must not set these keys —
-# `--set` would override it.
+# forge flags and Secret references; threshold-exporter mounts the
+# assembler's ConfigMap list and renders none of its own (ADR-042), so two
+# names stand in for what `da-guard confd-split` writes. A variant file must
+# not set these keys — `--set` would override it.
 RENDER_BASE_SETS: dict[str, list[str]] = {
+    "threshold-exporter": [
+        "thresholdConfig.configMaps={threshold-config-0-render,threshold-config-1-render}",
+    ],
     "tenant-api": [
         "writeBack.mode=pr-github",
         "gitRepoUrl=https://github.example/acme/conf.git",

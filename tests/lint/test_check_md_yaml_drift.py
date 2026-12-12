@@ -417,24 +417,35 @@ def test_a_routing_block_two_levels_down_is_judged(tmp_path: Path, body: str) ->
     assert "s3cr3t" not in r.stdout + r.stderr
 
 
-def _helm(api_url: str) -> str:
-    return ("```yaml {.helm-values}\n# values.yaml\nthresholdConfig:\n"
-            "  defaults:\n    mysql_connections: 80\n  tenants:\n    t1:\n"
-            "      _routing:\n        receiver:\n          type: slack\n"
-            f"          api_url: {api_url}\n```\n")
+def _helm(body: str) -> str:
+    return "```yaml {.helm-values}\n# values.yaml\nthresholdConfig:\n" + body + "```\n"
 
 
-def test_helm_values_thresholdconfig_is_judged_as_the_conf_d_it_renders(tmp_path: Path) -> None:
-    r = _run(_mkrepo(tmp_path, "h.md", _helm(_SECRET_VALUE)))
+def _with_chart_schema(root: Path) -> Path:
+    rel = Path("helm") / "threshold-exporter" / "values.schema.json"
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text((REPO / rel).read_text(encoding="utf-8"), encoding="utf-8")
+    return root
+
+
+def test_helm_values_writing_conf_d_is_refused_by_the_charts_schema(tmp_path: Path) -> None:
+    """ADR-042: the chart renders no conf.d from values. A `{.helm-values}`
+    example that writes thresholds or tenants under `thresholdConfig` is an
+    example the chart's schema refuses; it is reported by the keys, never by
+    what they hold."""
+    root = _with_chart_schema(_mkrepo(tmp_path, "h.md", _helm(
+        "  defaults:\n    mysql_connections: 80\n  tenants:\n    t1:\n"
+        f"      _routing:\n        receiver:\n          type: slack\n"
+        f"          api_url: {_SECRET_VALUE}\n")))
+    r = _run(root, check="fences")
     assert r.returncode == EXIT_VIOLATION, r.stdout + r.stderr
-    assert "[SCHEMA] docs/h.md:2 (credential_plaintext)" in r.stdout, r.stdout
-    assert "helm-values thresholdConfig → t1.yaml" in r.stdout, r.stdout
+    assert "thresholdConfig.defaults, thresholdConfig.tenants" in r.stdout, r.stdout
+    assert "helm/threshold-exporter/values.schema.json" in r.stdout, r.stdout
     assert "s3cr3t" not in r.stdout + r.stderr
     (tmp_path / "docs" / "h.md").write_text(
-        _helm("{secret: {key: slack-api-url}}"), encoding="utf-8")
-    r = _run(tmp_path)
+        _helm("  configMaps:\n    - threshold-config-0a1b2c3d4e\n"), encoding="utf-8")
+    r = _run(root, check="fences")
     assert r.returncode == EXIT_OK, r.stdout + r.stderr
-    assert "platform                 1" in r.stdout and "tenant-file              1" in r.stdout
 
 
 _F4 = {

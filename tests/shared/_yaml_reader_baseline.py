@@ -177,6 +177,8 @@ ALLOWED = {
         (1, "a dashboard held in a ConfigMap, read by _lib_input.decode_bytes as JSON (#4064): the scan reads names, no YAML is parsed"),
     ('scripts/tools/ops/state_reconcile.py', '_decode_state'):
         (1, "a state file of --state-dir, read by _lib_input.decode_bytes as JSON (#4064): the scan reads names, no YAML is parsed"),
+    ('scripts/tools/_lib_doc_yaml_inventory.py', 'chart_threshold_config_keys'):
+        (1, "the threshold-exporter chart's values.schema.json, read by _lib_input.decode_bytes as JSON (#4477): only its thresholdConfig key names are read, no YAML is parsed"),
     ('scripts/tools/ops/config_history.py', '_load_history'):
         (1, "the history index beside --config-dir (.da-history/history.json), read by _lib_input.decode_bytes as JSON (#4694): no YAML is parsed"),
     ('scripts/tools/ops/config_history.py', '_snapshot_copy'):
