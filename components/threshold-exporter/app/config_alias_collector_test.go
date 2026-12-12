@@ -130,7 +130,7 @@ func TestCollector_DeprecatedKeysGauge(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP da_config_deprecated_keys Per-tenant count of deprecated threshold key spellings still present in the tenant's config (#1231 rename transition, e.g. mysql_cpu → mysql_threads_running). Resolve treats them as their canonical replacement and dual-emits the legacy series during the transition window; this gauge tracks migration progress. Informational only — no alert consumes it.
+		# HELP da_config_deprecated_keys Per-tenant count of deprecated threshold key spellings still present in the tenant's config during a key rename's transition window (e.g. mysql_cpu → mysql_threads_running); a tenant with none has no series. Resolve treats them as their canonical replacement and dual-emits the legacy series during the transition window; this gauge tracks migration progress. Informational only — no alert consumes it.
 		# TYPE da_config_deprecated_keys gauge
 		da_config_deprecated_keys{tenant="tenant-legacy"} 2
 	`

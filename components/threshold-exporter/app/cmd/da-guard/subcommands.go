@@ -185,7 +185,7 @@ func init() {
 			"encodes conf.d paths as ConfigMap keys", false, runConfdEncode},
 		{confdDecodeCmd, "--from MOUNT (--into DIR | --list)",
 			"decodes a mounted ConfigMap back into a conf.d tree", false, runConfdDecode},
-		{confdSplitCmd, "--config-dir <conf.d> --out-dir <dir> [--name P] [--namespace NS]",
+		{confdSplitCmd, "--config-dir <conf.d> (--out-dir <dir> [--name P] [--namespace NS] | --render-config FILE) | --render-config FILE --print KEY",
 			"writes the tree as size-bounded immutable ConfigMaps plus the helm values listing them", false, runConfdSplit},
 		{selfCheckCmd, "", "runs every subcommand on built-in fixtures", true, runSelfCheck},
 	}

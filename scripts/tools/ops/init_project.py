@@ -823,9 +823,16 @@ def _ci_trigger_trees(deploy_method: str) -> tuple[str, ...]:
     return tuple(sorted(trees))
 
 
+def _ci_trigger_files(deploy_method: str) -> tuple[str, ...]:
+    """Single files (not trees) this invocation's CI triggers must watch.
+    #4570: the render config decides the split's namespace and name, so an
+    edit to it alone must run the validate job's comparison."""
+    return (_RENDER_CONFIG_REL,) if deploy_method == 'kustomize' else ()
+
+
 def _ci_trigger_paths_block(
     trees: tuple[str, ...], suffix: str, indent: str, quote: str = '',
-    offset: str = '',
+    offset: str = '', files: tuple[str, ...] = (),
 ) -> str:
     """Render one YAML list of trigger globs, at its FINAL indentation.
 
@@ -840,8 +847,9 @@ def _ci_trigger_paths_block(
     """
     return textwrap.indent(
         '\n'.join(
-            f'- {quote}{_offset_path(offset, tree)}{suffix}{quote}'
-            for tree in trees
+            [f'- {quote}{_offset_path(offset, tree)}{suffix}{quote}'
+             for tree in trees]
+            + [f'- {quote}{_offset_path(offset, f)}{quote}' for f in files]
         ),
         indent,
     )
@@ -948,13 +956,53 @@ def _gitlab_policy_prelude(indent: str) -> str:
 #: CONFIG_DIR: confd-split refuses an out-dir its own walk would read.
 _SHARD_OUT_REL = '.build/threshold-config'
 
-#: #4477 (ADR-042): where `--deploy kustomize` keeps conf.d's split, committed.
-#: Inside the kustomize base, so the base lists it as a resource with no
-#: symlink and kustomize's default load restrictor builds it.
+#: #4477 (ADR-042): where `--deploy kustomize` keeps conf.d's split, committed,
+#: relative to the render config's directory. Inside the kustomize base, so
+#: the base lists it as a resource with no symlink and kustomize's default
+#: load restrictor builds it. ⛔ Not a choice of init's: da-guard fixes it
+#: (`renderOutDirRel`, cmd/da-guard/confd_split.go; `--print out_dir` prints
+#: it), and the render config has no key for it.
+#: test_init_rendered_shards.py holds the two equal.
 _RENDERED_REL = 'kustomize/base/rendered'
 
 #: The da-tools dispatcher's words when its da-guard predates confd-split.
 _SPLIT_UNKNOWN = "unknown guard subcommand 'confd-split'"
+
+#: #4570: `--deploy kustomize`'s render config, beside conf.d/: the one place
+#: the repository names the shards' namespace and name prefix. The pre-commit
+#: hook, the CI check and the apply stage all read it (`confd-split
+#: --render-config`, `--print`); none of them carries a copy.
+_RENDER_CONFIG_REL = 'da-render.yaml'
+
+#: The shard name prefix init writes into the render config (da-guard's own
+#: default for `--name`).
+_RENDER_NAME = 'threshold-config'
+
+#: Go's flag package's words when the image's da-guard predates
+#: `--render-config` (not translated: the flag package has no locale).
+_RENDER_CONFIG_UNKNOWN = 'flag provided but not defined: -render-config'
+
+#: GitLab: the dotenv report the `render-config` job writes (relative to the
+#: project directory, where GitLab collects artifacts from).
+_RENDER_DOTENV = 'da-render.env'
+
+#: #4570: the variable the kustomize apply jobs read the render config's
+#: namespace into. Not `MONITORING_NS`: a GitLab dotenv report ranks below
+#: project, group and pipeline variables, so a `MONITORING_NS` set there by
+#: the user would silently win over the file. Earlier inits wrote
+#: `MONITORING_NS` into the generated file's `variables:`/`env:`, which a hand
+#: migration can leave behind. A name no earlier release used cannot be
+#: shadowed that way; a leftover `MONITORING_NS` that disagrees is refused by
+#: name.
+_RENDER_NS_VAR = 'DA_RENDER_NAMESPACE'
+
+#: #4570: where init writes the kustomize base, relative to the render
+#: config's directory. Its kustomization.yaml lists the shards by their path
+#: relative to it (`_RENDERED_IN_BASE`).
+_KUSTOMIZE_BASE_REL = 'kustomize/base'
+
+#: `_RENDERED_REL` as the base's kustomization.yaml names it.
+_RENDERED_IN_BASE = _RENDERED_REL.removeprefix(_KUSTOMIZE_BASE_REL + '/')
 
 #: A name rendered into the chart to ask it whether it mounts
 #: `thresholdConfig.configMaps`. Never applied, so it never names a real shard.
@@ -982,13 +1030,71 @@ def _split_too_old_lines(prefix: str) -> list[str]:
     ]
 
 
+def _render_config_too_old_lines(prefix: str, render_config: str) -> list[str]:
+    """#4570: the answer to a DA_TOOLS_IMAGE whose da-guard has `confd-split`
+    but no `--render-config` — Go's flag error, rc 2 — at column 0 of a
+    script body that captured stderr in `$err` and the exit in `$rc`.
+    Fail-closed as `_split_too_old_lines`: only that refusal is re-worded."""
+    stderr = '' if prefix.startswith('::') else ' >&2'
+    return [
+        f'if [ "$rc" -eq 2 ] && grep -q -F -- "{_RENDER_CONFIG_UNKNOWN}" "$err"; then',
+        f'  echo "{prefix}DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this '
+        f'repository: its da-guard has no confd-split --render-config, so it cannot '
+        f'read {render_config} (issue 4570). Pin a da-tools release that includes '
+        'issue 4570 in DA_TOOLS_IMAGE, or re-run da-tools init with the same '
+        f'da-tools version as the image."{stderr}',
+        '  exit 1',
+        'fi',
+    ]
+
+
+def _render_copy_lines(render_config: str) -> list[str]:
+    """#4570: copy CONFIG_DIR and *render_config* into `$copy` at the same
+    repository paths, at column 0 of a script body. The check splits that
+    copy with the pre-commit hook's own command, so which namespace and name
+    the shards carry are read from the render config by da-guard, and where
+    the split goes is da-guard's fixed convention beside it — neither
+    restated here — and the checkout itself is
+    never written."""
+    render_dir = render_config.rpartition('/')[0] or '.'
+    return [
+        'copy="$(mktemp -d)"',
+        'err="$(mktemp)"',
+        f'mkdir -p "$copy/$CONFIG_DIR" "$copy/{render_dir}"',
+        'cp -R "$CONFIG_DIR/." "$copy/$CONFIG_DIR/"',
+        f'cp "{render_config}" "$copy/{render_config}"',
+    ]
+
+
+def _render_ns_conflict_lines(prefix: str, render_config: str, have: str) -> list[str]:
+    """#4570: refuse a leftover `MONITORING_NS` that disagrees with the
+    namespace *render_config* names (in the shell variable *have*), at column 0 of a
+    script body. Under `--deploy kustomize` nothing reads MONITORING_NS; one
+    set anyway — an `env:`/`variables:` entry a hand migration left in the
+    generated file, or a GitLab project, group or pipeline variable the user
+    set (those outrank the dotenv report) — means someone believes it decides
+    the namespace, and it does not. GitHub's `vars.*` never reach the shell's
+    environment, so they are out of this check's reach."""
+    stderr = '' if prefix.startswith('::') else ' >&2'
+    return [
+        f'if [ -n "${{MONITORING_NS:-}}" ] && [ "$MONITORING_NS" != "${have}" ]; then',
+        f'  echo "{prefix}MONITORING_NS is set to $MONITORING_NS, but {render_config} names '
+        f'the namespace ${have}, and that file alone decides it (issue 4570). Remove the '
+        'MONITORING_NS setting (an env:/variables: entry left in this pipeline file, or a '
+        'GitLab project, group or pipeline variable), or change namespace '
+        f'in {render_config} and re-render."{stderr}',
+        '  exit 1',
+        'fi',
+    ]
+
+
 def _github_split_too_old_lines(indent: str) -> str:
     """`_split_too_old_lines` for a GitHub `run:` body, every line at *indent*
     (the first included: the caller's placeholder sits at the margin)."""
     return '\n'.join(indent + line for line in _split_too_old_lines('::error::'))
 
 
-def _github_split_check_step(deploy_method: str, indent: str, rendered: str = '') -> str:
+def _github_split_check_step(deploy_method: str, indent: str, render_config: str = '') -> str:
     """#4570: the validate job's step that runs `confd-split` on CONFIG_DIR
     into a throwaway directory, or '' for a deploy that ships no shards.
 
@@ -997,25 +1103,56 @@ def _github_split_check_step(deploy_method: str, indent: str, rendered: str = ''
     only once it had landed. This step asks the same command on every PR, so
     the refusal comes before merge.
 
-    #4477 (ADR-042): `--deploy kustomize` commits the split's output under
-    *rendered* (repo-root-relative, offset applied by the caller) and Argo CD
-    or Flux syncs that, so here the step also compares the fresh split with
+    #4477 (ADR-042): `--deploy kustomize` commits the split's output and Argo
+    CD or Flux syncs that, so here the step also compares a fresh split with
     the committed one and fails on any difference: conf.d stays the one
     source, the committed shards only its image. The split is deterministic
     (the same tree gives the same bytes), so a difference is always a commit
     that edited conf.d without re-rendering, or edited the rendered files.
+    #4570: the fresh split is of a copy, run with the pre-commit hook's own
+    `--render-config *render_config*` (repo-root-relative, offset applied by
+    the caller), and the committed out-dir is da-guard's fixed one beside
+    that file (`--print out_dir`) — no out-dir, namespace or name is written
+    here.
     A suffix of the line before it (a blank line, then the step with every
     line indented by `indent`), so a deploy without it adds not even an
     empty line to the file.
     """
-    if deploy_method not in ('kustomize', 'helm'):
+    if deploy_method == 'kustomize':
+        lines = [
+            '',
+            '- name: Refuse a conf.d whose committed shards are not its split',
+            '  run: |',
+            '    # The apply stage ships conf.d as ConfigMap shards (issue 4477). A path',
+            '    # that cannot be a ConfigMap key, or one file over 512 KiB, is refused',
+            '    # here, before merge, by the same command; nothing is applied.',
+            f'    # issue 4570: a copy of CONFIG_DIR and {render_config} is split with the',
+            '    # pre-commit hook\'s own command, so the namespace and name come from',
+            f'    # {render_config} alone; where the split goes is da-guard\'s convention.',
+            *('    ' + line for line in _render_copy_lines(render_config)),
+            '    # --user: the image runs as nonroot and must write into $copy.',
+            '    # DA_LANG=en: the too-old checks below match da-tools\' English messages.',
+            '    rc=0',
+            '    docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en \\',
+            '      -v "$copy:/src" -w /src \\',
+            '      ${{ env.DA_TOOLS_IMAGE }} \\',
+            f'      guard confd-split --config-dir "$CONFIG_DIR" --render-config "{render_config}" 2>"$err" || rc=$?',
+            '    cat "$err" >&2',
+            *('    ' + line for line in _split_too_old_lines('::error::')),
+            *('    ' + line for line in _render_config_too_old_lines('::error::', render_config)),
+            '    [ "$rc" -eq 0 ] || exit "$rc"',
+            '    # --user again: $copy is 0700, the runner\'s.',
+            '    rendered=$(docker run --rm --user "$(id -u):$(id -g)" -v "$copy:/src:ro" -w /src \\',
+            '      ${{ env.DA_TOOLS_IMAGE }} \\',
+            f'      guard confd-split --render-config "{render_config}" --print out_dir) || exit 1',
+            *('    ' + line for line in _rendered_diff_lines(render_config, '::error::')),
+        ]
+        return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
+    if deploy_method != 'helm':
         return ''
-    kustomize = deploy_method == 'kustomize'
-    name = ('Refuse a conf.d whose committed shards are not its split' if kustomize
-            else 'Refuse a conf.d the apply stage cannot split into ConfigMaps')
     lines = [
         '',
-        f'- name: {name}',
+        '- name: Refuse a conf.d the apply stage cannot split into ConfigMaps',
         '  run: |',
         '    # The apply stage ships conf.d as ConfigMap shards (issue 4477). A path',
         '    # that cannot be a ConfigMap key, or one file over 512 KiB, is refused',
@@ -1029,64 +1166,81 @@ def _github_split_check_step(deploy_method: str, indent: str, rendered: str = ''
         '      -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\',
         '      -v "$out:/data/out" \\',
         '      ${{ env.DA_TOOLS_IMAGE }} \\',
-        '      guard confd-split --config-dir /data/conf.d --out-dir /data/out'
-        + (' \\' if kustomize else ' 2>"$err" || rc=$?'),
-        *(['      --namespace "${{ env.MONITORING_NS }}" 2>"$err" || rc=$?'] if kustomize else []),
+        '      guard confd-split --config-dir /data/conf.d --out-dir /data/out 2>"$err" || rc=$?',
         '    cat "$err" >&2',
         *('    ' + line for line in _split_too_old_lines('::error::')),
-        *(['    [ "$rc" -eq 0 ] || exit "$rc"', *('    ' + line for line in _rendered_diff_lines(rendered, '::error::'))]
-          if kustomize else ['    exit "$rc"']),
+        '    exit "$rc"',
     ]
     return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
 
 
-def _rendered_diff_lines(rendered: str, prefix: str) -> list[str]:
-    """#4477: compare the split just written to `$out` with the one committed
-    at *rendered*, at column 0 of a script body; any difference fails, with
+def _rendered_diff_lines(render_config: str, prefix: str) -> list[str]:
+    """#4477: compare the out-dir of the split just written into `$copy` with
+    the committed one, both at `$rendered` (da-guard's fixed out-dir beside
+    *render_config*, `--print out_dir`), at column 0 of a script body; any difference fails, with
     the command that fixes it. `diff -r` compares both files byte for byte
     and names a file present on one side only."""
     stderr = '' if prefix.startswith('::') else ' >&2'
     return [
-        f'if ! diff -ru "{rendered}" "$out"; then',
-        f'  echo "{prefix}{rendered} is not the split of $CONFIG_DIR (the diff above: '
+        'if ! diff -ru "$rendered" "$copy/$rendered"; then',
+        f'  echo "{prefix}$rendered is not the split of $CONFIG_DIR (the diff above: '
         '- committed, + what conf.d renders to). Re-render and commit it: '
-        f'da-tools guard confd-split --config-dir $CONFIG_DIR --out-dir {rendered} '
-        f'--namespace $MONITORING_NS (the pre-commit hook da-render-shards does this)."{stderr}',
+        f'da-tools guard confd-split --config-dir $CONFIG_DIR --render-config {render_config} '
+        f'(the pre-commit hook da-render-shards does this)."{stderr}',
         '  exit 1',
         'fi',
     ]
 
 
-def _gitlab_split_check_line(deploy_method: str, indent: str, rendered: str = '') -> str:
+def _gitlab_split_check_line(deploy_method: str, indent: str, render_config: str = '') -> str:
     """#4570: the GitLab twin of `_github_split_check_step` — one more
     `script:` item of `validate-config`, or '' for a deploy that ships no
-    shards; for `--deploy kustomize` it also compares the split with the
-    committed *rendered* (#4477). A suffix of the line before it."""
-    if deploy_method not in ('kustomize', 'helm'):
+    shards; for `--deploy kustomize` it splits a copy with
+    `--render-config *render_config*` and compares the copy's out-dir with
+    the committed one (#4477). A suffix of the line before it."""
+    if deploy_method == 'kustomize':
+        lines = [
+            '# The apply stage ships conf.d as ConfigMap shards (issue 4477): refuse a',
+            '# path that cannot be a ConfigMap key, or one file over 512 KiB, before merge.',
+            '# The committed shards must be exactly conf.d\'s split, as the pre-commit',
+            f'# hook makes it: a copy is split with --render-config {render_config} (issue 4570).',
+            '- |',
+            *('  ' + line for line in _render_copy_lines(render_config)),
+            '  set +e',
+            '  # DA_LANG=en: the too-old checks below match da-tools\' English messages.',
+            '  (cd "$copy" && DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" '
+            f'--render-config "{render_config}") 2>"$err"',
+            '  rc=$?',
+            '  set -e',
+            '  cat "$err" >&2',
+            *('  ' + line for line in _split_too_old_lines('ERROR: ')),
+            *('  ' + line for line in _render_config_too_old_lines('ERROR: ', render_config)),
+            '  [ "$rc" -eq 0 ] || exit "$rc"',
+            f'  rendered=$(da-tools guard confd-split --render-config "{render_config}" --print out_dir) || exit 1',
+            *('  ' + line for line in _rendered_diff_lines(render_config, 'ERROR: ')),
+        ]
+        return '\n' + '\n'.join(indent + line for line in lines)
+    if deploy_method != 'helm':
         return ''
-    kustomize = deploy_method == 'kustomize'
-    ns = ' --namespace "$MONITORING_NS"' if kustomize else ''
     lines = [
         '# The apply stage ships conf.d as ConfigMap shards (issue 4477): refuse a',
         '# path that cannot be a ConfigMap key, or one file over 512 KiB, before merge.',
-        *(['# The committed shards must be exactly conf.d\'s split.'] if kustomize else []),
         '- |',
         '  out="$(mktemp -d)"',
         '  err="$(mktemp)"',
         '  set +e',
         '  # DA_LANG=en: the too-old check below matches da-tools\' English message.',
-        f'  DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "$out"{ns} 2>"$err"',
+        '  DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "$out" 2>"$err"',
         '  rc=$?',
         '  set -e',
         '  cat "$err" >&2',
         *('  ' + line for line in _split_too_old_lines('ERROR: ')),
-        *(['  [ "$rc" -eq 0 ] || exit "$rc"', *('  ' + line for line in _rendered_diff_lines(rendered, 'ERROR: '))]
-          if kustomize else ['  exit "$rc"']),
+        '  exit "$rc"',
     ]
     return '\n' + '\n'.join(indent + line for line in lines)
 
 
-def _chart_probe_lines(indent: str, github: bool) -> str:
+def _chart_probe_lines(indent: str, github: bool, ns_var: str = 'MONITORING_NS') -> str:
     """Refuse a pinned chart that does not mount `thresholdConfig.configMaps`.
 
     ⛔ Why this exists: the published threshold-exporter chart 2.9.0 has no
@@ -1106,7 +1260,7 @@ def _chart_probe_lines(indent: str, github: bool) -> str:
         '# renders its own ConfigMap with no tenants in it (issue 4477).',
         'rendered="$(helm template threshold-exporter \\',
         f'  {THRESHOLD_EXPORTER_CHART} --version {THRESHOLD_EXPORTER_CHART_VERSION} \\',
-        '  -n "$MONITORING_NS" \\',
+        f'  -n "${ns_var}" \\',
         f"  --set 'thresholdConfig.configMaps={{{_CHART_PROBE_SHARD}}}')\" || {{",
         f'  echo "{prefix}could not render chart {THRESHOLD_EXPORTER_CHART} '
         f'{THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts '
@@ -1126,6 +1280,38 @@ def _chart_probe_lines(indent: str, github: bool) -> str:
         '     exit 1 ;;',
         'esac',
     ]
+    return '\n'.join(indent + line for line in lines)
+
+
+def _github_read_render_step(indent: str, render_config: str) -> str:
+    """#4570: the kustomize apply job's step that reads the namespace and the
+    out-dir from *render_config* (`--print`) into `$GITHUB_ENV`, as
+    `DA_RENDER_NAMESPACE` and `DA_RENDERED_DIR`, every line at *indent* (steps
+    sit at column 4 after dedent). Fails the job when it cannot: a too-old
+    image is named, any other refusal is da-guard's own message."""
+    run = [
+        f'# issue 4570: {render_config} is the one place this repository names',
+        '# them; a value written into this workflow would be a second copy.',
+        'err="$(mktemp)"',
+        'rc=0',
+        '# --user: the checkout is the runner user\'s; read it as that user.',
+        'ns=$(docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en \\',
+        '  -v "${{ github.workspace }}:/src:ro" -w /src \\',
+        '  ${{ env.DA_TOOLS_IMAGE }} \\',
+        f'  guard confd-split --render-config "{render_config}" --print namespace 2>"$err") || rc=$?',
+        'cat "$err" >&2',
+        *_render_config_too_old_lines('::error::', render_config),
+        '[ "$rc" -eq 0 ] || exit "$rc"',
+        'rendered=$(docker run --rm --user "$(id -u):$(id -g)" \\',
+        '  -v "${{ github.workspace }}:/src:ro" -w /src \\',
+        '  ${{ env.DA_TOOLS_IMAGE }} \\',
+        f'  guard confd-split --render-config "{render_config}" --print out_dir) || exit 1',
+        *_render_ns_conflict_lines('::error::', render_config, 'ns'),
+        f'echo "{_RENDER_NS_VAR}=$ns" >> "$GITHUB_ENV"',
+        'echo "DA_RENDERED_DIR=$rendered" >> "$GITHUB_ENV"',
+    ]
+    lines = [f'- name: Read the namespace and out-dir from {render_config}',
+             '  run: |', *('    ' + line for line in run)]
     return '\n'.join(indent + line for line in lines)
 
 
@@ -1178,18 +1364,20 @@ def _build_github_apply_stage(
           # superseded diff costs nothing; cancelling this one interrupts
           # `kubectl apply` / `helm upgrade` partway and leaves the cluster in a
           # state no commit describes.
-          # ⛔ The group is keyed on the TARGET NAMESPACE, not on the ref. This
-          # job is workflow_dispatch-only and a dispatch can start from any
-          # branch, while every one of them deploys to the same namespace — so a
+          # ⛔ The group is keyed on the TARGET, not on the ref. This job is
+          # workflow_dispatch-only and a dispatch can start from any branch,
+          # while every one of them deploys to the same namespace — so a
           # ref-keyed group puts two dispatches in DIFFERENT groups and lets
           # them run `kubectl apply` / `helm upgrade` at the same time, which is
-          # the exact interleaving this block exists to prevent. A job-level
-          # `concurrency` cannot read `env:`, so the namespace is baked in here
-          # at generation time.
-          group: dynamic-alerting-apply-{namespace}
+          # the exact interleaving this block exists to prevent. The namespace
+          # is read at run time from {render_config} (issue 4570), which a
+          # job-level `concurrency` cannot do; one repository has one render
+          # config and so one namespace, so a fixed group is that key.
+          group: dynamic-alerting-apply
           cancel-in-progress: false
         steps:
           - uses: actions/checkout@v6
+      {read_render}
           # issue 4477 (ADR-042): the shards are committed, split from conf.d
           # (the validate job refused any other content), so this job applies
           # what review saw; nothing is rendered here.
@@ -1205,9 +1393,12 @@ def _build_github_apply_stage(
             run: |
               kustomize build "{kustomize_overlay}" > /tmp/manifests.yaml
               # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
-              # client-side apply can copy into its annotation.
-              kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
-              kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
+              # client-side apply can copy into its annotation. -n (issue 4570):
+              # kubectl refuses an object whose own namespace differs, so the
+              # dry run fails, and nothing is applied, if any object would land
+              # outside the namespace the chart mounts from.
+              kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
+              kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
           - name: Helm upgrade threshold-exporter
             run: |
               # The second -f lists the shards just applied
@@ -1216,17 +1407,19 @@ def _build_github_apply_stage(
               helm upgrade --install threshold-exporter \\
                 {chart} --version {chart_version} \\
                 -f "{helm_values}" \\
-                -f "{rendered}/values.yaml" \\
-                -n ${{{{ env.MONITORING_NS }}}} \\
+                -f "$DA_RENDERED_DIR/values.yaml" \\
+                -n "$DA_RENDER_NAMESPACE" \\
                 --wait --timeout 5m
-    """).format(namespace=namespace,
+    """).format(render_config=_offset_path(offset, _RENDER_CONFIG_REL),
+                read_render=_github_read_render_step(
+                    ' ' * 4, _offset_path(offset, _RENDER_CONFIG_REL)),
                 helm_version=HELM_VERSION,
                 setup_helm=SETUP_HELM_ACTION,
                 chart=THRESHOLD_EXPORTER_CHART,
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
                 helm_values=_offset_path(offset, _HELM_VALUES_REL.as_posix()),
-                rendered=_offset_path(offset, _RENDERED_REL),
-                chart_probe=_chart_probe_lines(' ' * 8, github=True),
+                chart_probe=_chart_probe_lines(' ' * 8, github=True,
+                                               ns_var=_RENDER_NS_VAR),
                 kustomize_overlay=_offset_path(
                     offset, 'kustomize/overlays/prod'))
 
@@ -1332,6 +1525,21 @@ def _build_github_apply_stage(
             f'here, in _build_gitlab_apply_stage, and in _GITLAB_APPLY_IMAGES.')
 
 
+def _monitoring_ns_entry(deploy_method: str, namespace: str, offset: str) -> str:
+    """The `MONITORING_NS` entry of the pipeline-level variables, as a suffix
+    of the line before it, at column 2 (where both pipelines' entries land
+    after dedent). #4570: under `--deploy kustomize` the namespace is the
+    render config's, so the entry is a comment saying where it is read —
+    a value here would be a second copy, free to disagree with the shards."""
+    if deploy_method == 'kustomize':
+        render_config = _offset_path(offset, _RENDER_CONFIG_REL)
+        return ('\n  # No MONITORING_NS: the jobs that need the namespace read it from'
+                f'\n  # {render_config} (`da-tools guard confd-split --print namespace`)'
+                f'\n  # into {_RENDER_NS_VAR}; a MONITORING_NS set elsewhere that disagrees'
+                '\n  # fails the job.')
+    return f'\n  MONITORING_NS: {namespace}'
+
+
 def _gen_github_actions(
     namespace: str,
     da_tools_image: str,
@@ -1358,6 +1566,7 @@ def _gen_github_actions(
     trigger_paths = _ci_trigger_paths_block(
         _ci_trigger_trees(deploy_method),
         suffix='/**', indent=' ' * 6, quote="'", offset=offset,
+        files=_ci_trigger_files(deploy_method),
     )
     # ⛔ Indent the apply block IN CODE, not by hand-matching two templates.
     #
@@ -1470,8 +1679,7 @@ def _gen_github_actions(
 
     env:
       DA_TOOLS_IMAGE: {da_tools_image}
-      CONFIG_DIR: {config_dir}
-      {monitoring_ns_env}
+      CONFIG_DIR: {config_dir}{monitoring_ns_env}
 
     jobs:
       # ── Stage 1: Validate ─────────────────────────────────
@@ -1880,14 +2088,63 @@ def _gen_github_actions(
         # was argocd's, retired with it (#1351). Held by the knob-reachability
         # assertion in tests/ops/test_generated_ci_artifacts.py, which is what
         # would red if a future deploy method reads no namespace.
-        monitoring_ns_env=f"MONITORING_NS: {namespace}",
+        # #4570: `--deploy kustomize` names its namespace in the render config
+        # only; the apply job reads it from there (`--print namespace`). Two
+        # spaces: the column `env:` entries land on after dedent.
+        monitoring_ns_env=_monitoring_ns_entry(deploy_method, namespace, offset),
         # #2900: both `run:` bodies sit at column 10 after dedent. Substituted
         # twice (validate-config and generate-routes), one rendering.
         policy_prelude=_github_policy_prelude(' ' * 10),
         # #4570: validate's steps sit at column 6 after dedent.
         split_check_step=_github_split_check_step(
-            deploy_method, ' ' * 6, _offset_path(offset, _RENDERED_REL)),
+            deploy_method, ' ' * 6, _offset_path(offset, _RENDER_CONFIG_REL)),
     )
+
+
+def _gitlab_read_render_lines(indent: str, render_config: str) -> str:
+    """#4570: the `render-config` job's script body — the namespace and the
+    out-dir read from *render_config* (`--print`) into the dotenv report,
+    every line at *indent*. Fails the job when it cannot: a too-old image
+    is named, any other refusal is da-guard's own message."""
+    lines = [
+        'err="$(mktemp)"',
+        'set +e',
+        f'ns=$(DA_LANG=en da-tools guard confd-split --render-config "{render_config}" '
+        '--print namespace 2>"$err")',
+        'rc=$?',
+        'set -e',
+        'cat "$err" >&2',
+        *_render_config_too_old_lines('ERROR: ', render_config),
+        '[ "$rc" -eq 0 ] || exit "$rc"',
+        f'rendered=$(da-tools guard confd-split --render-config "{render_config}" '
+        '--print out_dir) || exit 1',
+        f"printf '{_RENDER_NS_VAR}=%s\\nDA_RENDERED_DIR=%s\\n' \"$ns\" \"$rendered\" > {_RENDER_DOTENV}",
+    ]
+    return '\n'.join(indent + line for line in lines)
+
+
+def _gitlab_require_render_lines(indent: str, render_config: str,
+                                 rendered_dir: bool = True) -> str:
+    """#4570: refuse to go on without the values `render-config` reports —
+    an empty `-n` would deploy into whatever namespace the runner's context
+    names. *rendered_dir* False: the job reads only the namespace, so only
+    that is required. Every line at *indent*."""
+    if rendered_dir:
+        missing = (f'[ -z "${{{_RENDER_NS_VAR}:-}}" ] || [ -z "${{DA_RENDERED_DIR:-}}" ]',
+                   f'{_RENDER_NS_VAR} or DA_RENDERED_DIR is not set: they come')
+    else:
+        missing = (f'[ -z "${{{_RENDER_NS_VAR}:-}}" ]',
+                   f'{_RENDER_NS_VAR} is not set: it comes')
+    lines = [
+        f'if {missing[0]}; then',
+        f'  echo "ERROR: {missing[1]} from the '
+        f'render-config job, which reads {render_config} (issue 4570). Run this job in '
+        'a pipeline where render-config ran and passed." >&2',
+        '  exit 1',
+        'fi',
+        *_render_ns_conflict_lines('ERROR: ', render_config, _RENDER_NS_VAR),
+    ]
+    return '\n'.join(indent + line for line in lines)
 
 
 def _build_gitlab_apply_stage(
@@ -1922,6 +2179,28 @@ def _build_gitlab_apply_stage(
     # written; `apply-shards` applies the kustomize overlay; `apply` installs
     # the chart with the values file the split wrote. `apply-shards` is the
     # one you start by hand; `apply` follows it.
+    # issue 4570: the namespace is {render_config}'s and the out-dir is
+    # da-guard's fixed one beside it; `render-config` reads both (--print) into
+    # a dotenv report. ⛔ Its own job, not
+    # `validate-config`: that one runs only when its `changes:` match, while
+    # these jobs run on every default-branch pipeline. `check-chart` has no
+    # `needs:` and so takes the reports of every earlier-stage job, this one
+    # included; `apply` lists it beside `apply-shards`.
+    render-config:
+      stage: validate
+      image:
+        name: $DA_TOOLS_IMAGE
+        # ⛔ Load-bearing — see validate-config above (issue 1408).
+        entrypoint: [""]
+      rules:
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      script:
+        - |
+    {read_render}
+      artifacts:
+        reports:
+          dotenv: {dotenv}
+
     check-chart:
       stage: apply
       image:
@@ -1933,6 +2212,8 @@ def _build_gitlab_apply_stage(
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       script:
         - |
+    {require_render}
+        - |
     {chart_probe}
 
     apply-shards:
@@ -1941,7 +2222,9 @@ def _build_gitlab_apply_stage(
         name: ${kubectl_var}
         # ⛔ Load-bearing — see `apply` below.
         entrypoint: [""]
-      needs: [check-chart]
+      # `render-config` for DA_RENDER_NAMESPACE, the `-n` every object is
+      # applied under (issue 4570).
+      needs: [check-chart, render-config]
       environment:
         name: production
       rules:
@@ -1964,12 +2247,18 @@ def _build_gitlab_apply_stage(
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
           when: manual
       script:
+        - |
+    {require_render_ns}
         # `kubectl kustomize`, not `kustomize build`: this image ships kubectl
-        # only. Server-side: the shards carry up to 512 KiB, past the 256 KiB
-        # a client-side apply can copy into its annotation.
+        # only.
         - kubectl kustomize "{kustomize_overlay}" > /tmp/manifests.yaml
-        - kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
-        - kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
+        # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
+        # client-side apply can copy into its annotation. -n (issue 4570):
+        # kubectl refuses an object whose own namespace differs, so the dry
+        # run fails, and nothing is applied, if any object would land outside
+        # the namespace the chart mounts from.
+        - kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
+        - kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
 
     apply:
       stage: apply
@@ -1983,30 +2272,42 @@ def _build_gitlab_apply_stage(
         entrypoint: [""]
       # Runs once `apply-shards` has: the values file lists the shards it
       # applied, and a pod waits for a listed ConfigMap until it exists.
-      needs: [apply-shards]
+      # `render-config` for DA_RENDER_NAMESPACE and DA_RENDERED_DIR (issue 4570).
+      needs: [render-config, apply-shards]
       environment:
         name: production
       rules:
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       script:
+        - |
+    {require_render}
         # The second -f lists the shards (`thresholdConfig.configMaps`); the
         # first carries your other chart values and no tenant config.
         - |
           helm upgrade --install threshold-exporter \\
             {chart} --version {chart_version} \\
             -f "{helm_values}" \\
-            -f "{rendered}/values.yaml" \\
-            -n $MONITORING_NS \\
+            -f "$DA_RENDERED_DIR/values.yaml" \\
+            -n "$DA_RENDER_NAMESPACE" \\
             --wait --timeout 5m
-    """).format(namespace=namespace, image_var=image_var,
+    """).format(image_var=image_var,
+                  render_config=_offset_path(offset, _RENDER_CONFIG_REL),
+                  dotenv=_RENDER_DOTENV,
+                  read_render=_gitlab_read_render_lines(
+                      ' ' * 6, _offset_path(offset, _RENDER_CONFIG_REL)),
+                  require_render=_gitlab_require_render_lines(
+                      ' ' * 6, _offset_path(offset, _RENDER_CONFIG_REL)),
+                  require_render_ns=_gitlab_require_render_lines(
+                      ' ' * 6, _offset_path(offset, _RENDER_CONFIG_REL),
+                      rendered_dir=False),
                   kubectl_var=kubectl_var,
                   stage_no=stage_no,
                   chart=THRESHOLD_EXPORTER_CHART,
                   chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
                   helm_values=_offset_path(
                       offset, _HELM_VALUES_REL.as_posix()),
-                  rendered=_offset_path(offset, _RENDERED_REL),
-                  chart_probe=_chart_probe_lines(' ' * 6, github=False),
+                  chart_probe=_chart_probe_lines(' ' * 6, github=False,
+                                                 ns_var=_RENDER_NS_VAR),
                   kustomize_overlay=_offset_path(
                       offset, 'kustomize/overlays/prod'))
 
@@ -2798,6 +3099,7 @@ def _gen_gitlab_ci(
     trigger_changes = _ci_trigger_paths_block(
         _ci_trigger_trees(deploy_method),
         suffix='/**/*', indent=' ' * 8, offset=offset,
+        files=_ci_trigger_files(deploy_method),
     )
 
     return textwrap.dedent("""\
@@ -2817,8 +3119,7 @@ def _gen_gitlab_ci(
       # Apply-stage runner image. Pinned to a version tag we verified resolves;
       # override it here (not in the job) to track your own cluster / Helm line.
       {apply_image_var}: {apply_image_ref}{shard_image_line}
-      CONFIG_DIR: {config_dir}
-      {monitoring_ns_var}
+      CONFIG_DIR: {config_dir}{monitoring_ns_var}
 
     # ── Stage 1: Validate ────────────────────────────────────
     validate-config:
@@ -3053,14 +3354,16 @@ def _gen_gitlab_ci(
         # shipped `MONITORING_NS` in all three branches while every script
         # hardcoded `-n monitoring` — the #1361 class, live, on the generator
         # whose sibling had already been fixed.
-        monitoring_ns_var=f"MONITORING_NS: {namespace}",
+        # #4570: as the GitHub leg — not under `--deploy kustomize`, whose
+        # `render-config` job reads it from the render config.
+        monitoring_ns_var=_monitoring_ns_entry(deploy_method, namespace, offset),
         apply_stage=apply_stage,
         # #2900: both `- |` bodies sit at column 6 after dedent. Substituted
         # twice (validate-config and blast-radius), one rendering.
         policy_prelude=_gitlab_policy_prelude(' ' * 6),
         # #4570: `script:` items sit at column 4 after dedent.
         split_check_line=_gitlab_split_check_line(
-            deploy_method, ' ' * 4, _offset_path(offset, _RENDERED_REL)),
+            deploy_method, ' ' * 4, _offset_path(offset, _RENDER_CONFIG_REL)),
     )
 
 
@@ -3068,7 +3371,7 @@ def _gen_gitlab_ci(
 # Configuration File Generators (YAML templates & Kustomize)
 # ============================================================
 
-def _gen_kustomize_base(namespace: str) -> str:
+def _gen_kustomize_base() -> str:
     """Generate kustomize/base/kustomization.yaml (#4477, ADR-042).
 
     The base lists one resource, the ConfigMap shards `da-guard confd-split`
@@ -3077,62 +3380,85 @@ def _gen_kustomize_base(namespace: str) -> str:
     conf.d file itself (subdirectories included), so there is no file list
     here to fall behind conf.d, no symlink and no load-restrictor flag.
     `rendered/values.yaml` is not a resource: it is the helm values file the
-    chart takes (`thresholdConfig.configMaps`)."""
+    chart takes (`thresholdConfig.configMaps`).
+
+    #4570: no `namespace:`. Each shard carries the render config's namespace
+    in its own metadata, and kustomize's namespace transformer would
+    overwrite it with a second copy that can disagree."""
     return (
         "# kustomization.yaml — Dynamic Alerting ConfigMap shards\n"
         "# Generated by: da-tools init\n"
         "#\n"
-        "# rendered/ is conf.d split into immutable ConfigMaps (ADR-042), written\n"
+        f"# {_RENDERED_IN_BASE}/ is conf.d split into immutable ConfigMaps (ADR-042), written\n"
         "# by `da-tools guard confd-split` (the pre-commit hook da-render-shards)\n"
-        "# and committed. Do not edit rendered/: the CI validate job re-splits\n"
+        f"# and committed. Do not edit {_RENDERED_IN_BASE}/: the CI validate job re-splits\n"
         "# conf.d and fails on any difference. See README.md.\n"
+        "#\n"
+        f"# No `namespace:` here: every shard carries the namespace {_RENDER_CONFIG_REL}\n"
+        "# names, and a `namespace:` would overwrite it with a second copy.\n"
+        f"# {_RENDERED_IN_BASE}/ is a fixed convention of da-guard's, not a setting: the\n"
+        "# split always goes there.\n"
         "\n"
         "apiVersion: kustomize.config.k8s.io/v1beta1\n"
         "kind: Kustomization\n"
         "\n"
-        f"namespace: {namespace}\n"
-        "\n"
         "resources:\n"
-        "  - rendered/configmaps.yaml\n"
+        f"  - {_RENDERED_IN_BASE}/configmaps.yaml\n"
     )
 
 
-def _gen_kustomize_base_readme(namespace: str = 'monitoring') -> str:
-    """Generate kustomize/base/README.md (#4477, ADR-042)."""
+def _gen_kustomize_base_readme() -> str:
+    """Generate kustomize/base/README.md (#4477, ADR-042). #4570: names no
+    namespace or name prefix as a value — the command it gives takes both
+    from the render config."""
     return textwrap.dedent("""\
     # Kustomize Base
 
-    `rendered/` is `conf.d/` split into immutable ConfigMap shards (ADR-042):
+    `{rendered}/` holds `conf.d/` split into immutable ConfigMap shards
+    (ADR-042). The directory is a fixed convention of da-guard's, not a
+    setting: the split always goes to `kustomize/base/{rendered}/` beside
+    `{render_config}`.
 
-    - `rendered/configmaps.yaml` — the shards, each named
-      `threshold-config-<content hash>`, at most 512 KiB of values each. This
-      base lists it as its one resource.
-    - `rendered/values.yaml` — the helm values naming those shards
+    - `configmaps.yaml` — the shards, each named `<name>-<content hash>`, at
+      most 512 KiB of values each. This base lists it as its one resource.
+    - `values.yaml` — the helm values naming those shards
       (`thresholdConfig.configMaps`), for the threshold-exporter chart.
+
+    The namespace every shard carries (`namespace`) and the name prefix
+    (`name`) are set in `{render_config}`. The pre-commit hook, the CI
+    validate job and the apply stage all read them from that file. The apply
+    stage applies with `-n` set to that namespace, after a full server-side
+    dry run: an object whose own namespace differs fails the dry run, and
+    nothing is applied.
 
     ## ⛔ Re-render after every conf.d change, and commit the result
 
     ```bash
-    da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered --namespace {namespace}
+    da-tools guard confd-split --config-dir conf.d --render-config {render_config}
     ```
 
     The pre-commit hook `da-render-shards` (`.pre-commit-config.da.yaml`) runs
     it on every commit. The split is deterministic: the
-    same `conf.d/` always gives the same bytes. The CI validate job splits
-    `conf.d/` again and fails on any difference, naming it — so `rendered/` is
-    never edited by hand, and a change to `conf.d/` without it does not merge.
+    same `conf.d/` and `{render_config}` always give the same bytes. The CI
+    validate job splits them again and fails on any difference, naming it — so
+    the split is never edited by hand, and a change to `conf.d/` without it
+    does not merge.
 
     ## Deploying
 
     The pipeline's apply stage applies `kustomize/overlays/prod` (the shards)
     server-side, then upgrades the chart release, pinned to the version below,
-    with `environments/prod/values.yaml` (your other chart values) and
-    `rendered/values.yaml`. A GitOps controller does the same in two parts:
+    in the namespace `{render_config}` names, with `environments/prod/values.yaml`
+    (your other chart values) and the split's `values.yaml`. A GitOps
+    controller does the same in two parts:
 
     - **Argo CD**: one Application for `kustomize/overlays/prod`, and one for
       the chart (`{chart}`, version {chart_version}) whose `valueFiles` are
-      `environments/prod/values.yaml` and `kustomize/base/rendered/values.yaml`
-      (a multi-source Application, `ref: values`).
+      `environments/prod/values.yaml` and the split's `values.yaml`
+      (`{rendered}/values.yaml` here; a multi-source Application,
+      `ref: values`), with the destination namespace `{render_config}` names.
+      The controller does not read `{render_config}`: a changed namespace
+      means editing the Application too.
     - **Flux**: a Kustomization for `kustomize/overlays/prod`, and a
       HelmRelease whose values carry the same two files.
 
@@ -3142,7 +3468,8 @@ def _gen_kustomize_base_readme(namespace: str = 'monitoring') -> str:
     the previous shards; they are removed once no ReplicaSet references them),
     and Argo CD sync-wave `-1`. Ordering is not load-bearing: a pod waits for
     a ConfigMap it mounts until it exists, and the previous pods keep serving.
-    """).format(namespace=shlex.quote(namespace),
+    """).format(render_config=_RENDER_CONFIG_REL,
+                rendered=_RENDERED_IN_BASE,
                 chart=THRESHOLD_EXPORTER_CHART,
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION)
 
@@ -3168,19 +3495,60 @@ def _render_kustomize_shards(confd: Path, namespace: str
         return {}, f"cannot read the split back: {exc}"
 
 
-def _gen_kustomize_overlay(env_name: str, namespace: str) -> str:
-    """Generate kustomize/overlays/<env>/kustomization.yaml."""
+def _gen_kustomize_overlay(env_name: str) -> str:
+    """Generate kustomize/overlays/<env>/kustomization.yaml.
+
+    #4570: no `namespace:`, as the base: the overlay's only resource is the
+    base's shards, which carry the render config's namespace themselves."""
     return (
         f"# kustomization.yaml — {env_name} overlay\n"
         "# Generated by: da-tools init\n"
+        "#\n"
+        f"# No `namespace:`: the shards carry the one {_RENDER_CONFIG_REL} names. A\n"
+        "# resource you add here sets its own `metadata.namespace`.\n"
         "\n"
         "apiVersion: kustomize.config.k8s.io/v1beta1\n"
         "kind: Kustomization\n"
         "\n"
-        f"namespace: {namespace}\n"
-        "\n"
         "resources:\n"
         "  - ../../base\n"
+    )
+
+
+def _gen_render_config(namespace: str) -> str:
+    """#4570: `da-render.yaml`, beside conf.d — the namespace the shards
+    carry and their name prefix, each said once here. No out-dir: da-guard
+    fixes it (`_RENDERED_REL`).
+    Values go through `yaml.safe_dump`, which quotes a namespace spelled
+    like a YAML number or boolean (`123`, `true`): it stays a string, which
+    da-guard requires."""
+    return (
+        f"# {_RENDER_CONFIG_REL} — where conf.d's ConfigMap shards go, and what they are\n"
+        "# Generated by: da-tools init\n"
+        "#\n"
+        "# The one place this repository names these two values (ADR-042, issue\n"
+        "# 4570). The pre-commit hook da-render-shards, the CI validate job and the\n"
+        "# apply stage all read them from here, through\n"
+        f"#   da-tools guard confd-split --config-dir conf.d --render-config {_RENDER_CONFIG_REL}\n"
+        "# so changing one is an edit here and a re-split (the hook does it).\n"
+        "# Both keys are required and no other key is accepted.\n"
+        "#\n"
+        "# namespace: the namespace every shard carries (and the chart release's;\n"
+        "#            the apply stage applies with -n set to it).\n"
+        "# name:      the shard name prefix, also the dynamic-alerting.io/config-shard\n"
+        "#            label value.\n"
+        "#\n"
+        "# Where the split goes is not a key: da-guard always writes it to\n"
+        f"# {_RENDERED_REL}/ beside this file, a fixed convention\n"
+        f"# (`da-tools guard confd-split --render-config {_RENDER_CONFIG_REL} --print out_dir`).\n"
+        "\n"
+    ) + yaml.safe_dump(
+        # safe_dump quotes whatever YAML would read as something other than a
+        # string (`123`, `true`, `null`), so every value stays a string, the
+        # one type the reader accepts.
+        {'namespace': namespace, 'name': _RENDER_NAME},
+        default_flow_style=False,
+        sort_keys=False,
     )
 
 
@@ -3193,7 +3561,7 @@ _PRECOMMIT_REPO_MOUNT = '/src'
 
 
 def _gen_precommit_snippet(da_tools_image: str, offset: str = '',
-                           render_namespace: Optional[str] = None) -> str:
+                           render_config: bool = False) -> str:
     # ⛔ RAW docstring: it quotes `^conf\.d/` and `\.` twice below, and a plain
     # docstring makes those invalid escape sequences — a DeprecationWarning
     # today, a SyntaxError in a future Python. Found while bumping this file for
@@ -3221,6 +3589,9 @@ def _gen_precommit_snippet(da_tools_image: str, offset: str = '',
     `/src` half is read off pre-commit's documented mount
     (`pre_commit/languages/docker.py`), not from a container run — there is no
     registry egress here to pull the image with.
+
+    `render_config` (`--deploy kustomize`, #4477/#4570) adds the hook that
+    re-splits conf.d with `--render-config`.
     """
     config_dir = _offset_path(offset, 'conf.d')
     # Built from the same value the entry uses, so the two cannot disagree
@@ -3288,37 +3659,41 @@ def _gen_precommit_snippet(da_tools_image: str, offset: str = '',
         "        language: docker_image\n"
         f"        files: {files_regex}\n"
         "        pass_filenames: false\n"
-        + (_precommit_render_hook(da_tools_image, offset, config_dir, render_namespace)
-           if render_namespace is not None else '')
+        + (_precommit_render_hook(da_tools_image, offset, config_dir)
+           if render_config else '')
     )
 
 
-def _precommit_render_hook(da_tools_image: str, offset: str, config_dir: str,
-                           namespace: str) -> str:
+def _precommit_render_hook(da_tools_image: str, offset: str, config_dir: str) -> str:
     """#4477 (`--deploy kustomize`): the hook that re-splits conf.d into the
-    committed `kustomize/base/rendered/`. It runs on every commit
+    committed out-dir. It runs on every commit
     (`always_run`): a `files:` filter cannot see a commit that only deletes a
     conf.d file — pre-commit selects staged files with
-    `--diff-filter=ACMRTUXB` — and that commit must re-split too. When the
+    `--diff-filter=ACMRTUXB` — and that commit must re-split too; a commit
+    that only edits the render config runs it the same way. When the
     split changes the files, pre-commit fails the
     commit with them modified, to be added — the CI validate job refuses the
     same difference. `language: docker_image` runs it as the committing
     user (pre-commit passes `-u uid:gid`), so the files it writes are theirs.
+    #4570: the namespace and name are the render config's
+    (`--render-config`), not literals here; the out-dir is da-guard's
+    fixed convention beside that file.
     """
-    rendered = _offset_path(offset, _RENDERED_REL)
+    render_config = _offset_path(offset, _RENDER_CONFIG_REL)
     return (
         "\n"
-        "      # Keeps kustomize/base/rendered/ the split of conf.d (ADR-042):\n"
-        "      # a commit that changes conf.d without it is stopped here, with\n"
-        "      # the re-split files left modified for you to add. It runs on\n"
-        "      # every commit: a `files:` filter misses a commit that only\n"
-        "      # deletes a conf.d file.\n"
+        f"      # Keeps da-guard's fixed out-dir beside {render_config}\n"
+        "      # (`--print out_dir`) the split of conf.d\n"
+        "      # (ADR-042): a commit that changes conf.d or that file without it\n"
+        "      # is stopped here, with the re-split files left modified for you\n"
+        "      # to add. It runs on every commit: a `files:` filter misses a\n"
+        "      # commit that only deletes a conf.d file.\n"
         "      - id: da-render-shards\n"
         "        name: Split conf.d into the committed ConfigMap shards\n"
         "        entry: >-\n"
         f"          {da_tools_image}\n"
         f'          guard confd-split --config-dir "{_PRECOMMIT_REPO_MOUNT}/{config_dir}"\n'
-        f'          --out-dir "{_PRECOMMIT_REPO_MOUNT}/{rendered}" --namespace {shlex.quote(namespace)}\n'
+        f'          --render-config "{_PRECOMMIT_REPO_MOUNT}/{render_config}"\n'
         "        language: docker_image\n"
         "        always_run: true\n"
         "        pass_filenames: false\n"
@@ -3478,6 +3853,23 @@ def _prompt_text(prompt_text: str, default: str = '') -> str:
     hint = f" [{default}]" if default else ""
     raw = _ask(f"\n{prompt_text}{hint}\n> ").strip()
     return raw or default
+
+
+#: A Kubernetes namespace name (RFC 1123 label): what the API server, and
+#: da-guard's `namespace` in da-render.yaml, accept.
+_DNS1123_LABEL = re.compile(r'[a-z0-9]([-a-z0-9]*[a-z0-9])?')
+
+
+def _namespace_problem(namespace: str) -> str:
+    """Why *namespace* cannot be a Kubernetes namespace, or '' when it can."""
+    if not isinstance(namespace, str) or not namespace:
+        return 'it is empty'
+    if len(namespace) > 63:
+        return f'it is {len(namespace)} characters, over 63'
+    if not _DNS1123_LABEL.fullmatch(namespace):
+        return ('it is not a DNS-1123 label: lowercase letters, digits and "-" only, '
+                'starting and ending with a letter or digit')
+    return ''
 
 
 def _validate_tenant_name(name: str) -> bool:
@@ -4140,6 +4532,7 @@ def _preview_files(config: dict, output_dir: str,
     # issue 1454 B; #4477: both apply stages end in `helm upgrade -f` it.
     _add(out / _HELM_VALUES_REL)
     if deploy == 'kustomize':
+        _add(out / _RENDER_CONFIG_REL)
         _add(out / 'kustomize' / 'base' / 'kustomization.yaml')
         _add(out / 'kustomize' / 'base' / 'README.md')
         _add(out / _RENDERED_REL / 'configmaps.yaml')
@@ -4724,22 +5117,28 @@ def run_init(config: dict, output_dir: str,
     )
 
     if deploy == 'kustomize':
+        # #4570: the one place the namespace and name are said.
+        _write_file(
+            str(out / _RENDER_CONFIG_REL),
+            _gen_render_config(namespace),
+            created,
+        )
         kust_base = out / 'kustomize' / 'base'
         _write_file(
             str(kust_base / 'kustomization.yaml'),
-            _gen_kustomize_base(namespace),
+            _gen_kustomize_base(),
             created,
         )
         _write_file(
             str(kust_base / 'README.md'),
-            _gen_kustomize_base_readme(namespace),
+            _gen_kustomize_base_readme(),
             created,
         )
 
         for env_name in ('dev', 'prod'):
             _write_file(
                 str(out / 'kustomize' / 'overlays' / env_name / 'kustomization.yaml'),
-                _gen_kustomize_overlay(env_name, namespace),
+                _gen_kustomize_overlay(env_name),
                 created,
             )
 
@@ -4757,15 +5156,14 @@ def run_init(config: dict, output_dir: str,
             print(f"WARN: init_project: conf.d/ could not be split into ConfigMap "
                   f"shards, so {_RENDERED_REL}/ was not written; the CI validate "
                   f"job fails on the same tree until it can. Fix conf.d/, then run "
-                  f"`da-tools guard confd-split --config-dir conf.d --out-dir "
-                  f"{_RENDERED_REL} --namespace {shlex.quote(namespace)}` and "
+                  f"`da-tools guard confd-split --config-dir conf.d --render-config "
+                  f"{_RENDER_CONFIG_REL}` and "
                   f"commit the result. da-guard: {render_problem}", file=sys.stderr)
 
     # ── 4. Pre-commit config ───────────────────────────────
     _write_file(
         str(out / '.pre-commit-config.da.yaml'),
-        _gen_precommit_snippet(da_tools_image, offset,
-                               namespace if deploy == 'kustomize' else None),
+        _gen_precommit_snippet(da_tools_image, offset, deploy == 'kustomize'),
         created,
     )
 
@@ -4933,9 +5331,8 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
                   f"{rendered_rel} with it (the pre-commit hook da-render-shards "
                   f"does this; CI re-splits and fails on any difference):")
         print(f"     da-tools guard confd-split --config-dir "
-              f"{shlex.quote(_as_typed_here(output_dir, 'conf.d'))} --out-dir "
-              f"{shlex.quote(_as_typed_here(output_dir, _RENDERED_REL))} "
-              f"--namespace {shlex.quote(config['namespace'])}")
+              f"{shlex.quote(_as_typed_here(output_dir, 'conf.d'))} --render-config "
+              f"{shlex.quote(_as_typed_here(output_dir, _RENDER_CONFIG_REL))}")
         step += 1
 
     # ⛔ Point at the file that carries the defaults. When the run skipped
@@ -5740,6 +6137,20 @@ def _validate_config(config: dict) -> None:
                   f"{', '.join(invalid_tenants)}", file=sys.stderr)
             print("   Rules: lowercase alphanumeric + hyphens, max 63 chars",
                   file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
+
+    # #4570: the namespace lands in generated files (da-render.yaml, the
+    # pipelines, the shards) and every one of them would be refused later by
+    # the cluster or by da-guard; refused here, before anything is written,
+    # under every deploy method.
+    ns_problem = _namespace_problem(config.get('namespace'))
+    if ns_problem:
+        if _LANG == 'zh':
+            print(f"⚠️  --namespace {config.get('namespace')!r} 不是合法的 Kubernetes namespace："
+                  f"{ns_problem}", file=sys.stderr)
+        else:
+            print(f"⚠️  --namespace {config.get('namespace')!r} is not a valid Kubernetes "
+                  f"namespace: {ns_problem}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
     # Reject empty tenant list
