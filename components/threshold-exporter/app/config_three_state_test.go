@@ -315,7 +315,7 @@ tenants:
 
 	// During backup window
 	inside := time.Date(2026, 1, 15, 3, 0, 0, 0, time.UTC)
-	// #3832: the built-in rows are not this test's.
+	// The built-in rows are not this test's.
 	resolved := dropBuiltinRows(cfg.ResolveAt(inside))
 	sort.Slice(resolved, func(i, j int) bool { return resolved[i].Tenant < resolved[j].Tenant })
 

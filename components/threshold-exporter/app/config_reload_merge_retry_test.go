@@ -1,6 +1,6 @@
 package main
 
-// #2100 — a reload tick whose merged_hash recompute fails to READ a file
+// A reload tick whose merged_hash recompute fails to READ a file
 // keeps the tenant's last-known-good merged_hash but commits the tick's
 // inputs (hashes, graph, platform). Measured before the fix: the next tick
 // with nothing changed on disk found no change (detectChange compares the

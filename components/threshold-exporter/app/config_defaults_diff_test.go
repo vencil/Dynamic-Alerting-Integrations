@@ -348,7 +348,7 @@ func TestClassifyDefaultsNoOpEffect_CosmeticWhenNoKeyChanged(t *testing.T) {
 	}
 }
 
-// #2118: the tenant id is the flat plane's (the key's text), so a bare
+// The tenant id is the flat plane's (the key's text), so a bare
 // `010:` key must be found as "010" — the generic decode re-spelled it "8",
 // the lookup missed and the shadowed change was reported as cosmetic.
 func TestClassifyDefaultsNoOpEffect_BareScalarTenantKey(t *testing.T) {

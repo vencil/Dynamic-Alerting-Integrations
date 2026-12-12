@@ -1,6 +1,6 @@
 package main
 
-// #2117 — the exporter's merged_hash includes the profile a tenant elects
+// The exporter's merged_hash includes the profile a tenant elects
 // (`_profile`; /metrics fills its keys in, ApplyProfiles), and a reload that
 // edits ONLY a root platform file's `profiles:` block recomputes the
 // merged_hash of exactly the tenants on a changed profile, attributed like
@@ -193,7 +193,7 @@ func TestReload_ProfileEdit_MovesMergedHash(t *testing.T) {
 	}
 }
 
-// #2118: profileDeltaFor reads the tenant's own block by the flat plane's
+// profileDeltaFor reads the tenant's own block by the flat plane's
 // id. A tenant keyed by a bare `010:` (yaml types it int 8) must be found
 // as "010" — the generic decode re-spelled it "8", the lookup missed, and
 // an edit to the profile it elects left its merged_hash stale (reloaded 0,

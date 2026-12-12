@@ -1,6 +1,6 @@
 package main
 
-// #2028: `max_metrics_per_tenant` never took effect in directory mode — the
+// `max_metrics_per_tenant` never took effect in directory mode — the
 // mode the Helm chart runs — because mergePartialInto never copied it. It now
 // does, from the ROOT `_defaults.yaml` only (owner decision on #2028: one
 // global cap, not inherited per subtree). Every other place it can be written

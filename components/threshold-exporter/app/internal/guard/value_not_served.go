@@ -135,7 +135,7 @@ func valueNotServedMessage(k string, ns config.NotServedKey) string {
 	switch ns.Reason {
 	case config.NotServedValueUnparsed:
 		if config.CriticalRowKey(k) {
-			// #4173: a `_critical` key's whole value is the number (no
+			// A `_critical` key's whole value is the number (no
 			// `:<severity>`); an unreadable one falls back to the root's
 			// critical default.
 			return fmt.Sprintf("value_unparsed: %s writes `%s` with a value that is not a finite number the exporter "+

@@ -9,7 +9,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// #2518: one warn finding per (tenant, key) of RootNullUndeclared, only for
+// One warn finding per (tenant, key) of RootNullUndeclared, only for
 // tenants in EffectiveConfigs, sorted; the fix sentence offers
 // `optional_overrides:` only for a key not starting with `_`, and for a
 // critical row names the base at the root.

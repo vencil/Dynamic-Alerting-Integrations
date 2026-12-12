@@ -912,7 +912,7 @@ func TestOperationalStatesAt_Maintenance(t *testing.T) {
 		{"ScalarEnable", declared, SV("enable"), true},
 		{"Expired", declared, SVYAML("expires: " + past + "\ntarget: enable\n"), false},
 		{"NotExpiredYet", declared, SVYAML("expires: " + future + "\ntarget: enable\n"), true},
-		// #3620: "" is neither `enable` nor a disable word — a value the
+		// "" is neither `enable` nor a disable word — a value the
 		// reader does not read, so not on (fail-closed).
 		// A zero ScheduledValue reads as "" too (a null in a loaded tree is
 		// the null marker instead: no key, so default_state).

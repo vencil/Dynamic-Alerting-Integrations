@@ -65,7 +65,7 @@ type overlayMatrix struct {
 			ExporterDedup *string        `json:"exporter_dedup"`
 			SilentMode    *string        `json:"silent_mode"`
 			Walker        *overlayWalker `json:"walker"` // #2019: /effective + describe_tenant
-			// Metadata (#2370, optional): the exporter's resolved _metadata,
+			// Metadata (optional): the exporter's resolved _metadata,
 			// non-empty string fields by YAML key; nil = not asserted.
 			Metadata map[string]string `json:"metadata"`
 		} `json:"expect"`
@@ -281,14 +281,14 @@ func TestPlatformTenantOverlayMatrix(t *testing.T) {
 						t.Errorf("%s: %s exporter _metadata = %v, want %v", tree.Name, tenant, got, want.Metadata)
 					}
 				}
-				// #2019: the walker plane must serve the same tenant values.
+				// The walker plane must serve the same tenant values.
 				// The column is checked against ResolveEffective here and
 				// against the /metrics columns of the same row, so a row
 				// cannot pin a walker answer that disagrees with /metrics.
 				assertWalkerRow(t, dir, tree.Name, tenant, want.Walker)
 				assertWalkerAgreesWithMetrics(t, tree.Name, tenant, key, want.Walker, want.Metric, want.SilentMode, want.ExporterDedup)
 				assertWalkerCriticalRowsServed(t, mgr, tree.Name, tenant, want.Walker)
-				// #2208: the tenant-api merge core, and why it may differ.
+				// The tenant-api merge core, and why it may differ.
 				assertTenantAPIRow(t, dir, tree.Name, tenant, key, want.TenantAPI)
 				assertTenantAPIAgreesWithMetrics(t, tree.Name, tenant, want.TenantAPI, want.Metric, want.Walker)
 			}

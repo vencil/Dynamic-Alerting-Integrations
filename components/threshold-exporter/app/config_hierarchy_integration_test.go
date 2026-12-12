@@ -283,7 +283,7 @@ defaults:
 	// root — the earlier relative-key lookup here could never be found and
 	// so never measured anything. The per-file stats now live only on the
 	// retained scan (flatScanState.tree, root-relative keys); the hierarchy
-	// plane's own mtimes map was write-only and is gone (#1568 round 2).
+	// plane's own mtimes map was write-only and is gone.
 	if _, stillHere := m.hierarchy.hashes[filepath.Join(config.AbsScanRoot(dir), "team-a", "tenant-b.yaml")]; stillHere {
 		t.Errorf("m.hierarchy.hashes still has team-a/tenant-b.yaml")
 	}

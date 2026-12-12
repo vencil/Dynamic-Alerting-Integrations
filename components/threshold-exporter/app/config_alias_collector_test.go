@@ -76,7 +76,7 @@ func TestCollector_AliasWorstCaseCollision_GatherCleanAndExactSeries(t *testing.
 	}
 }
 
-// TestCollector_AliasDimensionalWorstCase_GatherClean (#1231 review F1):
+// TestCollector_AliasDimensionalWorstCase_GatherClean:
 // dimensional overrides join the dual-emit contract. Worst case = both
 // spellings of the SAME dimensional key (identical label set) in one tenant:
 // canonical-wins dedup runs on the full canonical key INCLUDING the label

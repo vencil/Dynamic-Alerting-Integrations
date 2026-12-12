@@ -112,7 +112,7 @@ func TestNestedPlatformFileProbe_OnlyTheCarrierIsJudgedByItsDecode(t *testing.T)
 	}
 }
 
-// #3475: `dimensions:` in a subtree `_defaults.yaml` is not read (the root
+// `dimensions:` in a subtree `_defaults.yaml` is not read (the root
 // carrier's alone is), and the exporter says so rather than ignoring it.
 func TestNestedDefaults_DimensionsIsWarnedAndIgnored(t *testing.T) {
 	t.Parallel()

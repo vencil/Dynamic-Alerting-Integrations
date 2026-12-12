@@ -123,7 +123,7 @@ func TestOneTenantSet_HierarchicalHotReload(t *testing.T) {
 
 // TestOneTenantSet_FlatIncrementalReload drives the watch path's reload on a
 // tree with no `_defaults.yaml`, so it is incrementalLoadFrom. A tenant-only
-// change takes config.PatchTenants, which since #1980 drops a now-rejected file's
+// change takes config.PatchTenants, which drops a now-rejected file's
 // tenants exactly as a full load does, so the subject is served exactly when
 // the one decode accepts the file — the same expectation as the hierarchical
 // leg above. (Until #1980 this leg expected served=true for every variant:

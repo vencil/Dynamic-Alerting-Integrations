@@ -63,12 +63,12 @@ func (c *ThresholdCollector) MetricsHandler() http.Handler {
 
 	return promhttp.HandlerFor(reg, promhttp.HandlerOpts{
 		EnableOpenMetrics: false,
-		// #2032: without ErrorLog a failed Gather (e.g. a duplicate series)
+		// Without ErrorLog a failed Gather (e.g. a duplicate series)
 		// returned 500 with nothing in any log. promhttp logs once per failed
 		// scrape, undeduplicated, as node_exporter's handler does; a
 		// MultiError may span several lines and is left as is.
 		ErrorLog: managerErrorLog{c.manager},
-		// #2032: Registry makes promhttp register
+		// Registry makes promhttp register
 		// promhttp_metric_handler_errors_total{cause="gathering"|"encoding"}
 		// (two series, both pre-initialized to 0) on this exporter's registry.
 		// A gathering error fails the whole scrape, so the counter is only

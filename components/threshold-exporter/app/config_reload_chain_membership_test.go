@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// #1964 — reload recomputes merged_hash when defaults-chain MEMBERSHIP changes
+// Reload recomputes merged_hash when defaults-chain MEMBERSHIP changes
 // ============================================================
 //
 // classifyTenant must not decide "defaults changed" only by comparing the

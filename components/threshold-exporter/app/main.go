@@ -42,7 +42,7 @@ var (
 func init() {
 	flag.StringVar(&configPath, "config", "", "Path to single threshold config file (legacy mode)")
 	flag.StringVar(&configDir, "config-dir", "", "Path to threshold config directory (multi-file mode)")
-	// #4266: the -config-dir mount is a path-encoded ConfigMap (keys carry
+	// The -config-dir mount is a path-encoded ConfigMap (keys carry
 	// the conf.d paths, pkg/confdmount); decode it into this directory and
 	// load that. Chart value thresholdConfig.pathEncoded.
 	flag.StringVar(&configDecodeDir, "config-decode-dir", "", "Decode the path-encoded ConfigMap mounted at -config-dir into this directory (empty or made by the decoder) and load the tree from there")
@@ -153,7 +153,7 @@ func buildMux(manager *ConfigManager, collector *ThresholdCollector) *http.Serve
 	mux.HandleFunc("/health", healthHandler)
 	mux.HandleFunc("/ready", readyHandler(manager))
 	mux.HandleFunc("/api/v1/config", configViewHandler(manager))
-	// #2069: the machine-read identity of the installed config (composite
+	// The machine-read identity of the installed config (composite
 	// hash + parse-failed keys), for patch-config's post-write verification.
 	mux.HandleFunc("/api/v1/config/identity", configIdentityHandler(manager))
 	// Ephemeral simulate primitive. Stateless —

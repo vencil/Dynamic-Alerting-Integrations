@@ -210,7 +210,7 @@ type CheckInput struct {
 
 	// DefaultsFiles are the defaults carriers of the scan
 	// (config.ScopedTenants.DefaultsFiles), checked for the `defaults:`
-	// wrapper shapes (#2386, rootdefaults.go); nil skips the check.
+	// wrapper shapes (rootdefaults.go); nil skips the check.
 	DefaultsFiles []config.DefaultsFile `json:"-"`
 
 	// ParseFailed are the files the exporter drops
@@ -237,7 +237,7 @@ type CheckInput struct {
 	// DeclaredStateFilters is the root `state_filters:` names
 	// (config.ScopedTenants.DeclaredStateFilters); the
 	// subtree_default_reserved_key fix for `_state_<f>` depends on whether f
-	// is declared (#2388 r2). nil = none declared.
+	// is declared. nil = none declared.
 	DeclaredStateFilters map[string]bool `json:"-"`
 
 	// RootNullUndeclared maps tenant ID → the threshold keys its config sets

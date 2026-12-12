@@ -1,6 +1,6 @@
 package main
 
-// #2592: the configuration mistakes whose signal did not match the state.
+// The configuration mistakes whose signal did not match the state.
 //
 //   §1 a root that cannot be listed, or a tree emptied of config files: the
 //      tree was already frozen, but the scan counted as clean (the last-scan
@@ -673,7 +673,7 @@ func TestDetectChange_RejectsUnlistableRoot(t *testing.T) {
 	}
 }
 
-// #4415: a root platform file other than `_defaults` (`_profiles.yaml`, or
+// A root platform file other than `_defaults` (`_profiles.yaml`, or
 // any root `_*.yaml` that may carry `profiles:` or `tenants:` entries) that
 // does not parse drops everything it carries. The gauge reads 1 on every
 // tick while it stays broken, 0 once fixed — in both directory modes.

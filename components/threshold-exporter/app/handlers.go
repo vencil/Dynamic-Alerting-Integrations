@@ -79,7 +79,7 @@ func configViewHandler(manager *ConfigManager) http.HandlerFunc {
 			}
 		}
 
-		// #4163: the built-in layer's off value (a key the platform ships no
+		// The built-in layer's off value (a key the platform ships no
 		// value for) is no default a reader of this page can act on: not
 		// listed, as a key the root does not write was not before.
 		valued := 0

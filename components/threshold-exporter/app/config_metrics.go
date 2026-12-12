@@ -8,7 +8,7 @@ package main
 //
 //   da_config_scan_duration_seconds        (Histogram)
 //     buckets 1ms, 5ms, 10ms, 50ms, 100ms, 500ms, 1s, 5s,
-//             10s, 30s, 60s, 120s (the last four since #2153)
+//             10s, 30s, 60s, 120s (the last four)
 //     observed once per conf.d tree scan (scanDirTreeAt, both planes; #1568)
 //
 //   da_config_reload_trigger_total         (CounterVec, labels=[reason])
@@ -205,7 +205,7 @@ func classifyScanFailure(err error) string {
 	if errors.As(err, &unusable) {
 		return unusable.reason
 	}
-	// #4477: the mount itself missing or unlistable is what the plain walk
+	// The mount itself missing or unlistable is what the plain walk
 	// calls walk_error / root_unreadable — checked before mount_decode,
 	// which wraps it.
 	var root *confdmount.MountRootError

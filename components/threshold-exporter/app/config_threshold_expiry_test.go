@@ -116,7 +116,7 @@ func TestValidateTenantKeys_ExpiresFailLoud(t *testing.T) {
 	if !strings.Contains(all, "invalid `expires:`") || !strings.Contains(all, "db-malformed") {
 		t.Errorf("expected malformed-expires warning for db-malformed, got:\n%s", all)
 	}
-	// #4263: nothing else gives the key a value — refused, naming why.
+	// Nothing else gives the key a value — refused, naming why.
 	if !strings.Contains(all, "is refused — nothing else gives") || !strings.Contains(all, "db-scope") {
 		t.Errorf("expected out-of-scope warning for db-scope, got:\n%s", all)
 	}

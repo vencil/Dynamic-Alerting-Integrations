@@ -1,6 +1,6 @@
 package main
 
-// #1978: a hierarchical cold load (coldHierarchyWith) merges from
+// A hierarchical cold load (coldHierarchyWith) merges from
 // the scan's own bytes and parses each defaults file once, instead of
 // recomputeMergedHash's per-tenant re-read and re-parse of the tenant file
 // and its whole chain. These tests pin that the change is invisible: the
@@ -425,7 +425,7 @@ func TestColdLoadBrokenDefaultsKeepsItsSignal(t *testing.T) {
 // nil metrics to the pkg/config probe drops this delta to +1 (red); passing
 // nil at `incrementalLoadFrom`'s call site leaves it green, because that
 // branch never runs. Removing the `anyNestedKey` redirect also leaves it
-// green since #1577 (the carrier keeps the reload hierarchical); that
+// green (the carrier keeps the reload hierarchical); that
 // redirect is pinned by TestConfigIdentity_IncrementalNestedRedirect.
 //
 // Content changes size on every write, so the scanner's hash sees them
@@ -480,7 +480,7 @@ func TestReloadBrokenNestedDefaultsKeepsItsFlatPlaneCount(t *testing.T) {
 		t.Errorf("broken nested defaults on reload: parse_failure{_defaults.yaml} +%v, want +2 "+
 			"(1 dependent tenant + the flat plane's nested probe); log:\n%s", d, buf.String())
 	}
-	// The path is %q-quoted since #2278 (a non-UTF-8 file name must not
+	// The path is %q-quoted (a non-UTF-8 file name must not
 	// reach the log raw), so the flat plane's line reads `file "<path>":`.
 	assertLogLineWith(t, buf.String(), "ERROR: skip unparseable defaults/profiles file "+strconv.Quote(nested)+":")
 }

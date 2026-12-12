@@ -1,6 +1,6 @@
 package main
 
-// #3379: the exporter's undeliverable ERROR and gauge read the set da-guard's
+// The exporter's undeliverable ERROR and gauge read the set da-guard's
 // subtree_default_undeliverable reads (config.FlatBuild.Undeliverable), and a
 // subtree `disable` of a key the root never declares is one WARN, not that
 // ERROR (config.FlatBuild.DisabledUndeclared).
@@ -162,7 +162,7 @@ func TestSubtreeUndeliverable_ExporterAndGuardReadOneSet(t *testing.T) {
 			files: fin(root, "defaults:\n  _silent_mode: disable\n"),
 		},
 		{
-			// #3378: a subtree `_critical` over a base the root only
+			// A subtree `_critical` over a base the root only
 			// declares (no value) serves no critical row.
 			name: "critical over a declared-only base",
 			files: fin("defaults:\n  mysql_connections: 80\noptional_overrides:\n  - redis_evicted_keys\n",

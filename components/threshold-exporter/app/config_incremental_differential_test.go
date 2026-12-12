@@ -1,7 +1,7 @@
 package main
 
 // A randomised differential between the incremental fast path and a full load
-// of the same tree (#1569 blind review, round 5).
+// of the same tree.
 //
 // ⛔ WHY RANDOMISED, WHEN THIS PR ALREADY HAS A HAND-WRITTEN EQUIVALENCE TABLE.
 // `TestIncrementalLoadLandsWhereAFullLoadWould` enumerates mutations I thought
@@ -164,7 +164,7 @@ func differentialSeed(t *testing.T, seed int, flat bool, platform map[string]str
 				// the full-load oracle dies with DuplicateTenantError —
 				// the test then fails on its own fixture while
 				// reporting a config error, which reads as a product
-				// defect. (#1569 blind review.)
+				// defect.
 				add := absent[next(&unused, len(absent))]
 				writeTestYAML(t, filepath.Join(dir, add),
 					tenantFileFor(add, next(&unused, 90)+10))

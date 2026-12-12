@@ -481,7 +481,7 @@ func parseFailureCount(fresh *configMetrics, basename string) float64 {
 }
 
 // TestBrokenFileIsReReadOnEveryTick pins the fast-path carve-out for a file
-// whose tenant-declaration parse failed (#1568 round 2, G2): the counter
+// whose tenant-declaration parse failed: the counter
 // must move once per tick for the broken file and not at all for a healthy
 // aged sibling, on a manager whose ticks are otherwise all fast-path. A
 // walker that reused the broken file's prior would leave the counter flat

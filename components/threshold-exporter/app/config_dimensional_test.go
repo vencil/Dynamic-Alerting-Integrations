@@ -140,7 +140,7 @@ func TestResolve_DimensionalBackwardCompat(t *testing.T) {
 		return resolved[i].Metric < resolved[j].Metric
 	})
 
-	// #1231: mysql_threads_running dual-emits a legacy cpu twin during the
+	// mysql_threads_running dual-emits a legacy cpu twin during the
 	// alias transition window — db-a gets 3 rows (connections +
 	// threads_running + cpu twin), db-b gets 2 (threads_running + cpu twin).
 	if len(resolved) != 5 {
@@ -284,7 +284,7 @@ tenants:
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	// #3832: the built-in rows are not this test's.
+	// The built-in rows are not this test's.
 	resolved := dropBuiltinRows(mgr.GetConfig().ResolveAt(fixedNow))
 	if len(resolved) != 2 {
 		t.Fatalf("expected 2, got %d: %+v", len(resolved), resolved)

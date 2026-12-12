@@ -14,7 +14,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
-// #4263: the exporter's committed config answers for the instant it was
+// The exporter's committed config answers for the instant it was
 // built at; at the tree's next `expires:` it is merged again
 // (armExpiryReload), with nothing changed on disk, and /metrics serves what
 // the expired value gave way to. Both reload paths: a tree with a root
@@ -80,7 +80,7 @@ func TestThresholdExpiry_ExporterMergesAgainAtTheNextExpiry(t *testing.T) {
 	}
 }
 
-// #4263: single-file mode decides `expires:` as a tree does: an expired
+// Single-file mode decides `expires:` as a tree does: an expired
 // tenant value gives way to its profile's in the same file.
 func TestThresholdExpiry_SingleFileGivesWayToTheProfile(t *testing.T) {
 	t.Parallel()
@@ -111,7 +111,7 @@ func TestThresholdExpiry_SingleFileGivesWayToTheProfile(t *testing.T) {
 	}
 }
 
-// #4263: a flat tree holding a time-boxed value is merged whole on a
+// A flat tree holding a time-boxed value is merged whole on a
 // tenant-only edit — a patch keeps the previous merge, which decided
 // `expires:` for no tenant it re-merges.
 func TestThresholdExpiry_FlatEditMergesWhole(t *testing.T) {
@@ -150,7 +150,7 @@ func TestThresholdExpiry_FlatEditMergesWhole(t *testing.T) {
 	}
 }
 
-// #4263: single-file mode loads the unchanged file again once its config no
+// Single-file mode loads the unchanged file again once its config no
 // longer answers for the clock — here the clock set back before the
 // `expires:` the load saw pass.
 func TestThresholdExpiry_SingleFileTickSeesTheClockSetBack(t *testing.T) {
@@ -189,7 +189,7 @@ func TestThresholdExpiry_SingleFileTickSeesTheClockSetBack(t *testing.T) {
 	}
 }
 
-// #4263: da_config_valid_until_unixtime_seconds is the committed config's
+// da_config_valid_until_unixtime_seconds is the committed config's
 // next `expires:` — set at every commit, in every config mode — and 0 once
 // none lies ahead: what ConfigExpiryRebuildOverdue compares with time().
 func TestThresholdExpiry_ValidUntilGaugeFollowsTheCommit(t *testing.T) {
@@ -239,7 +239,7 @@ func TestThresholdExpiry_ValidUntilGaugeFollowsTheCommit(t *testing.T) {
 	}
 }
 
-// #4263: the expiry's merge is not starved by the watch tick. With a
+// The expiry's merge is not starved by the watch tick. With a
 // debounce window no shorter than the tick, re-triggering the debounced
 // reload on every tick would push its timer out for good; the tick leaves a
 // pending one alone, so the merge commits within one window.

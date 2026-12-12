@@ -1,6 +1,6 @@
 package main
 
-// #2153: one merge pass — a cold load, or one reload tick — reads and parses
+// One merge pass — a cold load, or one reload tick — reads and parses
 // each tenant file once (tenantFilesOnce) and merges every tenant it
 // declares from that one parse, not once per tenant. These pin that the sharing is invisible (each tenant's
 // per tenant. These pin that the sharing is invisible (each tenant's

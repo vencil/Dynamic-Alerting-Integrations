@@ -177,7 +177,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	}
 }
 
-// partitionOwnerDesc describes da_partition_owner (#4391, ADR-040).
+// partitionOwnerDesc describes da_partition_owner (ADR-040).
 //
 // One series per `_partition_owners` entry the exporter serves:
 //
@@ -614,7 +614,7 @@ func (c *Collector) collectUnsetThresholds(ch chan<- prometheus.Metric, unset []
 //
 // Deliberately a SEPARATE metric — the kind is NOT a label of
 // tenant_metadata_info: that is a load-bearing 1-series-per-tenant info
-// metric every rule-pack alert's metadata annotations query (#3483; it was
+// metric every rule-pack alert's metadata annotations query (it was
 // joined into alerts before), so widening its label set is forbidden.
 func (c *Collector) collectTenantExpectedExporter(ch chan<- prometheus.Metric, expected []config.ExpectedExporters) {
 	// One family, two label sets (the collector is unchecked, Describe sends

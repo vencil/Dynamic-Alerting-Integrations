@@ -437,7 +437,7 @@ func TestARelativeConfigDirStillTellsTheRootApart(t *testing.T) {
 	// passed, because `ValidateTenantKeys` then logs
 	// `WARN: unknown key "redis_evicted_keys" not in defaults` for the very
 	// same key. The control was matching the symptom of the bug it was meant
-	// to rule out. (#1569 blind review.)
+	// to rule out.
 	assertUndeliverableLineNames(t, logBuf.String(), "redis_evicted_keys")
 }
 
@@ -454,7 +454,6 @@ func TestARelativeConfigDirStillTellsTheRootApart(t *testing.T) {
 // version had only non-threshold keys plus one globally-declared threshold, so
 // the reachability gate could be deleted outright with this test staying green
 // — it never reached the branch whose ORDERING its own name claims to pin.
-// (#1569 blind review.)
 func TestNonThresholdSubtreeKeysStayOutOfTheCollectorPlane(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
@@ -481,7 +480,7 @@ func TestNonThresholdSubtreeKeysStayOutOfTheCollectorPlane(t *testing.T) {
 				t.Errorf("non-threshold key %q was added to the declared surface", key)
 			}
 		}
-		// #2065: the values-not-served WARN names such a key as
+		// The values-not-served WARN names such a key as
 		// value_rejected (its value is not threshold-shaped), so the check
 		// reads the undeliverable ERROR lines only.
 		for _, line := range strings.Split(logBuf.String(), "\n") {
@@ -560,21 +559,21 @@ func TestTheGaugeHelpStatesTheCurrentCause(t *testing.T) {
 // tenant keeps its subtree default across an ordinary edit, through the watch
 // path's reload.
 //
-// ⚠️ IT DOES NOT GUARD THE `anyNestedKey` REDIRECT (#1577 blind review). This
+// ⚠️ IT DOES NOT GUARD THE `anyNestedKey` REDIRECT. This
 // tree has `_defaults` carriers, so the watch path reloads it hierarchically
 // and never reaches incrementalLoadFrom; making `anyNestedKey` return false
 // leaves this test green. The redirect is pinned by
 // TestConfigIdentity_IncrementalNestedRedirect (config_identity_test.go),
 // whose carrier-less nested tree does go red under that mutation.
 //
-// ⛔ MEASURED when it was written (#1569, through the since-removed
+// ⛔ MEASURED when it was written (through the since-removed
 // `IncrementalLoad()`): making `anyNestedKey` return false — the obvious future
 // optimisation, since the redirect is what costs nested trees their
 // tenant-patch fast path — left the package green while a nested tenant
 // silently reverted to the ROOT threshold after an ordinary edit: 60 became
 // 80 while `/effective` still said 60. Presence with the wrong number, this
 // ticket's exact residual, reachable through the reload path rather than the
-// cold one. (#1569 blind review.)
+// cold one.
 func TestANestedTenantKeepsItsSubtreeDefaultAcrossAnIncrementalReload(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
@@ -836,7 +835,7 @@ func TestTheReportAttributesEachKeyToItsOwnTenant(t *testing.T) {
 // rewriting `finance/_defaults.yaml` from `redis_evicted_keys` to
 // `kafka_lag_seconds` printed ZERO lines on the second load while the gauge
 // correctly stayed at 1, leaving the operator's only line naming a key that no
-// longer existed and never naming the new one. (#1569 blind review.)
+// longer existed and never naming the new one.
 func TestAChangedUnreachableSetRePrintsTheReport(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")

@@ -70,7 +70,7 @@ func dropBuiltinRows(resolved []ResolvedThreshold, written ...string) []Resolved
 // holds it.
 func withBuiltinDefaults(want map[string]float64) map[string]float64 {
 	out := config.BuiltinDefaults()
-	// #4163: the off table, its value the one SeedBuiltinDefaults lays.
+	// The off table, its value the one SeedBuiltinDefaults lays.
 	off := map[string]float64{}
 	config.SeedBuiltinDefaults(off)
 	for _, k := range config.BuiltinOffKeys() {

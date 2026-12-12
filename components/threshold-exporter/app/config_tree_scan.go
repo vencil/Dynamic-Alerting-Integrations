@@ -6,7 +6,7 @@ package main
 //
 // The walker itself — the skip rules, the mtime fast-path that carries
 // tenant declarations, the flat and hierarchy products, the metric
-// contract — moved to pkg/config (#1941, #1911 ①(a)) so that
+// contract — moved to pkg/config (#1911 ①(a)) so that
 // pkg/config.ResolveEffective / ScopeEffective could consume the same walk,
 // which they do. Package main keeps its own names through the aliases and
 // the one-line adapter below.
@@ -37,7 +37,7 @@ type (
 // on a clean, conflict-free success). metrics may be nil (no metric
 // touched); logger nil falls back to log.Default().
 //
-// #2592: every walk that returns a scan also re-Sets
+// Every walk that returns a scan also re-Sets
 // da_config_unreadable_files from its TreeScan.Unreadable — here, at the one
 // entry every manager walk takes, so no load or reload path can skip it.
 //

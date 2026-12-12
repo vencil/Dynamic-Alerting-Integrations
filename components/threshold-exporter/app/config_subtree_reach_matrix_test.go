@@ -132,7 +132,7 @@ func TestEveryInheritedKeyShapeIsDeliveredOrNamed(t *testing.T) {
 		{"a critical tier over a declared-only base", "  postgres_locks_critical: 200\n", "postgres_locks_critical", verdictRefused,
 			"dimensions:\n  redis_evicted_keys: [db]\ndefaults:\n  mysql_connections: 80\noptional_overrides: [postgres_locks]\nstate_filters:\n  maintenance:\n    severity: warning\n",
 			"`optional_overrides:` declares the base without a value, and resolveCriticalRows needs the value (#3378)"},
-		// #3341: until then these were delivered (`_state_maintenance`,
+		// Until then these were delivered (`_state_maintenance`,
 		// `_severity_dedup`), inert (`_silent_mode`) or refused as
 		// unreachable; a subtree now hands none of them down.
 		{"a state filter the platform declares", "  _state_maintenance: disable\n", "_state_maintenance", verdictNotCarried, "",
@@ -218,7 +218,7 @@ func classifyInheritedKey(t *testing.T, root, line, key string) (reachVerdict, s
 	// underscore-stripped spelling too costs nothing here (a WARN naming
 	// `severity_dedup` is about that key either way) and removes a
 	// false SILENT verdict, which is the one verdict this file treats as a
-	// defect. (#1569 blind review.)
+	// defect.
 	warned := false
 	for _, ln := range strings.Split(logBuf.String(), "\n") {
 		if !strings.Contains(ln, "WARN") {

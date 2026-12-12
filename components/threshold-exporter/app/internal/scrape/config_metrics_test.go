@@ -64,7 +64,7 @@ func TestRegister_ConfigShapeGaugesAndAppendedBuckets(t *testing.T) {
 	}
 }
 
-// #2452: da_config_scan_failures_total is registered with the rest, as a
+// da_config_scan_failures_total is registered with the rest, as a
 // counter labelled by reason only (the label set is what bounds it).
 func TestRegister_ScanFailuresCounter(t *testing.T) {
 	reg := prometheus.NewRegistry()

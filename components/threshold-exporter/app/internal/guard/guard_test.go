@@ -218,7 +218,7 @@ func TestCheckRedundantOverrides_SkipsStructuredValues(t *testing.T) {
 	}
 }
 
-// #4331: a reserved key is judged by its value only where the registry
+// A reserved key is judged by its value only where the registry
 // names the exporter as its one reader, in every layer it can be inherited
 // from (config.RedundancyJudgedByValue).
 func TestCheckRedundantOverrides_ReservedKeysTheRegistryLetsBeJudged(t *testing.T) {
@@ -372,7 +372,7 @@ func TestCheckRedundantOverrides_NewDefaultsByTenant_TenantMissingFromBoth(t *te
 
 // --- run.go integration tests --------------------------------------
 
-// #2991: zero tenants is a valid input — the caller reads "vacuously safe"
+// Zero tenants is a valid input — the caller reads "vacuously safe"
 // off a report with no finding, so the empty input is a clean report.
 func TestCheckDefaultsImpact_EmptyConfigsIsACleanReport(t *testing.T) {
 	t.Parallel()
@@ -609,7 +609,7 @@ func TestGuardReportMarkdown_EscapesPipeAndNewline(t *testing.T) {
 	}
 }
 
-// #4330: a threshold key is reported on the counterfactual's word alone —
+// A threshold key is reported on the counterfactual's word alone —
 // RedundantThresholds — never on its value equalling the inherited one.
 func TestCheckRedundantOverrides_ThresholdKeyFollowsTheCounterfactual(t *testing.T) {
 	t.Parallel()

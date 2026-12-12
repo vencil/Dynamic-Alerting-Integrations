@@ -199,7 +199,7 @@ func reportResourceMetrics(b *testing.B) {
 // (linear vs super-linear) and inform the sharding decision empirically
 // — not via 10× extrapolation from a single 1000-tenant data point.
 
-// Note on the flat benchmarks vs these: since #1577 both families drive
+// Note on the flat benchmarks vs these: both families drive
 // diffAndReload (the flat ones through watchReload, or a tick for NoChange),
 // and buildDirConfig's tree has a root `_defaults.yaml`, so the flat
 // OneFileChanged benchmarks also take the hierarchical reload — the

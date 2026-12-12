@@ -12,7 +12,7 @@ import (
 )
 
 // ============================================================
-// da_tenant_metrics_over_limit survives every Gather (found in #2266)
+// da_tenant_metrics_over_limit survives every Gather
 // ============================================================
 //
 // Registry.Gather runs every registered Collector on its own goroutine.

@@ -129,7 +129,7 @@ func rootFix(keys []string) string {
 
 // subtreeTopLevelFix is defaults_toplevel_ignored's fix for a SUBTREE file.
 //
-// ⛔ A KEY SUBTREE DEFAULTS REFUSE IS NOT MOVED UNDER `defaults:` (#2388 r4).
+// ⛔ A KEY SUBTREE DEFAULTS REFUSE IS NOT MOVED UNDER `defaults:`.
 // Doing that — or leaving `defaults:` with no value — puts it in the subtree's
 // defaults, which subtree_default_reserved_key then reports: the advice traded
 // one finding for the other. Measured: `a/_defaults.yaml` with
@@ -150,7 +150,7 @@ func subtreeTopLevelFix(keys []string, declared map[string]bool) string {
 	if len(move) > 0 {
 		// ⛔ "Or leave `defaults:` with no value" merges the WHOLE document,
 		// refused keys included — the same trade as moving them. Offered only
-		// when no refused key is in the file (#2388 r5).
+		// when no refused key is in the file.
 		if len(refused) == 0 {
 			parts = append(parts, fmt.Sprintf("Move %s under `defaults:`, or leave `defaults:` with no value "+
 				"so the whole document is merged.", quoteKeys(move)))
@@ -192,7 +192,7 @@ func checkDefaultsWrapper(input CheckInput) []Finding {
 		}
 		if wrapped {
 			// Below the root, subtreeTopLevelFix keeps the generic "move them
-			// under `defaults:`" for the keys that may go there (#2388 r4).
+			// under `defaults:`" for the keys that may go there.
 			fix := rootFix(keys)
 			if !root {
 				fix = subtreeTopLevelFix(keys, input.DeclaredStateFilters)
@@ -246,7 +246,7 @@ func checkRootCriticalKeys(input CheckInput) []Finding {
 		block := config.ExtractDefaultsBlock(doc)
 		keys := make([]string, 0, len(block))
 		for k, v := range block {
-			// #2518: a null is no write — the exporter serves no series for
+			// A null is no write — the exporter serves no series for
 			// it, so there is no "threshold of its own" to describe.
 			if v == nil {
 				continue
@@ -353,7 +353,7 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 						"switch off.", r.Key)
 				}
 			}
-			// #4236: another spelling of the threshold written beside this
+			// Another spelling of the threshold written beside this
 			// line (not null). The root decode then keeps one of the two
 			// (config.RootSpellingKept: a spelling that writes nothing is
 			// dropped beside one that does, else the current spelling wins),
@@ -395,7 +395,7 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 			}
 			switch {
 			case armed:
-				// #3832: a default-armed key falls to the built-in value.
+				// A default-armed key falls to the built-in value.
 				out = append(out, Finding{
 					Severity: SeverityError,
 					Kind:     findingkind.FindingRootDefaultRefused,
@@ -406,7 +406,7 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 						"line to keep the platform's.%s", f.Name, r.Key, r.Text, why, formatBuiltin(v), canon, off),
 				})
 			case offKey:
-				// #4236: a key the platform ships no value for reads
+				// A key the platform ships no value for reads
 				// as off, as if the line were not there; it needs no listing
 				// to be settable.
 				out = append(out, Finding{
@@ -534,7 +534,7 @@ func checkRootDisableFamily(input CheckInput) []Finding {
 			if text, ok := v.(string); ok && config.IsDisabled(strings.ToLower(strings.TrimSpace(text))) {
 				continue // not a value: root_default_refused names it
 			}
-			// #4173: a root `<base>_critical` goes off with its base, as a
+			// A root `<base>_critical` goes off with its base, as a
 			// `<base>{…}` does.
 			base, _ := strings.CutSuffix(k, "_critical")
 			if i := strings.Index(k, "{"); i >= 0 {

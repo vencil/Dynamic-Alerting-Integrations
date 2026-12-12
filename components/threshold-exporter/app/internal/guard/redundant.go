@@ -172,7 +172,7 @@ func scalarsEqual(a, b any) bool {
 // subtree_default_reserved_key set, CheckInput.SubtreeReservedKeys — read off
 // the exporter's own chain, no YAML parsed here.
 //
-// ⛔ SUCH AN OVERRIDE IS NOT REDUNDANT (#2388 r5). The merged defaults show the
+// ⛔ SUCH AN OVERRIDE IS NOT REDUNDANT. The merged defaults show the
 // subtree's value, but the exporter does not apply it (#3341;
 // subtree_default_reserved_key): the tenant's own key is the one that takes
 // effect, and telling the tenant to delete it and "rely on inheritance"

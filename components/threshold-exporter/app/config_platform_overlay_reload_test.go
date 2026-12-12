@@ -1,6 +1,6 @@
 package main
 
-// #2019 — the exporter's merged_hash includes a root platform file's
+// The exporter's merged_hash includes a root platform file's
 // per-tenant block, and a reload that edits ONLY that block recomputes it.
 //
 // Measured before the fix: changing `_defaults.yaml`'s `tenants.tx` value

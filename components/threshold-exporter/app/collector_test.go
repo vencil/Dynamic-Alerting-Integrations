@@ -784,7 +784,7 @@ func TestCollector_TenantMetadataInfo_NoMetadata(t *testing.T) {
 
 func TestCollector_TenantExpectedExporter(t *testing.T) {
 	t.Parallel()
-	// #869, #4097: emit tenant_expected_exporter=1 ONLY for the entries a
+	// Emit tenant_expected_exporter=1 ONLY for the entries a
 	// tenant declares in `_expected_exporters`. t-a declares mariadb
 	// (emits); t-b declares two kinds, one of them nginx — a kind that is no
 	// database (one series each); t-c has `_metadata` but declares nothing
@@ -835,7 +835,7 @@ func TestCollector_TenantExpectedExporter(t *testing.T) {
 	}
 }
 
-// #4097: `_metadata.db_type` is removed with no alias — a tree that still
+// `_metadata.db_type` is removed with no alias — a tree that still
 // writes it gets no tenant_expected_exporter series from it.
 func TestCollector_RemovedMetadataDBTypeDeclaresNothing(t *testing.T) {
 	t.Parallel()
@@ -1007,7 +1007,7 @@ func min(a, b int) int {
 	return b
 }
 
-// #2003: a structured `_silent_mode: {target: all, reason: ...}` that has
+// A structured `_silent_mode: {target: all, reason: ...}` that has
 // expired expands to a warning and a critical entry sharing ONE reason. When the
 // event labels were {tenant,event,reason} those two series were identical, the
 // registry refused the Gather and /metrics answered 500 for every tenant. The

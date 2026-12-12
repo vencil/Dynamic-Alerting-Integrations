@@ -52,7 +52,7 @@ type flatScanState struct {
 	// parseFailed is the sorted scan keys (root-relative slash paths, the
 	// keys of `hashes`) of the files whose bytes in this commit's scan did
 	// not parse — those bytes are not in the config, and neither are
-	// the tenants the file declared (on every load path since #1980): the
+	// the tenants the file declared (on every load path): the
 	// walker's TreeFile.ParseFailed, plus the `_`-prefixed files the flat
 	// build rejected. It is served by GET /api/v1/config/identity next to
 	// lastHash.
@@ -317,7 +317,7 @@ type ConfigManager struct {
 	// the WatchLoop ticker + debounce timer deterministically with a
 	// clockwork.FakeClock instead of sleeping for real wall-clock elapses.
 	//
-	// #3368: it is also the instant every schedule resolve of this manager
+	// It is also the instant every schedule resolve of this manager
 	// reads (Now) — /metrics, /config and the values-not-served audit — so
 	// a test that sets a fake one pins `window:` / `expires:` for all three.
 	// Fixed at construction (WithClock); read through getClock.
@@ -391,7 +391,7 @@ func WithDecodeFrom(src string) ConfigOption {
 }
 
 // WithFreeOSMemAfterReload makes the reload pipeline call
-// runtime/debug.FreeOSMemory() after each reload (#459; default off).
+// runtime/debug.FreeOSMemory() after each reload (default off).
 func WithFreeOSMemAfterReload(enabled bool) ConfigOption {
 	return func(m *ConfigManager) { m.freeOSMemAfterReload = enabled }
 }
@@ -540,7 +540,7 @@ var commitObservers []commitObserver
 
 func init() {
 	commitObservers = []commitObserver{
-		// #4263: the tree answers differently from its next `expires:` on —
+		// The tree answers differently from its next `expires:` on —
 		// merged again then (armExpiryReload); the instant is exported, so a
 		// merge that does not commit is told (ConfigExpiryRebuildOverdue).
 		func(m *ConfigManager, c *commit) {
@@ -551,30 +551,30 @@ func init() {
 			logConfigStats(m.getLogger(), c.config, c.logHeader)
 			warnInvalidTenantIDs(m.getLogger(), c.config)
 		},
-		// #2859: the entries that still write `_metadata` as a string.
+		// The entries that still write `_metadata` as a string.
 		func(m *ConfigManager, c *commit) {
 			publishMetadataStringForm(m.getMetrics(), m.getLogger(), metadataStringFormOf(c.config, c.flat))
 		},
-		// #3269: the reserved keys written with a schedule, whose `default`
+		// The reserved keys written with a schedule, whose `default`
 		// alone is read.
 		func(m *ConfigManager, c *commit) {
 			defaultOnly, notApplied := scheduledReservedOf(c.config, c.flat, m.path, c.parsedDefaults)
 			warnScheduledReserved(m.getLogger(), defaultOnly, notApplied)
 		},
-		// #2914: routing-layer keys in a threshold profile, which the expansion
+		// Routing-layer keys in a threshold profile, which the expansion
 		// ignores.
 		func(m *ConfigManager, c *commit) {
 			publishProfileRoutingKeys(m.getMetrics(), m.getLogger(), profileRoutingKeysOf(c.config, c.flat, m.path))
 		},
-		// #3831: what this config does with each built-in key, by the one
+		// What this config does with each built-in key, by the one
 		// derivation `da-guard effective` reports too (config.BuiltinStatesOf).
 		func(m *ConfigManager, c *commit) {
 			m.getMetrics().SetBuiltinDefaultStates(config.BuiltinStatesOf(c.config, c.builtin.seeded, c.builtin.withheld))
 		},
-		// #2153: the size maxima of what was just committed. Directory mode
+		// The size maxima of what was just committed. Directory mode
 		// measures the per-file partials; single-file mode its one file as
 		// written, before ApplyProfiles folds profile keys into the tenant maps.
-		// #2592: and the `_defaults` files this commit could not parse — state,
+		// And the `_defaults` files this commit could not parse — state,
 		// not an event, so a broken root `_defaults.yaml` stays visible for as
 		// long as its block is missing. The UNREADABLE ones are set per walk
 		// instead (scanDirTreeAt → SetUnreadableFiles): a dropped file is not a
@@ -587,14 +587,14 @@ func init() {
 				m.getMetrics().SetConfigShape(*c.shape)
 			}
 		},
-		// #1976: tenants inheriting a subtree-only key the collector cannot
+		// Tenants inheriting a subtree-only key the collector cannot
 		// emit, judged against the hierarchy installed with this config.
 		// Observability only: it never fails the commit — see
 		// config_subtree_undeliverable.go for why not.
 		func(m *ConfigManager, c *commit) {
 			m.auditSubtreeUndeliverable(c.tenantSources, c.unreachableInherited, c.logHeader)
 		},
-		// #2065: the values this config holds that /metrics does not serve as
+		// The values this config holds that /metrics does not serve as
 		// written, as da_config_values_not_served{reason} and one WARN per
 		// change. Never on the scrape path.
 		func(m *ConfigManager, c *commit) {
@@ -689,7 +689,7 @@ func (m *ConfigManager) hierarchySnapshot() hierarchyState {
 // runs the same ApplyProfiles + issue-#127 duplicate-tenant reject +
 // commitConfig sequence (mergePartialConfigs initialises every map).
 //
-// #4414: every call re-Sets da_config_last_reload_successful — 1 when it
+// Every call re-Sets da_config_last_reload_successful — 1 when it
 // commits, 0 when it fails (the last good config keeps serving).
 func (m *ConfigManager) Load() (err error) {
 	defer func() { m.getMetrics().SetLastReloadSuccessful(err == nil) }()
@@ -717,16 +717,16 @@ func (m *ConfigManager) loadSingleFile() error {
 	if cfg.Profiles == nil {
 		cfg.Profiles = make(map[string]map[string]ScheduledValue)
 	}
-	// #2153: measured before ApplyProfiles — see commitConfig.
+	// Measured before ApplyProfiles — see commitConfig.
 	shape := configShapeOf(&cfg)
 
-	// #3832: the single file is the root carrier, read and parsed (an
+	// The single file is the root carrier, read and parsed (an
 	// error returned above), so the built-in layer goes under its values —
 	// after the shape, which is the file's as written.
 	// The built-in layer and the profiles, with the file's
-	// `expires:` decided at this instant (#4263, config.SingleFileAt).
+	// `expires:` decided at this instant (config.SingleFileAt).
 	cfg, seeded := config.SingleFileAt(cfg, m.Now(), m.getLogger().Printf)
-	// #3556: directory mode logs this in applyBoundaryRules; the single file
+	// Directory mode logs this in applyBoundaryRules; the single file
 	// applies no boundary rules, so it is logged here.
 	config.WarnRefusedDimensionBases(m.path, cfg.Dimensions, m.getLogger())
 
@@ -738,7 +738,7 @@ func (m *ConfigManager) loadSingleFile() error {
 }
 
 // anyNestedKey reports whether any scan key names a file below the conf.d
-// root. Keys are root-relative slash paths since #1521, so a separator IS the
+// root. Keys are root-relative slash paths, so a separator IS the
 // test — no path parsing required.
 func anyNestedKey(groups ...[]string) bool {
 	for _, g := range groups {
@@ -822,7 +822,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// before this check would charge every quiet tick for maps it then throws
 	// away.
 	compositeHash := scan.Composite
-	// #4263: an unchanged tree is merged again once the committed config
+	// An unchanged tree is merged again once the committed config
 	// has reached its next `expires:` (it answered for an earlier instant).
 	if compositeHash == prevHash && !m.expiredCommit() {
 		return nil
@@ -840,7 +840,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// needed: the then-public `IncrementalLoad()` entry into this function
 	// returned nil and `GetConfig().Tenants` went
 	// from 1 to 0. Every tenant's thresholds vanish, every alert stops firing,
-	// and nothing says so. (#1569 blind review.)
+	// and nothing says so.
 	//
 	// Returning an error keeps the PREVIOUS config live, which is the
 	// fail-safe direction: a stale threshold still protects, an absent one
@@ -907,7 +907,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// so does adding a `Printf` anywhere nearby. That is why nine rounds of
 	// tests never saw it: it is invisible to exactly the builds a person
 	// reaches for when investigating. Found by a randomised fast-path-vs-full-
-	// load differential (9 of 300 seeds), not by reading. (#1569 blind review.)
+	// load differential (9 of 300 seeds), not by reading.
 	reparse := append(append([]string{}, changed...), added...)
 	sort.Strings(reparse)
 	// The files this round re-judged and rejected (see incrementalParseFailed).
@@ -921,7 +921,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 			delete(newConfigs, name)
 			continue
 		}
-		// The walker's decode of this file, when it parsed one (#1957; see
+		// The walker's decode of this file, when it parsed one (see
 		// commitFlatFrom). A changed or added tenant file always has one
 		// unless its parse failed: its hash moved against the prior, so the
 		// walker could not carry it.
@@ -969,7 +969,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 		// on the counter and produced no ERROR — a severity downgrade the
 		// recursion introduced). The probe below separates the two: a syntax
 		// error is still counted and still loud; content this plane simply
-		// does not want is skipped in silence. (#1569 blind review.)
+		// does not want is skipped in silence.
 		if config.IsNestedPlatformFile(name) {
 			if probe, ok := config.ReportUnparseableNestedPlatformFile(fullPath, data, scanObserverFor(m.getMetrics()), m.getLogger()); ok {
 				config.ReportNestedPlatformTenants(fullPath, probe, m.getLogger())
@@ -1131,12 +1131,12 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	m.mu.RLock()
 	prev, prevBuiltin := m.config, m.builtin
 	m.mu.RUnlock()
-	// #3832: this tree has no root carrier, so its merged Defaults are the
+	// This tree has no root carrier, so its merged Defaults are the
 	// built-in layer exactly, or nothing while a root carrier the walk
 	// cannot read withholds it (TreeScan.RootBuiltinWithheld). The patch
 	// copies prev's Defaults, so it is taken only while that state holds.
 	withhold := scan.RootBuiltinWithheld()
-	// #4263: a patch keeps prev's merge, which decided `expires:` for
+	// A patch keeps prev's merge, which decided `expires:` for
 	// another instant — a tree holding a time-boxed value is merged whole.
 	patchBranch := isTenantOnlyChange(changed, added, removed) && prev != nil &&
 		(len(prev.Defaults) == 0) == withhold && !config.HoldsTimedValue(newConfigs)
@@ -1153,7 +1153,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 		builtin = prevBuiltin
 	} else {
 		// Full rebuild: _defaults or _profiles changed, must re-merge everything
-		// #4263: the tree's `expires:` decided at this instant, as
+		// The tree's `expires:` decided at this instant, as
 		// BuildFlatConfig decides them.
 		merged, builtin.seeded = config.MergeFlatAt(newConfigs, exists, withhold, m.Now())
 	}
@@ -1172,7 +1172,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	merged.ApplyProfiles()
 	hierarchy := refreshTenantSources()
 
-	// #2031: a tenant or platform file writing a threshold under two
+	// A tenant or platform file writing a threshold under two
 	// spellings is counted here too (spelling_duplicate). This tree has no
 	// `_defaults` file, so no value_rejected; the build is the merge above
 	// and the partials it was merged from.
@@ -1290,7 +1290,7 @@ func isTenantOnlyChange(changed, added, removed []string) bool {
 // full load on a warm manager still takes the mtime fast-path and reuses
 // its parsed partials; on a cold manager every file is read and cached.
 func (m *ConfigManager) fullDirLoad() error {
-	// #4266: the cold path takes no reloadMu (production runs it once,
+	// The cold path takes no reloadMu (production runs it once,
 	// before WatchLoop), so the decode needs none here either.
 	if err := m.prepareScanRoot(); err != nil {
 		return err
@@ -1381,7 +1381,7 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan, next *hierarchyState) err
 				"(conf.d subdirectories declare defaults; without this the series "+
 				"would carry the root value while /effective reports the subtree's)", n)
 	}
-	// #3379: a subtree `disable` of a key with no root value to serve — no
+	// A subtree `disable` of a key with no root value to serve — no
 	// output changes, so a WARN (maybe a typo), not the audit's ERROR; once
 	// per change of the set, like the ERROR.
 	m.auditSubtreeDisabledUndeclared(built.DisabledUndeclared)
@@ -1389,7 +1389,7 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan, next *hierarchyState) err
 	// window that yields tenantSources.
 	next.unreachableInherited = unreachable
 
-	// #2065: before ReleaseData, so the files this scan read are not read
+	// Before ReleaseData, so the files this scan read are not read
 	// again; it resolves only the tenants under a refused value.
 	rejectedShown := m.rejectedShown.Shown(scan, &built)
 	scan.ReleaseData()
@@ -1441,7 +1441,7 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan, next *hierarchyState) err
 // bytes (the cold load and the reload both hash with config.ComputeMergedHash),
 // pinned by TestColdLoadMergedHashesMatchRecompute.
 // ⚠️ What remains: each tenant file is still YAML-decoded twice — once by
-// the walker into a typed ThresholdConfig (#1957; TreeScan.Partials) and
+// the walker into a typed ThresholdConfig (TreeScan.Partials) and
 // once here into the untyped document the hash is taken over. Hashing the
 // typed decode would change what is hashed (describe_tenant.py parity), so
 // that second decode stays.
@@ -1459,17 +1459,17 @@ func (m *ConfigManager) coldHierarchyWith(scan *treeScan, in *coldMergeInputs, n
 		return
 	}
 
-	// #2019: the root platform files' per-tenant blocks are merge input,
+	// The root platform files' per-tenant blocks are merge input,
 	// decoded once from this scan's bytes for every tenant they name.
 	platform := config.LoadRootPlatformTenants(scan, nil, func(f *config.TreeFile) ([]byte, error) {
 		return in.bytesOf(f.AbsPath)
 	})
-	// #2117: and so are their `profiles:` blocks, decoded once likewise.
+	// And so are their `profiles:` blocks, decoded once likewise.
 	profiles := config.LoadRootPlatformProfiles(scan, func(f *config.TreeFile) ([]byte, error) {
 		return in.bytesOf(f.AbsPath)
 	})
 
-	// #3832: the built-in layer is withheld from merged_hash when the root
+	// The built-in layer is withheld from merged_hash when the root
 	// carrier cannot be read, as /metrics then serves no default row.
 	withholdBuiltin := scan.RootBuiltinWithheld()
 
@@ -1539,12 +1539,12 @@ type coldMergeInputs struct {
 	data     map[string][]byte // AbsPath → TreeFile.Data (files this scan read)
 	defaults defaultsOnce
 	// tenants is the tenant file read and parsed last, shared by every
-	// tenant the file declares (#2153; see tenantFilesOnce). Its zero value
+	// tenant the file declares (see tenantFilesOnce). Its zero value
 	// is ready, so a literal coldMergeInputs without it works; its onParse
 	// is the tenant-file half of the seams below.
 	tenants tenantFilesOnce
 
-	// Test seams, nil in production (#1978 review): called once per disk
+	// Test seams, nil in production: called once per disk
 	// read bytesOf falls back to and once per defaults parse. They live on
 	// THIS value, which one coldHierarchyWith call owns, so a
 	// parallel test observes only its own load (no process-global state).
@@ -1676,7 +1676,7 @@ func logConfigStats(logger *log.Logger, cfg *ThresholdConfig, prefix string) {
 		}
 	}
 
-	// #4163: the built-in layer's off value is no default a reader can use.
+	// The built-in layer's off value is no default a reader can use.
 	defaultsCount := 0
 	for _, v := range cfg.Defaults {
 		if !config.BuiltinOffDefault(v) {
@@ -1789,12 +1789,12 @@ func (m *ConfigManager) tickDir() {
 	changed, reason, err := m.detectChange()
 	if err != nil {
 		m.getLogger().Printf("WARN: cannot check config %s: %v", m.path, err)
-		// #2452: this tick applies nothing, and the tree stays frozen at
+		// This tick applies nothing, and the tree stays frozen at
 		// the last good config for as long as the scan keeps failing
 		// (/ready stays 200 by decision). The counter is the only
 		// alertable trace; reload_trigger_total must NOT move here.
 		m.getMetrics().IncScanFailure(err)
-		// #4414: no config can be loaded from the tree as it stands.
+		// No config can be loaded from the tree as it stands.
 		m.getMetrics().SetLastReloadSuccessful(false)
 		return
 	}
@@ -1806,7 +1806,7 @@ func (m *ConfigManager) tickDir() {
 		m.triggerDebouncedReload(reason)
 		return
 	}
-	// #4263: nothing moved on disk, but the committed config may have
+	// Nothing moved on disk, but the committed config may have
 	// reached its next `expires:` (armExpiryReload's safety net).
 	// A reload already pending is left alone: re-triggering it on every
 	// tick would push its timer out for good when the debounce window
@@ -1815,10 +1815,10 @@ func (m *ConfigManager) tickDir() {
 		m.triggerDebouncedReload(reasonThresholdExpiry)
 		return
 	}
-	// #4414: the tree is the committed one again (a failed reload's
+	// The tree is the committed one again (a failed reload's
 	// change was reverted, say), so the committed config answers for it.
 	m.getMetrics().SetLastReloadSuccessful(true)
-	// #2100: nothing moved, so no reload will run — but a tenant whose
+	// Nothing moved, so no reload will run — but a tenant whose
 	// merged_hash a previous reload could not read is still stale.
 	m.retryFailedMergedHashes()
 }
@@ -1829,7 +1829,7 @@ func (m *ConfigManager) tickSingleFile() {
 	_, hash, err := loadFile(m.path)
 	if err != nil {
 		m.getLogger().Printf("WARN: cannot check config %s: %v", m.path, err)
-		// #4414: the file cannot be read or parsed: no config can be
+		// The file cannot be read or parsed: no config can be
 		// loaded from it, and the last good one keeps serving.
 		m.getMetrics().SetLastReloadSuccessful(false)
 		return
@@ -1839,12 +1839,12 @@ func (m *ConfigManager) tickSingleFile() {
 	changed := hash != m.lastHash
 	m.mu.RUnlock()
 
-	// #4263: an unchanged file is loaded again once the committed config no
+	// An unchanged file is loaded again once the committed config no
 	// longer answers for the clock (its next `expires:`, or the clock set
 	// back before the last one) — unless the expiry reload is already
 	// pending, which this tick would only push back.
 	if !changed {
-		// #4414: the file is the committed one (a broken edit reverted).
+		// The file is the committed one (a broken edit reverted).
 		// An expiry reload below re-Sets it again.
 		m.getMetrics().SetLastReloadSuccessful(true)
 	}
@@ -1852,7 +1852,7 @@ func (m *ConfigManager) tickSingleFile() {
 		m.getLogger().Printf("Config changed, reloading...")
 		// The expiry timer reloads this file too (triggerDebouncedReload,
 		// under reloadMu): this reload takes reloadMu as well, so an older
-		// read can never commit over a newer one (#4333 review).
+		// read can never commit over a newer one.
 		m.reloadMu.Lock()
 		err := m.Load()
 		m.reloadMu.Unlock()
@@ -1896,7 +1896,7 @@ func (m *ConfigManager) tickSingleFile() {
 // Caller responsibilities: log the (warning-level) error, and on
 // changed=true call triggerDebouncedReload(reason).
 func (m *ConfigManager) detectChange() (bool, string, error) {
-	// #4266: in decode mode the tick holds reloadMu from the decode of the
+	// In decode mode the tick holds reloadMu from the decode of the
 	// ConfigMap mount to the end of its walk: the decode is the one write to
 	// the tree a reload reads, and the walk then sees exactly the generation
 	// it decoded (a reload cannot decode a newer one under it). A kubelet

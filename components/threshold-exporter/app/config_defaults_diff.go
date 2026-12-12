@@ -332,7 +332,7 @@ func classifyDefaultsNoOpEffect(
 	profiles *config.PlatformProfiles,
 ) (scrape.BlastEffect, error) {
 	var allChanged []string
-	// #1964: a file that joined the chain contributes its whole content
+	// A file that joined the chain contributes its whole content
 	// (diffed against an empty map below), not its diff against whatever
 	// the same path held before it was selected — skip it here.
 	joined := make(map[string]bool, len(added))
@@ -353,7 +353,7 @@ func classifyDefaultsNoOpEffect(
 		}
 		allChanged = append(allChanged, changedDefaultsKeys(prev, next)...)
 	}
-	// #1964: chain-membership changes. A removal and an addition in the
+	// Chain-membership changes. A removal and an addition in the
 	// same directory are a carrier switch (a co-located `.yaml`/`.yml`
 	// pair; the chain holds at most one carrier per directory, so the
 	// pairing is one-to-one) and are diffed against each other — an
@@ -397,11 +397,11 @@ func classifyDefaultsNoOpEffect(
 	if err != nil {
 		return "", fmt.Errorf("tenant source: %w", err)
 	}
-	// #2019: a chain change is shadowed by whatever the tenant's own layer
+	// A chain change is shadowed by whatever the tenant's own layer
 	// sets over the chain — its file AND its root platform entries
 	// (`overlay`, merged exactly as the merge does). A platform change
 	// (overlayKeys) can only be shadowed by the tenant FILE, below.
-	// #2117: …and the keys the profile that layer elects fills in — they
+	// …and the keys the profile that layer elects fills in — they
 	// sit above the chain too, so a chain change to one of them does not
 	// reach /metrics either. The profile does NOT shadow a profile change
 	// (profileKeys, below: only the layer itself does) nor a platform

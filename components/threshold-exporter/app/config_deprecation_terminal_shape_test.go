@@ -200,7 +200,7 @@ func TestDeprecatedMetricTerminalShape_CarrierStillParses(t *testing.T) {
 // TestDeprecatedMetricTerminalShape_WholeTreeReload measures the same two
 // shapes where an operator would notice: the series the exporter resolves for
 // a whole conf.d. Deleting the key costs exactly the deprecated metric's rows;
-// since #3250 so does the `disable` sentinel (before, it cost the entire tree
+// so does the `disable` sentinel (before, it cost the entire tree
 // that carrier fed, state filters included).
 func TestDeprecatedMetricTerminalShape_WholeTreeReload(t *testing.T) {
 	arms := []struct {
@@ -316,7 +316,7 @@ func assertCarrierVerdict(t *testing.T, name string, doc []byte, want string, ke
 		}
 		got, present := cfg.Defaults[*key]
 		if want == "absent" {
-			// #2518: a null is no write — not a 0 threshold.
+			// A null is no write — not a 0 threshold.
 			if present {
 				t.Fatalf("%s: defaults[%q] = %v, want the key absent", name, *key, got)
 			}

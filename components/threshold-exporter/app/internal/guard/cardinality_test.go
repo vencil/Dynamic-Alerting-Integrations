@@ -35,7 +35,7 @@ func one(n int, limit int) CheckInput {
 	return in
 }
 
-// #3380: the count is the resolver's, never the effective config's keys —
+// The count is the resolver's, never the effective config's keys —
 // a tenant whose merge carries many keys the exporter does not serve (a
 // subtree default the root does not declare) is judged on its rows.
 func TestCheckCardinality_CountsPredictedRowsNotEffectiveKeys(t *testing.T) {
@@ -314,7 +314,7 @@ func TestPercentOf_ZeroLimitIsSafe(t *testing.T) {
 	}
 }
 
-// #3380: the limit is a budget; whether the exporter truncates is its own
+// The limit is a budget; whether the exporter truncates is its own
 // cap's call (ExporterRowCap), and the finding says which.
 func TestCheckCardinality_SaysWhetherTheExporterTruncates(t *testing.T) {
 	for _, tc := range []struct {

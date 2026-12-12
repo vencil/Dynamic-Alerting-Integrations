@@ -298,7 +298,7 @@ func TestInheritanceGraph_DefaultsToTenantsOrder(t *testing.T) {
 //   - **dir-level symlinks** are NOT recursed into (WalkDir sees them as
 //     non-dir leaves via Lstat). A non-config-named one like `sl-dir`
 //     never reaches os.ReadFile: it is dropped at the name filter, with a
-//     WARN since #1972 (`.`-prefixed ones such as `..data` stay silent).
+//     WARN (`.`-prefixed ones such as `..data` stay silent).
 //
 // ⚠️ THIS FIXTURE IS NOT WHAT KUBELET BUILDS FOR A NESTED KEY. `team-a/`
 // here is a REAL directory holding a file-symlink. kubelet's AtomicWriter

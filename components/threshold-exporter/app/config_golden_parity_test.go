@@ -3,8 +3,8 @@ package main
 // Golden parity test — the TRUMP CARD for ADR-017 conformance.
 //
 // This test reads tests/golden/golden.json (captured with Python
-// describe_tenant.py, whose merged_hash is read from `da-guard effective`
-// since #1549; tests/golden/test_merge_parity.py checks describe_tenant's own
+// describe_tenant.py, whose merged_hash is read from `da-guard effective`;
+// tests/golden/test_merge_parity.py checks describe_tenant's own
 // canonical hash against the same value) and runs the Go config.ComputeMergedHash +
 // config.ComputeSourceHash against the same fixtures. Byte-for-byte hash equality is required;
 // any divergence is a §8.11.2 semantic trap and a ship blocker.
@@ -37,7 +37,7 @@ package main
 //                       JSON move merged_hash
 //   reserved-nested-null — null on non-reserved sub-keys of an inherited
 //                       reserved key (`_x.*`): an inherited value is retained
-//                       and an uninherited null dropped (#1550; was
+//                       and an uninherited null dropped (was
 //                       `_routing` until #2417)
 //   reserved-null-delete — a `_` key inherited from L0 and nulled in the
 //                       tenant file is deleted; a sibling `_` key survives.
@@ -214,7 +214,7 @@ func TestGoldenParity_MergedHash(t *testing.T) {
 				defaultsBytes = append(defaultsBytes, b)
 			}
 
-			// #3832: the built-in layer is withheld where the exporter
+			// The built-in layer is withheld where the exporter
 			// drops the fixture's root carrier, as the golden records.
 			got, err := config.ComputeMergedHash(config.ParseTenantDoc(tenantBytes), g.TenantID, parsedChain(defaultsBytes), config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)})
 			if err != nil {

@@ -461,7 +461,7 @@ func BenchmarkIncrementalLoad_1000_NoChange_MtimeGuard(b *testing.B) {
 }
 
 // BenchmarkIncrementalLoad_1000_OneFileChanged: Reread mode, see the note
-// above ..._NoChange. The hierarchical reload since #1577 — see
+// above ..._NoChange. The hierarchical reload — see
 // BenchmarkIncrementalLoad_100_OneFileChanged. The per-iteration os.WriteFile gives tenant-0500.yaml a
 // current mtime, not the pinned future one; that file is inside the guard
 // either way, and the other 999 stay pinned. The pre-loop probe checks both

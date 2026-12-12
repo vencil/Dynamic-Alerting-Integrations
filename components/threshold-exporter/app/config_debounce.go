@@ -399,7 +399,7 @@ func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 // prior, judged by scanVerdict. A failed scan is logged and counted here;
 // the caller applies nothing.
 func (m *ConfigManager) reloadScan(prior reloadPriorState) (*treeScan, error) {
-	// #4266: the caller holds reloadMu, so the tree this reload walks and
+	// The caller holds reloadMu, so the tree this reload walks and
 	// later re-reads is the generation decoded here.
 	var scan *treeScan
 	scanErr := m.prepareScanRoot()
@@ -410,7 +410,7 @@ func (m *ConfigManager) reloadScan(prior reloadPriorState) (*treeScan, error) {
 		scanErr = scanVerdict(scan, m.path) // duplicate tenant, unlistable root, empty tree
 	}
 	if scanErr != nil {
-		// #2587: the wording names no mode. This scan runs before the plane
+		// The wording names no mode. This scan runs before the plane
 		// is chosen (the choice needs its result), so it fails the same way
 		// in both, and naming either one would send a flat-mode operator
 		// looking for a `_defaults.yaml` that is not there.
@@ -444,7 +444,7 @@ func (m *ConfigManager) reloadFlat(scan *treeScan) error {
 func hierarchyScanOf(scan *treeScan, prior reloadPriorState) reloadScanState {
 	platform := config.LoadRootPlatformTenants(scan, prior.platform, readTreeFile)
 	platformMoved := platformFilesMoved(prior.platform, platform)
-	// #2117: the profiles come from the same files. Unmoved files ⇒ the
+	// The profiles come from the same files. Unmoved files ⇒ the
 	// prior set as is (no decode on the common tick); moved ⇒ decoded
 	// again and compared, per profile name.
 	// No prior set (hierarchical mode not yet committed) ⇒ nothing to
@@ -559,7 +559,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			scopePaths = append(scopePaths, addedPaths...)
 		}
 	}
-	// #2019: the root platform files' entries for this tenant are merge
+	// The root platform files' entries for this tenant are merge
 	// input too, outside the chain. Compared only on a tick where some
 	// root platform file moved, and then per tenant — an edit to another
 	// tenant's entry does not touch this one.
@@ -569,7 +569,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 		overlayPaths, overlayKeys = platformOverlayDelta(prior.platform, scan.platform, tid)
 		scopePaths = append(scopePaths, overlayPaths...)
 	}
-	// #2117: so are the root platform files' `profiles:` — for a tenant
+	// So are the root platform files' `profiles:` — for a tenant
 	// whose `_profile` names a profile this tick changed. Asked only on a
 	// tick where some profile's content moved; a changed tenant file is
 	// recomputed (and attributed to its source) anyway.
@@ -595,7 +595,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 	overlay := config.PlatformOverlayFor(scan.platform, tid)
 	mh, mergeErr := m.recomputeMergedHashWith(tid, srcPath, defaultsChain, config.TenantLayers{Overlay: overlay, Profiles: scan.profiles, WithholdBuiltin: scan.withholdBuiltin}, tenantFiles)
 	if mergeErr != nil {
-		// #2100: a failed READ is not a fact about the inputs this tick
+		// A failed READ is not a fact about the inputs this tick
 		// commits (their hashes come from the scan), so the tenant is
 		// marked for retry: by tickOnce's retryFailedMergedHashes on a
 		// tick that finds no change, or here on one that reloads. A parse/merge
@@ -654,7 +654,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			// didn't — "quiet defaults edit". It splits into shadowed (tenant override blocked the change)
 			// vs cosmetic (comment/reorder/whitespace).
 			//
-			// #1964: a chain-membership change whose merged_hash did not
+			// A chain-membership change whose merged_hash did not
 			// move lands here too. The classifier counts a file that left
 			// the chain as withdrawing every key it set and a file that
 			// joined as applying every key it sets — except a same-directory
@@ -727,7 +727,7 @@ func (m *ConfigManager) classifyAndCount(prior reloadPriorState, scan reloadScan
 	// reloadEmissionKey); each tenant increments exactly one bucket.
 	buckets := make(map[reloadEmissionKey]int)
 
-	// #2153: one read + parse per tenant file for this tick's merges, not
+	// One read + parse per tenant file for this tick's merges, not
 	// one per tenant it declares — tenants visited file by file. This tick
 	// only: the next tick starts empty, so no parse outlives its bytes.
 	tenantFiles := &tenantFilesOnce{onParse: m.onReloadTenantParse, read: m.reloadMergeRead}
@@ -849,7 +849,7 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 // concept: reloadSingleFile). Never hold m.mu across
 // recomputeMergedHashWith — long holds stall /metrics scrapes.
 func (m *ConfigManager) diffAndReload() (reloaded, noOp int, err error) {
-	// #4414: a reload that returns without error leaves a committed config
+	// A reload that returns without error leaves a committed config
 	// that answers for the tree (committed now, or nothing to commit).
 	defer func() { m.getMetrics().SetLastReloadSuccessful(err == nil) }()
 	return m.src().reload(m)

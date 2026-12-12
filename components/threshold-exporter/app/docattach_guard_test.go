@@ -1,6 +1,6 @@
 package main
 
-// go/ast tripwire for doc-comment ATTACHMENT (#1736, the unexported half).
+// go/ast tripwire for doc-comment ATTACHMENT (the unexported half).
 //
 // The defect: Go ends a doc comment at a blank line, so a paragraph that is
 // not separated from the next one gets merged and attaches to the FOLLOWING
@@ -21,7 +21,7 @@ package main
 //
 // SCOPE is components/** on purpose, not the whole repo. It was drawn that way
 // when this leg was path-gated, so that what the test READS stayed inside
-// what TRIGGERED it. The leg runs on every PR since #3756, so that reason is
+// what TRIGGERED it. The leg runs on every PR, so that reason is
 // gone; widening the scan to the repo's other Go modules is now only a
 // question of what the walk costs and what it would newly report.
 //

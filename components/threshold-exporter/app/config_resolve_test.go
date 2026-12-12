@@ -39,7 +39,7 @@ func TestResolve_ThreeState(t *testing.T) {
 		return resolved[i].Metric < resolved[j].Metric
 	})
 
-	// #1231: while the alias transition window is open, every resolved
+	// While the alias transition window is open, every resolved
 	// mysql_threads_running row ships with a legacy metric="cpu" twin at the
 	// same value (regardless of which spelling the config used), so
 	// downstream rules keyed on either name see identical data.
@@ -130,7 +130,7 @@ func TestResolve_TenantWithNoOverrides(t *testing.T) {
 		},
 	}
 
-	// #1231: mysql_threads_running dual-emits a legacy metric="cpu" twin
+	// mysql_threads_running dual-emits a legacy metric="cpu" twin
 	// during the alias transition window, so 2 defaults yield 3 rows.
 	resolved := cfg.ResolveAt(fixedNow)
 	if len(resolved) != 3 {

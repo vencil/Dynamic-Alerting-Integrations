@@ -83,7 +83,7 @@ func treeScanPriorFromFlat(oldHashes map[string]string, oldMtimes map[string]fil
 
 // treeScanAbsMtimes is the hierarchy plane's stat projection (keys are Clean
 // absolute paths). A free function, not a method: treeScan is an alias of
-// config.TreeScan since #1941, and this projection is test-only.
+// config.TreeScan, and this projection is test-only.
 func treeScanAbsMtimes(s *treeScan) map[string]fileStat {
 	out := make(map[string]fileStat, len(s.Files))
 	for _, f := range s.Files {

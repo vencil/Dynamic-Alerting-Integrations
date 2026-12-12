@@ -93,7 +93,7 @@ func TestResolve_ProfileFallbackToDefaults(t *testing.T) {
 	}
 	cfg.ApplyProfiles()
 	result := cfg.ResolveAt(fixedNow)
-	// #1231: mysql_threads_running dual-emits a legacy metric="cpu" twin
+	// mysql_threads_running dual-emits a legacy metric="cpu" twin
 	// during the alias transition window → 3 rows.
 	if len(result) != 3 {
 		t.Fatalf("expected 3 resolved thresholds, got %d", len(result))
@@ -180,7 +180,7 @@ func TestResolve_ProfileWithSilentMode(t *testing.T) {
 	}
 }
 
-// #2914: a threshold profile's `_routing` and `_severity_dedup` are not
+// A threshold profile's `_routing` and `_severity_dedup` are not
 // filled in — the route generator never reads them from a profile, so
 // applying them made the exporter's answer differ from the routes and
 // inhibit rules Alertmanager gets. Its `_metadata` and thresholds still are.
@@ -414,7 +414,7 @@ tenants:
 
 	// db-a: connections=95 (tenant override), threads_running=75 (profile)
 	// db-b: connections=85 (profile), threads_running=75 (profile)
-	// #1231: each tenant's mysql_threads_running profile value dual-emits a
+	// Each tenant's mysql_threads_running profile value dual-emits a
 	// legacy metric="cpu" twin → 4 + 2 = 6 rows.
 	if len(result) != 6 {
 		t.Fatalf("expected 6 resolved thresholds, got %d", len(result))

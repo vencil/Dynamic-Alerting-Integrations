@@ -2,7 +2,7 @@ package main
 
 // Single-file loader. The flat plane's parse helpers, the multi-file merge
 // and the build of the collector's ThresholdConfig live in
-// pkg/config/flat_build.go (#1988; the directory walk in
+// pkg/config/flat_build.go (the directory walk in
 // pkg/config/tree_scan.go); the reload paths (config.go) call them as
 // config.X.
 //

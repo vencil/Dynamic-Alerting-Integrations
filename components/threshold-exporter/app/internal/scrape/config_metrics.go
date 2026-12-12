@@ -76,7 +76,7 @@ type ConfigMetrics struct {
 	FreeOSMemory       prometheus.Counter       // #459: count of explicit runtime/debug.FreeOSMemory() calls after reload (opt-in -free-os-mem-after-reload; 0 when lever disabled)
 	// State-coded gauge: tenants that inherit a key existing ONLY in a
 	// subtree `_defaults.yaml`, which /effective reports and the collector
-	// cannot emit (#1976; was the #1521 divergence gauge until #1957 removed
+	// cannot emit (was the #1521 divergence gauge until #1957 removed
 	// its other cause). Gauge, not counter: the value is the CURRENT size of
 	// the set, so declaring the key at the root drives it back to 0. A
 	// counter could only ever say "it happened N times", where N tracks
@@ -103,7 +103,7 @@ type ConfigMetrics struct {
 	// last good config still served) has no series to alert on. reason is a
 	// closed set — ScanFailureReasons.
 	ScanFailures *prometheus.CounterVec
-	// #2592: state-coded gauges, re-Set rather than incremented, so a fixed
+	// State-coded gauges, re-Set rather than incremented, so a fixed
 	// tree reads 0 again. UnreadableFiles is the conf.d entries the most
 	// recent walk could not stat, read or list, or refused as a special file
 	// (TreeScan.Unreadable), by
@@ -116,25 +116,25 @@ type ConfigMetrics struct {
 	// reload that read it.
 	UnreadableFiles  *prometheus.GaugeVec
 	DefaultsUnusable *prometheus.GaugeVec
-	// #4415: the root platform files other than `_defaults` (`_profiles.yaml`
+	// The root platform files other than `_defaults` (`_profiles.yaml`
 	// and any root `_*.yaml`, which may carry `profiles:` and `tenants:`
 	// entries) the committed config could not parse — state, re-Set by every
 	// directory-mode commit, beside DefaultsUnusable's parse_failure.
 	PlatformFilesUnusable prometheus.Gauge
-	// #4414: whether the last config load or reload attempt left a
+	// Whether the last config load or reload attempt left a
 	// committed config that answers for the source (1) or failed (0) —
 	// every mode, single-file included.
 	LastReloadSuccessful prometheus.Gauge
-	// #2065: state-coded gauge, re-Set on every config commit: the values
+	// State-coded gauge, re-Set on every config commit: the values
 	// of the committed config /metrics does not serve as written, by the
 	// not_served reason (config.ValueNotServedReasons).
 	ValuesNotServed *prometheus.GaugeVec
-	// #2859: state-coded gauge, re-Set on every config commit: the
+	// State-coded gauge, re-Set on every config commit: the
 	// `tenants:` / `profiles:` entries of the committed config that write
 	// `_metadata` as a string. The exporter still reads them; the write
 	// side (tenant-api, the conf.d schema lint) refuses the form.
 	MetadataStringForm prometheus.Gauge
-	// #2914: state-coded gauge, re-Set on every config commit: the
+	// State-coded gauge, re-Set on every config commit: the
 	// routing-layer keys (`_severity_dedup`, `_routing*`) the threshold
 	// profiles of the committed config write. The exporter does not apply
 	// them.
@@ -150,7 +150,7 @@ type ConfigMetrics struct {
 	// platform rule pack's BuiltinDefaultsDigestMismatch compares with the
 	// digest of the registry the pack was generated from. Set once, here.
 	BuiltinDefaultsInfo *prometheus.GaugeVec
-	// #3831: per built-in key, which of config.BuiltinStates() the committed
+	// Per built-in key, which of config.BuiltinStates() the committed
 	// config gives it — one series per (key, state), 1 for the key's state
 	// and 0 for the others. Re-Set on every config commit; no series until
 	// the first commit. No tenant label.
@@ -165,7 +165,7 @@ func NewConfigMetrics() *ConfigMetrics {
 			Help: "Duration of one conf.d tree scan (v2.7.0, ADR-016). Observed once per conf.d tree scan (both planes, every watch tick and load).",
 			// Buckets tuned for 1000-tenant scans on ext4 (p50 ~20ms, p99
 			// ~150ms in the benchmark) plus slack for FUSE/NFS mounts.
-			// #2153: 10/30/60/120 appended — a cold scan of one file whose
+			// 10/30/60/120 appended — a cold scan of one file whose
 			// single mapping holds tens of thousands of keys was measured at
 			// 4.8s (33k keys) and 77s (130k keys), which the old 5s top-end
 			// folded into +Inf. Appending buckets leaves the value of every
@@ -209,7 +209,7 @@ func NewConfigMetrics() *ConfigMetrics {
 			// degraded FUSE / NFS mounts. 30s top-end exists so a
 			// pathological reload does not silently saturate the last
 			// bucket — operators want to see the actual tail.
-			// #2153: 60/120/300/600 appended — one file declaring 2000-4000
+			// 60/120/300/600 appended — one file declaring 2000-4000
 			// tenants was measured reloading in 30s-3m09s, all of which the
 			// old 30s top-end folded into +Inf. Appending buckets leaves the
 			// value of every existing `le` series unchanged.
