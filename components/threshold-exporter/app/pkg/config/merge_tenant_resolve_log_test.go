@@ -75,7 +75,7 @@ func TestTenantMergeResolveWritesNoLog(t *testing.T) {
 		}
 		// Two GETs' worth: the merge the handler builds, then every resolve entry.
 		for i := 0; i < 2; i++ {
-			m := MergeTenantWithRootDefaults(dir, id, body, fixedNow)
+			m := mergeTenantBytes(dir, body, fixedNow)
 			rows := m.ResolveAt(platformMergeNow)
 			_, stats := rowsAndStats(m.Resolve(platformMergeNow, ResolveOptions{}))
 			keyed, _, err := keyedOf(m.Resolve(platformMergeNow, ResolveOptions{Keys: true}))

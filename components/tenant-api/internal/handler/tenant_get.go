@@ -350,7 +350,7 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		// The request's one instant (#4458): the merge decides `expires:` and
 		// the resolve reads the schedule at the same one.
 		now := time.Now()
-		merged, err := d.loadMergedConfig(tenantID, data, now)
+		merged, err := d.loadMergedConfig(data, now)
 		if err != nil {
 			slog.Error("tenant GET: conf.d root platform read failed", "tenant", tenantID, "error", err)
 			WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.Internal, msgRootPlatformRead)
@@ -462,7 +462,7 @@ func getGitManagedTenant(w http.ResponseWriter, r *http.Request, d *Deps, tenant
 	}
 	// The request's one instant (#4458), as above.
 	now := time.Now()
-	merged, err := d.loadMergedConfig(tenantID, data, now)
+	merged, err := d.loadMergedConfig(data, now)
 	if err != nil {
 		slog.Error("tenant GET: conf.d root platform read failed", "tenant", tenantID, "error", err)
 		WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.Internal, msgRootPlatformRead)
@@ -596,7 +596,7 @@ var defaultRootReadGuard = &boundedcall.Guard{}
 // `tenants:` layer, and the profile the tenant elects from those files'
 // `profiles:` (#1385; read in the same bounded read — no other file is
 // opened for them). Same merge core as validate and the write gate
-// (cfg.MergeTenantWithRootDefaults is exactly these two halves), so GET /
+// (cfg.LoadRootPlatform, then RootPlatform.Merge), so GET /
 // validate / write all merge identically (the consolidation that closed the
 // #704 write-vs-read asymmetry).
 //
@@ -623,7 +623,7 @@ var defaultRootReadGuard = &boundedcall.Guard{}
 // (nothing is kept; unchanged files still hit the content-hash decode
 // cache). The per-tenant merge then runs on this goroutine — a panic there
 // reaches chi's Recoverer, as before the bound.
-func (d *Deps) loadMergedConfig(tenantID string, tenantData []byte, at time.Time) (cfg.TenantMerge, error) {
+func (d *Deps) loadMergedConfig(tenantData []byte, at time.Time) (cfg.TenantMerge, error) {
 	guard := d.RootReadGuard
 	if guard == nil {
 		guard = defaultRootReadGuard
@@ -644,12 +644,20 @@ func (d *Deps) loadMergedConfig(tenantID string, tenantData []byte, at time.Time
 	if err != nil {
 		return cfg.TenantMerge{}, err
 	}
-	return cfg.MergeTenantOverRootPlatform(root, tenantID, tenantData, at), nil
+	return mergeOver(root, tenantData, at), nil
 }
 
 // loadMergedConfig is the unbounded, unshared merge (see Deps.loadMergedConfig).
-func loadMergedConfig(configDir, tenantID string, tenantData []byte, at time.Time) cfg.TenantMerge {
-	return cfg.MergeTenantWithRootDefaults(configDir, tenantID, tenantData, at)
+func loadMergedConfig(configDir string, tenantData []byte, at time.Time) cfg.TenantMerge {
+	return mergeOver(cfg.LoadRootPlatform(configDir), tenantData, at)
+}
+
+// mergeOver merges the tenant file's bytes over root. A file the exporter's
+// decode refuses contributes no overrides (cfg.DecodeTenantBody's zero
+// value): YAML validity is the caller's gate, not the merge's.
+func mergeOver(root cfg.RootPlatform, tenantData []byte, at time.Time) cfg.TenantMerge {
+	body, _ := cfg.DecodeTenantBody(tenantData)
+	return root.Merge(body, at)
 }
 
 // rootReads is the process-wide in-flight set behind Deps.loadMergedConfig.

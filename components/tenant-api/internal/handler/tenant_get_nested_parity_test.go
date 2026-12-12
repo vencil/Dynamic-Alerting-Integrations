@@ -17,7 +17,7 @@ import (
 
 // #4302: GET /api/v1/tenants/{id} computes an own root file's
 // resolved_thresholds with the root-only merge
-// (cfg.MergeTenantOverRootPlatform): the root defaults carrier, the root
+// (cfg.RootPlatform.Merge): the root defaults carrier, the root
 // platform files and profiles — NOT the `_defaults.yaml` of a subdirectory.
 // /metrics walks the chain from the conf.d root down to the directory of the
 // tenant's file. The two agree for a root file because its chain is the root

@@ -1,9 +1,8 @@
 package config
 
 // merge_tenant_profile_test.go — the tenant-api merge core
-// (MergeTenantWithRootDefaults / MergeParsedTenantWithRootDefaults: GET
-// /tenants/{id}, POST …/validate and the write gate) expands the profile a
-// tenant elects the way /metrics does (#1385).
+// (RootPlatform.Merge: GET /tenants/{id}, POST …/validate and the write
+// gate) expands the profile a tenant elects the way /metrics does (#1385).
 //
 // The oracle is /metrics itself: LoadDirAt (ScanDirTree → BuildFlatConfig →
 // ApplyProfiles) resolved at one instant, row for row. The validation half
@@ -116,7 +115,7 @@ func TestMergeTenantProfilesMatchMetrics(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			byteMerge := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
+			byteMerge := mergeTenantBytes(dir, body, fixedNow)
 			if got := resolvedRows(&byteMerge, "tx"); strings.Join(got, "\n") != strings.Join(want, "\n") {
 				t.Errorf("GET merge rows differ from /metrics\n got: %v\nwant: %v", got, want)
 			}
@@ -124,7 +123,7 @@ func TestMergeTenantProfilesMatchMetrics(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			parsedMerge := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
+			parsedMerge := LoadRootPlatform(dir).Merge(parsed, fixedNow)
 			if got := resolvedRows(&parsedMerge, "tx"); strings.Join(got, "\n") != strings.Join(want, "\n") {
 				t.Errorf("write-gate merge rows differ from /metrics\n got: %v\nwant: %v", got, want)
 			}
@@ -174,10 +173,10 @@ func profileKV(t *testing.T, files map[string]string, body string) (KeyValidatio
 	t.Helper()
 	dir := t.TempDir()
 	writeMergeTree(t, dir, files)
-	m := MergeTenantWithRootDefaults(dir, "tx", []byte(body), fixedNow)
+	m := mergeTenantBytes(dir, []byte(body), fixedNow)
 	parsed, err := ParseConfigFile([]byte(body))
 	if err == nil && len(parsed.Tenants) > 0 {
-		pm := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
+		pm := LoadRootPlatform(dir).Merge(parsed, fixedNow)
 		// Sorted: validateOverrideKeys' order follows map iteration.
 		a, b := m.ValidateTenantKeys(), pm.ValidateTenantKeys()
 		if sortedJoin(a.Errors) != sortedJoin(b.Errors) || sortedJoin(a.Notices) != sortedJoin(b.Notices) {
@@ -311,10 +310,10 @@ func TestMergeTenantProfileExpansionDoesNotReachTheCache(t *testing.T) {
 		"_profiles.yaml": profileMergeProfiles,
 		"_platform.yaml": "tenants:\n  tx:\n    redis_memory: \"61\"\n",
 	})
-	a := MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx:\n    _profile: strict\n"), fixedNow)
+	a := mergeTenantBytes(dir, []byte("tenants:\n  tx:\n    _profile: strict\n"), fixedNow)
 	a.display.Profiles["strict"]["redis_memory"] = ScheduledValue{Default: "1"}
 	a.display.Tenants["tx"]["pg_connections"] = ScheduledValue{Default: "2"}
-	b := MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx: {}\n"), fixedNow)
+	b := mergeTenantBytes(dir, []byte("tenants:\n  tx: {}\n"), fixedNow)
 	if _, ok := b.display.Profiles["strict"]["redis_memory"]; ok {
 		t.Errorf("a write into one merge's profile reached the next: %v", b.display.Profiles["strict"])
 	}
@@ -409,7 +408,7 @@ func TestMergeTenantKeyValidationByTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
+	m := LoadRootPlatform(dir).Merge(parsed, fixedNow)
 	all := m.ValidateTenantKeys()
 	by := m.ValidateTenantKeysByTenant()
 

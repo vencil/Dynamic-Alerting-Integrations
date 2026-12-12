@@ -326,7 +326,8 @@ func tenantAPIServed(t *testing.T, dir, tenant, key string) (value float64, serv
 	if err != nil {
 		t.Fatalf("read %s: %v", loc, err)
 	}
-	merged := config.MergeTenantWithRootDefaults(dir, tenant, body, fixedNow)
+	decoded, _ := config.DecodeTenantBody(body)
+	merged := config.LoadRootPlatform(dir).Merge(decoded, fixedNow)
 	for _, r := range merged.ResolveAt(fixedNow) {
 		if r.Tenant == tenant && r.Component+"_"+r.Metric == key && r.Severity == "warning" && len(r.CustomLabels) == 0 {
 			return r.Value, true, true

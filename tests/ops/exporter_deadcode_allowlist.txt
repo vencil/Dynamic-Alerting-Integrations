@@ -19,8 +19,6 @@ pkg/config LoadDirAt
 pkg/config LoadDirReportAt
 pkg/config LoadRootPlatform
 pkg/config LoadRootPlatformChecked
-pkg/config MergeParsedTenantWithRootDefaults
-pkg/config MergeTenantOverRootPlatform
 pkg/config MetadataResolver.ExpectedExporters
 pkg/config MetadataResolver.Resolve
 pkg/config MetadataResolver.ResolveFile
@@ -32,6 +30,7 @@ pkg/config RecipeFieldOrder
 pkg/config RecipeQuotedTextFields
 pkg/config ResolveEffective
 pkg/config ResolveEffectiveFromScan
+pkg/config RootPlatform.Merge
 pkg/config RootPlatform.MetadataResolver
 pkg/config ScanTenantIDs
 pkg/config ScopeMetadataKeys
@@ -98,7 +97,6 @@ pkg/config KeyCheckKinds
 pkg/config LegacySpellingFor
 pkg/config MergeDroppedKeys
 pkg/config MergePartialConfigs
-pkg/config MergeTenantWithRootDefaults
 pkg/config Roles
 pkg/config SeedBuiltinDefaults
 pkg/config TenantMerge.ValidateTenantKeys

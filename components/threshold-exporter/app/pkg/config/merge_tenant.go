@@ -372,67 +372,19 @@ func platformLayerNotice(file, tenantID, msg string) string {
 		"it is not in this tenant's file and does not block writing it", file, tenantID, body)
 }
 
-// MergeTenantWithRootDefaults merges a tenant YAML document over the ROOT
-// platform surface of configDir: the root defaults carrier the exporter's
-// chain selects (any casing, `.yaml` over `.yml`; #1674) and the per-tenant
-// `tenants:` entries of the root platform files (#2208). It populates
-// Defaults + StateFilters + OptionalOverrides from the carrier so callers can
-// run ValidateTenantKeys against a *tenant-only* body (the real
-// conf.d/{id}.yaml shape — see db-a.yaml "Only 'tenants' block") and have its
-// metric keys resolve against the inherited platform defaults.
-//
-// This is the single source of truth for the lightweight, root-only merge used
-// across the tenant-api boundary:
-//   - GET  /api/v1/tenants/{id}            (handler, via the split halves)
-//   - POST /api/v1/tenants/{id}/validate   (dry-run validation, via the write
-//     gate's validate)
-//   - PUT  /api/v1/tenants/{id}            (gitops write-boundary validation,
-//     via the MergeParsedTenantWithRootDefaults sibling — same merge core, a
-//     pre-decoded body to avoid a redundant Unmarshal, #708)
-//
-// Consolidating these call sites on one merge core is deliberate: a previous
-// copy in the write path did NOT merge defaults, so a tenant-only body validated
-// clean on GET//validate but was rejected at write time — the asymmetry tracked
-// by #704.
-//
-// It is intentionally NOT the full L0..Ln cascade that ResolveEffective walks
-// (that one is parity-pinned to describe_tenant.py for the /effective
-// endpoint). It merges no subdirectory `_defaults.yaml`, and it does not
-// need to for tenant-api: tenant-api only addresses tenant files in the
-// conf.d root (confd.ResolveTenantFile), and the chain /metrics walks for a
-// root tenant file is the root carrier alone, so the two coincide for every
-// tenant it merges. A tenant file below the root, merged here, gets the root
-// value where /metrics serves its subtree's (#4302). For GET this is pinned
-// by tenant-api's TestGetTenant_ResolvedMatchesExporterOnANestedTree; the
-// write gate never gets a tenant file below the root because the #2078
-// guard (ensureNotDeclaredElsewhereIn) compares the walker's answer with
-// AbsRoot/<base of the target>, and refuses any other. If tenant-api ever
-// reads tenant files below the root, this merge must take the chain /metrics
-// and /effective share (chainFromCarriers) instead.
-//
-// It is LoadRootPlatform + MergeTenantOverRootPlatform. ⚠️ The read can
-// block (see LoadRootPlatform); the tenant-api GET path calls the two halves
-// itself so it can bound and share the read.
-//
-// at is the instant the merge answers for: a value whose `expires:` has
-// passed at at is merged as if not written (#4263). Required: a zero at
-// panics (mustAt, #4458) — the caller takes the instant once, at its entry.
-func MergeTenantWithRootDefaults(configDir, tenantID string, tenantData []byte, at time.Time) TenantMerge {
-	return MergeTenantOverRootPlatform(LoadRootPlatform(configDir), tenantID, tenantData, at)
-}
-
 // RootPlatform is ONE read of a conf.d root's platform surface — the
 // selected defaults carrier and every root platform file, each decoded (from
 // the content-hash cache when its bytes are unchanged). It is independent of
-// any tenant, which is why it is split out of the per-tenant merge: the
-// tenant-api GET shares one in-flight read among concurrent requests
-// (#2208, PR #2214 review) and then merges each tenant over it.
+// any tenant, which is why it is split out of the per-tenant merge
+// (RootPlatform.Merge): the tenant-api GET shares one in-flight read among
+// concurrent requests (#2208, PR #2214 review) and then merges each tenant
+// over it.
 //
 // ⛔ A SNAPSHOT, NOT A CACHE. It holds what the files said when
 // LoadRootPlatform ran. Callers merge over it and drop it; keeping one
 // across requests would serve stale platform values. Read-only and safe
-// for concurrent MergeTenantOverRootPlatform calls. The zero value is an
-// empty root: no carrier, no platform files.
+// for concurrent Merge calls. The zero value is an empty root: no carrier,
+// no platform files.
 type RootPlatform struct {
 	r rootPlatform
 }
@@ -453,100 +405,87 @@ func LoadRootPlatform(configDir string) RootPlatform {
 // ParseConfigFile but for its last step (decodeConfigFile) — a threshold
 // written as null is no write (#2518), dimensional keys take the canonical
 // spelling (#2031), and a reserved key keeps its schedule as written for
-// the #3269 finding. The one decode both GET's tenant layer
-// (MergeTenantOverRootPlatform) and tenant-api's write gate — body and the
-// file it replaces alike, the ADR-038 decision 12 ratchet's two sides — judge
-// a tenant's values on (#3267).
+// the #3269 finding. The one decode both GET's tenant layer and tenant-api's
+// write gate — body and the file it replaces alike, the ADR-038 decision 12
+// ratchet's two sides — judge a tenant's values on (#3267).
+//
+// On an error the config is the zero value: a body that does not decode
+// contributes no overrides to RootPlatform.Merge (YAML validity is the
+// caller's gate).
 func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
 	doc, err := judgeConfDoc(data)
 	if err != nil {
 		return ThresholdConfig{}, err
 	}
-	return decodeConfigFile(data, doc, false)
-}
-
-// MergeTenantOverRootPlatform is MergeTenantWithRootDefaults over a root
-// surface already read by LoadRootPlatform. It reads no file. at is
-// MergeTenantWithRootDefaults' (required).
-func MergeTenantOverRootPlatform(root RootPlatform, tenantID string, tenantData []byte, at time.Time) TenantMerge {
-	// Decode the tenant body into the typed config. A decode error contributes
-	// no overrides (the historical behavior: the merge loop was guarded by
-	// `err == nil`); YAML validity is the caller's gate.
-	//
-	// ParseConfigFile, not a bare yaml.Unmarshal (#2518): a threshold the
-	// body writes as null is no write, so the platform layer (supplyFor) and
-	// the profile fill supply it — as on /metrics, which decodes the same way.
-	//
-	// #3269: decodeConfigFile — ParseConfigFile but for its last step — so
-	// the tenant layer keeps a reserved key's schedule as written: the GET's
-	// ValidateTenantKeys reports it (a notice, SelfRatchet) as the write
-	// gate's does. The display merge takes servedValue (mergeTenantConfig).
-	tenantCfg, err := DecodeTenantBody(tenantData)
+	cfg, err := decodeConfigFile(data, doc, false)
 	if err != nil {
-		tenantCfg = ThresholdConfig{}
+		return ThresholdConfig{}, err
 	}
-
-	merged := mergeTenantAt(root.r, tenantCfg, at)
-
-	// #3504: no fallback. A file whose decode does not declare tenantID gives
-	// tenantID nothing, exactly as /metrics reads it: the exporter takes a
-	// tenant's keys only from a `tenants.<id>` block, and the tenant-config
-	// schema requires that block (`tenants` is its one top-level property).
-	// The flat key-value re-read that used to sit here was a second reader —
-	// a file declaring another tenant came back under tenantID with a key
-	// named `tenants`, and a row /metrics never serves.
-
-	// Silent: ApplyProfiles' WARNs would be written on every request; the
-	// same facts reach the caller through ValidateTenantKeys.
-	return merged
+	return cfg, nil
 }
 
-// MergeParsedTenantWithRootDefaults is the parse-once variant of
-// MergeTenantWithRootDefaults for callers that have ALREADY decoded the tenant
-// body into a ThresholdConfig. It overlays that parsed config on the root
-// platform surface of configDir without re-Unmarshalling the same bytes.
+// Merge merges a decoded tenant body over r, the ROOT platform surface: the
+// root defaults carrier the exporter's chain selects (any casing, `.yaml`
+// over `.yml`; #1674) and the per-tenant `tenants:` entries of the root
+// platform files (#2208), then the profile the tenant elects. It populates
+// Defaults + StateFilters + OptionalOverrides from the carrier so a caller
+// can run ValidateTenantKeys against a *tenant-only* body (the real
+// conf.d/{id}.yaml shape — see db-a.yaml "Only 'tenants' block") and have
+// its metric keys resolve against the inherited platform defaults. It reads
+// no file.
 //
-// Motivation (#708): the tenant-api write-path validation (gitops.validate)
-// decoded the incoming YAML three times — once for the structural tenant check,
-// once for the root-key contract, and a third time inside this merge. validate
-// now decodes the typed body once and threads it here, dropping that redundant
-// third decode. The root-key contract (CheckTenantRootKeys) still decodes a
-// separate map[string]any because a typed ThresholdConfig cannot surface stray
-// top-level keys — that decode targets a genuinely different shape, not the same
-// one twice.
+// This is the single merge core used across the tenant-api boundary — GET
+// /api/v1/tenants/{id}, POST …/validate and PUT's write-boundary validation —
+// so a tenant-only body cannot validate clean on GET / validate and be
+// rejected at write time (the asymmetry tracked by #704).
 //
-// The root merge, tenant merge, and ApplyProfiles are the byte variant's,
-// with ONE difference that comes
-// from the caller's decode, not from this function: the byte entry point
-// decodes through ParseConfigFile, which drops a threshold key the body writes
-// as null (#2518), while the write gate (gitops.validate) hands in a plain
-// yaml.Unmarshal of the body, where such a key is present with an empty value.
-// So for a tenants-block body the two results are equal except that a body
-// key written as null (not `_`-prefixed) is in this merge's tenant map and
-// not in the byte entry point's — it then also keeps the platform entry's and
+// body: DecodeTenantBody's decode is the one /metrics reads (a threshold
+// the body writes as null is no write, so the platform layer and the
+// profile supply it, #2518; a reserved key keeps its schedule as written,
+// for ValidateTenantKeys' #3269 notice). The write gate hands in that
+// decode too, falling back to a plain yaml.Unmarshal of the body when the
+// exporter's decode refuses it (#708): there a key written as null is in
+// the tenant map with an empty value — and keeps the platform entry's and
 // the profile's value for that key (under any spelling) out of this merge,
-// and with it any platform-file or profile Notice about it. The gate reads only
-// ValidateTenantKeys from this result, whose Errors come from the tenant's
-// own layer (key names, `expires:`, `_critical` bases, …) and whose
-// platform/profile entries are Notices that never block a write. So for
-// what the gate refuses, the difference only means a null key is still
-// validated there (an unknown key written as null is still refused) —
-// stricter than GET, never looser. Its Notices can differ both ways: fewer
-// platform/profile ones for that key, and the tenant layer's own Notices on
-// the null key itself (e.g. the rename notice for a legacy spelling).
+// with any platform-file or profile Notice about it. The gate reads only
+// ValidateTenantKeys, whose Errors come from the tenant's own layer, so a
+// null key is still validated there (an unknown key written as null is
+// still refused) — stricter than GET, never looser.
 //
-// at is MergeTenantWithRootDefaults' (required).
-func MergeParsedTenantWithRootDefaults(configDir string, tenantCfg ThresholdConfig, at time.Time) TenantMerge {
-	return mergeTenantAt(loadRootPlatform(configDir), tenantCfg, at)
+// A tenant gets keys only from a `tenants.<id>` block it declares, exactly
+// as /metrics reads it (#3504): the tenant-config schema requires that
+// block.
+//
+// It is intentionally NOT the full L0..Ln cascade that ResolveEffective walks
+// (that one is parity-pinned to describe_tenant.py for the /effective
+// endpoint). It merges no subdirectory `_defaults.yaml`, and it does not
+// need to for tenant-api: tenant-api only addresses tenant files in the
+// conf.d root (confd.ResolveTenantFile), and the chain /metrics walks for a
+// root tenant file is the root carrier alone, so the two coincide for every
+// tenant it merges. A tenant file below the root, merged here, gets the root
+// value where /metrics serves its subtree's (#4302). For GET this is pinned
+// by tenant-api's TestGetTenant_ResolvedMatchesExporterOnANestedTree; the
+// write gate never gets a tenant file below the root because the #2078
+// guard (ensureNotDeclaredElsewhereIn) compares the walker's answer with
+// AbsRoot/<base of the target>, and refuses any other. If tenant-api ever
+// reads tenant files below the root, this merge must take the chain /metrics
+// and /effective share (chainFromCarriers) instead.
+//
+// at is the instant the merge answers for: a value whose `expires:` has
+// passed at at is merged as if not written (#4263). Required: a zero at
+// panics (mustAt, #4458) — the caller takes the instant once, at its entry.
+//
+// Silent: ApplyProfiles' WARNs would be written on every request; the same
+// facts reach the caller through ValidateTenantKeys.
+func (r RootPlatform) Merge(body ThresholdConfig, at time.Time) TenantMerge {
+	return mergeTenantAt(r.r, body, at)
 }
 
-// mergeTenantConfig is the shared core behind both Merge*TenantWithRootDefaults
-// entry points: it builds a fresh ThresholdConfig, overlays the root defaults
+// mergeTenantConfig is the core behind RootPlatform.Merge: it builds a fresh ThresholdConfig, overlays the root defaults
 // carrier (Defaults + OptionalOverrides + StateFilters) from root, then
 // per tenant the root platform files' `tenants:` entries, then the
 // already-decoded tenantCfg's `tenants:` block. It does NOT run
-// ApplyProfiles — the entry points layer it on so each preserves its exact
-// step ordering.
+// ApplyProfiles — mergeTenantAt layers it on.
 //
 // The platform layer is the flat plane's (/metrics), rule for rule, except
 // that this core does not carry `_metadata` (below):
@@ -561,7 +500,7 @@ func MergeParsedTenantWithRootDefaults(configDir string, tenantCfg ThresholdConf
 //     an earlier one, the tenant body over all of them — mergePartialInto's
 //     map overwrite. A reserved key the body writes, even as null, is the
 //     body's; a threshold key written as null is not written at all (#2518,
-//     MergeTenantOverRootPlatform decodes through ParseConfigFile).
+//     DecodeTenantBody decodes through ParseConfigFile).
 //   - ⚠️ `_metadata` is NOT carried by this core: nothing resolved from it
 //     (ResolveAt, ValidateTenantKeys, GET /api/v1/tenants/{id}) reads a
 //     tenant's metadata, and the walker plane (/effective) carries none
@@ -578,7 +517,7 @@ func MergeParsedTenantWithRootDefaults(configDir string, tenantCfg ThresholdConf
 //     — never a round trip through an untyped `any` (which would turn
 //     `0x1F` into 31 while /metrics keeps the text).
 //
-// PROFILES (#1385) are /metrics', rule for rule — the entry points run
+// PROFILES (#1385) are /metrics', rule for rule — mergeTenantAt runs
 // the flat plane's own expansion (ApplyProfiles' core, applyProfiles,
 // without its log lines: a GET must not write the exporter's WARNs to the
 // process log per request; the caller gets them as an Error / notices from

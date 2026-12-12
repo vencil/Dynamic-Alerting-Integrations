@@ -98,7 +98,7 @@ func TestMergeTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			byteMerge := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
+			byteMerge := mergeTenantBytes(dir, body, fixedNow)
 			if got := resolvedRows(&byteMerge, "tx"); !reflect.DeepEqual(got, want) {
 				if len(got) <= 10 && len(want) <= 10 {
 					t.Errorf("GET merge serves %d rows, /metrics %d\n got: %v\nwant: %v", len(got), len(want), got, want)
@@ -110,7 +110,7 @@ func TestMergeTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			parsedMerge := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
+			parsedMerge := LoadRootPlatform(dir).Merge(parsed, fixedNow)
 			if got := resolvedRows(&parsedMerge, "tx"); !reflect.DeepEqual(got, want) {
 				t.Errorf("write-gate merge serves %d rows, /metrics %d", len(got), len(want))
 			}
@@ -128,7 +128,7 @@ func TestMergeTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 }
 
 // TestMergeTenantMaxMetricsDoesNotReachTheWriteGate: the write gate
-// (MergeParsedTenantWithRootDefaults + ValidateTenantKeys, what
+// (RootPlatform.Merge + ValidateTenantKeys, what
 // tenant-api's gitops.validate runs) gives the same Errors and Notices under
 // a cap of 1 as under no cap — for a clean body with more keys than the cap,
 // and for a body with a value the exporter ignores (which must still be
@@ -150,7 +150,7 @@ func TestMergeTenantMaxMetricsDoesNotReachTheWriteGate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
+		m := LoadRootPlatform(dir).Merge(parsed, fixedNow)
 		return m.ValidateTenantKeys()
 	}
 	for name, body := range bodies {

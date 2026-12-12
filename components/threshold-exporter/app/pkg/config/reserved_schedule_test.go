@@ -412,7 +412,7 @@ func TestMergeTenantOverRootPlatform_ScheduledReserved(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			m := MergeTenantOverRootPlatform(root, "t1", []byte(data), fixedNow)
+			m := mergeBytesOver(root, []byte(data), fixedNow)
 			if sv := m.display.Tenants["t1"]["_silent_mode"]; !reflect.DeepEqual(sv, ScheduledValue{Default: "disable"}) {
 				t.Errorf("display _silent_mode = %+v, want the default alone", sv)
 			}

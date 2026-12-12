@@ -1,9 +1,9 @@
 package config
 
 // merge_tenant_platform_test.go — the tenant-api merge core
-// (MergeTenantWithRootDefaults / MergeParsedTenantWithRootDefaults: GET
-// /tenants/{id}, POST …/validate and the write gate) reads the ROOT platform
-// files' per-tenant `tenants:` layer the way /metrics does (#2208).
+// (RootPlatform.Merge: GET /tenants/{id}, POST …/validate and the write
+// gate) reads the ROOT platform files' per-tenant `tenants:` layer the way
+// /metrics does (#2208).
 //
 // The oracle is /metrics itself: LoadDirAt (ScanDirTree → BuildFlatConfig, the
 // flat plane) resolved at one instant. Each tree is compared row for row, so a
@@ -181,7 +181,7 @@ func mainMergeRows(t *testing.T, dir, tenantID string, body []byte) []string {
 		}
 		rootWrite(t, filepath.Join(carrierOnly, "_defaults.yaml"), b.String())
 	}
-	m := MergeTenantWithRootDefaults(carrierOnly, tenantID, body, fixedNow)
+	m := mergeTenantBytes(carrierOnly, body, fixedNow)
 	return resolvedRows(&m, tenantID)
 }
 
@@ -202,7 +202,7 @@ func TestMergeTenantPlatformLayerMatchesMetrics(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			byteMerge := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
+			byteMerge := mergeTenantBytes(dir, body, fixedNow)
 			if got := resolvedRows(&byteMerge, "tx"); strings.Join(got, "\n") != strings.Join(want, "\n") {
 				t.Errorf("GET merge rows differ from /metrics\n got: %v\nwant: %v", got, want)
 			}
@@ -210,7 +210,7 @@ func TestMergeTenantPlatformLayerMatchesMetrics(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			parsedMerge := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
+			parsedMerge := LoadRootPlatform(dir).Merge(parsed, fixedNow)
 			if got := resolvedRows(&parsedMerge, "tx"); strings.Join(got, "\n") != strings.Join(want, "\n") {
 				t.Errorf("write-gate merge rows differ from /metrics\n got: %v\nwant: %v", got, want)
 			}
@@ -328,7 +328,7 @@ func TestMergeTenantLegacyKeyBeatsPlatformCanonical(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := MergeTenantWithRootDefaults(dir, "tx", []byte(tenantBody), fixedNow)
+		m := mergeTenantBytes(dir, []byte(tenantBody), fixedNow)
 		return resolvedRows(&m, "tx"), resolvedRows(oracle, "tx"), m.ValidateTenantKeys()
 	}
 
@@ -371,8 +371,8 @@ func TestZeroRootPlatformIsAnEmptyRoot(t *testing.T) {
 	t.Parallel()
 	body := []byte("tenants:\n  tx:\n    mysql_connections: \"90\"\n")
 	var zero RootPlatform
-	got := MergeTenantOverRootPlatform(zero, "tx", body, fixedNow)
-	want := MergeTenantWithRootDefaults(t.TempDir(), "tx", body, fixedNow)
+	got := mergeBytesOver(zero, body, fixedNow)
+	want := mergeTenantBytes(t.TempDir(), body, fixedNow)
 	if a, b := resolvedRows(&got, "tx"), resolvedRows(&want, "tx"); strings.Join(a, "\n") != strings.Join(b, "\n") {
 		t.Errorf("zero root rows %v, empty root rows %v", a, b)
 	}
@@ -397,7 +397,7 @@ func TestMergeTenantPlatformLayerSeesAnEdit(t *testing.T) {
 		"_platform.yaml": "tenants:\n  tx:\n    redis_memory: \"41\"\n",
 	})
 	value := func() string {
-		m := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
+		m := mergeTenantBytes(dir, body, fixedNow)
 		return m.display.Tenants["tx"]["redis_memory"].Default
 	}
 	if got := value(); got != "41" {
@@ -427,7 +427,7 @@ func TestMergeTenantPlatformLayerConcurrent(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
-				m := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
+				m := mergeTenantBytes(dir, body, fixedNow)
 				if m.display.Tenants["tx"]["redis_memory"].Default != "43" {
 					errs <- fmt.Sprintf("goroutine %d: redis_memory = %q", i, m.display.Tenants["tx"]["redis_memory"].Default)
 					return

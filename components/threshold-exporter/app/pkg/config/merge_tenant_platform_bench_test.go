@@ -3,7 +3,7 @@ package config
 // merge_tenant_platform_bench_test.go — what the root platform layer (#2208)
 // costs the tenant-api merge core on the reviewer's 1000-file tree
 // (buildMergeBenchTree) plus one root `_platform.yaml` carrying 0 / 1000 /
-// 10000 `tenants:` entries: MergeParsedTenantWithRootDefaults +
+// 10000 `tenants:` entries: RootPlatform.Merge +
 // ValidateTenantKeys, the work gitops.validate does inside the writer token.
 //
 // Cached = the decode cache hits (a platform file that did not change since
@@ -57,7 +57,7 @@ func benchPlatformMerge(b *testing.B, entries int, uncached bool) {
 		if uncached {
 			rootPlatformParses.reset()
 		}
-		m := MergeParsedTenantWithRootDefaults(dir, body, fixedNow)
+		m := LoadRootPlatform(dir).Merge(body, fixedNow)
 		if kv := m.ValidateTenantKeys(); len(kv.Errors) != 0 {
 			b.Fatalf("errors: %v", kv.Errors)
 		}

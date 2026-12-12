@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // CollectDefaultsChain walks from leafDir up to (and including) root,
@@ -46,6 +47,19 @@ func ComputeMergedHashFromChain(
 	layers TenantLayers,
 ) (string, error) {
 	return ComputeMergedHash(ParseTenantDoc(tenantYAMLBytes), tenantID, defaultsChain, layers)
+}
+
+// mergeTenantBytes is LoadRootPlatform(configDir) merged with the
+// exporter's decode of tenantData, as tenant-api's GET merges a tenant file.
+func mergeTenantBytes(configDir string, tenantData []byte, at time.Time) TenantMerge {
+	return mergeBytesOver(LoadRootPlatform(configDir), tenantData, at)
+}
+
+// mergeBytesOver is root merged with DecodeTenantBody(tenantData) — its
+// zero value on a decode error, which contributes no overrides.
+func mergeBytesOver(root RootPlatform, tenantData []byte, at time.Time) TenantMerge {
+	body, _ := DecodeTenantBody(tenantData)
+	return root.Merge(body, at)
 }
 
 // effectiveMergedHash is the merged_hash of the byte-input merge /effective

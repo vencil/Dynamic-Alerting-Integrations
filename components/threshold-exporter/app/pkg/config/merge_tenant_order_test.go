@@ -21,7 +21,7 @@ func TestMergeTenantValidateTenantKeysOrdersTenants(t *testing.T) {
 		ids = append(ids, id)
 		fmt.Fprintf(&body, "  %s:\n    mysql_connections: \"abc\"\n", id)
 	}
-	m := MergeTenantWithRootDefaults(dir, "t00", []byte(body.String()), fixedNow)
+	m := mergeTenantBytes(dir, []byte(body.String()), fixedNow)
 	for run := 0; run < 5; run++ {
 		var order []string
 		for _, e := range m.ValidateTenantKeys().Errors {

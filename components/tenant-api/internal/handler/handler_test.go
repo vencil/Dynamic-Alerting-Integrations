@@ -852,7 +852,7 @@ func TestPutTenant_InvalidYAML(t *testing.T) {
 // body (the real conf.d/{id}.yaml shape). They previously DIVERGED — POST
 // /{id}/validate merged _defaults.yaml and said "valid", but Writer.Write's
 // validate() did not and rejected the commit ("validate says OK, save says NO").
-// Both now route through cfg.MergeTenantWithRootDefaults, so a body the dry-run
+// Both now route through cfg.RootPlatform.Merge, so a body the dry-run
 // blesses must also commit cleanly. (Driving Writer.Write directly, rather than
 // PUT-over-HTTP, keeps the assertion on the validation parity instead of the
 // RBAC-identity / git-author harness.)
@@ -1096,7 +1096,7 @@ func TestLoadMergedConfig_NoDefaults(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, "db-a", tenantData, fixedLoadAt)
+	merged := loadMergedConfig(configDir, tenantData, fixedLoadAt)
 
 	if v, ok := mergedRowValue(merged.ResolveAt(fixedLoadAt), "db-a", "mysql", "threads_running"); !ok || v != 70 {
 		t.Errorf("expected db-a mysql_threads_running=70 in the merge, got %v (present=%v)", v, ok)
@@ -1109,7 +1109,7 @@ func TestLoadMergedConfig_WithDefaults(t *testing.T) {
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 90\n",
 	})
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, "db-a", tenantData, fixedLoadAt)
+	merged := loadMergedConfig(configDir, tenantData, fixedLoadAt)
 	rows := merged.ResolveAt(fixedLoadAt)
 
 	// A key the tenant does not write resolves to the root default.
