@@ -9,7 +9,6 @@ package main
 // running in CI as in production, just with a faster clock.
 
 import (
-	"errors"
 	"io"
 	"log"
 	"os"
@@ -649,7 +648,7 @@ func TestEmitParseFailureSignal(t *testing.T) {
 			name:          "defaults-chain failure attributes to defaults basename",
 			tenantFile:    "team-a/tenant-x.yaml",
 			defaultsChain: []string{"/conf.d/db/_defaults.yaml"},
-			mergeErr:      errors.New("parse defaults[0]: yaml: line 3: did not find expected key"),
+			mergeErr:      mergeErrFor(t, "tenants:\n  tenant-x:\n    cpu: 1\n", "defaults: [this is not a map\n"),
 			wantBasename:  "_defaults.yaml",
 			wantLog:       "ERROR: skip unparseable defaults/profiles file",
 		},
@@ -658,7 +657,7 @@ func TestEmitParseFailureSignal(t *testing.T) {
 			tenantFile: "team-a/broken-tenant.yaml",
 			// chain present but NOT the culprit — must not be mis-attributed.
 			defaultsChain: []string{"/conf.d/db/_defaults.yaml"},
-			mergeErr:      errors.New("parse tenant: yaml: line 2: mapping values are not allowed in this context"),
+			mergeErr:      mergeErrFor(t, "tenants:\n  tenant-x: [broken\n", "defaults:\n  cpu: 1\n"),
 			wantBasename:  "broken-tenant.yaml",
 			wantLog:       "",
 		},
@@ -684,6 +683,18 @@ func TestEmitParseFailureSignal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// mergeErrFor is the error the reload's merge (config.ComputeMergedHashDoc)
+// returns for one tenant file and a one-file defaults chain: the typed error
+// emitParseFailureSignal classifies, not a string that reads like it.
+func mergeErrFor(t *testing.T, tenant, defaults string) error {
+	t.Helper()
+	_, err := config.ComputeMergedHashDoc(config.ParseTenantDoc([]byte(tenant)), "tenant-x", [][]byte{[]byte(defaults)}, config.TenantLayers{})
+	if err == nil {
+		t.Fatal("merge of the broken input succeeded")
+	}
+	return err
 }
 
 // TestDebounceWindow_ServedAndCommittedStateLagDiskUntilFire pins what a

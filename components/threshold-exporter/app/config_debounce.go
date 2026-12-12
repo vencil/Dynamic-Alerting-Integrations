@@ -47,7 +47,6 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -1155,12 +1154,11 @@ func tenantsByFile(tenants map[string]string) []string {
 // errors stay at WARN via logMergeSkip — those are per-tenant noise,
 // not infra-wide.
 //
-// Format contract: the errors come from config.ComputeMergedHashDoc
-// (recomputeMergedHashWith) and config.ComputeMergedHashFromChainDoc
-// (coldMergedHash), which report defaults parse errors as
-// `parse defaults[%d]: …` and tenant errors as `parse tenant: …` (text
-// defined in pkg/config/errors.go). We string-match the prefix to map the index
-// back to defaultsChain[i] for filename attribution.
+// The errors come from config.ComputeMergedHashDoc (recomputeMergedHashWith)
+// and config.ComputeMergedHashFromChainDoc (coldMergedHash);
+// config.ChainParseIndex names the chain index of a defaults parse failure,
+// which maps back to defaultsChain[i] for filename attribution, and
+// config.IsTenantParseError names a tenant-file one.
 //
 // metrics + logger are plumbed in (not the package globals) so the
 // caller's ConfigManager.metrics + ConfigManager.logger instances are
@@ -1173,23 +1171,20 @@ func emitParseFailureSignal(metrics *configMetrics, logger *log.Logger, tenantID
 	if logger == nil {
 		logger = log.Default()
 	}
-	msg := mergeErr.Error()
-	for i, dp := range defaultsChain {
-		needle := fmt.Sprintf("parse defaults[%d]:", i)
-		if strings.Contains(msg, needle) {
-			metrics.IncParseFailure(filepath.Base(dp))
-			incParseRefused(metrics, filepath.Base(dp), mergeErr)
-			logger.Printf(
-				"ERROR: skip unparseable defaults/profiles file %q (chain index %d) for tenant=%s: %v (entire block dropped — fix file or remove)",
-				dp, i, tenantID, mergeErr,
-			)
-			return
-		}
+	if i, ok := config.ChainParseIndex(mergeErr); ok && i >= 0 && i < len(defaultsChain) {
+		dp := defaultsChain[i]
+		metrics.IncParseFailure(filepath.Base(dp))
+		incParseRefused(metrics, filepath.Base(dp), mergeErr)
+		logger.Printf(
+			"ERROR: skip unparseable defaults/profiles file %q (chain index %d) for tenant=%s: %v (entire block dropped — fix file or remove)",
+			dp, i, tenantID, mergeErr,
+		)
+		return
 	}
 	// Tenant-file parse failure: kept at WARN-class via the upstream
 	// logMergeSkip caller path; still bump the per-file counter so ops
 	// can detect persistently broken tenant files.
-	if strings.Contains(msg, "parse tenant:") {
+	if config.IsTenantParseError(mergeErr) {
 		metrics.IncParseFailure(filepath.Base(tenantFile))
 		incParseRefused(metrics, filepath.Base(tenantFile), mergeErr)
 	}
