@@ -142,7 +142,7 @@
     },
     "gitRepoUrl": {},
     "gitInit": {
-      "description": "The git init containers' image (#1337): git-clone and git-gc-off both run it. Only the key set is constrained, so a misspelled key (gitInit.imag, image.digests) fails the render instead of silently leaving the default image in place.",
+      "description": "The git init containers' image (#1337): git-clone and git-gc-off both run it. The key set is closed, so a misspelled key (gitInit.imag, image.digests) fails the render instead of silently leaving the default image in place; and every value is checked (#4736): a non-empty repository, a tag in the OCI tag grammar (no `:` or `@` to smuggle a digest past Renovate), a digest that is empty or sha256:<64 hex>, and a pullPolicy Kubernetes accepts.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -150,11 +150,33 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "repository": {"type": "string"},
-            "tag": {"type": "string"},
-            "digest": {"type": "string"},
-            "pullPolicy": {"type": "string"}
-          }
+            "repository": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$"
+            },
+            "pullPolicy": {
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          },
+          "required": [
+            "repository",
+            "tag",
+            "digest",
+            "pullPolicy"
+          ]
         }
       }
     },
@@ -238,10 +260,13 @@
               "minLength": 1
             },
             "tag": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$",
+              "description": "Empty = generator.image.tag."
             },
             "digest": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$"
             },
             "pullPolicy": {
               "type": "string",
