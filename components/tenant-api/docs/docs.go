@@ -146,37 +146,25 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "413": {
                         "description": "Request Entity Too Large",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -748,8 +736,12 @@ const docTemplate = `{
                         }
                     },
                     {
+                        "enum": [
+                            "true",
+                            "false"
+                        ],
                         "type": "string",
-                        "description": "Enable async mode (true/false)",
+                        "description": "Enable async mode: true or false; empty runs synchronously; any other value is a 400",
                         "name": "async",
                         "in": "query"
                     }
@@ -875,6 +867,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/internal_handler.PRListResponse"
                         }
+                    },
+                    "400": {
+                        "description": "a query parameter other than tenant, or tenant given twice",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
                     }
                 }
             }
@@ -967,8 +965,12 @@ const docTemplate = `{
                         }
                     },
                     {
+                        "enum": [
+                            "true",
+                            "false"
+                        ],
                         "type": "string",
-                        "description": "Enable async mode (true/false)",
+                        "description": "Enable async mode: true or false; empty runs synchronously; any other value is a 400",
                         "name": "async",
                         "in": "query"
                     }

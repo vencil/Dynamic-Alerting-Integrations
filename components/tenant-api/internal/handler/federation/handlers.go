@@ -215,7 +215,7 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 // @Router      /api/v1/federation/tokens [get]
 func ListFederationTokens(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID := r.URL.Query().Get("tenant_id")
+		tenantID := handler.Query(r).Get("tenant_id")
 		if tenantID == "" {
 			handler.WriteJSONError(w, r, http.StatusBadRequest, "query parameter tenant_id is required")
 			return

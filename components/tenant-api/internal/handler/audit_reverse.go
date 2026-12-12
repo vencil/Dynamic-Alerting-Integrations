@@ -19,11 +19,14 @@ package handler
 // Handler check order (invariant, round-1 C8) — the bar runs FIRST and its
 // 403 is CONSTANT (status + body byte-identical whether {id} is valid,
 // malformed, or nonexistent), so an unauthorized caller cannot use the
-// endpoint as a tenant-enumeration oracle:
+// endpoint as a tenant-enumeration oracle. Ahead of the handler, the route's
+// AcceptQuery("include", "view") answers a query that does not parse, names
+// a parameter twice or names another one with 400 (#4733): that reads the
+// parameter NAMES alone, never {id}, so it is no oracle either.
 //
 //	1. PlatformAdminNonOrgScoped(bar)  → constant 403
 //	2. ValidateTenantID                → 400
-//	3. query-param validation          → 400
+//	3. query-param values (include, view) → 400
 //	4. OrgsForTenant (nil-receiver-safe; a nonexistent tenant is NOT a 404 —
 //	   an auditor must be able to ask about an already-offboarded tenant)
 //	5. build report → (view=redacted projection) → meta-audit INFO log →
