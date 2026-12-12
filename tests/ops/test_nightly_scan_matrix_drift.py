@@ -566,8 +566,9 @@ _DELIVERED_PRODUCT_FLOOR = 3
 # Measured against the real products (2026-08-06, three deploy methods):
 # 1175 scalars → exactly 5 matches — the 4 third-party refs plus the
 # first-party da-tools ref filtered out below. Zero false positives. The digest
-# widening did NOT change that count; since #4653 the two third-party apply
-# refs it matches are tag@digest.
+# widening did NOT change that count. The third-party refs are the generated
+# projects' alpine/kubectl and alpine/helm apply images, which since #4653 are
+# written as tag@digest.
 _GENERATED_REF_SHAPE = re.compile(
     r"^[a-z0-9][\w.\-]*(?::\d+)?(?:/[\w.\-]+)*"          # host[:port]/path…
     r"(?::[\w][\w.\-]*(?:@sha256:[0-9a-f]{64})?"         # :tag  |  :tag@digest
