@@ -58,7 +58,7 @@ var parseTreeOnlyFiles = map[string]string{
 // generic decode failing, not a tag mismatch, so a tenant file the typed
 // decode alone accepts goes for any reason the generic decode refuses it —
 // most of them inside a top-level key ThresholdConfig has no field for, which
-// the typed decode skips unread (#3063 blind review, F1).
+// the typed decode skips unread.
 var genericOnlyFiles = map[string]string{
 	"duplicate key under an unknown top-level key":   "x-anchors:\n  a: 1\n  a: 2\ntenants:\n  tx:\n    mysql_connections: \"70\"\n",
 	"!!float over text":                              "tenants:\n  tx:\n    mysql_connections: !!float abc\n",

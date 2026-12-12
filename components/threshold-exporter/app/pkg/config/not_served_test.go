@@ -36,7 +36,7 @@ func TestNotServed_Table(t *testing.T) {
 		// A root value that is not a number no longer drops the file;
 		// the key is refused alone and served like an optional_overrides one
 		// (no default row, nothing for a tenant that does not write it — as a
-		// root `.nan` since #3140), and the file's other keys are served.
+		// root `.nan`), and the file's other keys are served.
 		// /effective shows the text and names it root_default_refused.
 		{name: "L0 root value not a number", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: abc\n  " + retiredCPU + ": 5\n",

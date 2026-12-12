@@ -1,6 +1,6 @@
 package config
 
-// #2019 — the walker plane's platform per-tenant layer, below what the
+// The walker plane's platform per-tenant layer, below what the
 // shared matrix (tests/shared/platform_tenant_overlay_matrix.json, asserted
 // by app/config_platform_tenant_overlay_test.go and the Python half) pins:
 // ScopeEffective (da-guard), the guard's inherited view, and the edges of
@@ -32,7 +32,6 @@ func writePlatformTree(t *testing.T, files map[string]string) string {
 // da-guard sees the platform's per-tenant values; and MergedDefaults — the
 // guard's "what the tenant inherits" — includes them, because deleting a key
 // from the tenant file falls back to the platform value, not the chain's.
-// Measured before #2019: ScopeEffective gave tx 80 and no `_silent_mode`.
 func TestScopeEffective_AppliesPlatformOverlay(t *testing.T) {
 	t.Parallel()
 	dir := writePlatformTree(t, map[string]string{
@@ -53,7 +52,7 @@ func TestScopeEffective_AppliesPlatformOverlay(t *testing.T) {
 		t.Fatalf("tx missing from scope: %+v", scoped.Tenants)
 	}
 	want := map[string]any{"mysql_connections": "60", "_silent_mode": "warning", "redis_x": "7"}
-	for k, v := range builtinDefaults { // #3832: the built-in layer under it all
+	for k, v := range builtinDefaults { // the built-in layer under it all
 		want[k] = v
 	}
 	if !reflect.DeepEqual(tx.EffectiveConfig, want) {

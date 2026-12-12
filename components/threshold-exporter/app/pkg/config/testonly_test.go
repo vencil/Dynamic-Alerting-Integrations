@@ -20,9 +20,9 @@ import (
 // returns the chain root-first (chain[0] is L0).
 //
 // `defaults` is the walker's defaults set (TreeScan.Defaults: case-folded
-// membership, values unused). ⚠️ Before #1674 this function matched only the
-// two exact lower-case names, so `_DEFAULTS.YAML` was classified a carrier
-// and then left out of the chain; the set and the chain now read one rule.
+// membership, values unused). ⚠️ The set and the chain read one rule, so
+// `_DEFAULTS.YAML`, classified a carrier, is in the chain too — not only the
+// two exact lower-case names.
 //
 // Convenience for one leaf: it selects over the whole set on every call.
 // Callers that walk many directories (TreeScan.InheritanceGraph,

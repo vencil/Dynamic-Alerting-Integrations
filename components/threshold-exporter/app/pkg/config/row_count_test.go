@@ -57,8 +57,8 @@ func TestPeakTenantRowCounts_IsTheResolversRowCount(t *testing.T) {
 		files map[string]string
 		want  int // tenant tx
 	}{
-		// The #3380 report: a subtree default the root does not declare is
-		// not delivered, so it is no row — the old key count said 2.
+		// A subtree default the root does not declare is not delivered,
+		// so it is no row.
 		{name: "undeclared subtree default", files: map[string]string{
 			"_defaults.yaml":         "dimensions:\n  redis_keys: [db, db_re]\ndefaults:\n  mysql_connections: 80\n",
 			"finance/_defaults.yaml": "dimensions:\n  redis_keys: [db, db_re]\ndefaults:\n  redis_evicted_keys: 100\n",
@@ -192,7 +192,7 @@ func TestPeakTenantRowCountsOf_IsTheFullTablesEntry(t *testing.T) {
 		"tc.yaml": "tenants:\n  tc:\n    redis_keys: disable\n",
 	})
 	full := cfg.PeakTenantRowCounts(fixedNow)
-	nb := len(builtinDefaults) // #3832: one row per built-in key each
+	nb := len(builtinDefaults) // one row per built-in key each
 	if want := map[string]int{"ta": 2 + nb, "tb": 3 + nb, "tc": 1 + nb}; !reflect.DeepEqual(full, want) {
 		t.Fatalf("full table %v, want %v", full, want)
 	}
@@ -235,7 +235,7 @@ func TestPeakTenantRowCounts_ExpiresIsReadAtNow(t *testing.T) {
 			if oracle := rowsEveryMinute(cfg)["tx"]; got != oracle {
 				t.Errorf("PeakTenantRowCounts = %d, ResolveAt's most rows over the day = %d", got, oracle)
 			}
-			if want := tc.want + len(builtinDefaults); got != want { // #3832: + the built-in rows
+			if want := tc.want + len(builtinDefaults); got != want { // + the built-in rows
 				t.Errorf("PeakTenantRowCounts = %d, want %d", got, want)
 			}
 		})

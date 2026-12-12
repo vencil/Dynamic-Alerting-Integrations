@@ -1,6 +1,6 @@
 package config
 
-// reserved_null_sunset_test.go — #3341 (ruling B′), on the production paths:
+// reserved_null_sunset_test.go — on the production paths:
 // LoadDirAt (the exporter's build) → ResolveSeverityDedup / ResolveSilentModesAt
 // / ResolveStateFiltersAt, beside ResolveEffective (/effective), asserting
 // that what /effective shows of each reserved key is what is served.
@@ -14,8 +14,8 @@ package config
 //     tenant gets the platform default — dedup on, nothing silenced, a state
 //     filter per its default_state — whether the null is written `key:`,
 //     `~` or `{default: null}`, and whatever it displaces (a root platform
-//     `tenants:` entry, a profile). Before #3341 the null was a present `""`:
-//     `_state_*` then turned ON even under `default_state: disable`.
+//     `tenants:` entry, a profile). The null is no present `""`, which
+//     would turn `_state_*` ON even under `default_state: disable`.
 //
 // Seams: none — t.TempDir() trees (writeUndeliverableTree).
 
@@ -101,8 +101,8 @@ var rnKeys = []struct{ key, defaultState string }{
 func TestLoadDir_SubtreeReservedKeyIsNotCarried(t *testing.T) {
 	t.Parallel()
 	values := map[string]string{
-		"disable":  " disable", // applied until #3341
-		"number":   " 1",       // applied until #3341
+		"disable":  " disable", // a valid value, still not carried
+		"number":   " 1",       // a valid value, still not carried
 		"word":     " enable",  // never applied
 		"severity": " warning",
 	}
@@ -163,7 +163,7 @@ func TestLoadDir_TenantReservedNullIsThePlatformDefault(t *testing.T) {
 		"profile": func(key, value string) map[string]string {
 			return map[string]string{"_profiles.yaml": "profiles:\n  p1:\n    " + key + ": " + value + "\n"}
 		},
-		// a subtree level (not carried anyway since #3341)
+		// a subtree level (not carried anyway)
 		"subtree": func(key, value string) map[string]string {
 			return map[string]string{"team/_defaults.yaml": "defaults:\n  " + key + ": " + value + "\n"}
 		},

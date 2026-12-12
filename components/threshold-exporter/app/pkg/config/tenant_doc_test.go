@@ -1,6 +1,6 @@
 package config
 
-// #2153 — a tenant file is parsed once (ParseTenantDoc) and shared by every
+// A tenant file is parsed once (ParseTenantDoc) and shared by every
 // tenant it declares. These pin that the sharing is invisible: each tenant
 // gets exactly what a parse of its own gave (result, errors, error types),
 // and no tenant's merge — nor a caller writing into what it got back — can
@@ -87,7 +87,7 @@ func TestScopeEffectiveSharedParseMatchesPerTenantResolve(t *testing.T) {
 					t.Fatalf("ResolveEffective(%s): %v", got.TenantID, err)
 				}
 				// The not-served tables are ResolveEffective's and
-				// EffectiveTree's; #2065: the gate (ScopeEffective) names the
+				// EffectiveTree's; the gate (ScopeEffective) names the
 				// same keys, but reads no dropped chain file as empty, so
 				// ChainParseFailed is theirs alone — compared against the
 				// whole-tree answer, then left out below.

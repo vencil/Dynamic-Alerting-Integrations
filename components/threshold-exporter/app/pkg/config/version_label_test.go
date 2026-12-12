@@ -29,7 +29,7 @@ func cfgWithVersionKey(key string) *ThresholdConfig {
 }
 
 func warningsJoined(c *ThresholdConfig) string {
-	// #1231 c2: version-label violations ride the blocking Errors channel.
+	// Version-label violations ride the blocking Errors channel.
 	return strings.Join(c.ValidateTenantKeys().Errors, "\n")
 }
 
@@ -88,7 +88,7 @@ func TestValidateVersionLabel_NonVersionDimensional_Unaffected(t *testing.T) {
 			"t": {`container_cpu{env="prod"}`: {Default: "60"}},
 		},
 	}
-	if w := cfg.ValidateTenantKeys().Errors; len(w) != 0 { // #1231 c2 accessor
+	if w := cfg.ValidateTenantKeys().Errors; len(w) != 0 { // the blocking channel
 		t.Fatalf("non-version dimensional label must not warn, got: %v", w)
 	}
 }

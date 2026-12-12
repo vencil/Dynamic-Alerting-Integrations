@@ -235,7 +235,7 @@ func TestResolveEffective_NoFileTheBuildReadsFailsTheMerge(t *testing.T) {
 	}
 }
 
-// #2266's rejection names every non-UTF-8 tenant id, sorted, so the message
+// The tenant-file decode's rejection names every non-UTF-8 tenant id, sorted, so the message
 // is the same on every run (map order is random). Since step 6 no file
 // parse-tree reads can spell one (`!!binary` is tag_not_allowed, raw bytes
 // invalid_utf8), so it is pinned on the decode alone.

@@ -1,6 +1,6 @@
 package config
 
-// Emission pins for the third slot (#1189). The validators accept a declared
+// Emission pins for the third slot (`optional_overrides`). The validators accept a declared
 // key as settable; these tests pin when such a key makes a row exist. The contract is narrow on purpose — State 1 only, no platform
 // fallback — so most of this file is about what must NOT be emitted.
 //
@@ -144,7 +144,8 @@ func TestDeclaredEmission_UnparseableValueDropsWithNoFallback(t *testing.T) {
 	}
 }
 
-// ⛔ PREVENT #656, inverted for this tier. On a VALUED key an expired override
+// ⛔ An expiry must not silence an alert, and on this tier that inverts
+// expiry. On a VALUED key an expired override
 // reverts to the platform default — fail-safe, because a value still exists.
 // A declared key has none, so honouring expiry would delete the threshold and
 // silence the alert. ValidateTenantKeys refuses `expires:` here at write time;
@@ -326,7 +327,7 @@ func TestDeclaredEmission_AliasTargetDualEmits(t *testing.T) {
 // if only off), so its listing blocks nothing; the declared tier's rule below
 // is about a key outside the layer — `app_queue_depth`, the platform's own.
 //
-// ⛔ #1308 / F2. `_profiles.yaml` is platform-owned by enforcement, so a
+// ⛔ `_profiles.yaml` is platform-owned by enforcement, so a
 // profile value is a platform assertion — and the declared tier means the
 // platform asserts nothing. Filling one in would make resolveDeclaredRows emit
 // it for every tenant on that profile: the global arming this tier exists to

@@ -1,6 +1,6 @@
 package config
 
-// #2913 — a mapping holding both a non-scalar key (`? [a]`, `? {k: v}`) and a
+// A mapping holding both a non-scalar key (`? [a]`, `? {k: v}`) and a
 // merge key `<<`. yaml.v3 v3.0.1 records the keys it has seen in a
 // map[interface{}]bool while it merges; a slice or map key is not hashable,
 // so the typed decode panicked ("hash of unhashable type") instead of
@@ -23,7 +23,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// unhashableMergeKeyDocs are the three shapes measured on #2913: a merge
+// unhashableMergeKeyDocs are three shapes: a merge
 // after the non-scalar key (from an anchor, and from an inline sequence of
 // mappings), and a merge before it.
 var unhashableMergeKeyDocs = map[string]string{

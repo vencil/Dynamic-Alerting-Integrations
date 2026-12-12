@@ -183,8 +183,8 @@ func TestTruncationSortKey_TierOrdering(t *testing.T) {
 	}
 }
 
-// TestResolveAtWithStats_TruncationDropsLegacyTwinBeforeCanonical (#1231
-// review F3 = C2): the transition-window legacy twin must never outlive its
+// TestResolveAtWithStats_TruncationDropsLegacyTwinBeforeCanonical: the
+// transition-window legacy twin must never outlive its
 // canonical row across the cardinality-cap boundary. A twin sorts under its
 // CANONICAL identity plus a trailing twin rank — immediately after the row it
 // shadows — so a cut inside the pair drops the twin (the only row rule packs

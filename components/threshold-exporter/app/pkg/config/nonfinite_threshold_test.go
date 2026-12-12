@@ -1,7 +1,7 @@
 package config
 
 // A threshold number must be finite — ONE predicate
-// (parseThresholdNumber), every reader of a threshold value. #3141: a
+// (parseThresholdNumber), every reader of a threshold value. A
 // threshold row's `disable:<severity>` is no disable (thresholdRowDisabled):
 // it is a value the resolver cannot read, and the WARN names `disable` and
 // `<key>_critical: disable`.
@@ -70,7 +70,7 @@ const nfDefaults = "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_c
 
 // Every tenant-side reader refuses a quoted non-finite value: the base key
 // serves the platform default (value_unparsed), the others no row
-// (value_unparsed_dropped). Before #3140 each served NaN / ±Inf as written.
+// (value_unparsed_dropped). None serves NaN / ±Inf as written.
 func TestNonFiniteThreshold_EveryRowReaderRefusesIt(t *testing.T) {
 	t.Parallel()
 	for _, v := range []string{"NaN", "+Inf", "-Inf", "infinity"} {
@@ -136,7 +136,7 @@ func TestNonFiniteThreshold_SubtreeDefaultsRefused(t *testing.T) {
 // The root `defaults:` writing `.nan` / `.inf` / `-.inf`: no default row,
 // the tenant's own value served (as for an `optional_overrides:` key), its
 // critical tier too; a tenant value the resolver cannot read has nothing to
-// fall back to and is dropped. Before #3140 the root's NaN / ±Inf was served.
+// fall back to and is dropped. The root's NaN / ±Inf is never served.
 func TestNonFiniteThreshold_RootDefaultServesNoDefaultRow(t *testing.T) {
 	t.Parallel()
 	for _, v := range []string{".nan", ".inf", "-.inf"} {
@@ -316,7 +316,7 @@ func TestThresholdReadAlike(t *testing.T) {
 		{"k", w("70", "01:00-02:00", "abc"), w("70", "01:00-02:00", "xyz")},
 		{"k", ScheduledValue{Default: "abc", Expiry: &ExpiryMeta{Expires: "2030-01-01T00:00:00Z"}},
 			ScheduledValue{Default: "abc", Expiry: &ExpiryMeta{Expires: "2031-01-01T00:00:00Z"}}},
-		// #3508 control: overlapping windows reordered — the first one wins
+		// Control: overlapping windows reordered — the first one wins
 		// 01:30-02:00, so another value is served there.
 		{"k", w2("abc", "01:00-02:00", "1", "01:30-03:00", "2"), w2("abc", "01:30-03:00", "2", "01:00-02:00", "1")},
 	}
@@ -411,7 +411,7 @@ func TestRefusedValueAt(t *testing.T) {
 // A refused threshold value is a ValidateTenantKeys value finding —
 // in Errors and Values — that Ratchet turns into a notice when the prior
 // value reads alike, by the resolver's reading. A non-finite number is not
-// one (#3140 stays strict on its own path).
+// one: it is refused strictly on its own path.
 func TestValidateTenantKeys_ThresholdValueFinding(t *testing.T) {
 	t.Parallel()
 	c := &ThresholdConfig{

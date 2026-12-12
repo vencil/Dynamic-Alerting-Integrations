@@ -1,12 +1,12 @@
 package config
 
-// #2118 — a `tenants:` key written as a bare scalar that YAML types as
+// A `tenants:` key written as a bare scalar that YAML types as
 // something other than a string (`010`, `0x1`, `007`, `1.0`, a date…).
 // The flat plane (/metrics, LoadDirAt) keys the tenant by the key's TEXT, so
 // it serves tenant `010`; the walker plane (/effective, tenant-api,
-// da-guard) decoded the same key as an int and re-spelled it (`010` → "8"),
-// so the lookup by "010" answered `tenant "010" not in file` and da-guard
-// failed the whole scope. The oracle here is the flat plane: every tenant
+// da-guard) must key it the same way, not by an int decode's re-spelling
+// (`010` → "8"), or the lookup by "010" answers `tenant "010" not in file`
+// and da-guard fails the whole scope. The oracle here is the flat plane: every tenant
 // LoadDirAt serves must resolve, with the value /metrics emits.
 
 import (
@@ -95,7 +95,7 @@ func TestBareScalarTenantKeyResolvesLikeTheFlatPlane(t *testing.T) {
 		platform string // the root platform file's `tenants:` block, if any
 		want     float64
 	}{
-		// Controls: a string-typed key resolved before #2118.
+		// Controls: a string-typed key.
 		{name: "control-quoted-010", key: `"010"`, id: "010", want: 60},
 		{name: "control-name", key: "tx", id: "tx", want: 60},
 		{name: "control-yes", key: "yes", id: "yes", want: 60},
@@ -104,7 +104,8 @@ func TestBareScalarTenantKeyResolvesLikeTheFlatPlane(t *testing.T) {
 		{name: "hex-0x1", key: "0x1", id: "0x1", want: 60},
 		{name: "leading-zero-007", key: "007", id: "007", want: 60},
 		// Both files write the bare key; the platform value fills a key the
-		// tenant file does not write (#2019's layer, same id matching).
+		// tenant file does not write (the platform per-tenant layer, same id
+		// matching).
 		{
 			name: "octal-both", key: "010", id: "010",
 			platform: "tenants:\n  010:\n    mysql_connections: \"55\"\n",

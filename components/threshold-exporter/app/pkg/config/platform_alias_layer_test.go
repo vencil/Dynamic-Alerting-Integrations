@@ -1,6 +1,6 @@
 package config
 
-// platform_alias_layer_test.go — #2368: a root platform file's `tenants:`
+// platform_alias_layer_test.go — a root platform file's `tenants:`
 // entry and the tenant's own file stack per THRESHOLD, not per spelling, on
 // all three planes that apply that layer:
 //
@@ -42,7 +42,7 @@ func TestPlatformTenantsLayerStacksAcrossAliasSpellings(t *testing.T) {
 				"tx.yaml":        "tenants:\n  tx:\n    mysql_cpu: \"90\"\n",
 			},
 			rows:      []string{"mysql_threads_running{}=90/warning", "mysql_cpu{}=90/warning"},
-			effective: map[string]any{"mysql_cpu": "90"}, // #2115: one threshold, one key
+			effective: map[string]any{"mysql_cpu": "90"}, // one threshold, one key
 		},
 		{
 			name: "tenant-canonical-over-platform-legacy",
@@ -150,7 +150,7 @@ func TestPlatformTenantsLayerStacksAcrossAliasSpellings(t *testing.T) {
 
 // TestOverlayAcrossSpellingsKeepsOneLayersOwnPair: when ONE layer writes both
 // spellings, neither removes the other — the canonical-wins dedup inside that
-// layer decides, as before #2368 — while an earlier layer's spelling goes.
+// layer decides — while an earlier layer's spelling goes.
 func TestOverlayAcrossSpellingsKeepsOneLayersOwnPair(t *testing.T) {
 	t.Parallel()
 	dst := map[string]int{"mysql_cpu": 1, "mysql_threads_running_critical": 2, "redis_x": 3}
@@ -162,7 +162,7 @@ func TestOverlayAcrossSpellingsKeepsOneLayersOwnPair(t *testing.T) {
 }
 
 // TestTouchesAliasIsExactlyTheAliasShapes: touchesAlias (otherSpellings'
-// fast reject, #2420 bench gate) says "no" only for keys the full lookup
+// fast reject) says "no" only for keys the full lookup
 // finds no other spelling for, and "yes" for every shape it does — so the
 // reject never changes an answer.
 func TestTouchesAliasIsExactlyTheAliasShapes(t *testing.T) {
