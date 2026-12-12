@@ -250,8 +250,8 @@ def test_a_logrotate_cycle_loses_and_repeats_nothing(vector_run) -> None:
 # default `IfNotPresent` the node keeps serving the previous build while the
 # nightly scan reports the new one. The digest covers the Dockerfile's
 # INSTRUCTION lines only (comments and blanks stripped).
-_RECIPE_DIGEST = "919f8ccba020cf7396a2501177b92520df290b918f1719a05fa89709bb1b5408"
-_EXPECTED_TAG = "alpine3.24.4-2"
+_RECIPE_DIGEST = "32d3d763240da3683cf1c779f9cdf9db354a81b7c69b74347ef63a39295ce484"
+_EXPECTED_TAG = "alpine3.25.0-1"
 
 
 def _recipe_digest(dockerfile: Path) -> str:

@@ -58,8 +58,8 @@ RUN sh scripts/ops/go_build.sh -X "main.version=${VERSION}" \
 
 # ── Final stage ──────────────────────────────────────────────────────────────
 # alpine + git: required because gitops/writer.go shells out to `git`.
-# 3.24.4 (Renovate #3715). History: 3.23.6 was picked for libcrypto3/libssl3
-# 3.5.8-r0 (#1278; CVE-2026-14456 is fixed in 3.5.8, and 3.23.5 ships 3.5.7).
+# 3.25.0 (Renovate #4649). History: 3.24.4 (Renovate #3715); 3.23.6 was picked
+# for libcrypto3/libssl3 3.5.8-r0 (#1278; CVE-2026-14456 is fixed in 3.5.8, and 3.23.5 ships 3.5.7).
 FROM alpine:3.25.0
 
 # Install git and ca-certs (needed for git over HTTPS)
@@ -67,7 +67,7 @@ FROM alpine:3.25.0
 # /state: the default home of the dir state store (--state-store=dir, #2856).
 # Created here, owned by nonroot, so an empty named volume mounted on it
 # (try-local) inherits that ownership instead of root's.
-# `apk upgrade` first: the base image's own packages lag the 3.24 repository
+# `apk upgrade` first: the base image's own packages lag their release's repository
 # between point releases (#4432: alpine:3.24.4 ships libcrypto3 3.5.9-r0 and
 # busybox 1.37.0-r31, the repository already has 3.5.10-r0 and 1.37.0-r32), and
 # `apk add` alone leaves them as they are.
