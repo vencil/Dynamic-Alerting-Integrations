@@ -1162,7 +1162,7 @@ def generator_version_problem(own: str | None, minimum: str | None) -> str | Non
 
 
 # ── What every tool taking the deployment --policy says about it (#3142);
-# the resolver itself is generate_alertmanager_routes.resolve_policy.
+# the resolver itself is resolve_policy, below.
 
 POLICY_HELP = {
     "en": ("Deployment policy YAML (the file generate-routes takes): its "
