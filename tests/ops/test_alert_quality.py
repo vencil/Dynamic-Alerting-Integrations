@@ -701,3 +701,59 @@ class TestQueryErrorIsCallerError:
         assert "status" not in doc
         assert doc["summary"]["total_alertnames"] == 1
         assert doc["tenants"][0]["alerts"][0]["alertname"] == "HostDown"
+
+
+# ── 重構 W2：沒在 firing 時 Prometheus 不回樣本；--period 不截成整天 ─────
+def _firing_only(series_values):
+    """ALERTS{alertstate="firing"} 的 range 查詢：只有 firing 的時點有樣本（值 1）。"""
+    return lambda url, timeout=30: ({
+        "status": "success",
+        "data": {"resultType": "matrix", "result": [{
+            "metric": {"alertname": "Flappy", "tenant": "t-alpha"},
+            "values": [[ts, "1"] for ts in series_values]}]}}, None)
+
+
+class TestGapsAreResolutions:
+    """以前只數 0→1：查的是 alertstate="firing"，沒在 firing 時 Prometheus
+    根本不回樣本、不會有 0，所以一支一天震 30 次的告警只算 1 次 firing、評為 GOOD。"""
+
+    def test_a_flapping_alert_counts_every_run(self, monkeypatch):
+        period = 30 * 86400                      # 預設 --period 30d
+        step = aq.range_step(period)
+        now = time.time()
+        start = now - period
+        # 30 段 firing，每段 2 個樣本，段與段之間空 3 個 step。
+        ts = [start + (i * 5 + k) * step for i in range(30) for k in range(2)]
+        monkeypatch.setattr("_lib_prometheus.http_get_json", _firing_only(ts))
+        m, = aq.analyze_from_prometheus("http://prom", period)
+        assert m.fire_count == 30, m              # 以前 1 → GOOD
+        assert m.noise_grade == aq.GRADE_BAD and m.overall_grade == aq.GRADE_BAD, m
+        # 每段 firing 長 2 個 step（解除時點是最後一個樣本的下一個 step）。
+        assert m.avg_resolution_secs == pytest.approx(2 * step), m
+
+    def test_a_continuous_run_is_one_firing(self, monkeypatch):
+        period = 86400
+        step = aq.range_step(period)
+        now = time.time()
+        ts = [now - 10 * step + k * step for k in range(10)]
+        monkeypatch.setattr("_lib_prometheus.http_get_json", _firing_only(ts))
+        m, = aq.analyze_from_prometheus("http://prom", period)
+        assert m.fire_count == 30, m              # 1 次 / 1 天
+        assert m.avg_resolution_secs == 0.0, m    # 仍在 firing：沒有解除
+
+
+class TestPeriodIsNotTruncatedToWholeDays:
+    def test_36h_normalizes_over_one_and_a_half_days(self, monkeypatch):
+        period = 36 * 3600
+        step = aq.range_step(period)
+        now = time.time()
+        ts = [now - period + (i * 5) * step for i in range(3)]   # 3 段，各 1 樣本
+        monkeypatch.setattr("_lib_prometheus.http_get_json", _firing_only(ts))
+        m, = aq.analyze_from_prometheus("http://prom", period)
+        assert m.fire_count == 60, m              # 3 × 30 / 1.5（36h 以前被截成 1 天）
+
+    def test_the_report_carries_the_exact_period(self):
+        rep = aq.generate_report([aq.AlertQualityMetrics(alertname="A", tenant="t")], "36h")
+        assert rep.tenants[0]["period_days"] == 1.5
+        rep = aq.generate_report([aq.AlertQualityMetrics(alertname="A", tenant="t")], "30d")
+        assert rep.tenants[0]["period_days"] == 30

@@ -2,7 +2,7 @@
 """
 cardinality_forecasting.py — 基數預測工具（§5.8）。
 
-基於 Prometheus 時序資料（``tenant_threshold_*`` 的 series 數），
+基於 Prometheus 時序資料（每個 tenant 的 ``user_threshold`` series 數），
 使用線性回歸預測 per-tenant 基數增長趨勢。在觸頂前 N 天發出預警。
 
 主要功能：
@@ -25,6 +25,7 @@ import os
 import sys
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
@@ -37,36 +38,22 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402  (#3528)
-
-# ---------------------------------------------------------------------------
-# Repo-layout import compatibility: the repo subdir layout needs the
-# parent dir. Shipped unmodified; in the flat image it points at /opt,
-# which is harmless (#2313).
-# ---------------------------------------------------------------------------
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-try:
-    from _lib_python import (
-        detect_cli_lang,
-        parse_duration_seconds,
-        prometheus_range,
-        safe_label,
-        QueryError,
-    )
-    from _lib_prometheus import finite_row_samples  # #3213: one sample reading
-except ImportError:
-    from scripts.tools._lib_python import (  # type: ignore[no-redef]
-        detect_cli_lang,
-        parse_duration_seconds,
-        prometheus_range,
-        safe_label,
-        QueryError,
-    )
-    from scripts.tools._lib_prometheus import finite_row_samples  # type: ignore[no-redef]
+from _lib_python import (  # noqa: E402
+    detect_cli_lang,
+    parse_duration_seconds,
+    prometheus_range,
+    safe_label,
+    QueryError,
+)
+from _lib_prometheus import collapse_replicas, finite_row_samples  # noqa: E402  (#3213: one sample reading)
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 DEFAULT_CARDINALITY_LIMIT = 500
+# The per-tenant series the exporter's max_metrics_per_tenant cap truncates
+# (threshold-exporter internal/thresholdmetric).
+CARDINALITY_METRIC = "user_threshold"
 DEFAULT_WARN_DAYS = 7
 DEFAULT_LOOKBACK = "30d"
 DEFAULT_STEP = "1h"
@@ -238,8 +225,10 @@ def query_cardinality_range(
     #3213：樣本值由 lib 解析；`+Inf`／`-Inf`／`NaN` 不進迴歸，每個租戶丟掉
     幾點記進 *non_finite_dropped*（給了的話）。全部非有限的租戶不列入。
 
-    使用 ``count by (tenant)({__name__=~"tenant_threshold_.*"})``
-    取得每個 tenant 的活躍 time series 數量。
+    使用 ``count by (tenant)(user_threshold)`` 取得每個 tenant 的活躍
+    threshold series 數量——exporter 的 per-tenant 上限
+    （``max_metrics_per_tenant``）截斷的正是這些列。以前查的
+    ``tenant_threshold_.*`` 平台裡沒有任何東西產出，永遠是「沒有資料」。
 
     Args:
         prometheus_url: Prometheus 端點。
@@ -264,7 +253,8 @@ def query_cardinality_range(
     end = time.time()
     start = end - lookback_secs
 
-    query = 'count by (tenant)({__name__=~"tenant_threshold_.*"})'
+    # Every exporter replica is scraped: count each series once (#3483).
+    query = f"count by (tenant)({collapse_replicas(CARDINALITY_METRIC)})"
     # #1112: PromQL contains spaces/braces/quotes — it MUST be percent-encoded.
     # An f-string interpolation raises `InvalidURL: URL can't contain control
     # characters` against a real Prometheus. The encoding now lives in
@@ -347,7 +337,8 @@ def analyze_tenant(
     predicted_date = None
     if days_to_limit is not None and days_to_limit > 0:
         predicted_ts = time.time() + days_to_limit * SECONDS_PER_DAY
-        predicted_date = time.strftime("%Y-%m-%d", time.localtime(predicted_ts))
+        predicted_date = datetime.fromtimestamp(
+            predicted_ts, timezone.utc).strftime("%Y-%m-%d")
 
     return TenantForecast(
         tenant=tenant,
@@ -373,7 +364,7 @@ def generate_forecast(
 ) -> ForecastReport:
     """對所有 tenant 產生預測報告。"""
     report = ForecastReport(
-        generated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+        generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         lookback_days=lookback_days,
         cardinality_limit=limit,
         warn_days=warn_days,
@@ -643,12 +634,12 @@ def main(argv: Optional[list[str]] = None) -> "int | Report":
         dropped = sum(n for t, n in non_finite_dropped.items()
                       if not args.tenant or t == args.tenant)
         if lang == "zh":
-            print("未取得基數資料。請確認 Prometheus 端點和 tenant_threshold_* 指標。"
+            print("未取得基數資料。請確認 Prometheus 端點和 user_threshold 指標。"
                   + (f"（{dropped} 個非有限值樣本已丟棄）" if dropped else ""),
                   file=sys.stderr)
         else:
             print("No cardinality data retrieved. Check Prometheus endpoint "
-                  "and tenant_threshold_* metrics."
+                  "and the user_threshold metric."
                   + (f" ({dropped} non-finite sample(s) dropped)" if dropped else ""),
                   file=sys.stderr)
         return EXIT_CALLER_ERROR

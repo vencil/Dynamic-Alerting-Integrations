@@ -40,7 +40,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_python import detect_cli_lang, add_prometheus_arg, prometheus_url  # noqa: E402
 # #3133: the lib's raising reader (shape checked, samples read once).
-from _lib_prometheus import QueryError, prometheus_instant  # noqa: E402
+from _lib_prometheus import QueryError, label_value, prometheus_instant  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -244,7 +244,8 @@ def tenant_expected_kind(tenant: str, prom_url: str,
     none (the kind alone: one cluster answering is enough). An out-parameter
     so the return stays the pair every caller and test double already has.
     """
-    results, err = query_prometheus(prom_url, f'tenant_expected_exporter{{tenant="{tenant}"}}')
+    results, err = query_prometheus(
+        prom_url, f'tenant_expected_exporter{{tenant="{label_value(tenant)}"}}')
     if err:
         return None, err
     if declared is not None:
@@ -737,7 +738,8 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
             # row, as before.
             up_results, up_err = query_prometheus(
                 prom_url, f'min by(tenant, {CLUSTER_IDENTITY_LABEL}) '
-                          f'({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER},tenant="{tenant}"}})')
+                          f'({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER},'
+                          f'tenant="{label_value(tenant)}"}})')
             if up_err:
                 exporter_found = [f"{PROMETHEUS_FAILURE} ({prom_url})"]
             else:
@@ -772,7 +774,10 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
     # #3133: a mode query not answered is not "normal" — the mode is unknown
     # and the run names the failed query (rc 2), as for the checks above.
     operational_mode = "normal"
-    maint_results, maint_err = query_prometheus(prom_url, f'user_state_filter{{tenant="{tenant}",filter="maintenance"}}')
+    # The tenant is escaped as a label value in every query (label_value):
+    # unescaped, a `"` in it ended the string and added matchers.
+    maint_results, maint_err = query_prometheus(
+        prom_url, f'user_state_filter{{tenant="{label_value(tenant)}",filter="maintenance"}}')
     if maint_err:
         operational_mode = "unknown"
         errors.append(f"{PROMETHEUS_FAILURE} ({prom_url})")
@@ -780,7 +785,8 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
         operational_mode = "maintenance"
 
     if operational_mode == "normal":
-        silent_results, silent_err = query_prometheus(prom_url, f'user_silent_mode{{tenant="{tenant}"}}')
+        silent_results, silent_err = query_prometheus(
+            prom_url, f'user_silent_mode{{tenant="{label_value(tenant)}"}}')
         if silent_err:
             operational_mode = "unknown"
             errors.append(f"{PROMETHEUS_FAILURE} ({prom_url})")

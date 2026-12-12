@@ -364,7 +364,7 @@ func TestSimulateHandler_OneReading(t *testing.T) {
 		{"duplicate name", `{"tenant_id":"ghost","tenant_id":"t1","tenant_yaml":` + yaml + `}`,
 			"$.tenant_id: name given twice"},
 		{"case-only name", `{"TENANT_ID":"t1","tenant_yaml":` + yaml + `}`,
-			"$.TENANT_ID: not a field of this request (names match case"},
+			"$.TENANT_ID: not a field here (names match case"},
 		{"trailing value", `{"tenant_id":"t1","tenant_yaml":` + yaml + `} {}`,
 			"$: data after the JSON value"},
 		// #4722: encoding/json would read either as "t1\uFFFD".

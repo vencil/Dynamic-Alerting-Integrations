@@ -149,6 +149,10 @@ bench-e2e: ## B-1 Phase 2 e2e harness — local-only (5-8 min wall-clock). COUNT
 bench-e2e-aggregate: ## Aggregate existing per-run-*.json under tests/e2e-bench/bench-results/ without re-running the stack. ARGS=--baseline-glob '...' --gate-threshold-pct 30
 	@cd tests/e2e-bench && python3 aggregate.py $(ARGS)
 
+.PHONY: perf-datools-baseline
+perf-datools-baseline: ## da-tools 容量基線（預設 2500 租戶）：batch-diagnose／threshold-recommend／offboard／drift-detect／config-history snapshot 對 stub Prometheus 與假 kubectl 的 HTTP 請求數、子行程數、開檔數（決定性）＋牆鐘時間（參考）。ARGS=--tenants N --json FILE；需要 da-guard（DA_GUARD_BINARY，未設就建 .build/da-guard）。不在預設測試裡。
+	@$(DA_GUARD_ENV) python3 tests/perf/datools_capacity_baseline.py $(ARGS)
+
 .PHONY: federation-e2e
 federation-e2e: ## ADR-020 (#516) federation request-path E2E — docker-compose gateway/proxy/storage, renders the real chart config, runs the pytest scenarios. NOT part of `make test`.
 	@bash ./scripts/ops/federation_e2e_run.sh
@@ -742,6 +746,7 @@ DA_READ_ENV = DA_READ_BINARY="$(if $(strip $(DA_READ_BINARY)),$$DA_READ_BINARY,$
 # 所以在這裡補掛（ADR-036 §2：合成 fixture 產生器寫入前經 da-guard parse-tree 確認；
 # soak 要擾動的檔取自 da-guard 的索引，#3206）。
 bench-e2e: $(DA_GUARD_PREREQ)
+perf-datools-baseline: $(DA_GUARD_PREREQ)
 soak-readiness: $(DA_GUARD_PREREQ)
 
 # Sharded GitOps（#2906）：assemble_config_dir 的 tenant_uniqueness 經 validate-config

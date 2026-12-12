@@ -67,7 +67,7 @@ from _lib_python import add_prometheus_arg, prometheus_url  # noqa: E402
 import _lib_input  # noqa: E402  (#3445: --readiness-json is read by the lib)
 from _lib_shadow_report import READINESS_FIELDS  # noqa: E402  (#4227: the one definition)
 from _lib_kubectl import (  # noqa: E402  (#3539)
-    ENVIRONMENT_FAILURE_TEXT, KubectlError, environment_failure, kubectl_message, kubectl_run)
+    KubectlError, environment_failure, environment_failure_text, kubectl_message, kubectl_run)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: only Go writes conf.d)
 from _grar_routes import MIGRATED_SHADOW_RECEIVER  # noqa: E402  (#4277: the one spelling)
 import _lib_exitcodes  # noqa: E402
@@ -132,6 +132,10 @@ def load_cutover_readiness(data, tenant=None):
 # Kubectl helpers
 # ---------------------------------------------------------------------------
 
+#: kubectl verbs that change nothing in the cluster.
+_READ_VERBS = frozenset({"get", "describe", "logs", "version", "auth", "api-resources"})
+
+
 def _run_kubectl(args, dry_run=False):
     """Run a kubectl command (list form, no shell).
 
@@ -161,7 +165,10 @@ def _run_kubectl(args, dry_run=False):
         # as an unreachable Prometheus is; a refusal the cluster gave is 1.
         kind = environment_failure(result.stderr)
         if kind:
-            return False, f"{CALLER_ERROR_PREFIX}{ENVIRONMENT_FAILURE_TEXT[kind]}: {why}"
+            # "May have been applied" is said only of a step that changes
+            # something: a read that got no answer changed nothing.
+            text = environment_failure_text(kind, write=args[0] not in _READ_VERBS)
+            return False, f"{CALLER_ERROR_PREFIX}{text}: {why}"
         return False, why
     return True, output
 

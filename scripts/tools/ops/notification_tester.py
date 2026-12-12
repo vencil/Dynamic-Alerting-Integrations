@@ -91,6 +91,7 @@ from _lib_python import (  # noqa: E402
     positive_seconds,
 )
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
+from _lib_redact import REDACTED, credential_values, mask_values  # noqa: E402
 from _lib_label import peer_text  # noqa: E402  (#4626)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -388,6 +389,28 @@ def _build_pagerduty_payload(service_key: str) -> bytes:
 # ---------------------------------------------------------------------------
 # Test execution
 # ---------------------------------------------------------------------------
+def redacted_url(url: str) -> str:
+    """*url* as a report prints it: scheme, host and port kept, the rest
+    REDACTED. `url` / `api_url` / `webhook_url` are credential fields
+    (`_lib_redact.SECRET_FIELDS`): a Slack or Teams webhook's path is its
+    token, and userinfo or a query can carry one too. The origin stays so a
+    reader can still tell which endpoint a row is about."""
+    if not url:
+        return url
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname or ""
+        port = parts.port
+    except ValueError:
+        return REDACTED
+    if not parts.scheme or not host:
+        return REDACTED
+    if ":" in host:
+        host = f"[{host}]"
+    origin = f"{parts.scheme}://{host}" + (f":{port}" if port is not None else "")
+    return f"{origin}/{REDACTED}"
+
+
 def test_receiver(
     receiver: dict[str, Any],
     *,
@@ -409,8 +432,28 @@ def test_receiver(
             shared_secrets; its allowlist).
 
     Returns:
-        ReceiverTestResult with status and timing.
+        ReceiverTestResult with status and timing. Its `detail` has every
+        credential value of *receiver* masked (`_lib_redact.mask_values`):
+        a message such as the port check's quotes the whole URL.
     """
+    result = _test_receiver(receiver, timeout=timeout, dry_run=dry_run,
+                            owner_tenant=owner_tenant, secrets=secrets,
+                            allowed_domains=allowed_domains)
+    if result.detail:
+        result.detail, _ = mask_values(result.detail, set(credential_values(receiver)))
+    return result
+
+
+def _test_receiver(
+    receiver: dict[str, Any],
+    *,
+    timeout: float,
+    dry_run: bool,
+    owner_tenant: Optional[str],
+    secrets: Optional[SecretBinding],
+    allowed_domains: Optional[list[str]],
+) -> ReceiverTestResult:
+    """`test_receiver` before its detail is masked."""
     label = receiver.get("_label", "unknown")
     # Exact match, no case folding or trimming (#2180): the route generator,
     # the schema (`const`) and the Go guard all reject `Webhook` / ` webhook`.
@@ -1035,11 +1078,17 @@ def json_document(reports: list[TenantTestReport], *,
         The document: tool metadata and all results.
     """
     has_failure = any(r.failed > 0 for r in reports)
+    tenants = [asdict(r) for r in reports]
+    for t in tenants:
+        for r in t["receivers"]:
+            # A receiver URL is a credential (`redacted_url`): it used to be
+            # printed whole.
+            r["url_tested"] = redacted_url(r["url_tested"])
     output = {
         "tool": "test-notification",
         "status": "fail" if has_failure else "pass",
         "policy_applied": policy_applied,
-        "tenants": [asdict(r) for r in reports],
+        "tenants": tenants,
         "summary": {
             "total_receivers": sum(len(r.receivers) for r in reports),
             "passed": sum(r.passed for r in reports),

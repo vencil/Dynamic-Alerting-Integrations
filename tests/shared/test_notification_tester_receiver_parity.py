@@ -34,6 +34,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -55,38 +56,38 @@ _NOT_TENANT = {"default", "watchdog-heartbeat", "custom-alerts-firehose",
 
 _DEFAULTS = "defaults:\n  mysql_connections: 80\n"
 _HOOK = ("    _routing:\n      receiver:\n        type: webhook\n"
-         "        url: \"https://hooks.example.com/x\"\n")
+         "        url: \"https://hooks-x.example.com/x\"\n")
 
 # (id, {relative path: content}, expected receiver count, expected endpoints)
 _ROWS = [
     ("tenant_file", {
         "_defaults.yaml": _DEFAULTS,
         "tx.yaml": "tenants:\n  tx:\n" + _HOOK,
-    }, 1, {"https://hooks.example.com/x"}),
+    }, 1, {"https://hooks-x.example.com/x"}),
     ("platform_overlay", {
         "_defaults.yaml": _DEFAULTS,
         "_platform.yaml": "tenants:\n  tx:\n" + _HOOK,
         "tx.yaml": "tenants:\n  tx:\n    mysql_connections: \"5\"\n",
-    }, 1, {"https://hooks.example.com/x"}),
+    }, 1, {"https://hooks-x.example.com/x"}),
     ("subdirectory", {
         "_defaults.yaml": _DEFAULTS,
         "team/tx.yaml": "tenants:\n  tx:\n" + _HOOK,
-    }, 1, {"https://hooks.example.com/x"}),
+    }, 1, {"https://hooks-x.example.com/x"}),
     ("routing_defaults", {
         "_defaults.yaml": _DEFAULTS + (
             "_routing_defaults:\n  receiver:\n    type: webhook\n"
-            "    url: \"https://hooks.example.com/d\"\n"),
+            "    url: \"https://hooks-d.example.com/d\"\n"),
         "tx.yaml": "tenants:\n  tx:\n    mysql_connections: \"5\"\n",
-    }, 1, {"https://hooks.example.com/d"}),
+    }, 1, {"https://hooks-d.example.com/d"}),
     ("routing_profile_with_route", {
         "_defaults.yaml": _DEFAULTS,
         "_routing_profiles.yaml": (
             "routing_profiles:\n  team-a:\n    receiver:\n      type: webhook\n"
-            "      url: \"https://hooks.example.com/p\"\n    routes:\n"
+            "      url: \"https://hooks-p.example.com/p\"\n    routes:\n"
             "      - match: { severity: critical }\n        receiver:\n"
-            "          type: webhook\n          url: \"https://hooks.example.com/pc\"\n"),
+            "          type: webhook\n          url: \"https://hooks-pc.example.com/pc\"\n"),
         "tx.yaml": "tenants:\n  tx:\n    _routing_profile: team-a\n",
-    }, 2, {"https://hooks.example.com/p", "https://hooks.example.com/pc"}),
+    }, 2, {"https://hooks-p.example.com/p", "https://hooks-pc.example.com/pc"}),
 ]
 
 _REFUSED_ROWS = [
@@ -165,12 +166,20 @@ def _tester_receivers(confd: Path) -> tuple[int, set[str]]:
     return doc["summary"]["total_receivers"], urls
 
 
+def _as_reported(url: str) -> str:
+    """How `--json` prints a receiver URL (重構 W2): a credential field, so
+    only its origin is kept. Written here, not taken from the tool; each row
+    gives every endpoint its own host so the origins still tell them apart."""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc.rsplit('@', 1)[-1]}/<redacted>"
+
+
 @pytest.mark.parametrize("name, files, n, urls", _ROWS, ids=[r[0] for r in _ROWS])
 def test_tester_finds_the_receivers_the_generator_emits(tmp_path, name, files, n, urls):
     confd = _write(tmp_path, files)
     gen = _generator_receivers(confd)
     assert gen == (n, urls), f"{name}: the row's expectation no longer matches the generator"
-    assert _tester_receivers(confd) == gen, (
+    assert _tester_receivers(confd) == (gen[0], {_as_reported(u) for u in gen[1]}), (
         f"{name}: notification_tester must test exactly the receivers the "
         "route generator emits (#2752)")
 

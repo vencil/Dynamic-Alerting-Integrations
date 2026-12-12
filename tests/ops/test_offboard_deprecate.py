@@ -211,6 +211,12 @@ def test_scan_for_metric_dimensional_key():
 # 6. deprecate_rule — remove_from_all_defaults (#1787: 下架＝刪 key)
 # ===================================================================
 
+def _load(path):
+    """The file as it is after the run (the assertions only look at plain keys)."""
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
 def _only_carrier(results):
     """`remove_from_all_defaults` 對單一載體回一筆 `(path, ok, msg, removed)`。"""
     assert len(results) == 1, results
@@ -229,7 +235,7 @@ def test_remove_from_defaults_preview_mode():
         assert ok is True
         assert "將從" in msg and "移除" in msg
         # File should NOT be modified
-        data = deprecate_rule.load_yaml_file(os.path.join(d, "_defaults.yaml"))
+        data = _load(os.path.join(d, "_defaults.yaml"))
         assert data["defaults"]["mysql_connections"] == 70
 
 def test_remove_from_defaults_execute_mode():
@@ -243,7 +249,7 @@ def test_remove_from_defaults_execute_mode():
         ok, msg = _only_carrier(deprecate_rule.remove_from_all_defaults(
             "mysql_connections", d, execute=True))
         assert ok is True
-        data = deprecate_rule.load_yaml_file(os.path.join(d, "_defaults.yaml"))
+        data = _load(os.path.join(d, "_defaults.yaml"))
         assert "mysql_connections" not in data["defaults"]
         # 只刪目標，鄰居留著。
         assert data["defaults"]["mem_usage"] == 90
@@ -371,7 +377,7 @@ def test_remove_from_tenants_preview():
             "mysql_connections", d, execute=False)
         assert len(removed) == 1
         # File should NOT be modified
-        data = deprecate_rule.load_yaml_file(os.path.join(d, "db-a.yaml"))
+        data = _load(os.path.join(d, "db-a.yaml"))
         assert "mysql_connections" in data["tenants"]["db-a"]
 
 def test_remove_from_tenants_execute():
@@ -386,7 +392,7 @@ def test_remove_from_tenants_execute():
         removed = deprecate_rule.remove_from_tenants(
             "mysql_connections", d, execute=True)
         assert len(removed) == 1
-        data = deprecate_rule.load_yaml_file(os.path.join(d, "db-a.yaml"))
+        data = _load(os.path.join(d, "db-a.yaml"))
         assert "mysql_connections" not in data["tenants"]["db-a"]
         assert "mysql_threads_running" in data["tenants"]["db-a"]
 

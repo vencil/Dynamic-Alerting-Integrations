@@ -203,7 +203,7 @@ _NOT_PROBED: dict[str, str] = {
     "_lib_yaml_strict.py": _LIB,
     "_lib_paths.py": _LIB,
     "_lib_key_verdict.py": _LIB, "_lib_parse_cache.py": _LIB, "_lib_parse_tree.py": _LIB,
-    "_lib_python.py": _LIB, "_lib_tenant_uniqueness.py": _LIB, "_lib_tenant_values.py": _LIB,
+    "_lib_tenant_uniqueness.py": _LIB, "_lib_tenant_values.py": _LIB,
     "_lib_write_check.py": _LIB, "_lib_confedit.py": _LIB,
     "lint/_lint_helpers.py": _LIB, "lint/_rule_tree.py": _LIB,
     "ops/_grar_merge.py": _LIB, "ops/_grar_parse.py": _LIB, "ops/_grar_render.py": _LIB,

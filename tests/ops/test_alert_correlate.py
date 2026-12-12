@@ -543,3 +543,144 @@ class TestLoaderReadsThroughTheLib:
         monkeypatch.setattr(sys, "argv", ["alert_correlate", "--prometheus", "http://prom:9090"])
         with pytest.raises(lp.QueryError):
             emit_result(ac.main())  # uncaught here; run() turns it into rc 2 (test_query_error pins that)
+
+
+# ── 重構 W2：Prometheus 形狀、--lookback、Alertmanager URL ────────────────
+def _iso(ts):
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class TestPrometheusAlertsCarryTheirStartTime:
+    """Prometheus 的 /api/v1/alerts 用 ``activeAt``，不是 Alertmanager 的
+    ``startsAt``：以前退回讀 Prometheus 時每筆的開始時間都是 0，
+    `_time_overlap` 因而對全部回 0、什麼都分不成群。"""
+
+    def test_the_prometheus_fallback_reads_active_at(self, monkeypatch, capsys):
+        import _lib_prometheus as lp
+        now = time.time()
+        prom = ({"status": "success", "data": {"alerts": [
+            {"labels": {"alertname": "A", "tenant": "t1"}, "state": "firing",
+             "activeAt": _iso(now - 60)}]}}, None)
+        monkeypatch.setattr(lp, "http_get_json", _route((None, "refused"), prom))
+        alerts = ac.load_alerts_from_alertmanager("http://prom:9090")
+        assert len(alerts) == 1 and abs(alerts[0].starts_at - (now - 60)) < 2, alerts
+
+    def test_an_input_that_is_a_prometheus_api_answer_is_read(self):
+        """``{"data": {"alerts": [...]}}``（Prometheus API 回應原樣存檔）以前
+        迭代到 dict 的 key、`str.get` 直接 AttributeError 崩潰。"""
+        doc = {"status": "success", "data": {"alerts": [
+            {"labels": {"alertname": "A", "tenant": "t1"},
+             "activeAt": "2026-03-15T10:00:00.123456789Z"}]}}
+        alerts = ac.alerts_from_document(doc)
+        assert [a.alertname for a in alerts] == ["A"]
+        assert alerts[0].starts_at == pytest.approx(1773568800.0, abs=1)
+
+    @pytest.mark.parametrize("doc", [{"data": {"unexpected": 1}},
+                                     {"data": "nope"},
+                                     [1, 2],
+                                     {"data": {"alerts": ["x"]}}],
+                             ids=["object-without-alerts", "scalar-data",
+                                  "non-object-entries", "non-object-alert"])
+    def test_an_unreadable_shape_is_a_named_caller_error(self, doc):
+        from _lib_exitcodes import CallerError
+        with pytest.raises(CallerError):
+            ac.alerts_from_document(doc)
+
+
+class TestLookbackIsApplied:
+    """``--lookback`` 以前解析了但沒有任何地方用它。"""
+
+    def test_live_alerts_older_than_the_lookback_are_dropped(self, monkeypatch, capsys):
+        import _lib_prometheus as lp
+        now = time.time()
+        am = ([{"labels": {"alertname": "Old"}, "startsAt": _iso(now - 7200)},
+               {"labels": {"alertname": "New"}, "startsAt": _iso(now - 600)}], None)
+        monkeypatch.setattr(lp, "http_get_json", _route(am, (None, "unused")))
+        alerts = ac.load_alerts_from_alertmanager("http://prom:9090", lookback_secs=3600)
+        assert [a.alertname for a in alerts] == ["New"]
+
+    def test_main_passes_the_parsed_lookback(self, monkeypatch, cli_argv):
+        seen = []
+        monkeypatch.setattr(ac, "load_alerts_from_alertmanager",
+                            lambda url, lookback_secs=None, **k: (seen.append(lookback_secs), [])[1])
+        cli_argv("alert_correlate", "--prometheus", "http://p:9090", "--lookback", "2h")
+        emit_result(ac.main())
+        assert seen == [7200]
+
+    def test_an_unusable_lookback_is_rc2(self, cli_argv):
+        cli_argv("alert_correlate", "--prometheus", "http://p:9090", "--lookback", "banana")
+        with pytest.raises(SystemExit) as exc:
+            emit_result(ac.main())
+        assert exc.value.code == 2
+
+
+class TestAlertmanagerUrl:
+    """以前一律 ``prom_url.replace(":9090", ":9093")``：URL 沒有 :9090 時
+    「Alertmanager」就是 Prometheus 自己，字串出現在別處也會被換掉。"""
+
+    def _record(self, monkeypatch, am, prom=_PROM_OK):
+        import _lib_prometheus as lp
+        urls = []
+
+        def get(url, **kw):
+            urls.append(url)
+            return _route(am, prom)(url, **kw)
+        monkeypatch.setattr(lp, "http_get_json", get)
+        return urls
+
+    def test_no_port_9090_means_no_guessed_alertmanager(self, monkeypatch, capsys):
+        urls = self._record(monkeypatch, (None, "refused"))
+        ac.load_alerts_from_alertmanager("https://prom.example.com")
+        assert not any("/api/v2/alerts" in u for u in urls), urls
+        assert "--alertmanager" in capsys.readouterr().err
+
+    def test_only_the_port_is_swapped(self, monkeypatch, capsys):
+        urls = self._record(monkeypatch, ([], None))
+        ac.load_alerts_from_alertmanager("http://h:9090/sub:9090x")
+        assert urls[0] == "http://h:9093/sub:9090x/api/v2/alerts", urls
+
+    def test_a_zero_padded_port_still_gives_a_well_formed_url(self):
+        assert ac.derive_alertmanager_url("http://prom:09090") == "http://prom:9093"
+
+    def test_ipv6_and_userinfo_survive_the_swap(self):
+        assert (ac.derive_alertmanager_url("http://u:p@[::1]:9090/x")
+                == "http://u:p@[::1]:9093/x")
+
+    def test_an_explicit_alertmanager_is_used_and_must_answer(self, monkeypatch):
+        import _lib_prometheus as lp
+        urls = self._record(monkeypatch, (None, "refused"))
+        with pytest.raises(lp.QueryError):
+            ac.load_alerts_from_alertmanager("http://prom:9090", am_url="http://am.example:80")
+        assert urls == ["http://am.example:80/api/v2/alerts"], urls
+
+    def test_the_flag_reaches_the_loader(self, monkeypatch, cli_argv):
+        seen = []
+        monkeypatch.setattr(ac, "load_alerts_from_alertmanager",
+                            lambda url, *a, **k: (seen.append(k.get("am_url")), [])[1])
+        cli_argv("alert_correlate", "--prometheus", "http://p:9090",
+                 "--alertmanager", "http://am:9093")
+        emit_result(ac.main())
+        assert seen == ["http://am:9093"]
+
+
+class TestPendingAlertsAreNotIncidents:
+    """Prometheus /api/v1/alerts 同時列 `pending` 與 `firing`。起點讀得到之後，
+    pending 告警會被分群，`--ci` 因此 rc 1——它們還沒觸發。"""
+
+    def _doc(self, state):
+        return {"data": {"alerts": [
+            {"labels": {"alertname": n, "tenant": "t", "severity": "critical"},
+             "state": state, "activeAt": "2026-01-01T00:00:00Z"}
+            for n in ("A", "B")]}}
+
+    def test_pending_alerts_are_dropped(self):
+        assert ac.alerts_from_document(self._doc("pending")) == []
+
+    def test_firing_alerts_are_kept(self):
+        assert len(ac.alerts_from_document(self._doc("firing"))) == 2
+
+    def test_alertmanager_status_objects_are_kept(self):
+        doc = [{"labels": {"alertname": "A"}, "status": {"state": "active"},
+                "startsAt": "2026-01-01T00:00:00Z"}]
+        assert len(ac.alerts_from_document(doc)) == 1
