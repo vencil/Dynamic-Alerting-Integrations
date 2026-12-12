@@ -84,7 +84,8 @@ func CheckTenantRootKeys(yamlContent []byte) []string {
 //     logging every line.
 //
 // The rest is SetKnownTenants. A caller that needs another resolver on a
-// TenantMerge adds a method here that resolves without the process log.
+// TenantMerge adds a method here that resolves without the process log;
+// TestTenantMergeMethodSet pins the set.
 type TenantMerge struct {
 	// display is the display merge (see TenantMerge). Unexported so that no
 	// ThresholdConfig method is promoted onto TenantMerge.
