@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -308,7 +307,6 @@ def test_a_directory_symlink_with_a_config_name_refuses_the_run(script, extra, t
 
 _A_OK = "tenants:\n  tenant-a:\n    mysql_connections: 70\n"
 _P = tv.DA_GUARD_PREFIX
-_DATE = re.compile(r"^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} ")
 
 # rc 0 時 da-guard 寫在 stderr 的幾種形狀；每一格的每一行都要原樣（逐行、保留縮排）出現。
 _RC0_SHAPES = {
@@ -322,8 +320,9 @@ _RC0_SHAPES = {
     "ERROR line": ("tenants:\n  tenant-a:\n    _custom_alerts: [5]\n",
                    ["ERROR: tenant=tenant-a: custom alert \"<block>\" rejected: cannot parse _custom_alerts:",
                     "  line 1: cannot unmarshal !!int `5` into config.CustomAlertSpec"]),
-    # F4：Go `log` 帶日期時間前綴的 WARN。
-    "date-prefixed WARN": ("tenants:\n  tenant-a:\n    mysql_connections:\n      default: \"70\"\n"
+    # F4：pkg/config 經 Go `log` 寫的 WARN（da-guard 對所有子命令 log.SetFlags(0)，
+    # 不帶日期時間前綴）。
+    "log WARN": ("tenants:\n  tenant-a:\n    mysql_connections:\n      default: \"70\"\n"
                            "      expires: bad\n",
                            ["WARN: invalid expires \"bad\" in threshold \"mysql_connections\" for tenant=tenant-a"]),
 }
@@ -348,10 +347,9 @@ def test_da_guard_stderr_is_passed_on_whole_at_rc_0(script, extra, shape, tmp_pa
     p = _cli(script, conf_d, *extra)
     assert p.returncode == 0, p.stderr
     # 工具 stderr 包含 da-guard stderr 的每一個非空行，各自加上固定前綴（只經 safe_label，
-    # 這些行沒有控制字元）。兩次執行的日期時間前綴可能差一秒，比對前去掉。
-    passed_on = [ln[len(_P):] for ln in p.stderr.split("\n") if ln.startswith(_P)]
-    got = [_DATE.sub("", ln) for ln in passed_on]
-    da_lines = [_DATE.sub("", ln.rstrip()) for ln in direct.stderr.split("\n") if ln.strip()]
+    # 這些行沒有控制字元）。
+    got = [ln[len(_P):] for ln in p.stderr.split("\n") if ln.startswith(_P)]
+    da_lines = [ln.rstrip() for ln in direct.stderr.split("\n") if ln.strip()]
     if mode:
         assert got == da_lines, (da_lines, got)
         json.loads(p.stdout)
@@ -359,8 +357,6 @@ def test_da_guard_stderr_is_passed_on_whole_at_rc_0(script, extra, shape, tmp_pa
     assert da_lines and all(ln in got for ln in da_lines), (da_lines, got)
     for want in wants:  # 以及每個形狀該有的那幾行
         assert any(want in ln for ln in got), (want, got)
-    if shape == "date-prefixed WARN":  # 日期時間前綴本身也照轉，不被剝掉
-        assert any(_DATE.match(ln) and "WARN: invalid expires" in ln for ln in passed_on), p.stderr
     json.loads(p.stdout)
 
 
