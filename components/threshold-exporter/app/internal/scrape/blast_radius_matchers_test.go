@@ -84,11 +84,16 @@ func blastValueFiles(t *testing.T, root string) []string {
 			t.Fatalf("walk %s: %v", dir, err)
 		}
 	}
-	cms, err := filepath.Glob(filepath.Join(root, "k8s", "03-monitoring", "configmap-rules-*.yaml"))
-	if err != nil {
-		t.Fatal(err)
+	// Both globs _lib_consumer_read.CONFIGMAP_RULES declares
+	// (tests/shared/test_rule_source_globs_declared_once.py holds them equal).
+	for _, glob := range []string{"configmap-rules-*.yaml", "configmap-rules-*.yml"} {
+		cms, err := filepath.Glob(filepath.Join(root, "k8s", "03-monitoring", glob))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, cms...)
 	}
-	return append(files, cms...)
+	return files
 }
 
 // repoRoot is the nearest ancestor of the working directory holding
