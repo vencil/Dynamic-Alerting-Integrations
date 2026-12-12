@@ -2,7 +2,7 @@ package parser
 
 // Dialect detection for one PromQL/MetricsQL expression.
 //
-// Strategy (single-parser, per planning §C-8 R7 糾錯一):
+// Strategy (single parser):
 //
 //  1. Try `metricsql.Parse(expr)`. metricsql is a strict superset of
 //     PromQL, so a parse failure here means the expression is broken
@@ -12,14 +12,14 @@ package parser
 //
 //  2. Walk the AST collecting every function-call name. If any name
 //     is reported by IsVMOnlyFunction (loaded from
-//     vm_only_functions.yaml in PR-2) the expression is
+//     vm_only_functions.yaml) the expression is
 //     `metricsql`-dialect; otherwise `prom`.
 //
 //     The `prom_compatible: bool` field on ParsedRule (which DOES
 //     require a separate PromQL parser pass) is populated by the
 //     strict-mode pipeline in promrule.go::buildParsedRule when
 //     ParseOptions.StrictPromQL is set; see strict_prom.go for the
-//     prometheus/promql/parser-based validator added in PR-2.
+//     prometheus/promql/parser-based validator.
 //
 // Walker design: metricsql exposes only the `Expr` interface (single
 // `AppendString` method). There is no public Visit; we type-switch on

@@ -1,6 +1,6 @@
 package main
 
-// #2374: served-values used to call the _metadata, _severity_dedup and
+// served-values used to call the _metadata, _severity_dedup and
 // _silent_mode resolvers itself and then gather the collector, which calls
 // them again, so each of their WARN lines reached stderr twice. The resolvers
 // log through the process-global `log`, which served-values leaves on the
@@ -81,7 +81,7 @@ func TestServedValues_EachResolverWarnOnce(t *testing.T) {
 	t.Parallel()
 	const maintenanceWarn = `invalid expires "nope" in _state_maintenance for tenant=a8`
 	// a9's value is a scalar whose text is not YAML: the state-value WARN,
-	// once per scrape (#2426). #3638: a scalar is never parsed as YAML, so it
+	// once per scrape. A scalar is never parsed as YAML, so it
 	// is named as the scalar it is.
 	const maintenanceParseWarn = `_state_maintenance for tenant=a9: value "expires: [" is not read: it is neither "enable"`
 	tenants := map[string]string{
@@ -90,7 +90,7 @@ func TestServedValues_EachResolverWarnOnce(t *testing.T) {
 		"a3.yaml": "tenants:\n  a3:\n    _severity_dedup: \"bogus\"\n",
 		"b2.yaml": "tenants:\n  b2:\n    _metadata: [1, 2]\n",
 		"a6.yaml": "tenants:\n  a6:\n    _silent_mode:\n      target: all\n      expires: \"not-a-date\"\n",
-		// #3620: `target: enable` — `all` is not a state-filter switch.
+		// `target: enable` — `all` is not a state-filter switch.
 		"a8.yaml": "tenants:\n  a8:\n    _state_maintenance:\n      target: enable\n      expires: \"nope\"\n",
 		"a7.yaml": "tenants:\n  a7:\n    container_cpu_critical: \"xyz\"\n",
 	}
@@ -105,13 +105,13 @@ func TestServedValues_EachResolverWarnOnce(t *testing.T) {
 		// only ResolveMaintenanceExpiriesAt warns — once, before #2374 too.
 		// This row therefore checks nothing about the fix for a8; it is here
 		// so the other six lines are counted over a tree that has it.
-		// a9 is a scalar (#3638): only the state-filter resolver reads one,
+		// a9 is a scalar: only the state-filter resolver reads one,
 		// and it does not run here — no WARN, as for any scalar under an
 		// undeclared filter (the shared key verdict names that key).
 		{"no maintenance filter", "defaults:\n  container_cpu: 80\n", 1, 0},
 		// With the filter declared (as the repo's own conf.d/_defaults.yaml
 		// does), both collector resolvers parse the same value in one scrape;
-		// only the first logs it (#2426: printed twice before, three times
+		// only the first logs it (printed twice before, three times
 		// before #2374).
 		{"maintenance filter declared", "defaults:\n  container_cpu: 80\n" +
 			"state_filters:\n  maintenance:\n    reasons: []\n    severity: \"info\"\n    default_state: \"disable\"\n", 1, 1},

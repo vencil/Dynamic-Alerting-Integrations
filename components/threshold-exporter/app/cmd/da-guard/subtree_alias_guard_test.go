@@ -1,6 +1,6 @@
 package main
 
-// #2414: subtree `_defaults.yaml` levels × the #1231 alias spellings. The
+// Subtree `_defaults.yaml` levels × the #1231 alias spellings. The
 // chain is root → sub → sub/deep, the tenant file sits in sub/deep, and each
 // level writes the threshold in the canonical spelling, the retired one, both,
 // one of them as null beside the other, "disable", or not at all. The oracle
@@ -25,7 +25,7 @@ package main
 // overlay and "writes the legacy one" to the guard — wrong advice, and the
 // shallower value served. The null / disable rows hold that.
 //
-// #2418: the same null-beside-a-value shape at the ROOT level. The root's
+// The same null-beside-a-value shape at the ROOT level. The root's
 // `defaults:` decodes into map[string]float64, where a null is a present 0,
 // and that 0 won /metrics' canonical-wins dedup; the walker's fold dropped
 // the null and kept the legacy value — so the guard called a tenant's legacy
@@ -73,8 +73,8 @@ func TestGuard_SubtreeDefaultsAcrossAliasSpellings(t *testing.T) {
 	t.Parallel()
 	C, L := aliasCanon, aliasLegacy
 	// The root always declares the threshold: a key no root default names is
-	// not served at all (#1976), which is a different question.
-	// rCnullL30 / rLnullC30 (#2418): the root answers "does this level write
+	// not served at all, which is a different question.
+	// rCnullL30 / rLnullC30: the root answers "does this level write
 	// that spelling" like every other level — a null is no write.
 	root := []aliasLayer{{"rC30", [][2]string{{C, "30"}}}, {"rL30", [][2]string{{L, "30"}}},
 		{"rCnullL30", [][2]string{{C, "null"}, {L, "30"}}}, {"rLnullC30", [][2]string{{L, "null"}, {C, "30"}}}}
@@ -90,7 +90,7 @@ func TestGuard_SubtreeDefaultsAcrossAliasSpellings(t *testing.T) {
 	values := []string{"30", "40", "41", "50", "60"}
 	// -short (the nightly -race -count=10 run) keeps three: equal to the
 	// root's value (30), to the deepest level's (50), and to no level's
-	// (60). Second-heaviest test of the package's nightly (#4100: 310 s of
+	// (60). Second-heaviest test of the package's nightly (310 s of
 	// 1682 s); PR CI runs without -short and keeps all five.
 	if testing.Short() {
 		values = []string{"30", "50", "60"}

@@ -1,6 +1,6 @@
 package main
 
-// #3671: a tenant file's top-level key other than `tenants` — a flat
+// A tenant file's top-level key other than `tenants` — a flat
 // `mysql_connection_usage_percent:`, a `defaults:` or `optional_overrides:` written in a
 // tenant file — is read by no reader. Before, only the tenant-config schema
 // gate (check_confd_schema, CI) refused it: the shared verdict gave no
@@ -132,8 +132,7 @@ func TestWrite_RemovingADuplicateCopyBesideAStrayKeyPasses(t *testing.T) {
 // ⚠️ Pinned as it is, not as settled: a stray key's place is its file and
 // key, as every finding on a file is (a profile's, a platform file's), so a
 // file moved with one makes it new at the new path. A tenant's own key keeps
-// its baseline across a move; whether this should too is the owner's call
-// (#3671).
+// its baseline across a move; whether this should too is the owner's call.
 func TestWrite_MovingAFileWithAStrayKeyIsANewPlace(t *testing.T) {
 	t.Parallel()
 	root := writeTree(t, map[string]string{"_defaults.yaml": kvRoot,

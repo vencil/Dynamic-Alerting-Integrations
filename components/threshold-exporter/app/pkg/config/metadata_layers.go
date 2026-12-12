@@ -1,6 +1,6 @@
 package config
 
-// `_metadata` across a tenant's layers (#2370).
+// `_metadata` across a tenant's layers.
 //
 // A tenant's `_metadata` can be written in two kinds of layer: a ROOT
 // platform file's `tenants.<id>._metadata` (the platform's per-tenant
@@ -23,7 +23,7 @@ package config
 // the flat merge stacks layers through overlayTenantLayer, then
 // ApplyProfiles fills in, then ResolveMetadata decodes) and the tenant-api
 // metadata readers (MetadataResolver, which runs those same three steps
-// for one tenant, #2830). The walker plane (/effective,
+// for one tenant). The walker plane (/effective,
 // da-guard effective) carries no `_metadata` at all (mergeDroppedKeys);
 // that is unchanged.
 
@@ -60,7 +60,7 @@ func overlayMetadata(base map[string]any, layer any) map[string]any {
 }
 
 // decodeMetadataValue is a `_metadata` ScheduledValue as the YAML value it
-// was written as: the mapping or sequence's decode (structureOf, #3638), or
+// was written as: the mapping or sequence's decode (structureOf), or
 // — for a value written as a string — that string, never the YAML its text
 // reads like. An empty Default, or a structure that does not decode, is nil.
 // Only a mapping is a mapping to the overlay.
@@ -156,7 +156,7 @@ func LoadRootPlatformChecked(configDir string) (RootPlatform, error) {
 }
 
 // MetadataResolver reads tenants' `_metadata` over one RootPlatform the way
-// /metrics reads it (#2830). Build it once per root read
+// /metrics reads it. Build it once per root read
 // (RootPlatform.MetadataResolver) and resolve each tenant with Resolve or
 // ResolveFile: the part every tenant shares — the root files' merged
 // `profiles:` and the root carrier's `optional_overrides` — is computed once
@@ -169,7 +169,7 @@ func LoadRootPlatformChecked(configDir string) (RootPlatform, error) {
 //     mergePartialInto does) — for `_metadata`, the per-key rule at the top
 //     of this file; for `_profile`, the later layer's value. A layer written
 //     as a string (`_metadata: "owner: x\n"`) is no mapping, whatever its
-//     text reads like (#3638): it replaces the layers below whole and is not
+//     text reads like: it replaces the layers below whole and is not
 //     read itself, as on /metrics.
 //   - PROFILE: applyProfiles, the fill-in ApplyProfiles runs, over the
 //     profiles' `_metadata` alone: when no layer writes `_metadata`, the
@@ -241,7 +241,7 @@ func (root RootPlatform) MetadataResolver() MetadataResolver {
 }
 
 // metadataResolverKeys are the keys a MetadataResolver reads through the
-// layers: `_metadata`, and `_expected_exporters` (#4097) — what the tenant
+// layers: `_metadata`, and `_expected_exporters` — what the tenant
 // list shows of a tenant beside its metadata.
 var metadataResolverKeys = [...]string{metadataKey, expectedExportersKey}
 
@@ -255,7 +255,7 @@ func (m MetadataResolver) Resolve(tenantID string, own map[string]ScheduledValue
 }
 
 // ExpectedExporters reads the kinds tenantID declares in
-// `_expected_exporters` (#4097) as /metrics reads them — the layers and the
+// `_expected_exporters` as /metrics reads them — the layers and the
 // profile fill-in of Resolve, the value replaced whole, then the exporter's
 // own reading (ExpectedExportersOf): nil when it declares none or the value
 // is one the exporter does not read. own is Resolve's.

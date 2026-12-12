@@ -1,7 +1,6 @@
 package main
 
-// Resolve / ResolveAt / ResolveStateFilters tests + ParseMetricKey.
-// Split out of config_test.go in PR-2 (4008-line monolith decomposition).
+// Resolve / ResolveAt / ResolveStateFiltersAt tests + ParseMetricKey.
 // Shared helpers (SV / SVScheduled / writeTestFile) live in config_test.go.
 
 import (
@@ -11,7 +10,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// region ThresholdResolution — basic Resolve/ResolveAt tests
+// region Threshold resolution — basic Resolve/ResolveAt tests
 
 func TestResolve_ThreeState(t *testing.T) {
 	t.Parallel()
@@ -40,7 +39,7 @@ func TestResolve_ThreeState(t *testing.T) {
 		return resolved[i].Metric < resolved[j].Metric
 	})
 
-	// #1231: while the alias transition window is open, every resolved
+	// While the alias transition window is open, every resolved
 	// mysql_threads_running row ships with a legacy metric="cpu" twin at the
 	// same value (regardless of which spelling the config used), so
 	// downstream rules keyed on either name see identical data.
@@ -131,7 +130,7 @@ func TestResolve_TenantWithNoOverrides(t *testing.T) {
 		},
 	}
 
-	// #1231: mysql_threads_running dual-emits a legacy metric="cpu" twin
+	// mysql_threads_running dual-emits a legacy metric="cpu" twin
 	// during the alias transition window, so 2 defaults yield 3 rows.
 	resolved := cfg.ResolveAt(fixedNow)
 	if len(resolved) != 3 {
@@ -147,7 +146,7 @@ func TestResolve_TenantWithNoOverrides(t *testing.T) {
 
 // endregion
 
-// region MetricKeyParsing — test helpers and key parsing
+// region Metric key parsing — test helpers and key parsing
 
 func TestParseMetricKey(t *testing.T) {
 	t.Parallel()
@@ -171,7 +170,7 @@ func TestParseMetricKey(t *testing.T) {
 }
 
 // endregion
-// region StateFiltersResolution — state filter tests and validation
+// region State filters resolution — state filter tests and validation
 
 // --- Scenario C: State Filter Tests ---
 

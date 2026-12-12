@@ -10,7 +10,7 @@ import (
 
 // StatErrIsWrongPath is the one split, for a path the caller names
 // (--config-dir, --scope), between "the path is wrong" — the caller's error
-// (exit 2) — and "the path cannot be read" (exit 3, #2627). Wrong: the path
+// (exit 2) — and "the path cannot be read" (exit 3). Wrong: the path
 // does not exist (fs.ErrNotExist, which on Windows also covers
 // ERROR_FILE_NOT_FOUND and ERROR_PATH_NOT_FOUND), or the platform's errno
 // for a malformed path: wrongPathErrnos (unixWrongPathErrnos: ENOTDIR, a

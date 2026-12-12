@@ -13,79 +13,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"unicode/utf8"
+
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
-// checkInputText refuses input that is not valid UTF-8, holds a \u escape
-// of a surrogate that does not form a valid pair, or gives one member twice
-// in any object.
+// checkInputText refuses input strictjson.CheckText refuses (bytes that are
+// not UTF-8, a \u escape of a surrogate that does not form a valid pair), or
+// that gives one member twice in any object.
 func checkInputText(raw []byte) error {
-	if !utf8.Valid(raw) {
-		return errors.New("not valid UTF-8")
-	}
-	if err := checkSurrogates(raw); err != nil {
+	if err := strictjson.CheckText(raw); err != nil {
 		return err
 	}
 	return checkDuplicateMembers(raw)
-}
-
-func hex4(b []byte, at int) (rune, bool) {
-	if at+4 > len(b) {
-		return 0, false
-	}
-	var r rune
-	for _, c := range b[at : at+4] {
-		r <<= 4
-		switch {
-		case c >= '0' && c <= '9':
-			r |= rune(c - '0')
-		case c >= 'a' && c <= 'f':
-			r |= rune(c-'a') + 10
-		case c >= 'A' && c <= 'F':
-			r |= rune(c-'A') + 10
-		default:
-			return 0, false
-		}
-	}
-	return r, true
-}
-
-// checkSurrogates walks the JSON strings' escapes: a high surrogate
-// (\uD800-\uDBFF) must be followed at once by a low one (\uDC00-\uDFFF); a
-// low one alone is refused.
-func checkSurrogates(raw []byte) error {
-	in := false
-	for i := 0; i < len(raw); i++ {
-		c := raw[i]
-		if !in {
-			in = c == '"'
-			continue
-		}
-		switch c {
-		case '"':
-			in = false
-		case '\\':
-			if i+1 < len(raw) && raw[i+1] == 'u' {
-				r, ok := hex4(raw, i+2)
-				switch {
-				case ok && r >= 0xD800 && r <= 0xDBFF:
-					if i+7 < len(raw) && raw[i+6] == '\\' && raw[i+7] == 'u' {
-						if r2, ok2 := hex4(raw, i+8); ok2 && r2 >= 0xDC00 && r2 <= 0xDFFF {
-							i += 11
-							continue
-						}
-					}
-					return fmt.Errorf("an unpaired surrogate escape \\u%04X at byte %d", r, i)
-				case ok && r >= 0xDC00 && r <= 0xDFFF:
-					return fmt.Errorf("an unpaired surrogate escape \\u%04X at byte %d", r, i)
-				}
-				i += 5
-				continue
-			}
-			i++ // the escaped character
-		}
-	}
-	return nil
 }
 
 // checkDuplicateMembers refuses an object that names one member twice.

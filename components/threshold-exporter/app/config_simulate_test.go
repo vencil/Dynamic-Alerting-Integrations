@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Simulate primitive tests (v2.8.0 Phase .c C-7a + C-7b)
+// Simulate primitive tests
 // ============================================================
 //
 // Three layers:
@@ -15,7 +15,7 @@ package main
 //      identical bytes and asserts the committed MergedHash and
 //      DefaultsChain length, and config.ResolveEffective's SourceHash,
 //      MergedHash and effective Config map, are byte-identical. This is
-//      the contract Phase .c relies on: a /simulate response is the same
+//      the contract /simulate relies on: a /simulate response is the same
 //      thing /effective will produce after the caller commits.
 
 import (
@@ -287,7 +287,7 @@ func TestSimulateHandler_MalformedDefaults(t *testing.T) {
 }
 
 // TestSimulateHandler_RejectsWhatTheExporterSkips: a payload the exporter
-// would drop on load (#1981) is a 400 whose {error} names the rejected
+// would drop on load is a 400 whose {error} names the rejected
 // input — not a 200 previewing a commit that never takes effect.
 func TestSimulateHandler_RejectsWhatTheExporterSkips(t *testing.T) {
 	t.Parallel()
@@ -367,6 +367,11 @@ func TestSimulateHandler_OneReading(t *testing.T) {
 			"$.TENANT_ID: not a field of this request (names match case"},
 		{"trailing value", `{"tenant_id":"t1","tenant_yaml":` + yaml + `} {}`,
 			"$: data after the JSON value"},
+		// #4722: encoding/json would read either as "t1\uFFFD".
+		{"lone surrogate", `{"tenant_id":"t1\udc00","tenant_yaml":` + yaml + `}`,
+			"$: an unpaired surrogate escape"},
+		{"bytes that are not UTF-8", "{\"tenant_id\":\"t1\xff\",\"tenant_yaml\":" + yaml + "}",
+			"$: not valid UTF-8 (byte 16)"},
 	} {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/tenants/simulate", strings.NewReader(tc.body))
 		rec := httptest.NewRecorder()
@@ -398,13 +403,13 @@ func TestSimulateHandler_WhitespaceBodyIsEmpty(t *testing.T) {
 
 // --- Layer 3: Parity gate -------------------------------------------
 
-// TestSimulate_VsCommitted_ParityHash is the contract Phase .c relies on:
+// TestSimulate_VsCommitted_ParityHash is the contract /simulate relies on:
 // for a given (tenant.yaml, _defaults.yaml chain), the simulate path must
 // produce the merged_hash and chain length the exporter commits for the
 // same bytes on disk, and the SourceHash, MergedHash and effective Config
 // that config.ResolveEffective (/effective) reads for them. If this drifts,
 // /simulate stops being a useful preview of what would happen after
-// commit, and the C-7a/C-7b design is broken.
+// commit.
 //
 // Intentionally exercises a non-trivial case: 2-level chain, tenant
 // override at every level, plus a `_metadata` block in the tenant file
@@ -531,7 +536,7 @@ func TestScanFromConfigSource_DuplicateTenantError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "duplicate tenant ID") {
 		t.Fatalf("err = %v, want duplicate tenant error", err)
 	}
-	// C6-A (#127): ScanFromConfigSource now returns the typed
+	// C6-A: ScanFromConfigSource now returns the typed
 	// *config.DuplicateTenantError (lowered from package main), so the
 	// simulate path can errors.As it rather than string-match. Pin that the
 	// typed error unwraps and names the offending tenant.

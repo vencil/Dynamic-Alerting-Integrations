@@ -18,7 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// reEncode decodes doc into a node tree, encodes it, and decodes the result
+// reEncodeValue decodes doc into a node tree, encodes it, and decodes the result
 // again, returning the value under key `v` before and after.
 func reEncodeValue(t *testing.T, doc string) (before, after any, out string) {
 	t.Helper()

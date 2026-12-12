@@ -17,9 +17,9 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// #2939: a config-named entry that is neither a regular file nor a directory
+// A config-named entry that is neither a regular file nor a directory
 // (a FIFO, a socket, a device — or a symlink to one) is never opened by ANY
-// mode of the walk. Before the fix only walkListOnly (parse-tree, #2897)
+// mode of the walk. Before the fix only walkListOnly (parse-tree)
 // refused it; the exporter's walk (walkFull) and the root-only modes
 // (da-guard's carrier read, tenant-api's merge core) read it, and reading a
 // FIFO with no writer blocks forever — a reload tick, `da-guard

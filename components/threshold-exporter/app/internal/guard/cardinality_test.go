@@ -9,7 +9,7 @@ import (
 
 // rows builds a CheckInput whose in-scope tenants are the keys of counts,
 // each with counts[id] predicted rows — the count cmd/da-guard hands in
-// from the exporter's resolver (config.PeakTenantRowCounts, #3380). The
+// from the exporter's resolver (config.PeakTenantRowCounts). The
 // effective configs are empty: the check reads no key of them.
 func rows(counts map[string]int) CheckInput {
 	eff := make(map[string]map[string]any, len(counts))
@@ -35,7 +35,7 @@ func one(n int, limit int) CheckInput {
 	return in
 }
 
-// #3380: the count is the resolver's, never the effective config's keys —
+// The count is the resolver's, never the effective config's keys —
 // a tenant whose merge carries many keys the exporter does not serve (a
 // subtree default the root does not declare) is judged on its rows.
 func TestCheckCardinality_CountsPredictedRowsNotEffectiveKeys(t *testing.T) {
@@ -314,7 +314,7 @@ func TestPercentOf_ZeroLimitIsSafe(t *testing.T) {
 	}
 }
 
-// #3380: the limit is a budget; whether the exporter truncates is its own
+// The limit is a budget; whether the exporter truncates is its own
 // cap's call (ExporterRowCap), and the finding says which.
 func TestCheckCardinality_SaysWhetherTheExporterTruncates(t *testing.T) {
 	for _, tc := range []struct {

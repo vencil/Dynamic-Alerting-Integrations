@@ -1,7 +1,7 @@
 package config
 
 // ============================================================
-// Scope enumeration — v2.8.0 Phase .c C-12 Dangling Defaults Guard PR-4
+// Scope enumeration — Dangling Defaults Guard
 // ============================================================
 //
 // `da-guard` (the CLI wrapper around internal/guard) needs to ask:
@@ -12,7 +12,7 @@ package config
 // hierarchy.go::ResolveEffective answers that question for ONE tenant
 // at a time. This file turns "directory-of-tenants" into
 // "list-of-EffectiveConfig" over ONE ScanDirTree walk (tree_scan.go, the
-// exporter's own walker; W2, #1677): the in-scope tenants are read off
+// exporter's own walker): the in-scope tenants are read off
 // the scan's files, and each is resolved from the same scan by the
 // resolver ResolveEffective uses — no re-walk per tenant.
 //
@@ -23,7 +23,7 @@ package config
 // different access pattern, used only by offline tooling. Keeping
 // them split keeps the runtime API minimal.
 //
-// Scope semantics (matches the planning §C-12 trigger model):
+// Scope semantics (matches the CI trigger model):
 //
 //   - configDir is the conf.d ROOT. Defaults chains start here so
 //     cascading parent _defaults.yaml files are honored — a tenant
@@ -35,7 +35,7 @@ package config
 //     are returned. This matches the GitHub Actions trigger:
 //     "_defaults.yaml at path X changed; validate everyone under
 //     dirname(X)" — passed relative to configDir (or absolute), since a
-//     relative scopeDir is resolved against configDir (#2588).
+//     relative scopeDir is resolved against configDir.
 //
 //   - scopeDir equal to configDir means "validate every tenant in
 //     the tree". That's the natural pre-commit / local-dev flow.
@@ -67,7 +67,7 @@ import (
 // that wants stable output (the guard library doesn't require it
 // — it sorts internally — but CLI rendering does).
 type ScopedTenants struct {
-	// TreeIdentity is the walk's identity (TreeScan.Composite, #3965), as
+	// TreeIdentity is the walk's identity (TreeScan.Composite), as
 	// LoadReport.TreeIdentity: "" when no walk ran (a root that cannot be
 	// stat'd) and when an overlay made the walk read a tree that is not
 	// the one on disk (`effective --overlay`) — no identity is claimed then.
@@ -90,7 +90,7 @@ type ScopedTenants struct {
 	// ParseFailed is every file the exporter's own load of this tree drops
 	// (LoadDirAt's parseFailed — FlatBuild.ParseFailed) that bears on the
 	// scope: at-or-below it, or a `_` file in a directory above it. Root-
-	// relative slash paths, sorted; nil when there are none (#2123, #2179).
+	// relative slash paths, sorted; nil when there are none.
 	// See scopeParseFailed.
 	//
 	// ⛔ Not an error of ScopeEffective, on purpose: the walker skips such a
@@ -98,15 +98,14 @@ type ScopedTenants struct {
 	// exporter rely on err == nil here. But a skipped file declares no
 	// tenant, so Tenants silently omits whatever it held — a caller that
 	// turns Tenants into a verdict must read this field too, or a broken
-	// file reads as "nothing in scope" (da-guard's vacuously-safe exit 0,
-	// before #2123).
+	// file reads as "nothing in scope" (da-guard's vacuously-safe exit 0).
 	ParseFailed []string
 
 	// DefaultsFiles is every defaults carrier a defaults chain reads (the
 	// per-directory selection, DefaultsCarriers().ByDir) that bears on the
 	// scope — at-or-below it, or in a directory above it — with the bytes
-	// the scan read, sorted by Name (#2291). da-guard checks them for the
-	// `defaults:` wrapper shapes (#2386). A file in ParseFailed is listed
+	// the scan read, sorted by Name. da-guard checks them for the
+	// `defaults:` wrapper shapes. A file in ParseFailed is listed
 	// too; the caller skips it.
 	DefaultsFiles []DefaultsFile
 
@@ -118,13 +117,13 @@ type ScopedTenants struct {
 	// directory above it. A directory (walk_error) bears only by the
 	// directory rule: it is the scope, lies below it, or contains it — a
 	// `_`-named directory beside the scope does not. Same entries, same order (by RelKey) as the exporter's own load
-	// (LoadReport.Unreadable) over the whole tree; nil when there are none
-	// (#2588). A symlink to a directory is not listed.
+	// (LoadReport.Unreadable) over the whole tree; nil when there are none.
+	// A symlink to a directory is not listed.
 	//
 	// A scope ScopeEffective may not stat (permission denied — e.g. under a
 	// directory the process may not search) is listed here too, as its own
 	// root-relative path with UnreadableStatError, beside the walk_error of
-	// the directory that hides it when the walk recorded one (#2627). A
+	// the directory that hides it when the walk recorded one. A
 	// scope that does not exist is still an error.
 	//
 	// ⛔ Not an error, like ParseFailed and for the same reason: the walker
@@ -146,7 +145,7 @@ type ScopedTenants struct {
 	// call and when there is none.
 	NoTenant []string
 
-	// RootListErr is set when configDir itself cannot be read (#2627): the
+	// RootListErr is set when configDir itself cannot be read: the
 	// walk could not list it (Unreadable then holds RootUnreadable) or the
 	// process may not stat it (RootStatUnreadable). The error names
 	// configDir and the reason (e.g. permission denied), for the caller to
@@ -158,11 +157,11 @@ type ScopedTenants struct {
 	// LoadReport.Undeliverable) it inherits from a subtree `_defaults.yaml`
 	// that the exporter's own build of this tree cannot deliver
 	// (FlatBuild.Undeliverable, the set the exporter logs as an ERROR and
-	// counts on da_config_subtree_undeliverable_tenants, #3379): the root
+	// counts on da_config_subtree_undeliverable_tenants): the root
 	// `_defaults.yaml` and `optional_overrides:` do not declare the key, so
 	// /metrics never carries it although the tenant's effective config shows
 	// it. Only in-scope tenants are listed;
-	// nil when there is none (#1976).
+	// nil when there is none.
 	Undeliverable map[string][]string
 
 	// SubtreeReserved is, for each tenant in Tenants, the keys of its
@@ -171,11 +170,11 @@ type ScopedTenants struct {
 	// such as `_state_*`, `_silent_mode`, `_metadata`, and the keys
 	// resolveBaseRows never turns into a row; not the routing keys
 	// (IsRoutingKey), which the route generator's checks own), whatever
-	// their non-null value — the exporter applies none of them (#3341): key
+	// their non-null value — the exporter applies none of them: key
 	// → each subtree defaults file writing it with its value, root-first.
 	// Read off the chain the exporter's own build of this tree is given
 	// (subtreeReservedKeys). Only in-scope tenants are listed; nil when there
-	// is none (#2388).
+	// is none.
 	SubtreeReserved map[string]map[string][]SubtreeReservedWrite
 
 	// DeclaredStateFilters is the set of filter names the conf.d root
@@ -187,7 +186,7 @@ type ScopedTenants struct {
 	// RootNullUndeclared is, for each tenant in Tenants, the sorted
 	// threshold keys its config sets that /metrics does not serve because
 	// the root `_defaults.yaml` writes them (or a `_critical` key's base) as
-	// null — not declared (#2518)
+	// null — not declared
 	// (the same build's FlatBuild.RootNullUndeclared). Only in-scope tenants
 	// are listed; nil when there is none.
 	RootNullUndeclared map[string][]RootNullKey
@@ -196,7 +195,7 @@ type ScopedTenants struct {
 	// of the build the other fields are read off): what /metrics serves,
 	// whatever the scope — one series two keys share fails the scrape for
 	// every tenant. For da-guard's custom_alert_duplicate_series and
-	// metrics_not_gatherable (#2031). nil when the tree has no file.
+	// metrics_not_gatherable. nil when the tree has no file.
 	Config *ThresholdConfig
 
 	// scan and built are what Config was read off, for WrittenKeys.
@@ -205,7 +204,7 @@ type ScopedTenants struct {
 
 	// ScheduleNulls is every threshold, in a file the exporter reads that
 	// bears on the scope, written as a schedule with override windows and a
-	// null in it — refused at validation time (#2708, scopeScheduleNulls).
+	// null in it — refused at validation time (scopeScheduleNulls).
 	// Tenant entries of out-of-scope tenants are left out; nil when there is
 	// none.
 	ScheduleNulls []ScheduleNull
@@ -224,7 +223,7 @@ type DefaultsFile struct {
 //
 // configDir is an absolute path or one relative to the working directory.
 // scopeDir is an absolute path or one relative to configDir — NOT to the
-// working directory (#2588: `--config-dir conf.d --scope db`, "." = the
+// working directory (`--config-dir conf.d --scope db`, "." = the
 // root). It must be at-or-below configDir after Clean. An empty scopeDir
 // defaults to configDir (whole tree).
 //
@@ -234,7 +233,7 @@ type DefaultsFile struct {
 //     directory. A configDir or scopeDir whose stat fails otherwise (e.g.
 //     permission denied) is NOT an error: it is listed in
 //     ScopedTenants.Unreadable ("." for configDir) and holds no tenant
-//     (#2627) — a path that cannot be read, not a path that is wrong.
+//     — a path that cannot be read, not a path that is wrong.
 //   - scopeDir lies outside configDir (security guard against
 //     `--scope ../etc/passwd`).
 //   - a tenant ID under the scope is defined in two different files
@@ -247,9 +246,9 @@ type DefaultsFile struct {
 //
 // A tenant file that is unreadable or not valid YAML is not an error: the
 // walker logs (here: discards) and skips it, as the exporter does. A file
-// the decode rejects is listed in ScopedTenants.ParseFailed (#2123), and a
+// the decode rejects is listed in ScopedTenants.ParseFailed, and a
 // file or directory the walk cannot stat, read or list in
-// ScopedTenants.Unreadable (#2588), so the caller can still tell "no
+// ScopedTenants.Unreadable, so the caller can still tell "no
 // tenants" from "tenants it could not read".
 //
 // A *DecodeError is returned WITH a non-nil result that holds no tenant
@@ -264,14 +263,14 @@ type DefaultsFile struct {
 // and exits success in that case (vacuously safe defaults change).
 //
 // It reads the tree as opts makes it read (ScanOptions: the overlays a
-// `da-guard write` batch would write, #3206); the zero value reads the
+// `da-guard write` batch would write); the zero value reads the
 // tree as it is on disk.
 func ScopeEffective(configDir, scopeDir string, opts ScanOptions, now time.Time) (*ScopedTenants, error) {
 	return scopeEffective(configDir, scopeDir, false, nil, opts, now)
 }
 
 // EffectiveTree is ScopeEffective over the whole tree (scopeDir = configDir)
-// with every tenant's KeySources filled (#2564): the per-tenant /effective
+// with every tenant's KeySources filled: the per-tenant /effective
 // answer — the same resolver, the same one walk, the same merge — plus, per
 // key, the layer and file its value came from. `da-guard effective` prints
 // it for the Python readers.
@@ -280,8 +279,8 @@ func ScopeEffective(configDir, scopeDir string, opts ScanOptions, now time.Time)
 // refused with the exporter's own load's message (LoadDirAt), since the
 // exporter refuses to serve it — an empty result would read as "no tenants".
 //
-// logger takes the exporter's own load logging, as LoadDirReportAt's does
-// (#2115): the walk's lines (e.g. `WARN: skip unparseable file …: yaml:
+// logger takes the exporter's own load logging, as LoadDirReportAt's does:
+// the walk's lines (e.g. `WARN: skip unparseable file …: yaml:
 // unmarshal errors: …`) and the build's (`ERROR: skip unparseable
 // defaults/profiles file …`) — the reasons ParseFailed alone does not
 // carry. The walker's WARN for the root itself is held back and dropped
@@ -289,14 +288,14 @@ func ScopeEffective(configDir, scopeDir string, opts ScanOptions, now time.Time)
 // (withRootWalkWarnHeld). nil logs nothing.
 //
 // It reads the tree as opts makes it read (ScanOptions; `da-guard effective
-// --overlay`, #2906): the one walk reads the overlay's bytes at its path, and
+// --overlay`): the one walk reads the overlay's bytes at its path, and
 // every product — tenants, chains, hashes, the exporter's build — is of that
 // tree. A refused overlay is an error wrapping ErrOverlay, with a nil result.
 func EffectiveTree(configDir string, logger *log.Logger, opts ScanOptions, now time.Time) (*ScopedTenants, error) {
 	return scopeEffective(configDir, "", true, logger, opts, now)
 }
 
-// RootDefaultsRefused is the build's FlatBuild.RootDefaultsRefused (#3250):
+// RootDefaultsRefused is the build's FlatBuild.RootDefaultsRefused:
 // every key of the root carrier's `defaults:` whose value the root decode
 // refuses, with the text the file wrote.
 //
@@ -309,8 +308,8 @@ func (s *ScopedTenants) RootDefaultsRefused() (refused []RootDefaultRefusal, jud
 	return s.built.RootDefaultsRefused, true
 }
 
-// RootDefaultsReserved is the build's ThresholdConfig.ReservedRootDefaults
-// (#3250): the registered `_` keys of the root `defaults:`, which reach no
+// RootDefaultsReserved is the build's ThresholdConfig.ReservedRootDefaults:
+// the registered `_` keys of the root `defaults:`, which reach no
 // tenant; judged as for RootDefaultsRefused.
 func (s *ScopedTenants) RootDefaultsReserved() (reserved []string, judged bool) {
 	if s == nil || s.built == nil || s.built.RootDefaultsUnjudged {
@@ -322,9 +321,9 @@ func (s *ScopedTenants) RootDefaultsReserved() (reserved []string, judged bool) 
 // scopeEffective is ScopeEffective; wholeTree is EffectiveTree's mode (key
 // attribution on, an empty tree refused). logger takes the walk's and the
 // build's log lines (EffectiveTree); nil discards them. now is the
-// instant NotServed reads `expires:` at (the caller's clock, #3368).
+// instant NotServed reads `expires:` at (the caller's clock).
 func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logger, opts ScanOptions, now time.Time) (st *ScopedTenants, err error) {
-	// Before the walk, as loadDirReport (#4458): an empty tree (scopeParseFailed
+	// Before the walk, as loadDirReport: an empty tree (scopeParseFailed
 	// returns before the build) or a refused root is no excuse for a zero instant.
 	now = mustAt(now)
 	if logger == nil {
@@ -341,7 +340,7 @@ func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logg
 			return nil, statErr
 		}
 		// A configDir the process may not stat (e.g. under a directory it
-		// may not search) is a path it cannot read, not a wrong one (#2627):
+		// may not search) is a path it cannot read, not a wrong one:
 		// no tenant, the root named in Unreadable (the caller's exit 3).
 		return &ScopedTenants{Unreadable: []UnreadableFile{RootStatUnreadable}, RootListErr: statErr}, nil
 	}
@@ -349,9 +348,9 @@ func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logg
 		return nil, fmt.Errorf("configDir %q is not a directory", absRoot)
 	}
 
-	// ONE walk, the exporter's own (W2, #1677): tenant attribution, the
+	// ONE walk, the exporter's own: tenant attribution, the
 	// defaults set and the bytes all come from this scan. A cold scan (no
-	// prior) that decodes every tenant file in full since #1957; reusing a
+	// prior) that decodes every tenant file in full; reusing a
 	// prior across runs is #1977.
 	scanLogger, rootWarn := withRootWalkWarnHeld(logger, absRoot)
 	scan, err := ScanDirTreeWith(absRoot, nil, nil, scanLogger, opts)
@@ -367,7 +366,7 @@ func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logg
 // EffectiveTreeFromScan is EffectiveTree over a walk the caller already
 // made — scan, which must be ScanDirTreeWith(configDir, …) with opts'
 // Overlay, Overlays and OverlayMakesDirs (the only options a walk reads) —
-// instead of a walk of its own (#4535). Every product is of that one walk,
+// instead of a walk of its own. Every product is of that one walk,
 // so a caller that reads the tree through scan as well (`da-guard
 // key-verdict`'s served reading) reads one tree by construction, and a large
 // tree is decoded once, not twice. The configDir checks EffectiveTree
@@ -387,18 +386,18 @@ func EffectiveTreeFromScan(scan *TreeScan, configDir string, logger *log.Logger,
 // computes is read off scan.
 func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool, logger *log.Logger, opts ScanOptions, now time.Time) (st *ScopedTenants, err error) {
 	if opts.Overlay == nil && len(opts.Overlays) == 0 {
-		defer func() { // every return from here on (#3965)
+		defer func() { // every return from here on
 			if st != nil {
 				st.TreeIdentity = scan.Composite
 			}
 		}()
 	}
 	absRoot := scan.AbsRoot
-	// ⛔ A root the walk cannot list is not an empty tree (#2588). The walker
+	// ⛔ A root the walk cannot list is not an empty tree. The walker
 	// records no Unreadable entry for the root itself (TreeScan.RootWalkErr),
 	// so the scoped mode — where an empty tree is a valid, vacuously-safe
 	// scope — would read it as "nothing in scope". It is a path that cannot
-	// be read (#2627): it goes on with no tenant, the root named in
+	// be read: it goes on with no tenant, the root named in
 	// Unreadable as RootUnreadable (the caller's exit 3) and the walk's error
 	// in RootListErr, in the scoped and the whole-tree mode alike.
 	rootUnlistable := len(scan.Files) == 0 && scan.RootWalkErr != nil
@@ -406,7 +405,7 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 	// unreadable, or because its only entries are directories it cannot list,
 	// is not "no .yaml files" either: it goes on with no tenant and its
 	// Unreadable entries named (the caller's exit 3), as when one readable
-	// file is beside them (#2588).
+	// file is beside them.
 	if wholeTree && !rootUnlistable && len(scan.Files) == 0 && len(scan.Unreadable) == 0 {
 		return nil, fmt.Errorf("%w in %s", ErrNoYAMLFiles, configDir)
 	}
@@ -418,7 +417,7 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 	// "outside configDir").
 	absScope := absRoot
 	if scopeDir != "" {
-		// A relative scope is relative to configDir (#2588), joined to it as
+		// A relative scope is relative to configDir, joined to it as
 		// given so the symlink resolution below treats both spellings alike.
 		s := scopeDir
 		if !filepath.IsAbs(s) {
@@ -437,7 +436,7 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 		return nil, fmt.Errorf(
 			"scopeDir %q is outside configDir %q", absScope, absRoot)
 	}
-	// A scope the process may not stat is unreadable, not wrong (#2627): it
+	// A scope the process may not stat is unreadable, not wrong: it
 	// goes on with no tenant and is named in Unreadable (the caller's exit 3),
 	// as a scope the walk could not list already is. The split is
 	// StatErrIsWrongPath's: a scope that does not exist (or names a file on
@@ -535,7 +534,7 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 	resolver := newEffectiveResolver(scan)
 	resolver.withSources = wholeTree
 	if built != nil {
-		// #2296: the per-tenant /effective answer names what /metrics does
+		// The per-tenant /effective answer names what /metrics does
 		// not serve, from the build above — not a second build. #2065: the
 		// gate (ScopeEffective) fills NotServed the same way, for da-guard's
 		// value_not_served, and keeps stopping on an undecodable chain file
@@ -556,8 +555,8 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 	if built != nil {
 		out.Config, out.scan, out.built = &built.Config, scan, built
 	}
-	// The build's verdicts, kept for the in-scope tenants only (#1976,
-	// #2518), and the reserved keys of the same build's subtree chain (#2388).
+	// The build's verdicts, kept for the in-scope tenants only,
+	// and the reserved keys of the same build's subtree chain.
 	for _, id := range tenantIDs {
 		if keys := unreachable[id]; len(keys) > 0 {
 			if out.Undeliverable == nil {
@@ -591,7 +590,7 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 			}
 			err = fmt.Errorf("resolve tenant %q: %w", id, err)
 			// A file that does not decode stops the scope; the files the walk
-			// could not read are still the caller's to name (#2588).
+			// could not read are still the caller's to name.
 			var de *DecodeError
 			if errors.As(err, &de) {
 				return &ScopedTenants{ParseFailed: parseFailed, DefaultsFiles: defaultsFiles, Unreadable: unreadable}, err
@@ -626,7 +625,7 @@ func anyDuplicated(scan *TreeScan, ids map[string]struct{}) bool {
 
 // scopeParseFailed is ScopedTenants.ParseFailed: the files the exporter's own
 // load of this scan drops (FlatBuild.ParseFailed via loadDirBuild — the list
-// LoadDirAt returns as parseFailed), kept when they bear on the scope (#2179).
+// LoadDirAt returns as parseFailed), kept when they bear on the scope.
 //
 // ⛔ ONE VERDICT. Which files count as broken is the exporter's build's
 // answer, never re-judged here: a root `_defaults.yaml` with a type error, a
@@ -643,15 +642,15 @@ func anyDuplicated(scan *TreeScan, ids map[string]struct{}) bool {
 // unreachable is the threshold keys of the same build's undeliverable set
 // (FlatBuild.UndeliverableKeys: tenantID → the inherited subtree threshold
 // keys it cannot deliver), over the whole tree; the caller
-// keeps the in-scope tenants (ScopedTenants.Undeliverable, #1976). One build
+// keeps the in-scope tenants (ScopedTenants.Undeliverable). One build
 // answers both, so the two cannot come from different readings of the tree.
 //
 // reserved is subtreeReservedKeys over the chain that same build was given
 // (tenantID → reserved key → the subtree defaults files writing it, with their values), over the
 // whole tree; the caller keeps the in-scope tenants
-// (ScopedTenants.SubtreeReserved, #2388). stateFilters is the same build's
+// (ScopedTenants.SubtreeReserved). stateFilters is the same build's
 // root `state_filters:` names (ScopedTenants.DeclaredStateFilters). built is
-// that build itself, for EffectiveTree's not-served tables (#2296). logger
+// that build itself, for EffectiveTree's not-served tables. logger
 // takes the build's log lines — among them why a file is dropped
 // (EffectiveTree); discardLogger for none.
 func scopeParseFailed(scan *TreeScan, scopeRel string, logger *log.Logger, quiet bool, now time.Time) (
@@ -661,7 +660,7 @@ func scopeParseFailed(scan *TreeScan, scopeRel string, logger *log.Logger, quiet
 	if len(scan.Files) == 0 {
 		return nil, nil, nil, nil, nil, nil, nil // the exporter refuses an empty tree; nothing was dropped
 	}
-	// ⚠️ log.Printf, not discardLogger, for the profile WARNs (#2513): they
+	// ⚠️ log.Printf, not discardLogger, for the profile WARNs: they
 	// reached the process log here before the build took its logger for them,
 	// and on da-guard's stderr that line is the only place a tenant electing
 	// an unknown profile is named (the report does not list it).
@@ -752,7 +751,7 @@ func scopeUnreadableOf(scan *TreeScan, scopeRel string, scopeStatDenied bool) []
 }
 
 // TreeUnreadable is ScopedTenants.Unreadable of a whole-tree run over a walk
-// already made (#3206): the function ScopeEffective fills it with, for a
+// already made: the function ScopeEffective fills it with, for a
 // reader that has the walk but runs no load (`da-guard parse-tree`).
 func TreeUnreadable(scan *TreeScan) []UnreadableFile {
 	return scopeUnreadableOf(scan, ".", false)
@@ -760,12 +759,12 @@ func TreeUnreadable(scan *TreeScan) []UnreadableFile {
 
 // RootUnreadable is the Unreadable entry for a configDir the walk could not
 // list at all (TreeScan.RootWalkErr): the root's own root-relative path "."
-// with UnreadableWalkError — everything under it is lost (#2627).
+// with UnreadableWalkError — everything under it is lost.
 var RootUnreadable = UnreadableFile{RelKey: ".", Reason: UnreadableWalkError}
 
 // RootStatUnreadable is the Unreadable entry for a configDir the process may
 // not even stat (e.g. under a directory it may not search): "." with
-// UnreadableStatError (#2627).
+// UnreadableStatError.
 var RootStatUnreadable = UnreadableFile{RelKey: ".", Reason: UnreadableStatError}
 
 // resolveScopePath is AbsScanRoot for --scope, resolving symlinks as far as
@@ -774,7 +773,7 @@ var RootStatUnreadable = UnreadableFile{RelKey: ".", Reason: UnreadableStatError
 // as given when resolution fails (e.g. EACCES below a symlink), and the
 // containment check then compares only the spelling: `a -> <outside>/locked`
 // made `--scope a/b` read as an unreadable path inside the tree, while the
-// exporter never follows a directory symlink (#2627). Resolving the leading
+// exporter never follows a directory symlink. Resolving the leading
 // part puts such a scope outside configDir, as `--scope a` already is. A path
 // that resolves whole is AbsScanRoot's answer.
 func resolveScopePath(s string) string {
@@ -832,7 +831,7 @@ func pathAtOrBelow(p, dir string, wholeTree bool) bool {
 }
 
 // WrittenKeys is, over the whole tree, each tenant's
-// EffectiveConfig.KeySpellings (#2031; nil when none): how to spell a key of
+// EffectiveConfig.KeySpellings (nil when none): how to spell a key of
 // Config as written. Resolved on each call; da-guard asks it only to name
 // the keys of a /metrics that cannot be gathered.
 func (s *ScopedTenants) WrittenKeys() map[string]map[string]string {

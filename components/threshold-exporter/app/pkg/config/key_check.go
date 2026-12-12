@@ -2,8 +2,8 @@ package config
 
 // Key checks (ADR-038 §11): the two checks on a tenant's keys as written
 // that the CI readers print and no longer judge themselves — a dimensional
-// key's `version` label (ADR-024 §1) and a key in a retired spelling
-// (#1231). One record per finding (KeyCheck), from which both of its
+// key's `version` label (ADR-024 §1) and a key in a retired spelling.
+// One record per finding (KeyCheck), from which both of its
 // renderings come:
 //
 //   - Message: the whole sentence the exporter's config-load log and the
@@ -11,7 +11,7 @@ package config
 //     quotes the key and the label as written.
 //   - Reason: a constant sentence per kind, carrying nothing the author
 //     wrote. da-guard hands it to the route generator, which names the key
-//     itself from the record's structured fields (#3703: the generator's
+//     itself from the record's structured fields (the generator's
 //     output carries no key or label value as written — Python's
 //     shown_key decides how a key is shown, not Go).
 
@@ -38,14 +38,13 @@ const (
 	KeyCheckRenamedShadowed KeyCheckKind = "renamed_shadowed"
 	// KeyCheckRenamedCriticalDimensional: a retired `_critical` spelling with
 	// labels; a `_critical` tier takes no dimensions, so neither spelling is
-	// served (#3556).
+	// served.
 	KeyCheckRenamedCriticalDimensional KeyCheckKind = "renamed_critical_dimensional"
 	// KeyCheckRenamed: a retired spelling, still resolved during the
 	// transition window.
 	KeyCheckRenamed KeyCheckKind = "renamed"
 	// KeyCheckRenamedOverRefused: a retired spelling served because the
-	// replacement the same map also sets is not a value the layer takes
-	// (#4253).
+	// replacement the same map also sets is not a value the layer takes.
 	KeyCheckRenamedOverRefused KeyCheckKind = "renamed_over_refused"
 )
 

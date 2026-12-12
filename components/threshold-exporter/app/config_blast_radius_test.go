@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Issue #61 — blast-radius histogram integration tests
+// Blast-radius histogram integration tests
 // ============================================================
 //
 // These tests exercise the diffAndReload emission pipeline end-to-end:
@@ -24,7 +24,7 @@ import (
 	dto "github.com/prometheus/client_model/go"
 )
 
-// blastRadiusSample looks up the (sampleCount, sampleSum) of the
+// blastRadiusSample looks up the (sample count, sample sum) of the
 // blast-radius histogram series matching the given (reason, scope,
 // effect) label set, by gathering on a freshly registered copy. Returns
 // (0, 0) if the series doesn't exist (no observation was made for that

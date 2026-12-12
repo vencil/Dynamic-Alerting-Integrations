@@ -1,5 +1,5 @@
 // Package confdmount carries a conf.d DIRECTORY TREE through a flat
-// ConfigMap (#4266, ADR-016): the assembly encodes each file's conf.d-relative
+// ConfigMap (ADR-016): the assembly encodes each file's conf.d-relative
 // path into its ConfigMap key, and every reader of the mounted ConfigMap
 // decodes the keys back into a real directory tree before the ONE walker
 // (pkg/config.ScanDirTree) reads it. The walker is not changed and never sees
@@ -264,7 +264,7 @@ type snapshot struct {
 // read: Missing when src cannot be statted or is not a directory, else a
 // directory (src, or the generation `..data` names) that cannot be listed.
 // Its own type so a caller can tell "no mount" from "a key breaks the
-// encoding" — the exporter counts these as the plain walk would (#4477).
+// encoding" — the exporter counts these as the plain walk would.
 type MountRootError struct {
 	Dir     string
 	Missing bool

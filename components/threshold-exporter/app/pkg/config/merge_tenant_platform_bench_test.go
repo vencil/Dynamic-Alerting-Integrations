@@ -1,6 +1,6 @@
 package config
 
-// merge_tenant_platform_bench_test.go — what the root platform layer (#2208)
+// merge_tenant_platform_bench_test.go — what the root platform layer
 // costs the tenant-api merge core on the reviewer's 1000-file tree
 // (buildMergeBenchTree) plus one root `_platform.yaml` carrying 0 / 1000 /
 // 10000 `tenants:` entries: RootPlatform.Merge +
@@ -61,8 +61,8 @@ func benchPlatformMerge(b *testing.B, entries int, uncached bool) {
 		if kv := m.ValidateTenantKeys(); len(kv.Errors) != 0 {
 			b.Fatalf("errors: %v", kv.Errors)
 		}
-		// #3832: the root's 100 plus the built-in layer's — its table of
-		// values and its off table (#4163).
+		// The root's 100 plus the built-in layer's — its table of
+		// values and its off table.
 		if want := 100 + len(builtinDefaults) + len(builtinOffKeys); len(m.display.Defaults) != want {
 			b.Fatalf("Defaults = %d keys, want %d", len(m.display.Defaults), want)
 		}

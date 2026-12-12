@@ -2,7 +2,7 @@ package main
 
 // parse-tree's per-path index ("entries"), and the two modes that write it
 // alone: --list-only --config-dir (list mode) and --list-only --names (names
-// mode) (ADR-036 §2, §7 step 9; #3206). List mode answers "which conf.d
+// mode) (ADR-036 §2, §7 step 9). List mode answers "which conf.d
 // files are there, what is each one, who reads it" without reading or
 // parsing a byte of any file — for a reader that needs the file list and not
 // the content (a tool that walks conf.d to copy, hash or count files), so it

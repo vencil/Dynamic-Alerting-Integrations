@@ -15,7 +15,7 @@ import (
 // carry: the ones the rule packs' threshold recording rules select on
 // user_threshold (`severity="warning"` for `tenant:alert_threshold:<key>`,
 // `severity="critical"` for `<key>_critical`). A row of any other severity is
-// compared by no alert, so it is never served (#3071).
+// compared by no alert, so it is never served.
 //
 // ⛔ The one Go source of the set. rulepack_severity_test.go holds every
 // rule-pack copy's user_threshold severity selectors to it, and
@@ -30,7 +30,7 @@ func ThresholdSeverities() []string {
 }
 
 // splitThresholdSeverity reads the one grammar of a threshold value's
-// severity suffix, `value[:severity]` (#3071): it splits at the LAST `:`,
+// severity suffix, `value[:severity]`: it splits at the LAST `:`,
 // trims both halves, and lower-cases an ASCII suffix. No `:` is severity
 // warning. A suffix outside thresholdSeverities — `70:high`, the empty `70:`,
 // or a non-ASCII spelling (`CRİTICAL`, whose Go and Python lower-casings
@@ -42,7 +42,7 @@ func ThresholdSeverities() []string {
 // overlay's thresholdScalar, and custom alerts (parseCustomAlertThreshold).
 // The value half is returned trimmed and otherwise as written; whether it
 // is a number is the caller's question. Python has no copy of it: a Python
-// reader asks da-guard threshold-values (ReadThresholdText, #3267), held to
+// reader asks da-guard threshold-values (ReadThresholdText), held to
 // tests/shared/threshold_value_matrix.json (threshold_value_parity_test.go).
 func splitThresholdSeverity(raw string) (value, severity string, err error) {
 	raw = strings.TrimSpace(raw)
@@ -66,8 +66,7 @@ func splitThresholdSeverity(raw string) (value, severity string, err error) {
 // parseThresholdValue reads one threshold row's value as the row resolvers
 // serve it: splitThresholdSeverity, then the value half as a threshold number
 // (parseThresholdNumber). ok is false for a value unreadable either way; the
-// caller falls back to the platform default or drops the row (#2377, #3071,
-// #3140).
+// caller falls back to the platform default or drops the row.
 func parseThresholdValue(raw string) (v float64, severity string, ok bool) {
 	valueStr, severity, err := splitThresholdSeverity(raw)
 	if err != nil {
@@ -80,7 +79,7 @@ func parseThresholdValue(raw string) (v float64, severity string, ok bool) {
 	return v, severity, true
 }
 
-// thresholdNumberRe is the one grammar of a threshold number (#3457): the
+// thresholdNumberRe is the one grammar of a threshold number: the
 // recipe contract's patterns.thresholdNumber, which the portal, the Python
 // tools and the JSON schema's thresholdScalar read from the same file
 // (scripts/tools/dx/gen_recipe_contract.py generates their copies). Decimal
@@ -93,14 +92,14 @@ func parseThresholdValue(raw string) (v float64, severity string, ok bool) {
 // within which every reader is known to round alike: ECMAScript may round a
 // longer mantissa to 20 significant digits before converting, and
 // strconv.ParseFloat reads a mantissa of some 800 digits or more as another
-// number with no error (#3827: "1", 800 zeros, "e-800" is 0.1). The exponent
+// number with no error ("1", 800 zeros, "e-800" is 0.1). The exponent
 // needs no bound: it only scales, and a value past float64 is ±Inf, which
 // parseThresholdNumber refuses.
 var thresholdNumberRe = regexp.MustCompile(contract.Patterns.ThresholdNumber)
 
 // parseThresholdNumber reads s (already trimmed) as a threshold number: s is
 // in the grammar (thresholdNumberRe), and the number strconv.ParseFloat reads
-// it as is finite (#3140) — `1e999` is in the grammar and is +Inf. An alert's
+// it as is finite — `1e999` is in the grammar and is +Inf. An alert's
 // comparison against NaN is always false (the alert never fires), and against
 // ±Inf either never or always true, so a non-finite value is one the exporter
 // cannot read, exactly like `abc`.
@@ -109,9 +108,9 @@ var thresholdNumberRe = regexp.MustCompile(contract.Patterns.ThresholdNumber)
 // threshold value calls it: parseThresholdValue (the base / declared /
 // dimensional rows, the subtree overlay's thresholdScalar),
 // resolveCriticalRows, custom alerts (resolveOneCustomAlert) and the root
-// `defaults:` decode (readRootDefault, #3250).
+// `defaults:` decode (readRootDefault).
 // tests/shared/threshold_value_matrix.json's `float_ok` column is it; a
-// Python reader asks da-guard threshold-values (ReadThresholdText, #3267).
+// Python reader asks da-guard threshold-values (ReadThresholdText).
 func parseThresholdNumber(s string) (float64, bool) {
 	if !thresholdNumberRe.MatchString(s) {
 		return 0, false
@@ -151,15 +150,15 @@ func finiteThreshold(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0
 // NonFiniteThresholdWrites is, sorted, one message per threshold key of a
 // tenant's map (not `_`-prefixed) whose value — its `default` or a window's
 // value — reads as a number parseThresholdNumber refuses for being
-// non-finite: `NaN`, `Inf`, `-inf:critical` (#3140). The exporter serves the
+// non-finite: `NaN`, `Inf`, `-inf:critical`. The exporter serves the
 // platform default or drops the row for each, and da-guard refuses the tree
 // (value_not_served); tenant-api refuses the write with these messages
 // (its body pre-flight), so the three answer with one predicate.
 //
 // ⚠️ Strict: tenant-api refuses these whether or not the file already held
-// them (#3140). Every OTHER value the resolvers refuse is a threshold value
+// them. Every OTHER value the resolvers refuse is a threshold value
 // finding of ValidateTenantKeys (thresholdRefusalIn), which tenant-api
-// ratchets (#3267, ADR-038 decision 12).
+// ratchets (ADR-038 decision 12).
 func NonFiniteThresholdWrites(overrides map[string]ScheduledValue) []string {
 	var out []string
 	for key, sv := range overrides {
@@ -191,9 +190,9 @@ func scheduledTexts(sv ScheduledValue) []string {
 
 // thresholdRefusal is one threshold key whose value — its `default` or a
 // window's — the row resolvers of the tree refuse, and
-// NonFiniteThresholdWrites does not (#3267): `abc`, `70:high`,
+// NonFiniteThresholdWrites does not: `abc`, `70:high`,
 // `disable:critical`, a text outside the grammar of a threshold number
-// (`1_000`, `0x1p4`, #3457), a number out of range (`1e999`), "" and, on a `<key>_critical` that resolveCriticalRows reads,
+// (`1_000`, `0x1p4`), a number out of range (`1e999`), "" and, on a `<key>_critical` that resolveCriticalRows reads,
 // any severity suffix. Judged by refusedThresholdTextWhole, the classifier
 // RefusedValueAt (da-guard's value_not_served) is.
 type thresholdRefusal struct {
@@ -219,7 +218,7 @@ func (r thresholdRefusal) notice(tenant string) string {
 // allocation for a value the resolvers read: it runs for every threshold key
 // of every tenant ValidateTenantKeys judges.
 //
-// #3683: only an entry /metrics may serve is judged. A value under a window
+// Only an entry /metrics may serve is judged. A value under a window
 // parseTimeWindow refuses is the write gate's window_invalid finding
 // (newInvalidWindowFinding), and one in an entry that serves no minute of
 // the day (ScheduledValue.DeadEntries) its dead_entry finding: each entry is
@@ -307,13 +306,13 @@ func refusedThresholdWriteMessage(key, raw string, whole bool) string {
 }
 
 // thresholdReadAlike reports whether the row resolver of threshold key key
-// (canonical spelling) reads a and b the same way (#3267, ADR-038 decision
+// (canonical spelling) reads a and b the same way (ADR-038 decision
 // 12): at every minute of the UTC day the value the schedule resolves to —
 // valueAtMinute, the function /metrics resolves it with — has the same
 // thresholdValueReading, and the expiry lapses at the same instant
 // (expiryReading). So quoting, surrounding space, a severity suffix's case,
 // `1e3` against `1000`, or `abc:warning` against `abc` are read alike; so
-// are (#3508) windows that do not overlap written in another order, a
+// are windows that do not overlap written in another order, a
 // `reason:` added or changed, and `expires` written with another offset for
 // the same instant. `abc` against `xyz`, a moved window, or overlapping
 // windows reordered so another one wins a minute are not.
@@ -323,7 +322,7 @@ func refusedThresholdWriteMessage(key, raw string, whole bool) string {
 // stays alike): the minute-by-minute comparison sees only the entry that
 // wins each minute. An entry that serves no minute — a window that does not
 // parse, one wholly shadowed by an earlier window, a default the windows
-// cover — is not part of the reading (#3683): its value is not judged as a
+// cover — is not part of the reading: its value is not judged as a
 // threshold (thresholdRefusalIn), and the entry itself is the write gate's
 // window_invalid or dead_entry finding, ratcheted as written. So removing
 // such an entry leaves the rest read alike. readAlike, the one "read the
@@ -423,7 +422,7 @@ func nonFiniteThresholdText(raw string) bool {
 
 // Why the row resolvers refuse a threshold key's value (RefusedValueAt): the
 // closed set da-guard served-values writes as keys[].refused and on a schedule
-// segment with no row (#3140), so a reader tells a value the exporter refused
+// segment with no row, so a reader tells a value the exporter refused
 // from a key the tenant switched off without reading the value itself.
 const (
 	// RefusedNonFinite: a text that names NaN or ±Inf (nonFiniteNumberText).
@@ -456,14 +455,14 @@ func refusedThresholdText(key, raw string) string {
 // refusedThresholdTextWhole is why the row resolvers refuse raw, the value of
 // threshold key key (canonical): RefusedNonFinite, RefusedUnparsed or "" — the one
 // classifier of a threshold key's value, which RefusedValueAt (da-guard)
-// and the write gate's threshold value finding (ValidateTenantKeys, #3267)
+// and the write gate's threshold value finding (ValidateTenantKeys)
 // both are. whole reports that resolveCriticalRows' whole-value reading is
 // the one that refused it.
 //
 // A `<key>_critical` is read by resolveCriticalRows alone (the whole value
-// is the number): since #4173 a root `defaults:` that values the `_critical`
-// key itself gives the critical phase its default, and resolveBaseRows no
-// longer walks it as a key of its own — so no tree is asked. Every other key
+// is the number): a root `defaults:` that values the `_critical`
+// key itself gives the critical phase its default, and resolveBaseRows does
+// not walk it as a key of its own — so no tree is asked. Every other key
 // is read by the shared `value[:severity]` grammar.
 func refusedThresholdTextWhole(key, raw string) (refused string, whole bool) {
 	_, critical := criticalRowBase(key)
@@ -497,7 +496,7 @@ func refusedThresholdTextWhole(key, raw string) (refused string, whole bool) {
 
 // ThresholdText is one threshold value's text as the exporter reads it, for
 // a caller that holds the text alone — no tenant, no tree: da-guard
-// threshold-values (#3267), which the unit-sanity lint reads every value it
+// threshold-values, which the unit-sanity lint reads every value it
 // judges through, so that lint has no reading of its own.
 //
 // ⛔ NO READING OF ITS OWN. Every field is one of this file's readers:
@@ -517,7 +516,7 @@ type ThresholdText struct {
 	// NonFinite is NaN or ±Inf when the value half names one — `NaN`, `-Inf`,
 	// `infinity` — or is a number of the grammar past float64 (`1e999`:
 	// ErrRange, ±Inf); HasNonFinite is false otherwise, and for a text
-	// outside the grammar that overflows (`0x1p1024`, `1_0e999`, #3457). The
+	// outside the grammar that overflows (`0x1p1024`, `1_0e999`). The
 	// exporter refuses every such value; a caller that judges a non-finite
 	// value as written (the unit-sanity lint, #3140 ruling D) reads it here.
 	NonFinite    float64
@@ -553,7 +552,7 @@ func ReadThresholdText(key, raw string) ThresholdText {
 }
 
 // thresholdRowDisabled reads whether a threshold row's value switches its key
-// off (#3141): the value read by splitThresholdSeverity's grammar is a
+// off: the value read by splitThresholdSeverity's grammar is a
 // disable word (isDisabled, after Go's strings.ToLower) and the value carries
 // no `:<severity>` suffix. suffixed reports the other case of a disable word:
 // `disable:critical`, `off:warning`. That is NOT a disable of a threshold row
@@ -562,8 +561,8 @@ func ReadThresholdText(key, raw string) ThresholdText {
 // a value they cannot read (value_unparsed / value_unparsed_dropped) and say
 // which two spellings were meant (DisableWithSeverityHint).
 //
-// ⚠️ A custom alert reads `disable:<severity>` as its opt-out (#3042,
-// custom_alert_disabled in the matrix): its threshold has no `_critical`
+// ⚠️ A custom alert reads `disable:<severity>` as its opt-out
+// (custom_alert_disabled in the matrix): its threshold has no `_critical`
 // sibling key to name instead.
 func thresholdRowDisabled(raw string) (off, suffixed bool) {
 	value, _, err := splitThresholdSeverity(raw)

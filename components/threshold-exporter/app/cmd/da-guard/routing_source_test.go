@@ -1,6 +1,6 @@
 package main
 
-// routing_source_test.go — #2291: da-guard judged the routing the route
+// routing_source_test.go — da-guard judged the routing the route
 // generator RENDERS, read from where the generator reads it, and named the
 // routing written anywhere else.
 //
@@ -31,7 +31,7 @@ const (
 	rsBadRoute = "\n      receiver:\n        type: bogus\n"
 	rsOKRoute  = "\n      receiver:\n        type: webhook\n        url: https://t.example/h\n"
 	// rsBadOverride continues an rsOKRoute block: one override whose
-	// receiver type is unknown (#2521).
+	// receiver type is unknown.
 	rsBadOverride = "      overrides:\n        - alertname: X\n          receiver:\n            type: bogus\n"
 )
 
@@ -47,7 +47,7 @@ func TestRun_RoutingSource(t *testing.T) {
 	}{
 		// --- routing the generator never reads: named, never judged ---
 		{
-			// #2983: a misspelled tenant routing key, in the tenant file or
+			// A misspelled tenant routing key, in the tenant file or
 			// the root platform `tenants:` entry.
 			name: "unknown-tenant-routing-key-is-named",
 			files: map[string]string{
@@ -75,7 +75,7 @@ func TestRun_RoutingSource(t *testing.T) {
 				"tx.yaml":        rsTenant,
 			},
 			wantCode: exitFindings,
-			// #2983: a top-level key of a `_` file is the platform-file
+			// A top-level key of a `_` file is the platform-file
 			// routing read's, not the defaults chain's (the generator names
 			// it routing_key_ignored now).
 			want: []string{"error routing_key_ignored  _defaults.yaml:_routing"},
@@ -113,7 +113,7 @@ func TestRun_RoutingSource(t *testing.T) {
 			want:     []string{"error routing_in_unread_location  team-a/_defaults.yaml:defaults._routing_profile"},
 		},
 		{
-			// #2326: the generator reads a nested carrier's top-level
+			// The generator reads a nested carrier's top-level
 			// `_routing_defaults` (the routing layer chain), so it is not
 			// "unread" — it is the tenant's routing, and judged as such.
 			name: "routing-defaults-in-a-nested-carrier-is-judged",
@@ -186,7 +186,7 @@ func TestRun_RoutingSource(t *testing.T) {
 		{
 			name: "root-routing-defaults-in-an-unwrapped-carrier-is-legal",
 			files: map[string]string{
-				// #2386: no top-level threshold here — one at the top level
+				// No top-level threshold here — one at the top level
 				// of an unwrapped ROOT carrier is root_defaults_unwrapped
 				// (not served on /metrics), a different finding.
 				"_defaults.yaml": "_routing_defaults:" + rsOKRoute,
@@ -196,7 +196,7 @@ func TestRun_RoutingSource(t *testing.T) {
 			want:     []string{},
 		},
 		{
-			// #2521: an inherited override is the tenant's routing and is
+			// An inherited override is the tenant's routing and is
 			// judged as such ...
 			name: "routing-defaults-overrides-are-inherited-and-judged",
 			files: map[string]string{

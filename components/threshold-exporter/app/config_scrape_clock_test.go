@@ -1,8 +1,8 @@
 package main
 
-// #3368: the manager's clock is the one clock of a scrape. Every family —
-// the threshold rows, and the maintenance_expired event that used to re-read
-// the wall clock — resolves at ConfigManager.Now, so a test that sets it
+// The manager's clock is the one clock of a scrape. Every family —
+// the threshold rows and the maintenance_expired event, which reads no
+// wall clock of its own — resolves at ConfigManager.Now, so a test that sets it
 // pins the whole scrape, and the scrape never straddles two instants.
 
 import (

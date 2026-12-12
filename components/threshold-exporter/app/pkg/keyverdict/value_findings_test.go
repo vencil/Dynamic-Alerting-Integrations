@@ -1,6 +1,6 @@
 package keyverdict
 
-// value_unread (#3591): a reserved value the exporter does not read is an
+// value_unread: a reserved value the exporter does not read is an
 // error in the tenant's own file and a notice in a layer the tenant
 // inherits, and only the judged tenants are named. Tenant ids are fixture
 // names (CLAUDE.md #9).
@@ -64,7 +64,7 @@ func TestValueFindings_SeverityByLayer(t *testing.T) {
 	}
 }
 
-// #4097: a problem the reader marks EveryLayer — an `_expected_exporters`
+// A problem the reader marks EveryLayer — an `_expected_exporters`
 // the exporter does not read, a `_metadata` that still writes the removed
 // `db_type` — is an error, and blocks, in a root platform file's `tenants:`
 // entry and in a profile as well; a profile no judged tenant binds included.
@@ -124,7 +124,7 @@ func TestValueFindings_NewOnItsOwnEntry(t *testing.T) {
 }
 
 // Every value is judged, a `_profile` naming a profile no root platform
-// file defines included: since the built-in layer (#3832) a tree with no
+// file defines included: since the built-in layer a tree with no
 // root platform file is judged as any other, so there is no tree whose
 // profiles are "not known" (decision 7).
 func TestValueFindings_ProfileJudgedAsEveryValue(t *testing.T) {

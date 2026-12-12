@@ -124,7 +124,7 @@ func assertValidationClass(t *testing.T, row catalogRow, conf string) {
 }
 
 // assertVerdictIsValidationsLists is the invariant of parse-tree's
-// "verdict" (verdict.go, #3206): on the tree at conf, the (path, verdict)
+// "verdict" (verdict.go): on the tree at conf, the (path, verdict)
 // pairs of tree mode are exactly the paths validation's JSON report lists —
 // parse_failed and unreadable as unservable, undetermined items of reason
 // unreadable_outside_run as tree_refused — and validation's exit is 3 iff
@@ -225,7 +225,7 @@ func assertVerdictIsValidationsLists(t *testing.T, conf string, doc map[string]a
 
 // assertEverySubcommandRefuses: on a tree parse-tree refuses (a name that is
 // not UTF-8), every other subcommand that walks conf.d exits 2 too
-// (utf8_names.go, #3206) — never the 0 that read as "the tree is fine".
+// (utf8_names.go) — never the 0 that read as "the tree is fine".
 func assertEverySubcommandRefuses(t *testing.T, conf string) {
 	t.Helper()
 	for _, args := range [][]string{

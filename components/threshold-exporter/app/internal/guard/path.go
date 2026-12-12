@@ -5,7 +5,7 @@ package guard
 //
 // Both checks need to resolve a path like `thresholds.cpu_threshold`
 // against a `map[string]any` that may have nested maps at any depth.
-// Path semantics — same as the future PR-4 CLI flag spelling so a
+// Path semantics — same as the CLI's path spelling so a
 // reviewer reading a finding can paste the path back into the CLI:
 //
 //   - `.` separates levels.

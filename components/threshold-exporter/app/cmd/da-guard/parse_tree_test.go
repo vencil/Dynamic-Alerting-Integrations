@@ -200,7 +200,7 @@ func TestParseTree_Readers(t *testing.T) {
 		"multi": "multi/_defaults.yaml"}) {
 		t.Fatalf("defaults_carriers %v", got)
 	}
-	// #1674: an unselected carrier is ignored whole, below the root as at it
+	// An unselected carrier is ignored whole, below the root as at it
 	// (the generator names it and reads only the selected one) — so a broken
 	// one is not reported unreadable.
 	unsel := func(f string) any { return map[string]any{"file": f, "reason": notReadUnselectedCarrier} }

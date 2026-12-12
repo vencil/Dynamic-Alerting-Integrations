@@ -10,7 +10,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// A warm resolve reads only the files the tenant's answer depends on (#1977):
+// A warm resolve reads only the files the tenant's answer depends on:
 // with every other file of the tree replaced by a FIFO AFTER the walk — a
 // read of it blocks until a writer opens it — it still answers, and answers
 // the same. The whole-tree build reads every tenant file again on a warm scan

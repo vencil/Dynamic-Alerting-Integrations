@@ -1,6 +1,6 @@
 package config
 
-// #3227: silentModeOf is the one reading of _silent_mode. These tests pin
+// silentModeOf is the one reading of _silent_mode. These tests pin
 // that silentModeProblem flags exactly what the resolver WARNs about, and
 // that the canonical form compares equal exactly when the resolver acts the
 // same.
@@ -197,7 +197,7 @@ func TestSilentModeCanonicalSpellings(t *testing.T) {
 		{"_silent_mode:\n  target: warning\n  reason: a", "_silent_mode:\n  target: warning\n  reason: b"},
 		{"_silent_mode:\n  target: all\n  expires: nope", "_silent_mode:\n  target: all\n  expires: nada"},
 		{"_silent_mode: warning", "_silent_mode: off"},
-		// #3638: a scalar that reads like the mapping is the scalar it was
+		// A scalar that reads like the mapping is the scalar it was
 		// written as — an unknown one — not the mapping.
 		{"_silent_mode: \"target: warning\"", "_silent_mode:\n  target: warning"},
 	}
@@ -253,13 +253,13 @@ func silentModeCanonicalOf(sv ScheduledValue) silentModeCanonical {
 // from the parsers themselves; everything around them is written out here.
 func TestSilentModeProblemText(t *testing.T) {
 	t.Parallel()
-	// #3703: each sentence is constants only — neither the value nor the
+	// Each sentence is constants only — neither the value nor the
 	// decoder's error, which quotes it.
 	for _, c := range []struct{ doc, want string }{
 		// A mapping whose `target` is no string: the structured form does
-		// not decode (#3638: only a written mapping is read as one).
+		// not decode (only a written mapping is read as one).
 		{"_silent_mode:\n  target: [a]", "the structured _silent_mode does not parse"},
-		// #3638: a scalar is never parsed as the mapping its text reads like.
+		// A scalar is never parsed as the mapping its text reads like.
 		{`_silent_mode: "target: ["`, `unknown silent mode (valid: warning, critical, all, disable)`},
 		{"_silent_mode:\n  target: all\n  expires: nope", `expires is not RFC3339 (e.g. 2026-07-01T00:00:00Z)`},
 		{"_silent_mode:\n  target: Purple", `unknown silent mode target (valid: warning, critical, all, disable)`},

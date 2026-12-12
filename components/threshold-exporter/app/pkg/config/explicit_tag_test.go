@@ -1,6 +1,6 @@
 package config
 
-// #3063: a scalar whose explicit tag its text does not satisfy
+// A scalar whose explicit tag its text does not satisfy
 // (`mysql_connections: !!int zzleak42`). The typed decode never resolved the
 // tag in ScheduledValue's scalar branch, nor read a top-level key
 // ThresholdConfig has no field for, so ParseTenantFile accepted the file
@@ -48,7 +48,7 @@ var satisfiedTagFiles = map[string]struct{ file, want string }{
 }
 
 // parseTreeOnlyFiles carry a tag both decodes accept and parse-tree refuses
-// (tag_not_allowed): since ADR-036 step 6 (#3206) ParseTenantFile refuses
+// (tag_not_allowed): since ADR-036 step 6 ParseTenantFile refuses
 // them too, by parse-tree's verdict. Before it, the scalar's text was kept.
 var parseTreeOnlyFiles = map[string]string{
 	"local tag": "tenants:\n  tx:\n    mysql_connections: !custom zzleak42\n",
@@ -210,7 +210,7 @@ func keysOfTenants(cfg ThresholdConfig) []string {
 	return out
 }
 
-// #3063: what ParseTenantFile's generic decode of the parsed node costs, on a
+// What ParseTenantFile's generic decode of the parsed node costs, on a
 // one-tenant file and on one file declaring 1000 tenants. ParseConfigFile
 // over the same bytes is the baseline without it.
 func benchTenantFile(tenants int) []byte {

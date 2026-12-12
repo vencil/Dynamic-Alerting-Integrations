@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// #4031: a `_` key of the root `defaults:` no reader reads is one unread
+// A `_` key of the root `defaults:` no reader reads is one unread
 // error on the root carrier, naming no tenant — none takes its value —
 // unless a tenant's verdict row already reports it there (a key a tenant
 // inherits from the root). Whether every tenant was read does not change

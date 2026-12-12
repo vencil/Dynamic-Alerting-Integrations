@@ -1,6 +1,6 @@
 package main
 
-// builtin_defaults_doc_test.go — effective's `builtin_defaults` (#3832): the
+// builtin_defaults_doc_test.go — effective's `builtin_defaults`: the
 // built-in table this binary was compiled with and, per key, what the
 // exporter's build of the tree does with it. validate-config's
 // platform_defaults row prints this answer and works out nothing itself, so

@@ -1,8 +1,8 @@
 package main
 
-// #4173: a root `defaults:` `<base>_critical` is every tenant's critical
+// A root `defaults:` `<base>_critical` is every tenant's critical
 // default. When it serves a tenant no row, key-verdict says why as for a
-// root dimensional default (#2031, #3046): switched off with its base
+// root dimensional default: switched off with its base
 // (read, switched_off_with) or no row at all (no_row) — not not_served. And
 // a tenant `_critical` value the reader refuses is advised as a whole number.
 

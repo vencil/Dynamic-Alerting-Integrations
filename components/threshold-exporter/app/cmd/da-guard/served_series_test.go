@@ -1,6 +1,6 @@
 package main
 
-// served_series_test.go — served-values' `series` (#2750): which /metrics
+// served_series_test.go — served-values' `series`: which /metrics
 // series each threshold key is.
 //
 // The oracle is production /metrics itself: the exporter's collector
@@ -92,7 +92,7 @@ func gatheredThresholds(t *testing.T, dir string, at time.Time) map[string]map[s
 	t.Helper()
 	// Loaded for at, as production loads for the instant it serves: the merge
 	// decides `expires:` at load, so a wall-clock load would answer for
-	// today, not for at (#4411).
+	// today, not for at.
 	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at)
 	if err != nil {
 		t.Fatal(err)

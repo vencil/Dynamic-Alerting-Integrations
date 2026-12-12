@@ -15,7 +15,7 @@ package main
 // fix. The rest pin the fix's edges, and that no log line carries a file
 // name's raw bytes.
 //
-// ⚠️ Since ADR-036 step 6 (#3206) no conf.d file can spell a non-UTF-8 tenant
+// ⚠️ Since ADR-036 step 6 no conf.d file can spell a non-UTF-8 tenant
 // id any more: parse-tree refuses `!!binary` (tag_not_allowed) and raw bytes
 // that are not UTF-8 (invalid_utf8) before any decode, for a tenant file and a
 // `_` platform file alike. The #2266 rejection (pkg/config's
@@ -148,7 +148,7 @@ func TestScrape_NonUTF8TenantInConfig_Skipped(t *testing.T) {
 
 // A `_` platform file's `tenants:` entry never declares a tenant, so a
 // non-UTF-8 key there cannot reach a label. #2266 (blind review, F1) dropped
-// it as an orphan and kept the rest of the file. Since ADR-036 step 6 (#3206)
+// it as an orphan and kept the rest of the file. Since ADR-036 step 6
 // the `!!binary` that spells it makes parse-tree refuse the file
 // (tag_not_allowed), and a `_` platform file parse-tree refuses is dropped
 // whole, as for a syntax error (ADR-036 §2): counted with its kind,

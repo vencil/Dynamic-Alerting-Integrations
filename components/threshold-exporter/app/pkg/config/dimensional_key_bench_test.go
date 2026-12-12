@@ -8,7 +8,7 @@ import (
 
 // dimensionalTenantsFile is one file declaring n tenants, each writing four
 // dimensional keys — in the canonical spelling, or with the labels in
-// another order and single-quoted (the decode's re-spelling path, #2031).
+// another order and single-quoted (the decode's re-spelling path).
 func dimensionalTenantsFile(n int, respelled bool) []byte {
 	var b strings.Builder
 	b.WriteString("tenants:\n")

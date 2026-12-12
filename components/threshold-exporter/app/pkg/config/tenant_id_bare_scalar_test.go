@@ -34,7 +34,7 @@ func servedMySQLConnections(t *testing.T, dir, tenantID string) float64 {
 		t.Fatalf("oracle: the flat plane does not serve tenant %q (it serves %q) — the case tests nothing", tenantID, got)
 	}
 	for _, r := range cfg.ResolveAt(fixedNow) {
-		// metric connections: the built-in layer (#3832) serves other mysql rows.
+		// metric connections: the built-in layer serves other mysql rows.
 		if r.Tenant == tenantID && r.Component == "mysql" && r.Metric == "connections" && r.Severity == "warning" {
 			return r.Value
 		}
@@ -178,7 +178,7 @@ func TestDecodeTenantFileIsTheGenericDecodeElsewhere(t *testing.T) {
 }
 
 // TestTenantIDSpellingMatrix_WalkerResolvesTheExporterKey: every row of the
-// shared spelling matrix (#2114) whose key the exporter keeps must resolve
+// shared spelling matrix whose key the exporter keeps must resolve
 // on the walker plane under that same key, with the value the flat plane
 // serves.
 func TestTenantIDSpellingMatrix_WalkerResolvesTheExporterKey(t *testing.T) {

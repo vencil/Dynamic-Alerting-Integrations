@@ -1,6 +1,6 @@
 package main
 
-// config_tree_scan_test.go — pins for the ONE tree walker (#1568).
+// config_tree_scan_test.go — pins for the ONE tree walker.
 //
 // Three things are pinned here and nowhere else:
 //
@@ -14,7 +14,7 @@ package main
 //     tenant. Only a scan that did not read can answer that way.
 //  2. The two wrappers are projections of one scan: same file set, same
 //     hashes, keyed rel-vs-abs.
-//  3. Where the two walkers used to disagree, the cell now has one answer
+//  3. Where two walkers could disagree, the cell has one answer
 //     (a root that is a file is an error on BOTH planes).
 //
 // Seams: metrics via freshMetrics(t), logger caller-supplied, no package
@@ -287,8 +287,8 @@ func TestFlatWrapperKeepsItsCacheRule(t *testing.T) {
 }
 
 // TestARootThatIsAFileIsAnErrorOnBothPlanes pins one of the cells where the
-// two walkers used to disagree: the flat scanner walked a file root as a
-// one-entry tree keyed ".", the hierarchical one refused it. One walker,
+// two walkers could disagree: a flat scanner walking a file root as a
+// one-entry tree keyed ".", the hierarchical one refusing it. One walker,
 // one answer — the hierarchical one's.
 func TestARootThatIsAFileIsAnErrorOnBothPlanes(t *testing.T) {
 	t.Parallel()
@@ -481,7 +481,7 @@ func parseFailureCount(fresh *configMetrics, basename string) float64 {
 }
 
 // TestBrokenFileIsReReadOnEveryTick pins the fast-path carve-out for a file
-// whose tenant-declaration parse failed (#1568 round 2, G2): the counter
+// whose tenant-declaration parse failed: the counter
 // must move once per tick for the broken file and not at all for a healthy
 // aged sibling, on a manager whose ticks are otherwise all fast-path. A
 // walker that reused the broken file's prior would leave the counter flat
@@ -594,7 +594,7 @@ func TestScanDirTree_UnchangedYoungFileIsNotReparsed(t *testing.T) {
 }
 
 // TestScanDirTree_NilConfigMetrics pins the two independent defences against
-// the typed-nil trap (#1941). The walker moved to pkg/config and takes a
+// the typed-nil trap. The walker moved to pkg/config and takes a
 // config.ScanObserver interface; a nil *configMetrics passed straight through
 // is a NON-nil interface holding a nil pointer, so the walker's `obs != nil`
 // guards pass and it calls the methods on a nil receiver. The historical

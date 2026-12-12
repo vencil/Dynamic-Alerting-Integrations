@@ -1,9 +1,9 @@
 package main
 
 // Each tenant's `_severity_dedup` as the exporter reads it, for the route
-// generator (#3621), which renders a tenant's static severity-dedup inhibit
+// generator, which renders a tenant's static severity-dedup inhibit
 // rule from that mode and refuses a value the exporter does not read. It is
-// part of `served-values --config-facts` (#4535): one load of the tree
+// part of `served-values --config-facts`: one load of the tree
 // gives the generator both readings it needs, where the retired
 // `da-guard severity-dedup` loaded the tree a second time.
 //
@@ -20,9 +20,9 @@ package main
 //   - schedules: the load's LoadReport.ScheduledReserved whose key is
 //     `_severity_dedup`, in a `tenants:` section: each entry written with a
 //     time window or expires, of which the exporter reads the `default`
-//     alone (#3269). A `profiles:` entry is left out, as it is of problems:
+//     alone. A `profiles:` entry is left out, as it is of problems:
 //     the exporter does not apply a profile's `_severity_dedup` at all, not
-//     even its default (#2914).
+//     even its default.
 //
 // TestConfigFactsSeverityDedup_MatchesServedValues keeps every mode equal to
 // the default mode's `values._severity_dedup` over the same tree.
@@ -44,7 +44,7 @@ type severityDedupProblem struct {
 	// Owner: the tenant id, or for the profile layer the profile name.
 	Owner string `json:"owner"`
 	// Problem: the exporter's own words — a fixed sentence that does not
-	// quote the value (#3703: config.LayerValueProblem.Problem).
+	// quote the value (config.LayerValueProblem.Problem).
 	Problem string `json:"problem"`
 	// Value: the value as the file wrote it (LayerValueProblem.Value), so a
 	// reader can show it its own way — or not at all — apart from Problem.
@@ -63,7 +63,7 @@ type severityDedupSchedule struct {
 
 // severityDedupModes is every tenant of cfg → its mode, "enable" or
 // "disable". The resolver's WARN lines are not printed: the default mode
-// prints them from the collector's own scrape (#2374), and a value the
+// prints them from the collector's own scrape, and a value the
 // exporter does not read is named in severity_dedup_problems instead.
 func severityDedupModes(cfg *config.ThresholdConfig) map[string]string {
 	out := make(map[string]string, len(cfg.Tenants))
