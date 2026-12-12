@@ -54,6 +54,7 @@ import (
 	"net/http"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 // simulateMaxBodyBytes caps a single /simulate request body. 1 MiB
@@ -76,24 +77,30 @@ func simulateHandler() http.HandlerFunc {
 		// chunked uploads too.
 		body := http.MaxBytesReader(w, r.Body, simulateMaxBodyBytes)
 		defer func() { _ = body.Close() }()
-
-		var req config.SimulateRequest
-		dec := json.NewDecoder(body)
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&req); err != nil {
+		raw, err := io.ReadAll(body)
+		if err != nil {
 			var maxErr *http.MaxBytesError
-			switch {
-			case errors.As(err, &maxErr):
+			if errors.As(err, &maxErr) {
 				writeSimulateError(w, http.StatusRequestEntityTooLarge, "request too large")
-			case errors.Is(err, io.EOF):
-				// io.EOF here = client sent an empty body (zero-byte
-				// POST). Distinct failure mode from "body exceeded cap"
-				// even though the symptom (no SimulateRequest decoded)
-				// is the same. 400 keeps callers honest.
-				writeSimulateError(w, http.StatusBadRequest, "empty request body")
-			default:
-				writeSimulateError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+				return
 			}
+			writeSimulateError(w, http.StatusBadRequest, "failed to read request body")
+			return
+		}
+		if len(bytes.TrimSpace(raw)) == 0 {
+			// A zero-byte (or whitespace-only) POST: a distinct failure from
+			// a malformed body, named as such.
+			writeSimulateError(w, http.StatusBadRequest, "empty request body")
+			return
+		}
+
+		// The one reading of a caller's JSON body, shared with tenant-api
+		// (#4714): a name given twice (`tenant_id` twice used to keep the
+		// last), a name that is not a field (case included) and anything
+		// after the object are a 400 naming the path.
+		var req config.SimulateRequest
+		if err := strictjson.Decode(raw, &req); err != nil {
+			writeSimulateError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
 			return
 		}
 

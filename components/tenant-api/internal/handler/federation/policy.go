@@ -116,8 +116,7 @@ func PutFederationPolicy(d *handler.Deps) http.HandlerFunc {
 			return
 		}
 		var req PutFederationPolicyRequest
-		if err := json.Unmarshal(body, &req); err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		if !handler.DecodeBody(w, r, body, &req) {
 			return
 		}
 		cfg := fedpolicy.Config{Whitelist: req.Whitelist}
@@ -438,8 +437,7 @@ func PutTenantFederation(d *handler.Deps) http.HandlerFunc {
 			return
 		}
 		var subset fedpolicy.Subset
-		if err := json.Unmarshal(body, &subset); err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		if !handler.DecodeBody(w, r, body, &subset) {
 			return
 		}
 		if subset.Metrics == nil {

@@ -116,8 +116,7 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 		}
 
 		var req CreateFederationTokenRequest
-		if err := json.Unmarshal(body, &req); err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		if !handler.DecodeBody(w, r, body, &req) {
 			return
 		}
 		if violations := handler.ValidateStructTags(&req); len(violations) > 0 {

@@ -3627,6 +3627,10 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "id": {
+                    "description": "ID is optional (absent or null: not checked); a string must equal the\nid in the URL (else 400), so\na GroupResponse sent back as it came is a valid PUT (#4714).",
+                    "type": "string"
+                },
                 "label": {
                     "type": "string",
                     "maxLength": 256,
@@ -3677,6 +3681,10 @@ const docTemplate = `{
                 "label"
             ],
             "properties": {
+                "created_by": {
+                    "description": "CreatedBy is accepted and ignored: the server records the caller as the\nview's creator. It is here so a ViewResponse round-trips (#4714).",
+                    "type": "string"
+                },
                 "description": {
                     "type": "string",
                     "maxLength": 1024
@@ -3686,6 +3694,10 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "id": {
+                    "description": "ID is optional (absent or null: not checked); a string must equal the\nid in the URL (else 400), so\na ViewResponse sent back as it came is a valid PUT (#4714).",
+                    "type": "string"
                 },
                 "label": {
                     "type": "string",
