@@ -259,9 +259,9 @@ def _render(v: Variant) -> tuple[dict, ...]:
 # Deployment shapes RENDER_BASE_SETS rules out. tenant-api's base sets always
 # carry gitRepoUrl (the PR modes need it), and `--set` beats every `-f`, so
 # without this no render — not even ci/pss-confdir-pvc-direct-values.yaml,
-# written for it — reaches the chart's own default: no gitRepoUrl, a
-# repository already in a pvc, direct mode, and the `git-gc-off` init
-# container instead of `git-clone`. test_every_container_a_template_declares_renders
+# written for it — reaches a deployment without gitRepoUrl (values.yaml: a
+# repository already in a pvc, direct mode), which runs the `git-gc-off`
+# init container instead of `git-clone`. test_every_container_a_template_declares_renders
 # is what notices a shape missing from here.
 _EXTRA_DEPLOY_SHAPES: tuple[Variant, ...] = (
     ("helm/tenant-api", None, ("gitRepoUrl=", "confDir.type=pvc", "writeBack.mode=direct",
@@ -508,9 +508,16 @@ def test_every_helm_values_overlay_pin_is_in_the_scan_matrix() -> None:
 #     define forms. Blind only where the template repeats a repository its
 #     values already name.
 _TEMPLATE_IMAGE_LINE = re.compile(r"""^\s*(?:-\s+)?["']?image["']?:(.*)$""")
-# The value must START with a template action (optionally quoted): a literal
-# prefix such as `alpine/git:{{ .Values.tag }}` writes the repository.
-_ACTION_VALUE = re.compile(r"""^\s*["']?\{\{""")
+# Outside its template actions the value may hold only quotes and the `:` /
+# `@` that join repository, tag and digest: `alpine/git:{{ .Values.tag }}`
+# writes the repository, `{{ .Values.repo }}:v1@sha256:…` the tag and digest
+# (Renovate would bump the values and never this literal).
+_ACTION = re.compile(r"\{\{.*?\}\}")
+_GLUE_ONLY = re.compile(r"""[\s"':@]*""")
+
+
+def _writes_a_literal(value: str) -> bool:
+    return "{{" not in value or not _GLUE_ONLY.fullmatch(_ACTION.sub("", value))
 
 
 def _chart_templates() -> list[Path]:
@@ -522,8 +529,8 @@ def _chart_templates() -> list[Path]:
 
 
 def test_no_chart_template_writes_an_image_literally() -> None:
-    """An `image:` line in a chart template must take its value from a template
-    action that starts the value, on the same line. A block value (`image:`
+    """An `image:` line in a chart template must take every part of its value
+    (repository, tag, digest) from template actions, on the same line. A block value (`image:`
     then the ref on the next line, or `image: |`) is refused too: that form is
     how a literal would hide from a line scan. Not seen: a flow mapping
     (`{name: x, image: a:1}`), which no template uses."""
@@ -533,7 +540,7 @@ def test_no_chart_template_writes_an_image_literally() -> None:
             if line.lstrip().startswith("#"):
                 continue
             m = _TEMPLATE_IMAGE_LINE.match(line)
-            if m and not _ACTION_VALUE.match(m.group(1)):
+            if m and _writes_a_literal(m.group(1)):
                 offenders.append(f"{path.relative_to(ROOT).as_posix()}:{n}: {line.strip()}")
     assert not offenders, (
         "chart templates that write an image instead of reading it from values (#1337):\n"
@@ -599,26 +606,60 @@ def test_every_rendered_image_repository_comes_from_values() -> None:
     )
 
 
-# `- name: <literal>` with `image:` on the next line: a container entry.
-_TEMPLATE_CONTAINER = re.compile(r"^\s*-\s+name:\s*([a-z0-9][a-z0-9-]*)\s*$")
+# The list item an `image:` line belongs to starts at `- ` two columns left of
+# the key; its `name:` is that line or a sibling key below it.
+_ITEM_START = re.compile(r"^(\s*)-\s+(.*)$")
+_NAME_KEY = re.compile(r"^\s*(?:-\s+)?name:\s*([a-z0-9][a-z0-9-]*)\s*$")
+
+
+def _container_name(lines: list[str], i: int) -> "str | None":
+    """The literal `name:` of the list item holding the `image:` at line *i*,
+    or None (templated name, or no item found)."""
+    key_col = len(lines[i]) - len(lines[i].lstrip())
+    if _ITEM_START.match(lines[i]):          # `- image:` opens the item itself
+        start = i
+    else:
+        start = next((j for j in range(i - 1, -1, -1)
+                      if (m := _ITEM_START.match(lines[j])) and len(m.group(1)) == key_col - 2),
+                     None)
+        if start is None:
+            return None
+    end = next((j for j in range(start + 1, len(lines))
+                if (m := _ITEM_START.match(lines[j])) and len(m.group(1)) <= len(_ITEM_START.match(lines[start]).group(1))),
+               len(lines))
+    for j in range(start, end):
+        col = len(lines[j]) - len(lines[j].lstrip())
+        m = _NAME_KEY.match(lines[j])
+        if m and (j == start or col == key_col):
+            return m.group(1)
+    return None
 
 
 def test_every_container_a_template_declares_renders() -> None:
-    """Every container a chart template declares (a literal `- name:` followed
-    by its `image:` line) must appear in some deployment or ci/ render. A
+    """Every container a chart template declares (each `image:` line, named by
+    its list item's literal `name:`) must appear in some deployment or ci/
+    render. Keyed by (chart, name): two templates declaring the same name are
+    covered by either rendering. A
     container no render reaches is a branch the image checks above never see:
     that is how tenant-api's `git-gc-off` went unchecked while the base sets
     forced gitRepoUrl (see _EXTRA_DEPLOY_SHAPES)."""
     declared: set[tuple[str, str]] = set()
+    unnamed: list[str] = []
     for path in _chart_templates():
         lines = path.read_text(encoding="utf-8").splitlines()
         chart = "/".join(path.relative_to(ROOT).parts[:2])
-        for i, line in enumerate(lines[:-1]):
-            m = _TEMPLATE_CONTAINER.match(line)
-            if m and _TEMPLATE_IMAGE_LINE.match(lines[i + 1]):
-                declared.add((chart, m.group(1)))
-    assert ("helm/tenant-api", "git-gc-off") in declared and len(declared) >= 15, (
-        f"the container scan found too little: {sorted(declared)}")
+        for i, line in enumerate(lines):
+            if line.lstrip().startswith("#") or not _TEMPLATE_IMAGE_LINE.match(line):
+                continue
+            name = _container_name(lines, i)
+            if name is None:
+                unnamed.append(f"{path.relative_to(ROOT).as_posix()}:{i + 1}")
+            else:
+                declared.add((chart, name))
+    assert not unnamed, f"image lines whose container has no literal name: {unnamed}"
+    for known in (("helm/tenant-api", "git-gc-off"), ("helm/threshold-exporter", "shard-owner"),
+                  ("helm/threshold-exporter", "validate-config")):
+        assert known in declared, f"the container scan missed {known}: {sorted(declared)}"
     rendered: set[tuple[str, str]] = set()
     for v in _deploy_variants() + _ci_variants():
         for doc in _render(v):
