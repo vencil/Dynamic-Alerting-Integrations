@@ -26,6 +26,7 @@ CustomAlertReplicasDisagree     # alert name in rule-packs
 decodeList                      # third-party (apimachinery struct in an error text)
 decodeToList                    # k8s apimachinery internal
 DefaultRegisterer               # client_golang
+dominantField                   # stdlib (encoding/json internal)
 dP8                             # placeholder (base64 fragment)
 ensureNotDeclaredElsewhereIn    # tenant-api
 eP4                             # placeholder (base64 fragment)

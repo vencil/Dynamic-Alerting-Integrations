@@ -94,10 +94,10 @@ func simulateHandler() http.HandlerFunc {
 			return
 		}
 
-		// The one reading of a caller's JSON body, shared with tenant-api
-		// (#4714): a name given twice (`tenant_id` twice used to keep the
-		// last), a name that is not a field (case included) and anything
-		// after the object are a 400 naming the path.
+		// The one reading of a caller's JSON body, shared with tenant-api:
+		// a name given twice (`tenant_id` twice included), a name that is
+		// not a field (case included) and anything after the object are a
+		// 400 naming the path.
 		var req config.SimulateRequest
 		if err := strictjson.Decode(raw, &req); err != nil {
 			writeSimulateError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
