@@ -13,11 +13,14 @@ package main
 // -count=N -race) and tests can run in parallel.
 
 import (
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	dto "github.com/prometheus/client_model/go"
 )
 
@@ -389,5 +392,53 @@ func TestBlastRadius_UnchangedTickEmitsNothing(t *testing.T) {
 		if fam.GetName() == "da_config_blast_radius_tenants_affected" && len(fam.Metric) != 0 {
 			t.Errorf("expected zero observed series, got %d", len(fam.Metric))
 		}
+	}
+}
+
+// TestBlastRadius_UndeterminedEffectIsUnknownAndLogged — a defaults edit
+// that leaves merged_hash steady, on a tick that has no prior parse of the
+// moved file to diff against: the classifier has no evidence either way, so
+// the tenant lands in effect=unknown (not cosmetic, which claims "nothing
+// changed"), counts in neither the noop nor the shadowed counter, and the
+// reason is written to the manager's logger.
+func TestBlastRadius_UndeterminedEffectIsUnknownAndLogged(t *testing.T) {
+	t.Parallel()
+	fresh, _ := freshMetrics(t)
+	dir := t.TempDir()
+	writeBlastRadiusFixture(t, dir)
+
+	var buf syncBuffer
+	m := NewConfigManagerWithDebounce(dir, 0)
+	m.SetMetrics(fresh)
+	m.SetLogger(log.New(&buf, "", 0))
+	defer m.Close()
+	if err := m.Load(); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	// The prior parse is missing (as after an earlier parse failure).
+	m.mu.Lock()
+	m.hierarchy.parsedDefaults = map[string]map[string]any{}
+	m.mu.Unlock()
+
+	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), `
+# comment-only edit
+defaults:
+  mysql_connections: 80
+  redis_connections: 50
+  kafka_lag: 1000
+`)
+	reloadOnce(t, m)
+
+	if c, sum := blastRadiusSample(t, fresh, "defaults", "global", "unknown"); c != 1 || sum != 2 {
+		t.Errorf("unknown: want count=1 sum=2, got count=%d sum=%v", c, sum)
+	}
+	if c, _ := blastRadiusSample(t, fresh, "defaults", "global", "cosmetic"); c != 0 {
+		t.Errorf("an undetermined effect was reported as cosmetic (%d observations)", c)
+	}
+	if got := testutil.ToFloat64(fresh.defaultsNoop); got != 0 {
+		t.Errorf("defaults noop counter = %v, want 0 for an undetermined effect", got)
+	}
+	if !strings.Contains(buf.String(), "effect not determined") {
+		t.Errorf("manager log does not say why the effect is unknown: %q", buf.String())
 	}
 }

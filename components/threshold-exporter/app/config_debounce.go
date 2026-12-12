@@ -659,10 +659,10 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 			// entry already supplies reads as cosmetic — same two effects,
 			// no new label.
 			res.noOp++
-			tenantBytes, terr := config.ReadConfFile(srcPath)
-			effect := "cosmetic"
-			if terr == nil {
-				effect = classifyDefaultsNoOpEffect(
+			tenantBytes, err := config.ReadConfFile(srcPath)
+			var effect string
+			if err == nil {
+				effect, err = classifyDefaultsNoOpEffect(
 					tenantBytes, tid, defaultsChain,
 					prior.parsedDefaults, res.newParsedDefaults,
 					scan.hashes, prior.hashes,
@@ -671,10 +671,14 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 					profileKeys, scan.profiles,
 				)
 			}
+			if err != nil {
+				m.getLogger().Printf("WARN: tenant=%s: defaults change left merged_hash steady; its effect not determined: %v", tid, err)
+				effect = effectUnknown
+			}
 			switch effect {
 			case "shadowed":
 				m.getMetrics().IncDefaultsShadowed()
-			default:
+			case "cosmetic":
 				m.getMetrics().IncDefaultsNoop()
 			}
 			buckets[reloadEmissionKey{ReloadReasonDefaults, scope, effect}]++

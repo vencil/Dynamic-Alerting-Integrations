@@ -662,12 +662,13 @@ func (m *ConfigManager) installConfig(
 	cfg *ThresholdConfig, hash string, flatScan *flatScanState, builtin builtinCommit,
 	configSource, gitCommit string,
 ) (hierTenantSources map[string]string, unreachable map[string][]string, parsedDefaults map[string]map[string]any, afterUnlock func()) {
+	at := m.Now() // before the lock: Now takes m.mu
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.config = cfg
 	m.builtin = builtin
 	m.loaded = true
-	m.lastReload = time.Now()
+	m.lastReload = at
 	m.lastHash = hash
 	if flatScan != nil {
 		m.flat = *flatScan
@@ -725,7 +726,7 @@ func (m *ConfigManager) Load() (err error) {
 	// after the shape, which is the file's as written.
 	// The built-in layer and the profiles (v1.12.0), with the file's
 	// `expires:` decided at this instant (#4263, config.SingleFileAt).
-	cfg, seeded := config.SingleFileAt(cfg, m.Now(), log.Printf)
+	cfg, seeded := config.SingleFileAt(cfg, m.Now(), m.getLogger().Printf)
 	// #3556: directory mode logs this in applyBoundaryRules; the single file
 	// applies no boundary rules, so it is logged here.
 	config.WarnRefusedDimensionBases(m.path, cfg.Dimensions, m.getLogger())
