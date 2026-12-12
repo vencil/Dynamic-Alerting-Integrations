@@ -69,8 +69,27 @@ def inputs(tmp_path):
         "round_count": 5, "stability_window": 5, "clean_rounds": 5, "last_round": {},
         "recommendation": "Safe to cutover",
     }), encoding="utf-8")
-    (d / "state-keys.txt").write_text("synth-0000.yaml\n", encoding="utf-8")
+    # #4570: what `bench_synth_tenants inject` records for `cleanup`.
+    (d / "bench-state.json").write_text(json.dumps({
+        "tenants": 1, "original": ["threshold-config-a"], "injected": ["threshold-config-b"],
+        "original_configmaps_yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n"
+                                    "  name: threshold-config-a\n",
+        "original_values_yaml": "thresholdConfig:\n  configMaps:\n"
+                                "    - threshold-config-a\n",
+    }), encoding="utf-8")
     return d
+
+
+def _bench_deployment(confd: Path, out: Path) -> dict:
+    """A Deployment mounting the shards `da-guard confd-split` makes of
+    *confd*, so `bench_synth_tenants inject` gets past its first read."""
+    proc = subprocess.run([os.environ["DA_GUARD_BINARY"], "confd-split", "--config-dir",
+                           str(confd), "--out-dir", str(out)],
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert proc.returncode == 0, proc.stderr
+    names = json.loads(proc.stdout)["configmaps"]
+    return {"spec": {"template": {"spec": {"volumes": [{"name": "config", "projected": {
+        "sources": [{"configMap": {"name": n}} for n in names]}}]}}}}
 
 
 def _entries(inputs: Path, work: Path) -> dict[str, list[str]]:
@@ -95,10 +114,11 @@ def _entries(inputs: Path, work: Path) -> dict[str, list[str]]:
         "cutover-tenant --json-output": [*cutover, "--json-output"],
         "drift-detect --mode operator": [str(OPS / "drift_detect.py"), "--mode", "operator",
                                          "--dirs", str(inputs / "rules")],
-        "bench-synth-tenants inject": [bench, "inject", "--tenants", "2",
-                                       "--state-file", str(work / "state.txt")],
+        "bench-synth-tenants inject": [bench, "inject", "--config-dir", str(inputs / "confd"),
+                                       "--tenants", "2",
+                                       "--state-file", str(work / "state.json")],
         "bench-synth-tenants cleanup": [bench, "cleanup",
-                                        "--state-file", str(inputs / "state-keys.txt")],
+                                        "--state-file", str(inputs / "bench-state.json")],
         "generate-alertmanager-routes --apply": [
             str(OPS / "generate_alertmanager_routes.py"), "--config-dir",
             str(inputs / "confd"), "--apply", "--yes"],
@@ -230,6 +250,9 @@ _DIE = {
     "enoexec": "printf '\\000\\001junk\\n' > \"$0\"",
 }
 
+#: `kubectl get` answers a Deployment mounting the shards of the entry's conf.d.
+_BENCH_DEPLOYMENT = "bench-deployment"
+
 #: (entry, calls that succeed first, what `kubectl get` answers, the calls
 #: made, words a success would print). The run must exit 2 without them.
 _PART_WAY = [
@@ -250,8 +273,12 @@ _PART_WAY = [
     # the last one.
     ("cutover-tenant --json-output", 1, {"data": {}}, ["delete job"],
      ["Cutover completed successfully", '"success": true']),
-    ("bench-synth-tenants inject", 1, {"data": {}}, ["get configmap"], ["Injected"]),
-    ("bench-synth-tenants cleanup", 1, {"data": {}}, ["patch configmap"], ["Removed"]),
+    # #4570: inject reads the Deployment (it must mount the tree's shards),
+    # then the apply is the call that cannot be started. cleanup applies the
+    # recorded shards, `helm upgrade`s (a stand-in that exits 0), and the
+    # read-back of the Deployment cannot be started.
+    ("bench-synth-tenants inject", 1, _BENCH_DEPLOYMENT, ["get deployment"], ["Injected"]),
+    ("bench-synth-tenants cleanup", 1, {}, ["apply --server-side"], ["Restored"]),
     ("generate-alertmanager-routes --apply", 1,
      {"metadata": {"managedFields": []}, "data": {"alertmanager.yml": _MIN_AM}},
      ["get configmap"], ["updated"]),
@@ -269,11 +296,17 @@ def test_a_write_entry_never_reports_success_once_kubectl_stops_starting(
     bindir.mkdir()
     (tmp_path / "count").write_text("0\n", encoding="utf-8")
     (tmp_path / "calls").write_text("", encoding="utf-8")
+    if get == _BENCH_DEPLOYMENT:
+        get = _bench_deployment(inputs / "confd", tmp_path / "bench-shards")
     (tmp_path / "get.json").write_text(json.dumps(get), encoding="utf-8")
     exe = bindir / "kubectl"
     exe.write_text(_DYING_KUBECTL.format(d=tmp_path, n=alive, die=_DIE[how]),
                    encoding="utf-8", newline="\n")
     exe.chmod(0o755)
+    if entry.startswith("bench-synth-tenants"):
+        helm = bindir / "helm"
+        helm.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8", newline="\n")
+        helm.chmod(0o755)
     work = tmp_path / "work"
     work.mkdir()
 

@@ -362,6 +362,16 @@ def _helm_push(proc: subprocess.CompletedProcess, expect: dict) -> str:
     return (proc.stdout or "") + (proc.stderr or "")
 
 
+def _helm_upgrade(proc: subprocess.CompletedProcess, expect: dict) -> str:
+    """``helm upgrade``: rc 0. Like ``push``, its summary is not the proof;
+    the caller reads the cluster back (bench_synth_tenants.py reads the
+    Deployment's mounted ConfigMap shards, #4570)."""
+    if proc.returncode != 0:
+        lines = (proc.stderr or proc.stdout or "").strip().splitlines()
+        raise NoProof(peer_text(lines[-1]) if lines else "helm upgrade failed")
+    return (proc.stdout or "") + (proc.stderr or "")
+
+
 _HADOLINT_FIELDS = frozenset({"file", "line", "code", "level", "message"})
 
 
@@ -759,6 +769,7 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("helm", "template"): _helm_template,
     ("helm", "show-chart"): _helm_show_chart,
     ("helm", "push"): _helm_push,
+    ("helm", "upgrade"): _helm_upgrade,  # #4570: bench_synth_tenants
     ("kube-linter", "lint"): _kube_linter_lint,
     ("kubectl", "apply"): _kubectl_exited,
     ("kubectl", "create"): _kubectl_exited,

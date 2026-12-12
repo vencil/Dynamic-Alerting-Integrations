@@ -113,10 +113,14 @@ grep "ns/op" /tmp/bench.txt   # 僅看結果行
 
 ## Under-Load Bench 注意事項
 
-- 合成 100 個 tenant → patch ConfigMap → 等 exporter SHA-256 hot-reload → 等 2 個 scrape cycle → 採樣
-- **reload 偵測依賴 `user_threshold` series 數量增長**，若 exporter 未連接 ConfigMap volume 則永遠 timeout
+- 流程（ADR-042：切片 immutable，不能 patch）：複製 `CONFDIR` → 每個合成 tenant 加一個 `synth-NNNN.yaml` → `confd-split` → server-side apply 切片 → `helm upgrade --reuse-values -f <切片>/values.yaml --wait` → 等 `user_threshold` series 增長 → 等 2 個 scrape cycle → 採樣
+- **`CONFDIR` 必須就是叢集正在跑的樹**：`make benchmark` 匯出的 `CONFDIR` 與 `make component-deploy` 同一個；Deployment 掛的切片與 `CONFDIR` 切出來的不一致就拒跑（rc 1），叢集不動。上一輪清理失敗留下合成 tenant 時也是這個拒絕
+- 報表的 `reload_latency_s` 現在量的是「inject 開始（含兩次切片與 helm rollout）→ 新 series 出現」，不是 hot-reload；與 ADR-042 之前的數字不可比
+- da-guard：`make benchmark` 指向 `.build/da-guard`（設了 `DA_GUARD_BINARY` 就用它），不會自動建；沒有就先 `make da-guard-build`
+- `CONFDIR` 裡指向樹外的相對 symlink 在複本裡會斷，`confd-split` 以「not read whole」拒絕（rc 2）。刻意不解參照：目錄 symlink 解開後複本會多出 exporter 不讀的檔
+- 中斷（Ctrl-C）在 `helm upgrade --wait` 期間會讓 release 停在 `pending-upgrade`，清理的 `helm upgrade` 會被擋；先 `helm rollback threshold-exporter -n monitoring` 再重跑清理
 - **scrape cycle 等待必須 ≥ 35s**（2 × 15s scrape_interval + buffer）
-- 完成後自動清理合成 tenant（移除 `synth-*` key）
+- 完成後自動清理：重新部署 `CONFDIR` 的切片、核對 Deployment 掛回原切片、刪掉只屬於注入的切片；失敗時 state 檔保留（記著原切片的 manifest 與 values），`python3 scripts/ops/bench_synth_tenants.py cleanup --state-file <檔>` 重試
 - Kind 環境 100 tenant 安全；1000+ tenant 可能撐爆記憶體
 
 ## Alertmanager Bench 注意事項
