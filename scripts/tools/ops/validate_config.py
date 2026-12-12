@@ -127,6 +127,8 @@ _THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 from _lib_python import YamlFileError, detect_cli_lang  # noqa: E402
@@ -191,7 +193,7 @@ _HELP = {
 
 def _h(key):
     """Get help text in detected language."""
-    return _HELP[key].get(_LANG, _HELP[key]['en'])
+    return lookup(_HELP, key, _LANG)
 import subprocess
 import sys
 
@@ -3331,8 +3333,7 @@ def _main() -> "Report | None":
                         help=_h('rule_packs'))
     parser.add_argument("--version-check", action="store_true",
                         help=_h('version_check'))
-    parser.add_argument("--json", action="store_true",
-                        help=_h('json'))
+    add_json_arg(parser, _h('json'))
     # #3797: a declared document, judged and read once below.
     _lib_input.add_input(parser, "--policy-dsl", decode=pe_policy_file_document(),
                          remedy=_POLICY_DSL_INPUT_HINT, help=_h('policy_dsl'))

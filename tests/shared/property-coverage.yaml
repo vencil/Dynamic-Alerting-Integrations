@@ -48,8 +48,6 @@ modules:
       - parse_duration_seconds
       - format_duration
       - validate_and_clamp
-      - detect_cli_lang
-      - i18n_text
     excluded:
       re2_fullmatch: "#4355 Python re fullmatch with None where RE2 may differ (POSIX class, a pattern re cannot compile); example-pinned by test_generate_routes_migrated.py::test_a_source_must_exclude_migrated_alerts (POSIX, RE2-only, plain) and the HA lint tests that call it through _regex_accepts"
       is_threshold_number_text: "#3457 fullmatch of the pattern generated from the recipe contract; held row by row to Go's grammar_ok column of threshold_value_matrix.json and to the grammar written as a digit count over 150k generated strings by tests/shared/test_threshold_value_parity.py"
@@ -296,6 +294,13 @@ modules:
       markdown_text: "#1200 per-character escaping of a text that carries a cluster name into a Markdown report (control characters to ?, markup characters backslash-escaped); table in tests/shared/test_lib_cluster_identity.py::test_markdown_text, through both tools' reports with a hostile cluster name"
       cluster_text: "#1200 two-branch templating of a group's name for a report; pinned by tests/shared/test_lib_cluster_identity.py::test_cluster_text"
 
+  scripts/tools/_lib_i18n.py:
+    covered:
+      - detect_cli_lang
+      - i18n_text
+    excluded:
+      lookup: "one dict lookup with an en fallback; pinned by example in tests/shared/test_lib_i18n.py::test_lookup_and_in_lang, and every registered table is checked whole by the same file"
+      in_lang: "a dict comprehension over lookup; pinned by tests/shared/test_lib_i18n.py::test_lookup_and_in_lang"
   scripts/tools/_lib_godispatch.py:
     # Note: members of this module are class methods on
     # GoBinaryDispatcher, so the manifest uses dotted Class.method

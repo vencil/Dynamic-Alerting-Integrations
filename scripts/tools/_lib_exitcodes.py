@@ -375,6 +375,21 @@ class ToolArgumentParser(argparse.ArgumentParser):
         super().__init__(*args, allow_abbrev=False, **kwargs)
 
 
+#: ``--json``'s help where a tool says nothing of its own.
+JSON_HELP = "Output as JSON (for CI integration)"
+
+
+def add_json_arg(parser: argparse.ArgumentParser, help_text: str = JSON_HELP, *,
+                 dest: str = "json", default: bool = False) -> argparse.Action:
+    """Add ``--json``, the one definition of the flag: ``store_true``, asking
+    for the machine-readable report. *help_text* is the tool's own; *dest* is
+    where the tool reads it (``json``; some tools read ``json_output``);
+    *default* True for a tool whose only output is JSON (the flag is then
+    accepted and changes nothing)."""
+    return parser.add_argument("--json", action="store_true", dest=dest, default=default,
+                               help=help_text)
+
+
 def _check_code(what: str, code: Any) -> int:
     if (isinstance(code, bool) or not isinstance(code, int)
             or not 1 <= code <= 255):

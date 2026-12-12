@@ -42,6 +42,7 @@ from _lib_io import (  # noqa: F401
     prometheus_url,
 )
 
+from _lib_i18n import detect_cli_lang, i18n_text  # noqa: F401  (the CLI language)
 from _lib_validation import (  # noqa: F401
     parse_duration_seconds,
     positive_seconds,
@@ -54,8 +55,6 @@ from _lib_validation import (  # noqa: F401
     OutputDirArg,
     format_duration,
     validate_and_clamp,
-    detect_cli_lang,
-    i18n_text,
     receiver_exactly_one_problem,
     receiver_field_state,
     receiver_optional_problem,

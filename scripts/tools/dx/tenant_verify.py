@@ -53,6 +53,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, CallerError, Report, die_caller_error,
@@ -251,11 +252,7 @@ def main() -> int:
             "exit code 1. Useful for B-4 rollback verification checklist."
         ),
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit JSON instead of human-readable output.",
-    )
+    add_json_arg(parser, "Emit JSON instead of human-readable output.")
     args = parser.parse_args()
 
     if not args.all and not args.tenant_id:

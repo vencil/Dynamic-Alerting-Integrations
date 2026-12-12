@@ -35,6 +35,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402  (#3528)
@@ -569,8 +570,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
         parser.add_argument("--warn-days", type=int, default=DEFAULT_WARN_DAYS,
                             help=f"預警天數（預設: {DEFAULT_WARN_DAYS}）")
         parser.add_argument("--tenant", help="僅分析指定 tenant")
-        parser.add_argument("--json", action="store_true", dest="json_output",
-                            help="輸出 JSON 格式")
+        add_json_arg(parser, "輸出 JSON 格式", dest="json_output")
         parser.add_argument("--markdown", action="store_true",
                             help="輸出 Markdown 格式")
         parser.add_argument("--ci", action="store_true",
@@ -589,8 +589,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
         parser.add_argument("--warn-days", type=int, default=DEFAULT_WARN_DAYS,
                             help=f"Warning days before limit (default: {DEFAULT_WARN_DAYS})")
         parser.add_argument("--tenant", help="Analyze specific tenant only")
-        parser.add_argument("--json", action="store_true", dest="json_output",
-                            help="Output in JSON format")
+        add_json_arg(parser, "Output in JSON format", dest="json_output")
         parser.add_argument("--markdown", action="store_true",
                             help="Output in Markdown format")
         parser.add_argument("--ci", action="store_true",

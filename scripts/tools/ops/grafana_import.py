@@ -39,8 +39,9 @@ from pathlib import Path
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
-from _lib_exitcodes import (  # noqa: E402
-    EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
+from _lib_exitcodes import partial_answer  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
+import _lib_checks  # noqa: E402  (the checklist's exit rule and rendering)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --dashboard is read by the lib)
 
@@ -291,6 +292,12 @@ def auto_name(dashboard_path):
     return f"grafana-{safe}"
 
 
+#: --verify rows are pass / warn / fail; an import row is pass / fail or, with
+#: --dry-run, dry-run. Any other status prints "?".
+_VERIFY_SYMBOLS = {"pass": "✓", "fail": "✗", "warn": "⚠"}
+_IMPORT_SYMBOLS = {"pass": "✓", "fail": "✗", "dry-run": "⊘"}
+
+
 def main():
     """CLI entry point: Grafana dashboard import via ConfigMap sidecar."""
     parser = ToolArgumentParser(
@@ -311,40 +318,30 @@ def main():
                         help="Preview kubectl commands without executing")
     parser.add_argument("--verify", action="store_true",
                         help="Verify existing dashboard ConfigMaps")
-    parser.add_argument("--json", action="store_true",
-                        help="Output as JSON")
+    add_json_arg(parser, "Output as JSON")
     args = parser.parse_args()
 
     if args.verify:
         checks = verify_dashboards(args.namespace)
-        has_failure = any(c["status"] == "fail" for c in checks)
         # #452/#737: kubectl transport / unparseable-output failures are
         # caller-errors (exit 2), not dashboard findings (exit 1).
-        caller_error = any(
-            c["status"] == "fail" and c.get("caller_error") for c in checks
-        )
-
-        status = (EXIT_CALLER_ERROR if caller_error
-                  else EXIT_VIOLATION if has_failure else EXIT_OK)
+        status = _lib_checks.exit_code(checks)
         if args.json:
             # #3617: the checks kubectl did not answer are named; none
             # answered is rc 2 with stdout empty.
             return partial_answer({  # #3216: run() encodes it
                 "tool": "grafana-import",
                 "mode": "verify",
-                "status": "fail" if has_failure else "pass",
+                "status": _lib_checks.overall(checks),
                 "checks": checks,
             }, status,
-                unanswered=[f"{c['check']}: {c.get('detail', '')}" for c in checks
-                            if c["status"] == "fail" and c.get("caller_error")],
+                unanswered=_lib_checks.unanswered(
+                    checks, lambda c: f"{c['check']}: {c.get('detail', '')}"),
                 of=len(checks))
-        print(f"\n{'='*60}")
-        print(f"  GRAFANA DASHBOARD VERIFICATION")
-        print(f"{'='*60}")
+        _lib_checks.print_heading("GRAFANA DASHBOARD VERIFICATION")
         for c in checks:
-            symbol = {"pass": "✓", "fail": "✗", "warn": "⚠"}.get(c["status"], "?")
-            print(f"  {symbol} {c['check']:40s} {c['detail']}")
-        print(f"\n  Overall: {'FAIL' if has_failure else 'PASS'}\n")
+            print(_lib_checks.row_line(c, 40, symbols=_VERIFY_SYMBOLS))
+        print(f"\n  Overall: {'FAIL' if _lib_checks.has_failure(checks) else 'PASS'}\n")
         sys.exit(status)
 
     # Collect dashboard files to import
@@ -364,9 +361,7 @@ def main():
     else:
         parser.error("Provide --dashboard, --dashboard-dir, or --verify")
 
-    all_results = []
-    has_failure = False
-    caller_error = False  # #452/#737: file-not-found / invalid-JSON / kubectl env
+    all_results = []  # #452/#737: file-not-found / invalid-JSON / kubectl env → rc 2
 
     pending = read_dashboards(dashboards)
     stopped = False
@@ -399,35 +394,28 @@ def main():
                 results[-1]["detail"] += (
                     f" — {left} dashboard(s) after {cm_name} were not attempted")
         all_results.extend(results)
-        if any(r["status"] == "fail" for r in results):
-            has_failure = True
-        if any(r["status"] == "fail" and r.get("caller_error") for r in results):
-            caller_error = True
         if stopped:
             break
 
     # #452/#737: file-not-found / invalid-JSON / kubectl env failures are
     # caller-errors (exit 2); a clean run that merely couldn't apply is still 1.
-    status = (EXIT_CALLER_ERROR if caller_error
-              else EXIT_VIOLATION if has_failure else EXIT_OK)
+    status = _lib_checks.exit_code(all_results)
     if args.json:
         # #3617: see --verify.
         return partial_answer({  # #3216: run() encodes it
             "tool": "grafana-import",
             "mode": "dry-run" if args.dry_run else "import",
-            "status": "fail" if has_failure else "pass",
+            "status": _lib_checks.overall(all_results),
             "actions": all_results,
         }, status,
-            unanswered=[f"{r.get('file') or r.get('action', '?')}: {r.get('detail', '')}"
-                        for r in all_results if r["status"] == "fail" and r.get("caller_error")],
+            unanswered=_lib_checks.unanswered(
+                all_results,
+                lambda r: f"{r.get('file') or r.get('action', '?')}: {r.get('detail', '')}"),
             of=len(all_results))
-    print(f"\n{'='*60}")
-    print(f"  GRAFANA DASHBOARD IMPORT {'(DRY RUN)' if args.dry_run else ''}")
-    print(f"{'='*60}")
+    _lib_checks.print_heading(f"GRAFANA DASHBOARD IMPORT {'(DRY RUN)' if args.dry_run else ''}")
     for r in all_results:
-        symbol = {"pass": "✓", "fail": "✗", "dry-run": "⊘"}.get(r["status"], "?")
-        print(f"  {symbol} {r['action']:30s} {r['detail']}")
-    print(f"\n  Overall: {'FAIL' if has_failure else 'PASS'}\n")
+        print(_lib_checks.row_line(r, 30, name_key="action", symbols=_IMPORT_SYMBOLS))
+    print(f"\n  Overall: {'FAIL' if _lib_checks.has_failure(all_results) else 'PASS'}\n")
     sys.exit(status)
 
 

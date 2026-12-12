@@ -33,21 +33,6 @@ from _lib_constants import (
 )
 
 
-def detect_cli_lang() -> str:
-    """Detect CLI language from environment variables.
-
-    Checks in order: ``DA_LANG``, ``LC_ALL``, ``LANG``.
-    Returns ``'zh'`` if any starts with ``zh``, ``'en'`` otherwise.
-    """
-    for var in ("DA_LANG", "LC_ALL", "LANG"):
-        val: str = os.environ.get(var, "")
-        if val.startswith("zh"):
-            return "zh"
-        if val.startswith("en"):
-            return "en"
-    return "en"
-
-
 def parse_duration_seconds(value: Union[str, int, float, None]) -> Optional[int]:
     """Parse a Prometheus-style duration string to seconds.
 
@@ -2072,12 +2057,3 @@ def receiver_required_problem(rtype: str, receiver: dict[str, Any], field: str) 
                 "is not in the format "
                 "tenant-config.schema.json requires")
     return None
-
-
-def i18n_text(zh: str, en: str) -> str:
-    """Return *zh* or *en* based on ``detect_cli_lang()`` result.
-
-    Intended as a lightweight ``window.__t`` equivalent for Python CLI tools,
-    replacing ad-hoc ``msg = zh if _LANG == 'zh' else en`` patterns.
-    """
-    return zh if detect_cli_lang() == "zh" else en

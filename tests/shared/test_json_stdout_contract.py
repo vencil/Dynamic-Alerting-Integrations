@@ -218,7 +218,11 @@ EXIT_CALLER_ERROR = 2
 # ═══════════════════════════════════════════════════════════════════════════
 # Scope discovery — mirrors collect_tools() in test_tool_exit_codes.py
 # ═══════════════════════════════════════════════════════════════════════════
-JSON_FLAG_RE = re.compile(r'"--json(?:-output)?"')
+#: A tool declares the flag either by hand or through
+#: ``_lib_exitcodes.add_json_arg`` (W3a-2 ④). Matching only the literal
+#: dropped every migrated tool from this contract without a test going red
+#: here — only the consumers keyed on a tool name noticed.
+JSON_FLAG_RE = re.compile(r'"--json(?:-output)?"|\badd_json_arg\(')
 
 
 #: The directories whose JSON-flag tools are under this contract.

@@ -66,6 +66,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, CallerError, Report, encode_json  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3446: which state files --state-dir selects)
@@ -542,11 +543,7 @@ def build_parser() -> argparse.ArgumentParser:
             "the apply path (changes still get applied)."
         ),
     )
-    ap.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit machine-readable JSON report instead of human-readable text.",
-    )
+    add_json_arg(ap, "Emit machine-readable JSON report instead of human-readable text.")
     return ap
 
 

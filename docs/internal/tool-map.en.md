@@ -259,6 +259,7 @@ lang: en
 ## Shared Libraries
 
 - `scripts/tools/_lib_atomic_write.py`: Atomic write helper shared by the regen tools (Trap #60, #2082, #2128).
+- `scripts/tools/_lib_checks.py`: The checklist report the ``*-check`` / ``*-verify`` tools print.
 - `scripts/tools/_lib_cluster_identity.py`: Which cluster a Prometheus says it is in — `global.external_labels.da_cluster`.
 - `scripts/tools/_lib_compat.py`: Cross-platform compatibility helpers for Dynamic Alerting CLI tools.
 - `scripts/tools/_lib_confd.py`: Single answer to "what is in a conf.d/ directory".
@@ -270,6 +271,7 @@ lang: en
 - `scripts/tools/_lib_exitcodes.py`: Canonical exit-code contract for da-tools CLI tools (#452 Track A).
 - `scripts/tools/_lib_exporter_presence.py`: Exporter kind → presence metric, read from the threshold registry, and the rules made from it (#3771, #4097).
 - `scripts/tools/_lib_godispatch.py`: Shared dispatcher for da-tools subcommands that wrap a Go binary.
+- `scripts/tools/_lib_i18n.py`: The CLI language and the one way a tool picks its text by it.
 - `scripts/tools/_lib_input.py`: Which files a value the caller gave selects, and the bytes read from them (#3446).
 - `scripts/tools/_lib_io.py`: File I/O and YAML helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_key_verdict.py`: The shared verdict on "does any reader read this key" (ADR-038), as
@@ -281,9 +283,10 @@ lang: en
 - `scripts/tools/_lib_parse_tree.py`: read `da-guard parse-tree`'s document (ADR-036 §2).
 - `scripts/tools/_lib_partition_owner.py`: Partition ownership of a shared instance: the join the rule packs are written with (#4391, ADR-040).
 - `scripts/tools/_lib_paths.py`: The one judgement of a path the caller gave (#3276).
+- `scripts/tools/_lib_policy_rules.py`: Policy-as-Code rules as written: read, checked, and refused when unreadable.
 - `scripts/tools/_lib_portal_bundle.py`: The repo files the portal's production bundle ships, as esbuild reports them (#4402).
 - `scripts/tools/_lib_prometheus.py`: HTTP and Prometheus query helpers for Dynamic Alerting platform.
-- `scripts/tools/_lib_prompt.py`: `prompt_line`: the one read of an interactive answer from stdin (#3822).
+- `scripts/tools/_lib_prompt.py`: The one read of an interactive answer from stdin, and the questions on it.
 - `scripts/tools/_lib_python.py`: Shared library for Dynamic Alerting Python tools.
 - `scripts/tools/_lib_redact.py`: Which config fields hold a credential, and how a report prints them.
 - `scripts/tools/_lib_registry.py`: Does an image ref resolve? Asked of its registry through the distribution v2 API (#3611).

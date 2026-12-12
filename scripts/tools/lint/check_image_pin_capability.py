@@ -210,7 +210,7 @@ from _lint_helpers import (  # noqa: E402
     parse_command_map_text as parse_command_map_text_shared,
 )
 from _shipped_set import ShippedSetError, compute_at_ref, compute_tree  # noqa: E402
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import (  # noqa: E402  (#2123 shared strict loader)
     StrictSafeLoader, reject_equal_constructed_keys, strict_safe_load_all,
 )
