@@ -129,7 +129,6 @@ and CI job that builds the inventory installs them.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
@@ -142,6 +141,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import _lib_consumer_read  # noqa: E402
 import _lib_exitcodes  # noqa: E402  (#3216: the one JSON encoder)
+import _lib_input  # noqa: E402  (#4695: the one decoding of an input file)
 import _lib_parse_tree  # noqa: E402
 
 # ── vocabulary ──────────────────────────────────────────────────────────────
@@ -827,7 +827,8 @@ CHART_VALUES_SCHEMA = "helm/threshold-exporter/values.schema.json"
 
 def chart_threshold_config_keys(root: "Path | str") -> "frozenset[str]":
     """The `thresholdConfig` keys the chart's values schema declares."""
-    schema = json.loads((Path(root) / CHART_VALUES_SCHEMA).read_text(encoding="utf-8"))
+    path = Path(root) / CHART_VALUES_SCHEMA
+    schema = _lib_input.decode_bytes(path.read_bytes(), fmt="json", name=str(path))
     return frozenset(schema["properties"]["thresholdConfig"]["properties"])
 
 
@@ -926,7 +927,7 @@ def build(repo_root: "Path | str", *,
             if chart_keys is None and chart_unread is None:
                 try:
                     chart_keys = chart_threshold_config_keys(root)
-                except (OSError, ValueError, KeyError, TypeError) as exc:
+                except (OSError, _lib_input.DocumentError, KeyError, TypeError) as exc:
                     chart_unread = f"{type(exc).__name__}: {exc}"
             if chart_unread is not None:
                 # Fail closed and named: a unit the chart's schema could not
