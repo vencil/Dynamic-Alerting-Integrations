@@ -116,6 +116,27 @@ BUILD_EXEMPT = frozenset({
     "_grar_parse.py",
     "_grar_routes.py",
     "_grar_render.py",
+    # init_project.py (`da-tools init`) split by concern into these siblings;
+    # libraries the CLI imports, not commands.
+    "_init_lang.py",
+    "_init_pins.py",
+    "_init_layout.py",
+    "_init_dupkey.py",
+    "_init_confd_content.py",
+    "_init_ci_common.py",
+    "_init_ci_github.py",
+    "_init_ci_gitlab.py",
+    "_init_gitlab_root.py",
+    "_init_deploy.py",
+    "_init_precommit.py",
+    "_init_prompts.py",
+    "_init_validate.py",
+    "_init_confd_tree.py",
+    "_init_plan.py",
+    "_init_ownership.py",
+    "_init_generate.py",
+    "_init_summary.py",
+    "_init_dry_run.py",
     # v2.8.0 Phase B Track A A5: ship-but-not-public CLI design tradeoff.
     # describe_tenant.py is a v2.7.0 internal tool that ships in the docker
     # image as a transitive dependency for tenant_verify.py (which IS

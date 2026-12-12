@@ -307,6 +307,25 @@ lang: zh
 - `scripts/tools/ops/_grar_validate.py`：URL / domain / schema validation for generate_alertmanager_routes.
 - `scripts/tools/ops/_gsvc_child.py`：The judgement process of ``generator_service`` (#2901, ADR-036 §3).
 - `scripts/tools/ops/_gsvc_proto.py`：Request checks, result frames and the parse-cache store of generator_service.
+- `scripts/tools/ops/_init_ci_common.py`：Pieces both generated CI pipelines share: which paths trigger them, the
+- `scripts/tools/ops/_init_ci_github.py`：The GitHub Actions workflow `da-tools init --ci github|both` writes
+- `scripts/tools/ops/_init_ci_gitlab.py`：The GitLab CI pipeline `da-tools init --ci gitlab|both` writes
+- `scripts/tools/ops/_init_confd_content.py`：The conf.d/ files `da-tools init` writes: `_defaults.yaml` and one
+- `scripts/tools/ops/_init_confd_tree.py`：What the existing conf.d/ already declares (#1942), read through
+- `scripts/tools/ops/_init_deploy.py`：The deploy-side files: `environments/prod/values.yaml`, and for
+- `scripts/tools/ops/_init_dry_run.py`：`--dry-run`: print what a run would write, and why, without writing.
+- `scripts/tools/ops/_init_dupkey.py`：How init describes a YAML file that repeats a key (#4111).
+- `scripts/tools/ops/_init_generate.py`：`run_init`: write every file of one run, conf.d/ first in one da-guard
+- `scripts/tools/ops/_init_gitlab_root.py`：Reading the customer's own root `.gitlab-ci.yml` (#1357): whether it already
+- `scripts/tools/ops/_init_lang.py`：The language `da-tools init` speaks to the operator: 'zh' or 'en'.
+- `scripts/tools/ops/_init_layout.py`：Where `da-tools init` puts things: every output-relative path it writes or
+- `scripts/tools/ops/_init_ownership.py`：The `.da-init.yaml` marker and its file ledger (issue 1465): which files
+- `scripts/tools/ops/_init_pins.py`：Image and chart pins that `da-tools init` writes into a customer's repo.
+- `scripts/tools/ops/_init_plan.py`：What one `da-tools init` run writes: the conf.d plan, and the preview
+- `scripts/tools/ops/_init_precommit.py`：The `.pre-commit-config.da.yaml` snippet `da-tools init` writes.
+- `scripts/tools/ops/_init_prompts.py`：The interactive questions `da-tools init` asks. Every read goes through
+- `scripts/tools/ops/_init_summary.py`：The summary printed after a run: what was written, what was skipped, and
+- `scripts/tools/ops/_init_validate.py`：Checks on the answers before anything is written: tenant names (ADR-035),
 - `scripts/tools/ops/_observed_map_lib.py`：Shared SoT extractor for the threshold observed-map (#719).
 - `scripts/tools/ops/_registry_lib.py`：threshold-registry SoT loader / validator / query lib (TRK-339 WS1a / #1200).
 - `scripts/tools/ops/_render_diff.py`：Render both sides of a config change and compare what they render to (ADR-037).

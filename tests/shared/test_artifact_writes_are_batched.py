@@ -96,7 +96,7 @@ ALLOWED: dict[Key, tuple[int, str]] = {
     ("scripts/tools/dx/migrate_ssot_language.py", "execute_plan"): (2,
         "dormant pilot (language policy locked, #145): each file is read after "
         "the `git mv` before it and rewritten as it is read"),
-    ("scripts/tools/ops/init_project.py", "run_init"): (1,
+    ("scripts/tools/ops/_init_generate.py", "run_init"): (1,
         "every target is judged by check_writable_artifact before the first "
         "write; one batch cannot hold the marker, made from the digests of the "
         "files written before it"),
@@ -115,7 +115,9 @@ ALLOWED: dict[Key, tuple[int, str]] = {
         "untracked cache entries, and one that cannot be written only leaves "
         "its run uncached"),
 }
-_ALLOWED_SHA256 = "81d209a96f17d02f719c6ddfb63e856903628252104c4150a95780ecd11a3805"
+# init_project.py's run_init moved to _init_generate.py (the tool's split into
+# `_init_*` siblings): same function, same one loop site, a new key.
+_ALLOWED_SHA256 = "55e5463c70540404eb92b70e61d764b9ed22511656f84c384dfddf88b4986309"
 
 #: Sites gone from an `ALLOWED` key since it was frozen: key → how many.
 REMOVED: dict[Key, int] = {}
@@ -468,7 +470,7 @@ def test_allowed_is_frozen():
         "ALLOWED's keys or counts changed. Added or widened: take it back and "
         "batch the new write. Lowered or removed: put ALLOWED back and record "
         "the site gone in REMOVED. Renamed or moved: only a new digest takes it.")
-    widened = {**ALLOWED, ("scripts/tools/ops/init_project.py", "run_init"): (2, "x")}
+    widened = {**ALLOWED, ("scripts/tools/ops/_init_generate.py", "run_init"): (2, "x")}
     assert _digest(widened) != _ALLOWED_SHA256
     assert _digest({**ALLOWED, ("a.py", "f"): (1, "x")}) != _ALLOWED_SHA256
     reworded = {k: (n, why + ".") for k, (n, why) in ALLOWED.items()}

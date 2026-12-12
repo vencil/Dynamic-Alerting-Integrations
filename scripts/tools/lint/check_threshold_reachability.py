@@ -23,7 +23,7 @@ TWO QUESTIONS, both about the threshold keys of
    pin the day's platform number (#3832 decision 7) or arm, for every tenant,
    a value only the deployment can calibrate. The faces:
      * GENERATORS — `scaffold_tenant.generate_defaults` and
-       `init_project._gen_defaults_yaml` (read as the exporter reads the file
+       `_init_confd_content._gen_defaults_yaml` (read as the exporter reads the file
        it writes), for every pack;
      * SHIPPED conf.d SAMPLES — every tracked `_defaults*` artifact outside the
        test fixtures (`_FIXTURE_PREFIXES`, each with its reason and an
@@ -662,7 +662,8 @@ def _parse_artifact(rel: str, data: bytes) -> dict:
 
 
 def _read_defaults_text(text: str) -> dict:
-    """A `_defaults.yaml` a generator writes (`init_project._gen_defaults_yaml`),
+    """A `_defaults.yaml` a generator writes (`_init_confd_content._gen_defaults_yaml`,
+    `da-tools init`'s),
     read as the exporter and tenant-api read that file in the customer's
     conf.d (ADR-036 §12, #3206): `da-guard parse-tree`'s file mode, as the
     root `_defaults.yaml` of an empty tree. Raises FileUnreadable (``file``
@@ -708,17 +709,17 @@ def _producer_faces() -> dict[str, tuple[dict[str, KeyInfo], list[str]]]:
     a vacuous pass."""
     if str(_OPS) not in sys.path:
         sys.path.insert(0, str(_OPS))
-    import init_project  # noqa: E402
+    import _init_confd_content  # noqa: E402  (da-tools init's conf.d files)
 
     all_packs = list(scaffold_tenant.RULE_PACKS)
     faces: dict[str, tuple[dict[str, KeyInfo], list[str]]] = {
         "generator scaffold_tenant.generate_defaults":
             _platform_section(scaffold_tenant.generate_defaults(all_packs)),
-        "generator init_project._gen_defaults_yaml":
+        "generator _init_confd_content._gen_defaults_yaml":
             _platform_section(_generated_defaults(
-                "init_project._gen_defaults_yaml",
-                init_project._gen_defaults_yaml(
-                    sorted(init_project.RULE_PACK_CATALOG), "monitoring"))),
+                "_init_confd_content._gen_defaults_yaml",
+                _init_confd_content._gen_defaults_yaml(
+                    sorted(_init_confd_content.RULE_PACK_CATALOG), "monitoring"))),
     }
     for rel in _shipped_samples():
         try:
@@ -780,7 +781,7 @@ _DEFAULTS_CENSUS_ROOT = PROJECT_ROOT / "scripts"
 # (STALE-EXEMPTION: every exempt module must keep matching it).
 _DEFAULTS_FACE_MODULES = frozenset({
     "scripts/tools/ops/scaffold_tenant.py",
-    "scripts/tools/ops/init_project.py",
+    "scripts/tools/ops/_init_confd_content.py",
 })
 
 _DEFAULTS_WRITER_EXEMPT: dict[str, str] = {

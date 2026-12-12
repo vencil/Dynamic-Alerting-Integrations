@@ -140,6 +140,27 @@ TOOL_FILES=(
     ops/grafana_import.py
     ops/shadow_verify.py
     ops/init_project.py
+    # W3b: init_project.py split by concern; it is the CLI and imports these
+    # siblings (each module docstring says what it owns).
+    ops/_init_lang.py
+    ops/_init_pins.py
+    ops/_init_layout.py
+    ops/_init_dupkey.py
+    ops/_init_confd_content.py
+    ops/_init_ci_common.py
+    ops/_init_ci_github.py
+    ops/_init_ci_gitlab.py
+    ops/_init_gitlab_root.py
+    ops/_init_deploy.py
+    ops/_init_precommit.py
+    ops/_init_prompts.py
+    ops/_init_validate.py
+    ops/_init_confd_tree.py
+    ops/_init_plan.py
+    ops/_init_ownership.py
+    ops/_init_generate.py
+    ops/_init_summary.py
+    ops/_init_dry_run.py
     ops/config_history.py
     ops/gitops_check.py
     ops/drift_detect.py

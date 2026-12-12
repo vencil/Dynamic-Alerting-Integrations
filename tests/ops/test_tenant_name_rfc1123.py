@@ -2,7 +2,7 @@
 """One RFC 1123 accept/reject matrix for the three tenant-name gates (#1713).
 
 `operator_generate.validate_tenant_name`, `migrate_to_operator.validate_tenant_name`
-and `init_project._validate_tenant_name` are the same K8s object-name gate
+and `_init_validate._validate_tenant_name` are the same K8s object-name gate
 written three times — the first two share one regex verbatim, the third
 spells the 63-character limit as `len(name) <= 63` instead of `{0,61}`.
 Before this file only two of the three had a direct test, and the copy that
@@ -48,12 +48,12 @@ _OPS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, _OPS_DIR)
 sys.path.insert(0, os.path.join(_OPS_DIR, '..'))
 
-import init_project  # noqa: E402
+import _init_validate  # noqa: E402
 from _lib_validation import is_valid_tenant_id  # noqa: E402
 
 
 IMPLEMENTATIONS = [
-    ("init_project", init_project._validate_tenant_name),
+    ("init_project", _init_validate._validate_tenant_name),
     ("is_valid_tenant_id", is_valid_tenant_id),
 ]
 

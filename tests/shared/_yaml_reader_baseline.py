@@ -141,22 +141,22 @@ ALLOWED = {
         (1, "the workload-closure pin file, this lint's own data"),
     ('scripts/tools/ops/_grar_validate.py', 'load_policy_document'):
         (1, 'the routing policy (--policy); its reader is the generator itself (Python), tenant-api only hashes it'),
+    ('scripts/tools/ops/_init_dupkey.py', '_duplicate_key_in'):
+        (1, "the customer repo's root .gitlab-ci.yml, re-read only to name its repeated key (#4111); no Go consumer"),
+    ('scripts/tools/ops/_init_gitlab_root.py', '_classify_root_file'):
+        (2, "the customer repo's CI files (GitHub workflow, GitLab CI, pre-commit), read by those CI systems; no Go consumer"),
+    ('scripts/tools/ops/_init_gitlab_root.py', '_gitlab_root_includes'):
+        (1, "the customer repo's .gitlab-ci.yml, read by GitLab CI; no Go consumer"),
+    ('scripts/tools/ops/_init_ownership.py', '_read_ownership'):
+        (1, "the customer repo's .da-init.yaml (issue 1465 file ledger), written and read only by init; no Go consumer"),
+    ('scripts/tools/ops/_init_summary.py', '_precommit_root_relative_paths'):
+        (1, "the customer repo's .pre-commit-config.yaml, read only by pre-commit (Python)"),
+    ('scripts/tools/ops/_init_summary.py', '_root_relative_ci_paths'):
+        (1, "the customer repo's GitHub workflows, read by GitHub Actions; no Go consumer"),
     ('scripts/tools/ops/_observed_map_lib.py', 'load_observed_map'):
         (1, "the observed-map, the repo's own threshold data read only by Python tools"),
     ('scripts/tools/ops/_registry_lib.py', 'load_registry'):
         (1, "rule-packs/threshold-registry.yaml, the repo's own registry read only by Python tools"),
-    ('scripts/tools/ops/init_project.py', '_classify_root_file'):
-        (2, "the customer repo's CI files (GitHub workflow, GitLab CI, pre-commit), read by those CI systems; no Go consumer"),
-    ('scripts/tools/ops/init_project.py', '_duplicate_key_in'):
-        (1, "the customer repo's root .gitlab-ci.yml, re-read only to name its repeated key (#4111); no Go consumer"),
-    ('scripts/tools/ops/init_project.py', '_gitlab_root_includes'):
-        (1, "the customer repo's .gitlab-ci.yml, read by GitLab CI; no Go consumer"),
-    ('scripts/tools/ops/init_project.py', '_precommit_root_relative_paths'):
-        (1, "the customer repo's .pre-commit-config.yaml, read only by pre-commit (Python)"),
-    ('scripts/tools/ops/init_project.py', '_read_ownership'):
-        (1, "the customer repo's .da-init.yaml (issue 1465 file ledger), written and read only by init; no Go consumer"),
-    ('scripts/tools/ops/init_project.py', '_root_relative_ci_paths'):
-        (1, "the customer repo's GitHub workflows, read by GitHub Actions; no Go consumer"),
     ('scripts/tools/ops/validate_migration.py', 'load_mapping'):
         (1, 'the migration mapping migrate-rule writes (#4227), a migration input read only by Python tools'),
     # #3445: `_lib_input.document` reads a declared input file (`decode_bytes`,

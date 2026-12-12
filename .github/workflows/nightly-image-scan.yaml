@@ -443,9 +443,9 @@ jobs:
         # anchor (it is what check_image_refs_resolve.py binds to); paths add
         # nothing here and are not free.
         include:
-          - name: delivered-kubectl # GITLAB_KUBECTL_IMAGE (init_project.py)
+          - name: delivered-kubectl # GITLAB_KUBECTL_IMAGE (_init_pins.py)
             ref: "alpine/kubectl:1.37.4@sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba"
-          - name: delivered-helm # GITLAB_HELM_IMAGE (init_project.py)
+          - name: delivered-helm # GITLAB_HELM_IMAGE (_init_pins.py)
             ref: "alpine/helm:4.3.3@sha256:7a67b35df96f2ebc295072d4748a82853224c8ea70eed5aaddc107482d0589ba"
           # ⛔ The PUBLISHED tool image, and the only delivered ref that reaches
           # 100% of generated projects — measured across all 6 `--ci` x
@@ -466,7 +466,7 @@ jobs:
           # green is a statement about a fresh rebuild. This one pulls the tag a
           # customer actually gets. Same name, different artifact, different
           # question — which is why both legs exist.
-          - name: delivered-da-tools # DA_TOOLS_IMAGE (init_project.py)
+          - name: delivered-da-tools # DA_TOOLS_IMAGE (_init_pins.py)
             ref: "ghcr.io/vencil/da-tools:v2.9.0"
     steps:
       # Authenticated Docker Hub pulls (rate-limit headroom); guarded no-op without

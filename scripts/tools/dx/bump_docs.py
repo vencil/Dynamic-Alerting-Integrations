@@ -538,7 +538,7 @@ def _build_exporter_rules():
         # image ships no helm/, the portal is a browser bundle), so both are
         # literals this line moves together with Chart.yaml.
         {
-            "file": "scripts/tools/ops/init_project.py",
+            "file": "scripts/tools/ops/_init_pins.py",
             "desc": "chart version da-tools init pins in the helm apply stage",
             "pattern": r"^THRESHOLD_EXPORTER_CHART_VERSION = '" + _SEMVER + "'",
             "replacement": lambda v: f"THRESHOLD_EXPORTER_CHART_VERSION = '{v}'",
