@@ -484,13 +484,16 @@ func sloMinEvents(spec CustomAlertSpec) (int, error) {
 			"(no sign/0x/0o/0b/underscore forms — their YAML-dialect resolution diverges)",
 			spec.MinEvents.raw)
 	}
-	n64, err := strconv.ParseInt(spec.MinEvents.raw, 0, 64)
+	// Parsed at 32 bits, so the int(n64) below cannot wrap on any platform;
+	// TestSloMinEventsMaxFitsInt32 keeps the schema maximum inside that range.
+	n64, err := strconv.ParseInt(spec.MinEvents.raw, 0, 32)
+	if errors.Is(err, strconv.ErrRange) {
+		return 0, fmt.Errorf("min_events %s exceeds the maximum %d (schema maximum; an "+
+			"absurd floor silently disables the alert while looking configured)", spec.MinEvents.raw, sloMinEventsMax)
+	}
 	if err != nil {
 		return 0, fmt.Errorf("min_events %q is not a parseable integer: %w", spec.MinEvents.raw, err)
 	}
-	// Range-check in the int64 domain BEFORE narrowing to int: on a 32-bit
-	// platform int(n64) can wrap (e.g. 2^32+5 → 5) and sneak past the bounds
-	// (CodeQL go/incorrect-integer-conversion).
 	if n64 < sloMinEventsMin {
 		return 0, fmt.Errorf("min_events %d must be >= %d (0 would disable the low-traffic "+
 			"guard entirely; use objective:\"disable\" to opt out instead)", n64, sloMinEventsMin)
