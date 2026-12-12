@@ -71,6 +71,8 @@ def _build_help_text(lang):
     return "\n\n".join(blocks)
 
 
+# Mirrors the scripts/tools/_lib_* detect_cli_lang (zero-import, see
+# EXIT_CALLER_ERROR below); tests/shared/test_entrypoint_copies.py pins the two.
 def detect_cli_lang():
     """Detect CLI language from LANG/LC_ALL/DA_LANG environment variable.
 
@@ -495,20 +497,27 @@ def print_usage():
     _exit_flushed(0)
 
 
+# Mirrors scripts/tools/_lib_exitcodes._to_null (zero-import, see
+# EXIT_CALLER_ERROR above); tests/shared/test_entrypoint_copies.py pins the two.
+def _to_null(stream):
+    """Point *stream*'s fd at the null device (best effort). A closed fd is
+    the lowest free one, which ``os.open`` may hand back: keep it then."""
+    try:
+        fd = stream.fileno()
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        if devnull != fd:
+            os.dup2(devnull, fd)
+            os.close(devnull)
+    except Exception:  # noqa: BLE001 — best effort
+        pass
+
+
 def _silence_stderr():
     """Point stderr's fd at the null device (best effort), so what
     sys.stderr still buffers after a failed write is dropped there: the
     interpreter's own last flush would fail on it and turn the exit code
-    into 120 (#3821). A closed fd is the lowest free one, which os.open may
-    hand back: keep it then."""
-    try:
-        fd = sys.stderr.fileno()
-        null = os.open(os.devnull, os.O_WRONLY)
-        if null != fd:
-            os.dup2(null, fd)
-            os.close(null)
-    except Exception:  # noqa: BLE001 — best effort
-        pass
+    into 120 (#3821)."""
+    _to_null(sys.stderr)
 
 
 def _to_stderr(*lines):
@@ -539,12 +548,7 @@ def _exit_stdout_failed(exc):
     EXIT_CALLER_ERROR, never 0 — the exit _lib_exitcodes gives a tool
     (#3124, #3558). stdout's fd goes to the null device first, so what it
     still buffers cannot fail the interpreter's own last flush (rc 120)."""
-    try:
-        null = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(null, sys.stdout.fileno())
-        os.close(null)
-    except Exception:  # noqa: BLE001 — best effort
-        pass
+    _to_null(sys.stdout)
     _exit_caller_error(f"ERROR: cannot write to stdout: {exc.strerror or exc}")
 
 
@@ -584,7 +588,7 @@ def run_tool(script_name, args):
 
 
 # Mirrors scripts/tools/_lib_exitcodes.crash_message (zero-import, see
-# EXIT_CALLER_ERROR above); tests/shared/test_entrypoint.py pins the two.
+# EXIT_CALLER_ERROR above); tests/shared/test_entrypoint_copies.py pins the two.
 _CRASH_MESSAGE_MAX = 500
 
 
@@ -601,7 +605,7 @@ def _crash_message(exc):
 
 # Mirrors scripts/tools/_lib_exitcodes.crash_exit_code_from_env (#3092; zero-
 # import, as above): test suites set it so a crash cannot pass for a named
-# rc 2. tests/shared/test_entrypoint.py pins the two together.
+# rc 2. tests/shared/test_entrypoint_copies.py pins the two together.
 TEST_CRASH_EXIT_CODE_ENV = "DA_TEST_CRASH_EXIT_CODE"
 
 
@@ -670,7 +674,7 @@ def _print_version(tools_dir=None):
 
 
 # Mirrors scripts/tools/_lib_exitcodes.sanitize_std_fds byte for byte (zero-
-# import, as above; #3558); tests/shared/test_entrypoint.py pins the two.
+# import, as above; #3558); tests/shared/test_entrypoint_copies.py pins the two.
 def sanitize_std_fds():
     """Give each closed fd 0, 1, 2 the null device, read-only (#3558).
 
