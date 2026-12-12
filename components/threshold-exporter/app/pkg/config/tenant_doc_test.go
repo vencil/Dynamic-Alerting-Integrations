@@ -9,6 +9,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -238,5 +239,42 @@ func TestTenantDocKeepsEachTenantsErrors(t *testing.T) {
 				t.Errorf("two tenants share one error value %p", e1)
 			}
 		})
+	}
+}
+
+// TestEffectiveResolverParsesEachChainFileOnce: resolving every tenant of the
+// tree through one resolver parses each defaults file once for the merge,
+// however many tenant chains hold it. (That the shared parse gives each
+// tenant what a resolver of its own gives is
+// TestScopeEffectiveSharedParseMatchesPerTenantResolve.)
+func TestEffectiveResolverParsesEachChainFileOnce(t *testing.T) {
+	t.Parallel()
+	dir := writePlatformTree(t, tenantDocTrees()["chain-many-files"])
+	scan, err := ScanDirTree(dir, nil, nil, discardLogger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newEffectiveResolver(scan)
+	parses := map[string]int{}
+	r.onMergeParse = func(p string) { parses[p]++ }
+	held := map[string]int{} // chain file → tenants whose chain holds it
+	for id, file := range scan.Tenants {
+		if _, err := r.resolve(id); err != nil {
+			t.Fatalf("resolve %s: %v", id, err)
+		}
+		for _, p := range r.chain(filepath.Dir(file)) {
+			held[p]++
+		}
+	}
+	if held[filepath.Join(scan.AbsRoot, "_defaults.yaml")] < 2 {
+		t.Fatalf("the root defaults file is in %d chains — the test would not see a re-parse", held[filepath.Join(scan.AbsRoot, "_defaults.yaml")])
+	}
+	if len(parses) != len(held) {
+		t.Errorf("parsed %d defaults files, want every one of the %d in a chain", len(parses), len(held))
+	}
+	for p, n := range parses {
+		if n != 1 {
+			t.Errorf("%s parsed %d times, want once", p, n)
+		}
 	}
 }

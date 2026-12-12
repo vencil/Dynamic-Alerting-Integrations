@@ -280,6 +280,13 @@ type effectiveResolver struct {
 	// (effectiveView, #2115), the attribution and the level's spellings
 	// (#2031).
 	chainBlocks map[string]ChainDefaults
+	// mergeBlocks is each chain file's parse as the merge folds it
+	// (ParseChainDefaults, every level alike), once per resolver, keyed by
+	// absolute path.
+	mergeBlocks map[string]ChainDefaults
+	// onMergeParse is a test seam, nil in production: called once per
+	// mergeBlock parse.
+	onMergeParse func(absPath string)
 
 	// served is the exporter's build's not-served tables (#2296): with it,
 	// resolve fills NotServed and reads a chain file the build dropped for a
@@ -420,7 +427,9 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 	// read: unreadable on the walk, or dropped by the build (#2296, above).
 	rootDropped := rootLevel >= 0 && slices.Contains(chainParseFailed, r.rel(chain[rootLevel]))
 	builtin := !r.scan.RootBuiltinWithheld() && !rootDropped
-	parts, err := computeEffectiveConfigDocAt(doc, tenantID, defaultsYAML, overlay, r.platformProfiles(), rootLevel, builtin)
+	parts, err := computeEffectiveConfigChainAt(doc, tenantID, len(chain),
+		func(i int) ChainDefaults { return r.mergeBlock(chain[i], defaultsYAML[i]) },
+		overlay, r.platformProfiles(), rootLevel, builtin)
 	if err != nil {
 		// #2123: name the file whose bytes the decode rejected, so a caller
 		// can tell "this file is broken" from any other resolve failure
@@ -574,6 +583,25 @@ func withNotCarried(notServed map[string]NotServedKey, view map[string]any, notC
 	return notServed
 }
 
+// mergeBlock is absPath's ParseChainDefaults parse, once per resolver: the
+// level the merge folds. b is the bytes resolve hands the merge for absPath —
+// the scan's own, or nil for a file the build dropped — the same for every
+// tenant of one resolver.
+func (r *effectiveResolver) mergeBlock(absPath string, b []byte) ChainDefaults {
+	if cd, ok := r.mergeBlocks[absPath]; ok {
+		return cd
+	}
+	if r.mergeBlocks == nil {
+		r.mergeBlocks = make(map[string]ChainDefaults)
+	}
+	cd := ParseChainDefaults(b)
+	if r.onMergeParse != nil {
+		r.onMergeParse(absPath)
+	}
+	r.mergeBlocks[absPath] = cd
+	return cd
+}
+
 // chainBlock is absPath's defaults block as the merge parsed it
 // (ParseChainDefaults — the parse foldDefaults folds), once per resolver.
 // The merge has already succeeded over these bytes, so a parse error cannot
@@ -666,8 +694,25 @@ func computeEffectiveConfigDocDetailed(
 	return computeEffectiveConfigDocAt(tenantDoc, tenantID, defaultsChainYAML, overlay, profiles, -1, builtin)
 }
 
-// computeEffectiveConfigDocAt is computeEffectiveConfigDocDetailed with
-// rootLevel: the index in defaultsChainYAML of the conf.d root's own
+// computeEffectiveConfigDocAt is computeEffectiveConfigChainAt over the
+// chain's bytes, each level parsed by ParseChainDefaults as the fold reaches
+// it.
+func computeEffectiveConfigDocAt(
+	tenantDoc *TenantDoc,
+	tenantID string,
+	defaultsChainYAML [][]byte,
+	overlay []PlatformBlock,
+	profiles *PlatformProfiles,
+	rootLevel int,
+	builtin bool,
+) (effectiveParts, error) {
+	return computeEffectiveConfigChainAt(tenantDoc, tenantID, len(defaultsChainYAML),
+		func(i int) ChainDefaults { return ParseChainDefaults(defaultsChainYAML[i]) },
+		overlay, profiles, rootLevel, builtin)
+}
+
+// computeEffectiveConfigChainAt is computeEffectiveConfigDocDetailed with
+// rootLevel: the index in the chain of the conf.d root's own
 // `_defaults.yaml`, or -1 when the chain has none or the caller does not
 // know. The merged config does not depend on it; only mergedDefaults does.
 //
@@ -684,19 +729,23 @@ func computeEffectiveConfigDocDetailed(
 // fallback like any root threshold: a tenant writing the same value is
 // redundant, and deleting it keeps the critical row. (Before, the root's key
 // was served as a row of its own and was no fallback, #2544.)
-func computeEffectiveConfigDocAt(
+//
+// The chain is levels long; level(i) is level i's ParseChainDefaults parse
+// (the merge decodes every level alike), asked for in order as the fold
+// reaches it — a level after a broken one is never asked for.
+func computeEffectiveConfigChainAt(
 	tenantDoc *TenantDoc,
 	tenantID string,
-	defaultsChainYAML [][]byte,
+	levels int,
+	level func(i int) ChainDefaults,
 	overlay []PlatformBlock,
 	profiles *PlatformProfiles,
 	rootLevel int,
 	builtin bool,
 ) (effectiveParts, error) {
-	// Parse-and-fold one file at a time. A file after a broken one is never
-	// parsed. ⚠️ This is the debounced path's per-tenant call: a heap slice
-	// per call was +1 alloc per re-merged tenant, so the parses mergedAsWritten
-	// reads sit in a stack buffer for a chain of usual depth.
+	// Fold one level at a time. ⚠️ A heap slice per call was +1 alloc per
+	// merged tenant, so the parses mergedAsWritten reads sit in a stack
+	// buffer for a chain of usual depth.
 	var err error
 	var writers map[string]int      // #2414: deepest chain level per aliased spelling
 	var subtreeDims map[string]bool // #3250: tenant-map-only keys a non-root level writes
@@ -704,12 +753,12 @@ func computeEffectiveConfigDocAt(
 	var buf [8]ChainDefaults
 	parsed := buf[:0]
 	merged := make(map[string]any)
-	for i, defBytes := range defaultsChainYAML {
+	for i := 0; i < levels; i++ {
 		// The merge — merged_hash's input — decodes every level alike, as
 		// every path that hashes it does (ComputeMergedHash, the exporter's
 		// cold hash), which knows no root level; the view reads the root by
 		// the root decode (chainBlock, #4253).
-		pd := ParseChainDefaults(defBytes)
+		pd := level(i)
 		if merged, err = foldDefaults(merged, i, pd); err != nil {
 			return effectiveParts{}, err
 		}
