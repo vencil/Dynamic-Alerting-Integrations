@@ -368,7 +368,9 @@ def analyze_from_prometheus(
             val = int(sample)
             alert_data[key]["total"] += 1
 
-            if prev_val == 1 and ts_f - prev_ts > gap:
+            # Only a gap that ends in another firing sample: an explicit 0
+            # after it already says when the alert resolved (below).
+            if val == 1 and prev_val == 1 and ts_f - prev_ts > gap:
                 if fire_start > 0:
                     duration = prev_ts + step - fire_start
                     if duration > 0:
