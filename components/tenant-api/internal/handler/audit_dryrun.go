@@ -56,10 +56,8 @@ package handler
 //     reports "coarse".
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -269,10 +267,7 @@ func DryRunTenantAccessReport(d *Deps) http.HandlerFunc {
 		// an explicit empty document remains a valid what-if (custom-alerts F1
 		// precedent: absent must not be misread).
 		var req DryRunRequest
-		dec := json.NewDecoder(bytes.NewReader(body))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&req); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		if !decodeBody(w, r, body, &req) {
 			return
 		}
 		if req.Candidate == nil || req.Candidate.RbacYAML == nil {

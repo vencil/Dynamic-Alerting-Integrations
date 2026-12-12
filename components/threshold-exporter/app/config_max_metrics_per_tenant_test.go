@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // rootDefaultsWithCap has three default keys, so a cap of 2 truncates every
@@ -50,7 +52,8 @@ func TestRootDefaultsCapTakesEffectInDirectoryMode(t *testing.T) {
 			"directory mode is dropping the field again (#2028)", cfg.MaxMetricsPerTenant)
 	}
 	// End to end: the cap is what ResolveAt truncates to, not just a field.
-	_, stats := cfg.ResolveAtWithStats(fixedNow)
+	res, _ := cfg.Resolve(fixedNow, config.ResolveOptions{})
+	stats := res.Stats
 	// 3 metrics of the fixture plus one default row per built-in key
 	// (#3832), against a cap of 2.
 	if got, want := stats.PerTenantOverLimit["t-a"], 1+builtinKeysNotIn(); got != want {
@@ -70,8 +73,8 @@ func TestWithoutTheKeyTheBuiltInCapStillApplies(t *testing.T) {
 	if cfg.MaxMetricsPerTenant != 0 {
 		t.Fatalf("MaxMetricsPerTenant = %d, want 0 (unset → built-in)", cfg.MaxMetricsPerTenant)
 	}
-	if _, stats := cfg.ResolveAtWithStats(fixedNow); stats.PerTenantOverLimit["t-a"] != 0 {
-		t.Errorf("t-a over limit without a configured cap: %v", stats.PerTenantOverLimit)
+	if res, _ := cfg.Resolve(fixedNow, config.ResolveOptions{}); res.Stats.PerTenantOverLimit["t-a"] != 0 {
+		t.Errorf("t-a over limit without a configured cap: %v", res.Stats.PerTenantOverLimit)
 	}
 }
 
@@ -131,17 +134,17 @@ func TestANestedDefaultsCapIsIgnoredLoudly(t *testing.T) {
 // a tenant-only edit reloads through the watch path.
 //
 // ⚠️ SINCE #1577 THIS PINS THE WATCH PATH, NOT THE GUARD IT WAS WRITTEN FOR.
-// It used to drive the removed `IncrementalLoad()` into patchTenants, which
+// It used to drive the removed `IncrementalLoad()` into config.PatchTenants, which
 // copies platform-scoped fields from the previous config one by one — a field
 // it forgets is correct after Load and gone after the first tenant edit.
 // `max_metrics_per_tenant` is honoured only from a ROOT `_defaults` carrier,
 // and any carrier makes the reload hierarchical (sticky), so the watch path
-// never reaches patchTenants with a cap to carry: the reload here is a full
-// flat rebuild. MEASURED: setting patchTenants' `MaxMetricsPerTenant` to 0
+// never reaches config.PatchTenants with a cap to carry: the reload here is a full
+// flat rebuild. MEASURED: setting config.PatchTenants' `MaxMetricsPerTenant` to 0
 // leaves this test green. #2593 settled that copy: incrementalLoadFrom now
 // refuses any scan holding a carrier, so on the incremental path the cap is
 // always 0 and the copy carries nothing. It stays because it is free and keeps
-// patchTenants a pure "prev with tenants patched".
+// config.PatchTenants a pure "prev with tenants patched".
 func TestTheCapSurvivesATenantOnlyReload(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)

@@ -284,7 +284,7 @@ tenants:
 	// Invariant #2: parse-failure metric incremented for `_defaults.yaml`
 	// basename. This may run via loadDir (initial scan) — the counter
 	// pattern matches A-8d.
-	if count := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("_defaults.yaml")); count < 1 {
+	if count := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_defaults.yaml")); count < 1 {
 		t.Errorf("da_config_parse_failure_total{file_basename=_defaults.yaml} = %v, want >= 1", count)
 	}
 }

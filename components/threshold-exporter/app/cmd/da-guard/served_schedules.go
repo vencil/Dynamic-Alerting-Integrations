@@ -404,10 +404,11 @@ func sameAsValues(tenant string, tv servedTenantValues, piece map[string]reading
 // Gather fails — /metrics then serves nothing, so readings is nil; err is
 // any other failure.
 func readingsAt(cfg *config.ThresholdConfig, at time.Time, name keyNamer) (readings map[string]map[string]reading, gatherErr string, err error) {
-	keyed, _, err := cfg.ResolveAtWithKeysSilent(at)
+	res, err := cfg.Resolve(at, config.ResolveOptions{Keys: true, Silent: true})
 	if err != nil {
 		return nil, "", err
 	}
+	keyed := res.Keyed
 	rows := make([]config.ResolvedThreshold, len(keyed))
 	for i, k := range keyed {
 		rows[i] = k.ResolvedThreshold

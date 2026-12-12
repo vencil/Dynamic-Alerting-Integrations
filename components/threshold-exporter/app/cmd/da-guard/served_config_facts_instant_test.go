@@ -26,7 +26,7 @@ func TestServedConfigFacts_SameDocumentEitherSideOfAnExpiry(t *testing.T) {
 		"tz.yaml": "tenants:\n  tz:\n    mysql_connections: {default: \"7\", expires: \"" + lapse + "\"}\n",
 	})
 	doc := func(at time.Time) string {
-		cfg, rep, _, _, ok := loadJSONTree(dir, servedValuesCmd, io.Discard, at, true)
+		cfg, rep, _, _, ok := loadJSONTree(testCtx(servedValuesCmd, nil, io.Discard, io.Discard), dir, at, true)
 		if !ok {
 			t.Fatalf("load at %v failed", at)
 		}
@@ -51,7 +51,7 @@ func TestServedConfigFacts_SameDocumentEitherSideOfAnExpiry(t *testing.T) {
 	}
 	// Premise: the threshold does lapse between the two instants.
 	at := func(ts time.Time) bool {
-		cfg, _, _, _, _ := loadJSONTree(dir, servedValuesCmd, io.Discard, ts, true)
+		cfg, _, _, _, _ := loadJSONTree(testCtx(servedValuesCmd, nil, io.Discard, io.Discard), dir, ts, true)
 		_, ok := cfg.Tenants["ta"]["mysql_connections"]
 		return ok
 	}

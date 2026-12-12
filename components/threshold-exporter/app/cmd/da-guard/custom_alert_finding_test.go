@@ -89,7 +89,7 @@ func TestGuard_EveryUnservedCustomAlertIsAFinding(t *testing.T) {
 			}
 
 			var out, errOut bytes.Buffer
-			if c := runServedValues([]string{"--config-dir", writeTree(t, files)}, &out, &errOut); c != exitOK {
+			if c := runServedValues(testCtx(servedValuesCmd, nil, &out, &errOut), []string{"--config-dir", writeTree(t, files)}); c != exitOK {
 				t.Fatalf("served-values exit %d: %s", c, errOut.String())
 			}
 			var doc struct {
@@ -156,7 +156,7 @@ func TestGuard_ACustomAlertsBlockThatDoesNotDecodeIsAFinding(t *testing.T) {
 				t.Errorf("finding on _custom_alerts %q exit %d, want %q (all %+v)", got, code, tc.want, fs)
 			}
 			var out, errOut bytes.Buffer
-			if c := runServedValues([]string{"--config-dir", writeTree(t, files)}, &out, &errOut); c != exitOK {
+			if c := runServedValues(testCtx(servedValuesCmd, nil, &out, &errOut), []string{"--config-dir", writeTree(t, files)}); c != exitOK {
 				t.Fatalf("served-values exit %d: %s", c, errOut.String())
 			}
 			var doc struct {

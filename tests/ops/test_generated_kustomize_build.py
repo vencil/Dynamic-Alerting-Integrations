@@ -152,8 +152,11 @@ _BUILD_RE = re.compile(r"\b(?:kustomize build|kubectl kustomize)\b[^\n>|]*")
 # 1.37.2 (#1401): read from the `sigs.k8s.io/kustomize/kustomize/v5` require
 # in kubernetes' staging/src/k8s.io/kubectl/go.mod at tag v1.37.2 — the same
 # v5.8.1 as at v1.37.1 — not from running the binary. 1.37.3 the same way
-# (tag v1.37.3, still v5.8.1).
-_KUBECTL_KUSTOMIZE = {"1.37.1": "5.8.1", "1.37.2": "5.8.1", "1.37.3": "5.8.1"}
+# (tag v1.37.3, still v5.8.1). 1.37.4 measured again by running the binary:
+# `kubectl version --client` on the sha256-verified dl.k8s.io v1.37.4
+# linux/amd64 kubectl prints `Kustomize Version: v5.8.1`.
+_KUBECTL_KUSTOMIZE = {"1.37.1": "5.8.1", "1.37.2": "5.8.1", "1.37.3": "5.8.1",
+                      "1.37.4": "5.8.1"}
 
 
 def _build_args(argv: list[str]) -> list[str]:
@@ -325,12 +328,19 @@ def test_kubectl_kustomize_stand_in_matches_the_delivered_image():
     kustomize is known to equal KUSTOMIZE_PIN — otherwise this gate would be
     certifying a different kustomize than the customer's pipeline runs."""
     src = INIT.read_text(encoding="utf-8")
-    m = re.search(r"^GITLAB_KUBECTL_IMAGE = '[^':]+:([^']+)'$", src, re.MULTILINE)
-    assert m, "GITLAB_KUBECTL_IMAGE not found in init_project.py"
+    # #4653: the image is `alpine/kubectl:{GITLAB_KUBECTL_VERSION}@{digest}`;
+    # the version is its own constant, the one Renovate moves.
+    m = re.search(r"^GITLAB_KUBECTL_VERSION = '([^']+)'$", src, re.MULTILINE)
+    assert m, "GITLAB_KUBECTL_VERSION not found in init_project.py"
+    assert re.search(r"^GITLAB_KUBECTL_IMAGE = f'alpine/kubectl:\{GITLAB_KUBECTL_VERSION\}@",
+                     src, re.MULTILINE), "GITLAB_KUBECTL_IMAGE no longer built from GITLAB_KUBECTL_VERSION"
     kubectl = m.group(1)
     assert kubectl in _KUBECTL_KUSTOMIZE, (
         f"GITLAB_KUBECTL_IMAGE moved to kubectl {kubectl}; measure its embedded "
-        f"kustomize (`kubectl version --client`) and record it in _KUBECTL_KUSTOMIZE")
+        f"kustomize (`kubectl version --client` on the sha256-verified dl.k8s.io "
+        f"binary of that version) and record it in _KUBECTL_KUSTOMIZE. On a "
+        f"Renovate PR (#4653) this red is expected: it is the one step Renovate "
+        f"cannot do.")
     assert _KUBECTL_KUSTOMIZE[kubectl] == KUSTOMIZE_PIN, (
         f"kubectl {kubectl} embeds kustomize {_KUBECTL_KUSTOMIZE[kubectl]}, but this "
         f"module builds with {KUSTOMIZE_PIN} — bump KUSTOMIZE_PIN (and ci.yml's "

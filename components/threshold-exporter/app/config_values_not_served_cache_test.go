@@ -245,7 +245,7 @@ func assertRejectedIsEffective(t *testing.T, m *ConfigManager, dir, step string,
 	}
 	// #4263: the commit answers for the manager's clock; so must the
 	// effective tree it is checked against.
-	tree, err := config.EffectiveTree(dir, now)
+	tree, err := config.EffectiveTree(dir, nil, config.ScanOptions{}, now)
 	if err != nil {
 		t.Fatalf("%s: EffectiveTree: %v", step, err)
 	}

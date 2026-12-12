@@ -22,7 +22,7 @@ import (
 func runBatch(t *testing.T, cmd, stdin string, args ...string) (int, writeResult) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := runWrite(cmd, append(args, "--json", "--input", "-"), strings.NewReader(stdin), &out, &errOut)
+	code := runWriteIO(cmd, append(args, "--json", "--input", "-"), strings.NewReader(stdin), &out, &errOut)
 	dec := json.NewDecoder(&out)
 	var res writeResult
 	if err := dec.Decode(&res); err != nil {
@@ -225,7 +225,7 @@ func TestEdit_DryRunAndUnchangedWriteNothing(t *testing.T) {
 	// naming its path.
 	var out, errOut bytes.Buffer
 	in := oneFile("t1.yaml", `{"ops":[{"op":"unset","path":["tenants","t2"]}]}`)
-	if code := runWrite(writeCmd, []string{"--config-dir", root, "--input", "-", "--dry-run"},
+	if code := runWriteIO(writeCmd, []string{"--config-dir", root, "--input", "-", "--dry-run"},
 		strings.NewReader(in), &out, &errOut); code != exitOK || !strings.HasPrefix(out.String(), "==> t1.yaml <==\n# owned by team-a\n") || strings.Contains(out.String(), "t2:") {
 		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errOut.String())
 	}

@@ -294,7 +294,7 @@ func TestDeclaredEmission_CountsTowardCardinalityCap(t *testing.T) {
 		})
 	cfg.MaxMetricsPerTenant = 2
 
-	rows, stats := cfg.ResolveAtWithStats(fixedNow)
+	rows, stats := rowsAndStats(cfg.Resolve(fixedNow, ResolveOptions{}))
 
 	if len(rows) != 2 {
 		t.Fatalf("cap must truncate declared rows too: want 2, got %d", len(rows))

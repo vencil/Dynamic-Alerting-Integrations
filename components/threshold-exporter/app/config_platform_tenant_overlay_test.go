@@ -118,7 +118,7 @@ func newOverlayManager(t *testing.T, dir string) (*ConfigManager, *bytes.Buffer)
 	t.Helper()
 	fresh, _ := freshMetrics(t)
 	var buf bytes.Buffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&buf, "", 0))
 	t.Cleanup(m.Close)
@@ -326,7 +326,8 @@ func tenantAPIServed(t *testing.T, dir, tenant, key string) (value float64, serv
 	if err != nil {
 		t.Fatalf("read %s: %v", loc, err)
 	}
-	merged := config.MergeTenantWithRootDefaults(dir, tenant, body, fixedNow)
+	decoded, _ := config.DecodeTenantBody(body)
+	merged := config.LoadRootPlatform(dir).Merge(decoded, fixedNow)
 	for _, r := range merged.ResolveAt(fixedNow) {
 		if r.Tenant == tenant && r.Component+"_"+r.Metric == key && r.Severity == "warning" && len(r.CustomLabels) == 0 {
 			return r.Value, true, true
@@ -579,7 +580,7 @@ func TestNestedPlatformFileTenantsBlockIsNamed(t *testing.T) {
 // mysql_connections; 1 row once a carrier exists) — every key is "not in
 // defaults" — so on the only layout where the watch path takes
 // incrementalLoadFrom there is nothing for these assertions to read. It used
-// to reach patchTenants through the removed `IncrementalLoad()` on the
+// to reach config.PatchTenants through the removed `IncrementalLoad()` on the
 // carrier tree, a combination production never runs. On the flat layout
 // the fast path's precedence is pinned by the flat tree of
 // TestTheFastPathAlwaysLandsWhereAFullLoadWould (every tenant override
@@ -705,7 +706,7 @@ func snapshotServed(m *ConfigManager, probe []string) servedSnapshot {
 // hierarchy must know the same tenants (an orphan: not known).
 //
 // Each half of the fix is pinned by it, measured by removing it: the
-// `tenantExists` condition in patchTenants' changed-file loop (without it
+// `tenantExists` condition in config.PatchTenants' changed-file loop (without it
 // the platform entry kept the deleted tenant alive after an incremental
 // reload) and the `_`-file skip in refreshTenantSources (without it the
 // committed tenantSources kept the orphan, attributed to `_defaults.yaml`).

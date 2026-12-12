@@ -71,7 +71,7 @@ func assertWalkerAgreesWithFlatPlane(t *testing.T, dir, tenantID string, want fl
 	if got := effectiveMySQLConnections(t, ec); got != want {
 		t.Fatalf("ResolveEffective(%q) mysql_connections = %v, flat plane serves %v", tenantID, got, want)
 	}
-	scoped, err := ScopeEffective(dir, dir, fixedNow)
+	scoped, err := ScopeEffective(dir, dir, ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatalf("ScopeEffective: %v — the flat plane serves tenant %q", err, tenantID)
 	}

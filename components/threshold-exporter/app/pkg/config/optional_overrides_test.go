@@ -91,11 +91,11 @@ optional_overrides:
 	merged := mergeTenantConfig(loadRootPlatform(dir), ThresholdConfig{
 		Tenants: map[string]map[string]ScheduledValue{"t1": {}},
 	})
-	if len(merged.OptionalOverrides) != 1 || merged.OptionalOverrides[0] != "db2_log_usage_percent" {
-		t.Fatalf("write path lost the platform surface: %v", merged.OptionalOverrides)
+	if len(merged.display.OptionalOverrides) != 1 || merged.display.OptionalOverrides[0] != "db2_log_usage_percent" {
+		t.Fatalf("write path lost the platform surface: %v", merged.display.OptionalOverrides)
 	}
-	if merged.Defaults["mysql_connections"] != 100 {
-		t.Fatalf("defaults regressed: %v", merged.Defaults)
+	if merged.display.Defaults["mysql_connections"] != 100 {
+		t.Fatalf("defaults regressed: %v", merged.display.Defaults)
 	}
 }
 

@@ -106,7 +106,7 @@ func TestASubtreeOnlyKeyIsRefusedLoudly(t *testing.T) {
 			"it, which also makes ValidateTenantKeys log `unknown key` every commit")
 	}
 	// ⛔ Not writing it is only acceptable BECAUSE of the next two assertions.
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 1 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 1 {
 		t.Errorf("da_config_subtree_undeliverable_tenants = %v, want 1 — a tenant whose "+
 			"/effective value can never become a series is undeliverable, and the gauge "+
 			"reporting 0 here is the silence this ticket exists to remove", got)
@@ -193,7 +193,7 @@ func TestTheShallowestDefaultsFileIsNotMistakenForTheRoot(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 1 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 1 {
 		t.Errorf("da_config_subtree_undeliverable_tenants = %v, want 1", got)
 	}
 	line := logBuf.String()
@@ -281,7 +281,7 @@ func TestTheUndeliverableAuditRunsOnEveryCommit(t *testing.T) {
 		t.Fatalf("fixture no longer produces a subtree-only key (unreachable = %v), so this "+
 			"test cannot say anything about the audit", keys)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 1 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 1 {
 		t.Fatalf("da_config_subtree_undeliverable_tenants = %v, want 1 — the audit did "+
 			"not run on this commit", got)
 	}
@@ -370,7 +370,7 @@ func TestTheUnderscoreConventionJudgesTheFileName(t *testing.T) {
 	// never be routed through the tenant-only patch.
 	if isTenantOnlyChange([]string{"nested/_defaults.yaml"}, nil, nil) {
 		t.Errorf("a nested _defaults.yaml edit was classified as a tenant-only change; " +
-			"patchTenants would apply a platform edit as if it were a tenant's")
+			"config.PatchTenants would apply a platform edit as if it were a tenant's")
 	}
 }
 
@@ -499,7 +499,7 @@ func TestNonThresholdSubtreeKeysStayOutOfTheCollectorPlane(t *testing.T) {
 	// makes the assertions above discriminating, because it forces the
 	// reachability branch to run at all.
 	assertUndeliverableLineNames(t, logBuf.String(), "redis_evicted_keys")
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 1 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 1 {
 		t.Errorf("da_config_subtree_undeliverable_tenants = %v, want 1", got)
 	}
 	if logs := logBuf.String(); strings.Contains(logs, "invalid declared threshold") ||
@@ -732,7 +732,7 @@ func TestKeysServedByTheirOwnResolverAreNeverRefused(t *testing.T) {
 					"identical key in its own file gets it emitted; tenant map = %v",
 					tc.name, m.GetConfig().Tenants["t1"])
 			}
-			if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+			if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 				t.Errorf("%s: a deliverable key was reported as undeliverable (gauge=%v); "+
 					"the audit must only name thresholds that genuinely cannot fire", tc.name, got)
 			}
@@ -763,7 +763,7 @@ func TestKeysServedByTheirOwnResolverAreNeverRefused(t *testing.T) {
 			t.Errorf("the subtree's `disable` was applied, or the filter is off: %v "+
 				"(want t1's maintenance filter on, the root's default_state)", filters)
 		}
-		if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+		if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 			t.Errorf("a legitimate tree was reported as undeliverable (gauge=%v)", got)
 		}
 	})
@@ -790,7 +790,7 @@ func TestTheReportAttributesEachKeyToItsOwnTenant(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 2 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 2 {
 		t.Errorf("gauge = %v, want 2 — it counts TENANTS, and two of them are "+
 			"affected by different keys", got)
 	}
@@ -898,7 +898,7 @@ func TestTheRefusedSetIsRefreshedWhenTheTreeIsRepaired(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 1 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 1 {
 		t.Fatalf("precondition: gauge = %v, want 1", got)
 	}
 
@@ -908,7 +908,7 @@ func TestTheRefusedSetIsRefreshedWhenTheTreeIsRepaired(t *testing.T) {
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Errorf("gauge = %v after the tree was repaired and the watch path reloaded — "+
 			"the audit is reporting a refused set from an earlier config", got)
 	}

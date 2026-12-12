@@ -54,7 +54,7 @@ func writeConfTree(t *testing.T, dir string, files map[string]string) {
 // scrapedView loads dir through ConfigManager and reads the view off a Gather.
 func scrapedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 	t.Helper()
-	mgr := NewConfigManagerWithDebounce(dir, 0)
+	mgr := NewConfigManager(dir, WithDebounce(0))
 	// Loaded and scraped at fixedNow, the instant sharedView reads at: the
 	// fixture's `expires:` would otherwise be judged at the wall clock on
 	// this side only, and t-future's 2999 expiry would split the two (#4436).
@@ -227,7 +227,7 @@ func TestLoadDirParseFailuresMatchTheExporterCounter(t *testing.T) {
 	files["team/_defaults.yaml"] = "defaults: [unclosed\n"
 	writeConfTree(t, dir, files)
 
-	mgr := NewConfigManagerWithDebounce(dir, 0)
+	mgr := NewConfigManager(dir, WithDebounce(0))
 	// The instant LoadDirAt below builds for (#4458): the two configs are
 	// compared whole, so both sides decide `expires:` at one instant.
 	mgr.SetClock(clockwork.NewFakeClockAt(fixedNow))

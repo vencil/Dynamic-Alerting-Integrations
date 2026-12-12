@@ -138,7 +138,7 @@ func TestReload_ProfileEdit_MovesMergedHash(t *testing.T) {
 				"ty.yaml":        "tenants:\n  ty: {}\n",
 			})
 			fresh, _ := freshMetrics(t)
-			m := NewConfigManagerWithDebounce(dir, 0)
+			m := NewConfigManager(dir, WithDebounce(0))
 			m.SetMetrics(fresh)
 			m.SetLogger(log.New(io.Discard, "", 0))
 			defer m.Close()
@@ -213,7 +213,7 @@ func TestReload_ProfileEdit_BareScalarTenantKey(t *testing.T) {
 				"tx.yaml":        "tenants:\n  " + key + ":\n    _profile: std\n",
 			})
 			fresh, _ := freshMetrics(t)
-			m := NewConfigManagerWithDebounce(dir, 0)
+			m := NewConfigManager(dir, WithDebounce(0))
 			m.SetMetrics(fresh)
 			m.SetLogger(log.New(io.Discard, "", 0))
 			defer m.Close()

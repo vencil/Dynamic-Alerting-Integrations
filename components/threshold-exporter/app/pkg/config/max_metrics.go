@@ -7,7 +7,7 @@ import "fmt"
 // any other value as given. A result ≤ 0 means no truncation — resolve.go
 // only truncates when the limit is > 0.
 //
-// ⛔ ONE READING. ResolveAtWithStats (the runtime truncation) and da-guard's
+// ⛔ ONE READING. Resolve (the runtime truncation) and da-guard's
 // PR-time prediction (#2043) both go through here; before #2043 da-guard was
 // handed a hard-coded 500 by its CI workflow, which silently disagreed with
 // the runtime as soon as #2028 made the configured value take effect.

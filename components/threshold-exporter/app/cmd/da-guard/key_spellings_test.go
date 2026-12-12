@@ -34,7 +34,7 @@ func TestKeySpellings_EveryShapeInOrder(t *testing.T) {
 	}
 	raw, _ := json.Marshal(keys)
 	var out, errOut bytes.Buffer
-	if code := runKeySpellings(nil, bytes.NewReader(raw), &out, &errOut); code != exitOK {
+	if code := runKeySpellings(testCtx(keySpellingsCmd, bytes.NewReader(raw), &out, &errOut), nil); code != exitOK {
 		t.Fatalf("exit %d, stderr %q", code, errOut.String())
 	}
 	var got []keySpellingOut
@@ -52,16 +52,16 @@ func TestKeySpellings_RefusesWhatIsNotAKeyList(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{``, `null`, `{}`, `["a", 1]`, `["a", null]`, `["a"] []`, `[`, "[\"\xff\"]", `["\ud800"]`, `["\udc00x"]`} {
 		var out, errOut bytes.Buffer
-		if code := runKeySpellings(nil, strings.NewReader(in), &out, &errOut); code != exitCallerErr || out.Len() != 0 {
+		if code := runKeySpellings(testCtx(keySpellingsCmd, strings.NewReader(in), &out, &errOut), nil); code != exitCallerErr || out.Len() != 0 {
 			t.Errorf("stdin %q: exit %d, stdout %q; want exit %d and no output", in, code, out.String(), exitCallerErr)
 		}
 	}
 	var out, errOut bytes.Buffer
-	if code := runKeySpellings([]string{"x"}, strings.NewReader(`[]`), &out, &errOut); code != exitCallerErr {
+	if code := runKeySpellings(testCtx(keySpellingsCmd, strings.NewReader(`[]`), &out, &errOut), []string{"x"}); code != exitCallerErr {
 		t.Errorf("an argument: exit %d, want %d", code, exitCallerErr)
 	}
 	out.Reset()
-	if code := runKeySpellings(nil, strings.NewReader(`[]`), &out, &errOut); code != exitOK || strings.TrimSpace(out.String()) != "[]" {
+	if code := runKeySpellings(testCtx(keySpellingsCmd, strings.NewReader(`[]`), &out, &errOut), nil); code != exitOK || strings.TrimSpace(out.String()) != "[]" {
 		t.Errorf("empty list: exit %d, stdout %q", code, out.String())
 	}
 }

@@ -310,7 +310,7 @@ func testDanglingSymlinkedCarrier(t *testing.T, collide bool) {
 		t.Errorf("no WARN naming the dangling _defaults.yaml; log:\n%s", logBuf.String())
 	}
 
-	// The root-only mode (tenant-api's MergeTenantWithRootDefaults) goes
+	// The root-only mode (tenant-api's RootPlatform.Merge) goes
 	// through the same enumeration and must agree.
 	rootOnly, err := scanRootDefaults(root)
 	if err != nil {

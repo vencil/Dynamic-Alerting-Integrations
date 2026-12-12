@@ -129,7 +129,7 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	fresh, _ := freshMetrics(t)
 	dir := buildSlowWriteFixture(t, numFiles)
 
-	m := NewConfigManagerWithDebounce(dir, debounceWin)
+	m := NewConfigManager(dir, WithDebounce(debounceWin))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -240,7 +240,7 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	// class (`_count == numFiles`) is covered deterministically by
 	// config_debounce_test.go's back-to-back-trigger tests, not here.
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(fresh.debounceBatch); err != nil {
+	if err := reg.Register(fresh.DebounceBatch); err != nil {
 		t.Fatalf("register debounceBatch: %v", err)
 	}
 	families, err := reg.Gather()

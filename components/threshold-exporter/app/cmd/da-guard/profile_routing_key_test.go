@@ -95,7 +95,7 @@ func TestEffectiveAndServedValues_ProfileRoutingKeyNotApplied(t *testing.T) {
 
 	var eff strings.Builder
 	var errOut strings.Builder
-	if code := runEffective([]string{"--config-dir", root}, &eff, &errOut); code != exitOK {
+	if code := runEffective(testCtx(effectiveCmd, nil, &eff, &errOut), []string{"--config-dir", root}); code != exitOK {
 		t.Fatalf("effective exit %d: %s", code, errOut.String())
 	}
 	var doc struct {
@@ -118,7 +118,7 @@ func TestEffectiveAndServedValues_ProfileRoutingKeyNotApplied(t *testing.T) {
 
 	var srv strings.Builder
 	errOut.Reset()
-	if code := runServedValues([]string{"--config-dir", root}, &srv, &errOut); code != exitOK {
+	if code := runServedValues(testCtx(servedValuesCmd, nil, &srv, &errOut), []string{"--config-dir", root}); code != exitOK {
 		t.Fatalf("served-values exit %d: %s", code, errOut.String())
 	}
 	var sdoc struct {

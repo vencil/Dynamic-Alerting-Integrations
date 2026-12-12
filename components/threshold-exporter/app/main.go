@@ -25,6 +25,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/jonboulle/clockwork"
 )
 
 var (
@@ -92,15 +94,23 @@ func main() {
 	log.Printf("  free-os-mem: %t", freeOSMemAfterReload)
 
 	// Load initial config
-	manager := NewConfigManagerWithDebounce(resolvedPath, scanDebounce)
+	managerPath := resolvedPath
+	opts := []ConfigOption{
+		WithDebounce(scanDebounce),
+		WithLogger(log.Default()),
+		WithMetrics(getConfigMetrics()),
+		WithClock(clockwork.NewRealClock()),
+		WithFreeOSMemAfterReload(freeOSMemAfterReload),
+	}
 	if configDecodeDir != "" {
 		if configDir == "" {
 			log.Fatalf("-config-decode-dir needs -config-dir: the ConfigMap mount it decodes")
 		}
 		log.Printf("  decode:      %s -> %s", configDir, configDecodeDir)
-		manager = NewDecodingConfigManager(configDir, configDecodeDir, scanDebounce)
+		managerPath = configDecodeDir
+		opts = append(opts, WithDecodeFrom(configDir))
 	}
-	manager.SetFreeOSMemAfterReload(freeOSMemAfterReload)
+	manager := NewConfigManager(managerPath, opts...)
 	if err := manager.LoadInitial(); err != nil {
 		log.Fatalf("Failed to load config: %v", err)
 	}

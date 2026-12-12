@@ -31,7 +31,7 @@ package main
 // config_hierarchy_test.go (TestScanDirHierarchical_MixedMode +
 // _DuplicateTenant). These tests exercise the same invariants
 // at the **manager** level (`ConfigManager.Load()` + `diffAndReload`
-// + `populateHierarchyState`) so production hot paths are covered.
+// + `coldHierarchyWith`) so production hot paths are covered.
 
 import (
 	"errors"
@@ -98,7 +98,7 @@ func TestMixedMode_RootDefaultsCascadeToBoth(t *testing.T) {
 	graph := mgr.hierarchy.graph
 	mgr.mu.RUnlock()
 	if graph == nil {
-		t.Fatal("inheritanceGraph nil; populateHierarchyState should have built it")
+		t.Fatal("inheritanceGraph nil; coldHierarchyWith should have built it")
 	}
 
 	// Flat tenant's chain: only root _defaults.yaml.
@@ -144,7 +144,7 @@ func TestMixedMode_RootDefaultsCascadeToBoth(t *testing.T) {
 // History (pre-v2.8.x gap, recorded for context):
 //   - scanDirHierarchical correctly detected the duplicate but
 //     returned a generic fmt.Errorf
-//   - Load()'s populateHierarchyState call ran AFTER `m.config = &cfg`
+//   - Load()'s populateHierarchyState call (now coldHierarchyWith) ran AFTER `m.config = &cfg`
 //     and swallowed the error with WARN log
 //   - Customer could deploy with a duplicate silently merged via map
 //     last-wins iteration — easy to miss in production

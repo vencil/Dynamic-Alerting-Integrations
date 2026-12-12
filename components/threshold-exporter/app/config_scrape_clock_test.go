@@ -85,7 +85,7 @@ func TestScrapeResolvesAtTheManagersClock(t *testing.T) {
 // fallback one on a manager built without it: every access goes through the
 // same lock, so `go test -race` finds no unsynchronized pair here.
 func TestManagerClockAccessIsSynchronized(t *testing.T) {
-	m := &ConfigManager{path: t.TempDir(), isDir: true, debounce: debouncerState{window: time.Hour}}
+	m := &ConfigManager{path: t.TempDir(), source: dirSource{}, debounce: debouncerState{window: time.Hour}}
 	defer m.Close()
 	done := make(chan struct{})
 	go func() {

@@ -242,11 +242,15 @@ REGISTERED: dict[str, dict[str, int]] = {
         "save_state os.replace [state]": 1,
     },
     "scripts/ops/bench_synth_tenants.py": {
-        "apply_merge_patch os.fdopen [scratch]": 1,
-        "apply_merge_patch tempfile.mkstemp [scratch]": 1,
-        # #4477: the ConfigMap's keys, written under scratch_dir() for
-        # `da-guard parse-tree` to read.
-        "tenant_declarations open(w) [scratch]": 1,
+        # #4570: a copy of --config-dir plus the synthetic tenant files, and
+        # the original shards put back from the state file — each under a
+        # TemporaryDirectory, for `da-guard confd-split` / kubectl / helm.
+        # The chmod makes the copy's root writable (a 0555 conf.d).
+        "_copy_regular shutil.copy2 [scratch]": 1,
+        "add_carriers open(w) [scratch]": 1,
+        "snapshot_tree .chmod [scratch]": 1,
+        "snapshot_tree shutil.copytree [scratch]": 1,
+        "cmd_cleanup open(w) [scratch]": 1,
     },
     "scripts/ops/commit_helper.py": {
         "check_commit_msg os.fdopen [scratch]": 1,

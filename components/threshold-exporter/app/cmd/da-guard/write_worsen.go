@@ -289,7 +289,7 @@ func judgedBlocks(blocks []keyverdict.Block) []keyverdict.Block {
 
 // treeValidation is what `da-guard --config-dir <root>` with no other flag
 // reports as an error on the tree opts makes it read, by stable key: the
-// same ScopeEffective (ScopeEffectiveWith), the same flags' defaults, the
+// same ScopeEffective (of the whole tree, with opts), the same flags' defaults, the
 // same buildCheckInput and guard check as runWith — and the cardinality cap
 // that tree's own root carrier sets (limits: a cold scan of the same tree).
 // A tenant declared in two files stops validation there (exit 2); here it is
@@ -300,7 +300,7 @@ func treeValidation(root string, opts config.ScanOptions, limits *config.TreeSca
 	out map[string]writeWorsened, duplicated map[string]bool, err error) {
 	out, duplicated = map[string]writeWorsened{}, map[string]bool{}
 	opts.SkipDuplicated = true
-	scoped, err := config.ScopeEffectiveWith(root, opts, at)
+	scoped, err := config.ScopeEffective(root, "", opts, at)
 	var de *config.DecodeError
 	switch {
 	case errors.As(err, &de):

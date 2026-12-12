@@ -113,10 +113,14 @@ grep "ns/op" /tmp/bench.txt   # 僅看結果行
 
 ## Under-Load Bench 注意事項
 
-- 合成 100 個 tenant → patch ConfigMap → 等 exporter SHA-256 hot-reload → 等 2 個 scrape cycle → 採樣
-- **reload 偵測依賴 `user_threshold` series 數量增長**，若 exporter 未連接 ConfigMap volume 則永遠 timeout
+- 流程（ADR-042：切片 immutable，不能 patch）：複製 `CONFDIR` 一次（原切片與注入切片都出自這份快照）→ 每個合成 tenant 加一個 `synth-NNNN.yaml` → `confd-split` → server-side apply 切片 → `helm upgrade --reuse-values -f <切片>/values.yaml --wait` → 等本次的每個合成 tenant（`synth-0000`..，依名核對）都有注入開始之後抓到的 `user_threshold` 樣本（舊 target 在 stale marker 前殘留的樣本時間戳較早，不算）→ 等 2 個 scrape cycle → 採樣
+- **`CONFDIR` 必須就是叢集正在跑的樹**：`make benchmark` 匯出的 `CONFDIR` 與 `make component-deploy` 同一個；Deployment 掛的切片與 `CONFDIR` 切出來的不一致就拒跑（rc 1），叢集不動。上一輪清理失敗留下合成 tenant 時也是這個拒絕。`CONFDIR` 本身已宣告任何 `synth-*` tenant 也拒跑（rc 1）：起點已有合成負載，量到的就不是這次的 N 個
+- 報表的 `reload_latency_s` 現在量的是「inject 開始（含兩次切片與 helm rollout）→ 新 series 出現」，不是 hot-reload；與 ADR-042 之前的數字不可比。90s 內沒等到全部合成 tenant 的 series 時記為未量得（JSON 為 `null`），其餘指標照採
+- da-guard：`make benchmark` 指向 `.build/da-guard`（設了 `DA_GUARD_BINARY` 就用它），不會自動建；沒有就先 `make da-guard-build`
+- `CONFDIR` 裡有絕對 symlink、解析後離開樹的 symlink、或 FIFO／socket／裝置檔時拒跑（rc 2）：它們的內容不在快照裡，兩次切片之間可能改變。樹內的相對 symlink 照常複製成 link（刻意不解參照：目錄 symlink 解開後複本會多出 exporter 不讀的檔）
+- 中斷（Ctrl-C）在 `helm upgrade --wait` 期間會讓 release 停在 `pending-upgrade`，清理的 `helm upgrade` 會被擋；先 `helm rollback threshold-exporter -n monitoring` 再重跑清理
 - **scrape cycle 等待必須 ≥ 35s**（2 × 15s scrape_interval + buffer）
-- 完成後自動清理合成 tenant（移除 `synth-*` key）
+- 完成後自動清理：重新部署 `CONFDIR` 的切片、核對 Deployment 掛回原切片、刪掉只屬於注入的切片；失敗時 state 檔保留（權限 0600，記著原切片的 manifest 與 values），`python3 scripts/ops/bench_synth_tenants.py cleanup --state-file <檔>` 重試。清理先看 Deployment 掛什麼：掛注入或原切片都 rollout 回原切片（spec 已是原切片不代表 rollout 完成，仍走 `helm --wait`）；兩者皆非（之後有人部署了別的設定）就拒絕（rc 1）、叢集不動，重試也無用，注入切片要手動刪
 - Kind 環境 100 tenant 安全；1000+ tenant 可能撐爆記憶體
 
 ## Alertmanager Bench 注意事項

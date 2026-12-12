@@ -22,7 +22,7 @@ import (
 func servedKeyChecksFor(t *testing.T, files map[string]string) map[string]servedKeyChecks {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	if c := runServedValues([]string{"--config-dir", writeTree(t, files)}, &out, &errOut); c != exitOK {
+	if c := runServedValues(testCtx(servedValuesCmd, nil, &out, &errOut), []string{"--config-dir", writeTree(t, files)}); c != exitOK {
 		t.Fatalf("served-values exit %d: %s", c, errOut.String())
 	}
 	var doc struct {

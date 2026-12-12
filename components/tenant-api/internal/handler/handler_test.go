@@ -852,7 +852,7 @@ func TestPutTenant_InvalidYAML(t *testing.T) {
 // body (the real conf.d/{id}.yaml shape). They previously DIVERGED — POST
 // /{id}/validate merged _defaults.yaml and said "valid", but Writer.Write's
 // validate() did not and rejected the commit ("validate says OK, save says NO").
-// Both now route through cfg.MergeTenantWithRootDefaults, so a body the dry-run
+// Both now route through cfg.RootPlatform.Merge, so a body the dry-run
 // blesses must also commit cleanly. (Driving Writer.Write directly, rather than
 // PUT-over-HTTP, keeps the assertion on the validation parity instead of the
 // RBAC-identity / git-author harness.)
@@ -1074,15 +1074,32 @@ func TestBuildPatchYAML_MultipleKeys(t *testing.T) {
 }
 
 // --- loadMergedConfig tests ---
+//
+// The merge's maps are not exported (cfg.TenantMerge); these read what GET
+// reads from it, the resolved rows. That the root carrier's Defaults and
+// StateFilters reach the merge as maps is pinned in pkg/config
+// (TestMergeTenantWithRootDefaults_PopulatesDefaults / _PropagatesStateFilters).
+
+// mergedRowValue is the value of tenant's warning row for component/metric
+// in rows, and whether there is one.
+func mergedRowValue(rows []cfg.ResolvedThreshold, tenant, component, metric string) (float64, bool) {
+	for _, r := range rows {
+		if r.Tenant == tenant && r.Component == component && r.Metric == metric &&
+			r.Severity == "warning" && len(r.CustomLabels) == 0 && len(r.RegexLabels) == 0 {
+			return r.Value, true
+		}
+	}
+	return 0, false
+}
 
 func TestLoadMergedConfig_NoDefaults(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, "db-a", tenantData, fixedLoadAt)
+	merged := loadMergedConfig(configDir, tenantData, fixedLoadAt)
 
-	if _, ok := merged.Tenants["db-a"]; !ok {
-		t.Error("expected db-a in merged tenants")
+	if v, ok := mergedRowValue(merged.ResolveAt(fixedLoadAt), "db-a", "mysql", "threads_running"); !ok || v != 70 {
+		t.Errorf("expected db-a mysql_threads_running=70 in the merge, got %v (present=%v)", v, ok)
 	}
 }
 
@@ -1092,26 +1109,16 @@ func TestLoadMergedConfig_WithDefaults(t *testing.T) {
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 90\n",
 	})
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, "db-a", tenantData, fixedLoadAt)
+	merged := loadMergedConfig(configDir, tenantData, fixedLoadAt)
+	rows := merged.ResolveAt(fixedLoadAt)
 
-	if merged.Defaults["mysql_connections"] != 80 {
-		t.Errorf("expected mysql_connections default 80, got %v", merged.Defaults["mysql_connections"])
+	// A key the tenant does not write resolves to the root default.
+	if v, ok := mergedRowValue(rows, "db-a", "mysql", "connections"); !ok || v != 80 {
+		t.Errorf("expected mysql_connections from the default (80), got %v (present=%v)", v, ok)
 	}
-	if merged.Defaults["mysql_threads_running"] != 90 {
-		t.Errorf("expected mysql_threads_running default 90, got %v", merged.Defaults["mysql_threads_running"])
-	}
-}
-
-func TestLoadMergedConfig_WithStateFilters(t *testing.T) {
-	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
-		"_defaults.yaml": "defaults:\n  mysql_threads_running: 90\nstate_filters:\n  container_crashloop:\n    reasons: [CrashLoopBackOff]\n    severity: critical\n",
-	})
-	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, "db-a", tenantData, fixedLoadAt)
-
-	if _, ok := merged.StateFilters["container_crashloop"]; !ok {
-		t.Error("expected container_crashloop in state_filters")
+	// A key it writes resolves to its own value over the default.
+	if v, ok := mergedRowValue(rows, "db-a", "mysql", "threads_running"); !ok || v != 70 {
+		t.Errorf("expected mysql_threads_running from the tenant (70), got %v (present=%v)", v, ok)
 	}
 }
 

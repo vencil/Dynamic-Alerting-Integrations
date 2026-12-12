@@ -9,7 +9,6 @@ package main
 // running in CI as in production, just with a faster clock.
 
 import (
-	"errors"
 	"io"
 	"log"
 	"os"
@@ -66,7 +65,7 @@ func TestTriggerDebouncedReload_BatchesMultipleTriggers(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 20*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(20*time.Millisecond))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -101,7 +100,7 @@ func TestTriggerDebouncedReload_TimerResetExtendsWindow(t *testing.T) {
 	writeHierarchicalFixture(t, dir, "90")
 
 	window := 40 * time.Millisecond
-	m := NewConfigManagerWithDebounce(dir, window)
+	m := NewConfigManager(dir, WithDebounce(window))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -152,7 +151,7 @@ func TestTriggerDebouncedReload_ZeroWindowIsSynchronous(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -175,7 +174,7 @@ func TestClose_StopsPendingTimer(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 50*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(50*time.Millisecond))
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
 	}
@@ -199,7 +198,7 @@ func TestDiffAndReload_HierarchicalMode_SourceChange(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0) // synchronous for determinism
+	m := NewConfigManager(dir, WithDebounce(0)) // synchronous for determinism
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -252,7 +251,7 @@ func TestDiffAndReload_DefaultsChangeNoOp(t *testing.T) {
 	// effect on the merged result.
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -299,7 +298,7 @@ tenants:
     mysql_connections: "42"
 `)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -330,7 +329,7 @@ func TestPendingDebounceReasons_AccumulatesThenClears(t *testing.T) {
 	writeHierarchicalFixture(t, dir, "90")
 
 	// Long window so we can observe accumulation.
-	m := NewConfigManagerWithDebounce(dir, 100*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(100*time.Millisecond))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -384,7 +383,7 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	writeHierarchicalFixture(t, dir, "90")
 
 	const numTriggers = 4
-	m := NewConfigManagerWithDebounce(dir, 50*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(50*time.Millisecond))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -398,8 +397,8 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	// assertions tolerate that intra-test late observation. Cross-test
 	// leak is no longer a concern post-#4a (sibling tests use their
 	// own fresh).
-	baseReload := histogramSampleCount(t, fresh.reloadDuration)
-	baseBatchCount := histogramSampleCount(t, fresh.debounceBatch)
+	baseReload := histogramSampleCount(t, fresh.ReloadDuration)
+	baseBatchCount := histogramSampleCount(t, fresh.DebounceBatch)
 	baseFire := m.DebounceFiredCount()
 
 	for i := 0; i < numTriggers; i++ {
@@ -450,8 +449,8 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	//      prior leak's late ObserveReloadDuration may add more)
 	//   3. when deltaReload == deltaFire AND deltaFire == 1 (no leak
 	//      detected), batch sum == numTriggers exactly.
-	deltaReload := histogramSampleCount(t, fresh.reloadDuration) - baseReload
-	deltaBatchCount := histogramSampleCount(t, fresh.debounceBatch) - baseBatchCount
+	deltaReload := histogramSampleCount(t, fresh.ReloadDuration) - baseReload
+	deltaBatchCount := histogramSampleCount(t, fresh.DebounceBatch) - baseBatchCount
 
 	if deltaBatchCount != deltaFire {
 		t.Errorf("batch-fire lockstep violated: deltaBatch=%d != deltaFire=%d (both atomic under m.debounce.mu in fireDebounced steps 1+2)", deltaBatchCount, deltaFire)
@@ -467,7 +466,7 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	leaked := deltaReload > deltaFire
 	if !leaked && deltaFire == 1 {
 		reg := prometheus.NewRegistry()
-		if err := reg.Register(fresh.debounceBatch); err != nil {
+		if err := reg.Register(fresh.DebounceBatch); err != nil {
 			t.Fatalf("register batch: %v", err)
 		}
 		families, err := reg.Gather()
@@ -495,7 +494,7 @@ func TestSyncFallback_EmitsReloadDurationButNoBatch(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -505,7 +504,7 @@ func TestSyncFallback_EmitsReloadDurationButNoBatch(t *testing.T) {
 	m.triggerDebouncedReload(ReloadReasonSource)
 
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(fresh.reloadDuration); err != nil {
+	if err := reg.Register(fresh.ReloadDuration); err != nil {
 		t.Fatalf("register reload: %v", err)
 	}
 	families, _ := reg.Gather()
@@ -521,7 +520,7 @@ func TestSyncFallback_EmitsReloadDurationButNoBatch(t *testing.T) {
 	// Plain Histogram series always exists after registration; assert
 	// no Observe via sample count, not series count.
 	reg2 := prometheus.NewRegistry()
-	if err := reg2.Register(fresh.debounceBatch); err != nil {
+	if err := reg2.Register(fresh.DebounceBatch); err != nil {
 		t.Fatalf("register batch: %v", err)
 	}
 	families, _ = reg2.Gather()
@@ -546,7 +545,7 @@ func TestFreeOSMemory_DisabledByDefault_NoCounterBump(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -556,7 +555,7 @@ func TestFreeOSMemory_DisabledByDefault_NoCounterBump(t *testing.T) {
 
 	m.triggerDebouncedReload(ReloadReasonSource)
 
-	if got := testutil.ToFloat64(fresh.freeOSMemory); got != 0 {
+	if got := testutil.ToFloat64(fresh.FreeOSMemory); got != 0 {
 		t.Errorf("lever off: da_config_free_os_memory_total should be 0, got %v", got)
 	}
 }
@@ -573,7 +572,7 @@ func TestFreeOSMemory_EnabledBumpsCounterPerReload(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetFreeOSMemAfterReload(true)
 	defer m.Close()
@@ -586,7 +585,7 @@ func TestFreeOSMemory_EnabledBumpsCounterPerReload(t *testing.T) {
 		m.triggerDebouncedReload(ReloadReasonSource)
 	}
 
-	if got := testutil.ToFloat64(fresh.freeOSMemory); got != float64(reloads) {
+	if got := testutil.ToFloat64(fresh.FreeOSMemory); got != float64(reloads) {
 		t.Errorf("lever on: expected da_config_free_os_memory_total=%d (one FreeOSMemory per sync reload), got %v", reloads, got)
 	}
 }
@@ -598,7 +597,7 @@ func TestTriggerDebouncedReload_Concurrent(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 30*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(30*time.Millisecond))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -649,7 +648,7 @@ func TestEmitParseFailureSignal(t *testing.T) {
 			name:          "defaults-chain failure attributes to defaults basename",
 			tenantFile:    "team-a/tenant-x.yaml",
 			defaultsChain: []string{"/conf.d/db/_defaults.yaml"},
-			mergeErr:      errors.New("parse defaults[0]: yaml: line 3: did not find expected key"),
+			mergeErr:      mergeErrFor(t, "tenants:\n  tenant-x:\n    cpu: 1\n", "defaults: [this is not a map\n"),
 			wantBasename:  "_defaults.yaml",
 			wantLog:       "ERROR: skip unparseable defaults/profiles file",
 		},
@@ -658,7 +657,7 @@ func TestEmitParseFailureSignal(t *testing.T) {
 			tenantFile: "team-a/broken-tenant.yaml",
 			// chain present but NOT the culprit — must not be mis-attributed.
 			defaultsChain: []string{"/conf.d/db/_defaults.yaml"},
-			mergeErr:      errors.New("parse tenant: yaml: line 2: mapping values are not allowed in this context"),
+			mergeErr:      mergeErrFor(t, "tenants:\n  tenant-x: [broken\n", "defaults:\n  cpu: 1\n"),
 			wantBasename:  "broken-tenant.yaml",
 			wantLog:       "",
 		},
@@ -672,7 +671,7 @@ func TestEmitParseFailureSignal(t *testing.T) {
 
 			emitParseFailureSignal(fresh, testLogger, "tenant-x", tt.tenantFile, tt.defaultsChain, tt.mergeErr)
 
-			if got := testutil.ToFloat64(fresh.parseFailures.WithLabelValues(tt.wantBasename)); got != 1 {
+			if got := testutil.ToFloat64(fresh.ParseFailures.WithLabelValues(tt.wantBasename)); got != 1 {
 				t.Errorf("parseFailures{file_basename=%s} = %v, want 1", tt.wantBasename, got)
 			}
 			if tt.wantLog == "" {
@@ -684,6 +683,18 @@ func TestEmitParseFailureSignal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// mergeErrFor is the error the reload's merge (config.ComputeMergedHash)
+// returns for one tenant file and a one-file defaults chain: the typed error
+// emitParseFailureSignal classifies, not a string that reads like it.
+func mergeErrFor(t *testing.T, tenant, defaults string) error {
+	t.Helper()
+	_, err := config.ComputeMergedHash(config.ParseTenantDoc([]byte(tenant)), "tenant-x", []config.ChainDefaults{config.ParseChainDefaults([]byte(defaults))}, config.TenantLayers{})
+	if err == nil {
+		t.Fatal("merge of the broken input succeeded")
+	}
+	return err
 }
 
 // TestDebounceWindow_ServedAndCommittedStateLagDiskUntilFire pins what a
@@ -701,7 +712,7 @@ func TestDebounceWindow_ServedAndCommittedStateLagDiskUntilFire(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "21")
 
-	m := NewConfigManagerWithDebounce(dir, 60*time.Second)
+	m := NewConfigManager(dir, WithDebounce(60*time.Second))
 	defer m.Close()
 	fc := clockwork.NewFakeClock()
 	m.SetClock(fc)
@@ -761,7 +772,7 @@ func TestTriggerDebouncedReload_TriggerAfterFireDoesNotRearm(t *testing.T) {
 	writeHierarchicalFixture(t, dir, "90")
 
 	const window = 60 * time.Second
-	m := NewConfigManagerWithDebounce(dir, window)
+	m := NewConfigManager(dir, WithDebounce(window))
 	defer m.Close()
 	fc := clockwork.NewFakeClock()
 	m.SetClock(fc)

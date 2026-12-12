@@ -34,7 +34,7 @@ func TestClassifyDefaultsNoOpEffect_PlatformKeyShadowedAcrossSpellings(t *testin
 			t.Parallel()
 			got, err := classifyDefaultsNoOpEffect([]byte(tc.body), "t1", nil, nil, nil, nil, nil, nil, nil,
 				[]string{"mysql_threads_running"}, nil, nil, nil)
-			if err != nil || got != tc.want {
+			if err != nil || string(got) != tc.want {
 				t.Errorf("got %q (err %v), want %q", got, err, tc.want)
 			}
 		})
@@ -53,7 +53,7 @@ func TestClassifyDefaultsNoOpEffect_PlatformKeyShadowedAcrossSpellings(t *testin
 // mysql_connections; 1 row once a carrier exists) — every key is "not in
 // defaults" — so on the only layout where the watch path takes
 // incrementalLoadFrom there is nothing for these assertions to read. It used
-// to reach patchTenants through the removed `IncrementalLoad()` on the
+// to reach config.PatchTenants through the removed `IncrementalLoad()` on the
 // carrier tree, a combination production never runs. On the flat layout
 // the fast path's multi-source precedence is pinned by the flat tree of
 // TestTheFastPathAlwaysLandsWhereAFullLoadWould (every tenant override
@@ -99,7 +99,7 @@ func TestPlatformTenantAliasSurvivesReload(t *testing.T) {
 
 // TestTheFlatFastPathUnionsAcrossSpellings (#1577): on a tree with no
 // `_defaults` carrier — the only layout where the watch path reaches
-// incrementalLoadFrom and patchTenants — a tenant declared by a platform file
+// incrementalLoadFrom and config.PatchTenants — a tenant declared by a platform file
 // (`_profiles.yaml`, canonical `mysql_threads_running`) and by its own file
 // (legacy `mysql_cpu`) must come out of a tenant-only reload with the same
 // `Tenants` entry a fresh Load builds: one threshold, the tenant's spelling.
@@ -107,7 +107,7 @@ func TestPlatformTenantAliasSurvivesReload(t *testing.T) {
 // ⛔ CONFIG LAYER ON PURPOSE. A flat tree serves no threshold row (see the
 // test above), so /metrics cannot tell the two apart; `Tenants` can.
 // MEASURED: with reclaimTenantFrom's cross-spelling overlay (since #2370
-// config.OverlayTenantLayer) replaced by
+// overlayTenantLayer, via config.PatchTenants) replaced by
 // a per-key assignment, the reload keeps BOTH spellings
 // (mysql_cpu:91 mysql_threads_running:75 redis_x:1) while a fresh Load keeps
 // only mysql_cpu — this test fails; restored, it passes.

@@ -532,6 +532,7 @@
         "components/threshold-exporter/app/cmd/da-guard/selfcheck",
         "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d",
         "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/team",
+        "components/threshold-exporter/app/internal/atomicfile",
         "components/threshold-exporter/app/internal/confdlayout",
         "components/threshold-exporter/app/internal/guard",
         "components/threshold-exporter/app/internal/guard/findingkind",

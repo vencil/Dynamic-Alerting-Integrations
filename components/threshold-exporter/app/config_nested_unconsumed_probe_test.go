@@ -76,7 +76,7 @@ func TestNestedPlatformFileProbe_OnlyTheCarrierIsJudgedByItsDecode(t *testing.T)
 			if err := mgr.Load(); err != nil {
 				t.Fatalf("Load: %v", err)
 			}
-			count := promtest.ToFloat64(fresh.parseFailures.WithLabelValues(base))
+			count := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues(base))
 			loud := strings.Contains(buf.String(), "ERROR: skip unparseable")
 
 			_, dropped, err := config.LoadDirAt(root, nil, fixedNow)
@@ -91,7 +91,7 @@ func TestNestedPlatformFileProbe_OnlyTheCarrierIsJudgedByItsDecode(t *testing.T)
 			}
 
 			if tc.kind != "" {
-				refused := promtest.ToFloat64(fresh.parseRefused.WithLabelValues(base, tc.kind))
+				refused := promtest.ToFloat64(fresh.ParseRefused.WithLabelValues(base, tc.kind))
 				if count == 0 || refused != count || !loud || !inDropped ||
 					!strings.Contains(buf.String(), "(kind "+tc.kind+")") {
 					t.Errorf("want a parse failure of kind %s: parse_failure{%s} = %v, parse_refused{%s} = %v, ERROR logged = %v, in LoadDirAt parseFailed = %v (%v); log:\n%s",
@@ -171,8 +171,8 @@ func TestNestedPlatformFileProbe_ReadableFileKeepsItsWarnings(t *testing.T) {
 				t.Fatalf("Load: %v", err)
 			}
 			log := buf.String()
-			count := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("_platform.yaml"))
-			refused := promtest.ToFloat64(fresh.parseRefused.WithLabelValues("_platform.yaml", "decode_error"))
+			count := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_platform.yaml"))
+			refused := promtest.ToFloat64(fresh.ParseRefused.WithLabelValues("_platform.yaml", "decode_error"))
 			warns := []string{
 				`WARN: tenants: block in nested platform file`,
 				`(tenants "t-team")`,
