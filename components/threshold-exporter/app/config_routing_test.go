@@ -1,7 +1,7 @@
 package main
 
 // Profile + Routing tests — _routing_profiles resolution, receiver type
-// validation, matcher dedup, RoutingMap YAML round-trip, ProfileRef
+// validation, matcher dedup, routing-map YAML round-trip, profile-ref
 // fallback chain (tenant override → profile → defaults). Shared helpers live in config_test.go.
 
 import (
@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// region ProfilesAndRouting — profile resolution, routing configuration, and profile merging
+// region Profiles and routing — profile resolution, routing configuration, and profile merging
 
 func TestValidateTenantKeys_MetadataReservedKey(t *testing.T) {
 	t.Parallel()

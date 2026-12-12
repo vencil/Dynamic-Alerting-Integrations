@@ -117,9 +117,7 @@ type configMetrics struct {
 // failure appeared fails its own scan and counts once more
 // (reloadScan).
 //   - duplicate_tenant: the walk succeeded but one tenant id is declared in
-//     two files (*config.DuplicateTenantError, TreeScan.Conflict). (#1577
-//     removed `IncrementalLoad()`, the one reload entry that skipped this
-//     check.)
+//     two files (*config.DuplicateTenantError, TreeScan.Conflict).
 //   - walk_error: the error config.ScanDirTree itself returns — the root
 //     cannot be statted or is not a directory. (Its WalkDir callback never
 //     returns an error, so the walk erroring is not a further source; see
@@ -229,8 +227,7 @@ func classifyScanFailure(err error) string {
 // Default metric instance used by the production server. Tests that want
 // isolation construct a fresh instance via newConfigMetrics() (or the
 // freshMetrics test helper) and inject it on the consumer via
-// ConfigManager.SetMetrics or scanDirTreeAt's metrics parameter — see #4a
-// for the global-swap migration. setConfigMetrics was removed; reading
+// ConfigManager.SetMetrics or scanDirTreeAt's metrics parameter. Reading
 // from the singleton via getConfigMetrics is the only legitimate
 // production access path.
 var (
@@ -247,7 +244,7 @@ func newConfigMetrics() *configMetrics {
 // getConfigMetrics returns the active instance, allocating the default on
 // first use. Safe for concurrent access: sync.Once guarantees the write in
 // Do happens-before every return, so no additional mutex is needed (the
-// instance is never reassigned — setConfigMetrics was removed in #4a).
+// instance is never reassigned).
 func getConfigMetrics() *configMetrics {
 	configMetricsOnce.Do(func() {
 		configMetricsInst = newConfigMetrics()
@@ -267,14 +264,12 @@ func getConfigMetrics() *configMetrics {
 // parse helpers, which receive a *configMetrics parameter that production
 // wiring fills from m.getMetrics() and tests fill with freshMetrics.
 //
-// There are deliberately NO top-level singleton wrapper functions here.
-// An earlier revision kept a `func Name(...) { getConfigMetrics().Name() }`
-// twin per method; they were removed in #4a because writing to the global
-// singleton bypasses the injection seam — collector_test.go documents a
-// real bug where the first Collect used the top-level PublishTenantMetrics-
-// OverLimit form and silently wrote past the injected instance. Reading the
-// singleton is confined to the wiring call sites above; mutation is
-// method-only so the footgun cannot recur.
+// There are deliberately NO top-level singleton wrapper functions here
+// (a `func Name(...) { getConfigMetrics().Name() }` twin per method):
+// writing to the global singleton bypasses the injection seam, so a caller
+// that reached for a wrapper would silently write past the injected
+// instance. Reading the singleton is confined to the wiring call sites
+// above; mutation is method-only.
 // ─────────────────────────────────────────────────────────────────────
 
 // IncParseFailure bumps the parse-failure counter for a specific file

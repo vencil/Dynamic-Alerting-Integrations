@@ -155,8 +155,8 @@ func TestRootCarrierPairIsOneFileOnEveryPlane(t *testing.T) {
 			pe.DefaultsChain, pe.MergedHash, chainBases(ec.DefaultsChain), ec.MergedHash)
 	}
 
-	// ⛔ Not on the quiet tick: a misconfigured tree must not WARN every
-	// WatchInterval.
+	// ⛔ Not on the quiet tick: a misconfigured tree must not WARN on every
+	// watch tick.
 	logBuf.Reset()
 	if changed, _, err := m.detectChange(); err != nil || changed {
 		t.Fatalf("quiet detectChange: changed=%v err=%v", changed, err)

@@ -1,6 +1,6 @@
 package main
 
-// Resolve / ResolveAt / ResolveStateFilters tests + ParseMetricKey.
+// Resolve / ResolveAt / ResolveStateFiltersAt tests + ParseMetricKey.
 // Shared helpers (SV / SVScheduled / writeTestFile) live in config_test.go.
 
 import (
@@ -10,7 +10,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// region ThresholdResolution — basic Resolve/ResolveAt tests
+// region Threshold resolution — basic Resolve/ResolveAt tests
 
 func TestResolve_ThreeState(t *testing.T) {
 	t.Parallel()
@@ -146,7 +146,7 @@ func TestResolve_TenantWithNoOverrides(t *testing.T) {
 
 // endregion
 
-// region MetricKeyParsing — test helpers and key parsing
+// region Metric key parsing — test helpers and key parsing
 
 func TestParseMetricKey(t *testing.T) {
 	t.Parallel()
@@ -170,7 +170,7 @@ func TestParseMetricKey(t *testing.T) {
 }
 
 // endregion
-// region StateFiltersResolution — state filter tests and validation
+// region State filters resolution — state filter tests and validation
 
 // --- Scenario C: State Filter Tests ---
 

@@ -52,9 +52,7 @@ func TestClassifyDefaultsNoOpEffect_PlatformKeyShadowedAcrossSpellings(t *testin
 // row at all (measured: ResolveAt returns 0 rows for a tenant file setting
 // mysql_connections; 1 row once a carrier exists) — every key is "not in
 // defaults" — so on the only layout where the watch path takes
-// incrementalLoadFrom there is nothing for these assertions to read. It used
-// to reach config.PatchTenants through the removed `IncrementalLoad()` on the
-// carrier tree, a combination production never runs. On the flat layout
+// incrementalLoadFrom there is nothing for these assertions to read. On the flat layout
 // the fast path's multi-source precedence is pinned by the flat tree of
 // TestTheFastPathAlwaysLandsWhereAFullLoadWould (every tenant override
 // against a full load), which never writes the legacy spelling; the

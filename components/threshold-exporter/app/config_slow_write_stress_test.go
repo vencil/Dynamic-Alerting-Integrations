@@ -105,9 +105,8 @@ func waitForQuiescence(
 //	    which doesn't violate any contract as long as 1 + 2 hold).
 //	(4) No goroutine leak: Close() drains.
 //
-// Test name retains `TornStateStress` for git-blame continuity even
-// though the rewrite no longer hard-asserts "no torn fires" — see
-// the file-level comment for the issue #157 history.
+// The test does not hard-assert "no torn fires"; the file-level comment
+// says why.
 func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	const (
 		numFiles      = 50

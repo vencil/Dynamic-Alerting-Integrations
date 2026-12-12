@@ -43,13 +43,11 @@ package main
 // ⛔ TWO TREES, BECAUSE THE WATCH PATH HAS TWO RELOADS. Reloads go
 // through watchReload — the watch loop's own entry — and that reaches the
 // fast path (incrementalLoadFrom, config.PatchTenants) only for a tree with no
-// `_defaults` carrier. This file used to drive the removed `IncrementalLoad()`
-// on a tree WITH one, so every catch rate above was measured on a combination
-// production never runs. The "flat" tree keeps the same competing-sources shape
+// `_defaults` carrier. The "flat" tree keeps the competing-sources shape
 // with the platform `tenants:` block in `_profiles.yaml` (no carrier), and is
-// the one that guards the fast path; the "carrier" tree is the original
-// fixture, and now differentials the hierarchical reload against a restart.
-// Re-measured on the flat tree after the move (each fix reverted alone,
+// the one that guards the fast path; the "carrier" tree differentials the
+// hierarchical reload against a restart.
+// Measured on the flat tree (each fix reverted alone,
 // failing seeds out of 300; the carrier tree catches none of them, since it
 // never reaches that code):
 //

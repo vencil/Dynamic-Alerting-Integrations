@@ -123,7 +123,7 @@ type GuardSummary struct {
 // CLI (cmd/da-guard) is where YAML → map[string]any conversion lives.
 type CheckInput struct {
 	// EffectiveConfigs maps tenant ID → the post-merge effective
-	// config (i.e. new defaults deepMerged with the tenant's
+	// config (i.e. new defaults deep-merged with the tenant's
 	// override). Caller is responsible for the merge — see package
 	// header for why we don't pull a merge engine into this package.
 	EffectiveConfigs map[string]map[string]any `json:"effective_configs"`

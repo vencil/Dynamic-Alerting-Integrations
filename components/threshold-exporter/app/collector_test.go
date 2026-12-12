@@ -99,7 +99,7 @@ func TestCollector_Collect_MaintenanceExpiry(t *testing.T) {
 
 	// Should emit da_config_event for expired maintenance
 	eventCount := testutil.CollectAndCount(collector, "da_config_event")
-	// Whether events are emitted depends on ResolveMaintenanceExpiries implementation
+	// Whether events are emitted depends on ResolveMaintenanceExpiriesAfterStateFiltersAtLogf
 	_ = eventCount // Just verify no panic
 }
 

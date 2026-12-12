@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// region MetadataAndValidation — metadata resolution and tenant key validation
+// region Metadata and validation — metadata resolution and tenant key validation
 
 // ResolveMetadata
 // ============================================================

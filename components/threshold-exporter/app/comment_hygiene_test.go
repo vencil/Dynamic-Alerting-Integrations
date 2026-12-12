@@ -7,7 +7,7 @@ package main
 //   - A camelCase word in a comment is a name. It must be declared somewhere in
 //     this module (any identifier, a file's base name, or a camelCase word
 //     inside a string literal such as a subtest or metric name), or be listed
-//     in commentNameAllowlist as a name this module does not declare (a
+//     in testdata/comment_name_allowlist.txt as a name this module does not declare (a
 //     library API, a product, a Kubernetes kind). A rename that leaves a
 //     comment on the old name fails here instead of shipping a pointer to
 //     nothing.
@@ -53,9 +53,9 @@ var issueRef = regexp.MustCompile(`#[0-9]{2,}\b|\bTRK-[0-9]+\b`)
 const issueRefCeiling = 0
 
 type commentScan struct {
-	declared map[string]bool
-	words    map[string][]string // camelCase word -> first positions
-	markers  []string
+	declared         map[string]bool
+	words            map[string][]string // camelCase word -> first positions
+	markers          []string
 	issueRefsNonTest int
 }
 

@@ -16,7 +16,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// region DirectoryLoading — LoadDirAt tests and file hashing
+// region Directory loading — LoadDirAt tests and file hashing
 
 func TestConfigManager_LoadFileWithStateFilters(t *testing.T) {
 	content := `
@@ -281,7 +281,7 @@ tenants:
 	}
 
 	// Invariant #2: parse-failure metric incremented for `_defaults.yaml`
-	// basename. This may run via loadDir (initial scan).
+	// basename.
 	if count := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_defaults.yaml")); count < 1 {
 		t.Errorf("da_config_parse_failure_total{file_basename=_defaults.yaml} = %v, want >= 1", count)
 	}

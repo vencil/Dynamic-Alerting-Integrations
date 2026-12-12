@@ -267,25 +267,18 @@ func TestAnUnparseableFileMovesBothPlanesTogether(t *testing.T) {
 // TestATenantDeclaredInTwoFilesSurvivesAnEditToEitherOne guards the removal
 // loops against the question they were not actually asking.
 //
-// ⛔ `patchedTenants` ANSWERS "DID IT MOVE THIS ROUND", NOT "IS IT STILL
-// DECLARED". A tenant named by two files at once is invalid — a full load
-// hard-rejects it with DuplicateTenantError — but `incrementalLoadFrom`
-// itself does not check, and when this test was written the
-// `IncrementalLoad()` entry fed it such a scan unchecked. Once it was, both
-// removal loops deleted the tenant the moment EITHER owning file was edited
-// for any reason, because the other file did not change this round and so was
-// absent from `patchedTenants`. The tenant left the merged config while a file
-// on disk still declared it, and the divergence audit (cause "a", removed in
-// #1957) blamed a parse failure — sending the operator to look for a line
-// that does not exist.
+// ⛔ THE FILES PATCHED THIS ROUND (PatchTenants' `changed`) ANSWER "DID IT
+// MOVE THIS ROUND", NOT "IS IT STILL DECLARED". A tenant named by two files
+// at once is invalid — a full load hard-rejects it with DuplicateTenantError
+// — but `incrementalLoadFrom` itself does not check. Fed such a scan, a
+// removal loop that read the changed files as the declared set would delete
+// the tenant the moment EITHER owning file was edited for any reason, because
+// the other file did not change this round. The tenant would leave the
+// merged config while a file on disk still declared it.
 //
-// Measured on both loops, before the fix: `dup present after r2=false,
-// divergenceERR=true`; after: `true / false`.
-//
-// ⛔ THE WATCH PATH NO LONGER REACHES THIS STATE, AND THE TEST REACHES IT ON
-// PURPOSE. Since #2452 the watch path rejects a scan carrying a
-// duplicate (TreeScan.Conflict) before incrementalLoadFrom sees it, and the
-// unchecked `IncrementalLoad()` entry is gone. The removal loops' "is it still
+// ⛔ THE WATCH PATH DOES NOT REACH THIS STATE, AND THE TEST REACHES IT ON
+// PURPOSE. The watch path rejects a scan carrying a duplicate
+// (TreeScan.Conflict) before incrementalLoadFrom sees it (#2452). The removal loops' "is it still
 // declared, and whose value" logic is unchanged and still the only thing
 // standing between a two-source tenant and a silent drop, so this test feeds
 // incrementalLoadFrom the duplicate scan directly, with Conflict cleared by
@@ -669,9 +662,7 @@ func incrementalMutations() []incrMutation {
 		// changed scan key names a file below the conf.d root (`anyNestedKey`),
 		// so every nested mutation above compares a full load against a full
 		// load and cannot see a defect in the incremental code at all.
-		// Measured when this was the removed `IncrementalLoad()`: deleting the
-		// round-5 refused-set refresh from it reddened exactly one of the eight
-		// nested cases and none of the others. Root-level mutations are what
+		// Root-level mutations are what
 		// actually exercise the path.
 		{"edit a root tenant file", func(t *testing.T, dir string) {
 			writeTestYAML(t, filepath.Join(dir, "root-tenant.yaml"),

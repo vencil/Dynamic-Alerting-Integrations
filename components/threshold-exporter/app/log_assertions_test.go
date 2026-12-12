@@ -29,12 +29,9 @@ package main
 //	    to verify the ERROR names the unparseable file; both verified only
 //	    that some ERROR of that class existed.
 //
-// ⚠️ `TestTheDivergenceAuditRunsOnEveryCommit` was counted as a third and is
-// not one. Its old form did not mention the tenant AT ALL, so the new form
-// adds an assertion rather than narrowing an existing one — measured, a
-// whole-log check that also names `t-bad` reddens under the identical
-// mutation. The detection comes from naming the tenant, not from anchoring to
-// a line. Five of the seven are therefore COSMETIC, and each call site says so.
+// The other conversions are COSMETIC: a whole-log check that names the same
+// subject reddens under the identical mutation, so the detection comes from
+// naming it, not from anchoring to a line. Each call site says so.
 //
 // That includes one where I predicted a false-green path and measured myself
 // wrong; the prediction is recorded at that call site rather than deleted,

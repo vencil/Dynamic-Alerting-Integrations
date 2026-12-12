@@ -139,7 +139,7 @@ func ranPath(t *testing.T, buf *bytes.Buffer, header string) {
 // while config_hash covers its new bytes; fixing it clears the set; a
 // duplicate tenant (the whole tree rejected) changes nothing.
 //
-// dirOf maps a bare file name to its key (a subdirectory for the nested
+// key maps a bare file name to its key (a subdirectory for the nested
 // path); reload runs the path under test; header is the log line that path
 // writes on a commit.
 func identityScript(t *testing.T, tr *identityTree, m *ConfigManager, buf *bytes.Buffer,

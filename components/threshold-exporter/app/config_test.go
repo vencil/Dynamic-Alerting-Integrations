@@ -5,10 +5,10 @@ package main
 //   - SV / SVScheduled — ScheduledValue builders used by every sibling
 //     *_test.go file (Go same-package _test.go files share helpers)
 //   - writeTestFile — directory-mode YAML helper, ditto
-//   - ConfigManagerBasics — single-file Load + state-filter Load
-//   - UtilityFunctionsAndHelpers — IsDisabled,
+//   - config manager basics — single-file Load + state-filter Load
+//   - utility functions and helpers — IsDisabled,
 //     LogConfigStats_Format, WatchLoop_Integration
-//   - ConfigSourceDetectionAndReload — DetectConfigSource +
+//   - config source detection and reload — TestDetectConfigSource +
 //     FailSafeReload_InvalidYAML
 //
 // Subject-themed tests live in:
@@ -65,7 +65,7 @@ func newTestLogger() (*log.Logger, *bytes.Buffer) {
 	return log.New(buf, "", 0), buf
 }
 
-// region ConfigManagerBasics — single-file and directory loading
+// region Config manager basics — single-file and directory loading
 
 func TestConfigManager_LoadFile(t *testing.T) {
 	content := `
@@ -105,7 +105,7 @@ tenants:
 }
 
 // endregion
-// region UtilityFunctionsAndHelpers — duration parsing, helper utilities, and logging
+// region Utility functions and helpers — duration parsing, helper utilities, and logging
 
 // ============================================================
 // logConfigStats — unit test
@@ -274,7 +274,7 @@ tenants:
 }
 
 // endregion
-// region ConfigSourceDetectionAndReload — config source detection and fail-safe reloading
+// region Config source detection and reload — config source detection and fail-safe reloading
 
 // ============================================================
 // detectConfigSource Unit Test

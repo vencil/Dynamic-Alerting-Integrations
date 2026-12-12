@@ -2,7 +2,7 @@ package main
 
 // Silent-mode + Maintenance-mode tests — _silent_mode (warning / critical
 // / all / disable), _state_maintenance (with expires + recurring), and
-// related ResolveStateFilters branches. Shared helpers live in config_test.go.
+// related ResolveStateFiltersAt branches. Shared helpers live in config_test.go.
 
 import (
 	"fmt"
@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// region SilentModeResolution — silent mode states and expiry handling
+// region Silent mode resolution — silent mode states and expiry handling
 
 // ============================================================
 // Silent Mode Tests
@@ -784,7 +784,7 @@ func TestResolveSilentModes_Structured(t *testing.T) {
 
 // endregion
 
-// region MaintenanceModeResolution — maintenance mode states, expiry handling, and validation
+// region Maintenance mode resolution — maintenance mode states, expiry handling, and validation
 
 // ============================================================
 // Structured Maintenance Mode Tests
@@ -892,9 +892,8 @@ func TestResolveStateFilters_MaintenanceScalarBackwardCompat(t *testing.T) {
 	}
 }
 
-// TestOperationalStatesAt_Maintenance replaces TestIsMaintenanceActive:
-// that helper was deleted because it disagreed with the collector, and the
-// reading that survives is the collector's — a `maintenance` state-filter row.
+// TestOperationalStatesAt_Maintenance pins the collector's reading of
+// maintenance — a `maintenance` state-filter row — which is the only one.
 // The first three rows are the old table; the `""` / `~` rows are the shapes
 // it got wrong (it said inactive, the collector emits the filter), and the
 // last row is the one it could not see at all: no platform filter, no row.

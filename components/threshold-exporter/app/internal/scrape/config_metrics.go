@@ -92,7 +92,7 @@ type ConfigMetrics struct {
 	MaxTenantsPerFile prometheus.Gauge
 	MaxMappingKeys    prometheus.Gauge
 	// Wall-clock seconds of the startup load (LoadInitial). A
-	// gauge, not a sample in reloadDuration: the startup load happens once
+	// gauge, not a sample in ReloadDuration: the startup load happens once
 	// per process and is a different operation (cold scan, every
 	// merged_hash) from the debounced reload that histogram's p99 describes.
 	InitialLoadDuration prometheus.Gauge

@@ -33,7 +33,7 @@ import (
 //go:embed vm_only_functions.yaml
 var vmOnlyFunctionsYAML []byte
 
-// vmOnlyAllowlist is the parsed YAML; populated lazily via initOnce
+// vmOnlyAllowlist is the parsed YAML; populated lazily via vmOnlyOnce
 // because go:embed only delivers raw bytes — we still need a YAML
 // decode + map flatten before the lookup map is usable.
 type vmOnlyAllowlist struct {

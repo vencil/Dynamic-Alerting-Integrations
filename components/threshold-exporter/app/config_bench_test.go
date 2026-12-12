@@ -152,7 +152,7 @@ func BenchmarkResolveAt_NightWindow_1000Tenants(b *testing.B) {
 }
 
 // buildSilentConfig creates a ThresholdConfig with N tenants, each with
-// a mix of silent mode settings for benchmarking ResolveSilentModes.
+// a mix of silent mode settings for benchmarking ResolveSilentModesAt.
 func buildSilentConfig(numTenants int) *ThresholdConfig {
 	modes := []string{"warning", "critical", "all", "disable"}
 	tenants := make(map[string]map[string]ScheduledValue, numTenants)

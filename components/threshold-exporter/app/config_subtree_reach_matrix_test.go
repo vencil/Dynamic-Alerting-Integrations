@@ -5,8 +5,9 @@ package main
 //
 // ⛔ WHY A MATRIX AND NOT MORE CASES. Rounds 1-5 each fixed the shapes a
 // reviewer happened to name, and round 5's own fix was still wrong in both
-// directions. The reason is structural: `keyBypassesTheDeclaredSurface` was
-// written by reading the resolvers and remembering what they key off, and a
+// directions. The reason is structural: a reach predicate such as
+// `keyCanReachTheOutputPlane` is written by reading the resolvers and
+// remembering what they key off, and a
 // remembered predicate drifts from the real one exactly the way the two
 // conf.d scanners drifted (PR #1343; family #1911). So this file stops
 // enumerating cases and enumerates the
@@ -149,13 +150,11 @@ func TestEveryInheritedKeyShapeIsDeliveredOrNamed(t *testing.T) {
 			"ResolveRouting reads the exact key _routing, and `_routing` is a valid reserved PREFIX so nothing warns"},
 
 		// ⛔ THE OVERLAPPING SHAPES. Each of these matches TWO arms of
-		// `keyBypassesTheDeclaredSurface`, and a `switch` takes the first. The
-		// first version of that predicate put the two unconditional arms first,
-		// so every shape here reached a `return true` without ever consulting
-		// the consumer — the arm-order blind spot of the very table that was
-		// supposed to be exhaustive. All four were measured silent then:
-		// written, no reader, no report, no WARN. Since #3341 only the
-		// routing rows of this block reach the predicate at all.
+		// `keyCanReachTheOutputPlane`, and the first arm that answers wins. A
+		// predicate that puts the two unconditional arms first sends every
+		// shape here to a `return true` without ever consulting the consumer:
+		// written, no reader, no report, no WARN. Only the routing rows of
+		// this block reach the predicate at all (#3341).
 		{"a critical tier under an undeclared state filter", "  _state_bogus_critical: 5\n", "_state_bogus_critical", verdictNotCarried, "",
 			"a subtree carries no reserved key (#3341); before, resolveCriticalRows' own `_state_` skip made it refused"},
 		{"a dimensional key under an undeclared state filter", "  _state_bogus{env=\"x\"}: 5\n", "_state_bogus{env=\"x\"}", verdictNotCarried, "",

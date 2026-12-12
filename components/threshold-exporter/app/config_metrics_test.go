@@ -28,7 +28,6 @@ import (
 //   - fresh.IncReloadTrigger(...)                       — for direct
 //     method-form helper tests
 //
-// Replaces the previous withIsolatedMetrics global-swap pattern (#4a).
 // Multiple parallel tests can each own their own *configMetrics
 // without racing the package-level singleton, unblocking t.Parallel.
 func freshMetrics(t *testing.T) (*configMetrics, *prometheus.Registry) {

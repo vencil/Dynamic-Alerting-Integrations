@@ -12,7 +12,7 @@ package parser
 //      → TestVMOnlyFunctions_VersionPinMatchesGoMod fails.
 //
 //   2. **Allowlist regression**: someone removes an entry from the
-//      YAML thinking it's "promQL-compatible now" without checking
+//      YAML thinking it's "PromQL-compatible now" without checking
 //      what target Prometheus version supports it. The
 //      coverage-floor test below catches gross regressions (allowlist
 //      dropping below the canonical seed).

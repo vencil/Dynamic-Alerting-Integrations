@@ -38,7 +38,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// promParser is a shared PromQL parser (promQLParser is a stateless struct;
+// promParser is a shared PromQL parser (the parser is stateless;
 // safe to reuse across sequential ParseExpr calls in this test).
 var promParser = promqlparser.NewParser(promqlparser.Options{})
 

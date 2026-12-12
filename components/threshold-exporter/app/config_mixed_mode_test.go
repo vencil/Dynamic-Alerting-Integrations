@@ -41,7 +41,7 @@ import (
 	"testing"
 )
 
-// writeMixedModeFlatRootDefaults builds a baseline mixed-mode tree:
+// writeMixedModeFixture builds a baseline mixed-mode tree:
 //
 //	<root>/_defaults.yaml                          (root, mysql=80 redis=50)
 //	<root>/db-flat.yaml                            (flat tenant, override redis=60)
@@ -77,7 +77,7 @@ tenants:
 }
 
 // ─────────────────────────────────────────────────────────────────
-// Test 1 — RootDefaultsCascadeToBoth
+// Test 1 — TestMixedMode_RootDefaultsCascadeToBoth
 // Root `_defaults.yaml` must apply to both flat AND nested tenants
 // (it's the one level they share). Without this invariant, flat
 // tenants would silently miss platform-wide defaults during the
@@ -316,7 +316,7 @@ tenants:
 }
 
 // ─────────────────────────────────────────────────────────────────
-// Test 3 — MidLevelDefaultsBlastRadiusScope
+// Test 3 — TestMixedMode_MidLevelDefaultsBlastRadiusScope
 // When `<root>/finance/_defaults.yaml` changes, blast-radius must
 // ONLY count nested tenants under finance/. Flat tenants at root
 // must not appear in the affected count — their defaults chain
@@ -372,7 +372,7 @@ defaults:
 }
 
 // ─────────────────────────────────────────────────────────────────
-// Test 4 — HotMigrationFlatToHierarchical
+// Test 4 — TestMixedMode_HotMigrationFlatToHierarchical
 // Simulates the cutover for one tenant during the migration:
 //
 //	t=0 : conf.d/db-mig.yaml (flat-only, tenant present)
@@ -457,7 +457,7 @@ defaults:
 }
 
 // ─────────────────────────────────────────────────────────────────
-// Test 5 — StickyHierarchicalMode
+// Test 5 — TestMixedMode_StickyHierarchicalMode
 // Once `hierarchicalMode` flips to true (via any `_defaults.yaml`
 // being detected), it must stay true even after a mid-level
 // `_defaults.yaml` is deleted. The manager must NOT revert to the

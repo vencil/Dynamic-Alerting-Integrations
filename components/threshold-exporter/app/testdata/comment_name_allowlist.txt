@@ -1,2 +1,44 @@
 # camelCase names that comments may use although this module does not declare them.
 # One name per line; text after # is a note.
+AppendString                     # third-party (metricsql Expr method)
+applyPatch                       # placeholder (example doc comment)
+AtomicWriter                     # k8s (kubelet)
+CodeRabbit                       # product
+ConfigExpiryRebuildOverdue       # alert name in rule-packs
+ConstMetric                      # client_golang (prometheus.MustNewConstMetric)
+CopyFS                           # stdlib (os.CopyFS)
+CustomAlertReplicasDisagree      # alert name in rule-packs
+DefaultRegisterer                # client_golang
+E2E                              # abbreviation (end-to-end)
+ErrorHandling                    # client_golang (promhttp.HandlerOpts field)
+exitCodeForApply                 # placeholder (example of a stale doc name)
+exitCodeForSummary               # placeholder (example of a stale doc name)
+FileServer                       # stdlib (net/http)
+FindingX                         # placeholder
+FindingY                         # placeholder
+GatherAndCompare                 # client_golang (testutil)
+GitHub                           # product
+ImportDir                        # stdlib (go/build)
+listenUnix                       # placeholder (example doc comment)
+lowerCamel                       # placeholder (naming style)
+MethodByName                     # stdlib (reflect)
+MetricsQL                        # product (VictoriaMetrics query language)
+MixedMode                        # fragment of the CI BENCH_RE regex
+MultiError                       # client_golang (prometheus.MultiError)
+OpenMetrics                      # spec
+ParseDir                         # stdlib (go/parser)
+ParseGlob                        # stdlib (text/template)
+ReadDirent                       # stdlib (syscall)
+ReadDirFile                      # stdlib (io/fs)
+ReadDirFS                        # stdlib (io/fs)
+RedisThresholdNotConfigured      # alert name in rule-packs
+TenantConfigEvent                # alert name in rule-packs
+TenantExporterUndeclared         # alert name in rule-packs
+terminationGracePeriodSeconds    # k8s (Pod spec field)
+TestMain                         # stdlib (testing)
+TestPlatformAlertSourceContract  # pytest class in tests/ops
+ThresholdExporterDown            # alert name in rule-packs
+ThresholdNotConfigured           # alert name suffix in rule-packs
+UpperCamel                       # placeholder (naming style)
+vX                               # placeholder (version)
+wholeLog                         # placeholder

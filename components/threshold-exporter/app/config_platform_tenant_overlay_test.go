@@ -175,7 +175,7 @@ func exporterDedup(m *ConfigManager, tenant string) *string {
 }
 
 // exporterSilentMode is the sorted, comma-joined target severities
-// ResolveSilentModes yields for a tenant ("" = none), nil when absent.
+// ResolveSilentModesAt yields for a tenant ("" = none), nil when absent.
 func exporterSilentMode(m *ConfigManager, tenant string) *string {
 	cfg := m.GetConfig()
 	if _, ok := cfg.Tenants[tenant]; !ok {
@@ -579,9 +579,7 @@ func TestNestedPlatformFileTenantsBlockIsNamed(t *testing.T) {
 // row at all (measured: ResolveAt returns 0 rows for a tenant file setting
 // mysql_connections; 1 row once a carrier exists) — every key is "not in
 // defaults" — so on the only layout where the watch path takes
-// incrementalLoadFrom there is nothing for these assertions to read. It used
-// to reach config.PatchTenants through the removed `IncrementalLoad()` on the
-// carrier tree, a combination production never runs. On the flat layout
+// incrementalLoadFrom there is nothing for these assertions to read. On the flat layout
 // the fast path's precedence is pinned by the flat tree of
 // TestTheFastPathAlwaysLandsWhereAFullLoadWould (every tenant override
 // against a full load), and which tenants exist by the flat leg of

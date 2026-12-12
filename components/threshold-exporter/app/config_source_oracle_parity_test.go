@@ -56,9 +56,10 @@ var hiddenAxisCorpus = map[string]string{
 	"sub/_defaults.yaml":    "defaults:\n  cpu_usage: 81\n",
 	".cache/_defaults.yaml": "defaults:\n  cpu_usage: 82\n",
 
-	// ⛔ A cell where the WALKER ITSELF is wrong: its classifier folds
-	// case and files this into `defaults`, while `collectDefaultsChain` probes
-	// only the two lowercase literals — a carrier that reaches nobody's chain.
+	// ⛔ A case-variant carrier: the walker's classifier folds case and files
+	// this into `defaults`, and selectDefaultsCarriers picks one carrier per
+	// directory — here `sub/_defaults.yaml`, since a `.yaml` spelling beats a
+	// `.yml` one — so this file reaches nobody's chain.
 	// `ResolveEffective`, `describe_tenant.py` and `BuildFlatConfig` all include
 	// it; the walker is the only excluder of four readers. It is here because the
 	// cousin reproduces the fault faithfully, which is what parity means: a fix
@@ -215,13 +216,12 @@ func TestScanFromConfigSourceMatchesOracleOnHiddenPaths(t *testing.T) {
 		t.Errorf("hashed file set diverges:\n  oracle: %v\n  cousin: %v", want, got)
 	}
 
-	// ⛔ THE CHAIN, which this harness used to discard on both sides while the
-	// function it pins advertises "identical classification + dedup + CHAIN
-	// RULES". Comparing three of the four return values and dropping the fourth
-	// left a quarter of the documented contract with nothing behind it — a
-	// promise with no guard, which is the defect this whole file exists to
-	// catch. Today both sides reach the chain through the same
-	// `collectDefaultsChain` parameterised by `pathOps`, so this is expected to
+	// ⛔ THE CHAIN: the function this pins advertises "identical
+	// classification + dedup + CHAIN RULES", so all four return values are
+	// compared; dropping one would leave part of the documented contract
+	// with nothing behind it — a promise with no guard, which is the defect
+	// this whole file exists to catch. Both sides reach the chain through the
+	// same `chainFromCarriers` parameterised by `pathOps`, so this is expected to
 	// agree; that is the reason to pin it, not a reason to skip it. It stops
 	// agreeing the day `posixPathOps` and `nativePathOps` diverge at some
 	// boundary, and nothing else would notice.

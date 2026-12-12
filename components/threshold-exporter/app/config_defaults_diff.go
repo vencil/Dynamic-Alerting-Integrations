@@ -317,7 +317,7 @@ func pathOverriddenIn(node any, segs []string) bool {
 //
 // An error means the effect cannot be determined: the tenant source does
 // not parse, or a chain file whose hash moved has no parse on one side to
-// diff. The caller reports it as effectUnknown and logs the error — never as
+// diff. The caller reports it as scrape.BlastEffectUnknown and logs the error — never as
 // cosmetic, which claims that no key changed.
 func classifyDefaultsNoOpEffect(
 	tenantBytes []byte,

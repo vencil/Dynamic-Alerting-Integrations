@@ -22,7 +22,7 @@ import (
 //	fakeClock, stop := startWatchLoopWithFakeClock(t, m, 50*time.Millisecond)
 //	defer stop()
 //	fakeClock.Advance(50 * time.Millisecond) // fire one tick
-//	fakeClock.BlockUntil(1)                  // wait until tickOnce returns + ticker re-arms
+//	fakeClock.BlockUntilContext(ctx, 1)      // wait until tickOnce returns + ticker re-arms
 //	// assert side effect via state poll, not via time.Sleep
 //
 // No sleep-as-sync: ticks fire on the fake clock.
@@ -391,7 +391,7 @@ defaults:
 // WatchLoop — error in scan (dir deleted)
 //
 // Both this test and TestWatchLoop_SingleFile_ErrorOnRead below synchronise
-// through startWatchLoopWithFakeClock + Advance + BlockUntil, never
+// through startWatchLoopWithFakeClock + Advance + BlockUntilContext, never
 // time.Sleep: deterministic tick fires + clean goroutine shutdown, stable
 // under `go test -race`.
 // ============================================================
@@ -419,7 +419,7 @@ defaults:
 	os.RemoveAll(dir)
 
 	// Fire one tick → tickOnce sees the missing dir → logs warn →
-	// returns cleanly. BlockUntil proves we made it through the
+	// returns cleanly. BlockUntilContext proves we made it through the
 	// iteration without panic.
 	fakeClock.Advance(50 * time.Millisecond)
 	_ = fakeClock.BlockUntilContext(context.Background(), 1)
@@ -454,7 +454,7 @@ defaults:
 	os.Remove(configFile)
 
 	// Fire one tick; tickOnce hits the loadFile error branch and
-	// returns. Survival of the BlockUntil = no panic = pass.
+	// returns. Survival of the BlockUntilContext = no panic = pass.
 	fakeClock.Advance(50 * time.Millisecond)
 	_ = fakeClock.BlockUntilContext(context.Background(), 1)
 }

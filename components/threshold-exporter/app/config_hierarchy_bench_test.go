@@ -60,11 +60,11 @@ var benchEnvs = testutil.HierEnvs
 //
 // Filesystem writes are NOT counted against benchmark time (b.Helper +
 // fixture built before b.ResetTimer by the caller). Fixtures are cached
-// per numTenants+benchSignature via hierarchicalFixtureCache — repeated
+// per numTenants via hierFixtureCache — repeated
 // benchmark invocations in one `go test` run reuse the same tmpdir.
 func buildDirConfigHierarchical(b *testing.B, numTenants int) string {
 	b.Helper()
-	return fetchHierarchicalFixture(b, numTenants, false /*withMutation*/)
+	return fetchHierarchicalFixture(b, numTenants, false /*freshDir*/)
 }
 
 // buildDirConfigHierarchicalFresh is the non-cached variant for benchmarks
@@ -308,8 +308,8 @@ func BenchmarkDiffAndReload_Hierarchical_1000_NoChange(b *testing.B) {
 // fixture, so those numbers were always Warm and see no step from pinning;
 // run alone or under a narrow regex it flipped (1000 @1s: 42943; 2000 @1s:
 // 66337 vs @3s: 48726). Backdating mtimes before the load removes that.
-// The shared fixture's other users (ScanDirTree prior=nil, FullDirLoad with
-// a new manager each op) have no prior to compare against, so the backdate
+// The shared fixture's other users (ScanDirTree prior=nil, BenchmarkFullDirLoad_Hierarchical_1000
+// with a new manager each op) have no prior to compare against, so the backdate
 // does not affect them.
 //
 // At 1000, ..._NoChange_Warm below now measures the same thing; it keeps
@@ -429,7 +429,8 @@ func BenchmarkDiffAndReload_Hierarchical_5000_NoChange(b *testing.B) {
 
 // ---------------------------------------------------------------------------
 // 10%-churn benchmark — covers the gap between
-// OneTenantChanged (smallest possible diff) and BlastRadius (mid-tree
+// BenchmarkDiffAndReload_Hierarchical_1000_OneTenantChanged (smallest
+// possible diff) and BlastRadius (mid-tree
 // _defaults change). Real ops scenario: 100 of 1000 tenants change in
 // a single tick, mimicking a daily migration batch or a rolling
 // rebalance. Measures the reload pipeline at the throughput tail:

@@ -35,10 +35,10 @@ package main
 //     for the ThresholdConfig view consumed by the collector (#1568: a
 //     reload tick walks the tree once).
 //
-// Trap #12 from §8.11.2 (Debounce timer leak): Close() stops the timer;
-// time.AfterFunc (vs. NewTimer + goroutine) avoids the receive-channel
-// race documented in the "Stop + drain" Go FAQ (GODEBUG=gctrace=1 showed
-// an orphaned timer channel in early prototypes; AfterFunc is cleaner).
+// Close() stops the debounce timer, so a pending reload cannot fire after
+// shutdown. The timer is an AfterFunc timer rather than a timer plus a
+// receiving goroutine, which avoids the receive-channel race documented in
+// the "Stop + drain" Go FAQ.
 
 import (
 	"errors"
@@ -127,7 +127,7 @@ func (m *ConfigManager) triggerDebouncedReload(reason string) {
 	m.debounce.mu.Unlock()
 }
 
-// recordReason appends to pendingReasons under debounceMu. Exported as a
+// recordReason appends to pendingReasons under debounce.mu. Exported as a
 // method (not inlined) so the synchronous fallback path and the regular
 // path share identical reason-list semantics.
 func (m *ConfigManager) recordReason(reason string) {
@@ -218,7 +218,7 @@ func (m *ConfigManager) PendingDebounceReasons() []string {
 // fireDebounced call to finish — the caller should have already closed the
 // WatchLoop stop channel first.
 //
-// Implements §8.11.2 trap #12 ("cm.Close() must debounceTimer.Stop()"). If
+// Stopping debounce.timer is the contract main's shutdown relies on. If
 // production Main gains a SIGTERM path that can't guarantee WatchLoop is
 // done, we'd need to add a wait group here; for now the 15s HTTP shutdown
 // grace in main.go overshoots any debounce window comfortably.

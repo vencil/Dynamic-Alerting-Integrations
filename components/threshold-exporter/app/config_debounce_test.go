@@ -365,7 +365,7 @@ func TestPendingDebounceReasons_AccumulatesThenClears(t *testing.T) {
 }
 
 // TestFireDebounced_EmitsBatchAndDuration verifies the invariant that
-// every fired debounce window produces exactly one reloadDuration
+// every fired debounce window produces exactly one ReloadDuration
 // sample AND one debounceBatch sample, with the batch sums totaling
 // the number of triggers seen.
 //

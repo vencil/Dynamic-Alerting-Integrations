@@ -1,6 +1,6 @@
 package main
 
-// Unit tests for scanDirHierarchical + collectDefaultsChain + InheritanceGraph.
+// Unit tests for scanDirHierarchical + the defaults-chain walk + InheritanceGraph.
 // Fixtures are built inline under t.TempDir() so tests are self-contained
 // and don't depend on tests/golden/fixtures (which are used by the Python↔Go
 // parity test — see config_golden_parity_test.go).
@@ -508,8 +508,9 @@ func TestScanDirHierarchical_MixedValidInvalid(t *testing.T) {
 }
 
 // TestRecomputeMergedHash_DefaultsParseFailureEmitsErrorAndMetric (the
-// hierarchical-path companion to TestConfigManager_LoadDir_
-// UnparseableDefaultsErrorAndMetric in config_loaddir_test.go) locks the same
+// hierarchical-path companion to
+// TestConfigManager_LoadDir_UnparseableDefaultsErrorAndMetric in
+// config_loaddir_test.go) locks the same
 // cycle-6 RCA contract on the **production hot path** (`recomputeMergedHash`
 // → `config.ComputeMergedHash`):
 //

@@ -4,8 +4,8 @@ package main
 // (`_profile`; /metrics fills its keys in, ApplyProfiles), and a reload that
 // edits ONLY a root platform file's `profiles:` block recomputes the
 // merged_hash of exactly the tenants on a changed profile, attributed like
-// an edit of a platform `tenants:` entry (TestReload_PlatformTenantsEdit_
-// MovesMergedHash): reason defaults, scope global, effect applied /
+// an edit of a platform `tenants:` entry
+// (TestReload_PlatformTenantsEdit_MovesMergedHash): reason defaults, scope global, effect applied /
 // shadowed / cosmetic.
 //
 // Measured on main 9079583d before the fix: editing only std's value in

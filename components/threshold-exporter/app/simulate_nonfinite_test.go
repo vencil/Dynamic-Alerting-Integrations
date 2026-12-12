@@ -54,7 +54,7 @@ func TestSimulateHandler_NonFiniteFloat_ReadableWithPythonHash(t *testing.T) {
 	// sha256 of Python's json.dumps(sort_keys=True, separators=(",", ":"),
 	// ensure_ascii=False) of the same tenant body with the built-in table
 	// laid under it, first 16 hex (same fixture as pkg/config's
-	// RoutingOverrideInf test).
+	// TestScopeEffective_RoutingOverrideInf_ResolvesWithPythonHash).
 	if resp.MergedHash != "9faaef91e3c5b555" {
 		t.Errorf("merged_hash = %q, want Python's 9faaef91e3c5b555", resp.MergedHash)
 	}

@@ -219,15 +219,14 @@ type undeliverableLogState struct {
 // recordAndDecide sets the gauge, updates the memory, and answers whether
 // this audit should write the ERROR line — ALL THREE under one lock.
 //
-// ⛔ THE GAUGE UPDATE IS IN HERE ON PURPOSE, and leaving it outside was a
-// signal-losing bug in the first version of this de-duplication. Those were
-// three unsynchronised statements, and overlapping reloads are real (see the
-// pairing note above), so this interleaving was reachable:
+// ⛔ THE GAUGE UPDATE IS IN HERE ON PURPOSE. As three unsynchronised
+// statements (set the gauge, decide, update the memory), overlapping reloads
+// (see the pairing note above) can interleave like this:
 //
 //	A (affected = D):      Set(1)
 //	B (affected = empty):         Set(0)
 //	B:                            clear()      → last = ""
-//	A:                     isNew(D) → true, logs, last = D
+//	A:                     D new? → true, logs, last = D
 //	                       ⇒ gauge = 0 while last = D
 //
 // The manager then believes it has already reported D while the gauge says

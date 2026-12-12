@@ -185,7 +185,7 @@ func buildServer(addr string, handler http.Handler) *http.Server {
 //
 //  1. close stopCh — terminates manager.WatchLoop goroutine
 //  2. manager.Close — releases the debounce timer (safe no-op when
-//     debounceTimer is nil)
+//     debounce.timer is nil)
 //  3. server.Shutdown — drains in-flight HTTP requests up to
 //     shutdownTimeout, then force-closes
 //
@@ -209,7 +209,7 @@ func runUntilSignal(server *http.Server, stopCh chan struct{}, manager *ConfigMa
 	close(stopCh)
 
 	// Release debounce timer. Safe
-	// even on single-file mode — Close is a no-op when debounceTimer is nil.
+	// even on single-file mode — Close is a no-op when debounce.timer is nil.
 	manager.Close()
 
 	// Graceful HTTP shutdown with timeout

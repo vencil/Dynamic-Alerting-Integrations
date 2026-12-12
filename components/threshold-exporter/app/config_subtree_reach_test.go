@@ -168,7 +168,7 @@ func TestAScheduledSubtreeDefaultAgreesOnBothPlanes(t *testing.T) {
 // TestTheShallowestDefaultsFileIsNotMistakenForTheRoot keeps the `chain[0]`
 // fix pinned now that a subtree-only key is refused rather than delivered.
 //
-// ⛔ `collectDefaultsChain` appends only levels that actually HAVE a defaults
+// ⛔ `chainFromCarriers` appends only levels that actually HAVE a defaults
 // file, so with no `_defaults.yaml` at the conf.d root, `chain[0]` is the
 // shallowest SUBTREE file. Skipping it by index treated it as the root's —
 // already-merged — when its keys are in fact in no merged surface at all.
@@ -566,14 +566,12 @@ func TestTheGaugeHelpStatesTheCurrentCause(t *testing.T) {
 // TestConfigIdentity_IncrementalNestedRedirect (config_identity_test.go),
 // whose carrier-less nested tree does go red under that mutation.
 //
-// ⛔ MEASURED when it was written (through the since-removed
-// `IncrementalLoad()`): making `anyNestedKey` return false — the obvious future
-// optimisation, since the redirect is what costs nested trees their
-// tenant-patch fast path — left the package green while a nested tenant
-// silently reverted to the ROOT threshold after an ordinary edit: 60 became
-// 80 while `/effective` still said 60. Presence with the wrong number, this
-// ticket's exact residual, reachable through the reload path rather than the
-// cold one.
+// ⛔ What that mutation costs: making `anyNestedKey` return false — the
+// obvious future optimisation, since the redirect is what costs nested trees
+// their tenant-patch fast path — lets a nested tenant silently revert to the
+// ROOT threshold after an ordinary edit (60 becomes 80 while `/effective`
+// still says 60): presence with the wrong number, reachable through the
+// reload path rather than the cold one.
 func TestANestedTenantKeepsItsSubtreeDefaultAcrossAnIncrementalReload(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),

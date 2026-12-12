@@ -1,7 +1,7 @@
 package main
 
 // Three-state + scheduled value tests — UTC time-window overrides,
-// scalar/structured ScheduledValue YAML round-trip, FirstMatchWins
+// scalar/structured ScheduledValue YAML round-trip, first-match-wins
 // semantics, cross-midnight windows, ResolveAt at arbitrary times.
 // Shared helpers live in
 // config_test.go.
@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// region ScheduledValuesAndTimeWindows — YAML parsing, time-window resolution, and scheduled overrides
+// region Scheduled values and time windows — YAML parsing, time-window resolution, and scheduled overrides
 
 // ============================================================
 // Scheduled Value / Time-Window Override Tests
@@ -340,7 +340,7 @@ tenants:
 }
 
 // endregion
-// region ScheduledValueStringAndMerge — backward compatibility and directory loading with scheduled values
+// region Scheduled value string and merge — backward compatibility and directory loading with scheduled values
 
 // ============================================================
 // Backward Compatibility: ScheduledValue.String()

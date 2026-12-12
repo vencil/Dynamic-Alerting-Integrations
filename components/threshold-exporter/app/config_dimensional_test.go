@@ -12,7 +12,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// region DimensionalMetrics — label parsing and dimensional resolution
+// region Dimensional metrics — label parsing and dimensional resolution
 
 // ============================================================
 // Dimensional Metrics Tests
@@ -195,7 +195,7 @@ tenants:
 }
 
 // endregion
-// region RegexDimensionalMetrics — regex label parsing and regex-based threshold resolution
+// region Regex dimensional metrics — regex label parsing and regex-based threshold resolution
 
 // ============================================================
 // Regex Dimensional Labels Tests

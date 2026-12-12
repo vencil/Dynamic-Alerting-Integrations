@@ -80,7 +80,7 @@ package main
 //
 // Chain discovery: MergedHash / EffectiveConfig read the defaults chain out of
 // golden.json on purpose (they isolate the merge core). The chain itself is
-// derived from the tree, and compared with Python's, by ScannerChainOrder (the
+// derived from the tree, and compared with Python's, by TestGoldenParity_ScannerChainOrder (the
 // exporter's /metrics chain, TreeScan.InheritanceGraph) and ResolveEffective
 // (pkg/config ResolveEffective, behind tenant-api /effective and da-guard).
 //
@@ -416,7 +416,8 @@ func TestGoldenParity_ScannerChainOrder(t *testing.T) {
 // the Go code under test. So a chain-discovery divergence on this path (order,
 // a missing or extra level, the carrier picked in a directory) is red here;
 // before, it was red in no cross-language test. The exporter's own /metrics
-// chain (TreeScan.InheritanceGraph) is the one ScannerChainOrder above walks;
+// chain (TreeScan.InheritanceGraph) is the one TestGoldenParity_ScannerChainOrder
+// above walks;
 // the two share chainFromCarriers but not the call site, so each keeps a leg.
 func TestGoldenParity_ResolveEffective(t *testing.T) {
 	t.Parallel()

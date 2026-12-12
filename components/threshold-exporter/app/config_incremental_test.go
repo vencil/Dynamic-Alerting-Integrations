@@ -18,7 +18,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// region IncrementalReloading — hot-reload, file hash detection, and directory watching
+// region Incremental reloading — hot-reload, file hash detection, and directory watching
 
 // requireFlatWatchPath fails a test whose reloads are meant to exercise
 // incrementalLoadFrom when the manager would not take it: the watch path
@@ -44,10 +44,9 @@ func requireFlatWatchPath(t testing.TB, m *ConfigManager) {
 // log the ERROR line — it returns the error instead (so the reload benchmarks
 // do not include maybeFreeOSMemory's cost).
 //
-// ⛔ IT IS NOT A RENAMED IncrementalLoad, AND THE DIFFERENCES ARE THE POINT.
-// That method walked the tree and went straight to incrementalLoadFrom; the
-// watch path decides first, and tests written against the method asserted on
-// a path the exporter never took:
+// ⛔ IT IS NOT A DIRECT CALL TO incrementalLoadFrom, AND THE DIFFERENCES ARE
+// THE POINT. The watch path decides first, and a test that went straight to
+// incrementalLoadFrom would assert on a path the exporter never takes:
 //
 //   - a duplicate tenant (TreeScan.Conflict) is an error here, never served;
 //   - a tree with any `_defaults` carrier is hierarchical, and reloads through

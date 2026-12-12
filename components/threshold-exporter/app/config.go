@@ -248,7 +248,7 @@ type ConfigManager struct {
 	// tick's reload) — and, in decode mode, around the watch
 	// tick's decode of the ConfigMap mount and its walk (detectChange), the
 	// one write to the tree a reload reads; retryFailedMergedHashes only
-	// TryLocks it. TestReloadMuTakenOnlyAtOutermostEntries holds the
+	// calls TryLock on it. TestReloadMuTakenOnlyAtOutermostEntries holds the
 	// acquiring functions to that list. sync.Mutex is not
 	// reentrant, and the reload internals call each other (diffAndReload →
 	// Load, incrementalLoadFrom → fullDirLoadFrom, …), so taking it lower
@@ -769,7 +769,7 @@ func anyNestedKey(groups ...[]string) bool {
 // this function's behaviour on a state the watch path refuses to reach must
 // build that scan itself and say so.
 //
-// ⛔ EVERY KEY BELOW IS A ROOT-RELATIVE SLASH PATH (scan.relHashes()), never
+// ⛔ EVERY KEY BELOW IS A ROOT-RELATIVE SLASH PATH (scan.RelHashes()), never
 // the hierarchy plane's absolute keys: `anyNestedKey` and
 // `isNestedPlatformFile` read a separator as "below the root", so an
 // absolute key would make every file nested, redirect every reload into
@@ -830,17 +830,14 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	newHashes, newMtimes, dataCache := scan.RelHashes(), scan.RelMtimes(), scan.DataCache()
 
 	// ⛔ A SCAN THAT FINDS NOTHING IS AN ERROR, NEVER AN EMPTY CONFIG.
-	// `fullDirLoad` has always treated `len(perFileHashes) == 0` as a hard
-	// error; this path did not, and the asymmetry was a silent total outage.
-	// `diffFileHashes` classifies every known file as REMOVED, the merge of
-	// nothing commits cleanly, and the watch loop logs
+	// `fullDirLoad` treats an empty scan as a hard error, and so must this
+	// path: otherwise `diffFileHashes` classifies every known file as REMOVED,
+	// the merge of nothing commits cleanly, and the watch loop logs
 	// "Config reloaded (incremental, 0 changed, 0 added, N removed)" at INFO.
-	// Measured on a symlinked `-config-dir` re-pointed at a directory holding
-	// no YAML — an ordinary step of a blue/green or `..data` swap, no race
-	// needed: the then-public `IncrementalLoad()` entry into this function
-	// returned nil and `GetConfig().Tenants` went
-	// from 1 to 0. Every tenant's thresholds vanish, every alert stops firing,
-	// and nothing says so.
+	// A symlinked `-config-dir` re-pointed at a directory holding no YAML —
+	// an ordinary step of a blue/green or `..data` swap, no race needed —
+	// reaches this: `GetConfig().Tenants` would go to 0, every tenant's
+	// thresholds vanish, every alert stop firing, and nothing say so.
 	//
 	// Returning an error keeps the PREVIOUS config live, which is the
 	// fail-safe direction: a stale threshold still protects, an absent one
@@ -998,15 +995,13 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// Phase 4: merge — incremental tenant patch when only tenant files changed,
 	// full rebuild when a _defaults/_profiles/_state_filters file changed.
 	var merged ThresholdConfig
-	// ⚠️ THE REFUSED-KEY SET (`unreachableInherited`) IS NOT RECOMPUTED HERE,
-	// and that is not the stale-field bug #1569 fixed. #1569 added a
-	// recomputation (`refreshRefused`) for a reload that edits a carrier; a
-	// refused key needs a SUBTREE `_defaults.yaml`, and no carrier reaches
+	// ⚠️ THE REFUSED-KEY SET (`unreachableInherited`) IS NOT RECOMPUTED HERE.
+	// A refused key needs a SUBTREE `_defaults.yaml`, and no carrier reaches
 	// this function (see its top), so the set every commit on this path
 	// inherits — written by commitFlatFrom over the same carrier-free tree —
-	// is already empty. The recomputation could only ever rewrite empty with
-	// empty; #2593 removed it. The repair-the-tree case it was written for is
-	// pinned on the watch path by TestTheRefusedSetIsRefreshedWhenTheTreeIsRepaired.
+	// is already empty; a recomputation could only rewrite empty with empty.
+	// The repair-the-tree case is pinned on the watch path by
+	// TestTheRefusedSetIsRefreshedWhenTheTreeIsRepaired.
 
 	// ⛔ THE REFUSED SET'S SIBLING FIELD WENT STALE, AND THAT ONE IS LIVE.
 	// #1569 named the risk while fixing `unreachableInherited` — "the
@@ -1882,7 +1877,7 @@ func (m *ConfigManager) tickSingleFile() {
 //
 // In both, a duplicate tenant (TreeScan.Conflict) is a scan error.
 //
-// O(N) compare for hierarchical mode is acceptable: at WatchInterval
+// O(N) compare for hierarchical mode is acceptable: at reloadInterval
 // cadence (30s default) with 1000 files it adds ~1k comparisons/30s —
 // negligible.
 //
