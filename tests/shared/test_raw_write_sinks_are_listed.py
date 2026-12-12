@@ -246,9 +246,10 @@ REGISTERED: dict[str, dict[str, int]] = {
         # the original shards put back from the state file — each under a
         # TemporaryDirectory, for `da-guard confd-split` / kubectl / helm.
         # The chmod makes the copy's root writable (a 0555 conf.d).
-        "build_injected_tree .chmod [scratch]": 1,
-        "build_injected_tree open(w) [scratch]": 1,
-        "build_injected_tree shutil.copytree [scratch]": 1,
+        "_copy_entry shutil.copy2 [scratch]": 1,
+        "add_carriers open(w) [scratch]": 1,
+        "snapshot_tree .chmod [scratch]": 1,
+        "snapshot_tree shutil.copytree [scratch]": 1,
         "cmd_cleanup open(w) [scratch]": 1,
     },
     "scripts/ops/commit_helper.py": {

@@ -9,13 +9,15 @@ one producer, onto the cluster as shards, and into the release.
 
 inject:
   1. Read the shards the live Deployment mounts (its `config` volume).
-  2. Split --config-dir. Its shards must be exactly the live ones;
-     otherwise the exporter is not serving that tree, and cleanup could not
-     put back what is running. Refused, nothing written to the cluster.
-  3. Refuse a --config-dir that already declares any `synth-*` tenant
-     (parse-tree says who declares what). Copy it to a scratch directory,
-     add one `synth-NNNN.yaml` per tenant (`tenants: {synth-NNNN: {...}}`),
-     split it. A tree the copy does not read whole is confd-split's refusal
+  2. Copy --config-dir once to a scratch directory (a FIFO, socket or
+     device becomes a link to nowhere, for confd-split to judge by its
+     name); both shard sets are made from this copy. Split it. Its shards must be exactly the
+     live ones; otherwise the exporter is not serving that tree, and
+     cleanup could not put back what is running. Refused, nothing written
+     to the cluster.
+  3. Refuse a tree that already declares any `synth-*` tenant (parse-tree
+     says who declares what). Add one `synth-NNNN.yaml` per tenant
+     (`tenants: {synth-NNNN: {...}}`) to the copy, split it again. A tree the copy does not read whole is confd-split's refusal
      (the exporter's own walk and verdict); a `synth-NNNN.yaml` already in
      the tree is refused here.
   4. Write --state-file (mode 0600: both shard lists, and the original
@@ -42,6 +44,7 @@ import argparse
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -179,13 +182,13 @@ def split(config_dir: Path, out_dir: Path) -> dict:
     return out
 
 
-def declared_synth_tenants(config_dir: Path) -> list[str]:
-    """`synth-*` tenants *config_dir* already declares, each with its files.
-    Who declares a tenant is parse-tree's answer (the exporter's reading),
-    not a YAML load here. A tree whose tenant files cannot be told apart is
-    Refused rc 2."""
+def declared_synth_tenants(snapshot: Path, config_dir: Path) -> list[str]:
+    """`synth-*` tenants *snapshot* (the copy of *config_dir*, named in the
+    messages) already declares, each with its files. Who declares a tenant
+    is parse-tree's answer (the exporter's reading), not a YAML load here. A
+    tree whose tenant files cannot be told apart is Refused rc 2."""
     try:
-        tree = _lib_parse_tree.load(config_dir, None, _PARSE_TREE_TIMEOUT_S)
+        tree = _lib_parse_tree.load(snapshot, None, _PARSE_TREE_TIMEOUT_S)
         scope = _lib_parse_tree.tenant_scope(tree.entries, None, _PARSE_TREE_TIMEOUT_S)
     except _lib_parse_tree.ParseTreeError as exc:
         raise Refused(f"cannot read {config_dir} (da-guard parse-tree: {exc})",
@@ -209,16 +212,41 @@ def declared_synth_tenants(config_dir: Path) -> list[str]:
     return [f"{t} (in {', '.join(sorted(declared[t]))})" for t in sorted(declared)]
 
 
-def build_injected_tree(config_dir: Path, tree: Path, n: int) -> list[str]:
-    """Copy *config_dir* to *tree* and add the synthetic carriers; their names."""
+#: Where a special file's stand-in link points: nowhere (relative, never
+#: created). confd-split judges the link as it judges the special file.
+_SPECIAL_STAND_IN = ".bench-synth: special file, not copied"
+
+
+def _copy_entry(src: str, dst: str) -> None:
+    """`copytree`'s copy function. A FIFO, socket or device cannot be copied
+    (copying blocks or fails); it becomes a link that resolves nowhere, so
+    confd-split still sees an entry by that name and gives its own verdict:
+    one whose name the exporter's walk skips (`events.pipe`) changes
+    nothing, one it would read (`x.yaml`) is refused as not read whole."""
+    mode = os.lstat(src).st_mode
+    if stat.S_ISREG(mode):
+        shutil.copy2(src, dst)
+    else:
+        os.symlink(_SPECIAL_STAND_IN, dst)
+
+
+def snapshot_tree(config_dir: Path, tree: Path) -> None:
+    """Copy *config_dir* to *tree* once: the original and the injected
+    shards are both made from this copy, so an edit to *config_dir* during
+    the run cannot reach the cluster unchecked."""
     # Links are copied as links, not followed: a followed directory link
     # would add files the exporter's walk does not read. A relative link out
     # of the tree breaks in the copy, and confd-split refuses it (rc 2).
-    shutil.copytree(config_dir, tree, symlinks=True)
+    shutil.copytree(config_dir, tree, symlinks=True, copy_function=_copy_entry)
     # The copy keeps the source's mode; a read-only conf.d (0555) would make
-    # the scratch root unwritable for the carriers below. Only the scratch
-    # root is changed — the files are written next to it, not into others.
+    # the scratch root unwritable for the carriers. Only the scratch root is
+    # changed — the carriers are written into it, not into its directories.
     tree.chmod(tree.stat().st_mode | 0o700)
+
+
+def add_carriers(tree: Path, n: int, config_dir: Path) -> list[str]:
+    """Add the synthetic carriers to *tree* (the copy of *config_dir*);
+    their names."""
     carriers = build_synth_carriers(n)
     for name, text in carriers.items():
         try:
@@ -288,7 +316,8 @@ def cmd_inject(config_dir: Path, n: int, state_file: Path) -> int:
     live = live_shards()
     with tempfile.TemporaryDirectory(prefix="bench-synth-") as scratch:
         work = Path(scratch)
-        original = split(config_dir, work / "original")
+        snapshot_tree(config_dir, work / "tree")
+        original = split(work / "tree", work / "original")
         diff = shard_difference(live, original["configmaps"])
         if diff:
             raise Refused(
@@ -296,14 +325,14 @@ def cmd_inject(config_dir: Path, n: int, state_file: Path) -> int:
                 "that tree first (make component-deploy), or point --config-dir at the "
                 "tree that is deployed; if a previous benchmark left synthetic tenants "
                 "behind, run its cleanup", EXIT_VIOLATION)
-        leftover = declared_synth_tenants(config_dir)
+        leftover = declared_synth_tenants(work / "tree", config_dir)
         if leftover:
             raise Refused(
                 f"{config_dir} already declares synthetic tenants: {'; '.join(leftover)}. "
                 "A benchmark measures its own synthetic tenants on top of a tree "
                 "without any; remove them (or run the cleanup of the benchmark that "
                 "left them) first", EXIT_VIOLATION)
-        synth = build_injected_tree(config_dir, work / "tree", n)
+        synth = add_carriers(work / "tree", n, config_dir)
         injected = split(work / "tree", work / "injected")
         state = {
             "tenants": n,

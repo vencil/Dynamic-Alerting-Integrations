@@ -93,6 +93,15 @@ if argv[:2] == ["get", "configmap"]:
             print("configmap/" + n)
     sys.exit(0)
 if argv[0] == "apply":
+    # What a recovery would have at the moment the write is asked for: the
+    # state file the run was given, whole.
+    import os
+    probe = os.environ.get("BENCH_STATE_PROBE")
+    if probe:
+        try:
+            st["state_at_apply"] = sorted(json.load(open(probe, encoding="utf-8")))
+        except (OSError, ValueError):
+            st["state_at_apply"] = None
     if st["fail"] == "apply":
         save(); print("simulated apiserver error", file=sys.stderr); sys.exit(1)
     import yaml
@@ -192,7 +201,7 @@ def cluster(tmp_path):
         bin = bin_dir
 
         def run(self, *args, path=None):
-            env = dict(os.environ,
+            env = dict(os.environ, BENCH_STATE_PROBE=str(self.state_file),
                        PATH=path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
             return subprocess.run([sys.executable, str(SCRIPT), *args],
                                   capture_output=True, text=True, encoding="utf-8",
@@ -353,6 +362,10 @@ def test_state_is_written_before_the_cluster_is_touched(cluster):
     r = cluster.inject(2)
     assert r.returncode == 2
     assert "simulated apiserver error" in r.stderr
+    # read when the apply was asked for, not after the run returned
+    assert cluster.st()["state_at_apply"] == [
+        "injected", "original", "original_configmaps_yaml", "original_values_yaml",
+        "tenants"]
     state = json.loads(cluster.state_file.read_text(encoding="utf-8"))
     assert state["original"] == cluster.st()["mounted"]
 
@@ -465,3 +478,51 @@ def test_an_upgrade_that_does_not_mount_the_injected_shards_is_loud(cluster):
     assert "does not mount the injected shards" in r.stderr
     assert "Injected" not in r.stdout
     assert cluster.state_file.is_file()
+
+
+@_posix
+def test_a_fifo_the_walk_skips_does_not_stop_the_inject(cluster):
+    """名字不像設定檔的 FIFO：exporter 的 walk 略過（切片不變），注入照常。"""
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("no mkfifo")
+    os.mkfifo(cluster.config_dir / "events.pipe")
+    cluster.deploy_tree()
+    r = cluster.inject(2)
+    assert r.returncode == 0, r.stderr
+
+
+@_posix
+def test_a_fifo_with_a_config_name_is_still_refused(cluster):
+    """名字像設定檔的 FIFO：confd-split 對原樹就拒絕；複本不能把它略過而放行。"""
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("no mkfifo")
+    os.mkfifo(cluster.config_dir / "pipe.yaml")
+    r = cluster.inject(2)
+    assert r.returncode == 2, r.stderr
+    assert "not read whole" in r.stderr and "pipe.yaml" in r.stderr
+    assert cluster.writes() == []
+
+
+@_posix
+def test_both_shard_sets_come_from_one_snapshot(cluster, monkeypatch):
+    """原切片比對過後才改 --config-dir：部署的注入切片仍出自比對過的那份。
+    ⛔ 修法還原（注入樹另從 --config-dir 複製）時 tenant-late 會進入部署內容。"""
+    monkeypatch.setenv("DA_GUARD_BINARY", os.environ.get("DA_GUARD_BINARY", ""))
+    original = cluster.st()["mounted"]
+    real_split = bst.split
+    deployed = []
+
+    def split_then_edit(tree, out_dir):
+        out = real_split(tree, out_dir)
+        (cluster.config_dir / "tenant-late.yaml").write_text(
+            "tenants:\n  tenant-late: {}\n", encoding="utf-8")
+        return out
+
+    monkeypatch.setattr(bst, "split", split_then_edit)
+    monkeypatch.setattr(bst, "live_shards", lambda: original)
+    monkeypatch.setattr(bst, "deploy", lambda d: deployed.append(
+        (d / "configmaps.yaml").read_text(encoding="utf-8")))
+    bst.cmd_inject(cluster.config_dir, 2, cluster.state_file)
+    assert len(deployed) == 1
+    assert "synth-0001" in deployed[0]
+    assert "tenant-late" not in deployed[0]

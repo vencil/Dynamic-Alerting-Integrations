@@ -113,7 +113,7 @@ grep "ns/op" /tmp/bench.txt   # 僅看結果行
 
 ## Under-Load Bench 注意事項
 
-- 流程（ADR-042：切片 immutable，不能 patch）：複製 `CONFDIR` → 每個合成 tenant 加一個 `synth-NNNN.yaml` → `confd-split` → server-side apply 切片 → `helm upgrade --reuse-values -f <切片>/values.yaml --wait` → 等每個合成 tenant 都有 `user_threshold` series → 等 2 個 scrape cycle → 採樣
+- 流程（ADR-042：切片 immutable，不能 patch）：複製 `CONFDIR` 一次（原切片與注入切片都出自這份快照；FIFO、socket、裝置檔在複本裡換成指向不存在處的 symlink，交給 `confd-split` 依檔名判：名字不像設定檔的照常略過，像設定檔的拒絕）→ 每個合成 tenant 加一個 `synth-NNNN.yaml` → `confd-split` → server-side apply 切片 → `helm upgrade --reuse-values -f <切片>/values.yaml --wait` → 等每個合成 tenant 都有 `user_threshold` series → 等 2 個 scrape cycle → 採樣
 - **`CONFDIR` 必須就是叢集正在跑的樹**：`make benchmark` 匯出的 `CONFDIR` 與 `make component-deploy` 同一個；Deployment 掛的切片與 `CONFDIR` 切出來的不一致就拒跑（rc 1），叢集不動。上一輪清理失敗留下合成 tenant 時也是這個拒絕。`CONFDIR` 本身已宣告任何 `synth-*` tenant 也拒跑（rc 1）：起點已有合成負載，量到的就不是這次的 N 個
 - 報表的 `reload_latency_s` 現在量的是「inject 開始（含兩次切片與 helm rollout）→ 新 series 出現」，不是 hot-reload；與 ADR-042 之前的數字不可比。90s 內沒等到全部合成 tenant 的 series 時記為未量得（JSON 為 `null`），其餘指標照採
 - da-guard：`make benchmark` 指向 `.build/da-guard`（設了 `DA_GUARD_BINARY` 就用它），不會自動建；沒有就先 `make da-guard-build`
