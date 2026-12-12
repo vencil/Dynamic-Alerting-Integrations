@@ -22,7 +22,7 @@ func TestValidateTenantKeys_MetadataReservedKey(t *testing.T) {
 			},
 		},
 	}
-	warnings := cfg.ValidateTenantKeys().Errors // #1231 c2 accessor
+	warnings := cfg.ValidateTenantKeys().Errors
 	if len(warnings) != 0 {
 		t.Errorf("_metadata should be valid reserved key, got warnings: %v", warnings)
 	}
@@ -454,7 +454,7 @@ func TestValidateTenantKeys_ProfileRef(t *testing.T) {
 			"db-a": {"_profile": SV("standard-mariadb"), "mysql_connections": SV("90")},
 		},
 	}
-	warnings := cfg.ValidateTenantKeys().Errors // #1231 c2 accessor
+	warnings := cfg.ValidateTenantKeys().Errors
 	if len(warnings) != 0 {
 		t.Errorf("expected no warnings for valid profile ref, got: %v", warnings)
 	}
@@ -467,7 +467,7 @@ func TestValidateTenantKeys_ProfileRef(t *testing.T) {
 			"db-a": {"_profile": SV("nonexistent"), "mysql_connections": SV("90")},
 		},
 	}
-	warnings2 := cfg2.ValidateTenantKeys().Errors // #1231 c2 accessor
+	warnings2 := cfg2.ValidateTenantKeys().Errors
 	if len(warnings2) != 1 {
 		t.Errorf("expected 1 warning for unknown profile ref, got %d: %v", len(warnings2), warnings2)
 	}

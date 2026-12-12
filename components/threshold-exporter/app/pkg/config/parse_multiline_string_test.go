@@ -8,10 +8,10 @@ package config
 // yaml.v3 writes a string holding a line break as a literal block (`|`). When
 // the string's first character is a tab, the block it writes is one its own
 // reader refuses ("found a tab character where an indentation space is
-// expected"), so the whole `_custom_alerts` block failed to decode and every
-// entry of the tenant was refused. The issue's own case — a leading line
-// break, `"\n.*"` — reads back at head (the vendored yaml.v3 writes the
-// indentation indicator since #3206); it is pinned here with the rest.
+// expected"), so the whole `_custom_alerts` block would fail to decode and
+// every entry of the tenant would be refused. A leading line break,
+// `"\n.*"`, reads back (the vendored yaml.v3 writes the indentation
+// indicator); it is pinned here with the rest.
 
 import (
 	"strconv"

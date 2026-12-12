@@ -148,7 +148,7 @@ func platformSeries(body string) string {
 }
 
 // A runtime sample that happens to carry a test's value is not the
-// platform's series (#3302: `go_goroutines 200` read as a served `} 200`).
+// platform's series: `go_goroutines 200` must not read as a served `} 200`.
 func TestPlatformSeries_KeepsOnlyTheTenantSeries(t *testing.T) {
 	t.Parallel()
 	body := "# TYPE go_goroutines gauge\ngo_goroutines 200\nprocess_open_fds 200\n" +
@@ -200,7 +200,7 @@ func TestMetrics_CustomAlertDuplicateSeries_DropsTheLaterEntry(t *testing.T) {
 			}
 			// Matched against the platform's own series only: the body also
 			// carries the Go runtime collector's, whose values move with the
-			// process (`go_goroutines 200` under a parallel load), #3302.
+			// process (`go_goroutines 200` under a parallel load).
 			served := platformSeries(body)
 			if !strings.Contains(served, tc.want) {
 				t.Errorf("want %s (the first entry); body:\n%s", tc.want, body)

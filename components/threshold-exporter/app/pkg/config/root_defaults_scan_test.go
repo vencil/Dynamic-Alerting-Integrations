@@ -125,7 +125,7 @@ func BenchmarkMergeTenantWithRootDefaults_1000Files(b *testing.B) {
 	body := []byte("tenants:\n  tenant-001:\n    metric_001: \"70\"\n")
 	b.ReportAllocs()
 	b.ResetTimer()
-	want := 100 + len(builtinDefaults) + len(builtinOffKeys) // #3832, #4163: the root's 100 plus the whole built-in layer
+	want := 100 + len(builtinDefaults) + len(builtinOffKeys) // the root's 100 plus the whole built-in layer
 	for i := 0; i < b.N; i++ {
 		if merged := mergeTenantBytes(dir, body, fixedNow); len(merged.display.Defaults) != want {
 			b.Fatalf("Defaults = %d keys, want %d", len(merged.display.Defaults), want)

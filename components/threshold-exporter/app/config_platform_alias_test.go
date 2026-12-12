@@ -1,7 +1,7 @@
 package main
 
-// config_platform_alias_test.go — #2368 in package main: the platform
-// `tenants:` layer and the tenant file stack per THRESHOLD, not per
+// config_platform_alias_test.go — threshold aliases in package main: the
+// platform `tenants:` layer and the tenant file stack per THRESHOLD, not per
 // spelling, through the reload paths and the reload classifier. The shared
 // matrix rows (tests/shared/platform_tenant_overlay_matrix.json, a-rows)
 // pin the cold load; this file pins what the matrix cannot carry.
@@ -104,8 +104,8 @@ func TestPlatformTenantAliasSurvivesReload(t *testing.T) {
 //
 // ⛔ CONFIG LAYER ON PURPOSE. A flat tree serves no threshold row (see the
 // test above), so /metrics cannot tell the two apart; `Tenants` can.
-// MEASURED: with reclaimTenantFrom's cross-spelling overlay (since #2370
-// overlayTenantLayer, via config.PatchTenants) replaced by
+// MEASURED: with reclaimTenantFrom's cross-spelling overlay
+// (overlayTenantLayer, via config.PatchTenants) replaced by
 // a per-key assignment, the reload keeps BOTH spellings
 // (mysql_cpu:91 mysql_threads_running:75 redis_x:1) while a fresh Load keeps
 // only mysql_cpu — this test fails; restored, it passes.
@@ -125,7 +125,7 @@ func TestTheFlatFastPathUnionsAcrossSpellings(t *testing.T) {
 		t.Fatalf("reload: %v", err)
 	}
 	reloaded := tenantDefaults(mgr.GetConfig().Tenants["tx"])
-	if reloaded["mysql_threads_running"] != "91" { // #4253: folded at the decode
+	if reloaded["mysql_threads_running"] != "91" { // the legacy spelling is folded at the decode
 		t.Fatalf("premise: the tenant edit did not land (tx = %v), so this run proves nothing", reloaded)
 	}
 

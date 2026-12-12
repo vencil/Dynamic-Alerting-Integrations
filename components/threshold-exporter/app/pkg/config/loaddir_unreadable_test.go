@@ -1,6 +1,6 @@
 package config
 
-// loaddir_unreadable_test.go — #2115: a config-named entry the walk drops
+// loaddir_unreadable_test.go — a config-named entry the walk drops
 // because its stat or read fails is named in TreeScan.Unreadable /
 // LoadReport.Unreadable with a closed-set reason; the drop itself (and the
 // rest of the load) is unchanged. A symlink to a directory is not listed.

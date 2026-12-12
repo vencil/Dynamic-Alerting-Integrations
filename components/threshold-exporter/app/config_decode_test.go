@@ -1,6 +1,6 @@
 package main
 
-// config_decode_test.go — #4266 (D′): a conf.d tree shipped through a flat
+// config_decode_test.go — a conf.d tree shipped through a flat
 // ConfigMap whose keys carry the paths (pkg/confdmount), decoded by the
 // manager (-config-decode-dir) into a real directory the unchanged walker
 // reads.

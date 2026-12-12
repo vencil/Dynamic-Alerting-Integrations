@@ -1,9 +1,9 @@
 package config
 
 // The walker plane's profile expansion picks the keys ApplyProfiles
-// picks — the two edge rules the shared matrix does not carry: the #1231
+// picks — the two edge rules the shared matrix does not carry: the
 // alias boundary (a tenant key in either spelling blocks the fill-in) and
-// the #1189 declared-key exemption (a key declared in `optional_overrides`
+// the declared-key exemption (a key declared in `optional_overrides`
 // is never filled in, except the `_critical` shape). Each case checks the
 // walker (ResolveEffective) against /metrics (LoadDirAt + Resolve).
 
@@ -33,7 +33,7 @@ func servedRows(t *testing.T, dir string) map[string]float64 {
 func TestProfileExpansion_EdgeRulesMatchApplyProfiles(t *testing.T) {
 	t.Parallel()
 	// The deprecated spelling, taken from the alias table rather than
-	// written out: the #1231 pre-commit hook forbids the retired key as a
+	// written out: a pre-commit hook forbids the retired key as a
 	// live value, and this test must follow the table when its window closes.
 	legacy, ok := legacySpellingFor("mysql_threads_running")
 	if !ok {

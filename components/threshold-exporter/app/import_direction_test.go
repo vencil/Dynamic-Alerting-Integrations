@@ -37,11 +37,11 @@ import (
 // Module-relative directories of the CLI-reusable logic layer. Same set as the
 // depguard rule's `files:` globs.
 var logicPackages = []string{
-	"internal/confdlayout", // #2899: conf.d layout helpers moved out of routingpolicy
+	"internal/confdlayout", // conf.d layout helpers
 	"internal/guard",
 	"internal/parser",
-	"pkg/keyverdict",   // #3489: the shared key verdict tenant-api will import
-	"pkg/receiverspec", // #2295: the receiver types pkg/config looks up (#2905: Known only)
+	"pkg/keyverdict",   // the shared key verdict, for tenant-api to import
+	"pkg/receiverspec", // the receiver types pkg/config looks up (Known only)
 }
 
 const netHTTPImportPath = "net/http"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify a tenant's effective config — print merged_hash and source_hash.
 
-Use case: B-4 Emergency Rollback Procedures verification checklist (item 6
+Use case: the Emergency Rollback Procedures verification checklist (item 6
 in `docs/scenarios/incremental-migration-playbook.md` §Emergency Rollback
 Procedures). After a rollback wave, the operator needs to confirm
 each tenant's `merged_hash` returned to the pre-Base-PR snapshot. This
@@ -36,8 +36,7 @@ field — the inheritance chain, source_hash and merged_hash — is
 `da-guard effective`'s (the exporter's and tenant-api's value, #1549,
 ADR-036), never one computed in Python. The wrapping here is purposely
 thin — verify is a CLI ergonomics layer (terse output + exit codes) on
-top of the existing describe primitives, NOT a re-implementation. See
-v2.8.0 Phase B closure plan Track A item A5 for context.
+top of the existing describe primitives, NOT a re-implementation.
 """
 from __future__ import annotations
 
@@ -46,9 +45,9 @@ import sys
 from pathlib import Path
 import os
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
@@ -249,7 +248,7 @@ def main() -> int:
         "--expect-merged-hash",
         help=(
             "Expected merged_hash. If given and the actual hash differs, "
-            "exit code 1. Useful for B-4 rollback verification checklist."
+            "exit code 1. Useful for the rollback verification checklist."
         ),
     )
     add_json_arg(parser, "Emit JSON instead of human-readable output.")

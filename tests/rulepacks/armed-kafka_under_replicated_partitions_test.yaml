@@ -1,0 +1,45 @@
+# promtool unit test — the shipped default of kafka_under_replicated_partitions.
+# One tenant, the registry's value as its warning threshold: silent below it,
+# pending once above it, firing when `for:` has passed.
+# tests/rulepacks/test_armed_key_binding.py holds the shape of this file and
+# replays it with the threshold moved to both extremes.
+rule_files:
+  - ../../rule-packs/rule-pack-kafka.yaml
+
+evaluation_interval: 15s
+
+# Recording rules first, so the alert reads them on the same tick (#3979).
+group_eval_order:
+  - kafka-normalization
+  - kafka-threshold-normalization
+  - kafka-alerts
+  - kafka-unset-thresholds
+
+tests:
+  - interval: 15s
+    input_series:
+      # Fully replicated for 7m, then one partition under-replicated.
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t-armed", topic="orders", partition="0"}'
+        values: '0x28 1x40'
+      - series: 'user_threshold{tenant="t-armed", component="kafka", metric="under_replicated_partitions", severity="warning"}'
+        values: '0x69'
+    promql_expr_test:
+      # At the threshold, long past `for:` — silent.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="KafkaUnderReplicatedPartitions"})
+        eval_time: 6m
+        exp_samples: []
+      # Above it, `for:` not yet served — pending, not firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="pending", alertname="KafkaUnderReplicatedPartitions"})
+        eval_time: 8m30s
+        exp_samples:
+          - labels: '{alertname="KafkaUnderReplicatedPartitions", tenant="t-armed"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="KafkaUnderReplicatedPartitions"})
+        eval_time: 8m30s
+        exp_samples: []
+      # `for:` served — firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="KafkaUnderReplicatedPartitions"})
+        eval_time: 13m
+        exp_samples:
+          - labels: '{alertname="KafkaUnderReplicatedPartitions", tenant="t-armed"}'
+            value: 1

@@ -1,28 +1,19 @@
 #!/usr/bin/env bash
 # ── da-tools Container Build Script ─────────────────────────────────
 #
-# Assembles the Docker build context by copying tool scripts from
-# scripts/tools/ into a temporary directory, then builds the image.
+# Assembles the Docker build context in this directory, then builds the image.
 #
 # Usage:
-#   ./build.sh              # Build with default tag (da-tools:dev)
-#   ./build.sh v0.1.0       # Build with specific version tag
+#   ./build.sh                  # image da-tools:dev
+#   ./build.sh <tag>            # image da-tools:<tag> (the tag only: --version
+#                               # and the Go binaries' stamp read VERSION)
+#   ./build.sh --assemble-only  # stop before `docker build` (CI's Buildx)
 #
-# The build context layout:
-#   app/
-#   ├── Dockerfile
-#   ├── entrypoint.py
-#   ├── VERSION
-#   ├── da-guard.amd64 … (the Go binaries of go-binaries.txt, per arch)
-#   └── tools/              ← every shipped file, flat (see below)
-#
-# ⛔ Which files ship is COMPUTED, not listed here:
-# scripts/tools/lint/_shipped_set.py starts from the script of every row of
-# entrypoint.py's COMMANDS table (plus its NON_COMMAND_ENTRIES), follows their
-# imports through scripts/tools, and adds what a module declares in a
-# module-level `SHIPS_WITH = (...)` (a data file it opens from its own
-# directory, a module it loads by path). A new tool ships by having a
-# COMMANDS row; a new data file by its reader's SHIPS_WITH.
+# Context: Dockerfile, entrypoint.py and VERSION as they are; tools/ holds the
+# shipped file set, flat; <name>.<arch> one per Go binary and arch.
+# Which files ship is computed by scripts/tools/lint/_shipped_set.py (from
+# entrypoint.py's COMMANDS table, the import closure, and SHIPS_WITH), and
+# which Go binaries by go-binaries.txt: neither is listed here.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -73,7 +64,7 @@ echo "  Copied ${n_data} data file(s) from the repo tree"
 # by tests/ops/test_image_flat_layout.py. A build-time source edit only
 # made the shipped code differ from the code the tests exercised.
 
-# ── Build bundled Go binaries (v2.8.0 C-8/C-11) ──────────────────────
+# ── Build bundled Go binaries ────────────────────────────────────────
 # da-tools' `guard` / `parser` subcommands shell out to the
 # da-guard / da-parser Go binaries (see the *_dispatch.py
 # shims). Bundling them into the image keeps the container air-gapped

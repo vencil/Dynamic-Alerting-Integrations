@@ -168,6 +168,7 @@ lang: en
 | `check_configmap_mount_completeness.py` | Guard: every `configmap-rules-*.yaml` must be mounted into Prometheus. |
 | `check_critical_tier_twins.py` | Critical-tier twin gate — every declared `<base>_critical` tier has exactly one critical alert, and it is the warning alert's twin (#3658). |
 | `check_cross_ns_url_consistency.py` | cross-namespace service-URL consistency lint (#1004) |
+| `check_datools_version_literals.py` | no hardcoded ``vX.Y.Z`` in what da-tools ships. |
 | `check_dev_bypass_manifest.py` | ADR-022 Layer 4 (deploy-time guard). |
 | `check_dev_rules_enforcement.py` | detect doc-drift in dev-rules.md. |
 | `check_devcontainer_dep_parity.py` | dev container must declare every Python dep CI installs. |
@@ -268,7 +269,7 @@ lang: en
 - `scripts/tools/_lib_consumer_read.py`: A file outside conf.d, read the way its consumer reads it (ADR-036 §12, #3206).
 - `scripts/tools/_lib_doc_yaml_inventory.py`: The one inventory of the YAML code blocks in docs/**/*.md (ADR-036 §12, #3416).
 - `scripts/tools/_lib_engine.py`: Engine detection layer: did the external engine actually give a verdict? (#3611)
-- `scripts/tools/_lib_exitcodes.py`: Canonical exit-code contract for da-tools CLI tools (#452 Track A).
+- `scripts/tools/_lib_exitcodes.py`: Canonical exit-code contract for da-tools CLI tools (#452).
 - `scripts/tools/_lib_exporter_presence.py`: Exporter kind → presence metric, read from the threshold registry, and the rules made from it (#3771, #4097).
 - `scripts/tools/_lib_godispatch.py`: Shared dispatcher for da-tools subcommands that wrap a Go binary.
 - `scripts/tools/_lib_i18n.py`: The CLI language and the one way a tool picks its text by it.

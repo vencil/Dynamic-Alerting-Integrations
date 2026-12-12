@@ -48,8 +48,7 @@ OPA Input JSON format:
       ...
     },
     "defaults": { "defaults": { "mysql_connection_usage_percent": 80 } },
-    "rule_packs": ["mariadb", "kubernetes"],
-    "platform_version": "v2.3.0"
+    "rule_packs": ["mariadb", "kubernetes"]
   }
 
 `tenants` (#2115 0-B): every tenant of the tree, subdirectories included,
@@ -127,9 +126,9 @@ from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.error import HTTPError
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
@@ -299,7 +298,6 @@ def build_opa_input(
     tenant_configs: dict[str, dict],
     defaults: dict,
     rule_packs: Optional[list[str]] = None,
-    platform_version: str = "v2.3.0",
     served: Optional[dict[str, dict]] = None,
     unserved: Optional[dict[str, dict]] = None,
 ) -> dict[str, Any]:
@@ -310,7 +308,6 @@ def build_opa_input(
         tenant_configs: {tenant_name: config_dict}
         defaults: defaults dict (usually from _defaults.yaml)
         rule_packs: list of rule pack names
-        platform_version: platform version string
         served: {tenant_name: {threshold_key: [segment, ...]}}, what /metrics
             serves over the whole day (`load_tenant_inputs`, #4025); `{}` when
             omitted
@@ -337,7 +334,6 @@ def build_opa_input(
         "unserved": unserved if unserved is not None else {},
         "defaults": defaults_thresholds,
         "rule_packs": rule_packs,
-        "platform_version": platform_version,
     }
 
 
@@ -819,7 +815,7 @@ def main(argv: Optional[list[str]] = None) -> "int | Report":
             # as the populated dry-run, so the same consumer keeps working.
             return Report(build_opa_input(
                 args.config_dir, {}, defaults,
-                rule_packs=None, platform_version="v2.3.0",
+                rule_packs=None,
             ))
         if args.json_output:
             # Report schema, zeroed, with a status/reason discriminator.
@@ -840,7 +836,6 @@ def main(argv: Optional[list[str]] = None) -> "int | Report":
         tenant_configs,
         defaults,
         rule_packs=None,
-        platform_version="v2.3.0",
         served=inputs.served,
         unserved=inputs.unserved,
     )

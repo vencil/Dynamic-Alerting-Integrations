@@ -14,6 +14,5 @@ tenants:
     # --- 基本閾值 (全域) ---
     mongodb_connections_current: "500"
     mongodb_connections_current_critical: "800"
-    mongodb_replication_lag: "10"                           # #1196 C 由 mongodb_repl_lag_seconds 改名
     mongodb_replication_lag_critical: "30"
     mongodb_opcounters_rate: "10000"

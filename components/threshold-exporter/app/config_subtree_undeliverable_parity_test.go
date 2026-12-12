@@ -9,10 +9,10 @@ package main
 // ConfigManager (gauge, log, /metrics) and judged by da-guard's own path
 // (config.ScopeEffective → guard.CheckDefaultsImpact, the inputs
 // cmd/da-guard's buildCheckInput hands it for this finding), and the two
-// tenant sets must be equal. Before #3379 the exporter read the unfiltered
-// set: `redis_evicted_keys: disable` under a root that never declares it
-// counted 1 and logged the ERROR while da-guard reported nothing, and a
-// subtree `_routing_bogus: 5` did the same.
+// tenant sets must be equal. Reading the unfiltered set would make
+// `redis_evicted_keys: disable` under a root that never declares it count 1
+// and log the ERROR while da-guard reports nothing, and a subtree
+// `_routing_bogus: 5` would do the same.
 //
 // The da-guard binary's exit codes for the same shapes are pinned in
 // cmd/da-guard (TestUndeliverable_DisableAndRoutingShapes).
@@ -124,7 +124,7 @@ func TestSubtreeUndeliverable_ExporterAndGuardReadOneSet(t *testing.T) {
 		{
 			// finance/ hands down 100 (undeliverable for t-fin); finance/us/
 			// switches it off for t-fin-us, which is the WARN's, not the
-			// gauge's (it counted 2 before #3379).
+			// gauge's (the unfiltered set would count 2).
 			name: "A8 value above, disable below",
 			files: map[string]string{
 				"_defaults.yaml":            root,

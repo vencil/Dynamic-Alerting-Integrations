@@ -1,6 +1,6 @@
 package config
 
-// #3683 (owner ruling C): the write gate judges each schedule entry once, by
+// The write gate judges each schedule entry once, by
 // the defect that keeps it from being served — a value in a dead entry or
 // under a window the exporter cannot read is not refused as a threshold as
 // well — and a `window:` parseTimeWindow refuses is refused where it is

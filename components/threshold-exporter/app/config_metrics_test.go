@@ -394,7 +394,7 @@ func TestSetLastReloadComplete_StoresUnixSeconds(t *testing.T) {
 // T1 must advance after every successful scan so the harness can detect
 // "scan completed since T0" by sampling the gauge.
 //
-// Per S#32 lesson: assert deltas / monotonic advance, not exact absolute
+// It asserts deltas / monotonic advance, not exact absolute
 // timing. Two `time.Now().Unix()` values across a 10ms sleep can be
 // equal IF the sleep happens to span no second boundary, so the
 // assertion is `>=` not `>`.
@@ -417,9 +417,8 @@ func TestSetLastScanComplete_MonotonicAdvance(t *testing.T) {
 }
 
 // TestScanDirHierarchical_StampsLastScanCompleteOnSuccess verifies the
-// gauge advances after a real scan call. Uses delta-based assertion
-// (per S#32 lesson) — only assert "advanced past scan-start", not
-// "equals exact value".
+// gauge advances after a real scan call. The assertion is delta-based:
+// "advanced past scan-start", not "equals exact value".
 func TestScanDirHierarchical_StampsLastScanCompleteOnSuccess(t *testing.T) {
 	t.Parallel()
 	fresh, _ := freshMetrics(t)

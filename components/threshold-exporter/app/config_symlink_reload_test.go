@@ -1,6 +1,6 @@
 package main
 
-// config_symlink_reload_test.go — #1969: a symlinked conf.d (the K8s
+// config_symlink_reload_test.go — a symlinked conf.d (the K8s
 // ConfigMap volume layout, and any hand-made `key -> elsewhere` link) must
 // hot-reload when the link's TARGET changes, through the entry points a
 // production watch tick uses.
@@ -133,7 +133,7 @@ type symlinkLayout struct {
 func symlinkLayouts() []symlinkLayout {
 	return []symlinkLayout{
 		{
-			// CONTROL: no symlink anywhere. Reloaded before #1969 too.
+			// CONTROL: no symlink anywhere.
 			name: "CONTROL plain files, edited in place",
 			build: func(t *testing.T, root string, p symlinkPlane) func() {
 				for k, v := range p.files("50") {

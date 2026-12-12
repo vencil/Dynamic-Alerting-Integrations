@@ -1,9 +1,9 @@
 package main
 
-// config_defaults_carrier_test.go — the FLAT plane's half of B8 (#1674 +
-// #1676): what reaches the one global `Defaults` map served on /metrics must
-// be exactly what the inheritance chain (/effective, describe_tenant) reads
-// at the root — one carrier, chosen by the shared selection, and nothing
+// config_defaults_carrier_test.go — the FLAT plane's half of the root
+// carrier contract: what reaches the one global `Defaults` map served on
+// /metrics must be exactly what the inheritance chain (/effective,
+// describe_tenant) reads at the root — one carrier, chosen by the shared selection, and nothing
 // from any other `_` file.
 //
 // Measured on main 98d2184e before this change (the fixtures below are
@@ -179,8 +179,8 @@ func TestRootCarrierPairIsOneFileOnEveryPlane(t *testing.T) {
 }
 
 // The WARN says the unselected carrier "is ignored on every plane"; that must
-// be true of EVERY section it carries, not only the three carrier-only ones
-// (blind review of #1674: `profiles:` and `tenants:` still reached /metrics).
+// be true of EVERY section it carries, not only the three carrier-only ones:
+// its `profiles:` and `tenants:` must not reach /metrics either.
 func TestUnselectedRootCarrierIsIgnoredWhole(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -282,9 +282,9 @@ func TestEditingTheUnselectedRootCarrierChangesNothing(t *testing.T) {
 	}
 }
 
-// A case-variant carrier alone is THE carrier on both planes: before #1674
-// the flat plane served it (any `_` file fed Defaults) and the chain left it
-// out (exact lower-case names only).
+// A case-variant carrier alone is THE carrier on both planes: the flat plane
+// serves its defaults and the chain lists it, so neither plane may match
+// carrier names by exact lower-case spelling only.
 func TestUpperCaseRootCarrierFeedsFlatAndChain(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

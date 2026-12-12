@@ -21,7 +21,7 @@ func writeTenantSetFile(t *testing.T, root, rel, body string) {
 	}
 }
 
-// TestTenantSet_IsTheWalkersSetAndNamesWhatItCouldNotRead pins #4609: IDs is
+// TestTenantSet_IsTheWalkersSetAndNamesWhatItCouldNotRead pins that IDs is
 // what tenant files declare (any depth, several per file, never a file name),
 // and every entry that could hide a tenant is in Unread — while the entries
 // that cannot (a broken or unreadable `_` file, a config-named real

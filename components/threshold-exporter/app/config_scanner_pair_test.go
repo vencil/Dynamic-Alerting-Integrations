@@ -2,17 +2,15 @@ package main
 
 // The mechanism PAIRS that must agree.
 //
-// ⛔ WHY PAIRS ARE THEIR OWN CATEGORY. #1521 was not "a scanner had a bug".
-// It was two enumerators over one directory tree with different selection
-// predicates and nothing comparing them — the divergence is invisible to any
-// test that exercises one side. Every defect this PR fixed after round 1 was
-// the same shape one layer in: a second scanner, a second loader, a dedup
-// signature against the message it dedups, a bypass predicate against the
-// resolvers it models.
+// ⛔ WHY PAIRS ARE THEIR OWN CATEGORY. The defect shape here is not "a
+// scanner has a bug". It is two enumerators over one directory tree with
+// different selection predicates and nothing comparing them — the divergence
+// is invisible to any test that exercises one side. The same shape recurs
+// one layer in: a second scanner, a second loader, a dedup signature against
+// the message it dedups, a bypass predicate against the resolvers it models.
 //
 // So the pairs get tests that assert the AGREEMENT, not the behaviour of
-// either half. A test of one half passes while the pair is broken; that is
-// exactly how this ticket stayed open.
+// either half. A test of one half passes while the pair is broken.
 
 import (
 	"fmt"
@@ -27,7 +25,8 @@ import (
 
 // --- pair 1: the two enumerators -------------------------------------------
 
-// TestBothScannersSeeTheSameFiles is the invariant whose violation IS #1521.
+// TestBothScannersSeeTheSameFiles is the invariant: both scanners see the
+// same files.
 //
 // `scanDirFileHashes` feeds `GetConfig()` → the collector → `/metrics`.
 // `scanDirHierarchical` feeds `ResolveAt` → `/effective`. `fullDirLoad` calls
@@ -179,19 +178,16 @@ func pairMutationAgrees(t *testing.T, build func(t *testing.T, dir string), flat
 // path, a tenant whose file stops parsing is in /effective's population
 // (`tenantSources`) exactly when it is in /metrics' (the merged config).
 //
-// ⛔ UNTIL #1957 THIS TEST ASSERTED THE OPPOSITE, on purpose: the prune kept a
-// broken file's tenant attributed after the merged config had dropped it, so
-// the divergence audit's cause (a) — "absent from the merged config, still
-// declared to the hierarchy" — could fire. With one decode
-// (config.ParseConfigFile) a file that fails it declares no tenant on ANY
-// plane, and the state cause (a) described is a bug, not a signal.
+// ⛔ With one decode (config.ParseConfigFile) a file that fails it declares
+// no tenant on ANY plane. A broken file's tenant still attributed after the
+// merged config dropped it — "absent from the merged config, still declared
+// to the hierarchy" — is a bug, not a signal.
 //
 // ⛔ BOTH MERGE BRANCHES. The full-rebuild branch (forced here by touching
 // `_profiles.yaml` in the same reload) and the tenant-only branch both drop
-// the broken file's tenants, as a restart does. Until #1980 the tenant-only
-// branch kept them (config.PatchTenants' "keep the last good values") and this
-// table's second leg asserted served=true on both planes; the owner removed
-// that fail-safe, so both legs now assert the tenant is gone from both.
+// the broken file's tenants, as a restart does: config.PatchTenants does not
+// "keep the last good values", so both legs assert the tenant is gone from
+// both planes.
 //
 // ⚠️ THE TREE HAS NO `_defaults` CARRIER, AND MUST NOT. Both branches
 // live in incrementalLoadFrom, which the watch path reaches only for a tree
@@ -278,13 +274,12 @@ func TestAnUnparseableFileMovesBothPlanesTogether(t *testing.T) {
 //
 // ⛔ THE WATCH PATH DOES NOT REACH THIS STATE, AND THE TEST REACHES IT ON
 // PURPOSE. The watch path rejects a scan carrying a duplicate
-// (TreeScan.Conflict) before incrementalLoadFrom sees it (#2452). The removal loops' "is it still
-// declared, and whose value" logic is unchanged and still the only thing
-// standing between a two-source tenant and a silent drop, so this test feeds
-// incrementalLoadFrom the duplicate scan directly, with Conflict cleared by
-// hand (incrementalLoadAcceptingDuplicate) — the state the fix was written
-// for, stated as the fixture it is rather than reached through a path that
-// no longer exists.
+// (TreeScan.Conflict) before incrementalLoadFrom sees it. The removal
+// loops' "is it still declared, and whose value" logic is still the only
+// thing standing between a two-source tenant and a silent drop, so this
+// test feeds incrementalLoadFrom the duplicate scan directly, with Conflict
+// cleared by hand (incrementalLoadAcceptingDuplicate) — the state stated as
+// the fixture it is rather than reached through the watch path.
 func TestATenantDeclaredInTwoFilesSurvivesAnEditToEitherOne(t *testing.T) {
 	t.Parallel()
 	// ⛔ WHICH DECLARATION GOES AWAY IS LOAD-BEARING, and the first version of
@@ -657,7 +652,7 @@ func incrementalMutations() []incrMutation {
 				"defaults:\n  mysql_connections: 70\n  another_subtree_only_key: 7\n")
 		}, true},
 		// ⛔ THE CASES BELOW ARE THE ONLY ONES THAT REACH THE FAST PATH, and
-		// only on the flat tree (#1577: on the carrier tree nothing does).
+		// only on the flat tree (on the carrier tree nothing does).
 		// incrementalLoadFrom redirects to `fullDirLoadFrom` the moment any
 		// changed scan key names a file below the conf.d root (`anyNestedKey`),
 		// so every nested mutation above compares a full load against a full

@@ -57,7 +57,7 @@ func TestKeyRefs(t *testing.T) {
 		"t3.yaml": "tenants:\n  t3:\n    - mysql_cpu\n",
 		// A nested tenant file is read too.
 		"sub/t4.yaml": "tenants:\n  t4:\n    mysql_cpu: ~\n",
-		// A subtree carrier's references are listed, marked nested (#1822 F4).
+		// A subtree carrier's references are listed, marked nested.
 		"sub/_defaults.yaml": "defaults:\n  mysql_cpu: 20\n",
 	})
 	rep, err := KeyRefs(dir, []string{"mysql_threads_running", "nothing_here"}, nil, fixedNow)
@@ -131,7 +131,7 @@ func TestKeyRefs_RefusedTree(t *testing.T) {
 }
 
 // TestKeyRefs_RootPlatformVerdictIsPerFile pins the premise deprecate_rule's
-// after-write check stands on (#1822 F1): whether the load drops a root `_`
+// after-write check stands on: whether the load drops a root `_`
 // file depends on that file's bytes and on which root carriers exist (only
 // the selected one is parsed), never on the tenant files or subdirectories.
 // So judging the root `_` files alone, in an otherwise empty tree, gives the

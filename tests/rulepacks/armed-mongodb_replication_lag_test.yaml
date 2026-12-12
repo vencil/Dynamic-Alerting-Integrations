@@ -1,0 +1,45 @@
+# promtool unit test — the shipped default of mongodb_replication_lag.
+# One tenant, the registry's value as its warning threshold: silent below it,
+# pending once above it, firing when `for:` has passed.
+# tests/rulepacks/test_armed_key_binding.py holds the shape of this file and
+# replays it with the threshold moved to both extremes.
+rule_files:
+  - ../../rule-packs/rule-pack-mongodb.yaml
+
+evaluation_interval: 15s
+
+# Recording rules first, so the alert reads them on the same tick.
+group_eval_order:
+  - mongodb-normalization
+  - mongodb-threshold-normalization
+  - mongodb-alerts
+  - mongodb-unset-thresholds
+
+tests:
+  - interval: 15s
+    input_series:
+      # 10 s behind for 5m (the idle reading the registry desc records: not above 10), then 20 s.
+      - series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-armed", set="rs0", name="db-1:27017"}'
+        values: '10x20 20x20'
+      - series: 'user_threshold{tenant="t-armed", component="mongodb", metric="replication_lag", severity="warning"}'
+        values: '10x41'
+    promql_expr_test:
+      # At the threshold, long past `for:` — silent.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="MongoDBReplicationLag"})
+        eval_time: 4m50s
+        exp_samples: []
+      # Above it, `for:` not yet served — pending, not firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="pending", alertname="MongoDBReplicationLag"})
+        eval_time: 6m
+        exp_samples:
+          - labels: '{alertname="MongoDBReplicationLag", tenant="t-armed"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="MongoDBReplicationLag"})
+        eval_time: 6m
+        exp_samples: []
+      # `for:` served — firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="MongoDBReplicationLag"})
+        eval_time: 8m
+        exp_samples:
+          - labels: '{alertname="MongoDBReplicationLag", tenant="t-armed"}'
+            value: 1

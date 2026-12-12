@@ -9,7 +9,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// TestRejectedShownCache_FailedResolveIsNotCached (#2065 r4): a tenant whose
+// TestRejectedShownCache_FailedResolveIsNotCached: a tenant whose
 // file changed after the scan is skipped; once the file is back to
 // the scanned bytes (same composite, same fingerprint), the next call
 // resolves it again and names its value — a cached failure would hide it
@@ -66,15 +66,14 @@ func TestRejectedShownCache_FailedResolveIsNotCached(t *testing.T) {
 	}
 }
 
-// TestRejectedShownCache_AnotherTenantDoesNotMoveTheVerdict (#2065
-// follow-up): a tenant's value_rejected verdict depends on its own inputs
+// TestRejectedShownCache_AnotherTenantDoesNotMoveTheVerdict: a tenant's value_rejected verdict depends on its own inputs
 // only. mysql_cpu is an alias (the retired spelling) of
 // mysql_threads_running; tx sets mysql_threads_running at the platform
 // layer (a time-boxed unparseable value), so the build — which asks "the
 // tenant sets this threshold" under any spelling — refuses team/sub's
-// mysql_cpu for tw but not for tx. Keyed by file alone, the table named tx
-// as soon as tw (who does not set it) was added, though every file tx's
-// resolve reads was byte-identical: tx must be named on neither tree, and
+// mysql_cpu for tw but not for tx. A table keyed by file alone would name tx
+// as soon as tw (who does not set it) is added, though every file tx's
+// resolve reads is byte-identical: tx must be named on neither tree, and
 // the cached answer after adding tw must equal a cold one.
 func TestRejectedShownCache_AnotherTenantDoesNotMoveTheVerdict(t *testing.T) {
 	t.Parallel()

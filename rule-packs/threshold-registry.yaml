@@ -752,9 +752,11 @@ keys:
     desc: 'Replication lag warning; #1196 C identity fix: renamed from mongodb_repl_lag_seconds
       (alert demands mongodb_replication_lag) — unwired dead key, no alias. The pinned
       exporter serves the name (#3833); on an idle healthy set the primary''s view reads
-      10s on about one scrape in six, never two in a row, which for: 2m absorbs'
+      10s on about one scrape in six, never two in a row, which for: 2m absorbs; the
+      exporter reports whole seconds and the alert is a strict >, so that reading never
+      crosses 10. Shipped by default (#4719)'
     metric_class: replication
-    arming: operator
+    arming: default
     portability: portable
     validation:
       basis: consensus
@@ -1217,9 +1219,12 @@ keys:
     pack: kafka
     value: 0
     unit: count
-    desc: Under-replicated partitions (should be 0)
+    desc: 'Under-replicated partitions (should be 0). Shipped by default (#4719).
+      kafka_exporter counts len(ISR) < len(replicas), so replicas a reassignment is
+      still adding count too (broker JMX does not): a reassignment longer than for: 5m
+      fires; mute it with maintenance'
     metric_class: replication
-    arming: operator
+    arming: default
     portability: portable
     validation:
       basis: consensus

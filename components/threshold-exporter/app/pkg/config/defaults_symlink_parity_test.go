@@ -2,9 +2,9 @@ package config
 
 // defaults_symlink_parity_test.go — Go's half of
 // tests/shared/defaults_symlink_parity_matrix.json: defaults
-// carriers that are symlinks; since #2054 also which entries the walker does
+// carriers that are symlinks; also which entries the walker does
 // NOT read at all (hidden files, hidden directories, a ConfigMap mount's
-// `..data` payload), via `"absent": true` rows; since #2049 also tenants
+// `..data` payload), via `"absent": true` rows; also tenants
 // declared by more than one carrier, via `"error": "duplicate"` rows. The Python half is
 // tests/shared/test_defaults_symlink_parity.py (describe_tenant). Neither side
 // reads the other's source; both assert the table.
@@ -24,9 +24,9 @@ import (
 	"testing"
 )
 
-// ⛔ Decoded with DisallowUnknownFields (#1967 blind review): a misspelt
-// optional key (`confd` for `conf_d`) was silently dropped, the tree fell
-// back to the tree root as conf.d, and the row stopped testing what its name
+// ⛔ Decoded with DisallowUnknownFields: a misspelt optional key (`confd`
+// for `conf_d`) would otherwise be dropped silently, the tree would fall back
+// to the tree root as conf.d, and the row would stop testing what its name
 // says while staying green. `_comment` is therefore declared, not ignored.
 type symlinkParityMatrix struct {
 	Comment []string `json:"_comment"`
@@ -250,7 +250,7 @@ func TestDefaultsSymlinkParityMatrix(t *testing.T) {
 
 // assertSomeLinkEscapesConfD fails the row unless at least one of its links
 // resolves OUTSIDE confD. `conf_d` exists only so a row can hold such a
-// target (#1967 rows h / k); a row that declares it with every target inside
+// target (rows h / k); a row that declares it with every target inside
 // conf.d no longer tests what it was added for, and would still pass.
 func assertSomeLinkEscapesConfD(t *testing.T, confD, root string, links map[string]string) {
 	t.Helper()

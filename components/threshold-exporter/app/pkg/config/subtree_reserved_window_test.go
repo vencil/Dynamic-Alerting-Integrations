@@ -1,14 +1,14 @@
 package config
 
-// subtree_reserved_window_test.go — #3295: a reserved key a subtree
+// subtree_reserved_window_test.go — a reserved key a subtree
 // `_defaults.yaml` writes with a schedule (a time window, or `expires:`) is
 // exactly its `default` written alone at the same level. The overlay strips
 // the schedule (servedValue) BEFORE judging the value (subtreeLevelRead),
 // so no window decides what is handed down, while the readers read the
-// `default` alone. Since #3341 a subtree hands none of these keys
-// down at all; the property still holds (both are not applied), and the
-// accounting — the #3269 WARN, da-guard's subtree_default_reserved_key —
-// still names the windowed value exactly as its default alone.
+// `default` alone. A subtree hands none of these keys down at all, so
+// both are not applied, and the accounting — the scheduled-reserved WARN,
+// da-guard's subtree_default_reserved_key — names the windowed value
+// exactly as its default alone.
 //
 // Seams: none — t.TempDir() trees, loaded by LoadDirAt (the exporter's flat
 // plane) and ResolveEffective (/effective).
@@ -98,7 +98,8 @@ func swServed(t *testing.T, dir string) (map[string]ScheduledValue, string) {
 }
 
 // swBuildView is the build's own account of the overlay: which keys it
-// refused per file, which it found unreachable, and the #3269 WARN's split
+// refused per file, which it found unreachable, and the scheduled-reserved
+// WARN's split
 // of the scheduled entries (SubtreeScheduledReserved).
 type swBuildView struct {
 	rejected     map[string]map[string]bool
@@ -198,7 +199,7 @@ func TestSubtreeScheduledReserved_IsItsDefaultAlone(t *testing.T) {
 						if p.shallow != "" || p.tenant != "" {
 							continue
 						}
-						// The #3269 WARN's split: a subtree applies none of
+						// The scheduled-reserved WARN's split: a subtree applies none of
 						// these keys, so every schedule is named as
 						// not applied at all.
 						entry := "finance/us/_defaults.yaml: defaults." + key
@@ -227,7 +228,7 @@ func TestSubtreeScheduledReserved_PredicatesAgree(t *testing.T) {
 	cfg := &ThresholdConfig{StateFilters: map[string]StateFilter{"maintenance": {}}}
 	for _, key := range []string{"_state_maintenance", "_silent_mode", "_severity_dedup"} {
 		for _, c := range []struct{ windowed, scalar any }{
-			// window value threshold-shaped, default not: the #3295 shape.
+			// window value threshold-shaped, default not.
 			{map[string]any{"default": "warning", "overrides": []any{map[string]any{"window": "03:00-04:00", "value": 90}}}, "warning"},
 			{map[string]any{"default": "enable", "overrides": []any{map[string]any{"window": "03:00-04:00", "value": "disable"}}}, "enable"},
 			{map[string]any{"default": "", "overrides": []any{map[string]any{"window": "03:00-04:00", "value": 90}}}, ""},
@@ -265,7 +266,7 @@ func TestSubtreeScheduledReserved_PredicatesAgree(t *testing.T) {
 	}
 }
 
-// The three rows of #3295's table, by name: shipped state filters, the
+// Three rows, by name: shipped state filters, the
 // subtree writes the schedule, the tenant writes no reserved key.
 func TestSubtreeScheduledReserved_IssueRows(t *testing.T) {
 	t.Parallel()
@@ -287,9 +288,8 @@ func TestSubtreeScheduledReserved_IssueRows(t *testing.T) {
 		return false
 	}
 
-	// #3341 changed this row: before, the subtree's `disable` default was
-	// handed down and the filter was off; a subtree now hands down no
-	// reserved key, so the filter follows the root (on), and /effective
+	// A subtree hands down no reserved key, not even a `disable` default,
+	// so the filter follows the root (on), and /effective
 	// shows no subtree value either — it names the file in not_served.
 	t.Run("crashloop default disable with an enable window: not applied, filter on, as /effective says", func(t *testing.T) {
 		cfg, dir := served(t, `  _state_container_crashloop: {default: disable, overrides: [{window: "03:00-04:00", value: enable}]}`+"\n")

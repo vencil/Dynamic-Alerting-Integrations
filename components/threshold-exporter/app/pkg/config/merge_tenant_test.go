@@ -33,7 +33,7 @@ func TestMergeTenantWithRootDefaults_PopulatesDefaults(t *testing.T) {
 	if _, ok := merged.display.Tenants["db-a"]["container_cpu"]; !ok {
 		t.Error("tenant override container_cpu should be present in merged.Tenants")
 	}
-	if warnings := merged.ValidateTenantKeys().Errors; len(warnings) != 0 { // #1231 c2 accessor
+	if warnings := merged.ValidateTenantKeys().Errors; len(warnings) != 0 { // the blocking channel
 		t.Errorf("tenant-only metric body should validate clean against merged defaults, got: %v", warnings)
 	}
 }
@@ -54,7 +54,7 @@ func TestMergeTenantWithRootDefaults_NoDefaultsFile(t *testing.T) {
 	if !sameDefaults(merged.display.Defaults, builtinLayer()) {
 		t.Errorf("Defaults without a _defaults.yaml = %v, want the built-in layer %v", merged.display.Defaults, builtinLayer())
 	}
-	if warnings := merged.ValidateTenantKeys().Errors; len(warnings) != 0 { // #1231 c2 accessor
+	if warnings := merged.ValidateTenantKeys().Errors; len(warnings) != 0 { // the blocking channel
 		t.Errorf("a key name is judged here: %q", warnings)
 	}
 }
@@ -205,7 +205,7 @@ func TestMergeTenantWithRootDefaults_PropagatesStateFilters(t *testing.T) {
 // is NOT blind to it: the production scanner emits
 // da_config_parse_failure_total{file_basename="_defaults.yaml"} and pages via the
 // ConfigDefaultsParseFailure critical alert (
-// k8s/03-monitoring/configmap-rules-platform.yaml, issue #643). Pinned as this helper's current behavior.
+// k8s/03-monitoring/configmap-rules-platform.yaml). Pinned as this helper's current behavior.
 func TestMergeTenantWithRootDefaults_MalformedDefaultsTolerated(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -226,8 +226,8 @@ func TestMergeTenantWithRootDefaults_MalformedDefaultsTolerated(t *testing.T) {
 	}
 }
 
-// TestMergeParsedTenantWithRootDefaults_MatchesByteVariant pins the #708
-// parse-once consolidation: for a tenants-block body (the tenant-api write-path
+// TestMergeParsedTenantWithRootDefaults_MatchesByteVariant pins the
+// parse-once path: for a tenants-block body (the tenant-api write-path
 // shape), RootPlatform.Merge of a plain yaml.Unmarshal of the body returns a
 // config deep-equal to its merge of DecodeTenantBody's decode — so
 // the write boundary's switch from re-Unmarshalling raw bytes a third time to
@@ -240,7 +240,7 @@ func TestMergeTenantWithRootDefaults_MalformedDefaultsTolerated(t *testing.T) {
 // parsed arm stops loading defaults, drops ApplyProfiles, or reorders steps).
 // The explicit assertions on `parsed` below add absolute coverage so a shared-
 // core regression (lost defaults overlay / state_filters / tenant merge) also
-// fails here, not only via the byte-path tests above (#708 adversarial review).
+// fails here, not only via the byte-path tests above.
 func TestMergeParsedTenantWithRootDefaults_MatchesByteVariant(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

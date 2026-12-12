@@ -227,14 +227,14 @@ GROUPS = {
                 'Commands (Operator-Native — CRD generation & validation):'),
     'federation': ('命令 (Federation — 多叢集):',
                   'Commands (Federation — multi-cluster):'),
-    'guard': ('命令 (Guard — Dangling Defaults Guard, v2.8.0):',
-             'Commands (Guard — Dangling Defaults Guard, v2.8.0):'),
+    'guard': ('命令 (Guard — Dangling Defaults Guard):',
+             'Commands (Guard — Dangling Defaults Guard):'),
     'custom-alerts': ('命令 (Custom Alerts — 租戶自訂告警, ADR-024):',
                      'Commands (Custom Alerts — tenant-authored alerts, ADR-024):'),
-    'tenant-verify': ('命令 (Tenant Verify — rollback verification, v2.8.0):',
-                     'Commands (Tenant Verify — rollback verification, v2.8.0):'),
-    'parser': ('命令 (Parser — PromRule parser, v2.8.0):',
-              'Commands (Parser — PromRule parser, v2.8.0):'),
+    'tenant-verify': ('命令 (Tenant Verify — rollback verification):',
+                     'Commands (Tenant Verify — rollback verification):'),
+    'parser': ('命令 (Parser — PromRule parser):',
+              'Commands (Parser — PromRule parser):'),
 }
 
 COMMANDS = {
@@ -360,17 +360,17 @@ COMMANDS = {
     'gitops-check': Cmd('gitops_check.py', 'filesystem',
         'conf.d 本機結構檢查 (local)',
         'Local conf.d structure check (local)'),
-    # v2.8.0 — Migration State reconciliation (issue #405 Category A)
+    # Migration State reconciliation.
     # Replaces manual jq workflow for schema_version drift + manifest drift.
     'state-reconcile': Cmd('state_reconcile.py', 'filesystem',
         '遷移狀態目錄聲明式一致化 (.da/state/ schema 驗證 + .da/manifest.json 重建)',
         'Migration state directory declarative reconciliation (.da/state/ schema + .da/manifest.json rebuild)'),
-    # v2.8.0 — Rule Pack version diff (issue #405 Category D)
+    # Rule Pack version diff.
     # Mechanical comparison of two Rule Pack YAML versions for upgrade audits.
     'rule-pack-diff': Cmd('rule_pack_diff.py', 'filesystem',
         'Rule Pack 兩版本機械比對 (added / removed / breaking label schema)',
         'Mechanical diff between two Rule Pack versions (added / removed / breaking label schema)'),
-    # v2.8.0 — Alertmanager silence drift auditor (issue #405 Category B)
+    # Alertmanager silence drift auditor.
     # Offline check: silences JSON dump + rule pack source → list orphan silences.
     'silencer-drift-check': Cmd('silencer_drift_check.py', 'filesystem',
         'AM silence 對 v2 rule pack 漂移偵測 (offline，吃 amtool silence query -o json)',
@@ -389,8 +389,8 @@ COMMANDS = {
         '產出 PrometheusRule / ServiceMonitor CRD YAML（Alertmanager 路由改用 generate-routes → configSecret）',
         'Generate PrometheusRule / ServiceMonitor CRD YAML (Alertmanager routing: generate-routes → configSecret)'),
     'operator-check': Cmd('operator_check.py', 'operator',
-        '驗證 Operator CRD 部署狀態 (5 項檢查 + 診斷報告)',
-        'Validate Operator CRD deployment status (5 checks + diagnostic report)'),
+        '驗證 Operator CRD 部署狀態 (逐項檢查 + 診斷報告)',
+        'Validate Operator CRD deployment status (checks + diagnostic report)'),
     # #747 — read-only Git rule-packs ↔ Prometheus runtime reconciliation.
     # Detect-only (the runtime leg #711/#714 PR-gates don't cover); rejects
     # self-healing / a standing controller. See docs/custom-rule-governance.md §7.1.
@@ -413,25 +413,25 @@ COMMANDS = {
     'fed-key': Cmd('federation_keygen.py', 'federation',
         '產生 / 輪替 federation JWT 簽章金鑰 (ADR-020 §Token)',
         'Generate / rotate the federation JWT signing keypair (ADR-020 §Token)'),
-    # v2.8.0 Phase .c C-12 — Dangling Defaults Guard: wraps the da-guard Go
-    # binary; see scripts/tools/ops/guard_dispatch.py.
+    # Dangling Defaults Guard: wraps the da-guard Go binary; see
+    # scripts/tools/ops/guard_dispatch.py.
     'guard': Cmd('guard_dispatch.py', 'guard',
-        '驗證 conf.d/ 樹是否安全 (schema + cardinality；路由交給 generate-routes)\n子命令: defaults-impact',
-        'Validate a conf.d/ tree (schema + cardinality; routing: generate-routes)\nSubcommands: defaults-impact'),
+        '驗證 conf.d/ 樹是否安全 (schema + cardinality；路由交給 generate-routes)\n子命令: defaults-impact / served-values / effective / confd-split',
+        'Validate a conf.d/ tree (schema + cardinality; routing: generate-routes)\nSubcommands: defaults-impact / served-values / effective / confd-split'),
     # #4225 — ADR-024 Capability B: a conf.d's `_custom_alerts` compiled into
     # a rule pack through `da-guard compile-custom-alerts`. Outside this
     # repository --config-dir and --out are both required.
     'compile-custom-alerts': Cmd('compile_custom_alerts.py', 'custom-alerts',
         '把 conf.d 的 _custom_alerts 編譯成規則包（--config-dir、--out；--check 比對既有規則包）',
         "Compile a conf.d's _custom_alerts into a rule pack (--config-dir, --out; --check compares an existing pack)"),
-    # v2.8.0 Phase .b Track A A5 — B-4 Emergency Rollback Procedures
-    # verification primitive. See docs/scenarios/incremental-migration-playbook.md
+    # Emergency Rollback Procedures verification primitive. See
+    # docs/scenarios/incremental-migration-playbook.md
     # §Emergency Rollback Procedures, checklist item 6.
     'tenant-verify': Cmd('tenant_verify.py', 'tenant-verify',
         '列印 tenant 的 effective config + merged_hash；\n`--expect-merged-hash` 與快照比對 (rollback checklist)\n`--all --json` 拍 pre-base snapshot 給 rollback 後 diff',
         'Print tenant effective config + merged_hash;\n`--expect-merged-hash` compares against a snapshot\n(rollback checklist item 6).\n`--all --json` snapshots pre-base state for diffing\nafter rollback.'),
-    # v2.8.0 Phase .c C-8 PR-2 — PromRule parser: wraps the da-parser Go
-    # binary; see scripts/tools/ops/parser_dispatch.py.
+    # PromRule parser: wraps the da-parser Go binary; see
+    # scripts/tools/ops/parser_dispatch.py.
     'parser': Cmd('parser_dispatch.py', 'parser',
         '解析 PrometheusRule YAML，輸出 JSON ParseResult；\n可選 strict-PromQL 相容性檢查 (anti-vendor-lock-in)。\n子命令: import / allowlist',
         'Parse PrometheusRule YAML to JSON ParseResult;\noptional strict-PromQL portability check\n(anti-vendor-lock-in). Subcommands: import / allowlist'),

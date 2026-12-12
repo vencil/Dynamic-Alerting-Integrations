@@ -425,6 +425,8 @@ jobs:
           # locally only; in CI the rule was reached solely through its pytest
           # twin in Python Tests.
           pre-commit run build-completeness-check --all-files
+          # The same shipped set: no vX.Y.Z spelled in a string literal.
+          pre-commit run datools-version-literals --all-files
           # Guards against the docs-ci.yaml dead-auto-commit bug (PR #983 review):
           # a `git push` in any workflow with no `contents: write` grant silently
           # no-ops. Wired here (not path-filtered) so editing ANY workflow file

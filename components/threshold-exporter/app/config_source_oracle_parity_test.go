@@ -5,8 +5,8 @@ package main
 //
 // The cousin documents itself as producing "identical classification + dedup +
 // chain rules", and carried `// Hidden files skipped — match
-// scanDirHierarchical.` over a test that only looked at `path.Base(p)`. Nothing
-// checked the claim; #1589 is what that cost.
+// scanDirHierarchical.` over a test that only looked at `path.Base(p)`. This
+// file is what checks the claim.
 //
 // It lives in `package main` because that is the only package that can call
 // BOTH sides — the oracle is unexported here and `pkg/config` cannot import
@@ -33,11 +33,10 @@ import (
 // immediate parent passes the first two and still misses the third.
 // `_defaultſ.yaml` (U+017F) is a different axis: the fold RELATION. Lowercasing
 // leaves `ſ` alone, so the walker does not treat it as a chain carrier; Unicode
-// case folding (`strings.EqualFold`) maps it to `s` and does. `confdname`
-// folded until #1670, and this cell was then the one name where it and the
-// walker disagreed. The cell stays after that fix because it is still the only
-// thing here that would catch `ScanFromConfigSource` switching its own defaults
-// rule to a folding comparison — the shared matrix does not drive this scanner.
+// case folding (`strings.EqualFold`) maps it to `s` and does. The cell is the
+// only thing here that would catch `ScanFromConfigSource` switching its own
+// defaults rule to a folding comparison — the shared matrix does not drive
+// this scanner.
 var hiddenAxisCorpus = map[string]string{
 	"_defaults.yaml":     "defaults:\n  cpu_usage: 80\n",
 	"_defaultſ.yaml":     "defaults:\n  cpu_usage: 99\n",

@@ -13,7 +13,7 @@ Use case (per docs/integration/troubleshooting-checklist.md §1.3.2):
     (silenced alert page = "we already know") gets a surprise alert
     storm.
 
-Design choices (per issue #405 Category B):
+Design choices (#405):
   - Offline-first: NO `--am-url` flag. Tool eats a JSON file dumped from
     `amtool silence query -o json` separately, so it runs in CI / VPN /
     auth-proxy-walled environments without network access.
@@ -78,9 +78,8 @@ Malformed-silence handling:
     corruption signal automation should block on.
 
 Known limitations (out of MVP scope, document for follow-up):
-    - `_defaults.yaml` disable-list drift is NOT checked. Issue #405
-      Category B included an `upgrade-check` framing for this; deferred
-      to a sibling tool because the input artefact differs (silences
+    - `_defaults.yaml` disable-list drift is NOT checked: that belongs in
+      a sibling tool because the input artefact differs (silences
       JSON vs YAML `disable:` list) even though the check engine is
       shared.
     - Alert label values are read literally from the rule pack YAML.

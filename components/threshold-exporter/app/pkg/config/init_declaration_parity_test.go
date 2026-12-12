@@ -1,7 +1,7 @@
 package config
 
 // init_declaration_parity_test.go — Go's half of
-// tests/shared/init_declaration_parity_matrix.json (#1942 blind review F1):
+// tests/shared/init_declaration_parity_matrix.json:
 // which conf.d file declares which tenant, and which files the exporter's
 // decode rejects. The Python half is tests/shared/test_init_declaration_parity.py
 // (`da-tools init`'s `_possible_mentions`, which must cover every tenant

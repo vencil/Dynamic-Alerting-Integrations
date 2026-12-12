@@ -176,7 +176,7 @@ func TestRootDefaults_Shapes(t *testing.T) {
 	}
 	// A written `defaults:` beside a `<<` that brings another one wins, as
 	// yaml.v3 resolves the merge; the overridden one is not decoded at all
-	// (#3250 review N2: its `abc` dropped the file).
+	// (its `abc` does not drop the file).
 	both, err := parseConfigFile([]byte("x-base: &d {defaults: {a: abc}}\n<<: *d\ndefaults: {a: 60}\n"), false)
 	if err != nil || both.Defaults["a"] != 60 {
 		t.Errorf("written defaults beside a merged one = %v, %v; want a 60", both.Defaults, err)

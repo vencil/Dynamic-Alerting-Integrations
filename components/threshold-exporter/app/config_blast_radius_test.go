@@ -246,10 +246,9 @@ defaults:
 //	                             tenant-third has no mysql override, so
 //	                             merged_hash moves.
 //
-// PR #69 follow-up: pre-fix the test only emitted two buckets
-// (source/applied + shadowed) because there was no tenant for whom the
-// defaults change resolved as `applied`. Adding tenant-third (which
-// overrides redis_connections only) closes the gap.
+// tenant-third (which overrides redis_connections only) is the tenant for
+// whom the defaults change resolves as `applied`; without it the tick
+// emits only two buckets (source/applied + shadowed).
 func TestBlastRadius_MixedTickEmitsThreeDistinctBuckets(t *testing.T) {
 	t.Parallel()
 	fresh, _ := freshMetrics(t)

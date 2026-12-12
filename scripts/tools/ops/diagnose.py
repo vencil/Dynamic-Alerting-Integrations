@@ -1012,7 +1012,7 @@ def main() -> Report:
                          empty=_lib_input.EMPTY_REFUSED, help=_h('config_dir'))
     parser.add_argument("--show-inheritance", action="store_true",
                         help=_h('show_inheritance'))
-    # #452 Track C: diagnose emits JSON by design (consumers parse its
+    # #452: diagnose emits JSON by design (consumers parse its
     # stdout as JSON). --json is
     # the default, accepted explicitly so the documented
     # `da-tools diagnose ... --json | jq` idiom works and matches the

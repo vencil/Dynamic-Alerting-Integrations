@@ -127,7 +127,7 @@ func TestGather_DeclaredKeyReachesTheScrapeSurface(t *testing.T) {
 			}
 		}
 	}
-	// The unset notice (#1200 D-A A3) is opt-in: no tenant here subscribes.
+	// The unset notice is opt-in: no tenant here subscribes.
 	if strings.Contains(out, "user_threshold_unset{") {
 		t.Errorf("no tenant subscribed to unset_thresholds: no user_threshold_unset series:\n%s", out)
 	}

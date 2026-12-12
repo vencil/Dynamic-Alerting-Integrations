@@ -145,6 +145,17 @@ class TestClusterReads:
         assert hit and all(c.status == "fail" and "Forbidden" in c.detail for c in hit), checker.checks
         assert checker.exit_code() == 2
 
+    def test_a_read_with_no_answer_is_rc_2_without_reading_ci(self, monkeypatch):
+        """rc 2 does not depend on --ci, so the path does not read it: args
+        without a `ci` attribute (a caller building its own namespace) get
+        rc 2, not an AttributeError."""
+        _stub_cluster(monkeypatch, fail={"crd": "`kubectl get crd` failed (exit 1): Forbidden"})
+        args = _make_args()
+        del args.ci
+        checker = oc.OperatorChecker(args)
+        checker.run_all_checks()
+        assert checker.exit_code() == 2
+
 
 class TestCheckOperatorDetection:
     def test_crd_found_passes(self, monkeypatch):

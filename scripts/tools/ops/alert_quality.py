@@ -44,9 +44,9 @@ from _lib_python import (  # noqa: E402
 from _lib_prometheus import finite_row_samples  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
@@ -166,8 +166,8 @@ def query_prometheus_alerts(
         label_filter = f'{{alertstate="firing",tenant="{tenant}"}}'
 
     query = f"{metric}{label_filter}"
-    # Fetch core and response-shape check live in _lib_prometheus (ROI r3
-    # W1, #3133): the lib percent-encodes the whole param set — the raw
+    # Fetch core and response-shape check live in _lib_prometheus
+    # (#3133): the lib percent-encodes the whole param set — the raw
     # PromQL carries `{`, `}` and `"` (#1112 InvalidURL bug-class) — and
     # raises QueryError for a query it did not get an answer to, so it is
     # never collapsed into [] (#3065) — an empty result reads as "nothing fired".

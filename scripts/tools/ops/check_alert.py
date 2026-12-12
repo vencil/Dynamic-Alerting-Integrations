@@ -91,7 +91,7 @@ def main():
                        help_text="Prometheus Query API URL "
                                  "(預設: $PROMETHEUS_URL，否則 http://localhost:9090; "
                                  "叢集內建議用 http://prometheus.monitoring.svc.cluster.local:9090)")
-    # #452 Track C: this tool emits JSON by design (callers parse stdout
+    # #452: this tool emits JSON by design (callers parse stdout
     # as JSON). --json is the default and is accepted explicitly so the
     # documented
     # `da-tools check-alert ... --json | jq` idiom works and matches the
