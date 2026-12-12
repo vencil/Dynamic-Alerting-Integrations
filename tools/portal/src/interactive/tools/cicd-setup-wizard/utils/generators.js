@@ -216,7 +216,7 @@ function cicdGeneratedPaths(config) {
   // kustomize apply upgrades the chart with it too.
   paths.push('environments/prod/values.yaml');
   if (config.deploy === 'kustomize') {
-    // #4570: the render config — out-dir, namespace and shard name, said once.
+    // #4570: the render config — namespace and shard name, said once.
     paths.push('da-render.yaml');
     paths.push('kustomize/base/kustomization.yaml');
     paths.push('kustomize/base/README.md');
@@ -406,32 +406,12 @@ const _CICD_APPLY_BLOCKS = {
 ${_cicdGhSetupHelmAndProbe('DA_RENDER_NAMESPACE')}      - name: Apply the shards (dry-run first)
         run: |
           kustomize build "kustomize/overlays/prod" > /tmp/manifests.yaml
-          # issue 4570: ship exactly the shards the chart will mount. Every ConfigMap
-          # of the built manifests labelled dynamic-alerting.io/config-shard must be one
-          # $DA_RENDERED_DIR/values.yaml lists, and every listed one must be there
-          # (kustomize's output, so an old out_dir's configmaps.yaml still listed in
-          # kustomization.yaml is caught here). The real guarantee; the validate
-          # job's line check only warns earlier.
-          want="$(mktemp)"
-          got="$(mktemp)"
-          objects="$(mktemp)"
-          sed -n 's/^    - "\\(.*\\)"$/\\1/p' "$DA_RENDERED_DIR/values.yaml" | sort > "$want"
-          if [ ! -s "$want" ]; then
-            echo "::error::$DA_RENDERED_DIR/values.yaml lists no shard (no line of the form    - \\"<name>\\"), so nothing says which ConfigMaps the chart mounts (issue 4570). Re-render it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml"
-            exit 1
-          fi
           # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
-          # client-side apply can copy into its annotation. -n: kubectl refuses an
-          # object whose own namespace differs, so no shard lands outside the
-          # namespace the chart mounts from.
-          kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -l dynamic-alerting.io/config-shard -f /tmp/manifests.yaml -o name > "$objects"
-          awk 'index($0, "configmap/") == 1 { print substr($0, 11) }' "$objects" | sort > "$got"
-          if ! cmp -s "$want" "$got"; then
-            extra=$(comm -13 "$want" "$got" | tr '\\n' ' ')
-            missing=$(comm -23 "$want" "$got" | tr '\\n' ' ')
-            echo "::error::the manifests to apply do not hold exactly the shards $DA_RENDERED_DIR/values.yaml lists (issue 4570). Only in the manifests: [ $extra]; only in values.yaml: [ $missing]. Usually kustomize/base/kustomization.yaml still lists an old out_dir's configmaps.yaml: list only <out_dir>/configmaps.yaml, out_dir as da-render.yaml names it."
-            exit 1
-          fi
+          # client-side apply can copy into its annotation. -n (issue 4570):
+          # kubectl refuses an object whose own namespace differs, so the
+          # dry run fails, and nothing is applied, if any object would land
+          # outside the namespace the chart mounts from.
+          kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
           kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
       - name: Helm upgrade threshold-exporter
         run: |
@@ -564,8 +544,8 @@ function cicdGenerateGitHubActionsPreview(config) {
           # that cannot be a ConfigMap key, or one file over 512 KiB, is refused
           # here, before merge, by the same command; nothing is applied.
           # issue 4570: a copy of CONFIG_DIR and da-render.yaml is split with the
-          # pre-commit hook's own command, so the out-dir, namespace and name
-          # come from da-render.yaml alone.
+          # pre-commit hook's own command, so the namespace and name come from
+          # da-render.yaml alone; where the split goes is da-guard's convention.
           copy="$(mktemp -d)"
           err="$(mktemp)"
           mkdir -p "$copy/$CONFIG_DIR" "$copy/."
@@ -594,20 +574,6 @@ function cicdGenerateGitHubActionsPreview(config) {
             guard confd-split --render-config "da-render.yaml" --print out_dir) || exit 1
           if ! diff -ru "$rendered" "$copy/$rendered"; then
             echo "::error::$rendered is not the split of $CONFIG_DIR (the diff above: - committed, + what conf.d renders to). Re-render and commit it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml (the pre-commit hook da-render-shards does this)."
-            exit 1
-          fi
-          # An early warning (issue 4570): the guarantee is the apply stage's check
-          # that the shards kustomize builds are exactly the ones values.yaml lists.
-          base="kustomize/base"
-          case "$rendered" in
-            "$base"/*) ;;
-            *) echo "::error::da-render.yaml puts out_dir at $rendered, which is not under $base: the kustomize base lists the shards from inside it (issue 4570). Set out_dir in da-render.yaml to a directory under $base."
-               exit 1 ;;
-          esac
-          rel=\${rendered#"$base"/}
-          listed="  - $rel/configmaps.yaml"
-          if ! grep -qxF -- "$listed" "$base/kustomization.yaml"; then
-            echo "::error::$base/kustomization.yaml does not list the shards da-render.yaml writes: under resources it needs exactly the line \\"$listed\\" (two spaces, a dash, the path relative to $base), so that apply ships what out_dir in da-render.yaml holds (issue 4570). Edit that line, or out_dir, so the two agree."
             exit 1
           fi` : '';
   // #4570 — init_project.py `_github_split_check_step`: the helm deploy's

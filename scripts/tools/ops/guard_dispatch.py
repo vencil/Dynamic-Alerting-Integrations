@@ -37,7 +37,10 @@ Subcommands:
   confd-split       Write the tree as ADR-042's immutable, content-named
                     ConfigMaps (<out-dir>/configmaps.yaml) and the helm
                     values listing them (<out-dir>/values.yaml); forwarded
-                    as da-guard confd-split ... Exit 1: the tree cannot
+                    as da-guard confd-split ... --render-config <file>
+                    takes the namespace and name from a file and writes to
+                    kustomize/base/rendered beside it; --print KEY prints
+                    one value and writes nothing. Exit 1: the tree cannot
                     ship; 2: caller error or a tree not read whole.
 
 Resolution order for the `da-guard` binary:
@@ -59,6 +62,7 @@ Usage:
   da-tools guard served-values --config-dir conf.d/ [--at 2026-07-01T03:00:00Z]
   da-tools guard effective --config-dir conf.d/
   da-tools guard confd-split --config-dir conf.d/ --out-dir build/threshold-config
+  da-tools guard confd-split --config-dir conf.d/ --render-config da-render.yaml
   da-tools guard defaults-impact --config-dir conf.d/
   da-tools guard defaults-impact --config-dir conf.d/ --scope db/ \\
       --required-fields cpu,memory
@@ -96,8 +100,11 @@ _USAGE_EN = (
     "                    512 KiB each, named by their content (ADR-042), to\n"
     "                    <out-dir>/configmaps.yaml, and the helm values listing\n"
     "                    them to <out-dir>/values.yaml (--config-dir, --out-dir,\n"
-    "                    optional --name, --namespace; exit 1: the tree cannot\n"
-    "                    ship, nothing written).\n"
+    "                    optional --name, --namespace; or --render-config <file>,\n"
+    "                    which sets namespace and name and writes to\n"
+    "                    kustomize/base/rendered beside the file; --print KEY\n"
+    "                    prints one value and writes nothing; exit 1: the tree\n"
+    "                    cannot ship, nothing written).\n"
     "\n"
     "Flags (most common; full list via `da-tools guard defaults-impact --help`):\n"
     "  --config-dir <path>          Required. conf.d/ root.\n"
@@ -149,6 +156,9 @@ _USAGE_ZH = (
     "                    512 KiB 的 ConfigMap（ADR-042）到 <out-dir>/configmaps.yaml，\n"
     "                    列出它們的 helm values 寫到 <out-dir>/values.yaml\n"
     "                    (--config-dir、--out-dir，可加 --name、--namespace；\n"
+    "                    或 --render-config <file>：namespace 與 name 取自該檔，\n"
+    "                    輸出固定寫到該檔旁的 kustomize/base/rendered；\n"
+    "                    --print KEY 只印出一個值、什麼都不寫；\n"
     "                    結束碼 1：這棵樹無法出貨，什麼都不寫)。\n"
     "\n"
     "常用選項 (完整選項見 `da-tools guard defaults-impact --help`):\n"

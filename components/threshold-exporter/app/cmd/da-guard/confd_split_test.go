@@ -488,11 +488,10 @@ func writeRenderConfig(t *testing.T, body string) string {
 	return dir
 }
 
-const goodRenderConfig = "# what the split writes\nout_dir: deploy/rendered\nnamespace: zz-render-ns\nname: zz-shards\n"
+const goodRenderConfig = "# what the split writes\nnamespace: zz-render-ns\nname: zz-shards\n"
 
-// #4570: --render-config takes the out-dir (relative to the file), the
-// namespace and the name from one file, and writes what the three flags
-// would have.
+// #4570: --render-config takes the namespace and the name from one file and
+// writes, into kustomize/base/rendered beside it, what the flags would have.
 func TestConfdSplit_RenderConfigSetsAllThree(t *testing.T) {
 	t.Parallel()
 	dir := writeRenderConfig(t, goodRenderConfig)
@@ -505,7 +504,7 @@ func TestConfdSplit_RenderConfigSetsAllThree(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatal(err)
 	}
-	out := filepath.Join(dir, "deploy", "rendered")
+	out := filepath.Join(dir, "kustomize", "base", "rendered")
 	if got.Manifest != filepath.Join(out, splitManifestFile) {
 		t.Fatalf("manifest at %s, want under %s", got.Manifest, out)
 	}
@@ -515,7 +514,7 @@ func TestConfdSplit_RenderConfigSetsAllThree(t *testing.T) {
 			t.Fatalf("shard = %+v", cm.Metadata)
 		}
 	}
-	// The same bytes the three flags give.
+	// The same bytes the flags give.
 	rc2, _, errOut2, flagOut := splitRun(t, filepath.Join(dir, "conf.d"), "--namespace", "zz-render-ns", "--name", "zz-shards")
 	if rc2 != exitOK {
 		t.Fatalf("flags: rc=%d %s", rc2, errOut2)
@@ -541,7 +540,7 @@ func TestConfdSplit_RenderConfigRefusesTheFlagsItReplaces(t *testing.T) {
 			t.Fatalf("%v: rc=%d stdout=%q stderr=%s", extra, rc, stdout, errOut)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, "deploy")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "kustomize")); !os.IsNotExist(err) {
 		t.Fatalf("written after a refusal: %v", err)
 	}
 }
@@ -552,26 +551,24 @@ func TestConfdSplit_RenderConfigRefusals(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, body, why string }{
 		{"unknown key", goodRenderConfig + "labels: x\n", `unknown key "labels"`},
-		{"missing key", "out_dir: deploy/rendered\nnamespace: zz-render-ns\n", "missing key(s) name"},
-		{"missing keys", "namespace: zz-render-ns\n", "missing key(s) out_dir, name"},
+		// out_dir is not a setting: refused as unknown, saying where the split goes.
+		{"out_dir is no key", goodRenderConfig + "out_dir: deploy/rendered\n",
+			`unknown key "out_dir": the split always goes to kustomize/base/rendered`},
+		{"out_dir even at the convention", "out_dir: kustomize/base/rendered\n" + goodRenderConfig, `unknown key "out_dir"`},
+		{"missing key", "namespace: zz-render-ns\n", "missing key(s) name"},
+		{"missing keys", "# nothing\n{}\n", "missing key(s) namespace, name"},
 		{"duplicate key", goodRenderConfig + "namespace: other\n", "namespace"},
-		{"not a string", "out_dir: deploy/rendered\nnamespace: 123\nname: zz-shards\n", "namespace must be a string"},
-		{"null", "out_dir:\nnamespace: zz-render-ns\nname: zz-shards\n", "out_dir must be a string"},
-		{"absolute out_dir", "out_dir: /tmp/rendered\nnamespace: zz-render-ns\nname: zz-shards\n", "out_dir \"/tmp/rendered\" is absolute"},
-		{"out_dir leaves", "out_dir: deploy/../../x\nnamespace: zz-render-ns\nname: zz-shards\n", "leaves the directory"},
-		{"out_dir is ..", "out_dir: ..\nnamespace: zz-render-ns\nname: zz-shards\n", "leaves the directory"},
-		{"out_dir is .", "out_dir: .\nnamespace: zz-render-ns\nname: zz-shards\n", "is the directory"},
-		{"out_dir cleans to .", "out_dir: deploy/..\nnamespace: zz-render-ns\nname: zz-shards\n", "is the directory"},
-		{"out_dir starts with -", "out_dir: -rendered\nnamespace: zz-render-ns\nname: zz-shards\n", `starts with "-"`},
-		{"out_dir segment starts with -", "out_dir: deploy/--x/rendered\nnamespace: zz-render-ns\nname: zz-shards\n", `starts with "-"`},
-		{"empty out_dir", "out_dir: ''\nnamespace: zz-render-ns\nname: zz-shards\n", "out_dir is empty"},
-		{"control character", "out_dir: \"a\\nb\"\nnamespace: zz-render-ns\nname: zz-shards\n", "control character"},
-		{"bad namespace", "out_dir: deploy/rendered\nnamespace: a.b\nname: zz-shards\n", `namespace "a.b"`},
-		{"bad name", "out_dir: deploy/rendered\nnamespace: zz-render-ns\nname: Bad_Name\n", `name "Bad_Name" is not a DNS-1123`},
-		{"not a mapping", "- out_dir\n", "is not a mapping"},
+		{"not a string", "namespace: 123\nname: zz-shards\n", "namespace must be a string"},
+		{"null", "namespace:\nname: zz-shards\n", "namespace must be a string"},
+		{"bad namespace", "namespace: a.b\nname: zz-shards\n", `namespace "a.b"`},
+		{"bad name", "namespace: zz-render-ns\nname: Bad_Name\n", `name "Bad_Name" is not a DNS-1123`},
+		{"not a mapping", "- namespace\n", "is not a mapping"},
 		{"empty file", "", "is empty"},
 		{"two documents", goodRenderConfig + "---\n" + goodRenderConfig, "more than one YAML document"},
-		{"does not parse", "out_dir: [\n", "does not parse"},
+		// Only a document holding nothing is let through; an explicit null is content.
+		{"a null document after", goodRenderConfig + "---\nnull\n", "more than one YAML document"},
+		{"a document after an empty one", goodRenderConfig + "---\n---\nx: 1\n", "more than one YAML document"},
+		{"does not parse", "namespace: [\n", "does not parse"},
 	}
 	for _, c := range cases {
 		c := c
@@ -601,8 +598,22 @@ func TestConfdSplit_RenderConfigRefusals(t *testing.T) {
 	}
 }
 
-// --print prints one value and writes nothing; out_dir is resolved against
-// the file's directory, as a path from the working directory.
+// A trailing `---` (some tools end every file with one) is an empty
+// document, not a second one: the file reads as without it.
+func TestConfdSplit_RenderConfigTrailingSeparator(t *testing.T) {
+	t.Parallel()
+	for _, tail := range []string{"---\n", "---\n# end\n", "---\n---\n", "...\n"} {
+		dir := writeRenderConfig(t, goodRenderConfig+tail)
+		cfg := filepath.Join(dir, "da-render.yaml")
+		rc, stdout, errOut := runCmd(t, "", confdSplitCmd, "--render-config", cfg, "--print", "namespace")
+		if rc != 0 || strings.TrimSpace(stdout) != "zz-render-ns" {
+			t.Fatalf("tail %q: rc=%d stdout=%q stderr=%s", tail, rc, stdout, errOut)
+		}
+	}
+}
+
+// --print prints one value and writes nothing; out_dir is the fixed out-dir
+// beside the file, as a path from the working directory.
 func TestConfdSplit_PrintReadsOneKey(t *testing.T) {
 	t.Parallel()
 	dir := writeRenderConfig(t, goodRenderConfig)
@@ -610,14 +621,14 @@ func TestConfdSplit_PrintReadsOneKey(t *testing.T) {
 	for key, want := range map[string]string{
 		"namespace": "zz-render-ns",
 		"name":      "zz-shards",
-		"out_dir":   filepath.Join(dir, "deploy", "rendered"),
+		"out_dir":   filepath.Join(dir, "kustomize", "base", "rendered"),
 	} {
 		rc, stdout, errOut := runCmd(t, "", confdSplitCmd, "--render-config", cfg, "--print", key)
 		if rc != exitOK || stdout != want+"\n" || errOut != "" {
 			t.Fatalf("--print %s: rc=%d stdout=%q stderr=%s", key, rc, stdout, errOut)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, "deploy")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "kustomize")); !os.IsNotExist(err) {
 		t.Fatalf("--print wrote: %v", err)
 	}
 	for _, c := range []struct {
@@ -637,35 +648,55 @@ func TestConfdSplit_PrintReadsOneKey(t *testing.T) {
 	}
 }
 
-// out_dir is joined to the file's directory with nothing else added, so a
-// relative --render-config (a pipeline at the repository root) reads back a
-// repository path.
-func TestReadRenderConfig_OutDirIsJoinedToTheFilesDirectory(t *testing.T) {
+// The out-dir is the convention joined to the file's directory with nothing
+// else added, so a relative --render-config under an offset (a pipeline at
+// the repository root reading alerting/da-render.yaml) prints a repository
+// path under that offset.
+func TestConfdSplit_PrintOutDirIsRelativeToTheFilesDirectory(t *testing.T) {
 	t.Parallel()
-	dir := writeRenderConfig(t, goodRenderConfig)
-	got, err := readRenderConfig(filepath.Join(dir, "da-render.yaml"))
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "alerting"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "alerting", "da-render.yaml"), []byte(goodRenderConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A relative path, as a pipeline at the repository root passes it (the
+	// dispatcher runs in-process: the path is made relative to the test's
+	// working directory instead of changing it).
+	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	rel, err := filepath.Rel(dir, got.OutDir)
-	if err != nil || filepath.ToSlash(rel) != "deploy/rendered" {
-		t.Fatalf("out_dir %s (rel %s, %v)", got.OutDir, rel, err)
+	rel, err := filepath.Rel(wd, filepath.Join(root, "alerting"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, stdout, errOut := runCmd(t, "", confdSplitCmd, "--render-config", filepath.Join(rel, "da-render.yaml"),
+		"--print", "out_dir")
+	if rc != exitOK || stdout != filepath.Join(rel, "kustomize", "base", "rendered")+"\n" {
+		t.Fatalf("rc=%d stdout=%q stderr=%s", rc, stdout, errOut)
+	}
+	got, err := readRenderConfig(filepath.Join(root, "alerting", "da-render.yaml"))
+	if err != nil || got.OutDir != filepath.Join(root, "alerting", renderOutDirRel) {
+		t.Fatalf("OutDir %s (%v)", got.OutDir, err)
 	}
 }
 
-// An out_dir inside --config-dir is refused naming where it came from: the
-// render config's key, not a --out-dir flag the caller never passed.
+// An out-dir inside --config-dir is refused naming where it came from: the
+// render config, not a --out-dir flag the caller never passed.
 func TestConfdSplit_RenderConfigOutDirInsideConfigDirNamesTheFile(t *testing.T) {
 	t.Parallel()
-	dir := writeRenderConfig(t, "out_dir: conf.d/rendered\nnamespace: zz-render-ns\nname: zz-shards\n")
+	dir := writeRenderConfig(t, goodRenderConfig)
 	cfg := filepath.Join(dir, "da-render.yaml")
-	rc, stdout, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", filepath.Join(dir, "conf.d"), "--render-config", cfg)
-	want := fmt.Sprintf("--render-config %s out_dir %q", cfg, "conf.d/rendered")
+	// --config-dir the file's own directory: the fixed out-dir is inside it.
+	rc, stdout, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", dir, "--render-config", cfg)
+	want := fmt.Sprintf("--render-config %s's out-dir", cfg)
 	if rc != exitCallerErr || stdout != "" || !strings.Contains(errOut, want) ||
 		!strings.Contains(errOut, "inside --config-dir") || strings.Contains(errOut, "--out-dir") {
 		t.Fatalf("rc=%d stdout=%q stderr=%s (want it to name %s)", rc, stdout, errOut, want)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "conf.d", "rendered")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "kustomize")); !os.IsNotExist(err) {
 		t.Fatalf("written into the tree: %v", err)
 	}
 }

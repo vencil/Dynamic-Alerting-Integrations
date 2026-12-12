@@ -1082,7 +1082,7 @@ _CLI_TRIGGER_TREES: dict[str, tuple[str, ...]] = {
 
 
 # #4570: single files watched as themselves, after the trees. `da-render.yaml`
-# decides the kustomize split's out-dir, namespace and name, so an edit to it
+# decides the kustomize split's namespace and name, so an edit to it
 # alone must run the validate comparison. Spelled out for the same reason as
 # the table above.
 _CLI_TRIGGER_FILES: dict[str, tuple[str, ...]] = {
@@ -4384,45 +4384,16 @@ _GL_REQUIRE_RENDER: list[str] = [
     'fi',
 ]
 
-# #4570: the apply stage's guarantee that it ships exactly the shards the
-# chart mounts — the ConfigMaps kustomize builds with the shard label must
-# equal the names values.yaml lists, in the namespace `-n` names — run in
-# place of the plain dry run, before any apply.
-_GH_SHARDS_MATCH: list[str] = [
-    'want="$(mktemp)"',
-    'got="$(mktemp)"',
-    'objects="$(mktemp)"',
-    'sed -n \'s/^ - "\\(.*\\)"$/\\1/p\' "$DA_RENDERED_DIR/values.yaml" | sort > "$want"',
-    'if [ ! -s "$want" ]; then',
-    'echo "::error::$DA_RENDERED_DIR/values.yaml lists no shard (no line of the form - \\"<name>\\"), so nothing says which ConfigMaps the chart mounts (issue 4570). Re-render it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml"',
-    'exit 1',
-    'fi',
-    'kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -l dynamic-alerting.io/config-shard -f /tmp/manifests.yaml -o name > "$objects"',
-    'awk \'index($0, "configmap/") == 1 { print substr($0, 11) }\' "$objects" | sort > "$got"',
-    'if ! cmp -s "$want" "$got"; then',
-    'extra=$(comm -13 "$want" "$got" | tr \'\\n\' \' \')',
-    'missing=$(comm -23 "$want" "$got" | tr \'\\n\' \' \')',
-    'echo "::error::the manifests to apply do not hold exactly the shards $DA_RENDERED_DIR/values.yaml lists (issue 4570). Only in the manifests: [ $extra]; only in values.yaml: [ $missing]. Usually kustomize/base/kustomization.yaml still lists an old out_dir\'s configmaps.yaml: list only <out_dir>/configmaps.yaml, out_dir as da-render.yaml names it."',
-    'exit 1',
-    'fi',
-]
-_GL_SHARDS_MATCH: list[str] = [
-    'want="$(mktemp)"',
-    'got="$(mktemp)"',
-    'objects="$(mktemp)"',
-    'sed -n \'s/^ - "\\(.*\\)"$/\\1/p\' "$DA_RENDERED_DIR/values.yaml" | sort > "$want"',
-    'if [ ! -s "$want" ]; then',
-    'echo "ERROR: $DA_RENDERED_DIR/values.yaml lists no shard (no line of the form - \\"<name>\\"), so nothing says which ConfigMaps the chart mounts (issue 4570). Re-render it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml" >&2',
-    'exit 1',
-    'fi',
-    'kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -l dynamic-alerting.io/config-shard -f /tmp/manifests.yaml -o name > "$objects"',
-    'awk \'index($0, "configmap/") == 1 { print substr($0, 11) }\' "$objects" | sort > "$got"',
-    'if ! cmp -s "$want" "$got"; then',
-    'extra=$(comm -13 "$want" "$got" | tr \'\\n\' \' \')',
-    'missing=$(comm -23 "$want" "$got" | tr \'\\n\' \' \')',
-    'echo "ERROR: the manifests to apply do not hold exactly the shards $DA_RENDERED_DIR/values.yaml lists (issue 4570). Only in the manifests: [ $extra]; only in values.yaml: [ $missing]. Usually kustomize/base/kustomization.yaml still lists an old out_dir\'s configmaps.yaml: list only <out_dir>/configmaps.yaml, out_dir as da-render.yaml names it." >&2',
-    'exit 1',
-    'fi',
+# #4570: the dry run before the real apply, every object at once under
+# `-n "$DA_RENDER_NAMESPACE"`: kubectl refuses an object whose own namespace
+# differs, so nothing is applied outside the namespace the chart mounts from.
+_KUST_DRY_RUN = 'kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml'
+
+# apply-shards reads only the namespace from render-config's report.
+_GL_REQUIRE_RENDER_NS: list[str] = [
+    'if [ -z "${DA_RENDER_NAMESPACE:-}" ]; then',
+    'echo "ERROR: DA_RENDER_NAMESPACE is not set: it comes from the render-config job, which reads da-render.yaml (issue 4570). Run this job in a pipeline where render-config ran and passed." >&2',
+    *_GL_REQUIRE_RENDER[2:],
 ]
 
 _EXPECTED_GH_APPLY: dict[str, list[str]] = {
@@ -4430,11 +4401,12 @@ _EXPECTED_GH_APPLY: dict[str, list[str]] = {
         # #4477 (ADR-042): the committed shards (the prod overlay), then the
         # chart told their names. No `--load-restrictor` (the base lists a
         # file inside it) and no Prometheus restart (the exporter reloads).
-        # #4570: the namespace and the out-dir first, from da-render.yaml.
+        # #4570: the namespace and the out-dir first, from da-render.yaml
+        # (the out-dir a fixed convention, printed by `--print out_dir`).
         *_GH_READ_RENDER,
         *_gh_chart_probe("DA_RENDER_NAMESPACE"),
         'kustomize build "kustomize/overlays/prod" > /tmp/manifests.yaml',
-        *_GH_SHARDS_MATCH,
+        _KUST_DRY_RUN,
         'kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml',
         f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "$DA_RENDERED_DIR/values.yaml" -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m',
     ],
@@ -4464,11 +4436,11 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
         # #4477: the shards are committed, so no split job; the chart probe,
         # the shards (the prod overlay), then the chart told their names.
         "apply-shards": [
-            # #4570: render-config's report is required here too (DA_RENDERED_DIR).
-            *_GL_REQUIRE_RENDER,
+            # #4570: render-config's report is required here too (the -n).
+            *_GL_REQUIRE_RENDER_NS,
             # `kubectl kustomize`: the shard image ships kubectl only.
             'kubectl kustomize "kustomize/overlays/prod" > /tmp/manifests.yaml',
-            *_GL_SHARDS_MATCH,
+            _KUST_DRY_RUN,
             'kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml',
         ],
         # "check-chart": the helm leg's after _GL_REQUIRE_RENDER, set below.

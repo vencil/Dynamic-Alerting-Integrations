@@ -795,8 +795,8 @@ def _ci_trigger_trees(deploy_method: str) -> tuple[str, ...]:
 
 def _ci_trigger_files(deploy_method: str) -> tuple[str, ...]:
     """Single files (not trees) this invocation's CI triggers must watch.
-    #4570: the render config decides the split's out-dir, namespace and
-    name, so an edit to it alone must run the validate job's comparison."""
+    #4570: the render config decides the split's namespace and name, so an
+    edit to it alone must run the validate job's comparison."""
     return (_RENDER_CONFIG_REL,) if deploy_method == 'kustomize' else ()
 
 
@@ -926,18 +926,22 @@ def _gitlab_policy_prelude(indent: str) -> str:
 #: CONFIG_DIR: confd-split refuses an out-dir its own walk would read.
 _SHARD_OUT_REL = '.build/threshold-config'
 
-#: #4477 (ADR-042): where `--deploy kustomize` keeps conf.d's split, committed.
-#: Inside the kustomize base, so the base lists it as a resource with no
-#: symlink and kustomize's default load restrictor builds it.
+#: #4477 (ADR-042): where `--deploy kustomize` keeps conf.d's split, committed,
+#: relative to the render config's directory. Inside the kustomize base, so
+#: the base lists it as a resource with no symlink and kustomize's default
+#: load restrictor builds it. ⛔ Not a choice of init's: da-guard fixes it
+#: (`renderOutDirRel`, cmd/da-guard/confd_split.go; `--print out_dir` prints
+#: it), and the render config has no key for it.
+#: test_init_rendered_shards.py holds the two equal.
 _RENDERED_REL = 'kustomize/base/rendered'
 
 #: The da-tools dispatcher's words when its da-guard predates confd-split.
 _SPLIT_UNKNOWN = "unknown guard subcommand 'confd-split'"
 
 #: #4570: `--deploy kustomize`'s render config, beside conf.d/: the one place
-#: the repository names the split's out-dir, its namespace and its shard name
-#: prefix. The pre-commit hook, the CI check and the apply stage all read it
-#: (`confd-split --render-config`, `--print`); none of them carries a copy.
+#: the repository names the shards' namespace and name prefix. The pre-commit
+#: hook, the CI check and the apply stage all read it (`confd-split
+#: --render-config`, `--print`); none of them carries a copy.
 _RENDER_CONFIG_REL = 'da-render.yaml'
 
 #: The shard name prefix init writes into the render config (da-guard's own
@@ -962,15 +966,13 @@ _RENDER_DOTENV = 'da-render.env'
 #: name.
 _RENDER_NS_VAR = 'DA_RENDER_NAMESPACE'
 
-#: #4570: the label confd-split puts on every shard (da-guard's `shardLabel`,
-#: cmd/da-guard/confd_split.go). The apply stage selects shards by it.
-_SHARD_LABEL = 'dynamic-alerting.io/config-shard'
-
 #: #4570: where init writes the kustomize base, relative to the render
-#: config's directory. Its kustomization.yaml lists the shards by a path
-#: inside `out_dir` — kustomize cannot read the render config — so the CI
-#: validate job holds the two together.
+#: config's directory. Its kustomization.yaml lists the shards by their path
+#: relative to it (`_RENDERED_IN_BASE`).
 _KUSTOMIZE_BASE_REL = 'kustomize/base'
+
+#: `_RENDERED_REL` as the base's kustomization.yaml names it.
+_RENDERED_IN_BASE = _RENDERED_REL.removeprefix(_KUSTOMIZE_BASE_REL + '/')
 
 #: A name rendered into the chart to ask it whether it mounts
 #: `thresholdConfig.configMaps`. Never applied, so it never names a real shard.
@@ -1030,122 +1032,6 @@ def _render_copy_lines(render_config: str) -> list[str]:
         f'mkdir -p "$copy/$CONFIG_DIR" "$copy/{render_dir}"',
         'cp -R "$CONFIG_DIR/." "$copy/$CONFIG_DIR/"',
         f'cp "{render_config}" "$copy/{render_config}"',
-    ]
-
-
-def _render_dir_path(render_config: str, path: str) -> str:
-    """*path* (relative to the render config's directory) as a
-    repository-root path, as `--print out_dir` answers."""
-    render_dir = render_config.rpartition('/')[0]
-    return f'{render_dir}/{path}' if render_dir else path
-
-
-def _kustomization_lists_rendered_lines(render_config: str, prefix: str) -> list[str]:
-    """#4570: refuse an `out_dir` the kustomize base does not list, at column 0
-    of a script body that holds the out-dir in `$rendered` (`--print
-    out_dir`). kustomization.yaml names the shards by a path inside out_dir
-    — kustomize cannot read *render_config* — so that line is a second copy
-    of the out-dir, and a moved out_dir with the line left behind would
-    validate green and ship the old shards. ⛔ Fail-closed: the line is
-    matched whole (`grep -qxF`), so a reformatted kustomization.yaml is
-    refused, never passed.
-
-    ⚠️ An early warning, not the guarantee: it asks whether the line is
-    there, not what else `resources:` lists, so an old line kept beside the
-    new one passes. Reading that structure from text was tried and is a
-    dead end; the guarantee is `_shards_match_values_lines` in the apply
-    stage, which compares kustomize's own output with values.yaml."""
-    stderr = '' if prefix.startswith('::') else ' >&2'
-    base = _render_dir_path(render_config, _KUSTOMIZE_BASE_REL)
-    return [
-        '# An early warning (issue 4570): the guarantee is the apply stage\'s check',
-        '# that the shards kustomize builds are exactly the ones values.yaml lists.',
-        f'base="{base}"',
-        'case "$rendered" in',
-        '  "$base"/*) ;;',
-        f'  *) echo "{prefix}{render_config} puts out_dir at $rendered, which is not under '
-        '$base: the kustomize base lists the shards from inside it (issue 4570). '
-        f'Set out_dir in {render_config} to a directory under $base."{stderr}',
-        '     exit 1 ;;',
-        'esac',
-        'rel=${rendered#"$base"/}',
-        'listed="  - $rel/configmaps.yaml"',
-        'if ! grep -qxF -- "$listed" "$base/kustomization.yaml"; then',
-        f'  echo "{prefix}$base/kustomization.yaml does not list the shards {render_config} '
-        'writes: under resources it needs exactly the line \\"$listed\\" (two spaces, a dash, '
-        f'the path relative to $base), so that apply ships what out_dir in {render_config} '
-        'holds (issue 4570). Edit that line, or out_dir, so the two agree."'
-        f'{stderr}',
-        '  exit 1',
-        'fi',
-    ]
-
-
-def _shards_match_values_lines(prefix: str, render_config: str) -> list[str]:
-    """#4570: the apply stage's guarantee that what it ships is exactly the
-    shard set the chart will mount, in the namespace the chart is installed
-    in, at column 0 of a script body run after the overlay was built into
-    /tmp/manifests.yaml and before anything is applied. Replaces the plain
-    server-side dry run, which it still is.
-
-    Which objects are shards is read from the objects themselves: every
-    ConfigMap carrying confd-split's label `_SHARD_LABEL` (`-l`), whatever its
-    name — so an old shard under another name prefix counts, and a user's
-    ConfigMap without the label does not. Their names must equal the names
-    `$DA_RENDERED_DIR/values.yaml` lists (confd-split writes one
-    `    - "<name>"` line per shard), compared as sorted lists with repeats
-    kept, so a shard listed twice is a difference too. This is kustomize's
-    own output, not a reading of kustomization.yaml: an old out_dir's
-    configmaps.yaml left listed beside the new one (which validate's line
-    check lets through) is refused here.
-
-    The namespace: the dry run and the apply both pass
-    `-n "$DA_RENDER_NAMESPACE"`, and kubectl refuses an object whose own
-    `metadata.namespace` differs from `-n` ("the namespace from the provided
-    object ... does not match"). That refusal is the guarantee every shard
-    lands in the namespace the release mounts from; under `-e` it ends the
-    job before anything is applied.
-
-    Fail-closed: a values file with no name in that shape is a failure, never
-    an empty set that matches. POSIX sh and busybox tools only (GitLab's
-    kubectl image); every value the shell expands is held in a temporary
-    file or an unquoted assignment."""
-    stderr = '' if prefix.startswith('::') else ' >&2'
-    base_kustomization = _render_dir_path(render_config, f'{_KUSTOMIZE_BASE_REL}/kustomization.yaml')
-    return [
-        '# issue 4570: ship exactly the shards the chart will mount. Every ConfigMap',
-        f'# of the built manifests labelled {_SHARD_LABEL} must be one',
-        '# $DA_RENDERED_DIR/values.yaml lists, and every listed one must be there',
-        '# (kustomize\'s output, so an old out_dir\'s configmaps.yaml still listed in',
-        '# kustomization.yaml is caught here). The real guarantee; the validate',
-        '# job\'s line check only warns earlier.',
-        'want="$(mktemp)"',
-        'got="$(mktemp)"',
-        'objects="$(mktemp)"',
-        'sed -n \'s/^    - "\\(.*\\)"$/\\1/p\' "$DA_RENDERED_DIR/values.yaml" | sort > "$want"',
-        'if [ ! -s "$want" ]; then',
-        f'  echo "{prefix}$DA_RENDERED_DIR/values.yaml lists no shard (no line of the form    - \\"<name>\\"), '
-        'so nothing says which ConfigMaps the chart mounts (issue 4570). Re-render it: '
-        f'da-tools guard confd-split --config-dir $CONFIG_DIR --render-config {render_config}"{stderr}',
-        '  exit 1',
-        'fi',
-        '# Server-side: the shards carry up to 512 KiB, past the 256 KiB a',
-        '# client-side apply can copy into its annotation. -n: kubectl refuses an',
-        '# object whose own namespace differs, so no shard lands outside the',
-        '# namespace the chart mounts from.',
-        'kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" '
-        f'-l {_SHARD_LABEL} -f /tmp/manifests.yaml -o name > "$objects"',
-        'awk \'index($0, "configmap/") == 1 { print substr($0, 11) }\' "$objects" | sort > "$got"',
-        'if ! cmp -s "$want" "$got"; then',
-        '  extra=$(comm -13 "$want" "$got" | tr \'\\n\' \' \')',
-        '  missing=$(comm -23 "$want" "$got" | tr \'\\n\' \' \')',
-        f'  echo "{prefix}the manifests to apply do not hold exactly the shards '
-        '$DA_RENDERED_DIR/values.yaml lists (issue 4570). Only in the manifests: '
-        f'[ $extra]; only in values.yaml: [ $missing]. Usually {base_kustomization} '
-        'still lists an old out_dir\'s configmaps.yaml: list only '
-        f'<out_dir>/configmaps.yaml, out_dir as {render_config} names it."{stderr}',
-        '  exit 1',
-        'fi',
     ]
 
 
@@ -1209,8 +1095,8 @@ def _github_split_check_step(deploy_method: str, indent: str, render_config: str
             '    # that cannot be a ConfigMap key, or one file over 512 KiB, is refused',
             '    # here, before merge, by the same command; nothing is applied.',
             f'    # issue 4570: a copy of CONFIG_DIR and {render_config} is split with the',
-            '    # pre-commit hook\'s own command, so the out-dir, namespace and name',
-            f'    # come from {render_config} alone.',
+            '    # pre-commit hook\'s own command, so the namespace and name come from',
+            f'    # {render_config} alone; where the split goes is da-guard\'s convention.',
             *('    ' + line for line in _render_copy_lines(render_config)),
             '    # --user: the image runs as nonroot and must write into $copy.',
             '    # DA_LANG=en: the too-old checks below match da-tools\' English messages.',
@@ -1228,7 +1114,6 @@ def _github_split_check_step(deploy_method: str, indent: str, render_config: str
             '      ${{ env.DA_TOOLS_IMAGE }} \\',
             f'      guard confd-split --render-config "{render_config}" --print out_dir) || exit 1',
             *('    ' + line for line in _rendered_diff_lines(render_config, '::error::')),
-            *('    ' + line for line in _kustomization_lists_rendered_lines(render_config, '::error::')),
         ]
         return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
     if deploy_method != 'helm':
@@ -1301,7 +1186,6 @@ def _gitlab_split_check_line(deploy_method: str, indent: str, render_config: str
             '  [ "$rc" -eq 0 ] || exit "$rc"',
             f'  rendered=$(da-tools guard confd-split --render-config "{render_config}" --print out_dir) || exit 1',
             *('  ' + line for line in _rendered_diff_lines(render_config, 'ERROR: ')),
-            *('  ' + line for line in _kustomization_lists_rendered_lines(render_config, 'ERROR: ')),
         ]
         return '\n' + '\n'.join(indent + line for line in lines)
     if deploy_method != 'helm':
@@ -1476,7 +1360,12 @@ def _build_github_apply_stage(
           - name: Apply the shards (dry-run first)
             run: |
               kustomize build "{kustomize_overlay}" > /tmp/manifests.yaml
-      {shards_match}
+              # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
+              # client-side apply can copy into its annotation. -n (issue 4570):
+              # kubectl refuses an object whose own namespace differs, so the
+              # dry run fails, and nothing is applied, if any object would land
+              # outside the namespace the chart mounts from.
+              kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
               kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
           - name: Helm upgrade threshold-exporter
             run: |
@@ -1499,9 +1388,6 @@ def _build_github_apply_stage(
                 helm_values=_offset_path(offset, _HELM_VALUES_REL.as_posix()),
                 chart_probe=_chart_probe_lines(' ' * 8, github=True,
                                                ns_var=_RENDER_NS_VAR),
-                shards_match='\n'.join(
-                    (' ' * 8 + line) for line in _shards_match_values_lines(
-                        '::error::', _offset_path(offset, _RENDER_CONFIG_REL))),
                 kustomize_overlay=_offset_path(
                     offset, 'kustomize/overlays/prod'))
 
@@ -2205,13 +2091,21 @@ def _gitlab_read_render_lines(indent: str, render_config: str) -> str:
     return '\n'.join(indent + line for line in lines)
 
 
-def _gitlab_require_render_lines(indent: str, render_config: str) -> str:
+def _gitlab_require_render_lines(indent: str, render_config: str,
+                                 rendered_dir: bool = True) -> str:
     """#4570: refuse to go on without the values `render-config` reports —
     an empty `-n` would deploy into whatever namespace the runner's context
-    names. Every line at *indent*."""
+    names. *rendered_dir* False: the job reads only the namespace, so only
+    that is required. Every line at *indent*."""
+    if rendered_dir:
+        missing = (f'[ -z "${{{_RENDER_NS_VAR}:-}}" ] || [ -z "${{DA_RENDERED_DIR:-}}" ]',
+                   f'{_RENDER_NS_VAR} or DA_RENDERED_DIR is not set: they come')
+    else:
+        missing = (f'[ -z "${{{_RENDER_NS_VAR}:-}}" ]',
+                   f'{_RENDER_NS_VAR} is not set: it comes')
     lines = [
-        f'if [ -z "${{{_RENDER_NS_VAR}:-}}" ] || [ -z "${{DA_RENDERED_DIR:-}}" ]; then',
-        f'  echo "ERROR: {_RENDER_NS_VAR} or DA_RENDERED_DIR is not set: they come from the '
+        f'if {missing[0]}; then',
+        f'  echo "ERROR: {missing[1]} from the '
         f'render-config job, which reads {render_config} (issue 4570). Run this job in '
         'a pipeline where render-config ran and passed." >&2',
         '  exit 1',
@@ -2295,8 +2189,8 @@ def _build_gitlab_apply_stage(
         name: ${kubectl_var}
         # ⛔ Load-bearing — see `apply` below.
         entrypoint: [""]
-      # `render-config` for DA_RENDERED_DIR: the shards applied are checked
-      # against the values file the chart will mount (issue 4570).
+      # `render-config` for DA_RENDER_NAMESPACE, the `-n` every object is
+      # applied under (issue 4570).
       needs: [check-chart, render-config]
       environment:
         name: production
@@ -2321,12 +2215,16 @@ def _build_gitlab_apply_stage(
           when: manual
       script:
         - |
-    {require_render}
+    {require_render_ns}
         # `kubectl kustomize`, not `kustomize build`: this image ships kubectl
         # only.
         - kubectl kustomize "{kustomize_overlay}" > /tmp/manifests.yaml
-        - |
-    {shards_match}
+        # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
+        # client-side apply can copy into its annotation. -n (issue 4570):
+        # kubectl refuses an object whose own namespace differs, so the dry
+        # run fails, and nothing is applied, if any object would land outside
+        # the namespace the chart mounts from.
+        - kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
         - kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
 
     apply:
@@ -2366,6 +2264,9 @@ def _build_gitlab_apply_stage(
                       ' ' * 6, _offset_path(offset, _RENDER_CONFIG_REL)),
                   require_render=_gitlab_require_render_lines(
                       ' ' * 6, _offset_path(offset, _RENDER_CONFIG_REL)),
+                  require_render_ns=_gitlab_require_render_lines(
+                      ' ' * 6, _offset_path(offset, _RENDER_CONFIG_REL),
+                      rendered_dir=False),
                   kubectl_var=kubectl_var,
                   stage_no=stage_no,
                   chart=THRESHOLD_EXPORTER_CHART,
@@ -2374,9 +2275,6 @@ def _build_gitlab_apply_stage(
                       offset, _HELM_VALUES_REL.as_posix()),
                   chart_probe=_chart_probe_lines(' ' * 6, github=False,
                                                  ns_var=_RENDER_NS_VAR),
-                  shards_match='\n'.join(
-                      ' ' * 6 + line for line in _shards_match_values_lines(
-                          'ERROR: ', _offset_path(offset, _RENDER_CONFIG_REL))),
                   kustomize_overlay=_offset_path(
                       offset, 'kustomize/overlays/prod'))
 
@@ -3458,55 +3356,47 @@ def _gen_kustomize_base() -> str:
         "# kustomization.yaml — Dynamic Alerting ConfigMap shards\n"
         "# Generated by: da-tools init\n"
         "#\n"
-        "# rendered/ is conf.d split into immutable ConfigMaps (ADR-042), written\n"
+        f"# {_RENDERED_IN_BASE}/ is conf.d split into immutable ConfigMaps (ADR-042), written\n"
         "# by `da-tools guard confd-split` (the pre-commit hook da-render-shards)\n"
-        "# and committed. Do not edit rendered/: the CI validate job re-splits\n"
+        f"# and committed. Do not edit {_RENDERED_IN_BASE}/: the CI validate job re-splits\n"
         "# conf.d and fails on any difference. See README.md.\n"
         "#\n"
         f"# No `namespace:` here: every shard carries the namespace {_RENDER_CONFIG_REL}\n"
         "# names, and a `namespace:` would overwrite it with a second copy.\n"
-        f"# rendered/ is the `out_dir` {_RENDER_CONFIG_REL} names (kustomize cannot read\n"
-        "# that file, so the path is said here too): moving out_dir means editing\n"
-        "# the line below as well. The CI validate job warns early when the line\n"
-        "# is not exactly `  - <out_dir, relative to this directory>/configmaps.yaml`;\n"
-        "# the apply stage refuses to ship unless the shards built from here are\n"
-        "# exactly the ones out_dir's values.yaml lists.\n"
+        f"# {_RENDERED_IN_BASE}/ is a fixed convention of da-guard's, not a setting: the\n"
+        "# split always goes there.\n"
         "\n"
         "apiVersion: kustomize.config.k8s.io/v1beta1\n"
         "kind: Kustomization\n"
         "\n"
         "resources:\n"
-        "  - rendered/configmaps.yaml\n"
+        f"  - {_RENDERED_IN_BASE}/configmaps.yaml\n"
     )
 
 
 def _gen_kustomize_base_readme() -> str:
     """Generate kustomize/base/README.md (#4477, ADR-042). #4570: names no
-    namespace, out-dir or name prefix as a value — the command it gives takes
-    all three from the render config."""
+    namespace or name prefix as a value — the command it gives takes both
+    from the render config."""
     return textwrap.dedent("""\
     # Kustomize Base
 
-    The directory `out_dir` in `{render_config}` (beside `conf.d/`) names —
-    `rendered/` as init writes it — holds `conf.d/` split into immutable
-    ConfigMap shards (ADR-042):
+    `{rendered}/` holds `conf.d/` split into immutable ConfigMap shards
+    (ADR-042). The directory is a fixed convention of da-guard's, not a
+    setting: the split always goes to `kustomize/base/{rendered}/` beside
+    `{render_config}`.
 
     - `configmaps.yaml` — the shards, each named `<name>-<content hash>`, at
       most 512 KiB of values each. This base lists it as its one resource.
     - `values.yaml` — the helm values naming those shards
       (`thresholdConfig.configMaps`), for the threshold-exporter chart.
 
-    Where the split is written (`out_dir`), the namespace every shard carries
-    (`namespace`) and the name prefix (`name`) are set in `{render_config}`.
-    The pre-commit hook, the CI validate job and the apply stage all read
-    them from that file. One copy remains: `kustomization.yaml` here lists
-    `<out_dir>/configmaps.yaml` by path, because kustomize cannot read
-    `{render_config}`, so moving `out_dir` means editing the line as well.
-    The CI validate job warns early when it does not list `out_dir`; the
-    guarantee is the apply stage's: before applying, it refuses unless the
-    shards `kustomize` builds from here are exactly the ones `out_dir`'s
-    `values.yaml` lists (an old `configmaps.yaml` still listed beside the
-    new one is caught there).
+    The namespace every shard carries (`namespace`) and the name prefix
+    (`name`) are set in `{render_config}`. The pre-commit hook, the CI
+    validate job and the apply stage all read them from that file. The apply
+    stage applies with `-n` set to that namespace, after a full server-side
+    dry run: an object whose own namespace differs fails the dry run, and
+    nothing is applied.
 
     ## ⛔ Re-render after every conf.d change, and commit the result
 
@@ -3532,11 +3422,10 @@ def _gen_kustomize_base_readme() -> str:
     - **Argo CD**: one Application for `kustomize/overlays/prod`, and one for
       the chart (`{chart}`, version {chart_version}) whose `valueFiles` are
       `environments/prod/values.yaml` and the split's `values.yaml`
-      (`rendered/values.yaml` here unless `out_dir` moved; a multi-source
-      Application, `ref: values`), with the destination namespace
-      `{render_config}` names. Neither is read from `{render_config}` by the
-      controller: a moved `out_dir` or namespace means editing the
-      Application too.
+      (`{rendered}/values.yaml` here; a multi-source Application,
+      `ref: values`), with the destination namespace `{render_config}` names.
+      The controller does not read `{render_config}`: a changed namespace
+      means editing the Application too.
     - **Flux**: a Kustomization for `kustomize/overlays/prod`, and a
       HelmRelease whose values carry the same two files.
 
@@ -3547,6 +3436,7 @@ def _gen_kustomize_base_readme() -> str:
     and Argo CD sync-wave `-1`. Ordering is not load-bearing: a pod waits for
     a ConfigMap it mounts until it exists, and the previous pods keep serving.
     """).format(render_config=_RENDER_CONFIG_REL,
+                rendered=_RENDERED_IN_BASE,
                 chart=THRESHOLD_EXPORTER_CHART,
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION)
 
@@ -3593,8 +3483,9 @@ def _gen_kustomize_overlay(env_name: str) -> str:
 
 
 def _gen_render_config(namespace: str) -> str:
-    """#4570: `da-render.yaml`, beside conf.d — the split's out-dir, the
-    namespace its shards carry and their name prefix, each said once here.
+    """#4570: `da-render.yaml`, beside conf.d — the namespace the shards
+    carry and their name prefix, each said once here. No out-dir: da-guard
+    fixes it (`_RENDERED_REL`).
     Values go through `yaml.safe_dump`, which quotes a namespace spelled
     like a YAML number or boolean (`123`, `true`): it stays a string, which
     da-guard requires."""
@@ -3602,29 +3493,27 @@ def _gen_render_config(namespace: str) -> str:
         f"# {_RENDER_CONFIG_REL} — where conf.d's ConfigMap shards go, and what they are\n"
         "# Generated by: da-tools init\n"
         "#\n"
-        "# The one place this repository names these three values (ADR-042, issue\n"
+        "# The one place this repository names these two values (ADR-042, issue\n"
         "# 4570). The pre-commit hook da-render-shards, the CI validate job and the\n"
         "# apply stage all read them from here, through\n"
         f"#   da-tools guard confd-split --config-dir conf.d --render-config {_RENDER_CONFIG_REL}\n"
         "# so changing one is an edit here and a re-split (the hook does it).\n"
-        "# Every key is required and no other key is accepted.\n"
+        "# Both keys are required and no other key is accepted.\n"
         "#\n"
-        "# out_dir:   where the split is written, relative to this file's directory\n"
-        "#            (an absolute path or a `..` out of it is refused; checked as\n"
-        "#            text, symlinks are not followed). It must lie under\n"
-        "#            kustomize/base, whose kustomization.yaml lists\n"
-        "#            <out_dir>/configmaps.yaml, so moving out_dir means editing that\n"
-        "#            line too (the CI validate job warns early; the apply stage\n"
-        "#            refuses shards other than out_dir's values.yaml lists).\n"
-        "# namespace: the namespace every shard carries (and the chart release's).\n"
+        "# namespace: the namespace every shard carries (and the chart release's;\n"
+        "#            the apply stage applies with -n set to it).\n"
         "# name:      the shard name prefix, also the dynamic-alerting.io/config-shard\n"
         "#            label value.\n"
+        "#\n"
+        "# Where the split goes is not a key: da-guard always writes it to\n"
+        f"# {_RENDERED_REL}/ beside this file, a fixed convention\n"
+        f"# (`da-tools guard confd-split --render-config {_RENDER_CONFIG_REL} --print out_dir`).\n"
         "\n"
     ) + yaml.safe_dump(
         # safe_dump quotes whatever YAML would read as something other than a
         # string (`123`, `true`, `null`), so every value stays a string, the
         # one type the reader accepts.
-        {'out_dir': _RENDERED_REL, 'namespace': namespace, 'name': _RENDER_NAME},
+        {'namespace': namespace, 'name': _RENDER_NAME},
         default_flow_style=False,
         sort_keys=False,
     )
@@ -3753,13 +3642,15 @@ def _precommit_render_hook(da_tools_image: str, offset: str, config_dir: str) ->
     commit with them modified, to be added — the CI validate job refuses the
     same difference. `language: docker_image` runs it as the committing
     user (pre-commit passes `-u uid:gid`), so the files it writes are theirs.
-    #4570: the out-dir, namespace and name are the render config's
-    (`--render-config`), not literals here.
+    #4570: the namespace and name are the render config's
+    (`--render-config`), not literals here; the out-dir is da-guard's
+    fixed convention beside that file.
     """
     render_config = _offset_path(offset, _RENDER_CONFIG_REL)
     return (
         "\n"
-        f"      # Keeps the out-dir {render_config} names the split of conf.d\n"
+        f"      # Keeps the split beside {render_config} (da-guard's fixed out-dir,\n"
+        "      # `--print out_dir`) the split of conf.d\n"
         "      # (ADR-042): a commit that changes conf.d or that file without it\n"
         "      # is stopped here, with the re-split files left modified for you\n"
         "      # to add. It runs on every commit: a `files:` filter misses a\n"

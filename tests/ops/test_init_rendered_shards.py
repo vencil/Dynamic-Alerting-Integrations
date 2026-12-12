@@ -17,11 +17,13 @@ each held here by running it, not by matching its text:
    commit that only deletes a conf.d file included, run through real
    pre-commit — with the same arguments the README gives.
 
-4. #4570: `da-render.yaml` is the one place the out-dir, the namespace and
-   the name prefix are said. Every generated consumer (hook, both CI legs,
-   kustomizations, README) reads it, so a unique namespace appears in no
-   generated file but it and the shards; and a change to it alone is caught
-   by the same comparison.
+4. #4570: `da-render.yaml` is the one place the namespace and the name
+   prefix are said; the out-dir is da-guard's fixed convention, which init's
+   one constant is held equal to. Every generated consumer (hook, both CI
+   legs, kustomizations, README) reads it, so a unique namespace appears in
+   no generated file but it and the shards; and a change to it alone is
+   caught by the same comparison. The apply stage applies every object under
+   `-n` that namespace, after a full server-side dry run.
 
 Not held here: that a built overlay ships the shards (see
 ``tests/ops/test_generated_kustomize_build.py``).
@@ -478,51 +480,6 @@ def test_gitlab_render_config_job_reports_the_namespace_and_out_dir(kust_repo, d
     assert env == f"DA_RENDER_NAMESPACE=monitoring\nDA_RENDERED_DIR={_RENDERED}\n", env
 
 
-def _move_out_dir(repo: Path, dispatcher: Path, out_dir: str) -> None:
-    """Set out_dir in da-render.yaml and re-render, as the hook would: the
-    split comparison is then green, and only the base's listing can differ."""
-    cfg = repo / _RENDER_CONFIG
-    before = cfg.read_text(encoding="utf-8")
-    after = before.replace(f"\nout_dir: {_RENDERED}\n", f"\nout_dir: {out_dir}\n")
-    assert after != before, before
-    cfg.write_text(after, encoding="utf-8")
-    fix = subprocess.run([str(dispatcher / "da-tools"), "guard", "confd-split", "--config-dir",
-                          "conf.d", "--render-config", _RENDER_CONFIG], cwd=str(repo),
-                         capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
-    assert fix.returncode == 0, fix.stderr
-
-
-def _both_validates(repo: Path, dispatcher: Path, tmp_path: Path) -> list[subprocess.CompletedProcess]:
-    gh, _ = _run_gh(repo, repo, _gh_step(repo, "validate", _GH_SPLIT_STEP), _docker(tmp_path / "gh-bin"))
-    return [_validate(repo, dispatcher), gh]
-
-
-def test_a_moved_out_dir_the_base_does_not_list_is_refused(kust_repo, dispatcher, tmp_path):
-    """kustomization.yaml names the shards by a path inside out_dir (kustomize
-    cannot read da-render.yaml). A moved out_dir with that line left behind
-    would validate green and apply the old shards: both legs refuse it, naming
-    the line; editing the line turns both green."""
-    _move_out_dir(kust_repo, dispatcher, "kustomize/base/shards")
-    for run in _both_validates(kust_repo, dispatcher, tmp_path):
-        assert run.returncode == 1, run.stdout + run.stderr
-        assert ('kustomize/base/kustomization.yaml does not list the shards da-render.yaml writes'
-                in run.stdout + run.stderr), run.stdout + run.stderr
-        assert '"  - shards/configmaps.yaml"' in run.stdout + run.stderr
-    base = kust_repo / "kustomize/base/kustomization.yaml"
-    base.write_text(base.read_text(encoding="utf-8").replace(
-        "  - rendered/configmaps.yaml\n", "  - shards/configmaps.yaml\n"), encoding="utf-8")
-    for run in _both_validates(kust_repo, dispatcher, tmp_path):
-        assert run.returncode == 0, run.stdout + run.stderr
-
-
-def test_an_out_dir_outside_the_base_is_refused(kust_repo, dispatcher, tmp_path):
-    _move_out_dir(kust_repo, dispatcher, "deploy/rendered")
-    for run in _both_validates(kust_repo, dispatcher, tmp_path):
-        assert run.returncode == 1, run.stdout + run.stderr
-        assert "puts out_dir at deploy/rendered, which is not under kustomize/base" in (
-            run.stdout + run.stderr), run.stdout + run.stderr
-
-
 def _run_gitlab_env(repo: Path, item: str, **env: str) -> subprocess.CompletedProcess:
     full = dict(os.environ)
     full.pop("MONITORING_NS", None)
@@ -568,44 +525,59 @@ def test_github_refuses_a_leftover_monitoring_ns_that_disagrees(kust_repo, tmp_p
     assert same.returncode == 0, same.stdout + same.stderr
 
 
-# ── apply ships exactly the shards values.yaml lists (#4570) ───────────────
-_SHARD_LABEL = "dynamic-alerting.io/config-shard"
+# ── the out-dir is da-guard's fixed convention, said once in Python (#4570) ──
+def test_init_s_out_dir_constant_is_the_one_da_guard_prints(tmp_path, da_guard_env):
+    """da-render.yaml has no out_dir key: da-guard always writes the split to
+    `renderOutDirRel` beside the file. init writes `rendered/`, lists it in
+    the base and names it in its ledger from one constant, `_RENDERED_REL`;
+    this holds that constant equal to what `--print out_dir` answers for the
+    file init generated, relative to the file's directory — under an offset
+    too. A changed constant on either side is red here."""
+    sys.path.insert(0, str(INIT.parent))
+    import init_project as ip
+    offset_root = tmp_path / "offset"
+    offset_root.mkdir()
+    subprocess.run(["git", "init", "-q", str(offset_root)], check=True, timeout=TIMEOUT_S)
+    for repo in (tmp_path / "plain", offset_root / "alerting"):
+        _init(repo)
+        cfg = repo / _RENDER_CONFIG
+        assert set(yaml.safe_load(cfg.read_text(encoding="utf-8"))) == {"namespace", "name"}, cfg
+        printed = subprocess.run(
+            [sys.executable, str(DISPATCH), "confd-split", "--render-config", str(cfg),
+             "--print", "out_dir"],
+            capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+        assert printed.returncode == 0, printed.stderr
+        rel = Path(printed.stdout.strip()).relative_to(cfg.parent).as_posix()
+        assert rel == ip._RENDERED_REL, (rel, ip._RENDERED_REL)
+        assert (cfg.parent / rel / "configmaps.yaml").is_file()  # init wrote it there
 
-# `kubectl` and `kustomize` on PATH as stand-ins, modelling what the check
-# relies on of the real ones. `kubectl kustomize` / `kustomize build` print a
-# given manifest stream. `kubectl apply`: with `-n NS`, any object whose own
-# `metadata.namespace` is not NS is refused as kubectl refuses it (non-zero,
-# nothing on stdout); `-l KEY` keeps only objects carrying label KEY; a
-# server-side dry run with `-o name` prints each kept object as `kind/name`;
-# a real apply is only recorded, with its arguments (so whether it had `-n`)
-# — recorded before the namespace refusal, because whether a real kubectl
-# applies some objects before refusing a later one is not modelled: a test
-# that wants "nothing applied" needs the run to stop before any real apply.
+
+# ── apply: every object under `-n`, after a full dry run (#4570) ───────────
+# `kubectl` and `kustomize` on PATH as stand-ins, modelling only what the
+# guarantee relies on of the real ones. `kubectl kustomize` / `kustomize
+# build` print a given manifest stream. `kubectl apply`: a real apply is
+# recorded with its arguments (so whether it had `-n`) — before the
+# namespace refusal, because whether a real kubectl applies some objects
+# before refusing a later one is not modelled: a test that wants "nothing
+# applied" needs the run to stop before any real apply. Then, with `-n NS`,
+# any object whose own `metadata.namespace` is not NS is refused as kubectl
+# refuses it (non-zero).
 _KUBE_SHIM = r"""
 import os, sys, yaml
 args = sys.argv[1:]
 stream = open(os.environ["KUBE_SHIM_MANIFESTS"], encoding="utf-8").read()
-def opt(flag):
-    return args[args.index(flag) + 1] if flag in args else None
 if args[:1] in (["kustomize"], ["build"]):
     sys.stdout.write(stream)
 elif args[:1] == ["apply"]:
-    docs = [d for d in yaml.safe_load_all(stream) if d]
-    ns, selector = opt("-n"), opt("-l")
     if "--dry-run=server" not in args:
         with open(os.environ["KUBE_SHIM_LOG"], "a", encoding="utf-8") as log:
             log.write("applied " + " ".join(args) + "\n")
-    for d in docs:
+    ns = args[args.index("-n") + 1] if "-n" in args else None
+    for d in (d for d in yaml.safe_load_all(stream) if d):
         own = d["metadata"].get("namespace")
         if ns is not None and own and own != ns:
             sys.exit(f'error: the namespace from the provided object "{own}" does not match '
                      f'the namespace "{ns}". You must pass \'--namespace={own}\' to perform this operation.')
-    if selector is not None:
-        docs = [d for d in docs if selector in ((d["metadata"].get("labels") or {}))]
-    if "--dry-run=server" in args:
-        for d in docs:
-            ref = f"{d['kind'].lower()}/{d['metadata']['name']}"
-            print(ref if opt("-o") == "name" else f"{ref} serverside-applied (server dry run)")
 else:
     sys.exit("kube shim: unmodelled " + " ".join(args))
 """
@@ -622,24 +594,11 @@ def _kube(bin_dir: Path) -> Path:
     return bin_dir
 
 
-def _cm(name: str, namespace: str = "monitoring", labelled: bool = False) -> str:
-    """One ConfigMap of the built stream: kind, namespace, name, and whether it
-    carries the shard label."""
-    meta = {"name": name, "namespace": namespace}
-    if labelled:
-        meta["labels"] = {_SHARD_LABEL: "threshold-config"}
-    return "---\n" + yaml.safe_dump({"apiVersion": "v1", "kind": "ConfigMap", "metadata": meta})
-
-
 def _shards(repo: Path) -> str:
     return (repo / _RENDERED / "configmaps.yaml").read_text(encoding="utf-8")
 
 
-def _shard_names(repo: Path) -> list[str]:
-    return [d["metadata"]["name"] for d in yaml.safe_load_all(_shards(repo)) if d]
-
-
-def _apply_shards(repo: Path, tmp_path: Path, ci: str, manifests: str
+def _apply_shards(repo: Path, tmp_path: Path, ci: str, manifests: str, **env_over: str
                   ) -> tuple[subprocess.CompletedProcess, str]:
     """Run the step that applies the shards — GitHub's `Apply the shards`
     step under `bash -e` (GitHub's default shell), GitLab's `apply-shards`
@@ -651,9 +610,10 @@ def _apply_shards(repo: Path, tmp_path: Path, ci: str, manifests: str
     log.write_text("", encoding="utf-8")
     env = dict(os.environ)
     env.pop("MONITORING_NS", None)
-    env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", CONFIG_DIR="conf.d",
+    env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                KUBE_SHIM_MANIFESTS=str(bin_dir / "manifests.yaml"), KUBE_SHIM_LOG=str(log),
-               DA_RENDER_NAMESPACE="monitoring", DA_RENDERED_DIR=_RENDERED)
+               DA_RENDER_NAMESPACE="monitoring")
+    env.update(env_over)
     if ci == "github":
         body = _gh_step(repo, "apply", "Apply the shards")
         argv = [shutil.which("bash"), "-e", "-c", body]
@@ -665,88 +625,41 @@ def _apply_shards(repo: Path, tmp_path: Path, ci: str, manifests: str
     return proc, log.read_text(encoding="utf-8")
 
 
-def _refused(proc: subprocess.CompletedProcess, applied: str, *says: str) -> None:
-    out = proc.stdout + proc.stderr
-    assert proc.returncode != 0, out
-    for text in says:
-        assert text in out, out
-    assert applied == "", applied  # no real apply was even started
-
-
-def test_the_committed_shards_carry_the_label_apply_selects(kust_repo):
-    """The label is da-guard's (`shardLabel`): the shards init wrote carry it,
-    and the generated apply selects by the same string."""
-    docs = [d for d in yaml.safe_load_all(_shards(kust_repo)) if d]
-    assert docs and all(_SHARD_LABEL in d["metadata"]["labels"] for d in docs), docs
-    assert f"-l {_SHARD_LABEL} " in _gh_step(kust_repo, "apply", "Apply the shards")
-
-
 @pytest.mark.parametrize("ci", ["github", "gitlab"])
-def test_apply_ships_the_shards_values_yaml_lists(kust_repo, tmp_path, ci):
-    """The listed shards, and ConfigMaps without the label beside them — one
-    under the shards' own name prefix — : the real apply runs, with `-n`."""
-    stream = _shards(kust_repo) + _cm("unrelated") + _cm("threshold-config-us3rs0wn00")
-    proc, applied = _apply_shards(kust_repo, tmp_path, ci, stream)
+def test_apply_ships_shards_whose_namespace_is_the_render_config_s(kust_repo, tmp_path, ci):
+    """Every object in the namespace da-render.yaml names: the dry run passes
+    and the real apply runs once, with `-n`."""
+    proc, applied = _apply_shards(kust_repo, tmp_path, ci, _shards(kust_repo))
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert applied.count("applied apply") == 1 and "--dry-run" not in applied, applied
-    assert '-n monitoring ' in applied, applied
-
-
-@pytest.mark.parametrize("ci", ["github", "gitlab"])
-def test_apply_refuses_an_old_shard_beside_the_listed_ones(kust_repo, tmp_path, ci):
-    """An old out_dir's configmaps.yaml left in kustomization.yaml beside the
-    new one: validate's line check passes it, the apply refuses it, naming
-    the extra shard, before anything is applied."""
-    proc, applied = _apply_shards(kust_repo, tmp_path, ci,
-                                  _shards(kust_repo) + _cm("threshold-config-0ld0ld0ld0", labelled=True))
-    _refused(proc, applied, "Only in the manifests: [ threshold-config-0ld0ld0ld0 ]",
-             "still lists an old out_dir's configmaps.yaml")
-
-
-@pytest.mark.parametrize("ci", ["github", "gitlab"])
-def test_apply_refuses_an_old_shard_under_another_name_prefix(kust_repo, tmp_path, ci):
-    """Selected by label, not by name: an old shard from before a `name`
-    change is still a shard."""
-    proc, applied = _apply_shards(kust_repo, tmp_path, ci,
-                                  _shards(kust_repo) + _cm("old-prefix-0ld0ld0ld0", labelled=True))
-    _refused(proc, applied, "Only in the manifests: [ old-prefix-0ld0ld0ld0 ]")
+    assert applied.count("applied apply") == 1, applied
+    assert " -n monitoring " in applied, applied
 
 
 @pytest.mark.parametrize("ci", ["github", "gitlab"])
 def test_apply_refuses_a_shard_in_another_namespace(kust_repo, tmp_path, ci):
     """A shard whose namespace was rewritten (an overlay `namespace:`, say):
-    kubectl refuses it against `-n` in the dry run; nothing is applied."""
+    kubectl refuses it against `-n` in the dry run, so the step stops before
+    any real apply."""
     moved = _shards(kust_repo).replace("namespace: monitoring", "namespace: zz-elsewhere")
     assert moved != _shards(kust_repo)
     proc, applied = _apply_shards(kust_repo, tmp_path, ci, moved)
-    _refused(proc, applied, 'the namespace from the provided object "zz-elsewhere" does not match')
+    assert proc.returncode != 0, proc.stdout + proc.stderr
+    assert 'the namespace from the provided object "zz-elsewhere" does not match' in proc.stderr
+    assert applied == "", applied  # no real apply was even started
 
 
-@pytest.mark.parametrize("ci", ["github", "gitlab"])
-def test_apply_refuses_a_shard_listed_twice(kust_repo, tmp_path, ci):
-    name = _shard_names(kust_repo)[0]
-    proc, applied = _apply_shards(kust_repo, tmp_path, ci,
-                                  _shards(kust_repo) + _cm(name, labelled=True))
-    _refused(proc, applied, f"Only in the manifests: [ {name} ]")
-
-
-@pytest.mark.parametrize("ci", ["github", "gitlab"])
-def test_apply_refuses_a_listed_shard_it_does_not_ship(kust_repo, tmp_path, ci):
-    values = kust_repo / _RENDERED / "values.yaml"
-    values.write_text(values.read_text(encoding="utf-8") + '    - "threshold-config-n0tsh1pped"\n',
-                      encoding="utf-8")
-    proc, applied = _apply_shards(kust_repo, tmp_path, ci, _shards(kust_repo))
-    _refused(proc, applied, "only in values.yaml: [ threshold-config-n0tsh1pped ]")
-
-
-@pytest.mark.parametrize("ci", ["github", "gitlab"])
-def test_apply_refuses_a_values_file_with_no_shard_name(kust_repo, tmp_path, ci):
-    """Fail-closed: no name read is a failure, not an empty set that matches
-    an empty manifest."""
-    (kust_repo / _RENDERED / "values.yaml").write_text("thresholdConfig:\n  configMaps: []\n",
-                                                        encoding="utf-8")
-    proc, applied = _apply_shards(kust_repo, tmp_path, ci, "")
-    _refused(proc, applied, "values.yaml lists no shard")
+def test_gitlab_apply_shards_needs_the_namespace_only(kust_repo, tmp_path):
+    """apply-shards reads only DA_RENDER_NAMESPACE from render-config's
+    report (the `-n`): without it the job refuses before kubectl runs;
+    without DA_RENDERED_DIR it does not care."""
+    assert "render-config" in _gitlab(kust_repo)["apply-shards"]["needs"]
+    proc, applied = _apply_shards(kust_repo, tmp_path, "gitlab", _shards(kust_repo),
+                                  DA_RENDER_NAMESPACE="")
+    assert proc.returncode == 1 and "DA_RENDER_NAMESPACE is not set" in proc.stderr, proc.stderr
+    assert applied == "", applied
+    proc, applied = _apply_shards(kust_repo, tmp_path, "gitlab", _shards(kust_repo),
+                                  DA_RENDERED_DIR="")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def test_an_image_without_render_config_is_red_and_named(kust_repo, tmp_path):

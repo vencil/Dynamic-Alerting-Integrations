@@ -794,7 +794,8 @@ class TestKustomizeShardsFollowConfd:
 class TestKustomizeTreeTellsHowToReRender:
     """#4477: the customer re-splits conf.d after every change; the README and
     the next steps both give the command. #4570: the command reads the
-    out-dir, namespace and name from da-render.yaml, so it names none of them."""
+    namespace and name from da-render.yaml (the out-dir is a fixed
+    convention), so it names none of them."""
 
     _CMD = 'da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml'
 
@@ -806,8 +807,8 @@ class TestKustomizeTreeTellsHowToReRender:
                 render = fh.read()
         assert f'{self._CMD}\n' in text
         assert 'obs' not in text and '--namespace' not in text
-        assert yaml.safe_load(render) == {'out_dir': 'kustomize/base/rendered',
-                                          'namespace': 'obs', 'name': 'threshold-config'}
+        # Two keys: the out-dir is da-guard's fixed convention, not a key.
+        assert yaml.safe_load(render) == {'namespace': 'obs', 'name': 'threshold-config'}
 
     def test_a_namespace_that_reads_as_another_type_stays_a_string(self):
         """da-guard requires each value to be a YAML string: `123` or `true`

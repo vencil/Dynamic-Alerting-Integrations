@@ -27,11 +27,9 @@ import (
 	"io/fs"
 	"log"
 	"os"
-	"path"
 	"path/filepath"
 	"sort"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	yamlv3 "gopkg.in/yaml.v3"
@@ -217,40 +215,58 @@ func shardNameProblem(what, prefix string) string {
 	return ""
 }
 
-// The render config (#4570): one file beside conf.d naming where the split
-// goes, the namespace its ConfigMaps carry and their name prefix — the one
-// place a repository says them. The pre-commit hook, the CI check and the
-// apply stage all read it (`--render-config`, `--print`), so none of them
-// carries a second copy that could disagree.
+// The render config (#4570): one file beside conf.d naming the namespace
+// the split's ConfigMaps carry and their name prefix — the one place a
+// repository says them. The pre-commit hook, the CI check and the apply
+// stage all read it (`--render-config`, `--print`), so none of them carries
+// a second copy that could disagree.
 const (
-	renderOutDirKey    = "out_dir"
 	renderNamespaceKey = "namespace"
 	renderNameKey      = "name"
+	// renderOutDirPrint is not a key of the file: `--print out_dir` answers
+	// where the split goes, which is fixed (renderOutDirRel).
+	renderOutDirPrint = "out_dir"
 )
+
+// renderOutDirRel is where `--render-config` writes the split, relative to
+// the render config's directory: a fixed convention, not a setting. The
+// kustomize base `da-tools init` writes lists `rendered/configmaps.yaml`,
+// and kustomize cannot read the render config, so a configurable out-dir
+// would be a value said in two places; fixed, it is said here once and
+// read by everyone else through `--print out_dir`.
+const renderOutDirRel = "kustomize/base/rendered"
 
 // renderConfigKeys is every key the file holds, each required, in the order
 // messages list them.
-var renderConfigKeys = []string{renderOutDirKey, renderNamespaceKey, renderNameKey}
+var renderConfigKeys = []string{renderNamespaceKey, renderNameKey}
 
-// renderConfig is a read render config. OutDir is resolved: out_dir joined
-// to the directory the file is in, as a path the caller can open; RawOutDir
-// is out_dir as written, for messages that name the file's value.
+// renderPrintKeys is what `--print` answers: the file's keys, and out_dir.
+var renderPrintKeys = []string{renderOutDirPrint, renderNamespaceKey, renderNameKey}
+
+// renderConfig is a read render config. OutDir is resolved: renderOutDirRel
+// joined to the directory the file is in, as a path the caller can open.
 type renderConfig struct {
 	OutDir    string
-	RawOutDir string
 	Namespace string
 	Name      string
 }
 
 // readRenderConfig reads the render config at p. Strict: one YAML document
-// holding one mapping of exactly the three keys, each once, each a string;
-// out_dir relative and not leaving the file's directory — a rule on the
-// text alone: an absolute path and a `..` that climbs out are refused, a
-// symlink is not resolved — nor that directory itself, nor with a segment
-// that starts with `-` (a pipeline hands the value to diff and the like,
-// which would read it as an option); namespace and name
-// judged by the rules --namespace and --name are. The error names p and,
-// where one is at fault, the key.
+// holding one mapping of exactly the two keys, each once, each a string,
+// judged by the rules --namespace and --name are; `out_dir` is refused as
+// an unknown key, with a word on why. The error names p and, where one is
+// at fault, the key.
+// emptyYAMLDocument: a document holding nothing — what `---` with no
+// content after it decodes to.
+func emptyYAMLDocument(n *yamlv3.Node) bool {
+	if len(n.Content) == 0 {
+		return true
+	}
+	c := n.Content[0]
+	return len(n.Content) == 1 && c.Kind == yamlv3.ScalarNode && c.Tag == "!!null" &&
+		c.Value == "" && c.Style == 0
+}
+
 func readRenderConfig(p string) (renderConfig, error) {
 	raw, err := os.ReadFile(p)
 	if err != nil {
@@ -267,12 +283,20 @@ func readRenderConfig(p string) (renderConfig, error) {
 		}
 		return bad("does not parse as YAML: %v", err)
 	}
-	var next yamlv3.Node
-	if err := dec.Decode(&next); !errors.Is(err, io.EOF) {
+	// A trailing `---` (an empty document, as some tools end a file) is not a
+	// second document; any document with content is.
+	for {
+		var next yamlv3.Node
+		err := dec.Decode(&next)
+		if errors.Is(err, io.EOF) {
+			break
+		}
 		if err != nil {
 			return bad("does not parse as YAML: %v", err)
 		}
-		return bad("holds more than one YAML document")
+		if !emptyYAMLDocument(&next) {
+			return bad("holds more than one YAML document (line %d starts another)", next.Line)
+		}
 	}
 	if doc.Kind != yamlv3.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yamlv3.MappingNode {
 		return bad("is not a mapping of %s", strings.Join(renderConfigKeys, ", "))
@@ -287,6 +311,11 @@ func readRenderConfig(p string) (renderConfig, error) {
 		known := false
 		for _, want := range renderConfigKeys {
 			known = known || k.Value == want
+		}
+		if !known && k.Value == renderOutDirPrint {
+			return bad("line %d: unknown key %q: the split always goes to %s beside this file, "+
+				"a fixed convention (--print %s prints it); the keys are %s",
+				k.Line, k.Value, renderOutDirRel, renderOutDirPrint, strings.Join(renderConfigKeys, ", "))
 		}
 		if !known {
 			return bad("line %d: unknown key %q (the keys are %s)", k.Line, k.Value, strings.Join(renderConfigKeys, ", "))
@@ -309,33 +338,6 @@ func readRenderConfig(p string) (renderConfig, error) {
 		return bad("missing key(s) %s; every one of %s is required", strings.Join(missing, ", "),
 			strings.Join(renderConfigKeys, ", "))
 	}
-	out := got[renderOutDirKey]
-	if out == "" {
-		return bad("%s is empty", renderOutDirKey)
-	}
-	// Control characters refused: the value is printed one per line
-	// (--print) and written into CI environment files.
-	if strings.IndexFunc(out, unicode.IsControl) >= 0 {
-		return bad("%s %q holds a control character", renderOutDirKey, out)
-	}
-	if filepath.IsAbs(out) || strings.HasPrefix(out, "/") || strings.HasPrefix(out, `\`) {
-		return bad("%s %q is absolute; it is relative to the directory %s is in", renderOutDirKey, out, p)
-	}
-	clean := path.Clean(filepath.ToSlash(out))
-	if clean == ".." || strings.HasPrefix(clean, "../") {
-		return bad("%s %q leaves the directory %s is in", renderOutDirKey, out, p)
-	}
-	// The file's own directory holds conf.d and the file itself: a split
-	// written there could never be compared apart from them.
-	if clean == "." {
-		return bad("%s %q is the directory %s is in; name a directory below it", renderOutDirKey, out, p)
-	}
-	for _, seg := range strings.Split(clean, "/") {
-		if strings.HasPrefix(seg, "-") {
-			return bad("%s %q has a path segment that starts with \"-\", which a command would read as an option",
-				renderOutDirKey, out)
-		}
-	}
 	if prob := shardNameProblem(renderNameKey, got[renderNameKey]); prob != "" {
 		return bad("%s", prob)
 	}
@@ -343,8 +345,7 @@ func readRenderConfig(p string) (renderConfig, error) {
 		return bad("%s %q: %s", renderNamespaceKey, got[renderNamespaceKey], strings.Join(errs, "; "))
 	}
 	return renderConfig{
-		OutDir:    filepath.Join(filepath.Dir(p), filepath.FromSlash(out)),
-		RawOutDir: out,
+		OutDir:    filepath.Join(filepath.Dir(p), filepath.FromSlash(renderOutDirRel)),
 		Namespace: got[renderNamespaceKey],
 		Name:      got[renderNameKey],
 	}, nil
@@ -504,23 +505,25 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 	outDirFlag := flags.String("out-dir", "", "directory to write "+splitManifestFile+" and "+splitValuesFile+" to (required without --render-config)")
 	prefixFlag := flags.String("name", defaultSplitName, "shard name prefix, also the "+shardLabel+" label value")
 	namespaceFlag := flags.String("namespace", defaultSplitNamespace, "namespace of the ConfigMaps")
-	renderConfigPath := flags.String("render-config", "", "YAML file setting "+renderOutDirKey+" (relative to the file's directory), "+
-		renderNamespaceKey+" and "+renderNameKey+"; replaces --out-dir, --namespace and --name")
+	renderConfigPath := flags.String("render-config", "", "YAML file setting "+
+		renderNamespaceKey+" and "+renderNameKey+"; the out-dir is "+renderOutDirRel+" beside it. Replaces --out-dir, --namespace and --name")
 	printKey := flags.String("print", "", "with --render-config only: print the value of one key ("+
-		strings.Join(renderConfigKeys, ", ")+"; "+renderOutDirKey+" resolved against the working directory) and write nothing")
+		strings.Join(renderPrintKeys, ", ")+"; "+renderOutDirPrint+" is the out-dir, resolved against the working directory) and write nothing")
 	flags.Usage = func() {
 		fmt.Fprintf(errOut, "Usage: %s %s --config-dir <conf.d> (--out-dir <dir> [--name P] [--namespace NS] | --render-config <file>)\n"+
 			"       %s %s --render-config <file> --print %s\n", programName, confdSplitCmd,
-			programName, confdSplitCmd, strings.Join(renderConfigKeys, "|"))
+			programName, confdSplitCmd, strings.Join(renderPrintKeys, "|"))
 		fmt.Fprintf(errOut, "Write the tree as immutable ConfigMaps of at most %d bytes each, named\n"+
 			"<name>-<content hash>, to <dir>/%s, and the helm values listing them\n"+
 			"(thresholdConfig.configMaps) to <dir>/%s (ADR-042). Prints\n"+
 			"{configmaps, files, manifest, values} on stdout.\n\n"+
-			"--render-config takes <dir>, the namespace and the name from one file instead\n"+
-			"(exactly the keys %s, each a string; %s relative to the\n"+
-			"file's directory); it cannot be combined with --out-dir, --namespace or --name.\n"+
-			"--print KEY prints that one value, for a pipeline to read, and writes nothing.\n\n",
-			shardDataLimitBytes, splitManifestFile, splitValuesFile, strings.Join(renderConfigKeys, ", "), renderOutDirKey)
+			"--render-config takes the namespace and the name from one file instead\n"+
+			"(exactly the keys %s, each a string), and <dir> is always %s\n"+
+			"beside that file; it cannot be combined with --out-dir, --namespace or --name.\n"+
+			"--print KEY prints that one value (%s: <dir>), for a pipeline to read,\n"+
+			"and writes nothing.\n\n",
+			shardDataLimitBytes, splitManifestFile, splitValuesFile, strings.Join(renderConfigKeys, ", "),
+			renderOutDirRel, renderOutDirPrint)
 		flags.PrintDefaults()
 		fmt.Fprintf(errOut, "\nExit codes:\n  0  written (or printed)\n  1  the tree cannot ship (nothing written)\n  2  caller error, or a tree not read whole\n")
 	}
@@ -551,8 +554,8 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		// Both would leave which one counts to a rule nobody reads: refused.
 		for _, f := range []string{"out-dir", "name", "namespace"} {
 			if given[f] {
-				return fail(exitCallerErr, "--render-config sets %s, %s and %s; do not also pass --%s",
-					renderOutDirKey, renderNamespaceKey, renderNameKey, f)
+				return fail(exitCallerErr, "--render-config sets the out-dir (%s beside it), %s and %s; do not also pass --%s",
+					renderOutDirRel, renderNamespaceKey, renderNameKey, f)
 			}
 		}
 		rc, err := readRenderConfig(*renderConfigPath)
@@ -562,14 +565,14 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		if given["print"] {
 			var v string
 			switch *printKey {
-			case renderOutDirKey:
+			case renderOutDirPrint:
 				v = rc.OutDir
 			case renderNamespaceKey:
 				v = rc.Namespace
 			case renderNameKey:
 				v = rc.Name
 			default:
-				return fail(exitCallerErr, "--print %q: the keys are %s", *printKey, strings.Join(renderConfigKeys, ", "))
+				return fail(exitCallerErr, "--print %q: the keys are %s", *printKey, strings.Join(renderPrintKeys, ", "))
 			}
 			if _, err := fmt.Fprintln(stdout, v); err != nil {
 				return fail(exitCallerErr, "stdout: %v", err)
@@ -578,7 +581,7 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		}
 		outDir, prefix, namespace = rc.OutDir, rc.Name, rc.Namespace
 		outDirLabel = func() string {
-			return fmt.Sprintf("--render-config %s %s %q (%s)", *renderConfigPath, renderOutDirKey, rc.RawOutDir, outDir)
+			return fmt.Sprintf("--render-config %s's out-dir %q (%s beside it)", *renderConfigPath, outDir, renderOutDirRel)
 		}
 	}
 	if *configDir == "" || outDir == "" {
