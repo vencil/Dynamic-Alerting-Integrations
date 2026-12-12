@@ -102,7 +102,7 @@ func TestLoadDirReport_UndeliverableValueIsTheDeepestLevels(t *testing.T) {
 }
 
 // LoadReport.Undeliverable is the build's own map, not a second judgement:
-// FlatBuild.Undeliverable on the same scan, values included (#3379).
+// FlatBuild.Undeliverable on the same scan, values included.
 func TestLoadDirReport_UndeliverableIsTheBuildsUnreachable(t *testing.T) {
 	t.Parallel()
 	dir := undeliverableTree(t, false)
@@ -234,7 +234,7 @@ func TestUndeliverable_ReportedKeys(t *testing.T) {
 		wantReported []string // tenant-a's reported keys (exporter and da-guard); nil = tenant absent
 	}{
 		{
-			// #3341: a subtree carries none of these, listed in
+			// A subtree carries none of these, listed in
 			// optional_overrides or not, so the overlay asks no reachability
 			// question of them (before, `_profile` / `_silent_bogus` were
 			// unreachable here).
@@ -279,9 +279,9 @@ func TestUndeliverable_ReportedKeys(t *testing.T) {
 		},
 		{
 			// A `_` key the registry does not list is no threshold to the
-			// exporter in any layer (#3045: the root's `_myth` serves no
-			// row), and a subtree does not carry it (#3341): in no
-			// unreachable set — subtreeReservedKeys (#2388) reports it, as
+			// exporter in any layer (the root's `_myth` serves no
+			// row), and a subtree does not carry it: in no
+			// unreachable set — subtreeReservedKeys reports it, as
 			// `_silent_bogus`. Before #3045 it was reported here.
 			name:  "unrecognised-underscore-key",
 			files: subtreeTree(plainRoot+"  _myth: 5\n", "defaults:\n  _myth2: 7\n"),
@@ -356,7 +356,7 @@ func TestLoadDirReport_UndeliverableValueShape(t *testing.T) {
 	}
 }
 
-// ADR-038 §11 (#3475): a dimensional key a subtree `_defaults.yaml` writes
+// ADR-038 §11: a dimensional key a subtree `_defaults.yaml` writes
 // reaches the output plane only when its label is declared under
 // `dimensions:` for its base, as the resolver asks (dimensionDeclared) —
 // else it is undeliverable like a flat key, not overlaid into a map whose

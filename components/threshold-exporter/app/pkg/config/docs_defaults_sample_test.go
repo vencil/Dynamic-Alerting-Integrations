@@ -15,7 +15,7 @@ package config
 //      so it is structurally incapable of catching either shape.
 //   3. scripts/tools/ops/validate_config.py — the command the docs themselves
 //      tell readers to run. It used to return PASS/exit 0 on a sample the
-//      loader cannot decode at all. Since #2359 (#1414) its `root_defaults`
+//      loader cannot decode at all. Since #2359 its `root_defaults`
 //      row fails a conf.d-ROOT `_defaults.yaml` the loader would drop or
 //      decode to 0 — but that is a Python re-statement of this decoder, and
 //      it judges a config TREE, not a markdown sample.
@@ -40,7 +40,7 @@ package config
 //     least both audible — but only the exporter side is also observable in
 //     metrics.
 //
-// Until #2359 (#1414) the operator's own feedback loop stayed green here too:
+// Until #2359 the operator's own feedback loop stayed green here too:
 // scripts/tools/ops/validate_config.py returned PASS/exit 0 on a root
 // `_defaults.yaml` that cannot load. It now fails that row, but it reads a
 // config tree, not the markdown samples this file checks, so this test is
@@ -63,7 +63,7 @@ import (
 // docYAMLBlock is one documented file of a ```yaml block in docs/: a unit of
 // the docs' YAML inventory (scripts/tools/_lib_doc_yaml_inventory.py). Which
 // blocks exist, where they are and how a block is cut into files is the
-// inventory's one answer (#3814: it asks the site's renderer); this package
+// inventory's one answer (it asks the site's renderer); this package
 // reads only its JSON.
 type docYAMLBlock struct {
 	file string // repo-relative, forward slashes
@@ -72,8 +72,8 @@ type docYAMLBlock struct {
 }
 
 // collectDocDefaultsSamples returns every `_defaults.yaml` sample in docs/:
-// the units of the docs' YAML inventory (scripts/tools/_lib_doc_yaml_inventory.py,
-// #3416) that it reads as conf.d and judges a PLATFORM file (a platform key at
+// the units of the docs' YAML inventory (scripts/tools/_lib_doc_yaml_inventory.py)
+// that it reads as conf.d and judges a PLATFORM file (a platform key at
 // the top: `defaults:`, `state_filters:`, `_routing_defaults:` …). Which unit
 // is a `_defaults.yaml` is the inventory's one answer — this test used to
 // have its own (a header comment naming the file, or a top-level `defaults:`
@@ -84,7 +84,7 @@ type docYAMLBlock struct {
 // siblings in this package: a repo root it cannot find, an inventory that
 // cannot be had, or zero samples is a broken test, not a reason to pass.
 //
-// docs/adr/** IS in scope. It was excluded when this gate landed (#1327), on
+// docs/adr/** IS in scope. It was excluded when this gate landed, on
 // the reasoning that an ADR is a historical decision record whose snippets
 // illustrate a proposed MODEL, so editing one to satisfy today's loader would
 // rewrite the record. That exclusion was reversed deliberately, for two
@@ -187,10 +187,10 @@ func TestDocsDefaultsSamplesDecode(t *testing.T) {
 //     samples, like the shipped producers, keep the critical tier on the
 //     tenant side (a policy, not a resolver limit; #3924 revisits it).
 //
-// A dimensional key (`metric{label="v"}`) in `defaults:` is NOT pinned here
-// (#3478): since #2031 it is the labelled default of every tenant that does
+// A dimensional key (`metric{label="v"}`) in `defaults:` is NOT pinned here:
+// since #2031 it is the labelled default of every tenant that does
 // not write it (TestRootDimensionalDefault_IsTheLabelledSeries), served once
-// `dimensions:` declares its labels (#3475).
+// `dimensions:` declares its labels.
 func TestDocsDefaultsSamplesHaveNoTenantOnlyKeys(t *testing.T) {
 	for _, s := range collectDocDefaultsSamples(t) {
 		var cfg ThresholdConfig

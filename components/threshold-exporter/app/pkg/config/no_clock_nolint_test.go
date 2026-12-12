@@ -18,7 +18,7 @@ import (
 // too. Group 1 is the linter list, "" when none is named.
 var nolintDirective = regexp.MustCompile(`(?i)^//\s*nolint(?::([^\s/]*))?(?:\s|/|$)`)
 
-// TestNoForbidigoNolintInPkgConfig: pkg/config reads no wall clock (#4458),
+// TestNoForbidigoNolintInPkgConfig: pkg/config reads no wall clock,
 // and forbidigo in .golangci.yml is what holds it. An in-source suppression
 // would let one call through without touching that file, so none may name
 // forbidigo here — nor be a bare `nolint` or `nolint:all`, which silence it

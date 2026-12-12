@@ -1,6 +1,6 @@
 package config
 
-// builtin_defaults_test.go — the generated built-in table (#3832) pinned to
+// builtin_defaults_test.go — the generated built-in table pinned to
 // the threshold registry, and its digest pinned to the table.
 
 import (
@@ -205,7 +205,7 @@ func TestSeedBuiltinDefaults(t *testing.T) {
 		if got := tc.in[k]; got != tc.want {
 			t.Errorf("%s: %s = %v, want %v", name, k, got, tc.want)
 		}
-		// #3832: the keys it reports seeding are exactly the ones it gave
+		// The keys it reports seeding are exactly the ones it gave
 		// the platform's value — FlatBuild.BuiltinSeeded, which da-guard's
 		// builtin_defaults reads as `builtin`.
 		if slices.Contains(seeded, k) != (tc.want == want && name != "root value" && name != "root zero") {
@@ -214,7 +214,7 @@ func TestSeedBuiltinDefaults(t *testing.T) {
 		if !slices.IsSorted(seeded) {
 			t.Errorf("%s: seeded %v not sorted", name, seeded)
 		}
-		// #4163: the off table is laid too, and not reported as seeded
+		// The off table is laid too, and not reported as seeded
 		// (BuiltinSeeded is the table of values' `builtin` state).
 		if len(tc.in) != len(builtinDefaults)+len(builtinOffKeys) && name == "absent" {
 			t.Errorf("%s: %d keys seeded, want %d", name, len(tc.in), len(builtinDefaults)+len(builtinOffKeys))
@@ -266,7 +266,7 @@ func TestMergeTenantWithRootDefaults_BuiltinLayer(t *testing.T) {
 	}
 }
 
-// BuiltinDefaultStates gives no answer without a build (#3832): da-guard
+// BuiltinDefaultStates gives no answer without a build: da-guard
 // writes `builtin_defaults: null` then, never an empty or invented table.
 func TestBuiltinDefaultStates_NoBuildIsNoAnswer(t *testing.T) {
 	if got := (*ScopedTenants)(nil).BuiltinDefaultStates(); got != nil {
@@ -293,7 +293,7 @@ func TestRootDisableText(t *testing.T) {
 		{"pg_connections", "disable:critical", false},
 		{"pg_connections_critical", "disable", false},
 		{`pg_connections{db="a"}`, "disable", false},
-		// #4163: a key of the off table is in the built-in layer too.
+		// A key of the off table is in the built-in layer too.
 		{"redis_connected_clients", "disable", true},
 		{"redis_connected_clients_critical", "disable", false},
 		{"my_own_threshold", "disable", false},
@@ -317,7 +317,7 @@ func TestRootDisable_DecodeAndSeed(t *testing.T) {
 	if _, r := RefusedDefault(d["pg_connections"]); r {
 		t.Error("RefusedDefault reports a root disable refused")
 	}
-	// #4163: a key of the off table is switched off the same way.
+	// A key of the off table is switched off the same way.
 	if !RootDisabledDefault(d["redis_connected_clients"]) || refused["redis_connected_clients"] != "" {
 		t.Errorf("redis_connected_clients: %v refused %q, want the root disable", d["redis_connected_clients"], refused["redis_connected_clients"])
 	}
@@ -404,7 +404,7 @@ func TestInheritedRootDisables_ReadsEveryPartOfTheDay(t *testing.T) {
 func ptr[T any](v T) *T { return &v }
 
 // builtinLayer is the whole built-in layer as seedBuiltinDefaults lays it
-// under an empty root: the table of values and the off table (#4163).
+// under an empty root: the table of values and the off table.
 func builtinLayer() map[string]float64 {
 	d := BuiltinDefaults()
 	for _, k := range BuiltinOffKeys() {

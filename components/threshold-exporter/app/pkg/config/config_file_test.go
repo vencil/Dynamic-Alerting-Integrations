@@ -1,7 +1,7 @@
 package config
 
 // config_file_test.go — the differential pin for ParseConfigFile, the ONE
-// decode of a conf.d file (#1957).
+// decode of a conf.d file.
 //
 // Two claims, over one variant corpus:
 //
@@ -13,7 +13,7 @@ package config
 //     write (#2518 — a `defaults:` key, and a threshold key of a `tenants:` /
 //     `profiles:` body), and a `defaults:` spelling that the file does not
 //     write (±Inf, NaN) beside another spelling of the same threshold that
-//     it does write is dropped (#2418). And one rule for every row (#3250):
+//     it does write is dropped. And one rule for every row:
 //     a `defaults:` value is its text through parseThresholdNumber, not
 //     yaml.v3's float64 — a value it refuses is refusedDefault(its reason), and no
 //     longer the whole file's error (oracleDefaults). The oracle is written out here rather
@@ -93,7 +93,7 @@ var configFileCorpus = map[string]string{
 	"tenant threshold null":        "tenants:\n  tx:\n    cpu: null\n    cpu{env=\"a\"}: ~\n    cpu_critical:\n    mem: \"80\"\n",
 	"profile threshold null":       "profiles:\n  std:\n    cpu: null\n    mem: \"70\"\ntenants:\n  tx: {}\n",
 	// A reserved key's null deletes an inherited value (ADR-017): kept, as
-	// reservedNullMarker (decodeNullMarks, #3341). Not an exception: an
+	// reservedNullMarker (decodeNullMarks). Not an exception: an
 	// empty string is a written value.
 	"tenant reserved key null":   "tenants:\n  tx:\n    _state_maintenance: null\n    cpu: \"80\"\n",
 	"tenant threshold empty str": "tenants:\n  tx:\n    cpu: \"\"\n",
@@ -104,7 +104,7 @@ const legacyThreadsRunning = "mysql_cpu"
 
 // decodeDrops is the ONE place the oracle departs from yaml.Unmarshal: per
 // corpus row, the entries ParseConfigFile drops, as "defaults/<key>" or
-// "<tenants|profiles>/<id>/<key>" (#2418, #2518).
+// "<tenants|profiles>/<id>/<key>".
 var decodeDrops = map[string][]string{
 	"defaults canonical null beside legacy value": {"defaults/mysql_threads_running"},
 	"defaults canonical .inf beside legacy value": {"defaults/mysql_threads_running"},
@@ -115,7 +115,7 @@ var decodeDrops = map[string][]string{
 }
 
 // decodeFolds is where the oracle moves a retired #1231 spelling into its
-// canonical key, as the root decode folds it (foldSpellings, #4253) — after
+// canonical key, as the root decode folds it (foldSpellings) — after
 // decodeDrops, in decodeDrops' notation (the retired key's ref).
 var decodeFolds = map[string][]string{
 	"defaults canonical null beside legacy value": {"defaults/" + legacyThreadsRunning},
@@ -124,7 +124,7 @@ var decodeFolds = map[string][]string{
 
 // decodeNullMarks is the other place the oracle departs from yaml.Unmarshal:
 // per corpus row, the reserved entries written as null that ParseConfigFile
-// keeps as reservedNullMarker (#3341), in decodeDrops' notation.
+// keeps as reservedNullMarker, in decodeDrops' notation.
 var decodeNullMarks = map[string][]string{
 	"tenant reserved key null": {"tenants/tx/_state_maintenance"},
 }
@@ -163,7 +163,7 @@ var lighterDecodeWouldAccept = []string{
 	"defaults value is a mapping (M5)",
 	"duplicate metric key",
 	"max_metrics_per_tenant non-int",
-	"multi-document", // parse-tree's multiple_documents, since ADR-036 step 6 (#3206)
+	"multi-document", // parse-tree's multiple_documents, since ADR-036 step 6
 	"optional_overrides is a mapping",
 	"optional_overrides is a scalar",
 	"profiles is a list",
@@ -179,7 +179,7 @@ var lighterDecodeWouldAccept = []string{
 // oracleDecode is the flat plane's historical decode, spelled out, plus the
 // listed drops (decodeDrops) for corpus row name.
 func oracleDecode(name string, data []byte) (ThresholdConfig, error) {
-	// ADR-036 step 6 (#3206): parse-tree's verdict comes first — the
+	// ADR-036 step 6: parse-tree's verdict comes first — the
 	// package that defines it, called directly, not ParseConfigFile.
 	if _, bad := parsetree.Parse(data); bad != nil {
 		return ThresholdConfig{}, &UnreadableFileError{Kind: bad.Kind, Message: bad.Message()}
@@ -371,7 +371,7 @@ func TestParseTenantFile_OnlyAddsTheUTF8Rejection(t *testing.T) {
 			t.Errorf("%s: ParseTenantFile = (%#v, %v), ParseConfigFile = (%#v, %v)", name, got, gotErr, want, wantErr)
 		}
 	}
-	// Since ADR-036 step 6 (#3206) both public entries refuse a `!!binary`
+	// Since ADR-036 step 6 both public entries refuse a `!!binary`
 	// key first (parse-tree's tag_not_allowed), so the #2266 split is the
 	// decode alone: parseConfigFile, with and without the generic decode.
 	data := []byte("tenants:\n  !!binary dP8=:\n    cpu: \"80\"\n  tx:\n    cpu: \"80\"\n")
@@ -514,7 +514,7 @@ func TestTreeScan_PartialsAreLazyAndReleased(t *testing.T) {
 
 // TestParseConfigFile_NullDoesNotShadowTheOtherSpelling pins #2418 at the
 // decode: inside one `defaults:` block the canonical-wins dedup is among the
-// lines the root TAKES (foldSpellings, #4253). A null or non-finite line
+// lines the root TAKES (foldSpellings). A null or non-finite line
 // beside the other spelling's value is no line, so that value is the
 // threshold's — under the canonical key, as every retired spelling is folded;
 // since #2518 a null is dropped with no twin too (it is no write, not a 0
@@ -534,7 +534,7 @@ func TestParseConfigFile_NullDoesNotShadowTheOtherSpelling(t *testing.T) {
 		{"canonical .inf, legacy value", C + ": .inf\n  " + L + ": 30", map[string]float64{C: 30}},
 		{"canonical -.inf, legacy value", C + ": -.inf\n  " + L + ": 30", map[string]float64{C: 30}},
 		{"canonical .nan, legacy value", C + ": .nan\n  " + L + ": 30", map[string]float64{C: 30}},
-		// #2518: a null is no write, twin or not.
+		// A null is no write, twin or not.
 		{"both null", C + ": null\n  " + L + ": null", map[string]float64{}},
 		{"canonical null alone", C + ": null", map[string]float64{}},
 		{"non-aliased null", "pg_connections: null", map[string]float64{}},

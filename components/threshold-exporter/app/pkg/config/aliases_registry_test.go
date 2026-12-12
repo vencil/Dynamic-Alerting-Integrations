@@ -8,8 +8,8 @@ package config
 // deprecatedKeyAliases table is a runtime mirror. This test asserts the two
 // are EQUAL — both directions — so a rename landing in the registry without
 // the Go mirror (or an alias window closed in the registry but left open
-// here) fails CI instead of silently drifting. There is no Python mirror
-// (#3556): Python asks `da-guard key-spellings`.
+// here) fails CI instead of silently drifting. There is no Python mirror:
+// Python asks `da-guard key-spellings`.
 
 import (
 	"os"
@@ -24,7 +24,7 @@ import (
 type registryDoc struct {
 	DeprecatedAliases map[string]string `yaml:"deprecated_aliases"`
 	Keys              map[string]any    `yaml:"keys"`
-	// RetiredKeys (#3829): retired_threshold_keys_test.go's pin.
+	// RetiredKeys: retired_threshold_keys_test.go's pin.
 	RetiredKeys map[string]struct {
 		ReplacedBy *string `yaml:"replaced_by"`
 		Tracking   int     `yaml:"tracking"`

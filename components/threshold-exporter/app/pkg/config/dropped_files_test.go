@@ -10,7 +10,7 @@ import (
 // TestDroppedFiles_IsTheBuilds: TreeScan.DroppedFiles over a ScanDirTreeFiles
 // walk (no decode, no build) is exactly FlatBuild.ParseFailed of the
 // exporter's own load of the same tree (LoadDirReportAt) — every shape that
-// reaches a different decode branch, kept or dropped (#3206).
+// reaches a different decode branch, kept or dropped.
 func TestDroppedFiles_IsTheBuilds(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

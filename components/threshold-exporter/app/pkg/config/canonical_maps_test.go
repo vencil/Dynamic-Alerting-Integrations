@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// #4413: the typed config holds every threshold under its canonical key —
-// the decode folds a layer's #1231 retired spelling (#4253), the subtree
+// The typed config holds every threshold under its canonical key —
+// the decode folds a layer's #1231 retired spelling, the subtree
 // overlay writes canonically (applySubtreeDefaults), and the spelling a layer
 // wrote rides on the value (ScheduledValue.fold). Every reader downstream may
 // therefore look a threshold up by its canonical key alone. loadTree and
@@ -33,7 +33,7 @@ func assertCanonicalMaps(t *testing.T, cfg *ThresholdConfig) {
 	}
 }
 
-// #4413: every layer that can write a retired spelling, each loaded through
+// Every layer that can write a retired spelling, each loaded through
 // loadTree (which asserts the typed config is canonical).
 func TestCanonicalMaps_EveryLayer(t *testing.T) {
 	t.Parallel()
@@ -81,7 +81,7 @@ func TestCanonicalMaps_EveryLayer(t *testing.T) {
 	}
 }
 
-// #4413: a subtree level writing the retired spelling is held canonically
+// A subtree level writing the retired spelling is held canonically
 // with no change outside — the tenant is told of the spelling (notice,
 // deprecated count), and it is named as written; a deeper level writing the
 // canonical spelling still replaces it.
@@ -119,7 +119,7 @@ func TestCanonicalMaps_SubtreeRetiredSpellingOutsideUnchanged(t *testing.T) {
 	}
 }
 
-// #4413: GaveWay answers for a threshold whichever #1231 spelling it is
+// GaveWay answers for a threshold whichever #1231 spelling it is
 // asked by — the maps it reads are keyed canonically.
 func TestCanonicalMaps_GaveWayByEitherSpelling(t *testing.T) {
 	t.Parallel()

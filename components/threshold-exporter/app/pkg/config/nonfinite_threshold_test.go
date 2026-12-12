@@ -1,6 +1,6 @@
 package config
 
-// #3140: a threshold number must be finite — ONE predicate
+// A threshold number must be finite — ONE predicate
 // (parseThresholdNumber), every reader of a threshold value. #3141: a
 // threshold row's `disable:<severity>` is no disable (thresholdRowDisabled):
 // it is a value the resolver cannot read, and the WARN names `disable` and
@@ -34,7 +34,7 @@ func TestParseThresholdNumber_RefusesNonFinite(t *testing.T) {
 
 // rowsAndNotServed loads files as a conf.d tree and returns tenant tx's rows
 // ("key=value/severity", sorted) and its NotServed reasons. The rows of the
-// built-in layer (#3832) are left out: no tree here writes a built-in key,
+// built-in layer are left out: no tree here writes a built-in key,
 // and every tenant gets those rows whatever it writes.
 func rowsAndNotServed(t *testing.T, files map[string]string) ([]string, map[string]string) {
 	t.Helper()
@@ -206,7 +206,7 @@ func TestNonFiniteThresholdWrites(t *testing.T) {
 	}
 }
 
-// #3267: every other value RefusedValueAt refuses.
+// Every other value RefusedValueAt refuses.
 func TestRefusedThresholdWrites(t *testing.T) {
 	t.Parallel()
 	got := refusedThresholdWrites(map[string]ScheduledValue{
@@ -285,7 +285,7 @@ func TestThresholdReadAlike(t *testing.T) {
 		{"k", ScheduledValue{Default: "disable"}, ScheduledValue{Default: "OFF"}},
 		{"k", w("70", "01:00-02:00", "abc"), w("70", " 01:00-02:00 ", " abc")},
 		{"k_critical", ScheduledValue{Default: "90:critical"}, ScheduledValue{Default: " 90:critical"}},
-		// #3508: read the same at every minute of the day.
+		// Read the same at every minute of the day.
 		{"k", w2("abc", "01:00-02:00", "1", "03:00-04:00", "2"), w2("abc", "03:00-04:00", "2", "01:00-02:00", "1")},
 		{"k", ScheduledValue{Default: "abc", Expiry: &ExpiryMeta{Expires: "2030-01-01T00:00:00Z"}},
 			ScheduledValue{Default: "abc", Expiry: &ExpiryMeta{Expires: "2030-01-01T00:00:00Z", Reason: "migration"}}},
@@ -294,7 +294,7 @@ func TestThresholdReadAlike(t *testing.T) {
 		// isThresholdExpired is fail-open on an expires that does not parse:
 		// such a value never lapses, as one with no expires.
 		{"k", ScheduledValue{Default: "abc", Expiry: &ExpiryMeta{Expires: "soon"}}, ScheduledValue{Default: "abc"}},
-		// #3683: an entry that serves no minute (a window that does not
+		// An entry that serves no minute (a window that does not
 		// parse) is not part of the reading; the entry itself is the write
 		// gate's window_invalid finding (TestRatchet_InvalidWindowAsWritten).
 		{"k", w("abc", "bogus", "1"), ScheduledValue{Default: "abc"}},
@@ -327,7 +327,7 @@ func TestThresholdReadAlike(t *testing.T) {
 	}
 }
 
-// #3141: `disable:<severity>` on a threshold row is no disable. Base: the
+// `disable:<severity>` on a threshold row is no disable. Base: the
 // default is served and the WARN names both spellings meant; the other rows
 // are dropped. A plain disable still switches the key off.
 func TestDisableWithSeverity_IsNotARowDisable(t *testing.T) {
@@ -370,14 +370,14 @@ func TestDisableWithSeverity_IsNotARowDisable(t *testing.T) {
 			t.Errorf("WARN lines lack %q:\n%s", want, joined)
 		}
 	}
-	// A custom alert's `disable:<severity>` stays its opt-out (#3042).
+	// A custom alert's `disable:<severity>` stays its opt-out.
 	if _, err := resolveOneCustomAlert("t", CustomAlertSpec{Name: "a", Recipe: "threshold", Metric: "m",
 		Op: ">", Window: "5m", Threshold: "disable:critical"}); err != errCustomAlertDisabled {
 		t.Errorf("custom alert disable:critical: err = %v, want the opt-out", err)
 	}
 }
 
-// #3140: RefusedValueAt reads a value the way the key's own resolver does —
+// RefusedValueAt reads a value the way the key's own resolver does —
 // the whole value of a `_critical` key, the shared grammar otherwise — and
 // names a disable and a readable number as no refusal.
 func TestRefusedValueAt(t *testing.T) {
@@ -408,7 +408,7 @@ func TestRefusedValueAt(t *testing.T) {
 	}
 }
 
-// #3267: a refused threshold value is a ValidateTenantKeys value finding —
+// A refused threshold value is a ValidateTenantKeys value finding —
 // in Errors and Values — that Ratchet turns into a notice when the prior
 // value reads alike, by the resolver's reading. A non-finite number is not
 // one (#3140 stays strict on its own path).
@@ -443,7 +443,7 @@ func TestValidateTenantKeys_ThresholdValueFinding(t *testing.T) {
 	}
 }
 
-// #3267 review: the write gate's threshold value finding and the exporter
+// The write gate's threshold value finding and the exporter
 // agree on one tree — the finding is there exactly when the row resolvers
 // that read the key refuse the value (ValuesNotServed: value_unparsed /
 // value_unparsed_dropped). A key no resolver reads (unconsumed) is the

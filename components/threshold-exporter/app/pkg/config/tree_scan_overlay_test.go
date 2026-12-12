@@ -1,6 +1,6 @@
 package config
 
-// tree_scan_overlay_test.go — ScanOptions.Overlay (#2906): the walk with one
+// tree_scan_overlay_test.go — ScanOptions.Overlay: the walk with one
 // file's bytes read at one path. The oracle is the same tree with the bytes
 // written there; the zero ScanOptions is ScanDirTree itself.
 

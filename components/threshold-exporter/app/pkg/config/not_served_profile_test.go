@@ -1,8 +1,8 @@
 package config
 
-// #3395: profile_not_filled — a key the tenant's profile writes that the
+// profile_not_filled — a key the tenant's profile writes that the
 // profile may not fill in, because the root declares it without a platform
-// value (#1189, profileFill's onDeclared). The effective config names it in
+// value (profileFill's onDeclared). The effective config names it in
 // NotServed with the profile file, under the canonical name (the one
 // ApplyProfiles' WARN names), and does not show it; it is not one of the
 // reasons da-guard's value_not_served and the exporter's
@@ -41,7 +41,7 @@ var profileNotFilledCases = []struct {
 		"_profiles.yaml": "profiles:\n  gold:\n    kafka_lag: \"7\"\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _profile: gold\n    kafka_lag: \"5\"\n",
 	}},
-	// A threshold written as null is no write (#2518): the profile fill
+	// A threshold written as null is no write: the profile fill
 	// sees the key as absent, so the declared-key decision is reached.
 	{name: "the tenant writes the key as null: named", files: map[string]string{
 		"_defaults.yaml": profileNotFilledRoot,
@@ -74,7 +74,7 @@ var profileNotFilledCases = []struct {
 		"_profiles.yaml": "profiles:\n  gold:\n    kafka_lag: \"7\"\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _profile:\n      default: gold\n",
 	}, want: map[string]NotServedKey{"kafka_lag": {Reason: NotServedProfileNotFilled, File: "_profiles.yaml"}}},
-	// #4163: the one #1231 alias pair is a key of the built-in layer, valued
+	// The one #1231 alias pair is a key of the built-in layer, valued
 	// off at the root, so its listing under optional_overrides: blocks
 	// nothing — the profile's retired spelling fills it in, served, named by
 	// nothing.
@@ -227,7 +227,7 @@ func TestNotServedProfileNotFilled_IsMetricsDecision(t *testing.T) {
 
 // TestValueNotServedAsWritten_NotProfileNotFilled: like unconsumed, how
 // severe a profile value the declared tier refuses is belongs to ADR-038's
-// shared verdict (#3394) — not a uniform value_not_served error nor a
+// shared verdict — not a uniform value_not_served error nor a
 // da_config_values_not_served count.
 func TestValueNotServedAsWritten_NotProfileNotFilled(t *testing.T) {
 	t.Parallel()

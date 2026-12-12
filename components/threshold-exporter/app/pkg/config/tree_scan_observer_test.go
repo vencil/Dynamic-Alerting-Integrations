@@ -1,7 +1,7 @@
 package config
 
 // tree_scan_observer_test.go — the ScanObserver contract of ScanDirTree
-// (#1941: the *configMetrics parameter became this interface when the walker
+// (the *configMetrics parameter became this interface when the walker
 // moved out of package main). The exporter-side pins against the real
 // *configMetrics — including both typed-nil defences — live in
 // app/config_tree_scan_test.go; this file pins the contract at the
@@ -42,7 +42,7 @@ func (r *recordingObserver) IncParseRefused(b, kind string) {
 // when the start was read before the walk and the end after it — what lets
 // the elapsed assertion below prove the duration spans the walk, instead of
 // only proving a call happened. No wall clock: pkg/config's tests are under
-// the same forbidigo rule as its code (#4458).
+// the same forbidigo rule as its code.
 type lineClock struct{ lines atomic.Int64 }
 
 func (c *lineClock) Write(p []byte) (int, error) {

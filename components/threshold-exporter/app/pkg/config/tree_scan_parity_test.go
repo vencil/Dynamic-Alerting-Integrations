@@ -1,7 +1,7 @@
 package config
 
 // tree_scan_parity_test.go — the standing three-plane parity table for the
-// ONE conf.d walker (#1941, #1911 ①(a)).
+// ONE conf.d walker (#1911 ①(a)).
 //
 // Three planes answer "which tenants exist under this tree, and what is each
 // one's defaults chain":
@@ -23,10 +23,10 @@ package config
 //	SCOPE    ScopeEffective(root, scope) → err | tenant ids (a row may spell
 //	         the scope path differently from the root — scopeDir)
 //
-// W1 (#1941) moved the walker into this package with ZERO behavior change on
-// either side; W2 (#1677) made ResolveEffective / ScopeEffective consume it,
+// W1 moved the walker into this package with ZERO behavior change on
+// either side; W2 made ResolveEffective / ScopeEffective consume it,
 // which flipped the symlinked-root, null-body, hidden-scope and
-// duplicate-plus-innocent rows to agree. B8 (#1674) made every chain read
+// duplicate-plus-innocent rows to agree. B8 made every chain read
 // one carrier selection (SelectDefaultsCarriers over the case-folded
 // defaults set), which flipped the two upper-case _DEFAULTS.YAML rows; #1957
 // made the walker judge each file by the full decode (ParseConfigFile), which
@@ -559,7 +559,7 @@ func parityCases() []parityCase {
 				return root
 			},
 			queries: []string{"tk"},
-			// Was diverge until B8 (#1674): WALKER chain=[sub/_defaults.yml]
+			// Was diverge until B8: WALKER chain=[sub/_defaults.yml]
 			// (exact lower-case names only), RESOLVE chain=[sub/_DEFAULTS.YAML].
 			// Both now read SelectDefaultsCarriers: the `.yaml` spelling wins.
 			expect: "agree",
@@ -581,7 +581,7 @@ func parityCases() []parityCase {
 				return root
 			},
 			queries: []string{"tu"},
-			// Was diverge until B8 (#1674): WALKER chain=[] — the file was
+			// Was diverge until B8: WALKER chain=[] — the file was
 			// classified a carrier (walkerDefs) and then left out of the chain.
 			expect: "agree",
 			want: parityObs{

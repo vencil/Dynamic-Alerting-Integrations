@@ -1,13 +1,13 @@
 package config
 
 // docs_yaml_inventory_test.go — this package's reader of the docs' YAML
-// inventory (#3416).
+// inventory.
 //
 // Which ```yaml unit in docs/**/*.md is which file, which consumer reads it and
 // whether it is a `_defaults.yaml` is decided in ONE place:
 // scripts/tools/_lib_doc_yaml_inventory.py, which asks the site's renderer
-// (Python-Markdown with mkdocs.yml's extensions) which code blocks exist
-// (#3814). The drift lint, the unit-sanity lint and this package's loader test
+// (Python-Markdown with mkdocs.yml's extensions) which code blocks exist.
+// The drift lint, the unit-sanity lint and this package's loader test
 // (docs_defaults_sample_test.go) all read that inventory. Go keeps no
 // extractor of its own: a second hand-written reader of Markdown is the
 // disagreement #3814 removed, not a check on it.
@@ -68,7 +68,7 @@ func requireOrSkip(t *testing.T, why string) {
 // inventoryDaGuard is $DA_GUARD_BINARY when set (relative to the repository
 // root: `go test` runs in the package directory), else one build of
 // ./cmd/da-guard into a temporary directory through scripts/ops/go_build.sh,
-// the one place the build flags are written (#3425: the shipped shape).
+// the one place the build flags are written (the shipped shape).
 func inventoryDaGuard(root string) (string, error) {
 	if p := strings.TrimSpace(os.Getenv("DA_GUARD_BINARY")); p != "" {
 		if !filepath.IsAbs(p) {

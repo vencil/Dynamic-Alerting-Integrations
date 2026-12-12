@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// #2031: the canonical spelling of a dimensional key, and the keys it leaves
+// The canonical spelling of a dimensional key, and the keys it leaves
 // as written because the parser does not read them losslessly.
 func TestCanonicalDimensionalKey(t *testing.T) {
 	t.Parallel()
@@ -127,7 +127,7 @@ func TestNormalizeKeys(t *testing.T) {
 			in:   map[string]any{`x{q=~"A,B"}`: 1, `x{q=~"A"}`: 2},
 			want: map[string]any{`x{q=~"A,B"}`: 1, `x{q=~"A"}`: 2},
 		},
-		// #4253: the #1231 fold (normalizeKeysTaking) keeps the canonical
+		// The #1231 fold (normalizeKeysTaking) keeps the canonical
 		// line the layer takes and records the retired one, as written.
 		"both #1231 spellings: folded, the retired one is a duplicate": {
 			in:   map[string]any{retiredBase: 1, "mysql_threads_running": 2},
@@ -180,11 +180,11 @@ func TestWrittenKey(t *testing.T) {
 	}
 }
 
-// #2031: a root `defaults:` dimensional key is the labelled series of a
+// A root `defaults:` dimensional key is the labelled series of a
 // tenant that does not write it, under any spelling the tenant writes; a
 // tenant override of it with a lapsed `expires:` falls back to it, and
-// emits its expiry event, as a base key's does. The lapse is the build's
-// (#4263): the config is the one the exporter builds at now.
+// emits its expiry event, as a base key's does. The lapse is the build's:
+// the config is the one the exporter builds at now.
 func TestRootDimensionalDefault_IsTheLabelledSeries(t *testing.T) {
 	parsed, err := ParseConfigFile([]byte(`dimensions:
   pg_connections: [env, r]

@@ -1,6 +1,6 @@
 package config
 
-// #3378: the subtree overlay delivers a `<base>_critical` only when
+// The subtree overlay delivers a `<base>_critical` only when
 // resolveCriticalRows would serve it — the base holds a value in the root
 // `defaults:` (criticalBaseValued, either #1231 spelling). Otherwise the key
 // is the overlay's undeliverable value (subtree_default_undeliverable), not a
@@ -58,7 +58,7 @@ func TestSubtreeCritical_DeliveredOnlyOverAValuedBase(t *testing.T) {
 			"_defaults.yaml":     "defaults:\n  mysql_threads_running: 50\n",
 			"sub/_defaults.yaml": "defaults:\n  " + retiredCPU + "_critical: 90\n", "sub/tx.yaml": "tenants:\n  tx: {}\n",
 		}, key: retiredCPU + "_critical", served: 90},
-		// #4173: a root `defaults:` that values the key itself (no base)
+		// A root `defaults:` that values the key itself (no base)
 		// gives the critical phase a default it does not serve — the base has
 		// no value — so the subtree's value of it is undeliverable too.
 		{name: "root values the _critical key itself, no base: undeliverable", files: map[string]string{
@@ -78,7 +78,7 @@ func TestSubtreeCritical_DeliveredOnlyOverAValuedBase(t *testing.T) {
 			"sub/_defaults.yaml": sub, "sub/tx.yaml": "tenants:\n  tx: {}\n",
 		}, key: "redis_memory_critical", undeliverable: true,
 			notServed: map[string]NotServedKey{"redis_memory_critical": {Reason: NotServedUndeliverable, File: "sub/_defaults.yaml"}}},
-		// #4173: the root's `_critical` value no longer reads the key on its
+		// The root's `_critical` value no longer reads the key on its
 		// own, so over a root-null base the tenant's is unconsumed.
 		{name: "tenant _critical over a root-null base the root values the key of: unconsumed", files: map[string]string{
 			"_defaults.yaml": "defaults:\n  redis_memory: null\n  redis_memory_critical: 5\n",

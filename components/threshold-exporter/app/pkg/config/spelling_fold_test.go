@@ -21,7 +21,7 @@ func threadsRows(cfg *ThresholdConfig) string {
 	return strings.Join(out, "|")
 }
 
-// #4253: one root `_defaults.yaml` writing both spellings of a threshold.
+// One root `_defaults.yaml` writing both spellings of a threshold.
 // The line the root refuses is a line it does not take, whatever the value
 // looks like — so the other spelling's value is served; with both taken (or
 // neither) the canonical one wins.
@@ -58,7 +58,7 @@ func TestSpellingFold_ARefusedRootLineAloneServesNothing(t *testing.T) {
 	}
 }
 
-// #4253: the root decode folds the retired spelling into the canonical key —
+// The root decode folds the retired spelling into the canonical key —
 // no reader downstream sees it — and records the spelling it kept.
 func TestSpellingFold_RootDecodeHoldsOnlyTheCanonicalKey(t *testing.T) {
 	t.Parallel()
@@ -83,7 +83,7 @@ func TestSpellingFold_RootDecodeHoldsOnlyTheCanonicalKey(t *testing.T) {
 	}
 }
 
-// #4253: a tenant writing both spellings. The line the tenant layer takes is
+// A tenant writing both spellings. The line the tenant layer takes is
 // a threshold-shaped one: beside a value no reader takes (`abc`) the other
 // spelling's value is the tenant's own — not the root's 30 — and a `disable`
 // is a line it takes (canonical wins, the threshold is off).
@@ -134,7 +134,7 @@ func TestSpellingFold_AnExpiredCanonicalLineGivesWayToTheOtherSpelling(t *testin
 	}
 }
 
-// #4253: the decode folds the retired spelling, and what was written is
+// The decode folds the retired spelling, and what was written is
 // still told — the deprecated-keys count and the rename notices.
 func TestSpellingFold_WhatWasWrittenIsStillTold(t *testing.T) {
 	t.Parallel()
@@ -158,7 +158,7 @@ func TestSpellingFold_WhatWasWrittenIsStillTold(t *testing.T) {
 	}
 }
 
-// #4253: /effective folds the root `_defaults.yaml` by the root's own reading
+// /effective folds the root `_defaults.yaml` by the root's own reading
 // (rootTakesRaw), as /metrics does — `"off"` is a value the root refuses,
 // though a subtree level would take it as its `disable`.
 func TestSpellingFold_EffectiveReadsTheRootAsTheRootDecodeDoes(t *testing.T) {
@@ -172,7 +172,7 @@ func TestSpellingFold_EffectiveReadsTheRootAsTheRootDecodeDoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// /effective names the line as the root wrote it (#2031).
+	// /effective names the line as the root wrote it.
 	if got := ec.EffectiveConfig[retiredSpelling]; fmt.Sprint(got) != "7" {
 		t.Errorf("/effective %s = %v, want the root's other line, 7 (as /metrics)", retiredSpelling, got)
 	}
@@ -216,7 +216,7 @@ func TestSpellingFold_AFoldedRetiredLineIsStillCounted(t *testing.T) {
 	}
 }
 
-// #4253 review F3: a null is no line (#2418) — beside the other spelling it
+// #4253 review F3: a null is no line — beside the other spelling it
 // is no duplicate, and a redundant override beside it is still judged.
 func TestSpellingFold_ANullOtherSpellingIsNoDuplicate(t *testing.T) {
 	t.Parallel()
@@ -237,7 +237,7 @@ func TestSpellingFold_ANullOtherSpellingIsNoDuplicate(t *testing.T) {
 	}
 }
 
-// #4253: the decode holds a retired spelling's line under the canonical key,
+// The decode holds a retired spelling's line under the canonical key,
 // but what names the line — here an expiry event — spells it as written.
 func TestSpellingFold_AnExpiryEventNamesTheLineAsWritten(t *testing.T) {
 	t.Parallel()
@@ -282,7 +282,7 @@ func TestSpellingFold_AVersionCheckNamesTheKeyAsWritten(t *testing.T) {
 
 // #4253 review (CodeRabbit): an expired `_critical` line gives way to the
 // other spelling only when the critical reader can read that one; else it
-// keeps serving (#4263: an expired value whose absence leaves the key
+// keeps serving (an expired value whose absence leaves the key
 // unserved is put back).
 func TestSpellingFold_AnExpiredCriticalLineKeepsServingOverAnUnreadableOther(t *testing.T) {
 	t.Parallel()
