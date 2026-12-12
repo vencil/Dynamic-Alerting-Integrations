@@ -95,6 +95,7 @@ for _p in (_TOOLS, _HERE):
         sys.path.insert(0, _p)
 
 import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_exitcodes  # noqa: E402
 import _lib_io  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -228,7 +229,7 @@ def _parse_args(argv: Optional[list[str]]) -> argparse.Namespace:
     p.add_argument("--write", action="store_true", help=h["write"])
     p.add_argument("--manifests-out", metavar="DIR", default=None, help=h["manifests_out"])
     gar.add_policy_argument(p, lang=lang)
-    p.add_argument("--json", action="store_true", dest="json_output", help=h["json"])
+    add_json_arg(p, h["json"], dest="json_output")
     return p.parse_args(argv)
 
 

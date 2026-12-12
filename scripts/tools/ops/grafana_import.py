@@ -40,6 +40,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import partial_answer  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_checks  # noqa: E402  (the checklist's exit rule and rendering)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --dashboard is read by the lib)
@@ -317,8 +318,7 @@ def main():
                         help="Preview kubectl commands without executing")
     parser.add_argument("--verify", action="store_true",
                         help="Verify existing dashboard ConfigMaps")
-    parser.add_argument("--json", action="store_true",
-                        help="Output as JSON")
+    add_json_arg(parser, "Output as JSON")
     args = parser.parse_args()
 
     if args.verify:

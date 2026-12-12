@@ -32,6 +32,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_python import probe_health, add_prometheus_arg, prometheus_url, url_list_type  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 # #3133: every answer is checked by the lib; a query not answered is a failed
 # check, never a missing one.
 from _lib_prometheus import (  # noqa: E402
@@ -379,8 +380,7 @@ def main():
                                  "default: $PROMETHEUS_URL, else http://localhost:9090)")
     parser.add_argument("--edge-urls", type=url_list_type(empty="refuse"),
                         help="Comma-separated edge Prometheus URLs (for e2e mode)")
-    parser.add_argument("--json", action="store_true",
-                        help="Output as JSON (for CI integration)")
+    add_json_arg(parser)
     args = parser.parse_args()
 
     if args.target == "edge":

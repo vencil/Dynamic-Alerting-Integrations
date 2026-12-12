@@ -92,6 +92,7 @@ from _lib_python import (  # noqa: E402
 )
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_redact import REDACTED, credential_values, mask_values  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_label import peer_text  # noqa: E402  (#4626)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -1126,12 +1127,7 @@ def main() -> None:
         action="store_true",
         help=_HELP['dry_run'][_LANG],
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        dest="json_output",
-        help=_HELP['json_flag'][_LANG],
-    )
+    add_json_arg(parser, _HELP['json_flag'][_LANG], dest="json_output")
     parser.add_argument(
         "--ci",
         action="store_true",

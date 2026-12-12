@@ -34,6 +34,7 @@ from _lib_python import (  # noqa: E402
 # #3133: alerts are read by the lib; a Prometheus that does not answer raises
 # QueryError (rc 2) — never "no alerts".
 from _lib_prometheus import QueryError, alertmanager_alerts, prometheus_alerts  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import CallerError  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -564,8 +565,7 @@ def build_parser() -> argparse.ArgumentParser:
                         default=None, help=h["alertmanager"])
     parser.add_argument("--min-score", type=float, default=MIN_CORRELATION_SCORE,
                         help=h["min_score"])
-    parser.add_argument("--json", action="store_true",
-                        help="Output as JSON")
+    add_json_arg(parser, "Output as JSON")
     parser.add_argument("--markdown", action="store_true",
                         help="Output as Markdown")
     parser.add_argument("--ci", action="store_true",

@@ -65,6 +65,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -795,10 +796,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
             parser, "--policy", decode=POLICY_FILE_DOCUMENT, remedy=POLICY_FILE_REMEDY,
             help="獨立策略檔案路徑（頂層 policies: key）",
         )
-        parser.add_argument(
-            "--json", action="store_true", dest="json_output",
-            help="輸出 JSON 格式",
-        )
+        add_json_arg(parser, "輸出 JSON 格式", dest="json_output")
         parser.add_argument(
             "--ci", action="store_true",
             help="CI 模式：有 error 級違規時 exit 1",
@@ -816,10 +814,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
             parser, "--policy", decode=POLICY_FILE_DOCUMENT, remedy=POLICY_FILE_REMEDY,
             help="Path to standalone policy file (top-level policies: key)",
         )
-        parser.add_argument(
-            "--json", action="store_true", dest="json_output",
-            help="Output in JSON format",
-        )
+        add_json_arg(parser, "Output in JSON format", dest="json_output")
         parser.add_argument(
             "--ci", action="store_true",
             help="CI mode: exit 1 if any error-level violations found",

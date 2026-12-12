@@ -48,6 +48,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 import yaml  # noqa: E402
 
 from _lib_python import detect_cli_lang, i18n_text, output_dir_type  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import Report, die_caller_error  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import OutputWriteError, ensure_dir  # noqa: E402
@@ -427,11 +428,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=i18n_text(_HELP["zh"]["dry_run"], _HELP["en"]["dry_run"]),
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help=i18n_text(_HELP["zh"]["json"], _HELP["en"]["json"]),
-    )
+    add_json_arg(parser, i18n_text(_HELP["zh"]["json"], _HELP["en"]["json"]))
     parser.add_argument(
         "--components",
         choices=[*_COMPONENTS, _REFUSED_COMPONENT],

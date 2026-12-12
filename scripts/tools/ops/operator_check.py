@@ -61,6 +61,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 from _lib_python import detect_cli_lang, url_type  # noqa: E402
@@ -613,7 +614,7 @@ def build_parser(lang: str) -> argparse.ArgumentParser:
     parser.add_argument("--alertmanager", default=None, metavar="NAME",
                         help=i18n("h_alertmanager", lang))
     parser.add_argument("--kubeconfig", help=i18n("h_kubeconfig", lang))
-    parser.add_argument("--json", action="store_true", help=i18n("h_json", lang))
+    add_json_arg(parser, i18n("h_json", lang))
     parser.add_argument("--ci", action="store_true", help=i18n("h_ci", lang))
     return parser
 

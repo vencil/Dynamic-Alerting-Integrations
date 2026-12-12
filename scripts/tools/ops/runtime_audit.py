@@ -100,6 +100,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_python import detect_cli_lang, url_type  # noqa: E402
 from _lib_prometheus import QueryError, prometheus_rules, rules_groups  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
@@ -489,7 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--strict-orphan", action="store_true",
         help=i18n("h_strict_orphan", lang),
     )
-    parser.add_argument("--json", action="store_true", help=i18n("h_json", lang))
+    add_json_arg(parser, i18n("h_json", lang))
     parser.add_argument("--ci", action="store_true", help=i18n("h_ci", lang))
     return parser
 

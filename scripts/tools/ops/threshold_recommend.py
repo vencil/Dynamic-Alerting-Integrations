@@ -75,6 +75,7 @@ from _lib_cluster_identity import (  # noqa: E402  (#1200: one statistic per clu
 # #2116: the tenants, their values and who owns each key come from Go
 # (`da-guard effective`); the #1231 spellings from `da-guard key-spellings`.
 from _lib_parse_tree import KeySpellings  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_tenant_values import (  # noqa: E402
     KeySchedule,
     KeySource,
@@ -2088,12 +2089,7 @@ def main() -> "Report | None":
         action="store_true",
         help=_HELP['dry_run'][_LANG],
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        dest="json_output",
-        help=_HELP['json_flag'][_LANG],
-    )
+    add_json_arg(parser, _HELP['json_flag'][_LANG], dest="json_output")
     parser.add_argument(
         "--markdown",
         action="store_true",

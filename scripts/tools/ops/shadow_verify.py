@@ -41,6 +41,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_python import probe_health, add_prometheus_arg, prometheus_url, url_type  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-035: the mapping's tenant)
 from _lib_consumer_read import ConsumerReadError, alertmanager_config  # noqa: E402  (da-read)
 # #3133: every answer is checked by the lib; a query not answered is a failed
@@ -458,8 +459,7 @@ def build_parser():
                         help=f"Alertmanager API URL (default: {_DEFAULT_ALERTMANAGER}; "
                              "a URL given here that does not answer is exit 2, "
                              "the default not answering is a skip)")
-    parser.add_argument("--json", action="store_true",
-                        help="Output as JSON (for CI integration)")
+    add_json_arg(parser)
     return parser
 
 

@@ -134,6 +134,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
@@ -759,7 +760,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
     parser.add_argument("--policy-package", default="dynamic_alerting.policy",
                         help=h["policy_package"])
     parser.add_argument("--policy-path", help=h["policy_path"])
-    parser.add_argument("--json", action="store_true", dest="json_output", help=h["json"])
+    add_json_arg(parser, h["json"], dest="json_output")
     parser.add_argument("--ci", action="store_true", help=h["ci"])
     parser.add_argument("--dry-run", action="store_true", help=h["dry_run"])
     parser.add_argument("--at", default=None, metavar="RFC3339", help=h["at"])

@@ -42,6 +42,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import YamlFileError  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_input  # noqa: E402  (#3445: declared inputs are read by the lib)
 import _threshold_alerts  # noqa: E402  (#4519: which platform alerts read a metric)
 import _registry_lib  # noqa: E402  (#4270: a metric's pack, from the registry's metric_prefixes)
@@ -379,10 +380,7 @@ def main():
                                        "(--json prints this JSON document)"),
         help="Write JSON report to file",
     )
-    parser.add_argument(
-        "--json", action="store_true",
-        help="Output JSON only",
-    )
+    add_json_arg(parser, "Output JSON only")
     parser.add_argument(
         "--at", default=None, metavar="RFC3339",
         help="--config-dir: the instant an `expires:` is judged at (default: now); "

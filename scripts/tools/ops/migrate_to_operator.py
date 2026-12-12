@@ -49,6 +49,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 import yaml  # noqa: E402
 
 from _lib_python import detect_cli_lang, i18n_text, output_dir_type  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_io import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_exitcodes import (  # noqa: E402
@@ -1202,11 +1203,7 @@ def main():
             _HELP["en"]["checklist_only"],
         ),
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help=i18n_text(_HELP["zh"]["json"], _HELP["en"]["json"]),
-    )
+    add_json_arg(parser, i18n_text(_HELP["zh"]["json"], _HELP["en"]["json"]))
 
     args = parser.parse_args()
     refuse_routing_flags(args, parser)

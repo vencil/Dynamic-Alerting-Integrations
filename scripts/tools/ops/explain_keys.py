@@ -67,6 +67,7 @@ for _p in (_TOOLS, _HERE):
         sys.path.insert(0, _p)
 
 import _lib_key_verdict as kv  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_tenant_values as tv  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, CallerError, Report)
@@ -299,7 +300,7 @@ def build_parser() -> argparse.ArgumentParser:
     # #3797: a declared document (dest `assert`: read with getattr), read once.
     _lib_input.add_input(p, "--assert", decode=ASSERT_DOCUMENT, metavar="FILE",
                          help=h["assert"])
-    p.add_argument("--json", action="store_true", help=h["json"])
+    add_json_arg(p, h["json"])
     p.add_argument("--da-guard-binary", default=None, help=h["binary"])
     p.add_argument("--timeout", type=positive_seconds, default=DEFAULT_TIMEOUT, help=h["timeout"])
     return p
