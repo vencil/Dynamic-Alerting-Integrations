@@ -16,9 +16,11 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -331,6 +333,29 @@ func TestRun_HelpPrintsUsage(t *testing.T) {
 		if !strings.Contains(stdout+stderr, "Usage: "+programName) ||
 			!strings.Contains(stdout+stderr, "-config-dir") {
 			t.Errorf("%s: usage not printed. stdout=%q stderr=%q", arg, stdout, stderr)
+		}
+	}
+}
+
+// The root usage names every subcommand the dispatch table runs, with its
+// synopsis line, so `--help` is a complete list of what da-guard can do.
+func TestRun_HelpNamesEverySubcommand(t *testing.T) {
+	t.Parallel()
+	_, stdout, stderr := runOnce(t, "--help")
+	lines := strings.Split(stdout+stderr, "\n")
+	names := append([]string{selfCheckCmd}, slices.Sorted(maps.Keys(subcommands))...)
+	for _, name := range names {
+		synopsis := programName + " " + name
+		found := false
+		for _, l := range lines {
+			l = strings.TrimPrefix(strings.TrimSpace(l), "Usage: ")
+			if l == synopsis || strings.HasPrefix(l, synopsis+" ") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("root usage has no synopsis line for subcommand %q", name)
 		}
 	}
 }
