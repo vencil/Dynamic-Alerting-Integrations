@@ -14,7 +14,7 @@ package main
 //     exporter reads a key in some part of the day, why not, the registry's
 //     other readers of a `_` key, what a `disable` does;
 //   - effective (config.EffectiveTreeFromScan — runEffective's
-//     EffectiveTreeWith over the served reading's own walk, #4535 —
+//     EffectiveTree over the served reading's own walk, #4535 —
 //     AsWritten): the layer and file each key of a tenant's effective config
 //     comes from;
 //   - the Policy-as-Code rules of the root carrier (TreeScan.RootCarrier):

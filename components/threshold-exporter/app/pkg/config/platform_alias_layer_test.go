@@ -8,7 +8,7 @@ package config
 //   - the walker (ResolveEffective → /effective, da-guard, merged_hash;
 //     overlayTenant), whose platform_overlay attribution names the
 //     CANONICAL spelling (owner ruling E9, the key /metrics serves),
-//   - the tenant-api merge core (MergeTenantWithRootDefaults; supplyFor).
+//   - the tenant-api merge core (RootPlatform.Merge; supplyFor).
 //
 // Measured before the fix on the first row: /metrics and the tenant-api core
 // served the platform's 70 over the tenant's own `mysql_cpu: 90`, and the
@@ -118,7 +118,7 @@ func TestPlatformTenantsLayerStacksAcrossAliasSpellings(t *testing.T) {
 				t.Errorf("/metrics serves %v, want %v", metrics, tc.rows)
 			}
 
-			m := MergeTenantWithRootDefaults(dir, "tx", []byte(tc.files["tx.yaml"]), fixedNow)
+			m := mergeTenantBytes(dir, []byte(tc.files["tx.yaml"]), fixedNow)
 			if api := mysqlRows(resolvedRows(&m, "tx")); !sameRowSet(api, tc.rows) {
 				t.Errorf("tenant-api merge core serves %v, want %v", api, tc.rows)
 			}

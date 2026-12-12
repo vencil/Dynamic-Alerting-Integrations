@@ -22,7 +22,7 @@ const versionLabelPattern = `^[a-z0-9][a-z0-9._-]*$`
 
 var versionLabelRe = regexp.MustCompile(versionLabelPattern)
 
-// ResolveStats carries side-channel observability data for ResolveAtWithStats
+// ResolveStats carries side-channel observability data for Resolve
 // (issue #652). The runtime per-tenant cardinality cap at resolve.go silently
 // truncates the result slice when a tenant exceeds max_metrics_per_tenant;
 // PerTenantOverLimit surfaces the truncation magnitude (count - limit) so
@@ -60,7 +60,36 @@ type ResolveStats struct {
 	PerTenantRowCount map[string]int
 }
 
-// ResolveAt applies three-state logic at now. There is no wall-clock variant
+// ResolveOptions selects what Resolve returns besides the rows and stats,
+// and where its findings go. The zero value is the /metrics resolve.
+type ResolveOptions struct {
+	// Keys pairs every returned row with the tenant-config key it serves
+	// (Resolution.Keyed). `da-guard served-values` (#2115) and tenant-api's
+	// exporter rows read it, to report what /metrics serves per tenant key;
+	// the collector does not ask for it and pays nothing for it.
+	Keys bool
+	// Silent discards the resolver's ERROR/WARN lines instead of writing
+	// them to the process log (#2397): for a reader that resolves only to
+	// judge or display (a repeated reading of the same tree, a GET).
+	Silent bool
+}
+
+// Resolution is Resolve's answer.
+type Resolution struct {
+	// Rows are the thresholds to expose as Prometheus metrics.
+	Rows []ResolvedThreshold
+	// Keyed is Rows, in the same order, each paired with the key it serves
+	// — with ResolveOptions.Keys only; nil otherwise.
+	Keyed []KeyedThreshold
+	// Stats are the per-tenant cardinality observations (#652). The
+	// collector drives `da_tenant_metrics_over_limit{tenant}` from them
+	// (state-coded gauge, one ConstMetric per entry each scrape); compliant
+	// tenants appear with value 0 so a tenant that just dropped back below
+	// the limit reads 0 instead of vanishing from the family.
+	Stats ResolveStats
+}
+
+// Resolve applies three-state logic at now. There is no wall-clock variant
 // (#3368): the caller's edge reads its clock once and passes it, so a test
 // pins the instant and a scrape resolves every family at one instant.
 //
@@ -80,28 +109,38 @@ type ResolveStats struct {
 // The base metric retains severity=warning; the _critical variant gets severity=critical.
 // PromQL can then use `unless` to suppress warning when critical fires.
 //
-// Returns the list of thresholds to expose as Prometheus metrics.
-//
-// Equivalent to ResolveAtWithStats(now) with the stats return value
-// discarded. Production callers that need the per-tenant cardinality view
-// (the threshold-exporter Prometheus collector) should call the stats
-// variant directly; tests / debug handlers that do not care about
-// observability stats can keep using this signature.
-func (c *ThresholdConfig) ResolveAt(now time.Time) []ResolvedThreshold {
-	result, _ := c.ResolveAtWithStats(now)
-	return result
+// err is non-nil only with opts.Keys, when the resolver failed to name the
+// key of a row it returned — never guessed at; the Resolution then holds
+// the Stats alone. With opts.Keys the rows are the same rows, after the
+// same cardinality cut, as without it (the order across tenants is map
+// order in both).
+func (c *ThresholdConfig) Resolve(now time.Time, opts ResolveOptions) (Resolution, error) {
+	logf := log.Printf
+	if opts.Silent {
+		logf = nil
+	}
+	return c.resolveWith(now, opts.Keys, logf)
 }
 
-// ResolveAtWithStats is identical to ResolveAt but additionally returns
-// per-tenant cardinality observations (#652). See ResolveStats for shape.
-//
-// The threshold-exporter collector uses the stats return value to drive
-// `da_tenant_metrics_over_limit{tenant}` (state-coded gauge, one
-// ConstMetric per entry each scrape); compliant tenants appear with value
-// 0 so a tenant that just dropped back below the limit reads 0 instead of
-// vanishing from the family.
-func (c *ThresholdConfig) ResolveAtWithStats(now time.Time) ([]ResolvedThreshold, ResolveStats) {
-	return c.resolveAtWithStats(now, nil, log.Printf, nil)
+// ResolveAt is Resolve(now, ResolveOptions{}).Rows: the rows, with the
+// resolver's ERROR/WARN lines written to the process log.
+func (c *ThresholdConfig) ResolveAt(now time.Time) []ResolvedThreshold {
+	res, _ := c.Resolve(now, ResolveOptions{})
+	return res.Rows
+}
+
+// resolveWith is Resolve with the log sink given: logf nil is silent.
+func (c *ThresholdConfig) resolveWith(now time.Time, keys bool, logf func(format string, args ...any)) (Resolution, error) {
+	if !keys {
+		rows, stats := c.resolveAtWithStats(now, nil, logf, nil)
+		return Resolution{Rows: rows, Stats: stats}, nil
+	}
+	var keyed []KeyedThreshold
+	rows, stats := c.resolveAtWithStats(now, &keyed, logf, nil)
+	if err := checkKeyed(rows, keyed); err != nil {
+		return Resolution{Stats: stats}, err
+	}
+	return Resolution{Rows: rows, Keyed: keyed, Stats: stats}, nil
 }
 
 // rowSink is told, for a threshold row a resolve phase produces, the
@@ -114,15 +153,16 @@ type rowSink func(key, metricKey string, legacyTwin bool, row ResolvedThreshold)
 // customAlertsKey is the reserved key every custom-alert row serves.
 const customAlertsKey = "_custom_alerts"
 
-// resolveAtWithStats is ResolveAtWithStats, and with a non-nil keyed it also
+// resolveAtWithStats is the resolve behind Resolve: with a non-nil keyed it also
 // appends to *keyed every returned row paired with the key it serves, in the
 // returned order, after the cardinality cut (a truncated row is not there).
-// With keyed nil it is ResolveAtWithStats exactly.
+// With keyed nil it returns the rows and stats alone.
 //
-// logf is the resolver's ERROR/WARN sink (#2397): the public entry points pass
-// log.Printf, so /metrics writes exactly what it always wrote; nil = silent,
-// which is what the tenant-api merge core's TenantMerge.ResolveAt passes — a
-// GET must not write the resolver's lines to the process log per request.
+// logf is the resolver's ERROR/WARN sink (#2397): Resolve passes log.Printf
+// unless ResolveOptions.Silent, so /metrics writes exactly what it always
+// wrote; nil = silent, which is what the tenant-api merge core's
+// TenantMerge.Resolve passes — a GET must not write the resolver's lines to
+// the process log per request.
 // A parameter, not a switch on the config or a package global: a scrape and
 // a concurrent GET resolve at the same time and must not see each other's
 // choice.
@@ -326,41 +366,11 @@ type KeyedThreshold struct {
 	ResolvedThreshold
 }
 
-// ResolveAtWithKeys is ResolveAtWithStats with every returned row paired with
-// the tenant-config key it serves. It exists for `da-guard served-values`
-// (#2115), which reports what /metrics serves per tenant key; the collector
-// does not use it and pays nothing for it.
-//
-// The rows are ResolveAtWithStats' rows (same rows, same cardinality cut; the
-// order across tenants is map order in both). err is non-nil only when the
-// resolver failed to name the key of a row it returned — never guessed at.
-func (c *ThresholdConfig) ResolveAtWithKeys(now time.Time) ([]KeyedThreshold, ResolveStats, error) {
-	var keyed []KeyedThreshold
-	rows, stats := c.resolveAtWithStats(now, &keyed, log.Printf, nil)
-	if err := checkKeyed(rows, keyed); err != nil {
-		return nil, stats, err
-	}
-	return keyed, stats, nil
-}
-
-// ResolveAtWithKeysSilent is ResolveAtWithKeys with the resolver's ERROR /
-// WARN lines discarded (logf nil). `da-guard served-values` reads the day's
-// other schedule segments with it (#2115 (c)): those readings repeat the one
-// at `--at`, which already wrote every line once.
-func (c *ThresholdConfig) ResolveAtWithKeysSilent(now time.Time) ([]KeyedThreshold, ResolveStats, error) {
-	var keyed []KeyedThreshold
-	rows, stats := c.resolveAtWithStats(now, &keyed, nil, nil)
-	if err := checkKeyed(rows, keyed); err != nil {
-		return nil, stats, err
-	}
-	return keyed, stats, nil
-}
-
-// checkKeyed is ResolveAtWithKeys' guard, and it checks the COUNT only: one
+// checkKeyed is the Keys resolve's guard, and it checks the COUNT only: one
 // pair per returned row. The rows themselves are the pairs' rows by
 // construction (segmentPairs rewrites the segment from them), so comparing
 // them row by row here could never fail; that the keyed rows are the public
-// resolve's rows is TestResolveAtWithKeys_SameRowsAndStatsAsPublicResolve's
+// resolve's rows is TestResolveKeys_SameRowsAndStatsAsPublicResolve's
 // job.
 func checkKeyed(rows []ResolvedThreshold, keyed []KeyedThreshold) error {
 	if len(keyed) != len(rows) {
@@ -595,7 +605,7 @@ func BaseRowsSkipKey(metricKey string) bool { return baseRowsSkipKey(metricKey) 
 // resolveBaseRows resolves a tenant's base thresholds from the given defaults
 // view using the three-state contract (custom value / omitted→default /
 // disable) plus the inline "value:severity" suffix. Extracted verbatim from
-// the ResolveAtWithStats per-tenant loop (Phase 2A) — see that method for the
+// the Resolve per-tenant loop (Phase 2A) — see that method for the
 // full contract.
 //
 // ⚠️ "omitted→default" is a property of THIS function's input, not of the
@@ -895,7 +905,7 @@ func CriticalRowKey(key string) bool {
 // a profile, a root platform `tenants:` entry) replaces and its `disable`
 // switches off. A tenant value the reader refuses falls back to the root's,
 // as resolveBaseRows falls back to the root default. Extracted from the
-// ResolveAtWithStats per-tenant loop (multi-tier severity scan).
+// Resolve per-tenant loop (multi-tier severity scan).
 //
 // #1231: both maps arrive pre-canonicalized, so an old-spelled
 // `mysql_cpu_critical` is already `mysql_threads_running_critical` here and
@@ -1013,7 +1023,7 @@ func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string
 // does not inherit its base's scalar default (its base must be named, see
 // below); a complete root `defaults:` dimensional key is the tenant's default
 // for that series (#2031, below). Values use the "value:severity" suffix.
-// Extracted verbatim from the ResolveAtWithStats per-tenant loop
+// Extracted verbatim from the Resolve per-tenant loop
 // (Phase 2B / Phase 11 B1).
 //
 // #1231: the overrides map arrives pre-canonicalized (an old-spelled
@@ -1156,7 +1166,7 @@ func (c *ThresholdConfig) appendDimensionalRow(rows []ResolvedThreshold, tenant,
 
 // truncationSortKey produces a deterministic ordering key for one tenant's
 // resolved thresholds, used to make the per-tenant cardinality-cap truncation
-// in ResolveAtWithStats stable across scrapes (ADR-024 §Consequences).
+// in Resolve stable across scrapes (ADR-024 §Consequences).
 //
 // Two-tier contract:
 //   - Tier "0" (sorts first → protected, kept under the cap): thresholds with
@@ -1515,7 +1525,7 @@ func (c *ThresholdConfig) ResolveThresholdExpiriesAtLogf(now time.Time, logf fun
 		return result
 	}
 	// #1231: membership goes through the same canonical view as
-	// ResolveAtWithStats — an old-spelled override whose default has already
+	// Resolve — an old-spelled override whose default has already
 	// been renamed still HAS its expiry honored by resolveBaseRows, so the
 	// da_config_event for it must keep emitting too (skipping here would be a
 	// silent gap: value reverts, cleanup alert never fires).
@@ -2192,7 +2202,7 @@ func (c *ThresholdConfig) applyProfiles(logf func(format string, args ...any)) {
 	if len(c.Profiles) == 0 {
 		return
 	}
-	// Hoisted for the same reason ResolveAtWithStats hoists it: the declared
+	// Hoisted for the same reason Resolve hoists it: the declared
 	// surface is per-config, not per-tenant.
 	canonDeclared := canonicalizeOptionalOverrides(c.OptionalOverrides)
 	// One line per (profile, key), not per tenant: the mistake belongs to

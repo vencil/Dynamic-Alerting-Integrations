@@ -350,7 +350,7 @@ func (r *cutReading) fingerprint(tenant string) string {
 // readCut reads cfg (one part of the day) through keyedRowsWith, silently.
 // A Gather failure is a reading (failed), not an error.
 func readCut(cfg *config.ThresholdConfig, at time.Time, name keyNamer, quiet bool) (*cutReading, error) {
-	served, _, series, reserved, err := keyedRowsWith(cfg, at, (*config.ThresholdConfig).ResolveAtWithKeysSilent, name, quiet)
+	served, _, series, reserved, err := keyedRowsWith(cfg, at, true, name, quiet)
 	var ng *notGatherableError
 	if errors.As(err, &ng) {
 		return &cutReading{failed: true}, nil

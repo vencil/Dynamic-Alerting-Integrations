@@ -254,7 +254,7 @@ func TestServedSchedules_AgreeWithServedValuesEveryMinute(t *testing.T) {
 	}
 	for m := 0; m < config.MinutesPerDay; m++ {
 		now := day.Add(time.Duration(m) * time.Minute)
-		served, _, _, _, err := keyedRowsWith(cfg, now, (*config.ThresholdConfig).ResolveAtWithKeys, func(_, k string) string { return k }, false)
+		served, _, _, _, err := keyedRowsWith(cfg, now, false, func(_, k string) string { return k }, false)
 		if err != nil {
 			t.Fatalf("%s: %v", hhmm(m), err)
 		}

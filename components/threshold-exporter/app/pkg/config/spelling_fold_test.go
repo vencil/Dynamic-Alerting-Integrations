@@ -128,8 +128,8 @@ func TestSpellingFold_AnExpiredCanonicalLineGivesWayToTheOtherSpelling(t *testin
 		t.Errorf("after expires: %q, want the other spelling's 7", got)
 	}
 	// The tenant-api merge reads the wall clock — past the June expires:.
-	m := MergeTenantWithRootDefaults(writeUndeliverableTree(t, files), "tx", []byte(files["t.yaml"]), fixedNow)
-	if got := threadsRows(&m.ThresholdConfig); got != "mysql_threads_running warning 7" {
+	m := mergeTenantBytes(writeUndeliverableTree(t, files), []byte(files["t.yaml"]), fixedNow)
+	if got := threadsRows(&m.display); got != "mysql_threads_running warning 7" {
 		t.Errorf("tenant-api after expires: %q, want /metrics' 7", got)
 	}
 }
@@ -143,7 +143,7 @@ func TestSpellingFold_WhatWasWrittenIsStillTold(t *testing.T) {
 		"t.yaml": "tenants:\n  tx:\n    " + retiredSpelling + ": \"7\"\n" +
 			"  ty:\n    mysql_threads_running: \"abc\"\n    " + retiredSpelling + ": \"7\"\n",
 	})
-	if _, st := cfg.ResolveAtWithStats(fixedNow); st.PerTenantDeprecatedKeys["tx"] != 1 || st.PerTenantDeprecatedKeys["ty"] != 1 {
+	if _, st := rowsAndStats(cfg.Resolve(fixedNow, ResolveOptions{})); st.PerTenantDeprecatedKeys["tx"] != 1 || st.PerTenantDeprecatedKeys["ty"] != 1 {
 		got := st.PerTenantDeprecatedKeys
 		t.Errorf("deprecated keys %v, want 1 for tx and ty", got)
 	}
@@ -194,7 +194,7 @@ func TestSpellingFold_MergedHashIsOneOnEveryPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	merge, err := ComputeMergedHash([]byte(tenant), "tx", [][]byte{[]byte(root)})
+	merge, err := effectiveMergedHash([]byte(tenant), "tx", [][]byte{[]byte(root)}, TenantLayers{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestSpellingFold_AFoldedRetiredLineIsStillCounted(t *testing.T) {
 		"_defaults.yaml": "defaults:\n  mysql_threads_running: 30\n",
 		"t.yaml":         "tenants:\n  tx:\n    " + retiredSpelling + ": \"7\"\n    mysql_threads_running: \"9\"\n",
 	})
-	if _, st := cfg.ResolveAtWithStats(fixedNow); st.PerTenantDeprecatedKeys["tx"] != 1 {
+	if _, st := rowsAndStats(cfg.Resolve(fixedNow, ResolveOptions{})); st.PerTenantDeprecatedKeys["tx"] != 1 {
 		t.Errorf("deprecated keys %v, want tx 1", st.PerTenantDeprecatedKeys)
 	}
 }

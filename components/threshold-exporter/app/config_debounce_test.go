@@ -685,12 +685,12 @@ func TestEmitParseFailureSignal(t *testing.T) {
 	}
 }
 
-// mergeErrFor is the error the reload's merge (config.ComputeMergedHashDoc)
+// mergeErrFor is the error the reload's merge (config.ComputeMergedHash)
 // returns for one tenant file and a one-file defaults chain: the typed error
 // emitParseFailureSignal classifies, not a string that reads like it.
 func mergeErrFor(t *testing.T, tenant, defaults string) error {
 	t.Helper()
-	_, err := config.ComputeMergedHashDoc(config.ParseTenantDoc([]byte(tenant)), "tenant-x", [][]byte{[]byte(defaults)}, config.TenantLayers{})
+	_, err := config.ComputeMergedHash(config.ParseTenantDoc([]byte(tenant)), "tenant-x", []config.ChainDefaults{config.ParseChainDefaults([]byte(defaults))}, config.TenantLayers{})
 	if err == nil {
 		t.Fatal("merge of the broken input succeeded")
 	}

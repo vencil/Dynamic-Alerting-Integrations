@@ -7,7 +7,7 @@ package main
 //
 // ⛔ NO SEMANTICS OF ITS OWN. Every value comes out of the exporter's own
 // functions over the exporter's own load: config.LoadDirAt (the tree the
-// collector serves), ThresholdConfig.ResolveAtWithKeys (the user_threshold
+// collector serves), ThresholdConfig.Resolve with Keys (the user_threshold
 // rows, each paired by the resolver itself with the tenant-config key it
 // serves), the exporter's own /metrics registry gathered privately (which of
 // those rows /metrics really carries, and whether it serves at all —
@@ -1221,11 +1221,11 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 	written map[string]map[string]string, refusedTexts map[string]string, quiet bool,
 ) (map[string]servedTenantValues, error) {
 	name := func(tenant, key string) string { return config.WrittenKey(written[tenant], key) }
-	resolve, routingLogf := (*config.ThresholdConfig).ResolveAtWithKeys, log.Printf
+	routingLogf := log.Printf
 	if quiet {
-		resolve, routingLogf = (*config.ThresholdConfig).ResolveAtWithKeysSilent, nil
+		routingLogf = nil
 	}
-	ownedBy, droppedBy, seriesBy, res, err := keyedRowsWith(cfg, at, resolve, name, quiet)
+	ownedBy, droppedBy, seriesBy, res, err := keyedRowsWith(cfg, at, quiet, name, quiet)
 	if err != nil {
 		return nil, err
 	}
@@ -1784,7 +1784,7 @@ func gatherVerdict(cfg *config.ThresholdConfig, at time.Time, name keyNamer) str
 		return ""
 	}
 	for _, m := range cfg.ScheduleCuts() {
-		_, _, _, _, err := keyedRowsWith(cfg.AtMinuteOfDay(m), at, (*config.ThresholdConfig).ResolveAtWithKeysSilent, name, false)
+		_, _, _, _, err := keyedRowsWith(cfg.AtMinuteOfDay(m), at, true, name, false)
 		var ng *notGatherableError
 		if errors.As(err, &ng) {
 			return ng.verdict()
@@ -1801,7 +1801,7 @@ func gatherVerdict(cfg *config.ThresholdConfig, at time.Time, name keyNamer) str
 // ⛔ /metrics decides, not this file. A Gather error in any family means the
 // exporter's scrape fails as a whole (HTTP 500) and nothing is served, so it
 // is an error here too, with client_golang's text. The user_threshold rows
-// are resolved with resolve (ResolveAtWithKeys, or its silent twin: the
+// are resolved by config.Resolve with Keys (Silent when silent: the
 // collector's Resolve hook), so each row the collector reports on carries its
 // key. quiet discards the collector's reserved-key WARN lines
 // (scrape.Hooks.Quiet).
@@ -1818,8 +1818,7 @@ func gatherVerdict(cfg *config.ThresholdConfig, at time.Time, name keyNamer) str
 // That failure is a *notGatherableError: the main gate's
 // metrics_not_gatherable reads this same verdict (gatherVerdict, #2031).
 func keyedRowsWith(cfg *config.ThresholdConfig, at time.Time,
-	resolve func(*config.ThresholdConfig, time.Time) ([]config.KeyedThreshold, config.ResolveStats, error),
-	name keyNamer, quiet bool,
+	silent bool, name keyNamer, quiet bool,
 ) (
 	served map[string]map[string][]config.ResolvedThreshold, dropped map[string]map[string][]string,
 	series map[string]map[string][]metricsSeries, reserved scrape.Reserved, err error,
@@ -1832,14 +1831,15 @@ func keyedRowsWith(cfg *config.ThresholdConfig, at time.Time,
 	collector := scrape.NewCollectorWithHooks(staticSource{cfg, at}, scrape.Hooks{
 		Quiet: quiet,
 		Resolve: func(c *config.ThresholdConfig, now time.Time) ([]config.ResolvedThreshold, config.ResolveStats) {
-			var stats config.ResolveStats
-			keyed, stats, keyErr = resolve(c, now)
+			var res config.Resolution
+			res, keyErr = c.Resolve(now, config.ResolveOptions{Keys: true, Silent: silent})
+			keyed = res.Keyed
 			rows := make([]config.ResolvedThreshold, len(keyed))
 			for i, k := range keyed {
 				rows[i] = k.ResolvedThreshold
 			}
 			results = make([]emitResult, len(rows))
-			return rows, stats
+			return rows, res.Stats
 		},
 		Report: func(i int, m prometheus.Metric, err error) {
 			results[i] = emitResult{reported: true, metric: m, err: err}

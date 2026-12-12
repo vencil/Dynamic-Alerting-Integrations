@@ -94,7 +94,7 @@ func TestProfileRefIsReadAsTextLikeTheFlatPlane(t *testing.T) {
 			if got := ec.EffectiveConfig["_profile"]; got != tc.wantName {
 				t.Errorf("ResolveEffective _profile = %#v, want %#v (the text /metrics elects)", got, tc.wantName)
 			}
-			scoped, err := ScopeEffective(dir, dir, fixedNow)
+			scoped, err := ScopeEffective(dir, dir, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatalf("ScopeEffective: %v", err)
 			}

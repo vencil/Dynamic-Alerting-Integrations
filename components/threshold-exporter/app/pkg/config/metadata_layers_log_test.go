@@ -51,7 +51,7 @@ func TestMetadataResolverWritesNoLog(t *testing.T) {
 
 	// Control: the tree's carrier does fail to parse — the merge core
 	// reports it as a notice.
-	m := MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx: {}\n"), fixedNow)
+	m := mergeTenantBytes(dir, []byte("tenants:\n  tx: {}\n"), fixedNow)
 	if n := m.ValidateTenantKeys().Notices; !strings.Contains(strings.Join(n, "\n"), "failed to parse") {
 		t.Errorf("control: merge core notices %q, want the carrier parse failure", n)
 	}

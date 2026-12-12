@@ -325,7 +325,7 @@ func runEffective(args []string, stdout, errOut io.Writer) int {
 	}
 	// The run's one instant (#3368): not_served reads `expires:` at it.
 	now := time.Now().UTC()
-	tree, err := config.EffectiveTreeWith(configDir, log.New(errOut, "", 0), opts, now)
+	tree, err := config.EffectiveTree(configDir, log.New(errOut, "", 0), opts, now)
 	if tree != nil && tree.RootListErr != nil {
 		// The reason; the root itself is named in unreadable (exit 3, #2627).
 		fmt.Fprintf(errOut, "%s %s: %v\n", programName, effectiveCmd, tree.RootListErr)

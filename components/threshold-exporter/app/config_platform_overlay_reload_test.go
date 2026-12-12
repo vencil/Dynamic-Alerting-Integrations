@@ -108,7 +108,7 @@ func TestCommittedMergedHash_AgreesWithResolveEffective(t *testing.T) {
 		}
 		// The committed hash is the hash of /effective's own merge inputs
 		// under the committed layers.
-		h, err := config.ComputeMergedHash(readAll(t, got.SourceFile)[0], tid, readAll(t, got.DefaultsChain...), cachedLayers(m, tid))
+		h, err := config.ComputeMergedHash(config.ParseTenantDoc(readAll(t, got.SourceFile)[0]), tid, parsedChain(readAll(t, got.DefaultsChain...)), cachedLayers(m, tid))
 		if err != nil || h != got.MergedHash {
 			t.Errorf("%s: committed merged_hash(%s) %s is not the merge of its committed chain (%s, %v)", where, tid, got.MergedHash, h, err)
 		}

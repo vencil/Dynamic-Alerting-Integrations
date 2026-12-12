@@ -232,7 +232,7 @@ func TestBuiltinLayer_ARootWritingEveryBuiltinValueKeepsItsMergedHash(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := config.ComputeMergedHash([]byte(tenant), "t1", [][]byte{root}, config.TenantLayers{WithholdBuiltin: true})
+	before, err := config.ComputeMergedHash(config.ParseTenantDoc([]byte(tenant)), "t1", parsedChain([][]byte{root}), config.TenantLayers{WithholdBuiltin: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestBuiltinLayer_ARootWritingEveryBuiltinValueKeepsItsMergedHash(t *testing
 	partial := "defaults:\n  redis_connected_clients: 1000\n"
 	pdir := builtinTree(t, map[string]string{"_defaults.yaml": partial, "t1.yaml": tenant})
 	pet := builtinEffectiveOf(t, pdir, "t1")
-	pbefore, err := config.ComputeMergedHash([]byte(tenant), "t1", [][]byte{[]byte(partial)}, config.TenantLayers{WithholdBuiltin: true})
+	pbefore, err := config.ComputeMergedHash(config.ParseTenantDoc([]byte(tenant)), "t1", parsedChain([][]byte{[]byte(partial)}), config.TenantLayers{WithholdBuiltin: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,4 +327,13 @@ func TestBuiltinLayer_TheKeyVerdictJudgesATreeWithNoRootFile(t *testing.T) {
 	if got["redis_connected_clients"] != "read" {
 		t.Errorf("redis_connected_clients: verdict %q, want read (the built-in layer values it off)", got["redis_connected_clients"])
 	}
+}
+
+// parsedChain is chain's defaults files parsed for config.ComputeMergedHash.
+func parsedChain(chain [][]byte) []config.ChainDefaults {
+	out := make([]config.ChainDefaults, len(chain))
+	for i, b := range chain {
+		out[i] = config.ParseChainDefaults(b)
+	}
+	return out
 }

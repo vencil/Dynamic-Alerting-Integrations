@@ -272,7 +272,7 @@ func TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders(t *test
 			if _, err := config.ResolveEffective(dir, "t-x", fixedNow); !errors.Is(err, config.ErrTenantNotFound) {
 				t.Errorf("ResolveEffective(t-x) err = %v, want ErrTenantNotFound", err)
 			}
-			scoped, err := config.ScopeEffective(dir, dir, fixedNow)
+			scoped, err := config.ScopeEffective(dir, dir, config.ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatalf("ScopeEffective: %v", err)
 			}

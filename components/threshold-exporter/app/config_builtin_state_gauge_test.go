@@ -100,7 +100,7 @@ func TestBuiltinStateGauge_HierarchicalTree(t *testing.T) {
 
 	// The same answer `da-guard effective` gives for the tree (one
 	// derivation, config.BuiltinStatesOf).
-	tree, err := config.ScopeEffective(dir, dir, time.Now())
+	tree, err := config.ScopeEffective(dir, dir, config.ScanOptions{}, time.Now())
 	if err != nil {
 		t.Fatalf("ScopeEffective: %v", err)
 	}

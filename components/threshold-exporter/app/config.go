@@ -1446,8 +1446,8 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan, next *hierarchyState) err
 // 2 + (tenants below it) times and parsed 1 + (tenants below it) times —
 // the root file 1002 reads / 1001 parses — and recomputeMergedHashWith was ~68%
 // of fullDirLoad's CPU. The merged_hash is the same function of the same
-// bytes (config.ComputeMergedHashFromChainDoc shares its two halves with
-// ComputeMergedHashDoc), pinned by TestColdLoadMergedHashesMatchRecompute.
+// bytes (the cold load and the reload both hash with config.ComputeMergedHash),
+// pinned by TestColdLoadMergedHashesMatchRecompute.
 // ⚠️ What remains: each tenant file is still YAML-decoded twice — once by
 // the walker into a typed ThresholdConfig (#1957; TreeScan.Partials) and
 // once here into the untyped document the hash is taken over. Hashing the
@@ -1631,7 +1631,7 @@ func (m *ConfigManager) coldMergedHash(tenantID, tenantFile string, defaultsChai
 		}
 		chain = append(chain, e.parsed)
 	}
-	h, mergeErr := config.ComputeMergedHashFromChainDoc(doc, tenantID, chain, layers)
+	h, mergeErr := config.ComputeMergedHash(doc, tenantID, chain, layers)
 	if mergeErr != nil {
 		emitParseFailureSignal(m.getMetrics(), m.getLogger(), tenantID, tenantFile, defaultsChain, mergeErr)
 	}

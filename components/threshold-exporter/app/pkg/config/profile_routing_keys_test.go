@@ -130,7 +130,7 @@ func TestProfileRoutingKeys_EveryProfileSourceTheExporterReads(t *testing.T) {
 				files[k] = v
 			}
 			dir := writeSimProfileTree(t, files)
-			scoped, err := EffectiveTree(dir, fixedNow)
+			scoped, err := EffectiveTree(dir, nil, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}

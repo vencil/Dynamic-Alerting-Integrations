@@ -5,7 +5,7 @@ package main
 //
 // The oracle is production /metrics itself: the exporter's collector
 // (scrape.NewCollectorWithHooks with no hook, its source's clock at `at`, so it resolves with
-// ResolveAtWithStats and builds with thresholdmetric.Emit, unreported),
+// Resolve and builds with thresholdmetric.Emit, unreported),
 // registered by scrape.Register and gathered. TestServedSeries_AreTheGather
 // holds served-values' identities to that Gather in both directions;
 // TestServedSeries_Shapes pins the identity of each key shape.
