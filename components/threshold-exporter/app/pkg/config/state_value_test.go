@@ -60,7 +60,7 @@ func TestStateValueOf_Rules(t *testing.T) {
 		// written as — not read, not on.
 		{"a scalar that reads like the mapping", "maintenance", "\"target: enable\"", stateValueProblem, false, 0, `it is neither`},
 		{"a scalar that reads like a list", "maintenance", "\"[enable]\"", stateValueProblem, false, 0, `it is neither`},
-		// A sequence is its text read as a scalar (as before #3638): not a
+		// A sequence is its text read as a scalar: not a
 		// mapping, not a structured problem.
 		{"a sequence", "maintenance", "[enable]", stateValueProblem, false, 0, `it is neither`},
 		{"target disable", "maintenance", "target: disable\n", stateValueOff, false, 0, ""},
@@ -215,7 +215,7 @@ func TestDisabledWordList_IsTheReadersWords(t *testing.T) {
 	}
 }
 
-// The four counterexamples of #3620, through the readers the exporter
+// The counterexamples below, through the readers the exporter
 // serves from: none of them turns maintenance on, and none has an expiry
 // entry; `enable` still does.
 func TestResolveStateFilters_The3620Counterexamples(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestRecipeID_ForDivergence pins the TRK-326 fix: `for` is part of the slug, so
+// TestRecipeID_ForDivergence pins that `for` is part of the slug, so
 // the same shape with a different `for` yields a DIFFERENT recipe_id (two tenants
 // → two distinct rules, no silent overwrite). Same/omitted `for` → same id (1m
 // default), so O(M) vectorization still collapses shape-mates.
@@ -149,7 +149,7 @@ func TestCustomAlert_ListParseSurvivesAndResolves(t *testing.T) {
 		t.Errorf("unexpected resolved threshold: %+v", rt)
 	}
 	want := map[string]string{
-		// #1008/F3: selectors present → recipe_id carries the __x{hash} suffix (golden-vector pinned).
+		// Selectors present → recipe_id carries the __x{hash} suffix (golden-vector pinned).
 		"recipe_id": "rate__http_requests_total__sre_status_5____gt__w5m__for1m__xb0ff6b9ab9a60507",
 		"name":      "http_5xx",
 		"mode":      "silent",
@@ -260,8 +260,8 @@ func TestCustomAlert_MalformedBlockCounted(t *testing.T) {
 // TestCustomAlert_OverflowDeterministic塞爆 a tenant past the cardinality cap with
 // custom alerts that differ only in their metric (and so recipe_id) and name,
 // and asserts the cap truncation is deterministic (no random drop) + does not
-// panic — Gemini's 護身符二. (One shape and severity under ten names is no
-// longer ten rows: the exporter serves the first only, #3112.)
+// panic — Gemini's 護身符二. (One shape and severity under ten names is not
+// ten rows: the exporter serves the first only.)
 func TestCustomAlert_OverflowDeterministic(t *testing.T) {
 	var list string
 	for i := 0; i < 10; i++ {
@@ -823,7 +823,7 @@ func TestCustomAlertEntries(t *testing.T) {
 
 	// The exporter counts on da_custom_alert_parse_errors (and logs) the
 	// entries it rejects and drops — a switched-off one it would reject only
-	// once switched back on is an opt-out to it, as before #3042: 3 and 4.
+	// once switched back on is an opt-out to it: 3 and 4.
 	var logged []string
 	_, _, errCount, _ := resolveCustomAlertSpecs("t1", overrides, func(format string, args ...any) {
 		logged = append(logged, fmt.Sprintf(format, args...))

@@ -1,6 +1,6 @@
 package config
 
-// Guard for #3638: no site may recover structure from the text of
+// Guard: no site may recover structure from the text of
 // ScheduledValue.Default except structureOf.
 //
 // ScheduledValue.Default holds a structured (mapping / sequence) value as a
@@ -34,7 +34,7 @@ package config
 //
 // The two lists below record how many sites each key has. The test fails when
 //   - a key has MORE sites than recorded, or a key is not recorded at all:
-//     a new site — decode from structure instead (see #3638);
+//     a new site — decode from structure instead;
 //   - a key has FEWER sites than recorded (including zero): the entry is
 //     stale and must be lowered / deleted.
 

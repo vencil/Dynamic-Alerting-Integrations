@@ -38,7 +38,7 @@ func benchParseDimensional(b *testing.B, respelled bool) {
 
 // The decode of 1000 tenants × 4 dimensional keys already in the canonical
 // spelling (normalizeKeys' fast path) and with every key re-spelled (its
-// slow path): the cost of #2031's normalization on a tree that needs it.
+// slow path): the cost of the normalization on a tree that needs it.
 func BenchmarkParseConfigFile_1000Tenants_DimensionalCanonical(b *testing.B) {
 	benchParseDimensional(b, false)
 }

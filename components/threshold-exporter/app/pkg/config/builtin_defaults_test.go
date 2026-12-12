@@ -137,7 +137,7 @@ func TestBuiltinDefaultsDigestOf(t *testing.T) {
 	}
 	if got, want := builtinDefaultsDigestOf(map[string]float64{"fixture_small": 1e-7, "fixture_big": 1e20}, nil), "ff25ac41be7f"; got != want {
 		t.Errorf("digest of the extreme-value table = %q, want %q (the generator's)", got, want)
-	} // #4163: the off table is a line `key=off` each, sorted with the rest:
+	} // The off table is a line `key=off` each, sorted with the rest:
 	// sha256("fixture_a=80\nfixture_b=0.5\nfixture_o=off\n")[:12].
 	if got, want := builtinDefaultsDigestOf(base, []string{"fixture_o"}), "eebfa434bc86"; got != want {
 		t.Errorf("digest of the fixture layer with an off key = %q, want %q (the generator's)", got, want)
@@ -277,7 +277,7 @@ func TestBuiltinDefaultStates_NoBuildIsNoAnswer(t *testing.T) {
 	}
 }
 
-// RootDisableText is the one root opt-out (#3832 decision 3): the word
+// RootDisableText is the one root opt-out: the word
 // `disable`, any letter case, for a built-in key only.
 func TestRootDisableText(t *testing.T) {
 	for _, tc := range []struct {

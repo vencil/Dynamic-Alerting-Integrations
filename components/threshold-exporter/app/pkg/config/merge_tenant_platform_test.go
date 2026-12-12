@@ -308,7 +308,7 @@ func TestRootPlatformScanSelectsWhatTheFullScanSelects(t *testing.T) {
 // (mysql_threads_running). The tenant wins key by key across spellings
 // on /metrics and GET alike, so the tenant hears the ordinary rename
 // notice — "the old name still resolves" is now true — and nothing claims
-// the key is not applied (#2368).
+// the key is not applied.
 func TestMergeTenantLegacyKeyBeatsPlatformCanonical(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{

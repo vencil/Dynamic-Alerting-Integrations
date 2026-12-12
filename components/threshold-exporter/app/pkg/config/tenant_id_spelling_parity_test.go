@@ -9,8 +9,8 @@ package config
 // parse-tree` (ADR-036); this test pins the `exporter_key` column from the
 // exporter's own decode (ParseConfigFile, the flat plane's decode), and
 // tests/ops/test_tenant_id_as_text.py drives the Python tools with the
-// table's rows. (The Python loader that imitated this decode, and its half
-// of the table, were deleted in ADR-036 §7 step 13, #3206.)
+// table's rows. (No Python loader imitates this decode and the table has no
+// Python half: ADR-036 §7 step 13.)
 
 import (
 	"bytes"

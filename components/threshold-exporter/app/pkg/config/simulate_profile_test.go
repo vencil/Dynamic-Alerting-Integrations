@@ -1,6 +1,6 @@
 package config
 
-// #2117 (ii): /simulate expands a tenant's `_profile` from the `profiles:`
+// /simulate expands a tenant's `_profile` from the `profiles:`
 // block of the request chain's ROOT entry (L0) — the only chain file whose
 // `profiles:` reaches /metrics — and from nothing else: `_profiles.yaml` is
 // not part of the request shape. Each case builds the same tree on disk and

@@ -1,12 +1,11 @@
 package config
 
-// must_at_test.go — #4458: an entry point that decides `expires:` takes its
-// instant from the caller, and a zero instant is the caller's bug. Before
-// #4458 a zero instant meant time.Now() (four fallbacks: MergeFlatAt,
-// SingleFileAt, mergeTenantAt, BuildFlatConfig); a test that loaded with one
-// and compared at a fixed instant went red once the real clock passed a
-// fixture's `expires:`. Each entry below must panic on a zero instant —
-// restoring any fallback turns its row red.
+// must_at_test.go — an entry point that decides `expires:` takes its
+// instant from the caller, and a zero instant is the caller's bug: it never
+// stands for time.Now(). A test that loads with the clock and compares at a
+// fixed instant goes red once the real clock passes a fixture's `expires:`.
+// Each entry below must panic on a zero instant — a fallback to the clock in
+// any of them turns its row red.
 //
 // Seams: none — t.TempDir() trees.
 
@@ -29,7 +28,7 @@ func mustAtTree(t *testing.T) string {
 }
 
 // wantZeroInstantPanic runs f and fails unless it panics with mustAt's (or
-// ScanDirTreeWith's) message, which names #4458.
+// ScanDirTreeWith's) message, the text the check below looks for.
 func wantZeroInstantPanic(t *testing.T, name string, f func()) {
 	t.Helper()
 	defer func() {

@@ -1,6 +1,6 @@
 package config
 
-// Membership pins for the third slot (#1189). ValidateTenantKeys consults the
+// Membership pins for the third slot (`optional_overrides`). ValidateTenantKeys consults the
 // field, so a key the platform declares without a value is something a tenant
 // can set.
 //
@@ -40,8 +40,8 @@ import (
 // aliasUnderTest returns the one deprecated spelling currently inside its
 // transition window, taken from the alias table instead of hard-coded.
 //
-// Two reasons, both load-bearing. It keeps this file under the #1231 pygrep
-// gate that forbids re-introducing the retired key as a live value: the seven
+// Two reasons, both load-bearing. It keeps this file under the pre-commit
+// pygrep gate that forbids re-introducing the retired key as a live value: the seven
 // files that DO spell it literally each bought a per-file entry on that hook's
 // exclude list, which blinds the gate to everything else in them forever. And
 // when the window closes and the table empties, these cases retire with it
@@ -154,7 +154,7 @@ func TestDeclaredKey_DimensionalOverrideIsAccepted(t *testing.T) {
 	}
 }
 
-// ⛔ PREVENT #656. `expires:` reverts an override TO the platform default; a
+// ⛔ An expiry must not silence an alert. `expires:` reverts an override TO the platform default; a
 // declared key has none, so a lapse leaves NO value and the alert goes quiet.
 // Declared keys are the fourth member of the "nothing to fall back to" family
 // that resolveCriticalRows and resolveDimensionalRows already refuse.

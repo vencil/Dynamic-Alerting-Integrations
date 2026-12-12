@@ -5,12 +5,12 @@ package config
 //
 // Two claims, over one variant corpus:
 //
-//  1. ParseConfigFile is parse-tree's verdict (ADR-036 step 6, #3206: a file
+//  1. ParseConfigFile is parse-tree's verdict (ADR-036 step 6: a file
 //     parsetree.Parse refuses is refused with its kind, whatever yaml.v3
 //     would answer), then a plain yaml.Unmarshal into ThresholdConfig — the
 //     flat plane's historical decode — for accept/reject AND for the decoded
 //     content, with TWO listed exceptions: a value written as null is no
-//     write (#2518 — a `defaults:` key, and a threshold key of a `tenants:` /
+//     write (a `defaults:` key, and a threshold key of a `tenants:` /
 //     `profiles:` body), and a `defaults:` spelling that the file does not
 //     write (±Inf, NaN) beside another spelling of the same threshold that
 //     it does write is dropped. And one rule for every row:
@@ -84,10 +84,11 @@ var configFileCorpus = map[string]string{
 	"duplicate tenant key":                "tenants:\n  tx:\n    cpu: \"80\"\n  tx:\n    cpu: \"90\"\n",
 	"duplicate metric key":                "tenants:\n  tx:\n    cpu: \"80\"\n    cpu: \"90\"\n",
 	"integer tenant key":                  "tenants:\n  123:\n    cpu: \"80\"\n",
-	// The exceptions to "plain decode" (decodeDrops): #2418 …
+	// The exceptions to "plain decode" (decodeDrops): a spelling that writes
+	// nothing beside the other spelling's value is dropped …
 	"defaults canonical null beside legacy value": "defaults:\n  mysql_threads_running: null\n  " + legacyThreadsRunning + ": 30\ntenants:\n  tx: {}\n",
 	"defaults canonical .inf beside legacy value": "defaults:\n  mysql_threads_running: .inf\n  " + legacyThreadsRunning + ": 30\ntenants:\n  tx: {}\n",
-	// … and #2518: a null is no write, with or without a twin, at every layer.
+	// … and a null is no write, with or without a twin, at every layer.
 	"defaults both spellings null": "defaults:\n  mysql_threads_running: null\n  " + legacyThreadsRunning + ": null\ntenants:\n  tx: {}\n",
 	"defaults null alone":          "defaults:\n  cpu: ~\n  mem: 80\ntenants:\n  tx: {}\n",
 	"tenant threshold null":        "tenants:\n  tx:\n    cpu: null\n    cpu{env=\"a\"}: ~\n    cpu_critical:\n    mem: \"80\"\n",
@@ -155,8 +156,8 @@ func dropRef(cfg *ThresholdConfig, ref string, drop bool) bool {
 
 // lighterDecodeWouldAccept is the set of rows the walker's PRE-decode
 // (`tenants:` into map[string]yaml.Node) accepted while the full decode
-// rejects them — i.e. every row where #1957 changed which tenants /effective,
-// da-guard and tenant-api see. Pinned so a corpus edit cannot drop the rows
+// rejects them — i.e. every row where judging by the pre-decode would change
+// which tenants /effective, da-guard and tenant-api see. Pinned so a corpus edit cannot drop the rows
 // that give claim 2 its detection power.
 var lighterDecodeWouldAccept = []string{
 	"defaults value in schedule form",
@@ -223,7 +224,7 @@ type oracleShape struct {
 	MaxMetricsPerTenant int                                  `yaml:"max_metrics_per_tenant"`
 }
 
-// oracleDefaults is #3250's reading of a `defaults:` node, spelled out: each
+// oracleDefaults is the reading of a `defaults:` node, spelled out: each
 // scalar's text through parseThresholdNumber, refusedDefault(its reason) when it
 // refuses, a null a present 0 (decodeDrops takes it out); anything else is
 // yaml.v3's error for decoding it into a float64, as before.
@@ -357,7 +358,8 @@ func TestParseConfigFile_IsThePlainDecode(t *testing.T) {
 	}
 }
 
-// TestParseTenantFile_OnlyAddsTheUTF8Rejection pins the #2266 split: over the
+// TestParseTenantFile_OnlyAddsTheUTF8Rejection pins the split between the two
+// decodes: over the
 // corpus (all UTF-8 ids) the tenant-file decode IS the one decode, and a
 // non-UTF-8 tenant id is rejected by it — with nothing decoded, so a caller
 // that drops the error still sees no tenant — while ParseConfigFile, which a
@@ -372,7 +374,7 @@ func TestParseTenantFile_OnlyAddsTheUTF8Rejection(t *testing.T) {
 		}
 	}
 	// Since ADR-036 step 6 both public entries refuse a `!!binary`
-	// key first (parse-tree's tag_not_allowed), so the #2266 split is the
+	// key first (parse-tree's tag_not_allowed), so the split is the
 	// decode alone: parseConfigFile, with and without the generic decode.
 	data := []byte("tenants:\n  !!binary dP8=:\n    cpu: \"80\"\n  tx:\n    cpu: \"80\"\n")
 	for _, parse := range []func([]byte) (ThresholdConfig, error){ParseConfigFile, ParseTenantFile} {
@@ -512,12 +514,12 @@ func TestTreeScan_PartialsAreLazyAndReleased(t *testing.T) {
 	}
 }
 
-// TestParseConfigFile_NullDoesNotShadowTheOtherSpelling pins #2418 at the
-// decode: inside one `defaults:` block the canonical-wins dedup is among the
+// TestParseConfigFile_NullDoesNotShadowTheOtherSpelling pins, at the decode,
+// that a spelling which writes nothing does not shadow the other one: inside one `defaults:` block the canonical-wins dedup is among the
 // lines the root TAKES (foldSpellings). A null or non-finite line
 // beside the other spelling's value is no line, so that value is the
 // threshold's — under the canonical key, as every retired spelling is folded;
-// since #2518 a null is dropped with no twin too (it is no write, not a 0
+// a null is dropped with no twin too (it is no write, not a 0
 // threshold); every other shape decodes exactly as a plain yaml.Unmarshal
 // does.
 func TestParseConfigFile_NullDoesNotShadowTheOtherSpelling(t *testing.T) {
@@ -553,8 +555,8 @@ func TestParseConfigFile_NullDoesNotShadowTheOtherSpelling(t *testing.T) {
 	}
 }
 
-// TestLoadDir_RootNonThresholdSpellingBesideAValueServesTheValue pins #2418
-// on /metrics (LoadDirAt + Resolve) for every root spelling that writes
+// TestLoadDir_RootNonThresholdSpellingBesideAValueServesTheValue pins the same
+// rule on /metrics (LoadDirAt + Resolve) for every root spelling that writes
 // nothing: null, ±Inf and NaN in the canonical spelling beside the retired
 // spelling at 30 serve the 30.
 func TestLoadDir_RootNonThresholdSpellingBesideAValueServesTheValue(t *testing.T) {
