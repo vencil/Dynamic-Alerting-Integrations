@@ -592,3 +592,57 @@ def test_what_the_registry_says_is_cleaned_and_cut(case):
         said = str(exc)
     assert "\x1b" not in said and "\n" not in said, said[:300]
     assert "H" * (ERROR_TEXT_MAX - 40) in said and "H" * (ERROR_TEXT_MAX + 1) not in said, said[:300]
+
+
+# ── Docker Hub's token service on another host (#4657) ──────────────────────
+
+_HUB_CHALLENGE = ('Bearer realm="https://auth.docker.io/token",service="registry.docker.io",'
+                  'scope="repository:library/x:pull"')
+
+
+def _hub(t, **kw):
+    return R.Repository(R.DOCKER_HUB, "library/x", timeout=5, transport=t, **kw)
+
+
+def test_credentials_first_skips_the_anonymous_token_and_reaches_docker_hubs_token_service():
+    """Docker Hub counts an anonymous manifest GET against a per-IP limit; a
+    caller holding an account asks with it first, at auth.docker.io."""
+    t = Script(("GET", 401, _headers(WWW_Authenticate=_HUB_CHALLENGE), _errors("UNAUTHORIZED")),
+               ("GET", 200, _headers(), json.dumps({"token": "acct"}).encode()),
+               ("GET", 404, _headers(), _errors("MANIFEST_UNKNOWN")))
+    repo = _hub(t, credentials=R.Credentials("u", "p"), credentials_first=True)
+    assert repo.manifest("v1") is None
+    token_url, token_headers = t.asked[1][1], t.asked[1][2]
+    assert token_url.startswith("https://auth.docker.io/token?")
+    assert token_headers["Authorization"].startswith("Basic ")
+    assert t.asked[2][2]["Authorization"] == "Bearer acct"
+
+
+def test_without_credentials_first_the_anonymous_token_is_still_asked_first():
+    t = Script(("GET", 401, _headers(WWW_Authenticate=_HUB_CHALLENGE), _errors("UNAUTHORIZED")),
+               ("GET", 200, _headers(), json.dumps({"token": "anon"}).encode()),
+               ("GET", 404, _headers(), _errors("MANIFEST_UNKNOWN")))
+    assert _hub(t, credentials=R.Credentials("u", "p")).manifest("v1") is None
+    assert "Authorization" not in t.asked[1][2]
+    assert t.asked[2][2]["Authorization"] == "Bearer anon"
+
+
+@pytest.mark.parametrize("host, realm_host", [
+    (R.DOCKER_HUB, "evil.example"),       # Docker Hub's pair is auth.docker.io only
+    ("ghcr.io", "auth.docker.io"),        # and the pair is Docker Hub's, not everyone's
+    ("ghcr.io", ""),                      # a realm with no host is no host of ours
+    (R.DOCKER_HUB, ""),
+])
+def test_credentials_go_to_no_token_service_but_the_registrys_own_pair(host, realm_host):
+    challenge = f'Bearer realm="https://{realm_host}/token",service="s",scope="repository:o/p:pull"'
+    t = Script(("GET", 401, _headers(WWW_Authenticate=challenge), _errors("UNAUTHORIZED")))
+    repo = R.Repository(host, "o/p", timeout=5, transport=t,
+                        credentials=R.Credentials("u", "p"), credentials_first=True)
+    with pytest.raises(R.NoAnswer, match="refusing to send credentials"):
+        repo.manifest("v1")
+    assert len(t.asked) == 1
+
+
+def test_credentials_first_without_credentials_is_anonymous():
+    repo = _hub(Script(), credentials_first=True)
+    assert repo.credentials_first is False
