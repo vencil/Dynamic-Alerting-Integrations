@@ -53,7 +53,9 @@ const CICD_THRESHOLD_EXPORTER_CHART_VERSION = '2.9.0';
 // HELM_VERSION in scripts/tools/ops/init_project.py — the helm the generated
 // GitHub apply job installs. Not derived here: section 7 of
 // tests/ops/test_generated_ci_artifacts.py compares this preview to the CLI's
-// output byte for byte, so a drift between the two reds there.
+// output byte for byte, so a drift between the two reds there. Renovate moves
+// this line in the same PR as HELM_VERSION (depName delivered/alpine/helm,
+// renovate.json, #4653).
 const CICD_HELM_VERSION = '4.3.3';
 
 // SETUP_HELM_ACTION in scripts/tools/ops/init_project.py — the action that

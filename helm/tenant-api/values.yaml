@@ -247,6 +247,24 @@ confDir:
 # served (#3175; docs/api/tenant-api-hardening.md §3.11).
 gitRepoUrl: ""
 
+# The git init containers (#1337): `git-clone` (when gitRepoUrl is set) and
+# `git-gc-off` (when it is not) both run this image. It used to be written
+# into templates/deployment.yaml; it is a value now so a mirror or an
+# air-gapped registry can be named here, and no chart template may write an
+# image literally (tests/ops/test_nightly_scan_matrix_drift.py).
+gitInit:
+  image:
+    # renovate: datasource=docker depName=alpine/git
+    repository: alpine/git
+    tag: "v2.56.1"
+    # Pinned by digest (#902 L2); the nightly scan matrix must carry the same
+    # ref. ⛔ Digest is AUTHORITATIVE: `--set gitInit.image.tag=…` ALONE does
+    #    NOT upgrade — k8s silently keeps running THIS digest. Set
+    #    gitInit.image.digest to the new tag's digest too, or clear it to run
+    #    by tag. Renovate (#902 L3) bumps tag + digest together.
+    digest: "sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec"
+    pullPolicy: IfNotPresent
+
 # Where writes go (#2855). ⛔ REQUIRED — the chart refuses to render until
 # `writeBack.mode` is set, because the choice decides whether a write ever
 # reaches threshold-exporter.

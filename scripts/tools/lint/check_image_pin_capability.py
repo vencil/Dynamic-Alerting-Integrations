@@ -1015,9 +1015,11 @@ def collect_helm_workloads(errors: list[str],
                     # #2902: an `image:` written as a LITERAL (no template
                     # action left in it) names its repository outright; one
                     # that PARSES as a reference and normalises to something
-                    # other than da-tools is not a da-tools container. The
-                    # tenant-api chart's alpine/git init containers sit next to
-                    # its da-tools generator pin. ⛔ Fail-closed both ways: an
+                    # other than da-tools is not a da-tools container. (No chart
+                    # writes one since #1337 moved tenant-api's alpine/git to
+                    # gitInit.image; that is attributed by the #1316 arm below.
+                    # The arm stays for third-party charts this gate is pointed
+                    # at.) ⛔ Fail-closed both ways: an
                     # expression with any action in it (an `include` that reads
                     # no `.Values`, say) is untraceable, and a literal the
                     # strict grammar rejects is unreadable — both stay counted.

@@ -328,12 +328,19 @@ def test_kubectl_kustomize_stand_in_matches_the_delivered_image():
     kustomize is known to equal KUSTOMIZE_PIN — otherwise this gate would be
     certifying a different kustomize than the customer's pipeline runs."""
     src = INIT.read_text(encoding="utf-8")
-    m = re.search(r"^GITLAB_KUBECTL_IMAGE = '[^':]+:([^']+)'$", src, re.MULTILINE)
-    assert m, "GITLAB_KUBECTL_IMAGE not found in init_project.py"
+    # #4653: the image is `alpine/kubectl:{GITLAB_KUBECTL_VERSION}@{digest}`;
+    # the version is its own constant, the one Renovate moves.
+    m = re.search(r"^GITLAB_KUBECTL_VERSION = '([^']+)'$", src, re.MULTILINE)
+    assert m, "GITLAB_KUBECTL_VERSION not found in init_project.py"
+    assert re.search(r"^GITLAB_KUBECTL_IMAGE = f'alpine/kubectl:\{GITLAB_KUBECTL_VERSION\}@",
+                     src, re.MULTILINE), "GITLAB_KUBECTL_IMAGE no longer built from GITLAB_KUBECTL_VERSION"
     kubectl = m.group(1)
     assert kubectl in _KUBECTL_KUSTOMIZE, (
         f"GITLAB_KUBECTL_IMAGE moved to kubectl {kubectl}; measure its embedded "
-        f"kustomize (`kubectl version --client`) and record it in _KUBECTL_KUSTOMIZE")
+        f"kustomize (`kubectl version --client` on the sha256-verified dl.k8s.io "
+        f"binary of that version) and record it in _KUBECTL_KUSTOMIZE. On a "
+        f"Renovate PR (#4653) this red is expected: it is the one step Renovate "
+        f"cannot do.")
     assert _KUBECTL_KUSTOMIZE[kubectl] == KUSTOMIZE_PIN, (
         f"kubectl {kubectl} embeds kustomize {_KUBECTL_KUSTOMIZE[kubectl]}, but this "
         f"module builds with {KUSTOMIZE_PIN} — bump KUSTOMIZE_PIN (and ci.yml's "

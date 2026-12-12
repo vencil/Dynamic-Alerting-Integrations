@@ -40,17 +40,17 @@ digest, values + template + matrix + EXPECTED count updated but
 * **First-party images** (`ghcr.io/vencil/`) are not digest-pinned on purpose;
   their currency is the release pipeline's (#902 out of scope).
 * **The `delivered` scope** (`--scope delivered`, what `da-tools init` writes
-  into a customer repo) is tag-only on purpose — see the extractor's notes next
-  to `_SCOPES`.
+  into a customer repo) is not this rule's: its two third-party pins carry an
+  index digest since #4653, held by `TestCustomerDeliveredImagePins` in
+  `test_init_project.py`; its da-tools ref is ours and tag-only.
 * **try-local/** is tag-only on purpose: nothing bumps it, so a digest would
   freeze the demo on a stale layer (`test_trylocal_compose_pins.py` docstring).
-* **Refs the extractor cannot see.** A ref hardcoded in a Helm TEMPLATE, or an
-  overlay that overrides only `tag:`, is not in `discover_refs()`; those are
-  NOT checked by this rule. `test_nightly_scan_matrix_drift.py` demands them
-  in the scan matrix, and `test_renovate_config.py` keeps the matrix row's
-  digest bumped with the template's. Since #1594 removed the raw tenant-api
-  manifest, alpine/git (hardcoded in helm/tenant-api/templates/deployment.yaml)
-  is such a ref.
+* **Refs the extractor cannot see.** An overlay that overrides only `tag:`
+  is not in `discover_refs()` and is NOT checked by this rule;
+  `test_nightly_scan_matrix_drift.py` demands its rendered ref in the scan
+  matrix. No chart template writes an image literally since #1337 (that test
+  refuses one), so tenant-api's alpine/git is read here from its
+  `gitInit.image` values block.
 * **Grafana plugins** are not images. Their version pin is a separate rule:
   `test_grafana_plugins_are_version_pinned.py` (TRK-2605, runbook §7.6 T5).
 """
@@ -79,13 +79,11 @@ _PINNED = re.compile(r"@sha256:[0-9a-f]{64}$")
 # yield 9 of these refs and the k8s globs alone 7, so losing either glob drops
 # the total well below 15. A per-source floor would have to re-walk
 # `SOURCE_GLOBS` here, i.e. a second copy of the extractor's file selection.
-# Lowered to 14 by #1594: the raw tenant-api Deployment under k8s/ was the only
-# extracted carrier of alpine/git, and it was deleted. The image is still
-# deployed — hardcoded in helm/tenant-api/templates/deployment.yaml, which the
-# extractor cannot parse — and its nightly-scan coverage is pinned by
-# tests/ops/test_nightly_scan_matrix_drift.py
-# (test_hardcoded_template_image_refs_are_covered_by_the_scan).
-_MIN_REFS = 14
+# #1594 lowered it to 14 when the raw tenant-api Deployment under k8s/ (then
+# the only extracted carrier of alpine/git) was deleted. Raised to 17, the
+# count when #1337 moved alpine/git into helm/tenant-api/values.yaml
+# (gitInit.image), so the extractor reads it again.
+_MIN_REFS = 17
 
 
 def _thirdparty_refs() -> set[str]:

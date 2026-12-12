@@ -272,15 +272,18 @@ RENDER_BASE_VALUES: dict[str, str] = {
 }
 
 
-def helm_render(chart_dir: str, values_rel: str | None) -> "_lib_engine.Result":
+def helm_render(chart_dir: str, values_rel: str | None,
+                extra_sets: tuple[str, ...] = ()) -> "_lib_engine.Result":
     """Render a chart (optionally with a -f values override): a Ran whose
     ``data`` is the rendered text, or a NoVerdict (helm missing, failed, or
-    rendered nothing)."""
+    rendered nothing). *extra_sets* go after RENDER_BASE_SETS, so they can
+    override one (#1337: a shape the base sets exclude, such as tenant-api
+    without gitRepoUrl)."""
     located = locate_helm()
     if isinstance(located, _lib_engine.NoVerdict):
         return located
     args = ["template", "r"]
-    for kv in RENDER_BASE_SETS.get(chart_name(chart_dir), []):
+    for kv in [*RENDER_BASE_SETS.get(chart_name(chart_dir), []), *extra_sets]:
         args += ["--set", kv]
     root = str(REPO_ROOT) if located.mode == "binary" else "/repo"
     args.append(f"{root}/{chart_dir}")

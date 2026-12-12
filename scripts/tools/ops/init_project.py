@@ -189,27 +189,45 @@ def _h(key: str) -> str:
 # apply stage carries `environment: name: production` plus cluster-write
 # credentials.
 #
-# ⛔ Pinned to a concrete VERSION TAG, deliberately NOT a digest. The
-# customer's repo has no updater of ours to re-resolve a digest, and an
-# un-maintained digest pin inhibits security updates — OpenSSF Scorecard says
-# exactly that inside the Pinned-Dependencies check that asks for pinning.
-# Every upstream tool that generates config for someone else makes the same
-# call: `helm create` emits a tag via `.Chart.AppVersion`, GitLab's own
-# shipped CI templates emit `${AUTO_DEPLOY_IMAGE_VERSION}`, Argo CD's
-# install.yaml emits `quay.io/argoproj/argocd:vX.Y.Z`. Contrast
-# `scripts/tools/lint/check_iac_helm.py`, which DOES pin its fallback images
-# by digest — those run in OUR CI, where we own the bump loop and a test
-# enforces the digest (tests/lint/test_fallback_image_digest_pin.py).
+# ⛔ The two third-party apply images are pinned as `tag@sha256:<digest>`,
+# where the digest is the MULTI-ARCH INDEX digest (what `docker buildx
+# imagetools inspect <tag>` prints as `Digest:`), never one platform's
+# manifest: a runner on arm64 must resolve the same pin as one on amd64.
+# Decided in #4653 (2026-12-10). They used to be tag-only, on the reasoning
+# that an upstream rebuild of the SAME tag would carry fixes to existing
+# customers with no release from us. Measured against Docker Hub's push times
+# that never happens for these two: every alpine/helm (~40) and
+# alpine/kubectl (20) version tag was last pushed when that version was
+# released, and fixes arrive as a NEW tag (helm 4.3.2 kept its CVEs for weeks;
+# 4.3.3 fixed them). So tag-only bought no fixes, only the risk that a tag is
+# re-pointed under a job that holds cluster-write credentials. With the
+# digest the pull ignores the tag: a re-pointed tag changes nothing for the
+# job, and only a deleted digest fails it. Our side of the cost — moving tag and digest together — is
+# Renovate's: each pair below carries a `# renovate:` anchor that
+# renovate.json reads (depName `delivered/<image>`, its own PR, apart from the
+# charts' third-party group), and test_renovate_config.py proves every pair is
+# matched.
+# ⚠️ The customer's side of the cost: a registry mirror filled with
+# `docker pull/tag/push` gets a DIFFERENT index digest, so the pinned ref
+# does not resolve there. Copy by digest with `skopeo copy --all
+# --preserve-digests <image>@<digest>` (keeps the index), or
+# override the variable with the tag alone.
+# docs/scenarios/gitops-ci-integration.md says so to the customer.
+# Contrast DA_TOOLS_IMAGE: ours, tag-only, moved by the release flow.
 #
-# ⛔ On bump, confirm the ref resolves anonymously BEFORE committing:
-#     docker manifest inspect <ref>
-# A ref that 404s here is a broken pipeline in someone else's repo.
+# ⛔ On a hand bump, read the index digest and confirm the pinned ref
+# resolves anonymously BEFORE committing:
+#     docker buildx imagetools inspect <image>:<tag>
+#     docker manifest inspect <image>:<tag>@<digest>
+# A ref that does not resolve is a broken pipeline in someone else's repo.
 
 # Chosen for what it CONTAINS, not only for how it can be pinned. The apply
 # stage is a GitLab `script:` block, which the runner executes through a shell
 # inside this image, so it needs a shell and `kubectl` — and nothing else:
 # the overlay is built with `kubectl kustomize` (kubectl embeds kustomize;
-# 1.37.1 through 1.37.4 ship kustomize v5.8.1), not with a standalone
+# which kustomize each kubectl version embeds is recorded, measured, in
+# _KUBECTL_KUSTOMIZE in tests/ops/test_generated_kustomize_build.py, which
+# goes red on a version it has no row for), not with a standalone
 # `kustomize` binary.
 # `alpine/kubectl` is that and only that (busybox + kubectl). It replaced
 # `alpine/k8s`, same publisher, whose fixable HIGH/CRITICAL findings (32 on
@@ -244,7 +262,11 @@ def _h(key: str) -> str:
 # at 1.34.2, so staying on an older minor would mean an unpatched image. A
 # customer whose control plane sits further back overrides DA_KUBECTL_IMAGE
 # (e.g. alpine/kubectl:1.36.4 covers 1.35–1.37).
-GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.4'
+# ⛔ The anchor binds the NEXT TWO lines, in this order (renovate.json).
+# renovate: datasource=docker depName=delivered/alpine/kubectl packageName=alpine/kubectl
+GITLAB_KUBECTL_VERSION = '1.37.4'
+GITLAB_KUBECTL_DIGEST = 'sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba'
+GITLAB_KUBECTL_IMAGE = f'alpine/kubectl:{GITLAB_KUBECTL_VERSION}@{GITLAB_KUBECTL_DIGEST}'
 
 # ⛔ The MAJOR is a decision, pinned by `test_helm_image_stays_on_its_major_line`,
 # because a comment alone did not stop this: `alpine/helm:latest` once walked
@@ -282,8 +304,13 @@ GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.4'
 #: `ubuntu-latest` moving from 24.04 (Helm 3.22.1) to 26.04 (Helm 4.3.1) between
 #: 2026-10-19 and 2026-11-19 (actions/runner-images#14748) walked every GitHub
 #: customer across a major boundary while this pin still held Helm 3.
+#: ⛔ The anchor binds the NEXT TWO lines, in this order (renovate.json).
+#: The version stays its own constant: `azure/setup-helm` takes a version,
+#: not an image ref.
+# renovate: datasource=docker depName=delivered/alpine/helm packageName=alpine/helm
 HELM_VERSION = '4.3.3'
-GITLAB_HELM_IMAGE = f'alpine/helm:{HELM_VERSION}'
+HELM_DIGEST = 'sha256:7a67b35df96f2ebc295072d4748a82853224c8ea70eed5aaddc107482d0589ba'
+GITLAB_HELM_IMAGE = f'alpine/helm:{HELM_VERSION}@{HELM_DIGEST}'
 #: The action the generated GitHub apply job installs HELM_VERSION with.
 #: Renovate cannot see this string; its major follows the `azure/setup-helm`
 #: pin in this repo's own workflows, which Renovate does bump —
