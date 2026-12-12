@@ -163,7 +163,7 @@ kubectl apply --server-side -n monitoring -f shards/configmaps.yaml
 helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f values-override.yaml -f shards/values.yaml
 ```
 
-切片的名字帶內容雜湊，所以改 conf.d 之後重跑這三步，Deployment 掛上新名字、滾動重啟；舊切片由 exporter 寫上的 ownerReferences 交給 Kubernetes 回收。v2.9.0 的 da-tools 映像沒有 `confd-split` <!-- image-caveat: v2.9.0 -->，要用下一版的映像，或在本 repo 跑 `make da-guard-build` 並設 `DA_GUARD_BINARY="$PWD/.build/da-guard"`，`da-tools guard` 才會改用它。
+切片的名字帶內容雜湊，所以改 conf.d 之後重跑這三步，Deployment 掛上新名字、滾動重啟；舊切片由 exporter 寫上的 ownerReferences 交給 Kubernetes 回收。v2.9.0 的 da-tools 映像沒有 `confd-split` <!-- image-caveat: v2.9.0 -->，要用下一版的映像，或在本 repo 跑 `make da-guard-build`，第一步改成直接執行 `./.build/da-guard confd-split --config-dir conf.d --out-dir shards`（`da-tools` 是包 `docker run` 的函式，主機上的 `DA_GUARD_BINARY` 傳不進容器）。
 
 從舊 chart 搬過來：
 

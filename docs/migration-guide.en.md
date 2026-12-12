@@ -163,7 +163,7 @@ kubectl apply --server-side -n monitoring -f shards/configmaps.yaml
 helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f values-override.yaml -f shards/values.yaml
 ```
 
-The shard names carry a content hash, so after a conf.d change you rerun the three steps, the Deployment mounts the new names and rolls; Kubernetes collects the old shards through the ownerReferences the exporter writes on them. The v2.9.0 da-tools image has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or run `make da-guard-build` in this repo and set `DA_GUARD_BINARY="$PWD/.build/da-guard"` so that `da-tools guard` uses it.
+The shard names carry a content hash, so after a conf.d change you rerun the three steps, the Deployment mounts the new names and rolls; Kubernetes collects the old shards through the ownerReferences the exporter writes on them. The v2.9.0 da-tools image has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or run `make da-guard-build` in this repo and replace the first step with `./.build/da-guard confd-split --config-dir conf.d --out-dir shards` (`da-tools` is a function wrapping `docker run`, so a host `DA_GUARD_BINARY` does not reach the container).
 
 Moving from the old chart:
 
