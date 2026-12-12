@@ -81,13 +81,13 @@ func TestTheAliasRelationIsWalkedBothWays(t *testing.T) {
 			"a legacy platform DEFAULT",
 			"defaults:\n  mysql_connections: 80\n  " + retiredThresholdKey + ": 80\n" +
 				"state_filters:\n  maintenance:\n    severity: warning\n",
-			"resolveBaseRows walks canonicalizeDefaults(cfg.Defaults), so the root's legacy default already IS the canonical key by the time rows are built",
+			"the decode folds a retired spelling into its canonical key, so cfg.Defaults reaches Resolve keyed canonically and the root's legacy default already IS the canonical key by the time rows are built",
 		},
 		{
 			"a legacy platform DECLARATION",
 			"defaults:\n  mysql_connections: 80\noptional_overrides:\n  - " + retiredThresholdKey + "\n" +
 				"state_filters:\n  maintenance:\n    severity: warning\n",
-			"resolveDeclaredRows walks canonicalizeOptionalOverrides(cfg.OptionalOverrides) — the same symmetry, the other declaration surface",
+			"Resolve walks canonicalizeOptionalOverrides(cfg.OptionalOverrides) — the same symmetry, the other declaration surface",
 		},
 	}
 	for _, tc := range cases {

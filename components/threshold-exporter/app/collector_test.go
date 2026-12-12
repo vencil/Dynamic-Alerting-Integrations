@@ -725,7 +725,7 @@ func TestCollector_SeverityDedup(t *testing.T) {
 
 	// Default: severity dedup is enabled
 	expected := `
-		# HELP user_severity_dedup Severity dedup flag (1=enabled). Warning notifications suppressed when critical fires for same metric_group. v1.2.0+
+		# HELP user_severity_dedup Severity dedup flag (1=enabled). Warning notifications suppressed when critical fires for same metric_group.
 		# TYPE user_severity_dedup gauge
 		user_severity_dedup{mode="enable",tenant="db-a"} 1
 	`
@@ -750,7 +750,7 @@ func TestCollector_TenantMetadataInfo(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries. v1.11.0+
+		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries.
 		# TYPE tenant_metadata_info gauge
 		tenant_metadata_info{owner="dba-team",runbook_url="https://wiki.example.com/db-a",tenant="db-a",tier="gold"} 1
 	`
@@ -773,7 +773,7 @@ func TestCollector_TenantMetadataInfo_NoMetadata(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries. v1.11.0+
+		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries.
 		# TYPE tenant_metadata_info gauge
 		tenant_metadata_info{owner="",runbook_url="",tenant="db-a",tier=""} 1
 	`
@@ -821,7 +821,7 @@ func TestCollector_TenantExpectedExporter(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP tenant_expected_exporter Liveness expectation (always 1) for each entry a tenant declares in _expected_exporters: {tenant, pack} for an exporter kind written alone (an exporter of that kind answering in any cluster is enough), {tenant, pack, expected_cluster} for kind@cluster (one must answer in that cluster). LHS of the TenantExporterAbsent anti-join (#869, #3771, #4097). One series per entry.
+		# HELP tenant_expected_exporter Liveness expectation (always 1) for each entry a tenant declares in _expected_exporters: {tenant, pack} for an exporter kind written alone (an exporter of that kind answering in any cluster is enough), {tenant, pack, expected_cluster} for kind@cluster (one must answer in that cluster). LHS of the TenantExporterAbsent anti-join: it fires for each declared (tenant, pack) no live exporter of that kind reports for. One series per entry; a tenant that declares nothing has none.
 		# TYPE tenant_expected_exporter gauge
 		tenant_expected_exporter{expected_cluster="edge-1",pack="redis",tenant="t-i"} 1
 		tenant_expected_exporter{expected_cluster="edge-2",pack="redis",tenant="t-i"} 1
@@ -933,7 +933,7 @@ func TestCollector_ConfigInfo_Configmap(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision. v2.3.0+
+		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.
 		# TYPE threshold_exporter_config_info gauge
 		threshold_exporter_config_info{config_source="configmap",git_commit=""} 1
 	`
@@ -958,7 +958,7 @@ func TestCollector_ConfigInfo_GitSync(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision. v2.3.0+
+		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.
 		# TYPE threshold_exporter_config_info gauge
 		threshold_exporter_config_info{config_source="git-sync",git_commit="abc123def456"} 1
 	`
@@ -983,7 +983,7 @@ func TestCollector_ConfigInfo_Operator(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision. v2.3.0+
+		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.
 		# TYPE threshold_exporter_config_info gauge
 		threshold_exporter_config_info{config_source="operator",git_commit=""} 1
 	`
