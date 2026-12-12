@@ -1,6 +1,6 @@
 package main
 
-// #3269: the load WARNs about a reserved key written with a schedule — the
+// The load WARNs about a reserved key written with a schedule — the
 // decode kept only its `default` — naming file, tenant and key. What is
 // served is unchanged (the readers read the default alone before as after).
 
@@ -65,10 +65,10 @@ func TestLoad_SingleFile_WarnsScheduledReserved(t *testing.T) {
 // A subtree `_defaults.yaml` is named too — same judgement, "<file>:
 // defaults.<key>" — on the cold load and on a reload that changes only a
 // tenant file, worded by what the overlay does with the value (the verdict
-// applySubtreeDefaults acts on): since #3341 a subtree hands no reserved key
+// applySubtreeDefaults acts on): a subtree hands no reserved key
 // down, so every such entry is "not applied at all" — a windowed `_state_`
 // key whose default is `disable` among them (until #3341 that one was used
-// as its `default` alone, #3295).
+// as its `default` alone).
 func TestLoad_DirMode_WarnsSubtreeScheduledReserved(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

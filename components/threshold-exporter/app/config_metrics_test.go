@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Phase 4 metrics tests — v2.7.0 B-2
+// Hierarchical scan + reload metrics tests
 // ============================================================
 //
 // These tests exercise the three new observability metrics added for
@@ -115,7 +115,7 @@ func TestIncDefaultsNoop_AccumulatesTotal(t *testing.T) {
 }
 
 // ============================================================
-// Issue #61 — blast-radius histogram + shadowed counter
+// Blast-radius histogram + shadowed counter
 // ============================================================
 
 func TestIncDefaultsShadowed_AccumulatesTotal(t *testing.T) {
@@ -233,7 +233,7 @@ func TestObserveBlastRadius_DistinctLabelsCreateDistinctSeries(t *testing.T) {
 }
 
 // ============================================================
-// v2.8.0 B-3 — reload-duration + debounce-batch histograms
+// Reload-duration + debounce-batch histograms
 // ============================================================
 
 func TestObserveReloadDuration_RecordsOneSample(t *testing.T) {
@@ -361,7 +361,7 @@ func histogramSampleCount(t *testing.T, h prometheus.Histogram) uint64 {
 }
 
 // ============================================================
-// v2.8.0 B-1.P2-a — last-scan-complete + last-reload-complete gauges
+// Last-scan-complete + last-reload-complete gauges
 // ============================================================
 
 func TestSetLastScanComplete_StoresUnixSeconds(t *testing.T) {

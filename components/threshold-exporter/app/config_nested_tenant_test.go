@@ -306,7 +306,7 @@ func TestTheSameTenantFlattenedIsFine(t *testing.T) {
 // seriesFor finds tenant's user_threshold series for metricKey, a whole
 // metric key (`mysql_connections`), split as the exporter labels it:
 // component before the first `_`, metric after. Matching the metric label
-// alone also hit the built-in `pg_connections` (#3832), whose metric label is
+// alone also hit the built-in `pg_connections`, whose metric label is
 // `connections` too.
 func seriesFor(t *testing.T, m *ConfigManager, tenant, metricKey string) (float64, bool) {
 	t.Helper()
@@ -453,7 +453,7 @@ func TestADisabledKeyIsNotRevivedByInheritance(t *testing.T) {
 
 // TestTheDeepestSubtreeDefaultWins is the case the single-level fixtures above
 // are structurally blind to, and it caught a real defect in the overlay
-// (CodeRabbit, #1569).
+// (CodeRabbit).
 //
 // ⛔ What was wrong: `DefaultsChain` is ROOT-FIRST, so the overlay walks
 // shallowest → deepest. Its "never touch what the tenant authored" guard asked

@@ -1,8 +1,7 @@
 package main
 
 // Dimensional metric tests — exact-match labels (`{queue='tasks'}`) and
-// regex labels (`{tablespace=~'SYS.*'}`). Split out of config_test.go in
-// PR-2; shared helpers (SV / SVScheduled / writeTestFile) live in
+// regex labels (`{tablespace=~'SYS.*'}`). Shared helpers (SV / SVScheduled / writeTestFile) live in
 // config_test.go.
 
 import (
@@ -16,7 +15,7 @@ import (
 // region DimensionalMetrics — label parsing and dimensional resolution
 
 // ============================================================
-// Phase 2B: Dimensional Metrics Tests
+// Dimensional Metrics Tests
 // ============================================================
 
 func TestResolve_DimensionalBasic(t *testing.T) {
@@ -141,7 +140,7 @@ func TestResolve_DimensionalBackwardCompat(t *testing.T) {
 		return resolved[i].Metric < resolved[j].Metric
 	})
 
-	// #1231: mysql_threads_running dual-emits a legacy cpu twin during the
+	// mysql_threads_running dual-emits a legacy cpu twin during the
 	// alias transition window — db-a gets 3 rows (connections +
 	// threads_running + cpu twin), db-b gets 2 (threads_running + cpu twin).
 	if len(resolved) != 5 {
@@ -174,7 +173,7 @@ tenants:
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	// The built-in layer's rows (#3832) are not this test's.
+	// The built-in layer's rows are not this test's.
 	resolved := dropBuiltinRows(mgr.GetConfig().ResolveAt(fixedNow))
 	// Expected: redis_memory=75 + redis_db_keys{db=db0}=1000 = 2 (db1 disabled)
 	if len(resolved) != 2 {
@@ -199,7 +198,7 @@ tenants:
 // region RegexDimensionalMetrics — regex label parsing and regex-based threshold resolution
 
 // ============================================================
-// Phase 11 B1: Regex Dimensional Labels Tests
+// Regex Dimensional Labels Tests
 // ============================================================
 
 func TestResolve_RegexDimensional(t *testing.T) {
@@ -285,7 +284,7 @@ tenants:
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	// #3832: the built-in rows are not this test's.
+	// The built-in rows are not this test's.
 	resolved := dropBuiltinRows(mgr.GetConfig().ResolveAt(fixedNow))
 	if len(resolved) != 2 {
 		t.Fatalf("expected 2, got %d: %+v", len(resolved), resolved)

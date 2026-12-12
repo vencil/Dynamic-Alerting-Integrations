@@ -1,6 +1,6 @@
 package main
 
-// #2028: `max_metrics_per_tenant` never took effect in directory mode — the
+// `max_metrics_per_tenant` never took effect in directory mode — the
 // mode the Helm chart runs — because mergePartialInto never copied it. It now
 // does, from the ROOT `_defaults.yaml` only (owner decision on #2028: one
 // global cap, not inherited per subtree). Every other place it can be written
@@ -54,8 +54,8 @@ func TestRootDefaultsCapTakesEffectInDirectoryMode(t *testing.T) {
 	// End to end: the cap is what ResolveAt truncates to, not just a field.
 	res, _ := cfg.Resolve(fixedNow, config.ResolveOptions{})
 	stats := res.Stats
-	// 3 metrics of the fixture plus one default row per built-in key
-	// (#3832), against a cap of 2.
+	// 3 metrics of the fixture plus one default row per built-in key,
+	// against a cap of 2.
 	if got, want := stats.PerTenantOverLimit["t-a"], 1+builtinKeysNotIn(); got != want {
 		t.Errorf("PerTenantOverLimit[t-a] = %d, want %d (%d metrics against a cap of 2)", got, want, want+2)
 	}
@@ -133,18 +133,11 @@ func TestANestedDefaultsCapIsIgnoredLoudly(t *testing.T) {
 // TestTheCapSurvivesATenantOnlyReload: the global cap is still in force after
 // a tenant-only edit reloads through the watch path.
 //
-// ⚠️ SINCE #1577 THIS PINS THE WATCH PATH, NOT THE GUARD IT WAS WRITTEN FOR.
-// It used to drive the removed `IncrementalLoad()` into config.PatchTenants, which
-// copies platform-scoped fields from the previous config one by one — a field
-// it forgets is correct after Load and gone after the first tenant edit.
-// `max_metrics_per_tenant` is honoured only from a ROOT `_defaults` carrier,
-// and any carrier makes the reload hierarchical (sticky), so the watch path
-// never reaches config.PatchTenants with a cap to carry: the reload here is a full
-// flat rebuild. MEASURED: setting config.PatchTenants' `MaxMetricsPerTenant` to 0
-// leaves this test green. #2593 settled that copy: incrementalLoadFrom now
-// refuses any scan holding a carrier, so on the incremental path the cap is
-// always 0 and the copy carries nothing. It stays because it is free and keeps
-// config.PatchTenants a pure "prev with tenants patched".
+// This pins the watch path, not incrementalLoadFrom: any `_defaults` carrier
+// makes the reload hierarchical (sticky), so the reload here is a full flat
+// rebuild, and incrementalLoadFrom refuses any scan holding a carrier.
+// config.PatchTenants still copies the cap: free, and it keeps PatchTenants a
+// pure "prev with tenants patched".
 func TestTheCapSurvivesATenantOnlyReload(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)

@@ -1,59 +1,59 @@
 package main
 
 // ============================================================
-// Hierarchical scan + reload metrics (v2.7.0 Phase 4)
+// Hierarchical scan + reload metrics
 // ============================================================
 //
 // Three metrics exposed in addition to the per-scrape collector output:
 //
 //   da_config_scan_duration_seconds        (Histogram)
 //     buckets 1ms, 5ms, 10ms, 50ms, 100ms, 500ms, 1s, 5s,
-//             10s, 30s, 60s, 120s (the last four since #2153)
+//             10s, 30s, 60s, 120s (the last four)
 //     observed once per conf.d tree scan (scanDirTreeAt, both planes; #1568)
 //
 //   da_config_reload_trigger_total         (CounterVec, labels=[reason])
 //     reason ∈ {source, defaults, new, delete, forced}
 //     incremented by diffAndReload per-tenant classification.
 //
-//   da_config_scan_failures_total          (CounterVec, labels=[reason])  [#2452]
+//   da_config_scan_failures_total          (CounterVec, labels=[reason])
 //     reason ∈ scrape.ScanFailureReasons (closed; classifyScanFailure)
 //     incremented when a watch-path scan fails — the case that applies
 //     nothing and so never moves da_config_reload_trigger_total.
 //
-//   da_config_unreadable_files             (GaugeVec, labels=[reason])  [#2592]
+//   da_config_unreadable_files             (GaugeVec, labels=[reason])
 //     reason ∈ scrape.UnreadableFileReasons (pkg/config's UnreadableFile reasons)
 //     re-Set by every walk to that walk's TreeScan.Unreadable.
 //
-//   da_config_defaults_unusable            (GaugeVec, labels=[reason])  [#2592]
+//   da_config_defaults_unusable            (GaugeVec, labels=[reason])
 //     reason ∈ scrape.DefaultsUnusableReasons
 //     parse_failure re-Set by every directory-mode commit
 //     (SetDefaultsParseFailures), unreadable by every walk
 //     (SetUnreadableFiles).
 //
-//   da_config_values_not_served            (GaugeVec, labels=[reason])  [#2065]
+//   da_config_values_not_served            (GaugeVec, labels=[reason])
 //     reason ∈ valuesNotServedReasons
 //     re-Set by every commit (auditValuesNotServed).
 //
-//   da_config_metadata_string_form         (Gauge)  [#2859]
+//   da_config_metadata_string_form         (Gauge)
 //     re-Set by every commit (metadataStringFormOf).
 //
-//   da_config_profile_routing_keys         (Gauge)  [#2914]
+//   da_config_profile_routing_keys         (Gauge)
 //     re-Set by every commit (profileRoutingKeysOf).
 //
 //   da_config_defaults_change_noop_total   (Counter)
 //     incremented when a defaults file changed but no dependent tenant's
-//     merged_hash moved (ADR-017 "quiet defaults edit"). v2.8.0 Issue #61
-//     narrowed the semantics to *cosmetic-only* edits — shadowed cases now
-//     leak into da_config_defaults_shadowed_total below.
+//     merged_hash moved (ADR-017 "quiet defaults edit") and the edit is
+//     cosmetic only — shadowed cases count in
+//     da_config_defaults_shadowed_total below.
 //
-//   da_config_defaults_shadowed_total      (Counter)  [v2.8.0, Issue #61]
+//   da_config_defaults_shadowed_total      (Counter)
 //     incremented when a defaults file change *would* have moved a
 //     tenant's effective config except every changed key is overridden by
-//     that tenant's source YAML. Pre-RFC #61 these events were folded
-//     into da_config_defaults_change_noop_total; they're split out so ops
-//     can quantify how often the inheritance system blocks would-be blast.
+//     that tenant's source YAML. Counted apart from
+//     da_config_defaults_change_noop_total so ops can quantify how often
+//     the inheritance system blocks would-be blast.
 //
-//   da_config_blast_radius_tenants_affected (HistogramVec)  [v2.8.0, Issue #61]
+//   da_config_blast_radius_tenants_affected (HistogramVec)
 //     labels = [reason, scope, effect]
 //       reason ∈ {source, defaults, new, delete}    (forced is filtered: it
 //                                                   maps to per-tenant
@@ -102,7 +102,7 @@ type configMetrics struct {
 	*scrape.ConfigMetrics
 }
 
-// da_config_scan_failures_total{reason} (#2452, #2592): the closed set is
+// da_config_scan_failures_total{reason}: the closed set is
 // scrape.ScanFailureReasons. ⛔ classifyScanFailure maps every scan error
 // onto one of them, so the counter has at most that many series whatever
 // the error text says (the error names files and tenant ids; none of that
@@ -124,12 +124,12 @@ type configMetrics struct {
 //     cannot be statted or is not a directory. (Its WalkDir callback never
 //     returns an error, so the walk erroring is not a further source; see
 //     the walkErr branch in pkg/config/tree_scan.go.)
-//   - root_unreadable (#2592): the root is a directory but could not be
+//   - root_unreadable: the root is a directory but could not be
 //     listed (TreeScan.RootWalkErr, e.g. permission denied), so the walk saw
 //     nothing, or only part of the root.
-//   - empty_tree (#2592): the walk kept no config file — every file was
+//   - empty_tree: the walk kept no config file — every file was
 //     deleted, or none of them could be read.
-//   - mount_decode (#4477): with -config-decode-dir, the path-encoded
+//   - mount_decode: with -config-decode-dir, the path-encoded
 //     ConfigMap mount could not be decoded into the decode directory
 //     (confdmount.Materialize: a key outside the encoding, a key that is
 //     not a regular file, a decode directory this decoder does not own, a
@@ -137,28 +137,29 @@ type configMetrics struct {
 //     missing or not a directory is walk_error, and a mount that cannot
 //     be listed is root_unreadable (*confdmount.MountRootError), as in
 //     plain mode.
-//   - encoded_mount (#4477): WITHOUT -config-decode-dir, the config
+//   - encoded_mount: WITHOUT -config-decode-dir, the config
 //     directory carries the path-encoding marker key
 //     (*confdmount.EncodedRootError) — the chart's
 //     thresholdConfig.pathEncoded and the mounted ConfigMap disagree.
 //     The walk never runs.
 //
-// Both used to count as walk_error (#4266), which reads as "the config
-// directory is missing" and sends the operator to the wrong place.
+// Neither is a walk_error, which reads as "the config directory is missing"
+// and sends the operator to the wrong place.
 //
-// root_unreadable and empty_tree used to be no error at all: the scan "succeeded", stamped
-// da_config_last_scan_complete_unixtime_seconds, and the hierarchical reload
-// counted every tenant as reload_trigger{delete} before its commit refused
-// the empty tree — a frozen tree ConfigScanFailing could not see. scanVerdict
-// now rejects them before any reload is scheduled, and config.ScanDirTree
-// does not stamp the gauge for them (TreeScan.Usable).
+// root_unreadable and empty_tree are scan failures, not clean scans: a clean
+// scan stamps da_config_last_scan_complete_unixtime_seconds, and the
+// hierarchical reload would count every tenant as reload_trigger{delete}
+// before its commit refused the empty tree — a frozen tree
+// ConfigScanFailing could not see. scanVerdict rejects them before any reload
+// is scheduled, and config.ScanDirTree does not stamp the gauge for them
+// (TreeScan.Usable).
 //
 // Per-entry stat / read / list problems below the root are NOT scan
 // failures: the walker drops the entry and the rest of the tree applies
 // (da_config_unreadable_files counts them), and parse failures have their
 // own counter, da_config_parse_failure_total.
 // unusableTreeError is the scan error scanVerdict returns for a walk that
-// succeeded but yields no tree the exporter may apply (#2592). reason is
+// succeeded but yields no tree the exporter may apply. reason is
 // scrape.ScanFailureReasonRootUnreadable or scrape.ScanFailureReasonEmptyTree.
 type unusableTreeError struct {
 	reason string
@@ -204,7 +205,7 @@ func classifyScanFailure(err error) string {
 	if errors.As(err, &unusable) {
 		return unusable.reason
 	}
-	// #4477: the mount itself missing or unlistable is what the plain walk
+	// The mount itself missing or unlistable is what the plain walk
 	// calls walk_error / root_unreadable — checked before mount_decode,
 	// which wraps it.
 	var root *confdmount.MountRootError
@@ -277,7 +278,7 @@ func getConfigMetrics() *configMetrics {
 // ─────────────────────────────────────────────────────────────────────
 
 // IncParseFailure bumps the parse-failure counter for a specific file
-// basename. Call sites and the resulting unit (#1957):
+// basename. Call sites and the resulting unit:
 //   - the tree scan (pkg/config parseTenantDecls, via config.ScanObserver):
 //     a non-_-prefixed tenant file the one decode (config.ParseConfigFile)
 //     rejects — ONCE per scan; the flat plane reuses that verdict and does
@@ -296,7 +297,6 @@ func getConfigMetrics() *configMetrics {
 // moves the counter by 2 on such a tick. file_basename
 // (not full path) is used as the label to keep cardinality bounded
 // in practice — same tenant name across domains sums to one series.
-// v2.8.0 A-8d (Issue #52-adjacent observability gap from Gemini R3).
 //
 // ⛔ NIL-RECEIVER SAFE, like the other two config.ScanObserver methods
 // (ObserveScanElapsed, SetLastScanComplete). It is the second line of
@@ -309,7 +309,7 @@ func (cm *configMetrics) IncParseFailure(fileBasename string) {
 		return
 	}
 	// A conf.d file name is data, and Linux allows any bytes in it; a label
-	// value that is not valid UTF-8 makes WithLabelValues panic (#2266). The
+	// value that is not valid UTF-8 makes WithLabelValues panic. The
 	// sanitised name still counts the failure; U+FFFD marks the bad bytes.
 	c, err := cm.ParseFailures.GetMetricWithLabelValues(strings.ToValidUTF8(fileBasename, "\uFFFD"))
 	if err != nil {
@@ -320,7 +320,7 @@ func (cm *configMetrics) IncParseFailure(fileBasename string) {
 }
 
 // IncParseRefused bumps da_config_parse_refused_total for a parse failure
-// that is parse-tree's refusal (ADR-036 step 6, #3206), labelled by the file
+// that is parse-tree's refusal (ADR-036 step 6), labelled by the file
 // basename and the parsetree.Kind. Every caller has just called
 // IncParseFailure for the same file, so the unit is that counter's.
 // Nil-receiver safe (see IncParseFailure).
@@ -338,7 +338,7 @@ func (cm *configMetrics) IncParseRefused(fileBasename, kind string) {
 
 // ObserveScanElapsed records one already-measured scan duration into
 // da_config_scan_duration_seconds. It is the config.ScanObserver method the
-// conf.d walker (pkg/config.ScanDirTree, #1941) calls: the walker takes its
+// conf.d walker (pkg/config.ScanDirTree) calls: the walker takes its
 // own t0 so no closure crosses the interface — a returned closure escaped
 // to the heap there and cost one alloc per scan on the fast path.
 // Nil-receiver safe (see IncParseFailure).
@@ -357,8 +357,8 @@ func (cm *configMetrics) IncReloadTrigger(reason string) {
 	cm.ReloadTriggers.WithLabelValues(reason).Inc()
 }
 
-// IncScanFailure counts one failed conf.d tree scan on the watch path
-// (#2452), under the reason classifyScanFailure gives err. Called where the
+// IncScanFailure counts one failed conf.d tree scan on the watch path,
+// under the reason classifyScanFailure gives err. Called where the
 // watch pipeline gives up on a scan: tickOnce (detectChange failed, so no
 // reload is scheduled) and reloadScan (the debounced reload's
 // own scan failed — a reload scheduled by an earlier clean tick, which the
@@ -401,9 +401,8 @@ func (cm *configMetrics) IncDefaultsNoopBy(n int) {
 
 // IncDefaultsShadowed bumps the shadowed-defaults counter — called once
 // per dependent tenant whose merged_hash didn't move because every
-// changed defaults key is overridden by that tenant's source YAML
-// (v2.8.0 Issue #61). Distinct from IncDefaultsNoop, which now counts
-// only cosmetic edits.
+// changed defaults key is overridden by that tenant's source YAML.
+// Distinct from IncDefaultsNoop, which counts only cosmetic edits.
 func (cm *configMetrics) IncDefaultsShadowed() {
 	cm.DefaultsShadowed.Inc()
 }
@@ -431,16 +430,16 @@ func (cm *configMetrics) ObserveBlastRadius(reason scrape.BlastReason, scope scr
 	cm.BlastRadius.WithLabelValues(string(reason), string(scope), string(effect)).Observe(float64(n))
 }
 
-// ObserveReloadDuration records one diffAndReload elapsed-time sample
-// (v2.8.0 B-3). Called from fireDebounced wrapper around diffAndReload
+// ObserveReloadDuration records one diffAndReload elapsed-time sample.
+// Called from fireDebounced wrapper around diffAndReload
 // and from the synchronous-fallback path in triggerDebouncedReload so
 // every reload contributes one sample regardless of debounce mode.
 func (cm *configMetrics) ObserveReloadDuration(d time.Duration) {
 	cm.ReloadDuration.Observe(d.Seconds())
 }
 
-// ObserveDebounceBatch records one debounce-window batch-size sample
-// (v2.8.0 B-3). Called once per fireDebounced with the count of triggers
+// ObserveDebounceBatch records one debounce-window batch-size sample.
+// Called once per fireDebounced with the count of triggers
 // collapsed into the window. Synchronous fallback (debounceWindow=0)
 // does NOT contribute to this histogram — it has no batching semantics
 // to observe, and folding "1" samples in would skew the p50 baseline
@@ -453,7 +452,7 @@ func (cm *configMetrics) ObserveDebounceBatch(n int) {
 }
 
 // SetLastScanComplete records the wall-clock unix seconds at successful
-// conf.d tree scan completion (v2.8.0 B-1.P2-a; stamped by scanDirTreeAt on
+// conf.d tree scan completion (stamped by scanDirTreeAt on
 // every clean scan, both planes, every tick). The e2e harness reads
 // this gauge as anchor T1 in the 5-anchor measurement model; production
 // uses `time() - <gauge>` for stuck-scanner alerting.
@@ -471,7 +470,7 @@ func (cm *configMetrics) SetLastScanComplete(t time.Time) {
 }
 
 // SetLastReloadComplete records the wall-clock unix seconds at the
-// successful diffAndReload completion (post atomic-swap, v2.8.0 B-1.P2-a).
+// successful diffAndReload completion (post atomic-swap).
 // E2E harness reads this gauge as anchor T2.
 //
 // Called only on success path — see SetLastScanComplete docstring.
@@ -480,7 +479,7 @@ func (cm *configMetrics) SetLastReloadComplete(t time.Time) {
 }
 
 // SetValidUntil records the committed config's ValidUntil — the next
-// threshold `expires:` it was merged before (#4263) — as unix seconds; 0
+// threshold `expires:` it was merged before — as unix seconds; 0
 // when there is none. Called at every commit (commitConfig).
 func (cm *configMetrics) SetValidUntil(t time.Time, ok bool) {
 	if cm == nil || cm.ValidUntil == nil {
@@ -494,7 +493,7 @@ func (cm *configMetrics) SetValidUntil(t time.Time, ok bool) {
 }
 
 // IncFreeOSMemory bumps the FreeOSMemory-call counter — called once per
-// reload cycle when the -free-os-mem-after-reload lever is enabled (#459).
+// reload cycle when the -free-os-mem-after-reload lever is enabled.
 // The counter stays at 0 for the default (lever-off) deployment, so a
 // non-zero value is itself the signal that the experimental return-to-OS
 // path is active.
@@ -503,7 +502,7 @@ func (cm *configMetrics) IncFreeOSMemory() {
 }
 
 // SetSubtreeUndeliverableTenants publishes the current number of tenants
-// inheriting a subtree-only key the collector cannot emit (#1976). Called
+// inheriting a subtree-only key the collector cannot emit. Called
 // from ConfigManager.auditSubtreeUndeliverable on every config commit,
 // including the healthy case (n == 0) — the zero write is what lets the
 // gauge recover once the key is declared at the root. See
@@ -513,7 +512,7 @@ func (cm *configMetrics) SetSubtreeUndeliverableTenants(n int) {
 	cm.SubtreeUndeliverableTenants.Set(float64(n))
 }
 
-// SetValuesNotServed publishes da_config_values_not_served{reason} (#2065):
+// SetValuesNotServed publishes da_config_values_not_served{reason}:
 // counts holds every reason of valuesNotServedReasons (countValuesNotServed).
 // Called from ConfigManager.auditValuesNotServed on every config commit,
 // including the healthy one, so a fixed tree reads 0 again. A reason outside
@@ -527,7 +526,7 @@ func (cm *configMetrics) SetValuesNotServed(counts map[string]int) {
 	}
 }
 
-// SetMetadataStringForm publishes da_config_metadata_string_form (#2859):
+// SetMetadataStringForm publishes da_config_metadata_string_form:
 // the number of entries of the committed config that write `_metadata` as a
 // string (metadataStringFormOf). Called on every commit, including the
 // healthy one, so a fixed tree reads 0 again. Nil-receiver safe.
@@ -538,7 +537,7 @@ func (cm *configMetrics) SetMetadataStringForm(n int) {
 	cm.MetadataStringForm.Set(float64(n))
 }
 
-// SetProfileRoutingKeys publishes da_config_profile_routing_keys (#2914):
+// SetProfileRoutingKeys publishes da_config_profile_routing_keys:
 // the number of routing-layer keys the threshold profiles of the committed
 // config write (profileRoutingKeysOf). Called on every commit, including the
 // healthy one, so a fixed tree reads 0 again. Nil-receiver safe.
@@ -549,7 +548,7 @@ func (cm *configMetrics) SetProfileRoutingKeys(n int) {
 	cm.ProfileRoutingKeys.Set(float64(n))
 }
 
-// SetBuiltinDefaultStates publishes da_config_builtin_default_state (#3831):
+// SetBuiltinDefaultStates publishes da_config_builtin_default_state:
 // for every key of the built-in table, 1 on the series of its state in
 // states (config.BuiltinStatesOf of the committed config) and 0 on the
 // other states'. Called on every commit, so a key whose state changes moves
@@ -573,7 +572,7 @@ func (cm *configMetrics) SetBuiltinDefaultStates(states map[string]config.Builti
 }
 
 // SetConfigShape publishes the two whole-tree size maxima of the config
-// just committed (#2153): da_config_max_tenants_per_file and
+// just committed: da_config_max_tenants_per_file and
 // da_config_max_mapping_keys. Called on every commit, including one that
 // shrinks the tree, so the gauges follow the config down as well as up.
 func (cm *configMetrics) SetConfigShape(s configShape) {
@@ -581,13 +580,13 @@ func (cm *configMetrics) SetConfigShape(s configShape) {
 	cm.MaxMappingKeys.Set(float64(s.maxMappingKeys))
 }
 
-// SetInitialLoadDuration records how long the startup load took (#2153).
+// SetInitialLoadDuration records how long the startup load took.
 // Called once, by LoadInitial, when that load succeeds.
 func (cm *configMetrics) SetInitialLoadDuration(d time.Duration) {
 	cm.InitialLoadDuration.Set(d.Seconds())
 }
 
-// SetUnreadableFiles publishes one walk's TreeScan.Unreadable (#2592) as
+// SetUnreadableFiles publishes one walk's TreeScan.Unreadable as
 // da_config_unreadable_files{reason} AND as the `unreadable` half of
 // da_config_defaults_unusable (the `_defaults` files among those entries,
 // stat_error / read_error / special_file only). Every series is re-Set, the
@@ -637,7 +636,7 @@ func (cm *configMetrics) SetUnreadableFiles(us []config.UnreadableFile) {
 }
 
 // SetDefaultsParseFailures publishes the `parse_failure` half of
-// da_config_defaults_unusable (#2592): how many `_defaults` files the config
+// da_config_defaults_unusable: how many `_defaults` files the config
 // being committed rejected as unparseable. parseFailed is the commit's
 // flatScanState.parseFailed (scan keys). Only `_defaults` files count
 // (confdname.IsDefaults, the predicate the walker classifies with), at any
@@ -652,7 +651,7 @@ func (cm *configMetrics) SetUnreadableFiles(us []config.UnreadableFile) {
 // da_config_parse_failure_total, by contrast, moves only when a reload reads
 // the file, so an increase() over it decays to 0 while the defaults are
 // still gone.
-// The same list re-Sets da_config_platform_files_unusable (#4415): the root
+// The same list re-Sets da_config_platform_files_unusable: the root
 // platform files other than `_defaults` among them (rootPlatformFilesIn).
 // Nil-receiver safe (see IncParseFailure).
 func (cm *configMetrics) SetDefaultsParseFailures(parseFailed []string) {
@@ -669,7 +668,7 @@ func (cm *configMetrics) SetDefaultsParseFailures(parseFailed []string) {
 	cm.PlatformFilesUnusable.Set(float64(rootPlatformFilesIn(parseFailed)))
 }
 
-// SetLastReloadSuccessful re-Sets da_config_last_reload_successful (#4414):
+// SetLastReloadSuccessful re-Sets da_config_last_reload_successful:
 // 1 when the last load or reload attempt left a committed config that answers
 // for the source, 0 when it failed. Nil-receiver safe.
 func (cm *configMetrics) SetLastReloadSuccessful(ok bool) {
@@ -684,7 +683,7 @@ func (cm *configMetrics) SetLastReloadSuccessful(ok bool) {
 }
 
 // rootPlatformFilesIn counts the scan keys of keys that are root platform
-// files other than `_defaults` (#4415): a `_`-prefixed name at the conf.d
+// files other than `_defaults`: a `_`-prefixed name at the conf.d
 // root. Such a file may carry `profiles:` (any platform file may, see
 // applyBoundaryRules) and `tenants:` entries; a nested one is never merged.
 func rootPlatformFilesIn(keys []string) int {

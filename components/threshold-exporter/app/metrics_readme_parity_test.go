@@ -28,13 +28,13 @@ import (
 )
 
 // readmeOnlyMetrics are rows for series this module does not construct:
-// promhttp registers its own error counter on the Registry (#2032).
+// promhttp registers its own error counter on the Registry.
 var readmeOnlyMetrics = map[string]bool{
 	"promhttp_metric_handler_errors_total": true,
 }
 
 // collectSourceMetrics: every family this module serves, read by
-// pkg/metricdecl (the one reader of Go metric declarations, #4387). cmd/ is
+// pkg/metricdecl (the one reader of Go metric declarations). cmd/ is
 // skipped: its binaries are CLIs that serve no /metrics.
 func collectSourceMetrics(t *testing.T) map[string]metricdecl.Metric {
 	t.Helper()

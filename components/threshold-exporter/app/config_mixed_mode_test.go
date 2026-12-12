@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// B-5 — Mixed-mode 驗證 (v2.8.0 Phase B Track B)
+// Mixed-mode verification
 // ============================================================
 //
 // "Mixed mode" = a conf.d/ tree containing BOTH:
@@ -136,20 +136,13 @@ func TestMixedMode_RootDefaultsCascadeToBoth(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────
-// Test 2 — DuplicateAcrossModes_RejectedAtLoad (issue #127, v2.8.x)
+// Test 2 — DuplicateAcrossModes_RejectedAtLoad
 // Same tenant ID in both flat (`<root>/<id>.yaml`) and nested
-// (`<root>/<dir>/<id>.yaml`). v2.8.x hardening: `Load()` must
-// REJECT this misconfig hard rather than silently last-wins-merge.
+// (`<root>/<dir>/<id>.yaml`). `Load()` must REJECT this misconfig hard
+// rather than silently last-wins-merge (a duplicate merged via map
+// last-wins iteration is easy to miss in production).
 //
-// History (pre-v2.8.x gap, recorded for context):
-//   - scanDirHierarchical correctly detected the duplicate but
-//     returned a generic fmt.Errorf
-//   - Load()'s populateHierarchyState call (now coldHierarchyWith) ran AFTER `m.config = &cfg`
-//     and swallowed the error with WARN log
-//   - Customer could deploy with a duplicate silently merged via map
-//     last-wins iteration — easy to miss in production
-//
-// v2.8.x contract (issue #127):
+// Contract:
 //   - scanDirHierarchical returns typed *DuplicateTenantError
 //   - Load() / fullDirLoad() detect the typed error and propagate it
 //     wrapped, BEFORE committing flat state — so on cold start
@@ -192,7 +185,7 @@ tenants:
 	mgr.SetLogger(testLogger)
 	err := mgr.Load()
 
-	// v2.8.x contract: Load must return error.
+	// Contract: Load must return error.
 	if err == nil {
 		t.Fatal("expected Load to reject mixed-mode duplicate tenant, got nil")
 	}
@@ -240,7 +233,7 @@ tenants:
 		t.Errorf("error message should name offending tenant 'shared-tenant': %v", err)
 	}
 
-	// The pre-v2.8.x WARN line must NOT appear — the new path returns
+	// A WARN-and-continue line must NOT appear — the path returns
 	// hard error before reaching the log.Printf branch.
 	logOutput := logBuf.String()
 	if strings.Contains(logOutput, "WARN: hierarchical scan during Load failed") {
@@ -251,7 +244,7 @@ tenants:
 // ─────────────────────────────────────────────────────────────────
 // Test 2b — DuplicateAcrossModes_RejectedAtFullDirLoad (issue #127)
 // fullDirLoad is the full-load path (the watch path's reload reaches its
-// fullDirLoadFrom half when there is no flat cache yet). Same v2.8.x contract as Load: hard
+// fullDirLoadFrom half when there is no flat cache yet). Same contract as Load: hard
 // reject on *DuplicateTenantError + don't trash prior known-good
 // state.
 //
@@ -329,7 +322,7 @@ tenants:
 // must not appear in the affected count — their defaults chain
 // doesn't include finance/.
 //
-// This is the "scope correctness" invariant from planning §B-5.
+// This is the "scope correctness" invariant.
 // Without it, an alert dashboard reading
 // `da_config_blast_radius_tenants_affected{scope="domain"}` would
 // over-count flat tenants every time a domain-level defaults change

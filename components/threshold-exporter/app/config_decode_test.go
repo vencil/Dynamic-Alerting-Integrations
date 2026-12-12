@@ -330,7 +330,7 @@ func TestEncodedMount_RefusedWithoutDecode(t *testing.T) {
 	if got := f.GetConfig().Tenants["t-root"]["cpu_pct"].Default; got != "50" {
 		t.Fatalf("the refused mount replaced the served config: t-root cpu_pct %q", got)
 	}
-	// #4477: counted under its own reason, not as a missing directory.
+	// Counted under its own reason, not as a missing directory.
 	assertOnlyScanFailure(t, f.getMetrics(), scrape.ScanFailureReasonEncodedMount, 1)
 }
 
@@ -374,7 +374,7 @@ func TestDecodedMount_BadKeyKeepsThePreviousTree(t *testing.T) {
 	if got := m.GetConfig().Tenants["t-fin"]["cpu_pct"].Default; got != "60" {
 		t.Fatalf("t-fin cpu_pct %q after a refused generation, want the previous 60", got)
 	}
-	// #4477: the tick counts it as mount_decode, and so does a reload that
+	// The tick counts it as mount_decode, and so does a reload that
 	// was already scheduled when the bad generation appeared.
 	assertOnlyScanFailure(t, m.getMetrics(), scrape.ScanFailureReasonMountDecode, 1)
 	_, _, err := m.diffAndReload()
@@ -388,7 +388,7 @@ func TestDecodedMount_BadKeyKeepsThePreviousTree(t *testing.T) {
 	}
 }
 
-// #4477: the mount itself gone (or not a directory) in decode mode is what
+// The mount itself gone (or not a directory) in decode mode is what
 // the plain walk calls walk_error — not mount_decode, which is for keys that
 // break the encoding — and the previous config keeps serving.
 func TestDecodedMount_MissingMountIsAWalkError(t *testing.T) {
@@ -430,7 +430,7 @@ func TestDecodedMount_MissingMountIsAWalkError(t *testing.T) {
 	}
 }
 
-// #4477: a mount that exists but cannot be listed is root_unreadable, as in
+// A mount that exists but cannot be listed is root_unreadable, as in
 // plain mode. chmod does not stop root, so this runs only as non-root (CI).
 func TestDecodedMount_UnlistableMountIsRootUnreadable(t *testing.T) {
 	t.Parallel()

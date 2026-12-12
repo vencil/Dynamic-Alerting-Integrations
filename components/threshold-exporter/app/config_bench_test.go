@@ -24,7 +24,7 @@ func silenceLogs(b *testing.B) {
 // ── Helpers ─────────────────────────────────────────────────
 
 // buildScalarConfig creates a ThresholdConfig with N tenants, each having
-// simple scalar thresholds (the v0.1.0 baseline case).
+// simple scalar thresholds (the baseline case).
 func buildScalarConfig(numTenants int) *ThresholdConfig {
 	defaults := map[string]float64{
 		"mysql_connections":          80,
@@ -176,7 +176,7 @@ func BenchmarkResolveSilentModes_1000(b *testing.B) {
 	}
 }
 
-// ── Incremental Reload Benchmarks (v2.1.0 §5.6) ────────────
+// ── Incremental Reload Benchmarks ───────────────────────────
 
 // buildDirConfig creates a temporary directory with N tenant YAML files
 // plus a _defaults.yaml, suitable for benchmarking directory-mode reload.
@@ -246,10 +246,9 @@ func BenchmarkFullDirLoad_100(b *testing.B) {
 // BenchmarkIncrementalLoad_100_NoChange benchmarks a watch tick when
 // nothing has changed (should be near-zero cost after hash check).
 //
-// ⚠️ THE TICK, NOT A RELOAD (#1577). When nothing moved, production runs
-// detectChange and schedules nothing; it never calls diffAndReload. This
-// used to drive the removed `IncrementalLoad()`, whose cost on an unchanged
-// tree was the same shape — one walk, then a hash compare — so the tick is
+// ⚠️ THE TICK, NOT A RELOAD. When nothing moved, production runs
+// detectChange and schedules nothing; it never calls diffAndReload. The
+// cost on an unchanged tree is one walk, then a hash compare — so the tick is
 // the production counterpart, not a reload a quiet tree never pays for.
 // benchNoChangeTick pins that the tick really is a no-op on this tree.
 func BenchmarkIncrementalLoad_100_NoChange(b *testing.B) {
@@ -285,13 +284,10 @@ func benchNoChangeTick(b *testing.B, mgr *ConfigManager) {
 // BenchmarkIncrementalLoad_100_OneFileChanged benchmarks the watch path's
 // reload when exactly one tenant file has changed out of 100.
 //
-// ⚠️ NOT THE TENANT-PATCH FAST PATH SINCE #1577. It used to drive the removed
-// `IncrementalLoad()`, which took incrementalLoadFrom's tenant patch on this
-// tree. The watch path does not: buildDirConfig writes a `_defaults.yaml`, so
-// every reload is the hierarchical one (a full flat rebuild). That is what
-// production pays for this edit; figures from before #1577 are not
-// comparable (measured with -count=30 on one box: allocs/op 1845 → 2592
-// here, 16287 → 20669 for the 1000-tenant variant).
+// ⚠️ NOT THE TENANT-PATCH FAST PATH. The watch path does not take
+// incrementalLoadFrom's tenant patch on this tree: buildDirConfig writes a
+// `_defaults.yaml`, so every reload is the hierarchical one (a full flat
+// rebuild). That is what production pays for this edit.
 func BenchmarkIncrementalLoad_100_OneFileChanged(b *testing.B) {
 	dir := buildDirConfig(b, 100)
 	silenceLogs(b)
@@ -423,7 +419,7 @@ func BenchmarkFullDirLoad_1000(b *testing.B) {
 }
 
 // BenchmarkIncrementalLoad_1000_NoChange and ..._OneFileChanged are pinned
-// to Reread mode (#2344): fixture mtimes are set an hour into the future
+// to Reread mode: fixture mtimes are set an hour into the future
 // before the first load, so TreeScanMtimeGuard never admits the stat-only
 // fast-path and every tick re-reads and re-hashes all 1000 files. Unpinned,
 // buildDirConfig's fresh b.TempDir() left files inside the 2s guard only
@@ -465,7 +461,7 @@ func BenchmarkIncrementalLoad_1000_NoChange_MtimeGuard(b *testing.B) {
 }
 
 // BenchmarkIncrementalLoad_1000_OneFileChanged: Reread mode, see the note
-// above ..._NoChange. The hierarchical reload since #1577 — see
+// above ..._NoChange. The hierarchical reload — see
 // BenchmarkIncrementalLoad_100_OneFileChanged. The per-iteration os.WriteFile gives tenant-0500.yaml a
 // current mtime, not the pinned future one; that file is inside the guard
 // either way, and the other 999 stay pinned. The pre-loop probe checks both

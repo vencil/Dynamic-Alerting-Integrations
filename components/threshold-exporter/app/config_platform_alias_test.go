@@ -7,7 +7,7 @@ package main
 // pin the cold load; this file pins what the matrix cannot carry.
 //
 // Its own file, and on the forbid-legacy-mysql-cpu-key exclude list, because
-// its fixtures ARE the retired spelling as a live value by design (#1231).
+// its fixtures ARE the retired spelling as a live value by design.
 //
 // Seams: logger / metrics via newOverlayManager; t.TempDir() trees.
 
@@ -41,13 +41,13 @@ func TestClassifyDefaultsNoOpEffect_PlatformKeyShadowedAcrossSpellings(t *testin
 	}
 }
 
-// TestPlatformTenantAliasSurvivesReload (#2368): the tenant's legacy
+// TestPlatformTenantAliasSurvivesReload: the tenant's legacy
 // `mysql_cpu` keeps beating the platform entry's canonical
 // `mysql_threads_running` after a tenant-file-only edit and after a
 // platform-file edit, through the watch path's reload — on this carrier
 // tree, the hierarchical one.
 //
-// ⚠️ CARRIER LAYOUT ONLY, AND THAT IS A LOSS (#1577). This test reads what
+// ⚠️ CARRIER LAYOUT ONLY, AND THAT IS A LOSS. This test reads what
 // /metrics serves, and a tree with no `_defaults` carrier serves no threshold
 // row at all (measured: ResolveAt returns 0 rows for a tenant file setting
 // mysql_connections; 1 row once a carrier exists) — every key is "not in
@@ -97,7 +97,7 @@ func TestPlatformTenantAliasSurvivesReload(t *testing.T) {
 	}
 }
 
-// TestTheFlatFastPathUnionsAcrossSpellings (#1577): on a tree with no
+// TestTheFlatFastPathUnionsAcrossSpellings: on a tree with no
 // `_defaults` carrier — the only layout where the watch path reaches
 // incrementalLoadFrom and config.PatchTenants — a tenant declared by a platform file
 // (`_profiles.yaml`, canonical `mysql_threads_running`) and by its own file

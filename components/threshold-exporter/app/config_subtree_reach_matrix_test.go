@@ -1,6 +1,6 @@
 package main
 
-// Sweep B-1 of #1521 (PR #1569): the key-shape × resolver-entry-condition
+// The key-shape × resolver-entry-condition
 // matrix.
 //
 // ⛔ WHY A MATRIX AND NOT MORE CASES. Rounds 1-5 each fixed the shapes a
@@ -19,10 +19,10 @@ package main
 // WARNs on its own (`_critical` with no base default, an unparseable
 // dimensional key) — loud through a different channel, so the gate does not
 // repeat it. A `_` key other than a routing key is not carried by a subtree
-// at all (#3341): never written, and named by da-guard's
+// at all: never written, and named by da-guard's
 // subtree_default_reserved_key error instead (verdictNotCarried). A routing
 // key is not written and is left to the route generator's checks, as da-guard
-// leaves it (verdictRouteGenerator, #3379).
+// leaves it (verdictRouteGenerator).
 //
 // ⛔ WHAT THIS CATCHES THAT A PER-SHAPE TEST CANNOT. `verdictSilent` is not a
 // case anyone writes on purpose; it is what a NEW bypass arm produces when its
@@ -55,13 +55,13 @@ const (
 	// verdictInert: written, changes nothing, nobody warns — licensed ONLY where
 	// the value is semantically identical to the key's absence.
 	verdictInert
-	// verdictNotCarried: a key a subtree does not carry (#3341) — not
+	// verdictNotCarried: a key a subtree does not carry — not
 	// written, whatever the value, and named by da-guard's
 	// subtree_default_reserved_key (config.ScopedTenants.SubtreeReserved).
 	verdictNotCarried
 	// verdictRouteGenerator: a routing key (config.IsRoutingKey) — not
 	// written, and left to the route generator's checks (`--validate
-	// --strict`), as da-guard leaves it (#3379): neither the exporter's
+	// --strict`), as da-guard leaves it: neither the exporter's
 	// undeliverable set nor subtree_default_reserved_key names it.
 	verdictRouteGenerator
 	// verdictSilent: written, changes nothing, nobody warns, not the inert case.
@@ -132,7 +132,7 @@ func TestEveryInheritedKeyShapeIsDeliveredOrNamed(t *testing.T) {
 		{"a critical tier over a declared-only base", "  postgres_locks_critical: 200\n", "postgres_locks_critical", verdictRefused,
 			"dimensions:\n  redis_evicted_keys: [db]\ndefaults:\n  mysql_connections: 80\noptional_overrides: [postgres_locks]\nstate_filters:\n  maintenance:\n    severity: warning\n",
 			"`optional_overrides:` declares the base without a value, and resolveCriticalRows needs the value (#3378)"},
-		// #3341: until then these were delivered (`_state_maintenance`,
+		// Until then these were delivered (`_state_maintenance`,
 		// `_severity_dedup`), inert (`_silent_mode`) or refused as
 		// unreachable; a subtree now hands none of them down.
 		{"a state filter the platform declares", "  _state_maintenance: disable\n", "_state_maintenance", verdictNotCarried, "",
@@ -218,7 +218,7 @@ func classifyInheritedKey(t *testing.T, root, line, key string) (reachVerdict, s
 	// underscore-stripped spelling too costs nothing here (a WARN naming
 	// `severity_dedup` is about that key either way) and removes a
 	// false SILENT verdict, which is the one verdict this file treats as a
-	// defect. (#1569 blind review.)
+	// defect.
 	warned := false
 	for _, ln := range strings.Split(logBuf.String(), "\n") {
 		if !strings.Contains(ln, "WARN") {

@@ -56,7 +56,7 @@ var hiddenAxisCorpus = map[string]string{
 	"sub/_defaults.yaml":    "defaults:\n  cpu_usage: 81\n",
 	".cache/_defaults.yaml": "defaults:\n  cpu_usage: 82\n",
 
-	// ⛔ A cell where the WALKER ITSELF is wrong (#1674): its classifier folds
+	// ⛔ A cell where the WALKER ITSELF is wrong: its classifier folds
 	// case and files this into `defaults`, while `collectDefaultsChain` probes
 	// only the two lowercase literals — a carrier that reaches nobody's chain.
 	// `ResolveEffective`, `describe_tenant.py` and `BuildFlatConfig` all include
@@ -157,7 +157,7 @@ func sortedTenantIDs(m map[string]string) []string {
 // ⛔ "REPRODUCES THE WALKER" IS NOT "IS CORRECT". The walker is the contract
 // for this cousin — the cousin exists to be its in-memory twin — but the walker
 // is not thereby right: it contradicts itself on a case-variant carrier and
-// three other readers disagree with it there (#1674). This test stops the
+// three other readers disagree with it there. This test stops the
 // cousin drifting from the walker. It is not evidence the walker is right and
 // must not be cited as such; where the walker is wrong the fix moves both
 // sides together, and this test correctly stays green through that.

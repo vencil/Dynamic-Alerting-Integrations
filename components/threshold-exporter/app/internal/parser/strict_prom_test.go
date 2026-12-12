@@ -158,7 +158,7 @@ func TestParsePromRulesWithOptions_AmbiguousMarkedIncompatibleWithoutDoublePass(
 func TestParsePromRulesWithOptions_StrictOffLeavesFieldsZero(t *testing.T) {
 	t.Parallel()
 	// Default options (StrictPromQL=false) MUST NOT touch
-	// PromCompatible / StrictPromError. PR-1 callers depend on this
+	// PromCompatible / StrictPromError. Non-strict callers depend on this
 	// to avoid the upstream parser cost.
 	src := mustReadTestdata(t, "promrule_basic.yaml")
 	res, err := ParsePromRulesWithOptions(src, "promrule_basic.yaml", testGeneratedBy, ParseOptions{})

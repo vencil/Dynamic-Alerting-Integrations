@@ -1,6 +1,6 @@
 package main
 
-// config_identity_test.go — GET /api/v1/config/identity (#2069).
+// config_identity_test.go — GET /api/v1/config/identity.
 //
 // The identity is only worth anything if EVERY install path writes it: a
 // path that commits a new config but leaves config_hash or parse_failed at
@@ -268,7 +268,7 @@ func TestConfigIdentity_Hierarchical(t *testing.T) {
 	wantIdentity(t, m, tr, "_defaults.yaml")
 }
 
-// #4042: in hierarchical mode a tick decided "changed" from the files alone,
+// In hierarchical mode a tick decided "changed" from the files alone,
 // so an entry that became unreadable — no file added, removed or rewritten —
 // was never reloaded and config_hash stayed on the tree before it, while a
 // fresh walk of the same tree gave another identity.
@@ -438,7 +438,7 @@ func TestConfigIdentity_CrossLanguageGolden(t *testing.T) {
 		t.Errorf("directory identity = %+v, want config_hash %s and nothing failed", got, g.ExpectedDirectoryHash)
 	}
 
-	// #4042: the key is in the identity — the same bytes under a key of
+	// The key is in the identity — the same bytes under a key of
 	// another class (a tenant file renamed into a platform one) is another.
 	if g.Rename.From == "" || g.Rename.ExpectedDirectoryHash == g.ExpectedDirectoryHash {
 		t.Fatalf("golden rename case gutted: %+v", g.Rename)

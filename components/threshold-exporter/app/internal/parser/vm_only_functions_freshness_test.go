@@ -80,7 +80,7 @@ func TestVMOnlyFunctions_VersionPinMatchesGoMod(t *testing.T) {
 // commit message reviewer can sanity-check.
 func TestVMOnlyFunctions_AllowlistCoverageFloor(t *testing.T) {
 	t.Parallel()
-	const floor = 80 // PR-2 seed: 95 entries; floor leaves margin for purposeful trim
+	const floor = 80 // below the list size, leaving margin for purposeful trim
 	got := len(VMOnlyFunctionNames())
 	if got < floor {
 		t.Errorf("vm_only_functions.yaml has %d entries; floor is %d. Was an entry removed in error?", got, floor)

@@ -5,7 +5,7 @@ package main
 // (4) Gather duplicate-guard: the WORST-CASE spelling collision (defaults AND
 //     tenant overrides both carry old+new spellings, base and _critical) must
 //     Gather cleanly with exactly one canonical + one legacy row per severity.
-//     Without the decode's one-key-per-threshold fold (#4253), two rows with
+//     Without the decode's one-key-per-threshold fold, two rows with
 //     identical label sets would fail the whole Prometheus Gather (a scrape
 //     500 — the outage mode this test exists to make impossible).
 // (7) da_config_deprecated_keys: per-tenant deprecated-spelling count as a
@@ -26,7 +26,7 @@ import (
 // live key.
 const retiredBase = "mysql_" + "cpu"
 
-// decodedYAML is body decoded the way every config file is (#4253, #4413):
+// decodedYAML is body decoded the way every config file is:
 // one key per threshold, the spelling each line was written in on its value.
 func decodedYAML(t *testing.T, body string) *ThresholdConfig {
 	t.Helper()
@@ -42,7 +42,7 @@ func TestCollector_AliasWorstCaseCollision_GatherCleanAndExactSeries(t *testing.
 	// Both spellings in defaults AND in the tenant's overrides, base and
 	// critical tiers — every dedup path is exercised at once. Distinct
 	// values prove the canonical entry wins each conflict. Decoded, as every
-	// config is (#4253): the decode keeps one key per threshold.
+	// config is: the decode keeps one key per threshold.
 	cfg := decodedYAML(t, "defaults:\n  "+retiredBase+": 70\n  mysql_threads_running: 80\n"+
 		"tenants:\n  tenant-mixed:\n    "+retiredBase+": \"60\"\n    mysql_threads_running: \"65\"\n"+
 		"    "+retiredBase+"_critical: \"90\"\n    mysql_threads_running_critical: \"95\"\n")
@@ -76,7 +76,7 @@ func TestCollector_AliasWorstCaseCollision_GatherCleanAndExactSeries(t *testing.
 	}
 }
 
-// TestCollector_AliasDimensionalWorstCase_GatherClean (#1231 review F1):
+// TestCollector_AliasDimensionalWorstCase_GatherClean:
 // dimensional overrides join the dual-emit contract. Worst case = both
 // spellings of the SAME dimensional key (identical label set) in one tenant:
 // canonical-wins dedup runs on the full canonical key INCLUDING the label

@@ -3,7 +3,7 @@ package main
 // Three-state + scheduled value tests — UTC time-window overrides,
 // scalar/structured ScheduledValue YAML round-trip, FirstMatchWins
 // semantics, cross-midnight windows, ResolveAt at arbitrary times.
-// Split out of config_test.go in PR-2; shared helpers live in
+// Shared helpers live in
 // config_test.go.
 
 import (
@@ -18,7 +18,7 @@ import (
 // region ScheduledValuesAndTimeWindows — YAML parsing, time-window resolution, and scheduled overrides
 
 // ============================================================
-// Phase 11 B4: Scheduled Value / Time-Window Override Tests
+// Scheduled Value / Time-Window Override Tests
 // ============================================================
 
 func TestScheduledValue_UnmarshalYAML_Scalar(t *testing.T) {
@@ -315,7 +315,7 @@ tenants:
 
 	// During backup window
 	inside := time.Date(2026, 1, 15, 3, 0, 0, 0, time.UTC)
-	// #3832: the built-in rows are not this test's.
+	// The built-in rows are not this test's.
 	resolved := dropBuiltinRows(cfg.ResolveAt(inside))
 	sort.Slice(resolved, func(i, j int) bool { return resolved[i].Tenant < resolved[j].Tenant })
 

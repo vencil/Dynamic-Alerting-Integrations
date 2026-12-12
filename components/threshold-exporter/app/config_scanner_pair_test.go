@@ -1,6 +1,6 @@
 package main
 
-// Sweep B-2 of #1521 (PR #1569): the mechanism PAIRS that must agree.
+// The mechanism PAIRS that must agree.
 //
 // ⛔ WHY PAIRS ARE THEIR OWN CATEGORY. #1521 was not "a scanner had a bug".
 // It was two enumerators over one directory tree with different selection
@@ -31,9 +31,9 @@ import (
 //
 // `scanDirFileHashes` feeds `GetConfig()` → the collector → `/metrics`.
 // `scanDirHierarchical` feeds `ResolveAt` → `/effective`. `fullDirLoad` calls
-// both and, before this PR, never compared them: a tenant one directory down
-// was in the second and not the first, so `/effective` answered and no series
-// existed — with no error, no WARN and no metric to notice it by.
+// both, and if the two disagree — a tenant one directory down in the second
+// and not the first — `/effective` answers while no series exists, with no
+// error, no WARN and no metric to notice it by.
 //
 // The contract asserted is one-directional on purpose: every file the
 // hierarchical walker ATTRIBUTES (as a tenant source or as a defaults file)
@@ -108,7 +108,7 @@ func TestBothScannersSeeTheSameFiles(t *testing.T) {
 // state against a from-scratch load of the same tree makes "which fields did
 // you remember" stop being a judgement call.
 //
-// ⛔ TWO BASE TREES (#1577). The reload is the watch path's (watchReload), and
+// ⛔ TWO BASE TREES. The reload is the watch path's (watchReload), and
 // that reaches the fast path only for a tree with no `_defaults` carrier — on
 // the carrier tree every mutation below is a hierarchical reload (a full flat
 // rebuild), which is what production runs there and is still worth pinning
@@ -193,7 +193,7 @@ func pairMutationAgrees(t *testing.T, build func(t *testing.T, dir string), flat
 // table's second leg asserted served=true on both planes; the owner removed
 // that fail-safe, so both legs now assert the tenant is gone from both.
 //
-// ⚠️ THE TREE HAS NO `_defaults` CARRIER, AND MUST NOT (#1577). Both branches
+// ⚠️ THE TREE HAS NO `_defaults` CARRIER, AND MUST NOT. Both branches
 // live in incrementalLoadFrom, which the watch path reaches only for a tree
 // with no carrier; with one, every reload is the hierarchical path's full
 // flat rebuild and the tenant-only branch never runs. The full-rebuild branch
@@ -283,7 +283,7 @@ func TestAnUnparseableFileMovesBothPlanesTogether(t *testing.T) {
 // divergenceERR=true`; after: `true / false`.
 //
 // ⛔ THE WATCH PATH NO LONGER REACHES THIS STATE, AND THE TEST REACHES IT ON
-// PURPOSE (#1577). Since #2452 the watch path rejects a scan carrying a
+// PURPOSE. Since #2452 the watch path rejects a scan carrying a
 // duplicate (TreeScan.Conflict) before incrementalLoadFrom sees it, and the
 // unchecked `IncrementalLoad()` entry is gone. The removal loops' "is it still
 // declared, and whose value" logic is unchanged and still the only thing
@@ -329,7 +329,7 @@ func TestATenantDeclaredInTwoFilesSurvivesAnEditToEitherOne(t *testing.T) {
 			// defect is the randomised differential. Kept because the fixture
 			// is more realistic with it, not because it guards anything.
 			//
-			// ⛔ NO `_defaults` CARRIER (#2593). incrementalLoadFrom refuses a
+			// ⛔ NO `_defaults` CARRIER. incrementalLoadFrom refuses a
 			// scan holding one — the watch path never hands it one — so a
 			// carrier here would make every step below fail on that refusal
 			// instead of exercising the removal loops. The tree used to have
@@ -450,7 +450,7 @@ func TestATenantDeclaredInTwoFilesSurvivesAnEditToEitherOne(t *testing.T) {
 // it). wantConflict states which kind of scan the caller is feeding, so the
 // fixture cannot quietly stop building the duplicate it exists for. Only the
 // Conflict is cleared: a tree with a `_defaults` carrier is still refused by
-// incrementalLoadFrom (#2593), so the fixture must be carrier-free.
+// incrementalLoadFrom, so the fixture must be carrier-free.
 func incrementalLoadAcceptingDuplicate(t *testing.T, m *ConfigManager, wantConflict bool) error {
 	t.Helper()
 	m.reloadMu.Lock()
@@ -564,7 +564,7 @@ func buildPairBaseTree(t *testing.T, dir string) {
 
 // buildPairFlatTree is buildPairBaseTree without a `_defaults` carrier
 // anywhere: the same root and nested tenant files, so the watch path stays
-// flat and reloads through incrementalLoadFrom (#1577). A `_profiles.yaml`
+// flat and reloads through incrementalLoadFrom. A `_profiles.yaml`
 // stands in as the root platform file, with a `tenants:` block giving t-root a
 // key its own file does not — the two-source shape the patch path must union.
 func buildPairFlatTree(t *testing.T, dir string) {

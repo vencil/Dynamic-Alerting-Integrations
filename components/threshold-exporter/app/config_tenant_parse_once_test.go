@@ -1,8 +1,8 @@
 package main
 
-// #2153: one merge pass — a cold load, or one reload tick — reads and parses
+// One merge pass — a cold load, or one reload tick — reads and parses
 // each tenant file once (tenantFilesOnce) and merges every tenant it
-// declares from that one parse, where it used to parse the whole file once
+// declares from that one parse, not once per tenant. These pin that the sharing is invisible (each tenant's
 // per tenant. These pin that the sharing is invisible (each tenant's
 // merged_hash, error, log lines and parse-failure counts are those of a
 // parse of its own — recomputeMergedHash with a fresh tenantFilesOnce per
@@ -23,8 +23,8 @@ import (
 )
 
 // parseOnceTrees are trees whose tenant files each declare several tenants,
-// over every input the merge reads: a defaults chain, root platform blocks
-// (#2019), profiles (#2117), a broken subtree defaults file (its tenants'
+// over every input the merge reads: a defaults chain, root platform blocks,
+// profiles, a broken subtree defaults file (its tenants'
 // merges fail) and a broken tenant file (the walker drops it).
 func parseOnceTrees() map[string]map[string]string {
 	return map[string]map[string]string{

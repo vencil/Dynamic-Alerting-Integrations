@@ -2,7 +2,7 @@ package guard
 
 // Markdown renderer for posting GuardReports as PR comments.
 //
-// GitHub-Flavored Markdown so the GitHub Actions wrapper (PR-5) can
+// GitHub-Flavored Markdown so the GitHub Actions wrapper can
 // post the output verbatim
 // and reviewers see properly-rendered tables.
 //

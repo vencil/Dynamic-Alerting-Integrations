@@ -2,7 +2,7 @@ package main
 
 // go/ast guard for the dependency direction depguard's `logic-no-nethttp` rule
 // declares in .golangci.yml: the pure-logic packages reused by the CLI tools
-// (da-parser / da-guard) must not import net/http (#1870).
+// (da-parser / da-guard) must not import net/http.
 //
 // depguard enforces the same rule in the Go Lint job. This test does not read
 // the lint config, so dropping depguard from `linters.enable` (measured: the

@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Debounce + diffAndReload tests (v2.7.0 Phase 3)
+// Debounce + diffAndReload tests
 // ============================================================
 //
 // These tests use a 1ms debounce window to keep wall-clock time cheap while
@@ -145,8 +145,8 @@ func TestTriggerDebouncedReload_TimerResetExtendsWindow(t *testing.T) {
 }
 
 // TestTriggerDebouncedReload_ZeroWindowIsSynchronous verifies the opt-out
-// path: debounceWindow == 0 executes diffAndReload inline, matching the
-// v2.6.0 tick→reload behavior for users who want the old semantics.
+// path: debounceWindow == 0 executes diffAndReload inline, one reload per
+// detected tick.
 func TestTriggerDebouncedReload_ZeroWindowIsSynchronous(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
@@ -288,7 +288,7 @@ defaults:
 
 // TestDiffAndReload_FlatModeFallback verifies that when there is no
 // _defaults.yaml anywhere in the tree, diffAndReload delegates to the
-// v2.6.0 incremental path (incrementalLoadFrom) and does not try to build an inheritance
+// flat incremental path (incrementalLoadFrom) and does not try to build an inheritance
 // graph.
 func TestDiffAndReload_FlatModeFallback(t *testing.T) {
 	dir := t.TempDir()
@@ -394,9 +394,8 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	// *configMetrics (no global swap), an in-flight fireDebounced
 	// goroutine from THIS test (started before t.Cleanup ran) can land
 	// an ObserveReloadDuration on `fresh` after our final read. Delta
-	// assertions tolerate that intra-test late observation. Cross-test
-	// leak is no longer a concern post-#4a (sibling tests use their
-	// own fresh).
+	// assertions tolerate that intra-test late observation. Sibling tests
+	// use their own fresh metrics, so nothing leaks across tests.
 	baseReload := histogramSampleCount(t, fresh.ReloadDuration)
 	baseBatchCount := histogramSampleCount(t, fresh.DebounceBatch)
 	baseFire := m.DebounceFiredCount()
@@ -628,8 +627,8 @@ func TestTriggerDebouncedReload_Concurrent(t *testing.T) {
 // file's basename counter and stay silent here (the tenant path is logged
 // upstream via logMergeSkip, not in emitParseFailureSignal).
 //
-// The tenant-file branch (config_debounce.go ~659) previously had no direct
-// coverage — integration tests only drove the defaults-chain path. If it
+// The tenant-file branch of the parse-failure path is otherwise covered only
+// indirectly — integration tests drive the defaults-chain path. If it
 // regressed, ops would lose the "this tenant file is persistently broken"
 // signal the docstring promises. Parallel-safe via per-test fresh metrics +
 // captured logger (#4a + #4b).
@@ -698,7 +697,7 @@ func mergeErrFor(t *testing.T, tenant, defaults string) error {
 }
 
 // TestDebounceWindow_ServedAndCommittedStateLagDiskUntilFire pins what a
-// test oracle for "the value the exporter serves" must read (#2586). Inside
+// test oracle for "the value the exporter serves" must read. Inside
 // a 60s debounce window the tenant file already says 23 while the last
 // commit said 21: /metrics and the committed hierarchy must both still say
 // 21, and only the window firing may move them — together — to 23.

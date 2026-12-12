@@ -8,7 +8,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/guard/findingkind"
 )
 
-// #1976 r4: the fix names both places a threshold can be declared. (No `_`
+// The fix names both places a threshold can be declared. (No `_`
 // key reaches the finding: the row generator skips every one, #3045 — the
 // `_`-only "root only" sentence went with that.)
 func TestCheckSubtreeUndeliverable_FixNamesRootAndOptionalOverrides(t *testing.T) {
@@ -24,13 +24,13 @@ func TestCheckSubtreeUndeliverable_FixNamesRootAndOptionalOverrides(t *testing.T
 	if len(report.Findings) != 1 || !strings.Contains(report.Findings[0].Message, both) {
 		t.Errorf("findings = %+v; want one whose message contains %q", report.Findings, both)
 	}
-	// #1976: an error from the start, so the message announces no change.
+	// An error from the start, so the message announces no change.
 	if len(report.Findings) == 1 && strings.Contains(report.Findings[0].Message, "next minor release") {
 		t.Errorf("message still announces a severity change: %q", report.Findings[0].Message)
 	}
 }
 
-// #3475: a dimensional key is served only when its labels are declared under
+// A dimensional key is served only when its labels are declared under
 // the root `dimensions:` — declaring the key or its base fixes nothing, so
 // its message names `dimensions:` and not the declared-key places.
 func TestCheckSubtreeUndeliverable_DimensionalKeyNamesDimensions(t *testing.T) {
@@ -56,7 +56,7 @@ func TestCheckSubtreeUndeliverable_DimensionalKeyNamesDimensions(t *testing.T) {
 	}
 }
 
-// #1976: one error finding per (tenant, key) of UndeliverableInherited, only for
+// One error finding per (tenant, key) of UndeliverableInherited, only for
 // tenants in EffectiveConfigs, sorted; the tenant that has one fails.
 func TestCheckSubtreeUndeliverable(t *testing.T) {
 	t.Parallel()
@@ -87,7 +87,7 @@ func TestCheckSubtreeUndeliverable(t *testing.T) {
 	}
 }
 
-// #3556: a subtree's `<base>_critical{…}` key is not fixed by a `dimensions:`
+// A subtree's `<base>_critical{…}` key is not fixed by a `dimensions:`
 // declaration (a `_critical` tier declares nothing), so its fix sentence
 // names the `N:critical` form; any other dimensional key keeps the
 // declaration sentence.

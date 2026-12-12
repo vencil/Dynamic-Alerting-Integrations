@@ -1,6 +1,6 @@
 package main
 
-// go/ast guard for the phase-2 deletion scope of ADR-036 §11 (#2766, #2486):
+// go/ast guard for the phase-2 deletion scope of ADR-036 §11:
 // phase 2 deletes the Go code that imitates PyYAML, and what may be deleted
 // is decided by who still uses it. tests/shared/phase2_deletion_scope.json
 // declares those users; this test lists them from the source and goes red
