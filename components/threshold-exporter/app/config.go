@@ -570,7 +570,7 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 	// config + config-info land in one consistent lock window.
 	configSource, gitCommit := m.detectConfigSource()
 
-	hierTenantSources, unreachableInherited, afterUnlock := m.installConfig(
+	hierTenantSources, unreachableInherited, parsedDefaults, afterUnlock := m.installConfig(
 		cfg, hash, flatScan, builtin, configSource, gitCommit)
 	if afterUnlock != nil {
 		// Test-only seam, and it must stay the FIRST statement after the
@@ -597,9 +597,6 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 	publishMetadataStringForm(m.getMetrics(), m.getLogger(), metadataStringFormOf(cfg, flatScan))
 	// #3269: the reserved keys written with a schedule, whose `default`
 	// alone is read.
-	m.mu.RLock()
-	parsedDefaults := m.hierarchy.parsedDefaults
-	m.mu.RUnlock()
 	defaultOnly, notApplied := scheduledReservedOf(cfg, flatScan, m.path, parsedDefaults)
 	warnScheduledReserved(m.getLogger(), defaultOnly, notApplied)
 	// #2914: routing-layer keys in a threshold profile, which the expansion
@@ -637,8 +634,9 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 }
 
 // installConfig performs the atomic swap under m.mu and RETURNS the
-// hierarchical tenant population as it stood at that instant, together
-// with the test-only after-unlock hook read in the same window.
+// hierarchical tenant population and the parsed subtree defaults as they
+// stood at that instant, together with the test-only after-unlock hook read
+// in the same window.
 //
 // ⛔ The first return value is the whole reason this function exists, and
 // the reason it is a return value rather than a comment. An earlier
@@ -663,7 +661,7 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 func (m *ConfigManager) installConfig(
 	cfg *ThresholdConfig, hash string, flatScan *flatScanState, builtin builtinCommit,
 	configSource, gitCommit string,
-) (hierTenantSources map[string]string, unreachable map[string][]string, afterUnlock func()) {
+) (hierTenantSources map[string]string, unreachable map[string][]string, parsedDefaults map[string]map[string]any, afterUnlock func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.config = cfg
@@ -676,7 +674,7 @@ func (m *ConfigManager) installConfig(
 	}
 	m.configSource = configSource
 	m.gitCommit = gitCommit
-	return m.hierarchy.tenantSources, m.hierarchy.unreachableInherited, m.afterCommitUnlock
+	return m.hierarchy.tenantSources, m.hierarchy.unreachableInherited, m.hierarchy.parsedDefaults, m.afterCommitUnlock
 }
 
 // Load loads config from either a single file or a directory.
@@ -1103,6 +1101,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 			}
 		}
 		m.hierarchy.tenantSources = next
+		m.hierarchy.gen++ // an install of the state retryFailedMergedHashes snapshots
 	}
 
 	// Existence is THIS scan's verdict, on both branches (see
