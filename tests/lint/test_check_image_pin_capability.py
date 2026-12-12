@@ -1187,8 +1187,25 @@ def test_text_parsers_match_lib_lint_helpers_on_head():
     build_sh = (REPO_ROOT / "components" / "da-tools" / "app" / "build.sh")
     assert (gate.parse_command_map_text(entrypoint.read_text(encoding="utf-8"))
             == _lint_helpers.parse_command_map())
+    # HEAD's build.sh lists no files (it copies the computed set), so the
+    # tag-blob reader answers empty there and the computed set is asked.
+    assert gate.parse_tool_files_text(build_sh.read_text(encoding="utf-8")) == set()
     assert (gate.parse_tool_files_text(build_sh.read_text(encoding="utf-8"))
-            == _lint_helpers.parse_build_sh_tools())
+            == _lint_helpers.parse_build_sh_tools(build_sh))
+
+
+def test_a_tag_without_tool_files_is_computed_from_its_own_tree(monkeypatch):
+    """A tag cut after the file list became computed: its basenames are the
+    shipped set of that tag's tree — the unreleased version reads the working
+    tree's (the same computation build.sh runs)."""
+    import _shipped_set  # noqa: PLC0415
+    tag = gate.unreleased_tools_tag()
+    monkeypatch.setattr(gate, "tag_exists", lambda t: False)
+    monkeypatch.setattr(gate, "ALLOW_UNRELEASED_FROM_WORKTREE", True)
+    got = gate.shipped_basenames_at(tag, "#!/usr/bin/env bash\n")
+    assert got == set(_shipped_set.compute_tree().basenames)
+    # …and a tag's build.sh that still lists TOOL_FILES is read from the list.
+    assert gate.shipped_basenames_at(tag, "TOOL_FILES=(\n  ops/a.py\n)\n") == {"a.py"}
 
 
 def test_head_would_satisfy_both_workloads():
@@ -1200,7 +1217,9 @@ def test_head_would_satisfy_both_workloads():
     entrypoint = (REPO_ROOT / "components" / "da-tools" / "app" / "entrypoint.py")
     build_sh = (REPO_ROOT / "components" / "da-tools" / "app" / "build.sh")
     command_map = gate.parse_command_map_text(entrypoint.read_text(encoding="utf-8"))
-    tool_files = gate.parse_tool_files_text(build_sh.read_text(encoding="utf-8"))
+    import _shipped_set  # noqa: PLC0415
+    assert gate.parse_tool_files_text(build_sh.read_text(encoding="utf-8")) == set()
+    tool_files = _shipped_set.compute_tree().basenames
     assert command_map.get("generator-service") == "generator_service.py"
     assert "generator_service.py" in tool_files
     assert "_federation_revocation_reconciler.py" in tool_files

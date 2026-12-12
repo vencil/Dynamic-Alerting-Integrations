@@ -7,6 +7,8 @@ and its `thresholds` (registry key order), BUILTIN_DEFAULT_KEYS: the keys the
 readers build in with a platform value (`arming: default`, the same derivation
 as builtin_defaults_gen.go, #3832), and EXPECTED_EXPORTER_KINDS: the packs with
 `presence:`, the kinds a tenant may name in `_expected_exporters` (#4097).
+SHIPS_WITH: the packs' files, which the da-tools image carries beside this
+module (scripts/tools/lint/_shipped_set.py reads it).
 Edit the registry, then run
   python3 scripts/tools/lint/check_threshold_registry.py --regen
 `--ci` (pre-commit, CI) fails while this file is stale.
@@ -872,3 +874,19 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
 BUILTIN_DEFAULT_KEYS = frozenset({'container_cpu', 'container_cpu_throttle', 'container_memory', 'db2_log_usage_percent', 'db2_storage_path_used_percent', 'db2_tablespace_used_percent', 'es_disk_usage_percent', 'es_heap_usage_percent', 'mysql_connection_usage_percent', 'mysql_replication_lag', 'oracle_process_usage_percent', 'oracle_tablespace_used_percent', 'pg_connections', 'pg_replication_lag', 'rabbitmq_node_mem_percent'})
 
 EXPECTED_EXPORTER_KINDS = ('clickhouse', 'db2', 'elasticsearch', 'jvm', 'kafka', 'mariadb', 'mongodb', 'nginx', 'oracle', 'postgresql', 'rabbitmq', 'redis',)
+
+SHIPS_WITH = (
+    'rule-packs/rule-pack-clickhouse.yaml',
+    'rule-packs/rule-pack-db2.yaml',
+    'rule-packs/rule-pack-elasticsearch.yaml',
+    'rule-packs/rule-pack-jvm.yaml',
+    'rule-packs/rule-pack-kafka.yaml',
+    'rule-packs/rule-pack-kubernetes.yaml',
+    'rule-packs/rule-pack-mariadb.yaml',
+    'rule-packs/rule-pack-mongodb.yaml',
+    'rule-packs/rule-pack-nginx.yaml',
+    'rule-packs/rule-pack-oracle.yaml',
+    'rule-packs/rule-pack-postgresql.yaml',
+    'rule-packs/rule-pack-rabbitmq.yaml',
+    'rule-packs/rule-pack-redis.yaml',
+)

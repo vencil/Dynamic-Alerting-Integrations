@@ -417,8 +417,9 @@ jobs:
           # version. Stateless, so a main run superseded by a later push leaves
           # nothing unchecked: the next run still compares with that commit.
           pre-commit run chart-version-bump --all-files
-          # The same image carrier, from the source side (#1503): build.sh ↔
-          # COMMAND_MAP, the shipped set's transitive imports / data files, and
+          # The same image carrier, from the source side (#1503): the shipped
+          # set computes (COMMANDS → import closure → SHIPS_WITH), build.sh
+          # copies it and lists nothing by hand, and
           # the layout-depth rule (a shipped tool must not locate repo files by
           # counting levels, #1494 / #1501). Before this line the hook ran
           # locally only; in CI the rule was reached solely through its pytest

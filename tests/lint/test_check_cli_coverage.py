@@ -40,37 +40,6 @@ def tmp_entrypoint(tmp_path):
 
 
 @pytest.fixture
-def tmp_entrypoint_with_help(tmp_path):
-    """Create entrypoint.py with COMMAND_MAP and help text."""
-    content = textwrap.dedent("""\
-        def _build_help_text(lang):
-            if lang == 'zh':
-                return \"\"\"
-        Commands:
-            check-alert       查詢
-            diagnose          健康檢查
-            scaffold          產生配置
-        \"\"\"
-            else:
-                return \"\"\"
-        Commands:
-            check-alert       Query alert
-            diagnose          Health check
-            scaffold          Generate config
-        \"\"\"
-
-        COMMAND_MAP = {
-            "check-alert": "check_alert.py",
-            "diagnose": "diagnose.py",
-            "scaffold": "scaffold_tenant.py",
-        }
-    """)
-    p = tmp_path / "entrypoint.py"
-    p.write_text(content, encoding="utf-8")
-    return p
-
-
-@pytest.fixture
 def tmp_cheat_sheet(tmp_path):
     """Create a minimal cheat-sheet.md."""
     content = textwrap.dedent("""\
@@ -184,15 +153,16 @@ class TestParseCommandMap:
 # ---------------------------------------------------------------------------
 
 class TestParseHelpText:
-    def test_basic(self, tmp_entrypoint_with_help):
-        result = cc.parse_help_text_commands(tmp_entrypoint_with_help)
-        assert "check-alert" in result
-        assert "diagnose" in result
-        assert "scaffold" in result
+    def test_basic(self):
+        text = ("Commands:\n"
+                "    check-alert       Query alert\n"
+                "    diagnose          Health check\n"
+                "    scaffold          Generate config\n")
+        assert cc.parse_help_text_commands(text) == {
+            "check-alert", "diagnose", "scaffold"}
 
-    def test_filters_non_commands(self, tmp_path):
-        content = textwrap.dedent("""\
-            text = \"\"\"
+    def test_filters_non_commands(self):
+        text = textwrap.dedent("""\
             Usage:
                 da-tools <command>
             Commands:
@@ -200,15 +170,90 @@ class TestParseHelpText:
             Global environment variables:
                 PROMETHEUS_URL  endpoint
                 DA_LANG         language
-            \"\"\"
         """)
-        p = tmp_path / "ep.py"
-        p.write_text(content, encoding="utf-8")
-        result = cc.parse_help_text_commands(p)
-        assert "check-alert" in result
-        assert "PROMETHEUS_URL" not in result
-        assert "DA_LANG" not in result
-        assert "Usage" not in result
+        result = cc.parse_help_text_commands(text)
+        assert result == {"check-alert"}
+
+    def test_an_empty_description_does_not_swallow_the_next_row(self):
+        """The row is still not a command (it has no text), but the next one is."""
+        text = ("Commands:\n"
+                "    validate-config   \n"
+                "    config-diff       Directory-level diff\n")
+        assert cc.parse_help_text_commands(text) == {"config-diff"}
+
+
+_TABLE_SRC = textwrap.dedent("""\
+    from typing import NamedTuple
+
+
+    class Cmd(NamedTuple):
+        script: str
+        group: str
+        zh: str
+        en: str
+
+
+    GROUPS = {
+        "a": ("命令 (A):", "Commands (A):"),
+    }
+    COMMANDS = {
+        "check-alert": Cmd("check_alert.py", "a", "查詢", "Query"),
+        "diagnose": Cmd("diagnose.py", group="a", zh="健康", en="Health"),
+    }
+""")
+
+
+class TestCommandTable:
+    """The COMMANDS table, read with ast — and every way it can be wrong."""
+
+    def test_reads_rows_positional_and_keyword(self):
+        from _lint_helpers import parse_command_table_text, parse_command_groups_text
+        table = parse_command_table_text(_TABLE_SRC)
+        assert table == {
+            "check-alert": {"script": "check_alert.py", "group": "a",
+                            "zh": "查詢", "en": "Query"},
+            "diagnose": {"script": "diagnose.py", "group": "a",
+                         "zh": "健康", "en": "Health"},
+        }
+        assert parse_command_groups_text(_TABLE_SRC) == {
+            "a": ("命令 (A):", "Commands (A):")}
+        assert cc.check_command_table(table, parse_command_groups_text(_TABLE_SRC)) == []
+
+    @pytest.mark.parametrize("row", [
+        'Cmd("x.py", "a", NAME, "en")',      # not a literal
+        'Cmd("x.py", "a", "zh")',            # a field missing
+        'make("x.py", "a", "zh", "en")',     # not a Cmd row
+        'Cmd("x.py", "a", "zh", "en", "z")', # too many
+    ])
+    def test_a_row_it_cannot_read_raises(self, row):
+        from _lint_helpers import CommandTableError, parse_command_table_text
+        src = _TABLE_SRC.replace('Cmd("check_alert.py", "a", "查詢", "Query")', row)
+        with pytest.raises(CommandTableError):
+            parse_command_table_text(src)
+
+    def test_a_source_without_the_table_is_none_not_empty(self):
+        from _lint_helpers import parse_command_map_text, parse_command_table_text
+        legacy = 'COMMAND_MAP = {\n    "check-alert": "check_alert.py",\n}\n'
+        assert parse_command_table_text(legacy) is None
+        # An entrypoint from before the table (a tag) still reads.
+        assert parse_command_map_text(legacy) == {"check-alert": "check_alert.py"}
+
+    def test_missing_help_text_and_undeclared_group_are_errors(self):
+        table = {"x": {"script": "x.py", "group": "a", "zh": " ", "en": "X"},
+                 "y": {"script": "y.py", "group": "nope", "zh": "Y", "en": ""}}
+        groups = {"a": ("A", "A"), "empty": ("E", "E")}
+        msgs = [m for _, m in cc.check_command_table(table, groups)]
+        assert any("'x'" in m and "empty zh help" in m for m in msgs), msgs
+        assert any("'y'" in m and "empty en help" in m for m in msgs), msgs
+        assert any("'nope' is not in GROUPS" in m for m in msgs), msgs
+        assert any("GROUPS['empty']: no command" in m for m in msgs), msgs
+
+    def test_help_rows_both_directions(self):
+        texts = {"zh": "    a   x\n    ghost   y\n", "en": "    a   x\n"}
+        msgs = [m for _, m in cc.check_help_rows({"a", "b"}, texts)]
+        assert "entrypoint help text (zh): missing `b`" in msgs
+        assert "entrypoint help text (en): missing `b`" in msgs
+        assert any("(zh): lists `ghost`" in m for m in msgs), msgs
 
 
 # ---------------------------------------------------------------------------
@@ -323,7 +368,7 @@ class TestCheckCoverage:
         doc = {"check-alert", "old-cmd"}
         errors = cc.check_coverage(cm, doc, "test-doc")
         assert len(errors) == 1
-        assert errors[0][0] == "warning"
+        assert errors[0][0] == "error"
         assert "old-cmd" in errors[0][1]
 
     def test_both_missing_and_extra(self):
@@ -437,6 +482,13 @@ class TestIntegration:
     def _skip_if_no_repo(self):
         if not cc.ENTRYPOINT_PATH.exists():
             pytest.skip("Not running inside project repo")
+
+    def test_real_help_renders_every_command_in_both_languages(self):
+        cmds = parse_command_map_keys(cc.ENTRYPOINT_PATH)
+        texts = cc.render_help(cc.ENTRYPOINT_PATH)
+        assert set(texts) == {"zh", "en"}
+        for lang, text in texts.items():
+            assert cc.parse_help_text_commands(text) == cmds, lang
 
     def test_parse_real_command_map(self):
         cmds = parse_command_map_keys(cc.ENTRYPOINT_PATH)

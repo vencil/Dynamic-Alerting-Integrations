@@ -74,7 +74,7 @@ from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE  # noqa: E402  (#4355: t
 # ---------------------------------------------------------------------------
 #: ⛔ THE built-in policy is a file, not a dict here (#4099): the repo's own
 #: lint policy, .github/custom-rule-policy.yaml, which the da-tools image
-#: ships beside this module (build.sh REPO_DATA_FILES). It was written three
+#: ships beside this module (SHIPS_WITH below). It was written three
 #: times — this module, that file, the docs' copy — and `holt_winters`, gone in
 #: Prometheus 3, outlived the rename in all three. The docs include the file
 #: (pymdownx.snippets); gen_recipe_contract.py writes its compiled-pack
@@ -83,6 +83,10 @@ from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE  # noqa: E402  (#4355: t
 #: (missing marker → ERROR), and only the listed keys are overridden; CI
 #: separately drift-checks the pack via compile_custom_alerts.py --check.
 BUILTIN_POLICY_NAME = "custom-rule-policy.yaml"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the built-in policy; without it
+#: lint refuses to run (builtin_policy_missing) rather than lint by nothing.
+SHIPS_WITH = (".github/custom-rule-policy.yaml",)
 _BUILTIN_POLICY_IN_REPO = (".github", BUILTIN_POLICY_NAME)
 _BUILTIN_POLICY: "dict | None" = None
 

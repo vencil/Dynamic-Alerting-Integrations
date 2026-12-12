@@ -1,0 +1,16 @@
+# The Go binaries the da-tools image bundles — THE list. Read through
+# scripts/ops/da_tools_go_binaries.sh by build.sh (builds each for
+# linux/amd64 + arm64), the Makefile's docker-build-all and the two image-build
+# workflows (stub them), and release.yaml (cross-compiles the `released` ones
+# as static binaries for tools/v* releases). The Dockerfile cannot read it:
+# tests/ops/test_da_tools_go_binaries.py holds its COPY lines to this list.
+#
+# Columns: name, Go module dir (repo-relative), package within it, whether
+# build.sh stamps `-X main.Version=v<da-tools VERSION>`, whether a tools/v*
+# release publishes it as a static binary.
+#
+# name        module                              package            stamp  released
+da-guard      components/threshold-exporter/app   ./cmd/da-guard     yes    yes
+da-parser     components/threshold-exporter/app   ./cmd/da-parser    yes    yes
+da-crdecode   components/threshold-exporter/app   ./cmd/da-crdecode  yes    no
+da-read       components/da-read                  .                  no     no

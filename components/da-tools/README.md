@@ -331,12 +331,14 @@ docker run --rm -v $(pwd)/conf.d:/data/conf.d:ro ghcr.io/vencil/da-tools \
 
 ### 6.2 Bundle Artifacts
 
-`da-tools` image 在 build 階段把三顆 Go binary 一起打包進來，air-gapped 環境一顆 image 就齊：
+`da-tools` image 在 build 階段把本 repo 編的 Go binary 一起打包進來，air-gapped 環境一顆 image 就齊。清單只有一份：[`app/go-binaries.txt`](app/go-binaries.txt)（`build.sh`、Makefile、映像建置與 release workflow 都經 [`scripts/ops/da_tools_go_binaries.sh`](../../scripts/ops/da_tools_go_binaries.sh) 讀它；Dockerfile 的 `COPY` 由 `tests/ops/test_da_tools_go_binaries.py` 對齊）：
 
 | Binary | Wrap by | 來源 | 子命令 |
 |--------|---------|------|--------|
 | `/usr/local/bin/da-guard` | `da-tools guard` | [`components/threshold-exporter/app/cmd/da-guard/`](../../components/threshold-exporter/app/cmd/da-guard/) | `defaults-impact` |
 | `/usr/local/bin/da-parser` | `da-tools parser` | [`components/threshold-exporter/app/cmd/da-parser/`](../../components/threshold-exporter/app/cmd/da-parser/) | `import` / `allowlist` |
+| `/usr/local/bin/da-crdecode` | 內部（Python 工具經 `$PATH` 或 `$DA_CRDECODE_BINARY` 呼叫） | [`components/threshold-exporter/app/cmd/da-crdecode/`](../../components/threshold-exporter/app/cmd/da-crdecode/) | — |
+| `/usr/local/bin/da-read` | 內部（Python 工具經 `$PATH` 或 `$DA_READ_BINARY` 呼叫） | [`components/da-read/`](../../components/da-read/) | — |
 
 > Binary 解析順序（每個 dispatcher 都遵循）：`--<name>-binary <path>` → `$<NAME>_BINARY` env → `$PATH`。Image 內第三層永遠命中 `/usr/local/bin/`。
 
@@ -408,8 +410,8 @@ kind load docker-image da-tools:dev --name dynamic-alerting-cluster
 ```
 
 `build.sh` 的工作流程：
-1. 從 [`scripts/tools/`](../../scripts/tools/) 複製 [TOOL_FILES](app/build.sh) 列表內的 Python 工具進 build context（原樣複製、攤平成單層目錄，不改寫原始碼——repo 佈局用的 parent-dir `sys.path.insert` 在映像裡指向 `/opt`，無害，見 [#2313](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2313)）
-2. 從 [`components/threshold-exporter/app/cmd/`](../../components/threshold-exporter/app/cmd/) 編 `da-guard` / `da-parser` / `da-crdecode` 的 linux/amd64 與 arm64 binary
+1. 複製**計算出來的**出貨集合進 build context（原樣複製、攤平成單層目錄，不改寫原始碼——repo 佈局用的 parent-dir `sys.path.insert` 在映像裡指向 `/opt`，無害，見 [#2313](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2313)）。集合由 [`scripts/tools/lint/_shipped_set.py`](../../scripts/tools/lint/_shipped_set.py) 算出：`entrypoint.py` 的 `COMMANDS` 指到的腳本（加上少數宣告過的非命令入口）→ 它們在 `scripts/tools/` 內的 import 閉包 → 各模組自己用 `SHIPS_WITH = (...)` 宣告的資料檔。新增命令只要在 `COMMANDS` 加一列；模組要帶資料檔就寫在那個模組的 `SHIPS_WITH`，不必改 `build.sh`
+2. 編 [`app/go-binaries.txt`](app/go-binaries.txt) 列出的每顆 Go binary 的 linux/amd64 與 arm64 版本
 3. `docker build` → 清理臨時檔
 
 **前置需求**：本地需有 Go 1.26+ 才能編 Go binary。CI 已有 `actions/setup-go`。

@@ -648,11 +648,11 @@ MUTATIONS: list[Mutation] = [
     Mutation(
         target_file="scripts/tools/lint/check_build_completeness.py",
         test_file="tests/lint/test_check_build_completeness.py",
-        label="append-form tripwire: stop rejecting `NAME+=(`",
-        fn_name="check_append_form_arrays",
+        label="hand-list tripwire: stop rejecting `TOOL_FILES=(` / `+=(` in build.sh",
+        fn_name="check_build_sh_uses_shipped_set",
         old="        for m in pattern.finditer(src):",
         new="        for m in []:",
-        kill_test="test_append_form_is_an_error",
+        kill_test="test_a_reintroduced_hand_list_is_an_error",
     ),
     Mutation(
         target_file="scripts/tools/lint/_lint_helpers.py",

@@ -576,9 +576,21 @@ from _lib_io import (  # noqa: E402
     CONFD_TENANT_SCHEMA as _TENANT_SCHEMA)
 
 
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the conf.d JSON Schemas the yaml_quoting row
+#: reads (#2164); platform-defaults and routing-profiles (#2245) $ref the
+#: tenant one, so the three ship together. Missing, the row is FAIL +
+#: caller_error (exit 2), never skipped.
+SHIPS_WITH = (
+    "docs/schemas/tenant-config.schema.json",
+    "docs/schemas/platform-defaults.schema.json",
+    "docs/schemas/routing-profiles.schema.json",
+)
+
+
 def _find_schema(name: str) -> Path | None:
     """Flat first (the da-tools image ships the schemas beside the tools —
-    build.sh REPO_DATA_FILES), then `docs/schemas/` under THIS tree's root
+    SHIPS_WITH above), then `docs/schemas/` under THIS tree's root
     (`find_project_root`, #2845: never an enclosing project's)."""
     from _lib_compat import find_project_root
     here = Path(__file__).resolve().parent

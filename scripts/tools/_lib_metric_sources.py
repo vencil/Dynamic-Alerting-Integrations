@@ -50,9 +50,12 @@ CHART_SOURCES: "dict[str, tuple[str, str, tuple[str, ...]]]" = {
 
 #: The generated reading of CHART_SOURCES: {chart: {family: {labels: [label,
 #: ...] or null, type}}}, null a label set the source does not spell out.
-#: Beside this module because the da-tools image ships scripts/tools flat
-#: (build.sh).
+#: Beside this module because the da-tools image ships scripts/tools flat;
+#: declared in SHIPS_WITH below, as without it tenant_presence raises (#4387).
 METRIC_LABELS_FILE = "metric_labels.json"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the generated label table.
+SHIPS_WITH = ("scripts/tools/metric_labels.json",)
 
 #: The series names a histogram or summary family writes besides its own
 #: (pkg/metricdecl's exposedSuffixes, HasSeriesOf).

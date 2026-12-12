@@ -77,6 +77,11 @@ EXIT_USAGE_ERROR = EXIT_CALLER_ERROR  # nothing verified: bad args, conf.d missi
 # Lazy-import describe_tenant — same dir, can't relative-import in script mode
 _TOOL_DIR = Path(__file__).resolve().parent
 _DESCRIBE_PATH = _TOOL_DIR / "describe_tenant.py"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): describe_tenant, loaded by
+#: path above (no import names it). It ships as this tool's library, not as a
+#: da-tools subcommand: its arg shape is not a stable public CLI yet.
+SHIPS_WITH = ("scripts/tools/dx/describe_tenant.py",)
 
 
 def _load_describe_module():
