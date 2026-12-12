@@ -511,9 +511,8 @@ def test_the_resolve_workflow_triggers_on_overlay_values_files() -> None:
 # registry at all. Not by decision, by three independent misses that each read
 # as deliberate scoping until checked against the question:
 #   * the extractor's SOURCE_GLOBS cover `helm/` and `k8s/`, never `scripts/`;
-#   * all three Renovate image customManagers require `@sha256:` in the match, which
-#     these refs deliberately do not carry (tag pins: the customer has no
-#     updater of ours to re-resolve a digest);
+#   * no Renovate customManager reached the pin table (fixed in #4653: the
+#     two third-party refs are now tag@digest, depName `delivered/<image>`);
 #   * the offline pin guard that DOES exist says in its own docstring that it
 #     checks floating-vs-concrete SHAPE and never currency.
 #
@@ -567,8 +566,8 @@ _DELIVERED_PRODUCT_FLOOR = 3
 # Measured against the real products (2026-08-06, three deploy methods):
 # 1175 scalars → exactly 5 matches — the 4 third-party refs plus the
 # first-party da-tools ref filtered out below. Zero false positives. The digest
-# widening did NOT change that count (the generated products carry no digest
-# ref today); it is drift protection for the ref someone adds next.
+# widening did NOT change that count; since #4653 the two third-party apply
+# refs it matches are tag@digest.
 _GENERATED_REF_SHAPE = re.compile(
     r"^[a-z0-9][\w.\-]*(?::\d+)?(?:/[\w.\-]+)*"          # host[:port]/path…
     r"(?::[\w][\w.\-]*(?:@sha256:[0-9a-f]{64})?"         # :tag  |  :tag@digest

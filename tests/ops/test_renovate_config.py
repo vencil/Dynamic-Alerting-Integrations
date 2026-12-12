@@ -516,6 +516,16 @@ def _resolve(cfg: dict, *, manager: str, dep: str, datasource: str,
             f"emulator does not model — extend _resolve() before relying on it: "
             f"{rule.get('description', '')[:80]}")
         for k in keys:
+            negated = [v for v in rule[k] if v.startswith("!")]
+            # #4653: one all-negated `!<prefix>/**` list on matchDepNames, the
+            # only negation this config uses (Renovate: matches when the name
+            # matches none of the negated globs).
+            if negated:
+                assert k == "matchDepNames" and negated == rule[k] and all(
+                    re.fullmatch(r"![a-z0-9.-]+/\*\*", v) for v in negated), (
+                    f"{k} {rule[k]!r}: the emulator models only an all-negated "
+                    f"`!<prefix>/**` list on matchDepNames")
+                continue
             for v in rule[k]:
                 if k == "matchFileNames":
                     assert re.fullmatch(r"[a-z0-9./-]+/\*\*", v), (
@@ -527,11 +537,26 @@ def _resolve(cfg: dict, *, manager: str, dep: str, datasource: str,
         def holds(k: str) -> bool:
             if k == "matchFileNames":
                 return file is not None and any(fnmatch_path(file, g) for g in rule[k])
+            if rule[k] and all(v.startswith("!") for v in rule[k]):
+                return not any(facts[k].startswith(v[1:-2]) for v in rule[k])  # "!x/**" -> "x/"
             return facts[k] in rule[k]
 
         if all(holds(k) for k in keys):
-            out.update({k: v for k, v in rule.items() if k not in keys and k != "description"})
+            for k, v in rule.items():
+                if k in keys or k == "description":
+                    continue
+                # Renovate merges array options marked `mergeable` (prBodyNotes
+                # among them) by concatenation, not by the later rule winning.
+                if k in _MERGEABLE_ARRAYS and out.get(k):
+                    out[k] = out[k] + v
+                else:
+                    out[k] = v
     return out
+
+
+#: Array options Renovate concatenates across matching packageRules
+#: (`mergeable: true` in its option definitions). Only the one this config uses.
+_MERGEABLE_ARRAYS = {"prBodyNotes"}
 
 
 # (manager, dep, datasource, depType, update) that must NEVER get a Renovate PR,
@@ -1049,8 +1074,10 @@ def test_delivered_images_have_their_own_prs_and_policy():
     in our chart stays there), one PR per image, a 3-day release age, a kubectl
     minor behind the Dashboard, no majors, digests kept."""
     cfg = _load_config()
-    image_group = _resolve(cfg, manager="custom.regex", dep="alpine/kubectl",
-                           datasource="docker", update="patch").get("groupName")
+    chart_kubectl = _resolve(cfg, manager="custom.regex", dep="alpine/kubectl",
+                             datasource="docker", update="patch")
+    image_group = chart_kubectl.get("groupName")
+    assert any("renovate-fixup" in n for n in chart_kubectl.get("prBodyNotes", [])), chart_kubectl
     assert image_group == _resolve(cfg, manager="custom.regex", dep="grafana/grafana",
                                    datasource="docker", update="minor").get("groupName")
     groups = set()
@@ -1061,6 +1088,10 @@ def test_delivered_images_have_their_own_prs_and_policy():
             assert got.get("groupName") and got["groupName"] != image_group, (dep, update, got)
             assert got.get("minimumReleaseAge") == "3 days", (dep, update, got)
             assert got["pinDigests"] is True, (dep, update, got)
+            assert not any("renovate-fixup" in n for n in got.get("prBodyNotes", [])), (
+                f"{dep} {update} inherits the third-party group's renovate-fixup note "
+                f"(prBodyNotes concatenates): {got.get('prBodyNotes')}")
+            assert any("#4653" in n for n in got.get("prBodyNotes", [])), (dep, update, got)
             gated = bool(got.get("dependencyDashboardApproval"))
             assert gated is (dep == "delivered/alpine/kubectl" and update == "minor"), (dep, update, got)
             groups.add((dep, got["groupName"]))

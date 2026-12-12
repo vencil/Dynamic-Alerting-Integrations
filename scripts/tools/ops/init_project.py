@@ -200,15 +200,17 @@ def _h(key: str) -> str:
 # alpine/kubectl (20) version tag was last pushed when that version was
 # released, and fixes arrive as a NEW tag (helm 4.3.2 kept its CVEs for weeks;
 # 4.3.3 fixed them). So tag-only bought no fixes, only the risk that a tag is
-# re-pointed under a job that holds cluster-write credentials. The digest
-# closes that. Our side of the cost — moving tag and digest together — is
+# re-pointed under a job that holds cluster-write credentials. With the
+# digest the pull ignores the tag: a re-pointed tag changes nothing for the
+# job, and only a deleted digest fails it. Our side of the cost — moving tag and digest together — is
 # Renovate's: each pair below carries a `# renovate:` anchor that
 # renovate.json reads (depName `delivered/<image>`, its own PR, apart from the
 # charts' third-party group), and test_renovate_config.py proves every pair is
 # matched.
 # ⚠️ The customer's side of the cost: a registry mirror filled with
 # `docker pull/tag/push` gets a DIFFERENT index digest, so the pinned ref
-# does not resolve there. Copy with `skopeo copy --all` (keeps the index), or
+# does not resolve there. Copy by digest with `skopeo copy --all
+# --preserve-digests <image>@<digest>` (keeps the index), or
 # override the variable with the tag alone. docs/scenarios/
 # gitops-ci-integration.md says so to the customer.
 # Contrast DA_TOOLS_IMAGE: ours, tag-only, moved by the release flow.

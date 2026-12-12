@@ -179,9 +179,10 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "#902 L3 — group all non-major third-party image updates (incl. digest-only refreshes) into ONE PR for low review noise. The self-hosted workflow's weekly cron sets the cadence; a manual workflow_dispatch (incl. dry-run) runs on demand. #1354: scoped to custom.regex so the Dockerfile / dev-container docker deps (also datasource=docker) do NOT fall into this group — each built-in manager has its own group below.",
+      "description": "#902 L3 — group all non-major third-party image updates (incl. digest-only refreshes) into ONE PR for low review noise. The self-hosted workflow's weekly cron sets the cadence; a manual workflow_dispatch (incl. dry-run) runs on demand. #1354: scoped to custom.regex so the Dockerfile / dev-container docker deps (also datasource=docker) do NOT fall into this group — each built-in manager has its own group below. #4653: and not the da-tools init images (delivered/*): a later rule's groupName would win, but prBodyNotes is mergeable and concatenates, so without this exclusion their PRs would also carry this group's 'opens red, run make renovate-fixup' note.",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["docker"],
+      "matchDepNames": ["!delivered/**"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "third-party container images",
       "prBodyNotes": ["⚠️ This PR opens red by design (#3799): on its branch run `make renovate-fixup` (dev container: `make dc-run CMD=\"make renovate-fixup\"`), review the diff and push. It refreshes components/da-read/go.sum, the tests/oauth2-proxy library, the federation-e2e and try-local compose refs, platform-data, the portal IMAGE_MIRROR and dist. A compile error left after that is an upstream API change in a bumped Go module: fix it by hand."]
