@@ -8,6 +8,8 @@ package thresholdmetric
 import (
 	"log"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -25,6 +27,11 @@ import (
 // row — and the drop is left to it, not logged: a caller outside the exporter
 // (da-guard) reports it in its own output instead of the process's log.
 func Emit(ch chan<- prometheus.Metric, resolved []config.ResolvedThreshold, report func(i int, m prometheus.Metric, err error)) {
+	// One Desc per label-name set, built on the first row that has it: a
+	// Desc is a function of its name, help and label names alone (an
+	// invalid label name included, which it carries as its error).
+	descs := make(map[string]*prometheus.Desc)
+	var key strings.Builder
 	for i, t := range resolved {
 		labelNames := []string{"tenant", "metric", "component", "severity"}
 		labelValues := []string{t.Tenant, t.Metric, t.Component, t.Severity}
@@ -57,16 +64,17 @@ func Emit(ch chan<- prometheus.Metric, resolved []config.ResolvedThreshold, repo
 			}
 		}
 
-		desc := prometheus.NewDesc(
-			"user_threshold",
-			// ⚠️ The three states hold for keys the platform gives a default;
-			// a declared key (optional_overrides) has none, so it is
-			// custom-or-silent — saying otherwise here would be the same
-			// untrue claim #1321 removed from the tenant-facing files.
-			"User-defined alerting threshold (config-driven, three-state: custom/default/disable; declared keys have no default: custom or silent)",
-			labelNames,
-			nil,
-		)
+		key.Reset()
+		for _, n := range labelNames { // length-prefixed: no name can run into the next
+			key.WriteString(strconv.Itoa(len(n)))
+			key.WriteByte(':')
+			key.WriteString(n)
+		}
+		desc, ok := descs[key.String()]
+		if !ok {
+			desc = newDesc(labelNames)
+			descs[key.String()] = desc
+		}
 		m, err := prometheus.NewConstMetric(desc, prometheus.GaugeValue, t.Value, labelValues...)
 		if err != nil {
 			if report != nil {
@@ -81,4 +89,18 @@ func Emit(ch chan<- prometheus.Metric, resolved []config.ResolvedThreshold, repo
 		}
 		ch <- m
 	}
+}
+
+// newDesc is the user_threshold Desc with labelNames.
+func newDesc(labelNames []string) *prometheus.Desc {
+	return prometheus.NewDesc(
+		"user_threshold",
+		// ⚠️ The three states hold for keys the platform gives a default;
+		// a declared key (optional_overrides) has none, so it is
+		// custom-or-silent — saying otherwise here would be the same
+		// untrue claim #1321 removed from the tenant-facing files.
+		"User-defined alerting threshold (config-driven, three-state: custom/default/disable; declared keys have no default: custom or silent)",
+		labelNames,
+		nil,
+	)
 }

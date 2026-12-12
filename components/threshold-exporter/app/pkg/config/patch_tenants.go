@@ -43,7 +43,10 @@ func PatchTenants(prev *ThresholdConfig, newConfigs, oldConfigs map[string]Thres
 	// patchRebuiltFields: what prev decided for its own tenant set or its own
 	// instant does not hold for the patched one.
 	merged.Tenants = make(map[string]map[string]ScheduledValue, len(prev.Tenants))
-	merged.expiry = nil
+	// The caller patches only a tree whose values hold no `expires:`
+	// (HoldsTimedValue false): MergeFlatAt decides such a tree as nothing
+	// time-boxed, the same answer at every instant, and so does the patch.
+	merged.expiry = &expiryState{}
 	merged.knownTenants = nil
 	merged.universeTenants = nil
 
@@ -103,7 +106,8 @@ func PatchTenants(prev *ThresholdConfig, newConfigs, oldConfigs map[string]Thres
 //
 //   - Tenants: rebuilt from prev's plus the patched files.
 //   - expiry: decided for prev's tree at prev's instant; the patch is taken
-//     only for a tree with no time-boxed value, and leaves it undecided.
+//     only for a tree with no time-boxed value, which it decides as
+//     MergeFlatAt does: nothing time-boxed.
 //   - knownTenants, universeTenants: a caller's or a layer's view of the
 //     tenant set, set on a config after the merge.
 var patchRebuiltFields = []string{"Tenants", "expiry", "knownTenants", "universeTenants"}

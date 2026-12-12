@@ -884,9 +884,9 @@ func (m *ConfigManager) reloadDir() (reloaded, noOp int, err error) {
 }
 
 // recomputeMergedHashWith reads the tenant file + each file in its defaults
-// chain, then merges and hashes them, taking the tenant file from
-// tenantFiles (#2153): read and parsed on the first tenant of that file this
-// tick, reused for the rest. Same errors in the same order — the tenant
+// chain, then merges and hashes them, taking the tenant file and the chain
+// files from tenantFiles (#2153): each read and parsed on the first tenant
+// that needs it this pass, reused for the rest. Same errors in the same order — the tenant
 // file's read error first, then the chain's, then the chain's parse errors,
 // then the tenant file's (config.ParseChainDefaults keeps a syntax error
 // until config.ComputeMergedHash's merge reaches that file).
@@ -917,11 +917,11 @@ func (m *ConfigManager) recomputeMergedHashWith(tenantID, tenantFile string, def
 	}
 	chain := make([]config.ChainDefaults, 0, len(defaultsChain))
 	for _, dp := range defaultsChain {
-		b, rerr := read(dp)
-		if rerr != nil {
-			return "", mergeReadError{rerr}
+		e := tenantFiles.chainEntry(dp, read)
+		if e.readErr != nil {
+			return "", mergeReadError{e.readErr}
 		}
-		chain = append(chain, config.ParseChainDefaults(b))
+		chain = append(chain, e.parsed)
 	}
 	h, mergeErr := config.ComputeMergedHash(doc, tenantID, chain, layers)
 	if mergeErr != nil {
@@ -1071,6 +1071,8 @@ func isMergeReadError(err error) bool {
 // memory stays that of one parsed file, as before — a map of every parsed
 // file would hold the whole tree's decoded documents until the pass ends.
 // A caller that interleaves files is still correct, it only parses again.
+// The defaults files of the pass are held differently (chain): every one,
+// since every tenant chain draws on the same few levels.
 //
 // ⛔ Lifetime: ONE pass. The owner (coldHierarchyWith's
 // coldMergeInputs, classifyAndCount's local) drops it with the pass, so a
@@ -1095,6 +1097,18 @@ type tenantFilesOnce struct {
 	// defaults-chain file of the same merge (#2100). Set from
 	// ConfigManager.reloadMergeRead.
 	read func(string) ([]byte, error)
+	// chain is the pass's defaults files, each read and parsed once for
+	// every tenant chain that holds it; made on first use.
+	chain defaultsOnce
+}
+
+// chainEntry is the defaults file absPath of this pass, read with read on
+// first use.
+func (t *tenantFilesOnce) chainEntry(absPath string, read func(string) ([]byte, error)) *defaultsEntry {
+	if t.chain == nil {
+		t.chain = make(defaultsOnce)
+	}
+	return t.chain.get(absPath, read, nil)
 }
 
 // reader is t.read, or config.ReadConfFile when no seam is set.

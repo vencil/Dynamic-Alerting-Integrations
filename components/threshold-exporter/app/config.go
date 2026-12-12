@@ -1545,7 +1545,7 @@ func (m *ConfigManager) coldHierarchyWith(scan *treeScan, in *coldMergeInputs, n
 // shares the tenant-file half (tenantFilesOnce) with this one.
 type coldMergeInputs struct {
 	data     map[string][]byte // AbsPath → TreeFile.Data (files this scan read)
-	defaults map[string]*coldDefaultsEntry
+	defaults defaultsOnce
 	// tenants is the tenant file read and parsed last, shared by every
 	// tenant the file declares (#2153; see tenantFilesOnce). Its zero value
 	// is ready, so a literal coldMergeInputs without it works; its onParse
@@ -1560,11 +1560,37 @@ type coldMergeInputs struct {
 	onParse    func(absPath string)
 }
 
-// coldDefaultsEntry is one defaults file's read + parse, made once.
-type coldDefaultsEntry struct {
+// defaultsEntry is one defaults file's read + parse, made once per pass.
+type defaultsEntry struct {
 	raw     []byte
 	readErr error
 	parsed  chainDefaults
+}
+
+// defaultsOnce is the defaults files one merge pass (a cold load, one reload
+// tick, one retry pass) read and parsed, keyed by absolute path: each file
+// is read and parsed on first use and shared by every tenant chain holding
+// it — a read error included, so every tenant of the pass sees the same
+// bytes. ⛔ Lifetime: ONE pass; the next starts empty, so an entry never
+// outlives the tree state it was read from. Not safe for concurrent use.
+type defaultsOnce map[string]*defaultsEntry
+
+// get is absPath's entry, reading it with read and parsing it on first use;
+// onParse (a test seam, may be nil) is called once per parse.
+func (d defaultsOnce) get(absPath string, read func(string) ([]byte, error), onParse func(string)) *defaultsEntry {
+	if e, ok := d[absPath]; ok {
+		return e
+	}
+	e := &defaultsEntry{}
+	e.raw, e.readErr = read(absPath)
+	if e.readErr == nil {
+		e.parsed = config.ParseChainDefaults(e.raw)
+		if onParse != nil {
+			onParse(absPath)
+		}
+	}
+	d[absPath] = e
+	return e
 }
 
 func newColdMergeInputs(scan *treeScan) *coldMergeInputs {
@@ -1574,7 +1600,7 @@ func newColdMergeInputs(scan *treeScan) *coldMergeInputs {
 			data[f.AbsPath] = f.Data
 		}
 	}
-	return &coldMergeInputs{data: data, defaults: make(map[string]*coldDefaultsEntry)}
+	return &coldMergeInputs{data: data, defaults: make(defaultsOnce)}
 }
 
 // bytesOf is the scan's bytes for absPath, or a read of the file when the
@@ -1590,20 +1616,8 @@ func (in *coldMergeInputs) bytesOf(absPath string) ([]byte, error) {
 	return config.ReadConfFile(absPath)
 }
 
-func (in *coldMergeInputs) defaultsEntry(absPath string) *coldDefaultsEntry {
-	if e, ok := in.defaults[absPath]; ok {
-		return e
-	}
-	e := &coldDefaultsEntry{}
-	e.raw, e.readErr = in.bytesOf(absPath)
-	if e.readErr == nil {
-		e.parsed = config.ParseChainDefaults(e.raw)
-		if in.onParse != nil {
-			in.onParse(absPath)
-		}
-	}
-	in.defaults[absPath] = e
-	return e
+func (in *coldMergeInputs) defaultsEntry(absPath string) *defaultsEntry {
+	return in.defaults.get(absPath, in.bytesOf, in.onParse)
 }
 
 // defaultsSource is `in` as a config.DefaultsSource: the file's bytes, its
