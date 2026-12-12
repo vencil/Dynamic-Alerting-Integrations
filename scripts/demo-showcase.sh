@@ -140,7 +140,6 @@ cat > "$CONF_DIR/prod-kafka.yaml" << 'TENANT3'
 kafka_consumer_lag: "50000"
 kafka_consumer_lag_critical: "200000"
 kafka_broker_count: "3"
-kafka_under_replicated_partitions: "0"
 jvm_gc_time_percent: "10"
 jvm_memory: "85"
 
