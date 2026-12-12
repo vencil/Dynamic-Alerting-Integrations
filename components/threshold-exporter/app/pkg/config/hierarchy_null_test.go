@@ -1,7 +1,7 @@
 package config
 
 // hierarchy_null_test.go — pins ADR-017's explicit-null rule, which is
-// per-field rather than blanket (#1339 P0).
+// per-field rather than blanket.
 //
 // The bug this guards against: deepMerge used to delete ANY key whose
 // override was nil. On a threshold key that contradicts the emitting path —
@@ -62,9 +62,7 @@ func TestDeepMerge_NullOnReservedKey_StillDeletes(t *testing.T) {
 	//       WHOLE document whenever the assertion on m["defaults"] fails — no
 	//       `defaults:` key at all, or one that is explicitly null — so a
 	//       top-level `_` key of such a file is merged. No shipped
-	//       `_defaults*.yaml` has that shape today (the recipes example's
-	//       finance/_defaults.yaml did, via `_custom_alerts`, until #3042 moved
-	//       its recipe into a profile).
+	//       `_defaults*.yaml` has that shape today.
 	//
 	//   (b) This delete branch additionally requires that key's value to be an
 	//       explicit null. Measured: 0 of the 17 shipped `_defaults*.yaml` files

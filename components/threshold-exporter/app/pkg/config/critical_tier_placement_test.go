@@ -1,11 +1,10 @@
 package config
 
 // critical_tier_placement_test.go — what the resolver does with a
-// `<base>_critical` key depending on WHICH SECTION it is written in (#1218 /
-// TRK-344).
+// `<base>_critical` key depending on WHICH SECTION it is written in.
 //
 // A characterization pin: `resolveCriticalRows` reads a `<base>_critical`
-// from the tenant's overrides and, since #4173, from the root `defaults:` as
+// from the tenant's overrides and from the root `defaults:` as
 // every tenant's default; `resolveBaseRows` skips the suffix. Several
 // artifacts outside this package describe it in prose, so a change here has
 // to move with them:
@@ -13,7 +12,7 @@ package config
 //   - `check_threshold_reachability`'s defaults-tier face keeps a `_critical`
 //     key out of every shipped `_defaults.yaml` — now a producer policy (a
 //     generator must not arm every tenant's critical alert), no longer a
-//     resolver limit; #3924 revisits it.
+//     resolver limit.
 //   - `TestDocsDefaultsSamplesHaveNoTenantOnlyKeys` (docs_defaults_sample_test.go)
 //     holds documentation samples to the same policy.
 //   - `_registry_lib._TENANT_STUB_CRITICAL_NOTE`'s "defaults ships the
@@ -64,8 +63,7 @@ func hasSig(rows []ResolvedThreshold, want rowSig) bool {
 // that writes `<base>_critical` into the root `defaults:` gives every tenant
 // that critical value — a severity=critical row of `<base>`, the one
 // `tenant:alert_threshold:<base>_critical` reads — and no suffixed warning
-// series. (Before #4173 the key was served as a warning row of its own,
-// metric `connections_critical`, which no rule read: the #1218 measurement.)
+// series: the key is no warning row of its own.
 //
 // The whole resolved set is asserted: the claim includes an ABSENCE (no
 // suffixed series), and an absence only spot-checked quietly stops holding.

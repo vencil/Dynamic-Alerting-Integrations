@@ -129,7 +129,7 @@ func lapseCases() []lapseCase {
 // An expired line serves exactly what the tree serves with
 // the line deleted — whatever layer is beneath it and whatever its shape —
 // except when nothing beneath gives the key a value: then it is served past
-// its `expires:` (PREVENT #656), never dropped.
+// its `expires:`, never dropped.
 func TestExpiry_ExpiredLineServesAsDeleted(t *testing.T) {
 	t.Parallel()
 	for _, c := range lapseCases() {
@@ -231,7 +231,7 @@ func loadTreeAt(t *testing.T, files map[string]string, at time.Time) *ThresholdC
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}
-	assertCanonicalMaps(t, cfg) // #4413
+	assertCanonicalMaps(t, cfg) // every threshold under its canonical key
 	return cfg
 }
 
@@ -471,9 +471,8 @@ func TestExpiry_OneExpiredEventPerKey(t *testing.T) {
 // beneath the expired line, a profile writes the dimensional
 // key a value no reader takes (`abc`). The dimensional resolver takes the
 // tenant's own value over the root's and drops it unread, so the root's 50
-// is no replacement: the expired 5 is put back and served (PREVENT #656) —
-// not silence, and not the root's 50 the resolver would once have re-judged
-// it to.
+// is no replacement: the expired 5 is put back and served — not silence,
+// and not the root's 50.
 func TestExpiry_AnUnservableValueBeneathHidesTheRoot(t *testing.T) {
 	t.Parallel()
 	k := `redis_connected_clients{db="a"}`

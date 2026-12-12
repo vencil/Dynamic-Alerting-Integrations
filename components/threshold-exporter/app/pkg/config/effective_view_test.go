@@ -1,6 +1,6 @@
 package config
 
-// effective_view_test.go — #2115 F1 / F4: the effective config the walker
+// effective_view_test.go — F1 / F4: the effective config the walker
 // reports (/effective, `da-guard effective`) is what /metrics serves, per
 // threshold. Every row is checked on BOTH planes: the walker's
 // effective_config (+ key_sources) and the row LoadDirAt → ResolveAt serves at

@@ -7,7 +7,7 @@ import (
 )
 
 // ParseConfigFile records which entries wrote `_metadata` as a
-// string. #3638: the string form is no longer read — only a mapping is.
+// string. The string form is not read — only a mapping is.
 func TestParseConfigFileRecordsStringMetadata(t *testing.T) {
 	data := []byte("profiles:\n" +
 		"  gold:\n    _metadata: \"tier: gold\"\n" +

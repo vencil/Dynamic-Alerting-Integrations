@@ -4,8 +4,9 @@ package config
 // read again by the next scan, even with its stat unchanged. On a
 // coarse-mtime filesystem a rewrite within the same mtime tick, to the same
 // size, leaves the stat as it was (git's "racily clean" file), so bytes read
-// inside the guard are not proven settled. Before #4632 the next scan, once
-// the guard had passed, reused the stale hash and declarations forever.
+// inside the guard are not proven settled. Without the re-read, the next
+// scan, once the guard has passed, would reuse the stale hash and
+// declarations forever.
 //
 // Seams: none — a t.TempDir() tree, a clock the test steps (ScanOptions.Now).
 

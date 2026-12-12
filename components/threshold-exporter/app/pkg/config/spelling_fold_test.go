@@ -45,8 +45,8 @@ func TestSpellingFold_RootTwinIsTheLineTheRootTakes(t *testing.T) {
 	}
 }
 
-// #4253 A1: a refused line with no other spelling beside it stays refused —
-// nothing is served for it, as before.
+// A refused line with no other spelling beside it stays refused —
+// nothing is served for it.
 func TestSpellingFold_ARefusedRootLineAloneServesNothing(t *testing.T) {
 	t.Parallel()
 	cfg := loadTree(t, map[string]string{
@@ -104,7 +104,7 @@ func TestSpellingFold_TenantTwinIsTheLineTheTenantTakes(t *testing.T) {
 	}
 }
 
-// #4253 with #4263: the canonical line wins the fold but is time-boxed; once
+// The canonical line wins the fold but is time-boxed; once
 // its `expires:` passes it is as deleted, and the retired spelling's line —
 // which the tenant layer takes — is what the tenant then writes.
 func TestSpellingFold_AnExpiredCanonicalLineGivesWayToTheOtherSpelling(t *testing.T) {
@@ -181,7 +181,7 @@ func TestSpellingFold_EffectiveReadsTheRootAsTheRootDecodeDoes(t *testing.T) {
 	}
 }
 
-// #4253 review F1: merged_hash is the merge's, the same on every path that
+// merged_hash is the merge's, the same on every path that
 // computes it — /effective's and the exporter's (ComputeMergedHash) — for a
 // root writing a twin the root and a subtree level read differently.
 func TestSpellingFold_MergedHashIsOneOnEveryPath(t *testing.T) {
@@ -203,7 +203,7 @@ func TestSpellingFold_MergedHashIsOneOnEveryPath(t *testing.T) {
 	}
 }
 
-// #4253 review F2: a tenant writing both spellings, the canonical line kept,
+// A tenant writing both spellings, the canonical line kept,
 // still writes the retired one — it is counted, as the notice names it.
 func TestSpellingFold_AFoldedRetiredLineIsStillCounted(t *testing.T) {
 	t.Parallel()
@@ -216,7 +216,7 @@ func TestSpellingFold_AFoldedRetiredLineIsStillCounted(t *testing.T) {
 	}
 }
 
-// #4253 review F3: a null is no line — beside the other spelling it
+// A null is no line — beside the other spelling it
 // is no duplicate, and a redundant override beside it is still judged.
 func TestSpellingFold_ANullOtherSpellingIsNoDuplicate(t *testing.T) {
 	t.Parallel()
@@ -255,7 +255,7 @@ func TestSpellingFold_AnExpiryEventNamesTheLineAsWritten(t *testing.T) {
 	}
 }
 
-// #4253 review (CodeRabbit): a version label check names the key as the
+// A version label check names the key as the
 // tenant wrote it, as the rename notice beside it does.
 func TestSpellingFold_AVersionCheckNamesTheKeyAsWritten(t *testing.T) {
 	t.Parallel()
@@ -280,7 +280,7 @@ func TestSpellingFold_AVersionCheckNamesTheKeyAsWritten(t *testing.T) {
 	}
 }
 
-// #4253 review (CodeRabbit): an expired `_critical` line gives way to the
+// An expired `_critical` line gives way to the
 // other spelling only when the critical reader can read that one; else it
 // keeps serving (an expired value whose absence leaves the key
 // unserved is put back).
@@ -307,7 +307,7 @@ func TestSpellingFold_AnExpiredCriticalLineKeepsServingOverAnUnreadableOther(t *
 	}
 }
 
-// #4253 review (CodeRabbit): two root platform files writing one profile's
+// Two root platform files writing one profile's
 // threshold in the two spellings — the later file's line is the profile's,
 // on /effective as on /metrics.
 func TestSpellingFold_ALaterProfileFileWinsAcrossSpellings(t *testing.T) {

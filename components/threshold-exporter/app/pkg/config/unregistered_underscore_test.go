@@ -1,6 +1,6 @@
 package config
 
-// unregistered_underscore_test.go — #3045: the resolver behind /metrics
+// unregistered_underscore_test.go — the resolver behind /metrics
 // produces no row for a `_` key — one the reserved-key registry does not
 // list, or one it lists, none of which is a threshold — in any layer and any
 // shape (base, `_critical`, dimensional), the root `defaults:` included; and
@@ -89,8 +89,7 @@ func TestThresholdExpiries_UnderscoreKeyHasNone(t *testing.T) {
 
 // `expires:` on a registered `_` key a `defaults:` declares is out of scope
 // for the write check like on any key with no base row: the expiry event
-// skips it, so accepting it would be a silent no-op. Since
-// #3269 the one error is the reserved key's schedule finding (a ValueFinding,
+// skips it, so accepting it would be a silent no-op. The one error is the reserved key's schedule finding (a ValueFinding,
 // so the ratchet applies), not the threshold `expires:` message.
 func TestValidateTenantKeys_ExpiresOnUnderscoreKeyIsOutOfScope(t *testing.T) {
 	t.Parallel()

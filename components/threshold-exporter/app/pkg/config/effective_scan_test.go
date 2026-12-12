@@ -18,7 +18,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// resolveEffectiveWholeBuild is ResolveEffective as it was before #1977: the
+// resolveEffectiveWholeBuild is the whole-build reference: the
 // resolver over the whole cold scan, NotServed from the build of the WHOLE
 // tree. The reference ResolveEffectiveFromScan must equal.
 func resolveEffectiveWholeBuild(configDir, tenantID string) (*EffectiveConfig, error) {
@@ -272,7 +272,7 @@ func tenantsOf(t *testing.T, root string) []string {
 	return ids
 }
 
-// ⛔ The correctness floor of #1977: for every tenant of every tree, the
+// ⛔ The correctness floor of ResolveEffectiveFromScan: for every tenant of every tree, the
 // answer on a warm scan and on a cold one is the whole-tree build's answer,
 // byte for byte (body, or error class and text).
 func TestResolveEffectiveFromScan_MatchesWholeTreeBuild(t *testing.T) {

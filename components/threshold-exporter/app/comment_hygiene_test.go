@@ -66,7 +66,7 @@ const issueRefCeiling = 403
 
 // issueRefCeilingTest is the number of issue references in _test.go comments.
 // Lower it when the count drops; raising it needs a reason in the commit.
-const issueRefCeilingTest = 682
+const issueRefCeilingTest = 458
 
 type commentScan struct {
 	declared         map[string]bool

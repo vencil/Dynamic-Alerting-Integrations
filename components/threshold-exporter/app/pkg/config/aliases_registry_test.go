@@ -1,7 +1,7 @@
 package config
 
 // aliases_registry_test.go — pins deprecatedKeyAliases to the threshold
-// registry's deprecated_aliases section (#1231 commit 2).
+// registry's deprecated_aliases section.
 //
 // SSOT wiring: rule-packs/threshold-registry.yaml (hand-authored) is the
 // alias SSOT; this package's
@@ -115,7 +115,7 @@ func TestDeprecatedAliasTargetsAreRegistryKeys(t *testing.T) {
 // base carrying none of the reserved prefixes that route keys down that path.
 // That is a property of the current table, not of the code, so the next alias
 // would have broken it silently. This asserts the relation instead of the
-// accident. (#1569 blind review.)
+// accident.
 func TestLegacySpellingForIsCanonicalKeyForsInverse(t *testing.T) {
 	t.Parallel()
 	for legacy, canonical := range deprecatedKeyAliases {

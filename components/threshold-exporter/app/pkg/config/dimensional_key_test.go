@@ -170,7 +170,7 @@ func TestWrittenKey(t *testing.T) {
 	for key, want := range map[string]string{
 		`x{a="1", b="2"}`: `x{b="2",a="1"}`,
 		`x{a="9"}`:        `x{a="9"}`,
-		// a reader holding the canonical #1231 base keeps it
+		// a reader holding the canonical base keeps it
 		`mysql_threads_running{a="1", b="2"}`: `mysql_threads_running{b="2",a="1"}`,
 		"mysql_connections":                   "mysql_connections",
 	} {

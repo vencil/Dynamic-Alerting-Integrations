@@ -4,8 +4,8 @@ package config
 // splitThresholdSeverity, shared with custom alerts — and a severity outside
 // ThresholdSeverities() makes the whole value unreadable. No rule-pack
 // threshold rule selects any other severity, so serving `70:high` as
-// severity="high" (or `70:` as severity="") took the row away from every
-// alert without a word. Such a value now takes the #2377 path: a base key
+// severity="high" (or `70:` as severity="") would take the row away from
+// every alert without a word. Such a value is unparsed: a base key
 // falls back to the platform default with severity warning (value_unparsed),
 // a declared or dimensional key drops the row (value_unparsed_dropped).
 

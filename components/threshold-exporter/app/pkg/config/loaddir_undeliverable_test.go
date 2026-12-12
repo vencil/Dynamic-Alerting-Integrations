@@ -1,6 +1,6 @@
 package config
 
-// loaddir_undeliverable_test.go — #1976: a key only a subtree `_defaults.yaml`
+// loaddir_undeliverable_test.go — a key only a subtree `_defaults.yaml`
 // names (not the root `_defaults.yaml`, not `optional_overrides:`) is one the
 // build cannot deliver (FlatBuild.Undeliverable). LoadReport.Undeliverable and
 // ScopedTenants.Undeliverable carry that build's verdict to the readers
@@ -152,14 +152,14 @@ func TestScopeEffective_UndeliverableKeepsInScopeTenants(t *testing.T) {
 	}
 }
 
-// #1976 r2/r3: the report keeps only keys for which "declare it at the
+// The report keeps only keys for which "declare it at the
 // root or in optional_overrides:" is the fix (undeliverableThresholds). The
 // shapes below are checked in FlatBuild.Undeliverable (the exporter's ERROR
-// and gauge read it since #3379) and FlatBuild.DisabledUndeclared (the
+// and gauge read it) and FlatBuild.DisabledUndeclared (the
 // exporter's WARN), then in LoadReport.Undeliverable and
 // ScopedTenants.Undeliverable — all four from the one build.
 // Each exclusion has a case only it catches, so dropping any one of them
-// turns a case red: routing-key (subtreeDefaultsRefusedKey — since #3341 a
+// turns a case red: routing-key (subtreeDefaultsRefusedKey — a
 // subtree hands no other `_` key down, so a routing key is the only `_` key
 // that can be unreachable), switched-off (disabledEverywhere). The `_` keys a
 // subtree does not carry are in no unreachable set at all (reserved-declared,
@@ -181,9 +181,7 @@ const reservedOnlySubtree = "defaults:\n  _metadata: 5\n" +
 const plainRoot = "defaults:\n  mysql_connections: 80\n"
 
 // scheduleThenScalarStateFiles: `_state_maintenance` as a schedule at
-// finance/ and a scalar `disable` at finance/us/. Before #3295 the shallow
-// schedule was refused as unreachable and stayed in the exporter's set
-// although the deeper `disable` was delivered; since #3341 a subtree carries
+// finance/ and a scalar `disable` at finance/us/. A subtree carries
 // neither, so it is in no unreachable set at all.
 func scheduleThenScalarStateFiles() map[string]string {
 	return map[string]string{
@@ -253,7 +251,7 @@ func TestUndeliverable_ReportedKeys(t *testing.T) {
 			// Only subtreeDefaultsRefusedKey leaves it out: a routing key a
 			// subtree still hands down (the route generator's checks own
 			// it), unreachable — `ResolveRouting` reads only `_routing` — and
-			// declaring it at the root is no fix. Since #3379 the exporter
+			// declaring it at the root is no fix. The exporter
 			// does not count it either, and a disabled one is no WARN.
 			name:  "routing-key",
 			files: subtreeTree(plainRoot, "defaults:\n  _routing_bogus: 5\n  _routing_off: disable\n"),
@@ -282,7 +280,7 @@ func TestUndeliverable_ReportedKeys(t *testing.T) {
 			// exporter in any layer (the root's `_myth` serves no
 			// row), and a subtree does not carry it: in no
 			// unreachable set — subtreeReservedKeys reports it, as
-			// `_silent_bogus`. Before #3045 it was reported here.
+			// `_silent_bogus`.
 			name:  "unrecognised-underscore-key",
 			files: subtreeTree(plainRoot+"  _myth: 5\n", "defaults:\n  _myth2: 7\n"),
 		},
@@ -332,7 +330,7 @@ func TestUndeliverable_ReportedKeys(t *testing.T) {
 	}
 }
 
-// #1976 r2 (F4/F5): the value is the deepest level that writes the key in a
+// The value is the deepest level that writes the key in a
 // THRESHOLD shape — a deeper non-threshold value (a YAML bool) is skipped —
 // and it is the build's normalised rendering, not the file's text.
 func TestLoadDirReport_UndeliverableValueShape(t *testing.T) {

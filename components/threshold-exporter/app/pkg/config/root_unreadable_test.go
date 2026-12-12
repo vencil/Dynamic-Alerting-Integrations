@@ -1,6 +1,6 @@
 package config
 
-// root_unreadable_test.go — #2627: a --config-dir or --scope that cannot be
+// root_unreadable_test.go — a --config-dir or --scope that cannot be
 // read is named in Unreadable (configDir as RootUnreadable /
 // RootStatUnreadable, with RootListErr), a wrong path is an error
 // (StatErrIsWrongPath), a scope that resolves through a symlink outside

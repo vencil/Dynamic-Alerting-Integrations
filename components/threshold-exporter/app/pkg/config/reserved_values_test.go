@@ -17,7 +17,7 @@ import (
 func TestBatchUnsettableKeys_EqualTheHandlerList(t *testing.T) {
 	t.Parallel()
 	// Every retired threshold key rides along, so the list grows with
-	// `retired_keys:` (#3778 registered mysql_connections).
+	// `retired_keys:`.
 	want := sortedCopy(append([]string{"_routing", "_routing_receiver_type"},
 		retiredThresholdKeyNames(retiredThresholdKeys)...))
 	if got := BatchUnsettableKeys(); !reflect.DeepEqual(got, want) {

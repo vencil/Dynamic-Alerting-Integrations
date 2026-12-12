@@ -5,8 +5,8 @@ package config
 // are the state-filter reader's (resolveStateFiltersAt): `enable`, and the
 // words that switch a key off (disabledWords). Every `_state_` key but
 // `_state_maintenance` reaches that definition through one patternProperties entry
-// (before #3269 it fell to additionalProperties, which took the scheduled
-// form), and `_state_maintenance`'s scalar branch is the same definition.
+// (not additionalProperties, which takes the scheduled form), and
+// `_state_maintenance`'s scalar branch is the same definition.
 
 import (
 	"encoding/json"
