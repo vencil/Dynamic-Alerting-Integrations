@@ -1,3 +1,5 @@
+//config:layer view
+
 package config
 
 // key_refs.go — which keys of a conf.d tree belong to a platform metric key,

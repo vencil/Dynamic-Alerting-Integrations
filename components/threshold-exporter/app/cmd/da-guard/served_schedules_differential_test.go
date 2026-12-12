@@ -206,8 +206,8 @@ func randomScheduleTree(r *rand.Rand) map[string]string {
 	return files
 }
 
-// addSchedulesWholeTree is addSchedules as it was before #3808, verbatim but
-// for its name: the whole tree read at every cut of the tree.
+// addSchedulesWholeTree is the whole-tree oracle for addSchedules: the
+// whole tree read at every cut of the tree.
 func addSchedulesWholeTree(cfg *config.ThresholdConfig, at time.Time, tenants map[string]servedTenantValues,
 	expiries []config.ResolvedThresholdExpiry, name keyNamer, instantGathered bool,
 ) ([]ungatheredPart, error) {
@@ -299,7 +299,7 @@ func addSchedulesWholeTree(cfg *config.ThresholdConfig, at time.Time, tenants ma
 			sch := servedSchedule{Segments: daySegments(cuts, ends, passes, gatherErrs, tenant, k, why)}
 			if te, ok := expiryOf[tenant][k]; ok {
 				expired := te.Expired
-				sch.Expires = te.ExpiresText // #4263: as written; may be out of the merge
+				sch.Expires = te.ExpiresText // as written; may be out of the merge
 				sch.Expired = &expired
 			}
 			schedules[k] = sch

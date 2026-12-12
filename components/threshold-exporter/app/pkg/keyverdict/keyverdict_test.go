@@ -107,7 +107,7 @@ func TestJudge_AKeySwitchedOffWithItsBaseIsRead(t *testing.T) {
 	}
 }
 
-// A Policy-as-Code rule names a key in either #1231 spelling
+// A Policy-as-Code rule names a key in either alias spelling
 // (canonicalSpelling, the exporter's own rule) — a dimensional `_critical`
 // included: the rule reads it, so it is read.
 func TestJudge_APolicyRuleNamesAKeyAsPolicyAsCodeSpellsIt(t *testing.T) {

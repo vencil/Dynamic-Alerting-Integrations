@@ -115,7 +115,7 @@ func TestNewBlocks_WhatAWriteAdds(t *testing.T) {
 			[]string{}},
 		// One root platform file holds a profile and the tenant's entry with
 		// the same key: one finding, read as the tenant's own entry or as
-		// the profile's as the tenant's effective source moves (#3016 review).
+		// the profile's as the tenant's effective source moves.
 		{"a merged finding read as the profile's after a fix of the entry",
 			tree([]Finding{finding(SeverityError, "k", "_p.yaml", "t1")}, "t1 k _p.yaml"),
 			tree([]Finding{finding(SeverityError, "k", "_p.yaml", "t1")}), []string{"_p.yaml"}, []string{}},

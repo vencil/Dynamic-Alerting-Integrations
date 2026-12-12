@@ -129,12 +129,12 @@ func TestPredicatesMatchEveryMatrixCell(t *testing.T) {
 // TestMatrixStillCoversWhatThesePredicatesCanGetWrong is the anti-truncation
 // floor for this package.
 //
-// ⛔ THE LAST TWO CLAUSES ARE HERE BECAUSE A REVIEWER MEASURED THEIR ABSENCE.
-// Deleting five rows that no existing coverage clause named still satisfied
+// ⛔ THE LAST TWO CLAUSES ARE MEASURED, NOT DECORATIVE. Without them,
+// deleting five rows that no other coverage clause names still satisfies
 // every floor in the repo, and on that gutted matrix two mutants that model
-// REAL historical bugs — a `_defaults` PREFIX implementation (shipped briefly
-// in #1588) and computing the stem offset against a lowercased copy (the
-// Turkish-İ length change) — both went green.
+// real bugs — a `_defaults` PREFIX implementation and computing the stem
+// offset against a lowercased copy (the Turkish-İ length change) — both go
+// green.
 func TestMatrixStillCoversWhatThesePredicatesCanGetWrong(t *testing.T) {
 	t.Parallel()
 	rows := loadMatrix(t)

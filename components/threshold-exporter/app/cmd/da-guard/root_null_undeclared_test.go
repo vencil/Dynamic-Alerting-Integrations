@@ -2,8 +2,8 @@ package main
 
 // root_null_undeclared_test.go — a threshold the conf.d root
 // `_defaults.yaml` writes as null is no write, so the root does not declare
-// it and a tenant's own value for it is not served (before #2518 the null
-// was a 0 that declared the key, and the tenant's value WAS served).
+// it and a tenant's own value for it is not served (the null is not a 0
+// that declares the key).
 // da-guard names each such (tenant, key) as root_default_null_undeclared;
 // `served-values` lists the key in `unserved`. Following either half of the
 // finding's fix serves the tenant's value and clears the finding.
@@ -328,7 +328,7 @@ func TestGuard_RootNullMessageNamesTheRootSpelling(t *testing.T) {
 // root_default_null_undeclared — whose advice is a declaration — does not
 // name it: not with the root null listed under optional_overrides: (whose
 // reader, resolveDeclaredRows, skips every `_` key), and not with a
-// root number either, which before #3045 served the tenant's 50. The
+// root number either, which does not serve the tenant's 50. The
 // tenant's 50 stays in `unserved`, unregistered. The non-`_` control — the
 // same listing serving the tenant's value with no finding — is
 // TestGuard_RootNullFixServesTheTenantValue's "optional_overrides, null".

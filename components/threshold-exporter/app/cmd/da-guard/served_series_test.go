@@ -311,7 +311,7 @@ func ident(severity, component, metric, metricKey string, extra map[string]strin
 
 var none = map[string]string{}
 
-// twin marks s as a #1231 legacy twin.
+// twin marks s as a legacy twin.
 func twin(s seriesIdentityOut) seriesIdentityOut {
 	s.LegacyTwin = true
 	return s

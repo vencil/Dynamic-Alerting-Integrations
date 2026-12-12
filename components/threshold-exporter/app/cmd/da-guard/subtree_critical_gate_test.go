@@ -44,9 +44,8 @@ func TestGuard_SubtreeCriticalOverAnUnvaluedBase(t *testing.T) {
 			"_defaults.yaml":      "defaults:\n  redis_memory_critical: 5\n",
 			"team/_defaults.yaml": sub, "team/tx.yaml": "tenants:\n  tx: {}\n",
 		}, exitFindings, []string{"subtree_default_undeliverable/tx/redis_memory_critical", "root_defaults_critical_key//_defaults.yaml:defaults.redis_memory_critical"}},
-		// A root-null base: the subtree value is undeliverable (an error);
-		// before #3378 it was delivered and named root_default_null_undeclared
-		// (a warning).
+		// A root-null base: the subtree value is undeliverable (an error),
+		// not delivered and named root_default_null_undeclared (a warning).
 		{"subtree critical over a root-null base", map[string]string{
 			"_defaults.yaml":      "defaults:\n  mysql_connections: 80\n  redis_memory: null\n",
 			"team/_defaults.yaml": sub, "team/tx.yaml": "tenants:\n  tx: {}\n",

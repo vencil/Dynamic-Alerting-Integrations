@@ -4,9 +4,9 @@ package main
 // `da-guard write` refuse) and the shared key verdict (keyverdict.Judge,
 // what da-guard key-verdict blocks on) must agree on WHICH keys' dead
 // schedule entries are reported — one question, "does the resolver read
-// this key", answered twice. #3716's review found a layout where they did
-// not (a dimensional key whose base is declared only under `dimensions:`);
-// this matrix keeps every layout × key shape in step, so a new path that
+// this key", answered twice. Every layout × key shape — a dimensional key
+// whose base is declared only under `dimensions:` included — is in step;
+// this matrix keeps it so, so a new path that
 // moves one of them turns it red. Tenant ids are fixture names (CLAUDE.md #9).
 
 import (
@@ -54,7 +54,7 @@ func TestDeadEntries_WriteGateAndKeyVerdictAgree(t *testing.T) {
 				"a.yaml":         "tenants:\n  t1:\n    '" + k + "'" + deadSched,
 			})
 
-			cfg, _, err := config.LoadDirAt(root, log.New(io.Discard, "", 0), at) // the verdict's instant (#4436)
+			cfg, _, err := config.LoadDirAt(root, log.New(io.Discard, "", 0), at) // the verdict's instant
 			if err != nil {
 				t.Fatalf("%s: load: %v", name, err)
 			}

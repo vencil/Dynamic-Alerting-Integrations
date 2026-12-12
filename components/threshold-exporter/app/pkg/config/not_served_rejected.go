@@ -1,3 +1,5 @@
+//config:layer view
+
 package config
 
 // RejectedShownCache: which tenants are shown a subtree defaults value the

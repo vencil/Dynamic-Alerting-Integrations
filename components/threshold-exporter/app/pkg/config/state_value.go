@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // state_value.go — the ONE reading of a `_state_<filter>` value.

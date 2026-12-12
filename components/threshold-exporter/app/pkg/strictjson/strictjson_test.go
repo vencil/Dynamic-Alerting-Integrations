@@ -54,7 +54,7 @@ func TestDecode_Accepts(t *testing.T) {
 		`{"any":{"Whatever":[1,2,{"k":true}]}}`,
 		`{"when":"2026-12-12T00:00:00Z"}`,
 		`{"self":{"Anything":"x"}}`,
-		`{"base_hash":"\ud83d\ude00 \uD83D\uDE00"}`, // a valid pair, either case (#4722)
+		`{"base_hash":"\ud83d\ude00 \uD83D\uDE00"}`, // a valid pair, either case
 		`{"base_hash":"\\ud800"}`,                   // an escaped backslash, then text
 		`{"base_hash":"\u00e9 é"}`,
 		"  {}\n\t ",
@@ -110,7 +110,7 @@ var refusals = []struct {
 	{"trailing value", `{"custom_alerts":[],"base_hash":"h"} {}`,
 		"$", "data after the JSON value"},
 	{"odd member name", `{"a b":1}`, `$["a b"]`, "not a field here"},
-	// #4722: encoding/json reads each of these by putting U+FFFD in place of
+	// encoding/json reads each of these by putting U+FFFD in place of
 	// part of the text, so two different bodies read as one value.
 	{"bytes that are not UTF-8", "{\"base_hash\":\"a\xffb\"}", "$", "not valid UTF-8 (byte 15)"},
 	{"lone high surrogate", `{"base_hash":"\ud800x"}`, "$", `unpaired surrogate escape \uD800 at byte 14`},
@@ -136,7 +136,7 @@ func TestDecode_Refuses(t *testing.T) {
 	}
 }
 
-// The rows above are the lax readings #4714 is about: plain encoding/json
+// The rows above are lax readings: plain encoding/json
 // takes every one without an error (the unknown-field rows are covered by
 // DisallowUnknownFields only up to case, so that is not used here). If one of
 // them starts failing here, it no longer proves anything in TestDecode_Refuses.

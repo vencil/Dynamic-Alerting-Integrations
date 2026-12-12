@@ -1,6 +1,6 @@
 package confedit
 
-// A set of the whole top level (an empty path, #3206 step 10c): the writer
+// A set of the whole top level (an empty path): the writer
 // of a generated file sends the file in full. Nothing of the old top level
 // is kept, Verify has nothing outside the edit to compare (an anchor the old
 // file defined may go), and the edits after it are still read back.

@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // `_partition_owners` (ADR-040): the partitions of a shared database
