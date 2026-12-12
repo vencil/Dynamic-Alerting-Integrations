@@ -33,7 +33,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -309,13 +311,20 @@ func dominant(cs []candidate) (candidate, bool) {
 	return candidate{}, false
 }
 
+// notAField is the reason for a name the struct has no field for. It names
+// the fields there are — or the one the name differs from only in case —
+// and says "here", not "request": the same reader serves CLI input.
 func notAField(name string, fields map[string]reflect.Type) string {
-	for f := range fields {
+	names := slices.Sorted(maps.Keys(fields))
+	for _, f := range names {
 		if strings.EqualFold(f, name) {
-			return fmt.Sprintf("not a field of this request (names match case: did you mean %q?)", f)
+			return fmt.Sprintf("not a field here (names match case: did you mean %q?)", f)
 		}
 	}
-	return "not a field of this request"
+	if len(names) == 0 {
+		return "not a field here (this object takes no fields)"
+	}
+	return "not a field here (fields: " + strings.Join(names, ", ") + ")"
 }
 
 // member is a member called name, as JSONPath writes it: `.name` when the

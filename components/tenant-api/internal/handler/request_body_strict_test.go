@@ -23,7 +23,7 @@ func TestPutCustomAlerts_OneReadingOfTheBody(t *testing.T) {
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
 	for _, tc := range []struct{ name, body, want string }{
 		{"case-only twin", `{"custom_alerts":[{"name":"a"}],"base_hash":"` + h + `","CUSTOM_ALERTS":[]}`,
-			`$.CUSTOM_ALERTS: not a field of this request`},
+			`$.CUSTOM_ALERTS: not a field here`},
 		{"duplicate name", `{"custom_alerts":[{"name":"a"}],"base_hash":"` + h + `","custom_alerts":[]}`,
 			`$.custom_alerts: name given twice`},
 		{"duplicate inside a recipe", `{"custom_alerts":[{"name":"a","name":"b"}],"base_hash":"` + h + `"}`,

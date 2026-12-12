@@ -153,6 +153,8 @@ func TestThresholdValues_RefusesWhatIsNotAnArrayOfPairs(t *testing.T) {
 		`[{"key":"a","key":"b","text":"70"}]`, `[{"key":"cpu","text":"70","text":"80"}]`,
 		`[{"key":"cpu","text":{}}]`, `[{"key":"cpu","text":["70"]}]`, `[{"key":"cpu","text":"70"},]`,
 		`[[]]`, `{"key":"cpu","text":"70"}`,
+		// #4723: read as U+FFFD, with rc 0, before strictjson.
+		"[{\"key\":\"a\xff\",\"text\":\"70\"}]", `[{"key":"a\ud800","text":"70"}]`,
 	} {
 		code, out, errOut := thresholdValuesRun(t, stdin)
 		if code != exitCallerErr || out != "" || !strings.Contains(errOut, thresholdValuesCmd) {

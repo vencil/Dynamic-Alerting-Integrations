@@ -142,19 +142,24 @@ func TestParseTreeBatch_CallerErrors(t *testing.T) {
 		args  []string
 		stdin string
 	}{
-		"not an array":    {[]string{"--config-dir", conf, "--inputs", "-"}, `{"path": "a.yaml"}`},
-		"null":            {[]string{"--config-dir", conf, "--inputs", "-"}, `null`},
-		"two documents":   {[]string{"--config-dir", conf, "--inputs", "-"}, `[] []`},
-		"trailing brace":  {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a.yaml", "input": ""}]}`},
-		"trailing text":   {[]string{"--config-dir", conf, "--inputs", "-"}, `[] x`},
-		"unknown field":   {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a.yaml", "text": ""}]`},
-		"input not b64":   {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a.yaml", "input": "!!"}]`},
-		"absolute path":   {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "/a.yaml", "input": ""}]`},
-		"leaves the root": {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "../a.yaml", "input": ""}]`},
-		"with --path":     {[]string{"--config-dir", conf, "--inputs", "-", "--path", "a.yaml", "--input", "-"}, `[]`},
-		"with list-only":  {[]string{"--config-dir", conf, "--inputs", "-", "--list-only"}, `[]`},
-		"no config-dir":   {[]string{"--inputs", "-"}, `[]`},
-		"missing file":    {[]string{"--config-dir", conf, "--inputs", filepath.Join(conf, "nope")}, ``},
+		"not an array":   {[]string{"--config-dir", conf, "--inputs", "-"}, `{"path": "a.yaml"}`},
+		"null":           {[]string{"--config-dir", conf, "--inputs", "-"}, `null`},
+		"two documents":  {[]string{"--config-dir", conf, "--inputs", "-"}, `[] []`},
+		"trailing brace": {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a.yaml", "input": ""}]}`},
+		"trailing text":  {[]string{"--config-dir", conf, "--inputs", "-"}, `[] x`},
+		"unknown field":  {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a.yaml", "text": ""}]`},
+		// #4723: encoding/json took the last of two and "PATH" for "path".
+		"path given twice":  {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "nope.yaml", "path": "a.yaml", "input": ""}]`},
+		"case-variant path": {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"PATH": "a.yaml", "input": ""}]`},
+		"lone surrogate":    {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a\ud800.yaml", "input": ""}]`},
+		"not UTF-8":         {[]string{"--config-dir", conf, "--inputs", "-"}, "[{\"path\": \"a\xff.yaml\", \"input\": \"\"}]"},
+		"input not b64":     {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a.yaml", "input": "!!"}]`},
+		"absolute path":     {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "/a.yaml", "input": ""}]`},
+		"leaves the root":   {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "../a.yaml", "input": ""}]`},
+		"with --path":       {[]string{"--config-dir", conf, "--inputs", "-", "--path", "a.yaml", "--input", "-"}, `[]`},
+		"with list-only":    {[]string{"--config-dir", conf, "--inputs", "-", "--list-only"}, `[]`},
+		"no config-dir":     {[]string{"--inputs", "-"}, `[]`},
+		"missing file":      {[]string{"--config-dir", conf, "--inputs", filepath.Join(conf, "nope")}, ``},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
