@@ -394,7 +394,7 @@ services:
     # dependency → Mode 0 stays minimal. Directory mount (not single-file) to
     # avoid the WSL2 single-file bind-mount landmine.
     # Release tag, deliberately WITHOUT a digest (#1337 ①). The deploy surface
-    # pins this same image by digest (helm/tenant-api/templates/deployment.yaml
+    # pins this same image by digest (helm/tenant-api/values.yaml gitInit.image
     # and the nightly scan matrix) —
     # ⛔ do not copy that here. Those two are covered by Renovate's
     # managerFilePatterns and move together; `try-local/**` matches none of them,

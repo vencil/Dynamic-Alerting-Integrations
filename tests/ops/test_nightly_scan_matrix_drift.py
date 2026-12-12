@@ -8,9 +8,11 @@ manifest (e.g. grafana 12.4.2 -> 12.5.0) but forgets the scan matrix, the scan
 would keep reporting the OLD version as "safe" while prod runs the new one —
 false security ("scanning a parallel universe").
 
-This guard makes the L1-B extractor (which reads the real values/manifests) the
-single source of truth and fails CI on drift:
-  * scan-thirdparty matrix refs MUST equal `check_image_refs_resolve.py --list`
+This guard makes what actually deploys the single source of truth and fails CI
+on drift:
+  * scan-thirdparty matrix refs MUST equal what the charts render (`helm
+    template`, defaults + each `values-*.yaml`; #1337) plus the k8s/ manifests
+    the L1-B extractor reads
   * the report's EXPECTED counts MUST equal the matrix sizes (so the "X/Y images"
     + degraded-scan logic stays correct).
 
@@ -43,7 +45,8 @@ make that impossible, and all are load-bearing rather than decoration:
     satisfied by strings it had deliberately skipped: an anti-vacuity guard that
     was itself vacuous.
 
-Network-free (uses --list), so it runs in the plain Python Tests CI job.
+Network-free. The render-derived tests need helm (the python-tests CI job
+installs it) and FAIL without it: a skip would switch the drift guard off.
 """
 from __future__ import annotations
 
@@ -174,15 +177,6 @@ def _trylocal_thirdparty_refs() -> set[str]:
     return refs
 
 
-def _extractor_list() -> set[str]:
-    proc = subprocess.run(
-        [sys.executable, str(EXTRACTOR), "--root", str(ROOT), "--list"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
-    )
-    assert proc.returncode == 0, proc.stderr
-    return {line.strip() for line in proc.stdout.splitlines() if line.strip()}
-
-
 def test_every_trylocal_image_is_in_the_scan_matrix() -> None:
     """#1337 ①: what the demo stack pulls is scanned — by `repo:tag`.
 
@@ -200,15 +194,139 @@ def test_every_trylocal_image_is_in_the_scan_matrix() -> None:
     )
 
 
+# ── #1337: the chart half of the deployed face is RENDERED ──────────────────
+# The extractor reads `helm/*/values*.yaml` as data, so it could only ever see a
+# ref written where it looked; a ref written in a TEMPLATE needed a regex over
+# template text, and #1302 kept finding holes in both. The chart half is now what
+# `helm template` actually renders, with the variants check_iac_helm renders for
+# kube-linter (defaults + each `values-*.yaml`, under its RENDER_BASE_SETS /
+# RENDER_BASE_VALUES), read the way kubectl reads a manifest (da-crdecode). The
+# k8s/ half stays the extractor's, narrowed to K8S_MANIFEST_GLOBS.
+#
+# ⛔ helm is REQUIRED here, not optional: a skip would switch the drift guard off
+# while reading as green. A NoVerdict (no helm, a render failure, an empty
+# render) fails the test that asked for it.
+sys.path.insert(0, str(ROOT / "scripts" / "tools"))
+sys.path.insert(0, str(ROOT / "scripts" / "tools" / "lint"))
+import _lib_engine  # noqa: E402
+import check_iac_helm as _iac  # noqa: E402
+from check_image_pin_capability import iter_containers  # noqa: E402
+
+
+def _extractor_module():
+    """check_image_refs_resolve.py, loaded once by file (frozen dataclasses
+    need the sys.modules entry)."""
+    import importlib.util
+    name = "_extractor_render_face"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, EXTRACTOR)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+    return sys.modules[name]
+
+
+# A variant is (chart, values file or None for defaults, extra `--set`s).
+Variant = tuple[str, "str | None", tuple[str, ...]]
+
+_RENDERS: dict[Variant, tuple[dict, ...]] = {}
+
+
+def _where(v: Variant) -> str:
+    chart, values, sets = v
+    return f"{chart} ({values or 'defaults'}{''.join(' --set ' + s for s in sets)})"
+
+
+def _render(v: Variant) -> tuple[dict, ...]:
+    """The documents `helm template` renders for variant *v*, through
+    check_iac_helm.helm_render (its RENDER_BASE_SETS / RENDER_BASE_VALUES
+    applied, then *v*'s extra sets)."""
+    if v not in _RENDERS:
+        chart, values_rel, sets = v
+        got = _iac.helm_render(chart, values_rel, sets)
+        if isinstance(got, _lib_engine.NoVerdict):
+            pytest.fail(f"cannot render {_where(v)}: {got.reason}\n"
+                        "This guard needs helm (CI: the python-tests job's setup-helm; a "
+                        "remote session: .claude/hooks/session-start.sh). Without a render "
+                        "the deployed face is unknown, so it fails rather than skips.")
+        cr = _extractor_module()._consumer_read()
+        docs = tuple(d for d in cr.kubernetes_text_documents(got.data) if isinstance(d, dict))
+        assert docs, f"{_where(v)} rendered no documents"
+        _RENDERS[v] = docs
+    return _RENDERS[v]
+
+
+# Deployment shapes RENDER_BASE_SETS rules out. tenant-api's base sets always
+# carry gitRepoUrl (the PR modes need it), and `--set` beats every `-f`, so
+# without this no render — not even ci/pss-confdir-pvc-direct-values.yaml,
+# written for it — reaches the chart's own default: no gitRepoUrl, a
+# repository already in a pvc, direct mode, and the `git-gc-off` init
+# container instead of `git-clone`. test_every_container_a_template_declares_renders
+# is what notices a shape missing from here.
+_EXTRA_DEPLOY_SHAPES: tuple[Variant, ...] = (
+    ("helm/tenant-api", None, ("gitRepoUrl=", "confDir.type=pvc", "writeBack.mode=direct",
+                               "writeBack.directAcknowledgeNotDelivered=true")),
+)
+
+
+def _deploy_variants() -> list[Variant]:
+    """Deployment shapes: defaults + every `values-*.yaml`
+    (check_iac_helm.values_variants — `ci/` is not in it) + _EXTRA_DEPLOY_SHAPES."""
+    variants = [(c, v, ()) for c in _iac.find_charts() for v in _iac.values_variants(c)]
+    # Anti-vacuity, and literal paths so verify_diff maps these files to this test.
+    for known in (("helm/tenant-api", None, ()),
+                  ("helm/vector", "helm/vector/values-projection.yaml", ()),
+                  ("helm/threshold-exporter", "helm/threshold-exporter/values-config-validation.yaml", ())):
+        assert known in variants, f"{known} is no longer a render variant"
+    return variants + list(_EXTRA_DEPLOY_SHAPES)
+
+
+def _ci_variants() -> list[Variant]:
+    """`ci/*.yaml` renders: synthetic values that turn workload branches on
+    (tests/pss TestWorkloadConditionalsAreExercised)."""
+    out = [(c, p.relative_to(ROOT).as_posix(), ())
+           for c in _iac.find_charts() for p in sorted((ROOT / c / "ci").glob("*.yaml"))]
+    assert len(out) >= 10, f"expected the charts' ci/ values files, got {out}"
+    return out
+
+
+def _images(docs: tuple[dict, ...], where: str) -> set[str]:
+    images: set[str] = set()
+    for doc in docs:
+        for container in iter_containers(doc):
+            image = container.get("image")
+            assert isinstance(image, str) and image, (
+                f"{where}: container {container.get('name')!r} has no string image: {image!r}")
+            images.add(image)
+    return images
+
+
+def _rendered_thirdparty(variants) -> dict[str, set[str]]:
+    """Third-party refs (the extractor's `_keep`) each variant renders."""
+    keep = _extractor_module()._keep
+    return {_where(v): {r for r in _images(_render(v), _where(v)) if keep(r)} for v in variants}
+
+
+def _deployed_refs() -> set[str]:
+    """Third-party refs that deploy: every deployment render's ∪ k8s/."""
+    mod = _extractor_module()
+    rendered = set().union(*_rendered_thirdparty(_deploy_variants()).values())
+    assert len(rendered) >= 10, f"the chart renders yield too few third-party refs: {sorted(rendered)}"
+    manifests = mod.discover_refs(ROOT, mod.K8S_MANIFEST_GLOBS)
+    assert len(manifests) >= 5, f"k8s/ yields too few third-party refs: {sorted(manifests)}"
+    return rendered | manifests
+
+
 def test_thirdparty_matrix_equals_deployed_refs() -> None:
     """scan-thirdparty matrix == deployed refs ∪ the try-local-only rows.
 
-    The try-local-only half is derived, not listed: a matrix row whose `repo:tag`
-    try-local pulls and no deployed ref carries. Anything else in the matrix is
-    still drift.
+    Deployed = what the charts RENDER (defaults + each `values-*.yaml`) ∪ the
+    k8s/ manifests (#1337). The try-local-only half is derived, not listed: a
+    matrix row whose `repo:tag` try-local pulls and no deployed ref carries.
+    Anything else in the matrix is still drift.
     """
     matrix_refs = {e["ref"] for e in _matrix_include("scan-thirdparty")}
-    deployed = _extractor_list()
+    deployed = _deployed_refs()
     deployed_keys = {_strip_digest(r) for r in deployed}
     trylocal_only = {r for r in matrix_refs
                      if _strip_digest(r) in _trylocal_thirdparty_refs()
@@ -220,7 +338,49 @@ def test_thirdparty_matrix_equals_deployed_refs() -> None:
         f"  only in scan matrix : {sorted(matrix_refs - expected)}\n"
         f"  only in deployed    : {sorted(expected - matrix_refs)}\n"
         "Sync the scan-thirdparty matrix in .github/workflows/nightly-image-scan.yaml "
-        "with the chart values / k8s manifests (or adjust the extractor skip-lists)."
+        "with what the charts render (defaults + values-*.yaml) and the k8s/ manifests."
+    )
+
+
+def test_every_helm_values_pin_is_rendered() -> None:
+    """#1337: a third-party pin in any `helm/*/values*.yaml` must show up in
+    some deployment render — otherwise it ships (an operator can switch it on)
+    but has left the deployed face, and the equality test above would ask for
+    its matrix row to be DELETED.
+
+    The two sides are independent: the values side is read as data by
+    `_third_party_pins_in_helm_values` (its own file glob, overlays merged), the
+    render side by helm. Goes red when a default flips a pinned image's switch
+    off, or a template stops using a pinned value.
+    """
+    rendered = set().union(*_rendered_thirdparty(_deploy_variants()).values())
+    pins = _third_party_pins_in_helm_values()
+    assert pins, "no third-party pins in helm values — this check would be vacuous"
+    missing = {path: sorted(refs - rendered) for path, refs in pins.items() if refs - rendered}
+    assert not missing, (
+        "third-party image pins in helm values that NO deployment render produces:\n"
+        + "\n".join(f"  {p}: {r}" for p, r in sorted(missing.items()))
+        + "\nThe image is behind a switch that is off in values.yaml and in every "
+          "values-*.yaml. Add a values-<feature>.yaml that turns it on (as "
+          "helm/threshold-exporter/values-config-validation.yaml does), or delete the pin."
+    )
+
+
+def test_ci_values_render_no_thirdparty_image_the_deployment_renders_do_not() -> None:
+    """#1337: the `ci/*.yaml` values switch every workload branch on, so their
+    renders are the widest face — but they are synthetic, so they are not the
+    deployed face. What they may not do is reach a third-party image no
+    deployment render reaches: that image would deploy (some operator turns the
+    branch on) and never be scanned.
+    """
+    deployed = set().union(*_rendered_thirdparty(_deploy_variants()).values())
+    extra = {w: sorted(r - deployed) for w, r in _rendered_thirdparty(_ci_variants()).items()
+             if r - deployed}
+    assert not extra, (
+        "a ci/ values render reaches third-party images no deployment render does:\n"
+        + "\n".join(f"  {w}: {r}" for w, r in sorted(extra.items()))
+        + "\nPin the image in values.yaml and turn its branch on in a values-*.yaml, "
+          "or stop the ci/ file from pointing at a third-party image."
     )
 
 
@@ -335,80 +495,139 @@ def test_every_helm_values_overlay_pin_is_in_the_scan_matrix() -> None:
     )
 
 
-def test_hardcoded_template_image_refs_are_covered_by_the_scan() -> None:
-    """⛔ #1302, second sampling hole: a concrete ref written straight into a
-    HELM TEMPLATE.
+# ── #1337: no chart template writes an image ─────────────────────────────────
+# Every image a chart runs comes from its values: a mirror or an air-gapped
+# registry can then be named at install time, Renovate's values manager sees
+# the pin, and `image-ref-resolve --scope deploy` resolves it. Two checks, each
+# covering the other's blind spot:
+#   * TEXT, over every template line: an `image:` value must be a template
+#     action. Catches a literal behind a switch no render turns on. Blind to a
+#     literal INSIDE an action (`{{ printf "alpine/git:%s" … }}`, a `define`).
+#   * RENDER, over every deployment and ci/ render: each image's repository
+#     must be a string the chart's values files hold. Catches the printf /
+#     define forms. Blind only where the template repeats a repository its
+#     values already name.
+_TEMPLATE_IMAGE_LINE = re.compile(r"""^\s*(?:-\s+)?["']?image["']?:(.*)$""")
+# The value must START with a template action (optionally quoted): a literal
+# prefix such as `alpine/git:{{ .Values.tag }}` writes the repository.
+_ACTION_VALUE = re.compile(r"""^\s*["']?\{\{""")
 
-    The extractor cannot glob `helm/*/templates/**` — those files are not YAML
-    until the Go-template actions are stripped, so `yaml.safe_load` throws. That
-    is a sound reason to exclude them, but it leaves any ref hardcoded there
-    outside the sampling face entirely. `helm/tenant-api/templates/deployment.yaml`
-    has exactly such a ref (the alpine/git init-container). It used to also
-    appear in the raw tenant-api manifest under k8s/, which the extractor DID
-    see; that copy was removed in #1594, so this test is now the only thing
-    tying the template's ref to the scan matrix.
 
-    Asserted as "must be in the scan matrix" rather than "must equal some other
-    copy", because that is the property that actually matters.
-    """
-    # ⛔ NO `/` requirement, and BOTH YAML extensions. An earlier cut of this
-    # regex demanded at least one slash, so a perfectly ordinary Docker Hub
-    # official ref (`image: alpine:3.20`) was invisible to it — this gate would
-    # have shipped with the same blind spot it exists to close. Neither shape
-    # occurs in the repo today (the only hardcoded template ref is alpine/git,
-    # and helm/ has no `.yml` templates), so this is coverage for the next one,
-    # not a fix for a live miss. CodeRabbit caught it on #1302.
-    # A trailing `# comment` and a registry PORT (`myreg.local:5000/x/y:1.0`)
-    # both used to fall outside the tail anchor — measured, and the comment form
-    # is the likelier of the two in this repo. Still NOT covered: a value on the
-    # following line. That needs a real YAML parse, which is the thing templates
-    # cannot have; stated here rather than left as a silent hole.
-    concrete = re.compile(
-        r"image:\s*[\"']?([a-z0-9][\w.\-]*(?::\d+)?(?:/[\w.\-]+)*:[\w.\-]+"
-        r"(?:@sha256:[0-9a-f]{64})?)[\"']?\s*(?:#.*)?$")
-    matrix_refs = {e["ref"] for e in _matrix_include("scan-thirdparty")}
-    # ⛔ First-party detection is the `ghcr.io/vencil/` prefix and nothing else.
-    # An earlier cut also excused refs found in the self-built `scan` matrix —
-    # dead code: those entries carry `name`/`context`/`dockerfile` and no `ref`
-    # at all, so the set was `{None}` and the branch never fired. Asserted, so
-    # nobody re-adds it believing it works.
-    assert {e.get("ref") for e in _matrix_include("scan")} == {None}, (
-        "the self-built scan matrix grew a `ref` key — first-party exemption "
-        "here is prefix-based on purpose; revisit before relying on it")
+def _chart_templates() -> list[Path]:
+    templates = sorted(p for p in ROOT.glob("helm/*/templates/**/*")
+                       if p.suffix in (".yaml", ".yml", ".tpl"))
+    assert ROOT / "helm/tenant-api/templates/deployment.yaml" in templates, (
+        "helm/tenant-api/templates/deployment.yaml is not scanned — the glob broke")
+    return templates
 
-    # ⛔ A LIST, not a dict keyed by path: a template with two offending refs
-    # would silently report only the last one — the same "truncated finding
-    # list" shape this module exists to prevent.
-    offenders: list[tuple[str, str]] = []
-    templates = sorted(
-        p for p in ROOT.glob("helm/*/templates/**/*")
-        if p.suffix in (".yaml", ".yml"))
-    assert templates, "no helm templates found — this scan would be a no-op"
-    for path in templates:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            # A fully commented-out line is not a deployed ref. Without this the
-            # scan over-detects in the ANNOYING direction: a dead example ref in
-            # a template comment would be demanded into the real CVE matrix,
-            # polluting a matrix whose own workflow header warns about training
-            # readers to ignore its nightly issue.
-            if stripped.startswith("#"):
+
+def test_no_chart_template_writes_an_image_literally() -> None:
+    """An `image:` line in a chart template must take its value from a template
+    action that starts the value, on the same line. A block value (`image:`
+    then the ref on the next line, or `image: |`) is refused too: that form is
+    how a literal would hide from a line scan. Not seen: a flow mapping
+    (`{name: x, image: a:1}`), which no template uses."""
+    offenders: list[str] = []
+    for path in _chart_templates():
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith("#"):
                 continue
-            m = concrete.search(stripped)
-            if not m:
-                continue
-            ref = m.group(1)
-            if ref.startswith("ghcr.io/vencil/"):
-                continue  # first-party: the release pipeline owns its currency
-            if ref not in matrix_refs:
-                offenders.append((path.relative_to(ROOT).as_posix(), ref))
+            m = _TEMPLATE_IMAGE_LINE.match(line)
+            if m and not _ACTION_VALUE.match(m.group(1)):
+                offenders.append(f"{path.relative_to(ROOT).as_posix()}:{n}: {line.strip()}")
     assert not offenders, (
-        "a third-party image ref is hardcoded in a Helm TEMPLATE and is not in "
-        "the nightly scan matrix — the extractor cannot see templates (they are "
-        "not parseable YAML), so nothing else will catch it:\n"
-        + "\n".join(f"  {p}: {r}" for p, r in sorted(offenders))
-        + "\nEither add it to the matrix, or move the pin into values.yaml where "
-          "the extractor samples it (#1302)."
+        "chart templates that write an image instead of reading it from values (#1337):\n"
+        + "\n".join(f"  {o}" for o in offenders)
+        + "\nMove the ref into the chart's values.yaml (repository / tag / digest, with a "
+          "`# renovate:` line as the others have) and render it from .Values."
+    )
+
+
+def _values_repositories(chart: str) -> set[str]:
+    """Image repositories the chart's values files (values*.yaml, ci/*.yaml and
+    its RENDER_BASE_VALUES file) name: every string under a `repository` key,
+    and the repository of every string under an `image` key. Only those — any
+    string leaf would let an unrelated value (`prometheus`, `sha256`, `""`)
+    vouch for a repository a template composed."""
+    paths = (sorted((ROOT / chart).glob("values*.yaml"))
+             + sorted((ROOT / chart / "ci").glob("*.yaml")))
+    base = _iac.RENDER_BASE_VALUES.get(_iac.chart_name(chart))
+    if base:
+        paths.append(ROOT / base)
+    mod = _extractor_module()
+    out: set[str] = set()
+
+    def walk(node) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k == "repository" and isinstance(v, str) and v:
+                    out.add(v)
+                elif k == "image" and isinstance(v, str) and v:
+                    out.add(mod._repo_of(v))
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    for docs in mod._consumer_read().any_yaml_documents_of(paths).values():
+        walk(docs)
+    assert out, f"{chart}: its values files name no image repository"
+    return out
+
+
+def test_every_rendered_image_repository_comes_from_values() -> None:
+    """Each image a deployment or ci/ render produces names a repository the
+    chart's values hold — a literal composed inside a template action (printf,
+    a `define`) renders a repository no values file contains."""
+    repo_of = _extractor_module()._repo_of
+    offenders: list[str] = []
+    checked = 0
+    held_by: dict[str, set[str]] = {}
+    for v in _deploy_variants() + _ci_variants():
+        held = held_by.setdefault(v[0], _values_repositories(v[0]))
+        where = _where(v)
+        for image in sorted(_images(_render(v), where)):
+            checked += 1
+            if repo_of(image) not in held:
+                offenders.append(f"{where}: {image}")
+    assert checked >= 30, f"only {checked} rendered images checked — vacuous"
+    assert not offenders, (
+        "rendered images whose repository no values file of the chart holds — the "
+        "template composes it (#1337):\n" + "\n".join(f"  {o}" for o in offenders)
+        + "\nRead the repository from .Values."
+    )
+
+
+# `- name: <literal>` with `image:` on the next line: a container entry.
+_TEMPLATE_CONTAINER = re.compile(r"^\s*-\s+name:\s*([a-z0-9][a-z0-9-]*)\s*$")
+
+
+def test_every_container_a_template_declares_renders() -> None:
+    """Every container a chart template declares (a literal `- name:` followed
+    by its `image:` line) must appear in some deployment or ci/ render. A
+    container no render reaches is a branch the image checks above never see:
+    that is how tenant-api's `git-gc-off` went unchecked while the base sets
+    forced gitRepoUrl (see _EXTRA_DEPLOY_SHAPES)."""
+    declared: set[tuple[str, str]] = set()
+    for path in _chart_templates():
+        lines = path.read_text(encoding="utf-8").splitlines()
+        chart = "/".join(path.relative_to(ROOT).parts[:2])
+        for i, line in enumerate(lines[:-1]):
+            m = _TEMPLATE_CONTAINER.match(line)
+            if m and _TEMPLATE_IMAGE_LINE.match(lines[i + 1]):
+                declared.add((chart, m.group(1)))
+    assert ("helm/tenant-api", "git-gc-off") in declared and len(declared) >= 15, (
+        f"the container scan found too little: {sorted(declared)}")
+    rendered: set[tuple[str, str]] = set()
+    for v in _deploy_variants() + _ci_variants():
+        for doc in _render(v):
+            rendered |= {(v[0], c.get("name")) for c in iter_containers(doc)}
+    missing = sorted(declared - rendered)
+    assert not missing, (
+        "containers chart templates declare that no deployment or ci/ render "
+        f"reaches: {missing}\nTurn the branch on in a values-*.yaml or a ci/*.yaml, or "
+        "add the shape to _EXTRA_DEPLOY_SHAPES when RENDER_BASE_SETS rules it out."
     )
 
 

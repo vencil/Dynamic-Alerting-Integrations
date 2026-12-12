@@ -302,7 +302,7 @@ jobs:
             # (this was the nightly "1 unscanned" in #1243). Reported as "no
             # inventory", never as clean.
             no_inventory: true
-          - name: alpine-git # helm/tenant-api/templates/deployment.yaml (git-clone / git-gc-off init containers, hardcoded in the template)
+          - name: alpine-git # helm/tenant-api/values.yaml gitInit.image (git-clone / git-gc-off init containers)
             ref: "alpine/git:v2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec"
           - name: alpine-kubectl # helm/threshold-exporter/values.yaml (shardOwner init container)
             ref: "alpine/kubectl:1.37.3@sha256:b35b0e25edaaa9ca3c2d2bd08a19a26983d82dfb82ab9e287f3c9610d0b5eb3d"
