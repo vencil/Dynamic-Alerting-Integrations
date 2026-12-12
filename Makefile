@@ -70,7 +70,9 @@ verify: ## 驗證 Prometheus 指標抓取
 
 .PHONY: benchmark
 benchmark: ## 效能基準測試 (使用: make benchmark ARGS="--routing-bench --alertmanager-bench --reload-bench --json")
-	@bash scripts/benchmark.sh $(ARGS)
+	@# --under-load splits conf.d with da-guard (#4570): .build/da-guard unless
+	@# DA_GUARD_BINARY is set; not built here, the other modes need none.
+	@$(DA_GUARD_ENV) bash scripts/benchmark.sh $(ARGS)
 
 .PHONY: go-bench
 go-bench: ## Go micro-benchmark (-count=5, 含 1000T incremental reload，需 ~3min)
