@@ -24,7 +24,7 @@
 #       mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no
 #       alias. The pinned exporter serves the name (#3833); on an idle healthy set the primary's
 #       view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs
-#       未啟用（可攜，待驗證）：這個值可跨部署沿用，出貨依據已登記，還差綁定的 promtool 測試，通過後才出貨
+#       未啟用（可攜，待驗證）：這個值可跨部署沿用，出貨依據已登記；是否預設出貨另行決定
 #   mongodb_opcounters_rate: 10000
 #       ops/s — Total operations rate; #1196 B identity fix: renamed from mongodb_opcounters_total
 #       (alert demands _rate) + moved optional_overrides→defaults — unwired dead key, no alias

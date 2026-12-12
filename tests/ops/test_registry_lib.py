@@ -592,19 +592,18 @@ def test_real_shipped_non_portable_keys_are_the_recorded_exceptions():
 def test_real_validation_candidates_are_derived():
     """The A2 input set is derived: portable, operator-supplied, unblocked.
     Pinned so a reclassification shows up as a deliberate test edit (#4195
-    dropped the tier condition; it admitted no new key). D-A A2b promoted four `%` keys. The last four candidates are blocked
-    (#1200, 2026-11-15): jvm_memory is aggregation_bug (#3976 — Micrometer's
-    per-pool limits do not add up to the heap limit), and the three non-`%`
-    keys, which D-A does not promote, were then unmeasured (#3979 — no source
-    to register). #4116 replaced the JVM GC key by jvm_gc_time_percent (the
-    busiest JVM's share of time in GC pauses): portable, its consensus sources
-    registered ahead of promotion, not shipped. #3979 then found a consensus
-    for mongodb_replication_lag (Zabbix 10s, awesome-prometheus-alerts 30s,
-    MongoDB Atlas 240s around the shipped 10s), so its blocker went and it is
-    a candidate again — still operator-supplied until a bound promtool test."""
+    dropped the tier condition; it admitted no new key). jvm_gc_time_percent
+    (#4116) and mongodb_replication_lag (#3979: Zabbix 10s,
+    awesome-prometheus-alerts 30s, MongoDB Atlas 240s) have their consensus
+    registered. kafka_under_replicated_partitions joined on 2026-12-12: five
+    organisations alert on `> 0`; its blocker had waited on how long a real
+    deployment keeps a broker down, which differs per deployment and so could
+    never be lifted (#3979). Being a candidate does not arm a key: shipping
+    one by default is a separate decision."""
     doc = lib.build_registry_doc()
     assert lib.validation_candidates(doc) == frozenset(
-        {"jvm_gc_time_percent", "mongodb_replication_lag"})
+        {"jvm_gc_time_percent", "mongodb_replication_lag",
+         "kafka_under_replicated_partitions"})
 
 
 def test_the_old_jvm_gc_key_is_retired_not_aliased():
@@ -630,12 +629,10 @@ def test_former_candidates_point_at_their_tracking_issue():
     doc = lib.build_registry_doc()
     keys = doc["keys"]
     got = {k: (keys[k]["blocker"]["kind"], keys[k]["blocker"]["tracking"])
-           for k in ("jvm_memory", "redis_replication_lag",
-                     "kafka_under_replicated_partitions")}
+           for k in ("jvm_memory", "redis_replication_lag")}
     assert got == {
         "jvm_memory": ("aggregation_bug", 3976),
-        "redis_replication_lag": ("unmeasured", 4707),
-        "kafka_under_replicated_partitions": ("unmeasured", 4707)}
+        "redis_replication_lag": ("unmeasured", 4707)}
 
 
 # #3783: the declared danielqsj/kafka_exporter exports neither metric (one is a
