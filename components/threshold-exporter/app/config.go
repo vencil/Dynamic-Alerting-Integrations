@@ -84,8 +84,12 @@ type flatScanState struct {
 // state. A reload always produces both views from ONE walk (#1568), so
 // the two can no longer disagree about which files exist.
 //
-// When `enabled` is false, all maps/graph are nil and diffAndReload falls
-// back to incrementalLoadFrom (flat path).
+// When `enabled` is false, diffAndReload falls back to incrementalLoadFrom
+// (flat path). The state is still populated by a cold load of a tree that
+// has tenants, and each flat incremental commit keeps tenantSources and
+// hashes current and drops the merged_hash of a tenant whose source moved:
+// it is the prior the tick that enables hierarchical mode classifies
+// against. graph, parsedDefaults, platform and profiles are the cold load's.
 //
 // All fields atomic-swap together at the end of diffAndReload under
 // `ConfigManager.mu.Lock()`. A desync between, e.g., `hashes[X]=H_new`
@@ -1101,7 +1105,23 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 				next[tid] = filepath.Join(scanRoot, filepath.FromSlash(key))
 			}
 		}
+		// The file hashes and merged_hashes are the prior the first
+		// hierarchical tick (a `_defaults.yaml` appearing) classifies
+		// against: keep the hashes this commit's, and keep a merged_hash
+		// only for a tenant whose source file is the one, unchanged, it was
+		// computed from — the others are recomputed on that tick.
+		hashes := scan.AbsHashes()
+		mergedHashes := make(map[string]string, len(m.hierarchy.mergedHashes))
+		for tid, mh := range m.hierarchy.mergedHashes {
+			src, ok := next[tid]
+			if !ok || src != m.hierarchy.tenantSources[tid] || hashes[src] != m.hierarchy.hashes[src] {
+				continue
+			}
+			mergedHashes[tid] = mh
+		}
 		m.hierarchy.tenantSources = next
+		m.hierarchy.hashes = hashes
+		m.hierarchy.mergedHashes = mergedHashes
 		m.hierarchy.gen++ // an install of the state retryFailedMergedHashes snapshots
 	}
 
