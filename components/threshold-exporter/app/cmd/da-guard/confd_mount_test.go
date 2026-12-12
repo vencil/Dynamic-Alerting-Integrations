@@ -39,9 +39,9 @@ func TestConfdEncode(t *testing.T) {
 	}
 }
 
-// #4723: both key lists are read by decodeStringList (strictjson). A json
-// Decoder read the first value and left the rest unread, took null for an
-// empty list and a null element for "".
+// Both key lists are read by decodeStringList (strictjson): exactly one JSON
+// value, no trailing data, and null is refused both as the list and as an
+// element, never read as an empty list or as "".
 func TestConfdKeyLists_OneReading(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{confdEncodeCmd}, {confdDecodeCmd, "--keys"}} {
