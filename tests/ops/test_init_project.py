@@ -493,9 +493,17 @@ class TestGenGithubActions:
     # to render is now an error.
 
     def test_namespace_interpolation(self):
-        """Custom namespace is interpolated into workflow."""
-        yaml_str = ip._gen_github_actions('custom-ns', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        """Custom namespace is interpolated into workflow (helm: the apply
+        stage's own split takes it from MONITORING_NS)."""
+        yaml_str = ip._gen_github_actions('custom-ns', 'ghcr.io/vencil/da-tools:latest', 'helm')
         assert 'custom-ns' in yaml_str
+
+    def test_kustomize_namespace_is_not_in_the_workflow(self):
+        """#4570: under kustomize the namespace is da-render.yaml's alone; the
+        workflow reads it at run time."""
+        yaml_str = ip._gen_github_actions('custom-ns', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        assert 'custom-ns' not in yaml_str
+        assert '--print namespace' in yaml_str
 
     def test_da_tools_image_interpolation(self):
         """DA_TOOLS_IMAGE is interpolated."""
@@ -640,24 +648,26 @@ class TestGenKustomizeBase:
     (#4477, ADR-042)."""
 
     def test_valid_kustomization_yaml(self):
-        config = yaml.safe_load(ip._gen_kustomize_base('monitoring'))
+        config = yaml.safe_load(ip._gen_kustomize_base())
         assert config['apiVersion'] == 'kustomize.config.k8s.io/v1beta1'
         assert config['kind'] == 'Kustomization'
 
-    def test_namespace_set(self):
-        config = yaml.safe_load(ip._gen_kustomize_base('custom-ns'))
-        assert config['namespace'] == 'custom-ns'
+    def test_no_namespace(self):
+        """#4570: each shard carries da-render.yaml's namespace itself; a
+        `namespace:` here would overwrite it with a second copy."""
+        config = yaml.safe_load(ip._gen_kustomize_base())
+        assert 'namespace' not in config
 
     def test_the_one_resource_is_the_rendered_shards(self):
         """No configMapGenerator: there is no file list here to fall behind
         conf.d (#1791's shape), the split names every file itself."""
-        config = yaml.safe_load(ip._gen_kustomize_base('monitoring'))
+        config = yaml.safe_load(ip._gen_kustomize_base())
         assert config['resources'] == ['rendered/configmaps.yaml']
         assert 'configMapGenerator' not in config
         assert 'generatorOptions' not in config
 
     def test_comment_header(self):
-        yaml_str = ip._gen_kustomize_base('monitoring')
+        yaml_str = ip._gen_kustomize_base()
         assert 'da-tools init' in yaml_str
         assert 'confd-split' in yaml_str
 
@@ -783,31 +793,43 @@ class TestKustomizeShardsFollowConfd:
 
 class TestKustomizeTreeTellsHowToReRender:
     """#4477: the customer re-splits conf.d after every change; the README and
-    the next steps both give the command, in the namespace the tree uses."""
+    the next steps both give the command. #4570: the command reads the
+    out-dir, namespace and name from da-render.yaml, so it names none of them."""
 
-    _CMD = 'da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered'
+    _CMD = 'da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml'
 
-    def test_readme_names_the_trees_namespace_quoted(self):
+    def test_readme_gives_the_render_config_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             ip.run_init(dict(_KUST_CFG, tenants=['t-one'], namespace='obs'), tmp)
             text = _readme_text(tmp)
-        assert f'{self._CMD} --namespace obs\n' in text
-        quoted = ip._gen_kustomize_base_readme('my obs')
-        assert f"{self._CMD} --namespace 'my obs'" in quoted
+            with open(os.path.join(tmp, 'da-render.yaml'), encoding='utf-8') as fh:
+                render = fh.read()
+        assert f'{self._CMD}\n' in text
+        assert 'obs' not in text and '--namespace' not in text
+        assert yaml.safe_load(render) == {'out_dir': 'kustomize/base/rendered',
+                                          'namespace': 'obs', 'name': 'threshold-config'}
+
+    def test_a_namespace_that_reads_as_another_type_stays_a_string(self):
+        """da-guard requires each value to be a YAML string: `123` or `true`
+        unquoted would be an int or a bool."""
+        for ns in ('123', 'true', 'null', 'my obs'):
+            assert yaml.safe_load(ip._gen_render_config(ns))['namespace'] == ns
 
     def test_readme_names_the_chart_it_pins(self):
-        text = ip._gen_kustomize_base_readme('monitoring')
+        text = ip._gen_kustomize_base_readme()
         assert ip.THRESHOLD_EXPORTER_CHART in text
         assert f'version {ip.THRESHOLD_EXPORTER_CHART_VERSION}' in text
 
-    def test_next_steps_name_the_trees_namespace(self):
+    def test_next_steps_give_the_render_config_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = dict(_KUST_CFG, tenants=['t-one'], namespace='obs')
             created = ip.run_init(cfg, tmp)
             out = _summary_text(tmp, cfg, created)
         lines = [ln for ln in out.splitlines() if 'guard confd-split' in ln]
         assert len(lines) == 1, out
-        assert lines[0].rstrip().endswith('--namespace obs'), lines[0]
+        assert lines[0].rstrip().endswith('da-render.yaml'), lines[0]
+        assert '--render-config' in lines[0], lines[0]
+        assert 'obs' not in lines[0], lines[0]
 
     def test_helm_deploy_does_not_get_the_kustomize_step(self):
         """Control: under --deploy helm the pipeline splits; nothing is committed."""
@@ -823,33 +845,34 @@ class TestGenKustomizeOverlay:
 
     def test_valid_kustomization_yaml(self):
         """Generated overlay kustomization.yaml is valid."""
-        yaml_str = ip._gen_kustomize_overlay('dev', 'monitoring')
+        yaml_str = ip._gen_kustomize_overlay('dev')
         config = yaml.safe_load(yaml_str)
         assert config is not None
         assert config['kind'] == 'Kustomization'
 
     def test_kind_is_kustomization(self):
         """Kind must be Kustomization."""
-        yaml_str = ip._gen_kustomize_overlay('prod', 'monitoring')
+        yaml_str = ip._gen_kustomize_overlay('prod')
         config = yaml.safe_load(yaml_str)
         assert config['kind'] == 'Kustomization'
 
-    def test_namespace_set(self):
-        """Namespace is set in overlay."""
-        yaml_str = ip._gen_kustomize_overlay('prod', 'custom-ns')
+    def test_no_namespace(self):
+        """#4570: the overlay's only resource is the base's shards, which
+        carry da-render.yaml's namespace themselves."""
+        yaml_str = ip._gen_kustomize_overlay('prod')
         config = yaml.safe_load(yaml_str)
-        assert config['namespace'] == 'custom-ns'
+        assert 'namespace' not in config
 
     def test_base_reference(self):
         """Overlay references ../../base."""
-        yaml_str = ip._gen_kustomize_overlay('dev', 'monitoring')
+        yaml_str = ip._gen_kustomize_overlay('dev')
         config = yaml.safe_load(yaml_str)
         assert 'resources' in config
         assert '../../base' in config['resources']
 
     def test_header_mentions_env(self):
         """Comment header mentions environment."""
-        yaml_str = ip._gen_kustomize_overlay('staging', 'monitoring')
+        yaml_str = ip._gen_kustomize_overlay('staging')
         assert 'staging' in yaml_str
 
 
@@ -2286,10 +2309,10 @@ class TestEdgeCases:
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
             created = ip.run_init(config, tmpdir)
-            kust_path = os.path.join(tmpdir, 'kustomize', 'base', 'kustomization.yaml')
-            with open(kust_path, 'r', encoding='utf-8') as f:
-                kust = yaml.safe_load(f)
-            assert kust['namespace'] == 'custom-monitoring'
+            # #4570: the namespace lives in da-render.yaml, not the base.
+            with open(os.path.join(tmpdir, 'da-render.yaml'), 'r', encoding='utf-8') as f:
+                render = yaml.safe_load(f)
+            assert render['namespace'] == 'custom-monitoring'
 
     def test_custom_da_tools_image(self):
         """Initialization with custom da-tools image works."""
@@ -3065,8 +3088,9 @@ class TestCustomerDeliveredImagePins:
     # that both were derived from the same lookup.
     _SCRIPT_MARKER = {
         # #4477: both `apply` jobs upgrade the chart; what tells the two
-        # deploys apart is the values file the shard names come from.
-        'kustomize': 'kustomize/base/rendered/values.yaml',
+        # deploys apart is the values file the shard names come from
+        # (#4570: kustomize's is the out-dir read from da-render.yaml).
+        'kustomize': '$DA_RENDERED_DIR/values.yaml',
         'helm': '.build/threshold-config/values.yaml',
     }
 
@@ -5272,12 +5296,11 @@ def test_kustomize_and_restore_paths_are_prefixed_too(tmp_path, da_guard_env):
     # issue 1465: the pre-existing t1.yaml is not init's (no marker), so the
     # overwrite whose restore hint this measures needs --force.
     summary = _init_in(repo, "alerting", "en_US.UTF-8", "kustomize", "--force")
-    split = re.search(r"--config-dir (\S+) --out-dir (\S+) --namespace", summary)
+    split = re.search(r"--config-dir (\S+) --render-config (\S+)", summary)
     assert split, summary
-    conf, rendered = split.groups()
+    conf, render = split.groups()
     assert (repo / conf).is_dir(), f"{conf} is not a directory from {repo}"
-    assert (repo / rendered / "configmaps.yaml").is_file(), (
-        f"{rendered} is not the rendered directory from {repo}")
+    assert (repo / render).is_file(), f"{render} is not the render config from {repo}"
     restore = re.search(r"git checkout -- (\S+?)\)", summary)
     assert restore, summary
     assert (repo / restore.group(1)).is_dir(), restore.group(1)

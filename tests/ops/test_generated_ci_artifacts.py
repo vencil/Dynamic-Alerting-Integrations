@@ -757,7 +757,11 @@ _GL_HELM_SHARD_JOBS = {"split-config", "check-chart", "apply-shards"}
 
 # `--deploy kustomize` commits the split (`kustomize/base/rendered/`), so it has
 # no `split-config`; it asks the chart and writes the shards the same way.
-_GL_KUSTOMIZE_SHARD_JOBS = {"check-chart", "apply-shards"}
+# #4570: plus `render-config` (da-tools, read-only, no `environment:`), which
+# reads the namespace and the out-dir from `da-render.yaml` into the dotenv
+# report `check-chart` and `apply` take — its gate is pinned in
+# `_expected_gl_job_rules` like every other non-deploy job's.
+_GL_KUSTOMIZE_SHARD_JOBS = {"render-config", "check-chart", "apply-shards"}
 
 
 def _expected_gl_jobs(deploy: str) -> set[str]:
@@ -811,6 +815,9 @@ _EXPECTED_GL_JOB_STAGES = {
     "apply": "apply",
     # #4477, `--deploy helm` only.
     "split-config": "apply",
+    # #4570, `--deploy kustomize` only: an earlier stage than `check-chart`,
+    # which has no `needs:` and so takes its dotenv report.
+    "render-config": "validate",
     "check-chart": "apply",
     "apply-shards": "apply",
 }
@@ -828,7 +835,8 @@ def _expected_gl_job_rules(deploy: str) -> dict:
     """
     return {
     "validate-config": [
-        {"changes": [f"{tree}/**/*" for tree in _CLI_TRIGGER_TREES[deploy]]}
+        {"changes": [f"{tree}/**/*" for tree in _CLI_TRIGGER_TREES[deploy]]
+                    + list(_CLI_TRIGGER_FILES[deploy])}
     ],
     # ⛔ `exists:` is a FILE glob, not a directory. The bare
     # `rule-packs/custom/` form is resolved by GitLab with a bsearch over the
@@ -847,7 +855,8 @@ def _expected_gl_job_rules(deploy: str) -> dict:
     # does not have (issue 1444).
     "blast-radius": [
         {"if": '$CI_PIPELINE_SOURCE == "merge_request_event"',
-         "changes": [f"{tree}/**/*" for tree in _CLI_TRIGGER_TREES[deploy]]}
+         "changes": [f"{tree}/**/*" for tree in _CLI_TRIGGER_TREES[deploy]]
+                    + list(_CLI_TRIGGER_FILES[deploy])}
     ],
     # #4477: read-only (no cluster credentials), so not manual — but the
     # default branch only, the one branch `apply-shards` can run on.
@@ -855,6 +864,10 @@ def _expected_gl_job_rules(deploy: str) -> dict:
        if deploy == "helm" else {}),
     # #4570: render only, so not manual either — under either deploy.
     "check-chart": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}],
+    # #4570, kustomize: on exactly the pipelines `check-chart` and `apply` run
+    # on — `validate-config`'s `changes:` gate would leave them without it.
+    **({"render-config": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}]}
+       if deploy == "kustomize" else {}),
     }
 
 
@@ -1068,9 +1081,20 @@ _CLI_TRIGGER_TREES: dict[str, tuple[str, ...]] = {
 # generator would make every assertion below compare the generator to itself.
 
 
+# #4570: single files watched as themselves, after the trees. `da-render.yaml`
+# decides the kustomize split's out-dir, namespace and name, so an edit to it
+# alone must run the validate comparison. Spelled out for the same reason as
+# the table above.
+_CLI_TRIGGER_FILES: dict[str, tuple[str, ...]] = {
+    "kustomize": ("da-render.yaml",),
+    "helm": (),
+}
+
+
 def _cli_gh_triggers(deploy: str) -> dict:
     """The `on:` block the CLI artifact must carry for one `--deploy`."""
-    paths = [f"{tree}/**" for tree in _CLI_TRIGGER_TREES[deploy]]
+    paths = ([f"{tree}/**" for tree in _CLI_TRIGGER_TREES[deploy]]
+             + list(_CLI_TRIGGER_FILES[deploy]))
     return {
         "pull_request": {"paths": paths},
         # ⛔ NO `branches:` key. `on.push.branches` takes literals only, so
@@ -4305,6 +4329,12 @@ def _normalized_commands(text: str) -> list[str]:
 # anything INSIDE a branch could be rewritten freely.
 # #4477: the probe that refuses a chart unable to mount the shards, before
 # any is written — the same lines under either deploy.
+def _gh_chart_probe(ns_var: str) -> list[str]:
+    """#4570: the same lines but for the namespace variable: kustomize reads
+    it from da-render.yaml into DA_RENDER_NAMESPACE, helm keeps MONITORING_NS."""
+    return [line.replace('"$MONITORING_NS"', f'"${ns_var}"') for line in _GH_CHART_PROBE]
+
+
 _GH_CHART_PROBE: list[str] = [
     f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
     f'echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."',
@@ -4317,16 +4347,96 @@ _GH_CHART_PROBE: list[str] = [
     'esac',
 ]
 
+# #4570: what a kustomize apply reads the namespace and out-dir from — the
+# render config, never a value written into the workflow.
+_GH_READ_RENDER: list[str] = [
+    'err="$(mktemp)"',
+    'rc=0',
+    'ns=$(docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en -v "${{ github.workspace }}:/src:ro" -w /src ${{ env.DA_TOOLS_IMAGE }} guard confd-split --render-config "da-render.yaml" --print namespace 2>"$err") || rc=$?',
+    'cat "$err" >&2',
+    'if [ "$rc" -eq 2 ] && grep -q -F -- "flag provided but not defined: -render-config" "$err"; then',
+    'echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this repository: its da-guard has no confd-split --render-config, so it cannot read da-render.yaml (issue 4570). Pin a da-tools release that includes issue 4570 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."',
+    'exit 1',
+    'fi',
+    '[ "$rc" -eq 0 ] || exit "$rc"',
+    'rendered=$(docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}:/src:ro" -w /src ${{ env.DA_TOOLS_IMAGE }} guard confd-split --render-config "da-render.yaml" --print out_dir) || exit 1',
+    # A leftover MONITORING_NS naming another namespace is refused by name.
+    'if [ -n "${MONITORING_NS:-}" ] && [ "$MONITORING_NS" != "$ns" ]; then',
+    'echo "::error::MONITORING_NS is set to $MONITORING_NS, but da-render.yaml names the namespace $ns, and that file alone decides it (issue 4570). Remove the MONITORING_NS setting (an env:/variables: entry left in this pipeline file, or a GitLab project, group or pipeline variable), or change namespace in da-render.yaml and re-render."',
+    'exit 1',
+    'fi',
+    'echo "DA_RENDER_NAMESPACE=$ns" >> "$GITHUB_ENV"',
+    'echo "DA_RENDERED_DIR=$rendered" >> "$GITHUB_ENV"',
+]
+
+# #4570: a GitLab kustomize job that needs `render-config`'s report refuses to
+# run without it (an empty `-n` deploys into the runner context's namespace),
+# and refuses a leftover MONITORING_NS that disagrees: a dotenv report ranks
+# below project variables, hence the report's own name, DA_RENDER_NAMESPACE.
+_GL_REQUIRE_RENDER: list[str] = [
+    'if [ -z "${DA_RENDER_NAMESPACE:-}" ] || [ -z "${DA_RENDERED_DIR:-}" ]; then',
+    'echo "ERROR: DA_RENDER_NAMESPACE or DA_RENDERED_DIR is not set: they come from the render-config job, which reads da-render.yaml (issue 4570). Run this job in a pipeline where render-config ran and passed." >&2',
+    'exit 1',
+    'fi',
+    'if [ -n "${MONITORING_NS:-}" ] && [ "$MONITORING_NS" != "$DA_RENDER_NAMESPACE" ]; then',
+    'echo "ERROR: MONITORING_NS is set to $MONITORING_NS, but da-render.yaml names the namespace $DA_RENDER_NAMESPACE, and that file alone decides it (issue 4570). Remove the MONITORING_NS setting (an env:/variables: entry left in this pipeline file, or a GitLab project, group or pipeline variable), or change namespace in da-render.yaml and re-render." >&2',
+    'exit 1',
+    'fi',
+]
+
+# #4570: the apply stage's guarantee that it ships exactly the shards the
+# chart mounts — the ConfigMaps kustomize builds with the shard label must
+# equal the names values.yaml lists, in the namespace `-n` names — run in
+# place of the plain dry run, before any apply.
+_GH_SHARDS_MATCH: list[str] = [
+    'want="$(mktemp)"',
+    'got="$(mktemp)"',
+    'objects="$(mktemp)"',
+    'sed -n \'s/^ - "\\(.*\\)"$/\\1/p\' "$DA_RENDERED_DIR/values.yaml" | sort > "$want"',
+    'if [ ! -s "$want" ]; then',
+    'echo "::error::$DA_RENDERED_DIR/values.yaml lists no shard (no line of the form - \\"<name>\\"), so nothing says which ConfigMaps the chart mounts (issue 4570). Re-render it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml"',
+    'exit 1',
+    'fi',
+    'kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -l dynamic-alerting.io/config-shard -f /tmp/manifests.yaml -o name > "$objects"',
+    'awk \'index($0, "configmap/") == 1 { print substr($0, 11) }\' "$objects" | sort > "$got"',
+    'if ! cmp -s "$want" "$got"; then',
+    'extra=$(comm -13 "$want" "$got" | tr \'\\n\' \' \')',
+    'missing=$(comm -23 "$want" "$got" | tr \'\\n\' \' \')',
+    'echo "::error::the manifests to apply do not hold exactly the shards $DA_RENDERED_DIR/values.yaml lists (issue 4570). Only in the manifests: [ $extra]; only in values.yaml: [ $missing]. Usually kustomize/base/kustomization.yaml still lists an old out_dir\'s configmaps.yaml: list only <out_dir>/configmaps.yaml, out_dir as da-render.yaml names it."',
+    'exit 1',
+    'fi',
+]
+_GL_SHARDS_MATCH: list[str] = [
+    'want="$(mktemp)"',
+    'got="$(mktemp)"',
+    'objects="$(mktemp)"',
+    'sed -n \'s/^ - "\\(.*\\)"$/\\1/p\' "$DA_RENDERED_DIR/values.yaml" | sort > "$want"',
+    'if [ ! -s "$want" ]; then',
+    'echo "ERROR: $DA_RENDERED_DIR/values.yaml lists no shard (no line of the form - \\"<name>\\"), so nothing says which ConfigMaps the chart mounts (issue 4570). Re-render it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml" >&2',
+    'exit 1',
+    'fi',
+    'kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -l dynamic-alerting.io/config-shard -f /tmp/manifests.yaml -o name > "$objects"',
+    'awk \'index($0, "configmap/") == 1 { print substr($0, 11) }\' "$objects" | sort > "$got"',
+    'if ! cmp -s "$want" "$got"; then',
+    'extra=$(comm -13 "$want" "$got" | tr \'\\n\' \' \')',
+    'missing=$(comm -23 "$want" "$got" | tr \'\\n\' \' \')',
+    'echo "ERROR: the manifests to apply do not hold exactly the shards $DA_RENDERED_DIR/values.yaml lists (issue 4570). Only in the manifests: [ $extra]; only in values.yaml: [ $missing]. Usually kustomize/base/kustomization.yaml still lists an old out_dir\'s configmaps.yaml: list only <out_dir>/configmaps.yaml, out_dir as da-render.yaml names it." >&2',
+    'exit 1',
+    'fi',
+]
+
 _EXPECTED_GH_APPLY: dict[str, list[str]] = {
     "kustomize": [
         # #4477 (ADR-042): the committed shards (the prod overlay), then the
         # chart told their names. No `--load-restrictor` (the base lists a
         # file inside it) and no Prometheus restart (the exporter reloads).
-        *_GH_CHART_PROBE,
+        # #4570: the namespace and the out-dir first, from da-render.yaml.
+        *_GH_READ_RENDER,
+        *_gh_chart_probe("DA_RENDER_NAMESPACE"),
         'kustomize build "kustomize/overlays/prod" > /tmp/manifests.yaml',
-        "kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml",
-        "kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml",
-        f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "kustomize/base/rendered/values.yaml" -n ${{{{ env.MONITORING_NS }}}} --wait --timeout 5m',
+        *_GH_SHARDS_MATCH,
+        'kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml',
+        f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "$DA_RENDERED_DIR/values.yaml" -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m',
     ],
     "helm": [
         # #4477: split conf.d into shards, refuse a chart that cannot mount
@@ -4354,14 +4464,17 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
         # #4477: the shards are committed, so no split job; the chart probe,
         # the shards (the prod overlay), then the chart told their names.
         "apply-shards": [
+            # #4570: render-config's report is required here too (DA_RENDERED_DIR).
+            *_GL_REQUIRE_RENDER,
             # `kubectl kustomize`: the shard image ships kubectl only.
             'kubectl kustomize "kustomize/overlays/prod" > /tmp/manifests.yaml',
-            "kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml",
-            "kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml",
+            *_GL_SHARDS_MATCH,
+            'kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml',
         ],
-        # "check-chart": the helm leg's, set below.
+        # "check-chart": the helm leg's after _GL_REQUIRE_RENDER, set below.
         "apply": [
-            f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "kustomize/base/rendered/values.yaml" -n $MONITORING_NS --wait --timeout 5m',
+            *_GL_REQUIRE_RENDER,
+            f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "$DA_RENDERED_DIR/values.yaml" -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m',
         ],
     },
     "helm": {
@@ -4400,7 +4513,11 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
         ],
     },
 }
-_EXPECTED_GL_APPLY["kustomize"]["check-chart"] = _EXPECTED_GL_APPLY["helm"]["check-chart"]
+_EXPECTED_GL_APPLY["kustomize"]["check-chart"] = [
+    *_GL_REQUIRE_RENDER,
+    *(line.replace('"$MONITORING_NS"', '"$DA_RENDER_NAMESPACE"')
+      for line in _EXPECTED_GL_APPLY["helm"]["check-chart"]),
+]
 
 
 # ⛔ `generate` is the stage whose OUTPUT is the product promise — the

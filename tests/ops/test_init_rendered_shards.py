@@ -8,19 +8,27 @@ each held here by running it, not by matching its text:
 
 1. The CI validate job splits conf.d again and fails on any difference. The
    GitLab step is read out of the generated pipeline and run as GitLab would,
-   with `da-tools` resolving to this checkout's dispatcher and da-guard; the
-   GitHub step runs the split in docker, so it is held to carry the same
-   comparison as the GitLab one.
+   with `da-tools` resolving to this checkout's dispatcher and da-guard. The
+   GitHub steps run the split in docker; they are run here too, with a
+   `docker` shim that maps `-v`/`-w` onto host directories and runs the same
+   dispatcher, so a step that mounts or copies the wrong thing goes red.
 2. init writes `rendered/` itself, so the tree it leaves passes that check.
 3. The pre-commit hook `da-render-shards` re-renders on every commit — a
    commit that only deletes a conf.d file included, run through real
    pre-commit — with the same arguments the README gives.
+
+4. #4570: `da-render.yaml` is the one place the out-dir, the namespace and
+   the name prefix are said. Every generated consumer (hook, both CI legs,
+   kustomizations, README) reads it, so a unique namespace appears in no
+   generated file but it and the shards; and a change to it alone is caught
+   by the same comparison.
 
 Not held here: that a built overlay ships the shards (see
 ``tests/ops/test_generated_kustomize_build.py``).
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -46,7 +54,10 @@ from test_init_helm_shard_checks import (  # noqa: E402
 )
 
 _RENDERED = "kustomize/base/rendered"
-_DIFF = f'diff -ru "{_RENDERED}" "$out"'
+_RENDER_CONFIG = "da-render.yaml"
+# #4570: the check splits a copy and compares the out-dir da-render.yaml
+# names (`--print out_dir`), never a literal path.
+_DIFF = 'diff -ru "$rendered" "$copy/$rendered"'
 
 
 def _init(out: Path, *extra: str) -> None:
@@ -74,9 +85,7 @@ def dispatcher(tmp_path, da_guard_env) -> Path:
 
 def _validate(repo: Path, bin_dir: Path) -> subprocess.CompletedProcess:
     doc = _gitlab(repo)
-    item = _validate_split_item(doc)
-    return _run_item(repo, f'MONITORING_NS={shlex.quote(doc["variables"]["MONITORING_NS"])}\n'
-                     + item, bin_dir, doc["variables"]["CONFIG_DIR"])
+    return _run_item(repo, _validate_split_item(doc), bin_dir, doc["variables"]["CONFIG_DIR"])
 
 
 def _split(repo: Path, out: Path) -> None:
@@ -89,6 +98,102 @@ def _split(repo: Path, out: Path) -> None:
 
 def _files(d: Path) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in sorted(d.iterdir())}
+
+
+# ── GitHub steps, run ──────────────────────────────────────────────────────
+# A `docker` on PATH that does what `docker run --rm [-e K=V] [-v H:C[:ro]]
+# [-w C] [--user U] IMAGE da-tools-args...` does for these steps: the
+# container's working directory is the host directory its mount maps `-w`
+# to (an empty directory when `-w` is unmapped or absent: the image's own
+# WORKDIR holds nothing of the repository), and an argument naming a mounted
+# container path is mapped the same way. The image is this checkout's
+# dispatcher. Not modelled: `:ro` (nothing these steps run through it
+# writes) and `--user`.
+_DOCKER_SHIM = r'''
+import json, os, subprocess, sys, tempfile
+args = sys.argv[1:]
+assert args and args[0] == "run", args
+args = args[1:]
+env = dict(os.environ)
+mounts, workdir = [], None
+while args and args[0].startswith("-"):
+    flag = args.pop(0)
+    if flag == "--rm":
+        continue
+    val = args.pop(0)
+    if flag == "-e":
+        k, _, v = val.partition("=")
+        env[k] = v
+    elif flag == "-v":
+        host, ctr = val.split(":")[:2]
+        mounts.append((ctr.rstrip("/"), host))
+    elif flag == "-w":
+        workdir = val
+    elif flag != "--user":
+        sys.exit("docker shim: unmodelled option " + flag)
+image, rest = args[0], args[1:]
+def host_of(p):
+    for ctr, host in sorted(mounts, key=lambda m: -len(m[0])):
+        if p == ctr or p.startswith(ctr + "/"):
+            return host + p[len(ctr):]
+    return None
+cwd = host_of(workdir) if workdir else None
+if cwd is None:
+    cwd = tempfile.mkdtemp(prefix="docker-shim-wd-")
+rest = [host_of(a) or a for a in rest]
+assert rest[:1] == ["guard"], rest
+cfg = json.loads(os.environ["DOCKER_SHIM_CFG"])
+sys.exit(subprocess.run([cfg["python"], cfg["dispatch"], *rest[1:]], cwd=cwd, env=env).returncode)
+'''
+
+
+def _docker(bin_dir: Path) -> Path:
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / "docker_shim.py").write_text(_DOCKER_SHIM, encoding="utf-8")
+    p = bin_dir / "docker"
+    p.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{bin_dir / "docker_shim.py"}" "$@"\n',
+                 encoding="utf-8")
+    p.chmod(0o755)
+    return bin_dir
+
+
+def _gh_step(repo: Path, job: str, name: str) -> str:
+    gh = yaml.safe_load((repo / _GH).read_text(encoding="utf-8"))
+    hits = [st["run"] for st in gh["jobs"][job]["steps"] if st.get("name", "").startswith(name)]
+    assert len(hits) == 1, (job, name, [st.get("name") for st in gh["jobs"][job]["steps"]])
+    return hits[0]
+
+
+def _run_gh(workspace: Path, repo: Path, run: str, bin_dir: Path, **extra_env: str
+            ) -> tuple[subprocess.CompletedProcess, Path]:
+    """Run a GitHub `run:` body as the runner would: `${{ }}` expressions
+    substituted, the workflow's `env:` set, `bash -e` (GitHub's default
+    `bash -e {0}` for a `run:` with no `shell:`, which this workflow sets
+    nowhere: no pipefail), from the
+    workspace. Returns the run and the `$GITHUB_ENV` file it appended to."""
+    gh = yaml.safe_load((repo / _GH).read_text(encoding="utf-8"))
+    image = "example/da-tools:old"
+    body = (run.replace("${{ env.DA_TOOLS_IMAGE }}", image)
+            .replace("${{ github.workspace }}", str(workspace)))
+    assert "${{" not in body, body
+    github_env = bin_dir / "github_env"
+    github_env.write_text("", encoding="utf-8")
+    env = dict(os.environ, **{k: str(v) for k, v in gh["env"].items()})
+    env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+               DA_TOOLS_IMAGE=image, GITHUB_ENV=str(github_env),
+               DOCKER_SHIM_CFG=json.dumps({"python": sys.executable, "dispatch": str(DISPATCH)}))
+    env.pop("MONITORING_NS", None)  # the host's own, if any: the runner has none
+    env.update(extra_env)
+    bash = shutil.which("bash")
+    assert bash
+    proc = subprocess.run([bash, "-e", "-c", body], cwd=str(workspace),
+                          capture_output=True, text=True, encoding="utf-8", env=env,
+                          timeout=TIMEOUT_S)
+    return proc, github_env
+
+
+_GH_SPLIT_STEP = "Refuse a conf.d whose committed shards"
+_GH_READ_STEP = "Read the namespace and out-dir from"
 
 
 # ── 2. init writes the split ───────────────────────────────────────────────
@@ -157,26 +262,518 @@ def test_the_command_the_check_names_makes_it_pass(kust_repo, dispatcher):
 
 
 def test_the_github_validate_step_makes_the_same_comparison(kust_repo):
+    run = _gh_step(kust_repo, "validate", _GH_SPLIT_STEP)
+    assert _DIFF in run, run
+    # #4570: the split reads the namespace where the hook does, so it cannot
+    # name another one than the committed shards carry.
+    assert f'--render-config "{_RENDER_CONFIG}"' in run, run
     gh = yaml.safe_load((kust_repo / _GH).read_text(encoding="utf-8"))
-    steps = [s.get("run", "") for s in gh["jobs"]["validate"]["steps"]]
-    split = [s for s in steps if "guard confd-split" in s]
-    assert len(split) == 1, split
-    assert _DIFF in split[0], split[0]
-    # The split must name the same namespace as the one committed, or every
-    # shard differs in metadata.namespace and every PR is red.
-    assert '--namespace "${{ env.MONITORING_NS }}"' in split[0], split[0]
-    assert gh["env"]["MONITORING_NS"] == "monitoring", gh["env"]
+    assert "--namespace" not in run and "MONITORING_NS" not in gh["env"], gh["env"]
     assert _DIFF in _validate_split_item(_gitlab(kust_repo))
 
 
-def test_an_offset_tree_compares_its_own_rendered_dir(tmp_path, da_guard_env):
-    """`-o alerting/` inside a git repo: the check runs from the repo root."""
+def test_the_github_validate_step_runs_green_and_red(kust_repo, tmp_path):
+    """Run, not read: green on the tree init wrote, red naming the out-dir on
+    a conf.d change without a re-render."""
+    bin_dir = _docker(tmp_path / "gh-bin")
+    run = _gh_step(kust_repo, "validate", _GH_SPLIT_STEP)
+    ok, _ = _run_gh(kust_repo, kust_repo, run, bin_dir)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    (kust_repo / "conf.d" / "t-two.yaml").write_text("tenants:\n  t-two: {}\n", encoding="utf-8")
+    bad, _ = _run_gh(kust_repo, kust_repo, run, bin_dir)
+    assert bad.returncode == 1, bad.stdout + bad.stderr
+    assert f"::error::{_RENDERED} is not the split of conf.d" in bad.stdout, bad.stdout
+
+
+@pytest.mark.parametrize("cut", [' -w /src', 'cp "da-render.yaml" "$copy/da-render.yaml"'])
+def test_the_github_validate_step_needs_its_workdir_and_render_config_copy(kust_repo, tmp_path, cut):
+    """The shim is faithful enough to matter: the step without its `-w /src`
+    (the image's WORKDIR is not the copy) or without copying da-render.yaml
+    into the copy is red, never green."""
+    bin_dir = _docker(tmp_path / "gh-bin")
+    run = _gh_step(kust_repo, "validate", _GH_SPLIT_STEP)
+    assert run.count(cut) >= 1, run
+    proc, _ = _run_gh(kust_repo, kust_repo, run.replace(cut, ""), bin_dir)
+    assert proc.returncode != 0, proc.stdout + proc.stderr
+
+
+def _docker_runs(run: str) -> list[str]:
+    """Every `docker run` of a `run:` body, continuations joined."""
+    return [line.strip() for line in run.replace("\\\n", " ").splitlines()
+            if "docker run" in line]
+
+
+@pytest.mark.parametrize("step", [("validate", _GH_SPLIT_STEP), ("apply", _GH_READ_STEP)])
+def test_every_kustomize_docker_run_runs_as_the_runner_user(kust_repo, step):
+    """The shim does not model users, so this is asserted on the text, as
+    test_init_helm_shard_checks does for helm: the image runs as nonroot and
+    `$copy` is a 0700 `mktemp -d` the runner owns, so the split that writes
+    into it, and each `--print` that reads it or the checkout, must run as
+    the runner's uid:gid or every PR goes red."""
+    runs = _docker_runs(_gh_step(kust_repo, *step))
+    assert runs, step
+    for cmd in runs:
+        assert '--user "$(id -u):$(id -g)"' in cmd, cmd
+
+
+def test_the_github_read_step_exports_the_render_config(kust_repo, tmp_path):
+    bin_dir = _docker(tmp_path / "gh-bin")
+    proc, github_env = _run_gh(kust_repo, kust_repo, _gh_step(kust_repo, "apply", _GH_READ_STEP), bin_dir)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert github_env.read_text(encoding="utf-8") == (
+        f"DA_RENDER_NAMESPACE=monitoring\nDA_RENDERED_DIR={_RENDERED}\n")
+
+
+@pytest.mark.parametrize("cut", [' -w /src', ':/src:ro'])
+def test_the_github_read_step_needs_its_mount_and_workdir(kust_repo, tmp_path, cut):
+    bin_dir = _docker(tmp_path / "gh-bin")
+    run = _gh_step(kust_repo, "apply", _GH_READ_STEP)
+    assert cut in run, run
+    proc, github_env = _run_gh(kust_repo, kust_repo, run.replace(cut, ":/elsewhere" if cut.startswith(":") else ""), bin_dir)
+    assert proc.returncode != 0, proc.stdout + proc.stderr
+    assert github_env.read_text(encoding="utf-8") == ""
+
+
+def test_the_github_steps_run_under_an_offset(tmp_path, da_guard_env):
+    """`-o alerting/` inside a git repo: both GitHub steps run from the
+    repository root (the runner's workspace) and read alerting/da-render.yaml."""
     root = tmp_path / "repo"
     root.mkdir()
     subprocess.run(["git", "init", "-q", str(root)], check=True, timeout=TIMEOUT_S)
     _init(root / "alerting")
-    item = _validate_split_item(_gitlab(root / "alerting"))
-    assert f'diff -ru "alerting/{_RENDERED}" "$out"' in item, item
+    repo = root / "alerting"
+    bin_dir = _docker(tmp_path / "gh-bin")
+    split = _gh_step(repo, "validate", _GH_SPLIT_STEP)
+    assert f'--render-config "alerting/{_RENDER_CONFIG}"' in split, split
+    ok, _ = _run_gh(root, repo, split, bin_dir)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    proc, github_env = _run_gh(root, repo, _gh_step(repo, "apply", _GH_READ_STEP), bin_dir)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert github_env.read_text(encoding="utf-8") == (
+        f"DA_RENDER_NAMESPACE=monitoring\nDA_RENDERED_DIR=alerting/{_RENDERED}\n")
+    (repo / "conf.d" / "t-two.yaml").write_text("tenants:\n  t-two: {}\n", encoding="utf-8")
+    bad, _ = _run_gh(root, repo, split, bin_dir)
+    assert bad.returncode == 1, bad.stdout + bad.stderr
+
+
+def test_an_offset_tree_compares_its_own_rendered_dir(tmp_path, da_guard_env, dispatcher):
+    """`-o alerting/` inside a git repo: the check runs from the repo root,
+    reads `alerting/da-render.yaml`, and passes on the tree init wrote."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True, timeout=TIMEOUT_S)
+    _init(root / "alerting")
+    doc = _gitlab(root / "alerting")
+    item = _validate_split_item(doc)
+    assert f'--render-config "alerting/{_RENDER_CONFIG}"' in item, item
+    run = _run_item(root, item, dispatcher, doc["variables"]["CONFIG_DIR"])
+    assert run.returncode == 0, run.stdout + run.stderr
+
+
+# ── 4. da-render.yaml is the one place (#4570) ─────────────────────────────
+_SSOT_NS = "zz-render-ssot-ns"
+_DERIVED = {_RENDER_CONFIG, f"{_RENDERED}/configmaps.yaml"}
+
+
+def _generated(repo: Path) -> dict[str, str]:
+    return {p.relative_to(repo).as_posix(): p.read_text(encoding="utf-8")
+            for p in sorted(repo.rglob("*")) if p.is_file() and ".git" not in p.parts}
+
+
+def _split_commands(repo: Path) -> list[str]:
+    """Every `confd-split` invocation the hook and both CI legs run, each as
+    one line (continuations joined)."""
+    texts = [h["entry"] for r in yaml.safe_load(
+        (repo / ".pre-commit-config.da.yaml").read_text(encoding="utf-8"))["repos"]
+        for h in r["hooks"]]
+    if (repo / _GH).exists():
+        gh = yaml.safe_load((repo / _GH).read_text(encoding="utf-8"))
+        texts += [st["run"] for job in gh["jobs"].values() for st in job["steps"] if "run" in st]
+    if (repo / ".gitlab-ci.d/dynamic-alerting.yml").exists():
+        gl = _gitlab(repo)
+        texts += [item for job in gl.values() if isinstance(job, dict)
+                  for item in job.get("script") or []]
+    return [line for t in texts for line in t.replace("\\\n", " ").splitlines()
+            if "confd-split" in line and not line.lstrip().startswith(("#", "echo", "if "))]
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab", "both"])
+def test_the_namespace_is_said_only_in_the_render_config(tmp_path, da_guard_env, ci):
+    """A namespace no template could hold by accident appears in da-render.yaml
+    and the shards derived from it — and in no other file init writes. Any
+    consumer that goes back to a literal turns this red."""
+    out = tmp_path / "repo"
+    proc = subprocess.run(
+        [sys.executable, str(INIT), "--ci", ci, "--deploy", "kustomize",
+         "--tenants", "t-one", "--rule-packs", "mariadb", "--non-interactive",
+         "--namespace", _SSOT_NS, "-o", str(out)],
+        capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+    assert proc.returncode == 0, proc.stderr[-800:]
+    files = _generated(out)
+    holders = {rel for rel, text in files.items() if _SSOT_NS in text}
+    assert holders == _DERIVED, sorted(holders)
+    assert yaml.safe_load(files[_RENDER_CONFIG])["namespace"] == _SSOT_NS
+
+
+# The split commands each `--ci` writes: the hook's one; GitHub's validate
+# split and its `--print out_dir`, and the apply's `--print namespace` and
+# `--print out_dir`; GitLab's validate split and `--print out_dir`, and
+# `render-config`'s two `--print`s.
+_SPLIT_COMMANDS = {"github": 1 + 4, "gitlab": 1 + 4, "both": 1 + 4 + 4}
+
+
+@pytest.mark.parametrize("ci", sorted(_SPLIT_COMMANDS))
+def test_no_split_command_names_the_out_dir_or_namespace(tmp_path, da_guard_env, ci):
+    """Every `confd-split` the hook and the CI legs run takes the out-dir,
+    namespace and name from `--render-config`, and the out-dir literal is in
+    no hook or CI file at all (the apply stage reads it with `--print`)."""
+    repo = tmp_path / "repo"
+    proc = subprocess.run(
+        [sys.executable, str(INIT), "--ci", ci, "--deploy", "kustomize",
+         "--tenants", "t-one", "--rule-packs", "mariadb", "--non-interactive",
+         "-o", str(repo)],
+        capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+    assert proc.returncode == 0, proc.stderr[-800:]
+    cmds = _split_commands(repo)
+    assert len(cmds) == _SPLIT_COMMANDS[ci], cmds
+    for cmd in cmds:
+        assert "--render-config" in cmd, cmd
+        assert "--namespace" not in cmd and "--out-dir" not in cmd and "--name " not in cmd, cmd
+    for rel in (".pre-commit-config.da.yaml", _GH.as_posix(), ".gitlab-ci.d/dynamic-alerting.yml"):
+        if (repo / rel).exists():
+            assert _RENDERED not in (repo / rel).read_text(encoding="utf-8"), rel
+
+
+def test_a_render_config_change_without_a_re_render_is_refused(kust_repo, dispatcher):
+    """The comparison reads da-render.yaml: a namespace changed there alone
+    differs from every committed shard's metadata.namespace."""
+    cfg = kust_repo / _RENDER_CONFIG
+    before = cfg.read_text(encoding="utf-8")
+    after = before.replace("\nnamespace: monitoring\n", "\nnamespace: zz-moved-ns\n")
+    assert after != before, before  # the edit landed: a no-op would pass vacuously
+    cfg.write_text(after, encoding="utf-8")
+    run = _validate(kust_repo, dispatcher)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "zz-moved-ns" in run.stdout, run.stdout  # the diff shows the new namespace
+    fix = subprocess.run([str(dispatcher / "da-tools"), "guard", "confd-split", "--config-dir",
+                          "conf.d", "--render-config", _RENDER_CONFIG], cwd=str(kust_repo),
+                         capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+    assert fix.returncode == 0, fix.stderr
+    assert _validate(kust_repo, dispatcher).returncode == 0
+
+
+def test_gitlab_render_config_job_reports_the_namespace_and_out_dir(kust_repo, dispatcher):
+    doc = _gitlab(kust_repo)
+    job = doc["render-config"]
+    assert job["artifacts"]["reports"]["dotenv"] == "da-render.env", job
+    assert "render-config" in doc["apply"]["needs"], doc["apply"]
+    assert "needs" not in doc["check-chart"], doc["check-chart"]  # takes earlier stages' reports
+    (item,) = job["script"]
+    run = _run_item(kust_repo, item, dispatcher, doc["variables"]["CONFIG_DIR"])
+    assert run.returncode == 0, run.stdout + run.stderr
+    env = (kust_repo / "da-render.env").read_text(encoding="utf-8")
+    # Not MONITORING_NS: a dotenv report ranks below project, group and
+    # pipeline variables, so a MONITORING_NS the user set there would win
+    # over the file.
+    assert env == f"DA_RENDER_NAMESPACE=monitoring\nDA_RENDERED_DIR={_RENDERED}\n", env
+
+
+def _move_out_dir(repo: Path, dispatcher: Path, out_dir: str) -> None:
+    """Set out_dir in da-render.yaml and re-render, as the hook would: the
+    split comparison is then green, and only the base's listing can differ."""
+    cfg = repo / _RENDER_CONFIG
+    before = cfg.read_text(encoding="utf-8")
+    after = before.replace(f"\nout_dir: {_RENDERED}\n", f"\nout_dir: {out_dir}\n")
+    assert after != before, before
+    cfg.write_text(after, encoding="utf-8")
+    fix = subprocess.run([str(dispatcher / "da-tools"), "guard", "confd-split", "--config-dir",
+                          "conf.d", "--render-config", _RENDER_CONFIG], cwd=str(repo),
+                         capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+    assert fix.returncode == 0, fix.stderr
+
+
+def _both_validates(repo: Path, dispatcher: Path, tmp_path: Path) -> list[subprocess.CompletedProcess]:
+    gh, _ = _run_gh(repo, repo, _gh_step(repo, "validate", _GH_SPLIT_STEP), _docker(tmp_path / "gh-bin"))
+    return [_validate(repo, dispatcher), gh]
+
+
+def test_a_moved_out_dir_the_base_does_not_list_is_refused(kust_repo, dispatcher, tmp_path):
+    """kustomization.yaml names the shards by a path inside out_dir (kustomize
+    cannot read da-render.yaml). A moved out_dir with that line left behind
+    would validate green and apply the old shards: both legs refuse it, naming
+    the line; editing the line turns both green."""
+    _move_out_dir(kust_repo, dispatcher, "kustomize/base/shards")
+    for run in _both_validates(kust_repo, dispatcher, tmp_path):
+        assert run.returncode == 1, run.stdout + run.stderr
+        assert ('kustomize/base/kustomization.yaml does not list the shards da-render.yaml writes'
+                in run.stdout + run.stderr), run.stdout + run.stderr
+        assert '"  - shards/configmaps.yaml"' in run.stdout + run.stderr
+    base = kust_repo / "kustomize/base/kustomization.yaml"
+    base.write_text(base.read_text(encoding="utf-8").replace(
+        "  - rendered/configmaps.yaml\n", "  - shards/configmaps.yaml\n"), encoding="utf-8")
+    for run in _both_validates(kust_repo, dispatcher, tmp_path):
+        assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_an_out_dir_outside_the_base_is_refused(kust_repo, dispatcher, tmp_path):
+    _move_out_dir(kust_repo, dispatcher, "deploy/rendered")
+    for run in _both_validates(kust_repo, dispatcher, tmp_path):
+        assert run.returncode == 1, run.stdout + run.stderr
+        assert "puts out_dir at deploy/rendered, which is not under kustomize/base" in (
+            run.stdout + run.stderr), run.stdout + run.stderr
+
+
+def _run_gitlab_env(repo: Path, item: str, **env: str) -> subprocess.CompletedProcess:
+    full = dict(os.environ)
+    full.pop("MONITORING_NS", None)
+    full.update(env)
+    bash = shutil.which("bash")
+    assert bash
+    return subprocess.run([bash, "-e", "-c", item], cwd=str(repo), capture_output=True,
+                          text=True, encoding="utf-8", env=full, timeout=TIMEOUT_S)
+
+
+@pytest.mark.parametrize("job", ["check-chart", "apply"])
+def test_gitlab_refuses_a_leftover_monitoring_ns_that_disagrees(kust_repo, job):
+    """The jobs that take the namespace from the dotenv refuse to start
+    without it, and refuse a MONITORING_NS naming another namespace — an
+    env:/variables: entry a hand migration left in the generated file, or a
+    GitLab project, group or pipeline variable the user set (those outrank
+    the dotenv report); one that agrees, or none, passes."""
+    item = _gitlab(kust_repo)[job]["script"][0]
+    assert "DA_RENDER_NAMESPACE" in item, item
+    good = {"DA_RENDER_NAMESPACE": "monitoring", "DA_RENDERED_DIR": _RENDERED}
+    assert _run_gitlab_env(kust_repo, item, **good).returncode == 0
+    assert _run_gitlab_env(kust_repo, item, MONITORING_NS="monitoring", **good).returncode == 0
+    bad = _run_gitlab_env(kust_repo, item, MONITORING_NS="zz-old-ns", **good)
+    assert bad.returncode == 1, bad.stdout + bad.stderr
+    assert "MONITORING_NS is set to zz-old-ns, but da-render.yaml names the namespace monitoring" in (
+        bad.stderr), bad.stderr
+    missing = _run_gitlab_env(kust_repo, item, DA_RENDERED_DIR=_RENDERED)
+    assert missing.returncode == 1 and "DA_RENDER_NAMESPACE or DA_RENDERED_DIR is not set" in (
+        missing.stderr), missing.stderr
+
+
+def test_github_refuses_a_leftover_monitoring_ns_that_disagrees(kust_repo, tmp_path):
+    """Only an `env:` MONITORING_NS reaches the step (one a hand migration
+    left in the workflow file): GitHub's `vars.*` never enter the shell's
+    environment, so they are not what this check sees."""
+    bin_dir = _docker(tmp_path / "gh-bin")
+    run = _gh_step(kust_repo, "apply", _GH_READ_STEP)
+    proc, github_env = _run_gh(kust_repo, kust_repo, run, bin_dir, MONITORING_NS="zz-old-ns")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "::error::MONITORING_NS is set to zz-old-ns" in proc.stdout, proc.stdout
+    assert github_env.read_text(encoding="utf-8") == ""
+    same, _ = _run_gh(kust_repo, kust_repo, run, bin_dir, MONITORING_NS="monitoring")
+    assert same.returncode == 0, same.stdout + same.stderr
+
+
+# ── apply ships exactly the shards values.yaml lists (#4570) ───────────────
+_SHARD_LABEL = "dynamic-alerting.io/config-shard"
+
+# `kubectl` and `kustomize` on PATH as stand-ins, modelling what the check
+# relies on of the real ones. `kubectl kustomize` / `kustomize build` print a
+# given manifest stream. `kubectl apply`: with `-n NS`, any object whose own
+# `metadata.namespace` is not NS is refused as kubectl refuses it (non-zero,
+# nothing on stdout); `-l KEY` keeps only objects carrying label KEY; a
+# server-side dry run with `-o name` prints each kept object as `kind/name`;
+# a real apply is only recorded, with its arguments (so whether it had `-n`)
+# — recorded before the namespace refusal, because whether a real kubectl
+# applies some objects before refusing a later one is not modelled: a test
+# that wants "nothing applied" needs the run to stop before any real apply.
+_KUBE_SHIM = r"""
+import os, sys, yaml
+args = sys.argv[1:]
+stream = open(os.environ["KUBE_SHIM_MANIFESTS"], encoding="utf-8").read()
+def opt(flag):
+    return args[args.index(flag) + 1] if flag in args else None
+if args[:1] in (["kustomize"], ["build"]):
+    sys.stdout.write(stream)
+elif args[:1] == ["apply"]:
+    docs = [d for d in yaml.safe_load_all(stream) if d]
+    ns, selector = opt("-n"), opt("-l")
+    if "--dry-run=server" not in args:
+        with open(os.environ["KUBE_SHIM_LOG"], "a", encoding="utf-8") as log:
+            log.write("applied " + " ".join(args) + "\n")
+    for d in docs:
+        own = d["metadata"].get("namespace")
+        if ns is not None and own and own != ns:
+            sys.exit(f'error: the namespace from the provided object "{own}" does not match '
+                     f'the namespace "{ns}". You must pass \'--namespace={own}\' to perform this operation.')
+    if selector is not None:
+        docs = [d for d in docs if selector in ((d["metadata"].get("labels") or {}))]
+    if "--dry-run=server" in args:
+        for d in docs:
+            ref = f"{d['kind'].lower()}/{d['metadata']['name']}"
+            print(ref if opt("-o") == "name" else f"{ref} serverside-applied (server dry run)")
+else:
+    sys.exit("kube shim: unmodelled " + " ".join(args))
+"""
+
+
+def _kube(bin_dir: Path) -> Path:
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / "kube_shim.py").write_text(_KUBE_SHIM, encoding="utf-8")
+    for tool in ("kubectl", "kustomize"):
+        p = bin_dir / tool
+        p.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{bin_dir / "kube_shim.py"}" "$@"\n',
+                     encoding="utf-8")
+        p.chmod(0o755)
+    return bin_dir
+
+
+def _cm(name: str, namespace: str = "monitoring", labelled: bool = False) -> str:
+    """One ConfigMap of the built stream: kind, namespace, name, and whether it
+    carries the shard label."""
+    meta = {"name": name, "namespace": namespace}
+    if labelled:
+        meta["labels"] = {_SHARD_LABEL: "threshold-config"}
+    return "---\n" + yaml.safe_dump({"apiVersion": "v1", "kind": "ConfigMap", "metadata": meta})
+
+
+def _shards(repo: Path) -> str:
+    return (repo / _RENDERED / "configmaps.yaml").read_text(encoding="utf-8")
+
+
+def _shard_names(repo: Path) -> list[str]:
+    return [d["metadata"]["name"] for d in yaml.safe_load_all(_shards(repo)) if d]
+
+
+def _apply_shards(repo: Path, tmp_path: Path, ci: str, manifests: str
+                  ) -> tuple[subprocess.CompletedProcess, str]:
+    """Run the step that applies the shards — GitHub's `Apply the shards`
+    step under `bash -e` (GitHub's default shell), GitLab's `apply-shards`
+    job (its items in one POSIX sh, as the kubectl image runs them) — on
+    *manifests*; returns the run and the record of real applies."""
+    bin_dir = _kube(tmp_path / f"kube-{ci}")
+    (bin_dir / "manifests.yaml").write_text(manifests, encoding="utf-8")
+    log = bin_dir / "applied.log"
+    log.write_text("", encoding="utf-8")
+    env = dict(os.environ)
+    env.pop("MONITORING_NS", None)
+    env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", CONFIG_DIR="conf.d",
+               KUBE_SHIM_MANIFESTS=str(bin_dir / "manifests.yaml"), KUBE_SHIM_LOG=str(log),
+               DA_RENDER_NAMESPACE="monitoring", DA_RENDERED_DIR=_RENDERED)
+    if ci == "github":
+        body = _gh_step(repo, "apply", "Apply the shards")
+        argv = [shutil.which("bash"), "-e", "-c", body]
+    else:
+        body = "\n".join(_gitlab(repo)["apply-shards"]["script"])
+        argv = ["/bin/sh", "-e", "-c", body]
+    proc = subprocess.run(argv, cwd=str(repo), capture_output=True, text=True,
+                          encoding="utf-8", env=env, timeout=TIMEOUT_S)
+    return proc, log.read_text(encoding="utf-8")
+
+
+def _refused(proc: subprocess.CompletedProcess, applied: str, *says: str) -> None:
+    out = proc.stdout + proc.stderr
+    assert proc.returncode != 0, out
+    for text in says:
+        assert text in out, out
+    assert applied == "", applied  # no real apply was even started
+
+
+def test_the_committed_shards_carry_the_label_apply_selects(kust_repo):
+    """The label is da-guard's (`shardLabel`): the shards init wrote carry it,
+    and the generated apply selects by the same string."""
+    docs = [d for d in yaml.safe_load_all(_shards(kust_repo)) if d]
+    assert docs and all(_SHARD_LABEL in d["metadata"]["labels"] for d in docs), docs
+    assert f"-l {_SHARD_LABEL} " in _gh_step(kust_repo, "apply", "Apply the shards")
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab"])
+def test_apply_ships_the_shards_values_yaml_lists(kust_repo, tmp_path, ci):
+    """The listed shards, and ConfigMaps without the label beside them — one
+    under the shards' own name prefix — : the real apply runs, with `-n`."""
+    stream = _shards(kust_repo) + _cm("unrelated") + _cm("threshold-config-us3rs0wn00")
+    proc, applied = _apply_shards(kust_repo, tmp_path, ci, stream)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert applied.count("applied apply") == 1 and "--dry-run" not in applied, applied
+    assert '-n monitoring ' in applied, applied
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab"])
+def test_apply_refuses_an_old_shard_beside_the_listed_ones(kust_repo, tmp_path, ci):
+    """An old out_dir's configmaps.yaml left in kustomization.yaml beside the
+    new one: validate's line check passes it, the apply refuses it, naming
+    the extra shard, before anything is applied."""
+    proc, applied = _apply_shards(kust_repo, tmp_path, ci,
+                                  _shards(kust_repo) + _cm("threshold-config-0ld0ld0ld0", labelled=True))
+    _refused(proc, applied, "Only in the manifests: [ threshold-config-0ld0ld0ld0 ]",
+             "still lists an old out_dir's configmaps.yaml")
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab"])
+def test_apply_refuses_an_old_shard_under_another_name_prefix(kust_repo, tmp_path, ci):
+    """Selected by label, not by name: an old shard from before a `name`
+    change is still a shard."""
+    proc, applied = _apply_shards(kust_repo, tmp_path, ci,
+                                  _shards(kust_repo) + _cm("old-prefix-0ld0ld0ld0", labelled=True))
+    _refused(proc, applied, "Only in the manifests: [ old-prefix-0ld0ld0ld0 ]")
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab"])
+def test_apply_refuses_a_shard_in_another_namespace(kust_repo, tmp_path, ci):
+    """A shard whose namespace was rewritten (an overlay `namespace:`, say):
+    kubectl refuses it against `-n` in the dry run; nothing is applied."""
+    moved = _shards(kust_repo).replace("namespace: monitoring", "namespace: zz-elsewhere")
+    assert moved != _shards(kust_repo)
+    proc, applied = _apply_shards(kust_repo, tmp_path, ci, moved)
+    _refused(proc, applied, 'the namespace from the provided object "zz-elsewhere" does not match')
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab"])
+def test_apply_refuses_a_shard_listed_twice(kust_repo, tmp_path, ci):
+    name = _shard_names(kust_repo)[0]
+    proc, applied = _apply_shards(kust_repo, tmp_path, ci,
+                                  _shards(kust_repo) + _cm(name, labelled=True))
+    _refused(proc, applied, f"Only in the manifests: [ {name} ]")
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab"])
+def test_apply_refuses_a_listed_shard_it_does_not_ship(kust_repo, tmp_path, ci):
+    values = kust_repo / _RENDERED / "values.yaml"
+    values.write_text(values.read_text(encoding="utf-8") + '    - "threshold-config-n0tsh1pped"\n',
+                      encoding="utf-8")
+    proc, applied = _apply_shards(kust_repo, tmp_path, ci, _shards(kust_repo))
+    _refused(proc, applied, "only in values.yaml: [ threshold-config-n0tsh1pped ]")
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab"])
+def test_apply_refuses_a_values_file_with_no_shard_name(kust_repo, tmp_path, ci):
+    """Fail-closed: no name read is a failure, not an empty set that matches
+    an empty manifest."""
+    (kust_repo / _RENDERED / "values.yaml").write_text("thresholdConfig:\n  configMaps: []\n",
+                                                        encoding="utf-8")
+    proc, applied = _apply_shards(kust_repo, tmp_path, ci, "")
+    _refused(proc, applied, "values.yaml lists no shard")
+
+
+def test_an_image_without_render_config_is_red_and_named(kust_repo, tmp_path):
+    bin_dir = tmp_path / "old-bin"
+    _shim(bin_dir, "echo 'flag provided but not defined: -render-config' >&2\nexit 2\n")
+    doc = _gitlab(kust_repo)
+    for item in (_validate_split_item(doc), doc["render-config"]["script"][0]):
+        run = _run_item(kust_repo, item, bin_dir, doc["variables"]["CONFIG_DIR"])
+        assert run.returncode == 1, run.stdout + run.stderr
+        assert "example/da-tools:old) is too old for this repository" in run.stderr, run.stderr
+
+
+def test_helm_mode_writes_no_render_config(tmp_path, da_guard_env):
+    """Kustomize only: helm keeps MONITORING_NS in the pipeline and writes no
+    da-render.yaml (its output is otherwise unchanged by #4570)."""
+    out = tmp_path / "helm"
+    proc = subprocess.run(
+        [sys.executable, str(INIT), "--ci", "both", "--deploy", "helm",
+         "--tenants", "t-one", "--rule-packs", "mariadb", "--non-interactive",
+         "--namespace", _SSOT_NS, "-o", str(out)],
+        capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+    assert proc.returncode == 0, proc.stderr[-800:]
+    files = _generated(out)
+    assert _RENDER_CONFIG not in files
+    assert not any(_RENDER_CONFIG in text or "render-config" in text for text in files.values())
+    assert yaml.safe_load(files[_GH.as_posix()])["env"]["MONITORING_NS"] == _SSOT_NS
+    assert _gitlab(out)["variables"]["MONITORING_NS"] == _SSOT_NS
 
 
 # ── 3. the pre-commit hook re-renders with the README's arguments ──────────
@@ -251,3 +848,27 @@ def test_the_hook_is_offered_only_for_kustomize(tmp_path, da_guard_env):
     assert proc.returncode == 0, proc.stderr[-800:]
     assert "da-render-shards" not in (out / ".pre-commit-config.da.yaml").read_text(
         encoding="utf-8")
+
+
+# ── init refuses a namespace Kubernetes would refuse (#4570) ───────────────
+@pytest.mark.parametrize("deploy", ["kustomize", "helm"])
+@pytest.mark.parametrize("namespace", ["Obs", "my_obs", "-obs", "obs-", "", "a" * 64])
+def test_init_refuses_a_namespace_that_is_no_dns_1123_label(tmp_path, da_guard_env, deploy, namespace):
+    """Refused before anything is written, rc 2, naming the value — not
+    written into da-render.yaml (or the pipelines) to fail later."""
+    out = tmp_path / "repo"
+    proc = subprocess.run(
+        [sys.executable, str(INIT), "--ci", "both", "--deploy", deploy,
+         "--tenants", "t-one", "--rule-packs", "mariadb", "--non-interactive",
+         f"--namespace={namespace}", "-o", str(out)],  # `=`: argparse reads `-obs` as a flag
+        capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert f"--namespace {namespace!r}" in proc.stderr, proc.stderr
+    assert not out.exists() or not any(out.iterdir()), sorted(out.rglob("*"))
+
+
+@pytest.mark.parametrize("namespace", ["obs", "o", "0bs-1", "a" * 63])
+def test_init_takes_a_dns_1123_label_namespace(tmp_path, da_guard_env, namespace):
+    out = tmp_path / "repo"
+    _init(out, "--namespace", namespace)
+    assert yaml.safe_load((out / _RENDER_CONFIG).read_text(encoding="utf-8"))["namespace"] == namespace

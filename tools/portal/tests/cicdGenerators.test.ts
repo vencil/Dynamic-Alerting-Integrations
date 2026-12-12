@@ -459,7 +459,7 @@ describe('cicdGenerateGitHubActionsPreview', () => {
       expect(lists[0]).toBe(lists[1]);
       return lists[0];
     };
-    expect(paths('kustomize')).toBe("- 'conf.d/**' - 'environments/**' - 'kustomize/**' - 'rule-packs/**'");
+    expect(paths('kustomize')).toBe("- 'conf.d/**' - 'environments/**' - 'kustomize/**' - 'rule-packs/**' - 'da-render.yaml'");
     expect(paths('helm')).toBe("- 'conf.d/**' - 'environments/**' - 'rule-packs/**'");
   });
 

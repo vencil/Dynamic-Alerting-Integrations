@@ -216,6 +216,8 @@ function cicdGeneratedPaths(config) {
   // kustomize apply upgrades the chart with it too.
   paths.push('environments/prod/values.yaml');
   if (config.deploy === 'kustomize') {
+    // #4570: the render config — out-dir, namespace and shard name, said once.
+    paths.push('da-render.yaml');
     paths.push('kustomize/base/kustomization.yaml');
     paths.push('kustomize/base/README.md');
     // #4477 (ADR-042): conf.d's split, committed (`da-tools guard confd-split`).
@@ -324,8 +326,10 @@ function _cicdTriggerTrees(config) {
 // CONFIG_DIR and MONITORING_NS are the CLI's defaults (`conf.d`, `monitoring`),
 // which is also what the wizard's own `da-tools init` command line asks for.
 // #4477: the helm pin and the chart probe, the same text under either deploy
-// (init_project.py `_chart_probe_lines`' output, with the helm pin before it).
-const _CICD_GH_SETUP_HELM_AND_PROBE = `      # Pins helm: the runner's own helm follows the runner image, which
+// but for the namespace variable (init_project.py `_chart_probe_lines`'
+// output, with the helm pin before it). #4570: kustomize reads the namespace
+// from da-render.yaml into DA_RENDER_NAMESPACE; helm keeps MONITORING_NS.
+const _cicdGhSetupHelmAndProbe = (nsVar) => `      # Pins helm: the runner's own helm follows the runner image, which
       # moves across Helm majors on GitHub's schedule, not ours.
       - uses: ${CICD_SETUP_HELM_ACTION}
         with:
@@ -336,7 +340,7 @@ const _CICD_GH_SETUP_HELM_AND_PROBE = `      # Pins helm: the runner's own helm 
           # renders its own ConfigMap with no tenants in it (issue 4477).
           rendered="$(helm template threshold-exporter \\
             oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\
-            -n "$MONITORING_NS" \\
+            -n "$${nsVar}" \\
             --set 'thresholdConfig.configMaps={da-probe-shard}')" || {
             echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."
             exit 1
@@ -352,16 +356,83 @@ const _CICD_APPLY_BLOCKS = {
   kustomize: {
     header: `  # ── Stage 3: Apply (manual trigger only) ──────────────
 `,
-    steps: `      # issue 4477 (ADR-042): the shards are committed, split from conf.d
+    // #4570: no MONITORING_NS value — the apply job reads the namespace from
+    // da-render.yaml into DA_RENDER_NAMESPACE.
+    env: `  # No MONITORING_NS: the jobs that need the namespace read it from
+  # da-render.yaml (\`da-tools guard confd-split --print namespace\`)
+  # into DA_RENDER_NAMESPACE; a MONITORING_NS set elsewhere that disagrees
+  # fails the job.`,
+    concurrency: `      # ⛔ The group is keyed on the TARGET, not on the ref. This job is
+      # workflow_dispatch-only and a dispatch can start from any branch,
+      # while every one of them deploys to the same namespace — so a
+      # ref-keyed group puts two dispatches in DIFFERENT groups and lets
+      # them run \`kubectl apply\` / \`helm upgrade\` at the same time, which is
+      # the exact interleaving this block exists to prevent. The namespace
+      # is read at run time from da-render.yaml (issue 4570), which a
+      # job-level \`concurrency\` cannot do; one repository has one render
+      # config and so one namespace, so a fixed group is that key.
+      group: dynamic-alerting-apply
+`,
+    steps: `      - name: Read the namespace and out-dir from da-render.yaml
+        run: |
+          # issue 4570: da-render.yaml is the one place this repository names
+          # them; a value written into this workflow would be a second copy.
+          err="$(mktemp)"
+          rc=0
+          # --user: the checkout is the runner user's; read it as that user.
+          ns=$(docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en \\
+            -v "\${{ github.workspace }}:/src:ro" -w /src \\
+            \${{ env.DA_TOOLS_IMAGE }} \\
+            guard confd-split --render-config "da-render.yaml" --print namespace 2>"$err") || rc=$?
+          cat "$err" >&2
+          if [ "$rc" -eq 2 ] && grep -q -F -- "flag provided but not defined: -render-config" "$err"; then
+            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this repository: its da-guard has no confd-split --render-config, so it cannot read da-render.yaml (issue 4570). Pin a da-tools release that includes issue 4570 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
+            exit 1
+          fi
+          [ "$rc" -eq 0 ] || exit "$rc"
+          rendered=$(docker run --rm --user "$(id -u):$(id -g)" \\
+            -v "\${{ github.workspace }}:/src:ro" -w /src \\
+            \${{ env.DA_TOOLS_IMAGE }} \\
+            guard confd-split --render-config "da-render.yaml" --print out_dir) || exit 1
+          if [ -n "\${MONITORING_NS:-}" ] && [ "$MONITORING_NS" != "$ns" ]; then
+            echo "::error::MONITORING_NS is set to $MONITORING_NS, but da-render.yaml names the namespace $ns, and that file alone decides it (issue 4570). Remove the MONITORING_NS setting (an env:/variables: entry left in this pipeline file, or a GitLab project, group or pipeline variable), or change namespace in da-render.yaml and re-render."
+            exit 1
+          fi
+          echo "DA_RENDER_NAMESPACE=$ns" >> "$GITHUB_ENV"
+          echo "DA_RENDERED_DIR=$rendered" >> "$GITHUB_ENV"
+      # issue 4477 (ADR-042): the shards are committed, split from conf.d
       # (the validate job refused any other content), so this job applies
       # what review saw; nothing is rendered here.
-${_CICD_GH_SETUP_HELM_AND_PROBE}      - name: Apply the shards (dry-run first)
+${_cicdGhSetupHelmAndProbe('DA_RENDER_NAMESPACE')}      - name: Apply the shards (dry-run first)
         run: |
           kustomize build "kustomize/overlays/prod" > /tmp/manifests.yaml
+          # issue 4570: ship exactly the shards the chart will mount. Every ConfigMap
+          # of the built manifests labelled dynamic-alerting.io/config-shard must be one
+          # $DA_RENDERED_DIR/values.yaml lists, and every listed one must be there
+          # (kustomize's output, so an old out_dir's configmaps.yaml still listed in
+          # kustomization.yaml is caught here). The real guarantee; the validate
+          # job's line check only warns earlier.
+          want="$(mktemp)"
+          got="$(mktemp)"
+          objects="$(mktemp)"
+          sed -n 's/^    - "\\(.*\\)"$/\\1/p' "$DA_RENDERED_DIR/values.yaml" | sort > "$want"
+          if [ ! -s "$want" ]; then
+            echo "::error::$DA_RENDERED_DIR/values.yaml lists no shard (no line of the form    - \\"<name>\\"), so nothing says which ConfigMaps the chart mounts (issue 4570). Re-render it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml"
+            exit 1
+          fi
           # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
-          # client-side apply can copy into its annotation.
-          kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
-          kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
+          # client-side apply can copy into its annotation. -n: kubectl refuses an
+          # object whose own namespace differs, so no shard lands outside the
+          # namespace the chart mounts from.
+          kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -l dynamic-alerting.io/config-shard -f /tmp/manifests.yaml -o name > "$objects"
+          awk 'index($0, "configmap/") == 1 { print substr($0, 11) }' "$objects" | sort > "$got"
+          if ! cmp -s "$want" "$got"; then
+            extra=$(comm -13 "$want" "$got" | tr '\\n' ' ')
+            missing=$(comm -23 "$want" "$got" | tr '\\n' ' ')
+            echo "::error::the manifests to apply do not hold exactly the shards $DA_RENDERED_DIR/values.yaml lists (issue 4570). Only in the manifests: [ $extra]; only in values.yaml: [ $missing]. Usually kustomize/base/kustomization.yaml still lists an old out_dir's configmaps.yaml: list only <out_dir>/configmaps.yaml, out_dir as da-render.yaml names it."
+            exit 1
+          fi
+          kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml
       - name: Helm upgrade threshold-exporter
         run: |
           # The second -f lists the shards just applied
@@ -370,13 +441,24 @@ ${_CICD_GH_SETUP_HELM_AND_PROBE}      - name: Apply the shards (dry-run first)
           helm upgrade --install threshold-exporter \\
             oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\
             -f "environments/prod/values.yaml" \\
-            -f "kustomize/base/rendered/values.yaml" \\
-            -n \${{ env.MONITORING_NS }} \\
+            -f "$DA_RENDERED_DIR/values.yaml" \\
+            -n "$DA_RENDER_NAMESPACE" \\
             --wait --timeout 5m
 `,
   },
   helm: {
     header: `  # ── Stage 3: Apply via Helm (manual trigger only) ─────
+`,
+    env: `  MONITORING_NS: monitoring`,
+    concurrency: `      # ⛔ The group is keyed on the TARGET NAMESPACE, not on the ref. This
+      # job is workflow_dispatch-only and a dispatch can start from any
+      # branch, while every one of them deploys to the same namespace — so a
+      # ref-keyed group puts two dispatches in DIFFERENT groups and lets
+      # them run \`kubectl apply\` / \`helm upgrade\` at the same time, which is
+      # the exact interleaving this block exists to prevent. A job-level
+      # \`concurrency\` cannot read \`env:\`, so the namespace is baked in here
+      # at generation time.
+      group: dynamic-alerting-apply-monitoring
 `,
     steps: `      # issue 4477 (ADR-042): CONFIG_DIR is what deploys. da-guard splits it into
       # immutable ConfigMap shards plus a values file naming them; the
@@ -402,7 +484,7 @@ ${_CICD_GH_SETUP_HELM_AND_PROBE}      - name: Apply the shards (dry-run first)
             exit 1
           fi
           exit "$rc"
-${_CICD_GH_SETUP_HELM_AND_PROBE}      - name: Apply the shards (dry-run first)
+${_cicdGhSetupHelmAndProbe('MONITORING_NS')}      - name: Apply the shards (dry-run first)
         run: |
           # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
           # client-side apply can copy into its annotation.
@@ -465,10 +547,15 @@ function cicdGenerateGitHubActionsPreview(config) {
   const pinNote = cicdImageIsMutable(image)
     ? `# ${image} can be repointed at different code without this file changing - :latest moves by design, any other tag at its registry's discretion. Pin a digest if this pipeline has to be reproducible.\n`
     : '';
-  const triggerPaths = _cicdTriggerTrees(config).map((t) => `      - '${t}/**'`).join('\n');
+  // #4570 — init_project.py `_ci_trigger_files`: kustomize's render config is
+  // watched as itself, so an edit to it alone runs the validate comparison.
+  const triggerFiles = config.deploy === 'kustomize' ? ['da-render.yaml'] : [];
+  const triggerPaths = _cicdTriggerTrees(config).map((t) => `      - '${t}/**'`)
+    .concat(triggerFiles.map((f) => `      - '${f}'`)).join('\n');
   // #4477 — init_project.py `_github_split_check_step` under kustomize: the
-  // committed shards (`kustomize/base/rendered/`) must be conf.d's split, so
-  // validate splits again and refuses any difference, before merge.
+  // committed shards must be conf.d's split, so validate splits a copy again
+  // with the hook's own `--render-config` (#4570) and refuses any difference,
+  // before merge.
   const kustomizeSplitStep = config.deploy === 'kustomize' ? `
 
       - name: Refuse a conf.d whose committed shards are not its split
@@ -476,25 +563,51 @@ function cicdGenerateGitHubActionsPreview(config) {
           # The apply stage ships conf.d as ConfigMap shards (issue 4477). A path
           # that cannot be a ConfigMap key, or one file over 512 KiB, is refused
           # here, before merge, by the same command; nothing is applied.
-          out="$(mktemp -d)"
+          # issue 4570: a copy of CONFIG_DIR and da-render.yaml is split with the
+          # pre-commit hook's own command, so the out-dir, namespace and name
+          # come from da-render.yaml alone.
+          copy="$(mktemp -d)"
           err="$(mktemp)"
-          # --user: the image runs as nonroot and must write into $out.
-          # DA_LANG=en: the too-old check below matches da-tools' English message.
+          mkdir -p "$copy/$CONFIG_DIR" "$copy/."
+          cp -R "$CONFIG_DIR/." "$copy/$CONFIG_DIR/"
+          cp "da-render.yaml" "$copy/da-render.yaml"
+          # --user: the image runs as nonroot and must write into $copy.
+          # DA_LANG=en: the too-old checks below match da-tools' English messages.
           rc=0
           docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en \\
-            -v "\${{ github.workspace }}/\${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\
-            -v "$out:/data/out" \\
+            -v "$copy:/src" -w /src \\
             \${{ env.DA_TOOLS_IMAGE }} \\
-            guard confd-split --config-dir /data/conf.d --out-dir /data/out \\
-            --namespace "\${{ env.MONITORING_NS }}" 2>"$err" || rc=$?
+            guard confd-split --config-dir "$CONFIG_DIR" --render-config "da-render.yaml" 2>"$err" || rc=$?
           cat "$err" >&2
           if [ "$rc" -eq 2 ] && grep -q -F -- "unknown guard subcommand 'confd-split'" "$err"; then
             echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
             exit 1
           fi
+          if [ "$rc" -eq 2 ] && grep -q -F -- "flag provided but not defined: -render-config" "$err"; then
+            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this repository: its da-guard has no confd-split --render-config, so it cannot read da-render.yaml (issue 4570). Pin a da-tools release that includes issue 4570 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
+            exit 1
+          fi
           [ "$rc" -eq 0 ] || exit "$rc"
-          if ! diff -ru "kustomize/base/rendered" "$out"; then
-            echo "::error::kustomize/base/rendered is not the split of $CONFIG_DIR (the diff above: - committed, + what conf.d renders to). Re-render and commit it: da-tools guard confd-split --config-dir $CONFIG_DIR --out-dir kustomize/base/rendered --namespace $MONITORING_NS (the pre-commit hook da-render-shards does this)."
+          # --user again: $copy is 0700, the runner's.
+          rendered=$(docker run --rm --user "$(id -u):$(id -g)" -v "$copy:/src:ro" -w /src \\
+            \${{ env.DA_TOOLS_IMAGE }} \\
+            guard confd-split --render-config "da-render.yaml" --print out_dir) || exit 1
+          if ! diff -ru "$rendered" "$copy/$rendered"; then
+            echo "::error::$rendered is not the split of $CONFIG_DIR (the diff above: - committed, + what conf.d renders to). Re-render and commit it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml (the pre-commit hook da-render-shards does this)."
+            exit 1
+          fi
+          # An early warning (issue 4570): the guarantee is the apply stage's check
+          # that the shards kustomize builds are exactly the ones values.yaml lists.
+          base="kustomize/base"
+          case "$rendered" in
+            "$base"/*) ;;
+            *) echo "::error::da-render.yaml puts out_dir at $rendered, which is not under $base: the kustomize base lists the shards from inside it (issue 4570). Set out_dir in da-render.yaml to a directory under $base."
+               exit 1 ;;
+          esac
+          rel=\${rendered#"$base"/}
+          listed="  - $rel/configmaps.yaml"
+          if ! grep -qxF -- "$listed" "$base/kustomization.yaml"; then
+            echo "::error::$base/kustomization.yaml does not list the shards da-render.yaml writes: under resources it needs exactly the line \\"$listed\\" (two spaces, a dash, the path relative to $base), so that apply ships what out_dir in da-render.yaml holds (issue 4570). Edit that line, or out_dir, so the two agree."
             exit 1
           fi` : '';
   // #4570 — init_project.py `_github_split_check_step`: the helm deploy's
@@ -606,7 +719,7 @@ permissions:
 env:
   DA_TOOLS_IMAGE: ${image}
   CONFIG_DIR: conf.d
-  MONITORING_NS: monitoring
+${APPLY[config.deploy].env}
 
 ${pinNote}jobs:
   # ── Stage 1: Validate ─────────────────────────────────
@@ -1006,16 +1119,7 @@ ${APPLY[config.deploy].header}  # \`needs: [validate]\` only — \`generate\` is
       # superseded diff costs nothing; cancelling this one interrupts
       # \`kubectl apply\` / \`helm upgrade\` partway and leaves the cluster in a
       # state no commit describes.
-      # ⛔ The group is keyed on the TARGET NAMESPACE, not on the ref. This
-      # job is workflow_dispatch-only and a dispatch can start from any
-      # branch, while every one of them deploys to the same namespace — so a
-      # ref-keyed group puts two dispatches in DIFFERENT groups and lets
-      # them run \`kubectl apply\` / \`helm upgrade\` at the same time, which is
-      # the exact interleaving this block exists to prevent. A job-level
-      # \`concurrency\` cannot read \`env:\`, so the namespace is baked in here
-      # at generation time.
-      group: dynamic-alerting-apply-monitoring
-      cancel-in-progress: false
+${APPLY[config.deploy].concurrency}      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
 ${APPLY[config.deploy].steps}`;

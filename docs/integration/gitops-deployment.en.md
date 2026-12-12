@@ -163,7 +163,15 @@ affected.
 
 It can also be called without make (the da-tools image ships
 `/usr/local/bin/da-guard`): `da-tools guard confd-split --config-dir <conf.d>
---out-dir <dir> [--name threshold-config] [--namespace monitoring]`.
+--out-dir <dir> [--name threshold-config] [--namespace monitoring]`, or
+`--config-dir <conf.d> --render-config <file>`, which takes those three
+values from one YAML file (exactly the string keys `out_dir`, `namespace`
+and `name`; `out_dir` relative to the file's directory, checked as text:
+absolute paths, a `..` out of it, the directory itself and a segment
+starting with `-` are refused, symlinks are not resolved) and excludes
+`--out-dir`, `--namespace` and `--name`; `--render-config <file> --print
+<key>` prints one of the values and writes nothing
+([#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)).
 `--out-dir` may not be inside `--config-dir` (the next run would read
 `configmaps.yaml` as a config file); below a `.`-prefixed directory there it
 may. ⚠️ The v2.9.0 image's da-guard has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or build it from this checkout.
@@ -319,7 +327,14 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   [GitOps CI integration §3.2](../scenarios/gitops-ci-integration.en.md#32-helm));
   `--deploy kustomize` commits the split into `kustomize/base/rendered/`,
   CI re-splits and compares, and apply applies the committed copy (§3.1 of
-  the same page), so a GitOps controller syncs exactly what review saw.
+  the same page), so a GitOps controller syncs exactly what review saw;
+  the output directory, the namespace and the name prefix are written in
+  the `da-render.yaml` of init's output directory, which the hook, CI and
+  the apply read with `--render-config`; the base's kustomization lists the
+  shards by path (kustomize cannot read that file); CI validate warns early,
+  and before applying, the shards kustomize builds must be exactly the names
+  `values.yaml` lists
+  ([#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)).
   Vector's log-projection reads the shards through the exporter chart's index: turn on
   `logProjectionReader.enabled` in `helm/threshold-exporter` and set
   `logProjectionReader.namespace` to the vector release's namespace.

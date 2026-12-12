@@ -237,7 +237,7 @@ Runs automatically on every PR and push. Checks:
 | Routing Guardrails | `da-tools validate-config` | group_wait 5s–5m, group_interval 5s–5m, repeat_interval 1m–72h | Above-max and below-min are **WARN only**, and the value is **emitted anyway** (3 parameters x 2 = 6 cases exit 0); **a spelling Alertmanager cannot read** (`banana`, `1.5h`, `30m1h`, #2490) is a **FAIL, exit 1** after v2.9.0 — Alertmanager would refuse that whole config. ⚠️ That assumes quoted string values: an unquoted number (e.g. `repeat_interval: 999999`) fails the `yaml_quoting` row and exits 1. ⚠️ The substitute is not one thing but two: above-max and below-min are **clamped to the bound**, while an **unparseable** value (e.g. `repeat_interval: banana`) takes the **platform default** instead (`_apply_timing_params` in `_grar_merge.py`). ⚠️ The v2.9.0 image only WARNs on an unparseable value too, exits 0, reads `1h30m` as unparseable and emits `1.5h` verbatim. ⚠️ **Do not add `--strict` on the strength of this row**: the flag landed in `validate-config` after v2.9.0 and **the image you have rejects it** — measured `rc=2`, `unrecognized arguments: --strict`, zero bytes on stdout. Once an image ships with it this row is unchanged anyway: `--strict` governs domain policy and changes none of these exit codes (measured on source) <!-- image-caveat: v2.9.0 --> |
 | Domain Policy | `da-tools evaluate-policy` | Business domain constraints (e.g., finance forbids Slack) | ⚠️ **Neither the pre-commit hooks nor the CI that `da-tools init` generates ever calls this command.** The same engine is embedded in `validate-config` as `policy_dsl`, but it needs a `_policies:` section in `_defaults.yaml` and the one `init` writes has none ⇒ a fresh repo prints `No _policies defined — skipped` |
 | Custom Rule Lint | `da-tools lint` | Custom rules deny-list check | ⚠️ Not in the pre-commit hooks. The generated GitHub workflow has the step, but it is wrapped in `if [ -d "rule-packs/custom" ]` and `init` **does not create `rule-packs/`** ⇒ a no-op in a fresh repo until you create that directory yourself |
-| Shard dry run | `da-tools guard confd-split` | conf.d deploys as ConfigMap shards (§3.1, §3.2); this runs the same command into a temporary directory and applies nothing. Under `--deploy kustomize` it also compares the result with the committed `kustomize/base/rendered/`, file by file | **FAIL, exit 1**: a path that cannot be a ConfigMap key, or one file over 512 KiB, naming the file; under kustomize also committed shards that differ from the re-split (conf.d changed without a re-split, or `rendered/` edited by hand), printing the difference and the command to run. Also a FAIL, exit 1, naming the image, when the da-guard in `DA_TOOLS_IMAGE` has no `confd-split` (the v2.9.0 image has none) <!-- image-caveat: v2.9.0 --> |
+| Shard dry run | `da-tools guard confd-split` | conf.d deploys as ConfigMap shards (§3.1, §3.2); this runs the same command into a temporary directory and applies nothing. Under `--deploy kustomize` it splits a copy with the pre-commit hook's own command (`--render-config da-render.yaml`) and compares it, file by file, with the shards committed in `da-render.yaml`'s `out_dir` (by default `kustomize/base/rendered/`), and checks that `kustomize/base/kustomization.yaml` lists `out_dir`'s `configmaps.yaml` | **FAIL, exit 1**: a path that cannot be a ConfigMap key, or one file over 512 KiB, naming the file; under kustomize also committed shards that differ from the re-split (conf.d changed without a re-split, or `rendered/` edited by hand), printing the difference and the command to run; also an `out_dir` outside `kustomize/base`, or a base without exactly the line listing it, naming that line. Also a FAIL, exit 1, naming the image, when the da-guard in `DA_TOOLS_IMAGE` has no `confd-split` (the v2.9.0 image has none) <!-- image-caveat: v2.9.0 --> |
 
 ⛔ **This table says who is looking, not what gets stopped.** Of the five rows,
 only syntax errors, a tenant tree that cannot be read (da-guard missing, say — that
@@ -360,32 +360,49 @@ Best for: teams already managing K8s resources with Kustomize, or syncing the re
 **Re-split after every conf.d change, and commit the result with it:**
 
 ```bash
-da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered --namespace monitoring
+da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
 ```
+
+Where the split goes (`out_dir`), the namespace its shards carry (`namespace`) and their name prefix (`name`) are written in `da-render.yaml` in the `init` output directory, beside `conf.d/` (the subdirectory itself when `-o` points into one inside a repository) ([#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)). The pre-commit hook, the CI comparison and the apply stage all read that file, and the generated workflow, pipeline and hook write none of the three. The one second copy is the shard path listed under `resources:` in `kustomize/base/kustomization.yaml` (`<out_dir relative to the base>/configmaps.yaml`): kustomize cannot read `da-render.yaml`, so CI validate warns early and the apply stage checks the shards kustomize actually builds (below):
+
+```yaml
+out_dir: kustomize/base/rendered     # relative to da-render.yaml's directory; must be under kustomize/base
+namespace: monitoring
+name: threshold-config
+```
+
+All three keys are required and no other key is accepted; a missing, unknown or repeated key, or a value that is not a string, is refused by `confd-split` with exit 2, naming the file and the key. `out_dir` is checked **as text**: an absolute path, a `..` that leaves the file's directory, that directory itself (`.`), or any segment starting with `-` is refused with exit 2; symlinks are not resolved, so one pointing out of the directory is not caught. `--render-config` cannot be combined with `--out-dir`, `--namespace` or `--name`.
 
 - The split is deterministic: the same `conf.d/` always gives byte-identical files; changing one tenant usually replaces only the shard it is in.
 - The pre-commit hook `da-render-shards` that `init` writes re-splits on every commit (one that only deletes a conf.d file too: pre-commit's `files:` filter does not see deletions); when the files change, the commit stops — `git add` them and commit again.
 - The CI validate stage splits once more and compares the result with the committed `rendered/`, failing on any difference (see §2.2). So `rendered/` is never edited by hand, and a conf.d change without its re-split does not merge.
+- The same validate checks that the base lists `out_dir`'s shards: `out_dir` must lie under `kustomize/base`, and `kustomize/base/kustomization.yaml` must hold a line **exactly** `  - <out_dir relative to the base>/configmaps.yaml` (matched whole). Otherwise it fails naming that line. A reformatted kustomization (another indent, say) fails too. This is only an **early warning** before merge: it checks that the line is there, so an old `- rendered/configmaps.yaml` kept beside the new line still passes.
+- **The guarantee is just before apply**: GitHub's apply job and GitLab's `apply-shards`, after `kustomize build`/`kubectl kustomize` and before applying anything, list the built ConfigMaps carrying the shard label with a server-side dry run (`-n "$DA_RENDER_NAMESPACE" -l dynamic-alerting.io/config-shard -o name`) — whatever their name prefix; a user's ConfigMap without the label does not count — and require them to be **exactly** the names `values.yaml` in `out_dir` lists (a repeat is a difference too). One more (usually a kustomization still listing an old shard path), one fewer, or a `values.yaml` with no name read fails before anything is applied, listing the difference. The dry run and the apply both pass `-n "$DA_RENDER_NAMESPACE"`: kubectl refuses an object whose own `metadata.namespace` differs (`the namespace from the provided object ... does not match`), which is what guarantees every shard lands in the namespace the chart mounts from. GitLab's `apply-shards` therefore also `needs: render-config`.
 - No write access to the repository is needed: the author re-splits on their own branch; CI only compares.
-- ⚠️ init writes the shards' namespace into the pre-commit hook's and the README's `--namespace`, while CI uses `MONITORING_NS`: change both together, or the hook re-splits with the old value and CI keeps refusing.
+- To change the namespace, the name prefix or the output directory, edit `da-render.yaml` alone, then re-split and commit (the hook does it). `kustomize/base/kustomization.yaml` and the overlays **carry no `namespace:`**: each shard's own `metadata.namespace` is `da-render.yaml`'s value, and kustomize's namespace transformer would overwrite it with a second copy. ⚠️ Moving `out_dir` means editing that `resources:` line too, or validate refuses it (above).
 - ⚠️ tenant-api does not re-split when it writes `conf.d/`: its commit or PR to such a repo is blocked by the comparison above until someone runs the command in the error message and commits `rendered/` with it.
 
-**Apply in CI** (GitHub in one job; GitLab as `check-chart` → `apply-shards` → `apply`):
+**Apply in CI** (GitHub in one job; GitLab as `check-chart` → `apply-shards` → `apply`, with the namespace and output directory read from `da-render.yaml` by the `render-config` job and passed on as a dotenv report). The namespace travels as `DA_RENDER_NAMESPACE`, **not `MONITORING_NS`**: a GitLab dotenv variable ranks below project, group and pipeline variables, so a variable of that name you set yourself would silently win over the file. Earlier `init`s wrote `MONITORING_NS` into the generated file's `variables:`/`env:`, which a hand migration can leave behind. Whether it is such a leftover `env:`/`variables:` entry in the generated file or a GitLab project, group or pipeline variable you set, a `MONITORING_NS` that is set and differs from `da-render.yaml`'s namespace fails the job before it applies, naming it; remove that setting. GitHub's `vars.*` (repository and organization variables) never reach the shell environment, so they are outside this check:
 
 ```bash
+# The namespace and the output directory come from da-render.yaml, not from the pipeline
+DA_RENDER_NAMESPACE="$(da-tools guard confd-split --render-config da-render.yaml --print namespace)"
+DA_RENDERED_DIR="$(da-tools guard confd-split --render-config da-render.yaml --print out_dir)"
 # The pinned chart must know thresholdConfig.configMaps — see the ⛔ in §3.2
 kustomize build kustomize/overlays/prod > /tmp/manifests.yaml
 kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -f environments/prod/values.yaml \
-  -f kustomize/base/rendered/values.yaml \
-  -n monitoring --wait --timeout 5m
+  -f "$DA_RENDERED_DIR/values.yaml" \
+  -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m
 ```
+
+`--print KEY` (`namespace`, `out_dir`, `name`) works only with `--render-config`; it prints that one value on a line and writes nothing, `out_dir` resolved against the working directory. The GitHub apply job's `concurrency.group` cannot read a value at run time, so it is now the fixed `dynamic-alerting-apply`, with no namespace in it (one repository has one `da-render.yaml`, so one namespace).
 
 ⛔ **The shard names follow their content, so every conf.d change upgrades the chart** to mount the new shards. That is why the kustomize mode now writes `environments/prod/values.yaml` too, and its apply runs `helm upgrade`; the chart renders no ConfigMap of its own, and `thresholdConfig.tenants`, `defaults`, `existingConfigMap` and the other old keys are gone and refused by the schema (migrating old values: the [migration guide's "The chart no longer renders the ConfigMap"](../migration-guide.en.md)). A GitOps controller does the same in two parts:
 
-- **Argo CD**: one Application for `kustomize/overlays/prod` (the shards), and one for the chart whose `valueFiles` are `environments/prod/values.yaml` and `kustomize/base/rendered/values.yaml` (a multi-source Application, `ref: values`).
+- **Argo CD**: one Application for `kustomize/overlays/prod` (the shards), and one for the chart whose `valueFiles` are `environments/prod/values.yaml` and the `values.yaml` in `da-render.yaml`'s `out_dir` (by default `kustomize/base/rendered/values.yaml`; a multi-source Application, `ref: values`), with the destination namespace `da-render.yaml` names.
 - **Flux**: a Kustomization for `kustomize/overlays/prod`, and a HelmRelease whose values carry the same two files.
 
 The shards already carry what each controller needs, so the overlays add nothing: server-side apply (a shard can reach 512 KiB, past client-side apply's 256 KiB annotation), Argo CD `Prune=false` and Flux `prune: disabled` (a pod still running the previous release mounts the previous shards; Kubernetes garbage collection removes them once no ReplicaSet references them — see the end of §3.2), and Argo CD sync-wave `-1`. Ordering is not load-bearing: a pod waits for a ConfigMap it mounts until it exists, and the previous pods keep serving.
@@ -527,13 +544,13 @@ repos:
         entry: >-
           ghcr.io/vencil/da-tools:v2.9.0
           guard confd-split --config-dir "/src/conf.d"
-          --out-dir "/src/kustomize/base/rendered" --namespace monitoring
+          --render-config "/src/da-render.yaml"
         language: docker_image
         always_run: true
         pass_filenames: false
 ```
 
-`da-render-shards` is written for `--deploy kustomize` only (§3.1): it re-splits `conf.d/` into `kustomize/base/rendered/`, and when that changes anything it stops the commit and leaves the re-split files for you to `git add`.
+`da-render-shards` is written for `--deploy kustomize` only (§3.1): it re-splits `conf.d/` into the `out_dir` `da-render.yaml` names (by default `kustomize/base/rendered/`), and when that changes anything it stops the commit and leaves the re-split files for you to `git add`. It runs on every commit (`always_run`), so a commit that only edits `da-render.yaml` re-splits too.
 
 ⚠️ **`language: docker_image` and the `/src`-relative paths go together — do not split them.** pre-commit splits `entry` with `shlex` and then execs it **without a shell**, so the `language: system` + `docker run -v ${PWD}/conf.d:...` form hands docker the literal string `${PWD}` and fails on every commit that touches `conf.d/`. `docker_image` makes pre-commit build the `docker run` itself and mount your work tree at `/src` (`-v <cwd>:/src:rw,Z --workdir /src`) — which is why `--config-dir` must be `/src`-relative. ⚠️ That path is **quoted**, and the quotes are not decoration: `shlex` splits an unquoted space into two arguments, so an install location with a space in it (`-o "alerting app/"`) would hand `--config-dir` nothing but `/src/alerting`.
 
@@ -632,7 +649,7 @@ append-only.
 | Everything PASSes but your change had no effect | `da-tools validate-config --config-dir conf.d/` (run it yourself — do not rely on the green tick at commit time) | Most problems produce only a **WARN**, which does not affect the exit code and is not shown during `git commit` (pre-commit prints a hook's output only when that hook fails). Walk the "Does a violation block?" column in §2.2 |
 | ConfigMap updated but exporter unresponsive | Check `reloadInterval` setting, exporter logs | `kubectl logs -l app=threshold-exporter -n monitoring` |
 | Alertmanager routes not effective | `da-tools explain-route --tenant <name> --config-dir conf.d/` | Check four-layer merge order |
-| CI validate fails: `kustomize/base/rendered is not the split of conf.d` | conf.d changed without a re-split, or `rendered/` was edited by hand; the diff above it is the committed copy (`-`) against the re-split (`+`) | Re-split as the message says and commit: `da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered --namespace monitoring` (with the pre-commit hook `da-render-shards` installed this does not recur) |
+| CI validate fails: `kustomize/base/rendered is not the split of conf.d` | conf.d changed without a re-split, or `rendered/` was edited by hand; the diff above it is the committed copy (`-`) against the re-split (`+`) | Re-split as the message says and commit: `da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml` (with the pre-commit hook `da-render-shards` installed this does not recur) |
 | Config is green but an alert never fires | `da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance` | If the key appears in the `declared` section the platform recognises it but asserts no value (⚠️ the v2.9.0 image does not print that section — see §5) — **unset means silent, with no error message**. Supply a value calibrated against your own baseline <!-- image-caveat: v2.9.0 --> |
 
 ## Related Documents
