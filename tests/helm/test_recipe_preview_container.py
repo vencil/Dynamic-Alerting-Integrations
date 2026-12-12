@@ -200,8 +200,13 @@ def test_explicit_tag_and_digest_win_and_digest_is_not_inherited() -> None:
 
 @_needs_helm
 def test_no_tag_anywhere_fails() -> None:
+    # Since #4736 the schema refuses an empty generator.image.tag (the generator
+    # container itself would run `da-tools:`), so the render stops there, before
+    # the recipePreview tag helper's own fail.
     out = _helm(*_ON, "generator.image.tag=", "recipePreview.image.tag=")
-    assert out.returncode != 0 and "recipePreview.image.tag" in out.stderr, out.stderr
+    # helm 4 names the field /generator/image/tag, helm 3 generator.image.tag.
+    assert out.returncode != 0 and any(
+        f in out.stderr for f in ("/generator/image/tag", "generator.image.tag")), out.stderr
 
 
 # ── settings ─────────────────────────────────────────────────────────────────
