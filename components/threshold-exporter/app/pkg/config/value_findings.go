@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // #3227 (ADR-038 decision 12): a reserved key's VALUE is judged at the write

@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // unset_thresholds.go — which operator-supplied threshold keys serve a tenant

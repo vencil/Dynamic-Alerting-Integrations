@@ -1,3 +1,5 @@
+//config:layer merge
+
 package config
 
 // `_metadata` across a tenant's layers.

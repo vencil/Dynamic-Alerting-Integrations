@@ -1,3 +1,5 @@
+//config:layer view
+
 package config
 
 // ResolveEffectiveFromScan: one tenant's effective config from a scan the

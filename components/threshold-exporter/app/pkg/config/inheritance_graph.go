@@ -1,3 +1,5 @@
+//config:layer scan
+
 package config
 
 // InheritanceGraph + the defaults-chain walker that builds it.

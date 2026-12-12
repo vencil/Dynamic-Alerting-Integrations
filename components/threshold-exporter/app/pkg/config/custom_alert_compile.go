@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // custom_alert_compile.go — the custom-alert rule compiler (ADR-024 Capability

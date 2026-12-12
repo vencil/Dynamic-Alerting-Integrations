@@ -13,12 +13,17 @@ package config
 // a float parser may be named only inside the functions of floatTextReaders,
 // each of which says what it reads. Adding a reader means adding it here,
 // with its reason, in the same change.
+//
+// Every non-test .go file under pkg/config is read: this package and every
+// subpackage below it, so a file moved into a subpackage stays held (testdata
+// and the `_`/`.` directories the go tool ignores are skipped). A function of
+// a subpackage is listed under its directory, "sub/dir.fn".
 
 import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -53,19 +58,41 @@ func TestOnlyTheListedFunctionsReadAFloatFromText(t *testing.T) {
 	t.Parallel()
 	_, self, _, _ := runtime.Caller(0)
 	dir := filepath.Dir(self)
-	entries, err := os.ReadDir(dir)
+	var paths []string
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if p != dir && (name == "testdata" || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") {
+			paths = append(paths, p)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatalf("cannot list the package source (built with -trimpath, or moved away from it?): %v", err)
 	}
 	fset := token.NewFileSet()
 	used := map[string]bool{}
 	files := 0
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
+	for _, path := range paths {
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			t.Fatal(err)
 		}
-		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+		name := filepath.ToSlash(rel)
+		// A function of a subpackage is named after its directory.
+		qualifier := ""
+		if d := filepath.ToSlash(filepath.Dir(rel)); d != "." {
+			qualifier = d + "."
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -115,7 +142,7 @@ func TestOnlyTheListedFunctionsReadAFloatFromText(t *testing.T) {
 		}
 		for _, d := range f.Decls {
 			if fn, ok := d.(*ast.FuncDecl); ok {
-				report(fn.Name.Name, fn)
+				report(qualifier+fn.Name.Name, fn)
 			} else {
 				report("(package level of "+name+")", d)
 			}

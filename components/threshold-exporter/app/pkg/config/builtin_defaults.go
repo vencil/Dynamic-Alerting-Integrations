@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // builtin_defaults.go — the thresholds the platform ships armed, compiled into

@@ -182,6 +182,7 @@ linters:
             - "**/internal/async/**"
             - "**/internal/boundedcall/**"
             - "**/internal/confd/**"
+            - "**/internal/configsurface/**"
             - "**/internal/configwatcher/**"
             - "**/internal/credmask/**"
             - "**/internal/customalerts/**"

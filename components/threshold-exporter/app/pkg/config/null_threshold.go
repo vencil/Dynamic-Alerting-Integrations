@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // A threshold written as YAML null writes nothing.

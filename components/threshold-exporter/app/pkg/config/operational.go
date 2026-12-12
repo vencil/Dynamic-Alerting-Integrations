@@ -1,3 +1,5 @@
+//config:layer view
+
 package config
 
 // The collector's reading of silent mode and maintenance, in one place.
