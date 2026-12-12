@@ -274,7 +274,7 @@ func TestValuesNotServed_GaugeRegisteredUnderItsName(t *testing.T) {
 	}
 }
 
-// retiredCPUKey is the #1231 retired spelling of mysql_threads_running, built
+// retiredCPUKey is the retired spelling of mysql_threads_running, built
 // so the repo's re-introduction guard does not read the fixture as config.
 const retiredCPUKey = "mysql_" + "cpu"
 
@@ -429,7 +429,7 @@ func TestValuesNotServed_MatchesEffectiveOnEveryShape(t *testing.T) {
 
 // TestValuesNotServed_RejectedIsTheEffectiveVerdictAndStable: for
 // the two-spelling shapes of review r3 (A1–A9: refused and valid values of
-// a threshold under both #1231 spellings, across levels and within one), the
+// a threshold under both spellings, across levels and within one), the
 // exporter's value_rejected pairs are the effective resolver's value_rejected
 // keys, and 30 Loads of the same tree give the same set.
 func TestValuesNotServed_RejectedIsTheEffectiveVerdictAndStable(t *testing.T) {

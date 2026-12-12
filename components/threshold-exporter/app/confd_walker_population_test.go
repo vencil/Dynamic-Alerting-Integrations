@@ -45,7 +45,7 @@ package main
 //   - cgo and raw syscalls.
 //   - third-party dependencies (enumeration inside a module this one imports).
 //   - a conf.d reader that opens files by a name it already knows without
-//     listing the directory (not enumeration; out of #1911's scope).
+//     listing the directory (not enumeration; out of this pin's scope).
 //   - deleting this file.
 
 import (

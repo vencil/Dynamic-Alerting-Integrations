@@ -338,11 +338,11 @@ func BenchmarkScanDirTree_100_Warm(b *testing.B) {
 }
 
 // benchScanDirTreeCold / benchScanDirTreeWarm drive scanDirTree the way the
-// manager does (its own metrics instance, the package logger). They replaced
-// the ScanDirFileHashes_* / ScanDirHierarchical_* benches when #1568 reduced
-// those walkers to test-only projections (scan_wrappers_test.go): a bench
-// on a projection measured code that does not ship. ⚠️ Cold includes the
-// tenant-declaration parse the walker now does for both planes, so its
+// manager does (its own metrics instance, the package logger). They stand
+// in for ScanDirFileHashes_* / ScanDirHierarchical_* benches: those walkers
+// are test-only projections (scan_wrappers_test.go), and a bench on a
+// projection measures code that does not ship. ⚠️ Cold includes the
+// tenant-declaration parse the walker does for both planes, so its
 // numbers are NOT comparable with the retired ScanDirFileHashes_* series.
 func benchScanDirTreeCold(b *testing.B, dir string) {
 	b.Helper()
@@ -429,8 +429,8 @@ func BenchmarkFullDirLoad_1000(b *testing.B) {
 // ..._NoChange_MtimeGuard; each mode now has exactly one bench.
 //
 // ⚠️ Same name, different path: the hierarchy family's
-// BenchmarkDiffAndReload_Hierarchical_*_NoChange is pinned to WARM (#2048,
-// config_hierarchy_bench_test.go). Flat ..._NoChange here is REREAD. Do not
+// BenchmarkDiffAndReload_Hierarchical_*_NoChange is pinned to WARM
+// (config_hierarchy_bench_test.go). Flat ..._NoChange here is REREAD. Do not
 // read the two "NoChange" numbers as the same mode.
 //
 // A watch tick, not a reload — see BenchmarkIncrementalLoad_100_NoChange.

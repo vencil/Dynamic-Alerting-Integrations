@@ -7,7 +7,7 @@ package main
 //  1. The mtime fast-path CARRIES tenant declarations. A scan that reuses a
 //     prior hash but forgets the tenants the file declares would drop the
 //     tenant from the hierarchy on every quiet tick while the flat plane
-//     still served it — the #1911 divergence shape, reintroduced by an
+//     still served it — the two-planes divergence shape, produced by an
 //     optimisation. Proven without trusting uid: the file's bytes are
 //     swapped for a same-size document naming a DIFFERENT tenant, the
 //     mtime is restored, and the second scan must still report the OLD
@@ -347,13 +347,13 @@ func scanWalks(t *testing.T, fresh *configMetrics) uint64 {
 	return 0
 }
 
-// TestManagerWalksTheTreeOncePerPath pins the #1568 end state on the
+// TestManagerWalksTheTreeOncePerPath pins the one-walker contract on the
 // manager: Load walks once, a quiet tick walks once, a tick that finds a
 // change walks twice (detectChange, then the debounced reload), and the
-// undeliverable gauge (the divergence gauge until #1957) stays at 0 through
-// a tenant edit AND a tenant deletion — the deletion being the case that
-// read 1 before #1957 if the flat commit ran before the hierarchy install
-// (the audit paired the new config with the old tenantSources). Both the hierarchical and the flat layout are
+// undeliverable gauge stays at 0 through a tenant edit AND a tenant
+// deletion — the deletion being the case that reads 1 if the flat commit
+// runs before the hierarchy install and the audit pairs the new config
+// with the old tenantSources. Both the hierarchical and the flat layout are
 // pinned because they take different branches of every function involved.
 func TestManagerWalksTheTreeOncePerPath(t *testing.T) {
 	t.Parallel()
@@ -530,12 +530,12 @@ func TestBrokenFileIsReReadOnEveryTick(t *testing.T) {
 	}
 }
 
-// TestScanDirTree_UnchangedYoungFileIsNotReparsed pins the cost rule the
-// bench gate flagged on PR #1935: a file read because it is younger than
-// the mtime guard, whose bytes hash identical to the prior, carries the
-// prior's declarations instead of parsing them again. Declarations are a
-// function of the bytes; re-parsing 1000 unchanged files on every tick was
-// the +945% allocs on IncrementalLoad_1000_NoChange.
+// TestScanDirTree_UnchangedYoungFileIsNotReparsed pins a cost rule: a file
+// read because it is younger than the mtime guard, whose bytes hash
+// identical to the prior, carries the prior's declarations instead of
+// parsing them again. Declarations are a function of the bytes; re-parsing
+// 1000 unchanged files on every tick costs +945% allocs on
+// IncrementalLoad_1000_NoChange.
 //
 // The production change that reddens the first arm: parsing whenever the
 // file is read. Controls: a changed file IS parsed; a prior that failed to

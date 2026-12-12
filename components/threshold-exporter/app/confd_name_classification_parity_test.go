@@ -1,7 +1,7 @@
 package main
 
 // confd_name_classification_parity_test.go — the threshold-exporter half of
-// the cross-language conf.d name-classification pin (the #1911 family).
+// the cross-language conf.d name-classification pin.
 //
 // One conf.d tree is read by several independent enumerators, each with a
 // hand-written name rule. The exporter is the ORACLE of that group: what it

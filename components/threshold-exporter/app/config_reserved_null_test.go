@@ -1,6 +1,6 @@
 package main
 
-// config_reserved_null_test.go — #3341: a tenant's null on a reserved key
+// config_reserved_null_test.go — a tenant's null on a reserved key
 // deletes the inherited value (the platform default is served) on the
 // exporter's reload paths too. The incremental reload (config.PatchTenants) keeps
 // the published maps of the tenants it does not re-read and runs
@@ -47,7 +47,7 @@ func TestReload_TenantReservedNullKeepsTheProfileOut(t *testing.T) {
 		// ta nulls both keys: the platform default — nothing silenced (its
 		// null deletes the profile's warning), dedup on. tb takes the
 		// profile's warning. (A profile's `_severity_dedup` is never filled
-		// in, #2914, so ta's dedup null displaces nothing.)
+		// in, so ta's dedup null displaces nothing.)
 		if silenced["ta"] || !dedup["ta"] {
 			t.Errorf("%s: ta silenced=%v dedup=%v, want false / true", when, silenced["ta"], dedup["ta"])
 		}

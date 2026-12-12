@@ -1,10 +1,9 @@
 package main
 
-// scan_wrappers_test.go — the two historical conf.d walkers, reduced to
-// projections of scanDirTree and moved OUT of the production build (#1568
-// round 2). They are kept only because the tests written against their
-// signatures still describe behaviour worth pinning (no benchmark measures
-// them any more — the ScanDirTree_* benches drive the walker itself):
+// scan_wrappers_test.go — two conf.d walkers as projections of scanDirTree,
+// OUT of the production build. They exist only because the tests written
+// against their signatures describe behaviour worth pinning (no benchmark
+// measures them — the ScanDirTree_* benches drive the walker itself):
 //
 //	scanDirFileHashes              flat plane:      root-relative keys, composite, byte cache
 //	scanDirHierarchicalWithMetrics hierarchy plane: absolute keys, typed duplicate error
@@ -39,12 +38,12 @@ import (
 //
 // ⛔ THIS IS A WRAPPER OVER scanDirTree. The walk, the skip rules and
 // the mtime guard live in pkg/config/tree_scan.go, shared with the hierarchical
-// scanner, so the two planes can no longer disagree about which files exist.
+// scanner, so the two planes cannot disagree about which files exist.
 // What this function keeps is its projection: root-relative slash-path keys
-// (bare names collide across directories — #1521), a hash-of-hashes
+// (bare names collide across directories), a hash-of-hashes
 // composite in sorted-key order, and a byte cache holding only the files
 // that need re-parsing (everything on a cold scan, changed/added otherwise).
-// A missing root — or, since the merge, a root that is not a directory —
+// A missing root — or a root that is not a directory —
 // stays a hard error, returned exactly as the walker words it: the caller
 // treats it as "config dir unreadable", never as an empty config.
 func scanDirFileHashes(dir string, oldHashes map[string]string, oldMtimes map[string]fileStat, logger *log.Logger) (map[string]string, string, map[string]fileStat, map[string][]byte, error) {
@@ -146,7 +145,7 @@ func scanDirHierarchicalWithMetrics(rootPath string, priorMtimes map[string]file
 // scanDirTree is scanDirTreeAt on the wall clock, for the tests that walk a
 // tree outside a manager.
 func scanDirTree(root string, prior *treeScan, metrics *configMetrics, logger *log.Logger) (*treeScan, error) {
-	// The walk's clock is the wall clock (#4458: pkg/config reads none, the
+	// The walk's clock is the wall clock (pkg/config reads none, the
 	// composition root hands it in). Not the manager's injectable `clock`:
 	// the mtime fast-path ages a file's kernel mtime, which a fake clockwork
 	// clock is not comparable to.

@@ -83,7 +83,7 @@ func withBuiltinDefaults(want map[string]float64) map[string]float64 {
 }
 
 // sameDefaults is a Defaults map compared by bits: a NaN (a refused root
-// value, a root disable, the built-in off value of #4163) is never == itself,
+// value, a root disable, the built-in off value) is never == itself,
 // and the bits are the verdict.
 func sameDefaults(a, b map[string]float64) bool {
 	if len(a) != len(b) {

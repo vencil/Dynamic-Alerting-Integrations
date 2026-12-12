@@ -3,15 +3,12 @@ package main
 // The key-shape × resolver-entry-condition
 // matrix.
 //
-// ⛔ WHY A MATRIX AND NOT MORE CASES. Rounds 1-5 each fixed the shapes a
-// reviewer happened to name, and round 5's own fix was still wrong in both
-// directions. The reason is structural: a reach predicate such as
-// `keyCanReachTheOutputPlane` is written by reading the resolvers and
-// remembering what they key off, and a
-// remembered predicate drifts from the real one exactly the way the two
-// conf.d scanners drifted (PR #1343; family #1911). So this file stops
-// enumerating cases and enumerates the
-// SPACE: every shape `applySubtreeDefaults` can write, crossed against the
+// ⛔ WHY A MATRIX AND NOT MORE CASES. Named cases cover only the shapes
+// someone happened to name. The reason is structural: a reach predicate such
+// as `keyCanReachTheOutputPlane` is written by reading the resolvers and
+// remembering what they key off, and a remembered predicate drifts from the
+// real one exactly the way two conf.d scanners can drift. So this file does
+// not enumerate cases; it enumerates the SPACE: every shape `applySubtreeDefaults` can write, crossed against the
 // promise the overlay makes about all of them.
 //
 // The promise, stated once: an inherited key is written into a tenant's map
@@ -95,9 +92,10 @@ func (v reachVerdict) String() string {
 // empty one.
 //
 // ⚠️ The two alias rows live in `config_subtree_alias_test.go`, not here.
-// Their fixtures need the RETIRED spelling as a live value, and the #1231
-// pre-commit hook forbids that outside one named file — keeping the exemption
-// to one file is worth more than keeping the table in one place.
+// Their fixtures need the RETIRED spelling as a live value, and the
+// retired-key pre-commit hook forbids that outside one named file — keeping
+// the exemption to one file is worth more than keeping the table in one
+// place.
 const reachMatrixRoot = "dimensions:\n  redis_evicted_keys: [db]\ndefaults:\n  mysql_connections: 80\n  redis_evicted_keys: 10\n" +
 	"state_filters:\n  maintenance:\n    severity: warning\n"
 
@@ -154,7 +152,8 @@ func TestEveryInheritedKeyShapeIsDeliveredOrNamed(t *testing.T) {
 		// predicate that puts the two unconditional arms first sends every
 		// shape here to a `return true` without ever consulting the consumer:
 		// written, no reader, no report, no WARN. Only the routing rows of
-		// this block reach the predicate at all (#3341).
+		// this block reach the predicate at all: a subtree carries no `_`
+		// key but a routing key.
 		{"a critical tier under an undeclared state filter", "  _state_bogus_critical: 5\n", "_state_bogus_critical", verdictNotCarried, "",
 			"a subtree carries no reserved key (#3341); before, resolveCriticalRows' own `_state_` skip made it refused"},
 		{"a dimensional key under an undeclared state filter", "  _state_bogus{env=\"x\"}: 5\n", "_state_bogus{env=\"x\"}", verdictNotCarried, "",

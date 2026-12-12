@@ -242,7 +242,7 @@ tenants:
 }
 
 // ─────────────────────────────────────────────────────────────────
-// Test 2b — DuplicateAcrossModes_RejectedAtFullDirLoad (issue #127)
+// Test 2b — DuplicateAcrossModes_RejectedAtFullDirLoad
 // fullDirLoad is the full-load path (the watch path's reload reaches its
 // fullDirLoadFrom half when there is no flat cache yet). Same contract as Load: hard
 // reject on *DuplicateTenantError + don't trash prior known-good
@@ -473,7 +473,7 @@ defaults:
 //
 // Setup uses a flat root tenant alongside the nested one — that
 // way `fullDirLoad` (which `diffAndReload` invokes at its tail to
-// keep the flat-reader cache hot, per archive S#27 finding 1)
+// keep the flat-reader cache hot)
 // still has at least one root-level YAML to discover and won't
 // raise the "no .yaml files found" error. This matches the
 // realistic mixed-mode steady state where SOME flat tenants linger
