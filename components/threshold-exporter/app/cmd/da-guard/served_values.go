@@ -1685,6 +1685,9 @@ func spellAsWritten(tenants map[string]servedTenantValues, written map[string]ma
 	}
 }
 
+// renamed is m with each key spelled by name. Never nil: a nil m gives an
+// empty map, which the document writes as {} (pkg/config's renamedKeys keeps
+// nil, and is not this).
 func renamed[V any](m map[string]V, name func(string) string) map[string]V {
 	out := make(map[string]V, len(m))
 	for k, v := range m {

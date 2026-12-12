@@ -35,6 +35,8 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -106,8 +108,8 @@ func servedDay(cfg *config.ThresholdConfig, at time.Time,
 ) (map[string]servedTenantValues, error) {
 	rootRefused := cfg.RefusedRootDefaults()
 	byMinute := map[int][]string{}
-	for tenant := range cfg.Tenants {
-		for _, m := range onlyTenants(cfg, []string{tenant}).ScheduleCuts() {
+	for tenant, cuts := range ownCuts(cfg, slices.Collect(maps.Keys(cfg.Tenants))) {
+		for _, m := range cuts {
 			byMinute[m] = append(byMinute[m], tenant)
 		}
 	}
