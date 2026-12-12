@@ -75,6 +75,7 @@ from _lib_cluster_identity import (  # noqa: E402  (#1200: one statistic per clu
 # #2116: the tenants, their values and who owns each key come from Go
 # (`da-guard effective`); the #1231 spellings from `da-guard key-spellings`.
 from _lib_parse_tree import KeySpellings  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_tenant_values import (  # noqa: E402
     KeySchedule,
@@ -2043,14 +2044,14 @@ def format_export_patch(reports: list[TenantRecommendation]) -> str:
 def main() -> "Report | None":
     """CLI entry point: threshold recommendation engine."""
     parser = ToolArgumentParser(
-        description=_HELP['description'][_LANG],
+        description=lookup(_HELP, 'description', _LANG),
     )
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed).
     _lib_input.add_input(
         parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_REFUSED, required=False,
-        help=_HELP['config_dir'][_LANG],
+        help=lookup(_HELP, 'config_dir', _LANG),
     )
     parser.add_argument(
         "--generate-observed-map",
@@ -2067,33 +2068,33 @@ def main() -> "Report | None":
     # W1: canonical env fallback — `os.environ.get(k, default)` returned ""
     # for a present-but-empty $PROMETHEUS_URL; _lib_io.prometheus_url treats
     # "" as unset (#3528: the one env fallback; the dispatcher adds none).
-    add_prometheus_arg(parser, help_text=_HELP['prometheus'][_LANG])
+    add_prometheus_arg(parser, help_text=lookup(_HELP, 'prometheus', _LANG))
     parser.add_argument(
         "--tenant",
         default=None,
-        help=_HELP['tenant'][_LANG],
+        help=lookup(_HELP, 'tenant', _LANG),
     )
     parser.add_argument(
         "--lookback",
         default="7d",
-        help=_HELP['lookback'][_LANG],
+        help=lookup(_HELP, 'lookback', _LANG),
     )
     parser.add_argument(
         "--min-samples",
         type=min_samples_arg,
         default=100,
-        help=_HELP['min_samples'][_LANG],
+        help=lookup(_HELP, 'min_samples', _LANG),
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help=_HELP['dry_run'][_LANG],
+        help=lookup(_HELP, 'dry_run', _LANG),
     )
-    add_json_arg(parser, _HELP['json_flag'][_LANG], dest="json_output")
+    add_json_arg(parser, lookup(_HELP, 'json_flag', _LANG), dest="json_output")
     parser.add_argument(
         "--markdown",
         action="store_true",
-        help=_HELP['markdown'][_LANG],
+        help=lookup(_HELP, 'markdown', _LANG),
     )
     parser.add_argument(
         "--export-patch",

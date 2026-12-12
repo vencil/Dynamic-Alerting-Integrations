@@ -89,6 +89,7 @@ from _grar_merge import (  # noqa: E402
     visible_routing_profiles,
 )
 from _lib_python import detect_cli_lang  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR, CallerError, Report  # noqa: E402
@@ -1390,7 +1391,7 @@ def main(argv: list[str] | None = None) -> int | Report:
     lang = detect_cli_lang()
 
     def _h(key: str) -> str:
-        return _HELP[key].get(lang, _HELP[key]["en"])
+        return lookup(_HELP, key, lang)
 
     parser = ToolArgumentParser(
         description="Routing merge pipeline debugger (ADR-007)",

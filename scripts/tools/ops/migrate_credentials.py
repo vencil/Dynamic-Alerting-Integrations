@@ -95,6 +95,7 @@ for _p in (_TOOLS, _HERE):
         sys.path.insert(0, _p)
 
 import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d)
+from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_exitcodes  # noqa: E402
 import _lib_io  # noqa: E402
@@ -103,7 +104,8 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, InputChanged, Report, die_caller_error)
 from _lib_parse_tree import ParseTreeError  # noqa: E402
 import _lib_input  # noqa: E402
-from _lib_validation import detect_cli_lang, is_valid_tenant_id  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_validation import is_valid_tenant_id  # noqa: E402
 from _lib_validation import (  # noqa: E402
     CREDENTIAL_REF_SITES,
     NEEDS_REFERENCE,
@@ -190,26 +192,32 @@ def _die(message: str) -> None:
 
 #: --help in the operator's language (dev-rules §9: detect_cli_lang).
 _HELP = {
-    "en": {
-        "description": "Find receiver credentials written out in conf.d, rewrite the ones "
-                       "a tenant owns as Secret references, and list what to rotate "
-                       "(#1560; the route generator refuses them under --validate).",
-        "config_dir": "conf.d root (read through da-guard)",
-        "write": "apply the rewrite to the conf.d files and write the manifests "
-                 "(default: print the plan); needs --manifests-out",
-        "manifests_out": "with --write, write one Kubernetes Secret da-<tenant> per tenant "
-                         "into DIR (mode 0600; DIR may not be inside a git worktree); "
-                         "without it, DIR is only checked",
-        "json": "print the report as one JSON document",
+    "description": {
+        "zh": "找出 conf.d 裡明文寫出的 receiver 憑證：租戶自己的改寫成 Secret "
+              "參照，並列出要輪替的位置（#1560；路由產生器在 --validate 下拒收明文）。",
+        "en": "Find receiver credentials written out in conf.d, rewrite the ones "
+              "a tenant owns as Secret references, and list what to rotate "
+              "(#1560; the route generator refuses them under --validate).",
     },
-    "zh": {
-        "description": "找出 conf.d 裡明文寫出的 receiver 憑證：租戶自己的改寫成 Secret "
-                       "參照，並列出要輪替的位置（#1560；路由產生器在 --validate 下拒收明文）。",
-        "config_dir": "conf.d 根目錄（經 da-guard 讀）",
-        "write": "把改寫寫回 conf.d 並寫出清單（預設只印改寫計畫）；須同時給 --manifests-out",
-        "manifests_out": "搭配 --write 時在 DIR 為每個租戶寫一份 Kubernetes Secret "
-                         "da-<tenant>（0600；DIR 不得在 git worktree 內）；不帶 --write 只檢查路徑",
-        "json": "報告以一份 JSON 文件輸出",
+    "config_dir": {
+        "zh": "conf.d 根目錄（經 da-guard 讀）",
+        "en": "conf.d root (read through da-guard)",
+    },
+    "write": {
+        "zh": "把改寫寫回 conf.d 並寫出清單（預設只印改寫計畫）；須同時給 --manifests-out",
+        "en": "apply the rewrite to the conf.d files and write the manifests "
+              "(default: print the plan); needs --manifests-out",
+    },
+    "manifests_out": {
+        "zh": "搭配 --write 時在 DIR 為每個租戶寫一份 Kubernetes Secret "
+              "da-<tenant>（0600；DIR 不得在 git worktree 內）；不帶 --write 只檢查路徑",
+        "en": "with --write, write one Kubernetes Secret da-<tenant> per tenant "
+              "into DIR (mode 0600; DIR may not be inside a git worktree); "
+              "without it, DIR is only checked",
+    },
+    "json": {
+        "zh": "報告以一份 JSON 文件輸出",
+        "en": "print the report as one JSON document",
     },
 }
 
@@ -217,7 +225,7 @@ _HELP = {
 def _parse_args(argv: Optional[list[str]]) -> argparse.Namespace:
     import generate_alertmanager_routes as gar
     lang = "zh" if detect_cli_lang() == "zh" else "en"
-    h = _HELP[lang]
+    h = in_lang(_HELP, lang)
     p = _lib_exitcodes.ToolArgumentParser(prog="da-tools migrate-credentials",
                                 description=h["description"])
     # #3751: a conf.d with no config file is a run with no credential to

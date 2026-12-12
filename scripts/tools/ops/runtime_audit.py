@@ -100,6 +100,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_python import detect_cli_lang, url_type  # noqa: E402
 from _lib_prometheus import QueryError, prometheus_rules, rules_groups  # noqa: E402
@@ -116,60 +117,106 @@ ORPHAN = "ORPHAN"
 
 # i18n strings.
 STRINGS = {
-    "en": {
-        "title": "Dynamic Alerting — Runtime Rule Audit (#747)",
-        "result": "Result",
-        "clean": "in sync — every declared rule loaded and healthy",
-        "missing_d": "declared in Git but NOT loaded in Prometheus",
-        "unhealthy_d": "loaded but evaluating with an error",
-        "orphan_d": "loaded but no longer declared in Git (stale)",
-        "cat_missing": "MISSING", "cat_unhealthy": "UNHEALTHY", "cat_orphan": "ORPHAN",
-        "summary": "{m} missing, {u} unhealthy, {o} orphan "
-                   "({d} declared, {r} runtime, {g} declared groups)",
-        "err_no_source": "no runtime source: pass --prometheus URL or --runtime-json FILE",
-        "err_prom": "Prometheus query failed",
-        "err_runtime_json": "cannot read --runtime-json file",
-        "err_rule_packs_unlisted": ("rule-packs dir holds entries the rule-pack declaration "
-                                    "does not cover, or that cannot be read"),
-        "err_parse": "malformed input",
-        "cli_desc": "Read-only Git rule-packs ↔ Prometheus runtime reconciliation (#747)",
-        "cli_src_group": "runtime source (one required)",
-        "h_rule_packs_dir": "Directory with rule pack YAML files (default: rule-packs)",
-        "h_prometheus": "Prometheus API URL, e.g. http://localhost:9090",
-        "h_runtime_json": "Path to a saved /api/v1/rules JSON response (offline / fixtures)",
-        "h_strict_orphan": "Treat ORPHAN (stale loaded rule) as a --ci gate failure too",
-        "h_json": "Output results as JSON",
-        "h_ci": "Exit 1 if drift is found (MISSING/UNHEALTHY; ORPHAN with --strict-orphan)",
+    "title": {
+        "zh": "Dynamic Alerting — Runtime 規則對帳 (#747)",
+        "en": "Dynamic Alerting — Runtime Rule Audit (#747)",
     },
-    "zh": {
-        "title": "Dynamic Alerting — Runtime 規則對帳 (#747)",
-        "result": "結果",
-        "clean": "已一致 — 每條宣告規則皆已載入且健康",
-        "missing_d": "Git 已宣告但 Prometheus 未載入",
-        "unhealthy_d": "已載入但評估出錯",
-        "orphan_d": "已載入但 Git 不再宣告（孤兒殘留）",
-        "cat_missing": "缺漏", "cat_unhealthy": "不健康", "cat_orphan": "孤兒",
-        "summary": "{m} 缺漏, {u} 不健康, {o} 孤兒 "
-                   "（宣告 {d} 條, runtime {r} 條, 宣告群組 {g} 個）",
-        "err_no_source": "未提供 runtime 來源：請給 --prometheus URL 或 --runtime-json FILE",
-        "err_prom": "Prometheus 查詢失敗",
-        "err_runtime_json": "無法讀取 --runtime-json 檔",
-        "err_rule_packs_unlisted": "rule-packs 目錄有 rule pack 宣告蓋不住、或讀不了的項目",
-        "err_parse": "輸入格式錯誤",
-        "cli_desc": "唯讀 Git rule-packs ↔ Prometheus runtime 對帳 (#747)",
-        "cli_src_group": "runtime 來源（擇一必填）",
-        "h_rule_packs_dir": "rule pack YAML 檔目錄（預設 rule-packs）",
-        "h_prometheus": "Prometheus API URL，例如 http://localhost:9090",
-        "h_runtime_json": "已存的 /api/v1/rules JSON 回應路徑（離線 / fixture）",
-        "h_strict_orphan": "將 ORPHAN（孤兒殘留規則）也視為 --ci 閘門失敗",
-        "h_json": "以 JSON 輸出結果",
-        "h_ci": "偵測到漂移即 exit 1（MISSING/UNHEALTHY；加 --strict-orphan 含 ORPHAN）",
+    "result": {
+        "zh": "結果",
+        "en": "Result",
+    },
+    "clean": {
+        "zh": "已一致 — 每條宣告規則皆已載入且健康",
+        "en": "in sync — every declared rule loaded and healthy",
+    },
+    "missing_d": {
+        "zh": "Git 已宣告但 Prometheus 未載入",
+        "en": "declared in Git but NOT loaded in Prometheus",
+    },
+    "unhealthy_d": {
+        "zh": "已載入但評估出錯",
+        "en": "loaded but evaluating with an error",
+    },
+    "orphan_d": {
+        "zh": "已載入但 Git 不再宣告（孤兒殘留）",
+        "en": "loaded but no longer declared in Git (stale)",
+    },
+    "cat_missing": {
+        "zh": "缺漏",
+        "en": "MISSING",
+    },
+    "cat_unhealthy": {
+        "zh": "不健康",
+        "en": "UNHEALTHY",
+    },
+    "cat_orphan": {
+        "zh": "孤兒",
+        "en": "ORPHAN",
+    },
+    "summary": {
+        "zh": "{m} 缺漏, {u} 不健康, {o} 孤兒 "
+              "（宣告 {d} 條, runtime {r} 條, 宣告群組 {g} 個）",
+        "en": "{m} missing, {u} unhealthy, {o} orphan "
+              "({d} declared, {r} runtime, {g} declared groups)",
+    },
+    "err_no_source": {
+        "zh": "未提供 runtime 來源：請給 --prometheus URL 或 --runtime-json FILE",
+        "en": "no runtime source: pass --prometheus URL or --runtime-json FILE",
+    },
+    "err_prom": {
+        "zh": "Prometheus 查詢失敗",
+        "en": "Prometheus query failed",
+    },
+    "err_runtime_json": {
+        "zh": "無法讀取 --runtime-json 檔",
+        "en": "cannot read --runtime-json file",
+    },
+    "err_rule_packs_unlisted": {
+        "zh": "rule-packs 目錄有 rule pack 宣告蓋不住、或讀不了的項目",
+        "en": "rule-packs dir holds entries the rule-pack declaration "
+              "does not cover, or that cannot be read",
+    },
+    "err_parse": {
+        "zh": "輸入格式錯誤",
+        "en": "malformed input",
+    },
+    "cli_desc": {
+        "zh": "唯讀 Git rule-packs ↔ Prometheus runtime 對帳 (#747)",
+        "en": "Read-only Git rule-packs ↔ Prometheus runtime reconciliation (#747)",
+    },
+    "cli_src_group": {
+        "zh": "runtime 來源（擇一必填）",
+        "en": "runtime source (one required)",
+    },
+    "h_rule_packs_dir": {
+        "zh": "rule pack YAML 檔目錄（預設 rule-packs）",
+        "en": "Directory with rule pack YAML files (default: rule-packs)",
+    },
+    "h_prometheus": {
+        "zh": "Prometheus API URL，例如 http://localhost:9090",
+        "en": "Prometheus API URL, e.g. http://localhost:9090",
+    },
+    "h_runtime_json": {
+        "zh": "已存的 /api/v1/rules JSON 回應路徑（離線 / fixture）",
+        "en": "Path to a saved /api/v1/rules JSON response (offline / fixtures)",
+    },
+    "h_strict_orphan": {
+        "zh": "將 ORPHAN（孤兒殘留規則）也視為 --ci 閘門失敗",
+        "en": "Treat ORPHAN (stale loaded rule) as a --ci gate failure too",
+    },
+    "h_json": {
+        "zh": "以 JSON 輸出結果",
+        "en": "Output results as JSON",
+    },
+    "h_ci": {
+        "zh": "偵測到漂移即 exit 1（MISSING/UNHEALTHY；加 --strict-orphan 含 ORPHAN）",
+        "en": "Exit 1 if drift is found (MISSING/UNHEALTHY; ORPHAN with --strict-orphan)",
     },
 }
 
 
 def i18n(key: str, lang: str = "en") -> str:
-    return STRINGS.get(lang, STRINGS["en"]).get(key, key)
+    return lookup(STRINGS, key, lang)
 
 
 class Finding:

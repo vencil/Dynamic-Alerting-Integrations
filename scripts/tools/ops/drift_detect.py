@@ -35,6 +35,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_python import detect_cli_lang, i18n_text  # noqa: E402
+from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -514,7 +515,7 @@ def format_markdown_report(summary: dict) -> str:
 def build_parser() -> argparse.ArgumentParser:
     """Build argparse parser with bilingual help."""
     lang = detect_cli_lang()
-    h = {k: v[lang] for k, v in _HELP.items()}
+    h = in_lang(_HELP, lang)
 
     parser = ToolArgumentParser(
         description=h["description"],

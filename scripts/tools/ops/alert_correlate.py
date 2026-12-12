@@ -34,6 +34,7 @@ from _lib_python import (  # noqa: E402
 # #3133: alerts are read by the lib; a Prometheus that does not answer raises
 # QueryError (rc 2) — never "no alerts".
 from _lib_prometheus import QueryError, alertmanager_alerts, prometheus_alerts  # noqa: E402
+from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import CallerError  # noqa: E402
@@ -47,21 +48,29 @@ DEFAULT_WINDOW_SECS = 300  # 5 minutes
 MIN_CORRELATION_SCORE = 0.3
 
 _HELP = {
-    "zh": {
-        "desc": "告警關聯分析：時間窗口聚合 + 跨 tenant 關聯評分 + root cause 推斷",
-        "window": "時間窗口大小 (預設 5m)",
-        "min_score": "最低關聯分數閾值 (預設 0.3)",
-        "input": "從 JSON 檔案讀取 alerts (替代 Prometheus/Alertmanager API)",
-        "lookback": "回顧期間：只分析這段時間內開始的告警 (預設 24h；只套用於即時查詢，--input 不套用)",
-        "alertmanager": "Alertmanager URL（未給時僅在 --prometheus 的 port 為 9090 時推測同主機 :9093）",
+    "desc": {
+        "zh": "告警關聯分析：時間窗口聚合 + 跨 tenant 關聯評分 + root cause 推斷",
+        "en": "Alert correlation analysis: time-window clustering + cross-tenant scoring + root cause inference",
     },
-    "en": {
-        "desc": "Alert correlation analysis: time-window clustering + cross-tenant scoring + root cause inference",
-        "window": "Time window size (default 5m)",
-        "min_score": "Minimum correlation score threshold (default 0.3)",
-        "input": "Read alerts from JSON file (instead of Prometheus/Alertmanager API)",
-        "lookback": "Only analyze alerts that started within this period (default 24h; live queries only, not --input)",
-        "alertmanager": "Alertmanager URL (when omitted, guessed as port 9093 on the same host only if --prometheus uses port 9090)",
+    "window": {
+        "zh": "時間窗口大小 (預設 5m)",
+        "en": "Time window size (default 5m)",
+    },
+    "min_score": {
+        "zh": "最低關聯分數閾值 (預設 0.3)",
+        "en": "Minimum correlation score threshold (default 0.3)",
+    },
+    "input": {
+        "zh": "從 JSON 檔案讀取 alerts (替代 Prometheus/Alertmanager API)",
+        "en": "Read alerts from JSON file (instead of Prometheus/Alertmanager API)",
+    },
+    "lookback": {
+        "zh": "回顧期間：只分析這段時間內開始的告警 (預設 24h；只套用於即時查詢，--input 不套用)",
+        "en": "Only analyze alerts that started within this period (default 24h; live queries only, not --input)",
+    },
+    "alertmanager": {
+        "zh": "Alertmanager URL（未給時僅在 --prometheus 的 port 為 9090 時推測同主機 :9093）",
+        "en": "Alertmanager URL (when omitted, guessed as port 9093 on the same host only if --prometheus uses port 9090)",
     },
 }
 
@@ -541,7 +550,7 @@ def format_markdown_report(report: dict) -> str:
 def build_parser() -> argparse.ArgumentParser:
     """Build CLI argument parser."""
     lang = detect_cli_lang()
-    h = _HELP.get(lang, _HELP["en"])
+    h = in_lang(_HELP, lang)
 
     parser = ToolArgumentParser(
         description=h["desc"],

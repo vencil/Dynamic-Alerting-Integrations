@@ -127,6 +127,7 @@ _THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
@@ -192,7 +193,7 @@ _HELP = {
 
 def _h(key):
     """Get help text in detected language."""
-    return _HELP[key].get(_LANG, _HELP[key]['en'])
+    return lookup(_HELP, key, _LANG)
 import subprocess
 import sys
 

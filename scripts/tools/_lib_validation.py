@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Any, Iterator, NamedTuple, Optional, Union
 
 from _lib_compat import find_project_root
-from _lib_i18n import detect_cli_lang, i18n_text  # noqa: F401  (moved; callers move to _lib_i18n)
 from _lib_constants import (
     _ALLOWED_SCHEMES,
     _DISABLED_VALUES,

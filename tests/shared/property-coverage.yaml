@@ -298,6 +298,9 @@ modules:
     covered:
       - detect_cli_lang
       - i18n_text
+    excluded:
+      lookup: "one dict lookup with an en fallback; pinned by example in tests/shared/test_lib_i18n.py::test_lookup_and_in_lang, and every registered table is checked whole by the same file"
+      in_lang: "a dict comprehension over lookup; pinned by tests/shared/test_lib_i18n.py::test_lookup_and_in_lang"
   scripts/tools/_lib_godispatch.py:
     # Note: members of this module are class methods on
     # GoBinaryDispatcher, so the manifest uses dotted Class.method

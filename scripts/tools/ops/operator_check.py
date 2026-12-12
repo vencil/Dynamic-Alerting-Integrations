@@ -61,6 +61,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
@@ -92,157 +93,215 @@ _PART_OF = "app.kubernetes.io/part-of=dynamic-alerting"
 
 # i18n strings
 STRINGS = {
-    "en": {
-        "title": "Dynamic Alerting — Operator Check Report",
-        "check_operator": "Operator Detection",
-        "check_rules": "PrometheusRule",
-        "check_monitor": "ServiceMonitor",
-        "check_alertconfig": "AlertmanagerConfig",
-        "check_targets": "Target Health",
-        "pass": "PASS", "warn": "WARN", "fail": "FAIL", "skip": "SKIP", "result": "Result",
-        "operator_found": "Prometheus Operator detected",
-        "rules_loaded": "rules loaded",
-        "rules_not_compared": ("the default {dir} is not there: the count is not compared "
-                               "(give --rule-packs-dir)"),
-        "monitor_found": "ServiceMonitor found",
-        "monitor_missing": "ServiceMonitor not found",
-        "alertconfig_none": "no leftover AlertmanagerConfigs (routing lives in the configSecret rendered by generate-routes)",
-        "alertconfig_leftover": (
-            "leftover AlertmanagerConfigs from an older operator-generate: the Prometheus "
-            "Operator routes them ahead of the platform routes with continue: true — delete "
-            "them (kubectl delete alertmanagerconfig -n {ns} -l {sel}); routing lives in "
-            "the configSecret rendered by generate-routes"
-        ),
-        "targets_healthy": "targets healthy",
-        "targets_unhealthy": "targets unhealthy",
-        "targets_skip": "no Prometheus URL",
-        "error_api": "API call failed",
-        "check_mounts": "Secret mounts",
-        "mounts_skip": (
-            "not judged: no --secret-mounts. Write the list with `da-tools generate-routes "
-            "--config-dir <tenant-config-dir> --output-alertmanager --base-config <alertmanager.yml> "
-            "-o <out.yml> --secret-mounts-out secret-mounts.json` and pass "
-            "--secret-mounts secret-mounts.json"
-        ),
-        "mounts_none_needed": "the config reads no Secret under the mount root",
-        "mounts_ok": "{name}: spec.secrets mounts all {n} Secret(s) the config reads",
-        "mounts_missing": (
-            "{name}: spec.secrets lacks {names} — notifications through the receivers "
-            "reading them fail when sent (the *_file cannot be opened) and are lost; "
-            "add them to spec.secrets"
-        ),
-        "mounts_extra": (
-            "{name}: spec.secrets lists {names}, which the config does not read — if such "
-            "a Secret does not exist the Pod cannot start; remove it unless it is meant"
-        ),
-        "mounts_root": (
-            "the list was written with --secret-mount-root {root}, but the Prometheus "
-            "Operator mounts spec.secrets under {expected}: Alertmanager will not find "
-            "the files — regenerate without --secret-mount-root"
-        ),
-        "mounts_no_cr": (
-            "no Alertmanager CR in namespace {ns}: nothing mounts the {n} Secret(s) "
-            "the config reads"
-        ),
-        "mounts_cr_missing": "Alertmanager CR {ns}/{name} not found",
-        "mounts_pick_one": (
-            "every Alertmanager CR in {ns} is compared; if only one serves this "
-            "configSecret, pass --alertmanager <name> to compare that one"
-        ),
-        "mounts_other": "{n} *_file path(s) outside {root} not judged (other_files)",
-        "mounts_unusable": "--secret-mounts {path}: not a generate-routes --secret-mounts-out list ({why})",
-        "h_desc": "Verify Prometheus Operator CRD deployment status",
-        "h_namespace": "Kubernetes namespace (default: monitoring)",
-        "h_rule_packs_dir": ("Directory with rule pack YAML files (default: rule-packs; not "
-                             "there: the PrometheusRule count is not compared)"),
-        "h_prometheus": "Prometheus API URL for target health check (optional)",
-        "h_mount_list": (
-            "The list `generate-routes --secret-mounts-out` wrote for the "
-            "configSecret: compared with the Alertmanager CR's spec.secrets "
-            "(#1560). Without it that check is SKIP (not judged)"
-        ),
-        "h_alertmanager": (
-            "With --secret-mounts: judge this Alertmanager CR only "
-            "(default: every one in --namespace)"
-        ),
-        "h_kubeconfig": "Path to kubeconfig file (optional)",
-        "h_json": "Output results as JSON",
-        "h_ci": "Exit non-zero if any check fails",
+    "title": {
+        "zh": "Dynamic Alerting — Operator 檢查報告",
+        "en": "Dynamic Alerting — Operator Check Report",
     },
-    "zh": {
-        "title": "Dynamic Alerting — Operator 檢查報告",
-        "check_operator": "Operator 偵測", "check_rules": "PrometheusRule",
-        "check_monitor": "ServiceMonitor", "check_alertconfig": "AlertmanagerConfig",
-        "check_targets": "Target 健檢",
-        "pass": "通過", "warn": "警告", "fail": "失敗", "skip": "跳過", "result": "結果",
-        "operator_found": "Prometheus Operator 已偵測到",
-        "rules_loaded": "已加載規則",
-        "rules_not_compared": "預設的 {dir} 不存在：未比對數量（請給 --rule-packs-dir）",
-        "monitor_found": "ServiceMonitor 已找到",
-        "monitor_missing": "ServiceMonitor 未找到",
-        "alertconfig_none": "沒有殘留的 AlertmanagerConfig（路由由 generate-routes 產出的 configSecret 承載）",
-        "alertconfig_leftover": (
-            "個舊版 operator-generate 留下的 AlertmanagerConfig：Prometheus Operator 會把它們"
-            "排在平台路由前面並帶 continue: true——請刪除"
-            "（kubectl delete alertmanagerconfig -n {ns} -l {sel}）；路由由 generate-routes "
-            "產出的 configSecret 承載"
-        ),
-        "targets_healthy": "Target 健康",
-        "targets_unhealthy": "Target 不健康",
-        "targets_skip": "未提供 Prometheus URL",
-        "error_api": "API 調用失敗",
-        "check_mounts": "Secret 掛載",
-        "mounts_skip": (
-            "未判定：沒有 --secret-mounts。先以 `da-tools generate-routes "
-            "--config-dir <tenant-config-dir> --output-alertmanager --base-config <alertmanager.yml> "
-            "-o <out.yml> --secret-mounts-out secret-mounts.json` 產出清單，再帶 "
-            "--secret-mounts secret-mounts.json"
-        ),
-        "mounts_none_needed": "設定沒有讀 mount root 下的任何 Secret",
-        "mounts_ok": "{name}：spec.secrets 已掛上設定讀的全部 {n} 個 Secret",
-        "mounts_missing": (
-            "{name}：spec.secrets 少了 {names}——經讀取它們的 receiver 送出的通知會在送出時"
-            "失敗（*_file 開不了）而遺失；請加進 spec.secrets"
-        ),
-        "mounts_extra": (
-            "{name}：spec.secrets 列了 {names}，設定沒有讀它——那個 Secret 不存在時 Pod 起不來；"
-            "不是刻意要掛的就移除"
-        ),
-        "mounts_root": (
-            "清單是以 --secret-mount-root {root} 產出的，但 Prometheus Operator 把 "
-            "spec.secrets 掛在 {expected} 下：Alertmanager 找不到那些檔案——請不帶 "
-            "--secret-mount-root 重新產出"
-        ),
-        "mounts_no_cr": "namespace {ns} 裡沒有 Alertmanager CR：設定讀的 {n} 個 Secret 沒有任何東西掛載",
-        "mounts_cr_missing": "找不到 Alertmanager CR {ns}/{name}",
-        "mounts_pick_one": (
-            "{ns} 裡每個 Alertmanager CR 都會比對；只有其中一個使用這份 configSecret 時，"
-            "帶 --alertmanager <名稱> 只比對那一個"
-        ),
-        "mounts_other": "{n} 個 *_file 路徑在 {root} 之外，未判定（other_files）",
-        "mounts_unusable": "--secret-mounts {path}：不是 generate-routes --secret-mounts-out 產出的清單（{why}）",
-        "h_desc": "驗證 Prometheus Operator 的 CRD 部署狀態",
-        "h_namespace": "Kubernetes namespace（預設：monitoring）",
-        "h_rule_packs_dir": "Rule Pack YAML 所在目錄（預設：rule-packs；不存在時不比對 PrometheusRule 數量）",
-        "h_prometheus": "Prometheus API URL，給了才檢查 target 健康（選用）",
-        "h_mount_list": (
-            "`generate-routes --secret-mounts-out` 為 configSecret 寫出的清單："
-            "與 Alertmanager CR 的 spec.secrets 比對（#1560）。不給則該項 SKIP（未判定）"
-        ),
-        "h_alertmanager": (
-            "與 --secret-mounts 同用：只比對這個 Alertmanager CR"
-            "（預設：--namespace 裡每一個）"
-        ),
-        "h_kubeconfig": "kubeconfig 路徑（選用）",
-        "h_json": "以 JSON 輸出結果",
-        "h_ci": "任一檢查失敗時以非 0 結束",
-    }
+    "check_operator": {
+        "zh": "Operator 偵測",
+        "en": "Operator Detection",
+    },
+    "check_rules": {
+        "zh": "PrometheusRule",
+        "en": "PrometheusRule",
+    },
+    "check_monitor": {
+        "zh": "ServiceMonitor",
+        "en": "ServiceMonitor",
+    },
+    "check_alertconfig": {
+        "zh": "AlertmanagerConfig",
+        "en": "AlertmanagerConfig",
+    },
+    "check_targets": {
+        "zh": "Target 健檢",
+        "en": "Target Health",
+    },
+    "pass": {
+        "zh": "通過",
+        "en": "PASS",
+    },
+    "warn": {
+        "zh": "警告",
+        "en": "WARN",
+    },
+    "fail": {
+        "zh": "失敗",
+        "en": "FAIL",
+    },
+    "skip": {
+        "zh": "跳過",
+        "en": "SKIP",
+    },
+    "result": {
+        "zh": "結果",
+        "en": "Result",
+    },
+    "operator_found": {
+        "zh": "Prometheus Operator 已偵測到",
+        "en": "Prometheus Operator detected",
+    },
+    "rules_loaded": {
+        "zh": "已加載規則",
+        "en": "rules loaded",
+    },
+    "rules_not_compared": {
+        "zh": "預設的 {dir} 不存在：未比對數量（請給 --rule-packs-dir）",
+        "en": "the default {dir} is not there: the count is not compared "
+              "(give --rule-packs-dir)",
+    },
+    "monitor_found": {
+        "zh": "ServiceMonitor 已找到",
+        "en": "ServiceMonitor found",
+    },
+    "monitor_missing": {
+        "zh": "ServiceMonitor 未找到",
+        "en": "ServiceMonitor not found",
+    },
+    "alertconfig_none": {
+        "zh": "沒有殘留的 AlertmanagerConfig（路由由 generate-routes 產出的 configSecret 承載）",
+        "en": "no leftover AlertmanagerConfigs (routing lives in the configSecret rendered by generate-routes)",
+    },
+    "alertconfig_leftover": {
+        "zh": "個舊版 operator-generate 留下的 AlertmanagerConfig：Prometheus Operator 會把它們"
+              "排在平台路由前面並帶 continue: true——請刪除"
+              "（kubectl delete alertmanagerconfig -n {ns} -l {sel}）；路由由 generate-routes "
+              "產出的 configSecret 承載",
+        "en": "leftover AlertmanagerConfigs from an older operator-generate: the Prometheus "
+              "Operator routes them ahead of the platform routes with continue: true — delete "
+              "them (kubectl delete alertmanagerconfig -n {ns} -l {sel}); routing lives in "
+              "the configSecret rendered by generate-routes",
+    },
+    "targets_healthy": {
+        "zh": "Target 健康",
+        "en": "targets healthy",
+    },
+    "targets_unhealthy": {
+        "zh": "Target 不健康",
+        "en": "targets unhealthy",
+    },
+    "targets_skip": {
+        "zh": "未提供 Prometheus URL",
+        "en": "no Prometheus URL",
+    },
+    "error_api": {
+        "zh": "API 調用失敗",
+        "en": "API call failed",
+    },
+    "check_mounts": {
+        "zh": "Secret 掛載",
+        "en": "Secret mounts",
+    },
+    "mounts_skip": {
+        "zh": "未判定：沒有 --secret-mounts。先以 `da-tools generate-routes "
+              "--config-dir <tenant-config-dir> --output-alertmanager --base-config <alertmanager.yml> "
+              "-o <out.yml> --secret-mounts-out secret-mounts.json` 產出清單，再帶 "
+              "--secret-mounts secret-mounts.json",
+        "en": "not judged: no --secret-mounts. Write the list with `da-tools generate-routes "
+              "--config-dir <tenant-config-dir> --output-alertmanager --base-config <alertmanager.yml> "
+              "-o <out.yml> --secret-mounts-out secret-mounts.json` and pass "
+              "--secret-mounts secret-mounts.json",
+    },
+    "mounts_none_needed": {
+        "zh": "設定沒有讀 mount root 下的任何 Secret",
+        "en": "the config reads no Secret under the mount root",
+    },
+    "mounts_ok": {
+        "zh": "{name}：spec.secrets 已掛上設定讀的全部 {n} 個 Secret",
+        "en": "{name}: spec.secrets mounts all {n} Secret(s) the config reads",
+    },
+    "mounts_missing": {
+        "zh": "{name}：spec.secrets 少了 {names}——經讀取它們的 receiver 送出的通知會在送出時"
+              "失敗（*_file 開不了）而遺失；請加進 spec.secrets",
+        "en": "{name}: spec.secrets lacks {names} — notifications through the receivers "
+              "reading them fail when sent (the *_file cannot be opened) and are lost; "
+              "add them to spec.secrets",
+    },
+    "mounts_extra": {
+        "zh": "{name}：spec.secrets 列了 {names}，設定沒有讀它——那個 Secret 不存在時 Pod 起不來；"
+              "不是刻意要掛的就移除",
+        "en": "{name}: spec.secrets lists {names}, which the config does not read — if such "
+              "a Secret does not exist the Pod cannot start; remove it unless it is meant",
+    },
+    "mounts_root": {
+        "zh": "清單是以 --secret-mount-root {root} 產出的，但 Prometheus Operator 把 "
+              "spec.secrets 掛在 {expected} 下：Alertmanager 找不到那些檔案——請不帶 "
+              "--secret-mount-root 重新產出",
+        "en": "the list was written with --secret-mount-root {root}, but the Prometheus "
+              "Operator mounts spec.secrets under {expected}: Alertmanager will not find "
+              "the files — regenerate without --secret-mount-root",
+    },
+    "mounts_no_cr": {
+        "zh": "namespace {ns} 裡沒有 Alertmanager CR：設定讀的 {n} 個 Secret 沒有任何東西掛載",
+        "en": "no Alertmanager CR in namespace {ns}: nothing mounts the {n} Secret(s) "
+              "the config reads",
+    },
+    "mounts_cr_missing": {
+        "zh": "找不到 Alertmanager CR {ns}/{name}",
+        "en": "Alertmanager CR {ns}/{name} not found",
+    },
+    "mounts_pick_one": {
+        "zh": "{ns} 裡每個 Alertmanager CR 都會比對；只有其中一個使用這份 configSecret 時，"
+              "帶 --alertmanager <名稱> 只比對那一個",
+        "en": "every Alertmanager CR in {ns} is compared; if only one serves this "
+              "configSecret, pass --alertmanager <name> to compare that one",
+    },
+    "mounts_other": {
+        "zh": "{n} 個 *_file 路徑在 {root} 之外，未判定（other_files）",
+        "en": "{n} *_file path(s) outside {root} not judged (other_files)",
+    },
+    "mounts_unusable": {
+        "zh": "--secret-mounts {path}：不是 generate-routes --secret-mounts-out 產出的清單（{why}）",
+        "en": "--secret-mounts {path}: not a generate-routes --secret-mounts-out list ({why})",
+    },
+    "h_desc": {
+        "zh": "驗證 Prometheus Operator 的 CRD 部署狀態",
+        "en": "Verify Prometheus Operator CRD deployment status",
+    },
+    "h_namespace": {
+        "zh": "Kubernetes namespace（預設：monitoring）",
+        "en": "Kubernetes namespace (default: monitoring)",
+    },
+    "h_rule_packs_dir": {
+        "zh": "Rule Pack YAML 所在目錄（預設：rule-packs；不存在時不比對 PrometheusRule 數量）",
+        "en": "Directory with rule pack YAML files (default: rule-packs; not "
+              "there: the PrometheusRule count is not compared)",
+    },
+    "h_prometheus": {
+        "zh": "Prometheus API URL，給了才檢查 target 健康（選用）",
+        "en": "Prometheus API URL for target health check (optional)",
+    },
+    "h_mount_list": {
+        "zh": "`generate-routes --secret-mounts-out` 為 configSecret 寫出的清單："
+              "與 Alertmanager CR 的 spec.secrets 比對（#1560）。不給則該項 SKIP（未判定）",
+        "en": "The list `generate-routes --secret-mounts-out` wrote for the "
+              "configSecret: compared with the Alertmanager CR's spec.secrets "
+              "(#1560). Without it that check is SKIP (not judged)",
+    },
+    "h_alertmanager": {
+        "zh": "與 --secret-mounts 同用：只比對這個 Alertmanager CR"
+              "（預設：--namespace 裡每一個）",
+        "en": "With --secret-mounts: judge this Alertmanager CR only "
+              "(default: every one in --namespace)",
+    },
+    "h_kubeconfig": {
+        "zh": "kubeconfig 路徑（選用）",
+        "en": "Path to kubeconfig file (optional)",
+    },
+    "h_json": {
+        "zh": "以 JSON 輸出結果",
+        "en": "Output results as JSON",
+    },
+    "h_ci": {
+        "zh": "任一檢查失敗時以非 0 結束",
+        "en": "Exit non-zero if any check fails",
+    },
 }
 
 
 def i18n(key: str, lang: str = "en") -> str:
     """Get i18n string."""
-    return STRINGS.get(lang, STRINGS["en"]).get(key, key)
+    return lookup(STRINGS, key, lang)
 
 
 def _mount_list_problem(doc: object) -> str | None:

@@ -208,7 +208,7 @@ from _lint_helpers import (  # noqa: E402
     parse_build_sh_array_text,
     parse_command_map_text as parse_command_map_text_shared,
 )
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import (  # noqa: E402  (#2123 shared strict loader)
     StrictSafeLoader, reject_equal_constructed_keys, strict_safe_load_all,
 )

@@ -39,6 +39,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_python import detect_cli_lang, add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 # #3133: the lib's raising reader (shape checked, samples read once).
 from _lib_prometheus import QueryError, label_value, prometheus_instant  # noqa: E402
@@ -100,7 +101,7 @@ _HELP = {
 
 def _h(key: str) -> str:
     """Get help text in detected language."""
-    return _HELP[key].get(_LANG, _HELP[key]['en'])
+    return lookup(_HELP, key, _LANG)
 
 
 class CommandTimeoutError(OSError):
