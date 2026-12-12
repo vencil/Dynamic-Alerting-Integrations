@@ -34,6 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/yaml"
 
+	"github.com/vencil/threshold-exporter/internal/atomicfile"
 	"github.com/vencil/threshold-exporter/pkg/confdmount"
 	"github.com/vencil/threshold-exporter/pkg/confdname"
 	"github.com/vencil/threshold-exporter/pkg/config"
@@ -347,30 +348,10 @@ func outDirIsWalked(configDir, outDir string) bool {
 	return true
 }
 
-// writeFileAtomic writes b to p through a temporary file in p's directory
-// renamed over it, mode 0600: a reader never sees half of either file.
+// writeFileAtomic writes b to p, mode 0600, through atomicfile: a reader
+// never sees half of either file.
 func writeFileAtomic(p string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".tmp-")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	// After a successful rename there is nothing left to remove.
-	defer func() { _ = os.Remove(name) }()
-	err = tmp.Chmod(0o600)
-	if err == nil {
-		_, err = tmp.Write(b)
-	}
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(name, p)
+	return atomicfile.WriteFile(p, b, 0o600, "."+filepath.Base(p)+".tmp-")
 }
 
 // runConfdSplit is `da-guard confd-split`. Exit 0: both files written, the
