@@ -376,7 +376,8 @@ func writeFileAtomic(p string, b []byte) error {
 // runConfdSplit is `da-guard confd-split`. Exit 0: both files written, the
 // summary on stdout; 1: the tree cannot ship (named on stderr, nothing
 // written); 2: caller error or a tree that could not be read whole.
-func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
+func runConfdSplit(c *cmdCtx, args []string) int {
+	stdout, errOut := c.stdout, c.errOut
 	flags := flag.NewFlagSet(programName+" "+confdSplitCmd, flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	configDir := flags.String("config-dir", "", "conf.d directory to split (required)")
@@ -393,15 +394,9 @@ func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "\nExit codes:\n  0  written\n  1  the tree cannot ship (nothing written)\n  2  caller error, or a tree not read whole\n")
 	}
 	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitCallerErr
+		return flagParseExit(err)
 	}
-	fail := func(rc int, format string, a ...any) int {
-		fmt.Fprintf(errOut, "%s %s: "+format+"\n", append([]any{programName, confdSplitCmd}, a...)...)
-		return rc
-	}
+	fail := c.failWith
 	if flags.NArg() > 0 {
 		return fail(exitCallerErr, "unexpected argument %q", flags.Arg(0))
 	}
@@ -452,7 +447,7 @@ func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
 			paths = append(paths, p)
 		}
 		sort.Strings(paths)
-		fmt.Fprintf(errOut, "%s %s: %s was not read whole, so nothing was written:\n", programName, confdSplitCmd, *configDir)
+		c.say("%s was not read whole, so nothing was written:", *configDir)
 		for _, p := range paths {
 			fmt.Fprintf(errOut, "  %s: %s\n", p, reasons[p])
 		}

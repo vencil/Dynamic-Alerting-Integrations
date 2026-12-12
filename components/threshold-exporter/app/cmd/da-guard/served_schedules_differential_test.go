@@ -132,8 +132,8 @@ func TestServedSchedules_PerTenantMatchesWholeTree(t *testing.T) {
 			for _, mode := range []string{"--schedules", "--schedules-only"} {
 				args := []string{"--config-dir", dir, "--at", at, mode}
 				var newOut, newErr, oldOut, oldErr bytes.Buffer
-				newCode := runServedValuesFilled(args, &newOut, &newErr, addSchedules)
-				oldCode := runServedValuesFilled(args, &oldOut, &oldErr, addSchedulesWholeTree)
+				newCode := runServedValuesFilled(testCtx(servedValuesCmd, nil, &newOut, &newErr), args, addSchedules)
+				oldCode := runServedValuesFilled(testCtx(servedValuesCmd, nil, &oldOut, &oldErr), args, addSchedulesWholeTree)
 				if newCode != oldCode || !bytes.Equal(newOut.Bytes(), oldOut.Bytes()) {
 					t.Fatalf("%s at %s %s: per tenant exit %d, whole tree exit %d; documents differ\nper tenant:\n%s\nwhole tree:\n%s\nstderr:\n%s\n%s",
 						n, at, mode, newCode, oldCode, newOut.String(), oldOut.String(), newErr.String(), oldErr.String())

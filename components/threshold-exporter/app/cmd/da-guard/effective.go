@@ -18,7 +18,6 @@ package main
 // scheduler that read it is gone.)
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -26,7 +25,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"time"
 
@@ -287,23 +285,18 @@ func readOverlay(spec string) (*config.FileOverlay, error) {
 }
 
 // runEffective is the subcommand's entry point.
-func runEffective(args []string, stdout, errOut io.Writer) int {
-	flags, err := parseEffectiveFlags(args, errOut)
-	if errors.Is(err, flag.ErrHelp) {
-		return exitOK
-	}
+func runEffective(c *cmdCtx, args []string) int {
+	flags, err := parseEffectiveFlags(args, c.errOut)
 	if err != nil {
-		return exitCallerErr
+		return flagParseExit(err)
 	}
 	configDir := flags.configDir
 	if configDir == "" {
-		fmt.Fprintf(errOut, "%s %s: --config-dir is required\n", programName, effectiveCmd)
-		return exitCallerErr
+		return c.fail("--config-dir is required")
 	}
 	overlay, err := readOverlay(flags.overlay)
 	if err != nil {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, effectiveCmd, err)
-		return exitCallerErr
+		return c.fail("%v", err)
 	}
 
 	doc := effectiveDoc{Schema: effectiveSchema, ParseFailed: []string{}, Unreadable: []skippedFile{},
@@ -312,7 +305,7 @@ func runEffective(args []string, stdout, errOut io.Writer) int {
 	// The load logs on errOut, as served-values' LoadDirAt does (#2115): a
 	// file in parse_failed is named with the exporter's reason, not only
 	// listed (`cannot unmarshal !!str ...`).
-	if refuseNonUTF8Tree(configDir, programName+" "+effectiveCmd, errOut) {
+	if c.refusesTree(configDir) {
 		return exitCallerErr // utf8_names.go (#3206)
 	}
 	requested := flags.tenants.requested()
@@ -325,10 +318,10 @@ func runEffective(args []string, stdout, errOut io.Writer) int {
 	}
 	// The run's one instant (#3368): not_served reads `expires:` at it.
 	now := time.Now().UTC()
-	tree, err := config.EffectiveTreeWith(configDir, log.New(errOut, "", 0), opts, now)
+	tree, err := config.EffectiveTreeWith(configDir, log.New(c.errOut, "", 0), opts, now)
 	if tree != nil && tree.RootListErr != nil {
 		// The reason; the root itself is named in unreadable (exit 3, #2627).
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, effectiveCmd, tree.RootListErr)
+		c.say("%v", tree.RootListErr)
 	}
 	if tree != nil {
 		// Set on success and on a DecodeError stop alike (#2588): a run
@@ -340,7 +333,7 @@ func runEffective(args []string, stdout, errOut io.Writer) int {
 		doc.BuiltinDefaults = builtinDefaultsOf(tree, now)
 	}
 	if err != nil {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, effectiveCmd, err)
+		c.say("%v", err)
 		// A file the resolve's decode rejects (a chain `_defaults.yaml`, or a
 		// tenant file the walker kept but the merge rejects) is the author's
 		// to fix: exit 3 naming it, as the guard does (#2123). No tenant was
@@ -401,27 +394,5 @@ func runEffective(args []string, stdout, errOut io.Writer) int {
 		_, ok := doc.Tenants[t]
 		return ok
 	})
-	if err := checkOutputUTF8("", reflect.ValueOf(doc)); err != nil {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, effectiveCmd, err)
-		return exitCallerErr
-	}
-	b, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		fmt.Fprintf(errOut, "%s %s: encode JSON: %v\n", programName, effectiveCmd, err)
-		return exitCallerErr
-	}
-	if _, err := stdout.Write(append(b, '\n')); err != nil {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, effectiveCmd, err)
-		return exitCallerErr
-	}
-	if len(doc.ParseFailed) > 0 {
-		reportParseFailed(errOut, programName+" "+effectiveCmd, doc.ParseFailed)
-	}
-	if len(doc.Unreadable) > 0 {
-		reportUnreadable(errOut, programName+" "+effectiveCmd, doc.Unreadable)
-	}
-	if len(doc.ParseFailed) > 0 || len(doc.Unreadable) > 0 {
-		return exitParseFailed
-	}
-	return exitOK
+	return c.emitJSONDoc(doc, doc.ParseFailed, doc.Unreadable)
 }

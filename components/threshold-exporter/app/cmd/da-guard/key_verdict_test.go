@@ -448,7 +448,7 @@ func TestWrite_ANewUnreadKeyWorsensTheTree(t *testing.T) {
 		in := `{"files":[{"path":"a.yaml","ops":[{"op":"unset","path":["tenants","tx","mysql_connection_usage_percent_critical"]},
 			` + typo + `]}]}`
 		var out, errOut bytes.Buffer
-		code := runWrite(writeCmd, []string{"--config-dir", root, "--dry-run", "--json", "--input", "-"},
+		code := runWriteIO(writeCmd, []string{"--config-dir", root, "--dry-run", "--json", "--input", "-"},
 			strings.NewReader(in), &out, &errOut)
 		if unjudgedNote(errOut.String()) || code != exitFindings ||
 			!strings.Contains(errOut.String(), `tenant tx: key "mysql_conections" would be unread (no_row)`) {
@@ -464,7 +464,7 @@ func TestWrite_ANewUnreadKeyWorsensTheTree(t *testing.T) {
 		in := `{"files":[{"path":"a.yaml","ops":[{"op":"set","path":["tenants","tx","mysql_connection_usage_percent_critical"],"value":{"str":"95"}},
 			` + typo + `]}]}`
 		var out, errOut bytes.Buffer
-		code := runWrite(writeCmd, []string{"--config-dir", root, "--dry-run", "--json", "--input", "-"},
+		code := runWriteIO(writeCmd, []string{"--config-dir", root, "--dry-run", "--json", "--input", "-"},
 			strings.NewReader(in), &out, &errOut)
 		if unjudgedNote(errOut.String()) || code != exitFindings ||
 			!strings.Contains(errOut.String(), `tenant tx: key "mysql_conections" would be unread (no_row)`) ||

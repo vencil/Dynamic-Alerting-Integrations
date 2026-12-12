@@ -33,7 +33,6 @@ package main
 // aside) — key_verdict_whole_day_test.go. No field reads one instant.
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -41,7 +40,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -623,7 +621,8 @@ func treeFacts(dir string) (keyVerdictOpts, error) {
 
 // runKeyVerdict is `da-guard key-verdict --config-dir <dir> [--at <RFC3339>]
 // [--tenant <id> ...]`.
-func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
+func runKeyVerdict(c *cmdCtx, args []string) int {
+	errOut := c.errOut
 	fs := flag.NewFlagSet(programName+" "+keyVerdictCmd, flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	configDir := fs.String("config-dir", "", "Path to the conf.d/ root. Required.")
@@ -654,40 +653,23 @@ func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
 			"  3  config files the exporter cannot decode or cannot read (as served-values names them); the\n"+
 			"     JSON is still written, judged without them\n")
 	}
-	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
-		return exitOK
-	} else if err != nil {
-		return exitCallerErr
+	if err := fs.Parse(args); err != nil {
+		return flagParseExit(err)
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(errOut, "%s %s: unexpected argument %q\n", programName, keyVerdictCmd, fs.Arg(0))
-		return exitCallerErr
+		return c.fail("unexpected argument %q", fs.Arg(0))
 	}
 	if *configDir == "" {
-		fmt.Fprintf(errOut, "%s %s: --config-dir is required\n", programName, keyVerdictCmd)
+		return c.fail("--config-dir is required")
+	}
+	at, ok := c.parseAt(*atFlag, time.Now().UTC())
+	if !ok {
 		return exitCallerErr
 	}
-	at := time.Now().UTC()
-	if *atFlag != "" {
-		var err error
-		if at, err = time.Parse(time.RFC3339, *atFlag); err != nil {
-			fmt.Fprintf(errOut, "%s %s: --at must be RFC3339: %v\n", programName, keyVerdictCmd, err)
-			return exitCallerErr
-		}
-		// The zero instant is no point in time pkg/config will load at
-		// (#4458: it panics on it, a caller's mistake) — refuse it here.
-		if at.IsZero() {
-			fmt.Fprintf(errOut, "%s %s: --at must not be the zero instant\n", programName, keyVerdictCmd)
-			return exitCallerErr
-		}
-	}
-	if refuseNonUTF8Tree(*configDir, programName+" "+keyVerdictCmd, errOut) {
+	if c.refusesTree(*configDir) {
 		return exitCallerErr
 	}
-	fail := func(err error) int {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, keyVerdictCmd, err)
-		return exitCallerErr
-	}
+	fail := func(err error) int { return c.fail("%v", err) }
 	opts, err := treeFacts(*configDir)
 	if betweenWalks != nil {
 		betweenWalks(*configDir)
@@ -713,24 +695,5 @@ func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
 	if out.Unreadable == nil {
 		out.Unreadable = []skippedFile{}
 	}
-	if err := checkOutputUTF8("", reflect.ValueOf(out)); err != nil {
-		return fail(err)
-	}
-	b, err := json.MarshalIndent(out, "", "  ")
-	if err != nil {
-		return fail(err)
-	}
-	if _, err := stdout.Write(append(b, '\n')); err != nil {
-		return fail(err)
-	}
-	if len(res.parseFailed) > 0 {
-		reportParseFailed(errOut, programName+" "+keyVerdictCmd, res.parseFailed)
-	}
-	if len(res.unreadable) > 0 {
-		reportUnreadable(errOut, programName+" "+keyVerdictCmd, res.unreadable)
-	}
-	if len(res.parseFailed) > 0 || len(res.unreadable) > 0 {
-		return exitParseFailed
-	}
-	return exitOK
+	return c.emitJSONDoc(out, res.parseFailed, res.unreadable)
 }

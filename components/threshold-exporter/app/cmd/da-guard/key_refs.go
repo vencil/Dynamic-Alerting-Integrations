@@ -12,13 +12,11 @@ package main
 // config.PlatformKeyFor — the classifier ValidateTenantKeys itself runs.
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
-	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -103,37 +101,31 @@ func parseKeyRefsFlags(args []string, errOut io.Writer) (string, []string, error
 }
 
 // runKeyRefs is the subcommand's entry point.
-func runKeyRefs(args []string, stdout, errOut io.Writer) int {
-	configDir, metrics, err := parseKeyRefsFlags(args, errOut)
-	if errors.Is(err, flag.ErrHelp) {
-		return exitOK
-	}
+func runKeyRefs(c *cmdCtx, args []string) int {
+	configDir, metrics, err := parseKeyRefsFlags(args, c.errOut)
 	if err != nil {
-		return exitCallerErr
+		return flagParseExit(err)
 	}
 	if configDir == "" {
-		fmt.Fprintf(errOut, "%s %s: --config-dir is required\n", programName, keyRefsCmd)
-		return exitCallerErr
+		return c.fail("--config-dir is required")
 	}
 	if len(metrics) == 0 {
-		fmt.Fprintf(errOut, "%s %s: at least one --metric is required\n", programName, keyRefsCmd)
-		return exitCallerErr
+		return c.fail("at least one --metric is required")
 	}
 
-	if refuseNonUTF8Tree(configDir, programName+" "+keyRefsCmd, errOut) {
+	if c.refusesTree(configDir) {
 		return exitCallerErr // utf8_names.go (#3206)
 	}
 	// The run's one instant (#4458): the load decides `expires:` at it.
-	rep, err := config.KeyRefs(configDir, metrics, log.New(errOut, "", 0), time.Now().UTC())
+	rep, err := config.KeyRefs(configDir, metrics, log.New(c.errOut, "", 0), time.Now().UTC())
 	// As served-values (#2627): a tree whose every config file is unreadable
 	// is exit 3 with the files named, not the "no .yaml files" refusal.
 	allUnreadable := errors.Is(err, config.ErrNoYAMLFiles) && len(rep.Load.Unreadable) > 0
 	if err != nil && !allUnreadable {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, keyRefsCmd, err)
-		return exitCallerErr
+		return c.fail("%v", err)
 	}
 	if rep.Load.RootListErr != nil {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, keyRefsCmd, rep.Load.RootListErr)
+		c.say("%v", rep.Load.RootListErr)
 	}
 	doc := keyRefsDoc{Schema: keyRefsSchema, ConfigHash: configHashField(rep.Load.TreeIdentity), ParseFailed: rep.Load.ParseFailed,
 		Unreadable: unreadableEntries(rep.Load.Unreadable), Unscanned: []skippedFile{}, Refs: rep.Refs}
@@ -145,30 +137,11 @@ func runKeyRefs(args []string, stdout, errOut io.Writer) int {
 	}
 	sort.Slice(doc.Unscanned, func(i, j int) bool { return doc.Unscanned[i].File < doc.Unscanned[j].File })
 
-	if err := checkOutputUTF8("", reflect.ValueOf(doc)); err != nil {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, keyRefsCmd, err)
-		return exitCallerErr
-	}
-	b, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		fmt.Fprintf(errOut, "%s %s: encode JSON: %v\n", programName, keyRefsCmd, err)
-		return exitCallerErr
-	}
-	if _, err := stdout.Write(append(b, '\n')); err != nil {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, keyRefsCmd, err)
+	if !c.writeJSONDoc(doc, true) {
 		return exitCallerErr
 	}
 	for _, u := range doc.Unscanned {
-		fmt.Fprintf(errOut, "%s %s: WARN: keys of %s not listed: %s\n", programName, keyRefsCmd, u.File, u.Reason)
+		c.say("WARN: keys of %s not listed: %s", u.File, u.Reason)
 	}
-	if len(doc.ParseFailed) > 0 {
-		reportParseFailed(errOut, programName+" "+keyRefsCmd, doc.ParseFailed)
-	}
-	if len(doc.Unreadable) > 0 {
-		reportUnreadable(errOut, programName+" "+keyRefsCmd, doc.Unreadable)
-	}
-	if len(doc.ParseFailed) > 0 || len(doc.Unreadable) > 0 {
-		return exitParseFailed
-	}
-	return exitOK
+	return c.loadExit(doc.ParseFailed, doc.Unreadable)
 }

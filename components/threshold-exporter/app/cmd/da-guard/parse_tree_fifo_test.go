@@ -26,7 +26,7 @@ func TestParseTree_FIFOIsNotRead(t *testing.T) {
 	var out, errOut bytes.Buffer
 	go func() {
 		defer close(done)
-		code = runParseTree([]string{"--config-dir", root}, strings.NewReader(""), &out, &errOut)
+		code = runParseTreeIO([]string{"--config-dir", root}, strings.NewReader(""), &out, &errOut)
 	}()
 	select {
 	case <-done:
