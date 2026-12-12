@@ -131,17 +131,17 @@ func TestANestedDefaultsCapIsIgnoredLoudly(t *testing.T) {
 // a tenant-only edit reloads through the watch path.
 //
 // ⚠️ SINCE #1577 THIS PINS THE WATCH PATH, NOT THE GUARD IT WAS WRITTEN FOR.
-// It used to drive the removed `IncrementalLoad()` into patchTenants, which
+// It used to drive the removed `IncrementalLoad()` into config.PatchTenants, which
 // copies platform-scoped fields from the previous config one by one — a field
 // it forgets is correct after Load and gone after the first tenant edit.
 // `max_metrics_per_tenant` is honoured only from a ROOT `_defaults` carrier,
 // and any carrier makes the reload hierarchical (sticky), so the watch path
-// never reaches patchTenants with a cap to carry: the reload here is a full
-// flat rebuild. MEASURED: setting patchTenants' `MaxMetricsPerTenant` to 0
+// never reaches config.PatchTenants with a cap to carry: the reload here is a full
+// flat rebuild. MEASURED: setting config.PatchTenants' `MaxMetricsPerTenant` to 0
 // leaves this test green. #2593 settled that copy: incrementalLoadFrom now
 // refuses any scan holding a carrier, so on the incremental path the cap is
 // always 0 and the copy carries nothing. It stays because it is free and keeps
-// patchTenants a pure "prev with tenants patched".
+// config.PatchTenants a pure "prev with tenants patched".
 func TestTheCapSurvivesATenantOnlyReload(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)

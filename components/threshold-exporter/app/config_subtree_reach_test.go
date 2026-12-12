@@ -370,7 +370,7 @@ func TestTheUnderscoreConventionJudgesTheFileName(t *testing.T) {
 	// never be routed through the tenant-only patch.
 	if isTenantOnlyChange([]string{"nested/_defaults.yaml"}, nil, nil) {
 		t.Errorf("a nested _defaults.yaml edit was classified as a tenant-only change; " +
-			"patchTenants would apply a platform edit as if it were a tenant's")
+			"config.PatchTenants would apply a platform edit as if it were a tenant's")
 	}
 }
 

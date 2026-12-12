@@ -189,7 +189,7 @@ func pairMutationAgrees(t *testing.T, build func(t *testing.T, dir string), flat
 // ⛔ BOTH MERGE BRANCHES. The full-rebuild branch (forced here by touching
 // `_profiles.yaml` in the same reload) and the tenant-only branch both drop
 // the broken file's tenants, as a restart does. Until #1980 the tenant-only
-// branch kept them (patchTenants' "keep the last good values") and this
+// branch kept them (config.PatchTenants' "keep the last good values") and this
 // table's second leg asserted served=true on both planes; the owner removed
 // that fail-safe, so both legs now assert the tenant is gone from both.
 //
@@ -359,7 +359,7 @@ func TestATenantDeclaredInTwoFilesSurvivesAnEditToEitherOne(t *testing.T) {
 			// regressions produce, and a skipped subtest prints nothing but
 			// `ok` in CI. Worse: disabling the tenant-only fast path outright
 			// made the test PASS, i.e. report green without executing
-			// patchTenants at all. If the precondition ever stops holding
+			// config.PatchTenants at all. If the precondition ever stops holding
 			// because the fast path learned to reject duplicates, this fails
 			// loudly and someone deletes the test on purpose.
 			if _, ok := m.GetConfig().Tenants["dup"]; !ok {
@@ -468,40 +468,6 @@ func incrementalLoadAcceptingDuplicate(t *testing.T, m *ConfigManager, wantConfl
 	}
 	scan.Conflict = nil
 	return m.incrementalLoadFrom(scan)
-}
-
-// TestReclaimTenantFromMirrorsTheFullMergePrecedence pins the ordering rule
-// that no end-to-end fixture can reach.
-//
-// `reclaimTenantFrom` must resolve a tenant the way `mergePartialConfigs`
-// does — sorted filename, last writer wins — so the fast path lands where a
-// restart would. But a tree in which TWO files still declare the tenant after
-// the edit has no "where a restart would land": a full load rejects it outright
-// with DuplicateTenantError. Measured while trying to build that fixture. So
-// the precedence is pinned here, directly, instead of being asserted through a
-// tree that cannot exist. Without this, swapping last-writer for first-writer
-// leaves the whole package green.
-func TestReclaimTenantFromMirrorsTheFullMergePrecedence(t *testing.T) {
-	t.Parallel()
-	sv := func(v string) map[string]ScheduledValue {
-		return map[string]ScheduledValue{"mysql_connections": {Default: v}}
-	}
-	configs := map[string]ThresholdConfig{
-		"b.yaml":    {Tenants: map[string]map[string]ScheduledValue{"dup": sv("22")}},
-		"a.yaml":    {Tenants: map[string]map[string]ScheduledValue{"dup": sv("11")}},
-		"c.yaml":    {Tenants: map[string]map[string]ScheduledValue{"dup": sv("33")}},
-		"only.yaml": {Tenants: map[string]map[string]ScheduledValue{"solo": sv("7")}},
-	}
-	if got, ok := reclaimTenantFrom(configs, indexTenantDeclarations(configs), "dup"); !ok || got["mysql_connections"].Default != "33" {
-		t.Fatalf("dup resolved to %v (ok=%v), want c.yaml's 33 — sorted filename, LAST writer wins, "+
-			"which is what mergePartialConfigs does", got, ok)
-	}
-	if got, ok := reclaimTenantFrom(configs, indexTenantDeclarations(configs), "solo"); !ok || got["mysql_connections"].Default != "7" {
-		t.Fatalf("solo resolved to %v (ok=%v), want 7", got, ok)
-	}
-	if _, ok := reclaimTenantFrom(configs, indexTenantDeclarations(configs), "nobody"); ok {
-		t.Fatal("a tenant no file declares must not be reported as surviving")
-	}
 }
 
 // publishedStateFingerprint renders everything a loader publishes that a

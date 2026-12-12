@@ -2,7 +2,7 @@ package main
 
 // config_reserved_null_test.go — #3341: a tenant's null on a reserved key
 // deletes the inherited value (the platform default is served) on the
-// exporter's reload paths too. The incremental reload (patchTenants) keeps
+// exporter's reload paths too. The incremental reload (config.PatchTenants) keeps
 // the published maps of the tenants it does not re-read and runs
 // ApplyProfiles over them again; the null must still keep the profile's
 // value out — which is why it is a marker in the map, not a key deleted
