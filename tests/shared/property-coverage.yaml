@@ -249,6 +249,7 @@ modules:
   scripts/tools/_lib_prometheus.py:
     covered:
       - _validate_url_scheme
+      - label_value
     excluded:
       _answered_error: "One line: peer_text of a Prometheus answer's `error` (#4626); against a peer answering 3000 characters in every recipe, tests/shared/test_transport_errors_guard.py"
       transport_error_text: "Formats one exception's text (#3519); each branch (non-HTTP reply cut to one line, connection error kept, with_type) pinned by example, and against a real non-HTTP peer, in tests/shared/test_transport_errors_guard.py"
