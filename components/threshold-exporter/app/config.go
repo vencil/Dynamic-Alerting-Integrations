@@ -247,7 +247,9 @@ type ConfigManager struct {
 	// window<=0 branch of triggerDebouncedReload, and the single-file
 	// tick's reload, #4263) — and, in decode mode (#4266), around the watch
 	// tick's decode of the ConfigMap mount and its walk (detectChange), the
-	// one write to the tree a reload reads. sync.Mutex is not
+	// one write to the tree a reload reads; retryFailedMergedHashes only
+	// TryLocks it. TestReloadMuTakenOnlyAtOutermostEntries holds the
+	// acquiring functions to that list. sync.Mutex is not
 	// reentrant, and the reload internals call each other (diffAndReload →
 	// Load, incrementalLoadFrom → fullDirLoadFrom, …), so taking it lower
 	// down would self-deadlock. Lock order: reloadMu is the OUTERMOST lock —
