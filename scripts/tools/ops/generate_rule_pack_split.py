@@ -44,6 +44,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 # Standard library only, so the PyYAML-less fallback below keeps it (#3415).
@@ -749,14 +750,10 @@ def main():
             "Dry-run mode (don't write files)"
         ),
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help=t(
+    add_json_arg(parser, t(
             "JSON 格式輸出報告",
             "Output report as JSON"
-        ),
-    )
+        ))
 
     args = parser.parse_args()
 

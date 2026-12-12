@@ -534,7 +534,7 @@ def test_init_s_out_dir_constant_is_the_one_da_guard_prints(tmp_path, da_guard_e
     file init generated, relative to the file's directory — under an offset
     too. A changed constant on either side is red here."""
     sys.path.insert(0, str(INIT.parent))
-    import init_project as ip
+    import _init_layout
     offset_root = tmp_path / "offset"
     offset_root.mkdir()
     subprocess.run(["git", "init", "-q", str(offset_root)], check=True, timeout=TIMEOUT_S)
@@ -548,7 +548,7 @@ def test_init_s_out_dir_constant_is_the_one_da_guard_prints(tmp_path, da_guard_e
             capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
         assert printed.returncode == 0, printed.stderr
         rel = Path(printed.stdout.strip()).relative_to(cfg.parent).as_posix()
-        assert rel == ip._RENDERED_REL, (rel, ip._RENDERED_REL)
+        assert rel == _init_layout._RENDERED_REL, (rel, _init_layout._RENDERED_REL)
         assert (cfg.parent / rel / "configmaps.yaml").is_file()  # init wrote it there
 
 

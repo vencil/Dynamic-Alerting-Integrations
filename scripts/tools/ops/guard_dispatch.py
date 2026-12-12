@@ -83,8 +83,8 @@ import sys
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
-from _lib_godispatch import GoBinaryDispatcher  # noqa: E402
-from _lib_consumer_read import DA_GUARD_ENV  # noqa: E402  (the env-name register, #3424)
+import dataclasses  # noqa: E402
+from _lib_godispatch import DA_GUARD  # noqa: E402  (da-guard's resolution, the libraries' too)
 
 _USAGE_EN = (
     "Usage: da-tools guard <subcommand> [flags]\n"
@@ -203,11 +203,8 @@ _USAGE_ZH = (
 # forwarding (pass_subcommand=False). `served-values`, `effective` (#2564)
 # and `confd-split` (ADR-042) are real da-guard subcommands and are
 # forwarded.
-_DISPATCHER = GoBinaryDispatcher(
-    binary_name="da-guard",
-    cli_alias="guard",
-    binary_flag="--da-guard-binary",
-    env_var=DA_GUARD_ENV,
+_DISPATCHER = dataclasses.replace(
+    DA_GUARD,
     subcommands={"defaults-impact", "served-values", "effective", "confd-split"},
     pass_subcommand=False,
     usage_en=_USAGE_EN,
@@ -215,8 +212,8 @@ _DISPATCHER = GoBinaryDispatcher(
     forwarded_subcommands=frozenset({"served-values", "effective", "confd-split"}),
 )
 
-# The same resolution, for _lib_tenant_values (which calls da-guard as a
-# library rather than as a da-tools subcommand).
+# The same resolution, for an ops tool that runs da-guard itself
+# (generator_service). A library resolves it through _lib_godispatch.DA_GUARD.
 DISPATCHER = _DISPATCHER
 
 

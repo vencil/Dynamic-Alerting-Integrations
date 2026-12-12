@@ -70,6 +70,7 @@ on:
       - "scripts/tools/_lib_prometheus.py"              # recipe-preview COPY source (#3229)
       - "scripts/tools/_lib_engine.py"                  # recipe-preview COPY source (#3611)
       - "scripts/ops/go_build.sh"                       # the Go build flags (#3425): tenant-api / recipe-preview COPY it, da-tools' build.sh runs it
+      - "scripts/ops/da_tools_go_binaries.sh"           # reads go-binaries.txt for the da-tools stub step
       - "docs/interactive/**"        # da-portal Dockerfile COPY source
       # da-portal COPY source (post TD-042 restructure) AND, since #3738, the
       # whole input of its `portal-build` stage (package*.json, build.mjs,
@@ -196,6 +197,7 @@ on:
       - "scripts/ops/workflow_path_filter.py"
       - "scripts/tools/_lib_atomic_write.py"
       - "scripts/tools/_lib_confd.py"
+      - "scripts/tools/_lib_i18n.py"
       - "scripts/tools/_lib_metric_sources.py"
       - "scripts/tools/_lib_output.py"
       - "scripts/tools/ops/_grar_merge.py"
@@ -353,8 +355,8 @@ jobs:
         if: matrix.name == 'da-portal'
         run: mkdir -p docs/assets/vendor
 
-      # da-tools Dockerfile COPYs a build.sh-assembled tools/ dir + 3 pre-built Go
-      # binaries (da-guard / da-parser / da-crdecode / da-read). For a COPY-PATH smoke test we
+      # da-tools Dockerfile COPYs a build.sh-assembled tools/ dir + the pre-built Go
+      # binaries of components/da-tools/app/go-binaries.txt. For a COPY-PATH smoke test we
       # stub them (empty dir + zero-byte files) instead of running the Go cross-
       # compile — the Dockerfile only COPY+chmod's the binaries (never RUNs them at
       # build time), so a stub validates COPY-path correctness + Dockerfile syntax
@@ -365,7 +367,9 @@ jobs:
         run: |
           mkdir -p components/da-tools/app/tools
           # #463 multi-arch: Dockerfile now COPYs da-<tool>.${TARGETARCH}.
-          for b in da-guard da-parser da-crdecode da-read; do
+          # The binaries: components/da-tools/app/go-binaries.txt, the one list.
+          bins="$(sh scripts/ops/da_tools_go_binaries.sh)"
+          for b in $bins; do
             for a in amd64 arm64; do
               touch "components/da-tools/app/$b.$a"
             done

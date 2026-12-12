@@ -82,7 +82,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 

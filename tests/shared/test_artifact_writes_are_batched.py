@@ -96,7 +96,7 @@ ALLOWED: dict[Key, tuple[int, str]] = {
     ("scripts/tools/dx/migrate_ssot_language.py", "execute_plan"): (2,
         "dormant pilot (language policy locked, #145): each file is read after "
         "the `git mv` before it and rewritten as it is read"),
-    ("scripts/tools/ops/init_project.py", "run_init"): (1,
+    ("scripts/tools/ops/_init_generate.py", "run_init"): (1,
         "every target is judged by check_writable_artifact before the first "
         "write; one batch cannot hold the marker, made from the digests of the "
         "files written before it"),
@@ -115,7 +115,9 @@ ALLOWED: dict[Key, tuple[int, str]] = {
         "untracked cache entries, and one that cannot be written only leaves "
         "its run uncached"),
 }
-_ALLOWED_SHA256 = "81d209a96f17d02f719c6ddfb63e856903628252104c4150a95780ecd11a3805"
+# init_project.py's run_init moved to _init_generate.py (the tool's split into
+# `_init_*` siblings): same function, same one loop site, a new key.
+_ALLOWED_SHA256 = "55e5463c70540404eb92b70e61d764b9ed22511656f84c384dfddf88b4986309"
 
 #: Sites gone from an `ALLOWED` key since it was frozen: key → how many.
 REMOVED: dict[Key, int] = {}
@@ -468,7 +470,7 @@ def test_allowed_is_frozen():
         "ALLOWED's keys or counts changed. Added or widened: take it back and "
         "batch the new write. Lowered or removed: put ALLOWED back and record "
         "the site gone in REMOVED. Renamed or moved: only a new digest takes it.")
-    widened = {**ALLOWED, ("scripts/tools/ops/init_project.py", "run_init"): (2, "x")}
+    widened = {**ALLOWED, ("scripts/tools/ops/_init_generate.py", "run_init"): (2, "x")}
     assert _digest(widened) != _ALLOWED_SHA256
     assert _digest({**ALLOWED, ("a.py", "f"): (1, "x")}) != _ALLOWED_SHA256
     reworded = {k: (n, why + ".") for k, (n, why) in ALLOWED.items()}
@@ -808,3 +810,35 @@ _MUST_NOT_FIRE = {
 @pytest.mark.parametrize("case", sorted(_MUST_NOT_FIRE))
 def test_the_detector_stays_quiet_on(case):
     assert findings(_MUST_NOT_FIRE[case]) == []
+
+
+#: `da-tools init` is init_project.py plus its `_init_*` parts; only this one
+#: of them writes files. The scan above follows a writer helper only inside
+#: its own module, so a part that imported `_write_file` and looped over it
+#: would be invisible to it — this keeps every write where the scan looks.
+_INIT_WRITER_MODULE = "_init_generate.py"
+_INIT_WRITER_NAMES = frozenset({"_write_file", TARGET, f"{TARGET}s"})
+
+
+def test_init_writes_stay_in_the_module_the_scan_follows():
+    ops = REPO_ROOT / "scripts/tools/ops"
+    parts = [ops / "init_project.py", *sorted(ops.glob("_init_*.py"))]
+    assert ops / _INIT_WRITER_MODULE in parts, "the init writer module moved"
+    offenders = []
+    for path in parts:
+        if path.name == _INIT_WRITER_MODULE:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            name = (node.id if isinstance(node, ast.Name)
+                    else node.attr if isinstance(node, ast.Attribute)
+                    else None)
+            if isinstance(node, ast.ImportFrom):
+                hit = [a.name for a in node.names if a.name in _INIT_WRITER_NAMES]
+                if hit:
+                    offenders.append(f"{path.name}:{node.lineno} imports {hit}")
+            elif name in _INIT_WRITER_NAMES:
+                offenders.append(f"{path.name}:{node.lineno} uses {name}")
+    assert not offenders, (
+        "an init part other than " + _INIT_WRITER_MODULE + " reaches a file "
+        "writer, where test_no_loop_writes_one_artifact_per_turn cannot follow "
+        "it; write through run_init instead: " + "; ".join(offenders))

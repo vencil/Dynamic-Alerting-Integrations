@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _grar_findings_cases as cases  # noqa: E402
 
 import _grar_merge as gm  # noqa: E402
+import _grar_parse as gp  # noqa: E402
 import _lib_exitcodes  # noqa: E402
 import _grar_validate as gv  # noqa: E402
 import generate_alertmanager_routes as gar  # noqa: E402
@@ -584,7 +585,7 @@ def test_catalog_has_no_dead_kind_and_one_line_descriptions():
     text = "\n".join(p.read_text(encoding="utf-8") for p in _producer_sources()
                      if p.name != "_grar_merge.py")
     merge_text = Path(gm.__file__).read_text(encoding="utf-8")
-    dynamic = set(gar.BLOCKING_TREE_KINDS) | {"domain_policy_out_of_scope"}
+    dynamic = set(gp.BLOCKING_TREE_KINDS) | {"domain_policy_out_of_scope"}
     for kind, desc in gm.FINDING_KINDS.items():
         assert kind == kind.lower() and " " not in kind, kind
         assert desc.strip() and "\n" not in desc, kind

@@ -48,8 +48,6 @@ modules:
       - parse_duration_seconds
       - format_duration
       - validate_and_clamp
-      - detect_cli_lang
-      - i18n_text
     excluded:
       re2_fullmatch: "#4355 Python re fullmatch with None where RE2 may differ (POSIX class, a pattern re cannot compile); example-pinned by test_generate_routes_migrated.py::test_a_source_must_exclude_migrated_alerts (POSIX, RE2-only, plain) and the HA lint tests that call it through _regex_accepts"
       is_threshold_number_text: "#3457 fullmatch of the pattern generated from the recipe contract; held row by row to Go's grammar_ok column of threshold_value_matrix.json and to the grammar written as a digit count over 150k generated strings by tests/shared/test_threshold_value_parity.py"
@@ -296,6 +294,13 @@ modules:
       markdown_text: "#1200 per-character escaping of a text that carries a cluster name into a Markdown report (control characters to ?, markup characters backslash-escaped); table in tests/shared/test_lib_cluster_identity.py::test_markdown_text, through both tools' reports with a hostile cluster name"
       cluster_text: "#1200 two-branch templating of a group's name for a report; pinned by tests/shared/test_lib_cluster_identity.py::test_cluster_text"
 
+  scripts/tools/_lib_i18n.py:
+    covered:
+      - detect_cli_lang
+      - i18n_text
+    excluded:
+      lookup: "one dict lookup with an en fallback; pinned by example in tests/shared/test_lib_i18n.py::test_lookup_and_in_lang, and every registered table is checked whole by the same file"
+      in_lang: "a dict comprehension over lookup; pinned by tests/shared/test_lib_i18n.py::test_lookup_and_in_lang"
   scripts/tools/_lib_godispatch.py:
     # Note: members of this module are class methods on
     # GoBinaryDispatcher, so the manifest uses dotted Class.method
@@ -391,6 +396,7 @@ modules:
       - _contains_tenant_placeholder
       - merge_routing_with_defaults
       - _apply_timing_params
+      - _extract_host
     excluded:
       build_receiver_config: "Heavy state-machine over RECEIVER_TYPES; covered by test_generate_alertmanager_routes.py integration"
       ignored_key_warning: "#2960 one-line constructor of the IgnoredKeyWarning mark (same shape as skipped_entry_warning / replaced_value_warning); its blocking effect pinned by test_routing_ignored_keys.py"
@@ -425,10 +431,17 @@ modules:
 
   scripts/tools/ops/_grar_validate.py:
     covered:
-      - _extract_host
       - validate_receiver_domains
     excluded:
       load_policy: "I/O-bound; thin wrapper over load_yaml_file (covered)"
+      da_tools_version: "#2766 one call of _lib_compat.read_shipped_da_tools_version on this directory (I/O); the unreadable case pinned by test_grar_min_generator_version.py::test_cli_unreadable_own_version_refuses"
+      ResolvedPolicy.applied: "#3142 one-line property (path is not None); no logic"
+      ResolvedPolicy.secret_binding: "#1560 one-line constructor of SecretBinding from the policy's shared_secrets; exercised by every shared-secret case in tests/ops/test_grar_secret_ref.py"
+      add_policy_argument: "#3142 argparse helper (declares --policy through _lib_input.add_input); no logic"
+      resolve_policy: "#3142 I/O-bound orchestrator (_lib_input.document, policy_document, the version gate); every refused shape example-pinned by test_domain_policy.py and test_grar_min_generator_version.py"
+      resolve_policy_file: "#3142 library-caller form of resolve_policy (load_policy_document); used by validate-config's routes-row tests"
+      _resolved: "#2901 the min_generator_version gate over generator_version_problem (covered by its own table) plus a NamedTuple build; pinned by test_grar_min_generator_version.py"
+      is_policy_refusal: "#3142 one-line kind comparison against POLICY_REFUSAL_KIND; no logic"
       load_policy_document: "#2901 I/O-bound policy reader (load_policy is its wrapper); every accepted and refused min_generator_version shape example-pinned by test_grar_min_generator_version.py; #3797 reads through _lib_input.document then policy_document"
       policy_document: "#3797 the deployment policy's checks on a parsed mapping (key presence, list shape, string entries, min_generator_version, shared_secrets, unknown keys); every refused shape example-pinned by test_domain_policy.py and test_grar_min_generator_version.py"
       _refuse_unknown_keys: "#3797 set difference against POLICY_KEYS plus the lint-key hint; example-pinned by test_domain_policy.py (a lint key, any other key)"
@@ -484,14 +497,10 @@ modules:
       _matchers_gate_label_present: "#1132 presence-gate predicate (does a side exclude the empty string for a label); fully covered by test_generate_routes_orchestration.py::TestEqualLabelGatedInvariant (matchall/exact/neg-empty/legacy-map cases)"
       _split_matcher_element: "#3899 one *_matchers element as Alertmanager reads it (several comma-separated matchers, optional braces, quoted or bare values); example-pinned by test_grar_dedup_rule_shape.py (multi-matcher / braces / quoted escapes / unreadable)"
       _normalised_rule: "#3899 a rule as (source atoms, target atoms, equal) sets — spelling, order and repeats removed; covered by test_grar_dedup_rule_shape.py's spelling variants"
-      _regex_alternatives_as_literals: "#3899 the ids an a|b exclusion names, escapes removed; whether they are the list is decided by rebuilding the rule (test_grar_dedup_rule_shape.py escaped-id / non-literal cases)"
-      is_generated_dedup_rule: "#3899 owner decision B: the base guard's predicate, the generator's own shapes rebuilt and compared as sets; example-pinned by test_grar_dedup_rule_shape.py (refused shapes and spellings, kept operator policies) and test_grar_owned_merge.py"
       _side_atoms: "#3899 one side of a rule as (name, op, value) atoms, *_matchers and legacy *_match / *_match_re alike; covered by test_grar_dedup_rule_shape.py's legacy and multi-matcher cases"
       find_ungated_equal_label_inhibits: "#1132 ungated-equal-label finder; covered by TestEqualLabelGatedInvariant (gated/ungated/partial/legacy-map/malformed) + the committed-configmap regression guard"
       assert_equal_labels_gated: "Raises-wrapper over find_ungated_equal_label_inhibits; covered by TestEqualLabelGatedInvariant + the strict-raise/warn enforce test"
       _atom_matches: "#4355 one (name, op, value) matcher against one value (unreadable regex reads as a match: fail closed); its operators example-pinned by test_generate_routes_migrated.py::test_a_source_must_exclude_migrated_alerts"
-      find_migrated_sourced_inhibits: "#4355 migrated-source finder; closed case list (gate, !=, !~, =~ that matches, element of several, match-all, unreadable, legacy map) example-pinned by test_generate_routes_migrated.py and judged on the generator's output by Alertmanager's inhibitor (tests/alertmanager-inhibit TestGeneratedMigratedInhibit)"
-      assert_migrated_alerts_mute_nothing: "#4355 raises-wrapper over find_migrated_sourced_inhibits; strict-raise/warn pinned by test_generate_routes_migrated.py::test_an_ungated_source_fails_under_strict_and_warns_without"
       is_routing_tree_error: "#2326 one-line prefix test on ROUTING_TREE_ERROR_PREFIX; example-pinned by test_generate_routes_nested_tree.py (validate-config routes row FAIL)"
       is_field_type_error: "#2906 one-line prefix test on FIELD_TYPE_ERROR_PREFIX; example-pinned by test_grar_field_types.py (validate-config routes row FAIL)"
       routing_block_receivers: "#2906 closed walk (receiver / overrides[i] / routes[i] receiver per block kind), the positions ignored_routing_keys looks into; example-pinned by test_grar_field_types.py"
@@ -532,7 +541,12 @@ modules:
       parse_portal_playground_commands_text: "#1836 THE portal CLI Playground catalog reader (the file wrapper is a one-line delegate); every failure mode raises rather than returning fewer keys, and each is pinned by tests/dx/test_bump_docs.py::TestPortalPlaygroundPinCapability — missing open anchor, missing close anchor, and zero keys extracted. The NETWORK_MODES bound is measured in BOTH directions (the unbounded regex must still reach k8s/docker-desktop/linux, the bounded parse must not), because asserting only the absence would pass just as happily against an extractor that had stopped reading anything"
       parse_portal_playground_commands: "#1836 one-line file wrapper around parse_portal_playground_commands_text; covered transitively, and run against the real shipped catalog by TestPortalPlaygroundPinCapability::test_network_modes_are_not_mistaken_for_subcommands"
       strip_bash_comment: "#1494 transcription of bash's word-start `#` rule; table-covered by test_check_build_completeness.py::TestBuildShArrayReaderMatchesBash (bare / quoted / trailing-comment / `#`-in-name / quoted-`#`-in-name), expectations taken from a real bash expansion"
-      parse_build_sh_repo_data_files: "#1494 thin wrapper over _parse_build_sh_array for build.sh's second copy lane; repo-level assertions in test_check_build_completeness.py::TestRepoDataFilesArePairedWithTheirConsumer"
+      parse_build_sh_repo_data_files: "#1494 thin wrapper over _parse_build_sh_array for build.sh's second copy lane; today's build.sh has no such array (the shipped set is computed by _shipped_set.py), so it reads older tags' build.sh only, through the same reader the TestBuildShArrayReaderMatchesBash table covers"
+      parse_command_table_text: "THE COMMANDS table reader (literal-only, raises CommandTableError on a non-literal or malformed row, None when the source has no table so older tags fall back to the COMMAND_MAP regex). Example-covered by tests/lint/test_check_cli_coverage.py::TestCommandTable (positional and keyword rows, unreadable rows raise, legacy fallback) and run against the real entrypoint by every COMMAND_MAP consumer"
+      parse_command_groups_text: "the GROUPS literal reader beside parse_command_table_text; covered by TestCommandTable's group checks (undeclared group, empty group, empty titles)"
+      parse_command_table: "one-line file wrapper around parse_command_table_text that raises when there is no table; covered transitively (smoke_da_tools_image.sh, test_release_da_tools_smoke.py)"
+      _top_level_dict: "finds a module-level `NAME = {...}` literal for the COMMANDS / GROUPS readers; covered through them"
+      _literal_str: "one-line ast.Constant-str extraction used by the COMMANDS reader; covered through it (a non-literal cell is one of TestCommandTable's raising cases)"
       array_open_pattern: "#1494 one-line regex source for a word-anchored bash array header; behaviour pinned by test_check_build_completeness.py::TestBuildShArrayReaderMatchesBash::test_block_boundaries_are_word_anchored (EXTRA_TOOL_FILES must not match TOOL_FILES) plus the mutation-catalog entry that injects the old unanchored substring form"
       _array_open_re: "#1494 lru_cache compile of array_open_pattern; no behaviour of its own"
       resolve_diff_base_ref: "Env-var lookup + git rev-parse / merge-base subprocess wrapper; behaviour tested over real repos in test_diff_scan_failure.py (branch behind main, branch's own change, no merge base) and test_generate_changelog.py::TestTheGrowthCapHasOneBaseResolverAndItIsFailClosed"

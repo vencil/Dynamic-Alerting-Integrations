@@ -8,7 +8,7 @@
   `routing`／`routingOverride`／`routingRoute`／`routingEnforced`／`routingDefaults`
   定義的 properties，以及 `tenantConfig._routing_profile`；routing 區塊的頂層鍵
   （`_routing`、`_routing_defaults`、`_routing_enforced`、`routing_profiles`）由
-  三份 schema 裡引用這些定義的 property 推導，並與 `_grar_parse.ROUTING_BLOCK_KEYS`
+  三份 schema 裡引用這些定義的 property 推導，並與 `_grar_parse.RECEIVER_SCAN_BLOCK_KEYS`
   釘在一起。
 * 每個位置（租戶 `_routing`、overrides 項目、routes 項目、`_routing_defaults`、
   profile、根層 `_routing_enforced`）的每個鍵，各塞兩種值：一個裝著帶 canary
@@ -34,7 +34,7 @@ pytestmark = pytest.mark.usefixtures("judging_run")
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "tools"))
 sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
-from _grar_parse import ROUTING_BLOCK_KEYS  # noqa: E402
+from _grar_parse import RECEIVER_SCAN_BLOCK_KEYS  # noqa: E402
 
 _GAR = REPO / "scripts" / "tools" / "ops" / "generate_alertmanager_routes.py"
 _SCHEMAS = REPO / "docs" / "schemas"
@@ -75,8 +75,8 @@ def _schema_block_keys() -> set[str]:
 
 
 def test_the_routing_block_keys_are_the_schemas():
-    """`ROUTING_BLOCK_KEYS`（深掃的範圍）就是 schema 裡引用 routing 定義的那些鍵。"""
-    assert _schema_block_keys() == set(ROUTING_BLOCK_KEYS)
+    """`RECEIVER_SCAN_BLOCK_KEYS`（深掃的範圍）就是 schema 裡引用 routing 定義的那些鍵。"""
+    assert _schema_block_keys() == set(RECEIVER_SCAN_BLOCK_KEYS)
 
 
 _SLACK = {"type": "slack", "api_url": {"secret": {"key": "slack-url"}}}
@@ -164,7 +164,7 @@ _PLACES = {
     "override_entry_dup": _keys("routingOverride"),
     "route_entry_dup": _keys("routingRoute"),
     "tenant": sorted(k for k in _DEFS["tenantConfig"]["properties"]
-                     if k.startswith("_routing") and k not in ROUTING_BLOCK_KEYS),
+                     if k.startswith("_routing") and k not in RECEIVER_SCAN_BLOCK_KEYS),
 }
 
 

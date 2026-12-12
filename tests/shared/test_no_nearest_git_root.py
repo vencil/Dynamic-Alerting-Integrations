@@ -78,7 +78,7 @@ ALLOWED: dict[tuple[str, str], str] = {
     # ── a customer's repository ──
     ("scripts/tools/dx/migrate_conf_d.py", TOPLEVEL):
         "asks which repository the CUSTOMER's conf.d sits in, to plan git mv",
-    ("scripts/tools/ops/init_project.py", WALK):
+    ("scripts/tools/ops/_init_layout.py", WALK):
         "asks whether the customer's -o output dir is below their repo root, "
         "to refuse certifying CI wiring written one level down",
     ("scripts/tools/ops/migrate_credentials.py", WALK):

@@ -502,7 +502,7 @@ def test_threshold_not_configured_joins_the_pack_on_tenant_outside_maintenance()
 def _shipped_state_filter_copies() -> dict[str, dict]:
     """Every place the platform ships `state_filters` from, as parsed."""
     sys.path.insert(0, str(ROOT / "scripts" / "tools" / "ops"))
-    import init_project  # noqa: PLC0415
+    import _init_confd_content
     import scaffold_tenant  # noqa: PLC0415
 
     def load(rel: str) -> dict:
@@ -512,7 +512,7 @@ def _shipped_state_filter_copies() -> dict[str, dict]:
         "dev conf.d": load("components/threshold-exporter/config/conf.d/_defaults.yaml")["state_filters"],
         "scaffold": scaffold_tenant.RULE_PACKS["kubernetes"]["state_filters"],
     }
-    copies["init"] = init_project._defaults_file(["kubernetes"], "monitoring").data["state_filters"]
+    copies["init"] = _init_confd_content._defaults_file(["kubernetes"], "monitoring").data["state_filters"]
     return copies
 
 

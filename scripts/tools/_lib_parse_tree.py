@@ -128,13 +128,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Iterator, Mapping, Optional
 
-_HERE = Path(__file__).resolve().parent
-# guard_dispatch lives in ops/ in the repo; the image ships it flat beside
-# this module. Appended, so nothing there shadows a module already found.
-if (_HERE / "ops").is_dir() and str(_HERE / "ops") not in sys.path:
-    sys.path.append(str(_HERE / "ops"))
-
-import guard_dispatch  # noqa: E402
+from _lib_godispatch import DA_GUARD  # noqa: E402  (da-guard's resolution)
 from _lib_consumer_read import DA_GUARD_ENV  # noqa: E402  (the env-name register, #3424)
 import _lib_tool_fault  # noqa: E402  (#3862: where "da-guard did not run" is recorded)
 from _lib_validation import ShapeError, error_text, shown_file, shown_key, shown_value  # noqa: E402  (#3961)
@@ -390,7 +384,7 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
                 accept: "frozenset[int]" = frozenset({0})) -> bytes:
     """`_run` up to the document: da-guard's stdout, or raises as `_run`."""
     binary, timeout = _resolve(binary, timeout)  # ⛔ the one place (#3206)
-    dispatcher = guard_dispatch.DISPATCHER
+    dispatcher = DA_GUARD
     exe = dispatcher.resolve_binary(binary)
     if exe is not None:
         # Resolved now, against the current directory (a relative
@@ -1245,7 +1239,7 @@ def _names_key(binary: Optional[str]) -> "tuple[Optional[str], str]":
     would answer from one binary after `$DA_GUARD_BINARY` or the selection
     moved to another."""
     binary = _resolve(binary, None)[0]
-    exe = guard_dispatch.DISPATCHER.resolve_binary(binary)
+    exe = DA_GUARD.resolve_binary(binary)
     return (os.path.abspath(exe) if exe is not None else None,
             os.environ.get(DA_GUARD_ENV, ""))
 

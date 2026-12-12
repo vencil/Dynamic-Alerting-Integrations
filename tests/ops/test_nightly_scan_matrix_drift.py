@@ -778,10 +778,15 @@ def test_the_resolve_workflow_triggers_on_overlay_values_files() -> None:
 #
 # ⛔ Written out in full ON PURPOSE, same reason as the Dockerfile paths further
 # down: verify_diff's text_map indexes LITERAL path strings, so a PR that bumps
-# scripts/tools/ops/init_project.py has to select these tests for its diff. The
+# scripts/tools/ops/_init_pins.py has to select these tests for its diff. The
 # constant is cross-checked against the checker's own tuple below so a MOVE of
 # the file fails here rather than silently un-selecting the guard.
-_DELIVERED_PIN_SOURCE = "scripts/tools/ops/init_project.py"
+_DELIVERED_PIN_SOURCE = "scripts/tools/ops/_init_pins.py"
+
+# The generator that WRITES those pins into a customer repo: the walk below runs
+# it, which a load of the pin table alone cannot do. Literal for the same
+# text_map reason as the pin source above.
+_GENERATOR_SOURCE = "scripts/tools/ops/init_project.py"
 
 # Minimum number of DISTINCT third-party refs a generated customer repo carries.
 #
@@ -972,9 +977,9 @@ def _refs_in_a_generated_customer_repo() -> tuple[set[str], int, int]:
     import tempfile
 
     spec = importlib.util.spec_from_file_location(
-        "_delivered_init_project", ROOT / _DELIVERED_PIN_SOURCE)
+        "_delivered_init_project", ROOT / _GENERATOR_SOURCE)
     assert spec is not None and spec.loader is not None, (
-        f"cannot load {_DELIVERED_PIN_SOURCE} — this guard must not degrade to "
+        f"cannot load {_GENERATOR_SOURCE} — this guard must not degrade to "
         "'no refs found', which reads exactly like a clean generator")
     ip = importlib.util.module_from_spec(spec)
     # ⛔ Same containment as `delivered_refs`, for the same reason: executing the
@@ -1129,7 +1134,7 @@ def test_delivered_matrix_equals_the_customer_pin_table() -> None:
 
     Same contract as `test_thirdparty_matrix_equals_deployed_refs`, for the other
     scan face. Neither side is derived from the other: the matrix is a literal in
-    the workflow YAML, the pin table is imported from init_project.py through the
+    the workflow YAML, the pin table is imported from _init_pins.py through the
     checker's `--scope delivered`. Bumping one without the other reds here.
 
     ⭐ COUNTERFACTUAL (measured, not assumed): with init_project.py restored whole

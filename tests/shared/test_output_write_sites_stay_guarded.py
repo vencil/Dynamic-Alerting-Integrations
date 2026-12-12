@@ -1254,7 +1254,7 @@ def test_no_tool_calls_the_shared_atomic_writer_itself(monkeypatch):
 
 
 #: The files under ``scripts/`` that may NAME the atomic writer's module at
-#: all (the module does not name itself): its entry, and three that mention the file name in a message
+#: all (the module does not name itself): its entry, and two that mention the file name in a message
 #: or a not-a-CLI list. Anything else spelling it is on its way to a call the
 #: AST detector above cannot follow (``importlib.import_module(...)`` bound
 #: to a name first — an adversarial review walked through that).
@@ -1262,7 +1262,6 @@ def test_no_tool_calls_the_shared_atomic_writer_itself(monkeypatch):
 #: seen by this either; it is not a mistake anyone makes by accident.
 _MAY_NAME_THE_ATOMIC_WRITER = frozenset({
     "scripts/tools/_lib_output.py",
-    "scripts/tools/lint/_lint_helpers.py",
     "scripts/tools/lint/check_structure.py",
     "scripts/session-guards/preflight_bash.py",
 })

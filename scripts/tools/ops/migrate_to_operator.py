@@ -49,6 +49,8 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 import yaml  # noqa: E402
 
 from _lib_python import detect_cli_lang, i18n_text, output_dir_type  # noqa: E402
+from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_io import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_exitcodes import (  # noqa: E402
@@ -83,31 +85,37 @@ _ROUTING_FLAGS = (
 )
 
 _HELP = {
-    "zh": {
-        "desc": (
-            "將 ConfigMap 式規則遷移至 Operator CRD 格式（PrometheusRule）。"
-            "Alertmanager 路由不在此產生：用 generate-routes 產出 alertmanager.yaml，"
-            "交給 Alertmanager 當 configSecret（#3572）"
-        ),
-        "source_dir": "ConfigMap YAML 檔案來源目錄",
-        "output_dir": "把 CRD 與 checklist 寫進這個目錄。不給、或帶 --dry-run / --checklist-only，就改印到 stdout 而不寫任何檔案",
-        "namespace": "目標命名空間（預設 monitoring）",
-        "dry_run": "列印輸出而不寫入檔案",
-        "checklist_only": "僅生成遷移檢核清單（不生成 CRD）",
-        "json": "以 JSON 格式輸出結果報告",
+    "desc": {
+        "zh": "將 ConfigMap 式規則遷移至 Operator CRD 格式（PrometheusRule）。"
+              "Alertmanager 路由不在此產生：用 generate-routes 產出 alertmanager.yaml，"
+              "交給 Alertmanager 當 configSecret（#3572）",
+        "en": "Migrate ConfigMap-based Prometheus rules to Operator CRD format (PrometheusRule). "
+              "Alertmanager routing is not generated here: render alertmanager.yaml with "
+              "generate-routes and give it to the Alertmanager as its configSecret (#3572)",
     },
-    "en": {
-        "desc": (
-            "Migrate ConfigMap-based Prometheus rules to Operator CRD format (PrometheusRule). "
-            "Alertmanager routing is not generated here: render alertmanager.yaml with "
-            "generate-routes and give it to the Alertmanager as its configSecret (#3572)"
-        ),
-        "source_dir": "Source directory with ConfigMap YAML files",
-        "output_dir": "Write CRDs and the checklist into this directory. Omit it, or pass --dry-run / --checklist-only, and everything goes to stdout instead; nothing is written",
-        "namespace": "Target namespace (default monitoring)",
-        "dry_run": "Print output instead of writing files",
-        "checklist_only": "Only generate migration checklist (skip CRD generation)",
-        "json": "Output results as JSON report",
+    "source_dir": {
+        "zh": "ConfigMap YAML 檔案來源目錄",
+        "en": "Source directory with ConfigMap YAML files",
+    },
+    "output_dir": {
+        "zh": "把 CRD 與 checklist 寫進這個目錄。不給、或帶 --dry-run / --checklist-only，就改印到 stdout 而不寫任何檔案",
+        "en": "Write CRDs and the checklist into this directory. Omit it, or pass --dry-run / --checklist-only, and everything goes to stdout instead; nothing is written",
+    },
+    "namespace": {
+        "zh": "目標命名空間（預設 monitoring）",
+        "en": "Target namespace (default monitoring)",
+    },
+    "dry_run": {
+        "zh": "列印輸出而不寫入檔案",
+        "en": "Print output instead of writing files",
+    },
+    "checklist_only": {
+        "zh": "僅生成遷移檢核清單（不生成 CRD）",
+        "en": "Only generate migration checklist (skip CRD generation)",
+    },
+    "json": {
+        "zh": "以 JSON 格式輸出結果報告",
+        "en": "Output results as JSON report",
     },
 }
 
@@ -1164,25 +1172,26 @@ def refuse_routing_flags(args: argparse.Namespace, parser: argparse.ArgumentPars
 
 def main():
     """CLI entry point."""
+    h = in_lang(_HELP, detect_cli_lang())
     parser = ToolArgumentParser(
-        description=i18n_text(_HELP["zh"]["desc"], _HELP["en"]["desc"]),
+        description=h["desc"],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     _lib_input.add_input(
         parser, "--source-dir", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_REFUSED, required=True,
-        help=i18n_text(_HELP["zh"]["source_dir"], _HELP["en"]["source_dir"]),
+        help=h["source_dir"],
     )
     parser.add_argument(
         "--output-dir",
         type=output_dir_type(then=_output_dir_arg),
         default=None,   # #1582：不給就不寫檔（寫入是 opt-in），見 main() 的寫入閘
-        help=i18n_text(_HELP["zh"]["output_dir"], _HELP["en"]["output_dir"]),
+        help=h["output_dir"],
     )
     parser.add_argument(
         "--namespace",
         default="monitoring",
-        help=i18n_text(_HELP["zh"]["namespace"], _HELP["en"]["namespace"]),
+        help=h["namespace"],
     )
     # #3572: hidden and refused (`refuse_routing_flags`) — see _ROUTING_FLAGS.
     parser.add_argument("--config-dir", default=None, help=argparse.SUPPRESS)
@@ -1192,21 +1201,14 @@ def main():
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help=i18n_text(_HELP["zh"]["dry_run"], _HELP["en"]["dry_run"]),
+        help=h["dry_run"],
     )
     parser.add_argument(
         "--checklist-only",
         action="store_true",
-        help=i18n_text(
-            _HELP["zh"]["checklist_only"],
-            _HELP["en"]["checklist_only"],
-        ),
+        help=h["checklist_only"],
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help=i18n_text(_HELP["zh"]["json"], _HELP["en"]["json"]),
-    )
+    add_json_arg(parser, h["json"])
 
     args = parser.parse_args()
     refuse_routing_flags(args, parser)

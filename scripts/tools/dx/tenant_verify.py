@@ -53,6 +53,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, CallerError, Report, die_caller_error,
@@ -77,6 +78,11 @@ EXIT_USAGE_ERROR = EXIT_CALLER_ERROR  # nothing verified: bad args, conf.d missi
 # Lazy-import describe_tenant — same dir, can't relative-import in script mode
 _TOOL_DIR = Path(__file__).resolve().parent
 _DESCRIBE_PATH = _TOOL_DIR / "describe_tenant.py"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): describe_tenant, loaded by
+#: path above (no import names it). It ships as this tool's library, not as a
+#: da-tools subcommand: its arg shape is not a stable public CLI yet.
+SHIPS_WITH = ("scripts/tools/dx/describe_tenant.py",)
 
 
 def _load_describe_module():
@@ -246,11 +252,7 @@ def main() -> int:
             "exit code 1. Useful for B-4 rollback verification checklist."
         ),
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit JSON instead of human-readable output.",
-    )
+    add_json_arg(parser, "Emit JSON instead of human-readable output.")
     args = parser.parse_args()
 
     if not args.all and not args.tenant_id:

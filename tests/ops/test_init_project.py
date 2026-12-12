@@ -23,6 +23,22 @@ _BASH = shutil.which("bash") or "bash"
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "tools", "ops"))
 
 import init_project as ip  # noqa: E402
+import _init_ci_github  # noqa: E402
+import _init_ci_gitlab  # noqa: E402
+import _init_confd_content  # noqa: E402
+import _init_deploy  # noqa: E402
+import _init_dry_run  # noqa: E402
+import _init_generate  # noqa: E402
+import _init_gitlab_root  # noqa: E402
+import _init_lang  # noqa: E402
+import _init_layout  # noqa: E402
+import _init_ownership  # noqa: E402
+import _init_pins  # noqa: E402
+import _init_plan  # noqa: E402
+import _init_precommit  # noqa: E402
+import _init_prompts  # noqa: E402
+import _init_summary  # noqa: E402
+import _init_validate  # noqa: E402
 sys.path.insert(0, os.path.join(REPO_ROOT, "tests"))
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 
@@ -61,7 +77,7 @@ def _summary_text(output_dir, config, created):
     import io
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        ip._print_summary(created, str(output_dir), config)
+        _init_summary._print_summary(created, str(output_dir), config)
     return buf.getvalue()
 
 
@@ -86,7 +102,7 @@ _DRYRUN_WIRED_MARKERS = ('IS loaded', 'prefix')
 def _pin_cli_language(monkeypatch):
     """⛔ 把 `_LANG` 釘成 `'en'`，讓本檔不再依賴主機的 `LANG` 環境變數。
 
-    `init_project._LANG` 是**匯入時**由 `detect_cli_lang()` 求值的模組全域，
+    `_init_lang.CLI_LANG` 是**匯入時**由 `detect_cli_lang()` 求值的模組全域，
     而那個函式讀的是 `os.environ['LANG']`（預設 `en_US.UTF-8`）。本檔有大量
     測試斷言**英文**輸出，於是：
 
@@ -97,10 +113,10 @@ def _pin_cli_language(monkeypatch):
     的 `LANG` 解析成 en 所以全綠——「只在開發機紅、CI 看不見」的那一類，
     與本分支修掉的 `encoding=` 是同一族。⚠️ 這不是把測試改寬鬆：語系是這些
     斷言的**前提**，前提本來就該由測試自己決定，而不是由跑測試的人的環境
-    決定。需要中文的測試在 body 內自行 `monkeypatch.setattr(ip, '_LANG',
+    決定。需要中文的測試在 body 內自行 `monkeypatch.setattr(_init_lang, 'CLI_LANG',
     'zh')`（fixture 先跑，body 的設定會覆蓋它）。
     """
-    monkeypatch.setattr(ip, '_LANG', 'en')
+    monkeypatch.setattr(_init_lang, 'CLI_LANG', 'en')
 
 
 def test_the_summary_phrases_still_exist_in_the_tool():
@@ -111,12 +127,16 @@ def test_the_summary_phrases_still_exist_in_the_tool():
     變成一個直接、可讀的問題。
     """
     from pathlib import Path as _P
-    src = _P(ip.__file__).read_text(encoding='utf-8')
+    # The tool is init_project.py plus its `_init_*` siblings (the summary and
+    # the dry run print these phrases from their own modules).
+    ops = _P(ip.__file__).parent
+    files = [_P(ip.__file__), *sorted(ops.glob('_init_*.py'))]
+    src = '\n'.join(f.read_text(encoding='utf-8') for f in files)
     missing = [p for p in
                (*_PENDING_MARKERS, _AUTOVALIDATE_MARKER, *_DRYRUN_WIRED_MARKERS)
                if p not in src]
     assert not missing, (
-        f'這些片語已經不在 {_P(ip.__file__).name} 裡了：{missing}。\n'
+        f'這些片語已經不在 init_project.py 與 _init_*.py 裡了：{missing}。\n'
         '若是刻意改寫文案，請同步更新本檔頂端的 _PENDING_MARKERS / '
         '_AUTOVALIDATE_MARKER / _DRYRUN_WIRED_MARKERS——那是唯一要改的地方。\n'
         '⛔ 不要改成放寬斷言：這幾個片語是「摘要有沒有自相矛盾」的判定依據，'
@@ -152,7 +172,7 @@ class TestRulePackCatalog:
 
     def test_catalog_has_15_packs(self):
         """Verify catalog contains exactly 15 rule packs."""
-        assert len(ip.RULE_PACK_CATALOG) == 15
+        assert len(_init_confd_content.RULE_PACK_CATALOG) == 15
 
     def test_all_packs_have_label_and_no_own_defaults(self):
         """Every pack has a label; none carries its own `defaults:` copy.
@@ -161,7 +181,7 @@ class TestRulePackCatalog:
         names no alert reads. Values now come from scaffold only, so a
         `defaults` key reappearing here is a second copy coming back.
         """
-        for pack_name, pack_data in ip.RULE_PACK_CATALOG.items():
+        for pack_name, pack_data in _init_confd_content.RULE_PACK_CATALOG.items():
             assert 'label' in pack_data, f"{pack_name} missing 'label'"
             assert 'defaults' not in pack_data, (
                 f"{pack_name} carries its own 'defaults' again — values come "
@@ -170,14 +190,14 @@ class TestRulePackCatalog:
     def test_no_pack_seeds_a_threshold(self):
         """#3924: the catalog names no threshold key — no `critical_seeds`,
         no `critical_overrides` — so the tenant stub seeds none."""
-        for pack_name, pack_data in ip.RULE_PACK_CATALOG.items():
+        for pack_name, pack_data in _init_confd_content.RULE_PACK_CATALOG.items():
             assert not {'critical_seeds', 'critical_overrides'} & set(pack_data), pack_name
 
     def test_auto_enabled_packs_have_label(self):
         """Auto-enabled packs must have 'auto_enabled': True."""
-        auto = ip._auto_enabled_rule_packs()
+        auto = _init_confd_content._auto_enabled_rule_packs()
         for pack_name in auto:
-            pack = ip.RULE_PACK_CATALOG[pack_name]
+            pack = _init_confd_content.RULE_PACK_CATALOG[pack_name]
             assert pack.get('auto_enabled') is True
             assert isinstance(pack['label'], str) and len(pack['label']) > 0
 
@@ -189,12 +209,12 @@ class TestRulePackCatalog:
             'nginx', 'kubernetes', 'operational', 'platform',
         ]
         for pack in expected:
-            assert pack in ip.RULE_PACK_CATALOG, f"{pack} not in catalog"
+            assert pack in _init_confd_content.RULE_PACK_CATALOG, f"{pack} not in catalog"
 
     def test_operational_and_platform_have_empty_defaults(self):
         """Operational and platform packs have auto-enabled marker, empty defaults."""
         for pack_name in ['operational', 'platform']:
-            pack = ip.RULE_PACK_CATALOG[pack_name]
+            pack = _init_confd_content.RULE_PACK_CATALOG[pack_name]
             assert pack.get('auto_enabled') is True
 
 
@@ -207,32 +227,32 @@ class TestRulePackPartitioning:
 
     def test_selectable_rule_packs_count(self):
         """Should return 13 selectable packs."""
-        selectable = ip._selectable_rule_packs()
+        selectable = _init_confd_content._selectable_rule_packs()
         assert len(selectable) == 13
 
     def test_auto_enabled_rule_packs_count(self):
         """Should return 2 auto-enabled packs (operational, platform)."""
-        auto = ip._auto_enabled_rule_packs()
+        auto = _init_confd_content._auto_enabled_rule_packs()
         assert len(auto) == 2
         assert 'operational' in auto
         assert 'platform' in auto
 
     def test_selectable_excludes_auto_enabled(self):
         """Selectable packs must not include auto-enabled ones."""
-        selectable = set(ip._selectable_rule_packs())
-        auto = set(ip._auto_enabled_rule_packs())
+        selectable = set(_init_confd_content._selectable_rule_packs())
+        auto = set(_init_confd_content._auto_enabled_rule_packs())
         assert selectable.isdisjoint(auto)
 
     def test_partitioning_is_complete(self):
         """Union of selectable + auto should equal total catalog."""
-        selectable = set(ip._selectable_rule_packs())
-        auto = set(ip._auto_enabled_rule_packs())
+        selectable = set(_init_confd_content._selectable_rule_packs())
+        auto = set(_init_confd_content._auto_enabled_rule_packs())
         total = selectable | auto
-        assert total == set(ip.RULE_PACK_CATALOG.keys())
+        assert total == set(_init_confd_content.RULE_PACK_CATALOG.keys())
 
     def test_selectable_includes_mariadb_kubernetes(self):
         """Default interactive defaults include mariadb and kubernetes."""
-        selectable = ip._selectable_rule_packs()
+        selectable = _init_confd_content._selectable_rule_packs()
         assert 'mariadb' in selectable
         assert 'kubernetes' in selectable
 
@@ -246,61 +266,61 @@ class TestValidateTenantName:
 
     def test_simple_lowercase_name(self):
         """Simple lowercase name is valid."""
-        assert ip._validate_tenant_name('db-a') is True
-        assert ip._validate_tenant_name('prod-db') is True
+        assert _init_validate._validate_tenant_name('db-a') is True
+        assert _init_validate._validate_tenant_name('prod-db') is True
 
     def test_numeric_suffix(self):
         """Names with numeric suffixes are valid."""
-        assert ip._validate_tenant_name('db1') is True
-        assert ip._validate_tenant_name('svc-01') is True
+        assert _init_validate._validate_tenant_name('db1') is True
+        assert _init_validate._validate_tenant_name('svc-01') is True
 
     def test_max_length_63(self):
         """Names with exactly 63 characters are valid."""
         name_63 = 'a' + '-' * 61 + 'a'
         assert len(name_63) == 63
-        assert ip._validate_tenant_name(name_63) is True
+        assert _init_validate._validate_tenant_name(name_63) is True
 
     def test_too_long_64_chars(self):
         """Names with 64+ characters are invalid."""
         name_64 = 'a' + '-' * 62 + 'a'
         assert len(name_64) == 64
-        assert ip._validate_tenant_name(name_64) is False
+        assert _init_validate._validate_tenant_name(name_64) is False
 
     def test_invalid_uppercase(self):
         """Names with uppercase are invalid."""
-        assert ip._validate_tenant_name('DB-a') is False
-        assert ip._validate_tenant_name('Db-a') is False
+        assert _init_validate._validate_tenant_name('DB-a') is False
+        assert _init_validate._validate_tenant_name('Db-a') is False
 
     def test_invalid_underscore(self):
         """Names with underscores are invalid."""
-        assert ip._validate_tenant_name('db_a') is False
+        assert _init_validate._validate_tenant_name('db_a') is False
 
     def test_invalid_leading_hyphen(self):
         """Names starting with hyphen are invalid."""
-        assert ip._validate_tenant_name('-db-a') is False
+        assert _init_validate._validate_tenant_name('-db-a') is False
 
     def test_invalid_trailing_hyphen(self):
         """Names ending with hyphen are invalid."""
-        assert ip._validate_tenant_name('db-a-') is False
+        assert _init_validate._validate_tenant_name('db-a-') is False
 
     def test_invalid_special_chars(self):
         """Names with special chars are invalid."""
-        assert ip._validate_tenant_name('db.a') is False
-        assert ip._validate_tenant_name('db@a') is False
-        assert ip._validate_tenant_name('db a') is False
+        assert _init_validate._validate_tenant_name('db.a') is False
+        assert _init_validate._validate_tenant_name('db@a') is False
+        assert _init_validate._validate_tenant_name('db a') is False
 
     def test_single_char(self):
         """Single alphanumeric character is valid."""
-        assert ip._validate_tenant_name('a') is True
-        assert ip._validate_tenant_name('1') is True
+        assert _init_validate._validate_tenant_name('a') is True
+        assert _init_validate._validate_tenant_name('1') is True
 
     def test_single_hyphen_is_invalid(self):
         """Single hyphen alone is invalid."""
-        assert ip._validate_tenant_name('-') is False
+        assert _init_validate._validate_tenant_name('-') is False
 
     def test_only_hyphens_is_invalid(self):
         """Names with only hyphens are invalid."""
-        assert ip._validate_tenant_name('---') is False
+        assert _init_validate._validate_tenant_name('---') is False
 
 
 # ============================================================
@@ -313,7 +333,7 @@ class TestGenDefaultsYaml:
     def test_basic_structure(self):
         """Generated YAML has state_filters and _routing_defaults, and no
         `defaults:` or `optional_overrides:` (#3924: no threshold key)."""
-        yaml_str = ip._gen_defaults_yaml(['redis'], 'monitoring')
+        yaml_str = _init_confd_content._gen_defaults_yaml(['redis'], 'monitoring')
         config = yaml.safe_load(yaml_str)
         assert 'defaults' not in config and 'optional_overrides' not in config
         assert 'state_filters' in config
@@ -321,18 +341,18 @@ class TestGenDefaultsYaml:
 
     @pytest.mark.parametrize('packs', [['mariadb'], ['redis'], ['elasticsearch', 'oracle', 'rabbitmq'],
                                        ['kubernetes', 'mariadb', 'postgresql'],
-                                       sorted(ip.RULE_PACK_CATALOG)])
+                                       sorted(_init_confd_content.RULE_PACK_CATALOG)])
     def test_writes_no_threshold_key(self, packs):
         """#3924: every registry key is built into the readers (the platform's
         value, or off), so the file writes none — no `defaults:` value, no
         `optional_overrides:` name — whatever the selection."""
-        config = yaml.safe_load(ip._gen_defaults_yaml(packs, 'monitoring'))
+        config = yaml.safe_load(_init_confd_content._gen_defaults_yaml(packs, 'monitoring'))
         assert 'defaults' not in config, config.get('defaults')
         assert 'optional_overrides' not in config, config.get('optional_overrides')
 
     def test_state_filters_structure(self):
         """state_filters has expected entries."""
-        yaml_str = ip._gen_defaults_yaml(['mariadb'], 'monitoring')
+        yaml_str = _init_confd_content._gen_defaults_yaml(['mariadb'], 'monitoring')
         config = yaml.safe_load(yaml_str)
         state_filters = config['state_filters']
         assert 'container_crashloop' in state_filters
@@ -341,7 +361,7 @@ class TestGenDefaultsYaml:
 
     def test_routing_defaults_structure(self):
         """_routing_defaults has receiver, group_by, timing."""
-        yaml_str = ip._gen_defaults_yaml(['mariadb'], 'monitoring')
+        yaml_str = _init_confd_content._gen_defaults_yaml(['mariadb'], 'monitoring')
         config = yaml.safe_load(yaml_str)
         routing = config['_routing_defaults']
         assert 'receiver' in routing
@@ -352,19 +372,19 @@ class TestGenDefaultsYaml:
 
     def test_header_contains_rule_packs(self):
         """YAML header mentions selected rule packs."""
-        yaml_str = ip._gen_defaults_yaml(['mariadb', 'kubernetes'], 'monitoring')
+        yaml_str = _init_confd_content._gen_defaults_yaml(['mariadb', 'kubernetes'], 'monitoring')
         assert 'mariadb' in yaml_str
         assert 'kubernetes' in yaml_str
         assert 'Rule Packs' in yaml_str
 
     def test_header_contains_generation_marker(self):
         """Header mentions 'da-tools init' for tracking."""
-        yaml_str = ip._gen_defaults_yaml(['mariadb'], 'monitoring')
+        yaml_str = _init_confd_content._gen_defaults_yaml(['mariadb'], 'monitoring')
         assert 'da-tools init' in yaml_str
 
     def test_custom_namespace_used(self):
         """Custom namespace parameter doesn't affect YAML structure."""
-        config = yaml.safe_load(ip._gen_defaults_yaml(['redis'], 'custom-ns'))
+        config = yaml.safe_load(_init_confd_content._gen_defaults_yaml(['redis'], 'custom-ns'))
         # Namespace is in header comment, not in structure
         assert 'state_filters' in config
 
@@ -383,14 +403,14 @@ class TestGenTenantYaml:
 
     def test_basic_structure(self):
         """Generated YAML has tenants key with tenant name."""
-        yaml_str = ip._gen_tenant_yaml('db-a', ['mariadb'])
+        yaml_str = _init_confd_content._gen_tenant_yaml('db-a', ['mariadb'])
         config = yaml.safe_load(yaml_str)
         assert 'tenants' in config
         assert 'db-a' in config['tenants']
 
     def test_routing_stub_exists(self):
         """Tenant config includes _routing stub."""
-        yaml_str = ip._gen_tenant_yaml('db-a', ['mariadb'])
+        yaml_str = _init_confd_content._gen_tenant_yaml('db-a', ['mariadb'])
         config = yaml.safe_load(yaml_str)
         tenant_config = config['tenants']['db-a']
         assert '_routing' in tenant_config
@@ -399,7 +419,7 @@ class TestGenTenantYaml:
 
     def test_routing_url_includes_tenant_name(self):
         """Webhook URL includes tenant name."""
-        yaml_str = ip._gen_tenant_yaml('prod-db', ['mariadb'])
+        yaml_str = _init_confd_content._gen_tenant_yaml('prod-db', ['mariadb'])
         config = yaml.safe_load(yaml_str)
         tenant_config = config['tenants']['prod-db']
         url = tenant_config['_routing']['receiver']['url']
@@ -410,17 +430,17 @@ class TestGenTenantYaml:
         """#3924: no threshold key at all — no base value (a copy that stops
         following the platform, #3832 decision 7) and no `<base>_critical`
         seed (it used to seed them from a catalog list). Only `_routing`."""
-        tenant_config = yaml.safe_load(ip._gen_tenant_yaml('db-a', packs))['tenants']['db-a']
+        tenant_config = yaml.safe_load(_init_confd_content._gen_tenant_yaml('db-a', packs))['tenants']['db-a']
         assert set(tenant_config) == {'_routing'}
 
     def test_header_mentions_tenant_name(self):
         """YAML header mentions the specific tenant."""
-        yaml_str = ip._gen_tenant_yaml('my-app', ['mariadb'])
+        yaml_str = _init_confd_content._gen_tenant_yaml('my-app', ['mariadb'])
         assert 'my-app.yaml' in yaml_str
 
     def test_no_examples_with_empty_rule_packs(self):
         """Empty rule_packs list results in no example overrides."""
-        yaml_str = ip._gen_tenant_yaml('db-a', [])
+        yaml_str = _init_confd_content._gen_tenant_yaml('db-a', [])
         config = yaml.safe_load(yaml_str)
         tenant_config = config['tenants']['db-a']
         # Should only have _routing, no other metrics
@@ -429,8 +449,8 @@ class TestGenTenantYaml:
 
     def test_multiple_tenants_independent(self):
         """Different tenant configs are independent."""
-        yaml1 = ip._gen_tenant_yaml('db-a', ['mariadb'])
-        yaml2 = ip._gen_tenant_yaml('db-b', ['redis'])
+        yaml1 = _init_confd_content._gen_tenant_yaml('db-a', ['mariadb'])
+        yaml2 = _init_confd_content._gen_tenant_yaml('db-b', ['redis'])
         assert 'db-a' in yaml1
         assert 'db-a' not in yaml2
         assert 'db-b' in yaml2
@@ -454,7 +474,7 @@ class TestGenGithubActions:
 
     def test_basic_yaml_structure(self):
         """Generated GitHub Actions YAML is valid."""
-        yaml_str = ip._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         # Should start with comment and have name: Dynamic Alerting
         assert 'name: Dynamic Alerting' in yaml_str
         assert 'on:' in yaml_str
@@ -462,26 +482,26 @@ class TestGenGithubActions:
 
     def test_validate_stage_present(self):
         """All workflows include validate stage."""
-        yaml_str = ip._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'validate:' in yaml_str
         assert 'Validate config' in yaml_str
 
     def test_generate_stage_present(self):
         """All workflows include generate stage."""
-        yaml_str = ip._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'generate:' in yaml_str
         assert 'Generate Alertmanager routes' in yaml_str
 
     def test_kustomize_apply_stage(self):
         """Kustomize deployment includes apply stage with kustomize build."""
-        yaml_str = ip._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'apply:' in yaml_str
         assert 'kustomize build' in yaml_str
         assert 'kubectl apply' in yaml_str
 
     def test_helm_apply_stage(self):
         """Helm deployment includes apply stage with helm upgrade."""
-        yaml_str = ip._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'helm')
+        yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'helm')
         assert 'apply:' in yaml_str
         assert 'helm upgrade' in yaml_str
 
@@ -495,36 +515,36 @@ class TestGenGithubActions:
     def test_namespace_interpolation(self):
         """Custom namespace is interpolated into workflow (helm: the apply
         stage's own split takes it from MONITORING_NS)."""
-        yaml_str = ip._gen_github_actions('custom-ns', 'ghcr.io/vencil/da-tools:latest', 'helm')
+        yaml_str = _init_ci_github._gen_github_actions('custom-ns', 'ghcr.io/vencil/da-tools:latest', 'helm')
         assert 'custom-ns' in yaml_str
 
     def test_kustomize_namespace_is_not_in_the_workflow(self):
         """#4570: under kustomize the namespace is da-render.yaml's alone; the
         workflow reads it at run time."""
-        yaml_str = ip._gen_github_actions('custom-ns', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_github._gen_github_actions('custom-ns', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'custom-ns' not in yaml_str
         assert '--print namespace' in yaml_str
 
     def test_da_tools_image_interpolation(self):
         """DA_TOOLS_IMAGE is interpolated."""
-        yaml_str = ip._gen_github_actions('monitoring', 'ghcr.io/custom/da-tools:v1.0', 'kustomize')
+        yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/custom/da-tools:v1.0', 'kustomize')
         assert 'ghcr.io/custom/da-tools:v1.0' in yaml_str
 
     def test_pull_request_trigger(self):
         """Workflow triggers on pull_request for conf.d changes."""
-        yaml_str = ip._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'pull_request:' in yaml_str
         assert 'conf.d/**' in yaml_str
 
     def test_push_trigger(self):
         """Workflow triggers on push to main."""
-        yaml_str = ip._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'push:' in yaml_str
         assert 'main' in yaml_str
 
     def test_workflow_dispatch_trigger(self):
         """Workflow supports manual trigger."""
-        yaml_str = ip._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'workflow_dispatch:' in yaml_str
 
 
@@ -537,7 +557,7 @@ class TestGenGitlabCi:
 
     def test_basic_yaml_structure(self):
         """Generated GitLab CI YAML is valid."""
-        yaml_str = ip._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'stages:' in yaml_str
         assert 'variables:' in yaml_str
 
@@ -547,13 +567,13 @@ class TestGenGitlabCi:
         #1358 removed the stage because $DA_TOOLS_IMAGE had no `git`; issue
         1444 put git in the image and brought the blast-radius job back.
         """
-        yaml_str = ip._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         stages = yaml.safe_load(yaml_str)['stages']
         assert stages == ['validate', 'generate', 'apply'], stages
 
     def test_validate_config_job(self):
         """validate-config job is present."""
-        yaml_str = ip._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'validate-config:' in yaml_str
         assert 'da-tools validate-config' in yaml_str
 
@@ -567,7 +587,7 @@ class TestGenGitlabCi:
         (`_EXPECTED_GL_GENERATE`) and executed in
         test_generated_gitlab_blast_radius.py.
         """
-        yaml_str = ip._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         doc = yaml.safe_load(yaml_str)
         job = doc['blast-radius']
         assert job['stage'] == 'generate'
@@ -585,13 +605,13 @@ class TestGenGitlabCi:
 
     def test_kustomize_apply_job(self):
         """Kustomize deployment includes apply job."""
-        yaml_str = ip._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
+        yaml_str = _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'apply:' in yaml_str
         assert 'kustomize build' in yaml_str
 
     def test_helm_apply_job(self):
         """Helm deployment includes helm upgrade."""
-        yaml_str = ip._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'helm')
+        yaml_str = _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', 'helm')
         assert 'apply:' in yaml_str
         assert 'helm upgrade' in yaml_str
 
@@ -600,7 +620,7 @@ class TestGenGitlabCi:
 
     def test_da_tools_image_variable(self):
         """DA_TOOLS_IMAGE variable is set."""
-        yaml_str = ip._gen_gitlab_ci('monitoring', 'ghcr.io/custom/da-tools:v1.0', 'kustomize')
+        yaml_str = _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/custom/da-tools:v1.0', 'kustomize')
         assert 'DA_TOOLS_IMAGE: ghcr.io/custom/da-tools:v1.0' in yaml_str
 
     def test_da_tools_jobs_override_the_image_entrypoint(self):
@@ -619,7 +639,7 @@ class TestGenGitlabCi:
         """
         for deploy in ('kustomize', 'helm'):
             pipe = yaml.safe_load(
-                ip._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', deploy)
+                _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:latest', deploy)
             )
             jobs = {
                 name: body for name, body in pipe.items()
@@ -648,26 +668,26 @@ class TestGenKustomizeBase:
     (#4477, ADR-042)."""
 
     def test_valid_kustomization_yaml(self):
-        config = yaml.safe_load(ip._gen_kustomize_base())
+        config = yaml.safe_load(_init_deploy._gen_kustomize_base())
         assert config['apiVersion'] == 'kustomize.config.k8s.io/v1beta1'
         assert config['kind'] == 'Kustomization'
 
     def test_no_namespace(self):
         """#4570: each shard carries da-render.yaml's namespace itself; a
         `namespace:` here would overwrite it with a second copy."""
-        config = yaml.safe_load(ip._gen_kustomize_base())
+        config = yaml.safe_load(_init_deploy._gen_kustomize_base())
         assert 'namespace' not in config
 
     def test_the_one_resource_is_the_rendered_shards(self):
         """No configMapGenerator: there is no file list here to fall behind
         conf.d (#1791's shape), the split names every file itself."""
-        config = yaml.safe_load(ip._gen_kustomize_base())
+        config = yaml.safe_load(_init_deploy._gen_kustomize_base())
         assert config['resources'] == ['rendered/configmaps.yaml']
         assert 'configMapGenerator' not in config
         assert 'generatorOptions' not in config
 
     def test_comment_header(self):
-        yaml_str = ip._gen_kustomize_base()
+        yaml_str = _init_deploy._gen_kustomize_base()
         assert 'da-tools init' in yaml_str
         assert 'confd-split' in yaml_str
 
@@ -706,7 +726,7 @@ class TestKustomizeShardsFollowConfd:
 
     def test_tenants_flag_carrier_is_a_key(self):
         with tempfile.TemporaryDirectory() as tmp:
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one', 't-two']), tmp)
+            _init_generate.run_init(dict(_KUST_CFG, tenants=['t-one', 't-two']), tmp)
             assert _shard_keys(tmp) == {'_defaults.yaml', 't-one.yaml', 't-two.yaml'}
 
     def test_yml_carrier_present_before_init_is_a_key(self):
@@ -715,7 +735,7 @@ class TestKustomizeShardsFollowConfd:
             os.makedirs(conf)
             with open(os.path.join(conf, 't-old.yml'), 'w', encoding='utf-8') as fh:
                 fh.write('tenants:\n  t-old: {}\n')
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+            _init_generate.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
             assert 't-old.yml' in _shard_keys(tmp)
 
     def test_a_skipped_defaults_carrier_is_a_key_under_its_own_name(self):
@@ -732,7 +752,7 @@ class TestKustomizeShardsFollowConfd:
                 # by nothing, and `da-guard write` refuses that (#3489).
                 fh.write('defaults:\n  mysql_connection_usage_percent: 80\n'
                          '  mysql_replication_lag: 30\n  mysql_threads_running: 50\n')
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+            _init_generate.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
             keys = _shard_keys(tmp)
             assert '_defaults.yml' in keys
             assert '_defaults.yaml' not in keys
@@ -744,7 +764,7 @@ class TestKustomizeShardsFollowConfd:
             os.makedirs(sub)
             with open(os.path.join(sub, 't-deep.yaml'), 'w', encoding='utf-8') as fh:
                 fh.write('tenants:\n  t-deep: {}\n')
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+            _init_generate.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
             keys = _shard_keys(tmp)
             assert {'team..eu..t-deep.yaml', '.da-confd-encoding'} <= keys
 
@@ -757,7 +777,7 @@ class TestKustomizeShardsFollowConfd:
             with open(os.path.join(conf, 'bad name.yaml'), 'w', encoding='utf-8') as fh:
                 fh.write('tenants:\n  t-bad: {}\n')
             with pytest.raises(ValueError, match='bad name.yaml') as exc:
-                ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+                _init_generate.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
             assert 'confd-split' in str(exc.value)
             assert sorted(os.listdir(tmp)) == ['conf.d']
             assert os.listdir(conf) == ['bad name.yaml']
@@ -769,17 +789,17 @@ class TestKustomizeShardsFollowConfd:
             os.makedirs(conf)
             with open(os.path.join(conf, 'bad name.yaml'), 'w', encoding='utf-8') as fh:
                 fh.write('tenants:\n  t-bad: {}\n')
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one'], deploy='helm'), tmp)
+            _init_generate.run_init(dict(_KUST_CFG, tenants=['t-one'], deploy='helm'), tmp)
             assert not os.path.exists(os.path.join(tmp, 'kustomize'))
 
     def test_a_render_that_fails_after_the_writes_warns_and_keeps_rc(
             self, capsys, monkeypatch):
         """Any other failure of the split (the plan's check passed): the rest
         of the tree is written, rendered/ is not, and the reason is named."""
-        monkeypatch.setattr(ip, '_render_kustomize_shards',
+        monkeypatch.setattr(_init_generate, '_render_kustomize_shards',
                             lambda confd, ns: ({}, 'simulated da-guard failure'))
         with tempfile.TemporaryDirectory() as tmp:
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+            _init_generate.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
             err = capsys.readouterr().err
             assert 'could not be split into ConfigMap shards' in err, err
             assert 'simulated da-guard failure' in err, err
@@ -801,7 +821,7 @@ class TestKustomizeTreeTellsHowToReRender:
 
     def test_readme_gives_the_render_config_command(self):
         with tempfile.TemporaryDirectory() as tmp:
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one'], namespace='obs'), tmp)
+            _init_generate.run_init(dict(_KUST_CFG, tenants=['t-one'], namespace='obs'), tmp)
             text = _readme_text(tmp)
             with open(os.path.join(tmp, 'da-render.yaml'), encoding='utf-8') as fh:
                 render = fh.read()
@@ -814,17 +834,17 @@ class TestKustomizeTreeTellsHowToReRender:
         """da-guard requires each value to be a YAML string: `123` or `true`
         unquoted would be an int or a bool."""
         for ns in ('123', 'true', 'null', 'my obs'):
-            assert yaml.safe_load(ip._gen_render_config(ns))['namespace'] == ns
+            assert yaml.safe_load(_init_deploy._gen_render_config(ns))['namespace'] == ns
 
     def test_readme_names_the_chart_it_pins(self):
-        text = ip._gen_kustomize_base_readme()
-        assert ip.THRESHOLD_EXPORTER_CHART in text
-        assert f'version {ip.THRESHOLD_EXPORTER_CHART_VERSION}' in text
+        text = _init_deploy._gen_kustomize_base_readme()
+        assert _init_pins.THRESHOLD_EXPORTER_CHART in text
+        assert f'version {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION}' in text
 
     def test_next_steps_give_the_render_config_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = dict(_KUST_CFG, tenants=['t-one'], namespace='obs')
-            created = ip.run_init(cfg, tmp)
+            created = _init_generate.run_init(cfg, tmp)
             out = _summary_text(tmp, cfg, created)
         lines = [ln for ln in out.splitlines() if 'guard confd-split' in ln]
         assert len(lines) == 1, out
@@ -836,7 +856,7 @@ class TestKustomizeTreeTellsHowToReRender:
         """Control: under --deploy helm the pipeline splits; nothing is committed."""
         with tempfile.TemporaryDirectory() as tmp:
             cfg = dict(_KUST_CFG, tenants=['t-one'], deploy='helm')
-            created = ip.run_init(cfg, tmp)
+            created = _init_generate.run_init(cfg, tmp)
             out = _summary_text(tmp, cfg, created)
         assert 'kustomize/base/rendered' not in out
 
@@ -846,34 +866,34 @@ class TestGenKustomizeOverlay:
 
     def test_valid_kustomization_yaml(self):
         """Generated overlay kustomization.yaml is valid."""
-        yaml_str = ip._gen_kustomize_overlay('dev')
+        yaml_str = _init_deploy._gen_kustomize_overlay('dev')
         config = yaml.safe_load(yaml_str)
         assert config is not None
         assert config['kind'] == 'Kustomization'
 
     def test_kind_is_kustomization(self):
         """Kind must be Kustomization."""
-        yaml_str = ip._gen_kustomize_overlay('prod')
+        yaml_str = _init_deploy._gen_kustomize_overlay('prod')
         config = yaml.safe_load(yaml_str)
         assert config['kind'] == 'Kustomization'
 
     def test_no_namespace(self):
         """#4570: the overlay's only resource is the base's shards, which
         carry da-render.yaml's namespace themselves."""
-        yaml_str = ip._gen_kustomize_overlay('prod')
+        yaml_str = _init_deploy._gen_kustomize_overlay('prod')
         config = yaml.safe_load(yaml_str)
         assert 'namespace' not in config
 
     def test_base_reference(self):
         """Overlay references ../../base."""
-        yaml_str = ip._gen_kustomize_overlay('dev')
+        yaml_str = _init_deploy._gen_kustomize_overlay('dev')
         config = yaml.safe_load(yaml_str)
         assert 'resources' in config
         assert '../../base' in config['resources']
 
     def test_header_mentions_env(self):
         """Comment header mentions environment."""
-        yaml_str = ip._gen_kustomize_overlay('staging')
+        yaml_str = _init_deploy._gen_kustomize_overlay('staging')
         assert 'staging' in yaml_str
 
 
@@ -886,21 +906,21 @@ class TestGenPrecommitSnippet:
 
     def test_valid_yaml_structure(self):
         """Generated snippet is valid YAML."""
-        yaml_str = ip._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
+        yaml_str = _init_precommit._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
         config = yaml.safe_load(yaml_str)
         assert 'repos' in config
         assert isinstance(config['repos'], list)
 
     def test_local_repo(self):
         """Snippet uses local repo type."""
-        yaml_str = ip._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
+        yaml_str = _init_precommit._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
         config = yaml.safe_load(yaml_str)
         repo = config['repos'][0]
         assert repo['repo'] == 'local'
 
     def test_da_validate_config_hook(self):
         """da-validate-config hook is present."""
-        yaml_str = ip._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
+        yaml_str = _init_precommit._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
         config = yaml.safe_load(yaml_str)
         hooks = config['repos'][0]['hooks']
         hook_ids = [h['id'] for h in hooks]
@@ -908,7 +928,7 @@ class TestGenPrecommitSnippet:
 
     def test_da_generate_routes_hook(self):
         """da-generate-routes hook is present."""
-        yaml_str = ip._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
+        yaml_str = _init_precommit._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
         config = yaml.safe_load(yaml_str)
         hooks = config['repos'][0]['hooks']
         hook_ids = [h['id'] for h in hooks]
@@ -916,7 +936,7 @@ class TestGenPrecommitSnippet:
 
     def test_hooks_target_conf_d(self):
         """Hooks are limited to conf.d files."""
-        yaml_str = ip._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
+        yaml_str = _init_precommit._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
         config = yaml.safe_load(yaml_str)
         hooks = config['repos'][0]['hooks']
         for hook in hooks:
@@ -938,7 +958,7 @@ class TestGenPrecommitSnippet:
         needed. Executability is asserted in
         tests/ops/test_generated_ci_artifacts.py.
         """
-        yaml_str = ip._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
+        yaml_str = _init_precommit._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
         config = yaml.safe_load(yaml_str)
         hooks = config['repos'][0]['hooks']
         assert hooks, 'no hooks generated'
@@ -947,7 +967,7 @@ class TestGenPrecommitSnippet:
 
     def test_header_mentions_da_tools(self):
         """Header mentions Dynamic Alerting."""
-        yaml_str = ip._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
+        yaml_str = _init_precommit._gen_precommit_snippet('ghcr.io/vencil/da-tools:latest')
         assert 'Dynamic Alerting' in yaml_str
         assert 'da-tools' in yaml_str
 
@@ -961,7 +981,7 @@ class TestGenDaInitMarker:
 
     def test_valid_yaml_structure(self):
         """Generated marker is valid YAML."""
-        yaml_str = ip._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a'])
+        yaml_str = _init_ownership._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a'])
         config = yaml.safe_load(yaml_str)
         assert config is not None
 
@@ -969,13 +989,13 @@ class TestGenDaInitMarker:
         """#1424: no `version` key. It was a hard-coded 2.2.0 that nothing
         reads — init only checks that the marker exists — so it could only
         ever mislead a reader about which release wrote the repo."""
-        yaml_str = ip._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a'])
+        yaml_str = _init_ownership._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a'])
         config = yaml.safe_load(yaml_str)
         assert 'version' not in config
 
     def test_generated_at_field(self):
         """Marker includes generated_at timestamp."""
-        yaml_str = ip._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a'])
+        yaml_str = _init_ownership._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a'])
         config = yaml.safe_load(yaml_str)
         assert 'generated_at' in config
         # Should be ISO format timestamp
@@ -983,31 +1003,31 @@ class TestGenDaInitMarker:
 
     def test_ci_platform_field(self):
         """Marker includes ci_platform."""
-        yaml_str = ip._gen_da_init_marker('gitlab', 'kustomize', ['mariadb'], ['db-a'])
+        yaml_str = _init_ownership._gen_da_init_marker('gitlab', 'kustomize', ['mariadb'], ['db-a'])
         config = yaml.safe_load(yaml_str)
         assert config['ci_platform'] == 'gitlab'
 
     def test_deploy_method_field(self):
         """Marker includes deploy_method."""
-        yaml_str = ip._gen_da_init_marker('github', 'helm', ['mariadb'], ['db-a'])
+        yaml_str = _init_ownership._gen_da_init_marker('github', 'helm', ['mariadb'], ['db-a'])
         config = yaml.safe_load(yaml_str)
         assert config['deploy_method'] == 'helm'
 
     def test_rule_packs_field(self):
         """Marker includes rule_packs list."""
-        yaml_str = ip._gen_da_init_marker('github', 'kustomize', ['mariadb', 'redis'], ['db-a'])
+        yaml_str = _init_ownership._gen_da_init_marker('github', 'kustomize', ['mariadb', 'redis'], ['db-a'])
         config = yaml.safe_load(yaml_str)
         assert config['rule_packs'] == ['mariadb', 'redis']
 
     def test_tenants_field(self):
         """Marker includes tenants list."""
-        yaml_str = ip._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a', 'db-b'])
+        yaml_str = _init_ownership._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a', 'db-b'])
         config = yaml.safe_load(yaml_str)
         assert config['tenants'] == ['db-a', 'db-b']
 
     def test_header_warning(self):
         """Header warns not to edit manually."""
-        yaml_str = ip._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a'])
+        yaml_str = _init_ownership._gen_da_init_marker('github', 'kustomize', ['mariadb'], ['db-a'])
         assert 'Do not edit manually' in yaml_str
         # #1424: say what the marker really does — nothing detects upgrades.
         assert 'upgrade' not in yaml_str
@@ -1028,7 +1048,7 @@ class TestPreviewFiles:
             'deploy': 'kustomize',
             'tenants': ['db-a', 'db-b'],
         }
-        files = ip._preview_files(config, '/tmp')
+        files = _init_plan._preview_files(config, '/tmp')
         # _defaults.yaml + 2 tenant files + GitHub workflow + kustomize (base + 2 overlays)
         # + pre-commit + marker = 10 files
         assert len(files) >= 10
@@ -1040,7 +1060,7 @@ class TestPreviewFiles:
             'deploy': 'kustomize',
             'tenants': ['db-a'],
         }
-        files = ip._preview_files(config, '/tmp')
+        files = _init_plan._preview_files(config, '/tmp')
         assert any('_defaults.yaml' in f for f in files)
 
     def test_includes_tenant_files(self):
@@ -1050,7 +1070,7 @@ class TestPreviewFiles:
             'deploy': 'kustomize',
             'tenants': ['db-a', 'db-b'],
         }
-        files = ip._preview_files(config, '/tmp')
+        files = _init_plan._preview_files(config, '/tmp')
         file_str = ' '.join(files)
         assert 'db-a.yaml' in file_str
         assert 'db-b.yaml' in file_str
@@ -1062,7 +1082,7 @@ class TestPreviewFiles:
             'deploy': 'kustomize',
             'tenants': ['db-a'],
         }
-        files = ip._preview_files(config, '/tmp')
+        files = _init_plan._preview_files(config, '/tmp')
         assert any('github/workflows' in f and '.yaml' in f for f in files)
 
     def test_includes_gitlab_pipeline(self, tmp_path):
@@ -1077,13 +1097,13 @@ class TestPreviewFiles:
             'deploy': 'kustomize',
             'tenants': ['db-a'],
         }
-        files = ip._preview_files(config, str(tmp_path))
+        files = _init_plan._preview_files(config, str(tmp_path))
         assert any('gitlab-ci.d' in f for f in files)
 
     def test_includes_gitlab_root_shell_when_repo_has_none(self, tmp_path):
         """#1357 — the preview lists the root shell on a greenfield repo."""
         config = {'ci': 'gitlab', 'deploy': 'kustomize', 'tenants': ['db-a']}
-        files = ip._preview_files(config, str(tmp_path))
+        files = _init_plan._preview_files(config, str(tmp_path))
         assert any(f.endswith('/.gitlab-ci.yml') for f in files), files
 
     def test_omits_gitlab_root_shell_when_repo_already_has_one(self, tmp_path):
@@ -1095,7 +1115,7 @@ class TestPreviewFiles:
         """
         (tmp_path / '.gitlab-ci.yml').write_text('stages: [build]\n', encoding='utf-8')
         config = {'ci': 'gitlab', 'deploy': 'kustomize', 'tenants': ['db-a']}
-        files = ip._preview_files(config, str(tmp_path))
+        files = _init_plan._preview_files(config, str(tmp_path))
         assert not any(f.endswith('/.gitlab-ci.yml') for f in files), files
         assert any('gitlab-ci.d' in f for f in files), files
 
@@ -1106,7 +1126,7 @@ class TestPreviewFiles:
             'deploy': 'kustomize',
             'tenants': ['db-a'],
         }
-        files = ip._preview_files(config, '/tmp')
+        files = _init_plan._preview_files(config, '/tmp')
         file_str = ' '.join(files)
         assert 'github/workflows' in file_str
         assert 'gitlab-ci.d' in file_str
@@ -1118,7 +1138,7 @@ class TestPreviewFiles:
             'deploy': 'kustomize',
             'tenants': ['db-a'],
         }
-        files = ip._preview_files(config, '/tmp')
+        files = _init_plan._preview_files(config, '/tmp')
         file_str = ' '.join(files)
         assert 'kustomize/base' in file_str
         assert 'kustomize/overlays/dev' in file_str
@@ -1131,7 +1151,7 @@ class TestPreviewFiles:
             'deploy': 'helm',
             'tenants': ['db-a'],
         }
-        files = ip._preview_files(config, '/tmp')
+        files = _init_plan._preview_files(config, '/tmp')
         assert not any('kustomize' in f for f in files)
 
     def test_includes_precommit_snippet(self):
@@ -1141,7 +1161,7 @@ class TestPreviewFiles:
             'deploy': 'kustomize',
             'tenants': ['db-a'],
         }
-        files = ip._preview_files(config, '/tmp')
+        files = _init_plan._preview_files(config, '/tmp')
         assert any('.pre-commit-config' in f for f in files)
 
     def test_includes_marker_file(self):
@@ -1151,7 +1171,7 @@ class TestPreviewFiles:
             'deploy': 'kustomize',
             'tenants': ['db-a'],
         }
-        files = ip._preview_files(config, '/tmp')
+        files = _init_plan._preview_files(config, '/tmp')
         assert any('.da-init.yaml' in f for f in files)
 
 
@@ -1173,7 +1193,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             defaults_path = os.path.join(tmpdir, 'conf.d', '_defaults.yaml')
             assert os.path.isfile(defaults_path)
             assert defaults_path in created
@@ -1189,7 +1209,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             db_a_path = os.path.join(tmpdir, 'conf.d', 'db-a.yaml')
             db_b_path = os.path.join(tmpdir, 'conf.d', 'db-b.yaml')
             assert os.path.isfile(db_a_path)
@@ -1206,7 +1226,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             workflow_path = os.path.join(tmpdir, '.github', 'workflows', 'dynamic-alerting.yaml')
             assert os.path.isfile(workflow_path)
 
@@ -1221,7 +1241,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             pipeline_path = os.path.join(tmpdir, '.gitlab-ci.d', 'dynamic-alerting.yml')
             assert os.path.isfile(pipeline_path)
 
@@ -1236,7 +1256,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             root_path = os.path.join(tmpdir, '.gitlab-ci.yml')
             assert os.path.isfile(root_path)
             assert root_path in created
@@ -1260,7 +1280,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             assert open(root_path, encoding='utf-8').read() == original
             assert root_path not in created
 
@@ -1275,7 +1295,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            ip.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             assert not os.path.exists(os.path.join(tmpdir, '.gitlab-ci.yml'))
 
     # ── Root-shell status detection (adversarial review round 1) ──────────
@@ -1289,7 +1309,7 @@ class TestRunInit:
         root = os.path.join(tmpdir, '.gitlab-ci.yml')
         with open(root, 'w', encoding='utf-8', newline='\n') as fh:
             fh.write(body)
-        return ip._gitlab_root_shell_status(tmpdir)
+        return _init_gitlab_root._gitlab_root_shell_status(tmpdir)
 
     def test_root_file_mentioning_the_path_only_in_a_comment_is_not_wired(self):
         """A comment is not an include. Reading it as one prints an all-clear.
@@ -1305,7 +1325,7 @@ class TestRunInit:
                 '# TODO: wire in .gitlab-ci.d/dynamic-alerting.yml someday\n'
                 'stages: [build]\n',
             )
-            assert status == ip._GL_ROOT_NEEDS_INCLUDE, status
+            assert status == _init_gitlab_root._GL_ROOT_NEEDS_INCLUDE, status
 
     def test_no_existing_file_ever_gets_a_paste_ready_fragment(self):
         """⛔ The rule three reviews converged on, stated once.
@@ -1352,15 +1372,15 @@ class TestRunInit:
         # any indentation — is NEEDS_APPEND, and `unparseable + include` gets
         # there via the line scan rather than the parse.
         expected_status = {
-            'scalar': ip._GL_ROOT_NEEDS_CONVERT,
-            'single mapping': ip._GL_ROOT_NEEDS_CONVERT,
-            'empty list': ip._GL_ROOT_NEEDS_CONVERT,
-            'flow sequence': ip._GL_ROOT_NEEDS_APPEND,
-            'alias': ip._GL_ROOT_NEEDS_APPEND,
-            'block list 0-indent': ip._GL_ROOT_NEEDS_APPEND,
-            'block list 2-indent': ip._GL_ROOT_NEEDS_APPEND,
-            'block list 4-indent': ip._GL_ROOT_NEEDS_APPEND,
-            'unparseable + include': ip._GL_ROOT_NEEDS_APPEND,
+            'scalar': _init_gitlab_root._GL_ROOT_NEEDS_CONVERT,
+            'single mapping': _init_gitlab_root._GL_ROOT_NEEDS_CONVERT,
+            'empty list': _init_gitlab_root._GL_ROOT_NEEDS_CONVERT,
+            'flow sequence': _init_gitlab_root._GL_ROOT_NEEDS_APPEND,
+            'alias': _init_gitlab_root._GL_ROOT_NEEDS_APPEND,
+            'block list 0-indent': _init_gitlab_root._GL_ROOT_NEEDS_APPEND,
+            'block list 2-indent': _init_gitlab_root._GL_ROOT_NEEDS_APPEND,
+            'block list 4-indent': _init_gitlab_root._GL_ROOT_NEEDS_APPEND,
+            'unparseable + include': _init_gitlab_root._GL_ROOT_NEEDS_APPEND,
         }
         assert set(expected_status) == set(shapes), (
             'the status table drifted from the shape table — a shape with no '
@@ -1368,7 +1388,7 @@ class TestRunInit:
         for name, body in shapes.items():
             with tempfile.TemporaryDirectory() as tmpdir:
                 status = self._status_for(tmpdir, body)
-                assert status != ip._GL_ROOT_ALREADY_WIRED, (name, status)
+                assert status != _init_gitlab_root._GL_ROOT_ALREADY_WIRED, (name, status)
                 assert status == expected_status[name], (
                     f'{name}: classified {status!r}, expected '
                     f'{expected_status[name]!r}. NEEDS_APPEND and '
@@ -1376,8 +1396,8 @@ class TestRunInit:
                     f'lead sentences, and collapsing them tells the owner of '
                     f'a scalar / single-mapping / empty `include:` that they '
                     f'already have a list to append to.')
-                snippet = ip._gitlab_root_snippet_for(status)
-                assert snippet == ip._GL_WIRING_EXAMPLE, (
+                snippet = _init_gitlab_root._gitlab_root_snippet_for(status)
+                assert snippet == _init_ci_gitlab._GL_WIRING_EXAMPLE, (
                     f'{name}: got a paste-ready fragment instead of the '
                     f'end-state example — {snippet!r}')
 
@@ -1397,11 +1417,11 @@ class TestRunInit:
         """
         # 1. The end-state example must parse, and `include:` must be a LIST
         #    whose last entry is ours — the shape we are asking them to reach.
-        doc = yaml.safe_load(ip._GL_WIRING_EXAMPLE)
-        assert isinstance(doc, dict), ip._GL_WIRING_EXAMPLE
+        doc = yaml.safe_load(_init_ci_gitlab._GL_WIRING_EXAMPLE)
+        assert isinstance(doc, dict), _init_ci_gitlab._GL_WIRING_EXAMPLE
         entries = doc.get('include')
-        assert isinstance(entries, list) and entries, ip._GL_WIRING_EXAMPLE
-        assert entries[-1] == {'local': ip._GL_PIPELINE_REL.as_posix()}, entries
+        assert isinstance(entries, list) and entries, _init_ci_gitlab._GL_WIRING_EXAMPLE
+        assert entries[-1] == {'local': _init_layout._GL_PIPELINE_REL.as_posix()}, entries
         assert len(entries) >= 2, (
             'the example does not show the customer keeping their own '
             'entries, so it reads as "replace yours with ours"')
@@ -1409,10 +1429,10 @@ class TestRunInit:
         # 2. The ready-made block, actually pasted onto a file that has no
         #    `include:` key — the only state it is offered for.
         original = 'stages: [build]\nbuild:\n  script: [echo hi]\n'
-        pasted = original + '\n' + ip._GL_INCLUDE_SNIPPET
+        pasted = original + '\n' + _init_ci_gitlab._GL_INCLUDE_SNIPPET
         merged = yaml.safe_load(pasted)
         assert merged['include'] == [
-            {'local': ip._GL_PIPELINE_REL.as_posix()}], merged
+            {'local': _init_layout._GL_PIPELINE_REL.as_posix()}], merged
         assert 'build' in merged, (
             'pasting the block lost the rest of the customer file')
 
@@ -1436,13 +1456,13 @@ class TestRunInit:
         }.items():
             with tempfile.TemporaryDirectory() as tmpdir:
                 status = self._status_for(tmpdir, body)
-                assert status == ip._GL_ROOT_NEEDS_CONVERT, (name, status)
-                assert (ip._gitlab_root_snippet_for(status)
-                        == ip._GL_WIRING_EXAMPLE), name
+                assert status == _init_gitlab_root._GL_ROOT_NEEDS_CONVERT, (name, status)
+                assert (_init_gitlab_root._gitlab_root_snippet_for(status)
+                        == _init_ci_gitlab._GL_WIRING_EXAMPLE), name
         # …and a plain block document still gets the convenient block.
         with tempfile.TemporaryDirectory() as tmpdir:
             status = self._status_for(tmpdir, 'stages: [build]\n')
-            assert status == ip._GL_ROOT_NEEDS_INCLUDE, status
+            assert status == _init_gitlab_root._GL_ROOT_NEEDS_INCLUDE, status
 
     def test_no_shell_is_planted_in_a_subdirectory(self):
         """⛔ GitLab reads only the repo root, and the shell's `local:` path is
@@ -1461,7 +1481,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, sub)
+            created = _init_generate.run_init(config, sub)
             assert not os.path.exists(os.path.join(sub, '.gitlab-ci.yml')), (
                 'a root shell was planted in a subdirectory GitLab never '
                 'reads, carrying an include path wrong from the repo root')
@@ -1512,10 +1532,10 @@ class TestRunInit:
                     'namespace': 'monitoring',
                     'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
                 }
-                created = ip.run_init(config, str(sub))
+                created = _init_generate.run_init(config, str(sub))
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    ip._print_summary(created, str(sub), config)
+                    _init_summary._print_summary(created, str(sub), config)
                 out = buf.getvalue()
 
                 assert want in out, (name, out)
@@ -1529,9 +1549,9 @@ class TestRunInit:
                     assert '<keep' not in out, (name, out)
                     # and the block really is safe to paste here
                     doc = yaml.safe_load(
-                        (body or '') + '\n' + ip._gl_block_for(want))
+                        (body or '') + '\n' + _init_ci_gitlab._gl_block_for(want))
                     assert isinstance(doc, dict), (name, doc)
-                    assert want in ip._gitlab_declared_includes(doc), name
+                    assert want in _init_gitlab_root._gitlab_declared_includes(doc), name
                 else:
                     assert '<keep' in out, (
                         f'{name}: a ready-made fragment was handed to a root '
@@ -1565,10 +1585,10 @@ class TestRunInit:
                 }
                 import io
                 import contextlib
-                created = ip.run_init(config, str(sub))
+                created = _init_generate.run_init(config, str(sub))
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    ip._print_summary(created, str(sub), config)
+                    _init_summary._print_summary(created, str(sub), config)
                 out = buf.getvalue()
                 assert not [
                     ln for ln in out.splitlines()
@@ -1607,7 +1627,7 @@ class TestRunInit:
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
                     with pytest.raises(SystemExit):
-                        ip._handle_dry_run(config, str(sub))
+                        _init_dry_run._handle_dry_run(config, str(sub))
                 out = buf.getvalue()
                 warn = [ln for ln in out.splitlines() if '⚠️' in ln]
                 assert warn, (ci, out)
@@ -1647,10 +1667,10 @@ class TestRunInit:
                     with open(os.path.join(tmpdir, '.gitlab-ci.yml'), 'w',
                               encoding='utf-8', newline='\n') as fh:
                         fh.write(body)
-                    created = ip.run_init(config, tmpdir)
+                    created = _init_generate.run_init(config, tmpdir)
                     buf = io.StringIO()
                     with contextlib.redirect_stdout(buf):
-                        ip._print_summary(created, tmpdir, config)
+                        _init_summary._print_summary(created, tmpdir, config)
                     out = buf.getvalue()
                     claims = 'already has an `include:`' in out
                     assert claims == expect_claim, (
@@ -1673,7 +1693,7 @@ class TestRunInit:
                 fh.write('include:\n  - local: alerting/'
                          '.gitlab-ci.d/dynamic-alerting.yml\n')
             from pathlib import Path as _P
-            assert ip._gitlab_root_includes(_P(repo), _P(sub))
+            assert _init_gitlab_root._gitlab_root_includes(_P(repo), _P(sub))
 
             # ⛔ 這條測試原本到此為止——它只呼叫 helper，**從不驅動
             # `_print_summary`**，儘管名字與 docstring 講的都是結尾訊息的
@@ -1690,10 +1710,10 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, sub)
+            created = _init_generate.run_init(config, sub)
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                ip._print_summary(created, sub, config)
+                _init_summary._print_summary(created, sub, config)
             out = buf.getvalue()
             assert 'GitLab wiring already in place' in out, out
             wiring_warnings = [
@@ -1706,11 +1726,11 @@ class TestRunInit:
             # …and a root that includes something else does NOT count.
             with open(root_ci, 'w', encoding='utf-8', newline='\n') as fh:
                 fh.write('include:\n  - template: Security/SAST.yml\n')
-            assert not ip._gitlab_root_includes(_P(repo), _P(sub))
-            created = ip.run_init(config, sub)
+            assert not _init_gitlab_root._gitlab_root_includes(_P(repo), _P(sub))
+            created = _init_generate.run_init(config, sub)
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                ip._print_summary(created, sub, config)
+                _init_summary._print_summary(created, sub, config)
             out2 = buf.getvalue()
             assert 'GitLab wiring already in place' not in out2, out2
             assert any('⚠️' in ln and '.gitlab-ci' in ln
@@ -1724,8 +1744,8 @@ class TestRunInit:
         """
         with tempfile.TemporaryDirectory() as tmpdir:
             status = self._status_for(tmpdir, 'stages: [build]\n')
-            assert status == ip._GL_ROOT_NEEDS_INCLUDE, status
-            assert ip._gitlab_root_snippet_for(status) == ip._GL_INCLUDE_SNIPPET
+            assert status == _init_gitlab_root._GL_ROOT_NEEDS_INCLUDE, status
+            assert _init_gitlab_root._gitlab_root_snippet_for(status) == _init_ci_gitlab._GL_INCLUDE_SNIPPET
 
     def test_output_dir_below_the_repo_root_is_not_reported_as_wired(self):
         """⛔ Every GitLab claim is about the REPOSITORY root.
@@ -1746,8 +1766,8 @@ class TestRunInit:
                 fh.write('include:\n  - local: .gitlab-ci.d/sast.yml\n')
             sub = os.path.join(repo, 'alerting')
             os.makedirs(sub)
-            assert ip._enclosing_repo_root(sub) is not None
-            assert ip._enclosing_repo_root(repo) is None, (
+            assert _init_layout._enclosing_repo_root(sub) is not None
+            assert _init_layout._enclosing_repo_root(repo) is None, (
                 'the repo root itself must not be treated as a subdirectory')
 
     # ⛔ RESTORED. These three were written to close earlier review findings
@@ -1780,8 +1800,8 @@ class TestRunInit:
                 'force': True,
             }
             # Two runs: the second is the "already initialised, forced" shape.
-            ip.run_init(config, tmpdir)
-            created = ip.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             assert open(root_path, encoding='utf-8').read() == original, (
                 '--force rewrote an existing root .gitlab-ci.yml, deleting '
                 "the customer's own pipeline")
@@ -1799,7 +1819,7 @@ class TestRunInit:
             with tempfile.TemporaryDirectory() as tmpdir:
                 status = self._status_for(
                     tmpdir, f'include:\n  - local: {spelling}\n')
-                assert status == ip._GL_ROOT_ALREADY_WIRED, (spelling, status)
+                assert status == _init_gitlab_root._GL_ROOT_ALREADY_WIRED, (spelling, status)
 
     def test_root_shell_only_names_stages_the_pipeline_declares(self):
         """⛔ The shell is shipped INTO the customer's repo and tells them
@@ -1808,10 +1828,10 @@ class TestRunInit:
         it gets a pipeline GitLab refuses to build, so nothing runs at all,
         validation included. Derive, do not retype.
         """
-        shell = ip._gen_gitlab_root_shell()
+        shell = _init_ci_gitlab._gen_gitlab_root_shell()
         declared = yaml.safe_load(
-            ip._gen_gitlab_ci('monitoring', 'img', 'kustomize'))['stages']
-        assert list(ip._GL_STAGES) == declared, (ip._GL_STAGES, declared)
+            _init_ci_gitlab._gen_gitlab_ci('monitoring', 'img', 'kustomize'))['stages']
+        assert list(_init_ci_gitlab._GL_STAGES) == declared, (_init_ci_gitlab._GL_STAGES, declared)
         named = re.search(r'drawn from that list \(([^)]*)\)', shell)
         assert named, shell
         assert [x.strip() for x in named.group(1).split(',')] == declared
@@ -1822,14 +1842,14 @@ class TestRunInit:
                 tmpdir,
                 'include:\n  - local: .gitlab-ci.d/dynamic-alerting.yml\n',
             )
-            assert status == ip._GL_ROOT_ALREADY_WIRED, status
+            assert status == _init_gitlab_root._GL_ROOT_ALREADY_WIRED, status
 
     def test_include_shorthand_string_form_is_understood(self):
         """`include:` also accepts a bare string; that is still wired."""
         with tempfile.TemporaryDirectory() as tmpdir:
             status = self._status_for(
                 tmpdir, 'include: .gitlab-ci.d/dynamic-alerting.yml\n')
-            assert status == ip._GL_ROOT_ALREADY_WIRED, status
+            assert status == _init_gitlab_root._GL_ROOT_ALREADY_WIRED, status
 
     def test_gitlab_custom_tags_degrade_safely_not_to_a_false_all_clear(self):
         """`!reference` is ordinary in a real pipeline and SafeLoader raises.
@@ -1850,25 +1870,25 @@ class TestRunInit:
                 'include:\n  - local: .gitlab-ci.d/dynamic-alerting.yml\n'
                 'job:\n  script:\n    - !reference [.setup, script]\n',
             )
-            assert status != ip._GL_ROOT_ALREADY_WIRED, status
-            assert ip._gitlab_root_snippet_for(status) == ip._GL_WIRING_EXAMPLE
-            assert not ip._gitlab_root_shell_is_needed(tmpdir)
+            assert status != _init_gitlab_root._GL_ROOT_ALREADY_WIRED, status
+            assert _init_gitlab_root._gitlab_root_snippet_for(status) == _init_ci_gitlab._GL_WIRING_EXAMPLE
+            assert not _init_gitlab_root._gitlab_root_shell_is_needed(tmpdir)
 
     def test_unparseable_without_an_include_key_gets_the_block(self):
         """No parse AND no `include:` line — the whole block is safe here."""
         with tempfile.TemporaryDirectory() as tmpdir:
             status = self._status_for(
                 tmpdir, 'job:\n  script:\n    - !reference [.a, script]\n')
-            assert status == ip._GL_ROOT_UNPARSEABLE, status
-            assert 'include:' in ip._gitlab_root_snippet_for(status)
+            assert status == _init_gitlab_root._GL_ROOT_UNPARSEABLE, status
+            assert 'include:' in _init_gitlab_root._gitlab_root_snippet_for(status)
 
     def test_unparseable_root_file_is_never_reported_as_wired(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             status = self._status_for(tmpdir, 'include: [unclosed\n')
             # The property that matters is never "wired" — the shape choice
             # may legitimately come from the line scan.
-            assert status != ip._GL_ROOT_ALREADY_WIRED, status
-            assert not ip._gitlab_root_shell_is_needed(tmpdir)
+            assert status != _init_gitlab_root._GL_ROOT_ALREADY_WIRED, status
+            assert not _init_gitlab_root._gitlab_root_shell_is_needed(tmpdir)
 
     def test_dangling_symlink_at_the_root_path_is_not_written_through(self):
         """`exists()` follows symlinks, so a broken one reads as "no file".
@@ -1895,7 +1915,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            ip.run_init(config, target)
+            _init_generate.run_init(config, target)
             assert not os.path.exists(outside), (
                 'run_init followed a dangling symlink and wrote the root shell '
                 'outside --output-dir')
@@ -1911,7 +1931,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             kust_path = os.path.join(tmpdir, 'kustomize', 'base', 'kustomization.yaml')
             assert os.path.isfile(kust_path)
 
@@ -1926,7 +1946,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             dev_path = os.path.join(tmpdir, 'kustomize', 'overlays', 'dev', 'kustomization.yaml')
             prod_path = os.path.join(tmpdir, 'kustomize', 'overlays', 'prod', 'kustomization.yaml')
             assert os.path.isfile(dev_path)
@@ -1943,7 +1963,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             precommit_path = os.path.join(tmpdir, '.pre-commit-config.da.yaml')
             assert os.path.isfile(precommit_path)
 
@@ -1958,7 +1978,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             marker_path = os.path.join(tmpdir, '.da-init.yaml')
             assert os.path.isfile(marker_path)
 
@@ -1973,7 +1993,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             assert isinstance(created, list)
             assert len(created) > 0
             # All paths should exist
@@ -1991,7 +2011,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            ip.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             defaults_path = os.path.join(tmpdir, 'conf.d', '_defaults.yaml')
             with open(defaults_path, 'r', encoding='utf-8') as f:
                 config_data = yaml.safe_load(f)
@@ -2009,7 +2029,7 @@ class TestRunInit:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            ip.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             tenant_path = os.path.join(tmpdir, 'conf.d', 'db-a.yaml')
             with open(tenant_path, 'r', encoding='utf-8') as f:
                 tenant_data = yaml.safe_load(f)
@@ -2026,7 +2046,7 @@ class TestRunInit:
                 'namespace': 'custom-ns',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            ip.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             marker_path = os.path.join(tmpdir, '.da-init.yaml')
             with open(marker_path, 'r', encoding='utf-8') as f:
                 marker_data = yaml.safe_load(f)
@@ -2083,7 +2103,7 @@ class TestCiDeployCombinations:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             assert len(created) > 0
             # All files should exist
             for path in created:
@@ -2108,7 +2128,7 @@ class TestMarkerFileDetection:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created1 = ip.run_init(config, tmpdir)
+            created1 = _init_generate.run_init(config, tmpdir)
             marker_path = os.path.join(tmpdir, '.da-init.yaml')
             assert os.path.isfile(marker_path)
 
@@ -2132,7 +2152,7 @@ class TestMarkerFileDetection:
                 'namespace': 'infra',
                 'da_tools_image': 'ghcr.io/custom/da-tools:v2.0',
             }
-            ip.run_init(original_config, tmpdir)
+            _init_generate.run_init(original_config, tmpdir)
             marker_path = os.path.join(tmpdir, '.da-init.yaml')
             with open(marker_path, 'r', encoding='utf-8') as f:
                 marker = yaml.safe_load(f)
@@ -2161,7 +2181,7 @@ class TestFileContentValidation:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            ip.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             workflow_path = os.path.join(tmpdir, '.github', 'workflows', 'dynamic-alerting.yaml')
             with open(workflow_path, 'r', encoding='utf-8') as f:
                 workflow = yaml.safe_load(f)
@@ -2179,7 +2199,7 @@ class TestFileContentValidation:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            ip.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             pipeline_path = os.path.join(tmpdir, '.gitlab-ci.d', 'dynamic-alerting.yml')
             with open(pipeline_path, 'r', encoding='utf-8') as f:
                 pipeline = yaml.safe_load(f)
@@ -2197,7 +2217,7 @@ class TestFileContentValidation:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            ip.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             base_path = os.path.join(tmpdir, 'kustomize', 'base', 'kustomization.yaml')
             with open(base_path, 'r', encoding='utf-8') as f:
                 base = yaml.safe_load(f)
@@ -2215,7 +2235,7 @@ class TestFileContentValidation:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            ip.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             precommit_path = os.path.join(tmpdir, '.pre-commit-config.da.yaml')
             with open(precommit_path, 'r', encoding='utf-8') as f:
                 precommit = yaml.safe_load(f)
@@ -2241,7 +2261,7 @@ class TestEdgeCases:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             assert len(created) > 0
 
     def test_many_tenants(self):
@@ -2255,7 +2275,7 @@ class TestEdgeCases:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             # Should have defaults + 10 tenant files + workflow + kustomize + other
             assert len(created) >= 10
 
@@ -2270,7 +2290,7 @@ class TestEdgeCases:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             defaults_path = os.path.join(tmpdir, 'conf.d', '_defaults.yaml')
             with open(defaults_path, 'r', encoding='utf-8') as f:
                 defaults = yaml.safe_load(f)
@@ -2280,7 +2300,7 @@ class TestEdgeCases:
     def test_all_selectable_rule_packs(self):
         """Initialization with all 13 selectable packs works."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            selectable = ip._selectable_rule_packs()
+            selectable = _init_confd_content._selectable_rule_packs()
             config = {
                 'ci': 'github',
                 'deploy': 'kustomize',
@@ -2289,7 +2309,7 @@ class TestEdgeCases:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             assert len(created) > 0
             defaults_path = os.path.join(tmpdir, 'conf.d', '_defaults.yaml')
             with open(defaults_path, 'r', encoding='utf-8') as f:
@@ -2309,7 +2329,7 @@ class TestEdgeCases:
                 'namespace': 'custom-monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             # #4570: the namespace lives in da-render.yaml, not the base.
             with open(os.path.join(tmpdir, 'da-render.yaml'), 'r', encoding='utf-8') as f:
                 render = yaml.safe_load(f)
@@ -2326,7 +2346,7 @@ class TestEdgeCases:
                 'namespace': 'monitoring',
                 'da_tools_image': 'registry.example.com/da-tools:v1.0',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             workflow_path = os.path.join(tmpdir, '.github', 'workflows', 'dynamic-alerting.yaml')
             with open(workflow_path, 'r', encoding='utf-8') as f:
                 content = f.read()
@@ -2604,20 +2624,20 @@ class TestGitOpsNativeModeIsRefused:
     def test_run_init_refuses_a_git_config_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with pytest.raises(ValueError, match='issue 1349'):
-                ip.run_init(dict(self._CFG, config_source='git',
+                _init_generate.run_init(dict(self._CFG, config_source='git',
                                  git_repo='https://example.com/r.git'), tmpdir)
             assert not os.listdir(tmpdir)
 
     def test_the_default_config_still_writes_no_gitops_tree(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            created = ip.run_init(dict(self._CFG), tmpdir)
+            created = _init_generate.run_init(dict(self._CFG), tmpdir)
         assert created, 'anti-vacuity: run_init wrote nothing at all'
         assert not [f for f in created if 'gitops' in f or 'git-sync' in f], created
 
     def test_the_refusal_names_the_ticket_the_customer_way(self):
         """客戶 repo 裡的 `#1349` 會連到**他們自己**的 issue 1349。"""
-        assert 'issue 1349' in ip._GIT_MODE_REFUSAL
-        assert '#1349' not in ip._GIT_MODE_REFUSAL
+        assert 'issue 1349' in _init_validate._GIT_MODE_REFUSAL
+        assert '#1349' not in _init_validate._GIT_MODE_REFUSAL
 
 class TestDaToolsImagePinnedToThisRelease:
     """#2900 / ADR-036 §6：產生的設定固定在「產生專案時那一版」的 da-tools tag。
@@ -2655,7 +2675,7 @@ class TestDaToolsImagePinnedToThisRelease:
             ['--ci', 'both', '--tenants', 'tenant-x', '--non-interactive',
              '-o', tmpdir, *extra])
         config = ip._build_config_from_args(args, ip._build_parser())
-        ip.run_init(config, tmpdir)
+        _init_generate.run_init(config, tmpdir)
         out = {}
         for root, _dirs, files in os.walk(tmpdir):
             for fn in files:
@@ -2665,7 +2685,7 @@ class TestDaToolsImagePinnedToThisRelease:
         return out
 
     def test_the_default_is_this_releases_version_tag(self):
-        assert ip.DA_TOOLS_IMAGE == self._expected()
+        assert _init_pins.DA_TOOLS_IMAGE == self._expected()
         defaults = [a.default for a in ip._build_parser()._actions
                     if a.dest == 'da_tools_image']
         assert defaults == [self._expected()], defaults
@@ -2896,7 +2916,7 @@ class TestCustomerDeliveredImagePins:
 
     @staticmethod
     def _pipeline(deploy, da_tools_image='ghcr.io/vencil/da-tools:v9.9.9'):
-        return yaml.safe_load(ip._gen_gitlab_ci('monitoring', da_tools_image, deploy))
+        return yaml.safe_load(_init_ci_gitlab._gen_gitlab_ci('monitoring', da_tools_image, deploy))
 
     @staticmethod
     def _tag_of(ref):
@@ -2912,7 +2932,7 @@ class TestCustomerDeliveredImagePins:
 
     def test_pin_table_entries_are_concrete(self):
         """Every pinned ref names a repository AND a non-floating tag."""
-        refs = [ref for _, ref in ip._GITLAB_APPLY_IMAGES.values()]
+        refs = [ref for _, ref in _init_pins._GITLAB_APPLY_IMAGES.values()]
         # ⚠️ 4 before #1351 retired `--deploy argocd` and its
         # `quay.io/argoproj/argocd` pin with it; 3 before #1349 withdrew GitOps
         # Native Mode and its git-sync pin. ⛔ The floor tracks the pin table's
@@ -2946,7 +2966,7 @@ class TestCustomerDeliveredImagePins:
         `test_github_helm_apply_installs_the_pinned_helm_before_using_it` makes
         the GitHub side follow it.
         """
-        _, ref = ip._GITLAB_APPLY_IMAGES['helm']
+        _, ref = _init_pins._GITLAB_APPLY_IMAGES['helm']
         tag = self._tag_of(ref)
         major = tag.lstrip('v').split('.', 1)[0]
         assert major == '4', (
@@ -3014,11 +3034,11 @@ class TestCustomerDeliveredImagePins:
         row left all tests green while `--deploy flux` fell through to the
         argocd script running inside whatever image the new row named.
         """
-        assert set(ip._GITLAB_APPLY_IMAGES) == set(self._IMAGE_IDENTITY), (
+        assert set(_init_pins._GITLAB_APPLY_IMAGES) == set(self._IMAGE_IDENTITY), (
             'pin table and identity table disagree:\n'
-            f'  in pin table only: {sorted(set(ip._GITLAB_APPLY_IMAGES) - set(self._IMAGE_IDENTITY))}\n'
-            f'  in identity only:  {sorted(set(self._IMAGE_IDENTITY) - set(ip._GITLAB_APPLY_IMAGES))}')
-        assert set(ip._GITLAB_APPLY_IMAGES) == set(self._SCRIPT_MARKER), (
+            f'  in pin table only: {sorted(set(_init_pins._GITLAB_APPLY_IMAGES) - set(self._IMAGE_IDENTITY))}\n'
+            f'  in identity only:  {sorted(set(self._IMAGE_IDENTITY) - set(_init_pins._GITLAB_APPLY_IMAGES))}')
+        assert set(_init_pins._GITLAB_APPLY_IMAGES) == set(self._SCRIPT_MARKER), (
             'pin table and script-marker table disagree — a method with no '
             'marker would make test_apply_image_matches_the_command_it_runs '
             'unable to identify its branch')
@@ -3031,7 +3051,7 @@ class TestCustomerDeliveredImagePins:
         that an image works. This is a memory of past measurements, not a
         capability check.
         """
-        _, ref = ip._GITLAB_APPLY_IMAGES[deploy]
+        _, ref = _init_pins._GITLAB_APPLY_IMAGES[deploy]
         repo = self._repo_of(ref)
         assert repo not in self._MEASURED_UNUSABLE, (
             f'{deploy!r} is mapped to {repo!r}, which was measured unusable: '
@@ -3046,7 +3066,7 @@ class TestCustomerDeliveredImagePins:
         kubectl — on a job carrying production cluster credentials. The variable
         NAME is not evidence either; it is chosen in the same dict.
         """
-        var, ref = ip._GITLAB_APPLY_IMAGES[deploy]
+        var, ref = _init_pins._GITLAB_APPLY_IMAGES[deploy]
         repo = self._repo_of(ref).lower()
         wanted = self._IMAGE_IDENTITY[deploy]
         assert any(w in repo for w in wanted), (
@@ -3078,7 +3098,7 @@ class TestCustomerDeliveredImagePins:
         name = image['name']
         assert name.startswith('$'), f'apply stage pins a literal ref: {name!r}'
         var = name[1:]
-        expected_var, expected_ref = ip._gitlab_apply_image(deploy)
+        expected_var, expected_ref = _init_pins._gitlab_apply_image(deploy)
         assert var == expected_var, f'job references ${var}, table says ${expected_var}'
         assert doc['variables'].get(var) == expected_ref, (
             f'variables: declares {doc["variables"].get(var)!r} but the pin '
@@ -3102,9 +3122,9 @@ class TestCustomerDeliveredImagePins:
         doc = self._pipeline(deploy)
         job = doc['apply-shards']
         name = job['image']['name']
-        assert name == '$' + ip._GITLAB_HELM_SHARD_IMAGE[0], name
+        assert name == '$' + _init_pins._GITLAB_HELM_SHARD_IMAGE[0], name
         ref = doc['variables'][name[1:]]
-        assert ref == ip._GITLAB_HELM_SHARD_IMAGE[1], ref
+        assert ref == _init_pins._GITLAB_HELM_SHARD_IMAGE[1], ref
         repo = self._repo_of(ref)
         assert 'kubectl' in repo.lower() and repo not in self._MEASURED_UNUSABLE, repo
         assert any(line.startswith('kubectl apply') for line in job['script']), job['script']
@@ -3140,7 +3160,7 @@ class TestCustomerDeliveredImagePins:
         assert len(branches) == 1, (
             f'could not identify the apply branch from the rendered script '
             f'(matched {branches}); the markers need updating')
-        expected_var, _ = ip._gitlab_apply_image(branches[0])
+        expected_var, _ = _init_pins._gitlab_apply_image(branches[0])
         assert var == expected_var, (
             f'script runs the {branches[0]!r} branch but the image comes from '
             f'${var} (expected ${expected_var})')
@@ -3157,7 +3177,7 @@ class TestCustomerDeliveredImagePins:
         """
         sentinel = 'registry.internal:5000/team/da-tools:v9.9.9'
         with tempfile.TemporaryDirectory() as tmpdir:
-            ip.run_init({
+            _init_generate.run_init({
                 'ci': 'both',
                 'deploy': 'kustomize',
                 'rule_packs': ['mariadb'],
@@ -3186,7 +3206,7 @@ class TestCustomerDeliveredImagePins:
         still got a snippet that pulled from ghcr.io. The negative half of the
         assertion is what pins that: the default must NOT survive an override.
         """
-        snippet = ip._gen_precommit_snippet('registry.internal/da-tools:v2.9.0')
+        snippet = _init_precommit._gen_precommit_snippet('registry.internal/da-tools:v2.9.0')
         assert 'registry.internal/da-tools:v2.9.0' in snippet
         assert 'ghcr.io/vencil/da-tools' not in snippet
 
@@ -3212,16 +3232,16 @@ class TestCustomerDeliveredImagePins:
         the list, not the scan, was the hole.
         """
         offenders, scanned, first_party = [], 0, 0
-        assert ip.DA_TOOLS_IMAGE, 'anti-vacuity: no default da-tools image to grade'
+        assert _init_pins.DA_TOOLS_IMAGE, 'anti-vacuity: no default da-tools image to grade'
         for deploy in ('kustomize', 'helm'):
             with tempfile.TemporaryDirectory() as tmpdir:
-                ip.run_init({
+                _init_generate.run_init({
                     'ci': 'both',
                     'deploy': deploy,
                     'rule_packs': ['mariadb'],
                     'tenants': ['db-a'],
                     'namespace': 'monitoring',
-                    'da_tools_image': ip.DA_TOOLS_IMAGE,
+                    'da_tools_image': _init_pins.DA_TOOLS_IMAGE,
                 }, tmpdir)
                 for root, _dirs, files in os.walk(tmpdir):
                     for fn in files:
@@ -3255,10 +3275,10 @@ class TestCustomerDeliveredImagePins:
                     # #2900: the exact default `da-tools init` shipped before.
                     'ghcr.io/vencil/da-tools:latest'):
             assert self._FLOATING_RE.findall(f'      image: {bad}') == [bad]
-        assert not self._FLOATING_RE.findall(f'      DA_TOOLS_IMAGE: {ip.DA_TOOLS_IMAGE}')
+        assert not self._FLOATING_RE.findall(f'      DA_TOOLS_IMAGE: {_init_pins.DA_TOOLS_IMAGE}')
         # ...and must not fire on a pinned ref or on a GitHub runner label.
         assert not self._FLOATING_RE.findall('    runs-on: ubuntu-latest')
-        pinned = next(iter(ip._GITLAB_APPLY_IMAGES.values()))[1]
+        pinned = next(iter(_init_pins._GITLAB_APPLY_IMAGES.values()))[1]
         assert not self._FLOATING_RE.findall(f'      image: {pinned}')
 
     # ── Helm charts are refs too (issue 2932) ─────────────────────────────
@@ -3308,13 +3328,13 @@ class TestCustomerDeliveredImagePins:
         commands, offenders = [], []
         for deploy in ('kustomize', 'helm'):
             with tempfile.TemporaryDirectory() as tmpdir:
-                ip.run_init({
+                _init_generate.run_init({
                     'ci': 'both',
                     'deploy': deploy,
                     'rule_packs': ['mariadb'],
                     'tenants': ['db-a'],
                     'namespace': 'monitoring',
-                    'da_tools_image': ip.DA_TOOLS_IMAGE,
+                    'da_tools_image': _init_pins.DA_TOOLS_IMAGE,
                 }, tmpdir)
                 for root, _dirs, files in os.walk(tmpdir):
                     for fn in files:
@@ -3365,15 +3385,15 @@ class TestCustomerDeliveredImagePins:
                                'Chart.yaml'), encoding='utf-8') as fh:
             chart = yaml.safe_load(fh)
         assert chart['name'] == 'threshold-exporter', chart.get('name')
-        assert str(chart['version']) == ip.THRESHOLD_EXPORTER_CHART_VERSION, (
-            f'init pins chart {ip.THRESHOLD_EXPORTER_CHART_VERSION!r} but '
+        assert str(chart['version']) == _init_pins.THRESHOLD_EXPORTER_CHART_VERSION, (
+            f'init pins chart {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION!r} but '
             f'helm/threshold-exporter/Chart.yaml is {chart["version"]!r}; '
             f'`bump_docs.py --exporter` moves both')
-        assert ip.THRESHOLD_EXPORTER_CHART.endswith('/' + chart['name'])
-        gl = ip._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:v9.9.9', 'helm')
-        gh = ip._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:v9.9.9', 'helm')
-        want = (f'{ip.THRESHOLD_EXPORTER_CHART} --version '
-                f'{ip.THRESHOLD_EXPORTER_CHART_VERSION}')
+        assert _init_pins.THRESHOLD_EXPORTER_CHART.endswith('/' + chart['name'])
+        gl = _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:v9.9.9', 'helm')
+        gh = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:v9.9.9', 'helm')
+        want = (f'{_init_pins.THRESHOLD_EXPORTER_CHART} --version '
+                f'{_init_pins.THRESHOLD_EXPORTER_CHART_VERSION}')
         assert want in gl and want in gh, 'a generator dropped the chart pin'
 
 
@@ -3412,10 +3432,10 @@ class TestSubdirectoryContentsAreNotOnlyAPlacementProblem:
         target = repo / out_sub if out_sub else repo
         target.mkdir(exist_ok=True)
         config = dict(self._CONFIG, ci=ci)
-        created = ip.run_init(config, str(target))
+        created = _init_generate.run_init(config, str(target))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            ip._print_summary(created, str(target), config)
+            _init_summary._print_summary(created, str(target), config)
         return buf.getvalue()
 
     def test_the_subdir_contents_already_carry_the_offset(self):
@@ -3435,15 +3455,15 @@ class TestSubdirectoryContentsAreNotOnlyAPlacementProblem:
             sub = repo / 'alerting'
             sub.mkdir()
             config = dict(self._CONFIG)
-            created = ip.run_init(config, str(sub))
+            created = _init_generate.run_init(config, str(sub))
             out = _summary_text(sub, config, created)
-            for rel in (ip._GH_WORKFLOW_REL, ip._GL_PIPELINE_REL):
-                values = ip._root_relative_ci_paths(sub / rel, 'alerting')
+            for rel in (_init_layout._GH_WORKFLOW_REL, _init_layout._GL_PIPELINE_REL):
+                values = _init_summary._root_relative_ci_paths(sub / rel, 'alerting')
                 assert values, f'{rel} 抽不到任何 repo 相對路徑——抽取器瞎了'
                 bad = [v for v in values if not v.startswith('alerting/')]
                 assert not bad, (
                     f'{rel} 裡這些路徑還是以 repo 根為基準：{bad}\n{out}')
-            pc = ip._precommit_root_relative_paths(
+            pc = _init_summary._precommit_root_relative_paths(
                 sub / '.pre-commit-config.da.yaml')
             assert pc, 'pre-commit 產物抽不到任何路徑——那正是舊清單漏掉的那一格'
             assert all(v.startswith('alerting/') for v in pc), pc
@@ -3466,8 +3486,8 @@ class TestSubdirectoryContentsAreNotOnlyAPlacementProblem:
             sub = repo / 'alerting'
             sub.mkdir()
             config = dict(self._CONFIG)
-            created = ip.run_init(config, str(sub))
-            _deoffset_in_file(sub / ip._GH_WORKFLOW_REL, 'alerting')
+            created = _init_generate.run_init(config, str(sub))
+            _deoffset_in_file(sub / _init_layout._GH_WORKFLOW_REL, 'alerting')
             out = _summary_text(sub, config, created)
         assert _CONTENTS_PENDING_MARKER in out, (
             f'把 workflow 的路徑改回 repo 根之後，那一步沒有回報\n{out}')
@@ -3502,7 +3522,7 @@ class TestSubdirectoryContentsAreNotOnlyAPlacementProblem:
             (repo / '.git').mkdir(parents=True)
             sub = repo / 'alerting'
             sub.mkdir()
-            stale = sub / ip._GL_PIPELINE_REL
+            stale = sub / _init_layout._GL_PIPELINE_REL
             stale.parent.mkdir(parents=True, exist_ok=True)
             stale.write_text(
                 'stages: [validate]\n'
@@ -3510,10 +3530,10 @@ class TestSubdirectoryContentsAreNotOnlyAPlacementProblem:
                 '  rules:\n    - changes: [stale-tree/**/*]\n',
                 encoding='utf-8', newline='\n')
             config = dict(self._CONFIG, ci='github')
-            created = ip.run_init(config, str(sub))
+            created = _init_generate.run_init(config, str(sub))
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                ip._print_summary(created, str(sub), config)
+                _init_summary._print_summary(created, str(sub), config)
             out = buf.getvalue()
         # ⛔ 前置改成 ✅ 標記（issue 1454 C）：這一步現在的正常輸出是
         # 「沒有待補」，而不是「還沒完」。仍然是反空洞斷言——它保證那一步
@@ -3539,7 +3559,7 @@ class TestSubdirectoryContentsAreNotOnlyAPlacementProblem:
             (repo / '.git').mkdir(parents=True)
             sub = repo / 'alerting'
             sub.mkdir()
-            stale = sub / ip._GH_WORKFLOW_REL
+            stale = sub / _init_layout._GH_WORKFLOW_REL
             stale.parent.mkdir(parents=True, exist_ok=True)
             stale.write_text(
                 'name: stale\non:\n  push:\n    paths:\n'
@@ -3547,10 +3567,10 @@ class TestSubdirectoryContentsAreNotOnlyAPlacementProblem:
                 '    runs-on: ubuntu-latest\n    steps:\n      - run: true\n',
                 encoding='utf-8', newline='\n')
             config = dict(self._CONFIG, ci='gitlab')
-            created = ip.run_init(config, str(sub))
+            created = _init_generate.run_init(config, str(sub))
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                ip._print_summary(created, str(sub), config)
+                _init_summary._print_summary(created, str(sub), config)
             out = buf.getvalue()
         assert _CONTENTS_OK_MARKER in out, out
         assert 'stale-gh-tree/**' not in out, (
@@ -3582,15 +3602,15 @@ class TestSubdirectoryContentsAreNotOnlyAPlacementProblem:
             (repo / '.git').mkdir(parents=True)
             sub = repo / 'alerting'
             sub.mkdir()
-            ip.run_init(dict(self._CONFIG), str(sub))
-            gl = sub / ip._GL_PIPELINE_REL
+            _init_generate.run_init(dict(self._CONFIG), str(sub))
+            gl = sub / _init_layout._GL_PIPELINE_REL
             doc = yaml.safe_load(gl.read_text(encoding='utf-8'))
             doc['probe-job'] = {
                 'stage': 'validate', 'script': ['true'],
                 'rules': [{'changes': ['probe-tree/**/*']}],
             }
             gl.write_text(yaml.safe_dump(doc), encoding='utf-8', newline='\n')
-            assert 'probe-tree/**/*' in ip._root_relative_ci_paths(gl), (
+            assert 'probe-tree/**/*' in _init_summary._root_relative_ci_paths(gl), (
                 '新加的 job 的 path filter 沒有被推導出來——這份清單是寫死的')
 
     def test_the_long_form_changes_mapping_is_not_missed(self):
@@ -3602,7 +3622,7 @@ class TestSubdirectoryContentsAreNotOnlyAPlacementProblem:
                 'job:\n  rules:\n    - changes:\n        paths:\n'
                 '          - conf.d/**/*\n        compare_to: main\n',
                 encoding='utf-8', newline='\n')
-            assert ip._root_relative_ci_paths(f) == ['conf.d/**/*']
+            assert _init_summary._root_relative_ci_paths(f) == ['conf.d/**/*']
 
 
 class TestShippedStageNumbersMatchTheDeclaredStages:
@@ -3619,24 +3639,24 @@ class TestShippedStageNumbersMatchTheDeclaredStages:
     @pytest.mark.parametrize('deploy', ['kustomize', 'helm'])
     def test_no_stage_banner_numbers_past_the_declared_list(self, deploy):
         import re as _re
-        body = ip._build_gitlab_apply_stage(deploy, 'monitoring')
+        body = _init_ci_gitlab._build_gitlab_apply_stage(deploy, 'monitoring')
         numbers = [int(n) for n in _re.findall(r'──\s*Stage\s+(\d+)\s*:', body)]
         assert numbers, body
-        assert max(numbers) <= len(ip._GL_STAGES), (
+        assert max(numbers) <= len(_init_ci_gitlab._GL_STAGES), (
             f'{deploy}: apply 區段自稱 Stage {max(numbers)}，但這條 pipeline '
-            f'只宣告 {len(ip._GL_STAGES)} 個 stage {ip._GL_STAGES}——這行會出貨'
+            f'只宣告 {len(_init_ci_gitlab._GL_STAGES)} 個 stage {_init_ci_gitlab._GL_STAGES}——這行會出貨'
             f'到客戶 repo。\n{body}')
 
     @pytest.mark.parametrize('deploy', ['kustomize', 'helm'])
     def test_the_number_is_derived_not_retyped(self, deploy):
         """反向釘：改動 `_GL_STAGES` 必須連帶改動印出來的編號。"""
-        body_now = ip._build_gitlab_apply_stage(deploy, 'monitoring')
-        original = ip._GL_STAGES
+        body_now = _init_ci_gitlab._build_gitlab_apply_stage(deploy, 'monitoring')
+        original = _init_ci_gitlab._GL_STAGES
         try:
-            ip._GL_STAGES = original + ('extra',)
-            body_more = ip._build_gitlab_apply_stage(deploy, 'monitoring')
+            _init_ci_gitlab._GL_STAGES = original + ('extra',)
+            body_more = _init_ci_gitlab._build_gitlab_apply_stage(deploy, 'monitoring')
         finally:
-            ip._GL_STAGES = original
+            _init_ci_gitlab._GL_STAGES = original
         assert body_now != body_more, (
             f'{deploy}: 多宣告一個 stage 之後 apply 區段的編號沒有跟著動——'
             '那個數字是重打的，不是推導的')
@@ -3652,8 +3672,8 @@ class TestShippedStageNumbersMatchTheDeclaredStages:
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
             from pathlib import Path as _P
-            ip.run_init(config, tmpdir)
-            text = (_P(tmpdir) / ip._GL_PIPELINE_REL).read_text(
+            _init_generate.run_init(config, tmpdir)
+            text = (_P(tmpdir) / _init_layout._GL_PIPELINE_REL).read_text(
                 encoding='utf-8')
         declared = yaml.safe_load(text)['stages']
         banners = [int(n) for n in _re.findall(r'──\s*Stage\s+(\d+)\s*:', text)]
@@ -3688,12 +3708,12 @@ class TestTheApplyStageAdmitsItNeedsCredentials:
         是死的，兩列都在測英文那一句。實測：把整段中文憑證訊息刪掉，這個
         class 7/7 全綠、tests/ops 4515 全綠。
 
-        同一分支的其他測試用的都是 `setattr(ip, '_LANG', …)`；這條是唯一的
+        同一分支的其他測試用的都是 `setattr(_init_lang, 'CLI_LANG', …)`；這條是唯一的
         例外，而它偏偏是宣稱雙語的那條。
         """
         import contextlib
         import io
-        monkeypatch.setattr(ip, '_LANG', lang)
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', lang)
         with tempfile.TemporaryDirectory() as tmpdir:
             config = {
                 'ci': 'github', 'deploy': deploy,
@@ -3701,10 +3721,10 @@ class TestTheApplyStageAdmitsItNeedsCredentials:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created = ip.run_init(config, tmpdir)
+            created = _init_generate.run_init(config, tmpdir)
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                ip._print_summary(created, tmpdir, config)
+                _init_summary._print_summary(created, tmpdir, config)
             out = buf.getvalue()
         assert needle in out, (
             f'{deploy}/{lang}: 結尾訊息沒有點名 apply 需要的憑證——客戶會在'
@@ -3713,9 +3733,9 @@ class TestTheApplyStageAdmitsItNeedsCredentials:
     def test_the_generator_still_supplies_no_credential_of_its_own(self):
         """反向：說明歸說明，產生器不得開始猜 secret 名稱塞進 YAML。"""
         for deploy in ('kustomize', 'helm'):
-            wf = ip._gen_github_actions(
+            wf = _init_ci_github._gen_github_actions(
                 'monitoring', 'ghcr.io/vencil/da-tools:latest', deploy)
-            gl = ip._gen_gitlab_ci(
+            gl = _init_ci_gitlab._gen_gitlab_ci(
                 'monitoring', 'ghcr.io/vencil/da-tools:latest', deploy)
             for text, label in ((wf, 'github'), (gl, 'gitlab')):
                 assert 'KUBECONFIG' not in text, (deploy, label, text)
@@ -3732,7 +3752,7 @@ class TestEnclosingRepoRootIsTheBasisOfEverySubdirClaim:
 
     def _root(self, tmp, sub=''):
         from pathlib import Path as _P
-        return ip._enclosing_repo_root(str(_P(tmp) / sub) if sub else str(tmp))
+        return _init_layout._enclosing_repo_root(str(_P(tmp) / sub) if sub else str(tmp))
 
     def test_the_repo_root_itself_is_not_a_subdirectory(self):
         """⛔ `for candidate in (here, *here.parents)` 的第一項。
@@ -3749,9 +3769,9 @@ class TestEnclosingRepoRootIsTheBasisOfEverySubdirClaim:
             (outer / '.git').mkdir(parents=True)
             inner = outer / 'inner'
             (inner / '.git').mkdir(parents=True)
-            assert ip._enclosing_repo_root(str(inner)) is None, (
+            assert _init_layout._enclosing_repo_root(str(inner)) is None, (
                 '一個自己就是 repo 根的目錄被判成別人的子目錄')
-            assert ip._enclosing_repo_root(str(inner / 'a')) == inner
+            assert _init_layout._enclosing_repo_root(str(inner / 'a')) == inner
 
     def test_a_git_file_worktree_is_still_a_repository_root(self):
         """⛔ `.git` 是**檔案**的情形：git worktree 與 submodule 都是。
@@ -3771,7 +3791,7 @@ class TestEnclosingRepoRootIsTheBasisOfEverySubdirClaim:
             (repo / '.git').write_text(
                 'gitdir: /elsewhere/.git/worktrees/x\n',
                 encoding='utf-8', newline='\n')
-            assert ip._enclosing_repo_root(str(repo / 'alerting')) == repo, (
+            assert _init_layout._enclosing_repo_root(str(repo / 'alerting')) == repo, (
                 '`.git` 是檔案（worktree / submodule）時沒有被認出是 repo 根'
                 '——子目錄安裝會被當成根安裝並發出全綠宣告')
 
@@ -3788,14 +3808,14 @@ class TestEnclosingRepoRootIsTheBasisOfEverySubdirClaim:
             (repo / '.git').mkdir(parents=True)
             deep = repo / 'a' / 'b'
             deep.mkdir(parents=True)
-            assert ip._enclosing_repo_root(str(deep)) == repo, (
+            assert _init_layout._enclosing_repo_root(str(deep)) == repo, (
                 '兩層深的輸出目錄找不到 repo 根')
 
     def test_no_git_anywhere_is_not_a_subdirectory(self):
         """反向：完全不在 repo 裡時必須回 None，否則每一次 greenfield 都會
         被掛上子目錄警告。"""
         with tempfile.TemporaryDirectory() as tmpdir:
-            assert ip._enclosing_repo_root(tmpdir) is None
+            assert _init_layout._enclosing_repo_root(tmpdir) is None
 
 
 class TestTheClassifierEdgesThatProduceAFalseAllClear:
@@ -3813,12 +3833,12 @@ class TestTheClassifierEdgesThatProduceAFalseAllClear:
         （GitLab 解析不到的路徑）的 repo 實測得到「GitLab wiring already in
         place … nothing to do」+「will automatically validate your config」。
         """
-        assert ip._gitlab_include_path('/' + self._WANT) == self._WANT
-        assert ip._gitlab_include_path('//' + self._WANT) == self._WANT, (
+        assert _init_gitlab_root._gitlab_include_path('/' + self._WANT) == self._WANT
+        assert _init_gitlab_root._gitlab_include_path('//' + self._WANT) == self._WANT, (
             'GitLab 的 remove_leading_slashes 砍的是「所有」前導斜線，'
             '正規化只砍一個會讓正確接線的 repo 被反覆要求再接一次')
-        assert ip._gitlab_include_path('./' + self._WANT) == self._WANT
-        assert ip._gitlab_include_path(self._WANT + '/') != self._WANT, (
+        assert _init_gitlab_root._gitlab_include_path('./' + self._WANT) == self._WANT
+        assert _init_gitlab_root._gitlab_include_path(self._WANT + '/') != self._WANT, (
             '尾端斜線被砍掉了——那讓一個 GitLab 解析不到的路徑被認證為已接線')
 
     def test_an_unparseable_root_file_is_not_treated_as_wired(self):
@@ -3836,7 +3856,7 @@ class TestTheClassifierEdgesThatProduceAFalseAllClear:
             (repo / '.gitlab-ci.yml').write_text(
                 'job:\n  script:\n    - !reference [.x, script]\n',
                 encoding='utf-8', newline='\n')
-            assert ip._gitlab_root_includes(repo, repo / 'alerting') is False, (
+            assert _init_gitlab_root._gitlab_root_includes(repo, repo / 'alerting') is False, (
                 '解析不了的 repo 根檔被當成「已經 include 我們」')
 
     def test_a_root_file_with_no_trailing_newline_keeps_the_safe_path(self):
@@ -3853,9 +3873,9 @@ class TestTheClassifierEdgesThatProduceAFalseAllClear:
             repo.mkdir()
             (repo / '.gitlab-ci.yml').write_text(
                 'stages:\n  - build', encoding='utf-8', newline='\n')
-            assert ip._classify_root_file(
-                repo / ip._GL_ROOT_SHELL_REL, self._WANT) == \
-                ip._GL_ROOT_NEEDS_INCLUDE, (
+            assert _init_gitlab_root._classify_root_file(
+                repo / _init_layout._GL_ROOT_SHELL_REL, self._WANT) == \
+                _init_gitlab_root._GL_ROOT_NEEDS_INCLUDE, (
                     '沒有結尾換行的根檔失去了唯一一條可安全附加的路徑')
 
     def test_an_include_nested_under_a_job_is_not_a_top_level_include(self):
@@ -3866,9 +3886,9 @@ class TestTheClassifierEdgesThatProduceAFalseAllClear:
         不了」變成「⚠️ 你的根 .gitlab-ci.yml 已經有 `include:`」——斷言一個
         不存在的 top-level key，並要客戶去找它。
         """
-        assert ip._GL_INCLUDE_KEY_RE.search('include: a.yml\n')
-        assert ip._GL_INCLUDE_KEY_RE.search('x: 1\ninclude:\n  - a.yml\n')
-        assert not ip._GL_INCLUDE_KEY_RE.search(
+        assert _init_gitlab_root._GL_INCLUDE_KEY_RE.search('include: a.yml\n')
+        assert _init_gitlab_root._GL_INCLUDE_KEY_RE.search('x: 1\ninclude:\n  - a.yml\n')
+        assert not _init_gitlab_root._GL_INCLUDE_KEY_RE.search(
             'job:\n  variables:\n    include: nope\n'), (
                 '巢狀在 job 底下的 include: 被當成 top-level key')
 
@@ -3888,14 +3908,14 @@ class TestTheClassifierEdgesThatProduceAFalseAllClear:
         同樣是合法 YAML。它擋的是無意的漂移，不是客戶會踩的破口。
         """
         want = 'alerting/.gitlab-ci.d/dynamic-alerting.yml'
-        for text in (ip._gl_block_for(want), ip._gl_example_for(want)):
+        for text in (_init_ci_gitlab._gl_block_for(want), _init_ci_gitlab._gl_example_for(want)):
             doc = yaml.safe_load(text.replace(
                 '<keep your existing entries here>', 'other.yml'))
             assert isinstance(doc, dict) and 'include' in doc, text
-            assert want in ip._gitlab_declared_includes(doc), (
+            assert want in _init_gitlab_root._gitlab_declared_includes(doc), (
                 f'子目錄片段沒有宣告一個 GitLab 認得的 local include:\n{text}')
         # 縮排也是合約的一部分：範例被拿來對照客戶自己的檔案。
-        items = [ln for ln in ip._gl_example_for(want).splitlines()
+        items = [ln for ln in _init_ci_gitlab._gl_example_for(want).splitlines()
                  if ln.lstrip().startswith('- ')]
         assert items and all(ln.startswith('  - ') for ln in items), items
 
@@ -3923,7 +3943,7 @@ class TestTheCliLayerItself:
     def _run(self, tmpdir, *args):
         import subprocess
         # ⛔ 語系要傳給**子行程**。`_pin_cli_language` 那個 autouse fixture 釘
-        # 的是本行程匯入的 `ip._LANG`，對這裡 spawn 出去的 python 毫無作用
+        # 的是本行程匯入的 `_init_lang.CLI_LANG`，對這裡 spawn 出去的 python 毫無作用
         # ——子行程自己重新 import、重新讀 `os.environ['LANG']`。於是在
         # `LANG=zh_TW.UTF-8` 的開發機上，斷言英文訊息的那些測試照樣紅。
         env = dict(os.environ, LANG='en_US.UTF-8')
@@ -4018,7 +4038,7 @@ class TestTheCliLayerItself:
         拿掉那道過濾之後 `--rule-packs platform,mariadb` 變成 rc=2
         「Unknown Rule Packs: platform」——一個工具自己會自動啟用的 pack。
         """
-        auto = ip._auto_enabled_rule_packs()
+        auto = _init_confd_content._auto_enabled_rule_packs()
         assert auto, '沒有 auto-enabled pack，這條測試就空了'
         with tempfile.TemporaryDirectory() as tmpdir:
             r = self._run(tmpdir, '--non-interactive', '--tenants', 'db-a',
@@ -4208,10 +4228,10 @@ class TestTheClosingLineAndTheSubdirWarningSayTrueThings:
             (repo / '.gitlab-ci.yml').write_text(
                 root_body, encoding='utf-8', newline='\n')
         config = dict(self._CFG, ci=ci)
-        created = ip.run_init(config, str(target))
+        created = _init_generate.run_init(config, str(target))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            ip._print_summary(created, str(target), config)
+            _init_summary._print_summary(created, str(target), config)
         return buf.getvalue()
 
     def _closing(self, out):
@@ -4285,7 +4305,7 @@ class TestTheClosingLineAndTheSubdirWarningSayTrueThings:
         兩個語系分開釘：只釘一次的話，刪掉其中一個語系的整段（讓另一個語系的
         文案印給使用者）照樣過。
         """
-        monkeypatch.setattr(ip, '_LANG', lang)
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', lang)
         with tempfile.TemporaryDirectory() as tmpdir:
             out = self._summary(tmpdir, 'github', sub='alerting')
         src = 'alerting/.github/workflows/dynamic-alerting.yaml'
@@ -4345,7 +4365,7 @@ class TestTheDryRunLegsThatNoTestReaches:
         buf = io.StringIO()
         # `_handle_dry_run` ends in `sys.exit(0)` — it is a terminal CLI leg.
         with contextlib.redirect_stdout(buf), pytest.raises(SystemExit) as exc:
-            ip._handle_dry_run(dict(self._CFG, ci=ci), str(target))
+            _init_dry_run._handle_dry_run(dict(self._CFG, ci=ci), str(target))
         assert exc.value.code == 0, exc.value.code
         return buf.getvalue()
 
@@ -4393,7 +4413,7 @@ class TestTheDryRunLegsThatNoTestReaches:
         """
         # ⛔ 斷言的是英文句，語系必須自己釘（`_LANG` 是模組全域，同檔
         # 別的測試用裸 `setattr` 寫它不還原 ⇒ 單跑綠、全套紅）。
-        monkeypatch.setattr(ip, '_LANG', 'en')
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', 'en')
         with tempfile.TemporaryDirectory() as tmpdir:
             out = self._dry(tmpdir, 'gitlab', sub='alerting',
                             root_body=self._WIRED)
@@ -4478,10 +4498,10 @@ class TestTheSummaryDoesNotContradictItself:
         import contextlib
         import io
         config = dict(self._CFG, ci=ci, deploy=deploy, **extra)
-        created = ip.run_init(config, tmpdir)
+        created = _init_generate.run_init(config, tmpdir)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            ip._print_summary(created, tmpdir, config)
+            _init_summary._print_summary(created, tmpdir, config)
         return buf.getvalue(), created
 
     def _steps(self, out):
@@ -4503,10 +4523,10 @@ class TestTheSummaryDoesNotContradictItself:
         out_dir = repo / 'alerting'
         out_dir.mkdir()
         config = dict(self._CFG, ci=ci, deploy=deploy)
-        created = ip.run_init(config, str(out_dir))
+        created = _init_generate.run_init(config, str(out_dir))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            ip._print_summary(created, str(out_dir), config)
+            _init_summary._print_summary(created, str(out_dir), config)
         return buf.getvalue()
 
     # 根檔已經 include 了子目錄裡的 pipeline —— 接線這一半是**做完的**。
@@ -4539,7 +4559,7 @@ class TestTheSummaryDoesNotContradictItself:
         # `promises` 恆為 False、整條斷言變成恆真——而 `_LANG` 是匯入時
         # 求值的模組全域，同檔別的測試用裸 `setattr` 寫它且不還原，
         # 於是單跑與全量跑結果不同（實測：單跑綠、全套紅）。
-        monkeypatch.setattr(ip, '_LANG', 'en')
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', 'en')
         with tempfile.TemporaryDirectory() as tmpdir:
             out = self._summary_in_subdir(
                 tmpdir, ci, deploy,
@@ -4561,7 +4581,7 @@ class TestTheSummaryDoesNotContradictItself:
         # 反空洞會永遠紅，而把它改成「什麼都不斷言」等於刪掉這道守衛。
         # 改指仍然真的會 pending 的那一格：`--ci github` 寫進子目錄——GitHub
         # 沒有 include 機制，workflow 一定要被搬到 repo 根，那一步永遠是待辦。
-        monkeypatch.setattr(ip, '_LANG', 'en')
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', 'en')
         with tempfile.TemporaryDirectory() as tmpdir:
             out = self._summary_in_subdir(
                 tmpdir, 'github', 'kustomize', root_body=self._WIRED_ROOT)
@@ -4580,7 +4600,7 @@ class TestTheSummaryDoesNotContradictItself:
         還以 repo 根為基準、一個 job 都不會被建立），而 `subdir_work_pending`
         就是為那件事存在的。
         """
-        monkeypatch.setattr(ip, '_LANG', 'en')
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', 'en')
         with tempfile.TemporaryDirectory() as tmpdir:
             out = self._summary_in_subdir(
                 tmpdir, 'gitlab', 'kustomize', root_body=self._WIRED_ROOT)
@@ -4650,8 +4670,8 @@ class TestTheSummaryDoesNotContradictItself:
         """
         cfg = dict(self._CFG, ci='both', deploy='kustomize')
         with tempfile.TemporaryDirectory() as tmpdir:
-            preview = ip._preview_files(dict(cfg), tmpdir)
-            created = ip.run_init(dict(cfg), tmpdir)
+            preview = _init_plan._preview_files(dict(cfg), tmpdir)
+            created = _init_generate.run_init(dict(cfg), tmpdir)
         # ⛔ 比較前正規化分隔符，因為兩邊**刻意**用不同的形式：
         # `_preview_files` 的 docstring 明寫「Paths use POSIX separators
         # regardless of OS … Same rationale as _snapshot_mtimes (PR #319)」，
@@ -4674,8 +4694,8 @@ class TestTheSummaryDoesNotContradictItself:
         """
         cfg = dict(self._CFG, ci='both', deploy='kustomize')
         with tempfile.TemporaryDirectory() as tmpdir:
-            preview = ip._preview_files(dict(cfg), tmpdir)
-            created = ip.run_init(dict(cfg), tmpdir)
+            preview = _init_plan._preview_files(dict(cfg), tmpdir)
+            created = _init_generate.run_init(dict(cfg), tmpdir)
 
         from pathlib import Path as _NP
 
@@ -4710,7 +4730,7 @@ class TestTheSummaryDoesNotContradictItself:
     def test_the_help_text_follows_the_locale(self, lang, monkeypatch):
         """⛔ `_h()` 改成永遠回英文而全綠：`LANG=zh_TW.UTF-8 … --help` 的每一句
         雙語說明都退回英文。`_HELP` 的中文那一半從來沒有被斷言過。"""
-        monkeypatch.setattr(ip, '_LANG', lang)
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', lang)
         text = ip._build_parser().format_help()
         # ⛔ 從 `_HELP` 表本身推導期望值，不是挑一個字面字串。第一版挑了
         # 「初始化」／「產生」，而那兩個詞在別處也出現，於是 `_h()` 改成永遠
@@ -4800,7 +4820,7 @@ class TestRoundEightFindings:
             sub = repo / 'alerting'
             sub.mkdir()
             config = dict(self._CFG, deploy=deploy)
-            created = ip.run_init(config, str(sub))
+            created = _init_generate.run_init(config, str(sub))
             out = _summary_text(sub, config, created)
             needle = ('kustomize/overlays/prod' if deploy == 'kustomize'
                       else 'environments/prod/values.yaml')
@@ -4810,15 +4830,15 @@ class TestRoundEightFindings:
             # 裡，沒有任何 key 指出它是路徑）——反方向由下面把它去 offset
             # 再報一次守。斷言全部留在 with 區塊內：tempdir 出了區塊就被刪，
             # 而下半段還要再讀寫那個檔。
-            values = ip._root_relative_ci_paths(
-                sub / ip._GH_WORKFLOW_REL, 'alerting')
+            values = _init_summary._root_relative_ci_paths(
+                sub / _init_layout._GH_WORKFLOW_REL, 'alerting')
             assert f'alerting/{needle}' in values, (
                 f'{deploy}: 收集器看不見 apply 階段的 {needle}（抽到 '
                 f'{values}）——它在 shell body 裡，沒有 key 指出它是路徑')
             assert _CONTENTS_OK_MARKER in out, out
             assert f'{needle}  →  ' not in out, out
 
-            _deoffset_in_file(sub / ip._GH_WORKFLOW_REL, 'alerting')
+            _deoffset_in_file(sub / _init_layout._GH_WORKFLOW_REL, 'alerting')
             out2 = _summary_text(sub, config, created)
             assert f'{needle}  →  alerting/{needle}' in out2, (
                 f'{deploy}: 把 apply 階段的路徑改回 repo 根之後，那一步沒有'
@@ -4839,7 +4859,7 @@ class TestRoundEightFindings:
                 '          # edit conf.d/_defaults.yaml. then re-run\n'
                 '          da-tools lint rule-packs/custom/ --ci\n',
                 encoding='utf-8', newline='\n')
-            got = ip._root_relative_ci_paths(f)
+            got = _init_summary._root_relative_ci_paths(f)
         assert got == ['rule-packs/custom/'], got
 
     @pytest.mark.parametrize('deploy', ['kustomize', 'helm'])
@@ -4861,7 +4881,7 @@ class TestRoundEightFindings:
         """
         import re as _re
         with tempfile.TemporaryDirectory() as tmpdir:
-            created = ip.run_init(
+            created = _init_generate.run_init(
                 dict(self._CFG, ci=ci, deploy=deploy), tmpdir)
             from pathlib import Path as _P
             offenders = {}
@@ -4903,7 +4923,7 @@ class TestRoundEightMutationSurvivors:
         sub = repo / 'alerting'
         sub.mkdir()
         config = dict(self._CFG, deploy=deploy)
-        created = ip.run_init(config, str(sub))
+        created = _init_generate.run_init(config, str(sub))
         return sub, config, created, _summary_text(sub, config, created)
 
     def test_config_dir_is_in_the_prefix_report(self):
@@ -4919,12 +4939,12 @@ class TestRoundEightMutationSurvivors:
         with tempfile.TemporaryDirectory() as tmpdir:
             sub, config, created, out = self._subdir_run(tmpdir)
             gh = yaml.safe_load(
-                (sub / ip._GH_WORKFLOW_REL).read_text(encoding='utf-8'))
+                (sub / _init_layout._GH_WORKFLOW_REL).read_text(encoding='utf-8'))
             assert gh['env']['CONFIG_DIR'] == 'alerting/conf.d', (
                 f"CONFIG_DIR 是 {gh['env']['CONFIG_DIR']!r}，沒吃到 offset——"
                 'docker 會建出一個空目錄，validate-config 解析 0 個檔然後 PASS')
             assert _CONTENTS_OK_MARKER in out, out
-            _deoffset_in_file(sub / ip._GH_WORKFLOW_REL, 'alerting')
+            _deoffset_in_file(sub / _init_layout._GH_WORKFLOW_REL, 'alerting')
             out2 = _summary_text(sub, config, created)
         assert 'conf.d  →  alerting/conf.d' in out2, (
             'CONFIG_DIR 被改回 repo 根之後沒有出現在清單裡——那是唯一一個會被'
@@ -4940,8 +4960,8 @@ class TestRoundEightMutationSurvivors:
         # 客戶真的會逐條照著改的那一份。
         with tempfile.TemporaryDirectory() as tmpdir:
             sub, config, created, _ = self._subdir_run(tmpdir)
-            _deoffset_in_file(sub / ip._GH_WORKFLOW_REL, 'alerting')
-            _deoffset_in_file(sub / ip._GL_PIPELINE_REL, 'alerting')
+            _deoffset_in_file(sub / _init_layout._GH_WORKFLOW_REL, 'alerting')
+            _deoffset_in_file(sub / _init_layout._GL_PIPELINE_REL, 'alerting')
             out = _summary_text(sub, config, created)
         blocks = out.split('Not done yet')[-1]
         listed = [ln.split('  →  ')[0].strip()
@@ -5014,7 +5034,7 @@ class TestRoundEightMutationSurvivors:
         # 它會 `StopIteration`（英文那行根本不存在，預設是 zh），而
         # `pytest-randomly` 有裝、順序不保證。改用 `monkeypatch` 明確設定並
         # 自動還原：測試不該靠別的測試洩漏的全域狀態才會綠。
-        monkeypatch.setattr(ip, '_LANG', lang)
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', lang)
         prereq = prereqs[0] if lang == 'zh' else prereqs[1]
         marker = '叢集憑證' if lang == 'zh' else 'cluster credentials'
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -5024,14 +5044,14 @@ class TestRoundEightMutationSurvivors:
             with monkeypatch.context() as m:
                 m.chdir(tmpdir)
                 config = dict(self._CFG, ci='github', deploy=deploy)
-                created = ip.run_init(config, tmpdir)
+                created = _init_generate.run_init(config, tmpdir)
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    ip._print_summary(created, tmpdir, config)
+                    _init_summary._print_summary(created, tmpdir, config)
                 out = buf.getvalue()
         line = next((ln for ln in out.splitlines() if marker in ln), None)
         assert line is not None, (
-            f'找不到 {lang} 的憑證句（_LANG={ip._LANG!r}）。\n{out}')
+            f'找不到 {lang} 的憑證句（_LANG={_init_lang.CLI_LANG!r}）。\n{out}')
         assert secret in line, (deploy, lang, line)
         assert binary in line, (deploy, lang, line)
         if lang == 'en':
@@ -5082,10 +5102,10 @@ class TestRoundEightMutationSurvivors:
                 'include:\n  - local: .gitlab-ci.d/dynamic-alerting.yml\n',
                 encoding='utf-8', newline='\n')
             config = dict(self._CFG, ci='gitlab')
-            created = ip.run_init(config, str(root))
+            created = _init_generate.run_init(config, str(root))
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                ip._print_summary(created, str(root), config)
+                _init_summary._print_summary(created, str(root), config)
             out = buf.getvalue()
         assert 'already in place' in out, out
         closing = [ln for ln in out.splitlines()
@@ -5166,17 +5186,17 @@ class TestTheRetiredDeployMethodStaysRetired:
         level earlier.
         """
         with pytest.raises(ValueError, match='unknown --deploy method'):
-            ip._build_github_apply_stage(method, 'monitoring')
+            _init_ci_github._build_github_apply_stage(method, 'monitoring')
         with pytest.raises(ValueError, match='unknown --deploy method'):
-            ip._build_gitlab_apply_stage(method, 'monitoring')
+            _init_ci_gitlab._build_gitlab_apply_stage(method, 'monitoring')
         with pytest.raises(ValueError, match='unknown --deploy method'):
-            ip._gitlab_apply_image(method)
+            _init_pins._gitlab_apply_image(method)
 
     def test_the_refusal_names_the_methods_that_do_work(self):
         """An error that does not say what to use instead is half an error."""
-        for call in (lambda: ip._build_github_apply_stage('argocd', 'monitoring'),
-                     lambda: ip._build_gitlab_apply_stage('argocd', 'monitoring'),
-                     lambda: ip._gitlab_apply_image('argocd')):
+        for call in (lambda: _init_ci_github._build_github_apply_stage('argocd', 'monitoring'),
+                     lambda: _init_ci_gitlab._build_gitlab_apply_stage('argocd', 'monitoring'),
+                     lambda: _init_pins._gitlab_apply_image('argocd')):
             with pytest.raises(ValueError) as exc:
                 call()
             message = str(exc.value)
@@ -5202,7 +5222,7 @@ class TestTheRetiredDeployMethodStaysRetired:
             'image again, that is a product decision (#1351 retired the mode '
             'precisely because we could not supply the Application it synced) '
             'and it needs the nightly delivered-scan entry restored with it.')
-        refs = [ref for _, ref in ip._GITLAB_APPLY_IMAGES.values()]
+        refs = [ref for _, ref in _init_pins._GITLAB_APPLY_IMAGES.values()]
         assert not any('argoproj' in ref for ref in refs), refs
 
 
@@ -5319,7 +5339,7 @@ def test_a_path_that_cannot_be_made_relative_never_fails_the_run(
         monkeypatch.setattr(ip.os, "getcwd", boom)
     else:
         monkeypatch.setattr(ip.os.path, "relpath", boom)
-    assert ip._as_typed_here("/abs/out", "conf.d/") == "/abs/out/conf.d/"
+    assert _init_summary._as_typed_here("/abs/out", "conf.d/") == "/abs/out/conf.d/"
 
 
 @pytest.mark.parametrize("name", ["_arch", "arch"])
@@ -5336,10 +5356,10 @@ def test_an_unlistable_directory_refuses_the_run_whatever_its_name(
     (conf / "db-b.yaml").write_text("tenants:\n  db-b: {}\n", encoding="utf-8")
     unlistable_dir(conf, conf / name)
     with pytest.raises(SystemExit) as ei:
-        ip._plan_confd(
+        _init_plan._plan_confd(
             {"ci": "github", "deploy": "kustomize", "rule_packs": ["mariadb"],
              "tenants": ["db-a", "db-c"], "namespace": "monitoring",
-             "da_tools_image": ip.DA_TOOLS_IMAGE}, str(tmp_path))
+             "da_tools_image": _init_pins.DA_TOOLS_IMAGE}, str(tmp_path))
     assert ei.value.code == 2
     assert f"ERROR: {name}:" in capsys.readouterr().err
 
@@ -5352,8 +5372,8 @@ def test_confd_files_are_written_0644_whatever_the_old_mode(tmp_path):
     replaces too, whatever mode it had."""
     config = {"ci": "github", "deploy": "kustomize", "rule_packs": ["mariadb"],
               "tenants": ["db-a"], "namespace": "monitoring",
-              "da_tools_image": ip.DA_TOOLS_IMAGE}
-    ip.run_init(config, str(tmp_path))
+              "da_tools_image": _init_pins.DA_TOOLS_IMAGE}
+    _init_generate.run_init(config, str(tmp_path))
     conf = tmp_path / "conf.d"
     for name in ("_defaults.yaml", "db-a.yaml"):
         assert (conf / name).stat().st_mode & 0o777 == 0o644, name
@@ -5362,7 +5382,7 @@ def test_confd_files_are_written_0644_whatever_the_old_mode(tmp_path):
     with (conf / "db-a.yaml").open("a", encoding="utf-8") as f:
         f.write("# hand edit\n")
     (conf / "db-a.yaml").chmod(0o640)
-    ip.run_init(config, str(tmp_path))
+    _init_generate.run_init(config, str(tmp_path))
     assert "# hand edit" not in (conf / "db-a.yaml").read_text(encoding="utf-8")
     assert (conf / "db-a.yaml").stat().st_mode & 0o777 == 0o644
 
@@ -5520,19 +5540,19 @@ class TestOwnershipLedger:
         Driven through the seam: the suite runs as root, which reads mode 000."""
         out = tmp_path / 'repo'
         assert self._cli(out).returncode == 0
-        own = ip._read_ownership(str(out))
-        assert own.state == ip._OWN_LEDGER
+        own = _init_ownership._read_ownership(str(out))
+        assert own.state == _init_ownership._OWN_LEDGER
         target = out / 'conf.d' / 't1.yaml'
 
         def unreadable(path):
             if path == target:
                 raise PermissionError(13, 'Permission denied', str(path))
             return __import__('hashlib').sha256(path.read_bytes()).hexdigest()
-        monkeypatch.setattr(ip, '_sha256_file', unreadable)
-        found = ip._classify_existing([str(target), str(out / 'conf.d' / '_defaults.yaml')],
+        monkeypatch.setattr(_init_ownership, '_sha256_file', unreadable)
+        found = _init_ownership._classify_existing([str(target), str(out / 'conf.d' / '_defaults.yaml')],
                                       str(out), own)
-        assert found == {'conf.d/t1.yaml': ip._EXIST_UNREADABLE,
-                         'conf.d/_defaults.yaml': ip._EXIST_UNCHANGED}
+        assert found == {'conf.d/t1.yaml': _init_ownership._EXIST_UNREADABLE,
+                         'conf.d/_defaults.yaml': _init_ownership._EXIST_UNCHANGED}
 
     def test_a_directory_at_an_init_path_is_refused_before_any_write(self, tmp_path):
         out = tmp_path / 'repo'
@@ -5796,8 +5816,8 @@ class TestStaleFiles:
         assert self._cli(out, *self._FIRST).returncode == 0
         cfg = {'ci': 'github', 'deploy': 'helm', 'rule_packs': ['postgresql'],
                'tenants': ['acme-a'], 'namespace': 'monitoring',
-               'da_tools_image': ip.DA_TOOLS_IMAGE or 'ghcr.io/x/y:1'}
-        ip.run_init(cfg, str(out))
+               'da_tools_image': _init_pins.DA_TOOLS_IMAGE or 'ghcr.io/x/y:1'}
+        _init_generate.run_init(cfg, str(out))
         assert self._DROPPED <= self._files(out)
 
     # ── adversarial review of the stale handling ──
@@ -5826,8 +5846,8 @@ class TestStaleFiles:
         out.mkdir()
         (out / '.da-init.yaml').write_text(
             'files:\n  ci/a.yml: h1\nfiles:\n  ci/b.yml: h2\n', encoding='utf-8')
-        own = ip._read_ownership(str(out))
-        assert own.state == ip._OWN_DUPLICATE_KEY and own.files == {}
+        own = _init_ownership._read_ownership(str(out))
+        assert own.state == _init_ownership._OWN_DUPLICATE_KEY and own.files == {}
         assert own.dup.key == 'files' and own.dup.first_line == 1
 
     @pytest.mark.parametrize('key', ['../outside/victim.txt', '/etc/passwd',
@@ -5843,7 +5863,7 @@ class TestStaleFiles:
         doc = yaml.safe_load((out / '.da-init.yaml').read_text(encoding='utf-8'))
         doc['files'][key] = hashlib.sha256(victim.read_bytes()).hexdigest()
         (out / '.da-init.yaml').write_text(yaml.safe_dump(doc), encoding='utf-8')
-        assert ip._read_ownership(str(out)).state == ip._OWN_UNREADABLE
+        assert _init_ownership._read_ownership(str(out)).state == _init_ownership._OWN_UNREADABLE
         run = self._cli(out, *self._SECOND)
         assert run.returncode == 0, run.stderr[-800:]
         assert victim.read_text(encoding='utf-8') == 'secret\n'
@@ -5881,7 +5901,7 @@ class TestStaleFiles:
                 raise PermissionError(1, 'Operation not permitted', str(self))
             return real_unlink(self, *a, **k)
         monkeypatch.setattr(ip.Path, 'unlink', unlink)
-        monkeypatch.setattr(ip, '_LANG', 'en')
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', 'en')
         monkeypatch.setattr(sys, 'argv', [
             'init_project.py', '-o', str(out), '--non-interactive', *self._SECOND])
         ip.main()
@@ -5902,8 +5922,8 @@ class TestStaleFiles:
         out = tmp_path / 'repo'
         assert self._cli(out, *self._FIRST).returncode == 0
         seen, python_unlinked = [], []
-        real_batch = ip._lib_confedit.write_all_or_exit
-        real_remove = ip._remove_stale_outside_confd
+        real_batch = _init_generate._lib_confedit.write_all_or_exit
+        real_remove = _init_ownership._remove_stale_outside_confd
 
         def batch(conf_dir, entries, **kw):
             seen.extend(entries)
@@ -5912,12 +5932,12 @@ class TestStaleFiles:
         def remove(o, rels, failed=None):
             python_unlinked.extend(rels)
             return real_remove(o, rels, failed)
-        monkeypatch.setattr(ip._lib_confedit, 'write_all_or_exit', batch)
-        monkeypatch.setattr(ip, '_remove_stale_outside_confd', remove)
+        monkeypatch.setattr(_init_generate._lib_confedit, 'write_all_or_exit', batch)
+        monkeypatch.setattr(_init_generate, '_remove_stale_outside_confd', remove)
         cfg = {'ci': 'github', 'deploy': 'helm', 'rule_packs': ['postgresql'],
                'tenants': ['acme-a'], 'namespace': 'monitoring',
-               'da_tools_image': ip.DA_TOOLS_IMAGE or 'ghcr.io/x/y:1'}
-        ip.run_init(cfg, str(out), prune=['conf.d/acme-c.yaml', '.gitlab-ci.yml'])
+               'da_tools_image': _init_pins.DA_TOOLS_IMAGE or 'ghcr.io/x/y:1'}
+        _init_generate.run_init(cfg, str(out), prune=['conf.d/acme-c.yaml', '.gitlab-ci.yml'])
         assert {'path': 'acme-c.yaml', 'delete': True, 'tenants': ['acme-c']} in seen
         assert python_unlinked == ['.gitlab-ci.yml']
         assert not (out / 'conf.d' / 'acme-c.yaml').exists()
@@ -5967,8 +5987,8 @@ class TestDuplicateKeyIsNamed:
         out.mkdir()
         root = out / '.gitlab-ci.yml'
         root.write_text(body, encoding='utf-8', newline='\n')
-        assert ip._gitlab_root_shell_status(str(out)) == ip._GL_ROOT_DUPLICATE_KEY
-        assert not ip._gitlab_root_includes(tmp_path, out)
+        assert _init_gitlab_root._gitlab_root_shell_status(str(out)) == _init_gitlab_root._GL_ROOT_DUPLICATE_KEY
+        assert not _init_gitlab_root._gitlab_root_includes(tmp_path, out)
         named = f'repeats the key `{key}` at line {line} (first defined at line {first})'
         for argv in (('--dry-run',), ()):
             run = self._cli(out, *argv)
@@ -6032,7 +6052,7 @@ class TestDuplicateKeyIsNamed:
         assert 'check conf.d/ and the CI and kustomize files' in run.stdout
         assert 're-run' not in run.stdout.split(named, 1)[1].split('\n', 1)[0]
         assert 'Merge the duplicate' not in run.stdout
-        assert ip._read_ownership(str(out)).state == ip._OWN_LEDGER
+        assert _init_ownership._read_ownership(str(out)).state == _init_ownership._OWN_LEDGER
         for rel in listed:
             assert (out / rel).exists(), rel
 
@@ -6050,8 +6070,8 @@ class TestPromptMultiRejectsTyposAndDedupes:
         def ask(prompt):
             asked.append(prompt)
             return next(it)
-        monkeypatch.setattr(ip, "_ask", ask)
-        got = ip._prompt_multi("pick", ["mariadb", "redis", "kafka"], defaults)
+        monkeypatch.setattr(_init_prompts, "_ask", ask)
+        got = _init_prompts._prompt_multi("pick", ["mariadb", "redis", "kafka"], defaults)
         return got, asked
 
     def test_an_unknown_entry_is_named_and_asked_again(self, monkeypatch, capsys):

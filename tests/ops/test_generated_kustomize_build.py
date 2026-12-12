@@ -52,6 +52,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INIT = REPO_ROOT / "scripts" / "tools" / "ops" / "init_project.py"
+PINS = REPO_ROOT / "scripts" / "tools" / "ops" / "_init_pins.py"
 CI_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 THIS_MODULE = "tests/ops/test_generated_kustomize_build.py"
 # Every module whose kustomize tests depend on the `kustomize` fixture below.
@@ -327,11 +328,11 @@ def test_kubectl_kustomize_stand_in_matches_the_delivered_image():
     `kubectl kustomize`. Pin that the delivered kubectl is one whose embedded
     kustomize is known to equal KUSTOMIZE_PIN — otherwise this gate would be
     certifying a different kustomize than the customer's pipeline runs."""
-    src = INIT.read_text(encoding="utf-8")
+    src = PINS.read_text(encoding="utf-8")
     # #4653: the image is `alpine/kubectl:{GITLAB_KUBECTL_VERSION}@{digest}`;
     # the version is its own constant, the one Renovate moves.
     m = re.search(r"^GITLAB_KUBECTL_VERSION = '([^']+)'$", src, re.MULTILINE)
-    assert m, "GITLAB_KUBECTL_VERSION not found in init_project.py"
+    assert m, "GITLAB_KUBECTL_VERSION not found in _init_pins.py"
     assert re.search(r"^GITLAB_KUBECTL_IMAGE = f'alpine/kubectl:\{GITLAB_KUBECTL_VERSION\}@",
                      src, re.MULTILINE), "GITLAB_KUBECTL_IMAGE no longer built from GITLAB_KUBECTL_VERSION"
     kubectl = m.group(1)

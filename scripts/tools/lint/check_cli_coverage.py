@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """check_cli_coverage.py — CLI 命令覆蓋率檢查
 
-從 entrypoint.py COMMAND_MAP (單一真相源) 反向驗證：
+從 entrypoint.py 的 COMMANDS 表（單一真相源；COMMAND_MAP 與 help 都由它推導）
+雙向驗證——每處都要列出表裡的每個命令，也不得列出表裡沒有的命令：
   1. cheat-sheet.md / cheat-sheet.en.md — 每個命令都出現在速查表中
   2. cli-reference.md / cli-reference.en.md — 每個命令都有詳解章節
-  3. entrypoint.py help text — 每個命令都列在 help 文字中
+  3. entrypoint.py help text（zh 與 en 各渲染一次）— 每列都是表裡的命令，
+     表裡每個命令都有一列；表的每一列 zh、en 說明皆非空，所屬 group 皆有宣告，
+     每個宣告的 group 都至少有一個命令
   4. components/da-tools/README.md — component README 覆蓋每個命令
      (v2.8.0 PR-1: 接住 v2.7.0 README 漏寫 22 條命令的 drift)
   5. 雙語一致性 — zh/en 文件涵蓋相同的命令集
@@ -17,6 +20,7 @@ Exit codes:
     1 = errors found (must fix)
 """
 
+import importlib.util
 import os
 import re
 import sys
@@ -28,7 +32,13 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
-from _lint_helpers import parse_command_map_keys, REPO_ROOT, ENTRYPOINT_PATH  # noqa: E402
+from _lint_helpers import (  # noqa: E402
+    CommandTableError,
+    ENTRYPOINT_PATH,
+    REPO_ROOT,
+    parse_command_groups_text,
+    parse_command_table_text,
+)
 
 # Make stdout tolerate non-ASCII (the ⊘ warning glyph) on Windows shells
 # (cp950, cp1252) so a Windows-host dev running this guard gets a report
@@ -52,29 +62,72 @@ COMPONENT_README = REPO_ROOT / "components" / "da-tools" / "README.md"
 # ---------------------------------------------------------------------------
 
 
-def parse_help_text_commands(path: Path) -> set:
-    """Parse command names from the _build_help_text function.
+HELP_LANGS = ("zh", "en")
 
-    Extracts commands from triple-quoted help text blocks only.
-    Matches indented lines like:  '    command-name   description'
+
+def render_help(path: Path) -> dict:
+    """{lang: the help text entrypoint.py prints in that language}.
+
+    Rendered by the entrypoint's own ``_build_help_text``, loaded from *path*
+    (stdlib-only, no side effects at import), so the rows checked are the rows
+    a user sees — not a second rendering kept here.
     """
-    commands = set()
-    with open(path, encoding="utf-8") as f:
-        content = f.read()
+    spec = importlib.util.spec_from_file_location("_da_tools_entrypoint", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return {lang: module._build_help_text(lang) for lang in HELP_LANGS}
 
-    # Non-command words that appear in the same indentation pattern
+
+def parse_help_text_commands(help_text: str) -> set:
+    """Command names of the rows in a rendered help text.
+
+    A row is ``    command-name   description`` (four spaces, then the name);
+    the fixed lines that share the indentation are skipped by name. Spaces,
+    not any whitespace: a row whose description is empty must not reach into the
+    next line and swallow that row's name.
+    """
     skip_words = {"da", "da-tools", "Usage", "Commands", "Global",
                   "PROMETHEUS_URL", "DA_LANG"}
+    return {m.group(1) for m in re.finditer(
+                r"^ {4}([a-z][a-z0-9]+(?:-[a-z0-9]+)*) +\S",
+                help_text, re.MULTILINE)
+            if m.group(1) not in skip_words}
 
-    # Extract content from triple-quoted strings only
-    for block in re.findall(r'"""(.*?)"""', content, re.DOTALL):
-        for m in re.finditer(r"^\s{4}([a-z][a-z0-9]+(?:-[a-z0-9]+)*)\s+\S",
-                             block, re.MULTILINE):
-            cmd = m.group(1)
-            if cmd in skip_words:
-                continue
-            commands.add(cmd)
-    return commands
+
+def check_command_table(table: dict, groups: dict) -> list:
+    """Every row has both help texts and a declared group; every declared
+    group has a command and a title in both languages."""
+    errors = []
+    for name, row in table.items():
+        for lang in HELP_LANGS:
+            if not row[lang].strip():
+                errors.append(("error", f"COMMANDS[{name!r}]: empty {lang} help"))
+        if row["group"] not in groups:
+            errors.append(("error", f"COMMANDS[{name!r}]: group "
+                                    f"{row['group']!r} is not in GROUPS"))
+    used = {row["group"] for row in table.values()}
+    for group, titles in groups.items():
+        if group not in used:
+            errors.append(("error", f"GROUPS[{group!r}]: no command is in it "
+                                    f"(the help would print an empty heading)"))
+        for lang, title in zip(HELP_LANGS, titles):
+            if not title.strip():
+                errors.append(("error", f"GROUPS[{group!r}]: empty {lang} title"))
+    return errors
+
+
+def check_help_rows(command_map: set, help_texts: dict) -> list:
+    """Both directions, per language: each command has a help row and each
+    help row is a command."""
+    errors = []
+    for lang, text in help_texts.items():
+        rows = parse_help_text_commands(text)
+        for cmd in sorted(command_map - rows):
+            errors.append(("error", f"entrypoint help text ({lang}): missing `{cmd}`"))
+        for cmd in sorted(rows - command_map):
+            errors.append(("error", f"entrypoint help text ({lang}): lists "
+                                    f"`{cmd}`, which is not in COMMANDS"))
+    return errors
 
 
 def parse_cheat_sheet_commands(path: Path) -> set:
@@ -141,7 +194,10 @@ def parse_component_readme_commands(path: Path) -> set:
 
 def check_coverage(command_map: set, doc_commands: set,
                    doc_name: str) -> list:
-    """Compare COMMAND_MAP against a doc's command set.
+    """Compare the COMMANDS table against a doc's command set, both ways:
+    a command the doc lacks and a command the doc names that the table does
+    not have are both errors (the latter is a doc sending a reader to a
+    subcommand the image answers with `Unknown command`).
 
     Returns list of (severity, message) tuples.
     """
@@ -152,9 +208,9 @@ def check_coverage(command_map: set, doc_commands: set,
     for cmd in sorted(missing):
         errors.append(("error", f"{doc_name}: missing command `{cmd}`"))
     for cmd in sorted(extra):
-        errors.append(("warning",
+        errors.append(("error",
                        f"{doc_name}: extra command `{cmd}` "
-                       f"not in COMMAND_MAP"))
+                       f"not in COMMANDS"))
     return errors
 
 
@@ -187,12 +243,28 @@ def run_all_checks() -> list:
                            f"entrypoint.py not found: {ENTRYPOINT_PATH}"))
         return all_errors
 
-    command_map = parse_command_map_keys(ENTRYPOINT_PATH)
-    if not command_map:
-        all_errors.append(("error", "COMMAND_MAP is empty or unparseable"))
+    source = ENTRYPOINT_PATH.read_text(encoding="utf-8-sig")
+    try:
+        table = parse_command_table_text(source)
+        groups = parse_command_groups_text(source)
+    except CommandTableError as exc:
+        all_errors.append(("error", f"COMMANDS / GROUPS unreadable: {exc}"))
         return all_errors
+    if not table:
+        all_errors.append(("error", "COMMANDS is empty or missing"))
+        return all_errors
+    if groups is None:
+        all_errors.append(("error", "GROUPS is missing"))
+        return all_errors
+    command_map = set(table)
 
-    help_commands = parse_help_text_commands(ENTRYPOINT_PATH)
+    all_errors.extend(check_command_table(table, groups))
+    try:
+        help_texts = render_help(ENTRYPOINT_PATH)
+    except Exception as exc:  # noqa: BLE001 — reported, never read as "no rows"
+        all_errors.append(("error", f"entrypoint help text could not be "
+                                    f"rendered: {type(exc).__name__}: {exc}"))
+        help_texts = {}
 
     # Parse docs
     cs_zh = parse_cheat_sheet_commands(CHEAT_SHEET_ZH)
@@ -201,11 +273,8 @@ def run_all_checks() -> list:
     cr_en = parse_cli_reference_commands(CLI_REF_EN)
     component_readme = parse_component_readme_commands(COMPONENT_README)
 
-    # 1. Help text coverage
-    help_missing = command_map - help_commands
-    for cmd in sorted(help_missing):
-        all_errors.append(("error",
-                           f"entrypoint help text: missing `{cmd}`"))
+    # 1. Help text coverage, both directions, per language
+    all_errors.extend(check_help_rows(command_map, help_texts))
 
     # 2. Cheat sheet coverage
     all_errors.extend(check_coverage(command_map, cs_zh, "cheat-sheet.md"))
@@ -243,7 +312,7 @@ def format_text_report(errors: list, command_map: set) -> str:
     lines.append("=" * 60)
     lines.append("CLI Command Coverage Check")
     lines.append("=" * 60)
-    lines.append(f"COMMAND_MAP commands: {len(command_map)}")
+    lines.append(f"COMMANDS commands: {len(command_map)}")
     lines.append("")
 
     if not errors:
@@ -291,7 +360,11 @@ def main():
 
     command_map = set()
     if ENTRYPOINT_PATH.exists():
-        command_map = parse_command_map_keys(ENTRYPOINT_PATH)
+        try:
+            command_map = set(parse_command_table_text(
+                ENTRYPOINT_PATH.read_text(encoding="utf-8-sig")) or {})
+        except CommandTableError:
+            pass  # run_all_checks reports it
 
     errors = run_all_checks()
 
