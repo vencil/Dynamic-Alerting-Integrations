@@ -107,7 +107,7 @@ class TenantQualityReport:
     """單一 tenant 的品質報告。"""
 
     tenant: str
-    period_days: int = 0
+    period_days: float = 0
     total_alertnames: int = 0
     good_count: int = 0
     warn_count: int = 0
@@ -157,7 +157,7 @@ def query_prometheus_alerts(
     """
     end_ts = time.time()
     start_ts = end_ts - period_seconds
-    step = max(60, period_seconds // 1000)  # 自適應 step，最小 60s
+    step = range_step(period_seconds)
 
     label_filter = '{alertstate="firing"}'
     if tenant:
@@ -173,6 +173,19 @@ def query_prometheus_alerts(
     return prometheus_range(prom_url, query, start_ts, end_ts, step, timeout=timeout)
 
 
+def range_step(period_seconds: int) -> int:
+    """range 查詢的 step：自適應、最小 60s。`analyze_from_prometheus` 用同一個
+    值判斷兩個樣本之間有沒有缺點（缺點＝那段時間沒在 firing）。"""
+    return max(60, period_seconds // 1000)
+
+
+def period_in_days(period_seconds: int) -> float:
+    """``--period`` 的天數，不截成整天（以前 ``// 86400``：36h 當 1 天、
+    12h 被 ``or 1`` 當 1 天）。整數天回 int，JSON 照舊是 ``30``。"""
+    days = round(period_seconds / 86400, 3)
+    return int(days) if days == int(days) else days
+
+
 def _require_valid_tenant(tenant: str) -> None:
     """``tenant`` goes into a PromQL / Alertmanager matcher: an invalid one
     is a caller error, not an empty result (#3073)."""
@@ -180,12 +193,12 @@ def _require_valid_tenant(tenant: str) -> None:
         raise CallerError(f"invalid tenant name '{tenant}' ({tenant_id_rule()[1]})")
 
 
-def compute_noise_score(fire_count: int, period_days: int) -> tuple[int, str]:
+def compute_noise_score(fire_count: int, period_days: float) -> tuple[int, str]:
     """計算 Noise Score（震盪分數）。
 
     Args:
         fire_count: 期間內 firing 次數。
-        period_days: 觀察天數。
+        period_days: 觀察天數（可為小數，例如 36h = 1.5）。
 
     Returns:
         (normalized_fire_count, grade) — 標準化到 30 天的 fire 次數 + 評級。
@@ -311,7 +324,10 @@ def analyze_from_prometheus(
         每個 alertname × tenant 的品質指標清單。
     """
     now = time.time()
-    period_days = period_seconds // 86400 or 1
+    period_days = period_in_days(period_seconds)
+    step = range_step(period_seconds)
+    # 兩個樣本相隔超過這個值＝中間至少缺一個點＝那段時間沒在 firing。
+    gap = step * 1.5
 
     # 查詢 ALERTS metric
     results = query_prometheus_alerts(
@@ -340,12 +356,25 @@ def analyze_from_prometheus(
         if not values:
             continue
 
-        # 計算 fire transitions（0→1 轉換次數）
+        # 計算 fire transitions（0→1 轉換次數）。查的是
+        # alertstate="firing"：沒在 firing 時 Prometheus 不回樣本、不會有 0，
+        # 所以兩個樣本之間的缺點也是「解除」——以前只認 0，一支震盪的
+        # 告警整段只算 1 次 firing。解除時點取最後一個 firing 樣本的下一個
+        # step（缺的第一個點），與看到 0 樣本時取 0 樣本的時點同義。
         prev_val = 0
+        prev_ts = 0.0
         fire_start = 0.0
         for ts_f, sample in values:
             val = int(sample)
             alert_data[key]["total"] += 1
+
+            if prev_val == 1 and ts_f - prev_ts > gap:
+                if fire_start > 0:
+                    duration = prev_ts + step - fire_start
+                    if duration > 0:
+                        alert_data[key]["durations"].append(duration)
+                fire_start = 0.0
+                prev_val = 0
 
             if val == 1 and prev_val == 0:
                 # 新的 firing 事件
@@ -362,6 +391,7 @@ def analyze_from_prometheus(
                 alert_data[key]["last_fired_ts"] = ts_f
 
             prev_val = val
+            prev_ts = ts_f
 
     # 組裝指標
     metrics_list: list[AlertQualityMetrics] = []
@@ -427,7 +457,8 @@ def generate_report(
     for tname in sorted(tenant_map):
         alerts = tenant_map[tname]
         t_report = TenantQualityReport(tenant=tname)
-        t_report.period_days = parse_duration_seconds(period) // 86400 if parse_duration_seconds(period) else 0
+        period_secs = parse_duration_seconds(period)
+        t_report.period_days = period_in_days(period_secs) if period_secs else 0
         t_report.total_alertnames = len(alerts)
         t_report.good_count = sum(1 for a in alerts if a.overall_grade == GRADE_GOOD)
         t_report.warn_count = sum(1 for a in alerts if a.overall_grade == GRADE_WARN)

@@ -1133,7 +1133,7 @@ da-tools alert-quality --prometheus http://prometheus:9090 --ci --min-score 60
 **用法**
 
 ```bash
-da-tools alert-correlate --prometheus <URL> [--window <DURATION>] [--lookback <DURATION>] [--min-score <FLOAT>] [--json] [--markdown] [--ci]
+da-tools alert-correlate --prometheus <URL> [--alertmanager <URL>] [--window <DURATION>] [--lookback <DURATION>] [--min-score <FLOAT>] [--json] [--markdown] [--ci]
 da-tools alert-correlate --input <FILE> [--window <DURATION>] [--min-score <FLOAT>] [--json]
 ```
 
@@ -1142,9 +1142,10 @@ da-tools alert-correlate --input <FILE> [--window <DURATION>] [--min-score <FLOA
 | 參數 | 說明 | 預設值 |
 |------|------|--------|
 | `--prometheus <URL>` | Prometheus 端點（線上模式） | `$PROMETHEUS_URL` |
-| `-i, --input <FILE>` | Alertmanager JSON 檔案（離線模式） | — |
+| `--alertmanager <URL>` | Alertmanager 端點。給了就讀它，讀不到是結束碼 2；沒給時只在 `--prometheus` 的 port 恰為 `9090` 時推測同主機的 `:9093`（只換 port），推不出來就直接讀 Prometheus 的 `/api/v1/alerts`，stderr 印一行 `NOTICE` | — |
+| `-i, --input <FILE>` | 告警 JSON 檔案（離線模式）：告警陣列、`{"data": [...]}`，或原樣存下的 Prometheus `/api/v1/alerts` 回應（`{"data": {"alerts": [...]}}`） | — |
 | `--window <DURATION>` | 時間窗口大小（Prometheus duration，如 `5m`）。⚠️ 純數字**解不出來**（`10` → `None`），必須帶單位 | `5m` |
-| `--lookback <DURATION>` | 回溯時間範圍 | `24h` |
+| `--lookback <DURATION>` | 只分析這段時間內開始的告警（只套用於線上模式，`--input` 不套用）。解析不出或 ≤ 0 ⇒ 結束碼 2 | `24h` |
 | `--min-score <FLOAT>` | 最低關聯分數閾值 | `0.3` |
 | `--json` | JSON 輸出 | — |
 | `--markdown` | Markdown 報告輸出 | — |
@@ -1169,7 +1170,7 @@ da-tools alert-correlate --prometheus http://prometheus:9090 --ci
 |------|------|
 | `0` | 成功（CI 模式：無 critical 告警群組） |
 | `1` | CI 模式：存在含 critical 告警的群組（群組至少 2 筆告警；只有一筆 critical 告警時是 0） |
-| `2` | 呼叫端錯誤：`--window` 解析不出或 ≤ 0，或 argparse 拒絕的參數。Prometheus 的 alerts 讀不到（連不上、回錯或回應格式不對）也是 2，先前印 WARN 後以零告警繼續、rc 0（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）。Alertmanager 的 URL 是由 `--prometheus` 把 `:9090` 換成 `:9093` 推出的，讀不到時 stderr 印一行 `NOTICE` 並改讀 Prometheus。`--input` 不存在、不是一般檔、打不開，或內容讀不了（不是 UTF-8、不是合法 JSON、頂層既不是告警清單也不是 Alertmanager 回應物件）時，stderr 一行點名旗標與路徑（例如 `ERROR: --input /x/a.json: the top level is not a list or a mapping (got a number)`），`--json` 時 stdout 為空。⚠️ **行為變更**（[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）：頂層是純量先前印 `WARN: No alerts found`、rc 0 |
+| `2` | 呼叫端錯誤：`--window`／`--lookback` 解析不出或 ≤ 0，或 argparse 拒絕的參數。Prometheus 的 alerts 讀不到（連不上、回錯或回應格式不對）也是 2，先前印 WARN 後以零告警繼續、rc 0（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）。`--alertmanager` 給了但讀不到也是 2。沒給時，Alertmanager 的 URL 只在 `--prometheus` 的 port 為 `9090` 時推為同主機 `:9093`，推出來的讀不到時 stderr 印一行 `NOTICE` 並改讀 Prometheus（先前是對整個 URL 字串把 `:9090` 換成 `:9093`，沒有 `:9090` 的 URL 會把 Prometheus 自己當成 Alertmanager）。`--input` 不存在、不是一般檔、打不開，或內容讀不了（不是 UTF-8、不是合法 JSON、頂層既不是告警清單也不是 Alertmanager 回應物件；`data` 既不是告警陣列也不是帶 `alerts` 陣列的物件，或某筆不是物件——先前 `AttributeError` 崩潰）時，stderr 一行點名旗標與路徑（例如 `ERROR: --input /x/a.json: the top level is not a list or a mapping (got a number)`），`--json` 時 stdout 為空。⚠️ **行為變更**（[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）：頂層是純量先前印 `WARN: No alerts found`、rc 0 |
 
 ---
 
@@ -1273,7 +1274,7 @@ da-tools cardinality-forecast --prometheus http://prometheus:9090 --ci
 |------|------|
 | `0` | 成功（CI 模式：沒有 critical 風險） |
 | `1` | CI 模式：有 critical 風險 |
-| `2` | 呼叫端錯誤：參數錯誤；或取不到基數資料。兩種在 stderr 上分得開（`--json` 時 stdout 皆為空，⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前以 `reason` 區分）：Prometheus 查詢失敗（連不上、HTTP 非 2xx、`status` 非 success、回應無法解析——HTTP 200 但非 JSON 或非物件，例如 proxy 回 HTML；或回 `success` 但形狀不是 matrix，例如缺 `data`、某一列既沒有 `values` 也沒有 `histograms`，[#3074](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3074)，之前缺 `data` 時報 `no_cardinality_data`（rc 2），某一列既沒有 `values` 也沒有 `histograms` 時略過該列（rc 0））⇒ stderr 一行 `Error: Prometheus query failed: <原文>`（#3065）；查詢成功但沒有任何 `tenant_threshold_*` series ⇒ stderr 一行說明沒有基數資料。`da-tools cardinality-forecast --prometheus <URL> --json \| jq -r '.reason // "ok"'` |
+| `2` | 呼叫端錯誤：參數錯誤；或取不到基數資料。兩種在 stderr 上分得開（`--json` 時 stdout 皆為空，⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前以 `reason` 區分）：Prometheus 查詢失敗（連不上、HTTP 非 2xx、`status` 非 success、回應無法解析——HTTP 200 但非 JSON 或非物件，例如 proxy 回 HTML；或回 `success` 但形狀不是 matrix，例如缺 `data`、某一列既沒有 `values` 也沒有 `histograms`，[#3074](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3074)，之前缺 `data` 時報 `no_cardinality_data`（rc 2），某一列既沒有 `values` 也沒有 `histograms` 時略過該列（rc 0））⇒ stderr 一行 `Error: Prometheus query failed: <原文>`（#3065）；查詢成功但沒有任何 `user_threshold` series ⇒ stderr 一行說明沒有基數資料。`da-tools cardinality-forecast --prometheus <URL> --json \| jq -r '.reason // "ok"'` |
 
 **樣本值**（[#3213](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3213)）：每個樣本值由 lib 讀一次。讀不懂的值是回應格式錯誤，結束碼 `2`（`prometheus_query_error`）。`+Inf`／`-Inf`／`NaN` 不進迴歸；時間戳不是有限數的樣本（伺服器寫成 `Infinity`／`NaN`）同樣不進迴歸（[#3159](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3159)，先前會讓斜率、R² 與觸頂天數成為 NaN）。丟掉的數量寫在 `--json` 的 `summary.non_finite_samples_dropped` 與文字報告；樣本值全是非有限值的租戶不列入，所有租戶都如此時是 `no_cardinality_data`（`2`）；值有限、但時間戳全不是有限數的租戶仍列出，`data_points` 為 `0`。值或時間戳有限、但大到讓迴歸本身溢位時，迴歸結果仍是 NaN：文字報告照印，`--json` 以結束碼 `2` 離開、stdout 為空，stderr 一行點名不能編碼的值（`ERROR: the --json document cannot be written as JSON: <鍵>: nan is not a JSON number`）。
 
