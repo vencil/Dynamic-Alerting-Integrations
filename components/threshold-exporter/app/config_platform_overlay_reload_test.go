@@ -250,7 +250,7 @@ func TestReload_PlatformTenantsEdit_MovesMergedHash(t *testing.T) {
 				"ty.yaml":        "tenants:\n  ty: {}\n",
 			})
 			fresh, _ := freshMetrics(t)
-			m := NewConfigManagerWithDebounce(dir, 0)
+			m := NewConfigManager(dir, WithDebounce(0))
 			m.SetMetrics(fresh)
 			m.SetLogger(log.New(io.Discard, "", 0))
 			defer m.Close()
@@ -296,7 +296,7 @@ func TestReload_PlatformTenantsEdit_MovesMergedHash(t *testing.T) {
 }
 
 // TestColdLoad_MergedHashIncludesPlatformOverlay: the cold path
-// (populateHierarchyStateFrom → coldMergedHash) must hash the same merged
+// (coldHierarchyWith → coldMergedHash) must hash the same merged
 // config /effective serves, for every row of the shared matrix.
 func TestColdLoad_MergedHashIncludesPlatformOverlay(t *testing.T) {
 	t.Parallel()

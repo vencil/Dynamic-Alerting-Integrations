@@ -87,10 +87,10 @@ func TestNonUTF8TenantID_RejectsTheFile_ScrapeSurvives(t *testing.T) {
 		t.Errorf("tenant tb served, but a.yaml declares a non-UTF-8 tenant id and must be skipped whole")
 	}
 	assertLogLineWith(t, logs, "WARN: skip unparseable file", `a.yaml"`, "(kind tag_not_allowed)")
-	if got := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("a.yaml")); got != 1 {
+	if got := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("a.yaml")); got != 1 {
 		t.Errorf("da_config_parse_failure_total{file_basename=a.yaml} = %v, want 1", got)
 	}
-	if got := promtest.ToFloat64(fresh.parseRefused.WithLabelValues("a.yaml", "tag_not_allowed")); got != 1 {
+	if got := promtest.ToFloat64(fresh.ParseRefused.WithLabelValues("a.yaml", "tag_not_allowed")); got != 1 {
 		t.Errorf("da_config_parse_refused_total{a.yaml,tag_not_allowed} = %v, want 1", got)
 	}
 }
@@ -109,7 +109,7 @@ func TestNonUTF8FileName_ParseFailureCountedSanitised(t *testing.T) {
 	if !strings.Contains(body, `tenant="tc"`) {
 		t.Errorf("tenant tc missing from /metrics")
 	}
-	if got := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("b�.yaml")); got != 1 {
+	if got := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("b�.yaml")); got != 1 {
 		t.Errorf("da_config_parse_failure_total{file_basename=%q} = %v, want 1", "b�.yaml", got)
 	}
 	assertLogLineWith(t, logs, "WARN: skip unparseable file", `b\xff.yaml"`)
@@ -186,7 +186,7 @@ func TestNonUTF8TenantEntryInPlatformFile_DropsTheFile(t *testing.T) {
 			if broken == "_platform.yaml" && !strings.Contains(body, slow+" 7") {
 				t.Errorf("want the root default 7 for tc, the dropped %s's 9 not applied", broken)
 			}
-			if got := promtest.ToFloat64(fresh.parseRefused.WithLabelValues(broken, "tag_not_allowed")); got < 1 {
+			if got := promtest.ToFloat64(fresh.ParseRefused.WithLabelValues(broken, "tag_not_allowed")); got < 1 {
 				t.Errorf("da_config_parse_refused_total{%s,tag_not_allowed} = %v, want the file counted", broken, got)
 			}
 			assertLogLineWith(t, logs, "ERROR: skip unparseable defaults/profiles file", broken, "(kind tag_not_allowed)")

@@ -198,7 +198,7 @@ func TestSubtreeUndeliverable_ExporterAndGuardReadOneSet(t *testing.T) {
 			m.mu.RLock()
 			exporter := subtreeUndeliverableTenants(m.hierarchy.tenantSources, m.hierarchy.unreachableInherited)
 			m.mu.RUnlock()
-			if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); int(got) != len(exporter) {
+			if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); int(got) != len(exporter) {
 				t.Errorf("gauge = %v, but the audit's set is %v", got, exporter)
 			}
 			if !reflect.DeepEqual(exporter, tc.wantUndeliverable) {
@@ -313,7 +313,7 @@ func TestSubtreeDisabledUndeclared_WarnsOncePerChange(t *testing.T) {
 		if strings.Contains(logBuf.String(), undeliverableAnchor) {
 			t.Errorf("%s: undeliverable ERROR on a disable-only tree:\n%s", name, logBuf.String())
 		}
-		if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+		if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 			t.Errorf("%s: gauge = %v, want 0", name, got)
 		}
 	}

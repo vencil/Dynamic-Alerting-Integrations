@@ -177,11 +177,9 @@ func formatUndeliverableLog(
 // Reading both under commitConfig's existing Lock buys exactly one thing: the
 // pair is the manager's OWN state at one instant — what the committed
 // hierarchy holds and what the collector refuses at the moment cfg is
-// installed. It does NOT
-// guarantee both halves come from the same reload (populateHierarchyStateFrom
-// installs tenantSources under its own Lock earlier); what a mixed state can
-// produce is a TRANSIENT that the next commit's audit clears, because the
-// gauge is Set on every commit.
+// installed. Every directory-mode load installs the hierarchy plane and the
+// config in that one window (commit.hierarchy), so both halves come from the
+// same load; a single-file load installs no hierarchy and reads none.
 //
 // The gauge is Set (not Inc) on every commit, including the healthy case,
 // so it returns to 0 as soon as the key is declared at the root or removed —

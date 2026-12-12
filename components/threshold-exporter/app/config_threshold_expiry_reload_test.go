@@ -42,7 +42,7 @@ func TestThresholdExpiry_ExporterMergesAgainAtTheNextExpiry(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			m := NewConfigManagerWithDebounce(dir, 0)
+			m := NewConfigManager(dir, WithDebounce(0))
 			t.Cleanup(m.Close)
 			fresh, _ := freshMetrics(t)
 			m.SetMetrics(fresh)
@@ -126,7 +126,7 @@ func TestThresholdExpiry_FlatEditMergesWhole(t *testing.T) {
 	write("_profiles.yaml", "profiles:\n  p:\n    "+k+": \"70\"\n")
 	line := "    " + k + ":\n      default: \"5\"\n      expires: \"2020-01-01T00:00:00Z\"\n"
 	write("t.yaml", "tenants:\n  tx:\n    _profile: p\n"+line)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	t.Cleanup(m.Close)
 	fresh, _ := freshMetrics(t)
 	m.SetMetrics(fresh)
@@ -214,7 +214,7 @@ func TestThresholdExpiry_ValidUntilGaugeFollowsTheCommit(t *testing.T) {
 				os.WriteFile(path, []byte("defaults: {}\n"+body), 0o600)
 			}
 			fresh, _ := freshMetrics(t)
-			m := NewConfigManagerWithDebounce(path, 0)
+			m := NewConfigManager(path, WithDebounce(0))
 			t.Cleanup(m.Close)
 			fc := clockwork.NewFakeClockAt(start)
 			m.SetClock(fc)
@@ -223,15 +223,15 @@ func TestThresholdExpiry_ValidUntilGaugeFollowsTheCommit(t *testing.T) {
 			if err := m.Load(); err != nil {
 				t.Fatalf("Load: %v", err)
 			}
-			if got := testutil.ToFloat64(fresh.validUntil); got != edge {
+			if got := testutil.ToFloat64(fresh.ValidUntil); got != edge {
 				t.Fatalf("after Load: %v, want %v (01:00)", got, edge)
 			}
 			fc.Advance(2 * time.Hour)
 			m.tickOnce() // the timer's reload, or the tick's safety net
 			deadline := time.Now().Add(5 * time.Second)
-			for testutil.ToFloat64(fresh.validUntil) != 0 {
+			for testutil.ToFloat64(fresh.ValidUntil) != 0 {
 				if time.Now().After(deadline) {
-					t.Fatalf("after the rebuild: %v, want 0 (no expires: ahead)", testutil.ToFloat64(fresh.validUntil))
+					t.Fatalf("after the rebuild: %v, want 0 (no expires: ahead)", testutil.ToFloat64(fresh.ValidUntil))
 				}
 				time.Sleep(10 * time.Millisecond)
 			}
@@ -249,7 +249,7 @@ func TestThresholdExpiry_TheTickDoesNotStarveTheMerge(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "_defaults.yaml"), []byte("defaults:\n  redis_connected_clients: 70\n"), 0o600)
 	os.WriteFile(filepath.Join(dir, "t.yaml"), []byte("tenants:\n  tx:\n    redis_connected_clients:\n"+
 		"      default: \"5\"\n      expires: \"2026-01-01T01:00:00Z\"\n"), 0o600)
-	m := NewConfigManagerWithDebounce(dir, 60*time.Second)
+	m := NewConfigManager(dir, WithDebounce(60*time.Second))
 	t.Cleanup(m.Close)
 	fresh, _ := freshMetrics(t)
 	m.SetMetrics(fresh)

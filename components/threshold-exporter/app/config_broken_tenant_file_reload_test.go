@@ -4,7 +4,7 @@ package main
 // #2022: a tenant file that breaks (a syntax error, a tenant body of the
 // wrong type), becomes unreadable, or breaks and is then deleted drops every
 // tenant it declared, on EVERY reload path — the flat tree's incremental
-// reload (incrementalLoadFrom → patchTenants), the hierarchical reload, and a
+// reload (incrementalLoadFrom → config.PatchTenants), the hierarchical reload, and a
 // fresh Load (a restart). The fresh Load is the oracle.
 //
 // ⛔ WHY THE FLAT TREE NEEDED THIS. Until #1980 the flat tree's tenant-only
@@ -83,7 +83,7 @@ func brokenFileMovedTo(t *testing.T, dir string) {
 }
 
 // brokenFileCases are the four shapes measured on main, plus the one shape
-// where a broken file's tenant SURVIVES (patchTenants' reclaimTenantFrom
+// where a broken file's tenant SURVIVES (config.PatchTenants' reclaimTenantFrom
 // branch). wantSeries is user_silent_mode after the last reload, the
 // must-fire control (zeta=critical) included. wantParseFailed says whether
 // the FINAL state still has a.yaml on disk as a file that does not parse —

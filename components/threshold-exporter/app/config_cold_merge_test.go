@@ -1,6 +1,6 @@
 package main
 
-// #1978: a hierarchical cold load (populateHierarchyStateFrom) merges from
+// #1978: a hierarchical cold load (coldHierarchyWith) merges from
 // the scan's own bytes and parses each defaults file once, instead of
 // recomputeMergedHash's per-tenant re-read and re-parse of the tenant file
 // and its whole chain. These tests pin that the change is invisible: the
@@ -338,8 +338,8 @@ func TestColdMergedHashMatchesRecomputeOnEveryError(t *testing.T) {
 			// Both seeded and unseeded ran on `cold`, so its counters and
 			// log hold exactly twice the oracle's.
 			for _, base := range []string{"_defaults.yaml", "broken.yaml", "t.yaml"} {
-				w := promtest.ToFloat64(oracleMetrics.parseFailures.WithLabelValues(base))
-				g := promtest.ToFloat64(coldMetrics.parseFailures.WithLabelValues(base))
+				w := promtest.ToFloat64(oracleMetrics.ParseFailures.WithLabelValues(base))
+				g := promtest.ToFloat64(coldMetrics.ParseFailures.WithLabelValues(base))
 				if g != 2*w {
 					t.Errorf("parse_failure{%s}: cold %v, want 2 × recompute %v", base, g, w)
 				}
@@ -391,7 +391,7 @@ func TestColdLoadBrokenDefaultsKeepsItsSignal(t *testing.T) {
 		t.Errorf("%d logMergeSkip lines, want 2; log:\n%s", n, logs)
 	}
 	assertLogLineWith(t, logs, "parsedDefaults cache: parse", "WARN:", filepath.Join("team", "_defaults.yaml"))
-	if got := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("_defaults.yaml")); got != 3 {
+	if got := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_defaults.yaml")); got != 3 {
 		t.Errorf("parse_failure{_defaults.yaml} = %v, want 3 (2 dependent tenants + the flat plane's nested probe)", got)
 	}
 
@@ -448,7 +448,7 @@ func TestReloadBrokenNestedDefaultsKeepsItsFlatPlaneCount(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	counter := func() float64 {
-		return promtest.ToFloat64(fresh.parseFailures.WithLabelValues("_defaults.yaml"))
+		return promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_defaults.yaml"))
 	}
 	if got := counter(); got != 0 {
 		t.Fatalf("healthy cold load: parse_failure{_defaults.yaml} = %v, want 0; log:\n%s", got, buf.String())
@@ -550,7 +550,8 @@ func TestColdLoadMergesFromTheScanBytesAndParsesEachDefaultsFileOnce(t *testing.
 	in.onParse = func(p string) { parses[p]++ }
 	mgr := NewConfigManager(root)
 	mgr.SetLogger(logger)
-	mgr.populateHierarchyStateWith(scan, in)
+	var next hierarchyState
+	mgr.coldHierarchyWith(scan, in, &next)
 
 	if len(diskReads) != 0 {
 		t.Errorf("cold merge read %d file(s) from disk instead of the scan's bytes, e.g. %s", len(diskReads), diskReads[0])
@@ -564,10 +565,8 @@ func TestColdLoadMergesFromTheScanBytesAndParsesEachDefaultsFileOnce(t *testing.
 			break
 		}
 	}
-	mgr.mu.RLock()
-	got := mgr.hierarchy.mergedHashes
-	gotRoot := mgr.hierarchy.parsedDefaults[scan.Files["_defaults.yaml"].AbsPath]
-	mgr.mu.RUnlock()
+	got := next.mergedHashes
+	gotRoot := next.parsedDefaults[scan.Files["_defaults.yaml"].AbsPath]
 	if !reflect.DeepEqual(got, want) {
 		diff := 0
 		for tid := range want {

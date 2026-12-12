@@ -52,7 +52,7 @@ func overLimitGatherRegistry(cfg *ThresholdConfig) *prometheus.Registry {
 	fresh := newConfigMetrics()
 	manager.SetMetrics(fresh)
 	reg := prometheus.NewRegistry()
-	scrape.Register(reg, NewThresholdCollector(manager), fresh.set, collectors.NewGoCollector())
+	scrape.Register(reg, NewThresholdCollector(manager), fresh.ConfigMetrics, collectors.NewGoCollector())
 	return reg
 }
 

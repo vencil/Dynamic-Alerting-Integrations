@@ -105,7 +105,7 @@ func overlayMetadataValue(prev, next ScheduledValue) ScheduledValue {
 // layers below it (dst): overlayAcrossSpellings' per-key rule for every key,
 // and for `_metadata` the per-key rule of this file instead of a whole-value
 // replace. It is how every flat-plane path stacks a tenant's layers
-// (mergePartialInto, and the incremental reload's OverlayTenantLayer).
+// (mergePartialInto, and PatchTenants' reclaimTenantFrom).
 //
 // ⚠️ dst's `_metadata` is REPLACED by a new value, never edited in place, and
 // only when both layers write it — the common shape (one layer writes it, or
@@ -119,13 +119,6 @@ func overlayTenantLayer(dst, src map[string]ScheduledValue) {
 	if next, writes := src[metadataKey]; writes {
 		dst[metadataKey] = overlayMetadataValue(prev, next)
 	}
-}
-
-// OverlayTenantLayer is overlayTenantLayer for package main's incremental
-// reload (reclaimTenantFrom), which must stack a tenant's declaring files
-// exactly as mergePartialInto does.
-func OverlayTenantLayer(dst, src map[string]ScheduledValue) {
-	overlayTenantLayer(dst, src)
 }
 
 // ErrRootPlatformUnread is wrapped by LoadRootPlatformChecked when the root

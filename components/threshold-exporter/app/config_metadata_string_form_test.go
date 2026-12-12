@@ -18,12 +18,12 @@ func TestLoad_DirMode_PublishesMetadataStringForm(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "b.yaml"), "tenants:\n  t-b:\n    _metadata:\n      environment: production\n")
 
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.metadataStringForm); got != 1 {
+	if got := testutil.ToFloat64(fresh.MetadataStringForm); got != 1 {
 		t.Fatalf("after Load: da_config_metadata_string_form=%v, want 1 (only t-a)", got)
 	}
 	// #3638: the string form is not read — the metric and WARN name it.
@@ -35,7 +35,7 @@ func TestLoad_DirMode_PublishesMetadataStringForm(t *testing.T) {
 	if _, _, err := m.diffAndReload(); err != nil {
 		t.Fatalf("diffAndReload: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.metadataStringForm); got != 0 {
+	if got := testutil.ToFloat64(fresh.MetadataStringForm); got != 0 {
 		t.Fatalf("after the fix: da_config_metadata_string_form=%v, want 0", got)
 	}
 }
@@ -49,7 +49,7 @@ func TestIncrementalLoad_MetadataStringFormCountsUnchangedFiles(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "b.yaml"), "tenants:\n  t-b:\n    key_0: \"1\"\n")
 
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -58,7 +58,7 @@ func TestIncrementalLoad_MetadataStringFormCountsUnchangedFiles(t *testing.T) {
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.metadataStringForm); got != 1 {
+	if got := testutil.ToFloat64(fresh.MetadataStringForm); got != 1 {
 		t.Fatalf("after reload: da_config_metadata_string_form=%v, want 1", got)
 	}
 }
@@ -68,12 +68,12 @@ func TestLoad_SingleFile_PublishesMetadataStringForm(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeTestYAML(t, path, "profiles:\n  gold:\n    _metadata: \"tier: gold\"\ntenants:\n  t-a:\n    _metadata: \"owner: a\"\n  t-b:\n    _metadata: ~\n")
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.metadataStringForm); got != 2 {
+	if got := testutil.ToFloat64(fresh.MetadataStringForm); got != 2 {
 		t.Fatalf("da_config_metadata_string_form=%v, want 2 (profile gold and t-a; a null is not a string)", got)
 	}
 }

@@ -26,13 +26,13 @@ func TestLoad_DirMode_PublishesProfileRoutingKeys(t *testing.T) {
 
 	fresh, _ := freshMetrics(t)
 	var logs bytes.Buffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&logs, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.profileRoutingKeys); got != 3 {
+	if got := testutil.ToFloat64(fresh.ProfileRoutingKeys); got != 3 {
 		t.Fatalf("after Load: da_config_profile_routing_keys=%v, want 3", got)
 	}
 	assertLogLineWith(t, logs.String(), profileRoutingAnchor, "ERROR: 3 ",
@@ -53,7 +53,7 @@ func TestLoad_DirMode_PublishesProfileRoutingKeys(t *testing.T) {
 	if _, _, err := m.diffAndReload(); err != nil {
 		t.Fatalf("diffAndReload: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.profileRoutingKeys); got != 3 {
+	if got := testutil.ToFloat64(fresh.ProfileRoutingKeys); got != 3 {
 		t.Fatalf("after an unrelated reload: da_config_profile_routing_keys=%v, want 3", got)
 	}
 	writeTestYAML(t, filepath.Join(dir, "_profiles.yaml"), "profiles:\n  std:\n    mysql_connections: 60\n")
@@ -61,7 +61,7 @@ func TestLoad_DirMode_PublishesProfileRoutingKeys(t *testing.T) {
 	if _, _, err := m.diffAndReload(); err != nil {
 		t.Fatalf("diffAndReload: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.profileRoutingKeys); got != 0 {
+	if got := testutil.ToFloat64(fresh.ProfileRoutingKeys); got != 0 {
 		t.Fatalf("after the fix: da_config_profile_routing_keys=%v, want 0", got)
 	}
 }
@@ -73,13 +73,13 @@ func TestLoad_SingleFile_PublishesProfileRoutingKeys(t *testing.T) {
 		"tenants:\n  t-a:\n    _profile: gold\n")
 	fresh, _ := freshMetrics(t)
 	var logs bytes.Buffer
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&logs, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.profileRoutingKeys); got != 1 {
+	if got := testutil.ToFloat64(fresh.ProfileRoutingKeys); got != 1 {
 		t.Fatalf("da_config_profile_routing_keys=%v, want 1", got)
 	}
 	assertLogLineWith(t, logs.String(), profileRoutingAnchor, `config.yaml: profile "gold" key _severity_dedup`)

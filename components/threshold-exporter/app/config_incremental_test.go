@@ -53,7 +53,7 @@ func requireFlatWatchPath(t testing.TB, m *ConfigManager) {
 //   - a duplicate tenant (TreeScan.Conflict) is an error here, never served;
 //   - a tree with any `_defaults` carrier is hierarchical, and reloads through
 //     classifyAndCount + installNewHierarchyState (a full flat rebuild via
-//     commitFlatFrom) — incrementalLoadFrom, and with it patchTenants' fast
+//     commitFlatFrom) — incrementalLoadFrom, and with it config.PatchTenants' fast
 //     path, is reached only by a tree with no `_defaults` carrier at all;
 //   - no flat cache yet ⇒ fullDirLoadFrom on the same scan.
 //
@@ -351,7 +351,7 @@ tenants:
     mysql_connections: "70"
 `)
 
-			mgr := NewConfigManagerWithDebounce(dir, 0)
+			mgr := NewConfigManager(dir, WithDebounce(0))
 			mgr.SetLogger(log.New(io.Discard, "", 0))
 			if err := watchReload(mgr); err != nil {
 				t.Fatalf("initial load failed: %v", err)
@@ -416,7 +416,7 @@ tenants:
     mysql_connections: "70"
 `)
 
-			mgr := NewConfigManagerWithDebounce(dir, 0)
+			mgr := NewConfigManager(dir, WithDebounce(0))
 			mgr.SetLogger(log.New(io.Discard, "", 0))
 			if err := mgr.Load(); err != nil {
 				t.Fatalf("Load failed: %v", err)
@@ -881,7 +881,7 @@ func TestIncrementalLoad_TenantMovedBetweenFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	// No `_defaults` carrier (#1577): with one the watch path reloads
-	// hierarchically, a full rebuild, and patchTenants never runs.
+	// hierarchically, a full rebuild, and config.PatchTenants never runs.
 	// db-a initially lives in pool-1.yaml.
 	writeTestFile(t, dir, "pool-1.yaml", `
 tenants:

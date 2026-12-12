@@ -15,11 +15,13 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/vencil/threshold-exporter/internal/scrape"
 )
 
 func TestTickOnce_FIFO_CountedAsSpecialFileAndDoesNotBlock(t *testing.T) {
@@ -54,14 +56,14 @@ func TestTickOnce_FIFO_CountedAsSpecialFileAndDoesNotBlock(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatal("reload tick blocked reading a FIFO")
 			}
-			g, ok := fresh.unreadableFiles["special_file"]
-			if !ok {
-				t.Fatalf("da_config_unreadable_files has no special_file series (reasons: %v)", unreadableFileReasons)
+			if !slices.Contains(scrape.UnreadableFileReasons, "special_file") {
+				t.Fatalf("da_config_unreadable_files has no special_file series (reasons: %v)", scrape.UnreadableFileReasons)
 			}
+			g := fresh.UnreadableFiles.WithLabelValues("special_file")
 			if got := testutil.ToFloat64(g); got != 2 {
 				t.Errorf("unreadable_files{special_file} = %v, want 2", got)
 			}
-			if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonUnreadable); got != 1 {
+			if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonUnreadable); got != 1 {
 				t.Errorf("defaults_unusable{unreadable} = %v, want 1 (fifo-team/_defaults.yaml)", got)
 			}
 			if cfg := m.GetConfig(); cfg == nil || cfg.Tenants["tenant-b"] == nil {
