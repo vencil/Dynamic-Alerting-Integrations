@@ -429,6 +429,14 @@ modules:
       - validate_receiver_domains
     excluded:
       load_policy: "I/O-bound; thin wrapper over load_yaml_file (covered)"
+      da_tools_version: "#2766 one call of _lib_compat.read_shipped_da_tools_version on this directory (I/O); the unreadable case pinned by test_grar_min_generator_version.py::test_cli_unreadable_own_version_refuses"
+      ResolvedPolicy.applied: "#3142 one-line property (path is not None); no logic"
+      ResolvedPolicy.secret_binding: "#1560 one-line constructor of SecretBinding from the policy's shared_secrets; exercised by every shared-secret case in tests/ops/test_grar_secret_ref.py"
+      add_policy_argument: "#3142 argparse helper (declares --policy through _lib_input.add_input); no logic"
+      resolve_policy: "#3142 I/O-bound orchestrator (_lib_input.document, policy_document, the version gate); every refused shape example-pinned by test_domain_policy.py and test_grar_min_generator_version.py"
+      resolve_policy_file: "#3142 library-caller form of resolve_policy (load_policy_document); used by validate-config's routes-row tests"
+      _resolved: "#2901 the min_generator_version gate over generator_version_problem (covered by its own table) plus a NamedTuple build; pinned by test_grar_min_generator_version.py"
+      is_policy_refusal: "#3142 one-line kind comparison against POLICY_REFUSAL_KIND; no logic"
       load_policy_document: "#2901 I/O-bound policy reader (load_policy is its wrapper); every accepted and refused min_generator_version shape example-pinned by test_grar_min_generator_version.py; #3797 reads through _lib_input.document then policy_document"
       policy_document: "#3797 the deployment policy's checks on a parsed mapping (key presence, list shape, string entries, min_generator_version, shared_secrets, unknown keys); every refused shape example-pinned by test_domain_policy.py and test_grar_min_generator_version.py"
       _refuse_unknown_keys: "#3797 set difference against POLICY_KEYS plus the lint-key hint; example-pinned by test_domain_policy.py (a lint key, any other key)"

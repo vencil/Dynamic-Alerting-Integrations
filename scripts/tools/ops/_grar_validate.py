@@ -13,6 +13,8 @@ Functions:
   generator_version_problem(..) → why this generator is older than a policy
                                   asks for, or None (#2901)
   _validate_profile_refs(parsed) → ADR-007 profile-reference existence check
+  resolve_policy(args)          → the run's deployment policy (ResolvedPolicy),
+                                  the one --policy resolver (#3142)
   check_domain_policies(...)    → ADR-007 domain-policy constraint validation
 """
 from __future__ import annotations
@@ -45,6 +47,7 @@ from _lib_constants import (  # noqa: E402  (ADR-038: generated from the registr
     TENANT_ROUTING_KEYS,
 )
 from _lib_compat import find_project_root  # noqa: E402  (#2845)
+from _lib_compat import read_shipped_da_tools_version  # noqa: E402  (#2766 VERSION)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 import _lib_metric_sources  # noqa: E402  (#4264: whether a platform alert keeps tenant)
 from _lib_validation import tenant_id_rule  # noqa: E402  (ADR-035)
@@ -64,6 +67,8 @@ from _grar_merge import (  # noqa: E402  (#2326 directory scope)
     SharedSecret,
     ROOT_LEVEL,
     TIMING_KEYS,
+    DEFAULT_MOUNT_ROOT,
+    SecretBinding,
     _extract_host,
     Finding,
     unclassified,
@@ -1386,6 +1391,95 @@ def _validate_profile_refs(parsed: dict) -> list[str]:
                 kind="unknown_routing_profile", blocks="never", tenant=tenant,
                 field="_routing_profile"))
     return warnings
+
+
+# ── The deployment policy, one resolver for every tool that takes it (#3142)
+#
+# generate-routes, validate-config, test-notification and explain-route judge
+# receivers by the same `--policy` file: the flag, its reading
+# (`load_policy_document`), the generator-version gate (ADR-036 §6) and the
+# words they print are defined here once, so no tool reads it its own way.
+# generator-service is not a caller: it reads the file per judgement and
+# answers 503 (ADR-036 §5).
+
+def da_tools_version() -> str | None:
+    """The da-tools release this generator ships in, or None if unreadable.
+
+    The image's flat layout puts ``VERSION`` beside this file
+    (``/opt/da-tools``); the repo keeps it at ``components/da-tools/app``.
+    Shared with `da-tools init`, which pins the image it writes to the same
+    value (#2900), so the two cannot disagree about which release they are.
+    """
+    return read_shipped_da_tools_version(_THIS_DIR)
+
+
+class ResolvedPolicy(NamedTuple):
+    """The deployment policy a run judges under. ``path`` None = no
+    ``--policy``: nothing is applied (``allowed_domains`` None)."""
+
+    path: str | None
+    allowed_domains: list[str] | None
+    min_generator_version: str | None
+    #: #1560: the policy's ``shared_secrets`` (empty: none, or no policy).
+    shared_secrets: Mapping[str, SharedSecret] = MappingProxyType({})
+
+    @property
+    def applied(self) -> bool:
+        return self.path is not None
+
+    def secret_binding(self, mount_root: str = DEFAULT_MOUNT_ROOT) -> SecretBinding:
+        """#1560: what the route builders bind Secret references with —
+        this policy's ``shared_secrets`` and *mount_root*."""
+        return SecretBinding(mount_root, self.shared_secrets)
+
+
+def add_policy_argument(parser: argparse.ArgumentParser, *, lang: str = "en") -> None:
+    """``--policy PATH``, the same flag on every tool that judges receivers:
+    a declared document (#3797, `_lib_input`), read once by
+    ``resolve_policy``."""
+    _lib_input.add_input(parser, "--policy", decode=POLICY_DOCUMENT, metavar="PATH",
+                         remedy=POLICY_INPUT_REMEDY,
+                         help=POLICY_HELP.get(lang, POLICY_HELP["en"]))
+
+
+def resolve_policy(args: argparse.Namespace, *, lang: str = "en") -> ResolvedPolicy:
+    """The deployment policy ``--policy`` names (``add_policy_argument``);
+    not given: nothing is applied.
+
+    The file is judged and read once (`_lib_input.document`: a path that is
+    no readable file, content that is not UTF-8 / YAML / a mapping —
+    `CallerError`, rc 2 naming the flag). Raises ``PolicyInputError`` — the
+    caller's exit 2 — when the mapping is not a usable policy
+    (``policy_document``) or names a ``min_generator_version`` this generator
+    does not meet (ADR-036 §6): judging under it would use rules its author
+    did not mean. Nothing reads the file again: the run holds the policy.
+    """
+    data = _lib_input.document(args, "policy", lang=lang)
+    if data is None:   # not given ("" is given, and refused by the declaration)
+        return ResolvedPolicy(None, None, None)
+    return _resolved(policy_document(data, args.policy), str(args.policy))
+
+
+def resolve_policy_file(path: str) -> ResolvedPolicy:
+    """``resolve_policy`` of the policy file at *path*, read here — a
+    library caller's (validate-config's routes row in a test); a tool's
+    ``--policy`` is the declared document ``resolve_policy`` reads."""
+    return _resolved(load_policy_document(path), str(path))
+
+
+def _resolved(doc: "PolicyDocument", path: str) -> ResolvedPolicy:
+    """*doc* as the policy a run judges under: refused (``PolicyVersionError``)
+    when it asks for a newer generator than this one."""
+    too_old = generator_version_problem(da_tools_version(), doc.min_generator_version)
+    if too_old is not None:
+        raise PolicyVersionError(f"--policy: {too_old}")
+    return ResolvedPolicy(path, doc.allowed_domains, doc.min_generator_version,
+                          doc.shared_secrets)
+
+
+def is_policy_refusal(finding: object) -> bool:
+    """Whether *finding* is the allowlist dropping a receiver."""
+    return getattr(finding, "kind", None) == POLICY_REFUSAL_KIND
 
 
 def check_policy_scope(

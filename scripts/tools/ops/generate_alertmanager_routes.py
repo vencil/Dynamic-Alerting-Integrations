@@ -48,8 +48,7 @@ import contextlib
 import os
 import sys
 import textwrap
-from types import MappingProxyType
-from typing import Mapping, NamedTuple, NoReturn
+from typing import NamedTuple, NoReturn
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
@@ -69,7 +68,6 @@ import _lib_io  # noqa: E402
 from _lib_validation import key_segment  # noqa: E402  (#1560 ⑤-b: keys into findings)
 from _lib_validation import artifact_file_type  # noqa: E402  (#3107 ③a: -o refuses `-`)
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into messages)
-from _lib_compat import read_shipped_da_tools_version  # noqa: E402  (#2766 VERSION)
 from _lib_python import (  # noqa: E402, F401
     PLATFORM_DEFAULTS,
 )
@@ -106,7 +104,8 @@ from _grar_merge import (  # noqa: E402, F401
     merge_routing_with_defaults,
 )
 # Used here (#1560: the mount root, the policy's shared_secrets), not re-exported.
-from _grar_merge import DEFAULT_MOUNT_ROOT, SecretBinding, SharedSecret  # noqa: E402
+from _grar_merge import DEFAULT_MOUNT_ROOT  # noqa: E402
+from _grar_merge import SecretBinding  # noqa: E402,F401  (read as `gar.…` by explain-route, test-notification)
 # #1560: the Secrets the emitted config reads (--secret-mounts-out).
 from _grar_merge import MOUNT_LIST_SCHEMA, required_mounts  # noqa: E402
 
@@ -122,11 +121,14 @@ from _grar_parse import (  # noqa: E402, F401
     credential_findings,  # #1560 ⑤-b: credentials written out
 )
 
-# Used here, not re-exported: which #2326 routing-tree findings refuse the
-# tree (`tree_refusal`, the same filter as `TenantTree.routing_tree_errors`).
-from _grar_parse import BLOCKING_TREE_KINDS  # noqa: E402
-# #2906: the field-type refusal's itemised lines (`field_type_errors_refusal`).
-from _grar_parse import field_type_findings  # noqa: E402
+# What a scanned tree is refused for, as data (each `_refuse_*` below acts
+# on one). `tree_refusal` is read by explain-route, test-notification and
+# policy-engine (`gar.tree_refusal`).
+from _grar_parse import (  # noqa: E402
+    duplicate_tenants_refusal, field_type_errors_refusal, invalid_tenant_ids_refusal,
+    routing_tree_errors_refusal, unreadable_tenant_files_refusal,
+)
+from _grar_parse import tree_refusal  # noqa: E402,F401
 
 # ── Re-exports from _grar_routes ───────────────────────────────────
 from _grar_routes import (  # noqa: E402, F401
@@ -165,7 +167,7 @@ from _grar_render import warn_if_root_receiver_without_integration  # noqa: E402
 # #1211: served page-mode custom alerts that fall to the firehose receiver.
 from _grar_render import (  # noqa: E402
     UndeliveredCustomAlerts, custom_firehose_findings, custom_firehose_has_integration,
-    undelivered_custom_alert_tenants,
+    served_page_custom_alerts, undelivered_custom_alert_tenants,
 )
 # #1211 gap 2: an assembled watchdog-heartbeat receiver that delivers nowhere.
 from _grar_render import watchdog_receiver_findings  # noqa: E402
@@ -188,26 +190,14 @@ from _grar_render import (  # noqa: E402, F401  (read as `gen.…` by validate_c
 # with nothing to render asks it here; `evaluate_generated_config` otherwise).
 from _grar_validate import blocking_generation_errors  # noqa: E402
 from _grar_validate import is_receiver_name_collision  # noqa: E402
-# #2315: the duplicate-tenant refusal, shared with validate-config's
-# tenant_uniqueness row through `_lib_confd.tenant_declarations`.
-from _grar_validate import duplicate_tenant_errors  # noqa: E402
-# ADR-035 §3: the invalid-tenant-id refusal cites the rule's own words.
-from _grar_validate import invalid_tenant_id_text, tenant_id_field  # noqa: E402
 # #1533: a degraded probe set that cannot vouch for an operator-supplied
 # tenant-triggered inhibit rule (rc 2), and the --validate summary line.
 from _grar_validate import (  # noqa: E402
     PLATFORM_ALERT_IDENTITY_LABELS, PlatformProbeSetUnverifiable,
     platform_alert_identities, probe_set_degraded_reason, probe_set_is_degraded,
 )
-# #2766: structured findings (the refusal lines are built as them here).
+# #2766: structured findings.
 from _grar_merge import Finding, as_finding, unclassified  # noqa: E402
-# #2901 (ADR-036 §6): the policy's min_generator_version, read in the same
-# parse as allowed_domains, and the comparison the generator container shares.
-from _grar_validate import (  # noqa: E402
-    POLICY_DOCUMENT, POLICY_INPUT_REMEDY, PolicyDocument, generator_version_problem,
-    load_policy_document,
-    policy_document,
-)
 import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402  (#3751: no usable da-guard)
 from _grar_parse import parse_tree_failure_exit  # noqa: E402  (#3751: its own rc-2 line)
@@ -632,40 +622,6 @@ def _refuse_unreadable_tenant_files(tree: TenantTree,
     sys.exit(EXIT_VIOLATION)
 
 
-def unreadable_tenant_files_refusal(
-        files_read: int, tenant_file_errors: list[tuple[str, str]]) -> list[str]:
-    """The stderr lines of the #1460 refusal; [] = not refused.
-
-    The judgment `_refuse_unreadable_tenant_files` acts on, as data, so
-    explain-route's trace (#2293) refuses the same trees with the same words.
-    """
-    if not tenant_file_errors:
-        return []
-    return [
-        _refusal_line(
-            f"FAIL: {len(tenant_file_errors)} config file(s) could not be read — "
-            f"refusing to treat the remaining {files_read} as the whole tree:"),
-        *(_refusal_line(f"  {shown_file(fname)}: {safe_label(reason)}",
-                        kind="tenant_file_unreadable", file=fname)
-          for fname, reason in tenant_file_errors),
-        _refusal_line(
-            "  ⛔ Every tenant in a skipped file is ABSENT from this run, so no "
-            "verdict over the rest is a verdict over your conf.d. Repair the "
-            "file (or remove it from conf.d) and re-run."),
-    ]
-
-
-def _refusal_line(text: str, *, kind: str = "refusal_summary",
-                  **fields: str | None) -> Finding:
-    """#2766: one line of a refusal (blocking in every mode) as a Finding.
-
-    A refusal's framing lines (``FAIL: …``, the ⛔ advice) are
-    ``refusal_summary``; the itemised lines carry their own kind.
-    """
-    return Finding(text, kind=kind, severity="error", blocks="always",
-                   **fields)
-
-
 def _refuse_duplicate_tenants(tree: TenantTree,
                               sink: list | None = None) -> None:
     """#2315: one tenant id in two tenant files — refused in EVERY mode.
@@ -684,20 +640,6 @@ def _refuse_duplicate_tenants(tree: TenantTree,
     for msg in refusal:
         print(msg, file=sys.stderr)
     sys.exit(EXIT_VIOLATION)
-
-
-def duplicate_tenants_refusal(duplicates: dict[str, list[str]]) -> list[str]:
-    """The stderr lines of the #2315 refusal; [] = not refused.
-
-    The judgment `_refuse_duplicate_tenants` acts on, as data (see
-    `unreadable_tenant_files_refusal`).
-    """
-    dups = duplicate_tenant_errors(duplicates)
-    if not dups:
-        return []
-    return [_refusal_line(f"FAIL: {len(dups)} tenant(s) declared in more than one file — "
-                          "nothing was written or applied:"),
-            *(e.with_text(safe_label(e)) for e in dups)]
 
 
 def _refuse_routing_tree_errors(tree: TenantTree,
@@ -727,24 +669,6 @@ def _refuse_routing_tree_errors(tree: TenantTree,
     sys.exit(EXIT_CALLER_ERROR)
 
 
-def routing_tree_errors_refusal(
-        errors: list[tuple[str, str, str, str]]) -> list[str]:
-    """The stderr lines of the #2326 refusal; [] = not refused.
-
-    *errors* are the BLOCKING routing-tree findings
-    (`TenantTree.routing_tree_errors`). The judgment
-    `_refuse_routing_tree_errors` acts on, as data (see
-    `unreadable_tenant_files_refusal`).
-    """
-    if not errors:
-        return []
-    return [_refusal_line(f"ERROR: {len(errors)} routing-tree error(s) — nothing was "
-                          f"generated, written or applied (ADR-017 Decision 9):"),
-            *(_refusal_line(f"  {safe_label(msg)}", kind=kind, file=fname,
-                            field=field)
-              for kind, fname, field, msg in errors)]
-
-
 def _refuse_invalid_tenant_ids(tree: TenantTree,
                                sink: list | None = None) -> None:
     """ADR-035 §3: a declared tenant id the rule refuses — refused in EVERY mode.
@@ -765,27 +689,6 @@ def _refuse_invalid_tenant_ids(tree: TenantTree,
     for msg in refusal:
         print(msg, file=sys.stderr)
     sys.exit(EXIT_VIOLATION)
-
-
-def invalid_tenant_ids_refusal(invalid_ids: list[str],
-                               files: "dict[str, list[str]] | None" = None) -> list[str]:
-    """The stderr lines of the ADR-035 §3 refusal; [] = not refused.
-
-    The judgment `_refuse_invalid_tenant_ids` acts on, as data (see
-    `unreadable_tenant_files_refusal`). *files*: id → the tenant files
-    declaring it (`TenantTree.invalid_tenant_id_files`); each line and
-    finding names the first (#3703: an id that is not printed is found by
-    its file).
-    """
-    if not invalid_ids:
-        return []
-    files = files or {}
-    return [_refusal_line(f"FAIL: {len(invalid_ids)} invalid tenant id(s) — nothing was "
-                          "generated, written or applied; rename the tenant(s):"),
-            *(_refusal_line(f"  {safe_label(invalid_tenant_id_text(t, files.get(t, ())))}",
-                            kind="invalid_tenant_id", tenant=tenant_id_field(t),
-                            file=(files.get(t) or [None])[0])
-              for t in invalid_ids)]
 
 
 def _refuse_field_type_errors(tree: TenantTree,
@@ -813,54 +716,6 @@ def _refuse_field_type_errors(tree: TenantTree,
     for msg in refusal:
         print(msg, file=sys.stderr)
     sys.exit(EXIT_VIOLATION)
-
-
-def field_type_errors_refusal(errors: list) -> list[str]:
-    """The stderr lines of the #2906 / #3116 refusal; [] = not refused.
-
-    The judgment `_refuse_field_type_errors` acts on, as data (see
-    `unreadable_tenant_files_refusal`).
-    """
-    if not errors:
-        return []
-    # #3116: one header for every kind it carries — a boolean / enum field
-    # of the wrong type (#2906), a domain policy that cannot be enforced as
-    # written, a policy file that cannot be used.
-    return [_refusal_line(f"FAIL: {len(errors)} config problem(s) — nothing was "
-                          "generated, written or applied:"),
-            *(f.with_text(safe_label(f)) for f in field_type_findings(errors))]
-
-
-def tree_refusal(files_read: int, tenant_file_errors: list[tuple[str, str]],
-                 duplicates: dict[str, list[str]],
-                 routing_tree_problems: list[tuple[str, str, str, str]],
-                 invalid_tenant_ids: list[str] | None = None,
-                 field_type_errors: list | None = None,
-                 *, invalid_tenant_id_files: "dict[str, list[str]] | None" = None,
-                 ) -> tuple[int, list[str]]:
-    """What `main()` refuses a scanned tree for: ``(rc, stderr lines)``.
-
-    ``(EXIT_OK, [])`` = not refused. The order is `main()`'s — unreadable
-    tenant file (#1460, rc 1), duplicate tenant (#2315, rc 1), routing-tree
-    error (#2326, rc 2), invalid tenant id (ADR-035 §3, rc 1), field type
-    (#2906, rc 1) — and `main()` exits on the first refusal, so only that
-    one's lines and rc.
-    *routing_tree_problems* is every routing-tree finding; only the blocking
-    kinds refuse, the same filter as `TenantTree.routing_tree_errors`.
-    """
-    blocking = [p for p in routing_tree_problems
-                if p[0] in BLOCKING_TREE_KINDS]
-    for rc, lines in (
-            (EXIT_VIOLATION, unreadable_tenant_files_refusal(
-                files_read, tenant_file_errors)),
-            (EXIT_VIOLATION, duplicate_tenants_refusal(duplicates)),
-            (EXIT_CALLER_ERROR, routing_tree_errors_refusal(blocking)),
-            (EXIT_VIOLATION, invalid_tenant_ids_refusal(
-                sorted(set(invalid_tenant_ids or []), key=str), invalid_tenant_id_files)),
-            (EXIT_VIOLATION, field_type_errors_refusal(field_type_errors or []))):
-        if lines:
-            return rc, lines
-    return EXIT_OK, []
 
 
 def _print_config_summary(routing_configs: dict, dedup_configs: dict, enforced_routing: dict | None) -> None:
@@ -1278,53 +1133,21 @@ def _sink_extend(sink: list | None, findings: list) -> None:
         sink.extend(findings)
 
 
-def da_tools_version() -> str | None:
-    """The da-tools release this generator ships in, or None if unreadable.
-
-    The image's flat layout puts ``VERSION`` beside this file
-    (``/opt/da-tools``); the repo keeps it at ``components/da-tools/app``.
-    Shared with `da-tools init`, which pins the image it writes to the same
-    value (#2900), so the two cannot disagree about which release they are.
-    """
-    return read_shipped_da_tools_version(_THIS_DIR)
-
-
 # ── The deployment policy, one resolver for every tool that takes it (#3142)
-#
-# generate-routes, validate-config, test-notification and explain-route judge
-# receivers by the same `--policy` file: the flag, its reading
-# (`load_policy_document`), the generator-version gate (ADR-036 §6) and the
-# words they print are defined here once, so no tool reads it its own way.
-# generator-service is not a caller: it reads the file per judgement and
-# answers 503 (ADR-036 §5).
-
-# The words (help, NOTICE, remedy) and the refusal's kind live beside
-# `load_policy_document` in _grar_validate, which validate-config imports
-# without loading this module.
+# The resolver, its flag and its words live in _grar_validate; the four tools
+# that take `--policy` read them through this module (`gar.…`).
 from _grar_validate import (  # noqa: E402,F401
     POLICY_HELP, POLICY_NOT_APPLIED_NOTICE, POLICY_REFUSAL_KIND, POLICY_REFUSAL_REMEDY,
     POLICY_VERSION_REMEDY, PolicyVersionError,
 )
-
-
-class ResolvedPolicy(NamedTuple):
-    """The deployment policy a run judges under. ``path`` None = no
-    ``--policy``: nothing is applied (``allowed_domains`` None)."""
-
-    path: str | None
-    allowed_domains: list[str] | None
-    min_generator_version: str | None
-    #: #1560: the policy's ``shared_secrets`` (empty: none, or no policy).
-    shared_secrets: Mapping[str, SharedSecret] = MappingProxyType({})
-
-    @property
-    def applied(self) -> bool:
-        return self.path is not None
-
-    def secret_binding(self, mount_root: str = DEFAULT_MOUNT_ROOT) -> SecretBinding:
-        """#1560: what the route builders bind Secret references with —
-        this policy's ``shared_secrets`` and *mount_root*."""
-        return SecretBinding(mount_root, self.shared_secrets)
+from _grar_validate import (  # noqa: E402,F401
+    is_policy_refusal,
+)
+# Used here: the parser's --policy, the run's policy, the findings document's
+# generator_version.
+from _grar_validate import (  # noqa: E402
+    ResolvedPolicy, add_policy_argument, da_tools_version, resolve_policy,
+)
 
 
 def mount_root_value_problem(value: str) -> str | None:
@@ -1338,55 +1161,6 @@ def mount_root_value_problem(value: str) -> str | None:
                 "line without '..' segments (where the Secrets are mounted in "
                 f"the Alertmanager container, default {DEFAULT_MOUNT_ROOT})")
     return None
-
-
-def add_policy_argument(parser: argparse.ArgumentParser, *, lang: str = "en") -> None:
-    """``--policy PATH``, the same flag on every tool that judges receivers:
-    a declared document (#3797, `_lib_input`), read once by
-    ``resolve_policy``."""
-    _lib_input.add_input(parser, "--policy", decode=POLICY_DOCUMENT, metavar="PATH",
-                         remedy=POLICY_INPUT_REMEDY,
-                         help=POLICY_HELP.get(lang, POLICY_HELP["en"]))
-
-
-def resolve_policy(args: argparse.Namespace, *, lang: str = "en") -> ResolvedPolicy:
-    """The deployment policy ``--policy`` names (``add_policy_argument``);
-    not given: nothing is applied.
-
-    The file is judged and read once (`_lib_input.document`: a path that is
-    no readable file, content that is not UTF-8 / YAML / a mapping —
-    `CallerError`, rc 2 naming the flag). Raises ``PolicyInputError`` — the
-    caller's exit 2 — when the mapping is not a usable policy
-    (``policy_document``) or names a ``min_generator_version`` this generator
-    does not meet (ADR-036 §6): judging under it would use rules its author
-    did not mean. Nothing reads the file again: the run holds the policy.
-    """
-    data = _lib_input.document(args, "policy", lang=lang)
-    if data is None:   # not given ("" is given, and refused by the declaration)
-        return ResolvedPolicy(None, None, None)
-    return _resolved(policy_document(data, args.policy), str(args.policy))
-
-
-def resolve_policy_file(path: str) -> ResolvedPolicy:
-    """``resolve_policy`` of the policy file at *path*, read here — a
-    library caller's (validate-config's routes row in a test); a tool's
-    ``--policy`` is the declared document ``resolve_policy`` reads."""
-    return _resolved(load_policy_document(path), str(path))
-
-
-def _resolved(doc: "PolicyDocument", path: str) -> ResolvedPolicy:
-    """*doc* as the policy a run judges under: refused (``PolicyVersionError``)
-    when it asks for a newer generator than this one."""
-    too_old = generator_version_problem(da_tools_version(), doc.min_generator_version)
-    if too_old is not None:
-        raise PolicyVersionError(f"--policy: {too_old}")
-    return ResolvedPolicy(path, doc.allowed_domains, doc.min_generator_version,
-                          doc.shared_secrets)
-
-
-def is_policy_refusal(finding: object) -> bool:
-    """Whether *finding* is the allowlist dropping a receiver."""
-    return getattr(finding, "kind", None) == POLICY_REFUSAL_KIND
 
 
 def in_force_blocks(*, validate: bool, strict: bool) -> set[str]:
@@ -1664,22 +1438,6 @@ def _load_served_facts(tree: TenantTree, config_dir: str) -> "_lib_tenant_values
         return exc
 
 
-def _served_page_custom_alerts(served: "_lib_tenant_values.ServedFacts",
-                               ) -> dict[str, tuple[str, ...]]:
-    """tenant -> the names of its custom alerts the exporter SERVES in page
-    mode (``mode`` unset or ``page``), declaration order. The exporter is the
-    authority on which custom alerts a tenant has (#3042): a rejected,
-    duplicate or switched-off entry is not one."""
-    out = {}
-    for tenant, facts in served.tenants.items():
-        names = tuple(str(e.spec.get("name") or f"_custom_alerts[{e.index}]")
-                      for e in facts.custom_alerts
-                      if e.status == "served" and e.spec.get("mode") != "silent")
-        if names:
-            out[tenant] = names
-    return out
-
-
 def _undelivered_custom_alerts(served: "_lib_tenant_values.ServedFacts | BaseException",
                                routes: list[dict], tree: TenantTree,
                                findings: list[str]) -> list[UndeliveredCustomAlerts]:
@@ -1694,7 +1452,7 @@ def _undelivered_custom_alerts(served: "_lib_tenant_values.ServedFacts | BaseExc
         print(safe_label(line), file=sys.stderr)
         findings.append(line)
         return []
-    return undelivered_custom_alert_tenants(_served_page_custom_alerts(served),
+    return undelivered_custom_alert_tenants(served_page_custom_alerts(served),
                                             routes, tree.routing_disabled)
 
 

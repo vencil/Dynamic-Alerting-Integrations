@@ -55,7 +55,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from collections.abc import Iterable
-from typing import Callable, NamedTuple
+from typing import TYPE_CHECKING, Callable, NamedTuple
 
 import yaml
 
@@ -76,6 +76,8 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#3276)
 from _lib_confd import WARN_LIMIT  # noqa: E402  (#1211: the alert names a line lists)
 from _grar_merge import Finding  # noqa: E402  (#1211: the undelivered-custom-alert finding)
+if TYPE_CHECKING:
+    import _lib_tenant_values  # the served-values reading (#1211), for annotations
 import _lib_input  # noqa: E402  (#3797: --base-config is a declared document)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: Alertmanager / Kubernetes readings)
 from _lib_consumer_read import ConsumerReadError, InputRefused  # noqa: E402, F401  (re-exported)
@@ -345,6 +347,22 @@ def custom_firehose_has_integration(am: object) -> bool:
                   if isinstance(r, dict) and r.get("name") == CUSTOM_FIREHOSE_RECEIVER),
                  None)
     return bool(receiver_integration_kinds(entry))
+
+
+def served_page_custom_alerts(served: "_lib_tenant_values.ServedFacts",
+                               ) -> dict[str, tuple[str, ...]]:
+    """tenant -> the names of its custom alerts the exporter SERVES in page
+    mode (``mode`` unset or ``page``), declaration order. The exporter is the
+    authority on which custom alerts a tenant has (#3042): a rejected,
+    duplicate or switched-off entry is not one."""
+    out = {}
+    for tenant, facts in served.tenants.items():
+        names = tuple(str(e.spec.get("name") or f"_custom_alerts[{e.index}]")
+                      for e in facts.custom_alerts
+                      if e.status == "served" and e.spec.get("mode") != "silent")
+        if names:
+            out[tenant] = names
+    return out
 
 
 def undelivered_custom_alert_tenants(page_alerts: dict[str, tuple[str, ...]],

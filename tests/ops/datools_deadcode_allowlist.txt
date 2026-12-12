@@ -128,6 +128,7 @@ scripts/tools/_lib_prometheus.py function query_prometheus_instant
 scripts/tools/_lib_prometheus.py function query_prometheus_range
 scripts/tools/_lib_tenant_state.py function load_state_file
 scripts/tools/ops/_grar_render.py function load_base_config_file
+scripts/tools/ops/_grar_validate.py function resolve_policy_file
 scripts/tools/ops/_gsvc_proto.py function decode_frames
 scripts/tools/ops/_registry_lib.py function default_value
 scripts/tools/ops/_threshold_alerts.py function build_index
@@ -135,7 +136,6 @@ scripts/tools/ops/deprecate_rule.py function carrier_health
 scripts/tools/ops/deprecate_rule.py function exporter_verdicts
 scripts/tools/ops/diagnose.py function lookup_tenant_profile
 scripts/tools/ops/explain_route.py function effective_sub_routes
-scripts/tools/ops/generate_alertmanager_routes.py function resolve_policy_file
 scripts/tools/ops/init_project.py function _gen_tenant_yaml
 scripts/tools/ops/init_project.py function _possible_mentions
 scripts/tools/ops/lint_custom_rules.py function collect_files
