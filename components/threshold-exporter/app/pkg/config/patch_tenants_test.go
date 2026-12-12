@@ -49,6 +49,12 @@ func TestPatchTenantsFieldCoverage(t *testing.T) {
 			if was.UnsafePointer() == now.UnsafePointer() {
 				t.Error("Tenants: the patch must not write into prev's map")
 			}
+		case name == "expiry":
+			// Rebuilt, not reset: the patched tree is decided as nothing
+			// time-boxed (a fresh state), never prev's decision.
+			if now.UnsafePointer() == was.UnsafePointer() || !reflect.DeepEqual(now.Interface(), reflect.ValueOf(&expiryState{}).Interface()) {
+				t.Errorf("expiry: PatchTenants gave %#v, want a fresh &expiryState{} (nothing time-boxed)", now.Interface())
+			}
 		case slices.Contains(patchRebuiltFields, name):
 			if !now.IsZero() {
 				t.Errorf("%s is in patchRebuiltFields but PatchTenants carried prev's value %v; reset it, or move it off the list",
