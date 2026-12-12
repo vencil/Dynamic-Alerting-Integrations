@@ -2738,6 +2738,27 @@ class TestDaToolsImagePinnedToThisRelease:
             assert ip._build_config_from_args(args, parser)[
                 'da_tools_image'] == 'registry.internal/x:v1'
 
+    def test_an_invalid_version_is_named_not_reported_as_missing(
+            self, monkeypatch, capsys):
+        """VERSION 在但內容不是版號時，拒絕訊息要點名那個檔與它的內容——
+        說「找不到 VERSION」會把人送去找一個明明存在的檔。"""
+        monkeypatch.setattr(ip, 'DA_TOOLS_IMAGE', None)
+        monkeypatch.setattr(ip, '_DA_TOOLS_VERSION_PROBLEMS',
+                            [('/opt/da-tools/VERSION', 'latest')])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            parser = ip._build_parser()
+            args = parser.parse_args(['--ci', 'github', '--tenants', 'tenant-x',
+                                      '--non-interactive', '-o', tmpdir])
+            with pytest.raises(SystemExit) as exc:
+                ip._build_config_from_args(args, parser)
+            assert exc.value.code == EXIT_CALLER_ERROR
+            err = capsys.readouterr().err
+            assert "/opt/da-tools/VERSION contains 'latest'" in err, err
+            assert 'not a valid version' in err, err
+            assert 'cannot tell which da-tools release' not in err, err
+            assert '--da-tools-image' in err, err
+            assert not os.listdir(tmpdir)
+
     def test_the_version_reader_covers_both_layouts(self, tmp_path):
         """映像是扁平佈局（VERSION 與工具同目錄）；repo 是 components/…/VERSION。"""
         from _lib_compat import read_shipped_da_tools_version
@@ -4197,6 +4218,84 @@ class TestTheCliLayerItself:
             assert r.returncode == ip.EXIT_VIOLATION, (
                 r.returncode, r.stderr[-400:])
             assert (_P(tmpdir) / '.da-init.yaml').is_dir()
+
+
+class TestRefusalsSayTheSameThingInBothLanguages:
+    """`init` 的拒絕訊息中英各一份，而中文那份從來沒有被跑過（行程內量，
+    `_init_lang.CLI_LANG` 由本檔的 autouse fixture 釘成 en，這裡逐條覆寫）。
+
+    釘的是**兩種語言都講到的那幾件事**：rc、被擋的路徑、下一步該做什麼、
+    以及不該做什麼（`--force` 不會刪、刪 marker 繞不過）。少一句就是某一個
+    語言的讀者少收到一個警告。
+    """
+
+    @pytest.fixture(params=['en', 'zh'])
+    def lang(self, request, monkeypatch):
+        monkeypatch.setattr(_init_lang, 'CLI_LANG', request.param)
+        return request.param
+
+    def _refusal(self, out_dir, capsys, **kw):
+        with pytest.raises(SystemExit) as exc:
+            ip._check_existing_init(str(out_dir), kw.get('force', False),
+                                    ip._build_parser())
+        assert exc.value.code == ip.EXIT_VIOLATION
+        return capsys.readouterr().err
+
+    def test_a_marker_that_is_not_a_file_names_it_and_says_force_will_not_help(
+            self, tmp_path, capsys, lang):
+        (tmp_path / '.da-init.yaml').mkdir()
+        err = self._refusal(tmp_path, capsys, force=True)
+        assert str(tmp_path / '.da-init.yaml') in err, err
+        assert '--force' in err, err
+        assert ('不會刪除它' if lang == 'zh' else 'will not delete it') in err, err
+        assert (tmp_path / '.da-init.yaml').is_dir()
+
+    def test_an_initialized_directory_names_the_blast_radius_and_the_way_out(
+            self, tmp_path, capsys, lang):
+        (tmp_path / '.da-init.yaml').write_text('files: {}\n', encoding='utf-8')
+        err = self._refusal(tmp_path, capsys)
+        assert str(tmp_path / '.da-init.yaml') in err, err
+        # 炸到哪、怎麼先看、刪 marker 不是捷徑——兩種語言都要有。
+        for must in ('--force', 'conf.d/_defaults.yaml', '--dry-run',
+                     '.da-init.yaml', 'rc 1'):
+            assert must in err, (lang, must, err)
+        assert ('刪掉 .da-init.yaml' if lang == 'zh'
+                else 'Deleting .da-init.yaml') in err, err
+
+    def test_missing_tenants_names_the_flags_given_and_the_one_wanted(self, lang):
+        msg = ip._missing_tenants_refusal(['--ci github', '--deploy helm'])
+        assert '--ci github, --deploy helm' in msg, msg
+        assert '--tenants <name>[,<name>...]' in msg, msg
+
+    def test_empty_tenants_is_said_as_empty_not_as_missing(self, lang):
+        """打了 `--tenants ''` 的人不該讀到「沒有 --tenants」。"""
+        msg = ip._missing_tenants_refusal([], empty=True)
+        assert '--tenants <name>[,<name>...]' in msg, msg
+        if lang == 'zh':
+            assert '--tenants 是空的' in msg and '沒有 --tenants' not in msg, msg
+        else:
+            assert '--tenants is empty' in msg and 'without --tenants' not in msg, msg
+
+    def test_main_turns_a_refused_confd_write_into_rc_2_with_nothing_written(
+            self, tmp_path, monkeypatch, capsys, cli_argv, lang):
+        """`run_init` 拒收一份 conf.d 檔（edit contract 沒有型別的值，這裡沿用
+        `test_writers_confirm_parse_tree` 的 `inf` 注入）時，`main` 要以 rc 2
+        結束、印一行 ERROR，且什麼都沒寫——不是 traceback 的 rc 1。"""
+        import _init_confd_content
+        real = _init_confd_content._tenant_override_rows
+        monkeypatch.setattr(
+            _init_confd_content, '_tenant_override_rows',
+            lambda t, packs: {**real(t, packs), 'probe_key': float('inf')})
+        out = tmp_path / 'repo'
+        cli_argv('init_project.py', '--ci', 'github', '--tenants', 'tenant-x',
+                 '--non-interactive', '-o', str(out))
+        with pytest.raises(SystemExit) as exc:
+            ip.main()
+        assert exc.value.code == EXIT_CALLER_ERROR
+        err = capsys.readouterr().err
+        assert err.startswith('ERROR: ') and 'probe_key' in err, err
+        assert 'nothing was written' in err, err
+        assert not out.exists() or not any(p.is_file() for p in out.rglob('*'))
 
 
 class TestTheClosingLineAndTheSubdirWarningSayTrueThings:

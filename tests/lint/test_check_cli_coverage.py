@@ -236,6 +236,62 @@ class TestCommandTable:
         with pytest.raises(CommandTableError):
             parse_command_table_text(src)
 
+    @pytest.mark.parametrize("src, match", [
+        # A second assignment: which one the dispatcher uses is not the
+        # reader's to guess.
+        (_TABLE_SRC + "COMMANDS = {}\n", "assigns COMMANDS 2 time"),
+        (_TABLE_SRC + "COMMANDS = dict(COMMANDS)\n", "assigns COMMANDS 2 time"),
+        # Built, not written: the rows are not in the source to read.
+        (_TABLE_SRC.split("COMMANDS = {")[0] + "COMMANDS = build_table()\n",
+         "not as a dict literal"),
+        (_TABLE_SRC.replace('"diagnose": Cmd(', '**EXTRA, "diagnose": Cmd('),
+         "unpacking is not a row"),
+        (_TABLE_SRC.replace('zh="健康", en="Health"', 'zh="健康", en="Health", lang="x"'),
+         "unknown or repeated field 'lang'"),
+        (_TABLE_SRC.replace('Cmd("diagnose.py", group="a",', 'Cmd("diagnose.py", "a", group="a",'),
+         "unknown or repeated field 'group'"),
+        # Python keeps the last of two equal keys; the reader must not.
+        (_TABLE_SRC.replace('"diagnose": Cmd(', '"check-alert": Cmd('),
+         "'check-alert' is given twice"),
+    ], ids=["assigned-twice", "reassigned-by-call", "built-by-call",
+            "unpacking", "unknown-keyword", "repeated-field", "duplicate-key"])
+    def test_a_table_it_cannot_read_unambiguously_raises(self, src, match):
+        from _lint_helpers import CommandTableError, parse_command_table_text
+        with pytest.raises(CommandTableError, match=match):
+            parse_command_table_text(src)
+
+    @pytest.mark.parametrize("groups, match", [
+        ('GROUPS = {\n    **BASE,\n    "a": ("A", "A"),\n}\n', "unpacking is not a group"),
+        ('GROUPS = {\n    "a": ("only zh",),\n}\n', r"GROUPS\['a'\]: not a \(zh, en\) pair"),
+        ('GROUPS = {\n    "a": ["zh", "en"],\n}\n', r"GROUPS\['a'\]: not a \(zh, en\) pair"),
+        ('GROUPS = {\n    "a": ("zh", EN),\n}\n', r"GROUPS\['a'\] en: not a string literal"),
+    ], ids=["unpacking", "one-title", "list-not-tuple", "title-not-literal"])
+    def test_groups_it_cannot_read_raise(self, groups, match):
+        from _lint_helpers import CommandTableError, parse_command_groups_text
+        with pytest.raises(CommandTableError, match=match):
+            parse_command_groups_text(groups)
+
+    def test_groups_absent_or_unparseable_is_none(self):
+        """None, not {}: the caller tells "no GROUPS" from "GROUPS with no
+        groups". Invalid Python is the table reader's to name (it runs
+        first and raises), so the groups reader does not raise a second time."""
+        from _lint_helpers import parse_command_groups_text
+        assert parse_command_groups_text('COMMAND_MAP = {}\n') is None
+        assert parse_command_groups_text("GROUPS = {\n") is None
+        assert parse_command_groups_text("GROUPS = {}\n") == {}
+
+    def test_parse_command_table_of_a_file_without_the_table_raises(self, tmp_path):
+        """The path reader is for HEAD's entrypoint, which has the table: a
+        file without it is an error there, not the legacy fallback."""
+        from _lint_helpers import CommandTableError, parse_command_table
+        legacy = tmp_path / "entrypoint.py"
+        legacy.write_text('COMMAND_MAP = {\n    "a": "a.py",\n}\n', encoding="utf-8")
+        with pytest.raises(CommandTableError, match="no COMMANDS table"):
+            parse_command_table(legacy)
+        good = tmp_path / "good.py"
+        good.write_text(_TABLE_SRC, encoding="utf-8")
+        assert list(parse_command_table(good)) == ["check-alert", "diagnose"]
+
     def test_a_source_without_the_table_is_none_not_empty(self):
         from _lint_helpers import parse_command_map_text, parse_command_table_text
         legacy = 'COMMAND_MAP = {\n    "check-alert": "check_alert.py",\n}\n'
@@ -259,6 +315,70 @@ class TestCommandTable:
         assert "entrypoint help text (zh): missing `b`" in msgs
         assert "entrypoint help text (en): missing `b`" in msgs
         assert any("(zh): lists `ghost`" in m for m in msgs), msgs
+
+    def test_a_group_with_a_blank_title_is_named_by_language(self):
+        """A group heading blank in one language prints an empty heading in
+        that language's help only — the error says which one."""
+        table = {"x": {"script": "x.py", "group": "a", "zh": "X", "en": "X"}}
+        msgs = [m for _, m in cc.check_command_table(table, {"a": ("A", "  ")})]
+        assert msgs == ["GROUPS['a']: empty en title"]
+
+
+class TestRunAllChecksEntrypointFaults:
+    """run_all_checks against an entrypoint it cannot fully read: each fault is
+    reported by name, never read as "no commands" (which would pass every doc)
+    nor as "no help rows" (which would flag every command as missing)."""
+
+    @pytest.fixture
+    def entrypoint(self, tmp_path, monkeypatch):
+        path = tmp_path / "entrypoint.py"
+        monkeypatch.setattr(cc, "ENTRYPOINT_PATH", path)
+        for attr in ("CHEAT_SHEET_ZH", "CHEAT_SHEET_EN", "CLI_REF_ZH",
+                     "CLI_REF_EN", "COMPONENT_README"):
+            monkeypatch.setattr(cc, attr, tmp_path / f"absent-{attr}.md")
+        return path
+
+    def test_invalid_python_stops_with_the_parse_error(self, entrypoint):
+        entrypoint.write_text("COMMANDS = {\n", encoding="utf-8")
+        errors = cc.run_all_checks()
+        assert len(errors) == 1, errors
+        sev, msg = errors[0]
+        assert sev == "error"
+        assert msg.startswith("COMMANDS / GROUPS unreadable: ")
+        assert "not valid Python" in msg
+
+    def test_a_legacy_entrypoint_without_the_table_is_an_error(self, entrypoint):
+        entrypoint.write_text(
+            'COMMAND_MAP = {\n    "check-alert": "check_alert.py",\n}\n',
+            encoding="utf-8")
+        assert cc.run_all_checks() == [("error", "COMMANDS is empty or missing")]
+
+    def test_a_table_without_groups_is_an_error(self, entrypoint):
+        src = _TABLE_SRC.replace(
+            'GROUPS = {\n    "a": ("命令 (A):", "Commands (A):"),\n}\n', "")
+        assert "GROUPS" not in src
+        entrypoint.write_text(src, encoding="utf-8")
+        assert cc.run_all_checks() == [("error", "GROUPS is missing")]
+
+    def test_help_that_cannot_render_is_reported_not_read_as_empty(self, entrypoint):
+        # _TABLE_SRC is a readable table but has no _build_help_text.
+        entrypoint.write_text(_TABLE_SRC, encoding="utf-8")
+        msgs = [m for s, m in cc.run_all_checks() if s == "error"]
+        assert any(m.startswith("entrypoint help text could not be rendered: "
+                                "AttributeError") for m in msgs), msgs
+        # No per-row "missing" errors: an unrendered help has no rows to judge.
+        assert not any(m.startswith("entrypoint help text (") for m in msgs), msgs
+
+    def test_main_ci_fails_on_an_unreadable_entrypoint(self, entrypoint, capsys,
+                                                       cli_argv):
+        entrypoint.write_text("COMMANDS = {\n", encoding="utf-8")
+        cli_argv("check_cli_coverage.py", "--ci", "--json")
+        report = cc.main()
+        assert emit_result(report) == 1
+        data = json.loads(capsys.readouterr().out)
+        assert data["command_count"] == 0
+        assert data["status"] == "fail"
+        assert any("unreadable" in e["message"] for e in data["errors"])
 
 
 # ---------------------------------------------------------------------------
