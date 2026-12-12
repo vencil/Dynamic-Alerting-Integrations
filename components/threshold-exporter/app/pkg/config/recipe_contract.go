@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // The custom-alert recipe contract (ADR-024): recipe_contract.json is

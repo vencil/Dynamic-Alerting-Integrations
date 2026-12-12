@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // `_expected_exporters`: the exporters a tenant says it runs.
