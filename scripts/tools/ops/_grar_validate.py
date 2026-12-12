@@ -5,7 +5,6 @@ to bring the main file under the line-count cap. All symbols are re-exported
 from generate_alertmanager_routes for backwards-compatible test imports.
 
 Functions:
-  _extract_host(value)          → hostname (lowercase) or None
   validate_receiver_domains(...) → SSRF-prevention domain allowlist check
   load_policy(path)             → list of allowed_domains from policy YAML
                                   (raises PolicyInputError when a path IS
@@ -29,7 +28,6 @@ import sys
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, NamedTuple, Sequence
-from urllib.parse import urlparse
 
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -65,6 +63,7 @@ from _grar_merge import (  # noqa: E402  (#2326 directory scope)
     CredentialRefusal,
     SharedSecret,
     ROOT_LEVEL,
+    _extract_host,
     Finding,
     unclassified,
     IgnoredKeyWarning,
@@ -77,28 +76,6 @@ from _grar_merge import (  # noqa: E402  (#2326 directory scope)
     skipped_entry_warning,
     visible_routing_profiles,
 )
-
-
-def _extract_host(value: str | None) -> str | None:
-    """Extract hostname from a URL or host:port string.
-
-    Returns hostname (lowercase) or None if unparseable (a malformed URL
-    included: callers turn None into a per-receiver finding).
-    """
-    if not value or not isinstance(value, str):
-        return None
-    value = value.strip()
-    # host:port format (e.g., smtp.example.com:587)
-    if "://" not in value:
-        return value.split(":")[0].lower() or None
-    try:
-        # #1560 review: urlparse raises on a malformed IPv6 netloc
-        # (`https://[broken/x`); that is a host this reader cannot read, the
-        # same as any other unparseable value — never an exception that ends
-        # the whole run for every tenant.
-        return urlparse(value).hostname
-    except ValueError:
-        return None
 
 
 def validate_receiver_domains(receiver_obj: dict, tenant: str, allowed_domains: list[str],
@@ -343,60 +320,6 @@ def _normalised_rule(rule: object) -> "tuple[frozenset, frozenset, frozenset] | 
             frozenset(e for e in equal if isinstance(e, str)))
 
 
-def _regex_alternatives_as_literals(value: str) -> list[str]:
-    """The alternatives of an ``a|b`` regex with their escapes removed —
-    the tenant ids a generated exclusion list names. Whether they ARE that
-    list is decided by rebuilding the rule from them and comparing."""
-    return [re.sub(r"\\(.)", r"\1", alt) for alt in value.split("|")]
-
-
-def is_generated_dedup_rule(rule: object) -> bool:
-    """Whether *rule* is a severity dedup rule the route generator itself
-    writes (#3899) — the one definition is the generator, so it is rebuilt
-    and compared, not described:
-
-    * either of ``_grar_routes.build_dedup_inhibit_rules(excluded)`` (the
-      per-cluster rule and the one for alerts without a cluster label, #4097)
-      for some exclusion list (none: no ``tenant!~`` matcher) — the list is
-      read back from the rule's ``tenant!~`` value and the rules rebuilt
-      from it; ``_grar_routes.pre4355_dedup_inhibit_rules(excluded)``, the
-      same two without the migrated source gate (#4355), the same way;
-    * ``_grar_routes.pre4097_dedup_inhibit_rule(excluded)``, the one rule
-      written before clusters were told apart (#4097), the same way;
-    * ``_grar_routes.pre3899_dedup_inhibit_rule(t)``, the per-tenant shape
-      the generator wrote before #3899 (v2.9.0), for the tenant it pins.
-
-    Both are compared as ``_normalised_rule`` sets, so a copy that went
-    through Alertmanager's reader (``da-read``: one matcher per element,
-    sorted) or was reformatted by hand is still recognised. Any other rule —
-    an operator's own policy, however broad — is not this: it is not judged
-    here and is kept as written.
-    """
-    from _grar_routes import (  # noqa: PLC0415  (_grar_routes imports this module)
-        build_dedup_inhibit_rules, pre3899_dedup_inhibit_rule,
-        pre4097_dedup_inhibit_rule, pre4355_dedup_inhibit_rules)
-
-    got = _normalised_rule(rule)
-    if got is None:
-        return False
-    src, tgt, _eq = got
-    exclusions = [a for a in tgt if a[0] == "tenant" and a[1] == "!~"]
-    if len(exclusions) <= 1:
-        excluded = (_regex_alternatives_as_literals(exclusions[0][2])
-                    if exclusions else [])
-        # An empty member (`tenant!~""`, `tenant!~"ta|"`) is no tenant id:
-        # the generator never lists one, though rebuilding would echo it.
-        if ("" not in excluded
-                and got in [_normalised_rule(r) for r in (
-                    *build_dedup_inhibit_rules(excluded),
-                    *pre4355_dedup_inhibit_rules(excluded),
-                    pre4097_dedup_inhibit_rule(excluded))]):
-            return True
-    pinned = [a[2] for a in src if a[0] == "tenant" and a[1] == "="]
-    return (len(pinned) == 1
-            and _normalised_rule(pre3899_dedup_inhibit_rule(pinned[0])) == got)
-
-
 def find_ungated_equal_label_inhibits(
         inhibit_rules: list[dict] | None) -> list[tuple[int, dict, list[str]]]:
     """Return [(index, rule, [ungated_labels]), ...] for every inhibit rule that
@@ -469,47 +392,6 @@ def _atom_matches(atom: "tuple[str, str, str]", value: str) -> bool:
     if hit is None:
         return True
     return hit if op == "=~" else not hit
-
-
-def find_migrated_sourced_inhibits(
-        inhibit_rules: list[dict] | None) -> list[tuple[int, dict]]:
-    """Return [(index, rule), ...] for every inhibit rule whose SOURCE does not
-    exclude a migrated alert (#4355): no source matcher on ``MIGRATED_LABEL``
-    refuses ``MIGRATED_VALUE``. A migrated alert is the twin of a legacy one
-    the tenant still runs (shadow), or a rule written as the tenant wrote it
-    (after cutover); as a source it would mute the tenant's real alerts —
-    the severity dedup, Silent Mode by alertname — and inhibition does not
-    look at routing. A side that cannot be read counts as not excluding it.
-
-    Empty result = invariant holds.
-    """
-    from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE  # noqa: PLC0415  (import cycle)
-
-    out: list[tuple[int, dict]] = []
-    for i, rule in enumerate(inhibit_rules or []):
-        atoms = _side_atoms(rule, "source") if isinstance(rule, dict) else None
-        if atoms is None or not any(
-                a[0] == MIGRATED_LABEL and not _atom_matches(a, MIGRATED_VALUE) for a in atoms):
-            out.append((i, rule))
-    return out
-
-
-def assert_migrated_alerts_mute_nothing(inhibit_rules: list[dict] | None) -> None:
-    """Fail-closed guard (#4355): raise ValueError if any inhibit rule's source
-    can match a migrated alert (``find_migrated_sourced_inhibits``). Run on the
-    FINAL merged inhibit set in --strict render paths, as
-    ``assert_equal_labels_gated``; without --strict each is a WARN."""
-    from _grar_routes import MIGRATED_SOURCE_GATE  # noqa: PLC0415  (import cycle)
-
-    offending = find_migrated_sourced_inhibits(inhibit_rules)
-    if not offending:
-        return
-    raise ValueError(
-        "#4355 invariant violated: the source of "
-        f"{', '.join(f'inhibit_rules[{i}]' for i, _r in offending)} does not exclude "
-        "migrated alerts. A migrated alert (migrate-rule's copy of a legacy rule) "
-        "would then mute the tenant's real alerts, in the shadow period too. Fix: "
-        f"add `{MIGRATED_SOURCE_GATE}` to the rule's source_matchers.")
 
 
 def find_watchdog_suppressing_inhibits(inhibit_rules: list[dict] | None) -> list[tuple[int, dict]]:

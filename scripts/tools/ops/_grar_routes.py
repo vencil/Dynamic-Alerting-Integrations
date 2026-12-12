@@ -57,6 +57,9 @@ from _grar_merge import (  # noqa: E402
     unclassified,
 )
 from _grar_validate import (  # noqa: E402
+    _atom_matches,
+    _normalised_rule,
+    _side_atoms,
     _split_matcher_element,
     group_by_problem_text,
     group_by_problems,
@@ -1439,8 +1442,8 @@ def build_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
 
 
 #: #4355: the matcher every inhibit source carries — an alert with
-#: ``MIGRATED_LABEL`` never mutes another (``_grar_validate.
-#: assert_migrated_alerts_mute_nothing``).
+#: ``MIGRATED_LABEL`` never mutes another
+#: (``assert_migrated_alerts_mute_nothing``).
 MIGRATED_SOURCE_GATE = f'{MIGRATED_LABEL}=""'
 
 
@@ -1448,7 +1451,7 @@ def pre4355_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
     """The severity dedup inhibit rules as written from #4097 until #4355
     (no migrated gate) — rendered only through ``build_dedup_inhibit_rules``,
     and kept for recognising an older output fed back as a source
-    (``_grar_validate.is_generated_dedup_rule``). Two rules for every
+    (``is_generated_dedup_rule``). Two rules for every
     tenant, however many tenants there are.
 
     A critical alert suppresses the warning alert of the SAME tenant, the
@@ -1518,7 +1521,7 @@ def pre4097_dedup_inhibit_rule(excluded: "Iterable[str]") -> dict:
     """The one severity dedup rule the generator wrote between #3899 and
     #4097, which pairs a critical with a warning of ANOTHER cluster — ⛔ only
     for recognising an older output (or a hand copy) fed back as a source
-    (``_grar_validate.is_generated_dedup_rule``); never rendered. Kept in a
+    (``is_generated_dedup_rule``); never rendered. Kept in a
     source it would go on suppressing across clusters next to the rules
     rendered now."""
     labelled = pre4355_dedup_inhibit_rules(excluded)[0]
@@ -1533,7 +1536,7 @@ def pre4097_dedup_inhibit_rule(excluded: "Iterable[str]") -> dict:
 def pre3899_dedup_inhibit_rule(tenant: str) -> dict:
     """The per-tenant severity dedup rule the generator wrote BEFORE #3899
     (v2.9.0's ``_build_inhibit_rules``, unchanged) — ⛔ only for recognising
-    an older output fed back as a source (``_grar_validate.is_generated_dedup_rule``);
+    an older output fed back as a source (``is_generated_dedup_rule``);
     never rendered. Pinned to v2.9.0's output by
     tests/ops/test_grar_dedup_rule_shape.py."""
     return {
@@ -1606,3 +1609,90 @@ def generate_inhibit_rules(dedup_configs: "dict[str, str | None]") -> tuple[list
     if not enabled:
         return [], all_warnings
     return build_dedup_inhibit_rules(excluded), all_warnings
+
+
+def _regex_alternatives_as_literals(value: str) -> list[str]:
+    """The alternatives of an ``a|b`` regex with their escapes removed —
+    the tenant ids a generated exclusion list names. Whether they ARE that
+    list is decided by rebuilding the rule from them and comparing."""
+    return [re.sub(r"\\(.)", r"\1", alt) for alt in value.split("|")]
+
+
+def is_generated_dedup_rule(rule: object) -> bool:
+    """Whether *rule* is a severity dedup rule the route generator itself
+    writes (#3899) — the one definition is the generator, so it is rebuilt
+    and compared, not described:
+
+    * either of ``build_dedup_inhibit_rules(excluded)`` (the
+      per-cluster rule and the one for alerts without a cluster label, #4097)
+      for some exclusion list (none: no ``tenant!~`` matcher) — the list is
+      read back from the rule's ``tenant!~`` value and the rules rebuilt
+      from it; ``pre4355_dedup_inhibit_rules(excluded)``, the
+      same two without the migrated source gate (#4355), the same way;
+    * ``pre4097_dedup_inhibit_rule(excluded)``, the one rule
+      written before clusters were told apart (#4097), the same way;
+    * ``pre3899_dedup_inhibit_rule(t)``, the per-tenant shape
+      the generator wrote before #3899 (v2.9.0), for the tenant it pins.
+
+    Both are compared as ``_normalised_rule`` sets, so a copy that went
+    through Alertmanager's reader (``da-read``: one matcher per element,
+    sorted) or was reformatted by hand is still recognised. Any other rule —
+    an operator's own policy, however broad — is not this: it is not judged
+    here and is kept as written.
+    """
+    got = _normalised_rule(rule)
+    if got is None:
+        return False
+    src, tgt, _eq = got
+    exclusions = [a for a in tgt if a[0] == "tenant" and a[1] == "!~"]
+    if len(exclusions) <= 1:
+        excluded = (_regex_alternatives_as_literals(exclusions[0][2])
+                    if exclusions else [])
+        # An empty member (`tenant!~""`, `tenant!~"ta|"`) is no tenant id:
+        # the generator never lists one, though rebuilding would echo it.
+        if ("" not in excluded
+                and got in [_normalised_rule(r) for r in (
+                    *build_dedup_inhibit_rules(excluded),
+                    *pre4355_dedup_inhibit_rules(excluded),
+                    pre4097_dedup_inhibit_rule(excluded))]):
+            return True
+    pinned = [a[2] for a in src if a[0] == "tenant" and a[1] == "="]
+    return (len(pinned) == 1
+            and _normalised_rule(pre3899_dedup_inhibit_rule(pinned[0])) == got)
+
+
+def find_migrated_sourced_inhibits(
+        inhibit_rules: list[dict] | None) -> list[tuple[int, dict]]:
+    """Return [(index, rule), ...] for every inhibit rule whose SOURCE does not
+    exclude a migrated alert (#4355): no source matcher on ``MIGRATED_LABEL``
+    refuses ``MIGRATED_VALUE``. A migrated alert is the twin of a legacy one
+    the tenant still runs (shadow), or a rule written as the tenant wrote it
+    (after cutover); as a source it would mute the tenant's real alerts —
+    the severity dedup, Silent Mode by alertname — and inhibition does not
+    look at routing. A side that cannot be read counts as not excluding it.
+
+    Empty result = invariant holds.
+    """
+    out: list[tuple[int, dict]] = []
+    for i, rule in enumerate(inhibit_rules or []):
+        atoms = _side_atoms(rule, "source") if isinstance(rule, dict) else None
+        if atoms is None or not any(
+                a[0] == MIGRATED_LABEL and not _atom_matches(a, MIGRATED_VALUE) for a in atoms):
+            out.append((i, rule))
+    return out
+
+
+def assert_migrated_alerts_mute_nothing(inhibit_rules: list[dict] | None) -> None:
+    """Fail-closed guard (#4355): raise ValueError if any inhibit rule's source
+    can match a migrated alert (``find_migrated_sourced_inhibits``). Run on the
+    FINAL merged inhibit set in --strict render paths, as
+    ``assert_equal_labels_gated``; without --strict each is a WARN."""
+    offending = find_migrated_sourced_inhibits(inhibit_rules)
+    if not offending:
+        return
+    raise ValueError(
+        "#4355 invariant violated: the source of "
+        f"{', '.join(f'inhibit_rules[{i}]' for i, _r in offending)} does not exclude "
+        "migrated alerts. A migrated alert (migrate-rule's copy of a legacy rule) "
+        "would then mute the tenant's real alerts, in the shadow period too. Fix: "
+        f"add `{MIGRATED_SOURCE_GATE}` to the rule's source_matchers.")

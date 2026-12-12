@@ -84,7 +84,6 @@ from _lib_prompt import prompt_line  # noqa: E402  (#3822: the one stdin read)
 from _grar_validate import (  # noqa: E402, F401
     POLICY_ERROR_PREFIX,
     PolicyInputError,
-    _extract_host,
     _validate_profile_refs,
     assert_equal_labels_gated,
     assert_platform_alerts_not_tenant_silenceable,
@@ -100,6 +99,7 @@ from _grar_validate import (  # noqa: E402, F401
 # ── Re-exports from _grar_merge ────────────────────────────────────
 from _grar_merge import (  # noqa: E402, F401
     _apply_timing_params,
+    _extract_host,
     _contains_tenant_placeholder,
     _substitute_tenant,
     build_receiver_config,

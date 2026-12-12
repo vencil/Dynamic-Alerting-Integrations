@@ -54,7 +54,6 @@ EXPECTED_REEXPORTS: dict[str, tuple[str, ...]] = {
         "POLICY_VERSION_REMEDY",
         "PolicyVersionError",
         "PolicyInputError",  # #1556 supplied-but-unusable --policy
-        "_extract_host",
         "_validate_profile_refs",
         "assert_equal_labels_gated",  # #1132 equal-label-gated invariant
         # tenant-triggered inhibit must not suppress a platform alert
@@ -69,6 +68,7 @@ EXPECTED_REEXPORTS: dict[str, tuple[str, ...]] = {
     ),
     "_grar_merge": (
         "_apply_timing_params",
+        "_extract_host",
         "_contains_tenant_placeholder",
         "_substitute_tenant",
         "build_receiver_config",

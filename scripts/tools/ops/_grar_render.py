@@ -66,7 +66,9 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _grar_routes import (  # noqa: E402
     _build_custom_alert_routes, _build_watchdog_route, _build_synthetic_probe_route,
     _build_migrated_alert_routes, MIGRATED_SHADOW_RECEIVER, MIGRATED_LABEL, MIGRATED_VALUE,
-    _build_sentinel_sinkhole_route)
+    _build_sentinel_sinkhole_route,
+    assert_migrated_alerts_mute_nothing, find_migrated_sourced_inhibits,
+    is_generated_dedup_rule)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, CallerError  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#3276)
@@ -85,14 +87,11 @@ from _grar_validate import (  # noqa: E402
     assert_watchdog_inhibit_immunity,
     assert_platform_alerts_not_tenant_silenceable,
     assert_equal_labels_gated,
-    assert_migrated_alerts_mute_nothing,
     assert_tenant_inhibits_verifiable,
     blocking_generation_errors,
     find_tenant_silenceable_platform_inhibits,
-    find_migrated_sourced_inhibits,
     find_ungated_equal_label_inhibits,
     find_watchdog_suppressing_inhibits,
-    is_generated_dedup_rule,
 )
 
 
@@ -861,7 +860,7 @@ def assert_base_has_no_dedup_rule(base: object, where: str = "the base config",
     recognises an output with the marker deleted and no generated receiver.
 
     Only the generator's own shapes count
-    (``_grar_validate.is_generated_dedup_rule``: today's two, the single
+    (``_grar_routes.is_generated_dedup_rule``: today's two, the single
     rule before #4097 — ``_grar_routes.pre4097_dedup_inhibit_rule`` — and
     the per-tenant one before #3899). An inhibit rule the operator wrote is operator policy:
     this guard does not judge it, even where it suppresses what

@@ -10,6 +10,7 @@ Functions:
   _contains_tenant_placeholder(obj) → True if any string contains {{tenant}}
   merge_routing_with_defaults(...)  → shallow merge of defaults + tenant routing
   build_receiver_config(...)        → structured receiver dict → AM config dict
+  _extract_host(value)              → hostname (lowercase) or None
   skipped_entry_warning(line)       → mark a dropped-entry WARN line (#2489)
   replaced_value_warning(line)      → mark a replaced-value WARN line (#2490)
   Finding / FINDING_KINDS           → structured warning-stream lines (#2766)
@@ -24,6 +25,7 @@ import re
 import sys
 from types import MappingProxyType
 from typing import Mapping, NamedTuple
+from urllib.parse import urlparse
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
@@ -1050,6 +1052,28 @@ def secret_binding_findings(owner_tenant: str | None, receiver_obj: dict,
     return out
 
 
+def _extract_host(value: str | None) -> str | None:
+    """Extract hostname from a URL or host:port string.
+
+    Returns hostname (lowercase) or None if unparseable (a malformed URL
+    included: callers turn None into a per-receiver finding).
+    """
+    if not value or not isinstance(value, str):
+        return None
+    value = value.strip()
+    # host:port format (e.g., smtp.example.com:587)
+    if "://" not in value:
+        return value.split(":")[0].lower() or None
+    try:
+        # #1560 review: urlparse raises on a malformed IPv6 netloc
+        # (`https://[broken/x`); that is a host this reader cannot read, the
+        # same as any other unparseable value — never an exception that ends
+        # the whole run for every tenant.
+        return urlparse(value).hostname
+    except ValueError:
+        return None
+
+
 _URL_SCHEME_RE = re.compile(r"[Hh][Tt][Tt][Pp][Ss]?://")
 
 
@@ -1057,11 +1081,9 @@ def _destination_problem(receiver_obj: dict, destination: tuple[str, ...],
                          allowed_domains: list[str] | None) -> str | None:
     """Why a credential sent to *destination* (a receiver path) is not
     confined by *allowed_domains*, or None. The host is read exactly as the
-    domain allowlist reads it (``_grar_validate._extract_host``); a URL
+    domain allowlist reads it (``_extract_host``); a URL
     destination (every one but ``HOST_PORT_DESTINATIONS``) must carry an
     http:// or https:// scheme, or that reader takes it for ``host:port``."""
-    # Imported here: _grar_validate imports this leaf module.
-    from _grar_validate import _extract_host
     dest_text = ref_path_text(destination)
     if not allowed_domains:
         return ("the deployment policy (--policy) has no allowed_domains to "

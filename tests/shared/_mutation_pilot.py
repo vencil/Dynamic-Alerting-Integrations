@@ -505,9 +505,9 @@ MUTATIONS: list[Mutation] = [
         old="    merged = dict(defaults)",
         new="    merged = defaults",
     ),
-    # ── _extract_host (_grar_validate) ───────────────────────────
+    # ── _extract_host (_grar_merge) ───────────────────────────
     Mutation(
-        target_file="scripts/tools/ops/_grar_validate.py",
+        target_file="scripts/tools/ops/_grar_merge.py",
         test_file="tests/shared/test_property_tools.py",
         label="extract_host: drop type-check (raises on non-string input)",
         fn_name="_extract_host",
@@ -515,7 +515,7 @@ MUTATIONS: list[Mutation] = [
         new="    if not value:\n        return None",
     ),
     Mutation(
-        target_file="scripts/tools/ops/_grar_validate.py",
+        target_file="scripts/tools/ops/_grar_merge.py",
         test_file="tests/shared/test_property_tools.py",
         label="extract_host: drop lower() (uppercase host leaks past allowlist)",
         fn_name="_extract_host",
@@ -523,7 +523,7 @@ MUTATIONS: list[Mutation] = [
         new='        return value.split(":")[0] or None',
     ),
     Mutation(
-        target_file="scripts/tools/ops/_grar_validate.py",
+        target_file="scripts/tools/ops/_grar_merge.py",
         test_file="tests/shared/test_property_tools.py",
         label="extract_host: keep port (host:port returns whole string)",
         fn_name="_extract_host",
