@@ -316,7 +316,7 @@ func TestColdMergedHashMatchesRecomputeOnEveryError(t *testing.T) {
 			// then the same again with the bytes pre-seeded, the cold
 			// load's normal case.
 			for _, seeded := range []bool{false, true} {
-				in := &coldMergeInputs{data: map[string][]byte{}, defaults: map[string]*coldDefaultsEntry{}}
+				in := &coldMergeInputs{data: map[string][]byte{}, defaults: defaultsOnce{}}
 				if seeded {
 					for _, p := range append([]string{tc.tenant}, tc.chain...) {
 						if b, err := os.ReadFile(p); err == nil {
