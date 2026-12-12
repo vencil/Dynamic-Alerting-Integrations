@@ -146,7 +146,7 @@ func (m *ConfigManager) recordReason(reason string) {
 // arrives mid-reload arms a NEW timer, and that timer can fire while this
 // reload is still running. The reload therefore runs under reloadMu
 // (#2122): the second fire waits for the first to finish instead of
-// interleaving its two install windows with ours. It is taken only after
+// committing between our walk and our commit. It is taken only after
 // debounce.mu is released — reloadMu is the outermost lock, and holding
 // debounce.mu while waiting on it would also stall every trigger for the
 // length of a reload.
@@ -501,7 +501,7 @@ type reloadEmissionKey struct {
 // rebuildParsedDefaults rebuilds the parsedDefaults cache for a reload tick
 // (Issue #61): it reuses the prior parse for any defaults file whose hash did
 // not move and re-parses the rest. Read/parse failures are log-and-skip (same
-// policy as populateHierarchyStateFrom cold start). Extracted from classifyAndCount.
+// policy as coldHierarchyWith cold start). Extracted from classifyAndCount.
 func (m *ConfigManager) rebuildParsedDefaults(prior reloadPriorState, scan reloadScanState) map[string]map[string]any {
 	out := make(map[string]map[string]any, len(scan.defaults))
 	for dp := range scan.defaults {
@@ -759,35 +759,28 @@ func (m *ConfigManager) classifyAndCount(prior reloadPriorState, scan reloadScan
 	return res
 }
 
-// installNewHierarchyState atom-swaps the hierarchy-only fields under
-// m.mu, then rebuilds and commits the ThresholdConfig view from the SAME
-// scan (commitFlatFrom, which takes m.mu itself), and stamps the
-// last-reload gauge. Two lock windows on purpose: the flat rebuild parses
-// YAML and we don't want the debounce goroutine to gate scrapes on it.
+// installNewHierarchyState builds the hierarchy plane this tick classified
+// and commits it together with the ThresholdConfig view rebuilt from the SAME
+// scan (commitFlatFrom), in one m.mu window, then stamps the last-reload
+// gauge. The flat build parses YAML outside the lock, so the debounce
+// goroutine never gates scrapes on it.
 //
-// ⛔ Two windows means a second reload must not run in between: hierW →
-// hierB → flatB → flatW would leave the service on W while the hierarchy
-// plane (the baseline detectChange compares against) says B, and nothing
-// would ever reload it back (#2122). The caller's reload entry holds
-// reloadMu for exactly that reason; this function does not take it itself
-// because it runs inside diffAndReload, below the outermost entry.
+// The hierarchy plane is built FIRST and handed to the flat build:
+// commitFlatFrom materialises subtree defaults from its graph and parsed
+// defaults, which must be this tick's, not the last one's, or a tenant added
+// under a subtree would carry the root value for one reload; and the
+// commit-time audit judges the config against its tenantSources.
 //
-// ⛔ Hierarchy FIRST, then the flat commit — the reverse of the historical
-// order, for two reasons that both come from having one walk:
-//
-//   - installConfig hands the commit-time audit the tenantSources standing
-//     in the commit's lock window. Committing the new config against the
-//     PREVIOUS tenantSources would judge this tick's refused keys against
-//     the previous population until the next commit.
-//   - commitFlatFrom materialises subtree defaults from the graph and the
-//     parsed defaults the manager holds; those must be this tick's, not
-//     the last one's, or a tenant added under a subtree would carry the
-//     root value for one reload.
+// ⛔ The prior this tick classified against was read before the scan, so a
+// second reload must not commit in between: it would install a newer tree,
+// and this one's commit would then replace it with an older one. The
+// caller's reload entry holds reloadMu for exactly that reason; this
+// function does not take it itself because it runs inside diffAndReload,
+// below the outermost entry.
 //
 // The only way the flat commit can fail after a successful scan — an
-// empty tree — is checked before anything is installed, so a failure
-// leaves BOTH planes on the previous state rather than one ahead of the
-// other.
+// empty tree — is checked before anything is built, so a failure leaves
+// both planes on the previous state.
 //
 // SetLastReloadComplete (v2.8.0 B-1.P2-a) is stamped strictly post
 // commit so the gauge cannot advance ahead of observable state.
@@ -798,28 +791,30 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 		return err
 	}
 
-	m.mu.Lock()
-	m.hierarchy.enabled = true
-	m.hierarchy.tenantSources = scan.tenants
-	m.hierarchy.hashes = scan.hashes
-	m.hierarchy.mergedHashes = result.newMergedHashes
-	m.hierarchy.graph = scan.graph
-	m.hierarchy.parsedDefaults = result.newParsedDefaults
-	m.hierarchy.platform = scan.platform
-	m.hierarchy.profiles = scan.profiles
-	m.hierarchy.withholdBuiltin = scan.withholdBuiltin
-	m.hierarchy.mergeRetry = result.newMergeRetry
-	m.hierarchy.gen++
-	afterHierarchyInstall := m.afterHierarchyInstall
-	m.mu.Unlock()
-
-	// Test-only seam (nil in production): the planes disagree right here,
-	// which is the instant #2122's regression test parks a reload in.
-	if afterHierarchyInstall != nil {
-		afterHierarchyInstall()
+	next := hierarchyState{
+		enabled:         true,
+		tenantSources:   scan.tenants,
+		hashes:          scan.hashes,
+		mergedHashes:    result.newMergedHashes,
+		graph:           scan.graph,
+		parsedDefaults:  result.newParsedDefaults,
+		platform:        scan.platform,
+		profiles:        scan.profiles,
+		withholdBuiltin: scan.withholdBuiltin,
+		mergeRetry:      result.newMergeRetry,
 	}
 
-	if err := m.commitFlatFrom(scan.tree); err != nil {
+	// Test-only seam (nil in production): the tick has classified and not
+	// yet committed, which is the instant #2122's regression test parks a
+	// reload in.
+	m.mu.RLock()
+	beforeCommit := m.beforeReloadCommit
+	m.mu.RUnlock()
+	if beforeCommit != nil {
+		beforeCommit()
+	}
+
+	if err := m.commitFlatFrom(scan.tree, &next); err != nil {
 		m.getLogger().Printf("ERROR: flat rebuild (commitFlatFrom) inside diffAndReload failed: %v", err)
 		return err
 	}
@@ -849,9 +844,10 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 //     Issue #61 effect classification
 //     (applied / shadowed / cosmetic) +
 //     blast-radius bucket emission
-//  4. installNewHierarchyState  — atomic swap of the hierarchy fields,
-//     then commitFlatFrom on the same scan,
-//     then the SetLastReloadComplete stamp
+//  4. installNewHierarchyState  — commitFlatFrom on the same scan, which
+//     installs the hierarchy plane and the
+//     config in one lock window, then the
+//     SetLastReloadComplete stamp
 //
 // Single-file mode short-circuits at the very top (no hierarchical
 // concept). Trap unchanged from v2.7.0: never hold m.mu across
@@ -1075,7 +1071,7 @@ func isMergeReadError(err error) bool {
 // file would hold the whole tree's decoded documents until the pass ends.
 // A caller that interleaves files is still correct, it only parses again.
 //
-// ⛔ Lifetime: ONE pass. The owner (populateHierarchyStateWith's
+// ⛔ Lifetime: ONE pass. The owner (coldHierarchyWith's
 // coldMergeInputs, classifyAndCount's local) drops it with the pass, so a
 // parse never outlives the bytes it was taken from and there is nothing to
 // invalidate across reloads. One held path names one read: the tenants after

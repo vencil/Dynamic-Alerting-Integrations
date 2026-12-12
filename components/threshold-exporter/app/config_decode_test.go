@@ -20,7 +20,7 @@ package main
 //
 // Seams: NewConfigManager (WithDebounce, WithDecodeFrom) with a
 // zero window (synchronous reload), SetMetrics(fresh) + SetLogger(buffer),
-// SetAfterHierarchyInstallForTest for the instant inside a reload.
+// SetBeforeReloadCommitForTest for the instant inside a reload.
 
 import (
 	"bytes"
@@ -267,7 +267,7 @@ func TestDecodedMount_TickDoesNotRewriteTheTreeUnderARunningReload(t *testing.T)
 	var inReload []byte
 	tickDone := make(chan error, 1)
 	ranDuringReload := false
-	m.SetAfterHierarchyInstallForTest(func() {
+	m.SetBeforeReloadCommitForTest(func() {
 		// Inside the g2 reload: g3 arrives and the next tick runs.
 		kubeletConfigMapMount(t, mount, "g3", encodeKeys(t, decodeFixture("20")))
 		go func() {
@@ -282,7 +282,7 @@ func TestDecodedMount_TickDoesNotRewriteTheTreeUnderARunningReload(t *testing.T)
 		inReload, _ = os.ReadFile(finDefaults)
 	})
 	m.triggerDebouncedReload(ReloadReasonSource) // window 0: synchronous, under reloadMu
-	m.SetAfterHierarchyInstallForTest(nil)
+	m.SetBeforeReloadCommitForTest(nil)
 
 	if ranDuringReload {
 		t.Fatal("the tick's decode ran while a reload held the tree")

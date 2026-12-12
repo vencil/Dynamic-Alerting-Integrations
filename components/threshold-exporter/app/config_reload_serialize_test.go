@@ -3,17 +3,15 @@ package main
 // Regression for #2122: two overlapping reloads must not leave the service
 // on an older config than the hierarchy plane.
 //
-// installNewHierarchyState writes the manager in two m.mu windows (the
-// hierarchy plane, then the service config via commitFlatFrom). Before
-// reloadMu, fireDebounced ran diffAndReload with no lock, so a second fire
-// could land between R1's windows: hierW → hierB → flatB → flatW. The
-// collector then served W while hierarchy.hashes said B, and detectChange —
-// which compares the tree against hierarchy.hashes — reported "no change"
-// forever, so the manager never healed.
+// A hierarchical reload reads its prior, walks and classifies outside any
+// lock, then commits in one m.mu window. Before reloadMu, fireDebounced ran
+// diffAndReload with no lock, so a second fire could run whole while the
+// first was between its walk and its commit: R2 commits B, then R1 commits
+// the older W over it. The collector then served W while the tree said B.
 //
-// The test parks R1 in that gap with SetAfterHierarchyInstallForTest, writes
+// The test parks R1 in that gap with SetBeforeReloadCommitForTest, writes
 // B and starts R2, then releases R1. With reloadMu R2 queues behind R1 and
-// runs last; without it R2 runs to completion inside R1's gap and R1's flat
+// runs last; without it R2 runs to completion inside R1's gap and R1's
 // commit then overwrites B with W.
 //
 // The oracle is a separate manager Load()ing its own copy of the B tree: it
@@ -148,7 +146,7 @@ func TestReloadSerialize_OverlappingReloadsConvergeOnLatestTree(t *testing.T) {
 				t.Fatalf("Load(): %v", err)
 			}
 
-			// Park the FIRST reload between its two install windows.
+			// Park the FIRST reload between its classification and its commit.
 			var hookCalls atomic.Int32
 			paused := make(chan struct{})
 			release := make(chan struct{})
@@ -156,7 +154,7 @@ func TestReloadSerialize_OverlappingReloadsConvergeOnLatestTree(t *testing.T) {
 			releaseR1 := func() { releaseOnce.Do(func() { close(release) }) }
 			// Never leave R1 parked if the test bails out early.
 			t.Cleanup(releaseR1)
-			m.SetAfterHierarchyInstallForTest(func() {
+			m.SetBeforeReloadCommitForTest(func() {
 				if hookCalls.Add(1) == 1 {
 					close(paused)
 					<-release
@@ -166,9 +164,9 @@ func TestReloadSerialize_OverlappingReloadsConvergeOnLatestTree(t *testing.T) {
 			writeTestYAML(t, tenantPath, serializeTenantYAML(valueW))
 			r1Done := make(chan struct{})
 			go func() { defer close(r1Done); e.reload(m) }()
-			waitClosed(t, paused, "R1 to reach the gap between its install windows")
+			waitClosed(t, paused, "R1 to reach the gap before its commit")
 
-			// R1 has installed hierW and not yet flatW. Put B on disk and
+			// R1 has classified W and not yet committed. Put B on disk and
 			// start R2 in that gap.
 			writeTestYAML(t, tenantPath, serializeTenantYAML(valueB))
 			r2Done := make(chan struct{})

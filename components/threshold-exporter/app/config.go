@@ -91,11 +91,11 @@ type flatScanState struct {
 // it is the prior the tick that enables hierarchical mode classifies
 // against. graph, parsedDefaults, platform and profiles are the cold load's.
 //
-// All fields atomic-swap together at the end of diffAndReload under
-// `ConfigManager.mu.Lock()`. A desync between, e.g., `hashes[X]=H_new`
-// and `parsedDefaults[X]=parse(H_old)` would cause
-// classifyDefaultsNoOpEffect (Issue #61) to compute against the wrong
-// baseline. See `installNewHierarchyState` in config_debounce.go.
+// All fields are installed together, with the config, in one
+// `ConfigManager.mu.Lock()` window (installConfig, commit.hierarchy). A
+// desync between, e.g., `hashes[X]=H_new` and `parsedDefaults[X]=parse(H_old)`
+// would cause classifyDefaultsNoOpEffect (Issue #61) to compute against the
+// wrong baseline.
 //
 // Memory: ~432 `_defaults.yaml` × ~2KB parsed dict ≈ 1MB at the
 // 1000-tenant baseline; scales linearly with tree size.
@@ -153,10 +153,7 @@ type hierarchyState struct {
 	// ⛔ It lives HERE, next to tenantSources, so the undeliverable audit reads
 	// both from one lock window. Pairing reload N's config with reload
 	// N+1's diagnosis is exactly the failure the tenantSources snapshot
-	// exists to prevent. (#1569) reloadMu (#2122) now keeps reloads from
-	// overlapping, but the one-window read is still what guarantees the
-	// pair: the hierarchy plane and the config are installed in different
-	// m.mu windows even within one reload.
+	// exists to prevent. (#1569)
 	unreachableInherited map[string][]string
 }
 
@@ -228,22 +225,21 @@ type ConfigManager struct {
 	// rather than package-level so `t.Parallel()` tests do not share it.
 	afterCommitUnlock func()
 
-	// afterHierarchyInstall is a TEST-ONLY seam fired by
-	// installNewHierarchyState between its two lock windows: after the
-	// hierarchy plane is installed and m.mu released, before commitFlatFrom
-	// installs the service config (#2122). Nil in production. Read inside
-	// the first window, per-manager — same contract as afterCommitUnlock.
-	afterHierarchyInstall func()
+	// beforeReloadCommit is a TEST-ONLY seam fired by
+	// installNewHierarchyState after the tick classified its tenants and
+	// before it builds and commits (#2122). Nil in production. Read under
+	// m.mu, per-manager — same contract as afterCommitUnlock.
+	beforeReloadCommit func()
 
-	// reloadMu serialises whole reloads (#2122). A hierarchical reload
-	// writes the manager in TWO m.mu windows (installNewHierarchyState:
-	// hierarchy plane, then the service config via commitFlatFrom). Two
-	// overlapping reloads could interleave hierW → hierB → flatB → flatW:
-	// the collector then serves W while m.hierarchy.hashes says B, and
-	// detectChange (which compares against hierarchy.hashes) never sees a
-	// reason to reload again, so it does not heal. Holding reloadMu across
-	// the whole reload makes the two windows of one reload contiguous
-	// relative to any other reload.
+	// reloadMu serialises whole reloads (#2122). A reload reads the
+	// installed state as its prior, walks and classifies outside any lock,
+	// and commits what it computed from that prior in one m.mu window. Two
+	// overlapping reloads could commit out of order — the one that walked
+	// the older tree last — leaving the service on W while the tree says B;
+	// detectChange compares against the hierarchy plane that commit
+	// installed, so nothing would reload again until the next edit. Holding
+	// reloadMu across the whole reload keeps one reload's prior, walk and
+	// commit contiguous relative to any other reload.
 	//
 	// ⛔ Taken ONLY at the outermost reload entries (fireDebounced, the
 	// window<=0 branch of triggerDebouncedReload, and the single-file
@@ -466,19 +462,19 @@ func (m *ConfigManager) SetAfterCommitUnlockForTest(fn func()) {
 	m.afterCommitUnlock = fn
 }
 
-// SetAfterHierarchyInstallForTest installs a callback fired by
-// installNewHierarchyState after the hierarchy plane is installed and m.mu
-// released, and before commitFlatFrom installs the service config (#2122).
+// SetBeforeReloadCommitForTest installs a callback fired by
+// installNewHierarchyState after a hierarchical reload classified its
+// tenants and before it builds and commits (#2122).
 //
-// ⛔ Test-only. It pins a reload in the one instant where the two planes
-// disagree, which is what lets a test start a second reload there and
+// ⛔ Test-only. It pins a reload in the instant between reading its prior
+// and committing, which is what lets a test start a second reload there and
 // prove reloadMu keeps it out. Without a hook that instant is a few
 // microseconds wide and a race test would pass by luck either way.
 // Per-manager and read back under m.mu, like SetAfterCommitUnlockForTest.
-func (m *ConfigManager) SetAfterHierarchyInstallForTest(fn func()) {
+func (m *ConfigManager) SetBeforeReloadCommitForTest(fn func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.afterHierarchyInstall = fn
+	m.beforeReloadCommit = fn
 }
 
 // getLogger returns the manager's logger. Fixed at construction, so no lock;
@@ -505,31 +501,123 @@ func (m *ConfigManager) Mode() string {
 	return "single-file"
 }
 
-// commitConfig installs a freshly-loaded ThresholdConfig + composite
-// hash into the manager under m.mu.Lock, then runs the post-commit
-// hooks (config-source detection + stats log). Shared by Load,
-// fullDirLoad, and incrementalLoadFrom — every loader's "atomic swap"
-// step now goes through this single seam.
-//
-// flatScan.hashes != nil signals "I have a new flat-scan snapshot to
-// install"; nil leaves m.flat untouched (single-file Load path). The
-// snapshot is shallow-copied into m.flat — caller may mutate after
-// commitConfig returns.
-//
-// logHeader is the human-readable banner inserted into the
-// "Config loaded (...)" log line.
-func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan *flatScanState, builtin builtinCommit, logHeader string) {
+// commit is everything one load or reload installs, built before the lock and
+// installed by installConfig in ONE m.mu window, so a reader never sees the
+// service config of one load beside the hierarchy plane, flat cache or hash
+// of another.
+type commit struct {
+	config *ThresholdConfig
+	hash   string
+	// flat is the flat-scan cache the config was built from; nil leaves
+	// m.flat as it is (single-file mode).
+	flat *flatScanState
+	// hierarchy is the hierarchy plane to install beside the config; nil
+	// leaves m.hierarchy as it is.
+	hierarchy *hierarchyState
+	builtin   builtinCommit
+	// shape is the size maxima of a single file as written (before
+	// ApplyProfiles); directory mode measures flat.configs instead.
+	shape     *configShape
+	logHeader string
+
+	// Filled by installConfig inside its lock window: the config source of
+	// this commit, and the hierarchy plane as it stood when this config was
+	// installed — what the commit observers judge the config against.
+	configSource, gitCommit string
+	tenantSources           map[string]string
+	unreachableInherited    map[string][]string
+	parsedDefaults          map[string]map[string]any
+}
+
+// commitObserver is one post-commit step: an audit, a log line or a metric
+// set from what the commit installed. It runs outside m.mu, after every
+// commit, in commitObservers order.
+type commitObserver func(m *ConfigManager, c *commit)
+
+// commitObservers are the post-commit steps, in the order they run. Adding
+// an audit of the committed config is adding an entry in init below (set
+// there, not in the declaration: an observer reaches the reload path, which
+// commits, and a package-level initializer may not refer to itself).
+var commitObservers []commitObserver
+
+func init() {
+	commitObservers = []commitObserver{
+		// #4263: the tree answers differently from its next `expires:` on —
+		// merged again then (armExpiryReload); the instant is exported, so a
+		// merge that does not commit is told (ConfigExpiryRebuildOverdue).
+		func(m *ConfigManager, c *commit) {
+			m.armExpiryReload(c.config)
+			m.getMetrics().SetValidUntil(c.config.ValidUntil())
+		},
+		func(m *ConfigManager, c *commit) {
+			logConfigStats(m.getLogger(), c.config, c.logHeader)
+			warnInvalidTenantIDs(m.getLogger(), c.config)
+		},
+		// #2859: the entries that still write `_metadata` as a string.
+		func(m *ConfigManager, c *commit) {
+			publishMetadataStringForm(m.getMetrics(), m.getLogger(), metadataStringFormOf(c.config, c.flat))
+		},
+		// #3269: the reserved keys written with a schedule, whose `default`
+		// alone is read.
+		func(m *ConfigManager, c *commit) {
+			defaultOnly, notApplied := scheduledReservedOf(c.config, c.flat, m.path, c.parsedDefaults)
+			warnScheduledReserved(m.getLogger(), defaultOnly, notApplied)
+		},
+		// #2914: routing-layer keys in a threshold profile, which the expansion
+		// ignores.
+		func(m *ConfigManager, c *commit) {
+			publishProfileRoutingKeys(m.getMetrics(), m.getLogger(), profileRoutingKeysOf(c.config, c.flat, m.path))
+		},
+		// #3831: what this config does with each built-in key, by the one
+		// derivation `da-guard effective` reports too (config.BuiltinStatesOf).
+		func(m *ConfigManager, c *commit) {
+			m.getMetrics().SetBuiltinDefaultStates(config.BuiltinStatesOf(c.config, c.builtin.seeded, c.builtin.withheld))
+		},
+		// #2153: the size maxima of what was just committed. Directory mode
+		// measures the per-file partials; single-file mode its one file as
+		// written, before ApplyProfiles folds profile keys into the tenant maps.
+		// #2592: and the `_defaults` files this commit could not parse — state,
+		// not an event, so a broken root `_defaults.yaml` stays visible for as
+		// long as its block is missing. The UNREADABLE ones are set per walk
+		// instead (scanDirTreeAt → SetUnreadableFiles): a dropped file is not a
+		// change-detection input, so no commit follows its removal.
+		func(m *ConfigManager, c *commit) {
+			if c.flat != nil {
+				m.getMetrics().SetConfigShape(configShapeOfFiles(c.flat.configs))
+				m.getMetrics().SetDefaultsParseFailures(c.flat.parseFailed)
+			} else if c.shape != nil {
+				m.getMetrics().SetConfigShape(*c.shape)
+			}
+		},
+		// #1976: tenants inheriting a subtree-only key the collector cannot
+		// emit, judged against the hierarchy installed with this config.
+		// Observability only: it never fails the commit — see
+		// config_subtree_undeliverable.go for why not.
+		func(m *ConfigManager, c *commit) {
+			m.auditSubtreeUndeliverable(c.tenantSources, c.unreachableInherited, c.logHeader)
+		},
+		// #2065: the values this config holds that /metrics does not serve as
+		// written, as da_config_values_not_served{reason} and one WARN per
+		// change. Never on the scrape path.
+		func(m *ConfigManager, c *commit) {
+			m.auditValuesNotServed(c.config, c.flat, c.logHeader)
+		},
+	}
+}
+
+// commitConfig installs c (installConfig) and then runs every commit
+// observer. Every load path — Load, fullDirLoadFrom, incrementalLoadFrom,
+// and diffAndReload through installNewHierarchyState — commits through it,
+// so an observer covers every published config by construction.
+func (m *ConfigManager) commitConfig(c *commit) {
 	// Detect config source mode and git commit (v2.3.0). Refreshed on
 	// every commit because git-sync may rotate .git-revision between
 	// reloads. Done BEFORE the lock so the .git-revision disk read never
-	// blocks scrape readers; the results are then written under m.mu so
-	// GetConfigInfo (RLock) never observes an unsynchronised write, and
-	// config + config-info land in one consistent lock window.
-	configSource, gitCommit := m.detectConfigSource()
+	// blocks scrape readers; installConfig writes the results in the same
+	// window as the config, so GetConfigInfo (RLock) sees them together.
+	c.configSource, c.gitCommit = m.detectConfigSource()
 
-	hierTenantSources, unreachableInherited, parsedDefaults, afterUnlock := m.installConfig(
-		cfg, hash, flatScan, builtin, configSource, gitCommit)
-	if afterUnlock != nil {
+	if afterUnlock := m.installConfig(c); afterUnlock != nil {
 		// Test-only seam, and it must stay the FIRST statement after the
 		// swap: it exists so a test can mutate the live hierarchy in the
 		// one instant that separates "snapshot taken inside the lock" from
@@ -537,102 +625,57 @@ func (m *ConfigManager) commitConfig(cfg *ThresholdConfig, hash string, flatScan
 		// reads m.hierarchy would slip past the check.
 		afterUnlock()
 	}
-	// #4263: the tree answers differently from its next `expires:` on —
-	// merged again then (armExpiryReload); the instant is exported, so a
-	// merge that does not commit is told (ConfigExpiryRebuildOverdue).
-	m.armExpiryReload(cfg)
-	m.getMetrics().SetValidUntil(cfg.ValidUntil())
-
-	logConfigStats(m.getLogger(), cfg, logHeader)
-	warnInvalidTenantIDs(m.getLogger(), cfg)
-
-	// #2153: the size maxima of what was just committed. Directory mode
-	// measures the per-file partials; single-file Load measures its one
-	// file itself, before ApplyProfiles folds profile keys into the tenant
-	// maps (the merged cfg here would overstate a tenant's own mapping).
-	// #2859: the entries that still write `_metadata` as a string.
-	publishMetadataStringForm(m.getMetrics(), m.getLogger(), metadataStringFormOf(cfg, flatScan))
-	// #3269: the reserved keys written with a schedule, whose `default`
-	// alone is read.
-	defaultOnly, notApplied := scheduledReservedOf(cfg, flatScan, m.path, parsedDefaults)
-	warnScheduledReserved(m.getLogger(), defaultOnly, notApplied)
-	// #2914: routing-layer keys in a threshold profile, which the expansion
-	// ignores.
-	publishProfileRoutingKeys(m.getMetrics(), m.getLogger(), profileRoutingKeysOf(cfg, flatScan, m.path))
-	// #3831: what this config does with each built-in key, by the one
-	// derivation `da-guard effective` reports too (config.BuiltinStatesOf).
-	m.getMetrics().SetBuiltinDefaultStates(config.BuiltinStatesOf(cfg, builtin.seeded, builtin.withheld))
-	if flatScan != nil {
-		m.getMetrics().SetConfigShape(configShapeOfFiles(flatScan.configs))
-		// #2592: the `_defaults` files this commit could not parse — state,
-		// not an event, so a broken root `_defaults.yaml` stays visible for
-		// as long as its block is missing. The UNREADABLE ones are set per
-		// walk instead (scanDirTreeAt → SetUnreadableFiles): a dropped file is
-		// not a change-detection input, so no commit follows its removal.
-		m.getMetrics().SetDefaultsParseFailures(flatScan.parseFailed)
+	for _, observe := range commitObservers {
+		observe(m, c)
 	}
-
-	// #1521: the flat scanner that produced `cfg` is not recursive while
-	// the hierarchical scanner behind the committed hierarchy
-	// (tenantSources / mergedHashes) is. Compare the two
-	// tenant populations here — this is the only site in the package that
-	// assigns m.config, so hooking the audit in means every publishing
-	// path (Load, fullDirLoad, incrementalLoadFrom, and diffAndReload via
-	// installNewHierarchyState → fullDirLoad) is covered by construction
-	// rather than by remembering to add a call. Observability only: it
-	// never fails the commit — see config_subtree_undeliverable.go for why not.
-	m.auditSubtreeUndeliverable(hierTenantSources, unreachableInherited, logHeader)
-
-	// #2065: the values this config holds that /metrics does not serve as
-	// written — the resolver's own record and the build's refused subtree
-	// values — as da_config_values_not_served{reason} and one WARN per
-	// change. Outside m.mu, like the audit above; never on the scrape path.
-	m.auditValuesNotServed(cfg, flatScan, logHeader)
 }
 
-// installConfig performs the atomic swap under m.mu and RETURNS the
-// hierarchical tenant population and the parsed subtree defaults as they
-// stood at that instant, together with the test-only after-unlock hook read
-// in the same window.
+// installConfig performs the atomic swap of c under m.mu — config, hash,
+// flat cache, hierarchy plane and config source in one window — and records
+// on c the hierarchy plane as it stood in that window, returning the
+// test-only after-unlock hook read in the same window.
 //
-// ⛔ The first return value is the whole reason this function exists, and
-// the reason it is a return value rather than a comment. An earlier
-// revision assigned m.config here and let the caller read
-// m.hierarchy.tenantSources afterwards, outside the lock. Reloads were not
-// serialised then — `fireDebounced` sets `debounce.timer = nil`, unlocks,
-// and only then calls diffAndReload — so the audit could pair reload N's
-// cfg with reload N+1's hierarchy and name a HEALTHY tenant as having no
-// metrics, from the one check whose entire value is being trustworthy
-// about that. reloadMu (#2122) now keeps reloads from overlapping, but it
-// is held only by the debounced/synchronous reload entries, not by every
-// caller of commitConfig; the snapshot keeps the audit's pair correct by
-// construction instead of by the call graph.
-//
-// ⛔ The fix was originally a comment saying "read this inside the lock",
-// and adversarial review measured what that was worth: moving the read
-// back out to its own RLock left the whole package green — no test could
-// tell. Returning the snapshot moves the invariant into the signature,
-// where deleting it is an edit a reviewer sees rather than one that looks
-// like tidying. `TestDivergenceAudit_SnapshotIsTakenInsideTheLockWindow`
-// covers the remaining shape (a re-read placed after the swap).
-func (m *ConfigManager) installConfig(
-	cfg *ThresholdConfig, hash string, flatScan *flatScanState, builtin builtinCommit,
-	configSource, gitCommit string,
-) (hierTenantSources map[string]string, unreachable map[string][]string, parsedDefaults map[string]map[string]any, afterUnlock func()) {
-	at := m.Now() // before the lock: Now takes m.mu
+// ⛔ The snapshot on c is the whole reason this is done inside the lock. An
+// earlier revision let the caller read m.hierarchy.tenantSources afterwards,
+// outside the lock, and the audit could pair one reload's config with the
+// next reload's hierarchy and name a HEALTHY tenant as having no metrics.
+// reloadMu keeps reloads from overlapping, but it is held only by the
+// debounced/synchronous reload entries, not by every caller of commitConfig;
+// the snapshot keeps the audit's pair correct by construction.
+// `TestDivergenceAudit_SnapshotIsTakenInsideTheLockWindow` covers a re-read
+// placed after the swap.
+func (m *ConfigManager) installConfig(c *commit) (afterUnlock func()) {
+	at := m.Now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.config = cfg
-	m.builtin = builtin
+	if c.hierarchy != nil {
+		gen := m.hierarchy.gen + 1 // an install of the state retryFailedMergedHashes snapshots
+		m.hierarchy = *c.hierarchy
+		m.hierarchy.gen = gen
+	}
+	m.config = c.config
+	m.builtin = c.builtin
 	m.loaded = true
 	m.lastReload = at
-	m.lastHash = hash
-	if flatScan != nil {
-		m.flat = *flatScan
+	m.lastHash = c.hash
+	if c.flat != nil {
+		m.flat = *c.flat
 	}
-	m.configSource = configSource
-	m.gitCommit = gitCommit
-	return m.hierarchy.tenantSources, m.hierarchy.unreachableInherited, m.hierarchy.parsedDefaults, m.afterCommitUnlock
+	m.configSource = c.configSource
+	m.gitCommit = c.gitCommit
+	c.tenantSources = m.hierarchy.tenantSources
+	c.unreachableInherited = m.hierarchy.unreachableInherited
+	c.parsedDefaults = m.hierarchy.parsedDefaults
+	return m.afterCommitUnlock
+}
+
+// hierarchySnapshot is a copy of the installed hierarchy plane, the base a
+// load modifies and hands to commitConfig. Its maps are shared: every writer
+// replaces a map rather than writing into it.
+func (m *ConfigManager) hierarchySnapshot() hierarchyState {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.hierarchy
 }
 
 // Load loads config from either a single file or a directory.
@@ -688,8 +731,10 @@ func (m *ConfigManager) Load() (err error) {
 	// applies no boundary rules, so it is logged here.
 	config.WarnRefusedDimensionBases(m.path, cfg.Dimensions, m.getLogger())
 
-	m.commitConfig(&cfg, hash, nil, builtinCommit{seeded: seeded}, fmt.Sprintf("Config loaded (%s)", m.Mode()))
-	m.getMetrics().SetConfigShape(shape)
+	m.commitConfig(&commit{
+		config: &cfg, hash: hash, builtin: builtinCommit{seeded: seeded}, shape: &shape,
+		logHeader: fmt.Sprintf("Config loaded (%s)", m.Mode()),
+	})
 	return nil
 }
 
@@ -1008,7 +1053,14 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// (no defaults chain, no merged_hash) while /metrics serves it. Never OVERWRITES an existing attribution — where
 	// the two disagree about which file owns a tenant (a duplicate the fast
 	// path accepts), the hierarchical one stands.
-	refreshTenantSources := func() {
+	// refreshTenantSources is the hierarchy plane this commit installs: the
+	// installed one with tenantSources, hashes and mergedHashes brought to
+	// this scan, or nil (leave it) when the hierarchical scan never ran.
+	refreshTenantSources := func() *hierarchyState {
+		h := m.hierarchySnapshot()
+		if h.tenantSources == nil {
+			return nil // the hierarchical scan never ran; nothing to keep honest
+		}
 		scanRoot := config.AbsScanRoot(m.path)
 		scanKey := func(absPath string) (string, bool) {
 			rel, err := filepath.Rel(scanRoot, filepath.Clean(absPath))
@@ -1017,13 +1069,8 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 			}
 			return filepath.ToSlash(rel), true
 		}
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		if m.hierarchy.tenantSources == nil {
-			return // the hierarchical scan never ran; nothing to keep honest
-		}
-		next := make(map[string]string, len(m.hierarchy.tenantSources))
-		for tid, src := range m.hierarchy.tenantSources {
+		next := make(map[string]string, len(h.tenantSources))
+		for tid, src := range h.tenantSources {
 			key, ok := scanKey(src)
 			if !ok {
 				next[tid] = src // cannot relate it to the scan — leave it alone
@@ -1064,18 +1111,18 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 		// only for a tenant whose source file is the one, unchanged, it was
 		// computed from — the others are recomputed on that tick.
 		hashes := scan.AbsHashes()
-		mergedHashes := make(map[string]string, len(m.hierarchy.mergedHashes))
-		for tid, mh := range m.hierarchy.mergedHashes {
+		mergedHashes := make(map[string]string, len(h.mergedHashes))
+		for tid, mh := range h.mergedHashes {
 			src, ok := next[tid]
-			if !ok || src != m.hierarchy.tenantSources[tid] || hashes[src] != m.hierarchy.hashes[src] {
+			if !ok || src != h.tenantSources[tid] || hashes[src] != h.hashes[src] {
 				continue
 			}
 			mergedHashes[tid] = mh
 		}
-		m.hierarchy.tenantSources = next
-		m.hierarchy.hashes = hashes
-		m.hierarchy.mergedHashes = mergedHashes
-		m.hierarchy.gen++ // an install of the state retryFailedMergedHashes snapshots
+		h.tenantSources = next
+		h.hashes = hashes
+		h.mergedHashes = mergedHashes
+		return &h
 	}
 
 	// Existence is THIS scan's verdict, on both branches (see
@@ -1129,7 +1176,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// is fill-in-not-overwrite, so a tenant that already carries the key keeps
 	// its own value. (#1569 blind review.)
 	merged.ApplyProfiles()
-	refreshTenantSources()
+	hierarchy := refreshTenantSources()
 
 	// #2031: a tenant or platform file writing a threshold under two
 	// spellings is counted here too (spelling_duplicate). This tree has no
@@ -1137,14 +1184,21 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// and the partials it was merged from.
 	rejected := m.rejectedShown.Shown(scan, &config.FlatBuild{Config: merged, FileConfigs: newConfigs})
 	scan.ReleaseData()
-	m.commitConfig(&merged, compositeHash, &flatScanState{
-		hashes:      newHashes,
-		configs:     newConfigs,
-		mtimes:      newMtimes,
-		tree:        scan,
-		parseFailed: incrementalParseFailed(scan, oldParseFailed, reparse, reparseFailed),
-		rejected:    rejected,
-	}, builtin, fmt.Sprintf("Config reloaded (incremental, %d changed, %d added, %d removed)", len(changed), len(added), len(removed)))
+	m.commitConfig(&commit{
+		config: &merged,
+		hash:   compositeHash,
+		flat: &flatScanState{
+			hashes:      newHashes,
+			configs:     newConfigs,
+			mtimes:      newMtimes,
+			tree:        scan,
+			parseFailed: incrementalParseFailed(scan, oldParseFailed, reparse, reparseFailed),
+			rejected:    rejected,
+		},
+		hierarchy: hierarchy,
+		builtin:   builtin,
+		logHeader: fmt.Sprintf("Config reloaded (incremental, %d changed, %d added, %d removed)", len(changed), len(added), len(removed)),
+	})
 	return nil
 }
 
@@ -1631,13 +1685,10 @@ func (m *ConfigManager) fullDirLoad() error {
 // two planes come from the same walk, so the audit that runs at commit
 // compares two projections of one enumeration.
 //
-// Order matters and is the reverse of what it looks like: the hierarchy
-// state goes in FIRST because installConfig hands the audit the
-// tenantSources standing in the commit's lock window. Committing the new
-// config against the previous tenantSources would pair this commit's
-// refused keys with the previous population (and, until #1957 removed the
-// presence check, reported every tenant the operator just deleted as
-// divergent) until the next commit.
+// The hierarchy plane the scan describes is built first and installed with
+// the flat config in one commit: the flat build materialises subtree
+// defaults from its graph, and the audit that runs at commit judges the
+// config against its tenantSources.
 func (m *ConfigManager) fullDirLoadFrom(scan *treeScan) error {
 	if err := config.RejectDuplicateTenant(scan); err != nil {
 		return err
@@ -1653,18 +1704,19 @@ func (m *ConfigManager) fullDirLoadFrom(scan *treeScan) error {
 	// beats serving nothing. An unlistable root with NO file kept still
 	// fails just above (rc 1 at startup, as before). The watch-path callers
 	// of this function hand it a scan scanVerdict has already accepted.
-	m.populateHierarchyStateFrom(scan)
-	return m.commitFlatFrom(scan)
+	next := m.hierarchySnapshot()
+	m.coldHierarchyWith(scan, newColdMergeInputs(scan), &next)
+	return m.commitFlatFrom(scan, &next)
 }
 
 // commitFlatFrom builds the merged ThresholdConfig from a scan and commits
-// it together with the flat cache, applying the subtree defaults the
-// CURRENT hierarchy state (already installed by the caller) declares.
+// it together with the flat cache and next, the hierarchy plane of the same
+// scan, applying the subtree defaults next declares.
 //
 // The build itself is config.BuildFlatConfig (pkg/config/flat_build.go,
 // #1988), which documents the prior-partial reuse; this method supplies the
 // manager's prior flat cache and hierarchy snapshot and does the commit.
-func (m *ConfigManager) commitFlatFrom(scan *treeScan) error {
+func (m *ConfigManager) commitFlatFrom(scan *treeScan, next *hierarchyState) error {
 	if len(scan.Files) == 0 {
 		return fmt.Errorf("no .yaml files found in %s", m.path)
 	}
@@ -1674,17 +1726,14 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan) error {
 	priorConfigs := m.flat.configs
 	m.mu.RUnlock()
 
-	// #1521 second half: the caller just installed the inheritance graph this
-	// scan produced, so each tenant's L1..Ln defaults can be materialised into
-	// its own map before the commit. Read under RLock because the install
-	// published them under its own Lock and released it.
-	m.mu.RLock()
+	// #1521 second half: next carries the inheritance graph this scan
+	// produced, so each tenant's L1..Ln defaults can be materialised into
+	// its own map before the commit.
 	var tenantDefaults map[string][]string
-	if m.hierarchy.graph != nil {
-		tenantDefaults = m.hierarchy.graph.TenantDefaults
+	if next.graph != nil {
+		tenantDefaults = next.graph.TenantDefaults
 	}
-	parsedDefaults := m.hierarchy.parsedDefaults
-	m.mu.RUnlock()
+	parsedDefaults := next.parsedDefaults
 	built, err := config.BuildFlatConfig(scan, config.FlatBuildInput{
 		Root:           m.path,
 		PriorHashes:    priorHashes,
@@ -1709,31 +1758,38 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan) error {
 	// output changes, so a WARN (maybe a typo), not the audit's ERROR; once
 	// per change of the set, like the ERROR.
 	m.auditSubtreeDisabledUndeclared(built.DisabledUndeclared)
-	// Published before the commit so `installConfig` can hand it to the audit
-	// from the same lock window that yields tenantSources.
-	m.mu.Lock()
-	m.hierarchy.unreachableInherited = unreachable
-	m.mu.Unlock()
+	// Installed with the config, so the audit reads it from the same lock
+	// window that yields tenantSources.
+	next.unreachableInherited = unreachable
 
 	// #2065: before ReleaseData, so the files this scan read are not read
 	// again; it resolves only the tenants under a refused value.
 	rejectedShown := m.rejectedShown.Shown(scan, &built)
 	scan.ReleaseData()
-	m.commitConfig(&merged, scan.Composite, &flatScanState{
-		hashes:      scan.RelHashes(),
-		configs:     fileConfigs,
-		mtimes:      scan.RelMtimes(),
-		tree:        scan,
-		parseFailed: built.ParseFailed,
-		rejected:    rejectedShown,
-	}, builtinCommit{seeded: built.BuiltinSeeded, withheld: built.BuiltinWithheld}, fmt.Sprintf("Config loaded (%s)", m.Mode()))
+	m.commitConfig(&commit{
+		config: &merged,
+		hash:   scan.Composite,
+		flat: &flatScanState{
+			hashes:      scan.RelHashes(),
+			configs:     fileConfigs,
+			mtimes:      scan.RelMtimes(),
+			tree:        scan,
+			parseFailed: built.ParseFailed,
+			rejected:    rejectedShown,
+		},
+		hierarchy: next,
+		builtin:   builtinCommit{seeded: built.BuiltinSeeded, withheld: built.BuiltinWithheld},
+		logHeader: fmt.Sprintf("Config loaded (%s)", m.Mode()),
+	})
 	return nil
 }
 
-// populateHierarchyStateFrom installs the graph + per-tenant merged_hash
-// the scan describes onto the ConfigManager. Called by fullDirLoadFrom
-// before the flat commit; the debounced reload path installs its own,
-// incrementally classified, hierarchy state instead
+// coldHierarchyWith writes into next the graph + per-tenant merged_hash the
+// scan describes, merged from `in` (which must come from
+// newColdMergeInputs(scan) — the seam through which a test observes the
+// reads and parses one cold load makes). Called by fullDirLoadFrom, which
+// commits next with the flat config; the debounced reload path builds its
+// own, incrementally classified, hierarchy state instead
 // (installNewHierarchyState).
 //
 // It is a no-op if the tree holds neither a _defaults.yaml nor a tenant
@@ -1764,17 +1820,10 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan) error {
 // that second decode stays.
 //
 // Memory: the hashes map may be large at 1000 tenants (roughly
-// tenants × 64-char strings = ~100KB). We swap the pointer rather than
-// merging in place so a partial install never leaves torn state visible
-// to readers of the committed hierarchy.
-func (m *ConfigManager) populateHierarchyStateFrom(scan *treeScan) {
-	m.populateHierarchyStateWith(scan, newColdMergeInputs(scan))
-}
-
-// populateHierarchyStateWith is populateHierarchyStateFrom over the given
-// merge inputs — the seam through which a test observes the reads and
-// parses one cold load makes. `in` must come from newColdMergeInputs(scan).
-func (m *ConfigManager) populateHierarchyStateWith(scan *treeScan, in *coldMergeInputs) {
+// tenants × 64-char strings = ~100KB). Every map is a new one, never
+// written into, so next shares nothing a reader of the installed plane
+// holds.
+func (m *ConfigManager) coldHierarchyWith(scan *treeScan, in *coldMergeInputs, next *hierarchyState) {
 	tenants, defaults, graph := scan.Tenants, scan.Defaults, scan.InheritanceGraph()
 	if len(defaults) == 0 && len(tenants) == 0 {
 		// Empty tree or flat layout with no files we recognize. Don't
@@ -1824,35 +1873,32 @@ func (m *ConfigManager) populateHierarchyStateWith(scan *treeScan, in *coldMerge
 	// each file's bytes and chain parse from `in` instead of a third read.
 	newParsedDefaults := config.ParseDefaultsFiles(defaults, in.defaultsSource, m.getLogger())
 
-	m.mu.Lock()
 	// Only flip hierarchicalMode on once we've seen a _defaults.yaml
 	// somewhere. Pure-flat trees keep hierarchicalMode=false, letting
 	// WatchLoop take the v2.6.0 incremental path (incrementalLoadFrom).
 	if len(defaults) > 0 {
-		m.hierarchy.enabled = true
+		next.enabled = true
 	}
-	m.hierarchy.tenantSources = tenants
-	m.hierarchy.hashes = scan.AbsHashes()
-	m.hierarchy.mergedHashes = newMergedHashes
+	next.tenantSources = tenants
+	next.hashes = scan.AbsHashes()
+	next.mergedHashes = newMergedHashes
 	// A cold load recomputes every tenant from this scan, so the previous
 	// state's retry set (#2100) no longer describes anything. A tenant the
 	// cold merge itself could not compute is absent from newMergedHashes
 	// and is NOT retried on an unchanged tree: it is recomputed on the
 	// next tick that reloads (classifyTenant finds no cached value).
-	m.hierarchy.mergeRetry = nil
-	m.hierarchy.gen++
-	m.hierarchy.graph = graph
-	m.hierarchy.parsedDefaults = newParsedDefaults
-	m.hierarchy.platform = platform
-	m.hierarchy.profiles = profiles
-	m.hierarchy.withholdBuiltin = withholdBuiltin
-	m.mu.Unlock()
+	next.mergeRetry = nil
+	next.graph = graph
+	next.parsedDefaults = newParsedDefaults
+	next.platform = platform
+	next.profiles = profiles
+	next.withholdBuiltin = withholdBuiltin
 }
 
 // coldMergeInputs is what one cold load merges from (#1978): the bytes the
 // scan already read, keyed by absolute path, and each defaults file parsed
 // on first use and then shared by every tenant chain that holds it. Used by
-// one goroutine for one populateHierarchyStateFrom call and dropped with it;
+// one goroutine for one coldHierarchyWith call and dropped with it;
 // the bytes are the scan's own (released by commitFlatFrom as before), and
 // the parsed blocks are the very maps the parsedDefaults cache keeps, so
 // what it adds to a load's footprint is two index maps — plus the one tenant
@@ -1873,7 +1919,7 @@ type coldMergeInputs struct {
 
 	// Test seams, nil in production (#1978 review): called once per disk
 	// read bytesOf falls back to and once per defaults parse. They live on
-	// THIS value, which one populateHierarchyStateWith call owns, so a
+	// THIS value, which one coldHierarchyWith call owns, so a
 	// parallel test observes only its own load (no process-global state).
 	onDiskRead func(absPath string)
 	onParse    func(absPath string)

@@ -214,11 +214,10 @@ func TestTenantFileParsedOncePerPass(t *testing.T) {
 	in.tenants.onParse = func(p string) { coldParses[p]++ }
 	mgr := NewConfigManager(root)
 	mgr.SetLogger(logger)
-	mgr.populateHierarchyStateWith(scan, in)
+	var next hierarchyState
+	mgr.coldHierarchyWith(scan, in, &next)
 	assertOncePerFile("cold", coldParses)
-	mgr.mu.RLock()
-	hashed := len(mgr.hierarchy.mergedHashes)
-	mgr.mu.RUnlock()
+	hashed := len(next.mergedHashes)
 	if hashed != len(scan.Tenants) {
 		t.Fatalf("cold: %d of %d tenants hashed", hashed, len(scan.Tenants))
 	}
