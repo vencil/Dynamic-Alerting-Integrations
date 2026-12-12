@@ -14,13 +14,73 @@
       "type": "integer"
     },
     "image": {
-      "type": "object"
+      "type": "object",
+      "additionalProperties": false,
+      "description": "tenant-api's own image. No digest key: the template runs it by tag (#4736 closed the key set, so image.digest fails instead of being silently ignored).",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^([^\\s@/]+/)*[^\\s@:/]+$",
+          "description": "Registry and path only: no :tag, no @digest, no whitespace."
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$",
+          "description": "Empty = v<appVersion>."
+        },
+        "pullPolicy": {
+          "type": "string",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      },
+      "required": [
+        "repository",
+        "pullPolicy"
+      ]
     },
     "oauth2Proxy": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "image": {},
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^([^\\s@/]+/)*[^\\s@:/]+$",
+              "description": "Registry and path only: no :tag, no @digest, no whitespace."
+            },
+            "tag": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$",
+              "description": "Empty or null = run by tag."
+            },
+            "pullPolicy": {
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          },
+          "required": [
+            "repository",
+            "tag",
+            "pullPolicy"
+          ]
+        },
         "provider": {},
         "clientID": {
           "type": "string"
@@ -68,12 +128,15 @@
           "required": [
             "repository",
             "tag",
-            "digest"
+            "digest",
+            "pullPolicy"
           ],
           "properties": {
             "repository": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "pattern": "^([^\\s@/]+/)*[^\\s@:/]+$",
+              "description": "Registry and path only: no :tag, no @digest, no whitespace."
             },
             "tag": {
               "type": "string",
@@ -142,7 +205,7 @@
     },
     "gitRepoUrl": {},
     "gitInit": {
-      "description": "The git init containers' image (#1337): git-clone and git-gc-off both run it. The key set is closed, so a misspelled key (gitInit.imag, image.digests) fails the render instead of silently leaving the default image in place; and every value is checked (#4736): a non-empty repository, a tag in the OCI tag grammar (no `:` or `@` to smuggle a digest past Renovate), a digest that is empty or sha256:<64 hex>, and a pullPolicy Kubernetes accepts.",
+      "description": "The git init containers' image (#1337): git-clone and git-gc-off both run it. The key set is closed, so a misspelled key (gitInit.imag, image.digests) fails the render instead of silently leaving the default image in place; and every value is checked (#4736): a non-empty repository, a tag in the OCI tag grammar (no `:` or `@` to smuggle a digest past Renovate), a digest that is empty or sha256:<64 hex>, and a pullPolicy Kubernetes accepts. digest is the one key that may be absent (null = run by tag).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -152,7 +215,9 @@
           "properties": {
             "repository": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "pattern": "^([^\\s@/]+/)*[^\\s@:/]+$",
+              "description": "Registry and path only: no :tag, no @digest, no whitespace."
             },
             "tag": {
               "type": "string",
@@ -160,7 +225,8 @@
             },
             "digest": {
               "type": "string",
-              "pattern": "^(sha256:[0-9a-f]{64})?$"
+              "pattern": "^(sha256:[0-9a-f]{64})?$",
+              "description": "Empty or null = run by tag."
             },
             "pullPolicy": {
               "type": "string",
@@ -174,7 +240,6 @@
           "required": [
             "repository",
             "tag",
-            "digest",
             "pullPolicy"
           ]
         }
@@ -242,7 +307,43 @@
       "type": "object"
     },
     "generator": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^([^\\s@/]+/)*[^\\s@:/]+$",
+              "description": "Registry and path only: no :tag, no @digest, no whitespace."
+            },
+            "tag": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$",
+              "description": "Empty or null = run by tag."
+            },
+            "pullPolicy": {
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          },
+          "required": [
+            "repository",
+            "tag",
+            "pullPolicy"
+          ]
+        }
+      }
     },
     "recipePreview": {
       "type": "object",
@@ -257,7 +358,9 @@
           "properties": {
             "repository": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "pattern": "^([^\\s@/]+/)*[^\\s@:/]+$",
+              "description": "Registry and path only: no :tag, no @digest, no whitespace."
             },
             "tag": {
               "type": "string",
@@ -266,7 +369,8 @@
             },
             "digest": {
               "type": "string",
-              "pattern": "^(sha256:[0-9a-f]{64})?$"
+              "pattern": "^(sha256:[0-9a-f]{64})?$",
+              "description": "Empty or null = run by tag."
             },
             "pullPolicy": {
               "type": "string",
@@ -276,7 +380,11 @@
                 "Never"
               ]
             }
-          }
+          },
+          "required": [
+            "repository",
+            "pullPolicy"
+          ]
         },
         "maxConcurrency": {
           "type": "integer",

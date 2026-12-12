@@ -4,4 +4,12 @@ topic: tenant-api
 issues: [4736]
 created: 2026-12-12T13:00:00+00:00
 ---
-- **tenant-api chart 的映像設定值改由 schema 檢查，填錯會在 render 時失敗（tenant-api chart 2.9.25；[#4736](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4736)）**：`gitInit.image` 原本只約束鍵名，`repository: ""` 照樣 render 出 `image: ":v2.56.1@sha256:…"`，要到 pod 拉映像失敗才看得到。現在 `gitInit.image` 的四個值都要填：`repository` 不得為空；`tag` 須符合 OCI tag 格式，不能含 `:` 或 `@`，以免把 digest 夾帶在 tag 裡、Renovate 看不到；`digest` 留空或為 `sha256:` 加 64 個小寫十六進位字元；`pullPolicy` 只能是 `Always`／`IfNotPresent`／`Never`。`recipePreview.image` 的 `tag`（可留空，沿用 `generator.image.tag`）與 `digest` 套同一套格式。預設值不受影響；先前填了不合格式的值的安裝，升級時 render 會失敗並指出是哪個欄位。
+- **tenant-api chart 每個映像區塊的值都改由 schema 檢查，填錯會在 render 時失敗（tenant-api chart 2.9.25；[#4736](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4736)）**：涵蓋 `image`、`gitInit`、`generator`、`recipePreview`、`oauth2Proxy`、`portal` 的 `image`。原本 `repository: ""` 照樣 render 出 `image: ":v2.56.1@sha256:…"`，要到 pod 拉映像失敗才看得到。現在：
+  - `repository` 不得為空，只放 registry 與路徑（可含 `host:port`），不可夾帶 `:tag`、`@digest`。
+  - `tag` 須符合 OCI tag 格式；只有 `image.tag`、`recipePreview.image.tag` 可留空（各有預設）。
+  - `digest` 留空、`null`（改依 tag 拉）或 `sha256:` 加 64 個小寫十六進位字元。
+  - `pullPolicy` 只能是 `Always`／`IfNotPresent`／`Never`。
+  - 每個區塊都不收未知鍵。`image.digest` 原先會被默默忽略，現在 render 會失敗。
+  - `repository`、`pullPolicy` 與必填的 `tag` 不可設成 `null`。
+
+  預設值與 repo 內的 `ci/` values 不受影響；已填了不合格值的安裝，升級時 render 會失敗並指出欄位。
