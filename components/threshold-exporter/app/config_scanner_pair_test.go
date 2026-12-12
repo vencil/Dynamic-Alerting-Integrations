@@ -446,7 +446,7 @@ func TestATenantDeclaredInTwoFilesSurvivesAnEditToEitherOne(t *testing.T) {
 
 // incrementalLoadAcceptingDuplicate walks the tree as the watch path does and
 // hands the scan to incrementalLoadFrom — with TreeScan.Conflict cleared, which
-// the watch path never does (scanAndCheckHierarchical / detectChange reject
+// the watch path never does (reloadScan / detectChange reject
 // it). wantConflict states which kind of scan the caller is feeding, so the
 // fixture cannot quietly stop building the duplicate it exists for. Only the
 // Conflict is cleared: a tree with a `_defaults` carrier is still refused by

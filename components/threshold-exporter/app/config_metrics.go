@@ -115,7 +115,7 @@ type configMetrics struct {
 // sticky). No reload is scheduled, so -scan-debounce plays no part, and the
 // tree is frozen at the last good config. A reload scheduled before the
 // failure appeared fails its own scan and counts once more
-// (scanAndCheckHierarchical).
+// (reloadScan).
 //   - duplicate_tenant: the walk succeeded but one tenant id is declared in
 //     two files (*config.DuplicateTenantError, TreeScan.Conflict). (#1577
 //     removed `IncrementalLoad()`, the one reload entry that skipped this
@@ -178,7 +178,7 @@ func (e *unusableTreeError) Unwrap() error { return e.cause }
 // scanVerdict is the watch path's whole-tree judgement of a scan that
 // config.ScanDirTree returned without error: nil when the tree may be
 // applied, otherwise the scan error to log and count (classifyScanFailure).
-// Shared by detectChange and scanAndCheckHierarchical so the two scans of a
+// Shared by detectChange and reloadScan so the two scans of a
 // changed tick cannot judge one tree differently. ⚠️ ScanDirTree's
 // last-scan-gauge stamp asks the same three questions (TreeScan.Usable);
 // TestScanVerdict_AgreesWithUsable keeps them in step.
@@ -360,7 +360,7 @@ func (cm *configMetrics) IncReloadTrigger(reason string) {
 // IncScanFailure counts one failed conf.d tree scan on the watch path
 // (#2452), under the reason classifyScanFailure gives err. Called where the
 // watch pipeline gives up on a scan: tickOnce (detectChange failed, so no
-// reload is scheduled) and scanAndCheckHierarchical (the debounced reload's
+// reload is scheduled) and reloadScan (the debounced reload's
 // own scan failed — a reload scheduled by an earlier clean tick, which the
 // failure reached before the reload ran). A tick that fails its check
 // schedules nothing, so a lasting failure moves the counter by one per

@@ -23,7 +23,7 @@ package main
 //     reload decodes under the tick's walk; the kubelet's `..data` swap is
 //     therefore seen on the next tick, and the debounce/SHA-256 path is
 //     unchanged;
-//   - in scanAndCheckHierarchical (every debounced or expiry reload), which
+//   - in reloadScan (every debounced or expiry reload), which
 //     already holds reloadMu: the reload's walk and its deferred reads see
 //     one generation, the one it decoded;
 //   - in fullDirLoad, the cold path that takes no reloadMu (see the field's
@@ -38,7 +38,7 @@ package main
 // reads it in that state: every reader of the tree runs only after its own
 // decode succeeded — the tick returns on the error before its walk and
 // before retryFailedMergedHashes, a reload returns from
-// scanAndCheckHierarchical before its walk, and the committed config is
+// reloadScan before its walk, and the committed config is
 // served from memory. The next decode that succeeds rewrites the files that
 // differ. (Kept as a stated property rather than a test: the failure needs
 // a write the kernel refuses, which the test suite, running as root, cannot

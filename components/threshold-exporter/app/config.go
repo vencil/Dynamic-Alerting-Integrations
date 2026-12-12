@@ -196,8 +196,10 @@ type builtinCommit struct {
 // per-file SHA-256 tracking + parsed config cache → only changed files are
 // re-parsed on each reload cycle, then all cached partials are merged.
 type ConfigManager struct {
-	path  string // file path or directory path
-	isDir bool   // true = directory mode
+	path string // file path or directory path
+	// source is single-file or directory mode (config_source.go), fixed at
+	// construction; read through src.
+	source configSource
 	// decodeSrc is the path-encoded ConfigMap mount that path is decoded
 	// from before each walk (-config-decode-dir, #4266; config_decode.go).
 	// "" = path is read as it is.
@@ -409,10 +411,9 @@ func NewConfigManager(path string, opts ...ConfigOption) *ConfigManager {
 	for _, opt := range opts {
 		opt(m)
 	}
-	if m.decodeSrc != "" {
-		m.isDir = true
-	} else if info, err := os.Stat(path); err == nil && info.IsDir() {
-		m.isDir = true
+	m.source = singleFileSource{}
+	if info, err := os.Stat(path); m.decodeSrc != "" || (err == nil && info.IsDir()) {
+		m.source = dirSource{}
 	}
 	return m
 }
@@ -495,10 +496,7 @@ func (m *ConfigManager) freeOSMemEnabled() bool {
 
 // Mode returns "directory" or "single-file" for diagnostics.
 func (m *ConfigManager) Mode() string {
-	if m.isDir {
-		return "directory"
-	}
-	return "single-file"
+	return m.src().mode()
 }
 
 // commit is everything one load or reload installs, built before the lock and
@@ -696,10 +694,12 @@ func (m *ConfigManager) hierarchySnapshot() hierarchyState {
 // commits, 0 when it fails (the last good config keeps serving).
 func (m *ConfigManager) Load() (err error) {
 	defer func() { m.getMetrics().SetLastReloadSuccessful(err == nil) }()
-	if m.isDir {
-		return m.fullDirLoad()
-	}
+	return m.src().load(m)
+}
 
+// loadSingleFile is Load in single-file mode: read, parse and commit the one
+// file.
+func (m *ConfigManager) loadSingleFile() error {
 	cfg, hash, err := loadFile(m.path)
 	if err != nil {
 		return err
@@ -755,8 +755,8 @@ func anyNestedKey(groups ...[]string) bool {
 // incrementalLoadFrom is the flat plane's incremental reload: it diffs the
 // scan's per-file hashes against the cached state, re-parses only
 // changed/added files, drops deleted ones, then rebuilds the merged config
-// from the cached partials. Its only caller is scanAndCheckHierarchical
-// (config_debounce.go), which hands it the scan it took to decide the path —
+// from the cached partials. Its only caller is reloadFlat
+// (config_debounce.go), which hands it the reload tick's scan —
 // so a flat-mode reload tick walks the tree once — and only after that scan
 // passed the duplicate-tenant check (TreeScan.Conflict) and a flat cache was
 // found to exist.
@@ -2139,46 +2139,52 @@ func (m *ConfigManager) WatchLoop(interval time.Duration, stopCh <-chan struct{}
 // Production behavior is unchanged: WatchLoop still calls this on every
 // tick and the debounce path still gates the actual reload.
 func (m *ConfigManager) tickOnce() {
-	if m.isDir {
-		changed, reason, err := m.detectChange()
-		if err != nil {
-			m.getLogger().Printf("WARN: cannot check config %s: %v", m.path, err)
-			// #2452: this tick applies nothing, and the tree stays frozen at
-			// the last good config for as long as the scan keeps failing
-			// (/ready stays 200 by decision). The counter is the only
-			// alertable trace; reload_trigger_total must NOT move here.
-			m.getMetrics().IncScanFailure(err)
-			// #4414: no config can be loaded from the tree as it stands.
-			m.getMetrics().SetLastReloadSuccessful(false)
-			return
-		}
-		if changed {
-			m.getLogger().Printf("Config changed, scheduling debounced reload...")
-			// v2.7.0: route through debounce even for flat mode so an
-			// ops tool that rapidly rewrites multiple files coalesces
-			// into a single reload.
-			m.triggerDebouncedReload(reason)
-			return
-		}
-		// #4263: nothing moved on disk, but the committed config may have
-		// reached its next `expires:` (armExpiryReload's safety net).
-		// A reload already pending is left alone: re-triggering it on every
-		// tick would push its timer out for good when the debounce window
-		// is no shorter than the tick.
-		if m.expiredCommit() && !m.debouncePending() {
-			m.triggerDebouncedReload(reasonThresholdExpiry)
-			return
-		}
-		// #4414: the tree is the committed one again (a failed reload's
-		// change was reverted, say), so the committed config answers for it.
-		m.getMetrics().SetLastReloadSuccessful(true)
-		// #2100: nothing moved, so no reload will run — but a tenant whose
-		// merged_hash a previous reload could not read is still stale.
-		m.retryFailedMergedHashes()
+	m.src().tick(m)
+}
+
+// tickDir is tickOnce in directory mode: detect a change and schedule the
+// debounced reload, or retry what a reload left behind.
+func (m *ConfigManager) tickDir() {
+	changed, reason, err := m.detectChange()
+	if err != nil {
+		m.getLogger().Printf("WARN: cannot check config %s: %v", m.path, err)
+		// #2452: this tick applies nothing, and the tree stays frozen at
+		// the last good config for as long as the scan keeps failing
+		// (/ready stays 200 by decision). The counter is the only
+		// alertable trace; reload_trigger_total must NOT move here.
+		m.getMetrics().IncScanFailure(err)
+		// #4414: no config can be loaded from the tree as it stands.
+		m.getMetrics().SetLastReloadSuccessful(false)
 		return
 	}
+	if changed {
+		m.getLogger().Printf("Config changed, scheduling debounced reload...")
+		// v2.7.0: route through debounce even for flat mode so an
+		// ops tool that rapidly rewrites multiple files coalesces
+		// into a single reload.
+		m.triggerDebouncedReload(reason)
+		return
+	}
+	// #4263: nothing moved on disk, but the committed config may have
+	// reached its next `expires:` (armExpiryReload's safety net).
+	// A reload already pending is left alone: re-triggering it on every
+	// tick would push its timer out for good when the debounce window
+	// is no shorter than the tick.
+	if m.expiredCommit() && !m.debouncePending() {
+		m.triggerDebouncedReload(reasonThresholdExpiry)
+		return
+	}
+	// #4414: the tree is the committed one again (a failed reload's
+	// change was reverted, say), so the committed config answers for it.
+	m.getMetrics().SetLastReloadSuccessful(true)
+	// #2100: nothing moved, so no reload will run — but a tenant whose
+	// merged_hash a previous reload could not read is still stale.
+	m.retryFailedMergedHashes()
+}
 
-	// Single-file mode: full reload (no incremental benefit)
+// tickSingleFile is tickOnce in single-file mode: hash the file and reload
+// it synchronously when it changed (no incremental benefit).
+func (m *ConfigManager) tickSingleFile() {
 	_, hash, err := loadFile(m.path)
 	if err != nil {
 		m.getLogger().Printf("WARN: cannot check config %s: %v", m.path, err)
@@ -2264,9 +2270,8 @@ func (m *ConfigManager) detectChange() (bool, string, error) {
 	}
 	m.mu.RLock()
 	tree := m.flat.tree
-	prevHash := m.lastHash
-	hierarchical := m.hierarchy.enabled
-	priorHierHashes := m.hierarchy.hashes
+	installed := installedTree{composite: m.lastHash, hashes: m.hierarchy.hashes}
+	plane := dirPlaneFor(m.hierarchy.enabled)
 	m.mu.RUnlock()
 
 	scan, err := scanDirTreeAt(m.path, tree, m.getMetrics(), m.getLogger(), m.walkClock())
@@ -2286,37 +2291,14 @@ func (m *ConfigManager) detectChange() (bool, string, error) {
 	if err == nil {
 		err = scanVerdict(scan, m.path)
 	}
-	if hierarchical {
-		if err != nil {
-			return false, "", fmt.Errorf("hierarchical scan: %w", err)
-		}
-		// #4042: the walk's identity too, not only the files — an entry
-		// that became unreadable, or a NotFile, changes it with no file
-		// added, removed or rewritten, and config_hash (lastHash) must
-		// follow the tree in this mode as it does in flat mode.
-		changed := len(scan.Files) != len(priorHierHashes) || scan.Composite != prevHash
-		if !changed {
-			for _, f := range scan.Files {
-				if priorHierHashes[f.AbsPath] != f.Hash {
-					changed = true
-					break
-				}
-			}
-		}
-		if !changed {
-			m.adoptQuietScan(tree, scan)
-		}
-		return changed, ReloadReasonForced, nil
-	}
-
 	if err != nil {
-		return false, "", err
+		return false, "", plane.scanError(err)
 	}
-	if scan.Composite != prevHash {
-		return true, ReloadReasonSource, nil
+	changed, reason := plane.changed(scan, installed)
+	if !changed {
+		m.adoptQuietScan(tree, scan)
 	}
-	m.adoptQuietScan(tree, scan)
-	return false, ReloadReasonSource, nil
+	return changed, reason, nil
 }
 
 // adoptQuietScan makes a quiet tick's scan the prior of the next one
@@ -2379,7 +2361,7 @@ func (m *ConfigManager) GetConfigInfo() ConfigInfo {
 // Called on initial load and each reload to pick up git-sync rotations.
 //
 // Pure w.r.t. ConfigManager state: it reads only the immutable m.path /
-// m.isDir (fixed at construction) plus the filesystem/env, and RETURNS
+// m.source (fixed at construction) plus the filesystem/env, and RETURNS
 // the detected values instead of writing m.configSource / m.gitCommit
 // directly. commitConfig writes them under m.mu so concurrent
 // GetConfigInfo readers never race an unsynchronised field write.
@@ -2388,16 +2370,7 @@ func (m *ConfigManager) detectConfigSource() (configSource, gitCommit string) {
 	configSource = "configmap"
 
 	// Check for .git-revision file (written by git-sync sidecar)
-	var searchDir string
-	if m.decodeSrc != "" {
-		// #4266: the decoded tree holds no hidden file; the mount does.
-		searchDir = m.decodeSrc
-	} else if m.isDir {
-		searchDir = m.path
-	} else {
-		searchDir = filepath.Dir(m.path)
-	}
-	revFile := filepath.Join(searchDir, ".git-revision")
+	revFile := filepath.Join(m.src().revisionDir(m), ".git-revision")
 	if data, err := config.ReadConfFile(revFile); err == nil {
 		commit := strings.TrimSpace(string(data))
 		if commit != "" {

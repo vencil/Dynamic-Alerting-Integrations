@@ -333,10 +333,8 @@ type reloadPriorState struct {
 }
 
 // reloadScanState bundles the hierarchy projection of this tick's scan
-// when the scan committed to the hierarchical path, plus the scan itself
-// so the flat view is rebuilt from the same walk. When the scan resolves
-// to the flat path, scanAndCheckHierarchical returns fallback=true and
-// the caller short-circuits without populating this struct.
+// (hierarchyScanOf) when the tick reloads on the hierarchical plane, plus
+// the scan itself so the flat view is rebuilt from the same walk.
 type reloadScanState struct {
 	tenants  map[string]string
 	defaults map[string]bool
@@ -400,19 +398,10 @@ func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 	}
 }
 
-// scanAndCheckHierarchical walks the tree ONCE (scanDirTreeAt with the
-// retained prior) and decides the path:
-//
-//	hierarchical → return scan, fallback=false; caller continues
-//	flat         → incrementalLoadFrom(this scan), return fallback=true; caller short-circuits
-//	error        → return fallback=true + err; caller propagates
-//
-// A duplicate tenant is a scan error here, as the hierarchical wrapper
-// always reported it. hierarchicalMode is sticky once activated: a config
-// that introduces `_defaults.yaml` flips the bit ON, and even if the file
-// is later deleted we keep using the hierarchical path because
-// config.ComputeMergedHash with an empty chain is well-defined.
-func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reloadScanState, bool, error) {
+// reloadScan is a reload tick's walk: ONE scanDirTreeAt with the retained
+// prior, judged by scanVerdict. A failed scan is logged and counted here;
+// the caller applies nothing.
+func (m *ConfigManager) reloadScan(prior reloadPriorState) (*treeScan, error) {
 	// #4266: the caller holds reloadMu, so the tree this reload walks and
 	// later re-reads is the generation decoded here.
 	var scan *treeScan
@@ -424,38 +413,38 @@ func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reload
 		scanErr = scanVerdict(scan, m.path) // duplicate tenant, unlistable root, empty tree (#2592)
 	}
 	if scanErr != nil {
-		// #2587: the wording names no mode. This scan runs before the path
-		// is chosen (the flat/hierarchical decision below needs its
-		// result), so it fails the same way in both modes, and naming
-		// either one would send a flat-mode operator looking for a
-		// `_defaults.yaml` that is not there.
+		// #2587: the wording names no mode. This scan runs before the plane
+		// is chosen (the choice needs its result), so it fails the same way
+		// in both, and naming either one would send a flat-mode operator
+		// looking for a `_defaults.yaml` that is not there.
 		m.getLogger().Printf("ERROR: scan failed: %v", scanErr)
 		m.getMetrics().IncScanFailure(scanErr) // #2452
-		return reloadScanState{}, true, scanErr
+		return nil, scanErr
 	}
+	return scan, nil
+}
 
-	// If no _defaults.yaml was discovered AND we haven't activated
-	// hierarchical mode yet, stay on the flat path — fed this scan, so the
-	// flat tick does not walk again. With no flat cache yet there is
-	// nothing to diff against, so that case is a full load of the same
-	// scan instead.
-	if !prior.hierarchicalMode && len(scan.Defaults) == 0 {
-		m.mu.RLock()
-		hasCache := len(m.flat.hashes) > 0
-		m.mu.RUnlock()
-		var ierr error
-		if hasCache {
-			ierr = m.incrementalLoadFrom(scan)
-		} else {
-			ierr = m.fullDirLoadFrom(scan)
-		}
-		if ierr != nil {
-			m.getLogger().Printf("ERROR: incremental load failed: %v", ierr)
-			return reloadScanState{}, true, ierr
-		}
-		return reloadScanState{}, true, nil
+// reloadFlat is the flat plane's reload of a scan: incremental against the
+// flat cache, or — with no cache yet to diff against — a full load of the
+// same scan, so the flat tick does not walk again.
+func (m *ConfigManager) reloadFlat(scan *treeScan) error {
+	m.mu.RLock()
+	hasCache := len(m.flat.hashes) > 0
+	m.mu.RUnlock()
+	var err error
+	if hasCache {
+		err = m.incrementalLoadFrom(scan)
+	} else {
+		err = m.fullDirLoadFrom(scan)
 	}
+	if err != nil {
+		m.getLogger().Printf("ERROR: incremental load failed: %v", err)
+	}
+	return err
+}
 
+// hierarchyScanOf is the hierarchy projection of this tick's scan.
+func hierarchyScanOf(scan *treeScan, prior reloadPriorState) reloadScanState {
 	platform := config.LoadRootPlatformTenants(scan, prior.platform, readTreeFile)
 	platformMoved := platformFilesMoved(prior.platform, platform)
 	// #2117: the profiles come from the same files. Unmoved files ⇒ the
@@ -483,7 +472,19 @@ func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reload
 		changedProfiles: changedProfiles,
 		withholdBuiltin: withhold,
 		withholdMoved:   withhold != prior.withholdBuiltin,
-	}, false, nil
+	}
+}
+
+// reloadHierarchical is the hierarchical plane's reload of a scan:
+// per-tenant classification against the prior, then one commit of both
+// planes.
+func (m *ConfigManager) reloadHierarchical(prior reloadPriorState, tree *treeScan) (reloaded, noOp int, err error) {
+	scan := hierarchyScanOf(tree, prior)
+	result := m.classifyAndCount(prior, scan)
+	if err := m.installNewHierarchyState(scan, result); err != nil {
+		return result.reloaded, result.noOp, err
+	}
+	return result.reloaded, result.noOp, nil
 }
 
 // reloadEmissionKey is the group-by key for the per-tick blast-radius
@@ -835,8 +836,8 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 //
 //  1. snapshotPriorState        — RLock-and-copy m.* hierarchy fields +
 //     the retained *treeScan (the prior)
-//  2. scanAndCheckHierarchical  — ONE scanDirTreeAt; fall back to
-//     incrementalLoadFrom on that same scan
+//  2. reloadScan + dirPlaneFor  — ONE scanDirTreeAt; the flat plane
+//     (incrementalLoadFrom on that same scan)
 //     if neither hierarchical mode is active
 //     nor `_defaults.yaml` was found
 //     (sticky once flipped)
@@ -849,37 +850,37 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 //     config in one lock window, then the
 //     SetLastReloadComplete stamp
 //
-// Single-file mode short-circuits at the very top (no hierarchical
-// concept). Trap unchanged from v2.7.0: never hold m.mu across
+// The mode's configSource runs it (single-file mode has no hierarchical
+// concept: reloadSingleFile). Never hold m.mu across
 // recomputeMergedHashWith — long holds stall /metrics scrapes.
 func (m *ConfigManager) diffAndReload() (reloaded, noOp int, err error) {
 	// #4414: a reload that returns without error leaves a committed config
 	// that answers for the tree (committed now, or nothing to commit).
 	defer func() { m.getMetrics().SetLastReloadSuccessful(err == nil) }()
-	if !m.isDir {
-		// Single-file mode has no hierarchical concept — just reload.
-		if err := m.Load(); err != nil {
-			m.getLogger().Printf("ERROR: single-file reload failed: %v", err)
-			return 0, 0, err
-		}
-		return 1, 0, nil
-	}
+	return m.src().reload(m)
+}
 
+// reloadSingleFile is diffAndReload in single-file mode, which has no
+// hierarchical concept: load the file again.
+func (m *ConfigManager) reloadSingleFile() (reloaded, noOp int, err error) {
+	if err := m.Load(); err != nil {
+		m.getLogger().Printf("ERROR: single-file reload failed: %v", err)
+		return 0, 0, err
+	}
+	return 1, 0, nil
+}
+
+// reloadDir is diffAndReload in directory mode: snapshot the prior, walk
+// once, and hand the scan to the plane that reloads it — hierarchical once
+// the installed state is (sticky) or the scan finds a `_defaults` file,
+// flat otherwise.
+func (m *ConfigManager) reloadDir() (reloaded, noOp int, err error) {
 	prior := m.snapshotPriorState()
-
-	scan, fallback, scanErr := m.scanAndCheckHierarchical(prior)
-	if fallback {
-		// Either an error (returned to caller) or a successful flat-mode
-		// incremental reload. Both cases: nothing more to do here.
-		return 0, 0, scanErr
+	scan, err := m.reloadScan(prior)
+	if err != nil {
+		return 0, 0, err
 	}
-
-	result := m.classifyAndCount(prior, scan)
-
-	if err := m.installNewHierarchyState(scan, result); err != nil {
-		return result.reloaded, result.noOp, err
-	}
-	return result.reloaded, result.noOp, nil
+	return dirPlaneFor(prior.hierarchicalMode || len(scan.Defaults) > 0).reload(m, prior, scan)
 }
 
 // recomputeMergedHashWith reads the tenant file + each file in its defaults
