@@ -70,7 +70,7 @@ func TestCheckValuesNotServed(t *testing.T) {
 	}
 }
 
-// Nil ValuesNotServed (the pre-#2065 caller) adds nothing.
+// Nil ValuesNotServed (a caller that does not fill it) adds nothing.
 func TestCheckValuesNotServed_NilSkips(t *testing.T) {
 	t.Parallel()
 	if got := checkValuesNotServed(CheckInput{EffectiveConfigs: map[string]map[string]any{"tx": {}}}); got != nil {

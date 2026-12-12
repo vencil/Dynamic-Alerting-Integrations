@@ -2,7 +2,7 @@ package main
 
 // threshold_matrix_paths_test.go — every row of
 // tests/shared/threshold_value_matrix.json, written on every path a threshold
-// value is served through, in a real tree (#3457 review).
+// value is served through, in a real tree.
 //
 // pkg/config's half (threshold_value_parity_test.go) holds the readers — the
 // functions — to the matrix. That does not show that every SERVING PATH goes

@@ -1,12 +1,10 @@
 package main
 
 // da-guard's redundant-override advice on DIMENSIONAL keys
-// (`pg_connections{env="prod"}`). Before #2031 the root `_defaults.yaml`'s
-// dimensional key was served as a row of its own (metric
-// `connections{env="prod"}`, no labels), so a tenant key equal to it was not
-// redundant. Since #2031 every layer's dimensional key — the root's too — is
-// the labelled series of a tenant that does not write it, so such a tenant
-// key is redundant like any other.
+// (`pg_connections{env="prod"}`). Every layer's dimensional key — the root
+// `_defaults.yaml`'s too — is the labelled series of a tenant that does not
+// write it, not a row of its own, so a tenant key equal to the root's is
+// redundant like any other.
 //
 // The oracle is /metrics at the LABEL level — every user_threshold series of
 // tx, label set and value, gathered through the exporter's own collector —
@@ -43,7 +41,7 @@ import (
 func servedSeries(t *testing.T, dir string) []string {
 	t.Helper()
 	at := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
-	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at) // loaded for the instant served (#4436)
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at) // loaded for the instant served
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,8 +88,8 @@ func TestGuard_RedundantOverrideOnDimensionalKeys(t *testing.T) {
 		redundant bool
 		symlink   bool // read the tree through a symlink to its real root
 	}{
-		// A root dimensional default (#2419 measured the false advice; #2031
-		// made the root a fallback, so these flipped to redundant).
+		// A root dimensional default is a fallback, so a tenant key equal
+		// to it is redundant.
 		{"root-only-dimensional-key-is-redundant",
 			map[string]string{"_defaults.yaml": root + "  " + dim + ": 50\n"},
 			"tx.yaml", "    mysql_connections: 80\n", dim + ": 50", true, false},

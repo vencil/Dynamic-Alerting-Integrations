@@ -105,7 +105,7 @@ func TestGuard_RootReservedKeyFixByShape(t *testing.T) {
 	}
 }
 
-// #4031 review: the root's unread `_` keys are a fault of the file, judged
+// The root's unread `_` keys are a fault of the file, judged
 // whether or not every tenant is read — a write that brings a dropped or set
 // aside file back while editing the root is not refused for a key the tree
 // already had; one that adds such a key is.

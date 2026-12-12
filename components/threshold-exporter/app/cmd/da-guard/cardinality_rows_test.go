@@ -106,7 +106,7 @@ func loadTree(t *testing.T, dir string) *config.ThresholdConfig {
 	return cfg
 }
 
-// cardinalityFixtureA is the #3380 report: the root declares one threshold;
+// cardinalityFixtureA: the root declares one threshold;
 // a subtree default the root does not declare is not delivered (its own
 // error, subtree_default_undeliverable), so /metrics serves t1 one series.
 var cardinalityFixtureA = map[string]string{
@@ -117,7 +117,7 @@ var cardinalityFixtureA = map[string]string{
 
 func TestCardinality_PredictionIsWhatMetricsServes(t *testing.T) {
 	t.Parallel()
-	retired := "mysql_" + "cpu" // #1231 retired spelling (forbid-legacy-mysql-cpu-key)
+	retired := "mysql_" + "cpu" // retired spelling (forbid-legacy-mysql-cpu-key)
 	for _, tc := range []struct {
 		name   string
 		files  map[string]string
@@ -199,12 +199,12 @@ func TestCardinality_OverTheExportersCapIsPredictedUncut(t *testing.T) {
 	}
 }
 
-// End to end on fixture A: the one series t1 is served is not over a limit
-// of 1 (before #3380: cardinality_exceeded, the subtree key counted as a
-// row) and is no finding at a limit of 2 (before: cardinality_warning) —
-// since #3832 each count and limit plus the built-in rows. The
-// run's only error is the subtree key's own subtree_default_undeliverable,
-// so the cardinality check adds no error and changes no exit code.
+// End to end on fixture A, each count and limit plus the built-in rows: the
+// one series t1 is served is not over a limit of 1 (no cardinality_exceeded:
+// the undelivered subtree key is not counted as a row), and a limit of twice
+// t1's rows raises no cardinality finding. The run's only error is the
+// subtree key's own subtree_default_undeliverable, so the cardinality check
+// adds no error and changes no exit code.
 func TestCardinality_FixtureA_EndToEnd(t *testing.T) {
 	t.Parallel()
 	dir := writeTree(t, cardinalityFixtureA)
@@ -231,7 +231,7 @@ func TestCardinality_FixtureA_EndToEnd(t *testing.T) {
 		}
 		return code, out
 	}
-	at := func(n int) string { return strconv.Itoa(n + builtinRows()) } // #3832: plus the built-in rows
+	at := func(n int) string { return strconv.Itoa(n + builtinRows()) } // plus the built-in rows
 	baseCode, base := kinds("0")                                        // 0 = no cardinality check
 	if base["subtree_default_undeliverable"] != "error" || len(base) != 1 || baseCode != exitFindings {
 		t.Fatalf("control (limit 0): exit %d, findings %v; want exit %d with subtree_default_undeliverable only",
@@ -260,7 +260,7 @@ func TestCardinality_DeclaredSubtreeKey_ExitsZero(t *testing.T) {
 		"finance/_defaults.yaml": "defaults:\n  redis_evicted_keys: 100\n",
 		"finance/t1.yaml":        "tenants:\n  t1: {}\n",
 	})
-	rows := 2 + builtinRows() // #3832: plus the built-in rows
+	rows := 2 + builtinRows() // plus the built-in rows
 	if served := metricsRows(t, loadTree(t, dir), fixedNow, "t1", true); served != rows {
 		t.Fatalf("control: /metrics serves %d series of t1, want %d", served, rows)
 	}
@@ -332,7 +332,7 @@ func TestCardinality_EachTenantAtItsOwnBusiestMinute(t *testing.T) {
 			"      overrides:\n        - window: \"09:00-17:00\"\n          value: disable\n",
 	})
 	cfg := loadTree(t, dir)
-	b := builtinRows() // #3832: every count plus the built-in rows
+	b := builtinRows() // every count plus the built-in rows
 	for id, want := range map[string]int{"ta": 2 + b, "tb": 3 + b, "tc": 2 + b} {
 		got := predictedRows(t, dir, id)
 		if served := peakMetricsRows(t, cfg, id); got != served {

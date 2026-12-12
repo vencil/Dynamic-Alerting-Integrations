@@ -203,7 +203,7 @@ func TestDefaultsWrapperSubtreeRefusedKeyFix(t *testing.T) {
 			[]string{moveUnder + ".", "set `_silent_mode` in each tenant's own entry"},
 			// A refused key is in the file: no "leave `defaults:` with no value" (r5).
 			[]string{"Move them", "Move `_silent_mode`", "leave `defaults:` with no value"}},
-		// Root control: unchanged by #2388 r4.
+		// Root control: the root's own message, not the subtree fix.
 		{"root", "_defaults.yaml", "defaults:\n  a: 1\n_silent_mode: warning\n",
 			[]string{"the root `defaults:` holds numbers only"},
 			[]string{"subtree_default_reserved_key", "set `_silent_mode`", "Move them"}},
@@ -301,7 +301,7 @@ func TestCheckRootDefaultsRefused(t *testing.T) {
 }
 
 // A `_critical` tier under the root `dimensions:` is an error, in
-// either #1231 spelling (the retired one taken from the alias table, so this
+// either alias spelling (the retired one taken from the alias table, so this
 // file need not spell it), with or without the `defaults:` wrapper; a
 // subtree carrier's `dimensions:` is ignored by the exporter and not judged.
 func TestCheckRootDimensionsCriticalBase(t *testing.T) {
@@ -423,7 +423,7 @@ func servedRows(t *testing.T, root string) []string {
 		}
 	}
 	at := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
-	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at) // the instant resolved at (#4436)
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at) // the instant resolved at
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}
