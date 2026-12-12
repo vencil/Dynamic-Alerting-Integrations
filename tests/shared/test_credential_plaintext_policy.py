@@ -26,7 +26,6 @@ from _lib_validation import (
     PLAINTEXT_UNLESS_USERINFO,
     PROXY_CREDENTIAL,
     URL_USERINFO,
-    value_paths_to_mask,
     plaintext_credential_findings,
     url_has_userinfo,
 )
@@ -330,17 +329,3 @@ def test_a_receiver_of_no_known_shape_has_none():
 ])
 def test_userinfo_boundaries(url, expected):
     assert url_has_userinfo(url) is expected
-
-
-def test_masking_paths_cover_every_written_out_credential_value():
-    """遮罩清單（工具顯示文字前用）涵蓋兩張表所有明文值，參照與非憑證欄位不在內。"""
-    r = {"type": "webhook", "url": "https://h.example.com",
-         "http_config": {"basic_auth": {"username": "u", "password": "p"},
-                         "bearer_token": _REF,
-                         "oauth2": {"client_id": "c", "token_url": "https://t.example.com",
-                                    "claims": {"a": {"b": "c"}}},
-                         "proxy_connect_header": {"P": ["v"]}}}
-    assert value_paths_to_mask(r) == [
-        ("url",), ("http_config", "basic_auth", "password"),
-        ("http_config", "oauth2", "claims", "a", "b"),
-        ("http_config", "proxy_connect_header", "P", 0)]

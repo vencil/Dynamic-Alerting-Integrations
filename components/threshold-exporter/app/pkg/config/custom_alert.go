@@ -12,7 +12,7 @@ package config
 //
 // The compiled rule pack (S1+S2, CompileCustomAlertPack) joins exactly this
 // shape. recipe_id is the SHAPE slug, the one function both the served row and
-// the compiled rules take it from (#3229), pinned by
+// the compiled rules take it from, pinned by
 // tests/dx/fixtures/recipe_id_vectors.json: a change to the slug algorithm
 // renames every deployed rule and series, so it updates the golden vector in
 // the same PR, deliberately.
@@ -39,7 +39,7 @@ import (
 var errCustomAlertDisabled = errors.New("custom alert disabled")
 
 // customAlertThresholdRefusal is resolveOneCustomAlert's error for a
-// `threshold:` the threshold rows' grammar refuses (#3209): a `:<severity>`
+// `threshold:` the threshold rows' grammar refuses: a `:<severity>`
 // other than warning / critical, or a value half parseThresholdNumber does
 // not read — refused is RefusedNonFinite (NaN, ±Inf) or RefusedUnparsed
 // (`abc`, `70:high`, `1e999`), the classes RefusedValueAt gives a threshold
@@ -67,7 +67,7 @@ func logCustomAlertError(logf func(format string, args ...any), tenant, name str
 }
 
 // flexStr accepts a YAML scalar that may be quoted-string OR bare number and
-// stores its textual form. NB (#1017): for conf.d input the text seen here has
+// stores its textual form. NB: for conf.d input the text seen here has
 // ALREADY been re-canonicalised by parse.go's ScheduledValue passthrough
 // (Decode→Marshal turns a bare `0.990` into `0.99`) — agreement with Python's
 // str(quantile) for bare numbers was that coincidence, not raw-text fidelity,
@@ -149,7 +149,7 @@ func (s *strictInt) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// Every enum, pattern and band below comes from recipe_contract.json (#3229);
+// Every enum, pattern and band below comes from recipe_contract.json;
 // the comments say why each exists, the contract says what it holds.
 var (
 	customAlertRecipes = func() map[string]bool {
@@ -160,7 +160,7 @@ var (
 		return m
 	}()
 	customAlertOpSlug = contract.Op.Slug
-	// recipes that may use op "==" (#810): exact match suits integer status/
+	// recipes that may use op "==": exact match suits integer status/
 	// error codes on a RAW gauge; other recipes emit computed floats.
 	customAlertEqRecipes = stringSet(contract.Op.EqRecipes)
 	// permitted forecast horizons (predict-ahead distance) — enum-bounded, enters
@@ -342,8 +342,8 @@ func rejectTemplateMetachars(value, key string) error {
 // rejectUnlexableRunes rejects a selector VALUE the PromQL lexer refuses
 // inside a string literal: it reports utf8.RuneError, which is both invalid
 // UTF-8 and a correctly encoded U+FFFD (a tenant-api body can still send the
-// latter, as itself or as \ufffd; its invalid bytes are refused before
-// decoding since #4722). escapeSelectorValue cannot write either
+// latter, as itself or as \ufffd; strictjson refuses its invalid bytes
+// before decoding). escapeSelectorValue cannot write either
 // one in a form the lexer reads, and one such literal makes Prometheus refuse
 // the whole rule pack. TestSelectorValues_MatchPrometheusParser holds this and
 // validateSelectorRegex equal to the parser over a vector corpus.
@@ -679,7 +679,7 @@ func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 		return sh, err
 	}
 	sh = customAlertShape{Recipe: spec.Recipe, Metric: spec.Metric, Op: op, Items: items}
-	// `==` is threshold-recipe-only (#810): exact match suits integer status/
+	// `==` is threshold-recipe-only: exact match suits integer status/
 	// error codes on a RAW gauge; other recipes emit computed floats where
 	// equality is fragile. This gate runs BEFORE the absence short-circuit so it
 	// also rejects absence+"==" (op is meaningless for a presence check) — keeping
@@ -842,7 +842,7 @@ func RecipeID(spec CustomAlertSpec) (string, error) {
 
 // parseCustomAlertThreshold splits "value[:severity]" → (value, severity).
 // severity defaults to "warning". The grammar is the threshold rows' one
-// (splitThresholdSeverity, #3071).
+// (splitThresholdSeverity).
 func parseCustomAlertThreshold(threshold string) (value, severity string, err error) {
 	return splitThresholdSeverity(threshold)
 }
@@ -910,7 +910,7 @@ func resolveOneCustomAlert(tenant string, spec CustomAlertSpec) ([]ResolvedThres
 	if isDisabled(strings.ToLower(strings.TrimSpace(valueStr))) {
 		return nil, errCustomAlertDisabled
 	}
-	// The one threshold-number reader the row resolvers use (#3140, #3457):
+	// The one threshold-number reader the row resolvers use:
 	// a non-finite number ("NaN"/"Inf") would emit a nonsensical comparison
 	// series (e.g. `metric > NaN` never fires).
 	value, ok := parseThresholdNumber(valueStr)
@@ -965,8 +965,8 @@ func resolveOneCustomAlert(tenant string, spec CustomAlertSpec) ([]ResolvedThres
 // resolveSloBurnRate validates one slo_burn_rate spec (ADR-031) and fans it out
 // to its TWO user_threshold rows sharing one recipe_id:
 //
-//	critical ← fast burn (1h & 5m):  value = fastM × (1 − objective/100)
-//	warning  ← slow burn (6h & 30m): value = slowM × (1 − objective/100)
+//	critical ← fast burn (1h & 5m):  value = M_fast × (1 − objective/100)
+//	warning  ← slow burn (6h & 30m): value = M_slow × (1 − objective/100)
 //
 // where the multipliers come from sloBurnMultipliers[slo_period] (30d→14.4/6,
 // 28d→13.44/5.6). Severity is decided by the RECIPE (a deliberate departure from
@@ -1058,7 +1058,7 @@ func resolveSloBurnRate(tenant string, spec CustomAlertSpec) ([]ResolvedThreshol
 // objectives for the user_slo_objective gauge (ADR-031; nil when the tenant
 // declares none), plus the count of malformed entries (for the
 // da_custom_alert_parse_errors gauge — fail-loud, never silent-skip). logf is
-// the rejected-alert ERROR sink (#2397; nil = silent); the returned error
+// the rejected-alert ERROR sink (nil = silent); the returned error
 // count does not depend on it.
 func resolveTenantCustomAlertsLogf(tenant string, overrides map[string]ScheduledValue, logf func(format string, args ...any)) ([]ResolvedThreshold, []ResolvedSloObjective, int) {
 	out, objectives, errCount, _ := resolveCustomAlertSpecs(tenant, overrides, logf)
@@ -1066,7 +1066,7 @@ func resolveTenantCustomAlertsLogf(tenant string, overrides map[string]Scheduled
 }
 
 // resolveCustomAlertSpecs is resolveTenantCustomAlertsLogf plus the entries
-// it dropped as duplicates of an earlier one's series (#2031): each counts as
+// it dropped as duplicates of an earlier one's series: each counts as
 // a malformed entry and is logged as one.
 func resolveCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, logf func(format string, args ...any)) (
 	[]ResolvedThreshold, []ResolvedSloObjective, int, []CustomAlertDuplicate,
@@ -1114,7 +1114,7 @@ const (
 )
 
 // CustomAlertEntry is one element of a tenant's built `_custom_alerts` list
-// as the exporter's resolver reads it (#3042): the spec as decoded, what the
+// as the exporter's resolver reads it: the spec as decoded, what the
 // exporter does with it, and — for a served or disabled entry — its
 // recipe_id and the severities of the rows it serves (would serve, when
 // disabled). The custom-alert compiler builds its rules from these.
@@ -1125,13 +1125,13 @@ type CustomAlertEntry struct {
 	Reason     string
 	RecipeID   string
 	Severities []string
-	// Refused (#3209), for a rejected entry only: the entry is rejected
+	// Refused, for a rejected entry only: the entry is rejected
 	// because the exporter refuses its `threshold:` as a threshold value —
 	// RefusedNonFinite or RefusedUnparsed, as RefusedValueAt classes a
 	// threshold key's value. Empty for any other rejection, and for an
 	// entry switched off (`threshold: disable`).
 	Refused string
-	// SwitchedOff (#3235), for a rejected entry only: it is rejected only
+	// SwitchedOff, for a rejected entry only: it is rejected only
 	// once switched back on. The exporter serves it no row either way and
 	// has always taken it as a valid opt-out — it is not counted on
 	// da_custom_alert_parse_errors nor logged, and da-guard reports nothing
@@ -1166,8 +1166,8 @@ type walkedCustomAlert struct {
 	dup       CustomAlertDuplicate
 }
 
-// customAlertSpecsOf is the tenant's `_custom_alerts` as its readers read it
-// (#3638): the list it was written as, decoded from its structure. A scalar
+// customAlertSpecsOf is the tenant's `_custom_alerts` as its readers read it:
+// the list it was written as, decoded from its structure. A scalar
 // is no list, whatever its text holds — `_custom_alerts: "- recipe: …"`
 // used to be read as the list its text spelled; it is now refused
 // (errCustomAlertsScalar). An absent key, or an empty string, declares none.
@@ -1300,7 +1300,7 @@ func disabledProbe(tenant string, spec CustomAlertSpec) ([]ResolvedThreshold, er
 // absent fields left out: every value a string, except selectors /
 // selectors_re (string → string), group_by (strings) and a min_events written
 // as a YAML integer (int). It is what the resolver judged — not the text as
-// written: a YAML `true` selector value is "true", a null is "" (#3042, the
+// written: a YAML `true` selector value is "true", a null is "" (the
 // custom-alert compiler builds its rules from it).
 func (s CustomAlertSpec) Fields() map[string]any {
 	out := map[string]any{}
@@ -1356,9 +1356,9 @@ func rowSeverities(rows []ResolvedThreshold) []string {
 // CustomAlertDuplicate is one `_custom_alerts` entry the exporter drops
 // because an earlier entry of the same list already serves a row of its
 // shape and severity, or its user_slo_objective (customSeriesID): the same
-// series twice fails the whole Gather (HTTP 500 for every tenant, #2031);
+// series twice fails the whole Gather (HTTP 500 for every tenant);
 // the same shape and severity under another name or mode fails the shape's
-// shared rule for every tenant (#3112). The later entry is dropped, counted
+// shared rule for every tenant. The later entry is dropped, counted
 // on da_custom_alert_parse_errors and logged at ERROR.
 type CustomAlertDuplicate struct {
 	Index  int    // the dropped entry's index in the list
@@ -1388,11 +1388,11 @@ func CustomAlertDuplicates(tenant string, overrides map[string]ScheduledValue) [
 // `max by(tenant, version, severity, name, mode) (user_threshold{…})`: two
 // rows of one tenant that differ only in name or mode leave two series on
 // that side, and the evaluation fails ("many-to-many matching not allowed")
-// for EVERY tenant of the shape, not just this one (#3112). (The compiled
+// for EVERY tenant of the shape, not just this one. (The compiled
 // record emits a key only while every replica serves one row for it — #3483,
 // for the replicas' reload window; it is not a licence to serve two rows.) Two rows with
 // one label set — the same name too — are the narrower case client_golang
-// refuses to gather (#2031). The preflight's other rule (one name per
+// refuses to gather. The preflight's other rule (one name per
 // tenant) stays the preflight's: an entry only it refuses is still served
 // (ValidateTenantCustomAlerts keeps it for tenant-api).
 type customSeriesID struct {
@@ -1428,14 +1428,14 @@ func customAlertSeriesCollision(rows []ResolvedThreshold, obj *ResolvedSloObject
 // two, an entry dropped as a duplicate none — counted before the per-tenant
 // metric limit (max_metrics_per_tenant) truncates them. The per-tenant cap
 // (MaxCustomRecipesDefault) is judged on it by da-guard's
-// custom_alert_over_cap (#3042; validate-config reports it, guard_errors).
+// custom_alert_over_cap (validate-config reports it, guard_errors).
 func CustomAlertRowCount(tenant string, overrides map[string]ScheduledValue) int {
 	rows, _, _, _ := resolveCustomAlertSpecs(tenant, overrides, nil)
 	return len(rows)
 }
 
 // MaxCustomRecipesDefault is the per-tenant cap on a tenant's OWN custom-alert
-// rows (S4, #3042), judged by tenant-api's write check and da-guard's
+// rows (S4), judged by tenant-api's write check and da-guard's
 // custom_alert_over_cap (validate-config: guard_errors) — the compiler
 // does not judge it. The number is the recipe contract's custom_alert_cap.
 var MaxCustomRecipesDefault = contract.Cap

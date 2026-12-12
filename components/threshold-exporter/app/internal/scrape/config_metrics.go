@@ -65,25 +65,25 @@ type ConfigMetrics struct {
 	ScanDuration       prometheus.Histogram
 	ReloadTriggers     *prometheus.CounterVec
 	DefaultsNoop       prometheus.Counter
-	ParseFailures      *prometheus.CounterVec   // v2.8.0 A-8d: per-file YAML parse failures
-	DefaultsShadowed   prometheus.Counter       // v2.8.0 Issue #61: shadowed defaults change (split from defaultsNoop)
-	BlastRadius        *prometheus.HistogramVec // v2.8.0 Issue #61: per-tick (reason,scope,effect) tenants-affected distribution
-	ReloadDuration     prometheus.Histogram     // v2.8.0 B-3: end-to-end diffAndReload elapsed (debounce window → atomic swap done)
-	DebounceBatch      prometheus.Histogram     // v2.8.0 B-3: count of triggers coalesced per fired window (debounce effectiveness)
-	LastScanComplete   prometheus.Gauge         // v2.8.0 B-1.P2-a: wall-clock unix seconds at most-recent successful conf.d tree scan completion (e2e harness anchor T1; production stuck-detection)
-	LastReloadComplete prometheus.Gauge         // v2.8.0 B-1.P2-a: wall-clock unix seconds at most-recent successful diffAndReload completion (e2e harness anchor T2; production stuck-detection)
+	ParseFailures      *prometheus.CounterVec   // per-file YAML parse failures
+	DefaultsShadowed   prometheus.Counter       // shadowed defaults change (apart from DefaultsNoop)
+	BlastRadius        *prometheus.HistogramVec // per-tick (reason,scope,effect) tenants-affected distribution
+	ReloadDuration     prometheus.Histogram     // end-to-end diffAndReload elapsed (debounce window → atomic swap done)
+	DebounceBatch      prometheus.Histogram     // count of triggers coalesced per fired window (debounce effectiveness)
+	LastScanComplete   prometheus.Gauge         // wall-clock unix seconds at most-recent successful conf.d tree scan completion (e2e harness anchor T1; production stuck-detection)
+	LastReloadComplete prometheus.Gauge         // wall-clock unix seconds at most-recent successful diffAndReload completion (e2e harness anchor T2; production stuck-detection)
 	ValidUntil         prometheus.Gauge         // #4263: unix seconds of the committed config's next threshold `expires:` (0: none)
 	FreeOSMemory       prometheus.Counter       // #459: count of explicit runtime/debug.FreeOSMemory() calls after reload (opt-in -free-os-mem-after-reload; 0 when lever disabled)
 	// State-coded gauge: tenants that inherit a key existing ONLY in a
 	// subtree `_defaults.yaml`, which /effective reports and the collector
-	// cannot emit (#1976; was the #1521 divergence gauge until #1957 removed
+	// cannot emit (was the #1521 divergence gauge until #1957 removed
 	// its other cause). Gauge, not counter: the value is the CURRENT size of
 	// the set, so declaring the key at the root drives it back to 0. A
 	// counter could only ever say "it happened N times", where N tracks
 	// reload frequency rather than misconfiguration severity. Set on every
 	// commitConfig — see config_subtree_undeliverable.go.
 	SubtreeUndeliverableTenants prometheus.Gauge
-	// #2153 (D): the two size axes that drive the cold-load parse cost —
+	// The two size axes that drive the cold-load parse cost —
 	// the widest `tenants:` block in any one file, and the largest key
 	// count of any one mapping the flat plane decodes. Whole-tree maxima,
 	// NOT per-file series: a conf.d tree can hold thousands of files, and
@@ -91,19 +91,19 @@ type ConfigMetrics struct {
 	// Re-Set on every config commit (see config_shape.go).
 	MaxTenantsPerFile prometheus.Gauge
 	MaxMappingKeys    prometheus.Gauge
-	// #2153 (D): wall-clock seconds of the startup load (LoadInitial). A
-	// gauge, not a sample in reloadDuration: the startup load happens once
+	// Wall-clock seconds of the startup load (LoadInitial). A
+	// gauge, not a sample in ReloadDuration: the startup load happens once
 	// per process and is a different operation (cold scan, every
 	// merged_hash) from the debounced reload that histogram's p99 describes.
 	InitialLoadDuration prometheus.Gauge
-	// #2452: conf.d tree scans that failed on the watch path, by reason. A
+	// Conf.d tree scans that failed on the watch path, by reason. A
 	// failed scan applies nothing and so never reaches
-	// da_config_reload_trigger_total; before this counter a running
+	// da_config_reload_trigger_total; without this counter a running
 	// exporter whose tree stopped scanning (every later edit ignored, the
-	// last good config still served) had no series to alert on. reason is a
+	// last good config still served) has no series to alert on. reason is a
 	// closed set — ScanFailureReasons.
 	ScanFailures *prometheus.CounterVec
-	// #2592: state-coded gauges, re-Set rather than incremented, so a fixed
+	// State-coded gauges, re-Set rather than incremented, so a fixed
 	// tree reads 0 again. UnreadableFiles is the conf.d entries the most
 	// recent walk could not stat, read or list, or refused as a special file
 	// (TreeScan.Unreadable), by
@@ -116,41 +116,41 @@ type ConfigMetrics struct {
 	// reload that read it.
 	UnreadableFiles  *prometheus.GaugeVec
 	DefaultsUnusable *prometheus.GaugeVec
-	// #4415: the root platform files other than `_defaults` (`_profiles.yaml`
+	// The root platform files other than `_defaults` (`_profiles.yaml`
 	// and any root `_*.yaml`, which may carry `profiles:` and `tenants:`
 	// entries) the committed config could not parse — state, re-Set by every
 	// directory-mode commit, beside DefaultsUnusable's parse_failure.
 	PlatformFilesUnusable prometheus.Gauge
-	// #4414: whether the last config load or reload attempt left a
+	// Whether the last config load or reload attempt left a
 	// committed config that answers for the source (1) or failed (0) —
 	// every mode, single-file included.
 	LastReloadSuccessful prometheus.Gauge
-	// #2065: state-coded gauge, re-Set on every config commit: the values
+	// State-coded gauge, re-Set on every config commit: the values
 	// of the committed config /metrics does not serve as written, by the
 	// not_served reason (config.ValueNotServedReasons).
 	ValuesNotServed *prometheus.GaugeVec
-	// #2859: state-coded gauge, re-Set on every config commit: the
+	// State-coded gauge, re-Set on every config commit: the
 	// `tenants:` / `profiles:` entries of the committed config that write
 	// `_metadata` as a string. The exporter still reads them; the write
 	// side (tenant-api, the conf.d schema lint) refuses the form.
 	MetadataStringForm prometheus.Gauge
-	// #2914: state-coded gauge, re-Set on every config commit: the
+	// State-coded gauge, re-Set on every config commit: the
 	// routing-layer keys (`_severity_dedup`, `_routing*`) the threshold
 	// profiles of the committed config write. The exporter does not apply
 	// them.
 	ProfileRoutingKeys prometheus.Gauge
-	// #3206 (ADR-036 step 6): the parse failures that are parse-tree's
+	// The parse failures that are parse-tree's
 	// refusal, by file_basename and parse-tree kind. Every one is also a
 	// da_config_parse_failure_total increment; a counter of its own so that
 	// series keeps its one label (alert rules and patch-config key it by
 	// file_basename alone).
 	ParseRefused *prometheus.CounterVec
-	// #3831 (#3832 decision 8): the built-in defaults table this binary was
+	// The built-in defaults table this binary was
 	// compiled with, as an info series carrying its digest — the one the
 	// platform rule pack's BuiltinDefaultsDigestMismatch compares with the
 	// digest of the registry the pack was generated from. Set once, here.
 	BuiltinDefaultsInfo *prometheus.GaugeVec
-	// #3831: per built-in key, which of config.BuiltinStates() the committed
+	// Per built-in key, which of config.BuiltinStates() the committed
 	// config gives it — one series per (key, state), 1 for the key's state
 	// and 0 for the others. Re-Set on every config commit; no series until
 	// the first commit. No tenant label.
@@ -165,7 +165,7 @@ func NewConfigMetrics() *ConfigMetrics {
 			Help: "Duration of one conf.d tree scan (v2.7.0, ADR-016). Observed once per conf.d tree scan (both planes, every watch tick and load).",
 			// Buckets tuned for 1000-tenant scans on ext4 (p50 ~20ms, p99
 			// ~150ms in the benchmark) plus slack for FUSE/NFS mounts.
-			// #2153: 10/30/60/120 appended — a cold scan of one file whose
+			// 10/30/60/120 appended — a cold scan of one file whose
 			// single mapping holds tens of thousands of keys was measured at
 			// 4.8s (33k keys) and 77s (130k keys), which the old 5s top-end
 			// folded into +Inf. Appending buckets leaves the value of every
@@ -209,7 +209,7 @@ func NewConfigMetrics() *ConfigMetrics {
 			// degraded FUSE / NFS mounts. 30s top-end exists so a
 			// pathological reload does not silently saturate the last
 			// bucket — operators want to see the actual tail.
-			// #2153: 60/120/300/600 appended — one file declaring 2000-4000
+			// 60/120/300/600 appended — one file declaring 2000-4000
 			// tenants was measured reloading in 30s-3m09s, all of which the
 			// old 30s top-end folded into +Inf. Appending buckets leaves the
 			// value of every existing `le` series unchanged.

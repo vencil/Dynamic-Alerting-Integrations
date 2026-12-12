@@ -1,6 +1,6 @@
 package config
 
-// A null inside a schedule that has override windows (#2708).
+// A null inside a schedule that has override windows.
 //
 // Owner's ruling: a schedule with no window and a null `default:` writes
 // nothing — exactly plain null (nullSchedule, null_threshold.go). A null
@@ -24,7 +24,7 @@ import (
 )
 
 // ScheduleNull is one threshold, in one file the exporter reads, written as a
-// schedule with override windows and a null in it (#2708).
+// schedule with override windows and a null in it.
 type ScheduleNull struct {
 	// File is the file, root-relative and slash-separated.
 	File string
@@ -109,7 +109,7 @@ func thresholdScheduleNulls(out []ScheduleNull, file, section, owner string, bod
 // sectionScheduleNulls is thresholdScheduleNulls over every entry of the
 // top-level `section:` mapping (tenants or profiles) of doc, a file's first
 // document. keep, when non-nil, selects the entries by id (the source text,
-// as the exporter keys tenants, #2114). An entry whose body does not decode
+// as the exporter keys tenants). An entry whose body does not decode
 // as a mapping is not judged: the exporter's decode already names it.
 func sectionScheduleNulls(out []ScheduleNull, file, section string, doc *yaml.Node, keep func(id string) bool) []ScheduleNull {
 	if doc == nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {

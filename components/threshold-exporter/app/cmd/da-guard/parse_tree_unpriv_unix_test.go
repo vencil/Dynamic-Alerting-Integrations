@@ -17,7 +17,7 @@ import (
 // walk once recorded it twice: a NotFile on entering it and a walk error
 // on listing it), a directory that cannot be listed, one that may be listed
 // but not searched, a mode-000 file, a link into a mode-000 directory. Each
-// path's role is pinned beside (#3206).
+// path's role is pinned beside.
 func TestParseTree_OneEntryPerPathUnderRealModes(t *testing.T) {
 	if !testutil.RunUnprivileged(t, "TestParseTree_OneEntryPerPathUnderRealModes") {
 		return

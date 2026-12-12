@@ -1,6 +1,6 @@
 package main
 
-// Sweep B-3 of #1521 (PR #1569): the fixture SHAPE matrix.
+// The fixture SHAPE matrix.
 //
 // ⛔ WHY SHAPE AND NOT MORE VALUES. Every round of this ticket had "boundary"
 // tests, and every round a reviewer found a defect anyway. Looking back at the

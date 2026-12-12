@@ -1,6 +1,6 @@
 package config
 
-// #3227: the write gate judges a reserved key's value with the exporter's
+// The write gate judges a reserved key's value with the exporter's
 // reader (CheckReservedValue), and Ratchet lets a value already on disk
 // through when the write leaves it as the reader reads it — compared by that
 // reading, not by the YAML spelling.
@@ -102,7 +102,7 @@ func TestRatchet_Boundaries(t *testing.T) {
 		{"structured: a date-only expires gains quotes",
 			"    _silent_mode:\n      target: purple\n      expires: 2026-07-01\n",
 			"    _silent_mode:\n      target: warning\n      expires: \"2026-07-01\"\n", false},
-		// #3638: a scalar that reads like the mapping is an unknown scalar,
+		// A scalar that reads like the mapping is an unknown scalar,
 		// not the mapping — a different reading, so the write is new.
 		{"string that reads like the mapping is not the mapping",
 			"    _silent_mode: \"target: purple\"\n",

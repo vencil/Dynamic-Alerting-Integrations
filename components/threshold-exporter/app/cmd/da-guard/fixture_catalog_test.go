@@ -1,6 +1,6 @@
 package main
 
-// Go half of tests/shared/confd_fixture_catalog.json (#3206): the trees the
+// Go half of tests/shared/confd_fixture_catalog.json: the trees the
 // behaviour matrix (tests/shared/test_confd_behaviour_matrix.py) runs every
 // conf.d tool on. Go owns the catalogue's expectations: this file requires
 // every (role, problem kind) pair parse-tree can write to have a row, and

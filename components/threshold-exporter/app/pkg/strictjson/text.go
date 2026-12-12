@@ -6,7 +6,7 @@ import (
 )
 
 // CheckText refuses JSON text that encoding/json would read by replacing
-// part of it with U+FFFD (#4722): bytes that are not UTF-8, and a \u escape
+// part of it with U+FFFD: bytes that are not UTF-8, and a \u escape
 // of a surrogate (\uD800-\uDFFF) that is not one half of a valid pair. Either
 // lets two different bodies read as the same value, without an error.
 // Decode runs it first; it is exported for a reader that walks JSON tokens

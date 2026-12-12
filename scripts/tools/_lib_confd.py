@@ -905,7 +905,7 @@ def overlay_platform_tenants(
     exists: "Callable[[], set[str]]",
     merge: "Callable[[dict, dict], None] | None" = None,
     *,
-    platform: "Collection[str]",
+    platform: Collection[str],
 ) -> "tuple[dict[str, dict], list[tuple[str, str]]]":
     """Merge per-tenant blocks read from ROOT files: platform first, tenant wins.
 

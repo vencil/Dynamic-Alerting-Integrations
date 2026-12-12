@@ -1,6 +1,6 @@
 package config
 
-// The counterfactual of a tenant line (#4330): does deleting key from the
+// The counterfactual of a tenant line: does deleting key from the
 // tenant's own file change what the exporter serves for that tenant?
 //
 // ⛔ NO READING OF ITS OWN. The answer is two builds and two resolves by the
@@ -13,7 +13,7 @@ package config
 // ValidUntil: the next `expires:` of the tree, which the merge decides —
 // #4263), each side built again for that instant. A predicate
 // comparing the tenant's value with the inherited one is what this replaces:
-// each such predicate missed a shape (#4288, #4330).
+// each such predicate missed a shape.
 //
 // A tenant's rows depend only on its own built map and the config-wide
 // settings, so one build answers one candidate of every tenant at once:
@@ -186,8 +186,8 @@ func buildWithPartials(scan *TreeScan, in FlatBuildInput, edited map[string]Thre
 // decodedSpelling is the key of m (a tenant's decoded map) that key, as the
 // tenant's file spells it, is decoded to: the key itself, or the one with the
 // same canonical dimensional spelling (canonicalDimensionalKey — label order
-// and spacing are not the decode's) — or, for a #1231 retired spelling, the
-// canonical key the decode holds its line under (#4253).
+// and spacing are not the decode's) — or, for a retired spelling, the
+// canonical key the decode holds its line under.
 func decodedSpelling(m map[string]ScheduledValue, key string) (string, bool) {
 	if _, ok := m[key]; ok {
 		return key, true
@@ -268,7 +268,7 @@ func (s *ScopedTenants) ScanRoot() string {
 
 // NotServedOwnedElsewhere reports whether a tenant key the exporter records
 // as not served for reason is another finding's to report rather than a
-// redundancy's (#4330): its value is refused (ValueNotServedAsWritten —
+// redundancy's: its value is refused (ValueNotServedAsWritten —
 // value_not_served's own selection), or nothing of the key is served at any
 // minute (notServedReasonTable's keyServed false — a key nothing reads,
 // which the shared key verdict reports as unread). A key served in some part
@@ -280,7 +280,7 @@ func NotServedOwnedElsewhere(key, reason string) bool {
 // CanonicalDimensionalKey is key in the canonical dimensional spelling the
 // decode gives it (label order and spacing are not kept), or key itself when
 // it is no dimensional key: two spellings of one tenant key compare equal
-// through it (#4330).
+// through it.
 func CanonicalDimensionalKey(key string) string {
 	canon, _ := canonicalDimensionalKey(key)
 	return canon

@@ -1,6 +1,6 @@
 package config
 
-// #3262: isDisabled is a switch over constants (it runs for every value on
+// isDisabled is a switch over constants (it runs for every value on
 // every scrape), and that switch is the one definition of the disabled
 // vocabulary. Tests that enumerate the words read them from the switch here
 // instead of keeping a second list that could drift from it.

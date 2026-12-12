@@ -1,7 +1,6 @@
 package config
 
-// expiry.go — a threshold's `expires:` is decided where the tree is merged
-// (#4263, #4254).
+// expiry.go — a threshold's `expires:` is decided where the tree is merged.
 //
 // ONE RULE, ONE ORACLE. At an instant t, the tenant's config is the merge of
 // the tree with every value whose `expires:` has passed at t left out: an
@@ -81,10 +80,10 @@ func (c *ThresholdConfig) ValidAt(t time.Time) bool {
 // tenant's own lines reads (da-guard's disable effects, key verdicts, the
 // served keys): every value the instant serves (Tenants), and beside it
 // every value the merge left out because its `expires:` passed — the line
-// is still written (#4263). Where both name one threshold the served one is
+// is still written. Where both name one threshold the served one is
 // described; both spellings stay when both are served. Tenants[tenant]
 // itself when the build decided nothing away. One tenant at a time: O(its
-// keys). Keyed as the tenant wrote its lines (TenantAsWritten, #4253).
+// keys). Keyed as the tenant wrote its lines (TenantAsWritten).
 func (c *ThresholdConfig) DescribedTenant(tenant string) map[string]ScheduledValue {
 	if c == nil {
 		return nil
@@ -102,7 +101,7 @@ func (c *ThresholdConfig) describedTenant(tenant string) map[string]ScheduledVal
 	for k, v := range written {
 		m[k] = v
 	}
-	// Both maps are keyed canonically (#4413): the served line replaces the
+	// Both maps are keyed canonically: the served line replaces the
 	// written one under the same key.
 	for k, v := range served {
 		m[k] = v
@@ -110,10 +109,10 @@ func (c *ThresholdConfig) describedTenant(tenant string) map[string]ScheduledVal
 	return m
 }
 
-// GaveWay reports whether tenant's line for key (any #1231 spelling) passed
+// GaveWay reports whether tenant's line for key (any spelling) passed
 // its `expires:` at the instant the config was built and gave way: the merge
 // left it out, so what the tenant is served is what the tree serves with the
-// line deleted (#4263). A describe-reader reads such a key as that.
+// line deleted. A describe-reader reads such a key as that.
 func (c *ThresholdConfig) GaveWay(tenant, key string) bool {
 	if c == nil || c.expiry == nil || c.expiry.written == nil {
 		return false
@@ -131,9 +130,9 @@ func (c *ThresholdConfig) GaveWay(tenant, key string) bool {
 }
 
 // WrittenTenant is tenant's merged map of the whole tree as written, before
-// `expires:` was decided: every time-boxed value in place, expired or not
-// (#4263). Tenants[tenant] when the build decided nothing away. Keyed as the
-// tenant wrote its lines (TenantAsWritten, #4253).
+// `expires:` was decided: every time-boxed value in place, expired or not.
+// Tenants[tenant] when the build decided nothing away. Keyed as the
+// tenant wrote its lines (TenantAsWritten).
 func (c *ThresholdConfig) WrittenTenant(tenant string) map[string]ScheduledValue {
 	if c == nil {
 		return nil
@@ -272,7 +271,7 @@ func filterBodies(bodies map[string]map[string]ScheduledValue, keep expiryKeep) 
 			if baseRowsSkipKey(k) || keep(sv) {
 				continue
 			}
-			// #4253: a line folded over another spelling's gives way to it
+			// A line folded over another spelling's gives way to it
 			// (lapseOf) — the other line is what the layer writes with this
 			// one deleted.
 			lapse, hasLapse := lapseOf(k, sv)
@@ -359,7 +358,7 @@ func filterLevels(parsed map[string]map[string]any, keep expiryKeep) map[string]
 }
 
 // servable reports whether view serves the tenant something for key (any
-// #1231 spelling): the tenant's merged map holds a value a reader takes — a
+// spelling): the tenant's merged map holds a value a reader takes — a
 // number, a schedule or a `disable` (isThresholdShaped) — or, with none, the
 // root gives the key a value a resolver serves (lapsesToRoot). The silence
 // test of PREVENT #656.
@@ -371,7 +370,7 @@ func servable(view *ThresholdConfig, tenant, key string, canonDefaults map[strin
 		}
 		// A dimensional key's resolver takes the tenant's own value over the
 		// root's and drops it unread: the root serves nothing then. A base or
-		// `_critical` key's falls to the root's number (#4333 review).
+		// `_critical` key's falls to the root's number.
 		if isDimensionalKey(canon) {
 			return false
 		}
@@ -402,8 +401,8 @@ func tenantValueServes(key string, sv ScheduledValue) bool {
 // lapsesToRoot reports whether, with no value of the tenant's for key
 // (canonical), the root `defaults:` serves it one. For a base key that is
 // expiryHonoured (a refused root value of a key with a platform value falls
-// to the built-in one, #3832). A `<base>_critical` or dimensional key has no
-// such layer: only a finite root number is one (#4173, #2031).
+// to the built-in one). A `<base>_critical` or dimensional key has no
+// such layer: only a finite root number is one.
 func lapsesToRoot(key string, defaults map[string]float64) bool {
 	if CriticalRowKey(key) || isDimensionalKey(key) {
 		v, valued := defaults[key]
@@ -420,14 +419,14 @@ func lapsesToRoot(key string, defaults map[string]float64) bool {
 //
 // The events are the expired values that gave way — the one each tenant got
 // in the whole tree — and the time-boxed values now serves that can give way.
-// An event names the line as the tenant wrote it (#4253: the decode holds a
-// #1231 retired spelling under the canonical key).
+// An event names the line as the tenant wrote it (the decode holds a
+// retired spelling under the canonical key).
 // ⚠️ Of several expired values stacked over one key, only the one the tenant
 // got names its expiry: the ones under it never served.
 func decideExpiry(at time.Time, full, now, untimed *ThresholdConfig, last, next time.Time) {
 	st := &expiryState{at: at, validFrom: last, validUntil: next, honoured: map[string]map[string]bool{},
 		written: full.Tenants}
-	nowDefaults, untimedDefaults := now.Defaults, untimed.Defaults // canonical (#4253)
+	nowDefaults, untimedDefaults := now.Defaults, untimed.Defaults // canonical
 	owned := map[string]bool{}                                     // tenants whose map of now putBack already copied
 	for tenant, overrides := range full.Tenants {
 		eachTimed(overrides, func(key, canon string, sv ScheduledValue, t time.Time) {
@@ -501,7 +500,7 @@ func putBack(now *ThresholdConfig, owned map[string]bool, tenant, key string, sv
 		now.Tenants[tenant] = m
 		owned[tenant] = true
 	}
-	m[key] = sv // keyed canonically, as the merge holds it (#4413)
+	m[key] = sv // keyed canonically, as the merge holds it
 }
 
 // expiryCanLapse reports whether the `expires:` of tenant's value of key
@@ -518,14 +517,14 @@ func (c *ThresholdConfig) expiryCanLapse(tenant, key string, canonDefaults map[s
 }
 
 // mustAt is the one check every entry point that decides `expires:` runs on
-// the instant it was handed (#4458): a zero at is the caller's bug — it did
+// the instant it was handed: a zero at is the caller's bug — it did
 // not take the instant — and panics, naming the fix. pkg/config never reads
 // the wall clock (forbidigo in .golangci.yml holds that); the instant is
 // taken once at the caller's entry point (package main's clock, a da-guard
-// subcommand's start, a tenant-api request) and handed down. Before #4458 a
-// zero at meant time.Now(), so a test that compared at a fixed instant but
-// loaded with a zero one went red once the real clock passed a fixture's
-// `expires:`.
+// subcommand's start, a tenant-api request) and handed down. A zero at
+// must not fall back to time.Now(): a test that compares at a fixed instant
+// but loads with a zero one would go red once the real clock passed a
+// fixture's `expires:`.
 func mustAt(at time.Time) time.Time {
 	if at.IsZero() {
 		panic("config: zero instant: the caller must pass the instant the load answers for " +
@@ -546,7 +545,7 @@ func HoldsTimedValue(configs map[string]ThresholdConfig) bool {
 
 // MergeFlatAt is package main's flat merge (MergePartialConfigs, the
 // built-in layer unless withheld, the profiles) answering for at, with the
-// tree's `expires:` decided as BuildFlatConfig decides them (#4263). It
+// tree's `expires:` decided as BuildFlatConfig decides them. It
 // returns the merged config and the built-in keys seeded. The profiles' WARNs
 // are not logged here: the caller's ApplyProfiles, a no-op fill over the
 // result, logs them once.
@@ -576,7 +575,7 @@ func MergeFlatAt(configs map[string]ThresholdConfig, exists map[string]struct{},
 // SingleFileAt is package main's single-file load after the decode (the
 // built-in layer under the file's `defaults:`, then the profiles) answering
 // for at, with the file's `expires:` decided as BuildFlatConfig decides a
-// tree's (#4263). It returns the config and the built-in keys seeded; the
+// tree's. It returns the config and the built-in keys seeded; the
 // profiles' WARNs go to logf once.
 func SingleFileAt(cfg ThresholdConfig, at time.Time, logf func(format string, args ...any)) (ThresholdConfig, []string) {
 	at = mustAt(at)
@@ -644,7 +643,7 @@ func eachUnparsedExpiry(overrides map[string]ScheduledValue, f func(key, text st
 // resolves at now: the build's instant when the build decided them — past
 // its ValidUntil c keeps answering for that instant until the rebuild
 // replaces it, instead of lapsing a value to the root the merge never chose
-// (#4263) — else now.
+// — else now.
 func (c *ThresholdConfig) expiryReadAt(now time.Time) time.Time {
 	if c == nil || c.expiry == nil || c.expiry.at.IsZero() {
 		return now

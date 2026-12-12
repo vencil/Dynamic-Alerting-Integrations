@@ -1,9 +1,9 @@
 package main
 
-// #2115: `da-guard served-values` exits 2 when its private Gather of the
+// `da-guard served-values` exits 2 when its private Gather of the
 // collector's series fails, on the premise that the real /metrics then fails
 // the whole scrape. This pins that premise against the real handler, and
-// (#2031) which shapes no longer reach it.
+// which shapes no longer reach it.
 
 import (
 	"io"
@@ -78,10 +78,10 @@ func TestMetrics_Control_NoDuplicate_Serves(t *testing.T) {
 	}
 }
 
-// #2031: two expired overrides whose da_config_event reasons render alike
+// Two expired overrides whose da_config_event reasons render alike
 // (`container_cpu` with reason `a: b`, `container_cpu: a` with reason `b`)
-// used to be one series and failed the scrape; the metric_key label tells
-// them apart.
+// must be two series, not one that fails the scrape; the metric_key label
+// tells them apart.
 func TestMetrics_ConfigEventSameReasonText_TwoSeries(t *testing.T) {
 	t.Parallel()
 	code, body := scrapeTreeWith(t,
@@ -101,7 +101,7 @@ func TestMetrics_ConfigEventSameReasonText_TwoSeries(t *testing.T) {
 	}
 }
 
-// #2031: two spellings of one dimensional key — labels in another order,
+// Two spellings of one dimensional key — labels in another order,
 // or quoted differently — are one threshold, in one file or across layers:
 // one series, the winning layer's value, 200.
 func TestMetrics_DimensionalKeySpellings_OneSeries(t *testing.T) {
@@ -160,7 +160,7 @@ func TestPlatformSeries_KeepsOnlyTheTenantSeries(t *testing.T) {
 	}
 }
 
-// #2031: a `_custom_alerts` entry repeating an earlier entry's series — a
+// A `_custom_alerts` entry repeating an earlier entry's series — a
 // custom alert with the same name and shape, or a slo_burn_rate alert of the
 // same shape (one user_slo_objective) — is dropped: 200, the first entry's
 // series, and the drop counted on da_custom_alert_parse_errors.
@@ -170,7 +170,7 @@ func TestMetrics_CustomAlertDuplicateSeries_DropsTheLaterEntry(t *testing.T) {
 	for name, tc := range map[string]struct {
 		list, want, dropped string
 	}{
-		// #3112: another name or mode is still the shape and severity the
+		// Another name or mode is still the shape and severity the
 		// pack's one shared rule joins on — two of them fail that rule for
 		// every tenant of the shape.
 		"same shape and severity, another name": {
@@ -216,7 +216,7 @@ func TestMetrics_CustomAlertDuplicateSeries_DropsTheLaterEntry(t *testing.T) {
 }
 
 // The shape and severity a tenant serves once: another severity of one
-// shape, or another shape, is a series of its own and is served (#3112).
+// shape, or another shape, is a series of its own and is served.
 func TestMetrics_CustomAlertOtherSeverityOrShape_BothServed(t *testing.T) {
 	t.Parallel()
 	const thr = "recipe: threshold, op: \">\", window: 5m"

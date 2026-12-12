@@ -7,7 +7,7 @@ package main
 // (pkg/confedit), judges the tree as it would be with every file of the call
 // written, and writes the files itself, or writes nothing.
 //
-// Each file of a call is one of six kinds (writeKind*): edit an existing
+// Each file of a call is one of six kinds (writeKindEdit…): edit an existing
 // file with ops; create a new one from a value (comments in it are layout:
 // confedit.Entry, confedit.Item, head_comment, foot_comment); replace a file
 // whole with a value (a create that may overwrite: nothing of the old file is
@@ -16,7 +16,7 @@ package main
 // byte, to a new path (or, with replace, over an existing one); delete an
 // existing file.
 //
-// ⛔ ONE CALL IS A BATCH (#3206 step 10c): the input names every file
+// ⛔ ONE CALL IS A BATCH: the input names every file
 // (`{"files": [...]}`, one file is a batch of one), and the whole batch is
 // judged once — every proposed text read at its path in ONE walk of the tree
 // (config.ScanDirTreeFilesWith: the disk with the batch's texts in place,
@@ -62,7 +62,7 @@ package main
 // create); a delete's path as a move's source, the tree without it as a
 // move's (prepareDelete; no file there: unchanged).
 //
-// Each refusal is exit 1 and names its file and reason (writeReason*); with
+// Each refusal is exit 1 and names its file and reason (writeReasonNotRead…); with
 // --json the one stdout document lists every file.
 
 import (
@@ -84,11 +84,12 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/confedit"
 	"github.com/vencil/threshold-exporter/pkg/config"
 	"github.com/vencil/threshold-exporter/pkg/parsetree"
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 const (
 	writeCmd = "write"
-	// writeSchema names the --json document. v3 (#3206): one command for
+	// writeSchema names the --json document. v3: one command for
 	// edit, create and move; each file result names its kind.
 	writeSchema = "da-guard.write/v3"
 )
@@ -186,7 +187,7 @@ const (
 	// (also a move's).
 	writeReasonBadSource     = "bad_source"
 	writeReasonSourceMissing = "source_missing"
-	// writeReasonTreeChanged (#3965): the input's expect_config_hash is not
+	// writeReasonTreeChanged: the input's expect_config_hash is not
 	// the identity of the tree this call walks — the caller judged another
 	// tree; nothing is written.
 	writeReasonTreeChanged = "tree_changed"
@@ -208,7 +209,7 @@ type writeResult struct {
 	// have now, outside the batch's own entries (write_worsen.go; reason
 	// worsens_tree); [] when nothing.
 	Worsened []writeWorsened `json:"worsened"`
-	// ConfigHash (#3965): the identity of the tree on disk when the call
+	// ConfigHash: the identity of the tree on disk when the call
 	// ended (configHashField): the tree it walked when nothing was written
 	// (dry_run, unchanged, a refusal), the tree it left when it wrote; null
 	// when the call stopped before its walk or part-way through a write.
@@ -220,7 +221,7 @@ type writeFileResult struct {
 	// Path is the file's path as given, cleaned ('/'); for a move, the
 	// target.
 	Path string `json:"path"`
-	// Kind is the entry's kind (writeKind*); From a move's source (cleaned),
+	// Kind is the entry's kind (writeKindEdit…); From a move's source (cleaned),
 	// else null (a copy's source is outside the tree, named in its messages:
 	// From lists only paths of the tree the call may change).
 	Kind   string  `json:"kind"`
@@ -277,7 +278,7 @@ const (
 )
 
 // fileInput is one element of the input's "files": edit gives "ops", emit
-// "content" (checkMemberNames refuses the other one).
+// "create" (takeInput refuses an entry that combines them).
 type fileInput struct {
 	Path        *string         `json:"path"`
 	Ops         []editOp        `json:"ops"`
@@ -293,7 +294,7 @@ type fileInput struct {
 
 type writeInput struct {
 	Files []fileInput `json:"files"`
-	// ExpectConfigHash (#3965): the identity of the tree the caller judged
+	// ExpectConfigHash: the identity of the tree the caller judged
 	// (parse-tree's config_hash). The call writes only to that tree: one
 	// whose walk is another is refused (writeReasonTreeChanged) before any
 	// judgement or write — the precondition, not a check after the fact.
@@ -529,7 +530,7 @@ type writer struct {
 	read func(abs string) ([]byte, os.FileInfo, bool, error)
 	// expect: the input's expect_config_hash (nil: none given). written:
 	// the identity of the tree with the batch written, set once judged —
-	// what the call leaves when every file is put in place (#3965).
+	// what the call leaves when every file is put in place.
 	expect  *string
 	written string
 }
@@ -742,14 +743,13 @@ func (w *writer) takeInput(raw []byte) ([]*writeFile, int, bool) {
 	bad := func(format string, a ...any) ([]*writeFile, int, bool) {
 		return nil, w.callerError(writeReasonBadInput, "--input: "+format, a...), false
 	}
-	if err := checkInputText(raw); err != nil {
-		return bad("%v", err)
-	}
-	if err := checkMemberNames(raw); err != nil {
-		return bad("%v", err)
-	}
+	// strictjson: no U+FFFD in place of a bad byte, no last-of-two,
+	// no "FILES" for "files". Like encoding/json it reads null as the zero
+	// value, so a null element of "tenants" or of an op's "path" is "" here,
+	// a leniency kept on purpose (Python sends neither). Which members an entry
+	// may combine is checked below.
 	var in writeInput
-	if err := decodeStrict(raw, &in); err != nil {
+	if err := strictjson.Decode(raw, &in); err != nil {
 		return bad("%v", err)
 	}
 	w.expect = in.ExpectConfigHash
@@ -880,23 +880,6 @@ func canonicalRelPath(p string) (string, error) {
 		return "", fmt.Errorf("is not in its clean form (it names %q): send that path", clean)
 	}
 	return clean, nil
-}
-
-// decodeStrict reads exactly one JSON object with no unknown member.
-func decodeStrict(raw []byte, v any) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		return err
-	}
-	if dec.More() {
-		return errors.New("more than one JSON document")
-	}
-	var extra json.RawMessage
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return errors.New("trailing data after the JSON document")
-	}
-	return nil
 }
 
 func checkOps(ops []editOp) error {

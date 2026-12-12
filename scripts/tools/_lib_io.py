@@ -111,13 +111,8 @@ def load_yaml_file(path: Optional[str], default: Any = None) -> Any:
 # is re-exported here for the callers that import it from `_lib_io`.
 from _lib_yaml_strict import (  # noqa: E402,F401  (re-export)
     DuplicateKeyError,
-    RejectDuplicateKeys,
     StrictSafeLoader,
-    _key_identity,
-    _strict_loader_class,
-    duplicate_in_mapping,
     find_duplicate_key,
-    raise_on_duplicate_key,
     reject_equal_constructed_keys,
     strict_safe_load,
     strict_safe_load_all,
@@ -631,25 +626,18 @@ def exit_on_yaml_file_error(fn: _F) -> _F:
 # resolves open_operator_output in this module).
 from _lib_output import (  # noqa: E402,F401  (re-export)
     OutputWriteError,
-    _die_on_write_error,
     STDOUT_PATH,
-    OUTPUT_ENTRY_POINTS,
     claim_stdout,
-    _is_our_stdout,
     targets_stdout,
     _StdoutSink,
-    _O_OPERATOR,
-    _kernel_open_operator_output,
     open_operator_output,
     write_operator_output,
     write_operator_output_or_die,
     is_special_file,
     same_file,
     check_repo_artifact,
-    _repo_artifact_mode,
     write_repo_artifact,
     check_writable_artifact,
-    OutputBatchStopped,
     write_repo_artifacts,
     ensure_dir,
     ensure_dir_or_die,
@@ -687,40 +675,6 @@ def write_onboard_hints(
 
 # ── Common argparse helpers ─────────────────────────────────────────
 # Extracted in v2.4.0 Phase B to eliminate argparse boilerplate across 20+ tools.
-
-
-def add_config_dir_arg(
-    parser: argparse.ArgumentParser,
-    *,
-    required: bool = True,
-    default: str | None = None,
-    help_text: str = "Path to tenant config directory (conf.d/)",
-) -> None:
-    """Add ``--config-dir`` argument with standard defaults."""
-    parser.add_argument(
-        "--config-dir",
-        required=required and default is None,
-        default=default,
-        help=help_text,
-    )
-
-
-def add_json_arg(
-    parser: argparse.ArgumentParser,
-    *,
-    help_text: str = "Output as JSON (for CI integration)",
-) -> None:
-    """Add ``--json`` boolean flag for machine-readable output."""
-    parser.add_argument("--json", action="store_true", dest="json_output", help=help_text)
-
-
-def add_ci_arg(
-    parser: argparse.ArgumentParser,
-    *,
-    help_text: str = "CI mode: exit 1 on any issue",
-) -> None:
-    """Add ``--ci`` boolean flag for CI exit-code behaviour."""
-    parser.add_argument("--ci", action="store_true", help=help_text)
 
 
 #: Where ``--prometheus`` points when neither it nor ``$PROMETHEUS_URL`` is given.

@@ -1,6 +1,6 @@
 package keyverdict
 
-// #3835: the served reading handed to Judge is the whole day's (da-guard's
+// The served reading handed to Judge is the whole day's (da-guard's
 // servedDay folds every part of the day into one ServedKey). These pin how
 // Judge reads the folded key: a `disable` that switches something off in
 // some part of the day reads the key whatever its reason elsewhere, and

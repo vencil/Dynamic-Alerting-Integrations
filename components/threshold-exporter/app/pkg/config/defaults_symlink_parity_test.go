@@ -1,7 +1,7 @@
 package config
 
 // defaults_symlink_parity_test.go — Go's half of
-// tests/shared/defaults_symlink_parity_matrix.json (#1674 round 2): defaults
+// tests/shared/defaults_symlink_parity_matrix.json: defaults
 // carriers that are symlinks; since #2054 also which entries the walker does
 // NOT read at all (hidden files, hidden directories, a ConfigMap mount's
 // `..data` payload), via `"absent": true` rows; since #2049 also tenants
@@ -32,7 +32,7 @@ type symlinkParityMatrix struct {
 	Comment []string `json:"_comment"`
 	Trees   []struct {
 		Name string `json:"name"`
-		// ConfD (optional, #1967): the tree-root-relative directory handed
+		// ConfD (optional): the tree-root-relative directory handed
 		// to ResolveEffective, so a tree can hold link targets outside
 		// conf.d. Empty = the tree root.
 		ConfD    string                  `json:"conf_d"`
@@ -45,9 +45,9 @@ type symlinkParityMatrix struct {
 // parityExpect is one tenant's row. Exactly ONE shape per row, told apart by
 // which keys are PRESENT (hence the pointers): "resolved" (all of chain_len,
 // effective_config, merged_hash) or "absent" (`"absent": true` alone — the
-// walker must not see this tenant at all, #2054). ⛔ Mixing shapes is a
+// walker must not see this tenant at all). ⛔ Mixing shapes is a
 // broken table, not a looser one: `absent` beside a merged_hash would let
-// either half go unchecked while the row stays green. "error" (#2049) is
+// either half go unchecked while the row stays green. "error" is
 // `"error": "duplicate"` alone: ResolveEffective must return
 // *DuplicateTenantError for this tenant — the exporter serves no effective
 // config for a tenant two carriers declare.

@@ -12,7 +12,7 @@ import (
 
 // thresholdLeafSpellings are threshold values as a YAML file writes them,
 // unquoted unless the quote is the point: every shape on which YAML's typing
-// and the exporter's reading of the text part (#3250, #3361), and the
+// and the exporter's reading of the text part, and the
 // shapes on which they agree.
 var thresholdLeafSpellings = []string{
 	"70", "70.0", "1.5", "1e6", "7e1", "1_000", "+5", "-0", "-3",
@@ -39,7 +39,7 @@ var thresholdLeafLayers = map[string]func(v string) map[string]string{
 			"team/t1.yaml":        "tenants:\n  t1:\n    _metadata:\n      owner: x\n",
 		}
 	},
-	// #3250 review: `defaults:` that comes only through a top-level `<<`
+	// `defaults:` that comes only through a top-level `<<`
 	// merge is read the same way.
 	"root-merged": func(v string) map[string]string {
 		return map[string]string{
@@ -98,8 +98,8 @@ var thresholdLeafLayers = map[string]func(v string) map[string]string{
 }
 
 // The written view (/effective, ResolveEffective) and /metrics (LoadDirAt and
-// the resolver) read a threshold's value one way at every layer (#3250,
-// #3361): where /effective shows a number, or text thresholdTextNumber
+// the resolver) read a threshold's value one way at every layer:
+// where /effective shows a number, or text thresholdTextNumber
 // reads, /metrics serves that number and /effective names no reason it does
 // not; where it shows text the exporter refuses, /effective names why
 // /metrics does not serve it as shown. Before #3250 the root layer and the subtree layer were typed
@@ -208,7 +208,7 @@ func servedWarningRow(cfg *ThresholdConfig, tenant, component, metric string, no
 	return 0, false
 }
 
-// #3370: /effective (ResolveEffective) shows each custom alert's `threshold:`
+// /effective (ResolveEffective) shows each custom alert's `threshold:`
 // as the exporter reads it — the text where YAML misstates it — and
 // merged_hash moves with that reading: `017` (17) and `0o17` (refused) were
 // both YAML's 15, one hash for two meanings.

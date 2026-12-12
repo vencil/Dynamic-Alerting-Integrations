@@ -3,7 +3,7 @@ package main
 import "time"
 
 // fixedNow is the instant this package's tests resolve at when the instant
-// itself is not what they test (#3368): pkg/config reads no wall clock, so a
+// itself is not what they test: pkg/config reads no wall clock, so a
 // resolve is handed one, and a scrape resolves at the manager's clock
 // (ConfigManager.Now) — a test whose assertion needs a `window:` open sets
 // that clock (SetClock) instead of reading time.Now(). A window is half-open

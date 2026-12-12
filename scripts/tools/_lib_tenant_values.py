@@ -535,9 +535,6 @@ class KeyCheck(NamedTuple):
     reason: str
 
 
-#: A tenant's key checks, sorted by key, then kind (as Go writes them).
-KeyChecks = tuple  # tuple[KeyCheck, ...]
-
 _KEY_CHECK_FIELDS = frozenset(KeyCheck._fields)
 
 

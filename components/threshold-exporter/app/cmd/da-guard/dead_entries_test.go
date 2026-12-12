@@ -1,6 +1,6 @@
 package main
 
-// #3502: the entries of a schedule /metrics serves at no minute of the day,
+// The entries of a schedule /metrics serves at no minute of the day,
 // through the three documents that carry them — served-values' keys[],
 // effective's dead_entries, key-verdict's rows and findings — on one tree:
 // a tenant file whose second window is inside its first, and a profile whose
@@ -93,7 +93,7 @@ func TestDeadEntries_ThroughEveryDocument(t *testing.T) {
 // an undeclared key and an undeliverable subtree value say why through their
 // own reason, effective's not_served and served-values' keys[].reason alike,
 // and the key verdict's unread error is the one finding. served-values'
-// dead_entries is the schedule as written (#3835: the same at every --at),
+// dead_entries is the schedule as written (the same at every --at),
 // so the undeclared key's — a value the tenant wrote — is named there; the
 // undeliverable one's, a value the build never delivers, is not.
 func TestDeadEntries_NoneOnAKeyServedNothing(t *testing.T) {

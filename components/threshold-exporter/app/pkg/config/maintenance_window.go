@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// A recurring maintenance window (#3639): the weekdays it opens on and a UTC
+// A recurring maintenance window: the weekdays it opens on and a UTC
 // "HH:MM-HH:MM" window — the same window dialect, parsed by the same
 // parseTimeWindow / windowContains, as a threshold's time-windowed override,
 // so the platform has one time syntax and one implementation of it.
@@ -63,7 +63,7 @@ func (w maintenanceWindow) contains(now time.Time) bool {
 
 // recurringWindowsOf reads the `recurring` field (its generic decode): the
 // windows, or why the field is not read — a sentence of constants and the
-// entry's index, never a field name or a value the author wrote (#3703).
+// entry's index, never a field name or a value the author wrote.
 func recurringWindowsOf(generic any) ([]maintenanceWindow, string) {
 	if generic == nil {
 		return nil, ""

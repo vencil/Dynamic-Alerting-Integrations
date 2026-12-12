@@ -245,7 +245,7 @@ func TestParseTree_ListEntriesAreTreeEntries(t *testing.T) {
 // cases a uid-0 test cannot build with real modes (a stat refused by an
 // unsearchable directory, an open refused, EIO), and a reason nobody named
 // here, all config files whose read fails; only what proves no file is
-// not_a_file; a walk error and the root unlistable_dir (#3206). The walker's
+// not_a_file; a walk error and the root unlistable_dir. The walker's
 // Missing is pinned in pkg/config (TestScanRecordsWhetherAStatFoundNothing).
 func TestParseTree_RoleOfEachWalkRecord(t *testing.T) {
 	t.Parallel()
@@ -333,7 +333,7 @@ func TestParseTreeList_Names(t *testing.T) {
 	want := []wireEntry{
 		{Path: "db-a.yaml", Class: classTenant, TenantNamed: str("db-a"), ConfigExtension: true},
 		{Path: "MiXeD.YmL", Class: classTenant, TenantNamed: str("MiXeD"), ConfigExtension: true},
-		// Hidden, and still a config file's extension (#3206).
+		// Hidden, and still a config file's extension.
 		{Path: ".h.yaml", Class: classHidden, ConfigExtension: true},
 		{Path: "_defaults.YML", Class: classDefaults, DefaultsDocument: true, ConfigExtension: true},
 		{Path: "_x.yml", Class: classPlatform, ConfigExtension: true},
@@ -367,8 +367,14 @@ func TestParseTreeList_CallerErrors(t *testing.T) {
 		// A byte that is not UTF-8: refused before decoding, never read as
 		// U+FFFD (json.Unmarshal would) and so never passed as valid.
 		{"[\"bad\xff.yaml\"]", []string{"--names", "-"}},
+		// #4723: decodeStringList. A null list read as no names (rc 0), an
+		// unpaired surrogate as U+FFFD.
+		{`null`, []string{"--names", "-"}},
+		{`["a.yaml", null]`, []string{"--names", "-"}},
+		{`["a\ud800.yaml"]`, []string{"--names", "-"}},
+		{`["a.yaml"] x`, []string{"--names", "-"}},
 		// One entry per name: a name given twice is refused, never written
-		// as two entries a reader refuses whole (#3206).
+		// as two entries a reader refuses whole.
 		{`["a.yaml","b.yaml","a.yaml"]`, []string{"--names", "-"}},
 		{"", []string{"--config-dir", filepath.Join(root, "missing")}},
 	} {
@@ -480,7 +486,7 @@ func TestWalkedDirEntry_IsTreeModesEntry(t *testing.T) {
 }
 
 // TestParseTree_EveryEnteredDirectoryHasAnEntry: the index is complete
-// (#3206) — every directory the walk enters is an entry of role "dir", in
+// — every directory the walk enters is an entry of role "dir", in
 // list and tree mode alike: a plain one with no problem, a config-named one
 // (`x.yaml/`, descended, its files read) with a not_regular_file problem. A
 // symlink to a directory is never entered: not_a_file. A hidden directory is

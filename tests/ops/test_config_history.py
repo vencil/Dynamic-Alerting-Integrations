@@ -1828,3 +1828,15 @@ def test_a_copy_an_older_snapshot_wrote_with_crlf_is_the_indexs(tmp_path):
     r = _cli('--config-dir', str(conf), 'diff', '1', '2')
     assert r.returncode == 0, r.stderr
     assert '- a: 1' in r.stdout and '+ a: 2' in r.stdout, r.stdout
+
+
+
+# ── 重構 W2：size 是檔案的位元組數，不是字元數 ───────────────────────
+@pytest.mark.usefixtures("da_guard_env")
+def test_size_is_the_files_bytes_not_its_characters(tmp_path):
+    confd = tmp_path / 'conf.d'
+    confd.mkdir()
+    body = 'tenants:\n  t1:\n    note: "é漢"\n'
+    (confd / 't1.yaml').write_text(body, encoding='utf-8')
+    [f] = ch._scan_config_dir(str(confd))
+    assert f['size'] == len(body.encode('utf-8')) != len(body), f

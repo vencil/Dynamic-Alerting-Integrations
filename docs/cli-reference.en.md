@@ -1137,7 +1137,7 @@ Analyze Alertmanager alerts using time-window clustering, compute correlation sc
 **Usage**
 
 ```bash
-da-tools alert-correlate --prometheus <URL> [--window <DURATION>] [--lookback <DURATION>] [--min-score <FLOAT>] [--json] [--markdown] [--ci]
+da-tools alert-correlate --prometheus <URL> [--alertmanager <URL>] [--window <DURATION>] [--lookback <DURATION>] [--min-score <FLOAT>] [--json] [--markdown] [--ci]
 da-tools alert-correlate --input <FILE> [--window <DURATION>] [--min-score <FLOAT>] [--json]
 ```
 
@@ -1146,9 +1146,10 @@ da-tools alert-correlate --input <FILE> [--window <DURATION>] [--min-score <FLOA
 | Argument | Description | Default |
 |----------|-------------|---------|
 | `--prometheus <URL>` | Prometheus endpoint (online mode) | `$PROMETHEUS_URL` |
-| `-i, --input <FILE>` | Alertmanager JSON file (offline mode) | — |
+| `--alertmanager <URL>` | Alertmanager endpoint. When given it is read, and not reading it is exit 2; when omitted, port `9093` on the same host is guessed only if `--prometheus` uses port `9090` exactly (only the port changes); with no guess Prometheus's `/api/v1/alerts` is read directly, with one `NOTICE` line on stderr | — |
+| `-i, --input <FILE>` | Alert JSON file (offline mode): an array of alerts, `{"data": [...]}`, or a Prometheus `/api/v1/alerts` answer saved as is (`{"data": {"alerts": [...]}}`) | — |
 | `--window <DURATION>` | Time window size (Prometheus duration, e.g. `5m`). ⚠️ A bare number does **not** parse (`10` → `None`); the unit is required | `5m` |
-| `--lookback <DURATION>` | Lookback duration | `24h` |
+| `--lookback <DURATION>` | Only analyze alerts that started within this period (online mode only; not applied to `--input`). Unparsable or ≤ 0 ⇒ exit 2 | `24h` |
 | `--min-score <FLOAT>` | Minimum correlation score threshold | `0.3` |
 | `--json` | JSON output | — |
 | `--markdown` | Markdown report output | — |
@@ -1173,7 +1174,7 @@ da-tools alert-correlate --prometheus http://prometheus:9090 --ci
 |------|-------------|
 | `0` | Success (CI mode: no critical alert clusters) |
 | `1` | CI mode: a cluster containing a critical alert found (a cluster needs at least 2 alerts; a single critical alert gives 0) |
-| `2` | Caller error: `--window` unparsable or ≤ 0, or arguments argparse rejects. Prometheus's alerts not read (unreachable, errored or answered in the wrong shape) is 2 as well — it used to print a WARN and go on with zero alerts at rc 0 ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)). The Alertmanager URL is derived from `--prometheus` (`:9090` → `:9093`); when it does not answer, one `NOTICE` line goes to stderr and Prometheus is read instead. An `--input` that does not exist, is not a regular file, cannot be opened, or whose content cannot be read (not UTF-8, not valid JSON, a top level that is neither a list of alerts nor an Alertmanager answer object) is one stderr line naming the flag and the path (e.g. `ERROR: --input /x/a.json: the top level is not a list or a mapping (got a number)`), stdout empty under `--json`. ⚠️ **Behaviour change** ([#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)): a scalar top level used to print `WARN: No alerts found` at rc 0 |
+| `2` | Caller error: `--window` / `--lookback` unparsable or ≤ 0, or arguments argparse rejects. Prometheus's alerts not read (unreachable, errored or answered in the wrong shape) is 2 as well — it used to print a WARN and go on with zero alerts at rc 0 ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)). An `--alertmanager` that does not answer is 2 as well. Without it, the Alertmanager URL is guessed as port `9093` on the same host only when `--prometheus` uses port `9090`; when the guess does not answer, one `NOTICE` line goes to stderr and Prometheus is read instead (it used to replace `:9090` with `:9093` anywhere in the URL string, so a URL without `:9090` took Prometheus itself for Alertmanager). An `--input` that does not exist, is not a regular file, cannot be opened, or whose content cannot be read (not UTF-8, not valid JSON, a top level that is neither a list of alerts nor an Alertmanager answer object; a `data` that is neither an array of alerts nor an object with an `alerts` array, or an entry that is not an object — it used to crash with `AttributeError`) is one stderr line naming the flag and the path (e.g. `ERROR: --input /x/a.json: the top level is not a list or a mapping (got a number)`), stdout empty under `--json`. ⚠️ **Behaviour change** ([#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)): a scalar top level used to print `WARN: No alerts found` at rc 0 |
 
 ---
 
@@ -1277,7 +1278,7 @@ da-tools cardinality-forecast --prometheus http://prometheus:9090 --ci
 |------|-------------|
 | `0` | Success (CI mode: no critical risk) |
 | `1` | CI mode: critical risk found |
-| `2` | Caller error: bad arguments, or no cardinality data obtained. The stderr tells the two cases apart (with `--json` stdout is empty for both, ⚠️ Breaking, [#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617): a `reason` used to): a failed Prometheus query (unreachable, non-2xx HTTP, `status` other than success, or an unparsable response — HTTP 200 but not JSON or not an object, e.g. a proxy returning HTML; or `success` in a shape that is not a matrix, e.g. no `data` or a row without `values` or `histograms`, [#3074](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3074) — no `data` used to be reported as `no_cardinality_data` (rc 2) and a row without `values` or `histograms` skipped (rc 0)) ⇒ one stderr line `Error: Prometheus query failed: <raw>` (#3065); a successful query with no `tenant_threshold_*` series ⇒ one stderr line saying no cardinality data was retrieved. `da-tools cardinality-forecast --prometheus <URL> --json \| jq -r '.reason // "ok"'` |
+| `2` | Caller error: bad arguments, or no cardinality data obtained. The stderr tells the two cases apart (with `--json` stdout is empty for both, ⚠️ Breaking, [#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617): a `reason` used to): a failed Prometheus query (unreachable, non-2xx HTTP, `status` other than success, or an unparsable response — HTTP 200 but not JSON or not an object, e.g. a proxy returning HTML; or `success` in a shape that is not a matrix, e.g. no `data` or a row without `values` or `histograms`, [#3074](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3074) — no `data` used to be reported as `no_cardinality_data` (rc 2) and a row without `values` or `histograms` skipped (rc 0)) ⇒ one stderr line `Error: Prometheus query failed: <raw>` (#3065); a successful query with no `user_threshold` series ⇒ one stderr line saying no cardinality data was retrieved. `da-tools cardinality-forecast --prometheus <URL> --json \| jq -r '.reason // "ok"'` |
 
 **Sample values** ([#3213](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3213)): every sample is read once, by the lib. A value it cannot read is a malformed answer, exit code `2` (`prometheus_query_error`). `+Inf` / `-Inf` / `NaN` are left out of the regression, and so is a sample whose timestamp is not finite (a server writing `Infinity` / `NaN` there; [#3159](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3159), it used to make the slope, R² and days to the limit NaN); how many were dropped is in `summary.non_finite_samples_dropped` of `--json` and in the text report. A tenant whose sample values are all non-finite is not listed; when that holds for every tenant the run is `no_cardinality_data` (`2`). A tenant with finite values whose timestamps are all non-finite is still listed, with `data_points` `0`. Finite values or timestamps so large that the regression itself overflows still give NaN results: the text report prints them, and `--json` exits `2` with stdout empty and one stderr line naming the value it cannot encode (`ERROR: the --json document cannot be written as JSON: <key>: nan is not a JSON number`).
 
@@ -3611,7 +3612,7 @@ da-tools test-notification --config-dir <PATH> [--tenant <NAME>] [--dry-run] [--
 | `--config-dir` | Path to conf.d/ directory (required) | - |
 | `--tenant` | Test only this tenant (omit to test all) | all |
 | `--dry-run` | Check receiver config and URL format by the route generator's verdict and the port range 1-65535, do not send (hostname encoding is checked only when a request is sent) | - |
-| `--json` | JSON output | - |
+| `--json` | JSON output. A receiver URL is a credential field (a Slack / Teams webhook's path is its token): `url_tested` keeps only the scheme, host and port, the rest printed as `<redacted>` (e.g. `https://hooks.slack.com/<redacted>`); a receiver credential value quoted in `detail` is masked too (in text output as well) | - |
 | `--ci` | CI mode: exit 1 if any receiver fails | - |
 | `--timeout` | Timeout per receiver in seconds, applied to both connecting and waiting for the response; a timeout in either phase is reported as `TIMEOUT` ([#2965](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2965)). Must be above 0, fractions allowed; `0`, negatives, `nan`, `inf` and values above `9223372036` (`threading.TIMEOUT_MAX`) are refused with exit code `2` ([#2957](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2957)) | `10` |
 | `--rate-limit` | Seconds to wait between each test (>= 0, fractions allowed; `0` = no wait; a negative value, `nan` or `inf` exits `2`) | `0.5` |

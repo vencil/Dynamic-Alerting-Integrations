@@ -126,7 +126,7 @@ func lapseCases() []lapseCase {
 	return out
 }
 
-// #4263, #4254: an expired line serves exactly what the tree serves with
+// An expired line serves exactly what the tree serves with
 // the line deleted — whatever layer is beneath it and whatever its shape —
 // except when nothing beneath gives the key a value: then it is served past
 // its `expires:` (PREVENT #656), never dropped.
@@ -139,7 +139,7 @@ func TestExpiry_ExpiredLineServesAsDeleted(t *testing.T) {
 			got := tenantRows(loadTree(t, c.files(false)), "tx", expiryAt)
 			deleted := tenantRows(loadTree(t, c.files(true)), "tx", expiryAt)
 			// Nothing beneath: no layer, or a root `disable` the root does
-			// not read (a retired spelling: RootDisableText, #3832) — a
+			// not read (a retired spelling: RootDisableText) — a
 			// refused root value, which reads as off.
 			nothing := c.beneath == "" || (c.beneath == "root-disable" && !RootDisableText(c.key, "disable"))
 			if nothing {
@@ -155,7 +155,7 @@ func TestExpiry_ExpiredLineServesAsDeleted(t *testing.T) {
 	}
 }
 
-// #4263: tenant-api's merge of a tenant (RootPlatform.Merge: the
+// tenant-api's merge of a tenant (RootPlatform.Merge: the
 // tenant's file over the root platform files and profiles, no subtree
 // chain) reads an expired line exactly as /metrics does.
 func TestExpiry_TenantAPIMergeReadsAsMetrics(t *testing.T) {
@@ -191,7 +191,7 @@ func TestExpiry_TenantAPIMergeReadsAsMetrics(t *testing.T) {
 	}
 }
 
-// #4263: the expiry event and the write check follow the resolver: a line
+// The expiry event and the write check follow the resolver: a line
 // that gives way emits threshold_expired and is accepted; one with nothing
 // beneath emits nothing and its `expires:` is refused.
 func TestExpiry_EventAndWriteCheckFollowTheResolver(t *testing.T) {
@@ -235,7 +235,7 @@ func loadTreeAt(t *testing.T, files map[string]string, at time.Time) *ThresholdC
 	return cfg
 }
 
-// #4263: a value it gives way to may expire in turn — each instant is the
+// A value it gives way to may expire in turn — each instant is the
 // merge of what has not expired by then, the config holds until the next
 // `expires:` (ValidUntil), and the value now served names its own expiry.
 func TestExpiry_ChainOfExpiries(t *testing.T) {
@@ -267,7 +267,7 @@ func TestExpiry_ChainOfExpiries(t *testing.T) {
 	}
 }
 
-// #4263: AtMinuteOfDay and ScheduleCuts read the schedule of the value an
+// AtMinuteOfDay and ScheduleCuts read the schedule of the value an
 // expired one gave way to — it is the merged value.
 func TestExpiry_TheValueGivenWayToIsAnOrdinaryValue(t *testing.T) {
 	t.Parallel()
@@ -288,7 +288,7 @@ func TestExpiry_TheValueGivenWayToIsAnOrdinaryValue(t *testing.T) {
 	}
 }
 
-// #4263: a value beneath that no reader takes (`abc`) is no value: with no
+// A value beneath that no reader takes (`abc`) is no value: with no
 // root value either, the expired line is served past `expires:`, and its
 // `expires:` is refused — as a refused root value is none.
 func TestExpiry_ARefusedValueBeneathIsNone(t *testing.T) {
@@ -307,7 +307,7 @@ func TestExpiry_ARefusedValueBeneathIsNone(t *testing.T) {
 	}
 }
 
-// #4263: InheritedRootDisables reads the merged value: an expired tenant
+// InheritedRootDisables reads the merged value: an expired tenant
 // value over a profile's number does not hand the tenant the root `disable`.
 func TestExpiry_InheritedRootDisablesReadsTheMerge(t *testing.T) {
 	t.Parallel()
@@ -331,7 +331,7 @@ func expiresRefused(errs []string) bool {
 	return false
 }
 
-// #4263: under two root platform files the tenant-api merge gives way to
+// under two root platform files the tenant-api merge gives way to
 // the same file /metrics does — the earlier file's value when the later
 // one's has expired too.
 func TestExpiry_TenantAPIMergeStacksEveryPlatformFile(t *testing.T) {
@@ -356,7 +356,7 @@ func TestExpiry_TenantAPIMergeStacksEveryPlatformFile(t *testing.T) {
 	}
 }
 
-// #4263: a config read past its ValidUntil — between the next `expires:`
+// A config read past its ValidUntil — between the next `expires:`
 // and the rebuild that follows it — keeps answering for the instant it was
 // built at: the value it served, not a lapse to the root the merge never
 // decided, and no expiry event turning a second time.
@@ -388,7 +388,7 @@ func TestExpiry_PastValidUntilTheBuiltInstantStands(t *testing.T) {
 	}
 }
 
-// #4263: DescribedTenant keeps both spellings a tenant writes and serves
+// DescribedTenant keeps both spellings a tenant writes and serves
 // (renamed_shadowed is reported on them), and puts the served spelling in
 // place of a written one the merge left out.
 func TestExpiry_DescribedTenantsSpellings(t *testing.T) {
@@ -419,7 +419,7 @@ func TestExpiry_DescribedTenantsSpellings(t *testing.T) {
 	}
 }
 
-// #4263: a config that is not rebuilt (a reload keeps failing) keeps the
+// A config that is not rebuilt (a reload keeps failing) keeps the
 // answer it was built for, however long — as any frozen config serves the
 // last good one (ConfigScanFailing's "frozen at last good state"); the
 // freeze is told by da_config_valid_until_unixtime_seconds, not by reading
@@ -445,7 +445,7 @@ func TestExpiry_NotRebuiltKeepsTheBuiltAnswer(t *testing.T) {
 	}
 }
 
-// #4263: two values of one key that have both expired name one event —
+// Two values of one key that have both expired name one event —
 // the one the tenant got (two identical series fail the Gather).
 func TestExpiry_OneExpiredEventPerKey(t *testing.T) {
 	t.Parallel()
@@ -468,7 +468,7 @@ func TestExpiry_OneExpiredEventPerKey(t *testing.T) {
 	}
 }
 
-// #4333 review: beneath the expired line, a profile writes the dimensional
+// beneath the expired line, a profile writes the dimensional
 // key a value no reader takes (`abc`). The dimensional resolver takes the
 // tenant's own value over the root's and drops it unread, so the root's 50
 // is no replacement: the expired 5 is put back and served (PREVENT #656) —
@@ -493,7 +493,7 @@ func TestExpiry_AnUnservableValueBeneathHidesTheRoot(t *testing.T) {
 	}
 }
 
-// #4333 review: a `_` key is no threshold and never lapses — the readers
+// A `_` key is no threshold and never lapses — the readers
 // ignore its `expires:`. The expiry filter must not cut it: on tenant-api a
 // map-form `_severity_dedup: {default: disable, expires: <past>}` vanished
 // from the merge, and the reader then fell to its own default.

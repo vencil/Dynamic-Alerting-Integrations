@@ -62,12 +62,6 @@ from _lib_tenant_values import (  # noqa: E402  (#2115)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, Report, json_file_text  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
-# ---------------------------------------------------------------------------
-# Default paths (relative to script location for da-tools container)
-# ---------------------------------------------------------------------------
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
 
 #: The kind of a top level da-guard reports as not a mapping (its message:
 #: "the top level is a sequence" / "a scalar (!!int)"), as `_lib_input`
@@ -139,7 +133,7 @@ def load_tenant_configs(config_dir=None, tenant_config=None, tenant_text=None, a
       content as `_lib_input.document` read it once, #3797): the file as written — nothing inherited, since one
       file is not a tree /metrics serves (owner, #2115) — read the way the
       exporter reads YAML (#2906): ``da-guard parse-tree`` in file mode
-      (`_lib_parse_cache.read_file_alone`, VALUES), so an unquoted ``yes``
+      (`_lib_parse_cache.read_text_alone`, VALUES), so an unquoted ``yes``
       is the string "yes", a tenant id is its source text (``010`` →
       "010") and a date is a `_lib_parse_tree.Timestamp`. It unwraps the
       ``tenants:`` wrapper, and derives the flat-format tenant name via

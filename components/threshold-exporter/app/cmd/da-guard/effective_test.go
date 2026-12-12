@@ -1,6 +1,6 @@
 package main
 
-// effective_test.go — `da-guard effective` (#2564): the Go half of
+// effective_test.go — `da-guard effective`: the Go half of
 // tests/shared/effective_values_matrix.json, the guard that every tenant
 // entry is ResolveEffective's (tenant-api /effective's) own answer, and the
 // exit-code contract.
@@ -111,7 +111,7 @@ func assertMatchesResolveEffective(t *testing.T, dir string, doc effectiveOut) {
 		}
 		delete(got, "profile")
 		delete(got, "key_sources")
-		// #2296: always present here, omitted from the /effective body when
+		// Always present here, omitted from the /effective body when
 		// empty — so an empty one is dropped before the comparison, and a
 		// non-empty one must be the body's own.
 		for field, empty := range map[string]string{"not_served": "{}", "dead_entries": "{}", "chain_parse_failed": "[]"} {
@@ -288,7 +288,7 @@ func TestEffective_ParseFailedIsServedValuesVerdict(t *testing.T) {
 	t.Parallel()
 	tenants := "tenants:\n  t-x:\n    mysql_connections: \"90\"\n  t-y:\n    _silent_mode: critical\n"
 	for name, files := range map[string]map[string]string{
-		// #3250: a root `defaults:` scalar no longer drops the file (a
+		// A root `defaults:` scalar no longer drops the file (a
 		// quoted number is read, `disable` or a reserved key's text is
 		// refused alone); only a value that is not a scalar does.
 		"_metadata in root defaults":          {"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  _metadata:\n    owner: dba\n", "tenants.yaml": tenants},
@@ -317,7 +317,7 @@ func TestEffective_ParseFailedIsServedValuesVerdict(t *testing.T) {
 	}
 }
 
-// TestEffective_ParseFailedStderrCarriesTheReason (#2115): a dropped file is
+// TestEffective_ParseFailedStderrCarriesTheReason: a dropped file is
 // named on stderr WITH the exporter's reason, the lines served-values' load
 // writes — not only `N file(s) cannot be decoded`. Before, a reader of
 // effective alone had to run served-values again to learn why.
@@ -394,7 +394,7 @@ func TestEffective_ChainFileTheResolveRejects_ExitsThree(t *testing.T) {
 	if !reflect.DeepEqual(doc.ParseFailed, []string{"sub/_defaults.yaml"}) {
 		t.Errorf("parse_failed = %v, want [sub/_defaults.yaml]", doc.ParseFailed)
 	}
-	// #2296: the exporter skips the file and serves tenant-a from the rest of
+	// The exporter skips the file and serves tenant-a from the rest of
 	// its chain; so does effective, naming the file it read as empty.
 	var got struct {
 		EffectiveConfig  map[string]any `json:"effective_config"`
@@ -522,7 +522,7 @@ func TestEffective_CallerErrors(t *testing.T) {
 }
 
 // A threshold YAML types as a non-finite float (`.inf`, `.nan`) is shown as
-// the text the file wrote (#3250: the exporter reads the text and refuses it).
+// the text the file wrote (the exporter reads the text and refuses it).
 func TestEffective_NonFiniteSentAsText(t *testing.T) {
 	t.Parallel()
 	dir := writeParityTree(t, map[string]string{
@@ -542,7 +542,7 @@ func TestEffective_NonFiniteSentAsText(t *testing.T) {
 	}
 }
 
-// #2296: every tenant entry carries not_served ({} when none) and
+// Every tenant entry carries not_served ({} when none) and
 // chain_parse_failed ([] when none); a root `_defaults.yaml` with no
 // `defaults:` mapping names its unread key in both documents — effective's
 // not_served for the tenant, served-values' top-level unread_keys.

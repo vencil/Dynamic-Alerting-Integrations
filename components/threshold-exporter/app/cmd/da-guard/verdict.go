@@ -1,7 +1,7 @@
 package main
 
 // verdict: what each conf.d path makes da-guard's validation do — the
-// per-entry "verdict" of parse-tree (#3206, ADR-036 §7 step 9). A reader of
+// per-entry "verdict" of parse-tree (ADR-036 §7 step 9). A reader of
 // conf.d that must fail closed on every path validation names (exit 3's
 // parse_failed / unreadable, exit 4's unreadable_outside_run) reads this one
 // field instead of composing that answer from role and problem.

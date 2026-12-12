@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// #4288: redundant_override says "remove the override and rely on
+// redundant_override says "remove the override and rely on
 // inheritance", so it must fire exactly when removing the override leaves
 // what /metrics serves unchanged — its values and severities, as
 // `da-guard served-values` reports them, with what it does not serve, drops

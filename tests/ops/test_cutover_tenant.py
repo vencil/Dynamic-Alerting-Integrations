@@ -253,6 +253,17 @@ class TestRunKubectl:
         assert not ok and msg.startswith(ct.CALLER_ERROR_PREFIX)
         assert msg == f"{ct.CALLER_ERROR_PREFIX}{said}: {stderr}"
 
+    def test_an_unanswered_read_does_not_say_it_may_have_been_applied(self, monkeypatch):
+        """#4640 review：「可能已套用」只對會改東西的步驟成立；讀取沒得到回答
+        什麼都沒改。寫入步驟仍照說。"""
+        stderr = "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"
+        _kubectl(monkeypatch, lambda cmd, **kw: (1, "", stderr))
+        ok, msg = ct._run_kubectl(["get", "job", "shadow-monitor"])
+        assert not ok and msg.startswith(ct.CALLER_ERROR_PREFIX)
+        assert "may have been applied" not in msg
+        ok, msg = ct._run_kubectl(["delete", "job", "shadow-monitor"])
+        assert "may have been applied" in msg
+
     @pytest.mark.parametrize("code", ["BadRequest", "Forbidden"])
     def test_a_refusal_the_cluster_gave_stays_a_cutover_failure(self, monkeypatch, code):
         """#4621 對照組：admission webhook 拒絕（400，或 Gatekeeper 的 403）是叢集

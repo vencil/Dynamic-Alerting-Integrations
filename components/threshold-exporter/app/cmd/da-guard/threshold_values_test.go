@@ -87,7 +87,7 @@ func TestThresholdValues_ReadsAsTheExporter(t *testing.T) {
 		{"cpu", "70", thresholdValuesAnswer{Number: num(70), Severity: "warning"}},
 		{"cpu", "1e3", thresholdValuesAnswer{Number: num(1000), Severity: "warning"}},
 		{"cpu", "+.5", thresholdValuesAnswer{Number: num(0.5), Severity: "warning"}},
-		// #3457: outside the grammar of a threshold number, whatever
+		// Outside the grammar of a threshold number, whatever
 		// strconv.ParseFloat reads it as.
 		{"cpu", "1_000", thresholdValuesAnswer{Severity: "warning", Refused: "unparsed"}},
 		{"cpu", "0x1p4", thresholdValuesAnswer{Severity: "warning", Refused: "unparsed"}},
@@ -153,6 +153,8 @@ func TestThresholdValues_RefusesWhatIsNotAnArrayOfPairs(t *testing.T) {
 		`[{"key":"a","key":"b","text":"70"}]`, `[{"key":"cpu","text":"70","text":"80"}]`,
 		`[{"key":"cpu","text":{}}]`, `[{"key":"cpu","text":["70"]}]`, `[{"key":"cpu","text":"70"},]`,
 		`[[]]`, `{"key":"cpu","text":"70"}`,
+		// #4723: read as U+FFFD, with rc 0, before strictjson.
+		"[{\"key\":\"a\xff\",\"text\":\"70\"}]", `[{"key":"a\ud800","text":"70"}]`,
 	} {
 		code, out, errOut := thresholdValuesRun(t, stdin)
 		if code != exitCallerErr || out != "" || !strings.Contains(errOut, thresholdValuesCmd) {

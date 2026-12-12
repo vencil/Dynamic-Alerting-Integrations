@@ -1,6 +1,6 @@
 package config
 
-// #3502: the closed reason sets a reader of da-guard's documents may meet —
+// The closed reason sets a reader of da-guard's documents may meet —
 // NotServedKey.Reason and DeadEntry.Reason — are this package's lists, and
 // the Python reader (scripts/tools/_lib_tenant_values.py) refuses anything
 // else. Both halves are pinned here, from structure: the constants from this

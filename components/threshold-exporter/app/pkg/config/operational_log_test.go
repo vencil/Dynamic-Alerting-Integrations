@@ -1,6 +1,6 @@
 package config
 
-// #2467: tenant-api's tenant list / search read OperationalStatesAtLogf with a
+// tenant-api's tenant list / search read OperationalStatesAtLogf with a
 // nil sink on every request, so it must write none of the silent-mode / state
 // filter WARNs to the process log; the collector's OperationalStatesAt must
 // keep writing every one of them, once per call.
@@ -26,7 +26,7 @@ var operationalLogTree = map[string]string{
 	"tc.yaml":        "tenants:\n  tc:\n    _silent_mode:\n      target: all\n      expires: \"nope\"\n",
 	"td.yaml":        "tenants:\n  td:\n    _state_maintenance: \"expires: [\"\n",
 	"te.yaml":        "tenants:\n  te:\n    _state_maintenance:\n      expires: \"nope\"\n",
-	// #3227: an unknown structured target used to be dropped with no WARN.
+	// An unknown structured target used to be dropped with no WARN.
 	"tg.yaml": "tenants:\n  tg:\n    _silent_mode:\n      target: purple\n",
 	// A healthy tenant, so the states compared below are not empty.
 	"tf.yaml": "tenants:\n  tf:\n    _silent_mode: critical\n",
@@ -36,7 +36,7 @@ var operationalLogLines = []string{
 	`WARN: unknown silent mode "bogus" for tenant=ta, ignoring (valid: warning, critical, all, disable)`,
 	`WARN: failed to parse structured _silent_mode for tenant=tb`,
 	`WARN: invalid expires "nope" in _silent_mode for tenant=tc`,
-	// #3620: text that is no YAML mapping is a scalar the reader does not read.
+	// text that is no YAML mapping is a scalar the reader does not read.
 	`WARN: _state_maintenance for tenant=td: value "expires: [" is not read`,
 	`WARN: invalid expires "nope" in _state_maintenance for tenant=te`,
 	`WARN: unknown silent mode target "purple" in structured _silent_mode for tenant=tg, ignoring (valid: warning, critical, all, disable)`,

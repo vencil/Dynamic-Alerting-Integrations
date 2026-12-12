@@ -2470,7 +2470,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "file": {
-                    "description": "File is the root-relative slash path of the file whose value the\neffective config shows (the key's winning layer) — or, for a ` + "`" + `_` + "`" + ` key a\nsubtree level writes non-null that the effective config does not show\n(#3341), the deepest subtree file writing it; or, for a\nprofile_not_filled key, which the effective config does not show\neither, the profile file writing it (#3395); empty when no single file\napplies.",
+                    "description": "File is the root-relative slash path of the file whose value the\neffective config shows (the key's winning layer) — or, for a ` + "`" + `_` + "`" + ` key a\nsubtree level writes non-null that the effective config does not show,\nthe deepest subtree file writing it; or, for a\nprofile_not_filled key, which the effective config does not show\neither, the profile file writing it; empty when no single file\napplies.",
                     "type": "string"
                 },
                 "reason": {
@@ -3887,14 +3887,14 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "chain_parse_failed": {
-                    "description": "ChainParseFailed is every file of DefaultsChain that does not parse\nand that /metrics therefore does not read at all (it is in the build's\nParseFailed): the resolve reads it as an empty file, as the exporter\ndoes, instead of failing the tenant (#2296). Root-relative, chain\norder. Filled by ResolveEffective and EffectiveTree; omitted when none.",
+                    "description": "ChainParseFailed is every file of DefaultsChain that does not parse\nand that /metrics therefore does not read at all (it is in the build's\nParseFailed): the resolve reads it as an empty file, as the exporter\ndoes, instead of failing the tenant. Root-relative, chain\norder. Filled by ResolveEffective and EffectiveTree; omitted when none.",
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 },
                 "dead_entries": {
-                    "description": "DeadEntries names each threshold key of EffectiveConfig written as a\nschedule with an entry /metrics serves at no minute of the UTC day —\na window the windows before it cover, or a ` + "`" + `default` + "`" + ` the windows\ncover (#3502, ScheduledValue.DeadEntries) — with those entries. Not\npart of NotServed: the key is still served in some part of the day,\nand what never applies is an entry of its value. A key may be in both\n(its schedule also has a window that does not parse, window_invalid);\na key NotServed names for a reason under which none of its value is\nserved (undeliverable, unconsumed, …) has no dead entry. The file of\nthe value is KeySources'. Filled by\nResolveEffective and EffectiveTree; omitted when no key has one.",
+                    "description": "DeadEntries names each threshold key of EffectiveConfig written as a\nschedule with an entry /metrics serves at no minute of the UTC day —\na window the windows before it cover, or a ` + "`" + `default` + "`" + ` the windows\ncover (ScheduledValue.DeadEntries) — with those entries. Not\npart of NotServed: the key is still served in some part of the day,\nand what never applies is an entry of its value. A key may be in both\n(its schedule also has a window that does not parse, window_invalid);\na key NotServed names for a reason under which none of its value is\nserved (undeliverable, unconsumed, …) has no dead entry. The file of\nthe value is KeySources'. Filled by\nResolveEffective and EffectiveTree; omitted when no key has one.",
                     "type": "object",
                     "additionalProperties": {
                         "type": "array",
@@ -3921,21 +3921,21 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "not_served": {
-                    "description": "NotServed names each key of EffectiveConfig whose value, as shown,\n/metrics does not serve, with the reason the exporter's own build or\nresolver gives for it and the file of the value shown (#2296,\nnot_served.go). EffectiveConfig keeps the value as written. It also\nnames a reserved key a subtree ` + "`" + `_defaults.yaml` + "`" + ` writes but does not\ncarry, which neither EffectiveConfig nor /metrics holds (#3341;\nwithNotCarried), with that file; and a key the tenant's profile\nwrites but may not fill in, the root declaring it without a platform\nvalue (#3395; withProfileNotFilled), with the profile file. Filled by\nResolveEffective and EffectiveTree; nil from ScopeEffective, and\nomitted when no key is named.",
+                    "description": "NotServed names each key of EffectiveConfig whose value, as shown,\n/metrics does not serve, with the reason the exporter's own build or\nresolver gives for it and the file of the value shown\n(not_served.go). EffectiveConfig keeps the value as written. It also\nnames a reserved key a subtree ` + "`" + `_defaults.yaml` + "`" + ` writes but does not\ncarry, which neither EffectiveConfig nor /metrics holds\n(withNotCarried), with that file; and a key the tenant's profile\nwrites but may not fill in, the root declaring it without a platform\nvalue (withProfileNotFilled), with the profile file. Filled by\nResolveEffective and EffectiveTree; nil from ScopeEffective, and\nomitted when no key is named.",
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/config.NotServedKey"
                     }
                 },
                 "platform_overlay": {
-                    "description": "PlatformOverlay names the root platform files whose ` + "`" + `tenants:` + "`" + ` block\nsupplied values to EffectiveConfig (#2019), in merge order, each with\nthe top-level keys it supplied — only keys the tenant file does not\nwrite and no later platform file overwrote. Omitted when that layer\ncontributes nothing. Same name and shape as describe_tenant.py.",
+                    "description": "PlatformOverlay names the root platform files whose ` + "`" + `tenants:` + "`" + ` block\nsupplied values to EffectiveConfig, in merge order, each with\nthe top-level keys it supplied — only keys the tenant file does not\nwrite and no later platform file overwrote. Omitted when that layer\ncontributes nothing. Same name and shape as describe_tenant.py.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/config.PlatformOverlaySource"
                     }
                 },
                 "profile_overlay": {
-                    "description": "ProfileOverlay names the profile the tenant is on (` + "`" + `_profile` + "`" + `, from\nthe tenant file or the platform overlay) and, per root platform file\nthat profile's filled-in values came from (merge order), the\ntop-level keys it supplied to EffectiveConfig — only keys neither the\ntenant file nor the platform overlay writes (#2117). Omitted when the\nprofile contributes nothing (no ` + "`" + `_profile` + "`" + `, an unknown profile, or\nevery key already set). Same name and shape as describe_tenant.py.",
+                    "description": "ProfileOverlay names the profile the tenant is on (` + "`" + `_profile` + "`" + `, from\nthe tenant file or the platform overlay) and, per root platform file\nthat profile's filled-in values came from (merge order), the\ntop-level keys it supplied to EffectiveConfig — only keys neither the\ntenant file nor the platform overlay writes. Omitted when the\nprofile contributes nothing (no ` + "`" + `_profile` + "`" + `, an unknown profile, or\nevery key already set). Same name and shape as describe_tenant.py.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/config.ProfileOverlaySource"

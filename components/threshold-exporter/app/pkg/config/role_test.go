@@ -6,7 +6,7 @@ import "testing"
 // a stat that found nothing are not a file, only a walk error is an
 // unlistable directory; a read error, a stat refused for any other reason
 // (permission, EIO) and a reason nobody named here are config files whose
-// read fails (#3206).
+// read fails.
 func TestRoleOfEachUnreadableReason(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

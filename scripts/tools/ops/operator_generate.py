@@ -45,10 +45,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 
-try:
-    import yaml
-except ImportError:
-    yaml = None
+import yaml  # noqa: E402
 
 from _lib_python import detect_cli_lang, i18n_text, output_dir_type  # noqa: E402
 from _lib_exitcodes import Report, die_caller_error  # noqa: E402
@@ -57,7 +54,7 @@ from _lib_io import OutputWriteError, ensure_dir  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
 import _lib_metric_sources  # noqa: E402  (#1595 D1b: which platform rules operator mode can run)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
-from _lib_yaml import _dict_to_yaml, write_yaml_crd  # noqa: E402
+from _lib_yaml import write_yaml_crd  # noqa: E402
 from _lib_constants import OPERATOR_ROUTING_REMEDY_EN, OPERATOR_ROUTING_REMEDY_ZH  # noqa: E402  (#3572)
 from _lib_paths import supplied  # noqa: E402  (#3392)
 import _lib_input  # noqa: E402  (#3462: what --rule-packs-dir selects)
@@ -521,18 +518,13 @@ def emit_dry_run(
     if as_json:
         json_crds = all_crds
     else:
-        if yaml:
-            for i, crd in enumerate(all_crds):
-                if i > 0:
-                    print("---")
-                print(yaml.dump(
-                    crd, default_flow_style=False,
-                    sort_keys=gitops, allow_unicode=True,
-                ), end="")
-        else:
-            for crd in all_crds:
-                print(_dict_to_yaml(crd))
+        for i, crd in enumerate(all_crds):
+            if i > 0:
                 print("---")
+            print(yaml.dump(
+                crd, default_flow_style=False,
+                sort_keys=gitops, allow_unicode=True,
+            ), end="")
 
     # Print kustomization.yaml if requested
     if kustomize:
@@ -540,7 +532,7 @@ def emit_dry_run(
         kustomize_dict = build_kustomization(crd_files, namespace)
         if as_json:
             json_kustomization = kustomize_dict
-        elif yaml:
+        else:
             print("---")
             print(yaml.dump(
                 kustomize_dict,
@@ -548,9 +540,6 @@ def emit_dry_run(
                 sort_keys=gitops,
                 allow_unicode=True,
             ), end="")
-        else:
-            print("---")
-            print(_dict_to_yaml(kustomize_dict))
 
     return json_crds, json_kustomization
 

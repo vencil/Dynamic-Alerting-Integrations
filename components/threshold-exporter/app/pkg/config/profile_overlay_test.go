@@ -1,6 +1,6 @@
 package config
 
-// #2117: the walker plane's profile expansion picks the keys ApplyProfiles
+// The walker plane's profile expansion picks the keys ApplyProfiles
 // picks — the two edge rules the shared matrix does not carry: the #1231
 // alias boundary (a tenant key in either spelling blocks the fill-in) and
 // the #1189 declared-key exemption (a key declared in `optional_overrides`

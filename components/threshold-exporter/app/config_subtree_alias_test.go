@@ -26,8 +26,8 @@ import (
 // TestARetiredSpellingInASubtreeIsNotRefused pins that the reachability check
 // canonicalizes before it gives up.
 //
-// ⛔ MEASURED as a defect first: `Resolve` runs
-// `canonicalizeDefaults` / `canonicalizeOverrides` before any row is built, so
+// ⛔ The decode keys both the defaults and the overrides canonically before
+// `Resolve` builds any row, so
 // a subtree key written with the retired spelling DOES reach the output plane
 // — under its canonical name and, during the transition window, its legacy
 // twin as well. An exact-string membership test said otherwise and refused it,

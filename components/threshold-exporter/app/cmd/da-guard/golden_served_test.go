@@ -1,6 +1,6 @@
 package main
 
-// golden_served_test.go — which golden fixture trees /metrics serves (#2387).
+// golden_served_test.go — which golden fixture trees /metrics serves.
 //
 // The golden parity suites (app/config_golden_parity_test.go,
 // tests/golden/test_merge_parity.py) prove that the merge readers agree with

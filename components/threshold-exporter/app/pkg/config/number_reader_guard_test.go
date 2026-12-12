@@ -1,7 +1,7 @@
 package config
 
 // number_reader_guard_test.go — nothing in this package reads a text as a
-// float except the functions listed here (#3457 review).
+// float except the functions listed here.
 //
 // The grammar of a threshold number is parseThresholdNumber's: the recipe
 // contract's pattern, then strconv.ParseFloat, then finite. Tests of that

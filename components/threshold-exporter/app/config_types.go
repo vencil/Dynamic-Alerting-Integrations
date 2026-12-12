@@ -5,11 +5,8 @@ package main
 // test files) can keep referring to `ThresholdConfig`, `ScheduledValue`,
 // `RoutingConfig`, etc. without importing the package qualifier.
 //
-// v2.8.0 PR-4 collapsed the parallel `app/config_*.go` ↔ `pkg/config/*.go`
-// trees that diverged during the half-completed v2.x extract. `pkg/config`
-// is the canonical home — it has the v2.5.0 metadata fields
-// (Environment / Region / Domain / Tags / Groups on
-// TenantMetadata) and is already imported by `cmd/da-guard`.
+// `pkg/config` is the canonical home of these types; package main holds
+// aliases only, never a parallel definition.
 //
 // Behavior pin: type aliases (`type X = config.X`) propagate methods,
 // struct layout, and JSON/YAML tags identically. Existing tests calling
@@ -38,9 +35,9 @@ type (
 	RoutingConfig             = config.RoutingConfig
 	ConfigInfo                = config.ConfigInfo
 
-	// InheritanceGraph was promoted to pkg/config in v2.8.0 PR-8 so cmd/da-guard
-	// and tenant-api can construct it without importing package main.
-	// The disk walker (config.ScanDirTree, #1941) lives there too; this
+	// InheritanceGraph lives in pkg/config so cmd/da-guard and tenant-api
+	// can construct it without importing package main.
+	// The disk walker (config.ScanDirTree) lives there too; this
 	// package reaches it through config_tree_scan.go.
 	InheritanceGraph = config.InheritanceGraph
 

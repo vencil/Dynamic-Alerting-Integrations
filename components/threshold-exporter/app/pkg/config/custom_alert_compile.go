@@ -51,7 +51,7 @@ const forecastMinSamples = 3
 // CustomAlertSemantics is the meaning level of the rules this compiler emits
 // for a recipe_id. A recipe_id names a shape, not the rules compiled from it:
 // when a compiler change makes the same recipe_id fire on different series
-// or at different times (#4276), a pack compiled by an older da-tools keeps
+// or at different times, a pack compiled by an older da-tools keeps
 // the old meaning with nothing in it to say so. The pack's header records
 // this level (compile_custom_alerts.py), and a pack below it is named stale
 // by `compile_custom_alerts.py --check`.
@@ -60,7 +60,7 @@ const forecastMinSamples = 3
 // customAlertSemanticsFingerprints (custom_alert_semantics_test.go), which
 // turns red on any change to the compiled rules until that is decided.
 //
-// Level 2 (#4276): `<` / `<=` thresholds aggregate a group's instances with
+// Level 2: `<` / `<=` thresholds aggregate a group's instances with
 // `min` and raw-mode forecasts predict each instance before aggregating, so
 // the same recipe_id now fires when any one instance crosses the line, where
 // level 1 aggregated with `max` whatever the op (all instances had to be
@@ -236,7 +236,7 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 // injected once regardless of shape count. Alertmanager uses it as an inhibit
 // SOURCE (equal:[tenant,name]) to suppress that recipe's notification while
 // Prometheus keeps evaluating it (ADR-003 sentinel+inhibit). It carries the
-// static component="sentinel" routing discriminator (#1095) so the platform's
+// static component="sentinel" routing discriminator so the platform's
 // sentinel-sinkhole route swallows it instead of notifying humans.
 func silentSentinel() orderedMap {
 	return orderedMap{
@@ -257,7 +257,7 @@ func silentSentinel() orderedMap {
 				"via inhibit, not deleted."},
 			{"description_zh", "此自訂告警仍會評估並可於監控面板（ALERTS series）查看，" +
 				"通知經 inhibit 抑制而非刪除。"},
-			// C-gen (#2566): every alert that declares a tenant label and is
+			// C-gen: every alert that declares a tenant label and is
 			// not a platform alert shows its tenant's metadata, the sentinel
 			// too; generate_rulepack_derived.py checks it.
 			{"runbook_url", metadataAnnotation("runbook_url")},
@@ -374,7 +374,7 @@ func (sh customAlertShape) selector() string {
 }
 
 // namespaceKeyed reports whether metric is one the platform scrapes itself
-// (namespaceKeyedPrefixes, generated from the threshold registry, #4178):
+// (namespaceKeyedPrefixes, generated from the threshold registry):
 // cAdvisor, the kubelet's volume stats, kube-state-metrics. No scrape writes
 // `tenant` on their series; they name the tenant only as `namespace`.
 func namespaceKeyed(metric string) bool {
@@ -395,7 +395,7 @@ func withMatcher(sel, m string) string {
 }
 
 // tenantRead is read(sel), the expression a recipe reads metric with, so that
-// its series carry `tenant` (#4178). For a namespace-keyed metric the series
+// its series carry `tenant`. For a namespace-keyed metric the series
 // without a `tenant` take it from `namespace` (ADR-006: infrastructure metrics
 // are attributed one namespace, one tenant), and those that carry one keep it.
 // The derived side is the left operand of `or`, so it wins where both sides
@@ -458,7 +458,7 @@ const thresholdJoinKey = "tenant, version, severity"
 // group_left(name, mode). `max by(…, name, mode)` collapses replicas serving
 // the same row. A join key is emitted ONLY while every replica agrees on its
 // (name, mode): `and on(key) (count by(key) (…) == 1)` drops the key while
-// the replicas briefly serve two rows during a config reload (#3483) — a
+// the replicas briefly serve two rows during a config reload — a
 // tenant changing one custom alert's mode or name. Without the guard that
 // tenant has two series on the joined side and the shape's rule fails
 // ("many-to-many matching not allowed") for EVERY tenant, the #3112 failure
@@ -475,7 +475,7 @@ func thresholdRecord(id, metric string) orderedMap {
 }
 
 // instanceAgg is the aggregation over a group's instances that realises the
-// shape's declared instance semantics (#4276, recipe_contract.json
+// shape's declared instance semantics (recipe_contract.json
 // `instances`). per_instance_any: under one threshold, `max > t` holds iff
 // some instance is > t and `min < t` iff some instance is < t, so `>`/`>=`
 // take max and `<`/`<=` take min (`==` never gets here: eqCoreRecord compares
@@ -532,7 +532,7 @@ const forecastInstanceBase = "custom:fcinst:"
 // Ratio mode (tenant_total): custom:fcbase:{id} is the tenant's
 // avail/capacity headroom, and the prediction is of that one series.
 //
-// Raw mode, per_instance_any (#4276): custom:fcinst:{id} is every instance's
+// Raw mode, per_instance_any: custom:fcinst:{id} is every instance's
 // own series (no aggregation), each instance is predicted and cold-start
 // gated on its own, and only then are the predictions aggregated (max for
 // `>`/`>=`, min for `<`/`<=`: instanceAgg). Aggregating first and predicting
@@ -570,8 +570,8 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]any, error) 
 			"  and\n" +
 			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
 	} else if instanceSemantics(sh) == instancePerInstanceAny {
-		// raw mode: an arbitrary gauge — no [0,1] clamp, no band (TRK-327,
-		// #936). Predict each instance, then aggregate (#4276).
+		// raw mode: an arbitrary gauge — no [0,1] clamp, no band (TRK-327).
+		// Predict each instance, then aggregate.
 		base = forecastInstanceBase + id
 		baseInner = tenantRead(sh.Metric, sel, gauge(sh.Metric))
 		predictInner = instanceAgg(sh) + " by(tenant, version" + g + ") (\n" +
@@ -630,9 +630,9 @@ func sloBurnRecords(id string, sh customAlertShape, sel string) []any {
 
 const maintenanceTail = "unless on(tenant)\n(user_state_filter{filter=\"maintenance\"} == 1)"
 
-// The `maintenance` label every tenant alert carries (#3309): `mute` when the
+// The `maintenance` label every tenant alert carries: `mute` when the
 // rule holds maintenanceTail (here: every compiled alert, through its :core
-// record), `page` when it does not. A recurring window (#3639) switches the
+// record), `page` when it does not. A recurring window switches the
 // same user_state_filter on, so it mutes exactly what a one-shot
 // _state_maintenance does. scripts/tools/dx/generate_rulepack_derived.py
 // checks the pairing for this pack and writes it for the hand-written ones.
@@ -643,7 +643,7 @@ const (
 
 // metadataQuery is the one query an annotation reads a tenant's metadata
 // (runbook_url, owner, tier) with. Metadata is not joined into the alert any
-// more (#3483): a join made it part of the alert's identity, and the
+// more: a join made it part of the alert's identity, and the
 // threshold-exporter replicas briefly serve different metadata during a config
 // reload, so the identity flipped and `for:` restarted. `topk(1, …)`: any one
 // replica's copy is fine for display. Pinned to METADATA_QUERY in
@@ -773,7 +773,7 @@ func coreRecord(id string, sh customAlertShape, sev, sel string) orderedMap {
 }
 
 // metadataLabels are the tenant_metadata_info labels an alert shows as
-// annotations (never as labels, #3483).
+// annotations (never as labels).
 var metadataLabels = []string{"runbook_url", "owner", "tier"}
 
 func alertRule(id string, sh customAlertShape, sev, sel, op string) orderedMap {

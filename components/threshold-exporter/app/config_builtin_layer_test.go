@@ -1,7 +1,7 @@
 package main
 
 // config_builtin_layer_test.go — the exporter's own merged_hash leaves the
-// built-in layer (#3832) out exactly when /metrics does: a root
+// built-in layer out exactly when /metrics does: a root
 // `_defaults.yaml` that cannot be read. Its answer is compared with
 // /effective's (config.ResolveEffective) on the cold load and after a tick
 // that makes the root readable again.
@@ -77,7 +77,7 @@ func TestBuiltinLayer_ExporterMergedHashWithholdsItAsMetricsDoes(t *testing.T) {
 // readable root `_defaults.yaml` (the `.yaml` stays the selected carrier),
 // yet the root now holds a carrier that cannot be read: the reload computes
 // every merged_hash again rather than reusing the cached one. A file that
-// cannot be read is no change-detection input (config.go, #2592), so the
+// cannot be read is no change-detection input (config.go), so the
 // reload is the next one an unrelated tenant file triggers.
 func TestBuiltinLayer_ExporterRecomputesWhenOnlyTheWithholdingMoves(t *testing.T) {
 	dir := t.TempDir()
@@ -149,7 +149,7 @@ func TestBuiltinLayer_FlatIncrementalReloadWithholdsIt(t *testing.T) {
 		if err := m.Load(); err != nil {
 			t.Fatal(err)
 		}
-		// #4163: the whole layer — the table of values and the off table.
+		// The whole layer — the table of values and the off table.
 		if d := defaultsOf(m); len(d) != layerKeysNotIn() {
 			t.Fatalf("cold load: %d Defaults, want the built-in layer's %d", len(d), layerKeysNotIn())
 		}

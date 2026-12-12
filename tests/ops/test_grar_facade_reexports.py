@@ -87,18 +87,11 @@ EXPECTED_REEXPORTS: dict[str, tuple[str, ...]] = {
     "_grar_routes": (
         "SlotVerdict",  # #3076, for notification_tester (gar.*)
         "_build_enforced_routes",
-        "build_dedup_inhibit_rules",  # #3899, #4097 the severity dedup rules
-        "_build_override_matchers",
-        "_build_override_route",
         "_build_custom_alert_routes",
         "_build_watchdog_route",
         "_build_synthetic_probe_route",
         "_build_sentinel_sinkhole_route",
-        "_build_per_tenant_enforced_route",
-        "_build_single_enforced_route",
         "_build_tenant_routes",
-        "_process_override_receiver",
-        "_validate_override_matcher",
         "expand_routing_overrides",
         "expand_routing_routes",  # #2245 ADR-007 label-match sub-routes
         "generate_inhibit_rules",
@@ -108,20 +101,15 @@ EXPECTED_REEXPORTS: dict[str, tuple[str, ...]] = {
     "_grar_render": (
         # #2311 / #3689: Alertmanager verdict statuses, read by
         # validate_config as `gen.…`
-        "AM_ACCEPTED",
         "AM_REJECTED",
         "AM_UNUSABLE",
         "BaseConfigInputError",  # #1616 supplied-but-unusable --base-config
-        "_apply_merged_configmap",
-        "_read_existing_configmap",
-        "_reload_alertmanager",
         "apply_to_configmap",
         # #1211 gap 2: the one merge every output mode uses, and its
         # alertmanager.yml / ConfigMap renderings
         "assemble_alertmanager_yml",
         "assemble_configmap",
         "load_base_config",
-        "merge_generated",
     ),
 }
 

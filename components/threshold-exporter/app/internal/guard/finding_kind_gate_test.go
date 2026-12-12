@@ -1,7 +1,7 @@
 package guard
 
 // finding_kind_gate_test.go — every registered da-guard finding kind is one
-// the guard package reports (#2904).
+// the guard package reports.
 //
 // The set of kinds is internal/guard/findingkind's: a closed type whose only
 // constructor registers the kind with its reason (see that package's

@@ -113,7 +113,7 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 	t.Parallel()
 	C, L := aliasCanon, aliasLegacy
 	chains := []aliasLayer{{"cC30", [][2]string{{C, "30"}}}, {"cL30", [][2]string{{L, "30"}}}, {"cBoth", [][2]string{{C, "30"}, {L, "31"}}},
-		// #2418: a null writes nothing, so the legacy 31 is the level's value.
+		// A null writes nothing, so the legacy 31 is the level's value.
 		{"cCnullL31", [][2]string{{C, "null"}, {L, "31"}}}}
 	profiles := []aliasLayer{{"p-", nil}, {"pC50", [][2]string{{C, "50"}}}, {"pL50", [][2]string{{L, "50"}}},
 		{"pBoth", [][2]string{{C, "50"}, {L, "51"}}}, {"pCnull", [][2]string{{C, "null"}}}, {"pLnull", [][2]string{{L, "null"}}},
@@ -152,7 +152,7 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 						// and rewrites before each LoadDirAt. Nothing else is
 						// written into dir, and every reader here is a cold scan
 						// (no prior, no mtime fast-path), so a cell reads the tree
-						// a fresh TempDir would have given it (#3180). Cost of the
+						// a fresh TempDir would have given it. Cost of the
 						// full run: 21504 cells over 672 trees (32 cells each;
 						// `-short` 8 each), each cell one LoadDirAt + one guard run,
 						// plus one LoadDirAt per (both, field) for `without`.
@@ -175,8 +175,8 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 								// `without` is the tree with no `field` line: its
 								// tx.yaml body is head+other, which does not depend
 								// on v, so every v reads the same tree — one LoadDirAt
-								// for the (both, field) instead of one per cell
-								// (#3180). aliasRedundant must still read the `with`
+								// for the (both, field) instead of one per cell.
+								// aliasRedundant must still read the `with`
 								// body, so inside the loop `with` is written first.
 								without := aliasServed(t, dir, head+other)
 								for _, v := range values {

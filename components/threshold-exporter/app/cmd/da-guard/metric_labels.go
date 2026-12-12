@@ -1,7 +1,7 @@
 package main
 
 // metric-labels: the metric families a component's Go source serves and the
-// label names of each, as JSON (#4387), so a Python reader that asks "does
+// label names of each, as JSON, so a Python reader that asks "does
 // this family carry label X" (_lib_metric_sources.tenant_presence, through
 // the generated scripts/tools/metric_labels.json) reads the source instead of
 // keeping a copy.

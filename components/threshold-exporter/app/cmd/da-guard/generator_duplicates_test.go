@@ -11,14 +11,10 @@ import (
 )
 
 // generator_duplicates_test.go — a file the route generator refuses whole
-// while the exporter reads it (#2295: a key the generator's StrictLoader
+// while the exporter reads it (a key the generator's StrictLoader
 // counts twice that yaml.v3 does not, #2677: a merge value it will not merge).
 //
-// Until ADR-036 step 3 (#2905) da-guard copied the generator's rule
-// (withGeneratorDuplicates over pkg/pyyamlcompat) and named such a file in
-// parse_failed, exit 3. That copy is deleted; from step 3 to step 6 the file
-// was undetermined evidence (`generator_unreadable`, exit 4). Since ADR-036
-// step 6 (#3206) the exporter itself refuses every file parse-tree names
+// The exporter itself refuses every file parse-tree names
 // unreadable (pkg/config parse_verdict.go), so the file is one the exporter
 // drops: exit 3, named in parse_failed, its tenants not served — the same
 // verdict as the generator's, from the same package.
@@ -81,13 +77,13 @@ func assertGeneratorRefusedIsDropped(t *testing.T, name string, r dupRun, file, 
 	}
 }
 
-// TestRun_GeneratorRefusedFileIsDropped (#2295, #2905, #3206): a key the route
+// TestRun_GeneratorRefusedFileIsDropped: a key the route
 // generator's StrictLoader counts as written twice — here an alias key beside
 // its anchor, which yaml.v3 does not count — makes the generator refuse the
 // WHOLE file, wherever the repeat sits and whichever copy is the bad one.
 // parse-tree names the file duplicate_key; since ADR-036 step 6 the exporter
 // refuses it on that verdict too, so the run is exit 3 naming it. Positions:
-// every place revS10 measured da-guard letting one through.
+// every place the repeat can sit.
 func TestRun_GeneratorRefusedFileIsDropped(t *testing.T) {
 	t.Parallel()
 	const (
@@ -185,8 +181,7 @@ func TestRun_GeneratorRefusedFileIsDropped(t *testing.T) {
 	}
 }
 
-// TestRun_DomainPolicyRepeatedKeyIsDropped (#2295, revS10 e2eC, #2905,
-// #3206): an alias key beside its anchor anywhere in `_domain_policy.yaml`, or
+// TestRun_DomainPolicyRepeatedKeyIsDropped (#3206): an alias key beside its anchor anywhere in `_domain_policy.yaml`, or
 // a plain repeated key there, makes the generator (--strict) refuse the file —
 // never a policy silently read as yaml.v3 reads it (2e89719c: exit 0). Before
 // #2904 it was the routing loader's domain_policy_unusable (exit 1), until
@@ -248,7 +243,7 @@ func containsPrefix(list []string, prefix string) bool {
 	return false
 }
 
-// TestRun_UnmergeableMergeValueIsDropped (#2677 R2, #2905, #3206): a merge
+// TestRun_UnmergeableMergeValueIsDropped (#2677 R2): a merge
 // value the route generator will not merge (not a mapping, nor a list of
 // mappings — `!!merge q: ~`, which the exporter's decode used to read as a
 // plain key) makes it refuse the whole file, as for a repeated key.

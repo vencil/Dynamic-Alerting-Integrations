@@ -9,7 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The root `defaults:` mapping is read the way a tenant's value is (#3250):
+// The root `defaults:` mapping is read the way a tenant's value is:
 // each value's text, as written, through thresholdTextNumber. yaml.v3's
 // float64 decode, which it replaces, disagreed with every other reader of a
 // threshold — `0x1F` was 31 (the tenant path refuses it), `"70"`, `0x1p4` and
@@ -51,7 +51,7 @@ func rootDisabledDefault() float64 { return math.Float64frombits(rootDisabledNaN
 func RootDisabledDefault(v float64) bool { return math.Float64bits(v) == rootDisabledNaN }
 
 // builtinOffNaN is the quiet-NaN bit pattern of the built-in layer's value
-// for a key the platform ships no value for (`arming: operator`, #4163):
+// for a key the platform ships no value for (`arming: operator`):
 // the key is valued at the root, so a tenant's, a profile's or a subtree's
 // value and its `<key>_critical` are read as for any root-valued key, but no
 // resolver serves a default row for it (no finite number), it is no refusal
@@ -71,7 +71,7 @@ func BuiltinOffDefault(v float64) bool { return math.Float64bits(v) == builtinOf
 // RootDisableText reports whether text, the value the conf.d root
 // `defaults:` writes for key, opts the whole tree out of key (#3832
 // decision 3): key is in the built-in layer — its table of values or its
-// off table (BuiltinOff, #4163) — and text is the word `disable`
+// off table (BuiltinOff) — and text is the word `disable`
 // (any letter case, no `:<severity>`). Nothing else is a root opt-out:
 //
 //   - not the aliases a subtree level reads as off (`false`, `off`,
@@ -157,7 +157,7 @@ func (c *ThresholdConfig) ReservedRootDefaults() []string {
 
 // RootDefaultsReservedKey reports whether k, a key of the root `defaults:`,
 // is a reserved key the root hands no tenant although the tenant's own value
-// of it is served (#3250): a `_` key (baseRowsSkipKey) the reserved-key
+// of it is served: a `_` key (baseRowsSkipKey) the reserved-key
 // registry lists (an unregistered one is served in no layer: not_served
 // `unregistered`) and the merge does not drop anyway (mergeDroppedKeys). The
 // root decode reads `defaults:` for thresholds only, and no row phase reads
@@ -170,14 +170,14 @@ func RootDefaultsReservedKey(k string) bool {
 }
 
 // RootDefaultsUnreadKeys is, sorted, the `_` keys of the root carrier's
-// `defaults:` mapping (data: the file's bytes) that no reader reads (#4031):
+// `defaults:` mapping (data: the file's bytes) that no reader reads:
 // a `_` key the reserved-key registry does not list
-// (IsUnregisteredUnderscoreKey: served in no layer, #3045) and one the
+// (IsUnregisteredUnderscoreKey: served in no layer) and one the
 // defaults merge drops at every level (mergeDroppedKeys) — the `_` keys of
 // the root `defaults:` RootDefaultsReservedKey leaves out, which
 // root_defaults_reserved_key reports. A routing key is left to the route
-// generator's checks (#2291) and a null value to the root decode's verdict
-// on a value with none (#2518); both are reported as they are. nil when the
+// generator's checks and a null value to the root decode's verdict
+// on a value with none; both are reported as they are. nil when the
 // file does not decode or has no `defaults:` mapping — the merge then reads
 // the whole document, and root_defaults_unwrapped speaks.
 func RootDefaultsUnreadKeys(data []byte) []string {
@@ -277,7 +277,7 @@ func splitRootDefaults(doc *yaml.Node) (rest, defaults *yaml.Node) {
 }
 
 // splitMergedRootDefaults is splitRootDefaults for a document whose top
-// level writes a `<<` merge (#3250 review): the
+// level writes a `<<` merge: the
 // mapping as yaml.v3 resolves it (mergedPairs), rebuilt without `defaults`
 // in key order, and the `defaults` value. doc and no pair when there is no
 // such `defaults`.
@@ -409,8 +409,8 @@ func readRootDefault(key string, vn *yaml.Node) (v float64, refused *string, err
 
 // RootSpellingKept is the spelling of key's threshold that the root decode
 // keeps from data (one file's bytes), the one every reader of the root
-// `defaults:` serves (#4236): the line foldSpellings kept, as the file wrote
-// it (#4253). "" when the root writes neither spelling, or data does not
+// `defaults:` serves: the line foldSpellings kept, as the file wrote
+// it. "" when the root writes neither spelling, or data does not
 // parse. For da-guard's root_default_refused, which must say which of two
 // spellings written in one file is served, and must not keep its own copy of
 // that rule.

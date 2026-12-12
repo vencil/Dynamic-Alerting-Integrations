@@ -887,6 +887,36 @@ class TestEncodeJsonProperties:
 
 
 # ---------------------------------------------------------------------------
+# label_value — a value inside a PromQL double-quoted label matcher
+# ---------------------------------------------------------------------------
+# 重構 W2: diagnose interpolated the tenant unescaped. The law: the escaped
+# text is one PromQL string literal (no bare `"`, no newline) that reads back
+# as the value.
+
+def _promql_unquote(text: str) -> str:
+    out, i = [], 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            nxt = text[i + 1]
+            out.append({"n": "\n", "\\": "\\", '"': '"'}[nxt])
+            i += 2
+        else:
+            assert c not in ('"', "\n"), text
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+class TestLabelValueProperties:
+
+    @given(st.text(max_size=40))
+    @PILOT_SETTINGS
+    def test_reads_back_as_the_value_and_never_ends_the_string(self, value):
+        assert _promql_unquote(lp.label_value(value)) == value
+
+
+# ---------------------------------------------------------------------------
 # _validate_url_scheme — SSRF allowlist (pure scheme dispatch)
 # ---------------------------------------------------------------------------
 # Pilot batch 5: small but security-relevant. Every http_* helper in

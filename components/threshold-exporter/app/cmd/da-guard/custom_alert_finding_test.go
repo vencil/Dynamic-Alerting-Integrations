@@ -12,12 +12,12 @@ import (
 	"github.com/vencil/threshold-exporter/internal/guard/findingkind"
 )
 
-// #3234, #3235: every `_custom_alerts` entry the exporter does not serve is a
-// da-guard error — value_not_served (a refused `threshold:`, #3209),
+// Every `_custom_alerts` entry the exporter does not serve is a
+// da-guard error — value_not_served (a refused `threshold:`),
 // custom_alert_duplicate_series, or custom_alert_rejected for any other
 // rejection (a bad window, quantile, objective, recipe, …) — and
 // served-values prints that same kind on the entry (custom_alerts[].finding).
-// validate-config lists the findings (guard_errors, #3387). A served or disabled entry, and a switched-off
+// validate-config lists the findings (guard_errors). A served or disabled entry, and a switched-off
 // one the exporter would reject switched back on (a valid opt-out it counts
 // no error for), are neither.
 func TestGuard_EveryUnservedCustomAlertIsAFinding(t *testing.T) {
@@ -129,7 +129,7 @@ func TestGuard_EveryUnservedCustomAlertIsAFinding(t *testing.T) {
 	}
 }
 
-// #3235: a `_custom_alerts` block that does not decode serves nothing — one
+// A `_custom_alerts` block that does not decode serves nothing — one
 // custom_alert_rejected on Field `_custom_alerts`, exit 1 — and served-values
 // prints that kind as custom_alerts_finding (null for a block that decodes).
 func TestGuard_ACustomAlertsBlockThatDoesNotDecodeIsAFinding(t *testing.T) {

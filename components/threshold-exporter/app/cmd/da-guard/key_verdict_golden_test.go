@@ -1,7 +1,7 @@
 package main
 
 // key_verdict_golden_test.go — `da-guard key-verdict`'s whole document over a
-// few trees, pinned byte for byte (#3489). The Python tools read this
+// few trees, pinned byte for byte. The Python tools read this
 // document (scripts/tools/_lib_key_verdict.py) and judge nothing themselves,
 // so a change to any field of it — a verdict, a severity, a finding's
 // grouping, the JSON shape — is a change every caller sees. Each tree is one
@@ -36,11 +36,11 @@ const kvgADRTenant = "tenants:\n  db-a:\n" +
 var keyVerdictGoldenTrees = map[string]map[string]string{
 	// ADR-038's worked example: a misspelt key, a noop disable, a misspelt
 	// reserved key, a disable that switches its own critical tier off with
-	// it (#3046: disable_cascade), an annotation.
+	// it (disable_cascade), an annotation.
 	"adr-example": {"_defaults.yaml": kvgADRDefaults, "db-a.yaml": kvgADRTenant},
 	// A platform file's typo reaching two tenants is one notice; a tenant's
 	// own typo is one error per tenant; a disable switches off the critical
-	// tier it inherits too, with no finding (#3046).
+	// tier it inherits too, with no finding.
 	"platform-and-cascade": {
 		"_defaults.yaml":      "defaults:\n  mysql_connection_usage_percent: 80\n  redis_memory: 70\n",
 		"_platform.yaml":      "tenants:\n  ta:\n    mysql_conections: 5\n  tb:\n    mysql_conections: 5\n",
@@ -57,7 +57,7 @@ var keyVerdictGoldenTrees = map[string]map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _profile: gold\n    owner_tag: x\n",
 		"db-b.yaml": "tenants:\n  db-b:\n    _profile: gold\n    owner_tag: x\n",
 	},
-	// #3591: a reserved value the exporter does not read is judged in the
+	// A reserved value the exporter does not read is judged in the
 	// file and layer that writes it — an error in a tenant file, a notice
 	// in a profile (naming the tenants that bind it) or a root platform
 	// file's `tenants:` entry; a `_profile` naming no profile is one too.
@@ -67,11 +67,11 @@ var keyVerdictGoldenTrees = map[string]map[string]string{
 		"ta.yaml":        "tenants:\n  ta:\n    _profile: gold\n    _severity_dedup: maybe\n",
 		"tb.yaml":        "tenants:\n  tb:\n    _profile: silver\n",
 	},
-	// #3834: a reserved key written with a schedule its readers ignore —
+	// A reserved key written with a schedule its readers ignore —
 	// a window or an `expires:` — is judged where it is written, as an
 	// unread value is: an error in a tenant file, a notice in a profile or
 	// a root platform file's `tenants:` entry; a profile's `_severity_dedup`,
-	// which no reader reads in a profile (#2914), is that key's unread
+	// which no reader reads in a profile, is that key's unread
 	// finding alone, not a schedule one too; a threshold key's schedule is
 	// read.
 	"schedule-unread": {
@@ -84,9 +84,9 @@ var keyVerdictGoldenTrees = map[string]map[string]string{
 			"    mysql_connection_usage_percent: {default: \"70\", overrides: [{window: \"01:00-02:00\", value: \"90\"}]}\n",
 		"tb.yaml": "tenants:\n  tb:\n    mysql_connection_usage_percent: 60\n",
 	},
-	// No root platform file: since the built-in layer (#3832) the tree is
+	// No root platform file: since the built-in layer the tree is
 	// judged like any other — threshold keys against the built-in values
-	// (the misspelt one is unread), `_` keys as usual (#3832).
+	// (the misspelt one is unread), `_` keys as usual.
 	"no-root-file": {"ta.yaml": "tenants:\n  ta:\n    mysql_conections: 70\n    _routng: disable\n"},
 }
 

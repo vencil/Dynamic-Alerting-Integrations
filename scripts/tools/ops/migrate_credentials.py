@@ -117,7 +117,6 @@ from _lib_validation import (  # noqa: E402
 from _grar_merge import FINDING_KINDS, OWN_NAME_PREFIX  # noqa: E402
 from _grar_parse import RawReceiver, Unjudged, file_receivers, raw_receivers  # noqa: E402
 
-TOOL = "migrate-credentials"
 SCHEMA = "da-tools.migrate-credentials/v1"
 #: A one-line stand-in for a value whose line is looked up (`_plan`).
 _LOCATE = "@@da-migrate-locate-{}@@"
@@ -222,8 +221,7 @@ def _parse_args(argv: Optional[list[str]]) -> argparse.Namespace:
                                 description=h["description"])
     # #3751: a conf.d with no config file is a run with no credential to
     # migrate (rc 0), as before; the path and a root da-guard cannot list
-    # are refused naming the flag. Declared here, not through the shared
-    # `_lib_io.add_config_dir_arg`.
+    # are refused naming the flag.
     _lib_input.add_input(p, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_ALLOWED, required=True,
                          help=h["config_dir"])

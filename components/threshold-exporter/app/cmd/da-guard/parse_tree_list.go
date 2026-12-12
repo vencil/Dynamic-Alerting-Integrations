@@ -2,7 +2,7 @@ package main
 
 // parse-tree's per-path index ("entries"), and the two modes that write it
 // alone: --list-only --config-dir (list mode) and --list-only --names (names
-// mode) (ADR-036 §2, §7 step 9; #3206). List mode answers "which conf.d
+// mode) (ADR-036 §2, §7 step 9). List mode answers "which conf.d
 // files are there, what is each one, who reads it" without reading or
 // parsing a byte of any file — for a reader that needs the file list and not
 // the content (a tool that walks conf.d to copy, hash or count files), so it
@@ -16,7 +16,6 @@ package main
 // shared with tree mode: the two modes cannot list a path differently.
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -274,14 +273,11 @@ func runParseTreeList(f *parseTreeFlags, stdin io.Reader, stdout io.Writer, fail
 		if err != nil {
 			return fail("--names: %v", err)
 		}
-		// Before decoding: json.Unmarshal turns each invalid byte into
-		// U+FFFD, so a name checked after it is always valid UTF-8 — and two
-		// different names could come out as one.
-		if !utf8.Valid(raw) {
-			return fail("--names: the input is not valid UTF-8; JSON cannot carry such a name")
-		}
+		// decodeStringList refuses bytes that are not UTF-8 and lone surrogate
+		// escapes before decoding: encoding/json would turn each into U+FFFD,
+		// so two different names could come out as one.
 		var names []string
-		if err := json.Unmarshal(raw, &names); err != nil {
+		if names, err = decodeStringList(raw); err != nil {
 			return fail("--names: not a JSON array of strings: %v", err)
 		}
 		idx, err = parseTreeNamesOf(names)

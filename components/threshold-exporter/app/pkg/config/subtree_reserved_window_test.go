@@ -5,7 +5,7 @@ package config
 // exactly its `default` written alone at the same level. The overlay strips
 // the schedule (servedValue) BEFORE judging the value (subtreeLevelRead),
 // so no window decides what is handed down, while the readers read the
-// `default` alone (#3269). Since #3341 a subtree hands none of these keys
+// `default` alone. Since #3341 a subtree hands none of these keys
 // down at all; the property still holds (both are not applied), and the
 // accounting — the #3269 WARN, da-guard's subtree_default_reserved_key —
 // still names the windowed value exactly as its default alone.
@@ -199,7 +199,7 @@ func TestSubtreeScheduledReserved_IsItsDefaultAlone(t *testing.T) {
 							continue
 						}
 						// The #3269 WARN's split: a subtree applies none of
-						// these keys (#3341), so every schedule is named as
+						// these keys, so every schedule is named as
 						// not applied at all.
 						entry := "finance/us/_defaults.yaml: defaults." + key
 						wantOnly, wantNot := []string(nil), []string{entry}
@@ -221,7 +221,7 @@ func TestSubtreeScheduledReserved_IsItsDefaultAlone(t *testing.T) {
 // level write the key" question asks the overlay's one reading: refusedKeys
 // and levelWritesSpelling answer for a windowed value exactly what they
 // answer for its default alone, and subtreeLevelValue's verdict on these
-// keys is subtreeNotCarried whatever the value (#3341).
+// keys is subtreeNotCarried whatever the value.
 func TestSubtreeScheduledReserved_PredicatesAgree(t *testing.T) {
 	t.Parallel()
 	cfg := &ThresholdConfig{StateFilters: map[string]StateFilter{"maintenance": {}}}
@@ -234,7 +234,7 @@ func TestSubtreeScheduledReserved_PredicatesAgree(t *testing.T) {
 			// default threshold-shaped, window not.
 			{map[string]any{"default": "disable", "overrides": []any{map[string]any{"window": "03:00-04:00", "value": "enable"}}}, "disable"},
 			{map[string]any{"default": 80, "expires": "2099-01-01T00:00:00Z"}, 80},
-			// a null default writes nothing, as the scalar null (#3295).
+			// a null default writes nothing, as the scalar null.
 			{map[string]any{"default": nil, "overrides": []any{map[string]any{"window": "03:00-04:00", "value": "disable"}}}, nil},
 			{map[string]any{"default": nil, "expires": "2099-01-01T00:00:00Z"}, nil},
 		} {
@@ -257,7 +257,7 @@ func TestSubtreeScheduledReserved_PredicatesAgree(t *testing.T) {
 			}
 		}
 	}
-	// A threshold key is untouched: `default: ""` + a window still writes (#1569).
+	// A threshold key is untouched: `default: ""` + a window still writes.
 	th := map[string]any{"default": "", "overrides": []any{map[string]any{"window": "03:00-04:00", "value": 90}}}
 	if !levelWritesSpelling(map[string]any{"mysql_connections": th}, "mysql_connections") ||
 		refusedKeys(map[string]any{"mysql_connections": th})["mysql_connections"] {

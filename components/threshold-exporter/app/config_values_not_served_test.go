@@ -1,6 +1,6 @@
 package main
 
-// #2065: da_config_values_not_served{reason} and its WARN, published at
+// da_config_values_not_served{reason} and its WARN, published at
 // commit time from the resolver's own record and the build's refused
 // subtree values.
 
@@ -196,7 +196,7 @@ func TestValuesNotServed_FlatIncrementalReload(t *testing.T) {
 		!strings.Contains(lines[len(lines)-1], `tenant="tx" key="mysql_connections{db=\"x\"}" reason=unconsumed`) {
 		t.Errorf("unread lines %q, want the reload's naming tx's dimensional key unconsumed", lines)
 	}
-	// #2031: a threshold written under two spellings is counted on this
+	// A threshold written under two spellings is counted on this
 	// path too.
 	writeTestYAML(t, path, "tenants:\n  tx:\n    'mysql_connections{db=\"x\"}': 5\n    \"mysql_connections{db='x'}\": 6\n")
 	m.tickOnce()
@@ -278,7 +278,7 @@ func TestValuesNotServed_GaugeRegisteredUnderItsName(t *testing.T) {
 // so the repo's re-introduction guard does not read the fixture as config.
 const retiredCPUKey = "mysql_" + "cpu"
 
-// TestValuesNotServed_MatchesEffectiveOnEveryShape (#2065 r1 M1, L1): on each
+// TestValuesNotServed_MatchesEffectiveOnEveryShape: on each
 // shape the exporter's (tenant, key, reason) set is `da-guard effective`'s
 // not_served restricted to ValueNotServedAsWritten — the key in the
 // effective config's spelling — and the gauge counts those pairs. A refused
@@ -353,7 +353,7 @@ func TestValuesNotServed_MatchesEffectiveOnEveryShape(t *testing.T) {
 		{"F15 retired spelling", map[string]string{
 			"team/t.yaml": "tenants:\n  tx:\n    " + retiredCPUKey + ":\n      default: \"20\"\n" + sameEnds,
 		}, map[string]float64{config.NotServedWindowInvalid: 1}},
-		// #2031: one mapping writes a threshold under two spellings.
+		// One mapping writes a threshold under two spellings.
 		{"dimensional key spelled twice in the tenant file", map[string]string{
 			"team/t.yaml": "tenants:\n  tx:\n    'redis_queue_length{b=\"2\",a=\"1\"}': 5\n    'redis_queue_length{a=\"1\", b=\"2\"}': 6\n",
 		}, map[string]float64{config.NotServedSpellingDuplicate: 1}},
@@ -427,7 +427,7 @@ func TestValuesNotServed_MatchesEffectiveOnEveryShape(t *testing.T) {
 	}
 }
 
-// TestValuesNotServed_RejectedIsTheEffectiveVerdictAndStable (#2065 r3): for
+// TestValuesNotServed_RejectedIsTheEffectiveVerdictAndStable: for
 // the two-spelling shapes of review r3 (A1–A9: refused and valid values of
 // a threshold under both #1231 spellings, across levels and within one), the
 // exporter's value_rejected pairs are the effective resolver's value_rejected
