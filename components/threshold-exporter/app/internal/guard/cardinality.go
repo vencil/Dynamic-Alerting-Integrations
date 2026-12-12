@@ -1,6 +1,6 @@
 package guard
 
-// Cardinality guard — PR-3 of the C-12 Dangling Defaults Guard family.
+// Cardinality guard.
 //
 // Premise: the exporter's resolver (pkg/config resolve.go,
 // resolveAtWithStats) enforces a per-tenant ceiling on the user_threshold

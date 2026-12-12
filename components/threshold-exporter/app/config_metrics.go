@@ -401,8 +401,7 @@ func (cm *configMetrics) IncDefaultsNoopBy(n int) {
 // IncDefaultsShadowed bumps the shadowed-defaults counter — called once
 // per dependent tenant whose merged_hash didn't move because every
 // changed defaults key is overridden by that tenant's source YAML.
-// Distinct from IncDefaultsNoop, which now counts
-// only cosmetic edits.
+// Distinct from IncDefaultsNoop, which counts only cosmetic edits.
 func (cm *configMetrics) IncDefaultsShadowed() {
 	cm.DefaultsShadowed.Inc()
 }

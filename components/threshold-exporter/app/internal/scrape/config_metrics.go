@@ -70,8 +70,8 @@ type ConfigMetrics struct {
 	BlastRadius        *prometheus.HistogramVec // per-tick (reason,scope,effect) tenants-affected distribution
 	ReloadDuration     prometheus.Histogram     // end-to-end diffAndReload elapsed (debounce window → atomic swap done)
 	DebounceBatch      prometheus.Histogram     // count of triggers coalesced per fired window (debounce effectiveness)
-	LastScanComplete   prometheus.Gauge         // v2.8.0 B-1.P2-a: wall-clock unix seconds at most-recent successful conf.d tree scan completion (e2e harness anchor T1; production stuck-detection)
-	LastReloadComplete prometheus.Gauge         // v2.8.0 B-1.P2-a: wall-clock unix seconds at most-recent successful diffAndReload completion (e2e harness anchor T2; production stuck-detection)
+	LastScanComplete   prometheus.Gauge         // wall-clock unix seconds at most-recent successful conf.d tree scan completion (e2e harness anchor T1; production stuck-detection)
+	LastReloadComplete prometheus.Gauge         // wall-clock unix seconds at most-recent successful diffAndReload completion (e2e harness anchor T2; production stuck-detection)
 	ValidUntil         prometheus.Gauge         // #4263: unix seconds of the committed config's next threshold `expires:` (0: none)
 	FreeOSMemory       prometheus.Counter       // #459: count of explicit runtime/debug.FreeOSMemory() calls after reload (opt-in -free-os-mem-after-reload; 0 when lever disabled)
 	// State-coded gauge: tenants that inherit a key existing ONLY in a

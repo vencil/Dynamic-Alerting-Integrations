@@ -9,7 +9,7 @@ package main
 // series for it (value_unparsed_dropped), never applies a schedule window it
 // cannot read (window_invalid), or keeps a shallower level's value where a
 // subtree `_defaults.yaml` wrote one that is not threshold-shaped
-// (value_rejected). Before this the only trace was the resolver's WARN
+// (value_rejected). Without it the only trace would be the resolver's WARN
 // printed on every scrape, and nothing for value_rejected.
 //
 // ⛔ NO VERDICT OF ITS OWN. The tenant half is ThresholdConfig.ValuesNotServed

@@ -55,7 +55,7 @@ import (
 )
 
 // Reload trigger reasons — label values for the
-// da_config_reload_trigger_total CounterVec (collector.go Phase 4).
+// da_config_reload_trigger_total CounterVec.
 //
 // Kept as constants (not an enum type) so the metric label and the log line
 // always agree string-for-string. Python describe_tenant.py doesn't emit
@@ -892,10 +892,10 @@ func (m *ConfigManager) reloadDir() (reloaded, noOp int, err error) {
 //
 // When the merge fails on a defaults-chain
 // parse error, classify the offending file, increment
-// `da_config_parse_failure_total` and ERROR-log it. Cycle-6 RCA showed
-// that broken `_defaults.yaml` silently dropped the entire defaults
-// block — the upstream `WARN: skipping merged_hash for tenant=X` line
-// alone (logMergeSkip) was too easy to miss in `gh run view --log`.
+// `da_config_parse_failure_total` and ERROR-log it: a broken
+// `_defaults.yaml` drops the entire defaults block, and the upstream
+// `WARN: skipping merged_hash for tenant=X` line (logMergeSkip) alone is
+// too easy to miss.
 // Per-tenant duplication is intentional: ops alerts on the metric
 // (`sum(rate(da_config_parse_failure_total{file_basename="_defaults.yaml"}
 // [5m])) > 0`) and the count itself is the blast-radius signal.

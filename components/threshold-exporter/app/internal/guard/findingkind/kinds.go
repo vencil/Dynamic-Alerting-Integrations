@@ -23,7 +23,7 @@ var (
 		"judges a tenant override against the defaults value it inherits")
 )
 
-// Cardinality findings (PR-3; see internal/guard/cardinality.go).
+// Cardinality findings (see internal/guard/cardinality.go).
 var (
 	FindingCardinalityExceeded = register("cardinality_exceeded",
 		"judges a tenant's predicted series count against the cardinality cap")

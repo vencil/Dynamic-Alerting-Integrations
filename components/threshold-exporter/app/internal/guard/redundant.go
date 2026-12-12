@@ -1,19 +1,18 @@
 package guard
 
-// Redundant-override check — Claude补 layer per planning §C-12.
+// Redundant-override check.
 //
 // Premise: a tenant.yaml field that has the same value as the new
 // `_defaults.yaml` at the same dotted path carries no information.
 // At runtime ADR-017 deepMerge produces the same effective value
 // either way, so the override is dead weight that:
-//   - Bloats per-tenant YAML (the GitOps anti-pattern Phase .c
-//     fights).
+//   - Bloats per-tenant YAML (a GitOps anti-pattern).
 //   - Hides genuine intent — a future reviewer can't tell whether
 //     the tenant author MEANT to override (keeping the value pinned
 //     even if defaults change) or just forgot to remove a stale
 //     line.
 //
-// PR-1 emits SeverityWarn so reviewers see the cleanup hint without
+// It emits SeverityWarn so reviewers see the cleanup hint without
 // blocking merge. The duplication is harmless at runtime.
 //
 // What counts as redundant:
@@ -145,14 +144,13 @@ func tenantDefaultsLeaves(input CheckInput, tenantID string, globalLeaves map[st
 	return globalLeaves
 }
 
-// scalarsEqual is the PR-1 equality test for redundant-override
+// scalarsEqual is the equality test for redundant-override
 // detection. Returns true for matching scalars + nil; returns
 // false for any structured value (map / slice) so we don't false-
 // positive on order drift in slices or key drift in maps.
 //
-// Per the package header: PR-1 deliberately scopes redundancy
-// detection to scalars; PR-2 may layer reflect.DeepEqual when the
-// customer corpora justify the false-positive trade-off.
+// Redundancy detection is deliberately scoped to scalars: a
+// structural comparison would trade in false positives.
 func scalarsEqual(a, b any) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
