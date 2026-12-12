@@ -1000,8 +1000,8 @@ class TestCheckHintsPointSomewhereCustomersCanOpen:
         )
 
     def test_every_hint_target_is_reachable(self):
-        assert vc._CHECK_HINTS, "no hints defined"
-        for check, (hint, docs) in vc._CHECK_HINTS.items():
+        assert vc.CHECKS, "no checks registered"
+        for check, hint, docs in ((c.name, c.hint, c.docs) for c in vc.CHECKS):
             assert hint, f"{check}: empty hint"
             if docs.startswith(("http://", "https://")):
                 # Absolute URLs are already openable, but they still have to
@@ -1186,6 +1186,50 @@ class TestNoCheckCanKillTheReport:
         out = capsys.readouterr().out
         assert exc.value.code == 0, out
         assert "[FAIL]" not in out, out
+
+
+class TestARegisteredCheckNeedsNoOtherEdit:
+    """A check is its function plus one `CHECKS` entry: the text report, the
+    --json document, the summary counts and the exit code take it from there.
+
+    The probe is appended to `CHECKS` and nothing else is touched, so a
+    report, json key, count or exit rule that is still hand-listed somewhere
+    leaves the probe out of it and fails here."""
+
+    HINT = "Probe hint: fix the probe."
+
+    def _run(self, tmp_path, monkeypatch, capsys, cli_argv, *extra):
+        def check_probe(config_dir):
+            assert config_dir == conf_d
+            return vc._make_result("probe", vc.FAIL, ["probe finding"])
+
+        probe = vc.Check("probe", lambda i: vc._call(check_probe, i.args.config_dir),
+                         self.HINT, "docs/cli-reference.md#validate-config")
+        monkeypatch.setattr(vc, "CHECKS", vc.CHECKS + (probe,))
+        conf_d = TestNoCheckCanKillTheReport._conf_d(tmp_path)
+        cli_argv("validate_config", "--config-dir", conf_d, *extra)
+        with pytest.raises(SystemExit) as exc:
+            _as_run(vc.main())
+        return exc.value.code, capsys.readouterr().out
+
+    def test_text_report(self, tmp_path, monkeypatch, capsys, cli_argv):
+        rc, out = self._run(tmp_path, monkeypatch, capsys, cli_argv)
+        # Every registered row this argv asks for, the probe included (`CHECKS`
+        # is still patched here); --rule-packs / --version-check are not given.
+        n = sum(1 for c in vc.CHECKS if c.name not in ("custom_rules", "versions"))
+        assert rc == vc.EXIT_VIOLATION, out
+        assert "[FAIL] probe\n       probe finding\n" in out, out
+        assert f"-> Suggested action: {self.HINT}" in out, out
+        assert f"Total: {n} checks | {n - 1} pass | 0 warn | 1 fail" in out, out
+        assert out.index("[PASS] tier_inversion") < out.index("[FAIL] probe"), out
+
+    def test_json_document(self, tmp_path, monkeypatch, capsys, cli_argv):
+        rc, out = self._run(tmp_path, monkeypatch, capsys, cli_argv, "--json")
+        assert rc == vc.EXIT_VIOLATION, out
+        row = json.loads(out)[-1]
+        assert row["check"] == "probe" and row["status"] == vc.FAIL, row
+        assert row["suggested_action"] == self.HINT, row
+        assert row["docs_link"] == vc._docs_url("docs/cli-reference.md#validate-config"), row
 
 
 class TestRunCheckContract:
@@ -1480,13 +1524,13 @@ def _caveat_fragment() -> str:
 def _generic_routes_hint() -> str:
     """The stock advice for the `routes` row, read from the shipped table.
 
-    ⛔ Never retyped. Blind review reworded a `_CHECK_HINTS` entry — an
+    ⛔ Never retyped. Blind review reworded a check's hint — an
     ordinary copy edit — and measured two positive assertions going red
     while **four** `"Remove unknown keys" not in …` controls silently became
     vacuous, because a reworded string satisfies a `not in` on the old
     wording. The same trap the caveat constants were hoisted for.
     """
-    return vc._CHECK_HINTS["routes"][0].split(".")[0]
+    return vc._check_hint("routes")[0].split(".")[0]
 
 
 def _report_row(out: str, check: str) -> str:
@@ -2244,7 +2288,7 @@ class TestTenantUniqueness:
         detail = " ".join(r["details"])
         assert "bad.yaml" in detail, detail
         assert "not a clean result" in detail, detail
-        # ⛔ Its own advice. `_CHECK_HINTS` is keyed by check name, so this row
+        # ⛔ Its own advice. The check hint is keyed by check name, so this row
         # used to print the FAIL advice — "decide which single file owns each
         # tenant listed above" — directly under a row saying nothing is listed.
         assert "listed above" not in (r.get("hint") or ""), r
@@ -2257,7 +2301,7 @@ class TestTenantUniqueness:
         the worse fix gets dismantled by the people who follow it.
 
         ⛔ BOTH CARRIERS, and the first version of this pinned only the first.
-        Blind review swapped the ``_CHECK_HINTS`` entry for "Delete the
+        Blind review swapped the check's hint for "Delete the
         duplicate file to make this green." and the whole file stayed green
         (143 passed) — while that string is what the report prints under
         ``-> Suggested action:``, i.e. the line an operator actually reads as
@@ -2267,7 +2311,7 @@ class TestTenantUniqueness:
         detail = " ".join(vc.check_tenant_uniqueness(d)["details"]).lower()
         assert "delete" not in detail, detail
         assert "decision this tool cannot make" in detail, detail
-        hint = vc._CHECK_HINTS["tenant_uniqueness"][0].lower()
+        hint = vc._check_hint("tenant_uniqueness")[0].lower()
         assert "delete" not in hint, hint
 
     def test_end_to_end_exits_1_and_prints_both_files(self, tmp_path, capsys,
