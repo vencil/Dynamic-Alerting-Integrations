@@ -121,7 +121,6 @@ modules:
       site_path_text: "#1560 ⑤-b spelling of one CREDENTIAL_REF_SITES path (keys joined by '.', '*' kept, '[]' appended); every row's text pinned by tests/ops/test_grar_secret_ref.py::test_shared_secret_fields_are_the_table_paths"
       shared_secret_field_texts: "#1560 ⑤-b set of site_path_text over CREDENTIAL_REF_SITES (data, no law); pinned with site_path_text by tests/ops/test_grar_secret_ref.py::test_shared_secret_fields_are_the_table_paths"
       credential_shape_problems: "#1560 ⑤-b a walk of the credential site tables (data-table-driven, not a numeric/string law); example-pinned"
-      value_paths_to_mask: "#1560 ⑤-a the masking list (every written-out scalar on or below a credential row); example-pinned by tests/shared/test_credential_plaintext_policy.py and the canary tests of tests/ops/test_migrate_credentials.py"
 
   scripts/tools/_lib_label.py:
     covered:
@@ -439,8 +438,6 @@ modules:
       _ignored_hint: "#2960 message wording only (AM field / did-you-mean / read set); example-pinned by test_routing_ignored_keys.py"
       unknown_routing_keys: "#2983 closed filter (string key, `_routing` prefix, not in the layer's fixed set) over one mapping; every layer example-pinned by the shared table routing_unknown_keys_cases.json"
       _unknown_routing_hint: "#2983 message wording only (cross-layer / flat receiver type / did-you-mean / read set); example-pinned by test_routing_unknown_keys.py"
-      is_null_schedule: "#2708 closed shape predicate (a mapping whose only keys are a null `default`, an empty/null `overrides`, `expires`, `reason`), Go copy pkg/config nullSchedule; closed case list example-pinned by test_validate_config.py::TestScheduleNullHelpers::test_is_null_schedule_shapes (calls it directly) and cross-language by the n5-n13 rows of platform_tenant_overlay_matrix.json via describe_tenant"
-      writes_nothing: "#2708 one-line disjunction (reserved key excluded; null or is_null_schedule), Go copy pkg/config nullThreshold; example-pinned by test_validate_config.py::TestScheduleNullHelpers::test_is_null_schedule_shapes"
       _validate_profile_refs: "Covered by test_e2e_routing_profile.py integration"
       check_domain_policies: "Multi-branch policy validator; covered by test_e2e_routing_profile.py + test_domain_policy.py + test_grar_strict_hardening.py (strict fail-open closures)"
       list_tenant_subroutes: "#2243 sub-route lister feeding check_domain_policies (overrides, and since #2245 ADR-007 routes → (ref, match, effective config, inherited keys); #2252 back-fills undeclared timing/group_by from the tenant route); its skip rules mirror expand_routing_overrides' structural skips and share route_entry_matchers with expand_routing_routes, closed case lists example-pinned by test_generate_alertmanager_routes.py::TestDomainPolicyOverrideSubroutes + test_routing_profile_routes.py"

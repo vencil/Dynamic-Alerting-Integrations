@@ -1476,32 +1476,6 @@ def policy_document(data: dict, policy_path: str) -> PolicyDocument:
                           _load_shared_secrets(data, policy_path))
 
 
-def is_null_schedule(value: object) -> bool:
-    """Go ``nullSchedule`` (pkg/config/null_threshold.go, #2708): a mapping
-    whose ``default`` is null, with no override window (``overrides``
-    absent, ``[]`` or null) and no key other than ``expires`` / ``reason``.
-    It means what a plain null means."""
-    if not isinstance(value, dict) or "default" not in value \
-            or value["default"] is not None:
-        return False
-    for k, v in value.items():
-        if k in ("default", "expires", "reason"):
-            continue
-        if k == "overrides" and (v is None or (isinstance(v, list) and not v)):
-            continue
-        return False
-    return True
-
-
-def writes_nothing(key: object, value: object) -> bool:
-    """Go ``nullThreshold`` (#2518, #2708): a threshold key (no ``_``
-    prefix) written as null or as a null schedule (``is_null_schedule``) is
-    no write. A reserved key's null is ADR-017's delete, not this."""
-    if isinstance(key, str) and key.startswith("_"):
-        return False
-    return value is None or is_null_schedule(value)
-
-
 def _validate_profile_refs(parsed: dict) -> list[str]:
     """Validate that _routing_profile references point to existing profiles.
 

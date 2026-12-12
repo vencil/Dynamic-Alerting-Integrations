@@ -132,18 +132,11 @@ from _grar_parse import field_type_findings  # noqa: E402
 from _grar_routes import (  # noqa: E402, F401
     SlotVerdict,
     _build_enforced_routes,
-    build_dedup_inhibit_rules,
-    _build_override_matchers,
-    _build_override_route,
     _build_custom_alert_routes,
     _build_watchdog_route,
     _build_synthetic_probe_route,
     _build_sentinel_sinkhole_route,
-    _build_per_tenant_enforced_route,
-    _build_single_enforced_route,
     _build_tenant_routes,
-    _process_override_receiver,
-    _validate_override_matcher,
     expand_routing_overrides,
     expand_routing_routes,
     generate_inhibit_rules,
@@ -154,14 +147,10 @@ from _grar_routes import (  # noqa: E402, F401
 # ── Re-exports from _grar_render ───────────────────────────────────
 from _grar_render import (  # noqa: E402, F401
     BaseConfigInputError,
-    _apply_merged_configmap,
-    _read_existing_configmap,
-    _reload_alertmanager,
     apply_to_configmap,
     assemble_alertmanager_yml,
     assemble_configmap,
     load_base_config,
-    merge_generated,
 )
 # #2219: used here, not re-exported — hence no `# noqa: F401` (see the
 # `_lib_io` block above for why that marker must stay off used imports).
@@ -193,7 +182,7 @@ from _grar_render import assert_base_global_inherits_no_credentials  # noqa: E40
 # Used, so no F401 marker.
 from _grar_render import GeneratedConfigVerdict, evaluate_generated_config  # noqa: E402
 from _grar_render import (  # noqa: E402, F401  (read as `gen.…` by validate_config)
-    AM_ACCEPTED, AM_REJECTED, AM_UNUSABLE,
+    AM_REJECTED, AM_UNUSABLE,
 )
 # #2279: the shared "is this generation result unusable" predicate (a tree
 # with nothing to render asks it here; `evaluate_generated_config` otherwise).

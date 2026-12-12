@@ -31,7 +31,6 @@ Usage:
 """
 
 import os
-import subprocess
 import sys
 import urllib.parse
 from collections import defaultdict
@@ -90,16 +89,6 @@ def _query_failed(check, err):
         "caller_error": True,
         "detail": f"Query failed: {err[:60]}",
     }
-
-
-def run_cmd(cmd):
-    """Execute a command safely using list arguments only (no shell=True)."""
-    if not isinstance(cmd, list):
-        raise TypeError(f"run_cmd() requires list argument, got {type(cmd).__name__}")
-    try:
-        return subprocess.check_output(cmd, text=True, encoding="utf-8", errors="replace", stderr=subprocess.DEVNULL, timeout=120).strip()
-    except subprocess.CalledProcessError:
-        return None
 
 
 def routes_to(config_text, receiver):

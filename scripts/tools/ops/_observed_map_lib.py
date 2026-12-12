@@ -879,10 +879,6 @@ def resolve_observed(entry: dict[str, Any]) -> tuple[Optional[str], Optional[str
     return series, None
 
 
-# The recommender's usability policy for a map entry (#3017: named apart from
-# the backtest's, which reads the same facts).
-usable_for_recommend = resolve_observed
-
 _BACKTEST_DIRECTIONS = {">": "above", "<": "below"}
 
 
@@ -928,7 +924,7 @@ def lookup_reason(kind: LookupKind, key: str) -> Optional[str]:
 def usable_for_backtest(entry: dict[str, Any]) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """``(observed_series, "above" | "below", None)`` for an entry a backtest
     can replay — the series the alert compares and the way it compares — or
-    ``(None, None, reason)``. Unlike ``usable_for_recommend`` this ignores
+    ``(None, None, reason)``. Unlike ``resolve_observed`` this ignores
     ``recommendation_mode``: a by-design not-applicable floor still fires, and
     replaying it is exactly what a threshold change needs.
 

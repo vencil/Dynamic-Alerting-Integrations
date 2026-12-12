@@ -24,10 +24,8 @@ from _lib_constants import (  # noqa: F401
     RECEIVER_TYPES,
     RECEIVER_URL_FIELDS,
     JOB_DB_MAP,
-    ONBOARD_HINTS_FILENAME,
     DOCS_SITE_BASE,
     DOCS_INSTALL_URL,
-    _ALLOWED_SCHEMES,
 )
 
 from _lib_io import (  # noqa: F401
@@ -35,12 +33,8 @@ from _lib_io import (  # noqa: F401
     exit_on_yaml_file_error,
     load_yaml_file,
     OutputWriteError,
-    write_operator_output,
     write_operator_output_or_die,
-    open_operator_output,
-    ensure_dir,
     ensure_dir_or_die,
-    output_write,
     exit_on_output_write_error,
     write_onboard_hints,
     safe_label,
@@ -54,10 +48,8 @@ from _lib_validation import (  # noqa: F401
     non_negative_seconds,
     positive_int,
     positive_int_seconds,
-    url_problem,
     url_type,
     url_list_type,
-    UrlArg,
     output_dir_type,
     OutputDirArg,
     format_duration,
@@ -67,14 +59,9 @@ from _lib_validation import (  # noqa: F401
     receiver_exactly_one_problem,
     receiver_field_state,
     receiver_optional_problem,
-    receiver_bool_fields,
-    receiver_bool_problems,
-    is_bool_or_unset,
-    yaml_bool_literals,
     receiver_required_problem,
     FIELD_UNSET,
     FIELD_SET,
-    FIELD_NOT_STRING,
 )
 
 # #3133 batch 4: the (result, error) tuple readers — http_get_json,
@@ -86,5 +73,4 @@ from _lib_prometheus import (  # noqa: F401
     probe_health,
     QueryError,
     prometheus_range,
-    alertmanager_alerts,
 )

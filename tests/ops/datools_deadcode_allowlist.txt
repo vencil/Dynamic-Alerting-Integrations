@@ -90,61 +90,66 @@ scripts/tools/ops/_registry_lib.py function validate_registry
 scripts/tools/ops/init_project.py function _gen_defaults_yaml
 
 [test-only] only tests call or read it (a seam kept for a test, or a helper whose production caller is gone)
+# Seams and closed sets: a test resets process state through it, or pins a
+# production table / limit / flag set against the code that uses it.
 scripts/tools/_lib_compat.py variable PROJECT_ROOT_MARKERS
-scripts/tools/_lib_confedit.py function emit_all
+scripts/tools/_lib_exitcodes.py function reset_exit_state
+scripts/tools/_lib_output.py variable OUTPUT_ENTRY_POINTS
+scripts/tools/_lib_validation.py function yaml_bool_literals
+scripts/tools/_lib_validation.py variable PLAINTEXT_POLICIES
+scripts/tools/ops/_grar_merge.py variable FINDING_SEVERITIES
+scripts/tools/ops/_gsvc_proto.py variable SELF_CHECK_REASONS
+scripts/tools/ops/backtest_threshold.py variable IMPACT_KINDS
+scripts/tools/ops/config_diff.py variable GITHUB_COMMENT_HARD_LIMIT
+scripts/tools/ops/generate_alertmanager_routes.py variable FLAGS_CLASSIFIED_BY_MODE_GUARD
+scripts/tools/ops/generate_alertmanager_routes.py variable FLAGS_GUARDED_BY_BASE_CONFIG_CHECK
+scripts/tools/ops/generate_alertmanager_routes.py variable FLAGS_READ_IN_EVERY_MODE
+# Oracles: the test judges real output (a service answer, the repo's rule
+# packs and declarations, the docs' federation recipe) with them.
 scripts/tools/_lib_consumer_read.py class ChartValuesRules
 scripts/tools/_lib_consumer_read.py function stale_rule_source_entries
-scripts/tools/_lib_exitcodes.py function reset_exit_state
-scripts/tools/_lib_exitcodes.py function note_stdout_failure
-scripts/tools/_lib_io.py function load_yaml_file
-scripts/tools/_lib_kubectl.py function environment_failure_text
 scripts/tools/_lib_metric_sources.py function federated_infra_keep_regex
 scripts/tools/_lib_metric_sources.py function federated_infra_selector
 scripts/tools/_lib_metric_sources.py function unguarded_absences
-scripts/tools/_lib_output.py variable OUTPUT_ENTRY_POINTS
+scripts/tools/ops/_gsvc_proto.py function self_check_problem
+scripts/tools/ops/_gsvc_proto.py function validate_answer_problem
+scripts/tools/ops/_registry_lib.py function generated_file_paths
+scripts/tools/ops/_registry_lib.py function regen_surfaces
+scripts/tools/ops/_registry_lib.py function validation_candidates
+# Thin entries over a production path: the test drives logic the tools
+# run (a reader, a writer, a judge) through a by-path or by-value call.
+scripts/tools/_lib_confedit.py function emit_all
+scripts/tools/_lib_exitcodes.py function note_stdout_failure
+scripts/tools/_lib_io.py function load_yaml_file
 scripts/tools/_lib_parse_cache.py function refusal_now
-scripts/tools/_lib_parse_tree.py function confd_encode
 scripts/tools/_lib_parse_tree.py property not_a_file
 scripts/tools/_lib_paths.py function require_file
 scripts/tools/_lib_prometheus.py function query_prometheus_instant
 scripts/tools/_lib_prometheus.py function query_prometheus_range
 scripts/tools/_lib_tenant_state.py function load_state_file
-scripts/tools/_lib_validation.py function value_paths_to_mask
-scripts/tools/_lib_validation.py function yaml_bool_literals
-scripts/tools/_lib_validation.py variable PLAINTEXT_POLICIES
-scripts/tools/ops/_grar_merge.py variable FINDING_SEVERITIES
 scripts/tools/ops/_grar_render.py function load_base_config_file
-scripts/tools/ops/_grar_validate.py function writes_nothing
 scripts/tools/ops/_gsvc_proto.py function decode_frames
-scripts/tools/ops/_gsvc_proto.py function self_check_problem
-scripts/tools/ops/_gsvc_proto.py function validate_answer_problem
-scripts/tools/ops/_gsvc_proto.py variable SELF_CHECK_REASONS
-scripts/tools/ops/_observed_map_lib.py variable usable_for_recommend
 scripts/tools/ops/_registry_lib.py function default_value
-scripts/tools/ops/_registry_lib.py function generated_file_paths
-scripts/tools/ops/_registry_lib.py function regen_surfaces
-scripts/tools/ops/_registry_lib.py function validation_candidates
 scripts/tools/ops/_threshold_alerts.py function build_index
-scripts/tools/ops/backtest_threshold.py variable IMPACT_KINDS
-scripts/tools/ops/config_diff.py variable GITHUB_COMMENT_HARD_LIMIT
 scripts/tools/ops/deprecate_rule.py function carrier_health
 scripts/tools/ops/deprecate_rule.py function exporter_verdicts
 scripts/tools/ops/diagnose.py function lookup_tenant_profile
 scripts/tools/ops/explain_route.py function effective_sub_routes
 scripts/tools/ops/generate_alertmanager_routes.py function resolve_policy_file
-scripts/tools/ops/generate_alertmanager_routes.py variable FLAGS_CLASSIFIED_BY_MODE_GUARD
-scripts/tools/ops/generate_alertmanager_routes.py variable FLAGS_GUARDED_BY_BASE_CONFIG_CHECK
-scripts/tools/ops/generate_alertmanager_routes.py variable FLAGS_READ_IN_EVERY_MODE
 scripts/tools/ops/init_project.py function _gen_tenant_yaml
 scripts/tools/ops/init_project.py function _possible_mentions
 scripts/tools/ops/lint_custom_rules.py function collect_files
-scripts/tools/ops/migrate_rule.py function extract_label_matchers
 scripts/tools/ops/offboard_tenant.py function find_config_file
 scripts/tools/ops/onboard_platform.py function generate_tenant_routing_yamls
 scripts/tools/ops/onboard_platform.py function parse_scrape_configs
 scripts/tools/ops/onboard_platform.py function scan_rule_files
-scripts/tools/ops/shadow_verify.py function run_cmd
 scripts/tools/ops/state_reconcile.py function read_state
+# Kept, owner to decide: environment_failure_text is the #4640 review's
+# read/write wording that cutover_tenant does not call (it indexes
+# ENVIRONMENT_FAILURE_TEXT directly); confd_encode is the only Python client
+# of `da-guard confd-encode`, and its tests pin that subcommand's answer.
+scripts/tools/_lib_kubectl.py function environment_failure_text
+scripts/tools/_lib_parse_tree.py function confd_encode
 
 [unused] nothing calls or reads it, tests included (a test may name it in a docstring or a scan, never use it)
 
