@@ -349,8 +349,8 @@ def test_validate_fails_on_a_binding_violation(tmp_path):
 
 
 def vc_gen():
-    import generate_alertmanager_routes as gen
-    return gen
+    import _grar_validate as gv  # resolve_policy_file's home
+    return gv
 
 
 def test_validate_config_routes_row_fails_on_a_binding_violation(tmp_path):

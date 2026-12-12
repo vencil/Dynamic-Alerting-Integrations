@@ -85,7 +85,6 @@ EXPECTED_REEXPORTS: dict[str, tuple[str, ...]] = {
         "load_tenant_tree",
         "print_reader_warnings",  # #2906, for notification_tester (gar.*)
         "credential_findings",  # #1560 ⑤-b, for validate-config's routes row (gen.*)
-        "tree_refusal",  # read as `gar.…` by explain-route, test-notification, policy-engine
     ),
     "_grar_routes": (
         "SlotVerdict",  # #3076, for notification_tester (gar.*)

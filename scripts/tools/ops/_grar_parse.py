@@ -11,8 +11,6 @@ Functions:
   _merge_tenant_routing(...)    → 4-layer merge (defaults → profile → tenant)
   load_tenant_tree(dir)         → orchestrate the full pipeline (public entry),
                                   with the file accounting (#1460)
-  tree_refusal(...)             → (rc, lines) the generator refuses a scanned
-                                  tree for, in every mode
 """
 from __future__ import annotations
 
@@ -36,7 +34,7 @@ from _lib_validation import (  # noqa: E402  (#1560 ⑤-b: the one plaintext jud
 )
 from _lib_python import RECEIVER_TYPES  # noqa: E402  (#1560 ⑤-b)
 from _lib_constants import PLATFORM_ROUTING_KEYS  # noqa: E402  (#2904: a carrier's top-level keys)
-from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 # ADR-036 step 4 (#2906): every conf.d read on this path is `da-guard
@@ -70,7 +68,6 @@ from _grar_merge import (  # noqa: E402
     visible_routing_profiles,
 )
 from _grar_validate import (  # noqa: E402
-    duplicate_tenant_errors,
     FIELD_TYPE_ERROR_PREFIX,
     POLICY_ERROR_PREFIX,
     ROUTING_TREE_ERROR_PREFIX,
@@ -2125,147 +2122,6 @@ def print_reader_warnings(source: "TenantTree | dict") -> None:
              else source.unselected_carriers)
     for line in lines:
         print(safe_label(line), file=sys.stderr)
-
-
-# ── What the generator refuses a scanned tree for (every mode) ──
-# Each judgement as data — ``(rc, stderr lines)`` or the lines alone — so
-# generate-routes (its ``_refuse_*``), explain-route's trace,
-# test-notification and policy-engine refuse the same trees with the same
-# words (#2293).
-
-def unreadable_tenant_files_refusal(
-        files_read: int, tenant_file_errors: list[tuple[str, str]]) -> list[str]:
-    """The stderr lines of the #1460 refusal; [] = not refused.
-
-    The judgment `_refuse_unreadable_tenant_files` acts on, as data, so
-    explain-route's trace (#2293) refuses the same trees with the same words.
-    """
-    if not tenant_file_errors:
-        return []
-    return [
-        _refusal_line(
-            f"FAIL: {len(tenant_file_errors)} config file(s) could not be read — "
-            f"refusing to treat the remaining {files_read} as the whole tree:"),
-        *(_refusal_line(f"  {shown_file(fname)}: {safe_label(reason)}",
-                        kind="tenant_file_unreadable", file=fname)
-          for fname, reason in tenant_file_errors),
-        _refusal_line(
-            "  ⛔ Every tenant in a skipped file is ABSENT from this run, so no "
-            "verdict over the rest is a verdict over your conf.d. Repair the "
-            "file (or remove it from conf.d) and re-run."),
-    ]
-
-
-def _refusal_line(text: str, *, kind: str = "refusal_summary",
-                  **fields: str | None) -> Finding:
-    """#2766: one line of a refusal (blocking in every mode) as a Finding.
-
-    A refusal's framing lines (``FAIL: …``, the ⛔ advice) are
-    ``refusal_summary``; the itemised lines carry their own kind.
-    """
-    return Finding(text, kind=kind, severity="error", blocks="always",
-                   **fields)
-
-
-def duplicate_tenants_refusal(duplicates: dict[str, list[str]]) -> list[str]:
-    """The stderr lines of the #2315 refusal; [] = not refused.
-
-    The judgment `_refuse_duplicate_tenants` acts on, as data (see
-    `unreadable_tenant_files_refusal`).
-    """
-    dups = duplicate_tenant_errors(duplicates)
-    if not dups:
-        return []
-    return [_refusal_line(f"FAIL: {len(dups)} tenant(s) declared in more than one file — "
-                          "nothing was written or applied:"),
-            *(e.with_text(safe_label(e)) for e in dups)]
-
-
-def routing_tree_errors_refusal(
-        errors: list[tuple[str, str, str, str]]) -> list[str]:
-    """The stderr lines of the #2326 refusal; [] = not refused.
-
-    *errors* are the BLOCKING routing-tree findings
-    (`TenantTree.routing_tree_errors`). The judgment
-    `_refuse_routing_tree_errors` acts on, as data (see
-    `unreadable_tenant_files_refusal`).
-    """
-    if not errors:
-        return []
-    return [_refusal_line(f"ERROR: {len(errors)} routing-tree error(s) — nothing was "
-                          f"generated, written or applied (ADR-017 Decision 9):"),
-            *(_refusal_line(f"  {safe_label(msg)}", kind=kind, file=fname,
-                            field=field)
-              for kind, fname, field, msg in errors)]
-
-
-def invalid_tenant_ids_refusal(invalid_ids: list[str],
-                               files: "dict[str, list[str]] | None" = None) -> list[str]:
-    """The stderr lines of the ADR-035 §3 refusal; [] = not refused.
-
-    The judgment `_refuse_invalid_tenant_ids` acts on, as data (see
-    `unreadable_tenant_files_refusal`). *files*: id → the tenant files
-    declaring it (`TenantTree.invalid_tenant_id_files`); each line and
-    finding names the first (#3703: an id that is not printed is found by
-    its file).
-    """
-    if not invalid_ids:
-        return []
-    files = files or {}
-    return [_refusal_line(f"FAIL: {len(invalid_ids)} invalid tenant id(s) — nothing was "
-                          "generated, written or applied; rename the tenant(s):"),
-            *(_refusal_line(f"  {safe_label(invalid_tenant_id_text(t, files.get(t, ())))}",
-                            kind="invalid_tenant_id", tenant=tenant_id_field(t),
-                            file=(files.get(t) or [None])[0])
-              for t in invalid_ids)]
-
-
-def field_type_errors_refusal(errors: list) -> list[str]:
-    """The stderr lines of the #2906 / #3116 refusal; [] = not refused.
-
-    The judgment `_refuse_field_type_errors` acts on, as data (see
-    `unreadable_tenant_files_refusal`).
-    """
-    if not errors:
-        return []
-    # #3116: one header for every kind it carries — a boolean / enum field
-    # of the wrong type (#2906), a domain policy that cannot be enforced as
-    # written, a policy file that cannot be used.
-    return [_refusal_line(f"FAIL: {len(errors)} config problem(s) — nothing was "
-                          "generated, written or applied:"),
-            *(f.with_text(safe_label(f)) for f in field_type_findings(errors))]
-
-
-def tree_refusal(files_read: int, tenant_file_errors: list[tuple[str, str]],
-                 duplicates: dict[str, list[str]],
-                 routing_tree_problems: list[tuple[str, str, str, str]],
-                 invalid_tenant_ids: list[str] | None = None,
-                 field_type_errors: list | None = None,
-                 *, invalid_tenant_id_files: "dict[str, list[str]] | None" = None,
-                 ) -> tuple[int, list[str]]:
-    """What `main()` refuses a scanned tree for: ``(rc, stderr lines)``.
-
-    ``(EXIT_OK, [])`` = not refused. The order is `main()`'s — unreadable
-    tenant file (#1460, rc 1), duplicate tenant (#2315, rc 1), routing-tree
-    error (#2326, rc 2), invalid tenant id (ADR-035 §3, rc 1), field type
-    (#2906, rc 1) — and `main()` exits on the first refusal, so only that
-    one's lines and rc.
-    *routing_tree_problems* is every routing-tree finding; only the blocking
-    kinds refuse, the same filter as `TenantTree.routing_tree_errors`.
-    """
-    blocking = [p for p in routing_tree_problems
-                if p[0] in BLOCKING_TREE_KINDS]
-    for rc, lines in (
-            (EXIT_VIOLATION, unreadable_tenant_files_refusal(
-                files_read, tenant_file_errors)),
-            (EXIT_VIOLATION, duplicate_tenants_refusal(duplicates)),
-            (EXIT_CALLER_ERROR, routing_tree_errors_refusal(blocking)),
-            (EXIT_VIOLATION, invalid_tenant_ids_refusal(
-                sorted(set(invalid_tenant_ids or []), key=str), invalid_tenant_id_files)),
-            (EXIT_VIOLATION, field_type_errors_refusal(field_type_errors or []))):
-        if lines:
-            return rc, lines
-    return EXIT_OK, []
 
 
 # ============================================================
