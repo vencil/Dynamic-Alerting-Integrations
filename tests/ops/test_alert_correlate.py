@@ -640,6 +640,13 @@ class TestAlertmanagerUrl:
         ac.load_alerts_from_alertmanager("http://h:9090/sub:9090x")
         assert urls[0] == "http://h:9093/sub:9090x/api/v2/alerts", urls
 
+    def test_a_zero_padded_port_still_gives_a_well_formed_url(self):
+        assert ac.derive_alertmanager_url("http://prom:09090") == "http://prom:9093"
+
+    def test_ipv6_and_userinfo_survive_the_swap(self):
+        assert (ac.derive_alertmanager_url("http://u:p@[::1]:9090/x")
+                == "http://u:p@[::1]:9093/x")
+
     def test_an_explicit_alertmanager_is_used_and_must_answer(self, monkeypatch):
         import _lib_prometheus as lp
         urls = self._record(monkeypatch, (None, "refused"))
@@ -655,3 +662,25 @@ class TestAlertmanagerUrl:
                  "--alertmanager", "http://am:9093")
         emit_result(ac.main())
         assert seen == ["http://am:9093"]
+
+
+class TestPendingAlertsAreNotIncidents:
+    """Prometheus /api/v1/alerts 同時列 `pending` 與 `firing`。起點讀得到之後，
+    pending 告警會被分群，`--ci` 因此 rc 1——它們還沒觸發。"""
+
+    def _doc(self, state):
+        return {"data": {"alerts": [
+            {"labels": {"alertname": n, "tenant": "t", "severity": "critical"},
+             "state": state, "activeAt": "2026-01-01T00:00:00Z"}
+            for n in ("A", "B")]}}
+
+    def test_pending_alerts_are_dropped(self):
+        assert ac.alerts_from_document(self._doc("pending")) == []
+
+    def test_firing_alerts_are_kept(self):
+        assert len(ac.alerts_from_document(self._doc("firing"))) == 2
+
+    def test_alertmanager_status_objects_are_kept(self):
+        doc = [{"labels": {"alertname": "A"}, "status": {"state": "active"},
+                "startsAt": "2026-01-01T00:00:00Z"}]
+        assert len(ac.alerts_from_document(doc)) == 1

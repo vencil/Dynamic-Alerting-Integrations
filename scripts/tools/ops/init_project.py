@@ -3428,7 +3428,7 @@ def _prompt_multi(prompt_text: str, choices: list[str], defaults: Optional[list[
                 continue
             if token in choices:
                 pick = token
-            elif token.isdigit() and 1 <= int(token) <= len(choices):
+            elif token.isascii() and token.isdigit() and 1 <= int(token) <= len(choices):
                 pick = choices[int(token) - 1]
             else:
                 unknown.append(token)
