@@ -1,7 +1,7 @@
 package config
 
 // ============================================================
-// Simulate primitive (v2.8.0 Phase .c C-7b)
+// Simulate primitive
 // ============================================================
 //
 // SimulateEffective answers "if I committed this tenant.yaml under this

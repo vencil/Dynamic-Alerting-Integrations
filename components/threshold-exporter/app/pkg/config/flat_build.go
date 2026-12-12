@@ -100,8 +100,8 @@ type FlatBuild struct {
 	// because they failed to parse: a tenant file the walker rejected
 	// (TreeFile.ParseFailed), a `_`-prefixed file parsePartialConfig
 	// rejected, and a nested `_` file the syntax probe rejected — the three
-	// places that count da_config_parse_failure_total on this build (#1988
-	// W1). nil when every file parsed. The exporter does not read it: it has
+	// places that count da_config_parse_failure_total on this build. nil
+	// when every file parsed. The exporter does not read it: it has
 	// the counter and the log line. A reader without either (tenant-api via
 	// LoadDirAt) would otherwise see a broken tenant file as a tenant that
 	// does not exist.

@@ -450,7 +450,7 @@ func TestResolveThresholdExpiries_AliasedKeyUnderRenamedDefaults(t *testing.T) {
 		[]string{"mysql/cpu/warning=80", "mysql/threads_running/warning=80"}, "expired alias override")
 }
 
-// TestApplyProfiles_TenantWinsAcrossSpellings: the four-layer priority
+// TestApplyProfiles_TenantWinsAcrossSpellings: the layer priority
 // (tenant override beats profile) must hold when the two layers use different
 // spellings of the same threshold — in BOTH directions. Without the
 // alias-aware fill-in check, the profile value would land next to the

@@ -6,8 +6,7 @@ package config
 //
 // This file provides a standalone hierarchy resolver that does not depend on
 // the exporter's `main` package ConfigManager. It is imported by tenant-api
-// (components/tenant-api) for the GET /tenants/{id}/effective endpoint
-// introduced in v2.7.0 (§8.11.3 Phase 6).
+// (components/tenant-api) for the GET /tenants/{id}/effective endpoint.
 //
 // Not a second implementation. The WALK is the exporter's own: ResolveEffective
 // runs one ScanDirTree (tree_scan.go, the one conf.d walker the exporter's
@@ -69,7 +68,7 @@ var ErrTenantNotFound = errors.New("tenant not found in config tree")
 // EffectiveConfig is the merged tenant view returned by the resolver and the
 // /effective handler. JSON-serialized fields match describe_tenant.py (16 hex
 // chars for hashes); the trailing `json:"-"` fields are populated for the
-// guard caller (v2.8.0 PR-5 redundant-override warn-tier) but stay out of the
+// guard caller (the redundant-override warn tier) but stay out of the
 // HTTP response so tenant-api's /effective contract doesn't grow surface for
 // downstream consumers that don't need it.
 type EffectiveConfig struct {
@@ -210,8 +209,7 @@ type EffectiveConfig struct {
 //
 // ⚠️ An unreadable file is logged-and-dropped by the walker (and the log is
 // discarded here), so an unreadable tenant file reads as "not found" and an
-// unreadable _defaults.yaml drops out of the chain. Before W2 an
-// unreadable defaults file was a hard error on this path.
+// unreadable _defaults.yaml drops out of the chain.
 //
 // A COLD scan per call (prior nil): every file is read and, since #1957,
 // every tenant file decoded in full — the unified parse that makes a tenant
@@ -642,7 +640,7 @@ type effectiveParts struct {
 }
 
 // computeEffectiveConfigBytesDetailed extends the legacy helper with
-// the two intermediate maps the C-12 PR-5 redundant-override check
+// the two intermediate maps the redundant-override check
 // needs:
 //
 //   - mergedDefaults: the defaults chain merged together, BEFORE the

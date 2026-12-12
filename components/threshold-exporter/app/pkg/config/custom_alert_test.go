@@ -116,7 +116,7 @@ func TestRecipeID_SelectorOrderIndependent(t *testing.T) {
 
 // customAlertsConfig builds a ThresholdConfig whose tenant carries a
 // _custom_alerts list — exercising the parse.go SequenceNode passthrough
-// (list → ScheduledValue.Default YAML string) + ResolveCustomAlerts.
+// (list → ScheduledValue.Default YAML string) + customAlertSpecsOf.
 func customAlertsConfig(t *testing.T, tenant, listYAML string) *ThresholdConfig {
 	t.Helper()
 	doc := fmt.Sprintf("tenants:\n  %s:\n    _custom_alerts:\n%s", tenant, listYAML)

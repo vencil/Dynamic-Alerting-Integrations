@@ -2,12 +2,10 @@ package config
 
 // InheritanceGraph + the defaults-chain walker that builds it.
 //
-// v2.8.0 PR-8 promoted these from the exporter's package main so that
-// `pkg/config/source.go` (also new in PR-8) and any future cmd/da-guard
-// or tenant-api consumer can construct the graph without depending on
-// `package main`. The exporter's disk walker, ScanDirTree (tree_scan.go),
-// has since moved into this package too, mtime cache included.
-// Its graph (TreeScan.InheritanceGraph) selects carriers ONCE per scan
+// They live in pkg/config so `pkg/config/source.go`, cmd/da-guard and
+// tenant-api can construct the graph without depending on `package main`.
+// The exporter's disk walker, ScanDirTree (tree_scan.go, mtime cache
+// included), is in this package too. Its graph (TreeScan.InheritanceGraph) selects carriers ONCE per scan
 // (TreeScan.DefaultsCarriers → SelectDefaultsCarriers) and walks each
 // directory's chain with chainFromCarriers.
 //

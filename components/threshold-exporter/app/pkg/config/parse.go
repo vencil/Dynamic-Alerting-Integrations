@@ -65,10 +65,10 @@ func (sv *ScheduledValue) UnmarshalYAML(value *yaml.Node) error {
 		return nil
 	}
 	if value.Kind == yaml.SequenceNode {
-		// List value (e.g. _custom_alerts: [ {recipe: ...}, ... ], ADR-024 #741).
+		// List value (e.g. _custom_alerts: [ {recipe: ...}, ... ], ADR-024).
 		// ScheduledValue.Default is a string, so we cannot hold the []interface{}
 		// directly — serialize the sequence back to a YAML string (mirrors the
-		// arbitrary-mapping passthrough above). ResolveCustomAlerts re-parses it
+		// arbitrary-mapping passthrough above). customAlertSpecsOf re-parses it
 		// into []CustomAlertSpec. Without this branch the whole tenant file would
 		// fail to parse (the directory scanner skips an unparseable file).
 		var raw interface{}

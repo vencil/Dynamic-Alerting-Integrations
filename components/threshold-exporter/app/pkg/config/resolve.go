@@ -221,7 +221,7 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 
 	// With keyed, each tenant's rows are also collected as (key, row) PAIRS as
 	// the phases produce them; once the segment is final the pairs are what it
-	// is made of (see finishKeyedSegment), so a key cannot drift from its row.
+	// is made of (see segmentPairs.finish), so a key cannot drift from its row.
 	//
 	// ⚠️ A pointer made only on the keyed path, not a local slice captured by
 	// a closure: a captured variable moves to the heap even when the closure
@@ -2256,13 +2256,13 @@ func (c *ThresholdConfig) applyProfiles(logf func(format string, args ...any)) {
 		// old-spelled mysql_cpu override must still beat a profile's
 		// mysql_threads_running value (and vice versa), otherwise resolve's
 		// canonical-wins dedup would let the profile displace the tenant's
-		// own setting (four-layer priority inversion).
+		// own setting (a layer-priority inversion).
 		//
-		// #1231 review F4: the PROFILE side is canonicalized FIRST (same
+		// The PROFILE side is canonicalized FIRST (same
 		// canonical-wins dedup as tenant overrides), for two reasons:
 		// (a) a dual-spelled profile must not flip its effective value with
-		//     Go's randomized map iteration — this was the only
-		//     order-dependent layer in the four-layer chain;
+		//     Go's randomized map iteration — the only
+		//     order-dependent layer in the chain;
 		// (b) the fill-in lands under the CANONICAL spelling, so a clean
 		//     tenant is never handed a deprecated key it did not write (no
 		//     false tenant-facing rename notice, no phantom

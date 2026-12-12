@@ -1,7 +1,7 @@
 package config
 
 // ============================================================
-// ConfigSource abstraction (v2.8.0 Phase .c C-7a)
+// ConfigSource abstraction
 // ============================================================
 //
 // Two production code paths share the hierarchical merge engine:

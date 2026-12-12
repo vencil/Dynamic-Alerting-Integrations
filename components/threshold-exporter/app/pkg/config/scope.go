@@ -1,7 +1,7 @@
 package config
 
 // ============================================================
-// Scope enumeration — v2.8.0 Phase .c C-12 Dangling Defaults Guard PR-4
+// Scope enumeration — Dangling Defaults Guard
 // ============================================================
 //
 // `da-guard` (the CLI wrapper around internal/guard) needs to ask:
@@ -12,7 +12,7 @@ package config
 // hierarchy.go::ResolveEffective answers that question for ONE tenant
 // at a time. This file turns "directory-of-tenants" into
 // "list-of-EffectiveConfig" over ONE ScanDirTree walk (tree_scan.go, the
-// exporter's own walker; W2): the in-scope tenants are read off
+// exporter's own walker): the in-scope tenants are read off
 // the scan's files, and each is resolved from the same scan by the
 // resolver ResolveEffective uses — no re-walk per tenant.
 //

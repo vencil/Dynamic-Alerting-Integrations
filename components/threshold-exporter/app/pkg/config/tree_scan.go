@@ -27,7 +27,7 @@ package config
 // tenant_list.go, internal/confd/resolve.go, internal/federation/orphan/
 // detector.go — and describe_tenant.py walks it in Python.) The
 // exporter's manager (package main) reaches it through the adapter
-// `scanDirTreeAt` (app/config_tree_scan.go), and since W2 the two
+// `scanDirTreeAt` (app/config_tree_scan.go), and the two
 // library readers in THIS package consume its product instead of walking on
 // their own — ResolveEffective (hierarchy.go; tenant-api's /effective) and
 // ScopeEffective (scope.go; cmd/da-guard) each run exactly one ScanDirTree
@@ -1451,8 +1451,7 @@ func AbsScanRoot(dir string) string {
 // `tenantSources` was empty, so the tenant's series carried the ROOT default
 // (50) instead of the subtree's (90) — and the divergence audit reports only
 // the opposite direction, so the gauge stayed at 0. (#1569 blind review.)
-// ResolveEffective / ScopeEffective reach it through ScanDirTree since W2
-// (#1677 F1), and ScopeEffective also resolves its --scope with AbsScanRoot
+// ResolveEffective / ScopeEffective reach it through ScanDirTree, and ScopeEffective also resolves its --scope with AbsScanRoot
 // so a root and a scope spelled through different links still compare as
 // one tree (pinned by tree_scan_parity_test.go).
 //

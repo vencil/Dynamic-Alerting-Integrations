@@ -158,7 +158,7 @@ type LoadReport struct {
 // files the exporter counts on da_config_parse_failure_total and logs. Such a
 // file is skipped, not fatal, exactly as in the exporter, so err stays nil;
 // without this list a caller could not tell "this tenant's file is broken"
-// from "there is no such tenant" (#1988 W1). nil when every file parsed.
+// from "there is no such tenant". nil when every file parsed.
 //
 // ⚠️ Cold means every file is read and decoded on every call. A caller serving
 // requests should cache the result.
