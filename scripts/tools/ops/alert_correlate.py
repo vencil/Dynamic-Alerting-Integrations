@@ -208,7 +208,18 @@ def alerts_from_document(data) -> List[AlertEvent]:
             raise CallerError(
                 f"--input: entry {i} of {where} is a {type(a).__name__}, not "
                 "an alert object", reason="input_unreadable")
-    return [AlertEvent.from_alertmanager(a) for a in alerts_raw]
+    return [AlertEvent.from_alertmanager(a) for a in _firing(alerts_raw)]
+
+
+def _firing(alerts_raw: list) -> list:
+    """*alerts_raw* without Prometheus ``pending`` alerts.
+
+    Prometheus /api/v1/alerts lists ``state: pending`` next to ``firing``;
+    a pending alert has not fired, so it is no incident to correlate.
+    Alertmanager's ``status`` is an object, not a string, and is kept.
+    """
+    return [a for a in alerts_raw
+            if not isinstance(a.get("state"), str) or a["state"] == "firing"]
 
 
 def derive_alertmanager_url(prom_url: str) -> Optional[str]:
@@ -227,7 +238,11 @@ def derive_alertmanager_url(prom_url: str) -> Optional[str]:
         return None
     if port != 9090 or not parts.hostname:
         return None
-    netloc = parts.netloc[: -len(":9090")] + ":9093"
+    host = parts.hostname
+    if ":" in host:  # IPv6 literal
+        host = f"[{host}]"
+    userinfo = parts.netloc.rpartition("@")[0]
+    netloc = f"{userinfo}@{host}:9093" if userinfo else f"{host}:9093"
     return urllib.parse.urlunsplit(parts._replace(netloc=netloc))
 
 
@@ -278,7 +293,7 @@ def load_alerts_from_alertmanager(prom_url: str,
     # Prometheus is the source asked for: not answering is rc 2 (#3133), it
     # used to be a WARN and an empty analysis at rc 0.
     return _within_lookback(
-        [AlertEvent.from_alertmanager(a) for a in prometheus_alerts(prom_url)],
+        [AlertEvent.from_alertmanager(a) for a in _firing(prometheus_alerts(prom_url))],
         lookback_secs)
 
 

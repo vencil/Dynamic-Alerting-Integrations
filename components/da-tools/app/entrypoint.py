@@ -439,7 +439,7 @@ _USAGE_EXAMPLES = (
     "da-tools check-alert MariaDBHighConnections db-a --prometheus http://prometheus:9090",
     "da-tools baseline --tenant db-a --prometheus http://prometheus:9090",
     "da-tools validate --mapping .migration/mapping/<tenant>.yaml --prometheus http://prometheus:9090",
-    "da-tools migrate legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run",
+    "da-tools migrate legacy-rules.yml --tenant db-a --owner team-db --expiry 2099-12-31 --dry-run",
     "da-tools scaffold --tenant db-c --db mariadb,redis --non-interactive",
     "da-tools lint /path/to/custom-rules/ --ci",
     "da-tools onboard --alertmanager-config alertmanager.yaml --tenant-label organization",

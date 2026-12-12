@@ -935,3 +935,6 @@ class TestUsageExamplesParse:
             migrate_rule.main()
         ns = got.value.args[0]
         assert ns.tenant and ns.owner and ns.expiry and ns.dry_run, ns
+        # `main` refuses an --expiry not after today (UTC) only after argparse:
+        # a date that has passed would make the example rc 2 again.
+        assert migrate_rule.expiry_date(ns.expiry) is not None, ns.expiry

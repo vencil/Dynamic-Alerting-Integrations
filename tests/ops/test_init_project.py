@@ -6040,6 +6040,12 @@ class TestPromptMultiRejectsTyposAndDedupes:
         got, asked = self._run(monkeypatch, ["mariadbb", "9", "kafka"], defaults=["mariadb"])
         assert got == ["kafka"] and len(asked) == 3
 
+    def test_a_non_ascii_digit_is_an_unknown_entry_not_a_crash(self, monkeypatch, capsys):
+        """`'²'.isdigit()` 為 True，但 `int('²')` 丟 ValueError。"""
+        got, asked = self._run(monkeypatch, ["²", "redis"])
+        assert got == ["redis"] and len(asked) == 2
+        assert "²" in capsys.readouterr().out
+
     def test_duplicates_are_dropped_keeping_the_first_order(self, monkeypatch):
         got, _ = self._run(monkeypatch, ["redis,1,mariadb,2"])
         assert got == ["redis", "mariadb"]

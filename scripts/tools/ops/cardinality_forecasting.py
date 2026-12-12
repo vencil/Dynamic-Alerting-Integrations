@@ -53,7 +53,7 @@ try:
         safe_label,
         QueryError,
     )
-    from _lib_prometheus import finite_row_samples  # #3213: one sample reading
+    from _lib_prometheus import collapse_replicas, finite_row_samples  # #3213: one sample reading
 except ImportError:
     from scripts.tools._lib_python import (  # type: ignore[no-redef]
         detect_cli_lang,
@@ -62,7 +62,7 @@ except ImportError:
         safe_label,
         QueryError,
     )
-    from scripts.tools._lib_prometheus import finite_row_samples  # type: ignore[no-redef]
+    from scripts.tools._lib_prometheus import collapse_replicas, finite_row_samples  # type: ignore[no-redef]
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -270,7 +270,8 @@ def query_cardinality_range(
     end = time.time()
     start = end - lookback_secs
 
-    query = f"count by (tenant)({CARDINALITY_METRIC})"
+    # Every exporter replica is scraped: count each series once (#3483).
+    query = f"count by (tenant)({collapse_replicas(CARDINALITY_METRIC)})"
     # #1112: PromQL contains spaces/braces/quotes — it MUST be percent-encoded.
     # An f-string interpolation raises `InvalidURL: URL can't contain control
     # characters` against a real Prometheus. The encoding now lives in

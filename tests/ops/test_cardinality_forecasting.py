@@ -897,7 +897,16 @@ class TestQueriesARealExporterMetric:
     def test_the_query_counts_user_threshold_by_tenant(self):
         q = self._sent_query()
         assert "tenant_threshold" not in q, q
-        assert q == "count by (tenant)(user_threshold)", q
+        assert q.startswith("count by (tenant)("), q
+        assert "user_threshold" in q, q
+
+    def test_exporter_replicas_are_counted_once(self):
+        """chart 預設 2 個 replica、每個都被 scrape：不收斂就是兩倍列數，
+        300 列的租戶被預測成 600、越過每 pod 上限 500。"""
+        from _lib_prometheus import REPLICA_LABELS
+        q = self._sent_query()
+        for label in REPLICA_LABELS:
+            assert label in q, q
 
     def test_the_metric_name_is_one_the_exporter_emits(self):
         """名字對到 exporter 原始碼裡的那個字面值，不是又一個憑空的名字。"""
