@@ -1529,7 +1529,7 @@ class TestExtractHostProperties:
     @PILOT_SETTINGS
     def test_invalid_inputs_return_none(self, junk):
         # Property: None / empty / non-string → None.
-        assert gv._extract_host(junk) is None
+        assert gm._extract_host(junk) is None
 
     @given(
         st.text(alphabet=string.ascii_lowercase + ".", min_size=3, max_size=20).filter(
@@ -1540,7 +1540,7 @@ class TestExtractHostProperties:
     @PILOT_SETTINGS
     def test_host_port_form_strips_port(self, host, port):
         # Property: host:port → host (no port).
-        result = gv._extract_host(f"{host}:{port}")
+        result = gm._extract_host(f"{host}:{port}")
         assert result == host.lower()
 
     @given(
@@ -1552,24 +1552,24 @@ class TestExtractHostProperties:
     @PILOT_SETTINGS
     def test_url_form_returns_hostname(self, scheme, host):
         # Property: scheme://host[/path] → host (lowercase).
-        result = gv._extract_host(f"{scheme}://{host}/api/v1")
+        result = gm._extract_host(f"{scheme}://{host}/api/v1")
         assert result == host.lower()
 
     def test_uppercase_host_lowercased(self):
         # Property: even from non-URL form, hostname is lowercased.
         # (For URL form, urlparse already lowercases the hostname.)
-        assert gv._extract_host("EXAMPLE.COM:443") == "example.com"
+        assert gm._extract_host("EXAMPLE.COM:443") == "example.com"
 
     def test_whitespace_stripped(self):
         # Property: leading/trailing whitespace is stripped.
-        assert gv._extract_host("  example.com:443  ") == "example.com"
+        assert gm._extract_host("  example.com:443  ") == "example.com"
 
     def test_url_without_path(self):
-        assert gv._extract_host("https://example.com") == "example.com"
+        assert gm._extract_host("https://example.com") == "example.com"
 
     def test_empty_after_strip_returns_none(self):
         # Property: whitespace-only input → None.
-        assert gv._extract_host("   ") is None
+        assert gm._extract_host("   ") is None
 
 
 # ---------------------------------------------------------------------------

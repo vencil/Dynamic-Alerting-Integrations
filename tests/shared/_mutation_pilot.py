@@ -505,9 +505,9 @@ MUTATIONS: list[Mutation] = [
         old="    merged = dict(defaults)",
         new="    merged = defaults",
     ),
-    # ── _extract_host (_grar_validate) ───────────────────────────
+    # ── _extract_host (_grar_merge) ───────────────────────────
     Mutation(
-        target_file="scripts/tools/ops/_grar_validate.py",
+        target_file="scripts/tools/ops/_grar_merge.py",
         test_file="tests/shared/test_property_tools.py",
         label="extract_host: drop type-check (raises on non-string input)",
         fn_name="_extract_host",
@@ -515,7 +515,7 @@ MUTATIONS: list[Mutation] = [
         new="    if not value:\n        return None",
     ),
     Mutation(
-        target_file="scripts/tools/ops/_grar_validate.py",
+        target_file="scripts/tools/ops/_grar_merge.py",
         test_file="tests/shared/test_property_tools.py",
         label="extract_host: drop lower() (uppercase host leaks past allowlist)",
         fn_name="_extract_host",
@@ -523,7 +523,7 @@ MUTATIONS: list[Mutation] = [
         new='        return value.split(":")[0] or None',
     ),
     Mutation(
-        target_file="scripts/tools/ops/_grar_validate.py",
+        target_file="scripts/tools/ops/_grar_merge.py",
         test_file="tests/shared/test_property_tools.py",
         label="extract_host: keep port (host:port returns whole string)",
         fn_name="_extract_host",
@@ -706,8 +706,8 @@ MUTATIONS: list[Mutation] = [
         test_file="tests/shared/test_property_tools.py",
         label="apply_timing: skip group_wait param (only 2 of 3 params handled)",
         fn_name="_apply_timing_params",
-        old='    for param in ("group_wait", "group_interval", "repeat_interval"):',
-        new='    for param in ("group_interval", "repeat_interval"):',
+        old='    for param in TIMING_KEYS:',
+        new='    for param in TIMING_KEYS[1:]:',
     ),
     # ── validate_receiver_domains (_grar_validate) ───────────────
     Mutation(

@@ -5,7 +5,6 @@ to bring the main file under the line-count cap. All symbols are re-exported
 from generate_alertmanager_routes for backwards-compatible test imports.
 
 Functions:
-  _extract_host(value)          → hostname (lowercase) or None
   validate_receiver_domains(...) → SSRF-prevention domain allowlist check
   load_policy(path)             → list of allowed_domains from policy YAML
                                   (raises PolicyInputError when a path IS
@@ -14,6 +13,8 @@ Functions:
   generator_version_problem(..) → why this generator is older than a policy
                                   asks for, or None (#2901)
   _validate_profile_refs(parsed) → ADR-007 profile-reference existence check
+  resolve_policy(args)          → the run's deployment policy (ResolvedPolicy),
+                                  the one --policy resolver (#3142)
   check_domain_policies(...)    → ADR-007 domain-policy constraint validation
 """
 from __future__ import annotations
@@ -29,7 +30,6 @@ import sys
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, NamedTuple, Sequence
-from urllib.parse import urlparse
 
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -47,6 +47,7 @@ from _lib_constants import (  # noqa: E402  (ADR-038: generated from the registr
     TENANT_ROUTING_KEYS,
 )
 from _lib_compat import find_project_root  # noqa: E402  (#2845)
+from _lib_compat import read_shipped_da_tools_version  # noqa: E402  (#2766 VERSION)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 import _lib_metric_sources  # noqa: E402  (#4264: whether a platform alert keeps tenant)
 from _lib_validation import tenant_id_rule  # noqa: E402  (ADR-035)
@@ -65,6 +66,10 @@ from _grar_merge import (  # noqa: E402  (#2326 directory scope)
     CredentialRefusal,
     SharedSecret,
     ROOT_LEVEL,
+    TIMING_KEYS,
+    DEFAULT_MOUNT_ROOT,
+    SecretBinding,
+    _extract_host,
     Finding,
     unclassified,
     IgnoredKeyWarning,
@@ -77,28 +82,6 @@ from _grar_merge import (  # noqa: E402  (#2326 directory scope)
     skipped_entry_warning,
     visible_routing_profiles,
 )
-
-
-def _extract_host(value: str | None) -> str | None:
-    """Extract hostname from a URL or host:port string.
-
-    Returns hostname (lowercase) or None if unparseable (a malformed URL
-    included: callers turn None into a per-receiver finding).
-    """
-    if not value or not isinstance(value, str):
-        return None
-    value = value.strip()
-    # host:port format (e.g., smtp.example.com:587)
-    if "://" not in value:
-        return value.split(":")[0].lower() or None
-    try:
-        # #1560 review: urlparse raises on a malformed IPv6 netloc
-        # (`https://[broken/x`); that is a host this reader cannot read, the
-        # same as any other unparseable value — never an exception that ends
-        # the whole run for every tenant.
-        return urlparse(value).hostname
-    except ValueError:
-        return None
 
 
 def validate_receiver_domains(receiver_obj: dict, tenant: str, allowed_domains: list[str],
@@ -343,60 +326,6 @@ def _normalised_rule(rule: object) -> "tuple[frozenset, frozenset, frozenset] | 
             frozenset(e for e in equal if isinstance(e, str)))
 
 
-def _regex_alternatives_as_literals(value: str) -> list[str]:
-    """The alternatives of an ``a|b`` regex with their escapes removed —
-    the tenant ids a generated exclusion list names. Whether they ARE that
-    list is decided by rebuilding the rule from them and comparing."""
-    return [re.sub(r"\\(.)", r"\1", alt) for alt in value.split("|")]
-
-
-def is_generated_dedup_rule(rule: object) -> bool:
-    """Whether *rule* is a severity dedup rule the route generator itself
-    writes (#3899) — the one definition is the generator, so it is rebuilt
-    and compared, not described:
-
-    * either of ``_grar_routes.build_dedup_inhibit_rules(excluded)`` (the
-      per-cluster rule and the one for alerts without a cluster label, #4097)
-      for some exclusion list (none: no ``tenant!~`` matcher) — the list is
-      read back from the rule's ``tenant!~`` value and the rules rebuilt
-      from it; ``_grar_routes.pre4355_dedup_inhibit_rules(excluded)``, the
-      same two without the migrated source gate (#4355), the same way;
-    * ``_grar_routes.pre4097_dedup_inhibit_rule(excluded)``, the one rule
-      written before clusters were told apart (#4097), the same way;
-    * ``_grar_routes.pre3899_dedup_inhibit_rule(t)``, the per-tenant shape
-      the generator wrote before #3899 (v2.9.0), for the tenant it pins.
-
-    Both are compared as ``_normalised_rule`` sets, so a copy that went
-    through Alertmanager's reader (``da-read``: one matcher per element,
-    sorted) or was reformatted by hand is still recognised. Any other rule —
-    an operator's own policy, however broad — is not this: it is not judged
-    here and is kept as written.
-    """
-    from _grar_routes import (  # noqa: PLC0415  (_grar_routes imports this module)
-        build_dedup_inhibit_rules, pre3899_dedup_inhibit_rule,
-        pre4097_dedup_inhibit_rule, pre4355_dedup_inhibit_rules)
-
-    got = _normalised_rule(rule)
-    if got is None:
-        return False
-    src, tgt, _eq = got
-    exclusions = [a for a in tgt if a[0] == "tenant" and a[1] == "!~"]
-    if len(exclusions) <= 1:
-        excluded = (_regex_alternatives_as_literals(exclusions[0][2])
-                    if exclusions else [])
-        # An empty member (`tenant!~""`, `tenant!~"ta|"`) is no tenant id:
-        # the generator never lists one, though rebuilding would echo it.
-        if ("" not in excluded
-                and got in [_normalised_rule(r) for r in (
-                    *build_dedup_inhibit_rules(excluded),
-                    *pre4355_dedup_inhibit_rules(excluded),
-                    pre4097_dedup_inhibit_rule(excluded))]):
-            return True
-    pinned = [a[2] for a in src if a[0] == "tenant" and a[1] == "="]
-    return (len(pinned) == 1
-            and _normalised_rule(pre3899_dedup_inhibit_rule(pinned[0])) == got)
-
-
 def find_ungated_equal_label_inhibits(
         inhibit_rules: list[dict] | None) -> list[tuple[int, dict, list[str]]]:
     """Return [(index, rule, [ungated_labels]), ...] for every inhibit rule that
@@ -469,47 +398,6 @@ def _atom_matches(atom: "tuple[str, str, str]", value: str) -> bool:
     if hit is None:
         return True
     return hit if op == "=~" else not hit
-
-
-def find_migrated_sourced_inhibits(
-        inhibit_rules: list[dict] | None) -> list[tuple[int, dict]]:
-    """Return [(index, rule), ...] for every inhibit rule whose SOURCE does not
-    exclude a migrated alert (#4355): no source matcher on ``MIGRATED_LABEL``
-    refuses ``MIGRATED_VALUE``. A migrated alert is the twin of a legacy one
-    the tenant still runs (shadow), or a rule written as the tenant wrote it
-    (after cutover); as a source it would mute the tenant's real alerts —
-    the severity dedup, Silent Mode by alertname — and inhibition does not
-    look at routing. A side that cannot be read counts as not excluding it.
-
-    Empty result = invariant holds.
-    """
-    from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE  # noqa: PLC0415  (import cycle)
-
-    out: list[tuple[int, dict]] = []
-    for i, rule in enumerate(inhibit_rules or []):
-        atoms = _side_atoms(rule, "source") if isinstance(rule, dict) else None
-        if atoms is None or not any(
-                a[0] == MIGRATED_LABEL and not _atom_matches(a, MIGRATED_VALUE) for a in atoms):
-            out.append((i, rule))
-    return out
-
-
-def assert_migrated_alerts_mute_nothing(inhibit_rules: list[dict] | None) -> None:
-    """Fail-closed guard (#4355): raise ValueError if any inhibit rule's source
-    can match a migrated alert (``find_migrated_sourced_inhibits``). Run on the
-    FINAL merged inhibit set in --strict render paths, as
-    ``assert_equal_labels_gated``; without --strict each is a WARN."""
-    from _grar_routes import MIGRATED_SOURCE_GATE  # noqa: PLC0415  (import cycle)
-
-    offending = find_migrated_sourced_inhibits(inhibit_rules)
-    if not offending:
-        return
-    raise ValueError(
-        "#4355 invariant violated: the source of "
-        f"{', '.join(f'inhibit_rules[{i}]' for i, _r in offending)} does not exclude "
-        "migrated alerts. A migrated alert (migrate-rule's copy of a legacy rule) "
-        "would then mute the tenant's real alerts, in the shadow period too. Fix: "
-        f"add `{MIGRATED_SOURCE_GATE}` to the rule's source_matchers.")
 
 
 def find_watchdog_suppressing_inhibits(inhibit_rules: list[dict] | None) -> list[tuple[int, dict]]:
@@ -1274,7 +1162,7 @@ def generator_version_problem(own: str | None, minimum: str | None) -> str | Non
 
 
 # ── What every tool taking the deployment --policy says about it (#3142);
-# the resolver itself is generate_alertmanager_routes.resolve_policy.
+# the resolver itself is resolve_policy, below.
 
 POLICY_HELP = {
     "en": ("Deployment policy YAML (the file generate-routes takes): its "
@@ -1509,6 +1397,95 @@ def _validate_profile_refs(parsed: dict) -> list[str]:
                 kind="unknown_routing_profile", blocks="never", tenant=tenant,
                 field="_routing_profile"))
     return warnings
+
+
+# ── The deployment policy, one resolver for every tool that takes it (#3142)
+#
+# generate-routes, validate-config, test-notification and explain-route judge
+# receivers by the same `--policy` file: the flag, its reading
+# (`load_policy_document`), the generator-version gate (ADR-036 §6) and the
+# words they print are defined here once, so no tool reads it its own way.
+# generator-service is not a caller: it reads the file per judgement and
+# answers 503 (ADR-036 §5).
+
+def da_tools_version() -> str | None:
+    """The da-tools release this generator ships in, or None if unreadable.
+
+    The image's flat layout puts ``VERSION`` beside this file
+    (``/opt/da-tools``); the repo keeps it at ``components/da-tools/app``.
+    Shared with `da-tools init`, which pins the image it writes to the same
+    value (#2900), so the two cannot disagree about which release they are.
+    """
+    return read_shipped_da_tools_version(_THIS_DIR)
+
+
+class ResolvedPolicy(NamedTuple):
+    """The deployment policy a run judges under. ``path`` None = no
+    ``--policy``: nothing is applied (``allowed_domains`` None)."""
+
+    path: str | None
+    allowed_domains: list[str] | None
+    min_generator_version: str | None
+    #: #1560: the policy's ``shared_secrets`` (empty: none, or no policy).
+    shared_secrets: Mapping[str, SharedSecret] = MappingProxyType({})
+
+    @property
+    def applied(self) -> bool:
+        return self.path is not None
+
+    def secret_binding(self, mount_root: str = DEFAULT_MOUNT_ROOT) -> SecretBinding:
+        """#1560: what the route builders bind Secret references with —
+        this policy's ``shared_secrets`` and *mount_root*."""
+        return SecretBinding(mount_root, self.shared_secrets)
+
+
+def add_policy_argument(parser: argparse.ArgumentParser, *, lang: str = "en") -> None:
+    """``--policy PATH``, the same flag on every tool that judges receivers:
+    a declared document (#3797, `_lib_input`), read once by
+    ``resolve_policy``."""
+    _lib_input.add_input(parser, "--policy", decode=POLICY_DOCUMENT, metavar="PATH",
+                         remedy=POLICY_INPUT_REMEDY,
+                         help=POLICY_HELP.get(lang, POLICY_HELP["en"]))
+
+
+def resolve_policy(args: argparse.Namespace, *, lang: str = "en") -> ResolvedPolicy:
+    """The deployment policy ``--policy`` names (``add_policy_argument``);
+    not given: nothing is applied.
+
+    The file is judged and read once (`_lib_input.document`: a path that is
+    no readable file, content that is not UTF-8 / YAML / a mapping —
+    `CallerError`, rc 2 naming the flag). Raises ``PolicyInputError`` — the
+    caller's exit 2 — when the mapping is not a usable policy
+    (``policy_document``) or names a ``min_generator_version`` this generator
+    does not meet (ADR-036 §6): judging under it would use rules its author
+    did not mean. Nothing reads the file again: the run holds the policy.
+    """
+    data = _lib_input.document(args, "policy", lang=lang)
+    if data is None:   # not given ("" is given, and refused by the declaration)
+        return ResolvedPolicy(None, None, None)
+    return _resolved(policy_document(data, args.policy), str(args.policy))
+
+
+def resolve_policy_file(path: str) -> ResolvedPolicy:
+    """``resolve_policy`` of the policy file at *path*, read here — a
+    library caller's (validate-config's routes row in a test); a tool's
+    ``--policy`` is the declared document ``resolve_policy`` reads."""
+    return _resolved(load_policy_document(path), str(path))
+
+
+def _resolved(doc: "PolicyDocument", path: str) -> ResolvedPolicy:
+    """*doc* as the policy a run judges under: refused (``PolicyVersionError``)
+    when it asks for a newer generator than this one."""
+    too_old = generator_version_problem(da_tools_version(), doc.min_generator_version)
+    if too_old is not None:
+        raise PolicyVersionError(f"--policy: {too_old}")
+    return ResolvedPolicy(path, doc.allowed_domains, doc.min_generator_version,
+                          doc.shared_secrets)
+
+
+def is_policy_refusal(finding: object) -> bool:
+    """Whether *finding* is the allowlist dropping a receiver."""
+    return getattr(finding, "kind", None) == POLICY_REFUSAL_KIND
 
 
 def check_policy_scope(
@@ -1860,8 +1837,7 @@ def _timing_bound_violations(
 # `matchers`, a typo) changes what the author expects the route to do, and
 # the generator does not render it — so the entry is skipped LOUDLY instead
 # of being rendered as something narrower or broader than written.
-ROUTE_ENTRY_KEYS = frozenset({"match", "receiver", "group_by", "group_wait",
-                              "group_interval", "repeat_interval"})
+ROUTE_ENTRY_KEYS = frozenset({"match", "receiver", "group_by", *TIMING_KEYS})
 
 # ── #2960: the keys each routing block is read for ──
 # What the generator reads, per block. Anything else in the block is rendered
@@ -1872,7 +1848,7 @@ ROUTE_ENTRY_KEYS = frozenset({"match", "receiver", "group_by", "group_wait",
 # tests/shared/routing_ignored_keys_cases.json pins them by example.
 # `http_config` is NOT looked into: it is passed to Alertmanager as written, so
 # a key there is Alertmanager's loader's to refuse.
-_TIMING_KEYS = frozenset({"group_wait", "group_interval", "repeat_interval"})
+_TIMING_KEYS = frozenset(TIMING_KEYS)
 ROUTING_BLOCK_KEYS = frozenset({"receiver", "group_by", "overrides", "routes"}) | _TIMING_KEYS
 # `routes` is read here only to be refused with its own line (#2245).
 ROUTING_DEFAULTS_KEYS = ROUTING_BLOCK_KEYS
@@ -2683,8 +2659,7 @@ def routing_defaults_not_mapping_text(fname: str, value: object) -> str:
 # under the tenant route, and Alertmanager's ``dispatch/route.go`` ``newRoute``
 # starts a child from its parent's ``RouteOpts``. ``receiver`` is not here —
 # an override without one is never rendered.
-SUBROUTE_INHERITED_KEYS = ("group_wait", "group_interval", "repeat_interval",
-                           "group_by")
+SUBROUTE_INHERITED_KEYS = (*TIMING_KEYS, "group_by")
 
 
 def _renders_on_route(key: str, value: object) -> bool:

@@ -57,6 +57,9 @@ from _grar_merge import (  # noqa: E402
     unclassified,
 )
 from _grar_validate import (  # noqa: E402
+    _atom_matches,
+    _normalised_rule,
+    _side_atoms,
     _split_matcher_element,
     group_by_problem_text,
     group_by_problems,
@@ -64,6 +67,28 @@ from _grar_validate import (  # noqa: E402
     route_entry_matchers,
     validate_receiver_domains,
 )
+
+
+# ── The receiver names the generator writes ──
+# One table: the builders below name receivers with it, and the merge
+# (_grar_render) recognises the generator's own receivers by it.
+#: A tenant's main receiver is ``tenant-<t>``; its sub-route receivers extend
+#: that name (``-override-<i>``, ``-route-<i>``).
+TENANT_RECEIVER_PREFIX = "tenant-"
+#: The single (matcher-less) enforced NOC route's receiver.
+SINGLE_ENFORCED_RECEIVER = "platform-enforced"
+#: A per-tenant enforced route's receiver is ``platform-enforced-<t>``.
+ENFORCED_RECEIVER_PREFIX = f"{SINGLE_ENFORCED_RECEIVER}-"
+
+
+def tenant_receiver_name(tenant: str) -> str:
+    """``tenant-<t>``: *tenant*'s main receiver."""
+    return f"{TENANT_RECEIVER_PREFIX}{tenant}"
+
+
+def enforced_receiver_name(tenant: str) -> str:
+    """``platform-enforced-<t>``: *tenant*'s per-tenant enforced receiver."""
+    return f"{ENFORCED_RECEIVER_PREFIX}{tenant}"
 
 
 def _apply_group_by(route: dict, group_by: object, ctx: str, *,
@@ -192,9 +217,9 @@ def enforced_group_by_problems(enforced_routing: object, tenants: list[str], *,
         for tenant in sorted(tenants):
             judge(f"_routing_enforced ({tenant})",
                   _substitute_tenant(enforced_routing, tenant),
-                  f"platform-enforced-{tenant}", tenant)
+                  enforced_receiver_name(tenant), tenant)
     else:
-        judge("_routing_enforced", enforced_routing, "platform-enforced", None)
+        judge("_routing_enforced", enforced_routing, SINGLE_ENFORCED_RECEIVER, None)
     return out
 
 
@@ -472,7 +497,7 @@ def _build_override_route(idx: int, tenant: str, matchers: list[str],
     warnings = []
     sub_route = {
         "matchers": matchers,
-        "receiver": f"tenant-{tenant}-override-{idx}",
+        "receiver": f"{tenant_receiver_name(tenant)}-override-{idx}",
     }
 
     # Optional: group_by from override (#2503: repaired, WARN per dropped element)
@@ -570,7 +595,7 @@ def expand_routing_overrides(tenant: str, routing_config: dict, allowed_domains:
             continue
 
         # Build sub-route with timing parameters
-        receiver_name = f"tenant-{tenant}-override-{idx}"
+        receiver_name = f"{tenant_receiver_name(tenant)}-override-{idx}"
         sub_route, timing_warnings = _build_override_route(idx, tenant, matchers, override)
         warnings.extend(timing_warnings)
 
@@ -592,7 +617,7 @@ def expand_routing_overrides(tenant: str, routing_config: dict, allowed_domains:
 def _route_receiver_name(tenant: str, idx: int) -> str:
     """AM receiver name for ``routes[idx]`` — distinct from the override
     receivers (``tenant-<t>-override-<idx>``) of the same tenant."""
-    return f"tenant-{tenant}-route-{idx}"
+    return f"{tenant_receiver_name(tenant)}-route-{idx}"
 
 
 def expand_routing_routes(tenant: str, routing_config: dict,
@@ -711,7 +736,7 @@ def _build_per_tenant_enforced_route(tenant: str, enforced_routing: dict,
     # da-<tenant>. The platform-wide one (_build_single_enforced_route) has
     # no owner and can use a shared Secret only.
     am_config, recv_warnings = build_receiver_config(
-        sub_receiver, f"platform-enforced-{tenant}",
+        sub_receiver, enforced_receiver_name(tenant),
         field="_routing_enforced.receiver",
         owner_tenant=tenant, secrets=secrets, allowed_domains=allowed_domains)
     warnings.extend(recv_warnings)
@@ -720,13 +745,13 @@ def _build_per_tenant_enforced_route(tenant: str, enforced_routing: dict,
 
     if allowed_domains:
         domain_warnings = validate_receiver_domains(
-            sub_receiver, f"platform-enforced-{tenant}", allowed_domains,
+            sub_receiver, enforced_receiver_name(tenant), allowed_domains,
             receiver_field="_routing_enforced.receiver")
         warnings.extend(domain_warnings)
         if any("not in allowed_domains" in w for w in domain_warnings):
             return None, None, warnings
 
-    receiver_name = f"platform-enforced-{tenant}"
+    receiver_name = enforced_receiver_name(tenant)
     route = {
         "matchers": [f'tenant="{tenant}"'],
         "receiver": receiver_name,
@@ -743,7 +768,7 @@ def _build_per_tenant_enforced_route(tenant: str, enforced_routing: dict,
                                     field_prefix="_routing_enforced."))
 
     timing, timing_warnings = _apply_timing_params(
-        substituted, f"platform-enforced-{tenant}",
+        substituted, enforced_receiver_name(tenant),
         field_prefix="_routing_enforced.")
     warnings.extend(timing_warnings)
     route.update(timing)
@@ -766,7 +791,7 @@ def _build_single_enforced_route(enforced_routing: dict,
     # #1560: no tenant owns the platform-wide receiver (owner None): a
     # tenant's own Secret is refused here, a listed shared one is not.
     am_config, recv_warnings = build_receiver_config(
-        enforced_receiver, "platform-enforced", field="_routing_enforced.receiver",
+        enforced_receiver, SINGLE_ENFORCED_RECEIVER, field="_routing_enforced.receiver",
         owner_tenant=None, secrets=secrets, allowed_domains=allowed_domains)
     warnings.extend(recv_warnings)
     if am_config is None:
@@ -775,7 +800,7 @@ def _build_single_enforced_route(enforced_routing: dict,
     # Domain allowlist check for platform receiver too
     if allowed_domains:
         domain_warnings = validate_receiver_domains(
-            enforced_receiver, "platform-enforced", allowed_domains,
+            enforced_receiver, SINGLE_ENFORCED_RECEIVER, allowed_domains,
             receiver_field="_routing_enforced.receiver")
         warnings.extend(domain_warnings)
         if any("not in allowed_domains" in w for w in domain_warnings):
@@ -784,7 +809,7 @@ def _build_single_enforced_route(enforced_routing: dict,
                 blocks="never"))
             return None, None, warnings
 
-    receiver_name = "platform-enforced"
+    receiver_name = SINGLE_ENFORCED_RECEIVER
     route = {
         "receiver": receiver_name,
         "continue": True,
@@ -802,7 +827,7 @@ def _build_single_enforced_route(enforced_routing: dict,
 
     # Timing parameters with guardrails
     timing, timing_warnings = _apply_timing_params(
-        enforced_routing, "platform-enforced", field_prefix="_routing_enforced.")
+        enforced_routing, SINGLE_ENFORCED_RECEIVER, field_prefix="_routing_enforced.")
     warnings.extend(timing_warnings)
     route.update(timing)
 
@@ -979,7 +1004,7 @@ def _build_tenant_routes(routing_configs: dict[str, dict], allowed_domains: list
         warnings.extend(override_warnings)
         receivers.extend(override_receivers)
         _record_sources(sources, override_receivers, tenant, "overrides",
-                        f"tenant-{tenant}-override-")
+                        f"{tenant_receiver_name(tenant)}-override-")
 
         # #2245：ADR-007 的 label 等值子路由（profile 或 tenant 的 `routes`），
         # 同樣掛在主 route 底下，排在 overrides 之後。
@@ -992,7 +1017,7 @@ def _build_tenant_routes(routing_configs: dict[str, dict], allowed_domains: list
                         _route_receiver_name(tenant, ""))
 
         # Receiver name 由 tenant 推導
-        receiver_name = f"tenant-{tenant}"
+        receiver_name = tenant_receiver_name(tenant)
 
         # 建立 route 項目
         route = {
@@ -1104,7 +1129,7 @@ def _build_custom_alert_routes(tenant_names: list[str] | None = None,
     if tenant_names:
         children = []
         for t in sorted(tenant_names):
-            child = {"matchers": [f'tenant="{t}"'], "receiver": f"tenant-{t}"}
+            child = {"matchers": [f'tenant="{t}"'], "receiver": tenant_receiver_name(t)}
             subs = (tenant_sub_routes or {}).get(t)
             if subs:
                 child["routes"] = copy.deepcopy(subs)
@@ -1376,7 +1401,7 @@ def generate_routes(routing_configs: dict[str, dict], allowed_domains: list[str]
     receivers.extend(enf_receivers)
     all_warnings.extend(enf_warnings)
     for r in enf_receivers:
-        per_tenant = r["name"][len("platform-enforced-"):]
+        per_tenant = r["name"][len(ENFORCED_RECEIVER_PREFIX):]
         sources.append((r["name"], "_routing_enforced" if not per_tenant else
                         f"_routing_enforced ({{{{tenant}}}} = '{per_tenant}')"))
 
@@ -1439,8 +1464,8 @@ def build_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
 
 
 #: #4355: the matcher every inhibit source carries — an alert with
-#: ``MIGRATED_LABEL`` never mutes another (``_grar_validate.
-#: assert_migrated_alerts_mute_nothing``).
+#: ``MIGRATED_LABEL`` never mutes another
+#: (``assert_migrated_alerts_mute_nothing``).
 MIGRATED_SOURCE_GATE = f'{MIGRATED_LABEL}=""'
 
 
@@ -1448,7 +1473,7 @@ def pre4355_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
     """The severity dedup inhibit rules as written from #4097 until #4355
     (no migrated gate) — rendered only through ``build_dedup_inhibit_rules``,
     and kept for recognising an older output fed back as a source
-    (``_grar_validate.is_generated_dedup_rule``). Two rules for every
+    (``is_generated_dedup_rule``). Two rules for every
     tenant, however many tenants there are.
 
     A critical alert suppresses the warning alert of the SAME tenant, the
@@ -1518,7 +1543,7 @@ def pre4097_dedup_inhibit_rule(excluded: "Iterable[str]") -> dict:
     """The one severity dedup rule the generator wrote between #3899 and
     #4097, which pairs a critical with a warning of ANOTHER cluster — ⛔ only
     for recognising an older output (or a hand copy) fed back as a source
-    (``_grar_validate.is_generated_dedup_rule``); never rendered. Kept in a
+    (``is_generated_dedup_rule``); never rendered. Kept in a
     source it would go on suppressing across clusters next to the rules
     rendered now."""
     labelled = pre4355_dedup_inhibit_rules(excluded)[0]
@@ -1533,7 +1558,7 @@ def pre4097_dedup_inhibit_rule(excluded: "Iterable[str]") -> dict:
 def pre3899_dedup_inhibit_rule(tenant: str) -> dict:
     """The per-tenant severity dedup rule the generator wrote BEFORE #3899
     (v2.9.0's ``_build_inhibit_rules``, unchanged) — ⛔ only for recognising
-    an older output fed back as a source (``_grar_validate.is_generated_dedup_rule``);
+    an older output fed back as a source (``is_generated_dedup_rule``);
     never rendered. Pinned to v2.9.0's output by
     tests/ops/test_grar_dedup_rule_shape.py."""
     return {
@@ -1606,3 +1631,90 @@ def generate_inhibit_rules(dedup_configs: "dict[str, str | None]") -> tuple[list
     if not enabled:
         return [], all_warnings
     return build_dedup_inhibit_rules(excluded), all_warnings
+
+
+def _regex_alternatives_as_literals(value: str) -> list[str]:
+    """The alternatives of an ``a|b`` regex with their escapes removed —
+    the tenant ids a generated exclusion list names. Whether they ARE that
+    list is decided by rebuilding the rule from them and comparing."""
+    return [re.sub(r"\\(.)", r"\1", alt) for alt in value.split("|")]
+
+
+def is_generated_dedup_rule(rule: object) -> bool:
+    """Whether *rule* is a severity dedup rule the route generator itself
+    writes (#3899) — the one definition is the generator, so it is rebuilt
+    and compared, not described:
+
+    * either of ``build_dedup_inhibit_rules(excluded)`` (the
+      per-cluster rule and the one for alerts without a cluster label, #4097)
+      for some exclusion list (none: no ``tenant!~`` matcher) — the list is
+      read back from the rule's ``tenant!~`` value and the rules rebuilt
+      from it; ``pre4355_dedup_inhibit_rules(excluded)``, the
+      same two without the migrated source gate (#4355), the same way;
+    * ``pre4097_dedup_inhibit_rule(excluded)``, the one rule
+      written before clusters were told apart (#4097), the same way;
+    * ``pre3899_dedup_inhibit_rule(t)``, the per-tenant shape
+      the generator wrote before #3899 (v2.9.0), for the tenant it pins.
+
+    Both are compared as ``_normalised_rule`` sets, so a copy that went
+    through Alertmanager's reader (``da-read``: one matcher per element,
+    sorted) or was reformatted by hand is still recognised. Any other rule —
+    an operator's own policy, however broad — is not this: it is not judged
+    here and is kept as written.
+    """
+    got = _normalised_rule(rule)
+    if got is None:
+        return False
+    src, tgt, _eq = got
+    exclusions = [a for a in tgt if a[0] == "tenant" and a[1] == "!~"]
+    if len(exclusions) <= 1:
+        excluded = (_regex_alternatives_as_literals(exclusions[0][2])
+                    if exclusions else [])
+        # An empty member (`tenant!~""`, `tenant!~"ta|"`) is no tenant id:
+        # the generator never lists one, though rebuilding would echo it.
+        if ("" not in excluded
+                and got in [_normalised_rule(r) for r in (
+                    *build_dedup_inhibit_rules(excluded),
+                    *pre4355_dedup_inhibit_rules(excluded),
+                    pre4097_dedup_inhibit_rule(excluded))]):
+            return True
+    pinned = [a[2] for a in src if a[0] == "tenant" and a[1] == "="]
+    return (len(pinned) == 1
+            and _normalised_rule(pre3899_dedup_inhibit_rule(pinned[0])) == got)
+
+
+def find_migrated_sourced_inhibits(
+        inhibit_rules: list[dict] | None) -> list[tuple[int, dict]]:
+    """Return [(index, rule), ...] for every inhibit rule whose SOURCE does not
+    exclude a migrated alert (#4355): no source matcher on ``MIGRATED_LABEL``
+    refuses ``MIGRATED_VALUE``. A migrated alert is the twin of a legacy one
+    the tenant still runs (shadow), or a rule written as the tenant wrote it
+    (after cutover); as a source it would mute the tenant's real alerts —
+    the severity dedup, Silent Mode by alertname — and inhibition does not
+    look at routing. A side that cannot be read counts as not excluding it.
+
+    Empty result = invariant holds.
+    """
+    out: list[tuple[int, dict]] = []
+    for i, rule in enumerate(inhibit_rules or []):
+        atoms = _side_atoms(rule, "source") if isinstance(rule, dict) else None
+        if atoms is None or not any(
+                a[0] == MIGRATED_LABEL and not _atom_matches(a, MIGRATED_VALUE) for a in atoms):
+            out.append((i, rule))
+    return out
+
+
+def assert_migrated_alerts_mute_nothing(inhibit_rules: list[dict] | None) -> None:
+    """Fail-closed guard (#4355): raise ValueError if any inhibit rule's source
+    can match a migrated alert (``find_migrated_sourced_inhibits``). Run on the
+    FINAL merged inhibit set in --strict render paths, as
+    ``assert_equal_labels_gated``; without --strict each is a WARN."""
+    offending = find_migrated_sourced_inhibits(inhibit_rules)
+    if not offending:
+        return
+    raise ValueError(
+        "#4355 invariant violated: the source of "
+        f"{', '.join(f'inhibit_rules[{i}]' for i, _r in offending)} does not exclude "
+        "migrated alerts. A migrated alert (migrate-rule's copy of a legacy rule) "
+        "would then mute the tenant's real alerts, in the shadow period too. Fix: "
+        f"add `{MIGRATED_SOURCE_GATE}` to the rule's source_matchers.")

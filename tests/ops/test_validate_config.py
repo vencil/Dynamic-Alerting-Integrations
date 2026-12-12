@@ -19,7 +19,7 @@ import pytest
 import yaml
 
 import validate_config as vc
-import generate_alertmanager_routes as _gen  # noqa: E402  (#3797: resolve_policy_file)
+import _grar_validate as _gv  # noqa: E402  (#3797: resolve_policy_file)
 from _lib_exitcodes import EXIT_CALLER_ERROR, CallerError  # noqa: E402
 from _lib_exitcodes import emit_result, encode_json  # noqa: E402  (#3216: in-process main() → exit status)
 
@@ -175,7 +175,7 @@ class TestPolicyCheck:
 
     def test_valid_webhook_passes_policy(self):
         with tempfile.TemporaryDirectory() as d:
-            result = vc.check_routes(d, _gen.resolve_policy_file(self._tree(d)))
+            result = vc.check_routes(d, _gv.resolve_policy_file(self._tree(d)))
             assert result["status"] in (vc.PASS, vc.WARN), result
 
     def test_a_refused_domain_fails_routes_with_the_allowlist_advice(self):
@@ -183,7 +183,7 @@ class TestPolicyCheck:
         (`is_policy_refusal`), now rides on the routes row."""
         with tempfile.TemporaryDirectory() as d:
             result = vc.check_routes(
-                d, _gen.resolve_policy_file(self._tree(d, host="evil.example.org")))
+                d, _gv.resolve_policy_file(self._tree(d, host="evil.example.org")))
             assert result["status"] == vc.FAIL, result
             assert result["hint"] == vc.POLICY_REFUSAL_REMEDY, result
 
@@ -782,7 +782,7 @@ class TestRoutesWithPolicy:
                                      "url": "https://hooks.example.com/alert"},
                     }
                 }}}, f)
-            result = vc.check_routes(d, _gen.resolve_policy_file(policy_path))
+            result = vc.check_routes(d, _gv.resolve_policy_file(policy_path))
             assert result["status"] in (vc.PASS, vc.WARN)
 
     def test_routes_with_blocked_domain(self):
@@ -800,7 +800,7 @@ class TestRoutesWithPolicy:
                                      "url": "https://evil.com/alert"},
                     }
                 }}}, f)
-            result = vc.check_routes(d, _gen.resolve_policy_file(policy_path))
+            result = vc.check_routes(d, _gv.resolve_policy_file(policy_path))
             # Should have warnings about domain
 
 
