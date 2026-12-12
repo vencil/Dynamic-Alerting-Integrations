@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from _platform_fs import symlink_or_skip  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "bench_synth_tenants.py"
 # Resolved on PATH, not passed bare (#2560, same as #2328): on Windows
@@ -377,7 +379,7 @@ def test_benchmark_sh_rejects_tenants_that_are_not_a_plain_positive_number(
 def test_a_link_the_copy_breaks_is_refused_and_nothing_is_deployed(cluster, tmp_path):
     """樹裡有指向樹外的相對 symlink：複本裡它斷了；confd-split 說樹沒讀完整（rc 2）。"""
     (tmp_path / "outside.yaml").write_text("tenants:\n  tenant-o: {}\n", encoding="utf-8")
-    (cluster.config_dir / "linked.yaml").symlink_to("../outside.yaml")
+    symlink_or_skip("../outside.yaml", cluster.config_dir / "linked.yaml")
     cluster.deploy_tree()
     r = cluster.inject(2)
     assert r.returncode == 2, r.stderr
