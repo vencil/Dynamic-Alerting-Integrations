@@ -78,8 +78,8 @@ func buildTCPRouter(deps *handler.Deps, id proxyconfig.Identity) *chi.Mux {
 	r.Use(handler.MethodNotAllowedEnvelope)
 	r.NotFound(handler.NotFound)
 
-	r.Get("/health", handler.Health)
-	r.Get("/ready", handler.Ready(deps))
-	r.Get("/metrics", handler.MetricsHandler)
+	r.With(handler.AcceptQuery()).Get("/health", handler.Health)
+	r.With(handler.AcceptQuery()).Get("/ready", handler.Ready(deps))
+	r.With(handler.AcceptQuery()).Get("/metrics", handler.MetricsHandler)
 	return r
 }

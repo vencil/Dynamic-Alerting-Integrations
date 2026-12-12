@@ -103,7 +103,7 @@ func DiscoverMetrics(d *Deps) http.HandlerFunc {
 		// tenantID came through TenantIDFromPath + RBAC read enforcement,
 		// so the caller is authorised for exactly this tenant.
 
-		q := r.URL.Query().Get("q")
+		q := Query(r).Get("q")
 		if len(q) > maxQueryPrefixLen {
 			WriteJSONError(w, r, http.StatusBadRequest,
 				"invalid q: prefix too long")

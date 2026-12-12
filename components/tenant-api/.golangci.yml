@@ -141,6 +141,21 @@ linters:
         # internal/handler that the handler hands the bytes to.
         - pattern: '^json\.(Unmarshal|NewDecoder)$'
           msg: 'decode a JSON request body through decodeBody / handler.DecodeBody (strictjson): plain encoding/json keeps the last duplicate, drops unknown names and ignores case (#4714).'
+        # #4733: a handler reads its URL query through handler.Query(r), which
+        # returns what the route's handler.AcceptQuery(...) let through — a
+        # query that parses, names each parameter once and names only those
+        # the route declared. r.URL.Query() keeps the first of two, drops a
+        # pair that does not parse with its error, and a name in another
+        # case is a name not given; url.ParseQuery(r.URL.RawQuery) is the
+        # same read by another door, so all three are refused.
+        #
+        # Scope (exclusions below, keyed on text '#4733'): non-test files of
+        # internal/handler and its subpackages; query.go, which holds
+        # AcceptQuery and Query, is the one exempt file.
+        - pattern: '^url\.URL\.(Query|RawQuery)$'
+          msg: 'read the query through handler.Query(r), and declare the parameters on the route with handler.AcceptQuery(...): r.URL.Query() keeps the first duplicate, ignores case and drops what does not parse (#4733).'
+        - pattern: '^url\.ParseQuery$'
+          msg: 'read the query through handler.Query(r), and declare the parameters on the route with handler.AcceptQuery(...) (#4733).'
     errcheck:
       # CLI/stdout writes are intentional fire-and-forget; checking their error is
       # noise (they only fail on a broken stdout, where there is nothing to do).
@@ -294,6 +309,20 @@ linters:
           - forbidigo
       - path: _test\.go
         text: '#4714'
+        linters:
+          - forbidigo
+      # #4733 reports only in non-test files of internal/handler (and its
+      # subpackages), never in query.go — AcceptQuery and Query themselves.
+      - path-except: internal/handler/
+        text: '#4733'
+        linters:
+          - forbidigo
+      - path: _test\.go
+        text: '#4733'
+        linters:
+          - forbidigo
+      - path: internal/handler/query\.go
+        text: '#4733'
         linters:
           - forbidigo
 

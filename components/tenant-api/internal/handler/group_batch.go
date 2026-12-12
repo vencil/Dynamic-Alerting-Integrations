@@ -86,7 +86,7 @@ type GroupBatchResponse struct {
 // @Produce     json
 // @Param       id    path     string            true "Group ID"
 // @Param       body  body     GroupBatchRequest true "Patch to apply"
-// @Param       async query   string            false "Enable async mode (true/false)"
+// @Param       async query   string            false "Enable async mode; any other value is a 400" Enums(true, false)
 // @Success     200   {object} GroupBatchResponse
 // @Success     202   {object} map[string]interface{}
 // @Failure     400   {object} ErrorResponse
@@ -103,6 +103,11 @@ func GroupBatch(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		groupID := chi.URLParam(r, "id")
 		if err := groups.ValidateGroupID(groupID); err != nil {
+			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
+			return
+		}
+		runAsync, err := asyncRequested(r)
+		if err != nil {
 			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -221,7 +226,7 @@ func GroupBatch(d *Deps) http.HandlerFunc {
 		}
 
 		// v2.6.0: Async mode — submit to goroutine pool and return immediately
-		if r.URL.Query().Get("async") == "true" && d.Tasks != nil {
+		if runAsync && d.Tasks != nil {
 			submitTask(w, r, d, taskID, p, batchTaskFunc(d, ops, email, p))
 			return
 		}
