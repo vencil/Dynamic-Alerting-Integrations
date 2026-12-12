@@ -40,7 +40,7 @@ updated_at: 2026-12-12
 | 2026-11-21 | 根目錄 `defaults:` 的 `<鍵>_critical` 是每個租戶的 critical 預設值，租戶可覆寫；基底沒有值時不送，基底關掉時跟著關 | 決策 3、11 |
 | 2026-11-22 | Helm chart 的 `thresholdConfig.defaults` 預設為空，不寫登錄表的鍵；init 也不再寫 `optional_overrides:` 清單 | 決策 11、替代方案 E |
 | 2026-11-24 | 閾值過了 `expires:`，改送刪掉那一行時租戶會拿到的值（下面一層的值，沒有就是根目錄的值），`<鍵>_critical` 與維度鍵也適用；下面沒有任何值時照送原值。到了下一個 `expires:` 時刻，檔案沒變也會重新合併 | 決策 7、10、11 |
-| 2026-12-12 | Helm chart 不再有 `thresholdConfig.defaults` 與 `max_metrics_per_tenant`，平台設定只寫在根目錄 `_defaults.yaml`；Kubernetes 上換設定是滾動重啟（[ADR-042](042-immutable-configmap-shards.md)） | 名詞、決策 11 |
+| 2026-12-12 | Helm chart 不再有 `thresholdConfig.defaults` 與 `max_metrics_per_tenant`，平台設定只寫在根目錄 `_defaults.yaml`；以 chart 部署時換設定是滾動重啟（[ADR-042](042-immutable-configmap-shards.md)） | 名詞、決策 11 |
 
 ## 名詞
 

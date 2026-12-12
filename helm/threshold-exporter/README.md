@@ -15,14 +15,15 @@ Dynamic threshold exporter for the Multi-Tenant Alerting platform — ships tena
 chart 不從 values 產生 conf.d：閾值、維度、state filter 與租戶都寫在你的 conf.d 目錄裡，先組裝成不可變的 ConfigMap 切片，再把切片清單交給 chart（ADR-042）。
 
 ```bash
-# 1. 把 conf.d 組裝成切片（da-tools 映像也帶 da-guard）
-da-guard confd-split --config-dir ./conf.d --out-dir ./shards
+# 1. 把 conf.d 組裝成切片（--out-dir 不能放在 conf.d 裡面）
+da-tools guard confd-split --config-dir ./conf.d --out-dir ./shards
 
 # 2. 先套用切片（server-side），再安裝並帶上切片清單
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply --server-side -n monitoring -f ./shards/configmaps.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter \
-  -n monitoring --create-namespace \
+  -n monitoring \
   -f values-override.yaml \
   -f ./shards/values.yaml
 ```

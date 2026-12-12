@@ -165,6 +165,8 @@ tenants:
     redis_replication_lag: "30"
 ```
 
+⚠️ 已發布的 chart 2.9.0 還不認得 `thresholdConfig.configMaps`，會忽略清單（見 [GitOps CI 整合 §3.2](gitops-ci-integration.md#32-helm) 的 ⛔），v2.9.0 的 da-tools 映像也沒有 `confd-split`：這套步驟隨下一版 exporter／chart 發布。
+
 ```bash
 # --out-dir 不能放在 conf.d 裡面
 da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
@@ -174,7 +176,7 @@ helm upgrade --install threshold-exporter \
   -n monitoring -f .build/threshold-config/values.yaml
 ```
 
-⚠️ 已發布的 chart 2.9.0 還不認得 `thresholdConfig.configMaps`，會忽略清單（見 [GitOps CI 整合 §3.2](gitops-ci-integration.md#32-helm) 的 ⛔），v2.9.0 的 da-tools 映像也沒有 `confd-split`：這套步驟隨下一版 exporter／chart 發布。之後每次改 conf.d 都重跑這三步，新切片讓 exporter 以 rolling restart 換上新設定。
+之後每次改 conf.d 都重跑這三步，新切片讓 exporter 以 rolling restart 換上新設定。
 
 ### 步驟 1.4：讓資料庫指標帶上 `tenant` 標籤
 

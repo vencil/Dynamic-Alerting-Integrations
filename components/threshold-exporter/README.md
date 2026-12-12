@@ -329,17 +329,19 @@ da-parser allowlist                 # 印出 VM-only allowlist（introspection�
 
 用 [`helm/threshold-exporter/`](../../helm/threshold-exporter/) 部署（詳見該目錄 README）。Chart 會建立 Deployment（多副本 + PDB）/ Service，**不建立 conf.d 的 ConfigMap**（[ADR-042](../../docs/adr/042-immutable-configmap-shards.md)）：conf.d 先以 `da-guard confd-split`（da-tools 映像裡是 `da-tools guard confd-split`，本 repo 是 `make configmap-assemble`）切成不可變、以內容命名的 ConfigMap 切片並 server-side 套用，再以必填的 `thresholdConfig.configMaps` 列給 chart（清單空著時渲染失敗）；exporter 與 config-validation CronJob 以一個 projected volume 掛載它們。config **完全由 ConfigMap volume 注入，Docker image 不含任何 config 檔**。
 
+⚠️ 已發布的 chart 2.9.0 仍自己渲染 ConfigMap、不認得切片清單，v2.9.0 的 da-tools 映像也沒有 `confd-split`；這套流程隨下一版 exporter／chart 發布。
+
 ```bash
 # --out-dir 不能放在 conf.d 裡面
 da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
-kubectl create namespace monitoring   # 已存在就略過
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -   # 已存在也不報錯
 kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
-helm install threshold-exporter \
+helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -n monitoring -f values-override.yaml -f .build/threshold-config/values.yaml
 ```
 
-`values-override.yaml` 只放其他 chart 設定；`thresholdConfig` 只剩 `configMaps` 與 `pathEncoded`，平台設定（`defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`）寫在 conf.d 根層 `_defaults.yaml`，租戶寫在 `<tenant>.yaml`。⚠️ 已發布的 chart 2.9.0 仍自己渲染 ConfigMap、不認得切片清單，v2.9.0 的 da-tools 映像也沒有 `confd-split`；這套流程隨下一版 exporter／chart 發布。從舊版 chart 的 values 遷移見 [遷移指南「chart 不再產生 ConfigMap」](../../docs/migration-guide.md)；GitOps 與 `da-tools init` 產生的 pipeline 怎麼產生、套用切片見 [`docs/integration/gitops-deployment.md`](../../docs/integration/gitops-deployment.md)。
+`values-override.yaml` 只放其他 chart 設定；`thresholdConfig` 只剩 `configMaps` 與 `pathEncoded`，平台設定（`defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`）寫在 conf.d 根層 `_defaults.yaml`，租戶寫在 `<tenant>.yaml`。從舊版 chart 的 values 遷移見 [遷移指南「chart 不再產生 ConfigMap」](../../docs/migration-guide.md)；GitOps 與 `da-tools init` 產生的 pipeline 怎麼產生、套用切片見 [`docs/integration/gitops-deployment.md`](../../docs/integration/gitops-deployment.md)。
 
 ### 熱重載模型
 

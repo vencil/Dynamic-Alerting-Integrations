@@ -65,9 +65,9 @@ defaults:
 # chart 不產生 conf.d 的 ConfigMap（ADR-042）：先把 conf.d 切成不可變的 ConfigMap 切片並套用，
 # 再把列出切片的 values.yaml 交給 helm；--out-dir 不能放在 conf.d 裡面。
 da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
-kubectl create namespace monitoring   # 已存在就略過
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -   # 已存在也不報錯
 kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
-helm install threshold-exporter ./helm/threshold-exporter/ \
+helm upgrade --install threshold-exporter ./helm/threshold-exporter/ \
   -n monitoring -f .build/threshold-config/values.yaml
 # 驗證副本運行
 kubectl get pod -n monitoring | grep threshold-exporter

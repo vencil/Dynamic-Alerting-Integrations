@@ -35,7 +35,7 @@ lang: en
 | 2026-11-21 | A `<key>_critical` under the root `defaults:` is every tenant's critical default, which a tenant overrides; it is not served while its base has no value, and goes off with its base | Decisions 3, 11 |
 | 2026-11-22 | The Helm chart's `thresholdConfig.defaults` is empty by default and writes no registry key; init no longer writes an `optional_overrides:` list either | Decision 11, Alternatives E |
 | 2026-11-24 | A threshold past its `expires:` serves what the tenant would get with that line deleted (the value of the layer beneath, else the root's), for `<key>_critical` and dimensional keys too; with nothing beneath the value is still served. At the next `expires:` the tree is merged again even with no file changed | Decisions 7, 10, 11 |
-| 2026-12-12 | The Helm chart has no `thresholdConfig.defaults` or `max_metrics_per_tenant` any more, so platform settings live only in the root `_defaults.yaml`; on Kubernetes a config change is a rolling restart ([ADR-042](042-immutable-configmap-shards.en.md)) | Terms, Decision 11 |
+| 2026-12-12 | The Helm chart has no `thresholdConfig.defaults` or `max_metrics_per_tenant` any more, so platform settings live only in the root `_defaults.yaml`; deployed with the chart, a config change is a rolling restart ([ADR-042](042-immutable-configmap-shards.en.md)) | Terms, Decision 11 |
 
 ## Terms
 

@@ -26,7 +26,7 @@ Revised 2026-12-02 (owner decision): the hierarchy can be deployed — the Confi
 
 Revised 2026-12-11: the `--deploy kustomize` base commits conf.d already split into ConfigMaps, and the pipeline re-splits and compares (see the consequences).
 
-Revised 2026-12-12: on Kubernetes the configuration is always [ADR-042](042-immutable-configmap-shards.en.md)'s immutable shards, and a config change is a rolling restart (decision 5, the consequences).
+Revised 2026-12-12: deployed to Kubernetes with the Helm chart, the configuration is [ADR-042](042-immutable-configmap-shards.en.md)'s immutable shards and a config change is a rolling restart; a mutable directory or ConfigMap you mount yourself still hot-reloads in place (decision 5, the consequences).
 
 ## Decision
 

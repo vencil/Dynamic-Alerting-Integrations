@@ -232,7 +232,8 @@ an empty list the render fails with a message naming the steps above. If
 (`tenants`, `defaults`, `existingConfigMap`, ...), the schema refuses them
 (`additional properties ... not allowed`); move them into conf.d first, as
 the [migration guide's "The chart no longer renders the ConfigMap"](../migration-guide.en.md)
-describes. The exporter and the config-validation CronJob mount every
+describes, then delete those keys from `current.yaml` and keep every
+other value. The exporter and the config-validation CronJob mount every
 listed ConfigMap through one projected volume; new shard names are a new
 pod template, so a config change takes effect through a rolling restart,
 not an in-place hot reload. The shards' namespace is `--namespace` (default
@@ -329,6 +330,11 @@ the make layer** — for it, call `da-tools guard confd-split` (or
 `values-override.yaml` holds the other chart settings only (image, resources, ...), not tenant or platform settings: the chart's `thresholdConfig` has only `configMaps` and `pathEncoded` left, the schema refuses `defaults`, `tenants` and the other old keys, and conf.d always ships as Method A's shards (see the [migration guide's "The chart no longer renders the ConfigMap"](../migration-guide.en.md)). Every `helm upgrade` therefore also passes the shard list (`-f .build/threshold-config/values.yaml`); without it the list is empty and the render fails. ⚠️ The published 2.9.0 chart still has the old behaviour; the new one ships with the next chart release.
 
 ```bash
+# The pinned chart must mount the shard list: 2.9.0 ignores it silently and deploys no tenant config
+helm template threshold-exporter \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  -n monitoring --set 'thresholdConfig.configMaps={probe-shard}' \
+  | grep -q probe-shard || { echo "chart does not mount thresholdConfig.configMaps; pin a newer chart" >&2; exit 1; }
 helm upgrade threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -n monitoring \

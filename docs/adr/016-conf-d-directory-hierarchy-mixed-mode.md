@@ -31,7 +31,7 @@ updated_at: 2026-12-12
 
 2026-12-11 修訂：`--deploy kustomize` 的 base 改為提交切好的 ConfigMap，pipeline 重切比對（見「後果」）。
 
-2026-12-12 修訂：Kubernetes 上的設定一律是 [ADR-042](042-immutable-configmap-shards.md) 的不可變切片，換設定是滾動重啟（決策 5、「後果」）。
+2026-12-12 修訂：以 Helm chart 部署到 Kubernetes 時，設定是 [ADR-042](042-immutable-configmap-shards.md) 的不可變切片，換設定是滾動重啟；自己掛載可變的目錄或 ConfigMap 時仍就地熱重載（決策 5、「後果」）。
 
 ## 決策
 

@@ -165,6 +165,8 @@ tenants:
     redis_replication_lag: "30"
 ```
 
+⚠️ The published chart 2.9.0 does not know `thresholdConfig.configMaps` yet and ignores the list (see the ⛔ in [GitOps CI integration §3.2](gitops-ci-integration.en.md#32-helm)), and the v2.9.0 da-tools image has no `confd-split`: these steps ship with the next exporter/chart release.
+
 ```bash
 # --out-dir must not be inside conf.d
 da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
@@ -174,7 +176,7 @@ helm upgrade --install threshold-exporter \
   -n monitoring -f .build/threshold-config/values.yaml
 ```
 
-⚠️ The published chart 2.9.0 does not know `thresholdConfig.configMaps` yet and ignores the list (see the ⛔ in [GitOps CI integration §3.2](gitops-ci-integration.en.md#32-helm)), and the v2.9.0 da-tools image has no `confd-split`: these steps ship with the next exporter/chart release. Re-run the three steps on every conf.d change; the new shards make the exporter pick up the new config through a rolling restart.
+Re-run the three steps on every conf.d change; the new shards make the exporter pick up the new config through a rolling restart.
 
 ### Step 1.4: Put a `tenant` Label on the Database Metrics
 

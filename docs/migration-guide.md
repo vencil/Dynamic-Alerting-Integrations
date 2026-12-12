@@ -163,9 +163,17 @@ kubectl apply --server-side -n monitoring -f shards/configmaps.yaml
 helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f values-override.yaml -f shards/values.yaml
 ```
 
-切片的名字帶內容雜湊，所以改 conf.d 之後重跑這三步，Deployment 掛上新名字、滾動重啟；舊切片由 exporter 寫上的 ownerReferences 交給 Kubernetes 回收。v2.9.0 的 da-tools 映像沒有 `confd-split` <!-- image-caveat: v2.9.0 -->，要用下一版的映像，或從本 repo 建 `da-guard`。
+切片的名字帶內容雜湊，所以改 conf.d 之後重跑這三步，Deployment 掛上新名字、滾動重啟；舊切片由 exporter 寫上的 ownerReferences 交給 Kubernetes 回收。v2.9.0 的 da-tools 映像沒有 `confd-split` <!-- image-caveat: v2.9.0 -->，要用下一版的映像，或在本 repo 跑 `make da-guard-build` 並設 `DA_GUARD_BINARY="$PWD/.build/da-guard"`，`da-tools guard` 才會改用它。
 
 從舊 chart 搬過來：
+
+- **release 收過的其他值**：`helm upgrade` 只帶這一次給的檔，release 原有的值（image、resources 等）不會沿用。先把它們存下來，刪掉 `thresholdConfig` 底下除 `configMaps`、`pathEncoded` 以外的鍵（schema 會拒收），其餘照留，升級時放在最前面：
+
+    ```bash
+    helm get values threshold-exporter -n monitoring -o yaml > release-values.yaml
+    # 編輯 release-values.yaml：刪掉 thresholdConfig 的舊鍵
+    helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f release-values.yaml -f values-override.yaml -f shards/values.yaml
+    ```
 
 - **設定寫在 `thresholdConfig.tenants` / `defaults` 的**：舊 chart 在叢集上產生的 `threshold-config` 就是一棵完整的 conf.d（`_defaults.yaml` 加每個租戶一個 `<tenant>.yaml`），把它倒出來當起點：
 

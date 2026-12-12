@@ -163,9 +163,17 @@ kubectl apply --server-side -n monitoring -f shards/configmaps.yaml
 helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f values-override.yaml -f shards/values.yaml
 ```
 
-The shard names carry a content hash, so after a conf.d change you rerun the three steps, the Deployment mounts the new names and rolls; Kubernetes collects the old shards through the ownerReferences the exporter writes on them. The v2.9.0 da-tools image has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or build `da-guard` from this repo.
+The shard names carry a content hash, so after a conf.d change you rerun the three steps, the Deployment mounts the new names and rolls; Kubernetes collects the old shards through the ownerReferences the exporter writes on them. The v2.9.0 da-tools image has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or run `make da-guard-build` in this repo and set `DA_GUARD_BINARY="$PWD/.build/da-guard"` so that `da-tools guard` uses it.
 
 Moving from the old chart:
+
+- **Other values the release took**: `helm upgrade` takes only the files given this time, so the release's existing values (image, resources, ...) are not carried over. Save them first, delete the keys under `thresholdConfig` other than `configMaps` and `pathEncoded` (the schema refuses them), keep the rest, and pass the file first on the upgrade:
+
+    ```bash
+    helm get values threshold-exporter -n monitoring -o yaml > release-values.yaml
+    # edit release-values.yaml: delete the old thresholdConfig keys
+    helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f release-values.yaml -f values-override.yaml -f shards/values.yaml
+    ```
 
 - **Settings written in `thresholdConfig.tenants` / `defaults`**: the `threshold-config` the old chart rendered in the cluster is a complete conf.d (`_defaults.yaml` plus one `<tenant>.yaml` per tenant); dump it as the starting point:
 

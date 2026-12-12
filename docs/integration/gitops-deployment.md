@@ -176,7 +176,7 @@ steps:
       -f current.yaml -f .build/threshold-config/values.yaml
 ```
 
-先套用切片、再升級 chart：values 列出的 ConfigMap 不存在時 pod 會一直等它。`current.yaml` 帶著 release 收過的所有值，不論當初用了幾個檔或 `--set`；只給產生的那一份，升級會把它們丟掉。chart 自己不渲染任何 ConfigMap，`thresholdConfig.configMaps` 是必填：清單空著時渲染失敗，訊息點名上面這幾步。`current.yaml` 若還帶著舊版 chart 的 `thresholdConfig` 鍵（`tenants`、`defaults`、`existingConfigMap` 等），schema 會拒收（`additional properties ... not allowed`），先照[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)把它們搬進 conf.d。exporter 與 config-validation CronJob 以一個 projected volume 掛載清單上的每個 ConfigMap；切片換了名稱就是新的 pod 模板，所以設定變更以 rolling restart 生效，不是就地熱重載。切片的 namespace 是 `--namespace`（預設 `monitoring`），要與 release 的一致。
+先套用切片、再升級 chart：values 列出的 ConfigMap 不存在時 pod 會一直等它。`current.yaml` 帶著 release 收過的所有值，不論當初用了幾個檔或 `--set`；只給產生的那一份，升級會把它們丟掉。chart 自己不渲染任何 ConfigMap，`thresholdConfig.configMaps` 是必填：清單空著時渲染失敗，訊息點名上面這幾步。`current.yaml` 若還帶著舊版 chart 的 `thresholdConfig` 鍵（`tenants`、`defaults`、`existingConfigMap` 等），schema 會拒收（`additional properties ... not allowed`），先照[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)把它們搬進 conf.d，再從 `current.yaml` 刪掉這些鍵、其餘的值照留。exporter 與 config-validation CronJob 以一個 projected volume 掛載清單上的每個 ConfigMap；切片換了名稱就是新的 pod 模板，所以設定變更以 rolling restart 生效，不是就地熱重載。切片的 namespace 是 `--namespace`（預設 `monitoring`），要與 release 的一致。
 
 這一步會在寫出任何東西**之前**擋下下列問題，並具名到檔：
 
@@ -204,6 +204,11 @@ steps:
 `values-override.yaml` 只放其他 chart 設定（image、resources 等），不放租戶與平台設定：chart 的 `thresholdConfig` 只剩 `configMaps` 與 `pathEncoded`，`defaults`、`tenants` 等鍵 schema 一律拒收，conf.d 一律以方式 A 的切片部署（[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)）。因此每次 `helm upgrade` 都要連同切片清單（`-f .build/threshold-config/values.yaml`）一起給，否則清單是空的、渲染失敗。⚠️ 已發布的 2.9.0 chart 仍是舊行為，新行為隨下一版 chart 發布。
 
 ```bash
+# 釘住的 chart 必須掛上切片清單：2.9.0 會默默忽略它，部署出沒有租戶設定的 exporter
+helm template threshold-exporter \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  -n monitoring --set 'thresholdConfig.configMaps={probe-shard}' \
+  | grep -q probe-shard || { echo "chart does not mount thresholdConfig.configMaps; pin a newer chart" >&2; exit 1; }
 helm upgrade threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -n monitoring \
