@@ -215,7 +215,7 @@ func shardNameProblem(what, prefix string) string {
 	return ""
 }
 
-// The render config (#4570): one file beside conf.d naming the namespace
+// The render config: one file beside conf.d naming the namespace
 // the split's ConfigMaps carry and their name prefix — the one place a
 // repository says them. The pre-commit hook, the CI check and the apply
 // stage all read it (`--render-config`, `--print`), so none of them carries
@@ -251,11 +251,6 @@ type renderConfig struct {
 	Name      string
 }
 
-// readRenderConfig reads the render config at p. Strict: one YAML document
-// holding one mapping of exactly the two keys, each once, each a string,
-// judged by the rules --namespace and --name are; `out_dir` is refused as
-// an unknown key, with a word on why. The error names p and, where one is
-// at fault, the key.
 // emptyYAMLDocument: a document holding nothing — what `---` with no
 // content after it decodes to.
 func emptyYAMLDocument(n *yamlv3.Node) bool {
@@ -267,6 +262,11 @@ func emptyYAMLDocument(n *yamlv3.Node) bool {
 		c.Value == "" && c.Style == 0
 }
 
+// readRenderConfig reads the render config at p. Strict: one YAML document
+// holding one mapping of exactly the two keys, each once, each a string,
+// judged by the rules --namespace and --name are; `out_dir` is refused as
+// an unknown key, with a word on why. The error names p and, where one is
+// at fault, the key.
 func readRenderConfig(p string) (renderConfig, error) {
 	raw, err := os.ReadFile(p)
 	if err != nil {
