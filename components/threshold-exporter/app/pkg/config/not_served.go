@@ -500,7 +500,7 @@ type valueNotServedReason struct {
 // /metrics serves. Not unconsumed (see ValueNotServedAsWritten).
 var valueNotServedReasonTable = []valueNotServedReason{
 	{NotServedValueUnparsed, "a tenant value that is not a number the exporter reads, or whose `:severity` is not " +
-		"warning or critical, e.g. `70:high` or `70:` (#3071); the platform default is served instead",
+		"warning or critical, e.g. `70:high` or `70:`; the platform default is served instead",
 		"serves the platform default"},
 	{NotServedValueUnparsedDropped, "the same for a `_critical`, dimensional or optional_overrides key, which has " +
 		"no default to fall back to: no series is served",
@@ -511,8 +511,8 @@ var valueNotServedReasonTable = []valueNotServedReason{
 	{NotServedValueRejected, "a subtree _defaults.yaml value that is not threshold-shaped and is the value the " +
 		"tenant is shown; the tenant keeps a shallower level's value",
 		"keeps a shallower level's value"},
-	{NotServedSpellingDuplicate, "a second spelling of a threshold the same mapping also writes — both #1231 " +
-		"spellings, or two spellings of one dimensional key (#2031); only the other one is served",
+	{NotServedSpellingDuplicate, "a second spelling of a threshold the same mapping also writes — a key under both its current " +
+		"name and a deprecated alias, or two spellings of one dimensional key; only the other one is served",
 		"is a second spelling of a threshold the same mapping writes and only the other one is served"},
 }
 
