@@ -1186,6 +1186,12 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      id:
+        description: |-
+          ID is optional (absent or null: not checked); a string must equal the
+          id in the URL (else 400), so
+          a GroupResponse sent back as it came is a valid PUT (#4714).
+        type: string
       label:
         maxLength: 256
         minLength: 1
@@ -1230,6 +1236,11 @@ definitions:
     type: object
   internal_handler.PutViewRequest:
     properties:
+      created_by:
+        description: |-
+          CreatedBy is accepted and ignored: the server records the caller as the
+          view's creator. It is here so a ViewResponse round-trips (#4714).
+        type: string
       description:
         maxLength: 1024
         type: string
@@ -1237,6 +1248,12 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      id:
+        description: |-
+          ID is optional (absent or null: not checked); a string must equal the
+          id in the URL (else 400), so
+          a ViewResponse sent back as it came is a valid PUT (#4714).
+        type: string
       label:
         maxLength: 256
         minLength: 1

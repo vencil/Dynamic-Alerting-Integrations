@@ -260,7 +260,8 @@ func (c *verdictCapture) validateWarnings() []string {
 		Error      string      `json:"error"`
 		Violations []Violation `json:"violations"`
 	}
-	if err := json.Unmarshal(c.body.Bytes(), &env); err != nil || (env.Error == "" && len(env.Violations) == 0) {
+	// The response this handler wrote itself into c, not a request body (#4714).
+	if err := json.Unmarshal(c.body.Bytes(), &env); err != nil || (env.Error == "" && len(env.Violations) == 0) { //nolint:forbidigo // our own captured response
 		return []string{msgInternal}
 	}
 	if len(env.Violations) > 0 {

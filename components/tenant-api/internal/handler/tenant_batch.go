@@ -3,7 +3,6 @@ package handler
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -191,8 +190,7 @@ func BatchTenants(d *Deps) http.HandlerFunc {
 			return
 		}
 		var req BatchRequest
-		if err := json.NewDecoder(bytes.NewReader(body)).Decode(&req); err != nil {
-			WriteJSONError(rw, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		if !decodeBody(rw, r, body, &req) {
 			return
 		}
 		if len(req.Operations) == 0 {
