@@ -19,12 +19,13 @@
 #   mongodb_connections_current: 300   # count — Current connections warning
 #       未啟用（依部署而定）：正常的連線數取決於工作負載與資料庫前面的連線池大小。佔「已用＋可用」連線的比例另有一條不必填值的告警
 #       MongoDBConnectionSaturation（80%）
-#   mongodb_replication_lag: 10
+#   mongodb_replication_lag: 10   [chart-default]
 #       seconds — Replication lag warning; #1196 C identity fix: renamed from
 #       mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no
 #       alias. The pinned exporter serves the name (#3833); on an idle healthy set the primary's
-#       view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs
-#       未啟用（可攜，待驗證）：這個值可跨部署沿用，出貨依據已登記；是否預設出貨另行決定
+#       view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs; the
+#       exporter reports whole seconds and the alert is a strict >, so that reading never crosses
+#       10. Shipped by default (#4719)
 #   mongodb_opcounters_rate: 10000
 #       ops/s — Total operations rate; #1196 B identity fix: renamed from mongodb_opcounters_total
 #       (alert demands _rate) + moved optional_overrides→defaults — unwired dead key, no alias

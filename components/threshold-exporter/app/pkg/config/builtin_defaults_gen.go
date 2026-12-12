@@ -14,6 +14,8 @@ var builtinDefaultEntries = []builtinDefaultEntry{
 	{"db2_tablespace_used_percent", 80},
 	{"es_disk_usage_percent", 85},
 	{"es_heap_usage_percent", 85},
+	{"kafka_under_replicated_partitions", 0},
+	{"mongodb_replication_lag", 10},
 	{"mysql_connection_usage_percent", 80},
 	{"mysql_replication_lag", 30},
 	{"oracle_process_usage_percent", 85},
@@ -26,4 +28,4 @@ var builtinDefaultEntries = []builtinDefaultEntry{
 // builtinDefaultsDigest names the built-in layer: the first 12 hex digits
 // of the SHA-256 of this table's `key=value` lines and a `key=off` line per
 // key of unsetThresholdKeys (#4163), sorted by key.
-const builtinDefaultsDigest = "981b5923a866"
+const builtinDefaultsDigest = "14cb7cef7df9"
