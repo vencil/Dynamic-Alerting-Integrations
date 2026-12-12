@@ -3,14 +3,14 @@ package findingkind
 // Every da-guard finding kind. Adding one means writing the reason here, in
 // the diff. The kind names are the JSON contract.
 //
-// ⛔ No routing or domain-policy kind (ADR-036 §7 step 3, #2905): the route
+// ⛔ No routing or domain-policy kind (ADR-036 §7 step 3): the route
 // generator is the one judge of routing and domain policy, and da-guard
 // reports a tree that holds them as undetermined (exit 4). The routing kinds
 // da-guard used to register (unknown_receiver_type … domain_policy_out_of_scope)
 // were deleted with their checks; a check that judges routing belongs in the
 // generator (scripts/tools/ops/_grar_*.py), not here.
 
-// Schema and redundancy findings (PR-1).
+// Schema and redundancy findings.
 var (
 	// FindingMissingRequired (error): a --required-fields path absent or nil
 	// in the tenant's effective config.
@@ -46,7 +46,7 @@ var (
 	// root-relative path.
 	FindingDefaultsTopLevelIgnored = register("defaults_toplevel_ignored",
 		"judges a defaults file's top-level keys beside its `defaults:` mapping")
-	// FindingRootDefaultsCriticalKey (warn, TenantID ""; #2544, #4173): a
+	// FindingRootDefaultsCriticalKey (warn, TenantID ""; #2544): a
 	// `<metric>_critical` key (either #1231 spelling) under the conf.d root
 	// carrier's `defaults:` mapping whose `<metric>` has no value at the root
 	// or from the built-in layer. The key is every tenant's critical default,
@@ -54,7 +54,7 @@ var (
 	// nothing. Field is `<file>:defaults.<key>`. Not blocking.
 	FindingRootDefaultsCriticalKey = register("root_defaults_critical_key",
 		"judges a `<metric>_critical` key in the conf.d root defaults")
-	// FindingRootDefaultRefused (error, TenantID ""; #3140, #3250): a
+	// FindingRootDefaultRefused (error, TenantID ""; #3140): a
 	// threshold under the conf.d root carrier's `defaults:` mapping whose
 	// value parseThresholdNumber refuses (`.nan`, `NaN`, `abc`, `0x1F`,
 	// `1e999`). The exporter serves no default row for it — the key is served
@@ -108,7 +108,7 @@ var (
 	// it.
 	FindingSubtreeDefaultUndeliverable = register("subtree_default_undeliverable",
 		"judges a threshold key a subtree defaults file names and the root does not declare")
-	// FindingSubtreeDefaultReservedKey (error; #2388, #3341): a subtree
+	// FindingSubtreeDefaultReservedKey (error; #2388): a subtree
 	// `_defaults.yaml` in the tenant's defaults chain carries Field, a
 	// reserved key, in its defaults, whatever its non-null value. The exporter
 	// applies none of them.
@@ -125,7 +125,7 @@ var (
 	// with the not_served reason.
 	FindingValueNotServed = register("value_not_served",
 		"judges a threshold value /metrics does not serve as written")
-	// FindingCustomAlertDuplicateSeries (error; #2031, #3112): a `_custom_alerts`
+	// FindingCustomAlertDuplicateSeries (error; #2031): a `_custom_alerts`
 	// entry the exporter drops because an earlier entry already serves its
 	// series, or a row of its shape and severity.
 	FindingCustomAlertDuplicateSeries = register("custom_alert_duplicate_series",
@@ -133,7 +133,7 @@ var (
 	// FindingCustomAlertRejected (error; #3235): a `_custom_alerts` entry the
 	// exporter rejects for anything but its `threshold:` (a bad `window:`,
 	// `quantile:`, `objective:`, recipe, …) — it serves no row and the alert
-	// can never fire. A refused `threshold:` is value_not_served (#3209).
+	// can never fire. A refused `threshold:` is value_not_served.
 	FindingCustomAlertRejected = register("custom_alert_rejected",
 		"judges `_custom_alerts` entries the exporter rejects for a field other than threshold")
 	// FindingCustomAlertOverCap (error; #3042): a tenant's own `_custom_alerts`

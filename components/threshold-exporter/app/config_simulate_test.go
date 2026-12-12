@@ -287,7 +287,7 @@ func TestSimulateHandler_MalformedDefaults(t *testing.T) {
 }
 
 // TestSimulateHandler_RejectsWhatTheExporterSkips: a payload the exporter
-// would drop on load (#1981) is a 400 whose {error} names the rejected
+// would drop on load is a 400 whose {error} names the rejected
 // input — not a 200 previewing a commit that never takes effect.
 func TestSimulateHandler_RejectsWhatTheExporterSkips(t *testing.T) {
 	t.Parallel()
@@ -488,7 +488,7 @@ func TestScanFromConfigSource_DuplicateTenantError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "duplicate tenant ID") {
 		t.Fatalf("err = %v, want duplicate tenant error", err)
 	}
-	// C6-A (#127): ScanFromConfigSource now returns the typed
+	// C6-A: ScanFromConfigSource now returns the typed
 	// *config.DuplicateTenantError (lowered from package main), so the
 	// simulate path can errors.As it rather than string-match. Pin that the
 	// typed error unwraps and names the offending tenant.

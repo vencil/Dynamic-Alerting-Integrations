@@ -51,7 +51,7 @@ func (c *ThresholdCollector) Collect(ch chan<- prometheus.Metric) {
 func (c *ThresholdCollector) MetricsHandler() http.Handler {
 	reg := prometheus.NewRegistry()
 	// scrape.Register is the one wiring of this registry, shared with da-guard
-	// served-values (#2115): the collector, the Go runtime collector (passed
+	// served-values: the collector, the Go runtime collector (passed
 	// here as the only runtime extra), then the config metrics.
 	//
 	// v2.7.0 Phase 4: the hierarchical scan / reload metrics are registered on
@@ -78,8 +78,8 @@ func (c *ThresholdCollector) MetricsHandler() http.Handler {
 		// a scrape error). Only this handler sets it: scrape.Register stays
 		// untouched so da-guard served-values keeps the same series set.
 		Registry: reg,
-		// ErrorHandling stays at the default HTTPErrorOnError on purpose
-		// (#2031): ContinueOnError would serve a partial body in which the
+		// ErrorHandling stays at the default HTTPErrorOnError on purpose:
+		// ContinueOnError would serve a partial body in which the
 		// value of a duplicated series silently flips between scrapes.
 	})
 }

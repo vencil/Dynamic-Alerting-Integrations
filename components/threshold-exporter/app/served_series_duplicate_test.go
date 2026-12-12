@@ -3,7 +3,7 @@ package main
 // #2115: `da-guard served-values` exits 2 when its private Gather of the
 // collector's series fails, on the premise that the real /metrics then fails
 // the whole scrape. This pins that premise against the real handler, and
-// (#2031) which shapes no longer reach it.
+// which shapes no longer reach it.
 
 import (
 	"io"
@@ -216,7 +216,7 @@ func TestMetrics_CustomAlertDuplicateSeries_DropsTheLaterEntry(t *testing.T) {
 }
 
 // The shape and severity a tenant serves once: another severity of one
-// shape, or another shape, is a series of its own and is served (#3112).
+// shape, or another shape, is a series of its own and is served.
 func TestMetrics_CustomAlertOtherSeverityOrShape_BothServed(t *testing.T) {
 	t.Parallel()
 	const thr = "recipe: threshold, op: \">\", window: 5m"

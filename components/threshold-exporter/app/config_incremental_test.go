@@ -40,7 +40,7 @@ func requireFlatWatchPath(t testing.TB, m *ConfigManager) {
 // watchReload runs ONE reload under the same lock and through the same entry
 // point as the watch loop's debounced fire: reloadMu held, then diffAndReload
 // (fireDebounced and the zero-window branch of triggerDebouncedReload). It is
-// the synchronous test entry for "a file changed, now reload" (#1577). Unlike
+// the synchronous test entry for "a file changed, now reload". Unlike
 // those callers it does not ObserveReloadDuration, call maybeFreeOSMemory, or
 // log the ERROR line — it returns the error instead (so the reload benchmarks
 // do not include maybeFreeOSMemory's cost).
@@ -320,7 +320,7 @@ tenants:
 // TestIncrementalLoad_NoChange: a reload over an unchanged tree commits
 // nothing — lastReload does not move.
 //
-// ⚠️ TWO GATES, ONE PER MODE (#1577). In production nothing reloads unless a
+// ⚠️ TWO GATES, ONE PER MODE. In production nothing reloads unless a
 // tick's detectChange says the tree moved, so the tick is asserted in both
 // modes, with a zero debounce window so a spurious "changed" would reload
 // synchronously and show up here (a real window would only arm a timer and
@@ -390,8 +390,8 @@ tenants:
 // convergence Load built a byte composite that never matched what the tick
 // recomputed, forcing a full reload on every cold start.
 //
-// ⚠️ BOTH MODES, because detectChange compares different things in each
-// (#1577): the composite hash in flat mode — the comparison the convergence
+// ⚠️ BOTH MODES, because detectChange compares different things in each:
+// the composite hash in flat mode — the comparison the convergence
 // fixed — and the per-file hierarchy hashes once a `_defaults` carrier turns
 // hierarchical mode on. The tick runs with a zero debounce window so a
 // spurious change reloads synchronously and moves LastReload.
@@ -503,7 +503,7 @@ tenants:
 }
 
 // TestIncrementalLoad_ProfilesAfterIncremental: a `_profiles.yaml` edit reaches
-// the tenant that uses the profile. No `_defaults` carrier on purpose (#1577):
+// the tenant that uses the profile. No `_defaults` carrier on purpose:
 // with one, the watch path reloads hierarchically and the incremental
 // full-rebuild branch this pins is never taken.
 func TestIncrementalLoad_ProfilesAfterIncremental(t *testing.T) {
@@ -880,7 +880,7 @@ tenants:
 func TestIncrementalLoad_TenantMovedBetweenFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	// No `_defaults` carrier (#1577): with one the watch path reloads
+	// No `_defaults` carrier: with one the watch path reloads
 	// hierarchically, a full rebuild, and config.PatchTenants never runs.
 	// db-a initially lives in pool-1.yaml.
 	writeTestFile(t, dir, "pool-1.yaml", `

@@ -1,4 +1,4 @@
-// Hierarchical 1000-tenant baseline benchmarks (v2.8.0 B-1 Phase 1).
+// Hierarchical 1000-tenant baseline benchmarks.
 //
 // These benchmarks measure the hierarchical production hot path: WatchLoop
 // → diffAndReload over a domain/region/env tree with `_defaults.yaml` at
@@ -149,7 +149,7 @@ func writeYAMLFile(path, content string) error {
 }
 
 // ---------------------------------------------------------------------------
-// Resource metrics helper (v2.8.0 B-2 Phase 1)
+// Resource metrics helper
 // ---------------------------------------------------------------------------
 //
 // Emits custom benchmark metrics via b.ReportMetric so they appear in the
@@ -192,8 +192,8 @@ func reportResourceMetrics(b *testing.B) {
 //   BenchmarkScanDirTree_1000_Cold                  BenchmarkScanDirTree_Hierarchical_{1000,2000,5000}_Cold
 //
 // ⚠️ The NoChange row pairs the SCENARIO, not the mtime mode: flat
-// ..._NoChange / ..._OneFileChanged are pinned to Reread (#2344), the
-// hierarchical ..._NoChange to Warm (#2048). Mode-matched pairs are flat
+// ..._NoChange / ..._OneFileChanged are pinned to Reread, the
+// hierarchical ..._NoChange to Warm. Mode-matched pairs are flat
 // ..._NoChange ↔ ..._1000_NoChange_Reread and flat ..._NoChange_MtimeGuard ↔
 // ..._1000_NoChange_Warm.
 //
@@ -239,7 +239,7 @@ func benchFullDirLoadHierarchicalAtSize(b *testing.B, n int) {
 func benchDiffAndReloadHierarchicalNoChangeAtSize(b *testing.B, n int) {
 	b.Helper()
 	dir := buildDirConfigHierarchical(b, n)
-	// Pin Warm mode (#2048) — see the note under the 1000 wrapper below.
+	// Pin Warm mode — see the note under the 1000 wrapper below.
 	setFixtureMtimes(b, dir, time.Now().Add(-time.Hour))
 	silenceLogs(b)
 	mgr := NewConfigManager(dir)
@@ -302,7 +302,7 @@ func BenchmarkDiffAndReload_Hierarchical_1000_NoChange(b *testing.B) {
 	benchDiffAndReloadHierarchicalNoChangeAtSize(b, 1000)
 }
 
-// ..._NoChange (all sizes) is pinned to Warm mode (#2048). Its fixture is
+// ..._NoChange (all sizes) is pinned to Warm mode. Its fixture is
 // written moments before the loop, so while files are younger than
 // TreeScanMtimeGuard (2s) every tick re-reads and re-hashes them (~42.9k
 // allocs/op at 1000); after that the mtime fast-path takes them (~33.3k).

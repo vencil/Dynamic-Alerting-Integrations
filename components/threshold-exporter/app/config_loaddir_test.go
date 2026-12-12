@@ -109,7 +109,7 @@ tenants:
 
 	cfg := mgr.GetConfig()
 
-	// The root's 3, plus the built-in keys (#3832) it does not write.
+	// The root's 3, plus the built-in keys it does not write.
 	if want := 3 + layerKeysNotIn("container_cpu", "mysql_threads_running"); len(cfg.Defaults) != want {
 		t.Errorf("expected %d defaults, got %d", want, len(cfg.Defaults))
 	}
@@ -129,7 +129,7 @@ tenants:
 	// db-a: 3 metrics, db-b: 3 metrics = 6; #1231 adds one legacy
 	// metric="cpu" twin per tenant for the mysql_threads_running alias
 	// window (retired spelling: mysql_threads_running) = 8.
-	// Plus, per tenant, a default row for each built-in key (#3832) the
+	// Plus, per tenant, a default row for each built-in key the
 	// tree does not write.
 	resolved := cfg.ResolveAt(fixedNow)
 	if want := 8 + 2*builtinKeysNotIn("container_cpu"); len(resolved) != want {
@@ -392,7 +392,7 @@ tenants:
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	// The built-in layer's rows (#3832) are not this test's.
+	// The built-in layer's rows are not this test's.
 	resolved := dropBuiltinRows(mgr.GetConfig().ResolveAt(fixedNow))
 	sort.Slice(resolved, func(i, j int) bool {
 		return resolved[i].Severity < resolved[j].Severity

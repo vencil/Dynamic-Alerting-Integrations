@@ -1,6 +1,6 @@
 // Package thresholdmetric builds the user_threshold series the exporter's
 // /metrics serves. It is the collector's own code, moved out of package main
-// so `da-guard served-values` (#2115) can run the very same code over a
+// so `da-guard served-values` can run the very same code over a
 // private registry and read what /metrics would actually carry — instead of
 // re-deriving which rows client_golang accepts.
 package thresholdmetric

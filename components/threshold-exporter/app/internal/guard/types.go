@@ -34,7 +34,7 @@
 //     duplicates the inherited value. Warning only; the
 //     duplication is harmless at runtime.
 //
-//  3. Routing schema guardrails (PR-2) — deleted (ADR-036 §7 step 3, #2905).
+//  3. Routing schema guardrails — deleted (ADR-036 §7 step 3).
 //     The route generator
 //     (`da-tools generate-routes --config-dir <dir> --validate --strict`)
 //     is the one judge of routing and domain policy; the CLI names a tree
@@ -44,7 +44,7 @@
 //  4. Cardinality guard (PR-3; see cardinality.go)
 //     Compares the user_threshold rows the exporter's resolver
 //     produces for each tenant (busiest minute of the day, before
-//     the cut; CheckInput.PredictedRowCounts, #3380) with the
+//     the cut; CheckInput.PredictedRowCounts) with the
 //     configured per-tenant ceiling; intent is to catch "this
 //     defaults change blows past the runtime truncation threshold"
 //     before it lands. Two tiers: SeverityWarn at WarnRatio×Limit
@@ -143,7 +143,7 @@ const (
 )
 
 // Finding is one issue the guard surfaced. Stable JSON serialisation
-// — the GitHub Actions wrapper (PR-5) reads these directly to post
+// — the GitHub Actions wrapper reads these directly to post
 // PR comments + annotations.
 type Finding struct {
 	Severity Severity         `json:"severity"`
@@ -240,7 +240,7 @@ type CheckInput struct {
 
 	// NewDefaultsByTenant maps tenant ID → the merged defaults map
 	// that THAT tenant inherits before its own override is applied.
-	// PR-5 (v2.8.0) extension: the C-12 PR-4 CLI populates this
+	// PR-5 extension: the C-12 PR-4 CLI populates this
 	// from `pkg/config.EffectiveConfig.MergedDefaults` so the
 	// redundant-override check correctly compares each tenant's
 	// override against ITS chain of cascading defaults rather
@@ -258,7 +258,7 @@ type CheckInput struct {
 	// config. Empty/nil disables the schema check. A path under a
 	// routing key is the CLI's caller error (exit 2, ADR-036 §9): the
 	// route generator judges routing, and the effective config is not
-	// what it renders (#2291).
+	// what it renders.
 	//
 	// PR-1 keeps this caller-supplied (no built-in schema). A future
 	// PR may add an optional `internal/schema/required.yaml` loader
@@ -266,7 +266,7 @@ type CheckInput struct {
 	RequiredFields []string `json:"required_fields,omitempty"`
 
 	// CardinalityLimit is the per-tenant ceiling the cardinality
-	// check (PR-3) compares each tenant's predicted row count
+	// check compares each tenant's predicted row count
 	// (PredictedRowCounts) against. ≤ 0 disables the cardinality check
 	// entirely.
 	//
@@ -274,7 +274,7 @@ type CheckInput struct {
 	// config.RootMaxMetricsPerTenant (the ROOT `_defaults.yaml`'s
 	// `max_metrics_per_tenant`, unset = DefaultMaxMetricsPerTenant),
 	// which is what cmd/da-guard passes when --cardinality-limit is
-	// omitted (#2043). A negative cap (no truncation) maps to 0 here.
+	// omitted. A negative cap (no truncation) maps to 0 here.
 	CardinalityLimit int `json:"cardinality_limit,omitempty"`
 
 	// CardinalityWarnRatio is the fraction of CardinalityLimit that
@@ -288,7 +288,7 @@ type CheckInput struct {
 	// PredictedRowCounts maps tenant ID → the user_threshold rows the
 	// exporter's resolver produces for it over the exporter's build, at the
 	// busiest minute of the UTC day, before the max_metrics_per_tenant cut
-	// (config.ThresholdConfig.PeakTenantRowCounts, #3380). The cardinality
+	// (config.ThresholdConfig.PeakTenantRowCounts). The cardinality
 	// check compares it with CardinalityLimit for a tenant in
 	// EffectiveConfigs; a tenant absent from it counts 0.
 	PredictedRowCounts map[string]int `json:"-"`
@@ -299,7 +299,7 @@ type CheckInput struct {
 	// CardinalityLimit is the budget compared against and may differ from it
 	// (an explicit --cardinality-limit); the findings say whether the
 	// exporter truncates by this one, and a count over it is
-	// cardinality_exceeded whatever CardinalityLimit is (> 0) (#3380).
+	// cardinality_exceeded whatever CardinalityLimit is (> 0).
 	ExporterRowCap int `json:"-"`
 
 	// DefaultsFiles are the defaults carriers of the scan
@@ -315,17 +315,17 @@ type CheckInput struct {
 	// UndeliverableInherited maps tenant ID → the threshold keys it inherits from a
 	// subtree `_defaults.yaml` that the exporter's build cannot deliver
 	// (config.ScopedTenants.Undeliverable, i.e. FlatBuild.Undeliverable —
-	// the set the exporter's ERROR and gauge read too, #3379). Each
+	// the set the exporter's ERROR and gauge read too). Each
 	// becomes a subtree_default_undeliverable error for a tenant in
-	// EffectiveConfigs (#1976); nil skips the check.
+	// EffectiveConfigs; nil skips the check.
 	UndeliverableInherited map[string][]string `json:"-"`
 
 	// SubtreeReservedKeys maps tenant ID → reserved key → the subtree
 	// `_defaults.yaml` files (root-relative) in the tenant's defaults chain
 	// whose defaults write that key, each with its value
 	// (config.ScopedTenants.SubtreeReserved). Each (tenant, key) becomes a
-	// subtree_default_reserved_key error for a tenant in EffectiveConfigs
-	// (#2388, #3341); nil skips the check.
+	// subtree_default_reserved_key error for a tenant in EffectiveConfigs;
+	// nil skips the check.
 	SubtreeReservedKeys map[string]map[string][]config.SubtreeReservedWrite `json:"-"`
 
 	// DeclaredStateFilters is the root `state_filters:` names
@@ -338,19 +338,19 @@ type CheckInput struct {
 	// that are not served because the conf.d root `_defaults.yaml` writes
 	// them (or a `_critical` key's base) as null — not declared (config.ScopedTenants.RootNullUndeclared, i.e.
 	// FlatBuild.RootNullUndeclared). Each becomes a
-	// root_default_null_undeclared warning for a tenant in EffectiveConfigs
-	// (#2518); nil skips the check.
+	// root_default_null_undeclared warning for a tenant in EffectiveConfigs;
+	// nil skips the check.
 	RootNullUndeclared map[string][]config.RootNullKey `json:"-"`
 
 	// ScheduleNulls are the thresholds, in the files the exporter reads that
 	// bear on the scope, written as a schedule with override windows and a
 	// null in it (config.ScopedTenants.ScheduleNulls). Each becomes a
-	// schedule_null_value error (#2708); nil skips the check.
+	// schedule_null_value error; nil skips the check.
 	ScheduleNulls []config.ScheduleNull `json:"-"`
 
 	// RedundantThresholds maps tenant ID → threshold key of the tenant's own
 	// file (TenantOverrides' top-level keys not starting with `_`) →
-	// whether that line is redundant (da-guard's redundantThresholds, #4330):
+	// whether that line is redundant (da-guard's redundantThresholds):
 	// deleting it leaves what the exporter serves for the tenant the same from
 	// now on — two builds and two resolves by the exporter's code
 	// (config.ScopedTenants.ServedUnchangedWithout) — and no other finding
@@ -371,7 +371,7 @@ type CheckInput struct {
 	// reasons value_unparsed, value_unparsed_dropped, window_invalid,
 	// value_rejected and spelling_duplicate (#2031;
 	// config.ValueNotServedReasons) become value_not_served errors for a
-	// tenant in EffectiveConfigs (#2065); nil skips the check.
+	// tenant in EffectiveConfigs; nil skips the check.
 	ValuesNotServed map[string]map[string]config.NotServedKey `json:"-"`
 
 	// CustomAlertsRefused maps tenant ID → the `_custom_alerts` entries the
@@ -383,7 +383,7 @@ type CheckInput struct {
 
 	// CustomAlertsRejected maps tenant ID → the `_custom_alerts` entries
 	// CustomAlertFindingKind reports as custom_alert_rejected: rejected for
-	// a field other than `threshold:` (#3235). Each becomes that error for a
+	// a field other than `threshold:`. Each becomes that error for a
 	// tenant in EffectiveConfigs; nil skips.
 	CustomAlertsRejected map[string][]RejectedCustomAlert `json:"-"`
 
@@ -398,26 +398,26 @@ type CheckInput struct {
 	// the exporter drops because an earlier entry of the list already serves
 	// their series (config.CustomAlertDuplicates over the exporter's build).
 	// Each becomes a custom_alert_duplicate_series error for a tenant in
-	// EffectiveConfigs (#2031); nil skips the check.
+	// EffectiveConfigs; nil skips the check.
 	CustomAlertDuplicates map[string][]config.CustomAlertDuplicate `json:"-"`
 
 	// CustomAlertsOverCap maps tenant ID → the custom-alert rows the exporter
 	// serves it from its OWN `_custom_alerts` (not a profile's), for each
 	// tenant over config.MaxCustomRecipesDefault. Each becomes a
-	// custom_alert_over_cap error for a tenant in EffectiveConfigs (#3042);
+	// custom_alert_over_cap error for a tenant in EffectiveConfigs;
 	// nil skips the check.
 	CustomAlertsOverCap map[string]int `json:"-"`
 
 	// MetricsNotGatherable is why the exporter's /metrics cannot be gathered
 	// for the whole tree:
 	// two keys giving one series fail the scrape for every tenant (HTTP 500).
-	// Non-empty becomes one metrics_not_gatherable error (#2031); "" skips.
+	// Non-empty becomes one metrics_not_gatherable error; "" skips.
 	MetricsNotGatherable string `json:"-"`
 }
 
 // RefusedCustomAlert is one entry of CheckInput.CustomAlertsRefused: a
 // `_custom_alerts` element the exporter rejects for its `threshold:`
-// (config.CustomAlertEntry with Refused set, #3209).
+// (config.CustomAlertEntry with Refused set).
 type RefusedCustomAlert struct {
 	Index     int    // the entry's index in the tenant's built list
 	Name      string // its `name:` as decoded

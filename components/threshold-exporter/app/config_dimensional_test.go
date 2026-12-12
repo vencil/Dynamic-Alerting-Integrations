@@ -174,7 +174,7 @@ tenants:
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	// The built-in layer's rows (#3832) are not this test's.
+	// The built-in layer's rows are not this test's.
 	resolved := dropBuiltinRows(mgr.GetConfig().ResolveAt(fixedNow))
 	// Expected: redis_memory=75 + redis_db_keys{db=db0}=1000 = 2 (db1 disabled)
 	if len(resolved) != 2 {

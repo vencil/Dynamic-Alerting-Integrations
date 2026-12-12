@@ -1,6 +1,6 @@
 package main
 
-// rulepack_contract_test.go — exporter↔rule-pack metric-label contract (#731).
+// rulepack_contract_test.go — exporter↔rule-pack metric-label contract.
 //
 // Root cause of #731: rule-pack threshold-normalization recording rules queried
 // `user_threshold{metric="<full conf.d key>"}` while the exporter actually emits
@@ -56,7 +56,7 @@ var alertThresholdRefRe = regexp.MustCompile(`tenant(?:_version)?:alert_threshol
 
 // versionAwareAllowlist is the ADR-024 set of (component/metric) identities
 // that carry a dimensional version (the threshold registry's `dimensions`,
-// rule-packs/threshold-registry.yaml, #3475). Only these may legitimately have a
+// rule-packs/threshold-registry.yaml). Only these may legitimately have a
 // digit-leading or otherwise version-shaped metric in the future; everything
 // else must keep version in a `version=` label, never baked into the conf.d key.
 var versionAwareAllowlist = map[string]bool{
@@ -217,7 +217,7 @@ func assertComponentMetric(t *testing.T, where string, vs *promqlparser.VectorSe
 	// regex-mode custom selector — still requires it, so platform packs and the
 	// #731 empty-set guard are unaffected.
 	sentinelShape := component == "custom" && hasSilentMode && !hasMetric
-	// Replica-disagreement audit (#3483): CustomAlertReplicasDisagree counts the
+	// Replica-disagreement audit: CustomAlertReplicasDisagree counts the
 	// distinct (name, mode) every replica serves for each (tenant, recipe_id,
 	// severity), so it spans EVERY custom recipe's metric by design — a `metric`
 	// matcher would defeat it. Exempt only that shape: component="custom", no
@@ -269,7 +269,7 @@ func assertComponentMetric(t *testing.T, where string, vs *promqlparser.VectorSe
 // (scripts/tools/_lib_consumer_read.RULE_SOURCES: `.yaml` AND `.yml`); Go
 // cannot import that declaration, so
 // tests/shared/test_rule_source_globs_declared_once.py requires every Go
-// file that spells one of a family's globs to spell them all (#3471).
+// file that spells one of a family's globs to spell them all.
 func globDeclared(t *testing.T, root string, patterns ...string) []string {
 	t.Helper()
 	var out []string
@@ -392,8 +392,8 @@ type promtoolTestDoc struct {
 }
 
 // fixtureScrapeTargetLabels are the target labels Prometheus attaches to every
-// scraped user_threshold series (#3515), so a fixture modelling the stored
-// series may carry them — a replica-dedup test (#3537) needs two series that
+// scraped user_threshold series, so a fixture modelling the stored
+// series may carry them — a replica-dedup test needs two series that
 // differ ONLY in pod/instance. Permitted on fixture input_series ONLY, and only
 // as exact matchers: a rule selector narrowing on them is still the #731
 // empty-set class, so permittedThresholdLabels / customAlertPermittedLabels

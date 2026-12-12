@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Config values /metrics does not serve as written (#2065)
+// Config values /metrics does not serve as written
 // ============================================================
 //
 // A threshold value the exporter cannot use is not an error at load time:
@@ -17,7 +17,7 @@ package main
 // not_served — and the subtree half is config.RejectedShownCache.Shown: the
 // effective resolver's own value_rejected verdict, for the tenants under a
 // value the build refused (FlatBuild.RejectedChainValues), and its
-// spelling_duplicate verdict (#2031), for the tenants reading a file that
+// spelling_duplicate verdict, for the tenants reading a file that
 // wrote a threshold under two spellings in one map. Nothing here
 // reads YAML or attributes a key to a layer itself.
 //
@@ -170,11 +170,11 @@ func (m *ConfigManager) auditValuesNotServed(cfg *ThresholdConfig, flatScan *fla
 }
 
 // collectKeysUnread is what this exporter itself records as read by none of
-// its rows (ADR-038 §11): a tenant key the resolver records unconsumed
-// (#3378); one switched off in every window that no row phase reads
+// its rows (ADR-038 §11): a tenant key the resolver records unconsumed;
+// one switched off in every window that no row phase reads
 // (disabled_unread: the `disable` switches nothing off — a misspelt key
 // written as `disable`); and a `_` key the reserved-key registry lists no
-// reader for (unregistered, #3045), in the written spelling. The tenant's
+// reader for (unregistered), in the written spelling. The tenant's
 // map is the built one: a key a profile, a platform file's `tenants:` entry
 // or a subtree `_defaults.yaml` hands it is listed for each tenant it
 // reaches. A fact of this reader, not
@@ -245,7 +245,7 @@ func formatKeysUnreadLog(ku []valueNotServed, context string) string {
 }
 
 // Now is the manager's clock's instant (a test's fake one when set) —
-// the one instant this manager's schedule resolves read (#3368): the
+// the one instant this manager's schedule resolves read: the
 // values-not-served audit, every /metrics scrape (scrape.Source) and /config.
 func (m *ConfigManager) Now() time.Time {
 	return m.getClock().Now()

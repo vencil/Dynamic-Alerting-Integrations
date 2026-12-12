@@ -23,8 +23,8 @@ import (
 )
 
 // parseOnceTrees are trees whose tenant files each declare several tenants,
-// over every input the merge reads: a defaults chain, root platform blocks
-// (#2019), profiles (#2117), a broken subtree defaults file (its tenants'
+// over every input the merge reads: a defaults chain, root platform blocks,
+// profiles, a broken subtree defaults file (its tenants'
 // merges fail) and a broken tenant file (the walker drops it).
 func parseOnceTrees() map[string]map[string]string {
 	return map[string]map[string]string{

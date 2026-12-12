@@ -18,7 +18,7 @@ package guard
 //     defaults edit adds one more metric — the change passes review
 //     because nobody checked headroom.
 //
-// COUNTING MODEL (#3380): the output plane's own count
+// COUNTING MODEL: the output plane's own count
 // ----------------------------------------------------
 // The predicted count per tenant is the number of user_threshold rows the
 // exporter's resolver produces for it over the exporter's own build of the
@@ -91,7 +91,7 @@ func checkCardinality(input CheckInput) []Finding {
 		case input.ExporterRowCap > 0 && count > input.ExporterRowCap:
 			// Within the budget but over the exporter's own cap (an explicit
 			// limit above it): the exporter truncates, so it is an error
-			// whatever the budget says (#3380).
+			// whatever the budget says.
 			out = append(out, Finding{
 				Severity: SeverityError,
 				Kind:     findingkind.FindingCardinalityExceeded,

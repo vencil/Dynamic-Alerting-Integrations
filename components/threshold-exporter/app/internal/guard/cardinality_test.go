@@ -9,7 +9,7 @@ import (
 
 // rows builds a CheckInput whose in-scope tenants are the keys of counts,
 // each with counts[id] predicted rows — the count cmd/da-guard hands in
-// from the exporter's resolver (config.PeakTenantRowCounts, #3380). The
+// from the exporter's resolver (config.PeakTenantRowCounts). The
 // effective configs are empty: the check reads no key of them.
 func rows(counts map[string]int) CheckInput {
 	eff := make(map[string]map[string]any, len(counts))

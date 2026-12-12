@@ -1,6 +1,6 @@
 package guard
 
-// The `defaults:` wrapper of a `_defaults.yaml` (#2386): two shapes where the
+// The `defaults:` wrapper of a `_defaults.yaml`: two shapes where the
 // wrapper decides which keys of the file the readers see, and neither shows
 // in the merged maps the other checks read.
 //
@@ -44,7 +44,7 @@ import (
 
 // rootDecodedKeys are the top-level keys the exporter's root decode reads
 // (config.RootDecodedKeys: the yaml tags of config.ThresholdConfig, the set
-// the build's own FlatBuild.RootDefaultsUnread is judged by, #2296).
+// the build's own FlatBuild.RootDefaultsUnread is judged by).
 // TestRootDecodedKeysMatchSchema pins them to the non-`_` properties of
 // platform-defaults.schema.json.
 var rootDecodedKeys = config.RootDecodedKeys()
@@ -67,7 +67,7 @@ func toSet(keys []string) map[string]bool {
 }
 
 // actsWhenMerged is config.ActsWhenMerged: the one predicate both this
-// check and the exporter's FlatBuild.RootDefaultsUnread (#2296) use.
+// check and the exporter's FlatBuild.RootDefaultsUnread use.
 func actsWhenMerged(k string) bool { return config.ActsWhenMerged(k) }
 
 // decodeDefaultsDoc decodes one defaults file as the defaults-chain merge
@@ -223,7 +223,7 @@ func checkDefaultsWrapper(input CheckInput) []Finding {
 // checkRootCriticalKeys reports findingkind.FindingRootDefaultsCriticalKey for the
 // `_critical` keys under the root carrier's `defaults:` mapping whose base
 // has no value at the root — none under any #1231 spelling in that mapping
-// and none from the built-in layer (#4173): such a key is every tenant's
+// and none from the built-in layer: such a key is every tenant's
 // critical default, but resolveCriticalRows serves a critical row only over
 // a valued base, so it serves nothing. A `_critical` key over a valued base
 // is the platform's critical value, nothing to report. A root with no
@@ -271,7 +271,7 @@ func checkRootCriticalKeys(input CheckInput) []Finding {
 				continue // #4173: the platform's critical value over a valued base
 			}
 			// A key with a label segment (`x{a="1"}_critical`) is no row of
-			// its own (#2031): the clauses about its rows do not hold.
+			// its own: the clauses about its rows do not hold.
 			served, rest := "is not", "."
 			if !strings.Contains(k, "{") {
 				served = "serves no tenant"
@@ -293,7 +293,7 @@ func checkRootCriticalKeys(input CheckInput) []Finding {
 
 // checkRootDefaultsRefused reports findingkind.FindingRootDefaultRefused for
 // each threshold under the conf.d root carrier's `defaults:` mapping whose
-// value the exporter refuses (#3140, #3250): the decode's own verdict
+// value the exporter refuses: the decode's own verdict
 // (config.RootDefaultRefusals, parseThresholdNumber on the text as written),
 // so the keys named are the ones the resolver serves no default row for. A
 // file in ParseFailed is skipped, as checkRootCriticalKeys does: it is
@@ -326,10 +326,10 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 			if r.Reason == config.RefusedNonFinite {
 				why = "is not a finite number: an alert compared against NaN or an infinity never fires or always fires"
 			}
-			// The built-in layer is both of its tables (#4163): the root reads
+			// The built-in layer is both of its tables: the root reads
 			// `disable` for a key of either (config.RootDisableText), so the
 			// advice below names the same set. A retired spelling is read as
-			// its current one (#4236): a refused value under it reads as one
+			// its current one: a refused value under it reads as one
 			// under the current spelling, but `disable` is read under the
 			// current spelling only.
 			canon, _ := config.CanonicalKeyFor(r.Key)
@@ -406,7 +406,7 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 						"line to keep the platform's.%s", f.Name, r.Key, r.Text, why, formatBuiltin(v), canon, off),
 				})
 			case offKey:
-				// #4236: a key the platform ships no value for (#4163) reads
+				// #4236: a key the platform ships no value for reads
 				// as off, as if the line were not there; it needs no listing
 				// to be settable.
 				out = append(out, Finding{
@@ -439,11 +439,11 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 // for each default-armed key (config.BuiltinDefault) the conf.d root
 // carrier lists under its top-level `optional_overrides:` while its
 // `defaults:` mapping does not give the key a value — the key is absent there
-// or written as null (#3832). Such a list entry declares the key without a
+// or written as null. Such a list entry declares the key without a
 // platform value, which for a default-armed key changes nothing: the built-in
 // layer still gives every tenant the platform's value. A tree that lists the
 // key to keep its alert off (what validate-config advised before the built-in
-// layer, #3830) gets the alert after the upgrade, so the list entry is an
+// layer) gets the alert after the upgrade, so the list entry is an
 // error, not a no-op. A value the root does write — a number, or one the
 // decode refuses (checkRootDefaultsRefused's) — is not this check's. A file
 // in ParseFailed is skipped, as checkRootCriticalKeys does.
@@ -605,7 +605,7 @@ func checkRootDimensionsCriticalBase(input CheckInput) []Finding {
 	return out
 }
 
-// rootReservedKeyFix (#4031) is root_defaults_reserved_key's fix, by the
+// rootReservedKeyFix is root_defaults_reserved_key's fix, by the
 // key's shape as subtree defaults word it (reservedKeyShape): only a
 // recognised key takes effect in a tenant's own entry. A reserved-looking
 // key nothing reads (`_routingProfile`: the `_routing` prefix makes it
@@ -631,7 +631,7 @@ func rootReservedKeyFix(k string, declared map[string]bool) string {
 
 // checkRootReservedKeys reports findingkind.FindingRootDefaultsReservedKey for
 // each `_` key under the root carrier's `defaults:` mapping that reaches no
-// tenant (config.RootDefaultsReservedKey). A null is no write (#2518) and a
+// tenant (config.RootDefaultsReservedKey). A null is no write and a
 // routing key is the route generator's to judge; a file in ParseFailed is
 // skipped, as checkRootCriticalKeys does. The fix is subtree_default_reserved_key's
 // (rootReservedKeyFix, worded for the root): where the key's reader reads it,

@@ -42,7 +42,7 @@ func SV(s string) ScheduledValue {
 
 // SVYAML is a test helper to create a ScheduledValue from YAML text, as a
 // conf.d file's value is decoded (ScheduledValue.UnmarshalYAML): a mapping or
-// sequence comes out structured (#3638), a scalar as the scalar it is.
+// sequence comes out structured, a scalar as the scalar it is.
 func SVYAML(text string) ScheduledValue {
 	var sv ScheduledValue
 	if err := yaml.Unmarshal([]byte(text), &sv); err != nil {
@@ -166,7 +166,7 @@ func TestLogConfigStats_Format(t *testing.T) {
 	}
 }
 
-// A tenant's null on a reserved key is no entry (#3341): the resolvers take
+// A tenant's null on a reserved key is no entry: the resolvers take
 // their no-key branch for it, so the log does not count it as a state entry
 // or a silent mode either. The null comes from the one decode (ParseConfigFile).
 func TestLogConfigStats_TenantReservedNullIsNoEntry(t *testing.T) {

@@ -1,6 +1,6 @@
 package main
 
-// config_tree_scan_test.go — pins for the ONE tree walker (#1568).
+// config_tree_scan_test.go — pins for the ONE tree walker.
 //
 // Three things are pinned here and nowhere else:
 //
@@ -594,7 +594,7 @@ func TestScanDirTree_UnchangedYoungFileIsNotReparsed(t *testing.T) {
 }
 
 // TestScanDirTree_NilConfigMetrics pins the two independent defences against
-// the typed-nil trap (#1941). The walker moved to pkg/config and takes a
+// the typed-nil trap. The walker moved to pkg/config and takes a
 // config.ScanObserver interface; a nil *configMetrics passed straight through
 // is a NON-nil interface holding a nil pointer, so the walker's `obs != nil`
 // guards pass and it calls the methods on a nil receiver. The historical

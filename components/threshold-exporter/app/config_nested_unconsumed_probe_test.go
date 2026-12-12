@@ -1,7 +1,7 @@
 package main
 
-// config_nested_unconsumed_probe_test.go — #2439, revised by ADR-036 step 6
-// (#3206): a nested `_` file is judged by parse-tree's verdict.
+// config_nested_unconsumed_probe_test.go — #2439, revised by ADR-036 step 6:
+// a nested `_` file is judged by parse-tree's verdict.
 //
 // The flat plane's nested probe (pkg/config reportUnparseableNestedPlatformFile)
 // used to decode every nested `_*.yaml` into `any`; #2439 narrowed it to the
@@ -37,7 +37,7 @@ func TestNestedPlatformFileProbe_OnlyTheCarrierIsJudgedByItsDecode(t *testing.T)
 		rel, body, label string
 		kind             string // "" = not a parse failure; else counted, ERROR-logged, in LoadDirAt's parseFailed, with this kind
 	}{
-		// parse-tree's refusals, whatever the nested `_` file (#3206).
+		// parse-tree's refusals, whatever the nested `_` file.
 		{"team/_domain_policy.yaml", tagMismatch, "tag", "decode_error"},
 		{"team/_routing_profiles.yaml", tagMismatch, "tag", "decode_error"},
 		{"team/_profiles.yaml", tagMismatch, "tag", "decode_error"},
@@ -141,7 +141,7 @@ func TestNestedDefaults_DimensionsIsWarnedAndIgnored(t *testing.T) {
 // TestNestedPlatformFileProbe_ReadableFileKeepsItsWarnings (#2439 review
 // F2): the two WARNs that read a nested non-carrier's top-level keys fire for
 // a file parse-tree reads. One it refuses (here a `!!null x` beside them) is
-// a parse failure since ADR-036 step 6 (#3206): ERROR, counted with its kind,
+// a parse failure since ADR-036 step 6: ERROR, counted with its kind,
 // and no WARN about content that is not read.
 func TestNestedPlatformFileProbe_ReadableFileKeepsItsWarnings(t *testing.T) {
 	t.Parallel()

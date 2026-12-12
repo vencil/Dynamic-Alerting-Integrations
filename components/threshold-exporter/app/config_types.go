@@ -40,7 +40,7 @@ type (
 
 	// InheritanceGraph was promoted to pkg/config in v2.8.0 PR-8 so cmd/da-guard
 	// and tenant-api can construct it without importing package main.
-	// The disk walker (config.ScanDirTree, #1941) lives there too; this
+	// The disk walker (config.ScanDirTree) lives there too; this
 	// package reaches it through config_tree_scan.go.
 	InheritanceGraph = config.InheritanceGraph
 

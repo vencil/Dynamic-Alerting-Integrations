@@ -30,7 +30,7 @@ func TestValidateTenantKeys_MetadataReservedKey(t *testing.T) {
 }
 
 // ============================================================
-// Profile Tests (v1.12.0)
+// Profile Tests
 // ============================================================
 
 func TestResolve_ProfileBasic(t *testing.T) {
@@ -369,7 +369,7 @@ profiles:
 		t.Error("profiles in tenant file should be ignored")
 	}
 
-	// The built-in layer's rows (#3832) are not this test's.
+	// The built-in layer's rows are not this test's.
 	result := dropBuiltinRows(cfg.ResolveAt(fixedNow))
 	if len(result) != 1 || result[0].Value != 85 {
 		t.Errorf("expected profile value 85, got %v", result)
@@ -408,7 +408,7 @@ tenants:
 		t.Fatalf("Load() failed: %v", err)
 	}
 	cfg := mgr.GetConfig()
-	// The built-in layer's rows (#3832) are not this test's — and the loop
+	// The built-in layer's rows are not this test's — and the loop
 	// below matches the metric label alone, which `pg_connections` and
 	// `container_cpu` share.
 	result := dropBuiltinRows(cfg.ResolveAt(fixedNow))

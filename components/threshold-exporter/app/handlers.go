@@ -53,7 +53,7 @@ func readyHandler(manager *ConfigManager) http.HandlerFunc {
 //
 // `?at=<RFC3339>` overrides the resolve clock for inspecting future
 // scheduled-override windows without waiting wall-clock time. Without it
-// the page resolves at the manager's clock, the one /metrics reads (#3368).
+// the page resolves at the manager's clock, the one /metrics reads.
 // Both the silent modes and the thresholds are read at that one instant.
 func configViewHandler(manager *ConfigManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -38,7 +38,7 @@ func chainBases(chain []string) []string {
 	return out
 }
 
-// A (#1676): a root `_` file that is not the defaults carrier cannot
+// A: a root `_` file that is not the defaults carrier cannot
 // contribute defaults / state_filters / optional_overrides, and says so.
 func TestNonCarrierRootUnderscoreFileCannotSmuggleDefaults(t *testing.T) {
 	t.Parallel()
@@ -72,7 +72,7 @@ profiles:
 
 	// Control: the carrier's own key IS served — so an empty map below is not
 	// the explanation for the smuggled keys' absence.
-	// The built-in layer (#3832) lies under the carrier's values; the
+	// The built-in layer lies under the carrier's values; the
 	// question is which file's values joined it.
 	if want := withBuiltinDefaults(map[string]float64{"cpu_pct": 50}); !sameDefaults(cfg.Defaults, want) {
 		t.Errorf("GetConfig().Defaults = %v, want %v — only the defaults carrier may feed the global map", cfg.Defaults, want)
@@ -111,7 +111,7 @@ profiles:
 	}
 }
 
-// B (#1674): a root `.yaml` + `.yml` pair is ONE file on every plane.
+// B: a root `.yaml` + `.yml` pair is ONE file on every plane.
 func TestRootCarrierPairIsOneFileOnEveryPlane(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

@@ -743,7 +743,7 @@ func TestKeysServedByTheirOwnResolverAreNeverRefused(t *testing.T) {
 	}
 
 	// `_state_` gets its own body because the assertion is behavioural: the
-	// subtree's disable is not applied (#3341), so the filter follows the
+	// subtree's disable is not applied, so the filter follows the
 	// root's default_state.
 	t.Run("state-filter-disable-is-not-carried", func(t *testing.T) {
 		dir := t.TempDir()

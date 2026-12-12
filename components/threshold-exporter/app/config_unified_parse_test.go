@@ -8,7 +8,7 @@ package main
 // broken file's last good values, which the stateless readers cannot — was
 // removed by #1980 and is pinned gone by
 // TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders.
-// `_`-prefixed files declaring `tenants:` are out of scope (#1982).
+// `_`-prefixed files declaring `tenants:` are out of scope.
 //
 // The per-file differential against a plain yaml.Unmarshal lives in
 // pkg/config/config_file_test.go. This file asks the question one level up,
@@ -152,7 +152,7 @@ func TestOneTenantSet_FlatIncrementalReload(t *testing.T) {
 }
 
 // TestAParseFailureIsCountedOncePerScan pins da_config_parse_failure_total's
-// unit (#1957): one increment per failed tenant file per scan, whichever
+// unit: one increment per failed tenant file per scan, whichever
 // plane consumes the scan. The walker judges the file and counts; the flat
 // plane reads TreeFile.ParseFailed and does not count again.
 //
@@ -228,7 +228,7 @@ func TestAParseFailureIsCountedOncePerScan(t *testing.T) {
 
 // TestOneTenantSet_IncrementalDropsABrokenFileLikeTheStatelessReaders pins
 // that the place where "same file content ⇒ same verdict on every plane" used
-// not to hold is closed (#1980). A flat-mode incremental reload whose only
+// not to hold is closed. A flat-mode incremental reload whose only
 // change is a tenant file that now fails the one decode takes config.PatchTenants'
 // tenant-only branch, which until #1980 KEPT the file's last good values (a
 // fail-safe the owner ruled out). It now drops them, from /metrics and from

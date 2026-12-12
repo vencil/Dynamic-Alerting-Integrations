@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Debounced reload + hierarchical diff (v2.7.0, Phase 3)
+// Debounced reload + hierarchical diff
 // ============================================================
 //
 // This file wires the single conf.d tree walk (pkg/config/tree_scan.go) and the
@@ -95,7 +95,7 @@ func (m *ConfigManager) triggerDebouncedReload(reason string) {
 		// zero-window opt-out still feed the SLO histogram (B-3).
 		m.recordReason(reason)
 		// Outermost reload entry → take reloadMu here (see the field doc in
-		// config.go, #2122). debounce.mu is not held at this point.
+		// config.go). debounce.mu is not held at this point.
 		m.reloadMu.Lock()
 		t0 := time.Now()
 		_, _, err := m.diffAndReload()
@@ -144,8 +144,8 @@ func (m *ConfigManager) recordReason(reason string) {
 //
 // Because debounce.timer is cleared before the reload runs, a trigger that
 // arrives mid-reload arms a NEW timer, and that timer can fire while this
-// reload is still running. The reload therefore runs under reloadMu
-// (#2122): the second fire waits for the first to finish instead of
+// reload is still running. The reload therefore runs under reloadMu:
+// the second fire waits for the first to finish instead of
 // committing between our walk and our commit. It is taken only after
 // debounce.mu is released — reloadMu is the outermost lock, and holding
 // debounce.mu while waiting on it would also stall every trigger for the
@@ -178,7 +178,7 @@ func (m *ConfigManager) fireDebounced() {
 }
 
 // maybeFreeOSMemory returns idle heap pages to the OS after a reload when
-// the -free-os-mem-after-reload lever is on (#459). No-op by default.
+// the -free-os-mem-after-reload lever is on. No-op by default.
 //
 // debug.FreeOSMemory() forces a GC and an immediate scavenge, so it is
 // deliberately called OUTSIDE m.mu and only once per fired reload window
@@ -237,12 +237,12 @@ func (m *ConfigManager) Close() {
 }
 
 // reasonThresholdExpiry is the reload reason of a tree whose committed
-// config has reached its ValidUntil (#4263).
+// config has reached its ValidUntil.
 const reasonThresholdExpiry = "threshold_expiry"
 
 // armExpiryReload schedules a reload at cfg's ValidUntil — the next
 // `expires:` of the tree, from which on the committed config no longer
-// answers for the instant (#4263) — replacing any earlier schedule. The
+// answers for the instant — replacing any earlier schedule. The
 // reload goes through triggerDebouncedReload, so it takes reloadMu like any
 // other and scrapes never wait on it; until it commits (the debounce window
 // plus one build) the previous config is served. No ValidUntil: none.
@@ -312,22 +312,22 @@ type reloadPriorState struct {
 	// a chain whose MEMBERSHIP changed — a `_defaults` file deleted, or the
 	// selected carrier of a co-located `.yaml`/`.yml` pair switching to a
 	// file whose hash was already known — moves merged_hash even though no
-	// entry of the new chain changed hash (#1964). nil before hierarchical
+	// entry of the new chain changed hash. nil before hierarchical
 	// mode first commits.
 	graph *InheritanceGraph
 	// platform is the last commit's root platform files' `tenants:`
-	// blocks (#2019): the second input set classifyTenant compares, and
+	// blocks: the second input set classifyTenant compares, and
 	// the decode cache this tick's LoadRootPlatformTenants reuses by hash.
 	platform []config.PlatformTenants
-	// profiles is the last commit's root platform files' `profiles:` set
-	// (#2117): what this tick's is compared with, and reused as is when no
+	// profiles is the last commit's root platform files' `profiles:` set:
+	// what this tick's is compared with, and reused as is when no
 	// root platform file moved.
 	profiles *config.PlatformProfiles
-	// withholdBuiltin is the last commit's TreeScan.RootBuiltinWithheld
-	// (#3832): merged_hash left the built-in layer out.
+	// withholdBuiltin is the last commit's TreeScan.RootBuiltinWithheld:
+	// merged_hash left the built-in layer out.
 	withholdBuiltin bool
 	// mergeRetry is the tenants the last tick could not recompute because
-	// a read failed (#2100): recomputed on this tick even if nothing that
+	// a read failed: recomputed on this tick even if nothing that
 	// feeds them moved.
 	mergeRetry map[string]struct{}
 }
@@ -341,20 +341,20 @@ type reloadScanState struct {
 	hashes   map[string]string
 	graph    *InheritanceGraph
 	tree     *treeScan
-	// platform is this tick's root platform files' `tenants:` blocks
-	// (#2019); platformMoved is platformFilesMoved(prior, this) — false on
+	// platform is this tick's root platform files' `tenants:` blocks;
+	// platformMoved is platformFilesMoved(prior, this) — false on
 	// the common tick, which skips the per-tenant comparison.
 	platform      []config.PlatformTenants
 	platformMoved bool
 	// profiles is this tick's root platform files' `profiles:` set
-	// (#2117) — the prior's own pointer when no root platform file moved,
+	// — the prior's own pointer when no root platform file moved,
 	// so the common tick decodes nothing. changedProfiles is
 	// config.ChangedProfiles(prior, this): nil on every tick where no
 	// profile's content moved, which skips the per-tenant question.
 	profiles        *config.PlatformProfiles
 	changedProfiles map[string]struct{}
-	// withholdBuiltin is this tick's TreeScan.RootBuiltinWithheld
-	// (#3832); withholdMoved: it differs from the prior commit's, so every
+	// withholdBuiltin is this tick's TreeScan.RootBuiltinWithheld;
+	// withholdMoved: it differs from the prior commit's, so every
 	// tenant's merged_hash is computed again (the chain may not have moved:
 	// an unreadable `_defaults.yml` beside a readable `_defaults.yaml`).
 	withholdBuiltin, withholdMoved bool
@@ -367,7 +367,7 @@ type reloadScanState struct {
 type reloadResult struct {
 	newMergedHashes   map[string]string
 	newParsedDefaults map[string]map[string]any
-	// newMergeRetry is this tick's failed-read tenants (#2100), installed
+	// newMergeRetry is this tick's failed-read tenants, installed
 	// as hierarchy.mergeRetry. nil = none.
 	newMergeRetry map[string]struct{}
 	reloaded      int
@@ -410,7 +410,7 @@ func (m *ConfigManager) reloadScan(prior reloadPriorState) (*treeScan, error) {
 		scan, scanErr = scanDirTreeAt(m.path, prior.tree, m.getMetrics(), m.getLogger(), m.walkClock())
 	}
 	if scanErr == nil {
-		scanErr = scanVerdict(scan, m.path) // duplicate tenant, unlistable root, empty tree (#2592)
+		scanErr = scanVerdict(scan, m.path) // duplicate tenant, unlistable root, empty tree
 	}
 	if scanErr != nil {
 		// #2587: the wording names no mode. This scan runs before the plane
@@ -499,8 +499,8 @@ type reloadEmissionKey struct {
 	effect scrape.BlastEffect
 }
 
-// rebuildParsedDefaults rebuilds the parsedDefaults cache for a reload tick
-// (Issue #61): it reuses the prior parse for any defaults file whose hash did
+// rebuildParsedDefaults rebuilds the parsedDefaults cache for a reload tick:
+// it reuses the prior parse for any defaults file whose hash did
 // not move and re-parses the rest. Read/parse failures are log-and-skip (same
 // policy as coldHierarchyWith cold start). Extracted from classifyAndCount.
 func (m *ConfigManager) rebuildParsedDefaults(prior reloadPriorState, scan reloadScanState) map[string]map[string]any {
@@ -534,14 +534,14 @@ func (m *ConfigManager) rebuildParsedDefaults(prior reloadPriorState, scan reloa
 // res is mutated through the pointer, buckets through the shared map.
 //
 // tenantFiles is this tick's tenant files, each read and parsed once for
-// every tenant it declares (#2153) — classifyAndCount's, dropped with it.
+// every tenant it declares — classifyAndCount's, dropped with it.
 func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorState, scan reloadScanState, res *reloadResult, buckets map[reloadEmissionKey]int, tenantFiles *tenantFilesOnce) {
 	prevSrc, wasKnown := prior.tenantSources[tid]
 	sourceChanged := !wasKnown || prevSrc != srcPath || scan.hashes[srcPath] != prior.hashes[srcPath]
 
 	defaultsChain := scan.graph.TenantDefaults[tid]
 	// scopePaths: the defaults files whose change this tick feeds the
-	// tenant — chain entries whose hash moved, plus (#1964) any path that
+	// tenant — chain entries whose hash moved, plus any path that
 	// left or joined the chain. Hash comparison alone misses a membership
 	// change: deleting a `_defaults` file, or a co-located `.yaml`/`.yml`
 	// pair switching its selected carrier to a file whose hash was already
@@ -701,7 +701,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 // classifyAndCount is the heart of the reload pipeline:
 //
 //  1. Maintain parsedDefaults cache incrementally — reuse prior parse for
-//     any defaults file whose hash didn't move (Issue #61).
+//     any defaults file whose hash didn't move.
 //  2. For each tenant, classify into one of:
 //     - source-changed         (sourceChanged=true) → applied
 //     - new tenant             (wasKnown=false)     → applied
@@ -885,7 +885,7 @@ func (m *ConfigManager) reloadDir() (reloaded, noOp int, err error) {
 
 // recomputeMergedHashWith reads the tenant file + each file in its defaults
 // chain, then merges and hashes them, taking the tenant file and the chain
-// files from tenantFiles (#2153): each read and parsed on the first tenant
+// files from tenantFiles: each read and parsed on the first tenant
 // that needs it this pass, reused for the rest. Same errors in the same order — the tenant
 // file's read error first, then the chain's, then the chain's parse errors,
 // then the tenant file's (config.ParseChainDefaults keeps a syntax error
@@ -907,7 +907,7 @@ func (m *ConfigManager) reloadDir() (reloaded, noOp int, err error) {
 // [5m])) > 0`) and the count itself is the blast-radius signal.
 //
 // `layers` is the tenant's root-platform-file entries (#2019,
-// config.PlatformOverlayFor) and the tree's profiles (#2117) — part of what
+// config.PlatformOverlayFor) and the tree's profiles — part of what
 // merged_hash is a hash of.
 func (m *ConfigManager) recomputeMergedHashWith(tenantID, tenantFile string, defaultsChain []string, layers config.TenantLayers, tenantFiles *tenantFilesOnce) (string, error) {
 	read := tenantFiles.reader()
@@ -931,7 +931,7 @@ func (m *ConfigManager) recomputeMergedHashWith(tenantID, tenantFile string, def
 }
 
 // retryFailedMergedHashes recomputes the merged_hash of each tenant in
-// hierarchy.mergeRetry (#2100) and installs the ones that now succeed. It is
+// hierarchy.mergeRetry and installs the ones that now succeed. It is
 // tickOnce's path for a tick whose detectChange found nothing: the failing
 // reload already committed that tick's inputs, so no reload will run again
 // until some other input moves, and this is the only thing that catches the
@@ -1046,7 +1046,7 @@ func (m *ConfigManager) retryFailedMergedHashes() {
 }
 
 // mergeReadError marks a recomputeMergedHashWith error as a failed file
-// read rather than a parse/merge failure of the bytes read (#2100): the
+// read rather than a parse/merge failure of the bytes read: the
 // reload retries the former on the next tick. Transparent otherwise —
 // same message, and errors.Is/As see the read error through Unwrap.
 type mergeReadError struct{ err error }
@@ -1061,7 +1061,7 @@ func isMergeReadError(err error) bool {
 
 // tenantFilesOnce is the tenant file one merge pass (a cold load, or one
 // reload tick) read and parsed last: the next tenant of the same file reuses
-// that read and parse (config.ParseTenantDoc) instead of its own (#2153).
+// that read and parse (config.ParseTenantDoc) instead of its own.
 // Before it a file declaring T tenants was read and parsed T times per pass,
 // each parse paying yaml.v3's duplicate-key check over the whole `tenants:`
 // mapping — quadratic in T.
@@ -1094,7 +1094,7 @@ type tenantFilesOnce struct {
 	onParse func(absPath string)
 	// read is a test seam, nil in production (= config.ReadConfFile): the read
 	// recomputeMergedHashWith makes for the tenant file AND for each
-	// defaults-chain file of the same merge (#2100). Set from
+	// defaults-chain file of the same merge. Set from
 	// ConfigManager.reloadMergeRead.
 	read func(string) ([]byte, error)
 	// chain is the pass's defaults files, each read and parsed once for

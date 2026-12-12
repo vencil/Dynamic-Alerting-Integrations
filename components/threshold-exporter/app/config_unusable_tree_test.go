@@ -395,7 +395,7 @@ func TestUnreadableFilesGauge_PermissionDenied(t *testing.T) {
 	}
 }
 
-// §2, non-root, the mtime fast-path side of the test above (#4458): a file
+// §2, non-root, the mtime fast-path side of the test above: a file
 // past config.TreeScanMtimeGuard whose stat still equals the prior scan's
 // is not opened, so a chmod to 0 alone (no mtime / size change) is NOT seen
 // — read_error stays 0 and the tenant keeps being served from the prior
@@ -409,7 +409,7 @@ func TestUnreadableFilesGauge_PermissionDeniedPastGuard(t *testing.T) {
 	p := filepath.Join(dir, "tenant-b.yaml")
 	pinWalkClock(t, m, p, time.Hour) // well past the guard
 	// The load read the fresh fixture inside the guard, so the first tick
-	// past it reads every file once more (ReadInsideGuard, #4632) and its
+	// past it reads every file once more (ReadInsideGuard) and its
 	// scan becomes the prior. Only a prior read past the guard is reused
 	// unopened — the case this test pins.
 	m.tickOnce()

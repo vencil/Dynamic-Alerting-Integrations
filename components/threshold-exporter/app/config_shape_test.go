@@ -274,7 +274,7 @@ func TestLoadInitial_FailureLeavesGaugeUnset(t *testing.T) {
 	}
 }
 
-// The appended buckets (#2153) are present, so a minutes-long reload lands
+// The appended buckets are present, so a minutes-long reload lands
 // in a finite bucket instead of +Inf.
 func TestDurationHistograms_CoverMinuteScaleLoads(t *testing.T) {
 	t.Parallel()

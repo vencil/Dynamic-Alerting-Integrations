@@ -174,7 +174,7 @@ func (c *cacheTree) step(t *testing.T, fc *clockwork.FakeClock) string {
 
 // underReload runs f holding reloadMu, the lock every reload of m holds
 // (fireDebounced, the zero-window path, the single-file tick). A fake-clock
-// Advance past a ValidUntil starts the manager's own expiry reload (#4263)
+// Advance past a ValidUntil starts the manager's own expiry reload
 // on a goroutine of its own; holding the same lock orders f against it.
 // #4405: the pass counters read bare after such an Advance raced that
 // reload's write in valuesNotServedCache.verdicts.

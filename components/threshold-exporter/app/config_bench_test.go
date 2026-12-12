@@ -246,7 +246,7 @@ func BenchmarkFullDirLoad_100(b *testing.B) {
 // BenchmarkIncrementalLoad_100_NoChange benchmarks a watch tick when
 // nothing has changed (should be near-zero cost after hash check).
 //
-// ⚠️ THE TICK, NOT A RELOAD (#1577). When nothing moved, production runs
+// ⚠️ THE TICK, NOT A RELOAD. When nothing moved, production runs
 // detectChange and schedules nothing; it never calls diffAndReload. This
 // used to drive the removed `IncrementalLoad()`, whose cost on an unchanged
 // tree was the same shape — one walk, then a hash compare — so the tick is
@@ -423,7 +423,7 @@ func BenchmarkFullDirLoad_1000(b *testing.B) {
 }
 
 // BenchmarkIncrementalLoad_1000_NoChange and ..._OneFileChanged are pinned
-// to Reread mode (#2344): fixture mtimes are set an hour into the future
+// to Reread mode: fixture mtimes are set an hour into the future
 // before the first load, so TreeScanMtimeGuard never admits the stat-only
 // fast-path and every tick re-reads and re-hashes all 1000 files. Unpinned,
 // buildDirConfig's fresh b.TempDir() left files inside the 2s guard only

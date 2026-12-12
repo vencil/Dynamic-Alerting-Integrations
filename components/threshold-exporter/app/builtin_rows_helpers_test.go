@@ -1,6 +1,6 @@
 package main
 
-// builtin_rows_helpers_test.go — the built-in layer (#3832) gives every
+// builtin_rows_helpers_test.go — the built-in layer gives every
 // tenant a default row for each default-armed key its tree does not write.
 // Tests whose fixtures are about other keys count around those rows with
 // these helpers instead of a fixed number: the table keeps growing.
@@ -29,7 +29,7 @@ func builtinKeysNotIn(written ...string) int {
 }
 
 // layerKeysNotIn is the number of keys of the whole built-in layer — the
-// table of values and the off table (#4163) — the fixture's root does not
+// table of values and the off table — the fixture's root does not
 // write (written: the keys it writes): what the layer adds to Defaults. An
 // off key adds no resolved row, so count rows with builtinKeysNotIn.
 func layerKeysNotIn(written ...string) int {

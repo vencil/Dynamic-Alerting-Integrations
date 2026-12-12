@@ -1,6 +1,6 @@
 package guard
 
-// Reserved keys in subtree defaults (#2388, #3341).
+// Reserved keys in subtree defaults.
 //
 // A subtree `_defaults.yaml` (not the conf.d root's) whose defaults carry a
 // reserved key — `_state_*`, `_silent_mode`, `_severity_dedup`, `_metadata`,
@@ -67,7 +67,7 @@ func checkSubtreeReservedKeys(input CheckInput) []Finding {
 // LoadReport.SubtreeReserved), each tenant's keys with the writes that count,
 // a key with none left out; nil when none is left.
 //
-// ⛔ ONE SET FOR BOTH REPORTS (#3881): this check's findings and the shared
+// ⛔ ONE SET FOR BOTH REPORTS: this check's findings and the shared
 // key verdict's unread `subtree_default_reserved_key` (da-guard key-verdict,
 // and through it `generate-routes --validate`) read it, so a key is never in
 // one and not the other. Two writes do not count:
@@ -151,7 +151,7 @@ func withoutFailed(writes []config.SubtreeReservedWrite, failed map[string]bool)
 // `defaults:` in an unwrapped file, so this check, which holds the files'
 // bytes, does. (`_custom_alerts` was such a key until #3042, when the then
 // Python custom-alert compiler read it from a `_defaults.yaml` top level;
-// the compiler, now pkg/config's (#3229), compiles what the exporter serves,
+// the compiler, now pkg/config's, compiles what the exporter serves,
 // so both places are reported.)
 // A file not in DefaultsFiles is kept (reported), not guessed.
 func writtenInsideDefaults(writes []config.SubtreeReservedWrite, unwrapped map[string]bool) []config.SubtreeReservedWrite {
@@ -178,7 +178,7 @@ func writtenInsideDefaults(writes []config.SubtreeReservedWrite, unwrapped map[s
 // "declare the filter or delete it" / "delete it" instead.
 //
 // ⚠️ THE VALUE IS NAMED, per file (#2388 A r2): the exporter applies none of
-// them (#3341), so an operator who wants a value for the tenant moves it into
+// them, so an operator who wants a value for the tenant moves it into
 // the tenant's own entry — and with several levels, "move it" has to say
 // which value. Deleting the key changes nothing that is served.
 func subtreeReservedMessage(declared map[string]bool, k string, writes []config.SubtreeReservedWrite) string {
@@ -291,7 +291,7 @@ func filterPath(f string) string { return filterName(f) }
 func reservedKeyFix(k string) string { return reservedKeyFixAt(k, false) }
 
 // reservedKeyFixAt is reservedKeyFix, worded for the conf.d root's own
-// `defaults:` when atRoot (root_defaults_reserved_key, #3250): there is no
+// `defaults:` when atRoot (root_defaults_reserved_key): there is no
 // subtree to scope a change to there.
 func reservedKeyFixAt(k string, atRoot bool) string {
 	if strings.HasPrefix(k, "_state_") {

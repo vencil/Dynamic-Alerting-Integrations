@@ -57,7 +57,7 @@ import (
 
 // mountDecodeError is a decode of the ConfigMap mount that failed
 // (confdmount.Materialize's error, whatever it was). Its own type so the
-// watch path counts it as scan_failures{mount_decode} (#4477), not as a
+// watch path counts it as scan_failures{mount_decode}, not as a
 // missing config directory — unless the cause is the mount itself missing
 // or unlistable (*confdmount.MountRootError), which classifyScanFailure
 // counts as walk_error / root_unreadable, as in plain mode.

@@ -480,7 +480,7 @@ tenants:
 }
 
 // ============================================================
-// Cardinality Guard (v1.5.0)
+// Cardinality Guard
 // ============================================================
 
 func TestCardinalityGuard(t *testing.T) {
@@ -515,7 +515,7 @@ func TestCardinalityGuard(t *testing.T) {
 }
 
 // ============================================================
-// Resolve — per-tenant over-limit magnitudes (#652)
+// Resolve — per-tenant over-limit magnitudes
 // ============================================================
 //
 // Covers the side-channel ResolveStats return value that drives the
@@ -676,7 +676,7 @@ func disableAll(defaults map[string]float64) map[string]ScheduledValue {
 }
 
 // ============================================================
-// ValidateTenantKeys (v1.5.0)
+// ValidateTenantKeys
 // ============================================================
 
 func TestValidateTenantKeys(t *testing.T) {
@@ -721,7 +721,7 @@ func TestValidateTenantKeys(t *testing.T) {
 }
 
 // ============================================================
-// Structured Silent Mode Tests (v1.7.0)
+// Structured Silent Mode Tests
 // ============================================================
 
 func TestResolveSilentModes_Structured(t *testing.T) {
@@ -788,7 +788,7 @@ func TestResolveSilentModes_Structured(t *testing.T) {
 // region MaintenanceModeResolution — maintenance mode states, expiry handling, and validation
 
 // ============================================================
-// Structured Maintenance Mode Tests (v1.7.0)
+// Structured Maintenance Mode Tests
 // ============================================================
 
 func TestResolveMaintenanceExpiries(t *testing.T) {
@@ -893,7 +893,7 @@ func TestResolveStateFilters_MaintenanceScalarBackwardCompat(t *testing.T) {
 	}
 }
 
-// TestOperationalStatesAt_Maintenance replaces TestIsMaintenanceActive (#1988):
+// TestOperationalStatesAt_Maintenance replaces TestIsMaintenanceActive:
 // that helper was deleted because it disagreed with the collector, and the
 // reading that survives is the collector's — a `maintenance` state-filter row.
 // The first three rows are the old table; the `""` / `~` rows are the shapes

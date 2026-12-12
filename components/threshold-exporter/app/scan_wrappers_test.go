@@ -37,7 +37,7 @@ import (
 // without re-reading file contents. This reduces NoChange cost from O(N×read)
 // to O(N×stat) — typically 4-5× faster at 1000 tenants.
 //
-// ⛔ THIS IS A WRAPPER OVER scanDirTree (#1568). The walk, the skip rules and
+// ⛔ THIS IS A WRAPPER OVER scanDirTree. The walk, the skip rules and
 // the mtime guard live in pkg/config/tree_scan.go, shared with the hierarchical
 // scanner, so the two planes can no longer disagree about which files exist.
 // What this function keeps is its projection: root-relative slash-path keys

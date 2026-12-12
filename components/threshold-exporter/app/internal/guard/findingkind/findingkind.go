@@ -1,9 +1,9 @@
 // Package findingkind is the closed set of da-guard finding kinds, each
-// registered with the reason it is there (#2904). Every kind judges threshold
+// registered with the reason it is there. Every kind judges threshold
 // values, defaults files, cardinality or /metrics: routing and domain policy
 // are the route generator's alone (ADR-036 §9; the routing kinds and the
 // routing / threshold "plane" each kind used to carry were deleted with
-// da-guard's routing checks, #2905).
+// da-guard's routing checks).
 //
 // Kind's one unexported field keeps a kind from being made by accident: a
 // conversion, a literal or a decoder cannot produce one, so the only Kinds

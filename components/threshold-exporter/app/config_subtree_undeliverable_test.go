@@ -248,7 +248,7 @@ func TestUndeliverableAudit_HotReload_FlatModeDetects(t *testing.T) {
 // TestSubtreeUndeliverableTenants_OnlyServedTenantsWithARefusedKey pins the
 // pure helper's selection.
 //
-// ⛔ The "absent from the merged config" arm is GONE (#1957), and this is
+// ⛔ The "absent from the merged config" arm is GONE, and this is
 // where that is asserted: the helper no longer takes the merged config at
 // all, so a tenant /effective serves is reported iff it has a refused key.
 // A tenant with an empty refused list, or a refused list for a tenant the

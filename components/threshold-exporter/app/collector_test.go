@@ -452,7 +452,7 @@ func TestCollector_Collect_ConfigInfo(t *testing.T) {
 }
 
 // ============================================================
-// Collect emits da_tenant_metrics_over_limit (#652)
+// Collect emits da_tenant_metrics_over_limit
 // ============================================================
 //
 // The gauge is a per-scrape ConstMetric built from Resolve

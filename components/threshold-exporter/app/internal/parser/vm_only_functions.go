@@ -1,6 +1,6 @@
 package parser
 
-// VictoriaMetrics-only function allowlist (PR-2).
+// VictoriaMetrics-only function allowlist.
 //
 // PR-1 hard-coded the allowlist in this Go file. PR-2 promotes the
 // list to an external `vm_only_functions.yaml` (embedded at build

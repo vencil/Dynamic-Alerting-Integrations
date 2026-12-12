@@ -26,7 +26,7 @@ func repoFile(t *testing.T, rel ...string) []byte {
 }
 
 // #2386: the shapes table (validate-config reports these findings through its
-// guard_errors row, #3387).
+// guard_errors row).
 func TestDefaultsWrapperMatrix(t *testing.T) {
 	t.Parallel()
 	var m struct {
@@ -354,7 +354,7 @@ func TestCheckRootDimensionsCriticalBase(t *testing.T) {
 
 // #4236: the disable advice of root_default_refused names exactly the keys
 // the root reads `disable` for (config.RootDisableText): every key of the
-// built-in layer — its table of values and its off table (#4163) — is told
+// built-in layer — its table of values and its off table — is told
 // to write `<key>: disable` for an alias, a retired spelling is pointed at
 // its current one, and a key the platform ships no value for is not sent to
 // `optional_overrides:`.

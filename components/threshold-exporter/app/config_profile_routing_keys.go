@@ -11,7 +11,7 @@ import (
 
 // profileRoutingKeysOf lists, sorted, the routing-layer keys
 // (config.IsRoutingLayerKey) the threshold profiles of the config being
-// committed write (#2914). The profile expansion does not apply them
+// committed write. The profile expansion does not apply them
 // (profileFill); this is what the ERROR and the gauge name.
 //
 // Directory mode reads every file the commit was merged from

@@ -1,6 +1,6 @@
 package main
 
-// go/ast pin for the end state of the conf.d enumeration family (#1911): in
+// go/ast pin for the end state of the conf.d enumeration family: in
 // the exporter module's production code, the only function that references a
 // stdlib DIRECT directory-listing entry point is walkDirTree in
 // pkg/config/tree_scan.go (behind config.ScanDirTree, the conf.d walker), and

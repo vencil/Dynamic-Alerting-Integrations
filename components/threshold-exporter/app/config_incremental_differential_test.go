@@ -40,7 +40,7 @@ package main
 // The oracle is the only one that cannot drift: load the same directory from
 // scratch and compare what a scrape would see.
 //
-// ⛔ TWO TREES, BECAUSE THE WATCH PATH HAS TWO RELOADS (#1577). Reloads go
+// ⛔ TWO TREES, BECAUSE THE WATCH PATH HAS TWO RELOADS. Reloads go
 // through watchReload — the watch loop's own entry — and that reaches the
 // fast path (incrementalLoadFrom, config.PatchTenants) only for a tree with no
 // `_defaults` carrier. This file used to drive the removed `IncrementalLoad()`

@@ -153,7 +153,7 @@ func TestSubtreeUndeliverable_ExporterAndGuardReadOneSet(t *testing.T) {
 			files: fin(root, "defaults:\n  _routing_bogus: disable\n"),
 		},
 		{
-			// Not carried (#3341): subtree_default_reserved_key's.
+			// Not carried: subtree_default_reserved_key's.
 			name:  "unregistered underscore key",
 			files: fin(root, "defaults:\n  _myth: 5\n"),
 		},

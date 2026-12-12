@@ -42,7 +42,7 @@ import (
 )
 
 // mergeRetryFixture is a two-level tree: a root `_defaults.yaml` that also
-// carries a platform `tenants:` entry for tx (#2019), a nested
+// carries a platform `tenants:` entry for tx, a nested
 // `team/_defaults.yaml` in tx's chain, and tx's own file.
 type mergeRetryFixture struct {
 	dir, root, nested, tenant string

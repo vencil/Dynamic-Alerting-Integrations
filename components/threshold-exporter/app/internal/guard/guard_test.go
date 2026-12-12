@@ -197,7 +197,7 @@ func TestCheckRedundantOverrides_FlagsScalarDuplicate(t *testing.T) {
 func TestCheckRedundantOverrides_SkipsStructuredValues(t *testing.T) {
 	t.Parallel()
 	// A reserved mapping or list is never judged, nor a leaf nested under
-	// one (#4331): it can carry an `expires:`, a weekday window or a field
+	// one: it can carry an `expires:`, a weekday window or a field
 	// another reader reads, which an equal-looking value does not show.
 	got := checkRedundantOverrides(CheckInput{
 		NewDefaults: map[string]any{

@@ -23,7 +23,7 @@ import (
 // thrown via panic — invalid input becomes a fatal error return so
 // CI runners can distinguish "input bad" from "tenant bad".
 //
-// No tenants (empty EffectiveConfigs) is a valid input (#2991): the
+// No tenants (empty EffectiveConfigs) is a valid input: the
 // per-tenant checks then find nothing, and what is judged without a tenant
 // — the defaults carriers (DefaultsFiles), the /metrics gather verdict — is
 // reported as with tenants. A caller with an empty scope decides

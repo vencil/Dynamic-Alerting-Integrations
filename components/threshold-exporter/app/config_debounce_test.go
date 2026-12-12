@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Debounce + diffAndReload tests (v2.7.0 Phase 3)
+// Debounce + diffAndReload tests
 // ============================================================
 //
 // These tests use a 1ms debounce window to keep wall-clock time cheap while
@@ -698,7 +698,7 @@ func mergeErrFor(t *testing.T, tenant, defaults string) error {
 }
 
 // TestDebounceWindow_ServedAndCommittedStateLagDiskUntilFire pins what a
-// test oracle for "the value the exporter serves" must read (#2586). Inside
+// test oracle for "the value the exporter serves" must read. Inside
 // a 60s debounce window the tenant file already says 23 while the last
 // commit said 21: /metrics and the committed hierarchy must both still say
 // 21, and only the window firing may move them — together — to 23.

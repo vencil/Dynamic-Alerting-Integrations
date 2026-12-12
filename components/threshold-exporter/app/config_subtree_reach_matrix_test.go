@@ -19,10 +19,10 @@ package main
 // WARNs on its own (`_critical` with no base default, an unparseable
 // dimensional key) — loud through a different channel, so the gate does not
 // repeat it. A `_` key other than a routing key is not carried by a subtree
-// at all (#3341): never written, and named by da-guard's
+// at all: never written, and named by da-guard's
 // subtree_default_reserved_key error instead (verdictNotCarried). A routing
 // key is not written and is left to the route generator's checks, as da-guard
-// leaves it (verdictRouteGenerator, #3379).
+// leaves it (verdictRouteGenerator).
 //
 // ⛔ WHAT THIS CATCHES THAT A PER-SHAPE TEST CANNOT. `verdictSilent` is not a
 // case anyone writes on purpose; it is what a NEW bypass arm produces when its
@@ -55,13 +55,13 @@ const (
 	// verdictInert: written, changes nothing, nobody warns — licensed ONLY where
 	// the value is semantically identical to the key's absence.
 	verdictInert
-	// verdictNotCarried: a key a subtree does not carry (#3341) — not
+	// verdictNotCarried: a key a subtree does not carry — not
 	// written, whatever the value, and named by da-guard's
 	// subtree_default_reserved_key (config.ScopedTenants.SubtreeReserved).
 	verdictNotCarried
 	// verdictRouteGenerator: a routing key (config.IsRoutingKey) — not
 	// written, and left to the route generator's checks (`--validate
-	// --strict`), as da-guard leaves it (#3379): neither the exporter's
+	// --strict`), as da-guard leaves it: neither the exporter's
 	// undeliverable set nor subtree_default_reserved_key names it.
 	verdictRouteGenerator
 	// verdictSilent: written, changes nothing, nobody warns, not the inert case.

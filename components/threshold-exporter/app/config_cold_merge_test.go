@@ -408,7 +408,7 @@ func TestColdLoadBrokenDefaultsKeepsItsSignal(t *testing.T) {
 }
 
 // TestReloadBrokenNestedDefaultsKeepsItsFlatPlaneCount is the RELOAD twin of
-// TestColdLoadBrokenDefaultsKeepsItsSignal (#2046): a nested `_defaults.yaml`
+// TestColdLoadBrokenDefaultsKeepsItsSignal: a nested `_defaults.yaml`
 // that turns syntactically broken on an incremental reload must still cost
 // the flat plane its own parse_failure increment
 // (reportUnparseableNestedPlatformFile), on top of the hierarchy plane's one

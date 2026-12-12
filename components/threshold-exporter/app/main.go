@@ -73,7 +73,7 @@ func main() {
 	// Auto-detect mode: -config-dir takes precedence, then -config, then default
 	resolvedPath := resolveConfigPath()
 
-	// GOMEMLIMIT (#459): the Go runtime reads this env var natively (Go
+	// GOMEMLIMIT: the Go runtime reads this env var natively (Go
 	// 1.19+) and uses it as a soft heap ceiling, pacing GC harder as the
 	// heap approaches the limit — the primary lever for bounding the
 	// sys_bytes / heap_idle creep. We don't parse or apply it ourselves;

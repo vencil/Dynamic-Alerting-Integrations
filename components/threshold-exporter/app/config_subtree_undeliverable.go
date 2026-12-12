@@ -29,7 +29,7 @@ package main
 // `unreachableInherited` — is what this file publishes, as the gauge
 // da_config_subtree_undeliverable_tenants plus an ERROR log.
 //
-// ⛔ THE SET IS DA-GUARD'S, NOT A SECOND ONE (#3379). It is
+// ⛔ THE SET IS DA-GUARD'S, NOT A SECOND ONE. It is
 // config.FlatBuild.UndeliverableKeys: the build's unreachable keys filtered
 // by pkg/config's undeliverableThresholds — the same field da-guard's
 // subtree_default_undeliverable reads — so the gauge counts a tenant exactly
@@ -45,7 +45,7 @@ package main
 // disable while da-guard passed the tree.
 //
 // ⛔ HISTORY, because the gauge had another cause until #1957. It was the
-// "dual-scanner divergence" audit (#1521), and its cause (a) was a tenant the
+// "dual-scanner divergence" audit, and its cause (a) was a tenant the
 // hierarchical walker registered but the merged config lacked: the walker
 // decoded only `tenants:` while the flat plane decoded the whole file, so a
 // file whose `defaults:` block (or a tenant body) failed the full decode was
@@ -70,7 +70,7 @@ package main
 //
 // So: loud, precise, and non-blocking. ERROR log + gauge, load proceeds.
 // Rejecting such a key belongs at VALIDATION time (the write gate), and that
-// is where it is rejected (da-guard's subtree_default_undeliverable, #1976) —
+// is where it is rejected (da-guard's subtree_default_undeliverable) —
 // not a side effect of this observability.
 
 import (
@@ -87,7 +87,7 @@ import (
 const undeliverableLogSampleLimit = 10
 
 // undeliverableDocPointer is where operators are pointed: the da-guard
-// finding that rejects such a key when it is written (#1976), documented
+// finding that rejects such a key when it is written, documented
 // under the guard subcommand.
 const undeliverableDocPointer = "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#guard (finding subtree_default_undeliverable)"
 
@@ -169,7 +169,7 @@ func formatUndeliverableLog(
 // a fresh event could arm a new timer and a second reload could overlap the
 // first. In that window the audit could pair reload N's refused set with
 // reload N+1's sources and report a state that never existed at any single
-// instant. ConfigManager.reloadMu (#2122) now serialises the debounced and
+// instant. ConfigManager.reloadMu now serialises the debounced and
 // synchronous reload entries, so that overlap no longer happens on those
 // paths; passing both halves in is kept because it makes the pairing a
 // property of this function's inputs rather than of who holds which lock.
@@ -324,7 +324,7 @@ func (m *ConfigManager) auditSubtreeDisabledUndeclared(disabled map[string][]str
 // base and itself have no value in the root `defaults:` (criticalBaseValued /
 // rootDefaultsHold). /metrics is the same as if the root served the key and
 // the subtree disabled it, so this is not the undeliverable ERROR and the
-// gauge does not count it (#3379); a disable of a key nothing serves may
+// gauge does not count it; a disable of a key nothing serves may
 // still be a typo of one that is. Nothing when disabled is empty.
 func warnSubtreeDisabledUndeclared(logger interface{ Print(...any) }, disabled map[string][]string, root string) {
 	if len(disabled) == 0 {

@@ -1,6 +1,6 @@
 package scrape
 
-// The config metrics moved here from package main (#2115); #2254 (#2153) added
+// The config metrics moved here from package main; #2254 added
 // three gauges and appended scan / reload buckets. This pins that what Register
 // installs still carries them, so the registry da-guard served-values builds
 // and the exporter's /metrics registry both expose them.

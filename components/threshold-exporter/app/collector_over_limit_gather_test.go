@@ -20,7 +20,7 @@ import (
 // Reset()+Set() on each scrape, the GaugeVec's own Collect could run
 // before, during or after that Reset+Set, so a scrape could carry no
 // series or only some tenants. Found while dumping /metrics for every
-// repo conf.d tree (#2266): the family went missing from a different set
+// repo conf.d tree: the family went missing from a different set
 // of trees on each run.
 //
 // These tests gather a registry wired by scrape.Register exactly as

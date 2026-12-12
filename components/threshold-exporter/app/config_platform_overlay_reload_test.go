@@ -62,7 +62,7 @@ func committedTenantState(m *ConfigManager, tid string) (committedTenant, bool) 
 }
 
 // cachedLayers is what the cached merged_hash of tid was computed with:
-// its platform entries (#2019) and the tree's profiles (#2117).
+// its platform entries and the tree's profiles.
 func cachedLayers(m *ConfigManager, tid string) config.TenantLayers {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -114,7 +114,7 @@ func TestCommittedMergedHash_AgreesWithResolveEffective(t *testing.T) {
 		}
 		// The committed chain merges to the same map /effective resolved —
 		// its MergedConfig, the leaf-by-leaf merge merged_hash hashes (the
-		// view /effective reports is built from the same layers, #2115).
+		// view /effective reports is built from the same layers).
 		// Compared as a map, so a merge that differs only where the view
 		// hides it (a shadowed spelling, a lower schedule's window) is
 		// still caught.

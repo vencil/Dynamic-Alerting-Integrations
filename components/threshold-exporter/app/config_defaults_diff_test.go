@@ -67,7 +67,7 @@ func TestDefaultsPathLevel_NonDescendantIsUnknown(t *testing.T) {
 	}
 }
 
-// PR #69 follow-up (Issue #61): K8s ConfigMap mounts can surface
+// PR #69 follow-up: K8s ConfigMap mounts can surface
 // `..data` (symlink) and `..2026_*` (timestamped backing dir) segments
 // in the rel path under unusual mount layouts. Verify those segments
 // are skipped in depth counting so a `<root>/..data/_defaults.yaml`

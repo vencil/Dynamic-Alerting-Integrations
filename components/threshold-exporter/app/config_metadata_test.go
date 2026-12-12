@@ -10,7 +10,7 @@ import (
 
 // region MetadataAndValidation — metadata resolution and tenant key validation
 
-// ResolveMetadata (v1.11.0)
+// ResolveMetadata
 // ============================================================
 
 func TestResolveMetadata_WithMetadata(t *testing.T) {

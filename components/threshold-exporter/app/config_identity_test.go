@@ -1,6 +1,6 @@
 package main
 
-// config_identity_test.go — GET /api/v1/config/identity (#2069).
+// config_identity_test.go — GET /api/v1/config/identity.
 //
 // The identity is only worth anything if EVERY install path writes it: a
 // path that commits a new config but leaves config_hash or parse_failed at
