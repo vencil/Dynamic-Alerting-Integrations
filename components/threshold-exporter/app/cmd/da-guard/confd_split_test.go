@@ -564,6 +564,8 @@ func TestConfdSplit_RenderConfigRefusals(t *testing.T) {
 		{"bad name", "namespace: zz-render-ns\nname: Bad_Name\n", `name "Bad_Name" is not a DNS-1123`},
 		{"not a mapping", "- namespace\n", "is not a mapping"},
 		{"empty file", "", "is empty"},
+		{"only empty documents", "---\n---\n", "is empty"},
+		{"content after leading empty documents", "---\n" + goodRenderConfig + "---\nx: 1\n", "more than one YAML document"},
 		{"two documents", goodRenderConfig + "---\n" + goodRenderConfig, "more than one YAML document"},
 		// Only a document holding nothing is let through; an explicit null is content.
 		{"a null document after", goodRenderConfig + "---\nnull\n", "more than one YAML document"},
@@ -598,16 +600,20 @@ func TestConfdSplit_RenderConfigRefusals(t *testing.T) {
 	}
 }
 
-// A trailing `---` (some tools end every file with one) is an empty
-// document, not a second one: the file reads as without it.
+// A bare `---` (some tools start or end every file with one) is an empty
+// document, not a second one: the file reads as without it, at either end.
 func TestConfdSplit_RenderConfigTrailingSeparator(t *testing.T) {
 	t.Parallel()
-	for _, tail := range []string{"---\n", "---\n# end\n", "---\n---\n", "...\n"} {
-		dir := writeRenderConfig(t, goodRenderConfig+tail)
+	for _, body := range []string{
+		goodRenderConfig + "---\n", goodRenderConfig + "---\n# end\n", goodRenderConfig + "---\n---\n",
+		goodRenderConfig + "...\n", "---\n" + goodRenderConfig, "---\n---\n" + goodRenderConfig,
+		"---\n" + goodRenderConfig + "---\n",
+	} {
+		dir := writeRenderConfig(t, body)
 		cfg := filepath.Join(dir, "da-render.yaml")
 		rc, stdout, errOut := runCmd(t, "", confdSplitCmd, "--render-config", cfg, "--print", "namespace")
 		if rc != 0 || strings.TrimSpace(stdout) != "zz-render-ns" {
-			t.Fatalf("tail %q: rc=%d stdout=%q stderr=%s", tail, rc, stdout, errOut)
+			t.Fatalf("body %q: rc=%d stdout=%q stderr=%s", body, rc, stdout, errOut)
 		}
 	}
 }

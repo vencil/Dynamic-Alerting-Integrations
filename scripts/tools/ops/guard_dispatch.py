@@ -39,8 +39,10 @@ Subcommands:
                     values listing them (<out-dir>/values.yaml); forwarded
                     as da-guard confd-split ... --render-config <file>
                     takes the namespace and name from a file and writes to
-                    kustomize/base/rendered beside it; --print KEY prints
-                    one value and writes nothing. Exit 1: the tree cannot
+                    kustomize/base/rendered beside it (not with --out-dir,
+                    --name or --namespace); --render-config <file> --print
+                    KEY, without --config-dir, prints one value and writes
+                    nothing. Exit 1: the tree cannot
                     ship; 2: caller error or a tree not read whole.
 
 Resolution order for the `da-guard` binary:
@@ -63,6 +65,7 @@ Usage:
   da-tools guard effective --config-dir conf.d/
   da-tools guard confd-split --config-dir conf.d/ --out-dir build/threshold-config
   da-tools guard confd-split --config-dir conf.d/ --render-config da-render.yaml
+  da-tools guard confd-split --render-config da-render.yaml --print out_dir
   da-tools guard defaults-impact --config-dir conf.d/
   da-tools guard defaults-impact --config-dir conf.d/ --scope db/ \\
       --required-fields cpu,memory
@@ -100,11 +103,12 @@ _USAGE_EN = (
     "                    512 KiB each, named by their content (ADR-042), to\n"
     "                    <out-dir>/configmaps.yaml, and the helm values listing\n"
     "                    them to <out-dir>/values.yaml (--config-dir, --out-dir,\n"
-    "                    optional --name, --namespace; or --render-config <file>,\n"
-    "                    which sets namespace and name and writes to\n"
-    "                    kustomize/base/rendered beside the file; --print KEY\n"
-    "                    prints one value and writes nothing; exit 1: the tree\n"
-    "                    cannot ship, nothing written).\n"
+    "                    optional --name, --namespace; or, instead of those\n"
+    "                    three, --render-config <file>, which sets namespace and\n"
+    "                    name and writes to kustomize/base/rendered beside the\n"
+    "                    file; exit 1: the tree cannot ship, nothing written).\n"
+    "                    --render-config <file> --print KEY (no --config-dir)\n"
+    "                    prints one value and writes nothing.\n"
     "\n"
     "Flags (most common; full list via `da-tools guard defaults-impact --help`):\n"
     "  --config-dir <path>          Required. conf.d/ root.\n"
@@ -156,10 +160,11 @@ _USAGE_ZH = (
     "                    512 KiB 的 ConfigMap（ADR-042）到 <out-dir>/configmaps.yaml，\n"
     "                    列出它們的 helm values 寫到 <out-dir>/values.yaml\n"
     "                    (--config-dir、--out-dir，可加 --name、--namespace；\n"
-    "                    或 --render-config <file>：namespace 與 name 取自該檔，\n"
-    "                    輸出固定寫到該檔旁的 kustomize/base/rendered；\n"
-    "                    --print KEY 只印出一個值、什麼都不寫；\n"
+    "                    或改用 --render-config <file> 取代後三者：namespace 與\n"
+    "                    name 取自該檔，輸出固定寫到該檔旁的 kustomize/base/rendered；\n"
     "                    結束碼 1：這棵樹無法出貨，什麼都不寫)。\n"
+    "                    --render-config <file> --print KEY（不帶 --config-dir）\n"
+    "                    只印出一個值、什麼都不寫。\n"
     "\n"
     "常用選項 (完整選項見 `da-tools guard defaults-impact --help`):\n"
     "  --config-dir <path>          必填，conf.d/ 根目錄。\n"

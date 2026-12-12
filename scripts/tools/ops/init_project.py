@@ -1051,9 +1051,10 @@ def _render_config_too_old_lines(prefix: str, render_config: str) -> list[str]:
 def _render_copy_lines(render_config: str) -> list[str]:
     """#4570: copy CONFIG_DIR and *render_config* into `$copy` at the same
     repository paths, at column 0 of a script body. The check splits that
-    copy with the pre-commit hook's own command, so where the out-dir is,
-    and which namespace and name the shards carry, are read from the render
-    config by da-guard — never restated here — and the checkout itself is
+    copy with the pre-commit hook's own command, so which namespace and name
+    the shards carry are read from the render config by da-guard, and where
+    the split goes is da-guard's fixed convention beside it — neither
+    restated here — and the checkout itself is
     never written."""
     render_dir = render_config.rpartition('/')[0] or '.'
     return [
@@ -1110,8 +1111,9 @@ def _github_split_check_step(deploy_method: str, indent: str, render_config: str
     that edited conf.d without re-rendering, or edited the rendered files.
     #4570: the fresh split is of a copy, run with the pre-commit hook's own
     `--render-config *render_config*` (repo-root-relative, offset applied by
-    the caller), and the committed out-dir is the one that file names
-    (`--print out_dir`) — no out-dir, namespace or name is written here.
+    the caller), and the committed out-dir is da-guard's fixed one beside
+    that file (`--print out_dir`) — no out-dir, namespace or name is written
+    here.
     A suffix of the line before it (a blank line, then the step with every
     line indented by `indent`), so a deploy without it adds not even an
     empty line to the file.
@@ -1174,8 +1176,8 @@ def _github_split_check_step(deploy_method: str, indent: str, render_config: str
 
 def _rendered_diff_lines(render_config: str, prefix: str) -> list[str]:
     """#4477: compare the out-dir of the split just written into `$copy` with
-    the committed one, both at `$rendered` (the out-dir *render_config*
-    names, #4570), at column 0 of a script body; any difference fails, with
+    the committed one, both at `$rendered` (da-guard's fixed out-dir beside
+    *render_config*, `--print out_dir`), at column 0 of a script body; any difference fails, with
     the command that fixes it. `diff -r` compares both files byte for byte
     and names a file present on one side only."""
     stderr = '' if prefix.startswith('::') else ' >&2'
@@ -2177,8 +2179,9 @@ def _build_gitlab_apply_stage(
     # written; `apply-shards` applies the kustomize overlay; `apply` installs
     # the chart with the values file the split wrote. `apply-shards` is the
     # one you start by hand; `apply` follows it.
-    # issue 4570: the namespace and the out-dir are {render_config}'s, read by
-    # `render-config` into a dotenv report. ⛔ Its own job, not
+    # issue 4570: the namespace is {render_config}'s and the out-dir is
+    # da-guard's fixed one beside it; `render-config` reads both (--print) into
+    # a dotenv report. ⛔ Its own job, not
     # `validate-config`: that one runs only when its `changes:` match, while
     # these jobs run on every default-branch pipeline. `check-chart` has no
     # `needs:` and so takes the reports of every earlier-stage job, this one
@@ -3679,8 +3682,8 @@ def _precommit_render_hook(da_tools_image: str, offset: str, config_dir: str) ->
     render_config = _offset_path(offset, _RENDER_CONFIG_REL)
     return (
         "\n"
-        f"      # Keeps the split beside {render_config} (da-guard's fixed out-dir,\n"
-        "      # `--print out_dir`) the split of conf.d\n"
+        f"      # Keeps da-guard's fixed out-dir beside {render_config}\n"
+        "      # (`--print out_dir`) the split of conf.d\n"
         "      # (ADR-042): a commit that changes conf.d or that file without it\n"
         "      # is stopped here, with the re-split files left modified for you\n"
         "      # to add. It runs on every commit: a `files:` filter misses a\n"
@@ -5104,7 +5107,7 @@ def run_init(config: dict, output_dir: str,
     )
 
     if deploy == 'kustomize':
-        # #4570: the one place the namespace, out-dir and name are said.
+        # #4570: the one place the namespace and name are said.
         _write_file(
             str(out / _RENDER_CONFIG_REL),
             _gen_render_config(namespace),

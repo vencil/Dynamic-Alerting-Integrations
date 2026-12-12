@@ -276,15 +276,21 @@ func readRenderConfig(p string) (renderConfig, error) {
 		return renderConfig{}, fmt.Errorf("--render-config %s: "+format, append([]any{p}, a...)...)
 	}
 	dec := yamlv3.NewDecoder(bytes.NewReader(raw))
+	// An empty document (a bare `---`, as some tools start or end every file
+	// with) is no document: the config is the one document with content.
 	var doc yamlv3.Node
-	if err := dec.Decode(&doc); err != nil {
-		if errors.Is(err, io.EOF) {
-			return bad("is empty; it must set %s", strings.Join(renderConfigKeys, ", "))
+	for {
+		doc = yamlv3.Node{}
+		if err := dec.Decode(&doc); err != nil {
+			if errors.Is(err, io.EOF) {
+				return bad("is empty; it must set %s", strings.Join(renderConfigKeys, ", "))
+			}
+			return bad("does not parse as YAML: %v", err)
 		}
-		return bad("does not parse as YAML: %v", err)
+		if !emptyYAMLDocument(&doc) {
+			break
+		}
 	}
-	// A trailing `---` (an empty document, as some tools end a file) is not a
-	// second document; any document with content is.
 	for {
 		var next yamlv3.Node
 		err := dec.Decode(&next)
