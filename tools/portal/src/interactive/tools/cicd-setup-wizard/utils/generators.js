@@ -514,7 +514,7 @@ function cicdGenerateGitHubActionsPreview(config) {
   // leg's builders raise for the same input; this is that refusal on this side
   // of the pair.
   if (config.deploy !== 'kustomize' && config.deploy !== 'helm') {
-    throw new Error(`cicdGenerateGitHubActionsPreview: unknown deploy method ${JSON.stringify(config.deploy)} — expected 'kustomize' or 'helm'. A new deploy method needs an apply block here AND in scripts/tools/ops/init_project.py.`);
+    throw new Error(`cicdGenerateGitHubActionsPreview: unknown deploy method ${JSON.stringify(config.deploy)} — expected 'kustomize' or 'helm'. A new deploy method needs an apply block here AND in the CLI leg's builders: _build_github_apply_stage in scripts/tools/ops/_init_ci_github.py and _build_gitlab_apply_stage in scripts/tools/ops/_init_ci_gitlab.py.`);
   }
   const APPLY = _CICD_APPLY_BLOCKS;
   const image = cicdDaToolsImage(config);

@@ -408,19 +408,32 @@ class TestDatoolsHelp:
         ('MSG = "Wave 7"\np.add_argument("--x", help=MSG)\n', "Wave 7"),
         ('"""Doc Wave 2."""\nArgumentParser(epilog=__doc__)\n', "Doc Wave 2."),
         ('p.add_argument("--x", help=_t("中 C-12", "en C-12"))\n', "en C-12"),
+        # Help passed positionally to a shared helper (add_json_arg).
+        ('add_json_arg(parser, "Emit JSON (Phase .c snapshot format).")\n',
+         "Emit JSON (Phase .c snapshot format)."),
+        # A function-local variable later passed as help=.
+        ('def main():\n    hint = "Expected hash (B-4 rollback)."\n'
+         '    p.add_argument("--x", help=hint)\n', "Expected hash (B-4 rollback)."),
+        # A flat {"zh": …, "en": …} table (a remedy line).
+        ('_REMEDY = {"zh": "中", "en": "Wave 3: run it again."}\n', "Wave 3: run it again."),
+        # Any other string a tool can print: an error message, a plain table.
+        ('raise ValueError("internal PR-2 message")\n', "internal PR-2 message"),
+        ('TABLE = {"a": "Wave 3"}\n', "Wave 3"),
+        # A docstring read back through <obj>.__doc__.
+        ('def main():\n    """Tool doc PR-3a."""\n'
+         'P(description=main.__doc__)\n', "Tool doc PR-3a."),
     ])
-    def test_help_text_is_read(self, source, text):
-        assert any(text in t for _s, _e, t in ccl.help_text_nodes(source))
+    def test_shipped_text_is_read(self, source, text):
+        assert any(text in t for _s, _e, t in ccl.shipped_text_nodes(source))
 
     @pytest.mark.parametrize("source", [
         '"""Module doc Wave 2 nobody prints."""\nArgumentParser(description="d")\n',
         'def f():\n    """Function doc PR-3a."""\n',
+        '"""Module doc."""\ndef f():\n    """Function doc PR-3a."""\nP(epilog=__doc__)\n',
         '# comment Track A\nX = 1\n',
-        'raise ValueError("internal PR-2 message")\n',
-        'TABLE = {"a": "Wave 3"}\n',
     ])
-    def test_other_text_is_not_help(self, source):
-        texts = [t for _s, _e, t in ccl.help_text_nodes(source)]
+    def test_comments_and_unread_docstrings_are_not_read(self, source):
+        texts = [t for _s, _e, t in ccl.shipped_text_nodes(source)]
         assert not any(ccl.scan_line(t) for t in texts), texts
 
     def test_a_hit_is_reported_at_its_line(self, tmp_path):

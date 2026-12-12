@@ -10,15 +10,23 @@ needs is read from where it is kept (the image's ``VERSION`` file,
 Scope: the ``.py`` files of the computed shipped set
 (``scripts/tools/lint/_shipped_set.py``, what build.sh copies) and the
 dispatcher ``components/da-tools/app/entrypoint.py``. In them, every string
-literal that is not a docstring (f-string text included) is matched against
-``\\bv<digits>.<digits>.<digits>``. Comments and docstrings are not text a
-tool sends anywhere, so they are not read.
+a tool can print is matched against ``\\bv<digits>.<digits>.<digits>``: the
+same strings check_codename_leak reads (``shipped_text_nodes``), i.e. every
+string literal that is not a docstring (f-string text included), plus the
+docstrings the module reads back through ``__doc__`` (``epilog=__doc__``
+prints the module docstring in ``--help``). Comments and the other
+docstrings are not text a tool sends anywhere, so they are not read.
 
 ALLOWLIST holds the literals that stay, each with its reason. It only
-shrinks: an entry that matches nothing is an error (delete it), a finding it
-does not name is an error, and tests/lint/test_check_datools_version_literals.py
-pins its size, so a new entry is a visible edit there too. An entry is
-``(path, literal)``; ``literal`` ``"*"`` covers the whole file.
+shrinks: an entry is ``(path, literal)`` → ``(count, reason)`` and *count*
+is how many times that literal occurs in that file, so one more occurrence
+is an error just like a literal no entry names; fewer is an error too (lower
+the count, or delete the entry when it reaches zero).
+tests/lint/test_check_datools_version_literals.py pins the number of
+entries, so a new entry is a visible edit there as well. ``literal`` ``"*"``
+covers the whole file with no count: only for a generated file whose own
+drift check keeps it equal to its generator's output, so a hand-added
+literal fails there.
 
 Usage:
     python3 scripts/tools/lint/check_datools_version_literals.py [--ci]
@@ -28,7 +36,6 @@ Exit: 0 clean (or findings without --ci); 1 findings or stale entries with
 """
 from __future__ import annotations
 
-import ast
 import os
 import re
 import sys
@@ -42,28 +49,38 @@ from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402
 from _lint_helpers import REPO_ROOT  # noqa: E402
 from _shipped_set import ShippedSetError, compute_tree  # noqa: E402
+from check_codename_leak import shipped_text_nodes  # noqa: E402
 
 ENTRYPOINT = "components/da-tools/app/entrypoint.py"
 VERSION_RE = re.compile(r"\bv\d+\.\d+\.\d+")
 
-#: ``(repo-relative path, literal or "*")`` → why it stays. Only shrinks.
-ALLOWLIST: dict[tuple[str, str], str] = {
-    ("scripts/tools/ops/_rule_packs_generated.py", "*"):
+#: ``(repo-relative path, literal or "*")`` → ``(occurrences, why it stays)``.
+#: Only shrinks; ``"*"`` takes ``None`` (see the module docstring).
+ALLOWLIST: "dict[tuple[str, str], tuple[int | None, str]]" = {
+    ("scripts/tools/ops/_rule_packs_generated.py", "*"): (
+        None,
         "generated from rule-packs/threshold-registry.yaml: the versions of "
-        "third-party exporters a metric name belongs to, data of the registry",
-    ("scripts/tools/ops/_grar_render.py", "v2.9.0"):
+        "third-party exporters a metric name belongs to, data of the registry "
+        "(check_threshold_registry's check_rule_packs_module keeps the file "
+        "equal to the generator's output)"),
+    ("scripts/tools/ops/_grar_render.py", "v2.9.0"): (
+        1,
         "names a released image whose output lacks the GENERATED marker: a "
-        "fact about that release, not the current version",
-    ("scripts/tools/ops/_init_ci_github.py", "v2.9.0"):
+        "fact about that release, not the current version"),
+    ("scripts/tools/ops/_init_ci_github.py", "v2.9.0"): (
+        4,
         "comments in the generated workflow on what images up to that "
-        "release did: facts about released images",
-    ("scripts/tools/ops/_init_ci_gitlab.py", "v2.9.0"):
+        "release did: facts about released images"),
+    ("scripts/tools/ops/_init_ci_gitlab.py", "v2.9.0"): (
+        2,
         "comments in the generated pipeline on what images up to that "
-        "release did: facts about released images",
-    ("scripts/tools/ops/rule_pack_diff.py", "v1.0.0"):
-        "an example rule-pack version in --help, not this project's version",
-    ("scripts/tools/ops/rule_pack_diff.py", "v2.0.0"):
-        "an example rule-pack version in --help, not this project's version",
+        "release did: facts about released images"),
+    ("scripts/tools/ops/rule_pack_diff.py", "v1.0.0"): (
+        2,
+        "an example rule-pack version in --help, not this project's version"),
+    ("scripts/tools/ops/rule_pack_diff.py", "v2.0.0"): (
+        2,
+        "an example rule-pack version in --help, not this project's version"),
 }
 
 
@@ -73,28 +90,16 @@ class Finding(NamedTuple):
     literal: str
 
 
-def _docstring_nodes(tree: ast.AST) -> "set[int]":
-    """ids of the string constants that are docstrings or bare expression
-    statements (text nothing reads)."""
-    out: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) \
-                and isinstance(node.value.value, str):
-            out.add(id(node.value))
-    return out
-
-
 def scan_source(source: str, path: str) -> "list[Finding]":
-    """Every ``vX.Y.Z`` in a non-docstring string literal of *source*."""
-    tree = ast.parse(source, filename=path)
-    skip = _docstring_nodes(tree)
+    """Every ``vX.Y.Z`` in a string of *source* a tool can print, one
+    Finding per occurrence. Its line is where that string literal starts:
+    the line inside a multi-line literal is not recoverable from its value
+    (escapes, a backslash after the opening quotes)."""
     found: list[Finding] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
-                and id(node) not in skip:
-            for m in VERSION_RE.finditer(node.value):
-                found.append(Finding(path, node.lineno, m.group(0)))
-    return sorted(set(found))
+    for start, _end, text in shipped_text_nodes(source):
+        for m in VERSION_RE.finditer(text):
+            found.append(Finding(path, start, m.group(0)))
+    return sorted(found)
 
 
 def scope() -> "list[str]":
@@ -103,23 +108,40 @@ def scope() -> "list[str]":
 
 
 def judge(findings: Iterable[Finding],
-          allowlist: "dict[tuple[str, str], str]") -> "tuple[list[Finding], list[str]]":
-    """(findings no entry covers, problems with the allowlist itself)."""
+          allowlist: "dict[tuple[str, str], tuple[int | None, str]]",
+          ) -> "tuple[list[Finding], list[str]]":
+    """(findings no entry covers, problems with the allowlist itself).
+    An entry whose literal occurs more often than its count covers none of
+    them: every occurrence is reported, since which one is new is unknown."""
     findings = list(findings)
-    used: set[tuple[str, str]] = set()
+    hits: dict[tuple[str, str], list[Finding]] = {}
     loose: list[Finding] = []
     for f in findings:
         for key in ((f.path, f.literal), (f.path, "*")):
             if key in allowlist:
-                used.add(key)
+                hits.setdefault(key, []).append(f)
                 break
         else:
             loose.append(f)
-    problems = [f"{p}: {lit!r} is allowlisted but no longer found — delete the entry"
-                for (p, lit) in sorted(set(allowlist) - used)]
-    problems += [f"{p}: {lit!r} has no reason" for (p, lit), why in sorted(allowlist.items())
-                 if not why.strip()]
-    return loose, problems
+    problems: list[str] = []
+    for key in sorted(allowlist):
+        (p, lit), (count, why) = key, allowlist[key]
+        got = hits.get(key, [])
+        if not why.strip():
+            problems.append(f"{p}: {lit!r} has no reason")
+        if not got:
+            problems.append(f"{p}: {lit!r} is allowlisted but no longer found — delete the entry")
+        elif lit == "*":
+            if count is not None:
+                problems.append(f"{p}: a '*' entry takes no count (None), not {count!r}")
+        elif count is None:
+            problems.append(f"{p}: {lit!r} needs its occurrence count")
+        elif len(got) > count:
+            loose.extend(got)
+        elif len(got) < count:
+            problems.append(f"{p}: {lit!r} occurs {len(got)} time(s), the entry says "
+                            f"{count} — lower the count")
+    return sorted(loose), problems
 
 
 def main() -> int:
@@ -141,7 +163,8 @@ def main() -> int:
             return EXIT_CALLER_ERROR
     loose, problems = judge(findings, ALLOWLIST)
     for f in loose:
-        print(f"  {f.path}:{f.line}: hardcoded version {f.literal!r} in a string literal")
+        print(f"  {f.path}:{f.line}: hardcoded version {f.literal!r} in the string "
+              f"literal starting here")
     for p in problems:
         print(f"  {p}")
     if not loose and not problems:
@@ -150,8 +173,10 @@ def main() -> int:
         return EXIT_OK
     print(f"\nFAIL {len(loose)} hardcoded version(s), {len(problems)} allowlist problem(s).\n"
           "  Read the version from where it is kept (the image's VERSION file) or drop it;\n"
-          "  a literal that must stay goes in ALLOWLIST with its reason (the list only\n"
-          "  shrinks: its size is pinned in tests/lint/test_check_datools_version_literals.py).")
+          "  a literal that must stay goes in ALLOWLIST with its count and reason (the list\n"
+          "  only shrinks: its size is pinned in tests/lint/test_check_datools_version_literals.py).\n"
+          "  An allowlisted literal that now occurs more often than its count is listed above\n"
+          "  in full: the entry covers that many occurrences, not every one.")
     return EXIT_VIOLATION if args.ci else EXIT_OK
 
 

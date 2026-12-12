@@ -49,8 +49,9 @@ from pathlib import Path
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# `try_utf8_stdout`: without it, printing emoji crashes on legacy Windows
-# cp950/cp936 consoles (#489).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402

@@ -881,7 +881,12 @@ def _judge_example(example: str) -> "tuple[list, dict]":
 
 class TestUsageExamplesJudged:
     """Every line `da-tools --help` prints under Examples is a command a
-    reader copies: each one is handed to that subcommand's argparse."""
+    reader copies: each one is handed to that subcommand's argparse.
+
+    Scope: argparse only. An example argparse accepts but the tool itself
+    rejects after parsing (a value its own validation refuses, a check that
+    needs a cluster or Prometheus) stays green here; running the examples
+    would need those, so this test does not claim it."""
 
     @pytest.mark.parametrize("example", entrypoint._USAGE_EXAMPLES)
     def test_the_example_parses(self, example):

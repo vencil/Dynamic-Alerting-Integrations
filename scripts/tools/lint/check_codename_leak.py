@@ -71,13 +71,12 @@ text can be read (outside the repo, a ``?`` / ``#`` import suffix, a
 
 da-tools help (DATOOLS_HELP_ROOT): the ``.py`` files of the image's computed
 shipped set (``scripts/tools/lint/_shipped_set.py``), each read through its
-syntax tree for the text its ``--help`` and its reports print: every string
-in a ``help=`` / ``description=`` / ``epilog=`` / ``usage=`` argument (a
-module-level name it uses is followed to its value, ``__doc__`` to the
-module docstring), in a module-level assignment whose name holds ``HELP``
-or ``USAGE``, and in a text table (a module-level dict of ``{"zh": …,
-"en": …}`` entries, ``_lib_i18n``'s shape). Comments and other docstrings
-are not read. Like the portal, each such file is checked whole in diff mode
+syntax tree: every string literal that is not a docstring (help text reaches
+argparse through positional helper arguments, local variables and text
+tables as well as ``help=``, so no narrower rule finds all of it), and the
+docstrings a module reads back through ``__doc__``: the module docstring
+when it names ``__doc__`` (``epilog=__doc__``), every docstring when it reads
+``<obj>.__doc__``. Comments and other docstrings are not read. Like the portal, each such file is checked whole in diff mode
 too: help is assembled from literals far from the line a PR touches, and a
 file first imported into the image ships all of its help. The shipped set
 not computing is no scope: exit 2. The hooks fire on every ``.py`` under
@@ -238,8 +237,8 @@ DATOOLS_HELP_ROOT = "scripts/tools"
 DEFAULT_SCAN_PATHS = [
     MARKDOWN_ROOT,
     "components/da-tools/app/entrypoint.py",
-    # The shipped tools' --help and report text, read through ast: not
-    # walked, see help_text_nodes.
+    # The shipped tools' string literals, read through ast: not walked, see
+    # shipped_text_nodes.
     DATOOLS_HELP_ROOT,
     "docs/getting-started",
     "docs/integration",
@@ -732,18 +731,14 @@ class ScopeUnavailable(Exception):
     """The files to scan could not be listed: no verdict (exit 2)."""
 
 
-# ── da-tools help text (DATOOLS_HELP_ROOT) ─────────────────────────────────
-#: The shipped tools whose help the scan reads, set by iter_files.
+# ── da-tools shipped text (DATOOLS_HELP_ROOT) ──────────────────────────────
+#: The shipped tools whose text the scan reads, set by iter_files.
 _HELP_FILES: frozenset[Path] = frozenset()
-#: Keyword arguments whose value is help text a reader sees.
-HELP_KEYWORDS = frozenset({"help", "description", "epilog", "usage"})
-#: A module-level name holding help or usage text.
-_HELP_NAME_RE = re.compile(r"HELP|USAGE")
 
 
 def is_help_file(path: Path) -> bool:
-    """True for a shipped da-tools ``.py`` whose help text the scan reads
-    (through :func:`help_text_nodes`, never line by line)."""
+    """True for a shipped da-tools ``.py`` whose text the scan reads
+    (through :func:`shipped_text_nodes`, never line by line)."""
     return path.resolve() in _HELP_FILES
 
 
@@ -759,59 +754,37 @@ def datools_shipped_python() -> list[Path]:
             f"scanned: {exc}") from exc
 
 
-def _is_text_table(value: ast.AST) -> bool:
-    """A dict with at least one ``{"zh": …, "en": …}`` entry (``_lib_i18n``)."""
-    if not isinstance(value, ast.Dict):
-        return False
-    for v in value.values:
-        if isinstance(v, ast.Dict):
-            keys = {k.value for k in v.keys if isinstance(k, ast.Constant)}
-            if {"zh", "en"} <= keys:
-                return True
-    return False
-
-
-def help_text_nodes(source: str) -> list[tuple[int, int, str]]:
-    """``(line, end line, text)`` of every string the module's help and
-    report text is made of (see DATOOLS_HELP_ROOT in the module docstring).
+def shipped_text_nodes(source: str) -> list[tuple[int, int, str]]:
+    """``(line, end line, text)`` of every string a shipped tool can print
+    (see DATOOLS_HELP_ROOT in the module docstring): each string literal
+    that is not a docstring, the module docstring when the module names
+    ``__doc__``, every docstring when it reads ``<obj>.__doc__``.
     A ``SyntaxError`` propagates: the caller reports it as no verdict."""
     tree = ast.parse(source)
-    assigned: dict[str, ast.AST] = {}
-    roots: list[ast.AST] = []
-    for stmt in tree.body:
-        targets: list[ast.AST] = []
-        value = None
-        if isinstance(stmt, ast.Assign):
-            targets, value = stmt.targets, stmt.value
-        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
-            targets, value = [stmt.target], stmt.value
-        for t in targets:
-            if isinstance(t, ast.Name):
-                assigned[t.id] = value
-                if _HELP_NAME_RE.search(t.id) or _is_text_table(value):
-                    roots.append(value)
+    docstrings: list[ast.Constant] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            roots.extend(kw.value for kw in node.keywords if kw.arg in HELP_KEYWORDS)
-    doc = (tree.body[0].value if tree.body and isinstance(tree.body[0], ast.Expr)
-           and isinstance(tree.body[0].value, ast.Constant)
-           and isinstance(tree.body[0].value.value, str) else None)
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef,
+                             ast.ClassDef)) and node.body:
+            first = node.body[0]
+            if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                    and isinstance(first.value.value, str)):
+                docstrings.append(first.value)
+    module_doc = (docstrings[0] if isinstance(tree, ast.Module) and docstrings
+                  and tree.body and getattr(tree.body[0], "value", None) is docstrings[0]
+                  else None)
+    names_doc = any(isinstance(n, ast.Name) and n.id == "__doc__" for n in ast.walk(tree))
+    reads_attr_doc = any(isinstance(n, ast.Attribute) and n.attr == "__doc__"
+                         for n in ast.walk(tree))
+    read_docs: set[int] = set()
+    if reads_attr_doc:
+        read_docs = {id(d) for d in docstrings}
+    elif names_doc and module_doc is not None:
+        read_docs = {id(module_doc)}
+    skip = {id(d) for d in docstrings} - read_docs
     out: dict[int, tuple[int, int, str]] = {}
-    seen: set[str] = set()
-
-    def collect(expr: ast.AST) -> None:
-        for n in ast.walk(expr):
-            if isinstance(n, ast.Constant) and isinstance(n.value, str):
-                out[id(n)] = (n.lineno, n.end_lineno or n.lineno, n.value)
-            elif isinstance(n, ast.Name):
-                if n.id == "__doc__" and doc is not None:
-                    out[id(doc)] = (doc.lineno, doc.end_lineno or doc.lineno, doc.value)
-                elif n.id in assigned and n.id not in seen:
-                    seen.add(n.id)
-                    collect(assigned[n.id])
-
-    for root in roots:
-        collect(root)
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip:
+            out[id(n)] = (n.lineno, n.end_lineno or n.lineno, n.value)
     return sorted(out.values())
 
 
@@ -819,7 +792,7 @@ def help_lines(path: Path) -> list[tuple[int, str]]:
     """``(line, text)`` for each line of each help string of *path*.
     Raises :class:`ScopeUnavailable` when the file cannot be read or parsed."""
     try:
-        nodes = help_text_nodes(path.read_text(encoding="utf-8"))
+        nodes = shipped_text_nodes(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, SyntaxError) as exc:
         raise ScopeUnavailable(f"{path}: its help text was not read ({exc})") from exc
     return [(start + offset, seg.rstrip("\r"))
