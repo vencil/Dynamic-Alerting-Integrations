@@ -859,6 +859,48 @@ class TestVersionUnreadable:
         assert "VERSION" in err and "Traceback" not in err, err
 
 
+def _judge_example(example: str) -> "tuple[list, dict]":
+    """*example* judged by check_cli_contract's engine, as it judges a fenced
+    command in the docs: the subcommand exists (V0), every flag is one its
+    parser declares (V1) and is not an abbreviation (V2), and the real
+    ``ArgumentParser`` accepts the line (V5). Returns (findings, stats)."""
+    import check_cli_contract as ccc
+    tokens = ccc.tokenize(example)
+    assert tokens, example
+    command_map = ccc.parse_command_map()
+    parsers = {}
+    if len(tokens) > 1 and tokens[1] in command_map:
+        model, why, crash = ccc.capture_parser(ccc._resolve(command_map[tokens[1]]))
+        assert model is not None, (example, why, crash)
+        parsers[tokens[1]] = model
+    injected = {c: frozenset({"--prometheus"}) for c in ccc.prometheus_commands(parsers)}
+    stats = ccc._new_stats()
+    ctx = ccc._Ctx(command_map, parsers, injected, stats, set(), ccc.REPO_ROOT, {}, {})
+    return ccc.judge_tokens(tokens, "entrypoint.py", 1, ctx, "cmd_segments"), stats
+
+
+class TestUsageExamplesJudged:
+    """Every line `da-tools --help` prints under Examples is a command a
+    reader copies: each one is handed to that subcommand's argparse."""
+
+    @pytest.mark.parametrize("example", entrypoint._USAGE_EXAMPLES)
+    def test_the_example_parses(self, example):
+        findings, stats = _judge_example(example)
+        assert stats["scored"] >= 1, f"{example!r} was not judged at all"
+        assert findings == [], [f.message for f in findings]
+
+    @pytest.mark.parametrize("example, verdict", [
+        ("da-tools migrate legacy-rules.yml --dry-run --triage", "V1"),
+        ("da-tools no-such-command --x", "V0"),
+        ("da-tools migrate legacy-rules.yml --dry-run", "V5"),
+    ])
+    def test_a_broken_example_is_caught(self, example, verdict):
+        """The judge is not vacuous: the shapes that once shipped in the
+        help (a flag that does not exist, missing required flags) fail."""
+        findings, _stats = _judge_example(example)
+        assert [f.verdict for f in findings] == [verdict], findings
+
+
 class TestUsageExamplesParse:
     """`_USAGE_EXAMPLES` 的 migrate 範例以前是 `--dry-run --triage`：`--triage`
     不存在、`--tenant`／`--owner`／`--expiry` 都缺，照抄就是 argparse rc 2。"""

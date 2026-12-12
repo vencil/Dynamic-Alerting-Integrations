@@ -677,7 +677,9 @@ repos:
         # commits don't pay the cost (the portal parse starts node). The
         # scope (#4457): every .md except the categories in the script's
         # MARKDOWN_EXCLUDES (`exclude:` below; Markdown is mkdocs' suffix set
-        # in any case: MARKDOWN_SUFFIXES), entrypoint.py, the other
+        # in any case: MARKDOWN_SUFFIXES), entrypoint.py, every .py under
+        # scripts/tools (the help text of the da-tools shipped set: which
+        # files ship depends on the others' imports), the other
         # files under the doc directories in DEFAULT_SCAN_PATHS, and what the
         # portal ships: its bundle's inputs (#4402, esbuild's metafile; today
         # exactly its tracked entries/ and src/ js/jsx/json) and the data
@@ -692,6 +694,7 @@ repos:
           (?x)^(
             .*\.(?i:md|markdown|mdown|mkdn|mkd)
           | components/da-tools/app/entrypoint\.py
+          | scripts/tools/.*\.py
           | docs/(getting-started|integration|scenarios|api|design|adr)/.*
           | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
           | docs/assets/(flows|platform-data|recommendation-data|template-data)\.json
@@ -972,6 +975,16 @@ repos:
         # caught by the repo-level twin in tests/lint/, not by this filter.
         files: ^(components/da-tools/app/(entrypoint\.py|build\.sh)|scripts/tools/.*\.py)$
 
+      - id: datools-version-literals
+        name: da-tools shipped code spells no vX.Y.Z in a string literal (allowlist only shrinks)
+        entry: python3 -X utf8 scripts/tools/lint/check_datools_version_literals.py --ci
+        language: python
+        pass_filenames: false
+        # Every .py under scripts/tools, not only the shipped ones: whether a
+        # file ships is computed from the imports of the others, so the commit
+        # that makes a file ship may touch only its importer.
+        files: ^(components/da-tools/app/entrypoint\.py|scripts/tools/.*\.py)$
+
       - id: cli-coverage-check
         name: CLI command coverage (cheat-sheet ↔ cli-reference ↔ component README ↔ COMMAND_MAP)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_cli_coverage.py --ci
@@ -1163,6 +1176,7 @@ repos:
           (?x)^(
             .*\.(?i:md|markdown|mdown|mkdn|mkd)
           | components/da-tools/app/entrypoint\.py
+          | scripts/tools/.*\.py
           | docs/(getting-started|integration|scenarios|api|design|adr)/.*
           | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
           | docs/assets/(flows|platform-data|recommendation-data|template-data)\.json

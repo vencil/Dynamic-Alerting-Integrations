@@ -25,7 +25,7 @@ purpose: |
 ---
 
 // ⛔ The ONE place in the portal that spells the da-tools image. The CLI leg
-// keeps its own default in scripts/tools/ops/init_project.py
+// keeps its own default in scripts/tools/ops/_init_pins.py
 // (`DA_TOOLS_IMAGE`) and exposes it as `--da-tools-image`; this hand-kept twin
 // had the same string typed into four template literals with no way for a
 // customer to change it, which is the "da-tools 映像" row of #1351's divergence
@@ -41,7 +41,7 @@ purpose: |
 const CICD_DEFAULT_DA_TOOLS_IMAGE = 'ghcr.io/vencil/da-tools:v2.9.0';
 
 // ⛔ The threshold-exporter chart version the helm apply step pins (issue 2932).
-// Twin of `THRESHOLD_EXPORTER_CHART_VERSION` in scripts/tools/ops/init_project.py,
+// Twin of `THRESHOLD_EXPORTER_CHART_VERSION` in scripts/tools/ops/_init_pins.py,
 // held equal to it by the byte-for-byte drift gate in
 // tests/ops/test_generated_ci_artifacts.py. It is the chart's own release line
 // (`exporter/v*`, SSOT `version:` in helm/threshold-exporter/Chart.yaml), not
@@ -50,7 +50,7 @@ const CICD_DEFAULT_DA_TOOLS_IMAGE = 'ghcr.io/vencil/da-tools:v2.9.0';
 // in the registry on the day it runs.
 const CICD_THRESHOLD_EXPORTER_CHART_VERSION = '2.9.0';
 
-// HELM_VERSION in scripts/tools/ops/init_project.py — the helm the generated
+// HELM_VERSION in scripts/tools/ops/_init_pins.py — the helm the generated
 // GitHub apply job installs. Not derived here: section 7 of
 // tests/ops/test_generated_ci_artifacts.py compares this preview to the CLI's
 // output byte for byte, so a drift between the two reds there. Renovate moves
@@ -58,7 +58,7 @@ const CICD_THRESHOLD_EXPORTER_CHART_VERSION = '2.9.0';
 // renovate.json, #4653).
 const CICD_HELM_VERSION = '4.3.3';
 
-// SETUP_HELM_ACTION in scripts/tools/ops/init_project.py — the action that
+// SETUP_HELM_ACTION in scripts/tools/ops/_init_pins.py — the action that
 // installs it. Kept equal to the CLI by the same byte-for-byte comparison.
 const CICD_SETUP_HELM_ACTION = 'azure/setup-helm@v5';
 
@@ -135,7 +135,7 @@ function cicdGenerateInitCommand(config) {
   // ⛔ The flag is NOT redundant with the image the docker wrapper runs. It
   // decides what `init` WRITES: `--da-tools-image X` is what puts
   // `DA_TOOLS_IMAGE: X` into the .github workflow, the GitLab pipeline and the
-  // pre-commit snippet. Measured on a real run of init_project.py — with and
+  // pre-commit snippet. Measured on a real run of `da-tools init` — with and
   // without the flag, the generated workflow differs on exactly that line.
   // Without this, a customer who set an image here would read a preview naming
   // their registry and then get `:latest` in the file `init` actually wrote,
@@ -271,7 +271,7 @@ function cicdGenerateFileTree(config) {
 
 // The trees this workflow watches, and the ONE place the wizard states them.
 // ⛔ Derived from the deploy method, not a fixed list: the CLI leg computes the
-// same set in `_ci_trigger_trees` (scripts/tools/ops/init_project.py), because
+// same set in `_ci_trigger_trees` (scripts/tools/ops/_init_ci_common.py), because
 // both directions of a wrong filter are silent (issue 1473) — a filter naming a
 // tree nothing writes can never match, while a tree a job READS that is absent
 // from the filter means editing it starts no run and the pull request goes green
@@ -304,7 +304,7 @@ function _cicdTriggerTrees(config) {
 // blast-radius diff. owner ruling (a) on #1351 (2026-09-25): the preview is
 // the complete, paste-ready file.
 //
-// ⛔ The text below is transcribed from scripts/tools/ops/init_project.py's
+// ⛔ The text below is transcribed from scripts/tools/ops/_init_ci_github.py's
 // output (`_gen_github_actions`), and it is still a SECOND copy — the two
 // generators stay two (#1351 待辦 1). What holds them together is
 // tests/ops/test_generated_ci_artifacts.py, which runs the real `run_init()`
@@ -328,7 +328,7 @@ function _cicdTriggerTrees(config) {
 // CONFIG_DIR and MONITORING_NS are the CLI's defaults (`conf.d`, `monitoring`),
 // which is also what the wizard's own `da-tools init` command line asks for.
 // #4477: the helm pin and the chart probe, the same text under either deploy
-// but for the namespace variable (init_project.py `_chart_probe_lines`'
+// but for the namespace variable (_init_ci_common.py `_chart_probe_lines`'
 // output, with the helm pin before it). #4570: kustomize reads the namespace
 // from da-render.yaml into DA_RENDER_NAMESPACE; helm keeps MONITORING_NS.
 const _cicdGhSetupHelmAndProbe = (nsVar) => `      # Pins helm: the runner's own helm follows the runner image, which
@@ -488,7 +488,7 @@ ${_cicdGhSetupHelmAndProbe('MONITORING_NS')}      - name: Apply the shards (dry-
 };
 
 // #2900 — the deployment policy (allowed webhook domains), optional. Same bash
-// lines as `_github_policy_prelude` in scripts/tools/ops/init_project.py,
+// lines as `_github_policy_prelude` in scripts/tools/ops/_init_ci_github.py,
 // substituted into the validate-config AND generate-routes steps. The value
 // arrives through the step's `env:` (never an expression inside `run:`, which
 // would paste it into the script as shell syntax) and holds the policy YAML
@@ -529,12 +529,12 @@ function cicdGenerateGitHubActionsPreview(config) {
   const pinNote = cicdImageIsMutable(image)
     ? `# ${image} can be repointed at different code without this file changing - :latest moves by design, any other tag at its registry's discretion. Pin a digest if this pipeline has to be reproducible.\n`
     : '';
-  // #4570 — init_project.py `_ci_trigger_files`: kustomize's render config is
+  // #4570 — _init_ci_common.py `_ci_trigger_files`: kustomize's render config is
   // watched as itself, so an edit to it alone runs the validate comparison.
   const triggerFiles = config.deploy === 'kustomize' ? ['da-render.yaml'] : [];
   const triggerPaths = _cicdTriggerTrees(config).map((t) => `      - '${t}/**'`)
     .concat(triggerFiles.map((f) => `      - '${f}'`)).join('\n');
-  // #4477 — init_project.py `_github_split_check_step` under kustomize: the
+  // #4477 — _init_ci_github.py `_github_split_check_step` under kustomize: the
   // committed shards must be conf.d's split, so validate splits a copy again
   // with the hook's own `--render-config` (#4570) and refuses any difference,
   // before merge.
@@ -578,7 +578,7 @@ function cicdGenerateGitHubActionsPreview(config) {
             echo "::error::$rendered is not the split of $CONFIG_DIR (the diff above: - committed, + what conf.d renders to). Re-render and commit it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml (the pre-commit hook da-render-shards does this)."
             exit 1
           fi` : '';
-  // #4570 — init_project.py `_github_split_check_step`: the helm deploy's
+  // #4570 — _init_ci_github.py `_github_split_check_step`: the helm deploy's
   // twin of the step above (no committed copy to compare). The apply stage ships conf.d as ConfigMap shards,
   // so validate runs the same split on every PR, before merge.
   const helmSplitStep = config.deploy === 'helm' ? `

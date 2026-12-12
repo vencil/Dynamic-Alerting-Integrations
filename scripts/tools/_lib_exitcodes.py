@@ -1,4 +1,4 @@
-"""Canonical exit-code contract for da-tools CLI tools (#452 Track A).
+"""Canonical exit-code contract for da-tools CLI tools (#452).
 
 Single source of truth for the 0/1/2 exit-code convention shared by the
 Python tool suite and the Go binaries (da-guard / da-parser).

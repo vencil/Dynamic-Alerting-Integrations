@@ -55,9 +55,8 @@ from pathlib import Path
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: without it, printing emoji crashes on legacy Windows
+# cp950/cp936 consoles (#489).
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -579,9 +578,9 @@ class OperatorChecker:
     def print_human_report(self) -> None:
         """Print human-readable report."""
         title = i18n("title", self.lang)
-        print(f"\n╔══════════════════════════════════════════════════╗")
+        print("\n╔══════════════════════════════════════════════════╗")
         print(f"║  {title:<48} ║")
-        print(f"╠══════════════════════════════════════════════════╣")
+        print("╠══════════════════════════════════════════════════╣")
 
         for check in self.checks:
             status_str = {
@@ -605,7 +604,7 @@ class OperatorChecker:
             line = line.ljust(50) + "║"
             print(line)
 
-        print(f"╠══════════════════════════════════════════════════╣")
+        print("╠══════════════════════════════════════════════════╣")
 
         # Summary
         pass_count = sum(1 for c in self.checks if c.status == "pass")
@@ -618,7 +617,7 @@ class OperatorChecker:
         )
         line = f"║ {summary:<48} ║"
         print(line)
-        print(f"╚══════════════════════════════════════════════════╝\n")
+        print("╚══════════════════════════════════════════════════╝\n")
 
     def json_document(self) -> dict:
         """The --json document (run() encodes it, #3216)."""
@@ -646,8 +645,12 @@ class OperatorChecker:
         could not do its job. Genuine "fail" findings only gate
         the run in --ci mode (EXIT_VIOLATION).
         """
-        return _lib_checks.exit_code([c.to_dict() for c in self.checks],
-                                     findings_gate=self.args.ci)
+        rows = [c.to_dict() for c in self.checks]
+        if any(_lib_checks.is_unanswered(r) for r in rows):
+            # rc 2 whatever --ci says: --ci is not read on this path, so a
+            # caller's args without it cannot turn rc 2 into a crash.
+            return _lib_checks.exit_code(rows)
+        return _lib_checks.exit_code(rows, findings_gate=self.args.ci)
 
 
 def build_parser(lang: str) -> argparse.ArgumentParser:

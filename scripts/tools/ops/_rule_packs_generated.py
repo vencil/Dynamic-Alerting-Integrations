@@ -1,6 +1,6 @@
 """GENERATED from rule-packs/threshold-registry.yaml — DO NOT EDIT.
 
-The threshold half of scaffold_tenant.RULE_PACKS (D-A PR-3): per pack its
+The threshold half of scaffold_tenant.RULE_PACKS: per pack its
 display/exporter/default_on/rule_pack_file(/queries/presence/metric_prefixes/
 undeclared_notice/exporters/unchecked_alternatives)
 and its `thresholds` (registry key order), BUILTIN_DEFAULT_KEYS: the keys the

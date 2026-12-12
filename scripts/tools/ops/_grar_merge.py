@@ -1,8 +1,8 @@
 """Routing-config merging + tenant substitution + receiver building.
 
-PR-3a (v2.8.0) extracted these helpers out of generate_alertmanager_routes.py
-to bring the main file under the line-count cap. All symbols are re-exported
-from generate_alertmanager_routes for backwards-compatible test imports.
+One of the route generator's five ``_grar_*`` modules;
+generate_alertmanager_routes.py is the CLI. Which of these names it
+re-exports is pinned by tests/ops/test_grar_facade_reexports.py.
 
 Functions:
   _apply_timing_params(...)         → group_wait/interval/repeat with guardrails

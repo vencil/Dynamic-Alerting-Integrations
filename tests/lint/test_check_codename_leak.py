@@ -390,3 +390,90 @@ class TestMarkdownScope:
         rc, out = self._main(monkeypatch, capsys, root)
         assert rc == 2, out
         assert "the Markdown was not scanned" in out, out
+
+
+# ---------------------------------------------------------------------------
+# da-tools help text (DATOOLS_HELP_ROOT): the shipped tools, through ast
+# ---------------------------------------------------------------------------
+class TestDatoolsHelp:
+    def test_the_shipped_tools_help_is_in_the_default_scan(self):
+        assert ccl.DATOOLS_HELP_ROOT in ccl.DEFAULT_SCAN_PATHS
+
+    @pytest.mark.parametrize("source, text", [
+        ('p.add_argument("--x", help="useful for B-4 rollback")\n', "useful for B-4 rollback"),
+        ('ArgumentParser(description="d", epilog="since PR-3a")\n', "since PR-3a"),
+        ('ArgumentParser(usage="Wave 3")\n', "Wave 3"),
+        ('_USAGE_EN = (\n    "a\\n"\n    "Track A b\\n"\n)\n', "Track A b\n"),
+        ('_TEXT = {"title": {"zh": "標題", "en": "Phase .c title"}}\n', "Phase .c title"),
+        ('MSG = "Wave 7"\np.add_argument("--x", help=MSG)\n', "Wave 7"),
+        ('"""Doc Wave 2."""\nArgumentParser(epilog=__doc__)\n', "Doc Wave 2."),
+        ('p.add_argument("--x", help=_t("中 C-12", "en C-12"))\n', "en C-12"),
+    ])
+    def test_help_text_is_read(self, source, text):
+        assert any(text in t for _s, _e, t in ccl.help_text_nodes(source))
+
+    @pytest.mark.parametrize("source", [
+        '"""Module doc Wave 2 nobody prints."""\nArgumentParser(description="d")\n',
+        'def f():\n    """Function doc PR-3a."""\n',
+        '# comment Track A\nX = 1\n',
+        'raise ValueError("internal PR-2 message")\n',
+        'TABLE = {"a": "Wave 3"}\n',
+    ])
+    def test_other_text_is_not_help(self, source):
+        texts = [t for _s, _e, t in ccl.help_text_nodes(source)]
+        assert not any(ccl.scan_line(t) for t in texts), texts
+
+    def test_a_hit_is_reported_at_its_line(self, tmp_path):
+        f = tmp_path / "t.py"
+        f.write_text('import argparse\nP = argparse.ArgumentParser(\n'
+                     '    epilog="first\\nsee Wave 3")\n', encoding="utf-8")
+        assert (4, "see Wave 3") in ccl.help_lines(f)
+
+    @staticmethod
+    def _main(monkeypatch, capsys, root: Path, tools: list[Path],
+              argv=("--ci",)) -> tuple[int, str]:
+        monkeypatch.setattr(ccl, "REPO_ROOT", root)
+        monkeypatch.setattr(ccl, "DEFAULT_SCAN_PATHS", [ccl.DATOOLS_HELP_ROOT])
+        monkeypatch.setattr(ccl, "datools_shipped_python", lambda: tools)
+        monkeypatch.setattr(sys, "argv", ["check_codename_leak.py", *argv])
+        monkeypatch.delenv("PR_BODY", raising=False)
+        rc = ccl.main()
+        out = capsys.readouterr()
+        return rc, out.out + out.err
+
+    def test_a_codename_in_help_fails_in_diff_mode_too(self, tmp_path, monkeypatch, capsys):
+        """Help is read whole: the commit touching another line of the file
+        still sees it."""
+        root = _repo(tmp_path, tracked={
+            "scripts/tools/ops/t.py": 'p.add_argument("--x", help="for B-4 checklist")\n',
+            "scripts/tools/ops/u.py": 'p.add_argument("--x", help="Wave 3")\n'})
+        tools = [root / "scripts/tools/ops/t.py"]
+        monkeypatch.setattr(ccl, "resolve_diff_base_labeled", lambda _b: ("HEAD", "HEAD"))
+        rc, out = self._main(monkeypatch, capsys, root, tools)
+        assert rc == 1, out
+        assert "scripts/tools/ops/t.py:1: [Letter-prefix planning id] 'B-4'" in out, out
+        assert "u.py" not in out, out  # not shipped: not in the scope
+
+    def test_a_comment_or_docstring_codename_passes(self, tmp_path, monkeypatch, capsys):
+        root = _repo(tmp_path, tracked={"scripts/tools/ops/t.py":
+            '"""Added in PR-3a."""\n# Wave 3\np.add_argument("--x", help="clean")\n'})
+        rc, out = self._main(monkeypatch, capsys, root, [root / "scripts/tools/ops/t.py"],
+                             argv=("--full-scan", "--ci"))
+        assert rc == 0, out
+
+    def test_a_shipped_set_that_does_not_compute_is_exit_2(self, tmp_path, monkeypatch, capsys):
+        root = _repo(tmp_path, tracked={"a.txt": "x\n"})
+
+        def broken():
+            raise ccl.ScopeUnavailable("the da-tools shipped set could not be computed")
+        monkeypatch.setattr(ccl, "REPO_ROOT", root)
+        monkeypatch.setattr(ccl, "DEFAULT_SCAN_PATHS", [ccl.DATOOLS_HELP_ROOT])
+        monkeypatch.setattr(ccl, "datools_shipped_python", broken)
+        monkeypatch.setattr(sys, "argv", ["check_codename_leak.py", "--full-scan", "--ci"])
+        assert ccl.main() == 2
+
+    def test_a_tool_that_does_not_parse_is_exit_2(self, tmp_path, monkeypatch, capsys):
+        root = _repo(tmp_path, tracked={"scripts/tools/ops/t.py": "def (\n"})
+        rc, out = self._main(monkeypatch, capsys, root, [root / "scripts/tools/ops/t.py"],
+                             argv=("--full-scan", "--ci"))
+        assert rc == 2, out

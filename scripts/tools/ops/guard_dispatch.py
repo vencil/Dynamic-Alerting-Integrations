@@ -10,11 +10,10 @@ the actual guard logic lives in Go for two reasons:
   1. The guard library (components/.../internal/guard) operates on
      the same effective-config maps the threshold-exporter produces
      at runtime — duplicating in Python would invite drift.
-  2. ADR-017 deepMerge semantics live in pkg/config/. Python
-     reproductions of that merge (the Python toolkit has its own,
-     used by `describe_tenant.py`) are golden-fixture-tested for
-     parity but every additional caller multiplies the contract
-     surface. Shelling out is one process boundary, not a contract.
+  2. ADR-017 deepMerge semantics live in pkg/config/. The Python
+     tools do not reproduce that merge: they read its result from
+     `da-guard effective` (`_lib_tenant_values.load_effective`).
+     Shelling out is one process boundary, not a contract.
 
 Subcommands:
   defaults-impact   Validate a conf.d/ tree (mapped to
@@ -70,10 +69,10 @@ Usage:
   da-tools guard defaults-impact --config-dir conf.d/ --scope db/ \\
       --required-fields cpu,memory
 
-v2.8.0 PR-2: dispatcher boilerplate (binary resolution, subcommand
-allowlist, bilingual help, missing-binary hints, subprocess passthrough)
-moved to _lib_godispatch.GoBinaryDispatcher. This file is the per-tool
-config + main() entry only.
+The dispatcher itself (binary resolution, subcommand allowlist, bilingual
+help, missing-binary hints, subprocess passthrough) is
+_lib_godispatch.GoBinaryDispatcher; this file is the per-tool config and
+main() only.
 """
 from __future__ import annotations
 
@@ -90,7 +89,7 @@ _USAGE_EN = (
     "Usage: da-tools guard <subcommand> [flags]\n"
     "\n"
     "Subcommands:\n"
-    "  defaults-impact   Validate a conf.d/ tree against the C-12 Dangling\n"
+    "  defaults-impact   Validate a conf.d/ tree against the Dangling\n"
     "                    Defaults Guard (schema + cardinality; routing and\n"
     "                    domain policy are judged by\n"
     "                    `da-tools generate-routes --config-dir <path> --validate --strict`).\n"
@@ -148,7 +147,7 @@ _USAGE_ZH = (
     "用法: da-tools guard <子命令> [選項]\n"
     "\n"
     "子命令:\n"
-    "  defaults-impact   依 C-12 Dangling Defaults Guard 規則\n"
+    "  defaults-impact   依 Dangling Defaults Guard 規則\n"
     "                    驗證 conf.d/ 樹 (schema + cardinality；路由與 domain policy\n"
     "                    由 `da-tools generate-routes --config-dir <path> --validate --strict`\n"
     "                    判定)。\n"

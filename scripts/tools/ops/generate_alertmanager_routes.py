@@ -35,11 +35,10 @@ Usage:
   python3 scripts/tools/ops/generate_alertmanager_routes.py --config-dir conf.d/ --output-alertmanager --dry-run
   python3 scripts/tools/ops/generate_alertmanager_routes.py --config-dir conf.d/ --validate --findings-json findings.json
 
-v2.8.0 PR-3a: This file is now a CLI facade. The 1645-line monolith was
-split into 5 helper modules (_grar_validate / _grar_merge / _grar_parse /
-_grar_routes / _grar_render) for testability and to break the god-file
-pattern. All public + private symbols are re-exported below so existing
-test imports keep working unchanged.
+This file is the CLI; the work lives in the _grar_validate / _grar_merge /
+_grar_parse / _grar_routes / _grar_render modules. The names it re-exports
+from them (the `# noqa: F401` imports below) are pinned by
+tests/ops/test_grar_facade_reexports.py.
 """
 from __future__ import annotations
 

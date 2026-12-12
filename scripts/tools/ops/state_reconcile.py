@@ -4,7 +4,7 @@
 Single declarative command — make `.da/state/` directory consistent. Replaces
 the manual jq workflow from troubleshooting-checklist.md §schema_version drift
 + §manifest drift, and consolidates what would otherwise be two micro-commands
-(state-migrate + manifest regenerate) into one (issue #405 Category A).
+(state-migrate + manifest regenerate) into one (#405).
 
 What it does:
   1. Scans .da/state/<cluster>.json files
@@ -19,7 +19,7 @@ Why a single declarative command:
   Both schema_version drift and manifest drift are forms of "state directory
   out of sync". Two micro-commands force users to remember the right order
   (migrate-then-rebuild-manifest); one declarative command lets users just
-  say "make it consistent". See issue #405 design discussion.
+  say "make it consistent".
 
 Usage:
   da-tools state-reconcile                          # default --state-dir .da/state/

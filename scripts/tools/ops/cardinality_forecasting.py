@@ -28,9 +28,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: without it, printing emoji crashes on legacy Windows
+# cp950/cp936 consoles (#489).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
@@ -259,7 +258,7 @@ def query_cardinality_range(
     # #1112: PromQL contains spaces/braces/quotes — it MUST be percent-encoded.
     # An f-string interpolation raises `InvalidURL: URL can't contain control
     # characters` against a real Prometheus. The encoding now lives in
-    # `_lib_prometheus.prometheus_range` (ROI r3 W1). #3065 / #3133: a
+    # `_lib_prometheus.prometheus_range`. #3065 / #3133: a
     # query not answered — or answered with a body that is not a matrix —
     # raises QueryError, never collapsed into {}: main must tell it apart
     # from an empty result. timeout=10 preserves the pre-consolidation
