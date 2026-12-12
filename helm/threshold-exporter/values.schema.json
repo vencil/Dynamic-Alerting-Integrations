@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
   "title": "threshold-exporter chart values — key sets",
-  "description": "Refuses a key this chart does not have at `helm template` / `helm install` / `helm upgrade`, instead of letting it be silently ignored (#1425: `--set thresholdConfig.existingConfigMap=…` against a chart without the switch rendered BOTH ConfigMaps and exit 0). Same shape as helm/tenant-api/values.schema.json (#1594): only KEY SETS are constrained (additionalProperties:false on the root and on every fixed-shape block); free-form maps (tenants, defaults, state_filters, annotations, resources, probes, serviceMonitor labels) stay open, and leaves are deliberately untyped — the templates' {{ fail }} guards carry the type checks because their messages say WHY (existingConfigMap, max_metrics_per_tenant, optional_overrides). Nulls stay legal wherever values.yaml documents them (`startupProbe: null`, `httpGet: null`, `release: null`). Held key-for-key equal to values.yaml by tests/helm/test_threshold_exporter_values_schema.py.",
+  "description": "Refuses a key this chart does not have at `helm template` / `helm install` / `helm upgrade`, instead of letting it be silently ignored (#1425: a values file written for a newer chart rendered against an older one exit 0, its new keys doing nothing; #4477: the conf.d keys this chart no longer has are refused by name). Same shape as helm/tenant-api/values.schema.json (#1594): only KEY SETS are constrained (additionalProperties:false on the root and on every fixed-shape block); free-form maps (annotations, resources, probes, serviceMonitor labels) stay open, and leaves are deliberately untyped — the templates' {{ fail }} guards carry the type checks because their messages say WHY (thresholdConfig.configMaps). Nulls stay legal wherever values.yaml documents them (`startupProbe: null`, `httpGet: null`, `release: null`). Held key-for-key equal to values.yaml by tests/helm/test_threshold_exporter_values_schema.py.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -64,34 +64,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "defaults": {
-          "description": "Open map: the registry-generated keys plus any a custom rule pack adds."
-        },
-        "optional_overrides": {
-          "description": "Typed by the guard in templates/configmap.yaml (a list of key names)."
-        },
-        "dimensions": {
-          "description": "Per base key, the labels a dimensional key may carry and still be served (#3475). Also typed by the guard in templates/configmap.yaml.",
-          "type": ["object", "null"],
-          "additionalProperties": {
-            "type": "array",
-            "items": { "type": "string" }
-          }
-        },
-        "max_metrics_per_tenant": {
-          "description": "Typed by the guard in templates/configmap.yaml (integer, or null for the built-in 500)."
-        },
-        "state_filters": {
-          "description": "Open map of state filter definitions."
-        },
-        "tenants": {
-          "description": "Open map: tenant id -> overrides."
-        },
-        "existingConfigMap": {
-          "description": "Typed by the guard in templates/_helpers.tpl (a ConfigMap name)."
-        },
         "configMaps": {
-          "description": "ADR-042: the ConfigMap names the values.yaml of `da-guard confd-split` lists, mounted as one projected volume. The guard in templates/_helpers.tpl refuses a non-list, an empty or non-string entry, a repeated name, and the list together with existingConfigMap.",
+          "description": "ADR-042, required: the ConfigMap names the values.yaml of `da-guard confd-split` lists, mounted as one projected volume. The guard in templates/_helpers.tpl refuses an empty list (naming the steps), a non-list, an empty or non-string entry, and a repeated name.",
           "type": ["array", "null"],
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true

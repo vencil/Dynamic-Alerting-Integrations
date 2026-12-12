@@ -4,8 +4,9 @@ The optional CronJob that runs `da-tools validate-config` on the exporter's
 ConfigMap, so a tree changed without CI (direct mode) is judged too, and a
 FAIL row fails the Job for CronJobLastRunFailed to report. Pins:
 
-  * off by default; on, it judges the ConfigMap the exporter mounts — one
-    name (_helpers.tpl), whatever thresholdConfig.existingConfigMap says;
+  * off by default; on, it judges the ConfigMaps the exporter mounts — the
+    same projected volume (_helpers.tpl), whatever thresholdConfig.configMaps
+    lists;
   * its memory is the exporter's resources.limits.memory × memoryFactor
     (the owner ruling: one knob), and the render refuses a quantity it
     cannot multiply or a missing limit rather than guess;
@@ -27,6 +28,7 @@ import pytest
 import yaml
 
 from _helm_gate import helm_required
+from _render_baseline import baseline_args
 
 _CHART = "helm/threshold-exporter"
 _REPO = Path(__file__).resolve().parent.parent.parent
@@ -37,7 +39,8 @@ pytestmark = pytest.mark.skipif(
 
 def _render(*args: str) -> subprocess.CompletedProcess:
     assert shutil.which("helm"), f"helm is required here: {helm_required()}"
-    return subprocess.run(["helm", "template", "t", str(_REPO / _CHART), *args],
+    return subprocess.run(["helm", "template", "t", str(_REPO / _CHART),
+                           *baseline_args(_REPO / _CHART), *args],
                           capture_output=True, text=True, encoding="utf-8", timeout=60)
 
 
@@ -59,15 +62,16 @@ def test_off_by_default():
     assert [d for d in _docs() if d["kind"] == "CronJob"] == []
 
 
-@pytest.mark.parametrize("args", [(), ("--set", "thresholdConfig.existingConfigMap=my-conf")])
+@pytest.mark.parametrize("args", [(), ("--set", "thresholdConfig.configMaps={my-conf-a}")])
 def test_it_judges_the_configmap_the_exporter_mounts(args):
     docs = _docs(*_ON, *args)
     dep = _one(docs, "Deployment")["spec"]["template"]["spec"]
     job = _one(docs, "CronJob")["spec"]["jobTemplate"]["spec"]["template"]["spec"]
     mount = {m["name"]: m["mountPath"] for m in dep["containers"][0]["volumeMounts"]}["config"]
-    dep_cm = {v["name"]: v for v in dep["volumes"]}["config"]["configMap"]["name"]
-    job_cm = {v["name"]: v for v in job["volumes"]}["config"]["configMap"]["name"]
-    assert job_cm == dep_cm
+    dep_vol = {v["name"]: v for v in dep["volumes"]}["config"]
+    job_vol = {v["name"]: v for v in job["volumes"]}["config"]
+    assert dep_vol["projected"]["sources"], dep_vol
+    assert job_vol == dep_vol
     assert job["containers"][0]["args"] == ["validate-config", "--config-dir", mount]
 
 

@@ -1124,6 +1124,21 @@ def _regen_setup(tmp_path, monkeypatch, dev_text=None, seed_text=None):
     return lib, dev, seed
 
 
+def _stale_platform_pack(lib, root):
+    """A copy of the platform rule pack under *root* (where `surface_specs`
+    puts it once `_REPO_ROOT` is *root*) with a stale line inside its
+    generated digest block, so a regen rewrites it: the one surface that is
+    neither conf.d nor a threshold pack's header."""
+    real = REPO / "rule-packs" / "rule-pack-platform.yaml"
+    marker = lib.begin_marker(lib.PLATFORM_DIGEST_SURFACE_ID, " " * 6) + "\n"
+    text = real.read_text(encoding="utf-8")
+    assert text.count(marker) == 1
+    pack = root / "rule-packs" / real.name
+    pack.parent.mkdir(parents=True, exist_ok=True)
+    pack.write_text(text.replace(marker, marker + "      # stale\n"), encoding="utf-8")
+    return pack
+
+
 def _stale(rel, old, new):
     text = (REPO / rel).read_text(encoding="utf-8")
     assert text.count(old) == 1, old
@@ -1271,9 +1286,9 @@ def test_threshold_registry_regen_refuses_a_block_under_another_key(tmp_path, mo
 
 def test_threshold_registry_regen_names_what_was_written_when_a_later_write_fails(
         tmp_path, monkeypatch, capsys):
-    """The conf.d batches are written, then the helm values write fails
-    (OSError): rc 2 naming the helm file and the conf.d files already
-    written (not rolled back); the registry, written last, is not."""
+    """The conf.d batches are written, then the platform pack's write fails
+    (OSError): rc 2 naming that file and the conf.d files already written
+    (not rolled back); the registry, written last, is not."""
     monkeypatch.syspath_prepend(str(TOOLS / "lint"))
     import check_threshold_registry as gate
     import _lib_output
@@ -1281,16 +1296,11 @@ def test_threshold_registry_regen_names_what_was_written_when_a_later_write_fail
     all_specs = _registry_lib.surface_specs  # before `_regen_setup` filters it
     lib, dev, seed = _regen_setup(tmp_path, monkeypatch, _stale(_DEV_REL, *_DEV_STALE),
                                   _stale(_SEED_REL, *_SEED_STALE))
-    helm =tmp_path / "repo" / "helm" / "values.yaml"
-    helm.parent.mkdir()
-    marker = lib.begin_marker("helm-dimensions", " " * 4) + "\n"
-    text = (REPO / "helm" / "threshold-exporter" / "values.yaml").read_text(encoding="utf-8")
-    assert text.count(marker) == 1
-    helm.write_text(text.replace(marker, marker + "    gone_key: [x]\n"), encoding="utf-8")
-    monkeypatch.setattr(lib, "HELM_VALUES_PATH", str(helm))
-    # The conf.d surfaces and the helm `dimensions` block (on the copy above).
+    pack = _stale_platform_pack(lib, tmp_path / "repo")
+    # The conf.d surfaces and the platform pack's digest (on the copy above).
     monkeypatch.setattr(lib, "surface_specs", lambda doc: [
-        s for s in all_specs(doc) if s.get("confd") or s["id"] == "helm-dimensions"])
+        s for s in all_specs(doc)
+        if s.get("confd") or s["id"] == lib.PLATFORM_DIGEST_SURFACE_ID])
     registry = tmp_path / "repo" / "rule-packs" / "threshold-registry.yaml"
     registry_before = registry.read_bytes()
     # #4250: the surfaces go through `write_repo_artifacts`, which calls
@@ -1298,7 +1308,7 @@ def test_threshold_registry_regen_names_what_was_written_when_a_later_write_fail
     real_write = _lib_output.write_repo_artifact
 
     def failing(path, *a, **k):
-        if str(path) == str(helm):
+        if str(path) == str(pack):
             raise _lib_output.OutputWriteError(
                 str(path), OSError(28, "No space left on device"))
         return real_write(path, *a, **k)
@@ -1306,7 +1316,7 @@ def test_threshold_registry_regen_names_what_was_written_when_a_later_write_fail
     monkeypatch.setattr(_lib_output, "write_repo_artifact", failing)
     assert gate.main(["--regen"]) == 2
     err = capsys.readouterr().err
-    assert f"regen stopped: writing {helm} failed:" in err, err
+    assert f"regen stopped: writing {pack} failed:" in err, err
     assert f"not rolled back: {dev}, {seed}" in err, err
     assert dev.read_bytes() == (REPO / _DEV_REL).read_bytes()
     assert registry.read_bytes() == registry_before
@@ -1315,25 +1325,19 @@ def test_threshold_registry_regen_names_what_was_written_when_a_later_write_fail
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX modes")
 def test_threshold_registry_regen_leaves_each_surface_with_the_mode_it_was_checked_out_with(
         tmp_path, monkeypatch):
-    """#3107: every surface a regen rewrites is a tracked file — the helm
-    values (`write_planned`), the RULE_PACKS module and the two Go tables
+    """#3107: every surface a regen rewrites is a tracked file — a rule
+    pack (`write_planned`), the RULE_PACKS module and the two Go tables
     (`regen`). Each used to come out 0600, which `git status` does not show.
     The module is made executable here to show that bit is the one kept."""
     import _registry_lib
     all_specs = _registry_lib.surface_specs  # before `_regen_setup` filters it
     lib, _dev, _seed = _regen_setup(tmp_path, monkeypatch)
     root = tmp_path / "repo"
-    helm = root / "helm" / "values.yaml"
-    helm.parent.mkdir()
-    marker = lib.begin_marker("helm-dimensions", " " * 4) + "\n"
-    text = (REPO / "helm" / "threshold-exporter" / "values.yaml").read_text(encoding="utf-8")
-    assert text.count(marker) == 1
-    helm.write_text(text.replace(marker, marker + "    gone_key: [x]\n"), encoding="utf-8")
-    monkeypatch.setattr(lib, "HELM_VALUES_PATH", str(helm))
+    pack = _stale_platform_pack(lib, root)
     monkeypatch.setattr(lib, "surface_specs", lambda doc: [
-        s for s in all_specs(doc) if s["id"] == "helm-dimensions"])
+        s for s in all_specs(doc) if s["id"] == lib.PLATFORM_DIGEST_SURFACE_ID])
     module = root / "ops" / "_rule_packs_generated.py"
-    want = {helm: 0o644, module: 0o755,
+    want = {pack: 0o644, module: 0o755,
             root / "go" / "retired_threshold_keys_gen.go": 0o644,
             root / "go" / "builtin_defaults_gen.go": 0o644}
     before = {}

@@ -151,26 +151,32 @@ cp scaffold_output/.scaffold/conf.d/redis-prod.yaml conf.d/
 
 ### 步驟 1.3：部署 threshold-exporter
 
-chart 以 OCI 發布（[ADR-002](../adr/002-oci-registry-over-chartmuseum.md)）。租戶設定放在 values 的 `thresholdConfig.tenants`，chart 會把它渲染成 `threshold-config` ConfigMap，一個 exporter 服務所有租戶。
+chart 以 OCI 發布（[ADR-002](../adr/002-oci-registry-over-chartmuseum.md)）。租戶設定留在 `conf.d/`，chart 不渲染 ConfigMap：先以 `da-tools guard confd-split` 把 conf.d 切成不可變的 ConfigMap 切片（[ADR-042](../adr/042-immutable-configmap-shards.md)）並 server-side 套用，再帶著切片清單 `helm upgrade`；一個 exporter 服務所有租戶。完整步驟見 [GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)。
 
-⚠️ 規則包的閾值都內建在 exporter 裡，chart 的 `thresholdConfig.defaults` 預設是空的、不必替 redis 補任何鍵（[#3924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3924)）。redis 的鍵都沒有平台值：租戶給了值才送，沒給的鍵不送、對應的告警不響。哪些鍵沒有平台值，看 `da-tools validate-config --config-dir conf.d` 的 `platform_defaults` 列。
+⚠️ 規則包的閾值都內建在 exporter 裡，根層 `_defaults.yaml` 不必替 redis 補任何鍵（[#3924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3924)）。redis 的鍵都沒有平台值：租戶給了值才送，沒給的鍵不送、對應的告警不響。哪些鍵沒有平台值，看 `da-tools validate-config --config-dir conf.d` 的 `platform_defaults` 列。
 
-```yaml {.helm-values}
-# values-redis.yaml
-thresholdConfig:
-  tenants:
-    redis-prod:             # 內容＝conf.d/redis-prod.yaml 裡 tenants.redis-prod 底下那一層
-      redis_memory_used_bytes: "8589934592"
-      redis_connected_clients: "200"
-      redis_evicted_keys_rate: "100"
-      redis_replication_lag: "30"
+```yaml {.confd}
+# conf.d/redis-prod.yaml
+tenants:
+  redis-prod:               # 步驟 1.1 產生的其他設定照留，這裡只列閾值
+    redis_memory_used_bytes: "8589934592"
+    redis_connected_clients: "200"
+    redis_evicted_keys_rate: "100"
+    redis_replication_lag: "30"
 ```
+
+⚠️ 已發布的 chart 2.9.0 還不認得 `thresholdConfig.configMaps`，會忽略清單（見 [GitOps CI 整合 §3.2](gitops-ci-integration.md#32-helm) 的 ⛔），v2.9.0 的 da-tools 映像也沒有 `confd-split`：這套步驟隨下一版 exporter／chart 發布。
 
 ```bash
+# --out-dir 不能放在 conf.d 裡面
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
-  -n monitoring -f values-redis.yaml
+  -n monitoring -f .build/threshold-config/values.yaml
 ```
+
+之後每次改 conf.d 都重跑這三步，新切片讓 exporter 以 rolling restart 換上新設定。
 
 ### 步驟 1.4：讓資料庫指標帶上 `tenant` 標籤
 
@@ -523,7 +529,7 @@ da-tools validate-config \
 
 ### 步驟 4.3：批量診斷
 
-對所有租戶執行健康檢查（租戶清單自動取自 chart 建立的 `threshold-config` ConfigMap）：
+對所有租戶執行健康檢查（租戶清單自動取自 threshold-exporter Deployment 掛載的 ConfigMap，即上面套用的切片）：
 
 ```bash
 da-tools batch-diagnose \

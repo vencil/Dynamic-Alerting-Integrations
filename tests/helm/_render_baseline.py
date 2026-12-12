@@ -1,21 +1,37 @@
-"""Render baseline for helm/tenant-api (#2855).
+"""Render baselines: the values a chart refuses to render without.
 
-The tenant-api chart fails to render until ``writeBack.mode`` is set. Tests
-that render it for another reason pass :func:`baseline_args` right after the
+helm/tenant-api fails to render until ``writeBack.mode`` is set (#2855);
+helm/threshold-exporter until ``thresholdConfig.configMaps`` names the
+assembler's ConfigMaps (ADR-042: it renders none of its own). Tests that
+render either for another reason pass :func:`baseline_args` right after the
 chart path, so their own ``--set`` / ``-f`` arguments still win.
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 _TENANT_API_BASELINE = Path(__file__).with_name("tenant_api_render_baseline.yaml")
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "tools" / "lint"))
+#: The lints' registry of those values (one list for lints and tests).
+from check_iac_helm import RENDER_BASE_SETS  # noqa: E402
+
 
 def baseline_args(chart: str | Path) -> list[str]:
-    """``["-f", <baseline>]`` for helm/tenant-api, ``[]`` for any other chart."""
-    if Path(chart).parts[-2:] == ("helm", "tenant-api"):
+    """``["-f", <baseline>]`` for helm/tenant-api, the ``--set`` of
+    RENDER_BASE_SETS for helm/threshold-exporter, ``[]`` for any other chart."""
+    parts = Path(chart).parts[-2:]
+    if parts == ("helm", "tenant-api"):
         return ["-f", str(_TENANT_API_BASELINE)]
+    if parts == ("helm", "threshold-exporter"):
+        return [a for kv in RENDER_BASE_SETS["threshold-exporter"] for a in ("--set", kv)]
     return []
+
+
+#: The names that baseline mounts, for tests that check what is mounted.
+EXPORTER_BASELINE_CONFIGMAPS: list[str] = (
+    RENDER_BASE_SETS["threshold-exporter"][0].split("=", 1)[1].strip("{}").split(","))
 
 
 # ── tenant-api settings: TA_* env, not args (ADR-036 §12) ──────────────

@@ -95,7 +95,6 @@ class TestShippedDeclaredListIsSettable:
     defaults fixture，另跑一次 `defaults=∅`。
     """
 
-    _HELM_VALUES = "helm/threshold-exporter/values.yaml"
     _DEV_DEFAULTS = "components/threshold-exporter/config/conf.d/_defaults.yaml"
     _TRY_LOCAL_SEED = "try-local/seed/conf.d/_defaults.yaml"
 
@@ -124,16 +123,14 @@ class TestShippedDeclaredListIsSettable:
                       and rl.is_flat_key(k))
 
     def test_the_shipped_artifacts_carry_no_declared_list(self):
-        """#3924：三份產物都不列 registry 鍵——內建層已經涵蓋，列了不改變任何事。
-        而推導端不得為空，否則底下兩個迴圈會永遠綠。"""
-        helm = self._shipped_from(
-            self._HELM_VALUES,
-            lambda d: (d.get("thresholdConfig") or {}).get("optional_overrides") or [])
+        """#3924：兩份 conf.d 產物都不列 registry 鍵——內建層已經涵蓋，列了不改變
+        任何事（chart 自 ADR-042 起不產生 conf.d，沒有這份）。而推導端不得為空，
+        否則底下兩個迴圈會永遠綠。"""
         dev = self._shipped_from(
             self._DEV_DEFAULTS, lambda d: d.get("optional_overrides") or [])
         seed = self._shipped_from(
             self._TRY_LOCAL_SEED, lambda d: d.get("optional_overrides") or [])
-        assert helm == dev == seed == [], (helm, dev, seed)
+        assert dev == seed == [], (dev, seed)
         assert self._shipped(), "no registry key without a platform value — vacuous"
 
     def test_matrix_still_defines_the_two_verdicts_this_test_leans_on(self):

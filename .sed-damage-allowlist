@@ -312,3 +312,6 @@ scripts/tools/ops/patch_config.py
 # #4477: its test file, rewritten with it (61 KB → 13 KB); the cluster
 # verification and rollback tests went with the behaviour.
 tests/ops/test_patch_config.py
+# #4477 (ADR-042 4d): the chart takes no conf.d values any more, so the
+# local overlay lost its thresholdConfig block (2603 → 1289 bytes).
+environments/local/threshold-exporter.yaml

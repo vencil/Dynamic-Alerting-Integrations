@@ -16,7 +16,8 @@ change that adds a flag while the pin still names the published image ships
 the same way. Nothing in the tree is wrong until the tag is cut, so the
 question belongs to `make pre-tag`.
 
-HOW: render the chart with its default values (`helm template`, read the way
+HOW: render the chart with its default values plus the ones it refuses to
+render without (check_iac_helm.RENDER_BASE_SETS; `helm template`, read the way
 kubectl reads it), take the `threshold-exporter` container of the
 Deployment, and collect the flag names of its `args` (every argument that
 starts with `-`). The image it pins is `ghcr.io/vencil/threshold-exporter:vX.Y.Z`,
@@ -55,7 +56,7 @@ import _lib_consumer_read  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import i18n_text  # noqa: E402
-from check_iac_helm import locate_helm  # noqa: E402
+from check_iac_helm import RENDER_BASE_SETS, locate_helm  # noqa: E402
 from check_image_pin_capability import HELM_TIMEOUT_S, iter_containers, parse_image_ref  # noqa: E402
 from check_init_chart_pin_published import (  # noqa: E402
     CallerError, _git, local_tag_commit, tag_on_origin,
@@ -232,7 +233,8 @@ def rendered_container(root: Path) -> tuple[str, list]:
     if isinstance(located, _lib_engine.NoVerdict):
         raise CallerError(f"{CHART_DIR}: the chart was not rendered: {located.reason}")
     chart = (str(root / CHART_DIR) if located.mode == "binary" else "/repo/" + CHART_DIR)
-    result = _lib_engine.run(located, "template", ["template", "image-flags", chart],
+    sets = [a for kv in RENDER_BASE_SETS.get(Path(CHART_DIR).name, []) for a in ("--set", kv)]
+    result = _lib_engine.run(located, "template", ["template", "image-flags", chart, *sets],
                              timeout=HELM_TIMEOUT_S,
                              docker_run=["-v", f"{root.as_posix()}:/repo"])
     if isinstance(result, _lib_engine.NoVerdict):

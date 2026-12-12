@@ -2,7 +2,7 @@
 
 <!-- 標題版號 = 最後 released tag。Release wrap 切各線 tag 時，本標題 + §Deploy 的 helm --version 跟著批次同步 bump。 -->
 
-> 把告警閾值寫成 YAML、SHA-256 熱重載的多租戶 Prometheus exporter——**改一個數字即生效，不重啟、不碰 Prometheus rule**。
+> 把告警閾值寫成 YAML、SHA-256 熱重載的多租戶 Prometheus exporter——**改一個數字即生效，不碰 Prometheus rule**（用 chart 部署時是一次滾動重啟）。
 
 **先跑起來？** → **[QUICKSTART.md](QUICKSTART.md)**（build + 跑，≤5 分鐘看到 YAML 閾值變 live metric）。本篇 README 是配置與營運的**參考手冊**。
 
@@ -28,7 +28,7 @@
 
 ## 1. 這是什麼
 
-把 `conf.d/` 裡的 YAML 配置轉成 Prometheus 閾值 metrics 的 **config-driven exporter**。平台團隊只維護一套告警 rule，各租戶的閾值由 YAML 決定——改 YAML、ConfigMap propagate、exporter 熱重載，**全程不重啟、不掉 scrape**。
+把 `conf.d/` 裡的 YAML 配置轉成 Prometheus 閾值 metrics 的 **config-driven exporter**。平台團隊只維護一套告警 rule，各租戶的閾值由 YAML 決定——改 YAML、exporter 載入新設定（Helm chart 部署時以 rolling restart 換上，見 [§6](#6-部署)），**不重啟 Prometheus、不改 rule**。
 
 | | |
 |---|---|
@@ -47,7 +47,7 @@
 |------|--------|
 | **Config-driven 閾值** | YAML 數字直接變 `user_threshold` metric；三態（自訂值 / 套預設 / 停用；適用條件見 [§4.3](#43-三態--嚴重度)）+ 嚴重度後綴 |
 | **四層繼承** | 平台 → domain → region → tenant 逐層 deep-merge，租戶只寫差異 |
-| **熱重載** | SHA-256 內容比對 + debounce；ConfigMap 變更後幾十秒內自動套用，不重啟 Pod |
+| **熱重載** | SHA-256 內容比對 + debounce；掛載目錄的內容就地變更後幾十秒內自動套用，不重啟 Pod（chart 部署時設定變更是 rolling restart，見 [§6](#6-部署)） |
 | **維度標籤** | 同一 metric 依 label（精確或 regex）設不同閾值，無爆增 series |
 | **自訂告警** | 租戶用平台 recipe 宣告自己的告警，**完全不寫 PromQL**（見 [§4.5](#45-自訂告警-_custom_alerts)） |
 | **Cardinality Guard** | 每租戶 metric 數上限 + 確定性截斷，並用 gauge 把超限量曝露出來 |
@@ -327,19 +327,27 @@ da-parser allowlist                 # 印出 VM-only allowlist（introspection�
 
 ## 6. 部署
 
-用 [`helm/threshold-exporter/`](../../helm/threshold-exporter/) 部署（詳見該目錄 README）。Chart 會建立 Deployment（多副本 + PDB）/ Service / ConfigMap；config **完全由 ConfigMap volume 注入，Docker image 不含任何 config 檔**。
+用 [`helm/threshold-exporter/`](../../helm/threshold-exporter/) 部署（詳見該目錄 README）。Chart 會建立 Deployment（多副本 + PDB）/ Service，**不建立 conf.d 的 ConfigMap**（[ADR-042](../../docs/adr/042-immutable-configmap-shards.md)）：conf.d 先以 `da-guard confd-split`（da-tools 映像裡是 `da-tools guard confd-split`，本 repo 是 `make configmap-assemble`）切成不可變、以內容命名的 ConfigMap 切片並 server-side 套用，再以必填的 `thresholdConfig.configMaps` 列給 chart（清單空著時渲染失敗）；exporter 與 config-validation CronJob 以一個 projected volume 掛載它們。config **完全由 ConfigMap volume 注入，Docker image 不含任何 config 檔**。
+
+⚠️ 已發布的 chart 2.9.0 仍自己渲染 ConfigMap、不認得切片清單，v2.9.0 的 da-tools 映像也沒有 `confd-split`；這套流程隨下一版 exporter／chart 發布。
 
 ```bash
-helm install threshold-exporter \
+# --out-dir 不能放在 conf.d 裡面
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -   # 已存在也不報錯
+kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
+helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
-  -n monitoring --create-namespace -f values-override.yaml
+  -n monitoring -f values-override.yaml -f .build/threshold-config/values.yaml
 ```
 
-GitOps / kubectl-patch / da-tools 三種注入 ConfigMap 的方式見 [`docs/integration/gitops-deployment.md`](../../docs/integration/gitops-deployment.md)。
+`values-override.yaml` 只放其他 chart 設定；`thresholdConfig` 只剩 `configMaps` 與 `pathEncoded`，平台設定（`defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`）寫在 conf.d 根層 `_defaults.yaml`，租戶寫在 `<tenant>.yaml`。從舊版 chart 的 values 遷移見 [遷移指南「chart 不再產生 ConfigMap」](../../docs/migration-guide.md)；GitOps 與 `da-tools init` 產生的 pipeline 怎麼產生、套用切片見 [`docs/integration/gitops-deployment.md`](../../docs/integration/gitops-deployment.md)。
 
 ### 熱重載模型
 
-ConfigMap 變更 → K8s 在 1–2 分鐘內 propagate 到 Pod volume → exporter 下個 tick（`-reload-interval`，預設 30s）偵測 `merged_hash` 變化 → 套 debounce → atomic-swap config + 累加 `da_config_reload_trigger_total{reason}`。**全程不重啟 Pod。**
+**Helm chart 部署**：conf.d 變更 → 新的切片名稱 → `helm upgrade` 換掉 pod 模板裡的清單 → Deployment **rolling restart**，新 pod 啟動時載入新設定。舊切片由 shardOwner init container（預設開）掛上的 ownerReferences，隨最後一個掛載它的 ReplicaSet 被垃圾回收。
+
+**熱重載**適用於 exporter 讀的掛載目錄內容就地變更時（例如自行管理的可變 ConfigMap，由 K8s 在 1–2 分鐘內 propagate 到 Pod volume）：內容變更 → exporter 下個 tick（`-reload-interval`，預設 30s）偵測 `merged_hash` 變化 → 套 debounce → atomic-swap config + 累加 `da_config_reload_trigger_total{reason}`。**全程不重啟 Pod。**
 
 ---
 
@@ -348,7 +356,7 @@ ConfigMap 變更 → K8s 在 1–2 分鐘內 propagate 到 Pod volume → export
 | Make target | 用途 |
 |-------------|------|
 | `make component-build COMP=threshold-exporter` | Build Go binary + 載入 Kind |
-| `make component-deploy COMP=threshold-exporter ENV=local` | 部署 + 注入測試租戶 |
+| `make component-deploy COMP=threshold-exporter ENV=local` | 把本 repo 的開發 conf.d（`config/conf.d`，含 `examples/`）組成切片、server-side 套用，再以 `environments/local/threshold-exporter.yaml` 加切片清單 `helm upgrade` |
 | `make dc-go-test` | Dev container 內跑 Go tests（race + count=1） |
 | `make benchmark-report` | benchmark 套組 |
 | `make pre-tag` | ⛔ 打 tag 前必跑 |

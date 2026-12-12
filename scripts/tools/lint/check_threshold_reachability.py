@@ -25,8 +25,6 @@ TWO QUESTIONS, both about the threshold keys of
      * GENERATORS — `scaffold_tenant.generate_defaults` and
        `init_project._gen_defaults_yaml` (read as the exporter reads the file
        it writes), for every pack;
-     * HELM VALUES — the chart's `values.yaml` and the repo's own environment
-       overlays, read as Helm reads them;
      * SHIPPED conf.d SAMPLES — every tracked `_defaults*` artifact outside the
        test fixtures (`_FIXTURE_PREFIXES`, each with its reason and an
        exit-lock).
@@ -111,11 +109,6 @@ class _GateViolation(RuntimeError):
     """
 
 
-_CHART_VALUES_REL = "helm/threshold-exporter/values.yaml"
-# The repo's own Helm overlays for the chart (`helm upgrade -f …`); a value in
-# one deep-merges over the chart's, so they are held to the same policy.
-_ENVIRONMENT_VALUES_GLOB = "environments/*/threshold-exporter.yaml"
-
 
 def _registry_doc() -> dict:
     return _registry_lib.load_registry()
@@ -145,19 +138,6 @@ def _is_registry_key(name: str, spellings: set[str]) -> bool:
         if cand in spellings or base in spellings:
             return True
     return False
-
-
-def _values_doc(rel: str) -> dict:
-    """A Helm values file as Helm reads it (da-crdecode, ADR-036 §12, #3206) —
-    not PyYAML. Raises ConsumerReadError when that reading cannot be had."""
-    import _lib_consumer_read  # noqa: PLC0415
-
-    docs = _lib_consumer_read.any_yaml_documents(str(PROJECT_ROOT / rel))  # no manifest (#3426)
-    doc = docs[0] if docs else {}
-    if not isinstance(doc, dict):
-        raise _lib_consumer_read.ConsumerReadError(
-            f"{rel}: Helm reads it as {type(doc).__name__}, not a mapping")
-    return doc
 
 
 _DEFAULTS_ARTIFACT_SUFFIXES = (".yaml", ".yml")
@@ -710,9 +690,7 @@ def _platform_section(doc: dict) -> tuple[dict[str, KeyInfo], list[str]]:
 
     ⛔ A mistyped list is read for the NAMES it carries, not dropped: a mapping
     contributes its keys and a scalar itself. Dropping it would let
-    `optional_overrides: {<registry key>: 5}` through this policy (the chart
-    template refuses the shape, but a sample or an overlay is never rendered
-    by it)."""
+    `optional_overrides: {<registry key>: 5}` through this policy."""
     listed = doc.get("optional_overrides") or []
     if isinstance(listed, dict):
         names = [str(k) for k in listed]
@@ -728,8 +706,6 @@ def _producer_faces() -> dict[str, tuple[dict[str, KeyInfo], list[str]]]:
     face of the producer policy. Every reader raises rather than hand back an
     empty face: a face that cannot be read is a caller error naming it, never
     a vacuous pass."""
-    import glob  # noqa: PLC0415
-
     if str(_OPS) not in sys.path:
         sys.path.insert(0, str(_OPS))
     import init_project  # noqa: E402
@@ -744,12 +720,6 @@ def _producer_faces() -> dict[str, tuple[dict[str, KeyInfo], list[str]]]:
                 init_project._gen_defaults_yaml(
                     sorted(init_project.RULE_PACK_CATALOG), "monitoring"))),
     }
-    values = [_CHART_VALUES_REL] + sorted(
-        os.path.relpath(p, PROJECT_ROOT)
-        for p in glob.glob(str(PROJECT_ROOT / _ENVIRONMENT_VALUES_GLOB)))
-    for rel in values:
-        faces[f"helm values {rel}"] = _platform_section(
-            _values_doc(rel).get("thresholdConfig") or {})
     for rel in _shipped_samples():
         try:
             doc = _parse_artifact(rel, (PROJECT_ROOT / rel).read_bytes())

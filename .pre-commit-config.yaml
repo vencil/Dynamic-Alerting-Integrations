@@ -1194,7 +1194,7 @@ repos:
         # means `files:` only decides WHEN the hook runs, so a commit that
         # touches only the extractor would otherwise run no gate locally (same
         # rule the sibling confd-schema-check follows).
-        files: ^(docs/.*\.md|mkdocs\.yml|scripts/tools/lint/check_md_yaml_drift\.py|scripts/tools/_lib_(doc_yaml_inventory|parse_tree|consumer_read|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_(guard|crdecode|read)\.sh|components/threshold-exporter/app/|components/da-read/)
+        files: ^(docs/.*\.md|mkdocs\.yml|scripts/tools/lint/check_md_yaml_drift\.py|helm/threshold-exporter/values\.schema\.json|scripts/tools/_lib_(doc_yaml_inventory|parse_tree|consumer_read|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_(guard|crdecode|read)\.sh|components/threshold-exporter/app/|components/da-read/)
         # #3814: the inventory finds the code blocks with the site's renderer
         # (Python-Markdown + mkdocs.yml's extensions), so mkdocs.yml is an
         # input and the renderer's packages are installed at ci-constraints'
@@ -1228,7 +1228,7 @@ repos:
         # check_confd_schema.py is imported for its registry builder (#2232),
         # _grar_parse for the generator's credential judgement (#1560);
         # the readers of the examples are Go's, so their source is an input too.
-        files: ^(docs/.*\.(md|yaml)|mkdocs\.yml|docs/schemas/(tenant-config|platform-defaults|routing-profiles)\.schema\.json|scripts/tools/lint/check_(md_yaml_drift|confd_schema)\.py|scripts/tools/_lib_(doc_yaml_inventory|parse_tree|consumer_read|godispatch|validation)\.py|scripts/tools/ops/(guard_dispatch|_grar_parse)\.py|scripts/ops/with_da_(guard|crdecode|read)\.sh|components/threshold-exporter/app/|components/da-read/)
+        files: ^(docs/.*\.(md|yaml)|mkdocs\.yml|helm/threshold-exporter/values\.schema\.json|docs/schemas/(tenant-config|platform-defaults|routing-profiles)\.schema\.json|scripts/tools/lint/check_(md_yaml_drift|confd_schema)\.py|scripts/tools/_lib_(doc_yaml_inventory|parse_tree|consumer_read|godispatch|validation)\.py|scripts/tools/ops/(guard_dispatch|_grar_parse)\.py|scripts/ops/with_da_(guard|crdecode|read)\.sh|components/threshold-exporter/app/|components/da-read/)
         additional_dependencies: ['pyyaml', 'jsonschema', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
 
       # Third sibling of the two above, and separate for the same reason: it
@@ -1247,7 +1247,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_md_yaml_drift.py --check crd --ci
         language: python
         pass_filenames: false
-        files: ^(docs/.*\.md|mkdocs\.yml|docs/schemas/crd/.*\.json|scripts/tools/lint/check_md_yaml_drift\.py|scripts/tools/_lib_(doc_yaml_inventory|parse_tree|consumer_read|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_(guard|crdecode|read)\.sh|components/threshold-exporter/app/|components/da-read/)
+        files: ^(docs/.*\.md|mkdocs\.yml|docs/schemas/crd/.*\.json|helm/threshold-exporter/values\.schema\.json|scripts/tools/lint/check_md_yaml_drift\.py|scripts/tools/_lib_(doc_yaml_inventory|parse_tree|consumer_read|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_(guard|crdecode|read)\.sh|components/threshold-exporter/app/|components/da-read/)
         additional_dependencies: ['pyyaml', 'jsonschema', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
 
       # #1558: a fence declared ```<lang> {.quote src="…" [anchor="…"]} must
@@ -1762,11 +1762,9 @@ repos:
         # Fires when the DEMAND side (a rule-pack alert's user_threshold), ANY
         # supply/declared/defaults face, the shared extractor, or the gate itself
         # changes.
-        # ⚠️ `helm/threshold-exporter/values.yaml` is load-bearing here (P1-C):
-        # it is the SHIPPED supply face. Leaving it out is the exact failure this
-        # repo keeps hitting — a gate that reads an input its trigger filter does
-        # not cover simply never runs on the change that matters (adding or
-        # removing a chart default silently reclassifies keys).
+        # (The chart values stopped being a supply face in #4477: the chart's
+        # schema refuses conf.d values. A gate that reads an input its trigger
+        # filter does not cover never runs on the change that matters.)
         # ⛔ …and this list said exactly that while omitting four of its own
         # inputs (#1218): `init_project.py` has been a declared face since #1310,
         # `onboard_platform.py` and `_registry_lib.py` feed the defaults-tier

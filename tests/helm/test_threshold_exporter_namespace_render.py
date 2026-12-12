@@ -1,20 +1,15 @@
-"""test_threshold_exporter_namespace_render.py — #1425 who owns threshold-config, and where
+"""test_threshold_exporter_namespace_render.py — #1425 where the chart's objects land
 
-Two defects, one chart:
+Every resource template used to write `namespace: monitoring` literally, so
+`helm install -n obs` (and the `--deploy helm` pipeline `init` generates,
+which passes `-n ${MONITORING_NS}`) put the Deployment, Service and PDB in
+`monitoring` while the release record sat in `obs`. The conf.d ConfigMaps are
+not the chart's (ADR-042: it mounts the assembler's list and renders none),
+so no second writer of them can come back from here either.
 
-  1. Every resource template wrote `namespace: monitoring` literally, so
-     `helm install -n obs` (and the `--deploy helm` pipeline `init` generates,
-     which passes `-n ${MONITORING_NS}`) put the Deployment, Service, PDB and
-     ConfigMap in `monitoring` while the release record sat in `obs`.
-  2. `da-tools init --deploy kustomize` builds a ConfigMap named
-     `threshold-config` from conf.d/, and the chart that supplies the exporter
-     renders its own ConfigMap of the same name from its values — two writers,
-     each apply overwriting the other. `thresholdConfig.existingConfigMap` is
-     the single switch that says the ConfigMap belongs to someone else.
-
-Static checks run everywhere; render checks need helm and, like
-test_optional_overrides_render.py, carry their own fail-closed guard so a job
-that selects only this file still reddens when helm is missing.
+Static checks run everywhere; render checks need helm and carry their own
+fail-closed guard so a job that selects only this file still reddens when
+helm is missing.
 """
 from __future__ import annotations
 
@@ -26,10 +21,10 @@ from pathlib import Path
 import pytest
 import yaml
 from _helm_gate import helm_required
+from _render_baseline import EXPORTER_BASELINE_CONFIGMAPS, baseline_args
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _CHART = _REPO_ROOT / "helm" / "threshold-exporter"
-_DEFAULT_CM = "threshold-config"
 
 _HAS_HELM = shutil.which("helm") is not None
 _needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
@@ -47,7 +42,7 @@ def test_helm_present_when_required() -> None:
 
 def _render(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["helm", "template", "t", str(_CHART), *args],
+        ["helm", "template", "t", str(_CHART), *baseline_args(_CHART), *args],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         timeout=120,
     )
@@ -59,11 +54,11 @@ def _docs(*args: str) -> list[dict]:
     return [d for d in yaml.safe_load_all(proc.stdout) if d]
 
 
-def _config_volume(docs: list[dict]) -> str:
+def _config_volume(docs: list[dict]) -> list[str]:
     dep = [d for d in docs if d["kind"] == "Deployment"]
     assert len(dep) == 1, [d["kind"] for d in docs]
     vols = {v["name"]: v for v in dep[0]["spec"]["template"]["spec"]["volumes"]}
-    return vols["config"]["configMap"]["name"]
+    return [s["configMap"]["name"] for s in vols["config"]["projected"]["sources"]]
 
 
 # ── static layer ────────────────────────────────────────────────────────────
@@ -75,15 +70,10 @@ def test_no_template_pins_a_namespace_of_its_own():
         for line in tpl.read_text(encoding="utf-8").splitlines():
             if re.match(r"^\s{2}namespace:", line):
                 seen[tpl.name] = line.split(":", 1)[1].strip()
-    assert {"configmap.yaml", "deployment.yaml", "service.yaml", "pdb.yaml",
+    assert {"deployment.yaml", "service.yaml", "pdb.yaml",
             "servicemonitor.yaml"} <= set(seen), seen
     bad = {k: v for k, v in seen.items() if v != "{{ .Release.Namespace }}"}
     assert not bad, f"chart templates pin a namespace of their own: {bad}"
-
-
-def test_existing_configmap_is_declared_empty_in_values():
-    values = yaml.safe_load((_CHART / "values.yaml").read_text(encoding="utf-8"))
-    assert values["thresholdConfig"]["existingConfigMap"] == ""
 
 
 # ── render layer ────────────────────────────────────────────────────────────
@@ -93,7 +83,7 @@ def test_existing_configmap_is_declared_empty_in_values():
 def test_every_resource_lands_in_the_release_namespace(mode):
     docs = _docs("-n", "obs", "--set", f"rules.mode={mode}")
     kinds = {d["kind"] for d in docs}
-    assert {"Deployment", "Service", "PodDisruptionBudget", "ConfigMap"} <= kinds
+    assert {"Deployment", "Service", "PodDisruptionBudget"} <= kinds
     if mode == "operator":
         assert "ServiceMonitor" in kinds
     wrong = {(d["kind"], d["metadata"].get("namespace")) for d in docs
@@ -102,42 +92,15 @@ def test_every_resource_lands_in_the_release_namespace(mode):
 
 
 @_needs_helm
-def test_default_renders_exactly_one_threshold_config_and_mounts_it():
-    """Control: unset switch = the chart owns the ConfigMap, as before."""
-    docs = _docs("-n", "obs")
-    cms = [d["metadata"]["name"] for d in docs if d["kind"] == "ConfigMap"]
-    assert cms == [_DEFAULT_CM]
-    assert _config_volume(docs) == _DEFAULT_CM
-
-
-@_needs_helm
 @pytest.mark.parametrize("mode", ["configmap", "operator"])
-def test_existing_configmap_renders_none_and_mounts_the_named_one(mode):
-    docs = _docs("-n", "obs", "--set", f"rules.mode={mode}",
-                 "--set", "thresholdConfig.existingConfigMap=foo")
-    assert not [d for d in docs if d["kind"] == "ConfigMap"]
-    assert _config_volume(docs) == "foo"
-
-
-@_needs_helm
-def test_existing_configmap_named_like_the_default_still_renders_none():
-    """The kustomize case: same NAME, different owner."""
-    docs = _docs("--set", f"thresholdConfig.existingConfigMap={_DEFAULT_CM}")
-    assert not [d for d in docs if d["kind"] == "ConfigMap"]
-    assert _config_volume(docs) == _DEFAULT_CM
-
-
-@_needs_helm
-def test_existing_configmap_name_that_reads_as_a_boolean_stays_a_string():
-    docs = _docs("--set-string", "thresholdConfig.existingConfigMap=true")
-    assert _config_volume(docs) == "true"
-
-
-@_needs_helm
-def test_non_string_existing_configmap_is_refused():
-    proc = _render("--set", "thresholdConfig.existingConfigMap=true")
-    assert proc.returncode != 0
-    assert "existingConfigMap must be a ConfigMap NAME" in proc.stderr
+def test_the_chart_renders_no_conf_d_configmap_and_mounts_the_list(mode):
+    """ADR-042: the conf.d ConfigMaps are the assembler's; the chart mounts
+    the list it is given, in order, and writes none of them."""
+    docs = _docs("-n", "obs", "--set", f"rules.mode={mode}")
+    named = {d["metadata"]["name"] for d in docs if d["kind"] == "ConfigMap"}
+    assert not named & set(EXPORTER_BASELINE_CONFIGMAPS), named
+    assert "threshold-config" not in named, named
+    assert _config_volume(docs) == EXPORTER_BASELINE_CONFIGMAPS
 
 
 # ── the exporter's NetworkPolicy follows the release (#1425) ──────────────
@@ -175,7 +138,9 @@ def test_by_default_the_policy_restricts_the_port_not_the_source():
     rule = pols["threshold-exporter-ingress"]["spec"]["ingress"]
     assert rule == [{"ports": _INGRESS_PORT}], rule
     egress = pols["threshold-exporter-egress"]["spec"]["egress"]
-    assert [p["port"] for r in egress for p in r["ports"]] == [53, 53], egress
+    # DNS, then the API server for the shard-owner init container (on by
+    # default: every install mounts the assembler's shards).
+    assert [p["port"] for r in egress for p in r["ports"]] == [53, 53, 443, 6443], egress
 
 
 @_needs_helm
