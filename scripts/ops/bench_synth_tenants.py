@@ -9,9 +9,10 @@ one producer, onto the cluster as shards, and into the release.
 
 inject:
   1. Read the shards the live Deployment mounts (its `config` volume).
-  2. Copy --config-dir once to a scratch directory (a FIFO, socket or
-     device becomes a link to nowhere, for confd-split to judge by its
-     name); both shard sets are made from this copy. Split it. Its shards must be exactly the
+  2. Copy --config-dir once to a scratch directory; both shard sets are
+     made from this copy. A FIFO, socket or device, an absolute link, or a
+     link that resolves outside the tree is refused (rc 2): what the copy
+     would split could then differ from what was checked. Split it. Its shards must be exactly the
      live ones; otherwise the exporter is not serving that tree, and
      cleanup could not put back what is running. Refused, nothing written
      to the cluster.
@@ -212,32 +213,52 @@ def declared_synth_tenants(snapshot: Path, config_dir: Path) -> list[str]:
     return [f"{t} (in {', '.join(sorted(declared[t]))})" for t in sorted(declared)]
 
 
-#: Where a special file's stand-in link points: nowhere (relative, never
-#: created). confd-split judges the link as it judges the special file.
-_SPECIAL_STAND_IN = ".bench-synth: special file, not copied"
+def _copy_regular(src: str, dst: str) -> None:
+    """`copytree`'s copy function: a regular file is copied; anything else
+    (a FIFO, socket or device) is Refused. Copying one blocks or fails, and
+    a stand-in for it would be a guess at how confd-split judges the name."""
+    if not stat.S_ISREG(os.lstat(src).st_mode):
+        raise Refused(f"{src} is not a regular file, directory or link (a FIFO, "
+                      "socket or device); the benchmark copies the tree it splits "
+                      "and cannot copy it — move it out of the tree", EXIT_CALLER_ERROR)
+    shutil.copy2(src, dst)
 
 
-def _copy_entry(src: str, dst: str) -> None:
-    """`copytree`'s copy function. A FIFO, socket or device cannot be copied
-    (copying blocks or fails); it becomes a link that resolves nowhere, so
-    confd-split still sees an entry by that name and gives its own verdict:
-    one whose name the exporter's walk skips (`events.pipe`) changes
-    nothing, one it would read (`x.yaml`) is refused as not read whole."""
-    mode = os.lstat(src).st_mode
-    if stat.S_ISREG(mode):
-        shutil.copy2(src, dst)
-    else:
-        os.symlink(_SPECIAL_STAND_IN, dst)
+def _links_leaving(tree: Path) -> list[str]:
+    """The links in *tree* that are absolute or resolve outside it — their
+    targets are not in the copy, so they could change between the two
+    splits. Read from the copy itself: what is checked is what is split."""
+    root = os.path.realpath(tree)
+    leaving = []
+    for directory, dirs, files in os.walk(tree):
+        for name in dirs + files:
+            path = os.path.join(directory, name)
+            if not os.path.islink(path):
+                continue
+            rel = os.path.relpath(path, tree)
+            if os.path.isabs(os.readlink(path)):
+                leaving.append(f"{rel} (absolute)")
+            elif os.path.commonpath([root, os.path.realpath(path)]) != root:
+                leaving.append(f"{rel} (leaves the tree)")
+    return sorted(leaving)
 
 
 def snapshot_tree(config_dir: Path, tree: Path) -> None:
     """Copy *config_dir* to *tree* once: the original and the injected
     shards are both made from this copy, so an edit to *config_dir* during
-    the run cannot reach the cluster unchecked."""
+    the run cannot reach the cluster unchecked. A link whose target is not
+    in the copy would let one through: Refused (rc 2), as is a FIFO, socket
+    or device."""
     # Links are copied as links, not followed: a followed directory link
-    # would add files the exporter's walk does not read. A relative link out
-    # of the tree breaks in the copy, and confd-split refuses it (rc 2).
-    shutil.copytree(config_dir, tree, symlinks=True, copy_function=_copy_entry)
+    # would add files the exporter's walk does not read.
+    shutil.copytree(config_dir, tree, symlinks=True, copy_function=_copy_regular)
+    leaving = _links_leaving(tree)
+    if leaving:
+        raise Refused(f"{config_dir} has links whose target is not in the tree: "
+                      f"{', '.join(leaving)}; the benchmark splits a copy of the tree "
+                      "twice and such a target could change between the two — "
+                      "replace them with the files or with links inside the tree",
+                      EXIT_CALLER_ERROR)
     # The copy keeps the source's mode; a read-only conf.d (0555) would make
     # the scratch root unwritable for the carriers. Only the scratch root is
     # changed — the carriers are written into it, not into its directories.

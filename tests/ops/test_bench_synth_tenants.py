@@ -458,15 +458,33 @@ def test_benchmark_sh_rejects_tenants_that_are_not_a_plain_positive_number(
 
 
 @_posix
-def test_a_link_the_copy_breaks_is_refused_and_nothing_is_deployed(cluster, tmp_path):
-    """樹裡有指向樹外的相對 symlink：複本裡它斷了；confd-split 說樹沒讀完整（rc 2）。"""
-    (tmp_path / "outside.yaml").write_text("tenants:\n  tenant-o: {}\n", encoding="utf-8")
-    symlink_or_skip("../outside.yaml", cluster.config_dir / "linked.yaml")
-    cluster.deploy_tree()
+@pytest.mark.parametrize("absolute", [False, True], ids=["relative", "absolute"])
+def test_a_link_out_of_the_tree_is_refused_and_nothing_is_deployed(cluster, tmp_path,
+                                                                   absolute):
+    """目標不在複本裡的 symlink：兩次切片之間它可能被改，比對過的不等於部署的（rc 2）。"""
+    outside = tmp_path / "outside.yaml"
+    outside.write_text("tenants:\n  tenant-o: {}\n", encoding="utf-8")
+    symlink_or_skip(str(outside) if absolute else "../outside.yaml",
+                    cluster.config_dir / "linked.yaml")
+    if absolute:
+        cluster.deploy_tree()
     r = cluster.inject(2)
     assert r.returncode == 2, r.stderr
-    assert "not read whole" in r.stderr and "linked.yaml" in r.stderr
+    assert "linked.yaml (" + ("absolute" if absolute else "leaves the tree") in r.stderr
     assert cluster.writes() == []
+    assert not cluster.state_file.exists()
+
+
+@_posix
+def test_a_link_inside_the_tree_is_copied_as_a_link(cluster):
+    """樹內的相對 link（目標在 walk 不讀的 `.` 目錄）照常：複本裡它仍解得到。"""
+    (cluster.config_dir / ".src").mkdir()
+    (cluster.config_dir / ".src" / "real.yaml").write_text(
+        "tenants:\n  tenant-r: {}\n", encoding="utf-8")
+    symlink_or_skip(".src/real.yaml", cluster.config_dir / "alias.yaml")
+    cluster.deploy_tree()
+    r = cluster.inject(2)
+    assert r.returncode == 0, r.stderr
 
 
 @_posix
@@ -481,25 +499,17 @@ def test_an_upgrade_that_does_not_mount_the_injected_shards_is_loud(cluster):
 
 
 @_posix
-def test_a_fifo_the_walk_skips_does_not_stop_the_inject(cluster):
-    """名字不像設定檔的 FIFO：exporter 的 walk 略過（切片不變），注入照常。"""
+@pytest.mark.parametrize("name", ["events.pipe", "pipe.yaml"])
+def test_a_fifo_in_the_tree_is_refused(cluster, name):
+    """FIFO 複製不了；替身（略過或換成 link）都是在猜 confd-split 怎麼判它的名字。
+    一律拒絕（rc 2），不論名字像不像設定檔。"""
     if not hasattr(os, "mkfifo"):
         pytest.skip("no mkfifo")
-    os.mkfifo(cluster.config_dir / "events.pipe")
-    cluster.deploy_tree()
-    r = cluster.inject(2)
-    assert r.returncode == 0, r.stderr
-
-
-@_posix
-def test_a_fifo_with_a_config_name_is_still_refused(cluster):
-    """名字像設定檔的 FIFO：confd-split 對原樹就拒絕；複本不能把它略過而放行。"""
-    if not hasattr(os, "mkfifo"):
-        pytest.skip("no mkfifo")
-    os.mkfifo(cluster.config_dir / "pipe.yaml")
+    os.mkfifo(cluster.config_dir / name)
     r = cluster.inject(2)
     assert r.returncode == 2, r.stderr
-    assert "not read whole" in r.stderr and "pipe.yaml" in r.stderr
+    assert "not a regular file" in r.stderr and name in r.stderr
+    assert "Traceback" not in r.stderr
     assert cluster.writes() == []
 
 
@@ -538,10 +548,15 @@ def _prom_synth_seen(tmp_path, answer, n, since):
     bin_dir.mkdir()
     (tmp_path / "answer.json").write_text(json.dumps(answer), encoding="utf-8")
     curl = bin_dir / "curl"
-    curl.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{tmp_path}/args"\n'
-                    f'cat "{tmp_path}/answer.json"\n', encoding="utf-8", newline="\n")
+    body = (f'cat "{tmp_path}/answer.json"\n' if answer is not None
+            else "exit 7\n")  # curl's "failed to connect": no output
+    curl.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{tmp_path}/args"\n' + body,
+                    encoding="utf-8", newline="\n")
     curl.chmod(0o755)
-    script = text[start:end] + f'\nprom_synth_seen {n} {since}\n'
+    # benchmark.sh's own shell options: under pipefail a failed curl fails
+    # the pipeline, and under errexit an unhandled failure ends the script
+    opts = next(line for line in text.splitlines() if line.startswith("set -"))
+    script = opts + "\n" + text[start:end] + f'\nprom_synth_seen {n} {since}\n'
     env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     r = subprocess.run([_BASH, "-c", script], capture_output=True, text=True,
                        encoding="utf-8", env=env, timeout=60)
@@ -568,10 +583,19 @@ def test_latency_waits_for_this_runs_tenants_by_name(tmp_path):
 def test_latency_counts_only_samples_scraped_after_the_inject(tmp_path):
     """舊 target 的 series 在 stale marker 前仍可選到；只數時間戳晚於注入開始的樣本。"""
     _, args = _prom_synth_seen(tmp_path, _tenants(), 2, 1765526400)
-    assert "timestamp(user_threshold" in args and "> 1765526400" in args
+    # the whole query: the comparison filters the sample timestamps, not the
+    # count and not the threshold values
+    assert ('query=count by (tenant) (timestamp(user_threshold{tenant=~"synth-[0-9]{4}"})'
+            ' > 1765526400)') in args, args
 
 
 @_posix
 def test_latency_probe_reads_an_unreachable_prometheus_as_none_seen(tmp_path):
+    seen, _ = _prom_synth_seen(tmp_path, None, 2, 100)
+    assert seen == "0"
+
+
+@_posix
+def test_latency_probe_reads_a_malformed_answer_as_none_seen(tmp_path):
     seen, _ = _prom_synth_seen(tmp_path, "not json", 2, 100)
     assert seen == "0"
