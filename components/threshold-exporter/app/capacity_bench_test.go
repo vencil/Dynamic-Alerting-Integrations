@@ -2,8 +2,11 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"log"
 	"testing"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
 
@@ -40,12 +43,16 @@ func BenchmarkCapacity_Scrape(b *testing.B) {
 	if err := testutil.WriteHierarchicalTree(dir, n, testutil.HierTreeOptions{CustomAlerts: true}); err != nil {
 		b.Fatal(err)
 	}
-	silenceLogs(b)
 	mgr := NewConfigManager(dir)
+	// The tree's tenants carry a 22:00-06:00 window: the clock is pinned so
+	// every run resolves the same values. Logs go through the manager's and
+	// the collector's own seams, never the process-global logger.
+	mgr.SetClock(clockwork.NewFakeClockAt(fixedNow))
+	mgr.SetLogger(log.New(io.Discard, "", 0))
 	if err := mgr.fullDirLoad(); err != nil {
 		b.Fatal(err)
 	}
-	c := scrape.NewCollector(mgr)
+	c := scrape.NewCollectorWithHooks(mgr, scrape.Hooks{Quiet: true})
 	if got := customAlertSeries(b, c); got != n {
 		b.Fatalf("custom-alert user_threshold series = %d, want %d (one per tenant)", got, n)
 	}
