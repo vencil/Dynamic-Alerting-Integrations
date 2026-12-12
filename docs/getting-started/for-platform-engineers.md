@@ -367,6 +367,8 @@ python3 scripts/tools/dx/bump_docs.py --check
 
 ### 執行 Benchmark
 
+`--under-load` 會把合成租戶部署進叢集，先備妥：`CONFDIR` 指向叢集 Deployment 目前服務的那棵 conf.d（預設是 repo 自帶的開發樹；不一致時注入步驟拒絕、叢集不動）、PATH 上有 `helm` 與 `kubectl`、`da-guard` 已建好（`make benchmark` 會指向 `.build/da-guard`，沒有就先 `make da-guard-build`）。
+
 ```bash
 make benchmark ARGS="--under-load --routing-bench --alertmanager-bench --reload-bench --json"
 ```
