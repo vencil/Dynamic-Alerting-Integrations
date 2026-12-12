@@ -647,12 +647,15 @@ def generate_report(tenant_name: str, selected_dbs: list[str], output_dir: str, 
 
     lines.append("```bash")
     lines.append("# 部署/更新 threshold-exporter (Rule Packs 已內建，無需額外 -f)")
-    lines.append("# ⛔ 下面兩個路徑指的是本專案的原始碼樹，不是你的 repo。"
-                 "從 OCI registry 安裝的寫法見")
+    lines.append("# 上面兩個檔放進你的 conf.d 後：組裝成不可變的 ConfigMap 切片（ADR-042），")
+    lines.append("# 先套用切片，再以切片清單安裝。chart 的版本釘法與 CI 寫法見")
     lines.append(f"#    {DOCS_SITE_BASE}scenarios/gitops-ci-integration/")
-    lines.append("helm upgrade --install threshold-exporter ./helm/threshold-exporter \\")
+    lines.append("da-guard confd-split --config-dir <你的 conf.d> --out-dir shards")
+    lines.append("kubectl apply --server-side -n monitoring -f shards/configmaps.yaml")
+    lines.append("helm upgrade --install threshold-exporter "
+                 "oci://ghcr.io/vencil/charts/threshold-exporter \\")
     lines.append("  -n monitoring \\")
-    lines.append("  -f environments/local/threshold-exporter.yaml")
+    lines.append("  -f shards/values.yaml")
     lines.append("```")
 
     # Prometheus relabel_configs (if namespaces provided)

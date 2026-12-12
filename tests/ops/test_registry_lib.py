@@ -885,18 +885,20 @@ def test_missing_markers_is_reported_not_silent():
         lib.splice_surface("no markers here", spec)
 
 
-def test_surface_specs_cover_helm_dev_and_threshold_packs():
+def test_surface_specs_cover_dev_seed_and_threshold_packs():
     doc = lib.build_registry_doc()
     specs = lib.surface_specs(doc)
     ids = [s["id"] for s in specs]
     # #3924: no surface carries a threshold key's value or name — only the
-    # `dimensions:` blocks (#3475), one per runtime carrier, then the platform
-    # pack's digest (#3831), then one header per threshold pack.
-    assert ids[:3] == ["helm-dimensions", "dev-dimensions", "try-local-dimensions"]
-    assert ids[3] == "platform-builtin-digest"
+    # `dimensions:` blocks (#3475), one per conf.d carrier (the chart renders
+    # no conf.d since ADR-042), then the platform pack's digest (#3831), then
+    # one header per threshold pack.
+    assert ids[:2] == ["dev-dimensions", "try-local-dimensions"]
+    assert ids[2] == "platform-builtin-digest"
     assert "pack-mariadb" in ids and "pack-kubernetes" in ids
-    assert len(ids) == 3 + 1 + 13  # 13 threshold packs, non-threshold packs none
-    for gone in ("helm-defaults", "helm-unarmed", "helm-optional", "dev-example-defaults",
+    assert len(ids) == 2 + 1 + 13  # 13 threshold packs, non-threshold packs none
+    for gone in ("helm-dimensions", "helm-defaults", "helm-unarmed", "helm-optional",
+                 "dev-example-defaults",
                  "dev-optional", "try-local-optional"):
         assert gone not in ids, gone
     assert len({s["path"] for s in specs[:3]}) == 3
@@ -974,15 +976,17 @@ _DOC_COUNT_RE = re.compile(r"目前\s*(\d+)\s*個|\((\d+) today")
 
 
 def _doc_group_bullets(path: Path) -> list[str]:
-    """The two `- **…**` bullets after the paragraph that mentions
-    `thresholdConfig.defaults`. Fails loud rather than returning a short list:
+    """The two `- **…**` bullets after the paragraph that says the platform's
+    values are built into the readers. Fails loud rather than returning a short list:
     an empty parse would make every assertion below vacuous."""
     lines = path.read_text(encoding="utf-8").splitlines()
+    # #4477: anchored on the readers' built-in layer (the chart values it
+    # used to name are gone); one phrase per language.
     anchors = [i for i, ln in enumerate(lines)
-               if "`thresholdConfig.defaults`" in ln]
+               if "由讀取端內建（" in ln or "built into the readers (" in ln]
     assert len(anchors) == 1, (
-        f"{path.name}: expected exactly one paragraph mentioning "
-        f"`thresholdConfig.defaults` to anchor the group bullets, found "
+        f"{path.name}: expected exactly one paragraph saying the values are "
+        f"built into the readers to anchor the group bullets, found "
         f"{len(anchors)} at lines {[i + 1 for i in anchors]} — repoint the "
         "anchor, do not delete the check")
     bullets: list[str] = []

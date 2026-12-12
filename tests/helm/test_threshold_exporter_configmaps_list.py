@@ -1,13 +1,13 @@
 """test_threshold_exporter_configmaps_list.py — ADR-042: the chart mounts the assembler's list
 
 `thresholdConfig.configMaps` is the list `da-guard confd-split` writes as
-values.yaml. Set, every reader of the conf.d tree (the exporter's
-Deployment and the config-validation CronJob) mounts each listed ConfigMap
-through ONE projected volume, each source required; the chart renders no
-ConfigMap of its own and no `checksum/config` annotation (the names carry the
-content hash); the decode emptyDir's sizeLimit follows the list's length.
-Empty, the single-ConfigMap path is unchanged —
-test_threshold_exporter_namespace_render.py holds that side.
+values.yaml, and the only source of the conf.d tree: every reader of it (the
+exporter's Deployment and the config-validation CronJob) mounts each listed
+ConfigMap through ONE projected volume, each source required; the chart
+renders no ConfigMap of its own and no `checksum/config` annotation (the
+names carry the content hash); the decode emptyDir's sizeLimit follows the
+list's length. Empty, the render fails and names the steps; the values that
+used to render a ConfigMap of the chart's own are refused by the schema.
 
 Render checks need helm and carry their own fail-closed guard, like the other
 helm-gated files here.
@@ -102,13 +102,10 @@ def test_the_list_renders_no_configmap_of_the_charts_own():
 
 
 @_needs_helm
-def test_the_list_drops_the_checksum_annotation():
+def test_no_checksum_annotation():
     """The names carry the hash: a new list is a new pod template already."""
     annotations = _pod(_docs(*_list_args()), "Deployment")["metadata"]["annotations"]
-    assert "checksum/config" not in annotations, annotations
-    # Control: without the list, the annotation is how a change restarts pods.
-    annotations = _pod(_docs(), "Deployment")["metadata"]["annotations"]
-    assert "checksum/config" in annotations
+    assert not [k for k in annotations if k.startswith("checksum/")], annotations
 
 
 @_needs_helm
@@ -123,26 +120,11 @@ def test_the_decode_size_limit_follows_the_list_above_a_floor(n, limit):
 
 
 @_needs_helm
-def test_without_the_list_the_decode_size_limit_stays_fixed():
-    vols = _volumes(_docs(), "Deployment")
-    assert vols["config-decoded"]["emptyDir"]["sizeLimit"] == "16Mi"
-
-
-@_needs_helm
 def test_path_encoded_off_still_mounts_the_list_without_a_decode_dir():
     vols = _volumes(_docs(*_list_args(), "--set", "thresholdConfig.pathEncoded=false"),
                     "Deployment")
     assert "config-decoded" not in vols
     assert [s["configMap"]["name"] for s in vols["config"]["projected"]["sources"]] == _NAMES
-
-
-@_needs_helm
-def test_an_empty_list_is_the_single_configmap_path():
-    docs = _docs("--set", "thresholdConfig.configMaps=null")
-    assert [d["metadata"]["name"] for d in docs if d["kind"] == "ConfigMap"] == [
-        "threshold-config"]
-    assert _volumes(docs, "Deployment")["config"] == {
-        "name": "config", "configMap": {"name": "threshold-config"}}
 
 
 # ── end to end: the list da-guard confd-split writes ────────────────────────
@@ -194,6 +176,9 @@ class TestTheChartMountsTheAssemblersList:
 # --skip-schema-validation, where only the template guard stands.
 
 _REFUSED = [
+    pytest.param([], "thresholdConfig.configMaps is empty", id="default-values"),
+    pytest.param(["--set", "thresholdConfig.configMaps=null"],
+                 "thresholdConfig.configMaps is empty", id="null"),
     pytest.param(["--set", "thresholdConfig.configMaps=threshold-config-aa"],
                  "must be a LIST", id="not-a-list"),
     pytest.param(["--set", "thresholdConfig.configMaps={a,a}"],
@@ -202,9 +187,8 @@ _REFUSED = [
                  "non-empty ConfigMap name", id="empty-entry"),
     pytest.param(["--set", "thresholdConfig.configMaps[0]=1"],
                  "non-empty ConfigMap name", id="number-entry"),
-    pytest.param(["--set", "thresholdConfig.configMaps={a}",
-                  "--set", "thresholdConfig.existingConfigMap=b"],
-                 "both set", id="with-existingConfigMap"),
+    pytest.param(["--set", "shardOwner.enabled=false"],
+                 "thresholdConfig.configMaps is empty", id="empty-without-shard-owner"),
 ]
 
 
@@ -225,3 +209,46 @@ def test_the_normal_install_refuses(args, why):
     proc = _render(*_with_cronjob(*args))
     assert proc.returncode != 0, proc.stdout[:400]
     assert "at '/thresholdConfig/configMaps" in proc.stderr or why in proc.stderr, proc.stderr
+
+
+@_needs_helm
+def test_the_empty_list_refusal_names_the_steps():
+    """The first thing an upgrade from a values-held config meets: it says
+    what to run and where the move is described, not only what is wrong."""
+    proc = _render()
+    assert proc.returncode != 0
+    for needle in ("da-guard confd-split", "configmaps.yaml", "-f DIR/values.yaml"):
+        assert needle in proc.stderr, (needle, proc.stderr)
+    # The section it names is a heading of the guide it names.
+    import re
+    m = re.search(r"(docs/[\w./-]+\.md), section '([^']+)'", proc.stderr)
+    assert m, proc.stderr
+    guide = (_REPO_ROOT / m.group(1)).read_text(encoding="utf-8")
+    assert re.search(rf"^#+ {re.escape(m.group(2))}\s*$", guide, re.M), (
+        f"{m.group(1)} has no heading {m.group(2)!r}")
+
+
+# The values that rendered the chart's own ConfigMap before ADR-042 are gone
+# from values.yaml and the schema: an upgrade that still sets one is refused
+# by name instead of rendering an exporter whose tree silently lacks it.
+_REMOVED_KEYS = ["defaults", "optional_overrides", "dimensions", "max_metrics_per_tenant",
+                 "state_filters", "tenants", "existingConfigMap"]
+
+
+@_needs_helm
+@pytest.mark.parametrize("key", _REMOVED_KEYS)
+def test_a_removed_key_is_refused_by_name(key):
+    proc = _render(*_list_args(), "--set", f"thresholdConfig.{key}.x=1")
+    assert proc.returncode != 0, proc.stdout[:400]
+    assert "at '/thresholdConfig'" in proc.stderr and f"'{key}'" in proc.stderr, proc.stderr
+
+
+def test_the_removed_keys_are_gone_from_values_and_schema():
+    import json
+    values = yaml.safe_load((_CHART / "values.yaml").read_text(encoding="utf-8"))
+    schema = json.loads((_CHART / "values.schema.json").read_text(encoding="utf-8"))
+    tc_schema = schema["properties"]["thresholdConfig"]
+    assert tc_schema["additionalProperties"] is False
+    for key in _REMOVED_KEYS:
+        assert key not in values["thresholdConfig"], key
+        assert key not in tc_schema["properties"], key

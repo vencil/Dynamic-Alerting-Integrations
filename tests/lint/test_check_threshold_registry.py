@@ -144,45 +144,45 @@ def test_unparseable_registry_is_a_violation(tmp_path):
 
 # ── generated-surface freshness (PR-2 rewire) ─────────────────────────────
 
-def _helm_values_copy(tmp_path):
-    src = Path(lib.HELM_VALUES_PATH)
-    dst = tmp_path / "values.yaml"
+def _dev_defaults_copy(tmp_path):
+    src = Path(lib.DEV_DEFAULTS_PATH)
+    dst = tmp_path / "_defaults.yaml"
     dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
     return dst
 
 
 def test_hand_edit_inside_generated_block_bites(tmp_path):
-    """Red→green proof: mutate a value INSIDE the helm generated block →
-    stale-surface hard error; re-splice → green again."""
-    dst = _helm_values_copy(tmp_path)
+    """Red→green proof: mutate a value INSIDE the dev template's generated
+    block → stale-surface hard error; re-splice → green again."""
+    dst = _dev_defaults_copy(tmp_path)
     text = dst.read_text(encoding="utf-8")
-    assert "    container_cpu: [version]" in text
+    assert text.count("  container_cpu: [version]\n") == 1
     dst.write_text(
-        text.replace("    container_cpu: [version]",
-                     "    container_cpu: [version, image]"),
+        text.replace("  container_cpu: [version]\n",
+                     "  container_cpu: [version, image]\n"),
         encoding="utf-8")
-    result = gate.run_check(surface_paths={"helm-dimensions": str(dst)})
-    assert any("stale-surface" in e and "helm-dimensions" in e
+    result = gate.run_check(surface_paths={"dev-dimensions": str(dst)})
+    assert any("stale-surface" in e and "dev-dimensions" in e
                for e in result["errors"]), result
 
     # green again after a fresh splice (what --regen does)
     doc = lib.load_registry()
-    spec = next(s for s in lib.surface_specs(doc) if s["id"] == "helm-dimensions")
+    spec = next(s for s in lib.surface_specs(doc) if s["id"] == "dev-dimensions")
     dst.write_text(
         lib.splice_surface(dst.read_text(encoding="utf-8"), spec),
         encoding="utf-8")
-    result = gate.run_check(surface_paths={"helm-dimensions": str(dst)})
-    assert not any("helm-dimensions" in e for e in result["errors"]), result
+    result = gate.run_check(surface_paths={"dev-dimensions": str(dst)})
+    assert not any("dev-dimensions" in e for e in result["errors"]), result
 
 
 def test_deleted_markers_are_a_hard_error(tmp_path):
-    dst = _helm_values_copy(tmp_path)
+    dst = _dev_defaults_copy(tmp_path)
     lines = [
         ln for ln in dst.read_text(encoding="utf-8").split("\n")
-        if "GENERATED:threshold-registry:helm-dimensions" not in ln
+        if "GENERATED:threshold-registry:dev-dimensions" not in ln
     ]
     dst.write_text("\n".join(lines), encoding="utf-8")
-    result = gate.run_check(surface_paths={"helm-dimensions": str(dst)})
+    result = gate.run_check(surface_paths={"dev-dimensions": str(dst)})
     assert any("markers" in e for e in result["errors"]), result
 
 
@@ -305,24 +305,29 @@ def test_regen_surfaces_rejects_path_escaping_repo_root(tmp_path, monkeypatch):
 
     fake_root = tmp_path / "sandbox" / "repo"
     fake_root.mkdir(parents=True)
-    helm = fake_root / "values.yaml"
     dev = fake_root / "_defaults.yaml"
-    # Copies of the real host documents, so the two file-level surfaces splice
+    seed = fake_root / "seed_defaults.yaml"
+    # Copies of the real host documents, so the file-level surfaces splice
     # exactly as they do in production (markers, parent keys, indent) — the
     # earlier surfaces must be genuinely spliceable, or reaching the poisoned
     # pack spec would prove nothing about ordering.
-    helm.write_text(Path(lib.HELM_VALUES_PATH).read_text(encoding="utf-8"),
-                    encoding="utf-8")
     dev.write_text(Path(lib.DEV_DEFAULTS_PATH).read_text(encoding="utf-8"),
                    encoding="utf-8")
+    seed.write_text(Path(lib.TRY_LOCAL_DEFAULTS_PATH).read_text(encoding="utf-8"),
+                    encoding="utf-8")
+    # The platform pack's digest surface sits under the (patched) repo root.
+    platform = fake_root / "rule-packs" / "rule-pack-platform.yaml"
+    platform.parent.mkdir()
+    platform.write_text((REPO_ROOT / "rule-packs" / "rule-pack-platform.yaml").read_text(
+        encoding="utf-8"), encoding="utf-8")
 
     doc = lib.build_registry_doc()
-    # Redirect BOTH file-level surfaces and the repo-root containment anchor
+    # Redirect the file-level surfaces and the repo-root containment anchor
     # into tmp_path, so the loop reaches the poisoned pack spec having touched
     # nothing real.
     monkeypatch.setattr(lib, "_REPO_ROOT", str(fake_root))
-    monkeypatch.setattr(lib, "HELM_VALUES_PATH", str(helm))
     monkeypatch.setattr(lib, "DEV_DEFAULTS_PATH", str(dev))
+    monkeypatch.setattr(lib, "TRY_LOCAL_DEFAULTS_PATH", str(seed))
     assert len(surface_specs(doc)) > 4, "expected pack surfaces after the files"
 
     victim = next(iter(doc["packs"]))

@@ -143,7 +143,7 @@ python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner
 
 ### 5. 部署 threshold-exporter
 
-> **Config 分離原則**：Helm chart 與 Docker image **均不含測試租戶資料**。`values.yaml` 的 `thresholdConfig.tenants` 預設為空，需透過 values-override / GitOps 注入自身設定。開發測試用 `environments/local/threshold-exporter.yaml`（已含 db-a / db-b 範例）。
+> **Config 分離原則**：Helm chart 與 Docker image **均不含租戶資料**。租戶與平台設定只寫在你自己的 `conf.d/`（`_defaults.yaml` 加每個租戶一個 `<tenant>.yaml`），由 `da-guard confd-split` 切成不可變的 ConfigMap 切片再交給 chart（見下方〈chart 不再產生 ConfigMap〉）。本 repo 的開發範例樹在 `components/threshold-exporter/config/conf.d/`（`make component-deploy` 部署的就是它）。
 
 三種部署選項：
 
@@ -152,6 +152,31 @@ python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner
 - **選項 C**：Operator CRD 路徑 — `da-tools operator-generate` 產生 PrometheusRule／ServiceMonitor，取代 ConfigMap 掛載；告警路由由 `generate-routes` 產出、經 Alertmanager CR 的 `configSecret` 載入（已安裝 kube-prometheus-stack 環境適用）
 
 兩種路徑的詳細比較與決策指引見 [Deployment Decision Matrix](getting-started/decision-matrix.md)。完整 Helm values、Operator CRD migration、Use da-tools in K8s Cluster 模式：[threshold-exporter README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#6-部署) · [Operator integration guides](integration/operator-prometheus-integration.md)。
+
+#### chart 不再產生 ConfigMap
+
+2.9.0 之後的 chart 不再從 values 產生 `threshold-config` ConfigMap（[ADR-042](adr/042-immutable-configmap-shards.md)，BREAKING）。`thresholdConfig.defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`、`tenants` 與 `existingConfigMap` 都已移除，values schema 會點名拒絕（`additional properties 'tenants' ... not allowed`）；`thresholdConfig.configMaps` 改為必填，空的時候 render 失敗並列出下面三步。設定一律來自 conf.d：
+
+```bash
+da-tools guard confd-split --config-dir conf.d --out-dir shards
+kubectl apply --server-side -n monitoring -f shards/configmaps.yaml
+helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f values-override.yaml -f shards/values.yaml
+```
+
+切片的名字帶內容雜湊，所以改 conf.d 之後重跑這三步，Deployment 掛上新名字、滾動重啟；舊切片由 exporter 寫上的 ownerReferences 交給 Kubernetes 回收。v2.9.0 的 da-tools 映像沒有 `confd-split` <!-- image-caveat: v2.9.0 -->，要用下一版的映像，或從本 repo 建 `da-guard`。
+
+從舊 chart 搬過來：
+
+- **設定寫在 `thresholdConfig.tenants` / `defaults` 的**：舊 chart 在叢集上產生的 `threshold-config` 就是一棵完整的 conf.d（`_defaults.yaml` 加每個租戶一個 `<tenant>.yaml`），把它倒出來當起點：
+
+    ```bash
+    mkdir conf.d
+    kubectl get configmap threshold-config -n monitoring -o json > threshold-config.json
+    python3 -c 'import json, pathlib; [pathlib.Path("conf.d", k).write_text(v) for k, v in json.load(open("threshold-config.json"))["data"].items()]'
+    ```
+
+    舊 chart 自帶的 `state_filters` 與 `dimensions` 預設值你從沒寫過，但它們也在倒出來的 `_defaults.yaml` 裡，會一起帶過來；倒完把 conf.d 放進 git，之後只改它。
+- **已用 `existingConfigMap`（例如 `da-tools init --deploy kustomize` 的舊產物）**：conf.d 本來就在你的 git 裡，直接對它跑上面三步，並從 values 拿掉 `existingConfigMap`。`da-tools init` 新產生的管線已經這樣部署（[`cli-reference.md#init`](cli-reference.md#init)）。
 
 部署驗證：
 

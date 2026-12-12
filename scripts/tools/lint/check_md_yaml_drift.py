@@ -410,14 +410,13 @@ class MdYamlDriftChecker:
         when parse-tree's reading has the shape of one (`inventory.is_confd_example`).
         Each unit is also judged as the route generator judges a file's
         credentials (`_grar_parse.credential_facts`, #1560): a credential
-        written out, or a place it cannot judge, is a violation. So is every
-        conf.d file the chart renders from a `{.helm-values}` unit
-        (`inventory.helm_values_confd`), and a unit with no consumer is judged
-        for credentials (the generator's scan reads a routing block at any
+        written out, or a place it cannot judge, is a violation. A unit with
+        no consumer is judged for credentials (the generator's scan reads a routing block at any
         depth, #3748).
 
         ⚠️ Scope (#3748): what is judged is conf.d written as YAML — a
-        ```yaml unit, and the `thresholdConfig` of a `{.helm-values}` unit.
+        ```yaml unit (the chart takes no conf.d from Helm values since
+        ADR-042; the inventory refuses a `{.helm-values}` unit that writes one).
         A conf.d file a doc writes any other way (printf, curl, a heredoc, a
         string inside another file) is not read here: a reader who copies one
         is refused by the generator's own `credential_plaintext`, and a real
@@ -474,11 +473,8 @@ class MdYamlDriftChecker:
         expected: Dict[Tuple[str, int], List[str]] = {}
         first_line: Dict[Tuple[str, int], str] = {}
         # (unit, the conf.d content judged, what the report calls it): every
-        # conf.d example, and every conf.d file the chart renders from a
-        # `{.helm-values}` example (#3748).
+        # conf.d example.
         readings = [(u, u.documents[0], None) for u in inv.judged("confd")]
-        readings += [(u, data, f"helm-values thresholdConfig → {fname}")
-                     for u, fname, data in inv.helm_confd()]
         for unit, data, rendered in readings:
             schema, doc, kind = self._route(data)
             by_kind[kind] = by_kind.get(kind, 0) + 1

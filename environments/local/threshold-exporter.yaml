@@ -27,42 +27,10 @@ exporter:
   listenAddr: ":8080"
   reloadInterval: "15s"    # Faster reload for local dev
 
-# Threshold config for local testing
-# ⚠️ 這裡的 defaults 會 deep-merge 覆蓋 helm/threshold-exporter/values.yaml 的同名 key，
-#    所以必須與 chart 預設同步 — 否則 `-f environments/local/...` 會把已校準的預設靜默蓋回舊值。
-thresholdConfig:
-  # 規則包的閾值都內建在 exporter 裡（#3832、#4163），這裡一個都不寫（#3924）：
-  # 平台值跟著 exporter 映像，沒有平台值的鍵由租戶給。
-  defaults: {}
-  state_filters:
-    container_crashloop:
-      reasons: ["CrashLoopBackOff"]
-      severity: "critical"
-    container_imagepull:
-      reasons: ["ImagePullBackOff", "InvalidImageName"]
-      severity: "warning"
-    # Scenario D: Maintenance mode — unless 攔截所有常規警報
-    maintenance:
-      reasons: []
-      severity: "info"
-      default_state: "disable"
-    # #1200 D-A A3: <Pack>ThresholdNotConfigured — an info alert naming each
-    # threshold key that serves the tenant no threshold. Off by default; set
-    # default_state to "enable" to notify every tenant, or a tenant writes
-    # _state_unset_thresholds: "enable" (or "disable") to choose for itself.
-    unset_thresholds:
-      reasons: []
-      severity: "info"
-      default_state: "disable"
-  tenants:
-    db-a:
-      mysql_connection_usage_percent: "70"
-      container_cpu: "70"
-    db-b:
-      mysql_connection_usage_percent: "85"
-      mysql_threads_running: "45"      # 平台不給預設（#3778），租戶或部署方 defaults 皆可設定；依這台主機的核數給值
-      container_memory: "90"
-      _state_container_crashloop: "disable"
+# 閾值、state_filters 與測試租戶不在這裡：chart 不再從 values 產生 ConfigMap
+# （ADR-042）。`make component-deploy COMP=threshold-exporter ENV=local` 把
+# components/threshold-exporter/config/conf.d 組裝成切片、apply，再以切片的
+# values.yaml 一起 helm upgrade。
 
 resources:
   requests:

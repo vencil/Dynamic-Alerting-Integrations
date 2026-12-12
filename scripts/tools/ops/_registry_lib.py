@@ -14,14 +14,14 @@ hand-written):
   1. rule-pack header threshold sections, two sections keyed by ``arming``
      (keys with a platform value, keys the tenant must value; #3924 — see
      ``render_pack_header_lines``);
-  2. the ``dimensions:`` block of the chart values, the dev conf.d root and
-     the try-local seed (#3475);
+  2. the ``dimensions:`` block of the dev conf.d root and the try-local seed
+     (#3475; the chart carries no conf.d values since #4477);
   3. the built-in layer digest in ``rule-pack-platform.yaml``.
 
 Since #3924 no shipped artifact and no generator WRITES a registry key: every
-one is built into the readers (``builtin_defaults_gen.go``), so the chart's
-``thresholdConfig.defaults`` and ``optional_overrides`` ship empty and the
-reachability gate's producer policy keeps them that way.
+one is built into the readers (``builtin_defaults_gen.go``), and the
+reachability gate's producer policy keeps the generators' ``defaults:`` and
+``optional_overrides`` free of them.
 
 Since D-A PR-3 the registry FILE is authored by hand and is the only place a
 threshold is written. ``scaffold_tenant.RULE_PACKS``'s threshold half is a
@@ -1743,14 +1743,11 @@ def diff_docs(committed: dict, fresh: dict) -> list[str]:
 # Generated surfaces (PR-2 rewire) — renderers, delimiter splice, freshness
 # ---------------------------------------------------------------------------
 # Previously hand-copied surfaces are generated from the registry inside
-# delimited blocks (a file may host more than one — helm values and the dev
-# template each carry both a `defaults` mapping and an `optional_overrides`
-# list). The delimiters are load-bearing: --check compares the
+# delimited blocks (a file may host more than one). The delimiters are load-bearing: --check compares the
 # whole block (markers included) against a fresh render, --regen splices a
 # fresh render between them. Hand-written prose OUTSIDE the block is never
 # touched (and is separately covered by the header-prose membership lint).
 
-HELM_VALUES_PATH = _in_repo("helm", "threshold-exporter", "values.yaml")
 DEV_DEFAULTS_PATH = _in_repo(
     "components", "threshold-exporter", "config", "conf.d", "_defaults.yaml",
 )
@@ -1993,10 +1990,10 @@ def shipped_dimensions_for_packs(
     """The ``dimensions:`` declaration for a SELECTION of packs (#3475).
 
     The onboarding generators write the customer-side root ``_defaults.yaml``, and on the
-    GitOps topology (tenant-api reading the customer repo; an
-    ``existingConfigMap`` / kustomize deployment) that file is the only
-    ``dimensions:`` the exporter and the write gate see. Without it a
-    ``container_cpu{version="v2"}`` the chart serves is unread there.
+    deployment (the chart mounts only the shards split from conf.d, ADR-042)
+    that file is the only ``dimensions:`` the exporter and the write gate
+    see. Without it a ``container_cpu{version="v2"}`` a tenant writes is
+    unread there.
 
     Derived from each key's ``dimensions`` in ``scaffold_tenant.RULE_PACKS``,
     the field the registry's (and so the chart's) declaration is generated
@@ -2201,8 +2198,9 @@ def render_block(surface_id: str, body_lines: list[str], indent: str = "") -> st
 def surface_specs(doc: dict) -> list[dict]:
     """Every generated surface: id, absolute path, indent, rendered block.
 
-    Order: the three ``dimensions`` blocks (helm values, dev template,
-    try-local seed), the platform pack's built-in digest, then one per
+    Order: the two ``dimensions`` blocks (dev template, try-local seed;
+    the chart carries none since ADR-042: it renders no conf.d), the
+    platform pack's built-in digest, then one per
     threshold pack (packs without threshold keys —
     liveness/operational/custom-alerts — carry no generated block).
 
@@ -2225,13 +2223,7 @@ def surface_specs(doc: dict) -> list[dict]:
     # packs' values and the `optional_overrides` list).
     specs = [
         # #3475: the labels a dimensional key may carry, per base, on the
-        # three runtime surfaces.
-        {
-            "id": "helm-dimensions",
-            "path": HELM_VALUES_PATH,
-            "indent": " " * 4,
-            "body": render_dimensions_lines(doc, 4),
-        },
+        # two conf.d surfaces.
         {
             "id": "dev-dimensions",
             "path": DEV_DEFAULTS_PATH,
@@ -2478,14 +2470,14 @@ def plan_surfaces(doc: dict) -> "list[tuple[str, str, bool]]":
     the try-local seed) are judged by ``da-guard write --dry-run`` (ADR-036
     §2: only Go writes conf.d): one batch per conf.d root, each spliced file
     a ``replace`` of its whole text (`_confd_batches`), the very batches
-    `write_planned` sends; any other YAML file is checked to still be read by
-    its consumer (#3206, ADR-036 §12): a rule pack by Prometheus' rule loader
-    (`da-read prometheus-rules`, all of them in one run), a Helm values file
-    the way Helm reads it (da-crdecode). Raises ConfdWriteRefused, ValueError
-    (a spliced file its consumer refuses), `_lib_parse_tree.ParseTreeError`
-    when a conf.d file changes and there is no usable da-guard (a run that
-    changes no conf.d file needs none), and `_lib_consumer_read.ConsumerReadError`
-    when da-read / da-crdecode cannot be had."""
+    `write_planned` sends; every rule pack is checked to still be read by
+    Prometheus' rule loader (#3206, ADR-036 §12: `da-read prometheus-rules`,
+    all of them in one run). Any other surface is refused (ValueError): no
+    reader judges it. Raises ConfdWriteRefused, ValueError (a spliced file
+    its consumer refuses), `_lib_parse_tree.ParseTreeError` when a conf.d
+    file changes and there is no usable da-guard (a run that changes no
+    conf.d file needs none), and `_lib_consumer_read.ConsumerReadError` when
+    da-read cannot be had."""
     repo_root = os.path.realpath(
         _repo_path_or_raise(_REPO_ROOT, "the generated surfaces"))
     # path -> [original text, spliced text, [its conf.d specs]]
@@ -2516,7 +2508,7 @@ def plan_surfaces(doc: dict) -> "list[tuple[str, str, bool]]":
     # A spliced block that breaks the host document must fail loud BEFORE the
     # write: the freshness gate string-compares and would not catch it (burned
     # once — a two-element heading emitted a bare comment continuation line
-    # into 13 packs). These files (helm values, rule packs) are not conf.d;
+    # into 13 packs). These files (rule packs) are not conf.d;
     # each is read back the way its consumer reads it.
     packs = [(path, new) for path, new, confd in changed
              if not confd and path in rule_files]
@@ -2524,13 +2516,10 @@ def plan_surfaces(doc: dict) -> "list[tuple[str, str, bool]]":
         if rf.problem is not None:
             raise ValueError(f"spliced rule pack {rf.path}: Prometheus' rule loader "
                              f"refuses it: {rf.problem}")
-    for path, new, confd in changed:
-        if not confd and path not in rule_files and path.endswith((".yaml", ".yml")):
-            try:
-                _lib_consumer_read.any_yaml_text_documents(new)  # Helm values, no manifest (#3426)
-            except _lib_consumer_read.InputRefused as exc:
-                raise ValueError(f"spliced {path}: Helm's reading refuses it: "
-                                 f"{_lib_consumer_read.error_text(exc)}") from None
+    for path, _new, confd in changed:
+        if not confd and path not in rule_files:
+            raise ValueError(f"spliced {path}: neither a conf.d file nor a rule pack, "
+                             "so no reader judges it (a new kind of surface needs one)")
     confd_files = [(p, new) for p, new, confd in changed if confd]
     if confd_files:
         _judge_confd(confd_files)

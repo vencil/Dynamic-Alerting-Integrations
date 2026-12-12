@@ -29,6 +29,7 @@ from pathlib import Path
 import pytest
 import yaml
 from _helm_gate import helm_required
+from _render_baseline import EXPORTER_BASELINE_CONFIGMAPS, baseline_args
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _EXPORTER = _REPO_ROOT / "helm" / "threshold-exporter"
@@ -54,7 +55,7 @@ def test_helm_present_when_required() -> None:
 
 def _run(chart: Path, ns: str, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["helm", "template", "t", str(chart), "-n", ns, *args],
+        ["helm", "template", "t", str(chart), *baseline_args(chart), "-n", ns, *args],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         timeout=120,
     )
@@ -140,7 +141,7 @@ def test_default_names_agree_across_the_two_charts() -> None:
 @_needs_helm
 def test_binding_subject_is_the_generator_service_account() -> None:
     sa, _ = _generator(_vector_docs())
-    rb = _one(_exporter_docs(), "RoleBinding")
+    rb = _one(_exporter_docs(), "RoleBinding", "threshold-exporter-log-projection-reader")
     assert rb["subjects"] == [{"kind": "ServiceAccount", "name": sa, "namespace": _VECTOR_NS}]
     assert rb["roleRef"]["name"] == _one(_exporter_docs(), "Role", _READER_ROLE)["metadata"]["name"]
 
@@ -156,7 +157,7 @@ def test_index_is_what_the_generator_reads() -> None:
 
 @_needs_helm
 @pytest.mark.parametrize("extra", [
-    pytest.param([], id="single-configmap"),
+    pytest.param([], id="baseline-list"),
     pytest.param(["--set", "thresholdConfig.configMaps={" + ",".join(_NAMES) + "}"], id="shards"),
 ])
 def test_index_and_role_name_exactly_what_is_mounted(extra: list[str]) -> None:
@@ -184,8 +185,8 @@ def test_disabled_renders_nothing() -> None:
                  id="no-namespace"),
     pytest.param(["--set", "logProjectionReader.enabled=true",
                   "--set", f"logProjectionReader.namespace={_VECTOR_NS}",
-                  "--set", "logProjectionReader.indexName=threshold-config"],
-                 "threshold-config", id="index-shadows-a-mounted-name"),
+                  "--set", f"logProjectionReader.indexName={EXPORTER_BASELINE_CONFIGMAPS[0]}"],
+                 EXPORTER_BASELINE_CONFIGMAPS[0], id="index-shadows-a-mounted-name"),
 ])
 def test_refuses_a_reader_it_cannot_render_correctly(args: list[str], needle: str) -> None:
     proc = _run(_EXPORTER, "monitoring", *args)

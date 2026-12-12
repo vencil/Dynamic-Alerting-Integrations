@@ -47,6 +47,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "tests"))
 
 from _helm_gate import HAS_HELM, helm_required  # noqa: E402
+sys.path.insert(0, str(_REPO_ROOT / "tests" / "helm"))
+from _render_baseline import baseline_args  # noqa: E402
 
 _NETPOL = _REPO_ROOT / "k8s" / "03-monitoring" / "network-policies.yaml"
 _POLICY = "allow-prometheus-egress"
@@ -105,7 +107,8 @@ def _render(chart: str, extra: list[str]) -> list[dict]:
     first path segment is the chart NAME, so it is swapped for the chart dir).
     """
     out = subprocess.run(
-        ["helm", "template", "t", str(_REPO_ROOT / chart), "-n", "some-ns", *extra],
+        ["helm", "template", "t", str(_REPO_ROOT / chart), *baseline_args(_REPO_ROOT / chart),
+         "-n", "some-ns", *extra],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         check=True, timeout=60)
     docs = []

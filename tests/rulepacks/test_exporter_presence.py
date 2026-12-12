@@ -509,8 +509,6 @@ def _shipped_state_filter_copies() -> dict[str, dict]:
         return yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))
 
     copies = {
-        "helm values": load("helm/threshold-exporter/values.yaml")["thresholdConfig"]["state_filters"],
-        "environments/local": load("environments/local/threshold-exporter.yaml")["thresholdConfig"]["state_filters"],
         "dev conf.d": load("components/threshold-exporter/config/conf.d/_defaults.yaml")["state_filters"],
         "scaffold": scaffold_tenant.RULE_PACKS["kubernetes"]["state_filters"],
     }

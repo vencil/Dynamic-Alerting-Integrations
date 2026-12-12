@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 import yaml
 from _helm_gate import helm_required
+from _render_baseline import baseline_args
 
 _REPO_ROOT = Path(__file__).parent.parent.parent
 _CHART = _REPO_ROOT / "helm" / "threshold-exporter"
@@ -118,7 +119,7 @@ def test_helm_present_when_required() -> None:
 
 def _render(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["helm", "template", "t", str(_CHART), *args],
+        ["helm", "template", "t", str(_CHART), *baseline_args(_CHART), *args],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         timeout=120)
 
@@ -148,10 +149,7 @@ def test_a_key_the_chart_lacks_fails_where_it_is(setting: str, at: str) -> None:
     ("--set", "startupProbe=null"),
     ("--set", "livenessProbe.httpGet=null", "--set", "livenessProbe.exec.command={true}"),
     ("--set", "rules.mode=operator", "--set", "rules.operator.serviceMonitor.labels.release=null"),
-    ("--set", "thresholdConfig.tenants.t1.mysql_connections=5"),
-    ("--set", "thresholdConfig.defaults.custom_pack_key=7"),
-    ("--set", "thresholdConfig.max_metrics_per_tenant=null"),
-    ("--set", "thresholdConfig.existingConfigMap=foo"),
+    ("--set", "thresholdConfig.pathEncoded=false"),
     ("--set", "service.annotations.example\\.com/x=y"),
     ("--set", "global.anything=1"),
     ("--set", "enabled=true"),

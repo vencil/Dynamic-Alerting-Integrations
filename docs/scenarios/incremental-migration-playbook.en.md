@@ -151,26 +151,30 @@ Based on Phase 0.2 audit results, adjust threshold parameters to match existing 
 
 ### Step 1.3: Deploy threshold-exporter
 
-The chart is published as an OCI artifact ([ADR-002](../adr/002-oci-registry-over-chartmuseum.en.md)). Tenant config goes under `thresholdConfig.tenants` in the values; the chart renders it into the `threshold-config` ConfigMap, and one exporter serves every tenant.
+The chart is published as an OCI artifact ([ADR-002](../adr/002-oci-registry-over-chartmuseum.en.md)). Tenant config stays in `conf.d/` and the chart renders no ConfigMap: split conf.d into immutable ConfigMap shards with `da-tools guard confd-split` ([ADR-042](../adr/042-immutable-configmap-shards.en.md)), server-side apply them, then run `helm upgrade` with the shard list; one exporter serves every tenant. Full steps: [GitOps deployment §3](../integration/gitops-deployment.en.md#3-configmap-assembly).
 
-⚠️ Every rule-pack threshold is built into the exporter, so the chart's `thresholdConfig.defaults` is empty by default and needs no redis key added ([#3924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3924)). No redis key has a platform value: a key is served once the tenant gives it a value, and a key it does not set is not served and its alert does not fire. Which keys have no platform value: the `platform_defaults` row of `da-tools validate-config --config-dir conf.d`.
+⚠️ Every rule-pack threshold is built into the exporter, so the root `_defaults.yaml` needs no redis key added ([#3924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3924)). No redis key has a platform value: a key is served once the tenant gives it a value, and a key it does not set is not served and its alert does not fire. Which keys have no platform value: the `platform_defaults` row of `da-tools validate-config --config-dir conf.d`.
 
-```yaml {.helm-values}
-# values-redis.yaml
-thresholdConfig:
-  tenants:
-    redis-prod:             # the level under tenants.redis-prod in conf.d/redis-prod.yaml
-      redis_memory_used_bytes: "8589934592"
-      redis_connected_clients: "200"
-      redis_evicted_keys_rate: "100"
-      redis_replication_lag: "30"
+```yaml {.confd}
+# conf.d/redis-prod.yaml
+tenants:
+  redis-prod:               # keep the rest Step 1.1 generated; only the thresholds are shown
+    redis_memory_used_bytes: "8589934592"
+    redis_connected_clients: "200"
+    redis_evicted_keys_rate: "100"
+    redis_replication_lag: "30"
 ```
 
 ```bash
+# --out-dir must not be inside conf.d
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
-  -n monitoring -f values-redis.yaml
+  -n monitoring -f .build/threshold-config/values.yaml
 ```
+
+⚠️ The published chart 2.9.0 does not know `thresholdConfig.configMaps` yet and ignores the list (see the ⛔ in [GitOps CI integration §3.2](gitops-ci-integration.en.md#32-helm)), and the v2.9.0 da-tools image has no `confd-split`: these steps ship with the next exporter/chart release. Re-run the three steps on every conf.d change; the new shards make the exporter pick up the new config through a rolling restart.
 
 ### Step 1.4: Put a `tenant` Label on the Database Metrics
 
@@ -526,7 +530,7 @@ da-tools validate-config \
 
 ### Step 4.3: Batch Diagnosis
 
-Run health checks on all tenants (the tenant list is discovered from the `threshold-config` ConfigMap the chart creates):
+Run health checks on all tenants (the tenant list is discovered from the ConfigMaps the threshold-exporter Deployment mounts, i.e. the shards applied above):
 
 ```bash
 da-tools batch-diagnose \

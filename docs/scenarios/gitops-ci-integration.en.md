@@ -383,7 +383,7 @@ helm upgrade --install threshold-exporter \
   -n monitoring --wait --timeout 5m
 ```
 
-⛔ **The shard names follow their content, so every conf.d change upgrades the chart** to mount the new shards. That is why the kustomize mode now writes `environments/prod/values.yaml` too, and its apply runs `helm upgrade`; the chart renders no ConfigMap of its own, and `existingConfigMap` is no longer used. A GitOps controller does the same in two parts:
+⛔ **The shard names follow their content, so every conf.d change upgrades the chart** to mount the new shards. That is why the kustomize mode now writes `environments/prod/values.yaml` too, and its apply runs `helm upgrade`; the chart renders no ConfigMap of its own, and `thresholdConfig.tenants`, `defaults`, `existingConfigMap` and the other old keys are gone and refused by the schema (migrating old values: the [migration guide's "The chart no longer renders the ConfigMap"](../migration-guide.en.md)). A GitOps controller does the same in two parts:
 
 - **Argo CD**: one Application for `kustomize/overlays/prod` (the shards), and one for the chart whose `valueFiles` are `environments/prod/values.yaml` and `kustomize/base/rendered/values.yaml` (a multi-source Application, `ref: values`).
 - **Flux**: a Kustomization for `kustomize/overlays/prod`, and a HelmRelease whose values carry the same two files.

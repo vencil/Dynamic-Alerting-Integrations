@@ -22,6 +22,7 @@ da-read from this checkout for the session).
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -353,6 +354,7 @@ def test_each_declared_consumer_reads_its_unit(tmp_path):
         "      - record: r\n        expr: up\n```\n"
         "```yaml {.alertmanager}\nroute:\n  receiver: r\nreceivers:\n  - name: r\n```\n"
         "```yaml {.prometheus}\nglobal:\n  scrape_interval: 15s\n```\n"))
+    _with_schema(root)
     units = inv.build(root).units
     assert [u.errors for u in units] == [[]] * 6, [u.errors for u in units]
     assert [u.consumer for u in units] == [
@@ -361,6 +363,25 @@ def test_each_declared_consumer_reads_its_unit(tmp_path):
     assert len(units[1].documents) == 2
     assert units[2].documents == [{"instance": 8}]       # Helm's reading: 010 is octal 8
     assert units[0].documents == [{"tenants": {"t1": {"a": "1"}}}]
+
+
+def _with_schema(root: Path) -> None:
+    """A `{.helm-values}` unit is judged against the chart's values schema."""
+    dest = root / inv.CHART_VALUES_SCHEMA
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text((REPO / inv.CHART_VALUES_SCHEMA).read_text(encoding="utf-8"),
+                    encoding="utf-8")
+
+
+def test_a_helm_values_unit_without_the_charts_schema_is_an_error_not_a_pass(tmp_path):
+    """#4477: the `{.helm-values}` judgement reads the chart's schema; when it
+    cannot be read the unit is a named error (fail closed), not a crash and
+    not an unjudged pass."""
+    root = _docs(tmp_path, "```yaml {.helm-values}\nthresholdConfig:\n  tenants: {}\n```\n")
+    units = inv.build(root).units
+    assert len(units[0].errors) == 1, units[0].errors
+    assert inv.CHART_VALUES_SCHEMA in units[0].errors[0], units[0].errors
+    assert "could not be read" in units[0].errors[0], units[0].errors
 
 
 def test_a_declared_consumer_that_refuses_is_an_error(tmp_path):
@@ -550,47 +571,24 @@ def test_the_json_document_is_the_one_encoders_text(tmp_path):
     assert proc.stdout == encode_json(json.loads(proc.stdout)) + "\n", proc.stdout[:500]
 
 
-# ── #3748: the conf.d the threshold-exporter chart renders from Helm values ──
+# ── ADR-042: a `{.helm-values}` example writes no conf.d ───────────────────
 
-_CHART_CONFIGMAP = REPO / "helm" / "threshold-exporter" / "templates" / "configmap.yaml"
-
-
-def test_the_helm_mapping_is_the_charts_template():
-    """`helm_values_confd` mirrors configmap.yaml: every `thresholdConfig` key
-    the template reads is one the mapping knows, each platform key is a
-    top-level key of `_defaults.yaml` under the condition the mapping
-    applies, and each tenant is `<t>.yaml` holding `tenants: {<t>: …}`. A
-    key added to the template fails here until the mapping says where it goes."""
-    import re
-    tpl = _CHART_CONFIGMAP.read_text(encoding="utf-8")
-    read = set(re.findall(r"\.Values\.thresholdConfig\.(\w+)", tpl))
-    assert read == set(inv.HELM_PLATFORM_KEYS) | {"tenants", "existingConfigMap"}, read
-    assert "{{- if not .Values.thresholdConfig.existingConfigMap }}" in tpl
-    assert f"  {inv.HELM_DEFAULTS_FILE}: |\n" in tpl
-    for key in inv.HELM_PLATFORM_KEYS:
-        assert re.search(rf"^    {key}:", tpl, re.M), key
-    for key in ("optional_overrides", "dimensions", "state_filters"):
-        # written inside its own truthy `if` (comments may sit between)
-        assert re.search(r"\{\{- if \.Values\.thresholdConfig\." + key + r" \}\}"
-                         r"(?:(?!\{\{- end)[\s\S])*?\n    " + key + ":", tpl), key
-    assert "{{- if ne (int64 $cap) 0 }}\n    max_metrics_per_tenant:" in tpl
-    assert "    defaults:\n      {{- .Values.thresholdConfig.defaults | toYaml" in tpl
-    assert re.search(r"\{\{- range \$tenant, \$overrides := \.Values\.thresholdConfig\.tenants \}\}\n"
-                     r"  \{\{ \$tenant \}\}\.yaml: \|\n    tenants:\n      \{\{ \$tenant \}\}:\n"
-                     r"        \{\{- \$overrides \| toYaml", tpl), "tenant files"
+def test_the_chart_keys_are_the_values_schemas():
+    """The keys a `{.helm-values}` example may put under `thresholdConfig`
+    are read from the chart's values schema, not listed here."""
+    schema = json.loads((REPO / inv.CHART_VALUES_SCHEMA).read_text(encoding="utf-8"))
+    want = set(schema["properties"]["thresholdConfig"]["properties"])
+    assert inv.chart_threshold_config_keys(REPO) == want
+    assert "configMaps" in want and "tenants" not in want and "defaults" not in want
 
 
-def test_helm_values_confd_renders_what_the_values_write():
-    values = {"thresholdConfig": {
-        "defaults": {"m": 1}, "state_filters": {}, "dimensions": None,
-        "optional_overrides": ["k"], "max_metrics_per_tenant": 0,
-        "tenants": {"t1": {"_routing": {"receiver": {"type": "webhook"}}}}}}
-    assert inv.helm_values_confd(values) == [
-        ("_defaults.yaml", {"defaults": {"m": 1}, "optional_overrides": ["k"]}),
-        ("t1.yaml", {"tenants": {"t1": {"_routing": {"receiver": {"type": "webhook"}}}}}),
-    ]
-    assert inv.helm_values_confd({"thresholdConfig": {"existingConfigMap": "x",
-                                                      "tenants": {"t1": {}}}}) == []
-    assert inv.helm_values_confd({"image": {}}) == []
-    assert inv.helm_values_confd({"thresholdConfig": {"max_metrics_per_tenant": 5}}) == [
-        ("_defaults.yaml", {"max_metrics_per_tenant": 5})]
+def test_helm_values_errors_name_the_keys_the_chart_refuses():
+    keys = frozenset({"configMaps", "pathEncoded"})
+    assert inv.helm_values_errors({"thresholdConfig": {"configMaps": ["a"]}}, keys) == []
+    assert inv.helm_values_errors({"image": {}}, keys) == []
+    (err,) = inv.helm_values_errors(
+        {"thresholdConfig": {"tenants": {"t1": {"x": "s3cr3t"}}, "defaults": {}}}, keys)
+    assert err.startswith("thresholdConfig.defaults, thresholdConfig.tenants: ")
+    assert inv.CHART_VALUES_SCHEMA in err and "s3cr3t" not in err
+    (err,) = inv.helm_values_errors({"thresholdConfig": ["x"]}, keys)
+    assert "a list" in err

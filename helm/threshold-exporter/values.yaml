@@ -75,105 +75,23 @@ exporter:
 extraEnv: []
 extraEnvFrom: []
 
-# Threshold config (embedded in ConfigMap)
-# This is the actual alerting threshold configuration.
-# See config/conf.d/ directory for the reference multi-file format.
-# For multi-DB examples (Redis, MongoDB, Elasticsearch), see:
-#   config/conf.d/examples/ and migration-guide.md §7 (維度標籤)
-#
-# 規則包的閾值都內建在 exporter 裡（threshold-registry；#3832、#4163），chart 一個都
-# 不寫（#3924）：平台出貨即啟用的鍵用平台值，跟著 exporter 映像升級；其餘的鍵沒有平台值
-#（只有部署本身校準得出來），由租戶給值才送。chart 與 exporter 映像要一起升級：
-# 沒有內建層的舊映像讀到空的 defaults，就不送任何平台值。
-# 有哪些鍵、平台值與設了值的租戶數：da-tools validate-config 的 platform_defaults 列。
-# 這兩格是部署方自己的設定：
-#   --set thresholdConfig.defaults.<鍵>=<數字>    # 每個租戶都用這個數字（釘住）
-#   --set thresholdConfig.defaults.<鍵>=disable   # 整個平台關掉；只收 disable，false／off 會被拒收
-# ⚠️ `=null` 不是關掉：Helm 把 null 的鍵從 values 刪掉，exporter 就送它內建的值。
-# optional_overrides 只給規則包以外的自訂鍵用：規則包的鍵都已內建，列進來不改變任何事。
+# The conf.d tree the exporter reads (ADR-042). This chart renders no
+# ConfigMap: thresholds, dimensions, state filters and tenants live in a
+# conf.d directory (_defaults.yaml, one file per tenant; reference layout in
+# components/threshold-exporter/config/conf.d/), assembled into ConfigMaps outside the chart. Moving from
+# the thresholdConfig.defaults / tenants / … values or existingConfigMap of
+# earlier chart versions: docs/migration-guide.en.md, "The chart no longer
+# renders the ConfigMap".
 thresholdConfig:
-  defaults: {}
-  optional_overrides: []
-
-  # dimensions 為生成段（#3475，ADR-038 §11）：每個 base 的維度鍵可帶哪些 label 才會送出。
-  # 出貨清單 = threshold registry 宣告、且 rule pack 依該 label 聚合的組合；自訂規則若依某個
-  # 維度讀，就在這裡加上 base 與 label（regex 選擇器送出 <label>_re，要宣告的是那個名稱）。
-  # 改出貨內容走 scaffold_tenant.RULE_PACKS ＋ --regen。
-  dimensions:
-    # >>> GENERATED:threshold-registry:helm-dimensions — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
-    container_cpu: [version]
-    container_memory: [version]
-    # <<< GENERATED:threshold-registry:helm-dimensions
-
-  # 每租戶指標上限（#2028）：一個租戶最多發射幾條 threshold series，超過的會被截斷，
-  # 並由 da_tenant_metrics_over_limit{tenant} > 0 回報。留空（null）或 0 ＝內建 500；
-  # ⚠️ 負值＝完全不截斷（關掉這道防線），只在確定需要時使用。
-  # 只會寫進根目錄的 _defaults.yaml——租戶檔、子目錄的 _defaults.yaml 裡的同名 key
-  # 一律被 exporter 忽略並記 WARN（租戶不能替自己調高上限）。
-  # 在 #2028 之前，目錄模式（本 chart 的執行模式）完全不讀這個 key。
-  max_metrics_per_tenant: null
-
-  # Scenario C: State-based monitoring filters
-  # Each filter maps to kube_pod_container_status_waiting_reason values.
-  # Enabled by default for all tenants; per-tenant disable via _state_<name>: "disable"
-  state_filters:
-    container_crashloop:
-      reasons: ["CrashLoopBackOff"]
-      severity: "critical"
-    container_imagepull:
-      reasons: ["ImagePullBackOff", "InvalidImageName"]
-      severity: "warning"
-    # Scenario D: Maintenance mode — unless 攔截所有常規警報
-    # default_state: disable → 預設不啟用; 租戶透過 _state_maintenance: "enable" 開啟
-    maintenance:
-      reasons: []
-      severity: "info"
-      default_state: "disable"
-    # #1200 D-A A3: <Pack>ThresholdNotConfigured — an info alert naming each
-    # threshold key that serves the tenant no threshold. Off by default; set
-    # default_state to "enable" to notify every tenant, or a tenant writes
-    # _state_unset_thresholds: "enable" (or "disable") to choose for itself.
-    unset_thresholds:
-      reasons: []
-      severity: "info"
-      default_state: "disable"
-
-  # Tenant overrides — 客戶依自身環境設定，chart 預設不帶任何測試租戶。
-  # 透過 values-override.yaml 或 GitOps 注入，例如：
-  #   tenants:
-  #     db-a:
-  #       mysql_connection_usage_percent: "70"
-  #       container_cpu: "70"
-  #     db-b:
-  #       mysql_connection_usage_percent: "85"
-  #       _state_container_crashloop: "disable"
-  #
-  # 開發/測試環境請使用 environments/local/threshold-exporter.yaml
-  # 完整範例參見 config/conf.d/examples/
-  tenants: {}
-
-  # #1425: name of a ConfigMap this chart must NOT create — it mounts that
-  # one instead. Use it when something else owns the thresholds, e.g.
-  # `da-tools init --deploy kustomize`, whose tree builds `threshold-config`
-  # from conf.d/: install with
-  #   --set thresholdConfig.existingConfigMap=threshold-config
-  # in the SAME namespace as the kustomize tree. Left empty, the chart renders
-  # `threshold-config` from the values above. Set, every other
-  # thresholdConfig.* value is ignored (nothing renders them).
-  existingConfigMap: ""
-
-  # ADR-042: the ConfigMaps the assembler made from the whole conf.d —
+  # Required. The ConfigMaps the assembler made from the whole conf.d —
   # `da-guard confd-split --config-dir <conf.d> --out-dir DIR` (what
   # `make configmap-assemble` runs) writes DIR/configmaps.yaml
   # (apply it first, server-side) and DIR/values.yaml holding this list
-  # (then `helm upgrade -f DIR/values.yaml`). Set, the Deployment and the
+  # (then `helm upgrade -f DIR/values.yaml`). The Deployment and the
   # config-validation CronJob mount every listed ConfigMap through one
-  # projected volume, each required; this chart renders no ConfigMap and no
-  # checksum/config annotation (a new list is a new pod template, so a
-  # configuration change is a rolling restart); every other
-  # thresholdConfig.* value except pathEncoded is then not rendered
-  # anywhere. Refused together with existingConfigMap. Empty: the single
-  # ConfigMap above, as before.
+  # projected volume, each required. Their names carry the content hash, so
+  # a new list is a new pod template: a configuration change is a rolling
+  # restart. Empty: the render fails and names these steps.
   configMaps: []
 
   # #4266: decode a PATH-ENCODED ConfigMap — one assembled from a conf.d with
@@ -192,7 +110,7 @@ thresholdConfig:
   pathEncoded: true
 
 # ADR-042 point 7 — old shards are collected by Kubernetes' garbage collector,
-# not deleted by anyone. Only with thresholdConfig.configMaps (the shard list).
+# not deleted by anyone.
 # An init container in each exporter pod adds the pod's ReplicaSet to every
 # listed shard's ownerReferences (server-side apply, one field manager per
 # ReplicaSet, so owners accumulate and a re-apply of the shard keeps them). A

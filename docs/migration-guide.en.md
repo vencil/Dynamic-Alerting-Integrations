@@ -143,7 +143,7 @@ Engine details (the injection table, recording rules migrated along, refusals): 
 
 ### 5. Deploy threshold-exporter
 
-> **Config separation principle**: Neither the Helm chart nor the Docker image ships **test tenant data**. `values.yaml`'s `thresholdConfig.tenants` defaults to empty; you inject your own settings via values-override / GitOps. Development uses `environments/local/threshold-exporter.yaml` (already includes db-a / db-b samples).
+> **Config separation principle**: Neither the Helm chart nor the Docker image ships **tenant data**. Tenant and platform settings live only in your own `conf.d/` (`_defaults.yaml` plus one `<tenant>.yaml` per tenant); `da-guard confd-split` splits it into immutable ConfigMap shards that the chart mounts (see "The chart no longer renders the ConfigMap" below). This repo's development tree is `components/threshold-exporter/config/conf.d/` (what `make component-deploy` deploys).
 
 Three deployment options:
 
@@ -152,6 +152,31 @@ Three deployment options:
 - **Option C**: Operator CRD path — `da-tools operator-generate` produces PrometheusRule / ServiceMonitor, replacing ConfigMap mounting; alert routing is produced by `generate-routes` and loaded through the Alertmanager CR's `configSecret` (suitable when kube-prometheus-stack is already installed)
 
 Comparison and decision guidance for the two paths: [Deployment Decision Matrix](getting-started/decision-matrix.en.md). Full Helm values, Operator CRD migration, and "Use da-tools in K8s Cluster" mode: [threshold-exporter README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#6-部署) · [Operator integration guides](integration/operator-prometheus-integration.en.md).
+
+#### The chart no longer renders the ConfigMap
+
+After 2.9.0 the chart no longer renders the `threshold-config` ConfigMap from values ([ADR-042](adr/042-immutable-configmap-shards.en.md), BREAKING). `thresholdConfig.defaults`, `dimensions`, `state_filters`, `optional_overrides`, `max_metrics_per_tenant`, `tenants` and `existingConfigMap` are gone and the values schema refuses them by name (`additional properties 'tenants' ... not allowed`); `thresholdConfig.configMaps` is required, and an empty list fails the render, naming the three steps below. The configuration always comes from conf.d:
+
+```bash
+da-tools guard confd-split --config-dir conf.d --out-dir shards
+kubectl apply --server-side -n monitoring -f shards/configmaps.yaml
+helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f values-override.yaml -f shards/values.yaml
+```
+
+The shard names carry a content hash, so after a conf.d change you rerun the three steps, the Deployment mounts the new names and rolls; Kubernetes collects the old shards through the ownerReferences the exporter writes on them. The v2.9.0 da-tools image has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or build `da-guard` from this repo.
+
+Moving from the old chart:
+
+- **Settings written in `thresholdConfig.tenants` / `defaults`**: the `threshold-config` the old chart rendered in the cluster is a complete conf.d (`_defaults.yaml` plus one `<tenant>.yaml` per tenant); dump it as the starting point:
+
+    ```bash
+    mkdir conf.d
+    kubectl get configmap threshold-config -n monitoring -o json > threshold-config.json
+    python3 -c 'import json, pathlib; [pathlib.Path("conf.d", k).write_text(v) for k, v in json.load(open("threshold-config.json"))["data"].items()]'
+    ```
+
+    The old chart's built-in `state_filters` and `dimensions` defaults, which you never wrote, are in the dumped `_defaults.yaml` too and come along; put the conf.d in git and edit only it from then on.
+- **Already on `existingConfigMap` (for example the old `da-tools init --deploy kustomize` output)**: the conf.d is already in your git; run the three steps on it and drop `existingConfigMap` from your values. Pipelines that `da-tools init` generates now deploy this way ([`cli-reference.en.md#init`](cli-reference.en.md#init)).
 
 Deployment verification:
 

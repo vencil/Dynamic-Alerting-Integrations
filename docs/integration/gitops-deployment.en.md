@@ -220,17 +220,22 @@ steps:
   - run: >-
       helm upgrade threshold-exporter helm/threshold-exporter -n monitoring
       -f current.yaml -f .build/threshold-config/values.yaml
-      --set thresholdConfig.existingConfigMap=
 ```
 
 Apply the shards first, then upgrade the chart: a pod waits for a
 ConfigMap the values list until it exists. `current.yaml` carries every
 value the release took, however many files or `--set`s it was given;
-passing only the generated file drops them on upgrade. The final `--set`
-clears `existingConfigMap`, which the chart refuses alongside the list.
-With the list set, the exporter and the config-validation CronJob mount
-every listed ConfigMap through one projected volume, and the chart renders
-no ConfigMap of its own. The shards' namespace is `--namespace` (default
+passing only the generated file drops them on upgrade. The chart renders
+no ConfigMap of its own and `thresholdConfig.configMaps` is required: with
+an empty list the render fails with a message naming the steps above. If
+`current.yaml` still carries an older chart's `thresholdConfig` keys
+(`tenants`, `defaults`, `existingConfigMap`, ...), the schema refuses them
+(`additional properties ... not allowed`); move them into conf.d first, as
+the [migration guide's "The chart no longer renders the ConfigMap"](../migration-guide.en.md)
+describes. The exporter and the config-validation CronJob mount every
+listed ConfigMap through one projected volume; new shard names are a new
+pod template, so a config change takes effect through a rolling restart,
+not an in-place hot reload. The shards' namespace is `--namespace` (default
 `monitoring`) and must match the release's.
 
 This step refuses the following **before** writing anything, naming the
@@ -321,11 +326,14 @@ the make layer** — for it, call `da-tools guard confd-split` (or
 
 ### Method B: Helm values overlay
 
+`values-override.yaml` holds the other chart settings only (image, resources, ...), not tenant or platform settings: the chart's `thresholdConfig` has only `configMaps` and `pathEncoded` left, the schema refuses `defaults`, `tenants` and the other old keys, and conf.d always ships as Method A's shards (see the [migration guide's "The chart no longer renders the ConfigMap"](../migration-guide.en.md)). Every `helm upgrade` therefore also passes the shard list (`-f .build/threshold-config/values.yaml`); without it the list is empty and the render fails. ⚠️ The published 2.9.0 chart still has the old behaviour; the new one ships with the next chart release.
+
 ```bash
 helm upgrade threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -n monitoring \
-  -f values-override.yaml
+  -f values-override.yaml \
+  -f .build/threshold-config/values.yaml
 ```
 
 ### Method C: `--output-configmap` (Alertmanager ConfigMap, v1.10.0)
@@ -427,7 +435,7 @@ spec:
   Incident ───►│  SRE skips   ├─────────────────►│   (K8s)        │
   Emergency    │  PR review   │  §3 deploy steps └───────┬────────┘
   Bypass       │              │                         │
-               └──────┬───────┘                 SHA-256 hot-reload
+               └──────┬───────┘                 rolling restart
                       │                                 ▼
                ┌──────▼───────┐                 ┌────────────────┐
                │ ③ Drift      │                 │ threshold-     │
@@ -438,7 +446,7 @@ spec:
                └──────────────┘
 ```
 
-**① Standard Pathway** — Tenant edits YAML → PR → CI → merge → GitOps sync → ConfigMap → hot-reload. Average deployment time: < 2 minutes after PR merge.
+**① Standard Pathway** — Tenant edits YAML → PR → CI → merge → GitOps sync → ConfigMap shards + `helm upgrade` → rolling restart. Average deployment time: < 2 minutes after PR merge.
 
 **② Break-Glass** — During P0 incidents, SRE can skip PR review: change the value in a conf.d checkout, commit, and run the [§3](#3-configmap-assembly) assembly and apply steps from that checkout directly:
 

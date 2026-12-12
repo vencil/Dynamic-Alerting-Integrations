@@ -670,7 +670,7 @@ def _gen_helm_values() -> str:
     ⛔ It carries NO tenant config, and that is the design (#4477, ADR-042).
     The apply stage splits `conf.d/` into ConfigMap shards and passes the
     values file the split wrote (`thresholdConfig.configMaps`) as the SECOND
-    `-f`, and with that list set the chart renders no ConfigMap of its own.
+    `-f`; the chart renders no ConfigMap of its own.
     `conf.d/` is therefore the one place tenant config is written: the file
     CI validates is the file that deploys. Before #4477 this file carried
     `thresholdConfig.tenants` and `conf.d/` was validated but never deployed
@@ -687,10 +687,10 @@ def _gen_helm_values() -> str:
     # ⛔ Tenant config does NOT go here: write it in conf.d/. The apply stage
     # splits conf.d/ into ConfigMap shards (`da-tools guard confd-split`),
     # applies them, and passes the values file that split wrote
-    # (`thresholdConfig.configMaps`) after this one. With that list set the
-    # chart renders no ConfigMap of its own, so `thresholdConfig.tenants` and
-    # `thresholdConfig.defaults` set here would be ignored, and it refuses
-    # `thresholdConfig.existingConfigMap` together with the list.
+    # (`thresholdConfig.configMaps`) after this one. The chart renders no
+    # ConfigMap of its own, and its values schema refuses
+    # `thresholdConfig.tenants`, `thresholdConfig.defaults` and the other
+    # conf.d keys.
     #
     # Put your other chart values here (resources, replicas, ...).
     #
