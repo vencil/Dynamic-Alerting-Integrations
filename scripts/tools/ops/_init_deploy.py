@@ -166,6 +166,11 @@ def _gen_kustomize_base_readme() -> str:
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION)
 
 
+#: The files `da-guard confd-split` writes, by name (#4477): ConfigMap shards
+#: and the Helm values that point the chart at them.
+_SHARD_FILES = ("configmaps.yaml", "values.yaml")
+
+
 def _render_kustomize_shards(confd: Path, namespace: str
                              ) -> "tuple[dict[str, str], str | None]":
     """#4477: split *confd* as the pre-commit hook and the CI check do, into
@@ -180,7 +185,7 @@ def _render_kustomize_shards(confd: Path, namespace: str
         with _lib_parse_tree.scratch_dir("da-init-shards-", _lib_parse_tree.CONFD_SPLIT) as tmp:
             _lib_parse_tree.confd_split(confd, tmp, namespace, None, _PARSE_TREE_TIMEOUT_S)
             return ({n: (Path(tmp) / n).read_text(encoding="utf-8")
-                     for n in ("configmaps.yaml", "values.yaml")}, None)
+                     for n in _SHARD_FILES}, None)
     except _lib_parse_tree.ParseTreeError as exc:
         return {}, str(exc)
     except OSError as exc:
@@ -245,6 +250,7 @@ def _gen_render_config(namespace: str) -> str:
 
 
 __all__ = [
+    '_SHARD_FILES',
     '_gen_helm_values',
     '_gen_kustomize_base',
     '_gen_kustomize_base_readme',

@@ -51,7 +51,7 @@ import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906)
 # and the order of a run. Where to look:
 #   _init_prompts        the interactive questions
 #   _init_validate       checks on the answers before any write
-#   _init_plan           the conf.d plan, and the preview: every path a run writes
+#   _init_plan           ARTIFACTS (every generated file), the conf.d plan, the preview
 #   _init_generate       run_init: the writes
 #   _init_ci_github / _init_ci_gitlab / _init_ci_common   the CI files
 #   _init_deploy / _init_precommit / _init_confd_content  the other files

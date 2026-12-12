@@ -324,7 +324,7 @@ lang: en
 - `scripts/tools/ops/_init_layout.py`: Where `da-tools init` puts things: every output-relative path it writes or
 - `scripts/tools/ops/_init_ownership.py`: The `.da-init.yaml` marker and its file ledger (issue 1465): which files
 - `scripts/tools/ops/_init_pins.py`: Image and chart pins that `da-tools init` writes into a customer's repo.
-- `scripts/tools/ops/_init_plan.py`: What one `da-tools init` run writes: the conf.d plan, and the preview
+- `scripts/tools/ops/_init_plan.py`: What one `da-tools init` run writes: the table of generated artifacts, the
 - `scripts/tools/ops/_init_precommit.py`: The `.pre-commit-config.da.yaml` snippet `da-tools init` writes.
 - `scripts/tools/ops/_init_prompts.py`: The interactive questions `da-tools init` asks. Every read goes through
 - `scripts/tools/ops/_init_summary.py`: The summary printed after a run: what was written, what was skipped, and

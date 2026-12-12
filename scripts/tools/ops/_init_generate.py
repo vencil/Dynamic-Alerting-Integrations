@@ -1,5 +1,5 @@
 """`run_init`: write every file of one run, conf.d/ first in one da-guard
-batch, then the generated files, then the marker.
+batch, then the `ARTIFACTS` rows, then the marker.
 """
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import errno
 import sys
 from typing import Optional
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 _THIS_DIR = Path(__file__).resolve().parent
 for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
@@ -19,20 +19,15 @@ import _lib_write_check  # noqa: E402
 import _lib_confedit  # noqa: E402
 from _init_confd_content import _defaults_file, _tenant_file  # noqa: E402
 from _init_layout import (  # noqa: E402
-    _GH_WORKFLOW_REL, _GL_PIPELINE_REL, _GL_ROOT_SHELL_REL, _HELM_VALUES_REL,
     _MARKER_REL, _RENDERED_REL, _RENDER_CONFIG_REL, _output_offset,
 )
-from _init_ci_github import _gen_github_actions  # noqa: E402
-from _init_ci_gitlab import _gen_gitlab_ci, _gen_gitlab_root_shell  # noqa: E402
-from _init_gitlab_root import _gitlab_root_shell_is_needed  # noqa: E402
-from _init_deploy import (  # noqa: E402
-    _gen_helm_values, _gen_kustomize_base, _gen_kustomize_base_readme,
-    _gen_kustomize_overlay, _gen_render_config, _render_kustomize_shards,
-)
-from _init_precommit import _gen_precommit_snippet  # noqa: E402
+from _init_deploy import _render_kustomize_shards  # noqa: E402
 from _init_validate import _GIT_MODE_REFUSAL  # noqa: E402
 from _init_confd_tree import _ConfdPlan, _conflict_message  # noqa: E402
-from _init_plan import _plan_confd, _preview_files  # noqa: E402
+from _init_plan import (  # noqa: E402
+    ARTIFACTS, _STEP_AFTER_SPLIT, _STEP_FILES, _STEP_SPLIT, _plan_confd,
+    _preview_files,
+)
 from _init_ownership import (  # noqa: E402
     _OWN_LEDGER, _gen_da_init_marker, _read_ownership,
     _remove_stale_outside_confd, _sha256_file,
@@ -170,7 +165,9 @@ def run_init(config: dict, output_dir: str,
     rule_packs = config['rule_packs']
     tenants = config['tenants']
     namespace = config['namespace']
-    da_tools_image = config['da_tools_image']
+    # Read before the first write, as it always was: a config dict without it
+    # is a KeyError with nothing written, not a half-written tree.
+    config['da_tools_image']
     # issue 1349: GitOps Native Mode is refused, not silently ignored. Its
     # overlay patched `Deployment/threshold-exporter`, which the kustomize tree
     # never contains (the Deployment is the Helm chart's), so it applied only
@@ -223,102 +220,38 @@ def run_init(config: dict, output_dir: str,
     for f in confd_files:
         created.append(str(conf_dir / f.rel))
 
-    # ── 2. CI/CD pipelines ─────────────────────────────────
-    if ci in ('github', 'both'):
-        _write_file(
-            str(out / _GH_WORKFLOW_REL),
-            _gen_github_actions(
-                namespace, da_tools_image, deploy,
-                offset=offset,
-            ),
-            created,
-        )
-
-    if ci in ('gitlab', 'both'):
-        _write_file(
-            str(out / _GL_PIPELINE_REL),
-            _gen_gitlab_ci(
-                namespace, da_tools_image, deploy,
-                offset=offset,
-            ),
-            created,
-        )
-        # #1357 — the pipeline above is inert on its own. Give GitLab the one
-        # path it looks at, unless the customer already has one, in which case
-        # `_print_summary` prints the include for them to paste. ⛔ The
-        # skip must stay silent HERE and loud THERE: appending `created` for a
-        # file we did not write would make the summary, the dry run and
-        # `--force`'s blast radius all overstate what happened.
-        if _gitlab_root_shell_is_needed(output_dir):
-            _write_file(
-                str(out / _GL_ROOT_SHELL_REL),
-                _gen_gitlab_root_shell(),
-                created,
-            )
-
-    # ── 3. Kustomize overlays ──────────────────────────────
-    # ── 2b. environments/prod/values.yaml (--deploy helm) ──
-    # issue 1454 B: both apply stages already passed `-f
-    # environments/prod/values.yaml` and no code path created it, so the
-    # customer's first manual deploy died on `no such file or directory`.
-    # #4477: both deploys end in `helm upgrade -f` this file (the kustomize
-    # one with the committed shards' values beside it).
-    _write_file(
-        str(out / _HELM_VALUES_REL),
-        _gen_helm_values(),
-        created,
-    )
-
-    if deploy == 'kustomize':
-        # #4570: the one place the namespace and name are said.
-        _write_file(
-            str(out / _RENDER_CONFIG_REL),
-            _gen_render_config(namespace),
-            created,
-        )
-        kust_base = out / 'kustomize' / 'base'
-        _write_file(
-            str(kust_base / 'kustomization.yaml'),
-            _gen_kustomize_base(),
-            created,
-        )
-        _write_file(
-            str(kust_base / 'README.md'),
-            _gen_kustomize_base_readme(),
-            created,
-        )
-
-        for env_name in ('dev', 'prod'):
-            _write_file(
-                str(out / 'kustomize' / 'overlays' / env_name / 'kustomization.yaml'),
-                _gen_kustomize_overlay(env_name),
-                created,
-            )
-
-    # ── 3b. conf.d's split, committed (--deploy kustomize, #4477) ──
-    # After conf.d/ is final: the split is of the tree as written.
-    render_problem = None
-    if deploy == 'kustomize':
-        rendered, render_problem = _render_kustomize_shards(out / 'conf.d', namespace)
-        if rendered:  # both or neither; each target was judged writable up front
-            _write_file(str(out / _RENDERED_REL / 'configmaps.yaml'),
-                        rendered['configmaps.yaml'], created)
-            _write_file(str(out / _RENDERED_REL / 'values.yaml'),
-                        rendered['values.yaml'], created)
-        if render_problem is not None:
-            print(f"WARN: init_project: conf.d/ could not be split into ConfigMap "
-                  f"shards, so {_RENDERED_REL}/ was not written; the CI validate "
-                  f"job fails on the same tree until it can. Fix conf.d/, then run "
-                  f"`da-tools guard confd-split --config-dir conf.d --render-config "
-                  f"{_RENDER_CONFIG_REL}` and "
-                  f"commit the result. da-guard: {render_problem}", file=sys.stderr)
-
-    # ── 4. Pre-commit config ───────────────────────────────
-    _write_file(
-        str(out / '.pre-commit-config.da.yaml'),
-        _gen_precommit_snippet(da_tools_image, offset, deploy == 'kustomize'),
-        created,
-    )
+    # ── 2–4. The ARTIFACTS rows ────────────────────────────
+    # One table, read here and by `_preview_files` (see `_init_plan`): the
+    # rows rendered from the config (CI pipelines, values, kustomize base and
+    # overlays), then conf.d's split, then the pre-commit snippet. Each row's
+    # `when` is asked right before its write: the GitLab root shell's (#1357)
+    # looks at the target repo after the pipeline above it is written, and it
+    # is never written over an existing file.
+    rows = [a for step in (_STEP_FILES, _STEP_SPLIT, _STEP_AFTER_SPLIT)
+            for a in ARTIFACTS if a.step == step]
+    rendered: Optional[dict] = None
+    for artifact in rows:
+        if not artifact.when(config, output_dir):
+            continue
+        if artifact.step == _STEP_SPLIT:
+            # #4477, --deploy kustomize: after conf.d/ is final, so it is the
+            # split of the tree as written. One da-guard call for all the rows.
+            if rendered is None:
+                rendered, render_problem = _render_kustomize_shards(
+                    out / 'conf.d', namespace)
+                if render_problem is not None:
+                    print(f"WARN: init_project: conf.d/ could not be split into ConfigMap "
+                          f"shards, so {_RENDERED_REL}/ was not written; the CI validate "
+                          f"job fails on the same tree until it can. Fix conf.d/, then run "
+                          f"`da-tools guard confd-split --config-dir conf.d --render-config "
+                          f"{_RENDER_CONFIG_REL}` and "
+                          f"commit the result. da-guard: {render_problem}", file=sys.stderr)
+            if not rendered:  # both or neither; each target was judged writable up front
+                continue
+            content = rendered[PurePosixPath(artifact.rel).name]
+        else:
+            content = artifact.render(config, offset)
+        _write_file(str(out / artifact.rel), content, created)
 
     # ── 4b. Stale files (issue 1462) ───────────────────────
     # After every write, so a run stopped part-way never removed anything it

@@ -1,14 +1,14 @@
-"""What one `da-tools init` run writes: the conf.d plan, and the preview
-list of every path the run writes.
+"""What one `da-tools init` run writes: the table of generated artifacts, the
+conf.d plan, and the preview list built from both.
 
-`_preview_files` is that list: `--dry-run` prints it, and the writability
-check and the ownership ledger read it. `run_init` (`_init_generate`) writes
-the same paths.
+`_preview_files` is the one list of paths a run writes: `--dry-run` prints
+it, the writability check and the ownership ledger read it, and `run_init`
+writes the same `ARTIFACTS` rows in the same order.
 """
 from __future__ import annotations
 
 import sys
-from typing import Optional
+from typing import Callable, NamedTuple, Optional
 
 from pathlib import Path
 
@@ -19,8 +19,16 @@ for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
 import _lib_parse_tree  # noqa: E402
 from _init_layout import (  # noqa: E402
     _GH_WORKFLOW_REL, _GL_PIPELINE_REL, _GL_ROOT_SHELL_REL, _HELM_VALUES_REL,
-    _RENDERED_REL, _RENDER_CONFIG_REL,
+    _KUSTOMIZE_BASE_REL, _MARKER_REL, _PRECOMMIT_SNIPPET_REL, _RENDERED_REL,
+    _RENDER_CONFIG_REL,
 )
+from _init_ci_github import _gen_github_actions  # noqa: E402
+from _init_ci_gitlab import _gen_gitlab_ci, _gen_gitlab_root_shell  # noqa: E402
+from _init_deploy import (  # noqa: E402
+    _SHARD_FILES, _gen_helm_values, _gen_kustomize_base,
+    _gen_kustomize_base_readme, _gen_kustomize_overlay, _gen_render_config,
+)
+from _init_precommit import _gen_precommit_snippet  # noqa: E402
 from _init_gitlab_root import _gitlab_root_shell_is_needed  # noqa: E402
 from _init_confd_tree import (  # noqa: E402
     _ConfdPlan, _ConfdTree, _Conflict, _PARSE_TREE_TIMEOUT_S,
@@ -165,15 +173,118 @@ def _plan_confd(config: dict, output_dir: str) -> _ConfdPlan:
     return plan
 
 # ============================================================
-# The preview: every path one run writes
+# ARTIFACTS: every file a run generates, other than conf.d's
 # ============================================================
+#
+# ⛔ One row per file, read by BOTH sides: `_preview_files` lists the rows
+# (`--dry-run`, the writability check before any write, the ownership ledger's
+# "still generated" set) and `run_init` writes them. They used to be two
+# hand-kept lists — the preview re-spelled every path and condition `run_init`
+# wrote — held equal only by `test_dry_run_preview_matches_what_run_init_writes`.
+# A new generated file is a new row here, and nothing else.
+#
+# conf.d's files are not rows: which of them a run writes is `_plan_confd`'s
+# answer, and they go to `da-guard write` in one batch before any row.
+
+#: `step` — when `run_init` writes a row. Rows of one step are written in
+#: table order; the table order is also the preview's order.
+_STEP_FILES = 'files'    # rendered from the config, in the first pass
+_STEP_SPLIT = 'split'    # conf.d's split (#4477): one da-guard call after the
+                         # first pass writes all of these, or none and a WARN
+_STEP_AFTER_SPLIT = 'after-split'  # rendered from the config, after the split
+                         # (only so the summary keeps the order it always had)
+_STEP_MARKER = 'marker'  # the marker, last: its ledger hashes every file above
+
+
+class _Artifact(NamedTuple):
+    """One generated file (see ARTIFACTS)."""
+    #: Output-relative POSIX path.
+    rel: str
+    #: (config, output_dir) -> whether this run writes the file.
+    when: Callable[[dict, str], bool]
+    #: (config, offset) -> the file's content; None for a row `run_init`
+    #: writes from its own step (`_STEP_SPLIT`, `_STEP_MARKER`).
+    render: Optional[Callable[[dict, str], str]]
+    step: str = _STEP_FILES
+
+
+def _always(config: dict, output_dir: str) -> bool:
+    return True
+
+
+def _github(config: dict, output_dir: str) -> bool:
+    return config['ci'] in ('github', 'both')
+
+
+def _gitlab(config: dict, output_dir: str) -> bool:
+    return config['ci'] in ('gitlab', 'both')
+
+
+def _gitlab_root_shell(config: dict, output_dir: str) -> bool:
+    # #1357: the one artifact whose existence depends on the target repo
+    # rather than on the flags. Listing it unconditionally would tell a
+    # customer who already has a root pipeline that we are about to write over
+    # it — the exact fear `--dry-run` exists to settle. `run_init` asks after
+    # writing the pipeline above it, and never writes it over an existing file.
+    return _gitlab(config, output_dir) and _gitlab_root_shell_is_needed(output_dir)
+
+
+def _kustomize(config: dict, output_dir: str) -> bool:
+    return config['deploy'] == 'kustomize'
+
+
+def _base(name: str) -> str:
+    return f'{_KUSTOMIZE_BASE_REL}/{name}'
+
+
+ARTIFACTS: tuple[_Artifact, ...] = (
+    _Artifact(_GH_WORKFLOW_REL.as_posix(), _github,
+              lambda c, offset: _gen_github_actions(
+                  c['namespace'], c['da_tools_image'], c['deploy'],
+                  offset=offset)),
+    _Artifact(_GL_PIPELINE_REL.as_posix(), _gitlab,
+              lambda c, offset: _gen_gitlab_ci(
+                  c['namespace'], c['da_tools_image'], c['deploy'],
+                  offset=offset)),
+    # #1357 — the pipeline above is inert on its own: GitLab auto-loads only
+    # the root file. When the customer already has one, `_print_summary`
+    # prints the include for them to paste instead.
+    _Artifact(_GL_ROOT_SHELL_REL.as_posix(), _gitlab_root_shell,
+              lambda c, offset: _gen_gitlab_root_shell()),
+    # issue 1454 B: both apply stages pass `-f environments/prod/values.yaml`;
+    # #4477: both deploys end in `helm upgrade -f` this file (the kustomize
+    # one with the committed shards' values beside it).
+    _Artifact(_HELM_VALUES_REL.as_posix(), _always,
+              lambda c, offset: _gen_helm_values()),
+    # #4570: the one place the namespace and the shard name prefix are said.
+    _Artifact(_RENDER_CONFIG_REL, _kustomize,
+              lambda c, offset: _gen_render_config(c['namespace'])),
+    _Artifact(_base('kustomization.yaml'), _kustomize,
+              lambda c, offset: _gen_kustomize_base()),
+    _Artifact(_base('README.md'), _kustomize,
+              lambda c, offset: _gen_kustomize_base_readme()),
+    # #4477: conf.d's split, committed — after conf.d/ is final, so it is the
+    # split of the tree as written. Named by da-guard (`_render_kustomize_shards`).
+    *(_Artifact(f'{_RENDERED_REL}/{name}', _kustomize, None, _STEP_SPLIT)
+      for name in _SHARD_FILES),
+    *(_Artifact(f'kustomize/overlays/{env}/kustomization.yaml', _kustomize,
+                lambda c, offset, env=env: _gen_kustomize_overlay(env))
+      for env in ('dev', 'prod')),
+    _Artifact(_PRECOMMIT_SNIPPET_REL, _always,
+              lambda c, offset: _gen_precommit_snippet(
+                  c['da_tools_image'], offset, c['deploy'] == 'kustomize'),
+              _STEP_AFTER_SPLIT),
+    _Artifact(_MARKER_REL, _always, None, _STEP_MARKER),
+)
+
 
 def _preview_files(config: dict, output_dir: str,
                    plan: Optional[_ConfdPlan] = None) -> list[str]:
     """Return list of file paths that would be created (without writing).
 
     The conf.d half follows `_plan_confd` (#1942), exactly as `run_init` does:
-    a carrier the run leaves to the customer is not listed.
+    a carrier the run leaves to the customer is not listed. The rest is every
+    `ARTIFACTS` row this configuration writes, in table order.
 
     Paths use POSIX separators (forward-slash) regardless of OS, since
     these strings are shown to the user as "what will be created" preview
@@ -182,7 +293,6 @@ def _preview_files(config: dict, output_dir: str,
     """
     out = Path(output_dir)
     paths: list[str] = []
-    ci, deploy = config['ci'], config['deploy']
     if plan is None:
         plan = _plan_confd(config, output_dir)
 
@@ -193,33 +303,16 @@ def _preview_files(config: dict, output_dir: str,
         _add(out / 'conf.d' / '_defaults.yaml')
     for t in plan.generate:
         _add(out / 'conf.d' / f'{t}.yaml')
-    if ci in ('github', 'both'):
-        _add(out / _GH_WORKFLOW_REL)
-    if ci in ('gitlab', 'both'):
-        _add(out / _GL_PIPELINE_REL)
-        # Conditional, and it has to be: the root shell is the one artifact
-        # whose existence depends on the target repo rather than on the flags.
-        # Listing it unconditionally would tell a customer who already has a
-        # root pipeline that we are about to write over it — the exact fear
-        # `--dry-run` exists to settle.
-        if _gitlab_root_shell_is_needed(output_dir):
-            _add(out / _GL_ROOT_SHELL_REL)
-    # issue 1454 B; #4477: both apply stages end in `helm upgrade -f` it.
-    _add(out / _HELM_VALUES_REL)
-    if deploy == 'kustomize':
-        _add(out / _RENDER_CONFIG_REL)
-        _add(out / 'kustomize' / 'base' / 'kustomization.yaml')
-        _add(out / 'kustomize' / 'base' / 'README.md')
-        _add(out / _RENDERED_REL / 'configmaps.yaml')
-        _add(out / _RENDERED_REL / 'values.yaml')
-        _add(out / 'kustomize' / 'overlays' / 'dev' / 'kustomization.yaml')
-        _add(out / 'kustomize' / 'overlays' / 'prod' / 'kustomization.yaml')
-    _add(out / '.pre-commit-config.da.yaml')
-    _add(out / '.da-init.yaml')
+    for artifact in ARTIFACTS:
+        if artifact.when(config, output_dir):
+            _add(out / artifact.rel)
     return paths
 
-
 __all__ = [
+    'ARTIFACTS',
+    '_STEP_AFTER_SPLIT',
+    '_STEP_FILES',
+    '_STEP_SPLIT',
     '_plan_confd',
     '_preview_files',
 ]

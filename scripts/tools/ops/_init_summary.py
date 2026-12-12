@@ -22,8 +22,8 @@ import _init_lang  # noqa: E402
 from _init_pins import THRESHOLD_EXPORTER_CHART_VERSION  # noqa: E402
 from _init_confd_content import _auto_enabled_rule_packs  # noqa: E402
 from _init_layout import (  # noqa: E402
-    _GH_WORKFLOW_REL, _GL_PIPELINE_REL, _GL_ROOT_SHELL_REL, _RENDERED_REL,
-    _RENDER_CONFIG_REL, _enclosing_repo_root, _offset_path,
+    _GH_WORKFLOW_REL, _GL_PIPELINE_REL, _GL_ROOT_SHELL_REL, _PRECOMMIT_SNIPPET_REL,
+    _RENDERED_REL, _RENDER_CONFIG_REL, _enclosing_repo_root, _offset_path,
 )
 from _init_ci_gitlab import _gl_block_for, _gl_example_for  # noqa: E402
 from _init_gitlab_root import (  # noqa: E402
@@ -383,7 +383,7 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
             print(f"  {step}. Edit {tenant_rel} — set tenant override thresholds and routing")
         step += 1
 
-    precommit_rel = _as_typed_here(output_dir, '.pre-commit-config.da.yaml')
+    precommit_rel = _as_typed_here(output_dir, _PRECOMMIT_SNIPPET_REL)
     if is_zh:
         print(f"  {step}. 把 {precommit_rel} 裡的 `- repo: local` 這一項，"
               f"接進你既有 .pre-commit-config.yaml 的 repos: 清單（整份貼上會覆蓋掉原有 hook）")
@@ -753,7 +753,7 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
         # letter and still leave a hook permanently Skipped. It is derived here
         # from its own file rather than re-listed, same as the CI pair.
         precommit_paths = _precommit_root_relative_paths(
-            Path(output_dir) / '.pre-commit-config.da.yaml')
+            Path(output_dir) / _PRECOMMIT_SNIPPET_REL)
         listed = []
         for rel_path in targets:
             values = [
@@ -768,7 +768,7 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
         ]
         if stale_precommit:
             listed.append((
-                (rel / '.pre-commit-config.da.yaml').as_posix(),
+                (rel / _PRECOMMIT_SNIPPET_REL).as_posix(),
                 stale_precommit,
             ))
         if not listed:

@@ -159,6 +159,10 @@ def _enclosing_repo_root(output_dir: str) -> Optional[Path]:
 #: The marker and its ownership ledger (issue 1465; `_init_ownership`).
 _MARKER_REL = '.da-init.yaml'
 
+#: The pre-commit snippet (`_init_precommit`); the customer merges it into
+#: their own `.pre-commit-config.yaml`.
+_PRECOMMIT_SNIPPET_REL = '.pre-commit-config.da.yaml'
+
 
 __all__ = [
     '_GH_WORKFLOW_REL',
@@ -166,6 +170,7 @@ __all__ = [
     '_GL_ROOT_SHELL_REL',
     '_HELM_VALUES_REL',
     '_MARKER_REL',
+    '_PRECOMMIT_SNIPPET_REL',
     '_RENDERED_IN_BASE',
     '_RENDERED_REL',
     '_RENDER_CONFIG_REL',
