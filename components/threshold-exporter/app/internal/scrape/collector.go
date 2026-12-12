@@ -29,11 +29,11 @@ type Source interface {
 
 // Collector implements prometheus.Collector.
 // On each scrape, it resolves the current config and exposes:
-//   - user_threshold gauge metrics (Scenario A: numeric thresholds + Phase 2B: dimensional)
+//   - user_threshold gauge metrics (Scenario A: numeric thresholds, optionally dimensional)
 //   - user_state_filter gauge metrics (Scenario C: state matching flags)
 //
-// Uses "unchecked collector" mode (empty Describe) to support dynamic label sets
-// introduced in Phase 2B. This is the standard Prometheus Go client pattern when
+// Uses "unchecked collector" mode (empty Describe) to support dynamic label
+// sets. This is the standard Prometheus Go client pattern when
 // the label set varies per metric (e.g., custom dimensional labels from config).
 type Collector struct {
 	src Source
@@ -112,7 +112,7 @@ func NewCollectorWithHooks(src Source, h Hooks) *Collector {
 
 // Describe sends no descriptors — opts into unchecked collector mode.
 // This allows Collect() to produce metrics with dynamic label sets
-// (needed for Phase 2B dimensional metrics like {queue="tasks"}).
+// (needed for dimensional metrics like {queue="tasks"}).
 func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	// Empty: unchecked collector mode for dynamic labels
 }
@@ -125,7 +125,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 		return
 	}
 
-	// Scenario A + Phase 2B: numeric thresholds (with optional dimensional labels).
+	// Scenario A: numeric thresholds (with optional dimensional labels).
 	// Resolve returns the same resolved-thresholds slice as
 	// ResolveAt, plus per-tenant cap-hit magnitudes that
 	// collectTenantMetricsOverLimit emits as da_tenant_metrics_over_limit.
@@ -265,7 +265,7 @@ func (c *Collector) collectTenantMetricsOverLimit(ch chan<- prometheus.Metric, p
 }
 
 // collectThresholds emits the user_threshold gauge for every resolved
-// threshold (Scenario A numeric + Phase 2B dimensional) with
+// threshold (Scenario A numeric, optionally dimensional) with
 // internal/thresholdmetric; c.report (nil on the exporter) is told what
 // became of each row.
 func (c *Collector) collectThresholds(ch chan<- prometheus.Metric, resolved []config.ResolvedThreshold) {

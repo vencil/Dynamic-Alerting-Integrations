@@ -21,7 +21,7 @@ import (
 // ConfigManager — supports both single-file and directory mode
 // ============================================================
 
-// flatScanState bundles the v2.1.0 incremental-reload caches used by the
+// flatScanState bundles the incremental-reload caches used by the
 // flat-mode pipeline (`scanDirTreeAt` + `incrementalLoadFrom`). Per-file
 // SHA-256 + parsed partial config + mtime fast-path stat. nil maps when
 // the manager is in single-file mode or has not yet completed its first
@@ -77,7 +77,7 @@ type flatScanState struct {
 	rejected map[string]map[string]string
 }
 
-// hierarchyState bundles the v2.7.0+ ADR-016/017 hierarchical-mode caches.
+// hierarchyState bundles the ADR-016/017 hierarchical-mode caches.
 // `enabled` is auto-detected on first load: if the tree walk finds at
 // least one `_defaults.yaml` at any depth AND the top-level scan path is a
 // directory, we keep hierarchical state populated alongside the flat
@@ -157,10 +157,10 @@ type hierarchyState struct {
 	unreachableInherited map[string][]string
 }
 
-// debouncerState bundles the v2.7.0 Phase 3 burst-coalescing fields.
-// `window` controls fsnotify storm absorption (50-200ms K8s ConfigMap
-// symlink rotation + safety margin). 0 disables debouncing and restores
-// the v2.6.0 behavior (immediate reload per detected diff).
+// debouncerState bundles the burst-coalescing fields.
+// `window` absorbs a storm of file events (a K8s ConfigMap symlink
+// rotation lands as several events) into one reload. 0 disables
+// debouncing: one immediate reload per detected diff.
 //
 // `mu` is a separate mutex from `ConfigManager.mu` so a long-running
 // reload doesn't block trigger registration; trigger accumulation is
@@ -338,10 +338,8 @@ type ConfigManager struct {
 	// (WithFreeOSMemAfterReload).
 	freeOSMemAfterReload bool
 
-	// Sub-struct field groups — v2.8.0 PR-5 decomposed the original
-	// 14-mixed-fields ConfigManager into named concerns. Field accesses
-	// across the codebase use `m.flat.X` / `m.hierarchy.X` / `m.debounce.X`
-	// for clarity at the call site.
+	// Sub-struct field groups, one per concern; call sites read
+	// `m.flat.X` / `m.hierarchy.X` / `m.debounce.X`.
 	flat      flatScanState
 	hierarchy hierarchyState
 	debounce  debouncerState
@@ -1275,7 +1273,7 @@ func diffFileHashes(oldHashes, newHashes map[string]string) (changed, added, rem
 // isTenantOnlyChange reports whether an incremental reload touched only tenant
 // files — i.e. no underscore-prefixed file (_defaults.yaml / _profiles.yaml /
 // _state_filters). When true, incrementalLoadFrom can patch just the affected
-// tenants instead of re-merging the whole tree. Extracted from Phase 4.
+// tenants instead of re-merging the whole tree.
 //
 // An underscore prefix already subsumes the specific _defaults.yaml /
 // _profiles.yaml names, so the prefix test alone is sufficient.
@@ -1498,7 +1496,7 @@ func (m *ConfigManager) coldHierarchyWith(scan *treeScan, in *coldMergeInputs, n
 		newMergedHashes[tid] = mh
 	}
 
-	// v2.8.0 Issue #61: pre-parse every _defaults.yaml so the first
+	// Pre-parse every _defaults.yaml so the first
 	// post-cold-start diffAndReload tick can already classify
 	// shadowed-vs-cosmetic effects without a "warm-up" tick where every
 	// noOp falls back to "unknown". Parse failures are logged-and-skipped
@@ -1510,7 +1508,7 @@ func (m *ConfigManager) coldHierarchyWith(scan *treeScan, in *coldMergeInputs, n
 
 	// Only flip hierarchicalMode on once we've seen a _defaults.yaml
 	// somewhere. Pure-flat trees keep hierarchicalMode=false, letting
-	// WatchLoop take the v2.6.0 incremental path (incrementalLoadFrom).
+	// WatchLoop take the flat incremental path (incrementalLoadFrom).
 	if len(defaults) > 0 {
 		next.enabled = true
 	}
@@ -1808,7 +1806,7 @@ func (m *ConfigManager) tickDir() {
 	}
 	if changed {
 		m.getLogger().Printf("Config changed, scheduling debounced reload...")
-		// v2.7.0: route through debounce even for flat mode so an
+		// Route through debounce even for flat mode so an
 		// ops tool that rapidly rewrites multiple files coalesces
 		// into a single reload.
 		m.triggerDebouncedReload(reason)
@@ -1898,8 +1896,7 @@ func (m *ConfigManager) tickSingleFile() {
 // commit (see flatScanState.tree), and a tick that detects a change
 // commits nothing — the debounced reload walks again and commits that.
 //
-// v2.8.0 PR-3: extracted from WatchLoop so the dual-path lives in a
-// named seam. Single-file mode stays inline in WatchLoop because its
+// Single-file mode stays inline in WatchLoop because its
 // reload semantics differ (synchronous m.Load instead of debounced).
 //
 // Caller responsibilities: log the (warning-level) error, and on

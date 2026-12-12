@@ -48,9 +48,9 @@ func init() {
 	flag.StringVar(&configDecodeDir, "config-decode-dir", "", "Decode the path-encoded ConfigMap mounted at -config-dir into this directory (empty or made by the decoder) and load the tree from there")
 	flag.StringVar(&listenAddr, "listen", ":8080", "HTTP listen address")
 	flag.DurationVar(&reloadInterval, "reload-interval", 30*time.Second, "Config reload interval")
-	// v2.7.0 (ADR-016/017): coalesce bursts of file changes into a single
+	// ADR-016/017: coalesce bursts of file changes into a single
 	// hierarchical reload. Set to 0 to disable (synchronous reload per
-	// detected diff, matching v2.6.0 behavior).
+	// detected diff).
 	flag.DurationVar(&scanDebounce, "scan-debounce", DefaultDebounceWindow, "Debounce window for hierarchical conf.d reload (0 disables)")
 	// #459 opt-in lever: call runtime/debug.FreeOSMemory() after each reload
 	// so the Go runtime returns idle heap to the OS instead of holding the
@@ -156,7 +156,7 @@ func buildMux(manager *ConfigManager, collector *ThresholdCollector) *http.Serve
 	// #2069: the machine-read identity of the installed config (composite
 	// hash + parse-failed keys), for patch-config's post-write verification.
 	mux.HandleFunc("/api/v1/config/identity", configIdentityHandler(manager))
-	// v2.8.0 Phase .c C-7b: ephemeral simulate primitive. Stateless —
+	// Ephemeral simulate primitive. Stateless —
 	// no shared writer to manager, no disk IO; safe to colocate with
 	// the rest of the read-only API.
 	mux.HandleFunc("/api/v1/tenants/simulate", simulateHandler())
@@ -184,8 +184,8 @@ func buildServer(addr string, handler http.Handler) *http.Server {
 // shutdown:
 //
 //  1. close stopCh — terminates manager.WatchLoop goroutine
-//  2. manager.Close — releases the debounce timer (v2.7.0 Phase 3,
-//     §8.11.2 trap #12; safe no-op when debounceTimer is nil)
+//  2. manager.Close — releases the debounce timer (safe no-op when
+//     debounceTimer is nil)
 //  3. server.Shutdown — drains in-flight HTTP requests up to
 //     shutdownTimeout, then force-closes
 //
@@ -208,7 +208,7 @@ func runUntilSignal(server *http.Server, stopCh chan struct{}, manager *ConfigMa
 	// Stop WatchLoop goroutine
 	close(stopCh)
 
-	// Release debounce timer (v2.7.0 Phase 3, §8.11.2 trap #12). Safe
+	// Release debounce timer. Safe
 	// even on single-file mode — Close is a no-op when debounceTimer is nil.
 	manager.Close()
 

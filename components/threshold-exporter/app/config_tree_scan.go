@@ -8,10 +8,8 @@ package main
 // tenant declarations, the flat and hierarchy products, the metric
 // contract — moved to pkg/config (#1941, #1911 ①(a)) so that
 // pkg/config.ResolveEffective / ScopeEffective could consume the same walk,
-// which they do since W2. That move changed nothing on this side: package main keeps
-// its historical names through the aliases and the one-line adapter below,
-// and every call site reads the same as before except for the (now
-// exported) field and method names.
+// which they do. Package main keeps its own names through the aliases and
+// the one-line adapter below.
 //
 // ⛔ package main defines NO walker. scanDirTreeAt below is the only entry
 // into the walk from this package; the tests' scanDirTree and the two

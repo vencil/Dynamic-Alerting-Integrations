@@ -42,16 +42,16 @@ package main
 //
 //   da_config_defaults_change_noop_total   (Counter)
 //     incremented when a defaults file changed but no dependent tenant's
-//     merged_hash moved (ADR-017 "quiet defaults edit"). v2.8.0 Issue #61
-//     narrowed the semantics to *cosmetic-only* edits — shadowed cases now
-//     leak into da_config_defaults_shadowed_total below.
+//     merged_hash moved (ADR-017 "quiet defaults edit") and the edit is
+//     cosmetic only — shadowed cases count in
+//     da_config_defaults_shadowed_total below.
 //
 //   da_config_defaults_shadowed_total      (Counter)
 //     incremented when a defaults file change *would* have moved a
 //     tenant's effective config except every changed key is overridden by
-//     that tenant's source YAML. Pre-RFC #61 these events were folded
-//     into da_config_defaults_change_noop_total; they're split out so ops
-//     can quantify how often the inheritance system blocks would-be blast.
+//     that tenant's source YAML. Counted apart from
+//     da_config_defaults_change_noop_total so ops can quantify how often
+//     the inheritance system blocks would-be blast.
 //
 //   da_config_blast_radius_tenants_affected (HistogramVec)
 //     labels = [reason, scope, effect]
@@ -296,7 +296,6 @@ func getConfigMetrics() *configMetrics {
 // moves the counter by 2 on such a tick. file_basename
 // (not full path) is used as the label to keep cardinality bounded
 // in practice — same tenant name across domains sums to one series.
-// v2.8.0 A-8d (Issue #52-adjacent observability gap from Gemini R3).
 //
 // ⛔ NIL-RECEIVER SAFE, like the other two config.ScanObserver methods
 // (ObserveScanElapsed, SetLastScanComplete). It is the second line of
@@ -453,7 +452,7 @@ func (cm *configMetrics) ObserveDebounceBatch(n int) {
 }
 
 // SetLastScanComplete records the wall-clock unix seconds at successful
-// conf.d tree scan completion (v2.8.0 B-1.P2-a; stamped by scanDirTreeAt on
+// conf.d tree scan completion (stamped by scanDirTreeAt on
 // every clean scan, both planes, every tick). The e2e harness reads
 // this gauge as anchor T1 in the 5-anchor measurement model; production
 // uses `time() - <gauge>` for stuck-scanner alerting.
@@ -471,7 +470,7 @@ func (cm *configMetrics) SetLastScanComplete(t time.Time) {
 }
 
 // SetLastReloadComplete records the wall-clock unix seconds at the
-// successful diffAndReload completion (post atomic-swap, v2.8.0 B-1.P2-a).
+// successful diffAndReload completion (post atomic-swap).
 // E2E harness reads this gauge as anchor T2.
 //
 // Called only on success path — see SetLastScanComplete docstring.

@@ -12,11 +12,11 @@ import (
 
 // ThresholdCollector implements prometheus.Collector.
 // On each scrape, it resolves the current config and exposes:
-//   - user_threshold gauge metrics (Scenario A: numeric thresholds + Phase 2B: dimensional)
+//   - user_threshold gauge metrics (Scenario A: numeric thresholds, optionally dimensional)
 //   - user_state_filter gauge metrics (Scenario C: state matching flags)
 //
-// Uses "unchecked collector" mode (empty Describe) to support dynamic label sets
-// introduced in Phase 2B. This is the standard Prometheus Go client pattern when
+// Uses "unchecked collector" mode (empty Describe) to support dynamic label
+// sets. This is the standard Prometheus Go client pattern when
 // the label set varies per metric (e.g., custom dimensional labels from config).
 //
 // The collection itself is internal/scrape.Collector (#2115: da-guard
@@ -36,7 +36,7 @@ func NewThresholdCollector(manager *ConfigManager) *ThresholdCollector {
 
 // Describe sends no descriptors — opts into unchecked collector mode.
 // This allows Collect() to produce metrics with dynamic label sets
-// (needed for Phase 2B dimensional metrics like {queue="tasks"}).
+// (needed for dimensional metrics like {queue="tasks"}).
 func (c *ThresholdCollector) Describe(ch chan<- *prometheus.Desc) {
 	// Empty: unchecked collector mode for dynamic labels
 }
@@ -54,7 +54,7 @@ func (c *ThresholdCollector) MetricsHandler() http.Handler {
 	// served-values: the collector, the Go runtime collector (passed
 	// here as the only runtime extra), then the config metrics.
 	//
-	// v2.7.0 Phase 4: the hierarchical scan / reload metrics are registered on
+	// The hierarchical scan / reload metrics are registered on
 	// the same registry so /metrics serves them alongside everything else.
 	// getConfigMetrics lazily instantiates the singleton so the first
 	// metric increment from a scan goroutine does not race with

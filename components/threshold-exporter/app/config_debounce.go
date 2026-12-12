@@ -24,7 +24,7 @@ package main
 // the public pkg/config: the debounce state is intrinsic to the running
 // daemon's reload loop — library consumers (tenant-api) don't need it.
 //
-// Interaction with the flat incremental path (v2.6.0, incrementalLoadFrom):
+// Interaction with the flat incremental path (incrementalLoadFrom):
 //
 //   - When hierarchicalMode == false, diffAndReload delegates to
 //     incrementalLoadFrom (fed the scan it already took) so legacy flat
@@ -80,8 +80,8 @@ const (
 //   - Subsequent calls within the window: reset the timer — the reload
 //     slides forward, keeping the total batch bounded by the slowest caller.
 //   - debounceWindow == 0: synchronous fallback. Calls diffAndReload
-//     inline. This preserves pre-v2.7.0 behavior for call-sites that
-//     explicitly opt out (e.g. first-load bootstrap).
+//     inline, for call-sites that explicitly opt out (e.g. first-load
+//     bootstrap).
 //
 // `reason` is appended to pendingReasons for collector metrics. Deliberately
 // unfiltered for duplicates — a storm of 10 "source" events is itself a
@@ -89,10 +89,10 @@ const (
 func (m *ConfigManager) triggerDebouncedReload(reason string) {
 	clock := m.getClock()
 	if m.debounce.window <= 0 {
-		// Synchronous fallback — useful for v2.6.0 parity tests and for
+		// Synchronous fallback — used by tests that need no timer and by
 		// the initial Load() bootstrap where we don't want to gate startup
 		// on a timer. Observe reload duration so callers using the
-		// zero-window opt-out still feed the SLO histogram (B-3).
+		// zero-window opt-out still feed the reload-duration histogram.
 		m.recordReason(reason)
 		// Outermost reload entry → take reloadMu here (see the field doc in
 		// config.go). debounce.mu is not held at this point.
@@ -159,7 +159,7 @@ func (m *ConfigManager) fireDebounced() {
 	m.debounce.timer = nil
 	m.debounce.mu.Unlock()
 
-	// v2.8.0 B-3: observe debounce batch size (effectiveness signal)
+	// Observe debounce batch size (effectiveness signal)
 	// before the reload so the sample lands even if diffAndReload
 	// errors out. Sample count == fire count by construction.
 	m.getMetrics().ObserveDebounceBatch(len(reasons))
@@ -294,14 +294,11 @@ func (m *ConfigManager) expiredCommit() bool {
 // RLock at the start of diffAndReload. Snapshotting up-front lets the
 // I/O below run lock-free so /metrics scrapes (which take RLock via
 // GetConfig) aren't blocked by YAML parses or disk reads.
-//
-// v2.8.0 PR-3: extracted from the original 216-line diffAndReload to
-// give the snapshot/scan/classify/install seams readable names.
 type reloadPriorState struct {
 	hashes           map[string]string
 	mergedHashes     map[string]string
 	tenantSources    map[string]string
-	parsedDefaults   map[string]map[string]any // Issue #61: shadow-vs-cosmetic baseline
+	parsedDefaults   map[string]map[string]any // shadow-vs-cosmetic baseline
 	hierarchicalMode bool
 	// tree is the last commit's scan, the prior of this tick's walk
 	// (flatScanState.tree). It carries the mtimes the fast-path compares
@@ -378,8 +375,8 @@ type reloadResult struct {
 // a local struct under RLock, then releases the lock so subsequent disk
 // I/O + YAML parses run unblocked from /metrics scrapers.
 //
-// Trap codified in the original v2.7.0 diffAndReload header: never hold
-// m.mu across recomputeMergedHashWith — long holds stall scrapes.
+// Never hold m.mu across recomputeMergedHashWith — long holds stall
+// scrapes.
 func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -387,7 +384,7 @@ func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 		hashes:           m.hierarchy.hashes,
 		mergedHashes:     m.hierarchy.mergedHashes,
 		tenantSources:    m.hierarchy.tenantSources,
-		parsedDefaults:   m.hierarchy.parsedDefaults,  // Issue #61
+		parsedDefaults:   m.hierarchy.parsedDefaults,
 		graph:            m.hierarchy.graph,           // #1964: prior chain membership
 		platform:         m.hierarchy.platform,        // #2019: prior platform per-tenant blocks
 		profiles:         m.hierarchy.profiles,        // #2117: prior profiles
@@ -654,8 +651,7 @@ func (m *ConfigManager) classifyTenant(tid, srcPath string, prior reloadPriorSta
 		}
 		if prev, ok := prior.mergedHashes[tid]; ok && prev == mh {
 			// Defaults file changed but the resulting merged_hash
-			// didn't — "quiet defaults edit". v2.8.0 Issue #61 splits
-			// this into shadowed (tenant override blocked the change)
+			// didn't — "quiet defaults edit". It splits into shadowed (tenant override blocked the change)
 			// vs cosmetic (comment/reorder/whitespace).
 			//
 			// #1964: a chain-membership change whose merged_hash did not
@@ -724,7 +720,7 @@ func (m *ConfigManager) classifyAndCount(prior reloadPriorState, scan reloadScan
 		res.newMergedHashes[tid] = "" // filled below
 	}
 
-	// Issue #61: rebuild the parsedDefaults cache, reusing unchanged parses.
+	// Rebuild the parsedDefaults cache, reusing unchanged parses.
 	res.newParsedDefaults = m.rebuildParsedDefaults(prior, scan)
 
 	// Per-tick group-by buckets for the blast-radius histogram (see
@@ -750,7 +746,7 @@ func (m *ConfigManager) classifyAndCount(prior reloadPriorState, scan reloadScan
 		}
 	}
 
-	// Issue #61: emit one observation per non-empty bucket. Order
+	// Emit one observation per non-empty bucket. Order
 	// doesn't matter for Histogram observations; the per-key Observe
 	// is the only state mutation.
 	for k, n := range buckets {
@@ -783,7 +779,7 @@ func (m *ConfigManager) classifyAndCount(prior reloadPriorState, scan reloadScan
 // empty tree — is checked before anything is built, so a failure leaves
 // both planes on the previous state.
 //
-// SetLastReloadComplete (v2.8.0 B-1.P2-a) is stamped strictly post
+// SetLastReloadComplete is stamped strictly post
 // commit so the gauge cannot advance ahead of observable state.
 func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result reloadResult) error {
 	if len(scan.tree.Files) == 0 {
@@ -831,8 +827,7 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 // merged_hash moved — the "quiet defaults edit" case described in
 // ADR-017 Decision 7).
 //
-// v2.8.0 PR-3 decomposed the original 216-line implementation into
-// four named steps without changing semantics:
+// The reload is four named steps:
 //
 //  1. snapshotPriorState        — RLock-and-copy m.* hierarchy fields +
 //     the retained *treeScan (the prior)
@@ -842,7 +837,7 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 //     nor `_defaults.yaml` was found
 //     (sticky once flipped)
 //  3. classifyAndCount          — per-tenant dirty detection +
-//     Issue #61 effect classification
+//     effect classification
 //     (applied / shadowed / cosmetic) +
 //     blast-radius bucket emission
 //  4. installNewHierarchyState  — commitFlatFrom on the same scan, which
@@ -895,8 +890,7 @@ func (m *ConfigManager) reloadDir() (reloaded, noOp int, err error) {
 // unreadable; the merge itself errors only on parse failures,
 // which are returned to the caller.
 //
-// v2.8.0 Phase B Track A A4 (hierarchical-path companion of the flat-mode
-// fix in config.go): when the merge fails on a defaults-chain
+// When the merge fails on a defaults-chain
 // parse error, classify the offending file, increment
 // `da_config_parse_failure_total` and ERROR-log it. Cycle-6 RCA showed
 // that broken `_defaults.yaml` silently dropped the entire defaults

@@ -65,11 +65,11 @@ type ConfigMetrics struct {
 	ScanDuration       prometheus.Histogram
 	ReloadTriggers     *prometheus.CounterVec
 	DefaultsNoop       prometheus.Counter
-	ParseFailures      *prometheus.CounterVec   // v2.8.0 A-8d: per-file YAML parse failures
-	DefaultsShadowed   prometheus.Counter       // v2.8.0 Issue #61: shadowed defaults change (split from defaultsNoop)
-	BlastRadius        *prometheus.HistogramVec // v2.8.0 Issue #61: per-tick (reason,scope,effect) tenants-affected distribution
-	ReloadDuration     prometheus.Histogram     // v2.8.0 B-3: end-to-end diffAndReload elapsed (debounce window → atomic swap done)
-	DebounceBatch      prometheus.Histogram     // v2.8.0 B-3: count of triggers coalesced per fired window (debounce effectiveness)
+	ParseFailures      *prometheus.CounterVec   // per-file YAML parse failures
+	DefaultsShadowed   prometheus.Counter       // shadowed defaults change (apart from DefaultsNoop)
+	BlastRadius        *prometheus.HistogramVec // per-tick (reason,scope,effect) tenants-affected distribution
+	ReloadDuration     prometheus.Histogram     // end-to-end diffAndReload elapsed (debounce window → atomic swap done)
+	DebounceBatch      prometheus.Histogram     // count of triggers coalesced per fired window (debounce effectiveness)
 	LastScanComplete   prometheus.Gauge         // v2.8.0 B-1.P2-a: wall-clock unix seconds at most-recent successful conf.d tree scan completion (e2e harness anchor T1; production stuck-detection)
 	LastReloadComplete prometheus.Gauge         // v2.8.0 B-1.P2-a: wall-clock unix seconds at most-recent successful diffAndReload completion (e2e harness anchor T2; production stuck-detection)
 	ValidUntil         prometheus.Gauge         // #4263: unix seconds of the committed config's next threshold `expires:` (0: none)
