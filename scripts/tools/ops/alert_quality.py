@@ -42,6 +42,7 @@ from _lib_python import (  # noqa: E402
 )
 # #3213: a sample is read once, by the lib (+Inf / -Inf / NaN included).
 from _lib_prometheus import finite_row_samples  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
 # Migrated in #489 Phase B (was missing encoding setup → would crash on
@@ -621,7 +622,7 @@ def build_parser() -> argparse.ArgumentParser:
         add_prometheus_arg(parser, help_text=HELP_PROMETHEUS)
         parser.add_argument("--period", default="30d", help="分析期間（預設: 30d）")
         parser.add_argument("--tenant", help="篩選特定租戶")
-        parser.add_argument("--json", action="store_true", dest="json_output", help="JSON 格式輸出")
+        add_json_arg(parser, "JSON 格式輸出", dest="json_output")
         parser.add_argument("--markdown", action="store_true", help="Markdown 格式輸出")
         parser.add_argument("--ci", action="store_true", help="CI 模式: BAD 時 exit code 1")
         parser.add_argument("--min-score", type=float, default=0, help="CI 最低分數門檻（預設: 0）")
@@ -632,7 +633,7 @@ def build_parser() -> argparse.ArgumentParser:
         add_prometheus_arg(parser, help_text=HELP_PROMETHEUS)
         parser.add_argument("--period", default="30d", help="Analysis period (default: 30d)")
         parser.add_argument("--tenant", help="Filter to specific tenant")
-        parser.add_argument("--json", action="store_true", dest="json_output", help="JSON output")
+        add_json_arg(parser, "JSON output", dest="json_output")
         parser.add_argument("--markdown", action="store_true", help="Markdown output")
         parser.add_argument("--ci", action="store_true", help="CI mode: exit 1 if any BAD alert")
         parser.add_argument("--min-score", type=float, default=0, help="CI minimum score threshold (default: 0)")

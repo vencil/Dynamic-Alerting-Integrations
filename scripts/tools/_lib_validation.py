@@ -33,21 +33,6 @@ from _lib_constants import (
 )
 
 
-def detect_cli_lang() -> str:
-    """Detect CLI language from environment variables.
-
-    Checks in order: ``DA_LANG``, ``LC_ALL``, ``LANG``.
-    Returns ``'zh'`` if any starts with ``zh``, ``'en'`` otherwise.
-    """
-    for var in ("DA_LANG", "LC_ALL", "LANG"):
-        val: str = os.environ.get(var, "")
-        if val.startswith("zh"):
-            return "zh"
-        if val.startswith("en"):
-            return "en"
-    return "en"
-
-
 def parse_duration_seconds(value: Union[str, int, float, None]) -> Optional[int]:
     """Parse a Prometheus-style duration string to seconds.
 
@@ -675,15 +660,19 @@ def receiver_exactly_one_problem(rtype: str, receiver: dict[str, Any]) -> Option
 
 
 _TENANT_SCHEMA_BASENAME = "tenant-config.schema.json"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the tenant schema, which holds
+#: the receiver URL / smarthost `pattern` (#2180). Its reader fails closed
+#: without it, so every generate-routes run with such a receiver would stop.
+SHIPS_WITH = ("docs/schemas/tenant-config.schema.json",)
 _RECEIVER_FIELD_SCHEMAS: Optional[dict[str, dict[str, dict[str, Any]]]] = None
 
 
 def _find_tenant_schema() -> Optional[Path]:
     """Locate tenant-config.schema.json in either shipping layout.
 
-    Flat first: the da-tools image copies it beside this module (build.sh
-    ``REPO_DATA_FILES``, paired by ``REQUIRED_DATA_FILES`` in
-    check_build_completeness.py) and has no repo tree. Otherwise
+    Flat first: the da-tools image copies it beside this module
+    (``SHIPS_WITH``) and has no repo tree. Otherwise
     ``docs/schemas/`` under THIS tree's root (``find_project_root``; #1494 no
     counting of levels, #2845 never an enclosing project's).
     """
@@ -2068,12 +2057,3 @@ def receiver_required_problem(rtype: str, receiver: dict[str, Any], field: str) 
                 "is not in the format "
                 "tenant-config.schema.json requires")
     return None
-
-
-def i18n_text(zh: str, en: str) -> str:
-    """Return *zh* or *en* based on ``detect_cli_lang()`` result.
-
-    Intended as a lightweight ``window.__t`` equivalent for Python CLI tools,
-    replacing ad-hoc ``msg = zh if _LANG == 'zh' else en`` patterns.
-    """
-    return zh if detect_cli_lang() == "zh" else en

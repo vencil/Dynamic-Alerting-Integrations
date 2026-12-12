@@ -16,9 +16,8 @@ them directly, so a direct-only scan reports them as reaching nothing.
 Where the packs live differs by layout, and neither is found by counting
 directory levels (issue 1494):
 
-* image — ``build.sh`` ``REPO_DATA_FILES`` ships ``rule-pack-*.yaml`` flat
-  beside this module (paired by ``REQUIRED_DATA_FILES`` in
-  ``check_build_completeness.py``);
+* image — ``rule-pack-*.yaml`` flat beside this module: the threshold packs
+  ``_rule_packs_generated`` (imported below) declares in its ``SHIPS_WITH``;
 * repo — ``rule-packs/`` under this tree's root (``find_project_root``).
 
 ``migrate-rule`` asks the other direction (``alerts_reading_metric``): which

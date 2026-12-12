@@ -599,6 +599,12 @@ PLATFORM_ALERT_IDENTITY_LABELS = (
 # fixed sample goes stale the moment anyone adds an alert, and it did: the pack
 # grew 5 alerts (#1259, #1266) while this PR was open, none of them sampled.
 _PLATFORM_RULES_BASENAME = "configmap-rules-platform.yaml"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the platform pack. Without
+#: it platform_alert_identities() falls back to a 6-entry constant against a
+#: 41-entry pack (measured), and an alert missing from the probe set is one
+#: nothing tests — the fail-OPEN direction (#1494).
+SHIPS_WITH = ("k8s/03-monitoring/configmap-rules-platform.yaml",)
 
 
 def _find_platform_rules_configmap() -> "Path | None":
@@ -616,8 +622,8 @@ def _find_platform_rules_configmap() -> "Path | None":
     ⛔ Look for the pack where THIS tree puts it, not for a project marker
     (#1533 §2). Two layouts ship this module:
 
-    * the image: the pack sits beside it (``build.sh`` ``REPO_DATA_FILES``,
-      paired to this module by ``REQUIRED_DATA_FILES``). No marker and no
+    * the image: the pack sits beside it (``SHIPS_WITH`` above). No marker
+      and no
       ``k8s/`` exist on that ancestor chain, so this is checked first.
     * a checkout, a ``git archive`` tarball or a vendored copy of the tree:
       the module is at ``<root>/scripts/tools/ops/`` and the pack at

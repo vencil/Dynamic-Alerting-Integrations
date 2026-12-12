@@ -1106,12 +1106,12 @@ class TestPinnedInvocationCapability:
         assert len(issues) == 1
         assert issues[0].check == "datools-pin-not-shipped"
         assert "cutover.py" in issues[0].message
-        assert "TOOL_FILES" in issues[0].message
+        assert "shipped set" in issues[0].message
 
     def test_unknown_command_wins_over_not_shipped(self, tmp_path):
         """A command that is not in COMMAND_MAP has no script to ship.
 
-        Reporting both would name a remedy (add X to TOOL_FILES) for a file
+        Reporting both would name a remedy (ship X) for a file
         that does not exist.
         """
         issues = self._issues(
@@ -1129,12 +1129,12 @@ class TestPinnedInvocationCapability:
                 "docker run ghcr.io/vencil/da-tools:v2.9.0 validate"),
                 caps={})
 
-    def test_empty_tool_files_is_refused(self, tmp_path):
+    def test_empty_shipped_set_is_refused(self, tmp_path):
         """Half an oracle is still an oracle that knows nothing.
 
-        An empty TOOL_FILES would make EVERY dispatched command look
+        An empty shipped set would make EVERY dispatched command look
         unshipped — a wall of findings that reads as a broken parser, not a
-        broken build.sh — so it is refused at the door like the empty map.
+        broken image — so it is refused at the door like the empty map.
         """
         with pytest.raises(ValueError, match="empty COMMAND_MAP"):
             self._issues(tmp_path, _FENCE.format(

@@ -241,7 +241,7 @@ def test_it_recommends_no_copy_and_no_optional_overrides_listing(tmp_path):
     rows = json.loads(r.stdout)
     assert not [c for c in rows if c["check"] == "unsupplied_defaults"], rows
     row = next(c for c in rows if c["check"] == "platform_defaults")
-    text = json.dumps(row) + vc._CHECK_HINTS["platform_defaults"][0] + vc._PLATFORM_DEFAULTS_WITHHELD_HINT
+    text = json.dumps(row) + vc._check_hint("platform_defaults")[0] + vc._PLATFORM_DEFAULTS_WITHHELD_HINT
     assert "optional_overrides" not in text, text
     assert "Add the key" not in text, text
 

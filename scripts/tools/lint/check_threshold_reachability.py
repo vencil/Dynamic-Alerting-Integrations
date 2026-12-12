@@ -70,7 +70,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 # ADR-036 step 4 (#2906): the tracked defaults artifacts (conf.d files) are
 # read by `da-guard parse-tree`; so is the `_defaults.yaml` a generator writes
 # (ADR-036 §12, #3206: it is a conf.d file once written). The chart values are

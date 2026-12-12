@@ -64,6 +64,7 @@ from _lib_exitcodes import (  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_consumer_read import binary_data_bytes  # noqa: E402  (#3461: the one binaryData decode)
 import _lib_parse_cache  # noqa: E402  (#1525: exit_on_parse_tree_error)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_parse_tree  # noqa: E402  (ADR-036 §7 step 9: Go classes the key names)
 from _lib_io import safe_label  # noqa: E402
 from _lib_tenant_values import exit_on_served_values_error  # noqa: E402  (#1525)
@@ -614,10 +615,7 @@ def main():
         "--dry-run", action="store_true",
         help="List tenants without running health checks",
     )
-    parser.add_argument(
-        "--json", action="store_true",
-        help="Output JSON only (no text report)",
-    )
+    add_json_arg(parser, "Output JSON only (no text report)")
     args = parser.parse_args()
 
     # #1525: both modes read the tree; --tenants picks among its tenants.

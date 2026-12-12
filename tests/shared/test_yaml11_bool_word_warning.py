@@ -155,7 +155,7 @@ def test_both_lint_paths_warn_naming_file_and_field(tmp_path, field, word):
     assert row["details"] == warns, row
     # 盲審第 5 輪：row 的 hint 只指回各行，補救方式寫在每一行自己身上。
     assert row["hint"] is None, row
-    assert "as its own line says" in vc._CHECK_HINTS["yaml_quoting"][0]
+    assert "as its own line says" in vc._check_hint("yaml_quoting")[0]
 
 
 @pytest.mark.parametrize("field", sorted(FIELDS))

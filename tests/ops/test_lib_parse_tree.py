@@ -244,10 +244,14 @@ def test_a_tree_document_names_the_identity_the_exporter_reports(tmp_path) -> No
 
 
 def test_the_image_ships_the_module() -> None:
-    build = (ROOT / "components/da-tools/app/build.sh").read_text(encoding="utf-8")
-    assert any(line.strip() == "_lib_parse_tree.py" for line in build.splitlines()), (
-        "build.sh does not copy _lib_parse_tree.py: every conf.d tool in the image "
-        "would ImportError")
+    sys.path.insert(0, str(ROOT / "scripts" / "tools" / "lint"))
+    try:
+        from _shipped_set import compute_tree
+    finally:
+        sys.path.remove(str(ROOT / "scripts" / "tools" / "lint"))
+    assert "scripts/tools/_lib_parse_tree.py" in compute_tree().files, (
+        "the da-tools image does not ship _lib_parse_tree.py: every conf.d tool "
+        "in the image would ImportError")
 
 
 

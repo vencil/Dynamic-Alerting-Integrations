@@ -365,9 +365,9 @@ MUTATIONS: list[Mutation] = [
         old="    return url_problem(url)\n",
         new="    return None\n",
     ),
-    # ── detect_cli_lang (_lib_validation) ────────────────────────
+    # ── detect_cli_lang (_lib_i18n) ──────────────────────────────
     Mutation(
-        target_file="scripts/tools/_lib_validation.py",
+        target_file="scripts/tools/_lib_i18n.py",
         test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
         label="detect_lang: swap precedence (DA_LANG/LC_ALL/LANG → LANG/LC_ALL/DA_LANG)",
         fn_name="detect_cli_lang",
@@ -375,16 +375,16 @@ MUTATIONS: list[Mutation] = [
         new='for var in ("LANG", "LC_ALL", "DA_LANG"):',
     ),
     Mutation(
-        target_file="scripts/tools/_lib_validation.py",
+        target_file="scripts/tools/_lib_i18n.py",
         test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
         label="detect_lang: default falls to 'zh' instead of 'en'",
         fn_name="detect_cli_lang",
         old='        if val.startswith("en"):\n            return "en"\n    return "en"',
         new='        if val.startswith("en"):\n            return "en"\n    return "zh"',
     ),
-    # ── i18n_text (_lib_validation) ──────────────────────────────
+    # ── i18n_text (_lib_i18n) ────────────────────────────────────
     Mutation(
-        target_file="scripts/tools/_lib_validation.py",
+        target_file="scripts/tools/_lib_i18n.py",
         test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
         label="i18n: swap zh/en branches (always returns wrong language)",
         fn_name="i18n_text",
@@ -648,11 +648,11 @@ MUTATIONS: list[Mutation] = [
     Mutation(
         target_file="scripts/tools/lint/check_build_completeness.py",
         test_file="tests/lint/test_check_build_completeness.py",
-        label="append-form tripwire: stop rejecting `NAME+=(`",
-        fn_name="check_append_form_arrays",
+        label="hand-list tripwire: stop rejecting `TOOL_FILES=(` / `+=(` in build.sh",
+        fn_name="check_build_sh_uses_shipped_set",
         old="        for m in pattern.finditer(src):",
         new="        for m in []:",
-        kill_test="test_append_form_is_an_error",
+        kill_test="test_a_reintroduced_hand_list_is_an_error",
     ),
     Mutation(
         target_file="scripts/tools/lint/_lint_helpers.py",

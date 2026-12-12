@@ -1,7 +1,7 @@
 """`matches` judges a pattern's ReDoS guard once, not per evaluation
 (da-tools refactor W4).
 
-`_evaluate_operator` asks `_regex_refusal` on every `matches` evaluation —
+`_evaluate_operator` asks `_regex_refusal` (in `_lib_policy_rules`) on every `matches` evaluation —
 every tenant, every element of a list field — for rules built without the
 load-time check too, and the answer is a function of the pattern alone. It
 parsed the pattern each time (~15µs against ~1µs for the search). These pin
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import pytest
 
+import _lib_policy_rules as rules_lib  # noqa: E402
 import policy_engine as pe  # noqa: E402
 
 
@@ -21,8 +22,10 @@ def judged(monkeypatch):
     """How many times a pattern is parsed for the guard."""
     pe._regex_refusal.cache_clear()
     calls = []
-    real = pe._has_nested_repeat
-    monkeypatch.setattr(pe, "_has_nested_repeat", lambda p: calls.append(p) or real(p))
+    # The guard lives with the rule loading (W3a); patch it where it is read.
+    assert pe._regex_refusal is rules_lib._regex_refusal
+    real = rules_lib._has_nested_repeat
+    monkeypatch.setattr(rules_lib, "_has_nested_repeat", lambda p: calls.append(p) or real(p))
     yield calls
     pe._regex_refusal.cache_clear()
 
