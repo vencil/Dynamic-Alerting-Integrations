@@ -1,0 +1,206 @@
+"""Unused code in the da-tools shipped set only goes down.
+
+vulture (pinned in requirements/ci-constraints.txt) runs over the files the
+da-tools image ships — its entrypoint plus the ``.py`` files of build.sh's
+``TOOL_FILES`` (`shipped_files()`) — and every finding is listed in ALLOWLIST
+under a group that says why it is still there. The test is red when:
+
+- vulture reports something the list does not name: delete it, or add
+  ``<path> <kind> <name>`` under the group that says why it stays;
+- the list names something vulture no longer reports: delete that line (the
+  list only shrinks);
+- ``[unused-import]`` is not exactly the reported unused imports.
+
+The other groups' reasons are not checked. An entry is (repo-relative path,
+vulture's kind word, name) — never a line number, so moving code does not
+churn the list. The same name reported twice in one file (e.g. a variable
+assigned in four branches) is one entry.
+
+Why the shipped set and not the repo: vulture is a whole-program name match,
+so a name a repo-only lint tool or a test still calls counts as unused here.
+That is the point: it is dead weight in the image. ``[repo-tool-only]`` and
+``[test-only]`` say which of those has a caller outside the image.
+
+Why ``--min-confidence 60`` (vulture's default): at 80/90 vulture only
+reports unused imports, fixed-signature parameters and unreachable code (4
+findings on the day this was written), which would leave every unused
+function, class and constant out of the ratchet. At 60 it reports those too;
+the false positives it brings (protocol methods, fields read through
+``asdict()``) are few and stable by name, so they are listed, not filtered.
+Unused imports come out of the same run (vulture rates them 90%).
+
+A vulture line this file cannot parse fails the test rather than being
+dropped. vulture other than the pinned version fails too: another version
+may report a different set.
+
+No vulture → skip; VIBE_REQUIRE_VULTURE=1 (CI's python-tests-run, which
+installs it) fails instead.
+"""
+from __future__ import annotations
+
+import importlib.metadata
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TOOLS_DIR = REPO_ROOT / "scripts" / "tools"
+ENTRYPOINT = REPO_ROOT / "components" / "da-tools" / "app" / "entrypoint.py"
+CONSTRAINTS = REPO_ROOT / "requirements" / "ci-constraints.txt"
+ALLOWLIST = Path(__file__).resolve().parent / "datools_deadcode_allowlist.txt"
+
+MIN_CONFIDENCE = 60
+IMPORT_GROUP = "unused-import"
+GROUPS = ("false-positive", "record-field", "repo-tool-only", "test-only", "unused",
+          IMPORT_GROUP)
+KINDS = ("attribute", "class", "function", "import", "method", "property", "variable")
+
+_GROUP_RE = re.compile(r"^\[([a-z-]+)\]\s+\S")
+_ENTRY_RE = re.compile(r"^(\S+) (\S+) (\S+)$")
+_FINDING_RE = re.compile(r"^(\S+?):\d+: unused (\w+) '([^']+)' \(\d+% confidence")
+
+_REQUIRE = os.environ.get("VIBE_REQUIRE_VULTURE") == "1"
+_TIMEOUT = 600
+
+Key = tuple[str, str, str]
+
+
+def shipped_files() -> list[Path]:
+    """The Python files the da-tools image ships.
+
+    Today: the entrypoint plus build.sh ``TOOL_FILES`` (read with the
+    repo's own parser, never a copy). When build.sh stops listing them by
+    hand, this is the one place to change.
+    """
+    sys.path.insert(0, str(TOOLS_DIR / "lint"))
+    try:
+        from _lint_helpers import parse_build_sh_tool_paths
+    finally:
+        sys.path.remove(str(TOOLS_DIR / "lint"))
+    rel = sorted(p for p in parse_build_sh_tool_paths() if p.endswith(".py"))
+    return [ENTRYPOINT, *(TOOLS_DIR / p for p in rel)]
+
+
+def parse_allowlist(text: str) -> dict[Key, str]:
+    """(path, kind, name) → group. Raises ValueError on a malformed line, an
+    unknown group or kind, an entry before any group, or a duplicate entry."""
+    out: dict[Key, str] = {}
+    group = None
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = _GROUP_RE.match(line)
+        if m:
+            group = m.group(1)
+            if group not in GROUPS:
+                raise ValueError(f"line {n}: unknown group [{group}] (known: {', '.join(GROUPS)})")
+            continue
+        m = _ENTRY_RE.match(line)
+        if not m:
+            raise ValueError(f"line {n}: expected `[group] reason` or `<path> <kind> <name>`, got {raw!r}")
+        if group is None:
+            raise ValueError(f"line {n}: entry before any `[group] reason` line")
+        key = (m.group(1), m.group(2), m.group(3))
+        if key[1] not in KINDS:
+            raise ValueError(f"line {n}: unknown kind {key[1]!r} (known: {', '.join(KINDS)})")
+        if key in out:
+            raise ValueError(f"line {n}: duplicate entry {' '.join(key)}")
+        out[key] = group
+    return out
+
+
+def parse_vulture(stdout: str) -> set[Key]:
+    """vulture's report → (path, kind, name). Raises ValueError on a line it
+    cannot read, so nothing vulture says is silently dropped."""
+    out: set[Key] = set()
+    for raw in stdout.splitlines():
+        if not raw.strip():
+            continue
+        m = _FINDING_RE.match(raw)
+        if not m:
+            raise ValueError(f"unparsed vulture line: {raw!r}")
+        out.add((m.group(1), m.group(2), m.group(3)))
+    return out
+
+
+def _pinned_vulture() -> str:
+    for line in CONSTRAINTS.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^vulture==(\S+)", line.strip())
+        if m:
+            return m.group(1)
+    raise AssertionError(f"{CONSTRAINTS.relative_to(REPO_ROOT)} does not pin vulture")
+
+
+def test_shipped_set_is_the_build_sh_list():
+    files = shipped_files()
+    assert len(files) > 10, files
+    missing = [str(p.relative_to(REPO_ROOT)) for p in files if not p.is_file()]
+    assert not missing, f"build.sh TOOL_FILES names files that do not exist: {missing}"
+
+
+def test_allowlist_parses():
+    parse_allowlist(ALLOWLIST.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("text, why", [
+    ("a.py function f\n", "entry before any"),
+    ("[nope] reason\na.py function f\n", "unknown group"),
+    ("[unused] reason\na.py function f\na.py function f\n", "duplicate"),
+    ("[unused] reason\na.py function\n", "expected"),
+    ("[unused] reason\na.py func f\n", "unknown kind"),
+])
+def test_allowlist_parser_refuses(text, why):
+    with pytest.raises(ValueError, match=why):
+        parse_allowlist(text)
+
+
+def test_vulture_parser_refuses_a_line_it_cannot_read():
+    assert parse_vulture("a.py:3: unused function 'f' (60% confidence)\n") == {("a.py", "function", "f")}
+    with pytest.raises(ValueError, match="unparsed"):
+        parse_vulture("a.py:3: unreachable code after 'return' (100% confidence)\n")
+
+
+def test_vulture_matches_the_allowlist():
+    if importlib.util.find_spec("vulture") is None:
+        assert not _REQUIRE, "VIBE_REQUIRE_VULTURE=1 but vulture is not installed"
+        pytest.skip("vulture not installed (set VIBE_REQUIRE_VULTURE=1 to fail instead)")
+    want = _pinned_vulture()
+    have = importlib.metadata.version("vulture")
+    assert have == want, (
+        f"vulture {have} is installed, the list was taken with {want}: "
+        f"pip install vulture=={want} -c requirements/ci-constraints.txt")
+
+    files = [str(p.relative_to(REPO_ROOT)) for p in shipped_files()]
+    proc = subprocess.run(
+        [sys.executable, "-m", "vulture", "--min-confidence", str(MIN_CONFIDENCE), *files],
+        cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", timeout=_TIMEOUT)
+    # 0: nothing found, 3: dead code found; anything else is vulture failing.
+    assert proc.returncode in (0, 3), f"vulture exited {proc.returncode}:\n{proc.stderr}"
+    found = parse_vulture(proc.stdout)
+    allowed = parse_allowlist(ALLOWLIST.read_text(encoding="utf-8"))
+
+    rel_allow = ALLOWLIST.relative_to(REPO_ROOT)
+    problems: list[str] = []
+    new = sorted(found - allowed.keys())
+    if new:
+        problems.append(
+            f"vulture reports unused code in the da-tools shipped set, not in {rel_allow}:\n"
+            + "".join(f"  {' '.join(k)}\n" for k in new)
+            + "Delete each, or — if it must stay — add its line under the group that says why "
+            "(a new reason is a new `[group] reason` line).")
+    gone = sorted(allowed.keys() - found)
+    if gone:
+        problems.append(
+            f"{rel_allow} names code vulture no longer reports (now used, or deleted):\n"
+            + "".join(f"  {' '.join(k)}\n" for k in gone) + "Delete these lines: the list only shrinks.")
+    for key in sorted(found & allowed.keys()):
+        if (allowed[key] == IMPORT_GROUP) != (key[1] == "import"):
+            problems.append(f"{' '.join(key)} is under [{allowed[key]}]: "
+                            f"[{IMPORT_GROUP}] holds exactly the unused imports.")
+    assert not problems, "\n\n".join(problems)

@@ -1,0 +1,168 @@
+# What vulture reports unused in the da-tools shipped set: the image's
+# entrypoint plus the .py files of components/da-tools/app/build.sh TOOL_FILES.
+# Guarded by tests/ops/test_datools_deadcode_ratchet.py: a finding missing
+# here, or a line vulture no longer reports, is red. The list only shrinks.
+#
+# `[group] reason` starts a group; each line below it is
+# `<repo-relative path> <kind> <name>`, kind being vulture's word (function,
+# method, class, property, variable, attribute, import). No line numbers.
+# Only [unused-import] is checked (it holds exactly the import findings);
+# the other reasons are not.
+#
+# "Shipped set" is what vulture sees: a name used ONLY outside it (a repo
+# lint/dx tool, a test) is dead weight in the image even though the repo uses it.
+
+[false-positive] vulture cannot see the caller: a stdlib protocol method or attribute (io writable, BaseHTTPRequestHandler do_GET/log_message, HTTPRedirectHandler.redirect_request and its fixed parameters, PEP 562 module __getattr__, sys.__stdin__, __qualname__), or a name read through getattr
+components/da-tools/app/entrypoint.py attribute __stdin__
+scripts/tools/_lib_exitcodes.py attribute __stdin__
+scripts/tools/_lib_exitcodes.py method writable
+scripts/tools/_lib_output.py method writable
+scripts/tools/_lib_io.py attribute env_fallback
+scripts/tools/ops/_federation_revocation_reconciler.py method do_GET
+scripts/tools/ops/_federation_revocation_reconciler.py method log_message
+scripts/tools/ops/_registry_lib.py function __getattr__
+scripts/tools/ops/migrate_credentials.py attribute __qualname__
+scripts/tools/ops/policy_opa_bridge.py method redirect_request
+scripts/tools/ops/policy_opa_bridge.py variable fp
+scripts/tools/ops/policy_opa_bridge.py variable newurl
+
+[record-field] a dataclass / NamedTuple field the tool fills but no shipped code reads by attribute: serialised through asdict() into the tool's JSON (alert_quality, threshold_recommend, notification_tester), or part of a record tests and callers read; dropping one changes a record's shape
+scripts/tools/_lib_confd.py variable unscannable
+scripts/tools/_lib_key_verdict.py variable switched_off_with
+scripts/tools/_lib_parse_tree.py variable marker_value
+scripts/tools/_lib_tenant_state.py variable tenant_api_version
+scripts/tools/_lib_tenant_values.py attribute root_defaults_refused
+scripts/tools/_lib_tenant_values.py attribute root_defaults_reserved
+scripts/tools/_lib_tenant_values.py variable root_defaults_refused
+scripts/tools/_lib_tenant_values.py variable root_defaults_reserved
+scripts/tools/_lib_tenant_values.py variable switched_off_with
+scripts/tools/ops/_gsvc_proto.py attribute base_blobs
+scripts/tools/ops/_gsvc_proto.py variable base_blobs
+scripts/tools/ops/alert_correlate.py variable window_start
+scripts/tools/ops/alert_quality.py attribute avg_resolution_secs
+scripts/tools/ops/alert_quality.py attribute days_since_last_fire
+scripts/tools/ops/alert_quality.py attribute total_alertnames
+scripts/tools/ops/alert_quality.py variable avg_resolution_secs
+scripts/tools/ops/alert_quality.py variable days_since_last_fire
+scripts/tools/ops/alert_quality.py variable total_alertnames
+scripts/tools/ops/notification_tester.py variable url_tested
+scripts/tools/ops/threshold_recommend.py attribute canonical_key
+scripts/tools/ops/threshold_recommend.py attribute served_value
+scripts/tools/ops/threshold_recommend.py variable canonical_key
+scripts/tools/ops/threshold_recommend.py variable conservative_cluster
+scripts/tools/ops/threshold_recommend.py variable served_value
+
+[repo-tool-only] called only by repo tools outside the image (scripts/tools/dx, scripts/tools/lint, scripts/ops, scripts/session-guards, unshipped scripts/tools/_lib_*): candidates to move out of the shipped files
+scripts/tools/_lib_compat.py function require_git_project_root
+scripts/tools/_lib_compat.py function workflow_command
+scripts/tools/_lib_compat.py function write_document_bytes
+scripts/tools/_lib_compat.py function write_output_bytes
+scripts/tools/_lib_constants.py variable RESERVED_KEY_READERS
+scripts/tools/_lib_constants.py variable RESERVED_PREFIX_READERS
+scripts/tools/_lib_consumer_read.py function any_yaml_documents
+scripts/tools/_lib_consumer_read.py function any_yaml_text_documents_each
+scripts/tools/_lib_consumer_read.py function configmap_rules_object_name
+scripts/tools/_lib_consumer_read.py function kubernetes_text_documents_each
+scripts/tools/_lib_consumer_read.py function promql_selectors
+scripts/tools/_lib_engine.py method describe
+scripts/tools/_lib_exitcodes.py function get_caller_error_code
+scripts/tools/_lib_exitcodes.py function get_crash_exit_code
+scripts/tools/_lib_exitcodes.py function use_hook_protocol
+scripts/tools/_lib_output.py function keep_own_mode
+scripts/tools/_lib_parse_tree.py function metric_labels
+scripts/tools/_lib_parse_tree.py function names_carrier
+scripts/tools/_lib_parse_tree.py function threshold_values
+scripts/tools/_lib_tenant_values.py function recorded_at
+scripts/tools/_lib_yaml_strict.py function reject_equal_constructed_keys
+scripts/tools/_lib_yaml_strict.py function strict_safe_load_all
+scripts/tools/ops/_observed_map_lib.py function check_consistency
+scripts/tools/ops/_registry_lib.py function check_surface
+scripts/tools/ops/_registry_lib.py function exporters_problems
+scripts/tools/ops/_registry_lib.py function image_ref
+scripts/tools/ops/_registry_lib.py function is_flat_key
+scripts/tools/ops/_registry_lib.py function membership_universe
+scripts/tools/ops/_registry_lib.py function pack_exporters
+scripts/tools/ops/_registry_lib.py function presence_problems
+scripts/tools/ops/_registry_lib.py function prose_key_tokens
+scripts/tools/ops/_registry_lib.py function undeclared_notice_kinds
+scripts/tools/ops/_registry_lib.py function validate_registry
+scripts/tools/ops/init_project.py function _gen_defaults_yaml
+
+[test-only] only tests call or read it (a seam kept for a test, or a helper whose production caller is gone)
+scripts/tools/_lib_compat.py variable PROJECT_ROOT_MARKERS
+scripts/tools/_lib_confedit.py function emit_all
+scripts/tools/_lib_consumer_read.py class ChartValuesRules
+scripts/tools/_lib_consumer_read.py function stale_rule_source_entries
+scripts/tools/_lib_exitcodes.py function reset_exit_state
+scripts/tools/_lib_kubectl.py function environment_failure_text
+scripts/tools/_lib_metric_sources.py function federated_infra_keep_regex
+scripts/tools/_lib_metric_sources.py function federated_infra_selector
+scripts/tools/_lib_metric_sources.py function unguarded_absences
+scripts/tools/_lib_output.py variable OUTPUT_ENTRY_POINTS
+scripts/tools/_lib_parse_cache.py function refusal_now
+scripts/tools/_lib_parse_tree.py function confd_encode
+scripts/tools/_lib_parse_tree.py property not_a_file
+scripts/tools/_lib_paths.py function require_file
+scripts/tools/_lib_tenant_state.py function load_state_file
+scripts/tools/_lib_validation.py function value_paths_to_mask
+scripts/tools/_lib_validation.py function yaml_bool_literals
+scripts/tools/_lib_validation.py variable PLAINTEXT_POLICIES
+scripts/tools/ops/_grar_merge.py variable FINDING_SEVERITIES
+scripts/tools/ops/_grar_render.py function load_base_config_file
+scripts/tools/ops/_grar_validate.py function writes_nothing
+scripts/tools/ops/_gsvc_proto.py function decode_frames
+scripts/tools/ops/_gsvc_proto.py function self_check_problem
+scripts/tools/ops/_gsvc_proto.py function validate_answer_problem
+scripts/tools/ops/_gsvc_proto.py variable SELF_CHECK_REASONS
+scripts/tools/ops/_observed_map_lib.py variable usable_for_recommend
+scripts/tools/ops/_registry_lib.py function default_value
+scripts/tools/ops/_registry_lib.py function generated_file_paths
+scripts/tools/ops/_registry_lib.py function regen_surfaces
+scripts/tools/ops/_registry_lib.py function validation_candidates
+scripts/tools/ops/_threshold_alerts.py function build_index
+scripts/tools/ops/analyze_rule_pack_gaps.py variable SCRIPT_DIR
+scripts/tools/ops/backtest_threshold.py variable IMPACT_KINDS
+scripts/tools/ops/config_diff.py variable GITHUB_COMMENT_HARD_LIMIT
+scripts/tools/ops/deprecate_rule.py function carrier_health
+scripts/tools/ops/deprecate_rule.py function exporter_verdicts
+scripts/tools/ops/diagnose.py function lookup_tenant_profile
+scripts/tools/ops/explain_route.py function effective_sub_routes
+scripts/tools/ops/generate_alertmanager_routes.py function resolve_policy_file
+scripts/tools/ops/generate_alertmanager_routes.py variable FLAGS_CLASSIFIED_BY_MODE_GUARD
+scripts/tools/ops/generate_alertmanager_routes.py variable FLAGS_GUARDED_BY_BASE_CONFIG_CHECK
+scripts/tools/ops/generate_alertmanager_routes.py variable FLAGS_READ_IN_EVERY_MODE
+scripts/tools/ops/init_project.py function _gen_tenant_yaml
+scripts/tools/ops/init_project.py function _possible_mentions
+scripts/tools/ops/lint_custom_rules.py function collect_files
+scripts/tools/ops/migrate_rule.py function extract_label_matchers
+scripts/tools/ops/offboard_tenant.py function find_config_file
+scripts/tools/ops/onboard_platform.py function generate_tenant_routing_yamls
+scripts/tools/ops/onboard_platform.py function parse_scrape_configs
+scripts/tools/ops/onboard_platform.py function scan_rule_files
+scripts/tools/ops/shadow_verify.py function run_cmd
+scripts/tools/ops/state_reconcile.py function read_state
+
+[unused] nothing calls or reads it, tests included (a test may name it in a docstring or a scan, never use it)
+scripts/tools/_lib_confedit.py variable HeadFor
+scripts/tools/_lib_exitcodes.py function note_stdout_failure
+scripts/tools/_lib_io.py function add_ci_arg
+scripts/tools/_lib_io.py function add_config_dir_arg
+scripts/tools/_lib_io.py function add_json_arg
+scripts/tools/_lib_io.py function load_yaml_file
+scripts/tools/_lib_parse_cache.py function read_file_alone
+scripts/tools/_lib_prometheus.py function query_prometheus_instant
+scripts/tools/_lib_prometheus.py function query_prometheus_range
+scripts/tools/_lib_tenant_values.py variable KeyChecks
+scripts/tools/_lib_validation.py variable PLAINTEXT_CATEGORIES
+scripts/tools/dx/compile_custom_alerts.py variable PACK_NAME
+scripts/tools/lint/check_confd_schema.py variable file_schema_name
+scripts/tools/ops/_grar_parse.py variable RAW_PLACES
+scripts/tools/ops/alert_correlate.py variable ISO_FORMAT
+scripts/tools/ops/deprecate_rule.py function load_yaml_file
+scripts/tools/ops/migrate_credentials.py variable TOOL
+scripts/tools/ops/scaffold_tenant.py function prompt_choice
+scripts/tools/ops/shadow_verify.py variable all_checks
+
+[unused-import] an import nothing in the file uses (vulture 90% confidence): delete it, or re-export with `# noqa: F401` if a caller imports it from here
+scripts/tools/_lib_confd.py import Collection
+scripts/tools/ops/validate_config.py import load_yaml_file
