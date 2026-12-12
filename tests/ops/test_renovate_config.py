@@ -73,8 +73,9 @@ EXPECTED_DEPNAMES = {
     # test_busybox_is_matched_in_both_consumer_charts is the one that proves it.
     "busybox",
     # ADR-042 item 7: the threshold-exporter shard-owner init container.
-    # Independent of init_project.GITLAB_KUBECTL_IMAGE (the tag-only ref
-    # da-tools init hands customers), which no updater bumps.
+    # Independent of init_project.GITLAB_KUBECTL_IMAGE (the ref da-tools init
+    # hands customers), which is depName `delivered/alpine/kubectl` in its own
+    # group — DELIVERED_DEPNAMES below.
     "alpine/kubectl",
 }
 
@@ -92,6 +93,30 @@ FORGE_E2E_DEPNAMES = {"gitlab/gitlab-ce"}
 # until try-local is moved to the same tag — the accepted cost of A′.
 TRY_LOCAL_ONLY_DEPNAMES = {"prom/pushgateway", "curlimages/curl"}
 FORGE_E2E_SCRIPT = "scripts/ops/forge_e2e_run.sh"
+
+# #4653: the third-party images `da-tools init` writes into a CUSTOMER's
+# pipeline. depName is `delivered/<image>` (packageName the real image), so
+# they never share a depName — or a group — with the same image deployed by our
+# charts (`alpine/kubectl` above). Each depName -> the files Renovate must move
+# together; a file missing here is a pin a Renovate PR would leave behind.
+DELIVERED_SITES = {
+    "delivered/alpine/kubectl": {
+        "scripts/tools/ops/init_project.py",
+        ".github/workflows/nightly-image-scan.yaml",
+    },
+    "delivered/alpine/helm": {
+        "scripts/tools/ops/init_project.py",
+        ".github/workflows/nightly-image-scan.yaml",
+        # azure/setup-helm takes a version, not an image: the one site without
+        # a digest (DELIVERED_VERSION_ONLY_FILES).
+        "tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators.js",
+    },
+}
+DELIVERED_DEPNAMES = set(DELIVERED_SITES)
+DELIVERED_VERSION_ONLY_FILES = {
+    "tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators.js",
+}
+NIGHTLY = ".github/workflows/nightly-image-scan.yaml"
 
 
 # #1354 option B: the built-in managers the owner approved, on top of custom.regex.
@@ -137,21 +162,67 @@ def _files_for_manager(mgr: dict) -> list[Path]:
     return out
 
 
+_TEMPLATE_FIELD = re.compile(r"\{\{\{?\s*(\w+)\s*\}?\}\}")
+
+
+def _render(template: str, groups: dict) -> str:
+    """The `{{{name}}}` / `{{name}}` substitution Renovate's *Template fields
+    use, over the regex's named groups. Anything else in a template is not
+    modelled and fails the suite rather than rendering wrong."""
+    out = _TEMPLATE_FIELD.sub(lambda m: groups[m.group(1)] or "", template)
+    assert "{{" not in out and "}}" not in out, f"unmodelled template: {template!r}"
+    return out
+
+
+def _with_templates(mgr: dict, groups: dict) -> dict:
+    dep = {k: v for k, v in groups.items() if v is not None}
+    for field in ("depName", "packageName"):
+        if f"{field}Template" in mgr:
+            dep[field] = _render(mgr[f"{field}Template"], groups)
+    return dep
+
+
 def _extract(mgr: dict) -> list[dict]:
-    """Apply a customManager's matchStrings to its files; return captured deps."""
+    """Apply a customManager's matchStrings to its files; return captured deps.
+
+    `matchStringsStrategy: recursive` (#4653) as Renovate runs it: each string
+    searches only inside the matches of the one before it, and a dep comes from
+    a match of the LAST one. Any other non-default strategy is not modelled."""
     regexes = [_py_regex(s) for s in mgr["matchStrings"]]
+    strategy = mgr.get("matchStringsStrategy", "any")
+    assert strategy in ("any", "recursive"), f"unmodelled matchStringsStrategy {strategy!r}"
     found: list[dict] = []
     for f in _files_for_manager(mgr):
         text = f.read_text(encoding="utf-8")
-        for rx in regexes:
-            for m in rx.finditer(text):
-                found.append({"file": f.relative_to(REPO).as_posix(), **m.groupdict()})
+        rel = f.relative_to(REPO).as_posix()
+        if strategy == "any":
+            hits = [m.groupdict() for rx in regexes for m in rx.finditer(text)]
+        else:
+            scopes = [text]
+            for rx in regexes[:-1]:
+                scopes = [m.group(0) for s in scopes for m in rx.finditer(s)]
+            hits = [m.groupdict() for s in scopes for m in regexes[-1].finditer(s)]
+        found.extend({"file": rel, **_with_templates(mgr, g)} for g in hits)
     return found
 
 
+def _is_delivered(mgr: dict) -> bool:
+    """A #4653 manager: every dep it extracts is a `delivered/` depName."""
+    deps = _extract(mgr)
+    return bool(deps) and all(d["depName"].startswith("delivered/") for d in deps)
+
+
+def _delivered_managers(cfg: dict) -> list[dict]:
+    return [m for m in cfg["customManagers"] if _is_delivered(m)]
+
+
 def _matrix_manager(cfg: dict) -> dict:
-    return next(m for m in cfg["customManagers"]
-                if "nightly-image-scan" in "".join(_manager_file_patterns(m)))
+    """The scan-thirdparty matrix manager (not the delivered one, which reads
+    the same file)."""
+    (mgr,) = [m for m in cfg["customManagers"]
+              if "nightly-image-scan" in "".join(_manager_file_patterns(m))
+              and not _is_delivered(m)]
+    return mgr
 
 
 def _forge_manager(cfg: dict) -> dict:
@@ -168,7 +239,7 @@ def _image_managers(cfg: dict) -> list[dict]:
 
 def _deploy_managers(cfg: dict) -> list[dict]:
     """The customManagers that own DEPLOYED image refs (helm + k8s + da-tools COPY)."""
-    skip = (_matrix_manager(cfg), _forge_manager(cfg))
+    skip = (_matrix_manager(cfg), _forge_manager(cfg), *_delivered_managers(cfg))
     return [m for m in _image_managers(cfg) if not any(m is x for x in skip)]
 
 
@@ -180,7 +251,10 @@ def test_renovate_json_is_strict_json_and_well_formed():
     # SSOT and lang-dep bumps are #902 L3 Category C, deliberately out).
     assert sorted(cfg["enabledManagers"]) == sorted(ENABLED_MANAGERS)
     assert cfg.get("pinDigests") is True
-    assert len(_image_managers(cfg)) == 4
+    # 4 for what this repo deploys or tests with (+ the matrix) and #4653's 3
+    # for what da-tools init hands to customers.
+    assert len(_image_managers(cfg)) == 7
+    assert len(_delivered_managers(cfg)) == 3
     # TRK-2605: plus exactly one Grafana plugin manager on the catalog datasource;
     # #3206: and two Go-module managers, da-read's alertmanager and prometheus
     # requirements.
@@ -203,6 +277,9 @@ def test_every_custom_manager_matches_something():
             assert d.get("currentValue"), f"empty currentValue ({d.get('depName')} in {d['file']})"
             if mgr.get("datasourceTemplate") != "docker":
                 continue
+            if d["file"] in DELIVERED_VERSION_ONLY_FILES:
+                assert "currentDigest" not in d, d
+                continue
             assert re.fullmatch(r"sha256:[0-9a-f]{64}", d.get("currentDigest", "")), \
                 f"bad digest for {d.get('depName')} in {d['file']}: {d.get('currentDigest')!r}"
 
@@ -212,7 +289,7 @@ def test_coverage_is_complete_and_exact():
     match would mean Renovate touches an unintended ref)."""
     cfg = _load_config()
     seen = {d["depName"] for mgr in _image_managers(cfg) for d in _extract(mgr)}
-    expected = EXPECTED_DEPNAMES | FORGE_E2E_DEPNAMES | TRY_LOCAL_ONLY_DEPNAMES
+    expected = EXPECTED_DEPNAMES | FORGE_E2E_DEPNAMES | TRY_LOCAL_ONLY_DEPNAMES | DELIVERED_DEPNAMES
     assert seen == expected, (
         f"\n  missing (pinned but Renovate won't bump): {sorted(expected - seen)}"
         f"\n  unexpected (Renovate would touch):       {sorted(seen - expected)}"
@@ -881,3 +958,112 @@ def test_a_pushed_chart_gets_no_bump():
     got = _resolve(_load_config(), manager="custom.regex", dep="alpine/git",
                    datasource="docker", update="patch", file="helm/tenant-api/values.yaml")
     assert "bumpVersions" not in got, got
+
+
+# ── #4653: the customer-delivered pins ──────────────────────────────────────
+
+
+def _delivered_pin_table() -> dict[str, tuple[str, str]]:
+    """`packageName -> (tag, digest)` for the third-party refs da-tools init
+    hands out, read through the same import the nightly drift guard uses."""
+    import importlib.util
+    path = REPO / "scripts" / "ops" / "check_image_refs_resolve.py"
+    spec = importlib.util.spec_from_file_location("_renovate_cirr", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    table = {}
+    for ref in mod.delivered_refs(REPO):
+        if ref.startswith("ghcr.io/vencil/"):
+            continue                    # ours: tag-only, the release flow moves it
+        name_tag, _, digest = ref.partition("@")
+        name, _, tag = name_tag.rpartition(":")
+        table[name] = (tag, digest)
+    return table
+
+
+def test_every_delivered_third_party_pin_is_renovates_with_its_digest():
+    """Each third-party pin da-tools init writes is `tag@sha256:<64 hex>` and is
+    extracted from init_project.py with exactly that tag and digest. A pin that
+    loses its anchor, its digest or its order (version line, then digest line)
+    drops out of the extraction, and then no Renovate PR will ever move it."""
+    cfg = _load_config()
+    table = _delivered_pin_table()
+    assert len(table) >= 2, f"anti-vacuity: the delivered pin table shrank: {table}"
+    for name, (tag, digest) in table.items():
+        assert tag and re.fullmatch(r"sha256:[0-9a-f]{64}", digest), (
+            f"delivered pin {name}:{tag}@{digest!r} is not tag@sha256 (#4653)")
+    extracted = {d["packageName"]: (d["currentValue"], d.get("currentDigest"))
+                 for m in _delivered_managers(cfg) for d in _extract(m)
+                 if d["file"] == "scripts/tools/ops/init_project.py"}
+    assert extracted == table, (
+        f"\n  pin table : {table}\n  extracted : {extracted}\n"
+        "every delivered third-party pin needs its `# renovate:` anchor right "
+        "above its version and digest constants (renovate.json, #4653)")
+
+
+def test_each_delivered_image_moves_every_site_in_one_pr():
+    """Same depName at every site, each site at the same version (and digest
+    where it carries one), so Renovate's one PR per depName updates them all and
+    neither the nightly drift guard nor the portal preview comparison goes red
+    in it."""
+    cfg = _load_config()
+    deps = [d for m in _delivered_managers(cfg) for d in _extract(m)]
+    for name, files in DELIVERED_SITES.items():
+        mine = [d for d in deps if d["depName"] == name]
+        assert {d["file"] for d in mine} == files, (name, sorted(d["file"] for d in mine))
+        assert len(mine) == len(files), f"{name} is matched more than once in a file: {mine}"
+        assert len({d["currentValue"] for d in mine}) == 1, mine
+        assert len({d["currentDigest"] for d in mine if "currentDigest" in d}) == 1, mine
+        assert len({d["packageName"] for d in mine}) == 1, mine
+    assert {d["depName"] for d in deps} == DELIVERED_DEPNAMES
+
+
+def _nightly_job_refs(job: str) -> list[str]:
+    import yaml
+    doc = yaml.safe_load((REPO / NIGHTLY).read_text(encoding="utf-8"))
+    return [row["ref"] for row in doc["jobs"][job]["strategy"]["matrix"]["include"]]
+
+
+def _ref(d: dict, name_key: str) -> str:
+    return f"{d[name_key]}:{d['currentValue']}@{d['currentDigest']}"
+
+
+def test_each_nightly_manager_reads_only_its_own_job():
+    """The scan-thirdparty and scan-delivered matrices are both in one file, and
+    both carry `ref: "<image>:<tag>@sha256:…"` rows, so a manager scoped by file
+    alone would take the other's rows — the delivered kubectl row into the
+    third-party group PR, under the chart's depName. Each manager's extraction
+    must be EXACTLY its job's digest-pinned rows, read independently through
+    YAML."""
+    cfg = _load_config()
+    thirdparty = sorted(_ref(d, "depName") for d in _extract(_matrix_manager(cfg)))
+    assert thirdparty == sorted(r for r in _nightly_job_refs("scan-thirdparty") if "@sha256:" in r)
+    delivered = sorted(_ref(d, "packageName") for m in _delivered_managers(cfg)
+                       for d in _extract(m) if d["file"] == NIGHTLY)
+    assert delivered == sorted(r for r in _nightly_job_refs("scan-delivered") if "@sha256:" in r)
+    assert len(delivered) == len(DELIVERED_DEPNAMES), delivered
+
+
+def test_delivered_images_have_their_own_prs_and_policy():
+    """#4653's packageRule: never the third-party deploy group (the same image
+    in our chart stays there), one PR per image, a 3-day release age, a kubectl
+    minor behind the Dashboard, no majors, digests kept."""
+    cfg = _load_config()
+    image_group = _resolve(cfg, manager="custom.regex", dep="alpine/kubectl",
+                           datasource="docker", update="patch").get("groupName")
+    assert image_group == _resolve(cfg, manager="custom.regex", dep="grafana/grafana",
+                                   datasource="docker", update="minor").get("groupName")
+    groups = set()
+    for dep in sorted(DELIVERED_DEPNAMES):
+        for update in ("patch", "minor", "digest"):
+            got = _resolve(cfg, manager="custom.regex", dep=dep, datasource="docker", update=update)
+            assert got["enabled"] is True, (dep, update, got)
+            assert got.get("groupName") and got["groupName"] != image_group, (dep, update, got)
+            assert got.get("minimumReleaseAge") == "3 days", (dep, update, got)
+            assert got["pinDigests"] is True, (dep, update, got)
+            gated = bool(got.get("dependencyDashboardApproval"))
+            assert gated is (dep == "delivered/alpine/kubectl" and update == "minor"), (dep, update, got)
+            groups.add((dep, got["groupName"]))
+        major = _resolve(cfg, manager="custom.regex", dep=dep, datasource="docker", update="major")
+        assert major["enabled"] is False, (dep, major)
+    assert len({g for _, g in groups}) == len(DELIVERED_DEPNAMES), groups

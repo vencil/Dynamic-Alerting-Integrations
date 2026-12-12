@@ -140,17 +140,18 @@ SKIP_REPO_PREFIXES = ("ghcr.io/vencil/",)
 # the GitLab apply stage (which carries `environment: name: production` plus
 # cluster-write credentials). (The git-sync image of GitOps Native Mode left
 # this face when that mode was withdrawn in issue #1349.)
-# Those refs live in `scripts/**`, so SOURCE_GLOBS above cannot see them and
-# neither can Renovate (all three of its customManagers key on `@sha256:`,
-# which these deliberately do not carry). They were in NO automated view of the
-# registry at all.
+# Those refs live in `scripts/**`, so SOURCE_GLOBS above cannot see them. They
+# were in NO automated view of the registry at all until this scope; since
+# #4653 the two third-party ones are also `tag@sha256:<index digest>` and
+# Renovate moves them (depName `delivered/<image>`, its own PR).
 #
 # ⛔ A SEPARATE SCOPE, not a widened SOURCE_GLOBS, and the reason is mechanical
 # rather than stylistic: the nightly `scan-thirdparty` matrix is pinned to
 # `--list`'s output by SET EQUALITY (test_thirdparty_matrix_equals_deployed_refs).
 # Folding these four into the default output would therefore FORCE them into the
 # production supply-chain scan face — a face whose whole contract is "images we
-# deploy", digest-pinned and Renovate-bumped. They are neither. So `--list` with
+# deploy". These are images the CUSTOMER runs, triaged with a different lever
+# (the nightly delivered issue says which). So `--list` with
 # the default scope must stay byte-for-byte what it was; the delivered set gets
 # its own scope, its own workflow step, and its own nightly bucket.
 #

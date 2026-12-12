@@ -899,8 +899,8 @@ def test_delivered_matrix_equals_the_customer_pin_table() -> None:
         f"  only in the pin table: {sorted(pinned - matrix_refs)}\n"
         "Sync the scan-delivered matrix in .github/workflows/nightly-image-scan.yaml "
         f"with the pin table in {_DELIVERED_PIN_SOURCE}. ⚠️ The matrix is a MIRROR "
-        "of that table — do not 'improve' it by adding a digest here; the tag-only "
-        "form is a decision made at the source (the customer has no updater of ours)."
+        "of that table, digest and all — change a pin's shape at the source, never "
+        "in the matrix alone."
     )
 
 
