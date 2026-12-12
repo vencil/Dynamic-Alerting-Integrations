@@ -219,6 +219,11 @@ class TestCommandTable:
             "a": ("命令 (A):", "Commands (A):")}
         assert cc.check_command_table(table, parse_command_groups_text(_TABLE_SRC)) == []
 
+    def test_a_syntax_error_is_named_not_reported_as_a_missing_table(self):
+        from _lint_helpers import CommandTableError, parse_command_table_text
+        with pytest.raises(CommandTableError, match="not valid Python"):
+            parse_command_table_text("COMMANDS = {\n")
+
     @pytest.mark.parametrize("row", [
         'Cmd("x.py", "a", NAME, "en")',      # not a literal
         'Cmd("x.py", "a", "zh")',            # a field missing

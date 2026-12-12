@@ -690,8 +690,9 @@ def sanitize_std_fds():
     neither printed on stdout (``print(file=None)``) nor a failure of its own.
     Best effort: an fd that cannot be filled is left as it was.
 
-    ⚠️ components/da-tools/app/entrypoint.py holds this same function, byte
-    for byte (it may not import _lib_*): tests/shared/test_entrypoint.py.
+    ⚠️ components/da-tools/app/entrypoint.py holds a copy of this function
+    (it may not import _lib_*); tests/shared/test_entrypoint_copies.py keeps
+    the two AST-equal.
     """
     import os
     import sys

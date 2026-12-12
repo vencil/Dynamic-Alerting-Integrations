@@ -291,9 +291,21 @@ def compute_tree(root: "Path | None" = None) -> ShippedSet:
     return compute(read, _tree_module_files(root))
 
 
+SELF = "scripts/tools/lint/_shipped_set.py"
+
+
 def compute_at_ref(ref: str, root: "Path | None" = None) -> ShippedSet:
-    """The shipped set of git *ref*'s tree (a tag), read with ``git``; the
-    working tree is not touched."""
+    """The shipped set of git *ref*'s tree (a tag), computed by THAT tree's
+    own rules; the working tree is not touched.
+
+    When *ref* carries this module, its tree is extracted (``git archive``)
+    and its own copy runs on it: the entry list (`NON_COMMAND_ENTRIES`), the
+    directories and the closure rules are the ones its build.sh ran with, not
+    this checkout's. Read with this checkout's rules, a later entry the tag
+    lacks would refuse every pin on it, and one the tag had but did not ship
+    would pass a pin that needs it. Only a tree without this module (nothing
+    the release lines built) is read with the rules here.
+    """
     root = REPO_ROOT if root is None else Path(root)
 
     def git(*args: str) -> "subprocess.CompletedProcess[bytes]":
@@ -304,6 +316,9 @@ def compute_at_ref(ref: str, root: "Path | None" = None) -> ShippedSet:
     if listing.returncode != 0:
         raise ShippedSetError([f"git ls-tree {ref}: "
                                f"{listing.stderr.decode('utf-8', 'replace').strip()}"])
+    names = listing.stdout.decode("utf-8").split("\n")
+    if SELF in names:
+        return _run_own_rules(ref, root)
     cache: "dict[str, bytes | None]" = {}
 
     def read(rel: str) -> "bytes | None":
@@ -312,7 +327,38 @@ def compute_at_ref(ref: str, root: "Path | None" = None) -> ShippedSet:
             cache[rel] = blob.stdout if blob.returncode == 0 else None
         return cache[rel]
 
-    return compute(read, listing.stdout.decode("utf-8").split("\n"))
+    return compute(read, names)
+
+
+def _run_own_rules(ref: str, root: Path) -> ShippedSet:
+    """*ref*'s shipped set, printed by *ref*'s own copy of this module."""
+    import io
+    import tarfile
+    import tempfile
+
+    archive = subprocess.run(["git", "archive", "--format=tar", ref], cwd=str(root),
+                             capture_output=True, timeout=300)
+    if archive.returncode != 0:
+        raise ShippedSetError([f"git archive {ref}: "
+                               f"{archive.stderr.decode('utf-8', 'replace').strip()}"])
+    with tempfile.TemporaryDirectory(prefix="shipped-set-") as tmp:
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+            tar.extractall(tmp, filter="data")
+        run = subprocess.run(
+            [sys.executable, os.path.join(tmp, SELF), "--root", tmp, "--why"],
+            capture_output=True, timeout=120)
+    if run.returncode != 0:
+        raise ShippedSetError([f"{ref}:{SELF} exit {run.returncode}: "
+                               f"{run.stderr.decode('utf-8', 'replace').strip()}"])
+    reasons: "dict[str, str]" = {}
+    for line in run.stdout.decode("utf-8").splitlines():
+        path, sep, why = line.partition("\t")
+        if not sep or not path:
+            raise ShippedSetError([f"{ref}:{SELF} printed an unreadable line: {line!r}"])
+        reasons[path] = why
+    if not reasons:
+        raise ShippedSetError([f"{ref}:{SELF} printed no files"])
+    return ShippedSet(reasons)
 
 
 def main(argv: "list[str] | None" = None) -> int:

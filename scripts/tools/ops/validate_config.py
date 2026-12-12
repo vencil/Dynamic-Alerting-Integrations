@@ -585,6 +585,8 @@ SHIPS_WITH = (
     "docs/schemas/tenant-config.schema.json",
     "docs/schemas/platform-defaults.schema.json",
     "docs/schemas/routing-profiles.schema.json",
+    # Run by path (`custom_rules` row), not imported: the closure cannot see it.
+    "scripts/tools/ops/lint_custom_rules.py",
 )
 
 

@@ -1177,7 +1177,7 @@ def test_v290_lacks_both_entry_points():
     assert "maintenance_scheduler.py" in tool_files
 
 
-def test_text_parsers_match_lib_lint_helpers_on_head():
+def test_text_parsers_match_lib_lint_helpers_on_head(tmp_path):
     """The text-based parsers must not drift from _lint_helpers.py's file-based ones."""
     sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "lint"))
     sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
@@ -1190,8 +1190,15 @@ def test_text_parsers_match_lib_lint_helpers_on_head():
     # HEAD's build.sh lists no files (it copies the computed set), so the
     # tag-blob reader answers empty there and the computed set is asked.
     assert gate.parse_tool_files_text(build_sh.read_text(encoding="utf-8")) == set()
-    assert (gate.parse_tool_files_text(build_sh.read_text(encoding="utf-8"))
-            == _lint_helpers.parse_build_sh_tools(build_sh))
+    # Parity is asked on the shape an older tag's build.sh has: two empty
+    # answers would agree whatever either parser did.
+    old_shape = ('TOOL_FILES=(\n  "ops/a_tool.py"\n  "_lib_b.py"\n'
+                 '  # a comment\n  "dx/c_tool.py"\n)\n')
+    legacy = tmp_path / "build.sh"
+    legacy.write_text(old_shape, encoding="utf-8")
+    from_text = gate.parse_tool_files_text(old_shape)
+    assert from_text == {"a_tool.py", "_lib_b.py", "c_tool.py"}, from_text
+    assert from_text == _lint_helpers.parse_build_sh_tools(legacy)
 
 
 def test_a_tag_without_tool_files_is_computed_from_its_own_tree(monkeypatch):

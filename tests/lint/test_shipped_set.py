@@ -309,6 +309,39 @@ def test_a_ref_is_computed_from_its_own_tree_not_the_working_tree(tmp_path):
     assert ss.compute_at_ref("HEAD", tmp_path) == committed
 
 
+def test_a_ref_carrying_this_module_is_computed_by_its_own_copy(tmp_path):
+    """A tag is judged by the rules its build.sh ran, not this checkout's: a
+    later NON_COMMAND_ENTRIES the tag lacks would refuse every pin on it, one
+    it had but did not ship would pass. The tag's copy here prints a fixed
+    answer; the checkout's rules would compute foo.py and _lib_a.py."""
+    _tree(tmp_path, {
+        "scripts/tools/ops/foo.py": "import _lib_a\n",
+        "scripts/tools/_lib_a.py": "",
+        ss.SELF: ("import sys\n"
+                  "assert sys.argv[1:3] == ['--root', sys.argv[2]]\n"
+                  "print('scripts/tools/ops/foo.py\\tthe tag says so')\n"),
+    })
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "c")
+    got = ss.compute_at_ref("HEAD", tmp_path)
+    assert dict(got.reasons) == {"scripts/tools/ops/foo.py": "the tag says so"}
+
+
+@pytest.mark.parametrize("body, match", [
+    ("import sys\nsys.exit(2)\n", "exit 2"),
+    ("pass\n", "printed no files"),
+    ("print('no tab here')\n", "unreadable line"),
+], ids=["fails", "silent", "garbled"])
+def test_a_refs_own_copy_that_does_not_answer_is_an_error(tmp_path, body, match):
+    _tree(tmp_path, {"scripts/tools/ops/foo.py": "", ss.SELF: body})
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "c")
+    with pytest.raises(ss.ShippedSetError, match=match):
+        ss.compute_at_ref("HEAD", tmp_path)
+
+
 def test_an_unknown_ref_is_an_error(tmp_path):
     _tree(tmp_path, {"scripts/tools/ops/foo.py": ""})
     _git(tmp_path, "init", "-q")

@@ -175,13 +175,16 @@ def parse_command_table_text(text: str) -> "Dict[str, Dict[str, str]] | None":
     Returns None for a source with no ``COMMANDS`` (an entrypoint from before
     the table, read at an older tag; :func:`parse_command_map_text` falls back
     to the ``COMMAND_MAP`` literal then). A row that is not
-    ``Cmd(<str>, <str>, <str>, <str>)`` (positional or by keyword) raises
-    :class:`CommandTableError`.
+    ``Cmd(<str>, <str>, <str>, <str>)`` (positional or by keyword), or a
+    source that is not valid Python, raises :class:`CommandTableError`.
     """
     try:
         tree = ast.parse(_strip_bom(text))
-    except SyntaxError:
-        return None
+    except SyntaxError as exc:
+        # Not "no table": an entrypoint mid-edit would otherwise be reported
+        # as missing its COMMANDS, sending the reader to the wrong place.
+        raise CommandTableError(
+            f"entrypoint is not valid Python (line {exc.lineno}): {exc.msg}") from exc
     table = _top_level_dict(tree, "COMMANDS")
     if table is None:
         return None
