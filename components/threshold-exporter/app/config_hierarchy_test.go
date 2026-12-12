@@ -502,7 +502,7 @@ func TestScanDirHierarchical_MixedValidInvalid(t *testing.T) {
 
 	// Invariant #4: parse-failure metric incremented exactly once for
 	// the broken file's basename. Reads the counter via testutil.ToFloat64.
-	if count := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("broken.yaml")); count != 1 {
+	if count := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("broken.yaml")); count != 1 {
 		t.Errorf("da_config_parse_failure_total{file_basename=broken.yaml} = %v, want 1", count)
 	}
 }
@@ -571,7 +571,7 @@ func TestRecomputeMergedHash_DefaultsParseFailureEmitsErrorAndMetric(t *testing.
 	// basename. At least once (the test fires per-tenant, so we expect
 	// >= 2 for two tenants — but the metric API quirk makes >= 1 the
 	// safe assertion across both initial-scan and debounced-reload paths).
-	if count := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("_defaults.yaml")); count < 1 {
+	if count := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_defaults.yaml")); count < 1 {
 		t.Errorf(
 			"da_config_parse_failure_total{file_basename=_defaults.yaml} = %v, want >= 1 (hierarchical recompute path)",
 			count,

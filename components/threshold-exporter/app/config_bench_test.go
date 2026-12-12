@@ -255,7 +255,7 @@ func BenchmarkFullDirLoad_100(b *testing.B) {
 func BenchmarkIncrementalLoad_100_NoChange(b *testing.B) {
 	dir := buildDirConfig(b, 100)
 	silenceLogs(b)
-	mgr := NewConfigManagerWithDebounce(dir, 0)
+	mgr := NewConfigManager(dir, WithDebounce(0))
 	if err := mgr.fullDirLoad(); err != nil {
 		b.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func BenchmarkIncrementalLoad_100_NoChange(b *testing.B) {
 func benchNoChangeTick(b *testing.B, mgr *ConfigManager) {
 	b.Helper()
 	if mgr.debounce.window != 0 {
-		b.Fatal("benchNoChangeTick needs a zero debounce window (NewConfigManagerWithDebounce(dir, 0))")
+		b.Fatal("benchNoChangeTick needs a zero debounce window (NewConfigManager(dir, WithDebounce(0)))")
 	}
 	before := mgr.LastReload()
 	mgr.tickOnce()
@@ -442,7 +442,7 @@ func BenchmarkIncrementalLoad_1000_NoChange(b *testing.B) {
 	dir := buildDirConfig(b, 1000)
 	silenceLogs(b)
 	setFixtureMtimes(b, dir, time.Now().Add(time.Hour))
-	mgr := NewConfigManagerWithDebounce(dir, 0)
+	mgr := NewConfigManager(dir, WithDebounce(0))
 	if err := mgr.fullDirLoad(); err != nil {
 		b.Fatal(err)
 	}
@@ -457,7 +457,7 @@ func BenchmarkIncrementalLoad_1000_NoChange_MtimeGuard(b *testing.B) {
 	dir := buildDirConfig(b, 1000)
 	silenceLogs(b)
 	backdateFiles(b, dir)
-	mgr := NewConfigManagerWithDebounce(dir, 0)
+	mgr := NewConfigManager(dir, WithDebounce(0))
 	if err := mgr.fullDirLoad(); err != nil {
 		b.Fatal(err)
 	}

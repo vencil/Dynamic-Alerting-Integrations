@@ -141,6 +141,16 @@ func TestPolicyHeads_ReadAsPolicyAsCodeReadsThem(t *testing.T) {
 		{"_policies:\n  - target: 5\n  - x\n  - {target: c, when: {target: d.e}}\n", "[c[] d[]]"},
 		{"_policies: oops\n", "[]"},
 		{"- not a mapping\n", "[]"},
+		// `<<` merges are resolved as parse-tree resolves them — the reading
+		// Policy-as-Code takes (POLICY_READ): a rule's fields, a `when`'s
+		// target and the top level's `_policies` written through a merge.
+		{"_c: &c {target: a.b}\n_policies:\n  - <<: *c\n    exclude_tenants: [x]\n", "[a[x]]"},
+		{"_w: &w {target: d.e}\n_policies:\n  - {target: c, when: {<<: *w}}\n", "[c[] d[]]"},
+		{"_p: &p\n  _policies:\n    - {target: m}\n<<: *p\n", "[m[]]"},
+		// An own key wins over a merged one.
+		{"_c: &c {target: x}\n_policies:\n  - <<: *c\n    target: y\n", "[y[]]"},
+		// An exclude_tenants item written as an alias is its anchor's text.
+		{"_t: &t 010\n_policies:\n  - {target: a, exclude_tenants: [*t]}\n", "[a[010]]"},
 	}
 	for _, tc := range cases {
 		if got := fmt.Sprint(heads(tc.doc)); got != tc.want {
@@ -448,7 +458,7 @@ func TestWrite_ANewUnreadKeyWorsensTheTree(t *testing.T) {
 		in := `{"files":[{"path":"a.yaml","ops":[{"op":"unset","path":["tenants","tx","mysql_connection_usage_percent_critical"]},
 			` + typo + `]}]}`
 		var out, errOut bytes.Buffer
-		code := runWrite(writeCmd, []string{"--config-dir", root, "--dry-run", "--json", "--input", "-"},
+		code := runWriteIO(writeCmd, []string{"--config-dir", root, "--dry-run", "--json", "--input", "-"},
 			strings.NewReader(in), &out, &errOut)
 		if unjudgedNote(errOut.String()) || code != exitFindings ||
 			!strings.Contains(errOut.String(), `tenant tx: key "mysql_conections" would be unread (no_row)`) {
@@ -464,7 +474,7 @@ func TestWrite_ANewUnreadKeyWorsensTheTree(t *testing.T) {
 		in := `{"files":[{"path":"a.yaml","ops":[{"op":"set","path":["tenants","tx","mysql_connection_usage_percent_critical"],"value":{"str":"95"}},
 			` + typo + `]}]}`
 		var out, errOut bytes.Buffer
-		code := runWrite(writeCmd, []string{"--config-dir", root, "--dry-run", "--json", "--input", "-"},
+		code := runWriteIO(writeCmd, []string{"--config-dir", root, "--dry-run", "--json", "--input", "-"},
 			strings.NewReader(in), &out, &errOut)
 		if unjudgedNote(errOut.String()) || code != exitFindings ||
 			!strings.Contains(errOut.String(), `tenant tx: key "mysql_conections" would be unread (no_row)`) ||

@@ -1215,13 +1215,17 @@ ROWS: list[Row] = [
       readers=lambda c, out: [["--root", str(_traced_repo(c.tmp)), "merge",
                                "--workflow", "w.yaml", "--job", "zjob", str(out)]],
       shapes=("parent_is_file", "target_is_dir")),
-    # Artifact: `cleanup` reads the keys back to know what to remove.
+    # Artifact: `cleanup` reads the state back to know what to redeploy. The
+    # stand-in cluster records nothing ("ro"), so the run's only write is the
+    # one under test — and its read-back after the upgrade finds the original
+    # shards still mounted: rc 1, with the state already written (#4570).
     R("../ops/bench_synth_tenants.py", "--state-file", "file", "artifact",
-      lambda c, out: ["inject", "--tenants", "1", "--state-file", str(out)],
-      reach="test_bench_synth_tenants' stateful stand-in `kubectl` on PATH, "
-            "holding a ConfigMap with no synth tenant",
-      out_name="keys",
-      env=lambda c: _bench_kubectl_env(c.tmp),
+      lambda c, out: ["inject", "--config-dir", str(_bench_cluster_tree(c.tmp)),
+                      "--tenants", "1", "--state-file", str(out)],
+      reach="test_bench_synth_tenants' stand-in `kubectl` and `helm` on PATH, "
+            "the Deployment mounting the shards of a two-file tree",
+      out_name="state.json", control_rc=1,
+      env=lambda c: _bench_cluster_env(c.tmp),
       readers=lambda c, out: [["cleanup", "--state-file", str(out)]],
       shapes=("missing_parent", "parent_is_file", "target_is_dir")),
     # ── scripts/dx: the two index generators rewrite a sentinel block INSIDE
@@ -1326,27 +1330,38 @@ def _race_shard_dir(tmp: Path) -> Path:
     return raw
 
 
-def _bench_kubectl_env(tmp: Path) -> dict[str, str]:
-    """PATH with test_bench_synth_tenants' stateful stand-in `kubectl` first,
-    over a ConfigMap that holds `_defaults.yaml` only (#3981)."""
+def _bench_cluster_tree(tmp: Path) -> Path:
+    """The conf.d tree the stand-in cluster runs (#4570)."""
+    tree = tmp / "bench-conf.d"
+    if not tree.is_dir():
+        tree.mkdir(parents=True)
+        (tree / "_defaults.yaml").write_text("defaults:\n  container_cpu: 80\n",
+                                             encoding="utf-8")
+        (tree / "tenant-x.yaml").write_text("tenants:\n  tenant-x: {}\n", encoding="utf-8")
+    return tree
+
+
+def _bench_cluster_env(tmp: Path) -> dict[str, str]:
+    """PATH with test_bench_synth_tenants' stand-in `kubectl` and `helm`
+    first, their Deployment mounting the shards of `_bench_cluster_tree`."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         "_bst_tests", REPO_ROOT / "tests" / "ops" / "test_bench_synth_tenants.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    bindir = tmp / "bench-kubectl-bin"
+    bindir = tmp / "bench-cluster-bin"
     bindir.mkdir(parents=True, exist_ok=True)
-    state = bindir / "cm.json"
-    state.write_text(json.dumps({"data": {"_defaults.yaml": "defaults: {}"}}),
-                     encoding="utf-8")
-    impl = bindir / "fake_kubectl.py"
-    impl.write_text(mod._FAKE_KUBECTL, encoding="utf-8")
-    exe = bindir / "kubectl"
-    # Mode 2: the patch is accepted and not persisted — the stand-in writes
-    # nothing, so the run's only write is the one under test.
-    exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{impl}" "{state}" 2 "$@"\n',
-                   encoding="utf-8", newline="\n")
-    exe.chmod(0o755)
+    names = mod._split_names(_bench_cluster_tree(tmp), bindir / "deployed")
+    state = bindir / "cluster.json"
+    state.write_text(json.dumps({"mounted": names, "cms": sorted(names), "log": [],
+                                 "fail": "ro"}), encoding="utf-8")
+    for name, impl in (("kubectl", mod._FAKE_KUBECTL), ("helm", mod._FAKE_HELM)):
+        src = bindir / f"fake_{name}.py"
+        src.write_text(impl, encoding="utf-8")
+        exe = bindir / name
+        exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{src}" "{state}" "$@"\n',
+                       encoding="utf-8", newline="\n")
+        exe.chmod(0o755)
     return {"PATH": f"{bindir}{os.pathsep}{os.environ.get('PATH', '')}"}
 
 
@@ -2194,7 +2209,7 @@ VIA_OTHER_CLASS: dict[Key, str] = {
 #: stale entry here permits a program the tool no longer needs; it does not
 #: hide a write, which is what the two-directional lists are for.
 SPAWNS: dict[Key, tuple[str, ...]] = {
-    ("../ops/bench_synth_tenants.py", "--state-file"): ("da-guard", "kubectl"),
+    ("../ops/bench_synth_tenants.py", "--state-file"): ("da-guard", "helm", "kubectl"),
     ("../ops/workflow_path_filter.py", "--out"): ("git",),
     # #4264: the compiled rules are compared as Prometheus prints them (da-read).
     ("dx/compile_custom_alerts.py", "--out"): ("da-guard", "da-read"),

@@ -215,7 +215,7 @@ func TestNotServed_Table(t *testing.T) {
 			testutil.WriteTree(t, tmp, files)
 			root := filepath.Join(tmp, "conf.d")
 
-			tree, err := EffectiveTree(root, fixedNow)
+			tree, err := EffectiveTree(root, nil, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatalf("EffectiveTree: %v", err)
 			}
@@ -268,7 +268,7 @@ func TestNotServed_ScopeEffectiveFillsNotServed(t *testing.T) {
 		"conf.d/sub/tx.yaml":        "tenants:\n  tx: {}\n",
 	})
 	root := filepath.Join(tmp, "conf.d")
-	got, err := ScopeEffective(root, "", fixedNow)
+	got, err := ScopeEffective(root, "", ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestNotServed_ScopeEffectiveFillsNotServed(t *testing.T) {
 	if len(got.Tenants) != 1 || !reflect.DeepEqual(got.Tenants[0].NotServed, want) {
 		t.Fatalf("ScopeEffective tenants %+v: want tx with NotServed %v", got.Tenants, want)
 	}
-	tree, err := EffectiveTree(root, fixedNow)
+	tree, err := EffectiveTree(root, nil, ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,10 +291,10 @@ func TestNotServed_ScopeEffectiveFillsNotServed(t *testing.T) {
 		"conf.d/sub/tx.yaml":        "tenants:\n  tx: {}\n",
 	})
 	broot := filepath.Join(broken, "conf.d")
-	if _, err := ScopeEffective(broot, "", fixedNow); err == nil {
+	if _, err := ScopeEffective(broot, "", ScanOptions{}, fixedNow); err == nil {
 		t.Error("ScopeEffective over an undecodable chain file: nil error, want the gate to stop")
 	}
-	if tr, err := EffectiveTree(broot, fixedNow); err != nil || len(tr.Tenants) != 1 || len(tr.Tenants[0].ChainParseFailed) != 1 {
+	if tr, err := EffectiveTree(broot, nil, ScanOptions{}, fixedNow); err != nil || len(tr.Tenants) != 1 || len(tr.Tenants[0].ChainParseFailed) != 1 {
 		t.Errorf("EffectiveTree over an undecodable chain file: %+v, %v; want tx with ChainParseFailed", tr, err)
 	}
 }

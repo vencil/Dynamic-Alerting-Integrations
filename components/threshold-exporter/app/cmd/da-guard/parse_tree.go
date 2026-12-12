@@ -402,18 +402,13 @@ func kindList() string {
 
 // runParseTree is the subcommand's entry point. stdin is read only for
 // `--input -` and `--names -`.
-func runParseTree(args []string, stdin io.Reader, stdout, errOut io.Writer) int {
-	f, err := parseParseTreeFlags(args, errOut)
-	if errors.Is(err, flag.ErrHelp) {
-		return exitOK
-	}
+func runParseTree(c *cmdCtx, args []string) int {
+	stdin, stdout := c.stdin, c.stdout
+	f, err := parseParseTreeFlags(args, c.errOut)
 	if err != nil {
-		return exitCallerErr
+		return flagParseExit(err)
 	}
-	fail := func(format string, a ...any) int {
-		fmt.Fprintf(errOut, "%s %s: "+format+"\n", append([]any{programName, parseTreeCmd}, a...)...)
-		return exitCallerErr
-	}
+	fail := c.fail
 	// #4266: a path-encoded ConfigMap mount read as a tree would be a flat
 	// tree of files called `team..db.yaml` — every Python reader of conf.d
 	// reads it through here, so it is refused here, by name.

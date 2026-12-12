@@ -39,7 +39,7 @@ type Collector struct {
 	src Source
 
 	// Set only by a reader outside the exporter (served-values); nil on the
-	// exporter, which resolves with ResolveAtWithStats and logs a dropped
+	// exporter, which resolves with Resolve and logs a dropped
 	// user_threshold row.
 	resolve func(cfg *config.ThresholdConfig, now time.Time) ([]config.ResolvedThreshold, config.ResolveStats)
 	report  func(i int, m prometheus.Metric, err error)
@@ -48,6 +48,10 @@ type Collector struct {
 	// WARN lines go: log.Printf on the exporter; discarded under
 	// Hooks.Quiet.
 	logf func(format string, args ...any)
+	// customAlerts is the collector's `_custom_alerts` memo, kept from one
+	// scrape to the next: a tenant's value is walked again only when its
+	// text moved (config.CustomAlertMemo).
+	customAlerts *config.CustomAlertMemo
 }
 
 // Reserved is what one scrape resolved for the reserved keys the collector
@@ -70,14 +74,14 @@ type Reserved struct {
 
 // NewCollector is the exporter's collector over src.
 func NewCollector(src Source) *Collector {
-	return &Collector{src: src, logf: log.Printf}
+	return &Collector{src: src, logf: log.Printf, customAlerts: config.NewCustomAlertMemo()}
 }
 
 // Hooks are the seams a reader outside the exporter sets. All nil is the
 // exporter's collector.
 type Hooks struct {
-	// Resolve replaces cfg.ResolveAtWithStats; it must return the same rows
-	// and stats (da-guard uses ResolveAtWithKeys to keep each row's key).
+	// Resolve replaces cfg.Resolve; it must return the same rows
+	// and stats (da-guard uses Resolve (Keys) to keep each row's key).
 	Resolve func(cfg *config.ThresholdConfig, now time.Time) ([]config.ResolvedThreshold, config.ResolveStats)
 	// Report is thresholdmetric.Emit's report for the user_threshold rows.
 	Report func(i int, m prometheus.Metric, err error)
@@ -98,7 +102,8 @@ type Hooks struct {
 
 // NewCollectorWithHooks is NewCollector with the Hooks set.
 func NewCollectorWithHooks(src Source, h Hooks) *Collector {
-	c := &Collector{src: src, resolve: h.Resolve, report: h.Report, observe: h.Observe, logf: log.Printf}
+	c := &Collector{src: src, resolve: h.Resolve, report: h.Report, observe: h.Observe, logf: log.Printf,
+		customAlerts: config.NewCustomAlertMemo()}
 	if h.Quiet {
 		c.logf = func(string, ...any) {}
 	}
@@ -121,7 +126,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	}
 
 	// Scenario A + Phase 2B: numeric thresholds (with optional dimensional labels).
-	// ResolveAtWithStats (#652) returns the same resolved-thresholds slice as
+	// Resolve (#652) returns the same resolved-thresholds slice as
 	// ResolveAt, plus per-tenant cap-hit magnitudes that
 	// collectTenantMetricsOverLimit emits as da_tenant_metrics_over_limit.
 	// One timestamp for the whole scrape so threshold values and expiry events
@@ -134,7 +139,8 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	if c.resolve != nil {
 		resolved, stats = c.resolve(cfg, now)
 	} else {
-		resolved, stats = cfg.ResolveAtWithStats(now)
+		res, _ := cfg.Resolve(now, config.ResolveOptions{CustomAlerts: c.customAlerts}) // err: Keys only
+		resolved, stats = res.Rows, res.Stats
 	}
 
 	// Each metric family is emitted by a focused collector method; order is
@@ -229,7 +235,7 @@ func (c *Collector) collectPartitionOwners(ch chan<- prometheus.Metric, owners [
 // a vanished tenant's series is gone from the next scrape.
 var tenantMetricsOverLimitDesc = prometheus.NewDesc(
 	"da_tenant_metrics_over_limit",
-	"State-coded magnitude of per-tenant cardinality cap-hit (#652): max(0, count - max_metrics_per_tenant). 0 means the tenant fits under the cap. Set per scrape from ResolveAtWithStats; vanished tenants are evicted by Reset() before the per-tenant Set() pass. NOT a counter — a tenant stuck 100-over-limit reports 100 for as long as the truncation persists (does not inflate with scrape frequency). Alert: > 0 per-tenant (TenantMetricsOverLimit, warning); count without (tenant)(... > 0) > 50 as a defaults-storm sentinel (DefaultsTruncationStorm, critical).",
+	"State-coded magnitude of per-tenant cardinality cap-hit (#652): max(0, count - max_metrics_per_tenant). 0 means the tenant fits under the cap. Set per scrape from Resolve's stats; vanished tenants are evicted by Reset() before the per-tenant Set() pass. NOT a counter — a tenant stuck 100-over-limit reports 100 for as long as the truncation persists (does not inflate with scrape frequency). Alert: > 0 per-tenant (TenantMetricsOverLimit, warning); count without (tenant)(... > 0) > 50 as a defaults-storm sentinel (DefaultsTruncationStorm, critical).",
 	[]string{"tenant"},
 	nil,
 )

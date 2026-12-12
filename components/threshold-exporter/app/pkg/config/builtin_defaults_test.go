@@ -248,9 +248,9 @@ func TestMergeTenantWithRootDefaults_BuiltinLayer(t *testing.T) {
 			if err := tc.root(dir); err != nil {
 				t.Skipf("setup: %v", err)
 			}
-			m := MergeTenantWithRootDefaults(dir, "t1", tenant, fixedNow)
+			m := mergeTenantBytes(dir, tenant, fixedNow)
 			for k, v := range builtinDefaults {
-				got, ok := m.Defaults[k]
+				got, ok := m.display.Defaults[k]
 				switch {
 				case !tc.builtin && ok:
 					t.Errorf("%s = %v laid over a root that cannot be read", k, got)
@@ -342,7 +342,7 @@ func mustYAMLNode(t *testing.T, doc string) *yaml.Node {
 	return n.Content[0]
 }
 
-// The tenant-api merge (MergeTenantWithRootDefaults) reads a root `disable`
+// The tenant-api merge (RootPlatform.Merge) reads a root `disable`
 // as /metrics does: no row for the family of a tenant that gives the key no
 // value, the family back for one that does.
 func TestMergeTenantWithRootDefaults_RootDisable(t *testing.T) {
@@ -351,7 +351,7 @@ func TestMergeTenantWithRootDefaults_RootDisable(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := func(body string) map[string]bool {
-		m := MergeTenantWithRootDefaults(dir, "t1", []byte(body), fixedNow)
+		m := mergeTenantBytes(dir, []byte(body), fixedNow)
 		out := map[string]bool{}
 		for _, r := range m.ResolveAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) {
 			if r.Component == "pg" && r.Metric == "replication_lag" {

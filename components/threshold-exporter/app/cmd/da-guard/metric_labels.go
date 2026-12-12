@@ -12,7 +12,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -54,7 +53,8 @@ func metricLabelsUsage(errOut io.Writer, fs *flag.FlagSet) func() {
 }
 
 // runMetricLabels is the subcommand's entry point.
-func runMetricLabels(args []string, _ io.Reader, stdout, errOut io.Writer) int {
+func runMetricLabels(c *cmdCtx, args []string) int {
+	stdout, errOut := c.stdout, c.errOut
 	fs := flag.NewFlagSet(programName+" "+metricLabelsCmd, flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = metricLabelsUsage(errOut, fs)
@@ -62,15 +62,9 @@ func runMetricLabels(args []string, _ io.Reader, stdout, errOut io.Writer) int {
 	root := fs.String("root", "", "the source directory to read (required)")
 	skip := fs.String("skip", "", "comma-separated directory names to skip below --root")
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitCallerErr
+		return flagParseExit(err)
 	}
-	fail := func(format string, a ...any) int {
-		fmt.Fprintf(errOut, "%s %s: "+format+"\n", append([]any{programName, metricLabelsCmd}, a...)...)
-		return exitCallerErr
-	}
+	fail := c.fail
 	if fs.NArg() > 0 {
 		return fail("unexpected argument %q", fs.Arg(0))
 	}

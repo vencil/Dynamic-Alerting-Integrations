@@ -6,8 +6,10 @@
 #
 # Modes:
 #   (default)          Idle-state benchmark — collect current cluster metrics
-#   --under-load       Generate N synthetic tenants, inject load, measure perf
-#                      Includes scrape duration, reload latency, memory delta
+#   --under-load       Roll out CONFDIR plus N synthetic tenants (ADR-042
+#                      shards, helm upgrade), measure perf, roll CONFDIR back.
+#                      Includes scrape duration, inject-to-series latency
+#                      (JSON: reload_latency_s), memory delta
 #   --tenants N        Number of synthetic tenants (default: 100, max: 2000)
 #   --scaling-curve    Measure rule evaluation time at 3/6/9 Rule Packs
 #   --routing-bench    Route generation scaling — scaffold N tenants, measure
@@ -91,6 +93,24 @@ prom_query() {
   local query="$1"
   curl -sf http://localhost:9090/api/v1/query \
     --data-urlencode "query=${query}" 2>/dev/null
+}
+
+# How many of synth-0000 .. synth-(N-1) have a user_threshold sample scraped
+# after epoch second SINCE: this run's tenants, by name, from this rollout. A
+# series of an earlier target can stay selectable until its stale marker is
+# written; its samples are older than SINCE. Prometheus' clock is compared
+# with this host's (the same machine on a kind cluster).
+prom_synth_seen() {
+  local n="$1" since="$2" result
+  result=$(prom_query "count by (tenant) (timestamp(user_threshold{tenant=~\"synth-[0-9]{4}\"}) > ${since})" \
+    | python3 -c "
+import sys, json
+try:
+  got = {r['metric'].get('tenant') for r in json.load(sys.stdin)['data']['result']}
+  print(len(got & {f'synth-{i:04d}' for i in range(${n})}))
+except Exception: print(0)
+" 2>/dev/null) || result=0
+  echo "${result:-0}"
 }
 
 # Extract single scalar value from instant query
@@ -235,48 +255,60 @@ if [[ "${UNDER_LOAD}" == true ]]; then
   UL_MEM_BEFORE_B=$(prom_scalar 'process_resident_memory_bytes{job="prometheus"}' '0')
   UL_MEM_BEFORE_MB=$(python3 -c "print(f'{float(${UL_MEM_BEFORE_B})/1024/1024:.1f}')" 2>/dev/null || echo "N/A")
 
-  # --- Inject synthetic tenants: one `synth-NNNN.yaml` key per tenant ---
-  # ⚠️ An emptied `thresholds.yaml` (`tenants: {}`) is not detected.
+  # --- Inject synthetic tenants: one `synth-NNNN.yaml` per tenant, added to a
+  # copy of CONFDIR (the tree the cluster runs: make exports the one
+  # `make component-deploy` deployed), split into ADR-042 shards and rolled
+  # out with helm. Refused unless the live Deployment mounts exactly CONFDIR's
+  # shards. Cleanup redeploys CONFDIR's shards.
   BENCH_SYNTH="${SCRIPT_DIR}/ops/bench_synth_tenants.py"
+  BENCH_CONFDIR="${CONFDIR:-${SCRIPT_DIR}/../components/threshold-exporter/config/conf.d}"
   SYNTH_DIR=$(mktemp -d)
-  SYNTH_STATE="${SYNTH_DIR}/injected-keys"
-  SYNTH_CLEANED=false
+  SYNTH_STATE="${SYNTH_DIR}/state.json"
+  # pending → ok | failed. A failed cleanup is not run again (the EXIT trap
+  # does not start a second 5-minute rollout) and keeps answering 1, so the
+  # trap does not delete SYNTH_DIR: the state file is the retry's input.
+  SYNTH_CLEANUP=pending
   synth_cleanup() {
-    [[ "${SYNTH_CLEANED}" == true ]] && return 0
+    [[ "${SYNTH_CLEANUP}" == ok ]] && return 0
+    [[ "${SYNTH_CLEANUP}" == failed ]] && return 1
     [[ -s "${SYNTH_STATE}" ]] || return 0
     if python3 "${BENCH_SYNTH}" cleanup --state-file "${SYNTH_STATE}"; then
-      SYNTH_CLEANED=true
+      SYNTH_CLEANUP=ok
       return 0
     fi
-    err "Synthetic tenant cleanup FAILED — threshold-config may still hold the keys listed in ${SYNTH_STATE} (kept for you). Retry with: python3 ${BENCH_SYNTH} cleanup --state-file ${SYNTH_STATE}"
+    SYNTH_CLEANUP=failed
+    err "Synthetic tenant cleanup FAILED — the exporter may still serve the synthetic tenants; ${SYNTH_STATE} records the original shards (kept for you). Retry with: python3 ${BENCH_SYNTH} cleanup --state-file ${SYNTH_STATE} (an interrupted helm leaves the release pending-upgrade: helm rollback threshold-exporter -n monitoring first). A retry cannot help when the cleanup above said the Deployment mounts neither the injected nor the original shards: something was deployed since; delete the shards it lists by hand"
     return 1
   }
   # ⚠️ NOT GUARDED: no test runs this trap wiring or the cleanup `exit 1` below.
   trap 'if synth_cleanup; then rm -rf "${SYNTH_DIR}"; fi; cleanup' EXIT
 
   RELOAD_START=$(date +%s%N)
-  python3 "${BENCH_SYNTH}" inject --tenants "${SYNTH_TENANTS}" --state-file "${SYNTH_STATE}"
+  python3 "${BENCH_SYNTH}" inject --config-dir "${BENCH_CONFDIR}" \
+    --tenants "${SYNTH_TENANTS}" --state-file "${SYNTH_STATE}"
 
-  # --- Wait for exporter reload (SHA-256 change detection) ---
-  info "Waiting for exporter hot-reload (up to 90s)..."
+  # --- Wait for the new exporter pods' series (the rollout above waited for
+  # the pods to be ready; this waits for Prometheus to scrape them). Done when
+  # each of this run's synthetic tenants, by name, has a sample scraped after
+  # the inject started (prom_synth_seen) ---
+  info "Waiting for the synthetic tenants' series (up to 90s)..."
   RELOAD_OK=false
   for i in $(seq 1 30); do
-    # Check if exporter has reloaded by watching metric count growth
-    CURRENT_UT=$(prom_count 'user_threshold' '0')
-    if [[ "${CURRENT_UT}" -gt "$((UT_SERIES + SYNTH_TENANTS))" ]] 2>/dev/null; then
+    SEEN_SYNTH=$(prom_synth_seen "${SYNTH_TENANTS}" "$((RELOAD_START / 1000000000))")
+    if [[ "${SEEN_SYNTH}" -ge "${SYNTH_TENANTS}" ]] 2>/dev/null; then
       RELOAD_OK=true
       break
     fi
     sleep 3
   done
 
-  RELOAD_END=$(date +%s%N)
-  UL_RELOAD_LATENCY_S=$(python3 -c "print(f'{(${RELOAD_END} - ${RELOAD_START}) / 1e9:.1f}')" 2>/dev/null || echo "N/A")
-
   if [[ "${RELOAD_OK}" == true ]]; then
-    log "Reload detected in ${UL_RELOAD_LATENCY_S}s"
+    RELOAD_END=$(date +%s%N)
+    UL_RELOAD_LATENCY_S=$(python3 -c "print(f'{(${RELOAD_END} - ${RELOAD_START}) / 1e9:.1f}')" 2>/dev/null || echo "N/A")
+    log "Synthetic tenant series seen ${UL_RELOAD_LATENCY_S}s after the inject started"
   else
-    warn "Reload not fully confirmed after 90s — collecting metrics anyway"
+    UL_RELOAD_LATENCY_S="N/A"  # not measured: JSON reload_latency_s is null
+    warn "Only ${SEEN_SYNTH:-0} of ${SYNTH_TENANTS} synthetic tenants have series after 90s — latency not measured; collecting the other metrics anyway"
   fi
 
   UL_TENANTS_INJECTED=${SYNTH_TENANTS}
@@ -298,7 +330,7 @@ if [[ "${UNDER_LOAD}" == true ]]; then
   UL_EVAL_TIME_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
   UL_EVAL_TIME_MS=$(python3 -c "print(f'{float(${UL_EVAL_TIME_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
 
-  # --- Cleanup: remove the injected synth-NNNN.yaml keys ---
+  # --- Cleanup: redeploy CONFDIR's shards, delete the synthetic ones ---
   info "Cleaning up synthetic tenants..."
   if ! synth_cleanup; then
     exit 1
@@ -826,7 +858,7 @@ else
   if [[ "${UL_STATUS}" != "skipped" ]]; then
     echo ""
     echo "  Under-Load Results (${UL_TENANTS_INJECTED} synthetic tenants)"
-    printf "    %-26s %ss\n" "Reload Latency" "${UL_RELOAD_LATENCY_S}"
+    printf "    %-26s %ss\n" "Inject → Series Latency" "${UL_RELOAD_LATENCY_S}"
     printf "    %-26s %sMB → %sMB (Δ %sMB)\n" "Prometheus Memory" "${UL_MEM_BEFORE_MB}" "${UL_MEM_AFTER_MB}" "${UL_MEM_DELTA_MB}"
     printf "    %-26s %sms\n" "Scrape Duration (after)" "${UL_SCRAPE_DUR_MS}"
     printf "    %-26s %sms\n" "Eval Time (after)" "${UL_EVAL_TIME_MS}"

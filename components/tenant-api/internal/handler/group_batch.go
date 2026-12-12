@@ -1,8 +1,6 @@
 package handler
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -141,8 +139,7 @@ func GroupBatch(d *Deps) http.HandlerFunc {
 			return
 		}
 		var req GroupBatchRequest
-		if err := json.NewDecoder(bytes.NewReader(body)).Decode(&req); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		if !decodeBody(w, r, body, &req) {
 			return
 		}
 		// B2: an unset-only request is allowed; one with neither keeps the

@@ -51,6 +51,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/vencil/threshold-exporter/internal/atomicfile"
 )
 
 const (
@@ -637,25 +639,9 @@ func writeAtomic(p string, b []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- conf.d is world-readable by convention
 		return fmt.Errorf("create %s: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, tmpPrefix+"*")
-	if err != nil {
+	// #nosec G302 -- conf.d is world-readable by convention
+	if err := atomicfile.WriteFile(p, b, 0o644, tmpPrefix+"*"); err != nil {
 		return fmt.Errorf("write %s: %w", p, err)
-	}
-	name := tmp.Name()
-	_, werr := tmp.Write(b)
-	cerr := tmp.Close()
-	if werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Chmod(name, 0o644) // #nosec G302 -- conf.d is world-readable by convention
-	}
-	if werr == nil {
-		werr = os.Rename(name, p)
-	}
-	if werr != nil {
-		_ = os.Remove(name)
-		return fmt.Errorf("write %s: %w", p, werr)
 	}
 	return nil
 }

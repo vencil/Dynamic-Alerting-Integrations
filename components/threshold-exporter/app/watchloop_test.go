@@ -77,8 +77,8 @@ tenants:
 `)
 
 	m := &ConfigManager{
-		path:  dir,
-		isDir: true,
+		path:   dir,
+		source: dirSource{},
 	}
 	if err := m.fullDirLoad(); err != nil {
 		t.Fatalf("initial load failed: %v", err)
@@ -110,8 +110,8 @@ tenants:
 `)
 
 	m := &ConfigManager{
-		path:  dir,
-		isDir: true,
+		path:   dir,
+		source: dirSource{},
 	}
 	if err := m.fullDirLoad(); err != nil {
 		t.Fatalf("initial load failed: %v", err)
@@ -161,8 +161,8 @@ tenants:
 `)
 
 	m := &ConfigManager{
-		path:  configFile,
-		isDir: false,
+		path:   configFile,
+		source: singleFileSource{},
 	}
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial load failed: %v", err)
@@ -200,8 +200,8 @@ defaults:
 `)
 
 	m := &ConfigManager{
-		path:  dir,
-		isDir: true,
+		path:   dir,
+		source: dirSource{},
 	}
 	if err := m.fullDirLoad(); err != nil {
 		t.Fatalf("initial load failed: %v", err)
@@ -234,8 +234,8 @@ invalid: [yaml
 func TestFullDirLoad_EmptyDir(t *testing.T) {
 	dir := t.TempDir()
 	m := &ConfigManager{
-		path:  dir,
-		isDir: true,
+		path:   dir,
+		source: dirSource{},
 	}
 	err := m.fullDirLoad()
 	if err == nil {
@@ -245,8 +245,8 @@ func TestFullDirLoad_EmptyDir(t *testing.T) {
 
 func TestFullDirLoad_NonexistentDir(t *testing.T) {
 	m := &ConfigManager{
-		path:  "/nonexistent/path/does/not/exist",
-		isDir: true,
+		path:   "/nonexistent/path/does/not/exist",
+		source: dirSource{},
 	}
 	err := m.fullDirLoad()
 	if err == nil {
@@ -271,8 +271,8 @@ tenants:
 `)
 
 	m := &ConfigManager{
-		path:  dir,
-		isDir: true,
+		path:   dir,
+		source: dirSource{},
 	}
 	if err := m.fullDirLoad(); err != nil {
 		t.Fatalf("initial load failed: %v", err)
@@ -332,8 +332,8 @@ tenants:
 `)
 
 	m := &ConfigManager{
-		path:  configFile,
-		isDir: false,
+		path:   configFile,
+		source: singleFileSource{},
 	}
 	// The reload on single-file mode is a full Load()
 	if err := watchReload(m); err != nil {
@@ -353,8 +353,8 @@ defaults:
 `)
 
 	m := &ConfigManager{
-		path:  dir,
-		isDir: true,
+		path:   dir,
+		source: dirSource{},
 		// No fileHashes cache — first load
 	}
 	if err := watchReload(m); err != nil {
@@ -374,8 +374,8 @@ defaults:
 `)
 
 	m := &ConfigManager{
-		path:  dir,
-		isDir: true,
+		path:   dir,
+		source: dirSource{},
 	}
 	if err := m.fullDirLoad(); err != nil {
 		t.Fatalf("initial load failed: %v", err)
@@ -407,8 +407,8 @@ defaults:
 `)
 
 	m := &ConfigManager{
-		path:  dir,
-		isDir: true,
+		path:   dir,
+		source: dirSource{},
 	}
 	if err := m.fullDirLoad(); err != nil {
 		t.Fatalf("initial load failed: %v", err)
@@ -442,8 +442,8 @@ defaults:
 `)
 
 	m := &ConfigManager{
-		path:  configFile,
-		isDir: false,
+		path:   configFile,
+		source: singleFileSource{},
 	}
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial load failed: %v", err)
@@ -466,12 +466,12 @@ defaults:
 // ============================================================
 
 func TestConfigManager_Mode(t *testing.T) {
-	m := &ConfigManager{isDir: true}
+	m := &ConfigManager{source: dirSource{}}
 	if m.Mode() != "directory" {
 		t.Errorf("expected 'directory', got %q", m.Mode())
 	}
 
-	m2 := &ConfigManager{isDir: false}
+	m2 := &ConfigManager{source: singleFileSource{}}
 	if m2.Mode() != "single-file" {
 		t.Errorf("expected 'single-file', got %q", m2.Mode())
 	}

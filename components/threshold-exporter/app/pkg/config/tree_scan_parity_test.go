@@ -258,7 +258,7 @@ func observeParity(t *testing.T, root string, queries []string, scopeRel string,
 	if scopeSpelling != nil {
 		scopeDir = scopeSpelling(root)
 	}
-	st, serr := ScopeEffective(root, scopeDir, fixedNow)
+	st, serr := ScopeEffective(root, scopeDir, ScanOptions{}, fixedNow)
 	if serr != nil {
 		obs.scope = norm(serr)
 	} else {

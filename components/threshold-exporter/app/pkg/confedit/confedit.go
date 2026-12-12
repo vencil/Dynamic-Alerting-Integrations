@@ -47,7 +47,10 @@ const MergeKey = "<<"
 // ---------------------------------------------------------------- mappings
 
 // MapValue returns the value node for key in mapping m, or nil: the first
-// pair whose key node's Value is key.
+// pair whose key node's Value is key. It reads the pairs m writes, not what
+// a decode of m holds: a `<<` merge is not followed and the value is not
+// dereferenced, since an edit changes the pair as written. (pkg/config's
+// mappingValue is the decode's view: the last pair, merges resolved.)
 func MapValue(m *yaml.Node, key string) *yaml.Node {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {

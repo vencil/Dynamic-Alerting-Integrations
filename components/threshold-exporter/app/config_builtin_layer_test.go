@@ -28,7 +28,7 @@ func TestBuiltinLayer_ExporterMergedHashWithholdsItAsMetricsDoes(t *testing.T) {
 		t.Skipf("symlink: %v", err)
 	}
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	_ = m.Load() // a root that cannot be read is reported, not fatal to the hash
 
@@ -84,7 +84,7 @@ func TestBuiltinLayer_ExporterRecomputesWhenOnlyTheWithholdingMoves(t *testing.T
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  redis_connected_clients: 1000\n")
 	writeTestYAML(t, filepath.Join(dir, "team", "t1.yaml"), "tenants:\n  t1:\n    redis_connected_clients: \"900\"\n")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -129,7 +129,7 @@ func TestBuiltinLayer_FlatIncrementalReloadWithholdsIt(t *testing.T) {
 		}
 		writeTestYAML(t, filepath.Join(dir, "t1.yaml"), "tenants:\n  t1:\n    redis_connected_clients: \"5\"\n")
 		writeTestYAML(t, filepath.Join(dir, "_ops.yaml"), "state_filters: {}\n")
-		m := NewConfigManagerWithDebounce(dir, 0)
+		m := NewConfigManager(dir, WithDebounce(0))
 		defer m.Close()
 		_ = m.Load()
 		if d := defaultsOf(m); len(d) != 0 {
@@ -144,7 +144,7 @@ func TestBuiltinLayer_FlatIncrementalReloadWithholdsIt(t *testing.T) {
 	t.Run("patch branch", func(t *testing.T) {
 		dir := t.TempDir()
 		writeTestYAML(t, filepath.Join(dir, "t1.yaml"), "tenants:\n  t1:\n    redis_connected_clients: \"5\"\n")
-		m := NewConfigManagerWithDebounce(dir, 0)
+		m := NewConfigManager(dir, WithDebounce(0))
 		defer m.Close()
 		if err := m.Load(); err != nil {
 			t.Fatal(err)
@@ -196,7 +196,7 @@ func TestBuiltinLayer_ExporterMergedHashWithholdsItForARefusedRoot(t *testing.T)
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  pg_connections: [1, 2]\n")
 	writeTestYAML(t, filepath.Join(dir, "team", "_defaults.yaml"), "defaults:\n  redis_connected_clients: 1000\n")
 	writeTestYAML(t, filepath.Join(dir, "team", "t1.yaml"), "tenants:\n  t1:\n    redis_connected_clients: \"900\"\n")
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	_ = m.Load()
 	m.mu.RLock()

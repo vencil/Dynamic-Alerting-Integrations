@@ -1,7 +1,7 @@
 package config
 
-// ResolveAtWithKeys (#2115) must be the public resolve plus the keys, nothing
-// else: pairing a row with its key cannot change a row, add one, drop one, or
+// Resolve with Keys (#2115) must be the resolve without them plus the keys,
+// nothing else: pairing a row with its key cannot change a row, add one, drop one, or
 // move the cardinality cut — and the key must be the key of THAT row.
 
 import (
@@ -68,6 +68,20 @@ func loadKeyedTree(t *testing.T) *ThresholdConfig {
 	return cfg
 }
 
+// rowsAndStats is a Resolve without Keys as (rows, stats); its err is
+// always nil.
+func rowsAndStats(r Resolution, err error) ([]ResolvedThreshold, ResolveStats) {
+	if err != nil {
+		panic(err)
+	}
+	return r.Rows, r.Stats
+}
+
+// keyedOf is a Resolve with Keys as (keyed, stats, err).
+func keyedOf(r Resolution, err error) ([]KeyedThreshold, ResolveStats, error) {
+	return r.Keyed, r.Stats, err
+}
+
 func rowStrings(rows []ResolvedThreshold) []string {
 	out := make([]string, len(rows))
 	for i, r := range rows {
@@ -77,23 +91,28 @@ func rowStrings(rows []ResolvedThreshold) []string {
 	return out
 }
 
-func TestResolveAtWithKeys_SameRowsAndStatsAsPublicResolve(t *testing.T) {
+func TestResolveKeys_SameRowsAndStatsAsPublicResolve(t *testing.T) {
 	t.Parallel()
 	cfg := loadKeyedTree(t)
 	for _, at := range []string{"2026-07-01T03:00:00Z", "2026-07-01T12:00:00Z"} {
 		now, _ := time.Parse(time.RFC3339, at)
-		pub, pubStats := cfg.ResolveAtWithStats(now)
-		keyed, keyedStats, err := cfg.ResolveAtWithKeys(now)
+		pub, pubStats := rowsAndStats(cfg.Resolve(now, ResolveOptions{}))
+		res, err := cfg.Resolve(now, ResolveOptions{Keys: true})
 		if err != nil {
 			t.Fatalf("%s: %v", at, err)
 		}
+		keyed, keyedStats := res.Keyed, res.Stats
 		rows := make([]ResolvedThreshold, len(keyed))
 		for i, k := range keyed {
 			rows[i] = k.ResolvedThreshold
 		}
+		// Keyed is Rows, pair by pair, in the same order.
+		if !reflect.DeepEqual(rows, res.Rows) {
+			t.Errorf("%s: Keyed's rows are not Rows in order:\n got %v\nwant %v", at, rows, res.Rows)
+		}
 		// Tenants are walked in map order, so compare as sets of rows.
 		if got, want := rowStrings(rows), rowStrings(pub); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: keyed rows differ from ResolveAtWithStats:\n got %v\nwant %v", at, got, want)
+			t.Errorf("%s: keyed rows differ from the resolve without Keys:\n got %v\nwant %v", at, got, want)
 		}
 		if !reflect.DeepEqual(keyedStats.PerTenantOverLimit, pubStats.PerTenantOverLimit) ||
 			!reflect.DeepEqual(keyedStats.PerTenantCustomAlertErrors, pubStats.PerTenantCustomAlertErrors) ||
@@ -129,7 +148,7 @@ func TestResolveAtWithKeys_EveryKeyDescribesItsRow(t *testing.T) {
 	cfg := loadKeyedTree(t)
 	for _, at := range []string{"2026-07-01T03:00:00Z", "2026-07-01T12:00:00Z"} {
 		now, _ := time.Parse(time.RFC3339, at)
-		keyed, _, err := cfg.ResolveAtWithKeys(now)
+		keyed, _, err := keyedOf(cfg.Resolve(now, ResolveOptions{Keys: true}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -195,7 +214,7 @@ func TestResolveAtWithKeys_ReportsTheServedKey(t *testing.T) {
 			},
 		},
 	}
-	keyed, _, err := cfg.ResolveAtWithKeys(fixedNow)
+	keyed, _, err := keyedOf(cfg.Resolve(fixedNow, ResolveOptions{Keys: true}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +235,7 @@ func TestResolveAtWithKeys_ReportsTheServedKey(t *testing.T) {
 	}
 }
 
-// --- checkKeyed: the guard ResolveAtWithKeys runs before returning ----------
+// --- checkKeyed: the guard Resolve (Keys) runs before returning ----------
 
 func sampleRows() []ResolvedThreshold {
 	return []ResolvedThreshold{
@@ -270,7 +289,7 @@ func TestResolveAtWithKeys_NaNThreshold(t *testing.T) {
 				Defaults: map[string]float64{"mysql_connections": tc.def},
 				Tenants:  map[string]map[string]ScheduledValue{"tenant-a": tc.tenant},
 			}
-			keyed, _, err := cfg.ResolveAtWithKeys(fixedNow)
+			keyed, _, err := keyedOf(cfg.Resolve(fixedNow, ResolveOptions{Keys: true}))
 			if err != nil {
 				t.Fatal(err)
 			}

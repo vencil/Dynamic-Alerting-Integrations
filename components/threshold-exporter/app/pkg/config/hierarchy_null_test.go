@@ -5,7 +5,7 @@ package config
 //
 // The bug this guards against: deepMerge used to delete ANY key whose
 // override was nil. On a threshold key that contradicts the emitting path —
-// collector.go → ThresholdConfig.ResolveAtWithStats decodes the null into
+// collector.go → ThresholdConfig.Resolve decodes the null into
 // ScheduledValue.Default == "", warns, and falls back to the platform
 // default — so GET /tenants/{id}/effective told operators a threshold was
 // gone while /metrics was still exporting it. Diagnostics that disagree with

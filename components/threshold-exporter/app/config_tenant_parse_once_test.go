@@ -214,11 +214,10 @@ func TestTenantFileParsedOncePerPass(t *testing.T) {
 	in.tenants.onParse = func(p string) { coldParses[p]++ }
 	mgr := NewConfigManager(root)
 	mgr.SetLogger(logger)
-	mgr.populateHierarchyStateWith(scan, in)
+	var next hierarchyState
+	mgr.coldHierarchyWith(scan, in, &next)
 	assertOncePerFile("cold", coldParses)
-	mgr.mu.RLock()
-	hashed := len(mgr.hierarchy.mergedHashes)
-	mgr.mu.RUnlock()
+	hashed := len(next.mergedHashes)
 	if hashed != len(scan.Tenants) {
 		t.Fatalf("cold: %d of %d tenants hashed", hashed, len(scan.Tenants))
 	}
@@ -317,7 +316,7 @@ func TestSharedTenantFileKeepsPerTenantErrors(t *testing.T) {
 				outcomes[i].log = buf.String()
 				outcomes[i].metrics = map[string]float64{}
 				for _, base := range []string{"_defaults.yaml", "broken.yaml", "mixed.yaml", "absent.yaml"} {
-					outcomes[i].metrics[base] = promtest.ToFloat64(metrics.parseFailures.WithLabelValues(base))
+					outcomes[i].metrics[base] = promtest.ToFloat64(metrics.ParseFailures.WithLabelValues(base))
 				}
 			}
 			want := outcomes[0]

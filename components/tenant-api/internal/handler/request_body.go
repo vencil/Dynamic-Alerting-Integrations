@@ -3,6 +3,8 @@ package handler
 import (
 	"fmt"
 	"net/http"
+
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 // maxBodyKnob is the setting that raises d.MaxBody(); a 413 from
@@ -58,4 +60,51 @@ func readBodyWithin(w http.ResponseWriter, r *http.Request, limit int64, knob st
 				"tenant's write; send fewer operations or raise %s",
 			got, limit, knob)
 	})
+}
+
+// decodeBody is the one reading of a JSON request body (#4714): body, read
+// by one of the helpers above, goes through strictjson.Decode, shared with
+// threshold-exporter's /simulate. A name given twice, a name that is not a
+// field of the request (case included) and anything after the value are
+// refused, where plain encoding/json would keep the last value, drop the name
+// or match it whatever its case. A refusal is answered with 400 "invalid
+// JSON: <path>: <reason>" and returns false.
+//
+// ⛔ forbidigo rejects json.Unmarshal / json.NewDecoder in internal/handler
+// (.golangci.yml, rule tagged #4714): a handler that decodes its body by
+// itself reads it the lax way again.
+func decodeBody(w http.ResponseWriter, r *http.Request, body []byte, v any) bool {
+	if err := strictjson.Decode(body, v); err != nil {
+		WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		return false
+	}
+	return true
+}
+
+// DecodeBody is decodeBody for handler sub-packages (federation).
+func DecodeBody(w http.ResponseWriter, r *http.Request, body []byte, v any) bool {
+	return decodeBody(w, r, body, v)
+}
+
+// maxEchoedID is how much of a mismatched body id the 400 repeats: the
+// longest id the URL accepts is shorter.
+const maxEchoedID = 256
+
+// bodyIDMatchesURL answers a PUT whose body names a record other than the
+// one in its URL: 400, returning false. A body with no id, or `"id": null`,
+// is fine. This is Kubernetes' rule for a PUT of a whole object
+// (metadata.name must match the URL), and it is what lets a GET response be
+// sent back as the PUT body without either id silently winning (#4714).
+func bodyIDMatchesURL(w http.ResponseWriter, r *http.Request, bodyID *string, urlID string) bool {
+	if bodyID == nil || *bodyID == urlID {
+		return true
+	}
+	shown := *bodyID
+	if len(shown) > maxEchoedID { // the body is the caller's: do not echo a megabyte back
+		shown = shown[:maxEchoedID] + "…"
+	}
+	WriteJSONError(w, r, http.StatusBadRequest, fmt.Sprintf(
+		"invalid JSON: $.id: %q is not the id in the URL (%q); send the URL's id or leave id out",
+		shown, urlID))
+	return false
 }

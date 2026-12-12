@@ -2,13 +2,13 @@ package main
 
 // config_reserved_null_test.go — #3341: a tenant's null on a reserved key
 // deletes the inherited value (the platform default is served) on the
-// exporter's reload paths too. The incremental reload (patchTenants) keeps
+// exporter's reload paths too. The incremental reload (config.PatchTenants) keeps
 // the published maps of the tenants it does not re-read and runs
 // ApplyProfiles over them again; the null must still keep the profile's
 // value out — which is why it is a marker in the map, not a key deleted
 // after the build (pkg/config reservedNullMarker).
 //
-// Seams: none — a t.TempDir() tree, NewConfigManagerWithDebounce + watchReload.
+// Seams: none — a t.TempDir() tree, NewConfigManager + watchReload.
 
 import (
 	"bytes"
@@ -28,7 +28,7 @@ func TestReload_TenantReservedNullKeepsTheProfileOut(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "tb.yaml"), "tenants:\n  tb:\n    _profile: p1\n")
 
 	var buf bytes.Buffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetLogger(log.New(&buf, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)

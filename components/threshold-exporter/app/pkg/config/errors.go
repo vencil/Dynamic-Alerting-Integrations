@@ -1,6 +1,9 @@
 package config
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // DecodeError is a resolve failure caused by one file's bytes failing decode
 // during resolve (chainParseError / tenantParseError; #2123). It exists
@@ -8,8 +11,8 @@ import "fmt"
 // TreeFile.ParseFailed cannot name a broken defaults file.
 //
 // Error() is Err's text unchanged — `parse defaults[i]: …` / `parse tenant:
-// …`, which package main maps back to a file by that text — so wrapping
-// changes no message; Path is the file relative to the scan root, slash-
+// …` — so wrapping changes no message (ChainParseIndex / IsTenantParseError
+// still see the cause); Path is the file relative to the scan root, slash-
 // separated. Detect with errors.As; Unwrap keeps the yaml error reachable.
 type DecodeError struct {
 	Path string
@@ -36,6 +39,24 @@ type tenantParseError struct{ err error }
 
 func (e *tenantParseError) Error() string { return "parse tenant: " + e.err.Error() }
 func (e *tenantParseError) Unwrap() error { return e.err }
+
+// ChainParseIndex reports whether err (or an error it wraps) is a byte-level
+// merge's failure to decode one file of the tenant's defaults chain, and that
+// file's index in the chain the merge was given.
+func ChainParseIndex(err error) (int, bool) {
+	var cpe *chainParseError
+	if errors.As(err, &cpe) {
+		return cpe.index, true
+	}
+	return 0, false
+}
+
+// IsTenantParseError reports whether err (or an error it wraps) is a
+// byte-level merge's failure to decode the tenant file itself.
+func IsTenantParseError(err error) bool {
+	var tpe *tenantParseError
+	return errors.As(err, &tpe)
+}
 
 // DuplicateTenantError signals that the same tenant ID was discovered in two
 // different files during a directory scan. This is a misconfig (e.g. forgot

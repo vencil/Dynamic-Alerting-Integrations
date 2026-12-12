@@ -126,6 +126,21 @@ linters:
           msg: 'read a request body through handler.ReadLimitedBody (413 on over-cap) instead of a bare io.LimitReader/io.ReadAll, which truncates silently or not at all (#2778).'
         - pattern: '^ioutil\.ReadAll$'
           msg: 'read a request body through handler.ReadLimitedBody (413 on over-cap) instead of ioutil.ReadAll, which has no cap (#2778).'
+        # #4714: a handler decodes its JSON request body through decodeBody /
+        # handler.DecodeBody, i.e. threshold-exporter's pkg/strictjson — never
+        # with encoding/json itself, which keeps the last of two same-named
+        # members, drops a name it does not know and matches a name whatever
+        # its case, so one body can mean two things without an error.
+        #
+        # Scope (exclusions below, keyed on text '#4714'): non-test files of
+        # internal/handler and its subpackages. A decode that is not of a
+        # request body (a response the handler captured itself) carries a
+        # //nolint:forbidigo with its reason, at the call.
+        #
+        # ⚠️ Still not caught: a body decoded by a function outside
+        # internal/handler that the handler hands the bytes to.
+        - pattern: '^json\.(Unmarshal|NewDecoder)$'
+          msg: 'decode a JSON request body through decodeBody / handler.DecodeBody (strictjson): plain encoding/json keeps the last duplicate, drops unknown names and ignores case (#4714).'
     errcheck:
       # CLI/stdout writes are intentional fire-and-forget; checking their error is
       # noise (they only fail on a broken stdout, where there is nothing to do).
@@ -269,6 +284,16 @@ linters:
           - forbidigo
       - path: internal/handler/read_body_capped\.go
         text: '#2778'
+        linters:
+          - forbidigo
+      # #4714 reports only in non-test files of internal/handler (and its
+      # subpackages); strictjson itself lives in threshold-exporter.
+      - path-except: internal/handler/
+        text: '#4714'
+        linters:
+          - forbidigo
+      - path: _test\.go
+        text: '#4714'
         linters:
           - forbidigo
 

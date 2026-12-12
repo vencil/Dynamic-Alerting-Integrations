@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -133,6 +132,13 @@ func GetView(d *Deps) http.HandlerFunc {
 // `body_validator.go::validateFilterMap` (struct tags can't render
 // the offending key in the violation `field` path).
 type PutViewRequest struct {
+	// ID is optional (absent or null: not checked); a string must equal the
+	// id in the URL (else 400), so
+	// a ViewResponse sent back as it came is a valid PUT (#4714).
+	ID *string `json:"id,omitempty"`
+	// CreatedBy is accepted and ignored: the server records the caller as the
+	// view's creator. It is here so a ViewResponse round-trips (#4714).
+	CreatedBy   string            `json:"created_by,omitempty"`
 	Label       string            `json:"label" validate:"required,min=1,max=256"`
 	Description string            `json:"description" validate:"max=1024"`
 	Filters     map[string]string `json:"filters" validate:"required,min=1,max=20"`
@@ -176,8 +182,7 @@ func PutView(d *Deps) http.HandlerFunc {
 		}
 
 		var req PutViewRequest
-		if err := json.Unmarshal(body, &req); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		if !decodeBody(w, r, body, &req) || !bodyIDMatchesURL(w, r, req.ID, viewID) {
 			return
 		}
 

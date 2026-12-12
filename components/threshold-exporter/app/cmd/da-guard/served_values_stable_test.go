@@ -23,7 +23,7 @@ func TestServedValues_MixedModeTree_SameOutputEveryRun(t *testing.T) {
 
 	run := func() string {
 		var out, errOut bytes.Buffer
-		if c := runServedValues(args, &out, &errOut); c != exitOK {
+		if c := runServedValues(testCtx(servedValuesCmd, nil, &out, &errOut), args); c != exitOK {
 			t.Fatalf("served-values exit %d: %s", c, errOut.String())
 		}
 		return out.String()

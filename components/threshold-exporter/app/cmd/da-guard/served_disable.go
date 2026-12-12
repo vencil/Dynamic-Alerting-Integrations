@@ -41,6 +41,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -137,13 +138,7 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 	// Judged tenant by tenant at the tenant's own cuts, over a tree holding
 	// only the round's tenants: a tenant's user_threshold rows depend on its
 	// own map and the platform's, never on another tenant's.
-	ownCuts := map[string]map[int]bool{}
-	for tenant := range perTenant {
-		ownCuts[tenant] = map[int]bool{}
-		for _, m := range onlyTenants(cfg, []string{tenant}).ScheduleCuts() {
-			ownCuts[tenant][m] = true
-		}
-	}
+	cutsOf := ownCuts(cfg, slices.Collect(maps.Keys(perTenant)))
 	changed := map[tenantKey]bool{}
 	// cascaded: tenant → family key → the base whose `disable` switches it
 	// off in some part of the day (#3046) — a key of the base's family
@@ -200,7 +195,7 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 			if round >= len(keys) {
 				continue
 			}
-			for m := range ownCuts[tenant] {
+			for _, m := range cutsOf[tenant] {
 				byCut[m] = append(byCut[m], tenantKey{tenant, keys[round]})
 			}
 		}
@@ -274,6 +269,18 @@ func onlyTenants(cfg *config.ThresholdConfig, tenants []string) *config.Threshol
 	// outside the subset is served as the whole-tree run serves it.
 	out := cfg.OnlyTenants(tenants)
 	return &out
+}
+
+// ownCuts is each of tenants' own schedule cuts: the minutes of the UTC day
+// where its served rows can change, ScheduleCuts of a tree holding only that
+// tenant — a tenant's user_threshold rows depend on its own map and the
+// platform's, never on another tenant's.
+func ownCuts(cfg *config.ThresholdConfig, tenants []string) map[string][]int {
+	out := make(map[string][]int, len(tenants))
+	for _, tenant := range tenants {
+		out[tenant] = onlyTenants(cfg, []string{tenant}).ScheduleCuts()
+	}
+	return out
 }
 
 // disableEffect is one key's reading under --disable-effects: for a key
@@ -350,7 +357,7 @@ func (r *cutReading) fingerprint(tenant string) string {
 // readCut reads cfg (one part of the day) through keyedRowsWith, silently.
 // A Gather failure is a reading (failed), not an error.
 func readCut(cfg *config.ThresholdConfig, at time.Time, name keyNamer, quiet bool) (*cutReading, error) {
-	served, _, series, reserved, err := keyedRowsWith(cfg, at, (*config.ThresholdConfig).ResolveAtWithKeysSilent, name, quiet)
+	served, _, series, reserved, err := keyedRowsWith(cfg, at, true, name, quiet)
 	var ng *notGatherableError
 	if errors.As(err, &ng) {
 		return &cutReading{failed: true}, nil

@@ -47,14 +47,14 @@ func TestMergeTenantProfileExpansionWritesNoLog(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := MergeTenantWithRootDefaults(dir, id, body, fixedNow)
+		m := mergeTenantBytes(dir, body, fixedNow)
 		_ = m.ValidateTenantKeys()
 		_ = m.ResolveAt(platformMergeNow)
 		parsed, err := ParseConfigFile(body)
 		if err != nil {
 			t.Fatal(err)
 		}
-		pm := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
+		pm := LoadRootPlatform(dir).Merge(parsed, fixedNow)
 		_ = pm.ValidateTenantKeys()
 		if id == "ty" && !containsRow(resolvedRows(&m, id), "mysql_connections{}=55/warning") {
 			t.Fatalf("precondition: ty's profile is not expanded: %v", resolvedRows(&m, id))
@@ -103,7 +103,7 @@ func TestMergeTenantUnparseableCarrierWritesNoLogAndIsANotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf := captureGlobalLog(t)
-	m := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
+	m := mergeTenantBytes(dir, body, fixedNow)
 	v := m.ValidateTenantKeys()
 	byTenant := m.ValidateTenantKeysByTenant()
 	if buf.Len() != 0 {

@@ -120,7 +120,7 @@ func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
 		}
 	}
 
-	tree, err := config.EffectiveTree(dir, fixedNow)
+	tree, err := config.EffectiveTree(dir, nil, config.ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatalf("EffectiveTree: %v", err)
 	}

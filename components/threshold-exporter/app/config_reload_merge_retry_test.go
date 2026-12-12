@@ -81,7 +81,7 @@ func newMergeRetryFixture(t *testing.T, entry string) *mergeRetryFixture {
 	fresh, reg := freshMetrics(t)
 	f.reg = reg
 	f.log = &bytes.Buffer{}
-	f.m = NewConfigManagerWithDebounce(dir, 0)
+	f.m = NewConfigManager(dir, WithDebounce(0))
 	f.m.SetMetrics(fresh)
 	f.m.SetLogger(log.New(f.log, "", 0))
 	t.Cleanup(f.m.Close)
@@ -180,12 +180,12 @@ const reloadStampSentinel = -1
 
 // armReloadStamp sets the last-reload gauge to reloadStampSentinel.
 func (f *mergeRetryFixture) armReloadStamp() {
-	f.m.getMetrics().lastReloadComplete.Set(reloadStampSentinel)
+	f.m.getMetrics().LastReloadComplete.Set(reloadStampSentinel)
 }
 
 // reloadStamp is the last-reload gauge's value.
 func (f *mergeRetryFixture) reloadStamp() float64 {
-	return testutil.ToFloat64(f.m.getMetrics().lastReloadComplete)
+	return testutil.ToFloat64(f.m.getMetrics().LastReloadComplete)
 }
 
 // reloadActivity is what a reload run leaves in the metrics besides

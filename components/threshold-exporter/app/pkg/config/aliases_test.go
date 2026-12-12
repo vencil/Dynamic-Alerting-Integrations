@@ -164,7 +164,7 @@ func TestAliasEquivalence_ResolveParity(t *testing.T) {
 }
 
 func mustResolveAt(c *ThresholdConfig) []ResolvedThreshold {
-	rows, _ := c.ResolveAtWithStats(aliasTestNow)
+	rows, _ := rowsAndStats(c.Resolve(aliasTestNow, ResolveOptions{}))
 	return rows
 }
 
@@ -685,7 +685,7 @@ func TestApplyProfiles_LegacyOnlyProfile_FillsInCanonicalSpelling(t *testing.T) 
 	if len(kv.Notices) != 0 {
 		t.Errorf("profile-sourced legacy spelling must not create tenant notices, got: %v", kv.Notices)
 	}
-	_, stats := cfg.ResolveAtWithStats(aliasTestNow)
+	_, stats := rowsAndStats(cfg.Resolve(aliasTestNow, ResolveOptions{}))
 	if n, present := stats.PerTenantDeprecatedKeys["tenant-clean"]; present {
 		t.Errorf("gauge must not count profile-sourced spellings against the tenant, got %d", n)
 	}
@@ -706,7 +706,7 @@ func TestResolveStats_PerTenantDeprecatedKeys(t *testing.T) {
 		},
 	}
 	foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
-	_, stats := cfg.ResolveAtWithStats(aliasTestNow)
+	_, stats := rowsAndStats(cfg.Resolve(aliasTestNow, ResolveOptions{}))
 	if got := stats.PerTenantDeprecatedKeys["tenant-legacy"]; got != 2 {
 		t.Errorf("tenant-legacy deprecated count = %d, want 2", got)
 	}

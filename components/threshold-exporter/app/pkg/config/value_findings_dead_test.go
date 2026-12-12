@@ -162,7 +162,7 @@ func TestValidateTenantKeys_DeadEntryOnlyOnADimensionalRowServed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
+		m := LoadRootPlatform(dir).Merge(parsed, fixedNow)
 		if fs := deadFindingsOf(m.ValidateTenantKeys()); len(fs) != tc.want {
 			t.Errorf("TenantMerge.ValidateTenantKeys %s: %d dead findings, want %d: %+v", tc.key, len(fs), tc.want, fs)
 		}
@@ -190,7 +190,7 @@ func TestValidateTenantKeys_DeadEntryOnlyOnADimensionalRowServed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			m := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
+			m := LoadRootPlatform(dir).Merge(parsed, fixedNow)
 			count := func(notices []string) int {
 				n := 0
 				for _, msg := range notices {

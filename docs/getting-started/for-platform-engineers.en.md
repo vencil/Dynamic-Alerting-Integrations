@@ -367,6 +367,8 @@ Ensure versions in CLAUDE.md, README, and CHANGELOG are synchronized.
 
 ### Run Benchmarks
 
+`--under-load` deploys synthetic tenants into the cluster. Before running it: set `CONFDIR` to the conf.d tree the cluster's Deployment serves now (the default is the repo's development tree; if they differ, the inject step refuses and changes nothing in the cluster), have `helm` and `kubectl` on PATH, and build `da-guard` (`make benchmark` points at `.build/da-guard`; run `make da-guard-build` if it is missing).
+
 ```bash
 make benchmark ARGS="--under-load --routing-bench --alertmanager-bench --reload-bench --json"
 ```

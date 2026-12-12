@@ -122,7 +122,7 @@ func TestNotServedUnconsumed_EffectiveTable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			root := writeUnconsumedTree(t, tc.files)
-			tree, err := EffectiveTree(root, fixedNow)
+			tree, err := EffectiveTree(root, nil, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatalf("EffectiveTree: %v", err)
 			}
@@ -152,7 +152,7 @@ func TestNotServedUnconsumed_EffectiveTable(t *testing.T) {
 // TestNotServedUnconsumed_IsWhatMetricsDoesNotServe measures each verdict on
 // the output: over the exporter's own build of the tree (LoadDirAt) resolved
 // with keys at every minute of the day a schedule changes (the rows
-// /metrics serves, ResolveAtWithKeys), a key the resolver records
+// /metrics serves, Resolve (Keys)), a key the resolver records
 // unconsumed is served at no minute, and every key of tx's built map that is
 // not recorded and not switched off everywhere is served at some minute.
 func TestNotServedUnconsumed_IsWhatMetricsDoesNotServe(t *testing.T) {
@@ -167,7 +167,7 @@ func TestNotServedUnconsumed_IsWhatMetricsDoesNotServe(t *testing.T) {
 			}
 			served := map[string]bool{}
 			read := func(c *ThresholdConfig) {
-				keyed, _, err := c.ResolveAtWithKeys(fixedNow)
+				keyed, _, err := keyedOf(c.Resolve(fixedNow, ResolveOptions{Keys: true}))
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -84,7 +84,7 @@ func TestYAMLNumberValueMatrix_GoJSONIsTheExportersEffectiveConfig(t *testing.T)
 					return
 				}
 				if err != nil {
-					t.Fatalf("ComputeEffectiveConfig(%q): %v", row.Source, err)
+					t.Fatalf("ComputeEffectiveConfig(%q, TenantLayers{}): %v", row.Source, err)
 				}
 				got, err := CanonicalJSON(eff)
 				if err != nil {
@@ -97,7 +97,7 @@ func TestYAMLNumberValueMatrix_GoJSONIsTheExportersEffectiveConfig(t *testing.T)
 				if gotType := fmt.Sprintf("%T", x["v"]); gotType != row.GoType {
 					t.Errorf("type of %q: got %s, table says %s", row.Source, gotType, row.GoType)
 				}
-				full, err := ComputeEffectiveConfig(tenant, "t1", defaults)
+				full, err := ComputeEffectiveConfig(tenant, "t1", defaults, TenantLayers{})
 				if err != nil {
 					t.Fatalf("ComputeEffectiveConfig with the built-in layer: %v", err)
 				}
@@ -111,7 +111,7 @@ func TestYAMLNumberValueMatrix_GoJSONIsTheExportersEffectiveConfig(t *testing.T)
 				if fj, err := CanonicalJSON(full); err != nil || string(fj) != string(got) {
 					t.Errorf("the built-in layer changed a key of its own tree: %s, want %s (%v)", fj, got, err)
 				}
-				hash, err := ComputeMergedHash(tenant, "t1", defaults, bare)
+				hash, err := effectiveMergedHash(tenant, "t1", defaults, bare)
 				if err != nil {
 					t.Fatalf("ComputeMergedHash: %v", err)
 				}

@@ -17,7 +17,7 @@ import (
 func thresholdValuesRun(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := runThresholdValues(args, strings.NewReader(stdin), &out, &errOut)
+	code := runThresholdValues(testCtx(thresholdValuesCmd, strings.NewReader(stdin), &out, &errOut), args)
 	return code, out.String(), errOut.String()
 }
 

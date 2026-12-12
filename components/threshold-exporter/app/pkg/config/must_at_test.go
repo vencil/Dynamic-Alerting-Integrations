@@ -61,17 +61,13 @@ func TestZeroInstantPanicsAtEveryEntry(t *testing.T) {
 			}
 			_, _, _, _ = LoadDirFromScanAt(scan, dir, nil, zero)
 		},
-		"KeyRefs":                     func(dir string) { _, _ = KeyRefs(dir, []string{"cpu"}, nil, zero) },
-		"MergeTenantWithRootDefaults": func(dir string) { MergeTenantWithRootDefaults(dir, "tx", body, zero) },
-		"MergeTenantOverRootPlatform": func(dir string) {
-			MergeTenantOverRootPlatform(LoadRootPlatform(dir), "tx", body, zero)
-		},
-		"MergeParsedTenantWithRootDefaults": func(dir string) {
+		"KeyRefs": func(dir string) { _, _ = KeyRefs(dir, []string{"cpu"}, nil, zero) },
+		"RootPlatform.Merge": func(dir string) {
 			parsed, err := DecodeTenantBody(body)
 			if err != nil {
 				t.Fatal(err)
 			}
-			MergeParsedTenantWithRootDefaults(dir, parsed, zero)
+			LoadRootPlatform(dir).Merge(parsed, zero)
 		},
 		"BuildFlatConfig": func(dir string) {
 			scan, err := ScanDirTree(dir, nil, nil, discardLogger)
@@ -87,10 +83,10 @@ func TestZeroInstantPanicsAtEveryEntry(t *testing.T) {
 			MergeFlatAt(map[string]ThresholdConfig{"tx.yaml": {}}, nil, false, zero)
 		},
 		"SingleFileAt":   func(string) { SingleFileAt(ThresholdConfig{}, zero, discardLogf) },
-		"ScopeEffective": func(dir string) { _, _ = ScopeEffective(dir, ".", zero) },
-		"EffectiveTree":  func(dir string) { _, _ = EffectiveTree(dir, zero) },
+		"ScopeEffective": func(dir string) { _, _ = ScopeEffective(dir, ".", ScanOptions{}, zero) },
+		"EffectiveTree":  func(dir string) { _, _ = EffectiveTree(dir, nil, ScanOptions{}, zero) },
 		"ScopeEffective on an empty tree": func(string) {
-			_, _ = ScopeEffective(t.TempDir(), ".", zero)
+			_, _ = ScopeEffective(t.TempDir(), ".", ScanOptions{}, zero)
 		},
 		"ScanDirTree with a prior and no clock": func(dir string) {
 			prior, err := ScanDirTree(dir, nil, nil, discardLogger)
@@ -119,7 +115,7 @@ func TestNonZeroInstantDoesNotPanic(t *testing.T) {
 	if _, _, err := LoadDirAt(dir, nil, fixedNow); err != nil {
 		t.Fatal(err)
 	}
-	if m := MergeTenantWithRootDefaults(dir, "tx", []byte("tenants:\n  tx: {}\n"), fixedNow); m.Tenants == nil {
+	if m := mergeTenantBytes(dir, []byte("tenants:\n  tx: {}\n"), fixedNow); m.display.Tenants == nil {
 		t.Fatal("merge with an instant returned no tenants")
 	}
 	prior, err := ScanDirTree(dir, nil, nil, discardLogger)
