@@ -948,8 +948,9 @@ docker-build-all: ## 建 7 個 self-built image（local --load，無 push；#474
 	@# da-tools：stub build.sh-assembled tools/ + 預編 Go binary（COPY-path smoke，不編 Go；
 	@# Dockerfile 只 COPY+chmod 不執行 binary，故 stub 可驗 COPY 路徑 / 語法）。
 	@# #463 multi-arch：Dockerfile 改 COPY 帶 arch 後綴（da-guard.<arch>），stub 須對應。
+	@# 哪幾顆 binary 只有一份清單：components/da-tools/app/go-binaries.txt。
 	@mkdir -p components/da-tools/app/tools
-	@for b in da-guard da-parser da-crdecode da-read; do for a in amd64 arm64; do touch "components/da-tools/app/$$b.$$a"; done; done
+	@bins="$$(sh scripts/ops/da_tools_go_binaries.sh)" && for b in $$bins; do for a in amd64 arm64; do touch "components/da-tools/app/$$b.$$a"; done; done
 	@docker buildx build --load -t local-test:da-tools components/da-tools/app
 	@# 隨 chart 出貨、從不發布的自建 image（#1337）——build context 就是它自己的目錄。
 	@docker buildx build --load -t local-test:federation-audit-sidecar helm/federation-gateway/audit-sidecar

@@ -420,48 +420,37 @@ echo "  Copied ${#REPO_DATA_FILES[@]} data file(s) from the repo tree"
 # Local devs without Go on PATH get a clear "Go not found" error
 # (rather than a cryptic Dockerfile COPY failure later). Production
 # CI has Go via actions/setup-go in release.yaml.
-EXPORTER_APP="$PROJECT_ROOT/components/threshold-exporter/app"
-if [ ! -d "$EXPORTER_APP" ]; then
-    echo "  ✗ threshold-exporter source not found at $EXPORTER_APP" >&2
-    exit 1
-fi
+# ⛔ Which binaries: go-binaries.txt beside this script, the one list (read
+# through scripts/ops/da_tools_go_binaries.sh). da-crdecode reads Kubernetes
+# manifests the way kubectl does and da-read a config with its consumer's own
+# loader (#3206, ADR-036 §12; da-read is its own Go module, components/da-read,
+# so Alertmanager's and Prometheus' dependencies stay out of the exporter's).
+GO_ROWS="$(sh "$PROJECT_ROOT/scripts/ops/da_tools_go_binaries.sh" --rows)" || exit 1
 if ! command -v go >/dev/null 2>&1; then
     echo "  ✗ go not on PATH; install Go 1.26+ to bundle the binaries, or use prebuilt binaries from a tools/v* release" >&2
     exit 1
 fi
 DA_TOOLS_VERSION=$(cat "$SCRIPT_DIR/VERSION" | tr -d '[:space:]')
-# #3206 (ADR-036 §12): da-crdecode reads Kubernetes manifests the way kubectl
-# does; onboard_platform hands it the ConfigMap that holds alertmanager.yml.
-echo "▸ Cross-compiling da-guard / da-parser / da-crdecode for amd64 + arm64..."
 # The build flags (CGO_ENABLED=0, -trimpath, -ldflags "-s -w") are written in
 # ONE place, scripts/ops/go_build.sh, which says why each one is there (#3425).
 GO_BUILD="$PROJECT_ROOT/scripts/ops/go_build.sh"
-for cmd in da-guard da-parser da-crdecode; do
+while read -r name module package stamp _released; do
+    if [ ! -d "$PROJECT_ROOT/$module" ]; then
+        echo "  ✗ ${name} source not found at $PROJECT_ROOT/$module" >&2
+        exit 1
+    fi
+    echo "▸ Cross-compiling ${name} for amd64 + arm64..."
     for arch in amd64 arm64; do
-        sh "$GO_BUILD" -X "main.Version=v${DA_TOOLS_VERSION}" --goos linux --goarch "$arch" \
-            "$EXPORTER_APP" "./cmd/${cmd}" "$SCRIPT_DIR/${cmd}.${arch}"
+        if [ "$stamp" = yes ]; then
+            sh "$GO_BUILD" -X "main.Version=v${DA_TOOLS_VERSION}" --goos linux --goarch "$arch" \
+                "$PROJECT_ROOT/$module" "$package" "$SCRIPT_DIR/${name}.${arch}" </dev/null
+        else
+            sh "$GO_BUILD" --goos linux --goarch "$arch" \
+                "$PROJECT_ROOT/$module" "$package" "$SCRIPT_DIR/${name}.${arch}" </dev/null
+        fi
     done
-    echo "  Built ${cmd}.{amd64,arm64} (DA_TOOLS_VERSION=v${DA_TOOLS_VERSION})"
-done
-
-# #3206 (ADR-036 §12): da-read reads a config with its consumer's own loader
-# (`da-read alertmanager`: Alertmanager's config.Load, the amtool version
-# below; `da-read prometheus` / `prometheus-rules`: Prometheus' config.Load
-# and rulefmt, the deployed Prometheus' version). It is its own Go module,
-# components/da-read, so those dependencies stay out of the exporter module;
-# onboard_platform runs it.
-DA_READ_APP="$PROJECT_ROOT/components/da-read"
-if [ ! -d "$DA_READ_APP" ]; then
-    echo "  ✗ da-read source not found at $DA_READ_APP" >&2
-    exit 1
-fi
-for module_cmd in da-read; do
-    for arch in amd64 arm64; do
-        sh "$GO_BUILD" --goos linux --goarch "$arch" \
-            "$DA_READ_APP" . "$SCRIPT_DIR/${module_cmd}.${arch}"
-    done
-    echo "  Built ${module_cmd}.{amd64,arm64}"
-done
+    echo "  Built ${name}.{amd64,arm64}"
+done <<< "$GO_ROWS"
 
 # ── Assemble-only mode (for CI — Buildx handles the docker build) ──
 if [ "$ASSEMBLE_ONLY" = true ]; then
@@ -475,8 +464,9 @@ docker build -t "$IMAGE_NAME" "$SCRIPT_DIR"
 
 # ── Cleanup temporary copies ────────────────────────────────────────
 rm -rf "$SCRIPT_DIR/tools"
-rm -f "$SCRIPT_DIR"/da-guard.* "$SCRIPT_DIR"/da-parser.* \
-    "$SCRIPT_DIR"/da-crdecode.* "$SCRIPT_DIR"/da-read.*
+while read -r name _rest; do
+    rm -f "$SCRIPT_DIR/${name}".*
+done <<< "$GO_ROWS"
 
 echo "✓ Built: $IMAGE_NAME"
 echo ""
