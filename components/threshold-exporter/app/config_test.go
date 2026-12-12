@@ -305,8 +305,8 @@ func TestDetectConfigSource(t *testing.T) {
 				}
 				writeTestFile(t, dir, ".git-revision", commit+"\n")
 			}
-			// t.Setenv codifies the save/restore the manual defer used to
-			// do, and self-guards against t.Parallel (panics if this test or
+			// t.Setenv does the save/restore and self-guards against
+			// t.Parallel (panics if this test or
 			// a parent ever calls it) — so this test stays intentionally
 			// non-parallel.
 			if tt.withEnv {

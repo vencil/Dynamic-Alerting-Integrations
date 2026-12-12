@@ -80,8 +80,8 @@ func TestMetrics_Control_NoDuplicate_Serves(t *testing.T) {
 
 // #2031: two expired overrides whose da_config_event reasons render alike
 // (`container_cpu` with reason `a: b`, `container_cpu: a` with reason `b`)
-// used to be one series and failed the scrape; the metric_key label tells
-// them apart.
+// must be two series, not one that fails the scrape; the metric_key label
+// tells them apart.
 func TestMetrics_ConfigEventSameReasonText_TwoSeries(t *testing.T) {
 	t.Parallel()
 	code, body := scrapeTreeWith(t,

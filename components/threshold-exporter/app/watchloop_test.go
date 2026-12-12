@@ -390,12 +390,10 @@ defaults:
 // ============================================================
 // WatchLoop — error in scan (dir deleted)
 //
-// TRK-217 (CLOSED in #4c-F): both this test and
-// TestWatchLoop_SingleFile_ErrorOnRead below previously used
-// time.Sleep as a synchronisation primitive and were flake-prone
-// under `go test -race` on Go 1.26 CI. Now uses
-// startWatchLoopWithFakeClock + Advance + BlockUntil for
-// deterministic tick fires + clean goroutine shutdown.
+// Both this test and TestWatchLoop_SingleFile_ErrorOnRead below synchronise
+// through startWatchLoopWithFakeClock + Advance + BlockUntil, never
+// time.Sleep: deterministic tick fires + clean goroutine shutdown, stable
+// under `go test -race`.
 // ============================================================
 
 func TestWatchLoop_Dir_ErrorOnScan(t *testing.T) {

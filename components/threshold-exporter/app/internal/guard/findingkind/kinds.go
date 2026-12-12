@@ -5,10 +5,10 @@ package findingkind
 //
 // ⛔ No routing or domain-policy kind (ADR-036 §7 step 3): the route
 // generator is the one judge of routing and domain policy, and da-guard
-// reports a tree that holds them as undetermined (exit 4). The routing kinds
-// da-guard used to register (unknown_receiver_type … domain_policy_out_of_scope)
-// were deleted with their checks; a check that judges routing belongs in the
-// generator (scripts/tools/ops/_grar_*.py), not here.
+// generator is the one judge of routing and domain policy, and da-guard
+// reports a tree that holds them as undetermined (exit 4). A check that
+// judges routing belongs in the generator (scripts/tools/ops/_grar_*.py),
+// not here.
 
 // Schema and redundancy findings.
 var (

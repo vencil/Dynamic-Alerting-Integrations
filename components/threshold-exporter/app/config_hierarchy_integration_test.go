@@ -12,7 +12,7 @@ package main
 //
 // They complement the pure-scanner tests in config_hierarchy_test.go and
 // the pure-merge tests in pkg/config/inheritance_test.go by covering the
-// integration seams that previously existed only in the §8.11.2 pre-plan.
+// integration seams between them.
 
 import (
 	"os"

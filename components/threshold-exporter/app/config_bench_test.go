@@ -247,9 +247,8 @@ func BenchmarkFullDirLoad_100(b *testing.B) {
 // nothing has changed (should be near-zero cost after hash check).
 //
 // ⚠️ THE TICK, NOT A RELOAD. When nothing moved, production runs
-// detectChange and schedules nothing; it never calls diffAndReload. This
-// used to drive the removed `IncrementalLoad()`, whose cost on an unchanged
-// tree was the same shape — one walk, then a hash compare — so the tick is
+// detectChange and schedules nothing; it never calls diffAndReload. The
+// cost on an unchanged tree is one walk, then a hash compare — so the tick is
 // the production counterpart, not a reload a quiet tree never pays for.
 // benchNoChangeTick pins that the tick really is a no-op on this tree.
 func BenchmarkIncrementalLoad_100_NoChange(b *testing.B) {
@@ -285,13 +284,10 @@ func benchNoChangeTick(b *testing.B, mgr *ConfigManager) {
 // BenchmarkIncrementalLoad_100_OneFileChanged benchmarks the watch path's
 // reload when exactly one tenant file has changed out of 100.
 //
-// ⚠️ NOT THE TENANT-PATCH FAST PATH SINCE #1577. It used to drive the removed
-// `IncrementalLoad()`, which took incrementalLoadFrom's tenant patch on this
-// tree. The watch path does not: buildDirConfig writes a `_defaults.yaml`, so
-// every reload is the hierarchical one (a full flat rebuild). That is what
-// production pays for this edit; figures from before #1577 are not
-// comparable (measured with -count=30 on one box: allocs/op 1845 → 2592
-// here, 16287 → 20669 for the 1000-tenant variant).
+// ⚠️ NOT THE TENANT-PATCH FAST PATH. The watch path does not take
+// incrementalLoadFrom's tenant patch on this tree: buildDirConfig writes a
+// `_defaults.yaml`, so every reload is the hierarchical one (a full flat
+// rebuild). That is what production pays for this edit.
 func BenchmarkIncrementalLoad_100_OneFileChanged(b *testing.B) {
 	dir := buildDirConfig(b, 100)
 	silenceLogs(b)

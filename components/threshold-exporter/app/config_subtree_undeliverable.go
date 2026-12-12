@@ -45,20 +45,13 @@ package main
 // undeliverableLogState, one instance each), not once per reload. Before #3379 the exporter read the unfiltered set: it paged on such a
 // disable while da-guard passed the tree.
 //
-// ⛔ HISTORY, because the gauge had another cause until #1957. It was the
-// "dual-scanner divergence" audit, and its cause (a) was a tenant the
-// hierarchical walker registered but the merged config lacked: the walker
-// decoded only `tenants:` while the flat plane decoded the whole file, so a
-// file whose `defaults:` block (or a tenant body) failed the full decode was
-// dropped by one plane and kept by the other. #1957 made the walker judge
-// every file with config.ParseConfigFile — the flat plane's decode — so a
-// file's bytes no longer get two verdicts, and cause (a) was removed rather
-// than kept as an alarm for a state one decode cannot produce (the two
-// remaining exceptions above are not scanner disagreements). What remains is a
-// known delivery gap, not a divergence between scanners. #1976 settled it at
-// validation time: da-guard reports such a key as subtree_default_undeliverable,
-// an error (exit 1). The exporter still does not deliver it; this audit is
-// what a tree that reached the exporter without da-guard gets.
+// ⛔ ONE CAUSE, NOT A SCANNER-DIVERGENCE ALARM. Both planes judge every file
+// with config.ParseConfigFile, so a file's bytes get one verdict and no tenant
+// is registered by one plane and dropped by the other. What the gauge counts
+// is a known delivery gap: da-guard reports such a key as
+// subtree_default_undeliverable, an error (exit 1). The exporter still does
+// not deliver it; this audit is what a tree that reached the exporter without
+// da-guard gets.
 //
 // ⛔ WHY THIS IS NOT FAIL-CLOSED (rejecting the load when the set is non-empty)
 //
@@ -163,17 +156,13 @@ func formatUndeliverableLog(
 // path (diffAndReload → installNewHierarchyState → commitFlatFrom).
 //
 // ⛔ BOTH halves are passed in, and that is the whole point: they must come
-// from ONE lock window. An earlier revision read `m.hierarchy.tenantSources`
-// here under its own RLock, after commitConfig had already released m.mu.
-// Reloads were not serialised then — `fireDebounced` (config_debounce.go)
-// sets `debounce.timer = nil`, unlocks, and only then calls diffAndReload, so
-// a fresh event could arm a new timer and a second reload could overlap the
-// first. In that window the audit could pair reload N's refused set with
-// reload N+1's sources and report a state that never existed at any single
-// instant. ConfigManager.reloadMu now serialises the debounced and
-// synchronous reload entries, so that overlap no longer happens on those
-// paths; passing both halves in is kept because it makes the pairing a
-// property of this function's inputs rather than of who holds which lock.
+// from ONE lock window. Reading `m.hierarchy.tenantSources` under its own
+// RLock after commitConfig released m.mu would let the audit pair reload N's
+// refused set with reload N+1's sources — a state that never existed at any
+// single instant. ConfigManager.reloadMu serialises the debounced and
+// synchronous reload entries today; passing both halves in still makes the
+// pairing a property of this function's inputs rather than of who holds
+// which lock.
 //
 // Reading both under commitConfig's existing Lock buys exactly one thing: the
 // pair is the manager's OWN state at one instant — what the committed
@@ -258,15 +247,13 @@ func (d *undeliverableLogState) recordAndDecide(
 ) bool {
 	// The key carries the SOURCE PATHS, not just the tenant IDs, because the
 	// log line names both: with IDs alone, the same tenants moving to a new
-	// file kept the key identical, so nothing re-printed and the one line the
-	// operator had went on pointing at a path that no longer existed.
+	// file would keep the key identical, nothing would re-print, and the one
+	// line the operator has would point at a path that no longer exists.
 	//
 	// ⛔ AND IT CARRIES THE UNDELIVERABLE KEYS FOR THE SAME REASON, one field
-	// down. Measured with `finance/_defaults.yaml` rewritten from
-	// `redis_evicted_keys` to `kafka_lag_seconds`: keyed on tenant and path
-	// only, the second load printed ZERO lines while the gauge correctly
-	// stayed at 1, so the operator's line went on naming a key that no longer
-	// existed. (#1569 blind review.)
+	// down: keyed on tenant and path only, a defaults file rewritten from one
+	// subtree-only key to another prints ZERO lines while the gauge correctly
+	// stays at 1, so the operator's line names a key that no longer exists.
 	var b strings.Builder
 	for _, tid := range affected {
 		b.WriteString(tid)

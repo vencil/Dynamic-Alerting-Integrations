@@ -21,7 +21,7 @@ package guard
 //     as one) while the top level holds other keys. ExtractDefaultsBlock then
 //     returns the mapping alone, so those keys stay out of the merge, and
 //     out of /effective. Measured on a subtree: wrapped this way, a top-level
-//     threshold and `_severity_dedup` were no longer served on /metrics
+//     threshold and `_severity_dedup` are not served on /metrics
 //     either; `_silent_mode` and `_state_*` changed /effective only (they
 //     were not on /metrics in any shape).
 //

@@ -96,11 +96,11 @@ type ConfigMetrics struct {
 	// per process and is a different operation (cold scan, every
 	// merged_hash) from the debounced reload that histogram's p99 describes.
 	InitialLoadDuration prometheus.Gauge
-	// #2452: conf.d tree scans that failed on the watch path, by reason. A
+	// Conf.d tree scans that failed on the watch path, by reason. A
 	// failed scan applies nothing and so never reaches
-	// da_config_reload_trigger_total; before this counter a running
+	// da_config_reload_trigger_total; without this counter a running
 	// exporter whose tree stopped scanning (every later edit ignored, the
-	// last good config still served) had no series to alert on. reason is a
+	// last good config still served) has no series to alert on. reason is a
 	// closed set — ScanFailureReasons.
 	ScanFailures *prometheus.CounterVec
 	// #2592: state-coded gauges, re-Set rather than incremented, so a fixed

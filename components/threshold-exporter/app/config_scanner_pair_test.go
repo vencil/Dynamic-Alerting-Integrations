@@ -31,9 +31,9 @@ import (
 //
 // `scanDirFileHashes` feeds `GetConfig()` → the collector → `/metrics`.
 // `scanDirHierarchical` feeds `ResolveAt` → `/effective`. `fullDirLoad` calls
-// both and, before this PR, never compared them: a tenant one directory down
-// was in the second and not the first, so `/effective` answered and no series
-// existed — with no error, no WARN and no metric to notice it by.
+// both, and if the two disagree — a tenant one directory down in the second
+// and not the first — `/effective` answers while no series exists, with no
+// error, no WARN and no metric to notice it by.
 //
 // The contract asserted is one-directional on purpose: every file the
 // hierarchical walker ATTRIBUTES (as a tenant source or as a defaults file)

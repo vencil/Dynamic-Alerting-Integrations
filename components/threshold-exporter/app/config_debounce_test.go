@@ -394,9 +394,8 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	// *configMetrics (no global swap), an in-flight fireDebounced
 	// goroutine from THIS test (started before t.Cleanup ran) can land
 	// an ObserveReloadDuration on `fresh` after our final read. Delta
-	// assertions tolerate that intra-test late observation. Cross-test
-	// leak is no longer a concern post-#4a (sibling tests use their
-	// own fresh).
+	// assertions tolerate that intra-test late observation. Sibling tests
+	// use their own fresh metrics, so nothing leaks across tests.
 	baseReload := histogramSampleCount(t, fresh.ReloadDuration)
 	baseBatchCount := histogramSampleCount(t, fresh.DebounceBatch)
 	baseFire := m.DebounceFiredCount()
@@ -628,8 +627,8 @@ func TestTriggerDebouncedReload_Concurrent(t *testing.T) {
 // file's basename counter and stay silent here (the tenant path is logged
 // upstream via logMergeSkip, not in emitParseFailureSignal).
 //
-// The tenant-file branch (config_debounce.go ~659) previously had no direct
-// coverage — integration tests only drove the defaults-chain path. If it
+// The tenant-file branch of the parse-failure path is otherwise covered only
+// indirectly — integration tests drive the defaults-chain path. If it
 // regressed, ops would lose the "this tenant file is persistently broken"
 // signal the docstring promises. Parallel-safe via per-test fresh metrics +
 // captured logger (#4a + #4b).

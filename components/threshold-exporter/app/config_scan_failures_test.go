@@ -2,8 +2,8 @@ package main
 
 // #2452: a watch-path scan that fails (a tenant id declared in two files, or
 // a config directory that cannot be walked) applies nothing — the exporter
-// keeps the last good config and /ready stays 200 — and before this counter
-// it left no series at all: da_config_reload_trigger_total only moves on a
+// keeps the last good config and /ready stays 200 — and without its own
+// counter it would leave no series at all: da_config_reload_trigger_total only moves on a
 // reload that ran. These tests pin da_config_scan_failures_total{reason} and
 // that the reload counter stays out of it.
 //

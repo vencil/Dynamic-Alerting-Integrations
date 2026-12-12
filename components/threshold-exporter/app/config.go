@@ -686,9 +686,8 @@ func (m *ConfigManager) hierarchySnapshot() hierarchyState {
 // longer sees a phantom change against a differently-built byte composite — and
 // the flat cache plus the retained scan are populated up front so the next
 // tick can take the mtime fast-path instead of a full rebuild. fullDirLoad
-// already runs the same ApplyProfiles + issue-#127 duplicate-tenant reject +
-// commitConfig sequence this path used to inline (mergePartialConfigs
-// initialises every map).
+// runs the same ApplyProfiles + issue-#127 duplicate-tenant reject +
+// commitConfig sequence (mergePartialConfigs initialises every map).
 //
 // #4414: every call re-Sets da_config_last_reload_successful — 1 when it
 // commits, 0 when it fails (the last good config keeps serving).
@@ -761,15 +760,14 @@ func anyNestedKey(groups ...[]string) bool {
 // passed the duplicate-tenant check (TreeScan.Conflict) and a flat cache was
 // found to exist.
 //
-// ⛔ THERE IS NO SECOND ENTRY ON PURPOSE. `IncrementalLoad()` used to
-// be one: a public method that walked the tree and called this directly,
-// skipping the Conflict check the watch path runs first. No production code
-// called it, but sixteen test files did, so they asserted on a path the
-// exporter never takes — measured, it served a tenant declared in two files
-// (err=nil, flat and hierarchical alike) while a full Load and the watch path
-// both reject that tree. Tests drive reloads through diffAndReload now; a
-// test that needs this function's behaviour on a state the watch path refuses
-// to reach must build that scan itself and say so.
+// ⛔ THERE IS NO SECOND ENTRY ON PURPOSE. A public method that walked the
+// tree and called this directly would skip the Conflict check the watch path
+// runs first, and tests driving it would assert on a path the exporter never
+// takes — such an entry serves a tenant declared in two files (err=nil, flat
+// and hierarchical alike) while a full Load and the watch path both reject
+// that tree. Tests drive reloads through diffAndReload; a test that needs
+// this function's behaviour on a state the watch path refuses to reach must
+// build that scan itself and say so.
 //
 // ⛔ EVERY KEY BELOW IS A ROOT-RELATIVE SLASH PATH (scan.relHashes()), never
 // the hierarchy plane's absolute keys: `anyNestedKey` and
@@ -784,16 +782,14 @@ func anyNestedKey(groups ...[]string) bool {
 // in the same step, so this scan holds no carrier key. Nor does the cached
 // prior: every commit of a scan that held one went through fullDirLoadFrom
 // or installNewHierarchyState, both of which turn hierarchical mode on, and
-// it never turns off. So changed/added/removed never name a carrier here,
-// and the code that used to handle one — the #1674 root-carrier redirect and
-// the #1569 refused-set recomputation — could not run in production; it was
-// reached only through the removed `IncrementalLoad()` and is gone. With no
+// it never turns off. So changed/added/removed never name a carrier here, and
+// this function has no code to handle one. With no
 // carrier, `Defaults`, `StateFilters`, `OptionalOverrides` and
 // `MaxMetricsPerTenant` are empty on this path (applyBoundaryRules strips
 // them from every other file), and the refused set has nothing to derive
 // from. A scan that breaks this is a caller bug: refusing it keeps the
 // previous config live, where proceeding would merge a carrier this function
-// no longer knows how to select.
+// does not know how to select.
 //
 // ⚠️ BOTH HALVES OF THE SCAN ARE ASKED. `scan.Defaults` is what the caller
 // branches on; the per-key test over `scan.Keys` asks the name itself
@@ -822,10 +818,9 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	m.mu.RUnlock()
 
 	// Quick check FIRST: composite hash unchanged → no work needed. The
-	// three projection maps below are ~1000 entries each on a 1000-tenant
-	// tree; building them before this check charged every quiet tick for
-	// maps it then threw away (the bench gate's +37% bytes on
-	// IncrementalLoad_1000_NoChange_MtimeGuard).
+	// three projection maps below scale with the tenant count; building them
+	// before this check would charge every quiet tick for maps it then throws
+	// away.
 	compositeHash := scan.Composite
 	// #4263: an unchanged tree is merged again once the committed config
 	// has reached its next `expires:` (it answered for an earlier instant).
@@ -1091,10 +1086,9 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 		for key, partial := range newConfigs {
 			// ⛔ Tenant files only. A root platform file's `tenants:` block
 			// supplies per-tenant DEFAULTS and cannot attribute (or create)
-			// a tenant: before this, an entry naming a tenant no tenant file
-			// declares was attributed to `_defaults.yaml` here, so the
-			// incremental path kept in tenantSources a tenant the full load
-			// never locates.
+			// a tenant: attributing an entry naming a tenant no tenant file
+			// declares to `_defaults.yaml` here would keep in tenantSources a
+			// tenant the full load never locates.
 			if config.IsPlatformKey(key) {
 				continue
 			}
@@ -1132,8 +1126,8 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	// drops them, so the orphan WARN is right to name them).
 	exists := config.TenantExistenceFor(newConfigs, scan)
 	// ONE snapshot of the published config, read under the lock, serves the
-	// branch decision and the patch itself — the branch test used to read
-	// m.config outside the lock, and each consumer took its own read.
+	// branch decision and the patch itself, so the two cannot see different
+	// configs.
 	m.mu.RLock()
 	prev, prevBuiltin := m.config, m.builtin
 	m.mu.RUnlock()
@@ -1163,18 +1157,18 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 		// BuildFlatConfig decides them.
 		merged, builtin.seeded = config.MergeFlatAt(newConfigs, exists, withhold, m.Now())
 	}
-	// ⛔ BOTH BRANCHES, NOT JUST THE REBUILD. `ApplyProfiles` used to sit inside
-	// the else above, so the tenant-patch path published tenants exactly as
+	// ⛔ BOTH BRANCHES, NOT JUST THE REBUILD. With `ApplyProfiles` inside the
+	// else above, the tenant-patch path would publish tenants exactly as
 	// their files spell them — without the profile overlay `Resolve` expects to
-	// find already merged in. Measured on a tenant whose `_profile: gold` supplies
-	// mysql_connection_usage_percent=95: adding an unrelated key to that tenant's own file
-	// dropped it to the platform default 80, silently, until a restart put it
-	// back. A threshold LOOSENED with no signal is this ticket's own shape.
+	// find already merged in: adding an unrelated key to a tenant's own file
+	// would drop a profile-supplied threshold to the platform default,
+	// silently, until a restart put it back — a threshold LOOSENED with no
+	// signal.
 	//
 	// Hoisted out of the branch rather than duplicated into it: two call sites
-	// is how it drifted in the first place. Re-running is safe — ApplyProfiles
+	// can drift apart. Re-running is safe — ApplyProfiles
 	// is fill-in-not-overwrite, so a tenant that already carries the key keeps
-	// its own value. (#1569 blind review.)
+	// its own value.
 	merged.ApplyProfiles()
 	hierarchy := refreshTenantSources()
 
@@ -1921,18 +1915,18 @@ func (m *ConfigManager) detectChange() (bool, string, error) {
 	m.mu.RUnlock()
 
 	scan, err := scanDirTreeAt(m.path, tree, m.getMetrics(), m.getLogger(), m.walkClock())
-	// A duplicate tenant is a scan error in BOTH modes. Flat mode
-	// used to ignore the Conflict here: the composite hash still moved, so
-	// every tick scheduled a reload and the reload's own scan rejected it —
-	// and with -scan-debounce longer than -reload-interval each tick reset
-	// the debounce timer before it could fire, so that reload never ran and
-	// the duplicate was never counted. Failing here sends both modes down
+	// A duplicate tenant is a scan error in BOTH modes. Ignoring the Conflict
+	// here in flat mode would let the composite hash move, so every tick
+	// schedules a reload and the reload's own scan rejects it — and with
+	// -scan-debounce longer than -reload-interval each tick resets the
+	// debounce timer before it can fire, so that reload never runs and the
+	// duplicate is never counted. Failing here sends both modes down
 	// tickOnce's WARN + IncScanFailure path, once per tick.
 	//
-	// #2592: so is a root that cannot be listed, or a tree with no usable
-	// file (scanVerdict). Both used to read as "every file removed": the
-	// tree stayed frozen anyway (the commit refuses an empty tree), but the
-	// scan counted as clean and, in hierarchical mode, every tenant was
+	// So is a root that cannot be listed, or a tree with no usable file
+	// (scanVerdict). Read as "every file removed", such a tree would stay
+	// frozen anyway (the commit refuses an empty tree), but the scan would
+	// count as clean and, in hierarchical mode, every tenant would be
 	// counted as a delete on every tick.
 	if err == nil {
 		err = scanVerdict(scan, m.path)

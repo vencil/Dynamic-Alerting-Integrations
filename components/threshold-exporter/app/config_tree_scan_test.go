@@ -14,7 +14,7 @@ package main
 //     tenant. Only a scan that did not read can answer that way.
 //  2. The two wrappers are projections of one scan: same file set, same
 //     hashes, keyed rel-vs-abs.
-//  3. Where the two walkers used to disagree, the cell now has one answer
+//  3. Where two walkers could disagree, the cell has one answer
 //     (a root that is a file is an error on BOTH planes).
 //
 // Seams: metrics via freshMetrics(t), logger caller-supplied, no package
@@ -287,8 +287,8 @@ func TestFlatWrapperKeepsItsCacheRule(t *testing.T) {
 }
 
 // TestARootThatIsAFileIsAnErrorOnBothPlanes pins one of the cells where the
-// two walkers used to disagree: the flat scanner walked a file root as a
-// one-entry tree keyed ".", the hierarchical one refused it. One walker,
+// two walkers could disagree: a flat scanner walking a file root as a
+// one-entry tree keyed ".", the hierarchical one refusing it. One walker,
 // one answer — the hierarchical one's.
 func TestARootThatIsAFileIsAnErrorOnBothPlanes(t *testing.T) {
 	t.Parallel()

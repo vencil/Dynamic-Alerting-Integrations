@@ -875,17 +875,9 @@ func TestAChangedUnreachableSetRePrintsTheReport(t *testing.T) {
 // the ROOT `_defaults.yaml` clears the refused set the audit reports, on the
 // watch path's reload.
 //
-// ⚠️ SINCE #1577 THIS PINS THE WATCH PATH, NOT THE GUARD IT WAS WRITTEN FOR.
-// It used to drive the removed `IncrementalLoad()` into incrementalLoadFrom,
-// where the refused set was written in ONE loader while `tenantSources` was
-// snapshotted on every commit (the fix: incrementalLoadFrom's
-// `refreshRefused`). A refused key needs a SUBTREE `_defaults.yaml`, and any
-// `_defaults` carrier makes the reload hierarchical (sticky), so the watch
-// path never reaches incrementalLoadFrom with a refused set to refresh: the
-// reload here is a full flat rebuild. MEASURED: dropping incrementalLoadFrom's
-// `refreshRefused(&merged)` call left this test green. #2593 removed that
-// call: incrementalLoadFrom now refuses any scan holding a carrier, so the
-// refused set it would recompute is always empty there.
+// This pins the watch path, not incrementalLoadFrom: any `_defaults` carrier
+// makes the reload hierarchical (sticky), so the reload here is a full flat
+// rebuild, and incrementalLoadFrom refuses any scan holding a carrier.
 func TestTheRefusedSetIsRefreshedWhenTheTreeIsRepaired(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")

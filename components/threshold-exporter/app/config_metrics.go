@@ -143,15 +143,16 @@ type configMetrics struct {
 //     thresholdConfig.pathEncoded and the mounted ConfigMap disagree.
 //     The walk never runs.
 //
-// Both used to count as walk_error, which reads as "the config
-// directory is missing" and sends the operator to the wrong place.
+// Neither is a walk_error, which reads as "the config directory is missing"
+// and sends the operator to the wrong place.
 //
-// root_unreadable and empty_tree used to be no error at all: the scan "succeeded", stamped
-// da_config_last_scan_complete_unixtime_seconds, and the hierarchical reload
-// counted every tenant as reload_trigger{delete} before its commit refused
-// the empty tree — a frozen tree ConfigScanFailing could not see. scanVerdict
-// now rejects them before any reload is scheduled, and config.ScanDirTree
-// does not stamp the gauge for them (TreeScan.Usable).
+// root_unreadable and empty_tree are scan failures, not clean scans: a clean
+// scan stamps da_config_last_scan_complete_unixtime_seconds, and the
+// hierarchical reload would count every tenant as reload_trigger{delete}
+// before its commit refused the empty tree — a frozen tree
+// ConfigScanFailing could not see. scanVerdict rejects them before any reload
+// is scheduled, and config.ScanDirTree does not stamp the gauge for them
+// (TreeScan.Usable).
 //
 // Per-entry stat / read / list problems below the root are NOT scan
 // failures: the walker drops the entry and the rest of the tree applies

@@ -9,12 +9,11 @@ package main
 // where every inherited key is deliverable. Both halves are asserted — the
 // silent (control) half is what makes the loud half mean something.
 //
-// ⛔ Since #1957 a tenant that /effective serves and /metrics lacks is NOT
-// this audit's business any more: both planes judge a file with one decode,
-// so the same bytes get the same tenant verdict (pinned by
-// config_unified_parse_test.go, the incremental tenant-only reload included
-// since #1980). The tests below that used to hand the audit
-// "a tenant missing from cfg" now hand it "a tenant with a refused key".
+// ⛔ A tenant that /effective serves and /metrics lacks is NOT this
+// audit's business: both planes judge a file with one decode, so the same
+// bytes get the same tenant verdict (pinned by config_unified_parse_test.go,
+// the incremental tenant-only reload included). The tests below hand the
+// audit "a tenant with a refused key".
 //
 // Injection discipline (CLAUDE.md §測試注入 Seam): metrics via SetMetrics
 // + freshMetrics, logger via SetLogger. No global swaps.
@@ -438,7 +437,7 @@ func TestUndeliverableAudit_SnapshotIsTakenInsideTheLockWindow(t *testing.T) {
 //
 // ⛔ Every other test reads the Go field through `testutil.ToFloat64`, which
 // bypasses the registry entirely: deleting `reg.MustRegister(...)` or
-// renaming the metric left the package green before this test existed.
+// renaming the metric would leave the package green without this test.
 func TestUndeliverableAudit_GaugeIsRegisteredUnderItsPublishedName(t *testing.T) {
 	t.Parallel()
 	const name = "da_config_subtree_undeliverable_tenants"

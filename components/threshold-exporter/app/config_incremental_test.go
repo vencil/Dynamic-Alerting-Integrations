@@ -942,11 +942,10 @@ tenants:
 // TestTheIncrementalReloadRefusesACarrierScan pins the invariant #2593 put at
 // the top of incrementalLoadFrom: a scan holding a `_defaults` carrier is
 // refused and the previous config stays live. The watch path never hands it
-// one (a carrier sends the reload down the hierarchical path), and the code
-// that used to cope with one — the root-carrier redirect, the refused-set
-// recomputation — was deleted on that strength, so a caller that breaks the
-// precondition must fail loudly rather than merge a carrier the function no
-// longer knows how to select. The scan is built by hand because no production
+// one (a carrier sends the reload down the hierarchical path), and the
+// function has no code to cope with one, so a caller that breaks the
+// precondition must fail loudly rather than merge a carrier the function does
+// not know how to select. The scan is built by hand because no production
 // caller can produce it; the second half is the control that the same tree
 // reloads fine through the watch path.
 func TestTheIncrementalReloadRefusesACarrierScan(t *testing.T) {

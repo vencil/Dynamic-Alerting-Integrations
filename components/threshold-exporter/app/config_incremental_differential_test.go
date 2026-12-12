@@ -76,8 +76,8 @@ func TestTheFastPathAlwaysLandsWhereAFullLoadWould(t *testing.T) {
 	// contributes a different one. Whole-map-replace loses one of them,
 	// per-key union keeps both — and only a tree with this shape can tell
 	// those apart.
-	// ⛔ A PROFILE, because the fast path used to skip ApplyProfiles
-	// entirely and no generated tree without one can see that.
+	// ⛔ A PROFILE, because a fast path that skips ApplyProfiles is
+	// invisible to any generated tree without one.
 	trees := []struct {
 		name     string
 		flat     bool // no `_defaults` carrier: the watch path takes incrementalLoadFrom
