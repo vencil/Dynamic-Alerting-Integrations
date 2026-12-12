@@ -1,0 +1,171 @@
+# Functions of components/threshold-exporter/app that `deadcode ./...` reports
+# unreachable from the module's mains. Guarded by
+# tests/ops/test_exporter_deadcode_ratchet.py: a function missing here, or a
+# line deadcode no longer reports, is red. The list only shrinks.
+#
+# `[group] reason` starts a group; each line below it is
+# `<package dir relative to the module> <func>` (`.` is the root package).
+# [tenant-api] and [testutil] are checked; the other reasons are not.
+
+[tenant-api] reachable from a tenant-api main through pkg/
+pkg/confedit CarriesAny
+pkg/confedit SetMapValue
+pkg/config BatchUnsettable
+pkg/config BatchUnsettableKeys
+pkg/config CheckTenantRootKeys
+pkg/config DecodeTenantBody
+pkg/config ExpectedExporterKind
+pkg/config LoadDirAt
+pkg/config LoadDirReportAt
+pkg/config LoadRootPlatform
+pkg/config LoadRootPlatformChecked
+pkg/config MergeParsedTenantWithRootDefaults
+pkg/config MergeTenantOverRootPlatform
+pkg/config MetadataResolver.ExpectedExporters
+pkg/config MetadataResolver.Resolve
+pkg/config MetadataResolver.ResolveFile
+pkg/config MetadataResolver.layers
+pkg/config NonFiniteThresholdWrites
+pkg/config PatchableAsString
+pkg/config PriorValues
+pkg/config RecipeFieldOrder
+pkg/config RecipeQuotedTextFields
+pkg/config ResolveEffective
+pkg/config ResolveEffectiveFromScan
+pkg/config RootPlatform.MetadataResolver
+pkg/config ScanTenantIDs
+pkg/config ScopeMetadataKeys
+pkg/config TenantMerge.ResolveAt
+pkg/config TenantMerge.ResolveAtWithStats
+pkg/config TenantMerge.SetKnownTenants
+pkg/config TenantMerge.ValidateTenantKeysByTenant
+pkg/config TenantMerge.ownLayerKeys
+pkg/config TenantMerge.platformLayerNotices
+pkg/config TenantMerge.profileKeyFiles
+pkg/config TenantMerge.profileLayerNoticesFor
+pkg/config TenantWritesStringMetadata
+pkg/config TwinSpelledThresholds
+pkg/config ValidateTenantCustomAlerts
+pkg/config batchUnsettableIn
+pkg/config batchUnsettableKeysOf
+pkg/config bodiesHoldTimed
+pkg/config effectiveScanView
+pkg/config loadDirBuild
+pkg/config loadRootPlatform
+pkg/config mergeTenantAt
+pkg/config mergeTenantConfig
+pkg/config platformLayerNotice
+pkg/config platformParseCache.get
+pkg/config profileLayerNotice
+pkg/config retiredThresholdKeyNames
+pkg/config rootPlatform.carrier
+pkg/config rootPlatform.filtered
+pkg/config rootPlatform.mergeProfilesInto
+pkg/config rootPlatform.supplyFor
+pkg/config rootPlatformFrom
+pkg/config scanBytes
+pkg/config scanRootPlatform
+pkg/config scheduledTexts
+pkg/parsetree Judge
+
+[testutil] internal/testutil: helpers only _test.go files import
+internal/testutil AgeSymlink
+internal/testutil CapacitySize
+internal/testutil MkTempYAML
+internal/testutil RunUnprivileged
+internal/testutil SetSymlinkMtime
+internal/testutil SkipOrFail
+internal/testutil WriteFile
+internal/testutil WriteFileMode
+internal/testutil WriteFilePathMode
+internal/testutil WriteHierarchicalTree
+internal/testutil WriteTree
+internal/testutil WriteYAML
+internal/testutil WriteYAMLBytes
+internal/testutil hierTenantDir
+internal/testutil writeFile
+
+[test-only] called only from _test.go files (this module's or tenant-api's): delete, or move into a test
+. ConfigManager.recomputeMergedHash
+. NewConfigManager
+. canonicalJSON
+. clampDuration
+. computeMergedHash
+. deepMerge
+. extractDefaultsBlock
+. formatDuration
+. isDisabled
+. matchTimeWindow
+. mergePartialConfigs
+. mergePartialInto
+. normalizeYAMLToJSON
+. parseHHMM
+. parseKeyWithLabels
+. parseLabelsStringWithOp
+. parseMetricKey
+. registerConfigMetrics
+. resolveScanRoot
+. scanDirTree
+. scheduledValueFromRaw
+. widestChangedScope
+cmd/da-guard keyedRows
+cmd/da-guard servedValues
+cmd/da-guard servedValuesWith
+cmd/da-guard undeterminedEvidence
+internal/confdlayout LevelOf
+internal/guard NewGuardReport
+internal/guard/findingkind All
+internal/parser IsStrictPromQLCompatible
+internal/parser ParsePromRules
+pkg/config BuiltinDefaults
+pkg/config BuiltinOffKeys
+pkg/config CanonicalJSON
+pkg/config ClampDuration
+pkg/config CollectDefaultsChain
+pkg/config CollectDefaultsChainPOSIX
+pkg/config ComputeEffectiveConfig
+pkg/config ComputeMergedHash
+pkg/config ComputeMergedHashFromChain
+pkg/config DeadEntryReasons
+pkg/config DeepMerge
+pkg/config DeprecatedKeyAliases
+pkg/config EffectiveTree
+pkg/config FormatDuration
+pkg/config KeyCheckKinds
+pkg/config LegacySpellingFor
+pkg/config MatchTimeWindow
+pkg/config MergeDroppedKeys
+pkg/config MergePartialConfigs
+pkg/config MergePartialInto
+pkg/config MergeTenantWithRootDefaults
+pkg/config NotServedReasons
+pkg/config ParseHHMM
+pkg/config ParseKeyWithLabels
+pkg/config ParseLabelsStringWithOp
+pkg/config Roles
+pkg/config ScheduledValueFromRaw
+pkg/config ScopedTenants.ProfileRoutingKeys
+pkg/config SeedBuiltinDefaults
+pkg/config TenantMerge.ResolveAtWithKeys
+pkg/config TenantMerge.ValidateTenantKeys
+pkg/config TenantMerge.profileLayerNotices
+pkg/config ThresholdSeverities
+pkg/config UnsetThresholdKeys
+pkg/config ValueShape
+pkg/config builtinDefaultsDigestOf
+pkg/config clampDuration
+pkg/config computeEffectiveConfigBytes
+pkg/config matchTimeWindow
+pkg/config matchTimeWindowLogf
+pkg/config parseConfigFile
+pkg/config parseTenantFileDecode
+pkg/config platformParseCache.reset
+pkg/config refusedThresholdWrites
+pkg/config resolveTenantCustomAlerts
+pkg/config verdictCache.judge
+pkg/parsetree Unreadable.Error
+
+[unused] no caller, not even a test: delete
+pkg/config EffectiveTreeLogged
+pkg/config ExtractTenantRaw
+pkg/config ParseRootChainDefaults
