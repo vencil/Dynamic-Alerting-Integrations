@@ -49,6 +49,7 @@ on:
       - "components/threshold-exporter/app/pkg/metricdecl/*"
       - "components/threshold-exporter/app/pkg/parsetree/*"
       - "components/threshold-exporter/app/pkg/receiverspec/*"
+      - "components/threshold-exporter/app/pkg/strictjson/*"
       - "components/threshold-exporter/app/pkg/tenantid/*"
       - "components/threshold-exporter/app/third_party/yaml.v3/*"
       - "components/threshold-exporter/config/conf.d/*"

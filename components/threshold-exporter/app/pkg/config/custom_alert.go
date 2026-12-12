@@ -341,8 +341,9 @@ func rejectTemplateMetachars(value, key string) error {
 
 // rejectUnlexableRunes rejects a selector VALUE the PromQL lexer refuses
 // inside a string literal: it reports utf8.RuneError, which is both invalid
-// UTF-8 and a correctly encoded U+FFFD (what encoding/json makes of any
-// invalid byte in a tenant-api body). escapeSelectorValue cannot write either
+// UTF-8 and a correctly encoded U+FFFD (a tenant-api body can still send the
+// latter, as itself or as \ufffd; its invalid bytes are refused before
+// decoding since #4722). escapeSelectorValue cannot write either
 // one in a form the lexer reads, and one such literal makes Prometheus refuse
 // the whole rule pack. TestSelectorValues_MatchPrometheusParser holds this and
 // validateSelectorRegex equal to the parser over a vector corpus.
