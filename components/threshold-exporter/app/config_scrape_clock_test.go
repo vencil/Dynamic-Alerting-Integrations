@@ -80,3 +80,23 @@ func TestScrapeResolvesAtTheManagersClock(t *testing.T) {
 		}
 	}
 }
+
+// The clock is read by scrapes (Now) while the reload side may install the
+// fallback one on a manager built without it: every access goes through the
+// same lock, so `go test -race` finds no unsynchronized pair here.
+func TestManagerClockAccessIsSynchronized(t *testing.T) {
+	m := &ConfigManager{path: t.TempDir(), isDir: true, debounce: debouncerState{window: time.Hour}}
+	defer m.Close()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 100; i++ {
+			_ = m.Now()
+		}
+	}()
+	m.triggerDebouncedReload(ReloadReasonSource)
+	<-done
+	if m.Now().IsZero() {
+		t.Fatal("Now returned the zero instant")
+	}
+}

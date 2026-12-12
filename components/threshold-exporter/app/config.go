@@ -320,6 +320,7 @@ type ConfigManager struct {
 	// #3368: it is also the instant every schedule resolve of this manager
 	// reads (Now) — /metrics, /config and the values-not-served audit — so
 	// a test that sets a fake one pins `window:` / `expires:` for all three.
+	// Guarded by mu: read through getClock, written by SetClock.
 	clock clockwork.Clock
 
 	// metrics is this manager's *configMetrics instance. Production
@@ -401,6 +402,24 @@ func (m *ConfigManager) SetClock(c clockwork.Clock) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.clock = c
+}
+
+// getClock returns the manager's clock, read under m.mu like every other
+// access to it; a manager built without one (a test's struct literal) gets
+// a real clock installed on first use. Never call it with m.mu held.
+func (m *ConfigManager) getClock() clockwork.Clock {
+	m.mu.RLock()
+	c := m.clock
+	m.mu.RUnlock()
+	if c != nil {
+		return c
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.clock == nil {
+		m.clock = clockwork.NewRealClock()
+	}
+	return m.clock
 }
 
 // SetMetrics swaps the *configMetrics instance this manager bumps.
@@ -708,7 +727,7 @@ func (m *ConfigManager) Load() (err error) {
 	// after the shape, which is the file's as written.
 	// The built-in layer and the profiles (v1.12.0), with the file's
 	// `expires:` decided at this instant (#4263, config.SingleFileAt).
-	cfg, seeded := config.SingleFileAt(cfg, m.now(), log.Printf)
+	cfg, seeded := config.SingleFileAt(cfg, m.Now(), log.Printf)
 	// #3556: directory mode logs this in applyBoundaryRules; the single file
 	// applies no boundary rules, so it is logged here.
 	config.WarnRefusedDimensionBases(m.path, cfg.Dimensions, m.getLogger())
@@ -1122,7 +1141,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 		// Full rebuild: _defaults or _profiles changed, must re-merge everything
 		// #4263: the tree's `expires:` decided at this instant, as
 		// BuildFlatConfig decides them.
-		merged, builtin.seeded = config.MergeFlatAt(newConfigs, exists, withhold, m.now())
+		merged, builtin.seeded = config.MergeFlatAt(newConfigs, exists, withhold, m.Now())
 	}
 	// ⛔ BOTH BRANCHES, NOT JUST THE REBUILD. `ApplyProfiles` used to sit inside
 	// the else above, so the tenant-patch path published tenants exactly as
@@ -1701,7 +1720,7 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan) error {
 		ParsedDefaults: parsedDefaults,
 		Obs:            scanObserverFor(m.getMetrics()),
 		Logger:         m.getLogger(),
-		At:             m.now(), // #4263: the instant the tree answers for
+		At:             m.Now(), // #4263: the instant the tree answers for
 	})
 	if err != nil {
 		return err
@@ -2076,14 +2095,8 @@ func warnInvalidTenantIDs(logger *log.Logger, cfg *ThresholdConfig) {
 // means only changed files are re-parsed, reducing reload latency for large
 // multi-tenant deployments.
 func (m *ConfigManager) WatchLoop(interval time.Duration, stopCh <-chan struct{}) {
-	// Defensive: ConfigManager constructed via struct literal (test
-	// shortcut) wouldn't have called NewConfigManagerWithDebounce, so the
-	// clock field is nil. Fall back to a real clock; tests that want a
-	// fake clock must call SetClock before WatchLoop.
-	if m.clock == nil {
-		m.clock = clockwork.NewRealClock()
-	}
-	ticker := m.clock.NewTicker(interval)
+	// Tests that want a fake clock must call SetClock before WatchLoop.
+	ticker := m.getClock().NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
