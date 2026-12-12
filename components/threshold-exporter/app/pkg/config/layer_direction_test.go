@@ -2,7 +2,7 @@ package config
 
 // layer_direction_test.go — every source file of this package says which
 // layer it belongs to, and a reference may point down the layers or across
-// one, not up (#4741).
+// one, not up.
 //
 // The layers, low to high, are value < scan < merge < view:
 //
@@ -34,8 +34,8 @@ package config
 // edge that no longer exists (delete its line).
 //
 // The test also logs, for each layer, the counts a physical split of that
-// layer into its own package would face (see logLayerSplitCost); the deferred
-// split in #4741 is triggered by those numbers.
+// layer into its own package would face (see logLayerSplitCost), and whether
+// they meet the split trigger (layerSplitExportBudget).
 
 import (
 	"bufio"
@@ -129,7 +129,7 @@ func nodeOf(name string) string {
 	return node
 }
 
-// layerSplitExportBudget is the split trigger's export budget (#4741): a
+// layerSplitExportBudget is the split trigger's export budget: a
 // layer is worth moving into a package of its own once no upward edge leaves
 // or enters it and at most this many unexported names, on both sides of the
 // cut together, would have to be exported.
