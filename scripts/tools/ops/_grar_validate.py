@@ -63,6 +63,7 @@ from _grar_merge import (  # noqa: E402  (#2326 directory scope)
     CredentialRefusal,
     SharedSecret,
     ROOT_LEVEL,
+    TIMING_KEYS,
     _extract_host,
     Finding,
     unclassified,
@@ -1736,8 +1737,7 @@ def _timing_bound_violations(
 # `matchers`, a typo) changes what the author expects the route to do, and
 # the generator does not render it — so the entry is skipped LOUDLY instead
 # of being rendered as something narrower or broader than written.
-ROUTE_ENTRY_KEYS = frozenset({"match", "receiver", "group_by", "group_wait",
-                              "group_interval", "repeat_interval"})
+ROUTE_ENTRY_KEYS = frozenset({"match", "receiver", "group_by", *TIMING_KEYS})
 
 # ── #2960: the keys each routing block is read for ──
 # What the generator reads, per block. Anything else in the block is rendered
@@ -1748,7 +1748,7 @@ ROUTE_ENTRY_KEYS = frozenset({"match", "receiver", "group_by", "group_wait",
 # tests/shared/routing_ignored_keys_cases.json pins them by example.
 # `http_config` is NOT looked into: it is passed to Alertmanager as written, so
 # a key there is Alertmanager's loader's to refuse.
-_TIMING_KEYS = frozenset({"group_wait", "group_interval", "repeat_interval"})
+_TIMING_KEYS = frozenset(TIMING_KEYS)
 ROUTING_BLOCK_KEYS = frozenset({"receiver", "group_by", "overrides", "routes"}) | _TIMING_KEYS
 # `routes` is read here only to be refused with its own line (#2245).
 ROUTING_DEFAULTS_KEYS = ROUTING_BLOCK_KEYS
@@ -2559,8 +2559,7 @@ def routing_defaults_not_mapping_text(fname: str, value: object) -> str:
 # under the tenant route, and Alertmanager's ``dispatch/route.go`` ``newRoute``
 # starts a child from its parent's ``RouteOpts``. ``receiver`` is not here —
 # an override without one is never rendered.
-SUBROUTE_INHERITED_KEYS = ("group_wait", "group_interval", "repeat_interval",
-                           "group_by")
+SUBROUTE_INHERITED_KEYS = (*TIMING_KEYS, "group_by")
 
 
 def _renders_on_route(key: str, value: object) -> bool:

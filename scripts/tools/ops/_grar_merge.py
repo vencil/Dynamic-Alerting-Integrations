@@ -547,6 +547,12 @@ def credential_refusal(line: str, *, kind: str, tenant: str | None = None,
                              field=field)
 
 
+#: The route timing fields, in the order a route renders them. One list: the
+#: keys each routing block is read for (``_grar_validate``) and the keys a
+#: sub-route inherits are derived from it.
+TIMING_KEYS = ("group_wait", "group_interval", "repeat_interval")
+
+
 def _apply_timing_params(source_dict: dict, context_name: str, *,
                          tenant_id: str | None = None,
                          field_prefix: str = "") -> tuple[dict, list[str]]:
@@ -569,7 +575,7 @@ def _apply_timing_params(source_dict: dict, context_name: str, *,
     """
     timing = {}
     warnings = []
-    for param in ("group_wait", "group_interval", "repeat_interval"):
+    for param in TIMING_KEYS:
         val = source_dict.get(param)
         if val:
             if am_duration_seconds(str(val)) is None:

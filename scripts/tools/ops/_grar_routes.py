@@ -69,6 +69,28 @@ from _grar_validate import (  # noqa: E402
 )
 
 
+# ── The receiver names the generator writes ──
+# One table: the builders below name receivers with it, and the merge
+# (_grar_render) recognises the generator's own receivers by it.
+#: A tenant's main receiver is ``tenant-<t>``; its sub-route receivers extend
+#: that name (``-override-<i>``, ``-route-<i>``).
+TENANT_RECEIVER_PREFIX = "tenant-"
+#: The single (matcher-less) enforced NOC route's receiver.
+SINGLE_ENFORCED_RECEIVER = "platform-enforced"
+#: A per-tenant enforced route's receiver is ``platform-enforced-<t>``.
+ENFORCED_RECEIVER_PREFIX = f"{SINGLE_ENFORCED_RECEIVER}-"
+
+
+def tenant_receiver_name(tenant: str) -> str:
+    """``tenant-<t>``: *tenant*'s main receiver."""
+    return f"{TENANT_RECEIVER_PREFIX}{tenant}"
+
+
+def enforced_receiver_name(tenant: str) -> str:
+    """``platform-enforced-<t>``: *tenant*'s per-tenant enforced receiver."""
+    return f"{ENFORCED_RECEIVER_PREFIX}{tenant}"
+
+
 def _apply_group_by(route: dict, group_by: object, ctx: str, *,
                     tenant_id: str | None = None,
                     field_prefix: str = "") -> list[str]:
@@ -195,9 +217,9 @@ def enforced_group_by_problems(enforced_routing: object, tenants: list[str], *,
         for tenant in sorted(tenants):
             judge(f"_routing_enforced ({tenant})",
                   _substitute_tenant(enforced_routing, tenant),
-                  f"platform-enforced-{tenant}", tenant)
+                  enforced_receiver_name(tenant), tenant)
     else:
-        judge("_routing_enforced", enforced_routing, "platform-enforced", None)
+        judge("_routing_enforced", enforced_routing, SINGLE_ENFORCED_RECEIVER, None)
     return out
 
 
@@ -475,7 +497,7 @@ def _build_override_route(idx: int, tenant: str, matchers: list[str],
     warnings = []
     sub_route = {
         "matchers": matchers,
-        "receiver": f"tenant-{tenant}-override-{idx}",
+        "receiver": f"{tenant_receiver_name(tenant)}-override-{idx}",
     }
 
     # Optional: group_by from override (#2503: repaired, WARN per dropped element)
@@ -573,7 +595,7 @@ def expand_routing_overrides(tenant: str, routing_config: dict, allowed_domains:
             continue
 
         # Build sub-route with timing parameters
-        receiver_name = f"tenant-{tenant}-override-{idx}"
+        receiver_name = f"{tenant_receiver_name(tenant)}-override-{idx}"
         sub_route, timing_warnings = _build_override_route(idx, tenant, matchers, override)
         warnings.extend(timing_warnings)
 
@@ -595,7 +617,7 @@ def expand_routing_overrides(tenant: str, routing_config: dict, allowed_domains:
 def _route_receiver_name(tenant: str, idx: int) -> str:
     """AM receiver name for ``routes[idx]`` — distinct from the override
     receivers (``tenant-<t>-override-<idx>``) of the same tenant."""
-    return f"tenant-{tenant}-route-{idx}"
+    return f"{tenant_receiver_name(tenant)}-route-{idx}"
 
 
 def expand_routing_routes(tenant: str, routing_config: dict,
@@ -714,7 +736,7 @@ def _build_per_tenant_enforced_route(tenant: str, enforced_routing: dict,
     # da-<tenant>. The platform-wide one (_build_single_enforced_route) has
     # no owner and can use a shared Secret only.
     am_config, recv_warnings = build_receiver_config(
-        sub_receiver, f"platform-enforced-{tenant}",
+        sub_receiver, enforced_receiver_name(tenant),
         field="_routing_enforced.receiver",
         owner_tenant=tenant, secrets=secrets, allowed_domains=allowed_domains)
     warnings.extend(recv_warnings)
@@ -723,13 +745,13 @@ def _build_per_tenant_enforced_route(tenant: str, enforced_routing: dict,
 
     if allowed_domains:
         domain_warnings = validate_receiver_domains(
-            sub_receiver, f"platform-enforced-{tenant}", allowed_domains,
+            sub_receiver, enforced_receiver_name(tenant), allowed_domains,
             receiver_field="_routing_enforced.receiver")
         warnings.extend(domain_warnings)
         if any("not in allowed_domains" in w for w in domain_warnings):
             return None, None, warnings
 
-    receiver_name = f"platform-enforced-{tenant}"
+    receiver_name = enforced_receiver_name(tenant)
     route = {
         "matchers": [f'tenant="{tenant}"'],
         "receiver": receiver_name,
@@ -746,7 +768,7 @@ def _build_per_tenant_enforced_route(tenant: str, enforced_routing: dict,
                                     field_prefix="_routing_enforced."))
 
     timing, timing_warnings = _apply_timing_params(
-        substituted, f"platform-enforced-{tenant}",
+        substituted, enforced_receiver_name(tenant),
         field_prefix="_routing_enforced.")
     warnings.extend(timing_warnings)
     route.update(timing)
@@ -769,7 +791,7 @@ def _build_single_enforced_route(enforced_routing: dict,
     # #1560: no tenant owns the platform-wide receiver (owner None): a
     # tenant's own Secret is refused here, a listed shared one is not.
     am_config, recv_warnings = build_receiver_config(
-        enforced_receiver, "platform-enforced", field="_routing_enforced.receiver",
+        enforced_receiver, SINGLE_ENFORCED_RECEIVER, field="_routing_enforced.receiver",
         owner_tenant=None, secrets=secrets, allowed_domains=allowed_domains)
     warnings.extend(recv_warnings)
     if am_config is None:
@@ -778,7 +800,7 @@ def _build_single_enforced_route(enforced_routing: dict,
     # Domain allowlist check for platform receiver too
     if allowed_domains:
         domain_warnings = validate_receiver_domains(
-            enforced_receiver, "platform-enforced", allowed_domains,
+            enforced_receiver, SINGLE_ENFORCED_RECEIVER, allowed_domains,
             receiver_field="_routing_enforced.receiver")
         warnings.extend(domain_warnings)
         if any("not in allowed_domains" in w for w in domain_warnings):
@@ -787,7 +809,7 @@ def _build_single_enforced_route(enforced_routing: dict,
                 blocks="never"))
             return None, None, warnings
 
-    receiver_name = "platform-enforced"
+    receiver_name = SINGLE_ENFORCED_RECEIVER
     route = {
         "receiver": receiver_name,
         "continue": True,
@@ -805,7 +827,7 @@ def _build_single_enforced_route(enforced_routing: dict,
 
     # Timing parameters with guardrails
     timing, timing_warnings = _apply_timing_params(
-        enforced_routing, "platform-enforced", field_prefix="_routing_enforced.")
+        enforced_routing, SINGLE_ENFORCED_RECEIVER, field_prefix="_routing_enforced.")
     warnings.extend(timing_warnings)
     route.update(timing)
 
@@ -982,7 +1004,7 @@ def _build_tenant_routes(routing_configs: dict[str, dict], allowed_domains: list
         warnings.extend(override_warnings)
         receivers.extend(override_receivers)
         _record_sources(sources, override_receivers, tenant, "overrides",
-                        f"tenant-{tenant}-override-")
+                        f"{tenant_receiver_name(tenant)}-override-")
 
         # #2245：ADR-007 的 label 等值子路由（profile 或 tenant 的 `routes`），
         # 同樣掛在主 route 底下，排在 overrides 之後。
@@ -995,7 +1017,7 @@ def _build_tenant_routes(routing_configs: dict[str, dict], allowed_domains: list
                         _route_receiver_name(tenant, ""))
 
         # Receiver name 由 tenant 推導
-        receiver_name = f"tenant-{tenant}"
+        receiver_name = tenant_receiver_name(tenant)
 
         # 建立 route 項目
         route = {
@@ -1107,7 +1129,7 @@ def _build_custom_alert_routes(tenant_names: list[str] | None = None,
     if tenant_names:
         children = []
         for t in sorted(tenant_names):
-            child = {"matchers": [f'tenant="{t}"'], "receiver": f"tenant-{t}"}
+            child = {"matchers": [f'tenant="{t}"'], "receiver": tenant_receiver_name(t)}
             subs = (tenant_sub_routes or {}).get(t)
             if subs:
                 child["routes"] = copy.deepcopy(subs)
@@ -1379,7 +1401,7 @@ def generate_routes(routing_configs: dict[str, dict], allowed_domains: list[str]
     receivers.extend(enf_receivers)
     all_warnings.extend(enf_warnings)
     for r in enf_receivers:
-        per_tenant = r["name"][len("platform-enforced-"):]
+        per_tenant = r["name"][len(ENFORCED_RECEIVER_PREFIX):]
         sources.append((r["name"], "_routing_enforced" if not per_tenant else
                         f"_routing_enforced ({{{{tenant}}}} = '{per_tenant}')"))
 

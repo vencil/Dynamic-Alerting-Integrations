@@ -33,6 +33,7 @@ from _lib_validation import (  # noqa: E402  (#1560 ⑤-b: the one plaintext jud
     credential_shape_problems, plaintext_credential_findings, ref_path_text,
 )
 from _lib_python import RECEIVER_TYPES  # noqa: E402  (#1560 ⑤-b)
+from _lib_constants import PLATFORM_ROUTING_KEYS  # noqa: E402  (#2904: a carrier's top-level keys)
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -701,12 +702,6 @@ def _unselected_carrier(fname: str, chosen: str, level: str,
         kind="unselected_defaults_carrier", file=fname))
 
 
-# #2904: the routing keys this reader reads at the top level of a defaults
-# CARRIER (the root's, and since #2326 a subdirectory's `_routing_defaults`;
-# `_routing_enforced` below the root is refused by `_refuse_nested_enforced`).
-_CARRIER_TOP_LEVEL_ROUTING_KEYS = frozenset({"_routing_defaults", "_routing_enforced"})
-
-
 def _is_routing_key(key: object) -> bool:
     """``_routing`` or ``_routing_<…>`` — the keys this reader reads by name
     (Go: ``config.IsRoutingKey``). Narrower than the reserved ``_routing``
@@ -738,7 +733,10 @@ def _unread_routing_fix(key: str) -> str:
     if key == "_routing_enforced":
         return ("move `_routing_enforced` to the top level of a conf.d ROOT platform "
                 "file (not under `defaults:`, not below the root)")
-    if key in _CARRIER_TOP_LEVEL_ROUTING_KEYS:
+    # #2904: the routing keys this reader reads at the top level of a defaults
+    # CARRIER (the root's, and since #2326 a subdirectory's `_routing_defaults`;
+    # `_routing_enforced` below the root is refused by `_refuse_nested_enforced`).
+    if key in PLATFORM_ROUTING_KEYS:
         return f"move `{key}` to the top level of this defaults file (not under `defaults:`)"
     return ("this reader reads no such key here; move the routing to "
             "`_routing_defaults`, `_routing_profiles.yaml`, or the tenant's own `_routing`")
@@ -2181,7 +2179,7 @@ UNJUDGED_REASONS = {
 #: times over (a top-level `_routing`, a block that is a list, nested
 #: routes). The invariant instead: every receiver-shaped value inside any of
 #: these blocks is either a walked receiver or a finding.
-ROUTING_BLOCK_KEYS = frozenset({"_routing", "_routing_defaults", "_routing_enforced",
+RECEIVER_SCAN_BLOCK_KEYS = frozenset({"_routing", "_routing_defaults", "_routing_enforced",
                                 "routing_profiles"})
 
 
@@ -2191,7 +2189,7 @@ _ENTRY_SLOTS = frozenset({"overrides", "routes"})
 
 def _not_walked(data: object, walked: "set[tuple]") -> list[tuple]:
     """#1560 ⑤-b (round 3): the path of every receiver-shaped value inside a
-    ``ROUTING_BLOCK_KEYS`` block of *data* (at any depth) that is not in
+    ``RECEIVER_SCAN_BLOCK_KEYS`` block of *data* (at any depth) that is not in
     *walked* (the receivers ``_receivers_of`` judged) nor inside one.
 
     Receiver-shaped: the non-null value of a key ``receiver``, whatever its
@@ -2233,7 +2231,7 @@ def _not_walked(data: object, walked: "set[tuple]") -> list[tuple]:
         here = path + (key,)
         if here in walked:
             continue  # a judged receiver: its subtree is the judgement's
-        within = inside or (isinstance(key, str) and key in ROUTING_BLOCK_KEYS)
+        within = inside or (isinstance(key, str) and key in RECEIVER_SCAN_BLOCK_KEYS)
         by_key = key == "receiver" and value is not None and (
             not in_match or isinstance(value, dict))
         by_type = (key != "match" and not entry_list and isinstance(value, dict)

@@ -68,7 +68,9 @@ from _grar_routes import (  # noqa: E402
     _build_migrated_alert_routes, MIGRATED_SHADOW_RECEIVER, MIGRATED_LABEL, MIGRATED_VALUE,
     _build_sentinel_sinkhole_route,
     assert_migrated_alerts_mute_nothing, find_migrated_sourced_inhibits,
-    is_generated_dedup_rule)
+    is_generated_dedup_rule,
+    ENFORCED_RECEIVER_PREFIX, SINGLE_ENFORCED_RECEIVER, TENANT_RECEIVER_PREFIX,
+    tenant_receiver_name)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, CallerError  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#3276)
@@ -155,7 +157,7 @@ def _main_tenant_routes(routes: list[dict]) -> dict[str, dict]:
         receiver = route.get("receiver")
         for matcher in route.get("matchers", []) or []:
             m = re.match(r'^tenant="(.+)"$', matcher)
-            if m and receiver == f"tenant-{m.group(1)}":
+            if m and receiver == tenant_receiver_name(m.group(1)):
                 tenants.setdefault(m.group(1), route)
                 break
     return tenants
@@ -754,10 +756,9 @@ def _platform_placeholder_receiver_names() -> frozenset[str]:
 # that must come first.
 
 #: Receiver-name prefixes only the generator writes: ``tenant-<t>`` (+ its
-#: ``-route-<i>`` / ``-override-<i>``) and ``platform-enforced-<t>``.
-GENERATED_RECEIVER_PREFIXES = ("tenant-", "platform-enforced")
-#: The single (matcher-less) enforced NOC route's receiver.
-SINGLE_ENFORCED_RECEIVER = "platform-enforced"
+#: ``-route-<i>`` / ``-override-<i>``) and ``platform-enforced`` /
+#: ``platform-enforced-<t>`` (``_grar_routes``' receiver-name table).
+GENERATED_RECEIVER_PREFIXES = (TENANT_RECEIVER_PREFIX, SINGLE_ENFORCED_RECEIVER)
 
 
 def is_generated_receiver_name(name: object) -> bool:
@@ -770,7 +771,7 @@ def is_generated_receiver_name(name: object) -> bool:
 def _is_enforced_route(route: dict) -> bool:
     r = route.get("receiver")
     return isinstance(r, str) and (r == SINGLE_ENFORCED_RECEIVER
-                                   or r.startswith("platform-enforced-"))
+                                   or r.startswith(ENFORCED_RECEIVER_PREFIX))
 
 
 def _routes_to(route: object, names: frozenset[str]) -> bool:
@@ -941,7 +942,7 @@ def merge_generated(base: dict, routes: list[dict], receivers: list[dict],
     head = routes[:n] + [r for r in routes[n:] if _is_enforced_route(r)]
     tail = [r for r in routes[n:] if not _is_enforced_route(r)]
     own = [r for r in (root.get("routes") or []) if not _routes_to(r, placeholders)]
-    if any(str(r.get("receiver", "")).startswith("platform-enforced-") for r in head):
+    if any(str(r.get("receiver", "")).startswith(ENFORCED_RECEIVER_PREFIX) for r in head):
         # #2519: the root's place, below the enforced routes (see docstring).
         below = {"receiver": root.get("receiver")}
         if own + tail:
