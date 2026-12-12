@@ -491,9 +491,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/da-guard-bin"
-          # The released Go CLIs (`released` in components/da-tools/app/
-          # go-binaries.txt, the one list, which also names each one's module
-          # and package) use the same matrix + ldflags. The build flags are
+          # The released Go CLIs (`released` in
+          # components/da-tools/app/go-binaries.txt, the one list, which also
+          # names each one's module and package) use the same matrix + ldflags. The build flags are
           # scripts/ops/go_build.sh's (#3425), as the da-tools image's.
           ROWS="$(sh scripts/ops/da_tools_go_binaries.sh --rows)"
           while read -r BIN MODULE PACKAGE _STAMP RELEASED; do

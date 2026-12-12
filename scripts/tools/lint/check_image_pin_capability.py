@@ -517,10 +517,10 @@ def shipped_basenames_at(git_tag: str, build_src: str) -> set[str]:
     """The basenames the image built at *git_tag* carries.
 
     A tag whose build.sh still lists `TOOL_FILES` by hand is read from that
-    list; a later one computes its file list (scripts/tools/lint/
-    _shipped_set.py), so it is computed here from that tag's own tree (or the
-    working tree, for the unreleased version) — the same computation its
-    build.sh ran. Empty when neither answers (the caller refuses it).
+    list; a later one computes its file list
+    (scripts/tools/lint/_shipped_set.py), so it is computed here by that
+    tag's own copy of that module on its own tree (or the working tree, for
+    the unreleased version) — the same computation its build.sh ran. Empty when neither answers (the caller refuses it).
     """
     listed = parse_tool_files_text(build_src)
     if listed:
