@@ -6335,9 +6335,13 @@ def test_every_include_snippet_we_show_a_customer_parses_as_yaml() -> None:
     # guard would then flag the very shape it exists to require. Caught by the
     # anti-vacuity assertions below, which is what they are for.
     same_line = re.compile(r"include:[^\S\n]*-[^\S\n]*local:")
+    # The CLI is init_project.py plus its `_init_*` siblings: the include
+    # text lives in _init_ci_gitlab.py, so the scan must cover every part.
+    ops = _REPO_ROOT / "scripts/tools/ops"
     surfaces = [
         _REPO_ROOT / "tools/portal/src/interactive/tools/cicd-setup-wizard.jsx",
-        _REPO_ROOT / "scripts/tools/ops/init_project.py",
+        ops / "init_project.py",
+        *sorted(ops.glob("_init_*.py")),
     ]
     offenders = {}
     for path in surfaces:

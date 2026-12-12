@@ -810,3 +810,35 @@ _MUST_NOT_FIRE = {
 @pytest.mark.parametrize("case", sorted(_MUST_NOT_FIRE))
 def test_the_detector_stays_quiet_on(case):
     assert findings(_MUST_NOT_FIRE[case]) == []
+
+
+#: `da-tools init` is init_project.py plus its `_init_*` parts; only this one
+#: of them writes files. The scan above follows a writer helper only inside
+#: its own module, so a part that imported `_write_file` and looped over it
+#: would be invisible to it — this keeps every write where the scan looks.
+_INIT_WRITER_MODULE = "_init_generate.py"
+_INIT_WRITER_NAMES = frozenset({"_write_file", TARGET, f"{TARGET}s"})
+
+
+def test_init_writes_stay_in_the_module_the_scan_follows():
+    ops = REPO_ROOT / "scripts/tools/ops"
+    parts = [ops / "init_project.py", *sorted(ops.glob("_init_*.py"))]
+    assert ops / _INIT_WRITER_MODULE in parts, "the init writer module moved"
+    offenders = []
+    for path in parts:
+        if path.name == _INIT_WRITER_MODULE:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            name = (node.id if isinstance(node, ast.Name)
+                    else node.attr if isinstance(node, ast.Attribute)
+                    else None)
+            if isinstance(node, ast.ImportFrom):
+                hit = [a.name for a in node.names if a.name in _INIT_WRITER_NAMES]
+                if hit:
+                    offenders.append(f"{path.name}:{node.lineno} imports {hit}")
+            elif name in _INIT_WRITER_NAMES:
+                offenders.append(f"{path.name}:{node.lineno} uses {name}")
+    assert not offenders, (
+        "an init part other than " + _INIT_WRITER_MODULE + " reaches a file "
+        "writer, where test_no_loop_writes_one_artifact_per_turn cannot follow "
+        "it; write through run_init instead: " + "; ".join(offenders))
