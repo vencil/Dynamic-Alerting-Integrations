@@ -360,14 +360,17 @@ func TestPutCustomAlerts_StringQuantileWrittenQuoted(t *testing.T) {
 }
 
 // #4289: a selector value Prometheus cannot load — a selectors_re value that
-// does not compile, or U+FFFD, which encoding/json makes of any invalid UTF-8
-// byte in the body — is refused 400 with a locatable violation. Merged, it
-// would make the rule manager refuse every rule file and keep the previous set.
+// does not compile, or U+FFFD — is refused 400 with a locatable violation.
+// Merged, it would make the rule manager refuse every rule file and keep the
+// previous set. (An invalid UTF-8 byte, which encoding/json used to turn into
+// U+FFFD, is refused before decoding since #4722:
+// TestPutCustomAlerts_OneReadingOfTheBody.)
 func TestPutCustomAlerts_UnloadableSelectorValueRejected400(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ selectors, want string }{
 		"regex does not compile": {`"selectors_re":{"job":"(unclosed"}`, "not a valid regular expression"},
-		"invalid UTF-8 byte":     {"\"selectors\":{\"job\":\"a\xffb\"}", "U+FFFD"},
+		"U+FFFD, escaped":        {`"selectors":{"job":"a\ufffdb"}`, "U+FFFD"},
+		"U+FFFD, as itself":      {`"selectors":{"job":"a�b"}`, "U+FFFD"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
