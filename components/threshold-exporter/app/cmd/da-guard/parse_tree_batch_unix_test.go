@@ -148,7 +148,7 @@ func TestParseTreeBatch_CallerErrors(t *testing.T) {
 		"trailing brace": {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a.yaml", "input": ""}]}`},
 		"trailing text":  {[]string{"--config-dir", conf, "--inputs", "-"}, `[] x`},
 		"unknown field":  {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a.yaml", "text": ""}]`},
-		// #4723: encoding/json took the last of two and "PATH" for "path".
+		// A repeated key or a key in another case is refused, never resolved to one of them.
 		"path given twice":  {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "nope.yaml", "path": "a.yaml", "input": ""}]`},
 		"case-variant path": {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"PATH": "a.yaml", "input": ""}]`},
 		"lone surrogate":    {[]string{"--config-dir", conf, "--inputs", "-"}, `[{"path": "a\ud800.yaml", "input": ""}]`},
