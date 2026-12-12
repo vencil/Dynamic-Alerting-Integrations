@@ -44,7 +44,7 @@ func TestSubtreeCritical_UndeliverableUnlessTheBaseIsValued(t *testing.T) {
 			if err := m.Load(); err != nil {
 				t.Fatalf("Load: %v", err)
 			}
-			if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != tc.gauge {
+			if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != tc.gauge {
 				t.Errorf("da_config_subtree_undeliverable_tenants = %v, want %v\n%s", got, tc.gauge, logBuf.String())
 			}
 			logged := false

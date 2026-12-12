@@ -17,7 +17,7 @@ import (
 
 func reloadSuccessful(t *testing.T, m *configMetrics) float64 {
 	t.Helper()
-	return testutil.ToFloat64(m.set.LastReloadSuccessful)
+	return testutil.ToFloat64(m.LastReloadSuccessful)
 }
 
 func newSingleFileManager(t *testing.T, body string) (*ConfigManager, *configMetrics, string) {

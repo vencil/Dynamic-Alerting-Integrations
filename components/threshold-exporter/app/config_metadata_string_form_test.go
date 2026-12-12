@@ -23,7 +23,7 @@ func TestLoad_DirMode_PublishesMetadataStringForm(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.metadataStringForm); got != 1 {
+	if got := testutil.ToFloat64(fresh.MetadataStringForm); got != 1 {
 		t.Fatalf("after Load: da_config_metadata_string_form=%v, want 1 (only t-a)", got)
 	}
 	// #3638: the string form is not read — the metric and WARN name it.
@@ -35,7 +35,7 @@ func TestLoad_DirMode_PublishesMetadataStringForm(t *testing.T) {
 	if _, _, err := m.diffAndReload(); err != nil {
 		t.Fatalf("diffAndReload: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.metadataStringForm); got != 0 {
+	if got := testutil.ToFloat64(fresh.MetadataStringForm); got != 0 {
 		t.Fatalf("after the fix: da_config_metadata_string_form=%v, want 0", got)
 	}
 }
@@ -58,7 +58,7 @@ func TestIncrementalLoad_MetadataStringFormCountsUnchangedFiles(t *testing.T) {
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.metadataStringForm); got != 1 {
+	if got := testutil.ToFloat64(fresh.MetadataStringForm); got != 1 {
 		t.Fatalf("after reload: da_config_metadata_string_form=%v, want 1", got)
 	}
 }
@@ -73,7 +73,7 @@ func TestLoad_SingleFile_PublishesMetadataStringForm(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.metadataStringForm); got != 2 {
+	if got := testutil.ToFloat64(fresh.MetadataStringForm); got != 2 {
 		t.Fatalf("da_config_metadata_string_form=%v, want 2 (profile gold and t-a; a null is not a string)", got)
 	}
 }

@@ -317,7 +317,7 @@ func TestSharedTenantFileKeepsPerTenantErrors(t *testing.T) {
 				outcomes[i].log = buf.String()
 				outcomes[i].metrics = map[string]float64{}
 				for _, base := range []string{"_defaults.yaml", "broken.yaml", "mixed.yaml", "absent.yaml"} {
-					outcomes[i].metrics[base] = promtest.ToFloat64(metrics.parseFailures.WithLabelValues(base))
+					outcomes[i].metrics[base] = promtest.ToFloat64(metrics.ParseFailures.WithLabelValues(base))
 				}
 			}
 			want := outcomes[0]

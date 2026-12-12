@@ -223,15 +223,15 @@ func TestThresholdExpiry_ValidUntilGaugeFollowsTheCommit(t *testing.T) {
 			if err := m.Load(); err != nil {
 				t.Fatalf("Load: %v", err)
 			}
-			if got := testutil.ToFloat64(fresh.validUntil); got != edge {
+			if got := testutil.ToFloat64(fresh.ValidUntil); got != edge {
 				t.Fatalf("after Load: %v, want %v (01:00)", got, edge)
 			}
 			fc.Advance(2 * time.Hour)
 			m.tickOnce() // the timer's reload, or the tick's safety net
 			deadline := time.Now().Add(5 * time.Second)
-			for testutil.ToFloat64(fresh.validUntil) != 0 {
+			for testutil.ToFloat64(fresh.ValidUntil) != 0 {
 				if time.Now().After(deadline) {
-					t.Fatalf("after the rebuild: %v, want 0 (no expires: ahead)", testutil.ToFloat64(fresh.validUntil))
+					t.Fatalf("after the rebuild: %v, want 0 (no expires: ahead)", testutil.ToFloat64(fresh.ValidUntil))
 				}
 				time.Sleep(10 * time.Millisecond)
 			}

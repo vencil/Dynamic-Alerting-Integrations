@@ -180,12 +180,12 @@ const reloadStampSentinel = -1
 
 // armReloadStamp sets the last-reload gauge to reloadStampSentinel.
 func (f *mergeRetryFixture) armReloadStamp() {
-	f.m.getMetrics().lastReloadComplete.Set(reloadStampSentinel)
+	f.m.getMetrics().LastReloadComplete.Set(reloadStampSentinel)
 }
 
 // reloadStamp is the last-reload gauge's value.
 func (f *mergeRetryFixture) reloadStamp() float64 {
-	return testutil.ToFloat64(f.m.getMetrics().lastReloadComplete)
+	return testutil.ToFloat64(f.m.getMetrics().LastReloadComplete)
 }
 
 // reloadActivity is what a reload run leaves in the metrics besides

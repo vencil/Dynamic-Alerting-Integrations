@@ -35,7 +35,7 @@ func freshMetrics(t *testing.T) (*configMetrics, *prometheus.Registry) {
 	t.Helper()
 	fresh := newConfigMetrics()
 	reg := prometheus.NewRegistry()
-	reg.MustRegister(fresh.set.Collectors()...)
+	reg.MustRegister(fresh.Collectors()...)
 	return fresh, reg
 }
 
@@ -53,7 +53,7 @@ func TestScanDirHierarchical_IncrementsScanDuration(t *testing.T) {
 		t.Fatalf("scan: %v", err)
 	}
 
-	if got := testutil.CollectAndCount(fresh.scanDuration); got != 1 {
+	if got := testutil.CollectAndCount(fresh.ScanDuration); got != 1 {
 		// Histogram is 1 metric; its sample count is what we want — but
 		// CollectAndCount returns the number of *metric families*, not
 		// samples. Assert via the text export below for sample count.
@@ -63,7 +63,7 @@ func TestScanDirHierarchical_IncrementsScanDuration(t *testing.T) {
 	// Two scans → at least two samples. Use the _count sub-sample via
 	// testutil.ToFloat64 on a sum-only wrapper isn't exposed, so grep
 	// the text export.
-	text, err := prometheusTextExport(fresh.scanDuration)
+	text, err := prometheusTextExport(fresh.ScanDuration)
 	if err != nil {
 		t.Fatalf("export: %v", err)
 	}
@@ -88,13 +88,13 @@ func TestIncReloadTrigger_AccumulatesPerReason(t *testing.T) {
 		ReloadReasonNewTenant: 3,
 	}
 	for reason, want := range checks {
-		if got := testutil.ToFloat64(fresh.reloadTriggers.WithLabelValues(reason)); got != want {
+		if got := testutil.ToFloat64(fresh.ReloadTriggers.WithLabelValues(reason)); got != want {
 			t.Errorf("reason=%q: got %v want %v", reason, got, want)
 		}
 	}
 
 	// "delete" should be zero (IncReloadTriggerBy(..., 0) is a no-op).
-	if got := testutil.ToFloat64(fresh.reloadTriggers.WithLabelValues(ReloadReasonDelete)); got != 0 {
+	if got := testutil.ToFloat64(fresh.ReloadTriggers.WithLabelValues(ReloadReasonDelete)); got != 0 {
 		t.Errorf("reason=delete should be 0, got %v", got)
 	}
 }
@@ -109,7 +109,7 @@ func TestIncDefaultsNoop_AccumulatesTotal(t *testing.T) {
 	fresh.IncDefaultsNoopBy(0)  // no-op
 	fresh.IncDefaultsNoopBy(-1) // no-op (defensive)
 
-	if got := testutil.ToFloat64(fresh.defaultsNoop); got != 7 {
+	if got := testutil.ToFloat64(fresh.DefaultsNoop); got != 7 {
 		t.Errorf("expected noop=7, got %v", got)
 	}
 }
@@ -128,7 +128,7 @@ func TestIncDefaultsShadowed_AccumulatesTotal(t *testing.T) {
 	fresh.IncDefaultsShadowedBy(0)  // no-op
 	fresh.IncDefaultsShadowedBy(-2) // no-op (defensive)
 
-	if got := testutil.ToFloat64(fresh.defaultsShadowed); got != 6 {
+	if got := testutil.ToFloat64(fresh.DefaultsShadowed); got != 6 {
 		t.Errorf("expected shadowed=6, got %v", got)
 	}
 }
@@ -140,7 +140,7 @@ func TestObserveBlastRadius_RecordsBucketAndSumCount(t *testing.T) {
 	// One observation: 21 tenants in (defaults, region, applied).
 	fresh.ObserveBlastRadius("defaults", "region", "applied", 21)
 
-	text, err := prometheusTextExport(fresh.blastRadius)
+	text, err := prometheusTextExport(fresh.BlastRadius)
 	if err != nil {
 		t.Fatalf("export: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestObserveBlastRadius_RecordsBucketAndSumCount(t *testing.T) {
 	// emit them), so use testutil.CollectAndCount as a sanity proxy
 	// — exact bucket validation lives in
 	// TestObserveBlastRadius_BucketBoundary below.
-	if got := testutil.CollectAndCount(fresh.blastRadius); got != 1 {
+	if got := testutil.CollectAndCount(fresh.BlastRadius); got != 1 {
 		t.Errorf("expected 1 metric series, got %d", got)
 	}
 }
@@ -167,7 +167,7 @@ func TestObserveBlastRadius_BucketBoundary(t *testing.T) {
 	fresh.ObserveBlastRadius("defaults", "region", "applied", 21)
 
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(fresh.blastRadius); err != nil {
+	if err := reg.Register(fresh.BlastRadius); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	families, err := reg.Gather()
@@ -213,7 +213,7 @@ func TestObserveBlastRadius_ZeroIsNoOp(t *testing.T) {
 	fresh.ObserveBlastRadius("defaults", "global", "applied", 0)
 	fresh.ObserveBlastRadius("defaults", "global", "applied", -5)
 
-	if got := testutil.CollectAndCount(fresh.blastRadius); got != 0 {
+	if got := testutil.CollectAndCount(fresh.BlastRadius); got != 0 {
 		t.Errorf("expected 0 metric series after no-op observes, got %d", got)
 	}
 }
@@ -227,7 +227,7 @@ func TestObserveBlastRadius_DistinctLabelsCreateDistinctSeries(t *testing.T) {
 	fresh.ObserveBlastRadius("defaults", "region", "cosmetic", 1)
 	fresh.ObserveBlastRadius("source", "tenant", "applied", 1)
 
-	if got := testutil.CollectAndCount(fresh.blastRadius); got != 4 {
+	if got := testutil.CollectAndCount(fresh.BlastRadius); got != 4 {
 		t.Errorf("expected 4 distinct series, got %d", got)
 	}
 }
@@ -242,7 +242,7 @@ func TestObserveReloadDuration_RecordsOneSample(t *testing.T) {
 
 	fresh.ObserveReloadDuration(150 * time.Millisecond)
 
-	text, err := prometheusTextExport(fresh.reloadDuration)
+	text, err := prometheusTextExport(fresh.ReloadDuration)
 	if err != nil {
 		t.Fatalf("export: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestObserveReloadDuration_RecordsOneSample(t *testing.T) {
 	}
 	// 150ms lands in le=0.25 (not le=0.1).
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(fresh.reloadDuration); err != nil {
+	if err := reg.Register(fresh.ReloadDuration); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	families, err := reg.Gather()
@@ -290,7 +290,7 @@ func TestObserveDebounceBatch_RecordsBucketBoundary(t *testing.T) {
 	fresh.ObserveDebounceBatch(47)
 
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(fresh.debounceBatch); err != nil {
+	if err := reg.Register(fresh.DebounceBatch); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	families, err := reg.Gather()
@@ -333,7 +333,7 @@ func TestObserveDebounceBatch_NegativeIsNoOp(t *testing.T) {
 
 	// Plain Histogram (not HistogramVec) is always present after
 	// registration; assert via sample count, not series count.
-	if got := histogramSampleCount(t, fresh.debounceBatch); got != 0 {
+	if got := histogramSampleCount(t, fresh.DebounceBatch); got != 0 {
 		t.Errorf("negative observation should be no-op; got _count=%d", got)
 	}
 }
@@ -371,7 +371,7 @@ func TestSetLastScanComplete_StoresUnixSeconds(t *testing.T) {
 	t0 := time.Now()
 	fresh.SetLastScanComplete(t0)
 
-	got := testutil.ToFloat64(fresh.lastScanComplete)
+	got := testutil.ToFloat64(fresh.LastScanComplete)
 	if int64(got) != t0.Unix() {
 		t.Errorf("expected gauge=%d, got %d", t0.Unix(), int64(got))
 	}
@@ -384,7 +384,7 @@ func TestSetLastReloadComplete_StoresUnixSeconds(t *testing.T) {
 	t0 := time.Now()
 	fresh.SetLastReloadComplete(t0)
 
-	got := testutil.ToFloat64(fresh.lastReloadComplete)
+	got := testutil.ToFloat64(fresh.LastReloadComplete)
 	if int64(got) != t0.Unix() {
 		t.Errorf("expected gauge=%d, got %d", t0.Unix(), int64(got))
 	}
@@ -405,12 +405,12 @@ func TestSetLastScanComplete_MonotonicAdvance(t *testing.T) {
 
 	t1 := time.Now()
 	fresh.SetLastScanComplete(t1)
-	got1 := testutil.ToFloat64(fresh.lastScanComplete)
+	got1 := testutil.ToFloat64(fresh.LastScanComplete)
 
 	time.Sleep(10 * time.Millisecond)
 	t2 := time.Now()
 	fresh.SetLastScanComplete(t2)
-	got2 := testutil.ToFloat64(fresh.lastScanComplete)
+	got2 := testutil.ToFloat64(fresh.LastScanComplete)
 
 	if got2 < got1 {
 		t.Errorf("expected monotonic advance: t1=%v t2=%v gauge1=%v gauge2=%v", t1.Unix(), t2.Unix(), got1, got2)
@@ -433,7 +433,7 @@ func TestScanDirHierarchical_StampsLastScanCompleteOnSuccess(t *testing.T) {
 		t.Fatalf("scan: %v", err)
 	}
 
-	got := testutil.ToFloat64(fresh.lastScanComplete)
+	got := testutil.ToFloat64(fresh.LastScanComplete)
 	if int64(got) < scanStart {
 		t.Errorf("gauge did not advance past scanStart: scanStart=%d gauge=%d", scanStart, int64(got))
 	}
@@ -449,13 +449,13 @@ func TestScanDirHierarchical_DoesNotStampOnError(t *testing.T) {
 
 	known := time.Unix(1700000000, 0)
 	fresh.SetLastScanComplete(known)
-	before := testutil.ToFloat64(fresh.lastScanComplete)
+	before := testutil.ToFloat64(fresh.LastScanComplete)
 
 	if _, _, _, _, _, err := scanDirHierarchicalWithMetrics("/nonexistent/path/that/does/not/exist", nil, fresh, nil); err == nil {
 		t.Fatal("expected error for nonexistent path")
 	}
 
-	after := testutil.ToFloat64(fresh.lastScanComplete)
+	after := testutil.ToFloat64(fresh.LastScanComplete)
 	if after != before {
 		t.Errorf("gauge advanced on error path: before=%v after=%v", before, after)
 	}
@@ -482,7 +482,7 @@ func TestDiffAndReload_StampsLastReloadCompleteOnSuccess(t *testing.T) {
 		t.Fatalf("diffAndReload: %v", err)
 	}
 
-	got := testutil.ToFloat64(fresh.lastReloadComplete)
+	got := testutil.ToFloat64(fresh.LastReloadComplete)
 	if int64(got) < reloadStart {
 		t.Errorf("gauge did not advance past reloadStart: reloadStart=%d gauge=%d", reloadStart, int64(got))
 	}
@@ -516,8 +516,8 @@ func TestDiffAndReload_StampsAfterAtomicSwap(t *testing.T) {
 		t.Fatalf("diffAndReload: %v", err)
 	}
 
-	scanStamp := int64(testutil.ToFloat64(fresh.lastScanComplete))
-	reloadStamp := int64(testutil.ToFloat64(fresh.lastReloadComplete))
+	scanStamp := int64(testutil.ToFloat64(fresh.LastScanComplete))
+	reloadStamp := int64(testutil.ToFloat64(fresh.LastReloadComplete))
 	if scanStamp == 0 {
 		t.Errorf("scan gauge should be set after diffAndReload, got 0")
 	}
@@ -556,7 +556,7 @@ tenants:
 		t.Fatalf("second diff: %v", err)
 	}
 
-	if got := testutil.ToFloat64(fresh.reloadTriggers.WithLabelValues(ReloadReasonSource)); got < 1 {
+	if got := testutil.ToFloat64(fresh.ReloadTriggers.WithLabelValues(ReloadReasonSource)); got < 1 {
 		t.Errorf("expected reloadTriggers{reason=source} >= 1, got %v", got)
 	}
 }

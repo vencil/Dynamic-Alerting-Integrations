@@ -30,7 +30,7 @@ func tenantsYAML(prefix string, n, keys int) string {
 }
 
 func shapeGauges(fresh *configMetrics) (tenants, keys float64) {
-	return testutil.ToFloat64(fresh.maxTenantsPerFile), testutil.ToFloat64(fresh.maxMappingKeys)
+	return testutil.ToFloat64(fresh.MaxTenantsPerFile), testutil.ToFloat64(fresh.MaxMappingKeys)
 }
 
 func TestConfigShapeOf_PerMapping(t *testing.T) {
@@ -241,7 +241,7 @@ func TestLoadInitial_RecordsInitialLoadDuration(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.initialLoadDuration); got != 0 {
+	if got := testutil.ToFloat64(fresh.InitialLoadDuration); got != 0 {
 		t.Fatalf("plain Load set initial_load_duration to %v, want it untouched (0)", got)
 	}
 
@@ -251,7 +251,7 @@ func TestLoadInitial_RecordsInitialLoadDuration(t *testing.T) {
 	if err := m2.LoadInitial(); err != nil {
 		t.Fatalf("LoadInitial: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh2.initialLoadDuration); got <= 0 {
+	if got := testutil.ToFloat64(fresh2.InitialLoadDuration); got <= 0 {
 		t.Fatalf("initial_load_duration = %v after LoadInitial, want > 0", got)
 	}
 	if !m2.IsLoaded() {
@@ -269,7 +269,7 @@ func TestLoadInitial_FailureLeavesGaugeUnset(t *testing.T) {
 	if err := m.LoadInitial(); err == nil {
 		t.Fatal("LoadInitial on a missing file returned nil error")
 	}
-	if got := testutil.ToFloat64(fresh.initialLoadDuration); got != 0 {
+	if got := testutil.ToFloat64(fresh.InitialLoadDuration); got != 0 {
 		t.Fatalf("initial_load_duration = %v after a failed load, want 0", got)
 	}
 }
@@ -279,8 +279,8 @@ func TestLoadInitial_FailureLeavesGaugeUnset(t *testing.T) {
 func TestDurationHistograms_CoverMinuteScaleLoads(t *testing.T) {
 	t.Parallel()
 	fresh, reg := freshMetrics(t)
-	fresh.reloadDuration.Observe(200) // 3m20s
-	fresh.scanDuration.Observe(90)
+	fresh.ReloadDuration.Observe(200) // 3m20s
+	fresh.ScanDuration.Observe(90)
 
 	families, err := reg.Gather()
 	if err != nil {

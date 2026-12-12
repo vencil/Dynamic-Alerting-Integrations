@@ -36,6 +36,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/vencil/threshold-exporter/internal/scrape"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -126,7 +127,7 @@ func modeName(hier bool) string {
 // config the manager serves is still the one from before.
 func assertFrozenScanFailure(t *testing.T, m *ConfigManager, fresh *configMetrics, before *ThresholdConfig, reason string, ticks int) {
 	t.Helper()
-	for _, r := range scanFailureReasons {
+	for _, r := range scrape.ScanFailureReasons {
 		want := 0.0
 		if r == reason {
 			want = float64(ticks)
@@ -135,12 +136,12 @@ func assertFrozenScanFailure(t *testing.T, m *ConfigManager, fresh *configMetric
 			t.Errorf("scan_failures{%s} = %v after %d ticks, want %v", r, got, ticks, want)
 		}
 	}
-	if got := testutil.ToFloat64(fresh.lastScanComplete); got != 1 {
+	if got := testutil.ToFloat64(fresh.LastScanComplete); got != 1 {
 		t.Errorf("last_scan_complete = %v, want it untouched (1): the tree is not scannable", got)
 	}
 	if n := reloadTriggerSeries(fresh); n != 0 {
 		t.Errorf("da_config_reload_trigger_total has %d series (delete=%v), want 0: nothing was reloaded or deleted",
-			n, testutil.ToFloat64(fresh.reloadTriggers.WithLabelValues(ReloadReasonDelete)))
+			n, testutil.ToFloat64(fresh.ReloadTriggers.WithLabelValues(ReloadReasonDelete)))
 	}
 	if m.GetConfig() != before {
 		t.Error("a config was committed; want the tree frozen at the last good config")
@@ -157,7 +158,7 @@ func TestTickOnce_EmptyTree_CountsScanFailure(t *testing.T) {
 			t.Parallel()
 			m, fresh, dir := newUnusableTreeManager(t, hier)
 			before := m.GetConfig()
-			fresh.lastScanComplete.Set(1)
+			fresh.LastScanComplete.Set(1)
 			err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 				if err == nil && !d.IsDir() {
 					return os.Remove(p)
@@ -172,14 +173,14 @@ func TestTickOnce_EmptyTree_CountsScanFailure(t *testing.T) {
 			for i := 0; i < ticks; i++ {
 				m.tickOnce()
 			}
-			assertFrozenScanFailure(t, m, fresh, before, ScanFailureReasonEmptyTree, ticks)
+			assertFrozenScanFailure(t, m, fresh, before, scrape.ScanFailureReasonEmptyTree, ticks)
 
 			writeTestYAML(t, filepath.Join(dir, "tenant-c.yaml"), "tenants:\n  tenant-c:\n    mysql_connections: \"5\"\n")
 			m.tickOnce()
-			if got := scanFailures(fresh, ScanFailureReasonEmptyTree); got != ticks {
+			if got := scanFailures(fresh, scrape.ScanFailureReasonEmptyTree); got != ticks {
 				t.Errorf("scan_failures{empty_tree} = %v after recovery, want it to stay %d", got, ticks)
 			}
-			if got := testutil.ToFloat64(fresh.lastScanComplete); got == 1 {
+			if got := testutil.ToFloat64(fresh.LastScanComplete); got == 1 {
 				t.Error("last_scan_complete not stamped by the first clean tick after recovery")
 			}
 			if _, ok := m.GetConfig().Tenants["tenant-c"]; !ok {
@@ -197,7 +198,7 @@ func TestTickOnce_AllFilesUnusable_EmptyTreeAndUnreadableGauge(t *testing.T) {
 	t.Parallel()
 	m, fresh, dir := newUnusableTreeManager(t, false)
 	before := m.GetConfig()
-	fresh.lastScanComplete.Set(1)
+	fresh.LastScanComplete.Set(1)
 	for _, n := range []string{"tenant-a.yaml", "tenant-b.yaml"} {
 		p := filepath.Join(dir, n)
 		if err := os.Remove(p); err != nil {
@@ -209,8 +210,8 @@ func TestTickOnce_AllFilesUnusable_EmptyTreeAndUnreadableGauge(t *testing.T) {
 	}
 	m.tickOnce()
 	m.tickOnce()
-	assertFrozenScanFailure(t, m, fresh, before, ScanFailureReasonEmptyTree, 2)
-	if got := testutil.ToFloat64(fresh.unreadableFiles[config.UnreadableStatError]); got != 2 {
+	assertFrozenScanFailure(t, m, fresh, before, scrape.ScanFailureReasonEmptyTree, 2)
+	if got := testutil.ToFloat64(fresh.UnreadableFiles.WithLabelValues(config.UnreadableStatError)); got != 2 {
 		t.Errorf("unreadable_files{stat_error} = %v, want 2 (both dangling links)", got)
 	}
 }
@@ -226,23 +227,23 @@ func TestTickOnce_UnlistableRoot_CountsRootUnreadable(t *testing.T) {
 			t.Parallel()
 			m, fresh, dir := newUnusableTreeManager(t, hier)
 			before := m.GetConfig()
-			fresh.lastScanComplete.Set(1)
+			fresh.LastScanComplete.Set(1)
 			chmodRestore(t, dir, 0o300, 0o755) // searchable, not listable
 
 			const ticks = 3
 			for i := 0; i < ticks; i++ {
 				m.tickOnce()
 			}
-			assertFrozenScanFailure(t, m, fresh, before, ScanFailureReasonRootUnreadable, ticks)
+			assertFrozenScanFailure(t, m, fresh, before, scrape.ScanFailureReasonRootUnreadable, ticks)
 
 			if err := os.Chmod(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
 			m.tickOnce()
-			if got := testutil.ToFloat64(fresh.lastScanComplete); got == 1 {
+			if got := testutil.ToFloat64(fresh.LastScanComplete); got == 1 {
 				t.Error("last_scan_complete not stamped once the root is listable again")
 			}
-			if got := scanFailures(fresh, ScanFailureReasonRootUnreadable); got != ticks {
+			if got := scanFailures(fresh, scrape.ScanFailureReasonRootUnreadable); got != ticks {
 				t.Errorf("scan_failures{root_unreadable} = %v after recovery, want it to stay %d", got, ticks)
 			}
 		})
@@ -263,12 +264,12 @@ func TestDiffAndReload_EmptyTree_CountsScanFailureNotDeletes(t *testing.T) {
 	if _, _, err := m.diffAndReload(); err == nil {
 		t.Fatal("diffAndReload on an empty tree: want an error")
 	}
-	if got := scanFailures(fresh, ScanFailureReasonEmptyTree); got != 1 {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonEmptyTree); got != 1 {
 		t.Errorf("scan_failures{empty_tree} = %v, want 1", got)
 	}
 	if n := reloadTriggerSeries(fresh); n != 0 {
 		t.Errorf("da_config_reload_trigger_total has %d series (delete=%v), want 0",
-			n, testutil.ToFloat64(fresh.reloadTriggers.WithLabelValues(ReloadReasonDelete)))
+			n, testutil.ToFloat64(fresh.ReloadTriggers.WithLabelValues(ReloadReasonDelete)))
 	}
 }
 
@@ -285,10 +286,10 @@ func TestScanVerdict_AgreesWithUsable(t *testing.T) {
 		reason string // "" = usable
 	}{
 		{"clean", &treeScan{Files: oneFile}, ""},
-		{"duplicate", &treeScan{Files: oneFile, Conflict: &DuplicateTenantError{TenantID: "tx"}}, ScanFailureReasonDuplicateTenant},
-		{"root unlistable, nothing seen", &treeScan{RootWalkErr: fs.ErrPermission}, ScanFailureReasonRootUnreadable},
-		{"root unlistable, part seen", &treeScan{Files: oneFile, RootWalkErr: fs.ErrPermission}, ScanFailureReasonRootUnreadable},
-		{"empty", &treeScan{}, ScanFailureReasonEmptyTree},
+		{"duplicate", &treeScan{Files: oneFile, Conflict: &DuplicateTenantError{TenantID: "tx"}}, scrape.ScanFailureReasonDuplicateTenant},
+		{"root unlistable, nothing seen", &treeScan{RootWalkErr: fs.ErrPermission}, scrape.ScanFailureReasonRootUnreadable},
+		{"root unlistable, part seen", &treeScan{Files: oneFile, RootWalkErr: fs.ErrPermission}, scrape.ScanFailureReasonRootUnreadable},
+		{"empty", &treeScan{}, scrape.ScanFailureReasonEmptyTree},
 	}
 	for _, c := range cases {
 		err := scanVerdict(c.scan, "/conf.d")
@@ -315,11 +316,11 @@ func TestScanVerdict_AgreesWithUsable(t *testing.T) {
 }
 
 func unreadableGauge(cm *configMetrics, reason string) float64 {
-	return testutil.ToFloat64(cm.unreadableFiles[reason])
+	return testutil.ToFloat64(cm.UnreadableFiles.WithLabelValues(reason))
 }
 
 func defaultsUnusableGauge(cm *configMetrics, reason string) float64 {
-	return testutil.ToFloat64(cm.defaultsUnusable[reason])
+	return testutil.ToFloat64(cm.DefaultsUnusable.WithLabelValues(reason))
 }
 
 // §2, every user: a dangling symlink with a tenant-file name is stat_error.
@@ -328,8 +329,8 @@ func defaultsUnusableGauge(cm *configMetrics, reason string) float64 {
 func TestUnreadableFilesGauge_DanglingSymlink(t *testing.T) {
 	t.Parallel()
 	m, fresh, dir := newUnusableTreeManager(t, true)
-	if n := testutil.CollectAndCount(fresh.set.UnreadableFiles); n != len(unreadableFileReasons) {
-		t.Errorf("da_config_unreadable_files has %d series, want %d (every reason pre-created)", n, len(unreadableFileReasons))
+	if n := testutil.CollectAndCount(fresh.UnreadableFiles); n != len(scrape.UnreadableFileReasons) {
+		t.Errorf("da_config_unreadable_files has %d series, want %d (every reason pre-created)", n, len(scrape.UnreadableFileReasons))
 	}
 	link := filepath.Join(dir, "tenant-x.yaml")
 	if err := os.Symlink(filepath.Join(dir, "nowhere.yaml"), link); err != nil {
@@ -376,7 +377,7 @@ func TestUnreadableFilesGauge_PermissionDenied(t *testing.T) {
 	if _, ok := m.GetConfig().Tenants["tenant-c"]; !ok {
 		t.Error("tenant-c not served: an unreadable file must not freeze the rest of the tree")
 	}
-	if got := scanFailures(fresh, ScanFailureReasonEmptyTree) + scanFailures(fresh, ScanFailureReasonRootUnreadable); got != 0 {
+	if got := scanFailures(fresh, scrape.ScanFailureReasonEmptyTree) + scanFailures(fresh, scrape.ScanFailureReasonRootUnreadable); got != 0 {
 		t.Errorf("an unreadable file below the root counted %v scan failures, want 0", got)
 	}
 
@@ -387,7 +388,7 @@ func TestUnreadableFilesGauge_PermissionDenied(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.tickOnce()
-	for _, r := range unreadableFileReasons {
+	for _, r := range scrape.UnreadableFileReasons {
 		if got := unreadableGauge(fresh, r); got != 0 {
 			t.Errorf("unreadable_files{%s} = %v once readable again, want 0", r, got)
 		}
@@ -438,20 +439,20 @@ func TestUnreadableFilesGauge_PermissionDeniedPastGuard(t *testing.T) {
 func TestDefaultsUnusableGauge_ParseFailureHeldUntilFixed(t *testing.T) {
 	t.Parallel()
 	m, fresh, dir := newUnusableTreeManager(t, true)
-	if n := testutil.CollectAndCount(fresh.set.DefaultsUnusable); n != len(defaultsUnusableReasons) {
-		t.Errorf("da_config_defaults_unusable has %d series, want %d (every reason pre-created)", n, len(defaultsUnusableReasons))
+	if n := testutil.CollectAndCount(fresh.DefaultsUnusable); n != len(scrape.DefaultsUnusableReasons) {
+		t.Errorf("da_config_defaults_unusable has %d series, want %d (every reason pre-created)", n, len(scrape.DefaultsUnusableReasons))
 	}
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults: [unclosed\n")
 	m.tickOnce()
 	for i := 0; i < 3; i++ {
 		m.tickOnce()
-		if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonParseFailure); got != 1 {
+		if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonParseFailure); got != 1 {
 			t.Errorf("tick %d: defaults_unusable{parse_failure} = %v while the file is broken, want 1", i, got)
 		}
 	}
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")
 	m.tickOnce()
-	if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonParseFailure); got != 0 {
+	if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonParseFailure); got != 0 {
 		t.Errorf("defaults_unusable{parse_failure} = %v after the fix, want 0", got)
 	}
 }
@@ -470,7 +471,7 @@ func TestDefaultsUnusableGauge_ColdLoad(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonParseFailure); got != 1 {
+	if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonParseFailure); got != 1 {
 		t.Errorf("defaults_unusable{parse_failure} = %v after a cold load, want 1", got)
 	}
 }
@@ -490,11 +491,11 @@ func TestDefaultsUnusableGauge_UnreadableDanglingLink(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		m.tickOnce()
-		if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonUnreadable); got != 1 {
+		if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonUnreadable); got != 1 {
 			t.Errorf("tick %d: defaults_unusable{unreadable} = %v, want 1", i, got)
 		}
 	}
-	if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonParseFailure); got != 0 {
+	if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonParseFailure); got != 0 {
 		t.Errorf("defaults_unusable{parse_failure} = %v, want 0", got)
 	}
 	if err := os.Remove(p); err != nil {
@@ -502,7 +503,7 @@ func TestDefaultsUnusableGauge_UnreadableDanglingLink(t *testing.T) {
 	}
 	writeTestYAML(t, p, "defaults:\n  mysql_connections: 80\n")
 	m.tickOnce()
-	if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonUnreadable); got != 0 {
+	if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonUnreadable); got != 0 {
 		t.Errorf("defaults_unusable{unreadable} = %v after restore, want 0", got)
 	}
 }
@@ -518,7 +519,7 @@ func TestDefaultsUnusableGauge_PermissionDenied(t *testing.T) {
 	chmodRestore(t, filepath.Join(dir, "_defaults.yaml"), 0, 0o600)
 	m.tickOnce()
 	m.tickOnce()
-	if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonUnreadable); got != 1 {
+	if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonUnreadable); got != 1 {
 		t.Errorf("defaults_unusable{unreadable} = %v, want 1", got)
 	}
 	if got := unreadableGauge(fresh, config.UnreadableReadError); got != 1 {
@@ -540,10 +541,10 @@ func TestSetDefaultsUnusable_CountsOnlyDefaultsFiles(t *testing.T) {
 		{RelKey: "_defaults.yaml", Reason: config.UnreadableWalkError},
 		{RelKey: "tenant-b.yaml", Reason: config.UnreadableReadError},
 	})
-	if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonParseFailure); got != 2 {
+	if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonParseFailure); got != 2 {
 		t.Errorf("parse_failure = %v, want 2", got)
 	}
-	if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonUnreadable); got != 2 {
+	if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonUnreadable); got != 2 {
 		t.Errorf("unreadable = %v, want 2", got)
 	}
 }
@@ -586,7 +587,7 @@ func TestDefaultsUnusableGauge_UnreadableFollowsTheWalkNotTheCommit(t *testing.T
 			t.Fatal(err)
 		}
 		m.tickOnce()
-		if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonUnreadable); got != 1 {
+		if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonUnreadable); got != 1 {
 			t.Fatalf("precondition: defaults_unusable{unreadable} = %v with the dangling link, want 1", got)
 		}
 		lastReload := m.LastReload()
@@ -599,7 +600,7 @@ func TestDefaultsUnusableGauge_UnreadableFollowsTheWalkNotTheCommit(t *testing.T
 		if m.LastReload() != lastReload {
 			t.Fatal("precondition broken: removing the dropped link committed a reload inside the debounce window")
 		}
-		if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonUnreadable); got != 0 {
+		if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonUnreadable); got != 0 {
 			t.Errorf("defaults_unusable{unreadable} = %v after the link was removed, want 0 (stale critical alert)", got)
 		}
 	})
@@ -616,7 +617,7 @@ func TestDefaultsUnusableGauge_UnreadableFollowsTheWalkNotTheCommit(t *testing.T
 		if m.LastReload() != lastReload {
 			t.Fatal("precondition broken: adding a dangling link committed a reload inside the debounce window")
 		}
-		if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonUnreadable); got != 1 {
+		if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonUnreadable); got != 1 {
 			t.Errorf("defaults_unusable{unreadable} = %v with a dangling _defaults.yaml, want 1", got)
 		}
 	})
@@ -647,8 +648,8 @@ func TestDetectChange_RejectsEmptyTree(t *testing.T) {
 			if err == nil {
 				t.Fatalf("detectChange on an empty tree: err = nil (changed=%v), want an empty_tree scan error", changed)
 			}
-			if got := classifyScanFailure(err); got != ScanFailureReasonEmptyTree {
-				t.Errorf("classifyScanFailure(%v) = %q, want %q", err, got, ScanFailureReasonEmptyTree)
+			if got := classifyScanFailure(err); got != scrape.ScanFailureReasonEmptyTree {
+				t.Errorf("classifyScanFailure(%v) = %q, want %q", err, got, scrape.ScanFailureReasonEmptyTree)
 			}
 		})
 	}
@@ -665,8 +666,8 @@ func TestDetectChange_RejectsUnlistableRoot(t *testing.T) {
 			m, _, dir := newUnusableTreeManager(t, hier)
 			chmodRestore(t, dir, 0o300, 0o755)
 			_, _, err := m.detectChange()
-			if got := classifyScanFailure(err); err == nil || got != ScanFailureReasonRootUnreadable {
-				t.Errorf("detectChange on an unlistable root: err = %v (reason %q), want %q", err, got, ScanFailureReasonRootUnreadable)
+			if got := classifyScanFailure(err); err == nil || got != scrape.ScanFailureReasonRootUnreadable {
+				t.Errorf("detectChange on an unlistable root: err = %v (reason %q), want %q", err, got, scrape.ScanFailureReasonRootUnreadable)
 			}
 		})
 	}
@@ -680,20 +681,20 @@ func TestPlatformFilesUnusableGauge_ParseFailureHeldUntilFixed(t *testing.T) {
 	t.Parallel()
 	for _, hier := range []bool{false, true} {
 		m, fresh, dir := newUnusableTreeManager(t, hier)
-		if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 0 {
+		if got := testutil.ToFloat64(fresh.PlatformFilesUnusable); got != 0 {
 			t.Errorf("hier=%v: platform_files_unusable = %v before any break, want 0", hier, got)
 		}
 		writeTestYAML(t, filepath.Join(dir, "_profiles.yaml"), "profiles: [unclosed\n")
 		m.tickOnce()
 		for i := 0; i < 3; i++ {
 			m.tickOnce()
-			if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 1 {
+			if got := testutil.ToFloat64(fresh.PlatformFilesUnusable); got != 1 {
 				t.Errorf("hier=%v tick %d: platform_files_unusable = %v while _profiles.yaml is broken, want 1", hier, i, got)
 			}
 		}
 		writeTestYAML(t, filepath.Join(dir, "_profiles.yaml"), "profiles:\n  p:\n    mysql_connections: \"70\"\n")
 		m.tickOnce()
-		if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 0 {
+		if got := testutil.ToFloat64(fresh.PlatformFilesUnusable); got != 0 {
 			t.Errorf("hier=%v: platform_files_unusable = %v after the fix, want 0", hier, got)
 		}
 	}
@@ -713,7 +714,7 @@ func TestPlatformFilesUnusableGauge_ColdLoad(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 1 {
+	if got := testutil.ToFloat64(fresh.PlatformFilesUnusable); got != 1 {
 		t.Errorf("platform_files_unusable = %v after a cold load, want 1", got)
 	}
 }
@@ -727,10 +728,10 @@ func TestSetPlatformFilesUnusable_CountsOnlyRootPlatformFiles(t *testing.T) {
 	fresh.SetDefaultsParseFailures([]string{
 		"_profiles.yaml", "_platform.yml", "_defaults.yaml", "team/_profiles.yaml", "tenant-a.yaml",
 	})
-	if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 2 {
+	if got := testutil.ToFloat64(fresh.PlatformFilesUnusable); got != 2 {
 		t.Errorf("platform_files_unusable = %v, want 2 (_profiles.yaml, _platform.yml)", got)
 	}
-	if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonParseFailure); got != 1 {
+	if got := defaultsUnusableGauge(fresh, scrape.DefaultsUnusableReasonParseFailure); got != 1 {
 		t.Errorf("defaults_unusable{parse_failure} = %v, want 1 (unchanged by #4415)", got)
 	}
 }

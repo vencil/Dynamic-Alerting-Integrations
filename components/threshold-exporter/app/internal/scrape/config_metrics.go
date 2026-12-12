@@ -6,10 +6,61 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
+// da_config_scan_failures_total{reason} label values: a closed set, so the
+// counter has at most this many series whatever a scan error says. Package
+// main's classifyScanFailure maps every watch-path scan error onto one.
+const (
+	ScanFailureReasonDuplicateTenant = "duplicate_tenant"
+	ScanFailureReasonWalkError       = "walk_error"
+	ScanFailureReasonRootUnreadable  = "root_unreadable"
+	ScanFailureReasonEmptyTree       = "empty_tree"
+	ScanFailureReasonMountDecode     = "mount_decode"
+	ScanFailureReasonEncodedMount    = "encoded_mount"
+)
+
+// ScanFailureReasons is the closed set above, in a fixed order.
+var ScanFailureReasons = []string{
+	ScanFailureReasonDuplicateTenant,
+	ScanFailureReasonWalkError,
+	ScanFailureReasonRootUnreadable,
+	ScanFailureReasonEmptyTree,
+	ScanFailureReasonMountDecode,
+	ScanFailureReasonEncodedMount,
+}
+
+// UnreadableFileReasons is da_config_unreadable_files{reason}: pkg/config's
+// closed UnreadableFile.Reason set, used as is, so the label, TreeScan.
+// Unreadable and da-guard's `unreadable` output say the same word.
+var UnreadableFileReasons = []string{
+	config.UnreadableStatError,
+	config.UnreadableReadError,
+	config.UnreadableWalkError,
+	config.UnreadableSpecialFile,
+}
+
+// da_config_defaults_unusable{reason} label values, a closed set:
+//   - parse_failure: a `_defaults` file the flat build rejected, so its
+//     whole block is dropped (ADR-017).
+//   - unreadable: a `_defaults` file the walk dropped with stat_error,
+//     read_error or special_file (TreeScan.Unreadable). A defaults file
+//     inside a directory the walk could not list is unknown to it; that
+//     directory is da_config_unreadable_files{reason="walk_error"}.
+const (
+	DefaultsUnusableReasonParseFailure = "parse_failure"
+	DefaultsUnusableReasonUnreadable   = "unreadable"
+)
+
+// DefaultsUnusableReasons is the closed set above, in a fixed order.
+var DefaultsUnusableReasons = []string{
+	DefaultsUnusableReasonParseFailure,
+	DefaultsUnusableReasonUnreadable,
+}
+
 // ConfigMetrics is the set of config / reload metrics the exporter registers
-// beside its collector. Package main's configMetrics holds one and mutates it
-// through its methods; this package owns the definitions and the
-// registration order so da-guard served-values registers the same set.
+// beside its collector. Package main's configMetrics wraps one and mutates it
+// through its methods; this package owns the definitions, the series that
+// exist at 0 from the first scrape, and the registration order, so da-guard
+// served-values registers the same set.
 type ConfigMetrics struct {
 	ScanDuration       prometheus.Histogram
 	ReloadTriggers     *prometheus.CounterVec
@@ -50,7 +101,7 @@ type ConfigMetrics struct {
 	// da_config_reload_trigger_total; before this counter a running
 	// exporter whose tree stopped scanning (every later edit ignored, the
 	// last good config still served) had no series to alert on. reason is a
-	// closed set — see package main's ScanFailureReason* constants.
+	// closed set — ScanFailureReasons.
 	ScanFailures *prometheus.CounterVec
 	// #2592: state-coded gauges, re-Set rather than incremented, so a fixed
 	// tree reads 0 again. UnreadableFiles is the conf.d entries the most
@@ -58,8 +109,8 @@ type ConfigMetrics struct {
 	// (TreeScan.Unreadable), by
 	// that list's closed reason set; DefaultsUnusable is the `_defaults`
 	// files the exporter cannot use (parse_failure per commit, unreadable
-	// per walk), by reason (package main's
-	// DefaultsUnusableReason* constants). Before them an unreadable tenant
+	// per walk), by reason
+	// (DefaultsUnusableReasons). Before them an unreadable tenant
 	// file, or an unreadable root `_defaults.yaml`, left no series at all,
 	// and a broken one left only a counter that stops rising after the one
 	// reload that read it.
@@ -76,7 +127,7 @@ type ConfigMetrics struct {
 	LastReloadSuccessful prometheus.Gauge
 	// #2065: state-coded gauge, re-Set on every config commit: the values
 	// of the committed config /metrics does not serve as written, by the
-	// not_served reason (package main's valuesNotServedReasons).
+	// not_served reason (config.ValueNotServedReasons).
 	ValuesNotServed *prometheus.GaugeVec
 	// #2859: state-coded gauge, re-Set on every config commit: the
 	// `tenants:` / `profiles:` entries of the committed config that write
@@ -249,6 +300,22 @@ func NewConfigMetrics() *ConfigMetrics {
 		}, []string{"key", "state"}),
 	}
 	s.BuiltinDefaultsInfo.WithLabelValues(config.BuiltinDefaultsDigest()).Set(1)
+	// Every reason of each closed label set exists at 0 from the first
+	// scrape, so the first failure is an increase() Prometheus can see (a
+	// series born at 1 has no earlier sample to rise from) and a healthy
+	// exporter shows 0.
+	for _, r := range ScanFailureReasons {
+		s.ScanFailures.WithLabelValues(r)
+	}
+	for _, r := range UnreadableFileReasons {
+		s.UnreadableFiles.WithLabelValues(r)
+	}
+	for _, r := range DefaultsUnusableReasons {
+		s.DefaultsUnusable.WithLabelValues(r)
+	}
+	for _, r := range config.ValueNotServedReasons() {
+		s.ValuesNotServed.WithLabelValues(r)
+	}
 	return s
 }
 

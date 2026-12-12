@@ -51,7 +51,7 @@ func TestARetiredSpellingInASubtreeIsNotRefused(t *testing.T) {
 		t.Errorf("the inherited retired spelling did not reach the canonical series: "+
 			"got %v (present=%v), want 42; tenant map = %v", got, ok, m.GetConfig().Tenants["t1"])
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Errorf("a deliverable key was reported as undeliverable (gauge=%v)", got)
 	}
 	if strings.Contains(logBuf.String(), undeliverableAnchor) {

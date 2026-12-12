@@ -24,7 +24,7 @@ func valuesNotServedGauge(t *testing.T, cm *configMetrics) map[string]float64 {
 	t.Helper()
 	out := map[string]float64{}
 	for _, r := range valuesNotServedReasons {
-		out[r] = testutil.ToFloat64(cm.valuesNotServed[r])
+		out[r] = testutil.ToFloat64(cm.ValuesNotServed.WithLabelValues(r))
 	}
 	return out
 }
@@ -144,7 +144,9 @@ func TestValuesNotServed_ReloadLogsOncePerChangeAndRecovers(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	count := func() int { return len(logLinesWith(logBuf.String(), valuesNotServedAnchor)) }
-	gauge := func() float64 { return testutil.ToFloat64(fresh.valuesNotServed[config.NotServedValueUnparsed]) }
+	gauge := func() float64 {
+		return testutil.ToFloat64(fresh.ValuesNotServed.WithLabelValues(config.NotServedValueUnparsed))
+	}
 	if count() != 1 || gauge() != 1 {
 		t.Fatalf("after Load: %d WARN, gauge %v; want 1, 1", count(), gauge())
 	}
@@ -186,7 +188,7 @@ func TestValuesNotServed_FlatIncrementalReload(t *testing.T) {
 	// dimensional key is unconsumed, not a dropped value.
 	writeTestYAML(t, path, "tenants:\n  tx:\n    'mysql_connections{db=\"x\"}': \"abc\"\n")
 	m.tickOnce()
-	if got := testutil.ToFloat64(fresh.valuesNotServed[config.NotServedValueUnparsedDropped]); got != 0 {
+	if got := testutil.ToFloat64(fresh.ValuesNotServed.WithLabelValues(config.NotServedValueUnparsedDropped)); got != 0 {
 		t.Errorf("value_unparsed_dropped = %v after the incremental reload, want 0\n%s", got, logBuf.String())
 	}
 	if lines := logLinesWith(logBuf.String(), keysUnreadLogPrefix); len(lines) == 0 ||
@@ -198,7 +200,7 @@ func TestValuesNotServed_FlatIncrementalReload(t *testing.T) {
 	// path too.
 	writeTestYAML(t, path, "tenants:\n  tx:\n    'mysql_connections{db=\"x\"}': 5\n    \"mysql_connections{db='x'}\": 6\n")
 	m.tickOnce()
-	if got := testutil.ToFloat64(fresh.valuesNotServed[config.NotServedSpellingDuplicate]); got != 1 {
+	if got := testutil.ToFloat64(fresh.ValuesNotServed.WithLabelValues(config.NotServedSpellingDuplicate)); got != 1 {
 		t.Errorf("spelling_duplicate = %v after the incremental reload, want 1\n%s", got, logBuf.String())
 	}
 }
@@ -491,7 +493,7 @@ func TestValuesNotServed_RejectedIsTheEffectiveVerdictAndStable(t *testing.T) {
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("Load %d: exporter value_rejected %v, effective %v", i, got, want)
 				}
-				if g := testutil.ToFloat64(fresh.valuesNotServed[config.NotServedValueRejected]); int(g) != len(want) {
+				if g := testutil.ToFloat64(fresh.ValuesNotServed.WithLabelValues(config.NotServedValueRejected)); int(g) != len(want) {
 					t.Fatalf("Load %d: gauge value_rejected = %v, want %d", i, g, len(want))
 				}
 				m.Close()
@@ -515,7 +517,9 @@ func TestValuesNotServed_RejectedSurvivesAWarmReload(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}
-	gauge := func() float64 { return testutil.ToFloat64(fresh.valuesNotServed[config.NotServedValueRejected]) }
+	gauge := func() float64 {
+		return testutil.ToFloat64(fresh.ValuesNotServed.WithLabelValues(config.NotServedValueRejected))
+	}
 	if g := gauge(); g != 2 {
 		t.Fatalf("after Load: value_rejected = %v, want 2 (tx and ty)", g)
 	}

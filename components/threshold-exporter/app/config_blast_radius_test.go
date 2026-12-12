@@ -33,7 +33,7 @@ import (
 func blastRadiusSample(t *testing.T, m *configMetrics, reason, scope, effect string) (uint64, float64) {
 	t.Helper()
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(m.blastRadius); err != nil {
+	if err := reg.Register(m.BlastRadius); err != nil {
 		t.Fatalf("register blastRadius: %v", err)
 	}
 	families, err := reg.Gather()
@@ -381,7 +381,7 @@ func TestBlastRadius_UnchangedTickEmitsNothing(t *testing.T) {
 
 	// Walk all observed series — none should exist for this metric.
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(fresh.blastRadius); err != nil {
+	if err := reg.Register(fresh.BlastRadius); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	families, err := reg.Gather()
@@ -435,7 +435,7 @@ defaults:
 	if c, _ := blastRadiusSample(t, fresh, "defaults", "global", "cosmetic"); c != 0 {
 		t.Errorf("an undetermined effect was reported as cosmetic (%d observations)", c)
 	}
-	if got := testutil.ToFloat64(fresh.defaultsNoop); got != 0 {
+	if got := testutil.ToFloat64(fresh.DefaultsNoop); got != 0 {
 		t.Errorf("defaults noop counter = %v, want 0 for an undetermined effect", got)
 	}
 	if !strings.Contains(buf.String(), "effect not determined") {

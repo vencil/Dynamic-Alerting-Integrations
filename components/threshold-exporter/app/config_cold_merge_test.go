@@ -338,8 +338,8 @@ func TestColdMergedHashMatchesRecomputeOnEveryError(t *testing.T) {
 			// Both seeded and unseeded ran on `cold`, so its counters and
 			// log hold exactly twice the oracle's.
 			for _, base := range []string{"_defaults.yaml", "broken.yaml", "t.yaml"} {
-				w := promtest.ToFloat64(oracleMetrics.parseFailures.WithLabelValues(base))
-				g := promtest.ToFloat64(coldMetrics.parseFailures.WithLabelValues(base))
+				w := promtest.ToFloat64(oracleMetrics.ParseFailures.WithLabelValues(base))
+				g := promtest.ToFloat64(coldMetrics.ParseFailures.WithLabelValues(base))
 				if g != 2*w {
 					t.Errorf("parse_failure{%s}: cold %v, want 2 × recompute %v", base, g, w)
 				}
@@ -391,7 +391,7 @@ func TestColdLoadBrokenDefaultsKeepsItsSignal(t *testing.T) {
 		t.Errorf("%d logMergeSkip lines, want 2; log:\n%s", n, logs)
 	}
 	assertLogLineWith(t, logs, "parsedDefaults cache: parse", "WARN:", filepath.Join("team", "_defaults.yaml"))
-	if got := promtest.ToFloat64(fresh.parseFailures.WithLabelValues("_defaults.yaml")); got != 3 {
+	if got := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_defaults.yaml")); got != 3 {
 		t.Errorf("parse_failure{_defaults.yaml} = %v, want 3 (2 dependent tenants + the flat plane's nested probe)", got)
 	}
 
@@ -448,7 +448,7 @@ func TestReloadBrokenNestedDefaultsKeepsItsFlatPlaneCount(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	counter := func() float64 {
-		return promtest.ToFloat64(fresh.parseFailures.WithLabelValues("_defaults.yaml"))
+		return promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_defaults.yaml"))
 	}
 	if got := counter(); got != 0 {
 		t.Fatalf("healthy cold load: parse_failure{_defaults.yaml} = %v, want 0; log:\n%s", got, buf.String())

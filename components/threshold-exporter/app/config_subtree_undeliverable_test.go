@@ -103,7 +103,7 @@ func TestUndeliverableAudit_ColdStart_NestedTenantIsSilent(t *testing.T) {
 			"/effective while missing from the collector config, so its alerts "+
 			"cannot fire. Tenants: %v", keysOfTenants(m.GetConfig()))
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Errorf("da_config_subtree_undeliverable_tenants = %v, want 0", got)
 	}
 	if logs := logBuf.String(); strings.Contains(logs, undeliverableAnchor) {
@@ -131,7 +131,7 @@ func TestUndeliverableAudit_FlatControl_IsSilent(t *testing.T) {
 	if logs := logBuf.String(); strings.Contains(logs, undeliverableAnchor) {
 		t.Errorf("flat layout must NOT trigger the ERROR, got:\n%s", logs)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Errorf("da_config_subtree_undeliverable_tenants = %v, want 0 for a flat layout", got)
 	}
 }
@@ -148,7 +148,7 @@ func TestUndeliverableAudit_GaugeRecoversToZero(t *testing.T) {
 	if n := m.auditSubtreeUndeliverable(sources, refusedFor(sources), "probe"); n != 1 {
 		t.Fatalf("setup: audit reported %d tenant(s), want 1", n)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 1 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 1 {
 		t.Fatalf("setup: gauge = %v, want 1", got)
 	}
 
@@ -156,7 +156,7 @@ func TestUndeliverableAudit_GaugeRecoversToZero(t *testing.T) {
 	if n := m.auditSubtreeUndeliverable(sources, nil, "probe"); n != 0 {
 		t.Errorf("audit still reports %d tenant(s) after the key became deliverable", n)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Errorf("gauge did not recover: %v, want 0", got)
 	}
 }
@@ -174,7 +174,7 @@ func TestUndeliverableAudit_HotReload_HierarchicalPath(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Fatalf("baseline: gauge = %v, want 0 before the nested file exists", got)
 	}
 	logBuf.Reset()
@@ -189,7 +189,7 @@ func TestUndeliverableAudit_HotReload_HierarchicalPath(t *testing.T) {
 		t.Errorf("#1521 REGRESSED on the hot-reload path: the nested tenant did not "+
 			"reach the collector config. Tenants: %v", keysOfTenants(m.GetConfig()))
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Errorf("gauge after hot reload = %v, want 0", got)
 	}
 	if logs := logBuf.String(); strings.Contains(logs, undeliverableAnchor) {
@@ -237,7 +237,7 @@ func TestUndeliverableAudit_HotReload_FlatModeDetects(t *testing.T) {
 		t.Errorf("flat-mode hot reload did not admit the nested tenant: %v",
 			keysOfTenants(m.GetConfig()))
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Errorf("gauge = %v, want 0", got)
 	}
 	if logs := logBuf.String(); strings.Contains(logs, undeliverableAnchor) {
@@ -371,7 +371,7 @@ func TestUndeliverableAudit_PairsOneInstant(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load(): %v", err)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Fatalf("setup: tree should start clean, gauge = %v", got)
 	}
 	m.mu.RLock()
@@ -389,7 +389,7 @@ func TestUndeliverableAudit_PairsOneInstant(t *testing.T) {
 		t.Errorf("audit judged something other than the handed snapshot: got %d, want 1 "+
 			"(a 0 here means it re-read m.hierarchy, which is the overlapping-reload bug)", got)
 	}
-	if gauge := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); gauge != 1 {
+	if gauge := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); gauge != 1 {
 		t.Errorf("gauge = %v, want 1 — it must follow the handed snapshot too", gauge)
 	}
 	assertLogLineWith(t, logBuf.String(), undeliverableAnchor, "ghost-tenant")
@@ -420,7 +420,7 @@ func TestUndeliverableAudit_SnapshotIsTakenInsideTheLockWindow(t *testing.T) {
 		t.Fatalf("Load(): %v", err)
 	}
 
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Fatalf("gauge = %v, want 0 — the audit judged the hierarchy as it stood "+
 			"AFTER the commit, not the snapshot taken inside the lock window", got)
 	}
@@ -489,7 +489,7 @@ func TestUndeliverableAudit_GaugeCountsTenantsNotJustPresence(t *testing.T) {
 	if n := m.auditSubtreeUndeliverable(sources, unreachable, "probe"); n != 3 {
 		t.Errorf("audit returned %d, want 3", n)
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 3 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 3 {
 		t.Errorf("gauge = %v, want 3 — the gauge counts TENANTS (not keys, not presence)", got)
 	}
 }
@@ -523,7 +523,7 @@ func TestUndeliverableAudit_RepeatsOnlyWhenTheSetChanges(t *testing.T) {
 	if count() != 1 {
 		t.Errorf("an unchanged set must not re-log: %d lines", count())
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 1 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 1 {
 		t.Errorf("gauge = %v, want 1 after the repeat commits", got)
 	}
 
@@ -531,12 +531,12 @@ func TestUndeliverableAudit_RepeatsOnlyWhenTheSetChanges(t *testing.T) {
 	if count() != 2 {
 		t.Errorf("a changed set must log again: %d lines", count())
 	}
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 2 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 2 {
 		t.Errorf("gauge = %v, want 2", got)
 	}
 
 	m.auditSubtreeUndeliverable(nil, nil, "commit-5-healthy")
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Fatalf("gauge = %v, want 0 on recovery", got)
 	}
 	m.auditSubtreeUndeliverable(two, refusedFor(two), "commit-6-relapse")
@@ -563,13 +563,13 @@ func TestUndeliverableAudit_GaugeAndMemoryCannotDisagree(t *testing.T) {
 	logBuf.Reset()
 	m.auditSubtreeUndeliverable(one, refusedFor(one), "reload-N")
 	m.auditSubtreeUndeliverable(nil, nil, "reload-N+1-healthy")
-	if got := testutil.ToFloat64(fresh.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(fresh.SubtreeUndeliverableTenants); got != 0 {
 		t.Fatalf("gauge = %v after the healthy commit, want 0", got)
 	}
 
 	before := count()
 	m.auditSubtreeUndeliverable(one, refusedFor(one), "genuine-recurrence")
-	if testutil.ToFloat64(fresh.subtreeUndeliverableTenants) != 1 {
+	if testutil.ToFloat64(fresh.SubtreeUndeliverableTenants) != 1 {
 		t.Fatalf("gauge did not rise on recurrence")
 	}
 	if count() == before {
@@ -738,13 +738,13 @@ func TestUndeliverableAudit_TheGaugeIsRepublishedEvenWhenTheLogIsSuppressed(t *t
 	if count() != 1 {
 		t.Fatalf("first sighting must log, got %d", count())
 	}
-	if got := testutil.ToFloat64(first.subtreeUndeliverableTenants); got != 1 {
+	if got := testutil.ToFloat64(first.SubtreeUndeliverableTenants); got != 1 {
 		t.Fatalf("first gauge = %v, want 1", got)
 	}
 
 	second, _ := freshMetrics(t)
 	m.SetMetrics(second)
-	if got := testutil.ToFloat64(second.subtreeUndeliverableTenants); got != 0 {
+	if got := testutil.ToFloat64(second.SubtreeUndeliverableTenants); got != 0 {
 		t.Fatalf("a fresh metrics instance must start at 0, got %v", got)
 	}
 
@@ -752,7 +752,7 @@ func TestUndeliverableAudit_TheGaugeIsRepublishedEvenWhenTheLogIsSuppressed(t *t
 	if got := count(); got != 1 {
 		t.Errorf("the unchanged set must still not re-log: %d line(s)", got)
 	}
-	if got := testutil.ToFloat64(second.subtreeUndeliverableTenants); got != 1 {
+	if got := testutil.ToFloat64(second.SubtreeUndeliverableTenants); got != 1 {
 		t.Errorf("gauge on the CURRENT metrics = %v, want 1 — the level must be "+
 			"re-published on every commit, not only on the ones that log", got)
 	}

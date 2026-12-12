@@ -35,6 +35,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vencil/threshold-exporter/internal/scrape"
 	"github.com/vencil/threshold-exporter/pkg/confdmount"
 )
 
@@ -330,14 +331,14 @@ func TestEncodedMount_RefusedWithoutDecode(t *testing.T) {
 		t.Fatalf("the refused mount replaced the served config: t-root cpu_pct %q", got)
 	}
 	// #4477: counted under its own reason, not as a missing directory.
-	assertOnlyScanFailure(t, f.getMetrics(), ScanFailureReasonEncodedMount, 1)
+	assertOnlyScanFailure(t, f.getMetrics(), scrape.ScanFailureReasonEncodedMount, 1)
 }
 
 // assertOnlyScanFailure: scan_failures{want} is n and every other reason is
 // 0 — the failure is told apart from the rest of the closed set.
 func assertOnlyScanFailure(t *testing.T, cm *configMetrics, want string, n float64) {
 	t.Helper()
-	for _, r := range scanFailureReasons {
+	for _, r := range scrape.ScanFailureReasons {
 		exp := 0.0
 		if r == want {
 			exp = n
@@ -375,13 +376,13 @@ func TestDecodedMount_BadKeyKeepsThePreviousTree(t *testing.T) {
 	}
 	// #4477: the tick counts it as mount_decode, and so does a reload that
 	// was already scheduled when the bad generation appeared.
-	assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonMountDecode, 1)
+	assertOnlyScanFailure(t, m.getMetrics(), scrape.ScanFailureReasonMountDecode, 1)
 	_, _, err := m.diffAndReload()
 	var mde *mountDecodeError
 	if !errors.As(err, &mde) {
 		t.Fatalf("reload scan on an undecodable mount: %v, want a mountDecodeError", err)
 	}
-	assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonMountDecode, 2)
+	assertOnlyScanFailure(t, m.getMetrics(), scrape.ScanFailureReasonMountDecode, 2)
 	if b, _ := os.ReadFile(filepath.Join(decodeDir, "fin", "_defaults.yaml")); !strings.Contains(string(b), "cpu_pct: 60") {
 		t.Fatalf("the decode directory changed on a refused generation: %q", b)
 	}
@@ -424,7 +425,7 @@ func TestDecodedMount_MissingMountIsAWalkError(t *testing.T) {
 			if got := m.GetConfig().Tenants["t-fin"]["cpu_pct"].Default; got != "60" {
 				t.Fatalf("t-fin cpu_pct %q after the mount went away, want the previous 60", got)
 			}
-			assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonWalkError, 1)
+			assertOnlyScanFailure(t, m.getMetrics(), scrape.ScanFailureReasonWalkError, 1)
 		})
 	}
 }
@@ -458,5 +459,5 @@ func TestDecodedMount_UnlistableMountIsRootUnreadable(t *testing.T) {
 	if got := m.GetConfig().Tenants["t-fin"]["cpu_pct"].Default; got != "60" {
 		t.Fatalf("t-fin cpu_pct %q after the mount became unlistable, want the previous 60", got)
 	}
-	assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonRootUnreadable, 1)
+	assertOnlyScanFailure(t, m.getMetrics(), scrape.ScanFailureReasonRootUnreadable, 1)
 }

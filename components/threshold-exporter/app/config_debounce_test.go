@@ -398,8 +398,8 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	// assertions tolerate that intra-test late observation. Cross-test
 	// leak is no longer a concern post-#4a (sibling tests use their
 	// own fresh).
-	baseReload := histogramSampleCount(t, fresh.reloadDuration)
-	baseBatchCount := histogramSampleCount(t, fresh.debounceBatch)
+	baseReload := histogramSampleCount(t, fresh.ReloadDuration)
+	baseBatchCount := histogramSampleCount(t, fresh.DebounceBatch)
 	baseFire := m.DebounceFiredCount()
 
 	for i := 0; i < numTriggers; i++ {
@@ -450,8 +450,8 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	//      prior leak's late ObserveReloadDuration may add more)
 	//   3. when deltaReload == deltaFire AND deltaFire == 1 (no leak
 	//      detected), batch sum == numTriggers exactly.
-	deltaReload := histogramSampleCount(t, fresh.reloadDuration) - baseReload
-	deltaBatchCount := histogramSampleCount(t, fresh.debounceBatch) - baseBatchCount
+	deltaReload := histogramSampleCount(t, fresh.ReloadDuration) - baseReload
+	deltaBatchCount := histogramSampleCount(t, fresh.DebounceBatch) - baseBatchCount
 
 	if deltaBatchCount != deltaFire {
 		t.Errorf("batch-fire lockstep violated: deltaBatch=%d != deltaFire=%d (both atomic under m.debounce.mu in fireDebounced steps 1+2)", deltaBatchCount, deltaFire)
@@ -467,7 +467,7 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	leaked := deltaReload > deltaFire
 	if !leaked && deltaFire == 1 {
 		reg := prometheus.NewRegistry()
-		if err := reg.Register(fresh.debounceBatch); err != nil {
+		if err := reg.Register(fresh.DebounceBatch); err != nil {
 			t.Fatalf("register batch: %v", err)
 		}
 		families, err := reg.Gather()
@@ -505,7 +505,7 @@ func TestSyncFallback_EmitsReloadDurationButNoBatch(t *testing.T) {
 	m.triggerDebouncedReload(ReloadReasonSource)
 
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(fresh.reloadDuration); err != nil {
+	if err := reg.Register(fresh.ReloadDuration); err != nil {
 		t.Fatalf("register reload: %v", err)
 	}
 	families, _ := reg.Gather()
@@ -521,7 +521,7 @@ func TestSyncFallback_EmitsReloadDurationButNoBatch(t *testing.T) {
 	// Plain Histogram series always exists after registration; assert
 	// no Observe via sample count, not series count.
 	reg2 := prometheus.NewRegistry()
-	if err := reg2.Register(fresh.debounceBatch); err != nil {
+	if err := reg2.Register(fresh.DebounceBatch); err != nil {
 		t.Fatalf("register batch: %v", err)
 	}
 	families, _ = reg2.Gather()
@@ -556,7 +556,7 @@ func TestFreeOSMemory_DisabledByDefault_NoCounterBump(t *testing.T) {
 
 	m.triggerDebouncedReload(ReloadReasonSource)
 
-	if got := testutil.ToFloat64(fresh.freeOSMemory); got != 0 {
+	if got := testutil.ToFloat64(fresh.FreeOSMemory); got != 0 {
 		t.Errorf("lever off: da_config_free_os_memory_total should be 0, got %v", got)
 	}
 }
@@ -586,7 +586,7 @@ func TestFreeOSMemory_EnabledBumpsCounterPerReload(t *testing.T) {
 		m.triggerDebouncedReload(ReloadReasonSource)
 	}
 
-	if got := testutil.ToFloat64(fresh.freeOSMemory); got != float64(reloads) {
+	if got := testutil.ToFloat64(fresh.FreeOSMemory); got != float64(reloads) {
 		t.Errorf("lever on: expected da_config_free_os_memory_total=%d (one FreeOSMemory per sync reload), got %v", reloads, got)
 	}
 }
@@ -672,7 +672,7 @@ func TestEmitParseFailureSignal(t *testing.T) {
 
 			emitParseFailureSignal(fresh, testLogger, "tenant-x", tt.tenantFile, tt.defaultsChain, tt.mergeErr)
 
-			if got := testutil.ToFloat64(fresh.parseFailures.WithLabelValues(tt.wantBasename)); got != 1 {
+			if got := testutil.ToFloat64(fresh.ParseFailures.WithLabelValues(tt.wantBasename)); got != 1 {
 				t.Errorf("parseFailures{file_basename=%s} = %v, want 1", tt.wantBasename, got)
 			}
 			if tt.wantLog == "" {
