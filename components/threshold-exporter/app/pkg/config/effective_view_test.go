@@ -198,7 +198,7 @@ func TestEffectiveView_MatchesMetricsPerThreshold(t *testing.T) {
 				t.Errorf("/metrics serves %v, want %v", rows, tc.row)
 			}
 
-			scoped, err := EffectiveTree(dir, fixedNow)
+			scoped, err := EffectiveTree(dir, nil, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}

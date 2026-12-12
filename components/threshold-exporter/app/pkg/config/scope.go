@@ -262,16 +262,12 @@ type DefaultsFile struct {
 // A scope that contains zero tenants is NOT an error — Tenants
 // will simply be nil. The caller (CLI) prints a friendly message
 // and exits success in that case (vacuously safe defaults change).
-func ScopeEffective(configDir, scopeDir string, now time.Time) (*ScopedTenants, error) {
-	return scopeEffective(configDir, scopeDir, false, nil, ScanOptions{}, now)
-}
-
-// ScopeEffectiveWith is ScopeEffective of the whole tree (no scope) as opts
-// makes it read (ScanOptions: the overlays a `da-guard write` batch
-// would write, #3206) — the validation `da-guard --config-dir` runs, of
-// that tree.
-func ScopeEffectiveWith(configDir string, opts ScanOptions, now time.Time) (*ScopedTenants, error) {
-	return scopeEffective(configDir, "", false, nil, opts, now)
+//
+// It reads the tree as opts makes it read (ScanOptions: the overlays a
+// `da-guard write` batch would write, #3206); the zero value reads the
+// tree as it is on disk.
+func ScopeEffective(configDir, scopeDir string, opts ScanOptions, now time.Time) (*ScopedTenants, error) {
+	return scopeEffective(configDir, scopeDir, false, nil, opts, now)
 }
 
 // EffectiveTree is ScopeEffective over the whole tree (scopeDir = configDir)
@@ -283,8 +279,21 @@ func ScopeEffectiveWith(configDir string, opts ScanOptions, now time.Time) (*Sco
 // Errors are ScopeEffective's, plus one: a tree with no .yaml file at all is
 // refused with the exporter's own load's message (LoadDirAt), since the
 // exporter refuses to serve it — an empty result would read as "no tenants".
-func EffectiveTree(configDir string, now time.Time) (*ScopedTenants, error) {
-	return scopeEffective(configDir, "", true, nil, ScanOptions{}, now)
+//
+// logger takes the exporter's own load logging, as LoadDirReportAt's does
+// (#2115): the walk's lines (e.g. `WARN: skip unparseable file …: yaml:
+// unmarshal errors: …`) and the build's (`ERROR: skip unparseable
+// defaults/profiles file …`) — the reasons ParseFailed alone does not
+// carry. The walker's WARN for the root itself is held back and dropped
+// when RootListErr carries the same reason, as LoadDirReportAt does
+// (withRootWalkWarnHeld). nil logs nothing.
+//
+// It reads the tree as opts makes it read (ScanOptions; `da-guard effective
+// --overlay`, #2906): the one walk reads the overlay's bytes at its path, and
+// every product — tenants, chains, hashes, the exporter's build — is of that
+// tree. A refused overlay is an error wrapping ErrOverlay, with a nil result.
+func EffectiveTree(configDir string, logger *log.Logger, opts ScanOptions, now time.Time) (*ScopedTenants, error) {
+	return scopeEffective(configDir, "", true, logger, opts, now)
 }
 
 // RootDefaultsRefused is the build's FlatBuild.RootDefaultsRefused (#3250):
@@ -310,25 +319,9 @@ func (s *ScopedTenants) RootDefaultsReserved() (reserved []string, judged bool) 
 	return s.built.Config.ReservedRootDefaults(), true
 }
 
-// EffectiveTreeWith is EffectiveTree with the exporter's own load logging
-// to logger, as LoadDirReportAt's does (#2115): the walk's lines (e.g. `WARN:
-// skip unparseable file …: yaml: unmarshal errors: …`) and the build's
-// (`ERROR: skip unparseable defaults/profiles file …`) — the reasons
-// ParseFailed alone does not carry. The walker's WARN for the root itself is
-// held back and dropped when RootListErr carries the same reason, as
-// LoadDirReportAt does (withRootWalkWarnHeld). nil logs nothing.
-//
-// It reads the tree as opts makes it read (ScanOptions; `da-guard effective
-// --overlay`, #2906): the one walk reads the overlay's bytes at its path, and
-// every product — tenants, chains, hashes, the exporter's build — is of that
-// tree. A refused overlay is an error wrapping ErrOverlay, with a nil result.
-func EffectiveTreeWith(configDir string, logger *log.Logger, opts ScanOptions, now time.Time) (*ScopedTenants, error) {
-	return scopeEffective(configDir, "", true, logger, opts, now)
-}
-
 // scopeEffective is ScopeEffective; wholeTree is EffectiveTree's mode (key
 // attribution on, an empty tree refused). logger takes the walk's and the
-// build's log lines (EffectiveTreeWith); nil discards them. now is the
+// build's log lines (EffectiveTree); nil discards them. now is the
 // instant NotServed reads `expires:` at (the caller's clock, #3368).
 func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logger, opts ScanOptions, now time.Time) (st *ScopedTenants, err error) {
 	// Before the walk, as loadDirReport (#4458): an empty tree (scopeParseFailed
@@ -371,13 +364,13 @@ func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logg
 	return scopeEffectiveOf(scan, configDir, scopeDir, wholeTree, logger, opts, now)
 }
 
-// EffectiveTreeFromScan is EffectiveTreeWith over a walk the caller already
+// EffectiveTreeFromScan is EffectiveTree over a walk the caller already
 // made — scan, which must be ScanDirTreeWith(configDir, …) with opts'
 // Overlay, Overlays and OverlayMakesDirs (the only options a walk reads) —
 // instead of a walk of its own (#4535). Every product is of that one walk,
 // so a caller that reads the tree through scan as well (`da-guard
 // key-verdict`'s served reading) reads one tree by construction, and a large
-// tree is decoded once, not twice. The configDir checks EffectiveTreeWith
+// tree is decoded once, not twice. The configDir checks EffectiveTree
 // makes before its walk are not repeated: the caller's walk already read the
 // directory. scan is read, never changed. A nil scan is an error.
 func EffectiveTreeFromScan(scan *TreeScan, configDir string, logger *log.Logger, opts ScanOptions, now time.Time) (*ScopedTenants, error) {
@@ -660,7 +653,7 @@ func anyDuplicated(scan *TreeScan, ids map[string]struct{}) bool {
 // root `state_filters:` names (ScopedTenants.DeclaredStateFilters). built is
 // that build itself, for EffectiveTree's not-served tables (#2296). logger
 // takes the build's log lines — among them why a file is dropped
-// (EffectiveTreeWith); discardLogger for none.
+// (EffectiveTree); discardLogger for none.
 func scopeParseFailed(scan *TreeScan, scopeRel string, logger *log.Logger, quiet bool, now time.Time) (
 	parseFailed []string, unreachable map[string][]string, reserved map[string]map[string][]SubtreeReservedWrite,
 	stateFilters map[string]bool, rootNull map[string][]RootNullKey, built *FlatBuild, err error,

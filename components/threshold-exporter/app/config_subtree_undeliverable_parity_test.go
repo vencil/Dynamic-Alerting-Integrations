@@ -40,7 +40,7 @@ const disabledUndeclaredAnchor = "conf.d subtree default disables an undeclared 
 // verdict on dir: the sorted tenants it reports. nil when none.
 func guardUndeliverableTenants(t *testing.T, dir string) []string {
 	t.Helper()
-	scoped, err := config.ScopeEffective(dir, "", fixedNow)
+	scoped, err := config.ScopeEffective(dir, "", config.ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatalf("ScopeEffective: %v", err)
 	}

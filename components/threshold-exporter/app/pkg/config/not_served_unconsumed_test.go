@@ -122,7 +122,7 @@ func TestNotServedUnconsumed_EffectiveTable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			root := writeUnconsumedTree(t, tc.files)
-			tree, err := EffectiveTree(root, fixedNow)
+			tree, err := EffectiveTree(root, nil, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatalf("EffectiveTree: %v", err)
 			}

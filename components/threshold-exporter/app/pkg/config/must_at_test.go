@@ -87,10 +87,10 @@ func TestZeroInstantPanicsAtEveryEntry(t *testing.T) {
 			MergeFlatAt(map[string]ThresholdConfig{"tx.yaml": {}}, nil, false, zero)
 		},
 		"SingleFileAt":   func(string) { SingleFileAt(ThresholdConfig{}, zero, discardLogf) },
-		"ScopeEffective": func(dir string) { _, _ = ScopeEffective(dir, ".", zero) },
-		"EffectiveTree":  func(dir string) { _, _ = EffectiveTree(dir, zero) },
+		"ScopeEffective": func(dir string) { _, _ = ScopeEffective(dir, ".", ScanOptions{}, zero) },
+		"EffectiveTree":  func(dir string) { _, _ = EffectiveTree(dir, nil, ScanOptions{}, zero) },
 		"ScopeEffective on an empty tree": func(string) {
-			_, _ = ScopeEffective(t.TempDir(), ".", zero)
+			_, _ = ScopeEffective(t.TempDir(), ".", ScanOptions{}, zero)
 		},
 		"ScanDirTree with a prior and no clock": func(dir string) {
 			prior, err := ScanDirTree(dir, nil, nil, discardLogger)

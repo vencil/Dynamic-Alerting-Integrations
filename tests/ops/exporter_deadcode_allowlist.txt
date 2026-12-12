@@ -94,7 +94,6 @@ pkg/config BuiltinOffKeys
 pkg/config CanonicalJSON
 pkg/config ComputeEffectiveConfig
 pkg/config DeprecatedKeyAliases
-pkg/config EffectiveTree
 pkg/config KeyCheckKinds
 pkg/config LegacySpellingFor
 pkg/config MergeDroppedKeys

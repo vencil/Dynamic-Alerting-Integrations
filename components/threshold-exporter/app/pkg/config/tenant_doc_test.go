@@ -65,14 +65,14 @@ func TestScopeEffectiveSharedParseMatchesPerTenantResolve(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := writePlatformTree(t, files)
-			scoped, err := ScopeEffective(dir, dir, fixedNow)
+			scoped, err := ScopeEffective(dir, dir, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if len(scoped.Tenants) < 4 {
 				t.Fatalf("only %d tenants in scope — the comparison would be near-vacuous", len(scoped.Tenants))
 			}
-			tree, err := EffectiveTree(dir, fixedNow)
+			tree, err := EffectiveTree(dir, nil, ScanOptions{}, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}

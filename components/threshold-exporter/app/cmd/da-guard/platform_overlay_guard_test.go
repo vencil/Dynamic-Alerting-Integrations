@@ -30,7 +30,7 @@ const overlayGuardPlatform = "defaults:\n  mysql_connection_usage_percent: 80\n"
 
 func redundantFields(t *testing.T, dir string) map[string]bool {
 	t.Helper()
-	scoped, err := config.ScopeEffective(dir, dir, fixedNow)
+	scoped, err := config.ScopeEffective(dir, dir, config.ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -110,7 +110,7 @@ var profileNotFilledCases = []struct {
 
 func effectiveTx(t *testing.T, root string) *EffectiveConfig {
 	t.Helper()
-	tree, err := EffectiveTree(root, fixedNow)
+	tree, err := EffectiveTree(root, nil, ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatalf("EffectiveTree: %v", err)
 	}

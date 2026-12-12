@@ -421,7 +421,7 @@ func runDefault(args []string, stdout, errOut io.Writer, check checkFunc) int {
 	// The run's one instant (#3368): the effective resolve's not_served and
 	// the /metrics gather verdict read `expires:` at it.
 	now := time.Now().UTC()
-	scoped, err := config.ScopeEffective(f.configDir, f.scopeDir, now)
+	scoped, err := config.ScopeEffective(f.configDir, f.scopeDir, config.ScanOptions{}, now)
 	if betweenWalks != nil {
 		betweenWalks(f.configDir)
 	}
