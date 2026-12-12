@@ -12,21 +12,25 @@ inject:
   2. Split --config-dir. Its shards must be exactly the live ones;
      otherwise the exporter is not serving that tree, and cleanup could not
      put back what is running. Refused, nothing written to the cluster.
-  3. Copy --config-dir to a scratch directory, add one `synth-NNNN.yaml`
-     per tenant (`tenants: {synth-NNNN: {...}}`), split it. A tenant
-     declared twice, or a tree the copy does not read whole, is
-     confd-split's refusal (the exporter's own walk and verdict); a
-     `synth-NNNN.yaml` already in the tree is refused here.
-  4. Write --state-file (both shard lists, and the original shards'
-     manifest and values as text) BEFORE the cluster is touched, so a
-     cleanup trap knows what to put back if this process dies part way.
+  3. Refuse a --config-dir that already declares any `synth-*` tenant
+     (parse-tree says who declares what). Copy it to a scratch directory,
+     add one `synth-NNNN.yaml` per tenant (`tenants: {synth-NNNN: {...}}`),
+     split it. A tree the copy does not read whole is confd-split's refusal
+     (the exporter's own walk and verdict); a `synth-NNNN.yaml` already in
+     the tree is refused here.
+  4. Write --state-file (mode 0600: both shard lists, and the original
+     shards' manifest and values as text) BEFORE the cluster is touched, so
+     a cleanup trap knows what to put back if this process dies part way.
   5. Server-side apply the injected shards, `helm upgrade --reuse-values -f
      <values.yaml>`, and read the Deployment back.
 
-cleanup: apply the original shards again (the garbage collector may have
-taken one), `helm upgrade --reuse-values` with the original values, read
-the Deployment back (must mount exactly the original shards), then delete
-the shards only the injected list named and check they are gone.
+cleanup: read what the Deployment mounts. The injected shards: apply the
+original shards again (the garbage collector may have taken one), `helm
+upgrade --reuse-values` with the original values, read the Deployment back
+(must mount exactly the original shards). The original shards: no rollout.
+Anything else: refused, nothing written (it was deployed after the
+benchmark). Then delete the shards only the injected list named and check
+they are gone.
 
 Usage (from benchmark.sh):
   bench_synth_tenants.py inject  --config-dir D --tenants N --state-file F
@@ -54,6 +58,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry — `cleanup` reads it back)
     OutputWriteError, exit_on_output_write_error, write_repo_artifact)
 import _lib_engine  # noqa: E402  (#3611: helm runs through the engine layer)
+import _lib_parse_tree  # noqa: E402  (ADR-036 §2: who declares a tenant is parse-tree's)
 import guard_dispatch  # noqa: E402  (where da-guard is: the one resolution)
 from _lib_kubectl import KubectlError, kubectl_run  # noqa: E402  (#3539)
 
@@ -69,6 +74,7 @@ MAX_TENANTS = 2000
 _KUBECTL_TIMEOUT_S = 120
 _HELM_TIMEOUT_S = 300
 _SPLIT_TIMEOUT_S = 300
+_PARSE_TREE_TIMEOUT_S = 120
 
 
 class Refused(Exception):
@@ -173,12 +179,46 @@ def split(config_dir: Path, out_dir: Path) -> dict:
     return out
 
 
+def declared_synth_tenants(config_dir: Path) -> list[str]:
+    """`synth-*` tenants *config_dir* already declares, each with its files.
+    Who declares a tenant is parse-tree's answer (the exporter's reading),
+    not a YAML load here. A tree whose tenant files cannot be told apart is
+    Refused rc 2."""
+    try:
+        tree = _lib_parse_tree.load(config_dir, None, _PARSE_TREE_TIMEOUT_S)
+        scope = _lib_parse_tree.tenant_scope(tree.entries, None, _PARSE_TREE_TIMEOUT_S)
+    except _lib_parse_tree.ParseTreeError as exc:
+        raise Refused(f"cannot read {config_dir} (da-guard parse-tree: {exc})",
+                      EXIT_CALLER_ERROR) from None
+    if scope.unknown:
+        raise Refused(f"cannot tell which files of {config_dir} declare a tenant: "
+                      + "; ".join(f"{u.file} ({u.kind})" for u in scope.unknown),
+                      EXIT_CALLER_ERROR)
+    declared: dict[str, set[str]] = {}
+    for rel in scope.files:
+        try:
+            root = tree.node(rel)
+        except _lib_parse_tree.FileUnreadable as exc:
+            raise Refused(f"{config_dir / rel} cannot be read (da-guard parse-tree: "
+                          f"{exc.kind}: {exc.message})", EXIT_CALLER_ERROR) from None
+        tenants = root.get("tenants") if isinstance(root, dict) else None
+        if isinstance(tenants, dict) and not _lib_parse_tree.is_scalar(tenants):
+            for tenant in tenants:
+                if isinstance(tenant, str) and tenant.startswith(SYNTH_PREFIX):
+                    declared.setdefault(tenant, set()).add(rel)
+    return [f"{t} (in {', '.join(sorted(declared[t]))})" for t in sorted(declared)]
+
+
 def build_injected_tree(config_dir: Path, tree: Path, n: int) -> list[str]:
     """Copy *config_dir* to *tree* and add the synthetic carriers; their names."""
     # Links are copied as links, not followed: a followed directory link
     # would add files the exporter's walk does not read. A relative link out
     # of the tree breaks in the copy, and confd-split refuses it (rc 2).
     shutil.copytree(config_dir, tree, symlinks=True)
+    # The copy keeps the source's mode; a read-only conf.d (0555) would make
+    # the scratch root unwritable for the carriers below. Only the scratch
+    # root is changed — the files are written next to it, not into others.
+    tree.chmod(tree.stat().st_mode | 0o700)
     carriers = build_synth_carriers(n)
     for name, text in carriers.items():
         try:
@@ -212,12 +252,13 @@ def live_shards() -> list[str]:
 
 
 def deploy(shard_dir: Path) -> None:
-    """Apply *shard_dir*'s shards, then point the release at them."""
-    _kubectl(["apply", "--server-side", "-n", NAMESPACE,
-              "-f", str(shard_dir / "configmaps.yaml")])
+    """Apply *shard_dir*'s shards, then point the release at them. helm is
+    found before the first cluster write: without it nothing is applied."""
     located = _lib_engine.locate("helm")
     if isinstance(located, _lib_engine.NoVerdict):
         raise RuntimeError(located.reason)
+    _kubectl(["apply", "--server-side", "-n", NAMESPACE,
+              "-f", str(shard_dir / "configmaps.yaml")])
     # --reuse-values: the release keeps its environment overlay; only the
     # shard list (and what confd-split sets beside it) changes.
     result = _lib_engine.run(
@@ -255,6 +296,13 @@ def cmd_inject(config_dir: Path, n: int, state_file: Path) -> int:
                 "that tree first (make component-deploy), or point --config-dir at the "
                 "tree that is deployed; if a previous benchmark left synthetic tenants "
                 "behind, run its cleanup", EXIT_VIOLATION)
+        leftover = declared_synth_tenants(config_dir)
+        if leftover:
+            raise Refused(
+                f"{config_dir} already declares synthetic tenants: {'; '.join(leftover)}. "
+                "A benchmark measures its own synthetic tenants on top of a tree "
+                "without any; remove them (or run the cleanup of the benchmark that "
+                "left them) first", EXIT_VIOLATION)
         synth = build_injected_tree(config_dir, work / "tree", n)
         injected = split(work / "tree", work / "injected")
         state = {
@@ -268,8 +316,9 @@ def cmd_inject(config_dir: Path, n: int, state_file: Path) -> int:
         }
         # Written BEFORE the cluster is touched: a cleanup trap still knows
         # what to put back if the apply lands and this process dies.
+        # 0600: it holds the deployed configuration (routing, webhook URLs).
         write_repo_artifact(state_file, json.dumps(state, indent=2) + "\n",
-                            flag="--state-file")
+                            flag="--state-file", mode=0o600)
         deploy(work / "injected")
     diff = shard_difference(live_shards(), injected["configmaps"])
     if diff:
@@ -284,12 +333,28 @@ def cmd_inject(config_dir: Path, n: int, state_file: Path) -> int:
 def cmd_cleanup(state_file: Path) -> int:
     state = json.loads(state_file.read_text(encoding="utf-8"))
     original, injected = state["original"], state["injected"]
-    with tempfile.TemporaryDirectory(prefix="bench-synth-") as scratch:
-        work = Path(scratch)
-        for name in ("configmaps", "values"):
-            with open(work / f"{name}.yaml", "w", encoding="utf-8", newline="\n") as fh:
-                fh.write(state[f"original_{name}_yaml"])
-        deploy(work)
+    # What is mounted now decides what cleanup may write. The injected shards:
+    # roll the original back. The original ones (the inject never reached
+    # the release, or an earlier cleanup did): only the deletes are left.
+    # Anything else was deployed after the benchmark; putting the recorded
+    # original back would overwrite it. Refused, nothing written, state kept.
+    live = live_shards()
+    if live != original:
+        if live != injected:
+            print(f"ERROR: deployment/{DEPLOYMENT} mounts neither the injected nor "
+                  f"the original shards ({shard_difference(live, injected)}); "
+                  "something was deployed after the benchmark, and restoring "
+                  f"{state_file} would overwrite it. Nothing was changed; delete "
+                  "the synthetic tenant shards by hand: "
+                  + ", ".join(sorted(set(injected) - set(original))), file=sys.stderr)
+            return EXIT_VIOLATION
+        with tempfile.TemporaryDirectory(prefix="bench-synth-") as scratch:
+            work = Path(scratch)
+            for name in ("configmaps", "values"):
+                with open(work / f"{name}.yaml", "w", encoding="utf-8",
+                          newline="\n") as fh:
+                    fh.write(state[f"original_{name}_yaml"])
+            deploy(work)
     diff = shard_difference(live_shards(), original)
     if diff:
         print(f"ERROR: after cleanup deployment/{DEPLOYMENT} does not mount the "

@@ -274,11 +274,15 @@ _PART_WAY = [
     ("cutover-tenant --json-output", 1, {"data": {}}, ["delete job"],
      ["Cutover completed successfully", '"success": true']),
     # #4570: inject reads the Deployment (it must mount the tree's shards),
-    # then the apply is the call that cannot be started. cleanup applies the
+    # then the apply is the call that cannot be started. cleanup reads the
+    # Deployment (it mounts the recorded injected shard), applies the
     # recorded shards, `helm upgrade`s (a stand-in that exits 0), and the
     # read-back of the Deployment cannot be started.
     ("bench-synth-tenants inject", 1, _BENCH_DEPLOYMENT, ["get deployment"], ["Injected"]),
-    ("bench-synth-tenants cleanup", 1, {}, ["apply --server-side"], ["Restored"]),
+    ("bench-synth-tenants cleanup", 2,
+     {"spec": {"template": {"spec": {"volumes": [{"name": "config", "projected": {
+         "sources": [{"configMap": {"name": "threshold-config-b"}}]}}]}}}},
+     ["get deployment", "apply --server-side"], ["Restored"]),
     ("generate-alertmanager-routes --apply", 1,
      {"metadata": {"managedFields": []}, "data": {"alertmanager.yml": _MIN_AM}},
      ["get configmap"], ["updated"]),

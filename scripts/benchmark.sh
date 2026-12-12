@@ -246,15 +246,19 @@ if [[ "${UNDER_LOAD}" == true ]]; then
   BENCH_CONFDIR="${CONFDIR:-${SCRIPT_DIR}/../components/threshold-exporter/config/conf.d}"
   SYNTH_DIR=$(mktemp -d)
   SYNTH_STATE="${SYNTH_DIR}/state.json"
-  SYNTH_CLEANED=false
+  # pending → ok | failed. A failed cleanup is not run again (the EXIT trap
+  # does not start a second 5-minute rollout) and keeps answering 1, so the
+  # trap does not delete SYNTH_DIR: the state file is the retry's input.
+  SYNTH_CLEANUP=pending
   synth_cleanup() {
-    [[ "${SYNTH_CLEANED}" == true ]] && return 0
+    [[ "${SYNTH_CLEANUP}" == ok ]] && return 0
+    [[ "${SYNTH_CLEANUP}" == failed ]] && return 1
     [[ -s "${SYNTH_STATE}" ]] || return 0
     if python3 "${BENCH_SYNTH}" cleanup --state-file "${SYNTH_STATE}"; then
-      SYNTH_CLEANED=true
+      SYNTH_CLEANUP=ok
       return 0
     fi
-    SYNTH_CLEANED=true  # tried once: the EXIT trap does not run a 5-minute rollout again
+    SYNTH_CLEANUP=failed
     err "Synthetic tenant cleanup FAILED — the exporter may still serve the synthetic tenants; ${SYNTH_STATE} records the original shards (kept for you). Retry with: python3 ${BENCH_SYNTH} cleanup --state-file ${SYNTH_STATE} (an interrupted helm leaves the release pending-upgrade: helm rollback threshold-exporter -n monitoring first)"
     return 1
   }
@@ -266,26 +270,27 @@ if [[ "${UNDER_LOAD}" == true ]]; then
     --tenants "${SYNTH_TENANTS}" --state-file "${SYNTH_STATE}"
 
   # --- Wait for the new exporter pods' series (the rollout above waited for
-  # the pods to be ready; this waits for Prometheus to scrape them) ---
+  # the pods to be ready; this waits for Prometheus to scrape them). Done when
+  # every synthetic tenant has a series — the inject refused a tree that
+  # declares any synth-* tenant, so each one seen is this run's ---
   info "Waiting for the synthetic tenants' series (up to 90s)..."
   RELOAD_OK=false
   for i in $(seq 1 30); do
-    # Check if exporter has reloaded by watching metric count growth
-    CURRENT_UT=$(prom_count 'user_threshold' '0')
-    if [[ "${CURRENT_UT}" -gt "$((UT_SERIES + SYNTH_TENANTS))" ]] 2>/dev/null; then
+    SEEN_SYNTH=$(prom_count 'count by (tenant) (user_threshold{tenant=~"synth-[0-9]{4}"})' '0')
+    if [[ "${SEEN_SYNTH}" -ge "${SYNTH_TENANTS}" ]] 2>/dev/null; then
       RELOAD_OK=true
       break
     fi
     sleep 3
   done
 
-  RELOAD_END=$(date +%s%N)
-  UL_RELOAD_LATENCY_S=$(python3 -c "print(f'{(${RELOAD_END} - ${RELOAD_START}) / 1e9:.1f}')" 2>/dev/null || echo "N/A")
-
   if [[ "${RELOAD_OK}" == true ]]; then
+    RELOAD_END=$(date +%s%N)
+    UL_RELOAD_LATENCY_S=$(python3 -c "print(f'{(${RELOAD_END} - ${RELOAD_START}) / 1e9:.1f}')" 2>/dev/null || echo "N/A")
     log "Synthetic tenant series seen ${UL_RELOAD_LATENCY_S}s after the inject started"
   else
-    warn "Synthetic tenant series not all seen after 90s — collecting metrics anyway"
+    UL_RELOAD_LATENCY_S="N/A"  # not measured: JSON reload_latency_s is null
+    warn "Only ${SEEN_SYNTH:-0} of ${SYNTH_TENANTS} synthetic tenants have series after 90s — latency not measured; collecting the other metrics anyway"
   fi
 
   UL_TENANTS_INJECTED=${SYNTH_TENANTS}

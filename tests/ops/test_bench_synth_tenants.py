@@ -189,8 +189,11 @@ def cluster(tmp_path):
             return [c for c in self.st()["log"]
                     if c[0] == "helm" or c[1] in ("apply", "delete", "patch")]
 
-        def run(self, *args):
-            env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+        bin = bin_dir
+
+        def run(self, *args, path=None):
+            env = dict(os.environ,
+                       PATH=path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
             return subprocess.run([sys.executable, str(SCRIPT), *args],
                                   capture_output=True, text=True, encoding="utf-8",
                                   errors="replace", env=env, timeout=600)
@@ -265,16 +268,78 @@ def test_a_synth_file_already_in_the_tree_is_refused(cluster):
 
 
 @_posix
-def test_a_synth_tenant_declared_elsewhere_is_confd_splits_refusal(cluster):
-    """名字不撞、但內容已宣告 synth-*：交給 producer（exporter 自己的判定）拒絕。"""
+@pytest.mark.parametrize("tenant", ["synth-0001", "synth-0042"])
+def test_a_tree_that_already_declares_a_synth_tenant_is_refused(cluster, tenant):
+    """已宣告 synth-*（不論和這次注入的名字撞不撞）＝起點已有合成負載，量出來
+    的不是這次的 N 個。synth-0042 配 --tenants 2 不撞名，producer 不會拒絕。"""
     (cluster.config_dir / "thresholds.yaml").write_text(
-        "tenants:\n  synth-0001:\n    container_cpu: '1'\n", encoding="utf-8")
+        f"tenants:\n  {tenant}:\n    container_cpu: '1'\n", encoding="utf-8")
     cluster.deploy_tree()
     r = cluster.inject(2)
     assert r.returncode == 1, r.stderr
-    assert "confd-split" in r.stderr and "synth-0001" in r.stderr
+    assert "already declares synthetic tenants" in r.stderr
+    assert f"{tenant} (in thresholds.yaml)" in r.stderr
     assert cluster.writes() == []
     assert not cluster.state_file.exists()
+
+
+@_posix
+def test_the_state_file_is_readable_by_the_operator_only(cluster):
+    """state 裡有整份原始設定（路由、webhook URL）。"""
+    assert cluster.inject(2).returncode == 0
+    assert cluster.state_file.stat().st_mode & 0o777 == 0o600
+
+
+@_posix
+def test_without_helm_nothing_is_applied(cluster):
+    """helm 要在第一個叢集寫入前找到；找不到就不留下新切片。"""
+    (cluster.bin / "helm").unlink()
+    r = cluster.run("inject", "--config-dir", str(cluster.config_dir), "--tenants", "2",
+                    "--state-file", str(cluster.state_file), path=str(cluster.bin))
+    assert r.returncode == 2, r.stderr
+    assert "helm" in r.stderr
+    assert cluster.writes() == []
+
+
+@_posix
+def test_a_read_only_config_dir_can_be_benchmarked(cluster):
+    """複本沿用來源權限；0555 的樹在非 root 下會讓暫存根目錄寫不進 synth 檔。"""
+    cluster.config_dir.chmod(0o555)
+    try:
+        r = cluster.inject(2)
+    finally:
+        cluster.config_dir.chmod(0o755)
+    assert r.returncode == 0, r.stderr
+
+
+@_posix
+def test_cleanup_refuses_when_something_else_was_deployed_since(cluster, tmp_path):
+    """注入後又部署了別的設定：照 state 還原會蓋掉它 ⇒ 拒絕、叢集不動、state 留著。"""
+    assert cluster.inject(2).returncode == 0
+    st = cluster.st()
+    st["mounted"] = ["threshold-config-someone-elses"]
+    st["log"] = []
+    cluster.save(st)
+    r = cluster.cleanup()
+    assert r.returncode == 1, r.stderr
+    assert "mounts neither the injected nor the original shards" in r.stderr
+    assert cluster.writes() == []
+    assert cluster.state_file.is_file()
+
+
+@_posix
+def test_cleanup_when_the_original_is_still_mounted_only_deletes(cluster):
+    """注入沒走到 release（helm 沒改掛）：不再 rollout，只刪注入的切片。"""
+    original = cluster.st()["mounted"]
+    cluster.fail("helm-noop")
+    assert cluster.inject(2).returncode == 1
+    st = cluster.st()
+    st["fail"], st["log"] = "", []
+    cluster.save(st)
+    r = cluster.cleanup()
+    assert r.returncode == 0, r.stderr
+    assert not any(c[0] == "helm" or c[1] == "apply" for c in cluster.writes())
+    assert cluster.st()["cms"] == sorted(original)
 
 
 @_posix
