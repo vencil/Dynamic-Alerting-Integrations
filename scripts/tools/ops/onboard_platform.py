@@ -61,6 +61,7 @@ _THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 
@@ -1764,8 +1765,7 @@ def main():
                         help="Output directory (default: onboard_output)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Preview analysis without writing files")
-    parser.add_argument("--json", action="store_true",
-                        help="JSON output for CI pipeline integration")
+    add_json_arg(parser, "JSON output for CI pipeline integration")
 
     args = parser.parse_args()
 

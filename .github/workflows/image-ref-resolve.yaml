@@ -112,6 +112,7 @@ on:
       - "scripts/tools/_lib_engine.py"
       - "scripts/tools/_lib_exitcodes.py"
       - "scripts/tools/_lib_godispatch.py"
+      - "scripts/tools/_lib_i18n.py"
       - "scripts/tools/_lib_input.py"
       - "scripts/tools/_lib_io.py"
       - "scripts/tools/_lib_label.py"

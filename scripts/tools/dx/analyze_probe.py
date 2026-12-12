@@ -57,8 +57,8 @@ import sys
 # renderer prints CJK and emoji, so an un-hardened stdout makes even `--help`
 # crash on a legacy Windows console (cp950). Same two-insert idiom as the sibling
 # analyze_bench_history.py: parent for the repo layout, self-dir for the Docker
-# flat layout. ⚠️ This tool is NOT bundled into the da-tools image (it is absent
-# from build.sh's TOOL_FILES allowlist), so only the parent insert is functionally
+# flat layout. ⚠️ This tool is NOT bundled into the da-tools image (no shipped
+# module imports it: scripts/tools/lint/_shipped_set.py), so only the parent insert is functionally
 # required; the self-dir insert is kept for parity.
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)

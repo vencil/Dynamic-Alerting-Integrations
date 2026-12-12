@@ -1186,20 +1186,3 @@ def exit_on_parse_tree_error(fn: Callable[..., Any]) -> Callable[..., Any]:
             print(parse_tree_error_line(exc), file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
     return _wrapped
-
-
-def warn_skipped_nested_carriers(tree: Tree, *, tool: str, note: str) -> None:
-    """For a reader that takes something from the ROOT defaults carrier only
-    (`_policies`, OPA's `input.defaults`): one stderr line naming the
-    defaults carriers below the root that parse-tree selects and the reader
-    does not read, behind *note* — the `resolve_defaults_file(skipped_note=)`
-    line, from parse-tree's `defaults_carriers`. Nothing for a flat tree."""
-    import sys
-    from _lib_confd import WARN_LIMIT, printable_name
-    missed = nested_defaults_carriers(tree)
-    if not missed:
-        return
-    shown = ", ".join(printable_name(p) for p in missed[:WARN_LIMIT])
-    more = f" (+{len(missed) - WARN_LIMIT} more)" if len(missed) > WARN_LIMIT else ""
-    print(f"WARN: {tool}: {note} {len(missed)} defaults file(s) in subdirectories: "
-          f"{shown}{more}", file=sys.stderr)

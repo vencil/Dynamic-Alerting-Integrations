@@ -76,16 +76,21 @@ def _stub_cluster(monkeypatch, crds=_ALL_CRDS, lists=None, fail=None):
 # ---------------------------------------------------------------------------
 class TestI18n:
     def test_known_key_en(self):
-        assert oc.i18n("title", "en") == oc.STRINGS["en"]["title"]
+        assert oc.i18n("title", "en") == oc.STRINGS["title"]["en"]
 
     def test_known_key_zh(self):
-        assert oc.i18n("title", "zh") == oc.STRINGS["zh"]["title"]
+        assert oc.i18n("title", "zh") == oc.STRINGS["title"]["zh"]
 
     def test_unknown_lang_falls_back_to_en(self):
-        assert oc.i18n("title", "fr") == oc.STRINGS["en"]["title"]
+        assert oc.i18n("title", "fr") == oc.STRINGS["title"]["en"]
 
-    def test_unknown_key_returns_key_as_fallback(self):
-        assert oc.i18n("nonexistent_key", "en") == "nonexistent_key"
+    def test_unknown_key_is_a_defect(self):
+        """A text id is the tool's own (`_lib_i18n.lookup`): one the table does
+        not have is a KeyError, never the id printed as text.
+        tests/shared/test_lib_i18n.py holds every id the tool asks for to the
+        table."""
+        with pytest.raises(KeyError):
+            oc.i18n("nonexistent_key", "en")
 
 
 # ---------------------------------------------------------------------------
@@ -335,7 +340,7 @@ class TestCheckSecretMounts:
         assert r.status == "fail" and "--alertmanager" not in r.detail
 
     def test_the_hint_is_written_in_both_languages(self):
-        assert all("--alertmanager <" in oc.STRINGS[lang]["mounts_pick_one"]
+        assert all("--alertmanager <" in oc.STRINGS["mounts_pick_one"][lang]
                    for lang in ("en", "zh"))
 
     def test_alertmanager_flag_judges_that_cr_only(self, monkeypatch):

@@ -3767,13 +3767,13 @@ class TestDatoolsPinCapability:
         with pytest.raises(bump_docs.CapabilityNotChecked):
             bump_docs._check_datools_pin_capability("9.9.9")
 
-    def test_empty_tool_files_fails_closed(self, monkeypatch):
-        """build.sh parsing that returns nothing must fail the bump too.
+    def test_empty_shipped_set_fails_closed(self, monkeypatch):
+        """A shipped set that comes back empty must fail the bump too.
 
-        The other half of the oracle: an empty TOOL_FILES would make every
+        The other half of the oracle: an empty shipped set would make every
         dispatched command look unshipped.
         """
-        monkeypatch.setattr(bump_docs, "parse_build_sh_tools", set)
+        monkeypatch.setattr(bump_docs, "shipped_basenames", set)
         with pytest.raises(bump_docs.CapabilityNotChecked):
             bump_docs._check_datools_pin_capability("9.9.9")
 
@@ -3799,11 +3799,15 @@ class TestDatoolsPinCapability:
         with pytest.raises(bump_docs.CapabilityNotChecked):
             bump_docs._check_datools_pin_capability("9.9.9")
 
-    def test_unreadable_build_sh_fails_closed(self, monkeypatch):
+    @pytest.mark.parametrize("exc", [
+        OSError("simulated unreadable module"),
+        bump_docs.ShippedSetError(["simulated unresolvable SHIPS_WITH"]),
+    ])
+    def test_uncomputable_shipped_set_fails_closed(self, monkeypatch, exc):
         def _boom():
-            raise OSError("simulated missing build.sh")
+            raise exc
 
-        monkeypatch.setattr(bump_docs, "parse_build_sh_tools", _boom)
+        monkeypatch.setattr(bump_docs, "shipped_basenames", _boom)
         with pytest.raises(bump_docs.CapabilityNotChecked):
             bump_docs._check_datools_pin_capability("9.9.9")
 
@@ -3937,7 +3941,7 @@ class TestPortalPlaygroundPinCapability:
     ])
 
     def _oracle(self):
-        return bump_docs.parse_command_map(), set(bump_docs.parse_build_sh_tools())
+        return bump_docs.parse_command_map(), bump_docs.shipped_basenames()
 
     # -- the extractor -----------------------------------------------------
 

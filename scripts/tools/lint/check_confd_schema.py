@@ -90,7 +90,7 @@ from _lib_parse_tree import FileUnreadable, ParseTreeError  # noqa: E402
 def _default_schema(name: str) -> str:
     """Where *name* is: under this tree's `docs/schemas/`, or beside this
     module when there is no tree (the da-tools image ships the schemas flat
-    with the tools, build.sh REPO_DATA_FILES). Decided by which layout this
+    with the tools: validate_config's SHIPS_WITH). Decided by which layout this
     is, not by counting directories up from `__file__`: the image has no
     repo tree above the module (#2744)."""
     from _lib_compat import find_project_root

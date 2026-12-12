@@ -1,8 +1,8 @@
 """Unused code in the da-tools shipped set only goes down.
 
 vulture (pinned in requirements/ci-constraints.txt) runs over the files the
-da-tools image ships — its entrypoint plus the ``.py`` files of build.sh's
-``TOOL_FILES`` (`shipped_files()`) — and every finding is listed in ALLOWLIST
+da-tools image ships — its entrypoint plus the ``.py`` files of the computed
+shipped set build.sh copies (`shipped_files()`) — and every finding is listed in ALLOWLIST
 under a group that says why it is still there. The test is red when:
 
 - vulture reports something the list does not name: delete it, or add
@@ -71,19 +71,15 @@ Key = tuple[str, str, str]
 
 
 def shipped_files() -> list[Path]:
-    """The Python files the da-tools image ships.
-
-    Today: the entrypoint plus build.sh ``TOOL_FILES`` (read with the
-    repo's own parser, never a copy). When build.sh stops listing them by
-    hand, this is the one place to change.
-    """
+    """The Python files the da-tools image ships: the entrypoint plus the
+    ``.py`` files of the shipped set build.sh copies
+    (``scripts/tools/lint/_shipped_set.py``, never a copy of it)."""
     sys.path.insert(0, str(TOOLS_DIR / "lint"))
     try:
-        from _lint_helpers import parse_build_sh_tool_paths
+        from _shipped_set import compute_tree
     finally:
         sys.path.remove(str(TOOLS_DIR / "lint"))
-    rel = sorted(p for p in parse_build_sh_tool_paths() if p.endswith(".py"))
-    return [ENTRYPOINT, *(TOOLS_DIR / p for p in rel)]
+    return [ENTRYPOINT, *(REPO_ROOT / p for p in compute_tree().python)]
 
 
 def parse_allowlist(text: str) -> dict[Key, str]:
@@ -137,11 +133,11 @@ def _pinned_vulture() -> str:
     raise AssertionError(f"{CONSTRAINTS.relative_to(REPO_ROOT)} does not pin vulture")
 
 
-def test_shipped_set_is_the_build_sh_list():
+def test_shipped_set_is_what_build_sh_copies():
     files = shipped_files()
     assert len(files) > 10, files
     missing = [str(p.relative_to(REPO_ROOT)) for p in files if not p.is_file()]
-    assert not missing, f"build.sh TOOL_FILES names files that do not exist: {missing}"
+    assert not missing, f"the shipped set names files that do not exist: {missing}"
 
 
 def test_allowlist_parses():
@@ -178,7 +174,10 @@ def test_vulture_matches_the_allowlist():
 
     files = [str(p.relative_to(REPO_ROOT)) for p in shipped_files()]
     proc = subprocess.run(
-        [sys.executable, "-m", "vulture", "--min-confidence", str(MIN_CONFIDENCE), *files],
+        # SHIPS_WITH is read by _shipped_set's AST walk, never by a name lookup,
+        # so vulture would report every declaration of it as an unused variable.
+        [sys.executable, "-m", "vulture", "--min-confidence", str(MIN_CONFIDENCE),
+         "--ignore-names", "SHIPS_WITH", *files],
         cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", timeout=_TIMEOUT)
     # 0: nothing found, 3: dead code found; anything else is vulture failing.
     assert proc.returncode in (0, 3), f"vulture exited {proc.returncode}:\n{proc.stderr}"

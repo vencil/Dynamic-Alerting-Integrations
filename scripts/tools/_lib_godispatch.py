@@ -52,8 +52,9 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 # _lib_exitcodes below; explicit so a future refactor of those imports can't
 # silently drop it). Gate: tests/shared/test_console_encoding_resilience.py
 import _lib_compat  # noqa: E402  (import-time side effect, and relay_child)
-from _lib_python import detect_cli_lang  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402  (a leaf: _lib_python / _lib_validation reach _lib_parse_tree, which imports this module)
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
+from _lib_consumer_read import DA_GUARD_ENV  # noqa: E402  (the env-name register, #3424)
 
 # Caller error exit code — bad flag, missing binary, unknown subcommand,
 # subprocess OSError. Distinct from the Go binary's exit code (which
@@ -313,3 +314,23 @@ class GoBinaryDispatcher:
                 f"錯誤: 執行 {self.binary_name} 失敗: {e}\n"
             ), file=sys.stderr)
             return _EXIT_CALLER_ERROR
+
+
+#: da-guard as every caller finds it — the resolution (``--da-guard-binary``,
+#: ``$DA_GUARD_BINARY``, ``$PATH``) and the missing-binary message. The
+#: libraries that run da-guard themselves (`_lib_parse_tree`,
+#: `_lib_tenant_values`) resolve it here, so no library imports the
+#: ``da-tools guard`` shim in ops/ (tests/shared/test_lib_import_direction.py).
+#: ``ops/guard_dispatch.py`` is this plus its subcommands and help
+#: (``dataclasses.replace``); it holds no subcommand of its own, so its
+#: ``dispatch`` refuses every one.
+DA_GUARD = GoBinaryDispatcher(
+    binary_name="da-guard",
+    cli_alias="guard",
+    binary_flag="--da-guard-binary",
+    env_var=DA_GUARD_ENV,
+    subcommands=set(),
+    pass_subcommand=False,
+    usage_en="",
+    usage_zh="",
+)

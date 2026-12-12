@@ -1,5 +1,6 @@
 # What vulture reports unused in the da-tools shipped set: the image's
-# entrypoint plus the .py files of components/da-tools/app/build.sh TOOL_FILES.
+# entrypoint plus the .py files of the shipped set build.sh copies
+# (scripts/tools/lint/_shipped_set.py).
 # Guarded by tests/ops/test_datools_deadcode_ratchet.py: a finding missing
 # here, or a line vulture no longer reports, is red. The list only shrinks.
 #

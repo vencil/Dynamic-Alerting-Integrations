@@ -55,6 +55,7 @@ for _path in (
 import generate_doc_map as gdm  # noqa: E402
 import generate_changelog as gc  # noqa: E402
 import _lib_validation as lv  # noqa: E402
+import _lib_i18n as li  # noqa: E402
 import _lib_io as lio  # noqa: E402
 import _lib_exitcodes as lec  # noqa: E402
 import _lib_prometheus as lp  # noqa: E402
@@ -989,35 +990,35 @@ class TestDetectCliLangProperties:
         monkeypatch.setenv("DA_LANG", "zh_TW.UTF-8")
         monkeypatch.setenv("LC_ALL", "en_US.UTF-8")
         monkeypatch.setenv("LANG", "en_US.UTF-8")
-        assert lv.detect_cli_lang() == "zh"
+        assert li.detect_cli_lang() == "zh"
 
     def test_da_lang_en_overrides_others(self, monkeypatch):
         # Property: DA_LANG=en wins over LC_ALL=zh.
         monkeypatch.setenv("DA_LANG", "en_US.UTF-8")
         monkeypatch.setenv("LC_ALL", "zh_TW.UTF-8")
         monkeypatch.setenv("LANG", "zh_TW.UTF-8")
-        assert lv.detect_cli_lang() == "en"
+        assert li.detect_cli_lang() == "en"
 
     def test_lc_all_used_when_da_lang_unset(self, monkeypatch):
         # Property: when DA_LANG is missing, LC_ALL takes over.
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.setenv("LC_ALL", "zh_CN.UTF-8")
         monkeypatch.setenv("LANG", "en_US.UTF-8")
-        assert lv.detect_cli_lang() == "zh"
+        assert li.detect_cli_lang() == "zh"
 
     def test_lang_used_when_da_lang_and_lc_all_unset(self, monkeypatch):
         # Property: LANG is the final fallback before defaulting to en.
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.delenv("LC_ALL", raising=False)
         monkeypatch.setenv("LANG", "zh_HK.UTF-8")
-        assert lv.detect_cli_lang() == "zh"
+        assert li.detect_cli_lang() == "zh"
 
     def test_default_is_en(self, monkeypatch):
         # Property: with all three vars unset, return "en" (NOT empty / None).
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.delenv("LC_ALL", raising=False)
         monkeypatch.delenv("LANG", raising=False)
-        assert lv.detect_cli_lang() == "en"
+        assert li.detect_cli_lang() == "en"
 
     @given(st.sampled_from(["C.UTF-8", "POSIX", "fr_FR.UTF-8", "ja_JP.UTF-8"]))
     @PILOT_SETTINGS_MONKEYPATCH
@@ -1028,7 +1029,7 @@ class TestDetectCliLangProperties:
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.delenv("LC_ALL", raising=False)
         monkeypatch.setenv("LANG", locale)
-        assert lv.detect_cli_lang() == "en"
+        assert li.detect_cli_lang() == "en"
 
 
 class TestI18nTextProperties:
@@ -1042,7 +1043,7 @@ class TestI18nTextProperties:
         # Property: in zh mode, i18n_text returns the zh argument (regardless
         # of how en is shaped).
         monkeypatch.setenv("DA_LANG", "zh_TW.UTF-8")
-        assert lv.i18n_text(zh, en) == zh
+        assert li.i18n_text(zh, en) == zh
 
     @given(
         st.text(alphabet=string.ascii_letters + " ", min_size=1, max_size=30),
@@ -1052,7 +1053,7 @@ class TestI18nTextProperties:
     def test_returns_en_in_en_mode(self, monkeypatch, zh, en):
         # Property: in en mode, i18n_text returns the en argument.
         monkeypatch.setenv("DA_LANG", "en_US.UTF-8")
-        assert lv.i18n_text(zh, en) == en
+        assert li.i18n_text(zh, en) == en
 
 
 # ---------------------------------------------------------------------------

@@ -68,7 +68,7 @@ EXEMPT: dict[tuple[str, str], str] = {
 
 _SUBPROCESS_RUNS = frozenset({"run", "Popen", "call", "check_call", "check_output"})
 _PROGRAM = re.compile(r"\bda-(?:guard|read|crdecode)\b")
-_RESOLVERS = frozenset({"resolve_binary", "da_read_binary", "_crdecode_binary", "DISPATCHER",
+_RESOLVERS = frozenset({"resolve_binary", "da_read_binary", "_crdecode_binary", "DISPATCHER", "DA_GUARD",
                         "DA_READ_BINARY_NAME", "CRDECODE_BINARY_NAME", "DA_GUARD_ENV",
                         "DA_READ_ENV", "CRDECODE_ENV", "go_program_env"})
 
