@@ -110,8 +110,8 @@ func runThresholdValues(c *cmdCtx, args []string) int {
 var errNotPairs = errors.New("not a JSON array of {\"key\": string, \"text\": string}")
 
 // decodeThresholdValues reads raw as exactly one JSON array of objects whose
-// keys are exactly `key` and `text`, each once, each a string (strictjson,
-// #4723). Anything else — another JSON value, an element that is not such an
+// keys are exactly `key` and `text`, each once, each a string
+// (strictjson). Anything else — another JSON value, an element that is not such an
 // object, a field missing, null, repeated or unknown (encoding/json would
 // take `KEY` or `Key` for `key`, and the last of two; strictjson takes
 // neither), trailing data — is an error, never a partial answer.

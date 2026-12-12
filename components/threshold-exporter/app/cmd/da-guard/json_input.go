@@ -1,11 +1,11 @@
 package main
 
 // Every JSON input da-guard reads goes through pkg/strictjson, the one
-// reading tenant-api's request bodies use too (#4723): a name given twice, a
+// reading tenant-api's request bodies use too: a name given twice, a
 // name that is not a field (case included), anything after the value, bytes
 // that are not UTF-8 and an unpaired surrogate escape are each refused, where
 // encoding/json would pick one reading of them without saying so. The
-// golangci forbidigo rule tagged #4723 keeps json.Unmarshal and
+// forbidigo rule in .golangci.yml keeps json.Unmarshal and
 // json.NewDecoder out of this package's non-test files.
 //
 // What strictjson leaves to its caller is null: like encoding/json it reads

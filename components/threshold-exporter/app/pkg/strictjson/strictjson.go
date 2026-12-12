@@ -313,7 +313,7 @@ func dominant(cs []candidate) (candidate, bool) {
 
 // notAField is the reason for a name the struct has no field for. It names
 // the fields there are — or the one the name differs from only in case —
-// and says "here", not "request": the same reader serves CLI input (#4723).
+// and says "here", not "request": the same reader serves CLI input.
 func notAField(name string, fields map[string]reflect.Type) string {
 	names := slices.Sorted(maps.Keys(fields))
 	for _, f := range names {

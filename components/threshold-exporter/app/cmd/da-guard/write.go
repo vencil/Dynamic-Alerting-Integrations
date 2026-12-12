@@ -743,10 +743,10 @@ func (w *writer) takeInput(raw []byte) ([]*writeFile, int, bool) {
 	bad := func(format string, a ...any) ([]*writeFile, int, bool) {
 		return nil, w.callerError(writeReasonBadInput, "--input: "+format, a...), false
 	}
-	// strictjson (#4723): no U+FFFD in place of a bad byte, no last-of-two,
+	// strictjson: no U+FFFD in place of a bad byte, no last-of-two,
 	// no "FILES" for "files". Like encoding/json it reads null as the zero
 	// value, so a null element of "tenants" or of an op's "path" is "" here,
-	// as it was before #4723 (Python sends neither). Which members an entry
+	// a leniency kept on purpose (Python sends neither). Which members an entry
 	// may combine is checked below.
 	var in writeInput
 	if err := strictjson.Decode(raw, &in); err != nil {
