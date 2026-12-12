@@ -152,8 +152,11 @@ _BUILD_RE = re.compile(r"\b(?:kustomize build|kubectl kustomize)\b[^\n>|]*")
 # 1.37.2 (#1401): read from the `sigs.k8s.io/kustomize/kustomize/v5` require
 # in kubernetes' staging/src/k8s.io/kubectl/go.mod at tag v1.37.2 — the same
 # v5.8.1 as at v1.37.1 — not from running the binary. 1.37.3 the same way
-# (tag v1.37.3, still v5.8.1).
-_KUBECTL_KUSTOMIZE = {"1.37.1": "5.8.1", "1.37.2": "5.8.1", "1.37.3": "5.8.1"}
+# (tag v1.37.3, still v5.8.1). 1.37.4 measured again by running the binary:
+# `kubectl version --client` on the sha256-verified dl.k8s.io v1.37.4
+# linux/amd64 kubectl prints `Kustomize Version: v5.8.1`.
+_KUBECTL_KUSTOMIZE = {"1.37.1": "5.8.1", "1.37.2": "5.8.1", "1.37.3": "5.8.1",
+                      "1.37.4": "5.8.1"}
 
 
 def _build_args(argv: list[str]) -> list[str]:
