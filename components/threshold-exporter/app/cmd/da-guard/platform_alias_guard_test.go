@@ -1,8 +1,8 @@
 package main
 
-// da-guard's redundant-override advice across the #1231 alias
+// da-guard's redundant-override advice across the legacy alias
 // spellings. MergedDefaults is "what deleting this override falls back to";
-// once the platform `tenants:` layer and the tenant stack per THRESHOLD, a
+// since the platform `tenants:` layer and the tenant stack per THRESHOLD, a
 // platform value under the OTHER spelling is that fallback, not the chain's
 // value under the tenant's spelling. The oracle is /metrics itself
 // (servedWarningAt: the flat plane, with and without the override):
@@ -31,7 +31,7 @@ func TestGuard_RedundantOverrideAcrossAliasSpellings(t *testing.T) {
 		extra     string // more tx.yaml lines, kept on both sides of the oracle
 	}
 	cases := []aliasGuardCase{
-		// G1 (exposed by #2368's first commit): chain legacy 30, platform
+		// G1: chain legacy 30, platform
 		// canonical 70, tenant legacy 30 — deleting it serves 70.
 		{"G1-chain-legacy-platform-canonical-tenant-legacy",
 			map[string]string{"_defaults.yaml": "defaults:\n  mysql_cpu: 30\n  pg_connections: 100\n" +
@@ -63,7 +63,7 @@ func TestGuard_RedundantOverrideAcrossAliasSpellings(t *testing.T) {
 			"mysql_threads_running", "70", true, ""},
 	}
 	cases = append(cases,
-		// #2368 round 2, F-1: ONE layer writes both spellings. Resolve
+		// F1: ONE layer writes both spellings. Resolve
 		// serves only its canonical one, so the losing spelling is no
 		// fallback: platform entry 70 / 71, tenant legacy 71 → deleting it
 		// serves 70.

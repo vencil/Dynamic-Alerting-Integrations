@@ -1,6 +1,6 @@
 package main
 
-// `da-guard write` takes a batch (#3206 step 10c): every file of the
+// `da-guard write` takes a batch: every file of the
 // call is judged in one tree, with every other file of the batch in place;
 // one refusal and nothing is written, every refused file named; a write
 // that fails part-way removes the files emit created, and names the files

@@ -313,7 +313,7 @@ func TestServedValues_CleanTree_ParseFailedIsEmptyList(t *testing.T) {
 	}
 }
 
-// #2115 R3: a file that is not a `_` file but declares no tenant is one the
+// A file that is not a `_` file but declares no tenant is one the
 // exporter serves nothing from, silently. `skipped` names it with the load's
 // reason so a reader can warn without judging the file's format itself.
 func TestServedValues_NoTenantFiles_AreNamedInSkipped(t *testing.T) {
@@ -566,7 +566,7 @@ func TestServedValues_CallerErrors(t *testing.T) {
 // consistencyTree exercises every row source ResolveAt has: defaults, the
 // platform `tenants:` block, profiles, subtree defaults, schedules in and
 // out of their window, expiry, `_critical`, `:severity`, dimensional keys,
-// declared keys, a #1231 alias, custom alerts, and a disable.
+// declared keys, a legacy-spelling alias, custom alerts, and a disable.
 var consistencyTree = map[string]string{
 	"_defaults.yaml": `dimensions:
   redis_queue_length: [queue]
@@ -644,7 +644,7 @@ func TestServedValues_MatchesResolveAt(t *testing.T) {
 			code, doc, dir, stderr := served(t, consistencyTree, at)
 			mustOK(t, code, stderr)
 			now, _ := time.Parse(time.RFC3339, at)
-			cfg, _, err := config.LoadDirAt(dir, nil, now) // #4263: built for the instant it is read at
+			cfg, _, err := config.LoadDirAt(dir, nil, now) // built for the instant it is read at
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -676,7 +676,7 @@ func TestServedValues_MatchesResolveAt(t *testing.T) {
 					}
 					vs := fmt.Sprintf("%v|%s", v, sev)
 					gotVS = append(gotVS, vs)
-					// A #1231 alias target is served twice: the row and its
+					// A legacy-spelling alias target is served twice: the row and its
 					// legacy twin.
 					if _, twin := config.LegacySpellingFor(key); twin {
 						gotVS = append(gotVS, vs)
@@ -1187,7 +1187,7 @@ func TestServedValues_NonUTF8_ExitsThreeNamingTheFile(t *testing.T) {
 		files  map[string]string
 		broken string // the one file parse-tree refuses
 	}{
-		// A tenant id that is not valid UTF-8 is not here: since #2266 the
+		// A tenant id that is not valid UTF-8 is not here: the
 		// tenant file declaring it fails the decode (exit 3, see
 		// TestServedValues_ParseFailedFile_ExitsThreeAndNamesIt).
 		// mysql_connections{q="\xff"} and mysql_connections{q="\xfe"}.
@@ -1245,7 +1245,7 @@ func TestServedValues_NonUTF8_ExitsThreeNamingTheFile(t *testing.T) {
 
 // Two broken files whose names differ only in a non-UTF-8 byte: JSON would
 // render both as "b\ufffd.yaml", so exit 2 names the first in byte order —
-// since #3206 before the load, as every subcommand that walks conf.d refuses
+// before the load, as every subcommand that walks conf.d refuses
 // such a tree (utf8_names.go).
 // Several runs: the one named must be the first every time, not whichever
 // map iteration happens to reach first. Not parallel, for the reason given
@@ -1271,7 +1271,7 @@ func TestServedValues_NonUTF8FileName_ExitsTwoNamingIt(t *testing.T) {
 	}
 }
 
-// A key whose row AND its #1231 legacy twin are both dropped has two reasons,
+// A key whose row AND its legacy twin are both dropped has two reasons,
 // one per row.
 func TestServedValues_DroppedKeepsEveryRowsReason(t *testing.T) {
 	t.Parallel()
@@ -1466,7 +1466,7 @@ func TestServedValues_UndeclaredMaintenanceHasNoTimeBox(t *testing.T) {
 	}
 }
 
-// #4253 review F4: both lines of a tenant writing one threshold twice are
+// Both lines of a tenant writing one threshold twice are
 // listed unserved — the kept one and the one folded away — whichever spelling
 // the tenant layer keeps.
 func TestServedValues_BothLinesOfATwiceWrittenThresholdAreListed(t *testing.T) {
@@ -1485,7 +1485,7 @@ func TestServedValues_BothLinesOfATwiceWrittenThresholdAreListed(t *testing.T) {
 	}
 }
 
-// #4253 review (CodeRabbit): the line the decode served is the one not
+// The line the decode served is the one not
 // listed unserved, whichever spelling it is — beside a canonical line the
 // tenant layer does not take, the retired one is served — on the reading at
 // one instant and on the whole day's (--schedules).

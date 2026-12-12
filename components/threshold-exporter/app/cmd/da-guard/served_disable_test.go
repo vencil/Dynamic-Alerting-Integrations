@@ -33,7 +33,7 @@ func TestServedValues_DisableEffects(t *testing.T) {
 			"    mysql_connections: disable\n" + // switches off a row
 			"    mysql_slave_lagg: disable\n" + // misspelt: nothing to switch off
 			"    redis_memory: disable\n" +
-			"    redis_memory_critical: \"90\"\n" + // switched off with its base (#3046)
+			"    redis_memory_critical: \"90\"\n" + // switched off with its base
 			"    redis_queue_length: disable\n" +
 			"    redis_queue_length{ queue = \"tasks\" }: 7\n" + // switched off with its base; named as written
 			"    container_cpu:\n      default: \"70\"\n      overrides:\n" +
@@ -179,7 +179,7 @@ func TestServedValues_DisableOfARowTheCollectorWouldDropIsNoop(t *testing.T) {
 	}
 }
 
-// #3046 invariant (familyLeak): a part of the day in which the tenant
+// The familyLeak invariant: a part of the day in which the tenant
 // switches a base off and a row of its family is still served is an
 // internal error; a part in which the base is not off — a lapsed
 // `disable`, a value — or that cannot be gathered is no evidence.
@@ -395,9 +395,8 @@ func TestServedValues_SwitchedOffWith(t *testing.T) {
 	}
 }
 
-// The guard keeps its findings on a base only `dimensions:` names (#3046
-// review): a subtree number for it is subtree_default_undeliverable, and a
-// root null with a tenant number is root_default_null_undeclared; only a
+// The guard keeps its findings on a base only `dimensions:` names: a subtree
+// number for it is subtree_default_undeliverable, and a root null with a tenant number is root_default_null_undeclared; only a
 // subtree `disable` of it reaches the tenant.
 func TestGuard_ABaseOnlyDimensionsNamesKeepsItsFindings(t *testing.T) {
 	t.Parallel()
@@ -439,7 +438,7 @@ func TestGuard_ABaseOnlyDimensionsNamesKeepsItsFindings(t *testing.T) {
 	}
 }
 
-// #1200 D-A A3: a `disable` that ends a subscribed tenant's unset notice
+// A `disable` that ends a subscribed tenant's unset notice
 // switches something off (user_threshold_unset is served output); the same
 // `disable` from a tenant that did not subscribe switches nothing off.
 func TestServedValues_DisableEffectsCountTheUnsetNotice(t *testing.T) {
@@ -544,8 +543,8 @@ func TestServedValues_AnExpiredDisableIsListedUnderTheDescribedSpelling(t *testi
 	}
 }
 
-// #4333 review: the root `defaults:` disables a key and the tenant's number
-// for it has expired. The merge left the number out, so the tenant is served
+// The root `defaults:` disables a key and the tenant's number
+// for it has expired. The merge leaves the number out, so the tenant is served
 // the root's `disable` — the key reads `disabled`, exactly as for a tenant
 // with no line for it, not `no_row` from the line as written.
 func TestServedValues_ALapsedValueOverARootDisableReadsDisabled(t *testing.T) {

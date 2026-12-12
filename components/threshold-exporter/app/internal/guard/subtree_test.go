@@ -9,8 +9,8 @@ import (
 )
 
 // The fix names both places a threshold can be declared. (No `_`
-// key reaches the finding: the row generator skips every one, #3045 — the
-// `_`-only "root only" sentence went with that.)
+// key reaches the finding: the row generator skips every one, so the fix
+// has no `_`-only "root only" sentence.)
 func TestCheckSubtreeUndeliverable_FixNamesRootAndOptionalOverrides(t *testing.T) {
 	t.Parallel()
 	report, err := CheckDefaultsImpact(CheckInput{

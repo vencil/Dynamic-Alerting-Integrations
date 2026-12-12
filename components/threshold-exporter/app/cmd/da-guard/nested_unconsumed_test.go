@@ -1,14 +1,12 @@
 package main
 
-// nested_unconsumed_test.go — #2439, revised by ADR-036 step 6: a
+// nested_unconsumed_test.go — ADR-036 step 6: a
 // `!!null x` (a tag yaml.v3's decode into `any` refuses) or a repeated key in
-// a nested `_` file the exporter never reads. #2439 kept it out of exit 3,
-// and from #2904 to step 6 it was undetermined evidence (exit 4,
-// `generator_unreadable`): parse-tree refuses it, and the route generator
-// reads every nested `_` file through parse-tree. Since step 6 the exporter's
-// nested probe asks parse-tree too, so such a file is a parse failure
-// exactly like syntax damage: exit 3, in parse_failed — for da-guard and for
-// served-values, which take the same list.
+// a nested `_` file the exporter never reads. parse-tree refuses it, and the
+// route generator reads every nested `_` file through parse-tree. The
+// exporter's nested probe asks parse-tree too, so such a file is a parse
+// failure exactly like syntax damage: exit 3, in parse_failed — for da-guard
+// and for served-values, which take the same list.
 
 import (
 	"reflect"
@@ -84,11 +82,11 @@ func TestRun_NestedFileParseTreeRefusesIsExitThree(t *testing.T) {
 	}
 }
 
-// TestRun_NestedFileWithARepeatedKeyIsExitThree (#2439 review F1,
-// #3206): the route generator refuses a repeated key in any file of the tree,
-// the nested `_` files the exporter never reads included. The exporter's nested
-// probe refuses them on parse-tree's duplicate_key, so each is exit 3 and in
-// served-values' parse_failed, like the root control.
+// TestRun_NestedFileWithARepeatedKeyIsExitThree: the route generator refuses
+// a repeated key in any file of the tree, the nested `_` files the exporter
+// never reads included. The exporter's nested probe refuses them on
+// parse-tree's duplicate_key, so each is exit 3 and in served-values'
+// parse_failed, like the root control.
 func TestRun_NestedFileWithARepeatedKeyIsExitThree(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

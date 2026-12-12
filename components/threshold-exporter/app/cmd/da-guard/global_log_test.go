@@ -10,12 +10,12 @@ import (
 
 // run() must leave the process-global logger exactly as it found it.
 //
-// ⛔ #2444: run() used to point `log` at its caller's errOut. Every t.Parallel
+// ⛔ run() must not point `log` at its caller's errOut. Every t.Parallel
 // test in this package calls run() with its own buffer, and the resolvers in
 // pkg/config and the collector log through the global — so one test's WARN
-// landed in another test's buffer while that test was writing it, and -race
-// failed whichever pair overlapped. The overlap depends on scheduling (4-core
-// runs stayed green), so this pins the cause instead of waiting for the race.
+// would land in another test's buffer while that test was writing it, and
+// -race would fail whichever pair overlapped. The overlap depends on
+// scheduling, so this pins the cause instead of waiting for the race.
 //
 // NOT parallel: it reads the global, and Go resumes parallel tests only after
 // every sequential top-level test has returned.

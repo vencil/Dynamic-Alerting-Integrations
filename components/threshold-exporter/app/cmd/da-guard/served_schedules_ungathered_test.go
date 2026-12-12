@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// allDayCollisionTree is #3991's tree: the tenant's `70:critical` row and its
+// allDayCollisionTree: the tenant's `70:critical` row and its
 // `_critical` key's give one series at every minute of the day.
 var allDayCollisionTree = map[string]string{
 	"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",

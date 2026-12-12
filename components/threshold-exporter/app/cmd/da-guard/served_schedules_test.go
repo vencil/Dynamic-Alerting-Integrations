@@ -1,7 +1,7 @@
 package main
 
-// served_schedules_test.go — served-values' `schedules` (#2115 (c)), and
-// the alias table it no longer carries.
+// served_schedules_test.go — served-values' `schedules`, and the alias
+// table it does not carry.
 
 import (
 	"encoding/json"
@@ -428,9 +428,8 @@ func TestServedSchedules_UngatherableSegmentCarriesTheError(t *testing.T) {
 }
 
 // TestServedSchedules_EmptySeverityIsWritten: a served segment always
-// carries `severity`, and it says what `severities` says. `"70:"` once served
-// its row with severity "" (the case this was written for); since #3071 its
-// empty suffix makes the value unreadable, so the row is the default's, with
+// carries `severity`, and it says what `severities` says. `"70:"`'s empty
+// suffix makes the value unreadable, so the row is the default's, with
 // severity "warning", and no segment carries "".
 // A null segment (redis_memory switched off) and an error segment (the
 // 15:00–16:00 Gather failure of ungatherableTree) carry none.

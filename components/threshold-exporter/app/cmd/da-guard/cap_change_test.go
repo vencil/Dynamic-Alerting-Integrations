@@ -1,6 +1,6 @@
 package main
 
-// cap_change_test.go — the relaxed-cap notice (#2043 review follow-up).
+// cap_change_test.go — the relaxed-cap notice.
 
 import (
 	"encoding/json"

@@ -9,8 +9,8 @@ import (
 )
 
 // unsetSeries gathers /metrics for cfg and returns tenant → key → pack of the
-// user_threshold_unset series (#1200 D-A A3), checking pack, value and that
-// the series carries no label but tenant, pack and key (#4163: no `fix`).
+// user_threshold_unset series, checking pack, value and that
+// the series carries no label but tenant, pack and key (no `fix`).
 func unsetSeries(t *testing.T, cfg *config.ThresholdConfig) map[string]map[string]string {
 	t.Helper()
 	reg := prometheus.NewRegistry()

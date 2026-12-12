@@ -80,7 +80,7 @@ func TestParseTree_OneEntryPerPathUnderRealModes(t *testing.T) {
 		}
 	}
 	// File mode on each directory gives tree mode's very entry — the
-	// unlistable ones too (#3206 F1/F2).
+	// unlistable ones too.
 	_, tree, _ := runPT(t, "", "--config-dir", conf)
 	treeEntries := entriesByPath(t, tree)
 	for _, p := range []string{"unlist.yaml", "sealed", "noexec", "dir.yaml"} {

@@ -1,7 +1,7 @@
 package main
 
-// undetermined_test.go — #2904 (ADR-036 §9 step 2): the default check judges
-// no routing or domain policy; a tree holding what only the route generator
+// undetermined_test.go — the default check judges no routing or domain
+// policy (ADR-036 §9 step 2); a tree holding what only the route generator
 // judges is "undetermined", exit 4, below 3 and 1.
 
 import (
@@ -79,8 +79,8 @@ func runJudged(t *testing.T, files map[string]string, scope string, args ...stri
 
 // retiredRoutingKinds are the routing and domain-policy finding kinds
 // da-guard registered until ADR-036 step 3 deleted its routing
-// checks with them. The pre-#2904 expectations assertRoutingNotJudged takes
-// still name them; TestUndetermined_NoRoutingKindIsRegistered keeps them out
+// checks with them. The expectations assertRoutingNotJudged takes
+// may name them; TestUndetermined_NoRoutingKindIsRegistered keeps them out
 // of the registry.
 var retiredRoutingKinds = []string{
 	"unknown_receiver_type", "missing_receiver_field", "conflicting_receiver_field",
@@ -125,12 +125,12 @@ func findingKind(line string) string {
 	return parts[1]
 }
 
-// assertRoutingNotJudged holds one run to the #2904 contract, given what the
-// pre-#2904 CLI expected of the same tree (oldCode, oldWant as "severity kind
-// tenant field"):
+// assertRoutingNotJudged holds one run to the no-routing contract, given an
+// expectation of the same tree that still counts routing findings (oldCode,
+// oldWant as "severity kind tenant field"):
 //   - no finding of a retired routing kind;
 //   - every other expected finding, and nothing else;
-//   - a tree on which the old CLI reported a routing finding is undetermined
+//   - a tree whose expectation holds a routing finding is undetermined
 //     (the routing did not silently vanish);
 //   - exit 3 > 1 > 4 > 0: 3 stays 3; 1 when a remaining finding is an error
 //     (or a warning under warnAsError); else 4 exactly when undetermined.
@@ -573,9 +573,8 @@ func TestUndetermined_MarkdownListIsCapped(t *testing.T) {
 // Every tree of the routing-policy parity matrix, run through the CLI: no
 // finding of a retired routing kind, and every tree is undetermined (each
 // one holds routing, which only the generator judges) unless the exporter
-// refuses it outright (exit 2). Until #2905 this was asked of the trees the
-// Go routing checks reported on; those checks are gone, and every tree of the
-// matrix is one the generator has a routing verdict on.
+// refuses it outright (exit 2). Every tree of the matrix is one the
+// generator has a routing verdict on.
 func TestUndetermined_ParityMatrixTreesAreNotJudged(t *testing.T) {
 	t.Parallel()
 	routing := routingPlaneKinds()
@@ -588,8 +587,8 @@ func TestUndetermined_ParityMatrixTreesAreNotJudged(t *testing.T) {
 					t.Errorf("routing finding %q", f)
 				}
 			}
-			// exit 3 (a file the exporter drops — since ADR-036 step 6,
-			// #3206, every file parse-tree refuses) is no all-clear either.
+			// exit 3 (a file the exporter drops — every file parse-tree
+			// refuses) is no all-clear either.
 			if got.code != exitCallerErr && got.code != exitParseFailed && len(got.undetermined) == 0 {
 				t.Errorf("the tree holds routing but the CLI run is not undetermined (exit %d)", got.code)
 			}
