@@ -20,7 +20,7 @@ func TestServedValues_CustomAlerts(t *testing.T) {
 		"ty.yaml": "tenants:\n  ty:\n    _custom_alerts: \"not: [a list\"\n",
 	})
 	var out, errOut bytes.Buffer
-	if code := runServedValues([]string{"--config-dir", root}, &out, &errOut); code != exitOK {
+	if code := runServedValues(testCtx(servedValuesCmd, nil, &out, &errOut), []string{"--config-dir", root}); code != exitOK {
 		t.Fatalf("served-values exit %d: %s", code, errOut.String())
 	}
 	var doc struct {

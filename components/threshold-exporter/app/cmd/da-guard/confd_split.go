@@ -34,6 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/yaml"
 
+	"github.com/vencil/threshold-exporter/internal/atomicfile"
 	"github.com/vencil/threshold-exporter/pkg/confdmount"
 	"github.com/vencil/threshold-exporter/pkg/confdname"
 	"github.com/vencil/threshold-exporter/pkg/config"
@@ -347,36 +348,17 @@ func outDirIsWalked(configDir, outDir string) bool {
 	return true
 }
 
-// writeFileAtomic writes b to p through a temporary file in p's directory
-// renamed over it, mode 0600: a reader never sees half of either file.
+// writeFileAtomic writes b to p, mode 0600, through atomicfile: a reader
+// never sees half of either file.
 func writeFileAtomic(p string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".tmp-")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	// After a successful rename there is nothing left to remove.
-	defer func() { _ = os.Remove(name) }()
-	err = tmp.Chmod(0o600)
-	if err == nil {
-		_, err = tmp.Write(b)
-	}
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(name, p)
+	return atomicfile.WriteFile(p, b, 0o600, "."+filepath.Base(p)+".tmp-")
 }
 
 // runConfdSplit is `da-guard confd-split`. Exit 0: both files written, the
 // summary on stdout; 1: the tree cannot ship (named on stderr, nothing
 // written); 2: caller error or a tree that could not be read whole.
-func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
+func runConfdSplit(c *cmdCtx, args []string) int {
+	stdout, errOut := c.stdout, c.errOut
 	flags := flag.NewFlagSet(programName+" "+confdSplitCmd, flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	configDir := flags.String("config-dir", "", "conf.d directory to split (required)")
@@ -393,15 +375,9 @@ func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "\nExit codes:\n  0  written\n  1  the tree cannot ship (nothing written)\n  2  caller error, or a tree not read whole\n")
 	}
 	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitCallerErr
+		return flagParseExit(err)
 	}
-	fail := func(rc int, format string, a ...any) int {
-		fmt.Fprintf(errOut, "%s %s: "+format+"\n", append([]any{programName, confdSplitCmd}, a...)...)
-		return rc
-	}
+	fail := c.failWith
 	if flags.NArg() > 0 {
 		return fail(exitCallerErr, "unexpected argument %q", flags.Arg(0))
 	}
@@ -452,7 +428,7 @@ func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
 			paths = append(paths, p)
 		}
 		sort.Strings(paths)
-		fmt.Fprintf(errOut, "%s %s: %s was not read whole, so nothing was written:\n", programName, confdSplitCmd, *configDir)
+		c.say("%s was not read whole, so nothing was written:", *configDir)
 		for _, p := range paths {
 			fmt.Fprintf(errOut, "  %s: %s\n", p, reasons[p])
 		}

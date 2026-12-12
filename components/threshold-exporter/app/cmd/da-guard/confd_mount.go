@@ -54,7 +54,8 @@ func writeJSON(stdout io.Writer, v any) error {
 // files of ONE ConfigMap) on stdin and prints their keys, or every reason
 // the set cannot be encoded. Exit 0: keys; 1: problems (keys empty);
 // 2: caller error.
-func runConfdEncode(args []string, stdin io.Reader, stdout, errOut io.Writer) int {
+func runConfdEncode(c *cmdCtx, args []string) int {
+	stdin, stdout, errOut := c.stdin, c.stdout, c.errOut
 	fs := flag.NewFlagSet(programName+" "+confdEncodeCmd, flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
@@ -67,15 +68,9 @@ func runConfdEncode(args []string, stdin io.Reader, stdout, errOut io.Writer) in
 			"Exit codes:\n  0  keys\n  1  problems\n  2  caller error\n")
 	}
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitCallerErr
+		return flagParseExit(err)
 	}
-	fail := func(format string, a ...any) int {
-		fmt.Fprintf(errOut, "%s %s: "+format+"\n", append([]any{programName, confdEncodeCmd}, a...)...)
-		return exitCallerErr
-	}
+	fail := c.fail
 	if fs.NArg() > 0 {
 		return fail("unexpected argument %q", fs.Arg(0))
 	}
@@ -163,7 +158,8 @@ type confdDecodeOut struct {
 // decodes to. Exit 0: done; 1: a key breaks the encoding (nothing written);
 // 2: caller error (a path, a mount that cannot be read, a target the decoder
 // does not own).
-func runConfdDecode(args []string, stdin io.Reader, stdout, errOut io.Writer) int {
+func runConfdDecode(c *cmdCtx, args []string) int {
+	stdin, stdout, errOut := c.stdin, c.stdout, c.errOut
 	fs := flag.NewFlagSet(programName+" "+confdDecodeCmd, flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
@@ -181,15 +177,9 @@ func runConfdDecode(args []string, stdin io.Reader, stdout, errOut io.Writer) in
 	keys := fs.Bool("keys", false, "decode the JSON array of keys on stdin instead of a mount: "+
 		"print {paths: {key: path}, problems}, exit 1 on a problem")
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitCallerErr
+		return flagParseExit(err)
 	}
-	fail := func(rc int, format string, a ...any) int {
-		fmt.Fprintf(errOut, "%s %s: "+format+"\n", append([]any{programName, confdDecodeCmd}, a...)...)
-		return rc
-	}
+	fail := c.failWith
 	switch {
 	case fs.NArg() > 0:
 		return fail(exitCallerErr, "unexpected argument %q", fs.Arg(0))

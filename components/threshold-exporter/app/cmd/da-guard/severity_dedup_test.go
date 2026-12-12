@@ -243,7 +243,7 @@ func TestConfigFactsSeverityDedup_ExitCodes(t *testing.T) {
 		!reflect.DeepEqual(modesOf(doc), map[string]string{"ta": "disable"}) {
 		t.Errorf("broken file: parse_failed %v, modes %v", doc.ParseFailed, modesOf(doc))
 	}
-	if _, ok := subcommands["severity-dedup"]; ok {
+	if _, ok := lookupSubcommand("severity-dedup"); ok {
 		t.Error("severity-dedup is still a subcommand: its fields are served-values --config-facts' (#4535)")
 	}
 }

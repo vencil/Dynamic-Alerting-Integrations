@@ -51,6 +51,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/vencil/threshold-exporter/internal/atomicfile"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -159,13 +160,9 @@ func (w *writer) commit(files []*writeFile) int {
 			dirs = append(dirs, filepath.Dir(f.fromAbs))
 		}
 		for _, dir := range dirs {
-			if synced[dir] {
-				continue
-			}
-			synced[dir] = true
-			if d, err := os.Open(dir); err == nil { // #nosec G304 -- a directory just written
-				_ = d.Sync()
-				_ = d.Close()
+			if !synced[dir] {
+				synced[dir] = true
+				atomicfile.SyncDir(dir)
 			}
 		}
 	}
@@ -267,41 +264,35 @@ func (w *writer) makeDirs(dir string, created *[]string) error {
 // to create, and a file that can be written directly could not be written
 // through here.
 func (w *writer) temporary(f *writeFile) error {
-	tmp, err := os.CreateTemp(filepath.Dir(f.abs), ".da-guard-*")
-	if err != nil {
-		return err
+	var prepare func(*os.File)
+	if f.ofi != nil {
+		prepare = func(tmp *os.File) { w.keepOwner(f, tmp) }
 	}
-	f.tmp = tmp.Name()
-	_, werr := tmp.Write(f.out)
-	if werr == nil {
-		werr = tmp.Chmod(f.perm)
-	}
-	if werr == nil && f.ofi != nil {
-		if uid, gid, ok := ownerOf(f.ofi); ok {
-			chown := w.chown
-			if chown == nil {
-				chown = tmp.Chown
-			}
-			// The temporary file's owner and group; unknown (-2, no id)
-			// when it cannot be statted, so both are set.
-			cur, curGID := -2, -2
-			if fi, err := tmp.Stat(); err == nil {
-				if u, g, ok := ownerOf(fi); ok {
-					cur, curGID = u, g
-				}
-			}
-			if msg := ownerWarning(chown, uid, gid, cur, curGID); msg != "" {
-				w.warn(f, "%s", msg)
+	name, err := atomicfile.WriteTemp(filepath.Dir(f.abs), ".da-guard-*", f.out, f.perm, prepare)
+	f.tmp = name
+	return err
+}
+
+// keepOwner gives tmp the owner and group of the file f edits, when they
+// can be read; a warning on f when they cannot be set.
+func (w *writer) keepOwner(f *writeFile, tmp *os.File) {
+	if uid, gid, ok := ownerOf(f.ofi); ok {
+		chown := w.chown
+		if chown == nil {
+			chown = tmp.Chown
+		}
+		// The temporary file's owner and group; unknown (-2, no id)
+		// when it cannot be statted, so both are set.
+		cur, curGID := -2, -2
+		if fi, err := tmp.Stat(); err == nil {
+			if u, g, ok := ownerOf(fi); ok {
+				cur, curGID = u, g
 			}
 		}
+		if msg := ownerWarning(chown, uid, gid, cur, curGID); msg != "" {
+			w.warn(f, "%s", msg)
+		}
 	}
-	if werr == nil {
-		werr = tmp.Sync()
-	}
-	if cerr := tmp.Close(); werr == nil {
-		werr = cerr
-	}
-	return werr
 }
 
 func holds(abs string, want []byte) bool {

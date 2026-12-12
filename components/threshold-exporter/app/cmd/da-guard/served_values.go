@@ -747,43 +747,29 @@ func parseServedValuesFlags(args []string, errOut io.Writer) (*servedValuesFlags
 // runServedValues is the subcommand's entry point. LoadDirAt gets its own
 // logger on errOut; the resolvers' log lines go wherever the process's `log`
 // already goes (stderr in the binary).
-func runServedValues(args []string, stdout, errOut io.Writer) int {
-	return runServedValuesFilled(args, stdout, errOut, addSchedules)
+func runServedValues(c *cmdCtx, args []string) int {
+	return runServedValuesFilled(c, args, addSchedules)
 }
 
 // runServedValuesFilled is runServedValues with fill as what --schedules
 // runs (addSchedules); a test passes the whole-tree reading it replaced
 // (#3808) to compare the two documents byte for byte.
-func runServedValuesFilled(args []string, stdout, errOut io.Writer, fill scheduleFiller) int {
-	f, err := parseServedValuesFlags(args, errOut)
-	if errors.Is(err, flag.ErrHelp) {
-		return exitOK
-	}
+func runServedValuesFilled(c *cmdCtx, args []string, fill scheduleFiller) int {
+	f, err := parseServedValuesFlags(args, c.errOut)
 	if err != nil {
-		return exitCallerErr
+		return flagParseExit(err)
 	}
 	if f.configDir == "" {
-		fmt.Fprintf(errOut, "%s %s: --config-dir is required\n", programName, servedValuesCmd)
-		return exitCallerErr
+		return c.fail("--config-dir is required")
 	}
-	at := time.Now().UTC()
-	if f.at != "" {
-		at, err = time.Parse(time.RFC3339, f.at)
-		if err != nil {
-			fmt.Fprintf(errOut, "%s %s: --at must be RFC3339: %v\n", programName, servedValuesCmd, err)
-			return exitCallerErr
-		}
-		// The zero instant is no point in time pkg/config will load at
-		// (#4458: it panics on it, a caller's mistake) — refuse it here.
-		if at.IsZero() {
-			fmt.Fprintf(errOut, "%s %s: --at must not be the zero instant\n", programName, servedValuesCmd)
-			return exitCallerErr
-		}
+	at, ok := c.parseAt(f.at, time.Now().UTC())
+	if !ok {
+		return exitCallerErr
 	}
 
 	// --config-facts also reports the `_severity_dedup` values of the files
 	// themselves (the load's layer reports): the same one load (#4535).
-	cfg, rep, written, allUnreadable, ok := loadJSONTree(f.configDir, servedValuesCmd, errOut, at, f.configFacts)
+	cfg, rep, written, allUnreadable, ok := loadJSONTree(c, f.configDir, at, f.configFacts)
 	if !ok {
 		return exitCallerErr
 	}
@@ -823,8 +809,7 @@ func runServedValuesFilled(args []string, stdout, errOut io.Writer, fill schedul
 			}
 		}
 		if err != nil {
-			fmt.Fprintf(errOut, "%s %s: %v\n", programName, servedValuesCmd, err)
-			return exitCallerErr
+			return c.fail("%v", err)
 		}
 		if !f.schedulesOnly && !f.configFacts {
 			spellAsWritten(tenants, written)
@@ -872,29 +857,7 @@ func runServedValuesFilled(args []string, stdout, errOut io.Writer, fill schedul
 		problems, schedules := severityDedupReport(rep)
 		doc.SeverityDedupProblems, doc.SeverityDedupSchedules = &problems, &schedules
 	}
-	if err := checkOutputUTF8("", reflect.ValueOf(doc)); err != nil {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, servedValuesCmd, err)
-		return exitCallerErr
-	}
-	b, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		fmt.Fprintf(errOut, "%s %s: encode JSON: %v\n", programName, servedValuesCmd, err)
-		return exitCallerErr
-	}
-	if _, err := stdout.Write(append(b, '\n')); err != nil {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, servedValuesCmd, err)
-		return exitCallerErr
-	}
-	if len(parseFailed) > 0 {
-		reportParseFailed(errOut, programName+" "+servedValuesCmd, parseFailed)
-	}
-	if len(unreadable) > 0 {
-		reportUnreadable(errOut, programName+" "+servedValuesCmd, unreadable)
-	}
-	if len(parseFailed) > 0 || len(unreadable) > 0 {
-		return exitParseFailed
-	}
-	return exitOK
+	return c.emitJSONDoc(doc, parseFailed, unreadable)
 }
 
 // loadJSONTree is the load every JSON subcommand that reads a whole tree as
@@ -907,28 +870,28 @@ func runServedValuesFilled(args []string, stdout, errOut io.Writer, fill schedul
 // walk cannot list too, named as "." (walk_error). Only a tree with no
 // config file at all is refused. ok=false: refused, the reason already on
 // errOut (exit 2).
-func loadJSONTree(dir, cmd string, errOut io.Writer, at time.Time, layers bool) (cfg *config.ThresholdConfig, rep config.LoadReport,
+func loadJSONTree(c *cmdCtx, dir string, at time.Time, layers bool) (cfg *config.ThresholdConfig, rep config.LoadReport,
 	written map[string]map[string]string, allUnreadable, ok bool) {
-	if refuseNonUTF8Tree(dir, programName+" "+cmd, errOut) {
+	if c.refusesTree(dir) {
 		return nil, rep, nil, false, false
 	}
 	load := config.LoadDirReportWrittenAt
 	if layers {
 		load = config.LoadDirReportLayersAt
 	}
-	cfg, rep, written, err := load(dir, log.New(errOut, "", 0), at)
+	cfg, rep, written, err := load(dir, log.New(c.errOut, "", 0), at)
 	allUnreadable = errors.Is(err, config.ErrNoYAMLFiles) && len(rep.Unreadable) > 0
 	if err != nil && !allUnreadable {
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, cmd, err)
+		c.say("%v", err)
 		return nil, rep, nil, false, false
 	}
 	if rep.RootListErr != nil {
 		// The reason; the root itself is named in unreadable as "." (#2627).
-		fmt.Fprintf(errOut, "%s %s: %v\n", programName, cmd, rep.RootListErr)
+		c.say("%v", rep.RootListErr)
 	}
 	if !allUnreadable {
 		if err := checkUTF8(cfg); err != nil {
-			fmt.Fprintf(errOut, "%s %s: %v\n", programName, cmd, err)
+			c.say("%v", err)
 			return nil, rep, nil, false, false
 		}
 	}
@@ -1722,6 +1685,9 @@ func spellAsWritten(tenants map[string]servedTenantValues, written map[string]ma
 	}
 }
 
+// renamed is m with each key spelled by name. Never nil: a nil m gives an
+// empty map, which the document writes as {} (pkg/config's renamedKeys keeps
+// nil, and is not this).
 func renamed[V any](m map[string]V, name func(string) string) map[string]V {
 	out := make(map[string]V, len(m))
 	for k, v := range m {
