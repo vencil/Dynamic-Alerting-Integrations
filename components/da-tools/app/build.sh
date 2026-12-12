@@ -209,6 +209,7 @@ TOOL_FILES=(
     # _lib_exitcodes (above).
     _lib_prompt.py
     _lib_checks.py
+    _lib_i18n.py
     # #1911 (conf.d family) — single answer to "what is in a conf.d/" (iter_config_files /
     # nested_yaml_warning). Imported by validate_config, _grar_parse and
     # every other tool that enumerates a tenant config dir; without it the
@@ -264,6 +265,7 @@ TOOL_FILES=(
     # subcommands (guard / parser). Imported by their
     # respective ops/*_dispatch.py shims.
     _lib_godispatch.py
+    _lib_policy_rules.py
     # #3862 — stdlib only: the one record of "da-guard / da-read /
     # da-crdecode did not run", imported by _lib_tenant_values,
     # _lib_parse_tree and _lib_consumer_read (below); the generator service

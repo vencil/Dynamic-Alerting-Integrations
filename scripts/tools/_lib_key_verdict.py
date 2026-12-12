@@ -158,12 +158,6 @@ def _reader_for(conf_d: str | os.PathLike[str], binary: str | None) -> Any:
             else _lib_parse_cache.reader_for(conf_d))
 
 
-def _ops_on_path() -> None:
-    ops = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ops")
-    if ops not in sys.path:
-        sys.path.insert(0, ops)
-
-
 def check_tree_rules(conf_d: str | os.PathLike[str], binary: str | None = None,
                      reader: Any = None) -> None:
     """Load the root carrier's `_policies` as Policy-as-Code does — through
@@ -171,12 +165,11 @@ def check_tree_rules(conf_d: str | os.PathLike[str], binary: str | None = None,
     root's chain selects — and raise its `InvalidPolicyRules` for rules it
     cannot read. Nothing is returned: the verdict takes the rules from
     da-guard's own read of the same carrier."""
-    _ops_on_path()
-    import policy_engine as pe  # the engine's own loader
+    import _lib_policy_rules as pr  # the engine's own loader
     reader = reader if reader is not None else _reader_for(conf_d, binary)
     path = reader.carrier(conf_d)
     if path is not None:
-        pe.load_policies(str(path), config_dir=str(conf_d), reader=reader)
+        pr.load_policies(str(path), config_dir=str(conf_d), reader=reader)
 
 
 def note_root_only_policies(conf_d: str | os.PathLike[str], reader: Any = None) -> None:
@@ -185,9 +178,8 @@ def note_root_only_policies(conf_d: str | os.PathLike[str], reader: Any = None) 
     verdict does not count — for a caller with no Policy-as-Code row of its
     own to say it (explain-keys). Nothing when there is none. *reader*: the
     caller's reader of `conf_d` (#3206)."""
-    _ops_on_path()
-    import policy_engine as pe
-    _lib_confd.resolve_defaults_file(Path(conf_d), skipped_note=pe.POLICIES_SKIPPED_NOTE,
+    import _lib_policy_rules as pr
+    _lib_confd.resolve_defaults_file(Path(conf_d), skipped_note=pr.POLICIES_SKIPPED_NOTE,
                                      reader=reader if reader is not None
                                      else _reader_for(conf_d, None))
 

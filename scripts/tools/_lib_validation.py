@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Iterator, NamedTuple, Optional, Union
 
 from _lib_compat import find_project_root
+from _lib_i18n import detect_cli_lang, i18n_text  # noqa: F401  (moved; callers move to _lib_i18n)
 from _lib_constants import (
     _ALLOWED_SCHEMES,
     _DISABLED_VALUES,
@@ -31,21 +32,6 @@ from _lib_constants import (
     THRESHOLD_NUMBER_PATTERN,
     THRESHOLD_TRIM_CODE_POINTS,
 )
-
-
-def detect_cli_lang() -> str:
-    """Detect CLI language from environment variables.
-
-    Checks in order: ``DA_LANG``, ``LC_ALL``, ``LANG``.
-    Returns ``'zh'`` if any starts with ``zh``, ``'en'`` otherwise.
-    """
-    for var in ("DA_LANG", "LC_ALL", "LANG"):
-        val: str = os.environ.get(var, "")
-        if val.startswith("zh"):
-            return "zh"
-        if val.startswith("en"):
-            return "en"
-    return "en"
 
 
 def parse_duration_seconds(value: Union[str, int, float, None]) -> Optional[int]:
@@ -2068,12 +2054,3 @@ def receiver_required_problem(rtype: str, receiver: dict[str, Any], field: str) 
                 "is not in the format "
                 "tenant-config.schema.json requires")
     return None
-
-
-def i18n_text(zh: str, en: str) -> str:
-    """Return *zh* or *en* based on ``detect_cli_lang()`` result.
-
-    Intended as a lightweight ``window.__t`` equivalent for Python CLI tools,
-    replacing ad-hoc ``msg = zh if _LANG == 'zh' else en`` patterns.
-    """
-    return zh if detect_cli_lang() == "zh" else en

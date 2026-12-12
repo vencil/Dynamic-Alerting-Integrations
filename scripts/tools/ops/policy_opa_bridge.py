@@ -143,6 +143,7 @@ from _lib_validation import url_type  # noqa: E402  (#3528)
 # (`defaults_carriers`) and its content parse-tree's yaml.v3 reading.
 import _lib_input  # noqa: E402  (#3902)
 import _lib_parse_cache  # noqa: E402
+import _lib_confd  # noqa: E402  (warn_skipped_nested_carriers)
 import _lib_parse_tree  # noqa: E402
 from _lib_python import (  # noqa: E402
     detect_cli_lang,
@@ -263,7 +264,7 @@ def load_defaults(config_dir: str) -> dict[str, Any]:
     tree = reader.tree()
     # #2115 0-B: the tenants come from the whole tree (`load_tenant_inputs`),
     # so only the nested carriers `input.defaults` leaves out are named.
-    _lib_parse_cache.warn_skipped_nested_carriers(
+    _lib_confd.warn_skipped_nested_carriers(
         tree, tool="policy_opa_bridge",
         note=("`input.defaults` comes from the root defaults carrier only "
               "(tenants in subdirectories are in `input.tenants` / "
