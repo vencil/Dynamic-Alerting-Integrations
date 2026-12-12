@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // row_count.go — how many user_threshold rows the resolver behind /metrics

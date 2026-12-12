@@ -1,3 +1,5 @@
+//config:layer merge
+
 package config
 
 // Walker-plane half of profile expansion.

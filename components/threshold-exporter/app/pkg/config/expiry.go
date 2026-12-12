@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // expiry.go — a threshold's `expires:` is decided where the tree is merged.
