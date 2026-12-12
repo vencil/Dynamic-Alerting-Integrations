@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // Key checks (ADR-038 §11): the two checks on a tenant's keys as written

@@ -1,12 +1,13 @@
 package main
 
 // A routing-layer key (`_severity_dedup`, `_routing*`) in a threshold
-// profile was a routing_in_unread_location error, for every root platform
-// file and whether or not a tenant elects the profile; and the exporter's
-// view da-guard reads (effective, served-values) no longer carries it for the
-// tenant. Since #2904 the default check judges no routing: the same trees are
-// undetermined (assertRoutingNotJudged), the route generator names the key
-// (`_grar_parse._unread_routing`, routing_in_unread_location).
+// profile, for every root platform file and whether or not a tenant elects
+// the profile. The cases' expectations name it routing_in_unread_location;
+// the default check judges no routing, so each tree is held to
+// assertRoutingNotJudged (undetermined), and the route generator names the
+// key (`_grar_parse._unread_routing`, routing_in_unread_location). The
+// exporter's view da-guard reads (effective, served-values) does not carry
+// it for the tenant.
 
 import (
 	"encoding/json"
@@ -60,7 +61,7 @@ func TestRun_ProfileRoutingLayerKeyIsUnreadLocation(t *testing.T) {
 			// Control: `_metadata` in a profile is a documented fill-in, and a
 			// nested `_profiles.yaml` is read by no threshold plane (the
 			// generator reads every `_` file below the root, so its
-			// `_severity_dedup` is undetermined since #2904).
+			// `_severity_dedup` is undetermined).
 			name: "metadata-and-nested-profiles-are-not-reported",
 			files: map[string]string{
 				"_defaults.yaml":      "defaults:\n  mysql_connections: 80\n",
@@ -80,7 +81,7 @@ func TestRun_ProfileRoutingLayerKeyIsUnreadLocation(t *testing.T) {
 	}
 }
 
-// The repro of #2914: neither effective nor served-values hands the
+// Neither effective nor served-values hands the
 // profile's `_routing` / `_severity_dedup` to the tenant.
 func TestEffectiveAndServedValues_ProfileRoutingKeyNotApplied(t *testing.T) {
 	t.Parallel()

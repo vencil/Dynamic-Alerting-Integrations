@@ -49,11 +49,12 @@ type PRListResponse struct {
 // @Produce     json
 // @Param       tenant query  string false "Filter by tenant ID"
 // @Success     200   {object} PRListResponse
+// @Failure     400   {object} ErrorResponse "a query parameter other than tenant, or tenant given twice"
 // @Router      /api/v1/prs [get]
 func ListPRs(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := rbac.RequestPrincipal(r)
-		tenantFilter := r.URL.Query().Get("tenant")
+		tenantFilter := Query(r).Get("tenant")
 
 		var prs []platform.PRInfo
 		if tenantFilter != "" {

@@ -69,7 +69,7 @@ graph LR
 | **認證機制** | oauth2-proxy sidecar | Kubernetes 常見做法；授權判斷只讀 oauth2-proxy 帶來的 HTTP 標頭；支援 GitHub OAuth、Google OIDC 與通用 OIDC |
 | **寫回機制** | commit-on-write（直接寫回模式；PR 模式見 ADR-011） | UI 操作 → API → 修改 conf.d/ 的 YAML → git commit（author 為操作者 email）。稽核軌跡完整，與 GitOps 流程相容 |
 | **權限模型** | `_rbac.yaml` 靜態對應 | 維護一份 `_rbac.yaml`，列出 IdP 群組對應哪些租戶、有哪些權限。群組歸屬以 IdP 為準，檔案改了會自動重新載入，程式裡不寫死 |
-| **並行模型** | 寫入序列化，批量可非同步 | 所有寫入由 writer lock（tenant-api 內部的寫入鎖，同一時間只讓一筆寫入進行）序列化；批量操作預設同步執行，直接寫回模式下加 `?async=true` 改由背景 worker 執行，用 `task_id` 輪詢結果（PR 寫回模式忽略這個參數，一律同步） |
+| **並行模型** | 寫入序列化，批量可非同步 | 所有寫入由 writer lock（tenant-api 內部的寫入鎖，同一時間只讓一筆寫入進行）序列化；批量操作預設同步執行，直接寫回模式下加 `?async=true` 改由背景 worker 執行，用 `task_id` 輪詢結果（PR 寫回模式忽略這個參數，一律同步；`async` 只收 `true`／`false` 或留空，其他值回 400） |
 | **變更通知** | SSE | 設定變更以 SSE 即時推給瀏覽器。只需要伺服器往瀏覽器單向推播，SSE 比 WebSocket 簡單，也與 HTTP/2 原生相容 |
 | **API 文件** | swaggo/swag 標註 | 從 Go handler 上的標註自動產生 `swagger.yaml`，與程式碼保持同步 |
 | **Portal 定位** | 擴充現有 da-portal | 不另起新專案，在 tenant-manager 前端加上呼叫 API 的那一層；API 不可用時依序改讀靜態的 `platform-data.json` 與內建示範資料 |
@@ -107,7 +107,7 @@ groups:
 }
 ```
 
-直接寫回模式下加 `?async=true` 時改回 202 與 `task_id`，結果用 `GET /api/v1/tasks/{id}` 取得；PR 寫回模式忽略 `?async=true`。
+直接寫回模式下加 `?async=true` 時改回 202 與 `task_id`，結果用 `GET /api/v1/tasks/{id}` 取得；PR 寫回模式忽略 `?async=true`。`async` 只收 `true`、`false` 或留空，其他值（`1`、`TRUE`）在兩種模式都回 400。
 
 ## 理由
 

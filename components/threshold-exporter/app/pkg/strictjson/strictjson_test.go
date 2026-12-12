@@ -54,7 +54,7 @@ func TestDecode_Accepts(t *testing.T) {
 		`{"any":{"Whatever":[1,2,{"k":true}]}}`,
 		`{"when":"2026-12-12T00:00:00Z"}`,
 		`{"self":{"Anything":"x"}}`,
-		`{"base_hash":"\ud83d\ude00 \uD83D\uDE00"}`, // a valid pair, either case (#4722)
+		`{"base_hash":"\ud83d\ude00 \uD83D\uDE00"}`, // a valid pair, either case
 		`{"base_hash":"\\ud800"}`,                   // an escaped backslash, then text
 		`{"base_hash":"\u00e9 é"}`,
 		"  {}\n\t ",
@@ -94,21 +94,23 @@ var refusals = []struct {
 	{"duplicate inside an interface", `{"any":[{"k":1,"k":2}]}`,
 		"$.any[0].k", "name given twice"},
 	{"unknown field", `{"custom_alerts":[],"base_hash":"h","basehash_typo":"x"}`,
-		"$.basehash_typo", "not a field of this request"},
+		"$.basehash_typo", "not a field here"},
 	{"unknown field of a nested struct", `{"inner":{"name":"n","nmae":"x"}}`,
-		"$.inner.nmae", "not a field of this request"},
+		"$.inner.nmae", "not a field here (fields: name)"},
 	{"case-only field of a struct in a list", `{"list":[{"Name":"n"}]}`,
 		"$.list[0].Name", `did you mean "name"`},
 	{"field of an embedded struct, wrong case", `{"Shared":"s"}`,
 		"$.Shared", `did you mean "shared"`},
-	{"json:\"-\" field", `{"Skipped":"x"}`, "$.Skipped", "not a field of this request"},
-	{"unexported field", `{"hidden":"x"}`, "$.hidden", "not a field of this request"},
+	{"json:\"-\" field", `{"Skipped":"x"}`, "$.Skipped", "not a field here"},
+	{"unknown field, every field named", `{"base_hash":"h","x":1}`, "$.x",
+		"not a field here (fields: Untagged, any, base_hash, custom_alerts, inner, list, raw, self, shared, when)"},
+	{"unexported field", `{"hidden":"x"}`, "$.hidden", "not a field here"},
 	{"duplicate inside a self-decoding value", `{"self":{"k":"1","k":"2"}}`,
 		"$.self.k", "name given twice"},
 	{"trailing value", `{"custom_alerts":[],"base_hash":"h"} {}`,
 		"$", "data after the JSON value"},
-	{"odd member name", `{"a b":1}`, `$["a b"]`, "not a field of this request"},
-	// #4722: encoding/json reads each of these by putting U+FFFD in place of
+	{"odd member name", `{"a b":1}`, `$["a b"]`, "not a field here"},
+	// encoding/json reads each of these by putting U+FFFD in place of
 	// part of the text, so two different bodies read as one value.
 	{"bytes that are not UTF-8", "{\"base_hash\":\"a\xffb\"}", "$", "not valid UTF-8 (byte 15)"},
 	{"lone high surrogate", `{"base_hash":"\ud800x"}`, "$", `unpaired surrogate escape \uD800 at byte 14`},
@@ -134,7 +136,7 @@ func TestDecode_Refuses(t *testing.T) {
 	}
 }
 
-// The rows above are the lax readings #4714 is about: plain encoding/json
+// The rows above are lax readings: plain encoding/json
 // takes every one without an error (the unknown-field rows are covered by
 // DisallowUnknownFields only up to case, so that is not used here). If one of
 // them starts failing here, it no longer proves anything in TestDecode_Refuses.

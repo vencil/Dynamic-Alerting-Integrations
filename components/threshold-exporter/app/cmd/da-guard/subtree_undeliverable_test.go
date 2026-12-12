@@ -137,15 +137,14 @@ func TestServedValues_UndeliverableKeyIsUnserved(t *testing.T) {
 	}
 }
 
-// #1976 r2/r3: which refused keys the finding and `unserved` report. Reserved
+// Which refused keys the finding and `unserved` report. Reserved
 // keys and keys the exporter never serves as a row and keys the subtree
 // switches off are not reported — nor counted by the exporter's ERROR and
-// gauge, which read the same set since #3379 (a switched-off key is the
+// gauge, which read the same set (a switched-off key is the
 // exporter's WARN instead). The first two kinds are reported as
 // subtree_default_reserved_key instead (wantReserved): one predicate
 // splits the two findings, so no key is in both. An unrecognised `_` key is a
-// threshold to the exporter and is reported; declared at the root (the
-// finding's fix), the tenant serves the subtree's value.
+// threshold to the exporter and is reported.
 func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 	t.Parallel()
 	const root = "defaults:\n  mysql_connections: 80\n"
@@ -194,10 +193,9 @@ func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 		},
 		{
 			// The review's t7 without tenant-b. Declared at the root, `_myth2`
-			// and `_silent_bogus` serve no row (#3045 for `_myth2`; before it,
-			// the root declaration served `_myth2`'s 7), so the root's values
-			// are in `unserved`; the subtree's 7s are not carried (#3341 —
-			// until then they landed in the tenant's map).
+			// and `_silent_bogus` serve no row, so the root's values
+			// are in `unserved`; the subtree's 7s are not carried into the
+			// tenant's map.
 			name:         "unrecognised-underscore-key-declared",
 			files:        subtree(root+"  _myth2: 1\n  _silent_bogus: 1\n", "defaults:\n  _myth2: 7\n  _silent_bogus: 7\n"),
 			wantUnserved: map[string]any{"_myth2": 1.0, "_silent_bogus": 1.0},
@@ -206,7 +204,7 @@ func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 		{
 			// A non-reserved `_` key listed in optional_overrides does not
 			// count for the build's reachability test:
-			// resolveDeclaredRows skips every `_` key. Since #3045 no layer
+			// resolveDeclaredRows skips every `_` key. No layer
 			// serves it at all, so it is reported as a key nothing reads, not
 			// as undeliverable.
 			name: "unrecognised-underscore-key-in-optional-overrides",
@@ -238,7 +236,7 @@ func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 			wantReserved: []string{"_metadata", "_profile", "_state_maintenance"},
 		},
 		{
-			// A schedule at finance/, a scalar below: since #3341 a subtree
+			// A schedule at finance/, a scalar below: a subtree
 			// carries neither; subtree_default_reserved_key
 			// reports it.
 			name: "schedule-then-scalar-state",
@@ -312,8 +310,7 @@ func TestUndeliverable_SubtreeKeysReportedOrNot(t *testing.T) {
 // A RESERVED key listed in optional_overrides does not make a subtree's
 // value of it served: a subtree carries no reserved key, so the
 // subtree `_state_maintenance` schedule whose default is disable serves true
-// at 12:00, as the control with no subtree value. Until #3341 the listing
-// kept the subtree value applied (false); this pins the sunset.
+// at 12:00, as the control with no subtree value, not the subtree's false.
 func TestServedValues_ReservedKeyListedInOptionalOverridesDoesNotCarrySubtreeValue(t *testing.T) {
 	t.Parallel()
 	root := "defaults:\n  mysql_connections: 80\n" +

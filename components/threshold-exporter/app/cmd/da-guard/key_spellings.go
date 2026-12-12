@@ -18,7 +18,6 @@ import (
 	"io"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
-	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 // keySpellingsCmd is the subcommand name: `da-guard key-spellings`.
@@ -89,36 +88,14 @@ func runKeySpellings(c *cmdCtx, args []string) int {
 var errNotKeyList = errors.New("not a JSON array of strings")
 
 // decodeKeyList reads raw as exactly one JSON array whose elements are all
-// strings. Anything else — another JSON value, null, a non-string element,
-// trailing data, bytes that are not UTF-8 or an unpaired \uD800-\uDFFF
-// escape (encoding/json would replace either with U+FFFD and answer for a
-// key nobody asked; `write` refuses the same, strictjson.CheckText) — is an
-// error, never a partial answer.
+// strings (decodeStringList). Anything else — another JSON value, null, a
+// non-string element, trailing data, bytes that are not UTF-8 or an unpaired
+// \uD800-\uDFFF escape (encoding/json would replace either with U+FFFD and
+// answer for a key nobody asked) — is an error, never a partial answer.
 func decodeKeyList(raw []byte) ([]string, error) {
-	if err := strictjson.CheckText(raw); err != nil {
+	keys, err := decodeStringList(raw)
+	if err != nil {
 		return nil, fmt.Errorf("%w: %v", errNotKeyList, err)
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if t, err := dec.Token(); err != nil || t != json.Delim('[') {
-		return nil, fmt.Errorf("%w: does not start with [ (%v)", errNotKeyList, tokenOrErr(t, err))
-	}
-	keys := []string{}
-	for dec.More() {
-		t, err := dec.Token()
-		if err != nil {
-			return nil, fmt.Errorf("%w: element %d: %v", errNotKeyList, len(keys), err)
-		}
-		k, ok := t.(string)
-		if !ok {
-			return nil, fmt.Errorf("%w: element %d is not a string (%v)", errNotKeyList, len(keys), tokenOrErr(t, nil))
-		}
-		keys = append(keys, k)
-	}
-	if _, err := dec.Token(); err != nil { // ']'
-		return nil, fmt.Errorf("%w: %v", errNotKeyList, err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%w: data after the array", errNotKeyList)
 	}
 	return keys, nil
 }

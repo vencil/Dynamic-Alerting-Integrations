@@ -24,7 +24,7 @@ func TestKeySpellings_EveryShapeInOrder(t *testing.T) {
 	}
 	keys := []string{
 		legacy, canon + "_critical", legacy + `{db="a"}`,
-		legacy + `_critical{db="a"}`, // #3556: both derived shapes at once
+		legacy + `_critical{db="a"}`, // both derived shapes at once
 		"x", "_state_" + legacy, legacy + "_util",
 	}
 	want := [][]string{

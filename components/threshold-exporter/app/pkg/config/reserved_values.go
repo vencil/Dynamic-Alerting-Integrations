@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // What the registry (reserved_keys.json, ADR-038 decision 2) says about a

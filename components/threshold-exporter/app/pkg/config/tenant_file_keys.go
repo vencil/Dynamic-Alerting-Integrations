@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // tenantFileTopLevelKeys is every top-level key a tenant file (a config file

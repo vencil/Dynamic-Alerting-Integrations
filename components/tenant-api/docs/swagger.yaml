@@ -2001,27 +2001,19 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/ErrorResponse'
         "403":
           description: Forbidden
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/ErrorResponse'
         "413":
           description: Request Entity Too Large
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/ErrorResponse'
       summary: 'What-if dry-run: diff a candidate _rbac.yaml''s access report (audit-only)'
       tags:
       - audit
@@ -2431,7 +2423,11 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/internal_handler.GroupBatchRequest'
-      - description: Enable async mode (true/false)
+      - description: 'Enable async mode: true or false; empty runs synchronously;
+          any other value is a 400'
+        enum:
+        - "true"
+        - "false"
         in: query
         name: async
         type: string
@@ -2583,6 +2579,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/internal_handler.PRListResponse'
+        "400":
+          description: a query parameter other than tenant, or tenant given twice
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       summary: List pending PRs/MRs
       tags:
       - prs
@@ -3625,7 +3625,11 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/internal_handler.BatchRequest'
-      - description: Enable async mode (true/false)
+      - description: 'Enable async mode: true or false; empty runs synchronously;
+          any other value is a 400'
+        enum:
+        - "true"
+        - "false"
         in: query
         name: async
         type: string
