@@ -74,7 +74,7 @@ func loadSerializeOracle(t *testing.T, value string) serializeOracle {
 	writeSerializeTree(t, dir, value)
 	fresh, _ := freshMetrics(t)
 	var buf bytes.Buffer
-	ref := NewConfigManagerWithDebounce(dir, 0)
+	ref := NewConfigManager(dir, WithDebounce(0))
 	ref.SetMetrics(fresh)
 	ref.SetLogger(log.New(&buf, "", 0))
 	t.Cleanup(ref.Close)
@@ -140,7 +140,7 @@ func TestReloadSerialize_OverlappingReloadsConvergeOnLatestTree(t *testing.T) {
 			tenantPath := writeSerializeTree(t, dir, valueInitial)
 			fresh, _ := freshMetrics(t)
 			var logBuf bytes.Buffer
-			m := NewConfigManagerWithDebounce(dir, e.window)
+			m := NewConfigManager(dir, WithDebounce(e.window))
 			m.SetMetrics(fresh)
 			m.SetLogger(log.New(&logBuf, "", 0))
 			t.Cleanup(m.Close)

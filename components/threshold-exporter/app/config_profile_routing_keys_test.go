@@ -26,7 +26,7 @@ func TestLoad_DirMode_PublishesProfileRoutingKeys(t *testing.T) {
 
 	fresh, _ := freshMetrics(t)
 	var logs bytes.Buffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&logs, "", 0))
 	if err := m.Load(); err != nil {
@@ -73,7 +73,7 @@ func TestLoad_SingleFile_PublishesProfileRoutingKeys(t *testing.T) {
 		"tenants:\n  t-a:\n    _profile: gold\n")
 	fresh, _ := freshMetrics(t)
 	var logs bytes.Buffer
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&logs, "", 0))
 	if err := m.Load(); err != nil {

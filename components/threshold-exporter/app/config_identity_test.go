@@ -90,7 +90,7 @@ func identityManager(t *testing.T, path string) (*ConfigManager, *bytes.Buffer) 
 	t.Helper()
 	fresh, _ := freshMetrics(t)
 	var buf bytes.Buffer
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&buf, "", 0))
 	t.Cleanup(m.Close)

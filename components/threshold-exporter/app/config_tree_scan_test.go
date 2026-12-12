@@ -382,7 +382,7 @@ func TestManagerWalksTheTreeOncePerPath(t *testing.T) {
 
 			fresh, _ := freshMetrics(t)
 			var buf bytes.Buffer
-			m := NewConfigManagerWithDebounce(root, 0) // 0 → the tick reloads synchronously
+			m := NewConfigManager(root, WithDebounce(0)) // 0 → the tick reloads synchronously
 			m.SetMetrics(fresh)
 			m.SetLogger(log.New(&buf, "", 0))
 			t.Cleanup(m.Close)
@@ -493,7 +493,7 @@ func TestBrokenFileIsReReadOnEveryTick(t *testing.T) {
 
 	fresh, _ := freshMetrics(t)
 	var buf bytes.Buffer
-	m := NewConfigManagerWithDebounce(root, 0)
+	m := NewConfigManager(root, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&buf, "", 0))
 	t.Cleanup(m.Close)

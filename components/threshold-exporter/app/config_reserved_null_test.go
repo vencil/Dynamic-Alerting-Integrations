@@ -8,7 +8,7 @@ package main
 // value out — which is why it is a marker in the map, not a key deleted
 // after the build (pkg/config reservedNullMarker).
 //
-// Seams: none — a t.TempDir() tree, NewConfigManagerWithDebounce + watchReload.
+// Seams: none — a t.TempDir() tree, NewConfigManager + watchReload.
 
 import (
 	"bytes"
@@ -28,7 +28,7 @@ func TestReload_TenantReservedNullKeepsTheProfileOut(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "tb.yaml"), "tenants:\n  tb:\n    _profile: p1\n")
 
 	var buf bytes.Buffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetLogger(log.New(&buf, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)

@@ -25,7 +25,7 @@ func newSingleFileManager(t *testing.T, body string) (*ConfigManager, *configMet
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeTestYAML(t, path, body)
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	t.Cleanup(m.Close)
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(io.Discard, "", 0))

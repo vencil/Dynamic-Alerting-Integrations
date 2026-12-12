@@ -65,7 +65,7 @@ func TestTriggerDebouncedReload_BatchesMultipleTriggers(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 20*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(20*time.Millisecond))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -100,7 +100,7 @@ func TestTriggerDebouncedReload_TimerResetExtendsWindow(t *testing.T) {
 	writeHierarchicalFixture(t, dir, "90")
 
 	window := 40 * time.Millisecond
-	m := NewConfigManagerWithDebounce(dir, window)
+	m := NewConfigManager(dir, WithDebounce(window))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -151,7 +151,7 @@ func TestTriggerDebouncedReload_ZeroWindowIsSynchronous(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -174,7 +174,7 @@ func TestClose_StopsPendingTimer(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 50*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(50*time.Millisecond))
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestDiffAndReload_HierarchicalMode_SourceChange(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0) // synchronous for determinism
+	m := NewConfigManager(dir, WithDebounce(0)) // synchronous for determinism
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -251,7 +251,7 @@ func TestDiffAndReload_DefaultsChangeNoOp(t *testing.T) {
 	// effect on the merged result.
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -298,7 +298,7 @@ tenants:
     mysql_connections: "42"
 `)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -329,7 +329,7 @@ func TestPendingDebounceReasons_AccumulatesThenClears(t *testing.T) {
 	writeHierarchicalFixture(t, dir, "90")
 
 	// Long window so we can observe accumulation.
-	m := NewConfigManagerWithDebounce(dir, 100*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(100*time.Millisecond))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -383,7 +383,7 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	writeHierarchicalFixture(t, dir, "90")
 
 	const numTriggers = 4
-	m := NewConfigManagerWithDebounce(dir, 50*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(50*time.Millisecond))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -494,7 +494,7 @@ func TestSyncFallback_EmitsReloadDurationButNoBatch(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -545,7 +545,7 @@ func TestFreeOSMemory_DisabledByDefault_NoCounterBump(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -572,7 +572,7 @@ func TestFreeOSMemory_EnabledBumpsCounterPerReload(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetFreeOSMemAfterReload(true)
 	defer m.Close()
@@ -597,7 +597,7 @@ func TestTriggerDebouncedReload_Concurrent(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 30*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(30*time.Millisecond))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
@@ -712,7 +712,7 @@ func TestDebounceWindow_ServedAndCommittedStateLagDiskUntilFire(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "21")
 
-	m := NewConfigManagerWithDebounce(dir, 60*time.Second)
+	m := NewConfigManager(dir, WithDebounce(60*time.Second))
 	defer m.Close()
 	fc := clockwork.NewFakeClock()
 	m.SetClock(fc)
@@ -772,7 +772,7 @@ func TestTriggerDebouncedReload_TriggerAfterFireDoesNotRearm(t *testing.T) {
 	writeHierarchicalFixture(t, dir, "90")
 
 	const window = 60 * time.Second
-	m := NewConfigManagerWithDebounce(dir, window)
+	m := NewConfigManager(dir, WithDebounce(window))
 	defer m.Close()
 	fc := clockwork.NewFakeClock()
 	m.SetClock(fc)

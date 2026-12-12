@@ -17,7 +17,7 @@ package main
 //   - git-sync and operator batch writes can drop 10+ files inside a single
 //     rsync burst. Debouncing collapses those into one full rehash.
 //   - Tests need deterministic batching; a 1ms window via
-//     NewConfigManagerWithDebounce(path, time.Millisecond) lets us fire N
+//     NewConfigManager(path, WithDebounce(time.Millisecond)) lets us fire N
 //     events fast and assert exactly one reload.
 //
 // Why it lives beside the ConfigManager struct (package main) and not inside

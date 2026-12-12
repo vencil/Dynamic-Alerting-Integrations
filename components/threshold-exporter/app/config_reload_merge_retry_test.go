@@ -81,7 +81,7 @@ func newMergeRetryFixture(t *testing.T, entry string) *mergeRetryFixture {
 	fresh, reg := freshMetrics(t)
 	f.reg = reg
 	f.log = &bytes.Buffer{}
-	f.m = NewConfigManagerWithDebounce(dir, 0)
+	f.m = NewConfigManager(dir, WithDebounce(0))
 	f.m.SetMetrics(fresh)
 	f.m.SetLogger(log.New(f.log, "", 0))
 	t.Cleanup(f.m.Close)

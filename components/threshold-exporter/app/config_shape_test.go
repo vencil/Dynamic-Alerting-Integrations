@@ -125,7 +125,7 @@ func TestLoad_DirMode_PublishesConfigShape(t *testing.T) {
 	writeTestYAML(t, filepath.Join(nested, "wide.yaml"), tenantsYAML("wide", 1, 30))
 
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -155,7 +155,7 @@ func TestIncrementalLoad_PublishesConfigShape(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "small.yaml"), tenantsYAML("small", 2, 1))
 
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -190,7 +190,7 @@ tenants:
     key_0: "6"
 `)
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -218,7 +218,7 @@ func TestLoad_DirMode_ConfigShapeIgnoresProfileExpansion(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "a.yaml"), "tenants:\n  prof-0:\n    _profile: gold\n")
 
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -236,7 +236,7 @@ func TestLoadInitial_RecordsInitialLoadDuration(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "a.yaml"), tenantsYAML("init", 3, 1))
 
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -246,7 +246,7 @@ func TestLoadInitial_RecordsInitialLoadDuration(t *testing.T) {
 	}
 
 	fresh2, _ := freshMetrics(t)
-	m2 := NewConfigManagerWithDebounce(dir, 0)
+	m2 := NewConfigManager(dir, WithDebounce(0))
 	m2.SetMetrics(fresh2)
 	if err := m2.LoadInitial(); err != nil {
 		t.Fatalf("LoadInitial: %v", err)
@@ -264,7 +264,7 @@ func TestLoadInitial_RecordsInitialLoadDuration(t *testing.T) {
 func TestLoadInitial_FailureLeavesGaugeUnset(t *testing.T) {
 	t.Parallel()
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(filepath.Join(t.TempDir(), "missing.yaml"), 0)
+	m := NewConfigManager(filepath.Join(t.TempDir(), "missing.yaml"), WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.LoadInitial(); err == nil {
 		t.Fatal("LoadInitial on a missing file returned nil error")

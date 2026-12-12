@@ -51,29 +51,9 @@ package main
 
 import (
 	"fmt"
-	"log"
-	"time"
-
-	"github.com/jonboulle/clockwork"
 
 	"github.com/vencil/threshold-exporter/pkg/confdmount"
 )
-
-// NewDecodingConfigManager is a directory-mode manager whose conf.d is the
-// path-encoded ConfigMap mounted at src, decoded into dir before each walk
-// (-config-decode-dir). dir is created when missing; it must be empty or
-// one this decoder made (confdmount.Materialize's rules).
-func NewDecodingConfigManager(src, dir string, debounceWindow time.Duration) *ConfigManager {
-	return &ConfigManager{
-		path:      dir,
-		isDir:     true,
-		decodeSrc: src,
-		clock:     clockwork.NewRealClock(),
-		metrics:   getConfigMetrics(),
-		logger:    log.Default(),
-		debounce:  debouncerState{window: debounceWindow},
-	}
-}
 
 // mountDecodeError is a decode of the ConfigMap mount that failed
 // (confdmount.Materialize's error, whatever it was). Its own type so the

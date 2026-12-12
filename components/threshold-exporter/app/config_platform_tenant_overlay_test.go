@@ -118,7 +118,7 @@ func newOverlayManager(t *testing.T, dir string) (*ConfigManager, *bytes.Buffer)
 	t.Helper()
 	fresh, _ := freshMetrics(t)
 	var buf bytes.Buffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&buf, "", 0))
 	t.Cleanup(m.Close)

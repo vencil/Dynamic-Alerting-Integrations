@@ -39,7 +39,7 @@ func newAuditedManager(t *testing.T, dir string) (*ConfigManager, *configMetrics
 	t.Helper()
 	fresh, _ := freshMetrics(t)
 	var logBuf bytes.Buffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&logBuf, "", 0))
 	t.Cleanup(m.Close)

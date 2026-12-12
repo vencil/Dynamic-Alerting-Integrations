@@ -351,7 +351,7 @@ tenants:
     mysql_connections: "70"
 `)
 
-			mgr := NewConfigManagerWithDebounce(dir, 0)
+			mgr := NewConfigManager(dir, WithDebounce(0))
 			mgr.SetLogger(log.New(io.Discard, "", 0))
 			if err := watchReload(mgr); err != nil {
 				t.Fatalf("initial load failed: %v", err)
@@ -416,7 +416,7 @@ tenants:
     mysql_connections: "70"
 `)
 
-			mgr := NewConfigManagerWithDebounce(dir, 0)
+			mgr := NewConfigManager(dir, WithDebounce(0))
 			mgr.SetLogger(log.New(io.Discard, "", 0))
 			if err := mgr.Load(); err != nil {
 				t.Fatalf("Load failed: %v", err)

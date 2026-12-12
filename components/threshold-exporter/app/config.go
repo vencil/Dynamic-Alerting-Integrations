@@ -315,52 +315,27 @@ type ConfigManager struct {
 
 	// clock abstracts time.NewTicker / time.AfterFunc so tests can drive
 	// the WatchLoop ticker + debounce timer deterministically with a
-	// clockwork.FakeClock instead of time.Sleep'ing for real wall-clock
-	// elapses. Production constructors plug in clockwork.NewRealClock();
-	// test code uses SetClock to swap in a FakeClock and then
-	// `Advance(window)` to fire timers synchronously. Origin: TRK-011
-	// deeper applied to exporter (mirrors PR #354 in tenant-api).
+	// clockwork.FakeClock instead of sleeping for real wall-clock elapses.
 	//
 	// #3368: it is also the instant every schedule resolve of this manager
 	// reads (Now) — /metrics, /config and the values-not-served audit — so
 	// a test that sets a fake one pins `window:` / `expires:` for all three.
-	// Guarded by mu: read through getClock, written by SetClock.
+	// Fixed at construction (WithClock); read through getClock.
 	clock clockwork.Clock
 
-	// metrics is this manager's *configMetrics instance. Production
-	// constructors plug in the package-level singleton via
-	// getConfigMetrics() so production behavior is unchanged. Tests can
-	// swap a fresh instance via SetMetrics for parallel-safe observation
-	// — foundation for #4a (drop withIsolatedMetrics global swap).
-	//
-	// Until follow-up PRs convert all ConfigManager methods + scanner
-	// signatures to use this field, the global getConfigMetrics()
-	// helpers are still in use by callsites. The field exists today
-	// as the injection seam.
+	// metrics and logger are what this manager writes its config metrics and
+	// log lines to. Fixed at construction (WithMetrics / WithLogger), read
+	// through getMetrics / getLogger; a test passes a fresh set and a logger
+	// over a buffer to observe only its own manager.
 	metrics *configMetrics
-
-	// logger is this manager's *log.Logger instance. Production
-	// constructors plug in log.Default() so production behavior is
-	// unchanged (every log.Printf in the package code today writes to
-	// log.Default's writer; routing through m.logger is a no-op for
-	// production). Tests can swap a per-test logger writing to a
-	// captured bytes.Buffer via SetLogger for parallel-safe log
-	// capture — foundation for #4b (drop log.SetOutput global swap).
-	//
-	// Until follow-up PRs convert all log.Printf callsites in package
-	// methods to m.getLogger().Printf and add WithLogger variants for
-	// scanner free functions, the package-level log.Default() is still
-	// the routing destination. The field exists today as the injection
-	// seam.
-	logger *log.Logger
+	logger  *log.Logger
 
 	// freeOSMemAfterReload, when true, makes the reload pipeline call
 	// runtime/debug.FreeOSMemory() after each diffAndReload so the Go
 	// runtime returns idle heap pages to the OS instead of holding the
 	// high-water mark. Opt-in lever for #459 (sys_bytes / heap_idle creep
-	// under sustained reload); default false = unchanged behavior. Set
-	// once at startup from the -free-os-mem-after-reload flag, before
-	// WatchLoop starts.
+	// under sustained reload); default false. Fixed at construction
+	// (WithFreeOSMemAfterReload).
 	freeOSMemAfterReload bool
 
 	// Sub-struct field groups — v2.8.0 PR-5 decomposed the original
@@ -375,95 +350,98 @@ type ConfigManager struct {
 // DefaultDebounceWindow is the default burst-coalescing window (the
 // --scan-debounce flag's default). Chosen to match fsnotify storms from K8s ConfigMap volume
 // symlink rotation (~50-200ms) with a safety margin; tunable via the
-// --scan-debounce flag (see main.go) and overridable for tests via
-// NewConfigManagerWithDebounce.
+// --scan-debounce flag (see main.go) and per manager via WithDebounce.
 const DefaultDebounceWindow = 300 * time.Millisecond
 
-// NewConfigManagerWithDebounce constructs a ConfigManager with a custom
-// debounce window. Pass 0 to disable debouncing (WatchLoop reloads
-// synchronously on every detected diff, matching v2.6.0 behavior). Used by
-// tests to inject a 1ms window for deterministic batch assertions.
-func NewConfigManagerWithDebounce(path string, debounceWindow time.Duration) *ConfigManager {
-	info, err := os.Stat(path)
-	isDir := err == nil && info.IsDir()
+// ConfigOption sets one property of a ConfigManager at construction. The
+// metrics, logger and clock are fixed once NewConfigManager returns, so every
+// read of them is a plain field read.
+type ConfigOption func(*ConfigManager)
 
-	return &ConfigManager{
+// WithDebounce sets the burst-coalescing window (default
+// DefaultDebounceWindow). 0 disables debouncing: WatchLoop reloads
+// synchronously on every detected diff.
+func WithDebounce(window time.Duration) ConfigOption {
+	return func(m *ConfigManager) { m.debounce.window = window }
+}
+
+// WithLogger sets the logger the manager writes to (default log.Default()).
+func WithLogger(logger *log.Logger) ConfigOption {
+	return func(m *ConfigManager) { m.logger = logger }
+}
+
+// WithMetrics sets the config metrics the manager writes (default the
+// process-wide set, getConfigMetrics()).
+func WithMetrics(metrics *configMetrics) ConfigOption {
+	return func(m *ConfigManager) { m.metrics = metrics }
+}
+
+// WithClock sets the clock of WatchLoop's ticker, the debounce and expiry
+// timers, and Now — the instant every schedule resolve of this manager reads
+// (default the real clock).
+func WithClock(c clockwork.Clock) ConfigOption {
+	return func(m *ConfigManager) { m.clock = c }
+}
+
+// WithDecodeFrom makes the manager a directory-mode manager whose conf.d is
+// the path-encoded ConfigMap mounted at src, decoded into the manager's path
+// before each walk (-config-decode-dir; config_decode.go). The path is
+// created when missing; it must be empty or one this decoder made
+// (confdmount.Materialize's rules).
+func WithDecodeFrom(src string) ConfigOption {
+	return func(m *ConfigManager) { m.decodeSrc = src }
+}
+
+// WithFreeOSMemAfterReload makes the reload pipeline call
+// runtime/debug.FreeOSMemory() after each reload (#459; default off).
+func WithFreeOSMemAfterReload(enabled bool) ConfigOption {
+	return func(m *ConfigManager) { m.freeOSMemAfterReload = enabled }
+}
+
+// NewConfigManager constructs a ConfigManager for path: a single YAML file,
+// or a conf.d directory (directory mode). With WithDecodeFrom, path is the
+// decode directory and the manager is in directory mode whatever path holds
+// now.
+func NewConfigManager(path string, opts ...ConfigOption) *ConfigManager {
+	m := &ConfigManager{
 		path:     path,
-		isDir:    isDir,
-		clock:    clockwork.NewRealClock(),
+		clock:    realClock,
 		metrics:  getConfigMetrics(),
 		logger:   log.Default(),
-		debounce: debouncerState{window: debounceWindow},
+		debounce: debouncerState{window: DefaultDebounceWindow},
 	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	if m.decodeSrc != "" {
+		m.isDir = true
+	} else if info, err := os.Stat(path); err == nil && info.IsDir() {
+		m.isDir = true
+	}
+	return m
 }
 
-// SetClock swaps the clock used by WatchLoop's ticker + the debounce
-// timer, and the instant Now returns (the scrape's, #3368). Test-only — production code constructs managers via
-// NewConfigManagerWithDebounce which installs a real clock. Calling
-// this AFTER WatchLoop has started is undefined (the ticker is bound
-// to whichever clock was current at NewTicker time).
-func (m *ConfigManager) SetClock(c clockwork.Clock) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.clock = c
-}
+// realClock is the clock of a manager built without one (a test's struct
+// literal); clockwork's real clock holds no state.
+var realClock = clockwork.NewRealClock()
 
-// getClock returns the manager's clock, read under m.mu like every other
-// access to it; a manager built without one (a test's struct literal) gets
-// a real clock installed on first use. Never call it with m.mu held.
+// getClock returns the manager's clock. Fixed at construction, so no lock;
+// a manager built without one gets the real clock.
 func (m *ConfigManager) getClock() clockwork.Clock {
-	m.mu.RLock()
-	c := m.clock
-	m.mu.RUnlock()
-	if c != nil {
-		return c
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.clock == nil {
-		m.clock = clockwork.NewRealClock()
+		return realClock
 	}
 	return m.clock
 }
 
-// SetMetrics swaps the *configMetrics instance this manager bumps.
-// Test-only — production code receives the package-level singleton
-// from the constructor. Tests use this to inject a fresh instance for
-// parallel-safe observation; mirrors SetClock. Foundation for #4a.
-func (m *ConfigManager) SetMetrics(metrics *configMetrics) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.metrics = metrics
-}
-
-// getMetrics returns m.getMetrics(), lazy-initializing to the global
-// singleton if the constructor was bypassed (test struct-literal
-// pattern). Always returns a non-nil pointer so callers can write
-// `m.getMetrics().IncReloadTrigger(...)` without nil-panic worry.
+// getMetrics returns the manager's config metrics. Fixed at construction, so
+// no lock; a manager built without them (a test's struct literal) writes the
+// process-wide set. Never nil.
 func (m *ConfigManager) getMetrics() *configMetrics {
-	m.mu.RLock()
-	mm := m.metrics
-	m.mu.RUnlock()
-	if mm != nil {
-		return mm
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.metrics == nil {
-		m.metrics = getConfigMetrics()
+		return getConfigMetrics()
 	}
 	return m.metrics
-}
-
-// SetLogger swaps the *log.Logger this manager writes Printf calls to.
-// Test-only — production code receives log.Default() from the
-// constructor. Tests use this to inject a per-test logger writing to a
-// captured bytes.Buffer for parallel-safe log capture; mirrors
-// SetMetrics. Foundation for #4b.
-func (m *ConfigManager) SetLogger(logger *log.Logger) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.logger = logger
 }
 
 // SetAfterCommitUnlockForTest installs a callback fired by commitConfig
@@ -503,44 +481,19 @@ func (m *ConfigManager) SetAfterHierarchyInstallForTest(fn func()) {
 	m.afterHierarchyInstall = fn
 }
 
-// getLogger returns m.logger, lazy-initializing to log.Default() if
-// the constructor was bypassed (test struct-literal pattern). Always
-// returns a non-nil pointer so callers can write
-// `m.getLogger().Printf(...)` without nil-panic worry. Mirrors
-// getMetrics.
+// getLogger returns the manager's logger. Fixed at construction, so no lock;
+// a manager built without one (a test's struct literal) writes to
+// log.Default(). Never nil.
 func (m *ConfigManager) getLogger() *log.Logger {
-	m.mu.RLock()
-	lg := m.logger
-	m.mu.RUnlock()
-	if lg != nil {
-		return lg
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.logger == nil {
-		m.logger = log.Default()
+		return log.Default()
 	}
 	return m.logger
 }
 
-// SetFreeOSMemAfterReload toggles the post-reload runtime/debug.FreeOSMemory()
-// call (#459). Production wires this from the -free-os-mem-after-reload flag
-// in main(); call it before WatchLoop starts. Default (never called) is
-// false, preserving the pre-#459 behavior where the Go runtime decides
-// return-to-OS pacing on its own.
-func (m *ConfigManager) SetFreeOSMemAfterReload(enabled bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.freeOSMemAfterReload = enabled
-}
-
-// freeOSMemEnabled reads the lever under RLock. Mirrors getMetrics/getLogger:
-// the flag is set once before WatchLoop starts, but the read happens on the
-// reload goroutine, so the RLock keeps the race detector quiet against a
-// test that toggles it concurrently.
+// freeOSMemEnabled is the -free-os-mem-after-reload lever (#459), fixed at
+// construction.
 func (m *ConfigManager) freeOSMemEnabled() bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
 	return m.freeOSMemAfterReload
 }
 
@@ -2133,7 +2086,7 @@ func (m *ConfigManager) WatchLoop(interval time.Duration, stopCh <-chan struct{}
 // tickOnce performs ONE iteration of the polling cycle (detect change →
 // trigger debounced reload, OR full single-file reload). Extracted from
 // WatchLoop so tests can drive the pipeline synchronously without the
-// real ticker — when paired with NewConfigManagerWithDebounce(dir, 0)
+// real ticker — when paired with NewConfigManager(dir, WithDebounce(0))
 // the entire detect→reload chain becomes deterministic, eliminating the
 // real-time-dependent flake that motivated TRK-011.
 //

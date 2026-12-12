@@ -469,7 +469,7 @@ func TestDiffAndReload_StampsLastReloadCompleteOnSuccess(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -505,7 +505,7 @@ func TestDiffAndReload_StampsAfterAtomicSwap(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -535,7 +535,7 @@ func TestDiffAndReload_EmitsMetricsForSourceChange(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {

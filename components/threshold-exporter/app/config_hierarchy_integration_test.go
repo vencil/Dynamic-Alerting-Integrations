@@ -136,7 +136,7 @@ func TestHierarchicalLoad_CommitsChainAndServesOverride(t *testing.T) {
 //
 // The fix is architectural, not retry-based: route the test through
 // `tickOnce()` (extracted from WatchLoop's body) with a synchronous
-// debounce window (`NewConfigManagerWithDebounce(dir, 0)` makes
+// debounce window (`NewConfigManager(dir, WithDebounce(0))` makes
 // triggerDebouncedReload call diffAndReload inline). No goroutine, no
 // ticker, no time.Sleep, no waitFor — the test asserts deterministically
 // after a single tickOnce() call that the hash changed.
@@ -155,7 +155,7 @@ func TestWatchLoop_DebouncedReload_DetectsFileChange(t *testing.T) {
 	// before triggerDebouncedReload returns. Combined with manual
 	// tickOnce() calls, the entire detect→reload pipeline is
 	// observable from a single synchronous test goroutine.
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -234,7 +234,7 @@ defaults:
 	// Snapshot goroutine count before manager spawns any background work.
 	goBefore := runtime.NumGoroutine()
 
-	m := NewConfigManagerWithDebounce(dir, 10*time.Millisecond)
+	m := NewConfigManager(dir, WithDebounce(10*time.Millisecond))
 	defer m.Close()
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)

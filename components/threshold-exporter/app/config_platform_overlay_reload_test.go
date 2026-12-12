@@ -250,7 +250,7 @@ func TestReload_PlatformTenantsEdit_MovesMergedHash(t *testing.T) {
 				"ty.yaml":        "tenants:\n  ty: {}\n",
 			})
 			fresh, _ := freshMetrics(t)
-			m := NewConfigManagerWithDebounce(dir, 0)
+			m := NewConfigManager(dir, WithDebounce(0))
 			m.SetMetrics(fresh)
 			m.SetLogger(log.New(io.Discard, "", 0))
 			defer m.Close()

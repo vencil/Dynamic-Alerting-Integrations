@@ -18,7 +18,7 @@ package main
 // each key a top-level symlink `key -> ..data/key`; an update writes a new
 // generation and swaps `..data` with one rename.
 //
-// Seams: NewConfigManagerWithDebounce / NewDecodingConfigManager with a
+// Seams: NewConfigManager (WithDebounce, WithDecodeFrom) with a
 // zero window (synchronous reload), SetMetrics(fresh) + SetLogger(buffer),
 // SetAfterHierarchyInstallForTest for the instant inside a reload.
 
@@ -196,8 +196,8 @@ func TestDecodedMount_ServesWhatTheTreeServes(t *testing.T) {
 	writeTree(t, treeDir, decodeFixture("60"))
 	kubeletConfigMapMount(t, mount, "2026_12_02_00_00_00.1", encodeKeys(t, decodeFixture("60")))
 
-	tree, _ := newQuietManager(t, NewConfigManagerWithDebounce(treeDir, 0))
-	dec, decLog := newQuietManager(t, NewDecodingConfigManager(mount, decodeDir, 0))
+	tree, _ := newQuietManager(t, NewConfigManager(treeDir, WithDebounce(0)))
+	dec, decLog := newQuietManager(t, NewConfigManager(decodeDir, WithDecodeFrom(mount), WithDebounce(0)))
 	if err := tree.Load(); err != nil {
 		t.Fatalf("tree Load: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestDecodedMount_TickDoesNotRewriteTheTreeUnderARunningReload(t *testing.T)
 		t.Fatal(err)
 	}
 	kubeletConfigMapMount(t, mount, "g1", encodeKeys(t, decodeFixture("60")))
-	m, _ := newQuietManager(t, NewDecodingConfigManager(mount, decodeDir, 0))
+	m, _ := newQuietManager(t, NewConfigManager(decodeDir, WithDecodeFrom(mount), WithDebounce(0)))
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestEncodedMount_RefusedWithoutDecode(t *testing.T) {
 	t.Parallel()
 	mount := t.TempDir()
 	kubeletConfigMapMount(t, mount, "g1", encodeKeys(t, decodeFixture("60")))
-	m, _ := newQuietManager(t, NewConfigManagerWithDebounce(mount, 0))
+	m, _ := newQuietManager(t, NewConfigManager(mount, WithDebounce(0)))
 	var ere *confdmount.EncodedRootError
 	if err := m.Load(); !errors.As(err, &ere) {
 		t.Fatalf("Load of an encoded mount: %v, want an EncodedRootError", err)
@@ -318,7 +318,7 @@ func TestEncodedMount_RefusedWithoutDecode(t *testing.T) {
 	// it and the flat config keeps serving.
 	flat := t.TempDir()
 	kubeletConfigMapMount(t, flat, "g1", map[string]string{"t-root.yaml": "tenants:\n  t-root:\n    cpu_pct: \"50\"\n"})
-	f, _ := newQuietManager(t, NewConfigManagerWithDebounce(flat, 0))
+	f, _ := newQuietManager(t, NewConfigManager(flat, WithDebounce(0)))
 	if err := f.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +360,7 @@ func TestDecodedMount_BadKeyKeepsThePreviousTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	kubeletConfigMapMount(t, mount, "g1", encodeKeys(t, decodeFixture("60")))
-	m, _ := newQuietManager(t, NewDecodingConfigManager(mount, decodeDir, 0))
+	m, _ := newQuietManager(t, NewConfigManager(decodeDir, WithDecodeFrom(mount), WithDebounce(0)))
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +409,7 @@ func TestDecodedMount_MissingMountIsAWalkError(t *testing.T) {
 				t.Fatal(err)
 			}
 			kubeletConfigMapMount(t, mount, "g1", encodeKeys(t, decodeFixture("60")))
-			m, _ := newQuietManager(t, NewDecodingConfigManager(mount, filepath.Join(base, "decoded"), 0))
+			m, _ := newQuietManager(t, NewConfigManager(filepath.Join(base, "decoded"), WithDecodeFrom(mount), WithDebounce(0)))
 			if err := m.Load(); err != nil {
 				t.Fatal(err)
 			}
@@ -443,7 +443,7 @@ func TestDecodedMount_UnlistableMountIsRootUnreadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	kubeletConfigMapMount(t, mount, "g1", encodeKeys(t, decodeFixture("60")))
-	m, _ := newQuietManager(t, NewDecodingConfigManager(mount, filepath.Join(base, "decoded"), 0))
+	m, _ := newQuietManager(t, NewConfigManager(filepath.Join(base, "decoded"), WithDecodeFrom(mount), WithDebounce(0)))
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}

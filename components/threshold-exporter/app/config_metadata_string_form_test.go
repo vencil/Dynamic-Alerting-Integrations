@@ -18,7 +18,7 @@ func TestLoad_DirMode_PublishesMetadataStringForm(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "b.yaml"), "tenants:\n  t-b:\n    _metadata:\n      environment: production\n")
 
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -49,7 +49,7 @@ func TestIncrementalLoad_MetadataStringFormCountsUnchangedFiles(t *testing.T) {
 	writeTestYAML(t, filepath.Join(dir, "b.yaml"), "tenants:\n  t-b:\n    key_0: \"1\"\n")
 
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -68,7 +68,7 @@ func TestLoad_SingleFile_PublishesMetadataStringForm(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeTestYAML(t, path, "profiles:\n  gold:\n    _metadata: \"tier: gold\"\ntenants:\n  t-a:\n    _metadata: \"owner: a\"\n  t-b:\n    _metadata: ~\n")
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	m.SetMetrics(fresh)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)

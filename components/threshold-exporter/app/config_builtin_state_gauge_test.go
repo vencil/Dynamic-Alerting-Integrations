@@ -71,7 +71,7 @@ func assertBuiltinStates(t *testing.T, what string, got, want map[string]string)
 func newGaugedManager(t *testing.T, path string) (*ConfigManager, *configMetrics) {
 	t.Helper()
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManagerWithDebounce(path, 0)
+	m := NewConfigManager(path, WithDebounce(0))
 	t.Cleanup(m.Close)
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(io.Discard, "", 0))

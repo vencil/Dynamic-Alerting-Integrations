@@ -129,7 +129,7 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	fresh, _ := freshMetrics(t)
 	dir := buildSlowWriteFixture(t, numFiles)
 
-	m := NewConfigManagerWithDebounce(dir, debounceWin)
+	m := NewConfigManager(dir, WithDebounce(debounceWin))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {

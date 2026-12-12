@@ -127,7 +127,7 @@ func TestBlastRadius_AppliedOnDefaultsChange(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -170,7 +170,7 @@ func TestBlastRadius_ShadowedSplitFromApplied(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -207,7 +207,7 @@ func TestBlastRadius_CosmeticOnCommentEdit(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -265,7 +265,7 @@ tenants:
     redis_connections: "65"
 `)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -314,7 +314,7 @@ func TestBlastRadius_DeleteEmitsDeleteBucket(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -341,7 +341,7 @@ func TestBlastRadius_NewTenantEmitsNewBucket(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -370,7 +370,7 @@ func TestBlastRadius_UnchangedTickEmitsNothing(t *testing.T) {
 	dir := t.TempDir()
 	writeBlastRadiusFixture(t, dir)
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	defer m.Close()
 	if err := m.Load(); err != nil {
@@ -408,7 +408,7 @@ func TestBlastRadius_UndeterminedEffectIsUnknownAndLogged(t *testing.T) {
 	writeBlastRadiusFixture(t, dir)
 
 	var buf syncBuffer
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&buf, "", 0))
 	defer m.Close()
