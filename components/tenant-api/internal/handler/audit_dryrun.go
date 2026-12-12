@@ -21,11 +21,13 @@ package handler
 // error echo (candidate_invalid deliberately includes parse detail, which
 // names declared claim keys).
 //
-// Handler check order (mirrors audit_reverse.go; the bar stays first):
+// Handler check order (mirrors audit_reverse.go; the bar stays first in the
+// handler — the route's AcceptQuery, which reads parameter names only and
+// never {id} or the body, answers a malformed query with 400 before it):
 //
 //	 1. PlatformAdminNonOrgScoped(bar)   → constant 403 (byte-identical P6)
 //	 2. ValidateTenantID                 → 400
-//	 3. query-param validation (strict)  → 400
+//	 3. query-param values (strict)      → 400
 //	 4. bounded body read (d.MaxBody)    → 413 over the cap
 //	 5. JSON shell / candidate.rbac_yaml presence → 400
 //	 6. rbac.ParseCandidateConfig        → 400 CANDIDATE_INVALID + detail
@@ -220,10 +222,10 @@ var dryRunCaveats = []string{
 // @Param       view    query string        false "Report projection"  Enums(full, redacted) default(full)
 // @Param       body    body  DryRunRequest true  "Candidate config envelope"
 // @Success     200 {object} DryRunResponse
-// @Failure     400 {object} map[string]string
-// @Failure     401 {object} map[string]string
-// @Failure     403 {object} map[string]string
-// @Failure     413 {object} map[string]string
+// @Failure     400 {object} ErrorResponse
+// @Failure     401 {object} ErrorResponse
+// @Failure     403 {object} ErrorResponse
+// @Failure     413 {object} ErrorResponse
 // @Router      /api/v1/audit/tenants/{id}/access-report/dry-run [post]
 func DryRunTenantAccessReport(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
