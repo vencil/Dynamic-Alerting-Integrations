@@ -120,7 +120,7 @@ grep "ns/op" /tmp/bench.txt   # 僅看結果行
 - `CONFDIR` 裡指向樹外的相對 symlink 在複本裡會斷，`confd-split` 以「not read whole」拒絕（rc 2）。刻意不解參照：目錄 symlink 解開後複本會多出 exporter 不讀的檔
 - 中斷（Ctrl-C）在 `helm upgrade --wait` 期間會讓 release 停在 `pending-upgrade`，清理的 `helm upgrade` 會被擋；先 `helm rollback threshold-exporter -n monitoring` 再重跑清理
 - **scrape cycle 等待必須 ≥ 35s**（2 × 15s scrape_interval + buffer）
-- 完成後自動清理：重新部署 `CONFDIR` 的切片、核對 Deployment 掛回原切片、刪掉只屬於注入的切片；失敗時 state 檔保留（權限 0600，記著原切片的 manifest 與 values），`python3 scripts/ops/bench_synth_tenants.py cleanup --state-file <檔>` 重試。清理先看 Deployment 掛什麼：掛注入切片才 rollout 回原切片；已掛原切片只刪注入切片；兩者皆非（之後有人部署了別的設定）就拒絕（rc 1）、叢集不動，注入切片要手動刪
+- 完成後自動清理：重新部署 `CONFDIR` 的切片、核對 Deployment 掛回原切片、刪掉只屬於注入的切片；失敗時 state 檔保留（權限 0600，記著原切片的 manifest 與 values），`python3 scripts/ops/bench_synth_tenants.py cleanup --state-file <檔>` 重試。清理先看 Deployment 掛什麼：掛注入或原切片都 rollout 回原切片（spec 已是原切片不代表 rollout 完成，仍走 `helm --wait`）；兩者皆非（之後有人部署了別的設定）就拒絕（rc 1）、叢集不動，重試也無用，注入切片要手動刪
 - Kind 環境 100 tenant 安全；1000+ tenant 可能撐爆記憶體
 
 ## Alertmanager Bench 注意事項

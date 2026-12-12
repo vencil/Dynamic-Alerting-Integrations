@@ -24,10 +24,10 @@ inject:
   5. Server-side apply the injected shards, `helm upgrade --reuse-values -f
      <values.yaml>`, and read the Deployment back.
 
-cleanup: read what the Deployment mounts. The injected shards: apply the
-original shards again (the garbage collector may have taken one), `helm
-upgrade --reuse-values` with the original values, read the Deployment back
-(must mount exactly the original shards). The original shards: no rollout.
+cleanup: read what the Deployment mounts. The injected or the original
+shards: apply the original shards again (the garbage collector may have
+taken one), `helm upgrade --reuse-values --wait` with the original values,
+read the Deployment back (must mount exactly the original shards).
 Anything else: refused, nothing written (it was deployed after the
 benchmark). Then delete the shards only the injected list named and check
 they are gone.
@@ -333,28 +333,29 @@ def cmd_inject(config_dir: Path, n: int, state_file: Path) -> int:
 def cmd_cleanup(state_file: Path) -> int:
     state = json.loads(state_file.read_text(encoding="utf-8"))
     original, injected = state["original"], state["injected"]
-    # What is mounted now decides what cleanup may write. The injected shards:
-    # roll the original back. The original ones (the inject never reached
-    # the release, or an earlier cleanup did): only the deletes are left.
-    # Anything else was deployed after the benchmark; putting the recorded
-    # original back would overwrite it. Refused, nothing written, state kept.
+    # What is mounted now decides whether cleanup may write. The injected or
+    # the original shards: the benchmark's own states — roll the original
+    # out. Even when the spec already names the original shards it is rolled
+    # out again: the spec says nothing about the rollout (an earlier
+    # cleanup's `helm --wait` may have timed out with the old pods still
+    # serving the injected shards), and `--wait` does. Anything else was
+    # deployed after the benchmark; putting the recorded original back would
+    # overwrite it. Refused, nothing written, state kept.
     live = live_shards()
-    if live != original:
-        if live != injected:
-            print(f"ERROR: deployment/{DEPLOYMENT} mounts neither the injected nor "
-                  f"the original shards ({shard_difference(live, injected)}); "
-                  "something was deployed after the benchmark, and restoring "
-                  f"{state_file} would overwrite it. Nothing was changed; delete "
-                  "the synthetic tenant shards by hand: "
-                  + ", ".join(sorted(set(injected) - set(original))), file=sys.stderr)
-            return EXIT_VIOLATION
-        with tempfile.TemporaryDirectory(prefix="bench-synth-") as scratch:
-            work = Path(scratch)
-            for name in ("configmaps", "values"):
-                with open(work / f"{name}.yaml", "w", encoding="utf-8",
-                          newline="\n") as fh:
-                    fh.write(state[f"original_{name}_yaml"])
-            deploy(work)
+    if live not in (original, injected):
+        print(f"ERROR: deployment/{DEPLOYMENT} mounts neither the injected nor "
+              f"the original shards ({shard_difference(live, injected)}); "
+              "something was deployed after the benchmark, and restoring "
+              f"{state_file} would overwrite it. Nothing was changed; delete "
+              "the synthetic tenant shards by hand: "
+              + ", ".join(sorted(set(injected) - set(original))), file=sys.stderr)
+        return EXIT_VIOLATION
+    with tempfile.TemporaryDirectory(prefix="bench-synth-") as scratch:
+        work = Path(scratch)
+        for name in ("configmaps", "values"):
+            with open(work / f"{name}.yaml", "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(state[f"original_{name}_yaml"])
+        deploy(work)
     diff = shard_difference(live_shards(), original)
     if diff:
         print(f"ERROR: after cleanup deployment/{DEPLOYMENT} does not mount the "

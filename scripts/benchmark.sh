@@ -259,7 +259,7 @@ if [[ "${UNDER_LOAD}" == true ]]; then
       return 0
     fi
     SYNTH_CLEANUP=failed
-    err "Synthetic tenant cleanup FAILED — the exporter may still serve the synthetic tenants; ${SYNTH_STATE} records the original shards (kept for you). Retry with: python3 ${BENCH_SYNTH} cleanup --state-file ${SYNTH_STATE} (an interrupted helm leaves the release pending-upgrade: helm rollback threshold-exporter -n monitoring first)"
+    err "Synthetic tenant cleanup FAILED — the exporter may still serve the synthetic tenants; ${SYNTH_STATE} records the original shards (kept for you). Retry with: python3 ${BENCH_SYNTH} cleanup --state-file ${SYNTH_STATE} (an interrupted helm leaves the release pending-upgrade: helm rollback threshold-exporter -n monitoring first). A retry cannot help when the cleanup above said the Deployment mounts neither the injected nor the original shards: something was deployed since; delete the shards it lists by hand"
     return 1
   }
   # ⚠️ NOT GUARDED: no test runs this trap wiring or the cleanup `exit 1` below.

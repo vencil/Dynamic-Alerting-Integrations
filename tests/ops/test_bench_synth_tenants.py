@@ -302,6 +302,8 @@ def test_without_helm_nothing_is_applied(cluster):
 
 
 @_posix
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
+                    reason="root ignores a directory's write bit: nothing to tell apart")
 def test_a_read_only_config_dir_can_be_benchmarked(cluster):
     """複本沿用來源權限；0555 的樹在非 root 下會讓暫存根目錄寫不進 synth 檔。"""
     cluster.config_dir.chmod(0o555)
@@ -328,8 +330,9 @@ def test_cleanup_refuses_when_something_else_was_deployed_since(cluster, tmp_pat
 
 
 @_posix
-def test_cleanup_when_the_original_is_still_mounted_only_deletes(cluster):
-    """注入沒走到 release（helm 沒改掛）：不再 rollout，只刪注入的切片。"""
+def test_cleanup_when_the_spec_already_names_the_original_still_rolls_out(cluster):
+    """spec 已掛原切片不代表 rollout 完成（前一次清理的 --wait 可能逾時、舊 pod
+    還掛著注入切片）：仍跑 helm --wait，不只刪切片就報 Restored。"""
     original = cluster.st()["mounted"]
     cluster.fail("helm-noop")
     assert cluster.inject(2).returncode == 1
@@ -338,7 +341,8 @@ def test_cleanup_when_the_original_is_still_mounted_only_deletes(cluster):
     cluster.save(st)
     r = cluster.cleanup()
     assert r.returncode == 0, r.stderr
-    assert not any(c[0] == "helm" or c[1] == "apply" for c in cluster.writes())
+    helm = [c for c in cluster.writes() if c[0] == "helm"]
+    assert len(helm) == 1 and "--wait" in helm[0]
     assert cluster.st()["cms"] == sorted(original)
 
 
