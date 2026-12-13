@@ -10,6 +10,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import TenantManager from '../src/interactive/tools/tenant-manager.jsx';
+import { renderInShell } from './helpers/in-shell';
 import { DEMO_TENANTS } from '../src/interactive/tools/tenant-manager/fixtures/demo-tenants.js';
 import {
   signInUrl, redirectToSignIn, SIGN_IN_ATTEMPT_KEY, SIGN_IN_RETRY_WINDOW_MS,
@@ -109,8 +110,11 @@ describe('TenantManager — offline copy (#3306)', () => {
       }
       return Promise.reject(new Error('no API on this host'));
     }));
-    render(<TenantManager />);
-    expect(await screen.findByTestId('offline-data-notice')).toHaveTextContent(/Offline data/);
+    renderInShell(<TenantManager />);
+    const banner = await screen.findByTestId('capability-banner');
+    expect(banner).toHaveAttribute('data-mode', 'offline');
+    expect(banner).toHaveTextContent(/Offline data/);
+    expect(banner).toHaveTextContent(/platform-data\.json/);
     await waitFor(() => expect(screen.getAllByText('t-real').length).toBeGreaterThan(0));
     for (const name of Object.keys(DEMO_TENANTS)) {
       expect(screen.queryByText(name)).toBeNull();
@@ -139,6 +143,28 @@ describe('TenantManager — offline copy (#3306)', () => {
     expect(await screen.findByLabelText('Tenant: t-old — production unknown')).toBeTruthy();
     expect(screen.getByLabelText('Tenant: t-none — production unknown')).toBeTruthy();
     expect(screen.queryByLabelText(/Tenant: t-(old|none) — production normal/)).toBeNull();
+  });
+
+  it('stat cards: a value the copy does not hold is "—" with its reason, never a blank label or "unknown"', async () => {
+    stubAssign();
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      const u = String(url);
+      if (u.includes('platform-data.json')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          tenant_metadata: { 't-a': {}, 't-b': {} },
+        }) } as any);
+      }
+      return Promise.reject(new Error('no API on this host'));
+    }));
+    render(<TenantManager />);
+    await screen.findByText('Total Tenants');
+    const cards = await screen.findAllByTestId('stat-card');
+    const text = cards.map((c) => c.textContent);
+    expect(text).toEqual([
+      '2Total Tenants',
+      '—EnvironmentTheir config sets no environment.',
+      '—ModeThe offline copy holds no mode; it is derived from config once tenant-api answers.',
+    ]);
   });
 
   it('offers no group delete over the offline copy, even with /api/v1/me granting write', async () => {

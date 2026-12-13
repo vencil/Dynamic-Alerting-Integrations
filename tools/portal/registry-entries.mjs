@@ -60,14 +60,15 @@ export function registryEntryPoints(tools) {
 
 /**
  * The text of *tool*'s generated entry: import the tool's `file:` and hand it
- * to mountTool (entries/mount-tool.jsx) with its key and `shell:`
- * (tests/registry-entries.test.ts holds every `shell:` to one mountTool knows).
+ * to mountTool (entries/mount-tool.jsx) with its key, `shell:` (null when
+ * unset) and `title:` (tests/registry-entries.test.ts holds every `shell:`
+ * to one mountTool knows).
  */
 export function entrySource(tool) {
-  const shell = tool.shell === undefined ? '' : `, ${JSON.stringify(tool.shell)}`;
+  const args = [tool.key, tool.shell ?? null, tool.title ?? null].map((v) => JSON.stringify(v)).join(', ');
   return `import Tool from ${JSON.stringify(resolve(REPO_ROOT, tool.file))};\n`
     + `import { mountTool } from ${JSON.stringify(MOUNT_FILE)};\n`
-    + `mountTool(Tool, ${JSON.stringify(tool.key)}${shell});\n`;
+    + `mountTool(Tool, ${args});\n`;
 }
 
 /** esbuild plugin that serves each tool's generated entry (entrySource). */

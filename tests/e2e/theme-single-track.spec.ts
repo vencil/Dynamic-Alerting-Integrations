@@ -1,10 +1,12 @@
 /**
  * Dark mode is one mechanism: <html data-theme> (ADR-015, #4290, #4372).
  *
- * The loader sets only `data-theme` — never the class `dark` — and its own
- * chrome follows `[data-theme="dark"]`: the body and the back link are checked
- * here (a rule left on `html.dark` stays light on the dark page); one that set
- * the class again fails the class check.
+ * The loader sets only `data-theme` — never the class `dark` — and the page
+ * follows `[data-theme="dark"]`: the loader's body and the ToolShell header's
+ * back link (design tokens) are checked here (a rule left on `html.dark` stays
+ * light on the dark page); one that set the class again fails the class check.
+ * The theme button is the ToolShell header's; it runs the loader's
+ * `window.__daChrome.cycleTheme`, so a tool is loaded to have the button.
  *
  * Tailwind's CSS is generated at build time (tools/portal/tailwind-build.mjs)
  * with a `darkMode` variant that never matches, so a `dark:` class has no
@@ -17,14 +19,15 @@
  * the scan measured nothing. The per-tool smoke checks run the same scan on
  * every tool they load.
  *
- * No component is loaded: this is the loader's own behaviour.
+ * The tool loaded is the glossary: static, no API.
  */
 import { test, expect, Page } from '@playwright/test';
 import { tailwindGeneratedRules } from './fixtures/portal-tool-smoke';
 
 const DARK_BODY = 'rgb(15, 23, 42)'; // #0f172a
 const LIGHT_BODY = 'rgb(248, 250, 252)'; // #f8fafc
-const BACK_LINK = { dark: 'rgb(148, 163, 184)', light: 'rgb(100, 116, 139)' }; // #94a3b8 / #64748b
+// --da-color-accent in each theme (design-tokens.css).
+const BACK_LINK = { dark: 'rgb(96, 165, 250)', light: 'rgb(37, 99, 235)' };
 
 async function openLoader(page: Page, pref: string) {
   await page.addInitScript((p) => {
@@ -34,7 +37,8 @@ async function openLoader(page: Page, pref: string) {
       /* storage blocked: the tests below then fail on the theme */
     }
   }, pref);
-  await page.goto('../assets/jsx-loader.html');
+  await page.goto('../assets/jsx-loader.html?component=glossary');
+  await page.getByTestId('tool-shell-header').waitFor();
 }
 
 async function themeState(page: Page) {
@@ -42,7 +46,7 @@ async function themeState(page: Page) {
     theme: document.documentElement.getAttribute('data-theme'),
     darkClass: document.documentElement.classList.contains('dark'),
     body: getComputedStyle(document.body).backgroundColor,
-    backLink: getComputedStyle(document.querySelector('.back-home') as Element).color,
+    backLink: getComputedStyle(document.querySelector('[data-testid="tool-shell-header"] nav a') as Element).color,
   }));
 }
 
@@ -65,7 +69,7 @@ test.describe('the theme toggle', () => {
       });
 
       await page.locator('#theme-toggle').click();
-      // The back link's colour has a 0.15s transition: wait for it to settle.
+      // Poll until the new theme has been applied.
       await expect
         .poll(() => themeState(page))
         .toEqual({

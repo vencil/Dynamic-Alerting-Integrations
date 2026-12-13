@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { CustomAlertsModal } from '../src/interactive/tools/tenant-manager/components/CustomAlertsModal.jsx';
 import { apiFixture } from './helpers/api-fixture';
+import { renderInShell, answerConfirm } from './helpers/in-shell';
+import { useReportCapability } from '../src/interactive/tools/_common/shell/shell-context.js';
 
 const mockMetrics = (catalog: string[]) =>
   vi.fn((_t: string, q: string) => Promise.resolve(catalog.filter((m) => m.startsWith(q || ''))));
@@ -434,21 +436,35 @@ describe('CustomAlertsModal', () => {
     expect(within(screen.getByTestId('recipe-metric')).queryByText('invalid')).toBeNull();
   });
 
-  it('Reef 8: closing with unsaved changes prompts a confirm', async () => {
-    const onClose = vi.fn();
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  async function renderDirty(onClose: () => void) {
     const ft = fetchTenant([]);
-    render(<CustomAlertsModal tenantId="db-a" onClose={onClose} fetchTenant={ft} fetchMetrics={mockMetrics(['m'])} />);
+    renderInShell(<CustomAlertsModal tenantId="db-a" onClose={onClose} fetchTenant={ft} fetchMetrics={mockMetrics(['m'])} />);
     await waitFor(() => expect(screen.getByTestId('add')).toBeInTheDocument());
-    // make it dirty
     fireEvent.click(screen.getByTestId('add'));
     fillRecipeForm('d', 'm');
     fireEvent.click(screen.getByTestId('submit'));
     await waitFor(() => expect(screen.getByTestId('recipe-d')).toBeInTheDocument());
-    // attempt close → confirm fires, returns false → stays open
+  }
+
+  it('Reef 8: closing with unsaved changes asks first; Keep editing keeps it open', async () => {
+    const onClose = vi.fn();
+    await renderDirty(onClose);
     fireEvent.click(screen.getByTestId('close'));
-    expect(confirmSpy).toHaveBeenCalled();
+    const dialog = await screen.findByTestId('confirm-dialog');
+    expect(dialog).toHaveAttribute('data-tone', 'danger');
+    expect(within(dialog).getByTestId('confirm-consequence')).toHaveTextContent(/lost on close/);
+    await answerConfirm('Keep editing');
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('custom-alerts-modal')).toBeInTheDocument();
+  });
+
+  it('Reef 8: Discard changes closes it', async () => {
+    const onClose = vi.fn();
+    await renderDirty(onClose);
+    fireEvent.click(screen.getByTestId('close'));
+    await answerConfirm('Discard changes');
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it('Reef 7: a double-click on Save fires the PUT only once', async () => {
@@ -466,15 +482,36 @@ describe('CustomAlertsModal', () => {
     resolveSave({ ok: true, status: 200, data: { source_hash: 'h2' } });
   });
 
+  it.each([
+    ['readonly', false],
+    ['live', true],
+  ])('Save follows the page banner (%s): writes %s', async (mode, writes) => {
+    const save = vi.fn();
+    function Page() {
+      useReportCapability({ mode, reasons: ['why'] });
+      return <CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={fetchTenant([])} fetchMetrics={mockMetrics([])} saveCustomAlerts={save as any} />;
+    }
+    renderInShell(<Page />);
+    const btn = await screen.findByTestId('save');
+    if (writes) {
+      expect(btn).toBeEnabled();
+      expect(btn).not.toHaveAttribute('aria-describedby');
+    } else {
+      expect(btn).toBeDisabled();
+      expect(btn.getAttribute('aria-describedby')).toBe(screen.getByTestId('capability-banner').id);
+      fireEvent.click(btn);
+      expect(save).not.toHaveBeenCalled();
+    }
+  });
+
   it('a clean modal closes without a confirm', async () => {
     const onClose = vi.fn();
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const ft = fetchTenant([]);
-    render(<CustomAlertsModal tenantId="db-a" onClose={onClose} fetchTenant={ft} fetchMetrics={mockMetrics([])} />);
+    renderInShell(<CustomAlertsModal tenantId="db-a" onClose={onClose} fetchTenant={ft} fetchMetrics={mockMetrics([])} />);
     await waitFor(() => expect(screen.getByTestId('add')).toBeInTheDocument());
     fireEvent.click(screen.getByTestId('close'));
-    expect(confirmSpy).not.toHaveBeenCalled(); // not dirty
-    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.queryByTestId('confirm-dialog')).toBeNull(); // not dirty
   });
 
   // ── useModalFocusTrap adoption (replaces the hand-rolled Esc listener) ──
@@ -548,30 +585,26 @@ describe('CustomAlertsModal', () => {
     // (isDirty=false) and let Esc close silently. The ref keeps it fresh, so
     // Esc after an edit must see isDirty=true and fire the confirm.
     const onClose = vi.fn();
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const ft = fetchTenant([]);
-    render(<CustomAlertsModal tenantId="db-a" onClose={onClose} fetchTenant={ft} fetchMetrics={mockMetrics(['m'])} />);
-    await waitFor(() => expect(screen.getByTestId('add')).toBeInTheDocument());
-    // make it dirty
-    fireEvent.click(screen.getByTestId('add'));
-    fillRecipeForm('d', 'm');
-    fireEvent.click(screen.getByTestId('submit'));
-    await waitFor(() => expect(screen.getByTestId('recipe-d')).toBeInTheDocument());
-    // Escape → hook routes to the LATEST requestClose → confirm fires → cancel keeps it open
+    await renderDirty(onClose);
+    // Escape → hook routes to the LATEST requestClose → the dialog asks
     fireEvent.keyDown(screen.getByTestId('custom-alerts-modal'), { key: 'Escape' });
-    expect(confirmSpy).toHaveBeenCalled();
+    const dialog = await screen.findByTestId('confirm-dialog');
+    // Esc on the dialog cancels it only: the editor's own Esc handler does not
+    // see it (no second question, no close).
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('custom-alerts-modal')).toBeInTheDocument();
   });
 
   it('Esc on a clean modal closes without a confirm', async () => {
     const onClose = vi.fn();
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const ft = fetchTenant([]);
-    render(<CustomAlertsModal tenantId="db-a" onClose={onClose} fetchTenant={ft} fetchMetrics={mockMetrics([])} />);
+    renderInShell(<CustomAlertsModal tenantId="db-a" onClose={onClose} fetchTenant={ft} fetchMetrics={mockMetrics([])} />);
     await waitFor(() => expect(screen.getByTestId('add')).toBeInTheDocument());
     fireEvent.keyDown(screen.getByTestId('custom-alerts-modal'), { key: 'Escape' });
-    expect(confirmSpy).not.toHaveBeenCalled(); // not dirty
-    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.queryByTestId('confirm-dialog')).toBeNull(); // not dirty
   });
 });
 

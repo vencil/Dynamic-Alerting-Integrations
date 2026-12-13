@@ -5,6 +5,7 @@ import { useModalFocusTrap } from '../../_common/hooks/useModalFocusTrap.js';
 import { ERROR_CODES, classifyApiError, apiErrorMessage } from '../../_common/api/classify-error.js';
 import { apiRequest } from '../../_common/api/api-request.js';
 import { holdSignIn } from '../../_common/auth/sign-in.js';
+import { useCapabilities, useConfirm } from '../../_common/shell/shell-context.js';
 
 /* ── i18n ──────────────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
@@ -174,8 +175,19 @@ function CustomAlertsModal(props) {
   }, [tenantId, fetchTenant]);
 
   // Reef 8: guard any close while there are unsaved changes.
-  function requestClose() {
-    if (isDirty && !window.confirm(t('您有未儲存的變更，確定要關閉嗎？', 'You have unsaved changes — close anyway?'))) {
+  const confirm = useConfirm();
+  // The page's banner says whether writing is on (live) or why it is off;
+  // Save follows it, even when this tenant's GET would allow a write.
+  const { canWrite: pageWrites, describedBy } = useCapabilities();
+  async function requestClose() {
+    if (isDirty && !(await confirm({
+      tone: 'danger',
+      title: t('放棄未儲存的變更？', 'Discard unsaved changes?'),
+      consequence: t('這次對自訂告警的修改還沒送出，關閉後會遺失；tenant-api 上的告警維持原樣。',
+        'Your changes to the custom alerts have not been sent and are lost on close; the alerts in tenant-api stay as they are.'),
+      confirmLabel: t('放棄變更', 'Discard changes'),
+      cancelLabel: t('繼續編輯', 'Keep editing'),
+    }))) {
       return;
     }
     onClose();
@@ -222,7 +234,7 @@ function CustomAlertsModal(props) {
   }
 
   function save() {
-    if (isSubmitting) return; // Reef 7: ignore re-entrant clicks
+    if (isSubmitting || !pageWrites) return; // Reef 7: ignore re-entrant clicks
     setIsSubmitting(true);
     setNotice('');
     setViolations([]);
@@ -510,8 +522,8 @@ function CustomAlertsModal(props) {
                   onClick={() => { setEditing(null); setPhase('form'); setCollision(''); }}>
                   + {t('新增 recipe', 'Add recipe')}
                 </button>
-                <button type="button" className={btnPrimary} data-testid="save" disabled={isSubmitting}
-                  onClick={save}>
+                <button type="button" className={btnPrimary} data-testid="save" disabled={isSubmitting || !pageWrites}
+                  aria-describedby={describedBy} onClick={save}>
                   {isSubmitting ? t('儲存中…', 'Saving…') : t('儲存並提交', 'Save & commit')}
                 </button>
               </div>}

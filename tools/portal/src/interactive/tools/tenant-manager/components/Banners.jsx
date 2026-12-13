@@ -1,11 +1,8 @@
 ---
 title: "Tenant Manager — Banners"
 purpose: |
-  The page's notices, each a pure function of its props:
-    OfflineDataNotice  the list is not live (offline copy / demo), so
-                       nothing can be written (#3306)
-    AccessNotice       /api/v1/me answered 403 / 401 / anything but 200;
-                       shown only because the server said so
+  The page's notices, each a pure function of its props (whether the page
+  can write at all is the ToolShell banner's, utils/capability.js):
     ScopeCallout       first-visit pointer at the access-scope panel
     SearchErrorNotice  a later search failed; the list is the last result
     PendingPRsBanner   open write-back PRs/MRs (ADR-011)
@@ -44,43 +41,6 @@ const prLinkStyle = {
 };
 const strong = { fontWeight: 'var(--da-font-weight-medium)' };
 const icon = { fontSize: 'var(--da-font-size-md)' };
-
-function OfflineDataNotice({ dataSource }) {
-  if (!dataSource || dataSource === 'api') return null;
-  return (
-    <div role="status" data-testid="offline-data-notice" style={pageNotice}>
-      {dataSource === 'demo'
-        ? t('示範資料：這些租戶不存在，無法寫入。', 'Demo data: these tenants do not exist, and nothing can be written.')
-        : t('離線資料：來自 platform-data.json，不是即時狀態，無法寫入。', 'Offline data: from platform-data.json, not live, and nothing can be written.')}
-    </div>
-  );
-}
-
-function accessMessage(authState, authStatus) {
-  if (authState === 'forbidden') {
-    return t('您已登入，但沒有任何租戶的存取權限——請聯絡平台管理員。',
-      'You are signed in, but you do not have access to any tenant. Please contact your platform administrator.');
-  }
-  if (authState === 'unavailable') {
-    return t(`無法確認你的身分（/api/v1/me 回應 HTTP ${authStatus}），寫入功能已停用。請稍後重新整理。`,
-      `Your identity could not be checked (/api/v1/me answered HTTP ${authStatus}), so writing is off. Refresh later.`);
-  }
-  return t('您尚未登入——請重新登入以存取租戶。', 'You are not signed in. Please sign in again to access tenants.');
-}
-
-// A signed-in caller with no rule gets 200 with empty permissions (#2520),
-// which IdentityStrip reports; this notice is for 403 (a proxy in front
-// refused the caller), 401 and any other status. Demo mode ('demo') never
-// shows it, and by then canWrite is already false.
-function AccessNotice({ authState, authStatus }) {
-  if (authState !== 'forbidden' && authState !== 'unauthenticated' && authState !== 'unavailable') return null;
-  return (
-    <div role="status" aria-live="polite" aria-atomic="true" data-testid="access-forbidden-notice" style={rowNotice}>
-      <span style={icon} aria-hidden="true">{'🔒'}</span>
-      <span style={strong}>{accessMessage(authState, authStatus)}</span>
-    </div>
-  );
-}
 
 function ScopeCallout({ onOpen, onDismiss }) {
   return (
@@ -145,4 +105,4 @@ function PendingPRsBanner({ pendingPRs }) {
   );
 }
 
-export { OfflineDataNotice, AccessNotice, ScopeCallout, SearchErrorNotice, PendingPRsBanner };
+export { ScopeCallout, SearchErrorNotice, PendingPRsBanner };
