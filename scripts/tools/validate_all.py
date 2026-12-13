@@ -557,8 +557,9 @@ def _check_inputs(config: Path = PRECOMMIT_CONFIG
                 for h, _cmd in (same_mode if len(runs) > 1 and same_mode
                                 else runs)]
         return out
+    # AttributeError: a hook or repo entry that is not a mapping (`- x`).
     except (OSError, UnicodeDecodeError, yaml.YAMLError, re.error, KeyError,
-            TypeError) as e:
+            TypeError, AttributeError) as e:
         print(f"validate_all: cannot read the checks' inputs from "
               f"{config.name} ({type(e).__name__}); every change selects "
               f"every check", file=sys.stderr)

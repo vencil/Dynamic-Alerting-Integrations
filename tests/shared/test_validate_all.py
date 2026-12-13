@@ -769,6 +769,13 @@ class TestCheckInputs:
         bad.write_text("repos: [\n", encoding="utf-8")
         assert va._check_inputs(bad) is None
         assert va._check_inputs(tmp_path / "missing.yaml") is None
+        # A config that parses but has the wrong shape: the same fallback,
+        # never a crash (#4820 review).
+        for body in ("", "repos:\n- repo: local\n  hooks:\n  - not-a-mapping\n",
+                     "repos:\n- just-a-string\n", "repos:\n- repo: local\n  hooks:\n"
+                     "  - id: x\n    entry: python3 scripts/tools/x.py\n    args:\n"):
+            bad.write_text(body, encoding="utf-8")
+            assert va._check_inputs(bad) is None, body
         assert "every change selects every check" in capsys.readouterr().err
 
     def test_an_unreadable_config_makes_every_change_unknown(self,
