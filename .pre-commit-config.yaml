@@ -769,7 +769,7 @@ repos:
 
       - id: hub-badge-drift-check
         name: Hub counts are computed from data, not written into the page
-        entry: python3 -X utf8 scripts/tools/lint/check_hub_badge_drift.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_hub_badge_drift.py
         language: python
         pass_filenames: false
         # The Hub's tool / Rule Pack / flow counts, badge and hero text are
