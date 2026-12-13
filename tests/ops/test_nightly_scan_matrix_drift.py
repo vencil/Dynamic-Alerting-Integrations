@@ -2767,14 +2767,13 @@ _NIGHTLY_DISARM_ALLOWED: dict[str, frozenset[str]] = {}
 #   * Docker Hub login   — credential-gated; `secrets` is not allowed in `if:`
 #                          so it keys off a mirrored env var, and a fork run
 #                          legitimately skips it.
-#   * vendor dir / stub  — per-image build prep, matrix-scoped by design.
+#   * da-tools stub      — per-image build prep, matrix-scoped by design.
 # `always()` is NOT listed: `_if_narrows` already classes it as non-narrowing
 # via `_NON_NARROWING_IF`, which is why the `Upload fragment` steps need no
 # entry here.
 _NIGHTLY_IF_ALLOWED: dict[str, frozenset[str]] = {
     "scan": frozenset({
         "Docker Hub login (no-op without creds)",
-        "Ensure da-portal vendor dir exists",
         "Stub da-tools build inputs",
     }),
     "scan-thirdparty": frozenset({"Docker Hub login (no-op without creds)"}),

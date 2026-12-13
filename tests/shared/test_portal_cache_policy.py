@@ -134,6 +134,68 @@ def test_the_loader_asks_for_dist_entry_names() -> None:
 
 
 # --------------------------------------------------------------------------
+# the shipped configs agree (W2 #4783: they had drifted)
+# --------------------------------------------------------------------------
+
+# One URL per kind of file the portal serves. The data files are what an
+# operator replaces (volume mount / customData) and the deployment changes:
+# they must be revalidated on every load.
+_DATA_URLS = ("/assets/platform-data.json", "/assets/tool-registry.yaml", "/assets/flows.json")
+_PROBE_URLS = (
+    _DIST_URL + "tenant-manager.js", _CHUNK_URL, _DIST_URL + "tenant-manager.js.map",
+    _DIST_URL + "tailwind.css", "/assets/design-tokens.css", "/assets/logo.png",
+    "/assets/jsx-loader.html", "/interactive/index.html", *_DATA_URLS,
+)
+# Sent on every response, assets included: X-Content-Type-Options matters
+# most for scripts. A location's own add_header silently drops these.
+_SECURITY_HEADERS = ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options")
+
+
+def _policies() -> dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]]:
+    """{config: {url: (expires, Cache-Control)}} for every shipped config."""
+    out = {}
+    for cid in nc.SHIPPED_IDS:
+        nodes = nc.parse(nc.shipped_config(cid))
+        (s,) = nc.servers(nodes)
+        out[cid] = {u: tuple(map(tuple, cache_of(nodes, nc.select(nodes, u, s)))) for u in _PROBE_URLS}
+    return out
+
+
+def test_every_shipped_config_caches_each_kind_of_file_the_same_way() -> None:
+    """The image, the da-portal chart (with and without customData) and the
+    tenant-api chart serve the same files: one cache policy, not three."""
+    pol = _policies()
+    first, *rest = nc.SHIPPED_IDS
+    drift = [f"{u}: {first} {pol[first][u]} vs {cid} {pol[cid][u]}"
+             for cid in rest for u in _PROBE_URLS if pol[cid][u] != pol[first][u]]
+    assert not drift, "the shipped nginx configs cache differently:\n  " + "\n  ".join(drift)
+
+
+def test_data_files_are_revalidated(conf) -> None:
+    nodes, servers = conf
+    stale = [f"{u} → {_where(nodes, at)}: {cache_of(nodes, at)}"
+             for s in servers for u in _DATA_URLS if not revalidated(nodes, at := nc.select(nodes, u, s))]
+    assert not stale, "data served from cache without revalidation:\n  " + "\n  ".join(stale)
+
+
+def test_nothing_is_immutable(conf) -> None:
+    """`immutable` is only right for a name that carries its content hash;
+    the long-cache patterns also match names that do not (.png, .svg, ...)."""
+    nodes, servers = conf
+    bad = [f"{u} → {_where(nodes, at)}" for s in servers for u in _PROBE_URLS
+           if "immutable" in " ".join(cache_of(nodes, at := nc.select(nodes, u, s))[1]).lower()]
+    assert not bad, "served as immutable:\n  " + "\n  ".join(bad)
+
+
+def test_security_headers_reach_every_kind_of_file(conf) -> None:
+    nodes, servers = conf
+    missing = [f"{u} → {_where(nodes, at)}: no {h}" for s in servers for u in _PROBE_URLS
+               for at in [nc.select(nodes, u, s)] for h in _SECURITY_HEADERS
+               if not nc.headers(nodes, at, h)]
+    assert not missing, "security headers dropped (a location's own add_header?):\n  " + "\n  ".join(missing)
+
+
+# --------------------------------------------------------------------------
 # the emulation, on configs written for it
 # --------------------------------------------------------------------------
 
@@ -151,7 +213,7 @@ def _expires(conf_text: str, url: str) -> list[str]:
     ("/assets/dist/tenant-manager.js", ["-1"]),
     ("/assets/dist/chunk-UZRTQVBV.js", ["7d"]),
     ("/assets/dist/tailwind.css", ["-1"]),
-    ("/assets/vendor/react.production.min.js", ["7d"]),
+    ("/assets/lib/other.min.js", ["7d"]),
 ])
 def test_select_emulates_nginx_order(url: str, expected: list[str]) -> None:
     """Exact beats regex, the first regex in file order wins, nested locations count."""

@@ -5,35 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Interactive Component</title>
 <link rel="stylesheet" href="design-tokens.css">
-<!--
-  Vendor loading strategy:
-  1. Try local vendor/ files first (for offline/air-gapped environments)
-  2. Fall back to CDN if local files are not available
-  Run `make vendor-download` to populate docs/assets/vendor/ for offline use.
--->
 <script>
-  // Detect if local vendor files are available
   (function() {
-    var vendorBase = 'vendor/';
-    var cdn = {
-      react:     'https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js',
-      reactDom:  'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js'
-    };
-    var local = {
-      react:     vendorBase + 'react.production.min.js',
-      reactDom:  vendorBase + 'react-dom.production.min.js'
-    };
-    // Probe local vendor via sync XHR (fast, same-origin only)
-    var useLocal = false;
-    try {
-      var xhr = new XMLHttpRequest();
-      xhr.open('HEAD', local.react, false);
-      xhr.send();
-      useLocal = (xhr.status === 200);
-    } catch(e) { useLocal = false; }
-    window.__DA_VENDOR = useLocal ? local : cdn;
-    if (useLocal) console.log('[DA] Using local vendor files (offline mode)');
-
     // Pre-fetch platform-data.json (shared Rule Pack data source)
     try {
       var pdXhr = new XMLHttpRequest();
@@ -66,13 +39,9 @@
     window.__DA_THEME_PREF = pref;
   })();
 </script>
-<!-- TD-030z: React + ReactDOM are bundled INSIDE each tool's dist file;
-     Babel-standalone is removed entirely (no in-browser JSX transforms).
-     lucide-react icons are bundled too, from tools/portal's lockfile: only
-     the icons a tool imports ship, and no icon script comes from a CDN
-     (#4527). -->
-<script>document.write('<scr'+'ipt src="'+window.__DA_VENDOR.react+'"><\/scr'+'ipt>')</script>
-<script>document.write('<scr'+'ipt src="'+window.__DA_VENDOR.reactDom+'"><\/scr'+'ipt>')</script>
+<!-- React, ReactDOM and the lucide-react icons are bundled into the tool's
+     dist file (esbuild, tools/portal's lockfile; shared chunks across tools):
+     this page loads no script from a CDN and needs no vendor/ directory. -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -461,12 +430,9 @@ window.addEventListener('pageshow', function(e) {
       return c.toUpperCase();
     }) + ' — Dynamic Alerting';
 
-    // TD-030z: all 43 tools migrated to ESM dist-bundle. Single-component
-    // mode unconditionally loads `../assets/dist/<name>.js` as a module
-    // script. The legacy fetch + Babel-transform + dependency-walk path
-    // was removed along with transformImports / parseDependencies /
-    // loadDependencies / renderJSX functions (see git history pre-#264
-    // for the legacy implementation).
+    // Every tool is a pre-built ESM bundle: single-component mode loads
+    // `../assets/dist/<name>.js` as a module script (no in-browser
+    // transpile).
     loadDistBundle(name);
   } else {
     showError('No component or flow specified. Use ?component=playground.jsx or ?flow=onboarding');
@@ -665,8 +631,6 @@ window.__checkFlowGate = function(el) {
 // Language toggle with persistence and re-render
 (function() {
   var btn = document.getElementById('lang-toggle');
-  var componentName = null;
-  var currentJsx = null;
 
   function updateLbl() {
     btn.textContent = window.__DA_LANG === 'zh' ? 'EN' : '中文';
@@ -695,9 +659,6 @@ window.__checkFlowGate = function(el) {
     var newLang = window.__DA_LANG === 'zh' ? 'en' : 'zh';
     setLanguage(newLang);
   });
-
-  // Expose for keyboard shortcut
-  window.__setLanguage = setLanguage;
 })();
 
 // Dark mode toggle — Light / Dark / System (three-state cycle)

@@ -765,6 +765,18 @@ repos:
         # calls → not actually gated).
         files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html)$
 
+      - id: tool-registry-jsx-parity-check
+        name: tool-registry.yaml entries ↔ portal tool JSX files (both directions)
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_tool_registry_jsx_parity.py
+        language: python
+        additional_dependencies: ['pyyaml']
+        pass_filenames: false
+        # Was only in `make lint-portal`, which CI does not call → not gated
+        # (tools/portal/CLAUDE.md「新增 portal lint」). Reads fixed paths →
+        # pass_filenames:false; CI Lint job names it. Both ends trigger it:
+        # the registry and the JSX tree it resolves `file:` against.
+        files: ^(docs/assets/tool-registry\.yaml|tools/portal/src/interactive/tools/.*\.jsx)$
+
       - id: portal-asset-shipping-check
         name: Portal runtime assets must be COPYed into the da-portal image
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_portal_asset_shipping.py

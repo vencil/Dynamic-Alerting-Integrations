@@ -5,8 +5,8 @@
 # tools/portal/ in the `portal-build` stage below (#3738); docs/assets/dist/ is
 # not in git and .dockerignore keeps a host-built copy out of the context. The
 # same stage writes the Tailwind CSS (dist/tailwind.css), generated at build
-# time. Vendor JS (React; lucide icons are inside the tool bundles) is bundled for air-gapped / offline
-# deployment, with CDN fallback otherwise.
+# time. React, ReactDOM and the lucide icons are inside the tool bundles: the
+# image loads nothing from a CDN, so it runs air-gapped as built.
 #
 # Build:  docker build -t da-portal:v2.8.0 -f components/da-portal/Dockerfile .
 # Run:    docker run -p 8080:80 da-portal:v2.8.0
@@ -76,7 +76,7 @@ RUN rm -rf /usr/share/nginx/html/*
 # The tenant-api chart runs this image with its own full config (`nginx -c`).
 COPY --chown=nginx:nginx components/da-portal/nginx.conf /etc/nginx/conf.d/default.conf
 
-# ── Interactive Tools Hub (index + changelog) ─────────────────
+# ── Interactive Tools Hub ─────────────────────────────────────
 COPY --chown=nginx:nginx docs/interactive/ /usr/share/nginx/html/interactive/
 
 # ── Tool bundles (esbuild ESM output from the portal-build stage) ──
@@ -86,11 +86,6 @@ COPY --chown=nginx:nginx docs/interactive/ /usr/share/nginx/html/interactive/
 # image or every tool 404s. Taken from the stage above, never from a
 # docs/assets/dist/ in the build context (#3738).
 COPY --from=portal-build --chown=nginx:nginx /src/docs/assets/dist/ /usr/share/nginx/html/assets/dist/
-
-# ── Getting Started Wizard ────────────────────────────────────
-# Path follows the portal monorepo restructure (PR #279, TD-042, 2026-05-07):
-# wizard.jsx moved from docs/getting-started/ to tools/portal/src/getting-started/.
-COPY --chown=nginx:nginx tools/portal/src/getting-started/wizard.jsx /usr/share/nginx/html/getting-started/wizard.jsx
 
 # ── Shared assets (loader, data, registry, flows) ─────────────
 # ⛔ This is an ALLOWLIST: an asset the portal fetches at runtime but that is
@@ -109,12 +104,6 @@ COPY --chown=nginx:nginx docs/assets/design-tokens.css   /usr/share/nginx/html/a
 COPY --chown=nginx:nginx docs/assets/recommendation-data.json /usr/share/nginx/html/assets/recommendation-data.json
 # template-data.json — Config Template Gallery.
 COPY --chown=nginx:nginx docs/assets/template-data.json  /usr/share/nginx/html/assets/template-data.json
-
-# ── Vendor JS (offline mode) ───────────────────────────────────
-# Run `make vendor-download` before build for air-gapped deployments.
-# CI does this automatically; for local builds, Makefile ensures the dir exists.
-# Image works via CDN fallback when vendor files are absent.
-COPY --chown=nginx:nginx docs/assets/vendor/ /usr/share/nginx/html/assets/vendor/
 
 # ── GitHub Pages compat ───────────────────────────────────────
 COPY --chown=nginx:nginx docs/.nojekyll /usr/share/nginx/html/.nojekyll
