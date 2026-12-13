@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -196,12 +198,18 @@ func TestValuesNotServedCache_MatchesFullRecomputeOverReloads(t *testing.T) {
 		}
 		fc := clockwork.NewFakeClockAt(cacheStart)
 		m, _, _ := newAuditedManager(t, c.dir)
+		// The manager's log, readable while an expiry reload's goroutine
+		// may still write it: a refused reload is logged, not returned.
+		logs := &syncBuffer{}
+		m.SetLogger(log.New(logs, "", 0))
 		m.SetClock(fc)
 		if err := m.Load(); err != nil {
 			t.Fatalf("seed %d: Load: %v", seed, err)
 		}
+		var trail []string
 		for i := 0; i < 50; i++ {
 			what := c.step(t, fc)
+			trail = append(trail, fmt.Sprintf("step %d: %s (clock %s)", i, what, fc.Now().Format(time.RFC3339)))
 			m.tickOnce()
 			cfg, now := m.GetConfig(), fc.Now()
 			got := m.valuesNotServedCache.verdicts(cfg, now)
@@ -212,7 +220,8 @@ func TestValuesNotServedCache_MatchesFullRecomputeOverReloads(t *testing.T) {
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("seed %d step %d (%s) at %s:\ncached %v\nfull   %v", seed, i, what, now, got, want)
 			}
-			assertRejectedIsEffective(t, m, c.dir, fmt.Sprintf("seed %d step %d (%s)", seed, i, what), now)
+			assertRejectedIsEffective(t, m, c.dir, fmt.Sprintf("seed %d step %d (%s)", seed, i, what), now,
+				func() string { return strings.Join(trail, "\n") + "\nmanager log:\n" + logs.String() })
 		}
 		underReload(m, func() {
 			resolves += m.rejectedShown.Resolves
@@ -231,7 +240,11 @@ func TestValuesNotServedCache_MatchesFullRecomputeOverReloads(t *testing.T) {
 // published (config.RejectedShownCache, which re-resolves only the tenants
 // whose files moved) are the ones a cold effective resolve of the tree on
 // disk names — checked only when the commit is of that tree.
-func assertRejectedIsEffective(t *testing.T, m *ConfigManager, dir, step string, now time.Time) {
+//
+// history is the run so far (the steps and the manager's log); it is
+// read only when the commit is not of the tree on disk, to say which file
+// the commit missed and whether a reload in flight was still to commit it.
+func assertRejectedIsEffective(t *testing.T, m *ConfigManager, dir, step string, now time.Time, history func() string) {
 	t.Helper()
 	scan, err := config.ScanDirTree(dir, nil, nil, log.New(io.Discard, "", 0))
 	if err != nil || scan.Conflict != nil {
@@ -241,7 +254,8 @@ func assertRejectedIsEffective(t *testing.T, m *ConfigManager, dir, step string,
 	committed, hash := m.flat.rejected, m.lastHash
 	m.mu.RUnlock()
 	if hash != scan.Composite {
-		t.Fatalf("%s: the commit is not of the tree on disk (a reload was missed)", step)
+		t.Fatalf("%s: the commit is not of the tree on disk (a reload was missed)\n%s",
+			step, missedReloadReport(m, scan, hash, history()))
 	}
 	// The commit answers for the manager's clock; so must the
 	// effective tree it is checked against.
@@ -432,4 +446,70 @@ func TestValuesNotServedCache_ExpiresOnlyEditIsSeen(t *testing.T) {
 	if got := m.valuesNotServedCache.verdicts(m.GetConfig(), cacheStart); !reflect.DeepEqual(got, want) {
 		t.Errorf("after the expires-only edit: %v, want %v", got, want)
 	}
+}
+
+// missedReloadReport says how the commit (whose composite is hash)
+// differs from the cold scan of the tree on disk: per file, in the flat
+// plane (root-relative keys) and the hierarchy plane (absolute paths), and
+// whether the commit still differs once every reload in flight has
+// finished — a reload holds reloadMu from its walk to its commit, so the
+// commit read under it is the last one any started reload makes.
+func missedReloadReport(m *ConfigManager, scan *config.TreeScan, hash string, history string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "committed composite %s\ndisk composite      %s\n", hash, scan.Composite)
+	var flat, hier map[string]string
+	var hierEnabled bool
+	var settled string
+	underReload(m, func() {
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		flat = maps.Clone(m.flat.hashes)
+		hier = maps.Clone(m.hierarchy.hashes)
+		hierEnabled = m.hierarchy.enabled
+		settled = m.lastHash
+	})
+	fmt.Fprintf(&b, "after the reloads in flight: committed composite %s (moved: %v; of the disk: %v)\n",
+		settled, settled != hash, settled == scan.Composite)
+	disk := map[string]string{}
+	diskAbs := map[string]string{}
+	for k, f := range scan.Files {
+		disk[k] = f.Hash
+		diskAbs[f.AbsPath] = f.Hash
+	}
+	fmt.Fprintf(&b, "flat plane, committed vs disk:\n%s", fileHashDiff(flat, disk))
+	fmt.Fprintf(&b, "hierarchy plane (enabled %v), committed vs disk:\n%s", hierEnabled, fileHashDiff(hier, diskAbs))
+	for _, u := range scan.Unreadable {
+		fmt.Fprintf(&b, "unreadable on disk: %s (%s)\n", u.RelKey, u.Reason)
+	}
+	b.WriteString(history)
+	return b.String()
+}
+
+// fileHashDiff lists the files present on one side only, or with another
+// hash; "  (same)" when the two agree.
+func fileHashDiff(committed, disk map[string]string) string {
+	keys := map[string]bool{}
+	for k := range committed {
+		keys[k] = true
+	}
+	for k := range disk {
+		keys[k] = true
+	}
+	var lines []string
+	for _, k := range slices.Sorted(maps.Keys(keys)) {
+		c, inC := committed[k]
+		d, inD := disk[k]
+		switch {
+		case !inC:
+			lines = append(lines, fmt.Sprintf("  %s: on disk only (%.12s)", k, d))
+		case !inD:
+			lines = append(lines, fmt.Sprintf("  %s: committed only (%.12s)", k, c))
+		case c != d:
+			lines = append(lines, fmt.Sprintf("  %s: committed %.12s, disk %.12s", k, c, d))
+		}
+	}
+	if len(lines) == 0 {
+		return "  (same)\n"
+	}
+	return strings.Join(lines, "\n") + "\n"
 }
