@@ -38,6 +38,8 @@ const CustomAlertsModal = lazy(() => import('./tenant-manager/components/CustomA
   .then((m) => ({ default: m.CustomAlertsModal })));
 const FederationTokensModal = lazy(() => import('./tenant-manager/components/FederationTokensModal.jsx')
   .then((m) => ({ default: m.FederationTokensModal })));
+const GroupDetailPanel = lazy(() => import('./tenant-manager/components/GroupDetailPanel.jsx')
+  .then((m) => ({ default: m.GroupDetailPanel })));
 const OperationalModeModal = lazy(() => import('./tenant-manager/components/OperationalModeModal.jsx')
   .then((m) => ({ default: m.OperationalModeModal })));
 
@@ -123,7 +125,7 @@ export default function TenantManager() {
   useReportCapability(loading ? null : capabilityOf({ dataSource, authState, authStatus, canWrite }));
 
   const setActiveGroup = useCallback((id) => setFilter('group', id), [setFilter]);
-  const { createGroup, deleteGroup } = useGroupMutations({
+  const { createGroup, deleteGroup, renameGroup, addMembers, removeMember, pending: groupBusy } = useGroupMutations({
     writable, selected, groups, setGroups, setActiveGroup, notify: showNotification,
   });
 
@@ -314,30 +316,19 @@ export default function TenantManager() {
           )}
 
           {activeGroup && (
-            <div
-              style={{
-                ...styles.controlsPanel,
-                marginTop: 'var(--da-space-6)',
-                backgroundColor: 'var(--da-color-info-soft)',
-                borderLeft: '4px solid var(--da-color-accent)',
-              }}
-              role="region"
-              aria-label={`Group: ${activeGroup.label}`}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div role="heading" aria-level="2" style={{ fontWeight: 'var(--da-font-weight-bold)', color: 'var(--da-color-accent)' }}>
-                  {activeGroup.label}
-                </div>
-                {writable && (
-                  <button onClick={() => deleteGroup(filters.group)} style={{ ...styles.button, ...styles.buttonDanger }}>
-                    {t('刪除群組', 'Delete Group')}
-                  </button>
-                )}
-              </div>
-              <div style={{ marginTop: 'var(--da-space-2)', fontSize: 'var(--da-font-size-xs)', color: 'var(--da-color-accent)' }}>
-                {activeGroup.members.length} {t('個成員', 'member(s)')}
-              </div>
-            </div>
+            <Suspense fallback={null}>
+              <GroupDetailPanel
+                groupId={filters.group}
+                group={activeGroup}
+                selected={selected}
+                canWrite={writable}
+                busy={groupBusy}
+                onRename={renameGroup}
+                onAddMembers={addMembers}
+                onRemoveMember={removeMember}
+                onDelete={deleteGroup}
+              />
+            </Suspense>
           )}
         </div>
       </div>

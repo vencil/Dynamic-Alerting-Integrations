@@ -362,3 +362,91 @@ describe('TenantManager — notification toast', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+
+describe('TenantManager — group rename and members', () => {
+  const TWO = apiFixture('GroupResponse[]', [
+    { id: 'pair', label: 'Pair', description: 'kept', members: ['t-1', 't-2'] },
+  ]);
+
+  function stubGroups(groups: any, put: (body: any) => Promise<any> = () => json({})) {
+    return stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(groups);
+      if (u.startsWith('/api/v1/groups/') && opts?.method === 'PUT') return put(JSON.parse(opts.body));
+      return undefined;
+    }, search(['t-1', 't-2', 't-3']));
+  }
+
+  async function openGroup(sidebar: HTMLElement, label: string) {
+    fireEvent.click(await within(sidebar).findByRole('button', { name: new RegExp(`Select group: ${label}`) }));
+    return screen.findByTestId('group-detail');
+  }
+
+  it('Rename sends the whole record with the new label, and the sidebar shows it', async () => {
+    const fetchMock = stubGroups(TWO);
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByTestId('group-rename'));
+    fireEvent.change(within(panel).getByTestId('group-rename-input'), { target: { value: 'Pair v2' } });
+    fireEvent.click(within(panel).getByTestId('group-rename-save'));
+    expect(await within(sidebar).findByRole('button', { name: /Select group: Pair v2/ })).toBeInTheDocument();
+    const [url, opts] = putCalls(fetchMock)[0];
+    expect(url).toBe('/api/v1/groups/pair');
+    expect(JSON.parse(opts.body)).toEqual({ label: 'Pair v2', description: 'kept', members: ['t-1', 't-2'] });
+  });
+
+  it('a refused rename keeps the old label and the form open', async () => {
+    stubGroups(TWO, () => json(apiFixture('ErrorResponse', { error: 'nope', code: 'FORBIDDEN' }), 403));
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByTestId('group-rename'));
+    fireEvent.change(within(panel).getByTestId('group-rename-input'), { target: { value: 'Other' } });
+    fireEvent.click(within(panel).getByTestId('group-rename-save'));
+    await waitFor(() => expect(within(panel).getByTestId('group-rename-save')).toBeEnabled());
+    expect(within(panel).getByTestId('group-rename-form')).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button', { name: /Select group: Pair/ })).toHaveAccessibleName(/Pair$/);
+  });
+
+  it('Add selected tenants: only the ones not in the group, after the selection made in All Tenants', async () => {
+    const fetchMock = stubGroups(TWO);
+    const sidebar = await renderLive();
+    fireEvent.click(await screen.findByLabelText('Select t-3'));
+    fireEvent.click(screen.getByLabelText('Select t-1'));
+    const panel = await openGroup(sidebar, 'Pair');
+    const add = within(panel).getByTestId('group-add-selected');
+    expect(add).toHaveTextContent('Add 1 selected tenant(s)');
+    fireEvent.click(add);
+    expect(await within(panel).findByTestId('group-member-t-3')).toBeInTheDocument();
+    expect(JSON.parse(putCalls(fetchMock)[0][1].body).members).toEqual(['t-1', 't-2', 't-3']);
+  });
+
+  it('with nothing new selected, Add is off and says how to select', async () => {
+    stubGroups(TWO);
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    expect(within(panel).getByTestId('group-add-selected')).toBeDisabled();
+    expect(within(panel).getByText(/Switch to All Tenants/)).toBeInTheDocument();
+  });
+
+  it('Remove a member sends the rest and offers Undo, which puts it back', async () => {
+    const fetchMock = stubGroups(TWO);
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await waitFor(() => expect(within(panel).queryByTestId('group-member-t-2')).toBeNull());
+    expect(JSON.parse(putCalls(fetchMock)[0][1].body).members).toEqual(['t-1']);
+    const toast = await screen.findByTestId('undo-toast');
+    expect(toast).toHaveTextContent('Removed t-2 from "Pair".');
+    fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
+    expect(await within(panel).findByTestId('group-member-t-2')).toBeInTheDocument();
+    expect(JSON.parse(putCalls(fetchMock)[1][1].body)).toEqual({ label: 'Pair', description: 'kept', members: ['t-1', 't-2'] });
+  });
+
+  it('the last member has no Remove: an empty group is deleted instead', async () => {
+    stubGroups(EXISTING_GROUPS);
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Existing');
+    expect(within(panel).getByTestId('group-member-t-1')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /Remove from group/ })).toBeNull();
+    expect(within(panel).getByTestId('group-last-member')).toBeInTheDocument();
+  });
+});
