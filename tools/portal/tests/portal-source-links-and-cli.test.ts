@@ -10,9 +10,9 @@
  *    GitHub Pages (/Dynamic-Alerting-Integrations/assets/ → /assets/).
  *
  * 2. `da-tools <command>` lines a reader copies. Every command named must be
- *    a key of the da-tools dispatcher table (components/da-tools/app/
- *    entrypoint.py `COMMANDS`). `da-tools alert-create` sat in two tools
- *    with no such command behind it.
+ *    a key of the da-tools dispatcher table
+ *    (components/da-tools/app/entrypoint.py `COMMANDS`).
+ *    `da-tools alert-create` sat in two tools with no such command behind it.
  *
  *    What counts as a command mention: the word after `da-tools` (or
  *    `da-tools:<tag>`) when it has a hyphen (`validate-config`), or when an
