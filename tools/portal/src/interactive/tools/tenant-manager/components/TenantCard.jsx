@@ -208,15 +208,6 @@ function TenantCard({
 
       {!data.config_error && <TenantMetadataRows data={data} modeColors={modeColors} />}
 
-      {!data.config_error && data.last_config_commit && (
-        <div style={{ ...styles.row, borderTop: 'none' }}>
-          <span style={styles.rowLabel}>{t('提交哈希', 'Config')}</span>
-          <span style={{ ...styles.rowValue, fontSize: 'var(--da-font-size-xs)', fontFamily: 'monospace' }}>
-            {data.last_config_commit.substring(0, 7)}
-          </span>
-        </div>
-      )}
-
       {/*
         C-4 PR-1 (S#94) — wizard deep-link footer.
         Open alert-builder / routing-trace in a new tab with

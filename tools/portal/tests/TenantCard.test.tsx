@@ -32,7 +32,6 @@ const tenantData = {
   operational_mode: 'normal',
   routing_channel: '#alerts-finance',
   metric_count: 42,
-  last_config_commit: 'abc1234567890def',
 };
 
 const noopHandlers = {
@@ -109,6 +108,26 @@ describe('TenantCard', () => {
     );
     expect(screen.getByText('Expected exporters')).toBeInTheDocument();
     expect(screen.queryByText(/zzz-old-kind/)).not.toBeInTheDocument();
+  });
+
+  // #4761: `last_config_commit` was HEAD when the static file was generated
+  // (a branch commit a squash merge never lands), and tenant-api never sent
+  // it. A stale platform-data.json mounted by hand still carries it: it is
+  // not shown.
+  it('does not show the removed last_config_commit stamp', () => {
+    render(
+      <TenantCard
+        name="old"
+        data={{ ...tenantData, last_config_commit: 'feedc0ffee12345' }}
+        isSelected={false}
+        isHovered={false}
+        pendingPR={null}
+        modeColors={modeColors}
+        {...noopHandlers}
+      />,
+    );
+    expect(screen.getByText('Expected exporters')).toBeInTheDocument();
+    expect(screen.queryByText(/feedc0f/)).not.toBeInTheDocument();
   });
 
   it('renders pending-PR badge when pendingPR provided', () => {
