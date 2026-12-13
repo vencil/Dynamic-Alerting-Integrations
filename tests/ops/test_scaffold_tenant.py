@@ -1532,9 +1532,18 @@ class TestPromptEnterWritesNothing:
             res = generate_tenant("db-c", ["oracle"], interactive=True)
         assert res["tenants"]["db-c"].get("oracle_wait_time_rate") == "70"
 
-    def test_prompt_text_per_kind_of_key(self):
-        """平台給值的鍵：寫出平台值、留空沿用；沒有平台值的鍵：數字標成參考值、留空跳過。"""
+    @pytest.mark.parametrize("lang, armed_words, unarmed_words", [
+        ("zh", ("平台值", "留空沿用平台值"), ("無平台值", "留空跳過", "參考值")),
+        ("en", ("platform value", "empty keeps it"),
+         ("no platform value", "empty skips", "reference")),
+    ])
+    def test_prompt_text_per_kind_of_key(self, monkeypatch, lang, armed_words, unarmed_words):
+        """平台給值的鍵：寫出平台值、留空沿用；沒有平台值的鍵：數字標成參考值、留空跳過。
+        兩種語言各說一次（提示語跟著 DA_LANG）。"""
         from _rule_packs_generated import BUILTIN_DEFAULT_KEYS
+        # The module `generate_tenant` reads its globals from — another test
+        # may have re-imported `scaffold_tenant` since this file bound it.
+        monkeypatch.setitem(generate_tenant.__globals__, "_LANG", lang)
         prompts, _ = self._prompts_for(["oracle"])
         oracle = set(RULE_PACKS["oracle"].get("thresholds", {}))
         armed = sorted(oracle & set(BUILTIN_DEFAULT_KEYS))
@@ -1542,10 +1551,11 @@ class TestPromptEnterWritesNothing:
         assert armed and unarmed
         for key in armed:
             (p,) = [p for p in prompts if p.strip().startswith(f"{key} [")]
-            assert "平台值" in p and "留空沿用平台值" in p, p
+            assert all(w in p for w in armed_words), p
+            assert not any(w in p for w in unarmed_words[:1]), p
         for key in unarmed:
             (p,) = [p for p in prompts if p.strip().startswith(f"{key} [")]
-            assert "無平台值" in p and "留空跳過" in p and "參考值" in p, p
+            assert all(w in p for w in unarmed_words), p
 
 
 # ============================================================
@@ -1646,11 +1656,44 @@ def test_a_file_written_again_is_replaced_not_appended(tmp_path):
 
 
 
-# ── 重構 W2：互動多選不重複 ────────────────────────────────────────────
-def test_prompt_multi_drops_duplicates_keeping_order(monkeypatch):
-    """以前 `1,1,2` 回 `[a, a, b]`，同一個 DB 被處理兩次。"""
+# ── 互動多選：`_lib_prompt.prompt_multi`（min_picks=1、all_word） ─────────
+_DB_OPTIONS = [("a", "A"), ("b", "B"), ("c", "C")]
+
+
+def _pick(monkeypatch, *answers):
     import scaffold_tenant
-    answers = iter(["2,1,2,1"])
-    monkeypatch.setattr(scaffold_tenant, "_ask", lambda prompt: next(answers))
-    got = scaffold_tenant.prompt_multi("pick", [("a", "A"), ("b", "B"), ("c", "C")])
+    it = iter(answers)
+    asked = []
+
+    def ask(prompt):
+        asked.append(prompt)
+        return next(it)
+    monkeypatch.setattr(scaffold_tenant, "_ask", ask)
+    monkeypatch.setattr(scaffold_tenant, "_LANG", "en")
+    return scaffold_tenant._pick_dbs(list(_DB_OPTIONS)), asked
+
+
+def test_pick_dbs_drops_duplicates_keeping_order(monkeypatch):
+    """重構 W2：以前 `1,1,2` 回 `[a, a, b]`，同一個 DB 被處理兩次。"""
+    got, _ = _pick(monkeypatch, "2,1,2,1")
     assert got == ["b", "a"]
+
+
+@pytest.mark.parametrize("empty", ["", "  ", ",,", " , "])
+def test_pick_dbs_reasks_an_empty_answer(monkeypatch, capsys, empty):
+    """沒有預設值：空白或只有分隔符要說出來並重問，不能悄悄變成「只有 kubernetes」。"""
+    got, asked = _pick(monkeypatch, empty, "c")
+    assert got == ["c"] and len(asked) == 2
+    assert "Pick at least 1" in capsys.readouterr().out
+
+
+def test_pick_dbs_takes_all_and_names(monkeypatch):
+    assert _pick(monkeypatch, "ALL")[0] == ["a", "b", "c"]
+    assert _pick(monkeypatch, "c, 1")[0] == ["c", "a"]
+
+
+def test_pick_dbs_lists_the_names_it_takes(monkeypatch, capsys):
+    """選項印成 `key (label)`，比照 init：使用者看得到可以輸入的名稱。"""
+    _pick(monkeypatch, "1")
+    out = capsys.readouterr().out
+    assert all(f"{k:20s} ({label})" in out for k, label in _DB_OPTIONS), out
