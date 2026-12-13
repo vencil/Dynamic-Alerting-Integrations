@@ -70,6 +70,28 @@ func TestPutGroup_MembersAreWritableTenantIDsListedOnce(t *testing.T) {
 			t.Errorf("status %d, violations %+v; want 400 naming label and members[0]", w.Code, resp.Violations)
 		}
 	})
+	// An empty member does not hide the others' refusals either (#4811
+	// review): one answer names members[0] and the repeat at members[2].
+	t.Run("an empty member beside a repeat", func(t *testing.T) {
+		t.Parallel()
+		f := newOrgEnfFixture(t, orgEnfGroupMemberFiles("groups: {}\n"))
+		d := f.deps()
+		w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new",
+			`{"label":"x","members":["","`+orgEnfTenantIn+`","`+orgEnfTenantIn+`"]}`)
+		var resp ErrorResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, v := range resp.Violations {
+			got[v.Field] = v.Reason
+		}
+		if w.Code != http.StatusBadRequest || len(resp.Violations) != 2 ||
+			!strings.Contains(got["members[0]"], "must not be empty") ||
+			!strings.Contains(got["members[2]"], "is already members[1]") {
+			t.Errorf("status %d, violations %+v; want 400 naming an empty members[0] and the repeat at members[2]", w.Code, resp.Violations)
+		}
+	})
 	t.Run("a set of writable ids", func(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, orgEnfGroupMemberFiles("groups: {}\n"))

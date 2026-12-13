@@ -191,7 +191,7 @@ type PutGroupRequest struct {
 	Filters     map[string]string `json:"filters" validate:"max=20"`
 	// At least one member (#3123): an empty group has nothing to authorize a
 	// reader or writer against. Emptying a group is a DELETE.
-	Members []string `json:"members" validate:"min=1,max=1000,dive,min=1,max=256"`
+	Members []string `json:"members" validate:"min=1,max=1000,dive,max=256"`
 }
 
 // memberViolations reads members as the set of tenants it is (#4801): each
@@ -290,9 +290,11 @@ func PutGroup(d *Deps) http.HandlerFunc {
 		violations := ValidateStructTags(&req)
 		violations = append(violations, validateFilterMap(req.Filters, "filters")...)
 		if !violationOn(violations, "members") {
-			// Unless the tags refused members (too many, or one over the
-			// length cap, which this must not echo), in the same answer as
-			// any other field's refusal.
+			// Unless the tags refused members — none, too many, or one over
+			// the length cap, which this must not echo — in the same answer
+			// as any other field's refusal. An empty member is not a tag
+			// refusal: ValidateWritableTenantID names it here, beside the
+			// other members' violations (#4811 review).
 			violations = append(violations, memberViolations(req.Members)...)
 		}
 		if len(violations) > 0 {
