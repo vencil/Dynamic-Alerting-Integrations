@@ -106,7 +106,7 @@ func applySubtreeDefaults(
 	// (`da-guard served-values` lists threshold keys in `unserved`).
 	unreachable := map[string]map[string]ScheduledValue{}
 	// ⛔ WHICH VALUES THIS OVERLAY REFUSES: defaults file (absolute)
-	// → the keys whose value is not threshold-shaped (refusedKeys), so
+	// → the keys whose value is not threshold-shaped (refusedLevelKeys), so
 	// /effective can say why it shows a value /metrics does not serve
 	// (FlatBuild.RejectedChainValues). A property of the file's bytes, read
 	// once per file of some tenant's chain (nil: read, nothing refused) —
@@ -297,7 +297,7 @@ const (
 	// subtreeNotCarried: a reserved key a subtree does not carry
 	// (subtreeReservedUnsupported) — not applied, whatever the value.
 	subtreeNotCarried subtreeLevelVerdict = iota
-	// subtreeRefused: not threshold-shaped — not applied (refusedKeys).
+	// subtreeRefused: not threshold-shaped — not applied (refusedLevelKeys).
 	subtreeRefused
 	// subtreeUnreachable: threshold-shaped, but no resolver reads the key
 	// from the tenant's map — not applied (keyCanReachTheOutputPlane).
@@ -421,16 +421,6 @@ func readLevelValue(raw any) levelValue {
 type chainRejections struct {
 	byFile     map[string]map[string]bool
 	tenantSets map[string]map[string]map[string]bool
-}
-
-// refusedKeys is refusedLevelKeys for a level held as decoded YAML
-// (readLevelValue).
-func refusedKeys(level map[string]any) map[string]bool {
-	read := make(map[string]levelValue, len(level))
-	for key, raw := range level {
-		read[key] = readLevelValue(raw)
-	}
-	return refusedLevelKeys(read)
 }
 
 // refusedLevelKeys is the keys of a subtree defaults level whose value
