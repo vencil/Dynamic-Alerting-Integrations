@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/textproto"
 	"strings"
 	"time"
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
+	"github.com/vencil/tenant-api/internal/httphdr"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
@@ -98,48 +98,22 @@ type PutTenantResponse struct {
 // @Router      /api/v1/tenants/{id} [put]
 func PutTenant(d *Deps) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
-		// Optimistic concurrency (opt-in). Parsed before the body is read so
-		// a malformed precondition costs nothing and can never be mistaken
-		// for "no precondition was asked for" — the whole point of the
-		// header is that the caller wanted the write gated, so anything that
-		// stops the gate from running has to be an error, not a silent
-		// unconditional overwrite.
-		var baseHash string
-		readBody := func(rw http.ResponseWriter, r *http.Request) (string, bool) {
-			var ok bool
-			if baseHash, ok = readBaseHashHeader(rw, r); !ok {
-				return "", false
-			}
-			body, ok := readLimitedBody(rw, r, d)
-			return string(body), ok
-		}
 		// #3062: the refusal sequence PUT shares with /diff and /validate
-		// (tenant_put_plan.go): the gates, the declared tenants, the
-		// placeholder. The rest runs in the Writer, on the file it replaces.
-		plan, ok := planPut(rw, rw, r, d, endpointPut, readBody)
+		// (tenant_put_plan.go): the request read once (the X-DA-Base-Hash
+		// precondition, opt-in, and the body), the gates, the declared
+		// tenants, the placeholder. The rest runs in the Writer, on the file
+		// it replaces.
+		plan, ok := planPut(rw, rw, r, d, endpointPut)
 		if !ok {
 			return
 		}
-		tenantID, body := plan.tenantID, plan.body
+		tenantID, body, baseHash := plan.tenantID, plan.body, plan.baseHash
 		r = plan.r
 		email := rbac.RequestEmail(r)
 
 		// v2.6.0: PR-based write-back mode (ADR-011) — supports GitHub + GitLab
 		if d.prWritePath() {
-			// A base hash cannot mean anything here. PR mode writes on a
-			// feature branch and then restores the working tree to base, so
-			// the file this handler could hash is the BASE version — a second
-			// write quoting the same hash would pass the check while an
-			// unmerged PR already carries a change to that tenant. Refuse
-			// rather than answer 200 to a request whose guarantee we did not
-			// provide: silently ignoring it is worse than not supporting it,
-			// because the caller cannot tell the difference.
-			if baseHash != "" {
-				WriteJSONError(rw, r, http.StatusNotImplemented,
-					"X-DA-Base-Hash is not supported in PR write-back mode: the on-disk file "+
-						"tracks the base branch, so it cannot witness a pending PR's change")
-				return
-			}
+			// A base hash was refused in planPut (501).
 			putTenantPRMode(d, rw, r, plan, email)
 			return
 		}
@@ -361,16 +335,23 @@ const BaseHashHeader = "X-DA-Base-Hash"
 // would hand back an unconditional overwrite under the name of a precondition.
 // 400 says exactly which of the two happened.
 func readBaseHashHeader(rw http.ResponseWriter, r *http.Request) (string, bool) {
-	// Absent and present-but-blank are NOT the same request. `Header.Get`
-	// flattens both to "", which would send `X-DA-Base-Hash:` (or a value of
-	// only spaces) down the unconditional-write path — a caller who asked for
-	// the gate silently not getting one, the exact failure this header exists
-	// to prevent. Only a header that is not there at all means "no gate".
-	values, present := r.Header[textproto.CanonicalMIMEHeaderKey(BaseHashHeader)]
-	if !present || len(values) == 0 {
+	// Absent and present-but-blank are NOT the same request: only a header
+	// that is not there at all means "no gate". A blank line is a caller who
+	// asked for the gate, refused below as a malformed hash.
+	//
+	// #4768: exactly one line. Two lines are two answers to one question;
+	// Header.Get would take the first and drop the second, so [current,
+	// stale] wrote as if only the first had been sent.
+	raw, lines := httphdr.Line(r, BaseHashHeader)
+	if lines == 0 {
 		return "", true
 	}
-	raw := strings.TrimSpace(r.Header.Get(BaseHashHeader))
+	if lines > 1 {
+		WriteJSONError(rw, r, http.StatusBadRequest,
+			fmt.Sprintf("%s given on %d lines; give it once", BaseHashHeader, lines))
+		return "", false
+	}
+	raw = strings.TrimSpace(raw)
 	if !isSourceHash(raw) {
 		WriteJSONError(rw, r, http.StatusBadRequest,
 			BaseHashHeader+" must be a source_hash: 16 lowercase hex characters, "+

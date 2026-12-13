@@ -87,6 +87,8 @@ var exemptions = []exemption{
 		"a field of the 200 /validate verdict, not an error answer"},
 	{siteFunc{"internal/handler/tenant_validate.go", "ValidateTenant"}, "TenantFileDirty", 0,
 		"a field of the 200 /validate verdict, not an error answer"},
+	{siteFunc{"internal/handler/tenant_validate.go", "ValidateTenant"}, "Conflict", 0,
+		"a field of the 200 /validate verdict, not an error answer"},
 }
 
 // httpStatus is net/http's error statuses by constant name. A status name
