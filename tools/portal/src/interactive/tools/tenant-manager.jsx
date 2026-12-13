@@ -4,7 +4,7 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 
 import { styles } from './tenant-manager/styles.js';
 import { generateMaintenanceYaml, generateSilentModeYaml } from './tenant-manager/utils/yaml-generators.js';
@@ -24,11 +24,8 @@ import { configErrorReason } from './tenant-manager/components/TenantCard.jsx';
 import { TenantGrid } from './tenant-manager/components/TenantGrid.jsx';
 import { FilterBar, activeFilterChips } from './tenant-manager/components/FilterBar.jsx';
 import { StatsBar } from './tenant-manager/components/StatsBar.jsx';
-import {
-  OfflineDataNotice, AccessNotice, ScopeCallout, SearchErrorNotice, PendingPRsBanner,
-} from './tenant-manager/components/Banners.jsx';
-import { CustomAlertsModal } from './tenant-manager/components/CustomAlertsModal.jsx';
-import { FederationTokensModal } from './tenant-manager/components/FederationTokensModal.jsx';
+import { ScopeCallout, SearchErrorNotice, PendingPRsBanner } from './tenant-manager/components/Banners.jsx';
+import { capabilityOf } from './tenant-manager/utils/capability.js';
 import { IdentityStrip } from './tenant-manager/components/IdentityStrip.jsx';
 import { AccessScopePanel } from './tenant-manager/components/AccessScopePanel.jsx';
 import { SavedViewsPanel } from './tenant-manager/components/SavedViewsPanel.jsx';
@@ -36,6 +33,14 @@ import { useModalFocusTrap } from './_common/hooks/useModalFocusTrap.js';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 import { Loading } from './_common/components/Loading.jsx';
 import { EmptyState } from './_common/components/EmptyState.jsx';
+import { useReportCapability } from './_common/shell/shell-context.js';
+
+// The two editors open on a click and carry most of the page's code: each is
+// its own chunk, fetched when first opened, so the first load stays small.
+const CustomAlertsModal = lazy(() => import('./tenant-manager/components/CustomAlertsModal.jsx')
+  .then((m) => ({ default: m.CustomAlertsModal })));
+const FederationTokensModal = lazy(() => import('./tenant-manager/components/FederationTokensModal.jsx')
+  .then((m) => ({ default: m.FederationTokensModal })));
 
 // `t` is a host-page global (jsx-loader.html), English when absent.
 const t = window.__t || ((zh, en) => en);
@@ -117,6 +122,7 @@ export default function TenantManager() {
   const savedViews = useSavedViews((message) => showNotification('error', message));
   // #3306: writes only over live data, never the offline or demo copy.
   const writable = canWrite && dataSource === 'api';
+  useReportCapability(loading ? null : capabilityOf({ dataSource, authState, authStatus, canWrite }));
 
   const setActiveGroup = useCallback((id) => setFilter('group', id), [setFilter]);
   const { createGroup, deleteGroup } = useGroupMutations({
@@ -235,12 +241,10 @@ export default function TenantManager() {
         onViewScope={openScopePanel}
       />
 
-      <OfflineDataNotice dataSource={dataSource} />
-      <AccessNotice authState={authState} authStatus={authStatus} />
       {authUser && showScopeCallout && <ScopeCallout onOpen={openScopePanel} onDismiss={dismissScopeCallout} />}
 
       <div style={styles.layoutNoSidebar}>
-        <StatsBar tenants={tenants} />
+        <StatsBar tenants={tenants} dataSource={dataSource} />
         <OverflowBanner overflow={searchOverflow} t={t} />
         <SearchErrorNotice searchError={searchError} />
         <ConfigDerivationBanner notice={derivationNotice} t={t} />
@@ -356,13 +360,15 @@ export default function TenantManager() {
         </div>
       </div>
 
-      {customAlertsTenant && (
-        <CustomAlertsModal tenantId={customAlertsTenant} onClose={() => setCustomAlertsTenant(null)} />
-      )}
+      <Suspense fallback={<Loading message={t('載入中…', 'Loading…')} />}>
+        {customAlertsTenant && (
+          <CustomAlertsModal tenantId={customAlertsTenant} onClose={() => setCustomAlertsTenant(null)} />
+        )}
 
-      {federationTenant !== null && authUser && (
-        <FederationTokensModal tenantId={federationTenant} onClose={() => setFederationTenant(null)} />
-      )}
+        {federationTenant !== null && authUser && (
+          <FederationTokensModal tenantId={federationTenant} onClose={() => setFederationTenant(null)} />
+        )}
+      </Suspense>
 
       {/* Rendered from the /me answer already held: no request of its own. */}
       {scopePanelOpen && authUser && (

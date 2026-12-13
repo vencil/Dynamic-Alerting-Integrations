@@ -1,12 +1,16 @@
 /**
- * Mounts one portal tool on the `#root` element of jsx-loader.html, inside an
- * ErrorBoundary. build.mjs generates one entry per tool in
- * docs/assets/tool-registry.yaml, and every entry is a call to mountTool: the
- * registry's `shell:` picks a page layout from SHELLS, none means the tool
- * draws its own page.
+ * Mounts one portal tool on the `#root` element of jsx-loader.html: inside
+ * ToolShell (the page header, the capability banner, the confirmation dialog
+ * and the undo toast every tool shares) and, within it, an ErrorBoundary, so
+ * a tool that fails to render still has its way back to the Hub. build.mjs
+ * generates one entry per tool in docs/assets/tool-registry.yaml, and every
+ * entry is a call to mountTool with the tool's key, `shell:` and `title:`.
+ * The registry's `shell:` picks a layout for the tool's body from SHELLS;
+ * none means the tool lays out its own body.
  */
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from '../src/interactive/tools/_common/components/ErrorBoundary.jsx';
+import { ToolShell } from '../src/interactive/tools/_common/shell/ToolShell.jsx';
 
 /**
  * Page layouts a registry entry can ask for with `shell:`.
@@ -23,14 +27,17 @@ export const SHELLS = {
   ),
 };
 
-/** Render *Tool* on `#root`; *scope* names it in ErrorBoundary's report. */
-export function mountTool(Tool, scope, shell) {
+/**
+ * Render *Tool* on `#root`; *scope* names it in ErrorBoundary's report,
+ * *title* ({en, zh}, the registry's) in the page header.
+ */
+export function mountTool(Tool, scope, shell, title) {
   const rootEl = document.getElementById('root');
   if (!rootEl) return;
-  const tool = (
-    <ErrorBoundary scope={scope}>
-      <Tool />
-    </ErrorBoundary>
+  const tool = <Tool />;
+  createRoot(rootEl).render(
+    <ToolShell title={title}>
+      <ErrorBoundary scope={scope}>{shell ? SHELLS[shell](tool) : tool}</ErrorBoundary>
+    </ToolShell>,
   );
-  createRoot(rootEl).render(shell ? SHELLS[shell](tool) : tool);
 }

@@ -10,6 +10,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import TenantManager from '../src/interactive/tools/tenant-manager.jsx';
+import { renderInShell } from './helpers/in-shell';
 import { DEMO_TENANTS } from '../src/interactive/tools/tenant-manager/fixtures/demo-tenants.js';
 import {
   signInUrl, redirectToSignIn, SIGN_IN_ATTEMPT_KEY, SIGN_IN_RETRY_WINDOW_MS,
@@ -109,8 +110,11 @@ describe('TenantManager — offline copy (#3306)', () => {
       }
       return Promise.reject(new Error('no API on this host'));
     }));
-    render(<TenantManager />);
-    expect(await screen.findByTestId('offline-data-notice')).toHaveTextContent(/Offline data/);
+    renderInShell(<TenantManager />);
+    const banner = await screen.findByTestId('capability-banner');
+    expect(banner).toHaveAttribute('data-mode', 'offline');
+    expect(banner).toHaveTextContent(/Offline data/);
+    expect(banner).toHaveTextContent(/platform-data\.json/);
     await waitFor(() => expect(screen.getAllByText('t-real').length).toBeGreaterThan(0));
     for (const name of Object.keys(DEMO_TENANTS)) {
       expect(screen.queryByText(name)).toBeNull();

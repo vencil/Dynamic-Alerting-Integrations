@@ -39,7 +39,12 @@ describe('tool-registry.yaml as the build reads it', () => {
     const tool = tools.find((t: { key: string }) => t.key === 'recipe-builder');
     const src = entrySource(tool);
     expect(src).toContain('tools/portal/src/interactive/tools/recipe-builder.jsx');
-    expect(src).toContain('mountTool(Tool, "recipe-builder", "centered");');
+    expect(src).toContain('mountTool(Tool, "recipe-builder", "centered", {"en":"Custom Alert Recipe Builder"');
+  });
+
+  it('a tool with no shell: gets null, and its title for the page header', () => {
+    const tool = tools.find((t: { key: string }) => t.key === 'tenant-manager');
+    expect(entrySource(tool)).toContain('mountTool(Tool, "tenant-manager", null, {"en":"Tenant Manager","zh":"租戶管理器"});');
   });
 
   it.each([

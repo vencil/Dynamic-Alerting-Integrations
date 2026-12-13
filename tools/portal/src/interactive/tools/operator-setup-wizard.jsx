@@ -9,6 +9,7 @@ import React, { useState, useCallback } from 'react';
 import { OSW_STEPS as STEPS, OSW_OPERATOR_VERSIONS as OPERATOR_VERSIONS, OSW_CLUSTER_TYPES as CLUSTER_TYPES, OSW_RULE_MODES as RULE_MODES } from './operator-setup-wizard/fixtures/wizard-defaults.js';
 import { StepReview } from './operator-setup-wizard/components/StepReview.jsx';
 import { useWizard } from './_common/hooks/useWizard.js';
+import { useConfirm } from './_common/shell/shell-context.js';
 import { WizardShell } from './_common/components/WizardShell.jsx';
 
 const t = window.__t || ((zh, en) => en);
@@ -345,13 +346,20 @@ export default function OperatorSetupWizard() {
   const [helpOpen, setHelpOpen] = useState(false);
   const wizard = useWizard(STEPS, (i) => canLeaveStep(STEPS[i].id, config));
 
-  const handleReset = useCallback(() => {
-    if (confirm(t('確定要重置所有設定？', 'Reset all settings?'))) {
+  const confirm = useConfirm();
+  const handleReset = useCallback(async () => {
+    if (await confirm({
+      tone: 'danger',
+      title: t('重置所有設定？', 'Reset all settings?'),
+      consequence: t('已選的環境與 CRD 設定都會清空，回到第一步；這只影響這個頁面，沒有任何東西已經套用到叢集。',
+        'The environment and CRD settings you chose are cleared and you go back to the first step. This only affects this page; nothing has been applied to a cluster.'),
+      confirmLabel: t('重置設定', 'Reset settings'),
+    })) {
       setConfig({});
       wizard.reset();
       setHelpOpen(false);
     }
-  }, [wizard]);
+  }, [wizard, confirm]);
 
   const stepContent = {
     environment: <StepEnvironment config={config} onChange={setConfig} helpOpen={helpOpen} setHelpOpen={setHelpOpen} />,

@@ -8,6 +8,7 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { RBAC_STEPS as STEPS, RBAC_PERMISSION_HIERARCHY as PERMISSION_HIERARCHY, RBAC_ENVIRONMENTS as ENVIRONMENTS, RBAC_DOMAIN_EXAMPLES as DOMAIN_EXAMPLES } from './rbac-setup-wizard/fixtures/wizard-defaults.js';
 import { rbacGenerateYaml as generateRbacYaml, rbacValidate as validateRbac } from './rbac-setup-wizard/utils/generators.js';
 import { useWizard } from './_common/hooks/useWizard.js';
+import { useConfirm } from './_common/shell/shell-context.js';
 import { WizardShell } from './_common/components/WizardShell.jsx';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 import { useDownload } from './_common/hooks/useDownload.js';
@@ -691,12 +692,19 @@ export default function RBACSetupWizard() {
   const [groups, setGroups] = useState([]);
   const wizard = useWizard(STEPS, (i) => canLeaveStep(STEPS[i].id, groups));
 
-  const handleReset = useCallback(() => {
-    if (confirm(t('確定要重置所有設定？', 'Reset all settings?'))) {
+  const confirm = useConfirm();
+  const handleReset = useCallback(async () => {
+    if (await confirm({
+      tone: 'danger',
+      title: t('重置所有設定？', 'Reset all settings?'),
+      consequence: t('已填的群組、租戶、權限與篩選都會清空，回到第一步；這只影響這個頁面，沒有任何東西已經套用到叢集。',
+        'The groups, tenants, permissions and filters you entered are cleared and you go back to the first step. This only affects this page; nothing has been applied to a cluster.'),
+      confirmLabel: t('重置設定', 'Reset settings'),
+    })) {
       setGroups([]);
       wizard.reset();
     }
-  }, [wizard]);
+  }, [wizard, confirm]);
 
   const stepContent = {
     groups: <StepGroups groups={groups} onChange={setGroups} />,

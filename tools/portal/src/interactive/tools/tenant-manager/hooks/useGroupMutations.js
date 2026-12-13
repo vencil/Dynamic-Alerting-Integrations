@@ -9,10 +9,17 @@ purpose: |
 
   No write over the offline or demo copy (`writable` false, #3306): the
   group shown there may be a real one, and the request would reach it.
+
+  Deleting asks first (useConfirm, tone danger) and, once tenant-api has
+  deleted it, offers Undo for 10 seconds (useUndoToast). Undo is the reverse
+  request tenant-api has: PUT the same id with the label, description and
+  members the group had. If that fails the toast says so and the deletion
+  stands.
 ---
 
 import { useCallback, useRef } from 'react';
-import { useApiMutation } from '../../_common/api/api-request.js';
+import { apiRequest, useApiMutation } from '../../_common/api/api-request.js';
+import { useConfirm, useUndoToast } from '../../_common/shell/shell-context.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -21,6 +28,8 @@ function groupPath(id) {
 }
 
 function useGroupMutations({ writable, selected, groups, setGroups, setActiveGroup, notify }) {
+  const confirm = useConfirm();
+  const showUndo = useUndoToast();
   const { run } = useApiMutation({
     onError: (message) => notify('error', message),
     onWarning: (message) => notify('warning', message),
@@ -56,15 +65,41 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
   }, [run]);
 
   const deleteGroup = useCallback(async (groupId) => {
-    const { writable: canWrite, notify: say } = latest.current;
+    const { writable: canWrite, groups: known } = latest.current;
     if (!canWrite) return;
-    if (!window.confirm(t('確定要刪除此群組？', 'Are you sure you want to delete this group?'))) return;
+    const group = known[groupId] || {};
+    const label = group.label || groupId;
+    const members = Array.isArray(group.members) ? group.members : [];
+    const ok = await confirm({
+      tone: 'danger',
+      title: t(`刪除群組「${label}」？`, `Delete group "${label}"?`),
+      body: t(`群組有 ${members.length} 個成員。只刪除群組本身，租戶和它們的設定都不受影響。`,
+        `The group has ${members.length} member(s). Only the group is deleted; the tenants and their config are not touched.`),
+      consequence: t('群組會立即從 tenant-api 移除，所有人的租戶管理器都看不到它。刪除後 10 秒內可以復原。',
+        'The group is removed from tenant-api at once, and nobody\'s Tenant Manager shows it any more. You can undo for 10 seconds.'),
+      confirmLabel: t('刪除群組', 'Delete group'),
+    });
+    if (!ok || !latest.current.writable) return;
     const result = await run(groupPath(groupId), { method: 'DELETE' });
     if (!result.ok) return;
     latest.current.setGroups((prev) => { const next = { ...prev }; delete next[groupId]; return next; });
     latest.current.setActiveGroup((prev) => (prev === groupId ? '' : prev));
-    if (!result.committed) say('success', t('群組已刪除。', 'Group deleted successfully.'));
-  }, [run]);
+    const body = { label: group.label || groupId, description: group.description || '', members };
+    showUndo({
+      message: t(`已刪除群組「${label}」。`, `Group "${label}" deleted.`),
+      undoneMessage: t(`已重建群組「${label}」。`, `Group "${label}" restored.`),
+      failedMessage: t(`無法重建群組「${label}」，刪除仍然有效；可以用相同成員重新建立。`,
+        `Group "${label}" could not be restored, so it stays deleted; you can create it again with the same members.`),
+      onUndo: async () => {
+        const r = await apiRequest(groupPath(groupId), { method: 'PUT', body });
+        if (!r.ok) {
+          return { ok: false, message: r.reason === 'network' ? t('無法連線到 tenant-api。', 'Could not reach tenant-api.') : (r.message || '') };
+        }
+        latest.current.setGroups((prev) => ({ ...prev, [groupId]: body }));
+        return { ok: true };
+      },
+    });
+  }, [run, confirm, showUndo]);
 
   return { createGroup, deleteGroup };
 }
