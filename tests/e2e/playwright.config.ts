@@ -10,7 +10,7 @@ import { defineConfig, devices } from '@playwright/test';
  * See https://playwright.dev/docs/test-configuration.
  *
  * The Portal (docs/interactive/index.html) fetches assets via relative paths
- * like "../assets/tool-registry.yaml". To resolve these correctly, the HTTP
+ * like "../assets/flows.json". To resolve these correctly, the HTTP
  * server must serve from docs/ (not docs/interactive/), and baseURL must
  * point to the /interactive/ subdirectory.
  */

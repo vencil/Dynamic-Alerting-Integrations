@@ -5,18 +5,13 @@
   (a) window.__t 呼叫的兩參數不相同（防止 copy-paste bug）
   (b) 語言切換函式的兩分支回傳不同值
 
-v2.4.0 新增：解決 v2.3.0 release 過程中 jsx-loader.html 語言切換按鈕
-兩個分支回傳相同字串，且 tenant-manager 漏入 CUSTOM_FLOW_MAP 的問題。
+起因是 jsx-loader.html 語言切換按鈕的兩個分支曾回傳相同字串。
 
-歷史（TRK-242 殘留清理時的兩個收斂）：
-1. 原首要檢查 TOOL_META ↔ CUSTOM_FLOW_MAP key 一致性已退役 —
-   TOOL_META 隨 legacy `renderJSX` 在 TRK-230z 移除，該檢查從此恆
-   self-skip。registry key ⊆ loader 與 flow step → dist bundle 的
-   守備都由 auto hook `tool-consistency-check`
-   （`lint_tool_consistency.py`，error 級）把關 — 原 manual hook
-   `flow-e2e-check` 已退役併入該 lint；
-   `sync_tool_registry.py` 則從 registry 直接生成 CUSTOM_FLOW_MAP。
-2. portal `.jsx` 的 dup-param 掃描一併移除 — corpus 內 `.jsx` 對
+不在這裡的檢查：
+1. 工具清單一致性 — loader 不再帶工具清單；portal build 由
+   tool-registry.yaml 產生 bundle，flow step 的 `tool` 是否為 registry
+   key 由 `tool-consistency-check`（`lint_tool_consistency.py`）把關。
+2. portal `.jsx` 的 dup-param 掃描 — corpus 內 `.jsx` 對
    `window.__t(` 的呼叫為 0（工具都用 local `t()` helper），且
    tool 級 finding 是 warning severity，在 --ci hook 通過時不可見，
    等於從未構成 gate。`window.__t` 只活在 jsx-loader.html。
@@ -28,7 +23,7 @@ v2.4.0 新增：解決 v2.3.0 release 過程中 jsx-loader.html 語言切換按�
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Tuple
 import os
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
@@ -48,41 +43,6 @@ JSX_LOADER = REPO_ROOT / "docs" / "assets" / "jsx-loader.html"
 # ---------------------------------------------------------------------------
 # Parsers
 # ---------------------------------------------------------------------------
-
-def parse_object_keys(content: str, object_name: str) -> Tuple[Set[str], int]:
-    """Parse JavaScript object keys from jsx-loader.html.
-
-    Supports both var/const/let and single/double quoted keys.
-    Returns (key_set, start_line_num).
-    """
-    keys = set()
-    start_line = 0
-    in_obj = False
-    brace_depth = 0
-
-    for i, line in enumerate(content.splitlines(), 1):
-        stripped = line.strip()
-        if not in_obj:
-            # Match: var TOOL_META = { or const X = { or let X = {
-            if re.search(rf"\b{re.escape(object_name)}\s*[:=]\s*\{{", stripped):
-                in_obj = True
-                start_line = i
-                brace_depth = stripped.count("{") - stripped.count("}")
-                # Check for inline keys on same line
-                for m in re.finditer(r"""['"]([a-z][a-z0-9-]+)['"]""", stripped):
-                    keys.add(m.group(1))
-                continue
-        else:
-            brace_depth += stripped.count("{") - stripped.count("}")
-            if brace_depth <= 0:
-                break
-            # Match top-level keys: 'key-name': ... or "key-name": ...
-            m = re.match(r"""['"]([a-z][a-z0-9-]+)['"]\s*:""", stripped)
-            if m:
-                keys.add(m.group(1))
-
-    return keys, start_line
-
 
 def find_duplicate_t_params(content: str) -> List[Dict]:
     """Find window.__t() calls where zh and en params are identical.
@@ -183,20 +143,7 @@ def run_checks() -> Tuple[List[Dict], Dict]:
 
     content = JSX_LOADER.read_text(encoding="utf-8")
 
-    # RETIRED check: TOOL_META ↔ CUSTOM_FLOW_MAP key consistency.
-    # TOOL_META lived inside the legacy `renderJSX` function and was
-    # removed with it in TRK-230z, so the cross-sync check self-skipped
-    # from then on; retired outright in the TRK-242 residue cleanup.
-    # Live guards today: auto hook `tool-consistency-check`
-    # (lint_tool_consistency.py: registry key ⊆ loader + flow step →
-    # dist bundle, error-level; absorbed the retired manual
-    # `flow-e2e-check`) + sync_tool_registry.py (generator).
-    # CUSTOM_FLOW_MAP is still parsed for the stats line only.
-    flow_keys, _flow_line = parse_object_keys(content, "CUSTOM_FLOW_MAP")
-
-    stats = {
-        "flow_map_count": len(flow_keys),
-    }
+    stats: dict = {}
 
     # Check (a): window.__t duplicate params in the loader. (Portal
     # .jsx scanning was removed in the TRK-242 residue cleanup — zero
@@ -249,10 +196,6 @@ def main():
             "summary": {"errors": len(errors), "warnings": len(warnings)},
         }, status)  # #3216: run() encodes it
     else:
-        if stats:
-            print(f"CUSTOM_FLOW_MAP: {stats['flow_map_count']} 工具")
-            print()
-
         if not issues:
             print("✓ JSX i18n 一致性檢查通過。")
         else:

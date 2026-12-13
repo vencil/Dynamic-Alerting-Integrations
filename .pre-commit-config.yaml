@@ -568,8 +568,9 @@ repos:
         files: ^tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)$
 
       # #4783 W0.1: dead-code ratchet. knip (pinned in tools/portal's
-      # package.json) over the shipped tree (src/ + entries/; entries are
-      # manifest.json's build entries, plus every Vitest spec as a
+      # package.json) over the shipped tree (src/ + entries/; the entries
+      # are each tool's file: in docs/assets/tool-registry.yaml and
+      # entries/mount-tool.jsx, plus every Vitest spec as a
       # consumer), on a mirror with the front matter stripped as the build
       # strips it. Fails on a finding dead-code-allowlist.json does not name
       # AND on an allowlist entry knip no longer reports: the list only
@@ -580,7 +581,7 @@ repos:
         entry: node tools/portal/scripts/dead-code-check.mjs
         language: system
         pass_filenames: false
-        files: ^tools/portal/((src|entries|tests|scripts)/.*\.([cm]?jsx?|tsx?|json)|manifest\.json|dead-code-allowlist\.json|package(-lock)?\.json|test-setup\.ts|esbuild-shared\.mjs)$
+        files: ^(tools/portal/((src|entries|tests|scripts)/.*\.([cm]?jsx?|tsx?|json)|dead-code-allowlist\.json|package(-lock)?\.json|test-setup\.ts|esbuild-shared\.mjs)|docs/assets/tool-registry\.yaml)$
 
       # #4292 / #4404: no rule's suppressions may rise against the diff base
       # (stops `--suppress-rule` from absorbing new reports); renames map to
@@ -752,19 +753,19 @@ repos:
         additional_dependencies: ['pyyaml']
 
       - id: tool-consistency-check
-        name: Tool registry ↔ Hub ↔ CUSTOM_FLOW_MAP ↔ JSX ↔ Markdown links
+        name: Tool registry ↔ JSX ↔ flows.json ↔ Markdown links
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/lint_tool_consistency.py
         language: python
         pass_filenames: false
         # TRK-242: portal source moved docs/interactive/ → tools/portal/src/;
         # filter follows it (old docs/ jsx branches were dead → .jsx-only
         # commits silently skipped the hook). flows.json + mkdocs.yml
-        # (site_url) included because the lint reads them. Which bundles exist
-        # is read from the build's input (tools/portal/manifest.json +
-        # entries/), not from docs/assets/dist/ (#3738). Delete-only commits
+        # (site_url) included because the lint reads them. The build bundles
+        # every registry key, so a flow step's `tool` that is a key has a
+        # bundle; docs/assets/dist/ is not read (#3738). Delete-only commits
         # never trigger locally (pre-commit excludes D from staged files); CI
         # --all-files is the backstop for a removed entry.
-        files: ^(docs/(assets/(tool-registry\.yaml|jsx-loader\.html|flows\.json)|interactive/index\.html|.*\.md)|tools/portal/(src/.*\.jsx|manifest\.json|entries/[^/]+\.entry\.jsx)|README[^/]*\.md|mkdocs\.yml)$
+        files: ^(docs/(assets/(tool-registry\.yaml|jsx-loader\.html|flows\.json)|interactive/index\.html|.*\.md)|tools/portal/src/.*\.jsx|README[^/]*\.md|mkdocs\.yml)$
 
       - id: portal-audience-enum-check
         name: Portal audience values must be in the closed vocabulary

@@ -11,6 +11,7 @@ import { dirname, resolve } from 'node:path';
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 // Fail-closed: a build error throws, and no inputs is a failure.
 import { bundleInputs } from './helpers/bundle-inputs';
+import { ENTRY_NS, loadRegistry } from '../registry-entries.mjs';
 // @ts-expect-error — plain JS module without types
 import { noTailwindPalette, paletteRegExp, loadPalette, checkPalette } from '../eslint-rules/no-tailwind-palette.js';
 // @ts-expect-error — plain JS module without types
@@ -171,13 +172,15 @@ describe('through tools/portal/eslint.config.mjs', () => {
 
   // Palette classes in a bundled JSON file would reach the page too, but
   // ESLint does not lint JSON: those inputs must hold none at all.
+  const entryKeys = new Set(loadRegistry().map((t: { key: string }) => `${ENTRY_NS}:${t.key}`));
   const unlinted = async (inputs: string[]) => {
     const out: string[] = [];
     for (const p of inputs) {
       if (/^[\w-]+:/.test(p)) {
-        // The build defines no virtual module (lucide-react is bundled from
-        // node_modules since #4527): one would be text no linted file holds.
-        out.push(`${p}: unknown virtual module`);
+        // A registry tool's generated entry is imports and a mountTool call
+        // (registry-entries.mjs's entrySource): no className. Any other
+        // virtual module would be text no linted file holds.
+        if (!entryKeys.has(p)) out.push(`${p}: unknown virtual module`);
         continue;
       }
       if (p.startsWith(resolve(PORTAL, 'node_modules') + '/')) continue;
@@ -204,7 +207,7 @@ describe('through tools/portal/eslint.config.mjs', () => {
   };
   it('lints every repo file the real build bundles (esbuild metafile)', async () => {
     const inputs = bundleInputs();
-    expect(inputs.some((p) => p.startsWith(resolve(PORTAL, 'entries') + '/'))).toBe(true);
+    expect(inputs).toContain(resolve(PORTAL, 'entries', 'mount-tool.jsx'));
     expect(await unlinted(inputs)).toEqual([]);
   }, 180_000);
 

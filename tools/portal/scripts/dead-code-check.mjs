@@ -44,6 +44,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import yaml from 'js-yaml';
+
 import { stripFrontmatter } from '../esbuild-shared.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -65,24 +67,39 @@ export const KINDS = Object.freeze([
 
 class NoVerdict extends Error {}
 
+/** Every tool's entry calls it (build.mjs generates the entries). */
+const MOUNT_ENTRY = 'entries/mount-tool.jsx';
+
 /**
- * The entry files esbuild builds, relative to tools/portal: build.mjs bundles
- * `entries/<name>.entry.jsx` for each name in manifest.json. One function so
- * the source of the entry set (manifest today, tool-registry.yaml later) is
- * changed in one place.
+ * The files the build starts from, relative to tools/portal: build.mjs makes
+ * one entry per tool in docs/assets/tool-registry.yaml (two levels above
+ * *portalDir*), each importing the tool's `file:` (repo-relative) and calling
+ * entries/mount-tool.jsx. Those files are knip's entries, so a tool's own
+ * exports are not reported (knip reads an entry's exports as its interface).
  */
 export function buildEntryFiles(portalDir = PORTAL_DIR) {
-  const manifest = JSON.parse(readFileSync(join(portalDir, 'manifest.json'), 'utf8'));
-  if (!Array.isArray(manifest.entries) || manifest.entries.length === 0) {
-    throw new NoVerdict('manifest.json has no entries');
+  const repoRoot = resolve(portalDir, '..', '..');
+  const registry = join(repoRoot, 'docs', 'assets', 'tool-registry.yaml');
+  let tools;
+  try {
+    tools = yaml.load(readFileSync(registry, 'utf8'))?.tools;
+  } catch (err) {
+    throw new NoVerdict(`${registry}: ${err.message}`);
   }
-  return manifest.entries.map((name) => {
-    const rel = `entries/${name}.entry.jsx`;
-    if (!existsSync(join(portalDir, rel))) {
-      throw new NoVerdict(`manifest entry ${name}: ${rel} does not exist`);
+  if (!Array.isArray(tools) || tools.length === 0) {
+    throw new NoVerdict(`${registry} lists no tools`);
+  }
+  const files = tools.map((t) => {
+    const rel = relative(portalDir, resolve(repoRoot, String(t?.file))).split(sep).join('/');
+    if (!rel.startsWith('src/') || !existsSync(join(portalDir, rel))) {
+      throw new NoVerdict(`registry tool ${t?.key}: file: ${t?.file} is no file under tools/portal/src/`);
     }
     return rel;
   });
+  if (!existsSync(join(portalDir, MOUNT_ENTRY))) {
+    throw new NoVerdict(`${MOUNT_ENTRY} does not exist`);
+  }
+  return [...new Set(files), MOUNT_ENTRY];
 }
 
 /** Every Vitest spec, as vitest.config.ts's `include` picks them. */

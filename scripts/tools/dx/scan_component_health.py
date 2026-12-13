@@ -68,11 +68,9 @@ from _lib_compat import require_git_project_root  # noqa: E402  (#2852)
 REPO = require_git_project_root(_THIS_DIR)
 REGISTRY = REPO / "docs/assets/tool-registry.yaml"
 E2E_DIR = REPO / "tests/e2e"
-# TRK-242 monorepo restructure: portal source moved from docs/ to
-# tools/portal/src/. Registry `file:` paths (interactive/tools/... and
-# getting-started/...) are resolved relative to this root — matching the
-# convention already used by check_tool_registry_jsx_parity.py. (#444 Phase 0:
-# this default was left stale at REPO/"docs", silently reporting 0 active tools.)
+# The portal source tree, scanned for JSX no registry entry names. Registry
+# `file:` paths are relative to the repo root and point into it (#4783 W3.1).
+# (#444 Phase 0: a stale default here silently reported 0 active tools.)
 JSX_ROOT = REPO / "tools" / "portal" / "src"
 DEFAULT_OUTPUT = REPO / "docs/internal/component-health-snapshot.json"
 
@@ -358,14 +356,14 @@ def scan(today: datetime | None = None) -> dict:
 
     # Batch git log (single subprocess) — orders of magnitude faster than
     # per-file calls on FUSE mounts.
-    tool_paths = [JSX_ROOT / t["file"] for t in tools if (JSX_ROOT / t["file"]).exists()]
+    tool_paths = [REPO / t["file"] for t in tools if (REPO / t["file"]).exists()]
     last_mtime_map, first_mtime_map = build_git_mtime_cache(tool_paths)
     palette_counts = load_palette_counts()
     hex_counts = load_hex_counts()
 
     results = []
     for tool in tools:
-        file_path = JSX_ROOT / tool["file"]
+        file_path = REPO / tool["file"]
         entry = {
             "key": tool["key"],
             "file": tool["file"],
@@ -452,7 +450,7 @@ def scan(today: datetime | None = None) -> dict:
         results.append(entry)
 
     registered = {t["file"] for t in tools}
-    all_jsx = [p.relative_to(JSX_ROOT).as_posix() for p in JSX_ROOT.rglob("*.jsx")]
+    all_jsx = [p.relative_to(REPO).as_posix() for p in JSX_ROOT.rglob("*.jsx")]
     unregistered = sorted(set(all_jsx) - registered)
 
     # A-5b: split active vs archived. Archived excluded from all derived metrics

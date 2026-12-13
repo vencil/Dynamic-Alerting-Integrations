@@ -350,7 +350,7 @@ class TestLiveRepoIsClean:
             "tools/portal/src/interactive/tools/template-gallery.jsx":
                 "/assets/template-data.json",
             "docs/assets/jsx-loader.html": "/assets/design-tokens.css",
-            "docs/interactive/index.html": "/assets/tool-registry.yaml",
+            "docs/interactive/index.html": "/assets/dist/tool-registry.json",
         }
         for rel, url in expected.items():
             path = gate.REPO_ROOT / rel

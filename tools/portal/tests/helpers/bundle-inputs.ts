@@ -20,7 +20,7 @@ const report = (flag: '--inputs' | '--externals', entryFiles: string[]): unknown
     cwd: PORTAL, encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'],
   }));
 
-/** The metafile inputs for *entryFiles*, or for the manifest's entries when none are given. */
+/** The metafile inputs for *entryFiles*, or for every tool in docs/assets/tool-registry.yaml when none are given. */
 export function bundleInputs(...entryFiles: string[]): string[] {
   const inputs = report('--inputs', entryFiles);
   if (!Array.isArray(inputs) || inputs.length === 0) {

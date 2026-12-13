@@ -990,10 +990,6 @@ verify-release: ## 驗證 tools/v* release artefact (sha256 + cosign keyless). �
 		$(if $(DOWNLOAD_DIR),--download-dir $(DOWNLOAD_DIR)) \
 		$(if $(QUIET),--quiet)
 
-.PHONY: sync-tools
-sync-tools: ## 從 tool-registry.yaml 同步 Hub 卡片 + CUSTOM_FLOW_MAP
-	@python3 ./scripts/tools/dx/sync_tool_registry.py --verbose
-
 .PHONY: generate-fixtures
 generate-fixtures: $(DA_GUARD_PREREQ) ## 產生合成 Tenant Fixture 供基準測試用 (使用: make generate-fixtures ARGS="--count 100 --layout flat"；寫入前經 da-guard parse-tree 確認：DA_GUARD_BINARY，未設就建 .build/da-guard)
 	@$(DA_GUARD_ENV) python3 ./scripts/tools/dx/generate_tenant_fixture.py $(ARGS)
@@ -1333,7 +1329,7 @@ test-e2e-visual-update: portal-build ## ⛔ 重產 visual baseline。**只能在
 	@cd tests/e2e && npm run test:visual:update -- $(ARGS)
 
 .PHONY: portal-build
-portal-build: portal-deps ## Build portal ESM bundles (TRK-230 Option C; entries listed in tools/portal/manifest.json)
+portal-build: portal-deps ## Build portal ESM bundles (one per docs/assets/tool-registry.yaml tool)
 	@cd tools/portal && npm run build
 
 # #3738：serve-docs／test-e2e 等 target 依賴 portal-build，而全新 checkout 沒有

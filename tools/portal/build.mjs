@@ -1,45 +1,39 @@
 #!/usr/bin/env node
 /**
- * Portal ESM build — TECH-DEBT-030 Option C foundation.
+ * Portal ESM build.
  *
- * Reads `manifest.json` for the list of tool entries to bundle, then
- * for each entry:
- *   - reads `entries/<entry>.entry.jsx`, which imports the tool source
- *     from `src/interactive/tools/<entry>.jsx` (TRK-242 layout)
- *   - strips YAML frontmatter (legacy jsx-loader did this at runtime;
- *     we replicate at build time)
- *   - bundles via esbuild with React JSX transform; React and the
- *     lucide-react icons the tools import come from node_modules (the
- *     lockfile), so the page loads no icon script from a CDN (#4527)
- *   - writes `docs/assets/dist/<entry>.js`
+ * Reads docs/assets/tool-registry.yaml, the one list of portal tools, and for
+ * each tool bundles a generated entry (a virtual module: import the tool's
+ * `file:`, mount it with entries/mount-tool.jsx) to `docs/assets/dist/<key>.js`:
+ *   - YAML frontmatter is stripped from every source file at build time
+ *   - React and the lucide-react icons the tools import come from
+ *     node_modules (the lockfile), so the page loads no icon script from a
+ *     CDN (#4527)
  *
- * and then writes `docs/assets/dist/tailwind.css`, generated from exactly the
- * files the bundles read and checked before it is written: the build fails
- * when a class in a `className` has no CSS (tailwind-build.mjs, ADR-015).
+ * and then writes
+ *   - `docs/assets/dist/tool-registry.json`: the registry fields the Hub
+ *     (docs/interactive/index.html) and jsx-loader's custom flows read;
+ *   - `docs/assets/dist/tailwind.css`, generated from exactly the files the
+ *     bundles read and checked before it is written: the build fails when a
+ *     class in a `className` has no CSS (tailwind-build.mjs, ADR-015).
  *
- * Per-tool subtrees (e.g. tenant-manager/components/*.jsx) are pulled
- * in by esbuild's resolver via standard `import` statements in the
- * entry — no special handling needed once entries use ESM.
- *
- * Why a custom build script instead of vite/parcel:
- *   - Zero dev-server complexity (we already serve via python -m http.server)
- *   - Deterministic output paths (CI reproducibility)
- *   - Frontmatter-stripping plugin is short and codebase-specific
- *   - One file end-to-end; reviewer can fully grok in 5 minutes
+ * Per-tool subtrees (e.g. tenant-manager/components/*.jsx) are pulled in by
+ * esbuild's resolver through the tools' own `import` statements.
  *
  * Usage:
  *   node build.mjs              # one-shot build (CI)
- *   node build.mjs --watch      # watch mode (dev)
- *   node build.mjs --inputs [entry.jsx ...]
+ *   node build.mjs --watch      # watch mode (dev; a registry edit needs a restart)
+ *   node build.mjs --inputs [file.jsx ...]
  *                               # build in memory (nothing written) and print
  *                               # the metafile's input paths as JSON, absolute;
- *                               # the manifest's entries unless files are given
+ *                               # every registry tool unless files are given
  *                               # (#4292: the palette lint's scope is checked
  *                               # against them, tests/eslint-palette-rule.test.ts)
- *   node build.mjs --externals [entry.jsx ...]
+ *   node build.mjs --externals [file.jsx ...]
  *                               # same build, but print JSON {entries, externals}:
- *                               # the entry files esbuild built (absolute), and
- *                               # the imports it left out of the bundle
+ *                               # the files esbuild built as entries (absolute;
+ *                               # for a registry tool, its `file:`), and the
+ *                               # imports it left out of the bundle
  *                               # (`external: true` in the metafile) as
  *                               # [{importer, path, kind}]: a URL import stays an
  *                               # import the browser fetches (#4440,
@@ -58,14 +52,18 @@ import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 // #3669: the strip, loader and JSX settings the syntax lint reads the same way.
 import { stripFrontmatter, loaderFor, TRANSFORM_OPTIONS } from './esbuild-shared.mjs';
+import {
+  ENTRY_NS, loadRegistry, publicRegistry, registryEntryPlugin, registryEntryPoints,
+} from './registry-entries.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..', '..');
 
-const ENTRIES_DIR = resolve(__dirname, 'entries');
 const DIST_DIR = resolve(REPO_ROOT, 'docs', 'assets', 'dist');
 // jsx-loader.html links it as ../assets/dist/tailwind.css.
 const CSS_FILE = resolve(DIST_DIR, 'tailwind.css');
+// The Hub fetches it as ../assets/dist/tool-registry.json.
+const REGISTRY_JSON = resolve(DIST_DIR, 'tool-registry.json');
 
 /**
  * esbuild plugin that strips YAML frontmatter at the top of `.jsx`/`.js`
@@ -89,14 +87,12 @@ function stripFrontmatterPlugin() {
 }
 
 /**
- * Remove previously emitted bundle artifacts before a build so the output
- * dir is an EXACT mirror of the current manifest + source graph. esbuild
- * does not prune on its own, so a content-hashed shared chunk that gets
- * renamed (source change) would otherwise leave its predecessor behind as
- * an orphan — accumulating dead files that a `git diff` sync gate can't
- * see (they're committed and unchanged). We only delete the two artifact
- * shapes this script emits (`*.js` / `*.js.map` / `*.css`); any non-build file in the
- * dir is left untouched.
+ * Remove previously emitted artifacts before a build so the output dir
+ * mirrors the current registry + source graph: esbuild does not prune, so a
+ * content-hashed chunk renamed by a source change would otherwise leave its
+ * predecessor behind, and a tool dropped from the registry its bundle. Only
+ * what this script emits is deleted (`*.js` / `*.js.map` / `*.css` /
+ * tool-registry.json); any other file in the dir is left alone.
  */
 async function cleanDist() {
   let files;
@@ -108,32 +104,23 @@ async function cleanDist() {
   }
   await Promise.all(
     files
-      .filter((f) => f.endsWith('.js') || f.endsWith('.js.map') || f.endsWith('.css'))
+      .filter((f) => f.endsWith('.js') || f.endsWith('.js.map') || f.endsWith('.css')
+        || f === 'tool-registry.json')
       .map((f) => unlink(resolve(DIST_DIR, f))),
   );
 }
 
-function manifestEntryPoints(entries) {
-  return Object.fromEntries(
-    entries.map((name) => [name, resolve(ENTRIES_DIR, `${name}.entry.jsx`)]),
-  );
-}
-
-async function loadManifest() {
-  const path = resolve(__dirname, 'manifest.json');
-  const raw = await readFile(path, 'utf8');
-  const data = JSON.parse(raw);
-  if (!Array.isArray(data.entries) || data.entries.length === 0) {
-    throw new Error(`manifest.json must contain a non-empty { "entries": [...] }`);
-  }
-  return data.entries;
+/** The registry as the pages read it (publicRegistry), as a dist file. */
+async function writeRegistryJson(tools) {
+  await writeFile(REGISTRY_JSON, `${JSON.stringify(publicRegistry(tools))}\n`);
+  console.log(`[portal-build] ${relative(REPO_ROOT, REGISTRY_JSON)} (${tools.length} tools)`);
 }
 
 /**
  * The esbuild options for *entryPoints* ({name: path}); one definition for
  * the build and --inputs.
  */
-function buildConfig(entryPoints, { watch = false } = {}) {
+function buildConfig(entryPoints, tools, { watch = false } = {}) {
   // Named `config` on purpose: tests/lint/test_lint_jsx_syntax.py reads this
   // literal's keys (nothing may override TRANSFORM_OPTIONS, spread last).
   const config = {
@@ -144,10 +131,9 @@ function buildConfig(entryPoints, { watch = false } = {}) {
     platform: 'browser',
     sourcemap: 'linked',
     // React + ReactDOM are bundled, not loaded from a CDN: with
-    // `splitting: true` they land in a chunk shared by every tool, so a
-    // page needs no import map and no global React. Each tool is its own
-    // page, so the one React instance per page is the tool's.
-    plugins: [stripFrontmatterPlugin()],
+    // `splitting: true` they land in one chunk that every tool's entry
+    // imports, so a page needs no import map and no global React.
+    plugins: [registryEntryPlugin(tools), stripFrontmatterPlugin()],
     // Explicit nodePaths pins `react` / `react-dom/client` / etc. to the
     // build harness's own deps. Since TRK-242 the sources live under
     // tools/portal/src/, so the ancestor walk would find node_modules
@@ -207,21 +193,23 @@ function metafileExternals(metafile) {
  * Which of *entryPoints* ({name: path}) the build bundled, absolute, as the
  * metafile's outputs record them (not echoed from what was asked): a check
  * that reports what the build left external names what it looked at (#4440).
- * A module split out by a dynamic import is an output with an entryPoint
- * too; only the requested entries are listed.
+ * A registry tool's generated entry is named by the tool's `file:`. A module
+ * split out by a dynamic import is an output with an entryPoint too; only
+ * the requested entries are listed.
  */
-function metafileEntries(metafile, entryPoints) {
+function metafileEntries(metafile, entryPoints, tools) {
   const asked = new Set(Object.values(entryPoints));
+  const fileOf = new Map(tools.map((t) => [`${ENTRY_NS}:${t.key}`, resolve(REPO_ROOT, t.file)]));
   return [...new Set(Object.values(metafile.outputs)
-    .filter((out) => out.entryPoint)
-    .map((out) => resolve(process.cwd(), out.entryPoint)))]
-    .filter((p) => asked.has(p));
+    .map((out) => out.entryPoint)
+    .filter((ep) => ep && asked.has(ep.startsWith(`${ENTRY_NS}:`) ? ep : resolve(process.cwd(), ep)))
+    .map((ep) => fileOf.get(ep) || resolve(process.cwd(), ep)))];
 }
 
 /** An in-memory build of *entryPoints* with its metafile; writes nothing. */
-async function inMemoryMetafile(entryPoints) {
+async function inMemoryMetafile(entryPoints, tools) {
   const result = await esbuild.build({
-    ...buildConfig(entryPoints),
+    ...buildConfig(entryPoints, tools),
     write: false,
     metafile: true,
     logLevel: 'silent',
@@ -230,8 +218,8 @@ async function inMemoryMetafile(entryPoints) {
 }
 
 /** The bundle's inputs (metafileInputs). Builds in memory; writes nothing. */
-async function bundleInputs(entryPoints) {
-  return metafileInputs(await inMemoryMetafile(entryPoints));
+async function bundleInputs(entryPoints, tools) {
+  return metafileInputs(await inMemoryMetafile(entryPoints, tools));
 }
 
 /**
@@ -274,13 +262,13 @@ async function main() {
     process.exit(2);
   }
   const watch = process.argv.includes('--watch');
-  const entries = await loadManifest();
+  const tools = await loadRegistry();
 
   if (process.argv.includes('--tailwind-baseline')) {
     // Rewrite tailwind-baseline.json to what the bundle measures now. Errors a
     // baseline cannot excuse (`:not(*)`, runtime-assembled classes) still fail.
     const { measureBuild, baselineOf, BASELINE_FILE } = await import('./tailwind-build.mjs');
-    const { m } = await measureBuild(await bundleInputs(manifestEntryPoints(entries)), { repoRoot: REPO_ROOT });
+    const { m } = await measureBuild(await bundleInputs(registryEntryPoints(tools), tools), { repoRoot: REPO_ROOT });
     await writeFile(BASELINE_FILE, `${JSON.stringify(baselineOf(m), null, 2)}\n`);
     console.log(`[portal-build] wrote ${relative(REPO_ROOT, fileURLToPath(BASELINE_FILE))}`);
     if (m.errors.length) throw new Error(m.errors.join('\n  '));
@@ -292,11 +280,11 @@ async function main() {
     const given = process.argv.slice(process.argv.indexOf(flag) + 1);
     const points = given.length
       ? Object.fromEntries(given.map((f, i) => [`given${i}`, resolve(f)]))
-      : manifestEntryPoints(entries);
-    const metafile = await inMemoryMetafile(points);
+      : registryEntryPoints(tools);
+    const metafile = await inMemoryMetafile(points, tools);
     const report = flag === '--inputs'
       ? metafileInputs(metafile)
-      : { entries: metafileEntries(metafile, points), externals: metafileExternals(metafile) };
+      : { entries: metafileEntries(metafile, points, tools), externals: metafileExternals(metafile) };
     process.stdout.write(JSON.stringify(report));
     return;
   }
@@ -304,12 +292,13 @@ async function main() {
   await cleanDist();
   await mkdir(DIST_DIR, { recursive: true });
 
-  const config = buildConfig(manifestEntryPoints(entries), { watch });
+  const config = buildConfig(registryEntryPoints(tools), tools, { watch });
 
-  console.log(`[portal-build] Bundling ${entries.length} entries:`);
-  for (const e of entries) {
-    console.log(`  - entries/${e}.entry.jsx → dist/${e}.js`);
+  console.log(`[portal-build] Bundling ${tools.length} registry tools:`);
+  for (const t of tools) {
+    console.log(`  - ${t.file} → dist/${t.key}.js`);
   }
+  await writeRegistryJson(tools);
 
   if (watch) {
     const ctx = await esbuild.context({

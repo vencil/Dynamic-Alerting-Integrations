@@ -89,7 +89,7 @@ ALLOWED_TOOLS_ROOT = {
 ALLOWED_JSX_DIRS = {
     "tools/portal/src/interactive/tools",
     "tools/portal/src/getting-started",
-    "tools/portal/entries",  # build entry scripts (.entry.jsx)
+    "tools/portal/entries",  # mount-tool.jsx, which every generated build entry calls
     "tools/portal/tests",    # *.test.tsx Vitest specs
 }
 

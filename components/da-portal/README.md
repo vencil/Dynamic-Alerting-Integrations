@@ -28,8 +28,8 @@ da-portal 把告警/維運能力封成瀏覽器工具，給三種角色。**各�
 
 ## 1. What & Why
 
-- **Source（輸入）** — `tools/portal/src/interactive/tools/*.jsx`（`tools/portal/manifest.json` 為 build entry SSOT、`docs/assets/tool-registry.yaml` 為工具 metadata SSOT）+ `tools/portal/src/getting-started/wizard.jsx`
-- **Build** — `make portal-build` 跑 [esbuild](../../tools/portal/build.mjs)，把每個工具 bundle 成 ESM 檔輸出到 `docs/assets/dist/<tool>.js`，並以同一批原始檔產生 Tailwind CSS `docs/assets/dist/tailwind.css`（建置時產生，不再由瀏覽器載入 Tailwind，見 [ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。**每個消費端自己 build**：image 的 `portal-build` stage、Pages 部署、Smoke／visual baseline 都從 `tools/portal/` 現場 build；dist 是 build 產物，不在 git 裡（[#3738](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3738)）。測試走 `make test-portal`（Vitest）
+- **Source（輸入）** — `docs/assets/tool-registry.yaml` 是唯一的工具清單：每筆的 `file:` 指向 `tools/portal/src/` 下的工具 JSX，build 為每筆產生一個 entry，Hub 與 loader 讀它的 metadata（title / audience / journey_phase）
+- **Build** — `make portal-build` 跑 [esbuild](../../tools/portal/build.mjs)，把 registry 的每個工具 bundle 成 ESM 檔輸出到 `docs/assets/dist/<key>.js`，寫出頁面讀的 `docs/assets/dist/tool-registry.json`，並以同一批原始檔產生 Tailwind CSS `docs/assets/dist/tailwind.css`（建置時產生，不再由瀏覽器載入 Tailwind，見 [ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。**每個消費端自己 build**：image 的 `portal-build` stage、Pages 部署、Smoke／visual baseline 都從 `tools/portal/` 現場 build；dist 是 build 產物，不在 git 裡（[#3738](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3738)）。測試走 `make test-portal`（Vitest）
 - **Image（輸出）** — 一顆 nginx-alpine，COPY 進 Hub（`docs/interactive/`）+ `portal-build` stage 建出的 bundle（落在 `/assets/dist/`）+ 共享 assets；瀏覽器直接載入 ESM bundle，**runtime 不做 build / transpile**
 - **為什麼是「預先 build + 靜態服務」** — 1) 內網 / air-gapped 場景不能在 runtime 跑 npm；2) build 在 image build／部署流程裡完成，跑起來的 image 與部署端零 Node 依賴；3) image 純靜態 → 不需 secret、不需 runtime config
 - **不載入任何 CDN** — React、ReactDOM 與 lucide 圖示都打包在工具 bundle 裡（esbuild，版本取自 `tools/portal` 的 lockfile），image 照原樣就能在 air-gapped 環境跑，不需要額外下載任何前端檔案
@@ -128,7 +128,7 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 docker run -p 8080:80 \
   -v ./my-platform-data.json:/usr/share/nginx/html/assets/platform-data.json \
   -v ./my-flows.json:/usr/share/nginx/html/assets/flows.json \
-  -v ./my-tool-registry.yaml:/usr/share/nginx/html/assets/tool-registry.yaml \
+  -v ./my-tool-registry.json:/usr/share/nginx/html/assets/dist/tool-registry.json \
   ghcr.io/vencil/da-portal:v2.9.0
 ```
 
@@ -136,7 +136,7 @@ docker run -p 8080:80 \
 |----------|------|------|
 | `platform-data.json` | Rule Pack catalog（DB / 中介軟體 / runtime defaults） | `make platform-data` 產 |
 | `flows.json` | Guided Flows（onboarding 等順序步驟） | hand-edited |
-| `tool-registry.yaml` | 工具的 metadata SSOT（title / audience / journey_phase） | hand-edited |
+| `dist/tool-registry.json` | Hub 卡片與自訂流程的工具清單（title / audience / journey_phase）；只能隱藏或改寫 image 裡已 build 的工具，不能新增 | 從 image 內的同名檔改起（`make portal-build` 由 `docs/assets/tool-registry.yaml` 產生） |
 | `design-tokens.css` | 主題 CSS 變數（色 / 間距 / 字 / 明暗主題） | hand-edited，CI 跑 `check_undefined_tokens.py` |
 
 ### 改 nginx.conf
@@ -192,8 +192,8 @@ docker run -p 8080:80 \
 | 步驟 | 命令 / 動作 |
 |------|-------------|
 | 1. 寫工具 JSX（ESM imports） | `tools/portal/src/interactive/tools/foo.jsx` |
-| 2. 加 build entry | `tools/portal/entries/foo.entry.jsx`，並把 `foo` 加進 `tools/portal/manifest.json` |
-| 3. 註冊 metadata SSOT | 編 `docs/assets/tool-registry.yaml` 加 `foo` block（title / audience） |
+| 2. 註冊 | 在 `docs/assets/tool-registry.yaml` 加 `foo` block（`file: tools/portal/src/interactive/tools/foo.jsx`、title / audience）；build entry 由它產生 |
+| 3. 頁面殼（選用） | 元件不自己畫頁面時加 `shell: centered`（可用值見 `tools/portal/entries/mount-tool.jsx` 的 `SHELLS`） |
 | 4. Build + 測試 | `make portal-build`（esbuild → dist）+ `make test-portal`（Vitest） |
 | 5. 重新產 platform-data（如有動到 Rule Pack） | `make platform-data` |
 | 6. Lint（auto-stage） | `pre-commit run --all-files` |

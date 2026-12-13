@@ -165,38 +165,8 @@
     },
     {
       "kind": "test-only-export",
-      "file": "src/interactive/tools/migration-simulator.jsx",
-      "name": "convertRules",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/migration-simulator.jsx",
-      "name": "CRITICAL_CAPABLE",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/migration-simulator.jsx",
-      "name": "METRIC_MAP",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/migration-simulator.jsx",
-      "name": "NEEDS_DENOMINATOR",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
       "file": "src/interactive/tools/operator-setup-wizard/utils/generators.js",
       "name": "ROUTING_SECRET",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/playground.jsx",
-      "name": "buildYamlTemplates",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {
@@ -209,12 +179,6 @@
       "kind": "test-only-export",
       "file": "src/interactive/tools/promql-tester/parse.js",
       "name": "MOCK_SERIES",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/recipe-builder.jsx",
-      "name": "defaultPreviewFetch",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {
@@ -257,36 +221,6 @@
       "kind": "test-only-export",
       "file": "src/interactive/tools/recipe-builder/engine.js",
       "name": "yamlValue",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/runbook-viewer.jsx",
-      "name": "RUNBOOKS",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/schema-explorer.jsx",
-      "name": "buildInsertYaml",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/schema-explorer.jsx",
-      "name": "SCHEMA",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/schema-explorer.jsx",
-      "name": "TENANT_PLACEHOLDER",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/simulate-preview.jsx",
-      "name": "SIMULATE_NOT_PROVIDED_CODE",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {

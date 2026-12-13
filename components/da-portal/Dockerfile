@@ -14,6 +14,7 @@
 # Customisation via volume mounts:
 #   -v ./my-platform-data.json:/usr/share/nginx/html/assets/platform-data.json
 #   -v ./my-flows.json:/usr/share/nginx/html/assets/flows.json
+#   -v ./my-tool-registry.json:/usr/share/nginx/html/assets/dist/tool-registry.json
 #   -v ./my-nginx.conf:/etc/nginx/conf.d/default.conf
 
 # ── Stage 1: build the portal bundles from source (#3738) ──────────
@@ -35,8 +36,9 @@ COPY tools/portal/package.json tools/portal/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tools/portal/ ./
 # The Tailwind check reads the stylesheets the loader loads (tailwind-build.mjs):
-# a class they define is not missing from the generated CSS.
-COPY docs/assets/design-tokens.css docs/assets/jsx-loader.html /src/docs/assets/
+# a class they define is not missing from the generated CSS. The registry is
+# the tool list the build bundles; it writes dist/tool-registry.json from it.
+COPY docs/assets/design-tokens.css docs/assets/jsx-loader.html docs/assets/tool-registry.yaml /src/docs/assets/
 RUN npm run build
 
 # ── Stage 2: the nginx image that serves them ───────────────────────
@@ -80,10 +82,9 @@ COPY --chown=nginx:nginx components/da-portal/nginx.conf /etc/nginx/conf.d/defau
 COPY --chown=nginx:nginx docs/interactive/ /usr/share/nginx/html/interactive/
 
 # ── Tool bundles (esbuild ESM output from the portal-build stage) ──
-# jsx-loader.html loads /assets/dist/<tool>.js and /assets/dist/tailwind.css
-# at runtime; the legacy
-# in-browser Babel transpile path is gone, so these bundles MUST be in the
-# image or every tool 404s. Taken from the stage above, never from a
+# jsx-loader.html loads /assets/dist/<tool>.js and /assets/dist/tailwind.css,
+# and the Hub /assets/dist/tool-registry.json; without them every tool 404s
+# and the Hub lists no tool. Taken from the stage above, never from a
 # docs/assets/dist/ in the build context (#3738).
 COPY --from=portal-build --chown=nginx:nginx /src/docs/assets/dist/ /usr/share/nginx/html/assets/dist/
 
@@ -95,7 +96,6 @@ COPY --from=portal-build --chown=nginx:nginx /src/docs/assets/dist/ /usr/share/n
 # silence the lint.
 COPY --chown=nginx:nginx docs/assets/jsx-loader.html     /usr/share/nginx/html/assets/jsx-loader.html
 COPY --chown=nginx:nginx docs/assets/platform-data.json  /usr/share/nginx/html/assets/platform-data.json
-COPY --chown=nginx:nginx docs/assets/tool-registry.yaml  /usr/share/nginx/html/assets/tool-registry.yaml
 COPY --chown=nginx:nginx docs/assets/flows.json          /usr/share/nginx/html/assets/flows.json
 # design-tokens.css — <link> of BOTH shells (jsx-loader.html:7,
 # interactive/index.html:7); every --da-* token resolves through it.
