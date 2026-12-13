@@ -76,7 +76,7 @@ RUN rm -rf /usr/share/nginx/html/*
 # The tenant-api chart runs this image with its own full config (`nginx -c`).
 COPY --chown=nginx:nginx components/da-portal/nginx.conf /etc/nginx/conf.d/default.conf
 
-# ── Interactive Tools Hub (index + changelog) ─────────────────
+# ── Interactive Tools Hub ─────────────────────────────────────
 COPY --chown=nginx:nginx docs/interactive/ /usr/share/nginx/html/interactive/
 
 # ── Tool bundles (esbuild ESM output from the portal-build stage) ──
@@ -86,11 +86,6 @@ COPY --chown=nginx:nginx docs/interactive/ /usr/share/nginx/html/interactive/
 # image or every tool 404s. Taken from the stage above, never from a
 # docs/assets/dist/ in the build context (#3738).
 COPY --from=portal-build --chown=nginx:nginx /src/docs/assets/dist/ /usr/share/nginx/html/assets/dist/
-
-# ── Getting Started Wizard ────────────────────────────────────
-# Path follows the portal monorepo restructure (PR #279, TD-042, 2026-05-07):
-# wizard.jsx moved from docs/getting-started/ to tools/portal/src/getting-started/.
-COPY --chown=nginx:nginx tools/portal/src/getting-started/wizard.jsx /usr/share/nginx/html/getting-started/wizard.jsx
 
 # ── Shared assets (loader, data, registry, flows) ─────────────
 # ⛔ This is an ALLOWLIST: an asset the portal fetches at runtime but that is
