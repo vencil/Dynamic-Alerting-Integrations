@@ -66,15 +66,15 @@ def _prompt_multi(prompt_text: str, choices: list[str], defaults: Optional[list[
             label = RULE_PACK_CATALOG[a]['label']
             print(f"   ✓ {a:20s} ({label})")
 
+    hint = ""
     if defaults:
         default_str = ','.join(defaults)
-        hint = f" (default: {default_str})" if _init_lang.CLI_LANG == 'en' else f" (預設: {default_str})"
-    else:
-        hint = ""
+        hint = f" (預設: {default_str})" if is_zh else f" (default: {default_str})"
+    ask = "輸入編號或名稱，以逗號分隔" if is_zh else "Enter numbers or names, comma-separated"
 
     # `_lib_prompt.prompt_multi`: an entry that is neither a choice nor its
     # number is named and the question asked again; a repeat is kept once.
-    return _lib_prompt.prompt_multi(_ask, f"\nEnter numbers or names, comma-separated{hint}\n> ",
+    return _lib_prompt.prompt_multi(_ask, f"\n{ask}{hint}\n> ",
                                     choices, defaults, lang='zh' if is_zh else 'en')
 
 

@@ -62,13 +62,10 @@ from _lib_output import (  # noqa: E402
     write_operator_output_or_die,
 )
 
-try:
-    from _lib_python import detect_cli_lang, i18n_text
-except ImportError:
-    # `_lib_python` reaches `_lib_io`, which does a bare `import yaml`:
-    # without PyYAML the messages fall back to English.
-    detect_cli_lang = None
-    i18n_text = None
+# Standard library only (`_lib_i18n` imports no other `_lib_*`), so the
+# PyYAML-less run speaks DA_LANG too. It used to come through `_lib_python`,
+# which needs PyYAML: without it every message fell back to English.
+from _lib_i18n import detect_cli_lang, i18n_text as t  # noqa: E402
 
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, die_caller_error, partial_answer)
@@ -76,24 +73,6 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
 import _registry_lib  # noqa: E402  (#4270: the exporter kinds' metric prefixes)
 import _lib_metric_sources  # noqa: E402  (#4219: the series Prometheus manufactures)
-
-
-# ─ I18n Fallback ────────────────────────────────────────────────────────
-
-
-def get_lang():
-    """Detect CLI language (zh_TW or en_US)."""
-    if detect_cli_lang:
-        return detect_cli_lang()
-    return "en_US"
-
-
-def t(zh: str, en: str) -> str:
-    """Translate by detected language."""
-    if i18n_text:
-        return i18n_text(zh, en)
-    lang = get_lang()
-    return zh if lang.startswith("zh") else en
 
 
 def _safe_write(path: str, content: str):
@@ -763,7 +742,7 @@ def main():
     # rule pack files found" (read as empty) after the output tree had been
     # created. An entry the rule-pack declaration does not cover (an
     # undeclared YAML beside the packs) is rc 2 too, naming it.
-    lang = "zh" if get_lang().startswith("zh") else "en"
+    lang = detect_cli_lang()
     try:
         selected_packs = _lib_input.selected(args, "rule_packs_dir", lang=lang)
     except _lib_consumer_read.ConsumerReadError as exc:
