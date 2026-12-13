@@ -99,7 +99,7 @@ func (f *treeFixture) put(t *testing.T, group, tenantID string) *httptest.Respon
 }
 
 func (f *treeFixture) batch(t *testing.T, group, tenantID string) *httptest.ResponseRecorder {
-	return f.do(t, BatchTenants(f.d), rbac.PermRead, group, "POST", "/api/v1/tenants/batch", "",
+	return f.do(t, batchRoute(f.d), rbac.PermRead, group, "POST", "/api/v1/tenants/batch", "",
 		`{"operations":[{"tenant_id":"`+tenantID+`","patch":{"_silent_mode":"critical"}}]}`)
 }
 
@@ -284,7 +284,7 @@ func TestTreeUnreadable_AsyncBatchStoresNoEntryNames(t *testing.T) {
 	tasks := async.NewManager(1)
 	defer tasks.Close()
 	f.d.Tasks = tasks
-	w := f.do(t, BatchTenants(f.d), rbac.PermRead, "platform", "POST", "/api/v1/tenants/batch?async=true", "",
+	w := f.do(t, batchRoute(f.d), rbac.PermRead, "platform", "POST", "/api/v1/tenants/batch?async=true", "",
 		`{"operations":[{"tenant_id":"tu-a","patch":{"_silent_mode":"critical"}}]}`)
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("async submit = %d, want 202: %s", w.Code, w.Body.String())
@@ -328,7 +328,7 @@ func TestTreeUnreadable_AsyncGroupBatchStoresNoEntryNames(t *testing.T) {
 	f.d.Tasks = tasks
 	f.d.Groups = groups.NewDirManager(stateDir)
 	f.d.State = mustDirState(stateDir)
-	w := f.do(t, GroupBatch(f.d), rbac.PermRead, "platform", "POST", "/api/v1/groups/tu-team/batch?async=true", "tu-team",
+	w := f.do(t, groupBatchRoute(f.d), rbac.PermRead, "platform", "POST", "/api/v1/groups/tu-team/batch?async=true", "tu-team",
 		`{"patch":{"_silent_mode":"critical"}}`)
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("async submit = %d, want 202: %s", w.Code, w.Body.String())

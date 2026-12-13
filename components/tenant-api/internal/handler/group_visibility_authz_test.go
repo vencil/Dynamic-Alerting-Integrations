@@ -132,13 +132,14 @@ func TestPutGroup_EmptyMembersCannotStripAForeignGroup(t *testing.T) {
 // untouched.
 func TestPutGroup_WritableStoredMembersStillReplace(t *testing.T) {
 	t.Parallel()
-	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": "groups:\n  g-in:\n    label: In\n    members: [" + orgEnfTenantIn + "]\n"})
+	// Stored with a repeat, as PUT allowed before #4801: a PUT repairs it.
+	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": "groups:\n  g-in:\n    label: In\n    members: [" + orgEnfTenantIn + ", " + orgEnfTenantIn + "]\n"})
 	d := f.deps()
 
-	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-in", `{"label":"y","members":["`+orgEnfTenantIn+`","`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
+	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-in", `{"label":"y","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
 		t.Fatalf("replace with writable stored members: status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
-	if got := storedMembers(t, f, "g-in"); len(got) != 2 {
+	if got := storedMembers(t, f, "g-in"); len(got) != 1 {
 		t.Errorf("g-in members on disk = %v, want the replaced list", got)
 	}
 	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new", `{"label":"n","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
@@ -246,9 +247,9 @@ func TestGroupInvisible_AnsweredLikeMissing(t *testing.T) {
 	calls := []call{
 		{"GET", GetGroup(d), rbac.PermRead, "GET", ""},
 		{"DELETE", DeleteGroup(d), rbac.PermWrite, "DELETE", ""},
-		{"batch", GroupBatch(d), rbac.PermRead, "POST+batch", `{"patch":{"_silent_mode":"warning"}}`},
-		{"batch empty patch", GroupBatch(d), rbac.PermRead, "POST+batch", `{"patch":{}}`},
-		{"batch bad JSON", GroupBatch(d), rbac.PermRead, "POST+batch", `{`},
+		{"batch", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{"patch":{"_silent_mode":"warning"}}`},
+		{"batch empty patch", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{"patch":{}}`},
+		{"batch bad JSON", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{`},
 	}
 	for _, c := range calls {
 		hidden := visCall(t, f, d, c.h, c.perm, c.method, "g-out", c.body)
@@ -333,7 +334,7 @@ func TestGroupBatch_PRMode_HidesUnreadableMembers(t *testing.T) {
 	}
 	d.PRTracker = &mockPlatformTracker{}
 
-	w := visCall(t, f, d, GroupBatch(d), rbac.PermRead, "POST+batch", "g-mixed", `{"patch":{"_silent_mode":"warning"}}`)
+	w := visCall(t, f, d, groupBatchRoute(d), rbac.PermRead, "POST+batch", "g-mixed", `{"patch":{"_silent_mode":"warning"}}`)
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body=%s", w.Code, w.Body.String())
 	}

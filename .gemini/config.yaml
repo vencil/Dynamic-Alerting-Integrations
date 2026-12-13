@@ -1,0 +1,32 @@
+# Gemini Code Assist on GitHub（GitHub App）的 repo 設定。
+# schema：https://docs.cloud.google.com/gemini/docs/code-review/customize-repo-review
+# 審查準則在同目錄的 styleguide.md（自由格式，會接在 Gemini 內建 prompt 後面）。
+#
+# 定位：CodeRabbit 是主審，Gemini 是**手動叫的備援**——CodeRabbit 被限額跳過、
+#  或 push 後需要對最終版再看一次（.coderabbit.yaml 關了 auto_incremental_review）
+#  時，在 PR 留言 `/gemini review`。所以開 PR 時一律不自動動作：既省 Gemini 的每日
+#  額度，也免得兩個 bot 對同一份 diff 各留一輪。
+#
+# 安裝走 Google Cloud 企業版（要綁帳單的 GCP 專案）；App 頁面寫明只給 Google Cloud
+#  客戶，個人免費版已無安裝入口，Google AI Pro 訂閱用不上。
+#
+# 同樣的「只手動叫、兩家輪替」做法別的 repo 已在用（blokadaorg/blokada#1370，2026-10）。
+#
+# ⚠ 額度用完時會留一則「daily quota limit」通知而不是 review（官方文件沒寫，取自
+#  別的 repo 2026 下半年的實際留言）。通知、沒回應都算「沒審」，不是「沒 finding」
+#  ——見 CLAUDE.md「Agent 開的 PR」一節。
+have_fun: false
+code_review:
+  comment_severity_threshold: MEDIUM
+  pull_request_opened:
+    help: false
+    summary: false
+    code_review: false
+    include_drafts: false
+# VS Code glob 語法。只排除生成物與 lockfile：前兩者的 SSOT 在 .agents/，改生成物
+# 會被 gen-agent-adapters-check 擋下，對它們留 finding 只會叫人改錯地方。
+ignore_patterns:
+  - ".claude/skills/**"
+  - ".claude/agents/**"
+  - "**/package-lock.json"
+  - "**/go.sum"

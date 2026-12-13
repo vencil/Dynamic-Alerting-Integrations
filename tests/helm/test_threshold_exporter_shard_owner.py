@@ -98,6 +98,27 @@ def test_nothing_is_rendered_when_disabled():
     assert "serviceAccountName" not in spec
     vols = [v["name"] for v in spec["volumes"]]
     assert not [v for v in vols if v.startswith("shard-owner")], vols
+    (exporter,) = [c for c in spec["containers"] if c["name"] == "threshold-exporter"]
+    assert "-shard-owner-status" not in exporter["args"]
+
+
+@_needs_helm
+def test_the_exporter_reads_the_status_file_the_init_container_writes():
+    """The init container's STATUS_FILE is the file the exporter's
+    -shard-owner-status names, on one emptyDir: writable in the init
+    container, read-only in the exporter."""
+    spec = _pod_spec(_docs(*_SHARDS))
+    init = _init(_docs(*_SHARDS))
+    (exporter,) = [c for c in spec["containers"] if c["name"] == "threshold-exporter"]
+    status = _env(init)["STATUS_FILE"]["value"]
+    args = exporter["args"]
+    assert args[args.index("-shard-owner-status") + 1] == status
+    (vol,) = [v for v in spec["volumes"] if v["name"] == "shard-owner-status"]
+    assert "emptyDir" in vol
+    for c, ro in ((init, False), (exporter, True)):
+        (m,) = [m for m in c["volumeMounts"] if m["name"] == "shard-owner-status"]
+        assert status.startswith(m["mountPath"].rstrip("/") + "/")
+        assert bool(m.get("readOnly")) is ro, c["name"]
 
 
 @_needs_helm
@@ -211,13 +232,16 @@ shift
 case "$1" in
   get) [ -n "$GET_UID" ] && { printf '%s' "$GET_UID"; exit 0; }; echo nf >&2; exit 1 ;;
   apply) body=$(cat); echo "$body" >> "$LOG"
-         case "$body" in *"$FAIL_ON"*) [ -n "$FAIL_ON" ] && exit 1 ;; esac; exit 0 ;;
+         case "$body" in *"$FAIL_ON"*) [ -n "$FAIL_ON" ] && exit 1 ;; esac
+         # FLAKY: the first apply fails, every later one passes.
+         [ -n "$FLAKY" ] && [ ! -e "$FLAKY" ] && { : > "$FLAKY"; exit 1; }
+         exit 0 ;;
 esac
 exit 2
 """
 
 
-def _run_script(tmp_path: Path, *, hash_: str, uid: str, fail_on: str = ""):
+def _run_script(tmp_path: Path, *, hash_: str, uid: str, fail_on: str = "", flaky: bool = False):
     assert _SH, "no sh on PATH"
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -228,10 +252,14 @@ def _run_script(tmp_path: Path, *, hash_: str, uid: str, fail_on: str = ""):
     log.write_text("", encoding="utf-8")
     env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "LOG": str(log),
            "GET_UID": uid, "FAIL_ON": fail_on, "DEPLOYMENT": "threshold-exporter",
-           "POD_TEMPLATE_HASH": hash_, "SHARDS": " ".join(_NAMES)}
+           "POD_TEMPLATE_HASH": hash_, "SHARDS": " ".join(_NAMES),
+           "STATUS_FILE": str(tmp_path / "unowned"), "RETRY_DELAY": "0",
+           "FLAKY": str(tmp_path / "flaked") if flaky else ""}
     proc = subprocess.run([_SH, str(_SCRIPT)], env=env, capture_output=True,
                           encoding="utf-8",
                           text=True, timeout=60)
+    status = tmp_path / "unowned"
+    proc.status = status.read_text(encoding="utf-8") if status.exists() else None
     return proc, log.read_text(encoding="utf-8").splitlines()
 
 
@@ -251,6 +279,7 @@ def test_each_shard_gets_the_replicaset_as_owner(tmp_path):
         # Only metadata: the shard is immutable, its data is the deploy step's.
         assert set(body) == {"apiVersion", "kind", "metadata"}
     assert "owns every listed shard" in proc.stdout
+    assert proc.status == "0 threshold-exporter-5d7db765dd\n"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX sh script")
@@ -261,6 +290,8 @@ def test_no_replicaset_means_no_apply_and_a_running_pod(tmp_path, hash_, uid):
     assert not [line for line in log if " apply " in line], log
     assert "cannot read ReplicaSet" in proc.stderr
     assert "a rollback to it may find one missing" in proc.stderr
+    # No ReplicaSet: it owns none of them.
+    assert proc.status == f"{len(_NAMES)} threshold-exporter-{hash_}\n"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX sh script")
@@ -268,6 +299,28 @@ def test_a_failed_apply_is_named_and_the_rest_still_applied(tmp_path):
     proc, log = _run_script(tmp_path, hash_="5d7db765dd", uid="u-1",
                             fail_on=_NAMES[0])
     assert proc.returncode == 0
-    assert len([line for line in log if " apply " in line]) == len(_NAMES)
+    # The failing one tried three times, the rest once.
+    assert len([line for line in log if " apply " in line]) == len(_NAMES) + 2
     assert f"could not add owner threshold-exporter-5d7db765dd to: {_NAMES[0]}" in proc.stderr
     assert _NAMES[1] not in proc.stderr
+    assert proc.status == "1 threshold-exporter-5d7db765dd\n"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX sh script")
+def test_a_failure_the_retry_absorbs_leaves_every_shard_owned(tmp_path):
+    proc, log = _run_script(tmp_path, hash_="5d7db765dd", uid="u-1", flaky=True)
+    assert proc.returncode == 0, proc.stderr
+    assert len([line for line in log if " apply " in line]) == len(_NAMES) + 1
+    assert "owns every listed shard" in proc.stdout and not proc.stderr
+    assert proc.status == "0 threshold-exporter-5d7db765dd\n"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX sh script")
+def test_after_one_call_fails_every_try_the_rest_are_tried_once(tmp_path):
+    """A failure that outlasts the retries is not transient: the shards after
+    it are tried once, so a refused Role does not hold pod start for three
+    tries of every shard."""
+    proc, log = _run_script(tmp_path, hash_="5d7db765dd", uid="u-1", fail_on='"name":"threshold-config')
+    assert proc.returncode == 0
+    assert len([line for line in log if " apply " in line]) == 3 + (len(_NAMES) - 1)
+    assert proc.status == f"{len(_NAMES)} threshold-exporter-5d7db765dd\n"

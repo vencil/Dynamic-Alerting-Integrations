@@ -550,6 +550,12 @@ func writeFileAtomic(p string, b []byte) error {
 	return atomicfile.WriteFile(p, b, 0o600, "."+filepath.Base(p)+".tmp-")
 }
 
+// writeSplitFile is the write runConfdSplit puts each of its two files
+// with: writeFileAtomic outside tests. A test that makes a write fail sets
+// it and resets it to writeFileAtomic in t.Cleanup; set only by
+// non-parallel tests.
+var writeSplitFile = writeFileAtomic
+
 // runConfdSplit is `da-guard confd-split`. Exit 0: both files written, the
 // summary on stdout (or, with --print, the one value); 1: the tree cannot
 // ship (named on stderr, nothing written); 2: caller error or a tree that
@@ -807,15 +813,23 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 	}
 	// The manifest first: values naming ConfigMaps the manifest lacks would
 	// leave pods waiting for objects that never come.
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
+	// The directories created here are taken back when the manifest is not
+	// written (the run then wrote nothing, an empty out-dir included), and
+	// their entries synced in their parents once both files are in place
+	// (atomicfile syncs the out-dir itself after each rename).
+	created, err := atomicfile.MkdirAll(outDir, 0o755)
+	if err != nil {
 		return fail(exitCallerErr, "%s: %v", outDirLabel(), err)
 	}
-	if err := writeFileAtomic(manifestPath, manifest); err != nil {
+	if err := writeSplitFile(manifestPath, manifest); err != nil {
+		atomicfile.RemoveCreated(created)
 		return fail(exitCallerErr, "cannot write %s: %v", manifestPath, err)
 	}
-	if err := writeFileAtomic(valuesPath, []byte(valuesFragment(names))); err != nil {
+	if err := writeSplitFile(valuesPath, []byte(valuesFragment(names))); err != nil {
+		atomicfile.SyncCreated(created)
 		return fail(exitCallerErr, "cannot write %s (%s was written): %v", valuesPath, manifestPath, err)
 	}
+	atomicfile.SyncCreated(created)
 	if err := writeJSON(stdout, confdSplitOut{ConfigMaps: names, Files: len(rels),
 		Manifest: manifestPath, Values: valuesPath}); err != nil {
 		return fail(exitCallerErr, "stdout: %v", err)

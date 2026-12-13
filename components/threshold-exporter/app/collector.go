@@ -25,6 +25,17 @@ import (
 type ThresholdCollector struct {
 	manager *ConfigManager
 	inner   *scrape.Collector
+	// runtime: collectors of facts about this process that read no config
+	// (the shard-owner status gauge), served beside the Go runtime collector
+	// by MetricsHandler only — da-guard served-values does not serve them.
+	runtime []prometheus.Collector
+}
+
+// WithRuntime adds collectors MetricsHandler serves beside the Go runtime
+// collector; call it before MetricsHandler.
+func (c *ThresholdCollector) WithRuntime(x ...prometheus.Collector) *ThresholdCollector {
+	c.runtime = append(c.runtime, x...)
+	return c
 }
 
 func NewThresholdCollector(manager *ConfigManager) *ThresholdCollector {
@@ -59,7 +70,7 @@ func (c *ThresholdCollector) MetricsHandler() http.Handler {
 	// getConfigMetrics lazily instantiates the singleton so the first
 	// metric increment from a scan goroutine does not race with
 	// registration (registration itself takes a mutex internally).
-	scrape.Register(reg, c, getConfigMetrics().ConfigMetrics, collectors.NewGoCollector())
+	scrape.Register(reg, c, getConfigMetrics().ConfigMetrics, append([]prometheus.Collector{collectors.NewGoCollector()}, c.runtime...)...)
 
 	return promhttp.HandlerFor(reg, promhttp.HandlerOpts{
 		EnableOpenMetrics: false,

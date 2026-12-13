@@ -137,6 +137,12 @@ type SearchResponse struct {
 
 // ── handler ────────────────────────────────────────────────────────
 
+// SearchQuery is the query SearchTenants reads: its route declares it
+// (handler.AcceptQuery(handler.SearchQuery...)), so the route and the handler
+// name one list.
+var SearchQuery = []string{"q", "environment", "tier", "domain", "expected_exporters", "tag",
+	"page_size", "offset", "sort", "db_type"}
+
 // SearchTenants handles GET /api/v1/tenants/search.
 //
 // Query params (all optional):

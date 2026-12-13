@@ -156,7 +156,7 @@ func serveDryRun(t *testing.T, d *Deps, id, query, groups, orgClaim, body string
 		req.Header.Set(dryrunOrgClaimHeader, orgClaim)
 	}
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(auditRoute(d, DryRunTenantAccessReport(d)), d.RBAC, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(auditRoute(d, dryRunAccessReportRoute(d)), d.RBAC, rbac.PermRead, nil).ServeHTTP(w, req)
 	return w
 }
 
@@ -206,7 +206,7 @@ func TestDryRun_BarConstant403(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "dryrun-auditor@example.com")
 	req.Header.Set("X-Forwarded-Groups", "dryrun-readers")
 	get := httptest.NewRecorder()
-	wrapWithRBACMiddleware(auditRoute(d, GetTenantAccessReport(d)), d.RBAC, rbac.PermRead, nil).ServeHTTP(get, req)
+	wrapWithRBACMiddleware(auditRoute(d, accessReportRoute(d)), d.RBAC, rbac.PermRead, nil).ServeHTTP(get, req)
 	if get.Code != http.StatusForbidden {
 		t.Fatalf("GET reference status = %d, want 403; body=%s", get.Code, get.Body.String())
 	}

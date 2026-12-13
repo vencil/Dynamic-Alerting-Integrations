@@ -133,7 +133,7 @@ func TestBatchTenants_DeprecatedKeyPatch_PerOpWarnings(t *testing.T) {
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
 
-	h := BatchTenants(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
+	h := batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
 	reqBody, _ := json.Marshal(BatchRequest{Operations: []BatchOperation{
 		{TenantID: "db-a", Patch: map[string]string{"mysql_cpu": "70"}},
 		{TenantID: "db-b", Patch: map[string]string{"container_cpu": "75"}},
@@ -145,7 +145,7 @@ func TestBatchTenants_DeprecatedKeyPatch_PerOpWarnings(t *testing.T) {
 	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
-		t.Fatalf("BatchTenants() status = %d, body: %s", w.Code, w.Body.String())
+		t.Fatalf("batchRoute() status = %d, body: %s", w.Code, w.Body.String())
 	}
 	var resp BatchResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
@@ -201,7 +201,7 @@ func TestBatchTenants_PRModeAllNoOp_200CarriesWarnings(t *testing.T) {
 		},
 	}
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
-	h := BatchTenants(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
+	h := batchRoute(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
 
 	reqBody, _ := json.Marshal(BatchRequest{Operations: []BatchOperation{{TenantID: "db-a", Patch: patch}}})
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBuffer(reqBody))

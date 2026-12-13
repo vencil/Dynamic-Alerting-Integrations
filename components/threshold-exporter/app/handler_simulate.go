@@ -23,7 +23,9 @@ package main
 //                                       // incl. a tenant_yaml or L0 the
 //                                       // exporter would skip on load
 //   404 → {"error": "<msg>"}            // tenant_id not in tenant_yaml
-//   405 → {"error": "method not allowed"}
+//   405 → text/plain from the mux, Allow: POST (routes.go: the route is
+//         "POST /api/v1/tenants/simulate"); a query parameter → 400
+//         text/plain from the route (it takes none)
 //   413 → {"error": "request too large"}
 //
 // ⚠️ 400 BEFORE 404: a tenant_yaml or L0 the exporter would skip
@@ -66,11 +68,6 @@ const simulateMaxBodyBytes = 1 << 20 // 1 MiB
 
 func simulateHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			writeSimulateError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-
 		// http.MaxBytesReader replaces the body with one that returns
 		// http.MaxBytesError once the cap is exceeded. Cheaper than
 		// reading the full Content-Length up front and lets us reject
