@@ -298,14 +298,17 @@ function useTenantData({ setApiNotification, t, q = '' }) {
           `API rate limit hit, retrying in ${Math.ceil(waitMs / 1000)}s…`
         ),
       });
-      await new Promise(r => setTimeout(r, waitMs));
-      if (signal.aborted) throw new DOMException('aborted', 'AbortError');
-      // Single retry — if this 429s too, return that response and
-      // the caller falls through to static-data path.
-      resp = await apiFetch(url, { signal });
-      // Clear the toast on either outcome of the retry.
-      setApiNotification(null);
-      return resp;
+      // The toast is cleared however the wait ends — retried, failed, or
+      // aborted by a newer search — or it would stay up with no timer.
+      try {
+        await new Promise(r => setTimeout(r, waitMs));
+        if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+        // Single retry — if this 429s too, return that response and
+        // the caller falls through to static-data path.
+        return await apiFetch(url, { signal });
+      } finally {
+        setApiNotification(null);
+      }
     }
 
     // parseRetryAfterSeconds accepts the integer-seconds form

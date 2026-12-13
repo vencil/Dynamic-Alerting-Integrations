@@ -223,6 +223,26 @@ describe('TenantManager — search over live data', () => {
     expect(screen.queryByText('t-old')).toBeNull();
     expect(screen.getByText('t-new')).toBeInTheDocument();
   });
+
+  it('a search aborted while it waits out a 429 does not leave the "retrying" notice up', async () => {
+    stubLive((u) => {
+      if (u.includes('q=old')) {
+        return Promise.resolve({
+          ok: false, status: 429, headers: new Headers({ 'Retry-After': '2' }),
+          json: () => Promise.resolve({ error: 'rate limited' }),
+        } as any);
+      }
+      if (u.includes('q=new')) return json(search(['t-new']));
+      return undefined;
+    });
+    await renderLive();
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'old' } });
+    expect(await screen.findByText(/retrying in 2s/, {}, { timeout: 3000 })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'new' } });
+    expect(await screen.findByText('t-new', {}, { timeout: 3000 })).toBeInTheDocument();
+    // The aborted run's wait ends ~2 s after the 429: the notice goes with it.
+    await waitFor(() => expect(screen.queryByText(/retrying in 2s/)).toBeNull(), { timeout: 4000 });
+  });
 });
 
 describe('TenantManager — /me and /prs answers', () => {
