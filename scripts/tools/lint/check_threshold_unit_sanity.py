@@ -580,7 +580,7 @@ def _collect(root: str, unreadable: "list[tuple[str, str]] | None" = None,
     # required of them (#3426), so the any-YAML reading.
     read = _lib_consumer_read.any_yaml_documents_of(
         [path for rel, path in files if rel != _REGISTRY_REL], keep_refusals=True)
-    refused = [(rel, " | ".join(read[path].stderr_lines) or str(read[path]))
+    refused = [(rel, read[path].reason() or str(read[path]))
                for rel, path in files
                if rel != _REGISTRY_REL
                and isinstance(read[path], _lib_consumer_read.ConsumerReadError)]

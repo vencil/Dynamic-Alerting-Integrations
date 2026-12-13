@@ -105,6 +105,7 @@ if _HERE not in sys.path:
 from _lib_input import _list  # noqa: E402  ⛔ the one directory listing (#3446)
 from _lib_paths import NotRegularFile, open_regular  # noqa: E402  (#4015)
 import _lib_tool_fault  # noqa: E402  (#3862: where "this reader did not run" is recorded)
+from _lib_label import child_lines, printable_lines  # noqa: E402  (#4774)
 
 CRDECODE_BINARY_NAME = "da-crdecode"
 DA_READ_BINARY_NAME = "da-read"
@@ -201,10 +202,20 @@ class ConsumerReadError(Exception):
         super().__init__(message)
         self.stderr_lines = list(stderr_lines or [])
 
+    def reason(self) -> str:
+        """The binary's reason in one line (its lines joined with ``; ``),
+        each through :func:`printable_lines` (bounded at ``CHILD_TEXT_MAX``,
+        not the 200 of one peer line: a reader's line is a path, why, and
+        kubectl's words, and any 200 drops one of them); ``""`` when it said
+        nothing (#4774)."""
+        return "; ".join(printable_lines(self.stderr_lines))
+
     def detail(self) -> str:
-        """The one line, then the binary's reason, joined with `` | `` — for a
-        finding that has one line to say it in."""
-        return " | ".join([str(self), *self.stderr_lines])
+        """The one line, then the binary's reason (lines joined with `` | ``,
+        bounded as :meth:`reason` is) — for a finding that has one line to
+        say it in."""
+        said = " | ".join(printable_lines(self.stderr_lines))
+        return f"{self} | {said}" if said else str(self)
 
 
 class InputRefused(ConsumerReadError):
@@ -283,17 +294,8 @@ def _no_answer(name: str, args: "list[str]", proc: subprocess.CompletedProcess,
 
 def error_text(e: ConsumerReadError) -> str:
     """*e* as a tool prints it: its one line, then the binary's reason, each
-    line indented."""
-    return "\n".join([str(e), *(f"  {ln}" for ln in e.stderr_lines)])
-
-
-def _stderr_lines(raw: bytes | None) -> list[str]:
-    """Every non-empty line of *raw*, split on ``\\n`` only. Bytes that are
-    not UTF-8 are shown escaped."""
-    if not raw:
-        return []
-    text = raw.decode("utf-8", errors="backslashreplace")
-    return [ln.rstrip() for ln in text.split("\n") if ln.strip()]
+    line indented (``printable_lines``: printable, its end kept)."""
+    return "\n".join([str(e), *(f"  {ln}" for ln in printable_lines(e.stderr_lines))])
 
 
 def resolve_binary(explicit: str | None, env: str, name: str,
@@ -357,7 +359,7 @@ def _invoke(binary: str | None, name: str, env: str, build_hint: str,
     except subprocess.TimeoutExpired as e:
         _fault(name, args, "timed_out")
         raise ConsumerReadError(f"{name} did not finish within {TIMEOUT_SECONDS}s",
-                                _stderr_lines(e.stderr)) from e
+                                child_lines(e.stderr)) from e
     except OSError as e:
         _fault(name, args, _lib_tool_fault.os_error_reason(e, binary))
         raise ConsumerReadError(f"cannot run {name} ({binary}): {e}") from e
@@ -367,7 +369,7 @@ def _invoke(binary: str | None, name: str, env: str, build_hint: str,
     end = _lib_tool_fault.end_reason(proc.returncode, proc.stderr, limited)
     if end is not None:
         _fault(name, args, end)
-    lines = _stderr_lines(proc.stderr)
+    lines = child_lines(proc.stderr)
     if end is not None and proc.returncode >= 0:
         # Exit 2 with the runtime's own out-of-memory line, under that limit
         # (it failed before it read GOTRACEBACK): no answer about the input,
@@ -2735,4 +2737,4 @@ def stale_rule_source_entries(repo_root: "str | os.PathLike[str]", *,
 
 def _reason(e: ConsumerReadError) -> str:
     """A refusal's reason in one line: the binary's stderr, else the message."""
-    return "; ".join(e.stderr_lines) or str(e)
+    return e.reason() or str(e)

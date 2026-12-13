@@ -131,6 +131,7 @@ from typing import Any, Callable, Iterable, Iterator, Mapping, Optional
 from _lib_godispatch import DA_GUARD  # noqa: E402  (da-guard's resolution)
 from _lib_consumer_read import DA_GUARD_ENV  # noqa: E402  (the env-name register, #3424)
 import _lib_tool_fault  # noqa: E402  (#3862: where "da-guard did not run" is recorded)
+from _lib_label import child_text, printable_stderr  # noqa: E402  (#4774)
 from _lib_validation import ShapeError, error_text, shown_file, shown_key, shown_value  # noqa: E402  (#3961)
 
 SUBCOMMAND = "parse-tree"
@@ -409,7 +410,7 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
     except OSError as e:
         _fault(sub, _lib_tool_fault.os_error_reason(e, exe))
         raise ParseTreeError(f"da-guard could not be run ({exe}): {e}") from e
-    stderr = proc.stderr.decode("utf-8", errors="backslashreplace").strip()
+    stderr = child_text(proc.stderr).strip()
     # #3862: the Go runtime's own memory end is recorded as such (the
     # judgement rejects that write as memory); any other signal is a fault.
     end = _lib_tool_fault.end_reason(proc.returncode, proc.stderr, limited)
@@ -433,8 +434,12 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
         if proc.returncode == 2 and not _accepts(cmd, timeout):
             older = (f" — this da-guard does not know `{what}`: it is older "
                      "than this tool; upgrade or rebuild it")
+        # One line: only the line breaks fold (and each line's indent goes);
+        # spaces inside a line, a file name's own, are kept as they are.
+        said = " ".join(ln.strip(" \t") for ln in printable_stderr(stderr).splitlines()
+                        if ln.strip(" \t"))  # splitlines: U+2028/U+2029 break a line too
         msg = (f"da-guard {what} exited {proc.returncode}{older}"
-               + (f": {' '.join(stderr.split())}" if stderr else ""))
+               + (f": {said}" if said else ""))
         if older:
             _fault(sub, "stale")
             raise NotThisDocument(msg, older=True)

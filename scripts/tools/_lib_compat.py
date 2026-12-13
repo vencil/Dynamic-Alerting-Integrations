@@ -662,9 +662,11 @@ def require_git_project_root(start) -> "Path":
 
     def _answer(proc, what: str) -> str:
         if proc.returncode != 0:
-            detail = os.fsdecode(proc.stderr).strip().splitlines()
-            _refuse(f"`git {what}`: "
-                    f"{detail[0] if detail else f'exit {proc.returncode}'}")
+            # Imported here, not at import time: this module imports nothing
+            # of the repo's then (it is copied out alone with _lib_exitcodes).
+            from _lib_label import child_line  # noqa: PLC0415
+            detail = child_line(proc.stderr)
+            _refuse(f"`git {what}`: {detail or f'exit {proc.returncode}'}")
         return os.fsdecode(proc.stdout).rstrip("\n")
 
     def _same(a: str, b, what: str) -> bool:
