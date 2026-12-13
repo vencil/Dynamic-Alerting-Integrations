@@ -107,7 +107,7 @@ func overlayMetadataValue(prev, next ScheduledValue) ScheduledValue {
 // layers below it (dst): overlayAcrossSpellings' per-key rule for every key,
 // and for `_metadata` the per-key rule of this file instead of a whole-value
 // replace. It is how every flat-plane path stacks a tenant's layers
-// (mergePartialInto, and PatchTenants' reclaimTenantFrom).
+// (projectFiles, and PatchTenants' reclaimTenantFrom).
 //
 // ⚠️ dst's `_metadata` is REPLACED by a new value, never edited in place, and
 // only when both layers write it — the common shape (one layer writes it, or
@@ -168,7 +168,7 @@ func LoadRootPlatformChecked(configDir string) (RootPlatform, error) {
 //
 //   - LAYERS: the root platform files' `tenants.<id>` entries in merge
 //     order, then the tenant file's, stacked with overlayTenantLayer (as
-//     mergePartialInto does) — for `_metadata`, the per-key rule at the top
+//     projectFiles does) — for `_metadata`, the per-key rule at the top
 //     of this file; for `_profile`, the later layer's value. A layer written
 //     as a string (`_metadata: "owner: x\n"`) is no mapping, whatever its
 //     text reads like: it replaces the layers below whole and is not

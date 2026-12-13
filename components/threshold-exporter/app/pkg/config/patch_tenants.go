@@ -5,7 +5,7 @@ package config
 import "sort"
 
 // PatchTenants is prev with the tenants of a tenant-only change patched in:
-// the merge a full rebuild (mergePartialConfigs + applyProfiles) gives for
+// the merge a full rebuild (MergePartialConfigs + applyProfiles) gives for
 // the same tree, without re-merging the files that did not change.
 // newConfigs is every file's parse after the change (a file that no longer
 // parses is absent), oldConfigs the parses prev was merged from; changed,
@@ -56,7 +56,7 @@ func PatchTenants(prev *ThresholdConfig, newConfigs, oldConfigs map[string]Thres
 		merged.Tenants[k] = v
 	}
 	// changed + added are applied as one sorted sequence so precedence
-	// matches mergePartialConfigs.
+	// matches MergePartialConfigs.
 	patchFiles := append(append([]string{}, changed...), added...)
 	sort.Strings(patchFiles)
 	declaredIn := indexTenantDeclarations(newConfigs)
@@ -168,8 +168,8 @@ func indexTenantDeclarations(newConfigs map[string]ThresholdConfig) tenantDeclar
 // reclaimTenantFrom returns the overrides the files of newConfigs declare for
 // tenant, and whether any file does: the union per key across every
 // declaring file in sortFlatMergeOrder, the later file winning — per
-// threshold across spellings and `_metadata` per key, as mergePartialInto
-// merges them.
+// threshold across spellings and `_metadata` per key, as projectFiles
+// lays them.
 //
 // ⛔ Every branch returns a FRESH map, the single-file one included: the
 // result is hung in a merged config that applyProfiles writes into, and a

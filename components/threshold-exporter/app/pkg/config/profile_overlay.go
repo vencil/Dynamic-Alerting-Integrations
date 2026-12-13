@@ -22,7 +22,7 @@ package config
 //     accepts. A nested `_profiles.yaml` / `_defaults.yaml`'s `profiles:`
 //     is read by no plane; a tenant file's is stripped (applyBoundaryRules).
 //     Across files a profile merges per name, per key, a later file (sort
-//     order) over an earlier one — mergePartialInto's rule.
+//     order) over an earlier one — projectFiles' rule.
 //   - WHICH NAME: the `_profile` the tenant's own layer ends up with — the
 //     tenant file's, else the root platform files' `tenants:` entry's
 //     (overlayTenant), exactly the merged `Tenants` map ApplyProfiles reads.

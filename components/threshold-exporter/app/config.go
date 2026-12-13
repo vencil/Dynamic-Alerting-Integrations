@@ -687,7 +687,7 @@ func (m *ConfigManager) hierarchySnapshot() hierarchyState {
 // the flat cache plus the retained scan are populated up front so the next
 // tick can take the mtime fast-path instead of a full rebuild. fullDirLoad
 // runs the same ApplyProfiles + issue-#127 duplicate-tenant reject +
-// commitConfig sequence (mergePartialConfigs initialises every map).
+// commitConfig sequence (MergePartialConfigs initialises every map).
 //
 // Every call re-Sets da_config_last_reload_successful — 1 when it
 // commits, 0 when it fails (the last good config keeps serving).

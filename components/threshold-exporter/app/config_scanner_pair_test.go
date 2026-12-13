@@ -283,7 +283,7 @@ func TestAnUnparseableFileMovesBothPlanesTogether(t *testing.T) {
 func TestATenantDeclaredInTwoFilesSurvivesAnEditToEitherOne(t *testing.T) {
 	t.Parallel()
 	// ⛔ WHICH DECLARATION GOES AWAY IS LOAD-BEARING, and the first version of
-	// this table missed it. `mergePartialConfigs` is last-writer-wins over
+	// this table missed it. `MergePartialConfigs` is last-writer-wins over
 	// sorted filenames, so with a.yaml=11 and b.yaml=22 the live value is 22.
 	// Editing a.yaml removes the LOSER: "keep whatever was there" and "re-take
 	// from the survivor" both answer 22, and the mutation that keeps the orphan

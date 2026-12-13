@@ -12,14 +12,11 @@ BuildFlatConfig -> ErrNoYAMLFiles
 BuildFlatConfig -> UnreadKey
 BuildFlatConfig -> UnreadKey.File
 BuildFlatConfig -> UnreadKey.Key
-BuildFlatConfig -> discardLogf
 BuildFlatConfig -> rootDefaultsUnread
 BuiltinStatesOf -> RootDisabledDefault
 EffectiveConfig -> NotServedKey
 FlatBuild -> UnreadKey
 KeyCheck.Message -> versionLabelPattern
-MergeFlatAt -> discardLogf
-MergeFlatAt -> mergePartialConfigs
 MetadataResolver.Resolve -> tenantMetadataOf
 NonFiniteThresholdWrites -> baseRowsSkipKey
 PatchableAsString -> metadataKey

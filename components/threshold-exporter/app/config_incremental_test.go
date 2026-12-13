@@ -3,7 +3,7 @@ package main
 // Incremental hot-reload tests — scanDirFileHashes, the watch-path reload
 // (initial / modified / added / removed / no-change paths), boundary
 // enforcement during reload, profile reload, defaults-modified, cache
-// only-reparses-changed-files invariant, mergePartialConfigs. Shared helpers live in config_test.go.
+// only-reparses-changed-files invariant, MergePartialConfigs. Shared helpers live in config_test.go.
 
 import (
 	"io"

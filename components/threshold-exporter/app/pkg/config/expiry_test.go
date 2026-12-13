@@ -508,3 +508,21 @@ func TestExpiry_AReservedKeyIsNeverCut(t *testing.T) {
 		t.Errorf("tenant-api: _severity_dedup = %+v (held %v), want disable", sv, ok)
 	}
 }
+
+// An expired profile value is left out before the subtree layer fills: the
+// subtree's value, under the profile, is served — not the root's, which is
+// what serving would fall back to were the expired value still holding the
+// key against the subtree (applySubtreeDefaults fills only what is unset).
+func TestExpiry_AnExpiredProfileValueLetsTheSubtreeFill(t *testing.T) {
+	t.Parallel()
+	built := time.Date(2026, 1, 1, 5, 0, 0, 0, time.UTC)
+	cfg := loadTreeAt(t, map[string]string{
+		"_defaults.yaml":     "defaults:\n  mysql_connections: 80\n",
+		"_profiles.yaml":     "profiles:\n  p:\n    mysql_connections:\n      default: \"90\"\n      expires: \"2026-01-01T01:00:00Z\"\n",
+		"sub/_defaults.yaml": "defaults:\n  mysql_connections: 85\n",
+		"sub/t.yaml":         "tenants:\n  tx:\n    _profile: p\n",
+	}, built)
+	if got := strings.Join(offRows(cfg, "tx", "mysql", built), "|"); !strings.Contains(got, "mysql_connections warning 85") {
+		t.Errorf("served %s, want the subtree's 85 once the profile's value expired", got)
+	}
+}
