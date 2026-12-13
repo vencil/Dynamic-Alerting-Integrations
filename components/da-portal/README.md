@@ -1,7 +1,8 @@
 # da-portal (v2.9.0)
 
-<!-- 標題版號 = 最後 released portal tag（目前 v2.8.0）。Release wrap 切各線 tag 時，
-     本標題 + 下方 helm --version 跟著批次同步 bump。 -->
+<!-- 標題版號 = 最後 released portal tag。release 收尾切 portal 線時由
+     `make bump-docs PORTAL=<ver>`（scripts/tools/dx/bump_docs.py 的 da-portal 規則）
+     連同下方 helm --version 與 image tag 一起改，不要手改。 -->
 
 > 💡 **只想把元件跑起來看看？** → **[QUICKSTART.md](QUICKSTART.md)**（`docker run` 一行、≤ 2 分鐘看到一整套互動工具）。本篇 README 是給**部署 / 維運 portal 的人**看的進階配置與 packaging **參考**。
 
@@ -36,21 +37,11 @@ da-portal 把告警/維運能力封成瀏覽器工具，給三種角色。**各�
 
 > **Hub UX 細節**（工具的分類、journey-phase、search）見 [docs/interactive-tools.md](../../docs/interactive-tools.md)。本 README 只負責 operator quick-reference。
 
----
-
-## 2. What's New in v2.8.0
-
-精簡重點（完整版本歷程見 [CHANGELOG.md](../../CHANGELOG.md)）：
-
-- **Tenant Manager API-First** — Tenant Manager 預設打 `GET /api/v1/tenants/search`（live data，分頁避過千租戶 DOM freeze），無後端時 fallback 靜態 `platform-data.json` + demo-mode 提示
-- **Tenant Manager → Wizard 深連結** — `TenantCard` 可一鍵帶著 tenant id 跳到 Alert Builder / Routing Trace，少掉反覆 copy-paste
-- **oauth2-proxy CVE 收斂** — 升到無已知 CRITICAL/HIGH 的版本
-
-> **v2.8.0 之後（未 bump 版號）** — 工具的核心純邏輯（calculator / validator / parser / 路由演算法）已抽成可單元測試的模組並補上測試（behavior-preserving）；對部署 / 使用零影響。
+> **各版變更**見 [CHANGELOG.md](../../CHANGELOG.md)（未發布的在 [`changelog.d/`](../../changelog.d/)），本 README 不另列。
 
 ---
 
-## 3. Quick Start
+## 2. Quick Start
 
 ### Docker（單機 / air-gapped）
 
@@ -85,7 +76,7 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 
 ---
 
-## 4. Architecture
+## 3. Architecture
 
 ### 兩條交付路徑
 
@@ -129,7 +120,7 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 
 ---
 
-## 5. Customization（不重 build，只 mount）
+## 4. Customization（不重 build，只 mount）
 
 ### 改工具資料 / 引導流程
 
@@ -160,7 +151,7 @@ docker run -p 8080:80 \
 
 ---
 
-## 6. Image Details
+## 5. Image Details
 
 | Property | Value |
 |----------|-------|
@@ -185,7 +176,7 @@ docker run -p 8080:80 \
 
 ---
 
-## 7. Environment Variables
+## 6. Environment Variables
 
 | Variable | Default | 說明 |
 |----------|---------|------|
@@ -196,7 +187,7 @@ docker run -p 8080:80 \
 
 ---
 
-## 8. Develop（加 / 改一個工具）
+## 7. Develop（加 / 改一個工具）
 
 | 步驟 | 命令 / 動作 |
 |------|-------------|
@@ -217,7 +208,7 @@ docker run -p 8080:80 \
 
 ---
 
-## 9. Troubleshooting
+## 8. Troubleshooting
 
 | 症狀 | 可能原因 | 解法 |
 |------|---------|------|
@@ -229,7 +220,7 @@ docker run -p 8080:80 \
 
 ---
 
-## 10. Related Documentation
+## 9. Related Documentation
 
 - [Interactive Tools Hub 使用指南](../../docs/interactive-tools.md)
 - [Tool Registry SSOT](../../docs/assets/tool-registry.yaml) — 工具 metadata
@@ -240,7 +231,7 @@ docker run -p 8080:80 \
 
 ---
 
-## 11. 版號策略
+## 10. 版號策略
 
 | Tag 格式 | 產出 |
 |----------|------|
