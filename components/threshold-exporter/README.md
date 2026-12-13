@@ -65,8 +65,10 @@
 | `/metrics` | GET | Prometheus scrape（Go runtime metrics + 本 exporter 自訂 collector + promhttp handler 自身的錯誤計數）。gather 失敗（例如兩個 key 產生同一條 series）時整次回 500、`up` 歸 0（`ThresholdExporterDown` 會 fire）；成因看 exporter log 裡 `error gathering metrics:` 那一行（#2032） |
 | `/health` | GET | Liveness probe（process 起來即 200） |
 | `/ready` | GET | Readiness probe（config 載入完成才回 200，否則 503） |
-| `/api/v1/config` | GET | Resolved config + 租戶清單（debug；支援 `?at=<RFC3339>` 模擬未來時間點） |
+| `/api/v1/config` | GET | Resolved config + 租戶清單（debug；支援 `?at=<RFC3339>` 模擬未來時間點；`at` 不是 RFC 3339 時間、空值、出現兩次或帶了別的參數回 400 `text/plain`） |
 | `/api/v1/tenants/simulate` | POST | Ephemeral 合併預覽——帶 base64 的 tenant YAML + defaults chain，回傳 `merged_hash` + 完整 inheritance 預覽。**不寫 disk、不改 manager 狀態**。exporter 載入時會整份丟棄的 payload（租戶檔、或 chain 根層 L0 `_defaults.yaml` 過不了 exporter 自己的完整解析，例如 `defaults` 值是字串）回 **400**，`{error}` 點名是 `tenant_yaml` 還是 `defaults_chain_yaml[0]`（[#1981](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1981)），錯誤最多列 10 條再附總數；租戶檔或 L0 會被整份丟棄時，即使 `tenant_id` 不在檔內也優先回 400 而非 404。L1 以下的 chain 檔值的型別寬鬆，與 exporter 相同；但 L1 以下出現 YAML 語法錯誤時 simulate 仍回 400（exporter 只丟該層），追蹤於 [#2296](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2296)。請求本文經 `pkg/strictjson` 判讀（與 tenant-api 共用）：同名鍵出現兩次、不認得或只差大小寫的鍵、JSON 值之後還有資料，回 400 並點名路徑（[#4714](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4714)）；不是 UTF-8 的位元組與沒有成對的代理跳脫也回 400（[#4722](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4722)） |
+
+路由與它接受的 query 都宣告在同一張表（`app/routes.go`）。`/api/v1/*` 兩條路由的 query 經 `pkg/strictquery` 判讀（與 tenant-api 共用）：無法解析、同名參數出現兩次、路由沒宣告的參數（含只差大小寫），在 handler 寫出任何東西之前就回 400 `text/plain` 並點名；`/simulate` 不接受任何參數。這兩條路由在表上的方法之外回 405 並帶 `Allow`（`GET` 也接受 `HEAD`；`/simulate` 的 405 不再是 `{error}` JSON）。`/metrics`、`/health`、`/ready` 不讀 query，也不判 query 或方法（任何方法都照常回應；[#4769](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4769)）。
 
 ### 3.2 旗標 / 環境變數
 

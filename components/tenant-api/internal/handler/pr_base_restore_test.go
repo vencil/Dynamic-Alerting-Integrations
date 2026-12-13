@@ -142,7 +142,7 @@ func TestBatchTenants_PRMode_PushHookCannotStrandTheServingTree(t *testing.T) {
 			return &platform.PRInfo{Number: 7, State: "open"}, nil
 		},
 	}
-	h := BatchTenants(&Deps{
+	h := batchRoute(&Deps{
 		Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rbacMgr,
 		WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
 	})

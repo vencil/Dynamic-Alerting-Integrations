@@ -14,6 +14,10 @@ type PRListResponse struct {
 	Count      int               `json:"count"`
 }
 
+// PRQuery is the query ListPRs reads (?tenant=, a filter); its route
+// declares it.
+var PRQuery = []string{"tenant"}
+
 // ListPRs handles GET /api/v1/prs
 //
 // Returns all pending PRs/MRs tracked by the PR tracker.

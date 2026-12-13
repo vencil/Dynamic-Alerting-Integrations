@@ -144,22 +144,6 @@ func loadEnvOverrides() {
 	}
 }
 
-// buildMux wires the routing table for the read-only API + simulate
-// primitive + Prometheus scrape endpoint. Kept separate from
-// buildServer so tests can construct a mux without binding a port.
-func buildMux(manager *ConfigManager, collector *ThresholdCollector) *http.ServeMux {
-	mux := http.NewServeMux()
-	mux.Handle("/metrics", collector.MetricsHandler())
-	mux.HandleFunc("/health", healthHandler)
-	mux.HandleFunc("/ready", readyHandler(manager))
-	mux.HandleFunc("/api/v1/config", configViewHandler(manager))
-	// Ephemeral simulate primitive. Stateless —
-	// no shared writer to manager, no disk IO; safe to colocate with
-	// the rest of the read-only API.
-	mux.HandleFunc("/api/v1/tenants/simulate", simulateHandler())
-	return mux
-}
-
 // buildServer constructs an http.Server with hardened defaults:
 //   - ReadHeaderTimeout (Gosec G112) closes Slowloris-style attacks
 //   - MaxHeaderBytes 8 KiB caps header memory per connection

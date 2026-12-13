@@ -4,7 +4,7 @@ package main
 // against the running handlers; its old metric list, examples and
 // unused schemas had drifted with nothing reading them.
 //
-//   - paths: every route buildMux registers (read with go/ast, as
+//   - paths: every route of routes() (the table buildMux registers, read as
 //     ops_readme_parity_test.go does) is in the file, except the ones in
 //     openapiNotDescribed; every path in the file is registered.
 //   - operations and status codes: each declared (method, path, status) has an
@@ -26,8 +26,9 @@ package main
 // becoming a second copy that drifts. Prose (summary, description) is not
 // checked.
 //
-// NOT COVERED: methods a handler accepts but the file does not declare (most
-// handlers here accept any method); the /metrics body (metrics_readme_parity_test.go).
+// NOT COVERED: methods a route accepts but the file does not declare (the
+// probes and /metrics answer any method); the /metrics body
+// (metrics_readme_parity_test.go).
 
 import (
 	"fmt"
@@ -94,18 +95,22 @@ var openapiNotDescribed = map[string]string{
 
 // openapiScenarios: "<operation> <path> <status>" as the file declares it →
 // the request that produces it: the method to send (the operation's own,
-// unless the status is about other methods, e.g. 405) and the manager state.
+// unless the status is about other methods, e.g. 405), the manager state, and
+// the query to send ("" for none; a 400 is about the query).
 type openapiScenario struct {
 	send  string
 	state func() *ConfigManager
+	query string
 }
 
 var openapiScenarios = map[string]openapiScenario{
-	"GET /metrics 200":       {"GET", openapiLoaded},
-	"GET /health 200":        {"GET", openapiLoaded},
-	"GET /ready 200":         {"GET", openapiLoaded},
-	"GET /ready 503":         {"GET", func() *ConfigManager { return newTestManager(nil) }},
-	"GET /api/v1/config 200": {"GET", openapiLoaded},
+	"GET /metrics 200":       {"GET", openapiLoaded, ""},
+	"GET /health 200":        {"GET", openapiLoaded, ""},
+	"GET /ready 200":         {"GET", openapiLoaded, ""},
+	"GET /ready 503":         {"GET", func() *ConfigManager { return newTestManager(nil) }, ""},
+	"GET /api/v1/config 200": {"GET", openapiLoaded, ""},
+	"GET /api/v1/config 400": {"GET", openapiLoaded, "at=not-a-time"},
+	"GET /api/v1/config 405": {"POST", openapiLoaded, ""},
 }
 
 func openapiLoaded() *ConfigManager { return newTestManager(&ThresholdConfig{}) }
@@ -173,8 +178,7 @@ func openapiMediaMatch(doc, served string) error {
 
 func TestOpenAPISpecPaths(t *testing.T) {
 	spec := openapiLoad(t)
-	fset, files := opsParsePackage(t)
-	routes := opsSourceRoutes(t, fset, files)
+	routes := opsSourceRoutes(t)
 	for p, pos := range routes {
 		_, inSpec := spec.Paths[p]
 		where, excluded := openapiNotDescribed[p]
@@ -217,7 +221,11 @@ func TestOpenAPISpecResponses(t *testing.T) {
 					t.Errorf("openapi declares %s; add a request that produces it to openapiScenarios", key)
 					continue
 				}
-				r, _ := openapiServe(t, sc.state(), sc.send, path)
+				target := path
+				if sc.query != "" {
+					target += "?" + sc.query
+				}
+				r, _ := openapiServe(t, sc.state(), sc.send, target)
 				if got := fmt.Sprint(r.StatusCode); got != code {
 					t.Errorf("%s: handler answered %s", key, got)
 					continue

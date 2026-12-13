@@ -149,7 +149,7 @@ func gmGroupBatch(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
 	req := newRequestWithChiParam("POST", "/api/v1/groups/g1/batch", "id", "g1",
 		bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(GroupBatch(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+	wrapWithRBACMiddleware(groupBatchRoute(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 	return w
 }
 
@@ -192,7 +192,7 @@ func TestWritePaths_RefuseGitManagedTenant(t *testing.T) {
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(batchBody))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(BatchTenants(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(batchRoute(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusUnprocessableEntity, http.StatusOK},
 		{"group batch", func(t *testing.T, f *orgEnfFixture, _ string) *httptest.ResponseRecorder {

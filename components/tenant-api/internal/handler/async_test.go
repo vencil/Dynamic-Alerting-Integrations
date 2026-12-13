@@ -86,7 +86,7 @@ func TestBatchTenants_Async_ReturnsTaskID(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 
 	w := httptest.NewRecorder()
-	BatchTenants(deps)(w, req)
+	batchRoute(deps)(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want %d (Accepted), body: %s", w.Code, http.StatusAccepted, w.Body.String())
@@ -143,7 +143,7 @@ func TestBatchTenants_Async_TaskCompletes(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 
 	w := httptest.NewRecorder()
-	BatchTenants(deps)(w, req)
+	batchRoute(deps)(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want %d (Accepted), body: %s", w.Code, http.StatusAccepted, w.Body.String())
@@ -198,7 +198,7 @@ func TestGroupBatch_Async_ReturnsTaskID(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 
 	w := httptest.NewRecorder()
-	asUnrestricted(rbacMgr, GroupBatch(deps))(w, req)
+	asUnrestricted(rbacMgr, groupBatchRoute(deps))(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want %d (Accepted), body: %s", w.Code, http.StatusAccepted, w.Body.String())
