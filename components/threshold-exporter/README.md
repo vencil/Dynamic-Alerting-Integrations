@@ -358,7 +358,7 @@ helm upgrade --install threshold-exporter \
 | Make target | 用途 |
 |-------------|------|
 | `make component-build COMP=threshold-exporter` | Build Go binary + 載入 Kind |
-| `make component-deploy COMP=threshold-exporter ENV=local` | 把本 repo 的開發 conf.d（`config/conf.d`，含 `examples/`）組成切片、server-side 套用，再以 `environments/local/threshold-exporter.yaml` 加切片清單 `helm upgrade` |
+| `make component-deploy COMP=threshold-exporter ENV=local` | 把本 repo 的開發 conf.d（`config/conf.d`，含 `examples/`）組成切片、server-side 套用，再以 `environments/local/threshold-exporter.yaml` 加切片清單 `helm upgrade`。部署整棵樹（含 `examples/` 的 `es-prod`、`mongo-prod`、`redis-prod` 租戶）是預期行為：與客戶端 `configmap-assemble` 切整棵 `CONFDIR` 相同，所以不提供排除旗標；只要其中一部分，請帶 `CONFDIR=<你的樹>`。⚠️ `examples/_routing_profiles.yaml` 寫了外部接收端（slack、pagerduty、`alerting.internal` webhook）；本機 Alertmanager 會不會載入它們還沒在真叢集量過（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)） |
 | `make dc-go-test` | Dev container 內跑 Go tests（race + count=1） |
 | `make benchmark-report` | benchmark 套組 |
 | `make pre-tag` | ⛔ 打 tag 前必跑 |

@@ -24,6 +24,8 @@ Give it ~1 minute, then open:
 
 背後還有 **threshold-exporter**（把 config 變成 `user_threshold` 指標）和 **pushgateway**（裝載 seed 推進去的合成 DB 指標）。
 
+> ℹ️ 這裡的租戶只來自 `try-local/seed/conf.d`。kind 上的 `make component-deploy` 部署的是另一棵：整棵開發樹 `components/threshold-exporter/config/conf.d`，含 `examples/` 的 `es-prod`、`mongo-prod`、`redis-prod`（預期行為，與客戶端切整棵 `CONFDIR` 相同；見 [threshold-exporter README](../components/threshold-exporter/README.md)）。
+
 還有 **Grafana**（<http://localhost:3000>）—— 這是「Act 2」：正式生產環境用的**聯邦撤銷安全儀表板**，在本機用合成資料點亮（資料是 demo，儀表板與門檻是真的）。詳見下方 [Act 2](#act-2企業安全縱深聯邦撤銷儀表板)。
 
 驗證整條鏈是否正常：
