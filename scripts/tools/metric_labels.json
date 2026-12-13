@@ -179,6 +179,12 @@
       "labels": [],
       "type": "counter"
     },
+    "da_config_info": {
+      "labels": [
+        "config_hash"
+      ],
+      "type": ""
+    },
     "da_config_initial_load_duration_seconds": {
       "labels": [],
       "type": "gauge"

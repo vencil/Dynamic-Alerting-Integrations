@@ -54,19 +54,12 @@ type flatScanState struct {
 	// not parse — those bytes are not in the config, and neither are
 	// the tenants the file declared (on every load path): the
 	// walker's TreeFile.ParseFailed, plus the `_`-prefixed files the flat
-	// build rejected. It is served by GET /api/v1/config/identity next to
-	// lastHash.
+	// build rejected. da_config_defaults_unusable reads the `_defaults`
+	// ones at each commit, and the incremental path carries the set into
+	// the next commit that does not re-read those files.
 	//
-	// ⛔ IT TRAVELS WITH THE COMMIT, NOT BESIDE IT. installConfig writes
-	// m.flat, m.lastHash and m.lastReload in ONE lock window, and the
-	// identity accessor reads them in one RLock; a reader therefore never
-	// pairs this set with another reload's hash. reloadMu orders
-	// reloads but readers never take it, so a set published in a window of
-	// its own would still be readable beside the previous commit's hash;
-	// the pairing is guaranteed by the shared lock window, not by reload
-	// ordering. da_config_parse_failure_total cannot stand in for
-	// it: that counter is bumped by every scan of a broken file, before and
-	// without any commit.
+	// da_config_parse_failure_total is not this set: that counter is bumped
+	// by every scan of a broken file, before and without any commit.
 	parseFailed []string
 
 	// rejected is config.RejectedShownCache.Shown of the commit's scan and build:
@@ -657,6 +650,7 @@ func (m *ConfigManager) installConfig(c *commit) (afterUnlock func()) {
 	m.loaded = true
 	m.lastReload = at
 	m.lastHash = c.hash
+	m.getMetrics().SetConfigInfo(c.hash)
 	if c.flat != nil {
 		m.flat = *c.flat
 	}

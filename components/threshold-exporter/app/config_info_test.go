@@ -1,20 +1,24 @@
 package main
 
-// config_identity_test.go — GET /api/v1/config/identity.
+// config_info_test.go — da_config_info{config_hash}, the identity of the
+// config the exporter serves.
 //
-// The identity is only worth anything if EVERY install path writes it: a
-// path that commits a new config but leaves config_hash or parse_failed at
-// the previous install's value makes patch-config accept the wrong bytes or
-// judge a parse failure that is no longer (or not yet) there. So each path
-// the exporter installs through gets the same five-step script (identityScript),
-// and each step asserts on the log header that the path under test is the
-// one that actually ran — a script that silently took another path would
-// otherwise pass while covering nothing.
+// The identity is only worth anything if EVERY install path moves it: a
+// path that commits a new config but leaves config_hash at the previous
+// install's value makes a pod that serves other bytes pass as serving these.
+// So each path the exporter installs through gets the same five-step script
+// (identityScript), and each step asserts on the log header that the path
+// under test is the one that actually ran — a script that silently took
+// another path would otherwise pass while covering nothing.
 //
-// The expected config_hash is computed here from the bytes the test wrote
-// (compositeOf), not by the walker, so a walker that hashed the wrong bytes
-// or the wrong file set goes red. tests/shared/config_identity_golden.json
-// pins the same rule against patch-config's Python copy.
+// config_hash is read from the series as a scrape gathers it (servedHash),
+// never from the manager's own field, and the expected value is computed
+// here from the bytes the test wrote (compositeOf), not by the walker, so a
+// walker that hashed the wrong bytes or the wrong file set — or an install
+// that did not set the series — goes red. tests/shared/config_identity_golden.json
+// pins the same value for `da-guard parse-tree`
+// (cmd/da-guard TestConfigHash_ParseTreeMatchesTheGolden), so the two
+// cannot drift apart with both halves green.
 
 import (
 	"bytes"
@@ -22,8 +26,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -31,7 +33,61 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 )
+
+// ConfigIdentity is what one install put in place, as the tests read it.
+type ConfigIdentity struct {
+	Loaded      bool
+	Mode        string
+	LastReload  time.Time
+	ConfigHash  string   // da_config_info's label, as a scrape gathers it
+	ParseFailed []string // sorted; never nil
+}
+
+// Identity reads the installed state in one lock window, and config_hash
+// from m's own metrics (the seam: a manager without one reads "").
+func (m *ConfigManager) Identity() ConfigIdentity {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	id := ConfigIdentity{Loaded: m.loaded, Mode: m.Mode(), LastReload: m.lastReload, ParseFailed: []string{}}
+	if id.Mode == "directory" { // a single file that does not parse is never installed
+		id.ParseFailed = append(id.ParseFailed, m.flat.parseFailed...)
+	}
+	if m.metrics != nil {
+		id.ConfigHash = servedHash(m.metrics.ConfigInfo)
+	}
+	return id
+}
+
+// servedHash is da_config_info's config_hash as one scrape gathers it: ""
+// for no series, and a marker that matches no hash for more than one.
+func servedHash(c prometheus.Collector) string {
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(c)
+	mfs, err := reg.Gather()
+	if err != nil {
+		return "gather error: " + err.Error()
+	}
+	var hashes []string
+	for _, mf := range mfs {
+		for _, s := range mf.GetMetric() {
+			if mf.GetName() != "da_config_info" || mf.GetType() != dto.MetricType_GAUGE || s.GetGauge().GetValue() != 1 || len(s.GetLabel()) != 1 || s.GetLabel()[0].GetName() != "config_hash" {
+				return fmt.Sprintf("unexpected series %s %v", mf.GetName(), s)
+			}
+			hashes = append(hashes, s.GetLabel()[0].GetValue())
+		}
+	}
+	switch len(hashes) {
+	case 0:
+		return ""
+	case 1:
+		return hashes[0]
+	}
+	return fmt.Sprintf("%d series: %q", len(hashes), hashes)
+}
 
 // compositeOf is the directory-mode config_hash of a tree holding exactly
 // `files` (root-relative slash key → content): SHA-256 over one record
@@ -184,7 +240,7 @@ func identityScript(t *testing.T, tr *identityTree, m *ConfigManager, buf *bytes
 func bare(name string) string { return name }
 
 // Load → fullDirLoad → fullDirLoadFrom → commitFlatFrom.
-func TestConfigIdentity_FullLoad(t *testing.T) {
+func TestConfigInfo_FullLoad(t *testing.T) {
 	t.Parallel()
 	tr := newIdentityTree(t)
 	tr.put("t-a.yaml", tenantDoc("t-a", "70"))
@@ -197,7 +253,7 @@ func TestConfigIdentity_FullLoad(t *testing.T) {
 }
 
 // A cold load that meets a broken file installs without it and says so.
-func TestConfigIdentity_ColdLoadWithABrokenFile(t *testing.T) {
+func TestConfigInfo_ColdLoadWithABrokenFile(t *testing.T) {
 	t.Parallel()
 	tr := newIdentityTree(t)
 	tr.put("t-a.yaml", tenantDoc("t-a", "70"))
@@ -211,7 +267,7 @@ func TestConfigIdentity_ColdLoadWithABrokenFile(t *testing.T) {
 
 // The flat-mode watch path: diffAndReload → incrementalLoadFrom, tenant-only
 // changes (the patch branch).
-func TestConfigIdentity_IncrementalPatchBranch(t *testing.T) {
+func TestConfigInfo_IncrementalPatchBranch(t *testing.T) {
 	t.Parallel()
 	tr := newIdentityTree(t)
 	tr.put("t-a.yaml", tenantDoc("t-a", "70"))
@@ -226,7 +282,7 @@ func TestConfigIdentity_IncrementalPatchBranch(t *testing.T) {
 
 // A change below the root takes incrementalLoadFrom's redirect into
 // fullDirLoadFrom (anyNestedKey); the keys are root-relative paths.
-func TestConfigIdentity_IncrementalNestedRedirect(t *testing.T) {
+func TestConfigInfo_IncrementalNestedRedirect(t *testing.T) {
 	t.Parallel()
 	tr := newIdentityTree(t)
 	nested := func(name string) string { return "team/" + name }
@@ -242,7 +298,7 @@ func TestConfigIdentity_IncrementalNestedRedirect(t *testing.T) {
 
 // The hierarchical watch path: a tree with a defaults carrier reloads
 // through diffAndReload → installNewHierarchyState → commitFlatFrom.
-func TestConfigIdentity_Hierarchical(t *testing.T) {
+func TestConfigInfo_Hierarchical(t *testing.T) {
 	t.Parallel()
 	tr := newIdentityTree(t)
 	tr.put("_defaults.yaml", "defaults:\n  mysql_connections: 80\n")
@@ -272,7 +328,7 @@ func TestConfigIdentity_Hierarchical(t *testing.T) {
 // so an entry that became unreadable — no file added, removed or rewritten —
 // was never reloaded and config_hash stayed on the tree before it, while a
 // fresh walk of the same tree gave another identity.
-func TestConfigIdentity_HierarchicalFollowsAnUnreadableEntry(t *testing.T) {
+func TestConfigInfo_HierarchicalFollowsAnUnreadableEntry(t *testing.T) {
 	t.Parallel()
 	tr := newIdentityTree(t)
 	tr.put("_defaults.yaml", "defaults:\n  mysql_connections: 80\n")
@@ -314,7 +370,7 @@ func TestConfigIdentity_HierarchicalFollowsAnUnreadableEntry(t *testing.T) {
 // rejected it (full-rebuild branch), STILL named on a later tenant-only
 // commit that does not re-read it (patch branch: the carry), and cleared
 // when fixed.
-func TestConfigIdentity_IncrementalUnderscoreFileCarry(t *testing.T) {
+func TestConfigInfo_IncrementalUnderscoreFileCarry(t *testing.T) {
 	t.Parallel()
 	tr := newIdentityTree(t)
 	tr.put("_profiles.yaml", "profiles:\n  gold:\n    mysql_connections: \"95\"\n")
@@ -350,7 +406,7 @@ func TestConfigIdentity_IncrementalUnderscoreFileCarry(t *testing.T) {
 
 // Single-file mode: config_hash is the SHA-256 of the file's bytes; a file
 // that does not parse is never installed, so the identity stays put.
-func TestConfigIdentity_SingleFile(t *testing.T) {
+func TestConfigInfo_SingleFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
@@ -402,9 +458,10 @@ type configIdentityGolden struct {
 
 // The cross-language golden: the exporter, loading a ConfigMap-shaped tree
 // (hidden file, non-YAML files, `.yml`, upper-case extension, `_` files,
-// UTF-8 bytes), serves the config_hash patch-config computes for the same
-// data (tests/ops/test_patch_config_identity.py asserts the Python half).
-func TestConfigIdentity_CrossLanguageGolden(t *testing.T) {
+// UTF-8 bytes), serves as da_config_info the config_hash the golden pins —
+// the value cmd/da-guard's TestConfigHash_ParseTreeMatchesTheGolden pins for
+// `da-guard parse-tree` over the same data.
+func TestConfigInfo_CrossLanguageGolden(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join(findRepoRoot(t), "tests", "shared", "config_identity_golden.json")) // #nosec G304 -- repo test fixture
 	if err != nil {
@@ -469,55 +526,29 @@ func TestConfigIdentity_CrossLanguageGolden(t *testing.T) {
 	}
 }
 
-// The wire shape, through the real routing table.
-func TestConfigIdentityHandler_Shape(t *testing.T) {
+// The series as a scrape sees it: none before the first install, exactly
+// one after it (value 1, the installed hash), and the next install replaces
+// it rather than adding a second.
+func TestConfigInfo_OneSeriesNamingTheInstall(t *testing.T) {
 	t.Parallel()
-	at := time.Date(2026, 9, 27, 1, 2, 3, 456789000, time.FixedZone("x", 8*3600))
-	m := &ConfigManager{source: dirSource{}, loaded: true, lastReload: at, lastHash: "abc",
-		flat: flatScanState{parseFailed: []string{"a/_defaults.yaml", "t-b.yaml"}}}
-	mux := buildMux(m, NewThresholdCollector(m))
-
-	get := func(method string) *httptest.ResponseRecorder {
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(method, "/api/v1/config/identity", nil))
-		return rec
+	tr := newIdentityTree(t)
+	tr.put("t-a.yaml", tenantDoc("t-a", "70"))
+	m, _ := identityManager(t, tr.dir)
+	if got := servedHash(m.metrics.ConfigInfo); got != "" {
+		t.Fatalf("before the first install: %q, want no series", got)
 	}
-	rec := get(http.MethodGet)
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
-		t.Fatalf("GET: %d %q", rec.Code, rec.Header().Get("Content-Type"))
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{
-		"schema": float64(1), "loaded": true, "mode": "directory",
-		"last_reload": "2026-09-26T17:02:03.456789Z", "config_hash": "abc",
-		"parse_failed": []any{"a/_defaults.yaml", "t-b.yaml"},
+	first := servedHash(m.metrics.ConfigInfo)
+	if first != compositeOf(tr.files) || first != m.lastHash {
+		t.Fatalf("after Load: %q, want %s (lastHash %s)", first, compositeOf(tr.files), m.lastHash)
 	}
-	if !reflect.DeepEqual(doc, want) {
-		t.Errorf("identity document = %v, want %v", doc, want)
+	tr.put("t-a.yaml", tenantDoc("t-a", "71"))
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
 	}
-
-	if rec := get(http.MethodPost); rec.Code != http.StatusMethodNotAllowed {
-		t.Errorf("POST: %d, want 405", rec.Code)
-	}
-
-	// Nothing installed yet: still 200, loaded false, and parse_failed is a
-	// list (a consumer iterating it must not meet null).
-	empty := &ConfigManager{source: dirSource{}}
-	rec = httptest.NewRecorder()
-	configIdentityHandler(empty)(rec, httptest.NewRequest(http.MethodGet, "/api/v1/config/identity", nil))
-	body := strings.TrimSpace(rec.Body.String())
-	if rec.Code != http.StatusOK || body !=
-		`{"schema":1,"loaded":false,"mode":"directory","last_reload":"","config_hash":"","parse_failed":[]}` {
-		t.Errorf("not loaded: %d %s", rec.Code, body)
-	}
-
-	// Single-file mode never reports a parse-failed set.
-	file := &ConfigManager{loaded: true, lastReload: at, lastHash: "h",
-		flat: flatScanState{parseFailed: []string{"stale.yaml"}}}
-	if id := file.Identity(); id.Mode != "single-file" || len(id.ParseFailed) != 0 || id.ParseFailed == nil {
-		t.Errorf("single-file identity: %+v", id)
+	if got := servedHash(m.metrics.ConfigInfo); got == first || got != compositeOf(tr.files) {
+		t.Errorf("after a second install: %q, want only %s", got, compositeOf(tr.files))
 	}
 }

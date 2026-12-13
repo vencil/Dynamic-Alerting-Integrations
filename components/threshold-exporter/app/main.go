@@ -161,9 +161,6 @@ func buildMux(manager *ConfigManager, collector *ThresholdCollector) *http.Serve
 	mux.HandleFunc("/health", healthHandler)
 	mux.HandleFunc("/ready", readyHandler(manager))
 	mux.HandleFunc("/api/v1/config", configViewHandler(manager))
-	// The machine-read identity of the installed config (composite
-	// hash + parse-failed keys), for patch-config's post-write verification.
-	mux.HandleFunc("/api/v1/config/identity", configIdentityHandler(manager))
 	// Ephemeral simulate primitive. Stateless —
 	// no shared writer to manager, no disk IO; safe to colocate with
 	// the rest of the read-only API.
