@@ -117,7 +117,9 @@ def _child_lines(node: ast.AST, names: "frozenset[str]", lists: "frozenset[str]"
         return True
     if isinstance(node, ast.Call) and _called(node) in ("map", "list", "sorted") \
             and node.args and _child_lines(node.args[-1], names, lists):
-        return True
+        fn = node.args[0] if _called(node) == "map" and len(node.args) == 2 else None
+        cut = getattr(fn, "id", None) in _CUTS or getattr(fn, "attr", None) in _CUTS
+        return not cut  # map(peer_text, lines): each element already cut
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
             and _child_output(node.func.value, names)):
         return False
@@ -308,6 +310,7 @@ def test_the_scan_sees(src: str, shape: str) -> None:
     '[ln for ln in e.stderr_lines if f in ln]',
     'peer_text("x: " + "; ".join(e.stderr_lines))',
     '"; ".join(peer_text(ln) for ln in e.stderr_lines)',
+    '"; ".join(map(peer_text, e.stderr_lines))',
     'def f(e):\n    why = [peer_text(ln) for ln in e.stderr_lines]\n    return "; ".join(["a"] + why)',
     'def f(proc):\n    words = proc.stdout.decode().split()\n    return words[-1]',
     'def f(proc):\n    m = proc.stdout.decode()\n    return m.split("=", 1)[1]',
@@ -373,6 +376,8 @@ def test_render_diff_keeps_the_file_da_guard_names_last() -> None:
      "nothing was written: broken.yaml: the exporter cannot read it?[2J b.yaml: too"),
     # longer than printable_stderr keeps: its end, the cut marked
     (f"start {_LONG}\\n  conf.d/the-file.yaml\\n", "x conf.d/the-file.yaml"),
+    # only the line breaks fold: a name's own spaces (NBSP, runs) are kept
+    ("  conf.d/a\\302\\240\\302\\240b  c.yaml: bad\\n", "exited 1: conf.d/a  b  c.yaml: bad"),
 ])
 def test_parse_tree_refusal_names_all_of_da_guards_words_bounded(tmp_path, stderr, said) -> None:
     """#4774: da-guard's words in one line, through printable_stderr (its end

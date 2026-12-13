@@ -434,8 +434,12 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
         if proc.returncode == 2 and not _accepts(cmd, timeout):
             older = (f" — this da-guard does not know `{what}`: it is older "
                      "than this tool; upgrade or rebuild it")
+        # One line: only the line breaks fold (and each line's indent goes);
+        # spaces inside a line, a file name's own, are kept as they are.
+        said = " ".join(ln.strip(" \t") for ln in printable_stderr(stderr).split("\n")
+                        if ln.strip(" \t"))
         msg = (f"da-guard {what} exited {proc.returncode}{older}"
-               + (f": {' '.join(printable_stderr(stderr).split())}" if stderr else ""))
+               + (f": {said}" if said else ""))
         if older:
             _fault(sub, "stale")
             raise NotThisDocument(msg, older=True)
