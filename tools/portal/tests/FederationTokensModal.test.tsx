@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { apiFixture } from './helpers/api-fixture';
+import { renderInShell, answerConfirm } from './helpers/in-shell';
 import { FederationTokensModal } from '../src/interactive/tools/tenant-manager/components/FederationTokensModal.jsx';
 import { signInHeld, SIGN_IN_ATTEMPT_KEY } from '../src/interactive/tools/_common/auth/sign-in.js';
 import { apiFetch } from '../src/interactive/tools/_common/api/api-fetch.js';
@@ -412,7 +413,7 @@ describe('FederationTokensModal — expiry and rotation', () => {
   const at = (days: number) => new Date(NOW + days * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
   function openAt(a = api()) {
-    render(<FederationTokensModal tenantId="tenant-x" onClose={() => {}} api={a} now={() => NOW} />);
+    renderInShell(<FederationTokensModal tenantId="tenant-x" onClose={() => {}} api={a} now={() => NOW} />);
     return a;
   }
 
@@ -449,6 +450,11 @@ describe('FederationTokensModal — expiry and rotation', () => {
     expect(screen.getByTestId('fed-revoke-old')).toHaveTextContent('tok-old');
     expect(a.revoke).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('fed-revoke-old-now'));
+    // asked first: Cancel revokes nothing, the confirmed answer revokes it
+    await answerConfirm('Cancel');
+    expect(a.revoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('fed-revoke-old-now'));
+    await answerConfirm('Revoke the old token');
     await waitFor(() => expect(a.revoke).toHaveBeenCalledWith('tok-old'));
     await screen.findByTestId('fed-revoked');
     expect(screen.queryByTestId('fed-revoke-old')).toBeNull();

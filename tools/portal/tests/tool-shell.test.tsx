@@ -4,7 +4,7 @@
  * entries/mount-tool.jsx.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { ToolShell } from '../src/interactive/tools/_common/shell/ToolShell.jsx';
 import {
@@ -235,5 +235,22 @@ describe('undo toast via useUndoToast()', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByTestId('undo-toast')).toBeNull();
+  });
+  it("an Undo that answers after a newer toast came up leaves that toast's offer alone", async () => {
+    let finish: (v: { ok: boolean }) => void = () => {};
+    const first = vi.fn(() => new Promise<{ ok: boolean }>((r) => { finish = r; }));
+    const second = vi.fn(async () => ({ ok: true }));
+    let which = first;
+    render(<ToolShell title="X"><Deleter onUndo={() => which()} /></ToolShell>);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByTestId('undo-toast')).toHaveAttribute('data-phase', 'running');
+    which = second;
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await act(async () => { finish({ ok: true }); });
+    const toast = screen.getByTestId('undo-toast');
+    expect(toast).toHaveAttribute('data-phase', 'offer');
+    fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(second).toHaveBeenCalledTimes(1));
   });
 });

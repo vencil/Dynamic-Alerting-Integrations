@@ -5,6 +5,7 @@ import { useModalFocusTrap } from '../../_common/hooks/useModalFocusTrap.js';
 import { classifyApiError, apiErrorMessage } from '../../_common/api/classify-error.js';
 import { holdSignIn, leavingForSignIn, redirectToSignIn } from '../../_common/auth/sign-in.js';
 import { apiRequest } from '../../_common/api/api-request.js';
+import { useConfirm } from '../../_common/shell/shell-context.js';
 
 /* ── i18n ──────────────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
@@ -112,6 +113,7 @@ function FederationTokensModal(props) {
   const [tenantId, setTenantId] = useState(givenTenant || '');
   const [tenantDraft, setTenantDraft] = useState('');
   const { copy, copied } = useCopyToClipboard();
+  const confirm = useConfirm();
 
   // ask | loading | list | unavailable | refused
   const [phase, setPhase] = useState(givenTenant ? 'loading' : 'ask');
@@ -411,7 +413,18 @@ function FederationTokensModal(props) {
             <div style={styles.buttonGroup}>
               <button
                 style={{ ...styles.button, ...styles.buttonDanger }}
-                onClick={() => revoke(revokeOld)}
+                // Revoking cannot be undone: asked first, as each row's Revoke is.
+                onClick={async () => {
+                  const old = revokeOld;
+                  const yes = await confirm({
+                    tone: 'danger',
+                    title: t(`撤銷舊 token ${old}？`, `Revoke the old token ${old}?`),
+                    consequence: t('撤銷後無法復原：仍在使用它的端點會在約 2 分鐘內被拒。',
+                      'This cannot be undone: a client still using it is refused within about 2 minutes.'),
+                    confirmLabel: t('撤銷舊 token', 'Revoke the old token'),
+                  });
+                  if (yes) revoke(old);
+                }}
                 disabled={busyView}
                 data-testid="fed-revoke-old-now"
               >

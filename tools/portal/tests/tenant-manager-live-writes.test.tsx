@@ -394,6 +394,42 @@ describe('TenantManager — group rename and members', () => {
     expect(JSON.parse(opts.body)).toEqual({ label: 'Pair v2', description: 'kept', members: ['t-1', 't-2'] });
   });
 
+  it("a change keeps the group's filters and goes on the group as tenant-api has it now", async () => {
+    const LISTED = apiFixture('GroupResponse[]', [
+      { id: 'pair', label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2'] },
+    ]);
+    // since the page loaded, someone else added t-9
+    const NOW = apiFixture('GroupResponse', {
+      id: 'pair', label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2', 't-9'],
+    });
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
+      if (u === '/api/v1/groups/pair' && !opts?.method) return json(NOW);
+      if (u === '/api/v1/groups/pair' && opts?.method === 'PUT') return json({});
+      return undefined;
+    }, search(['t-1', 't-2', 't-3']));
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(1));
+    expect(JSON.parse(putCalls(fetchMock)[0][1].body)).toEqual({
+      label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-9'],
+    });
+  });
+
+  it('a change to a group tenant-api no longer has sends nothing and says so', async () => {
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(TWO);
+      if (u === '/api/v1/groups/pair' && !opts?.method) return json(apiFixture('ErrorResponse', { error: 'not found', code: 'NOT_FOUND' }), 404);
+      return undefined;
+    }, search(['t-1', 't-2']));
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    expect(await screen.findByText('The group no longer exists; reload the page.')).toBeInTheDocument();
+    expect(putCalls(fetchMock)).toHaveLength(0);
+  });
+
   it('a refused rename keeps the old label and the form open', async () => {
     stubGroups(TWO, () => json(apiFixture('ErrorResponse', { error: 'nope', code: 'FORBIDDEN' }), 403));
     const sidebar = await renderLive();

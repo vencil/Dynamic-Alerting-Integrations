@@ -255,8 +255,10 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
       undoneMessage: t(`已重建視圖「${label}」。`, `View "${label}" restored.`),
       failedMessage: t(`無法重建視圖「${label}」，刪除仍然有效；可以重新套用相同篩選後再存一次。`,
         `View "${label}" could not be restored, so it stays deleted; apply the same filters and save it again.`),
+      // Through the same lock as every other write here: while one is in
+      // flight Undo does not race it (it reports that it did not restore).
       onUndo: async () => ({
-        ok: await save(view.id, view.label || view.id, view.description || '', view.filters || {}),
+        ok: Boolean(await locked(() => save(view.id, view.label || view.id, view.description || '', view.filters || {}))),
       }),
     });
   };

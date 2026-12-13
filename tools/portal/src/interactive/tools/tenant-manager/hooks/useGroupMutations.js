@@ -4,7 +4,11 @@ purpose: |
   Create, rename, change the members of, and delete a tenant group through
   tenant-api. Rename and membership changes are the same PUT as create,
   carrying the group's whole record (tenant-api replaces it): label,
-  description and members. The list changes
+  description, members and filters (a field left out is cleared). Each
+  change is applied to the group as tenant-api has it just then (GET
+  first), so a member someone else added since the page loaded is kept;
+  only a GET that fails for a reason other than 404 falls back to the
+  copy the page holds. The list changes
   only once tenant-api has confirmed the write (2xx, or a committed
   STATE_RELOAD_FAILED): a refused or unsent write leaves it as it was,
   with nothing to roll back. Failures and warnings go to `notify`
@@ -18,11 +22,13 @@ purpose: |
   request tenant-api has: PUT the same id with the label, description and
   members the group had. If that fails the toast says so and the deletion
   stands. Removing a member offers Undo the same way (PUT with it back).
+  Every request here, Undo's included, counts in `pending`, so the write
+  buttons stay off until it has answered.
   A group keeps at least one member: tenant-api refuses an empty one, so
   the last member is not removed here — the group is deleted instead.
 ---
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { apiRequest, useApiMutation } from '../../_common/api/api-request.js';
 import { useConfirm, useUndoToast } from '../../_common/shell/shell-context.js';
 
@@ -30,6 +36,29 @@ const t = window.__t || ((zh, en) => en);
 
 function groupPath(id) {
   return `/api/v1/groups/${encodeURIComponent(id)}`;
+}
+
+// The whole record tenant-api's PUT takes. `filters` goes along whenever
+// the group has any: PUT replaces the record, so leaving it out clears it.
+function groupRecord(id, g) {
+  const filters = g && g.filters && typeof g.filters === 'object' && Object.keys(g.filters).length ? { filters: { ...g.filters } } : {};
+  return {
+    label: (g && g.label) || id,
+    description: (g && g.description) || '',
+    members: g && Array.isArray(g.members) ? g.members : [],
+    ...filters,
+  };
+}
+
+const unreachable = () => t('無法連線到 tenant-api。', 'Could not reach tenant-api.');
+
+// The group as tenant-api has it now: { record } or, when it is gone (404),
+// { gone: true }. Any other failure gives the page's copy, `fallback`.
+async function readGroup(id, fallback) {
+  const r = await apiRequest(groupPath(id));
+  if (r.ok && r.data && Array.isArray(r.data.members)) return { record: groupRecord(id, r.data) };
+  if (!r.ok && r.status === 404) return { gone: true };
+  return fallback ? { record: groupRecord(id, fallback) } : { gone: true };
 }
 
 function useGroupMutations({ writable, selected, groups, setGroups, setActiveGroup, notify }) {
@@ -41,6 +70,12 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
   });
   // The latest values, so the callbacks below keep one identity.
   const latest = useRef(null);
+  // Requests made outside `run` (the GET before a change, Undo's PUT).
+  const [busy, setBusy] = useState(0);
+  const track = useCallback(async (work) => {
+    setBusy((n) => n + 1);
+    try { return await work(); } finally { setBusy((n) => n - 1); }
+  }, []);
   latest.current = { writable, selected, groups, setGroups, setActiveGroup, notify };
 
   // Returns whether the group was created (GroupSidebar keeps its form
@@ -89,64 +124,67 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
     if (!result.ok) return;
     latest.current.setGroups((prev) => { const next = { ...prev }; delete next[groupId]; return next; });
     latest.current.setActiveGroup((prev) => (prev === groupId ? '' : prev));
-    const body = { label: group.label || groupId, description: group.description || '', members };
+    const body = groupRecord(groupId, group);
     showUndo({
       message: t(`已刪除群組「${label}」。`, `Group "${label}" deleted.`),
       undoneMessage: t(`已重建群組「${label}」。`, `Group "${label}" restored.`),
       failedMessage: t(`無法重建群組「${label}」，刪除仍然有效；可以用相同成員重新建立。`,
         `Group "${label}" could not be restored, so it stays deleted; you can create it again with the same members.`),
-      onUndo: async () => {
+      onUndo: () => track(async () => {
         const r = await apiRequest(groupPath(groupId), { method: 'PUT', body });
-        if (!r.ok) {
-          return { ok: false, message: r.reason === 'network' ? t('無法連線到 tenant-api。', 'Could not reach tenant-api.') : (r.message || '') };
-        }
+        if (!r.ok) return { ok: false, message: r.reason === 'network' ? unreachable() : (r.message || '') };
         latest.current.setGroups((prev) => ({ ...prev, [groupId]: body }));
         return { ok: true };
-      },
+      }),
     });
-  }, [run, confirm, showUndo]);
+  }, [run, confirm, showUndo, track]);
 
-  // PUT the group's whole record with `change` applied. Returns whether
-  // tenant-api took it; the list changes only then.
-  const updateGroup = useCallback(async (groupId, change, successMessage) => {
+  // PUT the group's whole record with `change(record)` applied to the
+  // group as tenant-api has it now. `change` returns the fields to replace,
+  // or null when there is nothing to do. Returns whether tenant-api took
+  // it; the list changes only then.
+  const updateGroup = useCallback((groupId, change, successMessage) => track(async () => {
     const { writable: canWrite, groups: known, notify: say } = latest.current;
-    const group = known[groupId];
-    if (!canWrite || !group) return false;
-    const body = {
-      label: group.label || groupId,
-      description: group.description || '',
-      members: Array.isArray(group.members) ? group.members : [],
-      ...change,
-    };
+    if (!canWrite || !known[groupId]) return false;
+    const now = await readGroup(groupId, known[groupId]);
+    if (now.gone) {
+      say('error', t('群組已不存在，請重新整理。', 'The group no longer exists; reload the page.'));
+      return false;
+    }
+    const delta = change(now.record);
+    if (!delta) return false;
+    const body = { ...now.record, ...delta };
     if (body.members.length === 0) return false;
     const result = await run(groupPath(groupId), { method: 'PUT', body });
     if (!result.ok) return false;
-    latest.current.setGroups((prev) => ({ ...prev, [groupId]: { ...(prev[groupId] || {}), ...body } }));
+    latest.current.setGroups((prev) => ({ ...prev, [groupId]: body }));
     if (!result.committed && successMessage) say('success', successMessage);
     return true;
-  }, [run]);
+  }), [run, track]);
 
   const renameGroup = useCallback((groupId, label) => {
     const next = (label || '').trim();
     if (!next) return Promise.resolve(false);
-    return updateGroup(groupId, { label: next }, t(`群組已改名為「${next}」。`, `Group renamed to "${next}".`));
+    return updateGroup(groupId, () => ({ label: next }), t(`群組已改名為「${next}」。`, `Group renamed to "${next}".`));
   }, [updateGroup]);
 
   // Adds the given tenants (those not already in it).
   const addMembers = useCallback((groupId, names) => {
     const group = latest.current.groups[groupId];
-    const have = new Set((group && group.members) || []);
-    const add = names.filter((n) => !have.has(n));
-    if (add.length === 0) return Promise.resolve(false);
-    return updateGroup(groupId, { members: [...have, ...add] },
-      t(`已加入 ${add.length} 個租戶。`, `Added ${add.length} tenant(s).`));
+    const shown = new Set((group && group.members) || []);
+    const count = names.filter((n) => !shown.has(n)).length;
+    if (count === 0) return Promise.resolve(false);
+    return updateGroup(groupId, (g) => {
+      const add = names.filter((n) => !g.members.includes(n));
+      return add.length ? { members: [...g.members, ...add] } : null;
+    }, t(`已加入 ${count} 個租戶。`, `Added ${count} tenant(s).`));
   }, [updateGroup]);
 
   const removeMember = useCallback(async (groupId, name) => {
     const group = latest.current.groups[groupId];
     const members = (group && group.members) || [];
     if (!members.includes(name) || members.length <= 1) return false;
-    const ok = await updateGroup(groupId, { members: members.filter((m) => m !== name) });
+    const ok = await updateGroup(groupId, (g) => (g.members.includes(name) ? { members: g.members.filter((m) => m !== name) } : null));
     if (!ok) return false;
     const label = group.label || groupId;
     showUndo({
@@ -154,22 +192,20 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
       undoneMessage: t(`已把 ${name} 加回「${label}」。`, `${name} is back in "${label}".`),
       failedMessage: t(`無法把 ${name} 加回「${label}」，移除仍然有效；可以選取它再加入一次。`,
         `${name} could not be added back to "${label}", so it stays removed; select it and add it again.`),
-      onUndo: async () => {
-        const now = latest.current.groups[groupId];
-        if (!now) return { ok: false, message: t('群組已不存在。', 'The group no longer exists.') };
-        const body = { label: now.label || groupId, description: now.description || '', members: [...(now.members || []).filter((m) => m !== name), name] };
+      onUndo: () => track(async () => {
+        const now = await readGroup(groupId, latest.current.groups[groupId]);
+        if (now.gone) return { ok: false, message: t('群組已不存在。', 'The group no longer exists.') };
+        const body = { ...now.record, members: [...now.record.members.filter((m) => m !== name), name] };
         const r = await apiRequest(groupPath(groupId), { method: 'PUT', body });
-        if (!r.ok) {
-          return { ok: false, message: r.reason === 'network' ? t('無法連線到 tenant-api。', 'Could not reach tenant-api.') : (r.message || '') };
-        }
+        if (!r.ok) return { ok: false, message: r.reason === 'network' ? unreachable() : (r.message || '') };
         latest.current.setGroups((prev) => ({ ...prev, [groupId]: body }));
         return { ok: true };
-      },
+      }),
     });
     return true;
-  }, [updateGroup, showUndo]);
+  }, [updateGroup, showUndo, track]);
 
-  return { createGroup, deleteGroup, renameGroup, addMembers, removeMember, pending: pending > 0 };
+  return { createGroup, deleteGroup, renameGroup, addMembers, removeMember, pending: pending > 0 || busy > 0 };
 }
 
 export { useGroupMutations };

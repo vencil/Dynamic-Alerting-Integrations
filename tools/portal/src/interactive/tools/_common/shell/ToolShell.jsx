@@ -161,11 +161,15 @@ function useUndoHost() {
   const [toast, setToast] = useState(null);
   const timer = useRef(null);
   const offer = useRef(null);
+  // Each toast's number: an Undo that answers after a newer toast came up
+  // leaves that toast alone (its own offer is still open).
+  const generation = useRef(0);
   const clear = () => { clearTimeout(timer.current); timer.current = null; };
   const closeAfter = (ms) => { clear(); timer.current = setTimeout(() => { timer.current = null; setToast(null); }, ms); };
   useEffect(() => clear, []);
 
   const showUndo = useCallback((opts) => {
+    generation.current += 1;
     offer.current = opts;
     setToast({ phase: 'offer', text: opts.message, undoLabel: opts.undoLabel });
     closeAfter(UNDO_MS);
@@ -175,6 +179,7 @@ function useUndoHost() {
     if (!opts) return;
     offer.current = null;
     clear();
+    const mine = generation.current;
     setToast({ phase: 'running', text: t('正在復原…', 'Undoing…') });
     let r;
     try {
@@ -182,6 +187,7 @@ function useUndoHost() {
     } catch (e) {
       r = { ok: false, message: String((e && e.message) || e) };
     }
+    if (generation.current !== mine) return;
     if (r && r.ok) {
       setToast({ phase: 'done', text: opts.undoneMessage || t('已復原。', 'Undone.') });
       closeAfter(DONE_MS);
