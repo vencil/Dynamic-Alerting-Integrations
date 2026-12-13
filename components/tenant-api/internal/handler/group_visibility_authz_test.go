@@ -132,13 +132,14 @@ func TestPutGroup_EmptyMembersCannotStripAForeignGroup(t *testing.T) {
 // untouched.
 func TestPutGroup_WritableStoredMembersStillReplace(t *testing.T) {
 	t.Parallel()
-	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": "groups:\n  g-in:\n    label: In\n    members: [" + orgEnfTenantIn + "]\n"})
+	// Stored with a repeat, as PUT allowed before #4801: a PUT repairs it.
+	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": "groups:\n  g-in:\n    label: In\n    members: [" + orgEnfTenantIn + ", " + orgEnfTenantIn + "]\n"})
 	d := f.deps()
 
-	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-in", `{"label":"y","members":["`+orgEnfTenantIn+`","`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
+	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-in", `{"label":"y","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
 		t.Fatalf("replace with writable stored members: status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
-	if got := storedMembers(t, f, "g-in"); len(got) != 2 {
+	if got := storedMembers(t, f, "g-in"); len(got) != 1 {
 		t.Errorf("g-in members on disk = %v, want the replaced list", got)
 	}
 	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new", `{"label":"n","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {

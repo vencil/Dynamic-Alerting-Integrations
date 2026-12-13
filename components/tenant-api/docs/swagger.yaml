@@ -2353,7 +2353,7 @@ paths:
             type: object
         "400":
           description: Invalid id or body; members must list at least one tenant (an
-            empty group is removed with DELETE)
+            empty group is removed with DELETE), each a writable tenant id, none twice
           schema:
             $ref: '#/definitions/ErrorResponse'
         "403":
