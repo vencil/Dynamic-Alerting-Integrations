@@ -19,6 +19,7 @@ import {
   simulateWithDedup,
   resolveRoutingLayers,
 } from '../src/interactive/tools/_common/sim/alert-engine.js';
+import { getAllMetricKeys, getDeclaredKeys } from '../src/interactive/tools/_common/data/rule-packs.js';
 
 // alert-engine.js ESM-imports ROUTING_DEFAULTS / ROUTING_PROFILES from
 // routing-profiles.js (TRK-230z Wave 2). Mock that module to inject the
@@ -44,10 +45,11 @@ vi.mock('../src/interactive/tools/_common/data/routing-profiles.js', () => ({
 // ─────────────────────────────────────────────────────────────────────
 
 describe('simulateAlerts', () => {
-  it('returns no-threshold severity when metric has no config entry', () => {
+  it('returns no-threshold severity when metric has no config entry and no platform value', () => {
     const alerts = simulateAlerts(
       {},
       { mysql_connection_usage_percent: { current: 50, unit: '%', packLabel: 'mysql' } },
+      {},
     );
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({
@@ -57,6 +59,82 @@ describe('simulateAlerts', () => {
       firing: false,
       severity: 'no-threshold',
     });
+    expect(alerts[0].threshold_source).toBeUndefined();
+  });
+
+  // #4760: the exporter serves the platform value for a base the tenant left
+  // out, so the page must not say "no threshold" for it.
+  it('a base the tenant left out is simulated at the platform value', () => {
+    const reading = { k: { current: 11, unit: 's', packLabel: 'p' } };
+    expect(simulateAlerts({}, reading, { k: 10 })[0]).toMatchObject({
+      threshold: 10, threshold_source: 'platform', firing: true, severity: 'warning',
+      critical_threshold: null, critical_firing: false,
+    });
+    // Strict >: at the platform value it does not fire.
+    expect(simulateAlerts({}, { k: { ...reading.k, current: 10 } }, { k: 10 })[0])
+      .toMatchObject({ threshold: 10, firing: false, severity: 'ok' });
+  });
+
+  it('a platform value of 0 is a threshold, not an absence', () => {
+    expect(simulateAlerts({}, { k: { current: 1, unit: 'count', packLabel: 'p' } }, { k: 0 })[0])
+      .toMatchObject({ threshold: 0, threshold_source: 'platform', firing: true, severity: 'warning' });
+  });
+
+  it('the tenant\'s _critical escalates a base served at the platform value', () => {
+    const [a] = simulateAlerts(
+      { k_critical: '30' },
+      { k: { current: 31, unit: 's', packLabel: 'p' } },
+      { k: 10 },
+    );
+    expect(a).toMatchObject({
+      threshold: 10, threshold_source: 'platform', critical_threshold: 30,
+      firing: true, critical_firing: true, severity: 'critical',
+    });
+  });
+
+  it('a base the exporter cannot read is served at the platform value, and still says so', () => {
+    const [a] = simulateAlerts(
+      { k: 'not-a-number' },
+      { k: { current: 11, unit: 's', packLabel: 'p' } },
+      { k: 10 },
+    );
+    expect(a).toMatchObject({
+      threshold: 10, threshold_source: 'platform', raw: 'not-a-number',
+      firing: true, severity: 'warning',
+    });
+  });
+
+  it('a disabled base stays disabled even when the key has a platform value', () => {
+    const [a] = simulateAlerts(
+      { k: 'disable', k_critical: '30' },
+      { k: { current: 99, unit: 's', packLabel: 'p' } },
+      { k: 10 },
+    );
+    expect(a).toMatchObject({ threshold: null, firing: false, critical_firing: false, severity: 'disabled' });
+  });
+
+  it('a value the tenant wrote wins over the platform value', () => {
+    const [a] = simulateAlerts({ k: '50' }, { k: { current: 20, unit: 's', packLabel: 'p' } }, { k: 10 });
+    expect(a).toMatchObject({ threshold: 50, firing: false, severity: 'ok' });
+    expect(a.threshold_source).toBeUndefined();
+  });
+
+  it('by default every shipped platform value is the one a left-out key is simulated at', () => {
+    const shipped = getAllMetricKeys();
+    expect(shipped.length).toBeGreaterThan(0);
+    for (const { key, value } of shipped) {
+      const [a] = simulateAlerts({}, { [key]: { current: value + 1, unit: 'x', packLabel: 'p' } });
+      expect(a, key).toMatchObject({ threshold: value, threshold_source: 'platform', firing: true });
+    }
+  });
+
+  it('by default a declared key (no platform value) left out has no threshold', () => {
+    const declared = getDeclaredKeys([]);
+    expect(declared.length).toBeGreaterThan(0);
+    for (const { key } of declared) {
+      const [a] = simulateAlerts({}, { [key]: { current: 1e300, unit: 'x', packLabel: 'p' } });
+      expect(a, key).toMatchObject({ threshold: null, severity: 'no-threshold' });
+    }
   });
 
   it('returns disabled severity when threshold is "disable"', () => {
@@ -137,9 +215,11 @@ describe('simulateAlerts', () => {
   });
 
   it('a threshold the exporter cannot read is a row that says so, not a dropped one (#3865)', () => {
+    // No platform value to fall back to (one with a value: above).
     const alerts = simulateAlerts(
       { mysql_connection_usage_percent: 'not-a-number' },
       { mysql_connection_usage_percent: { current: 90, unit: '%', packLabel: 'mysql' } },
+      {},
     );
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({

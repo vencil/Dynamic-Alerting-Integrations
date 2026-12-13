@@ -262,9 +262,11 @@ function AlertPreviewTab() {
                   </thead>
                   <tbody>
                     {groupAlerts.map((a, i) => {
-                      const barWidthStyle = { width: `${Math.min(100, (a.current / (a.threshold * 1.5)) * 100)}%` };
-                      const thresholdMarkerStyle = { left: `${Math.min(100, (a.threshold / (a.threshold * 1.5)) * 100)}%` };
-                      const criticalMarkerStyle = { left: `${Math.min(100, (a.critical_threshold / (a.threshold * 1.5)) * 100)}%` };
+                      // A threshold of 0 (Kafka URP's platform value) would divide by 0.
+                      const barScale = (a.threshold || 1) * 1.5;
+                      const barWidthStyle = { width: `${Math.min(100, (a.current / barScale) * 100)}%` };
+                      const thresholdMarkerStyle = { left: `${Math.min(100, (a.threshold / barScale) * 100)}%` };
+                      const criticalMarkerStyle = { left: `${Math.min(100, (a.critical_threshold / barScale) * 100)}%` };
                       return (
                       <tr key={i} className={
                         a.critical_firing ? 'bg-red-50' :
@@ -279,6 +281,16 @@ function AlertPreviewTab() {
                             <span>
                               {a.threshold}
                               {a.critical_threshold != null ? ` / ${a.critical_threshold}` : ''}
+                              {a.threshold_source === 'platform' && (
+                                <span className="block text-[color:var(--da-color-muted)]" data-testid={`platform-value-${a.metric}`}>
+                                  {t('平台值（未設定時 exporter 送出此值）', 'Platform value (the exporter serves it when you set none)')}
+                                </span>
+                              )}
+                              {a.raw !== undefined && (
+                                <span className="block text-[color:var(--da-color-error-text)]" data-testid={`unreadable-${a.metric}`}>
+                                  {unreadableThresholdMessage(a.raw)}
+                                </span>
+                              )}
                             </span>
                           ) : a.raw !== undefined ? (
                             <span className="text-red-700" data-testid={`unreadable-${a.metric}`}>
@@ -339,7 +351,7 @@ function AlertPreviewTab() {
                               {recData?.recommendations?.[a.metric]?.recommended != null && (
                                 <div
                                   className="absolute top-0 h-full w-1 bg-green-600 opacity-70"
-                                  style={{ left: `${Math.min(100, (recData.recommendations[a.metric].recommended / (a.threshold * 1.5)) * 100)}%` }}
+                                  style={{ left: `${Math.min(100, (recData.recommendations[a.metric].recommended / barScale) * 100)}%` }}
                                   title={`${t('推薦值', 'Recommended')}: ${recData.recommendations[a.metric].recommended}`}
                                 />
                               )}
