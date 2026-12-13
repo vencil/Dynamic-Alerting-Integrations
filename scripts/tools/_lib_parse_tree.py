@@ -131,7 +131,7 @@ from typing import Any, Callable, Iterable, Iterator, Mapping, Optional
 from _lib_godispatch import DA_GUARD  # noqa: E402  (da-guard's resolution)
 from _lib_consumer_read import DA_GUARD_ENV  # noqa: E402  (the env-name register, #3424)
 import _lib_tool_fault  # noqa: E402  (#3862: where "da-guard did not run" is recorded)
-from _lib_label import child_line, child_text  # noqa: E402  (#4774)
+from _lib_label import child_text, printable_stderr  # noqa: E402  (#4774)
 from _lib_validation import ShapeError, error_text, shown_file, shown_key, shown_value  # noqa: E402  (#3961)
 
 SUBCOMMAND = "parse-tree"
@@ -435,7 +435,7 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
             older = (f" — this da-guard does not know `{what}`: it is older "
                      "than this tool; upgrade or rebuild it")
         msg = (f"da-guard {what} exited {proc.returncode}{older}"
-               + (f": {child_line(stderr, keep_end=True)}" if stderr else ""))
+               + (f": {' '.join(printable_stderr(stderr).split())}" if stderr else ""))
         if older:
             _fault(sub, "stale")
             raise NotThisDocument(msg, older=True)

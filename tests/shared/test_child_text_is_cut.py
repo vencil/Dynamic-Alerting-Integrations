@@ -108,6 +108,16 @@ def _child_lines(node: ast.AST, names: "frozenset[str]", lists: "frozenset[str]"
     if isinstance(node, (ast.List, ast.Tuple)):  # [str(e), *e.stderr_lines]
         return any(isinstance(v, ast.Starred) and _child_lines(v.value, names, lists)
                    for v in node.elts)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):  # ["a"] + e.stderr_lines
+        return _child_lines(node.left, names, lists) or _child_lines(node.right, names, lists)
+    if isinstance(node, (ast.ListComp, ast.GeneratorExp)):  # [ln.strip() for ln in …]
+        cut = isinstance(node.elt, ast.Call) and _called(node.elt) in _CUTS
+        return not cut and any(_child_lines(g.iter, names, lists) for g in node.generators)
+    if isinstance(node, ast.Call) and _called(node) == "child_lines":
+        return True
+    if isinstance(node, ast.Call) and _called(node) in ("map", "list", "sorted") \
+            and node.args and _child_lines(node.args[-1], names, lists):
+        return True
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
             and _child_output(node.func.value, names)):
         return False
@@ -155,9 +165,14 @@ def _held_names(scope: ast.AST) -> "frozenset[str]":
 
 def _held_lists(scope: ast.AST, names: "frozenset[str]") -> "frozenset[str]":
     """Every plain name assigned a child's text split into lines anywhere in
-    *scope* (``lines = proc.stderr.strip().splitlines()``), as
-    :func:`_held_names` reads names."""
-    return frozenset(_assigned(scope, lambda v: _child_lines(v, names, frozenset())))
+    *scope* (``lines = proc.stderr.strip().splitlines()``, ``why = [ln for ln
+    in e.stderr_lines …]``), as :func:`_held_names` reads names."""
+    lists: "set[str]" = set()
+    while True:
+        more = _assigned(scope, lambda v: _child_lines(v, names, frozenset(lists)))
+        if more <= lists:
+            return frozenset(lists)
+        lists |= more
 
 
 def _text(node: ast.AST) -> bool:
@@ -174,8 +189,9 @@ def uncut_sites(tree: ast.AST) -> list[tuple[int, str]]:
         names = _held_names(scope)
         lists = _held_lists(scope, names)
         # a join handed straight to the one cut is that cut's input, not a display
-        cut_inputs = {id(c.args[0]) for c in _own_nodes(scope)
-                      if isinstance(c, ast.Call) and c.args and _called(c) in _CUTS}
+        cut_inputs = {id(x) for c in _own_nodes(scope)
+                      if isinstance(c, ast.Call) and c.args and _called(c) in _CUTS
+                      for x in ast.walk(c.args[0])}
         for n in _own_nodes(scope):
             if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Slice) \
                     and _child_output(n.value, names):
@@ -196,8 +212,15 @@ def uncut_sites(tree: ast.AST) -> list[tuple[int, str]]:
     return sorted(found)
 
 
+#: The module the cuts are defined in: it picks and joins a child's lines to
+#: make them, so it is the one shipped module the scan does not read. Its
+#: laws are tests/shared/test_property_tools.py's (#4774).
+_THE_SOURCE = "_lib_label.py"
+
+
 def _shipped() -> list[str]:
-    return sorted(p for p in _shipped_set.compute_tree().tool_paths() if p.endswith(".py"))
+    return sorted(p for p in _shipped_set.compute_tree().tool_paths()
+                  if p.endswith(".py") and p != _THE_SOURCE)
 
 
 def test_the_population_is_the_shipped_tools() -> None:
@@ -249,6 +272,13 @@ def test_no_shipped_tool_shows_a_childs_text_uncut() -> None:
     ('" | ".join([str(self), *self.stderr_lines])', "join"),
     ('" ".join(proc.stderr.splitlines())', "join"),
     ("e.stderr_lines[0]", "line"),
+    # #4774 (second blind review): lines derived from a child's, then joined
+    ('"; ".join(ln.strip() for ln in e.stderr_lines)', "join"),
+    ('def f(e):\n    why = [ln.strip() for ln in e.stderr_lines if g(ln)]\n    return "; ".join(["a"] + why)',
+     "join"),
+    ('"; ".join(["a"] + e.stderr_lines)', "join"),
+    ('"; ".join(map(str.strip, e.stderr_lines))', "join"),
+    ('"; ".join(child_lines(proc.stderr))', "join"),
 ])
 def test_the_scan_sees(src: str, shape: str) -> None:
     assert [s for _, s in uncut_sites(ast.parse(src))] == [shape]
@@ -276,6 +306,9 @@ def test_the_scan_sees(src: str, shape: str) -> None:
     'peer_text("; ".join(e.stderr_lines))',
     '"\\n".join(printable_lines(e.stderr_lines))',
     '[ln for ln in e.stderr_lines if f in ln]',
+    'peer_text("x: " + "; ".join(e.stderr_lines))',
+    '"; ".join(peer_text(ln) for ln in e.stderr_lines)',
+    'def f(e):\n    why = [peer_text(ln) for ln in e.stderr_lines]\n    return "; ".join(["a"] + why)',
     'def f(proc):\n    words = proc.stdout.decode().split()\n    return words[-1]',
     'def f(proc):\n    m = proc.stdout.decode()\n    return m.split("=", 1)[1]',
 ])
@@ -334,15 +367,18 @@ def test_render_diff_keeps_the_file_da_guard_names_last() -> None:
 
 
 @pytest.mark.parametrize("stderr, said", [
-    # da-guard's own line: the file it names is at its end, kept
-    (f"start {_LONG[:2000]} conf.d/the-file.yaml\\033[2J\\n  at walk()\\n", "conf.d/the-file.yaml?[2J"),
-    # a Go panic, a flag error: the reason is the FIRST line, not the stack below it
-    ("panic: runtime error: index out of range\\n\\ngoroutine 1 [running]:\\n"
-     + "main.f()\\n\\t/src/x.go:57 +0x12c\\n" * 200, "panic: runtime error: index out of range"),
+    # confd-split: a heading, then the files and why, one a line below it
+    ("da-guard confd-split: conf.d was not read whole, so nothing was written:\\n"
+     "  broken.yaml: the exporter cannot read it\\033[2J\\n  b.yaml: too\\n",
+     "nothing was written: broken.yaml: the exporter cannot read it?[2J b.yaml: too"),
+    # longer than printable_stderr keeps: its end, the cut marked
+    (f"start {_LONG}\\n  conf.d/the-file.yaml\\n", "x conf.d/the-file.yaml"),
 ])
-def test_parse_tree_refusal_names_da_guards_first_line(tmp_path, stderr, said) -> None:
-    """#4774: its first line, cut keeping the end. A blind review found the
-    whole stderr joined then cut to its end: a panic kept only its stack."""
+def test_parse_tree_refusal_names_all_of_da_guards_words_bounded(tmp_path, stderr, said) -> None:
+    """#4774: da-guard's words in one line, through printable_stderr (its end
+    kept, at most CHILD_TEXT_MAX). Blind reviews found its end alone cut to
+    200 (a panic lost its first line), then its first line alone
+    (confd-split's files, on the lines below it, were dropped)."""
     import _lib_parse_tree
     fake = tmp_path / "da-guard"
     fake.write_text(f"#!/bin/sh\nprintf '{stderr}' >&2\nexit 1\n", encoding="utf-8")
@@ -350,8 +386,10 @@ def test_parse_tree_refusal_names_da_guards_first_line(tmp_path, stderr, said) -
     with pytest.raises(_lib_parse_tree.InputRefused) as caught:
         _lib_parse_tree._run_stdout(["parse-tree"], str(fake), 10.0)
     text = str(caught.value)
-    assert text.endswith(said), text[-60:]
-    assert len(text) < 300, len(text)
+    assert text.endswith(said), text[-90:]
+    assert "\n" not in text and len(text) < 4200, len(text)
+    if len(stderr) > 4000:
+        assert "earlier characters not shown)" in text, text[:120]
 
 
 def test_consumer_read_reasons_are_cut() -> None:
@@ -394,3 +432,47 @@ def test_generator_service_refuses_repo_naming_gits_words_cut() -> None:
     with pytest.raises(gs.RepoRefused) as caught:
         steps.send((128, b"", b"fatal: " + _LONG.encode() + b"\n\x1b[2J", False))
     assert str(caught.value) == "--repo /r: " + _lib_label.peer_text("fatal: " + _LONG + " \x1b[2J")
+
+
+def test_render_diff_names_each_skipped_files_reason_cut(monkeypatch) -> None:
+    """#4774 (second blind review): the lines naming the files da-guard skips."""
+    import _lib_tenant_values as tv
+    import _render_diff
+    import _lib_label
+    line = "W " + _LONG + " a.yaml: does not decode\x1b[2J"
+
+    def refuse(*a, **k):
+        raise tv.ParseFailedError("a.yaml", ValueError("x"), [line, "other"], parse_failed=["a.yaml"])
+    monkeypatch.setattr(tv, "load_served_tree", refuse)
+    with pytest.raises(_render_diff.RenderError) as caught:
+        _render_diff.render_served("/nowhere", "HEAD")
+    reason = caught.value.failure.reason
+    assert reason.endswith("; " + _lib_label.peer_text(line, keep_end=True)), reason[-60:]
+
+
+def test_validate_config_shows_da_guards_lines_cut(monkeypatch) -> None:
+    import _lib_tenant_values as tv
+    import validate_config as vc
+    rep = tv.GuardReport([], 3, ["a.yaml"], [], 0, ["error: " + _LONG + "\x1b[2J", "  next"])
+    monkeypatch.setattr(vc, "load_guard_report", lambda d: rep)
+    details = vc.check_guard_errors("/nowhere")["details"]
+    shown = [d for d in details if d.startswith(vc.DA_GUARD_PREFIX)]
+    assert shown[-1] == vc.DA_GUARD_PREFIX + "  next", shown[-1]
+    assert "\x1b" not in "".join(shown) and len("".join(shown)) < 4300, len("".join(shown))
+
+
+@pytest.mark.parametrize("which", ["alertmanager", "prometheus"])
+def test_onboard_platform_shows_a_readers_lines_cut(monkeypatch, which) -> None:
+    import _lib_consumer_read
+    import onboard_platform as op
+    k8s = _lib_consumer_read.ConsumerReadError("k8s", ["k: " + _LONG])
+    monkeypatch.setattr(op, "_config_text", lambda *a, **k: ("x", False, k8s))
+
+    def refuse(*a, **k):
+        raise _lib_consumer_read.ConsumerReadError("refused", ["error: " + _LONG + "\x1b[2J"])
+    monkeypatch.setattr(_lib_consumer_read, f"{which}_config", refuse)
+    with pytest.raises(op.ConsumerConfigError) as caught:
+        getattr(op, f"parse_{which}_config")("/x")
+    lines = caught.value.detail_lines
+    assert all("\x1b" not in ln and len(ln) <= 4000 for ln in lines), [len(ln) for ln in lines]
+    assert any(ln.startswith("… (") for ln in lines), lines[0][:60]
