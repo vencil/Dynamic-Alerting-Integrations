@@ -23,9 +23,9 @@ const (
 	CodePolicyUnavailable    = string(errcode.PolicyUnavailable)
 )
 
-// Reasons of a *RejectedError. The first five, and the two render reasons
-// below, are the service's own (`result: rejected`); the rest are
-// tenant-api's.
+// Reasons of a *RejectedError. The first five, too_large (also a 413),
+// and the two render reasons below, are the service's own (`result:
+// rejected`); the rest are tenant-api's.
 const (
 	ReasonDeadline   = "deadline"   // the judgement deadline passed (queued or judging)
 	ReasonMemory     = "memory"     // the judgement process ran out of RLIMIT_DATA
@@ -33,7 +33,10 @@ const (
 	ReasonGitRead    = "git_read"   // reading the base commit from git failed twice
 	ReasonBusy       = "busy"       // the service's queue or admission budget is full
 	// ReasonTooLarge: the service answered 413 — the files the write
-	// produces, base64-encoded, are over its --max-body-bytes.
+	// produces, base64-encoded, are over its --max-body-bytes — or answered
+	// 200 rejected too_large (#4570): the judgement's result (a split asked
+	// with render, findings) is over its --max-result-bytes. Not retryable:
+	// the same base and writes give the same result.
 	ReasonTooLarge = "too_large"
 	// ReasonInvalidRequest: the service answered 400 (e.g. a written path
 	// whose parent is a file in the base tree).

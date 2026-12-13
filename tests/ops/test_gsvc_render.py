@@ -24,6 +24,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _gsvc_harness as h  # noqa: E402
+from _platform_fs import symlink_or_skip  # noqa: E402
 
 import _gsvc_child as child  # noqa: E402
 import _gsvc_proto as proto  # noqa: E402
@@ -49,7 +50,7 @@ def _commit(repo: Path, files: dict, render: "str | None", *, symlink: bool = Fa
     if render is not None:
         if symlink:
             target.write_text(render, encoding="utf-8")
-            cfg.symlink_to(target.name)
+            symlink_or_skip(target.name, cfg)
         else:
             cfg.write_text(render, encoding="utf-8")
     return h.commit_tree(repo, files)
@@ -257,7 +258,126 @@ def test_findings_are_not_rendered(world):
     assert _splits(world["log"]) == before
 
 
+# ── 盲審第二輪：過大的結果、會改寫 checkout 的 git 屬性 ─────────────────
+
+def _log_text(world) -> str:
+    return (world["tmp"] / "svc" / "service.log").read_text(encoding="utf-8", errors="replace")
+
+
+def _commit_with_attributes(repo: Path, attributes: "str | None") -> str:
+    """The base tree, the render config, and (None: no) a root .gitattributes."""
+    ga = repo / ".gitattributes"
+    if attributes is None:
+        if ga.exists():
+            ga.unlink()
+    else:
+        ga.write_text(attributes, encoding="utf-8")
+    return _commit(repo, BASE_FILES, RENDER)
+
+
+@pytest.mark.parametrize("attributes,rejected", [
+    (None, False),
+    ("*.yaml eol=lf\n", False),
+    ("*.yaml -text\n", False),
+    ("*.md text eol=crlf\n", False),            # matches none of the judged paths
+    ("*.yaml text eol=crlf\n", True),
+    ("*.yaml eol=crlf\n", True),
+    ("* text=auto\n", True),                   # eol follows the checkout's core.autocrlf
+    ("*.yaml text\n", True),
+    ("*.yaml filter=no-such-driver\n", True),  # named, even with no driver configured here
+    ("*.yaml ident\n", True),
+    ("*.yaml working-tree-encoding=ISO-8859-1\n", True),
+    ("*.yaml crlf\n", True),
+    ("{OUT}/** eol=crlf\n", True),             # only the split's own paths
+], ids=["none", "eol-lf", "no-text", "other-files", "text-eol-crlf", "eol-crlf", "text-auto",
+        "text", "filter", "ident", "encoding", "crlf", "out-dir-only"])
+def test_attributes_that_convert_a_checkout_are_rejected(world, attributes, rejected):
+    """The service splits git objects; the repository's CI splits a checkout
+    and compares the two. An attribute that may make a checkout's bytes
+    differ from the object's (base commit's, `check-attr --source`) refuses."""
+    if attributes and "{OUT}" in attributes:
+        _s, doc = world["svc"].validate(world["base"], [], render=True)
+        attributes = attributes.replace("{OUT}", doc["rendered"]["out_dir"])
+    base = _commit_with_attributes(world["repo"], attributes)
+    try:
+        before = _log_text(world).count("rejected (render_config)")
+        status, doc = world["svc"].validate(base, [_write("t-a.yaml", T_A + "# ga\n")], render=True)
+        assert status == 200, doc
+        if rejected:
+            assert (doc["result"], doc["reason"], doc["rendered"]) == ("rejected", "render_config", None), doc
+            assert _log_text(world).count("rejected (render_config)") == before + 1
+            assert "git attributes of the base commit convert" in _log_text(world)
+        else:
+            assert doc["result"] == "pass" and doc["rendered"] is not None, doc
+        # without render, the attributes are no business of the judgement
+        status, doc = world["svc"].validate(base, [_write("t-a.yaml", T_A + "# ga\n")])
+        assert doc["result"] == "pass", doc
+    finally:
+        _commit_with_attributes(world["repo"], None)
+
+
+def test_the_attributes_are_the_base_commits_not_the_working_trees(world):
+    """`check-attr --source <base>`: --repo's working tree (or a bare
+    --repo's none) says nothing — a crlf there over a base without
+    attributes passes, and a base with crlf is refused with the working
+    tree's .gitattributes gone."""
+    ga = world["repo"] / ".gitattributes"
+    with_crlf = _commit_with_attributes(world["repo"], "*.yaml text eol=crlf\n")
+    try:
+        ga.unlink()  # only in the working tree: the commit keeps it
+        status, doc = world["svc"].validate(with_crlf, [_write("t-a.yaml", T_A + "# wt1\n")], render=True)
+        assert (doc["result"], doc.get("reason")) == ("rejected", "render_config"), doc
+        ga.write_text("*.yaml text eol=crlf\n", encoding="utf-8")  # now only in the working tree
+        status, doc = world["svc"].validate(world["base"], [_write("t-a.yaml", T_A + "# wt2\n")], render=True)
+        assert doc["result"] == "pass" and doc["rendered"] is not None, doc
+    finally:
+        _commit_with_attributes(world["repo"], None)
+
+
+def test_a_write_of_a_gitattributes_is_rejected(world):
+    status, doc = world["svc"].validate(world["base"], [_write(".gitattributes", "*.yaml eol=lf\n")],
+                                        render=True)
+    assert status == 200, doc
+    assert (doc["result"], doc.get("reason"), doc["rendered"]) == ("rejected", "render_config", None), doc
+
+
+def test_a_result_over_max_result_bytes_is_too_large(tmp_path):
+    """--max-result-bytes small: the judgement measures its result and says
+    too_large, never a frame the service drops unread (incomplete)."""
+    bin_dir = tmp_path / "bin"
+    repo = h.init_repo(tmp_path / "repo")
+    base = _commit(repo, BASE_FILES, RENDER)
+    # A comment the split carries (base64, ~27 KB) and the verdict does not.
+    big = [_write("t-a.yaml", T_A + "# " + "x" * 20000 + "\n")]
+    with h.Service(tmp_path / "svc", repo, bin_dir=bin_dir, args=("--max-result-bytes", "10000")) as svc:
+        status, doc = svc.validate(base, big, render=True)
+        assert status == 200, doc
+        assert (doc["result"], doc.get("reason"), doc["rendered"]) == ("rejected", "too_large", None), doc
+        assert proto.validate_answer_problem(status, doc) is None
+        # the same judgement without the split fits
+        status, small = svc.validate(base, big)
+        assert small["result"] == "pass", small
+        assert svc.metrics()['da_generator_rejections_total{reason="too_large"}'] == 1
+    log = (tmp_path / "svc" / "service.log").read_text(encoding="utf-8", errors="replace")
+    assert "rejected (too_large): the result is" in log and "--max-result-bytes 10000" in log
+
+
 # ── units ─────────────────────────────────────────────────────────────────
+
+def test_result_payload_measures_against_the_limit():
+    result = {"outcome": "ran", "validated": 3, "hit_keys": ["k"], "big": "x" * 5000}
+    assert child.result_payload(result, 0) == child.json.dumps(result).encode()
+    assert child.result_payload(result, 100000) == child.json.dumps(result).encode()
+    small = child.json.loads(child.result_payload(result, 1000))
+    assert small["outcome"] == "too_large" and small["limit"] == 1000
+    assert small["size"] == len(child.json.dumps(result).encode())
+    assert small["validated"] == 3 and "big" not in small
+    # kept keys that are over the limit themselves: the outcome alone
+    huge = {**result, "hit_keys": ["k" * 3000]}
+    alone = child.json.loads(child.result_payload(huge, 1000))
+    assert set(alone) == {"outcome", "size", "limit"}
+
+
 
 def test_the_files_are_sorted_whatever_order_the_directory_lists(tmp_path, monkeypatch):
     """`render` in this process, the directory listing reversed: the answer
@@ -325,3 +445,19 @@ def test_rendered_shape_is_closed():
     assert proto.rendered_problem({**ok, "files": [f, f]})  # twice
     assert proto.rendered_problem({**ok, "files": [g, f]}) is None
     assert {"render_config", "unshippable"} <= set(proto.REJECT_REASONS)
+
+
+def test_the_go_client_knows_every_reason_and_capability_the_service_gives():
+    """The service's closed sets (`_gsvc_proto`) against tenant-api's Go
+    constants: a reason the client does not name shows as `unknown`, and a
+    capability it does not name is never used."""
+    import re
+    go = Path(__file__).resolve().parents[2] / "components" / "tenant-api" / "internal" / "generator"
+    consts = dict(re.findall(r'^\s*(?:const\s+)?(Reason\w+|Capability\w+)\s*=\s*"([^"]*)"',
+                             (go / "errors.go").read_text(encoding="utf-8")
+                             + (go / "client.go").read_text(encoding="utf-8"), re.M))
+    listed = re.search(r"var RejectionReasons = \[\]string\{(.*?)\n\}",
+                       (go / "errors.go").read_text(encoding="utf-8"), re.S).group(1)
+    in_list = {consts[n] for n in re.findall(r"\b(Reason\w+)\b", listed)}
+    assert set(proto.REJECT_REASONS) <= in_list, set(proto.REJECT_REASONS) - in_list
+    assert set(proto.CAPABILITIES) == {v for k, v in consts.items() if k.startswith("Capability")}

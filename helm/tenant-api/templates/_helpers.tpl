@@ -74,7 +74,9 @@ The one place it is read and judged: tenant-api's TA_CONFIG_DIR
 TA_GIT_DIR / --repo stay /conf.d (tests/helm/test_generator_container.py).
 A path that does not name a directory inside the repository fails the render
 here instead of at either program's start: it must be relative, with no
-empty, "." or ".." segment.
+empty, "." or ".." segment, each segment of A-Z a-z 0-9 . _ - only (a
+character YAML or a shell reads otherwise — `#`, `: `, a trailing space —
+never reaches either program changed).
 */}}
 {{- define "tenant-api.configSubdir" -}}
 {{- $s := .Values.confDir.configSubdir | default "" -}}
@@ -85,6 +87,9 @@ empty, "." or ".." segment.
 {{- range (splitList "/" $s) -}}
 {{- if or (eq . "") (eq . ".") (eq . "..") -}}
 {{- fail (printf "confDir.configSubdir=%q has an empty, \".\" or \"..\" segment: give conf.d's path inside the repository as plain names joined by /, e.g. conf.d (#4570)." $s) -}}
+{{- end -}}
+{{- if not (regexMatch "^[A-Za-z0-9._-]+$" .) -}}
+{{- fail (printf "confDir.configSubdir=%q has a segment %q with a character outside A-Z a-z 0-9 . _ -: give conf.d's path inside the repository as such names joined by /, e.g. conf.d (#4570)." $s .) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

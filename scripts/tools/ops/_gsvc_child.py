@@ -128,6 +128,9 @@ class ChildJob:
     #: event loop clock is; the fork shares it): where the service ends this
     #: process. 0: none known — the key verdict is not started.
     deadline_at: float = 0.0
+    #: The service's --max-result-bytes: the largest result frame it reads
+    #: (a larger one it drops unread). 0: no limit known.
+    max_result: int = 0
 
 
 # ── git ──────────────────────────────────────────────────────────────────
@@ -175,12 +178,13 @@ def git_env(git: str) -> dict:
     return env
 
 
-def run_git(git: str, repo: str, *args: str, stdin=None) -> bytes:
-    """*git* ``-C`` *repo* *args*: its stdout, or `GitReadError`."""
+def run_git(git: str, repo: str, *args: str, stdin=None, stdin_bytes: Optional[bytes] = None) -> bytes:
+    """*git* ``-C`` *repo* *args*: its stdout, or `GitReadError`. Its stdin
+    is the file *stdin*, or the bytes *stdin_bytes*."""
     env = git_env(git)
     # The judgement deadline ends this (killpg on the whole group) long
     # before the timeout; the timeout only bounds a git that outlives it.
-    proc = subprocess.run([git, "-C", repo, *args], stdin=stdin,
+    proc = subprocess.run([git, "-C", repo, *args], stdin=stdin, input=stdin_bytes,
                           capture_output=True, env=env, check=False,
                           timeout=_GIT_TIMEOUT_SECONDS)
     if proc.returncode != 0:
@@ -915,6 +919,90 @@ def render(job: ChildJob, tree_dir: str) -> dict:
         return _render_fault(exc)
     except MemoryError:
         return {"outcome": "memory"}
+    try:
+        files = _split_files(out_dir, root)
+        converted = checkout_conversions(job, confd, [f["path"] for f in files])
+    except (GitReadError, subprocess.SubprocessError) as exc:
+        print(f"generator-service: check-attr failed: {exc}", file=sys.stderr)
+        return {"outcome": "git_read"}
+    except MemoryError:
+        return {"outcome": "memory"}  # reading or encoding the split, under RLIMIT_DATA
+    except OSError as exc:
+        # What da-guard said it wrote cannot be read back: its output is not
+        # the one it gives (a fault of the program, as for any other).
+        _lib_tool_fault.record("da-guard", _lib_parse_tree.CONFD_SPLIT, "bad_output")
+        return _render_fault(exc)
+    if converted:
+        return {"outcome": "render_config",
+                "detail": "git attributes of the base commit convert these paths on checkout, so "
+                          "a split of a checkout would not be this split: " + "; ".join(converted[:20])}
+    return {"rendered": {"render_config": rel, "out_dir": "/".join(out_rel.split(os.sep)),
+                         "files": files}}
+
+
+#: The git attributes that can make a checkout's bytes differ from the git
+#: object's (gitattributes(5): end-of-line conversion, filters, `$Id$`
+#: expansion, re-encoding).
+CHECKOUT_ATTRS = ("text", "eol", "crlf", "filter", "ident", "working-tree-encoding")
+
+
+def _converts(attrs: "dict[str, str]") -> Optional[str]:
+    """Why a path with *attrs* (check-attr's values) may be checked out as
+    other bytes than its object, or None. `unspecified` / `unset` change
+    nothing; ``eol=lf`` writes LF as stored, on every platform. ``text`` (or
+    ``text=auto``) without ``eol`` follows the checkout's own core.eol /
+    core.autocrlf, which the service cannot know: refused."""
+    for name in ("filter", "ident", "working-tree-encoding", "crlf"):
+        if attrs.get(name, "unspecified") not in ("unspecified", "unset"):
+            return f"{name}={attrs[name]}"
+    eol = attrs.get("eol", "unspecified")
+    if eol == "lf":
+        return None
+    if eol != "unspecified":
+        return f"eol={eol}"
+    if attrs.get("text", "unspecified") not in ("unspecified", "unset"):
+        return f"text={attrs['text']}"
+    return None
+
+
+def checkout_conversions(job: ChildJob, confd: str, out_paths: "list[str]") -> "list[str]":
+    """#4570: the paths whose checkout may differ from their git object,
+    each with the attribute that says so — the judged tree's files (below
+    *confd*, at --config-subdir in --repo) and the split's (*out_paths*,
+    relative to --repo). The service splits git objects; the repository's
+    CI splits a checkout and compares it with the committed split, so the
+    two agree only when checkout converts none of them. The attributes are
+    the base commit's (``git check-attr --source``, git 2.40+), never a
+    working tree's; a write of a ``.gitattributes`` counts as converting.
+    ``-z`` output is ``path NUL attribute NUL value NUL`` per attribute."""
+    paths = []
+    for dirpath, dirnames, names in os.walk(confd):
+        dirnames.sort()
+        for name in sorted(names):
+            rel = os.path.relpath(os.path.join(dirpath, name), confd).split(os.sep)
+            paths.append("/".join([job.config_subdir, *rel]) if job.config_subdir else "/".join(rel))
+    paths += out_paths
+    # The attributes read are the base commit's: a write (or delete) of a
+    # .gitattributes changes them for the commit the write lands in.
+    found = [f"{shown_file(w.path)}: a .gitattributes written" for w in job.request.writes
+             if w.path.rsplit("/", 1)[-1] == ".gitattributes"]
+    out = run_git(job.git, job.repo, "check-attr", "-z", "--stdin", "--source", job.request.base_commit,
+                  *CHECKOUT_ATTRS, stdin_bytes=b"".join(os.fsencode(p) + b"\0" for p in paths))
+    fields = out.split(b"\0")
+    attrs: "dict[str, dict[str, str]]" = {}
+    for i in range(0, len(fields) - 2, 3):
+        path, name, value = (f.decode("utf-8", "surrogateescape") for f in fields[i:i + 3])
+        attrs.setdefault(path, {})[name] = value
+    for path in paths:
+        why = _converts(attrs.get(path, {}))
+        if why is not None:
+            found.append(f"{shown_file(path)}: {why}")
+    return found
+
+
+def _split_files(out_dir: str, root: str) -> list:
+    """Every file below *out_dir*, its path relative to *root* (POSIX),
+    sorted by path: ``{path, content_b64, sha256}``."""
     files = []
     for dirpath, dirnames, names in os.walk(out_dir):
         dirnames.sort()
@@ -926,8 +1014,7 @@ def render(job: ChildJob, tree_dir: str) -> dict:
                           "content_b64": base64.b64encode(data).decode("ascii"),
                           "sha256": hashlib.sha256(data).hexdigest()})
     files.sort(key=lambda f: f["path"])
-    return {"rendered": {"render_config": rel, "out_dir": "/".join(out_rel.split(os.sep)),
-                         "files": files}}
+    return files
 
 
 def _render_fault(exc: BaseException) -> dict:
@@ -958,6 +1045,38 @@ def _warm(job: ChildJob, tree_dir: str, stream: "_Stream") -> dict:
     return {"outcome": outcome,
             "cache": {"parses": cache.parses, "hits": len(cache.hits),
                       "stored": len(cache.new), "unreadable": cache.rejected_entries}}
+
+
+#: The keys of a result the service reads beside its outcome, kept when the
+#: result is replaced by a smaller one (`result_payload`).
+_KEPT_KEYS = ("validated", "cache", "hit_keys", "tree_tenants")
+
+
+def result_payload(result: dict, max_result: int) -> bytes:
+    """*result* as the R frame's payload. #4570: one over *max_result* (the
+    service's --max-result-bytes; 0: none) would be dropped unread by the
+    service and answered ``incomplete`` with no word of why: it is replaced
+    by ``too_large`` naming its size. One that cannot even be encoded under
+    RLIMIT_DATA is ``memory``."""
+    def encoded(doc: dict) -> bytes:
+        # The frame the service decodes (`json.loads`), not output for a
+        # person: compact, as the R frame has always been — one call for
+        # every form it takes.
+        return json.dumps(doc).encode("utf-8")
+
+    try:
+        payload = encoded(result)
+    except MemoryError:
+        payload = None
+        small = {"outcome": "memory"}
+    else:
+        if not max_result or len(payload) <= max_result:
+            return payload
+        small = {"outcome": "too_large", "size": len(payload), "limit": max_result}
+    del payload
+    kept = encoded({**small, **{k: result[k] for k in _KEPT_KEYS if k in result}})
+    # What it keeps may itself be over: the outcome alone, which is not.
+    return kept if not max_result or len(kept) <= max_result else encoded(small)
 
 
 def run_child(job: ChildJob, result_fd: int) -> None:
@@ -1005,9 +1124,10 @@ def run_child(job: ChildJob, result_fd: int) -> None:
                          if k in result}}
         sys.stdout.flush()
         sys.stderr.flush()
+        payload = result_payload(result, job.max_result)
         if TEST_HOOK is not None:
             TEST_HOOK("before_result")
-        _send(result_fd, frame(b"R", json.dumps(result).encode("utf-8")))
+        _send(result_fd, frame(b"R", payload))
         if TEST_HOOK is not None:
             TEST_HOOK("after_result")
         _send(result_fd, frame(b"Z", b""))

@@ -25,7 +25,10 @@ REJECT_REASONS = ("deadline", "memory", "incomplete", "git_read", "busy",
                   # render config the split refuses, or whose tree cannot ship
                   # as shards (da-guard confd-split exit 1). Neither is
                   # retryable: the same base and writes fail the same way.
-                  "render_config", "unshippable")
+                  "render_config", "unshippable",
+                  # The result (a split, findings) is over --max-result-bytes:
+                  # the same request is as large again. Not retryable.
+                  "too_large")
 
 #: #4570: the render config of ``--deploy kustomize`` (``da-tools init``),
 #: beside conf.d: in the parent of --config-subdir. ⛔ The one place this
@@ -34,6 +37,12 @@ REJECT_REASONS = ("deadline", "memory", "incomplete", "git_read", "busy",
 #: named here: ``da-guard confd-split --render-config <file> --print out_dir``
 #: answers it (da-guard's ``renderOutDirRel``).
 RENDER_CONFIG_FILE = "da-render.yaml"
+
+#: GET /v1/status ``capabilities``: the optional request fields this
+#: service takes. A service older than one rejects a request carrying it as
+#: a malformed request (400: ``parse_validate_request`` refuses an unknown
+#: field), so a caller sends such a field only to a service that lists it.
+CAPABILITIES = ("render",)
 
 #: Why the container answers 503 VALIDATOR_UNAVAILABLE.
 UNAVAILABLE_REASONS = ("tool_fault", "generator_too_old", "internal_error")

@@ -235,7 +235,7 @@ func (f *FakeGenerator) serve(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		if hook == nil {
 			reply(200, map[string]any{"policy": map[string]any{"configured": false, "available": true},
-				"tool_fault": nil, "ready": true})
+				"tool_fault": nil, "ready": true, "capabilities": []string{"render"}})
 			return
 		}
 		status, body := hook()

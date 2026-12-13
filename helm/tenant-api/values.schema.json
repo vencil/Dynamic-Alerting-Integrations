@@ -119,7 +119,7 @@
           "type": "string"
         },
         "configSubdir": {
-          "description": "conf.d's path inside the repository the volume holds (#4570); \"\" = the repository root. `conf.d` for a repository made by `da-tools init --deploy kustomize`. The template fails on an absolute path or an empty, \".\" or \"..\" segment (tenant-api.configSubdir).",
+          "description": "conf.d's path inside the repository the volume holds (#4570); \"\" = the repository root. `conf.d` for a repository made by `da-tools init --deploy kustomize`. The template fails on an absolute path, an empty, \".\" or \"..\" segment, or a character outside A-Z a-z 0-9 . _ - in a segment (tenant-api.configSubdir).",
           "type": "string"
         },
         "pvc": {

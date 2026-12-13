@@ -274,6 +274,38 @@ def test_a_config_subdir_outside_the_repository_fails(subdir) -> None:
     assert "confDir.configSubdir" in out.stderr and subdir in out.stderr, out.stderr
 
 
+# #4570: what a YAML reader or a shell would read otherwise — a `#` (a
+# comment: the generator got `--config-subdir=a`), `: ` (the args item became
+# a map), a trailing space (eaten), a backslash, a non-ASCII letter. Through a
+# values file, so `--set` parsing changes none of them.
+_ODD_SUBDIRS = ["a #b", "conf.d ", " conf.d", "a: b", "a\\b", "conf\u00e9.d", "a\tb", "a*b", "a'b", "a\"b"]
+
+
+@_needs_helm
+@pytest.mark.parametrize("subdir", _ODD_SUBDIRS, ids=[repr(v) for v in _ODD_SUBDIRS])
+def test_a_config_subdir_outside_the_name_characters_fails(tmp_path: Path, subdir: str) -> None:
+    """Each segment is A-Z a-z 0-9 . _ - only; anything else fails the
+    render naming the value, never reaching either program changed."""
+    vf = _values_file(tmp_path, {"confDir": {"configSubdir": subdir}})
+    out = _helm(*_ON, values=vf)
+    assert out.returncode != 0, out.stdout[-2000:]
+    assert "confDir.configSubdir" in out.stderr, out.stderr
+
+
+@_needs_helm
+@pytest.mark.parametrize("subdir", ["conf.d", "my_conf-d.v2/x"])
+def test_the_config_subdir_arg_is_one_quoted_string(tmp_path: Path, subdir: str) -> None:
+    """The generator's --config-subdir is written as a quoted scalar: what
+    the render says is one string, whatever the value (pinned on the render's
+    text, since every value the name check admits reads the same unquoted)."""
+    vf = _values_file(tmp_path, {"confDir": {"configSubdir": subdir}})
+    text = _render(*_ON, values=vf)
+    assert f'- "--config-subdir={subdir}"' in text, [l for l in text.splitlines() if "config-subdir" in l]
+    gen = _container(_pod(text), "generator")
+    assert _flag(gen, "config-subdir") == subdir
+    assert tenant_api_setting(_container(_pod(text), "tenant-api"), "config-dir") == f"/conf.d/{subdir}"
+
+
 @_needs_helm
 def test_work_dir_is_disk_and_tmp_is_writable() -> None:
     pod = _pod(_render(*_ON, "generator.workDir.sizeLimit=3Gi"))

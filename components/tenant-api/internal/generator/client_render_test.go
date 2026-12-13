@@ -92,3 +92,102 @@ func TestRenderReasons(t *testing.T) {
 		t.Error("the reasons are the service's strings (_gsvc_proto.REJECT_REASONS)")
 	}
 }
+
+// #4570: every path of a rendered answer is checked before tenant-api may
+// commit it: clean relative paths, files below out_dir, sorted, none twice.
+func TestValidate_RenderedPathsAreChecked(t *testing.T) {
+	t.Parallel()
+	file := func(p string) map[string]any {
+		return testutil.FakeRendered("da-render.yaml", "o", map[string][]byte{p: []byte("x")})["files"].([]map[string]any)[0]
+	}
+	ok := func() map[string]any {
+		return testutil.FakeRendered("da-render.yaml", "k/r", map[string][]byte{"k/r/a.yaml": []byte("a"), "k/r/b.yaml": []byte("b")})
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(r map[string]any)
+	}{
+		{"dotdot file", func(r map[string]any) { r["files"] = []map[string]any{file("k/r/../x.yaml")} }},
+		{"absolute file", func(r map[string]any) { r["files"] = []map[string]any{file("/k/r/a.yaml")} }},
+		{"empty segment", func(r map[string]any) { r["files"] = []map[string]any{file("k/r//a.yaml")} }},
+		{"dot segment", func(r map[string]any) { r["files"] = []map[string]any{file("k/r/./a.yaml")} }},
+		{"backslash", func(r map[string]any) { r["files"] = []map[string]any{file("k/r/a\\b.yaml")} }},
+		{"outside out_dir", func(r map[string]any) { r["files"] = []map[string]any{file("k/other/a.yaml")} }},
+		{"out_dir prefix only", func(r map[string]any) { r["files"] = []map[string]any{file("k/rx/a.yaml")} }},
+		{"out_dir itself", func(r map[string]any) { r["files"] = []map[string]any{file("k/r")} }},
+		{"unsorted", func(r map[string]any) {
+			fs := r["files"].([]map[string]any)
+			r["files"] = []map[string]any{fs[1], fs[0]}
+		}},
+		{"twice", func(r map[string]any) {
+			fs := r["files"].([]map[string]any)
+			r["files"] = []map[string]any{fs[0], fs[0]}
+		}},
+		{"dirty out_dir", func(r map[string]any) { r["out_dir"] = "k/../r" }},
+		{"absolute out_dir", func(r map[string]any) { r["out_dir"] = "/k/r" }},
+		{"empty out_dir", func(r map[string]any) { r["out_dir"] = "" }},
+		{"dirty render_config", func(r map[string]any) { r["render_config"] = "../da-render.yaml" }},
+		{"absolute render_config", func(r map[string]any) { r["render_config"] = "/da-render.yaml" }},
+		{"backslash render_config", func(r map[string]any) { r["render_config"] = "a\\da-render.yaml" }},
+		{"bad digest", func(r map[string]any) { r["files"].([]map[string]any)[0]["sha256"] = "00" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := testutil.StartFakeGenerator(t)
+			fake.SetValidate(func(_ int, req testutil.FakeValidateRequest) (int, any) {
+				v := testutil.PassVerdict(req, nil)
+				r := ok()
+				tc.mutate(r)
+				v["rendered"] = r
+				return 200, v
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			_, err := NewClient(fake.Socket).Validate(ctx, testBase, nil, 10*time.Second, ValidateOptions{Render: true})
+			var u *UnavailableError
+			if !errors.As(err, &u) || u.Reason != ReasonBadResponse {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+	// the untouched answer is taken: the cases above fail for their change alone
+	fake := testutil.StartFakeGenerator(t)
+	fake.SetValidate(func(_ int, req testutil.FakeValidateRequest) (int, any) {
+		v := testutil.PassVerdict(req, nil)
+		v["rendered"] = ok()
+		return 200, v
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := NewClient(fake.Socket).Validate(ctx, testBase, nil, 10*time.Second, ValidateOptions{Render: true}); err != nil {
+		t.Fatalf("a clean answer refused: %v", err)
+	}
+}
+
+// #4570: only a service listing the render capability takes `render`.
+func TestStatus_SupportsRender(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		caps []string
+		want bool
+	}{{nil, false}, {[]string{}, false}, {[]string{"other"}, false}, {[]string{"other", "render"}, true}} {
+		fake := testutil.StartFakeGenerator(t)
+		caps := tc.caps
+		fake.SetStatus(func() (int, any) {
+			doc := map[string]any{"policy": map[string]any{"configured": false, "available": true}, "tool_fault": nil, "ready": true}
+			if caps != nil {
+				doc["capabilities"] = caps
+			}
+			return 200, doc
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		st, err := NewClient(fake.Socket).Status(ctx)
+		cancel()
+		if err != nil || st.SupportsRender() != tc.want {
+			t.Errorf("capabilities %v: supports render %v, err %v", tc.caps, st != nil && st.SupportsRender(), err)
+		}
+	}
+	if CapabilityRender != "render" {
+		t.Error("the capability is the service's string (_gsvc_proto.CAPABILITIES)")
+	}
+}

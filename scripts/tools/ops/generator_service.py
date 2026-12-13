@@ -121,7 +121,7 @@ from _lib_output import (  # noqa: E402
 import _gsvc_child  # noqa: E402  (imports the whole generator — see _gsvc_child)
 from _gsvc_child import ChildJob, gar  # noqa: E402
 from _gsvc_proto import (  # noqa: E402
-    REJECT_REASONS, SELF_CHECK_GIT_BINARY, UNAVAILABLE_REASONS, CacheStore, FrameReader, RequestError,
+    CAPABILITIES, REJECT_REASONS, SELF_CHECK_GIT_BINARY, UNAVAILABLE_REASONS, CacheStore, FrameReader, RequestError,
     ValidateRequest,
     judgement_seconds, parse_validate_request, tool_fault_message, tool_faults_of,
 )
@@ -806,6 +806,7 @@ class Service:
             policy_sha256=policy.sha256 if policy else None,
             store_entries=self.store.entries,
             max_transfer=self.s.max_cache_transfer_bytes, warm=warm,
+            max_result=self.s.max_result_bytes,
             deadline_at=deadline_at)
 
     async def _judge(self, ticket: Ticket) -> Response:
@@ -1050,6 +1051,12 @@ class Service:
             return _error(400, "BAD_REQUEST")
         if outcome == "memory":
             return _rejected("memory", **common)
+        if outcome == "too_large":
+            # #4570: the result (a split, findings) is over --max-result-bytes;
+            # the judgement process measured it instead of sending it.
+            _log(f"rejected (too_large): the result is {res.get('size')} bytes, over "
+                 f"--max-result-bytes {res.get('limit')}")
+            return _rejected("too_large", **common)
         if outcome in ("render_config", "unshippable"):
             # #4570: da-guard's words go to this service's log, never the
             # answer (#3961).
@@ -1492,6 +1499,8 @@ class Service:
                        "sha256": policy.sha256, "error": policy.error,
                        "min_generator_version": policy.min_generator_version},
             "generator_version": self.generator_version,
+            # #4570: the optional request fields this service takes.
+            "capabilities": list(CAPABILITIES),
             "generator_too_old": too_old,
             "da_guard_version": self.da_guard_version,
             "self_check": self._self_check_doc(),

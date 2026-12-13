@@ -414,7 +414,7 @@ spec:
             # Both programs read it from tenant-api.configSubdir (pinned by
             # tests/helm/test_generator_container.py).
             - --repo=/conf.d
-            - --config-subdir={{ include "tenant-api.configSubdir" . }}
+            - {{ printf "--config-subdir=%s" (include "tenant-api.configSubdir" .) | quote }}
             - --work-dir={{ include "tenant-api.generatorWorkDir" . }}
             {{- if .Values.generator.policy.existingConfigMap }}
             - --policy={{ include "tenant-api.generatorPolicyPath" . }}
