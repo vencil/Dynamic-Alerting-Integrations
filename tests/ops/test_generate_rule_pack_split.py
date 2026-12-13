@@ -56,16 +56,11 @@ def _exit_code(main, *args):
 # i18n helpers — light coverage
 # ---------------------------------------------------------------------------
 class TestI18n:
-    def test_get_lang_returns_string(self):
-        assert isinstance(grps.get_lang(), str)
-
-    def test_t_picks_branch_by_lang(self, monkeypatch):
-        monkeypatch.setattr(grps, "get_lang", lambda: "zh_TW")
-        # When detect_cli_lang/i18n_text aren't injected, t() uses get_lang().
-        monkeypatch.setattr(grps, "i18n_text", None)
+    def test_t_picks_branch_by_da_lang(self, monkeypatch):
+        # `t` is `_lib_i18n.i18n_text`: it reads DA_LANG at call time.
+        monkeypatch.setenv("DA_LANG", "zh")
         assert grps.t("中文", "english") == "中文"
-
-        monkeypatch.setattr(grps, "get_lang", lambda: "en_US")
+        monkeypatch.setenv("DA_LANG", "en")
         assert grps.t("中文", "english") == "english"
 
 
@@ -102,10 +97,9 @@ class TestSafeWrite:
         """#1789: `_safe_write`'s `else: Path(path).write_text(...)` arm was
         deleted, and this pins the REASON rather than the deletion.
 
-        The arm ran only when the shared writer was missing, i.e. when the
-        `from _lib_python import ...` at the top raised ImportError — which
-        means PyYAML is missing, because the only non-stdlib thing behind
-        that facade is `_lib_io`'s bare `import yaml`. PyYAML missing also
+        The arm ran only when the shared writer was missing, which could only
+        happen when PyYAML is missing (the one non-stdlib import behind the
+        `_lib_*` writers was `_lib_io`'s bare `import yaml`). PyYAML missing also
         makes this module's own `yaml` None, and `load_rule_pack` raises
         before either `_safe_write` call site (both downstream of it) runs.
         So the arm was an unguarded raw sink no run could ever reach.
@@ -113,6 +107,17 @@ class TestSafeWrite:
         monkeypatch.setattr(grps, "yaml", None)
         with pytest.raises(RuntimeError, match="YAML"):
             grps.load_rule_pack(str(tmp_path / "anything.yaml"))
+
+    def test_the_no_pyyaml_run_speaks_da_lang(self, tmp_path, monkeypatch):
+        """The language comes from `_lib_i18n` (standard library only), so a
+        run without PyYAML answers in DA_LANG. It used to come through
+        `_lib_python`, which needs PyYAML, and every message fell back to
+        English."""
+        monkeypatch.setenv("DA_LANG", "zh")
+        missing = tmp_path / "no-such-dir"
+        proc = _run_without_pyyaml(tmp_path, "--rule-packs-dir", str(missing))
+        assert proc.returncode == 2, proc.stderr
+        assert "不存在" in proc.stderr, proc.stderr
 
     def test_the_no_pyyaml_run_refuses_an_unusable_output_dir_naming_the_flag(
             self, tmp_path):
