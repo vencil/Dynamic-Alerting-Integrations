@@ -25,8 +25,8 @@ package handler
 // AuditBar, ahead of everything the request carries):
 //
 //	 1. AuditBar: PlatformAdminNonOrgScoped → constant 403 (byte-identical P6)
-//	 2. AcceptPathID(TenantRead), AcceptQuery → 400
-//	 3. query-param values (strict)      → 400
+//	 2. AcceptPathID(TenantRead)         → 400
+//	 3. WithQuery(AccessReportQuery): names and values (strict) → 400
 //	 4. bounded body read (d.MaxBody)    → 413 over the cap
 //	 5. JSON shell / candidate.rbac_yaml presence → 400
 //	 6. rbac.ParseCandidateConfig        → 400 CANDIDATE_INVALID + detail
@@ -216,8 +216,6 @@ var dryRunCaveats = []string{
 // @Accept      json
 // @Produce     json
 // @Param       id      path  string        true  "Tenant ID"
-// @Param       include query string        false "Opt-in expansions"  Enums(org_values)
-// @Param       view    query string        false "Report projection"  Enums(full, redacted) default(full)
 // @Param       body    body  DryRunRequest true  "Candidate config envelope"
 // @Success     200 {object} DryRunResponse
 // @Failure     400 {object} ErrorResponse
@@ -233,14 +231,9 @@ func DryRunTenantAccessReport(d *Deps) http.HandlerFunc {
 		// offboarded-tenant rationale as the GET endpoint).
 		id := PathID(r)
 
-		// 3. Query params — strict, mirroring the GET endpoint: a typo'd
-		// ?view=redcated silently answering FULL would be a fail-open
-		// projection choice.
-		includeOrgValues, redacted, err := parseAccessReportProjection(r)
-		if err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		// 3. Query params, judged at the route (WithQuery): a typo'd
+		// ?view=redcated is a 400 there, never a fail-open FULL report.
+		includeOrgValues, redacted := accessReportProjection(r)
 
 		// 4. Bounded body read (tenant_validate.go precedent). An oversized
 		// body truncates at the limit and fails the JSON shell below.

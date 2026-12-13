@@ -216,7 +216,7 @@ var requestIDField = regexp.MustCompile(`"request_id":"[^"]*"`)
 
 // TestAuditBarPrecedesEverythingTheRequestCarries: the /audit routes answer a
 // caller below the bar with one constant 403 — whatever {id} and the query
-// say — because AuditBar runs before AcceptPathID and AcceptQuery. The
+// say — because AuditBar runs before AcceptPathID and WithQuery. The
 // org-scoped "*" caller passes the route's "*" read gate and stops at the bar.
 func TestAuditBarPrecedesEverythingTheRequestCarries(t *testing.T) {
 	t.Parallel()

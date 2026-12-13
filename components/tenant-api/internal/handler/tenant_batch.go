@@ -156,7 +156,6 @@ type BatchResponse struct {
 // @Accept      json
 // @Produce     json
 // @Param       body body     BatchRequest true "Batch operations"
-// @Param       async query   string       false "Enable async mode: true or false; empty runs synchronously; any other value is a 400" Enums(true, false)
 // @Success     200  {object} BatchResponse
 // @Success     202  {object} map[string]interface{}
 // @Failure     400  {object} ErrorResponse
@@ -176,11 +175,7 @@ func BatchTenants(d *Deps) http.HandlerFunc {
 		// the request context (it outlives the HTTP request), so it captures
 		// the immutable principal snapshot, not r / r.Context().
 		p := rbac.RequestPrincipal(r)
-		runAsync, err := asyncRequested(r)
-		if err != nil {
-			WriteJSONError(rw, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		runAsync := asyncParam.Get(QueryValues(r))
 
 		// #1722: this endpoint read its body with a bare json.NewDecoder and so
 		// had NO size cap — d.MaxBody() only ever reached the handlers that call

@@ -41,7 +41,7 @@ const docTemplate = `{
                             "org_values"
                         ],
                         "type": "string",
-                        "description": "Opt-in expansions",
+                        "description": "Opt-in expansions: org_values adds the derived org identifiers.",
                         "name": "include",
                         "in": "query"
                     },
@@ -52,7 +52,7 @@ const docTemplate = `{
                         ],
                         "type": "string",
                         "default": "full",
-                        "description": "Report projection",
+                        "description": "Report projection.",
                         "name": "view",
                         "in": "query"
                     }
@@ -107,11 +107,20 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "description": "Candidate config envelope",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DryRunRequest"
+                        }
+                    },
+                    {
                         "enum": [
                             "org_values"
                         ],
                         "type": "string",
-                        "description": "Opt-in expansions",
+                        "description": "Opt-in expansions: org_values adds the derived org identifiers.",
                         "name": "include",
                         "in": "query"
                     },
@@ -122,18 +131,9 @@ const docTemplate = `{
                         ],
                         "type": "string",
                         "default": "full",
-                        "description": "Report projection",
+                        "description": "Report projection.",
                         "name": "view",
                         "in": "query"
-                    },
-                    {
-                        "description": "Candidate config envelope",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_handler.DryRunRequest"
-                        }
                     }
                 ],
                 "responses": {
@@ -319,6 +319,7 @@ const docTemplate = `{
                 "summary": "List a tenant's federation tokens",
                 "parameters": [
                     {
+                        "minLength": 1,
                         "type": "string",
                         "description": "Tenant ID",
                         "name": "tenant_id",
@@ -736,12 +737,9 @@ const docTemplate = `{
                         }
                     },
                     {
-                        "enum": [
-                            "true",
-                            "false"
-                        ],
-                        "type": "string",
-                        "description": "Enable async mode: true or false; empty runs synchronously; any other value is a 400",
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Run asynchronously: answer 202 with a task to poll (ignored in PR write-back mode, which runs synchronously).",
                         "name": "async",
                         "in": "query"
                     }
@@ -855,8 +853,9 @@ const docTemplate = `{
                 "summary": "List pending PRs/MRs",
                 "parameters": [
                     {
+                        "minLength": 1,
                         "type": "string",
-                        "description": "Filter by tenant ID",
+                        "description": "Only the pending PR/MR of this tenant (an empty list when the caller cannot read it).",
                         "name": "tenant",
                         "in": "query"
                     }
@@ -869,7 +868,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "a query parameter other than tenant, or tenant given twice",
+                        "description": "a query parameter other than tenant, tenant given twice or empty, or not a tenant id",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -965,12 +964,9 @@ const docTemplate = `{
                         }
                     },
                     {
-                        "enum": [
-                            "true",
-                            "false"
-                        ],
-                        "type": "string",
-                        "description": "Enable async mode: true or false; empty runs synchronously; any other value is a 400",
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Run asynchronously: answer 202 with a task to poll (ignored in PR write-back mode, which runs synchronously).",
                         "name": "async",
                         "in": "query"
                     }
@@ -1052,50 +1048,62 @@ const docTemplate = `{
                 "summary": "Search tenants",
                 "parameters": [
                     {
+                        "minLength": 1,
                         "type": "string",
                         "description": "Case-insensitive substring over id / owner / domain / expected_exporters / tags",
                         "name": "q",
                         "in": "query"
                     },
                     {
+                        "minLength": 1,
                         "type": "string",
                         "description": "Exact environment",
                         "name": "environment",
                         "in": "query"
                     },
                     {
+                        "minLength": 1,
                         "type": "string",
                         "description": "Exact tier",
                         "name": "tier",
                         "in": "query"
                     },
                     {
+                        "minLength": 1,
                         "type": "string",
                         "description": "Exact domain",
                         "name": "domain",
                         "in": "query"
                     },
                     {
+                        "minLength": 1,
                         "type": "string",
                         "description": "An exporter kind the tenant declares in _expected_exporters, alone or per cluster (mariadb matches a tenant declaring mariadb or mariadb@east); or a whole kind@cluster entry, matched exactly. Replaces db_type, which is refused with 400.",
                         "name": "expected_exporters",
                         "in": "query"
                     },
                     {
+                        "minLength": 1,
                         "type": "string",
                         "description": "A tag the tenant must carry (case-sensitive)",
                         "name": "tag",
                         "in": "query"
                     },
                     {
+                        "maximum": 500,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "Page size (default 50, max 500)",
+                        "default": 50,
+                        "description": "Page size",
                         "name": "page_size",
                         "in": "query"
                     },
                     {
+                        "maximum": 2147483647,
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "Offset (default 0)",
+                        "default": 0,
+                        "description": "Offset",
                         "name": "offset",
                         "in": "query"
                     },
@@ -1107,6 +1115,7 @@ const docTemplate = `{
                             "domain"
                         ],
                         "type": "string",
+                        "default": "id",
                         "description": "Sort key",
                         "name": "sort",
                         "in": "query"
@@ -1835,8 +1844,10 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "maxLength": 256,
+                        "pattern": "^[a-zA-Z0-9_:]+$",
                         "type": "string",
-                        "description": "Metric-name prefix filter ([a-zA-Z0-9_:]*)",
+                        "description": "Metric-name prefix filter; absent lists every metric name.",
                         "name": "q",
                         "in": "query"
                     }

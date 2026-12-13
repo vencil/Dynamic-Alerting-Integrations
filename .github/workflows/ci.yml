@@ -2021,9 +2021,12 @@ jobs:
         working-directory: components/tenant-api
         # #3272: swag does not write the ErrorResponse Extra fields declared in
         # internal/errcode; gen-error-contract adds them (as `make api-docs`).
+        # #4802: nor the query parameters — the routes declare those, and the
+        # cmd/server test that walks the router writes them.
         run: |
           swag init -g cmd/server/main.go -o ./docs --parseInternal --parseDependency
           go run ./cmd/gen-error-contract
+          TENANT_API_WRITE_API_DOCS=1 go test ./cmd/server -run '^TestAPIDocsQueryParameters$' -count=1
 
       - name: Verify OpenAPI spec is up-to-date (drift check)
         run: |

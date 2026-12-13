@@ -1,28 +1,35 @@
 package handler
 
-// The route's query, read once by pkg/strictquery (shared with
+// The route's query, judged once by pkg/strictquery (shared with
 // threshold-exporter; the query's counterpart of the request body's
 // decodeBody).
 //
-// Every route says which names it takes, where it is registered:
+// Every route says which parameters it takes, with their types, where it is
+// registered — the endpoint is wrapped in WithQuery:
 //
-//	r.With(gate, handler.AcceptQuery("view", "include")).Get(...)
+//	r.With(gate).Method(http.MethodGet, "/x", handler.WithQuery(handler.AccessReportQuery, h))
 //
-// and AcceptQuery answers anything strictquery.Read refuses — a query that
-// does not parse, a name given twice, a name not declared — with 400 before
-// the handler runs. A route that reads nothing declares AcceptQuery() and
-// refuses every parameter. TestEveryRouteDeclaresItsQuery (cmd/server) walks
-// both routers and fails on a route without exactly one declaration.
+// and WithQuery answers anything strictquery.Parse refuses — a query that does
+// not parse, a name given twice, a name not declared, an empty value, a value
+// its parameter does not take, a required one missing — with 400 before the
+// handler runs. A route that reads nothing declares NoQuery and refuses every
+// parameter.
 //
-// ⛔ The handler then reads through Query(r) — never r.URL.Query(),
-// r.URL.RawQuery or url.ParseQuery, which forbidigo refuses in
-// internal/handler outside this file (rule text '#4733').
+// The declaration is data a route walk can read: chi.Walk hands over each
+// route's endpoint, and the endpoint is the *QueryRoute holding the Spec.
+// TestEveryRouteDeclaresItsQuery (cmd/server) fails on a route whose endpoint
+// is not one, and the same walk writes the query parameters of the OpenAPI
+// document (cmd/server, `make api-docs`) — there is no query @Param
+// annotation to keep beside it.
+//
+// The handler then reads the judged, typed values through the declarations
+// (p.From(QueryValues(r)), p.Get(...)): it never holds the raw query. Reading
+// r.URL.Query(), r.URL.RawQuery or url.ParseQuery is refused by forbidigo in
+// internal/handler outside this file as well (rule text '#4733').
 
 import (
 	"context"
-	"fmt"
 	"net/http"
-	"net/url"
 
 	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
@@ -30,55 +37,53 @@ import (
 type queryKey struct{}
 
 // hasQuery reports whether r carries a query string at all; the rate
-// limiter's probe exemption (#4799) asks it, since a probe route accepts none.
+// limiter's probe exemption (#4799) asks it: a probe route takes no
+// parameters, and "?&&" names none but is still charged.
 func hasQuery(r *http.Request) bool {
 	return r.URL.RawQuery != ""
 }
 
-// AcceptQuery is the route middleware that declares the query parameters a
-// route takes. A request is refused with 400 when strictquery.Read refuses
-// its query. What it accepts, Query(r) returns.
-func AcceptQuery(names ...string) func(http.Handler) http.Handler {
-	accepted := strictquery.Accept(names...)
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			values, err := strictquery.Read(r.URL.RawQuery, accepted)
-			if err != nil {
-				WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), queryKey{}, values)))
-		})
-	}
+// NoQuery is the query of a route that takes no parameters.
+var NoQuery = strictquery.Declare()
+
+// QueryRoute is a route's endpoint with the query parameters it takes.
+type QueryRoute struct {
+	// Spec is the parameters the route takes.
+	Spec strictquery.Spec
+	next http.Handler
 }
 
-// Query returns the query AcceptQuery accepted for this request. A request
-// that did not come through AcceptQuery has no query to read: Query returns
-// none, never the raw one unchecked. Every route declares one
-// (TestEveryRouteDeclaresItsQuery); a unit test that calls a handler
-// directly wraps it in AcceptQuery to send a query.
-func Query(r *http.Request) url.Values {
-	if v, ok := r.Context().Value(queryKey{}).(url.Values); ok {
-		return v
-	}
-	return url.Values{}
+// WithQuery wraps a route's endpoint h with the query it takes: a request is
+// refused with 400 when strictquery.Parse refuses its query; what it accepts,
+// QueryValues returns to h.
+func WithQuery(spec strictquery.Spec, h http.Handler) *QueryRoute {
+	return &QueryRoute{Spec: spec, next: h}
 }
 
-// BatchQuery is the query the two batch routes take: ?async=, read by
-// asyncRequested.
-var BatchQuery = []string{"async"}
-
-// asyncRequested reads ?async= of the two batch routes: "true", "false",
-// empty or absent — anything else (async=1, async=TRUE) is a 400, not a quiet
-// synchronous run. PR write-back mode reads it too and runs synchronously
-// whatever it says (ADR-009), so a bad value is refused there as well.
-func asyncRequested(r *http.Request) (bool, error) {
-	switch v := Query(r).Get("async"); v {
-	case "", "false":
-		return false, nil
-	case "true":
-		return true, nil
-	default:
-		return false, fmt.Errorf("query parameter \"async\" must be true or false (got %q)", strictquery.Echo(v))
+func (q *QueryRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	values, err := strictquery.Parse(r.URL.RawQuery, q.Spec)
+	if err != nil {
+		WriteJSONError(w, r, http.StatusBadRequest, err.Error())
+		return
 	}
+	q.next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), queryKey{}, values)))
 }
+
+// QueryValues is the query WithQuery accepted for this request, to read
+// through the route's declarations. A request that did not come through
+// WithQuery has none — never the raw query read unchecked. Every route
+// declares one (TestEveryRouteDeclaresItsQuery); a unit test that calls a
+// handler directly wraps it in WithQuery to send a query.
+func QueryValues(r *http.Request) strictquery.Values {
+	v, _ := r.Context().Value(queryKey{}).(strictquery.Values)
+	return v
+}
+
+// asyncParam is ?async= of the two batch routes. PR write-back mode reads it
+// too and runs synchronously whatever it says (ADR-009), so a bad value is
+// refused there as well.
+var asyncParam = strictquery.Bool("async").Default(false).
+	Describe("Run asynchronously: answer 202 with a task to poll (ignored in PR write-back mode, which runs synchronously).")
+
+// BatchQuery is the query the two batch routes take.
+var BatchQuery = strictquery.Declare(asyncParam)

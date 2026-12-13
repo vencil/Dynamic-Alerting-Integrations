@@ -20,12 +20,12 @@ package handler
 // CONSTANT (status + body byte-identical whether {id} or the query is valid,
 // malformed, or names nothing), so an unauthorized caller cannot use the
 // endpoint as a tenant-enumeration oracle. The bar is the route middleware
-// AuditBar, registered ahead of the route's AcceptPathID and AcceptQuery, so
+// AuditBar, registered ahead of the route's AcceptPathID and WithQuery, so
 // nothing the request carries is read before it.
 //
 //	1. AuditBar: PlatformAdminNonOrgScoped → constant 403
-//	2. AcceptPathID(TenantRead), AcceptQuery("include", "view") → 400
-//	3. query-param values (include, view) → 400
+//	2. AcceptPathID(TenantRead) → 400
+//	3. WithQuery(AccessReportQuery): names and values (include, view) → 400
 //	4. OrgsForTenant (nil-receiver-safe; a nonexistent tenant is NOT a 404 —
 //	   an auditor must be able to ask about an already-offboarded tenant)
 //	5. build report → (view=redacted projection) → meta-audit INFO log →
@@ -53,7 +53,7 @@ const auditReverseForbiddenMsg = "platform admin (non-org-scoped) permission req
 // AuditBar is the /audit routes' bar: a caller without a non-org-scoped
 // platform admin rule (rbac.Manager.PlatformAdminNonOrgScoped) gets the
 // constant 403. It is a route middleware, registered before the route's
-// AcceptPathID and AcceptQuery, so the 403 is the same whatever the request
+// AcceptPathID and WithQuery, so the 403 is the same whatever the request
 // carries.
 func AuditBar(m *rbac.Manager) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -95,8 +95,6 @@ func AuditBar(m *rbac.Manager) func(http.Handler) http.Handler {
 // @Tags        audit
 // @Produce     json
 // @Param       id      path  string true  "Tenant ID"
-// @Param       include query string false "Opt-in expansions"           Enums(org_values)
-// @Param       view    query string false "Report projection"           Enums(full, redacted) default(full)
 // @Success     200 {object} rbac.ReverseReport
 // @Failure     400 {object} ErrorResponse
 // @Failure     401 {object} ErrorResponse
@@ -110,14 +108,9 @@ func GetTenantAccessReport(d *Deps) http.HandlerFunc {
 		// offboarded tenant (the report then shows not_onboarded).
 		id := PathID(r)
 
-		// 3. Query params — strict: an unknown value is a 400, never silently
-		// ignored. A typo'd ?view=redcated silently answering with the FULL
-		// report would be a fail-open projection choice.
-		includeOrgValues, redacted, err := parseAccessReportProjection(r)
-		if err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		// 3. Query params, judged at the route (WithQuery): a typo'd
+		// ?view=redcated is a 400 there, never a fail-open FULL report.
+		includeOrgValues, redacted := accessReportProjection(r)
 
 		// 4. Org inputs, injected here because rbac does not import tenantorg
 		// (SetOrgResolver seam convention). OrgsForTenant is nil-receiver-safe;

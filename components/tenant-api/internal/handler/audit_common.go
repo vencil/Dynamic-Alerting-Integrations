@@ -1,40 +1,28 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
+
+	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
 
-// AccessReportQuery is the query both access-report routes take, read by
-// parseAccessReportProjection; each route declares it.
-var AccessReportQuery = []string{"include", "view"}
+// The projection parameters of the two access-report endpoints — GET
+// .../access-report and POST .../access-report/dry-run. Both are enums, so
+// a typo'd ?view=redcated is a 400 at the route, never a fall back to the
+// FULL report.
+var (
+	includeParam = strictquery.Enum("include", "org_values").
+			Describe("Opt-in expansions: org_values adds the derived org identifiers.")
+	viewParam = strictquery.Enum("view", "full", "redacted").Default("full").
+			Describe("Report projection.")
+)
 
-// parseAccessReportProjection parses the strict projection query parameters
-// shared by the two access-report endpoints — GET .../access-report and POST
-// .../access-report/dry-run:
-//
-//   - include=org_values — opt-in expansion of DERIVED org identifiers.
-//   - view=full|redacted (default full) — the report projection.
-//
-// Both are STRICT: an unrecognized value is an error (never silently ignored),
-// so a typo'd ?view=redcated cannot fail open to the FULL report. The returned
-// error carries the verbatim client-facing message; callers render it as a 400
-// via WriteJSONError. On error the returned bools are unset and must not be
-// used.
-func parseAccessReportProjection(r *http.Request) (includeOrgValues bool, redacted bool, err error) {
-	switch Query(r).Get("include") {
-	case "":
-	case "org_values":
-		includeOrgValues = true
-	default:
-		return false, false, errors.New("unsupported include value: only org_values is recognized")
-	}
-	switch Query(r).Get("view") {
-	case "", "full":
-	case "redacted":
-		redacted = true
-	default:
-		return false, false, errors.New("unsupported view value: full or redacted")
-	}
-	return includeOrgValues, redacted, nil
+// AccessReportQuery is the query both access-report routes take.
+var AccessReportQuery = strictquery.Declare(includeParam, viewParam)
+
+// accessReportProjection is the projection the request asked for.
+func accessReportProjection(r *http.Request) (includeOrgValues, redacted bool) {
+	q := QueryValues(r)
+	_, includeOrgValues = includeParam.From(q) // org_values is its one value
+	return includeOrgValues, viewParam.Get(q) == "redacted"
 }

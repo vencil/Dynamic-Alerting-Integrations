@@ -137,7 +137,7 @@
 | Method | Path | 權限 | 說明 |
 |--------|------|------|------|
 | `GET` | `/api/v1/tasks/{id}` | read(限提交者) | Async task polling;task id 為 128-bit 隨機值,非提交者回與不存在相同的 404;結果以呼叫者當下的 RBAC 過濾 |
-| `GET` | `/api/v1/prs` | read | Pending PR / MR 列表;不可讀的租戶自動隱藏,`?tenant=<id>` 不可讀回空陣列;批次 PR/MR 須讀得到它涵蓋的每個租戶 |
+| `GET` | `/api/v1/prs` | read | Pending PR / MR 列表;不可讀的租戶自動隱藏,`?tenant=<id>` 依讀取租戶的規則驗 id(空值、`../x` 回 400),不可讀回空陣列;批次 PR/MR 須讀得到它涵蓋的每個租戶 |
 | `GET` | `/api/v1/events` | read | SSE 即時事件流(`config_change`);只送呼叫者讀得到的租戶的事件,不屬於單一租戶的 state 事件只送讀得到全部租戶的呼叫者 |
 
 ### 聯邦(Federation)

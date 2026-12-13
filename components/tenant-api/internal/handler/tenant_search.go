@@ -2,11 +2,10 @@ package handler
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
+	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
 
 // SearchTenants is the v2.8.0 Phase .c C-1 server-side search /
@@ -91,17 +91,6 @@ const (
 	snapshotTTL = 30 * time.Second
 )
 
-// validSortKeys lists the columns clients are allowed to sort on.
-// Anything else returns 400. We keep this allowlist narrow because
-// each new key requires us to test the secondary-key tiebreaker
-// (otherwise pagination becomes non-deterministic at the boundary).
-var validSortKeys = map[string]struct{}{
-	"id":          {},
-	"environment": {},
-	"tier":        {},
-	"domain":      {},
-}
-
 // ── public response shape ──────────────────────────────────────────
 
 // SearchResponse is the body returned by GET /api/v1/tenants/search.
@@ -137,36 +126,36 @@ type SearchResponse struct {
 
 // ── handler ────────────────────────────────────────────────────────
 
-// SearchQuery is the query SearchTenants reads: its route declares it
-// (handler.AcceptQuery(handler.SearchQuery...)), so the route and the handler
-// name one list.
-var SearchQuery = []string{"q", "environment", "tier", "domain", "expected_exporters", "tag",
-	"page_size", "offset", "sort", "db_type"}
+// The parameters of GET /tenants/search. Text values are taken as given —
+// not trimmed: "exact" is exact, and a tag is a canonical label.
+var (
+	searchTextParam        = strictquery.Text("q").Describe("Case-insensitive substring over id / owner / domain / expected_exporters / tags")
+	environmentParam       = strictquery.Text("environment").Describe("Exact environment")
+	tierParam              = strictquery.Text("tier").Describe("Exact tier")
+	domainParam            = strictquery.Text("domain").Describe("Exact domain")
+	expectedExportersParam = strictquery.Text("expected_exporters").Describe("An exporter kind the tenant declares in _expected_exporters, " +
+		"alone or per cluster (mariadb matches a tenant declaring mariadb or mariadb@east); or a whole kind@cluster entry, matched exactly. " +
+		"Replaces db_type, which is refused with 400.")
+	tagParam      = strictquery.Text("tag").Describe("A tag the tenant must carry (case-sensitive)")
+	pageSizeParam = strictquery.Int("page_size", 1, maxPageSize).Default(defaultPageSize).Describe("Page size")
+	offsetParam   = strictquery.Int("offset", 0, math.MaxInt32).Default(0).Describe("Offset")
+	// The sort keys are kept narrow on purpose: each new key needs its
+	// secondary-key tiebreaker tested, or pagination becomes
+	// non-deterministic at the boundary.
+	sortParam = strictquery.Enum("sort", "id", "environment", "tier", "domain").Default("id").Describe("Sort key")
+)
+
+// SearchQuery is the query SearchTenants takes.
+var SearchQuery = strictquery.Declare(searchTextParam, environmentParam, tierParam, domainParam,
+	expectedExportersParam, tagParam, pageSizeParam, offsetParam, sortParam,
+	// db_type was renamed, not aliased: ignoring it would answer a v2.9
+	// client's filtered query with every tenant, so it is refused.
+	strictquery.Removed("db_type", "it went with _metadata.db_type; use expected_exporters=<kind> (the kinds a tenant declares in _expected_exporters)"))
 
 // SearchTenants handles GET /api/v1/tenants/search.
 //
-// Query params (all optional):
-//
-//	q            — free-text substring (case-insensitive) matching
-//	               id / owner / domain / expected_exporters[] / tags[]. Empty
-//	               or absent → no text constraint.
-//	environment  — exact match (e.g. "prod", "staging").
-//	tier         — exact match (e.g. "tier1").
-//	domain       — exact match.
-//	expected_exporters — an exporter kind (`mariadb`): the tenant
-//	               declares that kind in `_expected_exporters`, alone
-//	               or per cluster (`mariadb@east` matches); or a whole
-//	               entry (`mariadb@east`): the tenant declares exactly
-//	               that entry. Exact, never a substring (#4097;
-//	               replaces the removed `db_type`, which is refused
-//	               with 400 rather than ignored).
-//	tag          — single tag the tenant must have in its
-//	               _metadata.tags list (case-sensitive — tags are
-//	               canonical labels, not free text).
-//	page_size    — int, default 50, max 500. Beyond max → 400.
-//	offset       — int ≥ 0, default 0. Pagination.
-//	sort         — id (default), environment, tier, or domain.
-//	               Invalid → 400.
+// The query parameters, all optional, are SearchQuery's declarations above:
+// the route judges them (WithQuery) and they are the OpenAPI document's.
 //
 // Response: SearchResponse (see above) on 200, structured JSON error
 // otherwise. RBAC filtering is applied identically to ListTenants —
@@ -178,15 +167,6 @@ var SearchQuery = []string{"q", "environment", "tier", "domain", "expected_expor
 // @Description An item whose `_metadata` does not decode is marked `metadata_incomplete` the same way, with empty metadata fields.
 // @Tags        tenants
 // @Produce     json
-// @Param       q           query    string false "Case-insensitive substring over id / owner / domain / expected_exporters / tags"
-// @Param       environment query    string false "Exact environment"
-// @Param       tier        query    string false "Exact tier"
-// @Param       domain      query    string false "Exact domain"
-// @Param       expected_exporters query string false "An exporter kind the tenant declares in _expected_exporters, alone or per cluster (mariadb matches a tenant declaring mariadb or mariadb@east); or a whole kind@cluster entry, matched exactly. Replaces db_type, which is refused with 400."
-// @Param       tag         query    string false "A tag the tenant must carry (case-sensitive)"
-// @Param       page_size   query    int    false "Page size (default 50, max 500)"
-// @Param       offset      query    int    false "Offset (default 0)"
-// @Param       sort        query    string false "Sort key" Enums(id, environment, tier, domain)
 // @Success     200 {object} SearchResponse
 // @Failure     400 {object} ErrorResponse
 // @Failure     500 {object} ErrorResponse
@@ -195,11 +175,7 @@ func SearchTenants(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := rbac.RequestPrincipal(r)
 
-		params, err := parseSearchParams(r)
-		if err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		params := parseSearchParams(r)
 
 		snap, err := d.SearchCache.snapshot(r.Context(), d.ConfigDir)
 		if err != nil {
@@ -244,61 +220,24 @@ type searchParams struct {
 	sort        string
 }
 
-func parseSearchParams(r *http.Request) (*searchParams, error) {
-	q := Query(r)
-	p := &searchParams{
-		q:           strings.TrimSpace(q.Get("q")),
-		environment: strings.TrimSpace(q.Get("environment")),
-		tier:        strings.TrimSpace(q.Get("tier")),
-		domain:      strings.TrimSpace(q.Get("domain")),
-		kind:        strings.TrimSpace(q.Get("expected_exporters")),
-		tag:         strings.TrimSpace(q.Get("tag")),
-		pageSize:    defaultPageSize,
-		offset:      0,
-		sort:        "id",
+func parseSearchParams(r *http.Request) *searchParams {
+	q := QueryValues(r)
+	text := func(p *strictquery.Param[string]) string {
+		v, _ := p.From(q) // absent: "", no constraint (a given one is never empty)
+		return v
 	}
-
-	// #4097: `db_type` was renamed, not aliased. Ignoring it would answer a
-	// v2.9 client's filtered query with every tenant, so it is refused.
-	if q.Has("db_type") {
-		return nil, fmt.Errorf("the db_type filter was removed with _metadata.db_type: use expected_exporters=<kind> (the kinds a tenant declares in _expected_exporters)")
+	return &searchParams{
+		q:           text(searchTextParam),
+		environment: text(environmentParam),
+		tier:        text(tierParam),
+		domain:      text(domainParam),
+		kind:        text(expectedExportersParam),
+		tag:         text(tagParam),
+		pageSize:    pageSizeParam.Get(q),
+		offset:      offsetParam.Get(q),
+		sort:        sortParam.Get(q),
 	}
-
-	if v := q.Get("page_size"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n <= 0 {
-			return nil, fmt.Errorf("page_size must be a positive integer (got %q)", v)
-		}
-		if n > maxPageSize {
-			return nil, fmt.Errorf("page_size exceeds max %d (got %d)", maxPageSize, n)
-		}
-		p.pageSize = n
-	}
-
-	if v := q.Get("offset"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
-			return nil, fmt.Errorf("offset must be a non-negative integer (got %q)", v)
-		}
-		p.offset = n
-	}
-
-	if v := q.Get("sort"); v != "" {
-		if _, ok := validSortKeys[v]; !ok {
-			keys := make([]string, 0, len(validSortKeys))
-			for k := range validSortKeys {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			return nil, fmt.Errorf("sort must be one of %s (got %q)", strings.Join(keys, "|"), v)
-		}
-		p.sort = v
-	}
-
-	return p, nil
 }
-
-// ── filter pipeline ────────────────────────────────────────────────
 
 func applyFilters(in []TenantSummary, p *searchParams) []TenantSummary {
 	out := make([]TenantSummary, 0, len(in))

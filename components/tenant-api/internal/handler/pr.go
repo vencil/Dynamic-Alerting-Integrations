@@ -6,6 +6,7 @@ import (
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
 
 // PRListResponse is the response body for GET /api/v1/prs.
@@ -14,9 +15,13 @@ type PRListResponse struct {
 	Count      int               `json:"count"`
 }
 
-// PRQuery is the query ListPRs reads (?tenant=, a filter); its route
-// declares it.
-var PRQuery = []string{"tenant"}
+// prTenantParam is ?tenant= of GET /prs, a filter: a tenant id, checked the
+// way a {id} the route reads is (IDParam, TenantRead).
+var prTenantParam = IDParam("tenant", TenantRead).
+	Describe("Only the pending PR/MR of this tenant (an empty list when the caller cannot read it).")
+
+// PRQuery is the query ListPRs takes.
+var PRQuery = strictquery.Declare(prTenantParam)
 
 // ListPRs handles GET /api/v1/prs
 //
@@ -51,17 +56,16 @@ var PRQuery = []string{"tenant"}
 // @Description A batch PR/MR whose tenants tenant-api did not record (e.g. created before a restart) is returned only to callers who may read every tenant.
 // @Tags        prs
 // @Produce     json
-// @Param       tenant query  string false "Filter by tenant ID"
 // @Success     200   {object} PRListResponse
-// @Failure     400   {object} ErrorResponse "a query parameter other than tenant, or tenant given twice"
+// @Failure     400   {object} ErrorResponse "a query parameter other than tenant, tenant given twice or empty, or not a tenant id"
 // @Router      /api/v1/prs [get]
 func ListPRs(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := rbac.RequestPrincipal(r)
-		tenantFilter := Query(r).Get("tenant")
+		tenantFilter, filtered := prTenantParam.From(QueryValues(r))
 
 		var prs []platform.PRInfo
-		if tenantFilter != "" {
+		if filtered {
 			// Tenant-specific query: respect RBAC + org scope (ADR-027 §7
 			// P4c). If caller can't read the tenant, return empty (don't 403 —
 			// that would leak existence). If they can, surface the PR (or empty

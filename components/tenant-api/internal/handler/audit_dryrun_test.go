@@ -261,8 +261,9 @@ func TestDryRun_AuthorizedCaller400s(t *testing.T) {
 		wantMsg  string // substring of the error message
 	}{
 		{"malformed id", "bad..id", "", valid, "", ""},
-		{"unknown view value", dryrunTenantLabeled, "?view=redcated", valid, "", "view value"},
-		{"unknown include value", dryrunTenantLabeled, "?include=everything", valid, "", "include value"},
+		{"unknown view value", dryrunTenantLabeled, "?view=redcated", valid, "", `query parameter \"view\" must be one of full, redacted`},
+		{"unknown include value", dryrunTenantLabeled, "?include=everything", valid, "", `query parameter \"include\" must be one of org_values`},
+		{"empty view", dryrunTenantLabeled, "?view=", valid, "", `query parameter \"view\" is empty`},
 		{"broken JSON shell", dryrunTenantLabeled, "", "{not json", "", "invalid JSON: "},
 		// Strict body: an unknown field fails loud rather than being silently
 		// dropped — this is the tenant_orgs_yaml extension slot's guarantee.

@@ -2,34 +2,34 @@ package handler
 
 import "net/http"
 
-// The handlers that read Query(r), each behind the query its route declares
-// (cmd/server routes.go): Query(r) returns only what AcceptQuery let through,
-// so a test that calls the handler bare would read no query at all.
+// The handlers that read QueryValues(r), each behind the query its route
+// declares (cmd/server routes.go): QueryValues(r) holds only what WithQuery
+// judged, so a handler called bare would panic reading a parameter.
 
 func searchRoute(d *Deps) http.HandlerFunc {
-	return AcceptQuery(SearchQuery...)(SearchTenants(d)).ServeHTTP
+	return WithQuery(SearchQuery, SearchTenants(d)).ServeHTTP
 }
 
 func discoverRoute(d *Deps) http.HandlerFunc {
-	return AcceptQuery(DiscoverQuery...)(DiscoverMetrics(d)).ServeHTTP
+	return WithQuery(DiscoverQuery, DiscoverMetrics(d)).ServeHTTP
 }
 
 func listPRsRoute(d *Deps) http.HandlerFunc {
-	return AcceptQuery(PRQuery...)(ListPRs(d)).ServeHTTP
+	return WithQuery(PRQuery, ListPRs(d)).ServeHTTP
 }
 
 func accessReportRoute(d *Deps) http.HandlerFunc {
-	return AcceptQuery(AccessReportQuery...)(GetTenantAccessReport(d)).ServeHTTP
+	return WithQuery(AccessReportQuery, GetTenantAccessReport(d)).ServeHTTP
 }
 
 func dryRunAccessReportRoute(d *Deps) http.HandlerFunc {
-	return AcceptQuery(AccessReportQuery...)(DryRunTenantAccessReport(d)).ServeHTTP
+	return WithQuery(AccessReportQuery, DryRunTenantAccessReport(d)).ServeHTTP
 }
 
 func batchRoute(d *Deps) http.HandlerFunc {
-	return AcceptQuery(BatchQuery...)(BatchTenants(d)).ServeHTTP
+	return WithQuery(BatchQuery, BatchTenants(d)).ServeHTTP
 }
 
 func groupBatchRoute(d *Deps) http.HandlerFunc {
-	return AcceptQuery(BatchQuery...)(GroupBatch(d)).ServeHTTP
+	return WithQuery(BatchQuery, GroupBatch(d)).ServeHTTP
 }

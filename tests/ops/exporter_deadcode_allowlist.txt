@@ -67,6 +67,18 @@ pkg/config scanBytes
 pkg/config scanRootPlatform
 pkg/config scheduledTexts
 pkg/parsetree Judge
+pkg/strictquery Bool
+pkg/strictquery Custom
+pkg/strictquery Enum
+pkg/strictquery Int
+pkg/strictquery Pattern
+pkg/strictquery Removed
+pkg/strictquery Spec.Decls
+pkg/strictquery Text
+pkg/strictquery one
+pkg/strictquery removed.Doc
+pkg/strictquery removed.Name
+pkg/strictquery removed.read
 
 [testutil] internal/testutil: helpers only _test.go files import
 internal/testutil AgeSymlink

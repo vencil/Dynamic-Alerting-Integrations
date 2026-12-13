@@ -12,6 +12,7 @@ import (
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
 
 // CreateFederationTokenRequest is the body of POST /api/v1/federation/tokens.
@@ -200,9 +201,13 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 	}
 }
 
-// ListTokensQuery is the query ListFederationTokens reads (?tenant_id=); its
-// route declares it.
-var ListTokensQuery = []string{"tenant_id"}
+// tokenTenantParam is ?tenant_id= of GET /federation/tokens: the tenant whose
+// tokens to list.
+var tokenTenantParam = handler.IDParam("tenant_id", handler.TenantRead).Required().
+	Describe("Tenant ID")
+
+// ListTokensQuery is the query ListFederationTokens takes.
+var ListTokensQuery = strictquery.Declare(tokenTenantParam)
 
 // ListFederationTokens handles GET /api/v1/federation/tokens?tenant_id=X.
 //
@@ -210,7 +215,6 @@ var ListTokensQuery = []string{"tenant_id"}
 // @Description Returns the non-expired federation token records for the tenant named by the tenant_id query parameter. Requires admin permission on that tenant. The signed JWTs themselves are not returned.
 // @Tags        federation
 // @Produce     json
-// @Param       tenant_id query string true "Tenant ID"
 // @Success     200 {array}  FederationTokenRecord
 // @Failure     400 {object} handler.ErrorResponse
 // @Failure     403 {object} handler.ErrorResponse
@@ -218,15 +222,7 @@ var ListTokensQuery = []string{"tenant_id"}
 // @Router      /api/v1/federation/tokens [get]
 func ListFederationTokens(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID := handler.Query(r).Get("tenant_id")
-		if tenantID == "" {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, "query parameter tenant_id is required")
-			return
-		}
-		if err := handler.ValidateTenantID(tenantID); err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		tenantID, _ := tokenTenantParam.From(handler.QueryValues(r)) // required: the route refused a request without it
 
 		// Org-scope-aware (ADR-027 §7) even though this is a GET:
 		// token records are an enumeration oracle for federation activity,

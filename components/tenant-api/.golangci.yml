@@ -148,21 +148,23 @@ linters:
         # internal/handler that the handler hands the bytes to.
         - pattern: '^json\.(Unmarshal|NewDecoder)$'
           msg: 'decode a JSON request body through decodeBody / handler.DecodeBody (strictjson): plain encoding/json keeps the last duplicate, drops unknown names and ignores case (#4714).'
-        # #4733: a handler reads its URL query through handler.Query(r), which
-        # returns what the route's handler.AcceptQuery(...) let through — a
-        # query that parses, names each parameter once and names only those
-        # the route declared. r.URL.Query() keeps the first of two, drops a
-        # pair that does not parse with its error, and a name in another
-        # case is a name not given; url.ParseQuery(r.URL.RawQuery) is the
-        # same read by another door, so all three are refused.
+        # #4733: a route declares its query parameters, typed, where it is
+        # registered (handler.WithQuery), and the handler reads the judged
+        # values through those declarations (p.From(handler.QueryValues(r)),
+        # #4802) — it never holds the raw query, so the type system keeps it
+        # from re-reading it. This rule is the second fence: r.URL.Query()
+        # keeps the first of two, drops a pair that does not parse with its
+        # error, and a name in another case is a name not given;
+        # url.ParseQuery(r.URL.RawQuery) is the same read by another door,
+        # so all three are refused.
         #
         # Scope (exclusions below, keyed on text '#4733'): non-test files of
         # internal/handler and its subpackages; query.go, which holds
-        # AcceptQuery and Query, is the one exempt file.
+        # WithQuery, is the one exempt file.
         - pattern: '^url\.URL\.(Query|RawQuery)$'
-          msg: 'read the query through handler.Query(r), and declare the parameters on the route with handler.AcceptQuery(...): r.URL.Query() keeps the first duplicate, ignores case and drops what does not parse (#4733).'
+          msg: 'declare the parameters on the route with handler.WithQuery and read them through the declarations (p.From(handler.QueryValues(r))): r.URL.Query() keeps the first duplicate, ignores case and drops what does not parse (#4733).'
         - pattern: '^url\.ParseQuery$'
-          msg: 'read the query through handler.Query(r), and declare the parameters on the route with handler.AcceptQuery(...) (#4733).'
+          msg: 'declare the parameters on the route with handler.WithQuery and read them through the declarations (p.From(handler.QueryValues(r))) (#4733).'
         # #4758: the gate and the handler read {id} through handler.PathID(r),
         # which returns what the route's handler.AcceptPathID(kind) decoded and
         # checked. chi.URLParam leaves a non-canonical escape undecoded and
@@ -233,6 +235,7 @@ linters:
           # orphan's — import_direction_test fails on a package directory
           # that is neither listed nor one of those two exemptions.
           files:
+            - "**/internal/apidoc/**"
             - "**/internal/async/**"
             - "**/internal/boundedcall/**"
             - "**/internal/confd/**"
@@ -353,7 +356,7 @@ linters:
         linters:
           - forbidigo
       # #4733 reports only in non-test files of internal/handler (and its
-      # subpackages), never in query.go — AcceptQuery and Query themselves.
+      # subpackages), never in query.go — WithQuery itself.
       - path-except: internal/handler/
         text: '#4733'
         linters:
