@@ -15,6 +15,7 @@ No real Go toolchain is copied: a fake GOROOT holds a time.go and, for
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import textwrap
@@ -313,6 +314,70 @@ def test_verify_env_requires_a_local_toolchain(tmp_path, env, toolchain, needle)
 
 # ── the workflow runs these checks where the tests run ──────────────────────
 
+# ── cleanup ─────────────────────────────────────────────────────────────────
+
+def _cleanup(tmp_path: Path, copy: Path) -> subprocess.CompletedProcess:
+    return _run("cleanup", "--goroot", str(copy), env={"TMPDIR": str(tmp_path / "tmpdir")})
+
+
+def test_cleanup_removes_what_patch_made_read_only_modes_and_all(tmp_path):
+    root = _goroot(tmp_path)
+    (root / "src" / "time").chmod(0o555)          # as in the module cache
+    (root / "src").chmod(0o555)
+    try:
+        out = _printed_goroot(_patch(tmp_path, root, "--target", "+398d"))
+    finally:
+        (root / "src").chmod(0o755)
+        (root / "src" / "time").chmod(0o755)
+    proc = _cleanup(tmp_path, out)
+    assert proc.returncode == 0, proc.stderr
+    assert list((tmp_path / "tmpdir").iterdir()) == []
+    assert (root / "src" / "time" / "time.go").read_text(encoding="utf-8") == NOW_GO
+
+
+def _scratch(tmp_path: Path, name: str, time_go: str) -> Path:
+    copy = tmp_path / "tmpdir" / name / "goroot"
+    (copy / "src" / "time").mkdir(parents=True)
+    (copy / "src" / "time" / "time.go").write_text(time_go, encoding="utf-8")
+    return copy
+
+
+@pytest.mark.parametrize("name,patched,why", [
+    ("goroot-shifted-x", False, "not a patched copy"),      # an unpatched GOROOT
+    ("my-goroot", True, "not a copy `patch` made"),          # not patch's directory
+])
+def test_cleanup_deletes_nothing_it_did_not_make(tmp_path, name, patched, why):
+    time_go = gcs.patch_source(NOW_GO, 86400 * 10) if patched else NOW_GO
+    copy = _scratch(tmp_path, name, time_go)
+    proc = _cleanup(tmp_path, copy)
+    assert proc.returncode == 2 and why in proc.stderr, proc.stderr
+    assert (copy / "src" / "time" / "time.go").is_file()
+
+
+def test_cleanup_deletes_nothing_outside_tmpdir(tmp_path):
+    copy = _scratch(tmp_path, "elsewhere/goroot-shifted-x", gcs.patch_source(NOW_GO, 86400 * 10))
+    proc = _cleanup(tmp_path, copy)
+    assert proc.returncode == 2 and "not a copy `patch` made" in proc.stderr, proc.stderr
+    assert copy.is_dir()
+
+
+def test_cleanup_follows_no_symlink(tmp_path):
+    real = _scratch(tmp_path, "real/goroot-shifted-x", gcs.patch_source(NOW_GO, 86400 * 10))
+    link = tmp_path / "tmpdir" / "goroot-shifted-link"
+    link.symlink_to(real.parent)
+    (real / "src").chmod(0o500)
+    try:
+        proc = _cleanup(tmp_path, link / "goroot")
+        # Refused by the guard, not by rmtree's own symlink refusal (which
+        # would crash, after chmod-ing the target's directories on the way).
+        assert proc.returncode == 2, proc.stderr
+        assert "not a copy `patch` made" in proc.stderr, proc.stderr
+        assert (real / "src").stat().st_mode & 0o777 == 0o500
+        assert real.is_dir()
+    finally:
+        (real / "src").chmod(0o700)
+
+
 WORKFLOW = ROOT / ".github" / "workflows" / "weekly-clock-shift.yaml"
 
 
@@ -342,3 +407,23 @@ def test_the_workflow_hands_the_copy_and_a_local_toolchain_to_later_steps():
     run = patch["run"]
     for needle in ('GOTOOLCHAIN=local', 'GITHUB_ENV', '/bin" >> "$GITHUB_PATH"'):
         assert needle in run, needle
+
+
+def test_the_last_step_removes_the_copy_whatever_happened_before():
+    """#4570: the copy is deleted by `cleanup`, in a step that runs even when
+    a test failed, with the TMPDIR `patch` made it under (cleanup deletes only
+    a directory directly under TMPDIR)."""
+    steps = _steps()
+    last = steps[-1]
+    assert "go_clock_shift.py cleanup" in last.get("run", ""), last
+    assert "always()" in str(last.get("if", "")), last
+    assert '--goroot "$SHIFTED_GOROOT"' in last["run"]
+    (patch,) = [st for st in steps if "go_clock_shift.py patch" in st.get("run", "")]
+    assert 'TMPDIR="$RUNNER_TEMP"' in patch["run"] and 'TMPDIR="$RUNNER_TEMP"' in last["run"]
+
+
+def test_every_module_is_tested_with_the_race_detector():
+    """#4570: the clock-shift run tests with -race, every module alike."""
+    (step,) = [st for st in _steps() if "go test" in st.get("run", "")]
+    cmds = [ln for ln in step["run"].splitlines() if re.search(r"(?:^|--|&&)\s*go test ", ln)]
+    assert cmds and all(" -race" in ln for ln in cmds), cmds
