@@ -70,7 +70,6 @@ import io
 import json
 import os
 import re
-import runpy
 import shlex
 import shutil
 import subprocess
@@ -92,7 +91,7 @@ from _lint_helpers import parse_command_map  # noqa: E402
 # thing that can drift.
 from check_cli_default_drift import (  # noqa: E402
     _HEADER_DEFAULT_COL, _HEADER_NO_DEFAULT, _SCRUBBED_ENV, _resolve,
-    _scan_surface_faults,
+    _scan_surface_faults, capture_argparser,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -213,14 +212,6 @@ class ParserModel(NamedTuple):
     hidden: frozenset[str] = frozenset()
 
 
-class _Captured(BaseException):
-    # BaseException, not Exception: a tool entered through
-    # `_lib_exitcodes.run(main)` (#3115) turns any Exception into a crash
-    # exit, so the capture must pass through it like SystemExit does.
-    def __init__(self, parser: argparse.ArgumentParser) -> None:
-        self.parser = parser
-
-
 # ---------------------------------------------------------------------------
 # Contract side: parsers, injected flags, exit codes
 # ---------------------------------------------------------------------------
@@ -277,11 +268,11 @@ def introspect_parsers() -> tuple[dict[str, ParserModel], list[str], list[str],
 
     The same four channels as ``check_cli_default_drift.introspect_defaults``
     (blind ≠ unscoreable; the accounting identity is re-read from
-    COMMAND_MAP, not from the loop's copy), but NOT the same routing for an
-    early exit: there any ``SystemExit`` before argparse is unscoreable,
-    while here (``capture_parser``, #4466) only ``SystemExit(0 | None)`` is —
-    a non-zero one is a crash, so the subcommand lands in *blind* and the
-    run ends with exit code 2.
+    COMMAND_MAP, not from the loop's copy) and the same capture, so the same
+    routing for an early exit (``capture_argparser``, #4570): only
+    ``SystemExit(0 | None)`` before argparse is unscoreable — a non-zero one
+    is a crash, the subcommand lands in *blind* and the run ends with exit
+    code 2.
     """
     captured: dict[str, ParserModel] = {}
     unscoreable: list[str] = []
@@ -304,61 +295,15 @@ def introspect_parsers() -> tuple[dict[str, ParserModel], list[str], list[str],
 
 
 def capture_parser(path: Path) -> tuple[ParserModel | None, str | None, str | None]:
-    """Run one script with runpy until it reaches ``parse_args``; return
-    (model, why-not, crash). Exactly one of the three is set.
+    """(model, why-not, crash) for one script: ``capture_argparser`` — the
+    one capture this check shares with ``check_cli_default_drift``, early
+    exits routed there — read into a ``ParserModel``.
 
-    The ONE capture behind both COMMAND_MAP subcommands (run here, in this
-    process) and the documented ``python3 scripts/…/<x>.py`` invocations of
-    scripts outside it (#4466; run inside a child process by
-    ``_capture_child``): two capture routines would be two answers to "what
-    does this script accept".
-    """
-    saved_env = {k: os.environ.pop(k, None) for k in _SCRUBBED_ENV}
-    real_parse = argparse.ArgumentParser.parse_args
-    real_parse_known = argparse.ArgumentParser.parse_known_args
-
-    def _capture(self: argparse.ArgumentParser, *_a: Any, **_k: Any) -> Any:
-        raise _Captured(self)
-
-    argparse.ArgumentParser.parse_args = _capture  # type: ignore[method-assign]
-    argparse.ArgumentParser.parse_known_args = _capture  # type: ignore[method-assign]
-    saved_argv, saved_path = sys.argv[:], sys.path[:]
-    # A tool run as __main__ may set this process's crash exit code
-    # (#3090) and caller-error code (#3124) — none does since #3393
-    # (tenant_verify set both to 1 until then); neither may outlive
-    # the run.
-    saved_crash = _lib_exitcodes.get_crash_exit_code()
-    saved_caller = _lib_exitcodes.get_caller_error_code()
-    sys.argv = [str(path)]
-    sys.path.insert(0, str(path.parent))
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-    err = io.StringIO()
-    try:
-        with redirect_stdout(io.StringIO()), redirect_stderr(err):
-            runpy.run_path(str(path), run_name="__main__")
-        return None, "no argparse parser reached", None
-    except _Captured as hit:
-        return _model(hit.parser), None, None
-    except SystemExit as exc:
-        if exc.code in (None, 0):
-            return None, "SystemExit before argparse", None
-        # A non-zero exit before any parser is the script FAILING (e.g.
-        # `_lib_exitcodes.run(main)` turning an exception into rc 2), not
-        # a clean early exit: a crash, with the script's own last word.
-        lines = err.getvalue().strip().splitlines()
-        return None, None, (f"SystemExit({exc.code!r}) before argparse"
-                            + (f"; stderr: {lines[-1]}" if lines else ""))
-    except BaseException as exc:  # noqa: BLE001 - report, never swallow
-        return None, None, f"{type(exc).__name__}: {exc}"
-    finally:
-        sys.argv, sys.path = saved_argv, saved_path
-        _lib_exitcodes.set_crash_exit_code(saved_crash)
-        _lib_exitcodes.set_caller_error_code(saved_caller)
-        argparse.ArgumentParser.parse_args = real_parse  # type: ignore[method-assign]
-        argparse.ArgumentParser.parse_known_args = real_parse_known  # type: ignore[method-assign]
-        for key, value in saved_env.items():
-            if value is not None:
-                os.environ[key] = value
+    Behind both COMMAND_MAP subcommands (run here, in this process) and the
+    documented ``python3 scripts/…/<x>.py`` invocations of scripts outside it
+    (#4466; run inside a child process by ``_capture_child``)."""
+    parser, why, crash = capture_argparser(path)
+    return (None if parser is None else _model(parser)), why, crash
 
 
 # ---------------------------------------------------------------------------

@@ -119,6 +119,69 @@ class _Captured(BaseException):
         self.parser = parser
 
 
+def capture_argparser(path: Path) -> tuple[argparse.ArgumentParser | None,
+                                            str | None, str | None]:
+    """Run one script with runpy until it reaches ``parse_args``; return
+    (parser, why-not, crash). Exactly one of the three is set.
+
+    ⛔ The ONE capture behind this check and ``check_cli_contract`` (both its
+    COMMAND_MAP subcommands and, in a child process, the scripts outside it).
+    Two capture routines were two answers to "what does this script accept"
+    and to "what does an early exit mean" — they routed a non-zero
+    ``SystemExit`` before argparse differently (#4570):
+
+    * ``SystemExit(0 | None)`` before argparse: a clean early exit, a repo
+      fact (guard / parser) -> *why-not* (unscoreable).
+    * a non-zero ``SystemExit`` before argparse: the script FAILING (e.g.
+      ``_lib_exitcodes.run(main)`` turning an exception into rc 2), not a
+      clean exit -> *crash*, with the script's own last word.
+    * anything else raised: the apparatus could not load the tool -> *crash*.
+    """
+    saved_env = {k: os.environ.pop(k, None) for k in _SCRUBBED_ENV}
+    real_parse = argparse.ArgumentParser.parse_args
+    real_parse_known = argparse.ArgumentParser.parse_known_args
+
+    def _capture(self: argparse.ArgumentParser, *_a: Any, **_k: Any) -> Any:
+        raise _Captured(self)
+
+    argparse.ArgumentParser.parse_args = _capture  # type: ignore[method-assign]
+    argparse.ArgumentParser.parse_known_args = _capture  # type: ignore[method-assign]
+    saved_argv, saved_path = sys.argv[:], sys.path[:]
+    # A tool run as __main__ may set this process's crash exit code
+    # (#3090) and caller-error code (#3124) — none does since #3393
+    # (tenant_verify set both to 1 until then); neither may outlive
+    # the run.
+    saved_crash = _lib_exitcodes.get_crash_exit_code()
+    saved_caller = _lib_exitcodes.get_caller_error_code()
+    sys.argv = [str(path)]
+    sys.path.insert(0, str(path.parent))
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
+    err = io.StringIO()
+    try:
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            runpy.run_path(str(path), run_name="__main__")
+        return None, "no argparse parser reached", None
+    except _Captured as hit:
+        return hit.parser, None, None
+    except SystemExit as exc:
+        if exc.code in (None, 0):
+            return None, "SystemExit before argparse", None
+        lines = err.getvalue().strip().splitlines()
+        return None, None, (f"SystemExit({exc.code!r}) before argparse"
+                            + (f"; stderr: {lines[-1]}" if lines else ""))
+    except BaseException as exc:  # noqa: BLE001 - report, never swallow
+        return None, None, f"{type(exc).__name__}: {exc}"
+    finally:
+        sys.argv, sys.path = saved_argv, saved_path
+        _lib_exitcodes.set_crash_exit_code(saved_crash)
+        _lib_exitcodes.set_caller_error_code(saved_caller)
+        argparse.ArgumentParser.parse_args = real_parse  # type: ignore[method-assign]
+        argparse.ArgumentParser.parse_known_args = real_parse_known  # type: ignore[method-assign]
+        for key, value in saved_env.items():
+            if value is not None:
+                os.environ[key] = value
+
+
 class SubParserConflict(NamedTuple):
     """A flag declared on several parsers of one command with different
     defaults (#3139) — e.g. `--format` defaulting to `text` on one sub-command
@@ -215,67 +278,34 @@ def introspect_defaults() -> tuple[dict[str, dict[str, Any]], list[str],
     arguments that have one — the failure would look exactly like a doc that
     correctly omits it.
     """
-    saved_env = {k: os.environ.pop(k, None) for k in _SCRUBBED_ENV}
-    real_parse = argparse.ArgumentParser.parse_args
-    real_parse_known = argparse.ArgumentParser.parse_known_args
-
-    def _capture(self: argparse.ArgumentParser, *_a: Any, **_k: Any) -> Any:
-        raise _Captured(self)
-
-    argparse.ArgumentParser.parse_args = _capture  # type: ignore[method-assign]
-    argparse.ArgumentParser.parse_known_args = _capture  # type: ignore[method-assign]
     captured: dict[str, dict[str, Any]] = {}
     unscoreable: list[str] = []
     blind: list[str] = []
     command_map = parse_command_map()
-    try:
-        for command, script in sorted(command_map.items()):
-            path = _resolve(script)
-            if path is None:
-                unscoreable.append(f"{command} (script {script} not found)")
-                continue
-            saved_argv, saved_path = sys.argv[:], sys.path[:]
-            # A tool run as __main__ may set this process's crash exit code
-            # (#3090) and caller-error code (#3124) — none does since #3393
-            # (tenant_verify set both to 1 until then); neither may outlive
-            # the run.
-            saved_crash = _lib_exitcodes.get_crash_exit_code()
-            saved_caller = _lib_exitcodes.get_caller_error_code()
-            sys.argv = [str(path)]
-            sys.path.insert(0, str(path.parent))
-            sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-            try:
-                with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                    runpy.run_path(str(path), run_name="__main__")
-                unscoreable.append(f"{command} (no argparse parser reached)")
-            except _Captured as hit:
-                captured[command] = _parser_defaults(hit.parser)
-            except SystemExit:
-                # A repo fact, not an apparatus failure: two tools
-                # (guard / parser) exit before argparse is reached.
-                # Measured; they stay a soft disclosure.
-                unscoreable.append(f"{command} (SystemExit before argparse)")
-            except BaseException as exc:  # noqa: BLE001 - report, never swallow
-                # ⛔ BLIND, not merely unscoreable. Anything else here means the
-                # apparatus could not LOAD the tool — an ImportError in a
-                # slimmer environment being the case that matters, because this
-                # check's own CI leg installs a subset of the tools' deps.
-                # Without this split every command failing to import produced
-                # `scored 0 rows, 0 matched, 0 drifted` and then
-                # "✅ every comparable default matches" at exit 0 — measured by
-                # calling scan() with an empty defaults map. A check that
-                # cannot see anything must not report that it saw nothing wrong.
-                blind.append(f"{command} ({type(exc).__name__}: {exc})")
-            finally:
-                sys.argv, sys.path = saved_argv, saved_path
-                _lib_exitcodes.set_crash_exit_code(saved_crash)
-                _lib_exitcodes.set_caller_error_code(saved_caller)
-    finally:
-        argparse.ArgumentParser.parse_args = real_parse  # type: ignore[method-assign]
-        argparse.ArgumentParser.parse_known_args = real_parse_known  # type: ignore[method-assign]
-        for key, value in saved_env.items():
-            if value is not None:
-                os.environ[key] = value
+    for command, script in sorted(command_map.items()):
+        path = _resolve(script)
+        if path is None:
+            unscoreable.append(f"{command} (script {script} not found)")
+            continue
+        parser, why, crash = capture_argparser(path)
+        if parser is not None:
+            captured[command] = _parser_defaults(parser)
+        elif crash is not None:
+            # ⛔ BLIND, not merely unscoreable: the apparatus could not LOAD
+            # the tool (an ImportError in a slimmer environment being the case
+            # that matters, because this check's own CI leg installs a subset
+            # of the tools' deps), or the tool failed before argparse. Without
+            # this split every command failing to import produced `scored 0
+            # rows, 0 matched, 0 drifted` and then "✅ every comparable default
+            # matches" at exit 0 — measured by calling scan() with an empty
+            # defaults map. A check that cannot see anything must not report
+            # that it saw nothing wrong.
+            blind.append(f"{command} ({crash})")
+        else:
+            # A repo fact, not an apparatus failure: two tools (guard /
+            # parser) exit cleanly before argparse is reached. Measured; they
+            # stay a soft disclosure.
+            unscoreable.append(f"{command} ({why})")
     # ⛔ Two invariants, both DERIVED rather than pinned to a number. Blind
     # review reached the same green in three different ways that no floor in
     # the test suite could see:

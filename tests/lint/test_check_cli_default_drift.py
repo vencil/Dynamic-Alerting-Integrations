@@ -264,9 +264,9 @@ class TestBlindIsNotClean:
             self, tmp_path, monkeypatch):
         """Control. Without it the assertion above is satisfied by routing
         EVERYTHING to blind, which would red-light the two tools that
-        legitimately exit before argparse (guard / parser)."""
+        legitimately exit before argparse (guard / parser), with 0."""
         quiet = tmp_path / "quiet.py"
-        quiet.write_text("import sys\nsys.exit(2)\n", encoding="utf-8")
+        quiet.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
         monkeypatch.setattr(mod, "parse_command_map", lambda: {"quiet": "quiet.py"})
         monkeypatch.setattr(mod, "_resolve", lambda script: quiet)
 
@@ -274,6 +274,28 @@ class TestBlindIsNotClean:
         assert captured == {}
         assert not blind, f"SystemExit is a repo fact, not blindness: {blind}"
         assert any("quiet" in u for u in unscoreable), unscoreable
+
+    @pytest.mark.parametrize("code,door", [("0", "unscoreable"),
+                                           ("None", "unscoreable"),
+                                           ("2", "blind"), ("1", "blind")])
+    def test_an_early_exit_is_routed_as_check_cli_contract_routes_it(
+            self, tmp_path, monkeypatch, code, door):
+        """#4570: the two lints routed a non-zero SystemExit before argparse
+        differently (here unscoreable, there fatal). One capture
+        (``capture_argparser``) now answers for both, so the same script lands
+        in the same door in each."""
+        import check_cli_contract as contract
+        early = tmp_path / "early.py"
+        early.write_text(f"import sys\nsys.exit({code})\n", encoding="utf-8")
+        monkeypatch.setattr(mod, "parse_command_map", lambda: {"early": "early.py"})
+        monkeypatch.setattr(mod, "_resolve", lambda script: early)
+        monkeypatch.setattr(contract, "parse_command_map",
+                            lambda: {"early": "early.py"})
+        monkeypatch.setattr(contract, "_resolve", lambda script: early)
+        _c, uns, blind, _f = mod.introspect_defaults()
+        _c2, uns2, blind2, _f2 = contract.introspect_parsers()
+        assert bool(uns) == bool(uns2) == (door == "unscoreable"), (uns, uns2)
+        assert bool(blind) == bool(blind2) == (door == "blind"), (blind, blind2)
 
     def test_an_empty_command_map_is_a_hard_error(self, monkeypatch):
         """`parse_command_map()` returns {} SILENTLY when it cannot find the
