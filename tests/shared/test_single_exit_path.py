@@ -2099,13 +2099,20 @@ _CRASH_AT_ENTRY = (
     "sys.setprofile(_prof)\n")
 
 
+def _hook_entries() -> list[str]:
+    """The hook entry points of the same population _gated_sources reads
+    (tests/_tree.py, not a glob: no worktree copies, no ignored files), at
+    collection time and without parsing: a file that cannot parse is
+    test_every_tool_entry_enters_through_run's to report, not a reason to
+    stop collecting this module."""
+    from _tree import REPO_ROOT as TREE_ROOT, repo_files  # noqa: E402
+    rels = ((p, p.relative_to(TREE_ROOT).as_posix()) for p in repo_files(".py"))
+    return sorted(rel for p, rel in rels if rel.startswith(HOOK_TREE)
+                  and "__main__" in p.read_text(encoding="utf-8"))
+
+
 @pytest.mark.real_crash_exit_code
-# The hook entry points, read off the tree at collection time without parsing
-# (a file that cannot parse is test_every_tool_entry_enters_through_run's to
-# report, not a reason to stop collecting this module).
-@pytest.mark.parametrize("guard", sorted(
-    f"{HOOK_TREE}{p.name}" for p in (REPO_ROOT / HOOK_TREE).glob("*.py")
-    if "__main__" in p.read_text(encoding="utf-8")))
+@pytest.mark.parametrize("guard", _hook_entries())
 def test_a_hook_that_crashes_does_not_block(guard, tmp_path):
     """The declaration, run: a guard whose `main` crashes ends at 1 (a
     non-blocking hook error), with the crash line — not run()'s default 2,
