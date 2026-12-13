@@ -263,8 +263,11 @@ REGISTERED: dict[str, dict[str, int]] = {
     },
     # #4458: the shifted Go toolchain is copied into a tempfile.mkdtemp the
     # patch makes (its path is printed, never taken from a flag); the probe's
-    # go.mod and main.go go into a TemporaryDirectory.
+    # go.mod and main.go go into a TemporaryDirectory. cleanup makes that
+    # copy's read-only directories writable before it removes it (#4570); it
+    # refuses any path the patch did not make.
     "scripts/ops/go_clock_shift.py": {
+        "cmd_cleanup os.chmod [scratch]": 1,
         "cmd_patch .write_text [scratch]": 1,
         "cmd_patch os.chmod [scratch]": 1,
         "cmd_patch shutil.copytree [scratch]": 1,
