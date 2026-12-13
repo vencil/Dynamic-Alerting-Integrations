@@ -451,7 +451,10 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 	// read: unreadable on the walk, or dropped by the build (above).
 	rootDropped := rootLevel >= 0 && slices.Contains(chainParseFailed, r.rel(chain[rootLevel]))
 	builtin := !r.scan.RootBuiltinWithheld() && !rootDropped
-	parts, err := computeEffectiveConfigChainAt(doc, tenantID, len(chain),
+	// The merge, merged_hash's input and the reported view, laid per
+	// threshold as /metrics serves it (effectiveView), from the same levels
+	// the merge read (answerTenant — /simulate's assembly too).
+	a, err := answerTenant(doc, tenantID, len(chain),
 		func(i int) ChainDefaults { return r.level(chain[i], defaultsYAML[i]) },
 		overlay, r.platformProfiles(), rootLevel, builtin)
 	if err != nil {
@@ -469,11 +472,11 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		return nil, err
 	}
 
-	cjson, err := canonicalJSON(parts.hashed)
+	parts, cv, view := &a.parts, a.chain, a.view
+	mergedHash, err := mergedHashOf(parts.hashed)
 	if err != nil {
 		return nil, err
 	}
-	mergedSum := sha256.Sum256(cjson)
 	sourceSum := sha256.Sum256(tenantBytes)
 
 	relChain := make([]string, len(chain))
@@ -481,28 +484,19 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		relChain[i] = r.rel(p)
 	}
 
-	// The reported config is laid per threshold, as /metrics serves
-	// it (effectiveView), from the same levels the merge read
-	// (chainViewOf); merged_hash above hashes every value as written.
-	levels := make([]ChainDefaults, len(chain))
-	for i, p := range chain {
-		levels[i] = r.level(p, defaultsYAML[i])
-	}
-	cv := chainViewOf(levels, rootLevel, builtin)
 	spells := layerSpellings{tenant: doc.spell[tenantID]}
 	for i, s := range cv.spells {
 		spells.addChain(i, len(chain), s)
 	}
 	spells.addPlatform(overlay)
 	spells.addProfile(r.platformProfiles(), parts.tenant.profile)
-	view := effectiveView(cv, parts.tenant.side.own)
 
 	ec := &EffectiveConfig{
 		ChainParseFailed:   chainParseFailed,
 		TenantID:           tenantID,
 		SourceFile:         r.rel(tenantFile),
 		SourceHash:         fmt.Sprintf("%x", sourceSum)[:16],
-		MergedHash:         fmt.Sprintf("%x", mergedSum)[:16],
+		MergedHash:         mergedHash,
 		DefaultsChain:      relChain,
 		PlatformOverlay:    parts.platformSources,
 		ProfileOverlay:     parts.profileSources,
