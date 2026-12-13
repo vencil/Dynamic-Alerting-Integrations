@@ -73,14 +73,18 @@ func WriteFile(p string, b []byte, perm fs.FileMode, pattern string) error {
 }
 
 // MkdirAll is os.MkdirAll(dir, perm) that also returns the directories it
-// created, outermost first (nil when dir already existed). A caller that
+// created, outermost first (nil when dir already existed). On failure it
+// removes the directories it created before failing and returns none. A caller that
 // writes into them passes the list to SyncCreated once its files are in
 // place, so the new directory entries survive a crash too, or to
 // RemoveCreated when nothing was written, so a failed run leaves no empty
 // directory behind.
 func MkdirAll(dir string, perm fs.FileMode) ([]string, error) {
+	// One spelling for the walk and the mkdir: os.MkdirAll on `a/b/../c`
+	// makes `a/b` too, which a walk of the cleaned `a/c` never names.
+	dir = filepath.Clean(dir)
 	var missing []string
-	for d := filepath.Clean(dir); ; {
+	for d := dir; ; {
 		if _, err := os.Lstat(d); err == nil {
 			break
 		}
@@ -92,6 +96,11 @@ func MkdirAll(dir string, perm fs.FileMode) ([]string, error) {
 		d = parent
 	}
 	if err := os.MkdirAll(dir, perm); err != nil {
+		// Take back what it made before it failed, innermost first;
+		// os.Remove leaves one that is not empty (or not there).
+		for _, d := range missing {
+			_ = os.Remove(d)
+		}
 		return nil, err
 	}
 	if len(missing) == 0 {

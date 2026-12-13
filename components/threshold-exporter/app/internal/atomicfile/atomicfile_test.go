@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -113,5 +114,27 @@ func TestMkdirAllNamesWhatItCreatedAndRemoveCreatedTakesOnlyThose(t *testing.T) 
 	RemoveCreated(created)
 	if _, err := os.Stat(filepath.Join(base, "a", "b", "f")); err != nil {
 		t.Fatalf("RemoveCreated removed a directory that holds a file: %v", err)
+	}
+}
+
+// A `..` in the path names every directory made; a mkdir that fails
+// partway leaves none of the ones it made.
+func TestMkdirAllDotDotAndPartialFailure(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	created, err := MkdirAll(filepath.Join(base, "a")+"/b/../c", 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	RemoveCreated(created)
+	if entries, err := os.ReadDir(base); err != nil || len(entries) != 0 {
+		t.Fatalf("`..` path: created %v, %s still holds %v (%v)", created, base, entries, err)
+	}
+	long := filepath.Join(base, "new", strings.Repeat("x", 300))
+	if got, err := MkdirAll(long, 0o755); err == nil {
+		t.Fatalf("a %d-byte name: created %v, want an error", 300, got)
+	}
+	if entries, err := os.ReadDir(base); err != nil || len(entries) != 0 {
+		t.Fatalf("failed mkdir: %s still holds %v (%v)", base, entries, err)
 	}
 }
