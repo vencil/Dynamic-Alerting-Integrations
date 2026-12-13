@@ -88,3 +88,24 @@ benches = ["BenchmarkFullDirLoad_MixedMode_100flat_900hier"]
 metric = "sec/op"
 max_delta_pct = 10
 reason = "內建層多兩個預設啟用鍵（#4719），每個租戶多解析兩列；省掉就是不出貨這兩個預設值"
+
+# #4742 步驟 4.2：租戶檔的 typed decode 順手留下 generic 文件與來源 SHA-256
+# 當紀錄（ThresholdConfig.written），merged_hash 讀紀錄、不再對同一份位元組重解析。
+# 冷掃描多一次 node→generic decode；成本從合併階段搬到掃描階段，reload 整體變快。
+[[accepted]]
+benches = ["BenchmarkScanDirTree_1000_Cold", "BenchmarkScanDirTree_Hierarchical_1000_Cold", "BenchmarkScanDirTree_1000_ColdVerdictUncached"]
+metric = "sec/op"
+max_delta_pct = 20
+reason = "冷掃描替每個租戶檔留下 generic 文件紀錄（#4742），merged_hash 改讀紀錄不再重解析；省掉就是合併時再解析一次"
+
+[[accepted]]
+benches = ["BenchmarkScanDirTree_1000_Cold", "BenchmarkScanDirTree_Hierarchical_1000_Cold"]
+metric = "B/op"
+max_delta_pct = 12
+reason = "冷掃描替每個租戶檔留下 generic 文件紀錄（#4742），merged_hash 改讀紀錄不再重解析；省掉就是合併時再解析一次"
+
+[[accepted]]
+benches = ["BenchmarkScanDirTree_1000_Cold", "BenchmarkScanDirTree_Hierarchical_1000_Cold", "BenchmarkScanDirTree_1000_ColdVerdictUncached", "BenchmarkScanDirTree_1000_ColdVerdictCached"]
+metric = "allocs/op"
+max_delta_pct = 10
+reason = "冷掃描替每個租戶檔留下 generic 文件紀錄（#4742），merged_hash 改讀紀錄不再重解析；省掉就是合併時再解析一次"
