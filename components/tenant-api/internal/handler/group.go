@@ -194,6 +194,39 @@ type PutGroupRequest struct {
 	Members []string `json:"members" validate:"min=1,max=1000,dive,min=1,max=256"`
 }
 
+// memberViolations reads members as the set of tenants it is (#4801): each
+// one a tenant id a write may name — ValidateWritableTenantID, the rule group
+// batch holds each member to when it runs — and none listed twice. Before,
+// "../x", "_defaults" or a tenant listed twice were stored, and only the
+// batch over the group refused them, one op at a time.
+func memberViolations(members []string) []Violation {
+	var out []Violation
+	first := make(map[string]int, len(members))
+	for i, m := range members {
+		field := fmt.Sprintf("members[%d]", i)
+		if err := ValidateWritableTenantID(m); err != nil {
+			out = append(out, Violation{Field: field, Reason: err.Error()})
+			continue
+		}
+		if j, dup := first[m]; dup {
+			out = append(out, Violation{Field: field, Reason: fmt.Sprintf("tenant %q is already members[%d]; a group lists each tenant once", m, j)})
+			continue
+		}
+		first[m] = i
+	}
+	return out
+}
+
+// violationOn reports whether any violation is on field or inside it.
+func violationOn(violations []Violation, field string) bool {
+	for _, v := range violations {
+		if v.Field == field || strings.HasPrefix(v.Field, field+"[") || strings.HasPrefix(v.Field, field+".") {
+			return true
+		}
+	}
+	return false
+}
+
 // PutGroup handles PUT /api/v1/groups/{id}
 //
 // Creates or updates a group. Writes to _groups.yaml via gitops writer.
@@ -216,7 +249,7 @@ type PutGroupRequest struct {
 // GROUP_ID_UNAVAILABLE that says nothing about that group
 // (writeGroupIDUnavailable — it discloses only that the id is taken). A
 // visible group the caller may not write keeps the 403. `members` must be
-// non-empty.
+// non-empty. #4801: each member a writable tenant id, none listed twice.
 //
 // @Summary     Create or update a group
 // @Tags        groups
@@ -225,7 +258,7 @@ type PutGroupRequest struct {
 // @Param       id   path     string          true "Group ID"
 // @Param       body body     PutGroupRequest true "Group definition"
 // @Success     200  {object} map[string]string
-// @Failure     400  {object} ErrorResponse "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE)"
+// @Failure     400  {object} ErrorResponse "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE), each a writable tenant id, none twice"
 // @Failure     403  {object} ErrorResponse "The caller may not write a member tenant (of the request, or of the visible stored group)"
 // @Failure     409  {object} ErrorResponse "Code GROUP_ID_UNAVAILABLE: the id is held by a group the caller cannot see — choose another id; do not retry. The body is the same whatever that group holds; it discloses only that the id is taken. Otherwise a state write lost a race (CONFLICT; retry)"
 // @Failure     413  {object} ErrorResponse
@@ -256,6 +289,12 @@ func PutGroup(d *Deps) http.HandlerFunc {
 		// `dive` doesn't render the offending key in the field path.
 		violations := ValidateStructTags(&req)
 		violations = append(violations, validateFilterMap(req.Filters, "filters")...)
+		if !violationOn(violations, "members") {
+			// Unless the tags refused members (too many, or one over the
+			// length cap, which this must not echo), in the same answer as
+			// any other field's refusal.
+			violations = append(violations, memberViolations(req.Members)...)
+		}
 		if len(violations) > 0 {
 			WriteValidationErrors(w, r, violations)
 			return
@@ -290,8 +329,6 @@ func PutGroup(d *Deps) http.HandlerFunc {
 		// the lock, for the reason DeleteGroup's in-lock check gives. There is
 		// deliberately no snapshot pre-check: DeleteGroup's comment records
 		// how a stale snapshot makes that one refuse callers who are entitled.
-		// `members: []` takes the same path — it is the shortest way to strip
-		// a group, and the request-side check has nothing to check for it.
 		var forbiddenOnDisk []string
 		if err := d.mutateState(r.Context(), statestore.KeyGroups, "groups", email,
 			func(current []byte) ([]byte, error) {
