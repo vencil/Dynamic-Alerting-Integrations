@@ -2,10 +2,6 @@
 title: "Alert Builder Wizard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "alert-builder/builder.js",
-  "_common/components/CopyButton.jsx"
-]
 ---
 
 import React, { useState, useMemo } from 'react';

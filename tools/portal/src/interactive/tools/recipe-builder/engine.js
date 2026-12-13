@@ -21,7 +21,8 @@ purpose: |
   Public API:
     recipeStatus(r)                 ADR-024 §8 lifecycle status (advisory)
     formSupported(recipe)           does the recipe have a form (vs YAML-only)
-    isValidName/Metric/Window(s)    per-field structural validators
+    isValidName/Metric(s)           per-field structural validators (the
+                                    window one is internal: isFieldValid)
     readThreshold(s)                a "value[:sev]" string as the exporter reads it
     parseThresholdValue(s)          its number, or NaN when the exporter reads none
     composeThreshold(f)             fold value + severity → "value:severity"
@@ -443,7 +444,6 @@ export {
   formSupported,
   isValidName,
   isValidMetric,
-  isValidWindow,
   readThreshold,
   parseThresholdValue,
   composeThreshold,

@@ -2,10 +2,6 @@
 title: "Routing Trace Wizard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "routing-trace/routing.js",
-  "_common/components/CopyButton.jsx"
-]
 ---
 
 import React, { useState, useMemo } from 'react';

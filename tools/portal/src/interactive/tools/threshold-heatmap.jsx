@@ -2,9 +2,6 @@
 title: "Threshold Heatmap"
 version: v2.9.0
 lang: en
-dependencies: [
-  "_common/hooks/useModalFocusTrap.js"
-]
 ---
 
 /**
@@ -18,7 +15,7 @@ dependencies: [
  * accent/interactive (blue → --da-color-accent), card backgrounds (white → --da-color-card-bg).
  */
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useModalFocusTrap } from './_common/hooks/useModalFocusTrap.js';
 import { RULE_PACK_DATA as RULE_PACKS, PACK_ORDER, getPackThresholds } from './_common/data/rule-packs.js';
 
@@ -55,11 +52,6 @@ function getCellSeverity(value, min, max, percentile95) {
     return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', symbol: '\u26A0\u26A0', tier: 'high' }; // ⚠⚠
   }
   return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', symbol: '\u26A0\u26A0', tier: 'high' };
-}
-
-// Back-compat wrapper (preserves existing call-sites).
-function getColorClass(value, min, max, percentile95) {
-  return getCellSeverity(value, min, max, percentile95).colorClass;
 }
 
 // Human-readable tier label for aria-label / screen-reader announcements.

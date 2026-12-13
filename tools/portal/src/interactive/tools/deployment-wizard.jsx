@@ -2,11 +2,6 @@
 title: "Deployment Profile Wizard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "deployment-wizard/fixtures/wizard-defaults.js",
-  "deployment-wizard/utils/generators.js",
-  "_common/hooks/useCopyToClipboard.js"
-]
 ---
 
 // PR-portal-10: data + helpers extracted to sibling subdirectory

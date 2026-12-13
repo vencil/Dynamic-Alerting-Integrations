@@ -2,12 +2,6 @@
 title: "CI/CD Setup Wizard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "cicd-setup-wizard/fixtures/wizard-defaults.js",
-  "cicd-setup-wizard/utils/generators.js",
-  "_common/components/ErrorBoundary.jsx",
-  "_common/hooks/useCopyToClipboard.js"
-]
 ---
 
 import React, { useState, useMemo } from 'react';

@@ -2,12 +2,6 @@
 title: "RBAC Setup Wizard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "rbac-setup-wizard/fixtures/wizard-defaults.js",
-  "rbac-setup-wizard/utils/generators.js",
-  "_common/components/ErrorBoundary.jsx",
-  "_common/hooks/useCopyToClipboard.js"
-]
 ---
 
 import React, { useState, useMemo, useCallback } from 'react';

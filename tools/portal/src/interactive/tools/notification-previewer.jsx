@@ -2,13 +2,9 @@
 title: "Notification Template Editor"
 version: v2.9.0
 lang: en
-dependencies: [
-  "notification-previewer/template-engine.js",
-  "_common/hooks/useCopyToClipboard.js"
-]
 ---
 
-import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 
 // PR-portal-17: template validation / extraction / preview-render / export
 // extracted to a unit-testable engine (was inline + 0%-covered). generateYAML/
@@ -422,7 +418,7 @@ const SAMPLE_ALERTS = [
 ];
 
 /* ── Template Editor Panel ── */
-function TemplateEditorPanel({ receiverType, template, onTemplateChange }) {
+function TemplateEditorPanel({ template, onTemplateChange }) {
   const [showVariables, setShowVariables] = useState(false);
   const titleErrors = useMemo(() => validateTemplate(template.titleTemplate), [template.titleTemplate]);
   const bodyErrors = useMemo(() => validateTemplate(template.bodyTemplate), [template.bodyTemplate]);
@@ -527,8 +523,6 @@ function TemplateEditorPanel({ receiverType, template, onTemplateChange }) {
 /* ── Export Panel ── */
 function ExportPanel({ receiverType, template }) {
   const { copied, copy } = useCopyToClipboard();
-  const yamlRef = useRef();
-  const jsonRef = useRef();
   const receiverLabel = RECEIVER_TYPES[receiverType].label;
 
   const handleCopy = (format) => {
@@ -757,7 +751,6 @@ export default function NotificationTemplateEditor() {
         {/* Center: Editor */}
         <div style={styles.section}>
           <TemplateEditorPanel
-            receiverType={receiverType}
             template={template}
             onTemplateChange={setTemplate}
           />
