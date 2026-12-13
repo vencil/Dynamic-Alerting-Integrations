@@ -436,8 +436,8 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
                      "than this tool; upgrade or rebuild it")
         # One line: only the line breaks fold (and each line's indent goes);
         # spaces inside a line, a file name's own, are kept as they are.
-        said = " ".join(ln.strip(" \t") for ln in printable_stderr(stderr).split("\n")
-                        if ln.strip(" \t"))
+        said = " ".join(ln.strip(" \t") for ln in printable_stderr(stderr).splitlines()
+                        if ln.strip(" \t"))  # splitlines: U+2028/U+2029 break a line too
         msg = (f"da-guard {what} exited {proc.returncode}{older}"
                + (f": {said}" if said else ""))
         if older:

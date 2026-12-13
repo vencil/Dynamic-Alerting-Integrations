@@ -378,6 +378,8 @@ def test_render_diff_keeps_the_file_da_guard_names_last() -> None:
     (f"start {_LONG}\\n  conf.d/the-file.yaml\\n", "x conf.d/the-file.yaml"),
     # only the line breaks fold: a name's own spaces (NBSP, runs) are kept
     ("  conf.d/a\\302\\240\\302\\240b  c.yaml: bad\\n", "exited 1: conf.d/a  b  c.yaml: bad"),
+    # U+2028 breaks a line for a reader as LF does: it folds too
+    ("conf.d/a.yaml: bad\\342\\200\\250line2\\n", "exited 1: conf.d/a.yaml: bad line2"),
 ])
 def test_parse_tree_refusal_names_all_of_da_guards_words_bounded(tmp_path, stderr, said) -> None:
     """#4774: da-guard's words in one line, through printable_stderr (its end
@@ -392,7 +394,7 @@ def test_parse_tree_refusal_names_all_of_da_guards_words_bounded(tmp_path, stder
         _lib_parse_tree._run_stdout(["parse-tree"], str(fake), 10.0)
     text = str(caught.value)
     assert text.endswith(said), text[-90:]
-    assert "\n" not in text and len(text) < 4200, len(text)
+    assert len(text.splitlines()) == 1 and len(text) < 4200, len(text)
     if len(stderr) > 4000:
         assert "earlier characters not shown)" in text, text[:120]
 
