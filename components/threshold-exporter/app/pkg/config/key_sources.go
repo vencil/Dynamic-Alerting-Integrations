@@ -81,7 +81,7 @@ func keySources(
 	for i, block := range chainBlocks {
 		for k, v := range block {
 			if v == nil || nullThreshold(k, v) {
-				continue // writes nothing (deepMerge skips it)
+				continue // writes nothing (mergeInto skips it)
 			}
 			if _, in := merged[k]; in {
 				level := i

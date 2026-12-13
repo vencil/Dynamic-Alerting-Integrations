@@ -58,7 +58,7 @@ func TestBatchTenants_RejectsOversizeBody(t *testing.T) {
 	initGitRepo(t, configDir)
 	gw := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
-	h := asUnrestricted(rbacMgr, BatchTenants(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect}))
+	h := asUnrestricted(rbacMgr, batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect}))
 
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -120,7 +120,7 @@ func TestBatchTenants_UnderTheBudgetReachesPerOpValidation(t *testing.T) {
 	// below hold even with a nil Writer. The point is that the request REACHES
 	// the writer, so the caller must actually be allowed to write.
 	rbacMgr := permissiveRBACManager(t)
-	h := BatchTenants(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
+	h := batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
 
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -289,7 +289,7 @@ func TestOversizeBatchCarriesAnErrorCode(t *testing.T) {
 	initGitRepo(t, configDir)
 	gw := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
-	h := asUnrestricted(rbacMgr, BatchTenants(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect}))
+	h := asUnrestricted(rbacMgr, batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect}))
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(body))
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -347,7 +347,7 @@ func TestGroupBatchRejectsOversizeBody(t *testing.T) {
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	gw := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
-	h := asUnrestricted(rbacMgr, GroupBatch(&Deps{State: mustDirState(configDir), Writer: gw, ConfigDir: configDir, RBAC: rbacMgr,
+	h := asUnrestricted(rbacMgr, groupBatchRoute(&Deps{State: mustDirState(configDir), Writer: gw, ConfigDir: configDir, RBAC: rbacMgr,
 		Groups: groups.NewDirManager(configDir), WriteMode: WriteModeDirect}))
 	req := newRequestWithChiParam("POST", "/api/v1/groups/production-dba/batch",
 		"id", "production-dba", bytes.NewBufferString(b.String()))
@@ -388,7 +388,7 @@ func TestBatchBodyCapIsInclusiveAndHonoursTheGlobalCap(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			configDir := t.TempDir()
-			h := BatchTenants(&Deps{Writer: newTestWriter(configDir), ConfigDir: configDir,
+			h := batchRoute(&Deps{Writer: newTestWriter(configDir), ConfigDir: configDir,
 				RBAC: permissiveRBACManager(t), WriteMode: WriteModeDirect,
 				MaxBatchBodyBytes: tc.batch, MaxBodyBytes: tc.global})
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch",
@@ -619,7 +619,7 @@ func TestUnboundedMapsAreRejectedBeforeTheWriteLock(t *testing.T) {
 				"rejected for the wrong reason", b.Len())
 		}
 		configDir := t.TempDir()
-		h := BatchTenants(&Deps{Writer: newTestWriter(configDir), ConfigDir: configDir,
+		h := batchRoute(&Deps{Writer: newTestWriter(configDir), ConfigDir: configDir,
 			RBAC: permissiveRBACManager(t), WriteMode: WriteModeDirect})
 		req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(b.String()))
 		req = setRequestIdentity(req, "a@a.com")
@@ -656,7 +656,7 @@ func TestUnboundedMapsAreRejectedBeforeTheWriteLock(t *testing.T) {
 		configDir := t.TempDir()
 		setupGroupsFile(t, configDir, testGroupsYAML)
 		mgr := unrestrictedRBAC(t)
-		h := asUnrestricted(mgr, GroupBatch(&Deps{State: mustDirState(configDir), Writer: newTestWriter(configDir), ConfigDir: configDir,
+		h := asUnrestricted(mgr, groupBatchRoute(&Deps{State: mustDirState(configDir), Writer: newTestWriter(configDir), ConfigDir: configDir,
 			Groups: groups.NewDirManager(configDir), RBAC: mgr,
 			WriteMode: WriteModeDirect}))
 		req := newRequestWithChiParam("POST", "/api/v1/groups/production-dba/batch",

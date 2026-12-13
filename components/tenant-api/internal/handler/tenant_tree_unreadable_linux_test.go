@@ -169,7 +169,7 @@ func TestTreeUnreadable_AsyncStoreFaultStoresNoEntryNames(t *testing.T) {
 	tasks := async.NewManager(1)
 	defer tasks.Close()
 	f.d.Tasks = tasks
-	w := f.do(t, BatchTenants(f.d), rbac.PermRead, "platform", "POST", "/api/v1/tenants/batch?async=true", "",
+	w := f.do(t, batchRoute(f.d), rbac.PermRead, "platform", "POST", "/api/v1/tenants/batch?async=true", "",
 		`{"operations":[{"tenant_id":"tu-a","patch":{"_silent_mode":"critical"}}]}`)
 	var sub map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &sub); err != nil || w.Code != http.StatusAccepted {

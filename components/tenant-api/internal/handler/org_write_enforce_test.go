@@ -394,7 +394,7 @@ func TestOrgWriteEnforce_BatchTenants_Sync(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(BatchTenants(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(batchRoute(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body=%s", w.Code, w.Body.String())
@@ -421,7 +421,7 @@ func TestOrgWriteEnforce_BatchTenants_Async(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(BatchTenants(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(batchRoute(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202; body=%s", w.Code, w.Body.String())
@@ -488,7 +488,7 @@ func TestOrgWriteEnforce_BatchTenants_Async_ResolvesOrgsAtExecutionTime(t *testi
 	req.Header.Set("Content-Type", "application/json")
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(BatchTenants(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(batchRoute(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202; body=%s", w.Code, w.Body.String())
 	}
@@ -539,7 +539,7 @@ func TestOrgWriteEnforce_BatchTenants_PRModePrevalidation(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(BatchTenants(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(batchRoute(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body=%s", w.Code, w.Body.String())
@@ -670,7 +670,7 @@ func TestOrgWriteEnforce_GroupBatch_Sync(t *testing.T) {
 	req := newRequestWithChiParam("POST", "/api/v1/groups/g-mixed/batch", "id", "g-mixed", body)
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(GroupBatch(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(groupBatchRoute(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body=%s", w.Code, w.Body.String())
@@ -752,7 +752,7 @@ func TestOrgWriteEnforce_GroupBatch_Async(t *testing.T) {
 	req := newRequestWithChiParam("POST", "/api/v1/groups/g-mixed/batch?async=true", "id", "g-mixed", body)
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(GroupBatch(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(groupBatchRoute(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202; body=%s", w.Code, w.Body.String())
@@ -849,7 +849,7 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch", batchBody(t))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(BatchTenants(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(batchRoute(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusUnprocessableEntity, true},
 		{"PUT", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
@@ -978,7 +978,7 @@ func TestValidationMessagesNameOnlyReadableTenants_PRMode(t *testing.T) {
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBuffer(b))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(BatchTenants(prDeps(f)), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(batchRoute(prDeps(f)), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusUnprocessableEntity},
 	} {
@@ -1038,7 +1038,7 @@ func TestValidationMessagesAsyncBatchNamesNoOtherTenant(t *testing.T) {
 		req := httptest.NewRequest("POST", target, bytes.NewBuffer(b))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(BatchTenants(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+		wrapWithRBACMiddleware(batchRoute(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 		return w
 	}
 	check := func(what, got string) {

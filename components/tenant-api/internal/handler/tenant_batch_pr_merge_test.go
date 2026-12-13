@@ -1,7 +1,7 @@
 package handler
 
 // #1097 self-review coverage: the PR-mode batch path builds a merge CLOSURE into
-// each PRBatchOp (BatchTenants) and runs the REAL mergePatchYAML under
+// each PRBatchOp (batchRoute) and runs the REAL mergePatchYAML under
 // WritePRBatch on a feature branch. The direct-path test drives the real merge
 // but the gitops PR tests use a passthrough merge, so a wiring regression (wrong
 // closure into PRBatchOp.Merge) would slip. This drives it end-to-end and
@@ -50,7 +50,7 @@ func TestBatchTenants_PRMode_PreservesExistingKeys(t *testing.T) {
 			return &platform.PRInfo{Number: 7, WebURL: "https://example/pr/7", State: "open"}, nil
 		},
 	}
-	h := BatchTenants(&Deps{
+	h := batchRoute(&Deps{
 		Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: rbacMgr,
 		WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
 	})

@@ -191,7 +191,7 @@ Deployment verification:
 ```bash
 kubectl get pods -n monitoring -l app=threshold-exporter
 curl -s http://localhost:8080/metrics | grep user_threshold
-curl -s http://localhost:8080/api/v1/config | python3 -m json.tool
+curl -s http://localhost:8080/api/v1/config   # a plain-text debug page, not JSON
 ```
 
 ### 6. Alertmanager Routing Migration

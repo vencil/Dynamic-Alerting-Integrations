@@ -202,9 +202,9 @@ func TestSimulateHandler_MethodNotAllowed(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/tenants/simulate", nil)
 	rec := httptest.NewRecorder()
-	simulateHandler()(rec, req)
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Errorf("GET status = %d, want 405", rec.Code)
+	exporterMux(newTestManager(nil)).ServeHTTP(rec, req)
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "POST" {
+		t.Errorf("GET status = %d, Allow %q; want 405, Allow POST", rec.Code, rec.Header().Get("Allow"))
 	}
 }
 

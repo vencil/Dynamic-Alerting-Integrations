@@ -52,6 +52,20 @@ linters:
         # so). Scoped to cmd/da-guard's non-test files by the exclusions below.
         - pattern: '^json\.(Unmarshal|NewDecoder)$'
           msg: 'da-guard reads JSON input through pkg/strictjson (strictjson.Decode, or decodeStringList): plain encoding/json keeps the last duplicate, ignores case and drops unknown names (#4723).'
+        # #4769: an HTTP handler reads the query the route table (routes.go)
+        # handed it, judged by pkg/strictquery: a query that parses, names
+        # each parameter once and names only those the route declared.
+        # r.URL.Query() keeps the first of two, drops a pair that does not
+        # parse with its error, and a name in another case is a name not
+        # given; url.ParseQuery and the request's Form readers are the same
+        # read by other doors. Scope (exclusions below, keyed on text
+        # '#4769'): every non-test file but routes.go and pkg/strictquery.
+        - pattern: '^url\.URL\.(Query|RawQuery)$'
+          msg: 'read the query the route table hands the handler, and declare its names on the route in routes.go: r.URL.Query() keeps the first duplicate, ignores case and drops what does not parse (#4769).'
+        - pattern: '^url\.ParseQuery$'
+          msg: 'read the query the route table hands the handler; pkg/strictquery is the one parse (#4769).'
+        - pattern: '^http\.Request\.(Form|PostForm|MultipartForm|FormValue|PostFormValue|ParseForm|ParseMultipartForm|FormFile)$'
+          msg: 'read the query the route table hands the handler; the Form readers merge query and body and keep the first duplicate (#4769).'
     errcheck:
       # CLI/stdout writes are intentional fire-and-forget; checking their error is
       # noise (they only fail on a broken stdout, where there is nothing to do).
@@ -74,6 +88,7 @@ linters:
             - "**/pkg/keyverdict/**"
             - "**/pkg/tenantid/**"
             - "**/pkg/strictjson/**"
+            - "**/pkg/strictquery/**"
           deny:
             - pkg: net/http
               desc: pure logic packages (CLI-reusable) must not import net/http
@@ -111,6 +126,20 @@ linters:
           - forbidigo
       - path: _test\.go
         text: '#4723'
+        linters:
+          - forbidigo
+      # #4769 rule reports in every non-test file but the route table and
+      # the package that reads the query for it.
+      - path: ^routes\.go$
+        text: '#4769'
+        linters:
+          - forbidigo
+      - path: pkg/strictquery/
+        text: '#4769'
+        linters:
+          - forbidigo
+      - path: _test\.go
+        text: '#4769'
         linters:
           - forbidigo
 

@@ -148,11 +148,10 @@ func FuzzParseMetricKey(f *testing.F) {
 	})
 }
 
-// FuzzDeepMerge — never panics on arbitrary YAML-shaped maps. Properties:
-//   - merging with nil override returns a deep copy of base
-//   - keys in override that map to nil cause deletion from result
-//   - merging is purely additive when keys don't collide
-func FuzzDeepMerge(f *testing.F) {
+// FuzzMergeInto — never panics on arbitrary YAML-shaped maps, and never
+// writes the override it merges in: a parsed level is shared by every
+// tenant's merge.
+func FuzzMergeInto(f *testing.F) {
 	// Seed with a few key patterns. The fuzzer can't synthesize maps
 	// directly (Go fuzz only supports primitive types), so we encode
 	// them as a join of `key:value;key:value` and parse to map[string]any.
@@ -169,21 +168,19 @@ func FuzzDeepMerge(f *testing.F) {
 	f.Fuzz(func(t *testing.T, baseEnc, overrideEnc string) {
 		base := decodeMap(baseEnc)
 		override := decodeMap(overrideEnc)
-		// Take a copy of base BEFORE the merge to verify it isn't mutated.
-		baseSnapshot := decodeMap(baseEnc)
+		// Take a copy of override BEFORE the merge to verify it isn't mutated.
+		overrideSnapshot := decodeMap(overrideEnc)
 
-		_ = deepMerge(base, override)
+		mergeInto(base, override)
 
-		// Property: deepMerge does not mutate `base` (it deepCopyMap-s it
-		// internally before applying override).
-		if !mapEqual(base, baseSnapshot) {
-			t.Errorf("deepMerge mutated base: was %v, now %v", baseSnapshot, base)
+		if !mapEqual(override, overrideSnapshot) {
+			t.Errorf("mergeInto mutated override: was %v, now %v", overrideSnapshot, override)
 		}
 	})
 }
 
 // decodeMap parses "k:v;k:v" → map[string]any. "nil" value → nil entry.
-// Used by FuzzDeepMerge to translate fuzzer-supplied strings into maps.
+// Used by FuzzMergeInto to translate fuzzer-supplied strings into maps.
 func decodeMap(enc string) map[string]any {
 	out := make(map[string]any)
 	if enc == "" {

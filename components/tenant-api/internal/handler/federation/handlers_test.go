@@ -165,7 +165,7 @@ func TestListFederationTokens_Success(t *testing.T) {
 	req.Header.Set("X-Forwarded-Groups", "fed-admins")
 
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(ListFederationTokens(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(listTokensRoute(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200, body: %s", w.Code, w.Body.String())
@@ -194,7 +194,7 @@ func TestListFederationTokens_MissingTenantID(t *testing.T) {
 	req.Header.Set("X-Forwarded-Groups", "fed-admins")
 
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(ListFederationTokens(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(listTokensRoute(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", w.Code)
@@ -211,7 +211,7 @@ func TestListFederationTokens_ForbiddenWithoutAdmin(t *testing.T) {
 	req.Header.Set("X-Forwarded-Groups", "fed-viewers")
 
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(ListFederationTokens(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(listTokensRoute(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
 		t.Errorf("status = %d, want 403", w.Code)
@@ -319,7 +319,7 @@ func TestListFederationTokens_RejectsInvalidTenantID(t *testing.T) {
 	req.Header.Set("X-Forwarded-Groups", "fed-admins")
 
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(ListFederationTokens(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(listTokensRoute(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", w.Code)

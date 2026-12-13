@@ -590,7 +590,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE)",
+                        "description": "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE), each a writable tenant id, none twice",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }

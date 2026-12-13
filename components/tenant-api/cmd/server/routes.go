@@ -190,8 +190,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 
 		// v2.8.0 Phase .c C-1: server-side search / filter / pagination.
 		// Snapshot cache shared with /tenants via Deps.SearchCache.
-		r.With(anyTenantRead, handler.AcceptQuery("q", "environment", "tier", "domain", "expected_exporters", "tag",
-			"page_size", "offset", "sort", "db_type")).
+		r.With(anyTenantRead, handler.AcceptQuery(handler.SearchQuery...)).
 			Get("/tenants/search", handler.SearchTenants(deps))
 
 		// ADR-027 §5: the portal's simulate-preview widget is answered here
@@ -221,7 +220,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			// v2.9.0 ADR-024 §3 (#741): metric discovery catalog for the
 			// portal recipe-authoring UX. Read-only Prometheus proxy;
 			// route middleware enforces RBAC read on {id}.
-			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery("q")).
+			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery(handler.DiscoverQuery...)).
 				Get("/metrics", handler.DiscoverMetrics(deps))
 
 			// ADR-027 §5: would-fire preview of one recipe. The read gate
@@ -256,7 +255,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 
 		// Batch operations — route-level middleware checks read on some tenant;
 		// per-tenant write permission is enforced inside the handler.
-		r.With(anyTenantRead, handler.AcceptQuery("async")).
+		r.With(anyTenantRead, handler.AcceptQuery(handler.BatchQuery...)).
 			Post("/tenants/batch", handler.BatchTenants(deps))
 
 		// Group management (v2.5.0) — RBAC-filtered list. Every group route
@@ -275,7 +274,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			r.With(handler.AcceptPathID(handler.Group), anyTenantWrite, handler.AcceptQuery()).
 				Delete("/", handler.DeleteGroup(deps))
 
-			r.With(handler.AcceptPathID(handler.Group), anyTenantRead, handler.AcceptQuery("async")).
+			r.With(handler.AcceptPathID(handler.Group), anyTenantRead, handler.AcceptQuery(handler.BatchQuery...)).
 				Post("/batch", handler.GroupBatch(deps))
 		})
 
@@ -307,7 +306,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 		// PR/MR tracking (v2.6.0 Phase C — ADR-011 PR-based write-back)
 		// Works for both GitHub PRs and GitLab MRs via platform.Tracker
 		if deps.PRTracker != nil {
-			r.With(anyTenantRead, handler.AcceptQuery("tenant")).
+			r.With(anyTenantRead, handler.AcceptQuery(handler.PRQuery...)).
 				Get("/prs", handler.ListPRs(deps))
 		}
 
@@ -341,14 +340,14 @@ func buildRouter(rd routerDeps) *chi.Mux {
 		// platform-"*" admin check (the federation PUT and backfill bars were
 		// tightened to it too, #3160) — lives at the top of the handler with a
 		// constant 403 (no tenant-enumeration oracle).
-		r.With(platformRead, handler.AuditBar(rbacMgr), handler.AcceptPathID(handler.TenantRead), handler.AcceptQuery("include", "view")).
+		r.With(platformRead, handler.AuditBar(rbacMgr), handler.AcceptPathID(handler.TenantRead), handler.AcceptQuery(handler.AccessReportQuery...)).
 			Get("/audit/tenants/{id}/access-report", handler.GetTenantAccessReport(deps))
 
 		// P7 what-if dry-run: same /audit segment, same route middleware, same in-handler bar with the byte-identical
 		// constant 403. POST because it carries a candidate _rbac.yaml body —
 		// it computes reports and commits NOTHING (see the write-route
 		// manifest's gateWriteOpPlatformAdmin entry).
-		r.With(platformRead, handler.AuditBar(rbacMgr), handler.AcceptPathID(handler.TenantRead), handler.AcceptQuery("include", "view")).
+		r.With(platformRead, handler.AuditBar(rbacMgr), handler.AcceptPathID(handler.TenantRead), handler.AcceptQuery(handler.AccessReportQuery...)).
 			Post("/audit/tenants/{id}/access-report/dry-run", handler.DryRunTenantAccessReport(deps))
 
 		// Federation token endpoint (v2.9.0 — ADR-020 §Token).
@@ -360,7 +359,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			r.Route("/federation/tokens", func(r chi.Router) {
 				r.With(anyTenantRead, handler.AcceptQuery()).
 					Post("/", federation.CreateFederationToken(deps))
-				r.With(anyTenantRead, handler.AcceptQuery("tenant_id")).
+				r.With(anyTenantRead, handler.AcceptQuery(federation.ListTokensQuery...)).
 					Get("/", federation.ListFederationTokens(deps))
 				r.With(handler.AcceptPathID(handler.Opaque), anyTenantRead, handler.AcceptQuery()).
 					Delete("/{id}", federation.DeleteFederationToken(deps))

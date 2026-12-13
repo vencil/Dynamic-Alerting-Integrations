@@ -217,7 +217,7 @@ func TestBatchTenants_ServerSideOpFailureNamesNoServerPath(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(BatchTenants(deps), rbacMgr, "read", nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(batchRoute(deps), rbacMgr, "read", nil).ServeHTTP(w, req)
 
 	if strings.Contains(w.Body.String(), configDir) {
 		t.Errorf("batch response carries conf.d's path: %s", w.Body.String())
@@ -285,7 +285,7 @@ func TestPutTenant_ServerSideWriteFailureNamesNoServerPath(t *testing.T) {
 func TestDiscoverMetrics_UpstreamFailureNamesNoUpstream(t *testing.T) {
 	t.Parallel()
 	const upstream = "http://127.0.0.1:1" // nothing listens: connection refused
-	h := DiscoverMetrics(&Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(upstream)})
+	h := discoverRoute(&Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(upstream)})
 	w := httptest.NewRecorder()
 	h(w, newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil))
 

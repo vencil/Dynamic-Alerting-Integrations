@@ -22,7 +22,7 @@ package guard
 // missing. The reachable ways a required path still lands on nil are
 // (a) neither the defaults chain nor the tenant ever supplied it, and
 // (b) a nil nested inside a subtree the tenant introduced wholesale —
-// deepMerge copies a brand-new subtree verbatim, nils included.
+// the leaf merge (mergeInto) copies a brand-new subtree verbatim, nils included.
 //
 // Field types and value ranges are not checked: the caller's
 // RequiredFields list is pure presence assertions.

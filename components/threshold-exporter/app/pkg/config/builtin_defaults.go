@@ -49,7 +49,7 @@ package config
 //     tenant-api write check): seedBuiltinDefaults, after the root carrier is
 //     merged;
 //   - the generic defaults chain (/effective, merged_hash, key_sources,
-//     /simulate): fillBuiltinUnder, under the fold (foldDefaults), under
+//     /simulate): fillBuiltinUnder, under the leaf merge (guardMerges), under
 //     merged_hash's chain (writtenChain) and under the view (effectiveView).
 //
 // ⛔ WITHHELD WHEN THE ROOT CANNOT BE READ. A root carrier that exists but
@@ -438,7 +438,7 @@ func BuiltinDefaultText(key string) string {
 // without it, in place: every built-in key m does not hold gets the
 // platform's value. It is the fold with the layer as its first input — a
 // level that writes a key (any value, a schedule included) replaces it, and
-// one that writes null or a schedule writing nothing leaves it (deepMerge) —
+// one that writes null or a schedule writing nothing leaves it (mergeInto) —
 // without copying the layer through every level of every tenant's chain.
 func fillBuiltinUnder(m map[string]any) {
 	for k, v := range builtinDefaults {

@@ -151,7 +151,7 @@ func TestGroupBatch_CommitFailureIsInternalError(t *testing.T) {
 	req := newRequestWithChiParam("POST", "/api/v1/groups/g-one/batch", "id", "g-one",
 		bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
 	req.Header.Set("Content-Type", "application/json")
-	w := wmServe(d, GroupBatch(d), req)
+	w := wmServe(d, groupBatchRoute(d), req)
 	wantInternalWriteFailure(t, w.Code, w.Body.Bytes(), dir)
 }
 
@@ -414,7 +414,7 @@ func TestAsyncBatch_TimedOutTaskSaysWriteCancelled(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(d.RBAC.HeaderResolver())(d.RBAC.Middleware(rbac.PermRead, nil)(BatchTenants(d))).ServeHTTP(w, req)
+	rbac.ResolveIdentity(d.RBAC.HeaderResolver())(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
 	var acc struct {
 		TaskID string `json:"task_id"`
 	}

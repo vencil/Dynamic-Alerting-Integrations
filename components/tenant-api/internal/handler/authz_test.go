@@ -368,7 +368,7 @@ func TestListPRs_FiltersBulkListByTenantAccess(t *testing.T) {
 `)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/prs", nil)
-	w := servePopulatingRBAC(t, ListPRs(&Deps{PRTracker: tracker, RBAC: rbacMgr}), req,
+	w := servePopulatingRBAC(t, listPRsRoute(&Deps{PRTracker: tracker, RBAC: rbacMgr}), req,
 		"alice@example.com", []string{"viewers"})
 
 	if w.Code != http.StatusOK {
@@ -403,7 +403,7 @@ func TestListPRs_TenantQueryReturnsEmptyWhenForbidden(t *testing.T) {
 `)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/prs?tenant=db-secret", nil)
-	w := servePopulatingRBAC(t, ListPRs(&Deps{PRTracker: tracker, RBAC: rbacMgr}), req,
+	w := servePopulatingRBAC(t, listPRsRoute(&Deps{PRTracker: tracker, RBAC: rbacMgr}), req,
 		"alice@example.com", []string{"viewers"})
 
 	if w.Code != http.StatusOK {
