@@ -99,12 +99,7 @@ _GIT_TIMEOUT_SECONDS = 600
 
 
 class GitReadError(Exception):
-    """Reading the base tree from git failed. *returncode*: git's exit
-    code, None when it was not git's exit that failed."""
-
-    def __init__(self, message: str, returncode: Optional[int] = None) -> None:
-        super().__init__(message)
-        self.returncode = returncode
+    """Reading the base tree from git failed."""
 
 
 class BadWrite(Exception):
@@ -179,26 +174,22 @@ def git_env(git: str) -> dict:
                                f"variables (exit {proc.returncode})")
         _LOCAL_ENV_VARS[git] = frozenset(n for n in names if not n.startswith("GIT_CONFIG"))
     env = {k: v for k, v in os.environ.items() if k not in _LOCAL_ENV_VARS[git]}
-    # #4570: no system-wide attributes (/etc/gitattributes): what a render
-    # judges are the base commit's attributes (`CHECK_ATTR_ARGV`).
-    env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_LITERAL_PATHSPECS="1",
-               GIT_ATTR_NOSYSTEM="1")
+    env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_LITERAL_PATHSPECS="1")
     return env
 
 
-def run_git(git: str, repo: str, *args: str, stdin=None, stdin_bytes: Optional[bytes] = None) -> bytes:
-    """*git* ``-C`` *repo* *args*: its stdout, or `GitReadError`. Its stdin
-    is the file *stdin*, or the bytes *stdin_bytes*."""
+def run_git(git: str, repo: str, *args: str, stdin=None) -> bytes:
+    """*git* ``-C`` *repo* *args*: its stdout, or `GitReadError`."""
     env = git_env(git)
     # The judgement deadline ends this (killpg on the whole group) long
     # before the timeout; the timeout only bounds a git that outlives it.
-    proc = subprocess.run([git, "-C", repo, *args], stdin=stdin, input=stdin_bytes,
+    proc = subprocess.run([git, "-C", repo, *args], stdin=stdin,
                           capture_output=True, env=env, check=False,
                           timeout=_GIT_TIMEOUT_SECONDS)
     if proc.returncode != 0:
         err = printable_stderr(proc.stderr) or "no message on stderr"
         sub = next((a for a in args if not a.startswith("-") and "=" not in a), args[0])
-        raise GitReadError(f"git {sub} exited {proc.returncode}: {err}", proc.returncode)
+        raise GitReadError(f"git {sub} exited {proc.returncode}: {err}")
     return proc.stdout
 
 
@@ -937,115 +928,8 @@ def render(job: ChildJob, tree_dir: str) -> dict:
         # the one it gives (a fault of the program, as for any other).
         _lib_tool_fault.record("da-guard", _lib_parse_tree.CONFD_SPLIT, "bad_output")
         return _render_fault(exc)
-    try:
-        unpinned = unpinned_checkouts(job, confd, rel, [f["path"] for f in files])
-    except MemoryError:
-        return {"outcome": "memory"}
-    except (GitReadError, subprocess.SubprocessError, OSError) as exc:
-        # The base commit was read whole above: a check-attr that fails now
-        # is the git program's fault (one older than 2.40 has no --source:
-        # exit 129), never a retryable read of the request's base.
-        _lib_tool_fault.record("git", CHECK_ATTR, _check_attr_fault(exc))
-        return _render_fault(exc)
-    if unpinned:
-        return {"outcome": "render_config",
-                "detail": "the base commit's .gitattributes must give each of these paths "
-                          "`-text` (or `text eol=lf`), so that every checkout has the bytes split "
-                          "here (`da-tools init --deploy kustomize` writes such a .gitattributes): "
-                          + "; ".join(unpinned[:20])
-                          + (f"; and {len(unpinned) - 20} more" if len(unpinned) > 20 else "")}
     return {"rendered": {"render_config": rel, "out_dir": "/".join(out_rel.split(os.sep)),
                          "files": files}}
-
-
-#: The git attributes that can make a checkout's bytes differ from the git
-#: object's (gitattributes(5): end-of-line conversion, filters, `$Id$`
-#: expansion, re-encoding).
-CHECKOUT_ATTRS = ("text", "eol", "crlf", "filter", "ident", "working-tree-encoding")
-
-#: The subcommand a check-attr fault is recorded under (`_lib_tool_fault`).
-CHECK_ATTR = "check-attr"
-
-#: #4570: how every check-attr of this service runs (a render's and the
-#: self-check's probe), after ``git -C <--repo>``: with no per-user
-#: attributes file (``core.attributesFile``, ``~/.config/git/attributes``)
-#: and, through `git_env`, no system one — sources a checkout of the
-#: customer's repository elsewhere does not have. ⛔ ``$GIT_DIR/info/attributes``
-#: cannot be turned off and outranks a commit's .gitattributes: the
-#: self-check's probe refuses a --repo that has one answering
-#: (``foreign_attributes``).
-CHECK_ATTR_ARGV = ("-c", f"core.attributesFile={os.devnull}", CHECK_ATTR)
-
-#: git's exit code for an option it does not know (`--source`: git < 2.40).
-_GIT_USAGE_EXIT = 129
-
-
-def _check_attr_fault(exc: BaseException) -> str:
-    """The `_lib_tool_fault` reason of a check-attr that did not answer."""
-    if isinstance(exc, subprocess.TimeoutExpired):
-        return "timed_out"
-    if isinstance(exc, GitReadError):
-        return "stale" if exc.returncode == _GIT_USAGE_EXIT else "unexpected_exit"
-    if isinstance(exc, OSError):
-        return _lib_tool_fault.os_error_reason(exc)
-    return "unexpected_exit"
-
-
-def _unpinned(attrs: "dict[str, str]") -> Optional[str]:
-    """Why a path with *attrs* (check-attr's values) is not checked out as
-    its object's bytes on every machine, or None.
-
-    ⛔ Pinned means said by the attributes, not inferred from their absence:
-    with ``text`` unspecified (no attribute at all) a checkout converts line
-    endings by its own ``core.autocrlf`` / ``core.eol`` — a Windows clone
-    with ``core.autocrlf=true`` writes CRLF — which no service can know.
-    So: ``text`` set with ``eol=lf`` (normalized on commit, LF on every
-    checkout), or ``text`` unset (``-text``, the ``binary`` macro: never
-    converted). Any filter, ``ident``, ``working-tree-encoding`` or
-    ``crlf`` rewrites the bytes on checkout whatever ``text`` says."""
-    for name in ("filter", "ident", "working-tree-encoding", "crlf"):
-        if attrs.get(name, "unspecified") not in ("unspecified", "unset"):
-            return f"{name}={attrs[name]}"
-    text, eol = attrs.get("text", "unspecified"), attrs.get("eol", "unspecified")
-    if text == "unset" or (text == "set" and eol == "lf"):
-        return None
-    return f"text={text}, eol={eol}"
-
-
-def unpinned_checkouts(job: ChildJob, confd: str, render_config: str,
-                       out_paths: "list[str]") -> "list[str]":
-    """#4570: the paths whose checkout is not pinned to their git object's
-    bytes (`_unpinned`), each with the attributes that say so — the judged
-    tree's files (below *confd*, at --config-subdir in --repo), the render
-    config (*render_config*) and the split's files (*out_paths*), all
-    relative to --repo. The service splits git objects; the repository's CI
-    splits a checkout and compares it with the committed split, so the two
-    agree only when no checkout converts any of them. The attributes are
-    the base commit's (``git check-attr --source``, git 2.40+), never a
-    working tree's; a write of a ``.gitattributes`` counts as unpinned (it
-    changes them for the commit the write lands in). ``-z`` output is
-    ``path NUL attribute NUL value NUL`` per attribute."""
-    paths = []
-    for dirpath, dirnames, names in os.walk(confd):
-        dirnames.sort()
-        for name in sorted(names):
-            rel = os.path.relpath(os.path.join(dirpath, name), confd).split(os.sep)
-            paths.append("/".join([job.config_subdir, *rel]) if job.config_subdir else "/".join(rel))
-    paths += [render_config, *out_paths]
-    found = [f"{shown_file(w.path)}: a .gitattributes written" for w in job.request.writes
-             if w.path.rsplit("/", 1)[-1] == ".gitattributes"]
-    out = run_git(job.git, job.repo, *CHECK_ATTR_ARGV, "-z", "--stdin", "--source", job.request.base_commit,
-                  *CHECKOUT_ATTRS, stdin_bytes=b"".join(os.fsencode(p) + b"\0" for p in paths))
-    fields = out.split(b"\0")
-    attrs: "dict[str, dict[str, str]]" = {}
-    for i in range(0, len(fields) - 2, 3):
-        path, name, value = (f.decode("utf-8", "surrogateescape") for f in fields[i:i + 3])
-        attrs.setdefault(path, {})[name] = value
-    for path in paths:
-        why = _unpinned(attrs.get(path, {}))
-        if why is not None:
-            found.append(f"{shown_file(path)}: {why}")
-    return found
 
 
 def _split_files(out_dir: str, root: str) -> list:

@@ -22,7 +22,7 @@ for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
 from _lib_yaml_strict import DuplicateKeyError, strict_safe_load  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION  # noqa: E402
 import _init_lang  # noqa: E402
-from _init_layout import _GITATTRIBUTES_REL, _GL_ROOT_SHELL_REL, _MARKER_REL  # noqa: E402
+from _init_layout import _GL_ROOT_SHELL_REL, _MARKER_REL  # noqa: E402
 from _init_dupkey import _duplicate_key_where  # noqa: E402
 from _init_confd_tree import _ConfdPlan  # noqa: E402
 from _init_plan import _preview_files  # noqa: E402
@@ -286,17 +286,14 @@ def _still_generated(config: dict, output_dir: str,
     """Output-relative paths this configuration generates (marker excluded).
 
     The preview set, plus the root `.gitlab-ci.yml` whenever the GitLab leg
-    is selected and `.gitattributes` whenever kustomize is: init writes each
-    only when there is none yet, so a re-run with the same flags does not
-    list it, yet still needs it.
+    is selected: init writes that shell only when there is none yet, so a
+    re-run with the same --ci does not list it, yet still needs it.
     """
     out = Path(output_dir)
     paths = {Path(p).relative_to(out).as_posix()
              for p in _preview_files(config, output_dir, plan)}
     if config['ci'] in ('gitlab', 'both'):
         paths.add(_GL_ROOT_SHELL_REL.as_posix())
-    if config['deploy'] == 'kustomize':  # #4570: written only when there is none, too
-        paths.add(_GITATTRIBUTES_REL)
     paths.discard(_MARKER_REL)
     return paths
 

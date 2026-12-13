@@ -13,7 +13,16 @@ package main
 // with k8s.io/apimachinery's own rules; and the manifest is serialized with
 // sigs.k8s.io/yaml, the library kubectl writes `-o yaml` with. Nothing here
 // shells out, and nothing re-reads a file: every shard is built from the
-// bytes the walk read, so a name always describes the content it ships.
+// bytes the walk read with their line endings normalized (lfLineEndings),
+// so a name always describes the content it ships.
+//
+// Why normalized: the same commit is split in three places that can see
+// different line endings — a customer's CI splits its checkout, the
+// pre-commit hook splits the working tree, and the generator service splits
+// the git objects — and a checkout's line endings are its clone's own
+// choice (a Windows clone with core.autocrlf=true writes CRLF). With CRLF
+// read as LF, the split is the same whatever line endings a copy has, and
+// no git attribute has to pin them.
 
 import (
 	"bytes"
@@ -119,6 +128,19 @@ type confdSplitOut struct {
 func isShardBoundary(key string) bool {
 	sum := sha256.Sum256([]byte(key))
 	return binary.BigEndian.Uint16(sum[:2])%shardBoundaryEvery == 0
+}
+
+// lfLineEndings returns a copy of b with every CRLF ("\r\n") read as LF
+// ("\n"); a CR not followed by LF stays. The one place a shipped file's
+// bytes are made (see the file comment for why): its size, its key's
+// value, the shard hash and the manifest all see these bytes. Never nil, so
+// an empty file ships as an empty value.
+func lfLineEndings(b []byte) []byte {
+	out := bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
+	if out == nil {
+		out = []byte{}
+	}
+	return out
 }
 
 // planShards returns the keys of each shard, in order, for values of
@@ -666,10 +688,7 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 	values := map[string][]byte{}
 	var big []string
 	for _, rel := range rels {
-		data := scan.Files[rel].Data
-		if data == nil {
-			data = []byte{}
-		}
+		data := lfLineEndings(scan.Files[rel].Data)
 		if len(data) > shardDataLimitBytes {
 			big = append(big, fmt.Sprintf("%s: %d bytes", rel, len(data)))
 		}

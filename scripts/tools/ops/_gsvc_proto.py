@@ -133,7 +133,7 @@ def tool_faults_of(result: dict) -> list:
     import _lib_tool_fault
     out = []
     for f in result.get("faults") or ():
-        if not isinstance(f, dict) or f.get("binary") not in _lib_tool_fault.RECORDED_BINARIES \
+        if not isinstance(f, dict) or f.get("binary") not in _lib_tool_fault.BINARIES \
                 or f.get("reason") not in _lib_tool_fault.FAULT_REASONS:
             continue
         sub = f.get("subcommand")
@@ -166,13 +166,9 @@ SELF_CHECK_PROGRAM_REASONS = ("not_found", "not_executable", "exec_failed", "tim
 #: ``repo_unreadable`` — git, the reader of --repo, no longer reads it as the
 #: service judged it at start (``generator_service._repo_judgement``), did
 #: not answer within the time limit, or could not be run; ``internal_error``
-#: — this service could not run the probe; ``stale`` (#4570) — the git
-#: takes no ``check-attr --source`` (older than 2.40), so a render's
-#: attribute check cannot run; ``foreign_attributes`` (#4570) — --repo's
-#: ``$GIT_DIR/info/attributes`` answers for a path no commit has, and it
-#: outranks the base commit's .gitattributes a render judges.
+#: — this service could not run the probe.
 SELF_CHECK_GIT_BINARY = "git"
-SELF_CHECK_GIT_REASONS = ("repo_unreadable", "stale", "foreign_attributes", "internal_error")
+SELF_CHECK_GIT_REASONS = ("repo_unreadable", "internal_error")
 #: Every reason a ``self_check`` failure can carry: the two sets above, each
 #: reason once. The docs list exactly these (tests/ops/test_gsvc_self_check.py).
 SELF_CHECK_REASONS = tuple(dict.fromkeys((*SELF_CHECK_PROGRAM_REASONS,

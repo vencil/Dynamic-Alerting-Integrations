@@ -39,27 +39,17 @@ T_B = "tenants:\n  t-b:\n    mysql_connections: \"60\"\n"
 RENDER = "namespace: monitoring\nname: shard-base\n"
 BASE_FILES = {"_defaults.yaml": DEFAULTS, "t-a.yaml": T_A, "t-b.yaml": T_B}
 
-from _init_deploy import _gen_gitattributes  # noqa: E402
 from _init_layout import _RENDER_CONFIG_REL  # noqa: E402
 
-#: #4570: the .gitattributes `da-tools init --deploy kustomize` writes beside
-#: conf.d — what a base commit needs for the service to render it.
-PINNED = _gen_gitattributes()
 
-
-def _commit(repo: Path, files: dict, render: "str | None", *, symlink: bool = False,
-            attributes: "str | None" = PINNED) -> str:
+def _commit(repo: Path, files: dict, render: "str | None", *, symlink: bool = False) -> str:
     """conf.d/ ← *files*, the render config beside it ← *render* (None: no
-    such file; *symlink*: a symlink to a file holding it), the .gitattributes
-    beside them ← *attributes* (None: no such file); commit."""
+    such file; *symlink*: a symlink to a file holding it); commit."""
     cfg = repo / proto.RENDER_CONFIG_FILE
     target = repo / "render-target.yaml"
-    ga = repo / ".gitattributes"
-    for p in (cfg, target, ga):
+    for p in (cfg, target):
         if p.is_symlink() or p.exists():
             p.unlink()
-    if attributes is not None:
-        ga.write_text(attributes, encoding="utf-8")
     if render is not None:
         if symlink:
             target.write_text(render, encoding="utf-8")
@@ -271,95 +261,7 @@ def test_findings_are_not_rendered(world):
     assert _splits(world["log"]) == before
 
 
-# ── 盲審第二輪：過大的結果、會改寫 checkout 的 git 屬性 ─────────────────
-
-def _log_text(world) -> str:
-    return (world["tmp"] / "svc" / "service.log").read_text(encoding="utf-8", errors="replace")
-
-
-def _commit_with_attributes(repo: Path, attributes: "str | None") -> str:
-    """The base tree and render config, with *attributes* as the
-    .gitattributes beside them (None: none)."""
-    return _commit(repo, BASE_FILES, RENDER, attributes=attributes)
-
-
-_ONLY_RENDER_CONFIG = "/" + proto.RENDER_CONFIG_FILE
-
-
-@pytest.mark.parametrize("attributes,rejected", [
-    (PINNED, False),
-    ("* text eol=lf\n", False),
-    ("* -text\n", False),
-    ("* binary\n", False),                     # the macro: -text -diff -merge
-    (None, True),                              # no attribute: the checkout's core.autocrlf decides
-    ("*.md text eol=lf\n", True),              # pins none of the judged paths
-    ("*.yaml eol=lf\n", True),                 # text unspecified
-    ("* text\n", True),                        # eol unspecified: core.eol decides
-    ("* text=auto eol=lf\n", True),
-    ("* text eol=crlf\n", True),
-    (PINNED + "*.yaml filter=no-such-driver\n", True),  # named, even with no driver here
-    (PINNED + "*.yaml ident\n", True),
-    (PINNED + "*.yaml working-tree-encoding=ISO-8859-1\n", True),
-    (PINNED + "*.yaml crlf\n", True),
-    (PINNED + _ONLY_RENDER_CONFIG + " working-tree-encoding=ISO-8859-1\n", True),
-    (PINNED + _ONLY_RENDER_CONFIG + " filter=no-such-driver\n", True),
-    (PINNED + _ONLY_RENDER_CONFIG + " -text\n", False),
-    ("* text eol=lf\n/{OUT}/** text eol=crlf\n", True),  # only the split's own paths
-], ids=["init", "all-lf", "no-text", "binary", "none", "other-files", "eol-lf-alone", "text",
-        "text-auto-lf", "text-eol-crlf", "filter", "ident", "encoding", "crlf",
-        "render-config-encoding", "render-config-filter", "render-config-no-text", "out-dir-only"])
-def test_only_attributes_that_pin_every_checkout_are_rendered(world, attributes, rejected):
-    """The service splits git objects; the repository's CI splits a checkout
-    and compares the two. Every judged conf.d file, the render config and
-    every file of the split must be pinned by the base commit's attributes
-    (`check-attr --source`): `text eol=lf` or `-text`, and nothing that
-    rewrites bytes. Anything else — no attribute at all included — refuses."""
-    if attributes and "{OUT}" in attributes:
-        _s, doc = world["svc"].validate(world["base"], [], render=True)
-        attributes = attributes.replace("{OUT}", doc["rendered"]["out_dir"])
-    base = _commit_with_attributes(world["repo"], attributes)
-    try:
-        before = _log_text(world).count("rejected (render_config)")
-        status, doc = world["svc"].validate(base, [_write("t-a.yaml", T_A + "# ga\n")], render=True)
-        assert status == 200, doc
-        if rejected:
-            assert (doc["result"], doc["reason"], doc["rendered"]) == ("rejected", "render_config", None), doc
-            assert _log_text(world).count("rejected (render_config)") == before + 1
-            assert "must give each of these paths `-text` (or `text eol=lf`)" in _log_text(world)
-        else:
-            assert doc["result"] == "pass" and doc["rendered"] is not None, doc
-        # without render, the attributes are no business of the judgement
-        status, doc = world["svc"].validate(base, [_write("t-a.yaml", T_A + "# ga\n")])
-        assert doc["result"] == "pass", doc
-    finally:
-        _commit_with_attributes(world["repo"], PINNED)
-
-
-def test_the_attributes_are_the_base_commits_not_the_working_trees(world):
-    """`check-attr --source <base>`: --repo's working tree (or a bare
-    --repo's none) says nothing — init's attributes only there, over a base
-    without them, refuse; a base with them passes with the working tree's
-    .gitattributes gone."""
-    ga = world["repo"] / ".gitattributes"
-    bare = _commit_with_attributes(world["repo"], None)
-    try:
-        ga.write_text(PINNED, encoding="utf-8")  # only in the working tree
-        status, doc = world["svc"].validate(bare, [_write("t-a.yaml", T_A + "# wt1\n")], render=True)
-        assert (doc["result"], doc.get("reason")) == ("rejected", "render_config"), doc
-        pinned = _commit_with_attributes(world["repo"], PINNED)
-        ga.unlink()  # only in the commit
-        status, doc = world["svc"].validate(pinned, [_write("t-a.yaml", T_A + "# wt2\n")], render=True)
-        assert doc["result"] == "pass" and doc["rendered"] is not None, doc
-    finally:
-        _commit_with_attributes(world["repo"], PINNED)
-
-
-def test_a_write_of_a_gitattributes_is_rejected(world):
-    status, doc = world["svc"].validate(world["base"], [_write(".gitattributes", "* text eol=lf\n")],
-                                        render=True)
-    assert status == 200, doc
-    assert (doc["result"], doc.get("reason"), doc["rendered"]) == ("rejected", "render_config", None), doc
-
+# ── 盲審第二輪：過大的結果、Windows clone 的換行 ─────────────────────────
 
 def _checked_out_split(tmp: Path, repo: Path, commit: str, autocrlf: str) -> "tuple[list, bytes]":
     """*commit* cloned with ``core.autocrlf=<autocrlf>`` (a Windows clone's
@@ -383,113 +285,19 @@ def _checked_out_split(tmp: Path, repo: Path, commit: str, autocrlf: str) -> "tu
     return got, (dst / "conf.d" / "t-a.yaml").read_bytes()
 
 
-def test_inits_attributes_make_any_checkout_split_what_the_service_split(world, tmp_path):
-    """With init's .gitattributes in the base, a `core.autocrlf=true` clone
-    checks out the objects' bytes, and its split is the service's, byte for
-    byte. Without them the same clone checks out CRLF — the setting is live
-    here, and the service, which cannot know it, refuses that base."""
+def test_a_crlf_checkout_splits_what_the_service_split(world, tmp_path):
+    """No .gitattributes in the base: a `core.autocrlf=true` clone (a Windows
+    clone's setting) checks conf.d out as CRLF — the setting is live here —
+    and the split the repository's CI makes of that checkout is the one the
+    service made of the git objects, byte for byte: confd-split reads CRLF
+    as LF."""
+    tracked = h.run_git(world["repo"], "ls-tree", "-r", "--name-only", world["base"]).splitlines()
+    assert not [p for p in tracked if p.rsplit("/", 1)[-1] == ".gitattributes"], tracked
     status, doc = world["svc"].validate(world["base"], [], render=True)
     assert status == 200 and doc["result"] == "pass", doc
-    got, t_a = _checked_out_split(tmp_path / "pinned", world["repo"], world["base"], "true")
-    assert b"\r\n" not in t_a
+    got, t_a = _checked_out_split(tmp_path / "crlf", world["repo"], world["base"], "true")
+    assert b"\r\n" in t_a  # the clone's setting converted the checkout
     assert got == _files(doc)
-    bare = _commit_with_attributes(world["repo"], None)
-    try:
-        _got, t_a = _checked_out_split(tmp_path / "bare", world["repo"], bare, "true")
-        assert b"\r\n" in t_a  # the clone's setting converts what no attribute pins
-        _s, doc = world["svc"].validate(bare, [], render=True)
-        assert (doc["result"], doc.get("reason")) == ("rejected", "render_config"), doc
-    finally:
-        _commit_with_attributes(world["repo"], PINNED)
-
-
-def test_a_check_attr_git_cannot_run_is_a_tool_fault(tmp_path):
-    """A git that takes no `check-attr --source` (older than 2.40: exit 129)
-    is the program's fault, never a retryable git_read: 503 tool_fault
-    naming git, and the self-check's check-attr probe keeps the service not
-    ready while that git is the one it runs."""
-    real = h.GIT
-    shim = tmp_path / "git-shim"
-    shim.write_text("#!/bin/sh\n"
-                    'for a in "$@"; do [ "$a" = check-attr ] && '
-                    "{ echo \"error: unknown option \\`source'\" >&2; exit 129; }; done\n"
-                    f'exec "{real}" "$@"\n', encoding="utf-8")
-    shim.chmod(0o755)
-    repo = h.init_repo(tmp_path / "repo")
-    base = _commit(repo, BASE_FILES, RENDER)
-    with h.Service(tmp_path / "svc", repo, bin_dir=tmp_path / "bin",
-                   args=("--git", str(shim))) as svc:
-        _s, st = svc.call("GET", "/v1/status")
-        assert st["self_check"]["failures"] == [{"binary": "git", "reason": "stale"}], st
-        assert st["ready"] is False
-        status, doc = svc.validate(base, [_write("t-a.yaml", T_A + "# old git\n")], render=True)
-        assert status == 503, doc
-        assert (doc["error"], doc["reason"]) == ("VALIDATOR_UNAVAILABLE", "tool_fault"), doc
-        assert {"binary": "git", "subcommand": "check-attr", "reason": "stale"} in doc["tool_fault"], doc
-        # the same write without render reads no attribute: judged as ever
-        status, doc = svc.validate(base, [_write("t-a.yaml", T_A + "# old git\n")])
-        assert status == 200 and doc["result"] == "pass", doc
-    log = (tmp_path / "svc" / "service.log").read_text(encoding="utf-8", errors="replace")
-    assert "check-attr --source exited 129" in log
-
-
-def test_attributes_from_outside_the_commit_are_not_read(tmp_path):
-    """#4570: what a render judges are the base commit's attributes, the ones
-    every checkout elsewhere reads. A per-user attributes file (HOME's
-    ~/.config/git/attributes, or core.attributesFile through the global
-    config) pinning every path does not make an unpinned base pass, and does
-    not fail the self-check's probe either: neither is read."""
-    home = tmp_path / "home"
-    (home / ".config" / "git").mkdir(parents=True)
-    (home / ".config" / "git" / "attributes").write_text("* -text\n", encoding="utf-8")
-    other = tmp_path / "attributes"
-    other.write_text("* -text\n", encoding="utf-8")
-    gitconfig = tmp_path / "gitconfig"
-    gitconfig.write_text(f"[core]\n\tattributesFile = {other}\n", encoding="utf-8")
-    repo = h.init_repo(tmp_path / "repo")
-    bare = _commit(repo, BASE_FILES, RENDER, attributes=None)
-    for env in ({"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config")},
-                {"GIT_CONFIG_GLOBAL": str(gitconfig)}):
-        name = "home" if "HOME" in env else "global"
-        with h.Service(tmp_path / f"svc-{name}", repo, bin_dir=tmp_path / f"bin-{name}",
-                       env=env) as svc:
-            _s, st = svc.call("GET", "/v1/status")
-            assert st["self_check"]["failures"] == [], (name, st)
-            status, doc = svc.validate(bare, [], render=True)
-            assert status == 200, (name, doc)
-            assert (doc["result"], doc.get("reason")) == ("rejected", "render_config"), (name, doc)
-
-
-def test_repo_info_attributes_fail_the_self_check(tmp_path):
-    """#4570: --repo's $GIT_DIR/info/attributes cannot be turned off and
-    outranks a commit's .gitattributes, so the probe that finds it answering
-    keeps the service not ready (`foreign_attributes`), never `stale` with
-    advice to upgrade git; gone, the next round passes."""
-    repo = h.init_repo(tmp_path / "repo")
-    _commit(repo, BASE_FILES, RENDER)
-    info = repo / ".git" / "info" / "attributes"
-    info.parent.mkdir(parents=True, exist_ok=True)
-    info.write_text("* text=auto\n", encoding="utf-8")
-    with h.Service(tmp_path / "svc", repo, bin_dir=tmp_path / "bin",
-                   args=("--self-check-seconds", "1")) as svc:
-        _s, st = svc.call("GET", "/v1/status")
-        assert st["self_check"]["failures"] == [{"binary": "git", "reason": "foreign_attributes"}], st
-        assert st["ready"] is False
-        info.unlink()
-        _until_ready(svc)
-    log = (tmp_path / "svc" / "service.log").read_text(encoding="utf-8", errors="replace")
-    assert "info/attributes gives `text: auto`" in log and "2.40" not in log
-
-
-def _until_ready(svc, timeout: float = 30.0) -> None:
-    import time
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        _s, st = svc.call("GET", "/v1/status")
-        if st["ready"]:
-            return
-        time.sleep(0.2)
-    raise AssertionError(f"not ready within {timeout}s: {st}")
 
 
 def test_a_result_over_max_result_bytes_is_too_large(tmp_path):

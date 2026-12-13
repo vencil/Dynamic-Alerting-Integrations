@@ -15,7 +15,7 @@ for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
         sys.path.insert(0, _p)
 from _init_pins import THRESHOLD_EXPORTER_CHART, THRESHOLD_EXPORTER_CHART_VERSION  # noqa: E402
 from _init_layout import (  # noqa: E402
-    _GITATTRIBUTES_REL, _RENDER_CONFIG_REL, _RENDER_NS_VAR, _offset_path,
+    _RENDER_CONFIG_REL, _RENDER_NS_VAR, _offset_path,
 )
 
 
@@ -74,9 +74,8 @@ def _ci_trigger_trees(deploy_method: str) -> tuple[str, ...]:
 def _ci_trigger_files(deploy_method: str) -> tuple[str, ...]:
     """Single files (not trees) this invocation's CI triggers must watch.
     #4570: the render config decides the split's namespace and name, so an
-    edit to it alone must run the validate job's comparison — and so must
-    an edit to the .gitattributes that pins how a checkout reads both."""
-    return (_RENDER_CONFIG_REL, _GITATTRIBUTES_REL) if deploy_method == 'kustomize' else ()
+    edit to it alone must run the validate job's comparison."""
+    return (_RENDER_CONFIG_REL,) if deploy_method == 'kustomize' else ()
 
 
 def _ci_trigger_paths_block(

@@ -156,6 +156,67 @@ func TestConfdSplit_NamesDependOnContentOnly(t *testing.T) {
 	}
 }
 
+// splitBytes runs confd-split on a tree of files and returns the summary's
+// shard names, the two files it wrote (byte for byte) and the out-dir.
+func splitBytes(t *testing.T, files map[string]string) ([]string, []byte, []byte, string) {
+	t.Helper()
+	rc, got, errOut, out := splitRun(t, writeTree(t, files), "--name", "cfg")
+	if rc != exitOK {
+		t.Fatalf("rc=%d stderr=%s", rc, errOut)
+	}
+	manifest, err := os.ReadFile(filepath.Join(out, splitManifestFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := os.ReadFile(filepath.Join(out, splitValuesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.ConfigMaps, manifest, values, out
+}
+
+// The same tree with CRLF line endings (a Windows clone's checkout under
+// core.autocrlf=true) splits to the very bytes its LF copy does: names,
+// manifest and values, and what ships is the LF text. A CR not followed by
+// LF is content and stays.
+func TestConfdSplit_CRLFSplitsAsLF(t *testing.T) {
+	t.Parallel()
+	// A lone CR is a YAML line break: "# one\r# two" is two comments.
+	withCR := tenantFile("t-ops") + "# one\r# two\n"
+	lf := map[string]string{
+		"_defaults.yaml":     "defaults:\n  cpu_pct: 70\n",
+		"fin/_defaults.yaml": "defaults:\n  cpu_pct: 60\n",
+		"fin/us/t-fin.yaml":  tenantFile("t-fin"),
+		"ops/t-ops.yaml":     withCR,
+	}
+	crlf := map[string]string{}
+	for rel, body := range lf {
+		crlf[rel] = strings.ReplaceAll(body, "\n", "\r\n")
+	}
+	lfNames, lfManifest, lfValues, _ := splitBytes(t, lf)
+	crlfNames, crlfManifest, crlfValues, crlfOut := splitBytes(t, crlf)
+	if !reflect.DeepEqual(lfNames, crlfNames) || string(lfManifest) != string(crlfManifest) ||
+		string(lfValues) != string(crlfValues) {
+		t.Fatalf("the CRLF tree splits differently:\nLF   %v\n%s\nCRLF %v\n%s",
+			lfNames, lfManifest, crlfNames, crlfManifest)
+	}
+	shipped := map[string]string{}
+	for _, cm := range splitDocs(t, crlfOut) {
+		for k, v := range cm.Data {
+			shipped[k] = v
+		}
+	}
+	for rel, body := range lf {
+		k, err := confdmount.EncodeKey(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shipped[k] != body {
+			t.Fatalf("%s shipped %q, want %q", rel, shipped[k], body)
+		}
+	}
+}
+
 func TestConfdSplit_NestedTreeEncodesPathsAndHeadsTheMarker(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{

@@ -239,9 +239,6 @@ class _FakeService(gs.Service):
     async def _repo_probe(self):
         return None  # no --repo here (#4035): the probe is tested on a real one
 
-    async def _check_attr_probe(self):
-        return None  # likewise (#4570): tested on a real git in test_gsvc_render.py
-
 
 async def _settle() -> None:
     """Let every ready task run up to its next real wait."""
@@ -1530,7 +1527,7 @@ def test_an_answer_adds_at_most_the_envelope_to_its_result(outcome):
                               "findings": [], "truncated": 0},
               "cache": {"parses": 2 ** 63, "hits": 2 ** 63, "stored": 2 ** 63, "unreadable": 2 ** 63},
               "hit_keys": [], "tree_tenants": 2 ** 63, "size": 2 ** 63, "limit": 2 ** 63,
-              "detail": big, "faults": [{"binary": "git", "subcommand": "check-attr",
+              "detail": big, "faults": [{"binary": "da-guard", "subcommand": "confd-split",
                                          "reason": "stale"}] * 50}
     payload = child.result_payload(result, 0)
     reader = SimpleNamespace(result=json.loads(payload), ended=True)

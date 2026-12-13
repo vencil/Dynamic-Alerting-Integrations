@@ -75,27 +75,6 @@ _RENDERED_REL = 'kustomize/base/rendered'
 #: --render-config`, `--print`); none of them carries a copy.
 _RENDER_CONFIG_REL = 'da-render.yaml'
 
-#: #4570: `--deploy kustomize`'s attributes file, beside the render config.
-#: The generator service splits conf.d's git objects; the CI and the
-#: pre-commit hook split a checkout and compare it with the committed split.
-#: The two agree only when every checkout has the objects' bytes, and with no
-#: attribute a checkout converts line endings by its own `core.autocrlf` (a
-#: Windows clone: CRLF). So conf.d (every file, nested too), the render
-#: config and the split are pinned `-text`: never converted, on commit or on
-#: checkout, so the working tree the pre-commit hook splits, the object the
-#: service splits and every checkout the CI splits are the same bytes
-#: (`text eol=lf` would normalize a CRLF working tree on commit: the hook's
-#: split would then differ from every checkout's). The service refuses a
-#: render of a base commit that does not pin them (`render_config`).
-#: ⛔ init never writes over an existing file here: it writes one only when
-#: there is none, and otherwise prints the lines to add
-#: (`_gitattributes_status`).
-_GITATTRIBUTES_REL = '.gitattributes'
-
-#: conf.d, relative to the output directory (the `CONFIG_DIR` of the
-#: generated CI is this behind the output's offset).
-_CONFD_REL = 'conf.d'
-
 #: The shard name prefix init writes into the render config (da-guard's own
 #: default for `--name`).
 _RENDER_NAME = 'threshold-config'
@@ -186,8 +165,6 @@ _PRECOMMIT_SNIPPET_REL = '.pre-commit-config.da.yaml'
 
 
 __all__ = [
-    '_CONFD_REL',
-    '_GITATTRIBUTES_REL',
     '_GH_WORKFLOW_REL',
     '_GL_PIPELINE_REL',
     '_GL_ROOT_SHELL_REL',

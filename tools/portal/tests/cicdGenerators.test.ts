@@ -368,13 +368,6 @@ describe('cicdGenerateFileTree', () => {
       ]);
   });
 
-  // #4570: the attributes that pin conf.d, da-render.yaml and the split to
-  // LF on every checkout come with the kustomize deploy only.
-  it('writes .gitattributes for deploy=kustomize only', () => {
-    expect(cicdGeneratedPaths(baseConfig({ deploy: 'kustomize' }))).toContain('.gitattributes');
-    expect(cicdGeneratedPaths(baseConfig({ deploy: 'helm' }))).not.toContain('.gitattributes');
-  });
-
   // ⚠️ Was `it.each(['helm', 'argocd'])`. `--deploy argocd` is retired (#1351)
   // — it scaffolded no Application while its apply stage synced one — so the
   // `argocd/` half of this assertion now has no deploy method that could
@@ -487,7 +480,7 @@ describe('cicdGenerateGitHubActionsPreview', () => {
       expect(lists[0]).toBe(lists[1]);
       return lists[0];
     };
-    expect(paths('kustomize')).toBe("- 'conf.d/**' - 'environments/**' - 'kustomize/**' - 'rule-packs/**' - 'da-render.yaml' - '.gitattributes'");
+    expect(paths('kustomize')).toBe("- 'conf.d/**' - 'environments/**' - 'kustomize/**' - 'rule-packs/**' - 'da-render.yaml'");
     expect(paths('helm')).toBe("- 'conf.d/**' - 'environments/**' - 'rule-packs/**'");
   });
 

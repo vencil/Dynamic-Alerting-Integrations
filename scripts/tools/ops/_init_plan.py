@@ -20,13 +20,12 @@ import _lib_parse_tree  # noqa: E402
 from _init_layout import (  # noqa: E402
     _GH_WORKFLOW_REL, _GL_PIPELINE_REL, _GL_ROOT_SHELL_REL, _HELM_VALUES_REL,
     _KUSTOMIZE_BASE_REL, _MARKER_REL, _PRECOMMIT_SNIPPET_REL, _RENDERED_REL,
-    _GITATTRIBUTES_REL, _RENDER_CONFIG_REL,
+    _RENDER_CONFIG_REL,
 )
 from _init_ci_github import _gen_github_actions  # noqa: E402
 from _init_ci_gitlab import _gen_gitlab_ci, _gen_gitlab_root_shell  # noqa: E402
 from _init_deploy import (  # noqa: E402
-    _GA_CREATE, _SHARD_FILES, _gen_gitattributes, _gen_helm_values,
-    _gitattributes_status, _gen_kustomize_base,
+    _SHARD_FILES, _gen_helm_values, _gen_kustomize_base,
     _gen_kustomize_base_readme, _gen_kustomize_overlay, _gen_render_config,
 )
 from _init_precommit import _gen_precommit_snippet  # noqa: E402
@@ -234,12 +233,6 @@ def _kustomize(config: dict, output_dir: str) -> bool:
     return config['deploy'] == 'kustomize'
 
 
-def _gitattributes(config: dict, output_dir: str) -> bool:
-    # #4570: like the GitLab root shell, never written over an existing file
-    # (the customer's); the summary prints the lines to add instead.
-    return _kustomize(config, output_dir) and _gitattributes_status(output_dir) == _GA_CREATE
-
-
 def _base(name: str) -> str:
     return f'{_KUSTOMIZE_BASE_REL}/{name}'
 
@@ -266,10 +259,6 @@ ARTIFACTS: tuple[_Artifact, ...] = (
     # #4570: the one place the namespace and the shard name prefix are said.
     _Artifact(_RENDER_CONFIG_REL, _kustomize,
               lambda c, offset: _gen_render_config(c['namespace'])),
-    # #4570: before the split below, so the commit that carries it carries
-    # the attributes that pin it.
-    _Artifact(_GITATTRIBUTES_REL, _gitattributes,
-              lambda c, offset: _gen_gitattributes()),
     _Artifact(_base('kustomization.yaml'), _kustomize,
               lambda c, offset: _gen_kustomize_base()),
     _Artifact(_base('README.md'), _kustomize,

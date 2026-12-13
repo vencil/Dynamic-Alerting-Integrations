@@ -1207,8 +1207,6 @@ class Service:
             # git_read asked for so far is answered by this probe
             self._git_read_pending = False
             repo_reason = await self._repo_probe()
-            if repo_reason is None:
-                repo_reason = await self._check_attr_probe()
             try:
                 programs = self._self_check_programs()
             except Exception as exc:  # noqa: BLE001 — the round fails, the service stays up
@@ -1294,56 +1292,6 @@ class Service:
             _log(f"self-check: --repo: object format {state.object_format}, not the "
                  f"{self.object_format} it had at start")
             return "repo_unreadable"
-        return None
-
-    async def _check_attr_probe(self) -> Optional[str]:
-        """#4570: whether the git a render runs takes ``check-attr
-        --source`` (git 2.40+); None when it does, else a reason of
-        ``_gsvc_proto.SELF_CHECK_GIT_REASONS`` — ``stale`` when git answers
-        anything but the attribute line (an older git: exit 129, ``unknown
-        option``), ``repo_unreadable`` when it does not answer in time or
-        cannot be run, ``internal_error`` for this service's own failure.
-        Asked of the empty tree, which every repository of the object
-        format has without storing it: a repository with no commit yet
-        answers too. A judgement's check-attr that fails is ``tool_fault``
-        (``_gsvc_child.unpinned_checkouts``), and this round is what clears
-        it: never while the git still cannot."""
-        failure = {"binary": SELF_CHECK_GIT_BINARY, "reason": "repo_unreadable"}
-        argv = [self.s.git, "-C", self.s.repo, *_gsvc_child.CHECK_ATTR_ARGV, "--source",
-                EMPTY_TREE[self.object_format], "text", "--", CHECK_ATTR_PROBE_PATH]
-        try:
-            env = _gsvc_child.git_env(self.s.git)
-            work = self._new_self_check_dir()
-            try:
-                run = await self._run_held(argv, work, env, timeout_failure=failure)
-            finally:
-                shutil.rmtree(work, ignore_errors=True)
-        except _ExecFailed as exc:
-            _log(f"self-check: --git check-attr: {exc.error.strerror}")
-            return "repo_unreadable" if exc.error.errno in _GIT_EXEC_ERRNOS else "internal_error"
-        except Exception as exc:  # noqa: BLE001 — the probe fails, the service stays up
-            _log(f"self-check: --git check-attr: {exc!r}")
-            return "internal_error"
-        if run.timed_out:
-            _log(f"self-check: --git check-attr did not answer within "
-                 f"{self.s.self_check_timeout_seconds}s")
-            return "repo_unreadable"
-        answer = re.fullmatch(rb"%s: text: (\S+)\n" % re.escape(CHECK_ATTR_PROBE_PATH.encode()),
-                              run.stdout) if run.rc == 0 else None
-        if answer is None:
-            _log(f"self-check: --git check-attr --source exited {run.rc}, so a render's "
-                 f"attribute check cannot run (git 2.40 or later takes --source): "
-                 + printable_stderr(run.stderr))
-            return "stale"
-        if answer.group(1) != b"unspecified":
-            # The empty tree has no .gitattributes: what answered is a file
-            # of --repo's own, $GIT_DIR/info/attributes (the rest are off,
-            # `_gsvc_child.CHECK_ATTR_ARGV`), and it outranks every commit's.
-            _log(f"self-check: --repo's $GIT_DIR/info/attributes gives `text: "
-                 f"{answer.group(1).decode('ascii', 'replace')}` to a path no commit has, and "
-                 f"it outranks a commit's .gitattributes, so a render cannot judge the base "
-                 f"commit's: remove it (a checkout of the repository elsewhere has no such file)")
-            return "foreign_attributes"
         return None
 
     async def _self_check_one(self, name: str, exe: Optional[str],
@@ -1865,14 +1813,6 @@ class RepoState:
     head: Optional[str]
 
 
-#: #4570: the empty tree of each object format — the tree-ish
-#: ``Service._check_attr_probe`` asks ``check-attr --source`` of: git knows
-#: it in every repository without its object stored.
-EMPTY_TREE = {"sha1": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
-              "sha256": "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"}
-
-#: The path that probe asks about (no such file needs to exist).
-CHECK_ATTR_PROBE_PATH = "da-check-attr-probe"
 
 
 def _repo_judgement(git: str, repo: str):

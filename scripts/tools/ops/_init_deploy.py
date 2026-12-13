@@ -18,8 +18,7 @@ for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
 import _lib_parse_tree  # noqa: E402
 from _init_pins import THRESHOLD_EXPORTER_CHART, THRESHOLD_EXPORTER_CHART_VERSION  # noqa: E402
 from _init_layout import (  # noqa: E402
-    _CONFD_REL, _GITATTRIBUTES_REL, _RENDERED_IN_BASE, _RENDERED_REL,
-    _RENDER_CONFIG_REL, _RENDER_NAME,
+    _RENDERED_IN_BASE, _RENDERED_REL, _RENDER_CONFIG_REL, _RENDER_NAME,
 )
 from _init_confd_tree import _PARSE_TREE_TIMEOUT_S  # noqa: E402
 
@@ -250,65 +249,8 @@ def _gen_render_config(namespace: str) -> str:
     )
 
 
-#: `_gitattributes_status`: no file at the output directory — init writes one.
-_GA_CREATE = 'create'
-#: the file has every line of `_gitattributes_pins` — nothing to do.
-_GA_PINNED = 'pinned'
-#: the file is the customer's and lacks some of them — the summary prints them.
-_GA_NEEDS_LINES = 'needs-lines'
-
-
-def _gitattributes_pins() -> tuple[str, ...]:
-    """#4570: the lines that pin conf.d, the render config and the split
-    (see `_GITATTRIBUTES_REL`). Patterns are relative to the file's own
-    directory — the output directory, beside conf.d — so they carry no
-    offset: the same lines are right at the repository root and in a
-    subdirectory of it, and a file deeper in the tree wins over a root
-    `* text=auto`."""
-    return tuple(f'/{rel} -text'
-                 for rel in (f'{_CONFD_REL}/**', _RENDER_CONFIG_REL, f'{_RENDERED_REL}/**'))
-
-
-def _gen_gitattributes() -> str:
-    """#4570: the `.gitattributes` init writes when the output directory has
-    none (`_gitattributes_status`)."""
-    lines = [
-        '# Written by da-tools init --deploy kustomize (issue 4570). Keep these',
-        '# lines: the generator service splits conf.d as git stores it, the',
-        '# pre-commit hook splits the working tree and the CI check splits a',
-        '# checkout. They agree only when git converts none of these files, on',
-        '# commit or on checkout, whatever core.autocrlf a clone has. The service',
-        '# refuses to split a commit whose .gitattributes does not pin these paths.',
-        *_gitattributes_pins(),
-    ]
-    return '\n'.join(lines) + '\n'
-
-
-def _gitattributes_status(output_dir: str) -> str:
-    """#4570: what init does about `.gitattributes` in *output_dir*: write
-    it (`_GA_CREATE`: there is no file there), nothing (`_GA_PINNED`: it has
-    every pin line, compared stripped), or print the missing lines
-    (`_GA_NEEDS_LINES`). ⛔ Never write over a file that is there: it is the
-    customer's (LFS and other rules live in it), and an existing one used to
-    make init refuse to run at all. A path that is there but cannot be read
-    as a file needs the lines too: init cannot tell."""
-    path = Path(output_dir) / _GITATTRIBUTES_REL
-    if not (path.exists() or path.is_symlink()):
-        return _GA_CREATE
-    try:
-        have = {line.strip() for line in path.read_text(encoding='utf-8').splitlines()}
-    except (OSError, UnicodeDecodeError):
-        return _GA_NEEDS_LINES
-    return _GA_PINNED if set(_gitattributes_pins()) <= have else _GA_NEEDS_LINES
-
 __all__ = [
-    '_GA_CREATE',
-    '_GA_NEEDS_LINES',
-    '_GA_PINNED',
     '_SHARD_FILES',
-    '_gen_gitattributes',
-    '_gitattributes_pins',
-    '_gitattributes_status',
     '_gen_helm_values',
     '_gen_kustomize_base',
     '_gen_kustomize_base_readme',
