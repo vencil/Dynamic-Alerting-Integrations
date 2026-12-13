@@ -1309,11 +1309,17 @@ def iter_files(scan_paths: list[str]) -> list[Path]:
     out: list[Path] = []
     seen: set[Path] = set()
 
+    root = REPO_ROOT.resolve()
+
     def add(f: Path) -> None:
         r = f.resolve()
         if r not in seen and r not in allowlist_paths:
             seen.add(r)
-            out.append(f)
+            # The file, not a link to it (#4570): diff mode asks git for the
+            # lines added to the path it is given, and a link's are its
+            # target string. A target outside the repo has no diff to ask
+            # for; it keeps the path it was reached by.
+            out.append(r if r.is_relative_to(root) else f)
 
     if any(e.rstrip("/") == DATOOLS_HELP_ROOT for e in scan_paths):
         help_files = datools_shipped_python()

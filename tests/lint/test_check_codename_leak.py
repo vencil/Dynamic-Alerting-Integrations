@@ -490,3 +490,31 @@ class TestDatoolsHelp:
         rc, out = self._main(monkeypatch, capsys, root, [root / "scripts/tools/ops/t.py"],
                              argv=("--full-scan", "--ci"))
         assert rc == 2, out
+
+
+class TestSymlinkedFileInDiffMode:
+    """#4570 (CodeRabbit round 7): a file reached both as itself and through
+    a symlink is read once — and diff mode then asked git for the LINK's
+    added lines, which are the link's target string, never the lines added
+    to the file it points at."""
+
+    def test_a_line_added_to_a_symlinked_file_is_seen(self, tmp_path, monkeypatch, capsys):
+        import _lint_helpers
+        sys.path.insert(0, str(Path(__file__).parent.parent))
+        from _platform_fs import symlink_or_skip
+        root = _repo(tmp_path, tracked={"docs/x/b-target.yaml": "k: clean\n"})
+        symlink_or_skip(Path("b-target.yaml"), root / "docs/x/a-link.yaml")
+        _git(root, "add", "--", "docs/x/a-link.yaml")
+        _git(root, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "base")
+        (root / "docs/x/b-target.yaml").write_text("k: clean\nj: see Wave 3\n", encoding="utf-8")
+        monkeypatch.setattr(ccl, "REPO_ROOT", root)
+        monkeypatch.setattr(_lint_helpers, "REPO_ROOT", root)
+        monkeypatch.setattr(ccl, "DEFAULT_SCAN_PATHS", ["docs/x"])
+        monkeypatch.setattr(ccl, "resolve_diff_base_labeled", lambda _b: ("HEAD", "HEAD"))
+        monkeypatch.setattr(sys, "argv", ["check_codename_leak.py", "--ci"])
+        monkeypatch.delenv("PR_BODY", raising=False)
+        rc = ccl.main()
+        out = capsys.readouterr()
+        text = out.out + out.err
+        assert rc == 1, text
+        assert "b-target.yaml:2:" in text, text
