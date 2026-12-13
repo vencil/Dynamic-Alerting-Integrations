@@ -1,7 +1,7 @@
 package guard
 
 // finding_kind_isolation_test.go — a kind var keeps the kind it was
-// registered as, in every package of the module (#2904).
+// registered as, in every package of the module.
 //
 // The kinds are package-level vars, so `findingkind.FindingX =
 // findingkind.FindingY` compiles in any package, and afterwards the name

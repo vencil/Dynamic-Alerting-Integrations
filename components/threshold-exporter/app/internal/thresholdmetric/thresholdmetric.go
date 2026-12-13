@@ -1,6 +1,6 @@
 // Package thresholdmetric builds the user_threshold series the exporter's
 // /metrics serves. It is the collector's own code, moved out of package main
-// so `da-guard served-values` (#2115) can run the very same code over a
+// so `da-guard served-values` can run the very same code over a
 // private registry and read what /metrics would actually carry — instead of
 // re-deriving which rows client_golang accepts.
 package thresholdmetric
@@ -17,9 +17,9 @@ import (
 )
 
 // Emit sends the user_threshold gauge for every resolved threshold (Scenario
-// A numeric + Phase 2B dimensional) to ch. Custom labels are appended sorted;
+// A numeric, optionally dimensional) to ch. Custom labels are appended sorted;
 // regex labels get the _re suffix for PromQL matching. A row whose metric
-// cannot be built is logged and dropped, as it always was.
+// cannot be built is logged and dropped.
 //
 // report is nil on the exporter's path, where a dropped row is logged (WARN,
 // the process-global logger). When non-nil it is told, for each row i of
@@ -49,7 +49,7 @@ func Emit(ch chan<- prometheus.Metric, resolved []config.ResolvedThreshold, repo
 			}
 		}
 
-		// Phase 11 B1: append regex labels with _re suffix for PromQL matching.
+		// Append regex labels with _re suffix for PromQL matching.
 		// Exporter outputs the regex pattern as a label value; recording rules
 		// use label_replace + =~ to match actual metrics at query time.
 		if len(t.RegexLabels) > 0 {

@@ -1,13 +1,13 @@
 package main
 
-// unregistered_underscore_test.go — #3045: a `_` key the reserved-key
+// unregistered_underscore_test.go — a `_` key the reserved-key
 // registry does not list serves no /metrics row in any layer, the root
 // `defaults:` included, and every shape of it (base, `_critical`,
 // dimensional). served-values lists it in `unserved` (keys reason
 // `unregistered`); `da-guard effective` names it in `not_served` with the
-// reason `unregistered`. Before #3045 a root `defaults:` entry made such a
+// reason `unregistered`. A root `defaults:` entry does not make such a
 // key a threshold: `_myth: 5` at the root and `_myth: "7"` in a tenant
-// served 7.
+// serve no row.
 
 import (
 	"encoding/json"
@@ -21,9 +21,9 @@ import (
 // unregisteredTree writes `_` keys the registry does not list into every
 // layer: the root `defaults:` (base, `_critical`, dimensional), a profile,
 // a root platform `tenants:` entry, a subtree `_defaults.yaml` and the
-// tenant's own file. The root declares each, which before #3045 is what made
-// it a threshold. tb writes none of them. The subtree's `_msub` is laid on
-// neither plane (#3341: a subtree carries no `_` key but a routing key), so
+// tenant's own file. The root declares each, which still does not make it a
+// threshold. tb writes none of them. The subtree's `_msub` is laid on
+// neither plane (a subtree carries no `_` key but a routing key), so
 // ta has the root's.
 func unregisteredTree() map[string]string {
 	return map[string]string{
@@ -66,7 +66,7 @@ func TestServedValues_UnregisteredUnderscoreKeyIsServedInNoLayer(t *testing.T) {
 	wantTA := map[string]any{
 		"_myth": "7", "_myth_critical": "8", `_myth{y="b"}`: "6", // the tenant's own
 		"_mprof": "2", "_mplat": "3", // profile, platform entry
-		"_msub":        1.0, // the root's: the subtree's 7 is not carried (#3341)
+		"_msub":        1.0, // the root's: the subtree's 7 is not carried
 		`_myth{x="a"}`: 4.0, // the root's, which ta does not write
 	}
 	if !reflect.DeepEqual(ta.Unserved, merged(wantTA, map[string]any{"_profile": "p1"})) {
@@ -116,7 +116,7 @@ func TestEffective_UnregisteredUnderscoreKeyIsNotServed(t *testing.T) {
 		`_myth{x="a"}`: un("_defaults.yaml"),
 		"_mprof":       un("_profiles.yaml"),
 		"_mplat":       un("_platform.yaml"),
-		"_msub":        un("_defaults.yaml"), // the root's value shown (#3341)
+		"_msub":        un("_defaults.yaml"), // the root's value shown
 	}
 	if !reflect.DeepEqual(ta.NotServed, want) {
 		t.Errorf("ta not_served = %v, want %v", ta.NotServed, want)

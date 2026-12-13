@@ -10,11 +10,10 @@ the actual guard logic lives in Go for two reasons:
   1. The guard library (components/.../internal/guard) operates on
      the same effective-config maps the threshold-exporter produces
      at runtime — duplicating in Python would invite drift.
-  2. ADR-017 deepMerge semantics live in pkg/config/. Python
-     reproductions of that merge (the Python toolkit has its own,
-     used by `describe_tenant.py`) are golden-fixture-tested for
-     parity but every additional caller multiplies the contract
-     surface. Shelling out is one process boundary, not a contract.
+  2. ADR-017 deepMerge semantics live in pkg/config/. The Python
+     tools do not reproduce that merge: they read its result from
+     `da-guard effective` (`_lib_tenant_values.load_effective`).
+     Shelling out is one process boundary, not a contract.
 
 Subcommands:
   defaults-impact   Validate a conf.d/ tree (mapped to
@@ -37,7 +36,12 @@ Subcommands:
   confd-split       Write the tree as ADR-042's immutable, content-named
                     ConfigMaps (<out-dir>/configmaps.yaml) and the helm
                     values listing them (<out-dir>/values.yaml); forwarded
-                    as da-guard confd-split ... Exit 1: the tree cannot
+                    as da-guard confd-split ... --render-config <file>
+                    takes the namespace and name from a file and writes to
+                    kustomize/base/rendered beside it (not with --out-dir,
+                    --name or --namespace); --render-config <file> --print
+                    KEY, without --config-dir, prints one value and writes
+                    nothing. Exit 1: the tree cannot
                     ship; 2: caller error or a tree not read whole.
 
 Resolution order for the `da-guard` binary:
@@ -59,14 +63,16 @@ Usage:
   da-tools guard served-values --config-dir conf.d/ [--at 2026-07-01T03:00:00Z]
   da-tools guard effective --config-dir conf.d/
   da-tools guard confd-split --config-dir conf.d/ --out-dir build/threshold-config
+  da-tools guard confd-split --config-dir conf.d/ --render-config da-render.yaml
+  da-tools guard confd-split --render-config da-render.yaml --print out_dir
   da-tools guard defaults-impact --config-dir conf.d/
   da-tools guard defaults-impact --config-dir conf.d/ --scope db/ \\
       --required-fields cpu,memory
 
-v2.8.0 PR-2: dispatcher boilerplate (binary resolution, subcommand
-allowlist, bilingual help, missing-binary hints, subprocess passthrough)
-moved to _lib_godispatch.GoBinaryDispatcher. This file is the per-tool
-config + main() entry only.
+The dispatcher itself (binary resolution, subcommand allowlist, bilingual
+help, missing-binary hints, subprocess passthrough) is
+_lib_godispatch.GoBinaryDispatcher; this file is the per-tool config and
+main() only.
 """
 from __future__ import annotations
 
@@ -76,14 +82,14 @@ import sys
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
-from _lib_godispatch import GoBinaryDispatcher  # noqa: E402
-from _lib_consumer_read import DA_GUARD_ENV  # noqa: E402  (the env-name register, #3424)
+import dataclasses  # noqa: E402
+from _lib_godispatch import DA_GUARD  # noqa: E402  (da-guard's resolution, the libraries' too)
 
 _USAGE_EN = (
     "Usage: da-tools guard <subcommand> [flags]\n"
     "\n"
     "Subcommands:\n"
-    "  defaults-impact   Validate a conf.d/ tree against the C-12 Dangling\n"
+    "  defaults-impact   Validate a conf.d/ tree against the Dangling\n"
     "                    Defaults Guard (schema + cardinality; routing and\n"
     "                    domain policy are judged by\n"
     "                    `da-tools generate-routes --config-dir <path> --validate --strict`).\n"
@@ -96,8 +102,12 @@ _USAGE_EN = (
     "                    512 KiB each, named by their content (ADR-042), to\n"
     "                    <out-dir>/configmaps.yaml, and the helm values listing\n"
     "                    them to <out-dir>/values.yaml (--config-dir, --out-dir,\n"
-    "                    optional --name, --namespace; exit 1: the tree cannot\n"
-    "                    ship, nothing written).\n"
+    "                    optional --name, --namespace; or, instead of those\n"
+    "                    three, --render-config <file>, which sets namespace and\n"
+    "                    name and writes to kustomize/base/rendered beside the\n"
+    "                    file; exit 1: the tree cannot ship, nothing written).\n"
+    "                    --render-config <file> --print KEY (no --config-dir)\n"
+    "                    prints one value and writes nothing.\n"
     "\n"
     "Flags (most common; full list via `da-tools guard defaults-impact --help`):\n"
     "  --config-dir <path>          Required. conf.d/ root.\n"
@@ -137,7 +147,7 @@ _USAGE_ZH = (
     "用法: da-tools guard <子命令> [選項]\n"
     "\n"
     "子命令:\n"
-    "  defaults-impact   依 C-12 Dangling Defaults Guard 規則\n"
+    "  defaults-impact   依 Dangling Defaults Guard 規則\n"
     "                    驗證 conf.d/ 樹 (schema + cardinality；路由與 domain policy\n"
     "                    由 `da-tools generate-routes --config-dir <path> --validate --strict`\n"
     "                    判定)。\n"
@@ -149,7 +159,11 @@ _USAGE_ZH = (
     "                    512 KiB 的 ConfigMap（ADR-042）到 <out-dir>/configmaps.yaml，\n"
     "                    列出它們的 helm values 寫到 <out-dir>/values.yaml\n"
     "                    (--config-dir、--out-dir，可加 --name、--namespace；\n"
+    "                    或改用 --render-config <file> 取代後三者：namespace 與\n"
+    "                    name 取自該檔，輸出固定寫到該檔旁的 kustomize/base/rendered；\n"
     "                    結束碼 1：這棵樹無法出貨，什麼都不寫)。\n"
+    "                    --render-config <file> --print KEY（不帶 --config-dir）\n"
+    "                    只印出一個值、什麼都不寫。\n"
     "\n"
     "常用選項 (完整選項見 `da-tools guard defaults-impact --help`):\n"
     "  --config-dir <path>          必填，conf.d/ 根目錄。\n"
@@ -188,11 +202,8 @@ _USAGE_ZH = (
 # forwarding (pass_subcommand=False). `served-values`, `effective` (#2564)
 # and `confd-split` (ADR-042) are real da-guard subcommands and are
 # forwarded.
-_DISPATCHER = GoBinaryDispatcher(
-    binary_name="da-guard",
-    cli_alias="guard",
-    binary_flag="--da-guard-binary",
-    env_var=DA_GUARD_ENV,
+_DISPATCHER = dataclasses.replace(
+    DA_GUARD,
     subcommands={"defaults-impact", "served-values", "effective", "confd-split"},
     pass_subcommand=False,
     usage_en=_USAGE_EN,
@@ -200,8 +211,8 @@ _DISPATCHER = GoBinaryDispatcher(
     forwarded_subcommands=frozenset({"served-values", "effective", "confd-split"}),
 )
 
-# The same resolution, for _lib_tenant_values (which calls da-guard as a
-# library rather than as a da-tools subcommand).
+# The same resolution, for an ops tool that runs da-guard itself
+# (generator_service). A library resolves it through _lib_godispatch.DA_GUARD.
 DISPATCHER = _DISPATCHER
 
 

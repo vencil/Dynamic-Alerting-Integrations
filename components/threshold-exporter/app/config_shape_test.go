@@ -1,6 +1,6 @@
 package main
 
-// #2153 (D): da_config_max_tenants_per_file, da_config_max_mapping_keys and
+// da_config_max_tenants_per_file, da_config_max_mapping_keys and
 // da_config_initial_load_duration_seconds. Every test observes through the
 // metrics seam (freshMetrics + SetMetrics, test-map.md) — never the
 // package singleton.
@@ -274,7 +274,7 @@ func TestLoadInitial_FailureLeavesGaugeUnset(t *testing.T) {
 	}
 }
 
-// The appended buckets (#2153) are present, so a minutes-long reload lands
+// The appended buckets are present, so a minutes-long reload lands
 // in a finite bucket instead of +Inf.
 func TestDurationHistograms_CoverMinuteScaleLoads(t *testing.T) {
 	t.Parallel()

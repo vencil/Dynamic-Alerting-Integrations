@@ -67,7 +67,7 @@ func TestDefaultsPathLevel_NonDescendantIsUnknown(t *testing.T) {
 	}
 }
 
-// PR #69 follow-up (Issue #61): K8s ConfigMap mounts can surface
+// K8s ConfigMap mounts can surface
 // `..data` (symlink) and `..2026_*` (timestamped backing dir) segments
 // in the rel path under unusual mount layouts. Verify those segments
 // are skipped in depth counting so a `<root>/..data/_defaults.yaml`
@@ -320,8 +320,7 @@ func TestTenantOverridesAll_NilValueIsNotOverride(t *testing.T) {
 	t.Parallel()
 	// YAML null on a threshold key is not an override: the exporter keeps
 	// emitting the inherited default, so a defaults change at that path is
-	// NOT shadowed. (#1339 narrowed deepMerge's delete to reserved keys;
-	// this expectation was already the right one.)
+	// NOT shadowed. (deepMerge's delete applies to reserved keys only.)
 	tenant := map[string]any{"mysql_connections": nil}
 	if tenantOverridesAll(tenant, []string{"mysql_connections"}) {
 		t.Errorf("expected false (nil = delete-key, not override)")
@@ -329,7 +328,7 @@ func TestTenantOverridesAll_NilValueIsNotOverride(t *testing.T) {
 }
 
 // ============================================================
-// classifyDefaultsNoOpEffect — Issue #61 shadowed/cosmetic split
+// classifyDefaultsNoOpEffect — shadowed/cosmetic split
 // ============================================================
 
 func TestClassifyDefaultsNoOpEffect_CosmeticWhenNoKeyChanged(t *testing.T) {
@@ -348,7 +347,7 @@ func TestClassifyDefaultsNoOpEffect_CosmeticWhenNoKeyChanged(t *testing.T) {
 	}
 }
 
-// #2118: the tenant id is the flat plane's (the key's text), so a bare
+// The tenant id is the flat plane's (the key's text), so a bare
 // `010:` key must be found as "010" — the generic decode re-spelled it "8",
 // the lookup missed and the shadowed change was reported as cosmetic.
 func TestClassifyDefaultsNoOpEffect_BareScalarTenantKey(t *testing.T) {

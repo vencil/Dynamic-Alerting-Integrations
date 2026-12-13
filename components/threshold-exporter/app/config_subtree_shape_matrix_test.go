@@ -1,6 +1,6 @@
 package main
 
-// Sweep B-3 of #1521 (PR #1569): the fixture SHAPE matrix.
+// The fixture SHAPE matrix.
 //
 // ⛔ WHY SHAPE AND NOT MORE VALUES. Every round of this ticket had "boundary"
 // tests, and every round a reviewer found a defect anyway. Looking back at the
@@ -20,8 +20,8 @@ package main
 //	or something NAMES the disagreement — the divergence report, or a WARN
 //	from whichever component refused the key.
 //
-// Silent disagreement is the only outcome forbidden, which is exactly what
-// #1521 is. Anything this property permits is either correct or loudly
+// Silent disagreement is the only outcome forbidden. Anything this property
+// permits is either correct or loudly
 // declared, and no individual case has to be foreseen.
 //
 // ⛔ WHAT THIS MATRIX DOES NOT COVER, stated because a reader will assume it

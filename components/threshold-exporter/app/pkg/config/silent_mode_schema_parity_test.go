@@ -1,6 +1,6 @@
 package config
 
-// silent_mode_schema_parity_test.go (#3227) — the _silent_mode words of
+// silent_mode_schema_parity_test.go — the _silent_mode words of
 // docs/schemas/tenant-config.schema.json are the reader's words.
 //
 // The reader (silentModeOf) knows the silencing targets (silentModeTargets)

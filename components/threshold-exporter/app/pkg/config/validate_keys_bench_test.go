@@ -2,7 +2,7 @@ package config
 
 // validate_keys_bench_test.go — ValidateTenantKeysByTenant on 2000 tenants ×
 // 10 threshold keys, all readable (the common write-gate / exporter-load
-// case): what the #3267 threshold value finding costs a tree with nothing
+// case): what the threshold value finding costs a tree with nothing
 // to report.
 
 import (

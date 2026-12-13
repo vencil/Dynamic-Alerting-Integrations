@@ -122,6 +122,14 @@ class QueryError(CallerError):
 REPLICA_LABELS = ("instance", "pod")
 
 
+def label_value(value: str) -> str:
+    """*value* as the inside of a PromQL double-quoted label value: ``\\``,
+    ``"`` and newline escaped (PromQL string-literal rules). A value put in
+    a matcher unescaped can end the string and add matchers of its own
+    (``x",tenant=~".+`` selects every tenant)."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
 def collapse_replicas(selector: str) -> str:
     """*selector* with the per-replica copies of each series collapsed to one.
 
@@ -154,8 +162,8 @@ def http_get_json(
 ) -> tuple[Optional[dict], Optional[str]]:
     """HTTP GET with JSON response parsing.
 
-    A thin wrapper around :mod:`urllib.request` that covers the common
-    pattern used by 11+ ops tools: build request, open with timeout,
+    A thin wrapper around :mod:`urllib.request` that covers the pattern the
+    Prometheus-querying tools share: build request, open with timeout,
     decode JSON, catch network errors.
 
     Args:
@@ -194,11 +202,8 @@ def probe_health(
 ) -> tuple[Optional[str], Optional[str]]:
     """Probe a health/readiness endpoint with a plain GET.
 
-    Consolidates the hand-rolled ``urllib.request.urlopen(Request(url))``
-    liveness probes (da-tools ROI r3 W2): federation_check ×2 (`/-/healthy`),
-    byo_check ×2 (`/-/healthy` + Alertmanager `/-/ready`), shadow_verify ×1
-    (`/-/healthy`, reads the body); and federation_check's `/federate` probe
-    (#3133 batch 4, reads the body). NOT Prometheus-specific — the caller
+    The one liveness probe the tools use (`/-/healthy`, Alertmanager's
+    `/-/ready`, federation_check's `/federate`, #3133). NOT Prometheus-specific — the caller
     composes the full probe URL (base + path), so any HTTP health endpoint
     works.
 
@@ -282,8 +287,7 @@ def query_prometheus_range(
 ) -> tuple[Optional[list[dict[str, Any]]], Optional[str]]:
     """Execute a Prometheus range query (``/api/v1/query_range``).
 
-    Consolidates the hand-rolled fetch cores of backtest_threshold /
-    alert_quality / cardinality_forecasting (da-tools ROI r3 W1) so the
+    The one range-query fetch core, so the
     percent-encoding of the PromQL — which carries ``{``, ``}``, ``"`` and
     often spaces — lives in exactly one place (#1112 InvalidURL bug-class).
 

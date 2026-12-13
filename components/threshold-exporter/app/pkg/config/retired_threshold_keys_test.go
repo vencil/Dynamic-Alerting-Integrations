@@ -1,7 +1,7 @@
 package config
 
 // retired_threshold_keys_test.go — the lookup over the registry's
-// `retired_keys:` (#3829), on fixture tables (the committed registry
+// `retired_keys:`, on fixture tables (the committed registry
 // retires no key yet), and the generated table pinned to the registry.
 
 import (
@@ -35,7 +35,7 @@ func TestRetiredThresholdIn_MatchesTheHeadExactly(t *testing.T) {
 	}
 }
 
-// #3829 review: closing an alias window moves `<old>` here; `<old>_critical`,
+// closing an alias window moves `<old>` here; `<old>_critical`,
 // which the alias canonicalized as aliasHead does, must be retired with it —
 // naming `<replaced_by>_critical`, or nothing when nothing replaces the base.
 // An entry for the `_critical` key itself wins.

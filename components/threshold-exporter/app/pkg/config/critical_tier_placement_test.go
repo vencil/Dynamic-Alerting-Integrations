@@ -1,11 +1,10 @@
 package config
 
 // critical_tier_placement_test.go — what the resolver does with a
-// `<base>_critical` key depending on WHICH SECTION it is written in (#1218 /
-// TRK-344).
+// `<base>_critical` key depending on WHICH SECTION it is written in.
 //
 // A characterization pin: `resolveCriticalRows` reads a `<base>_critical`
-// from the tenant's overrides and, since #4173, from the root `defaults:` as
+// from the tenant's overrides and from the root `defaults:` as
 // every tenant's default; `resolveBaseRows` skips the suffix. Several
 // artifacts outside this package describe it in prose, so a change here has
 // to move with them:
@@ -13,7 +12,7 @@ package config
 //   - `check_threshold_reachability`'s defaults-tier face keeps a `_critical`
 //     key out of every shipped `_defaults.yaml` — now a producer policy (a
 //     generator must not arm every tenant's critical alert), no longer a
-//     resolver limit; #3924 revisits it.
+//     resolver limit.
 //   - `TestDocsDefaultsSamplesHaveNoTenantOnlyKeys` (docs_defaults_sample_test.go)
 //     holds documentation samples to the same policy.
 //   - `_registry_lib._TENANT_STUB_CRITICAL_NOTE`'s "defaults ships the
@@ -60,12 +59,11 @@ func hasSig(rows []ResolvedThreshold, want rowSig) bool {
 	return false
 }
 
-// TestCriticalKeyUnderDefaultsIsThePlatformsCriticalTier (#4173): a platform
+// TestCriticalKeyUnderDefaultsIsThePlatformsCriticalTier: a platform
 // that writes `<base>_critical` into the root `defaults:` gives every tenant
 // that critical value — a severity=critical row of `<base>`, the one
 // `tenant:alert_threshold:<base>_critical` reads — and no suffixed warning
-// series. (Before #4173 the key was served as a warning row of its own,
-// metric `connections_critical`, which no rule read: the #1218 measurement.)
+// series: the key is no warning row of its own.
 //
 // The whole resolved set is asserted: the claim includes an ABSENCE (no
 // suffixed series), and an absence only spot-checked quietly stops holding.
@@ -132,7 +130,7 @@ func TestCriticalKeyAsTenantOverrideProducesTheCriticalTier(t *testing.T) {
 	}
 }
 
-// #4173: a tenant `_critical` the reader refuses ("abc") falls back to the
+// A tenant `_critical` the reader refuses ("abc") falls back to the
 // root's critical value, as an unreadable base value falls back to the root
 // default — recorded as unparsed (served), not as dropped. With no root
 // critical value it is dropped (the control).
@@ -172,7 +170,7 @@ func TestUnreadableTenantCriticalFallsBackToTheRootCriticalValue(t *testing.T) {
 	}
 }
 
-// #4173 review: a root `<base>{…}_critical` is no tier (#2031, #3556): it
+// A root `<base>{…}_critical` is no tier: it
 // serves no row — not a critical row whose metric carries the label segment.
 func TestARootDimensionalCriticalKeyServesNoRow(t *testing.T) {
 	t.Parallel()
@@ -188,7 +186,7 @@ func TestARootDimensionalCriticalKeyServesNoRow(t *testing.T) {
 	}
 }
 
-// #4173 review: a root `<key>_critical` arms the critical alert for every
+// A root `<key>_critical` arms the critical alert for every
 // tenant, so user_threshold_unset does not name its key.
 func TestUnsetThresholds_ARootCriticalDefaultConfiguresTheKey(t *testing.T) {
 	t.Parallel()

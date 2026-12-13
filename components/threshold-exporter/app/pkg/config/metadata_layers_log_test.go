@@ -1,6 +1,6 @@
 package config
 
-// #2830: MetadataResolver writes nothing to the process log — not the root
+// MetadataResolver writes nothing to the process log — not the root
 // carrier's parse ERROR, not ApplyProfiles' unknown-profile WARN, not
 // ResolveMetadata's decode WARN — while the same tree does carry the
 // carrier's parse failure (the control below: the merge core's notice).

@@ -1,7 +1,7 @@
 package config
 
-// root_defaults_scan_test.go — the walker's root-only mode (scanRootDefaults,
-// #1674 round 2) must pick the SAME root carrier, with the same bytes, as a
+// root_defaults_scan_test.go — the walker's root-only mode (scanRootDefaults)
+// must pick the SAME root carrier, with the same bytes, as a
 // full ScanDirTree, on the trees where the two could plausibly differ: case
 // variants, a dangling carrier (dropped by the read, not by the name), hidden
 // entries, and carriers below the root (which a root-only walk must not see
@@ -125,7 +125,7 @@ func BenchmarkMergeTenantWithRootDefaults_1000Files(b *testing.B) {
 	body := []byte("tenants:\n  tenant-001:\n    metric_001: \"70\"\n")
 	b.ReportAllocs()
 	b.ResetTimer()
-	want := 100 + len(builtinDefaults) + len(builtinOffKeys) // #3832, #4163: the root's 100 plus the whole built-in layer
+	want := 100 + len(builtinDefaults) + len(builtinOffKeys) // the root's 100 plus the whole built-in layer
 	for i := 0; i < b.N; i++ {
 		if merged := mergeTenantBytes(dir, body, fixedNow); len(merged.display.Defaults) != want {
 			b.Fatalf("Defaults = %d keys, want %d", len(merged.display.Defaults), want)

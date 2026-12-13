@@ -31,7 +31,6 @@ Usage:
 """
 
 import os
-import subprocess
 import sys
 import urllib.parse
 from collections import defaultdict
@@ -42,6 +41,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_python import probe_health, add_prometheus_arg, prometheus_url, url_type  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-035: the mapping's tenant)
 from _lib_consumer_read import ConsumerReadError, alertmanager_config  # noqa: E402  (da-read)
 # #3133: every answer is checked by the lib; a query not answered is a failed
@@ -58,8 +58,8 @@ MAINTENANCE_QUERY = collapse_replicas('user_state_filter{filter="maintenance"}')
 # --alertmanager when it is not given. Only a URL the caller gave is a source
 # the run must read (#3133, owner 2026-10-23: an optional source).
 _DEFAULT_ALERTMANAGER = "http://localhost:9093"
-from _lib_exitcodes import (  # noqa: E402
-    EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, partial_answer)
+from _lib_exitcodes import CallerError, partial_answer  # noqa: E402
+import _lib_checks  # noqa: E402  (the checklist's exit rule and rendering)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: the input files are read by the lib)
 from _lib_shadow_report import REPORT_COLUMNS, REPORT_FORMATS, parse_timestamp, split_tenant_cell  # noqa: E402  (#3662)
@@ -90,16 +90,6 @@ def _query_failed(check, err):
         "caller_error": True,
         "detail": f"Query failed: {err[:60]}",
     }
-
-
-def run_cmd(cmd):
-    """Execute a command safely using list arguments only (no shell=True)."""
-    if not isinstance(cmd, list):
-        raise TypeError(f"run_cmd() requires list argument, got {type(cmd).__name__}")
-    try:
-        return subprocess.check_output(cmd, text=True, encoding="utf-8", errors="replace", stderr=subprocess.DEVNULL, timeout=120).strip()
-    except subprocess.CalledProcessError:
-        return None
 
 
 def routes_to(config_text, receiver):
@@ -440,16 +430,7 @@ def format_output(phase, checks, json_output=False):
     if json_output:
         return {"phase": phase, "checks": checks}
 
-    passed = sum(1 for c in checks if c["status"] == "pass")
-    failed = sum(1 for c in checks if c["status"] == "fail")
-    total = len(checks)
-
-    print(f"\n{'='*60}")
-    print(f"  {phase.upper()} ({passed}/{total} passed)")
-    print(f"{'='*60}")
-    for c in checks:
-        symbol = {"pass": "✓", "fail": "✗", "warn": "⚠", "skip": "⊘"}.get(c["status"], "?")
-        print(f"  {symbol} {c['check']:35s} {c['detail']}")
+    _lib_checks.print_section(phase, checks, 35)
     return None
 
 
@@ -478,8 +459,7 @@ def build_parser():
                         help=f"Alertmanager API URL (default: {_DEFAULT_ALERTMANAGER}; "
                              "a URL given here that does not answer is exit 2, "
                              "the default not answering is a skip)")
-    parser.add_argument("--json", action="store_true",
-                        help="Output as JSON (for CI integration)")
+    add_json_arg(parser)
     return parser
 
 
@@ -487,10 +467,8 @@ def main():
     """CLI entry point: Shadow Monitoring readiness and convergence verification."""
     args = build_parser().parse_args()
 
-    all_checks = []
     all_results = []
-    has_failure = False
-    caller_error = False  # #452/#737: transport/load failure → exit 2, not 1
+    every_row = []  # #452/#737: a transport/load failure → exit 2, not 1 (_lib_checks)
 
     phases = (
         ["preflight", "runtime", "convergence"]
@@ -509,11 +487,7 @@ def main():
         else:
             continue
 
-        if any(c["status"] == "fail" for c in checks):
-            has_failure = True
-        if any(c["status"] == "fail" and c.get("caller_error") for c in checks):
-            caller_error = True
-
+        every_row.extend(dict(c, phase=phase) for c in checks)
         if args.json:
             all_results.append({"phase": phase, "checks": checks})
         else:
@@ -521,24 +495,20 @@ def main():
 
     # #452/#737: unreachable Prometheus / query failure / CSV load failure are
     # caller-errors (exit 2); convergence/mismatch findings stay violation (1).
-    status = (EXIT_CALLER_ERROR if caller_error
-              else EXIT_VIOLATION if has_failure else EXIT_OK)
+    status = _lib_checks.exit_code(every_row)
     if args.json:
         # #3617: the checks not answered are named; none answered is rc 2
         # with stdout empty.
-        checks = [(p["phase"], c) for p in all_results for c in p["checks"]]
         return partial_answer({  # #3216: run() encodes it
             "tool": "shadow-verify",
-            "status": "fail" if has_failure else "pass",
+            "status": _lib_checks.overall(every_row),
             "phases": all_results,
         }, status,
-            unanswered=[f"{ph} {c['check']}: {c.get('detail', '')}" for ph, c in checks
-                        if c["status"] == "fail" and c.get("caller_error")],
-            of=len(checks))
+            unanswered=_lib_checks.unanswered(
+                every_row, lambda c: f"{c['phase']} {c['check']}: {c.get('detail', '')}"),
+            of=len(every_row))
 
-    print(f"\n{'='*60}")
-    print(f"  Overall: {'FAIL' if has_failure else 'PASS'}")
-    print(f"{'='*60}\n")
+    _lib_checks.print_overall(_lib_checks.has_failure(every_row))
     sys.exit(status)
 
 

@@ -2,9 +2,9 @@
 
 package main
 
-// #2939: a FIFO named like a config file used to block the exporter's walk
-// forever — the reload tick never returned, so neither the tree nor any
-// metric moved again. Now the walk does not open it: it is
+// A FIFO named like a config file must not block the exporter's walk —
+// the reload tick would never return, so neither the tree nor any
+// metric would move again. The walk does not open it: it is
 // da_config_unreadable_files{reason="special_file"} (and, for a `_defaults`
 // file, da_config_defaults_unusable{reason="unreadable"}), and every other
 // tenant keeps reloading.

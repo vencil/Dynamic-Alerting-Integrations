@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// builtin_off_test.go — the built-in layer's off table (#4163): every key the
+// builtin_off_test.go — the built-in layer's off table: every key the
 // platform ships no value for is valued off, so a tree that neither values
 // nor lists it lets a tenant set it, and every rule of a root-valued key
 // holds — except that off serves no row and switches no family off, and
@@ -193,7 +193,7 @@ func TestBuiltinOff_ARefusedRootValueStaysARefusal(t *testing.T) {
 	}
 }
 
-// #4173: a root `_critical` of an off key is every tenant's critical default
+// A root `_critical` of an off key is every tenant's critical default
 // — the off base is valued, so the critical row is served with no base value
 // — and a tenant's own `_critical` overrides it.
 func TestBuiltinOff_ARootCriticalIsEveryTenantsCriticalDefault(t *testing.T) {

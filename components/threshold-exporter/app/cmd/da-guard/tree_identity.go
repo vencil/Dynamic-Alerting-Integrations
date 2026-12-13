@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-// configHashField is a document's `config_hash` (#3965): the identity of the
+// configHashField is a document's `config_hash`: the identity of the
 // walk the document was computed from (pkg/config treeIdentity — the value
 // `da-guard parse-tree` reports for the same tree and the exporter serves on
 // /api/v1/config/identity), so a reader can tell whether two documents read
@@ -23,8 +23,8 @@ func configHashField(identity string) *string {
 // key verdict walks the tree again; after key-verdict's facts walk and after
 // its scan): a test changes the tree there to have the run's later walks
 // read another one — or, after key-verdict's scan, to show that nothing
-// later in the run reads the tree again (#4535). nil outside tests; set only
-// by non-parallel tests (#3965).
+// later in the run reads the tree again. nil outside tests; set only
+// by non-parallel tests.
 var betweenWalks func(configDir string)
 
 // sameWalks reports whether two walks of one run read the same tree: first

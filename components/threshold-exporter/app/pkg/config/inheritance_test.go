@@ -74,8 +74,8 @@ func TestDeepMerge_ArrayReplaceNotConcat(t *testing.T) {
 	}
 }
 
-// TestDeepMerge_NilOptOutIsReservedKeysOnly — KEY trap #6 from §8.11.2,
-// narrowed by #1339. YAML null (`~`) in an override removes the key only when
+// TestDeepMerge_NilOptOutIsReservedKeysOnly — KEY trap #6 from §8.11.2.
+// YAML null (`~`) in an override removes the key only when
 // the key is reserved (`_`-prefixed). On a threshold key it is a no-op,
 // because the emitting path (collector.go → Resolve) ignores it and
 // falls back to the platform default — deleting it here made /effective
@@ -99,10 +99,9 @@ func TestDeepMerge_NilOptOutIsReservedKeysOnly(t *testing.T) {
 	if _, has := got["_silent_mode"]; has {
 		t.Errorf("_silent_mode should have been deleted, got %v", got["_silent_mode"])
 	}
-	// Non-reserved key: null is NOT an opt-out any more (#1339 P0). It used
-	// to delete, which made GET /tenants/{id}/effective report a threshold
-	// as gone while collector.go was still emitting the platform default
-	// for it. Use "disable" to stop alerting on a threshold key.
+	// Non-reserved key: null is NOT an opt-out. Deleting it would make
+	// GET /tenants/{id}/effective report a threshold as gone while
+	// collector.go still emits the platform default for it. Use "disable" to stop alerting on a threshold key.
 	if got["alert_group"] != "baseline" {
 		t.Errorf("alert_group=%v, want baseline (null is not an opt-out on a non-reserved key)", got["alert_group"])
 	}
@@ -279,10 +278,10 @@ func TestComputeMergedHash_NoDefaults(t *testing.T) {
 		t.Fatalf("ComputeMergedHash: %v", err)
 	}
 	// Matches golden flat/tenant-a. The merge lays the built-in layer
-	// (#3832) under the tenant even with no chain, so the hash is that of the
+	// under the tenant even with no chain, so the hash is that of the
 	// tenant body plus the built-in table: Python's json.dumps(sort_keys=True,
 	// separators=(",", ":"), ensure_ascii=False) of that dict, first 16 hex.
-	want := "61ebf63a8360c8c7"
+	want := "39bd7fae26029b03"
 	if got != want {
 		t.Errorf("got %q, want %q (flat scenario)", got, want)
 	}

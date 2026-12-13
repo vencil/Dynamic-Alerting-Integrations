@@ -14,8 +14,7 @@ package config
 //      values loose ("only the top-level `defaults` key itself is guarded"),
 //      so it is structurally incapable of catching either shape.
 //   3. scripts/tools/ops/validate_config.py — the command the docs themselves
-//      tell readers to run. It used to return PASS/exit 0 on a sample the
-//      loader cannot decode at all. Since #2359 (#1414) its `root_defaults`
+//      tell readers to run. Its `root_defaults`
 //      row fails a conf.d-ROOT `_defaults.yaml` the loader would drop or
 //      decode to 0 — but that is a Python re-statement of this decoder, and
 //      it judges a config TREE, not a markdown sample.
@@ -35,20 +34,19 @@ package config
 //     carries on with zero platform defaults, and still exports no metric for
 //     it. That is the path a tenant's config is validated against, so a broken
 //     root `_defaults.yaml` makes ValidateTenantKeys judge legitimate tenant
-//     keys "unknown" and refuse the write. Until #1330 it did this without a
-//     word; it now logs an ERROR naming the file, so the two consumers are at
+//     keys "unknown" and refuse the write. It logs an ERROR naming the
+//     file, so the two consumers are at
 //     least both audible — but only the exporter side is also observable in
 //     metrics.
 //
-// Until #2359 (#1414) the operator's own feedback loop stayed green here too:
-// scripts/tools/ops/validate_config.py returned PASS/exit 0 on a root
-// `_defaults.yaml` that cannot load. It now fails that row, but it reads a
+// The operator's own feedback loop, scripts/tools/ops/validate_config.py,
+// fails a root `_defaults.yaml` that cannot load, but it reads a
 // config tree, not the markdown samples this file checks, so this test is
 // still their oracle.
 //
 // Scope boundary: this pins the LOADER contract only. Whether a key is one the
-// threshold-registry knows (a dead-series risk) is the reachability class
-// tracked by #1189/TRK-337, and whether `_routing_*` blocks satisfy the
+// threshold-registry knows (a dead-series risk) is the reachability class,
+// and whether `_routing_*` blocks satisfy the
 // Alertmanager generator is _grar_parse.py's contract — neither is asserted
 // here. What IS covered is that re-nesting a `_routing_*` key back under
 // `defaults:` breaks decode, which is exactly how it shipped broken.
@@ -63,7 +61,7 @@ import (
 // docYAMLBlock is one documented file of a ```yaml block in docs/: a unit of
 // the docs' YAML inventory (scripts/tools/_lib_doc_yaml_inventory.py). Which
 // blocks exist, where they are and how a block is cut into files is the
-// inventory's one answer (#3814: it asks the site's renderer); this package
+// inventory's one answer (it asks the site's renderer); this package
 // reads only its JSON.
 type docYAMLBlock struct {
 	file string // repo-relative, forward slashes
@@ -72,8 +70,8 @@ type docYAMLBlock struct {
 }
 
 // collectDocDefaultsSamples returns every `_defaults.yaml` sample in docs/:
-// the units of the docs' YAML inventory (scripts/tools/_lib_doc_yaml_inventory.py,
-// #3416) that it reads as conf.d and judges a PLATFORM file (a platform key at
+// the units of the docs' YAML inventory (scripts/tools/_lib_doc_yaml_inventory.py)
+// that it reads as conf.d and judges a PLATFORM file (a platform key at
 // the top: `defaults:`, `state_filters:`, `_routing_defaults:` …). Which unit
 // is a `_defaults.yaml` is the inventory's one answer — this test used to
 // have its own (a header comment naming the file, or a top-level `defaults:`
@@ -84,15 +82,14 @@ type docYAMLBlock struct {
 // siblings in this package: a repo root it cannot find, an inventory that
 // cannot be had, or zero samples is a broken test, not a reason to pass.
 //
-// docs/adr/** IS in scope. It was excluded when this gate landed (#1327), on
+// docs/adr/** IS in scope. It was excluded when this gate landed, on
 // the reasoning that an ADR is a historical decision record whose snippets
 // illustrate a proposed MODEL, so editing one to satisfy today's loader would
 // rewrite the record. That exclusion was reversed deliberately, for two
 // reasons:
 //
-//   - The concrete case that motivated it is gone. #1327's own comment named
-//     ADR-017's L0 sample (`_routing:` nested inside `defaults:`) as a real
-//     defect it was choosing not to silence; #1330 fixed it. Nothing in
+//   - The concrete case that motivated it is gone: ADR-017's L0 sample does
+//     not nest `_routing:` inside `defaults:`. Nothing in
 //     docs/adr/ is now knowingly broken, so keeping the exclusion buys no
 //     protection from churn — it only hides the next one.
 //   - The premise does not survive contact with what these samples are.
@@ -159,10 +156,10 @@ func TestDocsDefaultsGateCoversADRs(t *testing.T) {
 // TestDocsDefaultsSamplesDecode asserts every documented `_defaults.yaml`
 // sample decodes under the production loader.
 //
-// Shipped broken until #1321 follow-up: 8/8 samples failed here, because every
-// threshold value was quoted ("80" → `cannot unmarshal !!str into float64`) and
-// `_routing_defaults` / `_routing_enforced` were indented under `defaults:`
-// instead of being its top-level siblings (`!!map into float64`).
+// A sample fails here when a threshold value is quoted ("80" → `cannot
+// unmarshal !!str into float64`), or when `_routing_defaults` /
+// `_routing_enforced` are indented under `defaults:` instead of being its
+// top-level siblings (`!!map into float64`).
 func TestDocsDefaultsSamplesDecode(t *testing.T) {
 	for _, s := range collectDocDefaultsSamples(t) {
 		var cfg ThresholdConfig
@@ -181,16 +178,16 @@ func TestDocsDefaultsSamplesDecode(t *testing.T) {
 // cleanly and is still wrong — not reachable by a YAML or JSON-Schema check,
 // only by knowing what resolve.go does with the key.
 //
-//   - `<metric>_critical` in `defaults:`. Since #4173 it is every tenant's
+//   - `<metric>_critical` in `defaults:`. It is every tenant's
 //     critical default ({metric="X", severity="critical"} for each tenant
 //     that writes none), which arms the critical alert platform-wide; the
 //     samples, like the shipped producers, keep the critical tier on the
-//     tenant side (a policy, not a resolver limit; #3924 revisits it).
+//     tenant side (a policy, not a resolver limit).
 //
-// A dimensional key (`metric{label="v"}`) in `defaults:` is NOT pinned here
-// (#3478): since #2031 it is the labelled default of every tenant that does
+// A dimensional key (`metric{label="v"}`) in `defaults:` is NOT pinned here:
+// it is the labelled default of every tenant that does
 // not write it (TestRootDimensionalDefault_IsTheLabelledSeries), served once
-// `dimensions:` declares its labels (#3475).
+// `dimensions:` declares its labels.
 func TestDocsDefaultsSamplesHaveNoTenantOnlyKeys(t *testing.T) {
 	for _, s := range collectDocDefaultsSamples(t) {
 		var cfg ThresholdConfig

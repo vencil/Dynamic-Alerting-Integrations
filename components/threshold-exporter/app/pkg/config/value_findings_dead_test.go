@@ -1,6 +1,6 @@
 package config
 
-// #3502: the write gate refuses a schedule entry /metrics never serves where
+// The write gate refuses a schedule entry /metrics never serves where
 // it is written, and an entry already on disk that the write leaves as it is
 // written is a notice (Ratchet, by the dead entries as written).
 
@@ -91,7 +91,7 @@ func anyContains(list []string, sub string) bool {
 	return false
 }
 
-// Only a value /metrics may serve is judged (#3502 review): a key the
+// Only a value /metrics may serve is judged: a key the
 // platform does not declare is the verdict's unread, and of two spellings
 // of one dimensional key only the one served has dead entries to report.
 func TestValidateTenantKeys_DeadEntryOnlyOnAServedValue(t *testing.T) {
@@ -124,7 +124,7 @@ func TestValidateTenantKeys_DeadEntryOnlyOnAServedValue(t *testing.T) {
 	}
 }
 
-// #3684: a dimensional key with a label the root `dimensions:` does not
+// A dimensional key with a label the root `dimensions:` does not
 // declare yields no row (dimensionalRowRead), so it has no dead entry to
 // report — on the whole config and on every one-tenant copy the write gate
 // judges (ValidateTenantKeysByTenant, TenantMerge), which must carry
@@ -211,7 +211,7 @@ func TestValidateTenantKeys_DeadEntryOnlyOnADimensionalRowServed(t *testing.T) {
 }
 
 // tenantLayer copies every root field: a field it names one by one is the
-// way `dimensions:` was dropped (#3684).
+// way `dimensions:` was dropped.
 func TestTenantLayer_CarriesEveryRootField(t *testing.T) {
 	t.Parallel()
 	c := ThresholdConfig{
@@ -227,7 +227,7 @@ func TestTenantLayer_CarriesEveryRootField(t *testing.T) {
 	got := c.tenantLayer("t9", keys)
 	want := c
 	want.Tenants = map[string]map[string]ScheduledValue{"t9": keys}
-	// #4391: the layer remembers the tenants it was cut from, so
+	// The layer remembers the tenants it was cut from, so
 	// `_partition_owners` is still judged against every tenant.
 	want.universeTenants = c.Tenants
 	if !reflect.DeepEqual(got, want) {

@@ -21,7 +21,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// #2123: a file the decode rejects is still err == nil (the walker skips it,
+// A file the decode rejects is still err == nil (the walker skips it,
 // as the exporter does) but is listed in ParseFailed — relative, sorted, and
 // only when it lies at-or-below the scope.
 func TestScopeEffective_ListsParseFailedFilesInScope(t *testing.T) {
@@ -56,7 +56,7 @@ func TestScopeEffective_ListsParseFailedFilesInScope(t *testing.T) {
 	}
 }
 
-// #2179: ParseFailed is the exporter's own build's parse-failure list, so a
+// ParseFailed is the exporter's own build's parse-failure list, so a
 // root `_` platform file the decode rejects is listed even when the scope is
 // a subdirectory (it shapes every tenant there), while a nested
 // `_defaults.yaml` with a wrong-typed value is not (the exporter skips that
@@ -86,11 +86,11 @@ func TestScopeEffective_ParseFailedIsTheExportersVerdict(t *testing.T) {
 	}
 }
 
-// #2123 round 2: a decode failure met while resolving a chain defaults file
+// A decode failure met while resolving a chain defaults file
 // is still an error of ScopeEffective, with its historical text, but
 // errors.As finds a *DecodeError naming the file.
 //
-// A tenant file can no longer get there (#3063): the walker's
+// A tenant file can no longer get there: the walker's
 // ParseTenantFile now runs the merge's generic decode too, so a tenant file
 // the merge would refuse — a repeated key under a top-level field the typed
 // decode skips — is refused by the walker and is a ParseFailed file instead
@@ -124,7 +124,7 @@ func TestScopeEffective_ResolveDecodeFailureIsADecodeError(t *testing.T) {
 	}
 }
 
-// #2296: the same two trees through EffectiveTree (the per-tenant /effective
+// The same two trees through EffectiveTree (the per-tenant /effective
 // answer). A chain file the exporter's build drops — the duplicate key makes
 // the nested carrier unparseable to it too — is read as empty: the tenant is
 // answered and the file named in ChainParseFailed. A tenant file the walker
@@ -154,7 +154,7 @@ func TestEffectiveTree_ResolveDecodeFailure(t *testing.T) {
 		t.Errorf("ParseFailed = %v, want [sub/_defaults.yaml]", got.ParseFailed)
 	}
 
-	// #3063: a tenant file only the merge used to refuse is refused by the
+	// A tenant file only the merge used to refuse is refused by the
 	// walker as well, so it is a ParseFailed file, not a resolve error.
 	tmp = t.TempDir()
 	testutil.WriteTree(t, tmp, map[string]string{
@@ -169,7 +169,7 @@ func TestEffectiveTree_ResolveDecodeFailure(t *testing.T) {
 	}
 }
 
-// #3063: the tenant-file case the test above used to carry. Before, the
+// The tenant-file case the test above used to carry. Before, the
 // walker's typed decode accepted the file (it skips `extra`) and the merge
 // refused it, so ScopeEffective failed with a *DecodeError; the walker now
 // refuses it too, so the file is in ParseFailed and declares no tenant.
@@ -242,9 +242,9 @@ func TestScopeEffective_WholeTree(t *testing.T) {
 	}
 }
 
-// PR-5: confirm the EffectiveConfig.MergedDefaults + TenantOverridesRaw
+// Confirm the EffectiveConfig.MergedDefaults + TenantOverridesRaw
 // pre-merge snapshots are populated and reflect the chain at each
-// tenant's level. This is the contract C-12 redundant-override depends
+// tenant's level. This is the contract the redundant-override check depends
 // on (different tenants under cascading _defaults.yaml see different
 // merged defaults).
 func TestScopeEffective_ExposesPreMergeSnapshots(t *testing.T) {
@@ -290,7 +290,7 @@ func TestScopeEffective_ExposesPreMergeSnapshots(t *testing.T) {
 	}
 }
 
-// PR-5: MergedDefaults must NOT alias EffectiveConfig — they share
+// MergedDefaults must NOT alias EffectiveConfig — they share
 // inputs but a mutation to one must not be visible in the other.
 // This guards the "snapshot before tenant merge" contract that
 // computeEffectiveConfigBytesDetailed promises.
@@ -383,7 +383,7 @@ func TestScopeEffective_DuplicateTenant(t *testing.T) {
 	if !strings.Contains(err.Error(), "duplicate tenant ID") {
 		t.Errorf("error %q should call out duplicate", err.Error())
 	}
-	// C6-A (#127): the walker now returns a typed *DuplicateTenantError so
+	// C6-A: the walker now returns a typed *DuplicateTenantError so
 	// library consumers can errors.As it instead of string-matching. Pin
 	// that the type unwraps at the pkg/config layer AND that its fields
 	// carry the offending tenant + both files (paths differ, non-empty).

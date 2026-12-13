@@ -1,6 +1,6 @@
 package main
 
-// write_worsen.go — the tree-scope rule of `da-guard write` (#3206):
+// write_worsen.go — the tree-scope rule of `da-guard write`:
 // a call may repair the tree, never worsen it. Each file of the batch is
 // judged on its own entry (write.go judgeTree); this is the rest of the
 // tree. The tree before the call (the disk) and after it (the batch's texts
@@ -23,7 +23,7 @@ package main
 //     a copy repairs the tree;
 //   - a tenant key the shared key verdict (ADR-038; key_verdict.go, its
 //     ERROR layer) reads as unread at ERROR that it did not before the call
-//     (#3489), in a file the batch writes (ADR-038 decision 6): a misspelt key, a
+//    , in a file the batch writes (ADR-038 decision 6): a misspelt key, a
 //     dimensional key whose labels the root `dimensions:` does not declare,
 //     an unregistered `_` key. Keyed by (tenant, key), so an error already
 //     there does not block an unrelated write and a fix passes; a batch that
@@ -54,22 +54,22 @@ const (
 	worsenProblem         = "problem"
 	worsenDuplicateTenant = "duplicate_tenant"
 	worsenFinding         = "finding" // a validation error; Finding names its kind
-	// worsenUnread (#3489): a tenant key the shared key verdict reads as
+	// worsenUnread: a tenant key the shared key verdict reads as
 	// unread at ERROR (key_verdict.go); Finding is the verdict's reason
 	// (no_row, unregistered, …), Path the file the tenant's value comes from.
 	worsenUnread = "unread"
-	// worsenValueUnread (#3591): a reserved value of a tenant's own entry
+	// worsenValueUnread: a reserved value of a tenant's own entry
 	// its reader does not read (the verdict's value_unread); Finding is the
 	// reader's problem. The key is read: its value is to fix, not the key
 	// to remove.
 	worsenValueUnread = "value_unread"
-	// worsenDeadEntry (#3502): a tenant key's schedule with an entry
+	// worsenDeadEntry: a tenant key's schedule with an entry
 	// /metrics serves at no minute of the day that the tree did not have
 	// (the verdict's dead_entry, by the entries as written); Finding is the
 	// first entry's reason. The key is read: the entry is to remove or the
 	// windows to reorder, not the key.
 	worsenDeadEntry = "dead_entry"
-	// worsenScheduleUnread (#3834): a reserved key of a tenant's own entry
+	// worsenScheduleUnread: a reserved key of a tenant's own entry
 	// written with a schedule its readers ignore — they read its `default`
 	// alone (the verdict's schedule_unread, by the schedule as written);
 	// Finding is the problem. The key and its default are read: the window
@@ -127,7 +127,7 @@ func worsening(disk, after *config.TreeScan, afterDoc *parseTreeDoc, overlays []
 				Message: fmt.Sprintf("parse-tree would name a problem (%s: %s)", a.Problem.Kind, a.Problem.Message)})
 		}
 	}
-	// One instant for both trees (#3368): a comparison across two clock
+	// One instant for both trees: a comparison across two clock
 	// reads could name an `expires:` passing between them as the batch's.
 	at := time.Now().UTC()
 	was, wasDup, err := treeValidation(disk.AbsRoot, config.ScanOptions{}, disk, at)
@@ -162,7 +162,7 @@ func worsening(disk, after *config.TreeScan, afterDoc *parseTreeDoc, overlays []
 	return append(out, unread...), nil
 }
 
-// newlyUnread is the key verdict's half of the comparison (#3489, #3016):
+// newlyUnread is the key verdict's half of the comparison:
 // every Block of the after-tree (keyverdict.Blocks: a key no reader reads at
 // ERROR, wherever it is written — a tenant file, a profile, a subtree
 // `_defaults.yaml`, a root platform file's `tenants:`) in a file the batch writes (an overlay with
@@ -182,7 +182,7 @@ func worsening(disk, after *config.TreeScan, afterDoc *parseTreeDoc, overlays []
 // into a batch file, or onto a renamed profile, keeps its baseline — and
 // one about no tenant (a profile no tenant binds) is the file and the key.
 //
-// Every tree is judged, one with no root platform file included (#3832,
+// Every tree is judged, one with no root platform file included (
 // decision 7): the baseline is the before-tree as judged, so a batch that
 // adds the root carrier is not charged with the keys already there, and a
 // key the call writes into a tree with no root platform file is judged as
@@ -254,7 +254,7 @@ func newlyUnread(root string, afterDoc *parseTreeDoc, overlays []config.FileOver
 		kind, what := worsenUnread, "would be unread"+why+" — no reader reads it"
 		switch {
 		case b.Kind == keyverdict.KindUnread && b.Hint != "":
-			// #3829: a retired threshold key — the exporter may still read
+			// A retired threshold key — the exporter may still read
 			// it; the registry retired it. Name what replaces it.
 			what = "would be a retired key — " + b.Hint
 		case b.Kind == keyverdict.KindValueUnread:
@@ -272,8 +272,8 @@ func newlyUnread(root string, afterDoc *parseTreeDoc, overlays []config.FileOver
 	return out, nil
 }
 
-// judgedBlocks is blocks without its subtree_default_reserved_key unread
-// (#3881): that set is da-guard's own finding of the same name, which the
+// judgedBlocks is blocks without its subtree_default_reserved_key unread: that
+// set is da-guard's own finding of the same name, which the
 // tree-validation rule above already compares (one set,
 // guard.SubtreeReservedReported) and words with each key's own fix — the
 // call names it once.
@@ -342,7 +342,7 @@ func treeValidation(root string, opts config.ScanOptions, limits *config.TreeSca
 	}
 	spellFindingsAsWritten(report, scoped)
 	// A `_custom_alerts[i]` finding is keyed by its ordinal among the
-	// tenant's findings of that kind, not by i (#3235): deleting or adding an
+	// tenant's findings of that kind, not by i: deleting or adding an
 	// entry before an entry the exporter already rejected shifts its index,
 	// and the tree is no worse. One more such finding still is.
 	ordinal := map[string]int{}

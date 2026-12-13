@@ -295,16 +295,14 @@ _UNGATED = {"source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"
     (['alertname="X"', 'da_migrated!~"\\pL+"'], True),  # RE2-only syntax
 ])
 def test_a_source_must_exclude_migrated_alerts(source, offending):
-    import _grar_validate as validate
     rule = {"source_matchers": source, "target_matchers": ['severity="warning"']}
-    assert bool(validate.find_migrated_sourced_inhibits([rule])) is offending
+    assert bool(routes_mod.find_migrated_sourced_inhibits([rule])) is offending
 
 
 def test_the_legacy_source_match_form_is_judged_too():
-    import _grar_validate as validate
-    assert validate.find_migrated_sourced_inhibits(
+    assert routes_mod.find_migrated_sourced_inhibits(
         [{"source_match": {"alertname": "X", "da_migrated": ""}, "target_match": {}}]) == []
-    assert validate.find_migrated_sourced_inhibits(
+    assert routes_mod.find_migrated_sourced_inhibits(
         [{"source_match": {"alertname": "X"}, "target_match": {}}])
 
 
@@ -334,8 +332,7 @@ def test_the_merge_refuses_an_ungated_base_rule_under_strict(tmp_path):
 
 def test_the_generated_dedup_rules_exclude_migrated_sources():
     rules, _ = routes_mod.generate_inhibit_rules({"t-a": "enable"})
-    import _grar_validate as validate
-    assert validate.find_migrated_sourced_inhibits(rules) == []
+    assert routes_mod.find_migrated_sourced_inhibits(rules) == []
 
 
 @pytest.mark.parametrize("tenant_shape", [False, True])

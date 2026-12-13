@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import textwrap
+import urllib.parse
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -33,7 +34,10 @@ from _lib_python import (  # noqa: E402
 # #3133: alerts are read by the lib; a Prometheus that does not answer raises
 # QueryError (rc 2) — never "no alerts".
 from _lib_prometheus import QueryError, alertmanager_alerts, prometheus_alerts  # noqa: E402
+from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import CallerError  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --input is read by the lib)
 
@@ -42,22 +46,31 @@ import _lib_input  # noqa: E402  (#3445: --input is read by the lib)
 # ---------------------------------------------------------------------------
 DEFAULT_WINDOW_SECS = 300  # 5 minutes
 MIN_CORRELATION_SCORE = 0.3
-ISO_FORMAT = "%Y-%m-%dT%H:%M:%S"
 
 _HELP = {
-    "zh": {
-        "desc": "告警關聯分析：時間窗口聚合 + 跨 tenant 關聯評分 + root cause 推斷",
-        "window": "時間窗口大小 (預設 5m)",
-        "min_score": "最低關聯分數閾值 (預設 0.3)",
-        "input": "從 JSON 檔案讀取 alerts (替代 Prometheus/Alertmanager API)",
-        "lookback": "回顧期間 (預設 24h)",
+    "desc": {
+        "zh": "告警關聯分析：時間窗口聚合 + 跨 tenant 關聯評分 + root cause 推斷",
+        "en": "Alert correlation analysis: time-window clustering + cross-tenant scoring + root cause inference",
     },
-    "en": {
-        "desc": "Alert correlation analysis: time-window clustering + cross-tenant scoring + root cause inference",
-        "window": "Time window size (default 5m)",
-        "min_score": "Minimum correlation score threshold (default 0.3)",
-        "input": "Read alerts from JSON file (instead of Prometheus/Alertmanager API)",
-        "lookback": "Lookback period (default 24h)",
+    "window": {
+        "zh": "時間窗口大小 (預設 5m)",
+        "en": "Time window size (default 5m)",
+    },
+    "min_score": {
+        "zh": "最低關聯分數閾值 (預設 0.3)",
+        "en": "Minimum correlation score threshold (default 0.3)",
+    },
+    "input": {
+        "zh": "從 JSON 檔案讀取 alerts (替代 Prometheus/Alertmanager API)",
+        "en": "Read alerts from JSON file (instead of Prometheus/Alertmanager API)",
+    },
+    "lookback": {
+        "zh": "回顧期間：只分析這段時間內開始的告警 (預設 24h；只套用於即時查詢，--input 不套用)",
+        "en": "Only analyze alerts that started within this period (default 24h; live queries only, not --input)",
+    },
+    "alertmanager": {
+        "zh": "Alertmanager URL（未給時僅在 --prometheus 的 port 為 9090 時推測同主機 :9093）",
+        "en": "Alertmanager URL (when omitted, guessed as port 9093 on the same host only if --prometheus uses port 9090)",
     },
 }
 
@@ -79,9 +92,17 @@ class AlertEvent:
 
     @classmethod
     def from_alertmanager(cls, raw: dict) -> "AlertEvent":
-        """Parse from Alertmanager /api/v2/alerts format."""
+        """Parse one alert of Alertmanager's /api/v2/alerts or Prometheus's
+        /api/v1/alerts.
+
+        Alertmanager names the start ``startsAt``; Prometheus names it
+        ``activeAt`` (and has no end). Reading only ``startsAt`` made every
+        alert read from Prometheus start at 0, which `_time_overlap` treats
+        as "no overlap" — nothing ever clustered.
+        """
         labels = raw.get("labels", {})
-        starts_at = _parse_iso_timestamp(raw.get("startsAt", ""))
+        starts_at = _parse_iso_timestamp(
+            raw.get("startsAt") or raw.get("activeAt") or "")
         ends_at = _parse_iso_timestamp(raw.get("endsAt", ""))
         return cls(
             alertname=labels.get("alertname", "unknown"),
@@ -134,15 +155,17 @@ def _parse_iso_timestamp(ts_str: str) -> float:
 
 
 def _time_overlap(a_start: float, a_end: float,
-                  b_start: float, b_end: float) -> float:
+                  b_start: float, b_end: float, now: Optional[float] = None) -> float:
     """Compute overlap ratio between two time ranges [0.0, 1.0].
 
-    Returns the fraction of the shorter interval that overlaps.
+    Returns the fraction of the shorter interval that overlaps. *now* (unix
+    seconds) ends a range still firing; None reads the clock.
     """
     if a_start == 0 or b_start == 0:
         return 0.0
     # Use current time as end if still firing (end=0)
-    now = datetime.now(timezone.utc).timestamp()
+    if now is None:
+        now = datetime.now(timezone.utc).timestamp()
     a_end = a_end if a_end > a_start else now
     b_end = b_end if b_end > b_start else now
 
@@ -159,48 +182,130 @@ def _time_overlap(a_start: float, a_end: float,
 # ---------------------------------------------------------------------------
 # Core logic
 # ---------------------------------------------------------------------------
-#: --input: a JSON array of alerts, or the Alertmanager API answer (an
-#: object whose ``data`` is that array). Anything else at the top level is a
-#: caller error, named (#3445: a scalar was "No alerts found", rc 0).
+#: --input: a JSON array of alerts, an object whose ``data`` is that array,
+#: or the Prometheus /api/v1/alerts answer saved as is (``data.alerts``).
+#: Anything else at the top level is a caller error, named (#3445: a scalar
+#: was "No alerts found", rc 0).
 INPUT_DOCUMENT = _lib_input.Document("json", (list, dict))
 
 
 def alerts_from_document(data) -> List[AlertEvent]:
     """The alerts of a parsed --input document (`INPUT_DOCUMENT`).
 
-    Supports both raw array format and Alertmanager API response format.
+    Supports a raw array, an object wrapping it in ``data``, and the
+    Prometheus API answer (``{"data": {"alerts": [...]}}``). A ``data`` of
+    any other shape, or an entry that is not an object, is a named caller
+    error: it used to crash with ``AttributeError`` (iterating a dict's keys).
     """
-    # Handle Alertmanager API wrapper
-    if isinstance(data, dict) and "data" in data:
-        alerts_raw = data["data"]
-    elif isinstance(data, list):
-        alerts_raw = data
-    else:
-        return []
+    alerts_raw = data
+    where = "the document"
+    if isinstance(data, dict):
+        if "data" not in data:
+            return []
+        alerts_raw, where = data["data"], "`data`"
+        if isinstance(alerts_raw, dict):
+            if not isinstance(alerts_raw.get("alerts"), list):
+                raise CallerError(
+                    "--input: `data` is an object without an `alerts` list; "
+                    "expected an array of alerts, or the Prometheus "
+                    "/api/v1/alerts answer", reason="input_unreadable")
+            alerts_raw, where = alerts_raw["alerts"], "`data.alerts`"
+    if not isinstance(alerts_raw, list):
+        raise CallerError(
+            f"--input: {where} is a {type(alerts_raw).__name__}, not an array "
+            "of alerts", reason="input_unreadable")
+    for i, a in enumerate(alerts_raw):
+        if not isinstance(a, dict):
+            raise CallerError(
+                f"--input: entry {i} of {where} is a {type(a).__name__}, not "
+                "an alert object", reason="input_unreadable")
+    return [AlertEvent.from_alertmanager(a) for a in _firing(alerts_raw)]
 
-    return [AlertEvent.from_alertmanager(a) for a in alerts_raw]
+
+def _firing(alerts_raw: list) -> list:
+    """*alerts_raw* without Prometheus ``pending`` alerts.
+
+    Prometheus /api/v1/alerts lists ``state: pending`` next to ``firing``;
+    a pending alert has not fired, so it is no incident to correlate.
+    Alertmanager's ``status`` is an object, not a string, and is kept.
+    """
+    return [a for a in alerts_raw
+            if not isinstance(a.get("state"), str) or a["state"] == "firing"]
+
+
+def derive_alertmanager_url(prom_url: str) -> Optional[str]:
+    """The Alertmanager URL guessed from *prom_url*, or None.
+
+    Only a URL whose port is exactly 9090 is guessed from, and only the port
+    changes (to 9093) — the co-located default layout. It used to be
+    ``prom_url.replace(":9090", ":9093")``: a URL without that port made
+    "Alertmanager" Prometheus itself, and the text anywhere in the URL was
+    rewritten. Anywhere else, ``--alertmanager`` names it.
+    """
+    parts = urllib.parse.urlsplit(prom_url)
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    if port != 9090 or not parts.hostname:
+        return None
+    host = parts.hostname
+    if ":" in host:  # IPv6 literal
+        host = f"[{host}]"
+    userinfo = parts.netloc.rpartition("@")[0]
+    netloc = f"{userinfo}@{host}:9093" if userinfo else f"{host}:9093"
+    return urllib.parse.urlunsplit(parts._replace(netloc=netloc))
+
+
+def _within_lookback(alerts: List[AlertEvent],
+                     lookback_secs: Optional[int]) -> List[AlertEvent]:
+    """Drop alerts that started before now - *lookback_secs* (an alert whose
+    start could not be read is kept: nothing says it is old)."""
+    if not lookback_secs:
+        return alerts
+    cutoff = datetime.now(timezone.utc).timestamp() - lookback_secs
+    return [a for a in alerts if a.starts_at == 0 or a.starts_at >= cutoff]
 
 
 def load_alerts_from_alertmanager(prom_url: str,
-                                  lookback_secs: int = 86400
+                                  lookback_secs: Optional[int] = None,
+                                  *,
+                                  am_url: Optional[str] = None,
                                   ) -> List[AlertEvent]:
     """Load alerts from Alertmanager /api/v2/alerts endpoint.
 
-    Falls back to Prometheus /api/v1/alerts if Alertmanager is not separate.
+    *am_url* (``--alertmanager``) is a source asked for: it not answering
+    raises QueryError (rc 2). Without it, the URL is guessed from *prom_url*
+    (`derive_alertmanager_url`) and is optional; with no guess, or when the
+    guess does not answer, Prometheus /api/v1/alerts is read. Alerts that
+    started more than *lookback_secs* ago are dropped (``--lookback``;
+    None keeps every alert).
     """
-    # Try Alertmanager first (common port 9093). Its URL is derived from
-    # --prometheus, not given, so it is an optional source (#3133, owner
+    if am_url:
+        return _within_lookback(
+            [AlertEvent.from_alertmanager(a) for a in alertmanager_alerts(am_url)],
+            lookback_secs)
+    # The guessed Alertmanager is an optional source (#3133, owner
     # 2026-10-23): when it does not answer, say so and read Prometheus.
-    am_url = prom_url.replace(":9090", ":9093")
-    try:
-        return [AlertEvent.from_alertmanager(a) for a in alertmanager_alerts(am_url)]
-    except QueryError as exc:
-        print(f"NOTICE: Alertmanager at {am_url} (derived from --prometheus) did not "
-              f"answer ({exc}); reading Prometheus alerts instead", file=sys.stderr)
+    guessed = derive_alertmanager_url(prom_url)
+    if guessed is None:
+        print(f"NOTICE: no Alertmanager URL (--prometheus {prom_url} has no port "
+              "9090 to guess one from; pass --alertmanager); reading Prometheus "
+              "alerts instead", file=sys.stderr)
+    else:
+        try:
+            return _within_lookback(
+                [AlertEvent.from_alertmanager(a) for a in alertmanager_alerts(guessed)],
+                lookback_secs)
+        except QueryError as exc:
+            print(f"NOTICE: Alertmanager at {guessed} (derived from --prometheus) did not "
+                  f"answer ({exc}); reading Prometheus alerts instead", file=sys.stderr)
 
     # Prometheus is the source asked for: not answering is rc 2 (#3133), it
     # used to be a WARN and an empty analysis at rc 0.
-    return [AlertEvent.from_alertmanager(a) for a in prometheus_alerts(prom_url)]
+    return _within_lookback(
+        [AlertEvent.from_alertmanager(a) for a in _firing(prometheus_alerts(prom_url))],
+        lookback_secs)
 
 
 def time_window_cluster(alerts: List[AlertEvent],
@@ -252,52 +357,51 @@ def time_window_cluster(alerts: List[AlertEvent],
     return clusters
 
 
-def compute_correlation_score(a: AlertEvent, b: AlertEvent) -> float:
-    """Compute correlation score between two alerts [0.0, 1.0].
-
-    Factors:
-    - Time overlap (40% weight)
-    - Same namespace (30% weight)
-    - Alert name prefix match (20% weight)
-    - Same severity (10% weight)
-    """
-    score = 0.0
-
-    # Time overlap (40%)
-    overlap = _time_overlap(a.starts_at, a.ends_at, b.starts_at, b.ends_at)
-    score += 0.4 * overlap
-
-    # Namespace match (30%)
-    if a.namespace and b.namespace and a.namespace == b.namespace:
-        score += 0.3
-
-    # Alert name prefix (20%) — e.g., "MariaDB*" alerts correlate
-    a_prefix = a.alertname.split("_")[0] if "_" in a.alertname else a.alertname[:6]
-    b_prefix = b.alertname.split("_")[0] if "_" in b.alertname else b.alertname[:6]
-    if a_prefix == b_prefix and len(a_prefix) >= 3:
-        score += 0.2
-
-    # Same severity (10%)
-    if a.severity == b.severity:
-        score += 0.1
-
-    return round(min(1.0, score), 3)
+def _name_prefix(a: AlertEvent) -> str:
+    return a.alertname.split("_")[0] if "_" in a.alertname else a.alertname[:6]
 
 
 def score_cluster(cluster: CorrelationCluster,
-                  min_score: float = MIN_CORRELATION_SCORE) -> None:
+                  min_score: float = MIN_CORRELATION_SCORE,
+                  now: Optional[float] = None) -> None:
     """Compute pairwise correlation scores within a cluster.
 
-    Populates cluster.correlation_scores with {(i,j): score} for pairs
-    exceeding min_score.
+    Populates cluster.correlation_scores with {"i-j": score} for pairs
+    exceeding min_score, in pair order. *now* ends every alert still firing
+    (None: the clock, read once here — it used to be read once per pair).
+
+    A pair's score in [0.0, 1.0], rounded to three places:
+    - Time overlap (40% weight)
+    - Same namespace (30% weight)
+    - Alert name prefix match (20% weight) — e.g. "MariaDB*" alerts correlate
+    - Same severity (10% weight)
+
+    W4: the name prefix is cut once per alert, not once per pair. The pairs
+    stay O(k²): the report's average is a sum of per-pair rounded,
+    thresholded scores in pair order, which no aggregate over the alerts
+    reproduces bit for bit.
     """
+    if now is None:
+        now = datetime.now(timezone.utc).timestamp()
     alerts = cluster.alerts
+    prefixes = [_name_prefix(a) for a in alerts]
     scores = {}
-    for i in range(len(alerts)):
+    for i, a in enumerate(alerts):
+        a_prefix = prefixes[i]
         for j in range(i + 1, len(alerts)):
-            s = compute_correlation_score(alerts[i], alerts[j])
-            if s >= min_score:
-                scores[f"{i}-{j}"] = s
+            b = alerts[j]
+            score = 0.0
+            score += 0.4 * _time_overlap(a.starts_at, a.ends_at,
+                                         b.starts_at, b.ends_at, now)
+            if a.namespace and b.namespace and a.namespace == b.namespace:
+                score += 0.3
+            if a_prefix == prefixes[j] and len(a_prefix) >= 3:
+                score += 0.2
+            if a.severity == b.severity:
+                score += 0.1
+            score = round(min(1.0, score), 3)
+            if score >= min_score:
+                scores[f"{i}-{j}"] = score
     cluster.correlation_scores = scores
 
 
@@ -327,8 +431,9 @@ def analyze_alerts(alerts: List[AlertEvent],
                    ) -> List[CorrelationCluster]:
     """Full analysis pipeline: cluster → score → root cause."""
     clusters = time_window_cluster(alerts, window_secs)
+    now = datetime.now(timezone.utc).timestamp()   # one instant for the run
     for cluster in clusters:
-        score_cluster(cluster, min_score)
+        score_cluster(cluster, min_score, now)
         infer_root_cause(cluster)
     return clusters
 
@@ -447,7 +552,7 @@ def format_markdown_report(report: dict) -> str:
 def build_parser() -> argparse.ArgumentParser:
     """Build CLI argument parser."""
     lang = detect_cli_lang()
-    h = _HELP.get(lang, _HELP["en"])
+    h = in_lang(_HELP, lang)
 
     parser = ToolArgumentParser(
         description=h["desc"],
@@ -466,10 +571,12 @@ def build_parser() -> argparse.ArgumentParser:
                         help=h["window"])
     parser.add_argument("--lookback", default="24h",
                         help=h["lookback"])
+    from _lib_validation import url_type
+    parser.add_argument("--alertmanager", type=url_type(empty="refuse"),
+                        default=None, help=h["alertmanager"])
     parser.add_argument("--min-score", type=float, default=MIN_CORRELATION_SCORE,
                         help=h["min_score"])
-    parser.add_argument("--json", action="store_true",
-                        help="Output as JSON")
+    add_json_arg(parser, "Output as JSON")
     parser.add_argument("--markdown", action="store_true",
                         help="Output as Markdown")
     parser.add_argument("--ci", action="store_true",
@@ -486,6 +593,10 @@ def main():
     if window_secs is None or window_secs <= 0:
         print("ERROR: Invalid --window value", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
+    lookback_secs = parse_duration_seconds(args.lookback)
+    if lookback_secs is None or lookback_secs <= 0:
+        print("ERROR: Invalid --lookback value", file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
 
     # Load alerts
     if args.input is not None:
@@ -499,7 +610,8 @@ def main():
         # here (empty = unset), else http://localhost:9090 — `--input` runs
         # never read the env, so an unusable one does not stop them.
         prom_url = prometheus_url(args.prometheus)
-        alerts = load_alerts_from_alertmanager(prom_url)
+        alerts = load_alerts_from_alertmanager(prom_url, lookback_secs,
+                                               am_url=args.alertmanager)
 
     if not alerts:
         print("WARN: No alerts found to analyze", file=sys.stderr)

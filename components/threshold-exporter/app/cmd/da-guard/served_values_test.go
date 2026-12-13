@@ -1,6 +1,6 @@
 package main
 
-// served_values_test.go — `da-guard served-values` (#2115).
+// served_values_test.go — `da-guard served-values`.
 
 import (
 	"encoding/json"
@@ -268,10 +268,10 @@ func TestServedValues_ParseFailedFile_ExitsThreeAndNamesIt(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ file, body string }{
 		"tenant file": {"tenant-b.yaml", "tenants:\n  tenant-b: [1]\n"},
-		// `dP8=` is "t\xff": the exporter skips the whole file (#2266).
+		// `dP8=` is "t\xff": the exporter skips the whole file.
 		"tenant file, non-UTF-8 tenant id": {"tenant-b.yaml", "tenants:\n  ? !!binary dP8=\n  : {mysql_connections: 5}\n  tenant-b:\n    mysql_connections: 7\n"},
 		// An explicit tag the text does not satisfy: the typed decode never
-		// resolved it, the generic one refuses it (#3063).
+		// resolved it, the generic one refuses it.
 		"tenant file, mismatched explicit tag": {"tenant-b.yaml", "tenants:\n  tenant-b:\n    mysql_connections: !!int abc\n"},
 		"root defaults (typed decode)":         {"_defaults.yaml", "defaults:\n  mysql_connections: [1]\n"},
 		"root profiles (typed decode)":         {"_profiles.yaml", "profiles: [1, 2]\n"},
@@ -313,7 +313,7 @@ func TestServedValues_CleanTree_ParseFailedIsEmptyList(t *testing.T) {
 	}
 }
 
-// #2115 R3: a file that is not a `_` file but declares no tenant is one the
+// A file that is not a `_` file but declares no tenant is one the
 // exporter serves nothing from, silently. `skipped` names it with the load's
 // reason so a reader can warn without judging the file's format itself.
 func TestServedValues_NoTenantFiles_AreNamedInSkipped(t *testing.T) {
@@ -383,7 +383,7 @@ func TestServedValues_CleanTree_SkippedIsEmptyList(t *testing.T) {
 	}
 }
 
-// #2115: a config file the exporter's load cannot stat or read is dropped
+// A config file the exporter's load cannot stat or read is dropped
 // with a WARN, and the tenants in it vanish from /metrics. served-values
 // names it in `unreadable` (closed-set reason, not the OS error) and exits
 // 3 like parse_failed, so a caller that ignores the field still fails.
@@ -566,7 +566,7 @@ func TestServedValues_CallerErrors(t *testing.T) {
 // consistencyTree exercises every row source ResolveAt has: defaults, the
 // platform `tenants:` block, profiles, subtree defaults, schedules in and
 // out of their window, expiry, `_critical`, `:severity`, dimensional keys,
-// declared keys, a #1231 alias, custom alerts, and a disable.
+// declared keys, a legacy-spelling alias, custom alerts, and a disable.
 var consistencyTree = map[string]string{
 	"_defaults.yaml": `dimensions:
   redis_queue_length: [queue]
@@ -644,7 +644,7 @@ func TestServedValues_MatchesResolveAt(t *testing.T) {
 			code, doc, dir, stderr := served(t, consistencyTree, at)
 			mustOK(t, code, stderr)
 			now, _ := time.Parse(time.RFC3339, at)
-			cfg, _, err := config.LoadDirAt(dir, nil, now) // #4263: built for the instant it is read at
+			cfg, _, err := config.LoadDirAt(dir, nil, now) // built for the instant it is read at
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -676,7 +676,7 @@ func TestServedValues_MatchesResolveAt(t *testing.T) {
 					}
 					vs := fmt.Sprintf("%v|%s", v, sev)
 					gotVS = append(gotVS, vs)
-					// A #1231 alias target is served twice: the row and its
+					// A legacy-spelling alias target is served twice: the row and its
 					// legacy twin.
 					if _, twin := config.LegacySpellingFor(key); twin {
 						gotVS = append(gotVS, vs)
@@ -853,7 +853,7 @@ func TestServedValues_TwoKeysOneSeries_ExitsTwoNamingBothKeys(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			// The cap leaves room for the built-in rows (#3832): at 5 they
+			// The cap leaves room for the built-in rows: at 5 they
 			// took it, the colliding rows were cut and nothing collided.
 			code, doc, _, stderr := served(t, map[string]string{
 				"_defaults.yaml": defaultsOnly + fmt.Sprintf("max_metrics_per_tenant: %d\n", 5+len(config.BuiltinDefaults())) +
@@ -879,9 +879,9 @@ func TestServedValues_TwoKeysOneSeries_ExitsTwoNamingBothKeys(t *testing.T) {
 	}
 }
 
-// #3140: a non-finite tenant value (`NaN`, `+Inf`, `-inf:critical`) is a
+// A non-finite tenant value (`NaN`, `+Inf`, `-inf:critical`) is a
 // value the exporter cannot read — it serves the platform default, at
-// severity warning (the `:critical` goes with the refused value, #2377) —
+// severity warning (the `:critical` goes with the refused value) —
 // and a non-finite root default serves no default row while a tenant's own
 // value is served (the key is read like an `optional_overrides:` one).
 // It used to pin all three served as written.
@@ -911,7 +911,7 @@ func TestServedValues_NonFiniteThresholds(t *testing.T) {
 	}
 }
 
-// #3140, #3250: a threshold key whose root `defaults:` value the resolver
+// A threshold key whose root `defaults:` value the resolver
 // refuses gives a tenant that does not write it no row, and keys[] says why —
 // root_default_refused, with refused the tenant values' own reason — rather
 // than leaving the key out (a reader then took the lost row for a removal or
@@ -962,7 +962,7 @@ func TestServedValues_RootNonFiniteDefaultIsNamed(t *testing.T) {
 }
 
 // The root still writes a retired alias (mysql_cpu) as a refused value: the entry
-// is under the canonical key, the one values and every reader use (#3140).
+// is under the canonical key, the one values and every reader use.
 func TestServedValues_RootNonFiniteAliasIsNamedCanonically(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := served(t, map[string]string{
@@ -979,7 +979,7 @@ func TestServedValues_RootNonFiniteAliasIsNamedCanonically(t *testing.T) {
 	}
 }
 
-// #3250: a root `defaults:` value the resolver refuses is named once for the
+// A root `defaults:` value the resolver refuses is named once for the
 // tree (root_defaults_refused, with the text written), and one under an
 // unregistered `_` key — no threshold, so no keys[] entry — is that tenant's
 // unserved value as written. The `.nan` there failed the JSON encode (exit 2);
@@ -1106,7 +1106,7 @@ func TestServedValues_RowsTheCollectorDrops(t *testing.T) {
 		"one row with q_re twice": {
 			"    redis_queue_length{q_re=\"a\", q=~\"b\"}: 5\n",
 			[]string{`redis_queue_length{q_re="a", q=~"b"}`}},
-		// Two spellings of one key are one threshold (#2031): one row.
+		// Two spellings of one key are one threshold: one row.
 		"two spellings of one dropped key": {
 			"    mysql_connections{tenant=\"x\"}: 5\n    mysql_connections{ tenant = \"x\" }: 6\n",
 			[]string{`mysql_connections{tenant="x"}`}},
@@ -1168,7 +1168,7 @@ func TestServedValues_DroppedIsAnEmptyObjectWhenNothingIsDropped(t *testing.T) {
 // --- strings JSON cannot carry ----------------------------------------------------
 
 // A tenant id or key that is not valid UTF-8 would reach JSON as U+FFFD, so
-// two distinct keys could come out as one. Since ADR-036 step 6 (#3206) the
+// two distinct keys could come out as one. Since ADR-036 step 6 the
 // only way to spell such a string inside a file is `!!binary`, which makes
 // parse-tree refuse that file (tag_not_allowed): the exporter drops the file
 // before any string of it is read, so it is exit 3 naming the file, not the
@@ -1177,7 +1177,7 @@ func TestServedValues_DroppedIsAnEmptyObjectWhenNothingIsDropped(t *testing.T) {
 //
 // NOT parallel, subtests included: these trees make the collector fail
 // NewConstMetric and log.Printf through the process-global logger. run() no
-// longer redirects it (#2444), so the reset below is only an idempotent guard
+// longer redirects it, so the reset below is only an idempotent guard
 // that the lines go to the real stderr, never to some test's buffer.
 func TestServedValues_NonUTF8_ExitsThreeNamingTheFile(t *testing.T) {
 	log.SetOutput(os.Stderr)
@@ -1187,7 +1187,7 @@ func TestServedValues_NonUTF8_ExitsThreeNamingTheFile(t *testing.T) {
 		files  map[string]string
 		broken string // the one file parse-tree refuses
 	}{
-		// A tenant id that is not valid UTF-8 is not here: since #2266 the
+		// A tenant id that is not valid UTF-8 is not here: the
 		// tenant file declaring it fails the decode (exit 3, see
 		// TestServedValues_ParseFailedFile_ExitsThreeAndNamesIt).
 		// mysql_connections{q="\xff"} and mysql_connections{q="\xfe"}.
@@ -1245,7 +1245,7 @@ func TestServedValues_NonUTF8_ExitsThreeNamingTheFile(t *testing.T) {
 
 // Two broken files whose names differ only in a non-UTF-8 byte: JSON would
 // render both as "b\ufffd.yaml", so exit 2 names the first in byte order —
-// since #3206 before the load, as every subcommand that walks conf.d refuses
+// before the load, as every subcommand that walks conf.d refuses
 // such a tree (utf8_names.go).
 // Several runs: the one named must be the first every time, not whichever
 // map iteration happens to reach first. Not parallel, for the reason given
@@ -1271,7 +1271,7 @@ func TestServedValues_NonUTF8FileName_ExitsTwoNamingIt(t *testing.T) {
 	}
 }
 
-// A key whose row AND its #1231 legacy twin are both dropped has two reasons,
+// A key whose row AND its legacy twin are both dropped has two reasons,
 // one per row.
 func TestServedValues_DroppedKeepsEveryRowsReason(t *testing.T) {
 	t.Parallel()
@@ -1286,7 +1286,7 @@ func TestServedValues_DroppedKeepsEveryRowsReason(t *testing.T) {
 // --- families other than user_threshold ----------------------------------------------
 
 // Two expired overrides whose da_config_event reasons render alike
-// ("container_cpu: a: b") are two series (metric_key, #2031): served.
+// ("container_cpu: a: b") are two series (metric_key): served.
 func TestServedValues_SameEventReasonText_Serves(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := served(t, map[string]string{
@@ -1299,7 +1299,7 @@ func TestServedValues_SameEventReasonText_Serves(t *testing.T) {
 }
 
 // A non-UTF-8 name in optional_overrides reached no output string while no
-// tenant set it, and /metrics served the tree. Since ADR-036 step 6 (#3206)
+// tenant set it, and /metrics served the tree. Since ADR-036 step 6
 // the `!!binary` that spells it makes parse-tree refuse `_defaults.yaml`, so
 // the exporter drops the file (exit 3) — still with no U+FFFD in the output.
 func TestServedValues_NonUTF8DeclaredKeyNobodySets_DropsTheFile(t *testing.T) {
@@ -1466,7 +1466,7 @@ func TestServedValues_UndeclaredMaintenanceHasNoTimeBox(t *testing.T) {
 	}
 }
 
-// #4253 review F4: both lines of a tenant writing one threshold twice are
+// Both lines of a tenant writing one threshold twice are
 // listed unserved — the kept one and the one folded away — whichever spelling
 // the tenant layer keeps.
 func TestServedValues_BothLinesOfATwiceWrittenThresholdAreListed(t *testing.T) {
@@ -1485,7 +1485,7 @@ func TestServedValues_BothLinesOfATwiceWrittenThresholdAreListed(t *testing.T) {
 	}
 }
 
-// #4253 review (CodeRabbit): the line the decode served is the one not
+// The line the decode served is the one not
 // listed unserved, whichever spelling it is — beside a canonical line the
 // tenant layer does not take, the retired one is served — on the reading at
 // one instant and on the whole day's (--schedules).

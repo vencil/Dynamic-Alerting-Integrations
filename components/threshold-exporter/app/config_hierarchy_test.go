@@ -1,6 +1,6 @@
 package main
 
-// Unit tests for scanDirHierarchical + collectDefaultsChain + InheritanceGraph.
+// Unit tests for scanDirHierarchical + the defaults-chain walk + InheritanceGraph.
 // Fixtures are built inline under t.TempDir() so tests are self-contained
 // and don't depend on tests/golden/fixtures (which are used by the Python↔Go
 // parity test — see config_golden_parity_test.go).
@@ -247,7 +247,7 @@ func TestInheritanceGraph_AddTenantDefensiveCopy(t *testing.T) {
 // accumulates tenants in deterministic order (sorted by tenant ID via the
 // scan path). This matters for test stability and for debounced reload
 // batching. Direct AddTenant calls preserve insertion order; it's the
-// scanner's responsibility (via sortStrings) to make insertions sorted.
+// scanner's responsibility (via sort.Strings) to make insertions sorted.
 func TestInheritanceGraph_DefaultsToTenantsOrder(t *testing.T) {
 	g := NewInheritanceGraph()
 	g.AddTenant("tenant-b", []string{"/root/_defaults.yaml"})
@@ -279,7 +279,7 @@ func TestInheritanceGraph_DefaultsToTenantsOrder(t *testing.T) {
 	}
 }
 
-// TestScanDirHierarchical_K8sSymlinkLayout (A-8b, planning §12.2) locks
+// TestScanDirHierarchical_K8sSymlinkLayout locks
 // the invariants around Kubernetes ConfigMap mount layouts:
 //
 //	conf.d/                        ← exporter mount root
@@ -298,18 +298,18 @@ func TestInheritanceGraph_DefaultsToTenantsOrder(t *testing.T) {
 //   - **dir-level symlinks** are NOT recursed into (WalkDir sees them as
 //     non-dir leaves via Lstat). A non-config-named one like `sl-dir`
 //     never reaches os.ReadFile: it is dropped at the name filter, with a
-//     WARN since #1972 (`.`-prefixed ones such as `..data` stay silent).
+//     WARN (`.`-prefixed ones such as `..data` stay silent).
 //
 // ⚠️ THIS FIXTURE IS NOT WHAT KUBELET BUILDS FOR A NESTED KEY. `team-a/`
 // here is a REAL directory holding a file-symlink. kubelet's AtomicWriter
 // projects an `items[].path` with a sub-directory (`team-a/tenant-a.yaml`)
 // as a single top-level DIRECTORY symlink, `team-a -> ..data/team-a` —
 // the `sl-dir` shape below, which this walker does not follow, so such a
-// tenant is NOT loaded. An earlier version of this comment claimed "each
-// leaf is a file-symlink" and that belief hid #1972 (tenants lost with no
-// log). The real layout, and the WARN it now gets, is pinned in
+// tenant is NOT loaded. Reading this fixture as "each leaf is a
+// file-symlink" hides tenants lost with no log. The real layout, and the
+// WARN it gets, is pinned in
 // pkg/config/tree_scan_symlink_test.go::TestScanDirTree_KubeletDirSymlinkIsAudible.
-// What this test still pins: file-symlinks must work at any depth, and
+// What this test pins: file-symlinks must work at any depth, and
 // dir-symlinks must NOT cause double-walk or infinite loops.
 //
 // The production scanner relies on this behavior but never asserts it.
@@ -317,9 +317,9 @@ func TestInheritanceGraph_DefaultsToTenantsOrder(t *testing.T) {
 // silently regress. This test nails it down.
 //
 // ⚠️ It is ONE cold scan: it pins what the layout ENUMERATES, not whether a
-// `..data` swap is DETECTED on the next tick — reading it as the latter hid
-// #1969 (the mtime fast-path compared the links' own stat, so a swap was
-// never seen). Swap detection is config_symlink_reload_test.go.
+// `..data` swap is DETECTED on the next tick — reading it as the latter
+// hides an mtime fast-path that compares the links' own stat and so never
+// sees a swap. Swap detection is config_symlink_reload_test.go.
 func TestScanDirHierarchical_K8sSymlinkLayout(t *testing.T) {
 	// Skip on platforms that can't create symlinks without privilege.
 	// Linux CI (ubuntu-latest) always works; Windows developer-mode
@@ -427,11 +427,11 @@ func TestScanDirHierarchical_K8sSymlinkLayout(t *testing.T) {
 	}
 }
 
-// TestScanDirHierarchical_MixedValidInvalid (A-8d, planning §12.2) locks
+// TestScanDirHierarchical_MixedValidInvalid locks
 // the "poison pill isolation" invariant: a malformed YAML file in the
 // scan tree must not block discovery / hashing of sibling valid files.
 //
-// Also verifies the v2.8.0 A-8d observability metric
+// Also verifies the observability metric
 // `da_config_parse_failure_total{file_basename=...}` is incremented
 // so ops can alert on persistently broken tenant files.
 //
@@ -507,9 +507,10 @@ func TestScanDirHierarchical_MixedValidInvalid(t *testing.T) {
 	}
 }
 
-// TestRecomputeMergedHash_DefaultsParseFailureEmitsErrorAndMetric (v2.8.0
-// Track A A4 hierarchical-path companion to TestConfigManager_LoadDir_
-// UnparseableDefaultsErrorAndMetric in config_test.go) locks the same
+// TestRecomputeMergedHash_DefaultsParseFailureEmitsErrorAndMetric (the
+// hierarchical-path companion to
+// TestConfigManager_LoadDir_UnparseableDefaultsErrorAndMetric in
+// config_loaddir_test.go) locks the same
 // cycle-6 RCA contract on the **production hot path** (`recomputeMergedHash`
 // → `config.ComputeMergedHash`):
 //
@@ -561,10 +562,9 @@ func TestRecomputeMergedHash_DefaultsParseFailureEmitsErrorAndMetric(t *testing.
 	// log match the message class: one from `pkg/config/flat_build.go` and two from the
 	// per-tenant emitter in `config_debounce.go` that `recomputeMergedHash` —
 	// the subject of this test's name — actually drives. `assertLogLineWith`
-	// takes the FIRST match, so the first version of this assertion was
-	// checking the flat scanner's line and would have stayed green while the
-	// per-tenant emitter named the wrong file. `(chain index` appears only in
-	// the per-tenant one. (#1569 sweep B-5, corrected by blind review.)
+	// takes the FIRST match, so an assertion without it would check the
+	// flat scanner's line and stay green while the per-tenant emitter named
+	// the wrong file. `(chain index` appears only in the per-tenant one.
 	assertLogLineWith(t, logOutput, "(chain index", "_defaults.yaml", "for tenant=")
 
 	// Invariant #2: parse-failure metric incremented for `_defaults.yaml`

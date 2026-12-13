@@ -1,6 +1,6 @@
 package config
 
-// Guard for #3638: no site may recover structure from the text of
+// Guard: no site may recover structure from the text of
 // ScheduledValue.Default except structureOf.
 //
 // ScheduledValue.Default holds a structured (mapping / sequence) value as a
@@ -10,9 +10,10 @@ package config
 // list is now empty. What remains is the one decoder and the listed matches
 // that are not about structure.
 //
-// The test parses every non-test .go file of package config with go/parser
-// (syntax only — no go/types: golang.org/x/tools is not a dependency of this
-// module) and flags two shapes:
+// The test parses every non-test .go file under pkg/config with go/parser
+// (syntax only, no go/types): this package and every subpackage below it,
+// so a file moved into a subpackage stays scanned. testdata and the `_`/`.`
+// directories the go tool ignores are skipped. It flags two shapes:
 //
 //	(A) "redecode": a call yaml.Unmarshal(X, ...) whose first argument is a
 //	    conversion []byte(E), for any E; or yaml.NewDecoder(strings.NewReader(E)).
@@ -28,10 +29,12 @@ package config
 // and "strings" (alias-aware). A site is identified by (file, enclosing
 // top-level func — "Recv.Method" for methods, "<file scope>" outside any
 // func, shape), never by line number, so unrelated edits do not break it.
+// The file is its slash-separated path below pkg/config ("structured_value.go",
+// "sub/x.go").
 //
 // The two lists below record how many sites each key has. The test fails when
 //   - a key has MORE sites than recorded, or a key is not recorded at all:
-//     a new site — decode from structure instead (see #3638);
+//     a new site — decode from structure instead;
 //   - a key has FEWER sites than recorded (including zero): the entry is
 //     stale and must be lowered / deleted.
 
@@ -40,6 +43,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -55,7 +59,7 @@ type defaultTextSite struct {
 
 // defaultTextTheDecoder is the one site stage 2 converges on, and stays:
 // structureOf decodes the text of a value ScheduledValue.structured marks
-// as a mapping or sequence — never a scalar's (#3638). A reader asks it,
+// as a mapping or sequence — never a scalar's. A reader asks it,
 // not the text. Counted, with stale entries refused, as described above.
 var defaultTextTheDecoder = map[defaultTextSite]int{
 	{"structured_value.go", "structureOf", "redecode"}: 1,
@@ -66,7 +70,7 @@ var defaultTextTheDecoder = map[defaultTextSite]int{
 // rules as defaultTextTheDecoder; keep it short and justify each entry.
 var defaultTextNotStructure = map[defaultTextSite]int{
 	// ":" on a scalar threshold string: detects the `<value>:<severity>`
-	// suffix of `disable:critical` (#3042), not a YAML key.
+	// suffix of `disable:critical`, not a YAML key.
 	{"threshold_value.go", "thresholdRowDisabled", "sniff"}: 1,
 }
 
@@ -107,7 +111,23 @@ func TestDefaultTextGuard(t *testing.T) {
 }
 
 func scanDefaultTextSites(dir string) (map[defaultTextSite]int, error) {
-	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	var paths []string
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if p != dir && (name == "testdata" || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") {
+			paths = append(paths, p)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -115,9 +135,6 @@ func scanDefaultTextSites(dir string) (map[defaultTextSite]int, error) {
 	out := map[defaultTextSite]int{}
 	scanned := 0
 	for _, p := range paths {
-		if strings.HasSuffix(p, "_test.go") {
-			continue
-		}
 		src, err := os.ReadFile(p)
 		if err != nil {
 			return nil, err
@@ -126,13 +143,14 @@ func scanDefaultTextSites(dir string) (map[defaultTextSite]int, error) {
 		if err != nil {
 			return nil, err
 		}
-		if f.Name.Name != "config" {
-			continue
-		}
 		scanned++
 		yamlName, stringsName := importNames(f)
-		base := filepath.Base(p)
-		record := func(fn, shape string) { out[defaultTextSite{base, fn, shape}]++ }
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return nil, err
+		}
+		rel = filepath.ToSlash(rel)
+		record := func(fn, shape string) { out[defaultTextSite{rel, fn, shape}]++ }
 		visit := func(fn string, n ast.Node) {
 			ast.Inspect(n, func(n ast.Node) bool {
 				call, ok := n.(*ast.CallExpr)
@@ -164,7 +182,7 @@ func scanDefaultTextSites(dir string) (map[defaultTextSite]int, error) {
 	}
 	if scanned == 0 {
 		// Fail closed: scanning nothing must not read as "no sites".
-		return nil, fmt.Errorf("scanned no non-test files of package config in %q", dir)
+		return nil, fmt.Errorf("scanned no non-test .go file under %q", dir)
 	}
 	return out, nil
 }

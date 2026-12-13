@@ -10,7 +10,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// #3556: key-spellings prints config.SpellingsOf for each key, in input
+// key-spellings prints config.SpellingsOf for each key, in input
 // order — the retired spelling taken from the alias table, so this file need
 // not spell it.
 func TestKeySpellings_EveryShapeInOrder(t *testing.T) {
@@ -24,7 +24,7 @@ func TestKeySpellings_EveryShapeInOrder(t *testing.T) {
 	}
 	keys := []string{
 		legacy, canon + "_critical", legacy + `{db="a"}`,
-		legacy + `_critical{db="a"}`, // #3556: both derived shapes at once
+		legacy + `_critical{db="a"}`, // both derived shapes at once
 		"x", "_state_" + legacy, legacy + "_util",
 	}
 	want := [][]string{

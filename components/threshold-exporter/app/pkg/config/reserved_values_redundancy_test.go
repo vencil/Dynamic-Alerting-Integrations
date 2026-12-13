@@ -2,7 +2,7 @@ package config
 
 import "testing"
 
-// #4331: each condition of RedundancyJudgedByValue, on the registry's own keys.
+// Each condition of RedundancyJudgedByValue, on the registry's own keys.
 func TestRedundancyJudgedByValue_FollowsTheRegistry(t *testing.T) {
 	t.Parallel()
 	for k, want := range map[string]bool{

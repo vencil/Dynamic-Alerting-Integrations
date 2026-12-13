@@ -1,6 +1,6 @@
 package config
 
-// hierarchy_parsed_test.go — pins the parse-once merge API (#1978):
+// hierarchy_parsed_test.go — pins the parse-once merge API:
 // ComputeMergedHashFromChain over ParseChainDefaults must be ComputeMergedHash
 // (same hash, same error text) for every input shape, and a ChainDefaults
 // shared by many merges must never be written by them.

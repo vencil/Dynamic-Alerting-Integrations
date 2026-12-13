@@ -2,7 +2,7 @@
 
 package config
 
-// loaddir_walkerror_linux_test.go — #2115: a walk error on a directory below
+// loaddir_walkerror_linux_test.go — a walk error on a directory below
 // the root is recorded as walk_error, measured with a shape that fails for
 // root too (chmod does not stop root): a directory whose absolute path is
 // longer than PATH_MAX, so opening it to list it fails with ENAMETOOLONG.

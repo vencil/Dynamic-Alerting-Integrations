@@ -1,7 +1,6 @@
 package main
 
-// Tests for the subtree-undeliverable audit (config_subtree_undeliverable.go;
-// the #1521 dual-scanner divergence audit until #1957 removed its cause (a)).
+// Tests for the subtree-undeliverable audit (config_subtree_undeliverable.go).
 //
 // The audit is observability-only: it must be LOUD when a tenant inherits a
 // key that exists only in a subtree `_defaults.yaml` (which /effective
@@ -9,12 +8,11 @@ package main
 // where every inherited key is deliverable. Both halves are asserted — the
 // silent (control) half is what makes the loud half mean something.
 //
-// ⛔ Since #1957 a tenant that /effective serves and /metrics lacks is NOT
-// this audit's business any more: both planes judge a file with one decode,
-// so the same bytes get the same tenant verdict (pinned by
-// config_unified_parse_test.go, the incremental tenant-only reload included
-// since #1980). The tests below that used to hand the audit
-// "a tenant missing from cfg" now hand it "a tenant with a refused key".
+// ⛔ A tenant that /effective serves and /metrics lacks is NOT this
+// audit's business: both planes judge a file with one decode, so the same
+// bytes get the same tenant verdict (pinned by config_unified_parse_test.go,
+// the incremental tenant-only reload included). The tests below hand the
+// audit "a tenant with a refused key".
 //
 // Injection discipline (CLAUDE.md §測試注入 Seam): metrics via SetMetrics
 // + freshMetrics, logger via SetLogger. No global swaps.
@@ -47,7 +45,7 @@ func newAuditedManager(t *testing.T, dir string) (*ConfigManager, *configMetrics
 }
 
 // writeNestedTenant drops a tenant file one directory below the conf.d
-// root — the exact shape from #1521 (`conf.d/db/hier-tenant.yaml`).
+// root (`conf.d/db/hier-tenant.yaml`).
 func writeNestedTenant(t *testing.T, dir string) string {
 	t.Helper()
 	sub := filepath.Join(dir, "db")
@@ -80,8 +78,7 @@ func refusedFor(sources map[string]string) map[string][]string {
 
 // TestUndeliverableAudit_ColdStart_NestedTenantIsSilent: a nested tenant
 // whose every inherited key is deliverable must be on the output plane and
-// must not be reported. (Before #1521 this tree was the audit's first true
-// positive; the assertion is kept as the relapse tripwire.)
+// must not be reported.
 func TestUndeliverableAudit_ColdStart_NestedTenantIsSilent(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -93,8 +90,9 @@ func TestUndeliverableAudit_ColdStart_NestedTenantIsSilent(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	// Both planes, same tenant. The pair is the point — either one alone was
-	// satisfied before #1521.
+	// Both planes, same tenant. The pair is the point — either one alone
+	// holds for a tenant that resolves through /effective but is missing
+	// from the collector config.
 	if _, ok := committedTenantState(m, "hier-tenant"); !ok {
 		t.Fatalf("precondition: the committed hierarchy must still know hier-tenant")
 	}
@@ -199,8 +197,8 @@ func TestUndeliverableAudit_HotReload_HierarchicalPath(t *testing.T) {
 
 // TestUndeliverableAudit_HotReload_FlatModeDetects: with no `_defaults.yaml`
 // anywhere, hierarchical mode never activates, so `detectChange` uses the
-// flat composite hash. Before #1521 a file added in a subdirectory was not in
-// it and triggered no reload at all; the recursive walk puts it there.
+// flat composite hash. A file added in a subdirectory must be in it and
+// trigger a reload; the recursive walk puts it there.
 func TestUndeliverableAudit_HotReload_FlatModeDetects(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -248,7 +246,7 @@ func TestUndeliverableAudit_HotReload_FlatModeDetects(t *testing.T) {
 // TestSubtreeUndeliverableTenants_OnlyServedTenantsWithARefusedKey pins the
 // pure helper's selection.
 //
-// ⛔ The "absent from the merged config" arm is GONE (#1957), and this is
+// ⛔ The "absent from the merged config" arm is GONE, and this is
 // where that is asserted: the helper no longer takes the merged config at
 // all, so a tenant /effective serves is reported iff it has a refused key.
 // A tenant with an empty refused list, or a refused list for a tenant the
@@ -338,7 +336,7 @@ func TestFormatUndeliverableLog_CapsTheSample(t *testing.T) {
 	}
 }
 
-// #3475: the fix names the root `dimensions:` for a dimensional key, which
+// The fix names the root `dimensions:` for a dimensional key, which
 // declaring the key or its base never serves.
 func TestFormatUndeliverableLog_NamesDimensionsForADimensionalKey(t *testing.T) {
 	t.Parallel()
@@ -347,7 +345,7 @@ func TestFormatUndeliverableLog_NamesDimensionsForADimensionalKey(t *testing.T) 
 	if !strings.Contains(line, "declare its labels for its base under the ROOT `dimensions:`") {
 		t.Errorf("log must name the root `dimensions:` for a dimensional key, got:\n%s", line)
 	}
-	// #3556: no declaration serves a `<key>_critical{…}` key, so the fix
+	// No declaration serves a `<key>_critical{…}` key, so the fix
 	// names its N:critical form too.
 	if !strings.Contains(line, "`<key>_critical{…}` key is served by no declaration: write it as `<key>{…}: \"N:critical\"`") {
 		t.Errorf("log must give the N:critical form for a `_critical` dimensional key, got:\n%s", line)
@@ -434,11 +432,11 @@ func TestUndeliverableAudit_SnapshotIsTakenInsideTheLockWindow(t *testing.T) {
 }
 
 // TestUndeliverableAudit_GaugeIsRegisteredUnderItsPublishedName asserts the
-// metric reaches /metrics at all, under the name #1957 gave it.
+// metric reaches /metrics at all, under its published name.
 //
 // ⛔ Every other test reads the Go field through `testutil.ToFloat64`, which
 // bypasses the registry entirely: deleting `reg.MustRegister(...)` or
-// renaming the metric left the package green before this test existed.
+// renaming the metric would leave the package green without this test.
 func TestUndeliverableAudit_GaugeIsRegisteredUnderItsPublishedName(t *testing.T) {
 	t.Parallel()
 	const name = "da_config_subtree_undeliverable_tenants"
@@ -840,10 +838,10 @@ func TestUndeliverableLogState_TheKeyCannotBeAmbiguousAcrossAdjacentPairs(t *tes
 // assertStatesTheCurrentCause fails if the operator-facing message carries a
 // diagnosis that is no longer true, or stops stating the one that is.
 //
-// ⛔ AN INVARIANT, NOT A SENTENCE. Two retired diagnoses are forbidden: the
-// pre-#1521 one (directory depth — "move the tenant file to the conf.d
-// root") and the pre-#1957 cause (a) ("ABSENT from the merged config … fails
-// to parse"), which one decode made impossible; an operator following either
+// ⛔ AN INVARIANT, NOT A SENTENCE. Two retired diagnoses are forbidden:
+// directory depth ("move the tenant file to the conf.d root") and a tenant
+// absent from the merged config ("ABSENT from the merged config … fails to
+// parse"), which one decode makes impossible; an operator following either
 // would chase a file that was never the problem. A blacklist alone is not an
 // invariant — the same claim reworded passes it — so the positive half pins
 // what the CURRENT cause and remedy must mention.

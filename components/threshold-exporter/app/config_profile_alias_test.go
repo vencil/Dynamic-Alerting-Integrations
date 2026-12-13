@@ -1,7 +1,7 @@
 package main
 
 // config_profile_alias_test.go — pins for the partial-cache aliasing fix in
-// reclaimTenantFrom (#1568 round 2, G1).
+// reclaimTenantFrom.
 //
 // The shape: a tenant-only reload patches tenant X through
 // reclaimTenantFrom; if that hands back the parsed partial's OWN map,
@@ -100,13 +100,11 @@ func TestProfileEditSurvivesAReusedPartial(t *testing.T) {
 	}
 }
 
-// TestProfileEditReachesAPatchedTenantOnIncrementalReload is the
-// comparison measurement for the SAME aliasing on the pre-#1568 path: a
-// pure `_profiles.yaml` edit is a `_` file change, so incrementalLoadFrom
-// rebuilds via mergePartialConfigs from the cached partials — and a partial
-// polluted by an earlier tenant-only patch carried the old value there too.
-// Whether this was red before the copy landed is answered by the report's
-// intentional-break run, not by this comment.
+// TestProfileEditReachesAPatchedTenantOnIncrementalReload pins the SAME
+// aliasing on the incremental path: a pure `_profiles.yaml` edit is a `_`
+// file change, so incrementalLoadFrom rebuilds via mergePartialConfigs from
+// the cached partials — and a partial polluted by an earlier tenant-only
+// patch would carry the old value there too.
 func TestProfileEditReachesAPatchedTenantOnIncrementalReload(t *testing.T) {
 	t.Parallel()
 	dir := profileAliasTree(t, "95")

@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// B-7 — Slow-write torn-state stress (v2.8.0 Phase .b)
+// Slow-write torn-state stress
 // ============================================================
 //
 // Validates `config_debounce.go` sliding-debounce semantics under a
@@ -11,14 +11,14 @@ package main
 // ms apart). The contract under test:
 //
 //   * Every triggerDebouncedReload coalesces into SOME fired window
-//     (no lost triggers). The B-3 batch histogram's `_sum` equals
+//     (no lost triggers). The debounce batch histogram's `_sum` equals
 //     numFiles regardless of how many windows fired.
 //   * Every mutated tenant's merged_hash advances past its baseline
 //     post-quiescence (no torn-state observation that loses a tenant's
 //     final value).
 //   * No goroutine leaks (Close() drains).
 //
-// Production parameters (planning §B-7): 200 files, 50-500ms gaps.
+// Production shape: hundreds of files written with 50-500ms gaps.
 // Test parameters: scaled-down (50 files, 5-25ms gaps, 100ms window)
 // so CI completes in ~2s but the ratio (gap < window) is preserved.
 //
@@ -26,16 +26,13 @@ package main
 // produces identical inter-arrival patterns; observed-state is checked
 // post-quiescence so wall-clock scheduler jitter doesn't flake.
 //
-// **History (issue #157)**: this test originally asserted "fire count
-// stays at 0 throughout the burst" + "exactly 1 fire after settle".
-// Both are wall-clock claims — they test scheduler timing, not the
-// debounce contract. On loaded CI runners the burst occasionally split
-// into 2 windows, failing the "exactly 0 / exactly 1" assertions even
-// though final convergence held. PRs #151 + #155 each hit this flake;
-// codified rewrite per testing-playbook §"Race-flake battles" lesson §2
-// (canonical quiescence pattern). The new invariants are stable across
-// runner contention while still catching the genuine bug class
-// (lost-trigger / lost-write).
+// **No wall-clock claims**: "fire count stays at 0 throughout the burst"
+// and "exactly 1 fire after settle" would test scheduler timing, not the
+// debounce contract — on loaded CI runners the burst can split into 2
+// windows while final convergence holds. The invariants follow the
+// canonical quiescence pattern (testing-playbook §"Race-flake battles"
+// lesson §2): stable across runner contention while still catching the
+// genuine bug class (lost-trigger / lost-write).
 
 import (
 	"fmt"
@@ -55,8 +52,8 @@ import (
 //
 // Use this for "wait for async work to settle" patterns where the
 // alternative — `time.Sleep(window + buffer)` — flakes under loaded
-// CI runners. See `docs/internal/testing-playbook.md` §v2.8.0 Lessons
-// Learned — Race-flake battles, lesson §2 for the pattern rationale.
+// CI runners. See `docs/internal/testing-playbook.md` for the pattern
+// rationale.
 //
 // Caller pitfall: a counter that NEVER moves (e.g. broken trigger,
 // dead system) also satisfies "unchanged for stableWindow" and the
@@ -94,7 +91,7 @@ func waitForQuiescence(
 // and verifies the post-quiescence contract:
 //
 //	(1) Every triggerDebouncedReload coalesced into some fired window —
-//	    debounceBatch histogram _sum == numFiles. Catches the
+//	    da_config_debounce_batch_size histogram _sum == numFiles. Catches the
 //	    "lost-trigger" bug class directly.
 //	(2) Every mutated tenant's merged_hash advanced past its baseline
 //	    after quiescence. Catches the "lost-write" bug class (a fire
@@ -105,9 +102,8 @@ func waitForQuiescence(
 //	    which doesn't violate any contract as long as 1 + 2 hold).
 //	(4) No goroutine leak: Close() drains.
 //
-// Test name retains `TornStateStress` for git-blame continuity even
-// though the rewrite no longer hard-asserts "no torn fires" — see
-// the file-level comment for the issue #157 history.
+// The test does not hard-assert "no torn fires"; the file-level comment
+// says why.
 func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	const (
 		numFiles      = 50
@@ -227,13 +223,12 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	//   — a spurious/duplicate fire, a genuine debounce bug.
 	//
 	// What is deliberately NOT asserted: any *small* upper bound on
-	// `_count`. `_count` (fired-window count) is wall-clock-dependent —
-	// exactly the claim the issue #157 rewrite removed (see file header,
-	// and assertion (3) which logs the same quantity as "informational,
-	// NOT asserted exact"). An earlier revision asserted `_count <= 2` as
-	// a "runner-jitter envelope"; that flaked on PR #526 and PR #530 when
-	// a healthy debounce under loaded `-race` CI legitimately split the
-	// 50-write burst into 19 windows (sleeps overran the 100ms window).
+	// `_count`. `_count` (fired-window count) is wall-clock-dependent
+	// (see file header, and assertion (3) which logs the same quantity as
+	// "informational, NOT asserted exact"). Even a `_count <= 2`
+	// "runner-jitter envelope" flakes: a healthy debounce under loaded
+	// `-race` CI can split the 50-write burst into 19 windows (sleeps
+	// overrun the 100ms window).
 	// There is no scheduler-independent threshold between "broken
 	// debounce" and "slow runner", so no small bound can be both
 	// meaningful and deterministic. The "window never coalesces" bug

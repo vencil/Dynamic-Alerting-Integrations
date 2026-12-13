@@ -1,6 +1,6 @@
 package keyverdict
 
-// blocks.go — what the gates refuse (ADR-038 decisions 4, 6, 7; #3016): the
+// blocks.go — what the gates refuse (ADR-038 decisions 4, 6, 7): the
 // one place that says which severity blocks, which keys a whole-tree gate
 // refuses, and when a write makes something new. validate-config, the route
 // generator's `--validate` (through `da-guard key-verdict`'s `blocks`) and
@@ -25,7 +25,7 @@ type Block struct {
 	File   string // the finding's file; "" when it has none
 	Tenant string
 	Reason string
-	// Hint (#3829): a retired threshold key's hint, naming the key that
+	// Hint: a retired threshold key's hint, naming the key that
 	// replaces it (Finding's); "" for any other block.
 	Hint string
 	// Own: File is where the tenant's own entry writes Key (its tenant file,
@@ -38,8 +38,8 @@ type Block struct {
 	reading string
 }
 
-// own is what makes two Blocks about a tenant's own entry the same one
-// (#3016): the tenant and the key, wherever the entry is, so moving a tenant
+// own is what makes two Blocks about a tenant's own entry the same one: the
+// tenant and the key, wherever the entry is, so moving a tenant
 // to another file is no new block.
 func (b Block) own() string { return b.Tenant + "\x00" + b.Key + "\x00" + b.reading }
 

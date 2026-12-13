@@ -45,6 +45,13 @@ linters:
         # as a parameter instead.
         - pattern: '^time\.(Now|Since|Until)$'
           msg: 'pkg/config reads no wall clock: take the instant (or a ScanOptions.Now clock) from the caller (#4458).'
+        # #4723: every JSON input of da-guard is read by pkg/strictjson (a
+        # name given twice, a name that is not a field — case included —,
+        # trailing data, bytes that are not UTF-8 and an unpaired surrogate are
+        # refused; encoding/json picks one reading of each without saying
+        # so). Scoped to cmd/da-guard's non-test files by the exclusions below.
+        - pattern: '^json\.(Unmarshal|NewDecoder)$'
+          msg: 'da-guard reads JSON input through pkg/strictjson (strictjson.Decode, or decodeStringList): plain encoding/json keeps the last duplicate, ignores case and drops unknown names (#4723).'
     errcheck:
       # CLI/stdout writes are intentional fire-and-forget; checking their error is
       # noise (they only fail on a broken stdout, where there is nothing to do).
@@ -94,6 +101,16 @@ linters:
       # rule reported nowhere.
       - path-except: pkg/config/
         text: '#4458'
+        linters:
+          - forbidigo
+      # #4723 rule reports only in cmd/da-guard, and not in its tests (a test
+      # reads da-guard's own output). Not anchored with `^`, as above.
+      - path-except: cmd/da-guard/
+        text: '#4723'
+        linters:
+          - forbidigo
+      - path: _test\.go
+        text: '#4723'
         linters:
           - forbidigo
 

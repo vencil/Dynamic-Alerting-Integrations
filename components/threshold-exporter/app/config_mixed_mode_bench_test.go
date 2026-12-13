@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// B-5 — Mixed-mode benchmarks (v2.8.0 Phase B Track B)
+// Mixed-mode benchmarks
 // ============================================================
 //
 // Mixed-mode is the *transient* state during a flat→hierarchical
@@ -13,7 +13,7 @@ package main
 // recover scan perf, or (b) whether mixed-mode is itself a
 // supportable steady state.
 //
-// **Comparison reference**: planning §B-5 sets a ≥10% degradation
+// **Comparison reference**: a ≥10% degradation
 // threshold vs pure-hierarchical at the same total tenant count
 // as the trigger for follow-up work. These benchmarks emit the
 // numbers; the threshold check happens in the bench-record /

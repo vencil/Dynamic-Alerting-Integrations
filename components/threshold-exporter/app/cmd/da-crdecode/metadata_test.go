@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// #3490: every document's `apiVersion` and `metadata` must decode into the
+// Every document's `apiVersion` and `metadata` must decode into the
 // types kubectl reads them as (cli-runtime's metadata decoder:
 // metadataOnlyObject, metav1.TypeMeta and metav1.ObjectMeta, unmarshalled
 // with k8s.io/apimachinery/pkg/util/json), a list included; so must every

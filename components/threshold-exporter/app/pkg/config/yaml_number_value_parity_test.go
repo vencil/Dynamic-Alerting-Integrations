@@ -1,7 +1,7 @@
 package config
 
 // yaml_number_value_parity_test.go — Go's half of
-// tests/shared/yaml_number_value_matrix.json (#2415).
+// tests/shared/yaml_number_value_matrix.json.
 //
 // yaml.v3 types an unquoted scalar by YAML 1.2's core schema (plus its own
 // leniencies: `1_000`, `0b101`), PyYAML by YAML 1.1: `1e3` / `0o17` are
@@ -73,7 +73,7 @@ func TestYAMLNumberValueMatrix_GoJSONIsTheExportersEffectiveConfig(t *testing.T)
 			t.Run(side.name+"/"+row.Source, func(t *testing.T) {
 				tenant, defaults := side.tenant(row.Source), side.defaults(row.Source)
 				// The table is the value's rendering, not the layering: it
-				// is judged with the built-in layer (#3832) withheld, and the
+				// is judged with the built-in layer withheld, and the
 				// layer is checked to add its own keys and nothing else below.
 				bare := TenantLayers{WithholdBuiltin: true}
 				eff, err := ComputeEffectiveConfig(tenant, "t1", defaults, bare)

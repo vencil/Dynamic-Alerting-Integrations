@@ -1,6 +1,6 @@
 package main
 
-// #2913 — file mode's reload path (WatchLoop → tickOnce → loadFile →
+// File mode's reload path (WatchLoop → tickOnce → loadFile →
 // config.ParseTenantFile, and Load) given a config file whose mapping holds a
 // non-scalar key beside a merge key `<<`. yaml.v3's typed decode panicked on
 // it ("hash of unhashable type"), and nothing on this path recovers, so the

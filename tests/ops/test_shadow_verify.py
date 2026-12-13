@@ -140,19 +140,6 @@ class TestQueryPrometheus:
 
 
 # ---------------------------------------------------------------------------
-# run_cmd
-# ---------------------------------------------------------------------------
-class TestRunCmd:
-    def test_requires_list(self):
-        with pytest.raises(TypeError, match="list argument"):
-            sv.run_cmd("echo hello")
-
-    def test_success(self):
-        result = sv.run_cmd(["echo", "hello"])
-        assert result == "hello"
-
-
-# ---------------------------------------------------------------------------
 # #3392: the input files, judged before any phase runs
 # ---------------------------------------------------------------------------
 class TestInputsAreJudged:

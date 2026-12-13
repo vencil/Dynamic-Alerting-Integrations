@@ -25,12 +25,13 @@ import yaml
 
 _THIS_DIR = Path(__file__).resolve().parent
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 from _lib_python import (  # noqa: E402
@@ -182,7 +183,7 @@ _HELP = {
 
 def _h(key: str) -> str:
     """Get help text in detected language."""
-    return _HELP[key].get(_LANG, _HELP[key]['en'])
+    return lookup(_HELP, key, _LANG)
 
 # ============================================================
 # Rule Pack catalog — metric keys, defaults, descriptions
@@ -192,8 +193,8 @@ from _rule_packs_generated import BUILTIN_DEFAULT_KEYS as _BUILTIN_DEFAULT_KEYS 
 
 # Scaffold-only per-pack data: what is not threshold identity (state-filter
 # definitions, a dimensional example for the generated tenant YAML). The
-# threshold half lives in rule-packs/threshold-registry.yaml, the SoT since
-# D-A PR-3, and reaches this module generated (`_rule_packs_generated`).
+# threshold half lives in rule-packs/threshold-registry.yaml, the SoT, and
+# reaches this module generated (`_rule_packs_generated`).
 _SCAFFOLD_PACK_EXTRAS = {'kubernetes': {'state_filters': {'container_crashloop': {'reasons': ['CrashLoopBackOff'],
                                                           'severity': 'critical',
                                                           'desc': 'Detect CrashLoopBackOff '
@@ -276,25 +277,6 @@ def saturation_critical_head(at: tuple, value: object) -> str | None:
     return None
 
 
-def prompt_choice(question: str, options: list[tuple[str, str]], default: str | None = None) -> str:
-    """Interactive single-choice prompt."""
-    print(f"\n{question}")
-    for i, (key, label) in enumerate(options, 1):
-        marker = " (default)" if key == default else ""
-        print(f"  {i}. {label}{marker}")
-    while True:
-        raw = _ask(f"選擇 [1-{len(options)}]: ").strip()
-        if not raw and default:
-            return default
-        try:
-            idx = int(raw)
-            if 1 <= idx <= len(options):
-                return options[idx - 1][0]
-        except ValueError:
-            pass
-        print("  無效選擇，請重試。")
-
-
 def prompt_multi(question: str, options: list[tuple[str, str]]) -> list[str]:
     """Interactive multi-choice prompt. Returns list of selected keys."""
     print(f"\n{question}")
@@ -308,7 +290,9 @@ def prompt_multi(question: str, options: list[tuple[str, str]]) -> list[str]:
         try:
             indices = [int(x.strip()) for x in raw.split(",")]
             if all(1 <= i <= len(options) for i in indices):
-                return [options[i - 1][0] for i in indices]
+                # dict.fromkeys: a number given twice is one pick, in the
+                # order first given (it used to be returned twice).
+                return list(dict.fromkeys(options[i - 1][0] for i in indices))
         except ValueError:
             pass
         print("  無效選擇，請重試。")

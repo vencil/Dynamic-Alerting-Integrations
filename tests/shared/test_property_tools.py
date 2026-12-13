@@ -55,6 +55,7 @@ for _path in (
 import generate_doc_map as gdm  # noqa: E402
 import generate_changelog as gc  # noqa: E402
 import _lib_validation as lv  # noqa: E402
+import _lib_i18n as li  # noqa: E402
 import _lib_io as lio  # noqa: E402
 import _lib_exitcodes as lec  # noqa: E402
 import _lib_prometheus as lp  # noqa: E402
@@ -887,6 +888,36 @@ class TestEncodeJsonProperties:
 
 
 # ---------------------------------------------------------------------------
+# label_value — a value inside a PromQL double-quoted label matcher
+# ---------------------------------------------------------------------------
+# 重構 W2: diagnose interpolated the tenant unescaped. The law: the escaped
+# text is one PromQL string literal (no bare `"`, no newline) that reads back
+# as the value.
+
+def _promql_unquote(text: str) -> str:
+    out, i = [], 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            nxt = text[i + 1]
+            out.append({"n": "\n", "\\": "\\", '"': '"'}[nxt])
+            i += 2
+        else:
+            assert c not in ('"', "\n"), text
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+class TestLabelValueProperties:
+
+    @given(st.text(max_size=40))
+    @PILOT_SETTINGS
+    def test_reads_back_as_the_value_and_never_ends_the_string(self, value):
+        assert _promql_unquote(lp.label_value(value)) == value
+
+
+# ---------------------------------------------------------------------------
 # _validate_url_scheme — SSRF allowlist (pure scheme dispatch)
 # ---------------------------------------------------------------------------
 # Pilot batch 5: small but security-relevant. Every http_* helper in
@@ -959,35 +990,35 @@ class TestDetectCliLangProperties:
         monkeypatch.setenv("DA_LANG", "zh_TW.UTF-8")
         monkeypatch.setenv("LC_ALL", "en_US.UTF-8")
         monkeypatch.setenv("LANG", "en_US.UTF-8")
-        assert lv.detect_cli_lang() == "zh"
+        assert li.detect_cli_lang() == "zh"
 
     def test_da_lang_en_overrides_others(self, monkeypatch):
         # Property: DA_LANG=en wins over LC_ALL=zh.
         monkeypatch.setenv("DA_LANG", "en_US.UTF-8")
         monkeypatch.setenv("LC_ALL", "zh_TW.UTF-8")
         monkeypatch.setenv("LANG", "zh_TW.UTF-8")
-        assert lv.detect_cli_lang() == "en"
+        assert li.detect_cli_lang() == "en"
 
     def test_lc_all_used_when_da_lang_unset(self, monkeypatch):
         # Property: when DA_LANG is missing, LC_ALL takes over.
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.setenv("LC_ALL", "zh_CN.UTF-8")
         monkeypatch.setenv("LANG", "en_US.UTF-8")
-        assert lv.detect_cli_lang() == "zh"
+        assert li.detect_cli_lang() == "zh"
 
     def test_lang_used_when_da_lang_and_lc_all_unset(self, monkeypatch):
         # Property: LANG is the final fallback before defaulting to en.
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.delenv("LC_ALL", raising=False)
         monkeypatch.setenv("LANG", "zh_HK.UTF-8")
-        assert lv.detect_cli_lang() == "zh"
+        assert li.detect_cli_lang() == "zh"
 
     def test_default_is_en(self, monkeypatch):
         # Property: with all three vars unset, return "en" (NOT empty / None).
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.delenv("LC_ALL", raising=False)
         monkeypatch.delenv("LANG", raising=False)
-        assert lv.detect_cli_lang() == "en"
+        assert li.detect_cli_lang() == "en"
 
     @given(st.sampled_from(["C.UTF-8", "POSIX", "fr_FR.UTF-8", "ja_JP.UTF-8"]))
     @PILOT_SETTINGS_MONKEYPATCH
@@ -998,7 +1029,7 @@ class TestDetectCliLangProperties:
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.delenv("LC_ALL", raising=False)
         monkeypatch.setenv("LANG", locale)
-        assert lv.detect_cli_lang() == "en"
+        assert li.detect_cli_lang() == "en"
 
 
 class TestI18nTextProperties:
@@ -1012,7 +1043,7 @@ class TestI18nTextProperties:
         # Property: in zh mode, i18n_text returns the zh argument (regardless
         # of how en is shaped).
         monkeypatch.setenv("DA_LANG", "zh_TW.UTF-8")
-        assert lv.i18n_text(zh, en) == zh
+        assert li.i18n_text(zh, en) == zh
 
     @given(
         st.text(alphabet=string.ascii_letters + " ", min_size=1, max_size=30),
@@ -1022,7 +1053,7 @@ class TestI18nTextProperties:
     def test_returns_en_in_en_mode(self, monkeypatch, zh, en):
         # Property: in en mode, i18n_text returns the en argument.
         monkeypatch.setenv("DA_LANG", "en_US.UTF-8")
-        assert lv.i18n_text(zh, en) == en
+        assert li.i18n_text(zh, en) == en
 
 
 # ---------------------------------------------------------------------------
@@ -1498,7 +1529,7 @@ class TestExtractHostProperties:
     @PILOT_SETTINGS
     def test_invalid_inputs_return_none(self, junk):
         # Property: None / empty / non-string → None.
-        assert gv._extract_host(junk) is None
+        assert gm._extract_host(junk) is None
 
     @given(
         st.text(alphabet=string.ascii_lowercase + ".", min_size=3, max_size=20).filter(
@@ -1509,7 +1540,7 @@ class TestExtractHostProperties:
     @PILOT_SETTINGS
     def test_host_port_form_strips_port(self, host, port):
         # Property: host:port → host (no port).
-        result = gv._extract_host(f"{host}:{port}")
+        result = gm._extract_host(f"{host}:{port}")
         assert result == host.lower()
 
     @given(
@@ -1521,24 +1552,24 @@ class TestExtractHostProperties:
     @PILOT_SETTINGS
     def test_url_form_returns_hostname(self, scheme, host):
         # Property: scheme://host[/path] → host (lowercase).
-        result = gv._extract_host(f"{scheme}://{host}/api/v1")
+        result = gm._extract_host(f"{scheme}://{host}/api/v1")
         assert result == host.lower()
 
     def test_uppercase_host_lowercased(self):
         # Property: even from non-URL form, hostname is lowercased.
         # (For URL form, urlparse already lowercases the hostname.)
-        assert gv._extract_host("EXAMPLE.COM:443") == "example.com"
+        assert gm._extract_host("EXAMPLE.COM:443") == "example.com"
 
     def test_whitespace_stripped(self):
         # Property: leading/trailing whitespace is stripped.
-        assert gv._extract_host("  example.com:443  ") == "example.com"
+        assert gm._extract_host("  example.com:443  ") == "example.com"
 
     def test_url_without_path(self):
-        assert gv._extract_host("https://example.com") == "example.com"
+        assert gm._extract_host("https://example.com") == "example.com"
 
     def test_empty_after_strip_returns_none(self):
         # Property: whitespace-only input → None.
-        assert gv._extract_host("   ") is None
+        assert gm._extract_host("   ") is None
 
 
 # ---------------------------------------------------------------------------

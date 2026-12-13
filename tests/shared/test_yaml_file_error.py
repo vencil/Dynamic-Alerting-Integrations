@@ -721,7 +721,7 @@ def test_scan_sees_the_known_population():
     scanner went blind."""
     found = {p.name for p in _tool_modules() if _scan(p).sites}
     # deprecate_rule.py left with ADR-036 §2 (#2906, step E2): its reads are
-    # parse-tree's (`_read_yaml`, `_tree_read`); PyYAML is left only for the
+    # parse-tree's (`_tree_read`, `_read_as`); PyYAML is left only for the
     # text of a rewrite, and `test_deprecate_rule_names_and_continues` above
     # still pins its handling of an unreadable file.
     # check_routing_profiles.py left with ADR-036 step 4 (#2906): it reads
@@ -845,18 +845,20 @@ def test_scanner_still_flags_a_handler_that_does_not_catch_it():
         assert sites and not any(g for _, _, g in sites), (handler, sites)
 
 
-def test_scanner_sees_reexport_through_a_tool_module():
-    """`from validate_config import load_yaml_file` resolves to the
-    lib helper (the tool imports it and does not define its own;
-    analyze_rule_pack_gaps was the example until #4519 removed its metric
-    dictionary, the tenant-mapping generator until #4291 removed it). (policy_engine was the example until
-    #2906 moved its policy reads to parse-tree; analyze_rule_pack_gaps's
-    strict exporter-key read left with its `--tenant-config` file, #2906 F2.)"""
-    assert _sites_of("from validate_config import load_yaml_file\n"
+def test_scanner_sees_reexport_through_a_tool_module(tmp_path, monkeypatch):
+    """`from <tool> import load_yaml_file` resolves to the lib helper when
+    the tool imports it and does not define its own. No shipped tool does
+    any more (validate_config's unused import was the last), so the two
+    tool modules are written here, where the scanner looks for ops tools."""
+    (tmp_path / "reexporting_tool.py").write_text(
+        "from _lib_io import load_yaml_file  # noqa: F401\n", encoding="utf-8")
+    (tmp_path / "own_reader_tool.py").write_text(
+        "def load_yaml_file(path):\n    return None\n", encoding="utf-8")
+    monkeypatch.setitem(globals(), "OPS", tmp_path)
+    assert _sites_of("from reexporting_tool import load_yaml_file\n"
                      "def f(p):\n    return load_yaml_file(p)\n")
     # control: a tool's OWN function of the same name is not the lib
-    # (deprecate_rule defines its own parse-tree `load_yaml_file`)
-    assert not _sites_of("from deprecate_rule import load_yaml_file\n"
+    assert not _sites_of("from own_reader_tool import load_yaml_file\n"
                          "def f(p):\n    return load_yaml_file(p)\n")
 
 

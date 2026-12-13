@@ -9,7 +9,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/parsetree"
 )
 
-// renderedByKeys are the platform carriers rendered_by answers for (#2962):
+// renderedByKeys are the platform carriers rendered_by answers for:
 // the top-level keys of a `_` file a render can be changed by. Any other key
 // is not modelled and is left out of the file's map — absent means "not
 // answered here", never "nothing reads it". max_metrics_per_tenant is not
@@ -24,24 +24,24 @@ var renderedByKeys = []string{
 var routingProfilesNames = map[string]bool{"_routing_profiles.yaml": true, "_routing_profiles.yml": true}
 
 // renderedBy is one readable file's rendered_by entry: for each modelled key
-// the file carries, the readers whose render a change to it can alter (#2962).
+// the file carries, the readers whose render a change to it can alter.
 // carrier: the file is its directory's selected defaults carrier.
 //
 // The rules (exporter = the served values, generator = the routes):
 //   - a tenant file (no `_` name), at any depth: tenants → exporter and
 //     generator; every other modelled key → no reader (applyBoundaryRules
-//     strips them, #1676; #2825: a caller asks this, not a table of its own);
+//     strips them; A caller asks this, not a table of its own);
 //   - root carrier: defaults / state_filters / optional_overrides /
 //     dimensions → exporter (flat_build applyBoundaryRules: only a
 //     carrier's are honoured; a subtree carrier's dimensions is WARNed and
-//     ignored, #3475);
+//     ignored);
 //   - a directory's carrier: defaults → exporter (the chain reads only its
 //     `defaults:` block, hierarchy.ExtractDefaultsBlock);
 //   - root `_` file: profiles → exporter (nested `_` files are dropped from
 //     the flat merge whole); tenants → exporter and generator (the overlay,
 //     and the generator's `tenants.<id>._routing` / `_routing_profile`);
 //     _routing_enforced → generator; _routing_defaults → generator;
-//   - a directory's carrier: _routing_defaults → generator (#2326);
+//   - a directory's carrier: _routing_defaults → generator;
 //   - routing_profiles → generator in `_routing_profiles.yaml` / `.yml` at
 //     any level;
 //   - anything else: no reader ([]).

@@ -20,9 +20,9 @@ import (
 // returns the chain root-first (chain[0] is L0).
 //
 // `defaults` is the walker's defaults set (TreeScan.Defaults: case-folded
-// membership, values unused). ⚠️ Before #1674 this function matched only the
-// two exact lower-case names, so `_DEFAULTS.YAML` was classified a carrier
-// and then left out of the chain; the set and the chain now read one rule.
+// membership, values unused). ⚠️ The set and the chain read one rule, so
+// `_DEFAULTS.YAML`, classified a carrier, is in the chain too — not only the
+// two exact lower-case names.
 //
 // Convenience for one leaf: it selects over the whole set on every call.
 // Callers that walk many directories (TreeScan.InheritanceGraph,
@@ -143,7 +143,7 @@ func ValueShape(k string) string { return reservedValueShapes[k] }
 // ProfileRoutingKeys is ProfileRoutingKeys over the WHOLE tree's build —
 // every routing-layer key a threshold profile writes, in every profile source
 // the exporter reads, whatever the scope and whether or not a tenant elects
-// the profile (#2914). nil when there is none, or when the tree has no file.
+// the profile. nil when there is none, or when the tree has no file.
 func (s *ScopedTenants) ProfileRoutingKeys() []ProfileRoutingKey {
 	if s == nil || s.built == nil {
 		return nil
@@ -153,8 +153,8 @@ func (s *ScopedTenants) ProfileRoutingKeys() []ProfileRoutingKey {
 
 // builtinDefaultsDigestOf is the digest of a layer: the first 12 hex digits
 // of the SHA-256 of its `key=value` lines, sorted by key, each ended by a
-// newline — one line per key of table, and `key=off` per key of off (#4163;
-// the two never share a key). A value is written without a fraction when it
+// newline — one line per key of table, and `key=off` per key of off
+// (the two never share a key). A value is written without a fraction when it
 // is integral (`80`), otherwise in the shortest form that reads back as the
 // same number (`0.5`) — the text the generator writes, so the generated
 // constant and this function agree on every layer

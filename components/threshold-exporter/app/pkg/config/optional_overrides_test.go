@@ -9,8 +9,7 @@ import (
 )
 
 // OptionalOverrides names keys the platform recognises but supplies no value
-// for. PR-A wires the FIELD through every merge path without changing any
-// behaviour — the list is empty everywhere in the repo today. These tests exist
+// for. The FIELD is carried through every merge path. These tests exist
 // because the failure mode of a missed seam is silence: the field would decode
 // fine, survive some paths, and vanish on others (a full rebuild would carry it
 // while the first incremental reload dropped it), with nothing saying so.

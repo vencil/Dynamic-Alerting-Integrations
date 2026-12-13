@@ -1,6 +1,6 @@
 package config
 
-// family_disable_test.go — #3046: a base's `disable` switches its family
+// family_disable_test.go — a base's `disable` switches its family
 // off — `<base>_critical` and every dimensional `<base>{…}`, the tenant's
 // own and the root `defaults:` ones — wherever the merge took the
 // `disable` from, at the minutes it reads `disable` (familyHeadOff).
@@ -135,7 +135,7 @@ func TestFamilyDisable_ABaseOnlyDimensionsNames(t *testing.T) {
 	}
 }
 
-// `disable:<severity>` is no disable (#3141), so it switches no family off.
+// `disable:<severity>` is no disable, so it switches no family off.
 func TestFamilyDisable_DisableWithASeverityIsNone(t *testing.T) {
 	t.Parallel()
 	cfg := &ThresholdConfig{

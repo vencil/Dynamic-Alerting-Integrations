@@ -15,7 +15,7 @@ import (
 // has to say which kind of change it is.
 //
 //   - The same recipe_id now fires on different series or at different
-//     times (#4276: `<` / `<=` thresholds per instance): bump
+//     times (`<` / `<=` thresholds per instance): bump
 //     CustomAlertSemantics and add the new level's fingerprint here. A pack
 //     compiled below the new level is then named stale by
 //     compile_custom_alerts.py --check.

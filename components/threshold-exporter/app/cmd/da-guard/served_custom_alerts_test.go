@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// #3042: served-values lists every `_custom_alerts` entry of each tenant
+// served-values lists every `_custom_alerts` entry of each tenant
 // with what the exporter does with it — the custom-alert compiler's input —
 // including entries the per-tenant metric limit truncates from Values.
 func TestServedValues_CustomAlerts(t *testing.T) {

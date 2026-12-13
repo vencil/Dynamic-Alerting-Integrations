@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Phase 4 metrics tests — v2.7.0 B-2
+// Hierarchical scan + reload metrics tests
 // ============================================================
 //
 // These tests exercise the three new observability metrics added for
@@ -28,7 +28,6 @@ import (
 //   - fresh.IncReloadTrigger(...)                       — for direct
 //     method-form helper tests
 //
-// Replaces the previous withIsolatedMetrics global-swap pattern (#4a).
 // Multiple parallel tests can each own their own *configMetrics
 // without racing the package-level singleton, unblocking t.Parallel.
 func freshMetrics(t *testing.T) (*configMetrics, *prometheus.Registry) {
@@ -115,7 +114,7 @@ func TestIncDefaultsNoop_AccumulatesTotal(t *testing.T) {
 }
 
 // ============================================================
-// Issue #61 — blast-radius histogram + shadowed counter
+// Blast-radius histogram + shadowed counter
 // ============================================================
 
 func TestIncDefaultsShadowed_AccumulatesTotal(t *testing.T) {
@@ -233,7 +232,7 @@ func TestObserveBlastRadius_DistinctLabelsCreateDistinctSeries(t *testing.T) {
 }
 
 // ============================================================
-// v2.8.0 B-3 — reload-duration + debounce-batch histograms
+// Reload-duration + debounce-batch histograms
 // ============================================================
 
 func TestObserveReloadDuration_RecordsOneSample(t *testing.T) {
@@ -361,7 +360,7 @@ func histogramSampleCount(t *testing.T, h prometheus.Histogram) uint64 {
 }
 
 // ============================================================
-// v2.8.0 B-1.P2-a — last-scan-complete + last-reload-complete gauges
+// Last-scan-complete + last-reload-complete gauges
 // ============================================================
 
 func TestSetLastScanComplete_StoresUnixSeconds(t *testing.T) {
@@ -395,7 +394,7 @@ func TestSetLastReloadComplete_StoresUnixSeconds(t *testing.T) {
 // T1 must advance after every successful scan so the harness can detect
 // "scan completed since T0" by sampling the gauge.
 //
-// Per S#32 lesson: assert deltas / monotonic advance, not exact absolute
+// It asserts deltas / monotonic advance, not exact absolute
 // timing. Two `time.Now().Unix()` values across a 10ms sleep can be
 // equal IF the sleep happens to span no second boundary, so the
 // assertion is `>=` not `>`.
@@ -418,9 +417,8 @@ func TestSetLastScanComplete_MonotonicAdvance(t *testing.T) {
 }
 
 // TestScanDirHierarchical_StampsLastScanCompleteOnSuccess verifies the
-// gauge advances after a real scan call. Uses delta-based assertion
-// (per S#32 lesson) — only assert "advanced past scan-start", not
-// "equals exact value".
+// gauge advances after a real scan call. The assertion is delta-based:
+// "advanced past scan-start", not "equals exact value".
 func TestScanDirHierarchical_StampsLastScanCompleteOnSuccess(t *testing.T) {
 	t.Parallel()
 	fresh, _ := freshMetrics(t)

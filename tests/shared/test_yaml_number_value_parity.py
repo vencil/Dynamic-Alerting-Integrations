@@ -144,11 +144,11 @@ def _as_sent(value):
 # hashes are of the merged config with the built-in layer (before it:
 # 5447b9dc…, a68f3ce1…, d4f79575…, 924c76cb…, d041446c…).
 ISSUE_ROWS = {
-    "1.0": (1, "e1bb932cdf96d98f"),
-    "0o17": (15, "e97bad92b868079f"),
-    "12:30:45": ("12:30:45", "56e60dece8c6c441"),
-    "1_2:30": ("1_2:30", "1dc075852aa93b0b"),
-    "1e3": (1000, "153bcc45a88262c0"),
+    "1.0": (1, "c3350292bfacf213"),
+    "0o17": (15, "efb5083e108bb356"),
+    "12:30:45": ("12:30:45", "fef9f59cd7b6f1a2"),
+    "1_2:30": ("1_2:30", "3ec5dd93d2a6021e"),
+    "1e3": (1000, "13e739987994c6a0"),
 }
 
 

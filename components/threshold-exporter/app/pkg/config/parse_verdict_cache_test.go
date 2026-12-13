@@ -1,6 +1,6 @@
 package config
 
-// judgeConfFile's content cache (parse_verdict.go, #3206): a verdict taken
+// judgeConfFile's content cache (parse_verdict.go): a verdict taken
 // from it is the verdict judged now, also after the bounded set is dropped
 // and when many goroutines judge at once (run under -race), and a refusal's
 // message is cut by one rule on both paths.
@@ -101,7 +101,7 @@ func TestVerdictCache_ConcurrentJudgementsAgree(t *testing.T) {
 }
 
 // A refusal of a 1 MiB repeated key: the message is parse-tree's own fixed
-// sentence (it never quotes the key, #3703), and the same text on a miss, on a
+// sentence (it never quotes the key), and the same text on a miss, on a
 // hit and through the public decode entry.
 func TestVerdictCache_LongMessageIsParseTreesOwn(t *testing.T) {
 	t.Parallel()

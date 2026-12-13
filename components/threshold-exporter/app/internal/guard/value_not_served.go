@@ -1,6 +1,6 @@
 package guard
 
-// Values /metrics does not serve as written (#2065).
+// Values /metrics does not serve as written.
 //
 // A threshold value the exporter cannot use does not fail its load: the
 // resolver serves the platform default instead, serves no series, never
@@ -26,7 +26,7 @@ package guard
 // alone (see config.ValueNotServedAsWritten).
 //
 // A `_custom_alerts` entry whose `threshold:` the exporter refuses — the
-// same grammar and the same finite-number reader as a threshold row (#3209)
+// same grammar and the same finite-number reader as a threshold row
 // — is the same finding: the exporter's own verdict
 // (config.CustomAlertEntry.Refused), handed in as
 // CheckInput.CustomAlertsRefused.
@@ -44,7 +44,7 @@ import (
 // written-value reasons, on a threshold key), for the tenants in
 // input.EffectiveConfigs only — and, after a tenant's keys, one per entry of
 // input.CustomAlertsRefused: a custom alert whose `threshold:` the exporter
-// refuses is the same refusal as a threshold row's (#3209), so it is the
+// refuses is the same refusal as a threshold row's, so it is the
 // same finding (Field `_custom_alerts[<index>]`).
 func checkValuesNotServed(input CheckInput) []Finding {
 	if len(input.ValuesNotServed) == 0 && len(input.CustomAlertsRefused) == 0 {
@@ -85,7 +85,7 @@ func checkValuesNotServed(input CheckInput) []Finding {
 }
 
 // customAlertRefusedMessage is the value_not_served message of a custom
-// alert whose `threshold:` the exporter refuses (#3209): the threshold rows'
+// alert whose `threshold:` the exporter refuses: the threshold rows'
 // value_unparsed_dropped — no default to fall back to, no series — with the
 // entry and the exporter's own rejection text.
 func customAlertRefusedMessage(ca RefusedCustomAlert) string {
@@ -98,7 +98,7 @@ func customAlertRefusedMessage(ca RefusedCustomAlert) string {
 }
 
 // disableSuffixFix is the value_unparsed* messages' sentence on
-// `disable:<severity>` (#3141), which the exporter reads as no disable: the
+// `disable:<severity>`, which the exporter reads as no disable: the
 // two spellings it may have meant, for key k — the exporter's own text
 // (config.DisableWithSeverityHint, which its WARN carries too).
 func disableSuffixFix(k string) string {
@@ -135,7 +135,7 @@ func valueNotServedMessage(k string, ns config.NotServedKey) string {
 	switch ns.Reason {
 	case config.NotServedValueUnparsed:
 		if config.CriticalRowKey(k) {
-			// #4173: a `_critical` key's whole value is the number (no
+			// A `_critical` key's whole value is the number (no
 			// `:<severity>`); an unreadable one falls back to the root's
 			// critical default.
 			return fmt.Sprintf("value_unparsed: %s writes `%s` with a value that is not a finite number the exporter "+

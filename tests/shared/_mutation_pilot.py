@@ -365,9 +365,9 @@ MUTATIONS: list[Mutation] = [
         old="    return url_problem(url)\n",
         new="    return None\n",
     ),
-    # ── detect_cli_lang (_lib_validation) ────────────────────────
+    # ── detect_cli_lang (_lib_i18n) ──────────────────────────────
     Mutation(
-        target_file="scripts/tools/_lib_validation.py",
+        target_file="scripts/tools/_lib_i18n.py",
         test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
         label="detect_lang: swap precedence (DA_LANG/LC_ALL/LANG → LANG/LC_ALL/DA_LANG)",
         fn_name="detect_cli_lang",
@@ -375,16 +375,16 @@ MUTATIONS: list[Mutation] = [
         new='for var in ("LANG", "LC_ALL", "DA_LANG"):',
     ),
     Mutation(
-        target_file="scripts/tools/_lib_validation.py",
+        target_file="scripts/tools/_lib_i18n.py",
         test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
         label="detect_lang: default falls to 'zh' instead of 'en'",
         fn_name="detect_cli_lang",
         old='        if val.startswith("en"):\n            return "en"\n    return "en"',
         new='        if val.startswith("en"):\n            return "en"\n    return "zh"',
     ),
-    # ── i18n_text (_lib_validation) ──────────────────────────────
+    # ── i18n_text (_lib_i18n) ────────────────────────────────────
     Mutation(
-        target_file="scripts/tools/_lib_validation.py",
+        target_file="scripts/tools/_lib_i18n.py",
         test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
         label="i18n: swap zh/en branches (always returns wrong language)",
         fn_name="i18n_text",
@@ -505,9 +505,9 @@ MUTATIONS: list[Mutation] = [
         old="    merged = dict(defaults)",
         new="    merged = defaults",
     ),
-    # ── _extract_host (_grar_validate) ───────────────────────────
+    # ── _extract_host (_grar_merge) ───────────────────────────
     Mutation(
-        target_file="scripts/tools/ops/_grar_validate.py",
+        target_file="scripts/tools/ops/_grar_merge.py",
         test_file="tests/shared/test_property_tools.py",
         label="extract_host: drop type-check (raises on non-string input)",
         fn_name="_extract_host",
@@ -515,7 +515,7 @@ MUTATIONS: list[Mutation] = [
         new="    if not value:\n        return None",
     ),
     Mutation(
-        target_file="scripts/tools/ops/_grar_validate.py",
+        target_file="scripts/tools/ops/_grar_merge.py",
         test_file="tests/shared/test_property_tools.py",
         label="extract_host: drop lower() (uppercase host leaks past allowlist)",
         fn_name="_extract_host",
@@ -523,7 +523,7 @@ MUTATIONS: list[Mutation] = [
         new='        return value.split(":")[0] or None',
     ),
     Mutation(
-        target_file="scripts/tools/ops/_grar_validate.py",
+        target_file="scripts/tools/ops/_grar_merge.py",
         test_file="tests/shared/test_property_tools.py",
         label="extract_host: keep port (host:port returns whole string)",
         fn_name="_extract_host",
@@ -648,11 +648,11 @@ MUTATIONS: list[Mutation] = [
     Mutation(
         target_file="scripts/tools/lint/check_build_completeness.py",
         test_file="tests/lint/test_check_build_completeness.py",
-        label="append-form tripwire: stop rejecting `NAME+=(`",
-        fn_name="check_append_form_arrays",
+        label="hand-list tripwire: stop rejecting `TOOL_FILES=(` / `+=(` in build.sh",
+        fn_name="check_build_sh_uses_shipped_set",
         old="        for m in pattern.finditer(src):",
         new="        for m in []:",
-        kill_test="test_append_form_is_an_error",
+        kill_test="test_a_reintroduced_hand_list_is_an_error",
     ),
     Mutation(
         target_file="scripts/tools/lint/_lint_helpers.py",
@@ -706,8 +706,8 @@ MUTATIONS: list[Mutation] = [
         test_file="tests/shared/test_property_tools.py",
         label="apply_timing: skip group_wait param (only 2 of 3 params handled)",
         fn_name="_apply_timing_params",
-        old='    for param in ("group_wait", "group_interval", "repeat_interval"):',
-        new='    for param in ("group_interval", "repeat_interval"):',
+        old='    for param in TIMING_KEYS:',
+        new='    for param in TIMING_KEYS[1:]:',
     ),
     # ── validate_receiver_domains (_grar_validate) ───────────────
     Mutation(

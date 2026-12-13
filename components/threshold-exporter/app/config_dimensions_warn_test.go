@@ -1,6 +1,6 @@
 package main
 
-// #3556: a `_critical` tier declared under `dimensions:` is logged in both
+// A `_critical` tier declared under `dimensions:` is logged in both
 // load modes — directory mode through applyBoundaryRules, the single file by
 // Load itself, which applies no boundary rules.
 

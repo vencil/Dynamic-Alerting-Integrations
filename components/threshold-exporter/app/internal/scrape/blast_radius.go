@@ -9,8 +9,9 @@ import "strings"
 // (TestBlastRadiusMatchersUseDeclaredValues).
 
 // BlastReason is the change a reload tick attributed a tenant to. Package
-// main's ReloadReason* constants for the same changes are these values; its
-// "forced" reason names a debounce trigger, never a tenant, and is not one.
+// main's ReloadReasonSource, ReloadReasonDefaults, ReloadReasonNewTenant and
+// ReloadReasonDelete are these values; its ReloadReasonForced names a
+// debounce trigger, never a tenant, and is not one.
 type BlastReason string
 
 const (

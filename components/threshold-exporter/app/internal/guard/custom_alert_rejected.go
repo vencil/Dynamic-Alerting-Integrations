@@ -1,15 +1,15 @@
 package guard
 
-// `_custom_alerts` entries the exporter does not serve (#3234, #3235).
+// `_custom_alerts` entries the exporter does not serve.
 //
 // An entry the exporter rejects or drops serves no row: that alert can never
 // fire. Which finding each such entry is — value_not_served for a refused
-// `threshold:` (#3209), custom_alert_duplicate_series for an entry an earlier
-// one already serves (#2031), custom_alert_rejected for any other rejection —
+// `threshold:`, custom_alert_duplicate_series for an entry an earlier
+// one already serves, custom_alert_rejected for any other rejection —
 // is CustomAlertFindingKind: da-guard's refused / rejected inputs are
 // dispatched by it and `da-guard served-values` prints it per entry
 // (`custom_alerts[].finding`); validate-config lists the findings without
-// judging anything itself (guard_errors, #3387). The duplicate findings are still built from
+// judging anything itself (guard_errors). The duplicate findings are still built from
 // config.CustomAlertDuplicates (the same walk);
 // TestGuard_EveryUnservedCustomAlertIsAFinding pins the two to one answer.
 //

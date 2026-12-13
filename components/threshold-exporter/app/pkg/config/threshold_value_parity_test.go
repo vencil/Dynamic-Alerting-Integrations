@@ -1,16 +1,16 @@
 package config
 
 // threshold_value_parity_test.go — Go's half of
-// tests/shared/threshold_value_matrix.json (#3071), and the program that
+// tests/shared/threshold_value_matrix.json, and the program that
 // writes the matrix's verdict columns and its `severities`.
 //
 // splitThresholdSeverity is the one grammar of a threshold value's
 // `value[:severity]` suffix. The matrix's `ok` / `value_part` / `severity`
 // columns are what it says about each `value`; `grammar_ok` is whether the
 // value half is in the grammar of a threshold number (thresholdNumberRe, the
-// recipe contract's patterns.thresholdNumber, #3457) and `float_ok` whether
-// parseThresholdNumber reads it (in the grammar and finite, #3140);
-// `row_disabled` is thresholdRowDisabled's (#3141), `custom_alert_disabled`
+// recipe contract's patterns.thresholdNumber) and `float_ok` whether
+// parseThresholdNumber reads it (in the grammar and finite);
+// `row_disabled` is thresholdRowDisabled's, `custom_alert_disabled`
 // resolveOneCustomAlert's, `severities` is ThresholdSeverities(),
 // `trim_code_points` the characters strings.TrimSpace trims, `disable_words`
 // isDisabled's words and `disable_letters` the characters strings.ToLower
@@ -55,7 +55,7 @@ type thresholdValueRow struct {
 	// three-state opt-out (resolveOneCustomAlert's errCustomAlertDisabled).
 	CustomAlertDisabled *bool `json:"custom_alert_disabled,omitempty"`
 	// RowDisabled: a threshold row with this value switches its key off
-	// (thresholdRowDisabled, #3141) — `disable:<severity>` does not.
+	// (thresholdRowDisabled) — `disable:<severity>` does not.
 	RowDisabled *bool `json:"row_disabled,omitempty"`
 }
 
@@ -255,7 +255,7 @@ func TestThresholdValueMatrix(t *testing.T) {
 			}
 			rowOK := *r.OK && *r.FloatOK
 			// Every threshold row resolver reads the value through the same
-			// two predicates (#3140, #3141): a disable switches the key off,
+			// two predicates: a disable switches the key off,
 			// anything else serves the base default only when it is a finite
 			// number with a readable severity.
 			gotRows := baseRowValues(t, r.Value)

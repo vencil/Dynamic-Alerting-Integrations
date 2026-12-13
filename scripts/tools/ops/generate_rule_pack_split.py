@@ -38,12 +38,13 @@ except ImportError:
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 # Standard library only, so the PyYAML-less fallback below keeps it (#3415).
@@ -749,14 +750,10 @@ def main():
             "Dry-run mode (don't write files)"
         ),
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help=t(
+    add_json_arg(parser, t(
             "JSON 格式輸出報告",
             "Output report as JSON"
-        ),
-    )
+        ))
 
     args = parser.parse_args()
 

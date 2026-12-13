@@ -1,6 +1,6 @@
 package config
 
-// #3683 (owner ruling C): the write gate judges each schedule entry once, by
+// The write gate judges each schedule entry once, by
 // the defect that keeps it from being served — a value in a dead entry or
 // under a window the exporter cannot read is not refused as a threshold as
 // well — and a `window:` parseTimeWindow refuses is refused where it is
@@ -127,7 +127,7 @@ func TestRatchet_InvalidWindowAsWritten(t *testing.T) {
 	}
 }
 
-// #3683 review: an entry that serves no minute is not part of a live refused
+// An entry that serves no minute is not part of a live refused
 // value's reading, so removing it — what its notice asks — leaves the live
 // value read alike: the threshold finding stays a notice.
 func TestRatchet_RemovingANeverServedEntryKeepsALiveValueAlike(t *testing.T) {
@@ -156,7 +156,7 @@ func TestRatchet_RemovingANeverServedEntryKeepsALiveValueAlike(t *testing.T) {
 	}
 }
 
-// #3683 review: the readings that make two findings the same one quote each
+// The readings that make two findings the same one quote each
 // field, so a separator byte inside a window or value cannot make two
 // different entries read alike.
 func TestEntryReadings_SeparatorInAFieldTellsEntriesApart(t *testing.T) {

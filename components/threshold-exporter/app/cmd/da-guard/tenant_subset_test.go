@@ -16,8 +16,8 @@ import (
 // root platform file's `tenants:` entry, a subtree `_defaults.yaml`, a
 // retired alias spelling, a dimensional key, a schedule window, a switched-off
 // key, a time-boxed silence, a custom alert and its duplicate, _routing, and
-// a `_partition_owners` entry handing a partition to another tenant (#4391:
-// judged against the whole tree's tenants, not the requested ones).
+// a `_partition_owners` entry handing a partition to another tenant
+// (judged against the whole tree's tenants, not the requested ones).
 var subsetTree = map[string]string{
 	"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_slave_lag: 30\n  redis_memory: 70\n" +
 		"state_filters:\n  maintenance:\n    severity: warning\n" +
@@ -49,7 +49,7 @@ func decodeDoc(t *testing.T, stdout string) map[string]any {
 
 // normalize reads every string that is a re-serialized YAML mapping back
 // into its value: the load writes some of them with an unstable key order
-// (a mapping with timestamp keys, #3323), which is the same value.
+// (a mapping with timestamp keys), which is the same value.
 func normalize(v any) any {
 	switch x := v.(type) {
 	case map[string]any:

@@ -48,7 +48,7 @@ var opsEnvNotInReadme = map[string]string{
 
 type opsFlag struct {
 	bound string // name of the variable passed as &v
-	def   string // normalized default; see opsDefault
+	def   string // normalized default; see opsStrLit
 	isDur bool
 	dur   time.Duration
 	pos   string

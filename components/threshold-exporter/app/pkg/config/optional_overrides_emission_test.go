@@ -1,8 +1,7 @@
 package config
 
-// Emission pins for the third slot (#1189 / TRK-337). PR-B taught the
-// validators that a declared key is settable; this is the pass that makes a
-// row exist. The contract is narrow on purpose — State 1 only, no platform
+// Emission pins for the third slot (`optional_overrides`). The validators accept a declared
+// key as settable; these tests pin when such a key makes a row exist. The contract is narrow on purpose — State 1 only, no platform
 // fallback — so most of this file is about what must NOT be emitted.
 //
 // The three ownership skips are the load-bearing half. Every one of those
@@ -145,7 +144,8 @@ func TestDeclaredEmission_UnparseableValueDropsWithNoFallback(t *testing.T) {
 	}
 }
 
-// ⛔ PREVENT #656, inverted for this tier. On a VALUED key an expired override
+// ⛔ An expiry must not silence an alert, and on this tier that inverts
+// expiry. On a VALUED key an expired override
 // reverts to the platform default — fail-safe, because a value still exists.
 // A declared key has none, so honouring expiry would delete the threshold and
 // silence the alert. ValidateTenantKeys refuses `expires:` here at write time;
@@ -224,8 +224,8 @@ func TestDeclaredEmission_DoesNotDoubleEmitShapesOtherPhasesOwn(t *testing.T) {
 		cfg := declaredEmissionCfg(nil, []string{"oracle_wait_time_rate"},
 			map[string]ScheduledValue{`oracle_wait_time_rate{db="ORCL"}`: {Default: "50"}})
 		cfg.Dimensions = map[string][]string{"oracle_wait_time_rate": {"db"}}
-		// resolveDimensionalRows has emitted this since PR-B; the declared loop
-		// must not add a second one.
+		// resolveDimensionalRows emits this; the declared loop must not add a
+		// second one.
 		got := rowsFor(cfg.ResolveAt(fixedNow), "oracle_wait_time_rate")
 		if len(got) != 1 {
 			t.Fatalf("resolveDimensionalRows already owns dimensional keys; want 1 row, got %d: %+v", len(got), got)
@@ -323,11 +323,11 @@ func TestDeclaredEmission_AliasTargetDualEmits(t *testing.T) {
 	}
 }
 
-// #4163: every registry key is in the built-in layer (valued at the root,
+// Every registry key is in the built-in layer (valued at the root,
 // if only off), so its listing blocks nothing; the declared tier's rule below
 // is about a key outside the layer — `app_queue_depth`, the platform's own.
 //
-// ⛔ #1308 / F2. `_profiles.yaml` is platform-owned by enforcement, so a
+// ⛔ `_profiles.yaml` is platform-owned by enforcement, so a
 // profile value is a platform assertion — and the declared tier means the
 // platform asserts nothing. Filling one in would make resolveDeclaredRows emit
 // it for every tenant on that profile: the global arming this tier exists to

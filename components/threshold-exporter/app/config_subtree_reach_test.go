@@ -1,7 +1,7 @@
 package main
 
-// Round 2 of #1521 (PR #1569): the defects an adversarial blind review found
-// in round 1's own fix, and the mutations round 1 shipped no test for.
+// The counter-examples to the nested-tenant acceptance criterion: the
+// shapes its fixtures cannot see, each pinned by its own test.
 //
 // ⛔ WHY A SECOND FILE. `config_nested_tenant_test.go` asserts the ACCEPTANCE
 // criterion — "a nested tenant reaches the output plane" — and every fixture
@@ -39,8 +39,8 @@ func captureLoad(t *testing.T, m *ConfigManager) string {
 	return buf.String()
 }
 
-// TestASubtreeOnlyKeyIsRefusedLoudly pins the half of #1521 this PR does NOT
-// deliver, and pins that it is not silent about it.
+// TestASubtreeOnlyKeyIsRefusedLoudly pins the half that is NOT delivered — a
+// key only a subtree declares — and pins that it is not silent about it.
 //
 // ⛔ WHY IT IS NOT DELIVERED. Nothing iterates a tenant's override map to
 // decide what to emit: `resolveBaseRows` walks `cfg.Defaults` and
@@ -49,21 +49,21 @@ func captureLoad(t *testing.T, m *ConfigManager) string {
 // deliberately excluded from the merged config so they cannot re-price the
 // whole tree.
 //
-// ⛔ AND THE OBVIOUS FIX WAS MEASURED WORSE THAN THE GAP. Declaring such keys
-// in `cfg.OptionalOverrides` made them emit and produced four defects, each
-// reproduced: a `default_foo`/`foo` pair collided into one label set and
-// failed the WHOLE Prometheus `Gather`; an unrelated tenant's edit deleted
-// another tenant's live series; the subtree's only tenant setting the key
-// itself meant it was never declared, so its OWN value stopped emitting; and
-// an `expires:` in a subtree defaults file was charged to every tenant under
-// it, blocking their writes. All four share one root cause — that field is a
-// flat global list with no subtree scope. Delivering it would need per-subtree
-// scope in `ThresholdConfig`; #1976 refuses such a key at validation time
-// instead (da-guard's subtree_default_undeliverable, an error).
+// ⛔ AND THE OBVIOUS FIX IS WORSE THAN THE GAP. Declaring such keys in
+// `cfg.OptionalOverrides` makes them emit and produces four defects: a
+// `default_foo`/`foo` pair collides into one label set and fails the WHOLE
+// Prometheus `Gather`; an unrelated tenant's edit deletes another tenant's
+// live series; the subtree's only tenant setting the key itself means it is
+// never declared, so its OWN value stops emitting; and an `expires:` in a
+// subtree defaults file is charged to every tenant under it, blocking their
+// writes. All four share one root cause — that field is a flat global list
+// with no subtree scope. Delivering it would need per-subtree scope in
+// `ThresholdConfig`; such a key is refused at validation time instead
+// (da-guard's subtree_default_undeliverable, an error).
 //
 // So the contract asserted here is: the value does NOT reach the output plane,
 // nothing is silently written anywhere, and the undeliverable audit NAMES the
-// tenant and the key. Silence is the one outcome this ticket forbids.
+// tenant and the key. Silence is the one outcome this test forbids.
 func TestASubtreeOnlyKeyIsRefusedLoudly(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
@@ -128,15 +128,13 @@ func TestASubtreeOnlyKeyIsRefusedLoudly(t *testing.T) {
 // TestAScheduledSubtreeDefaultAgreesOnBothPlanes covers the value shapes the
 // old hand-written type switch could not represent.
 //
-// ⛔ MEASURED BEFORE THE FIX: `/effective` rendered
-// `map[mysql_connections:map[default:90]]` while the series carried the ROOT's
-// 50 — the two-planes-disagree shape this whole ticket exists to remove,
-// surviving in the one case where the subtree speaks the schedule form that
-// `ScheduledValue` was built for. The same load also logged
-// `ERROR: skip unparseable defaults/profiles file …`, which the recursion had
-// introduced on a tree that is entirely valid: `Defaults` is
-// `map[string]float64`, so the flat parse of a nested defaults file using the
-// schedule form fails, and pre-#1521 the flat scanner never read that file.
+// ⛔ The series must carry the subtree's 90 that `/effective` resolves
+// (`map[mysql_connections:map[default:90]]`), not the ROOT's 50 — the
+// two-planes-disagree shape, in the one case where the subtree speaks the
+// schedule form that `ScheduledValue` was built for. And the load must not
+// log `ERROR: skip unparseable defaults/profiles file …` on a tree that is
+// entirely valid: `Defaults` is `map[string]float64`, so a flat parse of a
+// nested defaults file using the schedule form fails.
 func TestAScheduledSubtreeDefaultAgreesOnBothPlanes(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
@@ -168,7 +166,7 @@ func TestAScheduledSubtreeDefaultAgreesOnBothPlanes(t *testing.T) {
 // TestTheShallowestDefaultsFileIsNotMistakenForTheRoot keeps the `chain[0]`
 // fix pinned now that a subtree-only key is refused rather than delivered.
 //
-// ⛔ `collectDefaultsChain` appends only levels that actually HAVE a defaults
+// ⛔ `chainFromCarriers` appends only levels that actually HAVE a defaults
 // file, so with no `_defaults.yaml` at the conf.d root, `chain[0]` is the
 // shallowest SUBTREE file. Skipping it by index treated it as the root's —
 // already-merged — when its keys are in fact in no merged surface at all.
@@ -206,15 +204,13 @@ func TestTheShallowestDefaultsFileIsNotMistakenForTheRoot(t *testing.T) {
 	}
 }
 
-// TestASymlinkedConfigRootStillLoads covers a hard regression the recursion
-// introduced.
+// TestASymlinkedConfigRootStillLoads: a config root that is a symlink loads
+// like the directory it points to.
 //
-// ⛔ MEASURED BEFORE THE FIX: `Load(real dir)` returned nil and
-// `Load(symlink)` returned "no .yaml files found". `filepath.WalkDir` LSTATS
-// its root and does not follow a symlink, so the walk visited the link once
-// as a non-directory and ended with zero files and a NIL error — the empty
-// guard in `fullDirLoad` then failed the load. The pre-#1521 `os.ReadDir`
-// followed the link.
+// ⛔ `filepath.WalkDir` LSTATS its root and does not follow a symlink, so a
+// walk of the link visits it once as a non-directory and ends with zero
+// files and a NIL error — the empty guard in `fullDirLoad` then fails the
+// load with "no .yaml files found" while `Load(real dir)` returns nil.
 func TestASymlinkedConfigRootStillLoads(t *testing.T) {
 	base := t.TempDir()
 	real := filepath.Join(base, "real")
@@ -239,22 +235,19 @@ func TestASymlinkedConfigRootStillLoads(t *testing.T) {
 	}
 }
 
-// TestTheUndeliverableAuditRunsOnEveryCommit pins the CALL SITE, which nothing
-// did after round 1 inverted the polarity of the integration tests.
+// TestTheUndeliverableAuditRunsOnEveryCommit pins the CALL SITE.
 //
-// ⛔ MEASURED (on its #1521 predecessor): deleting the audit call from `installConfig`'s caller — the sole `m.config` assignment
-// point, and therefore the only thing that makes the audit universal — left
-// the whole package GREEN. Every surviving Load-driven assertion expects
-// "gauge 0 / no ERROR", which is exactly the state of an audit that never
-// runs.
+// ⛔ MEASURED: deleting the audit call from `installConfig`'s caller — the
+// sole `m.config` assignment point, and therefore the only thing that makes
+// the audit universal — leaves every other Load-driven test GREEN. They all
+// expect "gauge 0 / no ERROR", which is exactly the state of an audit that
+// never runs.
 //
-// The fixture is the one cause the audit still has (#1957 removed the
-// other): a key that exists ONLY in a subtree `_defaults.yaml`, which
-// /effective reports and the collector can never emit. Until #1957 this test
-// used a tenant file whose `defaults:` block failed the flat parse while the
-// walker's lighter parse still registered its tenant; with one decode that
-// tenant is absent from both planes (TestOneTenantSet_ColdLoad), so it can
-// no longer arm the audit.
+// The fixture is the one cause the audit has: a key that exists ONLY in a
+// subtree `_defaults.yaml`, which /effective reports and the collector can
+// never emit. A tenant file whose `defaults:` block fails the decode cannot
+// arm the audit: with one decode that tenant is absent from both planes
+// (TestOneTenantSet_ColdLoad).
 func TestTheUndeliverableAuditRunsOnEveryCommit(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
@@ -437,7 +430,7 @@ func TestARelativeConfigDirStillTellsTheRootApart(t *testing.T) {
 	// passed, because `ValidateTenantKeys` then logs
 	// `WARN: unknown key "redis_evicted_keys" not in defaults` for the very
 	// same key. The control was matching the symptom of the bug it was meant
-	// to rule out. (#1569 blind review.)
+	// to rule out.
 	assertUndeliverableLineNames(t, logBuf.String(), "redis_evicted_keys")
 }
 
@@ -454,7 +447,6 @@ func TestARelativeConfigDirStillTellsTheRootApart(t *testing.T) {
 // version had only non-threshold keys plus one globally-declared threshold, so
 // the reachability gate could be deleted outright with this test staying green
 // — it never reached the branch whose ORDERING its own name claims to pin.
-// (#1569 blind review.)
 func TestNonThresholdSubtreeKeysStayOutOfTheCollectorPlane(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
@@ -481,7 +473,7 @@ func TestNonThresholdSubtreeKeysStayOutOfTheCollectorPlane(t *testing.T) {
 				t.Errorf("non-threshold key %q was added to the declared surface", key)
 			}
 		}
-		// #2065: the values-not-served WARN names such a key as
+		// The values-not-served WARN names such a key as
 		// value_rejected (its value is not threshold-shaped), so the check
 		// reads the undeliverable ERROR lines only.
 		for _, line := range strings.Split(logBuf.String(), "\n") {
@@ -509,15 +501,13 @@ func TestNonThresholdSubtreeKeysStayOutOfTheCollectorPlane(t *testing.T) {
 }
 
 // TestTheGaugeHelpStatesTheCurrentCause applies to the OTHER operator-facing
-// surface this change set rewrote.
+// surface: the gauge's HELP text, beside the ERROR log.
 //
-// ⛔ MEASURED: the round that rewrote both the ERROR log and this HELP text
-// asserted only the log. Reinstating the pre-#1521 diagnosis in the HELP —
-// "the known cause is a tenant file in a conf.d sub-directory … move the
-// tenant file to the conf.d root" — left the whole package green. The HELP is
+// ⛔ The HELP must not carry a retired diagnosis such as "the known cause is
+// a tenant file in a conf.d sub-directory … move the tenant file to the
+// conf.d root"; a test of the log alone does not catch that. The HELP is
 // what an operator actually reads in Prometheus or Grafana when the gauge
-// fires, so it is the surface most likely to be believed. (#1569 blind
-// review.)
+// fires, so it is the surface most likely to be believed.
 func TestTheGaugeHelpStatesTheCurrentCause(t *testing.T) {
 	t.Parallel()
 	_, reg := freshMetrics(t)
@@ -535,11 +525,11 @@ func TestTheGaugeHelpStatesTheCurrentCause(t *testing.T) {
 		t.Fatalf("gauge is not registered, so its HELP reaches no operator")
 	}
 	for _, stale := range []string{
-		// pre-#1521: directory depth
+		// retired diagnosis: directory depth
 		"the known cause is a tenant file in a conf.d sub-directory",
 		"move the tenant file to the conf.d root",
 		"is an OPEN defect",
-		// pre-#1957: cause (a), a tenant /effective has and /metrics lacks,
+		// retired diagnosis: a tenant /effective has and /metrics lacks,
 		// and the "retire once production reads 0" guidance
 		"ABSENT from the merged config",
 		"parsed the same tree differently",
@@ -560,21 +550,19 @@ func TestTheGaugeHelpStatesTheCurrentCause(t *testing.T) {
 // tenant keeps its subtree default across an ordinary edit, through the watch
 // path's reload.
 //
-// ⚠️ IT DOES NOT GUARD THE `anyNestedKey` REDIRECT (#1577 blind review). This
+// ⚠️ IT DOES NOT GUARD THE `anyNestedKey` REDIRECT. This
 // tree has `_defaults` carriers, so the watch path reloads it hierarchically
 // and never reaches incrementalLoadFrom; making `anyNestedKey` return false
 // leaves this test green. The redirect is pinned by
 // TestConfigIdentity_IncrementalNestedRedirect (config_identity_test.go),
 // whose carrier-less nested tree does go red under that mutation.
 //
-// ⛔ MEASURED when it was written (#1569, through the since-removed
-// `IncrementalLoad()`): making `anyNestedKey` return false — the obvious future
-// optimisation, since the redirect is what costs nested trees their
-// tenant-patch fast path — left the package green while a nested tenant
-// silently reverted to the ROOT threshold after an ordinary edit: 60 became
-// 80 while `/effective` still said 60. Presence with the wrong number, this
-// ticket's exact residual, reachable through the reload path rather than the
-// cold one. (#1569 blind review.)
+// ⛔ What that mutation costs: making `anyNestedKey` return false — the
+// obvious future optimisation, since the redirect is what costs nested trees
+// their tenant-patch fast path — lets a nested tenant silently revert to the
+// ROOT threshold after an ordinary edit (60 becomes 80 while `/effective`
+// still says 60): presence with the wrong number, reachable through the
+// reload path rather than the cold one.
 func TestANestedTenantKeepsItsSubtreeDefaultAcrossAnIncrementalReload(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
@@ -644,7 +632,7 @@ func TestWhatASubtreeMayAndMayNotHandDown(t *testing.T) {
 	m := NewConfigManager(dir)
 	defer m.Close()
 	// The scrape resolves at the manager's clock: pinned inside the window
-	// (#3368 — "00:00-23:59" is end-exclusive, shut for the 23:59 minute).
+	// ("00:00-23:59" is end-exclusive, shut for the 23:59 minute).
 	m.SetClock(clockwork.NewFakeClockAt(fixedNow))
 	captureLoad(t, m)
 	cfg := m.GetConfig()
@@ -694,17 +682,16 @@ func assertUndeliverableLineNames(t *testing.T, logs, name string) {
 //	`k{label="v"}`  → resolveDimensionalRows
 //	`k_critical`    → resolveCriticalRows
 //
-// (`_state_<name>` → ResolveStateFiltersAt was the third until #3341, when a
-// subtree stopped carrying reserved keys; its subtest below now pins that.)
+// (`_state_<name>` → ResolveStateFiltersAt is not a third: a subtree carries
+// no reserved key, and its subtest below pins that.)
 //
 // The fourth case — the declared surface consulted under a RETIRED spelling —
 // lives in `config_subtree_alias_test.go`, because writing that key with a
-// value is the exact shape the #1231 re-introduction guard forbids and that
-// file is the named exception.
+// value is the exact shape the retired-key re-introduction guard forbids and
+// that file is the named exception.
 //
-// ⚠️ `_state_` IS THE ONE WITH A SAFETY CONSEQUENCE, and #3341 takes it
-// deliberately: a subtree `"disable"` no longer switches the maintenance
-// filter off — that is da-guard's subtree_default_reserved_key error, which
+// ⚠️ `_state_` IS THE ONE WITH A SAFETY CONSEQUENCE, taken deliberately: a
+// subtree `"disable"` does not switch the maintenance filter off — that is da-guard's subtree_default_reserved_key error, which
 // names the value to move into the tenant's own entry — and the exporter's
 // undeliverable audit stays quiet (it names thresholds only).
 func TestKeysServedByTheirOwnResolverAreNeverRefused(t *testing.T) {
@@ -743,7 +730,7 @@ func TestKeysServedByTheirOwnResolverAreNeverRefused(t *testing.T) {
 	}
 
 	// `_state_` gets its own body because the assertion is behavioural: the
-	// subtree's disable is not applied (#3341), so the filter follows the
+	// subtree's disable is not applied, so the filter follows the
 	// root's default_state.
 	t.Run("state-filter-disable-is-not-carried", func(t *testing.T) {
 		dir := t.TempDir()
@@ -836,7 +823,7 @@ func TestTheReportAttributesEachKeyToItsOwnTenant(t *testing.T) {
 // rewriting `finance/_defaults.yaml` from `redis_evicted_keys` to
 // `kafka_lag_seconds` printed ZERO lines on the second load while the gauge
 // correctly stayed at 1, leaving the operator's only line naming a key that no
-// longer existed and never naming the new one. (#1569 blind review.)
+// longer existed and never naming the new one.
 func TestAChangedUnreachableSetRePrintsTheReport(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")
@@ -875,17 +862,9 @@ func TestAChangedUnreachableSetRePrintsTheReport(t *testing.T) {
 // the ROOT `_defaults.yaml` clears the refused set the audit reports, on the
 // watch path's reload.
 //
-// ⚠️ SINCE #1577 THIS PINS THE WATCH PATH, NOT THE GUARD IT WAS WRITTEN FOR.
-// It used to drive the removed `IncrementalLoad()` into incrementalLoadFrom,
-// where the refused set was written in ONE loader while `tenantSources` was
-// snapshotted on every commit (the fix: incrementalLoadFrom's
-// `refreshRefused`). A refused key needs a SUBTREE `_defaults.yaml`, and any
-// `_defaults` carrier makes the reload hierarchical (sticky), so the watch
-// path never reaches incrementalLoadFrom with a refused set to refresh: the
-// reload here is a full flat rebuild. MEASURED: dropping incrementalLoadFrom's
-// `refreshRefused(&merged)` call left this test green. #2593 removed that
-// call: incrementalLoadFrom now refuses any scan holding a carrier, so the
-// refused set it would recompute is always empty there.
+// This pins the watch path, not incrementalLoadFrom: any `_defaults` carrier
+// makes the reload hierarchical (sticky), so the reload here is a full flat
+// rebuild, and incrementalLoadFrom refuses any scan holding a carrier.
 func TestTheRefusedSetIsRefreshedWhenTheTreeIsRepaired(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")

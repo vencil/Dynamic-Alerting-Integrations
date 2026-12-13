@@ -5,16 +5,16 @@ package main
 
 import "testing"
 
-// declaredKeys are the threshold keys the write-mechanics fixtures write. A
+// declaredKeysDefaults declares the threshold keys the write-mechanics fixtures write. A
 // tree with no root platform file is judged by the key verdict since the
-// built-in layer (#3832), so a key no layer declares
+// built-in layer, so a key no layer declares
 // is unread and the write that adds it is refused (worsens_tree). These
 // tests are about how a file is written, not about the verdict: the root
 // declares the keys (optional_overrides), so each one is read.
 const declaredKeysDefaults = "optional_overrides: [a, cpu, mem, disk, \"b😀\"]\n"
 
 // writeTreeDeclared is writeTree with a root `_defaults.yaml` declaring
-// declaredKeys, unless files brings its own.
+// declaredKeysDefaults, unless files brings its own.
 func writeTreeDeclared(t *testing.T, files map[string]string) string {
 	t.Helper()
 	out := make(map[string]string, len(files)+1)

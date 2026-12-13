@@ -1,6 +1,6 @@
 package keyverdict
 
-// #3835: the served reading handed to Judge is the whole day's (da-guard's
+// The served reading handed to Judge is the whole day's (da-guard's
 // servedDay folds every part of the day into one ServedKey). These pin how
 // Judge reads the folded key: a `disable` that switches something off in
 // some part of the day reads the key whatever its reason elsewhere, and
@@ -35,8 +35,8 @@ func TestJudge_WholeDayDisableReasons(t *testing.T) {
 		{"disabled all its unread day, noop", ServedKey{Reason: ReasonDisabled, Disable: DisableNoop},
 			Unread, SeverityWarning, ReasonDisableNoop},
 		// Some part has no row for another reason (an undeclared key): that
-		// reason and its error, not disable_noop (the reason was rewritten
-		// to disable_noop whenever the `disable` was noop before #3835).
+		// reason and its error, not disable_noop (a noop `disable` elsewhere
+		// does not rewrite the reason).
 		{"no row in some part, noop disable elsewhere", ServedKey{Reason: "no_row", Disable: DisableNoop},
 			Unread, SeverityError, "no_row"},
 		// The `disable` switches something off in some part of the day: the

@@ -1,6 +1,6 @@
 package main
 
-// schedule_null_test.go — #2708: a null inside a schedule-shaped threshold.
+// schedule_null_test.go — a null inside a schedule-shaped threshold.
 //
 // Owner's ruling: `{default: null}` (and `{default: null, overrides: []}`)
 // is exactly plain null — no write at that layer, the layer below shows
@@ -39,7 +39,7 @@ type scheduleNullLayer struct {
 	name     string
 	files    func(v string) map[string]string
 	below    float64
-	layer    string // config.KeyLayer* of the value below
+	layer    string // config.KeyLayerTenant… of the value below
 	file     string // its file
 	finding  string // the schedule_null_value Field when v is refused
 	tenantID string // the finding's TenantID
@@ -137,7 +137,7 @@ func scheduleNullFindings(fs []reportedFinding) []reportedFinding {
 }
 
 // `{default: null}` and `{default: null, overrides: []}` are plain null on
-// every layer #2518 reads a null on: /metrics serves the layer below, the
+// every layer that reads a null: /metrics serves the layer below, the
 // walker shows the layer below's value attributed to that layer, and the
 // guard reports nothing (the same as for plain null — measured too).
 func TestGuard_ScheduleDefaultNullIsPlainNull(t *testing.T) {
@@ -145,7 +145,7 @@ func TestGuard_ScheduleDefaultNullIsPlainNull(t *testing.T) {
 	for _, layer := range scheduleNullLayers() {
 		for _, v := range []string{
 			"null", "{default: null}", "{default: null, overrides: []}", "{default: ~, overrides: ~}",
-			// ScheduledValue's own `expires:` / `reason:` do not make it a write (#2708 r1).
+			// ScheduledValue's own `expires:` / `reason:` do not make it a write.
 			`{default: null, expires: "2099-01-01T00:00:00Z", reason: incident}`,
 			"{default: ~, reason: load test, overrides: []}",
 		} {
@@ -250,8 +250,8 @@ func TestGuard_ScheduleNullControls(t *testing.T) {
 
 // A no-window null default with a key that is not ScheduledValue's, and a
 // null default beside a window, are NOT plain null: the walker keeps them as
-// the layer's own value, attributed to that layer, as before #2708 (the
-// second is refused by schedule_null_value, its reading left unchanged).
+// the layer's own value, attributed to that layer (the second is also
+// refused by schedule_null_value).
 func TestGuard_ScheduleNullOtherShapesKeepTheirLayer(t *testing.T) {
 	t.Parallel()
 	own := map[string]struct{ layer, file string }{

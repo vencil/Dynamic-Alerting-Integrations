@@ -1,13 +1,12 @@
 package main
 
-// cardinality_limit_source_test.go — #2043.
+// cardinality_limit_source_test.go — where the cardinality limit comes from.
 //
 // Without an explicit --cardinality-limit, da-guard must predict against the
 // cap the exporter will actually enforce for the tree: the ROOT
 // `_defaults.yaml`'s max_metrics_per_tenant (unset/0 → 500, negative → no
-// truncation). Before #2043 the CI workflow passed a hard-coded 500, so a
-// tree that raised the cap got false errors and one that lowered it got
-// silent passes.
+// truncation). A fixed 500 would give a tree that raised the cap false
+// errors and one that lowered it silent passes.
 
 import (
 	"fmt"
@@ -125,8 +124,8 @@ func TestCardinalityLimit_ExplicitFlagOverridesRootCap(t *testing.T) {
 		t.Errorf("an explicit flag must not be reported as read from the tree: %q", stderr)
 	}
 
-	// An explicit larger value replaces the budget, not the exporter's cut
-	// (#3380): 6 rows over the root cap of 3 are truncated whatever the
+	// An explicit larger value replaces the budget, not the exporter's cut:
+	// 6 rows over the root cap of 3 are truncated whatever the
 	// budget, so they are still cardinality_exceeded, named as the cut to 3.
 	code, stdout, _ = runOnce(t, "--config-dir", dir, "--cardinality-limit", "100")
 	if code != exitFindings || !strings.Contains(stdout, "cardinality_exceeded") ||
@@ -138,7 +137,7 @@ func TestCardinalityLimit_ExplicitFlagOverridesRootCap(t *testing.T) {
 
 func TestCardinalityLimit_ScopedRunStillUsesTheRootCap(t *testing.T) {
 	t.Parallel()
-	// The cap is one global value (#2028): a subtree `_defaults.yaml` cannot
+	// The cap is one global value: a subtree `_defaults.yaml` cannot
 	// set it, and a --scope run must use the ROOT's, not the scope's.
 	tmp := t.TempDir()
 	testutil.WriteTree(t, tmp, map[string]string{
@@ -159,8 +158,8 @@ func TestCardinalityLimit_ScopedRunStillUsesTheRootCap(t *testing.T) {
 }
 
 // An undecodable root carrier is a file the exporter drops, so it is exit 3
-// with the file named (#2179), not a caller error (exit 2, before #2179) —
-// and not 0 with --cardinality-limit, which used to skip this read.
+// with the file named, not a caller error (exit 2) — with
+// --cardinality-limit too, never 0.
 func TestCardinalityLimit_UndecodableRootExitsThree(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()

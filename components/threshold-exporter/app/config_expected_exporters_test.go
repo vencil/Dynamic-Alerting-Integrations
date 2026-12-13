@@ -1,6 +1,6 @@
 package main
 
-// /metrics half of #4097: tenant_expected_exporter{tenant, pack} is served
+// The /metrics half of expected exporters: tenant_expected_exporter{tenant, pack} is served
 // from `_expected_exporters` through the tenant's layers — read off a real
 // scrape of the tree, a tenant-only reload included.
 

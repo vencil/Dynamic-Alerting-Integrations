@@ -1,6 +1,6 @@
 package main
 
-// served_config_facts_test.go — served-values --config-facts (#3918): each
+// served_config_facts_test.go — served-values --config-facts: each
 // tenant's fields the exporter reads at no instant, read without resolving
 // or gathering anything. A reader whose verdict must not depend on when it
 // runs (the route generator's custom-alert delivery check, the retire-drift
@@ -57,8 +57,8 @@ func factsTenants(t *testing.T, stdout string) map[string]map[string]json.RawMes
 // (the default mode exits 2 at an instant there), writes nothing but its
 // fields, and each field is what the default mode writes at an instant
 // /metrics can be gathered at — `_metadata` as `values._metadata`,
-// `_expected_exporters` as `values._expected_exporters` (#4097),
-// `_severity_dedup` as `values._severity_dedup` (#4535) — also for
+// `_expected_exporters` as `values._expected_exporters`,
+// `_severity_dedup` as `values._severity_dedup` — also for
 // a `_custom_alerts` and a `_metadata` that do not decode.
 func TestServedConfigFacts_NoInstantAndTheDefaultModesFields(t *testing.T) {
 	t.Parallel()
@@ -151,7 +151,7 @@ func TestServedConfigFacts_RefusesFlagsItWouldNotRead(t *testing.T) {
 // narrows --config-facts as it narrows the default mode (the same tenants,
 // tenants_requested and tenants_absent); the resolver's WARN on a
 // `_metadata` that does not decode, and the routing resolver's on a
-// `_routing` it refuses (#4109), are each printed once, as the default mode
+// `_routing` it refuses, are each printed once, as the default mode
 // prints them; and the document carries no `at` — it reads no instant.
 func TestServedConfigFacts_TenantSubsetAndOneWarnAndNoInstant(t *testing.T) {
 	t.Parallel()

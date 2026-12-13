@@ -1,6 +1,6 @@
 package main
 
-// The end-to-end half of the declared-key emission contract (#1189 / TRK-337).
+// The end-to-end half of the declared-key emission contract.
 //
 // Why this file exists separately from the unit pins in pkg/config: a row
 // COUNT cannot distinguish "we correctly emitted one row" from "we emitted two
@@ -73,9 +73,9 @@ func TestGather_DeclaredKeyAlsoInDefaults_DoesNotBreakScrape(t *testing.T) {
 	}
 }
 
-// Same hazard, second shape: a dimensional override on a declared base has
-// been emitting since PR-B (resolveDimensionalRows does not need
-// defaults[base]; its labels are declared under `dimensions:`, #3475).
+// Same hazard, second shape: a dimensional override on a declared base
+// emits (resolveDimensionalRows does not need defaults[base]; its labels are
+// declared under `dimensions:`).
 func TestGather_DimensionalOnDeclaredBase_DoesNotBreakScrape(t *testing.T) {
 	t.Parallel()
 	cfg := &ThresholdConfig{
@@ -127,7 +127,7 @@ func TestGather_DeclaredKeyReachesTheScrapeSurface(t *testing.T) {
 			}
 		}
 	}
-	// The unset notice (#1200 D-A A3) is opt-in: no tenant here subscribes.
+	// The unset notice is opt-in: no tenant here subscribes.
 	if strings.Contains(out, "user_threshold_unset{") {
 		t.Errorf("no tenant subscribed to unset_thresholds: no user_threshold_unset series:\n%s", out)
 	}

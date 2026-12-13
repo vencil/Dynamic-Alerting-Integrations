@@ -167,12 +167,13 @@ class TestBuildOpaInput:
             tenant_configs={"db-a": {"x": 1}},
             defaults={"mysql": 80, "_meta": "ignored"},
             rule_packs=["mariadb"],
-            platform_version="v2.8.0",
         )
         assert result["tenants"] == {"db-a": {"x": 1}}
         assert result["defaults"] == {"mysql": 80}  # _meta excluded
         assert result["rule_packs"] == ["mariadb"]
-        assert result["platform_version"] == "v2.8.0"
+        # No platform version: the bridge has no source for it in the image,
+        # and the constant it sent named a release it was not.
+        assert set(result) == {"tenants", "served", "unserved", "defaults", "rule_packs"}
 
     def test_rule_packs_default_to_empty_list(self):
         result = pob.build_opa_input("/tmp", {}, {})
@@ -611,7 +612,7 @@ class TestMain:
         doc = json.loads(capsys.readouterr().out)
         assert doc["tenants"] == {}
         assert doc["served"] == {}
-        assert "platform_version" in doc
+        assert set(doc) == {"tenants", "served", "unserved", "defaults", "rule_packs"}
 
     def test_dry_run_prints_input_json(self, monkeypatch, tmp_path, capsys):
         monkeypatch.setattr(pob, "detect_cli_lang", lambda: "en")

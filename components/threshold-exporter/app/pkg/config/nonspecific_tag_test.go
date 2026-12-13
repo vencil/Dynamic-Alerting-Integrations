@@ -1,6 +1,6 @@
 package config
 
-// nonspecific_tag_test.go — ADR-036 step 8 (#3206). The vendored yaml.v3 no
+// nonspecific_tag_test.go — ADR-036 step 8. The vendored yaml.v3 no
 // longer carries the patch that kept the non-specific tag `!` on a quoted or
 // block scalar, so the decode alone reads `! "<<"` as the literal key "<<"
 // and `objective: ! "99.9"` as the string "99.9" — upstream yaml.v3's

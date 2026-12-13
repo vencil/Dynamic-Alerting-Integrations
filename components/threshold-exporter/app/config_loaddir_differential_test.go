@@ -1,6 +1,6 @@
 package main
 
-// config.LoadDirAt + OperationalStatesAt against the exporter itself (#1988).
+// config.LoadDirAt + OperationalStatesAt against the exporter itself.
 //
 // ⛔ THE ORACLE IS THE SCRAPE, NOT A RESOLVER CALL. One side loads the tree
 // through ConfigManager and reads user_silent_mode / da_config_event /
@@ -57,7 +57,7 @@ func scrapedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 	mgr := NewConfigManager(dir, WithDebounce(0))
 	// Loaded and scraped at fixedNow, the instant sharedView reads at: the
 	// fixture's `expires:` would otherwise be judged at the wall clock on
-	// this side only, and t-future's 2999 expiry would split the two (#4436).
+	// this side only, and t-future's 2999 expiry would split the two.
 	mgr.SetClock(clockwork.NewFakeClockAt(fixedNow))
 	fresh, _ := freshMetrics(t)
 	mgr.SetMetrics(fresh)
@@ -112,7 +112,7 @@ func scrapedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 // sharedView is what a reader outside package main computes.
 func sharedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 	t.Helper()
-	// Built for the instant it is read at, as the scrape side is (#4436).
+	// Built for the instant it is read at, as the scrape side is.
 	cfg, parseFailed, err := config.LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatalf("config.LoadDirAt: %v", err)
@@ -149,7 +149,7 @@ func operationalFixture(stateFilters string) map[string]string {
 			"    _silent_mode:\n      target: warning\n      expires: \"2001-01-01T00:00:00Z\"\n      reason: done\n" +
 			"    _state_maintenance:\n      target: enable\n      expires: \"2001-01-01T00:00:00Z\"\n",
 		// `target: all` expired: two silence_expired series sharing one reason,
-		// told apart only by target_severity (#2003).
+		// told apart only by target_severity.
 		"t-expired-all.yaml": "tenants:\n  t-expired-all:\n" +
 			"    _silent_mode:\n      target: all\n      expires: \"2001-01-01T00:00:00Z\"\n      reason: done\n",
 		"t-future.yaml": "tenants:\n  t-future:\n" +
@@ -206,7 +206,7 @@ func TestLoadDirOperationalStatesMatchTheScrape(t *testing.T) {
 	}
 }
 
-// ⛔ W1 (#1988): LoadDirAt skips a file that does not parse — as the exporter
+// ⛔ LoadDirAt skips a file that does not parse — as the exporter
 // does — and returns nil error, so its parse-failure list is the only thing
 // that tells a caller "this file is broken" apart from "there is no such
 // tenant". The oracle is again the exporter itself: the files it counts on
@@ -228,7 +228,7 @@ func TestLoadDirParseFailuresMatchTheExporterCounter(t *testing.T) {
 	writeConfTree(t, dir, files)
 
 	mgr := NewConfigManager(dir, WithDebounce(0))
-	// The instant LoadDirAt below builds for (#4458): the two configs are
+	// The instant LoadDirAt below builds for: the two configs are
 	// compared whole, so both sides decide `expires:` at one instant.
 	mgr.SetClock(clockwork.NewFakeClockAt(fixedNow))
 	fresh, reg := freshMetrics(t)

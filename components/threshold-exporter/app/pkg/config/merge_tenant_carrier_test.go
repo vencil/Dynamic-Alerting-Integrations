@@ -1,10 +1,10 @@
 package config
 
 // merge_tenant_carrier_test.go — the tenant-api read/write merge reads the
-// ROOT carrier the exporter's chain selects (#1674), not a hard-coded
-// `_defaults.yaml`. Before, a root holding only `_defaults.yml` or
-// `_DEFAULTS.YAML` (both served by the exporter) merged to Defaults=map[], so
-// the write gate refused valid keys as unknown (blind review of #1674).
+// ROOT carrier the exporter's chain selects, not a hard-coded
+// `_defaults.yaml`. A root holding only `_defaults.yml` or
+// `_DEFAULTS.YAML` (both served by the exporter) merges that carrier's
+// defaults, so the write gate does not refuse the keys it declares.
 //
 // Seams: none — t.TempDir() trees.
 

@@ -1,6 +1,6 @@
 package main
 
-// #3378: da-guard reports a subtree `<base>_critical` whose base holds no
+// da-guard reports a subtree `<base>_critical` whose base holds no
 // value in the root `defaults:` as subtree_default_undeliverable (error),
 // as the exporter refuses it; with the base valued at the root nothing is
 // reported. A tenant writing such a `_critical` itself is not the overlay's
@@ -36,7 +36,7 @@ func TestGuard_SubtreeCriticalOverAnUnvaluedBase(t *testing.T) {
 			"_defaults.yaml":      "defaults:\n  mysql_connections: 80\noptional_overrides: [redis_memory]\n",
 			"team/_defaults.yaml": sub, "team/tx.yaml": "tenants:\n  tx:\n    redis_memory: \"70\"\n",
 		}, exitFindings, []string{"subtree_default_undeliverable/tx/redis_memory_critical"}},
-		// #4173: a root `_critical` is a critical default, served only over
+		// A root `_critical` is a critical default, served only over
 		// a valued base — so it values no base, and the subtree's value over
 		// it is as undeliverable as without it; root_defaults_critical_key
 		// names the root's own line, which serves nothing either.
@@ -44,9 +44,8 @@ func TestGuard_SubtreeCriticalOverAnUnvaluedBase(t *testing.T) {
 			"_defaults.yaml":      "defaults:\n  redis_memory_critical: 5\n",
 			"team/_defaults.yaml": sub, "team/tx.yaml": "tenants:\n  tx: {}\n",
 		}, exitFindings, []string{"subtree_default_undeliverable/tx/redis_memory_critical", "root_defaults_critical_key//_defaults.yaml:defaults.redis_memory_critical"}},
-		// A root-null base: the subtree value is undeliverable (an error);
-		// before #3378 it was delivered and named root_default_null_undeclared
-		// (a warning).
+		// A root-null base: the subtree value is undeliverable (an error),
+		// not delivered and named root_default_null_undeclared (a warning).
 		{"subtree critical over a root-null base", map[string]string{
 			"_defaults.yaml":      "defaults:\n  mysql_connections: 80\n  redis_memory: null\n",
 			"team/_defaults.yaml": sub, "team/tx.yaml": "tenants:\n  tx: {}\n",

@@ -286,19 +286,13 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Iterable, NamedTuple, TextIO, TypeVar
 
-_HERE = Path(__file__).resolve().parent
-# guard_dispatch lives in ops/ in the repo; the image ships it flat beside
-# this module. Appended, so nothing there shadows a module already found.
-if (_HERE / "ops").is_dir() and str(_HERE / "ops") not in sys.path:
-    sys.path.append(str(_HERE / "ops"))
-
 from _lib_io import YamlFileError, safe_label  # noqa: E402
 from _lib_validation import ShapeError as _ShapeError, error_text, shown_key, shown_value  # noqa: E402  (#3961: what da-guard echoes from the tree)
 from _lib_exitcodes import exit_caller_error  # noqa: E402
 from _lib_constants import (  # noqa: E402
     TOP_LEVEL_READ_ELSEWHERE, VALID_RESERVED_KEYS, VALID_RESERVED_PREFIXES,
 )
-import guard_dispatch  # noqa: E402
+from _lib_godispatch import DA_GUARD  # noqa: E402  (da-guard's resolution)
 import _lib_tool_fault  # noqa: E402  (#3862: where "da-guard did not run" is recorded)
 
 __all__ = [
@@ -534,9 +528,6 @@ class KeyCheck(NamedTuple):
     replacement_head: str | None
     reason: str
 
-
-#: A tenant's key checks, sorted by key, then kind (as Go writes them).
-KeyChecks = tuple  # tuple[KeyCheck, ...]
 
 _KEY_CHECK_FIELDS = frozenset(KeyCheck._fields)
 
@@ -1209,7 +1200,7 @@ def _run_da_guard(
     shape its schema names, key-verdict v3)."""
     if fields_added_since is None:
         fields_added_since = _FIELDS_ADDED_SINCE
-    dispatcher = guard_dispatch.DISPATCHER
+    dispatcher = DA_GUARD
     exe = dispatcher.resolve_binary(binary)
     if exe is None:
         _fault(subcommand, "not_found")
@@ -2089,7 +2080,7 @@ def print_load_error(exc: DaGuardNotFoundError | ParseFailedError | DaGuardError
 def _missing_binary_message() -> str:
     """`MISSING_BINARY_MESSAGE`, or — when `$DA_GUARD_BINARY` is set but names
     no file, which stops the resolution there — that path and that fact."""
-    env_var = guard_dispatch.DISPATCHER.env_var
+    env_var = DA_GUARD.env_var
     set_to = os.environ.get(env_var, "").strip()  # as the dispatcher reads it
     if set_to and not os.path.isfile(set_to):
         return (f"da-guard binary not found: ${env_var} is set to '{safe_label(set_to)}', "
@@ -2614,7 +2605,7 @@ def load_guard_report(
     is not valid UTF-8); an exit code the check never uses, a binary that
     cannot be run, or output that is not its JSON is `broken`; a timeout or a
     signal is not classified."""
-    dispatcher = guard_dispatch.DISPATCHER
+    dispatcher = DA_GUARD
     exe = dispatcher.resolve_binary(binary)
     if exe is None:
         raise DaGuardNotFoundError(dispatcher.binary_missing_message(binary).rstrip())

@@ -724,7 +724,7 @@ class TestMainCLI:
         cli_argv("batch_diagnose", "--tenants", "db-a",
             "--prometheus", "http://prom:9090", "--json")
 
-        def mock_run_for_tenant(tenant, prom_url, timeout=30, chain=None):
+        def mock_run_for_tenant(tenant, prom_url, timeout=30, chain=None, answers=None):
             return {"tenant": tenant, "status": "healthy",
                     "elapsed_seconds": 0.1}
 
@@ -741,7 +741,7 @@ class TestMainCLI:
         cli_argv("batch_diagnose", "--tenants", "db-a",
             "--prometheus", "http://prom:9090")
 
-        def mock_run_for_tenant(tenant, prom_url, timeout=30, chain=None):
+        def mock_run_for_tenant(tenant, prom_url, timeout=30, chain=None, answers=None):
             return {"tenant": tenant, "status": "healthy",
                     "operational_mode": "normal", "elapsed_seconds": 0.5}
 
@@ -759,7 +759,7 @@ class TestMainCLI:
             "--prometheus", "http://prom:9090",
             "--output", str(out_file))
 
-        def mock_run_for_tenant(tenant, prom_url, timeout=30, chain=None):
+        def mock_run_for_tenant(tenant, prom_url, timeout=30, chain=None, answers=None):
             return {"tenant": tenant, "status": "healthy",
                     "operational_mode": "normal", "elapsed_seconds": 0.5}
 
@@ -775,7 +775,7 @@ class TestMainCLI:
         cli_argv("batch_diagnose", "--tenants", "db-a",
             "--prometheus", "http://prom:9090", "--json")
 
-        def mock_run_for_tenant(tenant, prom_url, timeout=30, chain=None):
+        def mock_run_for_tenant(tenant, prom_url, timeout=30, chain=None, answers=None):
             raise RuntimeError("boom")
 
         monkeypatch.setattr(bd, "run_diagnose_for_tenant",
@@ -804,7 +804,7 @@ class TestMainCLI:
         cli_argv("batch_diagnose", "--tenants", "db-a", "--json")
         captured = {}
 
-        def mock_run(tenant, prom_url, timeout=30, chain=None):
+        def mock_run(tenant, prom_url, timeout=30, chain=None, answers=None):
             captured["url"] = prom_url
             return {"tenant": tenant, "status": "healthy", "elapsed_seconds": 0.1}
 
@@ -818,7 +818,7 @@ class TestMainCLI:
         cli_argv("batch_diagnose", "--tenants", "db-a", "--json")
         captured = {}
 
-        def mock_run(tenant, prom_url, timeout=30, chain=None):
+        def mock_run(tenant, prom_url, timeout=30, chain=None, answers=None):
             captured["url"] = prom_url
             return {"tenant": tenant, "status": "healthy", "elapsed_seconds": 0.1}
 
@@ -964,7 +964,7 @@ class TestExitCode:
                  "--prometheus", "http://prom:9090", "--json")
         monkeypatch.setattr(
             bd, "run_diagnose_for_tenant",
-            lambda tenant, prom_url, timeout=30, chain=None: {"tenant": tenant,
+            lambda tenant, prom_url, timeout=30, chain=None, answers=None: {"tenant": tenant,
                                                   **by_tenant[tenant]})
         assert emit_result(bd.main()) == want
         json.loads(capsys.readouterr().out)   # the report is still printed
@@ -1021,7 +1021,7 @@ class TestExitCode:
         cli_argv("batch_diagnose", "--tenants", "t1", "--workers", "3",
                  "--prometheus", "http://prom:9090", "--json")
         monkeypatch.setattr(bd, "run_diagnose_for_tenant",
-                            lambda tenant, prom_url, timeout=30, chain=None:
+                            lambda tenant, prom_url, timeout=30, chain=None, answers=None:
                             {"tenant": tenant, "status": "healthy"})
         assert emit_result(bd.main()) == 0
         json.loads(capsys.readouterr().out)

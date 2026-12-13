@@ -10,7 +10,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/guard/findingkind"
 )
 
-// #3209: a `_custom_alerts` entry whose `threshold:` the exporter refuses
+// A `_custom_alerts` entry whose `threshold:` the exporter refuses
 // (`abc`, `NaN`, `-Inf:critical`, `70:high`) is the same refusal as a
 // threshold row's, so it is the same finding — value_not_served, error —
 // on Field `_custom_alerts[<index>]`, naming the entry, the value and the

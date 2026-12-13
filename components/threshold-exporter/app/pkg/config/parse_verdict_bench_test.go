@@ -1,7 +1,7 @@
 package config
 
-// What judgeConfFile's content cache hides from the repeated-scan benches
-// (#3206): BenchmarkScanDirTree_1000_Cold in package main scans the same
+// What judgeConfFile's content cache hides from the repeated-scan benches:
+// BenchmarkScanDirTree_1000_Cold in package main scans the same
 // tree every iteration, so from the second one every verdict is a cache hit.
 // A process's real cold start judges each file once; this bench empties the
 // cache before every scan, so it keeps that one-time cost visible beside

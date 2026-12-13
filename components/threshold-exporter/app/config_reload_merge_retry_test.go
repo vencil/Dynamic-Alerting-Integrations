@@ -1,6 +1,6 @@
 package main
 
-// #2100 — a reload tick whose merged_hash recompute fails to READ a file
+// A reload tick whose merged_hash recompute fails to READ a file
 // keeps the tenant's last-known-good merged_hash but commits the tick's
 // inputs (hashes, graph, platform). Measured before the fix: the next tick
 // with nothing changed on disk found no change (detectChange compares the
@@ -42,7 +42,7 @@ import (
 )
 
 // mergeRetryFixture is a two-level tree: a root `_defaults.yaml` that also
-// carries a platform `tenants:` entry for tx (#2019), a nested
+// carries a platform `tenants:` entry for tx, a nested
 // `team/_defaults.yaml` in tx's chain, and tx's own file.
 type mergeRetryFixture struct {
 	dir, root, nested, tenant string
@@ -223,9 +223,8 @@ func (f *mergeRetryFixture) skipLines() int {
 // must bring merged_hash to /effective's value. The control (no failure)
 // pins that the edit itself moves merged_hash on its own tick.
 //
-// Attribution is the same as before the fix, by design (owner decision on
-// #2100): the failing tick emits nothing for the tenant (it returns before
-// classification, as it always has), and the retry emits nothing either —
+// Attribution, by design: the failing tick emits nothing for the tenant (it
+// returns before classification), and the retry emits nothing either —
 // it is a catch-up recompute, not a change on disk. Through tickOnce the
 // retry is not a reload at all: no reload metric moves on that tick.
 func TestReload_MergeReadFailure_RetriedOnNextEmptyTick(t *testing.T) {
@@ -387,8 +386,8 @@ func TestReload_MergeReadFailure_PersistentRetriesOncePerTickLogsOnce(t *testing
 // TestReload_MergeParseFailure_NotRetried: the retry is for a failed READ
 // only. A chain file that no longer parses fails the same way on every
 // attempt over the same bytes, so the next empty tick does not re-read it,
-// and the merge's skip / chain-index ERROR lines are not re-emitted per tick
-// — the same as before #2100. (Through diffAndReload, the flat plane and the
+// and the merge's skip / chain-index ERROR lines are not re-emitted per
+// tick. (Through diffAndReload, the flat plane and the
 // parsedDefaults cache re-report the file on every call on their own; that
 // is not this path.)
 func TestReload_MergeParseFailure_NotRetried(t *testing.T) {

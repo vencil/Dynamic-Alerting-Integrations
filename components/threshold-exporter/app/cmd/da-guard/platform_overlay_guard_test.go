@@ -1,6 +1,6 @@
 package main
 
-// #2019: da-guard's redundant-override check reads EffectiveConfig
+// da-guard's redundant-override check reads EffectiveConfig
 // .MergedDefaults as "what the tenant inherits". With a root platform
 // file's per-tenant block in play, a finding is only honest if following
 // it (deleting the override) leaves the effective config unchanged. The
@@ -102,7 +102,7 @@ func servedWarningAt(t *testing.T, dir, tenantFile, key string, at []time.Time) 
 	out := make([]float64, len(at))
 	for i, now := range at {
 		// Loaded for each instant read, as the exporter loads for the instant
-		// it serves: the merge decides `expires:` at load (#4436).
+		// it serves: the merge decides `expires:` at load.
 		cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), now)
 		if err != nil {
 			t.Fatal(err)
@@ -120,7 +120,7 @@ func servedWarningAt(t *testing.T, dir, tenantFile, key string, at []time.Time) 
 	return out
 }
 
-// #2191: a platform value in the SCHEDULE form (a mapping) over a scalar the
+// A platform value in the SCHEDULE form (a mapping) over a scalar the
 // tenant writes. Deleting the scalar falls back to the platform's mapping
 // (55, or the window's value), not to the chain's 80 — so 80 must not be
 // called redundant. platformInherited used to drop every mapping-valued

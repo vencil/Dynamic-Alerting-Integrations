@@ -1,6 +1,6 @@
 package main
 
-// builtin_layer_test.go — the built-in layer (#3832): the platform's
+// builtin_layer_test.go — the built-in layer: the platform's
 // default-armed thresholds are the bottom of every reader's merge, below the
 // conf.d root `defaults:`. Judged end to end through da-guard's own
 // subcommands, so /metrics (served-values), /effective (effective), the key
@@ -322,7 +322,7 @@ func TestBuiltinLayer_TheKeyVerdictJudgesATreeWithNoRootFile(t *testing.T) {
 	if got["pg_connections"] != "read" {
 		t.Errorf("pg_connections: verdict %q, want read (the built-in layer gives it a base)", got["pg_connections"])
 	}
-	// #4163: a key the platform ships no value for is in the layer too,
+	// A key the platform ships no value for is in the layer too,
 	// valued off, so a tenant value is read with no root file at all.
 	if got["redis_connected_clients"] != "read" {
 		t.Errorf("redis_connected_clients: verdict %q, want read (the built-in layer values it off)", got["redis_connected_clients"])

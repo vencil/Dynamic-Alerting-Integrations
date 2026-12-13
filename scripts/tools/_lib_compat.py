@@ -1,21 +1,8 @@
 """Cross-platform compatibility helpers for Dynamic Alerting CLI tools.
 
-Stdlib-only by design: this module is imported by tools that otherwise have
-zero third-party dependencies (e.g. state_reconcile, rule_pack_diff), so we
-must NOT pull in yaml / requests / etc. transitively. If a helper would
-need a third-party dep, it belongs in _lib_io / _lib_validation / etc.,
-not here.
-
-Module history:
-  - Introduced 2026-05-12 alongside #432 to consolidate the
-    `_try_utf8_stdout()` helper that had been duplicated across four tools
-    (state_reconcile, rule_pack_diff, silencer_drift_check,
-    analyze_bench_history) after each was found to crash on legacy Windows
-    console codecs (cp950 / cp936 / cp1252) when rendering Unicode
-    characters (✓ ⚠️ ➕ ≤ → etc.) to stdout. PR comment trail on #422
-    (round-2 self-review) → #424 (round-2) → #431 (round-2) → #67 hands-on
-    discovered the bug class one-at-a-time; once #67 surfaced the 4th
-    instance the duplication-cost crossed into refactor territory.
+Standard library only, so a tool with no third-party dependency can import
+it: a helper that needs one belongs in _lib_io / _lib_validation / etc., not
+here (tests/shared/test_stdlib_only_claims.py holds this module to it).
 """
 from __future__ import annotations
 
@@ -64,29 +51,10 @@ def try_utf8_stdout() -> None:
         Add `try_utf8_stdout()` as the first line of `main()`. Idempotent —
         safe to call multiple times.
 
-    Scope note (post-PR #432 audit):
-        Currently called from four tools (state_reconcile, rule_pack_diff,
-        silencer_drift_check, analyze_bench_history) that ship in v2.8.0.
-        A grep for `print.*[✓⚠➕→]` reveals 20+ additional ops/ and dx/
-        tools that ALSO emit emoji to stdout and would crash on the same
-        legacy Windows codecs. They were NOT migrated in PR #432 because
-        the existing user base hasn't filed bug reports — those tools are
-        most often invoked inside the Docker image (Alpine UTF-8) or
-        modern Windows Terminal (UTF-8), where the crash doesn't trigger.
-        Apply this helper proactively when next touching one of those
-        tools; don't sweep all 20+ in a single PR (high diff cost,
-        low immediate user impact).
-
-    sys.path side-effect note:
-        Tools importing this helper use the standard sys.path insert
-        pattern (see lint_custom_rules.py et al.). This pollutes the
-        importer's sys.path globally and is technically a side-effect
-        at module import time. Verified via the 137-test suite (state-
-        reconcile + rule-pack-diff + silencer-drift-check) that this
-        doesn't break pytest, since conftest.py manages test sys.path
-        independently. Live with it; cleaner alternatives (e.g.
-        package-relative imports) would require restructuring scripts/
-        tools/ into proper Python packages — out of scope.
+    Scope: a tool opts in. Every tool still degrades rather than crashes
+        without it, through harden_stdout_errors() below; this one also
+        makes stdout UTF-8, which suits a tool whose output is mostly
+        symbols rather than Traditional Chinese text.
     """
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -99,7 +67,7 @@ def try_utf8_stdout() -> None:
 def harden_stdout_errors() -> None:
     """Best-effort: make stdout degrade (not crash) on unencodable chars.
 
-    Why this exists (Wave 7, da-tools ROI round 4):
+    Why this exists:
         `try_utf8_stdout()` above is called as the first line of `main()`,
         but argparse's `--help` prints (and exits) inside
         `parser.parse_args()` — i.e. BEFORE any main()-body call runs.

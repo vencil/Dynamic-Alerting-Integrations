@@ -7,14 +7,13 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// capChangeNotices reports a per-tenant cap that this change RELAXES (#2043
-// review follow-up).
+// capChangeNotices reports a per-tenant cap that this change RELAXES.
 //
-// Since #2043 the cardinality check predicts against the cap the tree itself
+// The cardinality check predicts against the cap the tree itself
 // sets, so a change that raises the root max_metrics_per_tenant — or disables
 // it with a negative value — is judged against the very cap it introduces.
 // That is correct as a prediction (the exporter will enforce the new cap), but
-// it means the guard can no longer be what catches the raise. The notice puts
+// it means the guard cannot be what catches the raise. The notice puts
 // the raise at the top of the report so a reviewer sees it; whether it needs
 // sign-off is a policy question, so it never changes the exit code.
 //

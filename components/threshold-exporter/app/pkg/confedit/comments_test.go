@@ -1,6 +1,6 @@
 package confedit
 
-// A map entry's comments and a sequence item's (#3206): written on the key /
+// A map entry's comments and a sequence item's: written on the key /
 // the item as `# …` lines, never content — the value's Content is the same
 // with or without them.
 
@@ -53,7 +53,7 @@ func TestValue_CommentsAreNoContent(t *testing.T) {
 	}
 }
 
-// A sequence item's comments (#3206): the pair [<value>, {comments}], the
+// A sequence item's comments: the pair [<value>, {comments}], the
 // map entry's third element without the key; never content.
 func TestValue_ItemComments(t *testing.T) {
 	var with, without Value

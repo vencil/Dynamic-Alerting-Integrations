@@ -1,6 +1,6 @@
 package scrape
 
-// #3502: da_config_values_not_served's HELP lists its reasons from the
+// da_config_values_not_served's HELP lists its reasons from the
 // reason table (config.ValueNotServedReasonsHelp), never by hand — the
 // hand-written list had missed spelling_duplicate.
 

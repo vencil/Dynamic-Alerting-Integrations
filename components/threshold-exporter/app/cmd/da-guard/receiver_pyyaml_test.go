@@ -1,12 +1,11 @@
 package main
 
-// receiver_pyyaml_test.go — #2295 / #2431 / #2960: the receivers as PyYAML
-// reads them. Before #2904 the CLI re-read each tenant file the way the route
-// generator's PyYAML does and judged the receivers on that reading. Since
-// #2904 (ADR-036 §9 step 2) the generator judges them itself — it IS that
-// reading — and the CLI judges no routing. Each tree below is the pre-#2904
-// fixture, and each test's comment says what it probed then; the run must
-// now be undetermined (exit 4), with no finding at all.
+// receiver_pyyaml_test.go — the receivers as PyYAML
+// reads them. The route generator judges the receivers on its own PyYAML
+// reading (ADR-036 §9 step 2), and the CLI judges no routing. Each tree below
+// is a receiver shape that probes that reading, and each test's comment says
+// what it probes; the CLI run must be undetermined (exit 4), with no finding
+// at all.
 
 import (
 	"reflect"
@@ -24,7 +23,7 @@ func assertReceiverTreeNotJudged(t *testing.T, label string, files map[string]st
 	}
 }
 
-// TestRun_ReceiverReadAsPyYAMLReadsIt (#2295): in every layer the route
+// TestRun_ReceiverReadAsPyYAMLReadsIt: in every layer the route
 // generator merges — the tenant file, the root platform overlay, a routing
 // profile, `_routing_defaults` — a receiver string field written as plain
 // `on` / `1:30` is what PyYAML reads (a boolean, an integer: the generator
@@ -75,7 +74,7 @@ func TestRun_ReceiverReadAsPyYAMLReadsIt(t *testing.T) {
 	}
 }
 
-// TestRun_ReceiverReadBesideNonStringKeys (#2295 review): a key PyYAML reads
+// TestRun_ReceiverReadBesideNonStringKeys: a key PyYAML reads
 // as a non-string — `on:` (a boolean), `1:` (an integer), `~:` (null), an
 // alias to one — beside the receiver, or an alias standing for the tenant
 // id, `_routing` or `tenants`, must not make da-guard fall back to the
@@ -122,7 +121,7 @@ func TestRun_ReceiverReadBesideNonStringKeys(t *testing.T) {
 		}
 	}
 	// A `~:` key beside the receiver was a shape here too. Since ADR-036
-	// step 6 (#3206) parse-tree refuses a null key (null_key), so the
+	// step 6 parse-tree refuses a null key (null_key), so the
 	// exporter drops tx.yaml: exit 3 naming it, whatever the token.
 	for _, tok := range []string{"on", `"on"`} {
 		r := runDupTree(t, map[string]string{"tx.yaml": rsTenant + "    _routing:\n      ~: x" + recv(6, tok)})
@@ -132,7 +131,7 @@ func TestRun_ReceiverReadBesideNonStringKeys(t *testing.T) {
 	}
 }
 
-// TestRun_PlatformIntKey (#2295 review): a `1:` beside `_routing` or in the
+// TestRun_PlatformIntKey: a `1:` beside `_routing` or in the
 // tenant body of the root platform file does not drop the overlay unjudged
 // (the route generator judges it). Repeated keys: generator_duplicates_test.go.
 func TestRun_PlatformIntKey(t *testing.T) {
@@ -153,19 +152,19 @@ func TestRun_PlatformIntKey(t *testing.T) {
 			"_platform.yaml": "tenants:\n  tx:\n    _routing:\n      1: x\n      receiver: " + bad + "\n"}, 1},
 		{"platform 1: in tenant body, bad receiver", map[string]string{"tx.yaml": rsTenant,
 			"_platform.yaml": "tenants:\n  tx:\n    1: x\n    _routing:\n      receiver: " + bad + "\n"}, 1},
-		// #2960: the `1:` itself is a key the generator does not read.
+		// The `1:` itself is a key the generator does not read.
 		{"platform 1: beside _routing, good receiver", map[string]string{"tx.yaml": rsTenant,
 			"_platform.yaml": "tenants:\n  tx:\n    _routing:\n      1: x\n      receiver: " + good + "\n"}, 1},
 		{"platform 1: in tenant body, good receiver", map[string]string{"tx.yaml": rsTenant,
 			"_platform.yaml": "tenants:\n  tx:\n    1: x\n    _routing:\n      receiver: " + good + "\n"}, 0},
 	} {
 		tc.files["_defaults.yaml"] = rsDefaults
-		_ = tc.want // the pre-#2904 exit, kept as the fixture's record
+		_ = tc.want // the exit the shape got when the CLI judged routing; not asserted
 		assertReceiverTreeNotJudged(t, tc.name, tc.files)
 	}
 }
 
-// TestRun_IgnoredReceiverKeyNamedAsWritten (#2960 review): a receiver key is
+// TestRun_IgnoredReceiverKeyNamedAsWritten: a receiver key is
 // named as the file writes it — `on`, not its PyYAML value `true` — because
 // the check reads the block before the receivers are swapped for PyYAML's.
 func TestRun_IgnoredReceiverKeyNamedAsWritten(t *testing.T) {

@@ -1,6 +1,6 @@
 package main
 
-// #2592: the configuration mistakes whose signal did not match the state.
+// The configuration mistakes whose signal did not match the state.
 //
 //   §1 a root that cannot be listed, or a tree emptied of config files: the
 //      tree was already frozen, but the scan counted as clean (the last-scan
@@ -62,10 +62,10 @@ func chmodRestore(t *testing.T, p string, mode, restore fs.FileMode) {
 // whose stat equals the prior scan's is re-read — and its EACCES seen —
 // only while it is inside config.TreeScanMtimeGuard (age ≤ the guard);
 // past it the mtime fast-path reuses the prior hash without opening the
-// file. Before #4458 these tests left that to the wall clock: they passed
-// because the fixture was younger than 2s by the time the tick ran, and
-// failed under the weekly clock-shift run (time.Now 398 days ahead of the
-// kernel's mtimes). Set it before the tick: read on the reloading goroutine.
+// file. Left to the wall clock, these tests pass only while the fixture is
+// younger than 2s when the tick runs, and fail under the weekly clock-shift
+// run (time.Now 398 days ahead of the kernel's mtimes). Set it before the
+// tick: read on the reloading goroutine.
 func pinWalkClock(t *testing.T, m *ConfigManager, p string, age time.Duration) {
 	t.Helper()
 	fi, err := os.Stat(p)
@@ -395,7 +395,7 @@ func TestUnreadableFilesGauge_PermissionDenied(t *testing.T) {
 	}
 }
 
-// §2, non-root, the mtime fast-path side of the test above (#4458): a file
+// §2, non-root, the mtime fast-path side of the test above: a file
 // past config.TreeScanMtimeGuard whose stat still equals the prior scan's
 // is not opened, so a chmod to 0 alone (no mtime / size change) is NOT seen
 // — read_error stays 0 and the tenant keeps being served from the prior
@@ -409,7 +409,7 @@ func TestUnreadableFilesGauge_PermissionDeniedPastGuard(t *testing.T) {
 	p := filepath.Join(dir, "tenant-b.yaml")
 	pinWalkClock(t, m, p, time.Hour) // well past the guard
 	// The load read the fresh fixture inside the guard, so the first tick
-	// past it reads every file once more (ReadInsideGuard, #4632) and its
+	// past it reads every file once more (ReadInsideGuard) and its
 	// scan becomes the prior. Only a prior read past the guard is reused
 	// unopened — the case this test pins.
 	m.tickOnce()
@@ -569,7 +569,7 @@ func TestUnusableTreeSetters_NilReceiver(t *testing.T) {
 //     not otherwise move; the gauge must rise to 1 although nothing has
 //     reloaded.
 //
-// Since #4042 an unreadable entry is in the walk's identity, so adding or
+// An unreadable entry is in the walk's identity, so adding or
 // deleting one does schedule a reload — and until it runs (the debounce
 // window; with -scan-debounce past -reload-interval each tick re-arms it and
 // it never runs) the gauge has only the walk to follow. An hour's debounce
@@ -673,7 +673,7 @@ func TestDetectChange_RejectsUnlistableRoot(t *testing.T) {
 	}
 }
 
-// #4415: a root platform file other than `_defaults` (`_profiles.yaml`, or
+// A root platform file other than `_defaults` (`_profiles.yaml`, or
 // any root `_*.yaml` that may carry `profiles:` or `tenants:` entries) that
 // does not parse drops everything it carries. The gauge reads 1 on every
 // tick while it stays broken, 0 once fixed — in both directory modes.
@@ -700,7 +700,7 @@ func TestPlatformFilesUnusableGauge_ParseFailureHeldUntilFixed(t *testing.T) {
 	}
 }
 
-// #4415, cold start: a broken root platform file at Load is counted too.
+// Cold start: a broken root platform file at Load is counted too.
 func TestPlatformFilesUnusableGauge_ColdLoad(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -719,7 +719,7 @@ func TestPlatformFilesUnusableGauge_ColdLoad(t *testing.T) {
 	}
 }
 
-// #4415, the counting rule on synthetic input: root `_` files other than
+// The counting rule on synthetic input: root `_` files other than
 // `_defaults` count; a `_defaults` file (its own gauge), a nested `_` file
 // (never merged) and a tenant file do not.
 func TestSetPlatformFilesUnusable_CountsOnlyRootPlatformFiles(t *testing.T) {

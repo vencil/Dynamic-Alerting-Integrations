@@ -6,9 +6,9 @@ import (
 )
 
 // fixedNow is the instant this package's tests resolve at when the instant
-// itself is not what they test (#3368). No resolve or load entry of
+// itself is not what they test. No resolve or load entry of
 // pkg/config reads the wall clock — each takes its instant from the caller,
-// and a zero one panics (mustAt, #4458) — so every one is handed an instant,
+// and a zero one panics (mustAt) — so every one is handed an instant,
 // and a test never reads time.Now() for it: a
 // `window:` is half-open [start, end) like Alertmanager's time_intervals, so
 // "00:00-23:59" is shut for the whole 23:59 minute and a wall-clock test
@@ -17,7 +17,7 @@ import (
 // its own instants.
 var fixedNow = time.Date(2026, 8, 1, 10, 0, 0, 0, time.UTC)
 
-// fixedClock is the walk clock (ScanOptions.Now, #4458) of this package's
+// fixedClock is the walk clock (ScanOptions.Now) of this package's
 // tests: always fixedNow. A test that wants the mtime fast path ages its
 // files from fixedNow (ageTree, agedWrite), never from the wall clock — the
 // tests are under the same forbidigo rule as the code. A file the test does

@@ -34,7 +34,7 @@ func servedTx(t *testing.T, files map[string]string) (any, any) {
 	return v["mysql_connections"], v["_severity_dedup"]
 }
 
-// #2386: each shape's finding, and — so the finding's premise stays measured
+// Each shape's finding, and — so the finding's premise stays measured
 // — what /metrics serves for it. The subtree shapes carry the same two
 // top-level keys; only the `defaults:` line differs.
 func TestRun_DefaultsWrapper(t *testing.T) {
@@ -93,8 +93,7 @@ func TestRun_DefaultsWrapper(t *testing.T) {
 		{
 			// The two merged-whole subtree cases above and this one serve the
 			// subtree's threshold but not its `_severity_dedup: disable` — a
-			// subtree carries no reserved key (#3341; it was served until then)
-			// — and are reported as the error subtree_default_reserved_key.
+			// subtree carries no reserved key — and are reported as the error subtree_default_reserved_key.
 			name: "subtree-keys-under-defaults",
 			files: map[string]string{"_defaults.yaml": root,
 				"team/_defaults.yaml": "defaults:\n  _severity_dedup: disable\n  mysql_connections: 70\n", "team/tx.yaml": tenant},
@@ -105,7 +104,7 @@ func TestRun_DefaultsWrapper(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			// #2904: `_severity_dedup` is a routing-layer key, so a tree
+			// `_severity_dedup` is a routing-layer key, so a tree
 			// carrying one is undetermined (exit 4) unless an error wins.
 			assertRoutingNotJudged(t, tc.wantCode, tc.want, false, runJudged(t, tc.files, ""))
 			conn, dedup := servedTx(t, tc.files)

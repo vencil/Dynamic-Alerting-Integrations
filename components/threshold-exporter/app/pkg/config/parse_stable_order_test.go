@@ -1,6 +1,6 @@
 package config
 
-// #3323: a mapping (or sequence) that is not a {default, overrides} value is
+// A mapping (or sequence) that is not a {default, overrides} value is
 // decoded to interface{} and marshalled back to a string. yaml.v3 sorts the
 // keys of that map, but its comparator ranks two time.Time keys as equal (same
 // reflect kind, neither numeric nor string), so the order of those keys fell
@@ -140,7 +140,7 @@ func TestScheduledValue_TimestampKeysWithSameText_StableOrder(t *testing.T) {
 	assertSameEveryRun(t, doc, want)
 }
 
-// CodeRabbit on #3622: parents whose key text ties are tie-broken by their
+// Parents whose key text ties are tie-broken by their
 // value's text, so nested timestamp keys must be ordered first.
 func TestScheduledValue_TiedParentsWithNestedTimestampKeys_StableOrder(t *testing.T) {
 	t.Parallel()

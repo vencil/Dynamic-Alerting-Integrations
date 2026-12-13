@@ -1,13 +1,13 @@
 package main
 
-// Regression for #2122: two overlapping reloads must not leave the service
-// on an older config than the hierarchy plane.
+// Two overlapping reloads must not leave the service on an older config
+// than the hierarchy plane.
 //
 // A hierarchical reload reads its prior, walks and classifies outside any
-// lock, then commits in one m.mu window. Before reloadMu, fireDebounced ran
-// diffAndReload with no lock, so a second fire could run whole while the
+// lock, then commits in one m.mu window. Without reloadMu around
+// fireDebounced's diffAndReload, a second fire could run whole while the
 // first was between its walk and its commit: R2 commits B, then R1 commits
-// the older W over it. The collector then served W while the tree said B.
+// the older W over it, and the collector serves W while the tree says B.
 //
 // The test parks R1 in that gap with SetBeforeReloadCommitForTest, writes
 // B and starts R2, then releases R1. With reloadMu R2 queues behind R1 and
@@ -209,8 +209,8 @@ func TestReloadSerialize_OverlappingReloadsConvergeOnLatestTree(t *testing.T) {
 			}
 			// 4. detectChange says "nothing to do" — and after 1–3 that
 			// verdict is sound, because service, hierarchy and tree all say B.
-			// (In the #2122 state it said the same thing while serving W,
-			// which is why the stale state never healed.)
+			// (In the overwritten state it says the same thing while
+			// serving W, which is why that stale state would never heal.)
 			changed, _, err := m.detectChange()
 			if err != nil {
 				t.Fatalf("detectChange: %v", err)

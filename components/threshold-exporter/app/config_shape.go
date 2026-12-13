@@ -3,7 +3,7 @@ package main
 import "time"
 
 // configShape is the pair of whole-tree size maxima published as
-// da_config_max_tenants_per_file and da_config_max_mapping_keys (#2153).
+// da_config_max_tenants_per_file and da_config_max_mapping_keys.
 //
 // Why these two numbers: load and reload time are dominated by YAML
 // decoding, and yaml.v3 checks a mapping's keys for duplicates pairwise, so
@@ -60,7 +60,7 @@ func configShapeOfFiles(configs map[string]ThresholdConfig) configShape {
 }
 
 // LoadInitial is the startup load: Load, timed into
-// da_config_initial_load_duration_seconds (#2153).
+// da_config_initial_load_duration_seconds.
 //
 // ⛔ A SEPARATE ENTRY, NOT A TIMER INSIDE Load. Load is also the watch
 // loop's single-file reload (tickOnce, diffAndReload), so timing it there

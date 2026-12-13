@@ -1,7 +1,7 @@
 package parsetree
 
 // JudgeDocument hands pkg/config's decode entries the document it parsed, so
-// they decode it instead of parsing the bytes again (#4535). That is the
+// they decode it instead of parsing the bytes again. That is the
 // same input only if the node is yaml.Unmarshal's: over every corpus row and
 // the shapes below, a file JudgeDocument reads yields a node deep-equal to
 // yaml.Unmarshal(data, &doc)'s, or nil exactly where that node holds no

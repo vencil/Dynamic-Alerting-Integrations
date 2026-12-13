@@ -55,7 +55,7 @@ import _lib_engine  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 from check_iac_helm import RENDER_BASE_SETS, locate_helm  # noqa: E402
 from check_image_pin_capability import HELM_TIMEOUT_S, iter_containers, parse_image_ref  # noqa: E402
 from check_init_chart_pin_published import (  # noqa: E402

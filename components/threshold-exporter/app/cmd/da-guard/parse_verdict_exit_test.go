@@ -1,6 +1,6 @@
 package main
 
-// parse_verdict_exit_test.go — ADR-036 §9, step 6 (#3206): a file
+// parse_verdict_exit_test.go — ADR-036 §9, step 6: a file
 // `parse-tree` refuses is one the exporter drops (pkg/config
 // parse_verdict.go), so da-guard reports it under exit 3 — named in
 // parse_failed, by the default check and by served-values alike — and no

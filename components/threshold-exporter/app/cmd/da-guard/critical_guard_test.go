@@ -1,11 +1,10 @@
 package main
 
-// da-guard's redundant-override advice on `<metric>_critical` keys. Since
-// #4173 a root `_defaults.yaml` `_critical` is every tenant's critical default
+// da-guard's redundant-override advice on `<metric>_critical` keys. A root
+// `_defaults.yaml` `_critical` is every tenant's critical default
 // (resolveCriticalRows), so it is a fallback like any root threshold: a
 // tenant key equal to it is redundant, and deleting it keeps the critical
-// row. (Under #2544 the root key was a warning series of its own, and such a
-// tenant key was not redundant.) root_defaults_critical_key names a root
+// row. root_defaults_critical_key names a root
 // `_critical` whose base has no value, which serves nothing.
 //
 // The oracle is /metrics at the label level (servedSeries, the exporter's own
@@ -23,7 +22,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// legacyCritical is the retired #1231 spelling of mysql_threads_running's
+// legacyCritical is the retired spelling of mysql_threads_running's
 // `_critical` key, taken from the alias table rather than spelled here.
 func legacyCritical(t *testing.T) string {
 	t.Helper()
@@ -76,11 +75,10 @@ func TestGuard_RedundantOverrideOnCriticalKeys(t *testing.T) {
 		rootWarn []string // root_defaults_critical_key Fields expected
 		symlink  bool     // read the tree through a symlink to its real root
 	}{
-		// #4173: a root `_critical` over a valued base is every tenant's
+		// A root `_critical` over a valued base is every tenant's
 		// critical default, so a tenant writing the same value is redundant —
 		// deleting it keeps the critical row — in each spelling and root
-		// carrier. (Under #2544 it was a warning series of its own, no
-		// fallback, and these were not redundant.)
+		// carrier.
 		{name: "root-only-critical-key-is-redundant",
 			files: map[string]string{"_defaults.yaml": root + "  " + conn + ": 60\n"},
 			tfile: "tx.yaml", keep: "    mysql_connection_usage_percent: 70\n", line: conn + ": 60", redundant: true},
@@ -130,11 +128,11 @@ func TestGuard_RedundantOverrideOnCriticalKeys(t *testing.T) {
 		// skips them; resolveBaseRows serves no row for them either), and get
 		// no root_defaults_critical_key warning. /metrics is the same with or
 		// without the tenant's line. An unregistered one (`_silent_mode_critical`)
-		// has no reader for its value to be judged by (#4331,
+		// has no reader for its value to be judged by (
 		// config.RedundancyJudgedByValue), so it is not reported redundant
 		// (inert); a
 		// registered `_state_` one is a reserved key the root hands no tenant
-		// (#3250, config.RootDefaultsReservedKey): there is no inheritance to
+		// (config.RootDefaultsReservedKey): there is no inheritance to
 		// rely on, so it is not reported redundant (inert), and the root line
 		// is root_defaults_reserved_key instead.
 		{name: "root-state-prefixed-critical-key-is-not-inherited",
@@ -202,12 +200,11 @@ func TestGuard_RedundantOverrideOnCriticalKeys(t *testing.T) {
 	}
 }
 
-// TestServedValues_RootAndTenantCriticalServesTheTenants (#4173): with the
+// TestServedValues_RootAndTenantCriticalServesTheTenants: with the
 // same `_critical` key at the root and in the tenant, the key owns one row —
 // the tenant's critical value, the root's being every tenant's default —
-// so `served-values` answers (it refused the tree while the root's key was a
-// warning row of its own, #2115 F0), and da-guard reports the tenant's line
-// redundant and the root's key nothing.
+// so `served-values` answers rather than refusing the tree, and da-guard
+// reports the tenant's line redundant and the root's key nothing.
 func TestServedValues_RootAndTenantCriticalServesTheTenants(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"mysql_connection_usage_percent_critical", "mysql_threads_running_critical"} {
@@ -239,8 +236,8 @@ func TestServedValues_RootAndTenantCriticalServesTheTenants(t *testing.T) {
 	}
 }
 
-// #2518: a root `_critical` key written as null is no write, so
-// root_defaults_critical_key must not fire for it. #4173: the finding names a
+// A root `_critical` key written as null is no write, so
+// root_defaults_critical_key must not fire for it. The finding names a
 // root `_critical` whose base has no value (it serves nothing); the control
 // is a key outside the built-in layer, whose base the root does not write.
 func TestGuard_RootNullCriticalKeyIsNotReported(t *testing.T) {

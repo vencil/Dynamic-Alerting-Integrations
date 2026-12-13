@@ -1,19 +1,18 @@
 package config
 
-// Membership pins for the third slot (#1189 / TRK-337). PR-A wired the FIELD
-// through every merge path without changing behaviour; this is the pass where
-// ValidateTenantKeys starts consulting it, so a key the platform declares
-// without a value becomes something a tenant can actually set.
+// Membership pins for the third slot (`optional_overrides`). ValidateTenantKeys consults the
+// field, so a key the platform declares without a value is something a tenant
+// can set.
 //
-// The membership universe is now TWO sets, and the interesting content of this
+// The membership universe is TWO sets, and the interesting content of this
 // file is where they are deliberately NOT unioned:
 //
-//	flat        accepted   — the point of the change, and since
-//	                         resolveDeclaredRows landed it also EMITS (State 1
-//	                         only: a row exists iff the tenant supplied a value)
+//	flat        accepted   — the point of the field, and
+//	                         resolveDeclaredRows EMITS it (State 1 only: a
+//	                         row exists iff the tenant supplied a value)
 //	dimensional accepted   — resolveDimensionalRows does not need defaults[base],
 //	                         so the row emits once root `dimensions:` declares
-//	                         its labels (#3475)
+//	                         its labels
 //	_critical   REFUSED    — resolveCriticalRows keys off defaults[base] and
 //	                         drops the row otherwise; accepting would mean
 //	                         "write succeeds, nothing emits, log-only signal".
@@ -25,15 +24,12 @@ package config
 //	                         defaults-first, so a key in BOTH sets keeps its
 //	                         time-box and still fires its expiry event —
 //	                         TestDeclaredKey_AlsoValuedKeepsExpiryWorkingAndEmitting
-//	                         pins exactly that, and reading this row as a blanket
-//	                         refusal is how the two got out of step once already
+//	                         pins exactly that; this row is not a blanket
+//	                         refusal
 //
 // So the rule this file pins is: never accept what the resolver will silently
-// drop. When PR-B shipped, the flat row was an exception held shut by a
-// temporary tripwire (no supported producer could put a key on the list);
-// that exception is now closed by the emission loop rather than by the
-// tripwire, which is deleted. A future pass that widens membership "for
-// consistency" still has to delete a test that says why not.
+// drop. A change that widens membership "for consistency" has to delete a test
+// that says why not.
 
 import (
 	"sort"
@@ -44,8 +40,8 @@ import (
 // aliasUnderTest returns the one deprecated spelling currently inside its
 // transition window, taken from the alias table instead of hard-coded.
 //
-// Two reasons, both load-bearing. It keeps this file under the #1231 pygrep
-// gate that forbids re-introducing the retired key as a live value: the seven
+// Two reasons, both load-bearing. It keeps this file under the pre-commit
+// pygrep gate that forbids re-introducing the retired key as a live value: the seven
 // files that DO spell it literally each bought a per-file entry on that hook's
 // exclude list, which blinds the gate to everything else in them forever. And
 // when the window closes and the table empties, these cases retire with it
@@ -142,7 +138,7 @@ func TestDeclaredKey_TenantUsesRetiredSpellingOfDeclaredKey(t *testing.T) {
 
 // resolveDimensionalRows does not need defaults[base], so a dimensional
 // override on a declared base resolves and emits once root `dimensions:`
-// declares its labels (#3475).
+// declares its labels.
 // Accepting it promises nothing the resolver won't deliver.
 func TestDeclaredKey_DimensionalOverrideIsAccepted(t *testing.T) {
 	t.Parallel()
@@ -158,7 +154,7 @@ func TestDeclaredKey_DimensionalOverrideIsAccepted(t *testing.T) {
 	}
 }
 
-// ⛔ PREVENT #656. `expires:` reverts an override TO the platform default; a
+// ⛔ An expiry must not silence an alert. `expires:` reverts an override TO the platform default; a
 // declared key has none, so a lapse leaves NO value and the alert goes quiet.
 // Declared keys are the fourth member of the "nothing to fall back to" family
 // that resolveCriticalRows and resolveDimensionalRows already refuse.

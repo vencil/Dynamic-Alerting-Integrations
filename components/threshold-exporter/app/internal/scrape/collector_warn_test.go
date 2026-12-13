@@ -1,6 +1,6 @@
 package scrape
 
-// #2426: with `state_filters.maintenance` declared, ONE exporter scrape used
+// With `state_filters.maintenance` declared, ONE exporter scrape used
 // to print the invalid _state_maintenance expires WARN twice —
 // OperationalStatesAt → ResolveStateFiltersAt logged it, then
 // collectMaintenanceExpiries → ResolveMaintenanceExpiriesAt logged it again.
@@ -32,7 +32,7 @@ func scrapeWarnConfig(declared bool) *config.ThresholdConfig {
 	cfg := &config.ThresholdConfig{
 		Defaults: map[string]float64{"mysql_connections": 80},
 		Tenants: map[string]map[string]config.ScheduledValue{
-			// #3620: `target: enable` — `all` is a _silent_mode target, which
+			// `target: enable` — `all` is a _silent_mode target, which
 			// the state-value reader does not read (a problem of its own).
 			"t-bad":      {"_state_maintenance": svYAML("target: enable\nexpires: \"nope\"\n")},
 			"t-bad-yaml": {"_state_maintenance": {Default: "expires: [\n"}},
@@ -88,8 +88,8 @@ func TestCollector_MaintenanceExpiresWarnOncePerScrape(t *testing.T) {
 				want int
 			}{
 				{`invalid expires "nope" in _state_maintenance for tenant=t-bad`, 1},
-				// #3620: the one reader's WARN for a value it does not read.
-				// #3638: a scalar whose text is not YAML is a scalar — read
+				// The one reader's WARN for a value it does not read.
+				// A scalar whose text is not YAML is a scalar — read
 				// by the state-filter resolver only, which runs only when
 				// the filter is declared.
 				{`_state_maintenance for tenant=t-bad-yaml: value "expires: [" is not read: it is neither "enable"`, map[bool]int{true: 1, false: 0}[tree == "declared"]},

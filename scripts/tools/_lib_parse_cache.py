@@ -300,6 +300,15 @@ class ConfdReader:
         #: reader of its own (tenant-verify's scanner) names the flag too.
         key = _declared_key(root)
         self.declared: "Optional[tuple[str, str]]" = None if key is None else _DECLARED[key]
+        #: `tree`'s verdicts already taken on its document (W4): the
+        #: ``(document, declared)`` whose root `_judge_root` passed, and the
+        #: ``(document, _FORGOTTEN)`` the refusal passed on and `_SERVABLE`
+        #: holds the root for. Both are pure in what they are keyed on — a
+        #: verdict that passed passes again — so each accessor no longer
+        #: re-scans every entry and re-resolves the root. A new document, a
+        #: changed `declared` or a `forget` since takes them again.
+        self._root_judged: "Optional[tuple[Tree, Optional[tuple[str, str]]]]" = None
+        self._servable_as: "Optional[tuple[Tree, int]]" = None
 
     def _judge_root(self, entries: "Iterable[_lib_parse_tree.Entry]") -> None:
         if self.declared is not None:
@@ -327,11 +336,18 @@ class ConfdReader:
             # judgement to compare with.
             check_judged(self.root, tree.config_hash, "da-guard parse-tree")
             self._tree = tree
-        self._judge_root(self._tree.entries)
+        tree = self._tree
+        judged = self._root_judged
+        if judged is None or judged[0] is not tree or judged[1] != self.declared:
+            self._judge_root(tree.entries)
+            self._root_judged = (tree, self.declared)
         if refuses():
-            _lib_parse_tree.refuse_unservable(self._tree.entries, self.root)
-            _SERVABLE.add(os.path.realpath(self.root))
-        return self._tree
+            servable = self._servable_as
+            if servable is None or servable[0] is not tree or servable[1] != _FORGOTTEN:
+                _lib_parse_tree.refuse_unservable(tree.entries, self.root)
+                _SERVABLE.add(os.path.realpath(self.root))
+                self._servable_as = (tree, _FORGOTTEN)
+        return tree
 
     def listing(self) -> "_lib_parse_tree.Listing":
         """Which paths the tree holds and what each one is (Go's `role`), as
@@ -665,6 +681,10 @@ def refuses() -> bool:
 #: and found servable: the run's index of that tree, already taken.
 _SERVABLE: "set[str]" = set()
 
+#: How many times `forget` has run: a reader that found its tree servable
+#: before a `forget` adds its root to `_SERVABLE` again on its next read.
+_FORGOTTEN = 0
+
 
 def forget(root: "str | os.PathLike[str]") -> None:
     """Drop *root* from this process's index of servable trees — for a
@@ -672,6 +692,8 @@ def forget(root: "str | os.PathLike[str]") -> None:
     temporary conf.d, #3229): a later tree at a recycled path is read
     again, never taken as already read, and the index does not grow with
     every tree the process ever read."""
+    global _FORGOTTEN
+    _FORGOTTEN += 1
     _SERVABLE.discard(os.path.realpath(root))
 
 
@@ -1136,18 +1158,6 @@ def read_text_as(root: "str | os.PathLike[str]", rel: str, data: bytes,
     return mode.convert(tree.node(rel))
 
 
-def read_file_alone(path: "str | os.PathLike[str]", mode: ParseMode = VALUES, *,
-                    binary: Optional[str] = None,
-                    timeout: Optional[float] = None) -> Any:
-    """A YAML file that belongs to no conf.d tree, by path: its bytes,
-    then ``read_text_alone``. Raises OSError (the file cannot be read),
-    FileUnreadable (``file`` is *path*) and ParseTreeError. A caller's
-    input file is a declared document (#3797): `_lib_input` reads it once
-    and its text goes to ``read_text_alone``, never this."""
-    return read_text_alone(Path(path).read_bytes(), mode, label=str(path),
-                           binary=binary, timeout=timeout)
-
-
 def read_text_alone(data: "str | bytes", mode: ParseMode = VALUES, *, label: str,
                     binary: Optional[str] = None,
                     timeout: Optional[float] = None) -> Any:
@@ -1198,20 +1208,3 @@ def exit_on_parse_tree_error(fn: Callable[..., Any]) -> Callable[..., Any]:
             print(parse_tree_error_line(exc), file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
     return _wrapped
-
-
-def warn_skipped_nested_carriers(tree: Tree, *, tool: str, note: str) -> None:
-    """For a reader that takes something from the ROOT defaults carrier only
-    (`_policies`, OPA's `input.defaults`): one stderr line naming the
-    defaults carriers below the root that parse-tree selects and the reader
-    does not read, behind *note* — the `resolve_defaults_file(skipped_note=)`
-    line, from parse-tree's `defaults_carriers`. Nothing for a flat tree."""
-    import sys
-    from _lib_confd import WARN_LIMIT, printable_name
-    missed = nested_defaults_carriers(tree)
-    if not missed:
-        return
-    shown = ", ".join(printable_name(p) for p in missed[:WARN_LIMIT])
-    more = f" (+{len(missed) - WARN_LIMIT} more)" if len(missed) > WARN_LIMIT else ""
-    print(f"WARN: {tool}: {note} {len(missed)} defaults file(s) in subdirectories: "
-          f"{shown}{more}", file=sys.stderr)

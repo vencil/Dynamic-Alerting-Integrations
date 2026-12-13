@@ -1,6 +1,6 @@
 package main
 
-// `da-guard write` replace and delete (#3206): a replace is a whole new text
+// `da-guard write` replace and delete: a replace is a whole new text
 // at a path that may hold a file (nothing of it kept, put in place as an
 // edit is), a delete removes a file and is undone by linking it back. Tenant
 // ids are fixture names (CLAUDE.md #9).
@@ -221,7 +221,7 @@ func TestWrite_DeleteRemovesTheFile(t *testing.T) {
 // A file whose name is near NAME_MAX (250 characters + `.yaml`: the longest
 // Kubernetes object name da-assembler renders) is created, replaced and
 // deleted: the hidden temporary and backup names do not hold its base name,
-// which would make them too long to create (#3206).
+// which would make them too long to create.
 func TestWrite_AFileNameNearNameMaxIsWrittenAndDeleted(t *testing.T) {
 	name := strings.Repeat("a", 250) + ".yaml"
 	root := writeTreeDeclared(t, map[string]string{})
@@ -446,7 +446,7 @@ func TestWrite_ARenameFallbackThatMovesAnotherFileMovesItBack(t *testing.T) {
 // TestWrite_DeleteTenantsPrecondition: a delete given "tenants" removes the
 // file only when it is a tenant file declaring exactly those ids, in the
 // bytes read for the judgement; else declares_mismatch, and — one refusal —
-// no file of the batch is written (#3206: offboarding deletes only what it
+// no file of the batch is written (offboarding deletes only what it
 // judged to be this tenant's, never a file that declares another).
 func TestWrite_DeleteTenantsPrecondition(t *testing.T) {
 	cases := []struct {

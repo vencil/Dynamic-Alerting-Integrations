@@ -22,9 +22,9 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
@@ -40,11 +40,8 @@ from _lib_label import safe_label  # noqa: E402
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 import _lib_input  # noqa: E402  (#3751)
 
-# Canonical lang detection (da-tools ROI r3 W2 bug fix): the former local
-# `_detect_lang` only checked the zh prefix per variable, so DA_LANG=en fell
-# through to LC_ALL — an explicit DA_LANG=en LOST to LC_ALL=zh, violating the
-# canonical contract ("DA_LANG=en wins over LC_ALL=zh"). `detect_cli_lang`
-# early-returns on BOTH zh and en prefixes.
+# The canonical lang detection: `detect_cli_lang` early-returns on BOTH zh
+# and en prefixes, so an explicit DA_LANG=en wins over LC_ALL=zh.
 _LANG = detect_cli_lang()
 
 
@@ -77,13 +74,14 @@ def _scan_config_dir(config_dir):
     for f in [config_path / e.path for e in listing.config_files() if e.depth == 0]:
         # #3751: a file gone since the listing is refused, named — never a
         # traceback (`_lib_input.read_bytes`, the one read of a selected file).
-        content = _lib_input.read_bytes(f, flag="--config-dir", lang=_LANG).decode('utf-8')
+        raw = _lib_input.read_bytes(f, flag="--config-dir", lang=_LANG)
+        content = raw.decode('utf-8')
         h = _sha256(content)
         files.append({
             'name': f.name,
             'hash': h,
             'content': content,
-            'size': len(content),
+            'size': len(raw),  # bytes on disk: `log`/`show` print it as "(N bytes)"
         })
     return files
 

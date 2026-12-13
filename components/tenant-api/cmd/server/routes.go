@@ -172,9 +172,9 @@ func buildRouter(rd routerDeps) *chi.Mux {
 
 	// Health / readiness / metrics (no auth). The TCP router serves the same
 	// three; here /health is what the readiness self-dial asks over the socket.
-	r.Get("/health", handler.Health)
-	r.Get("/ready", handler.Ready(deps))
-	r.Get("/metrics", handler.MetricsHandler)
+	r.With(handler.AcceptQuery()).Get("/health", handler.Health)
+	r.With(handler.AcceptQuery()).Get("/ready", handler.Ready(deps))
+	r.With(handler.AcceptQuery()).Get("/metrics", handler.MetricsHandler)
 
 	// API v1 — every route requires the caller ResolveIdentity attached
 	r.Route(apiV1Prefix, func(r chi.Router) {
@@ -182,101 +182,102 @@ func buildRouter(rd routerDeps) *chi.Mux {
 		// nothing else — authentication only, like OIDC userinfo (#2520; it
 		// used to demand read on "*"). A caller with no grant gets 200 with
 		// empty grants, so it can tell "not configured for me" from an error.
-		r.With(rbacMgr.MiddlewareAuthenticated()).
+		r.With(rbacMgr.MiddlewareAuthenticated(), handler.AcceptQuery()).
 			Get("/me", handler.Me(deps))
 
 		// Tenant list (read permission, no specific tenant ID)
 		// v2.5.0: RBAC-filtered — only returns tenants the user can access
-		r.With(anyTenantRead).
+		r.With(anyTenantRead, handler.AcceptQuery()).
 			Get("/tenants", handler.ListTenants(deps))
 
 		// v2.8.0 Phase .c C-1: server-side search / filter / pagination.
 		// Snapshot cache shared with /tenants via Deps.SearchCache.
-		r.With(anyTenantRead).
+		r.With(anyTenantRead, handler.AcceptQuery("q", "environment", "tier", "domain", "expected_exporters", "tag",
+			"page_size", "offset", "sort", "db_type")).
 			Get("/tenants/search", handler.SearchTenants(deps))
 
 		// ADR-027 §5: the portal's simulate-preview widget is answered here
 		// now that every /api/ request reaches tenant-api (#2125). POST only,
 		// so the other methods still address a tenant named "simulate".
-		r.With(rbacMgr.MiddlewareAuthenticated()).
+		r.With(rbacMgr.MiddlewareAuthenticated(), handler.AcceptQuery()).
 			Post("/tenants/simulate", handler.SimulateNotProvided)
 
 		// Per-tenant routes
 		r.Route("/tenants/{id}", func(r chi.Router) {
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Get("/", handler.GetTenant(deps))
 
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Post("/diff", handler.DiffTenant(deps))
 
-			r.With(rbacMgr.Middleware(rbac.PermWrite, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermWrite, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Put("/", handler.PutTenant(deps))
 
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Post("/validate", handler.ValidateTenant(deps))
 
 			// v2.7.0 B-3 (ADR-016/017): merged effective config + dual hashes.
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Get("/effective", handler.GetTenantEffective(deps))
 
 			// v2.9.0 ADR-024 §3 (#741): metric discovery catalog for the
 			// portal recipe-authoring UX. Read-only Prometheus proxy;
 			// route middleware enforces RBAC read on {id}.
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery("q")).
 				Get("/metrics", handler.DiscoverMetrics(deps))
 
 			// ADR-027 §5: would-fire preview of one recipe. The read gate
 			// authorizes the caller on {id}; only then does the handler ask
 			// the recipe-preview container of this pod (it reads no
 			// identity). POST: it carries the recipe; it writes nothing.
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Post("/recipe-preview", handler.PreviewRecipe(deps))
 
 			// v2.9.0 ADR-024 §3 (#741): comment-preserving write of a
 			// tenant's _custom_alerts (RecipeBuilder modal). PermWrite —
 			// this commits to GitOps.
-			r.With(rbacMgr.Middleware(rbac.PermWrite, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermWrite, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Put("/custom-alerts", handler.PutTenantCustomAlerts(deps))
 
 			// Federation metric subset (v2.9.0 — ADR-020 §隔離與治理的分界). PUT's
 			// tenant-admin check is inside the handler (route middleware
 			// only confirms authentication + read on the tenant).
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Get("/federation", federation.GetTenantFederation(deps))
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Put("/federation", federation.PutTenantFederation(deps))
 
 			// Tenant log visibility selection (ADR-021 §租戶自選的可見度子集).
 			// Same split as the metric subset: PUT's tenant-admin check is
 			// inside the handler.
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Get("/federation/log-visibility", federation.GetTenantLogVisibility(deps))
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath)).
+			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
 				Put("/federation/log-visibility", federation.PutTenantLogVisibility(deps))
 		})
 
 		// Batch operations — route-level middleware checks read on some tenant;
 		// per-tenant write permission is enforced inside the handler.
-		r.With(anyTenantRead).
+		r.With(anyTenantRead, handler.AcceptQuery("async")).
 			Post("/tenants/batch", handler.BatchTenants(deps))
 
 		// Group management (v2.5.0) — RBAC-filtered list. Every group route
 		// decides per member (groupVisible; PUT/DELETE also need write on every
 		// member), so the write routes take the any-tenant WRITE gate (#2520).
-		r.With(anyTenantRead).
+		r.With(anyTenantRead, handler.AcceptQuery()).
 			Get("/groups", handler.ListGroups(deps))
 
 		r.Route("/groups/{id}", func(r chi.Router) {
-			r.With(anyTenantRead).
+			r.With(anyTenantRead, handler.AcceptQuery()).
 				Get("/", handler.GetGroup(deps))
 
-			r.With(anyTenantWrite).
+			r.With(anyTenantWrite, handler.AcceptQuery()).
 				Put("/", handler.PutGroup(deps))
 
-			r.With(anyTenantWrite).
+			r.With(anyTenantWrite, handler.AcceptQuery()).
 				Delete("/", handler.DeleteGroup(deps))
 
-			r.With(anyTenantRead).
+			r.With(anyTenantRead, handler.AcceptQuery("async")).
 				Post("/batch", handler.GroupBatch(deps))
 		})
 
@@ -287,34 +288,34 @@ func buildRouter(rd routerDeps) *chi.Mux {
 		// in each handler (#3160): a "*" rule with NO org-scope
 		// (rbac.PlatformNonOrgScoped) — read for GET, write for PUT/DELETE. An
 		// org-scoped "*" rule passes this route gate and is refused there.
-		r.With(platformRead).
+		r.With(platformRead, handler.AcceptQuery()).
 			Get("/views", handler.ListViews(deps))
 
 		r.Route("/views/{id}", func(r chi.Router) {
-			r.With(platformRead).
+			r.With(platformRead, handler.AcceptQuery()).
 				Get("/", handler.GetView(deps))
 
-			r.With(platformWrite).
+			r.With(platformWrite, handler.AcceptQuery()).
 				Put("/", handler.PutView(deps))
 
-			r.With(platformWrite).
+			r.With(platformWrite, handler.AcceptQuery()).
 				Delete("/", handler.DeleteView(deps))
 		})
 
 		// Task polling (v2.6.0 — async batch operations)
-		r.With(anyTenantRead).
+		r.With(anyTenantRead, handler.AcceptQuery()).
 			Get("/tasks/{id}", handler.GetTask(deps))
 
 		// PR/MR tracking (v2.6.0 Phase C — ADR-011 PR-based write-back)
 		// Works for both GitHub PRs and GitLab MRs via platform.Tracker
 		if deps.PRTracker != nil {
-			r.With(anyTenantRead).
+			r.With(anyTenantRead, handler.AcceptQuery("tenant")).
 				Get("/prs", handler.ListPRs(deps))
 		}
 
 		// Real-time event stream (v2.6.0 — SSE for config change notifications).
 		// The only route outside the request timeout (timeoutExceptStream).
-		r.With(anyTenantRead).
+		r.With(anyTenantRead, handler.AcceptQuery()).
 			Get(eventsRoute, rd.Events)
 
 		// Federation 2-tier policy — platform whitelist (v2.9.0 —
@@ -326,9 +327,9 @@ func buildRouter(rd routerDeps) *chi.Mux {
 		// #3160) — is in the handler; its route keeps the "*" gate, which
 		// every such admin passes anyway.
 		r.Route("/federation/policy", func(r chi.Router) {
-			r.With(anyTenantRead).
+			r.With(anyTenantRead, handler.AcceptQuery()).
 				Get("/", federation.GetFederationPolicy(deps))
-			r.With(platformRead).
+			r.With(platformRead, handler.AcceptQuery()).
 				Put("/", federation.PutFederationPolicy(deps))
 		})
 
@@ -342,14 +343,14 @@ func buildRouter(rd routerDeps) *chi.Mux {
 		// platform-"*" admin check (the federation PUT and backfill bars were
 		// tightened to it too, #3160) — lives at the top of the handler with a
 		// constant 403 (no tenant-enumeration oracle).
-		r.With(platformRead).
+		r.With(platformRead, handler.AcceptQuery("include", "view")).
 			Get("/audit/tenants/{id}/access-report", handler.GetTenantAccessReport(deps))
 
 		// P7 what-if dry-run: same /audit segment, same route middleware, same in-handler bar with the byte-identical
 		// constant 403. POST because it carries a candidate _rbac.yaml body —
 		// it computes reports and commits NOTHING (see the write-route
 		// manifest's gateWriteOpPlatformAdmin entry).
-		r.With(platformRead).
+		r.With(platformRead, handler.AcceptQuery("include", "view")).
 			Post("/audit/tenants/{id}/access-report/dry-run", handler.DryRunTenantAccessReport(deps))
 
 		// Federation token endpoint (v2.9.0 — ADR-020 §Token).
@@ -359,11 +360,11 @@ func buildRouter(rd routerDeps) *chi.Mux {
 		// the body / query / token record, not the URL path.
 		if deps.Federation != nil {
 			r.Route("/federation/tokens", func(r chi.Router) {
-				r.With(anyTenantRead).
+				r.With(anyTenantRead, handler.AcceptQuery()).
 					Post("/", federation.CreateFederationToken(deps))
-				r.With(anyTenantRead).
+				r.With(anyTenantRead, handler.AcceptQuery("tenant_id")).
 					Get("/", federation.ListFederationTokens(deps))
-				r.With(anyTenantRead).
+				r.With(anyTenantRead, handler.AcceptQuery()).
 					Delete("/{id}", federation.DeleteFederationToken(deps))
 			})
 
@@ -371,7 +372,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			// existing fleet. Route middleware checks read on "*"; the
 			// handler enforces the whole-fleet bar, a non-org-scoped platform
 			// admin (PlatformAdminNonOrgScoped, #3160).
-			r.With(platformRead).
+			r.With(platformRead, handler.AcceptQuery()).
 				Post("/federation/accounts/backfill", federation.BackfillAccounts(deps))
 		}
 	})

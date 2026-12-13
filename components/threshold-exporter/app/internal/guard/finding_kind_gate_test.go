@@ -1,7 +1,7 @@
 package guard
 
 // finding_kind_gate_test.go — every registered da-guard finding kind is one
-// the guard package reports (#2904).
+// the guard package reports.
 //
 // The set of kinds is internal/guard/findingkind's: a closed type whose only
 // constructor registers the kind with its reason (see that package's
@@ -12,12 +12,6 @@ package guard
 // its name or build constraint (go/build's default context would skip an
 // `_arm64.go` file): every registered kind is used by some file, else it is
 // stale.
-//
-// Until #2905 this test also split the kinds into a routing and a threshold
-// plane and wrote that table out for tests/shared/test_routing_policy_parity.py,
-// the gate for deleting da-guard's routing checks. Those checks and their
-// kinds are deleted (ADR-036 §7 step 3), so the split and the table went
-// with them.
 
 import (
 	"go/ast"

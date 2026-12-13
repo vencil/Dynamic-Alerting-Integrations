@@ -3,8 +3,8 @@ package main
 // Golden parity test — the TRUMP CARD for ADR-017 conformance.
 //
 // This test reads tests/golden/golden.json (captured with Python
-// describe_tenant.py, whose merged_hash is read from `da-guard effective`
-// since #1549; tests/golden/test_merge_parity.py checks describe_tenant's own
+// describe_tenant.py, whose merged_hash is read from `da-guard effective`;
+// tests/golden/test_merge_parity.py checks describe_tenant's own
 // canonical hash against the same value) and runs the Go config.ComputeMergedHash +
 // config.ComputeSourceHash against the same fixtures. Byte-for-byte hash equality is required;
 // any divergence is a §8.11.2 semantic trap and a ship blocker.
@@ -20,85 +20,81 @@ package main
 //                       default survives. The "null deletes a reserved `_`
 //                       key" branch is reserved-null-delete's
 //   opt-out-null-threshold — real flat-metric-key shape: null keeps the
-//                       inherited default, "disable" is the opt-out (#1339)
+//                       inherited default, "disable" is the opt-out
 //   null-body         — a tenant declared with a null body inherits every
-//                       default (#1677 F2); own file in the
+//                       default; own file in the
 //                       opt-out-null-threshold tree
 //   metadata-skipped  — _metadata never propagates
 //   wrapper-siblings  — `defaults:` wrapper WITH sibling top-level keys, the
 //                       shape the shipped platform file has; see
 //                       tests/golden/build_and_capture.py for its limits
-//   carrier-selection — ONE defaults carrier per directory (#1674): a
+//   carrier-selection — ONE defaults carrier per directory: a
 //                       `.yaml`+`.yml` pair reads the `.yaml`, a subtree
 //                       `_DEFAULTS.YML` enters the chain (two tenants, in
 //                       the mixed-mode tree's `carrier/` subtree)
 //   canonical-json-escaping — a tenant string with < > & and CJK: the
 //                       no-HTML-escape and non-ASCII clauses of the canonical
-//                       JSON move merged_hash (#1550)
+//                       JSON move merged_hash
 //   reserved-nested-null — null on non-reserved sub-keys of an inherited
 //                       reserved key (`_x.*`): an inherited value is retained
-//                       and an uninherited null dropped (#1550; was
-//                       `_routing` until #2417)
+//                       and an uninherited null dropped
 //   reserved-null-delete — a `_` key inherited from L0 and nulled in the
-//                       tenant file is deleted; a sibling `_` key survives
-//                       (#1550). Both rows are the reserved-null tree, whose
+//                       tenant file is deleted; a sibling `_` key survives.
+//                       Both rows are the reserved-null tree, whose
 //                       root is the only level that hands a `_` key down
-//                       (#3341) and which the exporter drops (not_served)
+//                       and which the exporter drops (not_served)
 //   served-chain      — numeric L0 -> L1 -> L2 chain in the shipped shape, plus
-//                       a root-level sibling tenant (served-root) (#2387)
+//                       a root-level sibling tenant (served-root)
 //   served-disable    — "disable" on an L0 key while L1 overrides another
-//                       (#2387)
 //   yaml-date         — an unquoted date inherited from _defaults.yaml and a
 //                       tenant datetime with fraction + offset: yaml.v3's
-//                       time.Time as encoding/json writes it (#2371)
+//                       time.Time as encoding/json writes it
 //   yaml-keys         — non-string mapping keys spelled with `%v` (a date key
 //                       is time.Time.String()); a date key in both files is
-//                       one key, so the bodies merge (#2371)
+//                       one key, so the bodies merge
 //   yaml-numbers      — int / float values typed by yaml.v3's rules, not
 //                       YAML 1.1's (`1e3` a number, `12:30:45` a string), and
 //                       floats as encoding/json writes them (`1.0` is `1`);
 //                       per-shape table: pkg/config/
-//                       yaml_number_value_parity_test.go (#2415)
+//                       yaml_number_value_parity_test.go
 //
 // ⚠️ Six trees (l0-only, full-l0-l3, array-replace, opt-out-null,
 // metadata-skipped, reserved-null) have a ROOT _defaults.yaml the exporter drops whole, so
 // /metrics serves none of it: parity there proves the readers agree with each
 // other, not that they describe served values. They are kept as merge-core
 // corpus and listed in tests/golden/not_served.json;
-// cmd/da-guard/golden_served_test.go holds that list to the trees (#2387).
+// cmd/da-guard/golden_served_test.go holds that list to the trees.
 //
 // ⛔ That list names only trees the exporter drops a file of WHOLE. A tree off
 // it exits da-guard rc 0, which does NOT make every golden row here a value
 // /metrics serves. Rows in rc-0 trees that /metrics does not carry (measured
-// with `da-guard served-values`, #2387):
+// with `da-guard served-values`):
 //   flat, mixed-mode-flat, mixed-mode-hier — the tenant file's nested
 //       `threshold:` map (and flat's `alert_group`): /metrics serves no row for
 //       a nested map, it reports it as unserved; mixed-mode-hier's inherited
 //       `threshold.memory: 60` does not reach it at all.
 //   carrier-selection-pair / -sub — `cpu_pct` is declared only in a subtree
-//       _defaults.yaml, and /metrics emits no row for a subtree-only key
-//       (#1976).
+//       _defaults.yaml, and /metrics emits no row for a subtree-only key.
 // On those rows parity still proves only reader-vs-reader agreement.
 //
 // Chain discovery: MergedHash / EffectiveConfig read the defaults chain out of
 // golden.json on purpose (they isolate the merge core). The chain itself is
-// derived from the tree, and compared with Python's, by ScannerChainOrder (the
+// derived from the tree, and compared with Python's, by TestGoldenParity_ScannerChainOrder (the
 // exporter's /metrics chain, TreeScan.InheritanceGraph) and ResolveEffective
 // (pkg/config ResolveEffective, behind tenant-api /effective and da-guard).
 //
 // Known gaps (a mutation there leaves this oracle green):
 //   - ADR-017's `_routing` null opt-out is enforced by the Python route
 //     generator (_grar_merge.py), which neither merge implementation runs;
-//     no golden row exercises `_routing` (#2417).
+//     no golden row exercises `_routing`.
 //   - EffectiveConfig compares Go canonicalJSON with Go canonicalJSON, so it
 //     is blind to a Go-side escaping change; MergedHash / ResolveEffective
 //     catch that.
 //   - `_custom_alerts` is in no fixture: describe_tenant's effective config
 //     carries the compiler's ADR-024 UNION for it, this merge replaces the
-//     list, so the effective_config rows cannot hold it (#1549).
+//     list, so the effective_config rows cannot hold it.
 // Orphan files in the fixture trees are guarded on the Python side
-// (tests/golden/test_merge_parity.py::test_fixture_trees_have_no_orphans,
-// #1551).
+// (tests/golden/test_merge_parity.py::test_fixture_trees_have_no_orphans).
 //
 // If this test is red and the Python side is green, the Go port has drifted.
 // Run `python3 tests/golden/build_and_capture.py` only when Python semantics
@@ -216,7 +212,7 @@ func TestGoldenParity_MergedHash(t *testing.T) {
 				defaultsBytes = append(defaultsBytes, b)
 			}
 
-			// #3832: the built-in layer is withheld where the exporter
+			// The built-in layer is withheld where the exporter
 			// drops the fixture's root carrier, as the golden records.
 			got, err := config.ComputeMergedHash(config.ParseTenantDoc(tenantBytes), g.TenantID, parsedChain(defaultsBytes), config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)})
 			if err != nil {
@@ -242,7 +238,7 @@ func TestGoldenParity_MergedHash(t *testing.T) {
 // but this fails, something semantically equivalent has shifted.
 //
 // ⚠️ golden.json's effective_config is the reported view, this leg the merge
-// core (merged_hash's input). Since #3341 the two part on one set of keys by
+// core (merged_hash's input). The two part on one set of keys by
 // design: a `_` key (not a routing key) a SUBTREE `_defaults.yaml` writes is
 // kept by the merge and laid by no plane's view. Those keys are left out on
 // both sides here (subtreeNotCarriedKeys); TestGoldenParity_ResolveEffective
@@ -272,7 +268,7 @@ func TestGoldenParity_EffectiveConfig(t *testing.T) {
 			}
 
 			got, err := config.ComputeEffectiveConfig(tenantBytes, g.TenantID, defaultsBytes,
-				config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)}) // #3832
+				config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)})
 			if err != nil {
 				t.Fatalf("config.ComputeEffectiveConfig: %v", err)
 			}
@@ -309,8 +305,8 @@ func TestGoldenParity_EffectiveConfig(t *testing.T) {
 // subtreeNotCarriedKeys is the `_` keys (routing keys aside) the SUBTREE
 // files of chain — every entry with a directory part; the conf.d root's has
 // none — write in their defaults block (the `defaults:` mapping, or the
-// whole document without one): the keys a subtree does not carry (#3341,
-// config.SubtreeDefaultsRefusedKey less config.IsRoutingKey).
+// whole document without one): the keys a subtree does not carry
+// (config.SubtreeDefaultsRefusedKey less config.IsRoutingKey).
 func subtreeNotCarriedKeys(t *testing.T, chain []string, chainBytes [][]byte) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
@@ -410,7 +406,7 @@ func TestGoldenParity_ScannerChainOrder(t *testing.T) {
 // through pkg/config.ResolveEffective — the resolver behind tenant-api
 // `/effective`, and (through the same effectiveResolver) da-guard's
 // ScopeEffective — and compares it with what Python describe_tenant.py
-// captured (#1550).
+// captured.
 //
 // Unlike the MergedHash / EffectiveConfig legs above, nothing is taken from
 // golden.json but the tenant id and the expectations: the tenant file is
@@ -418,7 +414,8 @@ func TestGoldenParity_ScannerChainOrder(t *testing.T) {
 // the Go code under test. So a chain-discovery divergence on this path (order,
 // a missing or extra level, the carrier picked in a directory) is red here;
 // before, it was red in no cross-language test. The exporter's own /metrics
-// chain (TreeScan.InheritanceGraph) is the one ScannerChainOrder above walks;
+// chain (TreeScan.InheritanceGraph) is the one TestGoldenParity_ScannerChainOrder
+// above walks;
 // the two share chainFromCarriers but not the call site, so each keeps a leg.
 func TestGoldenParity_ResolveEffective(t *testing.T) {
 	t.Parallel()

@@ -17,7 +17,7 @@ import (
 // walk once recorded it twice: a NotFile on entering it and a walk error
 // on listing it), a directory that cannot be listed, one that may be listed
 // but not searched, a mode-000 file, a link into a mode-000 directory. Each
-// path's role is pinned beside (#3206).
+// path's role is pinned beside.
 func TestParseTree_OneEntryPerPathUnderRealModes(t *testing.T) {
 	if !testutil.RunUnprivileged(t, "TestParseTree_OneEntryPerPathUnderRealModes") {
 		return
@@ -80,7 +80,7 @@ func TestParseTree_OneEntryPerPathUnderRealModes(t *testing.T) {
 		}
 	}
 	// File mode on each directory gives tree mode's very entry — the
-	// unlistable ones too (#3206 F1/F2).
+	// unlistable ones too.
 	_, tree, _ := runPT(t, "", "--config-dir", conf)
 	treeEntries := entriesByPath(t, tree)
 	for _, p := range []string{"unlist.yaml", "sealed", "noexec", "dir.yaml"} {

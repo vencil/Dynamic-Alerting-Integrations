@@ -1,7 +1,7 @@
 package main
 
-// #3881: a key a subtree `_defaults.yaml` writes that subtree defaults do not
-// carry (a reserved key, or one no threshold row is made of; #2388, #3341)
+// A key a subtree `_defaults.yaml` writes that subtree defaults do not
+// carry (a reserved key, or one no threshold row is made of)
 // is applied by no reader there. da-guard's own check named it
 // (subtree_default_reserved_key) and so did `da-guard write`, through that
 // check; the shared key verdict gave no finding, so `generate-routes
@@ -113,7 +113,7 @@ func TestKeyVerdict_EachSubtreeLevelWritingTheKeyIsAFinding(t *testing.T) {
 
 const scheduledSilent = "    _silent_mode: {default: disable, overrides: [{window: \"03:00-04:00\", value: all}]}\n"
 
-// ⛔ ONE SET (#3881): for every shape da-guard's check filters — a file it
+// ⛔ ONE SET: for every shape da-guard's check filters — a file it
 // drops, a key read at the top level elsewhere, a routing key, a null — the
 // verdict names exactly the (tenant, key) pairs da-guard's
 // subtree_default_reserved_key does. Each case says what it expects, so two
@@ -191,7 +191,7 @@ func guardSubtreeReserved(t *testing.T, root string) []string {
 }
 
 // `da-guard write` already refused such a key through da-guard's own check;
-// the verdict's copy of the same set is not a second line (#3881).
+// the verdict's copy of the same set is not a second line.
 func TestWrite_ASubtreeDefaultsReservedKeyIsNamedOnce(t *testing.T) {
 	t.Parallel()
 	create := `{"files":[{"path":"team/_defaults.yaml","create":{"map":[["defaults",{"map":[` +

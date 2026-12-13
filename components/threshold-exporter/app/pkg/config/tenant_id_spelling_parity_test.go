@@ -1,7 +1,7 @@
 package config
 
 // tenant_id_spelling_parity_test.go — Go's half of
-// tests/shared/tenant_id_yaml_spelling_matrix.json (#2114).
+// tests/shared/tenant_id_yaml_spelling_matrix.json.
 //
 // The exporter keys a tenant by the `tenants:` key's scalar TEXT (a
 // map[string] decode), while PyYAML's YAML 1.1 typing reads `010` as 8 and
@@ -9,8 +9,8 @@ package config
 // parse-tree` (ADR-036); this test pins the `exporter_key` column from the
 // exporter's own decode (ParseConfigFile, the flat plane's decode), and
 // tests/ops/test_tenant_id_as_text.py drives the Python tools with the
-// table's rows. (The Python loader that imitated this decode, and its half
-// of the table, were deleted in ADR-036 §7 step 13, #3206.)
+// table's rows. (No Python loader imitates this decode and the table has no
+// Python half: ADR-036 §7 step 13.)
 
 import (
 	"bytes"
@@ -34,7 +34,7 @@ type tenantIDSpellingMatrix struct {
 }
 
 // loadTenantIDSpellingMatrix reads the shared matrix; also the source of
-// tenant_id_bare_scalar_test.go's walker-plane rows (#2118).
+// tenant_id_bare_scalar_test.go's walker-plane rows.
 func loadTenantIDSpellingMatrix(t *testing.T) tenantIDSpellingMatrix {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
@@ -69,7 +69,7 @@ func TestTenantIDSpellingMatrix_ExporterKeyIsTheDecodedKey(t *testing.T) {
 				return
 			}
 			if row.ExporterKey == nil {
-				// A null key: no tenant. Since ADR-036 step 6 (#3206) the
+				// A null key: no tenant. Since ADR-036 step 6 the
 				// exporter refuses the whole file (parse-tree's null_key)
 				// rather than dropping the key alone.
 				if kind, ok := UnreadableKindOf(err); !ok || kind != parsetree.KindNullKey {

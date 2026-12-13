@@ -1,6 +1,6 @@
 package main
 
-// served_schedules_only_test.go — served-values --schedules-only (#3877):
+// served_schedules_only_test.go — served-values --schedules-only:
 // the whole UTC day and nothing read at --at alone, so the time of day of
 // --at (default: the run's clock) cannot change the outcome. With
 // --schedules, an --at inside a part of the day /metrics cannot be gathered
@@ -18,7 +18,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// windowCollisionTree is #3877's tree: a 01:00–03:00 `N:critical` window
+// windowCollisionTree: a 01:00–03:00 `N:critical` window
 // whose row and the `_critical` key's give one series, so /metrics cannot be
 // gathered in that part of the day and can in every other.
 var windowCollisionTree = map[string]string{

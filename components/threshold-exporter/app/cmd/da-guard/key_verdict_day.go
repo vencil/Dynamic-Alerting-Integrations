@@ -1,7 +1,7 @@
 package main
 
-// key_verdict_day.go — the served reading the key verdict judges on
-// (#3835): every tenant over its whole UTC day, never at one instant.
+// key_verdict_day.go — the served reading the key verdict judges on: every
+// tenant over its whole UTC day, never at one instant.
 //
 // A key is read when some reader reads it in SOME part of the day (ADR-038
 // decision 1, as decision 8 already judges a `disable`): what the verdict
@@ -179,7 +179,7 @@ func pieceReading(part *config.ThresholdConfig, tenant string, at time.Time,
 		tv.Unserved[k] = rawScheduledValue(sv)
 	}
 	view := part.FamilyView(tenant)
-	// #4263: keys are the tenant's lines as written (served_values' rule).
+	// Keys are the tenant's lines as written (served_values' rule).
 	tv.Keys = servedKeys(tv, part.DescribedTenant(tenant), undeliverable, at, recordedReasons(part, tenant, at),
 		func(k string) bool { return view.SwitchedOffWithBase(k, at, at) })
 	addRootRefused(tv, overrides, rootRefused)
@@ -197,7 +197,7 @@ func pieceReading(part *config.ThresholdConfig, tenant string, at time.Time,
 // every key either holds, and for a key both read, the reading closer to
 // being read (closerToRead; the earlier piece on a tie). A key one side has
 // no Keys entry for is, on that side, either served — a key the tenant does
-// not write (a root dimensional default, #2031) has an entry only where it
+// not write (a root dimensional default) has an entry only where it
 // has no row — or not the tenant's at all: served there, it is read.
 func foldDay(d, p servedTenantValues) {
 	read := func(e servedKey) servedKey {

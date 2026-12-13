@@ -239,7 +239,7 @@ type searchParams struct {
 }
 
 func parseSearchParams(r *http.Request) (*searchParams, error) {
-	q := r.URL.Query()
+	q := Query(r)
 	p := &searchParams{
 		q:           strings.TrimSpace(q.Get("q")),
 		environment: strings.TrimSpace(q.Get("environment")),

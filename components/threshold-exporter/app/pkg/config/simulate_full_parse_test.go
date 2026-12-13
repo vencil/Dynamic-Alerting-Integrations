@@ -1,6 +1,6 @@
 package config
 
-// #1981: /simulate refuses what the exporter would drop on load. Each case
+// /simulate refuses what the exporter would drop on load. Each case
 // builds the same tree on disk and asks the exporter's own load (LoadDirAt) for
 // its verdict, so "simulate rejects" is checked against "the real path skips
 // the file" rather than against a hand-kept list.
@@ -34,9 +34,8 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 		wantVal any
 	}{
 		{
-			// Already an error before #1981, but only in the merge
-			// ("simulate merge: …"); now refused up front by the same
-			// decode the walker uses, and the message names tenant_yaml.
+			// Refused up front by the same decode the walker uses, and
+			// the message names tenant_yaml.
 			name:       "tenant body is a scalar",
 			l0:         validL0,
 			tenant:     "tenants:\n  tx: 5\n",
@@ -51,7 +50,7 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 			wantFailed: "tx.yaml",
 		},
 		{
-			// #3250: a `defaults:` value that is not a number refuses that
+			// A `defaults:` value that is not a number refuses that
 			// value, not the file.
 			name:    "tenant file defaults value is a string",
 			l0:      validL0,
@@ -67,8 +66,8 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 		},
 		{
 			// Pins ParseTenantFile, not bare ParseConfigFile: the latter
-			// admitted a non-UTF-8 tenant id, the walker (#2266) did not.
-			// Since ADR-036 step 6 (#3206) the `!!binary` that spells one
+			// admitted a non-UTF-8 tenant id, the walker did not.
+			// Since ADR-036 step 6 the `!!binary` that spells one
 			// is refused before either decode (parse-tree's tag_not_allowed),
 			// by the walker and by simulate alike.
 			name:       "tenant file declares a non-UTF-8 tenant id",
@@ -86,7 +85,7 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 			wantFailed: "_defaults.yaml",
 		},
 		{
-			// #3250: the root keeps the file and refuses the value alone.
+			// The root keeps the file and refuses the value alone.
 			name:    "L0 defaults value is a string",
 			l0:      "defaults:\n  mysql_connections: abc\n  cpu: 80\n",
 			tenant:  validTenant,
@@ -102,11 +101,10 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 			wantVal: "70",
 		},
 		{
-			// Unchanged by #1981 on purpose: the exporter does not reject a
-			// nested _defaults.yaml for a non-numeric value either (it only
+			// Accepted on purpose: the exporter does not reject a nested
+			// _defaults.yaml for a non-numeric value either (it only
 			// syntax-probes it), so refusing it here would make simulate
-			// stricter than the real path. What VALUE each plane then shows
-			// for it is a separate divergence, tracked in #2296.
+			// stricter than the real path.
 			name:    "L1 value non-numeric string",
 			l0:      validL0,
 			l1:      "defaults:\n  mysql_connections: abc\n",
@@ -191,9 +189,9 @@ func TestSimulate_L1QuotedNumberIsServed(t *testing.T) {
 	}
 }
 
-// The control tree's merged_hash is the one measured before #1981
-// (origin/main 9b1f4e47), c0c3733f5958582f, moved only by the built-in layer
-// (#3832): the full-parse gate adds a refusal, never a change to an accepted
+// The control tree's merged_hash is the one measured without the full-parse
+// gate, c0c3733f5958582f, moved only by the built-in layer:
+// the full-parse gate adds a refusal, never a change to an accepted
 // request's result. The value below is that body ({cpu: "70",
 // mysql_connections: "90"}) with the built-in keys beside it, hashed by
 // Python's json.dumps(sort_keys, ensure_ascii=False, separators=(",", ":")).
@@ -207,7 +205,7 @@ func TestSimulate_FullParseLeavesValidResultUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "69d3250da5db9ad7"
+	const want = "4aa4b91b47c99eff"
 	if sim.MergedHash != want {
 		t.Fatalf("merged_hash = %s, want %s (config %v)", sim.MergedHash, want, sim.Config)
 	}
@@ -215,12 +213,12 @@ func TestSimulate_FullParseLeavesValidResultUnchanged(t *testing.T) {
 
 // A payload with many wrong-typed values yields a bounded {error} that still
 // says how many errors there were — yaml.v3 renders one line per type error,
-// so uncapped this grew with the input (#1981 blind review SF2).
+// so uncapped this would grow with the input.
 func TestSimulate_RejectionMessageIsCapped(t *testing.T) {
 	t.Parallel()
 	const n = 5000
 	var tenant, l0 strings.Builder
-	// state_filters entries, not `defaults:` values: since #3250 a
+	// state_filters entries, not `defaults:` values: a
 	// `defaults:` value that is not a number refuses that value only.
 	tenant.WriteString("state_filters:\n")
 	l0.WriteString("state_filters:\n")
@@ -262,7 +260,7 @@ func TestSimulate_RejectionMessageIsCapped(t *testing.T) {
 
 // A file the exporter would drop is rejected even when tenant_id is also
 // missing from it: the rejection (400) precedes ErrSimulateTenantNotFound
-// (404) — #1981 blind review SF3.
+// (404).
 func TestSimulate_RejectionPrecedesTenantNotFound(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

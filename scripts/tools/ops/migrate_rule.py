@@ -246,22 +246,6 @@ SEMANTIC_BREAK_FUNCS = frozenset({
 _LEGACY_METRIC_NAME = re.compile(r"[a-zA-Z_:][a-zA-Z0-9_:]*")
 #: 比較運算子：告警運算式的根節點是 `LHS <op> 數字` 才切得出門檻。
 _COMPARISONS = frozenset({"==", "!=", ">", "<", ">=", "<="})
-#: 維度提示不收的 label：scrape 身分與 Kubernetes 位置，不是業務維度。
-_NON_DIMENSION_LABELS = frozenset({'job', 'instance', '__name__', 'namespace', 'pod', 'container'})
-
-
-def extract_label_matchers(expr_or_tree):
-    """每個帶名稱的 selector 以 `=` 釘住的業務維度 label。
-
-    回傳: list of {"metric": str, "labels": dict}（沒有維度的 selector 不列）。
-    """
-    results = []
-    for node in _selectors(_tree_of(expr_or_tree)):
-        labels = {m["name"]: m["value"] for m in node["matchers"]
-                  if m["type"] == "=" and m["name"] not in _NON_DIMENSION_LABELS}
-        if labels:
-            results.append({"metric": node["name"], "labels": labels})
-    return results
 
 
 def _plain_number(text):

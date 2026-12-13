@@ -8,7 +8,7 @@ package main
 //     YAML package and calls no os.ReadFile, but for the exceptions listed
 //     with their reason (noOwnReadingExceptions);
 //   - the process-global logger is configured only from main() or
-//     configureGlobalLog() (#2444): log.SetFlags / log.SetOutput in any
+//     configureGlobalLog(): log.SetFlags / log.SetOutput in any
 //     other function of a non-test file of this module is a run() that hands
 //     every parallel test's output to every other.
 //

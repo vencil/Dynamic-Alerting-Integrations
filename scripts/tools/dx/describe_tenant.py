@@ -42,9 +42,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
@@ -70,10 +70,7 @@ from _lib_tenant_values import (  # noqa: E402
     print_load_error,
 )
 
-try:
-    import yaml  # output only (--format yaml): never a conf.d read
-except ImportError:
-    yaml = None
+import yaml  # noqa: E402  (output only, --format yaml: never a conf.d read)
 
 # #1549: the reason a tenant of a refused tree has no merged_hash. Fixed
 # words that name no file: the cause, with da-guard's own lines, is on stderr.
@@ -641,12 +638,7 @@ def main() -> "int | Report":
     warn_not_read(scanner)
 
     def _as_yaml() -> bool:
-        if args.format == "yaml":
-            if yaml:
-                return True
-            print("⚠️  PyYAML not installed — falling back to JSON output "
-                  "(pip install pyyaml)", file=sys.stderr)
-        return False
+        return args.format == "yaml"
 
     def _text(data: Any) -> str:
         """The document as -o writes it (#4206: JSON from the one encoder)."""

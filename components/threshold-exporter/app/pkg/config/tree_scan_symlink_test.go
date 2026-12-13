@@ -1,12 +1,12 @@
 package config
 
-// tree_scan_symlink_test.go — #1969 at the walker: the mtime fast-path must
+// tree_scan_symlink_test.go — at the walker, the mtime fast-path must
 // judge a symlinked file by its TARGET, and a symlink whose target cannot be
 // statted must be dropped (not carried from the prior).
 //
 // Every link is aged past TreeScanMtimeGuard with testutil.SetSymlinkMtime
 // (the link's OWN mtime; os.Chtimes follows links), from fixedNow — the
-// clock every warm scan here walks with (scanAt, #4458). Without that, the defective
+// clock every warm scan here walks with (scanAt). Without that, the defective
 // walker re-reads the young link through the guard and these tests pass on
 // the defect. The app-level end-to-end twin (the manager's watch tick and
 // its reload) is app/config_symlink_reload_test.go.
@@ -223,8 +223,8 @@ func TestScanDirTree_SymlinkRetargetToIdenticalStatTarget(t *testing.T) {
 	}
 }
 
-// TestScanDirTree_DanglingSymlinkedCarrierIsDropped is CodeRabbit's case on
-// PR #1968: `_defaults.yaml` is a symlink whose target disappears, next to a
+// TestScanDirTree_DanglingSymlinkedCarrierIsDropped: `_defaults.yaml` is a
+// symlink whose target disappears, next to a
 // readable `_defaults.yml`. With a prior that saw the target, the scan must
 // drop the dangling `.yaml` (WARN) so DefaultsCarriers selects `.yml` —
 // not carry the prior hash and keep an unreadable file selected.
@@ -321,14 +321,14 @@ func testDanglingSymlinkedCarrier(t *testing.T, collide bool) {
 	}
 }
 
-// TestScanDirTree_KubeletDirSymlinkIsAudible (#1972): the two layouts
+// TestScanDirTree_KubeletDirSymlinkIsAudible: the two layouts
 // kubelet's AtomicWriter actually produces for a ConfigMap volume.
 //
 //   - nested: an `items[].path` with a sub-directory (`team-a/x.yaml`) is
 //     projected as ONE top-level DIRECTORY link, `team-a -> ..data/team-a`
 //     — not as a real `team-a/` holding file links. The walker does not
-//     follow it (by design), so the tenant under it is not loaded; before
-//     #1972 that happened with no log line at all. It must now WARN, and
+//     follow it (by design), so the tenant under it is not loaded. It must
+//     WARN, and
 //     the WARN must name `team-a`.
 //   - flat: every key is a FILE link `key -> ..data/key` next to `..data`.
 //     The baseline that must not move: every tenant loads and the logger
@@ -388,7 +388,7 @@ func TestScanDirTree_KubeletDirSymlinkIsAudible(t *testing.T) {
 
 	// A link to a real directory INSIDE the root that the walk reaches by
 	// itself: its tenants load through the real path, nothing is lost, so
-	// a "NOT loaded" WARN would be false (#1972 blind review F1).
+	// a "NOT loaded" WARN would be false.
 	t.Run("alias to an in-root directory: silent, tenant loads", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()

@@ -1,6 +1,6 @@
 package guard
 
-// Root defaults written as null (#2518).
+// Root defaults written as null.
 //
 // A threshold the conf.d root `_defaults.yaml` writes as null (`key:`, `~`,
 // `null`) is no write: the root does not declare the key. Before #2518 it

@@ -2,7 +2,7 @@ package config
 
 import "testing"
 
-// #2859: a reserved key's mapping that happens to have a `default` key used to
+// A reserved key's mapping that happens to have a `default` key used to
 // be decoded as a scheduled threshold, and every other key was dropped:
 // `_metadata: {default: x, environment: production, owner: team-a}` served
 // no environment and no owner, while the same mapping without `default` did.

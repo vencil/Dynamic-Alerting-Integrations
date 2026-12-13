@@ -120,7 +120,7 @@ func TestParseRecipeContract_FailsClosed(t *testing.T) {
 	bad["empty recipe params"] = mutateContract(t, func(m map[string]any) { recipeEntry(m, "rate")["params"] = []any{} })
 	bad["empty group_by enum"] = mutateContract(t, func(m map[string]any) { sub(m, "group_by")["enum"] = []any{} })
 	bad["empty metric pattern"] = mutateContract(t, func(m map[string]any) { sub(m, "patterns")["metric"] = "" })
-	// #4276: the instance semantics the compiler reads.
+	// The instance semantics the compiler reads.
 	bad["drop recipe instances"] = mutateContract(t, func(m map[string]any) { delete(recipeEntry(m, "threshold"), "instances") })
 	bad["instances without default"] = mutateContract(t, func(m map[string]any) {
 		recipeEntry(m, "forecast")["instances"] = map[string]any{"capacity_metric": "tenant_total"}
@@ -207,7 +207,7 @@ func TestCheckRecipeFields_FromContract(t *testing.T) {
 
 // The alert name follows the contract's name pattern, which is the schema's
 // (lower-case identifier). The exporter used to check it against the metric
-// pattern, so `Queue_High` was served although the schema refuses it (#3229).
+// pattern, so `Queue_High` was served although the schema refuses it.
 func TestCustomAlertName_FollowsContractPattern(t *testing.T) {
 	base := CustomAlertSpec{Recipe: "threshold", Metric: "m", Window: "5m", Threshold: "80"}
 	for name, wantOK := range map[string]bool{

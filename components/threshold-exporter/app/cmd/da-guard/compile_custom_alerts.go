@@ -1,6 +1,6 @@
 package main
 
-// compile_custom_alerts.go — `da-guard compile-custom-alerts` (#3229 step 2):
+// compile_custom_alerts.go — `da-guard compile-custom-alerts`:
 // the custom-alert rule pack (ADR-024 Capability B) as JSON, for
 // scripts/tools/dx/compile_custom_alerts.py to serialise and recipe-preview to
 // evaluate. The entries are the exporter's (config.CustomAlertEntries, the
@@ -32,7 +32,8 @@ type notCompiledEntry struct {
 	Tenant string `json:"tenant"`
 	Index  int    `json:"index"`
 	Name   string `json:"name"`
-	// Status: rejected or duplicate (config.CustomAlert*).
+	// Status: rejected or duplicate (config.CustomAlertRejected /
+	// config.CustomAlertDuplicated).
 	Status string `json:"status"`
 	Reason string `json:"reason"`
 }
@@ -106,13 +107,13 @@ func parseCompileCustomAlertsFlags(args []string, errOut io.Writer) (string, err
 }
 
 // runCompileCustomAlerts is the subcommand's entry point: it takes the run's
-// one instant (#4458).
+// one instant.
 func runCompileCustomAlerts(c *cmdCtx, args []string) int {
 	return compileCustomAlertsAt(c, args, time.Now().UTC())
 }
 
 // compileCustomAlertsAt is the subcommand answering for at: the load decides
-// `expires:` at it (#4458), and the /metrics gather verdict is handed the
+// `expires:` at it, and the /metrics gather verdict is handed the
 // same one so the run reads no second clock. (The verdict's own instant
 // changes nothing it answers: the loaded config reads `expires:` at its load
 // instant and the verdict fixes every window — see

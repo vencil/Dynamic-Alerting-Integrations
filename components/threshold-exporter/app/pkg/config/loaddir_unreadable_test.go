@@ -1,6 +1,6 @@
 package config
 
-// loaddir_unreadable_test.go — #2115: a config-named entry the walk drops
+// loaddir_unreadable_test.go — a config-named entry the walk drops
 // because its stat or read fails is named in TreeScan.Unreadable /
 // LoadReport.Unreadable with a closed-set reason; the drop itself (and the
 // rest of the load) is unchanged. A symlink to a directory is not listed.
@@ -58,8 +58,8 @@ func TestLoadDirReport_DanglingSymlinkIsUnreadable(t *testing.T) {
 	dir := writeUnreadableTree(t)
 	symlinkOrSkip(t, "missing.yaml", filepath.Join(dir, "tenant-b.yaml"))
 	cfg, rep, logged := loadReport(t, dir)
-	// Missing: the stat found nothing there (ENOENT) — provably no file
-	// (#3206), unlike a stat refused by permissions.
+	// Missing: the stat found nothing there (ENOENT) — provably no file,
+	// unlike a stat refused by permissions.
 	want := []UnreadableFile{{RelKey: "tenant-b.yaml", Reason: UnreadableStatError, Missing: true}}
 	if !reflect.DeepEqual(rep.Unreadable, want) {
 		t.Errorf("Unreadable = %v, want %v", rep.Unreadable, want)

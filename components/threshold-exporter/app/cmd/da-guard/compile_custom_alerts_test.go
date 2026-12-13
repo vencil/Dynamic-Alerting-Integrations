@@ -10,7 +10,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// #4458: one run, one instant. The LOAD decides `expires:` at the instant the
+// One run, one instant. The LOAD decides `expires:` at the instant the
 // entry point took — never a zero one (it used to fall back to its own clock
 // read). Here the `70:critical` value that, beside the `_critical` key, makes
 // /metrics ungatherable expires on 2026-08-02 (the root's plain 80 serves
@@ -135,9 +135,8 @@ func TestCompileCustomAlerts_Document(t *testing.T) {
 
 // A tree whose /metrics cannot be gathered serves no row, so a pack compiled
 // from it would describe rules nothing feeds: refused (exit 2), as the guard
-// and served-values refuse it. Before #3229 step 2 the compiler read the tree
-// through served-values and inherited this; a compile that only listed the
-// entries would have passed it.
+// and served-values refuse it. A compile that only listed the entries would
+// pass it.
 func TestCompileCustomAlerts_RefusesATreeMetricsCannotGather(t *testing.T) {
 	t.Parallel()
 	code, _, stderr := runCompile(t, map[string]string{

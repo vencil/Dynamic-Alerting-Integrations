@@ -83,6 +83,11 @@ markdown==3.10.3
 # hooks that read the PR body pin the same version in their
 # additional_dependencies (test_toolchain_pin_parity checks the two agree).
 cmarkgfm==2025.10.22
+# vulture: tests/ops/test_datools_deadcode_ratchet.py lists what it reports
+# unused in the da-tools shipped set; another version may report a different
+# set, so the test refuses any version but this one. Bump with a re-taken
+# tests/ops/datools_deadcode_allowlist.txt in the same PR.
+vulture==2.16
 
 # --- hook + docs toolchain (drift breaks lint / strict docs build) -------
 pre-commit==4.6.0

@@ -1,6 +1,6 @@
 package main
 
-// cardinality_rows_test.go — #3380: the cardinality check counts the
+// cardinality_rows_test.go — the cardinality check counts the
 // user_threshold rows the exporter's resolver produces for a tenant (before
 // its own max_metrics_per_tenant cut, at the busiest minute of the day), not
 // the keys of the tenant's effective config.
@@ -90,7 +90,7 @@ func predictedRows(t *testing.T, dir, tenant string) int {
 	return n
 }
 
-// builtinRows is the rows the built-in layer (#3832) adds to every tenant of
+// builtinRows is the rows the built-in layer adds to every tenant of
 // a fixture whose root writes none of its keys: one per default-armed key.
 // The counts below are the fixture's own plus these; the limits move with
 // them, so "at the limit" and "over it" stay what each test says.
@@ -98,7 +98,7 @@ func builtinRows() int { return len(config.BuiltinDefaults()) }
 
 func loadTree(t *testing.T, dir string) *config.ThresholdConfig {
 	t.Helper()
-	// #4263: the config answers for the instant the tests resolve at.
+	// The config answers for the instant the tests resolve at.
 	cfg, pf, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(pf) > 0 {
 		t.Fatalf("LoadDirAt: err=%v parseFailed=%v", err, pf)
@@ -106,7 +106,7 @@ func loadTree(t *testing.T, dir string) *config.ThresholdConfig {
 	return cfg
 }
 
-// cardinalityFixtureA is the #3380 report: the root declares one threshold;
+// cardinalityFixtureA: the root declares one threshold;
 // a subtree default the root does not declare is not delivered (its own
 // error, subtree_default_undeliverable), so /metrics serves t1 one series.
 var cardinalityFixtureA = map[string]string{
@@ -117,7 +117,7 @@ var cardinalityFixtureA = map[string]string{
 
 func TestCardinality_PredictionIsWhatMetricsServes(t *testing.T) {
 	t.Parallel()
-	retired := "mysql_" + "cpu" // #1231 retired spelling (forbid-legacy-mysql-cpu-key)
+	retired := "mysql_" + "cpu" // retired spelling (forbid-legacy-mysql-cpu-key)
 	for _, tc := range []struct {
 		name   string
 		files  map[string]string
@@ -134,7 +134,7 @@ func TestCardinality_PredictionIsWhatMetricsServes(t *testing.T) {
 			"tx.yaml": "tenants:\n  tx:\n    redis_keys{db=\"db0\"}: \"10\"\n" +
 				"    redis_keys{db=~\"db[0-9]+\"}: \"20\"\n",
 		}, tenant: "tx", want: 3},
-		// #1231: the twin is a series of its own on /metrics, so it counts.
+		// The twin is a series of its own on /metrics, so it counts.
 		{name: "legacy twin", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  redis_keys: [db, db_re]\ndefaults:\n  mysql_threads_running: 30\n",
 			"tx.yaml":        "tenants:\n  tx:\n    " + retired + "_critical: \"90\"\n",
@@ -199,12 +199,12 @@ func TestCardinality_OverTheExportersCapIsPredictedUncut(t *testing.T) {
 	}
 }
 
-// End to end on fixture A: the one series t1 is served is not over a limit
-// of 1 (before #3380: cardinality_exceeded, the subtree key counted as a
-// row) and is no finding at a limit of 2 (before: cardinality_warning) —
-// since #3832 each count and limit plus the built-in rows. The
-// run's only error is the subtree key's own subtree_default_undeliverable,
-// so the cardinality check adds no error and changes no exit code.
+// End to end on fixture A, each count and limit plus the built-in rows: the
+// one series t1 is served is not over a limit of 1 (no cardinality_exceeded:
+// the undelivered subtree key is not counted as a row), and a limit of twice
+// t1's rows raises no cardinality finding. The run's only error is the
+// subtree key's own subtree_default_undeliverable, so the cardinality check
+// adds no error and changes no exit code.
 func TestCardinality_FixtureA_EndToEnd(t *testing.T) {
 	t.Parallel()
 	dir := writeTree(t, cardinalityFixtureA)
@@ -231,7 +231,7 @@ func TestCardinality_FixtureA_EndToEnd(t *testing.T) {
 		}
 		return code, out
 	}
-	at := func(n int) string { return strconv.Itoa(n + builtinRows()) } // #3832: plus the built-in rows
+	at := func(n int) string { return strconv.Itoa(n + builtinRows()) } // plus the built-in rows
 	baseCode, base := kinds("0")                                        // 0 = no cardinality check
 	if base["subtree_default_undeliverable"] != "error" || len(base) != 1 || baseCode != exitFindings {
 		t.Fatalf("control (limit 0): exit %d, findings %v; want exit %d with subtree_default_undeliverable only",
@@ -260,7 +260,7 @@ func TestCardinality_DeclaredSubtreeKey_ExitsZero(t *testing.T) {
 		"finance/_defaults.yaml": "defaults:\n  redis_evicted_keys: 100\n",
 		"finance/t1.yaml":        "tenants:\n  t1: {}\n",
 	})
-	rows := 2 + builtinRows() // #3832: plus the built-in rows
+	rows := 2 + builtinRows() // plus the built-in rows
 	if served := metricsRows(t, loadTree(t, dir), fixedNow, "t1", true); served != rows {
 		t.Fatalf("control: /metrics serves %d series of t1, want %d", served, rows)
 	}
@@ -305,7 +305,7 @@ func TestCardinality_ScopedRunPredictsInScopeTenantsAsTheWholeTree(t *testing.T)
 		}
 	}
 	// tb: mysql_connections, its critical, redis_keys — each plus the
-	// built-in rows (#3832).
+	// built-in rows.
 	if b := builtinRows(); got["ta"] != 2+b || got["tb"] != 3+b {
 		t.Errorf("predicted %v, want ta %d, tb %d", got, 2+b, 3+b)
 	}
@@ -332,7 +332,7 @@ func TestCardinality_EachTenantAtItsOwnBusiestMinute(t *testing.T) {
 			"      overrides:\n        - window: \"09:00-17:00\"\n          value: disable\n",
 	})
 	cfg := loadTree(t, dir)
-	b := builtinRows() // #3832: every count plus the built-in rows
+	b := builtinRows() // every count plus the built-in rows
 	for id, want := range map[string]int{"ta": 2 + b, "tb": 3 + b, "tc": 2 + b} {
 		got := predictedRows(t, dir, id)
 		if served := peakMetricsRows(t, cfg, id); got != served {
@@ -382,7 +382,7 @@ func TestCardinality_ExpiresIsReadAtTheRunsInstant(t *testing.T) {
 }
 
 // An explicit --cardinality-limit below the exporter's own cap is a budget:
-// the finding says the exporter truncates none of the rows (#3380).
+// the finding says the exporter truncates none of the rows.
 func TestCardinality_ExplicitLimitBelowTheExportersCapSaysNoTruncation(t *testing.T) {
 	t.Parallel()
 	dir := writeTree(t, map[string]string{
@@ -400,10 +400,10 @@ func TestCardinality_ExplicitLimitBelowTheExportersCapSaysNoTruncation(t *testin
 
 // A --cardinality-limit above the exporter's own cap does not hide the cut:
 // rows over the root max_metrics_per_tenant are cardinality_exceeded whatever
-// the budget, and rows within it follow the budget (#3380).
+// the budget, and rows within it follow the budget.
 func TestCardinality_RaisedLimitStillReportsTheExportersCut(t *testing.T) {
 	t.Parallel()
-	// #3832: the cap moves with the built-in rows, so ty stays exactly at it
+	// The cap moves with the built-in rows, so ty stays exactly at it
 	// and tx one over.
 	limit := 3 + builtinRows()
 	dir := writeTree(t, map[string]string{

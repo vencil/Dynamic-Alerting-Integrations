@@ -802,7 +802,7 @@ def test_the_real_repo_is_clean_and_reads_every_face():
     faces = gate._producer_faces()
     labels = set(faces)
     assert {"generator scaffold_tenant.generate_defaults",
-            "generator init_project._gen_defaults_yaml"} <= labels, labels
+            "generator _init_confd_content._gen_defaults_yaml"} <= labels, labels
     # #4477: the chart and its environment overlays carry no conf.d values
     # any more (the schema refuses them), so they are no producer face.
     assert not any(l.startswith("helm values ") for l in labels), labels
@@ -989,7 +989,7 @@ def test_precommit_filter_covers_every_input_this_gate_reads(tmp_path):
     inputs.update(artifacts)
 
     assert len(inputs) >= 20, sorted(inputs)
-    for expected in ("scripts/tools/ops/init_project.py",
+    for expected in ("scripts/tools/ops/_init_confd_content.py",
                      "scripts/tools/ops/scaffold_tenant.py",
                      "scripts/tools/ops/_registry_lib.py",
                      "scripts/tools/lint/check_confd_schema.py"):

@@ -1,9 +1,9 @@
 package main
 
-// #2452: a watch-path scan that fails (a tenant id declared in two files, or
+// A watch-path scan that fails (a tenant id declared in two files, or
 // a config directory that cannot be walked) applies nothing — the exporter
-// keeps the last good config and /ready stays 200 — and before this counter
-// it left no series at all: da_config_reload_trigger_total only moves on a
+// keeps the last good config and /ready stays 200 — and without its own
+// counter it would leave no series at all: da_config_reload_trigger_total only moves on a
 // reload that ran. These tests pin da_config_scan_failures_total{reason} and
 // that the reload counter stays out of it.
 //
@@ -195,12 +195,12 @@ func TestTickOnce_FlatMode_DuplicateTenant_CountsScanFailure(t *testing.T) {
 	}
 }
 
-// The CodeRabbit shape on #2581: flat mode with -scan-debounce longer than
-// -reload-interval. When flat detectChange ignored the Conflict, every tick
-// saw the tree "changed" and re-armed the debounce timer before it could
-// fire, so the reload whose scan would have counted the duplicate never ran
-// and the counter sat at 0 for as long as the duplicate stayed. The ticks
-// here advance a fake clock by the interval, exactly as WatchLoop does.
+// Flat mode with -scan-debounce longer than -reload-interval: the duplicate
+// must still be counted. If flat detectChange ignored the Conflict, every
+// tick would see the tree "changed" and re-arm the debounce timer before it
+// could fire, so the reload whose scan counts the duplicate would never run
+// and the counter would sit at 0 for as long as the duplicate stayed. The
+// ticks here advance a fake clock by the interval, exactly as WatchLoop does.
 func TestTickOnce_FlatMode_DuplicateTenant_DebounceLongerThanInterval(t *testing.T) {
 	t.Parallel()
 	const (
@@ -317,7 +317,7 @@ func TestDiffAndReload_DuplicateTenant_CountsScanFailure(t *testing.T) {
 	}
 }
 
-// #2587: the debounced reload's own scan logged `ERROR: hierarchical scan
+// The debounced reload's own scan logged `ERROR: hierarchical scan
 // failed: …` in flat mode too, sending the operator to look for a
 // `_defaults.yaml` that does not exist. The production shape: an ordinary
 // edit makes tickOnce schedule a debounced reload, a duplicate declaration
@@ -406,7 +406,7 @@ func TestClassifyScanFailure_ClosedSet(t *testing.T) {
 		{"wrapped duplicate", fmt.Errorf("hierarchical scan: %w", dup), scrape.ScanFailureReasonDuplicateTenant},
 		{"stat error", fmt.Errorf("stat %q: %w", "/x", os.ErrNotExist), scrape.ScanFailureReasonWalkError},
 		{"text mentions duplicate", errors.New("duplicate tenant ID \"tx\""), scrape.ScanFailureReasonWalkError},
-		// #4477: the ConfigMap-mount failures keep their own reasons, wrapped
+		// The ConfigMap-mount failures keep their own reasons, wrapped
 		// or not, and a decode failure stays mount_decode whatever its cause.
 		{"decode failure", &mountDecodeError{src: "/m", dst: "/d", cause: os.ErrNotExist}, scrape.ScanFailureReasonMountDecode},
 		{"wrapped decode failure", fmt.Errorf("hierarchical scan: %w", &mountDecodeError{cause: errors.New("bad key")}), scrape.ScanFailureReasonMountDecode},
@@ -429,7 +429,7 @@ func TestIncScanFailure_NilReceiver(t *testing.T) {
 	cm.IncScanFailure(errors.New("x")) // must not panic
 }
 
-// #4477: the metric's HELP is what an operator reads off /metrics, and it
+// The metric's HELP is what an operator reads off /metrics, and it
 // spells the reason set out by hand. Every member of the closed set must be
 // named there, so a reason added to scrape.ScanFailureReasons cannot ship
 // undocumented on the scrape.

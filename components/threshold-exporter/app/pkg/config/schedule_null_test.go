@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// The exact problem strings (#2708): a null `window:` is not printed as a
+// The exact problem strings: a null `window:` is not printed as a
 // window — the value line then names only the entry. validate-config reports
-// them through da-guard's schedule_null_value (guard_errors, #3387).
+// them through da-guard's schedule_null_value (guard_errors).
 func TestScheduleNullProblems_Messages(t *testing.T) {
 	t.Parallel()
 	got := scheduleNullProblems(map[string]any{

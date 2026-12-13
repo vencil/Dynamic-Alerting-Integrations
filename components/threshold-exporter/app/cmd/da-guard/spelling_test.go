@@ -1,6 +1,6 @@
 package main
 
-// #2031: two spellings of one dimensional key — labels in another order, or
+// Two spellings of one dimensional key — labels in another order, or
 // quoted differently — are one threshold. In two layers the deeper one wins
 // as for any key; in one layer one spelling is served and the other is
 // refused by the gate (value_not_served, spelling_duplicate). Every output
@@ -112,7 +112,7 @@ func TestSpelling_AcrossLayers_OneThresholdAsWritten(t *testing.T) {
 
 // In one layer: the canonical spelling (else the smallest text) is served,
 // the other is a spelling_duplicate the gate refuses — for a dimensional key
-// and for the two #1231 spellings alike.
+// and for the two alias spellings alike.
 func TestSpelling_OneLayer_DuplicateIsRefused(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

@@ -1,16 +1,16 @@
 package main
 
 // Tenant metadata tests — _metadata block resolution + ValidateTenantKeys
-// reserved-key handling. Split out of config_test.go in PR-2; shared
+// reserved-key handling. Shared
 // helpers live in config_test.go.
 
 import (
 	"testing"
 )
 
-// region MetadataAndValidation — metadata resolution and tenant key validation
+// region Metadata and validation — metadata resolution and tenant key validation
 
-// ResolveMetadata (v1.11.0)
+// ResolveMetadata
 // ============================================================
 
 func TestResolveMetadata_WithMetadata(t *testing.T) {

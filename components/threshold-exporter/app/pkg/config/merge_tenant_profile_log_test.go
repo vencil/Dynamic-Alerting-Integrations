@@ -2,7 +2,7 @@ package config
 
 // The tenant-api merge core runs per request, so the profile expansion it
 // shares with /metrics must not write ApplyProfiles' WARNs to the process
-// log (#1385 review): the facts reach the caller as an Error / notices.
+// log: the facts reach the caller as an Error / notices.
 // /metrics' ApplyProfiles must keep writing them, verbatim and with the
 // one-per-(profile, key) declared-key WARN.
 //

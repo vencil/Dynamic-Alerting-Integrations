@@ -461,6 +461,14 @@ def test_offboard_reports_legacy_files_the_store_lacks(tmp_path, state_show):
     assert any("_federation/db-a.yaml" in w for w in whats), whats
 
 
+def test_offboard_legacy_files_match_the_id_as_a_token_not_a_substring(tmp_path, state_show):
+    """重構 W2：以前子字串比對，`t-1` 會把只列 `t-10` 的 _groups.yaml 報成引用。"""
+    conf = _confd(tmp_path, {"_groups.yaml": "groups:\n  old: {members: [t-10]}\n"})
+    st = _load(state_show({"_views.yaml": "views: {}\n"}), lang="en")
+    refs, _ = ot.check_state_references("t-1", st, str(conf))
+    assert not any("_groups.yaml" in w for w, _ in refs), refs
+
+
 def test_offboard_ignores_legacy_files_the_store_already_holds(tmp_path, state_show):
     conf = _confd(tmp_path, {"_groups.yaml": "groups:\n  old: {members: [db-a]}\n"})
     st = _load(state_show({"_groups.yaml": "groups: {}\n"}), lang="en")

@@ -2,7 +2,7 @@ package config
 
 // merge_tenant_profile_test.go — the tenant-api merge core
 // (RootPlatform.Merge: GET /tenants/{id}, POST …/validate and the write
-// gate) expands the profile a tenant elects the way /metrics does (#1385).
+// gate) expands the profile a tenant elects the way /metrics does.
 //
 // The oracle is /metrics itself: LoadDirAt (ScanDirTree → BuildFlatConfig →
 // ApplyProfiles) resolved at one instant, row for row. The validation half
@@ -250,7 +250,7 @@ func TestMergeTenantProfileProblemsAreNoticesNamingFileAndProfile(t *testing.T) 
 		{"_a.yaml", `_silent_mode "purple" is not a value the exporter reads`},
 		{"_profiles.yaml", "invalid `expires:`"},
 		{"_profiles.yaml", `key "oracle_wait" is declared without a platform value`},
-		// #3267: a threshold value the resolver refuses is judged, for a
+		// A threshold value the resolver refuses is judged, for a
 		// profile as for the tenant.
 		{"_profiles.yaml", `mysql_connections: "abc" is not a threshold the exporter reads`},
 	}
@@ -348,7 +348,7 @@ func TestMergeTenantProfileNoticeWitnesses(t *testing.T) {
 		},
 		{
 			// M3: both spellings in the profile, in different files. The
-			// decode folds each into the canonical key (#4253), so the two
+			// decode folds each into the canonical key, so the two
 			// lines are one key in two files: the later file's line is the
 			// profile's, whatever its spelling, and its file is named.
 			name: "M3 the later file's line is named, whatever its spelling",
@@ -385,7 +385,7 @@ func TestMergeTenantProfileNoticeWitnesses(t *testing.T) {
 	}
 }
 
-// #3039: ValidateTenantKeysByTenant is ValidateTenantKeys split by tenant —
+// ValidateTenantKeysByTenant is ValidateTenantKeys split by tenant —
 // the same messages, none lost or added, each under the tenant it names —
 // on a body declaring two tenants, with a tenant layer, a platform entry and
 // an elected profile each giving a message for both. tenant-api withholds a

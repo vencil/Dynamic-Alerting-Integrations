@@ -1,24 +1,20 @@
 package main
 
-// routing_source_test.go — #2291: da-guard judged the routing the route
-// generator RENDERS, read from where the generator reads it, and named the
-// routing written anywhere else.
+// routing_source_test.go — the routing the route generator RENDERS, read
+// from where the generator reads it, against routing written anywhere else.
 //
-// Since #2904 (ADR-036 §9 step 2) the CLI judges no routing: the route
-// generator does. The cases below keep their pre-#2904 expectations as the
-// fixture corpus, and each run is held to the new contract by
-// assertRoutingNotJudged (undetermined_test.go): no routing-plane finding,
-// the other findings unchanged, every tree the old CLI reported routing on
-// undetermined (exit 4 below 3 and 1), and a `--required-fields` path under
-// a routing key a caller error (exit 2).
+// The CLI judges no routing (ADR-036 §9 step 2): the route generator does.
+// Each case's wantCode / want is the expectation of a CLI that judges
+// routing, kept as the fixture corpus, and each run is held to the
+// no-routing contract by assertRoutingNotJudged (undetermined_test.go): no
+// routing-plane finding, the other findings unchanged, every tree whose
+// expectation holds a routing finding undetermined (exit 4 below 3 and 1),
+// and a `--required-fields` path under a routing key a caller error (exit 2).
 //
-// Before, the routing checks resolved over the tenant's EFFECTIVE config,
-// which also carries the defaults chain and the threshold profile. A
-// `_routing` in a `defaults:` block or a profile — never rendered — was
-// judged as the tenant's routing (an unknown receiver type blocked the
-// merge for a route that does not exist), and `--required-fields
-// _routing.*` answered off the same map, so a receiver supplied the right
-// way (`_routing_defaults`) was reported missing.
+// The trees are the shapes where the tenant's EFFECTIVE config, which also
+// carries the defaults chain and the threshold profile, differs from the
+// rendered routing: a `_routing` in a `defaults:` block or a profile is never
+// rendered, and a receiver supplied through `_routing_defaults` is.
 
 import (
 	"strings"
@@ -31,7 +27,7 @@ const (
 	rsBadRoute = "\n      receiver:\n        type: bogus\n"
 	rsOKRoute  = "\n      receiver:\n        type: webhook\n        url: https://t.example/h\n"
 	// rsBadOverride continues an rsOKRoute block: one override whose
-	// receiver type is unknown (#2521).
+	// receiver type is unknown.
 	rsBadOverride = "      overrides:\n        - alertname: X\n          receiver:\n            type: bogus\n"
 )
 
@@ -47,7 +43,7 @@ func TestRun_RoutingSource(t *testing.T) {
 	}{
 		// --- routing the generator never reads: named, never judged ---
 		{
-			// #2983: a misspelled tenant routing key, in the tenant file or
+			// A misspelled tenant routing key, in the tenant file or
 			// the root platform `tenants:` entry.
 			name: "unknown-tenant-routing-key-is-named",
 			files: map[string]string{
@@ -75,7 +71,7 @@ func TestRun_RoutingSource(t *testing.T) {
 				"tx.yaml":        rsTenant,
 			},
 			wantCode: exitFindings,
-			// #2983: a top-level key of a `_` file is the platform-file
+			// A top-level key of a `_` file is the platform-file
 			// routing read's, not the defaults chain's (the generator names
 			// it routing_key_ignored now).
 			want: []string{"error routing_key_ignored  _defaults.yaml:_routing"},
@@ -113,7 +109,7 @@ func TestRun_RoutingSource(t *testing.T) {
 			want:     []string{"error routing_in_unread_location  team-a/_defaults.yaml:defaults._routing_profile"},
 		},
 		{
-			// #2326: the generator reads a nested carrier's top-level
+			// The generator reads a nested carrier's top-level
 			// `_routing_defaults` (the routing layer chain), so it is not
 			// "unread" — it is the tenant's routing, and judged as such.
 			name: "routing-defaults-in-a-nested-carrier-is-judged",
@@ -137,7 +133,7 @@ func TestRun_RoutingSource(t *testing.T) {
 			want:     []string{},
 		},
 		{
-			// #2326 (b): `_routing_enforced` below the root is refused.
+			// `_routing_enforced` below the root is refused.
 			name: "routing-enforced-below-the-root-is-an-error",
 			files: map[string]string{
 				"_defaults.yaml":        rsDefaults,
@@ -186,7 +182,7 @@ func TestRun_RoutingSource(t *testing.T) {
 		{
 			name: "root-routing-defaults-in-an-unwrapped-carrier-is-legal",
 			files: map[string]string{
-				// #2386: no top-level threshold here — one at the top level
+				// No top-level threshold here — one at the top level
 				// of an unwrapped ROOT carrier is root_defaults_unwrapped
 				// (not served on /metrics), a different finding.
 				"_defaults.yaml": "_routing_defaults:" + rsOKRoute,
@@ -196,7 +192,7 @@ func TestRun_RoutingSource(t *testing.T) {
 			want:     []string{},
 		},
 		{
-			// #2521: an inherited override is the tenant's routing and is
+			// An inherited override is the tenant's routing and is
 			// judged as such ...
 			name: "routing-defaults-overrides-are-inherited-and-judged",
 			files: map[string]string{
@@ -239,7 +235,7 @@ func TestRun_RoutingSource(t *testing.T) {
 			want:     []string{"error unknown_receiver_type tx receiver.type"},
 		},
 		{
-			// #2291 review: a `_routing` supplied through a YAML merge key
+			// A `_routing` supplied through a YAML merge key
 			// is read — the generator's decoder expands `<<:` too.
 			name: "platform-overlay-routing-through-a-merge-key-is-judged",
 			files: map[string]string{

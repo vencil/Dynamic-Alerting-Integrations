@@ -1,6 +1,6 @@
 package config
 
-// #3206 — the vendored yaml.v3 writes a block scalar back so that it reads
+// The vendored yaml.v3 writes a block scalar back so that it reads
 // as the same string. Writers of conf.d (tenant-api's partial writes, its
 // custom-alerts merge) re-encode the yaml.Node tree of a file and refuse the
 // write when a node changed (ADR-036 §4), so what the encoder does here
@@ -8,7 +8,7 @@ package config
 //
 // yaml.v3 v3.0.1's emitter left out the leading blank lines of a literal
 // block (`"\nteam"` came back as `"team"`); go.yaml.in/yaml/v3 v3.0.5, the
-// vendored base since #3206, writes them. Built against v3.0.1, the
+// vendored base, writes them. Built against v3.0.1, the
 // leading-blank cases below fail; a later re-vendor that brings the old
 // behaviour back fails here, not in a customer's refused write.
 
@@ -18,7 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// reEncode decodes doc into a node tree, encodes it, and decodes the result
+// reEncodeValue decodes doc into a node tree, encodes it, and decodes the result
 // again, returning the value under key `v` before and after.
 func reEncodeValue(t *testing.T, doc string) (before, after any, out string) {
 	t.Helper()

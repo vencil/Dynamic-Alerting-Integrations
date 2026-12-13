@@ -1,7 +1,7 @@
 package main
 
 // served_schedules_unserved_test.go — served-values --schedules-only's
-// `unserved_thresholds` (#4073): the threshold keys the default mode's
+// `unserved_thresholds`: the threshold keys the default mode's
 // `unserved` lists at every minute of the day, judged on the day's
 // schedules rather than at --at. A policy's `required` reads it to tell a
 // key the tenant configures but is never served from one it does not
@@ -22,7 +22,7 @@ import (
 // switches pg_connections off all day (and so the root's dimensional
 // default), writes a key nothing serves, a `_` key no exporter resolver
 // reads, and inherits redis_evicted_keys from finance/_defaults.yaml alone
-// (undeliverable, #1976). expiresLine, when set, time-boxes a disable.
+// (undeliverable). expiresLine, when set, time-boxes a disable.
 func unservedDayTree(expiresLine string) map[string]string {
 	tu := "tenants:\n  tu:\n" +
 		"    mysql_connections:\n      default: disable\n      overrides:\n" +

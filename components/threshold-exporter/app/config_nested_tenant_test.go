@@ -1,15 +1,12 @@
 package main
 
-// The acceptance criterion for #1521, written BEFORE the fix and independent
-// of which fix is chosen.
+// The acceptance criterion for a tenant declared in a conf.d SUBDIRECTORY,
+// independent of which reconciliation design is chosen.
 //
-// ⛔ IT WAS RED WHEN IT LANDED, as the first commit of the branch, and the
-// order was the point: the criterion had to be fixed before the design was, or
-// it would have been written to match whatever the implementation happened to
-// do. The defect it pinned — a tenant declared in a conf.d SUBDIRECTORY
-// resolving through `Resolve()` (removed in #2586) / `/effective` while never reaching
-// `GetConfig()`, so `ThresholdCollector` emits no `user_threshold` and its
-// alerts can never fire — is closed. #1526 had only made the divergence loud.
+// ⛔ Such a tenant must reach `GetConfig()`, not only `/effective`: a tenant
+// that resolves through `/effective` while never reaching `GetConfig()` gets
+// no `user_threshold` from `ThresholdCollector`, so its alerts can never
+// fire. Making the divergence loud is not enough; the tenant must be served.
 //
 // ⛔ WHY IT IS WRITTEN THIS WAY. The existing tests miss this defect for two
 // reasons this file deliberately does not repeat:
@@ -27,7 +24,6 @@ package main
 // ⚠️ Not end-to-end HTTP. The collector is gathered through
 // `prometheus.NewRegistry().Gather()`, which is what `promhttp` does behind
 // the handler, but no process is started and no `/metrics` request is made.
-// Stated because #1521's own honesty section states it.
 
 import (
 	"os"
@@ -50,10 +46,10 @@ const nestedSubdir = "nested"
 // each population: `flatTenant` at the root (both scanners see it) and
 // `nestedTenant` one level down (only the hierarchical scanner sees it).
 //
-// The `_defaults.yaml` at BOTH levels is not decoration. #1521's "成立條件"
-// section measured that hierarchical mode only turns on when the tree contains
-// at least one `_defaults.yaml`; without it the flat control disappears too
-// and the observation stops being about nesting at all.
+// The `_defaults.yaml` at BOTH levels is not decoration. Hierarchical mode
+// only turns on when the tree contains at least one `_defaults.yaml`;
+// without it the flat control disappears too and the observation stops
+// being about nesting at all.
 func writeSplitPopulationFixture(t *testing.T, dir, flatTenant, nestedTenant string) {
 	t.Helper()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), `
@@ -131,7 +127,7 @@ func contains(hay []string, needle string) bool {
 	return false
 }
 
-// TestNestedTenantReachesTheOutputPlane is #1521's acceptance criterion.
+// TestNestedTenantReachesTheOutputPlane is the acceptance criterion.
 //
 // It says nothing about HOW the two populations are reconciled — making
 // `scanDirFileHashes` recurse, or pointing the collector at the hierarchical
@@ -166,8 +162,8 @@ func TestNestedTenantReachesTheOutputPlane(t *testing.T) {
 	// (2) The diagnostic plane already answers correctly for the nested
 	//     tenant. Asserted, not assumed: it is the half that makes the defect
 	//     invisible — an operator sent to `/effective` (or to
-	//     `diagnose --show-inheritance`, which #1447 calls the ONLY way out of
-	//     "config looks right but the alert never fires") is told everything
+	//     `diagnose --show-inheritance`, the documented way out of "config
+	//     looks right but the alert never fires") is told everything
 	//     is fine.
 	if _, err := config.ResolveEffective(dir, nestedTenant, fixedNow); err != nil {
 		t.Fatalf("premise: ResolveEffective(%s) must succeed (%v) — without it "+
@@ -306,7 +302,7 @@ func TestTheSameTenantFlattenedIsFine(t *testing.T) {
 // seriesFor finds tenant's user_threshold series for metricKey, a whole
 // metric key (`mysql_connections`), split as the exporter labels it:
 // component before the first `_`, metric after. Matching the metric label
-// alone also hit the built-in `pg_connections` (#3832), whose metric label is
+// alone also hit the built-in `pg_connections`, whose metric label is
 // `connections` too.
 func seriesFor(t *testing.T, m *ConfigManager, tenant, metricKey string) (float64, bool) {
 	t.Helper()
@@ -363,12 +359,12 @@ func writeInheritanceFixture(t *testing.T, dir string) {
 // TestTheEmittedValueMatchesTheResolvedOne closes the half that survives a
 // scanner-only fix.
 //
-// ⛔ Measured before this was wired: with the nested tenant merely PRESENT,
-// `/effective` reported the subtree's 60 and the series carried the root's 50.
-// That is worse than the absence it replaced in one specific way — the tenant
-// now exists on both planes, so the #1526 divergence audit sees a reconciled
-// tree and says nothing. Silence plus a wrong number, on the exact question
-// #1447 sends operators to `diagnose --show-inheritance` to answer.
+// ⛔ With the nested tenant merely PRESENT, `/effective` can report the
+// subtree's 60 while the series carries the root's 50. That is worse than
+// absence in one specific way — the tenant exists on both planes, so the
+// divergence audit sees a reconciled tree and says nothing. Silence plus a
+// wrong number, on the exact question operators are sent to
+// `diagnose --show-inheritance` to answer.
 func TestTheEmittedValueMatchesTheResolvedOne(t *testing.T) {
 	dir := t.TempDir()
 	writeInheritanceFixture(t, dir)
@@ -453,7 +449,7 @@ func TestADisabledKeyIsNotRevivedByInheritance(t *testing.T) {
 
 // TestTheDeepestSubtreeDefaultWins is the case the single-level fixtures above
 // are structurally blind to, and it caught a real defect in the overlay
-// (CodeRabbit, #1569).
+// (CodeRabbit).
 //
 // ⛔ What was wrong: `DefaultsChain` is ROOT-FIRST, so the overlay walks
 // shallowest → deepest. Its "never touch what the tenant authored" guard asked

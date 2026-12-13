@@ -1,6 +1,6 @@
 package main
 
-// #2513: the profile WARNs of a directory load now travel through the
+// The profile WARNs of a directory load now travel through the
 // manager's logger (BuildFlatConfig's FlatBuildInput.Logger) instead of
 // log.Printf. A manager built the production way logs to log.Default(), so
 // the exporter's process log must still carry the unknown-profile WARN,

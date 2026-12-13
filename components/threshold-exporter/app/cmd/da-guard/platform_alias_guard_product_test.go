@@ -1,6 +1,6 @@
 package main
 
-// #2368 round 2: the redundant-override advice across the #1231 alias
+// The redundant-override advice across the legacy alias
 // spellings, over the PRODUCT of every layer that can carry a threshold —
 // defaults chain × elected profile × two root platform `tenants:` entries ×
 // the tenant writing one spelling or both × each spelling × a value set. The
@@ -12,9 +12,6 @@ package main
 // MergedDefaults is conservative by design (it never renames a lone legacy
 // spelling, and a threshold the tenant writes twice is not judged).
 //
-// Measured when written: 16128 cells; before round 2 (705c2045) 315 wrong,
-// on main 218; after it 0.
-//
 // ⚠️ `-short` runs only the values 30 and 71, which cannot see the chain-
 // and profile-layer both-spellings cells (the losing spelling is 31 / 51, so
 // a tenant must write that value to be judged against it). The chain shape
@@ -23,9 +20,6 @@ package main
 // platform_alias_guard_test.go; the profile layer never carries both
 // spellings (profileFor canonicalizes it — see the note in
 // pkg/config/hierarchy.go), so only the full run exercises those cells.
-//
-// Origin: the blind reviewer's combinatorial probe, kept as the regression
-// test it proved to be.
 
 import (
 	"fmt"
@@ -61,7 +55,7 @@ func aliasServed(t *testing.T, dir, body string) string {
 	if err := os.WriteFile(filepath.Join(dir, "tx.yaml"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at (#4436)
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}
@@ -113,7 +107,7 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 	t.Parallel()
 	C, L := aliasCanon, aliasLegacy
 	chains := []aliasLayer{{"cC30", [][2]string{{C, "30"}}}, {"cL30", [][2]string{{L, "30"}}}, {"cBoth", [][2]string{{C, "30"}, {L, "31"}}},
-		// #2418: a null writes nothing, so the legacy 31 is the level's value.
+		// A null writes nothing, so the legacy 31 is the level's value.
 		{"cCnullL31", [][2]string{{C, "null"}, {L, "31"}}}}
 	profiles := []aliasLayer{{"p-", nil}, {"pC50", [][2]string{{C, "50"}}}, {"pL50", [][2]string{{L, "50"}}},
 		{"pBoth", [][2]string{{C, "50"}, {L, "51"}}}, {"pCnull", [][2]string{{C, "null"}}}, {"pLnull", [][2]string{{L, "null"}}},
@@ -152,7 +146,7 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 						// and rewrites before each LoadDirAt. Nothing else is
 						// written into dir, and every reader here is a cold scan
 						// (no prior, no mtime fast-path), so a cell reads the tree
-						// a fresh TempDir would have given it (#3180). Cost of the
+						// a fresh TempDir would have given it. Cost of the
 						// full run: 21504 cells over 672 trees (32 cells each;
 						// `-short` 8 each), each cell one LoadDirAt + one guard run,
 						// plus one LoadDirAt per (both, field) for `without`.
@@ -175,8 +169,8 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 								// `without` is the tree with no `field` line: its
 								// tx.yaml body is head+other, which does not depend
 								// on v, so every v reads the same tree — one LoadDirAt
-								// for the (both, field) instead of one per cell
-								// (#3180). aliasRedundant must still read the `with`
+								// for the (both, field) instead of one per cell.
+								// aliasRedundant must still read the `with`
 								// body, so inside the loop `with` is written first.
 								without := aliasServed(t, dir, head+other)
 								for _, v := range values {

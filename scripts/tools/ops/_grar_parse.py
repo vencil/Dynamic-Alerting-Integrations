@@ -1,8 +1,8 @@
 """Configuration loading + parsing for generate_alertmanager_routes.
 
-PR-3a (v2.8.0) extracted these helpers out of generate_alertmanager_routes.py
-to bring the main file under the line-count cap. All symbols are re-exported
-from generate_alertmanager_routes for backwards-compatible test imports.
+One of the route generator's five ``_grar_*`` modules;
+generate_alertmanager_routes.py is the CLI. Which of these names it
+re-exports is pinned by tests/ops/test_grar_facade_reexports.py.
 
 Functions:
   _parse_platform_config(...)   → defaults / _routing_defaults / profiles / policies
@@ -33,6 +33,7 @@ from _lib_validation import (  # noqa: E402  (#1560 ⑤-b: the one plaintext jud
     credential_shape_problems, plaintext_credential_findings, ref_path_text,
 )
 from _lib_python import RECEIVER_TYPES  # noqa: E402  (#1560 ⑤-b)
+from _lib_constants import PLATFORM_ROUTING_KEYS  # noqa: E402  (#2904: a carrier's top-level keys)
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -701,12 +702,6 @@ def _unselected_carrier(fname: str, chosen: str, level: str,
         kind="unselected_defaults_carrier", file=fname))
 
 
-# #2904: the routing keys this reader reads at the top level of a defaults
-# CARRIER (the root's, and since #2326 a subdirectory's `_routing_defaults`;
-# `_routing_enforced` below the root is refused by `_refuse_nested_enforced`).
-_CARRIER_TOP_LEVEL_ROUTING_KEYS = frozenset({"_routing_defaults", "_routing_enforced"})
-
-
 def _is_routing_key(key: object) -> bool:
     """``_routing`` or ``_routing_<…>`` — the keys this reader reads by name
     (Go: ``config.IsRoutingKey``). Narrower than the reserved ``_routing``
@@ -738,7 +733,10 @@ def _unread_routing_fix(key: str) -> str:
     if key == "_routing_enforced":
         return ("move `_routing_enforced` to the top level of a conf.d ROOT platform "
                 "file (not under `defaults:`, not below the root)")
-    if key in _CARRIER_TOP_LEVEL_ROUTING_KEYS:
+    # #2904: the routing keys this reader reads at the top level of a defaults
+    # CARRIER (the root's, and since #2326 a subdirectory's `_routing_defaults`;
+    # `_routing_enforced` below the root is refused by `_refuse_nested_enforced`).
+    if key in PLATFORM_ROUTING_KEYS:
         return f"move `{key}` to the top level of this defaults file (not under `defaults:`)"
     return ("this reader reads no such key here; move the routing to "
             "`_routing_defaults`, `_routing_profiles.yaml`, or the tenant's own `_routing`")
@@ -2130,24 +2128,20 @@ def print_reader_warnings(source: "TenantTree | dict") -> None:
 # #1560 ⑤-a: every receiver as a file writes it
 # ============================================================
 
-#: Where a receiver is written (``RawReceiver.place``). The tenant's own:
-#: its `_routing` receiver, an `overrides[i]` / `routes[i]` receiver, and a
-#: `_routing_enforced` under its `tenants:` entry. The platform's (no
-#: tenant): `_routing_defaults` (receiver / overrides[i]), a routing profile
-#: (receiver / overrides[i] / routes[i]) and a top-level `_routing_enforced`.
-#: #1560 ⑤-b (blind review F3): a `_routing` at a file's top level, which no
-#: plane reads (a tenant's `_routing` is read under its `tenants:` entry
-#: only) — a credential written there is in the repository all the same.
-RAW_PLACES = ("tenant_routing", "tenant_enforced", "routing_defaults",
-              "routing_profile", "routing_enforced", "top_level_routing")
-
-
 class RawReceiver(NamedTuple):
     """One receiver as written in one file (#1560 ⑤-a). ``file``: root-
     relative path; ``path``: the keys (and list indices) from the file's top
     level to the receiver; ``tenant``: whose it is (None: the platform's —
-    defaults, profiles, the root's enforced route); ``place``: a
-    ``RAW_PLACES`` word; ``receiver``: the value as written (the routing
+    defaults, profiles, the root's enforced route); ``place``: where it is
+    written — the tenant's own: ``tenant_routing`` (its `_routing` receiver,
+    an `overrides[i]` / `routes[i]` receiver) and ``tenant_enforced`` (a
+    `_routing_enforced` under its `tenants:` entry); the platform's (no
+    tenant): ``routing_defaults`` (`_routing_defaults` receiver /
+    overrides[i]), ``routing_profile`` (receiver / overrides[i] / routes[i])
+    and ``routing_enforced`` (a top-level `_routing_enforced`); and
+    ``top_level_routing`` (#1560 ⑤-b, blind review F3: a `_routing` at a
+    file's top level, which no plane reads — a credential written there is in
+    the repository all the same); ``receiver``: the value as written (the routing
     reader's ``ROUTING_READ`` conversion), never merged with any layer.
     ``read``: whether the route generator reads this place at all (the
     rules of ``_parse_platform_config`` / ``_parse_nested_config`` /
@@ -2185,7 +2179,7 @@ UNJUDGED_REASONS = {
 #: times over (a top-level `_routing`, a block that is a list, nested
 #: routes). The invariant instead: every receiver-shaped value inside any of
 #: these blocks is either a walked receiver or a finding.
-ROUTING_BLOCK_KEYS = frozenset({"_routing", "_routing_defaults", "_routing_enforced",
+RECEIVER_SCAN_BLOCK_KEYS = frozenset({"_routing", "_routing_defaults", "_routing_enforced",
                                 "routing_profiles"})
 
 
@@ -2195,7 +2189,7 @@ _ENTRY_SLOTS = frozenset({"overrides", "routes"})
 
 def _not_walked(data: object, walked: "set[tuple]") -> list[tuple]:
     """#1560 ⑤-b (round 3): the path of every receiver-shaped value inside a
-    ``ROUTING_BLOCK_KEYS`` block of *data* (at any depth) that is not in
+    ``RECEIVER_SCAN_BLOCK_KEYS`` block of *data* (at any depth) that is not in
     *walked* (the receivers ``_receivers_of`` judged) nor inside one.
 
     Receiver-shaped: the non-null value of a key ``receiver``, whatever its
@@ -2237,7 +2231,7 @@ def _not_walked(data: object, walked: "set[tuple]") -> list[tuple]:
         here = path + (key,)
         if here in walked:
             continue  # a judged receiver: its subtree is the judgement's
-        within = inside or (isinstance(key, str) and key in ROUTING_BLOCK_KEYS)
+        within = inside or (isinstance(key, str) and key in RECEIVER_SCAN_BLOCK_KEYS)
         by_key = key == "receiver" and value is not None and (
             not in_match or isinstance(value, dict))
         by_type = (key != "match" and not entry_list and isinstance(value, dict)

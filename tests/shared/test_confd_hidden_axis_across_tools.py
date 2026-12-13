@@ -350,9 +350,14 @@ NOT_A_CELL: dict[str, str] = {
         "asks `_lib_confd.iter_config_files` only whether a side has any "
         "config file (library cell); the rest is rendered by da-guard and "
         "the route generator",
-    "ops/init_project.py":
-        "reads conf.d only through `_lib_confd.iter_config_files`; its "
-        "other walks are over the tree it scaffolds",
+    # init_project.py's walks, since its split into `_init_*` siblings:
+    "ops/_init_confd_tree.py":
+        "its one listing is a single directory's own entries along the path "
+        "init is about to write, for case-only twins (#1942 F4) — over the "
+        "tree it scaffolds, never a conf.d tenant scan",
+    "ops/_init_ownership.py":
+        "lists every file under -o/--output-dir to name the ones a run "
+        "overwrote — the tree it scaffolds, not a conf.d read",
     "lint/check_cli_contract.py": "walks docs/, not a conf.d",
     "lint/check_cli_default_drift.py": "walks scripts/, not a conf.d",
     "lint/check_doc_datools_cmds.py": "walks docs/, not a conf.d",

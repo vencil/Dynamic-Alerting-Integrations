@@ -25,8 +25,8 @@ func repoFile(t *testing.T, rel ...string) []byte {
 	return data
 }
 
-// #2386: the shapes table (validate-config reports these findings through its
-// guard_errors row, #3387).
+// The shapes table (validate-config reports these findings through its
+// guard_errors row).
 func TestDefaultsWrapperMatrix(t *testing.T) {
 	t.Parallel()
 	var m struct {
@@ -167,7 +167,7 @@ func TestRootDecodedKeysMatchSchema(t *testing.T) {
 	}
 }
 
-// #2388 r4: in a SUBTREE file, a top-level key subtree defaults refuse
+// In a SUBTREE file, a top-level key subtree defaults refuse
 // (config.SubtreeDefaultsRefusedKey) is not told to move under `defaults:` —
 // that is subtree_default_reserved_key's finding — but gets that finding's
 // own fix, by shape: (c) recognised → each tenant's entry, (a) `_state_<f>`
@@ -203,7 +203,7 @@ func TestDefaultsWrapperSubtreeRefusedKeyFix(t *testing.T) {
 			[]string{moveUnder + ".", "set `_silent_mode` in each tenant's own entry"},
 			// A refused key is in the file: no "leave `defaults:` with no value" (r5).
 			[]string{"Move them", "Move `_silent_mode`", "leave `defaults:` with no value"}},
-		// Root control: unchanged by #2388 r4.
+		// Root control: the root's own message, not the subtree fix.
 		{"root", "_defaults.yaml", "defaults:\n  a: 1\n_silent_mode: warning\n",
 			[]string{"the root `defaults:` holds numbers only"},
 			[]string{"subtree_default_reserved_key", "set `_silent_mode`", "Move them"}},
@@ -232,7 +232,7 @@ func TestDefaultsWrapperSubtreeRefusedKeyFix(t *testing.T) {
 	}
 }
 
-// #3042: no reader takes custom alerts from a `_defaults.yaml`, so a root
+// No reader takes custom alerts from a `_defaults.yaml`, so a root
 // file's `_custom_alerts` is reported by both shapes — with where the list
 // goes instead; a finding without it does not say so.
 func TestDefaultsWrapperRootCustomAlertsFix(t *testing.T) {
@@ -259,7 +259,7 @@ func TestDefaultsWrapperRootCustomAlertsFix(t *testing.T) {
 	}
 }
 
-// #3140, #3250: a root threshold whose value the exporter refuses is an error
+// A root threshold whose value the exporter refuses is an error
 // finding, one per key, named by the exporter's own decode
 // (config.RootDefaultRefusals) with the text written and why; a subtree
 // carrier, a `_` key, a read value and a dropped file are not.
@@ -300,8 +300,8 @@ func TestCheckRootDefaultsRefused(t *testing.T) {
 	}
 }
 
-// #3556: a `_critical` tier under the root `dimensions:` is an error, in
-// either #1231 spelling (the retired one taken from the alias table, so this
+// A `_critical` tier under the root `dimensions:` is an error, in
+// either alias spelling (the retired one taken from the alias table, so this
 // file need not spell it), with or without the `defaults:` wrapper; a
 // subtree carrier's `dimensions:` is ignored by the exporter and not judged.
 func TestCheckRootDimensionsCriticalBase(t *testing.T) {
@@ -352,9 +352,9 @@ func TestCheckRootDimensionsCriticalBase(t *testing.T) {
 	}
 }
 
-// #4236: the disable advice of root_default_refused names exactly the keys
+// The disable advice of root_default_refused names exactly the keys
 // the root reads `disable` for (config.RootDisableText): every key of the
-// built-in layer — its table of values and its off table (#4163) — is told
+// built-in layer — its table of values and its off table — is told
 // to write `<key>: disable` for an alias, a retired spelling is pointed at
 // its current one, and a key the platform ships no value for is not sent to
 // `optional_overrides:`.
@@ -423,7 +423,7 @@ func servedRows(t *testing.T, root string) []string {
 		}
 	}
 	at := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
-	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at) // the instant resolved at (#4436)
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at) // the instant resolved at
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}
@@ -435,7 +435,7 @@ func servedRows(t *testing.T, root string) []string {
 	return out
 }
 
-// #4236: what root_default_refused says the line does is what the exporter
+// What root_default_refused says the line does is what the exporter
 // does. Each case is a root `defaults:` of a refused line (first) and the
 // lines beside it; the tree is loaded with and without the refused line. A
 // message that says the line is as if not there, or ignored, must serve the
@@ -507,7 +507,7 @@ func TestCheckRootDefaultsRefused_WhatItSaysTheLineDoesIsServed(t *testing.T) {
 	}
 }
 
-// #4236: two refused spellings of one threshold still get the disable
+// Two refused spellings of one threshold still get the disable
 // advice when the line is an alias of it.
 func TestCheckRootDefaultsRefused_TwoRefusedSpellingsKeepTheDisableAdvice(t *testing.T) {
 	t.Parallel()

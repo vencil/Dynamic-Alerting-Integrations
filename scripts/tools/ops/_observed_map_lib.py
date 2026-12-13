@@ -407,6 +407,16 @@ if yaml is not None:
     from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 
 DEFAULT_MAP_PATH = os.path.join(_THIS_DIR, "metric_observed_map.yaml")
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the observed map (without it
+#: load_observed_map() raises and threshold-recommend / threshold-govern exit
+#: 2, #3017), and the threshold packs _find_rule_packs_dir reads flat — the
+#: generated pack table declares those (its own SHIPS_WITH), so it is named
+#: here rather than the packs being listed twice.
+SHIPS_WITH = (
+    "scripts/tools/ops/metric_observed_map.yaml",
+    "scripts/tools/ops/_rule_packs_generated.py",
+)
 
 # #3471: which file names are rule packs is the one declaration
 # (`_lib_consumer_read.RULE_PACKS`), in both layouts.
@@ -428,9 +438,10 @@ def _find_rule_packs_dir() -> Optional[str]:
     ``{}``, and ``--generate-observed-map`` merged that over the committed map
     as "every key DROPPED" — a silent wipe to zero entries.
 
-    Flat first: build.sh ``REPO_DATA_FILES`` copies every pack that references
-    ``alert_threshold:`` beside this module (the set ``build_map`` can extract
-    from at all; ``tests/ops/test_threshold_alerts.py`` pins that roster). The
+    Flat first: the image ships every pack that references
+    ``alert_threshold:`` beside this module (``SHIPS_WITH`` of
+    ``_rule_packs_generated``: the set ``build_map`` can extract from at all;
+    ``tests/ops/test_threshold_alerts.py`` pins that roster). The
     repo branch reads ``rule-packs/`` under THIS tree's root
     (``find_project_root``, #2845) — same shape as
     ``_threshold_alerts.find_rule_pack_paths``.
@@ -879,10 +890,6 @@ def resolve_observed(entry: dict[str, Any]) -> tuple[Optional[str], Optional[str
     return series, None
 
 
-# The recommender's usability policy for a map entry (#3017: named apart from
-# the backtest's, which reads the same facts).
-usable_for_recommend = resolve_observed
-
 _BACKTEST_DIRECTIONS = {">": "above", "<": "below"}
 
 
@@ -928,7 +935,7 @@ def lookup_reason(kind: LookupKind, key: str) -> Optional[str]:
 def usable_for_backtest(entry: dict[str, Any]) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """``(observed_series, "above" | "below", None)`` for an entry a backtest
     can replay — the series the alert compares and the way it compares — or
-    ``(None, None, reason)``. Unlike ``usable_for_recommend`` this ignores
+    ``(None, None, reason)``. Unlike ``resolve_observed`` this ignores
     ``recommendation_mode``: a by-design not-applicable floor still fires, and
     replaying it is exactly what a threshold change needs.
 

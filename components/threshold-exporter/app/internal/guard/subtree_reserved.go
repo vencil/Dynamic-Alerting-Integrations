@@ -1,15 +1,14 @@
 package guard
 
-// Reserved keys in subtree defaults (#2388, #3341).
+// Reserved keys in subtree defaults.
 //
 // A subtree `_defaults.yaml` (not the conf.d root's) whose defaults carry a
 // reserved key — `_state_*`, `_silent_mode`, `_severity_dedup`, `_metadata`,
 // … (not the routing keys `_routing` / `_routing_<…>`, which the routing
 // checks report) — or a `_silent_*` / `_state_*` key nothing reads is an
 // operator configuration error: subtree defaults do not carry these keys, and
-// the exporter's subtree overlay applies none of them, whatever the value
-// (#3341; until then it applied a `disable` or a number of some of them and
-// dropped the rest). An error: the value the file asks for is not in effect.
+// the exporter's subtree overlay applies none of them, whatever the value.
+// An error: the value the file asks for is not in effect.
 //
 // ⛔ NO VERDICT OF ITS OWN, as checkSubtreeUndeliverable: which keys count is
 // pkg/config's subtreeReservedUnsupported — the predicate the overlay skips
@@ -67,12 +66,12 @@ func checkSubtreeReservedKeys(input CheckInput) []Finding {
 // LoadReport.SubtreeReserved), each tenant's keys with the writes that count,
 // a key with none left out; nil when none is left.
 //
-// ⛔ ONE SET FOR BOTH REPORTS (#3881): this check's findings and the shared
+// ⛔ ONE SET FOR BOTH REPORTS: this check's findings and the shared
 // key verdict's unread `subtree_default_reserved_key` (da-guard key-verdict,
 // and through it `generate-routes --validate`) read it, so a key is never in
 // one and not the other. Two writes do not count:
-//   - one in a file the exporter drops (parseFailed — since ADR-036 step 6,
-//     #3206, every file parse-tree refuses): it applies nothing, so it writes
+//   - one in a file the exporter drops (parseFailed — every file
+//     parse-tree refuses): it applies nothing, so it writes
 //     no reserved key, as checkDefaultsWrapper skips it;
 //   - a TopLevelReadElsewhere key at the top level of a file with no
 //     `defaults:` mapping (writtenInsideDefaults): another reader reads it
@@ -144,14 +143,14 @@ func withoutFailed(writes []config.SubtreeReservedWrite, failed map[string]bool)
 
 // writtenInsideDefaults drops from writes the ones of an unwrapped file.
 //
-// ⛔ ONLY FOR TopLevelReadElsewhere KEYS (#2388 r1b): another reader takes
+// ⛔ ONLY FOR TopLevelReadElsewhere KEYS: another reader takes
 // such a key from the TOP level of a defaults file, so only a copy under a
 // `defaults:` mapping is reported — nothing reads it there. pkg/config's
 // chain view (subtreeReservedKeys) cannot tell the top level from
 // `defaults:` in an unwrapped file, so this check, which holds the files'
 // bytes, does. (`_custom_alerts` was such a key until #3042, when the then
 // Python custom-alert compiler read it from a `_defaults.yaml` top level;
-// the compiler, now pkg/config's (#3229), compiles what the exporter serves,
+// the compiler, now pkg/config's, compiles what the exporter serves,
 // so both places are reported.)
 // A file not in DefaultsFiles is kept (reported), not guessed.
 func writtenInsideDefaults(writes []config.SubtreeReservedWrite, unwrapped map[string]bool) []config.SubtreeReservedWrite {
@@ -168,7 +167,7 @@ func writtenInsideDefaults(writes []config.SubtreeReservedWrite, unwrapped map[s
 // writes (each file with its value, root-first).
 //
 // ⛔ THREE SHAPES, because "set it in each tenant's own entry" is only a fix
-// where a tenant's own entry is read (#2388 r2, measured): a `_state_<f>` whose
+// where a tenant's own entry is read: a `_state_<f>` whose
 // f the root `state_filters:` does not declare, and a key that is not a
 // recognised reserved key (config.IsRecognisedReservedKey: `_silent_x`, which
 // only baseRowsSkipKey accepts, and — #2388 r3 — `_routingProfile` /
@@ -178,7 +177,7 @@ func writtenInsideDefaults(writes []config.SubtreeReservedWrite, unwrapped map[s
 // "declare the filter or delete it" / "delete it" instead.
 //
 // ⚠️ THE VALUE IS NAMED, per file (#2388 A r2): the exporter applies none of
-// them (#3341), so an operator who wants a value for the tenant moves it into
+// them, so an operator who wants a value for the tenant moves it into
 // the tenant's own entry — and with several levels, "move it" has to say
 // which value. Deleting the key changes nothing that is served.
 func subtreeReservedMessage(declared map[string]bool, k string, writes []config.SubtreeReservedWrite) string {
@@ -187,7 +186,7 @@ func subtreeReservedMessage(declared map[string]bool, k string, writes []config.
 		files[i] = w.File
 	}
 	if k == "_custom_alerts" {
-		// #3042: no reader takes a custom-alert list from a `_defaults.yaml`,
+		// No reader takes a custom-alert list from a `_defaults.yaml`,
 		// at its top level or under `defaults:` — the exporter has never
 		// served one, and the compiler compiles what the exporter serves.
 		return fmt.Sprintf("`_custom_alerts` is written in a subtree `_defaults.yaml` (%s) that this tenant "+
@@ -235,7 +234,7 @@ const (
 )
 
 // reservedKeyShape picks k's fix shape. A bare `_state_` is the filter named
-// "", judged like any other (#2388 r5).
+// "", judged like any other.
 func reservedKeyShape(k string, declared map[string]bool) int {
 	if f, isState := strings.CutPrefix(k, "_state_"); isState && !declared[f] {
 		return shapeUndeclaredState
@@ -248,8 +247,8 @@ func reservedKeyShape(k string, declared map[string]bool) int {
 
 // subtreeRefusedKeyFix is the fix for a key subtree defaults refuse, by its
 // shape. One text for both findings that name such a key in a subtree
-// `_defaults.yaml`: subtree_default_reserved_key, and defaults_toplevel_ignored
-// (#2388 r4), whose generic "move it under `defaults:`" would trade one
+// `_defaults.yaml`: subtree_default_reserved_key, and defaults_toplevel_ignored,
+// whose generic "move it under `defaults:`" would trade one
 // finding for the other.
 //
 // For a recognised key it is defaults_toplevel_ignored's fix: the key sits
@@ -272,7 +271,7 @@ func subtreeRefusedKeyFix(k string, declared map[string]bool) string {
 }
 
 // filterName renders a state filter's name for a message; the empty name,
-// which `_state_` names and a root `state_filters:` can declare, as `""` (#2388 r6).
+// which `_state_` names and a root `state_filters:` can declare, as `""`.
 func filterName(f string) string {
 	if f == "" {
 		return `""`
@@ -291,7 +290,7 @@ func filterPath(f string) string { return filterName(f) }
 func reservedKeyFix(k string) string { return reservedKeyFixAt(k, false) }
 
 // reservedKeyFixAt is reservedKeyFix, worded for the conf.d root's own
-// `defaults:` when atRoot (root_defaults_reserved_key, #3250): there is no
+// `defaults:` when atRoot (root_defaults_reserved_key): there is no
 // subtree to scope a change to there.
 func reservedKeyFixAt(k string, atRoot bool) string {
 	if strings.HasPrefix(k, "_state_") {

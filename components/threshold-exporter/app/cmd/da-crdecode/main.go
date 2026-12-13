@@ -1,10 +1,10 @@
 // da-crdecode decodes a custom-resource YAML file the way a Kubernetes client
 // does before sending it to the API server, and prints the result as JSON.
 //
-// It exists for `da_assembler.py --render-cr` (#2476): that tool used to read
-// the CR with PyYAML (YAML 1.1), so a name such as `0o17` or `y` was a string
-// to it while Kubernetes reads a number or a boolean. Instead of imitating
-// go-yaml in Python, the Python side asks this binary, which runs the same
+// It exists for `da_assembler.py --render-cr`: read with PyYAML (YAML 1.1),
+// a name such as `0o17` or `y` is a string while Kubernetes reads a number or
+// a boolean. Instead of imitating go-yaml in Python, the Python side asks
+// this binary, which runs the same
 // conversion kubectl runs: sigs.k8s.io/yaml.YAMLToJSON.
 //
 // What is reproduced is that conversion only — not the API server's own
@@ -12,7 +12,7 @@
 // caller makes its own checks on the decoded JSON.
 //
 // It also says where that reading is not the text the file was written with
-// (ADR-036 §7 step 11, #3206; aswritten.go): a key `010:` the conversion
+// (ADR-036 §7 step 11; aswritten.go): a key `010:` the conversion
 // reads as "8", a string it reads as other text. A caller that takes names
 // from the JSON reads that report; it does not read the YAML a second time.
 //
@@ -30,7 +30,7 @@
 // generator service is ready only once it passes. The exit codes below are
 // the readings'.
 //
-// Two readings (#3426):
+// Two readings:
 //
 //   - The default is a Kubernetes manifest, as kubectl reads one. After the
 //     conversion kubectl decodes each document into an object
@@ -88,7 +88,7 @@
 // caller that relies on the manifest reading's guarantee can tell that it
 // was given (an older da-crdecode prints no `reading` and checks no shape).
 //
-// A file may hold several documents (ADR-036 §12, #3206). They are split the
+// A file may hold several documents (ADR-036 §12). They are split the
 // way `kubectl apply -f` splits a file (k8s.io/apimachinery's YAMLReader,
 // read by cli-runtime's StreamVisitor; splitDocuments): at every line that
 // starts with `---`, which may be followed only by spaces or a comment —
@@ -111,7 +111,7 @@
 //
 //	0  decoded; JSON on stdout
 //	2  the input is refused, or da-crdecode could not answer. Only a refusal
-//	   prints the refusal document on stdout (#3943), the one da-read prints
+//	   prints the refusal document on stdout, the one da-read prints
 //	   too:
 //
 //	     {"answer": "refused"}
@@ -162,14 +162,14 @@ type output struct {
 	Reading         string            `json:"reading"`
 }
 
-// answerRefused is the `answer` of the refusal document (#3943): printed on
+// answerRefused is the `answer` of the refusal document: printed on
 // stdout, with exit 2, only when the input is refused — never for a usage
 // error, a file that cannot be opened or an I/O failure, which exit 2 too.
 // The caller (scripts/tools/_lib_consumer_read.py, REFUSAL_KEY / REFUSED)
 // takes exit 2 as a refusal only with this document. da-read prints the
 // same document; tests/shared/test_reader_refusal_document.py holds both
 // binaries to the caller's definition. ⛔ Constants only: no text of the
-// input (ADR-036, #3703).
+// input (ADR-036).
 const answerRefused = "refused"
 
 // refusal is the refusal document.

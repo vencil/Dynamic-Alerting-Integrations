@@ -1,6 +1,6 @@
 package main
 
-// #2859: da_config_metadata_string_form. Observed through the metrics seam
+// da_config_metadata_string_form. Observed through the metrics seam
 // (freshMetrics + SetMetrics, test-map.md).
 
 import (
@@ -26,7 +26,7 @@ func TestLoad_DirMode_PublishesMetadataStringForm(t *testing.T) {
 	if got := testutil.ToFloat64(fresh.MetadataStringForm); got != 1 {
 		t.Fatalf("after Load: da_config_metadata_string_form=%v, want 1 (only t-a)", got)
 	}
-	// #3638: the string form is not read — the metric and WARN name it.
+	// The string form is not read — the metric and WARN name it.
 	if env := metadataEnvironment(m, "t-a"); env != "" {
 		t.Fatalf("t-a environment=%q, want empty (the string form is not read)", env)
 	}

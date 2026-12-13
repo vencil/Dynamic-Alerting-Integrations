@@ -61,7 +61,7 @@ var scopeRank = map[scrape.BlastScope]int{
 // inspected — production configs use real names like "finance" /
 // "us-east" / "prod", and depth from root is the only reliable signal.
 //
-// PR #69 follow-up (Issue #61): K8s ConfigMap mounts surface symlink
+// PR #69 follow-up: K8s ConfigMap mounts surface symlink
 // shims like `..data` and `..2026_04_25_...` at the mount root. Under
 // git-sync (the production scanner path) these never appear on the
 // scanned path, but we filter `..`-prefixed segments defensively so a
@@ -120,8 +120,8 @@ func hashChangedChainPaths(chain []string, hashes, priorHashes map[string]string
 }
 
 // chainMembershipDelta returns the paths that left (in prev, not next) and
-// joined (in next, not prev) a tenant's defaults chain between two scans
-// (#1964), each in chain order.
+// joined (in next, not prev) a tenant's defaults chain between two scans,
+// each in chain order.
 func chainMembershipDelta(prev, next []string) (removed, added []string) {
 	inPrev := make(map[string]bool, len(prev))
 	for _, p := range prev {
@@ -282,7 +282,7 @@ func pathOverriddenIn(node any, segs []string) bool {
 //
 //  1. Aggregate dot-path keys that actually changed across every
 //     defaults file in the tenant's chain whose file hash moved, plus
-//     (#1964) every key set by a file in `removed` (left the chain) or
+//     every key set by a file in `removed` (left the chain) or
 //     `added` (joined it); a same-directory removal+addition (carrier
 //     switch) is diffed pairwise instead. nil removed/added = no
 //     membership change.
@@ -295,7 +295,7 @@ func pathOverriddenIn(node any, segs []string) bool {
 //     because merged_hash *would* have moved, but parse failures or
 //     edge cases land here rather than in a bogus "applied" bucket).
 //
-// `overlayKeys` (#2019) are the top-level keys whose value in the
+// `overlayKeys` are the top-level keys whose value in the
 // tenant's root-platform-file entries (platformOverlayDelta) changed this
 // tick. They are TOP-LEVEL keys, not dot paths — a tenant key replaces a
 // platform key wholesale (config.overlayTenant) — so each is shadowed iff
@@ -304,7 +304,7 @@ func pathOverriddenIn(node any, segs []string) bool {
 // is the tenant's current platform entries: a CHAIN key they set shadows
 // the chain change just as a tenant-file key does.
 //
-// `profileKeys` (#2117) are the canonical keys whose value in the profile
+// `profileKeys` are the canonical keys whose value in the profile
 // the tenant elects changed this tick (profileDeltaFor). The profile only
 // fills in keys the tenant's layer (file + platform entries) does not set,
 // under any spelling, so each is shadowed iff that layer sets it
@@ -317,7 +317,7 @@ func pathOverriddenIn(node any, segs []string) bool {
 //
 // An error means the effect cannot be determined: the tenant source does
 // not parse, or a chain file whose hash moved has no parse on one side to
-// diff. The caller reports it as effectUnknown and logs the error — never as
+// diff. The caller reports it as scrape.BlastEffectUnknown and logs the error — never as
 // cosmetic, which claims that no key changed.
 func classifyDefaultsNoOpEffect(
 	tenantBytes []byte,
@@ -332,7 +332,7 @@ func classifyDefaultsNoOpEffect(
 	profiles *config.PlatformProfiles,
 ) (scrape.BlastEffect, error) {
 	var allChanged []string
-	// #1964: a file that joined the chain contributes its whole content
+	// A file that joined the chain contributes its whole content
 	// (diffed against an empty map below), not its diff against whatever
 	// the same path held before it was selected — skip it here.
 	joined := make(map[string]bool, len(added))
@@ -353,7 +353,7 @@ func classifyDefaultsNoOpEffect(
 		}
 		allChanged = append(allChanged, changedDefaultsKeys(prev, next)...)
 	}
-	// #1964: chain-membership changes. A removal and an addition in the
+	// Chain-membership changes. A removal and an addition in the
 	// same directory are a carrier switch (a co-located `.yaml`/`.yml`
 	// pair; the chain holds at most one carrier per directory, so the
 	// pairing is one-to-one) and are diffed against each other — an
@@ -392,16 +392,16 @@ func classifyDefaultsNoOpEffect(
 		return scrape.BlastEffectCosmetic, nil
 	}
 	// ParseTenantDoc keys `tenants:` as the flat plane does, so tid ("010")
-	// finds a bare `010:` key (#2118); the generic decode re-spelled it "8".
+	// finds a bare `010:` key; the generic decode re-spelled it "8".
 	overrides, err := config.ParseTenantDoc(tenantBytes).TenantRaw(tid)
 	if err != nil {
 		return "", fmt.Errorf("tenant source: %w", err)
 	}
-	// #2019: a chain change is shadowed by whatever the tenant's own layer
+	// A chain change is shadowed by whatever the tenant's own layer
 	// sets over the chain — its file AND its root platform entries
 	// (`overlay`, merged exactly as the merge does). A platform change
 	// (overlayKeys) can only be shadowed by the tenant FILE, below.
-	// #2117: …and the keys the profile that layer elects fills in — they
+	// …and the keys the profile that layer elects fills in — they
 	// sit above the chain too, so a chain change to one of them does not
 	// reach /metrics either. The profile does NOT shadow a profile change
 	// (profileKeys, below: only the layer itself does) nor a platform

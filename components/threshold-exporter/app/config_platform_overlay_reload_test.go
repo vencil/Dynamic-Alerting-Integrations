@@ -1,6 +1,6 @@
 package main
 
-// #2019 — the exporter's merged_hash includes a root platform file's
+// The exporter's merged_hash includes a root platform file's
 // per-tenant block, and a reload that edits ONLY that block recomputes it.
 //
 // Measured before the fix: changing `_defaults.yaml`'s `tenants.tx` value
@@ -35,10 +35,9 @@ func cachedMergedHash(m *ConfigManager, tid string) string {
 
 // committedTenant is what the last commit cached for one tenant on the
 // hierarchical plane. It reads no file, so it moves only when a reload
-// commits — the same state /metrics is served from. (#2586: it replaces
-// ConfigManager.Resolve, which re-read the tenant and defaults files on
-// every call and so, inside a debounce window, answered with bytes the
-// exporter had not committed.)
+// commits — the same state /metrics is served from. (Re-reading the tenant
+// and defaults files on every call would, inside a debounce window, answer
+// with bytes the exporter has not committed.)
 type committedTenant struct {
 	SourceFile    string
 	DefaultsChain []string // root first
@@ -62,7 +61,7 @@ func committedTenantState(m *ConfigManager, tid string) (committedTenant, bool) 
 }
 
 // cachedLayers is what the cached merged_hash of tid was computed with:
-// its platform entries (#2019) and the tree's profiles (#2117).
+// its platform entries and the tree's profiles.
 func cachedLayers(m *ConfigManager, tid string) config.TenantLayers {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -114,7 +113,7 @@ func TestCommittedMergedHash_AgreesWithResolveEffective(t *testing.T) {
 		}
 		// The committed chain merges to the same map /effective resolved —
 		// its MergedConfig, the leaf-by-leaf merge merged_hash hashes (the
-		// view /effective reports is built from the same layers, #2115).
+		// view /effective reports is built from the same layers).
 		// Compared as a map, so a merge that differs only where the view
 		// hides it (a shadowed spelling, a lower schedule's window) is
 		// still caught.

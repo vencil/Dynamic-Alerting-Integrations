@@ -2,7 +2,7 @@ package guard
 
 import "github.com/vencil/threshold-exporter/internal/guard/findingkind"
 
-// A tree whose /metrics cannot be gathered (#2031).
+// A tree whose /metrics cannot be gathered.
 //
 // When two keys of the config give one series — `X: "70:critical"` beside
 // `X_critical`, a regex label `q=~` beside an exact label `q_re=`, or any

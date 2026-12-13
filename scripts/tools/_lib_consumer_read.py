@@ -1503,19 +1503,18 @@ def _configmap_value_is_rule_file(text: "str | bytes", crdecode_binary: str | No
     return rf.problem is None and _documents_declare_rule_groups(rf.documents)
 
 
-#: ``(manifest, kind, key, text | None, problem | None, metadata.name | None,
-#: object number)``
-_Keyed = "tuple[str, str, str, str | None, str | None, str | None, int]"
-
-
 #: The kinds whose documents deliver rule files to Prometheus.
 RULE_FILE_KINDS = ("ConfigMap", "PrometheusRule")
 
 #: The PrometheusRule CRD schema (its openAPIV3Schema), the one the
 #: docs' CRD lint validates against (`make crd-schemas` vendors it from the
 #: pinned upstream CRD; docs/schemas/crd/SOURCES.yaml). The da-tools image
-#: ships it beside this module (build.sh REPO_DATA_FILES).
+#: ships it beside this module (SHIPS_WITH below).
 PROMETHEUSRULE_SCHEMA = "PrometheusRule_v1.json"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the PrometheusRule CRD schema
+#: (#3426): a manifest is judged against it, and without it that fails closed.
+SHIPS_WITH = ("docs/schemas/crd/monitoring.coreos.com/PrometheusRule_v1.json",)
 _PROMETHEUSRULE_SCHEMA_IN_REPO = ("docs", "schemas", "crd", "monitoring.coreos.com",
                                   PROMETHEUSRULE_SCHEMA)
 _SCHEMA_CACHE: "dict[str, dict]" = {}

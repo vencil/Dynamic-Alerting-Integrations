@@ -1,6 +1,6 @@
 package keyverdict
 
-// schedule_unread (#3834): a reserved key written with a schedule its
+// schedule_unread: a reserved key written with a schedule its
 // readers ignore is judged as an unread value is — an error in the tenant's
 // own file, a notice in a layer the tenant inherits — under its own kind,
 // and a write that changes the schedule makes a new block. Tenant ids are

@@ -22,10 +22,10 @@ import (
 //	fakeClock, stop := startWatchLoopWithFakeClock(t, m, 50*time.Millisecond)
 //	defer stop()
 //	fakeClock.Advance(50 * time.Millisecond) // fire one tick
-//	fakeClock.BlockUntil(1)                  // wait until tickOnce returns + ticker re-arms
+//	fakeClock.BlockUntilContext(ctx, 1)      // wait until tickOnce returns + ticker re-arms
 //	// assert side effect via state poll, not via time.Sleep
 //
-// Replaces the TRK-217 sleep-as-sync pattern (#4c-F).
+// No sleep-as-sync: ticks fire on the fake clock.
 func startWatchLoopWithFakeClock(t *testing.T, m *ConfigManager, interval time.Duration) (*clockwork.FakeClock, func()) {
 	t.Helper()
 	fakeClock := clockwork.NewFakeClock()
@@ -85,8 +85,8 @@ tenants:
 	}
 
 	// FakeClock + helper handles deterministic ticker registration
-	// AND clean goroutine shutdown. The previous time.Sleep(100ms)
-	// was non-deterministic flake bait (TRK-217).
+	// AND clean goroutine shutdown; a time.Sleep here would be
+	// non-deterministic.
 	fakeClock, stop := startWatchLoopWithFakeClock(t, m, 50*time.Millisecond)
 
 	// Fire one tick so the loop is observably alive before we stop it.
@@ -355,7 +355,7 @@ defaults:
 	m := &ConfigManager{
 		path:   dir,
 		source: dirSource{},
-		// No fileHashes cache — first load
+		// No flat.hashes cache — first load
 	}
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload no-cache fallback failed: %v", err)
@@ -390,12 +390,10 @@ defaults:
 // ============================================================
 // WatchLoop — error in scan (dir deleted)
 //
-// TRK-217 (CLOSED in #4c-F): both this test and
-// TestWatchLoop_SingleFile_ErrorOnRead below previously used
-// time.Sleep as a synchronisation primitive and were flake-prone
-// under `go test -race` on Go 1.26 CI. Now uses
-// startWatchLoopWithFakeClock + Advance + BlockUntil for
-// deterministic tick fires + clean goroutine shutdown.
+// Both this test and TestWatchLoop_SingleFile_ErrorOnRead below synchronise
+// through startWatchLoopWithFakeClock + Advance + BlockUntilContext, never
+// time.Sleep: deterministic tick fires + clean goroutine shutdown, stable
+// under `go test -race`.
 // ============================================================
 
 func TestWatchLoop_Dir_ErrorOnScan(t *testing.T) {
@@ -421,7 +419,7 @@ defaults:
 	os.RemoveAll(dir)
 
 	// Fire one tick → tickOnce sees the missing dir → logs warn →
-	// returns cleanly. BlockUntil proves we made it through the
+	// returns cleanly. BlockUntilContext proves we made it through the
 	// iteration without panic.
 	fakeClock.Advance(50 * time.Millisecond)
 	_ = fakeClock.BlockUntilContext(context.Background(), 1)
@@ -456,7 +454,7 @@ defaults:
 	os.Remove(configFile)
 
 	// Fire one tick; tickOnce hits the loadFile error branch and
-	// returns. Survival of the BlockUntil = no panic = pass.
+	// returns. Survival of the BlockUntilContext = no panic = pass.
 	fakeClock.Advance(50 * time.Millisecond)
 	_ = fakeClock.BlockUntilContext(context.Background(), 1)
 }

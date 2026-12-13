@@ -1,6 +1,6 @@
 // Package scrape is the exporter's /metrics: the collector that turns the
 // served config into series, the config metrics registered beside it, and the
-// registry wiring (#2115). It lives outside package main so `da-guard
+// registry wiring. It lives outside package main so `da-guard
 // served-values` can gather the very same registry the exporter serves,
 // instead of re-deriving which series /metrics would accept.
 package scrape
@@ -18,7 +18,7 @@ import (
 // Source is what the collector reads on each scrape: the committed config,
 // its source metadata, and the clock the scrape resolves at. The exporter's
 // ConfigManager is one — its clock is the one /metrics, /config and the
-// values-not-served audit read (#3368), so a test that sets it pins every
+// values-not-served audit read, so a test that sets it pins every
 // family of a scrape; da-guard served-values' source returns its --at.
 type Source interface {
 	GetConfig() *config.ThresholdConfig
@@ -29,11 +29,11 @@ type Source interface {
 
 // Collector implements prometheus.Collector.
 // On each scrape, it resolves the current config and exposes:
-//   - user_threshold gauge metrics (Scenario A: numeric thresholds + Phase 2B: dimensional)
+//   - user_threshold gauge metrics (Scenario A: numeric thresholds, optionally dimensional)
 //   - user_state_filter gauge metrics (Scenario C: state matching flags)
 //
-// Uses "unchecked collector" mode (empty Describe) to support dynamic label sets
-// introduced in Phase 2B. This is the standard Prometheus Go client pattern when
+// Uses "unchecked collector" mode (empty Describe) to support dynamic label
+// sets. This is the standard Prometheus Go client pattern when
 // the label set varies per metric (e.g., custom dimensional labels from config).
 type Collector struct {
 	src Source
@@ -88,15 +88,15 @@ type Hooks struct {
 	// Observe receives, once per scrape, the reserved-key readings the scrape
 	// emitted from. A reader that needs them takes these instead of calling
 	// the resolvers again, which would log each resolver WARN a second
-	// time (#2374).
+	// time.
 	Observe func(Reserved)
 	// Quiet discards the WARN lines of the reserved-key resolvers (silent
 	// modes, state filters, expiries, severity dedup, metadata) and of the
 	// collector itself, instead of writing them to the process log. A
 	// reader that resolves a tree only to judge it (`da-guard write`'s key
-	// verdict, #3489) sets it, so the call's stderr carries no line the
+	// verdict) sets it, so the call's stderr carries no line the
 	// call did not carry before. Per collector, never a process-global
-	// switch: another goroutine's scrape keeps logging (#2397, #2467).
+	// switch: another goroutine's scrape keeps logging.
 	Quiet bool
 }
 
@@ -112,7 +112,7 @@ func NewCollectorWithHooks(src Source, h Hooks) *Collector {
 
 // Describe sends no descriptors — opts into unchecked collector mode.
 // This allows Collect() to produce metrics with dynamic label sets
-// (needed for Phase 2B dimensional metrics like {queue="tasks"}).
+// (needed for dimensional metrics like {queue="tasks"}).
 func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	// Empty: unchecked collector mode for dynamic labels
 }
@@ -125,14 +125,14 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 		return
 	}
 
-	// Scenario A + Phase 2B: numeric thresholds (with optional dimensional labels).
-	// Resolve (#652) returns the same resolved-thresholds slice as
+	// Scenario A: numeric thresholds (with optional dimensional labels).
+	// Resolve returns the same resolved-thresholds slice as
 	// ResolveAt, plus per-tenant cap-hit magnitudes that
 	// collectTenantMetricsOverLimit emits as da_tenant_metrics_over_limit.
 	// One timestamp for the whole scrape so threshold values and expiry events
 	// resolve consistently — a separate clock read per resolver could straddle
 	// an `expires:` boundary and emit a one-scrape value/event mismatch
-	// (CodeRabbit). The source's clock, not the wall clock (#3368).
+	// (CodeRabbit). The source's clock, not the wall clock.
 	now := c.src.Now()
 	var resolved []config.ResolvedThreshold
 	var stats config.ResolveStats
@@ -151,7 +151,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	c.collectDeprecatedKeys(ch, stats.PerTenantDeprecatedKeys)
 	c.collectSloObjectives(ch, stats.SloObjectives)
 	// Silent mode + state filters come from ONE reading shared with tenant-api
-	// (config.OperationalStatesAt, #1988), resolved at the scrape's `now`.
+	// (config.OperationalStatesAt), resolved at the scrape's `now`.
 	ops := cfg.OperationalStatesAtLogf(now, c.logf)
 	c.collectStateFilters(ch, ops.StateFilters)
 	c.collectSilentModes(ch, ops)
@@ -177,7 +177,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	}
 }
 
-// partitionOwnerDesc describes da_partition_owner (#4391, ADR-040).
+// partitionOwnerDesc describes da_partition_owner (ADR-040).
 //
 // One series per `_partition_owners` entry the exporter serves:
 //
@@ -197,7 +197,7 @@ func partitionOwnerDesc() *prometheus.Desc {
 	labels = append(labels, "partition_tenant")
 	return prometheus.NewDesc("da_partition_owner",
 		"Partition handover (always 1) for each _partition_owners entry: the series of the owner (tenant) "+
-			"on partition_instance with that partition label value belong to partition_tenant (#4391, ADR-040).",
+			"on partition_instance with that partition label value belong to partition_tenant (ADR-040).",
 		labels, nil)
 }
 
@@ -228,19 +228,17 @@ func (c *Collector) collectPartitionOwners(ch chan<- prometheus.Metric, owners [
 	}
 }
 
-// tenantMetricsOverLimitDesc describes da_tenant_metrics_over_limit (#652).
-// Name, help text and label are the exposition contract and stay as they
-// were when this was a GaugeVec. The help's "evicted by Reset()" wording
-// describes that old mechanism; what it promises a reader still holds —
-// a vanished tenant's series is gone from the next scrape.
+// tenantMetricsOverLimitDesc describes da_tenant_metrics_over_limit.
+// Name and label are the exposition contract and stay as they were when
+// this was a GaugeVec.
 var tenantMetricsOverLimitDesc = prometheus.NewDesc(
 	"da_tenant_metrics_over_limit",
-	"State-coded magnitude of per-tenant cardinality cap-hit (#652): max(0, count - max_metrics_per_tenant). 0 means the tenant fits under the cap. Set per scrape from Resolve's stats; vanished tenants are evicted by Reset() before the per-tenant Set() pass. NOT a counter — a tenant stuck 100-over-limit reports 100 for as long as the truncation persists (does not inflate with scrape frequency). Alert: > 0 per-tenant (TenantMetricsOverLimit, warning); count without (tenant)(... > 0) > 50 as a defaults-storm sentinel (DefaultsTruncationStorm, critical).",
+	"State-coded magnitude of per-tenant cardinality cap-hit: max(0, count - max_metrics_per_tenant), where count is the user_threshold series the tenant's config produces; the series past the cap are not served. 0 means the tenant fits under the cap. Recomputed on every scrape, so a tenant removed from the config has no series from the next scrape. NOT a counter — a tenant stuck 100-over-limit reports 100 for as long as the truncation persists (does not inflate with scrape frequency). Alert: > 0 per-tenant (TenantMetricsOverLimit, warning); count without (tenant)(... > 0) > 50 as a defaults-storm sentinel (DefaultsTruncationStorm, critical).",
 	[]string{"tenant"},
 	nil,
 )
 
-// collectTenantMetricsOverLimit emits da_tenant_metrics_over_limit (#652)
+// collectTenantMetricsOverLimit emits da_tenant_metrics_over_limit
 // as const metrics built from this scrape's ResolveStats: one series per
 // tenant, 0 for a compliant tenant (so a tenant that just dropped back
 // below the cap reads 0 rather than keeping its old value). A tenant
@@ -265,7 +263,7 @@ func (c *Collector) collectTenantMetricsOverLimit(ch chan<- prometheus.Metric, p
 }
 
 // collectThresholds emits the user_threshold gauge for every resolved
-// threshold (Scenario A numeric + Phase 2B dimensional) with
+// threshold (Scenario A numeric, optionally dimensional) with
 // internal/thresholdmetric; c.report (nil on the exporter) is told what
 // became of each row.
 func (c *Collector) collectThresholds(ch chan<- prometheus.Metric, resolved []config.ResolvedThreshold) {
@@ -278,7 +276,7 @@ func (c *Collector) collectThresholds(ch chan<- prometheus.Metric, resolved []co
 func (c *Collector) collectCustomAlertErrors(ch chan<- prometheus.Metric, caErrors map[string]int) {
 	caErrDesc := prometheus.NewDesc(
 		"da_custom_alert_parse_errors",
-		"Per-tenant count of malformed _custom_alerts entries dropped at resolve time (ADR-024 能力 B, #741). 0 = all parsed+validated. Fail-loud: a silently-skipped custom alert surfaces here. Alert: > 0 (warning). Upstream hard-gates (CI compiler, tenant-api preflight) catch these first; this is the defense-in-depth last line for a direct-push bypass.",
+		"Per-tenant count of malformed _custom_alerts entries dropped at resolve time (ADR-024): a series for every tenant whose _custom_alerts serves at least one alert or drops at least one entry. 0 = all parsed+validated. Fail-loud: a silently-skipped custom alert surfaces here. Alert: > 0 (warning). Upstream hard-gates (CI compiler, tenant-api preflight) catch these first; this is the defense-in-depth last line for a direct-push bypass.",
 		[]string{"tenant"},
 		nil,
 	)
@@ -292,7 +290,7 @@ func (c *Collector) collectCustomAlertErrors(ch chan<- prometheus.Metric, caErro
 	}
 }
 
-// collectDeprecatedKeys emits da_config_deprecated_keys (#1231): the number
+// collectDeprecatedKeys emits da_config_deprecated_keys: the number
 // of deprecated (aliased) key spellings still present in each tenant's own
 // config during a rename transition window (e.g. mysql_cpu →
 // mysql_threads_running). ConstMetric per scrape (same shape as
@@ -308,7 +306,7 @@ func (c *Collector) collectCustomAlertErrors(ch chan<- prometheus.Metric, caErro
 func (c *Collector) collectDeprecatedKeys(ch chan<- prometheus.Metric, deprecated map[string]int) {
 	depDesc := prometheus.NewDesc(
 		"da_config_deprecated_keys",
-		"Per-tenant count of deprecated threshold key spellings still present in the tenant's config (#1231 rename transition, e.g. mysql_cpu → mysql_threads_running). Resolve treats them as their canonical replacement and dual-emits the legacy series during the transition window; this gauge tracks migration progress. Informational only — no alert consumes it.",
+		"Per-tenant count of deprecated threshold key spellings still present in the tenant's config during a key rename's transition window (e.g. mysql_cpu → mysql_threads_running); a tenant with none has no series. Resolve treats them as their canonical replacement and dual-emits the legacy series during the transition window; this gauge tracks migration progress. Informational only — no alert consumes it.",
 		[]string{"tenant"},
 		nil,
 	)
@@ -373,13 +371,13 @@ func (c *Collector) collectStateFilters(ch chan<- prometheus.Metric, stateFilter
 //
 // ⛔ Every series in this family must carry a distinct label set: two series
 // with equal labels do not degrade one event, they fail the whole Gather and
-// /metrics answers 500 for every tenant (#2003). Uniqueness is therefore held
+// /metrics answers 500 for every tenant. Uniqueness is therefore held
 // by the labels themselves, never by the free-text reason:
 //   - silence_expired     — one per (tenant, target_severity); `target: all`
 //     expands to warning + critical, which share the tenant's reason.
 //   - maintenance_expired — one per tenant (a single _state_maintenance key).
 //   - threshold_expired   — one per (tenant, metric key): the metric_key
-//     label (#2031), not the reason text, which two keys can share.
+//     label, not the reason text, which two keys can share.
 //
 // target_severity and metric_key are part of ONE label schema for all three
 // events, not per-event extras: the events that do not have one set it to
@@ -409,7 +407,7 @@ func emitConfigEvent(ch chan<- prometheus.Metric, tenant, event, reason, targetS
 }
 
 // collectSilentModes emits user_silent_mode for active silences; expired
-// silences emit da_config_event instead (v1.7.0) so Alertmanager inhibit
+// silences emit da_config_event instead so Alertmanager inhibit
 // stops and notifications resume. The active/expired split is
 // OperationalStatesAt's, not this method's.
 func (c *Collector) collectSilentModes(ch chan<- prometheus.Metric, ops config.OperationalStates) {
@@ -438,7 +436,7 @@ func (c *Collector) collectSilentModes(ch chan<- prometheus.Metric, ops config.O
 }
 
 // collectMaintenanceExpiries emits da_config_event when a maintenance window
-// has auto-deactivated (v1.7.0). Active windows need no event (their state
+// has auto-deactivated. Active windows need no event (their state
 // filter simply keeps emitting).
 //
 // It resolves at the scrape's `now`, like every other family (#3368: it used
@@ -446,7 +444,7 @@ func (c *Collector) collectSilentModes(ch chan<- prometheus.Metric, ops config.O
 //
 // Collect has already resolved the state filters (OperationalStatesAt), which
 // log the _state_maintenance parse WARNs when the maintenance filter is
-// declared, so this reading must not log them a second time (#2426).
+// declared, so this reading must not log them a second time.
 //
 // It returns the reading it emitted from, for Hooks.Observe.
 func (c *Collector) collectMaintenanceExpiries(ch chan<- prometheus.Metric, cfg *config.ThresholdConfig, now time.Time) []config.ResolvedMaintenanceExpiry {
@@ -483,11 +481,11 @@ func (c *Collector) collectThresholdExpiries(ch chan<- prometheus.Metric, expiri
 	}
 }
 
-// collectSeverityDedup emits user_severity_dedup flags (v1.2.0+).
+// collectSeverityDedup emits user_severity_dedup flags.
 func (c *Collector) collectSeverityDedup(ch chan<- prometheus.Metric, dedup []config.ResolvedSeverityDedup) {
 	dedupDesc := prometheus.NewDesc(
 		"user_severity_dedup",
-		"Severity dedup flag (1=enabled). Warning notifications suppressed when critical fires for same metric_group. v1.2.0+",
+		"Severity dedup flag (1=enabled). Warning notifications suppressed when critical fires for same metric_group.",
 		[]string{"tenant", "mode"},
 		nil,
 	)
@@ -501,12 +499,12 @@ func (c *Collector) collectSeverityDedup(ch chan<- prometheus.Metric, dedup []co
 	}
 }
 
-// collectConfigInfo emits threshold_exporter_config_info (v2.3.0): config
+// collectConfigInfo emits threshold_exporter_config_info: config
 // source + git revision for GitOps drift observability.
 func (c *Collector) collectConfigInfo(ch chan<- prometheus.Metric) {
 	configInfoDesc := prometheus.NewDesc(
 		"threshold_exporter_config_info",
-		"Config source metadata (info metric, always 1). Labels identify deployment mode and git revision. v2.3.0+",
+		"Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.",
 		[]string{"config_source", "git_commit"},
 		nil,
 	)
@@ -517,13 +515,13 @@ func (c *Collector) collectConfigInfo(ch chan<- prometheus.Metric) {
 	}
 }
 
-// collectMetadata emits tenant_metadata_info (v1.11.0): unconditional per-tenant
+// collectMetadata emits tenant_metadata_info: unconditional per-tenant
 // runbook_url/owner/tier labels, which rule-pack alert annotations query
-// (never joined into alert labels, #3483).
+// (never joined into alert labels).
 func (c *Collector) collectMetadata(ch chan<- prometheus.Metric, metadata []config.ResolvedMetadata) {
 	metadataDesc := prometheus.NewDesc(
 		"tenant_metadata_info",
-		"Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries. v1.11.0+",
+		"Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries.",
 		[]string{"tenant", "runbook_url", "owner", "tier"},
 		nil,
 	)
@@ -545,8 +543,7 @@ func (c *Collector) collectMetadata(ch chan<- prometheus.Metric, metadata []conf
 // presence of its exporter for the tenant and raises
 // <Pack>ThresholdNotConfigured (info, e.g. RedisThresholdNotConfigured): the
 // alert on that key has no threshold and stays silent. The tenant arms it:
-// the built-in layer values every such key off, so a tenant value is read
-// (#4163).
+// the built-in layer values every such key off, so a tenant value is read.
 //
 // Not counted against max_metrics_per_tenant (that cap is on user_threshold
 // rows): at most one series per generated key per subscribed tenant.
@@ -558,7 +555,8 @@ func (c *Collector) collectUnsetThresholds(ch chan<- prometheus.Metric, unset []
 		"user_threshold_unset",
 		"Always 1: a threshold key the platform ships no value for that serves this tenant no threshold and that it "+
 			"does not disable; only tenants whose state filter unset_thresholds is on. The alert reading it stays "+
-			"silent until the tenant writes a threshold or disable (#1200 D-A A3, #4163).",
+			"silent until the tenant writes a threshold or disable. Each rule pack raises <Pack>ThresholdNotConfigured (info, "+
+			"e.g. RedisThresholdNotConfigured) for its keys while its exporter reports for the tenant.",
 		[]string{"tenant", "pack", "key"},
 		nil,
 	)
@@ -573,7 +571,7 @@ func (c *Collector) collectUnsetThresholds(ch chan<- prometheus.Metric, unset []
 }
 
 // collectTenantExpectedExporter emits tenant_expected_exporter=1 for every
-// entry a tenant DECLARES in `_expected_exporters` (#869, #3771, #4097) — one
+// entry a tenant DECLARES in `_expected_exporters` — one
 // series per entry:
 //
 //	tenant_expected_exporter{tenant, pack}                    a kind alone
@@ -586,7 +584,7 @@ func (c *Collector) collectUnsetThresholds(ch chan<- prometheus.Metric, unset []
 //
 // so each declared (tenant, pack) for which no live exporter of that kind
 // reports is flagged — a tenant with a dead mariadb exporter and a healthy
-// redis exporter fires for mariadb (#3771), where the pre-#3771 `on(tenant)`
+// redis exporter fires for mariadb, where the pre-#3771 `on(tenant)`
 // join let the redis target mask it. The label is `pack`, the one
 // user_threshold_unset{tenant, pack, key} carries: a kind IS a rule pack
 // (the ones with a presence metric, config.ExpectedExporterKinds).
@@ -615,7 +613,7 @@ func (c *Collector) collectUnsetThresholds(ch chan<- prometheus.Metric, unset []
 //
 // Deliberately a SEPARATE metric — the kind is NOT a label of
 // tenant_metadata_info: that is a load-bearing 1-series-per-tenant info
-// metric every rule-pack alert's metadata annotations query (#3483; it was
+// metric every rule-pack alert's metadata annotations query (it was
 // joined into alerts before), so widening its label set is forbidden.
 func (c *Collector) collectTenantExpectedExporter(ch chan<- prometheus.Metric, expected []config.ExpectedExporters) {
 	// One family, two label sets (the collector is unchecked, Describe sends
@@ -623,7 +621,8 @@ func (c *Collector) collectTenantExpectedExporter(ch chan<- prometheus.Metric, e
 	const help = "Liveness expectation (always 1) for each entry a tenant declares in _expected_exporters: " +
 		"{tenant, pack} for an exporter kind written alone (an exporter of that kind answering in any cluster is enough), " +
 		"{tenant, pack, expected_cluster} for kind@cluster (one must answer in that cluster). " +
-		"LHS of the TenantExporterAbsent anti-join (#869, #3771, #4097). One series per entry."
+		"LHS of the TenantExporterAbsent anti-join: it fires for each declared (tenant, pack) no live exporter of that kind reports for. " +
+		"One series per entry; a tenant that declares nothing has none."
 	// The label set is the entry's: built here, so the README parity test
 	// (metrics_readme_parity_test.go) reads the family as one whose labels
 	// are decided at scrape time and checks its name.

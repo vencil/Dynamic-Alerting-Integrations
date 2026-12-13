@@ -220,25 +220,31 @@ class TestUnreadablePacksAreUnknownInBothTools:
 
 
 class TestImageShipsEveryPackThatReadsAThreshold:
-    """image 裡 _threshold_alerts 讀的是 build.sh 搬進去的 pack。"""
+    """image 裡 _threshold_alerts 讀的是 build.sh 搬進去的 pack。
+
+    build.sh 搬的是 ``_shipped_set`` 算出來的集合；pack 經由
+    ``_rule_packs_generated.SHIPS_WITH``（由 registry 生成）進入那個集合。
+    """
 
     def _threshold_packs(self):
         return {p.name for p in REPO_PACKS
                 if "alert_threshold:" in p.read_text(encoding="utf-8")}
 
-    def test_build_sh_ships_them(self):
-        from _lint_helpers import BUILD_SH_PATH, parse_build_sh_repo_data_files
-        shipped = {os.path.basename(p)
-                   for p in parse_build_sh_repo_data_files(BUILD_SH_PATH)
+    def test_the_image_ships_them(self):
+        from _shipped_set import compute_tree
+        shipped = {os.path.basename(p) for p in compute_tree().repo_data_files()
                    if os.path.basename(p).startswith("rule-pack-")}
         assert shipped == self._threshold_packs()
         # The image answers "unknown" for good when a declared one is not shipped.
         assert ta._METRIC_READER_PACKS <= shipped
 
-    def test_the_completeness_lint_pairs_them(self):
-        from check_build_completeness import REQUIRED_DATA_FILES
-        assert set(REQUIRED_DATA_FILES["_threshold_alerts.py"]) == \
+    def test_they_ship_because_the_module_it_imports_declares_them(self):
+        """The packs ride on the generated module, so the list is written once."""
+        import _rule_packs_generated as gen
+        assert {os.path.basename(p) for p in gen.SHIPS_WITH} == \
             self._threshold_packs()
+        # the import is what pulls the generated module (and so the packs) in
+        assert ta.THRESHOLD_PACKS is gen.THRESHOLD_PACKS
 
 
 class TestMetricReaders:

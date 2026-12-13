@@ -1,6 +1,6 @@
 package main
 
-// builtin_defaults_doc_test.go — effective's `builtin_defaults` (#3832): the
+// builtin_defaults_doc_test.go — effective's `builtin_defaults`: the
 // built-in table this binary was compiled with and, per key, what the
 // exporter's build of the tree does with it. validate-config's
 // platform_defaults row prints this answer and works out nothing itself, so
@@ -174,7 +174,7 @@ func TestBuiltinDefaultsDoc_ATenantFileTheLoadDropsLeavesTheRootJudged(t *testin
 // TestBuiltinDefaultsDoc_TheTenantCountIsWhatMetricsServes: `tenants` counts
 // the tenants /metrics serves the platform's value — none written, null, or
 // a value that falls back (in the tenant's file or a subtree) — and not those
-// that set a number or `disable` (#3832 review: key_sources alone said 2).
+// that set a number or `disable`.
 func TestBuiltinDefaultsDoc_TheTenantCountIsWhatMetricsServes(t *testing.T) {
 	t.Parallel()
 	k := sortedBuiltinKeys()[0]

@@ -1,8 +1,8 @@
 package main
 
-// #2032: a /metrics Gather failure (duplicate series, shape as in
-// served_series_duplicate_test.go) used to answer 500 with nothing in any
-// log and no counter. MetricsHandler now wires promhttp's ErrorLog to the
+// A /metrics Gather failure (duplicate series, shape as in
+// served_series_duplicate_test.go) must not answer 500 with nothing in any
+// log and no counter. MetricsHandler wires promhttp's ErrorLog to the
 // manager's logger seam and its Registry to the exporter's registry.
 //
 // Seams: logger via SetLogger (per-test buffer); no globals, so parallel.

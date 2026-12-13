@@ -51,7 +51,8 @@ _CONFIG_DIFF = _REPO_ROOT / "scripts/tools/ops/config_diff.py"
 sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "ops"))
 sys.path.insert(0, str(_TESTS_DIR / "ops"))
 
-import init_project as ip  # noqa: E402
+import _init_generate  # noqa: E402
+import _init_pins  # noqa: E402
 from test_generated_ci_artifacts import (  # noqa: E402
     _GL_BLAST_RADIUS_JOB,
     _GL_PIPELINE,
@@ -72,14 +73,14 @@ _needs_tools = pytest.mark.skipif(
 def pipeline(tmp_path_factory) -> dict:
     """The generated GitLab pipeline, through the real write path."""
     target = tmp_path_factory.mktemp("init-gitlab")
-    ip.run_init(
+    _init_generate.run_init(
         {
             "ci": "gitlab",
             "deploy": "kustomize",
             "rule_packs": ["mariadb"],
             "tenants": ["db-a"],
             "namespace": "monitoring",
-            "da_tools_image": ip.DA_TOOLS_IMAGE,
+            "da_tools_image": _init_pins.DA_TOOLS_IMAGE,
         },
         str(target),
     )

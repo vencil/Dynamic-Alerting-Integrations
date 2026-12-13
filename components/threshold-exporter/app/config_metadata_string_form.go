@@ -7,7 +7,7 @@ import (
 )
 
 // metadataStringFormOf lists, sorted, the entries of the config being
-// committed that write `_metadata` as a string (#2859), as
+// committed that write `_metadata` as a string, as
 // "<file>: tenants.<id>" (directory mode) or "tenants.<id>" (single file).
 //
 // Directory mode reads every file the commit was merged from

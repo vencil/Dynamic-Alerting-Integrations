@@ -9,7 +9,7 @@ import (
 )
 
 // scheduledReservedOf lists, sorted, the entries of the config being
-// committed that write a reserved key with a schedule (#3269), as
+// committed that write a reserved key with a schedule, as
 // "<file>: tenants.<id>.<key>" (directory mode) or "tenants.<id>.<key>"
 // (single file) — the entries whose schedule the decode dropped, keeping
 // only the `default` every reader of the key reads
@@ -21,8 +21,9 @@ import (
 // file mode reads cfg, which is that file's own decode.
 //
 // A subtree `_defaults.yaml` is not a partial: its entries come from the
-// defaults-chain cache the overlay reads (subtree, the committed
-// hierarchy's parsedDefaults), judged by the same function and split by
+// defaults-chain cache (subtree, the committed hierarchy's parsedDefaults,
+// each level read as the overlay reads it), judged by the same function and
+// split by
 // what the overlay does with each (config.SubtreeScheduledReserved, the
 // verdict applySubtreeDefaults acts on), as "<file>: defaults.<key>":
 // applied as its `default` alone (defaultOnly, beside the tenant entries),

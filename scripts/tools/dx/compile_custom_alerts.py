@@ -95,7 +95,6 @@ except Exception:  # pragma: no cover
 import _lib_tenant_values as tv  # noqa: E402
 
 
-PACK_NAME = "custom-alerts"
 DEFAULT_CONFIG_REL = "components/threshold-exporter/config/conf.d"
 OUT_REL = "rule-packs/rule-pack-custom-alerts.yaml"
 

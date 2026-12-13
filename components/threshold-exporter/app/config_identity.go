@@ -1,6 +1,6 @@
 package main
 
-// GET /api/v1/config/identity — WHICH bytes this process is serving (#2069).
+// GET /api/v1/config/identity — WHICH bytes this process is serving.
 //
 // A machine-read contract, versioned by its `schema` field: patch-config
 // (scripts/tools/ops/patch_config.py) gets the same value for the ConfigMap
@@ -32,8 +32,8 @@ package main
 // ⛔ ONE RLock FOR ALL FIELDS. installConfig writes config, lastHash,
 // lastReload and m.flat (parseFailed) in one lock window; reading them in
 // several would let a reload land between the reads and pair one install's
-// hash with another's parse_failed. Reloads are serialised by reloadMu
-// (#2122), but this reader does not take it, and within ONE reload the
+// hash with another's parse_failed. Reloads are serialised by reloadMu,
+// but this reader does not take it, and within ONE reload the
 // hierarchy plane is written in a DIFFERENT lock window from the one this
 // reads, so nothing from m.hierarchy (hashes, merged_hash) may be added here.
 

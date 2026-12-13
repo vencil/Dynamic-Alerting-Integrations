@@ -1,6 +1,6 @@
 package main
 
-// #3379: the exporter's undeliverable ERROR and gauge read the set da-guard's
+// The exporter's undeliverable ERROR and gauge read the set da-guard's
 // subtree_default_undeliverable reads (config.FlatBuild.Undeliverable), and a
 // subtree `disable` of a key the root never declares is one WARN, not that
 // ERROR (config.FlatBuild.DisabledUndeclared).
@@ -9,10 +9,10 @@ package main
 // ConfigManager (gauge, log, /metrics) and judged by da-guard's own path
 // (config.ScopeEffective → guard.CheckDefaultsImpact, the inputs
 // cmd/da-guard's buildCheckInput hands it for this finding), and the two
-// tenant sets must be equal. Before #3379 the exporter read the unfiltered
-// set: `redis_evicted_keys: disable` under a root that never declares it
-// counted 1 and logged the ERROR while da-guard reported nothing, and a
-// subtree `_routing_bogus: 5` did the same.
+// tenant sets must be equal. Reading the unfiltered set would make
+// `redis_evicted_keys: disable` under a root that never declares it count 1
+// and log the ERROR while da-guard reports nothing, and a subtree
+// `_routing_bogus: 5` would do the same.
 //
 // The da-guard binary's exit codes for the same shapes are pinned in
 // cmd/da-guard (TestUndeliverable_DisableAndRoutingShapes).
@@ -124,7 +124,7 @@ func TestSubtreeUndeliverable_ExporterAndGuardReadOneSet(t *testing.T) {
 		{
 			// finance/ hands down 100 (undeliverable for t-fin); finance/us/
 			// switches it off for t-fin-us, which is the WARN's, not the
-			// gauge's (it counted 2 before #3379).
+			// gauge's (the unfiltered set would count 2).
 			name: "A8 value above, disable below",
 			files: map[string]string{
 				"_defaults.yaml":            root,
@@ -153,7 +153,7 @@ func TestSubtreeUndeliverable_ExporterAndGuardReadOneSet(t *testing.T) {
 			files: fin(root, "defaults:\n  _routing_bogus: disable\n"),
 		},
 		{
-			// Not carried (#3341): subtree_default_reserved_key's.
+			// Not carried: subtree_default_reserved_key's.
 			name:  "unregistered underscore key",
 			files: fin(root, "defaults:\n  _myth: 5\n"),
 		},
@@ -162,7 +162,7 @@ func TestSubtreeUndeliverable_ExporterAndGuardReadOneSet(t *testing.T) {
 			files: fin(root, "defaults:\n  _silent_mode: disable\n"),
 		},
 		{
-			// #3378: a subtree `_critical` over a base the root only
+			// A subtree `_critical` over a base the root only
 			// declares (no value) serves no critical row.
 			name: "critical over a declared-only base",
 			files: fin("defaults:\n  mysql_connections: 80\noptional_overrides:\n  - redis_evicted_keys\n",
@@ -275,7 +275,7 @@ func (p printer) Print(v ...any) {
 	}
 }
 
-// #3379 review: the WARN is written once per change of DisabledUndeclared,
+// The WARN is written once per change of DisabledUndeclared,
 // through the ERROR's own memory (undeliverableLogState), not once per
 // reload. Driven through the watch path's reload (diffAndReload), which
 // rebuilds the flat config — and so reaches commitFlatFrom — on a

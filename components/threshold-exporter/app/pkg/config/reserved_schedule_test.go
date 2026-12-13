@@ -1,6 +1,6 @@
 package config
 
-// reserved_schedule_test.go — #3269: a reserved key written with a schedule
+// reserved_schedule_test.go — a reserved key written with a schedule
 // (`overrides:` / `expires:` / `reason:`) is read as its `default` alone on
 // every plane — the typed decode, the subtree overlay, tenant-api's merge,
 // the walker's reported config — and refused by the write gate, with a
@@ -144,7 +144,7 @@ func TestParseConfigFile_ScheduledReservedInAProfile(t *testing.T) {
 
 // Not a schedule: a mapping key's mapping (its `default`, `overrides` and
 // `expires` are fields of it, kept whole by keepReservedMappings), a
-// `_profile` written `{default: <name>}` (#2433's election form), and a
+// `_profile` written `{default: <name>}` (an election form), and a
 // threshold's schedule (honoured).
 func TestScheduledReserved_NotMisjudged(t *testing.T) {
 	t.Parallel()
@@ -176,8 +176,7 @@ func TestScheduledReserved_NotMisjudged(t *testing.T) {
 			}
 		})
 	}
-	// The mapping is kept whole (the probe that started #3269 once read
-	// _metadata's owner as lost): owner is still there.
+	// The mapping is kept whole: owner is still there.
 	md := mustParse(t, rsDoc("_metadata", "{default: x, owner: team-a, tier: tier-1}"))
 	if !strings.Contains(md.Tenants["t1"]["_metadata"].Default, "owner: team-a") {
 		t.Errorf("_metadata = %q, want the mapping whole", md.Tenants["t1"]["_metadata"].Default)
@@ -313,11 +312,9 @@ func rsTree(t *testing.T, files map[string]string) string {
 	return writeUndeliverableTree(t, all)
 }
 
-// A subtree `_defaults.yaml` hands no reserved key down (#3341), windowed or
+// A subtree `_defaults.yaml` hands no reserved key down, windowed or
 // not: `_silent_mode` / `_severity_dedup` / a windowed `_state_` key whose
-// default is `disable` are all left out, as the scalar `disable` is. (Until
-// #3341 the overlay applied their `disable` default alone, #3295; this test
-// pinned that and now pins the sunset.)
+// default is `disable` are all left out, as the scalar `disable` is.
 func TestLoadDir_SubtreeScheduledReservedIsNotApplied(t *testing.T) {
 	t.Parallel()
 	dir := rsTree(t, map[string]string{
@@ -365,7 +362,7 @@ func TestLoadDir_TenantScheduledReservedIsNoCut(t *testing.T) {
 // The walker's reported config (/effective, `da-guard effective`) shows a
 // scheduled reserved value as its default; a mapping key keeps its mapping.
 // merged_hash still hashes the merge as written. A subtree's scheduled
-// reserved key is not shown at all (#3341): not_served names its file.
+// reserved key is not shown at all: not_served names its file.
 func TestResolveEffective_ScheduledReservedShowsDefault(t *testing.T) {
 	t.Parallel()
 	dir := rsTree(t, map[string]string{

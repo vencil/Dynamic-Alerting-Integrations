@@ -39,6 +39,25 @@ func TestConfdEncode(t *testing.T) {
 	}
 }
 
+// Both key lists are read by decodeStringList (strictjson): exactly one JSON
+// value, no trailing data, and null is refused both as the list and as an
+// element, never read as an empty list or as "".
+func TestConfdKeyLists_OneReading(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{confdEncodeCmd}, {confdDecodeCmd, "--keys"}} {
+		for _, stdin := range []string{
+			`null`, `["a.yaml", null]`, `["a.yaml"] []`, `["a.yaml"] x`, "[\"a\xff.yaml\"]", `["a\udc00.yaml"]`, ``,
+		} {
+			if rc, out, _ := runCmd(t, stdin, args...); rc != exitCallerErr || out != "" {
+				t.Errorf("%v, stdin %q: rc=%d out=%q, want %d and nothing", args, stdin, rc, out, exitCallerErr)
+			}
+		}
+		if rc, _, errOut := runCmd(t, `[]`, args...); rc != exitOK {
+			t.Errorf("%v, an empty list: rc=%d stderr=%s", args, rc, errOut)
+		}
+	}
+}
+
 func TestConfdDecode_IntoAndParseTreeRefusal(t *testing.T) {
 	t.Parallel()
 	mount, into := t.TempDir(), filepath.Join(t.TempDir(), "tree")

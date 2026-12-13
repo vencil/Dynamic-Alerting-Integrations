@@ -1,8 +1,8 @@
 package main
 
-// #2518: a threshold written as YAML null, at every layer that can carry one,
-// in both #1231 spellings. Owner's ruling (option a): a null means "this
-// layer has no value — use the next layer down", the walker's rule.
+// A threshold written as YAML null, at every layer that can carry one,
+// in both alias spellings. A null means "this layer has no value — use the
+// next layer down", the walker's rule.
 //
 // The product: root `_defaults.yaml` × `sub/_defaults.yaml` × the elected
 // profile × a root platform file's `tenants:` entry, each absent / a value
@@ -16,7 +16,7 @@ package main
 //  2. /metrics (servedValuesFilled over LoadDirReportAt — exactly `da-guard
 //     served-values`, the collector's own Gather) serves that same value
 //     when the root declares the threshold. When the root does not (absent,
-//     or — the #2518 root cell — null), nothing is served, and a value the
+//     or — the root cell — null), nothing is served, and a value the
 //     tenant's effective config still shows must be NAMED: by the
 //     subtree_default_undeliverable finding, or in served-values `unserved`
 //     — and, when the root writes null, by exactly one da-guard finding
@@ -29,13 +29,11 @@ package main
 // Every layer's null is therefore held to "same as absent" by (1)+(2): the
 // model has no other way to see it.
 //
-// Measured when written (the full run): 8125 cells. On main f283c4e9 (the
-// pkg/config half of the fix reverted) 3942 wrong: 3250 root-null cells
-// serving 0, 464 served values that fell back past a sub / profile /
-// platform value to the root, 900 walker values that did the same (a
-// platform or profile null counted as owning the key), 96 wrong
-// redundant_override advice. With the fix 0. `-short` runs the tenant
-// values 40 and 90 only.
+// The shapes that must not occur: a root-null cell serving 0, a served
+// value or a walker value that falls back past a sub / profile / platform
+// value to the root (a platform or profile null counted as owning the key),
+// and wrong redundant_override advice. `-short` runs the tenant values 40 and
+// 90 only.
 
 import (
 	"fmt"
@@ -102,7 +100,7 @@ func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
 	var o nullMatrixObs
 
 	at := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
-	cfg, rep, _, err := config.LoadDirReportWrittenAt(dir, log.New(io.Discard, "", 0), at) // the instant served (#4436)
+	cfg, rep, _, err := config.LoadDirReportWrittenAt(dir, log.New(io.Discard, "", 0), at) // the instant served
 	if err != nil {
 		t.Fatalf("LoadDirReportWrittenAt: %v", err)
 	}
@@ -216,7 +214,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 						// Nothing else is written into dir, and every reader in
 						// nullMatrixObserve is a cold scan (no prior, no mtime
 						// fast-path), so a cell reads the tree a fresh TempDir
-						// would have given it (#3180). Cost of the full run: 8125
+						// would have given it. Cost of the full run: 8125
 						// cells over 625 trees (13 tenant states each; `-short`
 						// 7), each cell one LoadDirReportAt + one EffectiveTree +
 						// one guard run.
@@ -240,7 +238,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 									break
 								}
 							}
-							// #4163: the built-in layer values the alias pair off,
+							// The built-in layer values the alias pair off,
 							// so the root declares it whatever it writes: a root
 							// null or nothing falls to off, and the topmost
 							// non-null layer is served.
@@ -262,7 +260,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 								bad = true
 								t.Errorf("%s: effective shows %s, /metrics serves nothing, and nothing names it", name, want)
 							case root.value == "null" && o.findings != 0:
-								// #4163: a root null of a key of the built-in layer
+								// A root null of a key of the built-in layer
 								// leaves the layer's value, so it causes nothing.
 								bad = true
 								t.Errorf("%s: root null with effective %s: %d findings name it, want none", name, want, o.findings)

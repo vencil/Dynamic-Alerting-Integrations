@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Running a test where a mode bit really denies (#3206). Under uid 0 a
+// Running a test where a mode bit really denies. Under uid 0 a
 // chmod denies nothing, so such a test re-executes its own binary as uid
 // 65534 (setpriv) and runs there.
 const (

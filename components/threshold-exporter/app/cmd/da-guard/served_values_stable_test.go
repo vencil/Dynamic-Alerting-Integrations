@@ -1,6 +1,6 @@
 package main
 
-// #3323: the same tree must give the same served-values output on every run.
+// The same tree must give the same served-values output on every run.
 //
 // tests/golden/fixtures/mixed-mode/conf.d carries a tenant (`tenant-keys`)
 // whose `_x` is a mapping with two timestamp keys. Before the fix, yaml.v3 left

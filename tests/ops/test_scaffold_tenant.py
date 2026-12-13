@@ -1643,3 +1643,14 @@ def test_a_file_written_again_is_replaced_not_appended(tmp_path):
     path.write_text("an older and longer report\n" * 3, encoding="utf-8")
     st._perform_writes(tmp_path, [], [(str(path), "# new\n")])
     assert path.read_text(encoding="utf-8") == "# new\n"
+
+
+
+# ── 重構 W2：互動多選不重複 ────────────────────────────────────────────
+def test_prompt_multi_drops_duplicates_keeping_order(monkeypatch):
+    """以前 `1,1,2` 回 `[a, a, b]`，同一個 DB 被處理兩次。"""
+    import scaffold_tenant
+    answers = iter(["2,1,2,1"])
+    monkeypatch.setattr(scaffold_tenant, "_ask", lambda prompt: next(answers))
+    got = scaffold_tenant.prompt_multi("pick", [("a", "A"), ("b", "B"), ("c", "C")])
+    assert got == ["b", "a"]

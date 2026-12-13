@@ -92,11 +92,11 @@ func TestScopeEffective_RoutingOverrideInf_ResolvesWithPythonHash(t *testing.T) 
 	if len(scoped.Tenants) != 1 {
 		t.Fatalf("got %d tenants, want 1", len(scoped.Tenants))
 	}
-	// #3832: the merged config also holds the built-in layer, so Python's
+	// The merged config also holds the built-in layer, so Python's
 	// hash is of that body with the built-in keys (integral values written
 	// as ints, as yaml loads them) beside `_routing`; it was b35b4f8f5c95253c
 	// for `_routing` alone.
-	const wantHash = "9faaef91e3c5b555"
+	const wantHash = "ea93228879926136"
 	if got := scoped.Tenants[0].MergedHash; got != wantHash {
 		t.Errorf("merged_hash = %q, want Python's %q", got, wantHash)
 	}

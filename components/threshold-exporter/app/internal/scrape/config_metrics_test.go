@@ -1,8 +1,7 @@
 package scrape
 
-// The config metrics moved here from package main (#2115); #2254 (#2153) added
-// three gauges and appended scan / reload buckets. This pins that what Register
-// installs still carries them, so the registry da-guard served-values builds
+// What Register installs carries the three config-shape gauges and the
+// appended scan / reload buckets, so the registry da-guard served-values builds
 // and the exporter's /metrics registry both expose them.
 
 import (
@@ -64,7 +63,7 @@ func TestRegister_ConfigShapeGaugesAndAppendedBuckets(t *testing.T) {
 	}
 }
 
-// #2452: da_config_scan_failures_total is registered with the rest, as a
+// da_config_scan_failures_total is registered with the rest, as a
 // counter labelled by reason only (the label set is what bounds it).
 func TestRegister_ScanFailuresCounter(t *testing.T) {
 	reg := prometheus.NewRegistry()

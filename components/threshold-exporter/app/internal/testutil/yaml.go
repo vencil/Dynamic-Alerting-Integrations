@@ -98,8 +98,7 @@ func WriteFilePathMode(t testing.TB, path, content string, mode os.FileMode) str
 // forward-slash repo-relative paths joined onto tmp; an empty value means
 // "create the directory", a non-empty value writes it as a file (parent
 // dirs auto-created via WriteFile). Generic — no domain coupling; shared by
-// pkg/config/scope_test.go and cmd/da-guard/main_test.go, which each used to
-// carry an identical local copy.
+// pkg/config/scope_test.go and cmd/da-guard/main_test.go.
 func WriteTree(t testing.TB, tmp string, files map[string]string) {
 	t.Helper()
 	for rel, body := range files {

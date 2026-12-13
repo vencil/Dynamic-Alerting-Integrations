@@ -1,6 +1,6 @@
 package main
 
-// #3835: the key verdict is judged over each tenant's whole UTC day; --at
+// The key verdict is judged over each tenant's whole UTC day; --at
 // decides what has expired and nothing else. Every tree here is run at a
 // minute inside its window (01:15) and one outside it (12:00) of the same
 // day: the documents must be byte-for-byte the same but for `at`, and
@@ -75,11 +75,10 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 		check func(t *testing.T, doc map[string]any)
 	}{
 		{
-			// The issue's own tree: in the window cpu_pct ("70:critical")
+			// In the window cpu_pct ("70:critical")
 			// and cpu_pct_critical give one series, so /metrics cannot be
 			// gathered there. Both keys are read (the rows built before the
-			// Gather); the collision is the main gate's. Before #3835: rc 2
-			// inside the window, a disable_noop warning outside it.
+			// Gather); the collision is the main gate's, not a finding here.
 			"two keys colliding inside a window",
 			ta("    cpu_pct: \"70:critical\"\n    cpu_pct_critical:\n      default: disable\n" +
 				"      overrides:\n        - window: \"01:00-01:59\"\n          value: \"95\"\n"),
@@ -99,7 +98,6 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 			// windows, a dead window. No part of the day has a row for it;
 			// the window's no_row is the reason, not the noop disable, and
 			// its dead entry is not judged on top of the unread error.
-			// Before #3835: a dead_entry error only outside the window.
 			"an undeclared key, disabled outside its windows, with a dead entry",
 			ta("    nodecl_pct:\n      default: disable\n      overrides:\n" +
 				"        - window: \"01:00-01:59\"\n          value: \"5\"\n" +
@@ -118,8 +116,7 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 		{
 			// C2: a window value the resolver refuses ("abc") and a dead
 			// window. The key is read (its value is the main gate's), and
-			// its dead entry is an error all day. Before #3835: unread
-			// (value_unparsed) inside the window.
+			// its dead entry is an error all day.
 			"a refused window value and a dead entry",
 			ta("    cpu_pct_critical:\n      default: \"95\"\n      overrides:\n" +
 				"        - window: \"01:00-01:59\"\n          value: \"abc\"\n" +
@@ -136,7 +133,7 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 		{
 			// E: the root switches cpu_pct off; the tenant serves 70 and
 			// switches it off in a window — read, the window's `disable` a
-			// noop. Before #3835: disable_noop inside the window only.
+			// noop, and no finding.
 			"a noop disable in a window of a read key",
 			map[string]string{"_defaults.yaml": "defaults:\n  cpu_pct: disable\n",
 				"ta.yaml": "tenants:\n  ta:\n    cpu_pct:\n      default: \"70\"\n      overrides:\n" +
@@ -155,7 +152,7 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 			// any part of the day it reads a value (no_row), but inside the
 			// window its `disable` switches its dimensional key off — an
 			// effective `disable`, so the exporter read the base. Read, with
-			// whatever reason the other parts give (#3835 review): the key's
+			// whatever reason the other parts give: the key's
 			// day reason is no_row, not disabled.
 			"an effective disable in a window, no row elsewhere",
 			map[string]string{"_defaults.yaml": wholeDayRoot + "dimensions:\n  nodecl_pct: [db]\n",
@@ -173,8 +170,7 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 			},
 		},
 		{
-			// H: a `_critical` served only in a window. Before #3835:
-			// disable_noop outside the window only.
+			// H: a `_critical` served only in a window: read, no finding.
 			"a critical tier served only in a window",
 			ta("    cpu_pct_critical:\n      default: disable\n      overrides:\n" +
 				"        - window: \"01:00-01:59\"\n          value: \"95\"\n"),
@@ -231,7 +227,7 @@ func TestKeyVerdict_ExpiresStillDependsOnAt(t *testing.T) {
 	}
 }
 
-// No row of the document carries what /metrics served at --at (#3835: v3
+// No row of the document carries what /metrics served at --at (v3
 // has no `served`).
 func TestKeyVerdict_NoFieldOfOneInstant(t *testing.T) {
 	t.Parallel()

@@ -73,7 +73,7 @@ EXPECTED_DEPNAMES = {
     # test_busybox_is_matched_in_both_consumer_charts is the one that proves it.
     "busybox",
     # ADR-042 item 7: the threshold-exporter shard-owner init container.
-    # Independent of init_project.GITLAB_KUBECTL_IMAGE (the ref da-tools init
+    # Independent of _init_pins.GITLAB_KUBECTL_IMAGE (the ref da-tools init
     # hands customers), which is depName `delivered/alpine/kubectl` in its own
     # group — DELIVERED_DEPNAMES below.
     "alpine/kubectl",
@@ -101,11 +101,11 @@ FORGE_E2E_SCRIPT = "scripts/ops/forge_e2e_run.sh"
 # together; a file missing here is a pin a Renovate PR would leave behind.
 DELIVERED_SITES = {
     "delivered/alpine/kubectl": {
-        "scripts/tools/ops/init_project.py",
+        "scripts/tools/ops/_init_pins.py",
         ".github/workflows/nightly-image-scan.yaml",
     },
     "delivered/alpine/helm": {
-        "scripts/tools/ops/init_project.py",
+        "scripts/tools/ops/_init_pins.py",
         ".github/workflows/nightly-image-scan.yaml",
         # azure/setup-helm takes a version, not an image: the one site without
         # a digest (DELIVERED_VERSION_ONLY_FILES).
@@ -1008,7 +1008,7 @@ def _delivered_pin_table() -> dict[str, tuple[str, str]]:
 
 def test_every_delivered_third_party_pin_is_renovates_with_its_digest():
     """Each third-party pin da-tools init writes is `tag@sha256:<64 hex>` and is
-    extracted from init_project.py with exactly that tag and digest. A pin that
+    extracted from _init_pins.py with exactly that tag and digest. A pin that
     loses its anchor, its digest or its order (version line, then digest line)
     drops out of the extraction, and then no Renovate PR will ever move it."""
     cfg = _load_config()
@@ -1019,7 +1019,7 @@ def test_every_delivered_third_party_pin_is_renovates_with_its_digest():
             f"delivered pin {name}:{tag}@{digest!r} is not tag@sha256 (#4653)")
     extracted = {d["packageName"]: (d["currentValue"], d.get("currentDigest"))
                  for m in _delivered_managers(cfg) for d in _extract(m)
-                 if d["file"] == "scripts/tools/ops/init_project.py"}
+                 if d["file"] == "scripts/tools/ops/_init_pins.py"}
     assert extracted == table, (
         f"\n  pin table : {table}\n  extracted : {extracted}\n"
         "every delivered third-party pin needs its `# renovate:` anchor right "

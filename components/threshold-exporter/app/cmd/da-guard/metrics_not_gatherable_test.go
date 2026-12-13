@@ -1,6 +1,6 @@
 package main
 
-// #2031: the main gate refuses a tree whose /metrics cannot be gathered —
+// The main gate refuses a tree whose /metrics cannot be gathered —
 // the shapes the decode does not fold into one key — over the whole tree
 // whatever --scope says.
 
@@ -88,7 +88,7 @@ func TestGatherVerdict_EveryCutOfTheDay(t *testing.T) {
 		for _, hm := range []string{"00:00", "12:30", "23:59"} {
 			at, _ := time.Parse(time.RFC3339, "2026-07-01T"+hm+":00Z")
 			// Loaded for the instant read, as the exporter loads for the
-			// instant it serves: the merge decides `expires:` at load (#4436).
+			// instant it serves: the merge decides `expires:` at load.
 			cfg, _, err := config.LoadDirAt(dir, nil, at)
 			if err != nil {
 				t.Fatal(err)

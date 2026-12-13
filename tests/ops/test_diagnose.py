@@ -1225,3 +1225,37 @@ class TestGivenConfigDirIsNeverSilent:
         with pytest.raises(TypeError):
             diagnose.check("db-a", "http://prom", config_dir=self._tree(tmp_path),
                            chain={})
+
+
+
+# ── 重構 W2：tenant 進 PromQL 前跳脫 label 值 ─────────────────────────
+class TestTenantIsEscapedInPromql:
+    """以前 tenant 原樣插進 `tenant="…"`：含 `"` 或 `\\` 的值會改寫 selector
+    （`x",tenant=~".+` 讓查詢涵蓋所有租戶）。"""
+
+    TENANT = 'x",tenant=~".+\\'
+    ESCAPED = 'tenant="x\\",tenant=~\\".+\\\\"'
+
+    def _capture(self, monkeypatch):
+        sent = []
+
+        def fake(url, promql):
+            sent.append(promql)
+            return [], None
+        monkeypatch.setattr(diagnose, "query_prometheus", fake)
+        return sent
+
+    def test_every_query_of_a_check_carries_the_escaped_value(self, monkeypatch):
+        sent = self._capture(monkeypatch)
+        monkeypatch.setattr(diagnose, "pod_phase", lambda t: "Running")
+        monkeypatch.setattr(diagnose, "tenant_expected_kind",
+                            lambda t, u, d=None: (diagnose.MARIADB_KIND, None))
+        diagnose._check(self.TENANT, "http://prom:9090", base=None, chain=None)
+        assert len(sent) >= 3, sent
+        for q in sent:
+            assert self.ESCAPED in q, q
+
+    def test_the_expected_exporter_query(self, monkeypatch):
+        sent = self._capture(monkeypatch)
+        diagnose.tenant_expected_kind(self.TENANT, "http://prom:9090")
+        assert sent == ["tenant_expected_exporter{" + self.ESCAPED + "}"], sent

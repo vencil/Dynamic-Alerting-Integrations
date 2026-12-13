@@ -5,8 +5,8 @@ package main
 //
 // The cousin documents itself as producing "identical classification + dedup +
 // chain rules", and carried `// Hidden files skipped — match
-// scanDirHierarchical.` over a test that only looked at `path.Base(p)`. Nothing
-// checked the claim; #1589 is what that cost.
+// scanDirHierarchical.` over a test that only looked at `path.Base(p)`. This
+// file is what checks the claim.
 //
 // It lives in `package main` because that is the only package that can call
 // BOTH sides — the oracle is unexported here and `pkg/config` cannot import
@@ -33,11 +33,10 @@ import (
 // immediate parent passes the first two and still misses the third.
 // `_defaultſ.yaml` (U+017F) is a different axis: the fold RELATION. Lowercasing
 // leaves `ſ` alone, so the walker does not treat it as a chain carrier; Unicode
-// case folding (`strings.EqualFold`) maps it to `s` and does. `confdname`
-// folded until #1670, and this cell was then the one name where it and the
-// walker disagreed. The cell stays after that fix because it is still the only
-// thing here that would catch `ScanFromConfigSource` switching its own defaults
-// rule to a folding comparison — the shared matrix does not drive this scanner.
+// case folding (`strings.EqualFold`) maps it to `s` and does. The cell is the
+// only thing here that would catch `ScanFromConfigSource` switching its own
+// defaults rule to a folding comparison — the shared matrix does not drive
+// this scanner.
 var hiddenAxisCorpus = map[string]string{
 	"_defaults.yaml":     "defaults:\n  cpu_usage: 80\n",
 	"_defaultſ.yaml":     "defaults:\n  cpu_usage: 99\n",
@@ -56,9 +55,10 @@ var hiddenAxisCorpus = map[string]string{
 	"sub/_defaults.yaml":    "defaults:\n  cpu_usage: 81\n",
 	".cache/_defaults.yaml": "defaults:\n  cpu_usage: 82\n",
 
-	// ⛔ A cell where the WALKER ITSELF is wrong (#1674): its classifier folds
-	// case and files this into `defaults`, while `collectDefaultsChain` probes
-	// only the two lowercase literals — a carrier that reaches nobody's chain.
+	// ⛔ A case-variant carrier: the walker's classifier folds case and files
+	// this into `defaults`, and selectDefaultsCarriers picks one carrier per
+	// directory — here `sub/_defaults.yaml`, since a `.yaml` spelling beats a
+	// `.yml` one — so this file reaches nobody's chain.
 	// `ResolveEffective`, `describe_tenant.py` and `BuildFlatConfig` all include
 	// it; the walker is the only excluder of four readers. It is here because the
 	// cousin reproduces the fault faithfully, which is what parity means: a fix
@@ -157,7 +157,7 @@ func sortedTenantIDs(m map[string]string) []string {
 // ⛔ "REPRODUCES THE WALKER" IS NOT "IS CORRECT". The walker is the contract
 // for this cousin — the cousin exists to be its in-memory twin — but the walker
 // is not thereby right: it contradicts itself on a case-variant carrier and
-// three other readers disagree with it there (#1674). This test stops the
+// three other readers disagree with it there. This test stops the
 // cousin drifting from the walker. It is not evidence the walker is right and
 // must not be cited as such; where the walker is wrong the fix moves both
 // sides together, and this test correctly stays green through that.
@@ -215,13 +215,12 @@ func TestScanFromConfigSourceMatchesOracleOnHiddenPaths(t *testing.T) {
 		t.Errorf("hashed file set diverges:\n  oracle: %v\n  cousin: %v", want, got)
 	}
 
-	// ⛔ THE CHAIN, which this harness used to discard on both sides while the
-	// function it pins advertises "identical classification + dedup + CHAIN
-	// RULES". Comparing three of the four return values and dropping the fourth
-	// left a quarter of the documented contract with nothing behind it — a
-	// promise with no guard, which is the defect this whole file exists to
-	// catch. Today both sides reach the chain through the same
-	// `collectDefaultsChain` parameterised by `pathOps`, so this is expected to
+	// ⛔ THE CHAIN: the function this pins advertises "identical
+	// classification + dedup + CHAIN RULES", so all four return values are
+	// compared; dropping one would leave part of the documented contract
+	// with nothing behind it — a promise with no guard, which is the defect
+	// this whole file exists to catch. Both sides reach the chain through the
+	// same `chainFromCarriers` parameterised by `pathOps`, so this is expected to
 	// agree; that is the reason to pin it, not a reason to skip it. It stops
 	// agreeing the day `posixPathOps` and `nativePathOps` diverge at some
 	// boundary, and nothing else would notice.

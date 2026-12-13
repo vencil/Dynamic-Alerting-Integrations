@@ -1,6 +1,6 @@
 package config
 
-// #2377: an override whose value half does not parse falls through to State 2
+// An override whose value half does not parse falls through to State 2
 // (platform default). The `:severity` suffix belongs to that discarded value,
 // so it must not survive onto the default row — "7O:critical" has to resolve
 // exactly like the bare "7O" (default/warning). Keeping it produced mixed

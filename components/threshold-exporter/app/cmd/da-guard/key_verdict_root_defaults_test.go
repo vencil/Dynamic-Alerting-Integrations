@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// #4031: a `_` key of the root `defaults:` no reader reads is the key
+// A `_` key of the root `defaults:` no reader reads is the key
 // verdict's error on the root carrier, with or without a tenant — the one
 // verdict on it (validate-config's root_defaults row no longer says it).
 func TestKeyVerdict_RootDefaultsUnreadKeyWithOrWithoutATenant(t *testing.T) {
@@ -68,7 +68,7 @@ func TestKeyVerdict_RootDefaultsUnreadKeyWithOrWithoutATenant(t *testing.T) {
 	}
 }
 
-// #4031: root_defaults_reserved_key's fix by the key's shape — only a key
+// root_defaults_reserved_key's fix by the key's shape — only a key
 // some reader reads takes effect in a tenant's own entry.
 func TestGuard_RootReservedKeyFixByShape(t *testing.T) {
 	t.Parallel()
@@ -105,7 +105,7 @@ func TestGuard_RootReservedKeyFixByShape(t *testing.T) {
 	}
 }
 
-// #4031 review: the root's unread `_` keys are a fault of the file, judged
+// The root's unread `_` keys are a fault of the file, judged
 // whether or not every tenant is read — a write that brings a dropped or set
 // aside file back while editing the root is not refused for a key the tree
 // already had; one that adds such a key is.

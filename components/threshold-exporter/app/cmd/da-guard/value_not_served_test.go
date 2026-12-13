@@ -1,8 +1,8 @@
 package main
 
-// #2065: the gate refuses a value /metrics does not serve as written, and its
+// The gate refuses a value /metrics does not serve as written, and its
 // value_not_served findings are exactly `da-guard effective`'s not_served
-// restricted to the four written-value reasons.
+// restricted to the written-value reasons (config.ValueNotServedAsWritten).
 
 import (
 	"encoding/json"
@@ -124,8 +124,8 @@ func TestGuard_ValueNotServedControls(t *testing.T) {
 	}
 }
 
-// #3071: a severity suffix no threshold rule selects (`70:high`, the empty
-// `70:`) makes the value unreadable, as `7O:critical` is (#2377): the gate
+// A severity suffix no threshold rule selects (`70:high`, the empty
+// `70:`) makes the value unreadable, as `7O:critical` is: the gate
 // refuses the tree. `70:Critical` is read as critical and is not reported.
 func TestGuard_UnselectedSeveritySuffixIsValueNotServed(t *testing.T) {
 	t.Parallel()

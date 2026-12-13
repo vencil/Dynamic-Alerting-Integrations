@@ -42,6 +42,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import YamlFileError  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_input  # noqa: E402  (#3445: declared inputs are read by the lib)
 import _threshold_alerts  # noqa: E402  (#4519: which platform alerts read a metric)
 import _registry_lib  # noqa: E402  (#4270: a metric's pack, from the registry's metric_prefixes)
@@ -61,12 +62,6 @@ from _lib_tenant_values import (  # noqa: E402  (#2115)
 )
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, Report, json_file_text  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-
-# ---------------------------------------------------------------------------
-# Default paths (relative to script location for da-tools container)
-# ---------------------------------------------------------------------------
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-
 
 
 #: The kind of a top level da-guard reports as not a mapping (its message:
@@ -139,7 +134,7 @@ def load_tenant_configs(config_dir=None, tenant_config=None, tenant_text=None, a
       content as `_lib_input.document` read it once, #3797): the file as written — nothing inherited, since one
       file is not a tree /metrics serves (owner, #2115) — read the way the
       exporter reads YAML (#2906): ``da-guard parse-tree`` in file mode
-      (`_lib_parse_cache.read_file_alone`, VALUES), so an unquoted ``yes``
+      (`_lib_parse_cache.read_text_alone`, VALUES), so an unquoted ``yes``
       is the string "yes", a tenant id is its source text (``010`` →
       "010") and a date is a `_lib_parse_tree.Timestamp`. It unwraps the
       ``tenants:`` wrapper, and derives the flat-format tenant name via
@@ -385,10 +380,7 @@ def main():
                                        "(--json prints this JSON document)"),
         help="Write JSON report to file",
     )
-    parser.add_argument(
-        "--json", action="store_true",
-        help="Output JSON only",
-    )
+    add_json_arg(parser, "Output JSON only")
     parser.add_argument(
         "--at", default=None, metavar="RFC3339",
         help="--config-dir: the instant an `expires:` is judged at (default: now); "

@@ -1,7 +1,7 @@
 package main
 
 // config_platform_tenant_overlay_test.go — Go's half of
-// tests/shared/platform_tenant_overlay_matrix.json (#1982), plus the
+// tests/shared/platform_tenant_overlay_matrix.json, plus the
 // exporter-only properties the table cannot carry: the WARN lines and the
 // reload paths.
 //
@@ -47,37 +47,37 @@ const (
 )
 
 // ⛔ DisallowUnknownFields and a declared `_comment`, as the sibling
-// defaults_symlink_parity matrix does (#1967): a misspelt key would make a
+// defaults_symlink_parity matrix does: a misspelt key would make a
 // row test nothing while staying green.
 type overlayMatrix struct {
 	Comment []string `json:"_comment"`
 	Trees   []struct {
 		Name string `json:"name"`
 		// MetricKey is the threshold the metric / tenant_api columns read
-		// (#2368 alias rows); empty = overlayMetricKey.
+		// (the alias rows set it); empty = overlayMetricKey.
 		MetricKey string            `json:"metric_key"`
 		Files     map[string]string `json:"files"`
 		Expect    map[string]struct {
 			Metric        *float64       `json:"metric"`
-			TenantAPI     *float64       `json:"tenant_api"` // #2208: the tenant-api merge core (GET / write gate)
+			TenantAPI     *float64       `json:"tenant_api"` // the tenant-api merge core (GET / write gate)
 			Dedup         *string        `json:"dedup"`      // Python routing plane
 			GroupWait     *string        `json:"group_wait"` // Python routing plane
 			ExporterDedup *string        `json:"exporter_dedup"`
 			SilentMode    *string        `json:"silent_mode"`
-			Walker        *overlayWalker `json:"walker"` // #2019: /effective + describe_tenant
-			// Metadata (#2370, optional): the exporter's resolved _metadata,
+			Walker        *overlayWalker `json:"walker"` // /effective + describe_tenant
+			// Metadata (optional): the exporter's resolved _metadata,
 			// non-empty string fields by YAML key; nil = not asserted.
 			Metadata map[string]string `json:"metadata"`
 		} `json:"expect"`
 	} `json:"trees"`
 }
 
-// overlayWalker is the matrix's walker-plane column (#2019): what
+// overlayWalker is the matrix's walker-plane column: what
 // config.ResolveEffective (and describe_tenant.py) serve for the tenant.
 type overlayWalker struct {
 	EffectiveConfig map[string]any                 `json:"effective_config"`
 	PlatformOverlay []config.PlatformOverlaySource `json:"platform_overlay"`
-	ProfileOverlay  []config.ProfileOverlaySource  `json:"profile_overlay"` // #2117
+	ProfileOverlay  []config.ProfileOverlaySource  `json:"profile_overlay"`
 }
 
 func loadOverlayMatrix(t *testing.T) overlayMatrix {
@@ -135,7 +135,7 @@ func servedValue(m *ConfigManager, tenant string) (float64, bool) {
 	return servedValueFor(m, tenant, overlayMetricKey)
 }
 
-// servedValueFor is servedValue for any threshold key (#2368 alias rows).
+// servedValueFor is servedValue for any threshold key (the alias rows).
 func servedValueFor(m *ConfigManager, tenant, key string) (float64, bool) {
 	cfg := m.GetConfig()
 	if cfg == nil {
@@ -175,7 +175,7 @@ func exporterDedup(m *ConfigManager, tenant string) *string {
 }
 
 // exporterSilentMode is the sorted, comma-joined target severities
-// ResolveSilentModes yields for a tenant ("" = none), nil when absent.
+// ResolveSilentModesAt yields for a tenant ("" = none), nil when absent.
 func exporterSilentMode(m *ConfigManager, tenant string) *string {
 	cfg := m.GetConfig()
 	if _, ok := cfg.Tenants[tenant]; !ok {
@@ -232,7 +232,7 @@ func assertServed(t *testing.T, m *ConfigManager, where, tenant string, want *fl
 }
 
 // assertServedKey is assertServed for any threshold key. For a key that is
-// the target of a #1231 alias it also checks the legacy twin series
+// the target of an alias it also checks the legacy twin series
 // (`metric="cpu"` for mysql_threads_running): the transition-window
 // dual-emit must carry the same value, or a stale twin passes unseen.
 func assertServedKey(t *testing.T, m *ConfigManager, where, tenant, key string, want *float64) {
@@ -281,14 +281,14 @@ func TestPlatformTenantOverlayMatrix(t *testing.T) {
 						t.Errorf("%s: %s exporter _metadata = %v, want %v", tree.Name, tenant, got, want.Metadata)
 					}
 				}
-				// #2019: the walker plane must serve the same tenant values.
+				// The walker plane must serve the same tenant values.
 				// The column is checked against ResolveEffective here and
 				// against the /metrics columns of the same row, so a row
 				// cannot pin a walker answer that disagrees with /metrics.
 				assertWalkerRow(t, dir, tree.Name, tenant, want.Walker)
 				assertWalkerAgreesWithMetrics(t, tree.Name, tenant, key, want.Walker, want.Metric, want.SilentMode, want.ExporterDedup)
 				assertWalkerCriticalRowsServed(t, mgr, tree.Name, tenant, want.Walker)
-				// #2208: the tenant-api merge core, and why it may differ.
+				// The tenant-api merge core, and why it may differ.
 				assertTenantAPIRow(t, dir, tree.Name, tenant, key, want.TenantAPI)
 				assertTenantAPIAgreesWithMetrics(t, tree.Name, tenant, want.TenantAPI, want.Metric, want.Walker)
 			}
@@ -355,7 +355,7 @@ func assertTenantAPIRow(t *testing.T, dir, tree, tenant, key string, want *float
 // core serves what /metrics serves, with exactly one sanctioned gap: not
 // reached (null) while /metrics serves the tenant, only for a tenant
 // declared below the root (the walker column still resolves it). A profile
-// /metrics expands, the core expands too (#1385) — no exception for it.
+// /metrics expands, the core expands too — no exception for it.
 func assertTenantAPIAgreesWithMetrics(t *testing.T, tree, tenant string, api, metric *float64, w *overlayWalker) {
 	t.Helper()
 	switch {
@@ -390,7 +390,7 @@ func assertWalkerRow(t *testing.T, dir, tree, tenant string, want *overlayWalker
 		return
 	}
 	gotCfg, _ := json.Marshal(ec.EffectiveConfig)
-	// The table names the tree's own keys; the built-in layer (#3832) lies
+	// The table names the tree's own keys; the built-in layer lies
 	// under them for every tenant, each key the table does not set at the
 	// platform's value.
 	wantFull := map[string]any{}
@@ -419,7 +419,7 @@ func assertWalkerRow(t *testing.T, dir, tree, tenant string, want *overlayWalker
 	}
 }
 
-// assertWalkerCriticalRowsServed is the #2117 `_critical` cross-check: every
+// assertWalkerCriticalRowsServed is the `_critical` cross-check: every
 // `<base>_critical` key the walker column carries is the value of the
 // critical-severity row /metrics serves for <base>. A profile supplying
 // `pg_connections_critical` produces a real critical row (ApplyProfiles'
@@ -456,8 +456,8 @@ func assertWalkerCriticalRowsServed(t *testing.T, m *ConfigManager, tree, tenant
 // the /metrics columns say the exporter resolves (absent `_severity_dedup` =
 // "enable", absent `_silent_mode` = "").
 //
-// For an alias target key (#2368 rows) the walker's effective config carries
-// the threshold under exactly ONE spelling — the winning layer's (#2115):
+// For an alias target key (the alias rows) the walker's effective config
+// carries the threshold under exactly ONE spelling — the winning layer's:
 // both spellings present is a failure on its own, whatever their values.
 // A schedule value is compared by its `default:` and only when it has no
 // window (the metric column is read at the wall clock, so a window would
@@ -574,14 +574,12 @@ func TestNestedPlatformFileTenantsBlockIsNamed(t *testing.T) {
 // and existence after each one. On the carrier layout that reload is the
 // hierarchical one (commitFlatFrom on the reload's own scan) on every step.
 //
-// ⚠️ CARRIER LAYOUT ONLY, AND THAT IS A LOSS (#1577). This test reads what
+// ⚠️ CARRIER LAYOUT ONLY, AND THAT IS A LOSS. This test reads what
 // /metrics serves, and a tree with no `_defaults` carrier serves no threshold
 // row at all (measured: ResolveAt returns 0 rows for a tenant file setting
 // mysql_connections; 1 row once a carrier exists) — every key is "not in
 // defaults" — so on the only layout where the watch path takes
-// incrementalLoadFrom there is nothing for these assertions to read. It used
-// to reach config.PatchTenants through the removed `IncrementalLoad()` on the
-// carrier tree, a combination production never runs. On the flat layout
+// incrementalLoadFrom there is nothing for these assertions to read. On the flat layout
 // the fast path's precedence is pinned by the flat tree of
 // TestTheFastPathAlwaysLandsWhereAFullLoadWould (every tenant override
 // against a full load), and which tenants exist by the flat leg of
@@ -603,7 +601,7 @@ func TestPlatformTenantOverlaySurvivesReload(t *testing.T) {
 // overlayReloadTree is one platform-file layout for the reload tests below:
 // `platform` names tx at 60, `ty` serves 80 as the control. The flat layout
 // has no `_defaults` carrier, so the watch path reloads it through
-// incrementalLoadFrom; the carrier layout is reloaded hierarchically (#1577).
+// incrementalLoadFrom; the carrier layout is reloaded hierarchically.
 type overlayReloadTree struct {
 	name, platformFile, platform, ty string
 	flat                             bool
@@ -711,7 +709,7 @@ func snapshotServed(m *ConfigManager, probe []string) servedSnapshot {
 // reload) and the `_`-file skip in refreshTenantSources (without it the
 // committed tenantSources kept the orphan, attributed to `_defaults.yaml`).
 // Both halves live in incrementalLoadFrom, which the watch path reaches only
-// on the flat layout of overlayReloadTrees (#1577); the carrier layout pins
+// on the flat layout of overlayReloadTrees; the carrier layout pins
 // the hierarchical reload against the same oracle.
 func TestPlatformTenantOverlayReloadMatchesFreshLoad(t *testing.T) {
 	t.Parallel()
@@ -764,16 +762,15 @@ func TestPlatformTenantOverlayReloadMatchesFreshLoad(t *testing.T) {
 
 // TestPlatformOrphanWarnFollowsWhatIsServed: the orphan WARN names exactly
 // the platform entries the same commit does not serve. A tenant file that
-// turns unparseable drops its tenant on every reload path (#1980), so its
+// turns unparseable drops its tenant on every reload path, so its
 // platform entry is then an orphan and the WARN must say so.
 //
-// ⚠️ TWO TREES, ONE ANSWER (#1980). The watch path reaches the incremental
+// ⚠️ TWO TREES, ONE ANSWER. The watch path reaches the incremental
 // patch path only for a tree with no `_defaults` carrier (the flat leg, whose
 // per-tenant platform values live in `_profiles.yaml`); with a carrier every
-// reload is the hierarchical path's full flat rebuild. Until #1980 the flat
-// leg kept tx on its last good values (the patch path's fail-safe) and
-// asserted NO orphan WARN; the owner removed that fail-safe, so both legs now
-// drop tx, as a restart does, and both expect exactly one WARN.
+// reload is the hierarchical path's full flat rebuild. The patch path has no
+// fail-safe that keeps tx on its last good values, so both legs drop tx, as
+// a restart does, and both expect exactly one WARN.
 func TestPlatformOrphanWarnFollowsWhatIsServed(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

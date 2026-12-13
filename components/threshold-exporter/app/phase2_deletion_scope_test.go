@@ -1,6 +1,6 @@
 package main
 
-// go/ast guard for the phase-2 deletion scope of ADR-036 §11 (#2766, #2486):
+// go/ast guard for the phase-2 deletion scope of ADR-036 §11:
 // phase 2 deletes the Go code that imitates PyYAML, and what may be deleted
 // is decided by who still uses it. tests/shared/phase2_deletion_scope.json
 // declares those users; this test lists them from the source and goes red
@@ -10,12 +10,12 @@ package main
 //     <exporter module>/pkg/pyyamlcompat and <exporter module>/pkg/receiverspec,
 //     as (repo-relative directory, whether the importing file is a _test.go
 //     file) — a package the table calls deleted must be gone from disk and
-//     have none (ADR-036 step 3, #2905, deleted pyyamlcompat and
+//     have none (ADR-036 step 3 deleted pyyamlcompat and
 //     routingpolicy; a new import of either is red here before it fails to
 //     build);
 //   - the set of third_party/*.patch files on disk vs the table's patches.
 //
-// Package level, not per symbol (owner decision on #2766, 2026-10-10):
+// Package level, not per symbol:
 // routingpolicy and receiverspec mix code to delete with code to keep, and
 // that split is prose in the table, not rows.
 //
@@ -41,10 +41,6 @@ package main
 // reliant, nothing here proves it. A row is a directory × test-or-not, so a listed user that adds
 // another file importing the package stays green: this lists users, not how
 // much each uses.
-//
-// Until #2905 the table also listed every `.SpacesOnly` call, the option of
-// the vendored yaml.v3 spaces-only patch; the patch and its one caller
-// (pkg/routingpolicy) are deleted, so that list went with them.
 
 import (
 	"bufio"

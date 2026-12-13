@@ -1,6 +1,6 @@
 package main
 
-// #1978: a hierarchical cold load (coldHierarchyWith) merges from
+// A hierarchical cold load (coldHierarchyWith) merges from
 // the scan's own bytes and parses each defaults file once, instead of
 // recomputeMergedHash's per-tenant re-read and re-parse of the tenant file
 // and its whole chain. These tests pin that the change is invisible: the
@@ -115,7 +115,7 @@ func assertColdStateMatchesRecompute(t *testing.T, mgr *ConfigManager) int {
 		t.Fatal("no inheritance graph installed")
 	}
 
-	withhold := builtinWithheldOn(t, mgr.path) // #3832
+	withhold := builtinWithheldOn(t, mgr.path)
 	oracle := NewConfigManager(mgr.path)
 	oracleMetrics, _ := freshMetrics(t)
 	oracleLog, _ := newTestLogger()
@@ -195,9 +195,9 @@ func parsedDefaultsKeys(m map[string]map[string]any) []string {
 	return out
 }
 
-// TestColdLoadMergedHashesMatchRecompute is the byte-identity pin of #1978:
+// TestColdLoadMergedHashesMatchRecompute is the byte-identity pin:
 // every tenant's cold-load merged_hash equals the one recomputeMergedHash
-// (the pre-#1978 cold path, still the debounced path) derives from disk —
+// (the debounced path) derives from disk —
 // over the hand-written shape fixtures and the 1000-tenant-shaped bench
 // fixture at a smaller size — and a merge that fails on one path fails on
 // the other. It also runs a second, WARM fullDirLoad on each manager: that
@@ -358,7 +358,6 @@ func TestColdMergedHashMatchesRecomputeOnEveryError(t *testing.T) {
 // tenant, one logMergeSkip WARN per dependent tenant, a parse-failure
 // increment per dependent tenant plus the flat plane's own one for the
 // nested file, the parsedDefaults WARN, and the healthy tenant untouched.
-// The numbers are the ones the pre-#1978 path produced on the same tree.
 func TestColdLoadBrokenDefaultsKeepsItsSignal(t *testing.T) {
 	t.Parallel()
 	root := writeColdMergeFixture(t, map[string]string{
@@ -408,7 +407,7 @@ func TestColdLoadBrokenDefaultsKeepsItsSignal(t *testing.T) {
 }
 
 // TestReloadBrokenNestedDefaultsKeepsItsFlatPlaneCount is the RELOAD twin of
-// TestColdLoadBrokenDefaultsKeepsItsSignal (#2046): a nested `_defaults.yaml`
+// TestColdLoadBrokenDefaultsKeepsItsSignal: a nested `_defaults.yaml`
 // that turns syntactically broken on an incremental reload must still cost
 // the flat plane its own parse_failure increment
 // (reportUnparseableNestedPlatformFile), on top of the hierarchy plane's one
@@ -425,7 +424,7 @@ func TestColdLoadBrokenDefaultsKeepsItsSignal(t *testing.T) {
 // nil metrics to the pkg/config probe drops this delta to +1 (red); passing
 // nil at `incrementalLoadFrom`'s call site leaves it green, because that
 // branch never runs. Removing the `anyNestedKey` redirect also leaves it
-// green since #1577 (the carrier keeps the reload hierarchical); that
+// green (the carrier keeps the reload hierarchical); that
 // redirect is pinned by TestConfigIdentity_IncrementalNestedRedirect.
 //
 // Content changes size on every write, so the scanner's hash sees them
@@ -480,7 +479,7 @@ func TestReloadBrokenNestedDefaultsKeepsItsFlatPlaneCount(t *testing.T) {
 		t.Errorf("broken nested defaults on reload: parse_failure{_defaults.yaml} +%v, want +2 "+
 			"(1 dependent tenant + the flat plane's nested probe); log:\n%s", d, buf.String())
 	}
-	// The path is %q-quoted since #2278 (a non-UTF-8 file name must not
+	// The path is %q-quoted (a non-UTF-8 file name must not
 	// reach the log raw), so the flat plane's line reads `file "<path>":`.
 	assertLogLineWith(t, buf.String(), "ERROR: skip unparseable defaults/profiles file "+strconv.Quote(nested)+":")
 }

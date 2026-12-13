@@ -11,14 +11,10 @@ import (
 )
 
 // generator_duplicates_test.go — a file the route generator refuses whole
-// while the exporter reads it (#2295: a key the generator's StrictLoader
-// counts twice that yaml.v3 does not, #2677: a merge value it will not merge).
+// while the exporter reads it (a key the generator's StrictLoader
+// counts twice that yaml.v3 does not, or a merge value it will not merge).
 //
-// Until ADR-036 step 3 (#2905) da-guard copied the generator's rule
-// (withGeneratorDuplicates over pkg/pyyamlcompat) and named such a file in
-// parse_failed, exit 3. That copy is deleted; from step 3 to step 6 the file
-// was undetermined evidence (`generator_unreadable`, exit 4). Since ADR-036
-// step 6 (#3206) the exporter itself refuses every file parse-tree names
+// The exporter itself refuses every file parse-tree names
 // unreadable (pkg/config parse_verdict.go), so the file is one the exporter
 // drops: exit 3, named in parse_failed, its tenants not served — the same
 // verdict as the generator's, from the same package.
@@ -69,8 +65,8 @@ func runDupTree(t *testing.T, files map[string]string) dupRun {
 // assertGeneratorRefusedIsDropped checks a run over a tree whose one bad
 // file is file, which parse-tree refuses as kind: the run ends in exit 3,
 // parse_failed is exactly [file], and no undetermined item names file (the
-// run already names it under exit 3, so it is not unreadable_outside_run,
-// #3206). kind only labels the failure message; the kind itself reaches the
+// run already names it under exit 3, so it is not unreadable_outside_run).
+// kind only labels the failure message; the kind itself reaches the
 // operator through the exporter's log, not this report.
 func assertGeneratorRefusedIsDropped(t *testing.T, name string, r dupRun, file, kind string) {
 	t.Helper()
@@ -81,13 +77,13 @@ func assertGeneratorRefusedIsDropped(t *testing.T, name string, r dupRun, file, 
 	}
 }
 
-// TestRun_GeneratorRefusedFileIsDropped (#2295, #2905, #3206): a key the route
+// TestRun_GeneratorRefusedFileIsDropped: a key the route
 // generator's StrictLoader counts as written twice — here an alias key beside
 // its anchor, which yaml.v3 does not count — makes the generator refuse the
 // WHOLE file, wherever the repeat sits and whichever copy is the bad one.
 // parse-tree names the file duplicate_key; since ADR-036 step 6 the exporter
 // refuses it on that verdict too, so the run is exit 3 naming it. Positions:
-// every place revS10 measured da-guard letting one through.
+// every place the repeat can sit.
 func TestRun_GeneratorRefusedFileIsDropped(t *testing.T) {
 	t.Parallel()
 	const (
@@ -185,13 +181,11 @@ func TestRun_GeneratorRefusedFileIsDropped(t *testing.T) {
 	}
 }
 
-// TestRun_DomainPolicyRepeatedKeyIsDropped (#2295, revS10 e2eC, #2905,
-// #3206): an alias key beside its anchor anywhere in `_domain_policy.yaml`, or
-// a plain repeated key there, makes the generator (--strict) refuse the file —
-// never a policy silently read as yaml.v3 reads it (2e89719c: exit 0). Before
-// #2904 it was the routing loader's domain_policy_unusable (exit 1), until
-// #2905 exit 3, until step 6 undetermined (exit 4); since step 6 the root
-// platform file parse-tree refuses is one the exporter drops: exit 3.
+// TestRun_DomainPolicyRepeatedKeyIsDropped: an alias key beside its anchor
+// anywhere in `_domain_policy.yaml`, or a plain repeated key there, makes the
+// generator (--strict) refuse the file — never a policy silently read as
+// yaml.v3 reads it (exit 0). The root platform file parse-tree refuses is one
+// the exporter drops: exit 3, the file in parse_failed.
 func TestRun_DomainPolicyRepeatedKeyIsDropped(t *testing.T) {
 	t.Parallel()
 	tenant := map[string]string{"tx.yaml": rsTenant + "    _routing:\n      receiver: {type: webhook, url: 'https://t.example/g'}\n"}
@@ -216,8 +210,8 @@ func TestRun_DomainPolicyRepeatedKeyIsDropped(t *testing.T) {
 // TestRun_GeneratorAcceptsTheseRepeats: what the generator accepts stays
 // accepted — a merge key overridden by an explicit key, one name in two
 // mappings, an alias used as a value, a merge list: not exit 3, no finding,
-// and nothing in parse_failed. The routing in them is undetermined since
-// #2904 (exit 4).
+// and nothing in parse_failed. The routing in them is undetermined
+// (exit 4).
 func TestRun_GeneratorAcceptsTheseRepeats(t *testing.T) {
 	t.Parallel()
 	const g = "{type: webhook, url: 'https://t.example/g'}"
@@ -248,14 +242,14 @@ func containsPrefix(list []string, prefix string) bool {
 	return false
 }
 
-// TestRun_UnmergeableMergeValueIsDropped (#2677 R2, #2905, #3206): a merge
+// TestRun_UnmergeableMergeValueIsDropped: a merge
 // value the route generator will not merge (not a mapping, nor a list of
-// mappings — `!!merge q: ~`, which the exporter's decode used to read as a
-// plain key) makes it refuse the whole file, as for a repeated key.
+// mappings — `!!merge q: ~`) makes it refuse the whole file, as for a
+// repeated key.
 // parse-tree names it (an explicit `!!merge` tag is outside its tag
-// whitelist); since ADR-036 step 6 the exporter drops the file on that
-// verdict, so the run is exit 3 naming it — never the exit 0 a defaults
-// carrier so refused once left (its `_routing_defaults` silently unread).
+// whitelist); the exporter drops the file on that
+// verdict, so the run is exit 3 naming it — never exit 0 with a defaults
+// carrier's `_routing_defaults` silently unread.
 func TestRun_UnmergeableMergeValueIsDropped(t *testing.T) {
 	t.Parallel()
 	const slack = "{type: slack, api_url: 'https://hooks.slack.com/services/T/B/x'}"

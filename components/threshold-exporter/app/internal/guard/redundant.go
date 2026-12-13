@@ -1,22 +1,21 @@
 package guard
 
-// Redundant-override check — Claude补 layer per planning §C-12.
+// Redundant-override check.
 //
 // Premise: a tenant.yaml field that has the same value as the new
 // `_defaults.yaml` at the same dotted path carries no information.
 // At runtime ADR-017 deepMerge produces the same effective value
 // either way, so the override is dead weight that:
-//   - Bloats per-tenant YAML (the GitOps anti-pattern Phase .c
-//     fights).
+//   - Bloats per-tenant YAML (a GitOps anti-pattern).
 //   - Hides genuine intent — a future reviewer can't tell whether
 //     the tenant author MEANT to override (keeping the value pinned
 //     even if defaults change) or just forgot to remove a stale
 //     line.
 //
-// PR-1 emits SeverityWarn so reviewers see the cleanup hint without
+// It emits SeverityWarn so reviewers see the cleanup hint without
 // blocking merge. The duplication is harmless at runtime.
 //
-// What counts as redundant (#4330):
+// What counts as redundant:
 //   - A threshold key (a top-level key of the tenant's own file not
 //     starting with `_`): CheckInput.RedundantThresholds — deleting the line
 //     leaves what the exporter serves for the tenant the same from now on
@@ -45,9 +44,9 @@ import (
 // Returns warnings (possibly empty). Caller-supplied
 // TenantOverrides is required. Defaults source is one of:
 //
-//   - NewDefaultsByTenant[id] — per-tenant merged defaults (PR-5).
+//   - NewDefaultsByTenant[id] — per-tenant merged defaults.
 //     Used when present for that tenant.
-//   - NewDefaults — single global merged defaults (PR-1).
+//   - NewDefaults — single global merged defaults.
 //     Fallback when NewDefaultsByTenant lacks the tenant's entry.
 //
 // A tenant with no defaults source from either field has the check
@@ -109,7 +108,7 @@ func checkRedundantOverrides(input CheckInput) []Finding {
 		}
 		// A reserved key is judged whole, never a leaf nested under it, and
 		// only where the registry makes its value the line's one effect
-		// (config.RedundancyJudgedByValue, #4331): an equal scalar is then
+		// (config.RedundancyJudgedByValue): an equal scalar is then
 		// what the exporter reads either way. A mapping or a list
 		// (scalarsEqual) can carry an `expires:`, a weekday window or a field
 		// another reader reads, which no value comparison sees.
@@ -145,14 +144,13 @@ func tenantDefaultsLeaves(input CheckInput, tenantID string, globalLeaves map[st
 	return globalLeaves
 }
 
-// scalarsEqual is the PR-1 equality test for redundant-override
+// scalarsEqual is the equality test for redundant-override
 // detection. Returns true for matching scalars + nil; returns
 // false for any structured value (map / slice) so we don't false-
 // positive on order drift in slices or key drift in maps.
 //
-// Per the package header: PR-1 deliberately scopes redundancy
-// detection to scalars; PR-2 may layer reflect.DeepEqual when the
-// customer corpora justify the false-positive trade-off.
+// Redundancy detection is deliberately scoped to scalars: a
+// structural comparison would trade in false positives.
 func scalarsEqual(a, b any) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -174,7 +172,7 @@ func scalarsEqual(a, b any) bool {
 // subtree_default_reserved_key set, CheckInput.SubtreeReservedKeys — read off
 // the exporter's own chain, no YAML parsed here.
 //
-// ⛔ SUCH AN OVERRIDE IS NOT REDUNDANT (#2388 r5). The merged defaults show the
+// ⛔ SUCH AN OVERRIDE IS NOT REDUNDANT. The merged defaults show the
 // subtree's value, but the exporter does not apply it (#3341;
 // subtree_default_reserved_key): the tenant's own key is the one that takes
 // effect, and telling the tenant to delete it and "rely on inheritance"

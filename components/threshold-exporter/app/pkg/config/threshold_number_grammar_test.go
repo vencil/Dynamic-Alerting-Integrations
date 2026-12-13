@@ -1,7 +1,7 @@
 package config
 
-// threshold_number_grammar_test.go — the one grammar of a threshold number
-// (#3457, #3827): the recipe contract's patterns.thresholdNumber, which
+// threshold_number_grammar_test.go — the one grammar of a threshold number:
+// the recipe contract's patterns.thresholdNumber, which
 // parseThresholdNumber reads. The grammar is stated here a second time, as a
 // character count (inThresholdNumberGrammar), so that the pattern is held to
 // what it is documented to accept rather than to itself.
@@ -142,7 +142,7 @@ func TestParseThresholdNumber_IsTheGrammarAndFinite(t *testing.T) {
 	}
 }
 
-// #3827: strconv.ParseFloat reads a mantissa of some 800 digits as another
+// strconv.ParseFloat reads a mantissa of some 800 digits as another
 // number, with no error. Such a value is outside the grammar: the exporter
 // serves the platform default for it, never the misread number, and da-guard
 // names it refused.

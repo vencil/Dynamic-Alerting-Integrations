@@ -1,6 +1,6 @@
 package config
 
-// unregistered_underscore_test.go — #3045: the resolver behind /metrics
+// unregistered_underscore_test.go — the resolver behind /metrics
 // produces no row for a `_` key — one the reserved-key registry does not
 // list, or one it lists, none of which is a threshold — in any layer and any
 // shape (base, `_critical`, dimensional), the root `defaults:` included; and
@@ -55,7 +55,7 @@ func TestResolve_UnregisteredUnderscoreKeyServesNoRow(t *testing.T) {
 			t.Errorf("tenant %s: a row for %q (component %q, value %v, severity %s)",
 				r.Tenant, r.Metric, r.Component, r.Value, r.Severity)
 		}
-		// Not the built-in container_cpu (#3832), whose metric is cpu too.
+		// Not the built-in container_cpu, whose metric is cpu too.
 		if _, builtin := builtinDefaults[r.Component+"_"+r.Metric]; r.Metric == "cpu" && !builtin {
 			cpu[r.Tenant] = r.Value
 		}
@@ -66,7 +66,7 @@ func TestResolve_UnregisteredUnderscoreKeyServesNoRow(t *testing.T) {
 }
 
 // No `da_config_event{event="threshold_expired"}` for a `_` key: it serves
-// no row, so nothing reverts (#3045; the event's own promise).
+// no row, so nothing reverts (the event's own promise).
 func TestThresholdExpiries_UnderscoreKeyHasNone(t *testing.T) {
 	t.Parallel()
 	past := &ExpiryMeta{Expires: "2026-01-01T00:00:00Z"}
@@ -89,8 +89,7 @@ func TestThresholdExpiries_UnderscoreKeyHasNone(t *testing.T) {
 
 // `expires:` on a registered `_` key a `defaults:` declares is out of scope
 // for the write check like on any key with no base row: the expiry event
-// skips it, so accepting it would be a silent no-op (#3045, #656). Since
-// #3269 the one error is the reserved key's schedule finding (a ValueFinding,
+// skips it, so accepting it would be a silent no-op. The one error is the reserved key's schedule finding (a ValueFinding,
 // so the ratchet applies), not the threshold `expires:` message.
 func TestValidateTenantKeys_ExpiresOnUnderscoreKeyIsOutOfScope(t *testing.T) {
 	t.Parallel()

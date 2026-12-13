@@ -4,7 +4,7 @@
 pytest style：使用 plain assert + capsys fixture。
 
 涵蓋:
-  1. COMMAND_MAP 完整性 vs build.sh / release-tools.yaml
+  1. COMMAND_MAP 完整性 vs 映像出貨集合（_shipped_set）
   2. 分派層不注入 --prometheus；每個 --prometheus 由 add_prometheus_arg 宣告後備（#3528）
   3. print_usage() / --version 輸出
   4. run_tool() 錯誤處理
@@ -21,7 +21,7 @@ import pytest
 
 import entrypoint  # noqa: E402  (path set by conftest.py)
 import _lib_exitcodes  # noqa: E402  (scripts/tools on sys.path via conftest)
-from _lint_helpers import parse_build_sh_tools, BUILD_EXEMPT
+from _shipped_set import NON_COMMAND_ENTRIES, compute_tree
 from _platform_fs import symlink_or_skip  # noqa: E402
 
 DA_TOOLS_DIR = os.path.join(
@@ -34,30 +34,28 @@ DA_TOOLS_DIR = os.path.join(
 
 
 class TestCommandMapConsistency:
-    """COMMAND_MAP 必須涵蓋 build.sh / CI 中列出的所有工具。"""
+    """COMMAND_MAP 與映像實際出貨的檔案一致。
 
-    def test_command_map_covers_build_tools(self):
-        """build.sh TOOL_FILES 中每個非豁免的 .py 都有對應 COMMAND_MAP 項目。"""
-        build_tools = parse_build_sh_tools()
-        assert build_tools, "無法解析 build.sh TOOL_FILES（檔案不存在或格式異常）"
-        mapped_scripts = set(entrypoint.COMMAND_MAP.values())
-        build_py = {f for f in build_tools if f.endswith(".py")} - BUILD_EXEMPT
-        missing = build_py - mapped_scripts
-        assert missing == set(), f"build.sh 有但 COMMAND_MAP 沒有: {missing}"
+    出貨集合由 ``scripts/tools/lint/_shipped_set.py`` 從 COMMANDS 算出來，
+    所以「命令在、檔案沒出貨」只剩算法本身出錯一種可能；這裡用 entrypoint
+    的執行期 COMMAND_MAP（不是 AST 讀的那一份）去對，兩條讀法互為檢查。
+    """
 
-    def test_command_map_scripts_in_build_sh(self):
-        """COMMAND_MAP 每個 .py value 都必須在 build.sh TOOL_FILES 中。
-
-        防止新增 COMMAND_MAP 條目但忘記加入 build.sh 導致 Docker image crash。
-        """
-        build_tools = parse_build_sh_tools()
-        assert build_tools, "無法解析 build.sh TOOL_FILES"
-        cm_scripts = set(entrypoint.COMMAND_MAP.values())
-        missing = cm_scripts - build_tools
+    def test_every_command_script_ships(self):
+        shipped = compute_tree().basenames
+        assert shipped, "出貨集合算出來是空的"
+        missing = set(entrypoint.COMMAND_MAP.values()) - set(shipped)
         assert missing == set(), (
-            f"COMMAND_MAP 指向的腳本不在 build.sh TOOL_FILES 中: {missing}。"
+            f"COMMAND_MAP 指向的腳本不在映像出貨集合中: {missing}。"
             f" Docker image 中對應命令會 crash。"
         )
+
+    def test_non_command_entries_ship(self):
+        """不是命令、但映像要能跑的入口（例如 reconciler daemon）也要出貨。"""
+        shipped = set(compute_tree().files)
+        for rel, why in NON_COMMAND_ENTRIES:
+            assert why.strip(), f"{rel}: 沒寫為什麼它是入口"
+            assert rel in shipped, f"{rel} 宣告為入口卻沒出貨"
 
     def test_command_map_values_are_py_files(self):
         """COMMAND_MAP 所有 value 都以 .py 結尾。"""
@@ -503,7 +501,7 @@ class TestMainRouting:
     def test_missing_script_in_image_exits_two(self, capsys, monkeypatch, cli_argv):
         """已註冊子命令但 image 缺對應腳本 → rc 2 + stderr 點名腳本檔（#1406）。
 
-        模擬 build.sh TOOL_FILES 漏打包：COMMAND_MAP 有、_resolve_script_path
+        模擬映像漏打包：COMMAND_MAP 有、_resolve_script_path
         找不到（連 local-dev fallback 也沒有）。
         """
         monkeypatch.setitem(entrypoint.COMMAND_MAP, "ghost-cmd", "ghost_tool_xyz.py")
@@ -624,49 +622,6 @@ class TestHelpTextConsistency:
             help_text = entrypoint._build_help_text(lang)
             assert "da-tools" in help_text
             assert "<command>" in help_text
-
-
-# ── CI Workflow Sync ───────────────────────────────────────────────
-
-
-class TestCIWorkflowSync:
-    """release-tools.yaml TOOLS 陣列必須匹配 build.sh TOOL_FILES。"""
-
-    @staticmethod
-    def _parse_tools_from_file(filepath, start_marker, end_marker):
-        """從 script 中擷取 tool 檔名。"""
-        tools = []
-        with open(filepath, encoding="utf-8") as f:
-            content = f.read()
-        in_block = False
-        for line in content.splitlines():
-            stripped = line.strip()
-            if start_marker in stripped:
-                in_block = True
-                continue
-            if in_block and end_marker in stripped:
-                break
-            if in_block and stripped and not stripped.startswith("#"):
-                name = stripped.strip("\"'(),")
-                if name.endswith(".py") or name.endswith(".yaml"):
-                    tools.append(name)
-        return set(tools)
-
-    def test_ci_matches_build_sh(self):
-        """release-tools.yaml TOOLS 必須是 build.sh TOOL_FILES 的超集。"""
-        repo_root = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
-        build_sh = os.path.join(repo_root, "components", "da-tools", "app", "build.sh")
-        ci_yaml = os.path.join(repo_root, ".github", "workflows", "release-tools.yaml")
-
-        if not os.path.isfile(build_sh) or not os.path.isfile(ci_yaml):
-            pytest.skip("build.sh 或 release-tools.yaml 不存在")
-
-        build_tools = self._parse_tools_from_file(build_sh, "TOOL_FILES=(", ")")
-        ci_tools = self._parse_tools_from_file(ci_yaml, "TOOLS=(", ")")
-
-        missing_in_ci = build_tools - ci_tools
-        assert missing_in_ci == set(), \
-            f"build.sh 有但 CI workflow 沒有: {missing_in_ci}"
 
 
 # ── bump_docs tools rule coverage ──────────────────────────────────
@@ -889,3 +844,99 @@ def test_dispatcher_keeps_rc_2_when_stderr_reader_is_gone(tmp_path, path, unbuff
     rc = _dispatch_with_reader_gone(entry, argv, unbuffered=unbuffered,
                                     stdout_gone=stdout_gone)
     assert rc == entrypoint.EXIT_CALLER_ERROR, rc
+
+
+
+# ── 重構 W2：--version 讀不到 VERSION 是 rc 2；說明裡的範例要能被解析 ──
+class TestVersionUnreadable:
+    def test_an_unreadable_version_file_is_rc2_not_a_crash(self, capsys, tmp_path):
+        """以前 VERSION 在但讀不了（非 UTF-8、權限）時 traceback、rc 1。"""
+        (tmp_path / "VERSION").write_bytes(b"\xff\xfe")
+        with pytest.raises(SystemExit) as exc_info:
+            entrypoint._print_version(str(tmp_path))
+        assert exc_info.value.code == entrypoint.EXIT_CALLER_ERROR == 2
+        err = capsys.readouterr().err
+        assert "VERSION" in err and "Traceback" not in err, err
+
+
+def _judge_example(example: str) -> "tuple[list, dict]":
+    """*example* judged by check_cli_contract's engine, as it judges a fenced
+    command in the docs: the subcommand exists (V0), every flag is one its
+    parser declares (V1) and is not an abbreviation (V2), and the real
+    ``ArgumentParser`` accepts the line (V5). Returns (findings, stats)."""
+    import check_cli_contract as ccc
+    tokens = ccc.tokenize(example)
+    assert tokens, example
+    command_map = ccc.parse_command_map()
+    parsers = {}
+    if len(tokens) > 1 and tokens[1] in command_map:
+        model, why, crash = ccc.capture_parser(ccc._resolve(command_map[tokens[1]]))
+        assert model is not None, (example, why, crash)
+        parsers[tokens[1]] = model
+    injected = {c: frozenset({"--prometheus"}) for c in ccc.prometheus_commands(parsers)}
+    stats = ccc._new_stats()
+    ctx = ccc._Ctx(command_map, parsers, injected, stats, set(), ccc.REPO_ROOT, {}, {})
+    return ccc.judge_tokens(tokens, "entrypoint.py", 1, ctx, "cmd_segments"), stats
+
+
+class TestUsageExamplesJudged:
+    """Every line `da-tools --help` prints under Examples is a command a
+    reader copies: each one is handed to that subcommand's argparse.
+
+    Scope: argparse only. An example argparse accepts but the tool itself
+    rejects after parsing (a value its own validation refuses, a check that
+    needs a cluster or Prometheus) stays green here; running the examples
+    would need those, so this test does not claim it."""
+
+    @pytest.mark.parametrize("example", entrypoint._USAGE_EXAMPLES)
+    def test_the_example_parses(self, example):
+        findings, stats = _judge_example(example)
+        assert stats["scored"] >= 1, f"{example!r} was not judged at all"
+        assert findings == [], [f.message for f in findings]
+
+    @pytest.mark.parametrize("example, verdict", [
+        ("da-tools migrate legacy-rules.yml --dry-run --triage", "V1"),
+        ("da-tools no-such-command --x", "V0"),
+        ("da-tools migrate legacy-rules.yml --dry-run", "V5"),
+    ])
+    def test_a_broken_example_is_caught(self, example, verdict):
+        """The judge is not vacuous: the shapes that once shipped in the
+        help (a flag that does not exist, missing required flags) fail."""
+        findings, _stats = _judge_example(example)
+        assert [f.verdict for f in findings] == [verdict], findings
+
+
+class TestUsageExamplesParse:
+    """`_USAGE_EXAMPLES` 的 migrate 範例以前是 `--dry-run --triage`：`--triage`
+    不存在、`--tenant`／`--owner`／`--expiry` 都缺，照抄就是 argparse rc 2。"""
+
+    def test_the_migrate_example_is_accepted_by_migrate_rule_argparse(self, monkeypatch, tmp_path):
+        import shlex
+        tools_ops = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops")
+        monkeypatch.syspath_prepend(tools_ops)
+        import migrate_rule
+
+        [example] = [e for e in entrypoint._USAGE_EXAMPLES
+                     if shlex.split(e)[1] == "migrate"]
+        argv = shlex.split(example)[2:]
+        # The example names its input file; give it one so argparse's
+        # declared-input check reads a real file.
+        (tmp_path / argv[0]).write_text("groups: []\n", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+
+        class Parsed(Exception):
+            pass
+
+        real = _lib_exitcodes.ToolArgumentParser.parse_args
+
+        def stop_after_parse(self, *a, **k):
+            raise Parsed(real(self, *a, **k))
+        monkeypatch.setattr(_lib_exitcodes.ToolArgumentParser, "parse_args", stop_after_parse)
+        monkeypatch.setattr(sys, "argv", ["migrate_rule.py", *argv])
+        with pytest.raises(Parsed) as got:
+            migrate_rule.main()
+        ns = got.value.args[0]
+        assert ns.tenant and ns.owner and ns.expiry and ns.dry_run, ns
+        # `main` refuses an --expiry not after today (UTC) only after argparse:
+        # a date that has passed would make the example rc 2 again.
+        assert migrate_rule.expiry_date(ns.expiry) is not None, ns.expiry

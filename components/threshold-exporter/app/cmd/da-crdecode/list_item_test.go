@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// #3472: an item of a list takes its type from the list when it has neither
+// An item of a list takes its type from the list when it has neither
 // a string `kind` nor a string `apiVersion` (apimachinery's decodeToList,
 // unstructured/helpers.go), and the item given to the caller is the one
 // kubectl applies, with that type.

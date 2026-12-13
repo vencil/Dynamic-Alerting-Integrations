@@ -29,6 +29,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 from _lib_python import add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 # #3133: the alerts are read by the lib; an answer that is not one raises
 # QueryError (rc 2) — never "inactive".
 from _lib_prometheus import QueryError, prometheus_alerts  # noqa: E402
@@ -53,8 +54,10 @@ def check_alert(alert_name, tenant, prom_url) -> Report:
         # 檢查 alertname
         if labels.get('alertname') != alert_name:
             continue
-        # 檢查 tenant (可能存在於 tenant 或 instance 標籤中)
-        if labels.get('tenant') == tenant or labels.get('instance') == tenant or tenant in str(labels):
+        # 檢查 tenant (可能存在於 tenant 或 instance 標籤中)。整個 label 值
+        # 相等才算：以前還有 `tenant in str(labels)` 的子字串比對，
+        # `tenant-1` 會吃到 `tenant-10`（或任何含它的 label）的告警。
+        if labels.get('tenant') == tenant or labels.get('instance') == tenant:
             matched_alerts.append(a)
 
     if not matched_alerts:
@@ -88,13 +91,12 @@ def main():
                        help_text="Prometheus Query API URL "
                                  "(預設: $PROMETHEUS_URL，否則 http://localhost:9090; "
                                  "叢集內建議用 http://prometheus.monitoring.svc.cluster.local:9090)")
-    # #452 Track C: this tool emits JSON by design (callers parse stdout
+    # #452: this tool emits JSON by design (callers parse stdout
     # as JSON). --json is the default and is accepted explicitly so the
     # documented
     # `da-tools check-alert ... --json | jq` idiom works and matches the
     # convention required of new subcommands (see dev-rules.md).
-    parser.add_argument("--json", action="store_true", default=True,
-                        help="Emit machine-readable JSON to stdout (default).")
+    add_json_arg(parser, "Emit machine-readable JSON to stdout (default).", default=True)
     args = parser.parse_args()
     return check_alert(args.alert_name, args.tenant, prometheus_url(args.prometheus))
 

@@ -1,9 +1,9 @@
 package config
 
-// subtree_reserved_test.go — #2388: ScopedTenants.SubtreeReserved lists, per
+// subtree_reserved_test.go — ScopedTenants.SubtreeReserved lists, per
 // in-scope tenant, the reserved keys (subtreeReservedUnsupported) a SUBTREE
 // `_defaults.yaml` of its chain writes, whatever the value, each file with
-// its value (#3341: what an operator moves into the tenant's entry). It and #1976's
+// its value (what an operator moves into the tenant's entry). It and
 // ScopedTenants.Undeliverable split one key space with one predicate: a key a
 // subtree writes and the build cannot deliver is in exactly one of the two.
 //
@@ -25,8 +25,8 @@ func TestScopeEffective_SubtreeReservedKeys(t *testing.T) {
 			"state_filters:\n  maintenance:\n    reasons: []\n    severity: warning\n    default_state: enable\n",
 		// enable, a severity, disable, an undeclared filter, a null, a `_`
 		// key the registry
-		// does not list (#2388's since #3045: no layer serves it) and a plain
-		// threshold (#1976's, not #2388's).
+		// does not list (SubtreeReserved's: no layer serves it) and a plain
+		// threshold (Undeliverable's, not SubtreeReserved's).
 		"finance/_defaults.yaml": "defaults:\n  _state_maintenance: enable\n  _silent_mode: warning\n" +
 			"  _severity_dedup: disable\n  _state_bogus: 5\n  _metadata: null\n  _myth: 5\n  redis_x: 5\n" +
 			// `_routing*` is the route generator's (routing_in_unread_location).
@@ -53,13 +53,13 @@ func TestScopeEffective_SubtreeReservedKeys(t *testing.T) {
 			"_severity_dedup":    {{fin, "disable"}},
 			"_state_bogus":       {{fin, 5}},
 			"_myth":              {{fin, 5}},
-			// `_metadata: null` is not listed: a null writes nothing (#2388 r1b).
+			// `_metadata: null` is not listed: a null writes nothing.
 		},
 	}
 	if !reflect.DeepEqual(scoped.SubtreeReserved, wantReserved) {
 		t.Errorf("SubtreeReserved = %v, want %v", scoped.SubtreeReserved, wantReserved)
 	}
-	// The other half of the partition (#1976): the undeliverable keys the
+	// The other half of the partition: the undeliverable keys the
 	// predicate does not refuse, and none it does.
 	wantUndeliverable := map[string][]string{"tenant-a": {"redis_x"}}
 	if !reflect.DeepEqual(scoped.Undeliverable, wantUndeliverable) {
@@ -76,10 +76,9 @@ func TestScopeEffective_SubtreeReservedKeys(t *testing.T) {
 	}
 }
 
-// #2388 r1b: a null reserved key in a subtree level is treated as not written
-// (the #2518 ruling: null deletes that level's value, the next level's
-// applies). The shape the golden fixture mixed-mode/conf.d/reserved-null had
-// until #3341 moved those rows to a root: the parent writes `_severity_dedup` and `_silent_mode`, the child nulls
+// A null reserved key in a subtree level is treated as not written
+// (null deletes that level's value, the next level's applies). The parent
+// writes `_severity_dedup` and `_silent_mode`, the child nulls
 // `_severity_dedup` — only the parent is listed. A tree whose only subtree
 // mention of the key is the null lists nothing.
 func TestScopeEffective_SubtreeReservedNullIsNotWritten(t *testing.T) {
@@ -142,8 +141,8 @@ func TestRenderYAMLFlow(t *testing.T) {
 	}
 }
 
-// #2388 A r3 (R2-1): RenderYAMLFlow is one line, and pasted as `k: <it>` it
-// decodes back to the same value — a block scalar there broke the file.
+// RenderYAMLFlow is one line, and pasted as `k: <it>` it decodes back to
+// the same value — a block scalar there would break the file.
 func TestRenderYAMLFlowRoundTrips(t *testing.T) {
 	t.Parallel()
 	for _, v := range []any{

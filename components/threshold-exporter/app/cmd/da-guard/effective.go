@@ -1,7 +1,7 @@
 package main
 
 // effective: what tenant-api's /effective answers per tenant, as JSON, for
-// every tenant of a tree (#2564) — the walker-plane half beside
+// every tenant of a tree — the walker-plane half beside
 // served-values (the /metrics half). The Python readers
 // (`scripts/tools/_lib_tenant_values.py`, load_effective) call this instead
 // of re-deriving the merge, the platform overlay and profile binding with
@@ -13,9 +13,7 @@ package main
 // fields the body leaves out: the profile the tenant is bound to
 // (EffectiveConfig.BoundProfile) and per-key attribution
 // (EffectiveConfig.KeySources). TestEffective_MatchesResolveEffective keeps
-// every entry equal to ResolveEffective's own answer. (maintenance_recurring
-// left in #3639: the exporter evaluates recurring maintenance itself; the
-// scheduler that read it is gone.)
+// every entry equal to ResolveEffective's own answer.
 
 import (
 	"errors"
@@ -51,7 +49,7 @@ type effectiveDoc struct {
 	// Unreadable: the config-named files the walk could not stat or read and
 	// the directories below the root it could not list
 	// (ScopedTenants.Unreadable over the whole tree), each {file, reason} as
-	// served-values names them (#2588). A tenant in such a file is absent
+	// served-values names them. A tenant in such a file is absent
 	// from Tenants, and a value an unreadable `_defaults.yaml` would have
 	// given is absent from every effective_config — so the exit code is 3,
 	// as for ParseFailed. Added without a schema bump: a reader that does not
@@ -60,7 +58,7 @@ type effectiveDoc struct {
 	Unreadable []skippedFile `json:"unreadable"`
 	// Skipped: the files the walk read but takes no tenant from
 	// (ScopedTenants.NoTenant), each with the load's reason, so a reader
-	// that needs only this document can name them (#2115 R3). On a run that
+	// that needs only this document can name them. On a run that
 	// exits 0 it matches served-values' `skipped` (tested); when a file does
 	// not decode (exit 3) it can be empty where served-values still lists
 	// files, so it is not a complete list there. Not a failure: the exit
@@ -69,7 +67,7 @@ type effectiveDoc struct {
 	Skipped []skippedFile              `json:"skipped"`
 	Tenants map[string]effectiveTenant `json:"tenants"`
 	// RootDefaultsRefused: served-values' `root_defaults_refused`, from the
-	// same build (#3250): the root `defaults:` thresholds whose value the
+	// same build: the root `defaults:` thresholds whose value the
 	// exporter refuses, each {key, text, refused}. A tenant that does not
 	// write such a key also names it in not_served (root_default_refused).
 	// Always present: [] when none, null when there is no verdict — the
@@ -77,14 +75,14 @@ type effectiveDoc struct {
 	// root carrier itself.
 	RootDefaultsRefused []rootDefaultRefused `json:"root_defaults_refused"`
 	// RootDefaultsReserved: the registered `_` keys of the root `defaults:`
-	// (config.RootDefaultsReservedKey), sorted (#3250): the root hands no
+	// (config.RootDefaultsReservedKey), sorted: the root hands no
 	// tenant one of them — da-guard's root_defaults_reserved_key, and a
 	// tenant that does not write the key names it in not_served
 	// (root_defaults_reserved). Always present: [] when none, null as for
 	// RootDefaultsRefused.
 	RootDefaultsReserved []string `json:"root_defaults_reserved"`
 	// BuiltinDefaults: the built-in table this binary was compiled with
-	// (#3832) and what the exporter's build of this tree does with each key
+	// and what the exporter's build of this tree does with each key
 	// of it (config.ScopedTenants.BuiltinDefaultStates) — the tree-level
 	// answer beneath each tenant's key_sources, which says per tenant whether
 	// the value it gets is the built-in one (`layer: builtin`). Present on
@@ -108,7 +106,7 @@ type builtinDefaultsDoc struct {
 	Digest string `json:"digest"`
 	// Keys: every key of the table, always all of them.
 	Keys map[string]builtinDefaultKey `json:"keys"`
-	// Off: every key of the layer's off table (#4163: a key the platform
+	// Off: every key of the layer's off table (a key the platform
 	// ships no value for, valued off so a tenant may set it), always all of
 	// them. Added without a schema bump, as this document was: a reader
 	// that needs it names a document without it as an older da-guard.
@@ -191,16 +189,16 @@ type effectiveTenant struct {
 	KeySources map[string]config.KeySource `json:"key_sources"`
 	// NotServed: each key of effective_config whose value /metrics does not
 	// serve as shown, with the exporter's own reason and the file of the
-	// value shown (EffectiveConfig.NotServed, #2296). Always present ({}
+	// value shown (EffectiveConfig.NotServed). Always present ({}
 	// when none); the /effective body omits it when empty.
 	NotServed map[string]config.NotServedKey `json:"not_served"`
 	// DeadEntries: each threshold key of effective_config written as a
 	// schedule with an entry /metrics serves at no minute of the UTC day,
-	// and those entries (EffectiveConfig.DeadEntries, #3502). Always present
+	// and those entries (EffectiveConfig.DeadEntries). Always present
 	// ({} when none); the /effective body omits it when empty.
 	DeadEntries map[string][]config.DeadEntry `json:"dead_entries"`
 	// ChainParseFailed: the tenant's chain files the exporter does not read
-	// because they do not parse, read as empty here (#2296). Always present
+	// because they do not parse, read as empty here. Always present
 	// ([] when none). Such a file is in parse_failed too (exit 3).
 	ChainParseFailed []string `json:"chain_parse_failed"`
 }
@@ -302,7 +300,7 @@ func runEffective(c *cmdCtx, args []string) int {
 	doc := effectiveDoc{Schema: effectiveSchema, ParseFailed: []string{}, Unreadable: []skippedFile{},
 		Skipped: []skippedFile{}, Tenants: map[string]effectiveTenant{}, RootDefaultsRefused: []rootDefaultRefused{},
 		RootDefaultsReserved: []string{}}
-	// The load logs on errOut, as served-values' LoadDirAt does (#2115): a
+	// The load logs on errOut, as served-values' LoadDirAt does: a
 	// file in parse_failed is named with the exporter's reason, not only
 	// listed (`cannot unmarshal !!str ...`).
 	if c.refusesTree(configDir) {
@@ -316,15 +314,15 @@ func runEffective(c *cmdCtx, args []string) int {
 			opts.Tenants[t] = true
 		}
 	}
-	// The run's one instant (#3368): not_served reads `expires:` at it.
+	// The run's one instant: not_served reads `expires:` at it.
 	now := time.Now().UTC()
 	tree, err := config.EffectiveTree(configDir, log.New(c.errOut, "", 0), opts, now)
 	if tree != nil && tree.RootListErr != nil {
-		// The reason; the root itself is named in unreadable (exit 3, #2627).
+		// The reason; the root itself is named in unreadable (exit 3).
 		c.say("%v", tree.RootListErr)
 	}
 	if tree != nil {
-		// Set on success and on a DecodeError stop alike (#2588): a run
+		// Set on success and on a DecodeError stop alike: a run
 		// stopped by one undecodable file still names the unreadable ones.
 		doc.Unreadable = unreadableEntries(tree.Unreadable)
 		doc.ConfigHash = configHashField(tree.TreeIdentity)
@@ -336,7 +334,7 @@ func runEffective(c *cmdCtx, args []string) int {
 		c.say("%v", err)
 		// A file the resolve's decode rejects (a chain `_defaults.yaml`, or a
 		// tenant file the walker kept but the merge rejects) is the author's
-		// to fix: exit 3 naming it, as the guard does (#2123). No tenant was
+		// to fix: exit 3 naming it, as the guard does. No tenant was
 		// resolved, so the document carries none.
 		var de *config.DecodeError
 		if !errors.As(err, &de) {

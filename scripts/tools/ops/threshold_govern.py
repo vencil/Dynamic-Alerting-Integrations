@@ -70,6 +70,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, Report, partial_answer)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_parse_cache  # noqa: E402
 
 # Reuse the recommendation engine wholesale — threshold_govern is its gate
@@ -409,17 +410,6 @@ def collect_not_measured(
 
 
 # ---------------------------------------------------------------------------
-# The edit: Go applies it (ADR-036 §2 — only Go writes conf.d; #3206)
-# ---------------------------------------------------------------------------
-#: Staged copies of a --config-dir for `da-guard write` (`_stage`), one per
-#: directory for the process; removed at exit.
-_STAGES: dict[str, str] = {}
-
-
-
-
-
-# ---------------------------------------------------------------------------
 # Reporting
 # ---------------------------------------------------------------------------
 def format_text_report(
@@ -744,8 +734,7 @@ def main() -> "Report | None":
                               "NB asymmetric: upper-bound is value space, lower-bound is MISS-RATE "
                               "space — same knob, different sensitivity (25%% miss on a 0.95 floor "
                               "≈ 1.3%% value)"))
-    parser.add_argument("--json", action="store_true", dest="json_output",
-                        help="JSON 格式輸出" if _LANG == "zh" else "Output as JSON")
+    add_json_arg(parser, "JSON 格式輸出" if _LANG == "zh" else "Output as JSON", dest="json_output")
     args = parser.parse_args()
     # One reader of --config-dir for the run: the one `declared_trees` judged.
     with _lib_parse_cache.session():

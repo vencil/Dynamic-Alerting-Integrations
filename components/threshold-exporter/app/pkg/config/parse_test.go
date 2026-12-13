@@ -106,7 +106,7 @@ func TestParseHHMM(t *testing.T) {
 		{"24:00", 0, 0, false},    // invalid hour (above upper bound)
 		{"12:60", 0, 0, false},    // invalid minute (above upper bound)
 		// Lower-bound rejection — surfaced as a real test gap by the
-		// Go mutation pilot (#348). Without these cases, dropping the
+		// Go mutation pilot. Without these cases, dropping the
 		// `h < 0` / `m < 0` checks in parseHHMM doesn't fail any test.
 		{"-5:00", 0, 0, false}, // invalid hour (below lower bound)
 		{"12:-5", 0, 0, false}, // invalid minute (below lower bound)
@@ -114,7 +114,7 @@ func TestParseHHMM(t *testing.T) {
 		{"12", 0, 0, false},    // no colon
 	}
 	// A value with no colon is refused as malformed by the split check
-	// itself, not by an empty minute further down (#3502: SplitN became
+	// itself, not by an empty minute further down (SplitN became
 	// strings.Cut, so dropping the check no longer panics — the Go
 	// mutation pilot's "drop format split check" needs this to be killed).
 	if _, _, err := parseHHMM("12"); err == nil || !strings.Contains(err.Error(), "invalid HH:MM format") {
@@ -156,7 +156,7 @@ func TestClampDuration(t *testing.T) {
 		{"above_max_repeat_interval", "100h", "repeat_interval", "72h"},
 		// Invalid value — returns empty (logged as warning, value ignored)
 		{"invalid_value", "abc", "group_wait", ""},
-		// #2490: Alertmanager's syntax — multi-unit in order, d/w/y, no
+		// Alertmanager's syntax — multi-unit in order, d/w/y, no
 		// fractions, no sub-millisecond units (am_duration_matrix.json has more)
 		{"multi_unit_kept", "1h30m", "repeat_interval", "1h30m"},
 		{"day_unit_kept", "1d", "repeat_interval", "1d"},

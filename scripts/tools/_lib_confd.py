@@ -675,6 +675,23 @@ def _print_skipped_carriers(root: Path, listing: Any, *, tool: str | None,
           f"in subdirectories: {shown}{more}", file=sys.stderr)
 
 
+def warn_skipped_nested_carriers(tree: Any, *, tool: str, note: str) -> None:
+    """For a reader that takes something from the ROOT defaults carrier only
+    (`_policies`, OPA's `input.defaults`): one stderr line naming the
+    defaults carriers below the root that parse-tree selects and the reader
+    does not read, behind *note* — the `resolve_defaults_file(skipped_note=)`
+    line, from parse-tree's `defaults_carriers` (*tree*: the reader's
+    `_lib_parse_tree.Tree`). Nothing for a flat tree."""
+    from _lib_parse_cache import nested_defaults_carriers  # lazy: see the section comment
+    missed = nested_defaults_carriers(tree)
+    if not missed:
+        return
+    shown = ", ".join(printable_name(p) for p in missed[:WARN_LIMIT])
+    more = f" (+{len(missed) - WARN_LIMIT} more)" if len(missed) > WARN_LIMIT else ""
+    print(f"WARN: {tool}: {note} {len(missed)} defaults file(s) in subdirectories: "
+          f"{shown}{more}", file=sys.stderr)
+
+
 def _print_nested_once(config_dir: str | os.PathLike[str], *,
                        tool: str | None = None,
                        missed: "list[Path]") -> bool:
@@ -905,7 +922,7 @@ def overlay_platform_tenants(
     exists: "Callable[[], set[str]]",
     merge: "Callable[[dict, dict], None] | None" = None,
     *,
-    platform: "Collection[str]",
+    platform: Collection[str],
 ) -> "tuple[dict[str, dict], list[tuple[str, str]]]":
     """Merge per-tenant blocks read from ROOT files: platform first, tenant wins.
 

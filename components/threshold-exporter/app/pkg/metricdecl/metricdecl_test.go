@@ -166,7 +166,7 @@ func init() {
 	check(t, got, map[string]want{"g": {dynamic: true}})
 }
 
-// #4533: the reading is taken as the complete list of families served ("not
+// The reading is taken as the complete list of families served ("not
 // listed" = "not served"), so a call whose served name cannot be read off a
 // string literal is an error naming where it is, never a silent skip.
 func TestClientGolang_RefusesANameItCannotRead(t *testing.T) {

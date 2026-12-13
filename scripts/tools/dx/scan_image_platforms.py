@@ -65,7 +65,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser, json_file_text  # noqa: E402
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 import release_publish as rp  # noqa: E402
 from _lib_output import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402
 

@@ -1,7 +1,7 @@
 package scrape
 
 // Every family resolves at the source's Now — including the maintenance
-// expiry event, which until #3368 re-read the wall clock on the exporter.
+// expiry event, which must not re-read the wall clock on the exporter.
 
 import (
 	"fmt"
@@ -20,8 +20,7 @@ type staticSource struct {
 }
 
 // svYAML is a ScheduledValue decoded from YAML text, as a conf.d file's
-// value is (ScheduledValue.UnmarshalYAML): a mapping comes out structured
-// (#3638).
+// value is (ScheduledValue.UnmarshalYAML): a mapping comes out structured.
 func svYAML(text string) config.ScheduledValue {
 	var sv config.ScheduledValue
 	if err := yaml.Unmarshal([]byte(text), &sv); err != nil {
@@ -84,8 +83,8 @@ func TestCollector_MaintenanceExpiryFollowsSourceNow(t *testing.T) {
 	}
 }
 
-// Hooks.Observe gets, once per scrape, the readings the scrape emitted from
-// (#2374): served-values reads the reserved keys from it instead of calling
+// Hooks.Observe gets, once per scrape, the readings the scrape emitted from:
+// served-values reads the reserved keys from it instead of calling
 // the resolvers a second time.
 func TestCollector_ObserveOncePerScrape(t *testing.T) {
 	t.Parallel()

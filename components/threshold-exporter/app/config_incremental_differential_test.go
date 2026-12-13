@@ -1,7 +1,7 @@
 package main
 
 // A randomised differential between the incremental fast path and a full load
-// of the same tree (#1569 blind review, round 5).
+// of the same tree.
 //
 // ⛔ WHY RANDOMISED, WHEN THIS PR ALREADY HAS A HAND-WRITTEN EQUIVALENCE TABLE.
 // `TestIncrementalLoadLandsWhereAFullLoadWould` enumerates mutations I thought
@@ -40,16 +40,14 @@ package main
 // The oracle is the only one that cannot drift: load the same directory from
 // scratch and compare what a scrape would see.
 //
-// ⛔ TWO TREES, BECAUSE THE WATCH PATH HAS TWO RELOADS (#1577). Reloads go
+// ⛔ TWO TREES, BECAUSE THE WATCH PATH HAS TWO RELOADS. Reloads go
 // through watchReload — the watch loop's own entry — and that reaches the
 // fast path (incrementalLoadFrom, config.PatchTenants) only for a tree with no
-// `_defaults` carrier. This file used to drive the removed `IncrementalLoad()`
-// on a tree WITH one, so every catch rate above was measured on a combination
-// production never runs. The "flat" tree keeps the same competing-sources shape
+// `_defaults` carrier. The "flat" tree keeps the competing-sources shape
 // with the platform `tenants:` block in `_profiles.yaml` (no carrier), and is
-// the one that guards the fast path; the "carrier" tree is the original
-// fixture, and now differentials the hierarchical reload against a restart.
-// Re-measured on the flat tree after the move (each fix reverted alone,
+// the one that guards the fast path; the "carrier" tree differentials the
+// hierarchical reload against a restart.
+// Measured on the flat tree (each fix reverted alone,
 // failing seeds out of 300; the carrier tree catches none of them, since it
 // never reaches that code):
 //
@@ -76,8 +74,8 @@ func TestTheFastPathAlwaysLandsWhereAFullLoadWould(t *testing.T) {
 	// contributes a different one. Whole-map-replace loses one of them,
 	// per-key union keeps both — and only a tree with this shape can tell
 	// those apart.
-	// ⛔ A PROFILE, because the fast path used to skip ApplyProfiles
-	// entirely and no generated tree without one can see that.
+	// ⛔ A PROFILE, because a fast path that skips ApplyProfiles is
+	// invisible to any generated tree without one.
 	trees := []struct {
 		name     string
 		flat     bool // no `_defaults` carrier: the watch path takes incrementalLoadFrom
@@ -164,7 +162,7 @@ func differentialSeed(t *testing.T, seed int, flat bool, platform map[string]str
 				// the full-load oracle dies with DuplicateTenantError —
 				// the test then fails on its own fixture while
 				// reporting a config error, which reads as a product
-				// defect. (#1569 blind review.)
+				// defect.
 				add := absent[next(&unused, len(absent))]
 				writeTestYAML(t, filepath.Join(dir, add),
 					tenantFileFor(add, next(&unused, 90)+10))

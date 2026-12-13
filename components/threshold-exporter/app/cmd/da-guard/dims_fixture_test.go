@@ -1,6 +1,6 @@
 package main
 
-// fixtureDims is the `dimensions:` declaration (#3475) the da-guard fixtures'
+// fixtureDims is the `dimensions:` declaration the da-guard fixtures'
 // root defaults carry so their dimensional keys are served: a dimensional key
 // is served only when every label of its selector is declared for its base.
 // Some fixtures deliberately carry labels the collector drops or rejects

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// #3502: the entries of a schedule /metrics serves at no minute of the day.
+// The entries of a schedule /metrics serves at no minute of the day.
 
 func TestDeadEntries_Exact(t *testing.T) {
 	cases := []struct {

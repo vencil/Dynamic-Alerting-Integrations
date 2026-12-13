@@ -18,7 +18,7 @@ package main
 //   - unchanged in every part of the day → noop;
 //   - changed → effective.
 //
-// A base's `disable` switches its whole family off (#3046: the resolver's
+// A base's `disable` switches its whole family off (the resolver's
 // familyHeadOff), so no row of the family (`<key>_critical`, `<key>{…}`: a
 // /metrics series whose metric_key is the key) is served in a part of the
 // day in which the base reads `disable`. That is checked here, on the
@@ -88,7 +88,7 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 ) {
 	perTenant := map[string][]string{}
 	rounds := 0
-	// #4263: every `disable` the tenant's lines hold — the ones served
+	// Every `disable` the tenant's lines hold — the ones served
 	// (DescribedTenant) and the ones written whose `expires:` passed
 	// (WrittenTenant), whatever they gave way to: an expired one's effect,
 	// below, is none.
@@ -117,7 +117,7 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 			listed[k] = true
 			perTenant[tenant] = append(perTenant[tenant], k)
 		}
-		// #3832: a root `disable` of a built-in key the tenant inherits is
+		// A root `disable` of a built-in key the tenant inherits is
 		// the tenant's `disable` as one a subtree level hands it is; taken
 		// away, the tenant gets the built-in value (withoutDisables).
 		for _, k := range cfg.InheritedRootDisables(tenant, at) {
@@ -141,7 +141,7 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 	cutsOf := ownCuts(cfg, slices.Collect(maps.Keys(perTenant)))
 	changed := map[tenantKey]bool{}
 	// cascaded: tenant → family key → the base whose `disable` switches it
-	// off in some part of the day (#3046) — a key of the base's family
+	// off in some part of the day — a key of the base's family
 	// served with the `disable` taken away and not served with it.
 	cascaded := map[string]map[string]string{}
 	var judge func(set []tenantKey, m int) error
@@ -239,7 +239,7 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 // switchedOffFamily is the keys of key's family (a /metrics series whose
 // metric_key is key, the key itself aside) served in one part of the day
 // with key's `disable` taken away (without) and not served with it (with):
-// the keys the `disable` switches off with its base (#3046), read off
+// the keys the `disable` switches off with its base, read off
 // /metrics, not decided by a rule here. Sorted, as cfg spells them.
 func switchedOffFamily(with, without map[string][]metricsSeries, key string) []string {
 	canon, _ := config.CanonicalKeyFor(key)
@@ -265,7 +265,7 @@ func switchedOffFamily(with, without map[string][]metricsSeries, key string) []s
 // onlyTenants is cfg holding only the given tenants (their maps shared).
 func onlyTenants(cfg *config.ThresholdConfig, tenants []string) *config.ThresholdConfig {
 	// config.OnlyTenants keeps the whole tree's tenants for
-	// `_partition_owners` (#4391): an entry handing a partition to a tenant
+	// `_partition_owners`: an entry handing a partition to a tenant
 	// outside the subset is served as the whole-tree run serves it.
 	out := cfg.OnlyTenants(tenants)
 	return &out
@@ -285,7 +285,7 @@ func ownCuts(cfg *config.ThresholdConfig, tenants []string) map[string][]int {
 
 // disableEffect is one key's reading under --disable-effects: for a key
 // that reads `disable`, its effect; for a key of a family a base's
-// `disable` switches off in some part of the day, that base (#3046).
+// `disable` switches off in some part of the day, that base.
 type disableEffect struct {
 	effect          string
 	switchedOffWith string
@@ -301,10 +301,10 @@ func withoutDisables(cfg *config.ThresholdConfig, set []tenantKey) *config.Thres
 		out.Tenants[t] = m
 	}
 	for _, tk := range set {
-		// #4253: tk.key names the line as written; the config holds it under
+		// tk.key names the line as written; the config holds it under
 		// the canonical key.
 		ck, _ := config.CanonicalKeyFor(tk.key)
-		// #3832: a key the root `disable`s (InheritedRootDisables) is taken
+		// A key the root `disable`s (InheritedRootDisables) is taken
 		// away by giving the tenant the built-in value — what the tree serves
 		// it when the root does not opt out — whatever the tenant writes for
 		// it (nothing, a lapsed or unreadable value, its own `disable`): a
@@ -374,7 +374,7 @@ func readCut(cfg *config.ThresholdConfig, at time.Time, name keyNamer, quiet boo
 			}
 		}
 	}
-	// #1200 D-A A3: a user_threshold_unset series is served output too, so a
+	// A user_threshold_unset series is served output too, so a
 	// disable that ends a subscribed tenant's notice switches something off.
 	for _, u := range reserved.Unset {
 		parts[u.Tenant] = append(parts[u.Tenant], "unset\x00"+u.Key)
@@ -386,7 +386,7 @@ func readCut(cfg *config.ThresholdConfig, at time.Time, name keyNamer, quiet boo
 	return r, nil
 }
 
-// familyLeak is the #3046 invariant on one part of the day (part, its
+// familyLeak is the family-off invariant on one part of the day (part, its
 // baseline reading base): when the tenant switches tk.key's family off there
 // (config.FamilyHeadOffAt, the resolver's own reading), no row of the
 // family is served. A family row served is an internal error: the cascade

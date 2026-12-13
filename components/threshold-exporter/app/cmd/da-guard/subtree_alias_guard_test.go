@@ -1,6 +1,6 @@
 package main
 
-// #2414: subtree `_defaults.yaml` levels × the #1231 alias spellings. The
+// Subtree `_defaults.yaml` levels × the legacy alias spellings. The
 // chain is root → sub → sub/deep, the tenant file sits in sub/deep, and each
 // level writes the threshold in the canonical spelling, the retired one, both,
 // one of them as null beside the other, "disable", or not at all. The oracle
@@ -14,23 +14,22 @@ package main
 //   - da-guard's redundant-override advice never names a key whose deletion
 //     moves /metrics.
 //
-// Measured on main ca7adc10 before the fix: the tenant writing the retired
-// spelling at 30 under a subtree writing the canonical one at 40 was served
-// 40; and a subtree writing the retired spelling at 40 under a root writing
-// the canonical one at 30 made the guard call the tenant's canonical 30
-// redundant, while deleting it moved /metrics from 30 to 40.
+// Two cells this pins: the tenant writing the retired spelling at 30 under a
+// subtree writing the canonical one at 40 is served 30; and a subtree writing
+// the retired spelling at 40 under a root writing the canonical one at 30
+// does not make the guard call the tenant's canonical 30 redundant, since
+// deleting it moves /metrics from 30 to 40.
 //
-// Round 2: a level writing `canonical: null` beside a legacy value, under a
-// shallower level writing the canonical spelling, was "writes both" to the
-// overlay and "writes the legacy one" to the guard — wrong advice, and the
-// shallower value served. The null / disable rows hold that.
+// A level writing `canonical: null` beside a legacy value, under a
+// shallower level writing the canonical spelling, writes only the legacy
+// one — to the overlay and to the guard alike, so that legacy value is
+// served and the advice matches it. The null / disable rows hold that.
 //
-// #2418: the same null-beside-a-value shape at the ROOT level. The root's
-// `defaults:` decodes into map[string]float64, where a null is a present 0,
-// and that 0 won /metrics' canonical-wins dedup; the walker's fold dropped
-// the null and kept the legacy value — so the guard called a tenant's legacy
-// 30 redundant and deleting it moved /metrics 30 → 0. The rCnullL30 row
-// holds that.
+// The same null-beside-a-value shape at the ROOT level. The root's
+// `defaults:` decodes into map[string]float64, where a null would be a
+// present 0 that wins /metrics' canonical-wins dedup; the root's null is no
+// write either, so the legacy value is served and a tenant's legacy 30 is
+// judged against it. The rCnullL30 row holds that.
 
 import (
 	"fmt"
@@ -55,7 +54,7 @@ func subtreeAliasServed(t *testing.T, dir, body string) string {
 	if err := os.WriteFile(filepath.Join(dir, "sub", "deep", "tx.yaml"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at (#4436)
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}
@@ -73,12 +72,12 @@ func TestGuard_SubtreeDefaultsAcrossAliasSpellings(t *testing.T) {
 	t.Parallel()
 	C, L := aliasCanon, aliasLegacy
 	// The root always declares the threshold: a key no root default names is
-	// not served at all (#1976), which is a different question.
-	// rCnullL30 / rLnullC30 (#2418): the root answers "does this level write
+	// not served at all, which is a different question.
+	// rCnullL30 / rLnullC30: the root answers "does this level write
 	// that spelling" like every other level — a null is no write.
 	root := []aliasLayer{{"rC30", [][2]string{{C, "30"}}}, {"rL30", [][2]string{{L, "30"}}},
 		{"rCnullL30", [][2]string{{C, "null"}, {L, "30"}}}, {"rLnullC30", [][2]string{{L, "null"}, {C, "30"}}}}
-	// null and "disable" level values (#2414 round 2): a null writes
+	// null and "disable" level values: a null writes
 	// nothing, so the other spelling beside it is that level's only write;
 	// "disable" is a value like any other and turns the threshold off.
 	sub := []aliasLayer{{"s-", nil}, {"sC40", [][2]string{{C, "40"}}}, {"sL40", [][2]string{{L, "40"}}},
@@ -90,7 +89,7 @@ func TestGuard_SubtreeDefaultsAcrossAliasSpellings(t *testing.T) {
 	values := []string{"30", "40", "41", "50", "60"}
 	// -short (the nightly -race -count=10 run) keeps three: equal to the
 	// root's value (30), to the deepest level's (50), and to no level's
-	// (60). Second-heaviest test of the package's nightly (#4100: 310 s of
+	// (60). Second-heaviest test of the package's nightly (310 s of
 	// 1682 s); PR CI runs without -short and keeps all five.
 	if testing.Short() {
 		values = []string{"30", "50", "60"}
@@ -172,7 +171,7 @@ func TestGuard_SubtreeDefaultsAcrossAliasSpellings(t *testing.T) {
 }
 
 // TestGuard_SubtreeNonThresholdSpellingIsNoWrite pins the walker half of
-// levelWritesSpelling (#2414 round 3): a level carrying one spelling as a
+// levelWritesSpelling: a level carrying one spelling as a
 // value that is not a threshold (`abc`) beside the other spelling's value
 // writes only the latter — on /metrics the overlay skips `abc` and the level's
 // other spelling displaces the shallower one. So a tenant writing that

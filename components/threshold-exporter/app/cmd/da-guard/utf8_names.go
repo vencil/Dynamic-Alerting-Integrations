@@ -1,6 +1,6 @@
 package main
 
-// A conf.d path that is not valid UTF-8 (#3206): every da-guard subcommand
+// A conf.d path that is not valid UTF-8: every da-guard subcommand
 // that walks conf.d refuses such a tree with exit 2, through the one check
 // below. parse-tree always had to (JSON cannot carry the name: encoding/json
 // writes U+FFFD for each invalid byte, so two files could come out as one,

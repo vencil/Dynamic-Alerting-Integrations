@@ -12,12 +12,12 @@ import (
 // AgeSymlink sets the mtime of the symlink ITSELF (not its target) to
 // time.Now()-age. os.Chtimes follows the link, so it cannot do this.
 //
-// It exists for #1969: the conf.d walker's mtime fast-path used to take a
-// symlink's own lstat. A test that wants that bug to be observable must make
-// the LINK older than config.TreeScanMtimeGuard — otherwise the old walker
-// re-reads the file because the link looks young, and the test passes on the
-// defect (vacuous). Aging the link is what lets such a test fail on it
-// without a real sleep past the guard.
+// A walker whose mtime fast-path takes a symlink's own lstat is the defect
+// this helps a test observe: the test must make the LINK older than
+// config.TreeScanMtimeGuard — otherwise such a walker re-reads the file
+// because the link looks young, and the test passes on the defect (vacuous).
+// Aging the link is what lets such a test fail on it without a real sleep
+// past the guard.
 func AgeSymlink(t testing.TB, path string, age time.Duration) {
 	t.Helper()
 	SetSymlinkMtime(t, path, time.Now().Add(-age))

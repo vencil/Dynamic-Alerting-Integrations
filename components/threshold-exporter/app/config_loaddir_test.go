@@ -2,7 +2,7 @@ package main
 
 // LoadDirAt tests — directory-mode YAML scanning, deep-merge, boundary-rule
 // enforcement, hash-change detection, hidden-file skip, _critical suffix
-// parsing. Split out of config_test.go in PR-2; shared helpers live in
+// parsing. Shared helpers live in
 // config_test.go.
 
 import (
@@ -16,7 +16,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// region DirectoryLoading — LoadDirAt tests and file hashing
+// region Directory loading — LoadDirAt tests and file hashing
 
 func TestConfigManager_LoadFileWithStateFilters(t *testing.T) {
 	content := `
@@ -64,7 +64,7 @@ tenants:
 }
 
 // ============================================================
-// Directory Mode Tests (Phase 2C)
+// Directory Mode Tests
 // ============================================================
 
 func TestConfigManager_LoadDir_BasicMerge(t *testing.T) {
@@ -109,7 +109,7 @@ tenants:
 
 	cfg := mgr.GetConfig()
 
-	// The root's 3, plus the built-in keys (#3832) it does not write.
+	// The root's 3, plus the built-in keys it does not write.
 	if want := 3 + layerKeysNotIn("container_cpu", "mysql_threads_running"); len(cfg.Defaults) != want {
 		t.Errorf("expected %d defaults, got %d", want, len(cfg.Defaults))
 	}
@@ -126,10 +126,10 @@ tenants:
 		t.Errorf("expected db-b mysql_threads_running=60, got %s", cfg.Tenants["db-b"]["mysql_threads_running"].Default)
 	}
 
-	// db-a: 3 metrics, db-b: 3 metrics = 6; #1231 adds one legacy
+	// db-a: 3 metrics, db-b: 3 metrics = 6; plus one legacy
 	// metric="cpu" twin per tenant for the mysql_threads_running alias
 	// window (retired spelling: mysql_threads_running) = 8.
-	// Plus, per tenant, a default row for each built-in key (#3832) the
+	// Plus, per tenant, a default row for each built-in key the
 	// tree does not write.
 	resolved := cfg.ResolveAt(fixedNow)
 	if want := 8 + 2*builtinKeysNotIn("container_cpu"); len(resolved) != want {
@@ -226,8 +226,7 @@ func TestConfigManager_LoadDir_EmptyDir(t *testing.T) {
 	}
 }
 
-// TestConfigManager_LoadDir_UnparseableDefaultsErrorAndMetric (v2.8.0
-// Track A A4) locks the cycle-6-RCA fix (planning archive §S#37d): when
+// TestConfigManager_LoadDir_UnparseableDefaultsErrorAndMetric locks: when
 // `_defaults.yaml` (or any `_*` file) fails to parse, the entire defaults
 // block silently drops and every dependent tenant override breaks. The
 // signal must be ERROR-level (not WARN, which is too easy to miss in
@@ -282,8 +281,7 @@ tenants:
 	}
 
 	// Invariant #2: parse-failure metric incremented for `_defaults.yaml`
-	// basename. This may run via loadDir (initial scan) — the counter
-	// pattern matches A-8d.
+	// basename.
 	if count := promtest.ToFloat64(fresh.ParseFailures.WithLabelValues("_defaults.yaml")); count < 1 {
 		t.Errorf("da_config_parse_failure_total{file_basename=_defaults.yaml} = %v, want >= 1", count)
 	}
@@ -301,15 +299,12 @@ tenants:
   db-a:
     mysql_connections: "70"
 `)
-	// ⛔ THE HIDDEN FILE DECLARES A TENANT, and that is the fix to this test
-	// rather than a decoration. It used to carry only `defaults: 999`, and the
-	// `!= 80` assertion below could not fail: the merge is last-writer-wins
-	// over sorted keys and `.hidden.yaml` (0x2E) sorts BEFORE `_defaults.yaml`
-	// (0x5F), so the root's 80 overwrote the 999 whether or not dot-files were
-	// skipped. Measured: with the dot-file skip deleted from the scanner, this
-	// test still PASSED — only `TestScanDirFileHashes_SkipsHiddenAndSubdirs`
-	// went red. A tenant is detectable regardless of merge order. (#1569
-	// blind review.)
+	// ⛔ THE HIDDEN FILE DECLARES A TENANT, and that is what lets this test
+	// fail rather than a decoration. With only `defaults: 999` the `!= 80`
+	// assertion below cannot fail: the merge is last-writer-wins over sorted
+	// keys and `.hidden.yaml` (0x2E) sorts BEFORE `_defaults.yaml` (0x5F), so
+	// the root's 80 overwrites the 999 whether or not dot-files are skipped.
+	// A tenant is detectable regardless of merge order.
 	writeTestFile(t, dir, ".hidden.yaml", `
 defaults:
   mysql_connections: 999
@@ -348,10 +343,9 @@ tenants:
 	if cfg.Defaults["mysql_connections"] != 80 {
 		t.Errorf("expected 80 (hidden file ignored), got %.0f", cfg.Defaults["mysql_connections"])
 	}
-	// ⛔ CONTRACT CHANGED BY #1521: a tenant in a subdirectory now reaches the
-	// merged config. It always resolved through `ResolveAt` / `/effective`;
-	// what it never reached was `GetConfig()`, and therefore the collector —
-	// so its alerts could not fire.
+	// ⛔ A tenant in a subdirectory reaches the merged config, not only
+	// `ResolveAt` / `/effective`: `GetConfig()` is what the collector reads,
+	// so a tenant missing there has alerts that cannot fire.
 	if _, ok := cfg.Tenants["db-c"]; !ok {
 		t.Errorf("subdirectory tenant db-c missing from the merged config; "+
 			"got %d tenant(s)", len(cfg.Tenants))
@@ -392,7 +386,7 @@ tenants:
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	// The built-in layer's rows (#3832) are not this test's.
+	// The built-in layer's rows are not this test's.
 	resolved := dropBuiltinRows(mgr.GetConfig().ResolveAt(fixedNow))
 	sort.Slice(resolved, func(i, j int) bool {
 		return resolved[i].Severity < resolved[j].Severity

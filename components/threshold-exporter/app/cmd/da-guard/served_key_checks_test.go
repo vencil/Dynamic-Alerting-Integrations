@@ -3,8 +3,8 @@ package main
 // ADR-038 §11: served-values hands the CI readers, per tenant, the two key
 // checks they print and no longer judge themselves — ValidateTenantKeys'
 // records on a `version` label (ADR-024 §1) and on a retired spelling
-// (#1231) — and nothing else of that judgement (whether a key is read is the
-// shared key verdict's). #3703: as structured records whose only fields
+// — and nothing else of that judgement (whether a key is read is the
+// shared key verdict's). As structured records whose only fields
 // carrying the author's text are key and head. Tenant ids are fixture names
 // (CLAUDE.md #9).
 
@@ -85,7 +85,7 @@ var servedKeyCheckFixtures = map[config.KeyCheckKind]string{
 		"    'mysql_cpu{canary_lbl=\"CaNaRy-o\"}': \"1\"",
 }
 
-// TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead (#3703): for
+// TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead: for
 // every kind of config.KeyCheckKinds — a kind without a fixture fails — the
 // record is in key_checks, and none of its fields but key and head carries
 // the canary: they are what the route generator prints as they are.

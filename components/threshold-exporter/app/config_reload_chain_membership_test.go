@@ -1,16 +1,16 @@
 package main
 
 // ============================================================
-// #1964 — reload recomputes merged_hash when defaults-chain MEMBERSHIP changes
+// Reload recomputes merged_hash when defaults-chain MEMBERSHIP changes
 // ============================================================
 //
-// classifyTenant used to decide "defaults changed" by comparing the hash of
-// every entry in the NEW chain against the prior scan. A chain whose
+// classifyTenant must not decide "defaults changed" only by comparing the
+// hash of every entry in the NEW chain against the prior scan. A chain whose
 // membership changed without any surviving entry changing hash — a subtree
 // `_defaults.yaml` deleted, or a co-located `.yaml`/`.yml` pair losing its
-// `.yaml` so the (already-known) `.yml` becomes the carrier — was read as
-// "nothing moved", and the reload kept the stale merged_hash while
-// pkg/config.ResolveEffective (tenant-api /effective) computed the new one.
+// `.yaml` so the (already-known) `.yml` becomes the carrier — would read as
+// "nothing moved", and the reload would keep the stale merged_hash while
+// pkg/config.ResolveEffective (tenant-api /effective) computes the new one.
 //
 // Each case: Load → mutate → pin every surviving file's mtime to a fixed
 // future instant (os.Chtimes, so the scanner's mtime fast-path cannot mask
@@ -96,7 +96,7 @@ func TestReload_DefaultsChainMembershipChange_MatchesEffective(t *testing.T) {
 		// none under scope "unknown".
 		wantScope, wantEffect string
 	}{
-		// ── membership changes that MOVE merged_hash (the #1964 defect) ──
+		// ── membership changes that MOVE merged_hash ──
 		{
 			name:         "A delete subtree _defaults.yaml",
 			mutate:       remove("sub/_defaults.yaml"),
@@ -189,8 +189,8 @@ func TestReload_DefaultsChainMembershipChange_MatchesEffective(t *testing.T) {
 			wantScope: "domain", wantEffect: "cosmetic",
 		},
 		{
-			// A brand-new file (hash-visible, entered the defaults branch
-			// before #1964 too) whose every key the tenant overrides.
+			// A brand-new file (hash-visible, so it enters the defaults
+			// branch by hash alone) whose every key the tenant overrides.
 			name: "no-op shadowed: add subtree _defaults.yaml whose keys the tenant overrides",
 			extra: func(t *testing.T, dir string) {
 				write("_defaults.yaml", "defaults:\n  cpu_pct: 50\n")(t, dir)

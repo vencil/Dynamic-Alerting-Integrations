@@ -19,7 +19,7 @@ import pytest
 import yaml
 
 import validate_config as vc
-import generate_alertmanager_routes as _gen  # noqa: E402  (#3797: resolve_policy_file)
+import _grar_validate as _gv  # noqa: E402  (#3797: resolve_policy_file)
 from _lib_exitcodes import EXIT_CALLER_ERROR, CallerError  # noqa: E402
 from _lib_exitcodes import emit_result, encode_json  # noqa: E402  (#3216: in-process main() → exit status)
 
@@ -175,7 +175,7 @@ class TestPolicyCheck:
 
     def test_valid_webhook_passes_policy(self):
         with tempfile.TemporaryDirectory() as d:
-            result = vc.check_routes(d, _gen.resolve_policy_file(self._tree(d)))
+            result = vc.check_routes(d, _gv.resolve_policy_file(self._tree(d)))
             assert result["status"] in (vc.PASS, vc.WARN), result
 
     def test_a_refused_domain_fails_routes_with_the_allowlist_advice(self):
@@ -183,7 +183,7 @@ class TestPolicyCheck:
         (`is_policy_refusal`), now rides on the routes row."""
         with tempfile.TemporaryDirectory() as d:
             result = vc.check_routes(
-                d, _gen.resolve_policy_file(self._tree(d, host="evil.example.org")))
+                d, _gv.resolve_policy_file(self._tree(d, host="evil.example.org")))
             assert result["status"] == vc.FAIL, result
             assert result["hint"] == vc.POLICY_REFUSAL_REMEDY, result
 
@@ -782,7 +782,7 @@ class TestRoutesWithPolicy:
                                      "url": "https://hooks.example.com/alert"},
                     }
                 }}}, f)
-            result = vc.check_routes(d, _gen.resolve_policy_file(policy_path))
+            result = vc.check_routes(d, _gv.resolve_policy_file(policy_path))
             assert result["status"] in (vc.PASS, vc.WARN)
 
     def test_routes_with_blocked_domain(self):
@@ -800,7 +800,7 @@ class TestRoutesWithPolicy:
                                      "url": "https://evil.com/alert"},
                     }
                 }}}, f)
-            result = vc.check_routes(d, _gen.resolve_policy_file(policy_path))
+            result = vc.check_routes(d, _gv.resolve_policy_file(policy_path))
             # Should have warnings about domain
 
 
@@ -1000,8 +1000,8 @@ class TestCheckHintsPointSomewhereCustomersCanOpen:
         )
 
     def test_every_hint_target_is_reachable(self):
-        assert vc._CHECK_HINTS, "no hints defined"
-        for check, (hint, docs) in vc._CHECK_HINTS.items():
+        assert vc.CHECKS, "no checks registered"
+        for check, hint, docs in ((c.name, c.hint, c.docs) for c in vc.CHECKS):
             assert hint, f"{check}: empty hint"
             if docs.startswith(("http://", "https://")):
                 # Absolute URLs are already openable, but they still have to
@@ -1186,6 +1186,74 @@ class TestNoCheckCanKillTheReport:
         out = capsys.readouterr().out
         assert exc.value.code == 0, out
         assert "[FAIL]" not in out, out
+
+
+class TestARegisteredCheckNeedsNoOtherEdit:
+    """A check is its function plus one `CHECKS` entry: the text report, the
+    --json document, the summary counts and the exit code take it from there.
+
+    The probe is appended to `CHECKS` and nothing else is touched, so a
+    report, json key, count or exit rule that is still hand-listed somewhere
+    leaves the probe out of it and fails here."""
+
+    HINT = "Probe hint: fix the probe."
+
+    def _run(self, tmp_path, monkeypatch, capsys, cli_argv, *extra):
+        def check_probe(config_dir):
+            assert config_dir == conf_d
+            return vc._make_result("probe", vc.FAIL, ["probe finding"])
+
+        probe = vc.Check("probe", lambda i: vc._call(check_probe, i.args.config_dir),
+                         self.HINT, "docs/cli-reference.md#validate-config")
+        monkeypatch.setattr(vc, "CHECKS", vc.CHECKS + (probe,))
+        conf_d = TestNoCheckCanKillTheReport._conf_d(tmp_path)
+        cli_argv("validate_config", "--config-dir", conf_d, *extra)
+        with pytest.raises(SystemExit) as exc:
+            _as_run(vc.main())
+        return exc.value.code, capsys.readouterr().out
+
+    def test_text_report(self, tmp_path, monkeypatch, capsys, cli_argv):
+        rc, out = self._run(tmp_path, monkeypatch, capsys, cli_argv)
+        # Every registered row this argv asks for, the probe included (`CHECKS`
+        # is still patched here); --rule-packs / --version-check are not given.
+        n = sum(1 for c in vc.CHECKS if c.name not in ("custom_rules", "versions"))
+        assert rc == vc.EXIT_VIOLATION, out
+        assert "[FAIL] probe\n       probe finding\n" in out, out
+        assert f"-> Suggested action: {self.HINT}" in out, out
+        assert f"Total: {n} checks | {n - 1} pass | 0 warn | 1 fail" in out, out
+        assert out.index("[PASS] tier_inversion") < out.index("[FAIL] probe"), out
+
+    def test_json_document(self, tmp_path, monkeypatch, capsys, cli_argv):
+        rc, out = self._run(tmp_path, monkeypatch, capsys, cli_argv, "--json")
+        assert rc == vc.EXIT_VIOLATION, out
+        row = json.loads(out)[-1]
+        assert row["check"] == "probe" and row["status"] == vc.FAIL, row
+        assert row["suggested_action"] == self.HINT, row
+        assert row["docs_link"] == vc._docs_url("docs/cli-reference.md#validate-config"), row
+
+    def test_an_entry_whose_call_raises_is_its_own_row(
+            self, tmp_path, monkeypatch, capsys, cli_argv):
+        """The entry's `call` derives the check's arguments: one that reads a
+        flag the parser never defined must cost that check's row, not the
+        report (measured before this: rc 2, zero bytes on stdout)."""
+        probe = vc.Check("probe", lambda i: vc._call(print, i.args.probe_flag),
+                         self.HINT, "docs/cli-reference.md#validate-config")
+        monkeypatch.setattr(vc, "CHECKS", (vc.CHECKS[0], probe) + vc.CHECKS[1:])
+        conf_d = TestNoCheckCanKillTheReport._conf_d(tmp_path)
+        cli_argv("validate_config", "--config-dir", conf_d, "--json")
+        with pytest.raises(SystemExit):
+            _as_run(vc.main())
+        rows = json.loads(capsys.readouterr().out)
+        names = [r["check"] for r in rows]
+        assert names[1] == "probe", names
+        assert rows[1]["status"] == vc.FAIL, rows[1]
+        assert "tier_inversion" in names, names
+
+    def test_check_names_are_unique(self):
+        """`_check_hint` returns the first entry of a name: a second one would
+        be silently shadowed."""
+        names = [c.name for c in vc.CHECKS]
+        assert len(names) == len(set(names)), names
 
 
 class TestRunCheckContract:
@@ -1480,13 +1548,13 @@ def _caveat_fragment() -> str:
 def _generic_routes_hint() -> str:
     """The stock advice for the `routes` row, read from the shipped table.
 
-    ⛔ Never retyped. Blind review reworded a `_CHECK_HINTS` entry — an
+    ⛔ Never retyped. Blind review reworded a check's hint — an
     ordinary copy edit — and measured two positive assertions going red
     while **four** `"Remove unknown keys" not in …` controls silently became
     vacuous, because a reworded string satisfies a `not in` on the old
     wording. The same trap the caveat constants were hoisted for.
     """
-    return vc._CHECK_HINTS["routes"][0].split(".")[0]
+    return vc._check_hint("routes")[0].split(".")[0]
 
 
 def _report_row(out: str, check: str) -> str:
@@ -2244,7 +2312,7 @@ class TestTenantUniqueness:
         detail = " ".join(r["details"])
         assert "bad.yaml" in detail, detail
         assert "not a clean result" in detail, detail
-        # ⛔ Its own advice. `_CHECK_HINTS` is keyed by check name, so this row
+        # ⛔ Its own advice. The check hint is keyed by check name, so this row
         # used to print the FAIL advice — "decide which single file owns each
         # tenant listed above" — directly under a row saying nothing is listed.
         assert "listed above" not in (r.get("hint") or ""), r
@@ -2257,7 +2325,7 @@ class TestTenantUniqueness:
         the worse fix gets dismantled by the people who follow it.
 
         ⛔ BOTH CARRIERS, and the first version of this pinned only the first.
-        Blind review swapped the ``_CHECK_HINTS`` entry for "Delete the
+        Blind review swapped the check's hint for "Delete the
         duplicate file to make this green." and the whole file stayed green
         (143 passed) — while that string is what the report prints under
         ``-> Suggested action:``, i.e. the line an operator actually reads as
@@ -2267,7 +2335,7 @@ class TestTenantUniqueness:
         detail = " ".join(vc.check_tenant_uniqueness(d)["details"]).lower()
         assert "delete" not in detail, detail
         assert "decision this tool cannot make" in detail, detail
-        hint = vc._CHECK_HINTS["tenant_uniqueness"][0].lower()
+        hint = vc._check_hint("tenant_uniqueness")[0].lower()
         assert "delete" not in hint, hint
 
     def test_end_to_end_exits_1_and_prints_both_files(self, tmp_path, capsys,
@@ -2972,33 +3040,6 @@ class TestRootDefaultsUnderscoreKeys:
     def test_control_no_underscore_key_passes(self, tmp_path):
         r = vc.check_root_defaults(str(self._tree(tmp_path, "")))
         assert r["status"] == vc.PASS, r
-
-
-class TestScheduleNullHelpers:
-    """#2708: the null-schedule predicates `describe_tenant` reads
-    (`_grar_validate.is_null_schedule` / `writes_nothing`, Go nullSchedule /
-    nullThreshold). A null inside a schedule with windows is da-guard's
-    schedule_null_value, the `guard_errors` row's (#3387)."""
-
-    @pytest.mark.parametrize("value,null", [
-        ({"default": None}, True),
-        ({"default": None, "overrides": []}, True),
-        ({"default": None, "overrides": None}, True),
-        ({"default": None, "expires": "2099-01-01T00:00:00Z", "reason": "x"}, True),
-        ({"default": None, "owner": "team-a"}, False),
-        ({"default": None, "overrides": [{"window": "00:00-01:00", "value": "60"}]}, False),
-        ({"default": "50"}, False),
-        ({"overrides": []}, False),
-        (None, False),
-    ])
-    def test_is_null_schedule_shapes(self, value, null):
-        """#2708 r1: the predicate describe_tenant and this row share (Go
-        nullSchedule): only ScheduledValue's own `expires` / `reason` may sit
-        beside a null default with no window; any other key is not null."""
-        from _grar_validate import is_null_schedule, writes_nothing
-        assert is_null_schedule(value) is null
-        assert writes_nothing("mysql_connection_usage_percent", value) is (value is None or null)
-        assert writes_nothing("_state_x", value) is False
 
 
 class TestJsonSchemaRow:

@@ -20,7 +20,7 @@ func recipes(n int, indent string) string {
 	return b.String()
 }
 
-// #3042: a tenant's own `_custom_alerts` serving more rows than the cap is
+// A tenant's own `_custom_alerts` serving more rows than the cap is
 // an error, wherever the tenant owns it (its file, a root platform file's
 // `tenants:`); a profile's recipes are not counted.
 func TestGuard_CustomAlertOverCap(t *testing.T) {

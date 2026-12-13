@@ -1,6 +1,6 @@
 package config
 
-// aliases_test.go — #1231 mysql_cpu → mysql_threads_running rename mechanics.
+// aliases_test.go — mysql_cpu → mysql_threads_running rename mechanics.
 //
 // Adversarial test plan coverage (1a slice):
 //   (1) equivalence invariant  — old-spelled and new-spelled configs resolve
@@ -67,7 +67,7 @@ func TestCanonicalKeyFor_Shapes(t *testing.T) {
 		{"mysql_cpu", "mysql_threads_running", true},
 		{"mysql_cpu_critical", "mysql_threads_running_critical", true},
 		{`mysql_cpu{version="v2"}`, `mysql_threads_running{version="v2"}`, true},
-		// #3556: the two derived shapes compose — the rule Policy-as-Code and
+		// The two derived shapes compose — the rule Policy-as-Code and
 		// the shared key verdict compare a `_critical{…}` key by.
 		{`mysql_cpu_critical{db="a"}`, `mysql_threads_running_critical{db="a"}`, true},
 		{`mysql_cpu_util{db="a"}`, `mysql_cpu_util{db="a"}`, false},
@@ -241,7 +241,7 @@ func TestCriticalAliasMatrix(t *testing.T) {
 				Defaults: defaultsFor[cell.base],
 				Tenants:  map[string]map[string]ScheduledValue{tenant: overrides},
 			}
-			foldConfigSpellings(cfg) // as the decode leaves it (#4253)
+			foldConfigSpellings(cfg) // as the decode leaves it
 
 			assertRowSet(t, rowSet(mustResolveAt(cfg), tenant), cell.wantRows, "rows")
 
@@ -284,7 +284,7 @@ func TestDualEmitContract(t *testing.T) {
 				Defaults: map[string]float64{tt.key: 80},
 				Tenants:  map[string]map[string]ScheduledValue{tenant: {}},
 			}
-			foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
+			foldConfigSpellings(cfg) // as the decode leaves it
 			assertRowSet(t, rowSet(mustResolveAt(cfg), tenant), tt.wantRows, tt.key)
 		})
 	}
@@ -309,7 +309,7 @@ func noticeFixture() *ThresholdConfig {
 			},
 		},
 	}
-	foldConfigSpellings(cfg) // as the decode leaves it (#4253)
+	foldConfigSpellings(cfg) // as the decode leaves it
 	return cfg
 }
 
@@ -325,7 +325,7 @@ func TestDeprecationNotices_NameBothKeysAndNeverBlock(t *testing.T) {
 		t.Fatalf("expected 4 notices, got %d: %v", len(kv.Notices), kv.Notices)
 	}
 	for _, n := range kv.Notices {
-		// #1227 convention: "there is a problem" is not actionable — every
+		// "There is a problem" is not actionable: every
 		// notice must name BOTH the deprecated and the replacement key.
 		for _, want := range []string{"mysql_cpu", "mysql_threads_running"} {
 			if !strings.Contains(n, want) {
@@ -337,8 +337,8 @@ func TestDeprecationNotices_NameBothKeysAndNeverBlock(t *testing.T) {
 
 // TestDeprecationNotices_ForbiddenTokens is a standalone wording tripwire:
 // "ERROR:" is a Python CI blocking prefix, matched as text; "skipping" is the
-// word of a dropped entry (Python CI judges that by type, SkippedEntryWarning,
-// #2489). Pinned separately from the content test so a future rewording PR
+// word of a dropped entry (Python CI judges that by type, SkippedEntryWarning).
+// Pinned separately from the content test so a future rewording PR
 // trips THIS test by name.
 func TestDeprecationNotices_ForbiddenTokens(t *testing.T) {
 	t.Parallel()
@@ -450,7 +450,7 @@ func TestResolveThresholdExpiries_AliasedKeyUnderRenamedDefaults(t *testing.T) {
 		[]string{"mysql/cpu/warning=80", "mysql/threads_running/warning=80"}, "expired alias override")
 }
 
-// TestApplyProfiles_TenantWinsAcrossSpellings: the four-layer priority
+// TestApplyProfiles_TenantWinsAcrossSpellings: the layer priority
 // (tenant override beats profile) must hold when the two layers use different
 // spellings of the same threshold — in BOTH directions. Without the
 // alias-aware fill-in check, the profile value would land next to the
@@ -480,7 +480,7 @@ func TestApplyProfiles_TenantWinsAcrossSpellings(t *testing.T) {
 					},
 				},
 			}
-			foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
+			foldConfigSpellings(cfg) // as the decode leaves it
 			cfg.ApplyProfiles()
 			assertRowSet(t, rowSet(mustResolveAt(cfg), "tenant-p"),
 				[]string{"mysql/cpu/warning=60", "mysql/threads_running/warning=60"},
@@ -489,7 +489,7 @@ func TestApplyProfiles_TenantWinsAcrossSpellings(t *testing.T) {
 	}
 }
 
-// --- dimensional dual-emit (#1231 review F1 = C4/C6/C9) --------------------------
+// --- dimensional dual-emit ------------------------------------------------------------
 
 // dimRowSet renders resolved thresholds for one tenant INCLUDING dimensional
 // labels, so a twin's label fidelity is asserted, not just its base identity.
@@ -556,7 +556,7 @@ func TestDualEmitContract_Dimensional(t *testing.T) {
 					tenant: {tt.key: {Default: tt.value}},
 				},
 			}
-			foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
+			foldConfigSpellings(cfg) // as the decode leaves it
 			got := dimRowSet(mustResolveAt(cfg), tenant)
 			if !reflect.DeepEqual(got, tt.wantRows) {
 				t.Errorf("%s=%s: dimensional row set mismatch\n got: %v\nwant: %v",
@@ -566,7 +566,7 @@ func TestDualEmitContract_Dimensional(t *testing.T) {
 	}
 }
 
-// --- expiry events under same-map spelling conflicts (#1231 review F2 = C1) -------
+// --- expiry events under same-map spelling conflicts ------------------------------
 
 // TestResolveThresholdExpiries_CanonicalSiblingSuppressesLegacyEvent: when a
 // tenant carries BOTH spellings, canonical-wins dedup means the legacy entry's
@@ -614,7 +614,7 @@ func TestResolveThresholdExpiries_CanonicalSiblingSuppressesLegacyEvent(t *testi
 	}
 }
 
-// --- profile-layer canonicalization (#1231 review F4 = C3) -----------------------
+// --- profile-layer canonicalization ------------------------------------------------
 
 // TestApplyProfiles_DualSpelledProfile_CanonicalWinsDeterministically: a
 // profile carrying BOTH spellings was the only order-dependent layer — the
@@ -668,7 +668,7 @@ func TestApplyProfiles_LegacyOnlyProfile_FillsInCanonicalSpelling(t *testing.T) 
 			"tenant-clean": {"_profile": {Default: "gold"}},
 		},
 	}
-	foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
+	foldConfigSpellings(cfg) // as the decode leaves it
 	cfg.ApplyProfiles()
 
 	// The value applies under the canonical key, dual-emitted as usual.
@@ -705,7 +705,7 @@ func TestResolveStats_PerTenantDeprecatedKeys(t *testing.T) {
 			"tenant-clean": {"mysql_threads_running": {Default: "61"}},
 		},
 	}
-	foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
+	foldConfigSpellings(cfg) // as the decode leaves it
 	_, stats := rowsAndStats(cfg.Resolve(aliasTestNow, ResolveOptions{}))
 	if got := stats.PerTenantDeprecatedKeys["tenant-legacy"]; got != 2 {
 		t.Errorf("tenant-legacy deprecated count = %d, want 2", got)
@@ -716,7 +716,7 @@ func TestResolveStats_PerTenantDeprecatedKeys(t *testing.T) {
 	}
 }
 
-// #3556: a retired `_critical{…}` key is renamed like any other, but its
+// A retired `_critical{…}` key is renamed like any other, but its
 // new spelling serves no row either (a `_critical` tier takes no
 // dimensions), so the notice names the per-dimension critical form instead
 // of a rename that fixes nothing — and stays a notice.
@@ -749,7 +749,7 @@ func TestDeprecationNotice_CriticalTierWithDimensionsNamesTheNCriticalForm(t *te
 
 // decodedConfig is cfg as the decode leaves a config written by hand: every
 // map keyed canonically, the spelling each line was written in on its value
-// (foldConfigSpellings, #4253, #4413).
+// (foldConfigSpellings).
 func decodedConfig(cfg *ThresholdConfig) *ThresholdConfig {
 	foldConfigSpellings(cfg)
 	return cfg

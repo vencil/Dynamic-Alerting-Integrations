@@ -2,13 +2,12 @@ package config_test
 
 // Library-side benchmark for SimulateEffective.
 //
-// v2.8.0 PR-8 promoted SimulateEffective to pkg/config; this benchmark
-// validates the per-call cost at a realistic L4 (4-level) defaults
+// This benchmark measures the per-call cost at a realistic L4 (4-level) defaults
 // chain. cmd/da-guard's predict-flow could call SimulateEffective at
 // per-tenant cardinality — knowing the per-call latency informs whether
 // it's safe to call N=1000 times in a CI gate.
 //
-// Naming pattern matches the Makefile bench regex extension PR-9 adds
+// Naming pattern matches the Makefile bench regex
 // for `Simulate` (and `Churn10pct` for the app-side bench) so nightly
 // bench-record auto-tracks it.
 

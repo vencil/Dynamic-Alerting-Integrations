@@ -33,21 +33,6 @@ from _lib_constants import (
 )
 
 
-def detect_cli_lang() -> str:
-    """Detect CLI language from environment variables.
-
-    Checks in order: ``DA_LANG``, ``LC_ALL``, ``LANG``.
-    Returns ``'zh'`` if any starts with ``zh``, ``'en'`` otherwise.
-    """
-    for var in ("DA_LANG", "LC_ALL", "LANG"):
-        val: str = os.environ.get(var, "")
-        if val.startswith("zh"):
-            return "zh"
-        if val.startswith("en"):
-            return "en"
-    return "en"
-
-
 def parse_duration_seconds(value: Union[str, int, float, None]) -> Optional[int]:
     """Parse a Prometheus-style duration string to seconds.
 
@@ -675,15 +660,19 @@ def receiver_exactly_one_problem(rtype: str, receiver: dict[str, Any]) -> Option
 
 
 _TENANT_SCHEMA_BASENAME = "tenant-config.schema.json"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the tenant schema, which holds
+#: the receiver URL / smarthost `pattern` (#2180). Its reader fails closed
+#: without it, so every generate-routes run with such a receiver would stop.
+SHIPS_WITH = ("docs/schemas/tenant-config.schema.json",)
 _RECEIVER_FIELD_SCHEMAS: Optional[dict[str, dict[str, dict[str, Any]]]] = None
 
 
 def _find_tenant_schema() -> Optional[Path]:
     """Locate tenant-config.schema.json in either shipping layout.
 
-    Flat first: the da-tools image copies it beside this module (build.sh
-    ``REPO_DATA_FILES``, paired by ``REQUIRED_DATA_FILES`` in
-    check_build_completeness.py) and has no repo tree. Otherwise
+    Flat first: the da-tools image copies it beside this module
+    (``SHIPS_WITH``) and has no repo tree. Otherwise
     ``docs/schemas/`` under THIS tree's root (``find_project_root``; #1494 no
     counting of levels, #2845 never an enclosing project's).
     """
@@ -1091,7 +1080,6 @@ CREDENTIAL_PLAINTEXT_SITES: tuple[CredentialPlaintextSite, ...] = (
 NEEDS_REFERENCE = "needs_reference"        # write a Secret reference instead
 URL_USERINFO = "userinfo"                  # a URL carrying user[:password]@
 PROXY_CREDENTIAL = "proxy_credential"      # a proxy credential the tenant may not write
-PLAINTEXT_CATEGORIES = (NEEDS_REFERENCE, URL_USERINFO, PROXY_CREDENTIAL)
 
 
 class PlaintextFinding(NamedTuple):
@@ -1230,37 +1218,6 @@ def credential_shape_problems(receiver: Any, rtype: Optional[str] = None) -> lis
 
     for site in sites:
         walk(receiver, site, ())
-    return list(dict.fromkeys(found))
-
-
-def value_paths_to_mask(receiver: Any, rtype: Optional[str] = None) -> list[RefPath]:
-    """The concrete path of every written-out scalar *receiver* holds on or
-    below a credential site of either table (reference or not, allowed or
-    not) — what a tool masks before it shows a receiver's text. A reference
-    is not written out; its key names nothing secret, so it is not listed."""
-    if rtype is None:
-        rtype = receiver.get("type") if isinstance(receiver, dict) else None
-    if not isinstance(receiver, dict) or not isinstance(rtype, str):
-        return []
-    found: list[RefPath] = []
-
-    def scalars(value: Any, here: RefPath) -> None:
-        if is_secret_ref(value):
-            return
-        if isinstance(value, dict):
-            for k, v in value.items():
-                scalars(v, here + (k,))
-        elif isinstance(value, list):
-            for i, v in enumerate(value):
-                scalars(v, here + (i,))
-        elif _written_out(value):
-            found.append(here)
-
-    sites = ([s.path for s in CREDENTIAL_REF_SITES if s.rtype == rtype]
-             + [s.path for s in CREDENTIAL_PLAINTEXT_SITES if s.rtype == rtype])
-    for site in sites:
-        for path, value in _walk_present(receiver, site, ()):
-            scalars(value, path)
     return list(dict.fromkeys(found))
 
 
@@ -2100,12 +2057,3 @@ def receiver_required_problem(rtype: str, receiver: dict[str, Any], field: str) 
                 "is not in the format "
                 "tenant-config.schema.json requires")
     return None
-
-
-def i18n_text(zh: str, en: str) -> str:
-    """Return *zh* or *en* based on ``detect_cli_lang()`` result.
-
-    Intended as a lightweight ``window.__t`` equivalent for Python CLI tools,
-    replacing ad-hoc ``msg = zh if _LANG == 'zh' else en`` patterns.
-    """
-    return zh if detect_cli_lang() == "zh" else en

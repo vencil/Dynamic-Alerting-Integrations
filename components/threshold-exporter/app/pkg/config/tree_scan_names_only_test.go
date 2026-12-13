@@ -9,8 +9,8 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// TestScanDirTreeNames_ReadsNothing pins ScanDirTreeNames (#3206,
-// `da-guard parse-tree --list-only`) as the walk of ScanDirTreeFiles with no
+// TestScanDirTreeNames_ReadsNothing pins ScanDirTreeNames
+// (`da-guard parse-tree --list-only`) as the walk of ScanDirTreeFiles with no
 // byte read: the same Keys, Unreadable, NotFiles, Defaults and carrier
 // selection, and no file hashed or cached — a hash needs the bytes, so an
 // empty Hash on every file is the scan saying it read none.

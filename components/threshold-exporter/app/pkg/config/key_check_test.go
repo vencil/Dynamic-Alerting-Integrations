@@ -1,6 +1,6 @@
 package config
 
-// #3703: a KeyCheck's two renderings. Message is what KeyValidation carries
+// A KeyCheck's two renderings. Message is what KeyValidation carries
 // and must stay byte for byte what it was before the record existed (the
 // exporter's log and tenant-api read it); Reason is what da-guard hands the
 // route generator and must carry nothing the author wrote. The fixtures put
@@ -101,7 +101,7 @@ func keyCheckConfig(keys map[string]string) *ThresholdConfig {
 			"mysql_threads_running_critical": 90},
 		Tenants: map[string]map[string]ScheduledValue{"t-kc": m},
 	}
-	foldConfigSpellings(cfg) // as the decode leaves it (#4253)
+	foldConfigSpellings(cfg) // as the decode leaves it
 	return cfg
 }
 

@@ -1,7 +1,7 @@
 package config
 
-// am_duration_parity_test.go — Go's half of tests/shared/am_duration_matrix.json
-// (#2490), and the program that writes the matrix's expected columns.
+// am_duration_parity_test.go — Go's half of tests/shared/am_duration_matrix.json,
+// and the program that writes the matrix's expected columns.
 //
 // Alertmanager reads every routing timing value (group_wait / group_interval /
 // repeat_interval) with prometheus/common model.ParseDuration — the version

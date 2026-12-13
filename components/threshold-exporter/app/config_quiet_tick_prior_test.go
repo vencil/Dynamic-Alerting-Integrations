@@ -1,6 +1,6 @@
 package main
 
-// #4632: a quiet watch tick's scan becomes the prior of the next one
+// A quiet watch tick's scan becomes the prior of the next one
 // (adoptQuietScan). The walk refuses the mtime fast-path to a file its prior
 // read while the mtime was inside TreeScanMtimeGuard; with flat.tree set
 // only by a commit, a file the commit's scan read young was read again on

@@ -1,9 +1,8 @@
 package main
 
-// root_disable_test.go — the root opt-out of a built-in key (#3832 decision
-// 3): the conf.d root `defaults:` writes a default-armed key as `disable`,
-// and every tenant inherits it as it inherits a subtree level's — the key's
-// whole family off until a subtree, a profile or the tenant gives the key a
+// root_disable_test.go — the root opt-out of a built-in key: the conf.d root
+// `defaults:` writes a default-armed key as `disable`, and every tenant
+// inherits it as it inherits a subtree level's — the key's whole family off until a subtree, a profile or the tenant gives the key a
 // value. Judged end to end through da-guard's own subcommands, so /metrics
 // (served-values), /effective (effective), the key verdict and the main gate
 // answer from the same tree.
@@ -198,7 +197,7 @@ func TestRootDisable_OnlyTheWordDisableOfABuiltinKeyIsAnOptOut(t *testing.T) {
 		"false":    {"container_memory: false", "container_memory", "write `container_memory: disable`", true},
 		"off":      {"container_memory: \"off\"", "container_memory", "write `container_memory: disable`", true},
 		"disabled": {"container_memory: disabled", "container_memory", "write `container_memory: disable`", true},
-		// #4163: every registry key is in the layer; a key outside it has
+		// Every registry key is in the layer; a key outside it has
 		// nothing to switch off.
 		"disable of a key outside the layer": {"my_own_threshold: disable", "my_own_threshold", "is not one", false},
 	} {
@@ -351,10 +350,9 @@ func TestRootDisable_ATenantValueThatDoesNotApplyLeavesTheFamilyToIt(t *testing.
 	}
 }
 
-// #4173: a root `_critical` beside a root disable of its base is that
+// A root `_critical` beside a root disable of its base is that
 // family's critical default, so the disable switches it off with the family:
 // no tenant is served it, and the error names the line as serving none.
-// (Before #4173 the root `_critical` was a warning row of its own, served.)
 func TestRootDisable_ARootCriticalBesideItIsOffAndNamed(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{

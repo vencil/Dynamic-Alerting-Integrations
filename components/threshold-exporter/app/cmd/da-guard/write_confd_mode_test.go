@@ -10,7 +10,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// #3535: every file da-guard writes into conf.d is config.ConfDFileMode,
+// Every file da-guard writes into conf.d is config.ConfDFileMode,
 // whatever mode the file it rewrites had (a conf.d file is a repo artifact:
 // committed, read by another uid). The create, copy and replace kinds are
 // pinned in their own tests; these are the edit, and the move — which

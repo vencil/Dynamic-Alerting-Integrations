@@ -1,6 +1,6 @@
 package config
 
-// #2065: the window_invalid verdict, the rank a recorder keeps per key, and
+// The window_invalid verdict, the rank a recorder keeps per key, and
 // ValuesNotServed's per-tenant reading of the day.
 
 import (
@@ -68,7 +68,7 @@ func TestRejectRecorder_KeepsTheStrongestVerdict(t *testing.T) {
 	}
 }
 
-// valuesNotServedUnionOfCuts is ValuesNotServed as #2296 shipped it: every
+// valuesNotServedUnionOfCuts is the union-of-cuts reading of ValuesNotServed: every
 // tenant resolved at every cut of every tenant (ScheduleCuts), plus the
 // whole config resolved as written (where the phases read the windows) —
 // the reference the per-tenant reading must agree with.
@@ -112,7 +112,7 @@ func TestValuesNotServed_PerTenantCutsMatchUnionOfCuts(t *testing.T) {
 			}
 			cfg.Tenants[fmt.Sprintf("t%d", i)] = m
 		}
-		// now anywhere in the day (#2065 r1: the cut now falls in is read
+		// now anywhere in the day (the cut now falls in is read
 		// by the resolve as written, not again), on a window edge half the time.
 		now := scheduleDay.Add(time.Duration(r.Intn(1440)) * time.Minute)
 		if r.Intn(2) == 0 {

@@ -163,9 +163,15 @@ def _declares_json_output_flag(path: Path) -> bool:
     except SyntaxError:
         return False
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "add_argument"):
+        if not isinstance(node, ast.Call):
+            continue
+        # The shared helper declares --json for the tool
+        # (_lib_exitcodes.add_json_arg, the one definition), so a call to it
+        # is a declaration, under a bare or a module-qualified name.
+        callee = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+        if callee == "add_json_arg":
+            return True
+        if callee != "add_argument" or not isinstance(node.func, ast.Attribute):
             continue
         opts = [a.value for a in node.args
                 if isinstance(a, ast.Constant) and isinstance(a.value, str)]

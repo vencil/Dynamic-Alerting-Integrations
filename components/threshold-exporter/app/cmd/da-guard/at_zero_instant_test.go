@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// #4458: pkg/config panics on the zero instant (a caller's mistake), and
+// pkg/config panics on the zero instant (a caller's mistake), and
 // 0001-01-01T00:00:00Z parses as RFC3339 to exactly that instant. Both
 // subcommands that take --at refuse it as a caller error instead of
 // crashing, and write nothing on stdout.

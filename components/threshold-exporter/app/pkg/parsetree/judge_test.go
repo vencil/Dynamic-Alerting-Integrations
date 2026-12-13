@@ -184,7 +184,7 @@ func FuzzParseJudgeSameVerdict(f *testing.F) {
 	})
 }
 
-// A message never quotes what it refuses (#3703), so its length does not
+// A message never quotes what it refuses, so its length does not
 // follow the file's: a 1 MiB repeated key — once a 1,048,644-byte message
 // that every reader logged and kept — gives the one fixed sentence, the same
 // for Parse and Judge, in every encoding of the key.
@@ -205,7 +205,7 @@ func TestMessageDoesNotGrowWithTheRefusedText(t *testing.T) {
 }
 
 // TestKindsIsACopy: the closed list cannot be changed from outside the
-// package — what Kinds returns is the caller's own slice (#3206).
+// package — what Kinds returns is the caller's own slice.
 func TestKindsIsACopy(t *testing.T) {
 	t.Parallel()
 	a := Kinds()

@@ -9,7 +9,7 @@ import (
 )
 
 // A key of the effective config that no layer writes is an internal error,
-// never a guessed source (#2564).
+// never a guessed source.
 func TestKeySources_UnattributedKeyIsAnError(t *testing.T) {
 	t.Parallel()
 	_, err := keySources(map[string]any{"a": 1.0}, map[string]any{"a": nil}, "t.yaml", nil, nil, nil, nil, nil)
@@ -49,7 +49,7 @@ func TestKeySources_OnlyEffectiveTreeFillsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	ks := tr.Tenants[0].KeySources
-	// #3832: plus one `builtin` entry, with no file, per built-in key.
+	// plus one `builtin` entry, with no file, per built-in key.
 	if ks["a"].Layer != KeyLayerDefaults || ks["b"].Layer != KeyLayerProfile || ks["_profile"].Layer != KeyLayerTenant || len(ks) != 3+len(builtinDefaults) {
 		t.Errorf("EffectiveTree: KeySources = %+v", ks)
 	}

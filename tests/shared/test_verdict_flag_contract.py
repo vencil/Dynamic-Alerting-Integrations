@@ -382,7 +382,7 @@ class _StubHandler(BaseHTTPRequestHandler):
                                   ("mongodb-exporter", "g1:9216"),
                                   ("mysql-exporter", "m1:9104"))]}})
         elif (url.path == "/api/v1/query_range"
-              and "tenant_threshold_" in params.get("query", [""])[0]):
+              and "user_threshold" in params.get("query", [""])[0]):
             self._send({"status": "success",
                         "data": {"resultType": "matrix",
                                  "result": _cardinality_matrix(time.time())}})

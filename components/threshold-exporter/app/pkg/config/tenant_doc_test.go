@@ -1,6 +1,6 @@
 package config
 
-// #2153 — a tenant file is parsed once (ParseTenantDoc) and shared by every
+// A tenant file is parsed once (ParseTenantDoc) and shared by every
 // tenant it declares. These pin that the sharing is invisible: each tenant
 // gets exactly what a parse of its own gave (result, errors, error types),
 // and no tenant's merge — nor a caller writing into what it got back — can
@@ -19,7 +19,7 @@ import (
 // tenantDocTrees are the shapes one shared parse must survive: several
 // tenants per file (empty body, nested maps, a scheduled value, `_metadata`,
 // a reserved-key null), a defaults chain, the root platform files' per-tenant
-// blocks (#2019) and profiles (#2117), and several files per tree.
+// blocks and profiles, and several files per tree.
 func tenantDocTrees() map[string]map[string]string {
 	return map[string]map[string]string{
 		"one-file-many-tenants": {
@@ -86,8 +86,8 @@ func TestScopeEffectiveSharedParseMatchesPerTenantResolve(t *testing.T) {
 				if err != nil {
 					t.Fatalf("ResolveEffective(%s): %v", got.TenantID, err)
 				}
-				// #2296: the not-served tables are ResolveEffective's and
-				// EffectiveTree's; #2065: the gate (ScopeEffective) names the
+				// The not-served tables are ResolveEffective's and
+				// EffectiveTree's; the gate (ScopeEffective) names the
 				// same keys, but reads no dropped chain file as empty, so
 				// ChainParseFailed is theirs alone — compared against the
 				// whole-tree answer, then left out below.

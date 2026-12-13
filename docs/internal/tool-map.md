@@ -149,7 +149,7 @@ lang: zh
 | `check_bilingual_content.py` | 雙語內容一致性 lint |
 | `check_bilingual_structure.py` | ZH/EN 文件結構同步 lint |
 | `check_blocker_tracking_open.py` | registry 的 blocker 要指向開著的票（#4534）。 |
-| `check_build_completeness.py` | build.sh ↔ COMMAND_MAP 雙向同步檢查。 |
+| `check_build_completeness.py` | da-tools 映像出貨集合的完整性檢查。 |
 | `check_changelog_no_tbd.py` | Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c). |
 | `check_changelog_tag_parity.py` | CHANGELOG release headings match the git tags. |
 | `check_chart_image_flags.py` | Chart image-flag gate: the pinned exporter image must register every default chart flag (#4477). |
@@ -168,6 +168,7 @@ lang: zh
 | `check_configmap_mount_completeness.py` | Guard: every `configmap-rules-*.yaml` must be mounted into Prometheus. |
 | `check_critical_tier_twins.py` | Critical-tier twin gate — every declared `<base>_critical` tier has exactly one critical alert, and it is the warning alert's twin (#3658). |
 | `check_cross_ns_url_consistency.py` | cross-namespace service-URL consistency lint (#1004) |
+| `check_datools_version_literals.py` | no hardcoded ``vX.Y.Z`` in what da-tools ships. |
 | `check_dev_bypass_manifest.py` | ADR-022 Layer 4 (deploy-time guard). |
 | `check_dev_rules_enforcement.py` | detect doc-drift in dev-rules.md. |
 | `check_devcontainer_dep_parity.py` | dev container must declare every Python dep CI installs. |
@@ -259,6 +260,7 @@ lang: zh
 ## 共用函式庫
 
 - `scripts/tools/_lib_atomic_write.py`：Atomic write helper shared by the regen tools (Trap #60, #2082, #2128).
+- `scripts/tools/_lib_checks.py`：The checklist report the ``*-check`` / ``*-verify`` tools print.
 - `scripts/tools/_lib_cluster_identity.py`：Which cluster a Prometheus says it is in — `global.external_labels.da_cluster`.
 - `scripts/tools/_lib_compat.py`：Cross-platform compatibility helpers for Dynamic Alerting CLI tools.
 - `scripts/tools/_lib_confd.py`：Single answer to "what is in a conf.d/ directory".
@@ -267,9 +269,10 @@ lang: zh
 - `scripts/tools/_lib_consumer_read.py`：A file outside conf.d, read the way its consumer reads it (ADR-036 §12, #3206).
 - `scripts/tools/_lib_doc_yaml_inventory.py`：The one inventory of the YAML code blocks in docs/**/*.md (ADR-036 §12, #3416).
 - `scripts/tools/_lib_engine.py`：Engine detection layer: did the external engine actually give a verdict? (#3611)
-- `scripts/tools/_lib_exitcodes.py`：Canonical exit-code contract for da-tools CLI tools (#452 Track A).
+- `scripts/tools/_lib_exitcodes.py`：Canonical exit-code contract for da-tools CLI tools (#452).
 - `scripts/tools/_lib_exporter_presence.py`：Exporter kind → presence metric, read from the threshold registry, and the rules made from it (#3771, #4097).
 - `scripts/tools/_lib_godispatch.py`：Shared dispatcher for da-tools subcommands that wrap a Go binary.
+- `scripts/tools/_lib_i18n.py`：The CLI language and the one way a tool picks its text by it.
 - `scripts/tools/_lib_input.py`：Which files a value the caller gave selects, and the bytes read from them (#3446).
 - `scripts/tools/_lib_io.py`：File I/O and YAML helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_key_verdict.py`：The shared verdict on "does any reader read this key" (ADR-038), as
@@ -281,9 +284,10 @@ lang: zh
 - `scripts/tools/_lib_parse_tree.py`：read `da-guard parse-tree`'s document (ADR-036 §2).
 - `scripts/tools/_lib_partition_owner.py`：Partition ownership of a shared instance: the join the rule packs are written with (#4391, ADR-040).
 - `scripts/tools/_lib_paths.py`：The one judgement of a path the caller gave (#3276).
+- `scripts/tools/_lib_policy_rules.py`：Policy-as-Code rules as written: read, checked, and refused when unreadable.
 - `scripts/tools/_lib_portal_bundle.py`：The repo files the portal's production bundle ships, as esbuild reports them (#4402).
 - `scripts/tools/_lib_prometheus.py`：HTTP and Prometheus query helpers for Dynamic Alerting platform.
-- `scripts/tools/_lib_prompt.py`：`prompt_line`: the one read of an interactive answer from stdin (#3822).
+- `scripts/tools/_lib_prompt.py`：The one read of an interactive answer from stdin, and the questions on it.
 - `scripts/tools/_lib_python.py`：Shared library for Dynamic Alerting Python tools.
 - `scripts/tools/_lib_redact.py`：Which config fields hold a credential, and how a report prints them.
 - `scripts/tools/_lib_registry.py`：Does an image ref resolve? Asked of its registry through the distribution v2 API (#3611).
@@ -297,7 +301,7 @@ lang: zh
 - `scripts/tools/_lib_validation.py`：Validation and parsing helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_versions.py`：Version SSOT readers for the dx doc-generation tools.
 - `scripts/tools/_lib_write_check.py`：a writer's check of the tree it writes into (#3206).
-- `scripts/tools/_lib_yaml.py`：Minimal CRD YAML serialization helpers for operator tooling.
+- `scripts/tools/_lib_yaml.py`：CRD YAML serialization helper for operator tooling.
 - `scripts/tools/_lib_yaml_strict.py`：Strict YAML reading: a duplicate mapping key is an error (#2123).
 - `scripts/tools/ops/_federation_revocation_reconciler.py`：Federation revocation reconciler — ADR-028 §偵測主體 detective control (#924).
 - `scripts/tools/ops/_grar_merge.py`：Routing-config merging + tenant substitution + receiver building.
@@ -307,6 +311,25 @@ lang: zh
 - `scripts/tools/ops/_grar_validate.py`：URL / domain / schema validation for generate_alertmanager_routes.
 - `scripts/tools/ops/_gsvc_child.py`：The judgement process of ``generator_service`` (#2901, ADR-036 §3).
 - `scripts/tools/ops/_gsvc_proto.py`：Request checks, result frames and the parse-cache store of generator_service.
+- `scripts/tools/ops/_init_ci_common.py`：Pieces both generated CI pipelines share: which paths trigger them, the
+- `scripts/tools/ops/_init_ci_github.py`：The GitHub Actions workflow `da-tools init --ci github|both` writes
+- `scripts/tools/ops/_init_ci_gitlab.py`：The GitLab CI pipeline `da-tools init --ci gitlab|both` writes
+- `scripts/tools/ops/_init_confd_content.py`：The conf.d/ files `da-tools init` writes: `_defaults.yaml` and one
+- `scripts/tools/ops/_init_confd_tree.py`：What the existing conf.d/ already declares (#1942), read through
+- `scripts/tools/ops/_init_deploy.py`：The deploy-side files: `environments/prod/values.yaml`, and for
+- `scripts/tools/ops/_init_dry_run.py`：`--dry-run`: print what a run would write, and why, without writing.
+- `scripts/tools/ops/_init_dupkey.py`：How init describes a YAML file that repeats a key (#4111).
+- `scripts/tools/ops/_init_generate.py`：`run_init`: write every file of one run, conf.d/ first in one da-guard
+- `scripts/tools/ops/_init_gitlab_root.py`：Reading the customer's own root `.gitlab-ci.yml` (#1357): whether it already
+- `scripts/tools/ops/_init_lang.py`：The language `da-tools init` speaks to the operator: 'zh' or 'en'.
+- `scripts/tools/ops/_init_layout.py`：Where `da-tools init` puts things: every output-relative path it writes or
+- `scripts/tools/ops/_init_ownership.py`：The `.da-init.yaml` marker and its file ledger (issue 1465): which files
+- `scripts/tools/ops/_init_pins.py`：Image and chart pins that `da-tools init` writes into a customer's repo.
+- `scripts/tools/ops/_init_plan.py`：What one `da-tools init` run writes: the table of generated artifacts, the
+- `scripts/tools/ops/_init_precommit.py`：The `.pre-commit-config.da.yaml` snippet `da-tools init` writes.
+- `scripts/tools/ops/_init_prompts.py`：The interactive questions `da-tools init` asks. Every read goes through
+- `scripts/tools/ops/_init_summary.py`：The summary printed after a run: what was written, what was skipped, and
+- `scripts/tools/ops/_init_validate.py`：Checks on the answers before anything is written: tenant names (ADR-035),
 - `scripts/tools/ops/_observed_map_lib.py`：Shared SoT extractor for the threshold observed-map (#719).
 - `scripts/tools/ops/_registry_lib.py`：threshold-registry SoT loader / validator / query lib (TRK-339 WS1a / #1200).
 - `scripts/tools/ops/_render_diff.py`：Render both sides of a config change and compare what they render to (ADR-037).
@@ -318,5 +341,6 @@ lang: zh
 - `scripts/tools/lint/_lint_helpers.py`：Shared utilities for lint tools.
 - `scripts/tools/lint/_rule_tree.py`：Rule-tree reader — what alerting rules this repo actually ships.
 - `scripts/tools/lint/_rule_tripwire.py`：Coverage tripwire: rule-shaped YAML outside the rule-source declaration (#3438).
+- `scripts/tools/lint/_shipped_set.py`：The files the da-tools image ships, computed.
 - `scripts/tools/lint/_version_patterns.py`：Version pattern registry for validate_docs_versions.py
 - `scripts/_lib.sh`：Shell scenario/benchmark 共用

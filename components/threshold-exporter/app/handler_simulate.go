@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// /api/v1/tenants/simulate HTTP handler (v2.8.0 Phase .c C-7b)
+// /api/v1/tenants/simulate HTTP handler
 // ============================================================
 //
 // Thin transport wrapper over SimulateEffective. All semantic
@@ -21,21 +21,21 @@ package main
 //   200 → SimulateResponse JSON
 //   400 → {"error": "<msg>"}            // bad request shape / parse failure,
 //                                       // incl. a tenant_yaml or L0 the
-//                                       // exporter would skip on load (#1981)
+//                                       // exporter would skip on load
 //   404 → {"error": "<msg>"}            // tenant_id not in tenant_yaml
 //   405 → {"error": "method not allowed"}
 //   413 → {"error": "request too large"}
 //
-// ⚠️ 400 BEFORE 404 (#1981): a tenant_yaml or L0 the exporter would skip
+// ⚠️ 400 BEFORE 404: a tenant_yaml or L0 the exporter would skip
 // is a 400 even when tenant_id is also absent from the file — the whole
 // file is dropped, so its tenant set is not the thing to fix first. That
 // 400's {error} lists at most 10 decode errors plus "… and M more errors
 // (N total)".
 //
 // ⚠️ The request carries no platform files, so the root platform files'
-// per-tenant `tenants:` layer that /effective applies (#2019) is NOT
+// per-tenant `tenants:` layer that /effective applies is NOT
 // applied here — see config.SimulateEffective's header. A tenant's
-// `_profile` IS expanded (#2117), but only from the `profiles:` block of
+// `_profile` IS expanded, but only from the `profiles:` block of
 // the chain's ROOT entry (L0): `_profiles.yaml` is not part of the request
 // shape, so a profile defined only there is not expanded here.
 //
@@ -94,10 +94,10 @@ func simulateHandler() http.HandlerFunc {
 			return
 		}
 
-		// The one reading of a caller's JSON body, shared with tenant-api
-		// (#4714): a name given twice (`tenant_id` twice used to keep the
-		// last), a name that is not a field (case included) and anything
-		// after the object are a 400 naming the path.
+		// The one reading of a caller's JSON body, shared with tenant-api:
+		// a name given twice (`tenant_id` twice included), a name that is
+		// not a field (case included) and anything after the object are a
+		// 400 naming the path.
 		var req config.SimulateRequest
 		if err := strictjson.Decode(raw, &req); err != nil {
 			writeSimulateError(w, http.StatusBadRequest, "invalid request body: "+err.Error())

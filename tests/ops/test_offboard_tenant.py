@@ -124,6 +124,26 @@ class TestCheckCrossReferences:
         assert refs == []
 
 
+    # 重構 W2：以前是子字串比對，`t-1` 會把只提到 `t-10` 的檔當成引用。
+    @pytest.mark.parametrize("ref", ["t-10", "t-1-replica", "xt-1", "t-1x"])
+    def test_another_tenant_containing_the_id_is_not_a_reference(self, tmp_path, ref):
+        configs = {
+            "t-1.yaml": {"tenants": {"t-1": {"mysql_connections": "80"}}},
+            "shared.yaml": {"routing": {"members": [ref], "note": f"see {ref}"}},
+        }
+        d = _make_config_dir(tmp_path, configs)
+        assert ot.check_cross_references("t-1", ot.load_all_configs(d)) == []
+
+    @pytest.mark.parametrize("text", ["t-1", 'tenant="t-1"', "t-1.yaml", "route to t-1, t-2"])
+    def test_the_id_as_a_whole_token_is_a_reference(self, tmp_path, text):
+        configs = {
+            "t-1.yaml": {"tenants": {"t-1": {"mysql_connections": "80"}}},
+            "shared.yaml": {"note": text},
+        }
+        d = _make_config_dir(tmp_path, configs)
+        assert ot.check_cross_references("t-1", ot.load_all_configs(d)) == ["shared.yaml"]
+
+
 # ---------------------------------------------------------------------------
 # get_tenant_metrics
 # ---------------------------------------------------------------------------

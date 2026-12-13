@@ -1,7 +1,7 @@
 package guard
 
 // seal_test.go — whatever kind a finding carries, a report writes only
-// registered kinds (#2904; findingkind's package comment).
+// registered kinds (findingkind's package comment).
 //
 // The kinds are forged with reflect the way review round 6 did (no unsafe
 // import): a regression test for the output, not a rule against the trick.

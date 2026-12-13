@@ -1,6 +1,6 @@
 package config
 
-// #3638 stage 2: ScheduledValue.structured is the structure's kind — set
+// ScheduledValue.structured is the structure's kind — set
 // wherever a mapping or sequence is put into Default as text, kept by every
 // copy that keeps the text, and never set for a scalar. Each test below
 // turns red when one construction site stops setting or keeping it.
@@ -81,14 +81,14 @@ func TestStructured_KeptByServedValue(t *testing.T) {
 }
 
 // The flag sits in ScheduledValue's padding: the value is held per key per
-// tenant and copied on every merge and scrape (bench-gate #871), so a
+// tenant and copied on every merge and scrape, so a
 // layout that grows it is a decision, not an accident.
 func TestStructured_ScheduledValueSizeUnchanged(t *testing.T) {
 	t.Parallel()
 	if strconv.IntSize != 64 {
 		t.Skip("the pinned size is the 64-bit layout")
 	}
-	// 64 since #4253: the fold record's pointer (valueFold), nil on every
+	// 64 with the fold record's pointer (valueFold), nil on every
 	// line but a retired spelling's.
 	if got := unsafe.Sizeof(ScheduledValue{}); got != 64 {
 		t.Errorf("unsafe.Sizeof(ScheduledValue{}) = %d, want 64", got)
@@ -132,7 +132,7 @@ func TestSilentModeOf_StructureWithoutTargetIsUnknown(t *testing.T) {
 }
 
 // valueAsWritten is a value as a conf.d file holding text would give it:
-// text decoded as YAML (a mapping or sequence comes out structured, #3638),
+// text decoded as YAML (a mapping or sequence comes out structured),
 // or — text that is no YAML, such as "expires: [" — the scalar a file
 // holds when it quotes that text.
 func valueAsWritten(text string) ScheduledValue {
@@ -153,9 +153,8 @@ func TestStateValueOf_StructuredTextThatDoesNotParse(t *testing.T) {
 	}
 }
 
-// #3638 4/5: `_custom_alerts` is read from the list it was written as. The
-// same recipe text written as a string — a block scalar, which used to be
-// decoded as the list it spelled — is refused by both readers: the
+// `_custom_alerts` is read from the list it was written as. The same recipe
+// text written as a string — a block scalar spelling the list — is refused by both readers: the
 // exporter's walk (CustomAlertEntries / the served rows) and the write gate
 // (ValidateTenantCustomAlerts). An empty string still declares none.
 func TestCustomAlertSpecsOf_StructureNotText(t *testing.T) {
@@ -205,7 +204,7 @@ func TestCustomAlertSpecsOf_StructureNotText(t *testing.T) {
 	}
 }
 
-// _metadata (#3638): no value is no metadata and no error; a string is an
+// _metadata: no value is no metadata and no error; a string is an
 // error whatever its text reads like; a mapping decodes.
 func TestDecodeTenantMetadata_StructureNotText(t *testing.T) {
 	t.Parallel()
@@ -221,7 +220,7 @@ func TestDecodeTenantMetadata_StructureNotText(t *testing.T) {
 }
 
 // A reserved mapping whose `default` text holds `:` is still kept whole
-// (scheduleForm, #3638; the text sniff it replaced missed it).
+// (scheduleForm; a sniff of the text would miss it).
 func TestStructured_KeepReservedMappingsDefaultWithColon(t *testing.T) {
 	t.Parallel()
 	cfg, err := ParseConfigFile([]byte("tenants:\n  t1:\n    _metadata: {default: \"environment: dev\", environment: production}\n"))
@@ -248,9 +247,8 @@ func TestTenantMetadataOf_StringFormIsNotWarnedPerRead(t *testing.T) {
 	}
 }
 
-// #3638 5/5: `_routing` is read from the mapping it was written as. The
-// same text as a block scalar — which used to be re-parsed into a routing —
-// is no routing (the route generator, which owns routing, reads it as
+// `_routing` is read from the mapping it was written as. The same text as
+// a block scalar is no routing (the route generator, which owns routing, reads it as
 // neither a mapping nor a disabling string), and says so; an empty string
 // or a disabling string is no routing and says nothing.
 func TestResolveRouting_StructureNotText(t *testing.T) {

@@ -99,11 +99,11 @@ func TestCollector_Collect_MaintenanceExpiry(t *testing.T) {
 
 	// Should emit da_config_event for expired maintenance
 	eventCount := testutil.CollectAndCount(collector, "da_config_event")
-	// Whether events are emitted depends on ResolveMaintenanceExpiries implementation
+	// Whether events are emitted depends on ResolveMaintenanceExpiriesAfterStateFiltersAtLogf
 	_ = eventCount // Just verify no panic
 }
 
-// Collect — expired threshold override emits da_config_event (PREVENT #656).
+// Collect — expired threshold override emits da_config_event.
 // The metric key is encoded into the reason so each (tenant, metric) event is a
 // distinct series; the threshold VALUE itself fail-safes to the default
 // (user_threshold, not compared here).
@@ -452,7 +452,7 @@ func TestCollector_Collect_ConfigInfo(t *testing.T) {
 }
 
 // ============================================================
-// Collect emits da_tenant_metrics_over_limit (#652)
+// Collect emits da_tenant_metrics_over_limit
 // ============================================================
 //
 // The gauge is a per-scrape ConstMetric built from Resolve
@@ -614,7 +614,7 @@ func TestCollector_MixedExactAndRegexLabels(t *testing.T) {
 }
 
 // ============================================================
-// v1.2.0 Silent Mode Collector Tests
+// Silent Mode Collector Tests
 // ============================================================
 
 func TestCollector_SilentMode_Warning(t *testing.T) {
@@ -725,7 +725,7 @@ func TestCollector_SeverityDedup(t *testing.T) {
 
 	// Default: severity dedup is enabled
 	expected := `
-		# HELP user_severity_dedup Severity dedup flag (1=enabled). Warning notifications suppressed when critical fires for same metric_group. v1.2.0+
+		# HELP user_severity_dedup Severity dedup flag (1=enabled). Warning notifications suppressed when critical fires for same metric_group.
 		# TYPE user_severity_dedup gauge
 		user_severity_dedup{mode="enable",tenant="db-a"} 1
 	`
@@ -750,7 +750,7 @@ func TestCollector_TenantMetadataInfo(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries. v1.11.0+
+		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries.
 		# TYPE tenant_metadata_info gauge
 		tenant_metadata_info{owner="dba-team",runbook_url="https://wiki.example.com/db-a",tenant="db-a",tier="gold"} 1
 	`
@@ -773,7 +773,7 @@ func TestCollector_TenantMetadataInfo_NoMetadata(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries. v1.11.0+
+		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries.
 		# TYPE tenant_metadata_info gauge
 		tenant_metadata_info{owner="",runbook_url="",tenant="db-a",tier=""} 1
 	`
@@ -784,7 +784,7 @@ func TestCollector_TenantMetadataInfo_NoMetadata(t *testing.T) {
 
 func TestCollector_TenantExpectedExporter(t *testing.T) {
 	t.Parallel()
-	// #869, #4097: emit tenant_expected_exporter=1 ONLY for the entries a
+	// Emit tenant_expected_exporter=1 ONLY for the entries a
 	// tenant declares in `_expected_exporters`. t-a declares mariadb
 	// (emits); t-b declares two kinds, one of them nginx — a kind that is no
 	// database (one series each); t-c has `_metadata` but declares nothing
@@ -821,7 +821,7 @@ func TestCollector_TenantExpectedExporter(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP tenant_expected_exporter Liveness expectation (always 1) for each entry a tenant declares in _expected_exporters: {tenant, pack} for an exporter kind written alone (an exporter of that kind answering in any cluster is enough), {tenant, pack, expected_cluster} for kind@cluster (one must answer in that cluster). LHS of the TenantExporterAbsent anti-join (#869, #3771, #4097). One series per entry.
+		# HELP tenant_expected_exporter Liveness expectation (always 1) for each entry a tenant declares in _expected_exporters: {tenant, pack} for an exporter kind written alone (an exporter of that kind answering in any cluster is enough), {tenant, pack, expected_cluster} for kind@cluster (one must answer in that cluster). LHS of the TenantExporterAbsent anti-join: it fires for each declared (tenant, pack) no live exporter of that kind reports for. One series per entry; a tenant that declares nothing has none.
 		# TYPE tenant_expected_exporter gauge
 		tenant_expected_exporter{expected_cluster="edge-1",pack="redis",tenant="t-i"} 1
 		tenant_expected_exporter{expected_cluster="edge-2",pack="redis",tenant="t-i"} 1
@@ -835,7 +835,7 @@ func TestCollector_TenantExpectedExporter(t *testing.T) {
 	}
 }
 
-// #4097: `_metadata.db_type` is removed with no alias — a tree that still
+// `_metadata.db_type` is removed with no alias — a tree that still
 // writes it gets no tenant_expected_exporter series from it.
 func TestCollector_RemovedMetadataDBTypeDeclaresNothing(t *testing.T) {
 	t.Parallel()
@@ -933,7 +933,7 @@ func TestCollector_ConfigInfo_Configmap(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision. v2.3.0+
+		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.
 		# TYPE threshold_exporter_config_info gauge
 		threshold_exporter_config_info{config_source="configmap",git_commit=""} 1
 	`
@@ -958,7 +958,7 @@ func TestCollector_ConfigInfo_GitSync(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision. v2.3.0+
+		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.
 		# TYPE threshold_exporter_config_info gauge
 		threshold_exporter_config_info{config_source="git-sync",git_commit="abc123def456"} 1
 	`
@@ -983,7 +983,7 @@ func TestCollector_ConfigInfo_Operator(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision. v2.3.0+
+		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.
 		# TYPE threshold_exporter_config_info gauge
 		threshold_exporter_config_info{config_source="operator",git_commit=""} 1
 	`
@@ -1007,7 +1007,7 @@ func min(a, b int) int {
 	return b
 }
 
-// #2003: a structured `_silent_mode: {target: all, reason: ...}` that has
+// A structured `_silent_mode: {target: all, reason: ...}` that has
 // expired expands to a warning and a critical entry sharing ONE reason. When the
 // event labels were {tenant,event,reason} those two series were identical, the
 // registry refused the Gather and /metrics answered 500 for every tenant. The

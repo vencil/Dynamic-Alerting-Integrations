@@ -71,7 +71,7 @@ func TestFlattenLeaves_ScalarsAndNested(t *testing.T) {
 			"c": "hello",
 			"d": map[string]any{"e": true},
 		},
-		// Empty submaps are skipped per the documented PR-1
+		// Empty submaps are skipped per the documented
 		// behaviour — they would never produce a redundant-override
 		// finding because scalarsEqual rejects map values.
 		"empty_map": map[string]any{},
@@ -197,7 +197,7 @@ func TestCheckRedundantOverrides_FlagsScalarDuplicate(t *testing.T) {
 func TestCheckRedundantOverrides_SkipsStructuredValues(t *testing.T) {
 	t.Parallel()
 	// A reserved mapping or list is never judged, nor a leaf nested under
-	// one (#4331): it can carry an `expires:`, a weekday window or a field
+	// one: it can carry an `expires:`, a weekday window or a field
 	// another reader reads, which an equal-looking value does not show.
 	got := checkRedundantOverrides(CheckInput{
 		NewDefaults: map[string]any{
@@ -218,7 +218,7 @@ func TestCheckRedundantOverrides_SkipsStructuredValues(t *testing.T) {
 	}
 }
 
-// #4331: a reserved key is judged by its value only where the registry
+// A reserved key is judged by its value only where the registry
 // names the exporter as its one reader, in every layer it can be inherited
 // from (config.RedundancyJudgedByValue).
 func TestCheckRedundantOverrides_ReservedKeysTheRegistryLetsBeJudged(t *testing.T) {
@@ -261,7 +261,7 @@ func TestCheckRedundantOverrides_SkipsOverridesAbsentFromDefaults(t *testing.T) 
 	}
 }
 
-// --- PR-5: per-tenant defaults map (NewDefaultsByTenant) -----------
+// --- per-tenant defaults map (NewDefaultsByTenant) ----------------
 
 func TestCheckRedundantOverrides_NewDefaultsByTenant_PerTenantMaps(t *testing.T) {
 	t.Parallel()
@@ -269,7 +269,7 @@ func TestCheckRedundantOverrides_NewDefaultsByTenant_PerTenantMaps(t *testing.T)
 	// `db/_defaults.yaml` (cpu=80), t-web inherits `web/_defaults.yaml`
 	// (cpu=70). Both tenants override cpu=80. Only t-db's override is
 	// redundant; t-web's matches a different tenant's defaults but
-	// not its own. PR-1's single NewDefaults map can't distinguish.
+	// not its own. A single NewDefaults map can't distinguish.
 	got := checkRedundantOverrides(CheckInput{
 		TenantOverrides: map[string]map[string]any{
 			"t-db":  {"_silent_mode": "warning"},
@@ -372,7 +372,7 @@ func TestCheckRedundantOverrides_NewDefaultsByTenant_TenantMissingFromBoth(t *te
 
 // --- run.go integration tests --------------------------------------
 
-// #2991: zero tenants is a valid input — the caller reads "vacuously safe"
+// Zero tenants is a valid input — the caller reads "vacuously safe"
 // off a report with no finding, so the empty input is a clean report.
 func TestCheckDefaultsImpact_EmptyConfigsIsACleanReport(t *testing.T) {
 	t.Parallel()
@@ -609,7 +609,7 @@ func TestGuardReportMarkdown_EscapesPipeAndNewline(t *testing.T) {
 	}
 }
 
-// #4330: a threshold key is reported on the counterfactual's word alone —
+// A threshold key is reported on the counterfactual's word alone —
 // RedundantThresholds — never on its value equalling the inherited one.
 func TestCheckRedundantOverrides_ThresholdKeyFollowsTheCounterfactual(t *testing.T) {
 	t.Parallel()

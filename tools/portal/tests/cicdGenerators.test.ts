@@ -11,6 +11,9 @@
  * starts with `da-tools init` and contains the joined CSV for any
  * tenants / packs in the config.
  */
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import {
@@ -387,6 +390,24 @@ describe('cicdGenerateFileTree', () => {
     }
   });
 
+  it('names, in that refusal, Python files that exist', () => {
+    // The message tells the next author where the CLI leg's apply blocks are.
+    // It named init_project.py after those builders had moved out of it.
+    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../');
+    let message = '';
+    try {
+      cicdGenerateGitHubActionsPreview(baseConfig({ deploy: 'flux' }));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    const named = message.match(/scripts\/tools\/\S+?\.py/g) ?? [];
+    expect(named.length).toBeGreaterThan(0);
+    for (const path of named) {
+      expect(existsSync(resolve(repoRoot, path)), path).toBe(true);
+      expect(path).not.toMatch(/init_project\.py$/);
+    }
+  });
+
   // ⛔ Renamed from "scaffolds NO deployment files", which became false when
   // issue 1454 B gave `--deploy helm` a values skeleton. The two trees it
   // still promises nothing for are named in the title now, because "no
@@ -459,7 +480,7 @@ describe('cicdGenerateGitHubActionsPreview', () => {
       expect(lists[0]).toBe(lists[1]);
       return lists[0];
     };
-    expect(paths('kustomize')).toBe("- 'conf.d/**' - 'environments/**' - 'kustomize/**' - 'rule-packs/**'");
+    expect(paths('kustomize')).toBe("- 'conf.d/**' - 'environments/**' - 'kustomize/**' - 'rule-packs/**' - 'da-render.yaml'");
     expect(paths('helm')).toBe("- 'conf.d/**' - 'environments/**' - 'rule-packs/**'");
   });
 

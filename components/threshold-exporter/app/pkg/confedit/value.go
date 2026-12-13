@@ -51,7 +51,7 @@ const (
 // text, and a YAML 1.1 reader reads it as a 1.2 one does: `010`, `0x1F`,
 // `1e3`, `1.0e22`, `+1` and `-0` are not accepted (a caller that means such
 // text as a string sends {"str": ...}). The grammar is the contract's
-// edit_number (pkg/config recipe_contract.json, #3866): an int is canonical
+// edit_number (pkg/config recipe_contract.json): an int is canonical
 // decimal of at most config.EditIntMaxLength characters (inside int64, where
 // yaml.v3 reads it as an integer); a float is plain decimal (`0.5`) or the
 // exponent form `1.0e+22` / `1.5e-25`.
@@ -63,7 +63,7 @@ var (
 
 // floatIsItsText: the canonical float text reads as a finite float64, and
 // as 0 only when every digit of it is 0 — so `1.0e+999` (no finite number)
-// and `1.0e-400` (written nonzero, read as 0) are refused (#3866).
+// and `1.0e-400` (written nonzero, read as 0) are refused.
 func floatIsItsText(text string) bool {
 	f, err := strconv.ParseFloat(text, 64)
 	if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {

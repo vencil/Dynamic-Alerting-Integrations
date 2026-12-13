@@ -12,7 +12,7 @@ import (
 
 // thresholdLeafSpellings are threshold values as a YAML file writes them,
 // unquoted unless the quote is the point: every shape on which YAML's typing
-// and the exporter's reading of the text part (#3250, #3361), and the
+// and the exporter's reading of the text part, and the
 // shapes on which they agree.
 var thresholdLeafSpellings = []string{
 	"70", "70.0", "1.5", "1e6", "7e1", "1_000", "+5", "-0", "-3",
@@ -39,7 +39,7 @@ var thresholdLeafLayers = map[string]func(v string) map[string]string{
 			"team/t1.yaml":        "tenants:\n  t1:\n    _metadata:\n      owner: x\n",
 		}
 	},
-	// #3250 review: `defaults:` that comes only through a top-level `<<`
+	// `defaults:` that comes only through a top-level `<<`
 	// merge is read the same way.
 	"root-merged": func(v string) map[string]string {
 		return map[string]string{
@@ -98,14 +98,13 @@ var thresholdLeafLayers = map[string]func(v string) map[string]string{
 }
 
 // The written view (/effective, ResolveEffective) and /metrics (LoadDirAt and
-// the resolver) read a threshold's value one way at every layer (#3250,
-// #3361): where /effective shows a number, or text thresholdTextNumber
+// the resolver) read a threshold's value one way at every layer:
+// where /effective shows a number, or text thresholdTextNumber
 // reads, /metrics serves that number and /effective names no reason it does
 // not; where it shows text the exporter refuses, /effective names why
-// /metrics does not serve it as shown. Before #3250 the root layer and the subtree layer were typed
-// by YAML on the written side — `017` shown as 15 and served as 17, `0x1F`
-// shown as 31 and refused — and redundant_override, merged_hash and
-// key_sources all compared those numbers.
+// /metrics does not serve it as shown. No layer is typed by YAML on the
+// written side: `017` is not shown as 15 while served as 17, nor `0x1F`
+// shown as 31 while refused.
 func TestThresholdLeaf_EffectiveShowsWhatMetricsServes(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
@@ -167,7 +166,7 @@ func TestThresholdLeaf_KeepsAnAgreeingValue(t *testing.T) {
 		{"70", "70", "70"}, {"70:critical", "70:critical", "70:critical"}, {nil, "", nil},
 		{math.Copysign(0, -1), "-0", math.Copysign(0, -1)},
 		{15, "017", "017"}, {31, "0x1F", "0x1F"}, {15, "0o17", "0o17"}, {true, "true", "true"},
-		{1000, "1_000", "1_000"}, // #3457: YAML's 1000, the exporter's refused text
+		{1000, "1_000", "1_000"}, // YAML's 1000, the exporter's refused text
 		{math.Inf(1), "1e999", "1e999"}, {math.NaN(), ".nan", ".nan"}, {0, "-0", 0},
 	} {
 		got := thresholdLeaf(c.g, c.text)
@@ -208,7 +207,7 @@ func servedWarningRow(cfg *ThresholdConfig, tenant, component, metric string, no
 	return 0, false
 }
 
-// #3370: /effective (ResolveEffective) shows each custom alert's `threshold:`
+// /effective (ResolveEffective) shows each custom alert's `threshold:`
 // as the exporter reads it — the text where YAML misstates it — and
 // merged_hash moves with that reading: `017` (17) and `0o17` (refused) were
 // both YAML's 15, one hash for two meanings.

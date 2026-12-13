@@ -1,6 +1,6 @@
 package main
 
-// served_series.go — served-values' `series` (#2750): for each threshold key,
+// served_series.go — served-values' `series`: for each threshold key,
 // which series of the exporter's /metrics its rows are.
 //
 // ⛔ NO NAMING OF ITS OWN. A key's series are read back from the Gather of the

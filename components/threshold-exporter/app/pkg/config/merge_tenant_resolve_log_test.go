@@ -1,6 +1,6 @@
 package config
 
-// #2397: the tenant-api merge core resolves on every GET, so TenantMerge's
+// The tenant-api merge core resolves on every GET, so TenantMerge's
 // resolve entry points must not write the resolver's ERROR/WARN lines to the
 // process log; /metrics' resolve (a ThresholdConfig from LoadDirAt) must keep
 // writing every one of them, once per resolve.

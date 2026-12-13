@@ -91,6 +91,9 @@ from _lib_python import (  # noqa: E402
     positive_seconds,
 )
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
+from _lib_redact import REDACTED, credential_values, mask_values  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_label import peer_text  # noqa: E402  (#4626)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -388,6 +391,28 @@ def _build_pagerduty_payload(service_key: str) -> bytes:
 # ---------------------------------------------------------------------------
 # Test execution
 # ---------------------------------------------------------------------------
+def redacted_url(url: str) -> str:
+    """*url* as a report prints it: scheme, host and port kept, the rest
+    REDACTED. `url` / `api_url` / `webhook_url` are credential fields
+    (`_lib_redact.SECRET_FIELDS`): a Slack or Teams webhook's path is its
+    token, and userinfo or a query can carry one too. The origin stays so a
+    reader can still tell which endpoint a row is about."""
+    if not url:
+        return url
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname or ""
+        port = parts.port
+    except ValueError:
+        return REDACTED
+    if not parts.scheme or not host:
+        return REDACTED
+    if ":" in host:
+        host = f"[{host}]"
+    origin = f"{parts.scheme}://{host}" + (f":{port}" if port is not None else "")
+    return f"{origin}/{REDACTED}"
+
+
 def test_receiver(
     receiver: dict[str, Any],
     *,
@@ -409,8 +434,28 @@ def test_receiver(
             shared_secrets; its allowlist).
 
     Returns:
-        ReceiverTestResult with status and timing.
+        ReceiverTestResult with status and timing. Its `detail` has every
+        credential value of *receiver* masked (`_lib_redact.mask_values`):
+        a message such as the port check's quotes the whole URL.
     """
+    result = _test_receiver(receiver, timeout=timeout, dry_run=dry_run,
+                            owner_tenant=owner_tenant, secrets=secrets,
+                            allowed_domains=allowed_domains)
+    if result.detail:
+        result.detail, _ = mask_values(result.detail, set(credential_values(receiver)))
+    return result
+
+
+def _test_receiver(
+    receiver: dict[str, Any],
+    *,
+    timeout: float,
+    dry_run: bool,
+    owner_tenant: Optional[str],
+    secrets: Optional[SecretBinding],
+    allowed_domains: Optional[list[str]],
+) -> ReceiverTestResult:
+    """`test_receiver` before its detail is masked."""
     label = receiver.get("_label", "unknown")
     # Exact match, no case folding or trimming (#2180): the route generator,
     # the schema (`const`) and the Go guard all reject `Webhook` / ` webhook`.
@@ -1035,11 +1080,17 @@ def json_document(reports: list[TenantTestReport], *,
         The document: tool metadata and all results.
     """
     has_failure = any(r.failed > 0 for r in reports)
+    tenants = [asdict(r) for r in reports]
+    for t in tenants:
+        for r in t["receivers"]:
+            # A receiver URL is a credential (`redacted_url`): it used to be
+            # printed whole.
+            r["url_tested"] = redacted_url(r["url_tested"])
     output = {
         "tool": "test-notification",
         "status": "fail" if has_failure else "pass",
         "policy_applied": policy_applied,
-        "tenants": [asdict(r) for r in reports],
+        "tenants": tenants,
         "summary": {
             "total_receivers": sum(len(r.receivers) for r in reports),
             "passed": sum(r.passed for r in reports),
@@ -1057,7 +1108,7 @@ def json_document(reports: list[TenantTestReport], *,
 def main() -> None:
     """CLI entry point: multi-channel notification connectivity testing."""
     parser = ToolArgumentParser(
-        description=_HELP['description'][_LANG],
+        description=lookup(_HELP, 'description', _LANG),
     )
     # #3751: a conf.d with no config file is a run with no receiver to test
     # (rc 0), as before; the path and a root da-guard cannot list are
@@ -1065,40 +1116,35 @@ def main() -> None:
     _lib_input.add_input(
         parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_ALLOWED, required=True,
-        help=_HELP['config_dir'][_LANG],
+        help=lookup(_HELP, 'config_dir', _LANG),
     )
     parser.add_argument(
         "--tenant",
         default=None,
-        help=_HELP['tenant'][_LANG],
+        help=lookup(_HELP, 'tenant', _LANG),
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help=_HELP['dry_run'][_LANG],
+        help=lookup(_HELP, 'dry_run', _LANG),
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        dest="json_output",
-        help=_HELP['json_flag'][_LANG],
-    )
+    add_json_arg(parser, lookup(_HELP, 'json_flag', _LANG), dest="json_output")
     parser.add_argument(
         "--ci",
         action="store_true",
-        help=_HELP['ci'][_LANG],
+        help=lookup(_HELP, 'ci', _LANG),
     )
     parser.add_argument(
         "--timeout",
         type=positive_seconds,
         default=10,
-        help=_HELP['timeout'][_LANG],
+        help=lookup(_HELP, 'timeout', _LANG),
     )
     parser.add_argument(
         "--rate-limit",
         type=non_negative_seconds,
         default=0.5,
-        help=_HELP['rate_limit'][_LANG],
+        help=lookup(_HELP, 'rate_limit', _LANG),
     )
     import generate_alertmanager_routes as gar  # the one --policy resolver (#3142)
     gar.add_policy_argument(parser, lang=_LANG)
