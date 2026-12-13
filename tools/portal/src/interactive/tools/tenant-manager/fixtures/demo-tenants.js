@@ -19,35 +19,35 @@ const DEMO_TENANTS = {
     environment: "production", region: "ap-northeast-1", tier: "tier-1",
     domain: "finance", expected_exporters: ["mariadb"],
     owner: "team-dba-global", routing_channel: "slack:#dba-alerts",
-    operational_mode: "normal", metric_count: 8, last_config_commit: "abc1234",
+    operational_mode: "normal", metric_count: 8,
     tags: ["critical-path", "pci"], groups: ["production-dba"]
   },
   "prod-redis-01": {
     environment: "production", region: "ap-northeast-1", tier: "tier-1",
     domain: "cache", expected_exporters: ["redis"],
     owner: "team-platform", routing_channel: "pagerduty:dba-oncall",
-    operational_mode: "silent", metric_count: 5, last_config_commit: "abc1234",
+    operational_mode: "silent", metric_count: 5,
     tags: ["session-store"], groups: ["production-dba"]
   },
   "staging-pg-01": {
     environment: "staging", region: "us-west-2", tier: "tier-2",
     domain: "analytics", expected_exporters: ["postgresql"],
     owner: "team-analytics", routing_channel: "slack:#staging-alerts",
-    operational_mode: "normal", metric_count: 6, last_config_commit: "def5678",
+    operational_mode: "normal", metric_count: 6,
     tags: [], groups: ["staging-all"]
   },
   "dev-mongodb-01": {
     environment: "development", region: "us-west-2", tier: "tier-3",
     domain: "mobile", expected_exporters: ["mongodb"],
     owner: "team-mobile", routing_channel: "email:mobile-dev@example.com",
-    operational_mode: "maintenance", metric_count: 3, last_config_commit: "ghi9012",
+    operational_mode: "maintenance", metric_count: 3,
     tags: ["experimental"], groups: []
   },
   "prod-kafka-01": {
     environment: "production", region: "eu-west-1", tier: "tier-1",
     domain: "streaming", expected_exporters: ["kafka"],
     owner: "team-streaming", routing_channel: "slack:#kafka-alerts",
-    operational_mode: "normal", metric_count: 7, last_config_commit: "abc1234",
+    operational_mode: "normal", metric_count: 7,
     tags: ["event-bus"], groups: ["production-dba"]
   }
 };

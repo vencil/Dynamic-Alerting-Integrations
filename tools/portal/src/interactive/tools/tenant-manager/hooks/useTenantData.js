@@ -105,7 +105,6 @@ function useTenantData({ setApiNotification, t, q = '' }) {
               // read as normal because the API is down.
               operational_mode: 'unknown',
               metric_count: meta.metric_count || 0,
-              last_config_commit: meta.last_config_commit || '',
               tags: meta.tags || [],
               groups: meta.groups || [],
             };
@@ -187,7 +186,6 @@ function useTenantData({ setApiNotification, t, q = '' }) {
           operational_mode: operationalModeFromSummary(summary),
           operational_mode_source: 'config',
           metric_count: 0,
-          last_config_commit: '',
           tags: summary.tags || [],
           groups: summary.groups || [],
           // #2068: a DEGRADED row (#1680) carries only id + config_error;
