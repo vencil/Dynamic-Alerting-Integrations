@@ -173,6 +173,16 @@ def _fence_scan(tmp_path: Path, *lines: str):
     return _scan(tmp_path, docs=[_doc(tmp_path, _fence(*lines))])
 
 
+# Was a planted script run? It cannot leave a file behind — the capture's
+# sandbox refuses the write (#4570) — so, run, it fails the capture with a
+# word the fatal line carries.
+_RUN_PROBE = "raise RuntimeError('SCRIPT-WAS-RUN')\n"
+
+
+def _was_run(result) -> bool:
+    return any("SCRIPT-WAS-RUN" in f for f in result.fatal)
+
+
 # ---------------------------------------------------------------------------
 class TestV0UnknownSubcommand:
     def test_an_unknown_subcommand_is_reported(self, tmp_path):
@@ -457,14 +467,11 @@ class TestCommandForms:
         """Capturing a parser runs the script as __main__; one that builds no
         ArgumentParser would run to the END, side effects and all. The AST
         precheck keeps it from running at all."""
-        marker = tmp_path / "ran.txt"
-        self._plant(tmp_path, source=(
-            "from pathlib import Path\n"
-            f"Path({str(marker)!r}).write_text('ran', encoding='utf-8')\n"))
+        self._plant(tmp_path, source=_RUN_PROBE)
         r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --validate")
         assert _open(r.findings) == [] and r.fatal == []
         assert r.stats["cmd_script_not_run"] == 1
-        assert not marker.exists(), "the script was executed by the lint"
+        assert not _was_run(r), "the script was executed by the lint"
 
     def test_a_script_that_never_reaches_parse_args_is_disclosed(self, tmp_path):
         self._plant(tmp_path, source=(
@@ -499,45 +506,39 @@ class TestCommandForms:
         assert emit_result(mod.main()) == 2
         assert "could not judge scripts/tools/ops/elsewhere.py" in capsys.readouterr().err
 
-    def _marker_script(self, marker):
-        return ("import argparse\nfrom pathlib import Path\n"
-                f"Path({str(marker)!r}).write_text('ran', encoding='utf-8')\n"
-                "argparse.ArgumentParser().parse_args()\n")
+    def _marker_script(self):
+        # Run, it fails the capture with _RUN_PROBE's word in the fatal line:
+        # a file it wrote would be refused by the capture's sandbox (#4570).
+        return "import argparse\n" + _RUN_PROBE + "argparse.ArgumentParser().parse_args()\n"
 
     def test_prose_mentioning_a_script_path_does_not_execute_it(self, tmp_path):
         """An ADR saying `scripts/tools/ops/elsewhere.py` names a file: no
         interpreter, no `./`, no argument. Running it there would make the
         gate's rc depend on whether that script imports cleanly."""
-        marker = tmp_path / "ran.txt"
-        self._plant(tmp_path, source=self._marker_script(marker))
+        self._plant(tmp_path, source=self._marker_script())
         doc = _doc(tmp_path, "見 `scripts/tools/ops/elsewhere.py` 的說明。\n\n"
                    + _fence("scripts/tools/ops/elsewhere.py"))
         r = _scan(tmp_path, docs=[doc])
         assert _open(r.findings) == [] and r.fatal == []
         assert r.stats["inline_spans"] == 0 and r.stats["cmd_segments"] == 0
-        assert not marker.exists(), "a bare script path in prose was executed"
+        assert not _was_run(r), "a bare script path in prose was executed"
         # with `./` or an argument it IS a command, and is run to capture
         r = _fence_scan(tmp_path, "./scripts/tools/ops/elsewhere.py")
-        assert r.stats["cmd_segments"] == 1 and marker.exists()
+        assert r.stats["cmd_segments"] == 1 and _was_run(r)
 
     def test_the_capture_runs_in_a_child_process_in_a_scratch_cwd(self, tmp_path):
         """What IS executed for a script outside COMMAND_MAP — including one
         whose parser sits in a helper nobody calls, which therefore runs to
         the end — runs in another process, from a scratch directory."""
-        marker = tmp_path / "where.json"
         self._plant(tmp_path, source=(
-            "import argparse, json, os\nfrom pathlib import Path\n"
-            f"Path({str(marker)!r}).write_text(json.dumps("
-            "[os.getpid(), os.getcwd()]), encoding='utf-8')\n"
-            "Path('relative-write.txt').write_text('x', encoding='utf-8')\n"
-            "def unused():\n    return argparse.ArgumentParser()\n"))
+            "import argparse, json, os\n"
+            "def unused():\n    return argparse.ArgumentParser()\n"
+            "raise RuntimeError('WHERE ' + json.dumps([os.getpid(), os.getcwd()]))\n"))
         r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --x")
-        assert r.fatal == [] and r.stats["cmd_script_no_parser"] == 1
-        pid, cwd = json.loads(marker.read_text(encoding="utf-8"))
+        assert len(r.fatal) == 1, r.fatal
+        pid, cwd = json.loads(re.search(r"WHERE (\[[^\]]*\])", r.fatal[0]).group(1))
         assert pid != os.getpid()
         assert Path(cwd).resolve() not in (Path.cwd().resolve(), tmp_path.resolve())
-        assert not (Path.cwd() / "relative-write.txt").exists()
-        assert not (tmp_path / "relative-write.txt").exists()
 
     @pytest.mark.parametrize("source,needle", [
         ("import os\nos._exit(0)\n", "exited rc=0 without answering"),
@@ -598,7 +599,9 @@ class TestCommandForms:
             "print('{\"status\": \"none\", \"why\": \"forged\"}')\n"
             "sys.stdout.flush()\n"
             "os.write(1, b'{\"status\": \"none\", \"why\": \"forged\"}\\n')\n"
-            "subprocess.run([sys.executable, '-c', 'print(42)'])\n"
+            # refused by the sandbox (#4570); a script that copes carries on
+            "try:\n    subprocess.run([sys.executable, '-c', 'print(42)'])\n"
+            "except PermissionError:\n    pass\n"
             + self._ELSEWHERE.split("\n", 1)[1]))
         r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --sources a --validate",
                         "python3 scripts/tools/ops/elsewhere.py --sources a --check")
@@ -632,6 +635,9 @@ class TestCommandForms:
         "echo '$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)'",
         "echo 'x' '$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)'",
         'echo "\\$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)"',
+        # #4570: unquoted, the escaped `$` leaves `(` — not a subshell either
+        # (bash rejects the line); it was cut there and `python3 …` run.
+        "echo \\$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)",
         "echo python3 scripts/tools/ops/elsewhere.py --sources a --validate",
         "printf '%s' python3 scripts/tools/ops/elsewhere.py --validate",
     ])
@@ -640,11 +646,43 @@ class TestCommandForms:
         """A single-quoted or escaped `$(…)` is text, and `python3` after
         `echo` is an argument: nothing runs, so nothing is judged — and the
         script is not executed to capture a parser for it."""
-        marker = tmp_path / "ran.txt"
-        self._plant(tmp_path, source=self._marker_script(marker))
+        self._plant(tmp_path, source=self._marker_script())
         r = _fence_scan(tmp_path, line)
         assert _open(r.findings) == [] and r.fatal == [], line
-        assert not marker.exists(), f"{line!r} executed the script"
+        assert not _was_run(r), f"{line!r} executed the script"
+
+    @pytest.mark.parametrize("sep", ["'('", '"("', "\\(", "';'", '"|"', "'&&'", "\\;"])
+    def test_a_quoted_or_escaped_operator_is_a_value_not_a_cut(self, tmp_path, sep):
+        """#4570: `--sources '('` hands `(` to the script as a value. Read
+        as the subshell operator it cut the command there, and every flag
+        after it went unjudged."""
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py "
+                        f"--sources {sep} --validate")
+        assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")], sep
+
+    @pytest.mark.parametrize("arg,value", [
+        ('"a\\|b"', "a\\|b"), ('"\\("', "\\("), ('"x\\;y"', "x\\;y"),
+        ("a\\|b", "a|b"), ("\\(", "("),
+    ])
+    def test_a_backslash_inside_double_quotes_stays(self, arg, value):
+        """Inside `"…"` bash keeps the backslash before `|` `(` `;` (they are
+        not special there); outside, it escapes them."""
+        segs = mod.split_commands(mod.tokenize(f"python3 scripts/x.py --re {arg} --n"))
+        assert segs == [["python3", "scripts/x.py", "--re", value, "--n"]]
+
+    @pytest.mark.parametrize("row,judged", [
+        # A table cell's `\|` is the cell's pipe, unescaped before the span
+        # is read: the reader sees `… | jq -r`, and `-r` belongs to jq.
+        ("| x | `python3 scripts/tools/ops/elsewhere.py --sources a \\| jq -r` |", []),
+        ("> | x | `python3 scripts/tools/ops/elsewhere.py --sources a \\| jq -r` |", []),
+        # In prose the backslash stays, and escapes the pipe for the shell.
+        ("See `python3 scripts/tools/ops/elsewhere.py --sources a \\| jq -r`.", ["-r"]),
+    ])
+    def test_an_escaped_pipe_is_the_cells_pipe_only_in_a_table(self, tmp_path, row, judged):
+        self._plant(tmp_path)
+        r = _scan(tmp_path, docs=[_doc(tmp_path, row + "\n")])
+        assert [f[2] for f in _open(r.findings)] == judged, row
 
     @pytest.mark.parametrize("line", [
         "echo \"it's $(python3 scripts/tools/ops/elsewhere.py --sources a --validate)\"",
@@ -677,16 +715,15 @@ class TestCommandForms:
     def test_a_script_symlinked_outside_scripts_is_not_followed(self, tmp_path):
         """Only a file that RESOLVES under the checkout's scripts/ is read and
         run; a link out of it is a path this check does not follow."""
-        marker = tmp_path / "ran.txt"
         outside = tmp_path / "outside.py"
-        outside.write_text(self._marker_script(marker), encoding="utf-8")
+        outside.write_text(self._marker_script(), encoding="utf-8")
         link = tmp_path / self._ELSEWHERE_KEY
         link.parent.mkdir(parents=True)
         symlink_or_skip(outside, link)
         r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --validate")
         assert _open(r.findings) == [] and r.fatal == []
         assert r.stats["cmd_script_unresolved"] == 1
-        assert not marker.exists(), "a script outside scripts/ was executed"
+        assert not _was_run(r), "a script outside scripts/ was executed"
 
     def test_a_link_inside_scripts_is_read_at_its_target(self, tmp_path):
         target = tmp_path / "scripts" / "tools" / "ops" / "real.py"

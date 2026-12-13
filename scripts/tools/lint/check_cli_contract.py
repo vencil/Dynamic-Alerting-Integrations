@@ -70,7 +70,6 @@ import io
 import json
 import os
 import re
-import runpy
 import shlex
 import shutil
 import subprocess
@@ -92,7 +91,7 @@ from _lint_helpers import parse_command_map  # noqa: E402
 # thing that can drift.
 from check_cli_default_drift import (  # noqa: E402
     _HEADER_DEFAULT_COL, _HEADER_NO_DEFAULT, _SCRUBBED_ENV, _resolve,
-    _scan_surface_faults,
+    _scan_surface_faults, capture_argparser, sandboxed,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -213,14 +212,6 @@ class ParserModel(NamedTuple):
     hidden: frozenset[str] = frozenset()
 
 
-class _Captured(BaseException):
-    # BaseException, not Exception: a tool entered through
-    # `_lib_exitcodes.run(main)` (#3115) turns any Exception into a crash
-    # exit, so the capture must pass through it like SystemExit does.
-    def __init__(self, parser: argparse.ArgumentParser) -> None:
-        self.parser = parser
-
-
 # ---------------------------------------------------------------------------
 # Contract side: parsers, injected flags, exit codes
 # ---------------------------------------------------------------------------
@@ -277,11 +268,11 @@ def introspect_parsers() -> tuple[dict[str, ParserModel], list[str], list[str],
 
     The same four channels as ``check_cli_default_drift.introspect_defaults``
     (blind ≠ unscoreable; the accounting identity is re-read from
-    COMMAND_MAP, not from the loop's copy), but NOT the same routing for an
-    early exit: there any ``SystemExit`` before argparse is unscoreable,
-    while here (``capture_parser``, #4466) only ``SystemExit(0 | None)`` is —
-    a non-zero one is a crash, so the subcommand lands in *blind* and the
-    run ends with exit code 2.
+    COMMAND_MAP, not from the loop's copy) and the same capture, so the same
+    routing for an early exit (``capture_argparser``, #4570): only
+    ``SystemExit(0 | None)`` before argparse is unscoreable — a non-zero one
+    is a crash, the subcommand lands in *blind* and the run ends with exit
+    code 2.
     """
     captured: dict[str, ParserModel] = {}
     unscoreable: list[str] = []
@@ -304,61 +295,15 @@ def introspect_parsers() -> tuple[dict[str, ParserModel], list[str], list[str],
 
 
 def capture_parser(path: Path) -> tuple[ParserModel | None, str | None, str | None]:
-    """Run one script with runpy until it reaches ``parse_args``; return
-    (model, why-not, crash). Exactly one of the three is set.
+    """(model, why-not, crash) for one script: ``capture_argparser`` — the
+    one capture this check shares with ``check_cli_default_drift``, early
+    exits routed there — read into a ``ParserModel``.
 
-    The ONE capture behind both COMMAND_MAP subcommands (run here, in this
-    process) and the documented ``python3 scripts/…/<x>.py`` invocations of
-    scripts outside it (#4466; run inside a child process by
-    ``_capture_child``): two capture routines would be two answers to "what
-    does this script accept".
-    """
-    saved_env = {k: os.environ.pop(k, None) for k in _SCRUBBED_ENV}
-    real_parse = argparse.ArgumentParser.parse_args
-    real_parse_known = argparse.ArgumentParser.parse_known_args
-
-    def _capture(self: argparse.ArgumentParser, *_a: Any, **_k: Any) -> Any:
-        raise _Captured(self)
-
-    argparse.ArgumentParser.parse_args = _capture  # type: ignore[method-assign]
-    argparse.ArgumentParser.parse_known_args = _capture  # type: ignore[method-assign]
-    saved_argv, saved_path = sys.argv[:], sys.path[:]
-    # A tool run as __main__ may set this process's crash exit code
-    # (#3090) and caller-error code (#3124) — none does since #3393
-    # (tenant_verify set both to 1 until then); neither may outlive
-    # the run.
-    saved_crash = _lib_exitcodes.get_crash_exit_code()
-    saved_caller = _lib_exitcodes.get_caller_error_code()
-    sys.argv = [str(path)]
-    sys.path.insert(0, str(path.parent))
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-    err = io.StringIO()
-    try:
-        with redirect_stdout(io.StringIO()), redirect_stderr(err):
-            runpy.run_path(str(path), run_name="__main__")
-        return None, "no argparse parser reached", None
-    except _Captured as hit:
-        return _model(hit.parser), None, None
-    except SystemExit as exc:
-        if exc.code in (None, 0):
-            return None, "SystemExit before argparse", None
-        # A non-zero exit before any parser is the script FAILING (e.g.
-        # `_lib_exitcodes.run(main)` turning an exception into rc 2), not
-        # a clean early exit: a crash, with the script's own last word.
-        lines = err.getvalue().strip().splitlines()
-        return None, None, (f"SystemExit({exc.code!r}) before argparse"
-                            + (f"; stderr: {lines[-1]}" if lines else ""))
-    except BaseException as exc:  # noqa: BLE001 - report, never swallow
-        return None, None, f"{type(exc).__name__}: {exc}"
-    finally:
-        sys.argv, sys.path = saved_argv, saved_path
-        _lib_exitcodes.set_crash_exit_code(saved_crash)
-        _lib_exitcodes.set_caller_error_code(saved_caller)
-        argparse.ArgumentParser.parse_args = real_parse  # type: ignore[method-assign]
-        argparse.ArgumentParser.parse_known_args = real_parse_known  # type: ignore[method-assign]
-        for key, value in saved_env.items():
-            if value is not None:
-                os.environ[key] = value
+    Behind both COMMAND_MAP subcommands (run here, in this process) and the
+    documented ``python3 scripts/…/<x>.py`` invocations of scripts outside it
+    (#4466; run inside a child process by ``_capture_child``)."""
+    parser, why, crash = capture_argparser(path)
+    return (None if parser is None else _model(parser)), why, crash
 
 
 # ---------------------------------------------------------------------------
@@ -410,9 +355,10 @@ def _parse_outcome(parser: argparse.ArgumentParser, argv: list[str]
     scratch = tempfile.mkdtemp(prefix="cli-contract-")
     try:
         # A `type=` callable runs during parsing; a scratch cwd keeps any path
-        # it touches away from the checkout.
+        # it touches away from the checkout, and the sandbox refuses a write
+        # anywhere else, a process or a connection (#4570).
         os.chdir(scratch)
-        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+        with redirect_stdout(io.StringIO()), redirect_stderr(err), sandboxed(scratch):
             parser.parse_args(argv)
         return "ok", ""
     except SystemExit as exc:
@@ -684,6 +630,14 @@ def _cells(line: str) -> list[str]:
     return [c.strip() for c in _UNESCAPED_PIPE.split(line.strip().strip("|"))]
 
 
+def _table_span(span: str) -> str:
+    r"""A code span as a reader copies it out of a table row: GFM turns the
+    cell's ``\|`` into ``|`` before it reads the span (``… \| jq`` shows
+    ``… | jq``). Outside a table the backslash stays — and escapes the pipe
+    for the shell too (#4570)."""
+    return span.replace("\\|", "|")
+
+
 def _unquote_md(line: str) -> str:
     s = line.lstrip()
     return s[2:] if s.startswith("> ") else (s[1:] if s.startswith(">") else line)
@@ -768,34 +722,55 @@ def _looks_like_flag(tok: str) -> bool:
 # Stands in for a `$` the shell does NOT expand (single-quoted, or escaped
 # with a backslash) while shlex strips the quoting; turned back into `$` afterwards.
 _LITERAL_DOLLAR = "\ue000"
+# Stand-ins for the operator characters the shell reads as LITERAL text
+# (quoted, or escaped with a backslash): shlex strips the quoting, after which
+# a quoted `'('` is a bare `(` and would be read as the subshell operator.
+_LITERAL_PUNCT = {c: chr(0xE001 + i) for i, c in enumerate(_SHELL_PUNCT)}
+_UNMASK_PUNCT = str.maketrans({v: k for k, v in _LITERAL_PUNCT.items()})
 
 
 def _mask_literal_dollars(code: str) -> str:
     """*code* with every `$` the shell would not expand replaced by
-    ``_LITERAL_DOLLAR``: inside single quotes, or escaped with a backslash.
+    ``_LITERAL_DOLLAR``, and every operator character (``_SHELL_PUNCT``) it
+    reads as plain text replaced by its ``_LITERAL_PUNCT`` stand-in.
 
     shlex drops the quotes, after which `'$(cmd)'` and `"$(cmd)"` read the
     same; only the second runs `cmd` (#4466). Inside `"…"` a `'` is a plain
-    character, so `"it's $(cmd)"` keeps its substitution.
+    character, so `"it's $(cmd)"` keeps its substitution — and its `(`/`)`
+    are restored before the word's substitutions are read (``_unmask``).
 
-    What this buys: a single-quoted `'$(cmd)'`, and a `\\$(cmd)` inside
-    double quotes, are not read as a substitution, so `cmd` is not judged
-    and not run. Known gap: an UNQUOTED `\\$(cmd)` (`echo \\$(python3
-    scripts/…/x.py --flag)`) — the `$` is masked but the `(` is still lexed
-    as an operator, so `cmd` is read as a command, judged, and its script
-    run; a quoted lone `'('` token is likewise taken for an operator."""
+    Literal operator characters (#4570): a quoted `'('` or `";"`, and an
+    escaped `\\(`, are text, not the subshell or list operator. So is the
+    `(` right after an escaped `$`: an unquoted `\\$(cmd)` is not a
+    substitution (bash rejects it as a syntax error), and reading the `(` as
+    an operator made `cmd` a command of its own — judged, and its script
+    run."""
     out: list[str] = []
     quote = ""
     i = 0
     while i < len(code):
         c = code[i]
         if quote == "'":
-            out.append(_LITERAL_DOLLAR if c == "$" else c)
-            quote = "" if c == "'" else quote
+            if c == "'":
+                out.append(c)
+                quote = ""
+            else:
+                out.append(_LITERAL_DOLLAR if c == "$" else _LITERAL_PUNCT.get(c, c))
         elif c == "\\" and i + 1 < len(code):
             nxt = code[i + 1]
-            out.append(_LITERAL_DOLLAR if nxt == "$" else c + nxt)
+            if nxt == "$":
+                out.append(_LITERAL_DOLLAR)
+                if not quote and code[i + 2:i + 3] == "(":
+                    out.append(_LITERAL_PUNCT["("])
+                    i += 1
+            elif nxt in _LITERAL_PUNCT:
+                # Inside "…" the backslash stays: `"a\|b"` is `a\|b`.
+                out.append(("\\" if quote else "") + _LITERAL_PUNCT[nxt])
+            else:
+                out.append(c + nxt)
             i += 1
+        elif quote == '"' and c in _LITERAL_PUNCT:
+            out.append(_LITERAL_PUNCT[c])
         else:
             out.append(c)
             if c == '"':
@@ -813,9 +788,16 @@ def _unmask(tokens: list[str]) -> list[str]:
     out: list[str] = []
     for tok in tokens:
         if isinstance(tok, _Subst):
-            out.append(_Subst(tok.replace(_LITERAL_DOLLAR, "$"),
+            out.append(_Subst(tok.translate(_UNMASK_PUNCT).replace(_LITERAL_DOLLAR, "$"),
                               [_unmask(b) for b in tok.bodies]))
             continue
+        literal = tok.translate(_UNMASK_PUNCT)
+        if literal != tok and set(literal) <= set(_SHELL_PUNCT):
+            # A word of quoted or escaped operator characters only — `'('`:
+            # text, which ``split_commands`` must not cut at.
+            out.append(_Literal(literal))
+            continue
+        tok = literal
         bodies = [b for b in map(tokenize, _quoted_substitutions(tok)) if b]
         text = tok.replace(_LITERAL_DOLLAR, "$")
         out.append(_Subst(text, bodies) if bodies else text)
@@ -836,6 +818,11 @@ def tokenize(code: str) -> list[str] | None:
         return _unmask(_collapse_substitutions(units))
     except ValueError:
         return None
+
+
+class _Literal(str):
+    """A word that reads like a control operator but is text to the shell:
+    quoted or escaped (`'('`, `";"`, `\\|`)."""
 
 
 class _Subst(str):
@@ -921,7 +908,7 @@ def split_commands(tokens: list[str]) -> list[list[str]]:
             continue
         if tok.startswith("<<"):
             break
-        if set(tok) <= set(_SHELL_PUNCT):
+        if set(tok) <= set(_SHELL_PUNCT) and not isinstance(tok, _Literal):
             if current:
                 segments.append(current)
             current = []
@@ -1878,8 +1865,9 @@ def scan_commands(doc: Path, rel: str, ctx: _Ctx, errors: list[str]) -> list[Fin
             ctx.ignore_sites.add((rel, number))
         if "`" not in line:
             continue
+        in_table = line.lstrip().startswith("|")   # walk_lines unquoted `> `
         for span in _SPAN.findall(line):
-            tokens = tokenize(span)
+            tokens = tokenize(_table_span(span) if in_table else span)
             if tokens is None:
                 ctx.stats["cmd_unparseable"] += 1
                 continue
@@ -1969,7 +1957,7 @@ def scan_command_tables(doc: Path, rel: str, ctx: _Ctx,
                 continue
             if spans:
                 for span in spans:
-                    tokens = tokenize(span)
+                    tokens = tokenize(_table_span(span))
                     if tokens is None:
                         ctx.stats["cmd_unparseable"] += 1
                         continue

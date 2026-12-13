@@ -264,9 +264,9 @@ class TestBlindIsNotClean:
             self, tmp_path, monkeypatch):
         """Control. Without it the assertion above is satisfied by routing
         EVERYTHING to blind, which would red-light the two tools that
-        legitimately exit before argparse (guard / parser)."""
+        legitimately exit before argparse (guard / parser), with 0."""
         quiet = tmp_path / "quiet.py"
-        quiet.write_text("import sys\nsys.exit(2)\n", encoding="utf-8")
+        quiet.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
         monkeypatch.setattr(mod, "parse_command_map", lambda: {"quiet": "quiet.py"})
         monkeypatch.setattr(mod, "_resolve", lambda script: quiet)
 
@@ -274,6 +274,28 @@ class TestBlindIsNotClean:
         assert captured == {}
         assert not blind, f"SystemExit is a repo fact, not blindness: {blind}"
         assert any("quiet" in u for u in unscoreable), unscoreable
+
+    @pytest.mark.parametrize("code,door", [("0", "unscoreable"),
+                                           ("None", "unscoreable"),
+                                           ("2", "blind"), ("1", "blind")])
+    def test_an_early_exit_is_routed_as_check_cli_contract_routes_it(
+            self, tmp_path, monkeypatch, code, door):
+        """#4570: the two lints routed a non-zero SystemExit before argparse
+        differently (here unscoreable, there fatal). One capture
+        (``capture_argparser``) now answers for both, so the same script lands
+        in the same door in each."""
+        import check_cli_contract as contract
+        early = tmp_path / "early.py"
+        early.write_text(f"import sys\nsys.exit({code})\n", encoding="utf-8")
+        monkeypatch.setattr(mod, "parse_command_map", lambda: {"early": "early.py"})
+        monkeypatch.setattr(mod, "_resolve", lambda script: early)
+        monkeypatch.setattr(contract, "parse_command_map",
+                            lambda: {"early": "early.py"})
+        monkeypatch.setattr(contract, "_resolve", lambda script: early)
+        _c, uns, blind, _f = mod.introspect_defaults()
+        _c2, uns2, blind2, _f2 = contract.introspect_parsers()
+        assert bool(uns) == bool(uns2) == (door == "unscoreable"), (uns, uns2)
+        assert bool(blind) == bool(blind2) == (door == "blind"), (blind, blind2)
 
     def test_an_empty_command_map_is_a_hard_error(self, monkeypatch):
         """`parse_command_map()` returns {} SILENTLY when it cannot find the
@@ -551,3 +573,135 @@ class TestSetDefaultsIsTheDefault:
         sub.add_parser("a").add_argument("--n", default=0)
         sub.add_parser("b").add_argument("--n", default=False)
         assert isinstance(mod._parser_defaults(p)["--n"], mod.SubParserConflict)
+
+
+class TestCaptureSandbox:
+    """#4570: capturing a parser runs the script's module-level code, and the
+    captured parser's `type=` callables run when it parses. Neither may write
+    files, start processes or open connections while doing so."""
+
+    def _capture(self, tmp_path, body):
+        script = tmp_path / "tool.py"
+        script.write_text(body + "import argparse\n"
+                          "argparse.ArgumentParser().parse_args()\n", encoding="utf-8")
+        return mod.capture_argparser(script)
+
+    @pytest.mark.parametrize("effect", [
+        "open({out!r}, 'w').write('x')",
+        "open({out!r}, 'a').write('x')",
+        "os.close(os.open({out!r}, os.O_CREAT | os.O_WRONLY))",
+        "Path({out!r}).touch()",
+        "os.mkdir({out!r})",
+        "subprocess.run(['touch', {out!r}], check=False)",
+        "os.system('touch ' + {out!r})",
+        "socket.create_connection(('127.0.0.1', 9), timeout=1)",
+    ])
+    def test_an_effect_at_module_level_is_refused_and_reported(self, tmp_path, effect):
+        out = str(tmp_path / "made")
+        parser, why, crash = self._capture(
+            tmp_path, "import os, socket, subprocess\nfrom pathlib import Path\n"
+            + effect.format(out=out) + "\n")
+        assert parser is None and why is None, (why, crash)
+        assert "SandboxRefusal" in crash and "refused while capturing" in crash, crash
+        assert not os.path.exists(out), f"{effect}: the effect was made"
+
+    def test_a_script_that_copes_with_a_refusal_still_yields_its_parser(self, tmp_path):
+        """A ``PermissionError``: the script's own `except OSError` carries
+        on, with the effect not made."""
+        out = tmp_path / "made"
+        parser, why, crash = self._capture(
+            tmp_path, f"try:\n    open({str(out)!r}, 'w')\nexcept OSError:\n    pass\n")
+        assert parser is not None and why is None and crash is None, (why, crash)
+        assert not out.exists()
+
+    def test_reading_and_a_read_only_git_are_allowed(self, tmp_path):
+        """What real tools do before argparse: read files, and
+        `require_git_project_root`'s `git -C <dir> rev-parse` (#2852)."""
+        parser, why, crash = self._capture(tmp_path, (
+            "import subprocess\n"
+            f"open({str(SCRIPT)!r}, encoding='utf-8').read()\n"
+            f"subprocess.run(['git', '-C', {str(mod.REPO_ROOT)!r}, 'rev-parse',"
+            " '--show-toplevel'], capture_output=True, check=True)\n"))
+        assert parser is not None, (why, crash)
+
+    @pytest.mark.parametrize("argv", [
+        ["git", "status"], ["git", "-c", "core.fsmonitor=true", "rev-parse"],
+        ["sh", "-c", "git rev-parse"]])
+    def test_any_other_git_or_a_git_inside_a_shell_is_refused(self, tmp_path, argv):
+        _p, _w, crash = self._capture(
+            tmp_path, f"import subprocess\nsubprocess.run({argv!r}, capture_output=True)\n")
+        assert crash and "subprocess.Popen" in crash, crash
+
+    @pytest.mark.parametrize("before", [False, True])
+    def test_outside_a_capture_nothing_is_refused(self, tmp_path, monkeypatch, before):
+        """The hook stays installed (audit hooks cannot be removed); it is
+        gated, and bytecode writing is given back."""
+        monkeypatch.setattr(sys, "dont_write_bytecode", before)
+        self._capture(tmp_path, "")
+        (tmp_path / "after.txt").write_text("x", encoding="utf-8")
+        assert subprocess.run([sys.executable, "-c", "pass"], check=False, timeout=60).returncode == 0
+        assert sys.dont_write_bytecode == before
+
+    def test_the_parse_may_write_only_below_its_scratch_cwd(self, tmp_path):
+        """``check_cli_contract._parse_outcome``: `FileType('w')` with a
+        relative path writes into the scratch cwd, as argparse would; a
+        `type=` callable that writes elsewhere or starts a process fails the
+        parse as a crash."""
+        import argparse
+        import check_cli_contract as contract
+        out = tmp_path / "made"
+        p = argparse.ArgumentParser()
+        p.add_argument("--o", type=argparse.FileType("w"))
+        p.add_argument("--w", type=lambda v: open(str(out), "w", encoding="utf-8"))
+        p.add_argument("--x", type=lambda v: subprocess.run(["true"], check=False, timeout=60))
+        assert contract._parse_outcome(p, ["--o", "rel.txt"])[0] == "ok"
+        kind, text = contract._parse_outcome(p, ["--w", "1"])
+        assert kind == "crash" and "refused while capturing" in text, text
+        assert not out.exists()
+        kind, text = contract._parse_outcome(p, ["--x", "1"])
+        assert kind == "crash" and "subprocess.Popen" in text, text
+
+    @pytest.mark.parametrize("executable,argv,allowed", [
+        (None, ["git", "-C", "/r", "rev-parse", "--show-toplevel"], True),
+        # Windows: Popen joins the list before auditing it (list2cmdline).
+        (None, 'git -C "C:/a repo" rev-parse --show-toplevel', True),
+        (None, "git.exe rev-parse", True),
+        (None, 'git -C "C:/a repo" status', False),
+        # what runs is `executable`, whatever argv[0] says
+        ("/usr/bin/touch", ["git", "rev-parse"], False),
+        ("/usr/bin/git", ["git", "rev-parse"], True),
+    ])
+    def test_the_git_exemption_reads_what_actually_runs(self, executable, argv, allowed):
+        assert mod._read_only_git(executable, argv) is allowed
+
+    def test_an_executable_beside_a_git_argv_is_refused(self, tmp_path):
+        out = tmp_path / "rev-parse"
+        _p, _w, crash = self._capture(tmp_path, (
+            "import subprocess\n"
+            f"subprocess.run(['git', 'rev-parse'], executable='touch', cwd={str(tmp_path)!r})\n"))
+        assert crash and "subprocess.Popen" in crash, crash
+        assert not out.exists()
+
+    def test_the_parse_may_change_files_below_its_scratch_cwd_only(self, tmp_path):
+        """Not only `open`: mkdir / rename / remove below the scratch cwd are
+        the parse's own; anywhere else they are refused."""
+        import argparse
+        import check_cli_contract as contract
+        p = argparse.ArgumentParser()
+        p.add_argument("--d", type=lambda v: os.makedirs(v))
+        assert contract._parse_outcome(p, ["--d", "out/sub"])[0] == "ok"
+        kind, text = contract._parse_outcome(p, ["--d", str(tmp_path / "made")])
+        assert kind == "crash" and "os.mkdir" in text, text
+        assert not (tmp_path / "made").exists()
+
+    def test_a_module_level_chdir_or_variable_does_not_outlive_the_capture(
+            self, tmp_path, monkeypatch):
+        monkeypatch.delenv("DA_REVIEW_PROBE", raising=False)
+        cwd = os.getcwd()
+        parser, why, crash = self._capture(tmp_path, (
+            "import os\n"
+            f"os.chdir({str(tmp_path)!r})\n"
+            "os.environ['DA_REVIEW_PROBE'] = 'x'\n"))
+        assert parser is not None, (why, crash)
+        assert os.getcwd() == cwd
+        assert "DA_REVIEW_PROBE" not in os.environ

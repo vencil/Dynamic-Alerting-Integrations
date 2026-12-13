@@ -32,10 +32,11 @@ import io
 import os
 import re
 import runpy
+import shlex
 import sys
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Iterator, NamedTuple
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
@@ -111,12 +112,221 @@ class Finding(NamedTuple):
     actual: str
 
 
+# ---------------------------------------------------------------------------
+# The capture's sandbox (#4570)
+# ---------------------------------------------------------------------------
+# Capturing a parser RUNS the script's module-level code, and a `type=`
+# callable runs while the captured parser parses. Neither is the tool's job
+# here, and either may write files, start processes or open connections. An
+# audit hook (PEP 578) refuses those while a capture or a parse is under way;
+# outside one it does nothing. It is installed once and never removed —
+# audit hooks cannot be — so it is gated, not uninstalled.
+class SandboxRefusal(PermissionError):
+    """An effect the capture refuses. A ``PermissionError``: a script that
+    already copes with a read-only world (``except OSError``) carries on,
+    with the effect not made; one that does not, fails the capture — a crash,
+    reported, never a verdict."""
+
+
+# Events that change something outside the process, or start another one.
+_REFUSED_EVENTS = frozenset({
+    "os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.chmod", "os.chown",
+    "os.chflags", "os.lchflags", "os.truncate", "os.symlink", "os.link",
+    "os.utime", "os.kill", "os.killpg",
+    "shutil.rmtree", "shutil.chown", "shutil.copyfile", "shutil.copymode",
+    "shutil.copystat", "shutil.copytree", "shutil.move", "shutil.make_archive",
+    "shutil.unpack_archive",
+    "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn",
+    "os.fork", "os.forkpty", "os.startfile", "pty.spawn",
+    "socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg",
+    "socket.getaddrinfo", "urllib.Request", "http.client.connect",
+    "ftplib.connect", "smtplib.connect", "webbrowser.open",
+    "sqlite3.connect",
+})
+# Of those, the ones that name the paths they change (argument positions):
+# allowed when every such path lies below the writable root, as a write is.
+_PATH_EVENTS = {
+    "os.remove": (0,), "os.rmdir": (0,), "os.mkdir": (0,), "os.chmod": (0,),
+    "os.chown": (0,), "os.truncate": (0,), "os.utime": (0,),
+    "os.rename": (0, 1), "os.symlink": (1,), "os.link": (1,),
+    "shutil.rmtree": (0,), "shutil.copyfile": (1,), "shutil.copytree": (1,),
+    "shutil.move": (0, 1), "shutil.copymode": (1,), "shutil.copystat": (1,),
+}
+_WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+# The one process a capture may start: `git [-C <dir>] rev-parse …`, which
+# reads and never writes. `_lib_compat.require_git_project_root` runs it at
+# module level to make sure git answers for THIS tree (#2852) — before any
+# parser exists, so refusing it refused the tool (scan_component_health).
+_GIT_READ_ONLY = frozenset({"rev-parse"})
+# None: no capture under way. "": under way, nothing writable. A path: under
+# way, files below that directory writable (the parse's scratch cwd).
+_sandbox_root: str | None = None
+_hook_installed = False
+
+
+def _writable(root: str, path: Any) -> bool:
+    """*path* is the null device, or lies below *root* ("" = nowhere).
+    Resolved through symlinks; an fd names no path, so it is not."""
+    if isinstance(path, int):
+        return False
+    name = os.fsdecode(path)
+    target = os.path.realpath(name)
+    if name == os.devnull or target == os.path.realpath(os.devnull):
+        return True
+    return bool(root) and target.startswith(os.path.join(root, ""))
+
+
+def _sandbox_audit(event: str, args: tuple[Any, ...]) -> None:
+    global _sandbox_root
+    root = _sandbox_root
+    if root is None:
+        return
+    if event == "open":
+        path, _mode, flags = args
+        if isinstance(path, int) or not isinstance(flags, int) or not flags & _WRITE_FLAGS:
+            return
+        paths: tuple[Any, ...] = (path,)
+    elif event in _PATH_EVENTS:
+        paths = tuple(args[i] for i in _PATH_EVENTS[event])
+    elif event == "subprocess.Popen":
+        if _read_only_git(args[0], args[1]):
+            return
+        raise SandboxRefusal(f"refused while capturing a parser: {event}")
+    elif event == "os.kill" and args[0] == os.getpid():
+        return                        # a signal to itself changes nothing else
+    elif event in _REFUSED_EVENTS:
+        raise SandboxRefusal(f"refused while capturing a parser: {event}")
+    else:
+        return
+    _sandbox_root = None              # realpath below must not re-enter
+    try:
+        bad = [p for p in paths if not _writable(root, p)]
+    finally:
+        _sandbox_root = root
+    if bad:
+        raise SandboxRefusal(f"refused while capturing a parser: {event} "
+                             f"{os.fsdecode(bad[0]) if not isinstance(bad[0], int) else bad[0]}")
+
+
+def _read_only_git(executable: Any, argv: Any) -> bool:
+    """`git [-C <dir>] rev-parse …`. *argv* is a str on Windows, where
+    ``Popen`` joins the list (``list2cmdline``) before auditing it; an
+    *executable* given beside it is what actually runs, so it must be git
+    too."""
+    if isinstance(argv, (str, bytes)):
+        words = [w.strip('"') for w in shlex.split(os.fsdecode(argv), posix=False)]
+    elif isinstance(argv, os.PathLike) or not argv:
+        return False
+    else:
+        words = [os.fsdecode(a) if isinstance(a, (bytes, os.PathLike)) else str(a)
+                 for a in argv]
+    git = ("git", "git.exe")
+    if not words or os.path.basename(words[0]).lower() not in git:
+        return False
+    if executable is not None and os.path.basename(os.fsdecode(executable)).lower() not in git:
+        return False
+    rest = words[1:]
+    while rest[:1] == ["-C"] and len(rest) > 1:
+        rest = rest[2:]
+    return rest[:1] != [] and rest[0] in _GIT_READ_ONLY
+
+
+@contextmanager
+def sandboxed(writable: str | None = None) -> Iterator[None]:
+    """Refuse writes (except below *writable*, and to the null device),
+    processes and network for the duration. Not re-entrant on purpose: the
+    outer root stays in force."""
+    global _sandbox_root, _hook_installed
+    if not _hook_installed:
+        sys.addaudithook(_sandbox_audit)
+        _hook_installed = True
+    saved_root, saved_bytecode = _sandbox_root, sys.dont_write_bytecode
+    if saved_root is None:
+        _sandbox_root = os.path.realpath(writable) if writable else ""
+    # A script's imports would write __pycache__ — into the checkout.
+    sys.dont_write_bytecode = True
+    try:
+        yield
+    finally:
+        _sandbox_root, sys.dont_write_bytecode = saved_root, saved_bytecode
+
+
 class _Captured(BaseException):
     # BaseException, not Exception: a tool entered through
     # `_lib_exitcodes.run(main)` (#3115) turns any Exception into a crash
     # exit, so the capture must pass through it like SystemExit does.
     def __init__(self, parser: argparse.ArgumentParser) -> None:
         self.parser = parser
+
+
+def capture_argparser(path: Path) -> tuple[argparse.ArgumentParser | None,
+                                            str | None, str | None]:
+    """Run one script with runpy until it reaches ``parse_args``; return
+    (parser, why-not, crash). Exactly one of the three is set.
+
+    ⛔ The ONE capture behind this check and ``check_cli_contract`` (both its
+    COMMAND_MAP subcommands and, in a child process, the scripts outside it).
+    Two capture routines were two answers to "what does this script accept"
+    and to "what does an early exit mean" — they routed a non-zero
+    ``SystemExit`` before argparse differently (#4570):
+
+    * ``SystemExit(0 | None)`` before argparse: a clean early exit, a repo
+      fact (guard / parser) -> *why-not* (unscoreable).
+    * a non-zero ``SystemExit`` before argparse: the script FAILING (e.g.
+      ``_lib_exitcodes.run(main)`` turning an exception into rc 2), not a
+      clean exit -> *crash*, with the script's own last word.
+    * anything else raised: the apparatus could not load the tool -> *crash*.
+    """
+    saved_cwd = os.getcwd()
+    saved_environ = dict(os.environ)
+    for key in _SCRUBBED_ENV:
+        os.environ.pop(key, None)
+    real_parse = argparse.ArgumentParser.parse_args
+    real_parse_known = argparse.ArgumentParser.parse_known_args
+
+    def _capture(self: argparse.ArgumentParser, *_a: Any, **_k: Any) -> Any:
+        raise _Captured(self)
+
+    argparse.ArgumentParser.parse_args = _capture  # type: ignore[method-assign]
+    argparse.ArgumentParser.parse_known_args = _capture  # type: ignore[method-assign]
+    saved_argv, saved_path = sys.argv[:], sys.path[:]
+    # A tool run as __main__ may set this process's crash exit code
+    # (#3090) and caller-error code (#3124) — none does since #3393
+    # (tenant_verify set both to 1 until then); neither may outlive
+    # the run.
+    saved_crash = _lib_exitcodes.get_crash_exit_code()
+    saved_caller = _lib_exitcodes.get_caller_error_code()
+    sys.argv = [str(path)]
+    sys.path.insert(0, str(path.parent))
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
+    err = io.StringIO()
+    try:
+        with redirect_stdout(io.StringIO()), redirect_stderr(err), sandboxed():
+            runpy.run_path(str(path), run_name="__main__")
+        return None, "no argparse parser reached", None
+    except _Captured as hit:
+        return hit.parser, None, None
+    except SystemExit as exc:
+        if exc.code in (None, 0):
+            return None, "SystemExit before argparse", None
+        lines = err.getvalue().strip().splitlines()
+        return None, None, (f"SystemExit({exc.code!r}) before argparse"
+                            + (f"; stderr: {lines[-1]}" if lines else ""))
+    except BaseException as exc:  # noqa: BLE001 - report, never swallow
+        return None, None, f"{type(exc).__name__}: {exc}"
+    finally:
+        sys.argv, sys.path = saved_argv, saved_path
+        _lib_exitcodes.set_crash_exit_code(saved_crash)
+        _lib_exitcodes.set_caller_error_code(saved_caller)
+        argparse.ArgumentParser.parse_args = real_parse  # type: ignore[method-assign]
+        argparse.ArgumentParser.parse_known_args = real_parse_known  # type: ignore[method-assign]
+        # A script's module level may chdir or set variables: neither may
+        # outlive its capture (#4570) — the next capture would read a
+        # relative path against the wrong directory.
+        os.chdir(saved_cwd)
+        if dict(os.environ) != saved_environ:
+            os.environ.clear()
+            os.environ.update(saved_environ)
 
 
 class SubParserConflict(NamedTuple):
@@ -215,67 +425,34 @@ def introspect_defaults() -> tuple[dict[str, dict[str, Any]], list[str],
     arguments that have one — the failure would look exactly like a doc that
     correctly omits it.
     """
-    saved_env = {k: os.environ.pop(k, None) for k in _SCRUBBED_ENV}
-    real_parse = argparse.ArgumentParser.parse_args
-    real_parse_known = argparse.ArgumentParser.parse_known_args
-
-    def _capture(self: argparse.ArgumentParser, *_a: Any, **_k: Any) -> Any:
-        raise _Captured(self)
-
-    argparse.ArgumentParser.parse_args = _capture  # type: ignore[method-assign]
-    argparse.ArgumentParser.parse_known_args = _capture  # type: ignore[method-assign]
     captured: dict[str, dict[str, Any]] = {}
     unscoreable: list[str] = []
     blind: list[str] = []
     command_map = parse_command_map()
-    try:
-        for command, script in sorted(command_map.items()):
-            path = _resolve(script)
-            if path is None:
-                unscoreable.append(f"{command} (script {script} not found)")
-                continue
-            saved_argv, saved_path = sys.argv[:], sys.path[:]
-            # A tool run as __main__ may set this process's crash exit code
-            # (#3090) and caller-error code (#3124) — none does since #3393
-            # (tenant_verify set both to 1 until then); neither may outlive
-            # the run.
-            saved_crash = _lib_exitcodes.get_crash_exit_code()
-            saved_caller = _lib_exitcodes.get_caller_error_code()
-            sys.argv = [str(path)]
-            sys.path.insert(0, str(path.parent))
-            sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-            try:
-                with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                    runpy.run_path(str(path), run_name="__main__")
-                unscoreable.append(f"{command} (no argparse parser reached)")
-            except _Captured as hit:
-                captured[command] = _parser_defaults(hit.parser)
-            except SystemExit:
-                # A repo fact, not an apparatus failure: two tools
-                # (guard / parser) exit before argparse is reached.
-                # Measured; they stay a soft disclosure.
-                unscoreable.append(f"{command} (SystemExit before argparse)")
-            except BaseException as exc:  # noqa: BLE001 - report, never swallow
-                # ⛔ BLIND, not merely unscoreable. Anything else here means the
-                # apparatus could not LOAD the tool — an ImportError in a
-                # slimmer environment being the case that matters, because this
-                # check's own CI leg installs a subset of the tools' deps.
-                # Without this split every command failing to import produced
-                # `scored 0 rows, 0 matched, 0 drifted` and then
-                # "✅ every comparable default matches" at exit 0 — measured by
-                # calling scan() with an empty defaults map. A check that
-                # cannot see anything must not report that it saw nothing wrong.
-                blind.append(f"{command} ({type(exc).__name__}: {exc})")
-            finally:
-                sys.argv, sys.path = saved_argv, saved_path
-                _lib_exitcodes.set_crash_exit_code(saved_crash)
-                _lib_exitcodes.set_caller_error_code(saved_caller)
-    finally:
-        argparse.ArgumentParser.parse_args = real_parse  # type: ignore[method-assign]
-        argparse.ArgumentParser.parse_known_args = real_parse_known  # type: ignore[method-assign]
-        for key, value in saved_env.items():
-            if value is not None:
-                os.environ[key] = value
+    for command, script in sorted(command_map.items()):
+        path = _resolve(script)
+        if path is None:
+            unscoreable.append(f"{command} (script {script} not found)")
+            continue
+        parser, why, crash = capture_argparser(path)
+        if parser is not None:
+            captured[command] = _parser_defaults(parser)
+        elif crash is not None:
+            # ⛔ BLIND, not merely unscoreable: the apparatus could not LOAD
+            # the tool (an ImportError in a slimmer environment being the case
+            # that matters, because this check's own CI leg installs a subset
+            # of the tools' deps), or the tool failed before argparse. Without
+            # this split every command failing to import produced `scored 0
+            # rows, 0 matched, 0 drifted` and then "✅ every comparable default
+            # matches" at exit 0 — measured by calling scan() with an empty
+            # defaults map. A check that cannot see anything must not report
+            # that it saw nothing wrong.
+            blind.append(f"{command} ({crash})")
+        else:
+            # A repo fact, not an apparatus failure: two tools (guard /
+            # parser) exit cleanly before argparse is reached. Measured; they
+            # stay a soft disclosure.
+            unscoreable.append(f"{command} ({why})")
     # ⛔ Two invariants, both DERIVED rather than pinned to a number. Blind
     # review reached the same green in three different ways that no floor in
     # the test suite could see:
