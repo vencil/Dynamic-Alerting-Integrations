@@ -199,8 +199,8 @@ def test_every_trylocal_image_is_in_the_scan_matrix() -> None:
 # ref written where it looked; a ref written in a TEMPLATE needed a regex over
 # template text, and #1302 kept finding holes in both. The chart half is now what
 # `helm template` actually renders, with the variants check_iac_helm renders for
-# kube-linter (defaults + each `values-*.yaml`, under its RENDER_BASE_SETS /
-# RENDER_BASE_VALUES), read the way kubectl reads a manifest (da-crdecode). The
+# kube-linter (defaults + each `values-*.yaml` + its RENDER_EXTRA_SHAPES, on
+# its RENDER_BASE_VALUES render base), read the way kubectl reads a manifest (da-crdecode). The
 # k8s/ half stays the extractor's, narrowed to K8S_MANIFEST_GLOBS.
 #
 # ⛔ helm is REQUIRED here, not optional: a skip would switch the drift guard off
@@ -239,8 +239,8 @@ def _where(v: Variant) -> str:
 
 def _render(v: Variant) -> tuple[dict, ...]:
     """The documents `helm template` renders for variant *v*, through
-    check_iac_helm.helm_render (its RENDER_BASE_SETS / RENDER_BASE_VALUES
-    applied, then *v*'s extra sets)."""
+    check_iac_helm.helm_render (its render base RENDER_BASE_VALUES first,
+    then *v*'s values file and extra sets)."""
     if v not in _RENDERS:
         chart, values_rel, sets = v
         got = _iac.helm_render(chart, values_rel, sets)
@@ -660,7 +660,7 @@ def test_every_container_a_template_declares_renders() -> None:
     assert not missing, (
         "containers chart templates declare that no deployment or ci/ render "
         f"reaches: {missing}\nTurn the branch on in a values-*.yaml, or add the shape "
-        "to check_iac_helm.RENDER_EXTRA_SHAPES when RENDER_BASE_SETS rules it out."
+        "to check_iac_helm.RENDER_EXTRA_SHAPES when the render base rules it out."
     )
     # kube-linter renders the deployment shapes only (#4734): a container only a
     # ci/ file reaches has an image the checks above see but a securityContext

@@ -21,6 +21,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -31,11 +32,8 @@ _REPO_ROOT = Path(__file__).parent.parent.parent
 
 _needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
 
-_DIRECT_ACK = ["--set", "writeBack.mode=direct",
-               "--set", "writeBack.directAcknowledgeNotDelivered=true",
-               # #2903: the required generator container needs a git
-               # repository in conf.d; a pvc conf.d stands for one.
-               "--set", "confDir.type=pvc"]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _render_baseline import baseline_args  # noqa: E402
 
 # values path -> env var. Every numeric key the deployment template writes as
 # an env value; a new one belongs here.
@@ -51,7 +49,7 @@ _BIG = 2097152  # >= 1e6: the size at which a float64 prints in exponent form
 
 def _render(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["helm", "template", "t", str(_REPO_ROOT / _CHART), *_DIRECT_ACK, *args],
+        ["helm", "template", "t", str(_REPO_ROOT / _CHART), *baseline_args(_CHART), *args],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
     )
 
