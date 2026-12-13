@@ -27,7 +27,7 @@ _real = _lib_exitcodes.emit_result
 def _emit_result(result):
     if isinstance(result, _lib_exitcodes.Report):
         with open(_LOG, "a", encoding="utf-8") as fh:
-            fh.write(f"status={result.status} delivery={result.delivery}\n")
+            fh.write(f"status={result.status}\n")
     return _real(result)
 
 
