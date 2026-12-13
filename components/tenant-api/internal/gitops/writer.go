@@ -825,6 +825,37 @@ func (w *Writer) WriteIfUnchanged(ctx context.Context, tenantID, authorEmail, ya
 	return w.write(ctx, tenantID, authorEmail, yamlContent, baseHash, nil)
 }
 
+// afterResolveStep is resolvePut's step 3 for a write and for its preview
+// (PreviewPut): one copy, so the preview of a request judges what the write
+// would. First the optimistic-concurrency precondition — a caller whose base
+// is stale hears ErrPrecondition (refresh and retry), not a validation verdict
+// about a file it has not seen; it runs after the git-managed refusal (#3064,
+// see resolvePut) — then check, the caller's TreeCheck on the serving tree.
+// An empty baseHash asks for no precondition; nil for both is nil.
+func (w *Writer) afterResolveStep(tenantID, baseHash string, check TreeCheck) func(existing []byte, exists bool) error {
+	if baseHash == "" && check == nil {
+		return nil
+	}
+	return func(existing []byte, exists bool) error {
+		if baseHash != "" {
+			// The bytes resolvePut read, the same bytes the rest of the
+			// write or preview judges: a second read could see another file.
+			// No file yet leaves current empty → mismatch.
+			var current string
+			if exists {
+				current = cfg.ComputeSourceHash(existing)
+			}
+			if current != baseHash {
+				return &PreconditionError{TenantID: tenantID, Expected: baseHash, Current: current}
+			}
+		}
+		if check != nil {
+			return check(w.configDir)
+		}
+		return nil
+	}
+}
+
 // write is the shared body of Write / WriteIfUnchanged / WriteChecked.
 // baseHash is empty for an unconditional write; check, when not nil, is the
 // caller's TreeCheck on the serving tree. The body replaces the tenant's file whole: the
@@ -889,41 +920,9 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	// #3062: resolvePut is the one copy of these steps, shared with the PR
 	// write (on the fresh base) and the previews (PreviewPut).
 	//
-	// Optimistic concurrency, under the lock and before validating: a caller
-	// whose base is stale must hear ErrPrecondition (refresh and retry), not a
-	// validation verdict about a file it has not seen. It runs after the
-	// git-managed refusal (#3064, see resolvePut).
-	precondition := func(filePath string) error {
-		if baseHash == "" {
-			return nil
-		}
-		// confd.ReadRegularFile (cfg.ReadConfFile): a tenant file that is a
-		// FIFO is refused without blocking under the writer lock (#2939).
-		existing, rerr := readTenantFile(filePath)
-		if rerr != nil && !os.IsNotExist(rerr) {
-			return fmt.Errorf("read current tenant file for %s: %w", tenantID, rerr)
-		}
-		// os.IsNotExist leaves existing nil → current stays empty → mismatch.
-		var current string
-		if rerr == nil {
-			current = cfg.ComputeSourceHash(existing)
-		}
-		if current != baseHash {
-			return &PreconditionError{TenantID: tenantID, Expected: baseHash, Current: current}
-		}
-		return nil
-	}
-	// The caller's TreeCheck, after the precondition: a caller whose base
-	// is stale hears ErrPrecondition first, as it would without a check.
-	afterResolve := precondition
-	if check != nil {
-		afterResolve = func(filePath string) error {
-			if err := precondition(filePath); err != nil {
-				return err
-			}
-			return check(w.configDir)
-		}
-	}
+	// The caller's step on the resolved file: the X-DA-Base-Hash
+	// precondition, then check (afterResolveStep, shared with PreviewPut).
+	afterResolve := w.afterResolveStep(tenantID, baseHash, check)
 	// #1535 item 6: checkTenantFileClean runs on the resolved file before
 	// resolvePut reads it — the git-managed verdict, the precondition and
 	// validate's baseline are all taken on that file.

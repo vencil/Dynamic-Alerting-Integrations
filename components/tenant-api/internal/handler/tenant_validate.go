@@ -84,27 +84,27 @@ type ValidateResponse struct {
 // @Description This route needs read permission only, but the verdict is the write's: a caller who may read the tenant and not write
 // @Description it gets valid: false with the write gate's text, as its PUT is refused (#3062; before, such a caller got a verdict on
 // @Description the body alone). POST /api/v1/tenants/{id}/diff shows that caller a masked preview instead.
+// @Description The request is read as PUT reads it (#4768): X-DA-Base-Hash is judged as PUT judges it — a stale one is valid: false with
+// @Description PUT's 409 text and code: CONFLICT; two lines or a malformed value is PUT's 400, any value in PR write mode PUT's 501.
 // @Tags        tenants
 // @Accept      application/yaml
 // @Produce     json
 // @Param       id    path     string true  "Tenant ID"
 // @Param       body  body     string true  "Tenant YAML content"
+// @Param       X-DA-Base-Hash header string false "The precondition PUT would judge (#4768): a stale one is valid: false with code CONFLICT; 400 when malformed or given on two lines; 501 in PR mode"
 // @Success     200   {object} ValidateResponse
 // @Failure     400   {object} ErrorResponse
 // @Failure     413   {object} ErrorResponse
+// @Failure     501   {object} ErrorResponse "X-DA-Base-Hash in PR write-back mode (#4768), as PUT"
 // @Router      /api/v1/tenants/{id}/validate [post]
 func ValidateTenant(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		readBody := func(w http.ResponseWriter, r *http.Request) (string, bool) {
-			body, ok := readLimitedBody(w, r, d)
-			return string(body), ok
-		}
 		// #3062: PUT's refusal sequence (tenant_put_plan.go). A refusal of
 		// the request itself (the id, the body's size) is this route's own
 		// 400 / 413; every other refusal is the verdict — valid: false with
 		// the text PUT answers it with.
 		verdict := &verdictCapture{}
-		plan, ok := planPut(w, verdict, r, d, endpointValidate, readBody)
+		plan, ok := planPut(w, verdict, r, d, endpointValidate)
 		if !ok {
 			if verdict.status != 0 {
 				writeJSON(w, http.StatusOK, ValidateResponse{Valid: false, Warnings: verdict.validateWarnings(),
@@ -141,6 +141,8 @@ func ValidateTenant(d *Deps) http.HandlerFunc {
 				code = string(errcode.TenantGitManaged)
 			case errors.Is(err, gitops.ErrTenantFileDirty):
 				code = string(errcode.TenantFileDirty)
+			case errors.Is(err, gitops.ErrPrecondition):
+				code = string(errcode.Conflict)
 			}
 		}
 		if judged {
@@ -206,6 +208,11 @@ func dryRunRefusalMessage(err error, treeVisible bool) string {
 		return scope.Error()
 	}
 	switch {
+	case errors.Is(err, gitops.ErrPrecondition):
+		// #4768: X-DA-Base-Hash is stale — PUT's 409 text. Its
+		// current_source_hash is PUT's response detail; the verdict carries
+		// the text only.
+		return msgPreconditionRefresh
 	case errors.Is(err, gitops.ErrValidation):
 		return strings.TrimPrefix(err.Error(), gitops.ErrValidation.Error()+": ")
 	case errors.Is(err, gitops.ErrReservedTenantID), errors.Is(err, gitops.ErrInvalidTenantID),

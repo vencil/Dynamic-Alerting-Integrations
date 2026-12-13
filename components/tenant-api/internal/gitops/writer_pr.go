@@ -533,9 +533,9 @@ func (w *Writer) prResolveOnBase(ctx context.Context, branchPoint, tenantID, yam
 	// #3062: resolvePut is the one copy of steps 3b–3c, shared with the
 	// direct write and the previews; #3064: it refuses a tenant git-managed
 	// on the base before the caller's check.
-	var afterResolve func(string) error
+	var afterResolve func([]byte, bool) error
 	if check != nil {
-		afterResolve = func(string) error { return check(st.configDir) }
+		afterResolve = func([]byte, bool) error { return check(st.configDir) }
 	}
 	res, errs, err := w.resolvePut(ctx, st.configDir, tenantID, yamlContent, w.stagingScan(st), nil, afterResolve)
 	if err != nil {

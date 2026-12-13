@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/vencil/tenant-api/internal/httphdr"
+
 	"github.com/vencil/tenant-api/internal/proxyconfig"
 )
 
@@ -151,28 +153,28 @@ func (h HeaderResolver) groupsHeader() string {
 // allocated only when at least one claim hits, so "no claims" has exactly one
 // representation (nil).
 //
-// Every identity header is read through headerLine, and one that arrives
+// Every identity header is read through httphdr.Line, and one that arrives
 // with MORE THAN ONE line is refused and logged (header name and line count,
 // never values): an email header gives no caller (401), a groups header gives
 // no groups, a claim header gives no claim. Picking one line would let an
 // attacker-supplied first line win if a hop ever appended its trusted value
 // instead of strip-and-set (first-value hijacking); refusing is fail-closed.
 func (h HeaderResolver) Resolve(r *http.Request) (*VerifiedPrincipal, error) {
-	email, lines := headerLine(r, h.emailHeader())
+	email, lines := httphdr.Line(r, h.emailHeader())
 	if lines > 1 {
 		warnMultiLine("email", h.emailHeader(), lines)
 	}
 	if email == "" {
 		return nil, errMissingIdentity
 	}
-	rawGroups, lines := headerLine(r, h.groupsHeader())
+	rawGroups, lines := httphdr.Line(r, h.groupsHeader())
 	if lines > 1 {
 		warnMultiLine("groups", h.groupsHeader(), lines)
 	}
 	groups := parseForwardedGroups(rawGroups)
 	var claims map[string]string
 	for key, header := range h.ClaimHeaders {
-		v, lines := headerLine(r, header)
+		v, lines := httphdr.Line(r, header)
 		if lines > 1 {
 			warnMultiLine("claim "+key, header, lines)
 		}

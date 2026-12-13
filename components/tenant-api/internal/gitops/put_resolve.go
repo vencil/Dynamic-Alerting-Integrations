@@ -80,14 +80,15 @@ func CheckAPIManaged(tenantID string, existing []byte) error {
 //     a file tenant-api does not show (CONFLICT versus TENANT_GIT_MANAGED
 //     would confirm a guessed hash of a shared file);
 //  3. afterResolve, the caller's own step on that file (the X-DA-Base-Hash
-//     precondition; PR mode's authorization on the fresh base); nil for a
-//     preview;
+//     precondition and the TreeCheck, afterResolveStep, for a write and
+//     its preview alike; PR mode's authorization on the fresh base);
 //  4. validate the body against the tree (validateReplacing): errs is its
 //     blocking set, returned unwrapped so the dry-run can list it.
 //
 // err is a refusal from steps 1–3, typed as the write returns it.
 func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlContent string,
-	walk func() (*cfg.TreeScan, error), beforeRead, afterResolve func(filePath string) error,
+	walk func() (*cfg.TreeScan, error), beforeRead func(filePath string) error,
+	afterResolve func(existing []byte, exists bool) error,
 ) (res PutResolution, errs []string, err error) {
 	at := time.Now() // the PUT's one instant (#4458): the validation's merge decides `expires:` at it
 	filePath, err := w.resolveTenantFilePath(configDir, tenantID, walk)
@@ -108,7 +109,7 @@ func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlConten
 		return res, nil, err
 	}
 	if afterResolve != nil {
-		if err := afterResolve(filePath); err != nil {
+		if err := afterResolve(existing, rerr == nil); err != nil {
 			return res, nil, err
 		}
 	}
@@ -129,10 +130,10 @@ func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlConten
 // it. With neither, res is what the write would commit.
 //
 // ctx carries what the write's would: the #2405 bit and the caller's
-// TenantNames; check, when not nil, is the TreeCheck the write would pass to
-// WriteChecked. The write is judged again, under the lock, on the tree it
-// lands on.
-func (w *Writer) PreviewPut(ctx context.Context, tenantID, yamlContent string, check TreeCheck) (res PutResolution, errs []string, err error) {
+// TenantNames; baseHash and check are what the write would pass to
+// WriteChecked ("" asks for no precondition, nil for no check). The write is
+// judged again, under the lock, on the tree it lands on.
+func (w *Writer) PreviewPut(ctx context.Context, tenantID, yamlContent, baseHash string, check TreeCheck) (res PutResolution, errs []string, err error) {
 	if err := guardTenantID(tenantID); err != nil {
 		return res, nil, err
 	}
@@ -172,11 +173,8 @@ func (w *Writer) PreviewPut(ctx context.Context, tenantID, yamlContent string, c
 		}
 		return nil
 	}
-	// check: the caller's TreeCheck on the serving tree, as WriteChecked
-	// runs it (no lock: a preview, so the verdict a write would get now).
-	var afterResolve func(string) error
-	if check != nil {
-		afterResolve = func(string) error { return check(w.configDir) }
-	}
-	return w.resolvePut(ctx, w.configDir, tenantID, yamlContent, w.scanTreeForRead, dirty, afterResolve)
+	// The write's step 3 (afterResolveStep): the base-hash precondition,
+	// then check, on the serving tree (no lock: a preview, so the verdict a
+	// write would get now).
+	return w.resolvePut(ctx, w.configDir, tenantID, yamlContent, w.scanTreeForRead, dirty, w.afterResolveStep(tenantID, baseHash, check))
 }
