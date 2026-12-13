@@ -1,0 +1,9 @@
+# Render baseline for helm/threshold-exporter, the one list lints and tests
+# share (scripts/tools/lint/check_iac_helm.py RENDER_BASE_VALUES). The chart
+# mounts the assembler's ConfigMaps and renders none of its own (ADR-042), so
+# it refuses to render until thresholdConfig.configMaps names them; these two
+# names stand in for what `da-guard confd-split` writes.
+thresholdConfig:
+  configMaps:
+    - threshold-config-0-render
+    - threshold-config-1-render

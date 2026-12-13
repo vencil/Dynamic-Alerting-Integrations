@@ -303,10 +303,13 @@ TIME_FRACTION = 0.5
 WARM_FRACTION = 0.5
 
 _CHART = os.path.join(_REPO, "helm", "tenant-api")
-#: The chart refuses to render without writeBack.mode and a git conf.d; the
-#: tests' render baseline sets the smallest acknowledged values (no generator
-#: setting among them, no policy file).
-_RENDER_BASELINE = os.path.join(_REPO, "tests", "helm", "tenant_api_render_baseline.yaml")
+#: The chart refuses to render without writeBack.mode and a git conf.d; its
+#: render base (check_iac_helm.RENDER_BASE_VALUES, the one every lint and
+#: test renders on, #4735) sets the smallest acknowledged values (no
+#: generator setting among them, no policy file).
+sys.path.append(os.path.join(_TOOLS, "lint"))  # check_iac_helm; scripts/tools/lint and ops share no module name
+from check_iac_helm import RENDER_BASE_VALUES  # noqa: E402
+_RENDER_BASELINE = os.path.join(_REPO, RENDER_BASE_VALUES["tenant-api"])
 _FIXTURE_TOOL = os.path.join(_THIS_DIR, "generate_tenant_fixture.py")
 _GENERATOR_SERVICE = os.path.join(_TOOLS, "ops", "generator_service.py")
 _SELF_LABEL = "judgement process (python)"

@@ -323,3 +323,37 @@ def test_release_checks_the_chart_defaults_before_pushing_it() -> None:
     assert len(check) == 1 and len(push) == 1 and len(promote) == 1, (check, push, promote)
     assert promote[0] < check[0] < push[0]
     assert "with_da_binaries.sh" in runs[check[0]]
+
+
+def test_rendered_scope_renders_every_deployment_shape_on_the_render_base(monkeypatch) -> None:
+    """#4735: the defaults are one shape per check_iac_helm.render_variants
+    entry on the defaults (tenant-api: its direct-mode base, and the PR mode
+    in RENDER_EXTRA_SHAPES), each on the chart's render base. A run that
+    rendered only the first shape would miss the images only the PR mode
+    deploys (git-clone) — this records the renders instead of reading refs."""
+    import types
+
+    import _lib_engine
+    sys.path.insert(0, str(SCRIPT.parents[1] / "tools" / "lint"))
+    import check_iac_helm
+
+    calls: list[list[str]] = []
+    monkeypatch.setattr(_lib_engine, "locate", lambda name: object())
+
+    def _run(located, proof, args, **kw):
+        calls.append(list(args))
+        return types.SimpleNamespace(data="")
+    monkeypatch.setattr(_lib_engine, "run", _run)
+    monkeypatch.setattr(_cir, "_consumer_read", lambda: types.SimpleNamespace(
+        ConsumerReadError=ValueError,
+        kubernetes_text_documents=lambda text: [{"image": "example.org/x:1"}]))
+
+    assert _cir.rendered_refs(_REPO, "helm/tenant-api/") == {"example.org/x:1"}
+    want = [check_iac_helm.render_args("helm/tenant-api", None, sets,
+                                       at=lambda rel: str(_REPO / rel))
+            for values_rel, sets in check_iac_helm.render_variants("helm/tenant-api")
+            if values_rel is None]
+    assert len(want) >= 2, want
+    assert [c[3:] for c in calls] == want, calls
+    base = str(_REPO / check_iac_helm.RENDER_BASE_VALUES["tenant-api"])
+    assert all(c[3:5] == ["-f", base] for c in calls), calls

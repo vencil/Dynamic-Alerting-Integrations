@@ -261,14 +261,23 @@ class TestCollectFindings:
 
 
 class TestRenderVariants:
-    """#4734: RENDER_BASE_SETS force tenant-api's gitRepoUrl, so before
-    RENDER_EXTRA_SHAPES no render kube-linter judged reached the deployment
-    without it, and its `git-gc-off` init container was never linted."""
+    """#4734: the render base forced tenant-api's gitRepoUrl (as `--set`s,
+    which beat every `-f`), so no render kube-linter judged reached the
+    deployment without it, and its `git-gc-off` init container was never
+    linted. Since #4735 the base is the direct shape and the PR mode is a
+    RENDER_EXTRA_SHAPES entry: both shapes are judged."""
 
-    def test_tenant_api_has_the_shape_without_git_repo_url(self):
+    def test_tenant_api_renders_both_the_direct_and_the_pr_shape(self):
+        import yaml
+
         variants = helm.render_variants("helm/tenant-api")
         assert (None, ()) in variants
-        assert any(v is None and "gitRepoUrl=" in sets for v, sets in variants), variants
+        base = yaml.safe_load(
+            (helm.REPO_ROOT / helm.RENDER_BASE_VALUES["tenant-api"]).read_text(encoding="utf-8"))
+        assert base["writeBack"]["mode"] == "direct" and not base.get("gitRepoUrl"), base
+        assert any(v is None and "writeBack.mode=pr-github" in sets
+                   and any(kv.startswith("gitRepoUrl=https://") for kv in sets)
+                   for v, sets in variants), variants
 
     def test_collect_findings_renders_each_variant_with_its_sets(self, monkeypatch):
         calls = []
@@ -307,6 +316,58 @@ class TestRenderVariants:
                 for key in ("initContainers", "containers"):
                     names |= {c.get("name") for c in spec.get(key) or []}
         assert {"git-gc-off", "git-clone"} <= names, sorted(names)
+
+    def test_values_variants_reads_both_yaml_extensions(self, tmp_path):
+        """#4735 review: a `values-*.yml` is a variant too (the hooks' `files:`
+        accept it); globbing `.yaml` alone renders nothing for it."""
+        chart = tmp_path / "helm" / "demo"
+        chart.mkdir(parents=True)
+        for name in ("values.yaml", "values-a.yaml", "values-b.yml"):
+            (chart / name).write_text("{}\n", encoding="utf-8")
+        assert helm.values_variants("helm/demo", tmp_path) == [
+            None, "helm/demo/values-a.yaml", "helm/demo/values-b.yml"]
+
+    def test_the_pr_shape_is_the_chart_defaults_plus_the_pr_settings(self):
+        """#4735: the PR shape renders on the direct-mode base, so its `--set`s
+        restore what the base changed. Held by render, not by key: a key the
+        base gains, or a chart default that moves, makes the PR shape drift
+        from "defaults + PR settings" and this turns red — when it changes the
+        render; a key the PR mode ignores renders the same either way."""
+        import shutil
+        import subprocess
+
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+        from _helm_gate import helm_required
+
+        if shutil.which("helm") is None:
+            reason = helm_required()
+            assert reason is None, f"helm is required here ({reason}) but not on PATH"
+            pytest.skip("helm CLI not on PATH")
+        (shape,) = helm.RENDER_EXTRA_SHAPES["tenant-api"]
+        # writeBack.mode is a key of the base and a PR setting; every other
+        # base key the shape sets is a restore of the chart default.
+        import yaml
+
+        def keys(node, prefix=""):
+            for k, v in node.items():
+                yield from keys(v, f"{prefix}{k}.") if isinstance(v, dict) else [f"{prefix}{k}"]
+        base_keys = set(keys(yaml.safe_load(
+            (helm.REPO_ROOT / helm.RENDER_BASE_VALUES["tenant-api"]).read_text(encoding="utf-8"))))
+        assert "writeBack.mode" in base_keys, base_keys
+        pr_only = [kv for kv in shape if kv.split("=", 1)[0] not in base_keys
+                   or kv.startswith("writeBack.mode=")]
+        assert len(pr_only) < len(shape), shape
+        chart = str(helm.REPO_ROOT / "helm/tenant-api")
+
+        def render(*args: str) -> str:
+            proc = subprocess.run(["helm", "template", "r", chart, *args], capture_output=True,
+                                  text=True, encoding="utf-8", timeout=120, check=False)
+            assert proc.returncode == 0, proc.stderr
+            return proc.stdout
+
+        on_base = render(*helm.render_args("helm/tenant-api", None, shape))
+        on_defaults = render(*[a for kv in pr_only for a in ("--set", kv)])
+        assert on_base == on_defaults
 
 
 # ---------------------------------------------------------------------------

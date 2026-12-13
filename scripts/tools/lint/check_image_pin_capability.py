@@ -61,10 +61,9 @@ Scan surface
                             regex matches `templates/<subdir>/x.yaml` too, so
                             a non-recursive glob would give a hook that FIRES
                             on a file the scanner never opens — and prints OK.
-  `helm template` output    every chart that pins da-tools, rendered with its
-                            default values and with each `values*.yaml`
-                            override, the `RENDER_BASE_SETS` of
-                            check_iac_helm.py applied (THE RENDER PATH); the
+  `helm template` output    every chart that pins da-tools, rendered in each
+                            of check_iac_helm.py's render_variants with its
+                            render_args, render base first (THE RENDER PATH); the
                             output is read the way kubectl reads it
                             (`da-crdecode`, every document).
 
@@ -217,7 +216,7 @@ from _lib_io import (  # noqa: E402  (#2123 shared strict loader)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: manifests / values / renders read kubectl's way)
 # The `--set`s a chart refuses to render without — the same ones the Helm
 # SAST layer renders with, imported rather than copied.
-from check_iac_helm import RENDER_BASE_SETS  # noqa: E402
+from check_iac_helm import render_args, render_variants  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -1149,8 +1148,9 @@ def collect_rendered_workloads(errors: list[str],
                                only_chart: str | None = None) -> list[Workload]:
     """da-tools containers in what `helm template` renders (THE RENDER PATH).
 
-    Every chart that pins da-tools is rendered with its default values and
-    with each `values*.yaml` override as `-f`, `RENDER_BASE_SETS` applied;
+    Every chart that pins da-tools is rendered in each of check_iac_helm's
+    render_variants (defaults, each `values-*.yaml`, each extra deployment
+    shape), with check_iac_helm.render_args (its render base first);
     the output is read the way kubectl reads it (da-crdecode, every
     document). A rendered `image:` is a literal, so the pin and the container
     are associated per container here, not per chart. Fail-closed: no helm, a
@@ -1171,16 +1171,12 @@ def collect_rendered_workloads(errors: list[str],
         return workloads
     for chart in charts:
         chart_rel = chart.relative_to(REPO_ROOT).as_posix()
-        variants: list[Path | None] = [None] + [
-            v for v in _yaml_files(chart, "values*") if v.stem != "values"]
-        for variant in variants:
-            label = (f"-f {variant.relative_to(REPO_ROOT).as_posix()}"
-                     if variant else "default values")
-            cmd = [helm, "template", "image-pin-capability", str(chart)]
-            for kv in RENDER_BASE_SETS.get(chart.name, []):
-                cmd += ["--set", kv]
-            if variant is not None:
-                cmd += ["-f", str(variant)]
+        for values_rel, extra_sets in render_variants(chart_rel):
+            label = (f"-f {values_rel}" if values_rel else "default values") + "".join(
+                f" --set {kv}" for kv in extra_sets)
+            cmd = [helm, "template", "image-pin-capability", str(chart),
+                   *render_args(chart_rel, values_rel, extra_sets,
+                                at=lambda rel: str(REPO_ROOT / rel))]
             try:
                 proc = subprocess.run(cmd, capture_output=True, check=False,
                                       timeout=HELM_TIMEOUT_S)

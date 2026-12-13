@@ -59,6 +59,7 @@ import os
 import re
 import sys
 import tempfile
+from typing import Callable
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -162,25 +163,29 @@ def chart_name(chart_dir: str) -> str:
     return chart_dir.rsplit("/", 1)[-1]
 
 
-def values_variants(chart_dir: str) -> list[str | None]:
-    """None (chart default) + each values*.yaml override, repo-relative."""
+def values_variants(chart_dir: str, root: Path = REPO_ROOT) -> list[str | None]:
+    """None (chart default) + each values*.yaml / values*.yml override,
+    relative to *root*. Both extensions: the hooks' `files:` regexes accept
+    `.yml`, and a hook that fires on a file no render opens prints OK."""
     variants: list[str | None] = [None]
-    for p in sorted((REPO_ROOT / chart_dir).glob("values*.yaml")):
-        # The bare values.yaml is the default (None) — only add *overrides*.
-        if p.name == "values.yaml":
+    found = {p for ext in ("yaml", "yml") for p in (root / chart_dir).glob(f"values*.{ext}")}
+    for p in sorted(found):
+        # The bare values file is the default (None) — only add *overrides*.
+        if p.name in ("values.yaml", "values.yml"):
             continue
-        variants.append((p.relative_to(REPO_ROOT)).as_posix())
+        variants.append((p.relative_to(root)).as_posix())
     return variants
 
 
-def render_variants(chart_dir: str) -> list[tuple[str | None, tuple[str, ...]]]:
+def render_variants(chart_dir: str,
+                    root: Path = REPO_ROOT) -> list[tuple[str | None, tuple[str, ...]]]:
     """Every render kube-linter judges for a chart, as (values file or None,
     extra `--set`s): each values_variants() entry as it is, then each
     RENDER_EXTRA_SHAPES entry on the defaults. The nightly scan drift test,
     tests/ops/test_nightly_scan_matrix_drift.py, renders the same list, so the
     shapes kube-linter lints and the shapes the nightly image scan covers are one."""
     out: list[tuple[str | None, tuple[str, ...]]] = [
-        (v, ()) for v in values_variants(chart_dir)]
+        (v, ()) for v in values_variants(chart_dir, root)]
     out += [(None, sets) for sets in RENDER_EXTRA_SHAPES.get(chart_name(chart_dir), ())]
     return out
 
@@ -265,72 +270,78 @@ def describe(located) -> str:
     return located.describe()
 
 
-# Values a chart refuses to render without, applied to every variant as
-# `--set` (#2855: tenant-api needs writeBack.mode). The production shape is
-# set, so kube-linter judges what an operator deploys: the PR mode with its
-# forge flags and Secret references; threshold-exporter mounts the
-# assembler's ConfigMap list and renders none of its own (ADR-042), so two
-# names stand in for what `da-guard confd-split` writes. A variant file must
-# not set these keys — `--set` would override it.
-RENDER_BASE_SETS: dict[str, list[str]] = {
-    "threshold-exporter": [
-        "thresholdConfig.configMaps={threshold-config-0-render,threshold-config-1-render}",
-    ],
-    "tenant-api": [
-        "writeBack.mode=pr-github",
-        "gitRepoUrl=https://github.example/acme/conf.git",
-        "writeBack.token.secretName=tenant-api-vcs",
-        "writeBack.github.repo=acme/conf",
-    ],
+# The render base (#4735): per chart, the values file it refuses to render
+# without, applied as the FIRST `-f` of every render — by kube-linter here,
+# by every other lint that renders a chart (render_args) and by tests/helm
+# (_render_baseline.baseline_args). One file per chart, so every guard judges
+# the same shape; a later `-f` (a values variant, a test's own file) or a
+# `--set` still overrides it. Before #4735 the lints applied `--set`s, which
+# beat every `-f` — so no variant could leave the base shape (#4734) — and the
+# tests read a different tenant-api file.
+#   tenant-api:  writeBack.mode is required (#2855) and the generator reads a
+#                git repository (#2903): the acknowledged direct mode on a pvc
+#                that already holds the repository (git-gc-off, no clone).
+#   threshold-exporter: mounts the assembler's ConfigMaps and renders none of
+#                its own (ADR-042), so the file names two stand-ins.
+#   victorialogs: auth.mode=enforce needs a Secret per consumer (#1295);
+#                tests/helm/test_victorialogs_vmauth.py holds the file's keys
+#                equal to the registry.
+RENDER_BASE_VALUES: dict[str, str] = {
+    "tenant-api": "tests/helm/tenant_api_render_baseline.yaml",
+    "threshold-exporter": "tests/helm/threshold_exporter_render_baseline.yaml",
+    "victorialogs": "tests/helm/victorialogs_render_baseline.yaml",
 }
 
 
-# Deployment shapes RENDER_BASE_SETS rules out, rendered on the chart defaults
-# with these `--set`s after the base sets (render_variants). tenant-api's base
-# sets always carry gitRepoUrl (the PR modes need it), and `--set` beats every
-# `-f`, so no values file — not even ci/pss-confdir-pvc-direct-values.yaml,
-# written for it — reaches a deployment without gitRepoUrl (a repository
-# already in a pvc, direct mode). That shape runs the `git-gc-off` init
-# container instead of `git-clone`, which kube-linter never saw before #4734.
+# Further deployment shapes, each rendered on the chart defaults + its render
+# base with these `--set`s last (render_variants). tenant-api's base is the
+# direct mode; its production PR mode — forge flags, Secret references, the
+# `git-clone` init container — is a shape of its own, the set restoring the
+# two keys the base changed (confDir.type, directAcknowledgeNotDelivered) so
+# it renders as the chart defaults plus the PR settings.
 RENDER_EXTRA_SHAPES: dict[str, tuple[tuple[str, ...], ...]] = {
     "tenant-api": (
-        ("gitRepoUrl=", "confDir.type=pvc", "writeBack.mode=direct",
-         "writeBack.directAcknowledgeNotDelivered=true"),
+        ("writeBack.mode=pr-github", "gitRepoUrl=https://github.example/acme/conf.git",
+         "writeBack.token.secretName=tenant-api-vcs", "writeBack.github.repo=acme/conf",
+         "confDir.type=emptyDir", "writeBack.directAcknowledgeNotDelivered=false"),
     ),
 }
 
 
-# Values files a chart refuses to render without, applied before the variant's
-# -f: helm/victorialogs defaults to auth.mode=enforce and needs a Secret named
-# per consumer (#1295). Its baseline restates the consumer registry and
-# tests/helm/test_victorialogs_vmauth.py holds the two equal, so kube-linter
-# judges the production shape (enforce, Secret-backed env vars).
-RENDER_BASE_VALUES: dict[str, str] = {
-    "victorialogs": "tests/helm/victorialogs_render_baseline.yaml",
-}
+def render_args(chart_dir: str, values_rel: str | None = None,
+                extra_sets: tuple[str, ...] = (),
+                at: Callable[[str], str] | None = None) -> list[str]:
+    """The helm arguments after `template <release> <chart>` for one render:
+    the chart's render base (RENDER_BASE_VALUES) as the first `-f`, then
+    *values_rel* as `-f`, then *extra_sets* as `--set`. Paths are
+    repo-relative; *at* maps one to the string helm is given (default: the
+    absolute path under REPO_ROOT). Every lint that renders a chart builds its
+    arguments here (tests/shared/test_render_base_single_source.py)."""
+    at = at or (lambda rel: f"{REPO_ROOT.as_posix()}/{rel}")
+    args: list[str] = []
+    base = RENDER_BASE_VALUES.get(chart_name(chart_dir))
+    if base:
+        args += ["-f", at(base)]
+    if values_rel:
+        args += ["-f", at(values_rel)]
+    for kv in extra_sets:
+        args += ["--set", kv]
+    return args
 
 
 def helm_render(chart_dir: str, values_rel: str | None,
                 extra_sets: tuple[str, ...] = ()) -> "_lib_engine.Result":
     """Render a chart (optionally with a -f values override): a Ran whose
     ``data`` is the rendered text, or a NoVerdict (helm missing, failed, or
-    rendered nothing). *extra_sets* go after RENDER_BASE_SETS, so they can
-    override one (#1337: a shape the base sets exclude, such as tenant-api
-    without gitRepoUrl)."""
+    rendered nothing). Its arguments are render_args(*chart_dir*,
+    *values_rel*, *extra_sets*)."""
     located = locate_helm()
     if isinstance(located, _lib_engine.NoVerdict):
         return located
-    args = ["template", "r"]
-    for kv in [*RENDER_BASE_SETS.get(chart_name(chart_dir), []), *extra_sets]:
-        args += ["--set", kv]
     root = str(REPO_ROOT) if located.mode == "binary" else "/repo"
-    args.append(f"{root}/{chart_dir}")
-    # Before the variant's -f, so a variant still overrides it.
-    if chart_name(chart_dir) in RENDER_BASE_VALUES:
-        args += ["-f", f"{root}/{RENDER_BASE_VALUES[chart_name(chart_dir)]}"]
-    if values_rel:
-        args += ["-f", f"{root}/{values_rel}"]
-    args += ["--namespace", LINT_NAMESPACE]
+    args = ["template", "r", f"{root}/{chart_dir}",
+            *render_args(chart_dir, values_rel, extra_sets, at=lambda rel: f"{root}/{rel}"),
+            "--namespace", LINT_NAMESPACE]
     return _lib_engine.run(
         located, "template", args, timeout=120,
         cwd=str(REPO_ROOT) if located.mode == "binary" else None,

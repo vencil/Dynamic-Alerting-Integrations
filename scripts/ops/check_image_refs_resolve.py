@@ -37,7 +37,8 @@ Two SCOPES, deliberately separate sets (see `--scope` and `delivered_refs`):
                   writes into their repo, imported from _init_pins.py.
 
   * `rendered`  — what a chart's DEFAULTS run: `helm template --chart DIR`
-                  with check_iac_helm.RENDER_BASE_SETS, every concrete image
+                  on check_iac_helm's render base, once per deployment shape
+                  (the defaults and each RENDER_EXTRA_SHAPES entry), every concrete image
                   ref of the render, first-party included (#1040). The release
                   job runs it before `helm push`: a ref a template DERIVES
                   (tenant-api's recipe-preview tag follows generator.image.tag)
@@ -489,15 +490,17 @@ HELM_TIMEOUT_S = 120
 
 def rendered_refs(root: Path, chart: str) -> set[str]:
     """Every concrete image ref in `helm template` of *chart* with its default
-    values (plus check_iac_helm.RENDER_BASE_SETS, the values a chart refuses to
-    render without), read the way kubectl reads it. First-party refs are kept:
+    values, on check_iac_helm's render base (the values a chart refuses to
+    render without, render_args), once per deployment shape render_variants
+    names on the defaults — a values*.yaml override is not a default — read
+    the way kubectl reads it. First-party refs are kept:
     this scope exists for them. Fail-closed: no helm, a render helm refuses,
     an output da-crdecode refuses, or a render with no image at all ends the
     run at rc 2."""
     sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)),
                                  os.pardir, "tools", "lint"))
     import _lib_engine  # scripts/tools, appended to sys.path above
-    from check_iac_helm import RENDER_BASE_SETS
+    from check_iac_helm import render_args, render_variants
     chart_dir = root / chart
     # helm is run through _lib_engine (#3611): its `template` proof turns a
     # failed or empty render into a NoVerdict instead of a clean-looking run.
@@ -506,29 +509,33 @@ def rendered_refs(root: Path, chart: str) -> set[str]:
         print(f"check_image_refs_resolve: the chart was not rendered, so none of its "
               f"image refs were checked: {located.message()}", file=sys.stderr)
         raise SystemExit(2)
-    args = ["template", "image-refs", str(chart_dir)]
-    for kv in RENDER_BASE_SETS.get(chart_dir.name, []):
-        args += ["--set", kv]
-    result = _lib_engine.run(located, "template", args, timeout=HELM_TIMEOUT_S)
-    if isinstance(result, _lib_engine.NoVerdict):
-        print(f"check_image_refs_resolve: helm template {chart}: {result.message()}",
-              file=sys.stderr)
-        raise SystemExit(2)
-    cr = _consumer_read()
-    try:
-        docs = cr.kubernetes_text_documents(result.data)
-    except cr.ConsumerReadError as exc:
-        print(f"check_image_refs_resolve: the render of {chart} cannot be read the way "
-              f"kubectl reads it: {exc}", file=sys.stderr)
-        raise SystemExit(2) from exc
     refs: set[str] = set()
-    try:
-        for doc in docs:
-            if doc is not None:
-                refs |= _refs_from_node(doc)
-    except NonStringImageField as exc:
-        print(f"check_image_refs_resolve: {chart}: {exc}", file=sys.stderr)
-        raise SystemExit(2) from exc
+    chart_rel = Path(chart).as_posix()  # `helm/x/` names the chart the base is keyed by
+    for values_rel, extra_sets in render_variants(chart_rel, root):
+        if values_rel is not None:
+            continue
+        args = ["template", "image-refs", str(chart_dir),
+                *render_args(chart_rel, None, extra_sets, at=lambda rel: str(root / rel))]
+        shape = "".join(f" --set {kv}" for kv in extra_sets)
+        result = _lib_engine.run(located, "template", args, timeout=HELM_TIMEOUT_S)
+        if isinstance(result, _lib_engine.NoVerdict):
+            print(f"check_image_refs_resolve: helm template {chart}{shape}: {result.message()}",
+                  file=sys.stderr)
+            raise SystemExit(2)
+        cr = _consumer_read()
+        try:
+            docs = cr.kubernetes_text_documents(result.data)
+        except cr.ConsumerReadError as exc:
+            print(f"check_image_refs_resolve: the render of {chart}{shape} cannot be read "
+                  f"the way kubectl reads it: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        try:
+            for doc in docs:
+                if doc is not None:
+                    refs |= _refs_from_node(doc)
+        except NonStringImageField as exc:
+            print(f"check_image_refs_resolve: {chart}: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
     if not refs:
         print(f"check_image_refs_resolve: the default render of {chart} holds no image ref; "
               "refusing to report a clean chart that was not checked", file=sys.stderr)
