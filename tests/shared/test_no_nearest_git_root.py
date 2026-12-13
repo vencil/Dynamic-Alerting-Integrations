@@ -89,6 +89,11 @@ ALLOWED: dict[tuple[str, str], str] = {
         "hook (shell text) that uses it",
     ("tests/shared/test_no_nearest_git_root.py", TOPLEVEL):
         "this ratchet's own detector fixtures (source text, never run)",
+    ("tests/lint/test_check_cli_default_drift.py", TOPLEVEL):
+        "fixtures for the parser capture's sandbox: one script runs the "
+        "read-only `git -C <root> rev-parse --show-toplevel` that "
+        "require_git_project_root runs, to show the sandbox lets it through; "
+        "the rest is argv the sandbox must judge (source text, never a root)",
 }
 
 _PROBES = {"exists", "is_dir", "is_file", "lexists", "isdir", "isfile"}

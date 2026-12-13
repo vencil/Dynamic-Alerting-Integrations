@@ -257,6 +257,10 @@ _CHDIR_EXEMPT = {
         "changes into a scratch dir only around argparse's parse_args (a "
         "type= callable must not touch the checkout) and back in finally; no "
         "reader binary runs there",
+    "scripts/tools/lint/check_cli_default_drift.py":
+        "only changes back: after running a script's module level to capture "
+        "its parser, it returns to the directory it was in, since that module "
+        "level may have chdir'd; it runs no reader binary",
 }
 
 
