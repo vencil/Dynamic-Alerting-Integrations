@@ -15,10 +15,12 @@ import React, { useState, useMemo } from 'react';
 // the correctness-critical core of the tool).
 import {
   isValidAlertName,
+  isValidTenantLabel,
   computeTrace,
   canAdvance,
 } from './routing-trace/routing.js';
 import { CopyButton } from './_common/components/CopyButton.jsx';
+import { TENANT_ID_DESCRIPTION } from './_common/validation/tenant-id.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -335,6 +337,11 @@ export default function RoutingTrace() {
               >
                 + {t('新增 Label', 'Add Label')}
               </button>
+              {!isValidTenantLabel(state.alert.labels) && (
+                <p role="alert" data-testid="tenant-label-invalid" className="text-xs text-[color:var(--da-color-error-text)]">
+                  <span aria-hidden="true">⚠</span> {t(`tenant label 不是合法的租戶 id：${TENANT_ID_DESCRIPTION}`, `The tenant label is no valid tenant id: ${TENANT_ID_DESCRIPTION}`)}
+                </p>
+              )}
             </div>
           </Field>
         </div>

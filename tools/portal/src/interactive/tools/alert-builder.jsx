@@ -17,10 +17,12 @@ import {
   isValidGroupName,
   isValidLabelKey,
   isValidThreshold,
+  isValidTenantLabel,
   buildYaml,
   canAdvance,
 } from './alert-builder/builder.js';
 import { CopyButton } from './_common/components/CopyButton.jsx';
+import { TENANT_ID_DESCRIPTION } from './_common/validation/tenant-id.js';
 
 /* ── i18n + repo helpers ───────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
@@ -437,6 +439,11 @@ export default function AlertBuilder() {
               ) && (
                 <p className="text-xs text-[color:var(--da-color-warning-text)]">
                   <><span aria-hidden="true">⚠</span> {t('Label key 慣例：[a-z][a-z0-9_]*（小寫 + 底線）', 'Label key convention: [a-z][a-z0-9_]* (lowercase + underscore)')}</>
+                </p>
+              )}
+              {!isValidTenantLabel(config.labels) && (
+                <p role="alert" data-testid="tenant-label-invalid" className="text-xs text-[color:var(--da-color-error-text)]">
+                  <span aria-hidden="true">⚠</span> {t(`tenant label 不是合法的租戶 id：${TENANT_ID_DESCRIPTION}`, `The tenant label is no valid tenant id: ${TENANT_ID_DESCRIPTION}`)}
                 </p>
               )}
             </div>

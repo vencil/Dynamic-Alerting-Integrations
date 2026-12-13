@@ -12,11 +12,21 @@ purpose: |
   Public API:
     isValidAlertName(s)  isValidGroupName(s)
     isValidLabelKey(s)   isValidThreshold(s)
+    isValidTenantLabel(labels)  (`tenant` label, if set, is a tenant id)
     buildYaml(config)    -> PrometheusRule YAML string
     canAdvance(step, config) -> bool (wizard step gate)
 
-  Closure deps: none. Pure functions; receive config as args.
+  Closure deps: ../_common/validation/tenant-id.js. Pure functions; receive config as args.
 ---
+
+// ADR-035: a `tenant` label names a tenant, so its value must be a tenant id
+// (_common/validation/tenant-id.js); an empty value is a row still being typed.
+import { isValidTenantId } from '../_common/validation/tenant-id.js';
+
+function isValidTenantLabel(labels) {
+  const v = (labels || {}).tenant;
+  return v === undefined || v === '' || isValidTenantId(v);
+}
 
 const ALERT_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const GROUP_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
@@ -93,12 +103,10 @@ function canAdvance(step, config) {
         config.forDuration.trim() !== ''
       );
     case 2:
-      return config.severity !== '';
+      return config.severity !== '' && isValidTenantLabel(config.labels);
     default:
       return true;
   }
 }
 
-// Legacy jsx-loader path: expose as window globals (see PR-portal-12 / TD-030z).
-
-export { isValidAlertName, isValidGroupName, isValidLabelKey, isValidThreshold, buildYaml, canAdvance };
+export { isValidTenantLabel, isValidAlertName, isValidGroupName, isValidLabelKey, isValidThreshold, buildYaml, canAdvance };

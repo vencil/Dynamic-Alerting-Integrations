@@ -16,9 +16,19 @@ purpose: |
     canAdvance(step, state)        -> bool (wizard step gate)
     isValidAlertName(s)            -> bool
     isValidLabelKey(s)             -> bool
+    isValidTenantLabel(labels)     -> bool (`tenant` label, if set, is a tenant id)
 
   Closure deps: window.__t for bilingual reason lines (falls back to English).
 ---
+
+// ADR-035: a `tenant` label names a tenant, so its value must be a tenant id
+// (_common/validation/tenant-id.js); an empty value is a row still being typed.
+import { isValidTenantId } from '../_common/validation/tenant-id.js';
+
+function isValidTenantLabel(labels) {
+  const v = (labels || {}).tenant;
+  return v === undefined || v === '' || isValidTenantId(v);
+}
 
 // i18n fallback (moved with the cluster from routing-trace.jsx).
 const t = window.__t || ((zh, en) => en);
@@ -123,7 +133,7 @@ function computeTrace({ alert, defaultRoute, childRoutes }) {
 function canAdvance(step, state) {
   switch (step) {
     case 0:
-      return isValidAlertName(state.alert.alertname);
+      return isValidAlertName(state.alert.alertname) && isValidTenantLabel(state.alert.labels);
     case 1:
       return state.defaultRoute.receiver.trim() !== '';
     case 2:
@@ -139,6 +149,4 @@ function canAdvance(step, state) {
   }
 }
 
-// Legacy jsx-loader path: expose as window globals (see PR-portal-12 / TD-030z).
-
-export { isValidAlertName, isValidLabelKey, computeTrace, canAdvance };
+export { isValidTenantLabel, isValidAlertName, isValidLabelKey, computeTrace, canAdvance };

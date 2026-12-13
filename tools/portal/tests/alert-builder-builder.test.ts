@@ -90,4 +90,11 @@ describe('canAdvance', () => {
     expect(canAdvance(2, { severity: '' })).toBe(false);
     expect(canAdvance(3, {})).toBe(true);
   });
+
+  it('step 2 holds while the tenant label is no tenant id (ADR-035)', () => {
+    expect(canAdvance(2, { severity: 'warning', labels: { tenant: 'db-a' } })).toBe(true);
+    expect(canAdvance(2, { severity: 'warning', labels: { tenant: '' } })).toBe(true); // row being typed
+    expect(canAdvance(2, { severity: 'warning', labels: { tenant: 'DB_A' } })).toBe(false);
+    expect(canAdvance(2, { severity: 'warning', labels: { team: 'DB_A' } })).toBe(true); // only `tenant` is a tenant id
+  });
 });

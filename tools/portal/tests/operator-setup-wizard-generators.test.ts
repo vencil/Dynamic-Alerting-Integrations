@@ -1,8 +1,8 @@
 /**
  * Characterization tests for operator-setup-wizard generators.
  *
- * Four pure functions (validateTenantName / generateOperatorCommand /
- * generateMigrationCommand / generateRoutingCommands) emit deployable CLI
+ * Three pure functions (generateOperatorCommand / generateMigrationCommand /
+ * generateRoutingCommands) emit deployable CLI
  * commands. Assertions target real, non-trivial substrings of actual output
  * to avoid the golden false-green trap.
  *
@@ -14,7 +14,6 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import {
-  validateTenantName,
   generateOperatorCommand,
   generateMigrationCommand,
   generateRoutingCommands,
@@ -30,30 +29,6 @@ const config = (overrides: Record<string, unknown> = {}) => ({
   selectedTenants: ['alpha', 'beta'],
   operatorVersion: '',
   ...overrides,
-});
-
-describe('validateTenantName', () => {
-  it('accepts RFC-1123 compliant names', () => {
-    expect(validateTenantName('alpha')).toBe(true);
-    expect(validateTenantName('team-a1')).toBe(true);
-    expect(validateTenantName('a')).toBe(true);
-  });
-
-  it('rejects names with uppercase, leading/trailing hyphen, or invalid chars', () => {
-    expect(validateTenantName('Alpha')).toBe(false);
-    expect(validateTenantName('-alpha')).toBe(false);
-    expect(validateTenantName('alpha-')).toBe(false);
-    expect(validateTenantName('a_b')).toBe(false);
-    expect(validateTenantName('')).toBe(false);
-  });
-
-  // ADR-035: the rule is read from the generated tenant-id.json, which carries
-  // the 63-character limit the old local regex lacked.
-  it('enforces the 63-character limit of the shared tenant-id rule', () => {
-    expect(validateTenantName('a'.repeat(63))).toBe(true);
-    expect(validateTenantName('a'.repeat(64))).toBe(false);
-    expect(validateTenantName('abc\n')).toBe(false);
-  });
 });
 
 // The flags that only fed AlertmanagerConfig, and the ones operator-generate

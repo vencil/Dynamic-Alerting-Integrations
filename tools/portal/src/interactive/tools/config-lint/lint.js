@@ -38,6 +38,7 @@ import { parseDuration, parseTenantYaml } from '../_common/validation/yaml-parse
 import { readThresholdRow, isCriticalKey } from '../_common/validation/threshold-value.js';
 import { unreadableThresholdMessage } from '../_common/sim/alert-engine.js';
 import { isReservedTenantKey } from '../_common/validation/constants.js';
+import { isValidTenantId, TENANT_ID_DESCRIPTION } from '../_common/validation/tenant-id.js';
 
 // i18n fallback — rule categories + finding messages are bilingual.
 // Evaluated at module load (LINT_RULES category fields call t()); the host page
@@ -207,6 +208,20 @@ const LINT_RULES = [
       }
       return findings;
     },
+  },
+  {
+    // ADR-035: a tenant id is a DNS-1123 label, judged by the rule the
+    // tenant-config schema writes once (_common/validation/tenant-id.js). The
+    // exporter loads such a tenant with a WARN, but the route generator and
+    // tenant-api refuse it, so it is an error here as well. Keys as the YAML
+    // reads them (a quoted key decoded), not the lenient parse's raw text.
+    id: 'invalid-tenant-id',
+    severity: 'error',
+    category: t('配置', 'Config'),
+    check: (tenants, thresholds) => thresholdTenants(thresholds)
+      .filter(([tenant]) => !isValidTenantId(tenant))
+      .map(([tenant]) => ({ tenant, key: '-', message: t(`租戶 id "${tenant}" 不合規則：${TENANT_ID_DESCRIPTION}`,
+        `Tenant id "${tenant}" breaks the rule: ${TENANT_ID_DESCRIPTION}`) })),
   },
   {
     // Which `_` keys a tenant may carry is the reserved-key registry's word

@@ -566,3 +566,22 @@ describe('reserved `_` keys come from the registry, not from startsWith("_")', (
       .toEqual([]);
   });
 });
+
+describe('tenant ids are judged by the ADR-035 rule (invalid-tenant-id)', () => {
+  const bad = (yaml: string) => lintConfig(yaml).findings
+    .filter((f: any) => f.ruleId === 'invalid-tenant-id').map((f: any) => f.tenant);
+
+  it('reports an id with uppercase, an underscore or over 63 characters', () => {
+    const long = 'a'.repeat(64);
+    expect(bad(`Db_A:\n  container_cpu: 80\ndb-b:\n  container_cpu: 80\n${long}:\n  container_cpu: 80\n`))
+      .toEqual(['Db_A', long]);
+  });
+
+  it('decodes a quoted key before judging it, and skips platform blocks and routing_profiles', () => {
+    expect(bad('"db-a":\n  container_cpu: 80\n_defaults:\n  container_cpu: 80\nrouting_profiles:\n  p1: {}\n')).toEqual([]);
+  });
+
+  it('says nothing about the pseudo-tenant of a pasted conf.d file', () => {
+    expect(bad('tenants:\n  db-a:\n    container_cpu: 80\n')).toEqual([]);
+  });
+});
