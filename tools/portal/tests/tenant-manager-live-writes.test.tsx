@@ -1,0 +1,295 @@
+/**
+ * TenantManager over live tenant-api data: group writes, later searches,
+ * the /me and /prs answers, and the notification toast (#4783).
+ *
+ *   - a group write changes the list only once tenant-api has confirmed
+ *     it; a refused or unsent write leaves the list as it was;
+ *   - creating needs selected tenants (PUT refuses an empty group) and an
+ *     id not already listed (PUT would replace that group);
+ *   - every page of the search is read (next_offset), a later search that
+ *     fails keeps the live, writable page, an older search's answer never
+ *     overwrites a newer one, and groups are read once;
+ *   - /me answering neither 200 nor 401/403 says so; /prs 404 stops polling;
+ *   - an error toast stays until dismissed.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, waitFor, within, fireEvent, act } from '@testing-library/react';
+import TenantManager from '../src/interactive/tools/tenant-manager.jsx';
+import { apiFixture } from './helpers/api-fixture';
+
+const ME = apiFixture('MeResponse', {
+  email: 'alice@example.com',
+  user: 'alice',
+  groups: ['production-dba'],
+  accessible_tenants: [],
+  accessible_domains: [],
+  permissions: { 'production-dba': ['read', 'write'] },
+});
+
+function search(ids: string[], nextOffset: number | null = null, total?: number) {
+  return apiFixture('SearchResponse', {
+    items: ids.map((id) => ({ id, environment: 'production' })),
+    total_matched: total ?? ids.length,
+    page_size: 500,
+    next_offset: nextOffset,
+  });
+}
+
+const EXISTING_GROUPS = apiFixture('GroupResponse[]', [
+  { id: 'existing', label: 'Existing', description: '', members: ['t-1'] },
+]);
+
+type Route = (url: string, opts?: any) => Promise<any> | undefined;
+
+const json = (body: any, status = 200) =>
+  Promise.resolve({
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers(),
+    json: () => Promise.resolve(body),
+  } as any);
+
+/** fetch stub: /me 200, search → `searchBody`, GET /groups → EXISTING_GROUPS;
+ *  `extra` answers first when it returns a promise. */
+function stubLive(extra: Route = () => undefined, searchBody: any = search(['t-1', 't-2'])) {
+  const fetchMock = vi.fn((url: string, opts?: any) => {
+    const u = String(url);
+    const special = extra(u, opts);
+    if (special) return special;
+    if (u.includes('/api/v1/me')) return json(ME);
+    if (u.startsWith('/api/v1/tenants/search')) return json(searchBody);
+    if (u === '/api/v1/groups') return json(EXISTING_GROUPS);
+    return Promise.reject(new Error('offline test'));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+async function renderLive() {
+  render(<TenantManager />);
+  await waitFor(() => expect(screen.getByLabelText('Search')).toBeInTheDocument());
+  const sidebar = screen.getByRole('complementary', { name: 'Group management sidebar' });
+  await waitFor(() => expect(within(sidebar).getByRole('button', { name: 'Create new group' })).toBeInTheDocument());
+  return sidebar;
+}
+
+function openCreateForm(sidebar: HTMLElement, id: string, label = 'New group') {
+  fireEvent.click(within(sidebar).getByRole('button', { name: 'Create new group' }));
+  fireEvent.change(within(sidebar).getByLabelText('Group ID'), { target: { value: id } });
+  fireEvent.change(within(sidebar).getByLabelText('Display Label'), { target: { value: label } });
+}
+
+const putCalls = (fetchMock: any) =>
+  fetchMock.mock.calls.filter(([, opts]: any[]) => opts && opts.method === 'PUT');
+
+beforeEach(() => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('TenantManager — group create waits for tenant-api', () => {
+  it('no tenant selected → Create Group is disabled and says why; nothing is sent', async () => {
+    const fetchMock = stubLive();
+    const sidebar = await renderLive();
+    openCreateForm(sidebar, 'empty-group');
+    expect(within(sidebar).getByTestId('new-group-no-members')).toBeInTheDocument();
+    const create = within(sidebar).getByRole('button', { name: 'Create Group' });
+    expect(create).toBeDisabled();
+    fireEvent.click(create);
+    expect(putCalls(fetchMock)).toEqual([]);
+  });
+
+  it('an id already listed is refused before any PUT (the PUT would replace that group)', async () => {
+    const fetchMock = stubLive();
+    const sidebar = await renderLive();
+    await within(sidebar).findByRole('button', { name: /Select group: Existing/ });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select t-2' }));
+    openCreateForm(sidebar, 'existing', 'Overwritten');
+    expect(within(sidebar).getByTestId('new-group-id-taken')).toBeInTheDocument();
+    const create = within(sidebar).getByRole('button', { name: 'Create Group' });
+    expect(create).toBeDisabled();
+    fireEvent.click(create);
+    expect(putCalls(fetchMock)).toEqual([]);
+    // the stored group keeps its label
+    expect(within(sidebar).getByRole('button', { name: /Select group: Existing/ })).toBeInTheDocument();
+  });
+
+  it('the group appears only after the PUT answers 200, with the selected members', async () => {
+    let answer: (v: any) => void = () => {};
+    const fetchMock = stubLive((u, opts) =>
+      u === '/api/v1/groups/new-group' && opts?.method === 'PUT'
+        ? new Promise((resolve) => { answer = resolve; })
+        : undefined);
+    const sidebar = await renderLive();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select t-1' }));
+    openCreateForm(sidebar, 'new-group', 'Fresh');
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Create Group' }));
+    await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(1));
+    expect(JSON.parse(putCalls(fetchMock)[0][1].body).members).toEqual(['t-1']);
+    // not yet confirmed → not listed
+    expect(within(sidebar).queryByRole('button', { name: /Select group: Fresh/ })).toBeNull();
+    await act(async () => { answer({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve({}) }); });
+    expect(await within(sidebar).findByRole('button', { name: /Select group: Fresh/ })).toBeInTheDocument();
+  });
+
+  it('a network error on the PUT is an error, not a local-only success: no group, the form stays filled in', async () => {
+    stubLive((u, opts) =>
+      u.startsWith('/api/v1/groups/') && opts?.method === 'PUT' ? Promise.reject(new TypeError('Failed to fetch')) : undefined);
+    const sidebar = await renderLive();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select t-1' }));
+    openCreateForm(sidebar, 'unsent', 'Unsent');
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Create Group' }));
+    expect(await screen.findByText(/Could not reach tenant-api; the change was not sent/)).toBeInTheDocument();
+    expect(within(sidebar).queryByRole('button', { name: /Select group: Unsent/ })).toBeNull();
+    expect((within(sidebar).getByLabelText('Group ID') as HTMLInputElement).value).toBe('unsent');
+  });
+});
+
+describe('TenantManager — group delete waits for tenant-api', () => {
+  it('a network error on the DELETE keeps the group listed and says the change was not sent', async () => {
+    stubLive((u, opts) =>
+      u === '/api/v1/groups/existing' && opts?.method === 'DELETE' ? Promise.reject(new TypeError('Failed to fetch')) : undefined);
+    const sidebar = await renderLive();
+    fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Existing/ }));
+    expect(await screen.findByText(/the change was not sent/)).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button', { name: /Select group: Existing/ })).toBeInTheDocument();
+  });
+
+  it('a 200 DELETE removes the group', async () => {
+    stubLive((u, opts) =>
+      u === '/api/v1/groups/existing' && opts?.method === 'DELETE' ? json({}) : undefined);
+    const sidebar = await renderLive();
+    fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Existing/ }));
+    await waitFor(() => expect(within(sidebar).queryByRole('button', { name: /Select group: Existing/ })).toBeNull());
+  });
+});
+
+describe('TenantManager — search over live data', () => {
+  it('reads every page, following next_offset', async () => {
+    const fetchMock = stubLive((u) => {
+      if (!u.startsWith('/api/v1/tenants/search')) return undefined;
+      return u.includes('offset=500') ? json(search(['t-page-2'], null, 2)) : json(search(['t-page-1'], 500, 2));
+    });
+    render(<TenantManager />);
+    expect(await screen.findByText('t-page-2')).toBeInTheDocument();
+    expect(screen.getByText('t-page-1')).toBeInTheDocument();
+    const searches = fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/v1/tenants/search'));
+    expect(searches).toEqual([
+      '/api/v1/tenants/search?page_size=500',
+      '/api/v1/tenants/search?page_size=500&offset=500',
+    ]);
+  });
+
+  it('a later search that fails keeps the live, writable list and says the search failed', async () => {
+    stubLive((u) => (u.includes('q=boom') ? json({ error: 'internal' }, 500) : undefined));
+    const sidebar = await renderLive();
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'boom' } });
+    expect(await screen.findByTestId('search-error-notice', {}, { timeout: 3000 })).toHaveTextContent(/HTTP 500/);
+    expect(screen.queryByTestId('offline-data-notice')).toBeNull();
+    expect(screen.getAllByText('t-1').length).toBeGreaterThan(0);
+    expect(within(sidebar).getByRole('button', { name: 'Create new group' })).toBeInTheDocument();
+  });
+
+  it('reads /api/v1/groups once, not on every search', async () => {
+    const fetchMock = stubLive((u) => (u.includes('q=t-1') ? json(search(['t-1'])) : undefined));
+    await renderLive();
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 't-1' } });
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('q=t-1'))).toBe(true), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByText('t-2')).toBeNull());
+    expect(fetchMock.mock.calls.filter(([u]) => String(u) === '/api/v1/groups')).toHaveLength(1);
+  });
+
+  it("an older search's late answer does not overwrite the newer one", async () => {
+    let answerOld: (v: any) => void = () => {};
+    stubLive((u) => {
+      if (u.includes('q=old')) return new Promise((resolve) => { answerOld = resolve; });
+      if (u.includes('q=new')) return json(search(['t-new']));
+      return undefined;
+    });
+    await renderLive();
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'old' } });
+    await waitFor(() => expect(answerOld).not.toBe(undefined), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 400)); // the q=old request is in flight
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'new' } });
+    expect(await screen.findByText('t-new', {}, { timeout: 3000 })).toBeInTheDocument();
+    await act(async () => {
+      answerOld({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(search(['t-old'])) });
+    });
+    expect(screen.queryByText('t-old')).toBeNull();
+    expect(screen.getByText('t-new')).toBeInTheDocument();
+  });
+});
+
+describe('TenantManager — /me and /prs answers', () => {
+  it('/me answering 500 says identity could not be checked, and nothing is writable', async () => {
+    stubLive((u) => (u.includes('/api/v1/me') ? json({ error: 'boom' }, 500) : undefined));
+    render(<TenantManager />);
+    const notice = await screen.findByTestId('access-forbidden-notice');
+    expect(notice).toHaveTextContent(/HTTP 500/);
+    const sidebar = screen.getByRole('complementary', { name: 'Group management sidebar' });
+    expect(within(sidebar).queryByRole('button', { name: 'Create new group' })).toBeNull();
+  });
+
+  it('/prs answering 404 (direct-write mode) stops the polling', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchMock = stubLive((u) => (u.includes('/api/v1/prs') ? json({ error: 'not found' }, 404) : undefined));
+    await renderLive();
+    await act(async () => { vi.advanceTimersByTime(30000 * 3); });
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/api/v1/prs'))).toHaveLength(1);
+  });
+
+  it('/prs is not polled while the tab is hidden', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchMock = stubLive((u) => (u.includes('/api/v1/prs') ? json({ pending_prs: [], count: 0 }) : undefined));
+    await renderLive();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await act(async () => { vi.advanceTimersByTime(30000 * 3); });
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/api/v1/prs'))).toHaveLength(1);
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/api/v1/prs'))).toHaveLength(2);
+  });
+});
+
+describe('TenantManager — notification toast', () => {
+  it('an error toast stays until it is dismissed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stubLive((u, opts) =>
+      u === '/api/v1/groups/existing' && opts?.method === 'DELETE' ? json({ error: 'nope', code: 'FORBIDDEN' }, 403) : undefined);
+    const sidebar = await renderLive();
+    fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Existing/ }));
+    const toast = await screen.findByRole('alert');
+    await act(async () => { vi.advanceTimersByTime(20000); });
+    expect(screen.getByRole('alert')).toBe(toast);
+    fireEvent.click(within(toast).getByRole('button', { name: 'Dismiss notification' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it("a success toast leaves after its time, and an earlier toast's timer does not clear a later one", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stubLive((u, opts) => {
+      if (u === '/api/v1/groups/existing' && opts?.method === 'DELETE') return json({});
+      if (u === '/api/v1/groups/later' && opts?.method === 'PUT') return json({});
+      return undefined;
+    });
+    const sidebar = await renderLive();
+    fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Existing/ }));
+    expect(await screen.findByText('Group deleted successfully.')).toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select t-1' }));
+    openCreateForm(sidebar, 'later', 'Later');
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Create Group' }));
+    expect(await screen.findByText('Group created successfully.')).toBeInTheDocument();
+    // 6.5 s after the first toast: its timer is gone, the second toast stays
+    await act(async () => { vi.advanceTimersByTime(2500); });
+    expect(screen.getByText('Group created successfully.')).toBeInTheDocument();
+    // and leaves once its own time is up
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

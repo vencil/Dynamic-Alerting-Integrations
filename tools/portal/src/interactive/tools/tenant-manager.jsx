@@ -35,7 +35,6 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 // them natively into docs/assets/dist/tenant-manager.js, which the host
 // jsx-loader.html page loads as a single `<script type="module">`
 // (TD-030z retired the old in-browser import-transform path).
-import { DEMO_TENANTS, DEMO_GROUPS } from './tenant-manager/fixtures/demo-tenants.js';
 import { styles } from './tenant-manager/styles.js';
 import { generateMaintenanceYaml, generateSilentModeYaml } from './tenant-manager/utils/yaml-generators.js';
 import { useTenantData } from './tenant-manager/hooks/useTenantData.js';
@@ -59,7 +58,7 @@ import { useURLState } from './_common/hooks/useURLState.js';
 import { useVirtualGrid } from './_common/hooks/useVirtualGrid.js';
 import { Loading } from './_common/components/Loading.jsx';
 import { EmptyState } from './_common/components/EmptyState.jsx';
-import { classifyApiError, apiErrorMessage } from './_common/api/classify-error.js';
+import { classifyApiError, apiErrorMessage, ERROR_CODES } from './_common/api/classify-error.js';
 
 // `t` and `__DA_LANG` stay as window globals (jsx-loader.html injects
 // them at host-page level; the dist bundle inherits these from the host
@@ -95,12 +94,39 @@ const VIRTUAL_GRID_COLUMN_COUNT = 3;
 // the new callout once.
 const SCOPE_CALLOUT_STORAGE_KEY = 'da_tm_scope_callout_v1';
 
+// How long a success / warning toast stays; an error stays until dismissed.
+const NOTIFICATION_MS = 6000;
+// Pending-PR poll interval.
+const PR_POLL_MS = 30000;
+
 export default function TenantManager() {
   // PR-2d Phase 2 (#153): apiNotification owned by orchestrator (shared
   // with bulk-action / group-create / group-delete handlers below) but
   // useTenantData also writes it for the 429 retry toast.
-  const [apiNotification, setApiNotification] = useState(null);
+  const [apiNotification, setApiNotificationState] = useState(null);
   const { copy } = useCopyToClipboard();
+  // One toast at a time, one timer: a new toast (or a dismissal) cancels the
+  // previous toast's timer, so an old timer never clears a newer toast.
+  // Success / warning toasts leave after NOTIFICATION_MS; an error stays
+  // until it is dismissed or replaced — it says something did not happen.
+  const notificationTimerRef = useRef(null);
+  const setApiNotification = useCallback((notification) => {
+    if (notificationTimerRef.current) {
+      clearTimeout(notificationTimerRef.current);
+      notificationTimerRef.current = null;
+    }
+    setApiNotificationState(notification);
+  }, []);
+  const showNotification = useCallback((type, message) => {
+    setApiNotification({ type, message });
+    if (type !== 'error') {
+      notificationTimerRef.current = setTimeout(() => {
+        notificationTimerRef.current = null;
+        setApiNotificationState(null);
+      }, NOTIFICATION_MS);
+    }
+  }, [setApiNotification]);
+  useEffect(() => () => clearTimeout(notificationTimerRef.current), []);
 
   // PR-2b: URL state sync — bookmarkable filter state. Reads `?q=`
   // from URL on mount; setter writes back via history.replaceState
@@ -141,15 +167,15 @@ export default function TenantManager() {
   // PR-2b: pass `q` so the API mode can server-side filter; non-API
   // modes ignore q (client-side `filtered` useMemo still applies).
   const {
-    tenants, setTenants,
+    tenants,
     groups, setGroups,
     loading,
     searchOverflow,
     derivationNotice,
     dataSource,
+    searchError,
   } = useTenantData({ setApiNotification, t, q: debouncedQ });
 
-  const [error, setError] = useState(null);
   const [filterEnv, setFilterEnv] = useState('');
   const [filterTier, setFilterTier] = useState('');
   const [filterMode, setFilterMode] = useState('');
@@ -159,9 +185,7 @@ export default function TenantManager() {
   // C-6 Smart Views (S#100) — pass `setApiNotification` so CRUD errors
   // surface as toasts. Hook is a no-op in demo mode (`reachable: false`)
   // and the SavedViewsPanel hides itself accordingly.
-  const savedViews = useSavedViews((message) =>
-    setApiNotification({ type: 'error', message })
-  );
+  const savedViews = useSavedViews((message) => showNotification('error', message));
 
   // Apply a view's filter map back into orchestrator setters. Backend
   // `filters: map[string]string` only contains set keys — empty / unset
@@ -197,11 +221,17 @@ export default function TenantManager() {
   const writable = canWrite && dataSource === 'api';
   // P7c follow-up #6 (#962): server-driven auth posture from /api/v1/me.
   // 'unknown' until the fetch settles, then one of:
-  //   'ok'             — authenticated, has an identity payload (authUser set)
-  //   'forbidden'      — 403: authenticated but no tenant access (RBAC)
+  //   'ok'             — 200 with an identity payload (authUser set). Since
+  //                      #2520 a caller no rule matches also gets 200, with
+  //                      empty permissions: IdentityStrip says so
+  //                      (identity-no-access), and canWrite stays false.
+  //   'forbidden'      — 403: a proxy in front refused the signed-in caller
+  //                      (tenant-api itself answers /me with 200 or 401)
   //   'unauthenticated'— 401: not signed in (oauth2-proxy should redirect)
+  //   'unavailable'    — any other status: identity unknown, read-only
   //   'demo'           — no /me endpoint reachable (offline / try-local)
   const [authState, setAuthState] = useState('unknown');
+  const [authStatus, setAuthStatus] = useState(null); // HTTP status behind 'unavailable'
   // v2.6.0: Pending PR tracking (ADR-011)
   const [pendingPRs, setPendingPRs] = useState([]);
   const [prByTenant, setPrByTenant] = useState({});
@@ -239,8 +269,13 @@ export default function TenantManager() {
           // looping through the IdP.
           setCanWrite(false);
           setAuthState('unauthenticated');
+        } else {
+          // Any other status (5xx, 404 from a proxy, ...): who the caller is
+          // is unknown, so no writes — and the page says why.
+          setCanWrite(false);
+          setAuthStatus(resp.status);
+          setAuthState('unavailable');
         }
-        // Any other non-ok status: leave demo defaults untouched (fail-soft).
       } catch (e) {
         // No auth endpoint available — demo mode, read-only (#3306).
         setAuthState('demo');
@@ -274,11 +309,25 @@ export default function TenantManager() {
     }
   }, []);
 
-  // v2.6.0: Fetch pending PRs (ADR-011 PR-based write-back)
+  // v2.6.0: Fetch pending PRs (ADR-011 PR-based write-back). /prs exists
+  // only when tenant-api runs PR-based write-back (routes.go registers it
+  // with a PR tracker): a 404 means direct-write mode, and polling stops.
+  // A hidden tab skips its polls and catches up when it is shown again.
   useEffect(() => {
+    let stopped = false;
+    let interval = null;
+    const stop = () => {
+      stopped = true;
+      if (interval) clearInterval(interval);
+    };
     const fetchPRs = async () => {
+      if (stopped || document.hidden) return;
       try {
         const resp = await apiFetch('/api/v1/prs');
+        if (resp.status === 404) {
+          stop();
+          return;
+        }
         if (resp.ok) {
           const data = await resp.json();
           setPendingPRs(data.pending_prs || []);
@@ -289,13 +338,17 @@ export default function TenantManager() {
           setPrByTenant(byTenant);
         }
       } catch (e) {
-        // No PR endpoint — direct write mode, ignore
+        // Network error (or no API at all): try again at the next tick.
       }
     };
+    const onVisibility = () => { if (!document.hidden) fetchPRs(); };
     fetchPRs();
-    // Refresh every 30 seconds
-    const interval = setInterval(fetchPRs, 30000);
-    return () => clearInterval(interval);
+    interval = setInterval(fetchPRs, PR_POLL_MS);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
 
@@ -416,12 +469,6 @@ export default function TenantManager() {
 
   const copyToClipboard = () => copy(modalData);
 
-  // Helper: show notification with auto-dismiss
-  const showNotification = (type, message) => {
-    setApiNotification({ type, message });
-    setTimeout(() => setApiNotification(null), 6000);
-  };
-
   // Helper: call tenant-api with error handling (409 conflict, 403 forbidden, etc.)
   const apiCall = async (url, options = {}) => {
     try {
@@ -435,7 +482,7 @@ export default function TenantManager() {
       // true) and that reads show once this server reloads it. Not a failure
       // to undo: the caller keeps its optimistic state, and the toast is the
       // server's own text, not the generic advice of its remedy (refresh).
-      if (body && body.code === 'STATE_RELOAD_FAILED' && body.committed === true) {
+      if (body && body.code === ERROR_CODES.STATE_RELOAD_FAILED && body.committed === true) {
         showNotification('warning', body.error);
         return { ok: true, committed: true, data: {} };
       }
@@ -457,33 +504,45 @@ export default function TenantManager() {
         showNotification('error', e.message);
         return { ok: false, error: e.message };
       }
-      // Network error or no API available — fall through to local-only mode
-      return { ok: true, localOnly: true };
+      // Network error: the request never reached tenant-api, so nothing
+      // was written — say so, never report it as done.
+      showNotification('error', t('無法連線到 tenant-api，變更沒有送出。', 'Could not reach tenant-api; the change was not sent.'));
+      return { ok: false, error: e && e.message };
     }
   };
 
+  // Group writes change the list only once tenant-api has confirmed them
+  // (200, or a committed STATE_RELOAD_FAILED): a refused or unsent write
+  // leaves it as it was, with nothing to roll back.
+  // Returns whether the group was created (GroupSidebar keeps its form
+  // filled in otherwise).
   const handleCreateGroup = async (newGroup) => {
+    // #3306: no write over the offline or demo copy.
+    if (!writable) return false;
     const members = Array.from(selected);
-    // Optimistic local update
+    // PUT requires at least one member (#3123); the sidebar disables the
+    // button with none selected — this guards the same rule.
+    if (members.length === 0) return false;
+    // PUT creates OR replaces: an id already in the list would overwrite
+    // that group (its label and members). The sidebar refuses it too.
+    if (groups[newGroup.id]) {
+      showNotification('error', t(`群組 ID「${newGroup.id}」已存在，請改用其他 ID。`, `Group ID "${newGroup.id}" already exists. Choose a different one.`));
+      return false;
+    }
+    const result = await apiCall(`/api/v1/groups/${encodeURIComponent(newGroup.id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ label: newGroup.label, description: '', members }),
+    });
+    if (!result.ok) return false;
     setGroups(prev => ({
       ...prev,
-      [newGroup.id]: { label: newGroup.label, description: '', members }
+      [newGroup.id]: { label: newGroup.label, description: '', members },
     }));
     setActiveGroupId(newGroup.id);
-    // Try API if auth-aware
-    if (authUser) {
-      const result = await apiCall(`/api/v1/groups/${encodeURIComponent(newGroup.id)}`, {
-        method: 'PUT',
-        body: JSON.stringify({ label: newGroup.label, description: '', members }),
-      });
-      if (!result.ok) {
-        // Revert optimistic update on conflict/error
-        setGroups(prev => { const next = { ...prev }; delete next[newGroup.id]; return next; });
-        setActiveGroupId(null);
-      } else if (!result.localOnly && !result.committed) {
-        showNotification('success', t('群組已建立。', 'Group created successfully.'));
-      }
+    if (!result.committed) {
+      showNotification('success', t('群組已建立。', 'Group created successfully.'));
     }
+    return true;
   };
 
   const handleDeleteGroup = async (groupId) => {
@@ -491,32 +550,25 @@ export default function TenantManager() {
     // be a real one, and the DELETE would reach it.
     if (!writable) return;
     if (!window.confirm(t('確定要刪除此群組？', 'Are you sure you want to delete this group?'))) return;
-    const backup = { ...groups };
-    // Optimistic local update
+    const result = await apiCall(`/api/v1/groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+    if (!result.ok) return;
     setGroups(prev => { const next = { ...prev }; delete next[groupId]; return next; });
-    if (activeGroupId === groupId) setActiveGroupId(null);
-    // Try API if auth-aware
-    if (authUser) {
-      const result = await apiCall(`/api/v1/groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
-      if (!result.ok) {
-        // Revert on error
-        setGroups(backup);
-      } else if (!result.localOnly && !result.committed) {
-        showNotification('success', t('群組已刪除。', 'Group deleted successfully.'));
-      }
+    setActiveGroupId(prev => (prev === groupId ? null : prev));
+    if (!result.committed) {
+      showNotification('success', t('群組已刪除。', 'Group deleted successfully.'));
     }
   };
 
   // Modal focus trap + Esc + auto-focus extracted to useModalFocusTrap
   // hook (PR-2d Phase 2 #153). The hook is hoisted above the early
-  // returns to preserve the Rules-of-Hooks fix from PR #150 (commit
+  // return to preserve the Rules-of-Hooks fix from PR #150 (commit
   // 2caddc2): hook count must be identical across renders, so the
   // useRef inside `useModalFocusTrap` is unconditionally invoked here
-  // even when `loading` or `error` paths early-return below.
+  // even when the `loading` path early-returns below.
   const modalRef = useModalFocusTrap(modalType, setModalType);
 
   // PR-2c: grid virtualization. Hooks invoked unconditionally above
-  // the `loading` / `error` early returns (same Rules-of-Hooks
+  // the `loading` early return (same Rules-of-Hooks
   // discipline as `modalRef`). The result is *used* conditionally
   // below — when `filtered.length <= VIRTUAL_GRID_THRESHOLD` we ignore
   // `virtualGrid` entirely and fall back to the plain auto-fill CSS
@@ -538,18 +590,6 @@ export default function TenantManager() {
     return (
       <div style={{ ...styles.container, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <Loading size="lg" message={t('載入租戶數據中...', 'Loading tenant data...')} />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div style={{ ...styles.container, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ textAlign: 'center', backgroundColor: 'white', padding: 'var(--da-space-6)', borderRadius: 'var(--da-radius-lg)' }}>
-          <div style={{ fontSize: 'var(--da-font-size-3xl)', marginBottom: 'var(--da-space-4)' }} aria-hidden="true">&#10060;</div>
-          <div style={{ color: 'var(--da-color-error-text)', fontWeight: 'bold' }}>{t('錯誤', 'Error')}</div>
-          <div style={{ color: 'var(--da-color-muted)', marginTop: 'var(--da-space-2)' }}>{error}</div>
-        </div>
       </div>
     );
   }
@@ -630,7 +670,7 @@ export default function TenantManager() {
           already false, so no write controls render. Demo mode (no /me
           endpoint → authState 'demo') never reaches this branch, so the
           one-click try-local experience is unchanged. */}
-      {(authState === 'forbidden' || authState === 'unauthenticated') && (
+      {(authState === 'forbidden' || authState === 'unauthenticated' || authState === 'unavailable') && (
         <div
           role="status"
           aria-live="polite"
@@ -657,10 +697,15 @@ export default function TenantManager() {
                   '您已登入，但沒有任何租戶的存取權限——請聯絡平台管理員。',
                   'You are signed in, but you do not have access to any tenant. Please contact your platform administrator.'
                 )
-              : t(
-                  '您尚未登入——請重新登入以存取租戶。',
-                  'You are not signed in. Please sign in again to access tenants.'
-                )}
+              : authState === 'unavailable'
+                ? t(
+                    `無法確認你的身分（/api/v1/me 回應 HTTP ${authStatus}），寫入功能已停用。請稍後重新整理。`,
+                    `Your identity could not be checked (/api/v1/me answered HTTP ${authStatus}), so writing is off. Refresh later.`
+                  )
+                : t(
+                    '您尚未登入——請重新登入以存取租戶。',
+                    'You are not signed in. Please sign in again to access tenants.'
+                  )}
           </span>
         </div>
       )}
@@ -749,6 +794,23 @@ export default function TenantManager() {
 
         {/* Search-result overflow banner — extracted to OverflowBanner (PR-2d Phase 2 #153). */}
         <OverflowBanner overflow={searchOverflow} t={t} />
+        {/* A later search that failed: the list below is the last result,
+            still live and writable — not the offline copy. */}
+        {searchError && (
+          <div role="status" data-testid="search-error-notice" style={{
+            backgroundColor: 'var(--da-color-warning-soft)',
+            border: '1px solid var(--da-color-warning)',
+            borderRadius: 'var(--da-radius-md)',
+            padding: 'var(--da-space-3) var(--da-space-4)',
+            marginBottom: 'var(--da-space-4)',
+            fontSize: 'var(--da-font-size-sm-md)',
+            color: 'var(--da-color-fg)',
+          }}>
+            {searchError.status
+              ? t(`搜尋失敗（HTTP ${searchError.status}），下方仍是上一次的結果。`, `The search failed (HTTP ${searchError.status}); the list below is still the previous result.`)
+              : t('搜尋失敗（無法連線），下方仍是上一次的結果。', 'The search failed (could not connect); the list below is still the previous result.')}
+          </div>
+        )}
         <ConfigDerivationBanner notice={derivationNotice} t={t} />
 
         {/* v2.6.0: Pending PRs banner (ADR-011) */}
@@ -806,6 +868,7 @@ export default function TenantManager() {
           onCreateGroup={handleCreateGroup}
           onDeleteGroup={handleDeleteGroup}
           canWrite={writable}
+          selectedCount={selected.size}
         />
 
         <div>
