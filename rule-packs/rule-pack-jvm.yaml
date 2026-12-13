@@ -179,6 +179,12 @@ groups:
       #     - OpenJ9 gencon (OpenJ9's default): tenured-SOA's limit is the heap
       #       less the large-object area, but the nursery holds part of the
       #       heap, so it read 92.3 % at OutOfMemoryError (measured, -Xmx256m).
+      #     - Serial GC (the JDK's choice in a container with one CPU), under
+      #       some loads: with Tenured short of room, live objects in Eden
+      #       cannot be promoted, and the OutOfMemoryError came with Tenured
+      #       at 84–86 % (measured, -Xmx256m, 20 garbage objects per live
+      #       one; at -Xmx512m and above it reached 95). Summing the pools
+      #       read the same.
       #     - A collector with a single heap pool (non-generational ZGC and
       #       Shenandoah) reads that pool as it is, garbage included: it
       #       crosses 80 for seconds at a time while healthy. The `for:` of
