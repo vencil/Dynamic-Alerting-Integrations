@@ -106,9 +106,10 @@ type hierarchyState struct {
 	mergedHashes   map[string]string         // tenantID → 16-char merged_hash
 	graph          *InheritanceGraph         // defaults↔tenants dependency map
 	parsedDefaults map[string]map[string]any // absolute Clean path → parsed defaults dict
-	// platform is the root platform files' `tenants:` blocks the
-	// mergedHashes above were computed with, in merge order.
-	platform []config.PlatformTenants
+	// platform is the root platform files (their `tenants:` blocks and
+	// `profiles:` bodies) the mergedHashes above were computed with, in
+	// merge order.
+	platform []config.PlatformFile
 	// profiles is the root platform files' `profiles:` set the mergedHashes
 	// above were computed with — a tenant's `_profile` fills in keys
 	// on /metrics (ApplyProfiles), so it is part of what merged_hash hashes.
@@ -1360,6 +1361,7 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan, next *hierarchyState) err
 		PriorHashes:    priorHashes,
 		PriorConfigs:   priorConfigs,
 		TenantDefaults: tenantDefaults,
+		Platform:       next.platform,
 		Obs:            scanObserverFor(m.getMetrics()),
 		Logger:         m.getLogger(),
 		At:             m.Now(), // #4263: the instant the tree answers for
@@ -1452,15 +1454,14 @@ func (m *ConfigManager) coldHierarchyWith(scan *treeScan, in *coldMergeInputs, n
 		return
 	}
 
-	// The root platform files' per-tenant blocks are merge input,
-	// decoded once from this scan's bytes for every tenant they name.
-	platform := config.LoadRootPlatformTenants(scan, nil, func(f *config.TreeFile) ([]byte, error) {
+	// The root platform files' per-tenant blocks and `profiles:` are merge
+	// input, each file decoded once from this scan's bytes for every
+	// tenant it names — the decode the flat build then takes as its own
+	// (FlatBuildInput.Platform).
+	platform := config.LoadRootPlatformFiles(scan, nil, func(f *config.TreeFile) ([]byte, error) {
 		return in.bytesOf(f.AbsPath)
 	})
-	// And so are their `profiles:` blocks, decoded once likewise.
-	profiles := config.LoadRootPlatformProfiles(scan, func(f *config.TreeFile) ([]byte, error) {
-		return in.bytesOf(f.AbsPath)
-	})
+	profiles := config.PlatformProfilesOf(platform)
 
 	// The built-in layer is withheld from merged_hash when the root
 	// carrier cannot be read, as /metrics then serves no default row.

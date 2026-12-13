@@ -234,6 +234,15 @@ confDir:
     # repository still in it — point existingClaim at <name>-conf to keep using
     # it, or move the data and delete it yourself.
     existingClaim: ""
+  # conf.d's path inside the repository this volume holds (#4570). "" (the
+  # default): conf.d IS the repository root. A repository made by
+  # `da-tools init --deploy kustomize` keeps conf.d/ beside its render config
+  # (da-render.yaml) and kustomize/: set this to `conf.d` for it. tenant-api
+  # then reads and writes /conf.d/<this> (TA_CONFIG_DIR) in the repository at
+  # /conf.d (TA_GIT_DIR), and the generator container judges --config-subdir
+  # <this>. Relative, names of A-Z a-z 0-9 . _ - joined by / (no leading /,
+  # no empty, "." or ".." segment); anything else fails the render.
+  configSubdir: ""
 
 # Git repository to clone on startup (optional for `direct`; required for the
 # PR modes, and then it must be an https:// URL). Leave empty to skip the init

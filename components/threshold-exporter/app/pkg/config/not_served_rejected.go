@@ -76,7 +76,7 @@ func (c *RejectedShownCache) Shown(scan *TreeScan, built *FlatBuild) map[string]
 	}
 	r := newEffectiveResolver(scan)
 	r.readUncached = true
-	r.readTenantDocs(built)
+	r.readBuildRecords(built)
 	spelled := spellingCandidates(scan, built, r)
 	var rootFiles []string
 	for _, k := range scan.Keys {
@@ -253,7 +253,7 @@ func writtenKeys(scan *TreeScan, built *FlatBuild) map[string]map[string]string 
 		return nil
 	}
 	r := newEffectiveResolver(scan)
-	r.readTenantDocs(built)
+	r.readBuildRecords(built)
 	spelled := spellingCandidates(scan, built, r)
 	var out map[string]map[string]string
 	for id := range spelled {

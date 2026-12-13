@@ -23,6 +23,8 @@ package config
 //                              projectFiles).
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"path"
@@ -55,6 +57,13 @@ type FlatBuildInput struct {
 	ParsedDefaults map[string]map[string]any
 	Obs            ScanObserver // parse-failure counter; may be nil
 	Logger         *log.Logger  // must be non-nil
+	// Platform is the root platform files a reader decoded from this scan's
+	// bytes before the build (LoadRootPlatformFiles — the exporter's
+	// merged_hash runs first): the build takes such a file's decode in place
+	// of its own when it is of the bytes the build holds, so the file is
+	// decoded once and the build's partial carries the same record. nil:
+	// the build decodes every file itself.
+	Platform []PlatformFile
 	// ProfileLogf receives the profile expansion's WARNs (unknown profile,
 	// declared-key fill); nil = Logger.Printf. Only ScopeEffective
 	// sets it, to keep those WARNs on the process log while discarding the
@@ -302,7 +311,17 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		// does not want is skipped in silence. (#1569 blind review.) The
 		// probe's decode is also a nested defaults carrier's level, which
 		// the subtree overlay reads (chainDefaultsOf).
-		partial, probe, doc, nested, ok := decodeBuildFile(name, fullPath, data, in.Obs, logger)
+		rootPlatform := isRootPlatformKey(name, rootCarrier)
+		var partial ThresholdConfig
+		var probe any
+		var doc *yaml.Node
+		var nested, ok bool
+		if rootPlatform {
+			partial, ok = platformDecodeOf(in.Platform, name, BytesSum(f, data))
+		}
+		if !ok {
+			partial, probe, doc, nested, ok = decodeBuildFile(name, fullPath, data, rootPlatform, in.Obs, logger)
+		}
 		if name == rootCarrier {
 			// Read off the bytes whether or not the typed decode takes
 			// them: the level is the file's, not the decode's.
@@ -412,15 +431,31 @@ func (b *FlatBuild) UndeliverableKeys() map[string][]string {
 // content and doc the node it was decoded from; see
 // probeNestedPlatformFile), every other file is decoded whole
 // (parsePartialConfig — ParseTenantFile for a tenant file, the walker's own
-// decode). ok false: the build drops the file (ParseFailed). DropsConfFile
-// asks the same function, so the two cannot disagree.
-func decodeBuildFile(name, fullPath string, data []byte, obs ScanObserver, logger *log.Logger) (partial ThresholdConfig, probe any, doc *yaml.Node, nested, ok bool) {
+// decode). rootPlatform: name is a root platform file (rootPlatformKeys),
+// decoded with its record (parseRootPlatformFile) — the same verdict. ok
+// false: the build drops the file (ParseFailed). DropsConfFile asks the same
+// function, so the two cannot disagree.
+func decodeBuildFile(name, fullPath string, data []byte, rootPlatform bool, obs ScanObserver, logger *log.Logger) (partial ThresholdConfig, probe any, doc *yaml.Node, nested, ok bool) {
 	if isNestedPlatformFile(name) {
 		probe, doc, ok = probeNestedPlatformFile(fullPath, data, obs, logger)
 		return ThresholdConfig{}, probe, doc, true, ok
 	}
+	if rootPlatform {
+		partial, ok = judgedPartial(parseRootPlatformFile, name, fullPath, data, obs, logger)
+		return partial, nil, nil, false, ok
+	}
 	partial, ok = parsePartialConfig(name, fullPath, data, obs, logger)
 	return partial, nil, nil, false, ok
+}
+
+// BytesSum is the SHA-256 of data (hex, TreeFile.Hash's form): f.Hash when
+// data is f.Data itself — the bytes the walk hashed — else computed.
+func BytesSum(f *TreeFile, data []byte) string {
+	if f != nil && f.Data != nil && len(f.Data) == len(data) && (len(data) == 0 || &f.Data[0] == &data[0]) {
+		return f.Hash
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // decodeConfDoc is data's generic decode and the node it was decoded from,
@@ -472,7 +507,7 @@ func DropsConfFile(rel string, data []byte, selectedCarrier bool) bool {
 	if !selectedCarrier && isRootCarrierKey(rel) {
 		return false
 	}
-	_, _, _, _, ok := decodeBuildFile(rel, rel, data, nil, discardLogger)
+	_, _, _, _, ok := decodeBuildFile(rel, rel, data, false, nil, discardLogger)
 	return !ok
 }
 
@@ -606,6 +641,12 @@ func parsePartialConfig(name, path string, data []byte, metrics ScanObserver, lo
 	if strings.HasPrefix(scanKeyBase(name), "_") {
 		decode = ParseConfigFile
 	}
+	return judgedPartial(decode, name, path, data, metrics, logger)
+}
+
+// judgedPartial is parsePartialConfig with the decode given: the verdict
+// it reports, logged and counted as there.
+func judgedPartial(decode func([]byte) (ThresholdConfig, error), name, path string, data []byte, metrics ScanObserver, logger *log.Logger) (ThresholdConfig, bool) {
 	partial, err := decode(data)
 	if err != nil {
 		observeParseFailure(metrics, filepath.Base(path), err)

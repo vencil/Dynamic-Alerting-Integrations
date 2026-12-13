@@ -43,8 +43,6 @@ import (
 	"sort"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/vencil/threshold-exporter/pkg/confdname"
 )
 
@@ -80,83 +78,52 @@ type PlatformProfiles struct {
 	spell map[string]map[string]*keySpellings
 }
 
-// profileSourceFile is one root platform file's bytes for newPlatformProfiles.
-type profileSourceFile struct {
-	key  string // scan key (root-relative slash path) — what profile_overlay reports
-	abs  string // TreeFile.AbsPath ("" for /simulate's synthetic file)
-	data []byte
-}
-
-// newPlatformProfiles decodes the `profiles:` block (and, from a defaults
-// carrier, `optional_overrides:`) of each file, in the given merge order. A
-// file the flat plane's decode rejects contributes nothing — it is dropped
-// whole on /metrics too.
-//
-// ⚠️ The typed decode runs only for a file an untyped one found something
-// in, so a tree without profiles pays one untyped decode per root platform
-// file (as parsePlatformTenants does).
-func newPlatformProfiles(files []profileSourceFile) *PlatformProfiles {
+// PlatformProfilesOf is the profile set of `files` (root platform files in
+// merge order, LoadRootPlatformFiles): each file's `profiles:` bodies and,
+// from a defaults carrier, its `optional_overrides:` keys, read off the
+// file's record — no file is decoded here. A file the flat plane's decode
+// rejects has none and contributes nothing — it is dropped whole on
+// /metrics too.
+func PlatformProfilesOf(files []PlatformFile) *PlatformProfiles {
 	pp := &PlatformProfiles{}
 	for _, f := range files {
-		var doc struct {
-			Profiles          map[string]any `yaml:"profiles"`
-			OptionalOverrides []any          `yaml:"optional_overrides"`
-		}
-		isCarrier := confdname.IsDefaults(path.Base(f.key))
-		if yaml.Unmarshal(f.data, &doc) != nil {
+		w := f.written()
+		if w == nil {
 			continue
 		}
-		if len(doc.Profiles) == 0 && (!isCarrier || len(doc.OptionalOverrides) == 0) {
-			continue
-		}
-		typed, err := ParseConfigFile(f.data)
-		if err != nil {
-			continue
-		}
-		if isCarrier && len(typed.OptionalOverrides) > 0 {
-			for k := range canonicalizeOptionalOverrides(typed.OptionalOverrides) {
-				if pp.declared == nil {
-					pp.declared = make(map[string]struct{})
-				}
+		if len(w.declared) > 0 && confdname.IsDefaults(path.Base(f.File)) {
+			if pp.declared == nil {
+				pp.declared = make(map[string]struct{}, len(w.declared))
+			}
+			for k := range w.declared {
 				pp.declared[k] = struct{}{}
 			}
 		}
-		if len(doc.Profiles) == 0 {
+		if w.profiles == nil {
 			continue
 		}
-		var nodes struct {
-			Profiles map[string]yaml.Node `yaml:"profiles"`
-		}
-		_ = yaml.Unmarshal(f.data, &nodes) // decoded above: cannot fail here
-		pp.files = append(pp.files, f.key)
-		if f.abs != "" {
+		pp.files = append(pp.files, f.File)
+		if f.AbsPath != "" {
 			if pp.abs == nil {
 				pp.abs = make(map[string]string)
 			}
-			pp.abs[f.key] = f.abs
+			pp.abs[f.File] = f.AbsPath
 		}
-		for name, body := range doc.Profiles {
+		for name, m := range w.profiles {
 			if pp.byName == nil {
 				pp.byName = make(map[string]map[string]profileEntry)
 			}
 			if pp.byName[name] == nil {
 				pp.byName[name] = make(map[string]profileEntry)
 			}
-			// A null body is a known, empty profile (ParseConfigFile
-			// accepted the file, so any other body is a mapping).
-			m, _ := normalizeYAMLToJSON(body).(map[string]any)
-			if n, ok := nodes.Profiles[name]; ok {
-				withThresholdLeaves(m, resolveAlias(&n)) // #3250
-			}
-			m, spell := normalizeKeysTaking(m, levelTakes) // #2031, #4253
-			if spell != nil {
+			if spell := w.profileSpell[name]; spell != nil {
 				if pp.spell == nil {
 					pp.spell = make(map[string]map[string]*keySpellings)
 				}
 				if pp.spell[name] == nil {
 					pp.spell[name] = make(map[string]*keySpellings)
 				}
-				pp.spell[name][f.key] = spell
+				pp.spell[name][f.File] = spell
 			}
 			for k, v := range m {
 				// A threshold written as null is no write: it
@@ -172,27 +139,11 @@ func newPlatformProfiles(files []profileSourceFile) *PlatformProfiles {
 				for _, o := range otherSpellings(k, &buf) {
 					delete(pp.byName[name], o)
 				}
-				pp.byName[name][k] = profileEntry{file: f.key, value: v}
+				pp.byName[name][k] = profileEntry{file: f.File, value: v}
 			}
 		}
 	}
 	return pp
-}
-
-// LoadRootPlatformProfiles builds the PlatformProfiles of `scan` from its
-// root platform files (rootPlatformKeys, merge order). `bytesOf` supplies a
-// file's bytes; a file it cannot supply contributes nothing (the walker
-// already logged an unreadable file).
-func LoadRootPlatformProfiles(scan *TreeScan, bytesOf func(*TreeFile) ([]byte, error)) *PlatformProfiles {
-	var files []profileSourceFile
-	for _, k := range rootPlatformKeys(scan) {
-		data, err := bytesOf(scan.Files[k])
-		if err != nil {
-			continue
-		}
-		files = append(files, profileSourceFile{key: k, abs: scan.Files[k].AbsPath, data: data})
-	}
-	return newPlatformProfiles(files)
 }
 
 // profileNameOf is the profile a tenant layer's `_profile` value elects:
@@ -200,8 +151,8 @@ func LoadRootPlatformProfiles(scan *TreeScan, bytesOf func(*TreeFile) ([]byte, e
 // (no profile) for anything else.
 //
 // A scalar `_profile` reaches here as its TEXT, not its decoded value:
-// decodeTenantFile and parsePlatformTenants re-read it with
-// withProfileText, as /metrics reads it (ScheduledValue keeps a scalar's
+// decodeTenantFile and a platform file's record (platformWrittenOf)
+// re-read it with withProfileText, as /metrics reads it (ScheduledValue keeps a scalar's
 // text) and as describe_tenant.py does. So bare `010` elects
 // profile "010" (the generic decode gave int 8, which elected nothing),
 // and `!!binary MDEw` elects "MDEw" (the generic decode gave "010"). A

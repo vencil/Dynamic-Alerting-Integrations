@@ -284,7 +284,7 @@ func TestEffectiveResolverParsesEachChainFileOnce(t *testing.T) {
 // TestEffectiveResolverReadsTheBuildsRecords: a resolver given the build
 // over its scan (readBuild) decodes no chain file and parses no tenant file
 // — it reads the levels and the tenant records the build decoded
-// (FlatBuild.chainLevels, readTenantDocs) — and answers every tenant exactly
+// (FlatBuild.chainLevels, readBuildRecords) — and answers every tenant exactly
 // as a resolver decoding each file itself. The trees hold the shapes a
 // level's readings differ on (both spellings of a threshold at the root and
 // below it, a refused root value of a built-in key, a reserved key a subtree
@@ -458,3 +458,9 @@ func TestTheTypedDecodeRecordsWhatParseTenantDocReads(t *testing.T) {
 		t.Errorf("ParseConfigFile kept a record (err %v) — only ParseTenantFile keeps one", err)
 	}
 }
+
+// retiredSpellingProfile is a root platform file whose profile writes a
+// threshold under its retired spelling beside the canonical one, and a null
+// threshold (platformRecordCorpus). Here, not beside its reader: this file
+// may spell the retired key.
+const retiredSpellingProfile = "profiles:\n  gold:\n    cpu: null\n    mysql_cpu: 3\n    mysql_threads_running: 4\n"

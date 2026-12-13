@@ -71,6 +71,7 @@ for _p in (_TOOLS, _TOOLS.parent):
 import _lib_confd  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the generator's ConfigMap, read its consumers' way)
 import _lib_tenant_values as tv  # noqa: E402
+from _lib_label import child_line, peer_text  # noqa: E402  (#4774: one line of a child's text)
 import _lib_key_verdict as kv  # noqa: E402  (#4600: what the base side has that this version refuses)
 from _lib_redact import REDACTED, Secrets, credential_values, is_secret_field  # noqa: E402
 
@@ -206,7 +207,7 @@ def render_served(conf_d: str | os.PathLike[str], at: str, *, binary: str | None
         # The exporter's own reason for each file it skips (da-guard's
         # stderr), not only that it skipped one: the reader has to fix it.
         files = e.parse_failed or [os.path.basename(e.path)]
-        why = [ln.strip() for ln in e.stderr_lines if any(f in ln for f in files)]
+        why = [peer_text(ln, keep_end=True) for ln in e.stderr_lines if any(f in ln for f in files)]
         raise RenderError(RenderFailure(
             "config", "; ".join([f"served-values: {e}"] + why))) from e
     except tv.DaGuardNotFoundError as e:
@@ -224,7 +225,8 @@ def _da_guard_failure(e: tv.DaGuardError, what: str) -> RenderFailure:
     tree = not e.binary_fault and e.returncode == 2 and not panic
     # da-guard's own last word (e.g. which tenant is declared twice): the
     # reader has to know what to fix, not only that it exited 2.
-    last = _last_line(e.stderr)
+    # da-guard names the file to fix at the end of its line: the end is kept.
+    last = child_line(e.stderr, last=True, keep_end=True)
     return RenderFailure("config" if tree else "tool",
                          "; ".join(x for x in (f"{what}: {e.message}", last) if x))
 
@@ -313,7 +315,8 @@ def render_routes(conf_d: str | os.PathLike[str], *,
             # stdout ("No valid routes or inhibit rules generated."), its last
             # stderr line then being any WARN / INFO: both, when there is no FAIL.
             last = _refusal(proc.stderr) or "; ".join(
-                x for x in (_last_line(proc.stdout), _last_line(proc.stderr)) if x)
+                x for x in (child_line(proc.stdout, last=True, keep_end=True),
+                            child_line(proc.stderr, last=True, keep_end=True)) if x)
             crashed = "Traceback (most recent call last)" in proc.stderr
             refused = (proc.returncode == 1
                        or (proc.returncode == 2 and GENERATOR_TREE_REFUSAL in proc.stderr))
@@ -368,11 +371,6 @@ def _refusal(stderr: str) -> str:
                     named.append(x.strip())
             return "; ".join([ln.strip()] + named)
     return ""
-
-
-def _last_line(text: str) -> str:
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    return lines[-1] if lines else ""
 
 
 # ── comparing ───────────────────────────────────────────────────────────

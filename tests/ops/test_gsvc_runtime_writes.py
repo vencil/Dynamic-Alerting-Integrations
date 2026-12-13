@@ -3,7 +3,8 @@
 The owner's third step for the runtime class (2026-11-28): run the service
 under the write audit (``tests/shared/_write_audit/sitecustomize.py``) on a
 control — its start, the first self-check round, ``/v1/status`` with a
-``--policy`` and one judgement whose write goes into a subdirectory — and
+``--policy`` and one judgement whose write goes into a subdirectory (once
+more asking to render it, #4570) — and
 hold every filesystem change the log shows:
 
 * under ``--work-dir``: made by the runtime entry, by the functions that DO
@@ -155,6 +156,11 @@ def control(tmp_path_factory):
     empty = h.run_git(repo, "rev-parse", "HEAD")
     files = dict(cases.FIXTURES["clean"])
     files["team/beta.yaml"] = files.pop("beta.yaml")
+    # #4570: a render config beside conf.d, so the judgement below that asks
+    # to render writes it (and moves the judged tree) under --work-dir.
+    import _gsvc_proto
+    (repo / _gsvc_proto.RENDER_CONFIG_FILE).write_text("namespace: monitoring\nname: shard-rt\n",
+                                                       encoding="utf-8")
     commit = h.commit_tree(repo, files)
     policy = tmp / "policy.yaml"
     policy.write_text("allowed_domains: []\n", encoding="utf-8")
@@ -168,6 +174,10 @@ def control(tmp_path_factory):
         status, doc = svc.validate(commit, [{"path": "team/gamma.yaml",
                                              "content_b64": h.b64(cases._tenant("gamma"))}])
         assert status == 200 and doc["result"] == "pass", doc
+        status, doc = svc.validate(commit, [{"path": "team/gamma.yaml",
+                                             "content_b64": h.b64(cases._tenant("gamma"))}],
+                                   render=True)
+        assert status == 200 and doc["result"] == "pass" and doc["rendered"], doc
         status, doc = svc.validate(empty, [{"path": rel, "content_b64": h.b64(body)}
                                            for rel, body in sorted(files.items())])
         assert status == 200 and doc["result"] == "pass", doc

@@ -32,7 +32,7 @@ func readTreeFile(f *config.TreeFile) ([]byte, error) {
 // platformFilesMoved reports whether the root platform files of two ticks
 // differ in membership or bytes. False on the common tick, which then skips
 // the per-tenant comparison entirely.
-func platformFilesMoved(prior, next []config.PlatformTenants) bool {
+func platformFilesMoved(prior, next []config.PlatformFile) bool {
 	if len(prior) != len(next) {
 		return true
 	}
@@ -50,7 +50,7 @@ func platformFilesMoved(prior, next []config.PlatformTenants) bool {
 // the top-level keys whose platform-supplied value changed once the files
 // are applied in merge order (classifyDefaultsNoOpEffect's shadow test).
 // Both nil when no entry for tid moved.
-func platformOverlayDelta(prior, next []config.PlatformTenants, tid string) (paths, keys []string) {
+func platformOverlayDelta(prior, next []config.PlatformFile, tid string) (paths, keys []string) {
 	priorBlocks, abs := platformBlocksOf(prior, tid, nil)
 	nextBlocks, abs := platformBlocksOf(next, tid, abs)
 	if len(priorBlocks) == 0 && len(nextBlocks) == 0 {
@@ -84,7 +84,7 @@ func platformOverlayDelta(prior, next []config.PlatformTenants, tid string) (pat
 
 // platformBlocksOf is tid's entry per file name, recording each file's
 // absolute path into abs (allocated on first use).
-func platformBlocksOf(files []config.PlatformTenants, tid string, abs map[string]string) (map[string]map[string]any, map[string]string) {
+func platformBlocksOf(files []config.PlatformFile, tid string, abs map[string]string) (map[string]map[string]any, map[string]string) {
 	var out map[string]map[string]any
 	for _, pt := range files {
 		b, ok := pt.Block(tid)
@@ -153,7 +153,7 @@ func profileDeltaFor(tid, srcPath string, prior reloadPriorState, scan reloadSca
 
 // platformUnion is tid's platform values as the merge sees them: every
 // file's entry applied in merge order, a later file over an earlier one.
-func platformUnion(files []config.PlatformTenants, tid string) map[string]any {
+func platformUnion(files []config.PlatformFile, tid string) map[string]any {
 	out := make(map[string]any)
 	for _, pb := range config.PlatformOverlayFor(files, tid) {
 		for k, v := range pb.Block {

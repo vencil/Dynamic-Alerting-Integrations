@@ -125,6 +125,11 @@ modules:
       - safe_label
       - peer_text
       - printable_stderr
+      - child_line
+    excluded:
+      child_text: "#4774 a decode (bytes as UTF-8, backslashreplace; None as empty); pinned by example in tests/shared/test_property_tools.py::TestChildLineProperties::test_bytes_that_are_not_utf8_are_shown_escaped"
+      printable_lines: "#4774 printable_stderr of lines, split back into lines; the law is printable_stderr's (TestPrintableStderrProperties), the list form pinned by tests/shared/test_child_text_is_cut.py::test_consumer_read_reasons_are_cut"
+      child_lines: "#4774 a split on LF over child_text; the law is child_line's (tests/shared/test_property_tools.py::TestChildLineProperties), the LF-only split pinned by ::test_a_line_is_cut_on_lf_only"
 
   scripts/tools/_lib_paths.py:
     excluded:

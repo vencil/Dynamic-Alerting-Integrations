@@ -78,6 +78,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_consumer_read import CRDECODE_ENV  # noqa: E402  (the env-name register, #3424)
+from _lib_label import child_lines  # noqa: E402  (#4774: the one decoding of a child's text)
 from _lib_io import (  # noqa: E402  (#1789)
     ensure_dir,  # #3982
     OutputWriteError,
@@ -966,16 +967,6 @@ class CrDecodeError(Exception):
         self.refused = refused
 
 
-def _stderr_lines(raw: bytes | None) -> list[str]:
-    """Every non-empty line of *raw*, split on ``\\n`` only (not
-    ``str.splitlines``, which also splits on NEL, U+2028 and others that can
-    sit inside a file name). Bytes that are not UTF-8 are shown escaped."""
-    if not raw:
-        return []
-    text = raw.decode("utf-8", errors="backslashreplace")
-    return [ln.rstrip() for ln in text.split("\n") if ln.strip()]
-
-
 def _crdecode_binary() -> str | None:
     """``$DA_CRDECODE_BINARY`` when set, else ``da-crdecode`` on ``$PATH``."""
     return os.environ.get(CRDECODE_ENV) or shutil.which(CRDECODE_BINARY_NAME)
@@ -1012,10 +1003,10 @@ def decode_cr(cr_path: Path) -> tuple[Any, list, list[str]]:
     except subprocess.TimeoutExpired as e:
         raise CrDecodeError(
             f"{CRDECODE_BINARY_NAME} did not finish within "
-            f"{CRDECODE_TIMEOUT_SECONDS}s", _stderr_lines(e.stderr)) from e
+            f"{CRDECODE_TIMEOUT_SECONDS}s", child_lines(e.stderr)) from e
     except OSError as e:
         raise CrDecodeError(f"cannot run {binary}: {e}", []) from e
-    lines = _stderr_lines(proc.stderr)
+    lines = child_lines(proc.stderr)
     if proc.returncode != 0:
         raise CrDecodeError(
             f"{CRDECODE_BINARY_NAME} exited {proc.returncode}", lines,

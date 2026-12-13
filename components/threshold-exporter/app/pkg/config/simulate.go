@@ -149,7 +149,8 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 	tenantPath := path.Join(tenantDir, "tenant.yaml")
 	files[tenantPath] = req.TenantYAML
 
-	if err := rejectWhatTheExporterSkips(req); err != nil {
+	root, err := rejectWhatTheExporterSkips(req)
+	if err != nil {
 		return nil, err
 	}
 
@@ -180,7 +181,7 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 	// level (it moves only mergedDefaults, which a simulation does not
 	// return).
 	parts, err := computeEffectiveConfigChainAt(ParseTenantDoc(req.TenantYAML), req.TenantID, len(levels),
-		func(i int) ChainDefaults { return levels[i] }, nil, simulateProfiles(chain, files), -1, true)
+		func(i int) ChainDefaults { return levels[i] }, nil, simulateProfiles(chain, root), -1, true)
 	if err != nil {
 		return nil, fmt.Errorf("simulate merge: %w", err)
 	}
@@ -204,8 +205,9 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 
 // simulateProfiles is the profile set a /simulate request carries:
 // the `profiles:` block (and `optional_overrides:`) of the chain's ROOT
-// entry — L0, placed at SimRoot/_defaults.yaml — decoded exactly as the
-// walker plane decodes a root platform file (newPlatformProfiles).
+// entry — L0, placed at SimRoot/_defaults.yaml — read off root, L0's decode
+// with its record (rejectWhatTheExporterSkips), exactly as the walker plane
+// reads a root platform file (PlatformProfilesOf).
 //
 // ⛔ ONLY L0, because only a ROOT platform file's `profiles:` reaches
 // /metrics: a nested `_defaults.yaml`'s block is read by no plane
@@ -219,12 +221,11 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 // /effective and /metrics expand it. Same stance as the platform per-tenant
 // layer above: the result is "tenant file + this chain", nothing read from
 // disk.
-func simulateProfiles(chain []string, files map[string][]byte) *PlatformProfiles {
-	root := path.Join(SimRoot, "_defaults.yaml")
-	if len(chain) == 0 || chain[0] != root {
+func simulateProfiles(chain []string, root *ThresholdConfig) *PlatformProfiles {
+	if len(chain) == 0 || chain[0] != path.Join(SimRoot, "_defaults.yaml") {
 		return nil
 	}
-	return newPlatformProfiles([]profileSourceFile{{key: "_defaults.yaml", data: files[root]}})
+	return PlatformProfilesOf([]PlatformFile{{File: "_defaults.yaml", decoded: root}})
 }
 
 // rejectWhatTheExporterSkips refuses a request whose tenant file, or whose
@@ -235,8 +236,9 @@ func simulateProfiles(chain []string, files map[string][]byte) *PlatformProfiles
 //   - tenant_yaml is judged with ParseTenantFile — the walker's decode of a
 //     tenant file (parseTenantDecls). A file it rejects declares no tenant on
 //     any plane: the exporter skips it whole (WARN, parse_failure).
-//   - L0 is judged with ParseConfigFile — the decode the flat plane gives the
-//     ROOT `_defaults.yaml` (parsePartialConfig for a `_` file). A file it
+//   - L0 is judged with parseRootPlatformFile — the decode the flat plane
+//     gives the ROOT `_defaults.yaml` (ParseConfigFile's verdict, with the
+//     record simulateProfiles reads; the decode is returned). A file it
 //     rejects is dropped whole on /metrics, the keys that WERE valid included
 //     (ERROR, parse_failure, LoadDirAt's parseFailed).
 //
@@ -270,16 +272,18 @@ func simulateProfiles(chain []string, files map[string][]byte) *PlatformProfiles
 // ⛔ THE MESSAGE IS CAPPED (capDecodeError). yaml.v3 reports one line per
 // type error, so a large payload of wrong-typed values turned into a
 // multi-megabyte {error} (measured: 716 KB in → 3.26 MB of message out).
-func rejectWhatTheExporterSkips(req SimulateRequest) error {
+func rejectWhatTheExporterSkips(req SimulateRequest) (*ThresholdConfig, error) {
 	if _, err := ParseTenantFile(req.TenantYAML); err != nil {
-		return fmt.Errorf("simulate: tenant_yaml: the exporter would skip this tenant file: %s", capDecodeError(err))
+		return nil, fmt.Errorf("simulate: tenant_yaml: the exporter would skip this tenant file: %s", capDecodeError(err))
 	}
-	if len(req.DefaultsChainYAML) > 0 {
-		if _, err := ParseConfigFile(req.DefaultsChainYAML[0]); err != nil {
-			return fmt.Errorf("simulate: defaults_chain_yaml[0] (L0, root _defaults.yaml): the exporter would skip this defaults file, dropping every key in it: %s", capDecodeError(err))
-		}
+	if len(req.DefaultsChainYAML) == 0 {
+		return nil, nil
 	}
-	return nil
+	root, err := parseRootPlatformFile(req.DefaultsChainYAML[0])
+	if err != nil {
+		return nil, fmt.Errorf("simulate: defaults_chain_yaml[0] (L0, root _defaults.yaml): the exporter would skip this defaults file, dropping every key in it: %s", capDecodeError(err))
+	}
+	return &root, nil
 }
 
 // simulateErrorLines / simulateErrorBytes bound a decode error's rendering

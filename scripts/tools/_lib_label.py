@@ -9,7 +9,7 @@ safe_label` keeps working, and there is one implementation.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Iterable
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
@@ -101,14 +101,55 @@ def safe_label(value: Any) -> str:
 ERROR_TEXT_MAX = 200
 
 
-def peer_text(text: Any) -> str:
+def peer_text(text: Any, *, keep_end: bool = False) -> str:
     """*text* a peer chose (a server's error, the reason phrase or the
     ``Location`` of a reply, a transport error's text), made one line of
     bounded length: :func:`safe_label`, then cut to :data:`ERROR_TEXT_MAX`
     characters (``…`` marks the cut). The one cut for what a server says about
-    itself (#4626)."""
+    itself, and for one line of a child's own text (#4626, #4774).
+
+    The head is kept; *keep_end* keeps its end too, the middle cut, for a
+    peer that says what went wrong first and names the file last (da-guard's
+    ``duplicate tenant "x": defined in both <a> and <b>``)."""
     said = safe_label(str(text).strip())
-    return said[:ERROR_TEXT_MAX] + "…" if len(said) > ERROR_TEXT_MAX else said
+    if len(said) <= ERROR_TEXT_MAX:
+        return said
+    if not keep_end:
+        return said[:ERROR_TEXT_MAX] + "…"
+    head = ERROR_TEXT_MAX // 2
+    return said[:head] + "…" + said[-(ERROR_TEXT_MAX - head):]
+
+
+def child_text(raw: "str | bytes | None") -> str:
+    """A child program's stdout or stderr as text: bytes that are not UTF-8
+    shown escaped, None as ``""``. The one decoding of a child's own text
+    (#4774); it neither cuts nor cleans — showing it is :func:`printable_stderr`
+    (lines) or :func:`child_line` (one)."""
+    if raw is None:
+        return ""
+    return raw if isinstance(raw, str) else raw.decode("utf-8", errors="backslashreplace")
+
+
+def child_lines(raw: "str | bytes | None") -> list[str]:
+    """Every non-empty line of :func:`child_text`, split on ``\\n`` only —
+    ``str.splitlines`` also splits on NEL, ``\\v``, ``\\f``, ``\\x1c``-``\\x1e``
+    and U+2028/2029, which can sit inside a file name and would cut the line
+    there. Trailing white space (a ``\\r`` too) is dropped, the leading indent
+    kept (a continuation line of a Go error is indented). Uncut and uncleaned:
+    for a program to read; a person sees it through :func:`printable_stderr`."""
+    return [ln.rstrip() for ln in child_text(raw).split("\n") if ln.strip()]
+
+
+def child_line(raw: "str | bytes | None", *, last: bool = False,
+               keep_end: bool = False) -> str:
+    """One line of a child's own text for a person: its first non-empty line
+    (*last*: its last), through :func:`peer_text` (*keep_end* as there);
+    ``""`` when it has none. The one way a tool picks a line of a child's
+    text to show (#4774): never ``.splitlines()[i]`` by hand."""
+    lines = child_lines(raw)
+    if not lines:
+        return ""
+    return peer_text(lines[-1] if last else lines[0], keep_end=keep_end)
 
 
 #: Every control character but the line break and the tab, for
@@ -129,11 +170,17 @@ def printable_stderr(text: "str | bytes | None", limit: int = CHILD_TEXT_MAX) ->
 
     The tail, not the head: kubectl, git and the engines say why last. A Go
     panic says it first — a cut one is marked, never silently headless."""
-    if isinstance(text, bytes):
-        text = text.decode("utf-8", errors="backslashreplace")
-    text = (text or "").replace("\r\n", "\n").strip("\n").translate(UNPRINTABLE_KEEP_LINES)
+    text = child_text(text).replace("\r\n", "\n").strip("\n").translate(UNPRINTABLE_KEEP_LINES)
     if not text.strip():
         return ""
     if len(text) > limit:
         text = f"… ({len(text) - limit} earlier characters not shown)\n{text[-limit:]}"
     return text
+
+
+def printable_lines(lines: "Iterable[str]", limit: int = CHILD_TEXT_MAX) -> list[str]:
+    """A child's lines (:func:`child_lines`) as a person sees them, one item a
+    line: :func:`printable_stderr` of them; ``[]`` when there is nothing to
+    show. For a caller that prints a child's lines one by one (#4774)."""
+    text = printable_stderr("\n".join(lines), limit)
+    return text.split("\n") if text else []
