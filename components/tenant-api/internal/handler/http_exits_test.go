@@ -49,16 +49,18 @@ func TestRecoverer_AnswersAPanicInTheEnvelope(t *testing.T) {
 	// tenant-api has no upgrade route, and "Upgrade" used to get 200 with
 	// an empty body while "upgrade" got the envelope.
 	for _, conn := range []string{"Upgrade", "upgrade", "keep-alive, Upgrade"} {
-		w := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/x", nil)
-		req.Header.Set("Connection", conn)
-		req.Header.Set("Upgrade", "websocket")
-		middleware.RequestID(Recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-			panic("boom")
-		}))).ServeHTTP(w, req)
-		if env := exitEnvelope(t, "panic, Connection: "+conn, w, http.StatusInternalServerError); env.Code != errcode.Internal {
-			t.Errorf("panic, Connection: %s: envelope %+v, want %s", conn, env, errcode.Internal)
-		}
+		t.Run("Connection: "+conn, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/x", nil)
+			req.Header.Set("Connection", conn)
+			req.Header.Set("Upgrade", "websocket")
+			middleware.RequestID(Recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				panic("boom")
+			}))).ServeHTTP(w, req)
+			if env := exitEnvelope(t, "panic", w, http.StatusInternalServerError); env.Code != errcode.Internal {
+				t.Errorf("envelope %+v, want %s", env, errcode.Internal)
+			}
+		})
 	}
 
 	// A panic after the answer began aborts the connection: the panic that
