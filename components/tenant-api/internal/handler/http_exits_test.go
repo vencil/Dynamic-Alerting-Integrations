@@ -53,7 +53,7 @@ func TestRecoverer_AnswersAPanicInTheEnvelope(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/x", nil)
 			req.Header.Set("Connection", conn)
 			req.Header.Set("Upgrade", "websocket")
-			middleware.RequestID(Recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			RequestID(Recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 				panic("boom")
 			}))).ServeHTTP(w, req)
 			if env := exitEnvelope(t, "panic", w, http.StatusInternalServerError); env.Code != errcode.Internal {
