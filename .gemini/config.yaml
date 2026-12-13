@@ -7,6 +7,9 @@
 #  時，在 PR 留言 `/gemini review`。所以開 PR 時一律不自動動作：既省 Gemini 的每日
 #  額度，也免得兩個 bot 對同一份 diff 各留一輪。
 #
+# 安裝走 Google Cloud 企業版（要綁帳單的 GCP 專案）；App 頁面寫明只給 Google Cloud
+#  客戶，個人免費版已無安裝入口，Google AI Pro 訂閱用不上。
+#
 # 同樣的「只手動叫、兩家輪替」做法別的 repo 已在用（blokadaorg/blokada#1370，2026-10）。
 #
 # ⚠ 額度用完時會留一則「daily quota limit」通知而不是 review（官方文件沒寫，取自
