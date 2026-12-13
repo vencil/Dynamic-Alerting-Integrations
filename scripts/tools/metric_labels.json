@@ -284,6 +284,12 @@
       "labels": null,
       "type": ""
     },
+    "da_shard_owner_unowned_shards": {
+      "labels": [
+        "replicaset"
+      ],
+      "type": "gauge"
+    },
     "da_tenant_metrics_over_limit": {
       "labels": [
         "tenant"

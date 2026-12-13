@@ -37,6 +37,7 @@ var (
 	reloadInterval       time.Duration
 	scanDebounce         time.Duration
 	freeOSMemAfterReload bool
+	shardOwnerStatus     string
 )
 
 func init() {
@@ -47,6 +48,9 @@ func init() {
 	// load that. Chart value thresholdConfig.pathEncoded.
 	flag.StringVar(&configDecodeDir, "config-decode-dir", "", "Decode the path-encoded ConfigMap mounted at -config-dir into this directory (empty or made by the decoder) and load the tree from there")
 	flag.StringVar(&listenAddr, "listen", ":8080", "HTTP listen address")
+	// ADR-042 decision 7: the shard-owner init container's status file
+	// (shard_owner_status.go); the chart passes it when shard-owner is on.
+	flag.StringVar(&shardOwnerStatus, "shard-owner-status", "", "Read the shard-owner init container's status file at start and serve it as "+shardOwnerUnownedMetric+" (unset: the gauge is not served)")
 	flag.DurationVar(&reloadInterval, "reload-interval", 30*time.Second, "Config reload interval")
 	// ADR-016/017: coalesce bursts of file changes into a single
 	// hierarchical reload. Set to 0 to disable (synchronous reload per
@@ -117,6 +121,10 @@ func main() {
 
 	// Create metrics collector
 	collector := NewThresholdCollector(manager)
+	if shardOwnerStatus != "" {
+		log.Printf("  shard-owner: %s", shardOwnerStatus)
+		collector.WithRuntime(newShardOwnerGauge(shardOwnerStatus, log.Default()))
+	}
 
 	// Start config reload goroutine with stop channel
 	stopCh := make(chan struct{})

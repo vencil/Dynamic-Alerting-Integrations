@@ -352,6 +352,41 @@ groups:
           description: "{{ $value | printf \"%.0f\" }} restarts in the last hour"
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md"
 
+      # --- Config shard ownership (ADR-042 decision 7) ---
+      # The chart's shard-owner init container adds the pod's ReplicaSet to
+      # the ownerReferences of every config shard it mounts and never fails
+      # the pod; what it could not do (after retries) the exporter serves as
+      # da_shard_owner_unowned_shards{replicaset}. Owners are per ReplicaSet,
+      # so one replica at 0 means every shard is owned: abs() then min over
+      # the replicas of one ReplicaSet fires only when none reached 0 (an
+      # unreadable status, -1 with replicaset="", fires on its own: a chart
+      # wiring fault). Resolves when the ReplicaSet's pods are gone — the
+      # risk (a rollback finding a shard missing) outlives the alert.
+      # promtool: tests/rulepacks/platform-shard-owner-unowned_test.yaml.
+      - alert: ConfigShardsNotOwned
+        expr: min without (instance, pod) (abs(da_shard_owner_unowned_shards)) > 0
+        for: 1m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Config shards not owned by ReplicaSet {{ $labels.replicaset }}"
+          description: |
+            No threshold-exporter pod of ReplicaSet {{ $labels.replicaset }}
+            could add it as an owner of every config shard it mounts
+            (an empty replicaset: a pod's status file could not be read, so
+            whether its shards are owned is not known; the per-pod count is
+            da_shard_owner_unowned_shards). Such a
+            shard can be garbage-collected while this ReplicaSet is still
+            retained, and a rollback to it, or a new pod of it after older
+            ReplicaSets are pruned, then finds the shard missing; running
+            pods are not affected. Check the shard-owner init container's
+            log (`kubectl logs <pod> -c shard-owner`): usually the Role, the
+            egress NetworkPolicy to the API server (shardOwner.apiServerEgress)
+            or an admission controller refused it. After fixing, restart the
+            Deployment so its pods add the owner again.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/042-immutable-configmap-shards.md"
+
       # --- Custom-alert replica disagreement (#3483) ---
       # The custom-alert threshold record emits a (tenant, version, severity)
       # only while every threshold-exporter replica serves ONE (name, mode) for
