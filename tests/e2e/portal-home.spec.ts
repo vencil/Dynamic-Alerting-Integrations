@@ -32,15 +32,15 @@ test.describe('Portal Home Page @critical', () => {
     expect(toolCardCount).toBeGreaterThanOrEqual(10);
   });
 
-  // W3.2 #4783: no number on the Hub is written by hand. Each stat and the
-  // card count equal what the data the page reads says.
-  test('hero stats and cards are counted from the data', async ({ page }) => {
+  // No number on the Hub is written by hand. Each stat and the card count
+  // equal what the data the page reads says (internal tools are not shown).
+  test('stats and cards are counted from the data', async ({ page }) => {
     await page.goto('./');
     const get = async (rel: string) => (await page.request.get(new URL(rel, page.url()).href)).json();
     const registry = await get('../assets/dist/tool-registry.json');
     const platform = await get('../assets/platform-data.json');
     const flows = await get('../assets/flows.json');
-    const tools = registry.tools.length;
+    const tools = registry.tools.filter((t: { journey_phase: string }) => t.journey_phase !== 'internal').length;
     await expect(page.locator('[data-stat="tools"]')).toHaveText(String(tools));
     await expect(page.locator('[data-stat="packs"]')).toHaveText(String(platform.totals.packs));
     await expect(page.locator('[data-stat="flows"]')).toHaveText(String(Object.keys(flows.flows).length));
@@ -133,124 +133,110 @@ test.describe('Portal Home Page @critical', () => {
   });
 });
 
-// LD-1 (#962): multi-select UNION role filter + localStorage persistence.
-// These guard behaviour that had NO e2e coverage before this change.
-//
-// Audience reference (docs/assets/tool-registry.yaml):
-//   capacity-planner → audience "platform" (button role)
-//   roi-calculator  → audience "maintainer" (NO button → only visible in All)
-//   alert-timeline  → audience "domain,tenant"
-// Cards render with href="...?component=<key>", so we target them by that
-// substring and assert the data-hidden attribute (independent of the
-// collapsed Internal <details>, where roi-calculator lives).
-test.describe('Portal Home — role filter (LD-1 union) @critical', () => {
-  // Wait until the async tool-registry fetch has injected the dynamic cards.
-  async function waitForCards(page) {
-    // Gate on the capacity-planner sentinel's PRESENCE (toHaveCount), not on the
-    // first card being visible: renderTools() injects every container in one
-    // synchronous pass, so once capacity-planner exists all cards exist — and a
-    // count check is order-independent. (A `.first().toBeVisible()` gate would
-    // hang in test (d), where a reload restores a persisted filter that may
-    // hide the first DOM card even though rendering already finished.)
-    await expect(
-      page.locator('.cards a.card[href*="component=capacity-planner"]')
-    ).toHaveCount(1, { timeout: 10000 });
+// Role entries (?role=<role>): the registry's roles: drive the first screen.
+// Expectations are read from dist/tool-registry.json, not copied here.
+type Tool = { key: string; audience: string[]; journey_phase: string; icon: string;
+  title: { en: string; zh: string }; tags: { en: string[]; zh: string[] } };
+type Role = { role: string; audience: string[]; title: { en: string; zh: string };
+  tasks: { tool: string; label: { en: string; zh: string } }[] };
+type Registry = { tools: Tool[]; roles: Role[]; icons: Record<string, string> };
+
+test.describe('Portal Home — role entries @critical', () => {
+  async function registry(page): Promise<Registry> {
+    return (await page.request.get(new URL('../assets/dist/tool-registry.json', page.url()).href)).json();
   }
+  async function waitForCards(page) {
+    await expect(page.locator('#role-cards a.role-card').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.cards a.card').first()).toBeAttached();
+  }
+  const sees = (role: Role, tool: Tool) => tool.audience.some((a) => role.audience.includes(a));
 
-  const capacityPlanner = '.cards a.card[href*="component=capacity-planner"]'; // platform
-  const roiCalculator = '.cards a.card[href*="component=roi-calculator"]';   // maintainer
-  const alertTimeline = '.cards a.card[href*="component=alert-timeline"]'; // domain,tenant
-
-  test('(a) union: selecting two roles shows cards hitting EITHER, hides the rest', async ({ page }) => {
+  test('no role: every role entry, no tasks, the full list open', async ({ page }) => {
     await page.goto('./');
     await waitForCards(page);
-
-    // Select platform + tenant (two roles → union).
-    await page.locator('.role-filter[data-role="platform"]').click();
-    await page.locator('.role-filter[data-role="tenant"]').click();
-
-    // capacity-planner hits "platform" → visible.
-    await expect(page.locator(capacityPlanner)).toHaveAttribute('data-hidden', 'false');
-    // alert-timeline hits "tenant" → visible.
-    await expect(page.locator(alertTimeline)).toHaveAttribute('data-hidden', 'false');
-    // roi-calculator is "maintainer" → matches NEITHER selected role → hidden.
-    await expect(page.locator(roiCalculator)).toHaveAttribute('data-hidden', 'true');
-
-    // Both chosen buttons reflect membership; "All" is off.
-    await expect(page.locator('.role-filter[data-role="platform"]')).toHaveClass(/active/);
-    await expect(page.locator('.role-filter[data-role="tenant"]')).toHaveClass(/active/);
-    await expect(page.locator('#filter-all')).not.toHaveClass(/active/);
+    const reg = await registry(page);
+    await expect(page.locator('#role-cards a.role-card')).toHaveCount(reg.roles.length);
+    await expect(page.locator('#role-tasks')).toBeHidden();
+    await expect(page.locator('#all-tools')).toHaveAttribute('open', '');
+    await expect(page.locator('.cards a.card[data-hidden="true"]')).toHaveCount(0);
   });
 
-  test('(b) toggle-off the last role returns to All (everything shown)', async ({ page }) => {
+  test('choosing a role puts it in the URL and shows its three tasks', async ({ page }) => {
     await page.goto('./');
     await waitForCards(page);
-
-    const platformBtn = page.locator('.role-filter[data-role="platform"]');
-
-    // Select platform: roi-calculator (maintainer) hidden, capacity-planner shown.
-    await platformBtn.click();
-    await expect(page.locator(roiCalculator)).toHaveAttribute('data-hidden', 'true');
-
-    // Toggle the SAME button off → set empty → invariant snaps back to All.
-    await platformBtn.click();
-    await expect(page.locator(roiCalculator)).toHaveAttribute('data-hidden', 'false');
-    await expect(page.locator(capacityPlanner)).toHaveAttribute('data-hidden', 'false');
-
-    // "All" is active again; the toggled role button is not.
-    await expect(page.locator('#filter-all')).toHaveClass(/active/);
-    await expect(page.locator('#filter-all')).toHaveAttribute('aria-pressed', 'true');
-    await expect(platformBtn).not.toHaveClass(/active/);
+    const reg = await registry(page);
+    const tenant = reg.roles.find((r) => r.role === 'tenant')!;
+    await page.locator('#role-cards a.role-card[data-role="tenant"]').click();
+    await expect(page).toHaveURL(/[?&]role=tenant\b/);
+    await expect(page.locator('#role-cards a.role-card[data-role="tenant"]')).toHaveAttribute('aria-current', 'true');
+    const tasks = page.locator('#task-cards a.task-card');
+    await expect(tasks).toHaveCount(3);
+    for (const [i, task] of tenant.tasks.entries()) {
+      await expect(tasks.nth(i)).toHaveAttribute('href', new RegExp(`component=${task.tool}$`));
+      await expect(tasks.nth(i)).toContainText(task.label.en);
+    }
+    // The tenant's way to manage tenants is one of them.
+    expect(tenant.tasks.map((t) => t.tool)).toContain('tenant-manager');
+    // The full list is folded and narrowed to what the role sees.
+    await expect(page.locator('#all-tools')).not.toHaveAttribute('open', '');
+    for (const tool of reg.tools.filter((t) => t.journey_phase !== 'internal')) {
+      await expect(page.locator(`.cards a.card[data-key="${tool.key}"]`))
+        .toHaveAttribute('data-hidden', sees(tenant, tool) ? 'false' : 'true');
+    }
+    // Back returns to no role.
+    await page.goBack();
+    await expect(page.locator('#role-tasks')).toBeHidden();
+    await expect(page.locator('#all-tools')).toHaveAttribute('open', '');
   });
 
-  test('(c) two role buttons can be aria-pressed simultaneously', async ({ page }) => {
-    await page.goto('./');
+  test('a shared ?role= link opens on that role; "Change role" clears it', async ({ page }) => {
+    await page.goto('./?role=platform');
     await waitForCards(page);
-
-    await page.locator('.role-filter[data-role="platform"]').click();
-    await page.locator('.role-filter[data-role="domain"]').click();
-
-    await expect(page.locator('.role-filter[data-role="platform"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.role-filter[data-role="domain"]')).toHaveAttribute('aria-pressed', 'true');
-    // All reflects emptiness → off while two roles are selected.
-    await expect(page.locator('#filter-all')).toHaveAttribute('aria-pressed', 'false');
+    const reg = await registry(page);
+    const platform = reg.roles.find((r) => r.role === 'platform')!;
+    await expect(page.locator('#task-cards a.task-card')).toHaveCount(3);
+    await expect(page.locator('#task-cards a.task-card').first()).toContainText(platform.tasks[0].label.en);
+    await page.locator('#role-clear').click();
+    await expect(page).not.toHaveURL(/role=/);
+    await expect(page.locator('#role-tasks')).toBeHidden();
   });
 
-  test('(d) selection persists across reload (localStorage restore)', async ({ page }) => {
-    await page.goto('./');
+  test('an unknown ?role= is the no-role page', async ({ page }) => {
+    await page.goto('./?role=nobody');
     await waitForCards(page);
-
-    // Choose platform, confirm the maintainer-only card is filtered out.
-    await page.locator('.role-filter[data-role="platform"]').click();
-    await expect(page.locator(roiCalculator)).toHaveAttribute('data-hidden', 'true');
-
-    await page.reload();
-    await waitForCards(page);
-
-    // After reload the filter is restored from localStorage (NOT reset to All).
-    await expect(page.locator('.role-filter[data-role="platform"]')).toHaveClass(/active/);
-    await expect(page.locator('.role-filter[data-role="platform"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#filter-all')).not.toHaveClass(/active/);
-    await expect(page.locator(roiCalculator)).toHaveAttribute('data-hidden', 'true');
-    await expect(page.locator(capacityPlanner)).toHaveAttribute('data-hidden', 'false');
+    await expect(page.locator('#role-tasks')).toBeHidden();
+    await expect(page.locator('#all-tools')).toHaveAttribute('open', '');
   });
 
-  test('(e) view-state hint is symmetric and never shows a "0 tools" flash', async ({ page }) => {
+  test('a role page passes WCAG 2.1 AA accessibility checks', async ({ page }) => {
+    await page.goto('./?role=tenant');
+    await waitForCards(page);
+    await waitForPageReady(page);
+    const results = await checkA11y(page);
+    if (results.violations.length > 0) console.error(formatA11yViolations(results.violations));
+    expect(results.violations.length).toBe(0);
+  });
+
+  test('internal tools are not on the public Hub', async ({ page }) => {
     await page.goto('./');
     await waitForCards(page);
+    const internal = (await registry(page)).tools.filter((t) => t.journey_phase === 'internal');
+    expect(internal.length).toBeGreaterThan(0);
+    for (const tool of internal) {
+      await expect(page.locator(`a[href*="component=${tool.key}"]`)).toHaveCount(0);
+    }
+  });
 
-    const hint = page.locator('#filter-hint');
-
-    // All state: focus cue with a REAL (non-zero) count. The [1-9]\d* guards
-    // the fetch-fail / pre-inject regression where the hint once stuck at
-    // "Showing all 0 tools" (the .catch path never repainted it).
-    await expect(hint).toBeVisible();
-    await expect(hint).toHaveText(/Showing all [1-9]\d* tools · click a role to focus/);
-
-    // Filtered state: the reset cue — the on-screen return path for a
-    // persisted / shared-machine selection (symmetric hint).
-    await page.locator('.role-filter[data-role="platform"]').click();
-    await expect(hint).toBeVisible();
-    await expect(hint).toHaveText(/Showing \d+ of [1-9]\d* tools · click All to reset/);
+  test('cards: Chinese text, the registry icon, no phase label', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('__da_lang_pref', 'zh'));
+    await page.goto('./');
+    await waitForCards(page);
+    const tool = (await registry(page)).tools.find((t) => t.key === 'tenant-manager')!;
+    const reg = await registry(page);
+    const card = page.locator('.cards a.card[data-key="tenant-manager"]');
+    await expect(card.locator('.card-title')).toHaveText(tool.title.zh);
+    await expect(card.locator('.tag')).toHaveText(tool.tags.zh);
+    await expect(card.locator('.card-icon')).toHaveText(reg.icons[tool.icon]);
+    await expect(card).not.toContainText(tool.journey_phase.toUpperCase());
   });
 });

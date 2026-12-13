@@ -1214,6 +1214,8 @@ lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / j
 	@python3 scripts/tools/lint/check_hub_badge_drift.py
 	@echo "==> portal audience enum (closed vocab)"
 	@python3 scripts/tools/lint/check_portal_audience_enum.py
+	@echo "==> Hub registry entries (en/zh, icons, public role tasks)"
+	@python3 scripts/tools/lint/check_hub_registry.py
 	@echo "==> portal runtime assets shipped in da-portal image"
 	@python3 scripts/tools/lint/check_portal_asset_shipping.py
 	@echo "==> design-token ESLint ratchet (palette / hex / px / text token + suppressions diff)"

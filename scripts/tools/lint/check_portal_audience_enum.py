@@ -3,19 +3,21 @@
 
 Why this exists
 ---------------
-The Hub role filter (docs/interactive/index.html) binds its buttons —
-Platform / Domain / Tenant / SRE — to the `audience` taxonomy, written by
-hand in two places:
+The Hub's role entries (docs/interactive/index.html, `?role=<role>`) pick
+tools by the `audience` taxonomy, written by hand in two places of
+docs/assets/tool-registry.yaml (the Hub reads both through the build's
+dist/tool-registry.json):
 
-  1. docs/assets/tool-registry.yaml  — each tool's `audience:` list (the
-     Hub cards render from it, through the build's dist/tool-registry.json);
-  2. docs/interactive/index.html      — the quick-access chips'
-     `data-audience="…"` attributes.
+  1. each tool's `audience:` list;
+  2. each role entry's `audience:` under `roles:` — the audiences that role
+     sees.
+
+A static `data-audience="…"` in the Hub is checked too.
 
 Before this lint the registry and a hand-kept copy of it in the Hub drifted: the same persona appeared as both
 `domain` and `domain-expert`, and one-off `management` / `contributor`
-tokens matched NO filter button, so those tools silently vanished under
-every non-"All" filter. We normalised the stragglers
+tokens matched NO role, so those tools silently vanished under every
+role. We normalised the stragglers
 (domain-expert→domain, management+contributor→maintainer) and this lint
 LOCKS the vocabulary closed so it can't drift again (codified-beats-
 documented).
@@ -28,9 +30,8 @@ Closed vocabulary
 even though no portal tool targets it yet — so adding a sec-audience tool
 later does not require touching this lint. `maintainer` is the portal-
 internal bucket for tools the platform TEAM uses (ROI calculators,
-release-notes) — it deliberately has no top-level filter button (it lives
-in the collapsed "Internal" section); a button filtering to a collapsed
-niche would itself be a findability bug.
+release-notes) — it has no role entry: those tools are `journey_phase:
+internal` and are not on the public Hub.
 
 Usage
 -----
@@ -63,7 +64,7 @@ HUB_HTML = REPO_ROOT / "docs" / "interactive" / "index.html"
 # roles {PE, TA, SRE, DE, SEC}
 # (docs/internal/monitoring-lifecycle-governance-matrix.md) plus `maintainer`
 # for platform-team-internal tools. Keep this
-# the SINGLE source of the allowed set; the Hub role-filter buttons are a
+# the SINGLE source of the allowed set; the registry's role entries use a
 # (deliberate) SUBSET of it.
 ALLOWED_AUDIENCES = {"platform", "tenant", "domain", "sre", "maintainer", "sec"}
 
@@ -80,6 +81,14 @@ def _check_registry() -> list[str]:
             if aud not in ALLOWED_AUDIENCES:
                 issues.append(
                     f"tool-registry.yaml: tool '{key}' has audience "
+                    f"'{aud}' not in the closed set"
+                )
+    for entry in data.get("roles", []) or []:
+        role = entry.get("role", "<no-role>")
+        for aud in entry.get("audience", []) or []:
+            if aud not in ALLOWED_AUDIENCES:
+                issues.append(
+                    f"tool-registry.yaml: role '{role}' has audience "
                     f"'{aud}' not in the closed set"
                 )
     return issues
@@ -141,10 +150,9 @@ def main() -> int:
     print(
         "\nFix: use one of "
         f"{', '.join(sorted(ALLOWED_AUDIENCES))}. If you renamed a persona, "
-        "update docs/assets/tool-registry.yaml and the quick-access chips "
-        "in docs/interactive/index.html. To introduce a genuinely new "
-        "audience, add it to ALLOWED_AUDIENCES here (and a filter button if it "
-        "warrants one)."
+        "update docs/assets/tool-registry.yaml (tools and `roles:`). To "
+        "introduce a genuinely new audience, add it to ALLOWED_AUDIENCES here "
+        "(and a role entry under `roles:` if it warrants one)."
     )
     return EXIT_VIOLATION
 

@@ -11,9 +11,12 @@ tools:
   - tenant
   icon: wizard
   tags:
-  - onboarding
-  - guided
-  - 3 min
+    en:
+    - onboarding
+    - guided
+    zh:
+    - 入門
+    - 引導
   desc:
     en: Find your learning path
     zh: 找到你的學習路徑
@@ -30,9 +33,14 @@ tools:
   - tenant
   icon: validation
   tags:
-  - yaml
-  - syntax
-  - structure
+    en:
+    - yaml
+    - syntax
+    - structure
+    zh:
+    - YAML
+    - 語法
+    - 結構
   desc:
     en: Check YAML syntax & structure
     zh: 檢查 YAML 語法與結構
@@ -50,9 +58,14 @@ tools:
   - domain
   icon: rules
   tags:
-  - prometheus
-  - rule packs
-  - config gen
+    en:
+    - prometheus
+    - rule packs
+    - config gen
+    zh:
+    - Prometheus
+    - Rule Pack
+    - 產生配置
   desc:
     en: Pick your Rule Packs
     zh: 選擇你的 Rule Pack
@@ -69,9 +82,14 @@ tools:
   - platform
   icon: cli
   tags:
-  - cli
-  - da-tools
-  - docker
+    en:
+    - cli
+    - da-tools
+    - docker
+    zh:
+    - CLI
+    - da-tools
+    - Docker
   desc:
     en: Build da-tools commands
     zh: 建構 da-tools 指令
@@ -87,8 +105,12 @@ tools:
   - domain
   icon: rules
   tags:
-  - rules
-  - reference
+    en:
+    - rules
+    - reference
+    zh:
+    - 規則
+    - 參考
   desc:
     en: Rule pack sizes, linked to the alert reference
     zh: Rule Pack 規模，連到告警參考
@@ -105,9 +127,14 @@ tools:
   - tenant
   icon: validation
   tags:
-  - calculator
-  - thresholds
-  - yaml
+    en:
+    - calculator
+    - thresholds
+    - yaml
+    zh:
+    - 計算器
+    - 閾值
+    - YAML
   desc:
     en: Compute thresholds from percentiles
     zh: 從百分位計算閾值
@@ -125,12 +152,17 @@ tools:
   - platform
   icon: wizard
   tags:
-  - templates
-  - examples
-  - stacks
+    en:
+    - templates
+    - examples
+    - stacks
+    zh:
+    - 模板
+    - 範例
+    - 技術組合
   desc:
-    en: 24 templates covering all 13 Rule Packs with scenario + quick-start modes
-    zh: 24 個模板覆蓋全部 13 個 Rule Pack，含場景模板與快速入門
+    en: Templates for every Rule Pack, with scenario and quick-start modes
+    zh: 每個 Rule Pack 都有模板，含場景模板與快速入門
   appears_in: []
   journey_phase: configure
 - key: routing-trace
@@ -143,11 +175,16 @@ tools:
   - sre
   icon: wizard
   tags:
-  - routing
-  - alertmanager
-  - trace
-  - wizard
-  - c-3
+    en:
+    - routing
+    - alertmanager
+    - trace
+    - wizard
+    zh:
+    - 路由
+    - Alertmanager
+    - 追蹤
+    - 精靈
   desc:
     en: 4-step Alertmanager routing tree simulator (alert input / default route /
       child routes / trace result); first-match-wins, equality matchers
@@ -168,11 +205,14 @@ tools:
   - tenant
   icon: wizard
   tags:
-  - simulate
-  - effective-config
-  - preview
-  - c-4
-  - c-7b
+    en:
+    - simulate
+    - effective-config
+    - preview
+    zh:
+    - 模擬
+    - 生效配置
+    - 預覽
   desc:
     en: Preview merged tenant config (effective_config + merged_hash) via POST
       /api/v1/tenants/simulate; a payload the exporter would reject on load is a
@@ -193,11 +233,16 @@ tools:
   - tenant
   icon: wizard
   tags:
-  - alert
-  - prometheus-rule
-  - builder
-  - wizard
-  - c-3
+    en:
+    - alert
+    - prometheus-rule
+    - builder
+    - wizard
+    zh:
+    - 告警
+    - PrometheusRule
+    - 建構器
+    - 精靈
   desc:
     en: 4-step PrometheusRule builder (identity / expression / severity / review YAML);
       copy snippet into rule-packs/ or feed da-tools alert-create
@@ -218,11 +263,14 @@ tools:
   - platform
   icon: wizard
   tags:
-  - custom-alert
-  - recipe
-  - builder
-  - adr-024
-  - s6b
+    en:
+    - custom-alert
+    - recipe
+    - builder
+    zh:
+    - 自訂告警
+    - Recipe
+    - 建構器
   desc:
     en: No-PromQL form to author a tenant custom-alert recipe (6 recipe types,
       live metric discovery, plain-English summary); emits the _custom_alerts YAML
@@ -241,12 +289,18 @@ tools:
   - tenant
   icon: wizard
   tags:
-  - onboarding
-  - dual-entry
-  - dispatcher
-  - import
-  - greenfield
-  - c-3
+    en:
+    - onboarding
+    - dual-entry
+    - dispatcher
+    - import
+    - greenfield
+    zh:
+    - 入門
+    - 雙路徑
+    - 分流
+    - 匯入
+    - 從零開始
   desc:
     en: Onboarding dispatcher splitting Import Journey (existing assets via Migration
       Toolkit) vs Wizard Journey (greenfield via CI/CD + Deployment wizards); both
@@ -264,11 +318,18 @@ tools:
   - platform
   icon: wizard
   tags:
-  - cicd
-  - gitops
-  - setup
-  - wizard
-  - adoption
+    en:
+    - cicd
+    - gitops
+    - setup
+    - wizard
+    - adoption
+    zh:
+    - CI/CD
+    - GitOps
+    - 設定
+    - 精靈
+    - 導入
   desc:
     en: Interactive 4-step wizard to generate da-tools init command and CI/CD pipeline
       configs
@@ -286,11 +347,18 @@ tools:
   - tenant
   icon: wizard
   tags:
-  - notification
-  - preview
-  - routing
-  - receiver
-  - template
+    en:
+    - notification
+    - preview
+    - routing
+    - receiver
+    - template
+    zh:
+    - 通知
+    - 預覽
+    - 路由
+    - 接收端
+    - 模板
   desc:
     en: Preview alert notifications for Slack, Email, PagerDuty, Teams, Webhook
     zh: 預覽 Slack、Email、PagerDuty、Teams、Webhook 的告警通知
@@ -305,9 +373,14 @@ tools:
   - platform
   icon: cli
   tags:
-  - migration
-  - PromQL
-  - dry-run
+    en:
+    - migration
+    - PromQL
+    - dry-run
+    zh:
+    - 遷移
+    - PromQL
+    - 試跑
   desc:
     en: PromQL to YAML preview
     zh: PromQL 轉 YAML 預覽
@@ -324,9 +397,14 @@ tools:
   - platform
   icon: validation
   tags:
-  - diff
-  - compare
-  - yaml
+    en:
+    - diff
+    - compare
+    - yaml
+    zh:
+    - 差異
+    - 比較
+    - YAML
   desc:
     en: Compare YAML configs
     zh: 比較 YAML 配置
@@ -346,9 +424,14 @@ tools:
   - tenant
   icon: wizard
   tags:
-  - glossary
-  - reference
-  - terms
+    en:
+    - glossary
+    - reference
+    - terms
+    zh:
+    - 術語
+    - 參考
+    - 名詞
   desc:
     en: Platform terminology
     zh: 平台術語
@@ -365,9 +448,14 @@ tools:
   - tenant
   icon: validation
   tags:
-  - dashboard
-  - health
-  - demo
+    en:
+    - dashboard
+    - health
+    - demo
+    zh:
+    - 儀表板
+    - 健康
+    - 示範
   desc:
     en: Simulated health, per tenant and platform-wide (components, Rule Packs, reloads)
     zh: 模擬健康狀態：單一租戶，或整個平台（元件、Rule Pack、重載）
@@ -384,12 +472,17 @@ tools:
   - domain
   icon: rules
   tags:
-  - matrix
-  - comparison
-  - rule packs
+    en:
+    - matrix
+    - comparison
+    - rule packs
+    zh:
+    - 矩陣
+    - 比較
+    - Rule Pack
   desc:
-    en: Compare all 15 packs
-    zh: 比較全部 15 個 Pack
+    en: Compare every Rule Pack side by side
+    zh: 並排比較所有 Rule Pack
   appears_in:
   - docs/getting-started/for-domain-experts.md
   - docs/scenarios/verified-scenarios.md
@@ -405,9 +498,14 @@ tools:
   - tenant
   icon: wizard
   tags:
-  - onboarding
-  - checklist
-  - progress
+    en:
+    - onboarding
+    - checklist
+    - progress
+    zh:
+    - 入門
+    - 清單
+    - 進度
   desc:
     en: Step-by-step from zero
     zh: 從零開始逐步引導
@@ -425,9 +523,14 @@ tools:
   - tenant
   icon: cli
   tags:
-  - animation
-  - timeline
-  - dedup
+    en:
+    - animation
+    - timeline
+    - dedup
+    zh:
+    - 動畫
+    - 時間線
+    - 去重
   desc:
     en: Animated alert replay
     zh: 動畫告警重播
@@ -443,11 +546,18 @@ tools:
   - domain
   icon: chart
   tags:
-  - alerts
-  - noise
-  - MTTA
-  - MTTR
-  - analysis
+    en:
+    - alerts
+    - noise
+    - MTTA
+    - MTTR
+    - analysis
+    zh:
+    - 告警
+    - 噪音
+    - MTTA
+    - MTTR
+    - 分析
   desc:
     en: Analyze alert noise and find optimization opportunities
     zh: 分析告警噪音，找出優化機會
@@ -463,9 +573,14 @@ tools:
   - domain
   icon: validation
   tags:
-  - schema
-  - reference
-  - yaml
+    en:
+    - schema
+    - reference
+    - yaml
+    zh:
+    - 結構定義
+    - 參考
+    - YAML
   desc:
     en: Browse tenant-file YAML keys
     zh: 瀏覽租戶檔 YAML 鍵
@@ -482,9 +597,14 @@ tools:
   - platform
   icon: wizard
   tags:
-  - capacity
-  - planning
-  - estimation
+    en:
+    - capacity
+    - planning
+    - estimation
+    zh:
+    - 容量
+    - 規劃
+    - 估算
   desc:
     en: Estimate resources
     zh: 估算資源
@@ -503,9 +623,14 @@ tools:
   - domain
   icon: rules
   tags:
-  - runbook
-  - operations
-  - alerts
+    en:
+    - runbook
+    - operations
+    - alerts
+    zh:
+    - Runbook
+    - 維運
+    - 告警
   desc:
     en: Diagnose → Fix → Verify
     zh: 診斷 → 修復 → 驗證
@@ -521,9 +646,14 @@ tools:
   - domain
   icon: cli
   tags:
-  - graph
-  - dependencies
-  - visual
+    en:
+    - graph
+    - dependencies
+    - visual
+    zh:
+    - 圖
+    - 依賴
+    - 視覺化
   desc:
     en: Rule Pack dependencies
     zh: Rule Pack 依賴關係
@@ -542,9 +672,14 @@ tools:
   - tenant
   icon: validation
   tags:
-  - lint
-  - validation
-  - best practices
+    en:
+    - lint
+    - validation
+    - best practices
+    zh:
+    - Lint
+    - 驗證
+    - 最佳實踐
   desc:
     en: Best-practice validation
     zh: 最佳實踐驗證
@@ -563,9 +698,14 @@ tools:
   - platform
   icon: wizard
   tags:
-  - architecture
-  - quiz
-  - decision
+    en:
+    - architecture
+    - quiz
+    - decision
+    zh:
+    - 架構
+    - 測驗
+    - 決策
   desc:
     en: Find your deployment pattern
     zh: 找到你的部署模式
@@ -582,9 +722,14 @@ tools:
   - platform
   icon: cli
   tags:
-  - PromQL
-  - testing
-  - recording rules
+    en:
+    - PromQL
+    - testing
+    - recording rules
+    zh:
+    - PromQL
+    - 測試
+    - Recording rule
   desc:
     en: Test queries & find rules
     zh: 測試查詢並找到規則
@@ -604,9 +749,12 @@ tools:
   - tenant
   icon: wizard
   tags:
-  - demo
-  - walkthrough
-  - interactive
+    en:
+    - demo
+    - walkthrough
+    zh:
+    - 示範
+    - 導覽
   desc:
     en: Interactive platform workflow walkthrough (real da-tools commands, recorded output, no cluster)
     zh: 互動式平台工作流導覽（真實 da-tools 指令、預錄輸出、無需叢集）
@@ -620,22 +768,23 @@ tools:
     en: ROI Calculator
     zh: 採用效益試算器
   file: tools/portal/src/interactive/tools/roi-calculator.jsx
-  # PR-portal-7 audit: re-tagged from `audience: [platform]` +
-  # `journey_phase: monitor` to `[maintainer]` + `internal`. Tool
-  # asks for `hourlyRate` ($75 default), `oncallStaff`, manual
-  # onboard minutes — pure decision-maker / sales business case for
-  # justifying platform adoption to management. Real platform
-  # engineers operating tenants don't compute their own salary ×
-  # hours-saved. Lives under collapsed "Internal / Maintainer Tools"
-  # Hub section.
+  # 內部工具：輸入時薪、on-call 人數、手動入駐分鐘數，算的是向管理層說明
+  # 導入效益的試算，不是營運租戶時要做的事。journey_phase: internal 讓它
+  # 不出現在公開 Hub。
   audience:
   - maintainer
   icon: wizard
   tags:
-  - roi
-  - cost
-  - adoption
-  - evaluation
+    en:
+    - roi
+    - cost
+    - adoption
+    - evaluation
+    zh:
+    - 投資報酬
+    - 成本
+    - 導入
+    - 評估
   desc:
     en: Calculate adoption benefits
     zh: 計算平台採用效益
@@ -652,11 +801,18 @@ tools:
   - tenant
   icon: wizard
   tags:
-  - self-service
-  - validation
-  - routing
-  - alerts
-  - tenant
+    en:
+    - self-service
+    - validation
+    - routing
+    - alerts
+    - tenant
+    zh:
+    - 自助
+    - 驗證
+    - 路由
+    - 告警
+    - 租戶
   desc:
     en: Validate configs, multi-metric alert preview, routing trace with inhibit rules
     zh: 驗證配置、多指標告警預覽、路由追蹤含 inhibit 規則
@@ -673,11 +829,18 @@ tools:
   - domain
   icon: chart
   tags:
-  - tenant
-  - comparison
-  - threshold
-  - outlier
-  - analysis
+    en:
+    - tenant
+    - comparison
+    - threshold
+    - outlier
+    - analysis
+    zh:
+    - 租戶
+    - 比較
+    - 閾值
+    - 離群值
+    - 分析
   desc:
     en: Compare thresholds across tenants, detect outliers
     zh: 跨租戶閾值比較，偵測離群值
@@ -691,14 +854,23 @@ tools:
   audience:
   - platform
   - sre
+  - tenant
   icon: dashboard
   tags:
-  - tenants
-  - management
-  - operations
-  - batch
-  - groups
-  - comparison
+    en:
+    - tenants
+    - management
+    - operations
+    - batch
+    - groups
+    - comparison
+    zh:
+    - 租戶
+    - 管理
+    - 維運
+    - 批次
+    - 群組
+    - 比較
   desc:
     en: Multi-tenant overview, group management, batch operations, auth-aware UI
     zh: 多租戶概覽、群組管理、批次操作、權限感知 UI
@@ -714,10 +886,16 @@ tools:
   - sre
   icon: validation
   tags:
-  - rbac
-  - audit
-  - access
-  - dry-run
+    en:
+    - rbac
+    - audit
+    - access
+    - dry-run
+    zh:
+    - RBAC
+    - 稽核
+    - 存取
+    - 試跑
   desc:
     en: What-if diff of a candidate _rbac.yaml's access report for one tenant (audit-only)
     zh: 對單一租戶試算候選 _rbac.yaml 的存取報告差異（僅稽核）
@@ -733,10 +911,16 @@ tools:
   - sre
   icon: wizard
   tags:
-  - deployment
-  - helm
-  - guided
-  - configuration
+    en:
+    - deployment
+    - helm
+    - guided
+    - configuration
+    zh:
+    - 部署
+    - Helm
+    - 引導
+    - 配置
   desc:
     en: Generate Helm values for Tier 1/2 deployment
     zh: 產生 Tier 1/2 部署 Helm values
@@ -752,11 +936,18 @@ tools:
   - sre
   icon: wizard
   tags:
-  - rbac
-  - authorization
-  - security
-  - setup
-  - wizard
+    en:
+    - rbac
+    - authorization
+    - security
+    - setup
+    - wizard
+    zh:
+    - RBAC
+    - 授權
+    - 安全
+    - 設定
+    - 精靈
   desc:
     en: Configure role-based access control
     zh: 設置角色型存取控制
@@ -772,11 +963,18 @@ tools:
   - sre
   icon: wizard
   tags:
-  - operator
-  - wizard
-  - migration
-  - crd
-  - setup
+    en:
+    - operator
+    - wizard
+    - migration
+    - crd
+    - setup
+    zh:
+    - Operator
+    - 精靈
+    - 遷移
+    - CRD
+    - 設定
   desc:
     en: Interactive wizard for Prometheus Operator integration setup
     zh: Prometheus Operator 整合設定互動精靈
@@ -787,20 +985,22 @@ tools:
     en: Release Notes Generator
     zh: 發布說明產生器
   file: tools/portal/src/interactive/tools/release-notes-generator.jsx
-  # PR-portal-7: re-tagged from `audience: [platform, sre]` to
-  # `[maintainer]` and `journey_phase: reference` to `internal`.
-  # The tool produces da-platform release notes from CHANGELOG —
-  # used only by the team SHIPPING the platform, not by tenants /
-  # SREs operating the platform. Lives under collapsed "Internal /
-  # Maintainer Tools" Hub section.
+  # 內部工具：從 CHANGELOG 產生本平台的發布說明，只有發版的團隊用得到。
+  # journey_phase: internal 讓它不出現在公開 Hub。
   audience:
   - maintainer
   icon: chart
   tags:
-  - release
-  - changelog
-  - automation
-  - communication
+    en:
+    - release
+    - changelog
+    - automation
+    - communication
+    zh:
+    - 發版
+    - 變更紀錄
+    - 自動化
+    - 溝通
   desc:
     en: Automate release notes from commits
     zh: 自動從提交產生發布說明
@@ -817,13 +1017,100 @@ tools:
   - sre
   icon: dashboard
   tags:
-  - threshold
-  - visualization
-  - heatmap
-  - metrics
-  - distribution
+    en:
+    - threshold
+    - visualization
+    - heatmap
+    - metrics
+    - distribution
+    zh:
+    - 閾值
+    - 視覺化
+    - 熱圖
+    - 指標
+    - 分佈
   desc:
     en: Visualize threshold distribution across metrics
     zh: 視覺化指標中的閾值分佈
   journey_phase: monitor
   appears_in: []
+# Hub 卡片的圖示：每個工具的 icon: 必須是這裡的鍵（check_hub_registry.py
+# 擋未知值），配色在 docs/interactive/index.html 的 .card-icon.<鍵>。
+icons:
+  wizard: 🧭
+  validation: ✅
+  rules: 📜
+  cli: ⌨️
+  chart: 📈
+  dashboard: 📊
+# Hub 首屏的角色入口（?role=<role>）。audience: 是這個角色看得到的工具
+# audience；tasks: 是選了角色後首屏列出的主任務，固定 3 個，每個都要是
+# 這個角色看得到的公開工具（check_hub_registry.py 守著）。
+roles:
+- role: tenant
+  title:
+    en: Tenant
+    zh: 租戶
+  desc:
+    en: You own one or more tenants and tune their alerts
+    zh: 你負責一個或多個租戶，調整它們的告警
+  audience:
+  - tenant
+  tasks:
+  - tool: tenant-manager
+    label:
+      en: Manage your tenants
+      zh: 管理我的租戶
+  - tool: self-service-portal
+    label:
+      en: Check your config and preview alerts
+      zh: 檢查設定並預覽告警
+  - tool: threshold-calculator
+    label:
+      en: Work out a threshold
+      zh: 算出合適的閾值
+- role: platform
+  title:
+    en: Platform engineer
+    zh: 平台工程師
+  desc:
+    en: You deploy and run the platform for every tenant
+    zh: 你為所有租戶部署並維運平台
+  audience:
+  - platform
+  - sre
+  tasks:
+  - tool: deployment-wizard
+    label:
+      en: Deploy the platform
+      zh: 部署平台
+  - tool: rule-pack-selector
+    label:
+      en: Choose Rule Packs
+      zh: 挑選 Rule Pack
+  - tool: tenant-manager
+    label:
+      en: Operate tenants
+      zh: 管理租戶
+- role: domain
+  title:
+    en: Domain expert
+    zh: 領域專家
+  desc:
+    en: You know a database or service and define what to alert on
+    zh: 你熟悉某個資料庫或服務，決定該告警什麼
+  audience:
+  - domain
+  tasks:
+  - tool: threshold-calculator
+    label:
+      en: Derive thresholds from data
+      zh: 從資料推出閾值
+  - tool: promql-tester
+    label:
+      en: Test a PromQL query
+      zh: 測試 PromQL 查詢
+  - tool: alert-noise-analyzer
+    label:
+      en: Find noisy alerts
+      zh: 找出吵雜的告警

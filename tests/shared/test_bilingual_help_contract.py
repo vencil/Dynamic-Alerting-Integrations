@@ -240,6 +240,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_planning_status_sync.py": _R_LINT,
     "check_playwright_rtl_drift.py": _R_LINT,
     "check_portal_audience_enum.py": _R_LINT,
+    "check_hub_registry.py": _R_LINT,
     "check_portal_bundle_size.py": _R_LINT,
     "check_pr_scope_drift.py": _R_LINT,
     "check_property_coverage.py": _R_LINT,
