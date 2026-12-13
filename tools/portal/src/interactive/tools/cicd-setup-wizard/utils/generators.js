@@ -550,6 +550,8 @@ function cicdGenerateGitHubActionsPreview(config) {
           # da-render.yaml alone; where the split goes is da-guard's convention.
           copy="$(mktemp -d)"
           err="$(mktemp)"
+          committed="$(mktemp -d)"
+          trap 'rm -rf "$copy" "$err" "$committed"' EXIT
           mkdir -p "$copy/$CONFIG_DIR" "$copy/."
           cp -R "$CONFIG_DIR/." "$copy/$CONFIG_DIR/"
           cp "da-render.yaml" "$copy/da-render.yaml"
@@ -574,8 +576,21 @@ function cicdGenerateGitHubActionsPreview(config) {
           rendered=$(docker run --rm --user "$(id -u):$(id -g)" -v "$copy:/src:ro" -w /src \\
             \${{ env.DA_TOOLS_IMAGE }} \\
             guard confd-split --render-config "da-render.yaml" --print out_dir) || exit 1
-          if ! diff -ru "$rendered" "$copy/$rendered"; then
-            echo "::error::$rendered is not the split of $CONFIG_DIR (the diff above: - committed, + what conf.d renders to). Re-render and commit it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml (the pre-commit hook da-render-shards does this)."
+          # The committed shards are compared without the CR that ends a line: a
+          # CRLF checkout (core.autocrlf=true, eol=crlf) holds them with CRLF, and
+          # the split never writes a CR byte (a CR in conf.d is escaped in the YAML).
+          # A CR inside a line stays: YAML reads it as a line break. The rewrite
+          # goes through a file outside the compared tree, so it names no file of it.
+          : "\${committed:?is made by the copy step}"
+          mkdir -p "$committed/$rendered"
+          if [ -d "$rendered" ]; then
+            cp -R "$rendered/." "$committed/$rendered/"
+            find "$committed/$rendered" -type f | while IFS= read -r f; do
+              sed 's/\\r$//' <"$f" >"$committed/.lf" && mv "$committed/.lf" "$f"
+            done
+          fi
+          if ! (cd "$committed" && diff -ru "$rendered" "$copy/$rendered"); then
+            echo "::error::$rendered is not the split of $CONFIG_DIR (the diff above: - committed, + what conf.d renders to; CRLF line endings ignored). Re-render and commit it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml (the pre-commit hook da-render-shards does this)."
             exit 1
           fi` : '';
   // #4570 — _init_ci_github.py `_github_split_check_step`: the helm deploy's

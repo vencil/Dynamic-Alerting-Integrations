@@ -99,6 +99,7 @@ scripts/tools/_lib_output.py variable OUTPUT_ENTRY_POINTS
 scripts/tools/_lib_validation.py function yaml_bool_literals
 scripts/tools/_lib_validation.py variable PLAINTEXT_POLICIES
 scripts/tools/ops/_grar_merge.py variable FINDING_SEVERITIES
+scripts/tools/ops/_gsvc_proto.py variable ANSWER_ENVELOPE_BYTES
 scripts/tools/ops/_gsvc_proto.py variable SELF_CHECK_REASONS
 scripts/tools/ops/backtest_threshold.py variable IMPACT_KINDS
 scripts/tools/ops/config_diff.py variable GITHUB_COMMENT_HARD_LIMIT

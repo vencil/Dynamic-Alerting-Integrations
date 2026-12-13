@@ -1506,7 +1506,8 @@ def test_status_reports_versions(world):
     assert status == 200
     assert set(st) == {"policy", "generator_version", "generator_too_old",
                        "da_guard_version", "self_check", "tool_fault", "ready",
-                       "cache_base_coverage_ratio", "warm"}
+                       "cache_base_coverage_ratio", "warm", "capabilities"}
+    assert st["capabilities"] == list(_gsvc_proto.CAPABILITIES) == ["render"]  # #4570
     assert st["policy"] == {"configured": False, "available": True, "sha256": None,
                             "error": None, "min_generator_version": None}
     assert st["self_check"] == {"state": "passed", "failures": [], "running": False}
@@ -1554,10 +1555,20 @@ def test_result_and_transfer_limits(tmp_path, world):
         assert svc.metrics()["da_generator_cache_entries"] == 0  # all dropped
         status, doc = svc.validate(commit)
         assert doc["cache"]["hits"] == 0  # nothing came back to reuse
+    # #4570: a result over --max-result-bytes is measured by the judgement
+    # process and answered too_large (its size in the log) ...
     with h.Service(tmp_path / "b", world["repo"], bin_dir=world["bin"],
-                   args=("--max-result-bytes", "50")) as svc:
-        status, doc = svc.validate(commit)
-        assert (doc["result"], doc["reason"]) == ("rejected", "incomplete")
+                   args=("--max-result-bytes", str(_gsvc_proto.MIN_RESULT_BYTES))) as svc:
+        # Enough written files that `validated` (a sha256 each) is over the
+        # smallest limit the service starts with.
+        writes = [{"path": f"pad-{i:02d}.yaml", "content_b64": h.b64(cases._tenant(f"pad-{i:02d}"))}
+                  for i in range(_gsvc_proto.MIN_RESULT_BYTES // 64)]
+        status, doc = svc.validate(commit, writes)
+        assert (doc["result"], doc["reason"]) == ("rejected", "too_large")
+    assert "rejected (too_large)" in (tmp_path / "b" / "service.log").read_text(encoding="utf-8")
+    # A limit too small for even that answer is refused at start
+    # (test_a_max_result_bytes_outside_its_range_refuses_to_start), so no
+    # result over the limit is a frame the service drops unread (incomplete).
 
 
 # ── E1: cache entries stream back; E2: warming, pre-emptible ─────────────

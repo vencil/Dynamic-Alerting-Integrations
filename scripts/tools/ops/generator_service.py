@@ -14,7 +14,9 @@ HTTP/1.1 on a Unix socket (no network port) and serves:
   the judgement runs — da-guard, da-read, da-crdecode — did not run
   (``tool_fault``, #3862), a generator older than the policy's
   ``min_generator_version``; ``POLICY_UNAVAILABLE``: the deployment
-  ``--policy`` file is unusable);
+  ``--policy`` file is unusable); a request with ``render: true`` also gets,
+  on a pass, the judged tree's ``da-guard confd-split`` (``rendered``, #4570;
+  ``_gsvc_child.render``);
 * ``GET /v1/status`` — policy availability, generator and da-guard versions,
   the programs' self-check, the latest tool fault, readiness;
 * ``GET /metrics`` — Prometheus text format.
@@ -120,7 +122,7 @@ from _lib_output import (  # noqa: E402
 import _gsvc_child  # noqa: E402  (imports the whole generator — see _gsvc_child)
 from _gsvc_child import ChildJob, gar  # noqa: E402
 from _gsvc_proto import (  # noqa: E402
-    SELF_CHECK_GIT_BINARY, UNAVAILABLE_REASONS, CacheStore, FrameReader, RequestError,
+    CAPABILITIES, MAX_RESULT_BYTES_CEILING, MIN_RESULT_BYTES, REJECT_REASONS, SELF_CHECK_GIT_BINARY, UNAVAILABLE_REASONS, CacheStore, FrameReader, RequestError,
     ValidateRequest,
     judgement_seconds, parse_validate_request, tool_fault_message, tool_faults_of,
 )
@@ -149,7 +151,7 @@ DEFAULT_MAX_INFLIGHT_BODY_BYTES = 4 * MiB
 DEFAULT_MAX_CONNECTIONS = 40
 DEFAULT_MAX_WRITES = 10_000
 DEFAULT_READ_TIMEOUT_SECONDS = 10.0
-DEFAULT_MAX_RESULT_BYTES = 16 * MiB
+DEFAULT_MAX_RESULT_BYTES = MAX_RESULT_BYTES_CEILING  # #4570: the most tenant-api reads
 DEFAULT_MAX_CACHE_TRANSFER_BYTES = 64 * MiB
 DEFAULT_WARM_REF = "HEAD"
 
@@ -329,7 +331,7 @@ def _parse_head(head: bytes) -> tuple[str, str, dict[str, list[str]]]:
 # tenant-api renders every message from the reason.
 def _rejected(reason: str, **extra) -> Response:
     doc = {"result": "rejected", "reason": reason, "rc": None, "findings": None,
-           "validated": None}
+           "validated": None, "rendered": None}
     doc.update(extra)
     return Response(200, doc)
 
@@ -806,6 +808,7 @@ class Service:
             policy_sha256=policy.sha256 if policy else None,
             store_entries=self.store.entries,
             max_transfer=self.s.max_cache_transfer_bytes, warm=warm,
+            max_result=self.s.max_result_bytes,
             deadline_at=deadline_at)
 
     async def _judge(self, ticket: Ticket) -> Response:
@@ -1034,8 +1037,11 @@ class Service:
             # ended (content refused early) before the program that failed.
             # Only a passing self-check does.
             rc = res.get("rc")
+            rendered = res.get("rendered")
             doc = {"result": "pass" if rc == 0 else "findings",
-                   "rc": rc, "findings": res.get("findings"), **common}
+                   "rc": rc, "findings": res.get("findings"), **common,
+                   # #4570: the split, on a pass asked to render; else null.
+                   "rendered": rendered if isinstance(rendered, dict) else None}
             kv = res.get("key_verdict")
             if isinstance(kv, dict):
                 # ADR-038 decision 5: reported, never the result.
@@ -1047,6 +1053,17 @@ class Service:
             return _error(400, "BAD_REQUEST")
         if outcome == "memory":
             return _rejected("memory", **common)
+        if outcome == "too_large":
+            # #4570: the result (a split, findings) is over --max-result-bytes;
+            # the judgement process measured it instead of sending it.
+            _log(f"rejected (too_large): the result is {res.get('size')} bytes, over "
+                 f"--max-result-bytes {res.get('limit')}")
+            return _rejected("too_large", **common)
+        if outcome in ("render_config", "unshippable"):
+            # #4570: da-guard's words go to this service's log, never the
+            # answer (#3961).
+            _log(f"rejected ({outcome}): {res.get('detail') or 'no detail'}")
+            return _rejected(outcome, **common)
         if outcome == "git_read":
             # #4035: git could not read --repo, or the request's base commit
             # is not in it — this answer cannot tell which. A self-check
@@ -1484,6 +1501,8 @@ class Service:
                        "sha256": policy.sha256, "error": policy.error,
                        "min_generator_version": policy.min_generator_version},
             "generator_version": self.generator_version,
+            # #4570: the optional request fields this service takes.
+            "capabilities": list(CAPABILITIES),
             "generator_too_old": too_old,
             "da_guard_version": self.da_guard_version,
             "self_check": self._self_check_doc(),
@@ -1520,7 +1539,7 @@ class Service:
                        f"{self.metrics.judgements[result]}")
         out += ["# HELP da_generator_rejections_total Requests rejected without a verdict on their content, by reason.",
                 "# TYPE da_generator_rejections_total counter"]
-        for reason in ("deadline", "memory", "incomplete", "git_read", "busy"):
+        for reason in REJECT_REASONS:
             out.append(f'da_generator_rejections_total{{reason="{reason}"}} '
                        f"{self.metrics.rejections[reason]}")
         out += ["# HELP da_generator_unavailable_total Validate requests answered 503, by reason.",
@@ -1796,6 +1815,8 @@ class RepoState:
     head: Optional[str]
 
 
+
+
 def _repo_judgement(git: str, repo: str):
     """The one judgement of --repo (#3739, #3903, #4035), as a generator of
     its steps: it yields each git argv to run, in order, is sent ``(rc,
@@ -2047,6 +2068,16 @@ def _check_limits(settings: Settings) -> None:
             f"below --max-body-bytes {settings.max_body_bytes}: a request in "
             f"between could never be admitted; raise the first or lower the "
             f"second")
+    # #4570: a larger result than tenant-api reads would pass here and be
+    # refused there as bad_response — a write judged, never committed.
+    # Below the floor, even the too_large answer is over the limit: the
+    # frame is dropped unread and the result is incomplete, with no word why.
+    if not MIN_RESULT_BYTES <= settings.max_result_bytes <= MAX_RESULT_BYTES_CEILING:
+        raise RuntimeError(
+            f"--max-result-bytes {settings.max_result_bytes} is outside "
+            f"{MIN_RESULT_BYTES} to {MAX_RESULT_BYTES_CEILING}: tenant-api reads "
+            f"no larger answer (its generator client's maxResponseBytes), and a "
+            f"smaller one cannot carry even the too_large answer")
     # A self-check every 0 seconds is a busy loop; one with no time never passes.
     for flag, value in (("--self-check-seconds", settings.self_check_seconds),
                         ("--self-check-timeout-seconds", settings.self_check_timeout_seconds)):

@@ -1492,3 +1492,74 @@ def test_a_branch_with_no_commit_yet_starts_unchecked(tmp_path, monkeypatch, cap
     err = capsys.readouterr().err
     assert rc == gs.EXIT_OK and served == ["sha1"], err
     assert "has no HEAD commit; --config-subdir 'conf.d' is not checked" in err, err
+
+
+# ── #4570: --max-result-bytes and what tenant-api reads ─────────────────
+
+def _go_max_response_bytes() -> int:
+    """`maxResponseBytes` of tenant-api's generator client, from its source:
+    an integer literal or `a << b`, nothing else (a new form is red here)."""
+    import re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[2] / "components" / "tenant-api" / "internal"
+           / "generator" / "client.go").read_text(encoding="utf-8")
+    (expr,) = re.findall(r"^const maxResponseBytes = (.+)$", src, re.M)
+    m = re.fullmatch(r"(\d+)(?:\s*<<\s*(\d+))?", expr.strip())
+    assert m, f"maxResponseBytes = {expr!r}: not a form this test reads"
+    return int(m.group(1)) << int(m.group(2) or 0)
+
+
+def test_tenant_api_reads_every_answer_the_ceiling_admits():
+    """The relation: an answer is its result plus at most the envelope
+    (`test_an_answer_adds_at_most_the_envelope_to_its_result`), a result is
+    at most --max-result-bytes, which the service refuses above the ceiling
+    (`test_a_max_result_bytes_outside_its_range_refuses_to_start`). So
+    tenant-api's read limit must hold ceiling + envelope, or a write the
+    service passes is refused there as bad_response."""
+    assert _go_max_response_bytes() >= proto.MAX_RESULT_BYTES_CEILING + proto.ANSWER_ENVELOPE_BYTES
+    assert gs.DEFAULT_MAX_RESULT_BYTES <= proto.MAX_RESULT_BYTES_CEILING
+
+
+@pytest.mark.parametrize("value,refused", [
+    (proto.MAX_RESULT_BYTES_CEILING, False), (proto.MIN_RESULT_BYTES, False),
+    (proto.MAX_RESULT_BYTES_CEILING + 1, True), (proto.MIN_RESULT_BYTES - 1, True),
+    (1, True), (0, True), (-1, True)])
+def test_a_max_result_bytes_outside_its_range_refuses_to_start(value, refused):
+    svc = _FakeService(delay=0)
+    svc.s.max_result_bytes = value
+    if refused:
+        with pytest.raises(RuntimeError, match=r"--max-result-bytes .* is outside 1024 to"):
+            gs._check_limits(svc.s)
+    else:
+        gs._check_limits(svc.s)
+
+
+@pytest.mark.parametrize("outcome", ["ran-pass", "ran-findings", "too_large", "memory",
+                                     "render_config", "git_read", "tool_fault"])
+def test_an_answer_adds_at_most_the_envelope_to_its_result(outcome):
+    """Whatever the judgement process sent (`result_payload`, at most the
+    limit), the answer made of it is at most that plus ANSWER_ENVELOPE_BYTES:
+    the service re-encodes the result's own fields as they were encoded and
+    adds a fixed few. Non-ASCII and the widest integers included."""
+    import _gsvc_child as child
+    from types import SimpleNamespace
+    big = "é x" * 3000
+    finding = {"severity": "error", "kind": "k", "file": big, "message": big}
+    result = {"outcome": outcome.split("-")[0], "rc": 0 if outcome == "ran-pass" else 1,
+              "findings": {"schema": "s", "findings": [finding] * 5},
+              "validated": {"base_commit": "a" * 64, "files": {big: "b" * 64}, "policy_sha256": None},
+              "rendered": {"render_config": "da-render.yaml", "out_dir": "o",
+                           "files": [{"path": "o/x", "content_b64": "QQ==" * 4000, "sha256": "c" * 64}]},
+              "key_verdict": {"status": "complete", "tenants": 2 ** 63, "seconds": 1e308,
+                              "findings": [], "truncated": 0},
+              "cache": {"parses": 2 ** 63, "hits": 2 ** 63, "stored": 2 ** 63, "unreadable": 2 ** 63},
+              "hit_keys": [], "tree_tenants": 2 ** 63, "size": 2 ** 63, "limit": 2 ** 63,
+              "detail": big, "faults": [{"binary": "da-guard", "subcommand": "confd-split",
+                                         "reason": "stale"}] * 50}
+    payload = child.result_payload(result, 0)
+    reader = SimpleNamespace(result=json.loads(payload), ended=True)
+    svc = _FakeService(delay=0)
+    svc._note_tool_fault = lambda faults: None  # no loop here to run a self-check on
+    svc._note_git_read = lambda: None
+    resp = svc._verdict(gs.ChildRun(False, 0, reader, 2 ** 63))
+    assert len(resp.body) <= len(payload) + proto.ANSWER_ENVELOPE_BYTES, (len(resp.body), len(payload))

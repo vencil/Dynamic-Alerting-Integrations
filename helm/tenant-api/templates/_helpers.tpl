@@ -66,6 +66,42 @@ bare schema error — and so a values file started from `helm show values`
 {{- end -}}
 {{- end }}
 
+{{/*
+conf.d's path inside the repository the conf-dir volume holds (#4570):
+confDir.configSubdir, "" (the default) when conf.d IS the repository root.
+The one place it is read and judged: tenant-api's TA_CONFIG_DIR
+(/conf.d/<it>) and the generator's --config-subdir both come from here, and
+TA_GIT_DIR / --repo stay /conf.d (tests/helm/test_generator_container.py).
+A path that does not name a directory inside the repository fails the render
+here instead of at either program's start: it must be relative, with no
+empty, "." or ".." segment, each segment of A-Z a-z 0-9 . _ - only (a
+character YAML or a shell reads otherwise — `#`, `: `, a trailing space —
+never reaches either program changed).
+*/}}
+{{- define "tenant-api.configSubdir" -}}
+{{- $s := .Values.confDir.configSubdir | default "" -}}
+{{- if $s -}}
+{{- if hasPrefix "/" $s -}}
+{{- fail (printf "confDir.configSubdir=%q is absolute: give conf.d's path inside the repository the conf-dir volume holds, e.g. conf.d (#4570)." $s) -}}
+{{- end -}}
+{{- range (splitList "/" $s) -}}
+{{- if or (eq . "") (eq . ".") (eq . "..") -}}
+{{- fail (printf "confDir.configSubdir=%q has an empty, \".\" or \"..\" segment: give conf.d's path inside the repository as plain names joined by /, e.g. conf.d (#4570)." $s) -}}
+{{- end -}}
+{{- if not (regexMatch "^[A-Za-z0-9._-]+$" .) -}}
+{{- fail (printf "confDir.configSubdir=%q has a segment %q with a character outside A-Z a-z 0-9 . _ -: give conf.d's path inside the repository as such names joined by /, e.g. conf.d (#4570)." $s .) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $s -}}
+{{- end }}
+
+{{/* tenant-api's TA_CONFIG_DIR: /conf.d, or /conf.d/<confDir.configSubdir>. */}}
+{{- define "tenant-api.configDir" -}}
+{{- $s := include "tenant-api.configSubdir" . -}}
+{{- if $s -}}/conf.d/{{ $s }}{{- else -}}/conf.d{{- end -}}
+{{- end }}
+
 {{- define "tenant-api.confDirVolume" -}}
 {{- include "tenant-api.confDirGuard" . -}}
 {{- if eq .Values.confDir.type "pvc" }}

@@ -275,10 +275,13 @@ class Service:
 
     def validate(self, commit: str, writes: list[dict] | None = None,
                  deadline_ms: int = LONG_DEADLINE_MS,
-                 timeout: float = LONG_JUDGEMENT_SECONDS + 60) -> tuple[int, dict]:
-        return self.call("POST", "/v1/validate",
-                         {"base_commit": commit, "writes": writes or [],
-                          "deadline_ms": deadline_ms}, timeout)
+                 timeout: float = LONG_JUDGEMENT_SECONDS + 60,
+                 render: Optional[bool] = None) -> tuple[int, dict]:
+        """POST /v1/validate; *render* None sends no ``render`` field (#4570)."""
+        doc = {"base_commit": commit, "writes": writes or [], "deadline_ms": deadline_ms}
+        if render is not None:
+            doc["render"] = render
+        return self.call("POST", "/v1/validate", doc, timeout)
 
     def metrics(self) -> dict[str, float]:
         _status, text = self.call("GET", "/metrics")

@@ -23,8 +23,9 @@ const (
 	CodePolicyUnavailable    = string(errcode.PolicyUnavailable)
 )
 
-// Reasons of a *RejectedError. The first five are the service's own
-// (`result: rejected`); the rest are tenant-api's.
+// Reasons of a *RejectedError. The first five, too_large (also a 413),
+// and the two render reasons below, are the service's own (`result:
+// rejected`); the rest are tenant-api's.
 const (
 	ReasonDeadline   = "deadline"   // the judgement deadline passed (queued or judging)
 	ReasonMemory     = "memory"     // the judgement process ran out of RLIMIT_DATA
@@ -32,7 +33,10 @@ const (
 	ReasonGitRead    = "git_read"   // reading the base commit from git failed twice
 	ReasonBusy       = "busy"       // the service's queue or admission budget is full
 	// ReasonTooLarge: the service answered 413 — the files the write
-	// produces, base64-encoded, are over its --max-body-bytes.
+	// produces, base64-encoded, are over its --max-body-bytes — or answered
+	// 200 rejected too_large (#4570): the judgement's result (a split asked
+	// with render, findings) is over its --max-result-bytes. Not retryable:
+	// the same base and writes give the same result.
 	ReasonTooLarge = "too_large"
 	// ReasonInvalidRequest: the service answered 400 (e.g. a written path
 	// whose parent is a file in the base tree).
@@ -47,6 +51,18 @@ const (
 	// it was staged (ADR-036 §4 "驗的和寫的必須是同一份"). Not retryable:
 	// the same body is rewritten the same way.
 	ReasonNormalized = "normalized"
+)
+
+// Reasons the service gives a write it was asked to render (#4570:
+// ValidateOptions.Render) when the split of the judged tree cannot be made.
+// Neither is retryable: the same base and writes fail the same way.
+const (
+	// ReasonRenderConfig: the base commit's render config is no regular
+	// file, or da-guard confd-split refuses it.
+	ReasonRenderConfig = "render_config"
+	// ReasonUnshippable: the tree cannot ship as ConfigMap shards
+	// (da-guard confd-split exit 1, e.g. one file over 512 KiB).
+	ReasonUnshippable = "unshippable"
 )
 
 // Reasons of a *RejectedError for a write the generator passed but whose
@@ -68,6 +84,7 @@ var RejectionReasons = []string{
 	ReasonTooLarge, ReasonInvalidRequest, ReasonMismatch, ReasonNoTime, ReasonNormalized,
 	ReasonKeyVerdictNoTime, ReasonKeyVerdictDeadline, ReasonKeyVerdictMemory,
 	ReasonKeyVerdictError, ReasonKeyVerdictPlatformFile,
+	ReasonRenderConfig, ReasonUnshippable,
 }
 
 // Reasons of an *UnavailableError the service gives (its 503s, ADR-036 §5).

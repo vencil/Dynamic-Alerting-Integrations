@@ -167,8 +167,9 @@ spec:
             - --reload-interval={{ .Values.tenantApi.reloadInterval }}
           env:
             {{- include "tenant-api.taEnv" (list "TA_ADDR" .Values.tenantApi.listenAddr "tenantApi.listenAddr") | nindent 12 }}
-            - name: TA_CONFIG_DIR
-              value: "/conf.d"
+            # #4570: conf.d at confDir.configSubdir inside the repository at
+            # /conf.d (tenant-api.configDir; "" = the repository root).
+            {{- include "tenant-api.taEnv" (list "TA_CONFIG_DIR" (include "tenant-api.configDir" .) "confDir.configSubdir") | nindent 12 }}
             - name: TA_GIT_DIR
               value: "/conf.d"
             - name: TA_RBAC_PATH
@@ -407,13 +408,13 @@ spec:
           args:
             - generator-service
             - --socket={{ include "tenant-api.generatorSocketPath" . }}
-            # tenant-api runs with --config-dir=/conf.d and --git-dir=/conf.d:
-            # conf.d IS the repository root, so the config subdirectory inside
-            # the repository is "" (the root). Change tenant-api's two flags
-            # and these two must follow (pinned by
+            # tenant-api runs with --git-dir=/conf.d and --config-dir=/conf.d
+            # plus confDir.configSubdir: the repository is /conf.d, and the
+            # config subdirectory inside it is that value ("" = the root).
+            # Both programs read it from tenant-api.configSubdir (pinned by
             # tests/helm/test_generator_container.py).
             - --repo=/conf.d
-            - --config-subdir=
+            - {{ printf "--config-subdir=%s" (include "tenant-api.configSubdir" .) | quote }}
             - --work-dir={{ include "tenant-api.generatorWorkDir" . }}
             {{- if .Values.generator.policy.existingConfigMap }}
             - --policy={{ include "tenant-api.generatorPolicyPath" . }}
