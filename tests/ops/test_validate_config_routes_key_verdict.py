@@ -371,3 +371,17 @@ def test_its_critical_tier_is_served_with_no_base_in_the_defaults(tmp_path):
         "_defaults.yaml": defaults.replace("\ndefaults:\n", "\ndefaults:\n  mysql_threads_running: 30\n", 1),
         "db-x.yaml": tenant}), "db-x")
     assert based["keys"]["mysql_threads_running_critical"] == {"exporter": True}, based["keys"]
+
+
+def test_an_undeclared_dimension_label_names_the_root_declaration(tmp_path):
+    """#4570: a dimensional key of a declared base whose label the root
+    `dimensions:` does not declare reads `dimension_undeclared`, not the
+    `no_row` of a misspelt key, and the advice names where to declare it."""
+    r = vc.check_routes(_tree(tmp_path, {
+        "_defaults.yaml": _DEFAULTS,
+        "db-a.yaml": "tenants:\n  db-a:\n    'mysql_connection_usage_percent{schema=\"orders\"}': 50\n"}))
+    assert r["status"] == vc.FAIL and r["hint"] == vc.KEY_VERDICT_ROUTES_HINT, r
+    assert any("(dimension_undeclared)" in d for d in _key_lines(r)), r["details"]
+    assert not any("(no_row)" in d for d in _key_lines(r)), r["details"]
+    assert "`dimensions:`" in r["hint"] and "dimension_undeclared" in r["hint"]
+    assert "<label>_re" in r["hint"], r["hint"]
