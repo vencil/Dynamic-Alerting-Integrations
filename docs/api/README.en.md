@@ -94,7 +94,7 @@ A test checks the tables in §2 and §3 against the handlers (`api_readme_exampl
 
 ## 4. GET /api/v1/config - Config Debug Page
 
-A plain-text page for people: the loaded defaults, each tenant's values, and the resolved thresholds. The layout is not a contract; programs should read §5.
+A plain-text page for people: the loaded defaults, each tenant's values, and the resolved thresholds. The layout is not a contract; a program that needs to know which config is being served reads `da_config_info{config_hash}` on `/metrics`.
 
 ```bash
 curl -s http://localhost:8080/api/v1/config
@@ -183,38 +183,6 @@ A test runs this example: it loads the two yaml files above from an empty direct
 
 ---
 
-## 5. GET /api/v1/config/identity - Config Identity (machine contract)
-
-### Description
-
-Reports **which config bytes this exporter is serving right now**, and which files of that version it left out because they did not parse. This is a **machine-read contract**, versioned by its `schema` field (currently `1`; bumped only when a field changes meaning or goes away, not when one is added); the human-read debug page stays `/api/v1/config` above. Every field is read in the same lock window as the install that wrote it, so it never mixes the state of two reloads.
-
-```bash
-curl -s http://localhost:8080/api/v1/config/identity
-```
-
-### Response
-
-**Status**: 200 OK (also before any config is loaded, with `loaded: false`; readiness is `/ready`'s job)  
-**Content-Type**: `application/json`; `GET` / `HEAD` only (other methods: 405)
-
-```json
-{"schema":1,"loaded":true,"mode":"directory","last_reload":"2026-09-27T01:02:03.456789Z","config_hash":"<64 hex>","parse_failed":["tenant-b.yaml"]}
-```
-
-| Field | Description |
-|-------|-------------|
-| `schema` | Contract version, currently `1` |
-| `loaded` | Whether any config has been installed |
-| `mode` | `directory` (`-config-dir`) or `single-file` (`-config`) |
-| `last_reload` | Install time, UTC, RFC 3339 with nanoseconds; `""` when nothing is loaded |
-| `config_hash` | Directory mode: the identity of what the exporter's walk saw — every file it reads (relative path and the SHA-256 of its bytes), every entry it cannot read (path), every entry with a config file's name that is not a file (path and kind), one record each, SHA-256'd in order (one definition: `treeIdentity` in `pkg/config`; `da-guard parse-tree` reports the same value for the same bytes). File names are in it: a rename or a move is another value. ⚠️ Comparing a repository checkout with a Pod: when the Pod mounts the shards of `da-guard confd-split`, whose content is the bytes with CRLF normalized to LF, a checkout whose conf.d has CRLF files gives another value than the Pod; for equal values, compare a directory written from the shards' content, or a conf.d with LF line endings. Single-file mode: the SHA-256 of that file's bytes |
-| `parse_failed` | The files (relative paths, sorted) whose bytes in this version did not parse: those bytes were **not** taken in, and neither are the tenants that file declared, unless another file that parses declares them too (on every load path, [#1980](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1980)); always an array. Always empty in single-file mode (a single file that does not parse is never installed) |
-
-⚠️ `da_config_parse_failure_total` answers a different question: it rises on every scan that meets a broken file, whether or not a new version was installed, so it cannot tell whether the version being served left a file out.
-
----
-
 ## Prometheus Scrape Configuration
 
 - With `rules.mode: operator` the Helm chart creates a ServiceMonitor ([`servicemonitor.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/templates/servicemonitor.yaml)).
@@ -243,19 +211,20 @@ curl -s http://<pod-ip>:8080/api/v1/config | grep -A 20 "^Tenants"
 
 ### The config changed but the metrics did not
 
-Check which config version the exporter is serving and whether any file was left out because it does not parse (field meanings in §5):
+Check which config the exporter is serving, and compare it with the tree you wrote:
 
 ```bash
-curl -s http://<pod-ip>:8080/api/v1/config/identity
+curl -s http://<pod-ip>:8080/metrics | grep '^da_config_info'
+da-tools guard effective --config-dir <the conf.d you wrote> | jq -r .config_hash
 ```
 
-If `last_reload` has not moved, no new config has been installed yet. Either kubelet has not synced the ConfigMap change into the Pod, the next poll (`-reload-interval`) has not come, or the load failed (the log has the error). Files listed in `parse_failed` were not used; the log says why.
+If the two differ, no new config has been installed yet. Either kubelet has not synced the ConfigMap change into the Pod, the next poll (`-reload-interval`) has not come, or the load failed (the log has the error). If they are equal and the metrics still did not change, look at `da_config_parse_failure_total{file_basename}`: the file whose counter rises was not used because it does not parse; the log says why. `config_hash` is defined under the walk identity in [cli-reference §guard](../cli-reference.en.md#guard). ⚠️ When the Pod mounts the shards of `da-guard confd-split` (CRLF normalized to LF), a checkout whose conf.d has CRLF files gives another value than the Pod; compare a directory written from the shards' content, or a conf.d with LF line endings.
 
 ---
 
 ## Related Documentation
 
-- [OpenAPI 3.0 Spec](./threshold-exporter-openapi.yaml) - For machines: path, status codes and media types of each GET endpoint, plus the JSON schema of `/api/v1/config/identity` (checked against the handlers by `openapi_spec_parity_test.go`). Explanations and the metric list are on this page and in the README linked above
+- [OpenAPI 3.0 Spec](./threshold-exporter-openapi.yaml) - For machines: path, status codes and media types of each GET endpoint (checked against the handlers by `openapi_spec_parity_test.go`). Explanations and the metric list are on this page and in the README linked above
 - [Threshold Exporter Architecture](../architecture-and-design.en.md#2-core-design-config-driven-architecture) - Detailed design document
 - [Tenant Quick Start](../getting-started/for-tenants.md) - Tenant configuration guide
 - [Platform Engineers Quick Start](../getting-started/for-platform-engineers.md) - Deployment and operations guide

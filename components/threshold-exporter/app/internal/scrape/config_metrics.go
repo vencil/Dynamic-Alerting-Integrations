@@ -155,6 +155,9 @@ type ConfigMetrics struct {
 	// and 0 for the others. Re-Set on every config commit; no series until
 	// the first commit. No tenant label.
 	BuiltinDefaultState *prometheus.GaugeVec
+	// da_config_info{config_hash}: the installed config's identity (see
+	// config_info.go). Set at every install, inside its lock window.
+	ConfigInfo *ConfigInfo
 }
 
 // NewConfigMetrics builds a fresh set without registering it.
@@ -298,6 +301,7 @@ func NewConfigMetrics() *ConfigMetrics {
 			Name: "da_config_builtin_default_state",
 			Help: "Per default-armed threshold of the built-in table, what the committed config does with it: one series per (key, state), 1 for the key's state and 0 for the others. state is a closed set: builtin (the root _defaults.yaml gives the key no value, so the built-in layer gives the platform's), overridden (the root defaults: gives it a number every tenant inherits), opted_out (the root defaults: writes it as \"disable\", which every tenant inherits) or withheld (the root _defaults.yaml cannot be read, so the built-in layer is withheld and the key has no value at the root; ConfigDefaultsUnusable fires for that). A subdirectory _defaults.yaml or a tenant file may still override or disable the key below the root; `da-guard effective` names those. No tenant label. Re-Set on every config commit; no series before the first commit. Informational — no PrometheusRule ships for it.",
 		}, []string{"key", "state"}),
+		ConfigInfo: NewConfigInfo(),
 	}
 	s.BuiltinDefaultsInfo.WithLabelValues(config.BuiltinDefaultsDigest()).Set(1)
 	// Every reason of each closed label set exists at 0 from the first
@@ -349,5 +353,6 @@ func (s *ConfigMetrics) Collectors() []prometheus.Collector {
 		s.ParseRefused,
 		s.BuiltinDefaultsInfo,
 		s.BuiltinDefaultState,
+		s.ConfigInfo,
 	}
 }

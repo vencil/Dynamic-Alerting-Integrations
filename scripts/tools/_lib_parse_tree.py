@@ -996,8 +996,8 @@ class Tree:
     defaults_carriers: Optional[Mapping[str, str]] = None
     entries: "tuple[Entry, ...]" = ()
     da_guard_version: Optional[str] = None
-    #: Tree mode: the walk's identity — what the exporter reports as
-    #: config_hash in /api/v1/config/identity for this tree (#4042), for
+    #: Tree mode: the walk's identity — what the exporter serves as
+    #: da_config_info{config_hash} for this tree (#4042), for
     #: the same bytes: a pod mounting confd-split's shards serves conf.d with
     #: CRLF read as LF, so a checkout with CRLF files differs from it. None
     #: in file mode.

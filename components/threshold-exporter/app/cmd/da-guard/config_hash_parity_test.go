@@ -420,3 +420,51 @@ func TestKeyVerdict_ATreeChangedAfterItsWalkIsNotRead(t *testing.T) {
 		})
 	}
 }
+
+// The exporter serves as da_config_info{config_hash} the value
+// tests/shared/config_identity_golden.json pins (the exporter's
+// TestConfigInfo_CrossLanguageGolden); parse-tree's config_hash over the same
+// ConfigMap data must be the same pinned value, so the label an operator
+// compares with `da-guard parse-tree` cannot drift from it with both halves
+// green. Directory mode only: parse-tree reports null in file mode.
+func TestConfigHash_ParseTreeMatchesTheGolden(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "tests", "shared", "config_identity_golden.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g struct {
+		Data                  map[string]string `json:"data"`
+		ExpectedDirectoryHash string            `json:"expected_directory_hash"`
+		Rename                struct {
+			From, To              string
+			ExpectedDirectoryHash string `json:"expected_directory_hash"`
+		} `json:"rename"`
+	}
+	if err := json.Unmarshal(raw, &g); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Data) == 0 || len(g.ExpectedDirectoryHash) != 64 || g.Rename.From == "" ||
+		g.Rename.ExpectedDirectoryHash == g.ExpectedDirectoryHash {
+		t.Fatalf("golden gutted: %d keys, hash %q, rename %+v", len(g.Data), g.ExpectedDirectoryHash, g.Rename)
+	}
+	renamed := map[string]string{}
+	for k, v := range g.Data {
+		if k == g.Rename.From {
+			k = g.Rename.To
+		}
+		renamed[k] = v
+	}
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"data", g.Data, g.ExpectedDirectoryHash},
+		{"renamed", renamed, g.Rename.ExpectedDirectoryHash},
+	} {
+		if _, got := runForConfigHash(t, parseTreeCmd, configHashTree(t, tc.files)); got != tc.want {
+			t.Errorf("%s: parse-tree config_hash %s, the golden pins %s", tc.name, got, tc.want)
+		}
+	}
+}

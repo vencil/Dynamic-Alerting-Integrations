@@ -473,6 +473,16 @@ func (cm *configMetrics) SetLastReloadComplete(t time.Time) {
 	cm.LastReloadComplete.Set(float64(t.Unix()))
 }
 
+// SetConfigInfo installs hash as da_config_info's config_hash. Called by
+// installConfig inside the lock window that writes lastHash, so the series
+// and the installed config never name two different installs.
+func (cm *configMetrics) SetConfigInfo(hash string) {
+	if cm == nil || cm.ConfigInfo == nil {
+		return
+	}
+	cm.ConfigInfo.Set(hash)
+}
+
 // SetValidUntil records the committed config's ValidUntil — the next
 // threshold `expires:` it was merged before — as unix seconds; 0
 // when there is none. Called at every commit (commitConfig).
