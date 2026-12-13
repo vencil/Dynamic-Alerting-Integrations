@@ -25,6 +25,11 @@ purpose: |
                    step in place of Next
     lastStepNote   optional node shown on the last step when there is no
                    `finish`
+    hideBackOnFirst optional; no Back button on the first step (where it
+                   could only ever be disabled)
+    nextHint       optional node shown in place of a Next that cannot be
+                   used yet (`<prefix>-next-hint`), for a wizard whose step
+                   moves on by itself once a choice is made
     children       the current step's content
 
   Closure deps: window.__t for the Back / Next labels.
@@ -43,7 +48,7 @@ const NEXT_CLASS = 'px-4 py-2 text-sm font-medium rounded bg-[color:var(--da-col
 
 function WizardShell({
   wizard, steps, testIdPrefix, navLabel, boundaryScope,
-  footerStart, onNext, finish, lastStepNote, children,
+  footerStart, onNext, finish, lastStepNote, hideBackOnFirst, nextHint, children,
 }) {
   const { index, step, isFirst, isLast } = wizard;
 
@@ -51,7 +56,7 @@ function WizardShell({
     <ErrorBoundary key={step.id} scope={`${boundaryScope}/step/${step.id}`}>{children}</ErrorBoundary>
   ) : children;
 
-  const back = (
+  const back = isFirst && hideBackOnFirst ? null : (
     <button
       type="button"
       onClick={wizard.back}
@@ -63,7 +68,13 @@ function WizardShell({
   );
 
   let forward = null;
-  if (!isLast) {
+  if (!isLast && nextHint && !onNext && !wizard.canNext) {
+    forward = (
+      <span className="text-sm text-[color:var(--da-color-muted)]" data-testid={testIdPrefix ? `${testIdPrefix}-next-hint` : undefined}>
+        {nextHint}
+      </span>
+    );
+  } else if (!isLast) {
     forward = (
       <button
         type="button"
@@ -112,7 +123,8 @@ function WizardShell({
             <div className="flex items-center gap-2">{back}{forward}</div>
           </>
         ) : (
-          <>{back}{forward}</>
+          // An empty start keeps Next (or its hint) at the end of the row.
+          <>{back || <span />}{forward}</>
         )}
       </div>
     </>

@@ -7,8 +7,8 @@
  * response (the must-fire control): the healthy card must carry no such
  * state, so a card that always shows it would fail. A third row with
  * no environment / no config_derived (`t-unlabeled`) is the "unknown but
- * readable" control: it must stay in the unknown stat buckets and in the
- * batch YAML, where the degraded row must not. Tenant ids are synthetic.
+ * readable" control: it must stay in the "no environment" / "mode not
+ * derived" stat cards and in the batch YAML, where the degraded row must not. Tenant ids are synthetic.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, renderHook, within, fireEvent } from '@testing-library/react';
@@ -136,12 +136,18 @@ describe('TenantManager — stats keep config errors out of the unknown buckets'
     render(<TenantManager />);
     await waitFor(() => expect(screen.getByLabelText('Tenant: t-healthy — prod normal')).toBeInTheDocument());
     expect(statValue('Total Tenants')).toBe('3');
-    // Only t-unlabeled is "unknown" (one env card + one mode card share the label); t-broken is not.
-    const bar = screen.getByText('Total Tenants').parentElement!.parentElement as HTMLElement;
-    const unknownValues = within(bar).getAllByText('unknown', { selector: 'div' })
-      .map(el => el.previousElementSibling?.textContent);
-    expect(unknownValues).toEqual(['1', '1']);
+    // Only t-unlabeled lacks an environment and a derived mode; t-broken is not counted there.
+    expect(statValue('prod environment')).toBe('1');
+    expect(statValue('No environment set')).toBe('1');
+    expect(statValue('Normal mode')).toBe('1');
+    expect(statValue('Mode not derived')).toBe('1');
     expect(statValue('Config errors')).toBe('1');
+    // Every card has a label, and none says "unknown" (#4783).
+    const bar = screen.getByText('Total Tenants').parentElement!.parentElement as HTMLElement;
+    for (const card of within(bar).getAllByTestId('stat-card')) {
+      expect(card.children[1].textContent).not.toBe('');
+    }
+    expect(bar).not.toHaveTextContent(/unknown/i);
   });
 
   it('shows no config-error stat card when no row has a config error (control)', async () => {

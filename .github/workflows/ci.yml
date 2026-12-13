@@ -311,6 +311,7 @@ jobs:
           pre-commit run window-x-no-fallback-check --all-files
           pre-commit run dev-rules-enforcement-check --all-files
           pre-commit run portal-audience-enum-check --all-files
+          pre-commit run hub-registry-check --all-files
           pre-commit run tool-registry-jsx-parity-check --all-files
           # Same class again, one layer down: the da-portal image's COPY
           # allowlist vs what the portal actually fetches at runtime. Its

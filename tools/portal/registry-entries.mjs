@@ -1,8 +1,8 @@
 /**
  * docs/assets/tool-registry.yaml, the one list of portal tools, as the build
  * reads it: build.mjs bundles one generated entry per tool from here and
- * writes the fields the pages read (publicRegistry) to
- * dist/tool-registry.json. The tests read the generated entries' text from
+ * writes what the pages read (publicRegistry: the tools' public fields, and
+ * the Hub's icons and role entries) to dist/tool-registry.json. The tests read the generated entries' text from
  * here too (entrySource): it is bundled, but no file on disk holds it.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,6 +21,9 @@ export const ENTRY_NS = 'portal-entry';
 
 /** The registry fields the pages read; build-only ones (file, shell, appears_in, ...) are not shipped. */
 export const PUBLIC_FIELDS = ['key', 'title', 'desc', 'audience', 'icon', 'tags', 'journey_phase'];
+
+/** The registry's top-level sections the Hub reads besides tools (check_hub_registry.py checks them). */
+export const HUB_SECTIONS = ['icons', 'roles'];
 
 /**
  * The registry's tools, checked: what the build needs of each is a unique key
@@ -60,14 +63,15 @@ export function registryEntryPoints(tools) {
 
 /**
  * The text of *tool*'s generated entry: import the tool's `file:` and hand it
- * to mountTool (entries/mount-tool.jsx) with its key and `shell:`
- * (tests/registry-entries.test.ts holds every `shell:` to one mountTool knows).
+ * to mountTool (entries/mount-tool.jsx) with its key, `shell:` (null when
+ * unset) and `title:` (tests/registry-entries.test.ts holds every `shell:`
+ * to one mountTool knows).
  */
 export function entrySource(tool) {
-  const shell = tool.shell === undefined ? '' : `, ${JSON.stringify(tool.shell)}`;
+  const args = [tool.key, tool.shell ?? null, tool.title ?? null].map((v) => JSON.stringify(v)).join(', ');
   return `import Tool from ${JSON.stringify(resolve(REPO_ROOT, tool.file))};\n`
     + `import { mountTool } from ${JSON.stringify(MOUNT_FILE)};\n`
-    + `mountTool(Tool, ${JSON.stringify(tool.key)}${shell});\n`;
+    + `mountTool(Tool, ${args});\n`;
 }
 
 /** esbuild plugin that serves each tool's generated entry (entrySource). */
@@ -86,10 +90,17 @@ export function registryEntryPlugin(tools) {
   };
 }
 
-/** The registry as the pages read it: PUBLIC_FIELDS of each tool. */
-export function publicRegistry(tools) {
+/** The registry's HUB_SECTIONS, as {name: value} (absent ones left out). */
+export function loadHubSections(file = REGISTRY_FILE) {
+  const data = yaml.load(readFileSync(file, 'utf8')) || {};
+  return Object.fromEntries(HUB_SECTIONS.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]));
+}
+
+/** The registry as the pages read it: PUBLIC_FIELDS of each tool, and the Hub's *sections*. */
+export function publicRegistry(tools, sections = {}) {
   return {
     tools: tools.map((t) => Object.fromEntries(
       PUBLIC_FIELDS.filter((f) => t[f] !== undefined).map((f) => [f, t[f]]))),
+    ...Object.fromEntries(HUB_SECTIONS.filter((k) => sections[k] !== undefined).map((k) => [k, sections[k]])),
   };
 }

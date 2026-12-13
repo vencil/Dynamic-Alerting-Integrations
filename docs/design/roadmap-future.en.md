@@ -46,7 +46,7 @@ PromRule corpus → da-parser (triage) → da-tools migrate (per tenant) → da-
 
 - **Server-side Search API** `GET /api/v1/tenants/search`: page_size cap 500 + closed-field free-text + RBAC-before-pagination + 30s TTL `tenantSnapshotCache`; p99 < 200ms @ 1000 tenants.
 - **Tenant Manager JSX**: API-first 3-layer priority chain (API → platform-data.json → DEMO) + 429 retry-with-backoff + server-side `q` filter (debounced 300ms) + URL state (`useTenantFilters`, every filter in the URL) + self-written `useVirtualGrid` (only virtualizes when `filtered.length > 50`; the customer 500+ tenant DOM-freeze problem is solved at the server-cap layer).
-- **Master Onboarding Dual Entry**: Import Journey 5 steps (install / parser / migrate / place into conf.d / guard) vs Wizard Journey 5 steps (cicd-setup → deployment → alert-builder → routing-trace → tenant-manager — all 5/5 real wizards).
+- **Master Onboarding Dual Entry**: Import Journey 5 steps (install / parser / migrate / place into conf.d / guard) vs Wizard Journey 5 steps (cicd-setup → deployment → alert-builder → routing-trace → tenant-manager — all 5/5 real wizards). Later merged into the Getting Started Wizard: "import existing" vs "start fresh" became two of the platform engineer's goals.
 - **Tenant Manager × Wizard integration**: TenantCard footer 3 buttons (Alert / Route / Preview) deep link + `?tenant_id=` URL param pre-fill + standalone `simulate-preview.jsx` widget (4-state machine + 500ms debounce + AbortController).
 - **Smart Views**: `useSavedViews` + `SavedViewsPanel` wires to v2.5.0 backend `/api/v1/views` CRUD; RBAC-aware (Save/Delete hidden when `canWrite=false`).
 

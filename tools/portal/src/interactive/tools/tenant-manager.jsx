@@ -4,10 +4,9 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 
 import { styles } from './tenant-manager/styles.js';
-import { generateMaintenanceYaml, generateSilentModeYaml } from './tenant-manager/utils/yaml-generators.js';
 import { useTenantData } from './tenant-manager/hooks/useTenantData.js';
 import { useAuth } from './tenant-manager/hooks/useAuth.js';
 import { usePendingPRs } from './tenant-manager/hooks/usePendingPRs.js';
@@ -20,22 +19,29 @@ import { GroupSidebar } from './tenant-manager/components/GroupSidebar.jsx';
 import { ApiNotificationToast } from './tenant-manager/components/ApiNotificationToast.jsx';
 import { OverflowBanner } from './tenant-manager/components/OverflowBanner.jsx';
 import { ConfigDerivationBanner } from './tenant-manager/components/ConfigDerivationBanner.jsx';
-import { configErrorReason } from './tenant-manager/components/TenantCard.jsx';
 import { TenantGrid } from './tenant-manager/components/TenantGrid.jsx';
 import { FilterBar, activeFilterChips } from './tenant-manager/components/FilterBar.jsx';
 import { StatsBar } from './tenant-manager/components/StatsBar.jsx';
-import {
-  OfflineDataNotice, AccessNotice, ScopeCallout, SearchErrorNotice, PendingPRsBanner,
-} from './tenant-manager/components/Banners.jsx';
-import { CustomAlertsModal } from './tenant-manager/components/CustomAlertsModal.jsx';
-import { FederationTokensModal } from './tenant-manager/components/FederationTokensModal.jsx';
+import { ScopeCallout, SearchErrorNotice, PendingPRsBanner } from './tenant-manager/components/Banners.jsx';
+import { capabilityOf } from './tenant-manager/utils/capability.js';
 import { IdentityStrip } from './tenant-manager/components/IdentityStrip.jsx';
 import { AccessScopePanel } from './tenant-manager/components/AccessScopePanel.jsx';
 import { SavedViewsPanel } from './tenant-manager/components/SavedViewsPanel.jsx';
-import { useModalFocusTrap } from './_common/hooks/useModalFocusTrap.js';
-import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
+import { LifecycleHint } from './tenant-manager/components/LifecycleHint.jsx';
 import { Loading } from './_common/components/Loading.jsx';
 import { EmptyState } from './_common/components/EmptyState.jsx';
+import { useReportCapability } from './_common/shell/shell-context.js';
+
+// The dialogs open on a click and carry most of the page's code: each is
+// its own chunk, fetched when first opened, so the first load stays small.
+const CustomAlertsModal = lazy(() => import('./tenant-manager/components/CustomAlertsModal.jsx')
+  .then((m) => ({ default: m.CustomAlertsModal })));
+const FederationTokensModal = lazy(() => import('./tenant-manager/components/FederationTokensModal.jsx')
+  .then((m) => ({ default: m.FederationTokensModal })));
+const GroupDetailPanel = lazy(() => import('./tenant-manager/components/GroupDetailPanel.jsx')
+  .then((m) => ({ default: m.GroupDetailPanel })));
+const OperationalModeModal = lazy(() => import('./tenant-manager/components/OperationalModeModal.jsx')
+  .then((m) => ({ default: m.OperationalModeModal })));
 
 // `t` is a host-page global (jsx-loader.html), English when absent.
 const t = window.__t || ((zh, en) => en);
@@ -100,7 +106,6 @@ export default function TenantManager() {
   }, [setApiNotification]);
   useEffect(() => () => clearTimeout(notificationTimerRef.current), []);
 
-  const { copy } = useCopyToClipboard();
   const { filters, debouncedQ, viewFilters, setFilter, applyView, clearFilters } = useTenantFilters();
   const {
     tenants,
@@ -117,15 +122,15 @@ export default function TenantManager() {
   const savedViews = useSavedViews((message) => showNotification('error', message));
   // #3306: writes only over live data, never the offline or demo copy.
   const writable = canWrite && dataSource === 'api';
+  useReportCapability(loading ? null : capabilityOf({ dataSource, authState, authStatus, canWrite }));
 
   const setActiveGroup = useCallback((id) => setFilter('group', id), [setFilter]);
-  const { createGroup, deleteGroup } = useGroupMutations({
+  const { createGroup, deleteGroup, renameGroup, addMembers, removeMember, pending: groupBusy } = useGroupMutations({
     writable, selected, groups, setGroups, setActiveGroup, notify: showNotification,
   });
 
+  // 'maintenance' | 'silent': the batch YAML dialog, over the selection.
   const [modalType, setModalType] = useState(null);
-  const [modalData, setModalData] = useState('');
-  const [modalExcluded, setModalExcluded] = useState([]); // #2068: [{name, code}] left out of the YAML
   // ADR-024 §3: the live custom-alert editor, for one tenant.
   const [customAlertsTenant, setCustomAlertsTenant] = useState(null);
   // ADR-027 §4: federation tokens of one tenant. null = closed; '' = open,
@@ -175,25 +180,8 @@ export default function TenantManager() {
     return { domains: [...domains].sort(), exporterKinds: [...exporterKinds].sort() };
   }, [tenants]);
 
-  // #2068: a degraded row's file is unusable, so a fragment pasted into it
-  // would not take effect — leave it out and list it in the modal instead.
-  const openYamlModal = (type) => {
-    const usable = [];
-    const excluded = [];
-    for (const name of selected) {
-      const code = tenants[name]?.config_error;
-      if (code) excluded.push({ name, code });
-      else usable.push(name);
-    }
-    setModalData(type === 'maintenance' ? generateMaintenanceYaml(usable) : generateSilentModeYaml(usable));
-    setModalExcluded(excluded);
-    setModalType(type);
-  };
-  const copyToClipboard = () => copy(modalData);
-
-  // Called above the loading return: the hook count must not change
-  // between renders.
-  const modalRef = useModalFocusTrap(modalType, setModalType);
+  // #2068: the dialog leaves a degraded row out and lists it instead.
+  const modalTenants = () => Array.from(selected, (name) => ({ name, configError: tenants[name]?.config_error || '' }));
 
   if (loading) {
     return (
@@ -235,12 +223,10 @@ export default function TenantManager() {
         onViewScope={openScopePanel}
       />
 
-      <OfflineDataNotice dataSource={dataSource} />
-      <AccessNotice authState={authState} authStatus={authStatus} />
       {authUser && showScopeCallout && <ScopeCallout onOpen={openScopePanel} onDismiss={dismissScopeCallout} />}
 
       <div style={styles.layoutNoSidebar}>
-        <StatsBar tenants={tenants} />
+        <StatsBar tenants={tenants} dataSource={dataSource} />
         <OverflowBanner overflow={searchOverflow} t={t} />
         <SearchErrorNotice searchError={searchError} />
         <ConfigDerivationBanner notice={derivationNotice} t={t} />
@@ -260,12 +246,13 @@ export default function TenantManager() {
 
         <div>
           <FilterBar filters={filters} options={filterOptions} onChange={setFilter} onClear={clearFilters}>
-            {/* Saved views (S#100): hidden when /api/v1/views is unreachable. */}
+            {/* Saved views: hidden when /api/v1/views is unreachable. */}
             <SavedViewsPanel
               currentFilters={viewFilters}
               onApplyView={applyView}
               canWrite={writable}
               savedViews={savedViews}
+              onNotice={(message) => showNotification('warning', message)}
             />
           </FilterBar>
 
@@ -273,22 +260,31 @@ export default function TenantManager() {
             <div style={styles.actionBar} role="region" aria-label={t('批次操作', 'Batch operations')}>
               {/* Only the count is announced (politely), not the whole bar. */}
               <div style={styles.actionText} role="status" aria-live="polite" aria-atomic="true">
-                {t('已選擇', 'Selected')}: {selected.size} {t('租戶', 'tenant(s)')}
+                {t(`已選擇：${selected.size} 個租戶`, `Selected: ${selected.size} ${selected.size === 1 ? 'tenant' : 'tenants'}`)}
               </div>
               <div style={styles.buttonGroup}>
                 <button onClick={deselectAll} style={{ ...styles.button, ...styles.buttonSecondary }}>
                   {t('取消全選', 'Deselect All')}
                 </button>
-                <button onClick={() => openYamlModal('maintenance')} style={styles.button}>
+                <button onClick={() => setModalType('maintenance')} style={styles.button}>
                   {t('生成維護模式 YAML', 'Maintenance YAML')}
                 </button>
-                <button onClick={() => openYamlModal('silent')} style={styles.button}>
+                <button onClick={() => setModalType('silent')} style={styles.button}>
                   {t('生成靜默模式 YAML', 'Silent Mode YAML')}
                 </button>
+                {/* The editor reads the tenant live from tenant-api: over the
+                    offline or demo copy there is nothing it could read. */}
                 {selected.size === 1 && (
-                  <button onClick={() => setCustomAlertsTenant(Array.from(selected)[0])} style={styles.button}>
+                  <button onClick={() => setCustomAlertsTenant(Array.from(selected)[0])}
+                    style={{ ...styles.button, ...(dataSource !== 'api' ? styles.buttonDisabled : {}) }}
+                    disabled={dataSource !== 'api'} aria-describedby={dataSource !== 'api' ? 'tm-ca-why' : undefined}>
                     {t('自訂告警', 'Custom Alerts')}
                   </button>
+                )}
+                {selected.size === 1 && dataSource !== 'api' && (
+                  <span id="tm-ca-why" style={styles.actionText}>
+                    {t('自訂告警要連上 tenant-api 才能讀取。', 'Custom alerts are read from tenant-api, which is not connected.')}
+                  </span>
                 )}
                 {selected.size === 1 && authUser && dataSource === 'api' && (
                   <button onClick={() => setFederationTenant(Array.from(selected)[0])} style={styles.button} data-testid="open-federation-tokens">
@@ -311,6 +307,7 @@ export default function TenantManager() {
                   </button>
                 )}
               </div>
+              <LifecycleHint />
             </div>
           )}
 
@@ -328,120 +325,42 @@ export default function TenantManager() {
           )}
 
           {activeGroup && (
-            <div
-              style={{
-                ...styles.controlsPanel,
-                marginTop: 'var(--da-space-6)',
-                backgroundColor: 'var(--da-color-info-soft)',
-                borderLeft: '4px solid var(--da-color-accent)',
-              }}
-              role="region"
-              aria-label={`Group: ${activeGroup.label}`}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div role="heading" aria-level="2" style={{ fontWeight: 'var(--da-font-weight-bold)', color: 'var(--da-color-accent)' }}>
-                  {activeGroup.label}
-                </div>
-                {writable && (
-                  <button onClick={() => deleteGroup(filters.group)} style={{ ...styles.button, ...styles.buttonDanger }}>
-                    {t('刪除群組', 'Delete Group')}
-                  </button>
-                )}
-              </div>
-              <div style={{ marginTop: 'var(--da-space-2)', fontSize: 'var(--da-font-size-xs)', color: 'var(--da-color-accent)' }}>
-                {activeGroup.members.length} {t('個成員', 'member(s)')}
-              </div>
-            </div>
+            <Suspense fallback={null}>
+              <GroupDetailPanel
+                groupId={filters.group}
+                group={activeGroup}
+                selected={selected}
+                canWrite={writable}
+                busy={groupBusy}
+                onRename={renameGroup}
+                onAddMembers={addMembers}
+                onRemoveMember={removeMember}
+                onDelete={deleteGroup}
+              />
+            </Suspense>
           )}
         </div>
       </div>
 
-      {customAlertsTenant && (
-        <CustomAlertsModal tenantId={customAlertsTenant} onClose={() => setCustomAlertsTenant(null)} />
-      )}
+      <Suspense fallback={<Loading message={t('載入中…', 'Loading…')} />}>
+        {customAlertsTenant && (
+          <CustomAlertsModal tenantId={customAlertsTenant} onClose={() => setCustomAlertsTenant(null)} />
+        )}
 
-      {federationTenant !== null && authUser && (
-        <FederationTokensModal tenantId={federationTenant} onClose={() => setFederationTenant(null)} />
-      )}
+        {federationTenant !== null && authUser && (
+          <FederationTokensModal tenantId={federationTenant} onClose={() => setFederationTenant(null)} />
+        )}
+
+        {modalType && (
+          <OperationalModeModal kind={modalType} tenants={modalTenants()} onClose={() => setModalType(null)} />
+        )}
+      </Suspense>
 
       {/* Rendered from the /me answer already held: no request of its own. */}
       {scopePanelOpen && authUser && (
         <AccessScopePanel authUser={authUser} onClose={() => setScopePanelOpen(false)} />
       )}
 
-      {modalType && (
-        <div
-          style={styles.modal}
-          onClick={() => setModalType(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-title"
-        >
-          <div
-            ref={modalRef}
-            style={{
-              ...styles.modalContent,
-              animation: 'fadeIn 0.3s ease-in-out',
-            }}
-            onClick={(e) => e.stopPropagation()}
-            tabIndex={-1}
-          >
-            <div id="modal-title" style={styles.modalTitle}>
-              {modalType === 'maintenance'
-                ? t('生成維護模式 YAML', 'Generate Maintenance YAML')
-                : t('生成靜默模式 YAML', 'Generate Silent Mode YAML')}
-            </div>
-            <p data-testid="paste-note" style={{ marginBottom: 'var(--da-space-3)' }}>
-              {/* #2068: every selected row was degraded → no fragment at all. */}
-              {!modalData ? t('沒有可產生片段的租戶', 'No tenants to generate a fragment for') : (() => {
-                const key = modalType === 'maintenance' ? '_state_maintenance' : '_silent_mode';
-                return t(`每段以 # <id> 標示租戶；選了多個租戶時，請把每段分別貼到各自租戶既有檔案的 tenants.<id>: 之下。若該租戶已有 ${key}，請取代原有區塊，不要再新增一個（重複的鍵會讓檔案無法解析）。`,
-                  `Each block is headed by # <id>. With several tenants selected, paste each block under tenants.<id>: in that tenant's own existing file. If the tenant already has ${key}, replace that block instead of adding a second one (a duplicate key makes the file fail to parse).`);
-              })()}
-            </p>
-            {modalExcluded.length > 0 && (
-              <div data-testid="modal-excluded" role="note" style={styles.configErrorBox}>
-                <div>
-                  {t('以下租戶的設定檔無法使用，已排除（片段貼上也不會生效）：',
-                    'These tenants were left out because their config file is unusable (a pasted block would not take effect):')}
-                </div>
-                <ul style={{ margin: 0, paddingLeft: 'var(--da-space-5)' }}>
-                  {modalExcluded.map(({ name, code }) => (
-                    <li key={name}>
-                      <code>{name}</code>: {configErrorReason(code)} (<code>{code}</code>)
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <div style={styles.codeBlock}>{modalData}</div>
-            <div style={styles.buttonGroup2}>
-              {/* Both outputs are per-tenant fragments, not a file (#1988, #2033): copy only. */}
-              <button onClick={copyToClipboard} disabled={!modalData}
-                style={{ ...styles.button, ...(!modalData ? styles.buttonDisabled : {}) }}>
-                {t('複製到剪貼板', 'Copy')}
-              </button>
-              <button onClick={() => setModalType(null)} style={{ ...styles.button, ...styles.buttonSecondary }}>
-                {t('關閉', 'Close')}
-              </button>
-            </div>
-          </div>
-          <style>
-            {`
-              @keyframes fadeIn {
-                from {
-                  opacity: 0;
-                  transform: scale(0.95);
-                }
-                to {
-                  opacity: 1;
-                  transform: scale(1);
-                }
-              }
-            `}
-          </style>
-        </div>
-      )}
     </main>
   );
 }

@@ -135,7 +135,6 @@ def scan_env(tmp_path, monkeypatch):
                 "title": {"en": "Active Tool"},
                 "audience": ["maintainer", "tenant"],
                 "journey_phase": "configure",
-                "hub_section": "ops",
                 "appears_in": ["portal/index.md"],
             },
             {
@@ -144,7 +143,6 @@ def scan_env(tmp_path, monkeypatch):
                 "title": {"en": "Legacy Tool"},
                 "audience": ["tenant"],
                 "journey_phase": "monitor",
-                "hub_section": "ops",
                 "appears_in": ["portal/index.md"],
                 "status": "archived",
                 "archived_reason": "superseded by active-tool",

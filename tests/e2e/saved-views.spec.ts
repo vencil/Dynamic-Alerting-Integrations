@@ -10,8 +10,9 @@
  *      them and picking one pushes filters into orchestrator state.
  *   3. Save current — opens modal, validates id charset, sends a
  *      well-shaped PUT body, refreshes list on success.
- *   4. Delete — confirm modal blocks accidental deletion; confirm
- *      sends DELETE and refreshes list.
+ *   4. Delete — the confirmation dialog blocks accidental deletion;
+ *      confirming sends DELETE and offers Undo.
+ *   4b. ?view=<id> applies that view and names it as applied.
  *   5. RBAC hide — when canWrite=false (no /api/v1/me write perm),
  *      Save / Delete controls are hidden but list + apply still work.
  *   6. Unreachable backend (404) — entire panel hides itself; demo
@@ -263,20 +264,38 @@ test.describe('Saved Views (Smart Views) @critical', () => {
     await expect(delSelect).toBeVisibleWithDiagnostics({ timeout: 10000 });
     await delSelect.selectOption('prod-finance');
 
-    // Confirm modal should appear; cancel first to verify it blocks.
-    await expect(
-      page.getByTestId('saved-views-delete-modal')
-    ).toBeVisibleWithDiagnostics({ timeout: 5000 });
-    await page.getByTestId('saved-views-delete-cancel').click();
-    await expect(page.getByTestId('saved-views-delete-modal')).toHaveCount(0);
+    // The confirmation dialog appears; cancel first to verify it blocks.
+    const dialog = page.getByTestId('confirm-dialog');
+    await expect(dialog).toBeVisibleWithDiagnostics({ timeout: 5000 });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
     expect(deleteCalled).toBe(false);
 
     // Now actually confirm.
     await delSelect.selectOption('prod-finance');
-    await expect(page.getByTestId('saved-views-delete-modal')).toBeVisible();
-    await page.getByTestId('saved-views-delete-confirm').click();
-    await expect(page.getByTestId('saved-views-delete-modal')).toHaveCount(0);
-    expect(deleteCalled).toBe(true);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Delete view' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => deleteCalled).toBe(true);
+    // The undo offer names the deleted view.
+    await expect(page.getByTestId('undo-toast')).toContainText('Production Finance');
+  });
+
+  test('?view=<id> deep link applies the view and names it as applied', async ({ page }) => {
+    await mountTenantManagerWithBackend(page);
+    await page.route('**/api/v1/views', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(VIEWS_FIXTURE) });
+    });
+    await page.goto('../assets/jsx-loader.html?component=../interactive/tools/tenant-manager.jsx&view=prod-finance');
+    await expect(page.getByTestId('saved-views-active')).toBeVisibleWithDiagnostics({ timeout: 10000 });
+    await expect(page.getByTestId('saved-views-active')).toContainText('Production Finance');
+    await expect(page.locator('#filter-env')).toHaveValue('production');
+    await expect(page.locator('#filter-domain')).toHaveValue('finance');
+    // The filters and the view are both in the URL; changing a filter drops the view.
+    await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('prod-finance');
+    await page.locator('#filter-env').selectOption('');
+    await expect(page.getByTestId('saved-views-modified')).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe(null);
   });
 
   test('RBAC: hide Save / Delete controls when /api/v1/me has no write perm', async ({

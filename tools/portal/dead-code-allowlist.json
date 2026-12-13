@@ -3,12 +3,6 @@
   "entries": [
     {
       "kind": "test-only-export",
-      "file": "src/getting-started/wizard/engine.js",
-      "name": "REPO_BASE",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
       "file": "src/interactive/tools/YamlValidatorTab.jsx",
       "name": "insertMetricIntoYaml",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
@@ -138,6 +132,12 @@
       "file": "src/interactive/tools/cicd-setup-wizard/utils/generators.js",
       "name": "CICD_THRESHOLD_EXPORTER_CHART_VERSION",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
+    },
+    {
+      "kind": "test-only-export",
+      "file": "src/interactive/tools/cicd-setup-wizard/utils/generators.js",
+      "name": "cicdSplitImageRef",
+      "reason": "檔內有使用；export 只為讓 cicdGenerators.test.ts 直接驗證 registry port 與 digest 的切法（經 cicdImageIsMutable 驗不到 port 分支），是刻意的測試 seam。原本另有入門頁面使用，該頁併入入門精靈後只剩測試。"
     },
     {
       "kind": "test-only-export",

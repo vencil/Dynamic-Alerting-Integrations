@@ -30,6 +30,7 @@ directory disagree, and when a file this README names does not exist.
 | `format/` | Display formatting shared by tools (severity labels and the like) |
 | `hooks/` | Reusable React hooks |
 | `sim/` | The alert-simulation engine |
+| `shell/` | The page around every tool, mounted once by `tools/portal/entries/mount-tool.jsx`: `shell/ToolShell.jsx` (header with the back link, help / language / theme; one capability banner; the confirmation dialog and the undo toast) and the hooks a tool calls, in `shell/shell-context.js` — `useCapabilities()` (`mode`, `canWrite`, `describedBy` for a write button), `useReportCapability({ mode, reasons })`, `useConfirm()` (never `window.confirm`, which ESLint refuses) and `useUndoToast()` |
 | `validation/` | YAML parsing, identifier and tenant-id rules, threshold-value reading |
 
 **`data/` files are often copies.** Several are generated from a repo SSOT

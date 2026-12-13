@@ -49,8 +49,8 @@ Portal 的 JSX 工具只有一套 dark mode 機制：`<html>` 上的 `data-theme
 
 元件只寫一次背景色，引用 `--da-color-surface`：
 
-```jsx {.quote src="tools/portal/src/interactive/tools/master-onboarding.jsx"}
-<div className="border border-[color:var(--da-color-surface-border)] rounded-lg p-5 bg-[color:var(--da-color-surface)]">
+```jsx {.quote src="tools/portal/src/interactive/tools/alert-builder.jsx"}
+          <div className="p-5 border border-[color:var(--da-color-surface-border)] rounded-lg bg-[color:var(--da-color-surface)]">
 ```
 
 這個 token 在 `design-tokens.css` 裡有淺色與深色兩個值，深色值掛在 `[data-theme="dark"]` 底下：

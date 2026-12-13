@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { apiFixture } from './helpers/api-fixture';
+import { renderInShell, answerConfirm } from './helpers/in-shell';
 import { FederationTokensModal } from '../src/interactive/tools/tenant-manager/components/FederationTokensModal.jsx';
 import { signInHeld, SIGN_IN_ATTEMPT_KEY } from '../src/interactive/tools/_common/auth/sign-in.js';
 import { apiFetch } from '../src/interactive/tools/_common/api/api-fetch.js';
@@ -404,5 +405,75 @@ describe('FederationTokensModal — CodeRabbit review (#3740)', () => {
     expect(signInHeld()).toBe(true);
     unmount();
     expect(signInHeld()).toBe(false);
+  });
+});
+
+describe('FederationTokensModal — expiry and rotation', () => {
+  const NOW = Date.parse('2026-11-10T10:00:00Z');
+  const at = (days: number) => new Date(NOW + days * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+  function openAt(a = api()) {
+    renderInShell(<FederationTokensModal tenantId="tenant-x" onClose={() => {}} api={a} now={() => NOW} />);
+    return a;
+  }
+
+  it('says how long each token has left, and marks one within 7 days as expiring soon', async () => {
+    openAt(api({
+      list: vi.fn(() => Promise.resolve(ok([
+        record({ token_id: 'far', expires_at: at(30) }),
+        record({ token_id: 'near', expires_at: at(3.5) }),
+        record({ token_id: 'hours', expires_at: at(0.25) }),
+      ]))),
+    }));
+    const rows = await screen.findAllByTestId('fed-row');
+    expect(within(rows[0]).getByTestId('fed-expiry').textContent).toBe('30 days left');
+    expect(within(rows[0]).queryByTestId('fed-expiring')).toBeNull();
+    expect(within(rows[1]).getByTestId('fed-expiring').textContent).toBe('Expires soon: 3 days left');
+    expect(within(rows[2]).getByTestId('fed-expiring').textContent).toMatch(/under a day left \(about 6 h\)/);
+  });
+
+  it('says revoked and expired tokens are not listed (tenant-api keeps no record)', async () => {
+    openAt();
+    expect(await screen.findByTestId('fed-history-note')).toHaveTextContent(/keeps no record/);
+  });
+
+  it('Rotate issues a token of the same kind and description, then offers to revoke the old one', async () => {
+    const a = openAt(api({
+      list: vi.fn(() => Promise.resolve(ok([record({ token_id: 'tok-old', capability: 'logs', description: 'loki pull', account_id: 7, expires_at: at(2) })]))),
+    }));
+    fireEvent.click(await screen.findByTestId('fed-rotate'));
+    await screen.findByTestId('fed-new-token');
+    expect(a.issue).toHaveBeenCalledWith({ tenant_id: 'tenant-x', description: 'loki pull', capability: 'logs' });
+    // the old one is not touched until the new token is saved and the user says so
+    expect(screen.queryByTestId('fed-revoke-old')).toBeNull();
+    fireEvent.click(screen.getByTestId('fed-token-saved'));
+    expect(screen.getByTestId('fed-revoke-old')).toHaveTextContent('tok-old');
+    expect(a.revoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('fed-revoke-old-now'));
+    // asked first: Cancel revokes nothing, the confirmed answer revokes it
+    await answerConfirm('Cancel');
+    expect(a.revoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('fed-revoke-old-now'));
+    await answerConfirm('Revoke the old token');
+    await waitFor(() => expect(a.revoke).toHaveBeenCalledWith('tok-old'));
+    await screen.findByTestId('fed-revoked');
+    expect(screen.queryByTestId('fed-revoke-old')).toBeNull();
+  });
+
+  it('Rotate → Revoke it later: nothing is revoked', async () => {
+    const a = openAt();
+    fireEvent.click(await screen.findByTestId('fed-rotate'));
+    fireEvent.click(await screen.findByTestId('fed-token-saved'));
+    fireEvent.click(screen.getByTestId('fed-revoke-old-later'));
+    expect(screen.queryByTestId('fed-revoke-old')).toBeNull();
+    expect(a.revoke).not.toHaveBeenCalled();
+  });
+
+  it('control: a plain issue offers no revocation after the token is saved', async () => {
+    openAt();
+    await screen.findAllByTestId('fed-row');
+    fireEvent.click(screen.getByTestId('fed-issue'));
+    fireEvent.click(await screen.findByTestId('fed-token-saved'));
+    expect(screen.queryByTestId('fed-revoke-old')).toBeNull();
   });
 });

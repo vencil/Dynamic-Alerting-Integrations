@@ -34,15 +34,12 @@ Revised 2026-12-09: the "START HERE" badge in the "contrast acceptance" item now
 
 ### Example: the step indicator dot
 
-Before the rewrite, the "current step" dot was `bg-blue-600`, fixed at `#2563eb` and unchanged in the dark theme. After the rewrite, wizard.jsx's step indicator reads:
+Before the rewrite, the "current step" dot was `bg-blue-600`, fixed at `#2563eb` and unchanged in the dark theme. After the rewrite, the step bar every step wizard shares (`WizardShell.jsx`, which the getting-started wizard also uses) reads:
 
-```jsx {.quote src="tools/portal/src/getting-started/wizard.jsx"}
-        className={`flex-shrink-0 flex items-center justify-center w-10 h-10 rounded-full font-bold transition-all ${
-          i < step
-            ? "bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]"
-            : i === step
-              ? "bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] ring-4 ring-[color:var(--da-color-focus-ring)]"
-              : "bg-[color:var(--da-color-surface-border)] text-[color:var(--da-color-muted)]"
+```jsx {.quote src="tools/portal/src/interactive/tools/_common/components/WizardShell.jsx"}
+const STEP_ACTIVE = 'border-[color:var(--da-color-accent)] bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]';
+const STEP_DONE = 'border-[color:var(--da-color-success)] bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success)]';
+const STEP_TODO = 'border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)] text-[color:var(--da-color-muted)]';
 ```
 
 `--da-color-accent` has one value per theme in `docs/assets/design-tokens.css`:

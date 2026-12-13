@@ -5,6 +5,7 @@ import { useModalFocusTrap } from '../../_common/hooks/useModalFocusTrap.js';
 import { classifyApiError, apiErrorMessage } from '../../_common/api/classify-error.js';
 import { holdSignIn, leavingForSignIn, redirectToSignIn } from '../../_common/auth/sign-in.js';
 import { apiRequest } from '../../_common/api/api-request.js';
+import { useConfirm } from '../../_common/shell/shell-context.js';
 
 /* ── i18n ──────────────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
@@ -31,6 +32,13 @@ const t = window.__t || ((zh, en) => en);
  * on screen does not leave for sign-in, and no second token is issued over
  * it until the user says it is saved ("I have saved it").
  *
+ * Each row says how long the token has left; one within SOON_DAYS days is
+ * marked. Rotate issues a new token of the same kind and description (there
+ * is no rotate endpoint: it is POST, then — once the new token is saved — an
+ * offer to revoke the old one, which stays valid until revoked). The list
+ * holds unexpired, unrevoked tokens only: tenant-api keeps no record of a
+ * revoked or expired one, so there is no history to show.
+ *
  * Without a tenantId the dialog first asks for one: the offboarding
  * runbook revokes the tokens of a tenant already removed from conf.d
  * (tenant_api_federation_orphaned_tokens), which has no card to select.
@@ -38,6 +46,22 @@ const t = window.__t || ((zh, en) => en);
 
 const ENDPOINT = '/api/v1/federation/tokens';
 const DESCRIPTION_MAX = 256; // characters (Go validate max counts runes)
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SOON_DAYS = 7;
+
+// How long a token has left, from its expires_at (RFC3339) and now (ms).
+function expiryOf(expiresAt, now) {
+  const at = Date.parse(expiresAt);
+  if (Number.isNaN(at)) return { label: '', soon: false, expired: false };
+  const left = at - now;
+  if (left <= 0) return { label: t('已過期', 'Expired'), soon: true, expired: true };
+  const days = Math.floor(left / DAY_MS);
+  const hours = Math.ceil(left / (60 * 60 * 1000));
+  const label = days >= 1
+    ? t(`剩 ${days} 天`, `${days} day${days === 1 ? '' : 's'} left`)
+    : t(`剩不到 1 天（約 ${hours} 小時）`, `under a day left (about ${hours} h)`);
+  return { label, soon: left <= SOON_DAYS * DAY_MS, expired: false };
+}
 
 // An answer as the dialog reads it; no answer at all (network) is thrown,
 // and the callers' catch shows NETWORK_ERROR.
@@ -72,13 +96,24 @@ const monoStyle = { fontFamily: 'var(--da-font-mono)', wordBreak: 'break-all' };
 const tableStyle = { width: '100%', borderCollapse: 'collapse', fontSize: 'var(--da-font-size-sm-md)', marginTop: 'var(--da-space-2)' };
 const cellStyle = { textAlign: 'left', padding: 'var(--da-space-1) var(--da-space-2)', borderBottom: '1px solid var(--da-color-surface-border)', verticalAlign: 'top' };
 const noteStyle = { fontSize: 'var(--da-font-size-sm-md)', color: 'var(--da-color-muted)', margin: 'var(--da-space-2) 0' };
+const soonStyle = {
+  display: 'inline-block',
+  marginTop: 'var(--da-space-1)',
+  padding: '0 var(--da-space-1)',
+  borderRadius: 'var(--da-radius-sm)',
+  border: '1px solid var(--da-color-warning)',
+  backgroundColor: 'var(--da-color-warning-soft)',
+  color: 'var(--da-color-fg)',
+  fontSize: 'var(--da-font-size-xs)',
+};
 const errorStyle = { color: 'var(--da-color-error-text)', fontSize: 'var(--da-font-size-sm-md)', margin: 'var(--da-space-2) 0' };
 
 function FederationTokensModal(props) {
-  const { tenantId: givenTenant, onClose, api = defaultApi } = props || {};
+  const { tenantId: givenTenant, onClose, api = defaultApi, now = Date.now } = props || {};
   const [tenantId, setTenantId] = useState(givenTenant || '');
   const [tenantDraft, setTenantDraft] = useState('');
   const { copy, copied } = useCopyToClipboard();
+  const confirm = useConfirm();
 
   // ask | loading | list | unavailable | refused
   const [phase, setPhase] = useState(givenTenant ? 'loading' : 'ask');
@@ -90,6 +125,10 @@ function FederationTokensModal(props) {
   const [newToken, setNewToken] = useState(null);
   const [revoked, setRevoked] = useState(null);
   const [confirming, setConfirming] = useState(null);
+  // Rotation: the old token id, until the new token is saved (then the
+  // offer to revoke it is shown) and answered.
+  const [rotatedFrom, setRotatedFrom] = useState(null);
+  const [revokeOld, setRevokeOld] = useState(null);
   const busy = useRef(false);
   const [busyView, setBusyView] = useState(false);
   // The one-time token on screen, for the callbacks below (state is stale
@@ -193,9 +232,17 @@ function FederationTokensModal(props) {
     }
   };
 
-  const issue = () => run(async () => {
+  const issue = () => issueWith({ description, capability });
+  const rotate = (rec) => issueWith({
+    description: rec.description || '',
+    capability: rec.capability === 'logs' ? 'logs' : 'metrics',
+    rotating: rec.token_id,
+  });
+
+  const issueWith = ({ description, capability, rotating = null }) => run(async () => {
     setError(null);
     setRevoked(null);
+    setRevokeOld(null);
     if (newToken) return; // the shown token must be acknowledged first
     if ([...description].length > DESCRIPTION_MAX) {
       setError({ remedy: 'fix_request', text: t(`說明最多 ${DESCRIPTION_MAX} 個字元。`, `The description is at most ${DESCRIPTION_MAX} characters.`) });
@@ -223,7 +270,8 @@ function FederationTokensModal(props) {
       return;
     }
     showToken({ token: res.data.token, record: res.data.record || {} });
-    setDescription('');
+    setRotatedFrom(rotating);
+    if (!rotating) setDescription('');
     await load();
   });
 
@@ -231,6 +279,7 @@ function FederationTokensModal(props) {
     setError(null);
     setRevoked(null);
     setConfirming(null);
+    setRevokeOld(null);
     let res;
     try {
       res = await api.revoke(tokenId);
@@ -325,7 +374,12 @@ function FederationTokensModal(props) {
               </button>
               <button
                 style={{ ...styles.button, ...styles.buttonSecondary }}
-                onClick={() => { dropToken(); setConfirmClose(false); }}
+                onClick={() => {
+                  dropToken();
+                  setConfirmClose(false);
+                  // Rotation: the old token is still valid — offer to revoke it.
+                  if (rotatedFrom) { setRevokeOld(rotatedFrom); setRotatedFrom(null); }
+                }}
                 data-testid="fed-token-saved"
               >
                 {t('我已保存', 'I have saved it')}
@@ -345,6 +399,43 @@ function FederationTokensModal(props) {
               </button>
               <button style={{ ...styles.button, ...styles.buttonSecondary }} onClick={() => setConfirmClose(false)}>
                 {t('返回', 'Back')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {revokeOld && (
+          <div role="status" data-testid="fed-revoke-old" style={{ ...noteStyle, color: 'var(--da-color-fg)' }}>
+            <p style={{ margin: '0 0 var(--da-space-2)' }}>
+              {t(`新 token 已簽發。舊的 ${revokeOld} 在撤銷前仍然有效；確認使用端都換成新 token 後再撤銷。`,
+                `The new token is issued. The old one, ${revokeOld}, stays valid until revoked; revoke it once every client uses the new token.`)}
+            </p>
+            <div style={styles.buttonGroup}>
+              <button
+                style={{ ...styles.button, ...styles.buttonDanger }}
+                // Revoking cannot be undone: asked first, as each row's Revoke is.
+                onClick={async () => {
+                  const old = revokeOld;
+                  const yes = await confirm({
+                    tone: 'danger',
+                    title: t(`撤銷舊 token ${old}？`, `Revoke the old token ${old}?`),
+                    consequence: t('撤銷後無法復原：仍在使用它的端點會在約 2 分鐘內被拒。',
+                      'This cannot be undone: a client still using it is refused within about 2 minutes.'),
+                    confirmLabel: t('撤銷舊 token', 'Revoke the old token'),
+                  });
+                  if (yes) revoke(old);
+                }}
+                disabled={busyView}
+                data-testid="fed-revoke-old-now"
+              >
+                {t('撤銷舊 token', 'Revoke the old token')}
+              </button>
+              <button
+                style={{ ...styles.button, ...styles.buttonSecondary }}
+                onClick={() => setRevokeOld(null)}
+                data-testid="fed-revoke-old-later"
+              >
+                {t('稍後再撤銷', 'Revoke it later')}
               </button>
             </div>
           </div>
@@ -380,7 +471,16 @@ function FederationTokensModal(props) {
                       <td style={cellStyle}>{rec.capability === 'logs' ? 'logs' : 'metrics'}</td>
                       <td style={cellStyle}>{rec.description || '—'}</td>
                       <td style={cellStyle}>{rec.issued_by}</td>
-                      <td style={cellStyle}>{rec.expires_at}</td>
+                      <td style={cellStyle}>
+                        {rec.expires_at}
+                        {(() => {
+                          const left = expiryOf(rec.expires_at, now());
+                          if (!left.label) return null;
+                          return left.soon
+                            ? <><br /><span style={soonStyle} data-testid="fed-expiring">{left.expired ? left.label : `${t('即將到期', 'Expires soon')}: ${left.label}`}</span></>
+                            : <><br /><span style={{ fontSize: 'var(--da-font-size-xs)', color: 'var(--da-color-muted)' }} data-testid="fed-expiry">{left.label}</span></>;
+                        })()}
+                      </td>
                       <td style={cellStyle}>
                         {confirming === rec.token_id ? (
                           <>
@@ -400,14 +500,25 @@ function FederationTokensModal(props) {
                             </button>
                           </>
                         ) : (
-                          <button
-                            style={{ ...styles.button, ...styles.buttonSecondary }}
-                            onClick={() => setConfirming(rec.token_id)}
-                            disabled={busyView}
-                            data-testid="fed-revoke"
-                          >
-                            {t('撤銷', 'Revoke')}
-                          </button>
+                          <>
+                            <button
+                              style={{ ...styles.button, ...styles.buttonSecondary }}
+                              onClick={() => rotate(rec)}
+                              disabled={busyView || Boolean(newToken)}
+                              data-testid="fed-rotate"
+                              title={t('簽發同類型、同說明的新 token，再決定何時撤銷這個', 'Issue a new token of the same kind and description, then choose when to revoke this one')}
+                            >
+                              {t('輪替', 'Rotate')}
+                            </button>
+                            <button
+                              style={{ ...styles.button, ...styles.buttonSecondary }}
+                              onClick={() => setConfirming(rec.token_id)}
+                              disabled={busyView}
+                              data-testid="fed-revoke"
+                            >
+                              {t('撤銷', 'Revoke')}
+                            </button>
+                          </>
                         )}
                       </td>
                     </tr>
@@ -415,6 +526,11 @@ function FederationTokensModal(props) {
                 </tbody>
               </table>
             )}
+
+            <p style={noteStyle} data-testid="fed-history-note">
+              {t('已撤銷或已過期的 token 不會列出：tenant-api 不保留它們的紀錄。',
+                'Revoked and expired tokens are not listed: tenant-api keeps no record of them.')}
+            </p>
 
             <fieldset style={{ border: 'none', padding: 0, marginTop: 'var(--da-space-4)' }}>
               <legend style={styles.formLabel}>{t('簽發新 token', 'Issue a new token')}</legend>

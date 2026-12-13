@@ -218,3 +218,31 @@ describe('TenantCard', () => {
     expect(onToggleSelect).toHaveBeenCalledTimes(1);
   });
 });
+
+// A mode the data does not hold is "—" with its reason, never the word
+// "unknown" (the stat cards already say "—"; the card said "unknown").
+describe('TenantCard — a mode the data does not hold', () => {
+  const renderMode = (extra: Record<string, unknown>) => render(
+    <TenantCard name="t-1" data={{ ...tenantData, ...extra }} isSelected={false}
+      pendingPR={null} modeColors={modeColors} {...noopHandlers} />,
+  );
+
+  it('tenant-api could not derive it: "—" and why', () => {
+    renderMode({ operational_mode: 'unknown', operational_mode_source: 'config' });
+    const cell = screen.getByTestId('tenant-mode-unknown');
+    expect(cell.textContent).toMatch(/^—/);
+    expect(cell.textContent).toMatch(/could not read the config/);
+    expect(screen.queryByText('unknown')).toBeNull();
+  });
+
+  it('the offline copy holds none: "—" and why', () => {
+    renderMode({ operational_mode: 'unknown' });
+    expect(screen.getByTestId('tenant-mode-unknown').textContent).toMatch(/not in the offline copy/);
+  });
+
+  it('control: a derived mode is shown as it is', () => {
+    renderMode({ operational_mode: 'silent' });
+    expect(screen.queryByTestId('tenant-mode-unknown')).toBeNull();
+    expect(screen.getByText('silent')).toBeInTheDocument();
+  });
+});

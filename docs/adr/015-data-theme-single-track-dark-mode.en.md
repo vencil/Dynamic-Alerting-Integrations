@@ -44,8 +44,8 @@ The rules:
 
 The component writes its background once, referencing `--da-color-surface`:
 
-```jsx {.quote src="tools/portal/src/interactive/tools/master-onboarding.jsx"}
-<div className="border border-[color:var(--da-color-surface-border)] rounded-lg p-5 bg-[color:var(--da-color-surface)]">
+```jsx {.quote src="tools/portal/src/interactive/tools/alert-builder.jsx"}
+          <div className="p-5 border border-[color:var(--da-color-surface-border)] rounded-lg bg-[color:var(--da-color-surface)]">
 ```
 
 That token has a light and a dark value in `design-tokens.css`; the dark value sits under `[data-theme="dark"]`:

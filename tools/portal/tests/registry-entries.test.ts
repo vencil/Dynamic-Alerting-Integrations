@@ -10,7 +10,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { entrySource, loadRegistry, publicRegistry, PUBLIC_FIELDS } from '../registry-entries.mjs';
+import {
+  entrySource, HUB_SECTIONS, loadHubSections, loadRegistry, publicRegistry, PUBLIC_FIELDS,
+} from '../registry-entries.mjs';
 import { SHELLS } from '../entries/mount-tool.jsx';
 
 const withRegistry = (text: string, fn: (file: string) => void) => {
@@ -39,7 +41,12 @@ describe('tool-registry.yaml as the build reads it', () => {
     const tool = tools.find((t: { key: string }) => t.key === 'recipe-builder');
     const src = entrySource(tool);
     expect(src).toContain('tools/portal/src/interactive/tools/recipe-builder.jsx');
-    expect(src).toContain('mountTool(Tool, "recipe-builder", "centered");');
+    expect(src).toContain('mountTool(Tool, "recipe-builder", "centered", {"en":"Custom Alert Recipe Builder"');
+  });
+
+  it('a tool with no shell: gets null, and its title for the page header', () => {
+    const tool = tools.find((t: { key: string }) => t.key === 'tenant-manager');
+    expect(entrySource(tool)).toContain('mountTool(Tool, "tenant-manager", null, {"en":"Tenant Manager","zh":"租戶管理器"});');
   });
 
   it.each([
@@ -58,5 +65,14 @@ describe('tool-registry.yaml as the build reads it', () => {
     const fields = new Set(out.tools.flatMap((t: object) => Object.keys(t)));
     expect([...fields].every((f) => PUBLIC_FIELDS.includes(f))).toBe(true);
     expect(fields.has('file')).toBe(false);
+  });
+
+  it('the Hub gets the icons and role entries, nothing else beside the tools', () => {
+    const out = publicRegistry(tools, loadHubSections());
+    expect(Object.keys(out).sort()).toEqual(['tools', ...HUB_SECTIONS].sort());
+    expect(out.roles.map((r: { role: string }) => r.role)).toEqual(['tenant', 'platform', 'domain']);
+    expect(Object.keys(out.icons)).toContain('dashboard');
+    // A section the registry does not hold is left out, not shipped empty.
+    withRegistry('tools: []\n', (file) => expect(loadHubSections(file)).toEqual({}));
   });
 });

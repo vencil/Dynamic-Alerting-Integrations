@@ -87,6 +87,10 @@ def parse_registry(path: str) -> list:
         # Top-level `tools:` header
         if stripped == "tools:":
             continue
+        # Any other top-level key (`icons:`, `roles:`) ends the tool list:
+        # its fields are not a tool's.
+        if re.match(r"^[a-z_]+:", line):
+            break
 
         # New tool entry: `- key: xxx` (with optional leading whitespace)
         m_tool = re.match(r"^- key:\s*(.+)$", stripped)

@@ -20,10 +20,11 @@
  * deterministic, backend-free render.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent, cleanup } from '@testing-library/react';
 import TenantManager from '../src/interactive/tools/tenant-manager.jsx';
 import { DEMO_TENANTS, DEMO_GROUPS } from '../src/interactive/tools/tenant-manager/fixtures/demo-tenants.js';
 import { apiFixture } from './helpers/api-fixture';
+import { renderInShell } from './helpers/in-shell';
 
 // useTenantData ESM-imports DEMO_TENANTS / DEMO_GROUPS (TRK-230z Wave 2 — the
 // former window.__DEMO_* registration is gone). Mock the fixtures module so the
@@ -60,7 +61,7 @@ afterEach(() => {
 });
 
 async function renderAndSettle() {
-  const utils = render(<TenantManager />);
+  const utils = renderInShell(<TenantManager />);
   // The orchestrator shows a <Loading> spinner until the data chain
   // resolves; wait for the real UI (the search box) to appear.
   await waitFor(() => expect(screen.getByLabelText('Search')).toBeInTheDocument());
@@ -108,7 +109,8 @@ describe('TenantManager — last-mile activation', () => {
     await waitFor(() => expect(screen.queryAllByText('prod-mariadb-01').length).toBe(0));
     expect(screen.getAllByText('staging-pg-01').length).toBeGreaterThan(0);
     // …and the active-group panel still surfaces the selection.
-    expect(screen.getByRole('region', { name: 'Group: All Staging' })).toBeInTheDocument();
+    // (its own chunk, loaded on first use)
+    expect(await screen.findByRole('region', { name: 'Group: All Staging' })).toBeInTheDocument();
   });
 
   it('domain dropdown options are derived from filterOptions (live data), not hardcoded', async () => {
@@ -680,7 +682,7 @@ describe('TenantManager — P7c /me access posture (#962 follow-up #6)', () => {
     stubFetchMeStatus(403);
     await renderAndSettle();
     // The server-driven notice appears (role=status), authenticated-but-no-access.
-    const notice = await screen.findByTestId('access-forbidden-notice');
+    const notice = await screen.findByTestId('capability-banner');
     expect(notice.getAttribute('role')).toBe('status');
     expect(notice.textContent).toMatch(/access to any tenant|沒有任何租戶的存取權限/);
     // 403 carries no identity payload → the authUser-gated IdentityStrip stays off.
@@ -694,7 +696,7 @@ describe('TenantManager — P7c /me access posture (#962 follow-up #6)', () => {
   it('401 → unauthenticated notice (not the forbidden copy) + no write controls', async () => {
     stubFetchMeStatus(401);
     await renderAndSettle();
-    const notice = await screen.findByTestId('access-forbidden-notice');
+    const notice = await screen.findByTestId('capability-banner');
     expect(notice.getAttribute('role')).toBe('status');
     expect(notice.textContent).toMatch(/not signed in|尚未登入/);
     // must NOT show the "no tenant access" (403) copy — the two are distinct
@@ -706,10 +708,13 @@ describe('TenantManager — P7c /me access posture (#962 follow-up #6)', () => {
   it('demo mode (fetch rejects) → NO access notice, says it is demo data, read-only (#3306)', async () => {
     // File-level beforeEach already stubs every fetch to reject → demo mode.
     await renderAndSettle();
-    // No server said 403/401, so the access notice must not appear…
-    expect(screen.queryByTestId('access-forbidden-notice')).toBeNull();
-    // …the page says the tenants are demo data…
-    expect(await screen.findByTestId('offline-data-notice')).toHaveTextContent(/Demo data/);
+    // One banner: the tenants are demo data; no server said 403/401, so no
+    // access reason rides along…
+    const banner = await screen.findByTestId('capability-banner');
+    expect(screen.getAllByTestId('capability-banner')).toHaveLength(1);
+    expect(banner).toHaveAttribute('data-mode', 'demo');
+    expect(banner).toHaveTextContent(/Demo data/);
+    expect(banner).not.toHaveTextContent(/signed in|access to any tenant/);
     // …and offers no write: nothing it wrote would reach anything.
     const sidebar = screen.getByRole('complementary', { name: 'Group management sidebar' });
     expect(within(sidebar).queryByRole('button', { name: 'Create new group' })).toBeNull();
@@ -913,6 +918,22 @@ describe('TenantManager — federation tokens entry point', () => {
     await renderAndSettle();
     fireEvent.click(await screen.findByTestId('open-federation-tokens-by-id'));
     await screen.findByTestId('fed-tenant-id');
+  });
+
+  it('custom alerts: over demo data the button is off and says why; over live data it is on', async () => {
+    await renderAndSettle();
+    const [first] = screen.getAllByRole('checkbox', { name: /^Select / });
+    fireEvent.click(first);
+    const off = await screen.findByRole('button', { name: 'Custom Alerts' });
+    expect(off).toBeDisabled();
+    expect(off).toHaveAccessibleDescription('Custom alerts are read from tenant-api, which is not connected.');
+    cleanup();
+    stubLive();
+    await renderAndSettle();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select prod-mariadb-01' }));
+    const on = await screen.findByRole('button', { name: 'Custom Alerts' });
+    expect(on).toBeEnabled();
+    expect(on).not.toHaveAttribute('aria-describedby');
   });
 
   it('demo data → no button, even with one tenant selected', async () => {
