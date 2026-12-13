@@ -159,12 +159,6 @@
     },
     {
       "kind": "test-only-export",
-      "file": "src/interactive/tools/config-lint/lint.js",
-      "name": "parseYaml",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
       "file": "src/interactive/tools/migration-simulator.jsx",
       "name": "convertRules",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
