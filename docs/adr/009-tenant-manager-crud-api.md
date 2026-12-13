@@ -143,7 +143,7 @@ oauth2-proxy 支援主流 IdP（GitHub、Google、Azure AD、通用 OIDC），�
 
 **並行寫入的衝突**
 
-多個操作者同時寫同一個租戶的設定時可能衝突。API 的寫入由 writer lock 序列化；commit 之後比對這個 commit 的 parent 是否仍是寫入前記下的 HEAD，不是就回 409。回 409 時這筆寫入**已經 commit、不會回滾**（[#1535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1535)）。「讀到之後、寫入之前被別人改過」（lost update）要靠選用的 `X-DA-Base-Hash` 前置條件：請求帶上讀取時拿到的雜湊值，檔案已經變了就回 409。這個標頭只在直接寫回模式有效。
+多個操作者同時寫同一個租戶的設定時可能衝突。API 的寫入由 writer lock 序列化；commit 之後比對這個 commit 的 parent 是否仍是寫入前記下的 HEAD，不是就回 409。回 409 時這筆寫入**已經 commit、不會回滾**（[#1535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1535)）。「讀到之後、寫入之前被別人改過」（lost update）要靠 `X-DA-Base-Hash` 前置條件（`PUT /tenants/{id}` 選用、custom-alerts 必填）：請求帶上讀取時拿到的雜湊值，檔案已經變了就回 409。這個標頭只在直接寫回模式有效。
 
 **不涵蓋的範圍**
 

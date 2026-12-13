@@ -66,9 +66,19 @@ func newTreeFixture(t *testing.T) *treeFixture {
 // non-tenant route (batch).
 func (f *treeFixture) do(t *testing.T, h http.HandlerFunc, perm rbac.Permission, group, method, path, tenantID, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return f.doWithBaseHash(t, h, perm, group, method, path, tenantID, "", body)
+}
+
+// doWithBaseHash is do with baseHash sent as the X-DA-Base-Hash header
+// (#4800); baseHash "" sends no header.
+func (f *treeFixture) doWithBaseHash(t *testing.T, h http.HandlerFunc, perm rbac.Permission, group, method, path, tenantID, baseHash, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	req := newRequestWithChiParam(method, path, "id", tenantID, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", group)
+	if baseHash != "" {
+		req.Header.Set(BaseHashHeader, baseHash)
+	}
 	if strings.HasPrefix(body, "{") {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -470,8 +480,8 @@ func TestTreeUnreadable_CustomAlertsOnSelfLoopTargetIs404(t *testing.T) {
 	if err := os.Symlink("tu-l.yaml", filepath.Join(f.dir, "tu-l.yaml")); err != nil {
 		t.Skipf("symlink: %v", err)
 	}
-	w := f.do(t, PutTenantCustomAlerts(f.d), rbac.PermWrite, "platform", "PUT", "/api/v1/tenants/tu-l/custom-alerts", "tu-l",
-		`{"custom_alerts":[],"base_hash":"0000000000000000"}`)
+	w := f.doWithBaseHash(t, PutTenantCustomAlerts(f.d), rbac.PermWrite, "platform", "PUT", "/api/v1/tenants/tu-l/custom-alerts", "tu-l",
+		"0000000000000000", `{"custom_alerts":[]}`)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("custom-alerts on a self-loop tenant file = %d, want 404: %s", w.Code, w.Body.String())
 	}

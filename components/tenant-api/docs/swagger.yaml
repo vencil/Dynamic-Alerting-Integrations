@@ -1129,12 +1129,6 @@ definitions:
     type: object
   internal_handler.PutCustomAlertsRequest:
     properties:
-      base_hash:
-        description: |-
-          BaseHash is the source_hash the client got from GET. REQUIRED —
-          optimistic concurrency is the safe default, not opt-in: an empty
-          base_hash would silently disable clobber protection (self-review F2).
-        type: string
       custom_alerts:
         description: |-
           CustomAlerts is the desired FULL recipe list (collection-replace —
@@ -1438,10 +1432,10 @@ definitions:
         type: array
       source_hash:
         description: |-
-          SourceHash is SHA-256[:16] of the raw tenant file. Clients echo it
-          back as `base_hash` on PUT .../custom-alerts for optimistic-
-          concurrency (ADR-024 §3): the write 409s if the file changed
-          underneath them.
+          SourceHash is SHA-256[:16] of the raw tenant file. Clients send it
+          back in the X-DA-Base-Hash header of PUT /tenants/{id} (optional) and
+          PUT .../custom-alerts (required) for optimistic concurrency (ADR-024
+          §3, #4800): the write 409s if the file changed underneath them.
         type: string
       validation_notices:
         items:
@@ -2930,7 +2924,7 @@ paths:
         Merges the supplied recipe array into the tenant's
         `_custom_alerts` (comment-preserving AST edit), validates
         (S5 Go validator), and commits. Optimistic concurrency via
-        base_hash (409 on drift). Empty array deletes the key.
+        the required X-DA-Base-Hash header (409 on drift). Empty array deletes the key.
         409 TENANT_CONFIG_NOT_LOADABLE config_error not_round_trippable when re-encoding the tenant file would change content other than _custom_alerts (#2903; the message names the first difference inside the tenant's own block; nothing written).
         409 TENANT_CONFIG_NOT_LOADABLE (with tenant_id, config_error) when the tenant's file cannot be loaded as a
         tenant config (malformed_yaml | invalid_config, as on GET): repair the tenant file itself first. A
@@ -2947,8 +2941,8 @@ paths:
         409 TENANT_GIT_MANAGED when the tenant is git-managed (#3064): its conf.d file is not API-shaped (shared
         with other tenants, a name that is not the declared id, several documents, YAML indirection where tenants are
         declared, or not YAML), so GET shows no custom_alerts or source_hash and no edit can be based on them; judged
-        before the base_hash check; nothing written. For an API-managed tenant the file holds that tenant alone, so
-        base_hash (the whole file's source_hash) covers exactly its content. A 409 CONFLICT carries
+        before the X-DA-Base-Hash check; nothing written. For an API-managed tenant the file holds that tenant alone, so
+        X-DA-Base-Hash (the whole file's source_hash) covers exactly its content. A 409 CONFLICT carries
         current_source_hash only when the current file is API-shaped.
       parameters:
       - description: Tenant ID
@@ -2956,7 +2950,14 @@ paths:
         name: id
         required: true
         type: string
-      - description: Desired recipe list + base_hash
+      - description: 'Optimistic concurrency (#4800): the source_hash GET /tenants/{id}
+          returned. 409 if the file changed since; 400 when absent, malformed or given
+          on two lines (in PR mode the route answers 501 first)'
+        in: header
+        name: X-DA-Base-Hash
+        required: true
+        type: string
+      - description: Desired recipe list
         in: body
         name: body
         required: true
@@ -2987,9 +2988,9 @@ paths:
             $ref: '#/definitions/ErrorResponse'
         "409":
           description: 'Conflict: the tenant is git-managed (TENANT_GIT_MANAGED, #3064),
-            base_hash drift (CONFLICT), the tenant file cannot be loaded or is not
-            a regular file (TENANT_CONFIG_NOT_LOADABLE), the tenant is declared by
-            another conf.d file (TENANT_DECLARED_ELSEWHERE), or code TENANT_TREE_UNREADABLE
+            X-DA-Base-Hash drift (CONFLICT), the tenant file cannot be loaded or is
+            not a regular file (TENANT_CONFIG_NOT_LOADABLE), the tenant is declared
+            by another conf.d file (TENANT_DECLARED_ELSEWHERE), or code TENANT_TREE_UNREADABLE
             when conf.d holds an unresolvable symlink (dangling, looping, or with
             a non-directory in its path) other than the file this write replaces (#2939,
             ADR-036 §4: the tree after the write is judged; repair it in git; nothing

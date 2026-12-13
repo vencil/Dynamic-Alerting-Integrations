@@ -327,11 +327,11 @@ func TestPutCustomAlerts_DeprecatedKeyFile_200CarriesWarnings(t *testing.T) {
 			"recipe": "threshold", "name": "q", "metric": "qd",
 			"op": ">", "window": "5m", "threshold": "1:warning",
 		}},
-		"base_hash": cfg.ComputeSourceHash([]byte(tenantYAML)),
 	}
 	raw, _ := json.Marshal(payload)
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBuffer(raw))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(tenantYAML)))
 	writeTestIdentity(req)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)

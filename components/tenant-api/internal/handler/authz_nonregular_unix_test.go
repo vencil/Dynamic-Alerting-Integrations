@@ -196,9 +196,20 @@ func newNonRegularFixture(t *testing.T, makeEntry func(t *testing.T, dir, tenant
 func (f *nonRegularFixture) serve(t *testing.T, h http.HandlerFunc, perm rbac.Permission,
 	method, path, tenantID, body string) (*httptest.ResponseRecorder, time.Duration) {
 	t.Helper()
+	return f.serveWithBaseHash(t, h, perm, method, path, tenantID, "", body)
+}
+
+// serveWithBaseHash is serve with baseHash sent as the X-DA-Base-Hash header
+// (#4800); baseHash "" sends no header.
+func (f *nonRegularFixture) serveWithBaseHash(t *testing.T, h http.HandlerFunc, perm rbac.Permission,
+	method, path, tenantID, baseHash, body string) (*httptest.ResponseRecorder, time.Duration) {
+	t.Helper()
 	req := newRequestWithChiParam(method, path, "id", tenantID, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
+	if baseHash != "" {
+		req.Header.Set(BaseHashHeader, baseHash)
+	}
 	w := httptest.NewRecorder()
 	took := withinBound(t, method+" "+path, func() {
 		wrapWithRBACMiddleware(h, f.mgr, perm, PathID).ServeHTTP(w, req)
@@ -320,9 +331,9 @@ func TestPutTenantCustomAlerts_NonRegularTenantFileRefusedAtOnce(t *testing.T) {
 			f := newNonRegularFixture(t, kind.make)
 			before := f.state(t)
 
-			w, took := f.serve(t, PutTenantCustomAlerts(f.d), rbac.PermWrite,
+			w, took := f.serveWithBaseHash(t, PutTenantCustomAlerts(f.d), rbac.PermWrite,
 				"PUT", "/api/v1/tenants/"+nonRegularTenantID+"/custom-alerts", nonRegularTenantID,
-				`{"custom_alerts":[],"base_hash":"0000000000000000"}`)
+				"0000000000000000", `{"custom_alerts":[]}`)
 			f.assertNotRegularRefusal(t, w, took)
 			f.assertNothingWritten(t, before)
 		})

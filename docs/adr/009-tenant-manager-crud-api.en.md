@@ -137,7 +137,7 @@ oauth2-proxy supports the mainstream IdPs (GitHub, Google, Azure AD, generic OID
 
 **Conflicts between concurrent writes**
 
-Several operators writing the same tenant's config at the same time can conflict. API writes are serialized by the writer lock; after the commit, its parent is compared with the HEAD recorded before the write, and a mismatch returns 409. By then the write is **already committed and is not rolled back** ([#1535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1535)). A change made by someone else between the read and the write (a lost update) is caught only by the opt-in `X-DA-Base-Hash` precondition: the request carries the hash it got when reading, and if the file has changed since, the API returns 409. This header only works in direct write-back mode.
+Several operators writing the same tenant's config at the same time can conflict. API writes are serialized by the writer lock; after the commit, its parent is compared with the HEAD recorded before the write, and a mismatch returns 409. By then the write is **already committed and is not rolled back** ([#1535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1535)). A change made by someone else between the read and the write (a lost update) is caught only by the `X-DA-Base-Hash` precondition (optional on `PUT /tenants/{id}`, required on custom-alerts): the request carries the hash it got when reading, and if the file has changed since, the API returns 409. This header only works in direct write-back mode.
 
 **Out of scope**
 

@@ -859,12 +859,13 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 			return w
 		}, http.StatusConflict, true},
 		{"custom alerts", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
-			b, err := json.Marshal(PutCustomAlertsRequest{CustomAlerts: &[]map[string]any{}, BaseHash: cfg.ComputeSourceHash([]byte(flat))})
+			b, err := json.Marshal(PutCustomAlertsRequest{CustomAlerts: &[]map[string]any{}})
 			if err != nil {
 				t.Fatal(err)
 			}
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, bytes.NewBuffer(b))
 			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(flat)))
 			w := httptest.NewRecorder()
 			wrapWithRBACMiddleware(PutTenantCustomAlerts(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w

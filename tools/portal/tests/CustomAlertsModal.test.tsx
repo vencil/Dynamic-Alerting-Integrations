@@ -138,14 +138,14 @@ describe('CustomAlertsModal', () => {
     expect(screen.queryByTestId('recipe-gone')).toBeNull();
   });
 
-  it('save sends {custom_alerts, base_hash} and shows a notice on 200', async () => {
+  it('save sends {custom_alerts} with the base hash beside it and shows a notice on 200', async () => {
     const ft = fetchTenant([{ recipe: 'threshold', name: 'a', metric: 'm', threshold: '1', window: '5m' }], 'h1');
     const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' }) }));
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('notice')).toBeInTheDocument());
-    expect(save).toHaveBeenCalledWith('db-a', expect.objectContaining({ base_hash: 'h1' }));
+    expect(save).toHaveBeenCalledWith('db-a', { custom_alerts: expect.any(Array) }, 'h1');
     expect(save.mock.calls[0][1].custom_alerts).toHaveLength(1);
     // no warnings in the response → the advisory block never renders
     expect(screen.queryByTestId('deprecation-warnings')).toBeNull();
@@ -572,5 +572,32 @@ describe('CustomAlertsModal', () => {
     fireEvent.keyDown(screen.getByTestId('custom-alerts-modal'), { key: 'Escape' });
     expect(confirmSpy).not.toHaveBeenCalled(); // not dirty
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+// #4800: the default save sends the base hash as the X-DA-Base-Hash header —
+// tenant-api refuses a body base_hash as an unknown field.
+describe('CustomAlertsModal default save', () => {
+  it('sends X-DA-Base-Hash and a body without base_hash', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({
+      ok: true, status: 200, headers: new Headers(),
+      json: () => Promise.resolve(apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' })),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const ft = fetchTenant([{ recipe: 'threshold', name: 'a', metric: 'm', threshold: '1', window: '5m' }], 'h1');
+      render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} />);
+      await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+      fireEvent.click(screen.getByTestId('save'));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      const [url, init] = fetchMock.mock.calls[0] as any[];
+      expect(String(url)).toMatch(/\/api\/v1\/tenants\/db-a\/custom-alerts$/);
+      expect(init.method).toBe('PUT');
+      expect(init.headers['X-DA-Base-Hash']).toBe('h1');
+      const body = JSON.parse(init.body);
+      expect(Object.keys(body)).toEqual(['custom_alerts']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
