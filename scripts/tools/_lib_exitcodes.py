@@ -1069,7 +1069,6 @@ def _write_report(report: Report) -> int:
         _write_document(text + "\n")
     except OSError as exc:  # this write is stdout's
         _stdout_failed(exc)
-        _report_stdout_failure(exc)
     return report.status
 
 
