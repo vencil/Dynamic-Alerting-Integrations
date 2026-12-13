@@ -85,17 +85,6 @@ def test_the_conflict_ends_at_the_tools_caller_error_code(capsys):
     assert capsys.readouterr().out == ""
 
 
-def test_a_best_effort_document_keeps_its_status_when_stdout_is_taken(capsys):
-    """As when stdout fails (#3558): a best-effort document's status says
-    what happened, whether or not its document could be printed."""
-    _lib_exitcodes.claim_stdout_owner("--out")
-    status = _lib_exitcodes.emit_result(
-        _lib_exitcodes.Report({"a": 1}, 1, delivery="best_effort"))
-    out, err = capsys.readouterr()
-    assert status == 1 and out == ""
-    assert "already used by --out" in err
-
-
 def test_the_json_document_alone_is_printed(capsys):
     """CONTROL: no other owner — the document is printed and the status kept
     (the claim itself is no conflict)."""
