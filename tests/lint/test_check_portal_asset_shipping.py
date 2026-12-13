@@ -288,6 +288,33 @@ class TestCommentsAreNotLoadSites:
         assert urls == {"/assets/kept.png"}, urls
 
 
+class TestReassignedNamesAreNotTraced:
+    """#4570 (CodeRabbit round 7): an identifier was traced to its FIRST
+    declaration; `let p = '/assets/a.json'; p = other; fetch(p)` was read
+    as a load of a.json — the real load unseen, a miss."""
+
+    JS = "tools/portal/src/x.js"
+
+    @pytest.mark.parametrize("text", [
+        "let p = '/assets/a.json';\np = '/assets/b.json';\nfetch(p);\n",
+        "let p = '/assets/a.json';\nif (x) { p = pick(); }\nfetch(p);\n",
+        "let p = '/assets/';\np += name;\nfetch(p);\n",
+        "var p = '/assets/a.json';\nvar p = other;\nfetch(p);\n",
+        "let b = '/assets/';\nb = '/x/';\nfetch(`${b}a.json`);\n",
+    ])
+    def test_a_name_given_another_value_is_unresolvable(self, text):
+        assert [u for _e, u in gate.extract_references(self.JS, text)] == [""], text
+
+    @pytest.mark.parametrize("text", [
+        "const p = '/assets/a.json';\nfetch(p);\n",
+        "const p = '/assets/a.json';\nif (p === q) {}\nfetch(p);\n",
+        "const p = '/assets/a.json';\nconst f = (p) => p;\nfetch(p);\n",
+        "const p = '/assets/a.json';\no.p = 1;\nfetch(p);\n",
+    ])
+    def test_one_value_is_still_traced(self, text):
+        assert [u for _e, u in gate.extract_references(self.JS, text)] == ["/assets/a.json"], text
+
+
 class TestFailClosed:
     def test_untraceable_expression_is_a_violation(self, tmp_path):
         root = _tree(tmp_path, sources={

@@ -253,12 +253,26 @@ def _leading_literal(expr: str) -> tuple[str, bool] | None:
     return None
 
 
+def _assignments(text: str, name: str) -> int:
+    """How many times *name* is given a value in *text*: a declaration's
+    ``=``, a plain or compound assignment, a default parameter. Not ``==``,
+    ``=>``, nor a property ``x.name =`` (another binding)."""
+    return len(re.findall(
+        r"(?<![\w$.])" + re.escape(name)
+        + r"\s*(?:\*\*|<<|>>>?|\?\?|\|\||&&|[-+*/%&|^])?=(?![=>])", text))
+
+
 def _assignment_rhs(text: str, name: str) -> str | None:
-    """Find ``const|let|var <name> = <rhs>`` in the same file and return the rhs."""
+    """Find ``const|let|var <name> = <rhs>`` in the same file and return the
+    rhs — only when that is the one value the name is ever given (#4570): a
+    `let` assigned again, or a name declared twice, has a value the first
+    declaration does not tell."""
     match = re.search(
         r"\b(?:const|let|var)\s+" + re.escape(name) + r"\s*=\s*", text
     )
-    return None if match is None else _read_expression(text, match.end())
+    if match is None or _assignments(text, name) != 1:
+        return None
+    return _read_expression(text, match.end())
 
 
 def _resolve(expr: str, text: str, depth: int = 0) -> tuple[str, bool] | None:
