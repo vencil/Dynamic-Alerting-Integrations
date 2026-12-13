@@ -12,6 +12,7 @@ purpose: |
       `measureRef` report their own height, and every row takes the
       tallest seen (re-measured when the column count changes), so a tall
       card never overlaps the row below — shorter ones get whitespace.
+      A cell that leaves the document stops being observed.
     - `containerRef` is a callback ref: the scroll / resize tracking
       binds when the container mounts, which is often after a loading
       screen, and unbinds when it unmounts.
@@ -97,12 +98,17 @@ function useVirtualGrid({ items, rowHeight, columnCount, minColumnWidth, oversca
     report(node.offsetHeight);
     if (typeof ResizeObserver === 'undefined') return;
     if (!cellObserver.current) {
-      cellObserver.current = new ResizeObserver((entries) => {
+      const observer = new ResizeObserver((entries) => {
         for (const entry of entries) {
+          // React 18 calls this ref with null on unmount, not with the node,
+          // so the node is let go here: leaving the document shrinks its box
+          // to 0x0, which reports it once more.
+          if (!entry.target.isConnected) { observer.unobserve(entry.target); continue; }
           const box = entry.borderBoxSize && entry.borderBoxSize[0];
           report(box ? box.blockSize : entry.target.offsetHeight);
         }
       });
+      cellObserver.current = observer;
     }
     cellObserver.current.observe(node);
   }, [report]);
