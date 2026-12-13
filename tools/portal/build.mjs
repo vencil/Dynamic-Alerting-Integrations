@@ -123,8 +123,8 @@ async function loadManifest() {
   const path = resolve(__dirname, 'manifest.json');
   const raw = await readFile(path, 'utf8');
   const data = JSON.parse(raw);
-  if (!Array.isArray(data.entries)) {
-    throw new Error(`manifest.json must contain { "entries": [...] }`);
+  if (!Array.isArray(data.entries) || data.entries.length === 0) {
+    throw new Error(`manifest.json must contain a non-empty { "entries": [...] }`);
   }
   return data.entries;
 }
@@ -143,10 +143,10 @@ function buildConfig(entryPoints, { watch = false } = {}) {
     splitting: true,
     platform: 'browser',
     sourcemap: 'linked',
-    // React + ReactDOM are bundled into each tool's dist (~140KB) so
-    // browser pages can `<script type="module" src="dist/X.js">` without
-    // an import map or CDN dependency. Per-tool React instance is fine
-    // because each tool is its own page (no cross-tool sharing).
+    // React + ReactDOM are bundled, not loaded from a CDN: with
+    // `splitting: true` they land in a chunk shared by every tool, so a
+    // page needs no import map and no global React. Each tool is its own
+    // page, so the one React instance per page is the tool's.
     plugins: [stripFrontmatterPlugin()],
     // Explicit nodePaths pins `react` / `react-dom/client` / etc. to the
     // build harness's own deps. Since TRK-242 the sources live under
@@ -158,27 +158,12 @@ function buildConfig(entryPoints, { watch = false } = {}) {
     // and dev-only warnings, trimming the bundle by ~85% (1.1MB → ~150KB).
     // Watch mode (--watch) runs unminified for clearer stack traces.
     //
-    // TD-033 history (logged so the next dev doesn't regress):
-    //   Pre-TD-033 used `define: { React: 'globalThis.__bundledReact' }`
-    //   paired with a `_setup-globals.js` side-effect import to satisfy
-    //   the legacy `const { useState } = React;` pattern in component
-    //   files. That broke under esbuild's `splitting: true` because
-    //   chunks containing the destructure could execute BEFORE the
-    //   chunk that ran the global assignment.
-    //
-    //   First fix attempt (TD-033a) tried `inject: [react-shim]`. That
-    //   broke the React module itself: inject auto-injects the shim
-    //   import into EVERY module — including react/cjs/* internals —
-    //   creating a circular dep that left React's namespace partially
-    //   undefined when its own code ran.
-    //
-    //   Final fix (this commit): change the 11 component files using
-    //   `const { useState } = React;` to use explicit ESM imports
-    //   (`import { useState } from 'react';`). No build-time tricks
-    //   needed; esbuild handles the dep graph and chunk order
-    //   automatically. _setup-globals.js becomes a no-op (left in
-    //   place for now to avoid touching every entry; can be removed
-    //   in a follow-up cleanup).
+    // ⛔ Components import React explicitly (`import { useState } from
+    // 'react'`); do not reintroduce a global React via `define` / `inject`.
+    // Under `splitting: true` a chunk reading the global can evaluate
+    // before the chunk that sets it, and `inject` reaches React's own
+    // internals (circular import). Why, in full: docs/internal/testing-playbook.md
+    // §1 of the v2.8.0 lessons (the `define` + side-effect global counter-example).
     define: {
       'process.env.NODE_ENV': '"production"',
     },
@@ -308,20 +293,11 @@ async function main() {
     const points = given.length
       ? Object.fromEntries(given.map((f, i) => [`given${i}`, resolve(f)]))
       : manifestEntryPoints(entries);
-    if (Object.keys(points).length === 0) {
-      throw new Error(`manifest.json lists no entries: no ${flag.slice(2)} to report`);
-    }
     const metafile = await inMemoryMetafile(points);
     const report = flag === '--inputs'
       ? metafileInputs(metafile)
       : { entries: metafileEntries(metafile, points), externals: metafileExternals(metafile) };
     process.stdout.write(JSON.stringify(report));
-    return;
-  }
-
-  if (entries.length === 0) {
-    console.log('[portal-build] manifest empty — no entries to build.');
-    console.log('[portal-build] Add tool entries to tools/portal/manifest.json as TD-030b onward migrate them.');
     return;
   }
 
