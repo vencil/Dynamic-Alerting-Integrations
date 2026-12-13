@@ -156,11 +156,7 @@ func PatchQueryParams(doc []byte, routes map[Op]strictquery.Spec, file string, g
 	if goTemplate {
 		patched = bytes.ReplaceAll(patched, []byte("`"), []byte(goBacktick))
 	}
-	out := make([]byte, 0, len(doc)+len(patched))
-	out = append(out, doc[:start]...)
-	out = append(out, patched...)
-	out = append(out, doc[end:]...)
-	return out, nil
+	return slices.Concat(doc[:start], patched, doc[end:]), nil
 }
 
 // setQueryParams is the operation op with its query parameters set to query:
