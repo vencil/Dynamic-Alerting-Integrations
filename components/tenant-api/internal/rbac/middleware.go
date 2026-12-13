@@ -155,8 +155,8 @@ func (m *Manager) authorizeTenant(w http.ResponseWriter, r *http.Request, bPrinc
 // domain-no-handler ratchet, .golangci.yml), so the shape is duplicated; the
 // codes are not — they are internal/errcode's (#3202). The access_test.go
 // assertions pin the two shapes in sync. `error` and `code` are always set (the OpenAPI schema
-// declares them required); request_id comes from the chi RequestID
-// middleware, which runs router-wide before any RBAC middleware
+// declares them required); request_id comes from handler.RequestID
+// (#4798), which runs router-wide before any RBAC middleware
 // (cmd/server/routes.go), and is omitted when absent (bare test harnesses).
 type errorEnvelope struct {
 	Error     string       `json:"error"`

@@ -232,7 +232,7 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 
 ### Request 對應
 
-每筆 request 回 `X-Request-ID`(自動產生或沿用客戶傳入)。後端用結構化 JSON log 輸出,每行帶 `request_id`,5xx 升為 WARN;回報問題時附上此 id 即可 grep 後端 log。`TA_LOG_LEVEL` 控制 verbosity。
+進到 router 的每筆 request 回 `X-Request-ID`(由 tenant-api 自行產生,不讀客戶傳入的值,#4798;net/http 路由前自己回的 400/431 沒有)。後端用結構化 JSON log 輸出,每行帶 `request_id`,5xx 升為 WARN;回報問題時附上此 id 即可 grep 後端 log。`TA_LOG_LEVEL` 控制 verbosity:設 `warn` 只留 5xx 的 request 行、`error` 一行不留,此時 2xx/4xx 的 id 查不到 request log 行(其他 WARN/ERROR 記錄仍可能帶它)。
 
 ### SSE 事件
 

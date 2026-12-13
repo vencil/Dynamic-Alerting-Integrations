@@ -17,12 +17,13 @@ package handler
 // migration — no client should observe a removed field), with
 // `code` and `request_id` always included for clients that want
 // to switch on machine-readable error codes and correlate against
-// log lines via the X-Request-ID echo header.
+// log lines via the X-Request-ID response header (#4798: tenant-api
+// mints it; a caller's X-Request-ID is never read).
 //
 // New universally-included fields (additive, not breaking):
 //   * code        — machine-readable error code (e.g. INVALID_BODY,
 //                   RATE_LIMITED, NOT_FOUND). Always present.
-//   * request_id  — chi-injected request ID, populated from
+//   * request_id  — the id RequestID mints (#4798), populated from
 //                   r.Context() so logs and HTTP responses share
 //                   the same correlator. Always present when r is
 //                   passed (test-only call sites can pass nil).

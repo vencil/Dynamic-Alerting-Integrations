@@ -69,6 +69,13 @@ linters:
           msg: 'http.DefaultTransport is the shared pool #932 flushed; get an isolated transport via platform.NewHTTPClient.'
         - pattern: 'http\.(Get|Post|Head|PostForm)\b'
           msg: 'package-level http.Get/Post/Head/PostForm use the shared DefaultClient; build a platform.NewHTTPClient instance (#932).'
+        # #4798: chi's RequestID adopts the caller's X-Request-ID as the
+        # request's id (and its own ids carry the pod's hostname); RealIP
+        # takes the peer address from X-Forwarded-For / X-Real-IP (ADR-027).
+        # Both let a caller write what the logs say about it. Everywhere,
+        # tests excluded: handler.RequestID is the one id source.
+        - pattern: '^middleware\.(RequestID|RealIP)$'
+          msg: 'chi middleware.RequestID / RealIP read caller-supplied headers into the request log; mount handler.RequestID (a fresh id) and keep RemoteAddr (#4798, ADR-027).'
         # #1279 trigger (1), made mechanical. TestMetricsHandler_Golden reads
         # two process-globals that have NO reset seam: ws.activeHub (written by
         # every NewHub/NewHubWithConfig, and never un-set — once stored,
