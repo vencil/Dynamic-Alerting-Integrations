@@ -2,31 +2,6 @@
 title: "Tenant Manager"
 version: v2.9.0
 lang: en
-dependencies: [
-  "tenant-manager/fixtures/demo-tenants.js",
-  "tenant-manager/styles.js",
-  "tenant-manager/utils/yaml-generators.js",
-  "tenant-manager/hooks/useTenantData.js",
-  "_common/hooks/useModalFocusTrap.js",
-  "_common/hooks/useCopyToClipboard.js",
-  "tenant-manager/components/GroupSidebar.jsx",
-  "tenant-manager/components/ApiNotificationToast.jsx",
-  "tenant-manager/components/OverflowBanner.jsx",
-  "tenant-manager/components/ConfigDerivationBanner.jsx",
-  "tenant-manager/utils/operational-mode.js",
-  "tenant-manager/components/TenantCard.jsx",
-  "tenant-manager/components/CustomAlertsModal.jsx",
-  "tenant-manager/components/FederationTokensModal.jsx",
-  "tenant-manager/components/IdentityStrip.jsx",
-  "tenant-manager/components/AccessScopePanel.jsx",
-  "_common/hooks/useDebouncedValue.js",
-  "_common/hooks/useURLState.js",
-  "_common/hooks/useVirtualGrid.js",
-  "tenant-manager/hooks/useSavedViews.js",
-  "tenant-manager/components/SavedViewsPanel.jsx",
-  "_common/components/Loading.jsx",
-  "_common/components/EmptyState.jsx"
-]
 ---
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';

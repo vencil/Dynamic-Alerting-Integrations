@@ -2,9 +2,6 @@
 title: "Portal Shared Module"
 version: v2.9.0
 lang: en
-dependencies: [
-  "_common/data/rule-packs.js"
-]
 ---
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
