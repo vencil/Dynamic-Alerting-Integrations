@@ -28,7 +28,7 @@ da-portal 把告警/維運能力封成瀏覽器工具，給三種角色。**各�
 
 ## 1. What & Why
 
-- **Source（輸入）** — `tools/portal/src/interactive/tools/*.jsx`（`tools/portal/manifest.json` 為 build entry SSOT、`docs/assets/tool-registry.yaml` 為工具 metadata SSOT）+ `tools/portal/src/getting-started/wizard.jsx`
+- **Source（輸入）** — `tools/portal/src/` 下的工具原始碼；工具清單與 metadata 見 [`docs/assets/tool-registry.yaml`](../../docs/assets/tool-registry.yaml)，build 怎麼跑見 [`tools/portal/README.md`](../../tools/portal/README.md)
 - **Build** — `make portal-build` 跑 [esbuild](../../tools/portal/build.mjs)，把每個工具 bundle 成 ESM 檔輸出到 `docs/assets/dist/<tool>.js`，並以同一批原始檔產生 Tailwind CSS `docs/assets/dist/tailwind.css`（建置時產生，不再由瀏覽器載入 Tailwind，見 [ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。**每個消費端自己 build**：image 的 `portal-build` stage、Pages 部署、Smoke／visual baseline 都從 `tools/portal/` 現場 build；dist 是 build 產物，不在 git 裡（[#3738](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3738)）。測試走 `make test-portal`（Vitest）
 - **Image（輸出）** — 一顆 nginx-alpine，COPY 進 Hub（`docs/interactive/`）+ `portal-build` stage 建出的 bundle（落在 `/assets/dist/`）+ 共享 assets；瀏覽器直接載入 ESM bundle，**runtime 不做 build / transpile**
 - **為什麼是「預先 build + 靜態服務」** — 1) 內網 / air-gapped 場景不能在 runtime 跑 npm；2) build 在 image build／部署流程裡完成，跑起來的 image 與部署端零 Node 依賴；3) image 純靜態 → 不需 secret、不需 runtime config
@@ -112,10 +112,11 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 
 關鍵點：
 
-- **最終 image 不含 build 工具** — bundle 在 `portal-build` stage（node）建好，最終 nginx stage 只 `COPY --from=portal-build` 成品 + `apk del nginx-module-image-filter nginx-module-xslt`（移掉靜態 server 用不到的模組，cascade 拔 28 個 dep；image 從 72 → 44 packages）+ libavif 殘留檢查（CVE-2025-48174 mitigation）
+- **最終 image 不含 build 工具** — bundle 在 `portal-build` stage（node）建好，最終 nginx stage 只 `COPY --from=portal-build` 成品 + `apk del nginx-module-image-filter nginx-module-xslt`（移掉靜態 server 用不到的模組與它們拉進來的依賴）+ libavif 殘留檢查（CVE-2025-48174 mitigation）
 - **工具是 esbuild ESM bundle** — source 在 `tools/portal/src/`，`make portal-build` 產 `docs/assets/dist/`；瀏覽器直接 import，**不在瀏覽器端 transpile**
 - **全部同源** — `jsx-loader.html` 只載入同源檔案：`platform-data.json`、`dist/tailwind.css` 與工具 bundle；React／ReactDOM／lucide 圖示都在 bundle 裡，CSP 的 `script-src` 不放行任何第三方來源
 - **不轉送** — `nginx.conf` 沒有任何 `proxy_pass`、不讀身分 header（ADR-027 §5；`tests/shared/test_portal_image_nginx_conf.py` 守）
+- **三種部署一份設定** — 安全標頭、快取規則、SPA fallback、`/healthz`、敏感檔阻擋與 simulate 501 只寫在 [`nginx.conf`](nginx.conf) 的 `# >>> portal-shared:` 區塊；`helm/da-portal` 與 `helm/tenant-api` 的 portal 容器帶的是生成副本，改了來源要照檔頭指令重生（`tests/shared/test_portal_nginx_single_source.py` 在副本不一致時紅）
 - **simulate 不代理**（[#2125](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2125)）— `POST /api/v1/tenants/simulate` 由 threshold-exporter 提供、不在 tenant-api，本 image 與 Helm chart 都**不**代理它：`location = /api/v1/tenants/simulate` 固定回 `501` + `{"code":"SIMULATE_NOT_PROVIDED",...}`，simulate-preview 工具據此顯示「此部署不提供模擬預覽」
 
 ---
@@ -147,7 +148,7 @@ docker run -p 8080:80 \
   ghcr.io/vencil/da-portal:v2.9.0
 ```
 
-範本見 [`nginx.conf`](nginx.conf)。⚠️ 自行加 `proxy_pass` 把請求轉給 tenant-api 不會帶身分：tenant-api 只在自己 pod 內的 Unix socket 上接受身分（ADR-027 §1）。
+範本見 [`nginx.conf`](nginx.conf)。⚠️ location 裡不要加 `add_header`：nginx 會因此不送 server 層的整組安全標頭（CSP、nosniff 等）。⚠️ 自行加 `proxy_pass` 把請求轉給 tenant-api 不會帶身分：tenant-api 只在自己 pod 內的 Unix socket 上接受身分（ADR-027 §1）。
 
 ---
 
@@ -159,18 +160,11 @@ docker run -p 8080:80 \
 | Health check | `GET /healthz`（`HEALTHCHECK --interval=30s --timeout=3s`，probe 走 127.0.0.1） |
 | Listen port | 80 |
 | User | `nginx`（non-root；K8s `securityContext.runAsNonRoot: true` 友好） |
-| Build step | 無（純 `COPY` 預先 build 的成品） |
+| Build | 多階段：`portal-build` stage（node）從 `tools/portal/` build bundle，最終 nginx stage 只 `COPY` 成品 |
 
-### Security headers（`nginx.conf` 內 baked）
+### Security headers
 
-| Header | Value |
-|--------|-------|
-| Content-Security-Policy | `default-src 'self'; script-src 'self' 'unsafe-inline'; ...` |
-| Strict-Transport-Security | `max-age=31536000; includeSubDomains` |
-| X-Frame-Options | `DENY` |
-| X-Content-Type-Options | `nosniff` |
-| Referrer-Policy | `strict-origin-when-cross-origin` |
-| Permissions-Policy | `camera=(), microphone=(), geolocation=()` |
+每個回應都帶 Content-Security-Policy、Strict-Transport-Security、X-Frame-Options（`DENY`）、X-Content-Type-Options（`nosniff`）、Referrer-Policy、Permissions-Policy；確切值以 [`nginx.conf`](nginx.conf) 的 `security-headers` 區塊為準（三種部署共用，見上方 §3）。
 
 > portal 不載入任何第三方 URL，所以 CSP 只放行同源；允許清單由 `tests/shared/test_portal_third_party_origins.py` 的 `_CDN_URLS` 管（目前為空），新增第三方來源是要經過 review 的決定。
 
@@ -178,33 +172,13 @@ docker run -p 8080:80 \
 
 ## 6. Environment Variables
 
-| Variable | Default | 說明 |
-|----------|---------|------|
-| `NGINX_PORT` | `80` | container 內 listen port |
-| `NGINX_WORKER_PROCESSES` | `auto` | nginx worker 數 |
-
-> Portal **不靠 env 設定行為**；所有可變項（tenant-api upstream、工具列表、theme tokens）走 volume mount。
+image 不讀任何環境變數來改變行為：listen port 固定 80（K8s 以 Service 對映，或 mount 自己的 nginx 設定），可變項（工具資料、工具清單、主題 tokens）一律走 volume mount（§4）。
 
 ---
 
 ## 7. Develop（加 / 改一個工具）
 
-| 步驟 | 命令 / 動作 |
-|------|-------------|
-| 1. 寫工具 JSX（ESM imports） | `tools/portal/src/interactive/tools/foo.jsx` |
-| 2. 加 build entry | `tools/portal/entries/foo.entry.jsx`，並把 `foo` 加進 `tools/portal/manifest.json` |
-| 3. 註冊 metadata SSOT | 編 `docs/assets/tool-registry.yaml` 加 `foo` block（title / audience） |
-| 4. Build + 測試 | `make portal-build`（esbuild → dist）+ `make test-portal`（Vitest） |
-| 5. 重新產 platform-data（如有動到 Rule Pack） | `make platform-data` |
-| 6. Lint（auto-stage） | `pre-commit run --all-files` |
-| 7. E2E（Playwright） | spec 在 `tests/e2e/portal-*.spec.ts` |
-
-**JSX 寫作守則：**
-1. **ESM imports** — 工具與其 sibling 模組用標準 `import` / `export`；`make portal-build` 由 esbuild bundle 成 dist。dist 不進 git，只 commit source；CI 的 Portal Tests 會從 source build 並跑 bundle size budget 與 Vitest
-2. **Design tokens not hardcoded colors** — 用 `var(--da-color-accent)` 而非 `bg-blue-500`；CI lint（`check_undefined_tokens.py`）會抓未定義 token
-3. **重邏輯抽成可測模組** — calculator / validator / parser 等純邏輯抽到 tool-local `<tool>/<engine>.js` + 補 Vitest，別讓單檔長成 monolith
-
-完整守則見 [`docs/internal/dev-rules.md`](../../docs/internal/dev-rules.md)。
+工具原始碼、build、測試與新增工具的步驟見 [`tools/portal/README.md`](../../tools/portal/README.md)；共用模組見 [`_common/README.md`](../../tools/portal/src/interactive/tools/_common/README.md)；寫作守則與其 lint 見 [`docs/internal/jsx-multi-file-pattern.md`](../../docs/internal/jsx-multi-file-pattern.md)。本 README 不重複。
 
 ---
 
@@ -213,7 +187,6 @@ docker run -p 8080:80 \
 | 症狀 | 可能原因 | 解法 |
 |------|---------|------|
 | Hub 載入後工具白屏 / 404 | image 沒含 `/assets/dist/`（舊 / 自建 image，或 `portal-build` stage 被改掉） | 確認 image 的 `/usr/share/nginx/html/assets/dist/` 有 bundle；用 repo 的 Dockerfile 重 build |
-| 404 on `/healthz` | 舊 image（< v2.3.0） | 重 build：`make portal-image` |
 | Tenant Manager 顯示的是示範租戶（`prod-mariadb-01` 等） | `/api/v1/tenants/search` 非 2xx（含 401／403）或連不上，**且** `platform-data.json` 缺或是空的（有內容時改顯示那份靜態資料） | 純靜態部署（本 image 單跑、da-portal chart）沒有後端，demo mode 為 expected；登入後的 portal（tenant-api chart）則確認 tenant-api 跑著且 RBAC 有 read 權限 |
 | 工具顯示舊資料 | 掛載的 `platform-data.json` 過舊 | `make platform-data` 重產 + 重 mount |
 | `var(--da-*)` 顯示為 fallback 色 | 用了未定義的 token | 跑 `python3 scripts/tools/lint/check_undefined_tokens.py`，補 `design-tokens.css` |
@@ -226,20 +199,14 @@ docker run -p 8080:80 \
 - [Tool Registry SSOT](../../docs/assets/tool-registry.yaml) — 工具 metadata
 - [Design Tokens](../../docs/assets/design-tokens.css) — 主題系統 CSS 變數
 - [Helm Chart README](../../helm/da-portal/README.md) — 純靜態部署
-- [架構深度](../../docs/architecture-and-design.md) — 9 個核心設計概念
+- [架構與設計](../../docs/architecture-and-design.md)
 - [Dev Rules](../../docs/internal/dev-rules.md) — JSX 寫作守則 + 開發規範
 
 ---
 
 ## 10. 版號策略
 
-| Tag 格式 | 產出 |
-|----------|------|
-| `portal/v*` | `ghcr.io/vencil/da-portal` Docker image + Helm chart |
-| `exporter/v*` | threshold-exporter + Helm chart |
-| `tools/v*` | da-tools CLI image |
-| `tenant-api/v*` | tenant-api REST API |
-| `v*` | Platform tag（GitHub Release，不觸發 build） |
+da-portal 走自己的發布線（`portal/v*` tag 產出 image 與 Helm chart）。各發布線的 tag 清單以 [`release.yaml`](../../.github/workflows/release.yaml) 的 `on.push.tags` 為準，流程見 [`github-release-playbook.md`](../../docs/internal/github-release-playbook.md)。
 
 ---
 

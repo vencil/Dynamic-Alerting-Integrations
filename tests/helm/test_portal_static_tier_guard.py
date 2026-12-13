@@ -16,11 +16,15 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 import yaml
 from _helm_gate import helm_required
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
+import _nginx_conf as nc  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[2]
 _CHART = _REPO / "helm" / "da-portal"
@@ -170,26 +174,27 @@ def _image_has(path: str) -> bool:
     return False
 
 
-def _location_root_block(code: str) -> str:
-    start = re.search(r"location\s+/\s*\{", code)
-    assert start, "no `location /` block"
-    depth, i = 1, start.end()
-    while depth:
-        depth += {"{": 1, "}": -1}.get(code[i], 0)
-        i += 1
-    return code[start.end():i - 1]
+def _served(conf: str, url: str) -> tuple[list, int]:
+    """(nodes, node) — the location nginx picks for *url* (tests/shared/_nginx_conf.py)."""
+    nodes = nc.parse(conf)
+    (server,) = nc.servers(nodes)
+    return nodes, nc.select(nodes, url, server)
+
+
+def _own(nodes: list, at: int, name: str) -> list[tuple[str, ...]]:
+    return [n.args for n in nodes if n.parent == at and n.name == name and not n.block]
 
 
 @pytest.mark.parametrize("values_file", VALUE_SETS)
 def test_the_entry_page_and_spa_fallback_are_files_the_image_ships(values_file: str | None) -> None:
     _helm_or_skip()
-    code = _code(_nginx_conf(_render(values_file)))
-    block = _location_root_block(code)
-    index = re.search(r"^\s*index\s+(\S+);", block, re.M)
-    fallback = re.search(r"^\s*try_files\s+\$uri\s+\$uri/\s+(\S+);", block, re.M)
-    assert index and fallback, block
-    assert _image_has("/" + index.group(1)), f"index {index.group(1)} is not in the image"
-    assert _image_has(fallback.group(1)), f"SPA fallback {fallback.group(1)} is not in the image"
+    nodes, at = _served(_nginx_conf(_render(values_file)), "/interactive/some/route")
+    index = nc.effective(nodes, nc.select(nodes, "/", nc.servers(nodes)[0]), "index")
+    fallback = _own(nodes, at, "try_files")
+    assert len(index) == 1 and len(index[0]) == 1, f"index: {index}"
+    assert len(fallback) == 1 and fallback[0][:2] == ("$uri", "$uri/"), f"try_files: {fallback}"
+    assert _image_has("/" + index[0][0]), f"index {index[0][0]} is not in the image"
+    assert _image_has(fallback[0][-1]), f"SPA fallback {fallback[0][-1]} is not in the image"
 
 
 @pytest.mark.parametrize("values_file", VALUE_SETS)
@@ -208,14 +213,12 @@ def test_no_location_drops_the_security_headers(values_file: str | None) -> None
 
 
 def test_custom_data_replaces_the_files_the_tools_read() -> None:
+    """Any earlier regex (the data rule's \\.json$) would answer
+    /assets/platform-data.json from the image instead of the volume."""
     _helm_or_skip()
-    block = _location_root_block(_code(_nginx_conf(_render("ci/pss-custom-data-emptydir-values.yaml"))))
-    regexes = re.findall(r"location\s+~\*?\s+(\S+)\s*\{([^}]*)\}", block)
-    assert regexes, block
-    first, body = regexes[0]
-    # First among the regex locations, or an earlier one (\.json$) answers
-    # /assets/platform-data.json from the image instead.
-    assert first.startswith("^/assets/"), f"custom-data override is not first: {first}"
-    assert re.search(r"try_files\s+/custom/\$1\s+\$uri\s+=404;", body), body
-    assert re.fullmatch(first, "/assets/platform-data.json") or re.match(first, "/assets/platform-data.json")
+    conf = _nginx_conf(_render("ci/pss-custom-data-emptydir-values.yaml"))
+    for url in ("/assets/platform-data.json", "/assets/tool-registry.yaml", "/assets/flows.json"):
+        nodes, at = _served(conf, url)
+        assert _own(nodes, at, "try_files") == [("/custom/$1", "$uri", "=404")], (
+            f"{url} → line {nodes[at].line} {nodes[at].args}: not the custom-data override")
     assert not re.search(r"/custom/", _code(_nginx_conf(_render(None)))), "override without customData"
