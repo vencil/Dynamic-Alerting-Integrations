@@ -24,7 +24,6 @@ flush), so every behavioural case runs a subprocess:
 from __future__ import annotations
 
 import ast
-import hashlib
 import json
 import os
 import shutil
@@ -742,325 +741,10 @@ def test_ways_around_run_are_faults(src, line):
 #: 2026-11-05). Repo-relative POSIX prefixes.
 GATED_TREES = ("scripts/tools/", "scripts/ops/", "scripts/dx/", "scripts/session-guards/")
 
-#: ⛔ Frozen: the entries that did not go through run() when the gate widened
-#: (#3579, 2026-11-05). Never edited — its digest is pinned in
-#: test_the_baseline_is_frozen, so an entry can neither be added nor swapped
-#: for another. A tool that migrates joins MIGRATED instead.
-BASELINE: frozenset[str] = frozenset({
-    "scripts/dx/generate_adr_index.py",
-    "scripts/dx/generate_planning_index.py",
-    "scripts/ops/add_t_parallel.py",
-    "scripts/ops/audit_rules_drift.py",
-    "scripts/ops/bench_synth_tenants.py",
-    "scripts/ops/check_image_refs_resolve.py",
-    "scripts/ops/ci_flake_retry.py",
-    "scripts/ops/commit_helper.py",
-    "scripts/ops/configmap_assemble.py",
-    "scripts/ops/dx_run.py",
-    "scripts/ops/file_race_report.py",
-    "scripts/ops/fuse_plumbing_commit.py",
-    "scripts/ops/go_test_reads.py",
-    "scripts/ops/guard_defaults_scopes.py",
-    "scripts/ops/inject_default_key.py",
-    "scripts/ops/parse_go_test_json.py",
-    "scripts/ops/plan_race_shards.py",
-    "scripts/ops/route_metrics_through_field.py",
-    "scripts/ops/use_get_metrics.py",
-    "scripts/session-guards/paths_map.py",
-    "scripts/session-guards/preflight_bash.py",
-    "scripts/session-guards/session-init.py",
-    "scripts/session-guards/skill_usage.py",
-    "scripts/session-guards/stop_evidence.py",
-    "scripts/session-guards/vscode_git_toggle.py",
-    "scripts/tools/dx/add_frontmatter.py",
-    "scripts/tools/dx/analyze_bench_history.py",
-    "scripts/tools/dx/analyze_probe.py",
-    "scripts/tools/dx/axe_lite_static.py",
-    "scripts/tools/dx/bench_verdict.py",
-    "scripts/tools/dx/bump_docs.py",
-    "scripts/tools/dx/bump_playbook_versions.py",
-    "scripts/tools/dx/check_aria_references.py",
-    "scripts/tools/dx/compile_custom_alerts.py",
-    "scripts/tools/dx/converge_status.py",
-    "scripts/tools/dx/describe_tenant.py",
-    "scripts/tools/dx/gen_agent_adapters.py",
-    "scripts/tools/dx/gen_am_duration_json.py",
-    "scripts/tools/dx/gen_recipe_contract.py",
-    "scripts/tools/dx/gen_tenant_id_json.py",
-    "scripts/tools/dx/generate_alert_reference.py",
-    "scripts/tools/dx/generate_byo_rulepack_table.py",
-    "scripts/tools/dx/generate_changelog.py",
-    "scripts/tools/dx/generate_crd_schemas.py",
-    "scripts/tools/dx/generate_doc_map.py",
-    "scripts/tools/dx/generate_nav.py",
-    "scripts/tools/dx/generate_rule_pack_readme.py",
-    "scripts/tools/dx/generate_rulepack_configmaps.py",
-    "scripts/tools/dx/generate_tenant_fixture.py",
-    "scripts/tools/dx/generate_tool_map.py",
-    "scripts/tools/dx/measure_judgement_budget.py",
-    "scripts/tools/dx/migrate_conf_d.py",
-    "scripts/tools/dx/migrate_ssot_language.py",
-    "scripts/tools/dx/pair_bench_ratio.py",
-    "scripts/tools/dx/paired_trend_watch.py",
-    "scripts/tools/dx/pr_preflight.py",
-    "scripts/tools/dx/render_soak_diff.py",
-    "scripts/tools/dx/reword_chain.py",
-    "scripts/tools/dx/run_chaos_soak.py",
-    "scripts/tools/dx/scaffold_lint.py",
-    "scripts/tools/dx/suggest_related.py",
-    "scripts/tools/dx/sync_glossary_abbr.py",
-    "scripts/tools/dx/sync_schema.py",
-    "scripts/tools/dx/sync_tool_registry.py",
-    "scripts/tools/lint/check_account_registry_monotonic.py",
-    "scripts/tools/lint/check_ad_hoc_git_scripts.py",
-    "scripts/tools/lint/check_admin_config_schema.py",
-    "scripts/tools/lint/check_bat_ascii_purity.py",
-    "scripts/tools/lint/check_bilingual_annotations.py",
-    "scripts/tools/lint/check_changelog_no_tbd.py",
-    "scripts/tools/lint/check_chart_package_contents.py",
-    "scripts/tools/lint/check_chart_pull_surface.py",
-    "scripts/tools/lint/check_chart_ship_surface.py",
-    "scripts/tools/lint/check_codename_gate.py",
-    "scripts/tools/lint/check_codename_leak.py",
-    "scripts/tools/lint/check_confd_schema.py",
-    "scripts/tools/lint/check_configmap_mount_completeness.py",
-    "scripts/tools/lint/check_cross_ns_url_consistency.py",
-    "scripts/tools/lint/check_design_token_usage.py",
-    "scripts/tools/lint/check_dev_bypass_manifest.py",
-    "scripts/tools/lint/check_dev_rules_enforcement.py",
-    "scripts/tools/lint/check_devrules_size.py",
-    "scripts/tools/lint/check_dist_source_consistency.py",
-    "scripts/tools/lint/check_doc_links.py",
-    "scripts/tools/lint/check_env_bool_parsers.py",
-    "scripts/tools/lint/check_flaky_registry.py",
-    "scripts/tools/lint/check_go_fmt.py",
-    "scripts/tools/lint/check_ha_threshold_aggregation.py",
-    "scripts/tools/lint/check_hardcode_tenant.py",
-    "scripts/tools/lint/check_head_blob_hygiene.py",
-    "scripts/tools/lint/check_helm_values_secrets.py",
-    "scripts/tools/lint/check_hub_badge_drift.py",
-    "scripts/tools/lint/check_iac_helm.py",
-    "scripts/tools/lint/check_iac_vibe_rules.py",
-    "scripts/tools/lint/check_image_pin_capability.py",
-    "scripts/tools/lint/check_includes_sync.py",
-    "scripts/tools/lint/check_init_chart_pin_published.py",
-    "scripts/tools/lint/check_jsx_loader_compat.py",
-    "scripts/tools/lint/check_k8s_manifests.py",
-    "scripts/tools/lint/check_ksm_version_allowlist.py",
-    "scripts/tools/lint/check_leftouterjoin_enrichment.py",
-    "scripts/tools/lint/check_lint_toolchain_fit.py",
-    "scripts/tools/lint/check_maintenance_symmetry.py",
-    "scripts/tools/lint/check_md_yaml_drift.py",
-    "scripts/tools/lint/check_metric_group_pairs.py",
-    "scripts/tools/lint/check_open_encoding.py",
-    "scripts/tools/lint/check_orphan_docs.py",
-    "scripts/tools/lint/check_orphan_lint.py",
-    "scripts/tools/lint/check_orphan_recordings.py",
-    "scripts/tools/lint/check_path_metadata_consistency.py",
-    "scripts/tools/lint/check_pint.py",
-    "scripts/tools/lint/check_planning_status_sync.py",
-    "scripts/tools/lint/check_playbook_freshness.py",
-    "scripts/tools/lint/check_playwright_rtl_drift.py",
-    "scripts/tools/lint/check_portal_asset_shipping.py",
-    "scripts/tools/lint/check_portal_audience_enum.py",
-    "scripts/tools/lint/check_pr_scope_drift.py",
-    "scripts/tools/lint/check_repo_name.py",
-    "scripts/tools/lint/check_routing_profiles.py",
-    "scripts/tools/lint/check_scrape_reachability.py",
-    "scripts/tools/lint/check_session_guard_liveness.py",
-    "scripts/tools/lint/check_single_writer_invariant.py",
-    "scripts/tools/lint/check_skip_a11y_justification.py",
-    "scripts/tools/lint/check_structure.py",
-    "scripts/tools/lint/check_subprocess_timeout.py",
-    "scripts/tools/lint/check_threshold_observed_map.py",
-    "scripts/tools/lint/check_threshold_reachability.py",
-    "scripts/tools/lint/check_threshold_registry.py",
-    "scripts/tools/lint/check_tool_registry_jsx_parity.py",
-    "scripts/tools/lint/check_undefined_tokens.py",
-    "scripts/tools/lint/check_unpinned_deps.py",
-    "scripts/tools/lint/check_vmalert_coverage.py",
-    "scripts/tools/lint/check_window_x_no_fallback.py",
-    "scripts/tools/lint/check_workflow_git_push_permissions.py",
-    "scripts/tools/lint/check_workload_closure_drift.py",
-    "scripts/tools/lint/detect_sed_damage.py",
-    "scripts/tools/lint/fix_file_hygiene.py",
-    "scripts/tools/lint/lint_html_doc_links.py",
-    "scripts/tools/lint/lint_jsx_babel.py",
-    "scripts/tools/lint/trufflehog_to_sarif.py",
-    "scripts/tools/lint/validate_mermaid.py",
-    "scripts/tools/lint/validate_planning_session_row.py",
-    "scripts/tools/ops/_federation_revocation_reconciler.py",
-    "scripts/tools/ops/da_assembler.py",
-    "scripts/tools/ops/generate_tenant_mapping_rules.py",
-    "scripts/tools/ops/inject_metadata_join.py",
-})
-
-#: BASELINE entries that enter through run() now (or are gone). Add a line
-#: when a tool migrates, and lower the count in
-#: test_the_pending_entries_are_a_pinned_ceiling with it.
-MIGRATED: frozenset[str] = frozenset({
-    # #3579 PR2: scripts/tools/lint/, already importing _lib_exitcodes (exit codes unchanged)
-    "scripts/tools/lint/check_account_registry_monotonic.py",
-    "scripts/tools/lint/check_ad_hoc_git_scripts.py",
-    "scripts/tools/lint/check_admin_config_schema.py",
-    "scripts/tools/lint/check_bat_ascii_purity.py",
-    "scripts/tools/lint/check_bilingual_annotations.py",
-    "scripts/tools/lint/check_changelog_no_tbd.py",
-    "scripts/tools/lint/check_chart_package_contents.py",
-    "scripts/tools/lint/check_chart_pull_surface.py",
-    "scripts/tools/lint/check_chart_ship_surface.py",
-    "scripts/tools/lint/check_codename_gate.py",
-    "scripts/tools/lint/check_codename_leak.py",
-    "scripts/tools/lint/check_confd_schema.py",
-    "scripts/tools/lint/check_configmap_mount_completeness.py",
-    "scripts/tools/lint/check_cross_ns_url_consistency.py",
-    "scripts/tools/lint/check_design_token_usage.py",
-    "scripts/tools/lint/check_dev_bypass_manifest.py",
-    "scripts/tools/lint/check_dev_rules_enforcement.py",
-    "scripts/tools/lint/check_devrules_size.py",
-    "scripts/tools/lint/check_dist_source_consistency.py",
-    "scripts/tools/lint/check_doc_links.py",
-    "scripts/tools/lint/check_env_bool_parsers.py",
-    "scripts/tools/lint/check_flaky_registry.py",
-    "scripts/tools/lint/check_go_fmt.py",
-    "scripts/tools/lint/check_ha_threshold_aggregation.py",
-    "scripts/tools/lint/check_hardcode_tenant.py",
-    "scripts/tools/lint/check_head_blob_hygiene.py",
-    "scripts/tools/lint/check_helm_values_secrets.py",
-    "scripts/tools/lint/check_hub_badge_drift.py",
-    "scripts/tools/lint/check_iac_helm.py",
-    "scripts/tools/lint/check_iac_vibe_rules.py",
-    "scripts/tools/lint/check_image_pin_capability.py",
-    "scripts/tools/lint/check_includes_sync.py",
-    "scripts/tools/lint/check_init_chart_pin_published.py",
-    "scripts/tools/lint/check_jsx_loader_compat.py",
-    "scripts/tools/lint/check_k8s_manifests.py",
-    "scripts/tools/lint/check_ksm_version_allowlist.py",
-    "scripts/tools/lint/check_leftouterjoin_enrichment.py",
-    "scripts/tools/lint/check_lint_toolchain_fit.py",
-    "scripts/tools/lint/check_md_yaml_drift.py",
-    "scripts/tools/lint/check_metric_group_pairs.py",
-    "scripts/tools/lint/check_open_encoding.py",
-    "scripts/tools/lint/check_orphan_docs.py",
-    "scripts/tools/lint/check_orphan_lint.py",
-    "scripts/tools/lint/check_orphan_recordings.py",
-    "scripts/tools/lint/check_path_metadata_consistency.py",
-    "scripts/tools/lint/check_pint.py",
-    "scripts/tools/lint/check_planning_status_sync.py",
-    "scripts/tools/lint/check_playbook_freshness.py",
-    "scripts/tools/lint/check_playwright_rtl_drift.py",
-    "scripts/tools/lint/check_portal_asset_shipping.py",
-    "scripts/tools/lint/check_portal_audience_enum.py",
-    "scripts/tools/lint/check_pr_scope_drift.py",
-    "scripts/tools/lint/check_repo_name.py",
-    "scripts/tools/lint/check_routing_profiles.py",
-    "scripts/tools/lint/check_scrape_reachability.py",
-    "scripts/tools/lint/check_session_guard_liveness.py",
-    "scripts/tools/lint/check_single_writer_invariant.py",
-    "scripts/tools/lint/check_skip_a11y_justification.py",
-    "scripts/tools/lint/check_subprocess_timeout.py",
-    "scripts/tools/lint/check_threshold_observed_map.py",
-    "scripts/tools/lint/check_threshold_reachability.py",
-    "scripts/tools/lint/check_threshold_registry.py",
-    "scripts/tools/lint/check_tool_registry_jsx_parity.py",
-    "scripts/tools/lint/check_undefined_tokens.py",
-    "scripts/tools/lint/check_unpinned_deps.py",
-    "scripts/tools/lint/check_window_x_no_fallback.py",
-    "scripts/tools/lint/check_workflow_git_push_permissions.py",
-    "scripts/tools/lint/check_workload_closure_drift.py",
-    "scripts/tools/lint/detect_sed_damage.py",
-    "scripts/tools/lint/fix_file_hygiene.py",
-    "scripts/tools/lint/lint_html_doc_links.py",
-    "scripts/tools/lint/lint_jsx_babel.py",
-    "scripts/tools/lint/trufflehog_to_sarif.py",
-    "scripts/tools/lint/validate_mermaid.py",
-    "scripts/tools/lint/validate_planning_session_row.py",
-    # #3579 PR3: dx / ops / scripts-ops / scripts-dx, already importing _lib_exitcodes
-    # (directly, or through a _lib_* it imports) — exit codes unchanged
-    "scripts/dx/generate_adr_index.py",
-    "scripts/dx/generate_planning_index.py",
-    "scripts/ops/audit_rules_drift.py",
-    "scripts/ops/bench_synth_tenants.py",
-    "scripts/ops/configmap_assemble.py",
-    "scripts/tools/dx/add_frontmatter.py",
-    "scripts/tools/dx/analyze_bench_history.py",
-    "scripts/tools/dx/axe_lite_static.py",
-    "scripts/tools/dx/bump_docs.py",
-    "scripts/tools/dx/bump_playbook_versions.py",
-    "scripts/tools/dx/check_aria_references.py",
-    "scripts/tools/dx/compile_custom_alerts.py",
-    "scripts/tools/dx/converge_status.py",
-    "scripts/tools/dx/describe_tenant.py",
-    "scripts/tools/dx/gen_agent_adapters.py",
-    "scripts/tools/dx/gen_recipe_contract.py",
-    "scripts/tools/dx/generate_alert_reference.py",
-    "scripts/tools/dx/generate_byo_rulepack_table.py",
-    "scripts/tools/dx/generate_changelog.py",
-    "scripts/tools/dx/generate_crd_schemas.py",
-    "scripts/tools/dx/generate_doc_map.py",
-    "scripts/tools/dx/generate_nav.py",
-    "scripts/tools/dx/generate_rule_pack_readme.py",
-    "scripts/tools/dx/generate_rulepack_configmaps.py",
-    "scripts/tools/dx/generate_tenant_fixture.py",
-    "scripts/tools/dx/generate_tool_map.py",
-    "scripts/tools/dx/measure_judgement_budget.py",
-    "scripts/tools/dx/migrate_conf_d.py",
-    "scripts/tools/dx/migrate_ssot_language.py",
-    "scripts/tools/dx/pair_bench_ratio.py",
-    "scripts/tools/dx/paired_trend_watch.py",
-    "scripts/tools/dx/pr_preflight.py",
-    "scripts/tools/dx/render_soak_diff.py",
-    "scripts/tools/dx/reword_chain.py",
-    "scripts/tools/dx/run_chaos_soak.py",
-    "scripts/tools/dx/scaffold_lint.py",
-    "scripts/tools/dx/suggest_related.py",
-    "scripts/tools/dx/sync_glossary_abbr.py",
-    "scripts/tools/dx/sync_schema.py",
-    "scripts/tools/dx/sync_tool_registry.py",
-    "scripts/tools/ops/da_assembler.py",
-    "scripts/tools/ops/generate_tenant_mapping_rules.py",
-    "scripts/tools/ops/inject_metadata_join.py",
-    # #3579 PR4: the rest of scripts/tools/ (no _lib_exitcodes before) — a crash 1→2,
-    # a failed stdout write 120→2, `>&-` 0→2 (owner-approved rule, #3579)
-    "scripts/tools/dx/analyze_probe.py",
-    "scripts/tools/dx/bench_verdict.py",
-    "scripts/tools/dx/gen_am_duration_json.py",
-    "scripts/tools/dx/gen_tenant_id_json.py",
-    "scripts/tools/lint/check_maintenance_symmetry.py",
-    "scripts/tools/lint/check_structure.py",
-    "scripts/tools/lint/check_vmalert_coverage.py",
-    "scripts/tools/ops/_federation_revocation_reconciler.py",
-    # #3579 PR5: scripts/ops/ (scripts/tools/ appended to sys.path) — a crash 1→2,
-    # a failed stdout write 120→2, `>&-` 0→2 (owner-approved rule, #3579)
-    "scripts/ops/add_t_parallel.py",
-    "scripts/ops/check_image_refs_resolve.py",
-    "scripts/ops/ci_flake_retry.py",
-    "scripts/ops/commit_helper.py",
-    "scripts/ops/dx_run.py",
-    "scripts/ops/file_race_report.py",
-    "scripts/ops/fuse_plumbing_commit.py",
-    "scripts/ops/go_test_reads.py",
-    "scripts/ops/guard_defaults_scopes.py",
-    "scripts/ops/inject_default_key.py",
-    "scripts/ops/parse_go_test_json.py",
-    "scripts/ops/plan_race_shards.py",
-    "scripts/ops/route_metrics_through_field.py",
-    "scripts/ops/use_get_metrics.py",
-    # #3579: scripts/session-guards/ — Claude Code hooks, under use_hook_protocol()
-    # (owner A′, 2026-11-05): a crash or a failed write ends at 1, never the blocking 2
-    "scripts/session-guards/paths_map.py",
-    "scripts/session-guards/preflight_bash.py",
-    "scripts/session-guards/session-init.py",
-    "scripts/session-guards/skill_usage.py",
-    "scripts/session-guards/stop_evidence.py",
-    "scripts/session-guards/vscode_git_toggle.py",
-})
-
-#: The ceiling of entries not yet through run(): it only shrinks. A new tool
-#: enters through run() from its first commit — there is no way to add one.
-PENDING: frozenset[str] = BASELINE - MIGRATED
-
-_BASELINE_SHA256 = "f6d1e806ad139f85efdf4e8ac4937fa4f28ded1a9b24e4fa7963d74c5f78cbfc"
+#: No pending list: the entries that did not go through run() when the gate
+#: widened (#3579) have all migrated, so a new or moved `__main__` enters
+#: through run() from its first commit. A ledger of exceptions is not kept
+#: here, so none can outlive the files it names (#4570).
 
 
 def _gated_sources() -> dict[str, str]:
@@ -1084,20 +768,14 @@ def _gated_sources() -> dict[str, str]:
     return out
 
 
-def _gate_faults(sources: dict[str, str], pending: frozenset[str]) -> list[str]:
-    """Every fault of the gate over *sources* (path -> source) with *pending*
-    as the ceiling. A pure function, so its answers can be pinned on shapes
-    whose answer is known (test_gate_faults_on_known_shapes)."""
+def _gate_faults(sources: dict[str, str]) -> list[str]:
+    """Every fault of the gate over *sources* (path -> source). A pure
+    function, so its answers can be pinned on shapes whose answer is known
+    (test_gate_faults_on_known_shapes)."""
     faults = []
-    for rel in sorted(pending - set(sources)):
-        faults.append(f"{rel}: pending but not an entry point under the gated trees "
-                      "(gone, or moved) — add it to MIGRATED")
     for rel, source in sorted(sources.items()):
         fault = _guard_fault(ast.parse(source, filename=rel))
-        if fault is None and rel in pending:
-            faults.append(f"{rel}: enters through run() now — add it to MIGRATED "
-                          "and lower the pinned count")
-        elif fault is not None and rel not in pending:
+        if fault is not None:
             faults.append(f"{rel}:{fault[0]}: {fault[1]}")
     return faults
 
@@ -1105,8 +783,7 @@ def _gate_faults(sources: dict[str, str], pending: frozenset[str]) -> list[str]:
 def test_every_tool_entry_enters_through_run():
     """#3579 (owner, 2026-11-05): every `__main__` under scripts/{tools,ops,
     dx,session-guards} ends through `_lib_exitcodes.run`, with an entry run()
-    can call. The ones not migrated yet are PENDING, a ceiling that only
-    shrinks."""
+    can call."""
     sources = _gated_sources()
     # anti-vacuity: each gated tree is in the population, and so is every
     # da-tools script (the narrower gate above is a subset of this one).
@@ -1116,29 +793,8 @@ def test_every_tool_entry_enters_through_run():
               for p in _da_tools_scripts().values()}
     assert in_cli <= set(sources), sorted(in_cli - set(sources))
     assert len(sources) >= 200, len(sources)
-    faults = _gate_faults(sources, PENDING)
+    faults = _gate_faults(sources)
     assert not faults, "\n".join(faults)
-
-
-def test_the_baseline_is_frozen():
-    """BASELINE is the list as it stood when the gate widened; it is never
-    edited (#3579 F3). A changed digest means an entry was added or swapped —
-    put it back, and migrate the tool instead."""
-    digest = hashlib.sha256("\n".join(sorted(BASELINE)).encode()).hexdigest()
-    assert digest == _BASELINE_SHA256
-    assert len(BASELINE) == 146
-
-
-def test_migrated_names_baseline_entries():
-    """A MIGRATED line outside BASELINE subtracts nothing — a typo there would
-    leave its tool pending without anyone seeing it."""
-    assert MIGRATED <= BASELINE, sorted(MIGRATED - BASELINE)
-
-
-def test_the_pending_entries_are_a_pinned_ceiling():
-    """The count is written out so that a shorter PENDING is a visible edit of
-    this line too (#3579): only ever lower it."""
-    assert len(PENDING) == 0
 
 
 _RUN_TOOL = ("import _lib_exitcodes\ndef main(argv=None):\n    return 0\n"
@@ -1148,23 +804,16 @@ _BARE_TOOL = ("import sys\ndef main():\n    return 0\n"
 _REQUIRED_ARG_TOOL = _RUN_TOOL.replace("main(argv=None)", "main(argv)")
 
 
-@pytest.mark.parametrize("sources, pending, want", [
-    ({"a.py": _RUN_TOOL}, frozenset(), []),
-    ({"a.py": _BARE_TOOL}, frozenset({"a.py"}), []),
-    ({"a.py": _BARE_TOOL}, frozenset(),
+@pytest.mark.parametrize("sources, want", [
+    ({"a.py": _RUN_TOOL}, []),
+    ({"a.py": _BARE_TOOL},
      ["a.py:5: the guard must end with `_lib_exitcodes.run(<entry>)`, got `sys.exit(main())`"]),
-    ({"a.py": _RUN_TOOL}, frozenset({"a.py"}),
-     ["a.py: enters through run() now — add it to MIGRATED and lower the pinned count"]),
-    ({}, frozenset({"gone.py"}),
-     ["gone.py: pending but not an entry point under the gated trees (gone, or moved) "
-      "— add it to MIGRATED"]),
-    ({"a.py": _REQUIRED_ARG_TOOL}, frozenset(),
+    ({"a.py": _REQUIRED_ARG_TOOL},
      ["a.py:2: `main` takes argv without a default, but run() calls it with no "
       "arguments — give every parameter a default, or hand run() a no-argument wrapper"]),
-], ids=["compliant", "pending", "new-bare", "pending-but-compliant", "pending-gone",
-        "required-arg"])
-def test_gate_faults_on_known_shapes(sources, pending, want):
-    assert _gate_faults(sources, pending) == want
+], ids=["compliant", "bare", "required-arg"])
+def test_gate_faults_on_known_shapes(sources, want):
+    assert _gate_faults(sources) == want
 
 
 @pytest.mark.parametrize("kind", ["ast", "text", "yaml", "meta", "freshness"])
@@ -2450,9 +2099,20 @@ _CRASH_AT_ENTRY = (
     "sys.setprofile(_prof)\n")
 
 
+def _hook_entries() -> list[str]:
+    """The hook entry points of the same population _gated_sources reads
+    (tests/_tree.py, not a glob: no worktree copies, no ignored files), at
+    collection time and without parsing: a file that cannot parse is
+    test_every_tool_entry_enters_through_run's to report, not a reason to
+    stop collecting this module."""
+    from _tree import REPO_ROOT as TREE_ROOT, repo_files  # noqa: E402
+    rels = ((p, p.relative_to(TREE_ROOT).as_posix()) for p in repo_files(".py"))
+    return sorted(rel for p, rel in rels if rel.startswith(HOOK_TREE)
+                  and "__main__" in p.read_text(encoding="utf-8"))
+
+
 @pytest.mark.real_crash_exit_code
-@pytest.mark.parametrize("guard", sorted(
-    rel for rel in BASELINE if rel.startswith(HOOK_TREE)))
+@pytest.mark.parametrize("guard", _hook_entries())
 def test_a_hook_that_crashes_does_not_block(guard, tmp_path):
     """The declaration, run: a guard whose `main` crashes ends at 1 (a
     non-blocking hook error), with the crash line — not run()'s default 2,
