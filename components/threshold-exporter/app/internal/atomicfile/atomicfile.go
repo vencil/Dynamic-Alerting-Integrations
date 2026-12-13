@@ -6,6 +6,7 @@
 package atomicfile
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -72,13 +73,20 @@ func WriteFile(p string, b []byte, perm fs.FileMode, pattern string) error {
 	return nil
 }
 
+// mkdir is os.Mkdir; a test swaps it to make a directory level appear
+// between the walk and the mkdir, as another process can.
+var mkdir = os.Mkdir
+
 // MkdirAll is os.MkdirAll(dir, perm) that also returns the directories it
-// created, outermost first (nil when dir already existed). On failure it
-// removes the directories it created before failing and returns none. A caller that
-// writes into them passes the list to SyncCreated once its files are in
-// place, so the new directory entries survive a crash too, or to
-// RemoveCreated when nothing was written, so a failed run leaves no empty
-// directory behind.
+// created, outermost first (nil when dir already existed). It makes one
+// level at a time and names a level only when its own mkdir made it: a
+// level another process makes in the meantime is used if it is a
+// directory and never named, so nothing this call did not make is ever
+// handed to RemoveCreated. On failure it removes the directories it
+// created before failing and returns none. A caller that writes into them
+// passes the list to SyncCreated once its files are in place, so the new
+// directory entries survive a crash too, or to RemoveCreated when nothing
+// was written, so a failed run leaves no empty directory behind.
 func MkdirAll(dir string, perm fs.FileMode) ([]string, error) {
 	// One spelling for the walk and the mkdir: os.MkdirAll on `a/b/../c`
 	// makes `a/b` too, which a walk of the cleaned `a/c` never names.
@@ -95,20 +103,25 @@ func MkdirAll(dir string, perm fs.FileMode) ([]string, error) {
 		}
 		d = parent
 	}
-	if err := os.MkdirAll(dir, perm); err != nil {
-		// Take back what it made before it failed, innermost first;
-		// os.Remove leaves one that is not empty (or not there).
-		for _, d := range missing {
-			_ = os.Remove(d)
-		}
-		return nil, err
-	}
 	if len(missing) == 0 {
-		return nil, nil
+		// Already there: os.MkdirAll's answer, a directory or an error.
+		return nil, os.MkdirAll(dir, perm)
 	}
-	created := make([]string, 0, len(missing))
+	var created []string
 	for i := len(missing) - 1; i >= 0; i-- {
-		created = append(created, missing[i])
+		d := missing[i]
+		err := mkdir(d, perm)
+		if err == nil {
+			created = append(created, d)
+			continue
+		}
+		if errors.Is(err, fs.ErrExist) {
+			if fi, serr := os.Stat(d); serr == nil && fi.IsDir() {
+				continue
+			}
+		}
+		RemoveCreated(created)
+		return nil, err
 	}
 	return created, nil
 }

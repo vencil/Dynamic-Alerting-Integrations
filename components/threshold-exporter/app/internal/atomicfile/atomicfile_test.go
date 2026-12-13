@@ -1,6 +1,7 @@
 package atomicfile
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -136,5 +137,84 @@ func TestMkdirAllDotDotAndPartialFailure(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(base); err != nil || len(entries) != 0 {
 		t.Fatalf("failed mkdir: %s still holds %v (%v)", base, entries, err)
+	}
+}
+
+// A level another process makes between the walk and the mkdir: a
+// directory is used and not named; anything else fails the call, which
+// removes only what it made itself and leaves the other process's file.
+func TestMkdirAllNeverNamesALevelItDidNotMake(t *testing.T) {
+	// Not parallel: it swaps the package's mkdir.
+	t.Cleanup(func() { mkdir = os.Mkdir })
+	base := t.TempDir()
+	a, b, c := filepath.Join(base, "a"), filepath.Join(base, "a", "b"), filepath.Join(base, "a", "b", "c")
+
+	mkdir = func(d string, perm fs.FileMode) error {
+		if d == b {
+			if err := os.Mkdir(d, perm); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return os.Mkdir(d, perm)
+	}
+	created, err := MkdirAll(c, 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(created) != 2 || created[0] != a || created[1] != c {
+		t.Fatalf("created %v, want [%s %s]", created, a, c)
+	}
+	RemoveCreated(created)
+	if err := os.RemoveAll(a); err != nil {
+		t.Fatal(err)
+	}
+
+	mkdir = func(d string, perm fs.FileMode) error {
+		if d == b {
+			if err := os.WriteFile(d, []byte("theirs"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return os.Mkdir(d, perm)
+	}
+	if got, err := MkdirAll(c, 0o755); err == nil {
+		t.Fatalf("a file in the way: created %v, want an error", got)
+	}
+	if body, err := os.ReadFile(b); err != nil || string(body) != "theirs" {
+		t.Fatalf("the other process's file: %q (%v), want it untouched", body, err)
+	}
+	if _, err := os.Stat(c); err == nil {
+		t.Fatalf("%s was made past a file", c)
+	}
+
+	// The last level turning up as a file fails the call too.
+	if err := os.Remove(b); err != nil {
+		t.Fatal(err)
+	}
+	mkdir = func(d string, perm fs.FileMode) error {
+		if d == c {
+			if err := os.WriteFile(d, []byte("theirs"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return os.Mkdir(d, perm)
+	}
+	if got, err := MkdirAll(c, 0o755); err == nil {
+		t.Fatalf("a file where the directory goes: created %v, want an error", got)
+	}
+	if body, err := os.ReadFile(c); err != nil || string(body) != "theirs" {
+		t.Fatalf("the other process's file: %q (%v), want it untouched", body, err)
+	}
+}
+
+// A path that is already a file is an error, as os.MkdirAll has it.
+func TestMkdirAllOntoAFileFails(t *testing.T) {
+	t.Parallel()
+	f := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(f, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := MkdirAll(f, 0o755); err == nil {
+		t.Fatalf("created %v, want an error", got)
 	}
 }
