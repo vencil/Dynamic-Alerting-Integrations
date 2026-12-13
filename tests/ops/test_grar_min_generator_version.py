@@ -108,7 +108,7 @@ def test_cli_malformed_value_is_exit_2(tmp_path):
 
 def test_cli_unreadable_own_version_refuses(tmp_path, monkeypatch):
     """No VERSION to read: a policy that names a minimum cannot be met."""
-    monkeypatch.setattr(gar, "da_tools_version", lambda: None)
+    monkeypatch.setattr(gv, "da_tools_version", lambda: None)  # the policy gate reads it there
     d = cases.build_tree(tmp_path, "clean")
     pol = _policy(tmp_path, 'allowed_domains: []\nmin_generator_version: "1.0.0"\n')
     with pytest.raises(SystemExit) as exc:

@@ -28,11 +28,8 @@ for _p in (REPO / "scripts" / "tools", REPO / "scripts" / "tools" / "ops"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from _grar_routes import generate_inhibit_rules  # noqa: E402
-from _grar_validate import (  # noqa: E402
-    find_ungated_equal_label_inhibits,
-    is_generated_dedup_rule,
-)
+from _grar_routes import generate_inhibit_rules, is_generated_dedup_rule  # noqa: E402
+from _grar_validate import find_ungated_equal_label_inhibits  # noqa: E402
 
 FIXTURE = REPO / "tests" / "alertmanager-inhibit" / "testdata" / "generated_dedup_inhibit.yaml"
 

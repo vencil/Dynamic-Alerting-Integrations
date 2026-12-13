@@ -349,8 +349,8 @@ def test_validate_fails_on_a_binding_violation(tmp_path):
 
 
 def vc_gen():
-    import generate_alertmanager_routes as gen
-    return gen
+    import _grar_validate as gv  # resolve_policy_file's home
+    return gv
 
 
 def test_validate_config_routes_row_fails_on_a_binding_violation(tmp_path):
@@ -1083,7 +1083,7 @@ _BROKEN_URL = "https://[broken/token"
 
 
 def test_extract_host_reads_a_malformed_url_as_no_host():
-    from _grar_validate import _extract_host
+    from _grar_merge import _extract_host
     assert _extract_host(_BROKEN_URL) is None
     assert _extract_host("https://hook.example.com/a") == "hook.example.com"
 

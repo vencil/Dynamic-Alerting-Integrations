@@ -674,7 +674,7 @@ def write_onboard_hints(
 
 
 # ── Common argparse helpers ─────────────────────────────────────────
-# Extracted in v2.4.0 Phase B to eliminate argparse boilerplate across 20+ tools.
+# The flags many tools share, declared once.
 
 
 #: Where ``--prometheus`` points when neither it nor ``$PROMETHEUS_URL`` is given.

@@ -34,6 +34,8 @@ from _lib_python import (  # noqa: E402
 # #3133: alerts are read by the lib; a Prometheus that does not answer raises
 # QueryError (rc 2) — never "no alerts".
 from _lib_prometheus import QueryError, alertmanager_alerts, prometheus_alerts  # noqa: E402
+from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import CallerError  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -46,21 +48,29 @@ DEFAULT_WINDOW_SECS = 300  # 5 minutes
 MIN_CORRELATION_SCORE = 0.3
 
 _HELP = {
-    "zh": {
-        "desc": "告警關聯分析：時間窗口聚合 + 跨 tenant 關聯評分 + root cause 推斷",
-        "window": "時間窗口大小 (預設 5m)",
-        "min_score": "最低關聯分數閾值 (預設 0.3)",
-        "input": "從 JSON 檔案讀取 alerts (替代 Prometheus/Alertmanager API)",
-        "lookback": "回顧期間：只分析這段時間內開始的告警 (預設 24h；只套用於即時查詢，--input 不套用)",
-        "alertmanager": "Alertmanager URL（未給時僅在 --prometheus 的 port 為 9090 時推測同主機 :9093）",
+    "desc": {
+        "zh": "告警關聯分析：時間窗口聚合 + 跨 tenant 關聯評分 + root cause 推斷",
+        "en": "Alert correlation analysis: time-window clustering + cross-tenant scoring + root cause inference",
     },
-    "en": {
-        "desc": "Alert correlation analysis: time-window clustering + cross-tenant scoring + root cause inference",
-        "window": "Time window size (default 5m)",
-        "min_score": "Minimum correlation score threshold (default 0.3)",
-        "input": "Read alerts from JSON file (instead of Prometheus/Alertmanager API)",
-        "lookback": "Only analyze alerts that started within this period (default 24h; live queries only, not --input)",
-        "alertmanager": "Alertmanager URL (when omitted, guessed as port 9093 on the same host only if --prometheus uses port 9090)",
+    "window": {
+        "zh": "時間窗口大小 (預設 5m)",
+        "en": "Time window size (default 5m)",
+    },
+    "min_score": {
+        "zh": "最低關聯分數閾值 (預設 0.3)",
+        "en": "Minimum correlation score threshold (default 0.3)",
+    },
+    "input": {
+        "zh": "從 JSON 檔案讀取 alerts (替代 Prometheus/Alertmanager API)",
+        "en": "Read alerts from JSON file (instead of Prometheus/Alertmanager API)",
+    },
+    "lookback": {
+        "zh": "回顧期間：只分析這段時間內開始的告警 (預設 24h；只套用於即時查詢，--input 不套用)",
+        "en": "Only analyze alerts that started within this period (default 24h; live queries only, not --input)",
+    },
+    "alertmanager": {
+        "zh": "Alertmanager URL（未給時僅在 --prometheus 的 port 為 9090 時推測同主機 :9093）",
+        "en": "Alertmanager URL (when omitted, guessed as port 9093 on the same host only if --prometheus uses port 9090)",
     },
 }
 
@@ -145,15 +155,17 @@ def _parse_iso_timestamp(ts_str: str) -> float:
 
 
 def _time_overlap(a_start: float, a_end: float,
-                  b_start: float, b_end: float) -> float:
+                  b_start: float, b_end: float, now: Optional[float] = None) -> float:
     """Compute overlap ratio between two time ranges [0.0, 1.0].
 
-    Returns the fraction of the shorter interval that overlaps.
+    Returns the fraction of the shorter interval that overlaps. *now* (unix
+    seconds) ends a range still firing; None reads the clock.
     """
     if a_start == 0 or b_start == 0:
         return 0.0
     # Use current time as end if still firing (end=0)
-    now = datetime.now(timezone.utc).timestamp()
+    if now is None:
+        now = datetime.now(timezone.utc).timestamp()
     a_end = a_end if a_end > a_start else now
     b_end = b_end if b_end > b_start else now
 
@@ -345,52 +357,51 @@ def time_window_cluster(alerts: List[AlertEvent],
     return clusters
 
 
-def compute_correlation_score(a: AlertEvent, b: AlertEvent) -> float:
-    """Compute correlation score between two alerts [0.0, 1.0].
-
-    Factors:
-    - Time overlap (40% weight)
-    - Same namespace (30% weight)
-    - Alert name prefix match (20% weight)
-    - Same severity (10% weight)
-    """
-    score = 0.0
-
-    # Time overlap (40%)
-    overlap = _time_overlap(a.starts_at, a.ends_at, b.starts_at, b.ends_at)
-    score += 0.4 * overlap
-
-    # Namespace match (30%)
-    if a.namespace and b.namespace and a.namespace == b.namespace:
-        score += 0.3
-
-    # Alert name prefix (20%) — e.g., "MariaDB*" alerts correlate
-    a_prefix = a.alertname.split("_")[0] if "_" in a.alertname else a.alertname[:6]
-    b_prefix = b.alertname.split("_")[0] if "_" in b.alertname else b.alertname[:6]
-    if a_prefix == b_prefix and len(a_prefix) >= 3:
-        score += 0.2
-
-    # Same severity (10%)
-    if a.severity == b.severity:
-        score += 0.1
-
-    return round(min(1.0, score), 3)
+def _name_prefix(a: AlertEvent) -> str:
+    return a.alertname.split("_")[0] if "_" in a.alertname else a.alertname[:6]
 
 
 def score_cluster(cluster: CorrelationCluster,
-                  min_score: float = MIN_CORRELATION_SCORE) -> None:
+                  min_score: float = MIN_CORRELATION_SCORE,
+                  now: Optional[float] = None) -> None:
     """Compute pairwise correlation scores within a cluster.
 
-    Populates cluster.correlation_scores with {(i,j): score} for pairs
-    exceeding min_score.
+    Populates cluster.correlation_scores with {"i-j": score} for pairs
+    exceeding min_score, in pair order. *now* ends every alert still firing
+    (None: the clock, read once here — it used to be read once per pair).
+
+    A pair's score in [0.0, 1.0], rounded to three places:
+    - Time overlap (40% weight)
+    - Same namespace (30% weight)
+    - Alert name prefix match (20% weight) — e.g. "MariaDB*" alerts correlate
+    - Same severity (10% weight)
+
+    W4: the name prefix is cut once per alert, not once per pair. The pairs
+    stay O(k²): the report's average is a sum of per-pair rounded,
+    thresholded scores in pair order, which no aggregate over the alerts
+    reproduces bit for bit.
     """
+    if now is None:
+        now = datetime.now(timezone.utc).timestamp()
     alerts = cluster.alerts
+    prefixes = [_name_prefix(a) for a in alerts]
     scores = {}
-    for i in range(len(alerts)):
+    for i, a in enumerate(alerts):
+        a_prefix = prefixes[i]
         for j in range(i + 1, len(alerts)):
-            s = compute_correlation_score(alerts[i], alerts[j])
-            if s >= min_score:
-                scores[f"{i}-{j}"] = s
+            b = alerts[j]
+            score = 0.0
+            score += 0.4 * _time_overlap(a.starts_at, a.ends_at,
+                                         b.starts_at, b.ends_at, now)
+            if a.namespace and b.namespace and a.namespace == b.namespace:
+                score += 0.3
+            if a_prefix == prefixes[j] and len(a_prefix) >= 3:
+                score += 0.2
+            if a.severity == b.severity:
+                score += 0.1
+            score = round(min(1.0, score), 3)
+            if score >= min_score:
+                scores[f"{i}-{j}"] = score
     cluster.correlation_scores = scores
 
 
@@ -420,8 +431,9 @@ def analyze_alerts(alerts: List[AlertEvent],
                    ) -> List[CorrelationCluster]:
     """Full analysis pipeline: cluster → score → root cause."""
     clusters = time_window_cluster(alerts, window_secs)
+    now = datetime.now(timezone.utc).timestamp()   # one instant for the run
     for cluster in clusters:
-        score_cluster(cluster, min_score)
+        score_cluster(cluster, min_score, now)
         infer_root_cause(cluster)
     return clusters
 
@@ -540,7 +552,7 @@ def format_markdown_report(report: dict) -> str:
 def build_parser() -> argparse.ArgumentParser:
     """Build CLI argument parser."""
     lang = detect_cli_lang()
-    h = _HELP.get(lang, _HELP["en"])
+    h = in_lang(_HELP, lang)
 
     parser = ToolArgumentParser(
         description=h["desc"],
@@ -564,8 +576,7 @@ def build_parser() -> argparse.ArgumentParser:
                         default=None, help=h["alertmanager"])
     parser.add_argument("--min-score", type=float, default=MIN_CORRELATION_SCORE,
                         help=h["min_score"])
-    parser.add_argument("--json", action="store_true",
-                        help="Output as JSON")
+    add_json_arg(parser, "Output as JSON")
     parser.add_argument("--markdown", action="store_true",
                         help="Output as Markdown")
     parser.add_argument("--ci", action="store_true",

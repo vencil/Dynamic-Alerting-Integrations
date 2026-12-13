@@ -48,6 +48,8 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 import yaml  # noqa: E402
 
 from _lib_python import detect_cli_lang, i18n_text, output_dir_type  # noqa: E402
+from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import Report, die_caller_error  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import OutputWriteError, ensure_dir  # noqa: E402
@@ -83,45 +85,53 @@ _ROUTING_FLAGS = (
 )
 
 _HELP = {
-    "zh": {
-        "desc": (
-            "生成 Prometheus Operator CRD YAML（PrometheusRule、ServiceMonitor）。"
-            "Alertmanager 路由不在此產生：用 generate-routes 產出 alertmanager.yaml，"
-            "交給 Alertmanager 當 configSecret（#3572）"
-        ),
-        "rule_packs_dir": "Rule packs 目錄（預設 rule-packs；須至少有一個 rule pack）",
-        "output_dir": "把 CRD 寫進這個目錄。不給、或帶 --dry-run，就改印到 stdout 而不寫任何檔案",
-        "namespace": "目標命名空間（預設 monitoring）",
-        "gitops": "啟用 GitOps 模式（排序鍵、無時間戳）",
-        "dry_run": "列印輸出而不寫入檔案",
-        "json": "以 JSON 格式輸出結果報告",
-        "components": "要生成的元件（all | rules | servicemonitor；all = rules + servicemonitor）",
-        "kustomize": "生成 kustomization.yaml，列出所有 CRD 檔案為資源",
-        "selector_label": (
-            "加在 PrometheusRule 與 ServiceMonitor 上的 label（key=value，可重複；"
-            "同 key 覆寫預設）。預設已帶 release=kube-prometheus-stack，"
-            "Helm release 名稱不同時用這個對上 Prometheus 的 selector"
-        ),
+    "desc": {
+        "zh": "生成 Prometheus Operator CRD YAML（PrometheusRule、ServiceMonitor）。"
+              "Alertmanager 路由不在此產生：用 generate-routes 產出 alertmanager.yaml，"
+              "交給 Alertmanager 當 configSecret（#3572）",
+        "en": "Generate Prometheus Operator CRD YAML (PrometheusRule, ServiceMonitor). "
+              "Alertmanager routing is not generated here: render alertmanager.yaml with "
+              "generate-routes and give it to the Alertmanager as its configSecret (#3572)",
     },
-    "en": {
-        "desc": (
-            "Generate Prometheus Operator CRD YAML (PrometheusRule, ServiceMonitor). "
-            "Alertmanager routing is not generated here: render alertmanager.yaml with "
-            "generate-routes and give it to the Alertmanager as its configSecret (#3572)"
-        ),
-        "rule_packs_dir": "Rule packs directory (default rule-packs; must hold at least one rule pack)",
-        "output_dir": "Write CRDs into this directory. Omit it, or pass --dry-run, and they go to stdout instead; nothing is written",
-        "namespace": "Target namespace (default monitoring)",
-        "gitops": "Enable GitOps mode (sorted keys, no timestamps)",
-        "dry_run": "Print output instead of writing files",
-        "json": "Output results as JSON report",
-        "components": "Components to generate (all | rules | servicemonitor; all = rules + servicemonitor)",
-        "kustomize": "Generate kustomization.yaml listing all CRD files as resources",
-        "selector_label": (
-            "Label added to the PrometheusRule and ServiceMonitor CRDs (key=value, repeatable; "
-            "overrides a default of the same key). release=kube-prometheus-stack is set by default; "
-            "use this when your Helm release name differs, so Prometheus's selector matches"
-        ),
+    "rule_packs_dir": {
+        "zh": "Rule packs 目錄（預設 rule-packs；須至少有一個 rule pack）",
+        "en": "Rule packs directory (default rule-packs; must hold at least one rule pack)",
+    },
+    "output_dir": {
+        "zh": "把 CRD 寫進這個目錄。不給、或帶 --dry-run，就改印到 stdout 而不寫任何檔案",
+        "en": "Write CRDs into this directory. Omit it, or pass --dry-run, and they go to stdout instead; nothing is written",
+    },
+    "namespace": {
+        "zh": "目標命名空間（預設 monitoring）",
+        "en": "Target namespace (default monitoring)",
+    },
+    "gitops": {
+        "zh": "啟用 GitOps 模式（排序鍵、無時間戳）",
+        "en": "Enable GitOps mode (sorted keys, no timestamps)",
+    },
+    "dry_run": {
+        "zh": "列印輸出而不寫入檔案",
+        "en": "Print output instead of writing files",
+    },
+    "json": {
+        "zh": "以 JSON 格式輸出結果報告",
+        "en": "Output results as JSON report",
+    },
+    "components": {
+        "zh": "要生成的元件（all | rules | servicemonitor；all = rules + servicemonitor）",
+        "en": "Components to generate (all | rules | servicemonitor; all = rules + servicemonitor)",
+    },
+    "kustomize": {
+        "zh": "生成 kustomization.yaml，列出所有 CRD 檔案為資源",
+        "en": "Generate kustomization.yaml listing all CRD files as resources",
+    },
+    "selector_label": {
+        "zh": "加在 PrometheusRule 與 ServiceMonitor 上的 label（key=value，可重複；"
+              "同 key 覆寫預設）。預設已帶 release=kube-prometheus-stack，"
+              "Helm release 名稱不同時用這個對上 Prometheus 的 selector",
+        "en": "Label added to the PrometheusRule and ServiceMonitor CRDs (key=value, repeatable; "
+              "overrides a default of the same key). release=kube-prometheus-stack is set by default; "
+              "use this when your Helm release name differs, so Prometheus's selector matches",
     },
 }
 
@@ -392,8 +402,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
     Extracted from main() so the CLI surface is independently testable.
     """
+    h = in_lang(_HELP, detect_cli_lang())
     parser = ToolArgumentParser(
-        description=i18n_text(_HELP["zh"]["desc"], _HELP["en"]["desc"]),
+        description=h["desc"],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     # #3462: the rule packs it emits are what this selects — the rule-pack
@@ -404,40 +415,36 @@ def build_arg_parser() -> argparse.ArgumentParser:
         parser, "--rule-packs-dir", select=_lib_consumer_read.RULE_PACKS,
         empty=_lib_input.EMPTY_REFUSED, default="rule-packs",
         absent_default=_lib_input.ABSENT_REFUSED,
-        help=i18n_text(_HELP["zh"]["rule_packs_dir"], _HELP["en"]["rule_packs_dir"]),
+        help=h["rule_packs_dir"],
     )
     parser.add_argument(
         "--output-dir",
         type=output_dir_type(then=_output_dir_arg),
         default=None,   # #1582：不給就不寫檔（寫入是 opt-in），見 main() 的分派
-        help=i18n_text(_HELP["zh"]["output_dir"], _HELP["en"]["output_dir"]),
+        help=h["output_dir"],
     )
     parser.add_argument(
         "--namespace",
         default="monitoring",
-        help=i18n_text(_HELP["zh"]["namespace"], _HELP["en"]["namespace"]),
+        help=h["namespace"],
     )
     parser.add_argument(
         "--gitops",
         action="store_true",
-        help=i18n_text(_HELP["zh"]["gitops"], _HELP["en"]["gitops"]),
+        help=h["gitops"],
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help=i18n_text(_HELP["zh"]["dry_run"], _HELP["en"]["dry_run"]),
+        help=h["dry_run"],
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help=i18n_text(_HELP["zh"]["json"], _HELP["en"]["json"]),
-    )
+    add_json_arg(parser, h["json"])
     parser.add_argument(
         "--components",
         choices=[*_COMPONENTS, _REFUSED_COMPONENT],
         metavar="{" + ",".join(_COMPONENTS) + "}",
         default="all",
-        help=i18n_text(_HELP["zh"]["components"], _HELP["en"]["components"]),
+        help=h["components"],
     )
     # #3572: hidden and refused (`refuse_routing_flags`) — see _ROUTING_FLAGS.
     parser.add_argument("--config-dir", default=None, help=argparse.SUPPRESS)
@@ -448,7 +455,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--kustomize",
         action="store_true",
-        help=i18n_text(_HELP["zh"]["kustomize"], _HELP["en"]["kustomize"]),
+        help=h["kustomize"],
     )
     parser.add_argument(
         "--selector-label",
@@ -456,7 +463,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="KEY=VALUE",
-        help=i18n_text(_HELP["zh"]["selector_label"], _HELP["en"]["selector_label"]),
+        help=h["selector_label"],
     )
     return parser
 

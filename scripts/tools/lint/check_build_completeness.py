@@ -1,48 +1,41 @@
 #!/usr/bin/env python3
-"""check_build_completeness.py — build.sh ↔ COMMAND_MAP 雙向同步檢查。
+"""check_build_completeness.py — da-tools 映像出貨集合的完整性檢查。
 
-確保 Docker image 包含 COMMAND_MAP 引用的所有工具腳本，
-同時確保 build.sh 中的每個工具都有對應的 COMMAND_MAP 條目。
+出貨清單不再手寫：`scripts/tools/lint/_shipped_set.py` 從 entrypoint.py 的
+COMMANDS 表（每列的 script）＋ NON_COMMAND_ENTRIES 出發，沿 scripts/tools 內的
+import 閉包展開，再加上模組自己宣告的 `SHIPS_WITH`（同目錄讀的資料檔、以路徑
+載入的模組），build.sh 照它的輸出複製。本檢查守的是那個機制本身：
 
-v2.4.0 新增：解決 v2.3.0 release 過程中 opa-evaluate 加入 COMMAND_MAP
-但遺漏 build.sh TOOL_FILES 導致 Docker image 中 da-tools crash 的問題。
+  1. 出貨集合算得出來 — 每個命令的 script 恰好解析到一個檔、每個 import
+     不歧義、每個 SHIPS_WITH 是字面 tuple 且指向存在的檔、攤平後沒有兩個檔
+     同名（否則 `_shipped_set.ShippedSetError`，逐條列出）。
+  2. build.sh 照它複製 — build.sh 呼叫 `_shipped_set.py`，且不再有手寫的
+     `TOOL_FILES=(` / `REPO_DATA_FILES=(` 陣列（第二份清單會悄悄與計算結果
+     分岔，這正是它被取代的原因）。
+  3. 版面深度 — 出貨的每支 .py 不得靠「數上去幾層」定位 repo 內的東西
+     （#1494、#1501、#1503；映像攤平後只有 3 個祖先）。
 
-另含兩條 image-completeness 延伸規則（da-tools image 打包 bugfix 防再犯，
-起因：threshold_recommend.py 頂層 `import _observed_map_lib` 但 TOOL_FILES
-漏列該 lib 與其資料檔 → image 內 threshold-recommend / threshold-govern
-雙雙 ImportError）：
-
-  1. transitive underscore-import 掃描 — TOOL_FILES 中每個 shipped .py 以
-     ast 解析其 `import _xxx` / `from _xxx import`（含函式層級 import）；
-     若 `_xxx.py` 是 scripts/tools 樹內的實體 sibling 檔案，就必須也在
-     TOOL_FILES（否則 image 內 ImportError）。非 repo 檔案的底線模組
-     （stdlib / dunder）自動略過，describe_tenant 這類「非底線」註解式
-     維護的相依不在守備範圍（維持既有人工註解慣例）。
-  2. REQUIRED_DATA_FILES 對照 — import 掃不到資料檔；已驗證「同目錄尋址
-     + 缺檔即失效」的 (module → data file) 顯式列管：模組在
-     TOOL_FILES 時其資料檔也必須在（否則工具在映像裡靜默空轉或執行期才失敗）。
+原本的雙向比對（COMMAND_MAP ↔ TOOL_FILES）、底線 import 掃描與
+REQUIRED_DATA_FILES 對照都由計算取代：漏列不再可能，因為沒有列。
 
 用法:
     python3 scripts/tools/lint/check_build_completeness.py [--ci] [--json]
 """
 
 import ast
+import os
 import re
 import sys
 from pathlib import Path
 from typing import NamedTuple
 
 from _lint_helpers import (
-    parse_command_map,
-    parse_build_sh_tools,
-    parse_build_sh_tool_paths,
-    parse_build_sh_repo_data_files,
-    BUILD_EXEMPT,
-    ENTRYPOINT_PATH,
     BUILD_SH_PATH,
+    ENTRYPOINT_PATH,
     REPO_ROOT,
+    parse_command_map,
 )
-import os
+from _shipped_set import ShippedSetError, compute_tree
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
 # Migrated in #489 Phase B (was missing encoding setup → would crash on
@@ -54,70 +47,9 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
-# Shipped tools live under scripts/tools/ (build.sh TOOL_FILES paths are
-# relative to this dir; cp flattens them into the image's /app).
+# Shipped tools live under scripts/tools/ (the shipped set's tool paths are
+# relative to this dir; build.sh's cp flattens them into the image).
 TOOLS_SRC = REPO_ROOT / "scripts" / "tools"
-
-# Subdirectories under scripts/tools/ that hold shipped sibling modules a tool
-# may import ("" = the tools root itself). The underscore-import scan resolves
-# each imported `_xxx` against these; extend this list when a new tools
-# subdirectory appears so the scan's scope stays complete.
-_SIBLING_MODULE_DIRS = ("", "ops", "dx", "lint")
-
-# 資料檔無法用 import 掃 → 顯式列管（module → data files 皆為 basename，
-# 需同時出現在 TOOL_FILES）。只收「已驗證同目錄尋址」的組合：
-#   - _observed_map_lib.py: DEFAULT_MAP_PATH = <lib 同目錄>/metric_observed_map.yaml，
-#     load_observed_map() 缺檔時報錯（#3017 之後 fail-closed，工具 rc 2）；這裡仍錨住它，
-#     讓映像缺檔在建置時就被擋下，而不是等到執行期才 rc 2。
-#   - _grar_validate.py: _find_platform_rules_configmap() 先找 <module 同目錄>/
-#     configmap-rules-platform.yaml（映像 flat layout），找不到才往上找 repo 的
-#     k8s/03-monitoring/。缺檔時 platform_alert_identities() 退回 6 筆常數，
-#     而完整 pack 是 41 筆（實測）→ 少掉的 35 個 alertname 不會被
-#     find_tenant_silenceable_platform_inhibits 探測，是 fail-OPEN 方向（#1494）。
-#     該檔不在 scripts/tools/ 底下，由 build.sh 的 REPO_DATA_FILES 搬運。
-#   - _threshold_alerts.py: find_rule_pack_paths() 先找 <module 同目錄>/
-#     rule-pack-*.yaml（映像 flat layout），找不到才找 repo 的 rule-packs/。
-#     缺檔時 config-diff 的 Affected Alerts 欄寫 unknown、stderr 一行 WARN
-#     （不猜）；但少出貨「某一個」pack 時不會 unknown，而是該 pack 的 key 被
-#     報成「沒有告警讀它」——那是 fail-OPEN，所以逐檔列管。清單＝repo 裡引用
-#     alert_threshold: 的 pack，由 tests/ops/test_threshold_alerts.py 對帳。
-#   - validate_config.py: _find_schema() 先找 <module 同目錄>/<name>.schema.json
-#     （映像 flat layout），找不到才找 repo 的 docs/schemas/。缺檔時
-#     yaml_quoting 列 FAIL + caller_error（exit 2），不靜默略過（#2164）；
-#     platform-defaults 以 $ref 引用 tenant-config，所以兩份必須同船；
-#     routing-profiles（#2245）同理，也以 $ref 引用 tenant-config。
-REQUIRED_DATA_FILES: dict = {
-    # check_confd_schema.py (#2744) is a module, not data, and is listed here
-    # for the same reason: validate_config imports it inside a try/except
-    # ImportError, so the import scan cannot require it, and without it the
-    # json_schema row is WARN "not checked" instead of a verdict.
-    "validate_config.py": ("tenant-config.schema.json",
-                           "platform-defaults.schema.json",
-                           "routing-profiles.schema.json",
-                           "check_confd_schema.py"),
-    "_observed_map_lib.py": ("metric_observed_map.yaml",),
-    "_grar_validate.py": ("configmap-rules-platform.yaml",),
-    "_lib_validation.py": ("tenant-config.schema.json",),
-    "_lib_consumer_read.py": ("PrometheusRule_v1.json",),
-    # #4099: the built-in lint policy is the repo's policy file; without it
-    # lint refuses to run (builtin_policy_missing), never lints by nothing.
-    "lint_custom_rules.py": ("custom-rule-policy.yaml",),
-    "_threshold_alerts.py": (
-        "rule-pack-clickhouse.yaml",
-        "rule-pack-db2.yaml",
-        "rule-pack-elasticsearch.yaml",
-        "rule-pack-jvm.yaml",
-        "rule-pack-kafka.yaml",
-        "rule-pack-kubernetes.yaml",
-        "rule-pack-mariadb.yaml",
-        "rule-pack-mongodb.yaml",
-        "rule-pack-nginx.yaml",
-        "rule-pack-oracle.yaml",
-        "rule-pack-postgresql.yaml",
-        "rule-pack-rabbitmq.yaml",
-        "rule-pack-redis.yaml",
-    ),
-}
 
 # 映像把每支工具攤平到 WORKDIR（Dockerfile `WORKDIR /opt/da-tools` + build.sh
 # 的 `cp <src> tools/`），所以 `/opt/da-tools/x.py` 只有 3 個祖先
@@ -128,159 +60,49 @@ REQUIRED_DATA_FILES: dict = {
 # 而 repo 佈局會把它藏住。
 MAX_IMAGE_ANCESTOR_INDEX = 2
 
+# The hand-written lists build.sh used to carry. A second list beside the
+# computed one drifts from it silently, so its return is an error.
+_RETIRED_ARRAYS = ("TOOL_FILES", "REPO_DATA_FILES")
+_SHIPPED_SET_CALL = "lint/_shipped_set.py"
 
-_APPEND_ARRAYS = ("TOOL_FILES", "REPO_DATA_FILES")
 
+def check_build_sh_uses_shipped_set(build_sh: Path = None) -> list:
+    """build.sh copies the computed set, and lists no files by hand.
 
-def check_append_form_arrays(build_sh: Path = None) -> list:
-    """`NAME+=( … )` 在 build.sh 裡是禁止的，因為 reader 讀不到它。
-
-    ⛔ 這條是把一個**揭露**升級成守衛，因為那個揭露的減災說法是假的。原本寫的是
-    「`+=` 讀不到，但方向是少撈，雙向檢查會大聲」——實測只有兩種情形會大聲：
-    該檔在 `COMMAND_MAP` 裡，或某支已出貨模組 import 它。函式庫、資料檔、以及
-    `BUILD_EXEMPT` 的 daemon 三類都不在其中，用 `+=` 加進來會**全綠**，而且
-    `check_layout_depth_assumptions`（#1494 自己那條規則）根本不會掃到它。
-
-    reader 之所以讀不到，是因為文字掃描分不出「指派」與「提及」（試圖分辨的那
-    一版讓 `echo "… TOOL_FILES=( … )"` 取代了整個陣列）。所以正解不是讓 reader
-    更聰明，而是讓**這種寫法不存在**——一行 tripwire，訊息直接給替代寫法。
+    ⛔ Read as text, so a mention in a comment would satisfy the first half;
+    the second half is the one that matters (a list reintroduced beside the
+    computation), and it anchors on an assignment at line start, the way
+    `_lint_helpers.array_open_pattern` reads one.
     """
     src = (build_sh or BUILD_SH_PATH).read_text(encoding="utf-8-sig")
     errors = []
-    for name in _APPEND_ARRAYS:
+    calls = [ln for ln in src.split("\n")
+             if _SHIPPED_SET_CALL in ln and not ln.lstrip().startswith("#")]
+    if not calls:
+        errors.append((
+            "error",
+            f"build.sh 沒有執行 {_SHIPPED_SET_CALL}：映像的檔案清單必須取自"
+            f"計算結果，而不是另一份清單。"))
+    for name in _RETIRED_ARRAYS:
         pattern = re.compile(
-            r"^(?:(?:local|declare|export|readonly|typeset)(?:\s+-\w+)*\s+)?"
-            + re.escape(name) + r"\+=\(", re.M)
+            r"^\s*(?:(?:local|declare|export|readonly|typeset)(?:\s+-\w+)*\s+)?"
+            + re.escape(name) + r"\+?=\(", re.M)
         for m in pattern.finditer(src):
             line = src[:m.start()].count("\n") + 1
             errors.append((
                 "error",
-                f"build.sh:{line} 用了 `{name}+=(`。出貨清單的 reader 讀不到"
-                f"追加形式（文字掃描分不出指派與提及），所以這樣加進來的檔案會"
-                f"**靜默地**不被層數守衛與配對檢查涵蓋。請併進同名陣列的單一"
-                f"`{name}=(` 區塊。"
-            ))
+                f"build.sh:{line} 又手寫了 `{name}` 陣列。出貨清單由 "
+                f"scripts/tools/lint/_shipped_set.py 計算：新命令加 COMMANDS "
+                f"一列、資料檔加在讀它的模組的 SHIPS_WITH。"))
     return errors
 
 
-def check_bidirectional(command_map: dict, build_tools: set) -> list:
-    """雙向比對 COMMAND_MAP 與 build.sh TOOL_FILES。
-
-    Returns:
-        list of (severity, message) tuples
-    """
-    errors = []
-
-    # Direction 1: COMMAND_MAP → build.sh
-    # 每個 COMMAND_MAP 指向的 .py 都必須在 build.sh 中
-    cm_scripts = set(command_map.values())
-    missing_in_build = cm_scripts - build_tools
-    for script in sorted(missing_in_build):
-        cmd = [k for k, v in command_map.items() if v == script][0]
-        errors.append((
-            "error",
-            f"COMMAND_MAP 有 '{cmd}' → '{script}' 但 build.sh TOOL_FILES 缺少此檔案。"
-            f" Docker image 中 `da-tools {cmd}` 會 crash。"
-        ))
-
-    # Direction 2: build.sh → COMMAND_MAP
-    # 每個非豁免的 .py 應有 COMMAND_MAP 條目
-    build_py_only = {f for f in build_tools if f.endswith(".py")} - BUILD_EXEMPT
-    mapped_scripts = set(command_map.values())
-    orphan_in_build = build_py_only - mapped_scripts
-    for script in sorted(orphan_in_build):
-        errors.append((
-            "warning",
-            f"build.sh TOOL_FILES 有 '{script}' 但 COMMAND_MAP 中沒有對應命令。"
-            f" 此工具被打包但無法透過 `da-tools <cmd>` 呼叫。"
-        ))
-
-    return errors
-
-
-def _underscore_imports_of(source: str) -> set:
-    """Top-level names of sibling-style underscore imports in ``source``.
-
-    Walks ALL Import/ImportFrom nodes (function-level imports crash at call
-    time in the image just the same). Dunder modules (``__future__`` etc.)
-    are excluded; relative imports (level>0) don't occur in the flat layout.
-    """
-    names: set = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                names.add(alias.name.split(".")[0])
-        elif isinstance(node, ast.ImportFrom):
-            if node.level == 0 and node.module:
-                names.add(node.module.split(".")[0])
-    return {
-        n for n in names
-        if n.startswith("_") and not n.startswith("__")
-    }
-
-
-def check_underscore_imports(
-    tool_rel_paths: set, build_tools: set, tools_src: Path = None
-) -> list:
-    """掃 TOOL_FILES 中每個 shipped .py 的 sibling 底線模組 import。
-
-    import 的 ``_xxx`` 若解析得到 scripts/tools 樹內的實體 ``_xxx.py``
-    （root / ops/ / dx/ / lint/），該檔就必須也在 TOOL_FILES —— 否則
-    flat image layout 內 import 直接 ImportError（threshold_recommend →
-    _observed_map_lib 事故的防再犯）。找不到對應 repo 檔案的底線模組視為
-    stdlib / 外部套件，略過（不 false-fire）。
-
-    Returns:
-        list of (severity, message) tuples
-    """
-    tools_src = tools_src or TOOLS_SRC
-    errors = []
-    for rel in sorted(tool_rel_paths):
-        if not rel.endswith(".py"):
-            continue
-        src_path = tools_src / rel
-        if not src_path.is_file():
-            # 檔案不存在交給 build.sh 自身的存在性檢查（cp 會 fail），
-            # 這裡不重複報。
-            continue
-        try:
-            # utf-8-sig for the same reason as the layout rule below: a BOM is
-            # invisible to Python's import machinery but makes `ast.parse`
-            # raise, so a runnable tool would be reported as unparseable.
-            # ⛔ Fixed here TOO, not only where it was noticed — one誤紅 in one
-            # function of this file is the same defect as in the other.
-            imported = _underscore_imports_of(
-                src_path.read_text(encoding="utf-8-sig"))
-        # ⛔ Three exception types, not one. `read_text` raises OSError for an
-        # unreadable file and UnicodeDecodeError for a non-UTF-8 one; catching
-        # only SyntaxError let either escape and abort main() with a traceback
-        # instead of producing an error entry — i.e. the scanner reported
-        # NOTHING about that file and everything after it. The sibling scanner
-        # below already caught all three, so this was the same defect the
-        # comment above claims to have fixed "here too", still half-applied.
-        except (OSError, SyntaxError, UnicodeDecodeError) as exc:
-            errors.append((
-                "error",
-                f"'{rel}' 無法讀取或以 ast 解析（{type(exc).__name__}: {exc}）—"
-                f" 無法驗證其 import 完整性。"
-            ))
-            continue
-        for name in sorted(imported):
-            mod_file = f"{name}.py"
-            candidates = tuple(
-                (tools_src / sub / mod_file) if sub else (tools_src / mod_file)
-                for sub in _SIBLING_MODULE_DIRS
-            )
-            if not any(c.is_file() for c in candidates):
-                continue  # 非 repo sibling（stdlib/外部）→ 不在守備範圍
-            if mod_file not in build_tools:
-                errors.append((
-                    "error",
-                    f"'{rel}' import 了 sibling 模組 '{name}'，但 build.sh"
-                    f" TOOL_FILES 缺少 '{mod_file}'。Docker image（flat layout）"
-                    f"內 import 會 ImportError。"
-                ))
-    return errors
+def check_shipped_set() -> "tuple[list, object]":
+    """(errors, shipped set or None): each reason it cannot be computed."""
+    try:
+        return [], compute_tree(REPO_ROOT)
+    except ShippedSetError as exc:
+        return [("error", f"出貨集合算不出來：{p}") for p in exc.problems], None
 
 
 class _Ascent(NamedTuple):
@@ -606,9 +428,9 @@ def check_layout_depth_assumptions(
             continue
         src_path = tools_src / rel
         # ⛔ 「不存在」與「存在但驗不了」是兩個問題，這裡只管後者。
-        # TOOL_FILES 指向不存在的檔案由 build.sh 自己 fail-fast
-        # （`✗ Missing: … exit 1`），在這裡重複報會讓本規則對合成 fixture
-        # 誤紅——而誤紅正是守衛被刪掉的原因。
+        # 出貨集合裡不存在的檔案由 _shipped_set 自己報（ShippedSetError），
+        # 在這裡重複報會讓本規則對合成 fixture 誤紅——而誤紅正是守衛被刪掉
+        # 的原因。
         if not src_path.is_file():
             continue
         try:
@@ -652,45 +474,21 @@ def check_layout_depth_assumptions(
     return errors
 
 
-def check_required_data_files(
-    build_tools: set, required: dict = None
-) -> list:
-    """REQUIRED_DATA_FILES 對照：模組出貨時其資料檔必須同船。
-
-    Returns:
-        list of (severity, message) tuples
-    """
-    required = REQUIRED_DATA_FILES if required is None else required
-    errors = []
-    for module, data_files in sorted(required.items()):
-        if module not in build_tools:
-            continue  # 模組本身沒出貨 → 資料檔要求不適用
-        for data_file in data_files:
-            if data_file not in build_tools:
-                errors.append((
-                    "error",
-                    f"build.sh TOOL_FILES 有 '{module}' 但缺其資料檔"
-                    f" '{data_file}'。Image 內該工具會靜默空轉或"
-                    f"在執行期才失敗（observed-map 缺檔時 rc 2，#3017）。"
-                ))
-    return errors
-
-
-def format_text_report(errors: list, command_map: dict, build_tools: set) -> str:
+def format_text_report(errors: list, command_map: dict, shipped: set) -> str:
     """格式化文字報告。"""
     lines = []
     lines.append("=" * 60)
-    lines.append("build.sh ↔ COMMAND_MAP 雙向同步檢查")
+    lines.append("da-tools 映像出貨集合檢查")
     lines.append("=" * 60)
-    lines.append(f"COMMAND_MAP: {len(command_map)} 命令")
-    lines.append(f"build.sh TOOL_FILES: {len(build_tools)} 檔案")
+    lines.append(f"COMMANDS: {len(command_map)} 命令")
+    lines.append(f"出貨檔案（計算所得）: {len(shipped)} 檔案")
     lines.append("")
 
     err_count = sum(1 for s, _ in errors if s == "error")
     warn_count = sum(1 for s, _ in errors if s == "warning")
 
     if not errors:
-        lines.append("✓ 雙向同步完全一致，沒有遺漏。")
+        lines.append("✓ 出貨集合算得出來、build.sh 照它複製、沒有版面深度假設。")
     else:
         for severity, msg in errors:
             prefix = "✗ ERROR" if severity == "error" else "⚠ WARNING"
@@ -701,12 +499,12 @@ def format_text_report(errors: list, command_map: dict, build_tools: set) -> str
     return "\n".join(lines)
 
 
-def json_document(errors: list, command_map: dict, build_tools: set) -> dict:
+def json_document(errors: list, command_map: dict, shipped: set) -> dict:
     """The --json document (run() encodes it, #3216)."""
     return {
         "check": "build-completeness",
         "command_map_count": len(command_map),
-        "build_tools_count": len(build_tools),
+        "shipped_count": len(shipped),
         "errors": [{"severity": s, "message": m} for s, m in errors],
         "pass": not any(s == "error" for s, _ in errors),
     }
@@ -715,7 +513,7 @@ def json_document(errors: list, command_map: dict, build_tools: set) -> dict:
 def main():
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="build.sh ↔ COMMAND_MAP 雙向同步檢查")
+        description="da-tools 映像出貨集合檢查（計算所得的清單 + build.sh + 版面深度）")
     parser.add_argument("--ci", action="store_true",
                         help="CI 模式: 有 error 時 exit 1")
     parser.add_argument("--json", action="store_true",
@@ -732,26 +530,18 @@ def main():
         sys.exit(EXIT_CALLER_ERROR)
 
     command_map = parse_command_map(ENTRYPOINT_PATH)
-    build_tools = parse_build_sh_tools(BUILD_SH_PATH)
-    errors = check_append_form_arrays(BUILD_SH_PATH)
-    errors += check_bidirectional(command_map, build_tools)
-    tool_rel_paths = parse_build_sh_tool_paths(BUILD_SH_PATH)
-    errors += check_underscore_imports(tool_rel_paths, build_tools)
-    # ⛔ REQUIRED_DATA_FILES 比對的是「會不會一起進映像」，而 build.sh 有兩條
-    # 搬運路徑（TOOL_FILES 走 scripts/tools、REPO_DATA_FILES 走 repo 樹）。只餵
-    # 前者會讓一個確實有出貨的資料檔被報成缺漏（#1494）。刻意不併進
-    # `build_tools` 本身 —— 那個集合還餵給雙向檢查，資料檔在那裡會變成孤兒警告。
-    shipped_basenames = build_tools | {
-        Path(p).name for p in parse_build_sh_repo_data_files(BUILD_SH_PATH)
-    }
-    errors += check_required_data_files(shipped_basenames)
-    errors += check_layout_depth_assumptions(tool_rel_paths)
+    errors = check_build_sh_uses_shipped_set(BUILD_SH_PATH)
+    shipped_errors, shipped = check_shipped_set()
+    errors += shipped_errors
+    files = set(shipped.files) if shipped is not None else set()
+    if shipped is not None:
+        errors += check_layout_depth_assumptions(set(shipped.tool_paths()))
 
     has_errors = any(s == "error" for s, _ in errors)
     status = EXIT_VIOLATION if args.ci and has_errors else EXIT_OK
     if args.json:
-        return Report(json_document(errors, command_map, build_tools), status)
-    print(format_text_report(errors, command_map, build_tools))
+        return Report(json_document(errors, command_map, files), status)
+    print(format_text_report(errors, command_map, files))
     sys.exit(status)
 
 

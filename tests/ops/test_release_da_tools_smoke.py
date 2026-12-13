@@ -24,7 +24,6 @@ itself measures on every `tools/v*` tag.
 """
 from __future__ import annotations
 
-import ast
 import copy
 import json
 import os
@@ -70,10 +69,9 @@ def _load() -> dict:
 
 
 def _command_map() -> list[str]:
-    tree = ast.parse(ENTRYPOINT.read_text(encoding="utf-8"))
-    (node,) = [n for n in tree.body if isinstance(n, ast.Assign)
-               and any(getattr(t, "id", None) == "COMMAND_MAP" for t in n.targets)]
-    return list(ast.literal_eval(node.value))
+    sys.path.insert(0, str(ROOT / "scripts" / "tools" / "lint"))
+    from _lint_helpers import parse_command_table
+    return list(parse_command_table(ENTRYPOINT))
 
 
 # ── where ──────────────────────────────────────────────────────────────────

@@ -204,6 +204,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_confd_schema.py": _R_LINT,
     "check_configmap_mount_completeness.py": _R_LINT,
     "check_cross_ns_url_consistency.py": _R_LINT,
+    "check_datools_version_literals.py": _R_LINT,
     "check_dev_bypass_manifest.py": _R_LINT,
     "check_dev_rules_enforcement.py": _R_LINT,
     "check_devrules_size.py": _R_LINT,

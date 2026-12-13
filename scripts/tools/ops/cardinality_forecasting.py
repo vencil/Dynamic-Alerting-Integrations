@@ -28,13 +28,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402  (#3528)
@@ -258,7 +259,7 @@ def query_cardinality_range(
     # #1112: PromQL contains spaces/braces/quotes — it MUST be percent-encoded.
     # An f-string interpolation raises `InvalidURL: URL can't contain control
     # characters` against a real Prometheus. The encoding now lives in
-    # `_lib_prometheus.prometheus_range` (ROI r3 W1). #3065 / #3133: a
+    # `_lib_prometheus.prometheus_range`. #3065 / #3133: a
     # query not answered — or answered with a body that is not a matrix —
     # raises QueryError, never collapsed into {}: main must tell it apart
     # from an empty result. timeout=10 preserves the pre-consolidation
@@ -569,8 +570,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
         parser.add_argument("--warn-days", type=int, default=DEFAULT_WARN_DAYS,
                             help=f"預警天數（預設: {DEFAULT_WARN_DAYS}）")
         parser.add_argument("--tenant", help="僅分析指定 tenant")
-        parser.add_argument("--json", action="store_true", dest="json_output",
-                            help="輸出 JSON 格式")
+        add_json_arg(parser, "輸出 JSON 格式", dest="json_output")
         parser.add_argument("--markdown", action="store_true",
                             help="輸出 Markdown 格式")
         parser.add_argument("--ci", action="store_true",
@@ -589,8 +589,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
         parser.add_argument("--warn-days", type=int, default=DEFAULT_WARN_DAYS,
                             help=f"Warning days before limit (default: {DEFAULT_WARN_DAYS})")
         parser.add_argument("--tenant", help="Analyze specific tenant only")
-        parser.add_argument("--json", action="store_true", dest="json_output",
-                            help="Output in JSON format")
+        add_json_arg(parser, "Output in JSON format", dest="json_output")
         parser.add_argument("--markdown", action="store_true",
                             help="Output in Markdown format")
         parser.add_argument("--ci", action="store_true",

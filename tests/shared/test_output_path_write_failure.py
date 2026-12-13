@@ -2932,9 +2932,38 @@ def _flag_values(node: ast.expr, module: ast.Module, parents: dict,
     return {_UNRESOLVED.format(ast.unparse(node))}
 
 
+#: A CLI split by concern into ``_``-prefixed siblings: part → the CLI. A
+#: part's writer calls are the CLI's own — it names the CLI's flag, and the
+#: CLI's rows run it — so the scans below count them under the CLI rather
+#: than skip them as a library's. Exact: `test_cli_parts_are_parts_of_their_cli`.
+CLI_PARTS: dict[str, str] = {
+    # da-tools init: `run_init` and its writer moved out of init_project.py.
+    "ops/_init_generate.py": "ops/init_project.py",
+}
+
+
+def test_cli_parts_are_parts_of_their_cli():
+    """Each `CLI_PARTS` entry is a ``_``-prefixed module the CLI imports,
+    that names a flag at a writer (or it is no part worth listing)."""
+    modules = {tool: tree for tool, _py, tree in _cli_modules()}
+    for part, cli in CLI_PARTS.items():
+        assert Path(part).name.startswith("_"), part
+        assert not Path(cli).name.startswith("_"), cli
+        assert part in modules and cli in modules, (part, cli)
+        stem = Path(part).stem
+        imported = {a.name for node in ast.walk(modules[cli])
+                    if isinstance(node, (ast.Import, ast.ImportFrom))
+                    for a in node.names} | {
+                    node.module for node in ast.walk(modules[cli])
+                    if isinstance(node, ast.ImportFrom)}
+        assert stem in imported, f"{cli} does not import {stem}"
+        assert _flags_at_writers(modules[part]), f"{part} names no flag at a writer"
+
+
 def _flags_named_at_a_writer() -> dict[str, set[str]]:
     """tool → the flags it passes as ``flag=`` to a writer name, for every CLI
-    module (not a ``_``-prefixed library: those forward the caller's flag).
+    module (not a ``_``-prefixed library: those forward the caller's flag;
+    a `CLI_PARTS` module counts as its CLI).
 
     A tool is here when it DECLARES, at the point of writing, that the path
     came from argv. See the module docstring for what that cannot see: a raw
@@ -2945,11 +2974,13 @@ def _flags_named_at_a_writer() -> dict[str, set[str]]:
     """
     found: dict[str, set[str]] = {}
     for tool, py, module in _cli_modules():
-        if py.name.startswith("_"):
+        if tool in CLI_PARTS:
+            tool = CLI_PARTS[tool]
+        elif py.name.startswith("_"):
             continue
         flags = _flags_at_writers(module)
         if flags:
-            found[tool] = flags
+            found.setdefault(tool, set()).update(flags)
     return found
 
 
@@ -3439,6 +3470,8 @@ def test_every_caller_of_a_two_class_entry_has_a_row():
                       for node in ast.walk(tree))}
     assert callers, "no caller of an operator/artifact entry found — the scan measured nothing"
     rowed = {r.tool for r in ROWS}
+    # A `CLI_PARTS` module's calls are its CLI's: covered by the CLI's rows.
+    rowed |= {part for part, cli in CLI_PARTS.items() if cli in rowed}
     # A tool whose EVERY entry call names a flag in NO_ROW is accounted for
     # there, with its reason (#3107 ④: inject_waveform --out reached this
     # population when it moved off the old names). One more call beside it —

@@ -436,14 +436,13 @@ ALLOWED: "tuple[tuple[str, str, str], ...]" = (
     ("scripts/tools/ops/_rule_packs_generated.py", r"rule-packs/rule-pack-[a-z0-9]+\.yaml",
      "the scaffold catalogue (generated from the threshold registry's "
      "packs.<p>.rule_pack_file) names each pack's own source file, one per pack"),
-    ("scripts/tools/lint/check_build_completeness.py", r"(rule-pack-[a-z0-9]+|configmap-rules-platform)\.yaml",
-     "REQUIRED_DATA_FILES: the named files the da-tools image must carry"),
     ("scripts/tools/dx/_recipe_preview.py", r"rule-pack-custom-alerts\.yaml",
      "the one generated custom-alerts pack, by name"),
     ("scripts/tools/dx/compile_custom_alerts.py", r"rule-packs/rule-pack-custom-alerts\.yaml",
      "the file this compiler writes, by name"),
-    ("scripts/tools/ops/_grar_validate.py", r"configmap-rules-platform\.yaml",
-     "the platform rules ConfigMap (generated from the platform pack since #1595), by name"),
+    ("scripts/tools/ops/_grar_validate.py", r"(k8s/03-monitoring/)?configmap-rules-platform\.yaml",
+     "the platform rules ConfigMap (generated from the platform pack since #1595), by name; "
+     "its repo path is the module's SHIPS_WITH (what the da-tools image carries beside it)"),
     ("scripts/tools/lint/check_image_pin_capability.py", r"configmap-rules-platform\.yaml",
      "a caveat message to a person"),
     ("scripts/tools/lint/check_vmalert_coverage.py", r"rule-pack-",

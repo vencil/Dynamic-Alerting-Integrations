@@ -34,7 +34,7 @@ Exit: 0 = every concrete ref resolves (or there is nothing to check);
 Two SCOPES, deliberately separate sets (see `--scope` and `delivered_refs`):
   * `deploy`    (default) — what WE install: helm values + k8s manifests.
   * `delivered` — what a CUSTOMER installs: the third-party refs `da-tools init`
-                  writes into their repo, imported from init_project.py.
+                  writes into their repo, imported from _init_pins.py.
 
   * `rendered`  — what a chart's DEFAULTS run: `helm template --chart DIR`
                   with check_iac_helm.RENDER_BASE_SETS, every concrete image
@@ -170,17 +170,17 @@ SKIP_REPO_PREFIXES = ("ghcr.io/vencil/",)
 _SCOPES = ("deploy", "delivered", "rendered")
 
 # ⛔ IMPORTED, never transcribed. A hand-copied table here would be a fourth
-# spelling of the same four refs (init_project.py, the nightly matrix, this, and
+# spelling of the same four refs (_init_pins.py, the nightly matrix, this, and
 # whatever the next reader adds) — and the copy that goes stale silently is
 # always the one nobody runs. The drift guard compares the nightly matrix
 # against THIS import, so a ref is spelled out in exactly two places:
-# init_project.py (the owner) and the nightly matrix (bound to it by that
+# _init_pins.py (the owner) and the nightly matrix (bound to it by that
 # guard). ⛔ That count is a property to MAINTAIN, not a fact to assume — the
 # drift guard's own positive samples were briefly a third copy, labelled
 # "verbatim", until a coordinated bump proved they could go stale in silence.
 # They now import from here instead. Anything that needs these refs imports.
 # Same shape as generate_platform_data.py importing this file for the deploy SSOT.
-DELIVERED_PIN_SOURCE = ("scripts", "tools", "ops", "init_project.py")
+DELIVERED_PIN_SOURCE = ("scripts", "tools", "ops", "_init_pins.py")
 
 
 def delivered_refs(root: Path) -> set[str]:
@@ -205,10 +205,13 @@ def delivered_refs(root: Path) -> set[str]:
     if spec is None or spec.loader is None:
         raise SystemExit(f"check_image_refs_resolve: cannot load {path}")
     mod = importlib.util.module_from_spec(spec)
-    # ⛔ The pin source is a CLI module, so executing it is not free: it does four
-    # `sys.path.insert(0, …)` off its own `__file__` and never undoes them, and
+    # ⛔ Executing the pin source is not free: it puts its own directory and its
+    # parent on `sys.path` off its own `__file__` and never undoes that, and
     # every module it imports through those paths stays in `sys.modules`. That is
     # harmless for the CI gate (a one-shot process) and not harmless in-process.
+    # (The pins now live in `_init_pins.py`, which imports only `_lib_compat`;
+    # the measurements below were taken when they lived in the init CLI module,
+    # which imported far more. The rollback covers both.)
     #
     # MEASURED, at the two ends the fix has to cover:
     #   * load a COPY from a tmp dir and `sys.path` gains FOUR tmp entries at the

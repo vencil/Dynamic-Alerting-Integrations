@@ -52,6 +52,9 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_input.py",       # #3446: what a caller-given value selects + the one listing, stdlib only
     "_lib_yaml_strict.py",  # #4064: the one strict YAML loader, PyYAML only (_lib_io re-exports it)
     "_lib_prompt.py",      # #3822: the one read of an interactive answer (unreadable stdin is rc 2)
+    "_lib_checks.py",      # the checklist tools' exit rule and rendering (byo/federation/shadow/grafana/operator)
+    "_lib_policy_rules.py",  # Policy-as-Code rules as written (model, loader, refusals); policy_engine and _lib_key_verdict
+    "_lib_i18n.py",        # the CLI language (detect_cli_lang) and the bilingual text lookups; a leaf
     "_lib_shadow_report.py",  # #3662: the one definition of validation-report.csv, stdlib only
     "_lib_godispatch.py",  # v2.8.0 PR-2: shared dispatcher for guard / parser
     "_lib_compat.py",      # v2.8.0 PR #432: cross-platform compat helpers (try_utf8_stdout)

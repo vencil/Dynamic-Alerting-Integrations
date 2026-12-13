@@ -35,11 +35,10 @@ Usage:
   python3 scripts/tools/ops/generate_alertmanager_routes.py --config-dir conf.d/ --output-alertmanager --dry-run
   python3 scripts/tools/ops/generate_alertmanager_routes.py --config-dir conf.d/ --validate --findings-json findings.json
 
-v2.8.0 PR-3a: This file is now a CLI facade. The 1645-line monolith was
-split into 5 helper modules (_grar_validate / _grar_merge / _grar_parse /
-_grar_routes / _grar_render) for testability and to break the god-file
-pattern. All public + private symbols are re-exported below so existing
-test imports keep working unchanged.
+This file is the CLI; the work lives in the _grar_validate / _grar_merge /
+_grar_parse / _grar_routes / _grar_render modules. The names it re-exports
+from them (the `# noqa: F401` imports below) are pinned by
+tests/ops/test_grar_facade_reexports.py.
 """
 from __future__ import annotations
 
@@ -48,8 +47,7 @@ import contextlib
 import os
 import sys
 import textwrap
-from types import MappingProxyType
-from typing import Mapping, NamedTuple, NoReturn
+from typing import NamedTuple, NoReturn
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
@@ -69,7 +67,6 @@ import _lib_io  # noqa: E402
 from _lib_validation import key_segment  # noqa: E402  (#1560 ⑤-b: keys into findings)
 from _lib_validation import artifact_file_type  # noqa: E402  (#3107 ③a: -o refuses `-`)
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into messages)
-from _lib_compat import read_shipped_da_tools_version  # noqa: E402  (#2766 VERSION)
 from _lib_python import (  # noqa: E402, F401
     PLATFORM_DEFAULTS,
 )
@@ -84,7 +81,6 @@ from _lib_prompt import prompt_line  # noqa: E402  (#3822: the one stdin read)
 from _grar_validate import (  # noqa: E402, F401
     POLICY_ERROR_PREFIX,
     PolicyInputError,
-    _extract_host,
     _validate_profile_refs,
     assert_equal_labels_gated,
     assert_platform_alerts_not_tenant_silenceable,
@@ -100,13 +96,15 @@ from _grar_validate import (  # noqa: E402, F401
 # ── Re-exports from _grar_merge ────────────────────────────────────
 from _grar_merge import (  # noqa: E402, F401
     _apply_timing_params,
+    _extract_host,
     _contains_tenant_placeholder,
     _substitute_tenant,
     build_receiver_config,
     merge_routing_with_defaults,
 )
 # Used here (#1560: the mount root, the policy's shared_secrets), not re-exported.
-from _grar_merge import DEFAULT_MOUNT_ROOT, SecretBinding, SharedSecret  # noqa: E402
+from _grar_merge import DEFAULT_MOUNT_ROOT  # noqa: E402
+from _grar_merge import SecretBinding  # noqa: E402,F401  (read as `gar.…` by explain-route, test-notification)
 # #1560: the Secrets the emitted config reads (--secret-mounts-out).
 from _grar_merge import MOUNT_LIST_SCHEMA, required_mounts  # noqa: E402
 
@@ -165,7 +163,7 @@ from _grar_render import warn_if_root_receiver_without_integration  # noqa: E402
 # #1211: served page-mode custom alerts that fall to the firehose receiver.
 from _grar_render import (  # noqa: E402
     UndeliveredCustomAlerts, custom_firehose_findings, custom_firehose_has_integration,
-    undelivered_custom_alert_tenants,
+    served_page_custom_alerts, undelivered_custom_alert_tenants,
 )
 # #1211 gap 2: an assembled watchdog-heartbeat receiver that delivers nowhere.
 from _grar_render import watchdog_receiver_findings  # noqa: E402
@@ -201,13 +199,6 @@ from _grar_validate import (  # noqa: E402
 )
 # #2766: structured findings (the refusal lines are built as them here).
 from _grar_merge import Finding, as_finding, unclassified  # noqa: E402
-# #2901 (ADR-036 §6): the policy's min_generator_version, read in the same
-# parse as allowed_domains, and the comparison the generator container shares.
-from _grar_validate import (  # noqa: E402
-    POLICY_DOCUMENT, POLICY_INPUT_REMEDY, PolicyDocument, generator_version_problem,
-    load_policy_document,
-    policy_document,
-)
 import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402  (#3751: no usable da-guard)
 from _grar_parse import parse_tree_failure_exit  # noqa: E402  (#3751: its own rc-2 line)
@@ -1278,53 +1269,21 @@ def _sink_extend(sink: list | None, findings: list) -> None:
         sink.extend(findings)
 
 
-def da_tools_version() -> str | None:
-    """The da-tools release this generator ships in, or None if unreadable.
-
-    The image's flat layout puts ``VERSION`` beside this file
-    (``/opt/da-tools``); the repo keeps it at ``components/da-tools/app``.
-    Shared with `da-tools init`, which pins the image it writes to the same
-    value (#2900), so the two cannot disagree about which release they are.
-    """
-    return read_shipped_da_tools_version(_THIS_DIR)
-
-
 # ── The deployment policy, one resolver for every tool that takes it (#3142)
-#
-# generate-routes, validate-config, test-notification and explain-route judge
-# receivers by the same `--policy` file: the flag, its reading
-# (`load_policy_document`), the generator-version gate (ADR-036 §6) and the
-# words they print are defined here once, so no tool reads it its own way.
-# generator-service is not a caller: it reads the file per judgement and
-# answers 503 (ADR-036 §5).
-
-# The words (help, NOTICE, remedy) and the refusal's kind live beside
-# `load_policy_document` in _grar_validate, which validate-config imports
-# without loading this module.
+# The resolver, its flag and its words live in _grar_validate; the four tools
+# that take `--policy` read them through this module (`gar.…`).
 from _grar_validate import (  # noqa: E402,F401
     POLICY_HELP, POLICY_NOT_APPLIED_NOTICE, POLICY_REFUSAL_KIND, POLICY_REFUSAL_REMEDY,
     POLICY_VERSION_REMEDY, PolicyVersionError,
 )
-
-
-class ResolvedPolicy(NamedTuple):
-    """The deployment policy a run judges under. ``path`` None = no
-    ``--policy``: nothing is applied (``allowed_domains`` None)."""
-
-    path: str | None
-    allowed_domains: list[str] | None
-    min_generator_version: str | None
-    #: #1560: the policy's ``shared_secrets`` (empty: none, or no policy).
-    shared_secrets: Mapping[str, SharedSecret] = MappingProxyType({})
-
-    @property
-    def applied(self) -> bool:
-        return self.path is not None
-
-    def secret_binding(self, mount_root: str = DEFAULT_MOUNT_ROOT) -> SecretBinding:
-        """#1560: what the route builders bind Secret references with —
-        this policy's ``shared_secrets`` and *mount_root*."""
-        return SecretBinding(mount_root, self.shared_secrets)
+from _grar_validate import (  # noqa: E402,F401
+    is_policy_refusal,
+)
+# Used here: the parser's --policy, the run's policy, the findings document's
+# generator_version.
+from _grar_validate import (  # noqa: E402
+    ResolvedPolicy, add_policy_argument, da_tools_version, resolve_policy,
+)
 
 
 def mount_root_value_problem(value: str) -> str | None:
@@ -1338,55 +1297,6 @@ def mount_root_value_problem(value: str) -> str | None:
                 "line without '..' segments (where the Secrets are mounted in "
                 f"the Alertmanager container, default {DEFAULT_MOUNT_ROOT})")
     return None
-
-
-def add_policy_argument(parser: argparse.ArgumentParser, *, lang: str = "en") -> None:
-    """``--policy PATH``, the same flag on every tool that judges receivers:
-    a declared document (#3797, `_lib_input`), read once by
-    ``resolve_policy``."""
-    _lib_input.add_input(parser, "--policy", decode=POLICY_DOCUMENT, metavar="PATH",
-                         remedy=POLICY_INPUT_REMEDY,
-                         help=POLICY_HELP.get(lang, POLICY_HELP["en"]))
-
-
-def resolve_policy(args: argparse.Namespace, *, lang: str = "en") -> ResolvedPolicy:
-    """The deployment policy ``--policy`` names (``add_policy_argument``);
-    not given: nothing is applied.
-
-    The file is judged and read once (`_lib_input.document`: a path that is
-    no readable file, content that is not UTF-8 / YAML / a mapping —
-    `CallerError`, rc 2 naming the flag). Raises ``PolicyInputError`` — the
-    caller's exit 2 — when the mapping is not a usable policy
-    (``policy_document``) or names a ``min_generator_version`` this generator
-    does not meet (ADR-036 §6): judging under it would use rules its author
-    did not mean. Nothing reads the file again: the run holds the policy.
-    """
-    data = _lib_input.document(args, "policy", lang=lang)
-    if data is None:   # not given ("" is given, and refused by the declaration)
-        return ResolvedPolicy(None, None, None)
-    return _resolved(policy_document(data, args.policy), str(args.policy))
-
-
-def resolve_policy_file(path: str) -> ResolvedPolicy:
-    """``resolve_policy`` of the policy file at *path*, read here — a
-    library caller's (validate-config's routes row in a test); a tool's
-    ``--policy`` is the declared document ``resolve_policy`` reads."""
-    return _resolved(load_policy_document(path), str(path))
-
-
-def _resolved(doc: "PolicyDocument", path: str) -> ResolvedPolicy:
-    """*doc* as the policy a run judges under: refused (``PolicyVersionError``)
-    when it asks for a newer generator than this one."""
-    too_old = generator_version_problem(da_tools_version(), doc.min_generator_version)
-    if too_old is not None:
-        raise PolicyVersionError(f"--policy: {too_old}")
-    return ResolvedPolicy(path, doc.allowed_domains, doc.min_generator_version,
-                          doc.shared_secrets)
-
-
-def is_policy_refusal(finding: object) -> bool:
-    """Whether *finding* is the allowlist dropping a receiver."""
-    return getattr(finding, "kind", None) == POLICY_REFUSAL_KIND
 
 
 def in_force_blocks(*, validate: bool, strict: bool) -> set[str]:
@@ -1664,22 +1574,6 @@ def _load_served_facts(tree: TenantTree, config_dir: str) -> "_lib_tenant_values
         return exc
 
 
-def _served_page_custom_alerts(served: "_lib_tenant_values.ServedFacts",
-                               ) -> dict[str, tuple[str, ...]]:
-    """tenant -> the names of its custom alerts the exporter SERVES in page
-    mode (``mode`` unset or ``page``), declaration order. The exporter is the
-    authority on which custom alerts a tenant has (#3042): a rejected,
-    duplicate or switched-off entry is not one."""
-    out = {}
-    for tenant, facts in served.tenants.items():
-        names = tuple(str(e.spec.get("name") or f"_custom_alerts[{e.index}]")
-                      for e in facts.custom_alerts
-                      if e.status == "served" and e.spec.get("mode") != "silent")
-        if names:
-            out[tenant] = names
-    return out
-
-
 def _undelivered_custom_alerts(served: "_lib_tenant_values.ServedFacts | BaseException",
                                routes: list[dict], tree: TenantTree,
                                findings: list[str]) -> list[UndeliveredCustomAlerts]:
@@ -1694,7 +1588,7 @@ def _undelivered_custom_alerts(served: "_lib_tenant_values.ServedFacts | BaseExc
         print(safe_label(line), file=sys.stderr)
         findings.append(line)
         return []
-    return undelivered_custom_alert_tenants(_served_page_custom_alerts(served),
+    return undelivered_custom_alert_tenants(served_page_custom_alerts(served),
                                             routes, tree.routing_disabled)
 
 

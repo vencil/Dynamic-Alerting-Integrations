@@ -1,24 +1,22 @@
 """Tests for scripts/tools/lint/check_build_completeness.py.
 
-Gap 4 (TRK-007 backlog) — a lint self-test. Auto-hook lint at 133 LOC, previously
-zero unit-test coverage. The bidirectional COMMAND_MAP ↔ build.sh
-TOOL_FILES sync logic is exactly the kind of multi-branch lint
-where a regression silently lets `da-tools <cmd>` crash in the
-shipped Docker image (the v2.3.0 opa-evaluate bug this lint exists
-to prevent).
+這支 lint 原本做 COMMAND_MAP ↔ build.sh TOOL_FILES 的雙向比對、底線 import
+配對、模組 ↔ 資料檔配對（REQUIRED_DATA_FILES）。那三份手寫清單已經被
+``scripts/tools/lint/_shipped_set.py`` 的計算取代（入口集合 → import 閉包 →
+SHIPS_WITH），所以「清單漏了一檔」這一類在構造上不存在；計算本身的測試在
+``tests/lint/test_shipped_set.py``。
 
-Covers:
-  - check_bidirectional: clean / missing-in-build error /
-    orphan-in-build warning / mixed
-  - format_text_report: clean header, error/warning prefixes, count line
-  - json_document: shape + pass-flag semantics
-  - main CLI: missing entrypoint exits 2, missing build.sh exits 2,
-    --ci with error exits 1, --ci with warning-only exits 0,
-    --json flag, repo-files smoke regression
+本檔留下的是 lint 現在還在守的事：
 
-The check_bidirectional layer is pure (just sets + dict math) so we
-test it directly without monkeypatching files.
+  - build.sh 照計算結果複製，且沒有把手寫陣列加回來
+    （``check_build_sh_uses_shipped_set``）
+  - 出貨集合算不出來時是一筆 error，不是 traceback（``check_shipped_set``）
+  - 出貨檔沒有「數上去幾層」的版面深度假設（``check_layout_depth_assumptions``）
+  - 報告格式、``--json`` 文件、exit code、repo 級迴歸
+  - 舊 tag 用的 build.sh 陣列 reader（``TestBuildShArrayReaderMatchesBash``；
+    ``check_image_pin_capability`` 讀舊 tag 的 build.sh 時仍靠它）
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -54,115 +52,144 @@ def _write(path: Path, body: str) -> None:
     path.write_text(body, encoding="utf-8")
 
 
-# Minimal entrypoint.py + build.sh fixtures used by the CLI tests.
-
-_ENTRYPOINT_TEMPLATE = """COMMAND_MAP = {{
-{lines}
-}}
+_GOOD_BUILD_SH = """#!/bin/bash
+SHIPPED="$(python3 "$TOOLS_SRC/lint/_shipped_set.py")" || exit 1
+printf '%s\\n' "$SHIPPED" | while IFS= read -r rel; do cp "$rel" .; done
 """
 
-_BUILD_SH_TEMPLATE = """#!/bin/bash
-TOOL_FILES=(
-{lines}
-)
+_ENTRYPOINT = """from typing import NamedTuple
+
+
+class Cmd(NamedTuple):
+    script: str
+    group: str
+    zh: str
+    en: str
+
+
+GROUPS = {"g": ("組", "Group")}
+COMMANDS = {
+    "a": Cmd("a.py", "g", "甲", "A"),
+}
 """
 
 
-def _make_entrypoint(tmp_path: Path, mapping: dict[str, str]) -> Path:
-    body_lines = "\n".join(
-        f'    "{cmd}": "{script}",' for cmd, script in mapping.items()
-    )
+def _make_entrypoint(tmp_path: Path) -> Path:
     f = tmp_path / "entrypoint.py"
-    _write(f, _ENTRYPOINT_TEMPLATE.format(lines=body_lines))
+    _write(f, _ENTRYPOINT)
     return f
 
 
-def _make_build_sh(tmp_path: Path, tools: list[str]) -> Path:
-    body_lines = "\n".join(f'    "{t}"' for t in tools)
+def _make_build_sh(tmp_path: Path, body: str = _GOOD_BUILD_SH) -> Path:
     f = tmp_path / "build.sh"
-    _write(f, _BUILD_SH_TEMPLATE.format(lines=body_lines))
+    _write(f, body)
     return f
 
 
+class _FakeShipped:
+    """What main() reads off a ShippedSet: files and tool_paths()."""
+
+    def __init__(self, files=("scripts/tools/a.py",)):
+        self.files = tuple(files)
+
+    def tool_paths(self):
+        prefix = "scripts/tools/"
+        return tuple(f[len(prefix):] for f in self.files
+                     if f.startswith(prefix))
+
+
+def _point_main_at(monkeypatch, tmp_path, build_sh_body=_GOOD_BUILD_SH,
+                   shipped=None, problems=None):
+    """Aim main() at a synthetic entrypoint/build.sh and a canned shipped set."""
+    monkeypatch.setattr(mod, "ENTRYPOINT_PATH", _make_entrypoint(tmp_path))
+    monkeypatch.setattr(mod, "BUILD_SH_PATH",
+                        _make_build_sh(tmp_path, build_sh_body))
+
+    def _compute(_root=None):
+        if problems:
+            raise mod.ShippedSetError(problems)
+        return shipped or _FakeShipped()
+
+    monkeypatch.setattr(mod, "compute_tree", _compute)
+    # the layout scanner reads real files; the fake set names none that exist
+    monkeypatch.setattr(mod, "TOOLS_SRC", tmp_path / "no-tools-here")
+
+
 # ============================================================
-# check_bidirectional — pure logic
+# check_build_sh_uses_shipped_set
 # ============================================================
 
 
-class TestCheckBidirectional:
+class TestBuildShUsesShippedSet:
+    """build.sh 照計算結果複製；手寫清單不得回來。"""
 
-    def test_clean_returns_empty(self):
-        # Property: when COMMAND_MAP scripts ⊆ build_tools and every
-        # build_tools .py has a COMMAND_MAP entry → no errors.
-        cm = {"check-alert": "check_alert.py", "diagnose": "diagnose.py"}
-        bt = {"check_alert.py", "diagnose.py"}
-        assert mod.check_bidirectional(cm, bt) == []
+    _REAL = REPO_ROOT / "components" / "da-tools" / "app" / "build.sh"
 
-    def test_missing_in_build_is_error(self):
-        # Property: COMMAND_MAP entry whose script isn't in build.sh →
-        # ERROR (Docker image would crash on `da-tools <cmd>`).
-        cm = {"new-cmd": "new_cmd.py"}
-        bt = set()
-        errors = mod.check_bidirectional(cm, bt)
-        assert len(errors) == 1
-        severity, msg = errors[0]
+    def _build_sh(self, tmp_path, extra):
+        p = tmp_path / "build.sh"
+        p.write_text(self._REAL.read_text(encoding="utf-8") + extra,
+                     encoding="utf-8")
+        return p
+
+    def test_the_real_build_sh_is_clean(self):
+        """正控制：今天的 build.sh 沒有違規，所以下面的紅不是背景噪音。"""
+        assert mod.check_build_sh_uses_shipped_set(self._REAL) == []
+
+    @pytest.mark.parametrize("extra,name", [
+        ("\nTOOL_FILES=(\n  ops/_lib_brandnew.py\n)\n", "TOOL_FILES"),
+        ("\nTOOL_FILES+=(\n  ops/_lib_brandnew.py\n)\n", "TOOL_FILES"),
+        ("\ndeclare -a REPO_DATA_FILES=( k8s/x.yaml )\n", "REPO_DATA_FILES"),
+        ("\n  local REPO_DATA_FILES+=( k8s/x.yaml )\n", "REPO_DATA_FILES"),
+    ])
+    def test_a_reintroduced_hand_list_is_an_error(self, tmp_path, extra, name):
+        errors = mod.check_build_sh_uses_shipped_set(
+            self._build_sh(tmp_path, extra))
+        assert len(errors) == 1, errors
+        severity, message = errors[0]
         assert severity == "error"
-        assert "new_cmd.py" in msg
-        assert "new-cmd" in msg
-        assert "crash" in msg
+        assert f"`{name}`" in message
+        assert "SHIPS_WITH" in message, "訊息要告訴人該改哪裡"
 
-    def test_orphan_in_build_is_warning(self):
-        # Property: build.sh script that nothing in COMMAND_MAP points to
-        # AND that isn't BUILD_EXEMPT → WARNING (shipped but unreachable).
-        cm = {}
-        bt = {"orphan_tool.py"}
-        errors = mod.check_bidirectional(cm, bt)
-        assert len(errors) == 1
-        severity, msg = errors[0]
-        assert severity == "warning"
-        assert "orphan_tool.py" in msg
+    def test_a_mention_of_the_array_is_not_an_error(self, tmp_path):
+        """⛔ 反方向：守衛不能把「提及」當成「指派」。"""
+        assert mod.check_build_sh_uses_shipped_set(self._build_sh(
+            tmp_path, '\necho "TOOL_FILES=( ghost )"\n# TOOL_FILES=(\n')) == []
 
-    def test_build_exempt_not_orphan(self):
-        # Property: BUILD_EXEMPT items (libraries / data) are NOT flagged
-        # as orphans even when not in COMMAND_MAP.
-        from _lint_helpers import BUILD_EXEMPT
-        cm = {}
-        # Pick the first .py exempt entry so we exercise the .py filter +
-        # exempt allowlist together.
-        exempt_py = next(x for x in BUILD_EXEMPT if x.endswith(".py"))
-        bt = {exempt_py}
-        assert mod.check_bidirectional(cm, bt) == []
+    def test_no_call_to_the_computation_is_an_error(self, tmp_path):
+        p = _make_build_sh(tmp_path, "#!/bin/bash\ncp -r scripts/tools/* .\n")
+        errors = mod.check_build_sh_uses_shipped_set(p)
+        assert [s for s, _ in errors] == ["error"]
+        assert "lint/_shipped_set.py" in errors[0][1]
 
-    def test_non_py_in_build_not_orphan(self):
-        # Property: non-.py files in TOOL_FILES (e.g. data files) are
-        # filtered out before the orphan check (the `.py` suffix gate).
-        cm = {}
-        bt = {"some-data.yaml", "config.json"}
-        assert mod.check_bidirectional(cm, bt) == []
+    def test_a_commented_out_call_does_not_count(self, tmp_path):
+        p = _make_build_sh(
+            tmp_path, '#!/bin/bash\n# python3 "$T/lint/_shipped_set.py"\n')
+        assert len(mod.check_build_sh_uses_shipped_set(p)) == 1
 
-    def test_mixed_errors_and_warnings(self):
-        # Property: a missing-in-build error AND an orphan warning can
-        # both be surfaced from a single call.
-        cm = {"missing": "missing_script.py"}
-        bt = {"orphan_script.py"}
-        errors = mod.check_bidirectional(cm, bt)
-        severities = sorted(s for s, _ in errors)
-        assert severities == ["error", "warning"]
 
-    def test_multiple_missing_sorted(self):
-        # Property: missing entries are reported in sorted order
-        # (deterministic for diffable CI output).
-        cm = {"a": "a.py", "b": "b.py", "c": "c.py"}
-        bt = set()
-        errors = mod.check_bidirectional(cm, bt)
-        scripts_in_order = [
-            line for s, line in errors if s == "error"
-        ]
-        # The script name is embedded in the error message; check order.
-        a_idx = next(i for i, m in enumerate(scripts_in_order) if "a.py" in m)
-        b_idx = next(i for i, m in enumerate(scripts_in_order) if "b.py" in m)
-        c_idx = next(i for i, m in enumerate(scripts_in_order) if "c.py" in m)
-        assert a_idx < b_idx < c_idx
+# ============================================================
+# check_shipped_set
+# ============================================================
+
+
+class TestCheckShippedSet:
+
+    def test_each_problem_becomes_an_error(self, monkeypatch):
+        def _boom(_root=None):
+            raise mod.ShippedSetError(["first cause", "second cause"])
+
+        monkeypatch.setattr(mod, "compute_tree", _boom)
+        errors, shipped = mod.check_shipped_set()
+        assert shipped is None
+        assert [s for s, _ in errors] == ["error", "error"]
+        assert "first cause" in errors[0][1]
+        assert "second cause" in errors[1][1]
+
+    def test_the_real_tree_computes(self):
+        errors, shipped = mod.check_shipped_set()
+        assert errors == []
+        assert "components/da-tools/app/entrypoint.py" not in shipped.files
+        assert any(f.endswith("/_lib_exitcodes.py") for f in shipped.files)
 
 
 # ============================================================
@@ -173,9 +200,9 @@ class TestCheckBidirectional:
 class TestFormatTextReport:
 
     def test_clean_report_has_success_marker(self):
-        out = mod.format_text_report([], {"a": "a.py"}, {"a.py"})
+        out = mod.format_text_report([], {"a": "a.py"}, {"scripts/tools/a.py"})
         assert "✓" in out
-        assert "完全一致" in out
+        assert "出貨集合算得出來" in out
 
     def test_error_report_has_error_prefix(self):
         errors = [("error", "boom")]
@@ -187,14 +214,14 @@ class TestFormatTextReport:
 
     def test_warning_report_has_warning_prefix(self):
         errors = [("warning", "noise")]
-        out = mod.format_text_report(errors, {}, {"noise.py"})
+        out = mod.format_text_report(errors, {}, set())
         assert "⚠ WARNING" in out
         assert "noise" in out
         assert "1 警告" in out
 
     def test_counts_in_header(self):
         out = mod.format_text_report(
-            [], {"a": "a.py", "b": "b.py"}, {"a.py", "b.py", "c.py"})
+            [], {"a": "a.py", "b": "b.py"}, {"x/a.py", "x/b.py", "x/c.json"})
         assert "2 命令" in out
         assert "3 檔案" in out
 
@@ -207,10 +234,10 @@ class TestFormatTextReport:
 class TestFormatJsonReport:
 
     def test_clean_payload_passes(self):
-        payload = mod.json_document([], {"a": "a.py"}, {"a.py"})
+        payload = mod.json_document([], {"a": "a.py"}, {"scripts/tools/a.py"})
         assert payload["check"] == "build-completeness"
         assert payload["command_map_count"] == 1
-        assert payload["build_tools_count"] == 1
+        assert payload["shipped_count"] == 1
         assert payload["errors"] == []
         assert payload["pass"] is True
 
@@ -223,9 +250,7 @@ class TestFormatJsonReport:
         assert {e["severity"] for e in payload["errors"]} == {"error", "warning"}
 
     def test_warning_only_payload_passes(self):
-        # Property: `pass=True` when there are warnings but no errors.
-        errors = [("warning", "noise")]
-        payload = mod.json_document(errors, {}, {"noise.py"})
+        payload = mod.json_document([("warning", "noise")], {}, set())
         assert payload["pass"] is True
 
     def test_unicode_preserved(self):
@@ -250,7 +275,6 @@ class TestMainCLI:
         # Property: missing entrypoint.py is a CONFIG error (exit 2),
         # not a lint failure.
         monkeypatch.setattr(mod, "ENTRYPOINT_PATH", tmp_path / "nope.py")
-        # build.sh isn't reached.
         monkeypatch.setattr(mod, "BUILD_SH_PATH", tmp_path / "anywhere.sh")
         monkeypatch.setattr(sys, "argv", ["check_build_completeness"])
         with pytest.raises(SystemExit) as exc:
@@ -261,9 +285,7 @@ class TestMainCLI:
     def test_missing_build_sh_exits_two(
         self, tmp_path, monkeypatch, capsys
     ):
-        # Property: missing build.sh also a CONFIG error.
-        ep = _make_entrypoint(tmp_path, {"a": "a.py"})
-        monkeypatch.setattr(mod, "ENTRYPOINT_PATH", ep)
+        monkeypatch.setattr(mod, "ENTRYPOINT_PATH", _make_entrypoint(tmp_path))
         monkeypatch.setattr(mod, "BUILD_SH_PATH", tmp_path / "nope.sh")
         monkeypatch.setattr(sys, "argv", ["check_build_completeness"])
         with pytest.raises(SystemExit) as exc:
@@ -271,77 +293,56 @@ class TestMainCLI:
         assert exc.value.code == 2
         assert "build.sh" in capsys.readouterr().err
 
-    def test_clean_repo_exits_zero(self, tmp_path, monkeypatch, capsys):
-        # Positive: matching entrypoint + build.sh → exit 0.
-        ep = _make_entrypoint(tmp_path, {"check-alert": "check_alert.py"})
-        bs = _make_build_sh(tmp_path, ["scripts/tools/check_alert.py"])
-        monkeypatch.setattr(mod, "ENTRYPOINT_PATH", ep)
-        monkeypatch.setattr(mod, "BUILD_SH_PATH", bs)
-        monkeypatch.setattr(sys, "argv", ["check_build_completeness"])
+    def test_clean_exits_zero(self, tmp_path, monkeypatch, capsys):
+        _point_main_at(monkeypatch, tmp_path)
+        monkeypatch.setattr(sys, "argv", ["check_build_completeness", "--ci"])
         with pytest.raises(SystemExit) as exc:
             mod.main()
         assert exc.value.code == 0
-        assert "完全一致" in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert "出貨集合算得出來" in out
+        assert "COMMANDS: 1 命令" in out
 
-    def test_missing_in_build_exits_one_with_ci(
+    def test_a_hand_list_in_build_sh_exits_one_with_ci(
         self, tmp_path, monkeypatch, capsys
     ):
-        # Negative: COMMAND_MAP entry without build.sh entry →
-        # `--ci` exits 1 (this is the v2.3.0 opa-evaluate guard).
-        ep = _make_entrypoint(tmp_path, {"new-cmd": "new_cmd.py"})
-        bs = _make_build_sh(tmp_path, [])
-        monkeypatch.setattr(mod, "ENTRYPOINT_PATH", ep)
-        monkeypatch.setattr(mod, "BUILD_SH_PATH", bs)
+        _point_main_at(monkeypatch, tmp_path, build_sh_body=(
+            _GOOD_BUILD_SH + "TOOL_FILES=(\n  ops/x.py\n)\n"))
         monkeypatch.setattr(sys, "argv", ["check_build_completeness", "--ci"])
         with pytest.raises(SystemExit) as exc:
             mod.main()
         assert exc.value.code == 1
-        out = capsys.readouterr().out
-        assert "new_cmd.py" in out
-        assert "ERROR" in out
+        assert "TOOL_FILES" in capsys.readouterr().out
 
-    def test_missing_in_build_without_ci_exits_zero(
+    def test_an_uncomputable_set_exits_one_with_ci(
         self, tmp_path, monkeypatch, capsys
     ):
-        # Property: without `--ci`, even errors don't cause exit 1
-        # (informational mode).
-        ep = _make_entrypoint(tmp_path, {"new-cmd": "new_cmd.py"})
-        bs = _make_build_sh(tmp_path, [])
-        monkeypatch.setattr(mod, "ENTRYPOINT_PATH", ep)
-        monkeypatch.setattr(mod, "BUILD_SH_PATH", bs)
-        monkeypatch.setattr(sys, "argv", ["check_build_completeness"])
-        with pytest.raises(SystemExit) as exc:
-            mod.main()
-        assert exc.value.code == 0  # report-only without --ci
-
-    def test_orphan_warning_only_exits_zero_under_ci(
-        self, tmp_path, monkeypatch, capsys
-    ):
-        # Property: warning-only state passes `--ci` (only errors fail).
-        ep = _make_entrypoint(tmp_path, {})
-        bs = _make_build_sh(tmp_path, ["scripts/tools/orphan.py"])
-        monkeypatch.setattr(mod, "ENTRYPOINT_PATH", ep)
-        monkeypatch.setattr(mod, "BUILD_SH_PATH", bs)
+        """⛔ 算不出來是紅，不是「0 檔案、沒有錯」。"""
+        _point_main_at(monkeypatch, tmp_path,
+                       problems=["ops/x.py: SHIPS_WITH names a missing file"])
         monkeypatch.setattr(sys, "argv", ["check_build_completeness", "--ci"])
         with pytest.raises(SystemExit) as exc:
             mod.main()
+        assert exc.value.code == 1
+        assert "SHIPS_WITH names a missing file" in capsys.readouterr().out
+
+    def test_errors_without_ci_exit_zero(self, tmp_path, monkeypatch):
+        # Property: without `--ci`, errors are report-only.
+        _point_main_at(monkeypatch, tmp_path, problems=["x"])
+        monkeypatch.setattr(sys, "argv", ["check_build_completeness"])
+        with pytest.raises(SystemExit) as exc:
+            mod.main()
         assert exc.value.code == 0
-        out = capsys.readouterr().out
-        assert "WARNING" in out
-        assert "orphan.py" in out
 
     def test_json_flag_emits_parseable_json(
         self, tmp_path, monkeypatch, capsys
     ):
-        ep = _make_entrypoint(tmp_path, {"a": "a.py"})
-        bs = _make_build_sh(tmp_path, ["scripts/tools/a.py"])
-        monkeypatch.setattr(mod, "ENTRYPOINT_PATH", ep)
-        monkeypatch.setattr(mod, "BUILD_SH_PATH", bs)
+        _point_main_at(monkeypatch, tmp_path)
         monkeypatch.setattr(sys, "argv", ["check_build_completeness", "--json"])
         assert emit_result(mod.main()) == 0
-        out = capsys.readouterr().out
-        payload = json.loads(out)
+        payload = json.loads(capsys.readouterr().out)
         assert payload["check"] == "build-completeness"
+        assert payload["shipped_count"] == 1
         assert payload["pass"] is True
 
 
@@ -352,30 +353,16 @@ class TestMainCLI:
 
 class TestRepoSmoke:
 
-    def test_actual_repo_passes_or_warn_only(self, monkeypatch):
-        """The shipped entrypoint.py + build.sh must pass the lint.
+    def test_actual_repo_passes(self, monkeypatch):
+        """The real entrypoint.py + build.sh + shipped set must pass the lint.
 
-        Belt-and-suspenders alongside the pre-commit hook: if a future
-        edit breaks the bidirectional sync, this test fails locally
-        even before pre-commit fires.
+        Belt-and-suspenders alongside the pre-commit hook: the hook's
+        ``files:`` filter can keep it from firing on a PR.
         """
         monkeypatch.setattr(sys, "argv", ["check_build_completeness", "--ci"])
         with pytest.raises(SystemExit) as exc:
             mod.main()
-        assert exc.value.code == 0, (
-            "repo's entrypoint.py + build.sh fail their own bidirectional check"
-        )
-
-
-# ============================================================
-# check_underscore_imports — transitive sibling-lib packaging guard
-# ============================================================
-# da-tools image packaging bugfix (PR-0): threshold_recommend.py had a
-# top-level `import _observed_map_lib` but build.sh TOOL_FILES omitted the
-# lib → ImportError inside the flat image for BOTH threshold-recommend and
-# (transitively) threshold-govern. These tests pin the防再犯 lint so a
-# future shipped tool that imports a NEW sibling `_xxx.py` without listing
-# it in TOOL_FILES fails locally + in CI.
+        assert exc.value.code == 0, "the repo fails its own build-completeness lint"
 
 
 def _make_tool(tools_src: Path, rel: str, body: str) -> None:
@@ -383,184 +370,6 @@ def _make_tool(tools_src: Path, rel: str, body: str) -> None:
     p = tools_src / rel
     p.parent.mkdir(parents=True, exist_ok=True)
     _write(p, body)
-
-
-class TestCheckUnderscoreImports:
-
-    def test_missing_sibling_lib_is_error(self, tmp_path):
-        # NEGATIVE FIXTURE: a shipped tool imports a real sibling _lib.py
-        # that is NOT in TOOL_FILES → ERROR (the _observed_map_lib bug).
-        _make_tool(tmp_path, "ops/mytool.py", "import _mylib\n")
-        _make_tool(tmp_path, "ops/_mylib.py", "X = 1\n")
-        errors = mod.check_underscore_imports(
-            {"ops/mytool.py"}, {"mytool.py"}, tools_src=tmp_path)
-        assert len(errors) == 1
-        severity, msg = errors[0]
-        assert severity == "error"
-        assert "_mylib" in msg
-        assert "mytool.py" in msg
-        assert "ImportError" in msg
-
-    def test_present_sibling_lib_is_clean(self, tmp_path):
-        # POSITIVE: same import but the lib IS listed in TOOL_FILES → clean.
-        _make_tool(tmp_path, "ops/mytool.py", "import _mylib\n")
-        _make_tool(tmp_path, "ops/_mylib.py", "X = 1\n")
-        errors = mod.check_underscore_imports(
-            {"ops/mytool.py"}, {"mytool.py", "_mylib.py"}, tools_src=tmp_path)
-        assert errors == []
-
-    def test_from_import_form_is_caught(self, tmp_path):
-        # Property: `from _mylib import x` form is caught too.
-        _make_tool(tmp_path, "ops/mytool.py", "from _mylib import x\n")
-        _make_tool(tmp_path, "ops/_mylib.py", "x = 1\n")
-        errors = mod.check_underscore_imports(
-            {"ops/mytool.py"}, {"mytool.py"}, tools_src=tmp_path)
-        assert len(errors) == 1
-        assert "_mylib" in errors[0][1]
-
-    def test_function_level_import_is_caught(self, tmp_path):
-        # Property: an import nested inside a function still crashes at call
-        # time in the image, so ast.walk (not just top-level) must catch it.
-        _make_tool(
-            tmp_path, "ops/mytool.py",
-            "def run():\n    import _mylib\n    return _mylib\n")
-        _make_tool(tmp_path, "ops/_mylib.py", "X = 1\n")
-        errors = mod.check_underscore_imports(
-            {"ops/mytool.py"}, {"mytool.py"}, tools_src=tmp_path)
-        assert len(errors) == 1
-        assert "_mylib" in errors[0][1]
-
-    def test_non_repo_underscore_module_skipped(self, tmp_path):
-        # Property: an underscore module with NO matching repo file is a
-        # stdlib/external import (e.g. `_socket`, `_lib_that_pip_installs`)
-        # → NOT flagged (would be a false-positive).
-        _make_tool(tmp_path, "ops/mytool.py", "import _not_a_repo_lib\n")
-        errors = mod.check_underscore_imports(
-            {"ops/mytool.py"}, {"mytool.py"}, tools_src=tmp_path)
-        assert errors == []
-
-    def test_dunder_import_skipped(self, tmp_path):
-        # Property: `from __future__ import annotations` (dunder) is excluded.
-        _make_tool(
-            tmp_path, "ops/mytool.py",
-            "from __future__ import annotations\nimport os\n")
-        errors = mod.check_underscore_imports(
-            {"ops/mytool.py"}, {"mytool.py"}, tools_src=tmp_path)
-        assert errors == []
-
-    def test_non_py_entry_skipped(self, tmp_path):
-        # Property: non-.py TOOL_FILES entries (data files) are skipped by
-        # the import scanner (they have no imports to walk).
-        _make_tool(tmp_path, "some-data.yaml", "version: 1\n")
-        errors = mod.check_underscore_imports(
-            {"some-data.yaml"}, set(), tools_src=tmp_path)
-        assert errors == []
-
-    def test_missing_source_file_not_double_reported(self, tmp_path):
-        # Property: a TOOL_FILES entry whose source file doesn't exist is
-        # left to build.sh's own cp existence check — this scanner stays
-        # silent (no crash, no error) rather than double-reporting.
-        errors = mod.check_underscore_imports(
-            {"ops/ghost.py"}, {"ghost.py"}, tools_src=tmp_path)
-        assert errors == []
-
-    def test_sibling_in_root_dir_resolves(self, tmp_path):
-        # Property: a root-level _lib (scripts/tools/_lib_x.py) imported by
-        # an ops/ tool resolves via the root candidate dir.
-        _make_tool(tmp_path, "ops/mytool.py", "import _lib_x\n")
-        _make_tool(tmp_path, "_lib_x.py", "X = 1\n")
-        errors = mod.check_underscore_imports(
-            {"ops/mytool.py"}, {"mytool.py"}, tools_src=tmp_path)
-        assert len(errors) == 1
-        assert "_lib_x" in errors[0][1]
-
-    def test_repo_files_pass_underscore_scan(self):
-        # Regression: the ACTUAL shipped TOOL_FILES must satisfy the
-        # transitive underscore-import guard (would have failed before the
-        # _observed_map_lib fix).
-        from _lint_helpers import parse_build_sh_tools, parse_build_sh_tool_paths
-        rel_paths = parse_build_sh_tool_paths()
-        build_tools = parse_build_sh_tools()
-        errors = mod.check_underscore_imports(rel_paths, build_tools)
-        assert errors == [], (
-            "shipped tools import sibling _libs not listed in TOOL_FILES: "
-            + "; ".join(m for _, m in errors)
-        )
-
-
-# ============================================================
-# check_required_data_files — module → data-file co-shipping guard
-# ============================================================
-
-
-class TestCheckRequiredDataFiles:
-
-    def test_missing_data_file_is_error(self):
-        # NEGATIVE FIXTURE: module shipped but its required data file absent
-        # → ERROR (in the image the tool would fail at run time: rc 2 since
-        # #3017, every key silently skipped before it).
-        required = {"_observed_map_lib.py": ("metric_observed_map.yaml",)}
-        errors = mod.check_required_data_files(
-            {"_observed_map_lib.py"}, required=required)
-        assert len(errors) == 1
-        severity, msg = errors[0]
-        assert severity == "error"
-        assert "metric_observed_map.yaml" in msg
-        assert "_observed_map_lib.py" in msg
-
-    def test_present_data_file_is_clean(self):
-        # POSITIVE: module + data file both shipped → clean.
-        required = {"_observed_map_lib.py": ("metric_observed_map.yaml",)}
-        errors = mod.check_required_data_files(
-            {"_observed_map_lib.py", "metric_observed_map.yaml"},
-            required=required)
-        assert errors == []
-
-    def test_module_not_shipped_no_requirement(self):
-        # Property: if the module itself isn't in TOOL_FILES, its data-file
-        # requirement doesn't apply (no spurious error).
-        required = {"_observed_map_lib.py": ("metric_observed_map.yaml",)}
-        errors = mod.check_required_data_files(set(), required=required)
-        assert errors == []
-
-    def test_multiple_data_files_each_checked(self):
-        # Property: a module requiring >1 data file reports each missing one.
-        required = {"tool.py": ("a.yaml", "b.yaml")}
-        errors = mod.check_required_data_files(
-            {"tool.py", "a.yaml"}, required=required)
-        assert len(errors) == 1
-        assert "b.yaml" in errors[0][1]
-
-    def test_repo_required_data_files_present(self):
-        # Regression: the real REQUIRED_DATA_FILES mapping must be satisfied
-        # by everything that actually ships.
-        #
-        # ⛔ 「出貨集合」自 #1494 起是**兩條**搬運路徑的聯集：TOOL_FILES
-        # （相對 scripts/tools/）與 REPO_DATA_FILES（相對 repo root，給住在
-        # scripts/tools/ 之外的資料檔）。這一格原本只餵前者；那個定義在
-        # configmap-rules-platform.yaml 進來之後就不再等於「會不會一起進
-        # 映像」，會把一個確實有出貨的檔案報成缺漏。
-        # 反向控制在 TestRepoDataFilesArePairedWithTheirConsumer，
-        # 它斷言只餵 TOOL_FILES 時規則**仍會**開火 —— 所以這裡放寬的是
-        # 集合的定義，不是規則的嚴格度。
-        from _lint_helpers import (
-            parse_build_sh_repo_data_files,
-            parse_build_sh_tools,
-        )
-        shipped = parse_build_sh_tools() | {
-            Path(p).name for p in parse_build_sh_repo_data_files()
-        }
-        errors = mod.check_required_data_files(shipped)
-        assert errors == [], (
-            "shipped module missing its required data file: "
-            + "; ".join(m for _, m in errors)
-        )
-
-
-# Note: parse_build_sh_tool_paths itself is property-tested in
-# tests/shared/test_property_tools.py::TestParseBuildShToolPathsProperties
-# (sibling of the parse_build_sh_tools coverage), per the
-# property-coverage.yaml manifest convention.
 
 
 class TestCheckLayoutDepthAssumptions:
@@ -775,11 +584,11 @@ class TestCheckLayoutDepthAssumptions:
         assert "無法確認" in errors[0][1]
 
     def test_a_bom_prefixed_shipped_file_is_not_a_finding(self, tmp_path):
-        """⛔ BOM 的檔案 Python 跑得動，兩支掃描器都不得報成解析失敗。
+        """⛔ BOM 的檔案 Python 跑得動，掃描器不得報成解析失敗。
 
         Windows 編輯器存出來的 UTF-8 檔常帶 BOM；`ast.parse` 對 U+FEFF 會拋
-        `invalid non-printable character`，但 `python x.py` rc=0。這在同一支
-        檔案裡有**兩個**掃描器會踩到，所以兩個一起釘。
+        `invalid non-printable character`，但 `python x.py` rc=0。計算出貨
+        集合那一側的同一格在 `tests/lint/test_shipped_set.py`。
         """
         p = tmp_path / "ops" / "t.py"
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -788,20 +597,18 @@ class TestCheckLayoutDepthAssumptions:
             b"D = Path(__file__).resolve().parent\n")
         assert mod.check_layout_depth_assumptions(
             {"ops/t.py"}, tools_src=tmp_path) == []
-        assert mod.check_underscore_imports(
-            {"ops/t.py"}, {"t.py"}, tools_src=tmp_path) == []
 
     def test_non_python_entries_are_ignored(self, tmp_path):
-        """TOOL_FILES 也含資料檔，別拿 ast 去解析 YAML。"""
+        """出貨集合也含資料檔，別拿 ast 去解析 YAML。"""
         _make_tool(tmp_path, "ops/x.yaml", "a: 1\n")
         assert mod.check_layout_depth_assumptions(
             {"ops/x.yaml"}, tools_src=tmp_path) == []
 
     def test_actual_repo_has_no_depth_assumptions(self):
-        """Repo 級迴歸：今天出貨的 71 支 .py 一處都不許有。"""
-        from _lint_helpers import parse_build_sh_tool_paths
+        """Repo 級迴歸：出貨的每一支 .py 一處都不許有。"""
+        from _shipped_set import compute_tree
         errors = mod.check_layout_depth_assumptions(
-            parse_build_sh_tool_paths())
+            set(compute_tree().tool_paths()))
         assert errors == [], (
             "shipped tool(s) still count directory levels:\n"
             + "\n".join(m for _, m in errors)
@@ -1037,94 +844,12 @@ class TestBuildShArrayReaderMatchesBash:
             os.path.basename(x) for x in expected}, why
 
 
-class TestRepoDataFilesArePairedWithTheirConsumer:
-    """``REPO_DATA_FILES``（build.sh 第二條搬運路徑）也要進配對集合。"""
-
-    def test_repo_data_file_satisfies_required_data_files(self):
-        """⛔ 只餵 TOOL_FILES 會把一個真的有出貨的資料檔報成缺漏。
-
-        這一格釘的是 main() 的接線：``configmap-rules-platform.yaml`` 走
-        ``REPO_DATA_FILES``（它不在 scripts/tools/ 底下），若配對檢查只看
-        ``TOOL_FILES`` 就會對 ``_grar_validate.py`` 誤報。
-        """
-        from _lint_helpers import (
-            parse_build_sh_repo_data_files,
-            parse_build_sh_tools,
-        )
-        repo_data = parse_build_sh_repo_data_files()
-        assert repo_data, "REPO_DATA_FILES 解析為空 —— 這一格什麼都沒證明"
-        shipped = parse_build_sh_tools() | {
-            Path(p).name for p in repo_data
-        }
-        assert mod.check_required_data_files(shipped) == []
-
-    def test_omitting_the_repo_data_file_is_caught(self):
-        """反向控制：拿掉它就必須紅，否則上面那格是恆真的。"""
-        from _lint_helpers import parse_build_sh_tools
-        tools = parse_build_sh_tools()
-        # 與上一格的 `assert repo_data` 同一個理由：`check_required_data_files`
-        # 會跳過不出貨的 module，所以哪天 `_grar_validate.py` 從 TOOL_FILES
-        # 移除，這個反向控制會轉紅並抱怨「配對規則沒開火」——而真正的原因是
-        # 消費端不見了。前置條件要自己說話。
-        assert "_grar_validate.py" in tools, (
-            "消費端 module 已不出貨 —— 這個反向控制什麼都沒證明"
-        )
-        errors = mod.check_required_data_files(tools)
-        assert any("configmap-rules-platform.yaml" in m for _, m in errors), (
-            "配對規則沒有在 REPO_DATA_FILES 缺席時開火 —— "
-            f"實際得到 {errors}"
-        )
-
-
-class TestAppendFormIsRejected:
-    """`NAME+=( … )` 在 build.sh 裡必須被擋下來。
-
-    ⛔ 這一類原本只是 docstring 裡的一句「揭露」，而那句揭露的減災說法是**假的**
-    ——它說「少撈會被雙向檢查抓到」，實測只有「該檔在 COMMAND_MAP 裡」或「被別的
-    出貨模組 import」兩種情形才會紅；函式庫、資料檔、`BUILD_EXEMPT` daemon 用
-    `+=` 加進來時全綠，而且 `check_layout_depth_assumptions`（#1494 自己那條規則）
-    完全掃不到它。揭露改成守衛。
-    """
-
-    def _build_sh(self, tmp_path, extra):
-        real = (REPO_ROOT / "components" / "da-tools" / "app" / "build.sh"
-                ).read_text(encoding="utf-8")
-        p = tmp_path / "build.sh"
-        p.write_text(real + extra, encoding="utf-8")
-        return p
-
-    def test_the_real_build_sh_is_clean(self):
-        """正控制：今天的 build.sh 沒有 `+=`，所以下面的紅不是背景噪音。"""
-        assert mod.check_append_form_arrays(
-            REPO_ROOT / "components" / "da-tools" / "app" / "build.sh") == []
-
-    @pytest.mark.parametrize("extra,why", [
-        ("\nTOOL_FILES+=(\n  ops/_lib_brandnew.py\n)\n", "多行追加"),
-        ("\ndeclare -a REPO_DATA_FILES+=( k8s/x.yaml )\n", "帶宣告關鍵字的單行追加"),
-    ])
-    def test_append_form_is_an_error(self, tmp_path, extra, why):
-        errors = mod.check_append_form_arrays(self._build_sh(tmp_path, extra))
-        assert len(errors) == 1, (why, errors)
-        severity, message = errors[0]
-        assert severity == "error"
-        assert "+=(" in message
-
-    def test_a_mention_of_the_append_form_is_not_an_error(self, tmp_path):
-        """⛔ 反方向：守衛自己也不能把「提及」當成「指派」。
-
-        這正是 reader 讀不到 `+=` 的原因，所以 tripwire 若用裸子字串比對，就會
-        在講述這條規則的註解或訊息上開火。
-        """
-        assert mod.check_append_form_arrays(
-            self._build_sh(tmp_path, '\necho "TOOL_FILES+=( ghost )"\n')) == []
-
-
 class TestUnreadableToolIsReportedNotRaised:
     """讀不了的出貨檔要變成一筆 error，而不是讓 main() 帶 traceback 死。
 
-    ⛔ 自成一類：這兩格測的是 `check_underscore_imports` /
-    `check_layout_depth_assumptions` 的例外處理，與 build.sh 陣列 reader
-    無關。原本掛在 `TestBuildShArrayReaderMatchesBash` 底下，順帶讓
+    ⛔ 自成一類：這一格測的是 `check_layout_depth_assumptions` 的例外處理，
+    與 build.sh 陣列 reader 無關（計算出貨集合那一側的同一類在
+    `tests/lint/test_shipped_set.py`）。原本掛在 `TestBuildShArrayReaderMatchesBash` 底下，順帶讓
     `property-coverage.yaml` 那句「`_array_words` 由該 class 的每一格
     覆蓋」變成假話。
     """
@@ -1133,42 +858,10 @@ class TestUnreadableToolIsReportedNotRaised:
         ("bad_syntax.py", b"import os\n\n\n\ndef f(:\n    pass\n", "SyntaxError"),
         ("bad_enc.py", b"import os\n# \xe9\xe9\xe9 not utf-8\n", "UnicodeDecodeError"),
     ])
-    def test_an_unreadable_tool_is_reported_not_a_traceback(
-        self, tmp_path, name, payload, kind
-    ):
-        """⛔ 掃描器必須把「讀不了這個檔」變成一筆 error，而不是讓 main() 炸掉。
-
-        `read_text` 對不可讀檔拋 `OSError`、對非 UTF-8 拋 `UnicodeDecodeError`；
-        只接 `SyntaxError` 時兩者都會逃逸並中斷整個 `main()`——**那個檔以及它
-        之後的每一個檔都沒有被回報**，而畫面上是一個 traceback，不是掃描結果。
-
-        訊息必須帶 `str(exc)`：只印型別名的話，`SyntaxError` 連行號都沒有，
-        讀的人不知道要修哪裡。這一格同時釘住「有回報」與「回報得夠具體」。
-        """
-        (tmp_path / "ops").mkdir()
-        (tmp_path / "ops" / name).write_bytes(payload)
-        errors = mod.check_underscore_imports(
-            {f"ops/{name}"}, {name}, tools_src=tmp_path)
-        assert len(errors) == 1, errors
-        severity, message = errors[0]
-        assert severity == "error"
-        assert kind in message, message
-        # 型別名之外還要有內容——SyntaxError 的行號就在 str(exc) 裡
-        assert f"{kind}: " in message, message
-
-    @pytest.mark.parametrize("name,payload,kind", [
-        ("bad_syntax.py", b"import os\n\n\n\ndef f(:\n    pass\n", "SyntaxError"),
-        ("bad_enc.py", b"import os\n# \xe9\xe9\xe9 not utf-8\n", "UnicodeDecodeError"),
-    ])
     def test_the_layout_scanner_reports_the_same_way(
         self, tmp_path, name, payload, kind
     ):
-        """⛔ 這個檔案有**兩個**掃描器，兩個都做同樣的 read+parse。
-
-        上一格只釘住其中一個。把另一個的訊息改回只印型別名，四個相關測試檔
-        **零轉紅**——也就是「修了被點名那一處，沒修那一類」在同一個檔案裡、
-        相隔 176 行。兩格內容一樣是刻意的：這一類的成員就是要各自有守衛。
-        """
+        """訊息必須帶 `str(exc)`：只印型別名的話，`SyntaxError` 連行號都沒有。"""
         (tmp_path / "ops").mkdir()
         (tmp_path / "ops" / name).write_bytes(payload)
         errors = mod.check_layout_depth_assumptions(

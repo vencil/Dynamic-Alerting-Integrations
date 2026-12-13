@@ -2,8 +2,9 @@
 
 ⛔ Why this exists, and why nothing else could have caught it.
 
-``build.sh`` copies each ``TOOL_FILES`` entry with a bare
-``cp "$TOOLS_SRC/$f" "$SCRIPT_DIR/tools/"`` — the destination is one directory,
+``build.sh`` copies each file of the computed shipped set
+(``scripts/tools/lint/_shipped_set.py``) with a bare ``cp`` into
+``$SCRIPT_DIR/tools/`` — the destination is one directory,
 so ``ops/foo.py`` becomes ``tools/foo.py`` — and the Dockerfile then does
 ``WORKDIR /opt/da-tools`` + ``COPY tools/ ./``. A shipped module therefore ends
 up at ``/opt/da-tools/foo.py``, which has exactly **three** ancestors. In a repo
@@ -56,10 +57,7 @@ LINT_DIR = REPO_ROOT / "scripts" / "tools" / "lint"
 TOOLS_SRC = REPO_ROOT / "scripts" / "tools"
 
 sys.path.insert(0, str(LINT_DIR))
-from _lint_helpers import (  # noqa: E402
-    parse_build_sh_repo_data_files,
-    parse_build_sh_tool_paths,
-)
+from _shipped_set import compute_tree  # noqa: E402  (what build.sh copies)
 import _lib_consumer_read as cr  # noqa: E402  (#3471: the rule-source declaration)
 
 # `/opt/da-tools/x.py` -> parents are (/opt/da-tools, /opt, /). Three.
@@ -255,9 +253,10 @@ def _stage_shipped_set(flat: Path, tool_paths, data_paths) -> None:
 @pytest.fixture(scope="module")
 def flat_import_results():
     """Copy the shipped set into an image-depth directory and import each one."""
-    tool_paths = sorted(parse_build_sh_tool_paths())
-    data_paths = sorted(parse_build_sh_repo_data_files())
-    assert tool_paths, "TOOL_FILES parsed empty — the harness proves nothing"
+    shipped = compute_tree()
+    tool_paths = sorted(shipped.tool_paths())
+    data_paths = sorted(shipped.repo_data_files())
+    assert tool_paths, "the shipped set came back empty — the harness proves nothing"
 
     try:
         flat, cleanup_root = _dir_with_image_ancestor_count()
@@ -523,8 +522,9 @@ def staged_image_dir():
             pytest.fail(f"no image-depth directory on a POSIX host: {exc}")
         pytest.skip(f"no writable image-depth path on this host: {exc}")
     try:
-        _stage_shipped_set(flat, sorted(parse_build_sh_tool_paths()),
-                           sorted(parse_build_sh_repo_data_files()))
+        shipped = compute_tree()
+        _stage_shipped_set(flat, sorted(shipped.tool_paths()),
+                           sorted(shipped.repo_data_files()))
         # ⛔ Precondition, not decoration: a marker on the ancestor chain would
         # make the repo branch of the lookup reachable, and this would no
         # longer be the image's situation.
