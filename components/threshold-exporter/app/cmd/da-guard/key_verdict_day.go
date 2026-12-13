@@ -66,6 +66,7 @@ var dayReasonOrder = []string{
 	keyReasonUnregistered,
 	keyReasonNotExporterKey,
 	keyReasonStateFilterUndeclared,
+	keyReasonDimensionUndeclared,
 	keyReasonNoRow,
 	keyReasonDisabled,
 }
@@ -181,7 +182,7 @@ func pieceReading(part *config.ThresholdConfig, tenant string, at time.Time,
 	view := part.FamilyView(tenant)
 	// Keys are the tenant's lines as written (served_values' rule).
 	tv.Keys = servedKeys(tv, part.DescribedTenant(tenant), undeliverable, at, recordedReasons(part, tenant, at),
-		func(k string) bool { return view.SwitchedOffWithBase(k, at, at) })
+		func(k string) bool { return view.SwitchedOffWithBase(k, at, at) }, func(k string) bool { return config.DimensionUndeclared(part, k) })
 	addRootRefused(tv, overrides, rootRefused)
 	addRootDisabled(tv, part, tenant, at)
 	for k, e := range tv.Keys {

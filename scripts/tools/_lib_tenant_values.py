@@ -641,7 +641,7 @@ DISABLE_EFFECTS = frozenset({"effective", "noop"})
 #: The closed set of served-values' `keys[*].reason` (cmd/da-guard
 #: served_values.go keyReason*).
 SERVED_KEY_REASONS = frozenset({
-    "disabled", "no_row", "undeliverable", "shadowed", "not_exporter_key",
+    "disabled", "no_row", "dimension_undeclared", "undeliverable", "shadowed", "not_exporter_key",
     "state_filter_undeclared", "unregistered", "retired",
     "value_non_finite", "value_unparsed", "root_default_refused", "base_disabled",
 })

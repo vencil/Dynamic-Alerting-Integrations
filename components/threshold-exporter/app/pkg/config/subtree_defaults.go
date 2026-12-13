@@ -691,6 +691,33 @@ func dimensionsNameBase(cfg *ThresholdConfig, key string) bool {
 	return false
 }
 
+// DimensionUndeclared reports whether key is a dimensional key of a base the
+// platform declares (the root `defaults:`, `optional_overrides:`, or
+// `dimensions:` itself names it) whose selector carries a label the root
+// `dimensions:` does not declare for that base — the one way such a key
+// is left without a row that is fixed in the root `_defaults.yaml`, not by
+// respelling the key. A misspelt base, a `_critical` tier (no base,
+// #3556) and a selector with no parsable label are false: those keep the
+// verdict of a key the platform does not declare.
+func DimensionUndeclared(c *ThresholdConfig, key string) bool {
+	i := strings.Index(key, "{")
+	if i <= 0 || !strings.HasSuffix(key, "}") {
+		return false
+	}
+	exact, regex := parseLabelsStringWithOp(key[i+1 : len(key)-1])
+	if len(exact)+len(regex) == 0 {
+		return false
+	}
+	base := canonicalDimensionBase(key[:i])
+	if DimensionBaseRefused(base) {
+		return false
+	}
+	if !declaredAnywhere(c, base) && !dimensionsNameBase(c, base) {
+		return false
+	}
+	return !dimensionDeclared(key, c.Dimensions)
+}
+
 // declaredAnywhere reports whether the platform recognises this exact key on
 // either surface `resolveBaseRows` / `resolveDeclaredRows` iterate.
 func declaredAnywhere(cfg *ThresholdConfig, key string) bool {

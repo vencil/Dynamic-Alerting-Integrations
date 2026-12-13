@@ -276,7 +276,11 @@ NOTHING_GENERATED_ROUTES_HINT = (
 KEY_VERDICT_ROUTES_HINT = (
     "On each `key verdict:` line: fix a misspelt key; a key the platform "
     "should serve, declare at the root (`defaults:` or `optional_overrides:`); "
-    "remove a key only when it is neither; a `disable` that switches nothing off usually sits on a misspelt "
+    "remove a key only when it is neither; a `(dimension_undeclared)` line "
+    "is a dimensional key whose selector carries a label the root "
+    "`_defaults.yaml` `dimensions:` does not declare for its base — declare "
+    "the label there (or fix a misspelt label), not in the tenant file; "
+    "a `disable` that switches nothing off usually sits on a misspelt "
     "key; a value_unread "
     "line is a key that is read with a value its reader does not read — "
     "fix the value, not the key; a dead_entry line is a schedule entry "
