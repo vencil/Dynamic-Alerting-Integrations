@@ -573,3 +573,90 @@ class TestSetDefaultsIsTheDefault:
         sub.add_parser("a").add_argument("--n", default=0)
         sub.add_parser("b").add_argument("--n", default=False)
         assert isinstance(mod._parser_defaults(p)["--n"], mod.SubParserConflict)
+
+
+class TestCaptureSandbox:
+    """#4570: capturing a parser runs the script's module-level code, and the
+    captured parser's `type=` callables run when it parses. Neither may write
+    files, start processes or open connections while doing so."""
+
+    def _capture(self, tmp_path, body):
+        script = tmp_path / "tool.py"
+        script.write_text(body + "import argparse\n"
+                          "argparse.ArgumentParser().parse_args()\n", encoding="utf-8")
+        return mod.capture_argparser(script)
+
+    @pytest.mark.parametrize("effect", [
+        "open({out!r}, 'w').write('x')",
+        "open({out!r}, 'a').write('x')",
+        "os.close(os.open({out!r}, os.O_CREAT | os.O_WRONLY))",
+        "Path({out!r}).touch()",
+        "os.mkdir({out!r})",
+        "subprocess.run(['touch', {out!r}], check=False)",
+        "os.system('touch ' + {out!r})",
+        "socket.create_connection(('127.0.0.1', 9), timeout=1)",
+    ])
+    def test_an_effect_at_module_level_is_refused_and_reported(self, tmp_path, effect):
+        out = str(tmp_path / "made")
+        parser, why, crash = self._capture(
+            tmp_path, "import os, socket, subprocess\nfrom pathlib import Path\n"
+            + effect.format(out=out) + "\n")
+        assert parser is None and why is None, (why, crash)
+        assert "SandboxRefusal" in crash and "refused while capturing" in crash, crash
+        assert not os.path.exists(out), f"{effect}: the effect was made"
+
+    def test_a_script_that_copes_with_a_refusal_still_yields_its_parser(self, tmp_path):
+        """A ``PermissionError``: the script's own `except OSError` carries
+        on, with the effect not made."""
+        out = tmp_path / "made"
+        parser, why, crash = self._capture(
+            tmp_path, f"try:\n    open({str(out)!r}, 'w')\nexcept OSError:\n    pass\n")
+        assert parser is not None and why is None and crash is None, (why, crash)
+        assert not out.exists()
+
+    def test_reading_and_a_read_only_git_are_allowed(self, tmp_path):
+        """What real tools do before argparse: read files, and
+        `require_git_project_root`'s `git -C <dir> rev-parse` (#2852)."""
+        parser, why, crash = self._capture(tmp_path, (
+            "import subprocess\n"
+            f"open({str(SCRIPT)!r}, encoding='utf-8').read()\n"
+            f"subprocess.run(['git', '-C', {str(mod.REPO_ROOT)!r}, 'rev-parse',"
+            " '--show-toplevel'], capture_output=True, check=True)\n"))
+        assert parser is not None, (why, crash)
+
+    @pytest.mark.parametrize("argv", [
+        ["git", "status"], ["git", "-c", "core.fsmonitor=true", "rev-parse"],
+        ["sh", "-c", "git rev-parse"]])
+    def test_any_other_git_or_a_git_inside_a_shell_is_refused(self, tmp_path, argv):
+        _p, _w, crash = self._capture(
+            tmp_path, f"import subprocess\nsubprocess.run({argv!r}, capture_output=True)\n")
+        assert crash and "subprocess.Popen" in crash, crash
+
+    @pytest.mark.parametrize("before", [False, True])
+    def test_outside_a_capture_nothing_is_refused(self, tmp_path, monkeypatch, before):
+        """The hook stays installed (audit hooks cannot be removed); it is
+        gated, and bytecode writing is given back."""
+        monkeypatch.setattr(sys, "dont_write_bytecode", before)
+        self._capture(tmp_path, "")
+        (tmp_path / "after.txt").write_text("x", encoding="utf-8")
+        assert subprocess.run([sys.executable, "-c", "pass"], check=False, timeout=60).returncode == 0
+        assert sys.dont_write_bytecode == before
+
+    def test_the_parse_may_write_only_below_its_scratch_cwd(self, tmp_path):
+        """``check_cli_contract._parse_outcome``: `FileType('w')` with a
+        relative path writes into the scratch cwd, as argparse would; a
+        `type=` callable that writes elsewhere or starts a process fails the
+        parse as a crash."""
+        import argparse
+        import check_cli_contract as contract
+        out = tmp_path / "made"
+        p = argparse.ArgumentParser()
+        p.add_argument("--o", type=argparse.FileType("w"))
+        p.add_argument("--w", type=lambda v: open(str(out), "w", encoding="utf-8"))
+        p.add_argument("--x", type=lambda v: subprocess.run(["true"], check=False, timeout=60))
+        assert contract._parse_outcome(p, ["--o", "rel.txt"])[0] == "ok"
+        kind, text = contract._parse_outcome(p, ["--w", "1"])
+        assert kind == "crash" and "refused while capturing" in text, text
+        assert not out.exists()
+        kind, text = contract._parse_outcome(p, ["--x", "1"])
+        assert kind == "crash" and "subprocess.Popen" in text, text

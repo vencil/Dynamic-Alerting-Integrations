@@ -91,7 +91,7 @@ from _lint_helpers import parse_command_map  # noqa: E402
 # thing that can drift.
 from check_cli_default_drift import (  # noqa: E402
     _HEADER_DEFAULT_COL, _HEADER_NO_DEFAULT, _SCRUBBED_ENV, _resolve,
-    _scan_surface_faults, capture_argparser,
+    _scan_surface_faults, capture_argparser, sandboxed,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -355,9 +355,10 @@ def _parse_outcome(parser: argparse.ArgumentParser, argv: list[str]
     scratch = tempfile.mkdtemp(prefix="cli-contract-")
     try:
         # A `type=` callable runs during parsing; a scratch cwd keeps any path
-        # it touches away from the checkout.
+        # it touches away from the checkout, and the sandbox refuses a write
+        # anywhere else, a process or a connection (#4570).
         os.chdir(scratch)
-        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+        with redirect_stdout(io.StringIO()), redirect_stderr(err), sandboxed(scratch):
             parser.parse_args(argv)
         return "ok", ""
     except SystemExit as exc:

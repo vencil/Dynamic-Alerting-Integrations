@@ -33,9 +33,9 @@ import os
 import re
 import runpy
 import sys
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Iterator, NamedTuple
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
@@ -111,6 +111,108 @@ class Finding(NamedTuple):
     actual: str
 
 
+# ---------------------------------------------------------------------------
+# The capture's sandbox (#4570)
+# ---------------------------------------------------------------------------
+# Capturing a parser RUNS the script's module-level code, and a `type=`
+# callable runs while the captured parser parses. Neither is the tool's job
+# here, and either may write files, start processes or open connections. An
+# audit hook (PEP 578) refuses those while a capture or a parse is under way;
+# outside one it does nothing. It is installed once and never removed —
+# audit hooks cannot be — so it is gated, not uninstalled.
+class SandboxRefusal(PermissionError):
+    """An effect the capture refuses. A ``PermissionError``: a script that
+    already copes with a read-only world (``except OSError``) carries on,
+    with the effect not made; one that does not, fails the capture — a crash,
+    reported, never a verdict."""
+
+
+# Events that change something outside the process, or start another one.
+_REFUSED_EVENTS = frozenset({
+    "os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.chmod", "os.chown",
+    "os.chflags", "os.lchflags", "os.truncate", "os.symlink", "os.link",
+    "os.utime", "os.kill", "os.killpg", "os.putenv", "os.unsetenv",
+    "shutil.rmtree", "shutil.chown", "shutil.copyfile", "shutil.copymode",
+    "shutil.copystat", "shutil.copytree", "shutil.move", "shutil.make_archive",
+    "shutil.unpack_archive",
+    "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn",
+    "os.fork", "os.forkpty", "os.startfile", "pty.spawn",
+    "socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg",
+    "socket.getaddrinfo", "urllib.Request", "http.client.connect",
+    "ftplib.connect", "smtplib.connect", "webbrowser.open",
+    "sqlite3.connect",
+})
+_WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+# The one process a capture may start: `git [-C <dir>] rev-parse …`, which
+# reads and never writes. `_lib_compat.require_git_project_root` runs it at
+# module level to make sure git answers for THIS tree (#2852) — before any
+# parser exists, so refusing it refused the tool (scan_component_health).
+_GIT_READ_ONLY = frozenset({"rev-parse"})
+# None: no capture under way. "": under way, nothing writable. A path: under
+# way, files below that directory writable (the parse's scratch cwd).
+_sandbox_root: str | None = None
+_hook_installed = False
+
+
+def _sandbox_audit(event: str, args: tuple[Any, ...]) -> None:
+    global _sandbox_root
+    root = _sandbox_root
+    if root is None:
+        return
+    if event == "open":
+        path, _mode, flags = args
+        if isinstance(path, int) or not isinstance(flags, int) or not flags & _WRITE_FLAGS:
+            return
+        _sandbox_root = None          # realpath below must not re-enter
+        try:
+            target = os.path.realpath(os.fsdecode(path))
+            ok = target == os.devnull or bool(root) and target.startswith(
+                os.path.join(root, ""))
+        finally:
+            _sandbox_root = root
+        if not ok:
+            raise SandboxRefusal(f"refused while capturing a parser: write to {target}")
+    elif event == "subprocess.Popen" and _read_only_git(args[1]):
+        return
+    elif event == "os.kill" and args[0] == os.getpid():
+        return                        # a signal to itself changes nothing else
+    elif event in _REFUSED_EVENTS:
+        raise SandboxRefusal(f"refused while capturing a parser: {event}")
+
+
+def _read_only_git(argv: Any) -> bool:
+    if isinstance(argv, (str, bytes, os.PathLike)) or not argv:
+        return False
+    words = [os.fsdecode(a) if isinstance(a, (bytes, os.PathLike)) else str(a)
+             for a in argv]
+    if os.path.basename(words[0]) not in ("git", "git.exe"):
+        return False
+    rest = words[1:]
+    while rest[:1] == ["-C"] and len(rest) > 1:
+        rest = rest[2:]
+    return rest[:1] != [] and rest[0] in _GIT_READ_ONLY
+
+
+@contextmanager
+def sandboxed(writable: str | None = None) -> Iterator[None]:
+    """Refuse writes (except below *writable*, and to the null device),
+    processes and network for the duration. Not re-entrant on purpose: the
+    outer root stays in force."""
+    global _sandbox_root, _hook_installed
+    if not _hook_installed:
+        sys.addaudithook(_sandbox_audit)
+        _hook_installed = True
+    saved_root, saved_bytecode = _sandbox_root, sys.dont_write_bytecode
+    if saved_root is None:
+        _sandbox_root = os.path.realpath(writable) if writable else ""
+    # A script's imports would write __pycache__ — into the checkout.
+    sys.dont_write_bytecode = True
+    try:
+        yield
+    finally:
+        _sandbox_root, sys.dont_write_bytecode = saved_root, saved_bytecode
+
+
 class _Captured(BaseException):
     # BaseException, not Exception: a tool entered through
     # `_lib_exitcodes.run(main)` (#3115) turns any Exception into a crash
@@ -158,7 +260,7 @@ def capture_argparser(path: Path) -> tuple[argparse.ArgumentParser | None,
     sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
     err = io.StringIO()
     try:
-        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+        with redirect_stdout(io.StringIO()), redirect_stderr(err), sandboxed():
             runpy.run_path(str(path), run_name="__main__")
         return None, "no argparse parser reached", None
     except _Captured as hit:
