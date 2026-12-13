@@ -429,7 +429,7 @@ _NEG_FILES = ["conf.d/acme.yaml", "conf.d/_arch/acme.yaml"]
 
 class TestTriggerCoversEveryRootPlatformFile:
     """#2192：da-guard 從**任何** root `_` 平台檔讀 `profiles:`
-    （`LoadRootPlatformProfiles`）與 `tenants:` overlay（`platform_overlay.go`），
+    （`PlatformProfilesOf`）與 `tenants:` overlay（`platform_overlay.go`），
     所以只改 `_platform.yaml` 的 PR 也必須觸發這支 workflow。
 
     `tests/ops/test_ci_path_filter_coverage.py` 的 invariant 4 只問「workflow

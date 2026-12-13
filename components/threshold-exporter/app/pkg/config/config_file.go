@@ -76,6 +76,32 @@ func ParseConfigFile(data []byte) (ThresholdConfig, error) {
 	return parseConfigFileDoc(data, doc, false)
 }
 
+// parseRootPlatformFile is ParseConfigFile for a root platform file
+// (rootPlatformKeys): the same verdict and the same decode, which also
+// records the file's `tenants:` and `profiles:` bodies as written from its
+// own parse (fileNotes.platform), so the platform overlay and the
+// profile expansion read them without decoding the bytes again. A file it
+// refuses has no record: it contributes nothing to either, as on /metrics,
+// which drops it whole.
+func parseRootPlatformFile(data []byte) (ThresholdConfig, error) {
+	parsed, err := judgeConfDoc(data)
+	if err != nil {
+		return ThresholdConfig{}, err
+	}
+	doc, err := parsedOrUnmarshal(data, parsed)
+	if err != nil {
+		return ThresholdConfig{}, err
+	}
+	cfg, err := parseConfigFileDoc(data, doc, false)
+	if err == nil {
+		if cfg.notes == nil {
+			cfg.notes = &fileNotes{}
+		}
+		cfg.notes.platform = platformWrittenOf(doc, cfg.OptionalOverrides, data)
+	}
+	return cfg, err
+}
+
 // parseConfigFileDoc is ParseConfigFile after the verdict: the decode of
 // data, reading doc, the verdict's parse of data, when there is one
 // (judgeConfDoc; nil: data is parsed here). generic additionally requires the

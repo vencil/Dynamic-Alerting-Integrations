@@ -7,9 +7,9 @@ package config_test
 //
 // Two trees of 1000 tenants under a four-level chain (root / 4 domains /
 // 5 regions each / 50 tenants per region), identical except that the
-// PlatformTenants variant's root `_defaults.yaml` carries a `tenants:`
-// block for 100 of them. The plain tree is the common case, and the one
-// whose cost must not move.
+// platform variant's (`_PlatformTenants`) root `_defaults.yaml` carries a
+// `tenants:` block for 100 of them. The plain tree is the common case, and
+// the one whose cost must not move.
 //
 // ⚠️ Named `_Hier1k`, not `_1000`, on purpose: the PR bench gate and
 // `make benchmark-report` select `_1000(_|$)`, and adding to that set is a

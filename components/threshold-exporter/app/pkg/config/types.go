@@ -352,6 +352,14 @@ type fileNotes struct {
 	// holds a re-spelled key (rootLevelOf), kept here so a build that
 	// reuses the partial knows it without the bytes.
 	chainRespelled bool
+	// platform: a root platform file's `tenants:` and `profiles:` bodies
+	// as written — what the platform overlay and the profile expansion
+	// read — taken by parseRootPlatformFile from its own parse (writtenOf).
+	// nil for every other config. Shared, never written after the decode
+	// (platformWritten). Here rather than a field of ThresholdConfig: a
+	// larger ThresholdConfig no longer fits a map slot inline, and the
+	// build's per-file map then allocates once per file.
+	platform *platformWritten
 }
 
 // ResolvedThreshold is the final resolved state for one tenant+metric pair.

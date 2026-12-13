@@ -195,11 +195,12 @@ func scanBytes(f *TreeFile) ([]byte, error) {
 
 // readBuild makes r read the exporter's build over r's scan: its not-served
 // tables (effectiveResolver.served; all as newServedVerdicts takes it) and
-// the chain levels and tenant files it decoded (FlatBuild.chainLevels,
-// readTenantDocs), which r reads instead of decoding the files again
-// (effectiveResolver.level, tenantDoc). The build's maps are not written.
+// the chain levels, tenant files and root platform files it decoded
+// (FlatBuild.chainLevels, readBuildRecords), which r reads instead of
+// decoding the files again (effectiveResolver.level, tenantDoc,
+// platformFiles). The build's maps are not written.
 func readBuild(r *effectiveResolver, built *FlatBuild, all bool, now time.Time) {
 	r.served = newServedVerdicts(built, all, now)
 	r.levels = maps.Clone(built.chainLevels)
-	r.readTenantDocs(built)
+	r.readBuildRecords(built)
 }

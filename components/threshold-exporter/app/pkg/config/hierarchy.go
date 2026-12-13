@@ -250,22 +250,24 @@ type effectiveResolver struct {
 	scan          *TreeScan
 	defaultsByDir map[string]string // dir → the one carrier TreeScan.DefaultsCarriers picks there
 
-	// platform is every root platform file's `tenants:` block,
-	// decoded on the first resolve and shared by every tenant after it.
-	platform     []PlatformTenants
-	platformDone bool
-
-	// profiles is the root platform files' `profiles:` set,
-	// decoded on the first resolve and shared by every tenant after it.
+	// platform is every root platform file decoded once (with its
+	// record) on the first resolve and shared by every tenant after it:
+	// its `tenants:` entries are the overlay, its `profiles:` bodies the
+	// profile set (profiles). A file the build over r's scan decoded
+	// (builtFiles) is not decoded again.
+	platform     []PlatformFile
 	profiles     *PlatformProfiles
-	profilesDone bool
+	platformDone bool
+	// builtFiles is the build's per-file decodes (FlatBuild.FileConfigs)
+	// when r reads its records (readBuildRecords); nil otherwise.
+	builtFiles map[string]ThresholdConfig
 
 	// docs is each tenant file parsed once (ParseTenantDoc) and shared by
 	// every tenant it declares that this resolver resolves: a
 	// ScopeEffective over a file declaring T tenants parsed it T times.
 	// Keyed by absolute path; the bytes are the scan's own (bytesOf), so
 	// one key always names the same bytes. Seeded with the records of the
-	// files the build decoded (readTenantDocs): those are not parsed. Lives
+	// files the build decoded (readBuildRecords): those are not parsed. Lives
 	// and dies with the resolver — one ResolveEffective / ScopeEffective
 	// call.
 	docs map[string]*TenantDoc
@@ -312,11 +314,12 @@ func newEffectiveResolver(scan *TreeScan) *effectiveResolver {
 	return &effectiveResolver{scan: scan, defaultsByDir: scan.DefaultsCarriers().ByDir, docs: make(map[string]*TenantDoc)}
 }
 
-// readTenantDocs makes r read the records of the tenant files the build
-// over r's scan decoded (FlatBuild.FileConfigs, ThresholdConfig.written)
-// instead of parsing them: each one whose bytes are the scan's
-// (WrittenTenantsOf the file's hash), which bytesOf returns.
-func (r *effectiveResolver) readTenantDocs(built *FlatBuild) {
+// readBuildRecords makes r read the records of the files the build over
+// r's scan decoded (FlatBuild.FileConfigs) instead of decoding them: each
+// tenant file whose bytes are the scan's (WrittenTenantsOf the file's
+// hash), which bytesOf returns, and each root platform file likewise
+// (platformFilesOfBuild).
+func (r *effectiveResolver) readBuildRecords(built *FlatBuild) {
 	for name, cfg := range built.FileConfigs {
 		f := r.scan.Files[name]
 		if f == nil {
@@ -326,6 +329,7 @@ func (r *effectiveResolver) readTenantDocs(built *FlatBuild) {
 			r.docs[f.AbsPath] = d
 		}
 	}
+	r.builtFiles = built.FileConfigs
 }
 
 // tenantDoc is absPath's bytes parsed once per resolver.
@@ -373,27 +377,30 @@ func (r *effectiveResolver) bytesOf(absPath string) ([]byte, error) {
 	return f.Data, nil
 }
 
-// platformTenants decodes the root platform files' `tenants:` blocks once
-// per resolver, from the scan's own bytes (LoadRootPlatformTenants).
-func (r *effectiveResolver) platformTenants() []PlatformTenants {
+// platformFiles is the root platform files decoded once per resolver, from
+// the scan's own bytes (LoadRootPlatformFiles), or taken from the build's
+// decodes (readBuildRecords). A resolver that reads uncached files from
+// disk (readUncached) decodes them all, so each still goes through
+// bytesOf's read and its hash check.
+func (r *effectiveResolver) platformFiles() []PlatformFile {
 	if !r.platformDone {
-		r.platform = LoadRootPlatformTenants(r.scan, nil, func(f *TreeFile) ([]byte, error) {
+		var built []PlatformFile
+		if !r.readUncached {
+			built = platformFilesOfBuild(r.scan, r.builtFiles)
+		}
+		r.platform = LoadRootPlatformFiles(r.scan, built, func(f *TreeFile) ([]byte, error) {
 			return r.bytesOf(f.AbsPath)
 		})
+		r.profiles = PlatformProfilesOf(r.platform)
 		r.platformDone = true
 	}
 	return r.platform
 }
 
-// platformProfiles decodes the root platform files' `profiles:` blocks once
-// per resolver, from the scan's own bytes (LoadRootPlatformProfiles).
+// platformProfiles is the root platform files' profile set
+// (PlatformProfilesOf), built once per resolver with platformFiles.
 func (r *effectiveResolver) platformProfiles() *PlatformProfiles {
-	if !r.profilesDone {
-		r.profiles = LoadRootPlatformProfiles(r.scan, func(f *TreeFile) ([]byte, error) {
-			return r.bytesOf(f.AbsPath)
-		})
-		r.profilesDone = true
-	}
+	r.platformFiles()
 	return r.profiles
 }
 
@@ -438,7 +445,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		defaultsYAML = append(defaultsYAML, b)
 	}
 
-	overlay := PlatformOverlayFor(r.platformTenants(), tenantID)
+	overlay := PlatformOverlayFor(r.platformFiles(), tenantID)
 	doc := r.tenantDoc(tenantFile, tenantBytes)
 	// The built-in layer is withheld when the root carrier cannot be
 	// read: unreadable on the walk, or dropped by the build (above).
@@ -1465,7 +1472,7 @@ func CanonicalJSON(data any) ([]byte, error) { return canonicalJSON(data) }
 // tenant file, besides the tenant file itself: the root platform files'
 // entries for the tenant (PlatformOverlayFor) — applied key by key
 // with the tenant file winning — and the root platform files' profiles
-// (LoadRootPlatformProfiles), whose elected profile fills in the
+// (PlatformProfilesOf), whose elected profile fills in the
 // keys neither of those writes. The zero value applies neither.
 type TenantLayers struct {
 	Overlay  []PlatformBlock
