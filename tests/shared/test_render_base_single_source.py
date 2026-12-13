@@ -25,7 +25,6 @@ reach is a failure here, not a silent pass.
 from __future__ import annotations
 
 import ast
-import subprocess
 import sys
 from pathlib import Path
 
@@ -33,7 +32,9 @@ import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "scripts" / "tools" / "lint"))
+sys.path.insert(0, str(_REPO / "tests"))
 from check_iac_helm import RENDER_BASE_VALUES  # noqa: E402
+from _tree import REPO_ROOT, repo_files  # noqa: E402
 
 #: Files that may name a render-base file by its path. Each holds a reason.
 _MAY_NAME_A_BASE_FILE = {
@@ -51,11 +52,13 @@ _MAY_RESTATE_A_BASE: set[str] = set()
 _RETIRED_NAMES = ("RENDER_BASE_SETS", "_RENDER_BASELINES", "RENDER_BASELINES")
 
 
-def _tracked(*pathspecs: str) -> list[str]:
-    out = subprocess.run(["git", "ls-files", "-z", "--", *pathspecs], cwd=_REPO,
-                         capture_output=True, check=True, timeout=60).stdout.decode("utf-8")
-    files = [f for f in out.split("\0") if f]
-    assert files, f"git ls-files {pathspecs} listed nothing: the scan would pass vacuously"
+def _files(prefix: str = "", suffix: str = "") -> list[str]:
+    """Repo-relative POSIX paths under *prefix* ending in *suffix*: tracked
+    files and untracked ones git does not ignore (tests/_tree.repo_files), so
+    a new file is judged before it is added."""
+    files = [p.relative_to(REPO_ROOT).as_posix() for p in repo_files()]
+    files = [f for f in files if f.startswith(prefix) and f.endswith(suffix)]
+    assert files, f"no file under {prefix!r} ending in {suffix!r}: the scan would pass vacuously"
     return files
 
 
@@ -70,10 +73,10 @@ def test_every_base_file_exists_and_every_base_like_file_is_listed() -> None:
     for chart, rel in RENDER_BASE_VALUES.items():
         assert (_REPO / "helm" / chart / "Chart.yaml").is_file(), f"{chart}: no such chart"
         assert (_REPO / rel).is_file(), f"{chart}: render base {rel} does not exist"
-    on_disk = {f for f in _tracked("tests/helm") if f.endswith("_render_baseline.yaml")}
+    on_disk = {f for f in _files("tests/helm/") if f.endswith("_render_baseline.yaml")}
     assert on_disk == _base_files(), (
         f"render-base files not in RENDER_BASE_VALUES: {sorted(on_disk - _base_files())}; "
-        f"listed but untracked: {sorted(_base_files() - on_disk)}")
+        f"listed but missing: {sorted(_base_files() - on_disk)}")
 
 
 def test_no_file_names_a_base_file_but_the_list() -> None:
@@ -81,7 +84,7 @@ def test_no_file_names_a_base_file_but_the_list() -> None:
     a chart renders on: it goes stale the day the list changes."""
     names = {Path(rel).name for rel in _base_files()}
     offenders = []
-    for f in _tracked("."):
+    for f in _files():
         if f in _base_files() or f in _MAY_NAME_A_BASE_FILE:
             continue
         if not (f.endswith(_CODE_SUFFIXES) or Path(f).name in ("Makefile", "Dockerfile")):
@@ -126,7 +129,7 @@ def test_no_file_restates_a_render_base_value_by_value() -> None:
     chart-testing, so it legitimately restates a base."""
     tokens = {rel: _base_tokens(rel) for rel in _base_files()}
     offenders = []
-    for f in _tracked("."):
+    for f in _files():
         if f in _base_files() or f in _MAY_NAME_A_BASE_FILE or f in _MAY_RESTATE_A_BASE:
             continue
         if not (f.endswith(_CODE_SUFFIXES) or Path(f).name in ("Makefile", "Dockerfile")):
@@ -144,7 +147,7 @@ def test_no_file_restates_a_render_base_value_by_value() -> None:
 
 def test_the_retired_copies_do_not_come_back() -> None:
     hits = []
-    for f in _tracked("*.py"):
+    for f in _files(suffix=".py"):
         text = (_REPO / f).read_text(encoding="utf-8")
         if f == "tests/shared/test_render_base_single_source.py":
             continue
@@ -169,7 +172,7 @@ def test_every_lint_that_renders_a_chart_takes_the_base_from_the_list() -> None:
     render_args (or reads RENDER_BASE_VALUES): it cannot apply a base of its
     own, or none, to a chart that needs one."""
     renderers, missing = [], []
-    for f in _tracked("scripts/*.py", "scripts/**/*.py"):
+    for f in _files("scripts/", ".py"):
         tree = ast.parse((_REPO / f).read_text(encoding="utf-8"), filename=f)
         if not _helm_template_lists(tree):
             continue

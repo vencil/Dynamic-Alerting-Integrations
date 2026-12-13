@@ -529,17 +529,21 @@ def rendered_refs(root: Path, chart: str) -> set[str]:
             print(f"check_image_refs_resolve: the render of {chart}{shape} cannot be read "
                   f"the way kubectl reads it: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
+        shape_refs: set[str] = set()
         try:
             for doc in docs:
                 if doc is not None:
-                    refs |= _refs_from_node(doc)
+                    shape_refs |= _refs_from_node(doc)
         except NonStringImageField as exc:
             print(f"check_image_refs_resolve: {chart}: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
-    if not refs:
-        print(f"check_image_refs_resolve: the default render of {chart} holds no image ref; "
-              "refusing to report a clean chart that was not checked", file=sys.stderr)
-        raise SystemExit(2)
+        # Per shape: one shape's images must not stand for another that has none.
+        if not shape_refs:
+            print(f"check_image_refs_resolve: the default render of {chart}{shape} holds no "
+                  "image ref; refusing to report a clean chart that was not checked",
+                  file=sys.stderr)
+            raise SystemExit(2)
+        refs |= shape_refs
     return refs
 
 

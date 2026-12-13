@@ -322,10 +322,11 @@ class TestRenderVariants:
         accept it); globbing `.yaml` alone renders nothing for it."""
         chart = tmp_path / "helm" / "demo"
         chart.mkdir(parents=True)
-        for name in ("values.yaml", "values-a.yaml", "values-b.yml"):
+        for name in ("values.yaml", "values.yml", "values-a.yaml", "values-b.yml"):
             (chart / name).write_text("{}\n", encoding="utf-8")
+        # Helm reads only values.yaml as the defaults; values.yml is -f'd.
         assert helm.values_variants("helm/demo", tmp_path) == [
-            None, "helm/demo/values-a.yaml", "helm/demo/values-b.yml"]
+            None, "helm/demo/values-a.yaml", "helm/demo/values-b.yml", "helm/demo/values.yml"]
 
     def test_the_pr_shape_is_the_chart_defaults_plus_the_pr_settings(self):
         """#4735: the PR shape renders on the direct-mode base, so its `--set`s

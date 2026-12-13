@@ -357,3 +357,25 @@ def test_rendered_scope_renders_every_deployment_shape_on_the_render_base(monkey
     assert [c[3:] for c in calls] == want, calls
     base = str(_REPO / check_iac_helm.RENDER_BASE_VALUES["tenant-api"])
     assert all(c[3:5] == ["-f", base] for c in calls), calls
+
+
+def test_rendered_scope_refuses_a_shape_with_no_image(monkeypatch, capsys) -> None:
+    """One shape's images must not stand for another that renders none: each
+    shape is held to the no-image refusal on its own."""
+    import types
+
+    import _lib_engine
+    monkeypatch.setattr(_lib_engine, "locate", lambda name: object())
+    monkeypatch.setattr(_lib_engine, "run",
+                        lambda located, proof, args, **kw: types.SimpleNamespace(data=""))
+    seen: list[int] = []
+
+    def _docs(text):
+        seen.append(1)
+        return [{"image": "example.org/x:1"}] if len(seen) == 1 else [{"kind": "ConfigMap"}]
+    monkeypatch.setattr(_cir, "_consumer_read", lambda: types.SimpleNamespace(
+        ConsumerReadError=ValueError, kubernetes_text_documents=_docs))
+    with pytest.raises(SystemExit) as exc:
+        _cir.rendered_refs(_REPO, "helm/tenant-api")
+    assert exc.value.code == 2 and len(seen) >= 2, seen
+    assert "holds no image ref" in capsys.readouterr().err

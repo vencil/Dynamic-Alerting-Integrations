@@ -170,8 +170,9 @@ def values_variants(chart_dir: str, root: Path = REPO_ROOT) -> list[str | None]:
     variants: list[str | None] = [None]
     found = {p for ext in ("yaml", "yml") for p in (root / chart_dir).glob(f"values*.{ext}")}
     for p in sorted(found):
-        # The bare values file is the default (None) — only add *overrides*.
-        if p.name in ("values.yaml", "values.yml"):
+        # The bare values.yaml is the default (None) — only add *overrides*.
+        # Helm loads no other name on its own: a values.yml is an override.
+        if p.name == "values.yaml":
             continue
         variants.append((p.relative_to(root)).as_posix())
     return variants
