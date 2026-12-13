@@ -37,7 +37,7 @@
 
 import { spawnSync } from 'node:child_process';
 import {
-  cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync,
   statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,14 +70,14 @@ class NoVerdict extends Error {}
 /** Every tool's entry calls it (build.mjs generates the entries). */
 const MOUNT_ENTRY = 'entries/mount-tool.jsx';
 
+/** Where the mirror gets one file per generated entry (see generatedEntries). */
+const GENERATED_DIR = 'entries/generated';
+
 /**
- * The files the build starts from, relative to tools/portal: build.mjs makes
- * one entry per tool in docs/assets/tool-registry.yaml (two levels above
- * *portalDir*), each importing the tool's `file:` (repo-relative) and calling
- * entries/mount-tool.jsx. Those files are knip's entries, so a tool's own
- * exports are not reported (knip reads an entry's exports as its interface).
+ * The registry's tools as {key, rel}: *rel* is the tool's `file:` relative to
+ * tools/portal. Every `file:` must be a file under tools/portal/src/.
  */
-export function buildEntryFiles(portalDir = PORTAL_DIR) {
+function registryTools(portalDir) {
   const repoRoot = resolve(portalDir, '..', '..');
   const registry = join(repoRoot, 'docs', 'assets', 'tool-registry.yaml');
   let tools;
@@ -89,17 +89,44 @@ export function buildEntryFiles(portalDir = PORTAL_DIR) {
   if (!Array.isArray(tools) || tools.length === 0) {
     throw new NoVerdict(`${registry} lists no tools`);
   }
-  const files = tools.map((t) => {
+  const out = tools.map((t) => {
     const rel = relative(portalDir, resolve(repoRoot, String(t?.file))).split(sep).join('/');
     if (!rel.startsWith('src/') || !existsSync(join(portalDir, rel))) {
       throw new NoVerdict(`registry tool ${t?.key}: file: ${t?.file} is no file under tools/portal/src/`);
     }
-    return rel;
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(String(t?.key))) {
+      throw new NoVerdict(`registry tool key ${JSON.stringify(t?.key)} is no file-name-safe key`);
+    }
+    return { key: String(t.key), rel };
   });
   if (!existsSync(join(portalDir, MOUNT_ENTRY))) {
     throw new NoVerdict(`${MOUNT_ENTRY} does not exist`);
   }
-  return [...new Set(files), MOUNT_ENTRY];
+  return out;
+}
+
+/** Every registry tool file plus entries/mount-tool.jsx: what the build reads. */
+export function buildEntryFiles(portalDir = PORTAL_DIR) {
+  return [...new Set(registryTools(portalDir).map((t) => t.rel)), MOUNT_ENTRY];
+}
+
+/**
+ * The build's real entries, as files to write into the mirror: build.mjs
+ * serves one *virtual* entry per tool (registry-entries.mjs entrySource), which
+ * imports the tool's default export and calls entries/mount-tool.jsx. knip
+ * cannot see a virtual module, so the mirror gets a file per tool that does
+ * the same import. These — not the tool files — are knip's entries: knip reads
+ * an entry's exports as its public interface and never reports them, so making
+ * the tool files entries would hide every unused or test-only named export a
+ * tool file has.
+ */
+export function generatedEntries(portalDir = PORTAL_DIR) {
+  return registryTools(portalDir).map(({ key, rel }) => ({
+    rel: `${GENERATED_DIR}/${key}.entry.jsx`,
+    text: `import Tool from '../../${rel}';\n`
+      + `import { mountTool } from '../mount-tool.jsx';\n`
+      + `mountTool(Tool, ${JSON.stringify(key)});\n`,
+  }));
 }
 
 /** Every Vitest spec, as vitest.config.ts's `include` picks them. */
@@ -283,10 +310,13 @@ const show = (f) => `${f.kind.padEnd(16)} ${f.file}${f.name ? `  ${f.name}` : ''
 
 /** Both passes over a fresh mirror; the merged findings. */
 export function scan(portalDir = PORTAL_DIR) {
-  const buildEntries = buildEntryFiles(portalDir);
+  const generated = generatedEntries(portalDir);
+  const buildEntries = [...generated.map((g) => g.rel), MOUNT_ENTRY];
   const testEntries = testEntryFiles(portalDir);
   const mirror = buildMirror(portalDir);
   try {
+    mkdirSync(join(mirror, GENERATED_DIR), { recursive: true });
+    for (const g of generated) writeFileSync(join(mirror, g.rel), g.text);
     const all = findingsOf(runKnip(mirror,
       knipConfig({ buildEntries, testEntries, production: false }), { production: false }));
     const prod = findingsOf(runKnip(mirror,

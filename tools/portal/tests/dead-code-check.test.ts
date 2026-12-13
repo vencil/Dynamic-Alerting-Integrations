@@ -126,7 +126,8 @@ describe('scan (mirror + knip, end to end)', () => {
       writeFileSync(join(base, rel), text);
     };
     const fm = '---\ntitle: "fixture"\npurpose: |\n  front matter knip cannot parse\n---\n';
-    // The build's entries: the registry's tool files and entries/mount-tool.jsx.
+    // The build's entries: one generated entry per registry tool (importing its
+    // default export) and entries/mount-tool.jsx.
     write('docs/assets/tool-registry.yaml',
       'tools:\n- key: tool\n  file: tools/portal/src/tool.jsx\n', repo);
     write('entries/mount-tool.jsx', 'export function mountTool() {}\n');
@@ -138,9 +139,12 @@ describe('scan (mirror + knip, end to end)', () => {
     write('tests/lib.test.ts', "import { seam } from '../src/lib.js';\nseam();\n");
     symlinkSync(join(PORTAL_DIR, 'node_modules'), join(root, 'node_modules'), 'dir');
 
+    // `shown` is a named export of the tool file that nothing imports: the
+    // build's entry imports only the default, so knip must report it.
     expect(scan(root)).toEqual([
       exp('src/lib.js', 'seam', 'test-only-export'),
       exp('src/lib.js', 'dead'),
+      exp('src/tool.jsx', 'shown'),
       { kind: 'unused-file', file: 'src/orphan.js' },
     ]);
   }, 60_000);
