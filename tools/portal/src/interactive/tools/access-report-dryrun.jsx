@@ -14,7 +14,7 @@ import {
   grantSetIdentical,
   isEmptyDiff,
 } from './access-report-dryrun/diff-view.js';
-import { ERROR_CODES } from './_common/api/classify-error.js';
+import { ERROR_CODES, parseRetryAfter } from './_common/api/classify-error.js';
 import { apiFetch } from './_common/api/api-fetch.js';
 
 const t = window.__t || ((zh, en) => en);
@@ -33,9 +33,8 @@ const CAVEAT_GLOSS = {
     { zh: '「存在即成員」：grant 條目本身的存在就帶弱識別性。' },
 };
 
-// runDryRun is a SELF-CONTAINED fetch wrapper (⛔ NOT the tenant-manager apiCall,
-// whose catch→{ok:true,localOnly:true} would render a network error as an empty
-// diff — the most dangerous lie here). It returns a discriminated union and
+// runDryRun is its own fetch wrapper: a network error must never render as an
+// empty diff (the most dangerous lie here). It returns a discriminated union and
 // implements the FULL degradation matrix (spec §3). It NEVER pre-judges admin:
 // a 403 comes only from the server.
 async function runDryRun(tenantId, rbacYaml, view, includeOrgValues) {
@@ -82,10 +81,7 @@ async function runDryRun(tenantId, rbacYaml, view, includeOrgValues) {
     let body = {};
     try { body = await resp.json(); } catch (e) { body = {}; }
     let retry = (body && typeof body.retry_after_s === 'number') ? body.retry_after_s : null;
-    if (retry === null) {
-      const h = parseInt(resp.headers.get('Retry-After') || '', 10);
-      retry = Number.isNaN(h) ? null : h;
-    }
+    if (retry === null) retry = parseRetryAfter(resp.headers.get('Retry-After'));
     return { kind: 'rate_limited', retryAfterS: retry };
   }
 

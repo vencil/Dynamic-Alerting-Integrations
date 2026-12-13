@@ -49,8 +49,9 @@ runs with no CSP); non-HTML documents opened directly (an .svg); the Go
 API's own header (components/tenant-api, default-src 'none').
 
 lucide-react's being bundled is checked by the build itself
-(tools/portal/tests/lucide-bundled.test.ts); React's is the entries'
-``import React from 'react'`` (tools/portal/entries/).
+(tools/portal/tests/lucide-bundled.test.ts); React's is
+``import { createRoot } from 'react-dom/client'`` in
+tools/portal/entries/mount-tool.jsx, which every tool's entry calls.
 """
 from __future__ import annotations
 

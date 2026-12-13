@@ -9,36 +9,9 @@ import React, { useState, useMemo } from 'react';
 // which delegates to the shared _common parseYaml — inheriting its
 // prototype-pollution + size guards that the old inline mini-parser lacked.
 import { computeDiff } from './config-diff/diff.js';
+import { EXAMPLE_OLD, EXAMPLE_NEW } from './config-diff/examples.js';
 
 const t = window.__t || ((zh, en) => en);
-
-const EXAMPLE_OLD = `tenants:
-  db-a:
-    mysql_connection_usage_percent: "80"
-    mysql_threads_running: "45"
-    _routing:
-      receiver_type: "slack"
-      webhook_url: "https://hooks.slack.com/services/xxx/old"
-      group_wait: "30s"
-  db-b:
-    pg_connections: "100"
-    pg_cache_hit_ratio: "90"`;
-
-const EXAMPLE_NEW = `tenants:
-  db-a:
-    mysql_connection_usage_percent: "85"
-    mysql_connection_usage_percent_critical: "95"
-    mysql_threads_running: "45"
-    _routing:
-      receiver_type: "webhook"
-      webhook_url: "https://hooks.example.com/alerts"
-      group_wait: "30s"
-  db-b:
-    pg_connections: "150"
-    pg_cache_hit_ratio: "85"
-  cache:
-    redis_memory: "80"
-    redis_memory_critical: "95"`;
 
 const DiffBadge = ({ type }) => {
   const styles = {

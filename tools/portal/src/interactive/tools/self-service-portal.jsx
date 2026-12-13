@@ -4,22 +4,19 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useRef } from 'react';
-// TRK-230f: ESM imports — tabs + ErrorBoundary.
+import React, { useRef } from 'react';
 import { YamlValidatorTab } from './YamlValidatorTab.jsx';
 import { AlertPreviewTab } from './AlertPreviewTab.jsx';
 import { RoutingTraceTab } from './RoutingTraceTab.jsx';
-// PR-portal-11: each tab gets its own boundary so a bad render in
-// one tab doesn't crash the others. Loader-level boundary
-// (PR-portal-2) catches whole-tool failures; this is a per-tab
-// safety net for the multi-tab tools.
+// Each tab gets its own boundary so a bad render in one tab doesn't crash
+// the others.
 import { ErrorBoundary } from './_common/components/ErrorBoundary.jsx';
+import { useURLState } from './_common/hooks/useURLState.js';
+import { PACK_ORDER } from './_common/data/rule-packs.js';
 
 const t = window.__t || ((zh, en) => en);
 
-// --- Shared platform data (from platform-data.json via jsx-loader) ---
-const __PD = window.__PLATFORM_DATA || {};
-const PACK_COUNT = (__PD.packOrder || []).length || 16;
+const PACK_COUNT = PACK_ORDER.length;
 
 /* ── Main Portal Component ── */
 const TABS = [
@@ -27,9 +24,16 @@ const TABS = [
   { id: 'alerts', label: () => t('告警預覽', 'Alert Preview'), icon: '🔔', Component: AlertPreviewTab },
   { id: 'routing', label: () => t('路由追蹤', 'Routing Trace'), icon: '🌐', Component: RoutingTraceTab },
 ];
+const DEFAULT_TAB = 'validate';
+
+// `?tab=<id>` opens that tab (a link can point at Alert Preview or Routing
+// Trace); switching tabs rewrites it. An unknown value opens the first tab.
+const URL_KEYS = ['tab'];
 
 export default function SelfServicePortal() {
-  const [activeTab, setActiveTab] = useState('validate');
+  const { state: urlState, setKey } = useURLState(URL_KEYS);
+  const activeTab = TABS.some(tab => tab.id === urlState.tab) ? urlState.tab : DEFAULT_TAB;
+  const setActiveTab = (id) => setKey('tab', id);
   const tabRefs = useRef({});
 
   // WAI-ARIA tabs: Left / Right (and Home / End) move between tabs; only the
@@ -89,8 +93,7 @@ export default function SelfServicePortal() {
         ))}
       </div>
 
-      {/* Tab content — PR-portal-11: per-tab subtree boundaries so a
-          render error in one tab doesn't crash the sibling tabs. Every
+      {/* Tab content — per-tab boundaries; every
           panel stays mounted (hidden when not active), so what was typed
           in one tab survives switching to another and back. */}
       <div className="bg-white rounded-lg border p-6">

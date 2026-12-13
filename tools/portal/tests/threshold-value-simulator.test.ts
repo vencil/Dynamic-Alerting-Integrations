@@ -297,9 +297,17 @@ describe('readThresholdRow ↔ the exporter', () => {
     // Only the text-keeping parse (and the duration helper) beside the
     // engine: parseYaml, loadYamlDocument and a namespace import all hand
     // over typed values.
+    // Config Lint also reads the page with parseYaml, for its routing and
+    // structure rules (timings, receiver, tenant keys); its thresholds come
+    // only from parseTenantYaml, which config-lint-engine.test.ts holds by
+    // behaviour (`0x64`, `1_000`, `Infinity` are reported as not read, not
+    // compared). Named here so no other engine user gains parseYaml quietly.
+    const typedReaders: Record<string, string[]> = {
+      'config-lint/lint.js': ['parseYaml', 'isPlainMap'],
+    };
     for (const [f, src] of engineUsers) {
       for (const n of importsFrom(src, 'validation/yaml-parser.js')) {
-        expect(['parseTenantYaml', 'parseDuration'], f).toContain(n);
+        expect(['parseTenantYaml', 'parseDuration', ...(typedReaders[f] || [])], f).toContain(n);
       }
     }
   });

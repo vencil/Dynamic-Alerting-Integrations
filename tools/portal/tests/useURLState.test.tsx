@@ -10,8 +10,7 @@
  *   - reset() clears all tracked keys.
  *   - popstate event re-syncs state from URL.
  *
- * Used by tenant-manager filter UI (PR-2b) so users can bookmark and
- * share filtered views.
+ * Used by self-service-portal's `?tab=` so a link can open one tab.
  *
  * jsdom provides window.location / URLSearchParams / history APIs;
  * each test resets the URL via history.replaceState in beforeEach

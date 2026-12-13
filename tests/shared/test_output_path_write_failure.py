@@ -3371,11 +3371,6 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "`--name`, which is a name, not a path. A refused target is held by "
         "tests/dx/test_scaffold_lint.py "
         "(test_a_refused_target_writes_nothing_and_is_rc2_one_line).",
-    # #3981, thirteenth batch.
-    "dx/sync_tool_registry.py":
-        "Rewrites the portal hub page and the jsx loader, fixed repo files; its "
-        "flags are switches. A refused target is held by tests/dx/test_sync_tool_registry.py "
-        "(test_no_target_is_written_when_the_hub_is_this_process_stdout).",
     # #3981, fourteenth batch.
     "dx/generate_platform_data.py":
         "Writes docs/assets/platform-data.json and the portal's offline fallback, "
@@ -3417,7 +3412,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 39  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 38  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

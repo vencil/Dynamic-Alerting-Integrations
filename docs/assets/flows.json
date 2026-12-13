@@ -10,7 +10,6 @@
       "steps": [
         {
           "tool": "wizard",
-          "component": "../getting-started/wizard.jsx",
           "title": { "en": "Find Your Path", "zh": "找到路徑" },
           "hint": {
             "en": "Start by telling us about your role. This personalizes the rest of the flow.",
@@ -19,7 +18,6 @@
         },
         {
           "tool": "rule-pack-selector",
-          "component": "../interactive/tools/rule-pack-selector.jsx",
           "title": { "en": "Pick Rule Packs", "zh": "選擇 Rule Pack" },
           "hint": {
             "en": "Select the Rule Packs that match your database and middleware stack.",
@@ -32,7 +30,6 @@
         },
         {
           "tool": "capacity-planner",
-          "component": "../interactive/tools/capacity-planner.jsx",
           "title": { "en": "Plan Capacity", "zh": "規劃容量" },
           "hint": {
             "en": "Estimate Prometheus memory and TSDB size based on your stack selections.",
@@ -42,7 +39,6 @@
         },
         {
           "tool": "playground",
-          "component": "../interactive/tools/playground.jsx",
           "title": { "en": "Write Config", "zh": "撰寫配置" },
           "hint": {
             "en": "Create your first tenant YAML configuration. Use a template or start from scratch.",
@@ -51,7 +47,6 @@
         },
         {
           "tool": "config-lint",
-          "component": "../interactive/tools/config-lint.jsx",
           "title": { "en": "Validate", "zh": "驗證" },
           "hint": {
             "en": "Check your config against best practices — thresholds, severity pairs, and routing guardrails.",
@@ -64,7 +59,6 @@
         },
         {
           "tool": "onboarding-checklist",
-          "component": "../interactive/tools/onboarding-checklist.jsx",
           "title": { "en": "Track Progress", "zh": "追蹤進度" },
           "hint": {
             "en": "Review what's done and what's left. Export your checklist as Markdown.",
@@ -83,7 +77,6 @@
       "steps": [
         {
           "tool": "template-gallery",
-          "component": "../interactive/tools/template-gallery.jsx",
           "title": { "en": "Choose Template", "zh": "選擇模板" },
           "hint": {
             "en": "Browse templates for common stacks — MariaDB, PostgreSQL, Redis, Kafka, and more.",
@@ -92,7 +85,6 @@
         },
         {
           "tool": "threshold-calculator",
-          "component": "../interactive/tools/threshold-calculator.jsx",
           "title": { "en": "Tune Thresholds", "zh": "調整閾值" },
           "hint": {
             "en": "Input your workload stats and pick percentile targets to get recommended values.",
@@ -101,7 +93,6 @@
         },
         {
           "tool": "playground",
-          "component": "../interactive/tools/playground.jsx",
           "title": { "en": "Check YAML Syntax", "zh": "檢查 YAML 語法" },
           "hint": {
             "en": "Paste your tenant configuration to check its YAML syntax and structure. It does not check what values mean — the exporter is the authority on that.",
@@ -110,7 +101,6 @@
         },
         {
           "tool": "config-lint",
-          "component": "../interactive/tools/config-lint.jsx",
           "title": { "en": "Lint Check", "zh": "Lint 檢查" },
           "hint": {
             "en": "Run best-practice checks: severity pairs, routing guardrails, and threshold bounds.",
@@ -129,7 +119,6 @@
       "steps": [
         {
           "tool": "rule-pack-detail",
-          "component": "../interactive/tools/rule-pack-detail.jsx",
           "title": { "en": "Browse Rules", "zh": "瀏覽規則" },
           "hint": {
             "en": "See each Rule Pack's size and category, then open its generated alert reference or YAML.",
@@ -138,7 +127,6 @@
         },
         {
           "tool": "self-service-portal",
-          "component": "../interactive/tools/self-service-portal.jsx",
           "title": { "en": "Preview Alerts", "zh": "預覽告警" },
           "hint": {
             "en": "In the Alert Preview tab, pick Rule Packs and set metric values to see which alerts fire, and which warnings a firing critical suppresses.",
@@ -147,7 +135,6 @@
         },
         {
           "tool": "alert-timeline",
-          "component": "../interactive/tools/alert-timeline.jsx",
           "title": { "en": "Watch Timeline", "zh": "觀看時間線" },
           "hint": {
             "en": "Animated replay of metric scenarios — see alerts fire, dedup, and resolve over time.",
@@ -156,7 +143,6 @@
         },
         {
           "tool": "runbook-viewer",
-          "component": "../interactive/tools/runbook-viewer.jsx",
           "title": { "en": "Diagnose & Fix", "zh": "診斷與修復" },
           "hint": {
             "en": "Interactive runbooks: what the alert means, how to diagnose, fix, and verify resolution.",

@@ -5,12 +5,12 @@ lang: en
 ---
 
 import React, { useState, useMemo, useCallback } from 'react';
-// TRK-230e: ESM imports; esbuild bundles them natively (TD-030z retired the jsx-loader import transform).
 import { RBAC_STEPS as STEPS, RBAC_PERMISSION_HIERARCHY as PERMISSION_HIERARCHY, RBAC_ENVIRONMENTS as ENVIRONMENTS, RBAC_DOMAIN_EXAMPLES as DOMAIN_EXAMPLES } from './rbac-setup-wizard/fixtures/wizard-defaults.js';
 import { rbacGenerateYaml as generateRbacYaml, rbacValidate as validateRbac } from './rbac-setup-wizard/utils/generators.js';
-// PR-portal-11: per-step subtree boundary (see operator-setup-wizard).
-import { ErrorBoundary } from './_common/components/ErrorBoundary.jsx';
+import { useWizard } from './_common/hooks/useWizard.js';
+import { WizardShell } from './_common/components/WizardShell.jsx';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
+import { useDownload } from './_common/hooks/useDownload.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -611,17 +611,8 @@ function StepReview({ groups }) {
     alert(t('已複製到剪貼板', 'Copied to clipboard'));
   }, [yaml, copy]);
 
-  const downloadYaml = useCallback(() => {
-    const blob = new Blob([yaml], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = '_rbac.yaml';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, [yaml]);
+  const { download } = useDownload();
+  const downloadYaml = useCallback(() => download('_rbac.yaml', yaml, 'application/x-yaml'), [yaml, download]);
 
   return (
     <div className="space-y-4">
@@ -688,25 +679,24 @@ function StepReview({ groups }) {
 
 /* ── Main Component ── */
 
-export default function RBACSetupWizard() {
-  const [currentStep, setCurrentStep] = useState(0);
-  const [groups, setGroups] = useState([]);
+// What Next asks before leaving each step.
+function canLeaveStep(stepId, groups) {
+  if (stepId === 'groups') return groups.length > 0;
+  if (stepId === 'tenants') return groups.every(g => g.tenantMode);
+  if (stepId === 'permissions') return groups.every(g => g.permission);
+  return true;
+}
 
-  const canProceed = useMemo(() => {
-    const step = STEPS[currentStep];
-    if (step.id === 'groups') return groups.length > 0;
-    if (step.id === 'tenants') return groups.every(g => g.tenantMode);
-    if (step.id === 'permissions') return groups.every(g => g.permission);
-    if (step.id === 'filters') return true;
-    return true;
-  }, [currentStep, groups]);
+export default function RBACSetupWizard() {
+  const [groups, setGroups] = useState([]);
+  const wizard = useWizard(STEPS, (i) => canLeaveStep(STEPS[i].id, groups));
 
   const handleReset = useCallback(() => {
     if (confirm(t('確定要重置所有設定？', 'Reset all settings?'))) {
       setGroups([]);
-      setCurrentStep(0);
+      wizard.reset();
     }
-  }, []);
+  }, [wizard]);
 
   const stepContent = {
     groups: <StepGroups groups={groups} onChange={setGroups} />,
@@ -726,79 +716,27 @@ export default function RBACSetupWizard() {
           <p className="text-[color:var(--da-color-muted)]">{t('逐步引導建立 _rbac.yaml 配置檔。', 'Step-by-step guide to create your _rbac.yaml configuration.')}</p>
         </div>
 
-        {/* Progress Stepper */}
-        <div className="mb-8">
-          <div className="flex justify-between mb-2" role="list" aria-label={t('RBAC 設定步驟', 'RBAC configuration steps')}>
-            {STEPS.map((step, idx) => (
+        <div className="space-y-6 mb-6">
+          <WizardShell
+            wizard={wizard}
+            steps={STEPS}
+            testIdPrefix="rbac"
+            navLabel={t('RBAC 設定步驟', 'RBAC configuration steps')}
+            boundaryScope="rbac-setup-wizard"
+            footerStart={(
               <button
-                key={step.id}
-                role="listitem"
-                aria-current={idx === currentStep ? 'step' : undefined}
-                onClick={() => setCurrentStep(idx)}
-                className={`flex-1 mx-1 py-2 rounded-lg font-medium text-sm transition-all ${
-                  idx === currentStep
-                    ? 'bg-[color:var(--da-color-accent)] text-white'
-                    : idx < currentStep
-                    ? 'bg-[color:color-mix(in_srgb,var(--da-color-success)_15%,transparent)] text-[color:var(--da-color-success-text)]'
-                    : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]'
-                }`}
+                type="button"
+                onClick={handleReset}
+                className="px-4 py-2 bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-fg)] rounded-lg text-sm font-medium hover:bg-[color:var(--da-color-surface-hover)]"
               >
-                {idx < currentStep && <span aria-hidden="true">✓ </span>}{step.label()}
+                🔄 {t('重置', 'Reset')}
               </button>
-            ))}
-          </div>
-          <div className="w-full bg-[color:var(--da-color-tag-bg)] rounded-full h-1">
-            <div
-              className="bg-[color:var(--da-color-accent)] h-1 rounded-full transition-all duration-300"
-              style={{ width: `${((currentStep + 1) / STEPS.length) * 100}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Step Content — PR-portal-11: per-step boundary, fresh
-            mount per step via key={...id}. */}
-        <div className="bg-[color:var(--da-color-surface)] rounded-xl shadow-md p-6 mb-6">
-          <ErrorBoundary
-            key={STEPS[currentStep].id}
-            scope={'rbac-setup-wizard/step/' + STEPS[currentStep].id}
+            )}
           >
-            {stepContent[STEPS[currentStep].id]}
-          </ErrorBoundary>
-        </div>
-
-        {/* Navigation */}
-        <div className="flex gap-3 justify-between">
-          <button
-            onClick={handleReset}
-            className="px-4 py-2 bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-fg)] rounded-lg text-sm font-medium hover:bg-[color:var(--da-color-surface-hover)]"
-          >
-            🔄 {t('重置', 'Reset')}
-          </button>
-
-          <div className="flex gap-2">
-            <button
-              onClick={() => setCurrentStep(Math.max(0, currentStep - 1))}
-              disabled={currentStep === 0}
-              className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                currentStep === 0
-                  ? 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)] cursor-not-allowed'
-                  : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-fg)] hover:bg-[color:var(--da-color-surface-hover)]'
-              }`}
-            >
-              ← {t('上一步', 'Back')}
-            </button>
-            <button
-              onClick={() => setCurrentStep(Math.min(STEPS.length - 1, currentStep + 1))}
-              disabled={!canProceed || currentStep === STEPS.length - 1}
-              className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                !canProceed || currentStep === STEPS.length - 1
-                  ? 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)] cursor-not-allowed'
-                  : 'bg-[color:var(--da-color-accent)] text-white hover:bg-[color:var(--da-color-accent-hover)]'
-              }`}
-            >
-              {t('下一步', 'Next')} →
-            </button>
-          </div>
+            <div className="bg-[color:var(--da-color-surface)] rounded-xl shadow-md p-6">
+              {stepContent[wizard.step.id]}
+            </div>
+          </WizardShell>
         </div>
 
         {/* Help Text */}

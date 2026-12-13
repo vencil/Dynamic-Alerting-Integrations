@@ -65,6 +65,14 @@ test.describe('Retired tool aliases @critical', () => {
     await expect(page.locator('body')).toContainText('was retired and has no replacement');
   });
 
+  // A custom flow keeps only the keys the registry lists (old keys through
+  // the alias table) and titles each step as the registry does.
+  test('a custom flow takes its steps and titles from the registry', async ({ page }) => {
+    await page.goto('../assets/jsx-loader.html?flow=custom&tools=playground,cost-estimator,not-a-tool,component-health&lang=en');
+    const steps = page.locator('.flow-step-label');
+    await expect(steps).toHaveText(['Tenant YAML Syntax Checker', 'Capacity Planner']);
+  });
+
   test('a key retired without replacement says so', async ({ page }) => {
     await page.goto('../assets/jsx-loader.html?component=component-health');
     await expect(page.locator('body')).toContainText('was retired and has no replacement');

@@ -15,6 +15,7 @@ import {
   generateAutoSummary,
 } from './release-notes-generator/changelog.js';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
+import { useDownload } from './_common/hooks/useDownload.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -80,6 +81,7 @@ export default function ReleaseNotesGenerator() {
   const [selectedRoles, setSelectedRoles] = useState(['platform-engineer']);
   const [lang, setLang] = useState('en');
   const { copied, copy } = useCopyToClipboard();
+  const { download } = useDownload();
 
   const sections = useMemo(() => parseChangelogMarkdown(changelogText), [changelogText]);
   const filtered = useMemo(() => filterChangesByRole(sections, selectedRoles), [sections, selectedRoles]);
@@ -484,14 +486,7 @@ export default function ReleaseNotesGenerator() {
               gap: `var(--da-space-2)`
             }}>
               <button
-                onClick={() => {
-                  const element = document.createElement('a');
-                  element.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(markdown);
-                  element.download = `release-notes-${selectedRoles.join('-')}.md`;
-                  document.body.appendChild(element);
-                  element.click();
-                  document.body.removeChild(element);
-                }}
+                onClick={() => download(`release-notes-${selectedRoles.join('-')}.md`, markdown, 'text/markdown')}
                 style={{
                   width: '100%',
                   padding: `var(--da-space-2) var(--da-space-4)`,

@@ -1,18 +1,12 @@
 ---
 title: "CI/CD Setup Wizard — Default catalogs"
 purpose: |
-  Static data tables for the 5-step CI/CD Setup Wizard: step
-  metadata, Rule Pack catalog, CI platform choices, deployment-mode
-  choices.
-
-  Pre-PR-portal-10 these were inline at the top of
-  cicd-setup-wizard.jsx. Splitting drops ~40 LOC from the orchestrator and
-  matches the pattern established by operator-setup-wizard
-  (PR-portal-4) + the other 2 sibling wizards in this same PR.
+  Static data tables for the CI/CD Setup Wizard: step metadata, CI
+  platform choices, deployment-mode choices. The Rule Pack list is
+  _common/data/pack-catalog.js.
 
   Public API:
     CICD_STEPS              ordered step metadata
-    CICD_RULE_PACKS         13 Rule Pack catalog
     CICD_CI_OPTIONS         GitHub Actions / GitLab CI / both
     CICD_DEPLOY_OPTIONS     Kustomize / Helm
 
@@ -29,21 +23,6 @@ const CICD_STEPS = [
   { id: 'review', label: () => t('檢視與產出', 'Review & Generate') },
 ];
 
-const CICD_RULE_PACKS = [
-  { id: 'mariadb', label: 'MariaDB/MySQL', category: 'database', icon: '🐬', defaultOn: true },
-  { id: 'postgresql', label: 'PostgreSQL', category: 'database', icon: '🐘' },
-  { id: 'redis', label: 'Redis', category: 'database', icon: '🔴' },
-  { id: 'mongodb', label: 'MongoDB', category: 'database', icon: '🍃' },
-  { id: 'elasticsearch', label: 'Elasticsearch', category: 'database', icon: '🔎' },
-  { id: 'oracle', label: 'Oracle', category: 'database', icon: '🏛️' },
-  { id: 'db2', label: 'DB2', category: 'database', icon: '🔷' },
-  { id: 'clickhouse', label: 'ClickHouse', category: 'database', icon: '🖱️' },
-  { id: 'kafka', label: 'Kafka', category: 'messaging', icon: '📨' },
-  { id: 'rabbitmq', label: 'RabbitMQ', category: 'messaging', icon: '🐰' },
-  { id: 'jvm', label: 'JVM', category: 'runtime', icon: '☕' },
-  { id: 'nginx', label: 'Nginx', category: 'webserver', icon: '🌐' },
-  { id: 'kubernetes', label: 'Kubernetes', category: 'infrastructure', icon: '⎈', defaultOn: true },
-];
 
 const CICD_CI_OPTIONS = [
   { id: 'github', label: 'GitHub Actions', icon: '🐙', desc: () => t('最廣泛使用的 CI/CD，直接整合 GitHub', 'Most widely used CI/CD, built into GitHub.') },
@@ -56,4 +35,4 @@ const CICD_DEPLOY_OPTIONS = [
   { id: 'helm', label: 'Helm', icon: '⛵', desc: () => t('使用 threshold-exporter Helm chart 管理', 'Managed via threshold-exporter Helm chart.') },
 ];
 
-export { CICD_STEPS, CICD_RULE_PACKS, CICD_CI_OPTIONS, CICD_DEPLOY_OPTIONS };
+export { CICD_STEPS, CICD_CI_OPTIONS, CICD_DEPLOY_OPTIONS };

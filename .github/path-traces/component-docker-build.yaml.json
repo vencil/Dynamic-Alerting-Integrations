@@ -1339,7 +1339,6 @@
         "scripts",
         "scripts/ops",
         "tools/portal",
-        "tools/portal/entries",
         "tools/portal/eslint-rules",
         "tools/portal/src/getting-started",
         "tools/portal/src/getting-started/wizard",

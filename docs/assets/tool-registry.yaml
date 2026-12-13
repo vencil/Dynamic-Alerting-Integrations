@@ -4,7 +4,7 @@ tools:
     en: Getting Started Wizard
     zh: 入門精靈
   # 刻意放在 getting-started/ 旁（非 interactive/tools/），與入門文件 co-locate
-  file: getting-started/wizard.jsx
+  file: tools/portal/src/getting-started/wizard.jsx
   audience:
   - platform
   - domain
@@ -25,7 +25,7 @@ tools:
   title:
     en: Tenant YAML Syntax Checker
     zh: YAML 語法檢查器
-  file: interactive/tools/playground.jsx
+  file: tools/portal/src/interactive/tools/playground.jsx
   audience:
   - platform
   - tenant
@@ -46,7 +46,7 @@ tools:
   title:
     en: Rule Pack Selector
     zh: Rule Pack 選擇器
-  file: interactive/tools/rule-pack-selector.jsx
+  file: tools/portal/src/interactive/tools/rule-pack-selector.jsx
   audience:
   - platform
   - domain
@@ -67,7 +67,7 @@ tools:
   title:
     en: CLI Playground
     zh: CLI 互動場
-  file: interactive/tools/cli-playground.jsx
+  file: tools/portal/src/interactive/tools/cli-playground.jsx
   audience:
   - platform
   icon: cli
@@ -85,7 +85,7 @@ tools:
   title:
     en: Rule Pack Details
     zh: Rule Pack 細節
-  file: interactive/tools/rule-pack-detail.jsx
+  file: tools/portal/src/interactive/tools/rule-pack-detail.jsx
   audience:
   - platform
   - domain
@@ -104,7 +104,7 @@ tools:
   title:
     en: Threshold Calculator
     zh: 閾值計算器
-  file: interactive/tools/threshold-calculator.jsx
+  file: tools/portal/src/interactive/tools/threshold-calculator.jsx
   audience:
   - domain
   - tenant
@@ -125,7 +125,7 @@ tools:
   title:
     en: Config Template Gallery
     zh: 配置模板庫
-  file: interactive/tools/template-gallery.jsx
+  file: tools/portal/src/interactive/tools/template-gallery.jsx
   audience:
   - tenant
   - platform
@@ -144,7 +144,7 @@ tools:
   title:
     en: Routing Trace Wizard
     zh: 告警路由追蹤精靈
-  file: interactive/tools/routing-trace.jsx
+  file: tools/portal/src/interactive/tools/routing-trace.jsx
   audience:
   - platform
   - sre
@@ -169,7 +169,7 @@ tools:
   title:
     en: Simulate Preview Widget
     zh: Simulate 預覽工具
-  file: interactive/tools/simulate-preview.jsx
+  file: tools/portal/src/interactive/tools/simulate-preview.jsx
   audience:
   - platform
   - sre
@@ -195,7 +195,7 @@ tools:
   title:
     en: Alert Builder Wizard
     zh: 告警規則建構精靈
-  file: interactive/tools/alert-builder.jsx
+  file: tools/portal/src/interactive/tools/alert-builder.jsx
   audience:
   - platform
   - sre
@@ -219,7 +219,9 @@ tools:
   title:
     en: Custom Alert Recipe Builder
     zh: 自訂告警 Recipe 建構器
-  file: interactive/tools/recipe-builder.jsx
+  file: tools/portal/src/interactive/tools/recipe-builder.jsx
+  # 元件本身不畫頁面（也掛在 tenant-manager 的自訂告警 modal 裡），獨立頁由外殼置中
+  shell: centered
   audience:
   - tenant
   - sre
@@ -243,7 +245,7 @@ tools:
   title:
     en: Master Onboarding — Dual Entry
     zh: 入門總覽 — 雙路徑分岔
-  file: interactive/tools/master-onboarding.jsx
+  file: tools/portal/src/interactive/tools/master-onboarding.jsx
   audience:
   - platform
   - sre
@@ -269,7 +271,7 @@ tools:
   title:
     en: CI/CD Setup Wizard
     zh: CI/CD 導入精靈
-  file: interactive/tools/cicd-setup-wizard.jsx
+  file: tools/portal/src/interactive/tools/cicd-setup-wizard.jsx
   audience:
   - platform
   icon: wizard
@@ -291,7 +293,7 @@ tools:
   title:
     en: Notification Template Editor
     zh: 通知模板編輯器
-  file: interactive/tools/notification-previewer.jsx
+  file: tools/portal/src/interactive/tools/notification-previewer.jsx
   audience:
   - platform
   - tenant
@@ -312,7 +314,7 @@ tools:
   title:
     en: Migration Simulator
     zh: 遷移模擬器
-  file: interactive/tools/migration-simulator.jsx
+  file: tools/portal/src/interactive/tools/migration-simulator.jsx
   audience:
   - platform
   icon: cli
@@ -332,7 +334,7 @@ tools:
   title:
     en: Config Diff Viewer
     zh: 配置差異檢視器
-  file: interactive/tools/config-diff.jsx
+  file: tools/portal/src/interactive/tools/config-diff.jsx
   audience:
   - platform
   icon: validation
@@ -353,7 +355,7 @@ tools:
   title:
     en: Platform Glossary
     zh: 平台術語表
-  file: interactive/tools/glossary.jsx
+  file: tools/portal/src/interactive/tools/glossary.jsx
   audience:
   - platform
   - domain
@@ -374,7 +376,7 @@ tools:
   title:
     en: Health Dashboard
     zh: 健康儀表板
-  file: interactive/tools/health-dashboard.jsx
+  file: tools/portal/src/interactive/tools/health-dashboard.jsx
   audience:
   - platform
   - tenant
@@ -394,7 +396,7 @@ tools:
   title:
     en: Rule Pack Matrix
     zh: Rule Pack 矩陣
-  file: interactive/tools/rule-pack-matrix.jsx
+  file: tools/portal/src/interactive/tools/rule-pack-matrix.jsx
   audience:
   - platform
   - domain
@@ -415,7 +417,7 @@ tools:
   title:
     en: Onboarding Checklist
     zh: 入職清單
-  file: interactive/tools/onboarding-checklist.jsx
+  file: tools/portal/src/interactive/tools/onboarding-checklist.jsx
   audience:
   - platform
   - domain
@@ -437,7 +439,7 @@ tools:
   title:
     en: Alert Timeline Replay
     zh: 告警時間線重播
-  file: interactive/tools/alert-timeline.jsx
+  file: tools/portal/src/interactive/tools/alert-timeline.jsx
   audience:
   - domain
   - tenant
@@ -456,7 +458,7 @@ tools:
   title:
     en: Alert Noise Analyzer
     zh: 告警噪音分析器
-  file: interactive/tools/alert-noise-analyzer.jsx
+  file: tools/portal/src/interactive/tools/alert-noise-analyzer.jsx
   audience:
   - platform
   - domain
@@ -477,7 +479,7 @@ tools:
   title:
     en: YAML Schema Explorer
     zh: YAML 結構探索器
-  file: interactive/tools/schema-explorer.jsx
+  file: tools/portal/src/interactive/tools/schema-explorer.jsx
   audience:
   - platform
   - domain
@@ -498,7 +500,7 @@ tools:
   title:
     en: Capacity Planner
     zh: 容量規劃器
-  file: interactive/tools/capacity-planner.jsx
+  file: tools/portal/src/interactive/tools/capacity-planner.jsx
   audience:
   - platform
   icon: wizard
@@ -519,7 +521,7 @@ tools:
   title:
     en: Runbook Viewer
     zh: Runbook 檢視器
-  file: interactive/tools/runbook-viewer.jsx
+  file: tools/portal/src/interactive/tools/runbook-viewer.jsx
   audience:
   - platform
   - domain
@@ -538,7 +540,7 @@ tools:
   title:
     en: Dependency Graph
     zh: 依賴圖
-  file: interactive/tools/dependency-graph.jsx
+  file: tools/portal/src/interactive/tools/dependency-graph.jsx
   audience:
   - platform
   - domain
@@ -560,7 +562,7 @@ tools:
   title:
     en: Config Lint Report
     zh: 配置 Lint 報告
-  file: interactive/tools/config-lint.jsx
+  file: tools/portal/src/interactive/tools/config-lint.jsx
   audience:
   - platform
   - tenant
@@ -583,7 +585,7 @@ tools:
   title:
     en: Architecture Quiz
     zh: 架構問答
-  file: interactive/tools/architecture-quiz.jsx
+  file: tools/portal/src/interactive/tools/architecture-quiz.jsx
   audience:
   - platform
   icon: wizard
@@ -602,7 +604,7 @@ tools:
   title:
     en: PromQL Tester
     zh: PromQL 測試器
-  file: interactive/tools/promql-tester.jsx
+  file: tools/portal/src/interactive/tools/promql-tester.jsx
   audience:
   - domain
   - platform
@@ -624,7 +626,7 @@ tools:
   title:
     en: Platform Demo
     zh: 平台 Demo
-  file: interactive/tools/platform-demo.jsx
+  file: tools/portal/src/interactive/tools/platform-demo.jsx
   audience:
   - platform
   - domain
@@ -647,7 +649,7 @@ tools:
   title:
     en: ROI Calculator
     zh: 採用效益試算器
-  file: interactive/tools/roi-calculator.jsx
+  file: tools/portal/src/interactive/tools/roi-calculator.jsx
   # PR-portal-7 audit: re-tagged from `audience: [platform]` +
   # `journey_phase: monitor` to `[maintainer]` + `internal`. Tool
   # asks for `hourlyRate` ($75 default), `oncallStaff`, manual
@@ -674,7 +676,7 @@ tools:
   title:
     en: Tenant Self-Service Portal
     zh: 租戶自助入口
-  file: interactive/tools/self-service-portal.jsx
+  file: tools/portal/src/interactive/tools/self-service-portal.jsx
   audience:
   - platform
   - domain
@@ -697,7 +699,7 @@ tools:
   title:
     en: Multi-Tenant Comparison
     zh: 多租戶閾值比較
-  file: interactive/tools/multi-tenant-comparison.jsx
+  file: tools/portal/src/interactive/tools/multi-tenant-comparison.jsx
   audience:
   - platform
   - domain
@@ -718,7 +720,7 @@ tools:
   title:
     en: Tenant Manager
     zh: 租戶管理器
-  file: interactive/tools/tenant-manager.jsx
+  file: tools/portal/src/interactive/tools/tenant-manager.jsx
   audience:
   - platform
   - sre
@@ -740,7 +742,7 @@ tools:
   title:
     en: Access Report Dry-Run
     zh: 存取報告試算
-  file: interactive/tools/access-report-dryrun.jsx
+  file: tools/portal/src/interactive/tools/access-report-dryrun.jsx
   audience:
   - platform
   - sre
@@ -760,7 +762,7 @@ tools:
   title:
     en: Deployment Profile Wizard
     zh: 部署配置精靈
-  file: interactive/tools/deployment-wizard.jsx
+  file: tools/portal/src/interactive/tools/deployment-wizard.jsx
   audience:
   - platform
   - sre
@@ -780,7 +782,7 @@ tools:
   title:
     en: RBAC Setup Wizard
     zh: RBAC 設置精靈
-  file: interactive/tools/rbac-setup-wizard.jsx
+  file: tools/portal/src/interactive/tools/rbac-setup-wizard.jsx
   audience:
   - platform
   - sre
@@ -801,7 +803,7 @@ tools:
   title:
     en: Operator Setup Wizard
     zh: Operator 設定精靈
-  file: interactive/tools/operator-setup-wizard.jsx
+  file: tools/portal/src/interactive/tools/operator-setup-wizard.jsx
   audience:
   - platform
   - sre
@@ -822,7 +824,7 @@ tools:
   title:
     en: Release Notes Generator
     zh: 發布說明產生器
-  file: interactive/tools/release-notes-generator.jsx
+  file: tools/portal/src/interactive/tools/release-notes-generator.jsx
   # PR-portal-7: re-tagged from `audience: [platform, sre]` to
   # `[maintainer]` and `journey_phase: reference` to `internal`.
   # The tool produces da-platform release notes from CHANGELOG —
@@ -847,7 +849,7 @@ tools:
   title:
     en: Threshold Heatmap
     zh: 閾值熱圖
-  file: interactive/tools/threshold-heatmap.jsx
+  file: tools/portal/src/interactive/tools/threshold-heatmap.jsx
   audience:
   - platform
   - domain

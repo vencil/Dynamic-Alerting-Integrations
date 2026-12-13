@@ -1,14 +1,8 @@
 ---
 title: "Operator Setup Wizard — Default catalogs"
 purpose: |
-  Static data tables for the 3-step Operator Setup Wizard: step
-  metadata, demo tenant list, supported Operator versions, cluster
-  types, receiver types, and rule deployment modes.
-
-  Pre-PR-portal-4 these were inline at the top of
-  operator-setup-wizard.jsx. Splitting them out drops 60 LOC from the orchestrator
-  and lets the deployment-wizard / cicd-setup-wizard reuse the
-  CLUSTER_TYPES + RECEIVER_TYPES tables in a follow-up.
+  Static data tables for the Operator Setup Wizard: step metadata,
+  supported Operator versions, cluster types and rule deployment modes.
 
   Public API:
     OSW_STEPS                ordered step metadata

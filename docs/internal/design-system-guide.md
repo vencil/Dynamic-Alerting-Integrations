@@ -482,9 +482,7 @@ CSS 中應包含：
 
 - [ ] **Dark mode 自動支援**：所有 token 已在 Light/Dark 兩套主題中定義，只要使用 `var(--da-*)` 即自動適配主題。無需編寫 `@media (prefers-color-scheme: dark)` 媒體查詢
 
-- [ ] **更新 tool-registry.yaml**：在 `docs/assets/tool-registry.yaml` 中註冊新工具（metadata、category、icon 等）
-
-- [ ] **同步 jsx-loader CUSTOM_FLOW_MAP**：若工具在 Guided Flows 中提及，應在 `jsx-loader.html` 的 `CUSTOM_FLOW_MAP` 中新增對應的 JSX 檔案路徑
+- [ ] **更新 tool-registry.yaml**：在 `docs/assets/tool-registry.yaml` 中註冊新工具（`file:`、metadata、icon 等）；build entry、Hub 卡片與自訂流程都由它產生，沒有第二份清單要同步
 
 ### ⚠️ 常見陷阱
 

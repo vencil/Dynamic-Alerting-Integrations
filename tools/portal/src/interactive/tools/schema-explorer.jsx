@@ -7,6 +7,8 @@ lang: en
 import React, { useState, useMemo } from 'react';
 import SILENT_SCHEMA from './_common/data/silent-mode-schema.json';
 import { silentModeExpires } from './tenant-manager/utils/yaml-generators.js';
+import { THRESHOLD_KEYS } from './_common/data/threshold-catalog.js';
+import { PACK_IDS } from './_common/data/pack-catalog.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -68,6 +70,21 @@ const RECEIVER_RANGE = 'type decides the required fields (see tenant-config.sche
  * `<tenant_name>` stands for the tenant itself: its children sit directly
  * under tenants.<id>:. A `[].` prefix marks a key inside an array item. */
 const TENANT_PLACEHOLDER = '<tenant_name>';
+// The threshold keys come from the platform's own catalog
+// (_common/data/threshold-catalog.js), not a list typed here: that list taught
+// `mariadb_connections_warning`, `node_disk_usage_warning` and more keys no
+// reader reads. A key with no platform value says so; its number is a
+// reference to start from. `<key>_critical` is not listed per key (see the
+// catalog for why).
+const THRESHOLD_CHILDREN = THRESHOLD_KEYS.map(({ key, pack, unit, desc, value, declared }) => ({
+  key,
+  type: 'number | "disable"',
+  desc: declared
+    ? t(`${desc}（${unit}；平台不給值，參考值 ${value}）`, `${desc} (${unit}; no platform value, reference ${value})`)
+    : t(`${desc}（${unit}；平台值 ${value}）`, `${desc} (${unit}; platform value ${value})`),
+  rulePack: pack,
+  example: `"${value}"`,
+}));
 const SCHEMA = [
   {
     key: TENANT_PLACEHOLDER,
@@ -75,25 +92,7 @@ const SCHEMA = [
     desc: t('Tenant 配置區塊（如 db-a, db-b）', 'Tenant config block (e.g., db-a, db-b)'),
     rulePack: 'all',
     children: [
-      { key: 'mariadb_connections_warning', type: 'number | "disable"', desc: t('MariaDB 連線數 warning 閾值', 'MariaDB connections warning threshold'), rulePack: 'mariadb', example: '"150"', range: '> 0' },
-      { key: 'mariadb_connections_warning_critical', type: 'number | "disable"', desc: t('MariaDB 連線數 critical 閾值', 'MariaDB connections critical threshold'), rulePack: 'mariadb', example: '"200"', range: '> warning' },
-      { key: 'mariadb_replication_lag_warning', type: 'number', desc: t('複製延遲 warning（秒）', 'Replication lag warning (seconds)'), rulePack: 'mariadb', example: '"5"', range: '> 0' },
-      { key: 'mariadb_replication_lag_warning_critical', type: 'number', desc: t('複製延遲 critical（秒）', 'Replication lag critical (seconds)'), rulePack: 'mariadb', example: '"10"', range: '> warning' },
-      { key: 'mariadb_threads_running_warning', type: 'number', desc: t('執行緒飽和 warning（threads_running，非 host CPU%）', 'Running-threads saturation warning (threads_running, NOT host CPU%)'), rulePack: 'mariadb', example: '"30"', range: '> 0' },
-      { key: 'mariadb_threads_running_warning_critical', type: 'number', desc: t('執行緒飽和 critical', 'Running-threads saturation critical'), rulePack: 'mariadb', example: '"50"', range: '> warning' },
-      { key: 'redis_memory_usage_warning', type: 'number', desc: t('Redis 記憶體使用率 warning（%）', 'Redis memory usage warning (%)'), rulePack: 'redis', example: '"75"', range: '0-100' },
-      { key: 'redis_memory_usage_warning_critical', type: 'number', desc: t('Redis 記憶體使用率 critical', 'Redis memory usage critical'), rulePack: 'redis', example: '"90"', range: '0-100' },
-      { key: 'redis_cache_hit_ratio_warning', type: 'number', desc: t('快取命中率 warning（低於觸發）', 'Cache hit ratio warning (fires when below)'), rulePack: 'redis', example: '"85"', range: '0-100' },
-      { key: 'postgresql_connections_warning', type: 'number', desc: t('PostgreSQL 連線數 warning', 'PostgreSQL connections warning'), rulePack: 'postgresql', example: '"100"', range: '> 0' },
-      { key: 'postgresql_deadlocks_warning', type: 'number', desc: t('Deadlock 數量 warning', 'Deadlock count warning'), rulePack: 'postgresql', example: '"5"', range: '>= 0' },
-      { key: 'kafka_consumer_lag_warning', type: 'number', desc: t('Consumer lag warning', 'Consumer lag warning'), rulePack: 'kafka', example: '"1000"', range: '> 0' },
-      { key: 'kafka_consumer_lag_warning_critical', type: 'number', desc: t('Consumer lag critical', 'Consumer lag critical'), rulePack: 'kafka', example: '"5000"', range: '> warning' },
-      { key: 'elasticsearch_heap_usage_warning', type: 'number', desc: t('ES heap 使用率 warning（%）', 'ES heap usage warning (%)'), rulePack: 'elasticsearch', example: '"75"', range: '0-100' },
-      { key: 'kubernetes_pod_restart_warning', type: 'number', desc: t('Pod 重啟次數 warning', 'Pod restart count warning'), rulePack: 'kubernetes', example: '"5"', range: '>= 0' },
-      { key: 'kubernetes_cpu_throttle_warning', type: 'number', desc: t('CPU throttle 比例 warning（%）', 'CPU throttle ratio warning (%)'), rulePack: 'kubernetes', example: '"25"', range: '0-100' },
-      { key: 'jvm_gc_time_percent', type: 'number', desc: t('GC 時間佔比 warning（最忙的 JVM 花在 GC 暫停的時間 %）', 'GC time warning (% of time the busiest JVM spends in GC pauses)'), rulePack: 'jvm', example: '"10"', range: '0-100' },
-      { key: 'node_disk_usage_warning', type: 'number', desc: t('磁碟使用率 warning（%）', 'Disk usage warning (%)'), rulePack: 'node', example: '"80"', range: '0-100' },
-      { key: 'node_disk_usage_warning_critical', type: 'number', desc: t('磁碟使用率 critical（%）', 'Disk usage critical (%)'), rulePack: 'node', example: '"90"', range: '0-100' },
+      ...THRESHOLD_CHILDREN,
     ],
   },
   silentModeNode(),
@@ -151,7 +150,7 @@ const SCHEMA = [
   },
 ];
 
-const RULE_PACKS = ['all', 'mariadb', 'postgresql', 'redis', 'mongodb', 'elasticsearch', 'oracle', 'db2', 'clickhouse', 'kafka', 'rabbitmq', 'jvm', 'nginx', 'kubernetes', 'operational', 'platform'];
+const RULE_PACKS = ['all', ...PACK_IDS];
 
 // Insert payload for a leaf at `path` (the keys from the tree root to the
 // leaf): a whole tenant document, `tenants:` at the root and the leaf nested

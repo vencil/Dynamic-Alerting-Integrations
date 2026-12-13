@@ -61,7 +61,7 @@
   },
   "src/interactive/tools/cicd-setup-wizard.jsx": {
     "da/no-tailwind-palette": {
-      "count": 5
+      "count": 3
     }
   },
   "src/interactive/tools/cli-playground.jsx": {
@@ -84,7 +84,7 @@
   },
   "src/interactive/tools/deployment-wizard.jsx": {
     "da/no-tailwind-palette": {
-      "count": 14
+      "count": 10
     }
   },
   "src/interactive/tools/glossary.jsx": {
@@ -119,7 +119,7 @@
   },
   "src/interactive/tools/operator-setup-wizard.jsx": {
     "da/no-hardcoded-px": {
-      "count": 3
+      "count": 2
     }
   },
   "src/interactive/tools/operator-setup-wizard/components/StepReview.jsx": {
@@ -144,7 +144,7 @@
   },
   "src/interactive/tools/rbac-setup-wizard.jsx": {
     "da/no-tailwind-palette": {
-      "count": 11
+      "count": 9
     }
   },
   "src/interactive/tools/release-notes-generator.jsx": {
@@ -199,7 +199,7 @@
   },
   "src/interactive/tools/tenant-manager.jsx": {
     "da/no-hardcoded-px": {
-      "count": 8
+      "count": 1
     }
   },
   "src/interactive/tools/tenant-manager/components/ApiNotificationToast.jsx": {

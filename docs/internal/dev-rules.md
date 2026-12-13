@@ -200,18 +200,18 @@ repo 與 issues 皆 **PUBLIC**、公開寫入**不可逆**（索引/fork/存檔�
 
 | 檔案 | 用途 |
 |------|------|
-| `docs/assets/tool-registry.yaml` | 工具 metadata（id, title, 分類, 路徑） |
+| `docs/assets/tool-registry.yaml` | 唯一的工具清單（key、title、分類、`file:` 原始碼路徑）；portal build 由它產生每支工具的 bundle 與 Hub 讀的 `dist/tool-registry.json` |
 | `docs/assets/platform-data.json` | Rule Pack 數據（目前 16 packs，以此為準；勿手寫數字，由 `make platform-data` 產生） |
 | `docs/assets/flows.json` | Guided Flow 編排（工具之間的引導順序） |
-| `docs/assets/jsx-loader.html` | JSX 載入器 + `CUSTOM_FLOW_MAP` |
+| `docs/assets/jsx-loader.html` | 工具載入器（`?component=<key>`／`?flow=`）＋退役 key 的 `TOOL_ALIASES` |
 | `docs/interactive/index.html` | 互動工具 Hub 頁 |
 
 ### 變更流程
 
 **新增 / 修改互動工具：**
 ```
-1. 更新 tool-registry.yaml
-2. make sync-tools     # 同步 metadata 到 Hub
+1. 更新 tool-registry.yaml（新工具：加一條，`file:` 指向 tools/portal/src/ 下的 JSX）
+2. make portal-build   # 由 registry 產生 bundle 與 Hub 的工具清單
 3. make lint-docs      # 全套 lint
 ```
 
@@ -225,9 +225,8 @@ repo 與 issues 皆 **PUBLIC**、公開寫入**不可逆**（索引/fork/存檔�
 
 **新增 / 修改 Guided Flow：**
 ```
-1. 編輯 flows.json（tool key 須存在於 registry）
-2. 新工具需同步 jsx-loader.html 的 CUSTOM_FLOW_MAP
-3. make lint-docs
+1. 編輯 flows.json（每步寫 `tool: <registry key>`，key 須存在於 registry）
+2. make lint-docs
 ```
 
 ## Phase .a0 Style Rules（v2.7.0 新增）
@@ -375,7 +374,7 @@ const t = window.__t || ((zh, en) => en);
 ```yaml
 tools:
   - key: legacy-thing
-    file: interactive/tools/LegacyThing.jsx
+    file: tools/portal/src/interactive/tools/LegacyThing.jsx
     # ...原有欄位...
     status: archived              # 新增：opt-in 下架
     archived_reason: "superseded by new-thing (v2.7.0)"   # 強烈建議填寫

@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 """lint_tool_consistency.py — 互動工具一致性驗證
 
-從 tool-registry.yaml (單一真相源) 反向驗證：
-  1. Hub index.html — 每個 tool 有對應卡片、data-audience 一致
-  2. jsx-loader.html CUSTOM_FLOW_MAP — 每個 tool 有 bare-key 對應條目，
-     且每個條目與每個 flow step component 都有對應 dist bundle
-     （runtime 載入的是 docs/assets/dist/<name>.js，缺了 = 404）
-  3. JSX 檔存在且有 frontmatter；registry 與 frontmatter 都不得帶 `related`
+從 tool-registry.yaml (單一真相源) 反向驗證。portal build 由 registry 產生
+每支工具的 bundle（docs/assets/dist/<key>.js）與 Hub 讀的
+dist/tool-registry.json，所以 Hub 卡片與 bundle 清單不再有手抄副本可比對：
+  1. JSX 檔（registry `file:`，相對 repo 根）存在且有 frontmatter；registry
+     與 frontmatter 都不得帶 `related`
      （#4449：兩份都沒有讀者，portal build 剝掉整段 frontmatter、Hub 不讀它）
-  4. Markdown appears_in — 列出的 .md 檔案確實包含該工具連結
-  5. flows.json 結構 — flow/step 雙語欄位（en/zh）、condition/validation
+  2. Markdown appears_in — 列出的 .md 檔案確實包含該工具連結
+  3. flows.json 結構 — step 的 `tool` 是 registry key（即有 bundle）、不帶
+     多餘的 `component`；flow/step 雙語欄位（en/zh）、condition/validation
      形狀（loader 的 filterSteps/__checkFlowGate 對畸形輸入寬容跳過，
      缺洞 ship 出去是空白 UI 而非可見錯誤）
-  6. Hub index.html guided-flow section + jsx-loader flow infrastructure —
+  4. Hub index.html guided-flow section + jsx-loader flow infrastructure —
      flow cards / analytics / builder / 進度 key / loader 流程函式與
-     CSS class 標記（5–7 自退役的 manual-stage flow-e2e-check smoke
+     CSS class 標記（自退役的 manual-stage flow-e2e-check smoke
      script 移入；loader 的 render/load 路徑另有 Playwright
      portal-error-boundary.spec.ts 真實載入 ?flow=onboarding 做功能驗證，
      persistence / custom-flow / gate 標記則只有這裡的靜態 tripwire）
-  7. Markdown jsx-loader 連結 — base URL 符合 mkdocs.yml site_url、
+  5. Markdown jsx-loader 連結 — base URL 符合 mkdocs.yml site_url、
      component= 指向存在的 JSX
 
 Usage:
@@ -149,167 +149,6 @@ def load_text(path: Path) -> str:
 # ---------------------------------------------------------------------------
 # Check functions
 # ---------------------------------------------------------------------------
-def check_hub_cards(tools: list, hub_html: str, errors: list, warnings: list):
-    """Verify each registry tool has a card in Hub with matching audience."""
-    for tool in tools:
-        key = tool["key"]
-        file_path = tool["file"]
-
-        # Check card exists (look for href containing the file path)
-        jsx_ref = file_path.replace("getting-started/", "getting-started/") \
-            if "getting-started/" in file_path else file_path
-        pattern = re.compile(
-            r'<a\s+class="card[^"]*"\s+data-audience="([^"]*)"[^>]*'
-            r'href="[^"]*' + re.escape(jsx_ref) + r'"',
-            re.DOTALL,
-        )
-        match = pattern.search(hub_html)
-
-        if not match:
-            # Try alternate pattern (attributes in different order)
-            pattern2 = re.compile(
-                r'href="[^"]*' + re.escape(jsx_ref) + r'"',
-            )
-            if not pattern2.search(hub_html):
-                errors.append(f"[hub] Tool '{key}' ({file_path}) has no card in Hub index.html")
-                continue
-            else:
-                warnings.append(
-                    f"[hub] Tool '{key}' card found but could not parse data-audience"
-                )
-                continue
-
-        hub_audience = sorted(match.group(1).split(","))
-        reg_audience = sorted(tool.get("audience", []))
-
-        if hub_audience != reg_audience:
-            warnings.append(
-                f"[hub] Tool '{key}' audience mismatch: "
-                f"registry={reg_audience}, hub={hub_audience}"
-            )
-
-
-def parse_flow_map(loader_html: str):
-    """Extract CUSTOM_FLOW_MAP key→component-path pairs from jsx-loader.html.
-
-    Brace-depth scan modeled on check_jsx_i18n.parse_object_keys, but also
-    captures the values — the dist-existence check needs the component path,
-    not just the key. Returns None when the block is absent (caller must
-    fail loud, mirroring sync_tool_registry.sync_tool_meta).
-    """
-    flow_map: dict = {}
-    in_obj = False
-    brace_depth = 0
-    pair_re = re.compile(r"""['"]([^'"]+)['"]\s*:\s*['"]([^'"]+)['"]""")
-
-    for line in loader_html.splitlines():
-        stripped = line.strip()
-        if not in_obj:
-            if re.search(r"\bCUSTOM_FLOW_MAP\s*[:=]\s*\{", stripped):
-                in_obj = True
-                brace_depth = stripped.count("{") - stripped.count("}")
-                for m in pair_re.finditer(stripped):
-                    flow_map[m.group(1)] = m.group(2)
-                if brace_depth <= 0:
-                    break
-        else:
-            m = pair_re.match(stripped)
-            if m:
-                flow_map[m.group(1)] = m.group(2)
-            brace_depth += stripped.count("{") - stripped.count("}")
-            if brace_depth <= 0:
-                break
-
-    return flow_map if in_obj else None
-
-
-def check_tool_meta(tools: list, loader_html: str, errors: list, warnings: list):
-    """Verify each registry tool has a CUSTOM_FLOW_MAP entry in jsx-loader.html.
-
-    Historical name: this used to target the loader's TOOL_META object,
-    removed in TRK-230z; bare-key resolution now goes through
-    CUSTOM_FLOW_MAP, so that is what we verify — by exact key match (the
-    old substring probe passed on any '{key}' occurrence anywhere in the
-    HTML).
-    """
-    flow_map = parse_flow_map(loader_html)
-    if flow_map is None:
-        errors.append(
-            "[flow_map] CUSTOM_FLOW_MAP block not found in jsx-loader.html"
-        )
-        return
-    for tool in tools:
-        key = tool["key"]
-        if key not in flow_map:
-            errors.append(
-                f"[flow_map] Tool '{key}' missing from jsx-loader.html CUSTOM_FLOW_MAP"
-            )
-
-
-def built_bundles(errors: list) -> set[str] | None:
-    """Names of the bundles a portal build emits, read from the build's input.
-
-    tools/portal/build.mjs bundles exactly the names listed in
-    tools/portal/manifest.json, each from entries/<name>.entry.jsx, into
-    docs/assets/dist/<name>.js. That manifest is the SSOT for "which
-    dist/<name>.js exists after a build"; the dist directory itself is build
-    output, which every consumer now builds for itself (#3738), so checking
-    it here only answered "was it built on this machine, and is the copy in
-    git current?" — two questions this lint does not own.
-
-    Returns None (after recording one error) when the manifest cannot be
-    read: the callers must then report nothing rather than every bundle as
-    missing.
-    """
-    portal = PROJECT_ROOT / "tools" / "portal"
-    manifest = portal / "manifest.json"
-    try:
-        entries = json.loads(manifest.read_text(encoding="utf-8")).get("entries")
-    except (OSError, ValueError, AttributeError) as exc:
-        errors.append(f"[bundle] cannot read tools/portal/manifest.json: {exc}")
-        return None
-    if not isinstance(entries, list) or not all(isinstance(e, str) for e in entries):
-        errors.append(
-            "[bundle] tools/portal/manifest.json must hold "
-            '{"entries": [<name>, ...]}'
-        )
-        return None
-    # An entry without its entries/<name>.entry.jsx fails the whole build;
-    # count it as not built so the finding names the bundle that would 404.
-    return {e for e in entries
-            if (portal / "entries" / f"{e}.entry.jsx").is_file()}
-
-
-def _bundle_base(component: str) -> str:
-    base = component.rsplit("/", 1)[-1]
-    return base[: -len(".jsx")] if base.endswith(".jsx") else base
-
-
-def check_flow_map_dist(loader_html: str, errors: list, warnings: list):
-    """Verify each CUSTOM_FLOW_MAP entry is a bundle the portal build emits.
-
-    Single-component bare-key mode resolves key → component path →
-    docs/assets/dist/<basename>.js; a map entry the build never emits is a
-    guaranteed runtime 404. (Flow steps load the same way — that direction
-    gets the equivalent gate in check_flow_components.)
-    """
-    flow_map = parse_flow_map(loader_html)
-    if not flow_map:
-        return  # absence already reported by check_tool_meta
-    built = built_bundles(errors)
-    if built is None:
-        return
-    for key, component in flow_map.items():
-        base = _bundle_base(component)
-        if base not in built:
-            errors.append(
-                f"[flow_map] CUSTOM_FLOW_MAP key '{key}' → {component} has no "
-                f"dist bundle docs/assets/dist/{base}.js: '{base}' is not a "
-                f"tools/portal/manifest.json entry with entries/{base}.entry.jsx "
-                f"(bare-key load would 404)"
-            )
-
-
 # A `related` key, in any spelling YAML reads as that key: quoted or not,
 # with space before the colon, with or without a value (#4449 review).
 _RELATED_KEY = r"""["']?related["']?[ \t]*:"""
@@ -344,13 +183,9 @@ def check_jsx_frontmatter(tools: list, errors: list, warnings: list):
     #4449: the portal build strips the whole frontmatter, so its
     `related: [...]` had no reader and drifted from the registry's copy.
     """
-    # TRK-242: registry's `file:` values are kept in legacy form
-    # ("interactive/tools/X.jsx" / "getting-started/X.jsx"), now resolved
-    # against tools/portal/src/ instead of docs/.
-    portal_src = PROJECT_ROOT / "tools" / "portal" / "src"
     for tool in tools:
         key = tool["key"]
-        jsx_path = portal_src / tool["file"]
+        jsx_path = PROJECT_ROOT / tool["file"]
 
         if not jsx_path.exists():
             errors.append(f"[jsx] Tool '{key}' file not found: {tool['file']}")
@@ -381,13 +216,9 @@ def check_appears_in(tools: list, errors: list, warnings: list):
         if not appears_in:
             continue
 
-        jsx_file = tool["file"]
-        # The link pattern in markdown docs
-        link_patterns = [
-            jsx_file,
-            jsx_file.replace(".jsx", ""),
-            key,
-        ]
+        # A doc links a tool as jsx-loader.html?component=<key> (or the
+        # older ../interactive/tools/<key>.jsx): the key is in both.
+        link_patterns = [key]
 
         for md_rel in appears_in:
             md_path = PROJECT_ROOT / md_rel
@@ -427,11 +258,9 @@ def check_flow_components(tools: list, errors: list, warnings: list):
         warnings.append("[flow] flows.json has no flows defined")
         return
 
+    # The build emits dist/<key>.js for every registry key, so a step's
+    # `tool` that is a key has a bundle to load.
     registry_keys = {t["key"] for t in tools}
-    # Read lazily, once: only a step naming an existing component needs it,
-    # and an unreadable manifest is one error, not one per step.
-    built: set[str] | None = None
-    built_read = False
 
     for flow_name, flow in flows.items():
         # Grammar guards: validate the shape, not just the current corpus —
@@ -476,62 +305,24 @@ def check_flow_components(tools: list, errors: list, warnings: list):
                 )
                 continue
             tool_key = step.get("tool", "")
-            component = step.get("component", "")
 
             if not tool_key:
                 errors.append(
                     f"[flow] Flow '{flow_name}' step {i}: missing 'tool'"
                 )
-            if not component:
-                errors.append(
-                    f"[flow] Flow '{flow_name}' step {i}: missing 'component'"
-                )
-
-            # Check tool key exists in registry
-            if tool_key and tool_key not in registry_keys:
+            elif tool_key not in registry_keys:
                 errors.append(
                     f"[flow] Flow '{flow_name}' step {i}: "
-                    f"tool '{tool_key}' not in tool-registry.yaml"
+                    f"tool '{tool_key}' not in tool-registry.yaml (no bundle to load)"
                 )
-
-            # Check component file exists. TRK-242: legacy component paths
-            # like "../interactive/tools/X.jsx" resolved relative to
-            # jsx-loader.html (in docs/assets/) used to land at
-            # docs/interactive/tools/X.jsx. Post-restructure they live at
-            # tools/portal/src/interactive/tools/X.jsx. Strip the leading
-            # "../" navigation and resolve against the new portal src.
-            if component:
-                # Component paths in flows.json keep legacy form
-                # (e.g. "../interactive/tools/playground.jsx"). The leading
-                # "../" navigates out of docs/assets/. Anything that's
-                # left after stripping "../" or "./" is what we need to
-                # resolve against the new portal-src root.
-                clean = component.lstrip("./")
-                if clean.startswith("../"):
-                    clean = clean[3:]
-                clean = clean.replace("../", "")
-                resolved = (PROJECT_ROOT / "tools" / "portal" / "src" / clean).resolve()
-                if not resolved.exists():
-                    errors.append(
-                        f"[flow] Flow '{flow_name}' step {i}: "
-                        f"component '{component}' not found "
-                        f"(resolved: {resolved})"
-                    )
-                else:
-                    # Runtime loads the built bundle, not the source:
-                    # renderFlowUI → loadDistBundle(basename) →
-                    # docs/assets/dist/<basename>.js. Source existing
-                    # alone still 404s when the build never emits it.
-                    if not built_read:
-                        built, built_read = built_bundles(errors), True
-                    base = _bundle_base(clean)
-                    if built is not None and base not in built:
-                        errors.append(
-                            f"[flow] Flow '{flow_name}' step {i}: "
-                            f"component '{component}' has no dist bundle "
-                            f"docs/assets/dist/{base}.js: '{base}' is not a "
-                            f"tools/portal/manifest.json entry (runtime 404)"
-                        )
+            # jsx-loader takes the key from `tool`; `component` (a .jsx path)
+            # is read only from a flows.json a deployment supplies, as the
+            # older form. Here it would be a second copy of the key to drift.
+            if "component" in step:
+                errors.append(
+                    f"[flow] Flow '{flow_name}' step {i}: remove 'component': "
+                    f"the loader reads the tool from 'tool'"
+                )
 
             # Check required fields
             if not step.get("title"):
@@ -782,11 +573,8 @@ def main():
         print(f"Loaded {len(tools)} tools from registry")
         print()
 
-    check_hub_cards(tools, hub_html, errors, warnings)
     check_hub_flow_section(hub_html, errors)
     check_loader_flow_infrastructure(loader_html, errors)
-    check_tool_meta(tools, loader_html, errors, warnings)
-    check_flow_map_dist(loader_html, errors, warnings)
     check_registry_related(load_text(REGISTRY_PATH), errors)
     check_jsx_frontmatter(tools, errors, warnings)
     check_appears_in(tools, errors, warnings)
@@ -820,16 +608,10 @@ def main():
             print()
             print("FIX HINTS:")
             for e in errors:
-                if "no dist bundle" in e:
-                    print(f"  → Add the entry to tools/portal/manifest.json and run make portal-build")
-                elif "[hub_flow]" in e:
+                if "[hub_flow]" in e:
                     print(f"  → Restore the guided-flow section markup in docs/interactive/index.html")
                 elif "[loader_flow]" in e:
                     print(f"  → Restore the flow infrastructure in docs/assets/jsx-loader.html")
-                elif "[hub]" in e:
-                    print(f"  → Add a card to docs/interactive/index.html")
-                elif "[flow_map]" in e:
-                    print(f"  → Add entry to CUSTOM_FLOW_MAP in docs/assets/jsx-loader.html (make sync-tools)")
                 elif "[registry]" in e or ("[jsx]" in e and "`related`" in e):
                     print(f"  → Delete the `related` key: nothing reads it (#4449)")
                 elif "[jsx]" in e:
@@ -837,7 +619,7 @@ def main():
                 elif "[appears_in]" in e:
                     print(f"  → Add tool link to the markdown file, or remove from appears_in")
                 elif "[flow]" in e:
-                    print(f"  → Fix flows.json: check tool key or component path")
+                    print(f"  → Fix flows.json: a step names its tool by registry key in `tool`")
                 elif "[md_link]" in e and "wrong base URL" in e:
                     print(f"  → Update link base URL to match mkdocs.yml site_url")
                 elif "[md_link]" in e and "non-existent JSX" in e:

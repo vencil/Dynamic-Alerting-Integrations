@@ -3,8 +3,8 @@ title: "_common — ErrorBoundary"
 purpose: |
   React class-based error boundary that catches render-time errors in
   any descendant. This is the canonical (and only) portal error
-  boundary: every tool's dist entry (`tools/portal/entries/*.entry.jsx`)
-  imports it and wraps the mounted tool, so one tool's render error
+  boundary: every tool's generated entry mounts through
+  `tools/portal/entries/mount-tool.jsx`, which wraps the tool in it, so one tool's render error
   shows a fallback instead of a blank page. Tools may also wrap subtrees
   explicitly (e.g. a single tab inside a wizard) so one failing tab does
   not crash sibling tabs.

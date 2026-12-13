@@ -7,14 +7,12 @@ jsx-loader 對不認得的 key 會去載 `dist/<key>.js`，載不到就是一頁
 `TOOL_ALIASES` 把舊 key 導到取代它的工具（值可帶 `?tab=...`），`null` 表示
 退役、沒有取代者，頁面明說。
 
-這張表是唯一允許手寫的工具清單（其餘一律由 `tool-registry.yaml` 生成），
-所以它沒有生成器替它對帳。本檔釘住三件事：
+這張表是唯一允許手寫的工具清單（其餘一律由 `tool-registry.yaml` 推導：
+portal build 依它產生 bundle 與 Hub 讀的 `dist/tool-registry.json`），所以
+它沒有生成器替它對帳。本檔釘住兩件事：
 
-1. 每個非 null 的目標（去掉 `?` 之後）是 `CUSTOM_FLOW_MAP` 的 key——
-   `CUSTOM_FLOW_MAP` 由 `sync_tool_registry.py` 從 registry 生成，所以等於
-   「目標是現役工具」。
-2. 沒有任何 alias 本身仍是現役 key（否則現役工具會被導走）。
-3. 退役 key 不在 registry 裡（與 2 同義，但直接讀 registry，不經生成物）。
+1. 每個非 null 的目標（去掉 `?` 之後）是 registry 的 key，即現役工具。
+2. 沒有任何 alias 本身仍是 registry 的 key（否則現役工具會被導走）。
 
 只讀檔，不跑 node。
 """
@@ -53,21 +51,22 @@ def test_alias_table_is_not_empty():
     assert _object_block(_loader(), "TOOL_ALIASES")
 
 
+def _registry_keys() -> set[str]:
+    keys = {t["key"] for t in yaml.safe_load(REGISTRY.read_text(encoding="utf-8"))["tools"]}
+    assert keys, "tool-registry.yaml lists no tools"
+    return keys
+
+
 def test_every_alias_target_is_a_live_tool_key():
-    text = _loader()
-    live = _object_block(text, "CUSTOM_FLOW_MAP")
+    live = _registry_keys()
     bad = {
         old: target
-        for old, target in _object_block(text, "TOOL_ALIASES").items()
+        for old, target in _object_block(_loader(), "TOOL_ALIASES").items()
         if target is not None and target.split("?", 1)[0] not in live
     }
     assert bad == {}, f"alias targets that are no tool key: {bad}"
 
 
 def test_no_alias_shadows_a_live_key():
-    text = _loader()
-    live = set(_object_block(text, "CUSTOM_FLOW_MAP"))
-    registry = {t["key"] for t in yaml.safe_load(REGISTRY.read_text(encoding="utf-8"))["tools"]}
-    aliases = set(_object_block(text, "TOOL_ALIASES"))
-    assert aliases & live == set()
-    assert aliases & registry == set()
+    aliases = set(_object_block(_loader(), "TOOL_ALIASES"))
+    assert aliases & _registry_keys() == set()

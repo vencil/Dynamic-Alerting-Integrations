@@ -1020,11 +1020,8 @@ def _build_platform_rules():
     # href="../CHANGELOG/">vX.Y.Z</a> |`. Stale regex, live target — so this
     # is repointed, not deleted. It had been dead long enough for the footer
     # to fall to v2.7.0 while the platform shipped 2.9.0.
-    #
-    # ⚠️ NOT covered, deliberately: the hero badge in the same file reads
-    # `INTERACTIVE TOOLS HUB v2.6` — two-component and plausibly the hub's
-    # own version rather than the platform's, so bumping it is a judgement
-    # call for the owner, not something to guess at from a regex.
+    # The hero badge above it carries no version: check_hub_badge_drift.py
+    # refuses a number written in the hero, so the footer is the only one.
     rules.append({
         "file": "docs/interactive/index.html",
         "desc": "interactive index.html footer version",

@@ -43,7 +43,6 @@ purpose: |
                                     the RecipeObject handoff payload; with the
                                     stored recipe an edit opened with, keeps
                                     the members the form does not own (#3920)
-    yamlValue(v)                    quote YAML-ambiguous scalars
     yamlSnippet(tenantId, obj)      copy-paste _custom_alerts YAML block
     FIELDS_BY_RECIPE / METRIC_FIELDS  render-order field model
 ---
@@ -51,6 +50,7 @@ purpose: |
 import ENUMS from '../_common/data/recipe-enums.json';
 import RECIPE_STATUS from '../_common/data/recipe-status.json';
 import { trimThreshold, readThreshold, thresholdScalarText } from '../_common/validation/threshold-value.js';
+import { yamlScalar } from '../_common/format/yaml-scalar.js';
 
 /* ── i18n helper ───────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
@@ -399,34 +399,6 @@ function buildRecipeObject(recipe, f, original) {
   return out;
 }
 
-/* yamlValue — quote anything a YAML reader could take as a NON-string scalar.
- * #1017: a number-looking value (quantile "0.99", incl. dotless exponents like
- * "95e-2") must be emitted QUOTED — bare, the Go (yaml.v3) and Python (PyYAML
- * 1.1) readers can disagree on its type/text, silently splitting the
- * cross-language recipe_id join; the conf.d schema now rejects a bare-number
- * quantile outright (tenant-config.schema.json `type: string`). Number(v)
- * covers every form the quantile field validator accepts. Other fields are
- * never number-like (metric/name are identifiers, window/horizon carry a unit
- * suffix, threshold is composed as "value:severity" → quoted by the charset
- * test below).
- *
- * Keyword scalars (CodeRabbit PR #1160): the same cross-language drift also
- * hits YAML 1.1 boolean/null keywords. `name` (^[a-z][a-z0-9_]*$) and `metric`
- * (^[a-zA-Z_][a-zA-Z0-9_]*$) both accept `true`/`yes`/`no`/`on`/`off`/`null`,
- * which PyYAML (YAML 1.1) reads as bool/null while Go yaml.v3 differs — so an
- * alert literally named `true` would emit `name: true` and split the recipe_id
- * join. Quote these too (case-insensitive; metric allows uppercase). */
-const YAML_KEYWORD_RE = /^(true|false|yes|no|on|off|null|~)$/i;
-
-function yamlValue(v) {
-  if (
-    /[^a-zA-Z0-9_.]/.test(v)
-    || (v !== '' && !Number.isNaN(Number(v)))
-    || YAML_KEYWORD_RE.test(v)
-  ) return JSON.stringify(v);
-  return v;
-}
-
 function yamlSnippet(tenantId, obj) {
   const id = tenantId || 'YOUR_TENANT_ID';
   const lines = [
@@ -434,7 +406,7 @@ function yamlSnippet(tenantId, obj) {
     'tenants:', `  ${id}:`, '    _custom_alerts:',
   ];
   Object.keys(obj).forEach((k, i) => {
-    lines.push(`${i === 0 ? '      - ' : '        '}${k}: ${yamlValue(String(obj[k]))}`);
+    lines.push(`${i === 0 ? '      - ' : '        '}${k}: ${yamlScalar(obj[k])}`);
   });
   return lines.join('\n');
 }
@@ -457,7 +429,6 @@ export {
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,
-  yamlValue,
   yamlSnippet,
   FIELDS_BY_RECIPE,
   METRIC_FIELDS,

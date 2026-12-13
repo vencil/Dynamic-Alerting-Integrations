@@ -7,20 +7,14 @@ The lint exists specifically because of the v2.3.0 bug class:
   - jsx-loader.html language-toggle button returned the same string
     in both branches → user couldn't actually switch language
 
-(The original second member of that bug class — TOOL_META ↔
-CUSTOM_FLOW_MAP key sync — was retired in the TRK-242 residue
-cleanup: TOOL_META left jsx-loader.html with renderJSX in TRK-230z.
-Live guards today: auto hook `tool-consistency-check`
-(lint_tool_consistency.py: registry key ⊆ loader + flow step → dist
-bundle, error-level; absorbed the retired manual `flow-e2e-check`) +
-sync_tool_registry.py as generator. Portal .jsx dup-param scanning
-was removed in the same cleanup — zero `window.__t(` call sites in
-tools/portal/src/ and tool-level findings were invisible warnings.)
+(Tool-list consistency is not this lint's: the loader carries no tool
+list; flow steps naming registry keys is `tool-consistency-check`'s.
+Portal .jsx dup-param scanning was removed — zero `window.__t(` call
+sites in tools/portal/src/ and tool-level findings were invisible
+warnings.)
 
-A regex regression in this lint silently re-enables the bug. Three
-parsers + one orchestrator (run_checks) covered:
+A regex regression in this lint silently re-enables the bug. Covered:
 
-  - parse_object_keys (CUSTOM_FLOW_MAP key extraction; generic parser)
   - find_duplicate_t_params (window.__t copy-paste detector)
   - check_language_toggle (ternary same-value detector)
   - run_checks (orchestrator + file-missing handling)
@@ -43,118 +37,6 @@ mod = importlib.util.module_from_spec(_spec)
 sys.modules["check_jsx_i18n"] = mod
 _spec.loader.exec_module(mod)
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)
-
-
-# ============================================================
-# parse_object_keys
-# ============================================================
-
-
-class TestParseObjectKeys:
-
-    def test_var_declaration(self):
-        # Property: `var TOOL_META = { 'a': ..., 'b': ... }` parses keys.
-        content = (
-            "var TOOL_META = {\n"
-            "  'check-alert': { url: '/x' },\n"
-            "  'diagnose': { url: '/y' },\n"
-            "};\n"
-        )
-        keys, line = mod.parse_object_keys(content, "TOOL_META")
-        assert keys == {"check-alert", "diagnose"}
-        assert line == 1
-
-    def test_const_declaration(self):
-        content = (
-            "const TOOL_META = {\n"
-            "  'foo-bar': { },\n"
-            "};\n"
-        )
-        keys, _ = mod.parse_object_keys(content, "TOOL_META")
-        assert keys == {"foo-bar"}
-
-    def test_let_declaration(self):
-        content = (
-            "let TOOL_META = {\n"
-            "  'x-y-z': { },\n"
-            "};\n"
-        )
-        keys, _ = mod.parse_object_keys(content, "TOOL_META")
-        assert keys == {"x-y-z"}
-
-    def test_double_quoted_keys(self):
-        content = (
-            'var TOOL_META = {\n'
-            '  "alpha-beta": { },\n'
-            '  "gamma": { },\n'
-            '};\n'
-        )
-        keys, _ = mod.parse_object_keys(content, "TOOL_META")
-        # Note: 'gamma' has no '-' but the regex is `[a-z][a-z0-9-]+`
-        # which requires at least 2 chars total — `gamma` (5 chars) matches.
-        assert keys == {"alpha-beta", "gamma"}
-
-    def test_missing_object_returns_empty(self):
-        content = "var OTHER = { 'a': 1 };\n"
-        keys, line = mod.parse_object_keys(content, "TOOL_META")
-        assert keys == set()
-        assert line == 0
-
-    def test_object_assignment_form(self):
-        # Property: `TOOL_META: { ... }` (object-property form, e.g. inside
-        # a wrapping object) is also matched.
-        content = (
-            "{\n"
-            "  TOOL_META: {\n"
-            "    'a-b': 1,\n"
-            "  },\n"
-            "}\n"
-        )
-        keys, _ = mod.parse_object_keys(content, "TOOL_META")
-        assert keys == {"a-b"}
-
-    def test_inline_keys_on_decl_line(self):
-        # Property: keys on the same line as the opening brace are captured.
-        content = "var TOOL_META = { 'a-b': 1, 'c-d': 2 };\n"
-        keys, _ = mod.parse_object_keys(content, "TOOL_META")
-        assert keys == {"a-b", "c-d"}
-
-    def test_brace_depth_tracking(self):
-        # Property: nested objects don't terminate the key scan early.
-        content = (
-            "var TOOL_META = {\n"
-            "  'top-key': {\n"
-            "    'nested': 1,\n"  # nested key NOT captured
-            "  },\n"
-            "  'second-key': 2,\n"
-            "};\n"
-            "var OTHER = {\n"
-            "  'should-not-appear': 1,\n"
-            "};\n"
-        )
-        keys, _ = mod.parse_object_keys(content, "TOOL_META")
-        # We expect top-level keys only.
-        assert "top-key" in keys
-        assert "second-key" in keys
-        # Nested key would currently be captured (it matches the regex);
-        # the brace_depth check exits the scan when depth returns to 0.
-        # Don't assert on the nested-key behavior — just that we stopped
-        # before reading OTHER.
-        assert "should-not-appear" not in keys
-
-    def test_uppercase_keys_not_matched(self):
-        # Property: regex requires `[a-z][a-z0-9-]+`, so PascalCase keys
-        # are NOT picked up as TOOL_META keys (they're treated as
-        # constructors, not entry names).
-        content = (
-            "var TOOL_META = {\n"
-            "  'PascalCase': 1,\n"
-            "  'lower-kebab': 2,\n"
-            "};\n"
-        )
-        keys, _ = mod.parse_object_keys(content, "TOOL_META")
-        assert "PascalCase" not in keys
-        assert "lower-kebab" in keys
 
 
 # ============================================================
@@ -292,7 +174,7 @@ class TestRunChecks:
         # Positive: a balanced loader passes cleanly.
         loader = tmp_path / "jsx-loader.html"
         loader.write_text(
-            "var CUSTOM_FLOW_MAP = {\n"
+            "var TOOL_ALIASES = {\n"
             "  'a-b': { },\n"
             "  'c-d': { },\n"
             "};\n"
@@ -304,15 +186,11 @@ class TestRunChecks:
         monkeypatch.setattr(mod, "JSX_LOADER", loader)
         issues, stats = mod.run_checks()
         assert issues == []
-        assert stats["flow_map_count"] == 2
 
     def test_meta_flow_sync_retired(self, tmp_path, monkeypatch):
-        # Property: the TOOL_META ↔ CUSTOM_FLOW_MAP sync check is RETIRED
-        # (TRK-242 residue cleanup; TOOL_META left with renderJSX in
-        # TRK-230z). Even a loader that still carries a mismatched
-        # TOOL_META object must NOT produce meta-flow-sync issues —
-        # that guard now lives in lint_tool_consistency.py
-        # (check_tool_meta, exact key-set match). Other checks still run.
+        # Property: no tool-list sync check here. Even a loader that still
+        # carries mismatched TOOL_META / CUSTOM_FLOW_MAP objects must NOT
+        # produce meta-flow-sync issues. Other checks still run.
         loader = tmp_path / "jsx-loader.html"
         loader.write_text(
             "var TOOL_META = {\n"
@@ -334,7 +212,7 @@ class TestRunChecks:
     def test_language_toggle_issue_propagates(self, tmp_path, monkeypatch):
         loader = tmp_path / "jsx-loader.html"
         loader.write_text(
-            "var CUSTOM_FLOW_MAP = { };\n"
+            "var TOOL_ALIASES = { };\n"
             "function updateLbl(lang) {\n"
             "  return lang === 'zh' ? 'X' : 'X';\n"
             "}\n",
@@ -355,7 +233,7 @@ class TestMainCLI:
     def test_clean_state_exits_zero(self, tmp_path, monkeypatch, capsys):
         loader = tmp_path / "jsx-loader.html"
         loader.write_text(
-            "var CUSTOM_FLOW_MAP = { 'a-b': 1 };\n",
+            "var TOOL_ALIASES = { 'a-b': 1 };\n",
             encoding="utf-8",
         )
         monkeypatch.setattr(mod, "JSX_LOADER", loader)
@@ -370,7 +248,7 @@ class TestMainCLI:
         # → --ci exits 1.
         loader = tmp_path / "jsx-loader.html"
         loader.write_text(
-            "var CUSTOM_FLOW_MAP = { };\n"
+            "var TOOL_ALIASES = { };\n"
             "window.__t('dup-text', 'dup-text');\n",
             encoding="utf-8",
         )
@@ -388,7 +266,7 @@ class TestMainCLI:
         # Property: errors without --ci just print, exit 0.
         loader = tmp_path / "jsx-loader.html"
         loader.write_text(
-            "var CUSTOM_FLOW_MAP = { };\n"
+            "var TOOL_ALIASES = { };\n"
             "window.__t('dup-text', 'dup-text');\n",
             encoding="utf-8",
         )
@@ -401,7 +279,7 @@ class TestMainCLI:
     def test_json_output_shape(self, tmp_path, monkeypatch, capsys):
         loader = tmp_path / "jsx-loader.html"
         loader.write_text(
-            "var CUSTOM_FLOW_MAP = { 'a-b': 1 };\n",
+            "var TOOL_ALIASES = { 'a-b': 1 };\n",
             encoding="utf-8",
         )
         monkeypatch.setattr(mod, "JSX_LOADER", loader)

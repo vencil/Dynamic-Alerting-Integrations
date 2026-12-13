@@ -10,9 +10,7 @@
  * into the emitted YAML. This drives the real <RBACSetupWizard/> through the new
  * step and back to Review to close that gap.
  *
- * Text is English (test-setup.ts sets window.__t to the English arm). Stepper
- * buttons carry role="listitem" (a11y list semantics), so navigation queries by
- * that role, not by "button".
+ * Text is English (test-setup.ts sets window.__t to the English arm).
  */
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -24,12 +22,18 @@ function addGroup(name: string) {
   fireEvent.keyDown(input, { key: 'Enter' });
 }
 
-// Stepper buttons are <button role="listitem"> — listitem does not derive an
-// accessible name from its content, so query by the exact label text. Steps
-// ahead of the current one carry no "✓ " prefix, so the label is the full text
-// (and won't collide with the step's own "Step N: ..." heading).
+// The step bar goes back only (_common/hooks/useWizard.js), so a later step
+// is reached the way a user reaches it: Next, giving each group a permission
+// on the step that asks for one.
 function gotoStep(label: string) {
-  fireEvent.click(screen.getByText(label));
+  const current = () => screen.getByRole('navigation').querySelector('[aria-current="step"]')?.textContent;
+  for (let guard = 0; current() !== label && guard < 10; guard += 1) {
+    if (current() === 'Set Permissions') {
+      for (const read of screen.getAllByRole('button', { name: 'Read' })) fireEvent.click(read);
+    }
+    fireEvent.click(screen.getByRole('button', { name: /^Next/ }));
+  }
+  expect(current()).toBe(label);
 }
 
 function reviewYaml(container: HTMLElement): string {

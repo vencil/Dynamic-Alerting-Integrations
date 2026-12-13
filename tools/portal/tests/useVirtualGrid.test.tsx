@@ -280,3 +280,94 @@ describe('useVirtualGrid', () => {
     expect(screen.queryByText('item-0')).toBeNull();
   });
 });
+
+// The column count follows the container's width, and a cell taller than
+// the starting row height raises every row's pitch, so cards never overlap.
+describe('useVirtualGrid — columns from width, rows from measured cells', () => {
+  let originalRO: any;
+  let observers: Array<{ cb: (e: any[]) => void; targets: Element[]; released: Element[] }>;
+  beforeEach(() => {
+    originalRO = (globalThis as any).ResizeObserver;
+    observers = [];
+    (globalThis as any).ResizeObserver = class {
+      rec: { cb: (e: any[]) => void; targets: Element[]; released: Element[] };
+      constructor(cb: (e: any[]) => void) { this.rec = { cb, targets: [], released: [] }; observers.push(this.rec); }
+      observe(t: Element) { this.rec.targets.push(t); }
+      unobserve(t: Element) { this.rec.released.push(t); }
+      disconnect() {}
+    };
+  });
+  afterEach(() => { (globalThis as any).ResizeObserver = originalRO; });
+
+  function useWidthHarness(width: number, items: string[]) {
+    const grid = useVirtualGrid({ items, rowHeight: 100, minColumnWidth: 300 });
+    const attached = useRef(false);
+    useLayoutEffect(() => {
+      if (attached.current) return;
+      attached.current = true;
+      const div = document.createElement('div');
+      Object.defineProperty(div, 'clientHeight', { configurable: true, get: () => 600 });
+      Object.defineProperty(div, 'clientWidth', { configurable: true, get: () => width });
+      grid.containerRef(div);
+    });
+    return grid;
+  }
+
+  it.each([[350, 1], [610, 2], [960, 3], [1300, 4]])('width %i → %i column(s)', (width, cols) => {
+    const { result } = renderHook(() => useWidthHarness(width, makeItems(20)));
+    expect(result.current.columnCount).toBe(cols);
+    const lefts = new Set(result.current.visibleItems.map((v) => v.left));
+    expect(lefts.size).toBe(cols);
+  });
+
+  it('a container resize changes the column count', () => {
+    const { result } = renderHook(() => useWidthHarness(960, makeItems(20)));
+    expect(result.current.columnCount).toBe(3);
+    const containerObserver = observers[0];
+    act(() => { containerObserver.cb([{ contentRect: { width: 400, height: 600 } }]); });
+    expect(result.current.columnCount).toBe(1);
+  });
+
+  it('a measured cell taller than rowHeight sets every row\'s pitch', () => {
+    const { result } = renderHook(() => useWidthHarness(960, makeItems(9)));
+    expect(result.current.rowHeight).toBe(100);
+    const cell = document.createElement('div');
+    Object.defineProperty(cell, 'offsetHeight', { configurable: true, get: () => 237.4 });
+    act(() => { result.current.measureRef(cell); });
+    expect(result.current.rowHeight).toBe(238);
+    expect(result.current.totalHeight).toBe(3 * 238);
+    expect(result.current.visibleItems[3].top).toBe(238);
+  });
+
+  it('a later resize of a cell is reported too; a shorter one never lowers the pitch', () => {
+    const { result } = renderHook(() => useWidthHarness(960, makeItems(9)));
+    const cell = document.body.appendChild(document.createElement('div'));
+    act(() => { result.current.measureRef(cell); });
+    const cellObserver = observers[observers.length - 1];
+    act(() => { cellObserver.cb([{ target: cell, borderBoxSize: [{ blockSize: 300 }] }]); });
+    expect(result.current.rowHeight).toBe(300);
+    act(() => { cellObserver.cb([{ target: cell, borderBoxSize: [{ blockSize: 150 }] }]); });
+    expect(result.current.rowHeight).toBe(300);
+    cell.remove();
+  });
+
+  // React 18 calls a callback ref with null on unmount, never with the node,
+  // so a scrolled-past cell would stay observed for the grid's lifetime.
+  it('a cell that leaves the document is unobserved, and its 0 height is not reported', () => {
+    const { result } = renderHook(() => useWidthHarness(960, makeItems(9)));
+    const kept = document.body.appendChild(document.createElement('div'));
+    const gone = document.body.appendChild(document.createElement('div'));
+    act(() => { result.current.measureRef(kept); result.current.measureRef(gone); });
+    const cellObserver = observers[observers.length - 1];
+    gone.remove();
+    act(() => {
+      cellObserver.cb([
+        { target: gone, borderBoxSize: [{ blockSize: 0 }] },
+        { target: kept, borderBoxSize: [{ blockSize: 260 }] },
+      ]);
+    });
+    expect(cellObserver.released).toEqual([gone]);
+    expect(result.current.rowHeight).toBe(260);
+    kept.remove();
+  });
+});

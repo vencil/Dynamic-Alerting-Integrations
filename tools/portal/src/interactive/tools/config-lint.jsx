@@ -2,16 +2,11 @@
 title: "Config Lint Report"
 version: v2.9.0
 lang: en
-dependencies: [
-  "config-lint/lint.js"
-]
 ---
 
 import React, { useState, useMemo } from 'react';
 
-// PR-portal-20: lint engine (YAML parser + LINT_RULES + lintConfig) extracted
-// to a unit-testable module (was inline + 0%-covered). LINT_RULES is imported
-// back for the rule-list render.
+// The lint engine; LINT_RULES is also rendered as the rule list.
 import { lintConfig, LINT_RULES } from './config-lint/lint.js';
 
 const t = window.__t || ((zh, en) => en);
@@ -40,7 +35,6 @@ db-b:
 
 /* ── Lint rules ── */
 
-// v2.7.0 Phase .a0 Day 4: migrated to design tokens (--da-color-*).
 // Severity colors map to semantic tokens:
 //   error   → --da-color-error / error-soft
 //   warning → --da-color-warning / warning-soft
