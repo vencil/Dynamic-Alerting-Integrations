@@ -25,8 +25,10 @@ config-history         ``snapshot`` of the hierarchical tree (fresh copy)
 The trees come from ``scripts/tools/dx/generate_tenant_fixture.py`` (seed 42,
 ``--with-defaults``), which writes through da-guard. Prometheus is an
 in-process stub that counts requests by path and answers a range selector
-with one fixed 1008-sample series and every other query with an empty
-vector; kubectl is a fake on PATH (deployment + ConfigMap from the
+with one fixed 1008-sample series per tenant it selects — as Prometheus
+does: a ``tenant="x"`` matcher selects x, ``tenant=~"a|b"`` each tenant the
+regex matches, none every tenant of the trees, each row labelled with its
+``tenant`` — and every other query with an empty vector; kubectl is a fake on PATH (deployment + ConfigMap from the
 flat tree, one Running pod per tenant namespace, empty logs). da-guard is
 real: ``$DA_GUARD_BINARY``, else ``.build/da-guard`` (``make da-guard-build``).
 
@@ -42,6 +44,7 @@ import contextlib
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -102,8 +105,23 @@ _T0 = 1_780_000_000
 _SERIES = [[_T0 + 600 * i, str(40 + (i * 7) % 23)] for i in range(1008)]
 
 
+_TENANT_EQ = re.compile(r'tenant="((?:[^"\\]|\\.)*)"')
+_TENANT_RE = re.compile(r'tenant=~"((?:[^"\\]|\\.)*)"')
+
+
+def _selected(query: str, tenants: "list[str]") -> "list[str]":
+    """The tenants a selector's tenant matcher selects (all without one)."""
+    if m := _TENANT_EQ.search(query):
+        return [m.group(1).replace('\\"', '"').replace("\\\\", "\\")]
+    if m := _TENANT_RE.search(query):
+        rx = re.compile(m.group(1).replace("\\\\", "\\"))
+        return [t for t in tenants if rx.fullmatch(t)]
+    return list(tenants)
+
+
 class _Prom(http.server.BaseHTTPRequestHandler):
     counts: Counter = Counter()
+    tenants: "list[str]" = []
     lock = threading.Lock()
 
     def _answer(self) -> None:
@@ -115,9 +133,12 @@ class _Prom(http.server.BaseHTTPRequestHandler):
             qs += "&" + self.rfile.read(length).decode("utf-8", "replace")
         query = (urllib.parse.parse_qs(qs).get("query") or [""])[0].strip()
         if path.endswith("query_range") or query.endswith("]"):
-            # A range selector: one unlabelled series, a sample every 10 min
-            # over 7 days (1008 samples, enough for a HIGH-confidence answer).
-            data = {"resultType": "matrix", "result": [{"metric": {}, "values": _SERIES}]}
+            # A range selector: one series per tenant selected, a sample every
+            # 10 min over 7 days (1008 samples, enough for a HIGH-confidence
+            # answer).
+            data = {"resultType": "matrix", "result": [
+                {"metric": {"tenant": t}, "values": _SERIES}
+                for t in _selected(query, self.tenants)]}
         else:
             data = {"resultType": "vector", "result": []}
         body = json.dumps({"status": "success", "data": data}).encode()
@@ -134,8 +155,9 @@ class _Prom(http.server.BaseHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def stub_prometheus():
+def stub_prometheus(tenants: "list[str]"):
     _Prom.counts = Counter()
+    _Prom.tenants = tenants
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Prom)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -237,7 +259,9 @@ def main() -> int:
         shutil.copytree(hier, snap)
 
         results = []
-        with stub_prometheus() as (prom, prom_counts):
+        tenants = sorted({p.stem for tree in (hier, flat) for p in tree.rglob("*.yaml")
+                          if not p.name.startswith("_")})
+        with stub_prometheus(tenants) as (prom, prom_counts):
             plan = [
                 ("batch-diagnose", "ops/batch_diagnose.py",
                  ["--prometheus", prom, "--json", "--workers", "5"], [flat], prom_counts),

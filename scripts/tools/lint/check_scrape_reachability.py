@@ -175,7 +175,7 @@ sys.path.insert(0, str(_THIS_DIR.parent))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 import _lib_metric_sources  # noqa: E402  (the family table, #1595 D1b)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: prometheus.yml / manifests as their consumers read them)
 import _lib_cluster_identity  # noqa: E402  (the one reading of a Prometheus' cluster identity, #4097)

@@ -319,3 +319,6 @@ environments/local/threshold-exporter.yaml
 # and its golden tests were deleted (3046 → 1270 and 7509 → 2409 bytes).
 scripts/tools/_lib_yaml.py
 tests/ops/test_lib_yaml.py
+# da-tools refactor W3b-1: init_project.py split by concern into _init_*.py
+# siblings; the CLI stays (350325 → ~34k bytes).
+scripts/tools/ops/init_project.py

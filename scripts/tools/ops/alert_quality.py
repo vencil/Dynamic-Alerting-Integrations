@@ -42,10 +42,11 @@ from _lib_python import (  # noqa: E402
 )
 # #3213: a sample is read once, by the lib (+Inf / -Inf / NaN included).
 from _lib_prometheus import finite_row_samples  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
@@ -165,8 +166,8 @@ def query_prometheus_alerts(
         label_filter = f'{{alertstate="firing",tenant="{tenant}"}}'
 
     query = f"{metric}{label_filter}"
-    # Fetch core and response-shape check live in _lib_prometheus (ROI r3
-    # W1, #3133): the lib percent-encodes the whole param set — the raw
+    # Fetch core and response-shape check live in _lib_prometheus
+    # (#3133): the lib percent-encodes the whole param set — the raw
     # PromQL carries `{`, `}` and `"` (#1112 InvalidURL bug-class) — and
     # raises QueryError for a query it did not get an answer to, so it is
     # never collapsed into [] (#3065) — an empty result reads as "nothing fired".
@@ -621,7 +622,7 @@ def build_parser() -> argparse.ArgumentParser:
         add_prometheus_arg(parser, help_text=HELP_PROMETHEUS)
         parser.add_argument("--period", default="30d", help="分析期間（預設: 30d）")
         parser.add_argument("--tenant", help="篩選特定租戶")
-        parser.add_argument("--json", action="store_true", dest="json_output", help="JSON 格式輸出")
+        add_json_arg(parser, "JSON 格式輸出", dest="json_output")
         parser.add_argument("--markdown", action="store_true", help="Markdown 格式輸出")
         parser.add_argument("--ci", action="store_true", help="CI 模式: BAD 時 exit code 1")
         parser.add_argument("--min-score", type=float, default=0, help="CI 最低分數門檻（預設: 0）")
@@ -632,7 +633,7 @@ def build_parser() -> argparse.ArgumentParser:
         add_prometheus_arg(parser, help_text=HELP_PROMETHEUS)
         parser.add_argument("--period", default="30d", help="Analysis period (default: 30d)")
         parser.add_argument("--tenant", help="Filter to specific tenant")
-        parser.add_argument("--json", action="store_true", dest="json_output", help="JSON output")
+        add_json_arg(parser, "JSON output", dest="json_output")
         parser.add_argument("--markdown", action="store_true", help="Markdown output")
         parser.add_argument("--ci", action="store_true", help="CI mode: exit 1 if any BAD alert")
         parser.add_argument("--min-score", type=float, default=0, help="CI minimum score threshold (default: 0)")

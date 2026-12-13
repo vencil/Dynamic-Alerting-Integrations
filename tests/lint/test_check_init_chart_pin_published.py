@@ -41,7 +41,7 @@ def _write(root: Path, rel: str, text: str) -> None:
 
 
 def _set_pin(root: Path, pin: str) -> None:
-    _write(root, "scripts/tools/ops/init_project.py",
+    _write(root, "scripts/tools/ops/_init_pins.py",
            f"X = 1\nTHRESHOLD_EXPORTER_CHART_VERSION = '{pin}'\n")
 
 
@@ -125,7 +125,7 @@ def test_unreachable_origin_is_a_caller_error(repo: Path) -> None:
     ("THRESHOLD_EXPORTER_CHART_VERSION = \"1.0.0\"\n", 0),
 ])
 def test_unreadable_pin_is_a_caller_error(tmp_path: Path, text: str, found: int) -> None:
-    _write(tmp_path, "scripts/tools/ops/init_project.py", text)
+    _write(tmp_path, "scripts/tools/ops/_init_pins.py", text)
     with pytest.raises(gate.CallerError, match=f"found {found}"):
         gate.read_pin(tmp_path)
 
@@ -154,8 +154,8 @@ def test_cli_exit_codes(repo: Path) -> None:
 
 def test_the_real_pin_is_the_one_init_uses() -> None:
     sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "ops"))
-    import init_project
-    assert gate.read_pin(_REPO_ROOT) == init_project.THRESHOLD_EXPORTER_CHART_VERSION
+    import _init_pins
+    assert gate.read_pin(_REPO_ROOT) == _init_pins.THRESHOLD_EXPORTER_CHART_VERSION
 
 
 def test_a_change_helm_does_not_pack_does_not_block(repo: Path) -> None:

@@ -73,7 +73,7 @@ from _lib_exitcodes import (  # noqa: E402
 )
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 
 # ⭐ Single source of truth: the same table the source-tree gate asserts against.
 # Two tables would drift, and the drift would read as "the artifact changed".

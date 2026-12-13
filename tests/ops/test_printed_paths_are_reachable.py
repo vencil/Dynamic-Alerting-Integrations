@@ -30,6 +30,8 @@ bottom holds that narrower line for every module under ``scripts/``.
 import ast
 import os
 import re
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -53,13 +55,9 @@ def _command_map():
     Deriving the population from the entry point rather than listing tools
     here means a newly dispatched tool is covered the day it is added.
     """
-    tree = ast.parse(open(_ENTRYPOINT, encoding="utf-8").read())
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name) and target.id == "COMMAND_MAP":
-                    return ast.literal_eval(node.value)
-    raise AssertionError("COMMAND_MAP not found in entrypoint.py")
+    sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts", "tools", "lint"))
+    from _lint_helpers import parse_command_map
+    return parse_command_map(Path(_ENTRYPOINT))
 
 
 def _dispatch_sources():

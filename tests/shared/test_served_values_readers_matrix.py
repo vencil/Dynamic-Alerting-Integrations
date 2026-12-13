@@ -340,7 +340,7 @@ def test_da_guard_stderr_is_passed_on_whole_at_rc_0(script, extra, shape, tmp_pa
     body, wants = _RC0_SHAPES[shape]
     mode = _GUARD_MODE.get(script, ())
     conf_d = _tree(tmp_path, {"_defaults.yaml": _BASE, "tenant-b.yaml": _B, "tenant-a.yaml": body})
-    direct = subprocess.run([tv.guard_dispatch.DISPATCHER.resolve_binary(None), "served-values",
+    direct = subprocess.run([tv.DA_GUARD.resolve_binary(None), "served-values",
                              "--config-dir", str(conf_d), *mode],
                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     assert direct.returncode == 0, direct.stderr  # 前提：da-guard 這格是 rc 0

@@ -60,6 +60,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, str(_THIS_DIR.parent))
 
 import _lib_confedit  # noqa: E402  (ADR-036 §2: conf.d goes to da-guard write)
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 import _lib_exitcodes  # noqa: E402
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -97,7 +98,7 @@ _HELP = {
 
 
 def _h(key: str) -> str:
-    return _HELP[key].get(_LANG, _HELP[key]["en"])
+    return lookup(_HELP, key, _LANG)
 
 
 class Deletion(NamedTuple):

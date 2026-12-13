@@ -61,6 +61,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, CallerError, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_confedit  # noqa: E402  (ADR-036 §2, #3206: Go writes the file's text)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_confd import printable_name  # noqa: E402
 import _lib_input  # noqa: E402  (--config-dir is a declared conf.d)
 import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906: parse-tree's selection)
@@ -338,9 +339,7 @@ def build_parser():
         help="Preview the change without writing (like terraform plan): the "
              "file, the value to be written and whether it would be written; "
              "the value in effect now is not shown (check the exporter)")
-    parser.add_argument(
-        "--json", action="store_true",
-        help="Print the result as one JSON document; all other output goes "
+    add_json_arg(parser, "Print the result as one JSON document; all other output goes "
              "to stderr")
     return parser
 

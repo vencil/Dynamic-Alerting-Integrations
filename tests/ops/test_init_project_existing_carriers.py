@@ -276,11 +276,12 @@ _OWN_WITH_EXTRA = "tenants:\n  db-a: {}\n  db-z:\n    x: \"1\"\n"
 
 def _plan(base: Path, tenants: list):
     sys.path.insert(0, str(TOOL.parent))
-    import init_project as ip
-    return ip._plan_confd(
+    import _init_pins
+    import _init_plan
+    return _init_plan._plan_confd(
         {"ci": "github", "deploy": "kustomize", "rule_packs": ["mariadb"],
          "tenants": tenants, "namespace": "monitoring",
-         "da_tools_image": ip.DA_TOOLS_IMAGE}, str(base))
+         "da_tools_image": _init_pins.DA_TOOLS_IMAGE}, str(base))
 
 
 def test_rewriting_an_own_path_that_declares_an_unrequested_tenant_plan(

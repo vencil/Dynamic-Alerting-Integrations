@@ -1,7 +1,7 @@
 """#3142／#3208：部署端 `--policy` 由產生器的同一個 resolver 讀，四支工具共用。
 
 generate-routes、validate-config、test-notification、explain-route 的
-`--policy` 都經 ``generate_alertmanager_routes.resolve_policy``：同一個旗標、
+`--policy` 都經 ``_grar_validate.resolve_policy``：同一個旗標、
 同一種讀法、同一道 ``min_generator_version`` 閘門（ADR-036 §6）、同一套訊息。
 test-notification 與 explain-route 沒帶 `--policy` 時只印 NOTICE、不改結束碼
 （ADR-036 §5）。
