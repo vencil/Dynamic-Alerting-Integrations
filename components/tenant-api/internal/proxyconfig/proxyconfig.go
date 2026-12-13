@@ -142,7 +142,7 @@ var reservedHeaders = map[string]string{
 	"Content-Type":        "it describes the request body",
 	"Cookie":              "it carries the client's own cookies, including oauth2-proxy's session cookie",
 	"Authorization":       "it carries the client's own credentials",
-	"Set-Cookie":          "oauth2-proxy joins every multi-value header it injects into one line except this one, so a user in two groups would arrive on two lines, which tenant-api refuses",
+	"Set-Cookie":          "oauth2-proxy joins every multi-value header it injects into one line except this one, so a user in two groups would arrive on two lines, which tenant-api refuses; carry it in an ordinary request header such as X-Forwarded-Groups",
 }
 
 // Parse parses the bytes of an oauth2-proxy alpha config file.
