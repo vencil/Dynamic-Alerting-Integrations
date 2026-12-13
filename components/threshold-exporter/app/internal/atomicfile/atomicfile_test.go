@@ -80,3 +80,38 @@ func TestWriteTempRunsPrepareAndReturnsAClosedFile(t *testing.T) {
 		t.Errorf("content %q, %v; want \"body\"", got, err)
 	}
 }
+
+// MkdirAll names what it made, outermost first; RemoveCreated takes back
+// only those, innermost first, and stops at one that is no longer empty.
+func TestMkdirAllNamesWhatItCreatedAndRemoveCreatedTakesOnlyThose(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	created, err := MkdirAll(filepath.Join(base, "a", "b"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(base, "a"), filepath.Join(base, "a", "b")}
+	if len(created) != 2 || created[0] != want[0] || created[1] != want[1] {
+		t.Fatalf("created %v, want %v", created, want)
+	}
+	if again, err := MkdirAll(filepath.Join(base, "a", "b"), 0o755); err != nil || again != nil {
+		t.Fatalf("an existing dir: created %v (%v), want none", again, err)
+	}
+	SyncCreated(created)
+	RemoveCreated(created)
+	if entries, err := os.ReadDir(base); err != nil || len(entries) != 0 {
+		t.Fatalf("after RemoveCreated %s holds %v (%v)", base, entries, err)
+	}
+
+	created, err = MkdirAll(filepath.Join(base, "a", "b"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "a", "b", "f"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	RemoveCreated(created)
+	if _, err := os.Stat(filepath.Join(base, "a", "b", "f")); err != nil {
+		t.Fatalf("RemoveCreated removed a directory that holds a file: %v", err)
+	}
+}

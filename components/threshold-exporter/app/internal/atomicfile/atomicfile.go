@@ -71,3 +71,54 @@ func WriteFile(p string, b []byte, perm fs.FileMode, pattern string) error {
 	SyncDir(dir)
 	return nil
 }
+
+// MkdirAll is os.MkdirAll(dir, perm) that also returns the directories it
+// created, outermost first (nil when dir already existed). A caller that
+// writes into them passes the list to SyncCreated once its files are in
+// place, so the new directory entries survive a crash too, or to
+// RemoveCreated when nothing was written, so a failed run leaves no empty
+// directory behind.
+func MkdirAll(dir string, perm fs.FileMode) ([]string, error) {
+	var missing []string
+	for d := filepath.Clean(dir); ; {
+		if _, err := os.Lstat(d); err == nil {
+			break
+		}
+		missing = append(missing, d)
+		parent := filepath.Dir(d)
+		if parent == d {
+			break
+		}
+		d = parent
+	}
+	if err := os.MkdirAll(dir, perm); err != nil {
+		return nil, err
+	}
+	if len(missing) == 0 {
+		return nil, nil
+	}
+	created := make([]string, 0, len(missing))
+	for i := len(missing) - 1; i >= 0; i-- {
+		created = append(created, missing[i])
+	}
+	return created, nil
+}
+
+// SyncCreated syncs the parent of each directory MkdirAll created, so each
+// new entry survives a crash (SyncDir: best effort).
+func SyncCreated(created []string) {
+	for _, d := range created {
+		SyncDir(filepath.Dir(d))
+	}
+}
+
+// RemoveCreated removes the directories MkdirAll created, innermost first.
+// os.Remove removes only an empty directory, so one that has since
+// received an entry stays, and so does every directory above it.
+func RemoveCreated(created []string) {
+	for i := len(created) - 1; i >= 0; i-- {
+		if os.Remove(created[i]) != nil {
+			return
+		}
+	}
+}
