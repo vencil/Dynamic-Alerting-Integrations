@@ -17,7 +17,6 @@ import (
 	"sort"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/proxyconfig"
 )
@@ -69,8 +68,7 @@ func refuseIdentityHeaders(names []string) func(http.Handler) http.Handler {
 // buildTCPRouter assembles the TCP listener's handler.
 func buildTCPRouter(deps *handler.Deps, id proxyconfig.Identity) *chi.Mux {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID)
-	r.Use(handler.RequestIDResponse)
+	r.Use(handler.RequestID)
 	r.Use(handler.SlogRequestLogger)
 	r.Use(handler.Recoverer)
 	r.Use(handler.MetricsMiddleware)

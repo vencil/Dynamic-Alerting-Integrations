@@ -38,7 +38,7 @@ type readyResult struct {
 func serveReady(t *testing.T, d *Deps) readyResult {
 	t.Helper()
 	var reqID string
-	h := middleware.RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reqID = middleware.GetReqID(r.Context())
 		Ready(d)(w, r)
 	}))

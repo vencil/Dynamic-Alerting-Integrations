@@ -3,7 +3,7 @@ package handler
 // ============================================================
 // Tests for v2.8.0 Phase B Track C (B-6) PR-1 middleware:
 //   * RateLimit
-//   * RequestIDResponse
+//   * RequestID
 //   * RateLimitConfigFromEnv
 // ============================================================
 
@@ -20,67 +20,49 @@ import (
 )
 
 // ─────────────────────────────────────────────────────────────────
-// RequestIDResponse tests
+// RequestID tests
 // ─────────────────────────────────────────────────────────────────
 
-func TestRequestIDResponse_EchoesIDFromContext(t *testing.T) {
+// TestRequestID_OneIDInContextAndHeader: the id the handler logs under
+// (middleware.GetReqID) is the one the caller is told.
+func TestRequestID_OneIDInContextAndHeader(t *testing.T) {
 	t.Parallel()
-	// Compose: chi.RequestID populates the context, our
-	// RequestIDResponse copies it to the response header.
-	handler := middleware.RequestID(RequestIDResponse(http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusOK)
-		})))
-
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	var inContext string
+	h := RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inContext = middleware.GetReqID(r.Context())
+	}))
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, resolved(req))
-
-	got := rec.Header().Get("X-Request-ID")
-	if got == "" {
-		t.Fatal("X-Request-ID response header missing; RequestIDResponse did not echo")
+	h.ServeHTTP(rec, resolved(httptest.NewRequest(http.MethodGet, "/", nil)))
+	if inContext == "" || rec.Header().Get("X-Request-ID") != inContext {
+		t.Errorf("context id %q, X-Request-ID %q: want one non-empty id in both", inContext, rec.Header().Get("X-Request-ID"))
 	}
 }
 
-func TestRequestIDResponse_PreservesIncomingHeader(t *testing.T) {
+// TestRequestID_NeverTheCallers (#4798): a caller's X-Request-ID — one line,
+// two, or another request's id — is never the request's id.
+func TestRequestID_NeverTheCallers(t *testing.T) {
 	t.Parallel()
-	// chi.RequestID prefers an existing X-Request-ID header on
-	// the request — RequestIDResponse should echo that same
-	// value (so a caller's correlation ID round-trips).
-	handler := middleware.RequestID(RequestIDResponse(http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusOK)
-		})))
-
-	const incoming = "client-supplied-correlation-id"
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("X-Request-ID", incoming)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, resolved(req))
-
-	got := rec.Header().Get("X-Request-ID")
-	if got != incoming {
-		t.Errorf("X-Request-ID = %q, want %q (caller's incoming ID must round-trip)", got, incoming)
+	h := RequestID(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	serve := func(lines ...string) string {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		for _, l := range lines {
+			req.Header.Add("X-Request-ID", l)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, resolved(req))
+		return rec.Header().Get("X-Request-ID")
 	}
-}
-
-func TestRequestIDResponse_NoOpWhenContextEmpty(t *testing.T) {
-	t.Parallel()
-	// Defensive: if RequestIDResponse runs without chi.RequestID
-	// upstream (misconfigured chain), it should not crash and
-	// should not set a header.
-	handler := RequestIDResponse(http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusOK)
-		}))
-
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, resolved(req))
-
-	got := rec.Header().Get("X-Request-ID")
-	if got != "" {
-		t.Errorf("X-Request-ID = %q on empty context, want empty (no defensive crash, no random ID)", got)
+	earlier := serve()
+	for _, lines := range [][]string{{"client-supplied-correlation-id"}, {"a", "b"}, {earlier}} {
+		got := serve(lines...)
+		for _, l := range lines {
+			if got == l {
+				t.Errorf("sent X-Request-ID %q, the request's id is %q: the caller chose it", lines, got)
+			}
+		}
+		if got == "" || got == earlier {
+			t.Errorf("id %q: want a fresh one (earlier %q)", got, earlier)
+		}
 	}
 }
 
@@ -548,8 +530,8 @@ func TestSlogRequestLogger_EmitsStructuredLine(t *testing.T) {
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	// Wrap with chi RequestID + our logger so request_id is populated.
-	handler := middleware.RequestID(SlogRequestLogger(inner))
+	// Wrap with RequestID + our logger so request_id is populated.
+	handler := RequestID(SlogRequestLogger(inner))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants", nil)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -599,7 +581,7 @@ func TestSlogRequestLogger_5xxLogsAtWarn(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
-	handler := middleware.RequestID(SlogRequestLogger(inner))
+	handler := RequestID(SlogRequestLogger(inner))
 
 	req := httptest.NewRequest("GET", "/x", nil)
 	w := httptest.NewRecorder()

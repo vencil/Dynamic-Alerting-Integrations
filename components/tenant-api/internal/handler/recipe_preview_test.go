@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/recipepreview"
@@ -45,7 +44,7 @@ const previewVerdict = `{"alertname":"Custom_q","supported":true,"states":[{"sev
 // request_id is populated — the exact-key-set pins below cover it.
 func previewRouter(rbacMgr *rbac.Manager, d *Deps) chi.Router {
 	r := chi.NewRouter()
-	r.Use(chimw.RequestID)
+	r.Use(RequestID)
 	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Post("/api/v1/tenants/{id}/recipe-preview", PreviewRecipe(d))
 	return r

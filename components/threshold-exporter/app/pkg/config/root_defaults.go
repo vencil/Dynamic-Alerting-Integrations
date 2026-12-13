@@ -164,7 +164,7 @@ func (c *ThresholdConfig) ReservedRootDefaults() []string {
 // `unregistered`) and the merge does not drop anyway (mergeDroppedKeys). The
 // root decode reads `defaults:` for thresholds only, and no row phase reads
 // a `_` key. The one predicate of ReservedRootDefaults, of the defaults
-// chain's fallback view (dropRootOnlyTenantMapKeys: deleting the tenant's
+// chain's fallback view (mergedDefaultsOf: deleting the tenant's
 // own falls back to nothing from the root) and of da-guard's
 // root_defaults_reserved_key.
 func RootDefaultsReservedKey(k string) bool {

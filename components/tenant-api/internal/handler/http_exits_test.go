@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/ws"
 )
@@ -35,7 +34,7 @@ func TestRecoverer_AnswersAPanicInTheEnvelope(t *testing.T) {
 	t.Parallel()
 	serve := func(h http.HandlerFunc) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		middleware.RequestID(Recoverer(h)).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/x", nil))
+		RequestID(Recoverer(h)).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/x", nil))
 		return w
 	}
 
@@ -75,7 +74,7 @@ func TestRecoverer_AnswersAPanicInTheEnvelope(t *testing.T) {
 				t.Errorf("panic after the answer began: body %q, want nothing appended", rec.Body.String())
 			}
 		}()
-		middleware.RequestID(Recoverer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		RequestID(Recoverer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusAccepted)
 			_, _ = w.Write([]byte("partial"))
 			panic("late")
@@ -109,7 +108,7 @@ func TestTimeout_EnvelopeOnlyWhenUnanswered(t *testing.T) {
 	const d = 20 * time.Millisecond
 	serve := func(h http.HandlerFunc) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		middleware.RequestID(Timeout(d)(h)).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/x", nil))
+		RequestID(Timeout(d)(h)).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/x", nil))
 		return w
 	}
 
@@ -140,7 +139,7 @@ func TestMethodNotAllowedEnvelope(t *testing.T) {
 	t.Parallel()
 	serve := func(h http.HandlerFunc) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		middleware.RequestID(MethodNotAllowedEnvelope(h)).ServeHTTP(w, httptest.NewRequest(http.MethodPatch, "/x", nil))
+		RequestID(MethodNotAllowedEnvelope(h)).ServeHTTP(w, httptest.NewRequest(http.MethodPatch, "/x", nil))
 		return w
 	}
 
@@ -172,7 +171,7 @@ func TestRefuseEventStream(t *testing.T) {
 	t.Parallel()
 	serve := func(err error) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		middleware.RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			refuseEventStream(w, r, err)
 		})).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/events", nil))
 		return w

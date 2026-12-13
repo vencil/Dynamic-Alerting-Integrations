@@ -16,7 +16,7 @@ import (
 )
 
 // requestWithID returns a *http.Request whose context carries the
-// chi RequestID. Mirrors what middleware.RequestID would inject in
+// request id. Mirrors what RequestID (#4798) puts there in
 // production so error envelopes can populate request_id.
 func requestWithID(method, path, reqID string) *http.Request {
 	r := httptest.NewRequest(method, path, nil)
