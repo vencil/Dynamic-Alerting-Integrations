@@ -85,7 +85,7 @@ func effectiveMergedHashDoc(
 	if err != nil {
 		return "", err
 	}
-	return mergedHashOf(parts.merged)
+	return mergedHashOf(parts.hashed)
 }
 
 // computeEffectiveConfigBytes is ComputeEffectiveConfig with the platform

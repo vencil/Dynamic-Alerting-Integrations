@@ -231,7 +231,7 @@ v2.7.0 upgrades from a single SHA-256 to dual hashes distinguishing "source chan
 | Hash | Input | Purpose |
 |------|-------|---------|
 | `source_hash` | Raw YAML contents of a single file | Detect actual user write operations |
-| `merged_hash` | Post-inheritance + canonical-JSON-normalized merged config | Detect "changes with real impact on this tenant" (filters formatter noise) |
+| `merged_hash` | The levels' written values laid into one (one value per threshold, from the winning level, in the type written), canonical-JSON-normalized; rules in [ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.en.md) Decision 7 | Detect "changes with real impact on this tenant" (filters formatter noise) |
 
 **Merge-noop detection**: If `_defaults.yaml` changes but merged_hash stays identical, the exporter skips reload. v2.8.0 (Issue #61) splits this by effect: comment/whitespace/reorder edits → `da_config_defaults_change_noop_total` (cosmetic); changed keys fully covered by a tenant override → `da_config_defaults_shadowed_total` (shadowed).
 

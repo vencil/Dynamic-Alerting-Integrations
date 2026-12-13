@@ -2,14 +2,18 @@
 
 package config
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // The effective config the walker REPORTS (#2115 F1 / F4): /effective and
 // `da-guard effective` print EffectiveConfig.EffectiveConfig, /simulate
 // returns the same for its request tree (SimulateEffective), and since
 // #2414 / #2433 the walker's answer is meant to be what /metrics serves.
-// The merge that feeds merged_hash (deepMerge over every layer) is not that
-// in two shapes, both measured on main fc5438c4:
+// The leaf-by-leaf merge (deepMerge over every layer, which da-guard's main
+// gate reads as EffectiveConfig.MergedConfig) is not that in two shapes, both
+// measured on main fc5438c4:
 //
 //   - F1, one threshold under two spellings across layers. Root
 //     `mysql_threads_running` at 30, subtree `_defaults.yaml` the retired
@@ -39,16 +43,15 @@ import "strings"
 // mapping that is not a schedule (mappingNotSchedule), go through deepMerge
 // exactly as before.
 //
-// ⛔ merged_hash is NOT computed from this view: it stays the deepMerge
-// result's hash, the exporter's own merged_hash (ComputeMergedHash*) and
-// describe_tenant.py's, pinned by the golden fixtures. Moving it would
-// re-hash every tenant of these shapes on the exporter for no change in
-// what /metrics serves. The same split as the non-finite rendering
-// (NonFiniteAsText): effective_config is what is served, merged_hash the
-// reload identity. da-guard's main gate (schema / required fields,
-// cardinality) also keeps judging the merge (EffectiveConfig.MergedConfig):
-// resolvePath reads no alias, so the view would report a required canonical
-// key missing where the subtree writes the retired spelling.
+// merged_hash's input lays the same layers by the same step (layerOver,
+// merged_hash.go), so it has one value per threshold too, but it hashes
+// every value as written: none of the view's readings below of what
+// /metrics serves (a subtree level's uncarried reserved keys, a reserved
+// key's null schedule, a reserved schedule's `default`) is applied to it.
+// da-guard's main gate (schema / required fields, cardinality) keeps judging
+// the leaf-by-leaf merge (EffectiveConfig.MergedConfig): resolvePath reads
+// no alias, so the view would report a required canonical key missing where
+// the subtree writes the retired spelling.
 //
 // A threshold written as null, or as a schedule that writes nothing
 // (`{default: null}`, nullThreshold), writes nothing here either, as in
@@ -65,7 +68,7 @@ import "strings"
 // it wrote — what every reader of it reads (withRawServedValues, the
 // walker's form of servedValue) — once the layers are laid, so a schedule
 // merged leaf by leaf across layers is judged as the one value it became.
-// merged_hash keeps the schedule, as above.
+// merged_hash keeps the schedule.
 func effectiveView(chainBlocks []map[string]any, override map[string]any) map[string]any {
 	view := make(map[string]any)
 	for _, block := range chainBlocks {
@@ -76,8 +79,17 @@ func effectiveView(chainBlocks []map[string]any, override map[string]any) map[st
 
 // layerPerThreshold is one effectiveView step: over deduplicated, then laid
 // on base per threshold (see effectiveView). base is the view built so far,
-// owned by the caller and written in place for threshold keys.
+// owned by the caller and written in place.
 func layerPerThreshold(base, over map[string]any) map[string]any {
+	return layerOver(base, over, reservedNull)
+}
+
+// layerOver lays over on base per threshold — the step effectiveView and
+// merged_hash's input (layerWritten) share. A reserved key and a mapping
+// that is not a schedule merge as deepMerge merges them; asNull, when not
+// nil, names the ones of them merged as a null (a delete). base is the
+// caller's, down to every nested map, and is written in place.
+func layerOver(base, over map[string]any, asNull func(string, any) bool) map[string]any {
 	if len(over) == 0 {
 		return base
 	}
@@ -88,7 +100,7 @@ func layerPerThreshold(base, over map[string]any) map[string]any {
 			if leafMerged == nil {
 				leafMerged = make(map[string]any)
 			}
-			if reservedNull(k, v) {
+			if asNull != nil && asNull(k, v) {
 				v = nil // deepMerge's delete: `{default: null}` is a null too
 			}
 			leafMerged[k] = v
@@ -102,10 +114,8 @@ func layerPerThreshold(base, over map[string]any) map[string]any {
 		}
 		base[k] = deepCopyValue(v)
 	}
-	if leafMerged == nil {
-		return base
-	}
-	return deepMerge(base, leafMerged)
+	mergeInto(base, leafMerged)
+	return base
 }
 
 // mappingNotSchedule reports whether v is a mapping /metrics does not take as
@@ -115,11 +125,81 @@ func layerPerThreshold(base, over map[string]any) map[string]any {
 // serves such a value whole, so it keeps deepMerge's leaf-by-leaf merge,
 // unchanged by #2115. A schedule mapping is laid whole.
 func mappingNotSchedule(v any) bool {
-	if _, isMap := v.(map[string]any); !isMap {
+	m, isMap := v.(map[string]any)
+	if !isMap {
 		return false
+	}
+	if shaped, decided := scheduleShapedFast(m); decided {
+		return !shaped
 	}
 	sv, ok := scheduledValueFromRaw(v)
 	return !ok || !isThresholdShaped(sv)
+}
+
+// scheduleShapedFast answers isThresholdShaped(scheduledValueFromRaw(m))
+// without the YAML round-trip, for the common schedule shape only: a
+// `default:` and optional `overrides:` / `expires:` / `reason:`, every leaf
+// a string, int or int64 (the types whose rendering scheduledValueFromRaw's
+// scalar fast path vetted). Anything else is undecided and takes the
+// round-trip. layerOver asks this once per mapping per layer per tenant on
+// the merged_hash path, where the round-trip cost ~25% of a reload's bytes.
+// TestScheduleShapedFastMatchesTheRoundTrip pins the two to one answer.
+func scheduleShapedFast(m map[string]any) (shaped, decided bool) {
+	def, hasDefault := m["default"]
+	if !hasDefault {
+		return false, false
+	}
+	for k, v := range m {
+		switch k {
+		case "default", "expires", "reason":
+			if _, ok := scalarText(v); !ok {
+				return false, false
+			}
+		case "overrides":
+		default:
+			return false, false
+		}
+	}
+	text, _ := scalarText(def)
+	shaped = thresholdScalar(text)
+	if raw, has := m["overrides"]; has {
+		windows, ok := raw.([]any)
+		if !ok {
+			return false, false
+		}
+		for _, w := range windows {
+			wm, ok := w.(map[string]any)
+			if !ok {
+				return false, false
+			}
+			for k, v := range wm {
+				if k != "window" && k != "value" {
+					return false, false
+				}
+				if _, ok := scalarText(v); !ok {
+					return false, false
+				}
+			}
+			value, _ := scalarText(wm["value"])
+			shaped = shaped || thresholdScalar(value)
+		}
+	}
+	return shaped, true
+}
+
+// scalarText is the text a YAML string field decodes v to, for the three
+// types whose rendering is the identity or strconv's (see
+// scheduledValueFromRaw); ok is false for any other type.
+func scalarText(v any) (string, bool) {
+	switch s := v.(type) {
+	case string:
+		return s, true
+	case int:
+		return strconv.Itoa(s), true
+	case int64:
+		return strconv.FormatInt(s, 10), true
+	}
+	return "", false
 }
 
 // writesThreshold reports whether a layer's value for threshold key k is a

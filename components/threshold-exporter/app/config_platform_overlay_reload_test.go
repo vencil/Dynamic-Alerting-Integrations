@@ -112,8 +112,8 @@ func TestCommittedMergedHash_AgreesWithResolveEffective(t *testing.T) {
 			t.Errorf("%s: committed merged_hash(%s) %s is not the merge of its committed chain (%s, %v)", where, tid, got.MergedHash, h, err)
 		}
 		// The committed chain merges to the same map /effective resolved —
-		// its MergedConfig, the leaf-by-leaf merge merged_hash hashes (the
-		// view /effective reports is built from the same layers).
+		// its MergedConfig, the leaf-by-leaf merge (the view /effective
+		// reports and merged_hash's input are laid from the same layers).
 		// Compared as a map, so a merge that differs only where the view
 		// hides it (a shadowed spelling, a lower schedule's window) is
 		// still caught.
