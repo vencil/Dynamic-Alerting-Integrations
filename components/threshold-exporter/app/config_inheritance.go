@@ -2,9 +2,9 @@ package main
 
 // The package-main name of the cold load's parsed defaults chain, and the
 // app-only `logMergeSkip`. The inheritance merge itself lives in pkg/config
-// (ComputeEffectiveConfig / ComputeMergedHash and their Doc forms); golden fixtures in
-// config_golden_parity_test.go pin the 16-char merged_hash output across Go
-// and Python implementations.
+// (ComputeMergedHash for merged_hash; ResolveEffective / ScopeEffective for
+// the reported view); golden fixtures in config_golden_parity_test.go pin the
+// 16-char merged_hash output across Go and Python implementations.
 
 import (
 	"log"

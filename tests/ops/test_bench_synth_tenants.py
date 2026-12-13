@@ -556,12 +556,25 @@ def _prom_synth_seen(tmp_path, answer, n, since):
     # benchmark.sh's own shell options: under pipefail a failed curl fails
     # the pipeline, and under errexit an unhandled failure ends the script
     opts = next(line for line in text.splitlines() if line.startswith("set -"))
-    script = opts + "\n" + text[start:end] + f'\nprom_synth_seen {n} {since}\n'
+    consts = "\n".join(line for line in text.splitlines()
+                       if line.startswith(("EXPORTER_JOB=", "EXPORTER_NS=")))
+    script = (opts + "\n" + consts + "\n" + text[start:end]
+              + f'\nprom_synth_seen {n} {since}\n'
+              + f'synth_seen_query {since} > "{tmp_path}/query"\n')
     env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     r = subprocess.run([_BASH, "-c", script], capture_output=True, text=True,
                        encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0, r.stderr
     return r.stdout.strip(), (tmp_path / "args").read_text(encoding="utf-8")
+
+
+def _query(tmp_path) -> str:
+    """synth_seen_query's own output for the run above."""
+    return (tmp_path / "query").read_text(encoding="utf-8")
+
+
+#: An inject start in epoch nanoseconds, as benchmark.sh passes it.
+_NS = 1765526400000000000
 
 
 def _tenants(*names):
@@ -575,27 +588,27 @@ def test_latency_waits_for_this_runs_tenants_by_name(tmp_path):
     for sub, names, want in (("a", ("synth-0000", "synth-0042"), "1"),
                              ("b", ("synth-0000", "synth-0001"), "2")):
         (tmp_path / sub).mkdir()
-        seen, _ = _prom_synth_seen(tmp_path / sub, _tenants(*names), 2, 100)
+        seen, _ = _prom_synth_seen(tmp_path / sub, _tenants(*names), 2, _NS)
         assert seen == want, names
 
 
 @_posix
-def test_latency_counts_only_samples_scraped_after_the_inject(tmp_path):
-    """舊 target 的 series 在 stale marker 前仍可選到；只數時間戳晚於注入開始的樣本。"""
-    _, args = _prom_synth_seen(tmp_path, _tenants(), 2, 1765526400)
-    # the whole query: the comparison filters the sample timestamps, not the
-    # count and not the threshold values
-    assert ('query=count by (tenant) (timestamp(user_threshold{tenant=~"synth-[0-9]{4}"})'
-            ' > 1765526400)') in args, args
+def test_latency_probe_sends_the_query_synth_seen_query_builds(tmp_path):
+    """prom_synth_seen asks Prometheus exactly synth_seen_query's query; what
+    that query counts (samples after the inject, from the injected exporter
+    only) is evaluated by promtool in tests/ops/test_benchmark_synth_seen.py."""
+    _, args = _prom_synth_seen(tmp_path, _tenants(), 2, 1765526400123456789)
+    assert f"query={_query(tmp_path)}\n" in args, args
+    assert "> 1765526400.123456789)" in _query(tmp_path)
 
 
 @_posix
 def test_latency_probe_reads_an_unreachable_prometheus_as_none_seen(tmp_path):
-    seen, _ = _prom_synth_seen(tmp_path, None, 2, 100)
+    seen, _ = _prom_synth_seen(tmp_path, None, 2, _NS)
     assert seen == "0"
 
 
 @_posix
 def test_latency_probe_reads_a_malformed_answer_as_none_seen(tmp_path):
-    seen, _ = _prom_synth_seen(tmp_path, "not json", 2, 100)
+    seen, _ = _prom_synth_seen(tmp_path, "not json", 2, _NS)
     assert seen == "0"

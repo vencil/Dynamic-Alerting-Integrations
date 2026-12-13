@@ -724,9 +724,8 @@ func computeEffectiveConfigChainAt(
 //     the same levels before the tenant side is laid.
 //
 // rootLevel is the index in the chain of the conf.d root's own
-// `_defaults.yaml`, or -1 when the chain has none or the caller does not
-// know. merged does not depend on it; only mergedDefaults does: with -1 it
-// keeps a root-only reserved key.
+// `_defaults.yaml`, or -1 when the chain has none. merged does not depend
+// on it; only mergedDefaults does: with -1 no key is judged root-only.
 func guardMerges(
 	chain []ChainDefaults,
 	tenantSpell *keySpellings,
@@ -1284,36 +1283,6 @@ type TenantLayers struct {
 	WithholdBuiltin bool
 }
 
-// ComputeEffectiveConfig is the leaf-by-leaf merge of tenantID
-// (EffectiveConfig.MergedConfig): the defaults chain merged, then the tenant
-// file over it, with layers (the tenant's platform overlay and the tree's
-// profiles, TenantLayers; the zero value applies neither). It is not what
-// merged_hash hashes (mergedHashInput: one value per threshold); the two
-// differ only for a threshold written under two spellings across layers or
-// a schedule over a lower layer's mapping. It has no caller outside tests at
-// present (package main's golden parity and platform-overlay reload tests
-// and da-guard's call it).
-func ComputeEffectiveConfig(
-	tenantYAMLBytes []byte,
-	tenantID string,
-	defaultsChainYAML [][]byte,
-	layers TenantLayers,
-) (map[string]any, error) {
-	doc := ParseTenantDoc(tenantYAMLBytes)
-	chain := make([]ChainDefaults, 0, len(defaultsChainYAML))
-	parts, err := computeEffectiveConfigChainAt(doc, tenantID, len(defaultsChainYAML),
-		func(i int) ChainDefaults {
-			chain = append(chain, ParseChainDefaults(defaultsChainYAML[i]))
-			return chain[i]
-		},
-		layers.Overlay, layers.Profiles, !layers.WithholdBuiltin)
-	if err != nil {
-		return nil, err
-	}
-	merged, _ := guardMerges(chain, doc.spell[tenantID], &parts, layers.Overlay, layers.Profiles, -1, !layers.WithholdBuiltin)
-	return merged, nil
-}
-
 // ComputeMergedHash returns the 16-char `merged_hash` user-facing
 // fingerprint of tenantID: SHA-256 over CanonicalJSON of the tenant's values
 // as written, one value per threshold (mergedHashInput, merged_hash.go),
@@ -1328,8 +1297,10 @@ func ComputeEffectiveConfig(
 // /effective's merged_hash (computeEffectiveConfigChainAt): both read
 // ParseChainDefaults' parses through writtenChain and hash
 // mergedHashInput, so the two cannot disagree; this one only skips the
-// view and the overlays' attribution that one also builds. layers as for
-// ComputeEffectiveConfig.
+// view and the overlays' attribution that one also builds. layers: the
+// tenant's platform overlay, the tree's profiles and whether the built-in
+// layer is withheld (TenantLayers; the zero value applies neither overlay
+// and merges the built-in layer).
 func ComputeMergedHash(
 	tenantDoc *TenantDoc,
 	tenantID string,
