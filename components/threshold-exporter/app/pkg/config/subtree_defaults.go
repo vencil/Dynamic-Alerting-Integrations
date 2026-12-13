@@ -696,8 +696,8 @@ func dimensionsNameBase(cfg *ThresholdConfig, key string) bool {
 // `dimensions:` itself names it) whose selector carries a label the root
 // `dimensions:` does not declare for that base — the one way such a key
 // is left without a row that is fixed in the root `_defaults.yaml`, not by
-// respelling the key. A misspelt base, a `_critical` tier (no base,
-// #3556) and a selector with no parsable label are false: those keep the
+// respelling the key. A misspelt base, a `_critical` tier (it has no
+// base of its own) and a selector with no parsable label are false: those keep the
 // verdict of a key the platform does not declare.
 func DimensionUndeclared(c *ThresholdConfig, key string) bool {
 	i := strings.Index(key, "{")
