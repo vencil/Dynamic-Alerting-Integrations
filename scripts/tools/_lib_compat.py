@@ -595,28 +595,6 @@ def require_project_root(start) -> "Path":
     return root
 
 
-#: ``_lib_label.ERROR_TEXT_MAX``, and :func:`_child_line` is
-#: ``_lib_label.child_line`` (its first line, head kept), here because this
-#: module imports nothing of the repo's: it is copied out alone with
-#: ``_lib_exitcodes`` (guard-defaults-impact). A test holds the two equal
-#: (``tests/shared/test_child_text_is_cut.py``, #4774).
-_ERROR_TEXT_MAX = 200
-_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-
-
-def _child_line(text: str) -> str:
-    """The first non-empty line of a child's *text* (split on ``\\n`` only),
-    control characters as ``?``, cut to :data:`_ERROR_TEXT_MAX` characters
-    (``…`` marks the cut); ``""`` when it has none."""
-    for line in text.split("\n"):
-        if line.strip():
-            said = _CONTROL_CHARS.sub("?", line.strip())
-            if len(said) > _ERROR_TEXT_MAX:
-                return said[:_ERROR_TEXT_MAX] + "…"
-            return said
-    return ""
-
-
 def require_git_project_root(start) -> "Path":
     """``require_project_root`` for a dev tool that also runs git on its tree.
 
@@ -684,7 +662,10 @@ def require_git_project_root(start) -> "Path":
 
     def _answer(proc, what: str) -> str:
         if proc.returncode != 0:
-            detail = _child_line(os.fsdecode(proc.stderr))
+            # Imported here, not at import time: this module imports nothing
+            # of the repo's then (it is copied out alone with _lib_exitcodes).
+            from _lib_label import child_line  # noqa: PLC0415
+            detail = child_line(proc.stderr)
             _refuse(f"`git {what}`: {detail or f'exit {proc.returncode}'}")
         return os.fsdecode(proc.stdout).rstrip("\n")
 

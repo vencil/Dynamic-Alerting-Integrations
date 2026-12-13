@@ -711,12 +711,15 @@ class TestPeerTextProperties:
 
     @given(st.text(max_size=600))
     @PILOT_SETTINGS
-    def test_keep_end_is_the_cleaned_text_or_its_marked_end(self, s):
-        """#4774: for a peer that names what to fix last."""
+    def test_keep_end_is_the_cleaned_text_or_its_two_ends(self, s):
+        """#4774: for a peer that says what went wrong first and names the
+        file last — both ends kept, the cut middle marked."""
         import _lib_label
+        n = _lib_label.ERROR_TEXT_MAX
         out, whole = _lib_label.peer_text(s, keep_end=True), lio.safe_label(s.strip())
-        assert out == whole or (out.startswith("…") and whole.endswith(out[1:])
-                                and len(out) == _lib_label.ERROR_TEXT_MAX + 1)
+        assert out == whole or (len(out) == n + 1 and out[n // 2] == "…"
+                                and whole.startswith(out[:n // 2])
+                                and whole.endswith(out[n // 2 + 1:]))
 
 
 class TestChildLineProperties:
@@ -742,7 +745,10 @@ class TestChildLineProperties:
         text = "\n  first\nmid\n" + "h" * n + "x end.yaml\n\n"
         assert _lib_label.child_line(text) == "first"
         assert _lib_label.child_line(text, last=True) == "h" * n + "…"
-        assert _lib_label.child_line(text, last=True, keep_end=True) == "…" + "h" * (n - 10) + "x end.yaml"
+        assert (_lib_label.child_line(text, last=True, keep_end=True)
+                == "h" * (n // 2) + "…" + "h" * (n // 2 - 10) + "x end.yaml")
+        assert (_lib_label.peer_text("why: " + "m" * n + " file.yaml", keep_end=True)
+                == "why: " + "m" * (n // 2 - 5) + "…" + "m" * (n // 2 - 10) + " file.yaml")
         assert _lib_label.peer_text("a" * n) == "a" * n == _lib_label.peer_text("a" * n, keep_end=True)
 
     def test_a_line_is_cut_on_lf_only(self):

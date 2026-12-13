@@ -108,12 +108,16 @@ def peer_text(text: Any, *, keep_end: bool = False) -> str:
     characters (``…`` marks the cut). The one cut for what a server says about
     itself, and for one line of a child's own text (#4626, #4774).
 
-    The head is kept; *keep_end* keeps the end instead, for a peer that names
-    what to fix last (da-guard puts the file at the end of its line)."""
+    The head is kept; *keep_end* keeps its end too, the middle cut, for a
+    peer that says what went wrong first and names the file last (da-guard's
+    ``duplicate tenant "x": defined in both <a> and <b>``)."""
     said = safe_label(str(text).strip())
     if len(said) <= ERROR_TEXT_MAX:
         return said
-    return "…" + said[-ERROR_TEXT_MAX:] if keep_end else said[:ERROR_TEXT_MAX] + "…"
+    if not keep_end:
+        return said[:ERROR_TEXT_MAX] + "…"
+    head = ERROR_TEXT_MAX // 2
+    return said[:head] + "…" + said[-(ERROR_TEXT_MAX - head):]
 
 
 def child_text(raw: "str | bytes | None") -> str:

@@ -6,7 +6,7 @@
 - 多行：``_lib_label.printable_stderr``（留尾、標示省略、控制字元換成 ``?``）；
   kubectl 的再先經 ``_lib_kubectl.kubectl_message`` 去掉 client-go 的 log。
 - 一行（表格欄、JSON detail）：``_lib_label.peer_text``（一行、200 字；預設留頭，
-  ``keep_end`` 留尾）；從多行裡挑一行給人看用 ``_lib_label.child_line``。
+  ``keep_end`` 頭尾都留、截中段）；從多行裡挑一行給人看用 ``_lib_label.child_line``。
 
 解碼與切行也只有一份（#4774）：``_lib_label.child_text``／``child_lines``。
 
@@ -43,8 +43,8 @@ proc.stderr.splitlines()`` 這類指派；先 ``.replace()`` 再切片；
 （``dx/``、多數 ``lint/``）。給程式解析的讀法（``json.loads``、regex、``in``）
 本來就不是顯示，不在形狀內。這些盲點裡已修的出口（kubectl、``_render_diff``、
 ``_lib_parse_tree``、generator service），由本檔末段的行為測試逐處釘住；
-``_lib_compat`` 只依賴 stdlib、被單獨複製出去，保留自己的一份截法，由
-``test_lib_compat_cuts_a_line_as_child_line_does`` 釘成與 ``child_line`` 相同。
+``_lib_compat`` 在 import 時不依賴 repo 的模組（會被單獨複製出去），所以在
+用到的函式裡才 import ``child_line``，不另留一份截法（#1538：只有一處定義）。
 
 已知誤抓（同樣因為不看流程與範圍）：重新指派成截過的值（``out =
 printable_stderr(out)``）、lambda 參數或 comprehension 變數與它同名、給程式解析
@@ -327,15 +327,22 @@ sys.path.insert(0, str(TOOLS / "ops"))
 _LONG = "x" * 5000
 
 
-def test_lib_compat_cuts_a_line_as_child_line_does() -> None:
-    """`_lib_compat` imports nothing of the repo's (it is copied out alone),
-    so it keeps its own copy of the cut: held equal to `child_line` here."""
+def test_lib_compat_names_gits_first_line_cut(tmp_path, monkeypatch, capsys) -> None:
+    """`require_git_project_root` shows git's refusal through `child_line`
+    (imported where it is used: `_lib_compat` imports nothing of the repo's
+    at import time), not a copy of the cut (#1538: one definition)."""
+    import subprocess
     import _lib_compat
     import _lib_label
-    for text in ["", " \n\n", "fatal: x\nhint: y", "a\x1b[2Jb", _LONG, " \t lead\n",
-                 "a\r\nb", "x\x85y\nz", " q", "\n\n" + _LONG + "\nz", "é" * 300]:
-        assert _lib_compat._child_line(text) == _lib_label.child_line(text), repr(text[:40])
-    assert _lib_compat._ERROR_TEXT_MAX == _lib_label.ERROR_TEXT_MAX
+    stderr = ("fatal: " + _LONG + "\x1b[2J\nhint: y\n").encode()
+    monkeypatch.setattr(_lib_compat, "require_project_root", lambda start: tmp_path)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k:
+                        subprocess.CompletedProcess(a[0], 128, b"", stderr))
+    with pytest.raises(SystemExit):
+        _lib_compat.require_git_project_root(tmp_path)
+    said = capsys.readouterr().err
+    assert _lib_label.child_line(stderr) in said and "hint" not in said, said[-80:]
+    assert len(said) < 600, len(said)
 
 
 def test_kubectl_reason_is_one_cut_line() -> None:
@@ -404,8 +411,9 @@ def test_consumer_read_reasons_are_cut() -> None:
     import _lib_consumer_read as c
     import _lib_label
     e = c.ConsumerReadError("da-crdecode exited 2", ["error: " + _LONG + "\x1b[2J", "more"])
-    assert e.reason() == _lib_label.peer_text("error: " + _LONG + "\x1b[2J; more")
-    assert e.detail() == "da-crdecode exited 2 | " + _lib_label.peer_text("error: " + _LONG + "\x1b[2J | more")
+    assert e.reason() == _lib_label.peer_text("error: " + _LONG + "\x1b[2J; more", keep_end=True)
+    assert e.detail() == "da-crdecode exited 2 | " + _lib_label.peer_text("error: " + _LONG + "\x1b[2J | more", keep_end=True)
+    assert e.reason().startswith("error: x") and e.reason().endswith("?[2J; more")
     assert c._reason(e) == e.reason() and c._reason(c.ConsumerReadError("x")) == "x"
     shown = c.error_text(e).split("\n")
     assert shown[0] == "da-crdecode exited 2" and shown[-1] == "  more", shown[-1]

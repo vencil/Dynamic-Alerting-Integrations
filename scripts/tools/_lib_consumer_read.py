@@ -204,13 +204,15 @@ class ConsumerReadError(Exception):
 
     def reason(self) -> str:
         """The binary's reason in one line (its lines joined with ``; ``),
-        through ``peer_text``; ``""`` when it said nothing (#4774)."""
-        return peer_text("; ".join(self.stderr_lines))
+        through ``peer_text``, both ends kept: a reader says the file first
+        and why last; ``""`` when it said nothing (#4774)."""
+        return peer_text("; ".join(self.stderr_lines), keep_end=True)
 
     def detail(self) -> str:
         """The one line, then the binary's reason (lines joined with `` | ``,
-        through ``peer_text``) — for a finding that has one line to say it in."""
-        said = peer_text(" | ".join(self.stderr_lines))
+        through ``peer_text``, both ends kept) — for a finding that has one
+        line to say it in."""
+        said = peer_text(" | ".join(self.stderr_lines), keep_end=True)
         return f"{self} | {said}" if said else str(self)
 
 
