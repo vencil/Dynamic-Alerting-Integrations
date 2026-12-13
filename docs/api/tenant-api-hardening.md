@@ -426,7 +426,7 @@ ADR-016 原本決定「租戶缺 `_metadata.{domain,region,environment}` 時由�
 
 舊版 client 會看到的新行為：
 
-- **新標頭**：`X-Request-ID` 出現在所有回應 → 可選擇 log / 不 log，沒有 breaking（自 #4798 起不再採用呼叫端送來的值，見 §2.2）
+- **新標頭**：`X-Request-ID` 出現在所有回應 → 可選擇 log / 不 log；v2.8.0 加入時沒有 breaking。⚠️ 自 #4798 起不再採用呼叫端送來的值，這一點是 breaking，見 §2.2
 - **新狀態碼**：`429`（rate limited）→ client 應 honor `Retry-After` 標頭，指數退避重試
 - **新 403**：對 cross-tenant group 操作 → client 應 surface 訊息給 user（已含完整禁用 tenant 列表）
 

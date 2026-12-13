@@ -426,7 +426,7 @@ A `GENERATOR_REJECTED`, `GENERATOR_BUSY` or 503 response carries the code, `reas
 
 New behaviours older clients will observe:
 
-- **New header**: `X-Request-ID` on every response — clients can log / ignore, no breaking change (since #4798 a caller-supplied value is no longer adopted; see §2.2)
+- **New header**: `X-Request-ID` on every response — clients can log / ignore; not breaking when v2.8.0 added it. ⚠️ Since #4798 a caller-supplied value is no longer adopted, which is breaking; see §2.2
 - **New status code**: `429` (rate limited) — clients should honour `Retry-After` and use exponential backoff
 - **New 403**: cross-tenant group operations — clients should surface the message (already lists every forbidden tenant)
 
