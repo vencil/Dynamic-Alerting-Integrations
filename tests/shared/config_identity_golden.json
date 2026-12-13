@@ -5,7 +5,7 @@
     "expected_directory_hash: SHA-256 over one record per kept key in byte-sorted key order, each `f`, NUL, the key, NUL, the SHA-256 hex digest of its bytes, newline (pkg/config treeIdentity; a ConfigMap yields no unreadable or NotFile record); kept = not dot-prefixed and a .yaml/.yml extension in any case.",
     "rename: the same data with key `from` renamed to `to` (a tenant file renamed into a platform one): the identity must move, since the key is in it.",
     "Computed with printf and sha256sum over the materialised files, not with any implementation.",
-    "Readers: components/threshold-exporter/app/config_identity_test.go, tests/ops/test_patch_config_identity.py (through da-guard parse-tree)."
+    "Readers: components/threshold-exporter/app/config_info_test.go (the exporter's da_config_info{config_hash}), components/threshold-exporter/app/cmd/da-guard/config_hash_parity_test.go (da-guard parse-tree's config_hash)."
   ],
   "schema": 1,
   "data": {

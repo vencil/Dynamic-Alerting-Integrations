@@ -3097,7 +3097,7 @@ Dangling Defaults Guard（v2.8.0）。Python 包裝 shell-out 到 `da-guard` Go 
 da-tools guard <subcommand> [flags]
 ```
 
-**walk 身分 `config_hash`**（[#3965](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3965)）：走過 `--config-dir` 的每份 JSON 文件（預設檢查、`parse-tree` tree mode、`served-values`、`effective`、`key-verdict`、`key-refs`、`compile-custom-alerts`）都帶 `config_hash`：這次 walk 讀到的樹的身分，讀同一份位元組時與 exporter 在 `/api/v1/config/identity` 回報的是同一個值（定義見 [API Reference §5](api/README.md)）。⚠️ Pod 掛的若是 `confd-split` 把 CRLF 正規化成 LF 後的切片， conf.d 有 CRLF 檔的 checkout 與 Pod 的值不同；要相等，請比對切片內容寫回的目錄或換行為 LF 的 conf.d。同一棵樹沒變時各文件的值相同，exit 3 時也照帶；`effective --overlay` 讀的不是磁碟上的樹，為 `null`。
+**walk 身分 `config_hash`**（[#3965](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3965)）：走過 `--config-dir` 的每份 JSON 文件（預設檢查、`parse-tree` tree mode、`served-values`、`effective`、`key-verdict`、`key-refs`、`compile-custom-alerts`）都帶 `config_hash`：這次 walk 讀到的樹的身分，讀同一份位元組時與 exporter 的 `da_config_info{config_hash}` 是同一個值，拿它比對就知道 Pod 是否已載入這棵樹。定義只有一份（`pkg/config` 的 `treeIdentity`）：這次 walk 讀的每個檔（相對路徑與內容的 SHA-256）、讀不到的每個項目（路徑）、名稱像設定檔卻不是檔案的每個項目（路徑與種類），各成一筆紀錄依序再 SHA-256；檔名在裡面，改名或搬目錄就是另一個值。⚠️ Pod 掛的若是 `confd-split` 把 CRLF 正規化成 LF 後的切片， conf.d 有 CRLF 檔的 checkout 與 Pod 的值不同；要相等，請比對切片內容寫回的目錄或換行為 LF 的 conf.d。同一棵樹沒變時各文件的值相同，exit 3 時也照帶；`effective --overlay` 讀的不是磁碟上的樹，為 `null`。
 
 **子命令**
 

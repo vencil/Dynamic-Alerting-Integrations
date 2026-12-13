@@ -1532,10 +1532,10 @@ func overlayCheck(absRoot, rel string, listed, mkdirs bool, unreadable []Unreada
 // the entry is dropped from what is served either way. Directories (Dirs)
 // are not in it: an empty directory changes no answer.
 //
-// ⛔ THE ONE DEFINITION. The exporter's config_hash (/api/v1/config/identity),
-// its flat- and hierarchical-mode change detection, and `da-guard parse-tree`
-// (whose config_hash patch-config takes as what a pod serving a ConfigMap
-// reports) all read this value; nothing re-implements it. Equal values need
+// ⛔ THE ONE DEFINITION. The exporter's served identity (da_config_info's
+// config_hash label), its flat- and hierarchical-mode change detection, and
+// `da-guard parse-tree`'s config_hash (what to compare that label with) all
+// read this value; nothing re-implements it. Equal values need
 // equal bytes: a pod mounting `da-guard confd-split`'s shards serves conf.d
 // with CRLF read as LF, so the walk of a checkout whose conf.d holds CRLF
 // files is not the pod's value; the tree confd-split's output holds (or an
