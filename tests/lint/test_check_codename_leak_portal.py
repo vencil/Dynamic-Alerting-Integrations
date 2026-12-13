@@ -511,6 +511,45 @@ def test_a_data_file_the_portal_fetches_is_scanned(tmp_path, monkeypatch, capsys
     assert "docs/assets/page.json:1: [Wave N] 'Wave 2'" in out, out
 
 
+@pytest.mark.parametrize("name,body,rc,needle", [
+    ("page.yaml", "title: Wave 2\n", 1, "docs/assets/page.yaml:1: [Wave N] 'Wave 2'"),
+    ("page.yml", "items:\n  - ok\n  - Wave 2\n", 1, "docs/assets/page.yml:3: [Wave N]"),
+    ("page.yaml", "desc: |\n  fine\n  Wave 2\n", 1, "docs/assets/page.yaml:3: [Wave N]"),
+    ("page.yaml", "title: ok\ncount: 3\n", 0, ""),
+    ("page.yaml", "title: [unclosed\n", 2, "is not YAML"),
+])
+def test_a_fetched_yaml_file_is_scanned(tmp_path, monkeypatch, capsys, name, body, rc, needle):
+    """#4570 (CodeRabbit round 7): fetchPageData takes YAML too
+    (api-fetch.js ``PAGE_DATA``); with no reader for it, every such call was
+    an exit 2 while lint-policy said the file is "not scanned". Its strings
+    are read like a JSON file's."""
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, f"fetchPageData('{name}')", data=None,
+                             repo_files={f"docs/assets/{name}": body})
+    _use_fixture(monkeypatch, root)
+    got, out = _layer1(monkeypatch, capsys, "--ci")
+    assert got == rc and needle in out, out
+
+
+@pytest.mark.parametrize("body,lines", [
+    ("desc: |\n  fine\n  Wave 2\n", [3]),
+    ("desc: >\n  fine\n  Wave 2\n", [3]),
+    ("title: ok and\n  Wave 2\n", [2]),
+    ('t: "a\\nWave 2"\n', [1]),            # an escaped newline: one source line
+    ("desc: >\n  fine Wave\n  2\n", [1]),   # folded: the match is in the value only
+    ("k: &x Wave 2\nj: *x\n", [1]),
+    # #4825 review: a block scalar's header comment is not its text
+    ("desc: | # Wave 2\n  fine\n", []),
+    ("desc: > # Wave 2\n  fine\n", []),
+    ("desc: |\n  Wave 2\n", [2]),
+])
+def test_a_yaml_scalar_is_reported_at_its_source_line(body, lines):
+    """#4570: a block, folded or multi-line plain scalar was reported at its
+    first line plus the offset of a line in its processed value."""
+    got = [line for line, *_ in ccl.scan_nodes(ccl.yaml_string_nodes(body))]
+    assert got == lines, got
+
+
 def test_a_clean_fetched_data_file_passes(tmp_path, monkeypatch, capsys):
     _require_bundler()
     root = _fetching_fixture(tmp_path, "fetchPageData('page.json')", data='{"title": "ok"}\n')
@@ -530,6 +569,55 @@ _BARREL3 = {"src/barrel3.js": f"import * as a from '{_API_FROM_SRC}';\nexport de
 _BARREL4 = {"src/barrel5.js": f"export * as x from '{_API_FROM_SRC}';\n",
             "src/barrel4.js": "export * from './barrel5.js';\n"}
 _NS_WHY = "used other than as ns.name or ns['literal']"
+
+
+_API_TWO = ("export async function fetchPageData(name) { return fetch(name); }\n"
+            "export const apiFetch = (url) => url;\n")
+
+
+@pytest.mark.parametrize("barrel,rc", [
+    # #4570 (CodeRabbit round 7): a barrel that re-exports only apiFetch does
+    # not hold fetchPageData; its namespace is an ordinary value.
+    (f"export {{ apiFetch }} from '{_API_FROM_SRC}';\n", 0),
+    (f"export {{ apiFetch as get }} from '{_API_FROM_SRC}';\n", 0),
+    # controls: the barrels that DO hold it stay fetch modules
+    (f"export {{ fetchPageData }} from '{_API_FROM_SRC}';\n", 2),
+    (f"export * from '{_API_FROM_SRC}';\n", 2),
+])
+def test_a_barrel_holds_fetch_page_data_only_if_it_re_exports_it(
+        tmp_path, monkeypatch, capsys, barrel, rc):
+    _require_bundler()
+    root = _portal_fixture(tmp_path, files={
+        "src/tool.jsx": "import * as b from './barrel.js';\n"
+                        "export default () => { String(b); return <p>x</p>; };\n",
+        "src/barrel.js": barrel, _API_REL: _API_TWO})
+    _use_fixture(monkeypatch, root)
+    got, out = _layer1(monkeypatch, capsys, "--ci")
+    assert got == rc, out
+    if rc == 2:
+        assert _NS_WHY in out, out
+@pytest.mark.parametrize("call,imports,files", [
+    ("y.a[k]('page.json')", "import * as y from './barrel6.js';\n",
+     {**_BARREL2, "src/barrel6.js": "export { a } from './barrel2.js';\n"}),
+    ("Reflect.get(y.a, 'fetchPageData')('page.json')", "import * as y from './barrel6.js';\n",
+     {**_BARREL2, "src/barrel6.js": "export { a } from './barrel2.js';\n"}),
+    ("y.d[k]('page.json')", "import * as y from './barrel7.js';\n",
+     {**_BARREL3, "src/barrel7.js": "export { default as d } from './barrel3.js';\n"}),
+    ("y.x[k]('page.json')", "import * as y from './barrel8.js';\n",
+     {**_BARREL4, "src/barrel8.js": "export { x } from './barrel5.js';\n"}),
+])
+def test_a_namespace_re_exported_by_name_keeps_its_barrel_a_fetch_module(
+        tmp_path, monkeypatch, capsys, call, imports, files):
+    """#4570: `export { a } from` a barrel where `a` is a fetchPageData
+    namespace carries fetchPageData, though `a` is not that name."""
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, call, extra="const k = 'fetchPageData';\n",
+                             imports=imports, files=files, data='{"title": "ok"}\n')
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2, out
+
+
 _DYN_WHY = "loads a module whose name is not a literal"
 _EVAL_WHY = "code built at run time"
 
@@ -545,6 +633,9 @@ _EVAL_WHY = "code built at run time"
     ("fetchPageData('missing.json')", "", None, None, "docs/assets/missing.json is not a file"),
     ("get('page.json')", "", f"import {{ fetchPageData as get }} from '{_FROM_TOOL}';\n", None,
      "fetchPageData as get"),
+    # #4825 review: a module name written as a string literal (ES2022)
+    ("get('page.json')", "", f"import {{ 'fetchPageData' as get }} from '{_FROM_TOOL}';\n", None,
+     "'fetchPageData' as get"),
     # N4: an element access the lint cannot resolve, on a module that holds it
     ("api['fetchPageData'](name)", "const name = 'page.json';\n", _NS, None,
      "not a call with a string literal"),
@@ -608,6 +699,21 @@ def test_a_fetch_whose_file_cannot_be_told_is_exit_2(tmp_path, monkeypatch, caps
     assert "runtime data was not scanned" in out, out
 
 
+def test_a_barrel_re_exporting_fetch_under_a_string_name_is_exit_2(tmp_path, monkeypatch,
+                                                                    capsys):
+    """#4825 review: `export { 'fetchPageData' as get } from` hands the loader
+    on under another name; the barrel is where that is told."""
+    _require_bundler()
+    files = {"src/barrel9.js": "export { 'fetchPageData' as get } from"
+             " './interactive/tools/_common/api/api-fetch.js';\n"}
+    _use_fixture(monkeypatch, _fetching_fixture(
+        tmp_path, "get('page.json')", imports="import { get } from './barrel9.js';\n",
+        files=files))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2, out
+    assert "src/barrel9.js:1: 'fetchPageData' as get" in out, out
+
+
 @pytest.mark.parametrize("call,imports,files", [
     ("api.fetchPageData('page.json'); api['fetchPageData']('page.json')", _NS, None),
     ("a.fetchPageData('page.json')", "import { a } from './barrel2.js';\n", _BARREL2),
@@ -668,6 +774,12 @@ _K = "const k = 'fetchPageData';\n"
     f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
     "declare const require: any;\n"
     f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
+    # #4570: a TS overload signature has no body; esbuild strips it like
+    # `declare`, so it shadows nothing
+    "function require(id: string): any;\n"
+    f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
+    "export function require(id: string): any;\n"
+    f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
 ])
 def test_require_other_than_a_direct_literal_call_is_exit_2(tmp_path, monkeypatch, capsys, body):
     """Round 5 S-1 (an allowlist): the one use of `require` that is read is
@@ -688,6 +800,12 @@ def test_require_other_than_a_direct_literal_call_is_exit_2(tmp_path, monkeypatc
     "export function g(o: any) { const { require } = o; return [require].length; }\n",
     "export const g = () => { try { return 1; } catch (require) { return [require].length; } };\n",
     "export const g = () => ({ require: 1 }).require + [1].length;\n",
+    # #4570 (CodeRabbit round 7): a CALL of a shadowing local is not the
+    # module loader either — neither with a computed argument nor with a
+    # literal naming the fetch module.
+    "export const g = (require: (s: string) => number, s: string) => require(s);\n",
+    "export function g(s: string) { const require = (x: string) => x.length; return require(s); }\n",
+    f"export const g = (require: (s: string) => number) => require('{_API_FROM_SRC}');\n",
 ])
 def test_a_shadowed_require_or_a_key_is_not_judged(tmp_path, monkeypatch, capsys, body):
     """The allowlist is about the module `require`: a local declaration that
@@ -1062,3 +1180,33 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
             hook_id, sorted(fired ^ (scanned | pages | unshipped)))
     assert {"docs/adr/UPPER.MD", "docs/getting-started/Mixed.Md", "docs/x.markdown",
             "docs/integration/n.MD"} <= scanned
+
+
+@pytest.mark.parametrize("lib,rc", [
+    ("export const v = 1;\n", 0),
+    # its load resolves against the page the bundle runs in, /assets/
+    ("export const v = () => fetch('page.json');\n", 1),
+])
+def test_a_bundle_input_outside_the_portal_and_docs_is_read(tmp_path, monkeypatch, capsys, lib, rc):
+    """#4570 (CodeRabbit round 7): a source the bundle imports from elsewhere
+    in the repo (``lib/x.js``) made ``page_base`` raise an uncaught
+    DockerfileParseError: there is no page for ``lib/``. Bundled, its
+    relative loads resolve against the document the bundle runs in."""
+    _require_bundler()
+    root = _portal_fixture(tmp_path, files={
+        "src/tool.jsx": "import { v } from '../../../lib/x.js';\n"
+                        "export default () => { String(v); return <p>x</p>; };\n"},
+        repo_files={"lib/x.js": lib, "docs/assets/page.json": '{"t": "Wave 2"}\n'})
+    _use_fixture(monkeypatch, root)
+    got, out = _layer1(monkeypatch, capsys, "--ci")
+    assert got == rc, out
+    if rc == 1:
+        assert "docs/assets/page.json:1: [Wave N]" in out, out
+
+
+def test_a_yaml_key_written_twice_is_not_read():
+    """#4111: the lint reads fetched YAML the strict way: a repeated key is
+    an error (`ValueError`, which the caller reports), not a last-one-wins
+    value."""
+    with pytest.raises(ValueError, match="(?i)duplicate"):
+        ccl.yaml_string_nodes("t: fine\nt: Wave 2\n")

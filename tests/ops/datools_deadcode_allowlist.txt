@@ -76,6 +76,7 @@ scripts/tools/_lib_parse_tree.py function names_carrier
 scripts/tools/_lib_parse_tree.py function threshold_values
 scripts/tools/_lib_tenant_values.py function recorded_at
 scripts/tools/_lib_yaml_strict.py function reject_equal_constructed_keys
+scripts/tools/_lib_yaml_strict.py function strict_compose_all
 scripts/tools/_lib_yaml_strict.py function strict_safe_load_all
 scripts/tools/ops/_init_confd_content.py function _gen_defaults_yaml
 scripts/tools/ops/_observed_map_lib.py function check_consistency

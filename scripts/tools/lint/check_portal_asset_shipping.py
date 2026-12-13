@@ -254,11 +254,27 @@ def _leading_literal(expr: str) -> tuple[str, bool] | None:
 
 
 def _assignment_rhs(text: str, name: str) -> str | None:
-    """Find ``const|let|var <name> = <rhs>`` in the same file and return the rhs."""
-    match = re.search(
-        r"\b(?:const|let|var)\s+" + re.escape(name) + r"\s*=\s*", text
-    )
-    return None if match is None else _read_expression(text, match.end())
+    """Find ``const <name> = <rhs>`` in the same file and return the rhs —
+    only when it is the file's one declaration of *name* (#4570).
+
+    A ``const`` is the one binding the language itself keeps to one value:
+    assigning it again, destructuring included, is a TypeError. A ``let`` or
+    ``var`` may be given another value in shapes no text match can list (a
+    destructuring pattern over lines, with a default or a comment inside, a
+    for-in/of variable, ``+=``), so a name declared with either is not traced
+    and reads as unresolvable (a violation, exit 1, unless exempted), never as
+    a wrong URL.
+
+    NOT COVERED: scopes. A parameter or inner declaration of the same name is
+    another binding, read past as before; two ``const`` declarations of it
+    (two scopes) are not traced."""
+    word = re.escape(name) + r"(?![\w$])"
+    if re.search(r"\b(?:let|var)\s+" + word, text):
+        return None
+    decls = list(re.finditer(r"\bconst\s+" + word + r"\s*=\s*", text))
+    if len(decls) != 1:
+        return None
+    return _read_expression(text, decls[0].end())
 
 
 def _resolve(expr: str, text: str, depth: int = 0) -> tuple[str, bool] | None:
@@ -312,13 +328,19 @@ def _to_url(base: str, literal: str) -> str | None:
     return url + "/" if joined.endswith("/") and not url.endswith("/") else url
 
 
-def extract_references(rel_path: str, text: str) -> list[tuple[str, str]]:
+def extract_references(rel_path: str, text: str, *,
+                       base: str | None = None) -> list[tuple[str, str]]:
     """Return ``(expression, url-or-empty)`` pairs for every load site.
 
     An empty url marks an unresolvable expression (EXEMPTIONS territory). A url
     ending in ``/`` is a directory requirement from a runtime-assembled path.
+    *base* is the URL directory relative references resolve against; by
+    default the page base of *rel_path* (:func:`page_base`). A bundle input
+    passes ``ASSETS_URL`` wherever it sits in the repo: bundled, it runs in
+    ``/assets/jsx-loader.html``.
     """
-    base = page_base(rel_path)
+    if base is None:
+        base = page_base(rel_path)
     found: list[tuple[str, str]] = []
     seen: set[str] = set()
 

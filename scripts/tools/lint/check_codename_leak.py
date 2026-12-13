@@ -379,6 +379,8 @@ PORTAL_ROOT = "tools/portal"
 #: Shipped files the TypeScript parser reads; ``.json`` is read here.
 PORTAL_SOURCE_SUFFIXES = (".js", ".jsx", ".ts", ".tsx")
 PORTAL_JSON_SUFFIX = ".json"
+#: fetchPageData also takes YAML (api-fetch.js ``PAGE_DATA``, #4570).
+PORTAL_YAML_SUFFIXES = (".yaml", ".yml")
 
 #: The node driver (ESM). It loads the lockfile's typescript from the
 #: portal's own node_modules and the build's front-matter strip from
@@ -536,7 +538,9 @@ for (const f of files) {
     } else if (n.kind === K.ExportAssignment && n.expression.kind === K.Identifier) {
       exportsOut.push({ spec: null, imported: n.expression.text, exported: 'default' });
     } else if (n.kind === K.CallExpression && (n.expression.kind === K.ImportKeyword
-               || (n.expression.kind === K.Identifier && n.expression.text === 'require'))) {
+               || (n.expression.kind === K.Identifier && n.expression.text === 'require'
+                   // a local that shadows the loader is another function (#4570)
+                   && !shadowed(n.expression)))) {
       const a = n.arguments[0];
       modules.push({ kind: 'dynamic', spec: literal(a) ? a.text : null,
                      line: line(n.getStart(sf)), text: n.getText(sf) });
@@ -635,6 +639,9 @@ for (const f of files) {
       if (ambient(st)) continue;
       if (st.kind === K.VariableStatement
           && st.declarationList.declarations.some((d) => bindsIn(d.name))) return true;
+      // A body-less function (a TS overload signature) is stripped by
+      // esbuild like `declare`: it shadows nothing.
+      if (st.kind === K.FunctionDeclaration && !st.body) continue;
       if ((st.kind === K.FunctionDeclaration || st.kind === K.ClassDeclaration)
           && st.name && st.name.text === REQ) return true;
       if (st.kind === K.ImportDeclaration && st.importClause && !st.importClause.isTypeOnly) {
@@ -671,6 +678,11 @@ for (const f of files) {
   };
   const visit = (n) => {
     if (n.kind === K.Identifier && n.text === FETCH) onFetchName(n);
+    // `export { 'fetchPageData' as get } from`: a module name may be a string
+    if (n.kind === K.StringLiteral && n.text === FETCH && n.parent
+        && (n.parent.kind === K.ImportSpecifier || n.parent.kind === K.ExportSpecifier)) {
+      onFetchName(n);
+    }
     if (n.kind === K.ElementAccessExpression) onElementAccess(n);
     onModule(n);
     onEval(n);
@@ -848,6 +860,8 @@ def tracked_markdown() -> list[Path]:
 #: ``function fetchPageData`` anywhere else is another function by that name,
 #: whose calls this lint would read as the real one's.
 FETCH_MODULE = "src/interactive/tools/_common/api/api-fetch.js"
+#: The function itself, by its exported name (the JS walk's ``FETCH``).
+_FETCH_NAME = "fetchPageData"
 #: How esbuild completes a relative import (build.mjs resolveExtensions).
 _RESOLVE_SUFFIXES = ("", ".js", ".jsx", ".ts", ".tsx",
                      "/index.js", "/index.jsx", "/index.ts", "/index.tsx")
@@ -932,7 +946,14 @@ def _fetch_page_data_files(parsed: dict[Path, dict], unknown: list[str]) -> set[
                 t = _resolve_import(path, e["spec"])
                 if t is None:
                     continue
-                if t in fetch_modules:
+                # A re-export holds fetchPageData only when it carries it:
+                # `export *`, `export * as x`, `export { fetchPageData }`, or
+                # a name that is itself such a namespace (`export { a } from`
+                # a barrel with `export * as a from` api-fetch).
+                # `export { apiFetch } from` api-fetch does not (#4570).
+                if t in fetch_modules and (
+                        e["imported"] in ("*all", "*", _FETCH_NAME)
+                        or e["imported"] in ns_exports.get(t, ())):
                     is_fetch = True
                     if e["imported"] == "*":       # export * as x from
                         names.add(e["exported"])
@@ -1029,14 +1050,19 @@ def _loaded_data_files(sources: list[Path], unknown: list[str]) -> set[Path]:
     assets = REPO_ROOT / PORTAL_PAGE_DIR
     pages = [p for p in _asset_shipping.scan_files(REPO_ROOT)
              if p.suffix.lower() in PORTAL_PAGE_SUFFIXES]
-    for path in sorted(set(pages) | {s for s in sources if s.is_relative_to(REPO_ROOT)}):
+    page_set = set(pages)
+    for path in sorted(page_set | {s for s in sources if s.is_relative_to(REPO_ROOT)}):
         rel = path.relative_to(REPO_ROOT).as_posix()
+        # A bundle input runs in /assets/jsx-loader.html wherever it sits in
+        # the repo (#4570: one outside tools/portal/ and docs/ had no page
+        # base and raised); a page resolves against itself.
+        base = None if path in page_set else _asset_shipping.ASSETS_URL
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError) as e:
             unknown.append(f"{rel}: cannot be read as UTF-8 ({e})")
             continue
-        for expr, url in _asset_shipping.extract_references(rel, text):
+        for expr, url in _asset_shipping.extract_references(rel, text, base=base):
             if not url:
                 if f"{rel}::{expr}" not in _asset_shipping.EXEMPTIONS:
                     unknown.append(f"{rel}: loads `{' '.join(expr.split())[:120]}`, "
@@ -1122,16 +1148,73 @@ def json_string_nodes(text: str) -> list[tuple[int, int, str]]:
     return out
 
 
+def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
+    """Every string scalar of a YAML document, keys included (the reason is
+    :func:`json_string_nodes`'), as ``(line, line, text)`` nodes at the line
+    each piece stands on. Numbers, booleans, null and the structure are not
+    text. Raises ``ValueError`` for text that is not YAML.
+
+    A plain, literal (``|``) or folded (``>``) scalar has no escapes, so its
+    source lines are its text: each is a node at its own line. A quoted one
+    may (``"a\\nb"``): its value, newlines joined by spaces, is one node at
+    the line it starts on — as is a folded value whose match spans lines."""
+    import yaml  # noqa: PLC0415 - only a portal that ships YAML needs it
+    from _lib_yaml_strict import strict_compose_all  # noqa: PLC0415
+    try:
+        docs = strict_compose_all(text)
+    except yaml.YAMLError as e:   # a repeated key included (#4111)
+        raise ValueError(str(e)) from None
+    lines = text.split("\n")
+    out: list[tuple[int, int, str]] = []
+    seen: set[int] = set()
+    stack = [d for d in docs if d is not None]
+    while stack:
+        node = stack.pop()
+        if id(node) in seen:          # an alias is the node it names
+            continue
+        seen.add(id(node))
+        if isinstance(node, yaml.ScalarNode):
+            if node.tag != "tag:yaml.org,2002:str":
+                continue
+            first, last = node.start_mark.line, node.end_mark.line
+            # a block scalar's first line is its header (`| # note`), not text
+            body = first + 1 if node.style in ("|", ">") else first
+            if node.style in (None, "|", ">") and last > first:
+                raw: set[tuple[str, str]] = set()
+                for i in range(body, min(last, len(lines) - 1) + 1):
+                    seg = lines[i]
+                    if i == last:
+                        seg = seg[:node.end_mark.column]
+                    if i == first:
+                        seg = seg[node.start_mark.column:]
+                    out.append((i + 1, i + 1, seg))
+                    raw.update(scan_line(seg))
+                # folding joins lines: a name split over two is one only in
+                # the value
+                joined = node.value.replace("\n", " ")
+                if not set(scan_line(joined)) <= raw:
+                    out.append((first + 1, first + 1, joined))
+            else:
+                out.append((first + 1, first + 1, node.value.replace("\n", " ")))
+        elif isinstance(node, yaml.SequenceNode):
+            stack.extend(node.value)
+        elif isinstance(node, yaml.MappingNode):
+            for k, v in node.value:
+                stack.extend((k, v))
+    return sorted(out)
+
+
 def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
                          ) -> dict[Path, list[tuple[int, int, str]]]:
     """Every user-visible piece of text of each shipped portal file in
     *paths*, as ``(start_line, end_line, text)``: a source's literals and
-    JSX text (the TypeScript parser), a JSON file's strings.
+    JSX text (the TypeScript parser), a JSON or YAML file's strings.
 
     Raises :class:`PortalParseUnavailable` when node or the portal's
     typescript is missing, the run does not cover every file, a file cannot
     be read as UTF-8 (esbuild reads it as UTF-8 and ships it all the same:
-    unread is unscanned, not clean), a JSON file is not JSON, or a file is of
+    unread is unscanned, not clean), a JSON / YAML file is not JSON / YAML,
+    or a file is of
     a type nothing here reads."""
     out: dict[Path, list[tuple[int, ...]]] = {}
     sources: list[Path] = []
@@ -1149,6 +1232,13 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
             except ValueError as e:
                 raise PortalParseUnavailable(
                     f"{p.as_posix()} is not JSON ({e}): its strings were not scanned") from None
+            continue
+        if suffix in PORTAL_YAML_SUFFIXES:
+            try:
+                out[p] = yaml_string_nodes(text)
+            except ValueError as e:
+                raise PortalParseUnavailable(
+                    f"{p.as_posix()} is not YAML ({e}): its strings were not scanned") from None
             continue
         if suffix not in PORTAL_SOURCE_SUFFIXES:
             raise PortalParseUnavailable(
@@ -1256,11 +1346,17 @@ def iter_files(scan_paths: list[str]) -> list[Path]:
     out: list[Path] = []
     seen: set[Path] = set()
 
+    root = REPO_ROOT.resolve()
+
     def add(f: Path) -> None:
         r = f.resolve()
         if r not in seen and r not in allowlist_paths:
             seen.add(r)
-            out.append(f)
+            # The file, not a link to it (#4570): diff mode asks git for the
+            # lines added to the path it is given, and a link's are its
+            # target string. A target outside the repo has no diff to ask
+            # for; it keeps the path it was reached by.
+            out.append(r if r.is_relative_to(root) else f)
 
     if any(e.rstrip("/") == DATOOLS_HELP_ROOT for e in scan_paths):
         help_files = datools_shipped_python()

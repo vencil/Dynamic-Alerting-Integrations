@@ -239,6 +239,7 @@ modules:
       _strict_loader_class: "Loader-class selector + type guard (#2123); example-pinned (TypeError on a non-strict loader)"
       strict_safe_load: "I/O-free but a thin driver over a PyYAML loader (#2123); matrix, parser-preservation and python/object refusal pinned in tests/shared/test_yaml_strict_loader.py"
       strict_safe_load_all: "Lazy multi-document driver (#2123); laziness and refusal pinned in tests/shared/test_yaml_strict_loader.py"
+      strict_compose_all: "Node-tree driver: raise_on_duplicate_key per composed document (#4111); refusal pinned in tests/lint/test_check_codename_leak_portal.py::test_a_yaml_key_written_twice_is_not_read"
 
   scripts/tools/_lib_yaml.py:
     excluded:
