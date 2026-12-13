@@ -610,9 +610,11 @@ def test_real_validation_candidates_are_derived():
     never be lifted (#3979). Being a candidate does not arm a key: shipping
     one by default is a separate decision: #4719 shipped Kafka URP and MongoDB
     replication lag and kept jvm_gc_time_percent operator (none of the
-    monitoring products checked alerts on GC time by default)."""
+    monitoring products checked alerts on GC time by default). jvm_memory
+    rejoined on 2026-12-13: #3976 lifted its aggregation_bug blocker."""
     doc = lib.build_registry_doc()
-    assert lib.validation_candidates(doc) == frozenset({"jvm_gc_time_percent"})
+    assert lib.validation_candidates(doc) == frozenset(
+        {"jvm_gc_time_percent", "jvm_memory"})
 
 
 def test_the_old_jvm_gc_key_is_retired_not_aliased():
@@ -638,10 +640,21 @@ def test_former_candidates_point_at_their_tracking_issue():
     doc = lib.build_registry_doc()
     keys = doc["keys"]
     got = {k: (keys[k]["blocker"]["kind"], keys[k]["blocker"]["tracking"])
-           for k in ("jvm_memory", "redis_replication_lag")}
-    assert got == {
-        "jvm_memory": ("aggregation_bug", 3976),
-        "redis_replication_lag": ("unmeasured", 4707)}
+           for k in ("redis_replication_lag",)}
+    assert got == {"redis_replication_lag": ("unmeasured", 4707)}
+
+
+def test_jvm_memory_is_a_candidate_again_and_still_operator_supplied():
+    """#3976 replaced the summed-pool reading with a per-pool one, which
+    reaches 95 before OutOfMemoryError on Parallel GC and OpenJ9 balanced.
+    That lifted the aggregation_bug blocker; the owner kept the key
+    operator-supplied (2026-12-13), so it is a validation candidate again
+    (pinned in test_real_validation_candidates_are_derived), as it was after
+    #3928."""
+    doc = lib.build_registry_doc()
+    entry = doc["keys"]["jvm_memory"]
+    assert "blocker" not in entry
+    assert entry["arming"] == "operator"
 
 
 # #3783: the declared danielqsj/kafka_exporter exports neither metric (one is a
