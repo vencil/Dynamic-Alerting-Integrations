@@ -13,8 +13,9 @@ import (
 // router: the probe exemption covers only the requests a probe route answers —
 // a GET with no query that chi routes to it. "/metric%73" decodes to
 // "/metrics" but chi routes it on its escaped path and answers 404; another
-// method is a 405 (HEAD included: the probes are GET routes); a query is a
-// 400. Each is charged, so at one request a minute the second is a 429.
+// method is a 405 (HEAD included: the probes are GET routes); a query naming
+// a parameter is a 400, and "?&&", naming none, is answered. Each is charged,
+// so at one request a minute the second is a 429.
 func TestRateLimit_ProbeExemptionFollowsTheRoute(t *testing.T) {
 	t.Parallel()
 	router := func(t *testing.T) http.Handler {

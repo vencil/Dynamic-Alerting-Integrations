@@ -42,9 +42,10 @@ type RateLimitConfig struct {
 }
 
 // skipsRateLimit reports whether r is exempt from the limiter (#4799): exactly
-// the requests the probe routes answer — a GET (the probes are registered for
-// GET only, so HEAD is a 405), with no query (they accept none, so any query
-// is a 400), whose RoutingPath is in cfg.SkipPaths. Anything wider is an
+// the requests a probe route answers that carry no query string — a GET (the
+// probes are registered for GET only, so HEAD is a 405), with RawQuery empty
+// (a query naming a parameter is a 400; "?&&", naming none, is answered but
+// still charged), whose RoutingPath is in cfg.SkipPaths. Anything wider is an
 // error answer nobody pays for: matching on r.URL.Path exempted "/metric%73",
 // which chi routes on its escaped path and answers 404; any method was exempt,
 // so POST /metrics was an unmetered 405.
