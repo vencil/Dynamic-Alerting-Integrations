@@ -22,8 +22,9 @@ import (
 // every tenant a file declares parses the file once instead of once per
 // tenant (a file declaring T tenants was parsed T times per cold load
 // and per reload, each parse also paying yaml.v3's duplicate-key check over
-// the whole `tenants:` mapping — quadratic in T). The byte-input merge
-// (ComputeEffectiveConfig) is built on it, so the two cannot
+// the whole `tenants:` mapping — quadratic in T). Every merge takes the
+// tenant file as a TenantDoc (ComputeMergedHash, the effective resolver), so a
+// file parsed once for all its tenants and a file parsed per tenant cannot
 // drift: same merged result, same errors.
 //
 // ⛔ Isolation between the tenants sharing one TenantDoc — chosen: COPY, not
