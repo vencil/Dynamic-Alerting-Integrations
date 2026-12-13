@@ -9,7 +9,12 @@ purpose: |
     done     it was undone
     failed   undoing failed: says so, with what the user can do, and stays
              until dismissed (role="alert")
+  Outside the failed phase it has no role of its own: ToolShell puts it in a
+  role="status" region that stays in the page. Pointer over it or focus in
+  it holds the countdown (onHold); focus that has nowhere to be lands on it.
 ---
+
+import { useEffect, useRef } from 'react';
 
 const t = (zh, en) => (window.__t || ((_z, e) => e))(zh, en);
 
@@ -36,22 +41,41 @@ const action = {
   cursor: 'pointer',
 };
 
-function UndoToast({ toast, onUndo, onDismiss }) {
+function UndoToast({ toast, onUndo, onDismiss, onHold, boxRef }) {
   const failed = toast.phase === 'failed';
+  const undoRef = useRef(null);
+  const dismissRef = useRef(null);
+  // A new toast, or a new phase, whose trigger is gone (focus fell to
+  // <body>, or the focused element was removed: the deleted row's button)
+  // takes focus itself, so a keyboard user can still reach Undo. So does
+  // focus left on the box after the running phase.
+  useEffect(() => {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.isConnected && a !== boxRef.current) return;
+    (undoRef.current || dismissRef.current || boxRef.current)?.focus();
+  }, [toast.id, toast.phase, boxRef]);
+  const hold = onHold || (() => {});
   return (
     <div
-      role={failed ? 'alert' : 'status'}
-      aria-live={failed ? 'assertive' : 'polite'}
+      ref={boxRef}
+      // Focusable only while it has no button (running), so focus that was
+      // on Undo stays in the toast; never a click target of its own.
+      tabIndex={toast.phase === 'running' ? -1 : undefined}
+      role={failed ? 'alert' : undefined}
       data-testid="undo-toast"
       data-phase={toast.phase}
       style={failed ? failedBox : box}
+      onMouseEnter={() => hold('hover', true)}
+      onMouseLeave={() => hold('hover', false)}
+      onFocus={() => hold('focus', true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) hold('focus', false); }}
     >
       <span>{toast.text}</span>
       {toast.phase === 'offer' && (
-        <button type="button" style={action} onClick={onUndo}>{toast.undoLabel || t('復原', 'Undo')}</button>
+        <button ref={undoRef} type="button" style={action} onClick={onUndo}>{toast.undoLabel || t('復原', 'Undo')}</button>
       )}
       {toast.phase !== 'running' && (
-        <button type="button" style={action} aria-label={t('關閉通知', 'Dismiss')} onClick={onDismiss}>✕</button>
+        <button ref={dismissRef} type="button" style={action} aria-label={t('關閉通知', 'Dismiss')} onClick={onDismiss}>✕</button>
       )}
     </div>
   );

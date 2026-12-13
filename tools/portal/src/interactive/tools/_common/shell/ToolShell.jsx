@@ -102,7 +102,7 @@ function CapabilityBanner({ capability }) {
   );
 }
 
-function ShellHeader({ title }) {
+function ShellHeader({ title, titleRef }) {
   const [theme, setTheme] = useState(() => window.__DA_THEME_PREF || 'system');
   useEffect(() => {
     const onChange = (e) => setTheme(e.detail || window.__DA_THEME_PREF || 'system');
@@ -120,7 +120,8 @@ function ShellHeader({ title }) {
         {name && (
           <>
             <span aria-hidden="true" style={current}>/</span>
-            <span aria-current="page" style={current}>{name}</span>
+            {/* tabIndex -1: where focus goes when the undo toast it was in closes. */}
+            <span ref={titleRef} tabIndex={-1} aria-current="page" style={current}>{name}</span>
           </>
         )}
       </nav>
@@ -128,7 +129,7 @@ function ShellHeader({ title }) {
         <button type="button" id="kbd-hint" style={toolButton} aria-label={t('說明：鍵盤快捷鍵', 'Help: keyboard shortcuts')}
           title={t('鍵盤快捷鍵（?）', 'Keyboard shortcuts (?)')} onClick={() => chrome().showShortcuts?.()}>?</button>
         <button type="button" id="lang-toggle" style={toolButton} lang={zh ? 'en' : 'zh'}
-          aria-label={zh ? 'Switch to English' : '切換成中文'} onClick={() => chrome().toggleLang?.()}>
+          aria-label={zh ? 'EN – Switch to English' : '中文 – 切換成中文'} onClick={() => chrome().toggleLang?.()}>
           {zh ? 'EN' : '中文'}
         </button>
         <button type="button" id="theme-toggle" style={toolButton} aria-label={themeLabel(theme)} title={themeLabel(theme)}
@@ -157,21 +158,60 @@ function useConfirmHost() {
   return { request, confirm, resolve };
 }
 
-function useUndoHost() {
+function useUndoHost(titleRef) {
   const [toast, setToast] = useState(null);
   const timer = useRef(null);
   const offer = useRef(null);
   // Each toast's number: an Undo that answers after a newer toast came up
   // leaves that toast alone (its own offer is still open).
   const generation = useRef(0);
+  // The toast's box, so closing it can tell whether focus was inside.
+  const boxRef = useRef(null);
+  // Pointer over the toast, or focus in it, holds the countdown; leaving
+  // both resumes it with the time that was left (WCAG 2.2.1).
+  const holds = useRef({ hover: false, focus: false });
+  const deadline = useRef(0);
+  const remaining = useRef(null);
+  const held = () => holds.current.hover || holds.current.focus;
   const clear = () => { clearTimeout(timer.current); timer.current = null; };
-  const closeAfter = (ms) => { clear(); timer.current = setTimeout(() => { timer.current = null; setToast(null); }, ms); };
+  const close = () => {
+    clear();
+    remaining.current = null;
+    // Focus inside the toast goes to the tool's name, not to <body>.
+    if (boxRef.current && boxRef.current.contains(document.activeElement) && titleRef.current) {
+      titleRef.current.focus();
+    }
+    holds.current = { hover: false, focus: false };
+    setToast(null);
+  };
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const closeAfter = (ms) => {
+    clear();
+    if (held()) { remaining.current = ms; return; }
+    remaining.current = null;
+    deadline.current = Date.now() + ms;
+    timer.current = setTimeout(() => { timer.current = null; closeRef.current(); }, ms);
+  };
   useEffect(() => clear, []);
+
+  const hold = useCallback((what, on) => {
+    const was = held();
+    holds.current = { ...holds.current, [what]: on };
+    const now = held();
+    if (!was && now && timer.current) {
+      remaining.current = Math.max(0, deadline.current - Date.now());
+      clear();
+    } else if (was && !now && remaining.current !== null) {
+      closeAfter(remaining.current);
+    }
+  }, []);
 
   const showUndo = useCallback((opts) => {
     generation.current += 1;
     offer.current = opts;
-    setToast({ phase: 'offer', text: opts.message, undoLabel: opts.undoLabel });
+    holds.current = { hover: false, focus: false };
+    setToast({ id: generation.current, phase: 'offer', text: opts.message, undoLabel: opts.undoLabel });
     closeAfter(UNDO_MS);
   }, []);
   const undo = useCallback(async () => {
@@ -179,8 +219,9 @@ function useUndoHost() {
     if (!opts) return;
     offer.current = null;
     clear();
+    remaining.current = null;
     const mine = generation.current;
-    setToast({ phase: 'running', text: t('正在復原…', 'Undoing…') });
+    setToast({ id: mine, phase: 'running', text: t('正在復原…', 'Undoing…') });
     let r;
     try {
       r = await opts.onUndo();
@@ -189,31 +230,38 @@ function useUndoHost() {
     }
     if (generation.current !== mine) return;
     if (r && r.ok) {
-      setToast({ phase: 'done', text: opts.undoneMessage || t('已復原。', 'Undone.') });
+      setToast({ id: mine, phase: 'done', text: opts.undoneMessage || t('已復原。', 'Undone.') });
       closeAfter(DONE_MS);
     } else {
       const why = r && r.message ? ` ${r.message}` : '';
-      setToast({ phase: 'failed', text: (opts.failedMessage || t('復原失敗：剛才的動作仍然有效。', 'Undo failed: what you did still stands.')) + why });
+      setToast({ id: mine, phase: 'failed', text: (opts.failedMessage || t('復原失敗：剛才的動作仍然有效。', 'Undo failed: what you did still stands.')) + why });
     }
   }, []);
-  const dismiss = useCallback(() => { clear(); offer.current = null; setToast(null); }, []);
-  return { toast, showUndo, undo, dismiss };
+  const dismiss = useCallback(() => { offer.current = null; closeRef.current(); }, []);
+  return { toast, showUndo, undo, dismiss, hold, boxRef };
 }
 
 function ToolShell({ title, children }) {
   const [capability, setCapability] = useState(null);
   const capabilityValue = useMemo(() => ({ capability, report: setCapability }), [capability]);
   const { request, confirm, resolve } = useConfirmHost();
-  const { toast, showUndo, undo, dismiss } = useUndoHost();
+  const titleRef = useRef(null);
+  const { toast, showUndo, undo, dismiss, hold, boxRef } = useUndoHost(titleRef);
+  const failed = toast && toast.phase === 'failed';
+  const toastEl = toast && <UndoToast toast={toast} onUndo={undo} onDismiss={dismiss} onHold={hold} boxRef={boxRef} />;
   return (
     <CapabilityContext.Provider value={capabilityValue}>
       <ConfirmContext.Provider value={confirm}>
         <UndoContext.Provider value={showUndo}>
-          <ShellHeader title={title} />
+          <ShellHeader title={title} titleRef={titleRef} />
           <CapabilityBanner capability={capability} />
           {children}
           {request && <ConfirmDialog request={request} onResolve={resolve} />}
-          {toast && <UndoToast toast={toast} onUndo={undo} onDismiss={dismiss} />}
+          {/* The live region is always in the page and only its content
+              changes: a region inserted together with its text is often not
+              read. A failed undo is an alert of its own instead. */}
+          <div role="status" aria-live="polite" data-testid="undo-live">{!failed && toastEl}</div>
+          {failed && toastEl}
         </UndoContext.Provider>
       </ConfirmContext.Provider>
     </CapabilityContext.Provider>

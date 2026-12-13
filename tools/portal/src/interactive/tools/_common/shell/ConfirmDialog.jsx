@@ -99,14 +99,14 @@ function ConfirmDialog({ request, onResolve }) {
         role={danger ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-labelledby="da-confirm-title"
-        aria-describedby="da-confirm-consequence"
+        aria-describedby={request.body ? 'da-confirm-body da-confirm-consequence' : 'da-confirm-consequence'}
         data-testid="confirm-dialog"
         data-tone={danger ? 'danger' : 'default'}
         style={panel}
         onKeyDown={onKeyDown}
       >
         <h2 id="da-confirm-title" style={titleStyle}>{request.title}</h2>
-        {request.body && <p style={textStyle}>{request.body}</p>}
+        {request.body && <p id="da-confirm-body" style={textStyle}>{request.body}</p>}
         <p id="da-confirm-consequence" data-testid="confirm-consequence" style={danger ? dangerConsequence : consequenceStyle}>
           {request.consequence}
         </p>

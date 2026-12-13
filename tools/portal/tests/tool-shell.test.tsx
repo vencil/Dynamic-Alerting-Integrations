@@ -46,12 +46,27 @@ describe('ToolShell header', () => {
     (window as any).__daChrome = chrome;
     render(<ToolShell title="X"><div /></ToolShell>);
     fireEvent.click(screen.getByRole('button', { name: /keyboard shortcuts/ }));
-    fireEvent.click(screen.getByRole('button', { name: '切換成中文' }));
+    fireEvent.click(screen.getByRole('button', { name: '中文 – 切換成中文' }));
     fireEvent.click(screen.getByRole('button', { name: /^Theme:/ }));
     expect(chrome.showShortcuts).toHaveBeenCalledTimes(1);
     expect(chrome.toggleLang).toHaveBeenCalledTimes(1);
     expect(chrome.cycleTheme).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: /^Theme: dark/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['en', '中文'],
+    ['zh', 'EN'],
+  ])('the language button\'s name starts with the text it shows (WCAG 2.5.3) — page in %s', (lang, shown) => {
+    (window as any).__DA_LANG = lang;
+    try {
+      render(<ToolShell title="X"><div /></ToolShell>);
+      const btn = document.getElementById('lang-toggle')!;
+      expect(btn.textContent).toBe(shown);
+      expect(btn.getAttribute('aria-label')!.startsWith(shown)).toBe(true);
+    } finally {
+      delete (window as any).__DA_LANG;
+    }
   });
 
   it('follows a theme change made elsewhere (the d key)', () => {
@@ -145,6 +160,25 @@ describe('ConfirmDialog via useConfirm()', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('the dialog is described by its body and its consequence', async () => {
+    render(<ToolShell title="X"><Asker tone="danger" onAnswer={() => {}} /></ToolShell>);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveAccessibleDescription('Body text Removed at once.');
+  });
+
+  it('without a body it is described by the consequence alone', async () => {
+    function NoBody() {
+      const confirm = useConfirm();
+      return <button type="button" onClick={() => confirm({ title: 'T?', consequence: 'C.', confirmLabel: 'Go' })}>Ask</button>;
+    }
+    render(<ToolShell title="X"><NoBody /></ToolShell>);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.getAttribute('aria-describedby')).toBe('da-confirm-consequence');
+    expect(dialog).toHaveAccessibleDescription('C.');
+  });
+
   it('default: focus on the confirm button', async () => {
     render(<ToolShell title="X"><Asker tone="default" onAnswer={() => {}} /></ToolShell>);
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
@@ -204,6 +238,8 @@ describe('undo toast via useUndoToast()', () => {
   it('offers Undo for 10 seconds, then goes', () => {
     vi.useFakeTimers();
     render(<ToolShell title="X"><Deleter onUndo={async () => ({ ok: true })} /></ToolShell>);
+    // As a browser does on click: the trigger has focus (and keeps it).
+    screen.getByRole('button', { name: 'Delete' }).focus();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(screen.getByTestId('undo-toast')).toHaveTextContent('Group "g" deleted.');
     act(() => { vi.advanceTimersByTime(9999); });
@@ -252,5 +288,109 @@ describe('undo toast via useUndoToast()', () => {
     expect(toast).toHaveAttribute('data-phase', 'offer');
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(second).toHaveBeenCalledTimes(1));
+  });
+});
+
+// A trigger that goes away with what it deleted (a row's own Delete button).
+function SelfRemover() {
+  const showUndo = useUndoToast();
+  const [gone, setGone] = useState(false);
+  return gone ? <p>row removed</p> : (
+    <button type="button" onClick={() => { setGone(true); showUndo({ message: 'Row deleted.', onUndo: async () => ({ ok: true }) }); }}>
+      Delete row
+    </button>
+  );
+}
+
+describe('undo toast: timing, focus and the live region', () => {
+  it('pointer over the toast holds the countdown; leaving resumes it with the time that was left', () => {
+    vi.useFakeTimers();
+    render(<ToolShell title="X"><Deleter onUndo={async () => ({ ok: true })} /></ToolShell>);
+    screen.getByRole('button', { name: 'Delete' }).focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    act(() => { vi.advanceTimersByTime(4000); });
+    fireEvent.mouseEnter(screen.getByTestId('undo-toast'));
+    act(() => { vi.advanceTimersByTime(60000); });
+    expect(screen.getByTestId('undo-toast')).toBeInTheDocument();
+    fireEvent.mouseLeave(screen.getByTestId('undo-toast'));
+    act(() => { vi.advanceTimersByTime(5999); });
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.queryByTestId('undo-toast')).toBeNull();
+  });
+
+  it('focus in the toast holds the countdown; focus leaving resumes it', () => {
+    vi.useFakeTimers();
+    render(<ToolShell title="X"><Deleter onUndo={async () => ({ ok: true })} /></ToolShell>);
+    const trigger = screen.getByRole('button', { name: 'Delete' });
+    fireEvent.click(trigger);
+    act(() => { screen.getByRole('button', { name: 'Undo' }).focus(); });
+    act(() => { vi.advanceTimersByTime(60000); });
+    expect(screen.getByTestId('undo-toast')).toBeInTheDocument();
+    act(() => { trigger.focus(); });
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(screen.queryByTestId('undo-toast')).toBeNull();
+  });
+
+  it('when the button that deleted is gone, focus goes to Undo instead of <body>', () => {
+    render(<ToolShell title="X"><SelfRemover /></ToolShell>);
+    const trigger = screen.getByRole('button', { name: 'Delete row' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    expect(screen.queryByRole('button', { name: 'Delete row' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
+  });
+
+  it('when the trigger is still there, focus stays on it', () => {
+    render(<ToolShell title="X"><Deleter onUndo={async () => ({ ok: true })} /></ToolShell>);
+    const trigger = screen.getByRole('button', { name: 'Delete' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closing the toast with focus inside moves focus to the tool name, not <body>', () => {
+    render(<ToolShell title="Group Tool"><SelfRemover /></ToolShell>);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete row' }));
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss' });
+    act(() => { dismissBtn.focus(); });
+    fireEvent.click(dismissBtn);
+    expect(screen.queryByTestId('undo-toast')).toBeNull();
+    const name = screen.getByText('Group Tool');
+    expect(name).toHaveAttribute('tabindex', '-1');
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('keeps focus in the toast while undoing, then on Dismiss', async () => {
+    render(<ToolShell title="X"><SelfRemover /></ToolShell>);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete row' }));
+    const undoBtn = screen.getByRole('button', { name: 'Undo' });
+    expect(document.activeElement).toBe(undoBtn);
+    fireEvent.click(undoBtn);
+    await waitFor(() => expect(screen.getByTestId('undo-toast')).toHaveAttribute('data-phase', 'done'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Dismiss' }));
+  });
+
+  it('the status region is in the page before any toast, and only its content changes', () => {
+    render(<ToolShell title="X"><Deleter onUndo={async () => ({ ok: true })} /></ToolShell>);
+    const region = screen.getByTestId('undo-live');
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(region).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByTestId('undo-live')).toBe(region);
+    expect(region).toContainElement(screen.getByTestId('undo-toast'));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.getByTestId('undo-live')).toBe(region);
+    expect(region).toBeEmptyDOMElement();
+  });
+
+  it('a failed undo is announced as an alert, outside the polite region', async () => {
+    render(<ToolShell title="X"><Deleter onUndo={async () => ({ ok: false })} /></ToolShell>);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    const alert = await screen.findByRole('alert');
+    expect(screen.getByTestId('undo-live')).not.toContainElement(alert);
+    expect(screen.getByTestId('undo-live')).toBeEmptyDOMElement();
   });
 });

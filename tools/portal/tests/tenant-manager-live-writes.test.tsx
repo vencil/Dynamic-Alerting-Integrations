@@ -210,8 +210,9 @@ describe('TenantManager — group delete waits for tenant-api', () => {
     fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Existing/ }));
     await answerConfirm('Delete group');
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    const failed = await screen.findByTestId('undo-toast');
-    await waitFor(() => expect(failed).toHaveAttribute('data-phase', 'failed'));
+    // The failed toast is a new alert element (outside the polite region).
+    const failed = await screen.findByRole('alert');
+    expect(failed).toHaveAttribute('data-phase', 'failed');
     expect(failed).toHaveTextContent(/could not be restored, so it stays deleted.*Could not reach tenant-api/);
     expect(within(sidebar).queryByRole('button', { name: /Select group: Existing/ })).toBeNull();
   });
