@@ -590,7 +590,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE)",
+                        "description": "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE), each a writable tenant id, none twice",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -1308,7 +1308,7 @@ const docTemplate = `{
         },
         "/api/v1/tenants/{id}/custom-alerts": {
             "put": {
-                "description": "Merges the supplied recipe array into the tenant's\n` + "`" + `_custom_alerts` + "`" + ` (comment-preserving AST edit), validates\n(S5 Go validator), and commits. Optimistic concurrency via\nbase_hash (409 on drift). Empty array deletes the key.\n409 TENANT_CONFIG_NOT_LOADABLE config_error not_round_trippable when re-encoding the tenant file would change content other than _custom_alerts (#2903; the message names the first difference inside the tenant's own block; nothing written).\n409 TENANT_CONFIG_NOT_LOADABLE (with tenant_id, config_error) when the tenant's file cannot be loaded as a\ntenant config (malformed_yaml | invalid_config, as on GET): repair the tenant file itself first. A\nwhole-file PUT /api/v1/tenants/{id} replaces it (an API-shaped file only: one that is not YAML, or\nis shared with other tenants, is git-managed and repaired in git); when parse-tree refuses the file (its kind\nis in parse_tree_kind, #3206) or that PUT's end-of-life check cannot read it, the PUT needs write permission on\nall tenants, and any other caller asks one who has it or repairs the file in git. Also 409 TENANT_CONFIG_NOT_LOADABLE with config_error\nnot_regular_file when the tenant's conf.d file is not a regular file: nothing is read or written, and the\nwhole-file PUT refuses it too, so replace it with a regular file in git.\n409 TENANT_TREE_UNREADABLE as on PUT /api/v1/tenants/{id} when conf.d holds an unresolvable symlink (dangling, looping, or with a non-directory in its path) other\nthan the tenant's file, 500 TENANT_STORE_FAULT when tenant-api's copy holds an entry the server cannot\nread (#2939; nothing written); 409 TENANT_CONFIG_NOT_LOADABLE config_error unreadable when the tenant's\nown file cannot be read.\n409 TENANT_GIT_MANAGED when the tenant is git-managed (#3064): its conf.d file is not API-shaped (shared\nwith other tenants, a name that is not the declared id, several documents, YAML indirection where tenants are\ndeclared, or not YAML), so GET shows no custom_alerts or source_hash and no edit can be based on them; judged\nbefore the base_hash check; nothing written. For an API-managed tenant the file holds that tenant alone, so\nbase_hash (the whole file's source_hash) covers exactly its content. A 409 CONFLICT carries\ncurrent_source_hash only when the current file is API-shaped.",
+                "description": "Merges the supplied recipe array into the tenant's\n` + "`" + `_custom_alerts` + "`" + ` (comment-preserving AST edit), validates\n(S5 Go validator), and commits. Optimistic concurrency via\nthe required X-DA-Base-Hash header (409 on drift). Empty array deletes the key.\n409 TENANT_CONFIG_NOT_LOADABLE config_error not_round_trippable when re-encoding the tenant file would change content other than _custom_alerts (#2903; the message names the first difference inside the tenant's own block; nothing written).\n409 TENANT_CONFIG_NOT_LOADABLE (with tenant_id, config_error) when the tenant's file cannot be loaded as a\ntenant config (malformed_yaml | invalid_config, as on GET): repair the tenant file itself first. A\nwhole-file PUT /api/v1/tenants/{id} replaces it (an API-shaped file only: one that is not YAML, or\nis shared with other tenants, is git-managed and repaired in git); when parse-tree refuses the file (its kind\nis in parse_tree_kind, #3206) or that PUT's end-of-life check cannot read it, the PUT needs write permission on\nall tenants, and any other caller asks one who has it or repairs the file in git. Also 409 TENANT_CONFIG_NOT_LOADABLE with config_error\nnot_regular_file when the tenant's conf.d file is not a regular file: nothing is read or written, and the\nwhole-file PUT refuses it too, so replace it with a regular file in git.\n409 TENANT_TREE_UNREADABLE as on PUT /api/v1/tenants/{id} when conf.d holds an unresolvable symlink (dangling, looping, or with a non-directory in its path) other\nthan the tenant's file, 500 TENANT_STORE_FAULT when tenant-api's copy holds an entry the server cannot\nread (#2939; nothing written); 409 TENANT_CONFIG_NOT_LOADABLE config_error unreadable when the tenant's\nown file cannot be read.\n409 TENANT_GIT_MANAGED when the tenant is git-managed (#3064): its conf.d file is not API-shaped (shared\nwith other tenants, a name that is not the declared id, several documents, YAML indirection where tenants are\ndeclared, or not YAML), so GET shows no custom_alerts or source_hash and no edit can be based on them; judged\nbefore the X-DA-Base-Hash check; nothing written. For an API-managed tenant the file holds that tenant alone, so\nX-DA-Base-Hash (the whole file's source_hash) covers exactly its content. A 409 CONFLICT carries\ncurrent_source_hash only when the current file is API-shaped.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1328,7 +1328,14 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Desired recipe list + base_hash",
+                        "type": "string",
+                        "description": "Optimistic concurrency (#4800): the source_hash GET /tenants/{id} returned. 409 if the file changed since; 400 when absent, malformed or given on two lines (in PR mode the route answers 501 first)",
+                        "name": "X-DA-Base-Hash",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Desired recipe list",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -1363,7 +1370,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Conflict: the tenant is git-managed (TENANT_GIT_MANAGED, #3064), base_hash drift (CONFLICT), the tenant file cannot be loaded or is not a regular file (TENANT_CONFIG_NOT_LOADABLE), the tenant is declared by another conf.d file (TENANT_DECLARED_ELSEWHERE), or code TENANT_TREE_UNREADABLE when conf.d holds an unresolvable symlink (dangling, looping, or with a non-directory in its path) other than the file this write replaces (#2939, ADR-036 §4: the tree after the write is judged; repair it in git; nothing written; unreadable_count always, the entries' names and reasons in the text and in unreadable only for a caller with write permission on all tenants). The tenant's own file being unreadable in any other way (a failed read, a FIFO) is TENANT_CONFIG_NOT_LOADABLE (config_error unreadable or not_regular_file) for every caller: it is never replaced; or code TENANT_FILE_DIRTY (#1535, direct mode) when the tenant's conf.d file, or an entry at the conf.d root whose name starts with _ (#3685: the root platform files the write's key checks read), in tenant-api's copy differs from the commit the write lands on (modified, staged, deleted, untracked or marked skip-worktree / assume-unchanged outside tenant-api, or a link or the target on a symlinked tenant file's way inside the repository changed; a target outside the repository, in a nested repository or a submodule is not judged): fixed text, no path; nothing written; commit or discard the change in the repository, then retry",
+                        "description": "Conflict: the tenant is git-managed (TENANT_GIT_MANAGED, #3064), X-DA-Base-Hash drift (CONFLICT), the tenant file cannot be loaded or is not a regular file (TENANT_CONFIG_NOT_LOADABLE), the tenant is declared by another conf.d file (TENANT_DECLARED_ELSEWHERE), or code TENANT_TREE_UNREADABLE when conf.d holds an unresolvable symlink (dangling, looping, or with a non-directory in its path) other than the file this write replaces (#2939, ADR-036 §4: the tree after the write is judged; repair it in git; nothing written; unreadable_count always, the entries' names and reasons in the text and in unreadable only for a caller with write permission on all tenants). The tenant's own file being unreadable in any other way (a failed read, a FIFO) is TENANT_CONFIG_NOT_LOADABLE (config_error unreadable or not_regular_file) for every caller: it is never replaced; or code TENANT_FILE_DIRTY (#1535, direct mode) when the tenant's conf.d file, or an entry at the conf.d root whose name starts with _ (#3685: the root platform files the write's key checks read), in tenant-api's copy differs from the commit the write lands on (modified, staged, deleted, untracked or marked skip-worktree / assume-unchanged outside tenant-api, or a link or the target on a symlinked tenant file's way inside the repository changed; a target outside the repository, in a nested repository or a submodule is not judged): fixed text, no path; nothing written; commit or discard the change in the repository, then retry",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -3592,10 +3599,6 @@ const docTemplate = `{
         "internal_handler.PutCustomAlertsRequest": {
             "type": "object",
             "properties": {
-                "base_hash": {
-                    "description": "BaseHash is the source_hash the client got from GET. REQUIRED —\noptimistic concurrency is the safe default, not opt-in: an empty\nbase_hash would silently disable clobber protection (self-review F2).",
-                    "type": "string"
-                },
                 "custom_alerts": {
                     "description": "CustomAlerts is the desired FULL recipe list (collection-replace —\nthe client owns the array, having loaded it via GET). A POINTER so an\nABSENT field (nil) is rejected — a truncated/buggy request must NOT\nbe read as \"delete every recipe\" (self-review F1, a data-loss\nfootgun). An explicit empty array ` + "`" + `[]` + "`" + ` IS the intentional delete-all\n(Reef 2).",
                     "type": "array",
@@ -3880,7 +3883,7 @@ const docTemplate = `{
                     }
                 },
                 "source_hash": {
-                    "description": "SourceHash is SHA-256[:16] of the raw tenant file. Clients echo it\nback as ` + "`" + `base_hash` + "`" + ` on PUT .../custom-alerts for optimistic-\nconcurrency (ADR-024 §3): the write 409s if the file changed\nunderneath them.",
+                    "description": "SourceHash is SHA-256[:16] of the raw tenant file. Clients send it\nback in the X-DA-Base-Hash header of PUT /tenants/{id} (optional) and\nPUT .../custom-alerts (required) for optimistic concurrency (ADR-024\n§3, #4800): the write 409s if the file changed underneath them.",
                     "type": "string"
                 },
                 "validation_notices": {

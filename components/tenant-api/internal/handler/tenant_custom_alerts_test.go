@@ -35,11 +35,16 @@ const caWriteRBACWithZ = caWriteRBAC + `  - name: dba
     permissions: [read]
 `
 
-func putCustomAlerts(t *testing.T, deps *Deps, tenantID, bodyJSON, email string, groups []string) *http.Response {
+// putCustomAlerts sends bodyJSON to PUT .../custom-alerts with baseHash in
+// the X-DA-Base-Hash header (#4800); baseHash "" sends no header at all.
+func putCustomAlerts(t *testing.T, deps *Deps, tenantID, baseHash, bodyJSON, email string, groups []string) *http.Response {
 	t.Helper()
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+tenantID+"/custom-alerts", "id", tenantID,
 		bytes.NewBufferString(bodyJSON))
 	req.Header.Set("Content-Type", "application/json")
+	if baseHash != "" {
+		req.Header.Set(BaseHashHeader, baseHash)
+	}
 	w := servePopulatingRBAC(t, PutTenantCustomAlerts(deps), req, email, groups)
 	return w.Result()
 }
@@ -83,8 +88,8 @@ func TestPutCustomAlerts_AddPreservesComments(t *testing.T) {
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
-	body := `{"base_hash":"` + h + `","custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+	body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+	resp := putCustomAlerts(t, deps, "db-a", h, body, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusOK {
 		b, _ := readBody(resp)
 		t.Fatalf("status = %d, want 200; body: %s", resp.StatusCode, b)
@@ -120,7 +125,7 @@ tenants:
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	h := cfg.ComputeSourceHash([]byte(withAlert))
-	resp := putCustomAlerts(t, deps, "db-a", `{"base_hash":"`+h+`","custom_alerts":[]}`, "alice@example.com", []string{"dba"})
+	resp := putCustomAlerts(t, deps, "db-a", h, `{"custom_alerts":[]}`, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusOK {
 		b, _ := readBody(resp)
 		t.Fatalf("status = %d, want 200; body: %s", resp.StatusCode, b)
@@ -142,10 +147,10 @@ func TestPutCustomAlerts_BaseHashMismatch409(t *testing.T) {
 	path := filepath.Join(dir, "db-a.yaml")
 	before := snapshotFile(t, path)
 
-	body := `{"base_hash":"deadbeefdeadbeef","custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+	body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
+	resp := putCustomAlerts(t, deps, "db-a", "deadbeefdeadbeef", body, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusConflict {
-		t.Fatalf("status = %d, want 409 on base_hash mismatch", resp.StatusCode)
+		t.Fatalf("status = %d, want 409 on base hash mismatch", resp.StatusCode)
 	}
 	assertFileUnchanged(t, path, before)
 }
@@ -157,13 +162,13 @@ func TestPutCustomAlerts_MatchingBaseHashSucceeds(t *testing.T) {
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 	hash := cfg.ComputeSourceHash([]byte(caTenantYAML))
 
-	body := `{"base_hash":"` + hash + `","custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+	body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
+	resp := putCustomAlerts(t, deps, "db-a", hash, body, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusOK {
 		b, _ := readBody(resp)
-		t.Fatalf("status = %d, want 200 with matching base_hash; body: %s", resp.StatusCode, b)
+		t.Fatalf("status = %d, want 200 with matching base hash; body: %s", resp.StatusCode, b)
 	}
-	// G3: the response returns a fresh source_hash (the client's next base_hash).
+	// G3: the response returns a fresh source_hash (the client's next X-DA-Base-Hash).
 	// Lock the exact contract: it must equal the hash of the post-write file
 	// (and therefore differ from the consumed input hash).
 	b, _ := readBody(resp)
@@ -176,7 +181,7 @@ func TestPutCustomAlerts_MatchingBaseHashSucceeds(t *testing.T) {
 		t.Errorf("response source_hash = %q, want %q (hash of post-write file)", pr.SourceHash, want)
 	}
 	if pr.SourceHash == hash {
-		t.Errorf("response source_hash must differ from the consumed base_hash %q", hash)
+		t.Errorf("response source_hash must differ from the consumed base hash %q", hash)
 	}
 }
 
@@ -203,10 +208,10 @@ func TestPutCustomAlerts_PreExistingPoisonLocatable(t *testing.T) {
 	before := snapshotFile(t, path)
 
 	// client adds a VALID recipe but resends the array incl the bad legacy one
-	body := `{"base_hash":"` + h + `","custom_alerts":[` +
+	body := `{"custom_alerts":[` +
 		`{"recipe":"threshold","name":"legacy_bad","metric":"a:b:c","threshold":"1","window":"5m"},` +
 		`{"recipe":"threshold","name":"good_new","metric":"queue_depth","threshold":"100:warning","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+	resp := putCustomAlerts(t, deps, "db-a", h, body, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (the pre-existing bad recipe blocks the write)", resp.StatusCode)
 	}
@@ -228,8 +233,8 @@ func TestPutCustomAlerts_InvalidRecipe400WithViolations(t *testing.T) {
 
 	// bad metric (colon → recording-rule reference, rejected by the validator)
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
-	body := `{"base_hash":"` + h + `","custom_alerts":[{"recipe":"threshold","name":"bad","metric":"a:b:c","threshold":"1","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+	body := `{"custom_alerts":[{"recipe":"threshold","name":"bad","metric":"a:b:c","threshold":"1","window":"5m"}]}`
+	resp := putCustomAlerts(t, deps, "db-a", h, body, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusBadRequest {
 		b, _ := readBody(resp)
 		t.Fatalf("status = %d, want 400 for invalid recipe; body: %s", resp.StatusCode, b)
@@ -251,8 +256,9 @@ func TestPutCustomAlerts_NotFound404(t *testing.T) {
     tenants: ["*"]
     permissions: [read, write]
 `)}
-	body := `{"base_hash":"any","custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "ghost", body, "alice@example.com", []string{"all"})
+	body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
+	// A well-formed hash: a malformed one is a 400 before the tenant is looked up (#4800).
+	resp := putCustomAlerts(t, deps, "ghost", "0000000000000000", body, "alice@example.com", []string{"all"})
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for nonexistent tenant", resp.StatusCode)
 	}
@@ -269,7 +275,7 @@ func TestPutCustomAlerts_AbsentFieldRejected(t *testing.T) {
 	before := snapshotFile(t, path)
 
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
-	resp := putCustomAlerts(t, deps, "db-a", `{"base_hash":"`+h+`"}`, "alice@example.com", []string{"dba"})
+	resp := putCustomAlerts(t, deps, "db-a", h, `{}`, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 when custom_alerts is absent (must not silently delete)", resp.StatusCode)
 	}
@@ -278,7 +284,7 @@ func TestPutCustomAlerts_AbsentFieldRejected(t *testing.T) {
 
 func TestPutCustomAlerts_MissingBaseHashRejected(t *testing.T) {
 	t.Parallel()
-	// self-review F2: base_hash is required (OCC is the safe default).
+	// self-review F2: the X-DA-Base-Hash header is required (OCC is the safe default).
 	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
 	initGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
@@ -286,9 +292,9 @@ func TestPutCustomAlerts_MissingBaseHashRejected(t *testing.T) {
 	path := filepath.Join(dir, "db-a.yaml")
 	before := snapshotFile(t, path)
 
-	resp := putCustomAlerts(t, deps, "db-a", `{"custom_alerts":[]}`, "alice@example.com", []string{"dba"})
+	resp := putCustomAlerts(t, deps, "db-a", "", `{"custom_alerts":[]}`, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400 when base_hash is missing", resp.StatusCode)
+		t.Fatalf("status = %d, want 400 when X-DA-Base-Hash is missing", resp.StatusCode)
 	}
 	assertFileUnchanged(t, path, before)
 }
@@ -301,7 +307,7 @@ func TestPutCustomAlerts_PRMode501(t *testing.T) {
 	before := snapshotFile(t, path)
 
 	body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+	resp := putCustomAlerts(t, deps, "db-a", "", body, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusNotImplemented {
 		t.Fatalf("status = %d, want 501 in PR write-back mode", resp.StatusCode)
 	}
@@ -321,9 +327,9 @@ func TestPutCustomAlerts_NumberQuantileRejected400(t *testing.T) {
 	before := snapshotFile(t, path)
 
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
-	body := `{"base_hash":"` + h + `","custom_alerts":[{"recipe":"p99_latency","name":"p99_slow",` +
+	body := `{"custom_alerts":[{"recipe":"p99_latency","name":"p99_slow",` +
 		`"metric":"http_request_duration_seconds","quantile":0.99,"threshold":"2:warning","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+	resp := putCustomAlerts(t, deps, "db-a", h, body, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusBadRequest {
 		b, _ := readBody(resp)
 		t.Fatalf("status = %d, want 400 for a JSON-number quantile; body: %s", resp.StatusCode, b)
@@ -346,9 +352,9 @@ func TestPutCustomAlerts_StringQuantileWrittenQuoted(t *testing.T) {
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
-	body := `{"base_hash":"` + h + `","custom_alerts":[{"recipe":"p99_latency","name":"p99_slow",` +
+	body := `{"custom_alerts":[{"recipe":"p99_latency","name":"p99_slow",` +
 		`"metric":"http_request_duration_seconds","quantile":"0.990","threshold":"2:warning","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+	resp := putCustomAlerts(t, deps, "db-a", h, body, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusOK {
 		b, _ := readBody(resp)
 		t.Fatalf("status = %d, want 200 for a string quantile; body: %s", resp.StatusCode, b)
@@ -382,9 +388,9 @@ func TestPutCustomAlerts_UnloadableSelectorValueRejected400(t *testing.T) {
 			before := snapshotFile(t, path)
 
 			h := cfg.ComputeSourceHash([]byte(caTenantYAML))
-			body := `{"base_hash":"` + h + `","custom_alerts":[{"recipe":"rate","name":"r",` +
+			body := `{"custom_alerts":[{"recipe":"rate","name":"r",` +
 				`"metric":"http_requests_total",` + c.selectors + `,"op":">","threshold":"1:warning","window":"5m"}]}`
-			resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+			resp := putCustomAlerts(t, deps, "db-a", h, body, "alice@example.com", []string{"dba"})
 			b, _ := readBody(resp)
 			if resp.StatusCode != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body: %s", resp.StatusCode, b)

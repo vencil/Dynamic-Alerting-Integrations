@@ -172,12 +172,14 @@ func GroupBatch(d *Deps) http.HandlerFunc {
 		// BatchRequest's struct tags (operations max=1000, tenant_id bounds)
 		// are deliberately NOT applied to the expansion: the group, not the
 		// caller, sets its size, and each member's id is checked per op.
-		// A member listed twice yields two ops on one tenant, exactly as two
-		// such ops in a /tenants/batch body would. #2882: unlike those ops, a
-		// member that does not exist is skipped, not created — offboarding a
-		// tenant does not prune it from the groups listing it.
-		ops := make([]BatchOperation, len(g.Members))
-		for i, member := range g.Members {
+		// The members are a set (#4801): one op per tenant, however often a
+		// group stored before PUT refused a repeat lists it. #2882: unlike
+		// /tenants/batch ops, a member that does not exist is skipped, not
+		// created — offboarding a tenant does not prune it from the groups
+		// listing it.
+		members := distinctMembers(g.Members)
+		ops := make([]BatchOperation, len(members))
+		for i, member := range members {
 			ops[i] = BatchOperation{TenantID: member, Patch: req.Patch, Unset: req.Unset, skipAbsent: true}
 		}
 
@@ -270,4 +272,19 @@ func GroupBatch(d *Deps) http.HandlerFunc {
 func visibleGroupBatchResults(d *Deps, p *rbac.VerifiedPrincipal, results []BatchResult) []BatchResult {
 	return filterByRBAC(d.RBAC, d.TenantOrg, p, results,
 		func(r BatchResult) string { return r.TenantID }, rbac.PermRead)
+}
+
+// distinctMembers is members with each tenant once, in first-listed order. A
+// stored group may list one twice: PUT refuses that only since #4801, and the
+// record can be edited outside the API.
+func distinctMembers(members []string) []string {
+	seen := make(map[string]bool, len(members))
+	out := make([]string, 0, len(members))
+	for _, m := range members {
+		if !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
+	}
+	return out
 }

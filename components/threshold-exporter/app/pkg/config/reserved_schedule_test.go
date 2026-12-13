@@ -391,8 +391,15 @@ func TestResolveEffective_ScheduledReservedShowsDefault(t *testing.T) {
 	if r, ok := view["_routing"].(map[string]any); !ok || r["default"] != "x" || r["receiver"] == nil {
 		t.Errorf("effective_config[_routing] = %#v, want the mapping whole", view["_routing"])
 	}
-	if _, ok := ec.MergedConfig["_silent_mode"].(map[string]any); !ok {
-		t.Errorf("MergedConfig[_silent_mode] = %#v: the merge (merged_hash's input) keeps the value as written", ec.MergedConfig["_silent_mode"])
+	// The leaf merge is da-guard's: ScopeEffective builds it.
+	scoped, err := ScopeEffective(dir, "", ScanOptions{}, fixedNow)
+	if err != nil || len(scoped.Tenants) != 1 {
+		t.Fatalf("ScopeEffective = %+v, %v; want t1", scoped, err)
+	}
+	if merged := scoped.Tenants[0].MergedConfig; merged == nil {
+		t.Errorf("MergedConfig = nil, want the leaf merge")
+	} else if _, ok := merged["_silent_mode"].(map[string]any); !ok {
+		t.Errorf("MergedConfig[_silent_mode] = %#v: the merge keeps the value as written", merged["_silent_mode"])
 	}
 }
 

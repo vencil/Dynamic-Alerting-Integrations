@@ -65,7 +65,6 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
-	"github.com/vencil/tenant-api/internal/httphdr"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
@@ -119,7 +118,7 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 			return nil, false
 		}
 		p.masked = true // #1560: canSeeCredentials is this very predicate
-		if _, lines := httphdr.Line(r, BaseHashHeader); lines > 0 {
+		if baseHashSent(r) {
 			// A caller who may not write {id} is shown no source_hash
 			// (#1560): judging a hash it guessed would confirm a guess of
 			// the masked credentials. Any X-DA-Base-Hash, however many
@@ -143,7 +142,7 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 	// preview reads exactly what PUT reads: the X-DA-Base-Hash precondition,
 	// then the body — the tenant YAML as PUT writes it, whatever the
 	// Content-Type says.
-	baseHash, ok := readBaseHashHeader(rw, r)
+	baseHash, ok := readBaseHash(rw, r, false)
 	if !ok {
 		return nil, false
 	}

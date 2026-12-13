@@ -3,7 +3,7 @@ package config
 // hierarchy_null_test.go — pins ADR-017's explicit-null rule, which is
 // per-field rather than blanket.
 //
-// The bug this guards against: deepMerge used to delete ANY key whose
+// The bug this guards against: the leaf merge (mergeInto) used to delete ANY key whose
 // override was nil. On a threshold key that contradicts the emitting path —
 // collector.go → ThresholdConfig.Resolve decodes the null into
 // ScheduledValue.Default == "", warns, and falls back to the platform
@@ -22,7 +22,7 @@ import (
 	"testing"
 )
 
-func TestDeepMerge_NullOnThresholdKey_KeepsInheritedValue(t *testing.T) {
+func TestMergeInto_NullOnThresholdKey_KeepsInheritedValue(t *testing.T) {
 	t.Parallel()
 
 	base := map[string]any{
@@ -35,7 +35,7 @@ func TestDeepMerge_NullOnThresholdKey_KeepsInheritedValue(t *testing.T) {
 		"container_memory":  "disable", // the sanctioned way to stop alerting
 	}
 
-	got := deepMerge(base, override)
+	got := leafMerge(base, override)
 
 	if v, ok := got["mysql_connections"]; !ok || v != 80 {
 		t.Errorf("mysql_connections: want the inherited 80 to survive an explicit null, got %v (present=%v)", v, ok)
@@ -48,7 +48,7 @@ func TestDeepMerge_NullOnThresholdKey_KeepsInheritedValue(t *testing.T) {
 	}
 }
 
-func TestDeepMerge_NullOnReservedKey_StillDeletes(t *testing.T) {
+func TestMergeInto_NullOnReservedKey_StillDeletes(t *testing.T) {
 	t.Parallel()
 
 	// ADR-017's opt-out is kept for reserved keys.
@@ -57,7 +57,7 @@ func TestDeepMerge_NullOnReservedKey_StillDeletes(t *testing.T) {
 	// kept separate on purpose — an earlier comment collapsed them and got the
 	// reachability claim wrong in BOTH directions:
 	//
-	//   (a) `_`-prefixed sibling keys CAN reach deepMerge's override map from a
+	//   (a) `_`-prefixed sibling keys CAN reach mergeInto's override map from a
 	//       _defaults.yaml. extractDefaultsBlock falls through and returns the
 	//       WHOLE document whenever the assertion on m["defaults"] fails — no
 	//       `defaults:` key at all, or one that is explicitly null — so a
@@ -80,7 +80,7 @@ func TestDeepMerge_NullOnReservedKey_StillDeletes(t *testing.T) {
 	}
 	override := map[string]any{"_silent_mode": nil}
 
-	got := deepMerge(base, override)
+	got := leafMerge(base, override)
 
 	if _, ok := got["_silent_mode"]; ok {
 		t.Errorf("_silent_mode: reserved keys keep the null opt-out, got %v", got["_silent_mode"])
@@ -90,7 +90,7 @@ func TestDeepMerge_NullOnReservedKey_StillDeletes(t *testing.T) {
 	}
 }
 
-func TestDeepMerge_NullNestedUnderThresholdKey_KeepsInheritedValue(t *testing.T) {
+func TestMergeInto_NullNestedUnderThresholdKey_KeepsInheritedValue(t *testing.T) {
 	t.Parallel()
 
 	// A scheduledValue is a map under a threshold key. The rule applies at
@@ -103,7 +103,7 @@ func TestDeepMerge_NullNestedUnderThresholdKey_KeepsInheritedValue(t *testing.T)
 		"mysql_connections": map[string]any{"default": nil},
 	}
 
-	got := deepMerge(base, override)
+	got := leafMerge(base, override)
 
 	inner, ok := got["mysql_connections"].(map[string]any)
 	if !ok {

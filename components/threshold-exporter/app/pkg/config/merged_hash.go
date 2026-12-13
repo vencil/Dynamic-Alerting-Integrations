@@ -24,7 +24,7 @@ package config
 //     schedule, never merged leaf by leaf with the one below;
 //   - the key is spelled as the winning layer wrote it (mergedAsWritten);
 //   - every other key — a reserved (`_`) key, a mapping that is not a
-//     schedule (mappingNotSchedule) — merges leaf by leaf (deepMerge), a null
+//     schedule (mappingNotSchedule) — merges leaf by leaf (mergeInto), a null
 //     deleting a reserved key, `_metadata` never inherited;
 //   - the values are the ones written, in the kind the file wrote them in:
 //     `80`, `"80"` and `80.0` hash apart, and `0x1F`, `.nan` or `true` keep
@@ -35,14 +35,14 @@ package config
 //   - `expires:` is not read: an expired value is hashed like any other, so
 //     the hash does not change when an instant passes with no file edited.
 //
-// The leaf-by-leaf merge (deepMerge over every layer) is still built beside
-// it for da-guard's main gate (EffectiveConfig.MergedConfig); merged_hash
-// does not read it.
+// The leaf-by-leaf merge (guardMerges) is built only for da-guard's main
+// gate (EffectiveConfig.MergedConfig); merged_hash does not read it.
 
 // writtenChain is the tenant's defaults chain laid for merged_hash: the
 // built-in layer at the bottom when builtin, then each level over it per
-// threshold (layerWritten). A level that did not parse ends it with the
-// error foldDefaults gives for it, `parse defaults[i]: …`.
+// threshold (layerWritten). A level that did not parse ends it with
+// `parse defaults[i]: …` (chainParseError), the error
+// computeEffectiveConfigChainAt gives for it.
 func writtenChain(chain []ChainDefaults, builtin bool) (map[string]any, error) {
 	laid := make(map[string]any, len(builtinDefaults))
 	if builtin {
@@ -70,7 +70,7 @@ func mergedHashInput(chain map[string]any, parsed []ChainDefaults, tenantSpell *
 
 // layerWritten is one step of the hash's layering: layerPerThreshold
 // without the view's reading of a reserved key's null schedule — a reserved
-// key merges as deepMerge merges it, so a reserved `{default: null}` stays a
+// key merges as mergeInto merges it, so a reserved `{default: null}` stays a
 // mapping here, where the view (and /metrics) read it as a null.
 func layerWritten(base, over map[string]any) map[string]any {
 	return layerOver(base, over, nil)

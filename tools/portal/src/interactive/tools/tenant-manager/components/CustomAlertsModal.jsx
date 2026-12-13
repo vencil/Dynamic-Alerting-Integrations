@@ -48,10 +48,11 @@ function defaultFetchTenant(tenantId) {
     .then((r) => { if (!r.ok) throw new Error(`load failed: HTTP ${r.status}`); return r.json(); });
 }
 
-function defaultSaveCustomAlerts(tenantId, payload) {
+// #4800: the base hash is the required X-DA-Base-Hash header, not a body field.
+function defaultSaveCustomAlerts(tenantId, payload, baseHash) {
   return apiFetch(`/api/v1/tenants/${encodeURIComponent(tenantId)}/custom-alerts`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-DA-Base-Hash': baseHash },
     body: JSON.stringify(payload),
   }).then((r) => r.json().catch(() => ({})).then((data) => ({
     ok: r.ok, status: r.status, data,
@@ -222,7 +223,7 @@ function CustomAlertsModal(props) {
     setFileDirtySave(null);
     setSaveError(null);
     setWarnings([]);
-    saveCustomAlerts(tenantId, { custom_alerts: recipes, base_hash: baseHash })
+    saveCustomAlerts(tenantId, { custom_alerts: recipes }, baseHash)
       .then((res) => {
         if (!liveRef.current) return;
         setIsSubmitting(false);
