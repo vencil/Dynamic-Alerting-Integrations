@@ -120,7 +120,10 @@ export default function DeploymentWizard() {
                   key={s.id}
                   role="listitem"
                   aria-current={i === stepIndex ? 'step' : undefined}
-                  onClick={() => setStep(i)}
+                  // Back only: a later step is reached through Next, which
+                  // holds the "0 packs" check (jumping ahead skipped it).
+                  onClick={() => i <= stepIndex && setStep(i)}
+                  disabled={i > stepIndex}
                   className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                     i === stepIndex
                       ? 'bg-[color:var(--da-color-accent)] text-white'
