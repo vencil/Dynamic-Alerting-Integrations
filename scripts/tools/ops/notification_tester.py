@@ -92,6 +92,8 @@ from _lib_python import (  # noqa: E402
 )
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_redact import REDACTED, credential_values, mask_values  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_label import peer_text  # noqa: E402  (#4626)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -1106,7 +1108,7 @@ def json_document(reports: list[TenantTestReport], *,
 def main() -> None:
     """CLI entry point: multi-channel notification connectivity testing."""
     parser = ToolArgumentParser(
-        description=_HELP['description'][_LANG],
+        description=lookup(_HELP, 'description', _LANG),
     )
     # #3751: a conf.d with no config file is a run with no receiver to test
     # (rc 0), as before; the path and a root da-guard cannot list are
@@ -1114,40 +1116,35 @@ def main() -> None:
     _lib_input.add_input(
         parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_ALLOWED, required=True,
-        help=_HELP['config_dir'][_LANG],
+        help=lookup(_HELP, 'config_dir', _LANG),
     )
     parser.add_argument(
         "--tenant",
         default=None,
-        help=_HELP['tenant'][_LANG],
+        help=lookup(_HELP, 'tenant', _LANG),
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help=_HELP['dry_run'][_LANG],
+        help=lookup(_HELP, 'dry_run', _LANG),
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        dest="json_output",
-        help=_HELP['json_flag'][_LANG],
-    )
+    add_json_arg(parser, lookup(_HELP, 'json_flag', _LANG), dest="json_output")
     parser.add_argument(
         "--ci",
         action="store_true",
-        help=_HELP['ci'][_LANG],
+        help=lookup(_HELP, 'ci', _LANG),
     )
     parser.add_argument(
         "--timeout",
         type=positive_seconds,
         default=10,
-        help=_HELP['timeout'][_LANG],
+        help=lookup(_HELP, 'timeout', _LANG),
     )
     parser.add_argument(
         "--rate-limit",
         type=non_negative_seconds,
         default=0.5,
-        help=_HELP['rate_limit'][_LANG],
+        help=lookup(_HELP, 'rate_limit', _LANG),
     )
     import generate_alertmanager_routes as gar  # the one --policy resolver (#3142)
     gar.add_policy_argument(parser, lang=_LANG)

@@ -49,10 +49,10 @@ Usage:
   da-tools parser import --input rules.yaml --fail-on-non-portable
   da-tools parser allowlist --format json
 
-v2.8.0 PR-2: dispatcher boilerplate (binary resolution, subcommand
-allowlist, bilingual help, missing-binary hints, subprocess passthrough)
-moved to _lib_godispatch.GoBinaryDispatcher. This file is the per-tool
-config + main() entry only.
+The dispatcher itself (binary resolution, subcommand allowlist, bilingual
+help, missing-binary hints, subprocess passthrough) is
+_lib_godispatch.GoBinaryDispatcher; this file is the per-tool config and
+main() only.
 """
 from __future__ import annotations
 

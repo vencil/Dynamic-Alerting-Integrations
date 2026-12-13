@@ -23,7 +23,9 @@ when the gate landed, frozen by digest; :data:`MIGRATED` records how many of
 a key's sites moved to ``_lib_engine``. The live count must equal
 ``BASELINE − MIGRATED`` exactly: a new site, or one more in a listed module,
 is red (route it through ``_lib_engine``); a migration not recorded in
-MIGRATED is red too. Some baseline sites are not calls (a directory list
+MIGRATED is red too. A module split or renamed since keeps its sites:
+:data:`MOVED` re-keys them, and the count at the new key is held to the old
+key's expectation. Some baseline sites are not calls (a directory list
 headed ``"helm"``); :data:`NOT_CALLS` names them and why.
 
 Completeness of the vocabulary: every ``which("<literal>")`` and every
@@ -175,6 +177,17 @@ MIGRATED: dict[Key, int] = {
     # #4477: not a migration either — patch-config became a local conf.d
     # editor and starts no kubectl at all (its argv lists were NOT_CALLS).
     ("scripts/tools/ops/patch_config.py", "kubectl"): 5,
+}
+
+#: Baseline keys whose code moved to another module since (a split or a
+#: rename, no site added or removed): old key → new key, same engine. The
+#: count at the new key must equal what the old key's would be. Not a
+#: migration: MIGRATED and NOT_CALLS stay keyed by the BASELINE key.
+MOVED: dict[Key, Key] = {
+    # init_project.py was split into `_init_*` siblings; the prerequisite
+    # tuple (NOT_CALLS) moved with `_print_summary`.
+    ("scripts/tools/ops/init_project.py", "kubectl"):
+        ("scripts/tools/ops/_init_summary.py", "kubectl"),
 }
 
 #: Baseline sites the scanner counts that are not engine calls. They stay in
@@ -450,7 +463,7 @@ def _survey() -> tuple[dict[Key, int], dict[str, set[str]]]:
 
 
 def _expected() -> dict[Key, int]:
-    out = {k: n - MIGRATED.get(k, 0) for k, n in BASELINE.items()}
+    out = {MOVED.get(k, k): n - MIGRATED.get(k, 0) for k, n in BASELINE.items()}
     return {k: n for k, n in out.items() if n}
 
 
@@ -486,6 +499,10 @@ def test_migrated_and_not_calls_name_baseline_keys():
     assert all(0 < n <= BASELINE[k] for k, n in MIGRATED.items())
     assert set(NOT_CALLS) <= set(BASELINE), sorted(set(NOT_CALLS) - set(BASELINE))
     assert not set(NOT_CALLS) & set(MIGRATED)
+    assert set(MOVED) <= set(BASELINE), sorted(set(MOVED) - set(BASELINE))
+    assert all(old[1] == new[1] for old, new in MOVED.items()), MOVED
+    # A move onto a key BASELINE already has would merge two counts.
+    assert not set(MOVED.values()) & set(BASELINE), MOVED
 
 
 def test_every_named_binary_is_classified():
@@ -564,8 +581,9 @@ def test_every_engine_has_a_proof_or_a_pending_site():
     proof registered in _lib_engine, or a not-yet-migrated site. One with
     neither is a dead vocabulary entry."""
     proved = {engine for engine, _sub in _lib_engine.PROOFS}
+    not_calls = {MOVED.get(k, k) for k in NOT_CALLS}
     pending = {e for (_m, e), n in _expected().items()
-               if (_m, e) not in NOT_CALLS}
+               if (_m, e) not in not_calls}
     dead = set(_lib_engine.ENGINES.values()) - proved - pending
     assert not dead, dead
 

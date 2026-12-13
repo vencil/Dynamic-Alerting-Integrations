@@ -23,7 +23,7 @@ one is built into the readers (``builtin_defaults_gen.go``), and the
 reachability gate's producer policy keeps the generators' ``defaults:`` and
 ``optional_overrides`` free of them.
 
-Since D-A PR-3 the registry FILE is authored by hand and is the only place a
+The registry FILE is authored by hand and is the only place a
 threshold is written. ``scaffold_tenant.RULE_PACKS``'s threshold half is a
 GENERATED module (``_rule_packs_generated.py``, ``render_rule_packs_module``)
 — generated rather than read at runtime because the da-tools image ships a
@@ -177,7 +177,7 @@ CANDIDATE_BASED_NOTE_ZH = ("這個值可跨部署沿用，出貨依據已登記�
 THRESHOLDS = "thresholds"
 
 # ---------------------------------------------------------------------------
-# Since D-A PR-3 the registry FILE is the authored source of everything this
+# The registry FILE is the authored source of everything this
 # module used to merge in from side tables: the chart set (now `arming`), every key's
 # `metric_class` (the old METRIC_CLASS_BACKFILL) and the `deprecated_aliases`
 # section (the old DEPRECATED_KEY_ALIASES). Edit rule-packs/threshold-registry.yaml
@@ -246,7 +246,7 @@ def build_registry_doc(
     ``strict_metric_class`` a key left unclassified is a hard error.
 
     Without ``rule_packs``: the committed rule-packs/threshold-registry.yaml,
-    which since D-A PR-3 IS the source (`committed_registry_doc`). It must be
+    which IS the source (`committed_registry_doc`). It must be
     a fixed point of `project_rule_packs` -> extract, so every rule above
     still binds the authored file.
 
@@ -267,7 +267,7 @@ def build_registry_doc(
     active key, ``tracking`` is an issue number, ``hint`` one line.
     """
     if rule_packs is None:
-        # The real registry: since D-A PR-3 the committed file IS the source,
+        # The real registry: the committed file IS the source,
         # so the "real extraction" is that file, checked to be a fixed point
         # of project -> extract (see `fixed_point_problems`).
         return committed_registry_doc()
@@ -792,7 +792,7 @@ def arming_notes_zh(entry: dict) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# The registry as source (D-A PR-3): project -> RULE_PACKS shape, fixed point,
+# The registry as source: project -> RULE_PACKS shape, fixed point,
 # and the generated Python module scaffold_tenant reads
 # ---------------------------------------------------------------------------
 
@@ -812,13 +812,15 @@ RULE_PACKS_MODULE_ID = "rule-packs-module"
 _RULE_PACKS_MODULE_HEADER = (
     '"""GENERATED from rule-packs/threshold-registry.yaml — DO NOT EDIT.\n'
     "\n"
-    "The threshold half of scaffold_tenant.RULE_PACKS (D-A PR-3): per pack its\n"
+    "The threshold half of scaffold_tenant.RULE_PACKS: per pack its\n"
     "display/exporter/default_on/rule_pack_file(/queries/presence/metric_prefixes/\n"
     "undeclared_notice/exporters/unchecked_alternatives)\n"
     "and its `thresholds` (registry key order), BUILTIN_DEFAULT_KEYS: the keys the\n"
     "readers build in with a platform value (`arming: default`, the same derivation\n"
     "as builtin_defaults_gen.go, #3832), and EXPECTED_EXPORTER_KINDS: the packs with\n"
     "`presence:`, the kinds a tenant may name in `_expected_exporters` (#4097).\n"
+    "SHIPS_WITH: the packs' files, which the da-tools image carries beside this\n"
+    "module (scripts/tools/lint/_shipped_set.py reads it).\n"
     "Edit the registry, then run\n"
     "  python3 scripts/tools/lint/check_threshold_registry.py --regen\n"
     "`--ci` (pre-commit, CI) fails while this file is stale.\n"
@@ -895,9 +897,15 @@ def render_rule_packs_module(doc: dict) -> str:
                           sort_dicts=False)
     builtin = ", ".join(repr(k) for k in sorted(builtin_defaults(doc)))
     kinds = ", ".join(repr(k) for k in expected_exporter_kinds(doc))
+    # The image's copy of each threshold pack (#4481, #1494): the one roster
+    # of them is the registry, so the packaging reads it from here.
+    pack_files = "".join(f"    {f!r},\n" for f in sorted(
+        {meta["rule_pack_file"] for meta in (doc.get("packs") or {}).values()
+         if meta.get("rule_pack_file")}))
     return (_RULE_PACKS_MODULE_HEADER + "\nTHRESHOLD_PACKS = " + body + "\n"
             + "\nBUILTIN_DEFAULT_KEYS = frozenset({" + builtin + "})\n"
-            + "\nEXPECTED_EXPORTER_KINDS = (" + kinds + (",)\n" if kinds else ")\n"))
+            + "\nEXPECTED_EXPORTER_KINDS = (" + kinds + (",)\n" if kinds else ")\n")
+            + "\nSHIPS_WITH = (\n" + pack_files + ")\n")
 
 
 def packaged_registry_doc() -> dict:
@@ -1572,7 +1580,7 @@ def generated_file_paths() -> list[str]:
 def regen(path: Optional[str] = None) -> tuple[dict, list[str]]:
     """``--regen``: every generated surface from the committed registry.
 
-    The registry itself is authored (D-A PR-3) and never written. It is
+    The registry itself is authored and never written. It is
     refused unless it is a fixed point (`committed_registry_doc`); then the
     surfaces are planned and every conf.d surface is judged by a ``da-guard
     write`` dry run of the batches that will write it (`plan_surfaces`) —
@@ -1617,7 +1625,7 @@ def load_registry(path: Optional[str] = None) -> dict:
     if yaml is None:
         raise RuntimeError("pyyaml required")
     p = path or _repo_path_or_raise(REGISTRY_PATH, "the threshold registry")
-    # Strict: since D-A PR-3 the file is authored by hand, and a key written
+    # Strict: the file is authored by hand, and a key written
     # twice (`pg_connections:` under two packs) would otherwise keep the last
     # one silently — the extraction's two-packs collision check never sees it.
     from _lib_io import strict_safe_load  # noqa: PLC0415  (scripts/tools, on the path above)
@@ -1751,7 +1759,7 @@ def diff_docs(committed: dict, fresh: dict) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Generated surfaces (PR-2 rewire) — renderers, delimiter splice, freshness
+# Generated surfaces — renderers, delimiter splice, freshness
 # ---------------------------------------------------------------------------
 # Previously hand-copied surfaces are generated from the registry inside
 # delimited blocks (a file may host more than one). The delimiters are load-bearing: --check compares the

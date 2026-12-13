@@ -7,7 +7,7 @@ neither the command nor its modules, so a customer had no way to turn their
 own declarations into rules.
 
 Pinned here without building the image, on a flat tree laid out from
-build.sh's own TOOL_FILES / REPO_DATA_FILES plus entrypoint.py (the
+the shipped set build.sh copies (``_shipped_set``) plus entrypoint.py (the
 Dockerfile copies both into one WORKDIR), run from outside the repository
 with PYTHONPATH dropped, on a copy of the recipe example tree:
 
@@ -39,7 +39,7 @@ _ENTRYPOINT = _REPO / "components" / "da-tools" / "app" / "entrypoint.py"
 _EXAMPLE_TREE = _REPO / "rule-packs" / "recipes" / "examples" / "conf.d"
 
 sys.path.insert(0, str(_TOOLS / "lint"))
-import _lint_helpers  # noqa: E402
+import _shipped_set  # noqa: E402  (what build.sh copies)
 
 pytestmark = pytest.mark.usefixtures("da_guard_env", "da_read_env")
 
@@ -47,9 +47,10 @@ pytestmark = pytest.mark.usefixtures("da_guard_env", "da_read_env")
 @pytest.fixture(scope="module")
 def image(tmp_path_factory) -> Path:
     app = tmp_path_factory.mktemp("app")
-    for rel in _lint_helpers.parse_build_sh_tool_paths():
+    shipped = _shipped_set.compute_tree()
+    for rel in shipped.tool_paths():
         shutil.copy(_TOOLS / rel, app / os.path.basename(rel))
-    for rel in _lint_helpers.parse_build_sh_repo_data_files():
+    for rel in shipped.repo_data_files():
         shutil.copy(_REPO / rel, app / os.path.basename(rel))
     shutil.copy(_ENTRYPOINT, app / "entrypoint.py")
     return app

@@ -89,7 +89,11 @@ _COMMAND_LITERAL = re.compile(
 
 # path → why its literals are not this process's own output.
 ALLOWED = {
-    "scripts/tools/ops/init_project.py":
+    "scripts/tools/ops/_init_ci_common.py":
+        "init's CI-file text shared by both pipelines; its `::error::` lines "
+        "are shell in the customer's workflow, run by their runner, not "
+        "printed by this tool",
+    "scripts/tools/ops/_init_ci_github.py":
         "writes a customer's workflow YAML; its `::error::` lines are shell in "
         "that file, run by the customer's runner, not printed by this tool",
 }

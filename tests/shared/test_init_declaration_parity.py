@@ -1,7 +1,7 @@
 """Python half of tests/shared/init_declaration_parity_matrix.json (#1942).
 
 `da-tools init` skips any requested tenant another conf.d file POSSIBLY
-mentions (`init_project._possible_mentions`; since ADR-036 §2 the tenants a
+mentions (`_init_confd_tree._possible_mentions`; since ADR-036 §2 the tenants a
 file declares as da-guard parse-tree reads it, every requested tenant for a
 file parse-tree cannot read). The Go half
 (components/threshold-exporter/app/pkg/config/init_declaration_parity_test.go)
@@ -28,7 +28,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "ops"))
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 
-import init_project as ip  # noqa: E402
+import _init_confd_tree  # noqa: E402
+import _init_pins  # noqa: E402
+import _init_plan  # noqa: E402
 
 MATRIX_PATH = Path(__file__).parent / "init_declaration_parity_matrix.json"
 MATRIX = json.loads(MATRIX_PATH.read_text(encoding="utf-8"))
@@ -74,7 +76,7 @@ def _build(tree: dict, base: Path) -> Path:
 def test_init_covers_every_tenant_the_exporter_reads(tree, tmp_path) -> None:
     conf = _build(tree, tmp_path)
     for rel, go_ids in tree["declarations"].items():
-        got = ip._possible_mentions(conf / rel, sorted(go_ids))
+        got = _init_confd_tree._possible_mentions(conf / rel, sorted(go_ids))
         missed = set(go_ids) - got
         assert not missed, (
             f"{rel}: the exporter reads {sorted(missed)} from it, init does "
@@ -107,7 +109,7 @@ CONCRETE_REQUIRED = {
 def test_the_coverage_of_these_rows_is_concrete_not_a_blanket(tree, tmp_path):
     conf = _build(tree, tmp_path)
     for rel, go_ids in tree["declarations"].items():
-        got, why = ip._mentions(conf / rel, sorted(go_ids))
+        got, why = _init_confd_tree._mentions(conf / rel, sorted(go_ids))
         assert why == "", f"{rel}: covered only by (d) — {why}"
         assert set(go_ids) <= got, (rel, go_ids, got)
 
@@ -122,7 +124,7 @@ def test_a_utf16_file_is_a_blanket_by_design(tree, tmp_path):
     conf = _build(tree, tmp_path)
     assert tree["declarations"] == {} and tree["rejected"] == list(tree["files_base64"]), tree
     for rel in tree["files_base64"]:
-        got, why = ip._mentions(conf / rel, ["t-any"])
+        got, why = _init_confd_tree._mentions(conf / rel, ["t-any"])
         assert "invalid_utf8" in why, (rel, why)
         assert {"t-any"} <= got, (rel, got)
 
@@ -140,10 +142,10 @@ def test_the_plan_never_generates_a_tenant_the_exporter_reads_elsewhere(
     wanted = sorted({t for ids in tree["declarations"].values() for t in ids})
     if not wanted:
         pytest.skip("the exporter reads no tenant from this tree")
-    plan = ip._plan_confd(
+    plan = _init_plan._plan_confd(
         {"ci": "github", "deploy": "kustomize", "rule_packs": ["mariadb"],
          "tenants": wanted, "namespace": "monitoring",
-         "da_tools_image": ip.DA_TOOLS_IMAGE}, str(tmp_path))
+         "da_tools_image": _init_pins.DA_TOOLS_IMAGE}, str(tmp_path))
     for rel, ids in tree["declarations"].items():
         for t in ids:
             if rel == f"{t}.yaml":

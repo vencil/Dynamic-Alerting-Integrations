@@ -778,10 +778,15 @@ def test_the_resolve_workflow_triggers_on_overlay_values_files() -> None:
 #
 # ⛔ Written out in full ON PURPOSE, same reason as the Dockerfile paths further
 # down: verify_diff's text_map indexes LITERAL path strings, so a PR that bumps
-# scripts/tools/ops/init_project.py has to select these tests for its diff. The
+# scripts/tools/ops/_init_pins.py has to select these tests for its diff. The
 # constant is cross-checked against the checker's own tuple below so a MOVE of
 # the file fails here rather than silently un-selecting the guard.
-_DELIVERED_PIN_SOURCE = "scripts/tools/ops/init_project.py"
+_DELIVERED_PIN_SOURCE = "scripts/tools/ops/_init_pins.py"
+
+# The generator that WRITES those pins into a customer repo: the walk below runs
+# it, which a load of the pin table alone cannot do. Literal for the same
+# text_map reason as the pin source above.
+_GENERATOR_SOURCE = "scripts/tools/ops/init_project.py"
 
 # Minimum number of DISTINCT third-party refs a generated customer repo carries.
 #
@@ -972,9 +977,9 @@ def _refs_in_a_generated_customer_repo() -> tuple[set[str], int, int]:
     import tempfile
 
     spec = importlib.util.spec_from_file_location(
-        "_delivered_init_project", ROOT / _DELIVERED_PIN_SOURCE)
+        "_delivered_init_project", ROOT / _GENERATOR_SOURCE)
     assert spec is not None and spec.loader is not None, (
-        f"cannot load {_DELIVERED_PIN_SOURCE} — this guard must not degrade to "
+        f"cannot load {_GENERATOR_SOURCE} — this guard must not degrade to "
         "'no refs found', which reads exactly like a clean generator")
     ip = importlib.util.module_from_spec(spec)
     # ⛔ Same containment as `delivered_refs`, for the same reason: executing the
@@ -1129,7 +1134,7 @@ def test_delivered_matrix_equals_the_customer_pin_table() -> None:
 
     Same contract as `test_thirdparty_matrix_equals_deployed_refs`, for the other
     scan face. Neither side is derived from the other: the matrix is a literal in
-    the workflow YAML, the pin table is imported from init_project.py through the
+    the workflow YAML, the pin table is imported from _init_pins.py through the
     checker's `--scope delivered`. Bumping one without the other reds here.
 
     ⭐ COUNTERFACTUAL (measured, not assumed): with init_project.py restored whole
@@ -2398,6 +2403,14 @@ def test_the_first_load_in_a_clean_interpreter_leaks_nothing() -> None:
         chk = importlib.util.module_from_spec(spec)
         sys.modules["_probe_chk"] = chk
         spec.loader.exec_module(chk)
+        # The pin source is near-stdlib-only, so whether its load adds ANY module
+        # from outside root depends on what this interpreter happened to import
+        # at startup (CI measured: nothing, and the tripwire below went red for
+        # the wrong reason). Evicting `__future__` — a constants-only module that
+        # the pin source imports first thing — makes the load re-import exactly
+        # one known outside module, so the "kept_outside" tripwire has something
+        # to keep on every host.
+        sys.modules.pop("__future__", None)
         before_path, before_mods = list(sys.path), set(sys.modules)
         refs = chk.delivered_refs(root)
 
@@ -2421,6 +2434,7 @@ def test_the_first_load_in_a_clean_interpreter_leaks_nothing() -> None:
             # `__file__`, which no version of the rollback can delete — so the
             # count would be non-zero even for an evict-everything rollback, and
             # the tripwire below would be always-true.
+            "future_reimported": "__future__" in added,
             "kept_outside": sorted(
                 n for n in added
                 if getattr(sys.modules.get(n), "__file__", None) and not _under_root(n)),
@@ -2474,6 +2488,15 @@ def test_the_first_load_in_a_clean_interpreter_leaks_nothing() -> None:
     # working across the two, and every repeat call re-imports the world. That is
     # what the first version of this rollback did (measured: 136 evicted, 9 of
     # them first-party). Nothing else in this file would notice it coming back.
+    # Anti-vacuity for the tripwire below: the load must have imported an
+    # outside module at all, or "none survived" cannot tell evict-everything
+    # from nothing-to-evict. `__future__` was evicted before the call for this.
+    if not result["future_reimported"] and not result["kept_outside"]:
+        pytest.fail(
+            "the delivered-pin load imported no module from outside root (not even "
+            "the evicted `__future__`), so the eviction tripwire cannot be told "
+            "apart from a no-op. If the pin source stopped importing `__future__`, "
+            "evict another module it does import in the probe above.")
     assert result["kept_outside"], (
         "the rollback evicted every module the load imported, not just the ones "
         "from under `root`: no file-backed module from outside root survived. "

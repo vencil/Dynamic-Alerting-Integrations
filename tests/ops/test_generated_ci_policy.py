@@ -42,7 +42,9 @@ _REPO_ROOT = _TESTS_DIR.parent
 _INIT_PROJECT = _REPO_ROOT / "scripts/tools/ops/init_project.py"
 sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "ops"))
 
-import init_project as ip  # noqa: E402
+import _init_ci_common  # noqa: E402
+import _init_generate  # noqa: E402
+import _init_pins  # noqa: E402
 
 _GH_WORKFLOW = Path(".github") / "workflows" / "dynamic-alerting.yaml"
 _GL_PIPELINE = Path(".gitlab-ci.d") / "dynamic-alerting.yml"
@@ -73,14 +75,14 @@ _POSIX_SHELLS = [
 @pytest.fixture(scope="module", params=["kustomize", "helm"])
 def generated(request, tmp_path_factory) -> Path:
     target = tmp_path_factory.mktemp(f"policy-{request.param}")
-    ip.run_init(
+    _init_generate.run_init(
         {
             "ci": "both",
             "deploy": request.param,
             "rule_packs": ["mariadb"],
             "tenants": ["t-policy"],
             "namespace": "monitoring",
-            "da_tools_image": ip.DA_TOOLS_IMAGE,
+            "da_tools_image": _init_pins.DA_TOOLS_IMAGE,
         },
         str(target),
     )
@@ -339,9 +341,9 @@ def test_the_notice_link_lands_on_an_anchor_that_exists() -> None:
     The link checker reads heading anchors only, so the explicit `<a id>` this
     URL targets is invisible to it — held here instead.
     """
-    page, _, fragment = ip._POLICY_DOCS_URL.partition("#")
+    page, _, fragment = _init_ci_common._POLICY_DOCS_URL.partition("#")
     rel = page.split("/Dynamic-Alerting-Integrations/", 1)[1].rstrip("/")
     doc = _REPO_ROOT / "docs" / f"{rel}.md"
-    assert doc.is_file(), f"{ip._POLICY_DOCS_URL} maps to no page ({doc})"
+    assert doc.is_file(), f"{_init_ci_common._POLICY_DOCS_URL} maps to no page ({doc})"
     assert f'<a id="{fragment}"></a>' in doc.read_text(encoding="utf-8"), (
         f"{doc.name} has no anchor {fragment!r} for the CI notice to land on")

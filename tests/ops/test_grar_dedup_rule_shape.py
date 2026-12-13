@@ -5,7 +5,7 @@ Owner decision (PR #3910, option B): only the shapes the generator itself
 writes count — today's `build_dedup_inhibit_rules(excluded)` (two: alerts
 that carry `da_cluster`, alerts that do not; #4097) and the
 per-tenant rule it wrote before #3899 (`pre3899_dedup_inhibit_rule`, v2.9.0's
-`_build_inhibit_rules`). The predicate (`_grar_validate.is_generated_dedup_rule`)
+`_build_inhibit_rules`). The predicate (`_grar_routes.is_generated_dedup_rule`)
 rebuilds the rule from the generator and compares the two as sets, so a copy
 is recognised however it is spelled (spacing, order, `{}`, several matchers
 in one element, unquoted values, legacy `*_match_re`, repeats, Alertmanager's
@@ -29,6 +29,7 @@ sys.path.insert(0, str(_REPO / "scripts" / "tools" / "ops"))
 import _grar_render as render  # noqa: E402
 from _grar_routes import (  # noqa: E402
     build_dedup_inhibit_rules,
+    is_generated_dedup_rule,
     pre3899_dedup_inhibit_rule,
     pre4097_dedup_inhibit_rule,
     pre4355_dedup_inhibit_rules,
@@ -36,7 +37,6 @@ from _grar_routes import (  # noqa: E402
 from _grar_validate import (  # noqa: E402
     _normalised_rule,
     _split_matcher_element,
-    is_generated_dedup_rule,
 )
 
 _GAR = _REPO / "scripts" / "tools" / "ops" / "generate_alertmanager_routes.py"

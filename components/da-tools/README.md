@@ -1,11 +1,11 @@
 # da-tools (v2.9.0)
 
-<!-- 標題版號 = 最後 released tag（目前 v2.8.0）；下一版 in-flight feature 在內文以 inline 版號標記。
+<!-- 標題版號 = 最後 released tag；下一版 in-flight feature 在內文以 inline 版號標記。
      Release wrap 切各線 tag 時，本標題 + VERSION 檔 + 下方版號表跟著批次同步 bump。 -->
 
 > 💡 **想快速把這個元件跑起來？** → **[app/QUICKSTART.md](app/QUICKSTART.md)**（`docker run` 對 fixture 跑 da-guard、≤2 分鐘看到 CI 紅字攔截）。本篇 README 是完整子命令 / 客戶旅程 **參考（Reference）**。
 
-> **核心 component** — 一顆 ~60 MB Alpine Python image，把 Dynamic Alerting 平台所需 50 個驗證 / 遷移 / 治理 CLI 工具裝在一起，**無需 clone repo、無需安裝 Python 依賴**，docker pull 即用。Platform Engineer / SRE、Domain Expert、Tenant 三種角色共用入口（各角色上手指南見 §2）。
+> **核心 component** — 一顆 Alpine Python image，把 Dynamic Alerting 平台所需的驗證 / 遷移 / 治理 CLI 工具裝在一起，**無需 clone repo、無需安裝 Python 依賴**，docker pull 即用。Platform Engineer / SRE、Domain Expert、Tenant 三種角色共用入口（各角色上手指南見 §2）。
 >
 > **Companion 文件：** [interactive-tools.md](../../docs/interactive-tools.md) · [cli-reference.md](../../docs/cli-reference.md) · [cheat-sheet.md](../../docs/cheat-sheet.md) · [BYOP integration guide](../../docs/integration/byo-prometheus-integration.md) · [Shadow Monitoring SOP](../../docs/shadow-monitoring-sop.md) · [architecture-and-design](../../docs/architecture-and-design.md)
 
@@ -15,7 +15,7 @@
 
 - **Input** — Prometheus HTTP API（可攜式工具）、`conf.d/` YAML（檔案系統工具）、CSV/JSON spec（規則 / mapping 等）；透過 `docker run -v` 掛載
 - **Output** — stdout 表格 / Markdown 報告 / JSON（`--json` 結構化）；部分工具寫檔（合併後的 alertmanager.yml、ConfigMap、scaffold 結果）
-- **Why container-bundled** — 1) 客戶現場常無 Python ≥3.12，**避開 dependency hell**；2) 整合 Go binary（`da-guard` / `da-parser`），air-gapped 環境一顆 image 就夠；3) `tools/v*` tag 與平台版號脫鉤，工具迭代不影響 helm chart
+- **Why container-bundled** — 1) 客戶現場常無 Python ≥3.12，**避開 dependency hell**；2) 整合本 repo 編的 Go binary（清單見 §6.2），air-gapped 環境一顆 image 就夠；3) `tools/v*` tag 與平台版號脫鉤，工具迭代不影響 helm chart
 - **Why one CLI, not a pile of binaries** — 客戶旅程是連續的（discover → onboard → validate → cutover → operate → tune → migrate），分散成幾十個獨立 binary 反而難記；統一 `da-tools <cmd>` 入口配 `--help` 自我描述
 - **不做的事** — 不執行 PromQL 查詢以外的 alerting reconcile（交給 `threshold-exporter`）；不 hot-reload（短命 CLI，每次 fresh state）；不持久化（除非 `-o` 明確指定輸出檔）；不 silent fail（CI 模式預設 exit 1 on any issue）
 
@@ -23,7 +23,7 @@
 
 ## 2. 角色導引（從哪開始）
 
-本 README 是**角色中立的元件 reference**（完整 50 子命令 + 客戶旅程）。第一次接觸，先依角色挑任務導向的上手指南：
+本 README 是**角色中立的元件 reference**（完整子命令清單 + 客戶旅程）。第一次接觸，先依角色挑任務導向的上手指南：
 
 | 你是誰？ | 上手指南 |
 |---------|---------|
@@ -43,14 +43,14 @@
 
 | 路徑 | 內容 | 適用 |
 |---|---|---|
-| **Docker image**（`ghcr.io/vencil/da-tools:v*`） | **全部 50 個 Python 子命令 + bundled Go binary**（da-guard / da-parser） | self-hosted production、air-gapped（一顆 image 就夠）— **首選** |
-| **Static binary 下載**（`tools/v*` release assets） | **僅** 2 顆 Go CLI（da-guard / da-parser）；**不含** Python 子命令 | 只需 guard / parser，且不想跑 container 的 CI |
+| **Docker image**（`ghcr.io/vencil/da-tools:v*`） | **全部 Python 子命令 + bundled Go binary**（§6.2） | self-hosted production、air-gapped（一顆 image 就夠）— **首選** |
+| **Static binary 下載**（`tools/v*` release assets） | **僅** Go CLI：[`app/go-binaries.txt`](app/go-binaries.txt) 裡 `released` 欄為 `yes` 的那幾顆（da-guard / da-parser）；**不含** Python 子命令 | 只需 guard / parser，且不想跑 container 的 CI |
 | **本機 repo checkout**（`python3 components/da-tools/app/entrypoint.py <cmd>`） | 全部 Python 子命令（依當前 source） | 開發 / 貢獻者 dev path |
 
-> 一句話決策：要完整工具集 → **Docker image**；只要那 3 顆 Go gate 工具 → **static binary**；改 code 跑測試 → **本機 checkout**。Python 子命令**沒有** standalone binary，只能走 Docker 或本機 checkout。
+> 一句話決策：要完整工具集 → **Docker image**；只要 Go gate 工具（`guard` / `parser`）→ **static binary**；改 code 跑測試 → **本機 checkout**。Python 子命令**沒有** standalone binary，只能走 Docker 或本機 checkout。
 
 ```bash
-# 抓 image（quick-start 用 :latest 即可；production 請釘特定版號如 :v2.8.0）
+# 抓 image（quick-start 用 :latest 即可；production 請釘特定版號 :v<VERSION>）
 docker pull ghcr.io/vencil/da-tools:latest
 
 # Help / Version
@@ -123,8 +123,8 @@ docker run --rm \
 | 命令 | 用途 | 最小參數 |
 |------|------|----------|
 | `validate-config` | 一站式配置驗證（YAML + schema + routes + policy） | `--config-dir <dir>` |
-| `guard` ✨v2.8.0 | 子命令 `defaults-impact`：schema + cardinality 檢查；路由與 domain policy 自 #2904 起交給 `generate-routes --validate --strict`（樹上有這類內容時 exit 4） | `defaults-impact --config-dir <dir>` |
-| `evaluate-policy` | Policy-as-Code 宣告式 DSL（10 運算子） | `--config-dir <dir>` |
+| `guard` ✨v2.8.0 | 子命令 `defaults-impact`：schema + cardinality 檢查，路由與 domain policy 交給 `generate-routes --validate --strict`（樹上有這類內容時 exit 4）；`served-values`／`effective`：以 JSON 印出 exporter 實際發出的值／每個租戶的有效設定；`confd-split`：把 conf.d 寫成不可變的 ConfigMap 分片（ADR-042） | `defaults-impact --config-dir <dir>` |
+| `evaluate-policy` | Policy-as-Code 宣告式 DSL | `--config-dir <dir>` |
 | `opa-evaluate` | OPA Rego 政策評估橋接 | `--config-dir <dir> --policy-path <file>`（或 `--opa-url <url>`） |
 | `lint` | Custom Rule 治理合規檢查 | `<path...>` |
 | `analyze-gaps` | Custom Rule vs Rule Pack 缺口分析 | `--tenant-config <path>` |
@@ -323,6 +323,8 @@ docker run --rm -v $(pwd)/conf.d:/data/conf.d:ro ghcr.io/vencil/da-tools \
 | `DA_LANG` | CLI 語言（`zh` / `en`，優先於 `LC_ALL` / `LANG`） | 從 `LANG` / `LC_ALL` 偵測，預設 `en` |
 | `DA_GUARD_BINARY` | `da-guard` 路徑 override（image 內預設 `/usr/local/bin/da-guard`） | — |
 | `DA_PARSER_BINARY` | `da-parser` 路徑 override | — |
+| `DA_CRDECODE_BINARY` | `da-crdecode` 路徑 override（讀 Kubernetes manifest 的工具用） | — |
+| `DA_READ_BINARY` | `da-read` 路徑 override（以消費端自己的 loader 讀設定的工具用） | — |
 
 > **容器內 `localhost` 是容器自己**：
 > - K8s 內部 → `http://prometheus.monitoring.svc.cluster.local:9090`
@@ -331,14 +333,16 @@ docker run --rm -v $(pwd)/conf.d:/data/conf.d:ro ghcr.io/vencil/da-tools \
 
 ### 6.2 Bundle Artifacts
 
-`da-tools` image 在 build 階段把三顆 Go binary 一起打包進來，air-gapped 環境一顆 image 就齊：
+`da-tools` image 在 build 階段把本 repo 編的 Go binary 一起打包進來，air-gapped 環境一顆 image 就齊。清單只有一份：[`app/go-binaries.txt`](app/go-binaries.txt)（`build.sh`、Makefile、映像建置與 release workflow 都經 [`scripts/ops/da_tools_go_binaries.sh`](../../scripts/ops/da_tools_go_binaries.sh) 讀它；Dockerfile 的 `COPY` 由 `tests/ops/test_da_tools_go_binaries.py` 對齊）：
 
 | Binary | Wrap by | 來源 | 子命令 |
 |--------|---------|------|--------|
-| `/usr/local/bin/da-guard` | `da-tools guard` | [`components/threshold-exporter/app/cmd/da-guard/`](../../components/threshold-exporter/app/cmd/da-guard/) | `defaults-impact` |
+| `/usr/local/bin/da-guard` | `da-tools guard` | [`components/threshold-exporter/app/cmd/da-guard/`](../../components/threshold-exporter/app/cmd/da-guard/) | `defaults-impact` / `served-values` / `effective` / `confd-split` |
 | `/usr/local/bin/da-parser` | `da-tools parser` | [`components/threshold-exporter/app/cmd/da-parser/`](../../components/threshold-exporter/app/cmd/da-parser/) | `import` / `allowlist` |
+| `/usr/local/bin/da-crdecode` | 內部（Python 工具經 `$PATH` 或 `$DA_CRDECODE_BINARY` 呼叫） | [`components/threshold-exporter/app/cmd/da-crdecode/`](../../components/threshold-exporter/app/cmd/da-crdecode/) | — |
+| `/usr/local/bin/da-read` | 內部（Python 工具經 `$PATH` 或 `$DA_READ_BINARY` 呼叫） | [`components/da-read/`](../../components/da-read/) | — |
 
-> Binary 解析順序（每個 dispatcher 都遵循）：`--<name>-binary <path>` → `$<NAME>_BINARY` env → `$PATH`。Image 內第三層永遠命中 `/usr/local/bin/`。
+> Binary 解析順序（每個 binary 都遵循）：工具的 `--<name>-binary <path>`（有這個旗標的工具）→ `$<NAME>_BINARY` env → `$PATH`。Image 內第三層永遠命中 `/usr/local/bin/`。
 
 另外內含 `/usr/local/bin/amtool`（上游 Alertmanager 的 CLI，不是本 repo 編的）：取自 `k8s/03-monitoring/deployment-alertmanager.yaml` 釘住的同一個 Alertmanager image（tag 與 digest 皆同），`explain-route --trace` 用它向 Alertmanager 自己的路由引擎問一則 alert 走哪條路由（#2294）；上游 Apache-2.0 LICENSE／NOTICE 在 `/usr/share/doc/amtool/`。⚠️ v2.9.0 映像不內含 `amtool` <!-- image-caveat: v2.9.0 -->
 
@@ -377,7 +381,7 @@ DA_LANG=en docker run --rm ghcr.io/vencil/da-tools migrate --help
 |------|------|---------|------|
 | 平台文件 | v2.9.0 | `v2.9.0` | 整體釋出版本 |
 | threshold-exporter | v2.9.0 | `exporter/v2.9.0` | Go binary（含 da-guard / da-parser） |
-| **da-tools** | **v2.9.0** | **`tools/v2.9.0`** | 本 image（50 個 Python CLI + 3 個 bundled Go binary） |
+| **da-tools** | **v2.9.0** | **`tools/v2.9.0`** | 本 image（Python CLI + bundled Go binary） |
 | da-portal | v2.9.0 | `portal/v2.9.0` | Interactive Tools Hub image |
 | tenant-api | v2.9.25 | `tenant-api/v2.9.25` | Go HTTP API |
 
@@ -397,7 +401,7 @@ cd components/da-tools/app
 # Build dev image（tag = da-tools:dev）
 ./build.sh
 
-# Build 指定版號（同步寫進 image label + VERSION 檔內容）
+# 指定 image tag（參數原樣當 tag：da-tools:<參數>）。只改 tag：映像的 --version 與 Go binary 的版本戳記都讀 VERSION 檔，不受這個參數影響
 ./build.sh 2.9.0
 
 # Assemble-only mode（CI 用，給 Buildx 接 multi-arch build）
@@ -408,9 +412,9 @@ kind load docker-image da-tools:dev --name dynamic-alerting-cluster
 ```
 
 `build.sh` 的工作流程：
-1. 從 [`scripts/tools/`](../../scripts/tools/) 複製 [TOOL_FILES](app/build.sh) 列表內的 Python 工具進 build context（原樣複製、攤平成單層目錄，不改寫原始碼——repo 佈局用的 parent-dir `sys.path.insert` 在映像裡指向 `/opt`，無害，見 [#2313](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2313)）
-2. 從 [`components/threshold-exporter/app/cmd/`](../../components/threshold-exporter/app/cmd/) 編 `da-guard` / `da-parser` / `da-crdecode` 的 linux/amd64 與 arm64 binary
-3. `docker build` → 清理臨時檔
+1. 複製**計算出來的**出貨集合進 build context（原樣複製、攤平成單層目錄，不改寫原始碼——repo 佈局用的 parent-dir `sys.path.insert` 在映像裡指向 `/opt`，無害，見 [#2313](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2313)）。集合由 [`scripts/tools/lint/_shipped_set.py`](../../scripts/tools/lint/_shipped_set.py) 算出：`entrypoint.py` 的 `COMMANDS` 指到的腳本（加上少數宣告過的非命令入口）→ 它們在 `scripts/tools/` 內的 import 閉包 → 各模組自己用 `SHIPS_WITH = (...)` 宣告的資料檔。新增命令只要在 `COMMANDS` 加一列；模組要帶資料檔就寫在那個模組的 `SHIPS_WITH`，不必改 `build.sh`
+2. 編 [`app/go-binaries.txt`](app/go-binaries.txt) 列出的每顆 Go binary 的 linux/amd64 與 arm64 版本（`stamp` 欄為 `yes` 的帶 `-X main.Version=v<VERSION>`）
+3. `docker build -t da-tools:<tag>` → 清理臨時檔（`--assemble-only` 停在第 2 步，留下 build context 給 Buildx）
 
 **前置需求**：本地需有 Go 1.26+ 才能編 Go binary。CI 已有 `actions/setup-go`。
 
@@ -452,5 +456,5 @@ Common patterns:
 | `da-guard binary not found` | image 應已 bundle；若自編 image，確認 `build.sh` 的 Go binary build 步驟成功 |
 | `Connection refused` 連 Prometheus | 容器內 `localhost` ≠ host；改用 `--network=host` 或 service DNS |
 | Help 文字是英文（想看中文） | `-e DA_LANG=zh` 或 `-e LANG=zh_TW.UTF-8` |
-| `Unknown command 'xxx'` | `da-tools --help` 看實際支援命令；舊版 README 列名與 entrypoint 偶有 drift（v2.8.0 後 [pr-preflight](../../Makefile) 會擋） |
+| `Unknown command 'xxx'` | `da-tools --help` 看實際支援命令；本 README 的命令表由 `check_cli_coverage.py`（pre-commit）對 entrypoint 逐命令對帳 |
 | 寫檔權限錯 | image 以 `nonroot` (uid 10001) 跑；mount 目標需給 uid 10001 寫入權 |

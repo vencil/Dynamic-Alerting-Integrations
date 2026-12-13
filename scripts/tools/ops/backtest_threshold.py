@@ -49,12 +49,13 @@ from pathlib import Path
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_prometheus import http_get_json  # noqa: E402  (#3133: the reachability probe; not a query)
@@ -156,7 +157,7 @@ def prometheus_available(prom_url, timeout=5):
 def query_range(prom_url, query, lookback_seconds, step=DEFAULT_STEP):
     """Execute a Prometheus range_query and return result data.
 
-    Thin wrapper over ``_lib_prometheus.prometheus_range`` (ROI r3 W1);
+    Thin wrapper over ``_lib_prometheus.prometheus_range``;
     tests monkeypatch this module attribute by name — keep it.
 
     Raises ``QueryError`` when the query was not answered (#3059) — HTTP
@@ -1799,10 +1800,7 @@ def _main():
                                        "(--json prints this JSON document)"),
         help="Write JSON report to file",
     )
-    parser.add_argument(
-        "--json", action="store_true",
-        help="Output JSON only",
-    )
+    add_json_arg(parser, "Output JSON only")
     parser.add_argument(
         "--markdown-output",
         type=operator_file_type(stdout="this tool prints its report there"),

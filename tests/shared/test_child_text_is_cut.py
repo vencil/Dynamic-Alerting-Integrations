@@ -7,8 +7,8 @@
   kubectl 的再先經 ``_lib_kubectl.kubectl_message`` 去掉 client-go 的 log。
 - 一行（表格欄、JSON detail）：``_lib_label.peer_text``（留頭、一行、200 字）。
 
-本檔從出貨模組（``build.sh`` 的 ``TOOL_FILES``，``_lint_helpers.
-parse_build_sh_tool_paths()``）的 AST 找出繞過它們的三種形狀，必須為零，
+本檔從出貨模組（映像的出貨集合，``_shipped_set.compute_tree()``，也就是
+``build.sh`` 複製的那份）的 AST 找出繞過它們的三種形狀，必須為零，
 不設豁免清單：
 
 - **自截**：``<x>.stderr[...]``／``<x>.stdout[...]`` 的切片（各處各自截，長度與
@@ -50,7 +50,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
 sys.path.insert(0, str(TOOLS / "lint"))
-import _lint_helpers  # noqa: E402
+import _shipped_set  # noqa: E402  (what build.sh copies)
 
 _CHAIN = frozenset({"decode", "strip", "rstrip", "lstrip"})
 
@@ -126,7 +126,7 @@ def uncut_sites(tree: ast.AST) -> list[tuple[int, str]]:
 
 
 def _shipped() -> list[str]:
-    return sorted(p for p in _lint_helpers.parse_build_sh_tool_paths() if p.endswith(".py"))
+    return sorted(p for p in _shipped_set.compute_tree().tool_paths() if p.endswith(".py"))
 
 
 def test_the_population_is_the_shipped_tools() -> None:

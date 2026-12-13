@@ -919,9 +919,14 @@ def _in_scope(rel: str, shipped: set[str]) -> bool:
         return ccl.md_exclusion(rel) is None
     if rel.startswith(ccl.PORTAL_ROOT + "/"):     # only what the portal ships
         return False
+    if rel.startswith(ccl.DATOOLS_HELP_ROOT + "/"):
+        # Every tool .py: whether one ships is decided by the imports of
+        # others, so any of them can move the scope (iter_files reads the
+        # shipped ones).
+        return rel.endswith(".py")
     return any(rel == e or rel.startswith(e.rstrip("/") + "/")
                for e in ccl.DEFAULT_SCAN_PATHS
-               if e not in (ccl.PORTAL_ROOT, ccl.MARKDOWN_ROOT))
+               if e not in (ccl.PORTAL_ROOT, ccl.MARKDOWN_ROOT, ccl.DATOOLS_HELP_ROOT))
 
 
 def _tracked() -> list[str]:
@@ -969,6 +974,9 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
                       f"{entry}/entries/probe.entry.jsx", f"{entry}/src/probe.tsx",
                       "docs/assets/jsx-loader.html", "docs/assets/probe.html",
                       "docs/interactive/index.html", "docs/interactive/x/probe.html"]
+        elif entry == ccl.DATOOLS_HELP_ROOT:
+            probes = [f"{entry}/probe.py", f"{entry}/ops/probe.py", f"{entry}/dx/probe.py",
+                      f"{entry}/lint/probe.py"]
         elif (REPO_ROOT / entry).is_file() or "." in Path(entry).name:
             probes = [entry]
         else:
@@ -984,7 +992,8 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
                     "tools/portal/node_modules/x/index.js", "tools/portal/tests/a.test.ts",
                     "tools/portal/srcx/a.jsx", "docs/assets/tool-registry.json",
                     "docs/assets/x/probe.html", "docs/assetsx/a.html",
-                    "docs/interactivex/a.html"):
+                    "docs/interactivex/a.html", "scripts/tools/metric_labels.json",
+                    "scripts/tools/ops/metric_observed_map.yaml", "scripts/ops/x.py"):
         assert not pat.search(outside), f"{hook_id}: {outside}"
         if ccl.is_markdown(outside):
             assert ccl.md_exclusion(outside), outside
@@ -1015,7 +1024,8 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
              "components/da-tools/app/entrypoint.py", "docs/api/spec.yaml",
              "docs/assets/jsx-loader.html", "docs/assets/sub/x.html",
              "docs/interactive/index.html", "docs/interactive/t/a.html",
-             "docs/assets/x.htm"]
+             "docs/assets/x.htm", "scripts/tools/ops/shipped.py",
+             "scripts/tools/ops/unshipped.py", "scripts/tools/ops/data.yaml"]
     root = tmp_path / "repo"
     for rel in names:
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -1023,8 +1033,15 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q"], cwd=root, check=True, timeout=60)
     subprocess.run(["git", "add", "-A"], cwd=root, check=True, timeout=60)
     monkeypatch.setattr(ccl, "REPO_ROOT", root)
+    # The da-tools help scope is the computed shipped set; here one tool.
+    monkeypatch.setattr(ccl, "datools_shipped_python",
+                        lambda: [root / "scripts/tools/ops/shipped.py"])
     scan = [e for e in ccl.DEFAULT_SCAN_PATHS if e != ccl.PORTAL_ROOT]
     scanned = {p.relative_to(root).as_posix() for p in ccl.iter_files(scan)}
+    assert "scripts/tools/ops/shipped.py" in scanned
+    # The hook also fires on a tool that does not ship (yet): whether it
+    # ships is decided by the imports of others.
+    unshipped = {"scripts/tools/ops/unshipped.py"}
     allow = set(ccl.PER_FILE_ALLOWLIST)
     # The pages whose loads decide the portal's runtime data: the HTML
     # check_portal_asset_shipping.scan_files reads, by its own output.
@@ -1036,6 +1053,7 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
     for hook_id in HOOK_IDS:
         pat = _hook_files_regex(hook_id)
         fired = {n for n in names if pat.search(n)}
-        assert fired - allow == scanned | pages, (hook_id, sorted(fired ^ (scanned | pages)))
+        assert fired - allow == scanned | pages | unshipped, (
+            hook_id, sorted(fired ^ (scanned | pages | unshipped)))
     assert {"docs/adr/UPPER.MD", "docs/getting-started/Mixed.Md", "docs/x.markdown",
             "docs/integration/n.MD"} <= scanned

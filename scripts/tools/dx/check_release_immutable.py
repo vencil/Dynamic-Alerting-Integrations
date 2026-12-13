@@ -78,7 +78,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the operator entry)
     exit_on_output_write_error, write_operator_output)
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 import _lib_engine  # noqa: E402
 import _lib_registry as registry  # noqa: E402
 

@@ -169,7 +169,7 @@ def test_a_key_finding_next_to_a_routing_one_gets_both_pieces_of_advice(tmp_path
         "_defaults.yaml": _DEFAULTS,
         "db-a.yaml": "tenants:\n  db-a:\n    mysql_conections: \"70\"\n" + _BAD_RECEIVER}))
     assert r["status"] == vc.FAIL, r
-    assert r["hint"] == f"{vc._CHECK_HINTS['routes'][0]} {vc.KEY_VERDICT_ROUTES_HINT}", r
+    assert r["hint"] == f"{vc._check_hint('routes')[0]} {vc.KEY_VERDICT_ROUTES_HINT}", r
 
 
 def test_a_tree_with_only_routing_is_no_undecidable_failure(tmp_path):

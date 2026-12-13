@@ -87,10 +87,10 @@ from _version_patterns import (  # noqa: E402
 # `_image_index` extraction. Importing beats a fourth copy of either.
 from _lint_helpers import (  # noqa: E402
     PORTAL_PLAYGROUND_PATH,
-    parse_build_sh_tools,
     parse_command_map,
     parse_portal_playground_commands,
 )
+from _shipped_set import ShippedSetError, compute_tree  # noqa: E402
 from check_doc_datools_cmds import (  # noqa: E402
     Issue,
     check_pinned_subcommands_against,
@@ -99,6 +99,14 @@ from check_doc_datools_cmds import (  # noqa: E402
 )
 from validate_docs_versions import count_rule_packs  # noqa: E402
 import _lib_site_pages  # noqa: E402  (#4251: the site pages outside docs/)
+
+
+def shipped_basenames() -> set:
+    """The basenames the da-tools image this tree builds carries (computed by
+    _shipped_set, as build.sh copies them). ShippedSetError when it cannot be
+    computed."""
+    return set(compute_tree().basenames)
+
 
 # ---------------------------------------------------------------------------
 # Repo root detection
@@ -538,7 +546,7 @@ def _build_exporter_rules():
         # image ships no helm/, the portal is a browser bundle), so both are
         # literals this line moves together with Chart.yaml.
         {
-            "file": "scripts/tools/ops/init_project.py",
+            "file": "scripts/tools/ops/_init_pins.py",
             "desc": "chart version da-tools init pins in the helm apply stage",
             "pattern": r"^THRESHOLD_EXPORTER_CHART_VERSION = '" + _SEMVER + "'",
             "replacement": lambda v: f"THRESHOLD_EXPORTER_CHART_VERSION = '{v}'",
@@ -2659,10 +2667,11 @@ def _check_portal_playground_capability(command_map: dict, tool_files: set,
             issues.append(Issue(
                 "datools-portal-pin-not-shipped", rel, line,
                 f"the CLI Playground offers '{sub}', which COMMAND_MAP maps to "
-                f"{script} — but that file is NOT in build.sh TOOL_FILES, so it "
-                f"is registered and never copied into the image. The command "
-                f"dispatches and then dies on a missing file. Add {script} to "
-                f"TOOL_FILES, or stop offering the command."))
+                f"{script} — but that file is NOT in the image's shipped set "
+                f"(scripts/tools/lint/_shipped_set.py), so it is registered "
+                f"and never copied into the image. The command dispatches and "
+                f"then dies on a missing file. Make {script} reachable from a "
+                f"command, or stop offering the command."))
     # Same reason the doc half prints its count: a blind extractor and a clean
     # catalog must not produce identical output.
     print(f"  ✅ portal CLI Playground pin capability: {len(commands)} "
@@ -2712,19 +2721,19 @@ def _check_datools_pin_capability(new_ver: str) -> int:
     pass in dry-run and fail for real, or vice versa.
     """
     # Both halves of "can the image run this": COMMAND_MAP says it dispatches,
-    # TOOL_FILES says the script is actually copied in. See
+    # the shipped set says the script is actually copied in. See
     # check_pinned_subcommands_against for why asking only the first is the
     # #1044 shape.
     try:
         command_map = parse_command_map()
-        tool_files = set(parse_build_sh_tools())
-    except OSError as exc:
-        print(f"\n❌ could not read the da-tools entrypoint / build.sh to "
+        tool_files = shipped_basenames()
+    except (OSError, ShippedSetError) as exc:
+        print(f"\n❌ could not read the da-tools entrypoint / shipped set to "
               f"determine what v{new_ver} will be able to run: {exc}",
               file=sys.stderr)
         raise CapabilityNotChecked
     if not command_map or not tool_files:
-        print(f"\n❌ parsed 0 COMMAND_MAP entries and/or 0 TOOL_FILES from the "
+        print(f"\n❌ parsed 0 COMMAND_MAP entries and/or 0 shipped files from the "
               f"da-tools sources — refusing to grade documented invocations "
               f"against an empty capability set (the parser is out of step "
               f"with the source layout).", file=sys.stderr)

@@ -87,6 +87,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
@@ -522,11 +523,7 @@ def main(argv: list[str] | None = None) -> "int | Report":
                          help="Path to the older rule pack YAML (e.g. v1.0.0).")
     _lib_input.add_input(ap, "--to", decode=_lib_input.Document("text", str), required=True,
                          help="Path to the newer rule pack YAML (e.g. v2.0.0).")
-    ap.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit machine-readable JSON report instead of human-readable text.",
-    )
+    add_json_arg(ap, "Emit machine-readable JSON report instead of human-readable text.")
     ap.add_argument(
         "--ci",
         action="store_true",

@@ -57,7 +57,7 @@ import urllib.request
 from collections.abc import Mapping
 from pathlib import Path as _P
 
-# cp950-console --help hardening (da-tools ROI r4 W7): importing a root lib
+# cp950-console --help hardening: importing a root lib
 # reconfigures stdout errors at import time — before argparse can print
 # --help — so unencodable help chars degrade instead of crashing on a
 # legacy Windows console. scripts/tools is one level up from ops/.
