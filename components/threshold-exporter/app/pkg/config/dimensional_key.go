@@ -413,14 +413,14 @@ func WrittenKey(spellings map[string]string, key string) string {
 // describe_tenant does). merged itself when no layer re-spelled a key, or
 // when the attribution fails.
 func mergedAsWritten(merged map[string]any, chain []ChainDefaults, tenantSpell *keySpellings,
-	parts effectiveParts, overlay []PlatformBlock, profiles *PlatformProfiles,
+	tenant tenantWalk, overlay []PlatformBlock, profiles *PlatformProfiles,
 ) map[string]any {
 	l := layerSpellings{tenant: tenantSpell}
 	for i, cd := range chain {
 		l.addChain(i, len(chain), cd.spell)
 	}
 	l.addPlatform(overlay)
-	l.addProfile(profiles, parts.profile)
+	l.addProfile(profiles, tenant.profile)
 	if !l.any() {
 		return merged
 	}
@@ -429,7 +429,7 @@ func mergedAsWritten(merged map[string]any, chain []ChainDefaults, tenantSpell *
 	for i, cd := range chain {
 		files[i], blocks[i] = strconv.Itoa(i), cd.block
 	}
-	ks, err := keySources(merged, parts.tenantRaw, "", files, blocks, overlay, parts.platformSources, parts.profileSources)
+	ks, err := keySources(merged, "", files, blocks, &tenant.side)
 	if err != nil {
 		return merged
 	}

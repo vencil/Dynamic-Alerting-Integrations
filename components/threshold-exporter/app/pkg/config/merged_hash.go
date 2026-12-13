@@ -15,7 +15,8 @@ package config
 //   - the layers are the ones /metrics reads, lowest first: the built-in
 //     layer (unless withheld), each defaults level root-first, then the
 //     tenant side as one layer (the root platform files' `tenants.<id>`
-//     entries, the elected profile and the tenant file: effectiveParts.override);
+//     entries, the elected profile and the tenant file, as walkTenantSide
+//     lays them);
 //   - one value per threshold: a layer's threshold value (a key not starting
 //     with `_`) that is a scalar, a list or a schedule replaces what the
 //     layers below hold under any spelling of that threshold, whole — the
@@ -57,14 +58,14 @@ func writtenChain(chain []ChainDefaults, builtin bool) (map[string]any, error) {
 }
 
 // mergedHashInput is what merged_hash hashes for a tenant: the tenant side
-// (parts.override) laid over the tenant's written chain (writtenChain) per
+// (tenant.side.own) laid over the tenant's written chain (writtenChain) per
 // threshold, every key spelled as the layer that supplied its value wrote it
 // (mergedAsWritten over the chain's parses, the tenant's own spellings and
 // the overlays). chain is the caller's and is written: the result may be it.
 func mergedHashInput(chain map[string]any, parsed []ChainDefaults, tenantSpell *keySpellings,
-	parts effectiveParts, overlay []PlatformBlock, profiles *PlatformProfiles,
+	tenant tenantWalk, overlay []PlatformBlock, profiles *PlatformProfiles,
 ) map[string]any {
-	return mergedAsWritten(layerWritten(chain, parts.override), parsed, tenantSpell, parts, overlay, profiles)
+	return mergedAsWritten(layerWritten(chain, tenant.side.own), parsed, tenantSpell, tenant, overlay, profiles)
 }
 
 // layerWritten is one step of the hash's layering: layerPerThreshold

@@ -16,7 +16,7 @@ package config
 //     (tenantAuthoredThreshold, `overrides[key]`) and the tenant-api's
 //     platform supply (supplyFor) all counted the key as written, and
 //     resolve then fell back past every layer to the ROOT default;
-//   - the walker's own ownership checks (overlayTenant's `tenantRaw[k]`,
+//   - the walker's own ownership checks (the platform overlay's `tenantRaw[k]`,
 //     profileFill's hasAliasEquivalent over `own`) counted it as written
 //     too, so a platform or profile value below a null was skipped there.
 //

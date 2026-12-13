@@ -104,17 +104,18 @@ func overlayMetadataValue(prev, next ScheduledValue) ScheduledValue {
 }
 
 // overlayTenantLayer writes one layer of a tenant's overrides (src) over the
-// layers below it (dst): overlayAcrossSpellings' per-key rule for every key,
-// and for `_metadata` the per-key rule of this file instead of a whole-value
-// replace. It is how every flat-plane path stacks a tenant's layers
-// (projectFiles, and PatchTenants' reclaimTenantFrom).
+// layers below it (dst): the tenant side walk's step (tenantSide.lay) for
+// every key, and for `_metadata` the per-key rule of this file instead of a
+// whole-value replace. It is how every flat-plane path stacks a tenant's
+// layers (projectFiles, and PatchTenants' reclaimTenantFrom).
 //
 // ⚠️ dst's `_metadata` is REPLACED by a new value, never edited in place, and
 // only when both layers write it — the common shape (one layer writes it, or
 // none) costs one map lookup.
 func overlayTenantLayer(dst, src map[string]ScheduledValue) {
 	prev, had := dst[metadataKey]
-	overlayAcrossSpellings(dst, src)
+	side := tenantSide[ScheduledValue]{own: dst}
+	side.lay(src, sideFrom{})
 	if !had {
 		return
 	}

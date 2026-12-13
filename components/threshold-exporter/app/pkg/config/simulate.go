@@ -199,7 +199,7 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 		SourceHash:    ComputeSourceHash(req.TenantYAML),
 		MergedHash:    mergedHash,
 		DefaultsChain: append([]string(nil), chain...),
-		Config:        effectiveView(chainViewOf(levels, rootLevel, true), parts.override),
+		Config:        effectiveView(chainViewOf(levels, rootLevel, true), parts.tenant.side.own),
 	}, nil
 }
 

@@ -25,7 +25,7 @@ package config
 //     order) over an earlier one — projectFiles' rule.
 //   - WHICH NAME: the `_profile` the tenant's own layer ends up with — the
 //     tenant file's, else the root platform files' `tenants:` entry's
-//     (overlayTenant), exactly the merged `Tenants` map ApplyProfiles reads.
+//     (walkTenantSide), exactly the merged `Tenants` map ApplyProfiles reads.
 //     An unknown name, or an empty one, expands nothing.
 //   - WHICH KEYS: profileFill, the one decision ApplyProfiles also makes —
 //     canonical spelling (canonicalView), not a key the tenant's layer
@@ -265,63 +265,6 @@ func (pp *PlatformProfiles) bound(own map[string]any) string {
 	return name
 }
 
-// expand returns `own` (the tenant block with the platform overlay applied)
-// with the elected profile's values filled in, the attribution of the keys
-// it filled, and notFilled: each key the profile writes that profileFill
-// skips only because the root declares it without a platform value
-// (the decision ApplyProfiles WARNs about on /metrics) → the profile file
-// that supplied it (withProfileNotFilled names it in not_served).
-// profileFill never reports a key `own` sets. With nothing to fill `own`
-// is returned as is (no copy).
-//
-// Attribution follows overlayTenant's: never `_metadata` (not in the
-// effective config),
-// never a null on a threshold key (deepMerge ignores it), a null on a
-// reserved key only when `chain` has that key to delete.
-func (pp *PlatformProfiles) expand(own, chain map[string]any) (map[string]any, []ProfileOverlaySource, map[string]string) {
-	name, profile := pp.profileFor(own)
-	if profile == nil {
-		return own, nil, nil
-	}
-	var notFilled map[string]string
-	fill := profileFill(profile, own, pp.declared, func(key string) {
-		if notFilled == nil {
-			notFilled = map[string]string{}
-		}
-		notFilled[key] = profile[key].file
-	})
-	if len(fill) == 0 {
-		return own, nil, notFilled
-	}
-	out := make(map[string]any, len(own)+len(fill))
-	for k, v := range own {
-		out[k] = v
-	}
-	byFile := make(map[string][]string)
-	for k, e := range fill {
-		out[k] = e.value
-		if k == "_metadata" {
-			continue
-		}
-		if e.value == nil {
-			if _, inherited := chain[k]; !strings.HasPrefix(k, "_") || !inherited {
-				continue
-			}
-		}
-		byFile[e.file] = append(byFile[e.file], k)
-	}
-	var sources []ProfileOverlaySource
-	for _, f := range pp.files {
-		keys := byFile[f]
-		if len(keys) == 0 {
-			continue
-		}
-		sort.Strings(keys)
-		sources = append(sources, ProfileOverlaySource{Profile: name, File: f, Keys: keys})
-	}
-	return out, sources, notFilled
-}
-
 // inherited is the part of the profile a tenant key falls back to when it
 // is deleted from the tenant file — what EffectiveConfig.MergedDefaults (the
 // guard's "inherited value") merges over the chain, below
@@ -452,15 +395,14 @@ func (pp *PlatformProfiles) absOf(file string) string {
 	return file
 }
 
-// Expand is expand's layer without the attribution: `own` (a tenant layer,
-// ApplyPlatformOverlay's result) with its elected profile's keys filled in —
-// every top-level key the tenant's config takes from above the defaults
-// chain. For package main's reload classifier: a CHAIN change to a key the
-// profile fills is shadowed, exactly as one the tenant file writes. nil pp =
-// no profiles (own returned as is).
+// Expand is the tenant side's walk (walkTenantSide) finished from `own` (a
+// tenant layer, ApplyPlatformOverlay's result): its elected profile's keys
+// filled in — every top-level key the tenant's config takes from above the
+// defaults chain. For package main's reload classifier: a CHAIN change to a
+// key the profile fills is shadowed, exactly as one the tenant file writes.
+// nil pp = no profiles (own returned as is); own is never written.
 func (pp *PlatformProfiles) Expand(own map[string]any) map[string]any {
-	out, _, _ := pp.expand(own, nil)
-	return out
+	return walkTenantSide(own, nil, pp).side.own
 }
 
 // ElectedProfile is the profile a tenant layer (the tenant block with the

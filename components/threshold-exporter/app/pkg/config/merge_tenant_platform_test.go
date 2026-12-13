@@ -17,7 +17,7 @@ package config
 //
 // ⚠️ ONE RULE IS NOT /metrics': `_metadata`. /metrics (ResolveMetadata) takes
 // a platform entry's `_metadata` for the tenant; this core follows the walker
-// plane (/effective, overlayTenant) and does not inherit it. That is a
+// plane (/effective, walkTenantSide) and does not inherit it. That is a
 // deliberate divergence, and the `_metadata` tree below pins it against the
 // WALKER rule — its threshold rows still match /metrics, its metadata does
 // not, and the test asserts both halves. GET serves no metadata field, so the
