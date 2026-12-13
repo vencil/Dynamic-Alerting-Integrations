@@ -272,12 +272,15 @@ func (w *Writer) refuseStaged(paths []string) error {
 	return fmt.Errorf("%w: %s", ErrContentNormalized, strings.Join(paths, ", "))
 }
 
-// stagedRefusal reports whether err is checkStagedAsValidated's refusal:
-// ErrContentNormalized, or what the validator's RefuseNormalized returned
-// (it is marked by normalizedRefusal).
+// stagedRefusal reports whether err is a refusal of what would be staged,
+// answered as it is (never wrapped as a git failure): checkStagedAsValidated's
+// (ErrContentNormalized, or what the validator's RefuseNormalized returned,
+// marked by normalizedRefusal), or a split that cannot be committed
+// (ErrRenderedSplitRefused, refuseSplit).
 func (w *Writer) stagedRefusal(err error) bool {
 	var n *normalizedRefusal
-	return errors.Is(err, ErrContentNormalized) || errors.As(err, &n)
+	return errors.Is(err, ErrContentNormalized) || errors.As(err, &n) ||
+		errors.Is(err, ErrRenderedSplitRefused)
 }
 
 // normalizedRefusal carries a NormalizationRefuser's error through the

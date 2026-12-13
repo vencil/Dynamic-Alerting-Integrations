@@ -640,6 +640,8 @@ func (w *Writer) commitStaging(st *stagingTree, before, authorEmail string) (str
 			slog.Warn("gitops: batch commit reported an error after it was made; using it", "commit", after, "error", err)
 		}
 		return after, nil
+	case err != nil && w.stagedRefusal(err):
+		return "", err // a refusal of what would be staged, not a git failure
 	case err != nil:
 		return "", fmt.Errorf("git commit: %w", err)
 	case !committed:

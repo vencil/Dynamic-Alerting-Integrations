@@ -491,6 +491,11 @@ func TestRenderedSplitProblem(t *testing.T) {
 		"file twice":              {func(s *RenderedSplit) { s.Files = append(s.Files, s.Files[0]) }, "alerting/conf.d"},
 		"file with dotdot":        {func(s *RenderedSplit) { s.Files[0].Path = "alerting/kustomize/base/rendered/../x" }, "alerting/conf.d"},
 		"render config not clean": {func(s *RenderedSplit) { s.RenderConfig = "alerting//da-render.yaml" }, "alerting/conf.d"},
+		// The publish marker keeps one path per line.
+		"file with a line break": {func(s *RenderedSplit) {
+			s.Files[0].Path = "alerting/kustomize/base/rendered/x\nalerting/conf.d/t-b.yaml"
+		}, "alerting/conf.d"},
+		"out_dir with a control char": {func(s *RenderedSplit) { s.OutDir = "alerting/kustomize/base/rendered\x7f" }, "alerting/conf.d"},
 	} {
 		s := ok()
 		tc.mutate(s)
@@ -705,5 +710,159 @@ func TestRendered_GitFailureCarriesGitsReason(t *testing.T) {
 	err := w.refuseFileAboveOutDir(t.TempDir(), nil, "kustomize/base/rendered")
 	if err == nil || !strings.Contains(err.Error(), "not a git repository") {
 		t.Fatalf("err = %v, want git's reason", err)
+	}
+}
+
+// readMarker is the publish marker's paths, or nil when there is none.
+func readMarker(t *testing.T, w *Writer) []string {
+	t.Helper()
+	p, err := w.publishMarkerPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rels, _, err := parsePublishMarker(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rels
+}
+
+// The marker a write itself records before it advances the branch names the
+// split's paths it changed, so a write that dies after the ref update (or
+// whose serving sync fails) leaves recovery what it needs: replaying that
+// very marker over a serving worktree still at the base brings the split up
+// to HEAD.
+func TestRendered_TheWritesOwnMarkerRecoversTheSplit(t *testing.T) {
+	t.Parallel()
+	for _, batch := range []bool{false, true} {
+		r := newRenderedRepo(t, true, false)
+		w := r.writer(t, nil)
+		var marked []string
+		if batch {
+			w.beforeBatchSync = func() error { marked = readMarker(t, w); return errors.New("sync interrupted") }
+			_, err := w.WriteBatch(context.Background(), []BatchOp{{TenantID: rsTenant, Merge: mergeTo(rsBody)}}, rsEmail)
+			var committed *BatchCommittedError
+			if !errors.As(err, &committed) {
+				t.Fatalf("batch: err = %v, want *BatchCommittedError", err)
+			}
+		} else {
+			w.beforeCASAdvance = func() { marked = readMarker(t, w) }
+			if _, err := w.Write(context.Background(), rsTenant, rsEmail, rsBody); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, p := range []string{rsOut + "/new.yaml", rsOut + "/stale.yaml"} {
+			if !containsString(marked, p) {
+				t.Fatalf("batch %v: the marker %q does not name %s", batch, marked, p)
+			}
+		}
+		head := gitRevParse(t, r.top, "HEAD")
+		if !batch {
+			// As if the process died between the ref update and the sync:
+			// the serving split and its index entries still the base's.
+			gitRun(t, r.top, "checkout", r.base, "--", rsOut)
+			if err := os.Remove(filepath.Join(r.top, filepath.FromSlash(rsOut), "new.yaml")); err != nil {
+				t.Fatal(err)
+			}
+			gitRun(t, r.top, "rm", "-q", "--cached", "--", rsOut+"/new.yaml")
+			if err := w.writePublishMarker(head, marked, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := w.RecoverBatchPublish(); err != nil {
+			t.Fatalf("batch %v: recover: %v", batch, err)
+		}
+		assertServingClean(t, r)
+		if markerExists(t, w) {
+			t.Errorf("batch %v: the marker outlived its recovery", batch)
+		}
+	}
+}
+
+// refuseFileAboveOutDir reads index entries, not `:<path>` revisions: a
+// submodule's gitlink above out_dir is refused (as a revision it reads
+// "missing"), and an ancestor whose name looks like a stage (`0:k`) is the
+// path itself, not stage 0 of `k`.
+func TestRendered_AnEntryAboveOutDirIsReadAsAPath(t *testing.T) {
+	t.Parallel()
+	r := newRenderedRepo(t, false, false)
+	w := r.writer(t, nil)
+	blob := gitOut(t, r.top, "rev-parse", r.base+":"+rsConfig)
+	gitRun(t, r.top, "update-index", "--add", "--cacheinfo", "160000,"+r.base+",g/sub")
+	gitRun(t, r.top, "update-index", "--add", "--cacheinfo", "100644,"+blob+",k")
+	for outDir, refused := range map[string]bool{
+		"g/sub/rendered": true,  // below a gitlink
+		"k/rendered":     true,  // below a file
+		"0:k/rendered":   false, // `0:k` is no entry; `k` (stage 0) is
+		"g/x/rendered":   false,
+	} {
+		err := w.refuseFileAboveOutDir(r.top, nil, outDir)
+		if got := errors.Is(err, ErrRenderedSplitRefused); got != refused || (!refused && err != nil) {
+			t.Errorf("%s: err = %v, want refused %v", outDir, err, refused)
+		}
+	}
+}
+
+// splitRefusingValidator answers a split that cannot be committed in its
+// own terms (RenderedSplitRefuser), as the generator gate does.
+type splitRefusingValidator struct{ *recordingValidator }
+
+type errSplitRefused struct{ problem string }
+
+func (e *errSplitRefused) Error() string { return "refused: " + e.problem }
+
+func (splitRefusingValidator) RefuseRenderedSplit(problem string) error {
+	return &errSplitRefused{problem: problem}
+}
+
+// A split that cannot be committed is the validator's refusal in every path
+// (the gate's: a 422, not a 500 nor a "git commit" failure), still
+// ErrRenderedSplitRefused, and leaves nothing.
+func TestRendered_AnUncommittableSplitIsTheValidatorsRefusal(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"single", "batch", "pr", "prbatch"} {
+		for name, mutate := range map[string]func(s *RenderedSplit){
+			"checked before staging": func(s *RenderedSplit) { s.RenderConfig = "kustomize/da-render.yaml" },
+			"found while staging": func(s *RenderedSplit) {
+				s.OutDir = rsConfig + "/rendered"
+				s.Files = []RenderedFile{{Path: rsConfig + "/rendered/x.yaml", Content: []byte("x\n")}}
+			},
+		} {
+			r := newRenderedRepo(t, true, mode == "pr" || mode == "prbatch")
+			w := newTestWriter(r.conf, r.top)
+			w.SetValidator(splitRefusingValidator{&recordingValidator{split: func(base string, files []ProposedFile) (*RenderedSplit, error) {
+				s, _ := fakeSplit(base, files)
+				mutate(s)
+				return s, nil
+			}}})
+			before := readServingState(t, r)
+			var err error
+			switch mode {
+			case "single":
+				_, err = w.Write(context.Background(), rsTenant, rsEmail, rsBody)
+			case "batch":
+				_, err = w.WriteBatch(context.Background(), []BatchOp{{TenantID: rsTenant, Merge: mergeTo(rsBody)}}, rsEmail)
+			case "pr":
+				_, err = w.WritePR(context.Background(), rsTenant, rsEmail, rsBody)
+			case "prbatch":
+				_, err = w.WritePRBatch(context.Background(), []PRBatchOp{{TenantID: rsTenant, Merge: mergeTo(rsBody)}}, rsEmail)
+			}
+			var refused *errSplitRefused
+			if !errors.As(err, &refused) || !errors.Is(err, ErrRenderedSplitRefused) {
+				t.Errorf("%s, %s: err = %v, want the validator's refusal", mode, name, err)
+				continue
+			}
+			if strings.HasPrefix(err.Error(), "git commit") {
+				t.Errorf("%s, %s: answered as a git failure: %v", mode, name, err)
+			}
+			assertServingState(t, r, before, r.base)
+		}
 	}
 }

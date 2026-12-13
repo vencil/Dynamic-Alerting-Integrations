@@ -77,7 +77,18 @@ func (g *Gate) Rejections() map[string]int64 {
 var (
 	_ gitops.WriteValidator       = (*Gate)(nil)
 	_ gitops.NormalizationRefuser = (*Gate)(nil)
+	_ gitops.RenderedSplitRefuser = (*Gate)(nil)
 )
+
+// RefuseRenderedSplit is the refusal of a write whose split cannot be
+// committed in this repository (gitops.RenderedSplitRefuser): its render
+// config or layout puts the split where tenant-api must not write it.
+// GENERATOR_REJECTED reason render_config, as the service's own refusal of
+// a render config; not retryable, counted.
+func (g *Gate) RefuseRenderedSplit(problem string) error {
+	return g.reject(context.Background(), ReasonRenderConfig, problem+
+		"; nothing was written — fix the render config (da-render.yaml) or where conf.d is in the repository")
+}
 
 // RefuseNormalized is the refusal of a write whose staged bytes are not the
 // ones judged (gitops.NormalizationRefuser): GENERATOR_REJECTED reason

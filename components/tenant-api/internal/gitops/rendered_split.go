@@ -70,11 +70,43 @@ type Judgement struct {
 // repository stands where its directory goes. Nothing is committed.
 var ErrRenderedSplitRefused = errors.New("gitops: the generator's split of conf.d cannot be committed")
 
+// RenderedSplitRefuser is implemented by a WriteValidator that renders the
+// refusal of a split that cannot be committed itself (the generator gate: a
+// non-retryable GENERATOR_REJECTED render_config, counted) — what the
+// repository's render config or layout makes of a write, not a fault of
+// tenant-api. problem is the refusal's text.
+type RenderedSplitRefuser interface {
+	RefuseRenderedSplit(problem string) error
+}
+
+// splitRefusal carries a RenderedSplitRefuser's error through the commit
+// path, still ErrRenderedSplitRefused (errors.Is) and the validator's error
+// (errors.As).
+type splitRefusal struct{ err error }
+
+func (e *splitRefusal) Error() string   { return e.err.Error() }
+func (e *splitRefusal) Unwrap() []error { return []error{e.err, ErrRenderedSplitRefused} }
+
+// refuseSplit is err answered in the validator's own terms when it is
+// ErrRenderedSplitRefused and the validator is a RenderedSplitRefuser;
+// otherwise err itself.
+func (w *Writer) refuseSplit(err error) error {
+	if err == nil || !errors.Is(err, ErrRenderedSplitRefused) {
+		return err
+	}
+	if r, ok := w.validator.(RenderedSplitRefuser); ok {
+		return &splitRefusal{err: r.RefuseRenderedSplit(err.Error())}
+	}
+	return err
+}
+
 // cleanRelPath reports whether p is a clean relative slash-separated path:
-// not empty, no leading /, no backslash or NUL, no empty, "." or ".."
+// not empty, no leading /, no backslash, no control character (NUL, a line
+// break: the publish marker keeps one path per line), no empty, "." or ".."
 // segment.
 func cleanRelPath(p string) bool {
-	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsAny(p, "\\\x00") {
+	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsRune(p, '\\') ||
+		strings.IndexFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
 		return false
 	}
 	for _, seg := range strings.Split(p, "/") {
@@ -150,7 +182,7 @@ func (w *Writer) checkRenderedSplit(split *RenderedSplit) error {
 	if err != nil {
 		return err
 	}
-	return renderedSplitProblem(split, filepath.ToSlash(rel))
+	return w.refuseSplit(renderedSplitProblem(split, filepath.ToSlash(rel)))
 }
 
 // renderedEntry is one `ls-files -s` entry.
@@ -186,7 +218,7 @@ func (w *Writer) stageRendered(dir string, env []string, split *RenderedSplit) (
 	}
 	top := strings.TrimSpace(string(out))
 	if err := w.refuseFileAboveOutDir(top, env, split.OutDir); err != nil {
-		return nil, err
+		return nil, w.refuseSplit(err)
 	}
 	format, err := w.gitOutputEnv(top, env, "rev-parse", "--show-object-format")
 	if err != nil {
@@ -246,30 +278,32 @@ func (w *Writer) stageRendered(dir string, env []string, split *RenderedSplit) (
 	return rels, nil
 }
 
-// refuseFileAboveOutDir refuses a split whose out_dir would go below a file
-// of the index (`kustomize/base` a file, the split in
-// `kustomize/base/rendered`): `update-index --index-info` would take both
-// and leave an index no tree can be written from.
+// refuseFileAboveOutDir refuses a split whose out_dir would go below an
+// entry of the index that is no directory — a file (`kustomize/base` a
+// file, the split in `kustomize/base/rendered`) or a submodule's gitlink:
+// `update-index --index-info` would take both and leave an index no tree
+// can be written from. The entries are read with ls-files (literal
+// pathspecs), never as `:<path>` revisions, whose syntax a path can bend
+// (`0:x` is a stage) and whose answer for a gitlink is `missing`.
 func (w *Writer) refuseFileAboveOutDir(top string, env []string, outDir string) error {
-	var ancestors []string
+	ancestors := map[string]bool{}
+	args := []string{"ls-files", "-s", "-z", "--full-name", "--"}
 	for d := pathpkg.Dir(outDir); d != "." && d != "/"; d = pathpkg.Dir(d) {
-		ancestors = append(ancestors, d)
+		ancestors[d] = true
+		args = append(args, d)
 	}
 	if len(ancestors) == 0 {
 		return nil
 	}
-	var in bytes.Buffer
-	for _, a := range ancestors {
-		in.WriteString(":" + a + "\n")
-	}
-	out, err := w.gitBatch(top, env, "--batch-check", &in)
+	out, err := w.gitOutputEnv(top, env, args...)
 	if err != nil {
-		return err
+		return fmt.Errorf("list out_dir's parent directories in the index: %w", err)
 	}
-	for i, line := range strings.Split(strings.TrimSuffix(string(out), "\n"), "\n") {
-		if !strings.HasSuffix(line, " missing") && i < len(ancestors) {
-			return fmt.Errorf("%w: %s is a file of the repository, and out_dir %q is below it",
-				ErrRenderedSplitRefused, ancestors[i], outDir)
+	for _, rec := range strings.Split(string(out), "\x00") {
+		_, path, ok := strings.Cut(rec, "\t")
+		if ok && ancestors[path] {
+			return fmt.Errorf("%w: %s is a file of the repository (or a submodule), and out_dir %q is below it",
+				ErrRenderedSplitRefused, path, outDir)
 		}
 	}
 	return nil

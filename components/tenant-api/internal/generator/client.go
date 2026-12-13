@@ -167,9 +167,11 @@ type ValidateOptions struct {
 const CapabilityRender = "render"
 
 // cleanRel reports whether p is a clean relative POSIX path: not empty, no
-// leading /, no backslash, no NUL, no empty, "." or ".." segment.
+// leading /, no backslash, no control character (NUL, a line break), no
+// empty, "." or ".." segment.
 func cleanRel(p string) bool {
-	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsAny(p, "\\\x00") {
+	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsRune(p, '\\') ||
+		strings.IndexFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
 		return false
 	}
 	for _, seg := range strings.Split(p, "/") {

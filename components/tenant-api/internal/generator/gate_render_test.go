@@ -156,3 +156,18 @@ func TestValidateWrites_A400FromAnImageWithoutRenderIsTooOld(t *testing.T) {
 		}
 	}
 }
+
+// A split tenant-api cannot commit is the gate's GENERATOR_REJECTED
+// render_config: not retryable, counted.
+func TestRefuseRenderedSplit_IsRenderConfigCounted(t *testing.T) {
+	t.Parallel()
+	g := fastGate(t, testutil.StartFakeGenerator(t), "")
+	err := g.RefuseRenderedSplit("out_dir is inside conf.d")
+	var rej *RejectedError
+	if !errors.As(err, &rej) || rej.Reason != ReasonRenderConfig {
+		t.Fatalf("err = %v, want a %s rejection", err, ReasonRenderConfig)
+	}
+	if n := g.Rejections()[ReasonRenderConfig]; n != 1 {
+		t.Errorf("rejections[%s] = %d, want 1", ReasonRenderConfig, n)
+	}
+}
