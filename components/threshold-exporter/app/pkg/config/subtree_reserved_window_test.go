@@ -219,7 +219,7 @@ func TestSubtreeScheduledReserved_IsItsDefaultAlone(t *testing.T) {
 }
 
 // TestSubtreeScheduledReserved_PredicatesAgree pins that every "does this
-// level write the key" question asks the overlay's one reading: refusedKeys
+// level write the key" question asks the overlay's one reading: refusedLevelKeys
 // and levelWritesSpelling answer for a windowed value exactly what they
 // answer for its default alone, and subtreeLevelValue's verdict on these
 // keys is subtreeNotCarried whatever the value.
@@ -250,8 +250,10 @@ func TestSubtreeScheduledReserved_PredicatesAgree(t *testing.T) {
 				t.Errorf("%s %v: written %v, scalar %v", key, c.windowed, written, sWritten)
 			}
 			// Not judged: no value of a key a subtree does not carry is refused.
-			if refusedKeys(w)[key] || refusedKeys(s)[key] {
-				t.Errorf("%s %v: refusedKeys names a key a subtree does not carry", key, c.windowed)
+			wl := map[string]levelValue{key: readLevelValue(c.windowed)}
+			sl := map[string]levelValue{key: readLevelValue(c.scalar)}
+			if refusedLevelKeys(wl)[key] || refusedLevelKeys(sl)[key] {
+				t.Errorf("%s %v: refusedLevelKeys names a key a subtree does not carry", key, c.windowed)
 			}
 			if got := levelWritesSpelling(w, key); got != levelWritesSpelling(s, key) {
 				t.Errorf("%s %v: levelWritesSpelling = %v, scalar %v", key, c.windowed, got, levelWritesSpelling(s, key))
@@ -261,7 +263,7 @@ func TestSubtreeScheduledReserved_PredicatesAgree(t *testing.T) {
 	// A threshold key is untouched: `default: ""` + a window still writes.
 	th := map[string]any{"default": "", "overrides": []any{map[string]any{"window": "03:00-04:00", "value": 90}}}
 	if !levelWritesSpelling(map[string]any{"mysql_connections": th}, "mysql_connections") ||
-		refusedKeys(map[string]any{"mysql_connections": th})["mysql_connections"] {
+		refusedLevelKeys(map[string]levelValue{"mysql_connections": readLevelValue(th)})["mysql_connections"] {
 		t.Error("a threshold's `default: \"\"` + window must still be handed down (#1569)")
 	}
 }

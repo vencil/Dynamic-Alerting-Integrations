@@ -231,41 +231,6 @@ func TestEffectiveView_MatchesMetricsPerThreshold(t *testing.T) {
 	}
 }
 
-// TestEffectiveView_MergedHashStaysTheMerges pins the split effectiveView
-// documents: merged_hash is the hash of the deepMerge result — the
-// exporter's merged_hash, describe_tenant.py's — not of the reported view.
-// The F1 tree's view ({mysql_cpu: 40}) hashes differently from its merge
-// ({mysql_cpu: 40, mysql_threads_running: 30}), so a merged_hash that had
-// followed the view fails here.
-func TestEffectiveView_MergedHashStaysTheMerges(t *testing.T) {
-	t.Parallel()
-	root := "defaults:\n  mysql_threads_running: 30\n"
-	sub := "defaults:\n  mysql_cpu: 40\n"
-	tenant := "tenants:\n  tx:\n    _silent_mode: disable\n"
-	dir := t.TempDir()
-	writeMergeTree(t, dir, map[string]string{
-		"_defaults.yaml": root, "sub/_defaults.yaml": sub, "sub/tx.yaml": tenant,
-	})
-	ec, err := ResolveEffective(dir, "tx", fixedNow)
-	if err != nil {
-		t.Fatal(err)
-	}
-	merge, err := effectiveMergedHash([]byte(tenant), "tx", [][]byte{[]byte(root), []byte(sub)}, TenantLayers{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ec.MergedHash != merge {
-		t.Errorf("merged_hash = %s, want the merge's %s", ec.MergedHash, merge)
-	}
-	view, err := mergedHashOf(ec.EffectiveConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if view == merge {
-		t.Errorf("the view hashes like the merge (%s): this tree no longer tells the two apart", view)
-	}
-}
-
 // twin is the two rows /metrics serves for a mysql_threads_running value v:
 // the canonical metric and its legacy twin (sorted, as servedRowsAt is).
 func twin(v string) []string {
@@ -379,5 +344,58 @@ func TestEffectiveView_SimulateIsTheEffectiveAnswer(t *testing.T) {
 				t.Errorf("simulate merged_hash %s, /effective %s", sim.MergedHash, ec.MergedHash)
 			}
 		})
+	}
+}
+
+// TestScheduleShapedFastMatchesTheRoundTrip pins scheduleShapedFast to the
+// answer the YAML round-trip gives (scheduledValueFromRaw + isThresholdShaped)
+// on every shape it decides, and checks it leaves the others undecided.
+func TestScheduleShapedFastMatchesTheRoundTrip(t *testing.T) {
+	t.Parallel()
+	window := func(w, v any) map[string]any { return map[string]any{"window": w, "value": v} }
+	decided := []map[string]any{
+		{"default": "80"},
+		{"default": 80},
+		{"default": int64(80)},
+		{"default": "80:critical"},
+		{"default": "disable"},
+		{"default": ""},
+		{"default": "abc"},
+		{"default": "yes"},
+		{"default": "0x10"},
+		{"default": "80", "expires": "2026-01-01T00:00:00Z", "reason": "migration"},
+		{"default": "70", "overrides": []any{window("22:00-06:00", "95")}},
+		{"default": "", "overrides": []any{window("22:00-06:00", "95")}},
+		{"default": "", "overrides": []any{window("22:00-06:00", 95)}},
+		{"default": "", "overrides": []any{window("22:00-06:00", "abc")}},
+		{"default": "", "overrides": []any{map[string]any{"window": "22:00-06:00"}}},
+		{"default": "", "overrides": []any{}},
+	}
+	for _, m := range decided {
+		shaped, ok := scheduleShapedFast(m)
+		if !ok {
+			t.Errorf("%v: left undecided, want decided", m)
+			continue
+		}
+		sv, rtOK := scheduledValueFromRaw(m)
+		want := rtOK && isThresholdShaped(sv)
+		if shaped != want {
+			t.Errorf("%v: fast path says shaped=%v, the round-trip says %v", m, shaped, want)
+		}
+	}
+	for _, m := range []map[string]any{
+		{"cpu": 85},
+		{"overrides": []any{window("22:00-06:00", "95")}},
+		{"default": nil},
+		{"default": 80.5},
+		{"default": true},
+		{"default": "80", "extra": 1},
+		{"default": "80", "overrides": "22:00-06:00"},
+		{"default": "80", "overrides": []any{window("22:00-06:00", nil)}},
+		{"default": "80", "overrides": []any{map[string]any{"window": "x", "value": "1", "extra": 1}}},
+	} {
+		if _, ok := scheduleShapedFast(m); ok {
+			t.Errorf("%v: decided, want left to the round-trip", m)
+		}
 	}
 }

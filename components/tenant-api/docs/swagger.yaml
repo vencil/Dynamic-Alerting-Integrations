@@ -844,12 +844,6 @@ definitions:
           type: string
         type: array
     type: object
-  internal_handler.DiffRequest:
-    properties:
-      proposed:
-        description: proposed YAML content
-        type: string
-    type: object
   internal_handler.DiffResponse:
     properties:
       diff:
@@ -3089,7 +3083,7 @@ paths:
   /api/v1/tenants/{id}/diff:
     post:
       consumes:
-      - application/json
+      - application/yaml
       description: |-
         Returns unified diff between current file and proposed content.
         The diff header names current/<id>.yaml and proposed/<id>.yaml.
@@ -3101,6 +3095,10 @@ paths:
         resolution, a git-managed tenant (409 TENANT_GIT_MANAGED, for every caller, #3064), a tenant another conf.d file
         also declares, validation. In PR write mode the current file is this server's copy, which may lag the base branch
         PUT judges on.
+        The request is read as PUT reads it (#4768): the body is the tenant YAML, whatever the Content-Type (there is no JSON
+        envelope), and X-DA-Base-Hash is judged as PUT judges it — a stale one is PUT's 409 CONFLICT with current_source_hash, two
+        lines or a malformed value PUT's 400, any value in PR write mode PUT's 501. A caller shown the masked preview who sends
+        X-DA-Base-Hash gets PUT's 403: its source_hash is withheld (#1560), so a hash it sends is not judged.
         A caller who may read the tenant but not write it gets, instead of PUT's 403, the diff of the masked forms of
         both sides (re-encoded, without comments, every receiver credential replaced by "<masked: write permission required>"),
         with masked: true; a change to a credential value alone then shows has_diff false. Such a caller gets 422
@@ -3111,12 +3109,18 @@ paths:
         name: id
         required: true
         type: string
-      - description: Proposed YAML
+      - description: Tenant YAML content, as PUT takes it
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/internal_handler.DiffRequest'
+          type: string
+      - description: 'The precondition PUT would judge (#4768): a stale one is PUT''s
+          409 CONFLICT; 400 when malformed or given on two lines; 501 in PR mode;
+          403 for a caller shown the masked preview'
+        in: header
+        name: X-DA-Base-Hash
+        type: string
       produces:
       - application/json
       responses:
@@ -3132,11 +3136,13 @@ paths:
         "403":
           description: 'Forbidden: the PUT this previews would be refused with this
             403 (#3062: the same body) — the proposal moves {id} outside the caller''s
-            write scope'
+            write scope; or the caller is shown the masked preview and sent X-DA-Base-Hash
+            (#4768: PUT''s 403 at its first gate, whatever the header holds)'
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: 'Conflict: the PUT this previews would be refused — code TENANT_GIT_MANAGED
+          description: 'Conflict: the PUT this previews would be refused — code CONFLICT
+            with current_source_hash when X-DA-Base-Hash is stale (#4768); code TENANT_GIT_MANAGED
             when the tenant is git-managed (#3064; as PUT''s 409, for every caller),
             ambiguous tenant file (TENANT_FILE_AMBIGUOUS), TENANT_DECLARED_ELSEWHERE,
             or code TENANT_TREE_UNREADABLE when conf.d holds an unresolvable symlink
@@ -3177,6 +3183,10 @@ paths:
             not by a write; wins over TENANT_TREE_UNREADABLE; nothing written; entry
             names disclosed as for TENANT_TREE_UNREADABLE (the 500 the PUT this previews
             would get)'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "501":
+          description: X-DA-Base-Hash in PR write-back mode (#4768), as PUT
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Preview config diff
@@ -3474,7 +3484,8 @@ paths:
           schema:
             $ref: '#/definitions/internal_handler.DiscoverMetricsResponse'
         "400":
-          description: Bad Request
+          description: The tenant id is not a tenant (the same check as GET /tenants/{id}),
+            or q is not a metric-name prefix
           schema:
             $ref: '#/definitions/ErrorResponse'
         "502":
@@ -3572,6 +3583,8 @@ paths:
         This route needs read permission only, but the verdict is the write's: a caller who may read the tenant and not write
         it gets valid: false with the write gate's text, as its PUT is refused (#3062; before, such a caller got a verdict on
         the body alone). POST /api/v1/tenants/{id}/diff shows that caller a masked preview instead.
+        The request is read as PUT reads it (#4768): X-DA-Base-Hash is judged as PUT judges it — a stale one is valid: false with
+        PUT's 409 text and code: CONFLICT; two lines or a malformed value is PUT's 400, any value in PR write mode PUT's 501.
       parameters:
       - description: Tenant ID
         in: path
@@ -3584,6 +3597,12 @@ paths:
         required: true
         schema:
           type: string
+      - description: 'The precondition PUT would judge (#4768): a stale one is valid:
+          false with code CONFLICT; 400 when malformed or given on two lines; 501
+          in PR mode'
+        in: header
+        name: X-DA-Base-Hash
+        type: string
       produces:
       - application/json
       responses:
@@ -3597,6 +3616,10 @@ paths:
             $ref: '#/definitions/ErrorResponse'
         "413":
           description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "501":
+          description: X-DA-Base-Hash in PR write-back mode (#4768), as PUT
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Validate tenant config

@@ -19,10 +19,10 @@ package config
 //
 // ⛔ WHY AN OVERLAY AND NOT A SCOPED `Defaults`. Giving `Defaults` subtree
 // scope means a second resolution order inside the collector's hot path, which
-// runs on every scrape. The chain is already computed once per reload and
-// cached (`hierarchy.graph.TenantDefaults` + `hierarchy.parsedDefaults`), so
-// materialising it into the tenant's own map at COMMIT time keeps the scrape
-// path exactly as it is. This is the same shape as `ApplyProfiles`.
+// runs on every scrape. The chain is already computed once per reload
+// (`hierarchy.graph.TenantDefaults`, and each level decoded once by the build,
+// chainDefaultsOf), so materialising it into the tenant's own map at COMMIT time
+// keeps the scrape path exactly as it is. This is the same shape as `ApplyProfiles`.
 //
 // ⚠️ Provenance is not encoded in the emitted series, checked rather than
 // assumed: `user_threshold` carries tenant / metric / severity / component,
@@ -79,7 +79,7 @@ func applySubtreeDefaults(
 	cfg *ThresholdConfig,
 	root string,
 	tenantDefaults map[string][]string,
-	parsed map[string]map[string]any,
+	levels map[string]map[string]levelValue,
 ) (int, map[string]map[string]ScheduledValue, chainRejections) {
 	if cfg == nil || len(cfg.Tenants) == 0 || len(tenantDefaults) == 0 {
 		return 0, nil, chainRejections{}
@@ -106,7 +106,7 @@ func applySubtreeDefaults(
 	// (`da-guard served-values` lists threshold keys in `unserved`).
 	unreachable := map[string]map[string]ScheduledValue{}
 	// ⛔ WHICH VALUES THIS OVERLAY REFUSES: defaults file (absolute)
-	// → the keys whose value is not threshold-shaped (refusedKeys), so
+	// → the keys whose value is not threshold-shaped (refusedLevelKeys), so
 	// /effective can say why it shows a value /metrics does not serve
 	// (FlatBuild.RejectedChainValues). A property of the file's bytes, read
 	// once per file of some tenant's chain (nil: read, nothing refused) —
@@ -139,16 +139,16 @@ func applySubtreeDefaults(
 			if filepath.Dir(filepath.Clean(defaultsPath)) == rootDir {
 				continue // the global defaults file — already in cfg.Defaults
 			}
-			level := parsed[defaultsPath]
+			level := levels[defaultsPath]
 			refused, read := rejected[defaultsPath]
 			if !read {
 				if rejected == nil {
 					rejected = map[string]map[string]bool{}
 				}
-				refused = refusedKeys(level)
+				refused = refusedLevelKeys(level)
 				rejected[defaultsPath] = refused
 			}
-			for key, raw := range level {
+			for key, lv := range level {
 				if subtreeReservedUnsupported(key) {
 					continue // not carried by a subtree (subtreeReservedKeys reports it)
 				}
@@ -173,7 +173,7 @@ func applySubtreeDefaults(
 					}
 					continue // the tenant authored it — never touched
 				}
-				value, verdict := subtreeLevelValue(cfg, key, raw)
+				value, verdict := levelVerdict(cfg, key, lv)
 				if verdict == subtreeRefused {
 					continue // in refused (unless null: it fills nothing)
 				}
@@ -257,6 +257,20 @@ func applySubtreeDefaults(
 	return filled, unreachable, refusals
 }
 
+// levelRespelled reports whether a level's block holds a dimensional key, or
+// both spellings of a threshold: a file whose decode may have re-spelled a
+// key or found a threshold written twice (FlatBuild.respelledChain). A
+// superset for dimensional keys: the block, already re-spelled, no longer
+// tells how the file wrote them.
+func levelRespelled(block map[string]any) bool {
+	for k := range block {
+		if _, _, dim := dimParts(k); dim || bothSpellings(block, k) {
+			return true
+		}
+	}
+	return false
+}
+
 // subtreeLevelVerdict is what applySubtreeDefaults does with one subtree
 // level's value of a key, for a tenant that does not set the key itself
 // (subtreeLevelValue).
@@ -266,7 +280,7 @@ const (
 	// subtreeNotCarried: a reserved key a subtree does not carry
 	// (subtreeReservedUnsupported) — not applied, whatever the value.
 	subtreeNotCarried subtreeLevelVerdict = iota
-	// subtreeRefused: not threshold-shaped — not applied (refusedKeys).
+	// subtreeRefused: not threshold-shaped — not applied (refusedLevelKeys).
 	subtreeRefused
 	// subtreeUnreachable: threshold-shaped, but no resolver reads the key
 	// from the tenant's map — not applied (keyCanReachTheOutputPlane).
@@ -275,16 +289,22 @@ const (
 	subtreeApplied
 )
 
-// subtreeLevelValue is applySubtreeDefaults' verdict on raw, one subtree
-// level's value of key, with the value it applies (subtreeLevelRead). The
-// one judgement of "does the overlay apply it": applySubtreeDefaults acts on
-// it, and the load's #3269 WARN words a scheduled reserved key by it
-// (SubtreeScheduledReserved).
+// subtreeLevelValue is levelVerdict for raw, one subtree level's value of
+// key as decoded YAML (readLevelValue): the load's #3269 WARN words a
+// scheduled reserved key by it (SubtreeScheduledReserved).
 func subtreeLevelValue(cfg *ThresholdConfig, key string, raw any) (ScheduledValue, subtreeLevelVerdict) {
+	return levelVerdict(cfg, key, readLevelValue(raw))
+}
+
+// levelVerdict is applySubtreeDefaults' verdict on lv, one subtree level's
+// value of key, with the value it applies (levelRead). The one judgement of
+// "does the overlay apply it": applySubtreeDefaults acts on it, and
+// subtreeLevelValue asks it.
+func levelVerdict(cfg *ThresholdConfig, key string, lv levelValue) (ScheduledValue, subtreeLevelVerdict) {
 	if subtreeReservedUnsupported(key) {
 		return ScheduledValue{}, subtreeNotCarried
 	}
-	value, written, shaped := subtreeLevelRead(key, raw)
+	value, written, shaped := levelRead(key, lv)
 	if !written || !shaped {
 		return value, subtreeRefused // or fills nothing: not applied either way
 	}
@@ -312,13 +332,20 @@ func familyHeadSwitchOff(cfg *ThresholdConfig, key string, value ScheduledValue)
 	return false
 }
 
-// subtreeLevelRead is raw, one defaults level's value of key, as the
+// subtreeLevelRead is levelRead for raw, one defaults level's value of key
+// as decoded YAML (readLevelValue).
+func subtreeLevelRead(key string, raw any) (value ScheduledValue, written, shaped bool) {
+	return levelRead(key, readLevelValue(raw))
+}
+
+// levelRead is lv, one defaults level's value of key, as the
 // overlay reads it — servedValue's: a reserved key's time window and
 // `expires:` / `reason:` dropped, its `default` alone — with whether the
 // level writes the key at all (written) and whether that value is
 // threshold-shaped, i.e. one the overlay could hand down (shaped). Every
-// "does this level write key" question asks it (subtreeLevelValue,
-// refusedKeys, levelWritesSpelling, subtreeReservedKeys).
+// "does this level write key" question asks it (levelVerdict,
+// refusedLevelKeys, and through subtreeLevelRead levelWritesSpelling and
+// subtreeReservedKeys).
 //
 // written is false for a value that writes nothing — the level is as if it
 // did not name key: a null; a schedule with a null `default:` and no window
@@ -334,23 +361,42 @@ func familyHeadSwitchOff(cfg *ThresholdConfig, key string, value ScheduledValue)
 // first, a windowed reserved key is exactly its `default` written alone at
 // the same level. A threshold key is untouched: servedValue returns it
 // whole, and its `default: ""` + windows shape still passes.
-func subtreeLevelRead(key string, raw any) (value ScheduledValue, written, shaped bool) {
-	if raw == nil || nullSchedule(raw) {
+func levelRead(key string, lv levelValue) (value ScheduledValue, written, shaped bool) {
+	if lv.writesNothing {
 		return value, false, false
 	}
-	value, ok := scheduledValueFromRaw(raw)
-	if !ok {
-		return value, true, false
+	if !lv.schedOK {
+		return lv.sched, true, false
 	}
-	if scheduledReserved(key, value) {
-		// scheduledValueFromRaw renders a null default as "", as it does a
-		// written ""; only the raw mapping tells them apart.
-		if d, has := raw.(map[string]any)["default"]; has && d == nil {
-			return ScheduledValue{}, false, false
-		}
+	// scheduledValueFromRaw renders a null default as "", as it does a
+	// written ""; only the mapping (nullDefault) tells them apart.
+	if scheduledReserved(key, lv.sched) && lv.nullDefault {
+		return ScheduledValue{}, false, false
 	}
-	value = servedValue(key, value)
+	value = servedValue(key, lv.sched)
 	return value, true, isThresholdShaped(value)
+}
+
+// readLevelValue reads raw, one value of a defaults level as decoded YAML
+// (normalizeYAMLToJSON's shapes), into the record the overlay asks
+// (levelValue).
+func readLevelValue(raw any) levelValue {
+	lv := levelValue{writesNothing: raw == nil || nullSchedule(raw)}
+	lv.sched, lv.schedOK = scheduledValueFromRaw(raw)
+	switch v := raw.(type) {
+	case nil:
+		lv.kind = levelNull
+	case map[string]any:
+		lv.kind = levelMapping
+		_, lv.expires = v["expires"]
+		d, has := v["default"]
+		lv.nullDefault = has && d == nil
+	case []any:
+		lv.kind = levelSequence
+	default:
+		lv.kind = levelScalar
+	}
+	return lv
 }
 
 // chainRejections is applySubtreeDefaults' account of the subtree values it
@@ -360,20 +406,20 @@ type chainRejections struct {
 	tenantSets map[string]map[string]map[string]bool
 }
 
-// refusedKeys is the keys of a subtree defaults level whose value
-// applySubtreeDefaults refuses as not threshold-shaped (subtreeLevelRead,
+// refusedLevelKeys is the keys of a subtree defaults level whose value
+// applySubtreeDefaults refuses as not threshold-shaped (levelRead,
 // the overlay's own reading), for any tenant that does not set the key
 // itself. A value that writes nothing (a null) is not refused: it fills
 // nothing; nor is a reserved key a subtree does not carry
 // (subtreeReservedUnsupported): no value of it is applied, so the overlay
 // does not judge one (subtreeReservedKeys reports it). nil when none.
-func refusedKeys(level map[string]any) map[string]bool {
+func refusedLevelKeys(level map[string]levelValue) map[string]bool {
 	var out map[string]bool
-	for key, raw := range level {
+	for key, lv := range level {
 		if subtreeReservedUnsupported(key) {
 			continue
 		}
-		if _, written, shaped := subtreeLevelRead(key, raw); !written || shaped {
+		if _, written, shaped := levelRead(key, lv); !written || shaped {
 			continue
 		}
 		if out == nil {

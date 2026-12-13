@@ -72,7 +72,7 @@ func (f *treeFixture) do(t *testing.T, h http.HandlerFunc, perm rbac.Permission,
 	if strings.HasPrefix(body, "{") {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	idFn := TenantIDFromPath
+	idFn := PathID
 	if tenantID == "" {
 		idFn = nil
 	}

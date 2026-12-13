@@ -208,33 +208,6 @@ func keepUntimed(sv ScheduledValue) bool {
 	return !ok
 }
 
-// filterPartials is configs with every `tenants:` and `profiles:` value keep
-// refuses left out; a partial with none is shared, not copied, and configs
-// itself is returned when keep refuses nothing — the untimed tree, every
-// build, pays no copy of the map (the readers only read it).
-func filterPartials(configs map[string]ThresholdConfig, keep expiryKeep) map[string]ThresholdConfig {
-	var out map[string]ThresholdConfig
-	for name, p := range configs {
-		tenants, tCopied := filterBodies(p.Tenants, keep)
-		profiles, pCopied := filterBodies(p.Profiles, keep)
-		if !tCopied && !pCopied {
-			continue
-		}
-		if out == nil {
-			out = make(map[string]ThresholdConfig, len(configs))
-			for n2, p2 := range configs {
-				out[n2] = p2
-			}
-		}
-		p.Tenants, p.Profiles = tenants, profiles
-		out[name] = p
-	}
-	if out == nil {
-		return configs
-	}
-	return out
-}
-
 // lapseOf is the line the layer writes in sv's place once sv's `expires:`
 // passes: the other spelling's line sv was folded over (valueFold.other),
 // when its reader serves it (tenantValueServes); and whether there is one.
@@ -312,30 +285,25 @@ func filterBodies(bodies map[string]map[string]ScheduledValue, keep expiryKeep) 
 	return out, true
 }
 
-// filterLevels is a subtree chain's parsed levels (ParseDefaultsFiles)
-// without the `defaults:` values keep refuses, read as the overlay reads them
-// (scheduledValueFromRaw); a level with none is shared.
-func filterLevels(parsed map[string]map[string]any, keep expiryKeep) map[string]map[string]any {
-	var out map[string]map[string]any
-	for path, level := range parsed {
-		var kept map[string]any
-		for k, raw := range level {
+// filterLevels is a subtree chain's levels (the build's own decode,
+// chainDefaultsOf) without the `defaults:` values keep refuses, read as the
+// overlay reads them (levelValue.sched); a level with none is shared.
+func filterLevels(levels map[string]map[string]levelValue, keep expiryKeep) map[string]map[string]levelValue {
+	var out map[string]map[string]levelValue
+	for path, level := range levels {
+		var kept map[string]levelValue
+		for k, lv := range level {
 			if baseRowsSkipKey(k) {
 				continue
 			}
-			m, isMap := raw.(map[string]any)
-			if !isMap {
+			if lv.kind != levelMapping || !lv.expires {
 				continue // a scalar carries no `expires:`
 			}
-			if _, has := m["expires"]; !has {
-				continue
-			}
-			sv, ok := scheduledValueFromRaw(raw)
-			if !ok || keep(sv) {
+			if !lv.schedOK || keep(lv.sched) {
 				continue
 			}
 			if kept == nil {
-				kept = make(map[string]any, len(level))
+				kept = make(map[string]levelValue, len(level))
 				for k2, v2 := range level {
 					kept[k2] = v2
 				}
@@ -346,15 +314,15 @@ func filterLevels(parsed map[string]map[string]any, keep expiryKeep) map[string]
 			continue
 		}
 		if out == nil {
-			out = make(map[string]map[string]any, len(parsed))
-			for p2, l2 := range parsed {
+			out = make(map[string]map[string]levelValue, len(levels))
+			for p2, l2 := range levels {
 				out[p2] = l2
 			}
 		}
 		out[path] = kept
 	}
 	if out == nil {
-		return parsed
+		return levels
 	}
 	return out
 }
@@ -541,37 +509,11 @@ func mustAt(at time.Time) time.Time {
 // none: a patch keeps the previous merge, which answered for another instant).
 func HoldsTimedValue(configs map[string]ThresholdConfig) bool {
 	s := expiryScan{at: time.Time{}}
-	filterPartials(configs, s.keep)
+	for _, p := range configs {
+		filterBodies(p.Tenants, s.keep)
+		filterBodies(p.Profiles, s.keep)
+	}
 	return s.any
-}
-
-// MergeFlatAt is package main's flat merge (MergePartialConfigs, the
-// built-in layer unless withheld, the profiles) answering for at, with the
-// tree's `expires:` decided as BuildFlatConfig decides them. It
-// returns the merged config and the built-in keys seeded. The profiles' WARNs
-// are not logged here: the caller's ApplyProfiles, a no-op fill over the
-// result, logs them once.
-func MergeFlatAt(configs map[string]ThresholdConfig, exists map[string]struct{}, withheld bool, at time.Time) (ThresholdConfig, []string) {
-	at = mustAt(at)
-	run := func(keep expiryKeep) (ThresholdConfig, []string) {
-		m := mergePartialConfigs(filterPartials(configs, keep), exists)
-		var seeded []string
-		if !withheld {
-			seeded = seedBuiltinDefaults(m.Defaults)
-		}
-		m.applyProfiles(discardLogf)
-		return m, seeded
-	}
-	timed := expiryScan{at: at}
-	now, seeded := run(timed.keep)
-	if !timed.any {
-		now.expiry = &expiryState{} // nothing time-boxed
-		return now, seeded
-	}
-	full, _ := run(func(ScheduledValue) bool { return true })
-	untimed, _ := run(keepUntimed)
-	decideExpiry(at, &full, &now, &untimed, timed.last, timed.next)
-	return now, seeded
 }
 
 // SingleFileAt is package main's single-file load after the decode (the

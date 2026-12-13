@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/token"
@@ -274,7 +273,7 @@ func writeTokenNotFound(w http.ResponseWriter, r *http.Request, tokenID string) 
 // @Router      /api/v1/federation/tokens/{id} [delete]
 func DeleteFederationToken(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tokenID := chi.URLParam(r, "id")
+		tokenID := handler.PathID(r)
 
 		rec, ok, err := d.Federation.Get(tokenID)
 		if err != nil {

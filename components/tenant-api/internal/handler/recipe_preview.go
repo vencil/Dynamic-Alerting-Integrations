@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/recipepreview"
@@ -85,13 +84,7 @@ type RecipePreviewResponse struct {
 // @Router      /api/v1/tenants/{id}/recipe-preview [post]
 func PreviewRecipe(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := chi.URLParam(r, "id")
-		// The "*"-grant RBAC path also authorizes an EMPTY id, which is not a
-		// tenant: refuse it before asking anybody.
-		if err := ValidateTenantID(id); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		id := PathID(r)
 		if d == nil || d.RecipePreview == nil {
 			WriteKind(w, r, errkind.PreviewNotConfigured,
 				"recipe preview is not configured on this deployment")

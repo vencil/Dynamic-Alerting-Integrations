@@ -140,7 +140,7 @@ func putTenantIn(t *testing.T, f *aonFixture, id, body string) *httptest.Respons
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(f.deps), f.deps.RBAC, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(f.deps), f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	return w
 }
 
@@ -209,7 +209,7 @@ func TestValidateTenant_PRModeDoesNotJudgeValues(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(ValidateTenant(f.deps), f.deps.RBAC, rbac.PermRead, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(ValidateTenant(f.deps), f.deps.RBAC, rbac.PermRead, PathID).ServeHTTP(w, req)
 	var resp ValidateResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || !resp.Valid {
 		t.Errorf("status %d: %s", w.Code, w.Body.String())

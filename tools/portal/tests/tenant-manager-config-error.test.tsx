@@ -62,7 +62,6 @@ describe('TenantCard — config error state', () => {
   const base = {
     environment: 'unknown', tier: '', domain: '', expected_exporters: [], owner: '',
     operational_mode: 'unknown', routing_channel: '', metric_count: 0,
-    last_config_commit: '',
   };
   const props = {
     isSelected: false, isHovered: false, pendingPR: null,

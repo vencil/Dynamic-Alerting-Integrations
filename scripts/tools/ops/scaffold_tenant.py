@@ -42,6 +42,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --from-onboard is read by the lib)
 from _lib_prompt import prompt_line  # noqa: E402  (#3822: an unreadable stdin is rc 2, named)
+import _lib_prompt  # noqa: E402  (the multi-pick question)
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: the conf.d files go to da-guard write)
 import _lib_write_check  # noqa: E402  (the draft conf.d's name and layout check, #4014)
@@ -69,10 +70,221 @@ _NO_PROMPT_REMEDY = {
 }
 
 
+def _lang() -> str:
+    """The language the operator is spoken to in, read at call time (a test
+    pins it by setting `_LANG`)."""
+    return 'zh' if _LANG == 'zh' else 'en'
+
+
 def _ask(prompt: str) -> str:
     """One interactive answer (#3822): `prompt_line`, naming --non-interactive."""
-    lang = 'zh' if _LANG == 'zh' else 'en'
+    lang = _lang()
     return prompt_line(prompt, remedy=_NO_PROMPT_REMEDY[lang], lang=lang)
+
+
+#: Every line this tool prints to the operator — prompts, progress, errors —
+#: in both languages (`_t` reads it by `DA_LANG`). ⛔ What it WRITES
+#: (`scaffold-report.txt`, the conf.d headers) is not here and does not follow
+#: the locale: an artifact is the same bytes whoever runs the tool, the way
+#: `da-tools init`'s generated files are (GitOps reproducibility).
+_TEXT = {
+    # ── interactive: the run ──
+    'banner': {
+        'zh': '  scaffold_tenant.py — 互動式 Tenant Config 產生器',
+        'en': '  scaffold_tenant.py — Interactive Tenant Config Generator',
+    },
+    'ask_tenant': {
+        'zh': '\n📛 Tenant namespace (例如 db-c): ',
+        'en': '\n📛 Tenant namespace (e.g. db-c): ',
+    },
+    'tenant_empty': {
+        'zh': '錯誤: Tenant name 不可為空',
+        'en': 'ERROR: the tenant name must not be empty',
+    },
+    'db_question': {
+        'zh': '📦 選擇要監控的 DB 類型:',
+        'en': '📦 Select the DB types to monitor:',
+    },
+    'db_hint': {
+        'zh': "  輸入數字或名稱 (逗號分隔，例如 1,3)，或 'all' 全選:",
+        'en': "  Enter numbers or names (comma-separated, e.g. 1,3), or 'all' for every one:",
+    },
+    'db_ask': {'zh': '選擇: ', 'en': 'Choose: '},
+    'selected': {'zh': '\n已選擇: {dbs}', 'en': '\nSelected: {dbs}'},
+    'ask_customize': {
+        'zh': '\n🔧 自訂閾值? (y=逐項設定 / N=使用預設值): ',
+        'en': '\n🔧 Customize thresholds? (y = one by one / N = use the defaults): ',
+    },
+    'ask_namespaces': {
+        'zh': '\n📍 K8s 命名空間 (逗號分隔，例如 ns1,ns2,ns3，空白跳過): ',
+        'en': '\n📍 K8s namespaces (comma-separated, e.g. ns1,ns2,ns3; empty to skip): ',
+    },
+    'ask_profile': {
+        'zh': '\n🏷️  使用 Tenant Profile? (輸入 profile 名稱，空白跳過): ',
+        'en': '\n🏷️  Use a tenant profile? (its name; empty to skip): ',
+    },
+    'generating': {'zh': '\n⚙️  正在生成...', 'en': '\n⚙️  Generating...'},
+    'writing_to': {'zh': '\n📁 輸出至 {dir}/', 'en': '\n📁 Writing to {dir}/'},
+    'done': {'zh': '✅ Tenant config 生成完畢！', 'en': '✅ Tenant config generated!'},
+    'preloaded': {
+        'zh': '\n  所有核心 Rule Packs (包含自我監控) 已透過 Projected Volume 預載於平台，無需額外掛載。',
+        'en': '\n  Every core Rule Pack (self-monitoring included) is preloaded on the platform '
+              'through a Projected Volume; nothing more to mount.',
+    },
+    'see_report': {'zh': '\n詳見 {path}', 'en': '\nSee {path}'},
+    # ── interactive: one threshold ──
+    'value_platform': {
+        'zh': '  {metric} [{desc}] (平台值 {value} {unit}；留空沿用平台值): ',
+        'en': '  {metric} [{desc}] (platform value {value} {unit}; empty keeps it): ',
+    },
+    'value_reference': {
+        'zh': '  {metric} [{desc}] (無平台值，參考值 {value} {unit}；須依自身 baseline 校準，留空跳過): ',
+        'en': '  {metric} [{desc}] (no platform value; reference {value} {unit}, calibrate it '
+              'to your own baseline; empty skips): ',
+    },
+    # ── interactive: the tenant's own settings ──
+    'ask_maintenance': {
+        'zh': '\n  啟用維護模式? (y/N): ',
+        'en': '\n  Enable maintenance mode? (y/N): ',
+    },
+    'ask_expires': {
+        'zh': '  設定到期時間 (ISO 8601, 如 2026-04-01T00:00:00Z, 空白=無期限): ',
+        'en': '  Expiry (ISO 8601, e.g. 2026-04-01T00:00:00Z; empty = no expiry): ',
+    },
+    'ask_reason': {'zh': '  原因 (選填): ', 'en': '  Reason (optional): '},
+    'silent_menu': {
+        'zh': '\n  靜音模式 (Silent Mode):\n'
+              '    1. Normal — 不靜音 (預設)\n'
+              '    2. Warning — 只靜音 warning 通知\n'
+              '    3. Critical — 只靜音 critical 通知\n'
+              '    4. All — 靜音所有通知',
+        'en': '\n  Silent mode:\n'
+              '    1. Normal — nothing silenced (default)\n'
+              '    2. Warning — silence warning notifications only\n'
+              '    3. Critical — silence critical notifications only\n'
+              '    4. All — silence every notification',
+    },
+    'ask_silent': {'zh': '  選擇 [1-4] (預設 1): ', 'en': '  Choose [1-4] (default 1): '},
+    'dedup_menu': {
+        'zh': '\n  嚴重度去重 (Severity Dedup):\n'
+              '    1. Enable — critical 觸發時壓制 warning 通知 (預設)\n'
+              '    2. Disable — warning 和 critical 通知都發送',
+        'en': '\n  Severity dedup:\n'
+              '    1. Enable — suppress the warning notification when critical fires (default)\n'
+              '    2. Disable — send both the warning and the critical notification',
+    },
+    'ask_dedup': {'zh': '  選擇 [1-2] (預設 1): ', 'en': '  Choose [1-2] (default 1): '},
+    'routing_menu': {
+        'zh': '\n  告警路由 (Alert Routing):\n'
+              '    設定通知目的地，空白跳過使用平台預設\n'
+              '    支援類型: webhook | email | slack | teams | rocketchat | pagerduty',
+        'en': '\n  Alert routing:\n'
+              '    Set the notification destination; empty skips it and keeps the platform default\n'
+              '    Types: webhook | email | slack | teams | rocketchat | pagerduty',
+    },
+    'ask_receiver_type': {
+        'zh': '  Receiver type (預設 webhook): ',
+        'en': '  Receiver type (default webhook): ',
+    },
+    'ask_email_to': {'zh': '  Email to (逗號分隔): ', 'en': '  Email to (comma-separated): '},
+    'ask_smarthost': {
+        'zh': '  SMTP smarthost (例如 smtp.example.com:587): ',
+        'en': '  SMTP smarthost (e.g. smtp.example.com:587): ',
+    },
+    'ask_channel': {
+        'zh': '  Channel (例如 #alerts，選填): ',
+        'en': '  Channel (e.g. #alerts, optional): ',
+    },
+    'unknown_receiver': {
+        'zh': "  WARN: 未知的類型 '{kind}'，略過告警路由",
+        'en': "  WARN: unknown type '{kind}', skipping routing",
+    },
+    'ask_group_by': {
+        'zh': '  Group by labels (逗號分隔，預設 alertname,tenant): ',
+        'en': '  Group by labels (comma-separated, default alertname,tenant): ',
+    },
+    'ask_group_wait': {
+        'zh': '  Group wait (預設 30s，範圍 5s-5m): ',
+        'en': '  Group wait (default 30s, range 5s-5m): ',
+    },
+    'ask_group_interval': {
+        'zh': '  Group interval (預設 5m，範圍 5s-5m): ',
+        'en': '  Group interval (default 5m, range 5s-5m): ',
+    },
+    'ask_repeat_interval': {
+        'zh': '  Repeat interval (預設 4h，範圍 1m-72h): ',
+        'en': '  Repeat interval (default 4h, range 1m-72h): ',
+    },
+    # ── --catalog ──
+    'catalog_preloaded': {'zh': '[預載]', 'en': '[preloaded]'},
+    # ── non-interactive ──
+    'need_tenant_and_db': {
+        'zh': '錯誤: --non-interactive 模式需要 --tenant 和 --db 參數',
+        'en': 'ERROR: --non-interactive needs both --tenant and --db',
+    },
+    'unsupported_db': {
+        'zh': "錯誤: 不支援的 DB 類型 '{db}'",
+        'en': "ERROR: unsupported DB type '{db}'",
+    },
+    'supported_dbs': {'zh': '支援的類型: {dbs}', 'en': 'Supported types: {dbs}'},
+    'generating_tenant': {
+        'zh': '⚙️  生成 {tenant} config (DBs: {dbs})...',
+        'en': '⚙️  Generating the {tenant} config (DBs: {dbs})...',
+    },
+    'topology_needs_namespaces': {
+        'zh': '  WARN: --topology=N:1 需要 --namespaces',
+        'en': '  WARN: --topology=N:1 requires --namespaces',
+    },
+    'done_non_interactive': {
+        'zh': '\n✅ 完成 (所有核心 Rule Packs (包含自我監控) 已透過 Projected Volume 預載於平台，無需額外掛載)',
+        'en': '\n✅ Done (every core Rule Pack, self-monitoring included, is preloaded on the '
+              'platform through a Projected Volume; nothing more to mount)',
+    },
+    # ── --from-onboard ──
+    'onboard_no_tenants': {
+        'zh': 'onboard hints 裡沒有任何租戶。',
+        'en': 'No tenants found in onboard hints.',
+    },
+    'onboard_start': {
+        'zh': '依 onboard hints 產生 {n} 個租戶...',
+        'en': 'Auto-scaffolding {n} tenant(s) from onboard hints...',
+    },
+    'onboard_done': {
+        'zh': '\n  已產生 {n} 個租戶至 {dir}/',
+        'en': '\n  Scaffolded {n} tenants to {dir}/',
+    },
+    # ── refusals (rc 2) ──
+    'invalid_tenant_id': {
+        'zh': '錯誤: 不合法的 tenant id {tenant}（{rule}）',
+        'en': 'ERROR: invalid tenant id {tenant} ({rule})',
+    },
+    'nothing_written': {
+        'zh': '{what} — 未寫入任何檔案',
+        'en': '{what} — nothing was written',
+    },
+    'cannot_judge_tree': {
+        'zh': '無法透過 `da-guard parse-tree` 判讀 {out}（ADR-036 §2）：{exc}；未寫入任何檔案',
+        'en': 'cannot judge {out} through `da-guard parse-tree` (ADR-036 §2): {exc}; '
+              'nothing was written',
+    },
+    'cannot_judge_names': {
+        'zh': '無法透過 `da-guard parse-tree` 判讀輸出檔名：{exc}；未寫入任何檔案',
+        'en': 'cannot judge the output names through `da-guard parse-tree`: {exc}; '
+              'nothing was written',
+    },
+    'read_as_config': {
+        'zh': '{names} 會被當成 conf.d 設定讀取，卻不經 `da-guard write` 寫出（#3671）'
+              '——未寫入任何檔案',
+        'en': '{names} would be read as conf.d config but is not written through '
+              '`da-guard write` (#3671) — nothing was written',
+    },
+}
+
+
+def _t(key: str, **fields: object) -> str:
+    """Text *key* of `_TEXT` in the operator's language, its fields filled."""
+    text = lookup(_TEXT, key, _lang())
+    return text.format(**fields) if fields else text
 
 #: `--silent-mode` choices: the silencing targets plus the documented off word.
 #: The exporter also takes the other off aliases (disabled / off / false);
@@ -277,25 +489,18 @@ def saturation_critical_head(at: tuple, value: object) -> str | None:
     return None
 
 
-def prompt_multi(question: str, options: list[tuple[str, str]]) -> list[str]:
-    """Interactive multi-choice prompt. Returns list of selected keys."""
-    print(f"\n{question}")
-    for i, (key, label) in enumerate(options, 1):
-        print(f"  {i}. {label}")
-    print(f"  輸入數字 (逗號分隔，例如 1,3)，或 'all' 全選:")
-    while True:
-        raw = _ask("選擇: ").strip()
-        if raw.lower() == "all":
-            return [k for k, _ in options]
-        try:
-            indices = [int(x.strip()) for x in raw.split(",")]
-            if all(1 <= i <= len(options) for i in indices):
-                # dict.fromkeys: a number given twice is one pick, in the
-                # order first given (it used to be returned twice).
-                return list(dict.fromkeys(options[i - 1][0] for i in indices))
-        except ValueError:
-            pass
-        print("  無效選擇，請重試。")
+def _pick_dbs(options: list[tuple[str, str]]) -> list[str]:
+    """The DB types to monitor: each option printed as `key (label)` — the
+    names the answer may use, the way `da-tools init` lists its packs — and
+    the answer read by `_lib_prompt.prompt_multi`. At least one is needed:
+    there is no default, so an empty answer is said and asked again, never
+    "kubernetes only"; `all` picks every one."""
+    print(f"\n{_t('db_question')}")
+    for idx, (key, label) in enumerate(options, 1):
+        print(f"  {idx:2d}. {key:20s} ({label})")
+    print(_t('db_hint'))
+    return _lib_prompt.prompt_multi(_ask, _t('db_ask'), [k for k, _ in options],
+                                    lang=_lang(), min_picks=1, all_word=True)
 
 
 def _counterexample_sentence(ce: dict) -> str:
@@ -309,7 +514,7 @@ def _counterexample_sentence(ce: dict) -> str:
     false and the copy was one edit away from saying the opposite of the header
     next to it (blind review, #1344).
     """
-    return counterexample_sentence(ce)
+    return counterexample_sentence(ce, _lang())
 
 
 def counterexample_prompt_lines(info: dict[str, object]) -> list[str]:
@@ -362,12 +567,11 @@ def prompt_value(metric: str, info: dict[str, object], current: str | None = Non
     if current:
         prompt = f"  {metric} [{info['desc']}] ({current} {info['unit']}): "
     elif platform_value:
-        prompt = (f"  {metric} [{info['desc']}] (平台值 {info['value']} "
-                  f"{info['unit']}；留空沿用平台值): ")
+        prompt = _t('value_platform', metric=metric, desc=info['desc'],
+                    value=info['value'], unit=info['unit'])
     else:
-        prompt = (f"  {metric} [{info['desc']}] (無平台值，參考值 "
-                  f"{info['value']} {info['unit']}；須依自身 baseline 校準，"
-                  "留空跳過): ")
+        prompt = _t('value_reference', metric=metric, desc=info['desc'],
+                    value=info['value'], unit=info['unit'])
     raw = _ask(prompt).strip()
     if not raw:
         return current or None
@@ -414,7 +618,7 @@ def prompt_tenant_overrides(selected_dbs: list[str]) -> dict:
     """互動式收集 tenant 覆寫（原 generate_tenant 內的 _ask()/print() 邏輯）。
 
     逐項詢問並收集：metric 閾值覆寫 → 維護模式 → 靜音模式 → 嚴重度去重 →
-    告警路由。prompt 提示字串、預設值與詢問次序與抽出前逐字相同（互動 UX 為契約），
+    告警路由。prompt 提示字串（zh 文字；en 在 ``_TEXT``）、預設值與詢問次序與抽出前逐字相同（互動 UX 為契約），
     **例外**是閾值：#3924 起按 Enter 不寫任何值——平台給值的鍵沿用平台值，
     其餘的鍵跳過（見 ``prompt_value``）。
     僅在 ``generate_tenant(interactive=True)`` 路徑被呼叫。
@@ -445,11 +649,11 @@ def prompt_tenant_overrides(selected_dbs: list[str]) -> dict:
 
     # Always add maintenance state control (disabled by default)
     # v1.7.0: supports structured format with expires for auto-deactivation
-    enable_maint = _ask("\n  啟用維護模式? (y/N): ").strip().lower()
+    enable_maint = _ask(_t('ask_maintenance')).strip().lower()
     if enable_maint == "y":
-        expires_str = _ask("  設定到期時間 (ISO 8601, 如 2026-04-01T00:00:00Z, 空白=無期限): ").strip()
+        expires_str = _ask(_t('ask_expires')).strip()
         if expires_str:
-            reason_str = _ask("  原因 (選填): ").strip()
+            reason_str = _ask(_t('ask_reason')).strip()
             maint_obj = {"target": "enable", "expires": expires_str}
             if reason_str:
                 maint_obj["reason"] = reason_str
@@ -459,17 +663,13 @@ def prompt_tenant_overrides(selected_dbs: list[str]) -> dict:
 
     # Silent mode: alerts fire (TSDB records) but notifications suppressed
     # v1.7.0: supports structured format with expires for auto-deactivation
-    print("\n  靜音模式 (Silent Mode):")
-    print("    1. Normal — 不靜音 (預設)")
-    print("    2. Warning — 只靜音 warning 通知")
-    print("    3. Critical — 只靜音 critical 通知")
-    print("    4. All — 靜音所有通知")
-    silent_choice = _ask("  選擇 [1-4] (預設 1): ").strip()
+    print(_t('silent_menu'))
+    silent_choice = _ask(_t('ask_silent')).strip()
     silent_map = INTERACTIVE_SILENT_TARGETS
     if silent_choice in silent_map:
-        expires_str = _ask("  設定到期時間 (ISO 8601, 如 2026-04-01T00:00:00Z, 空白=無期限): ").strip()
+        expires_str = _ask(_t('ask_expires')).strip()
         if expires_str:
-            reason_str = _ask("  原因 (選填): ").strip()
+            reason_str = _ask(_t('ask_reason')).strip()
             silent_obj = {"target": silent_map[silent_choice], "expires": expires_str}
             if reason_str:
                 silent_obj["reason"] = reason_str
@@ -478,26 +678,22 @@ def prompt_tenant_overrides(selected_dbs: list[str]) -> dict:
             tenant_config["_silent_mode"] = silent_map[silent_choice]
 
     # Severity dedup: control warning↔critical notification deduplication
-    print("\n  嚴重度去重 (Severity Dedup):")
-    print("    1. Enable — critical 觸發時壓制 warning 通知 (預設)")
-    print("    2. Disable — warning 和 critical 通知都發送")
-    dedup_choice = _ask("  選擇 [1-2] (預設 1): ").strip()
+    print(_t('dedup_menu'))
+    dedup_choice = _ask(_t('ask_dedup')).strip()
     if dedup_choice == "2":
         tenant_config["_severity_dedup"] = "disable"
 
     # Alert routing: tenant-managed notification destination
-    print("\n  告警路由 (Alert Routing):")
-    print("    設定通知目的地，空白跳過使用平台預設")
-    print("    支援類型: webhook | email | slack | teams | rocketchat | pagerduty")
-    receiver_type = _ask("  Receiver type (預設 webhook): ").strip().lower() or "webhook"
+    print(_t('routing_menu'))
+    receiver_type = _ask(_t('ask_receiver_type')).strip().lower() or "webhook"
     receiver_obj = None
     if receiver_type == "webhook":
         url = _ask("  Webhook URL: ").strip()
         if url:
             receiver_obj = {"type": "webhook", "url": url}
     elif receiver_type == "email":
-        to = _ask("  Email to (逗號分隔): ").strip()
-        smarthost = _ask("  SMTP smarthost (例如 smtp.example.com:587): ").strip()
+        to = _ask(_t('ask_email_to')).strip()
+        smarthost = _ask(_t('ask_smarthost')).strip()
         if to and smarthost:
             receiver_obj = {"type": "email", "to": [t.strip() for t in to.split(",")],
                             "smarthost": smarthost}
@@ -505,7 +701,7 @@ def prompt_tenant_overrides(selected_dbs: list[str]) -> dict:
         api_url = _ask("  Slack API URL: ").strip()
         if api_url:
             receiver_obj = {"type": "slack", "api_url": api_url}
-            channel = _ask("  Channel (例如 #alerts，選填): ").strip()
+            channel = _ask(_t('ask_channel')).strip()
             if channel:
                 receiver_obj["channel"] = channel
     elif receiver_type == "teams":
@@ -521,17 +717,17 @@ def prompt_tenant_overrides(selected_dbs: list[str]) -> dict:
         if service_key:
             receiver_obj = {"type": "pagerduty", "service_key": service_key}
     else:
-        print(f"  WARN: unknown type '{receiver_type}', skipping routing")
+        print(_t('unknown_receiver', kind=receiver_type))
 
     if receiver_obj:
         routing = {"receiver": receiver_obj}
 
-        group_by = _ask("  Group by labels (逗號分隔，預設 alertname,tenant): ").strip()
+        group_by = _ask(_t('ask_group_by')).strip()
         routing["group_by"] = ([g.strip() for g in group_by.split(",")]
                                if group_by else ["alertname", "tenant"])
-        routing["group_wait"] = _ask("  Group wait (預設 30s，範圍 5s-5m): ").strip() or "30s"
-        routing["group_interval"] = _ask("  Group interval (預設 5m，範圍 5s-5m): ").strip() or "5m"
-        routing["repeat_interval"] = _ask("  Repeat interval (預設 4h，範圍 1m-72h): ").strip() or "4h"
+        routing["group_wait"] = _ask(_t('ask_group_wait')).strip() or "30s"
+        routing["group_interval"] = _ask(_t('ask_group_interval')).strip() or "5m"
+        routing["repeat_interval"] = _ask(_t('ask_repeat_interval')).strip() or "4h"
 
         tenant_config["_routing"] = routing
 
@@ -731,7 +927,7 @@ def _write_confd_files(out: Path, files: list) -> None:
         try:
             entries.append(f.entry(replace=True))
         except ValueError as exc:
-            _die(f"{f.rel}: {exc} — nothing was written")
+            _die(_t('nothing_written', what=f"{f.rel}: {exc}"))
     conf_dir = out / CONFD_DIR
     try:
         # A tree that is already broken is not written into (#3206).
@@ -742,10 +938,9 @@ def _write_confd_files(out: Path, files: list) -> None:
             out, "scaffold_tenant", [e["path"] for e in entries],
             why="an earlier run's tenant file is another tenant in the draft, #4014")
     except _lib_parse_tree.ParseTreeError as exc:
-        _die(f"cannot judge {out} through `da-guard parse-tree` (ADR-036 §2): "
-             f"{exc}; nothing was written")
+        _die(_t('cannot_judge_tree', out=out, exc=exc))
     if refusal:
-        _die(f"{refusal} — nothing was written")
+        _die(_t('nothing_written', what=refusal))
     # da-guard's --config-dir: made only when the batch is sent, and removed
     # again (left empty) when it is not written — a failed run leaves no
     # output directory behind (#3206).
@@ -782,7 +977,7 @@ def tenant_confd_file(tenant_name: str, tenant_data: dict) -> "_lib_confedit.New
     try:
         _lib_confedit.comment_field("the tenant id", tenant_name, line=True)
     except ValueError as exc:
-        _die(f"{exc} — nothing was written")
+        _die(_t('nothing_written', what=exc))
     # #3924: one rule for every threshold key — each is built in (#3832,
     # #4163), with the platform's number or off — so the header needs no key
     # list and no per-population sentence (it used to append the declared
@@ -841,11 +1036,10 @@ def _refuse_config_named_extras(writes: list) -> None:
     try:
         verdict = _lib_parse_tree.classify_names(names)
     except _lib_parse_tree.ParseTreeError as exc:
-        _die(f"cannot judge the output names through `da-guard parse-tree`: {exc}; nothing was written")
+        _die(_t('cannot_judge_names', exc=exc))
     read = sorted(n for n, e in verdict.items() if e.config_extension)
     if read:
-        _die(f"{', '.join(read)} would be read as conf.d config but is not written through "
-             "`da-guard write` (#3671) — nothing was written")
+        _die(_t('read_as_config', names=', '.join(read)))
 
 
 def _perform_writes(out: Path, confd: list, writes: list) -> None:
@@ -877,7 +1071,7 @@ def print_catalog() -> None:
     for key, pack in RULE_PACKS.items():
         metrics = ", ".join(k for k in pack.get("thresholds", {})
                             if not k.endswith("_critical"))
-        print(f"║ [預載] {pack['display']:<45}║")
+        print(f"║ {_t('catalog_preloaded')} {pack['display']:<45}║")
         print(f"║   Exporter: {pack['exporter']:<44}║")
         print(f"║   Metrics:  {metrics:<44}║")
         print(f"║   Rule Pack: {pack['rule_pack_file']:<43}║")
@@ -939,45 +1133,42 @@ def generate_relabel_snippet(tenant: str, namespaces: str | list[str], tenant_la
 def run_interactive(output_dir: str) -> None:
     """Full interactive mode."""
     print("=" * 60)
-    print("  scaffold_tenant.py — 互動式 Tenant Config 產生器")
+    print(_t('banner'))
     print("=" * 60)
 
     # Step 1: Tenant name
-    tenant_name = _ask("\n📛 Tenant namespace (例如 db-c): ").strip()
+    tenant_name = _ask(_t('ask_tenant')).strip()
     if not tenant_name:
-        print("錯誤: Tenant name 不可為空")
+        print(_t('tenant_empty'), file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
     _refuse_invalid_tenant_id(tenant_name)
 
     # Step 2: Select DB types
     db_options = [(k, v["display"]) for k, v in RULE_PACKS.items() if k != "kubernetes"]
-    selected_dbs = prompt_multi(
-        "📦 選擇要監控的 DB 類型:",
-        db_options,
-    )
+    selected_dbs = _pick_dbs(db_options)
     # Always include kubernetes
     selected_dbs = ["kubernetes"] + selected_dbs
 
-    print(f"\n已選擇: {', '.join(selected_dbs)}")
+    print(_t('selected', dbs=', '.join(selected_dbs)))
 
     # Step 3: Configure thresholds
-    customize = _ask("\n🔧 自訂閾值? (y=逐項設定 / N=使用預設值): ").strip().lower()
+    customize = _ask(_t('ask_customize')).strip().lower()
     interactive_thresholds = customize == "y"
 
     # Step 4: N:1 tenant mapping (optional)
     namespaces = None
-    ns_input = _ask("\n📍 K8s 命名空間 (逗號分隔，例如 ns1,ns2,ns3，空白跳過): ").strip()
+    ns_input = _ask(_t('ask_namespaces')).strip()
     if ns_input:
         namespaces = ns_input
 
     # Step 5: Profile assignment (optional, v1.12.0)
     profile_name = None
-    profile_input = _ask("\n🏷️  使用 Tenant Profile? (輸入 profile 名稱，空白跳過): ").strip()
+    profile_input = _ask(_t('ask_profile')).strip()
     if profile_input:
         profile_name = profile_input
 
     # Generate
-    print("\n⚙️  正在生成...")
+    print(_t('generating'))
     defaults_data = generate_defaults(selected_dbs)
     tenant_data = generate_tenant(tenant_name, selected_dbs, interactive=interactive_thresholds)
 
@@ -993,16 +1184,16 @@ def run_interactive(output_dir: str) -> None:
     report = generate_report(tenant_name, selected_dbs, output_dir, namespaces=namespaces)
 
     # Write
-    print(f"\n📁 輸出至 {output_dir}/")
+    print(_t('writing_to', dir=output_dir))
     write_outputs(output_dir, tenant_name, defaults_data, tenant_data, report, relabel_snippet=relabel_snippet)
 
     # Summary
     print("\n" + "=" * 60)
-    print("✅ Tenant config 生成完畢！")
+    print(_t('done'))
     print("=" * 60)
 
-    print("\n  所有核心 Rule Packs (包含自我監控) 已透過 Projected Volume 預載於平台，無需額外掛載。")
-    print(f"\n詳見 {output_dir}/scaffold-report.txt")
+    print(_t('preloaded'))
+    print(_t('see_report', path=f"{output_dir}/scaffold-report.txt"))
 
 
 def _refuse_invalid_tenant_id(*tenant_names: object) -> None:
@@ -1014,7 +1205,7 @@ def _refuse_invalid_tenant_id(*tenant_names: object) -> None:
     if not invalid:
         return
     for t in invalid:
-        print(f"錯誤: 不合法的 tenant id {t!r}（{tenant_id_rule()[1]}）",
+        print(_t('invalid_tenant_id', tenant=repr(t), rule=tenant_id_rule()[1]),
               file=sys.stderr)
     sys.exit(EXIT_CALLER_ERROR)
 
@@ -1028,11 +1219,11 @@ def run_non_interactive(args: argparse.Namespace) -> None:
     # Validate DB choices
     for db in selected_dbs:
         if db not in RULE_PACKS:
-            print(f"錯誤: 不支援的 DB 類型 '{db}'")
-            print(f"支援的類型: {', '.join(RULE_PACKS.keys())}")
+            print(_t('unsupported_db', db=db), file=sys.stderr)
+            print(_t('supported_dbs', dbs=', '.join(RULE_PACKS.keys())), file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
 
-    print(f"⚙️  生成 {tenant_name} config (DBs: {', '.join(selected_dbs)})...")
+    print(_t('generating_tenant', tenant=tenant_name, dbs=', '.join(selected_dbs)))
     defaults_data = generate_defaults(selected_dbs)
     tenant_data = generate_tenant(tenant_name, selected_dbs, interactive=False)
 
@@ -1091,15 +1282,15 @@ def run_non_interactive(args: argparse.Namespace) -> None:
 
     topology = getattr(args, "topology", "1:1")
     if topology == "N:1" and not namespaces:
-        print("  WARN: --topology=N:1 requires --namespaces", file=sys.stderr)
+        print(_t('topology_needs_namespaces'), file=sys.stderr)
 
     report = generate_report(tenant_name, selected_dbs, output_dir, namespaces=namespaces)
 
-    print(f"\n📁 輸出至 {output_dir}/")
+    print(_t('writing_to', dir=output_dir))
     write_outputs(output_dir, tenant_name, defaults_data, tenant_data, report,
                   relabel_snippet=relabel_snippet)
 
-    print("\n✅ 完成 (所有核心 Rule Packs (包含自我監控) 已透過 Projected Volume 預載於平台，無需額外掛載)")
+    print(_t('done_non_interactive'))
 
 
 #: --from-onboard: onboard-hints.json, a JSON object (#3445).
@@ -1122,7 +1313,7 @@ def run_from_onboard(args: argparse.Namespace) -> None:
     if not tenants:
         # #452: readable-but-empty hints = unusable input = caller error,
         # consistent with the "cannot read hints" sibling above.
-        print("No tenants found in onboard hints.", file=sys.stderr)
+        print(_t('onboard_no_tenants'), file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
     # ADR-035: judged before the first file is written — and before the
@@ -1134,7 +1325,7 @@ def run_from_onboard(args: argparse.Namespace) -> None:
     tenants = list(dict.fromkeys(tenants))
 
     output_dir = args.output_dir
-    print(f"Auto-scaffolding {len(tenants)} tenant(s) from onboard hints...")
+    print(_t('onboard_start', n=len(tenants)))
 
     # One `_defaults.yaml` for the run, of every pack any tenant selected
     # (#3206 10c-3). Each tenant used to plan its own, and the last one
@@ -1186,7 +1377,7 @@ def run_from_onboard(args: argparse.Namespace) -> None:
     # ADR-036 §2 (#2906, #3206 10c-3): every tenant's conf.d files go in one
     # `da-guard write` batch — all or nothing.
     _perform_writes(Path(output_dir), all_confd, all_writes)
-    print(f"\n  Scaffolded {len(tenants)} tenants to {output_dir}/")
+    print(_t('onboard_done', n=len(tenants), dir=output_dir))
 
 
 def main() -> None:
@@ -1236,7 +1427,7 @@ def main() -> None:
         run_from_onboard(args)
     elif args.non_interactive or (args.tenant and args.db):
         if not args.tenant or not args.db:
-            print("錯誤: --non-interactive 模式需要 --tenant 和 --db 參數")
+            print(_t('need_tenant_and_db'), file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
         run_non_interactive(args)
     else:

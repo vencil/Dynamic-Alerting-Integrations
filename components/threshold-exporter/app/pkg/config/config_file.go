@@ -3,6 +3,7 @@
 package config
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"sort"
 	"unicode/utf8"
@@ -117,6 +118,10 @@ func decodeConfigFile(data []byte, parsed *yaml.Node, generic bool) (ThresholdCo
 	// a string (stringMetadataEntries).
 	docp, err := parsedOrUnmarshal(data, parsed)
 	doc := *docp
+	// written: the generic decode as decodeTenantFile gives it, which a
+	// tenant file's record keeps (ThresholdConfig.written); nil for an
+	// empty document, as there.
+	var written any
 	if err == nil && doc.Kind != 0 {
 		// `defaults:` is read value by value as text
 		// (readRootDefaults), not by the typed decode into float64.
@@ -132,9 +137,14 @@ func decodeConfigFile(data []byte, parsed *yaml.Node, generic bool) (ThresholdCo
 			if err = doc.Decode(&raw); err != nil {
 				return ThresholdConfig{}, err
 			}
+			written = writtenTenantFile(&doc, raw)
 		}
 	}
 	if err == nil {
+		if generic {
+			cfg.written = newTenantDoc(written)
+			cfg.written.source = sha256.Sum256(data)
+		}
 		if sm := stringMetadataEntries(&doc); sm != nil {
 			cfg.notes = &fileNotes{stringMetadata: sm}
 		}

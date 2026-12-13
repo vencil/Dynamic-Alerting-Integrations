@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
@@ -104,11 +103,7 @@ func GetView(d *Deps) http.HandlerFunc {
 		if !requireViewsAccess(w, r, d, rbac.PermRead) {
 			return
 		}
-		viewID := chi.URLParam(r, "id")
-		if err := views.ValidateViewID(viewID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		viewID := PathID(r)
 
 		v, ok := d.Views.GetView(viewID)
 		if !ok {
@@ -168,11 +163,7 @@ func PutView(d *Deps) http.HandlerFunc {
 		if !requireViewsAccess(w, r, d, rbac.PermWrite) {
 			return
 		}
-		viewID := chi.URLParam(r, "id")
-		if err := views.ValidateViewID(viewID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		viewID := PathID(r)
 
 		email := rbac.RequestEmail(r)
 
@@ -249,11 +240,7 @@ func DeleteView(d *Deps) http.HandlerFunc {
 		if !requireViewsAccess(w, r, d, rbac.PermWrite) {
 			return
 		}
-		viewID := chi.URLParam(r, "id")
-		if err := views.ValidateViewID(viewID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		viewID := PathID(r)
 
 		email := rbac.RequestEmail(r)
 
@@ -286,11 +273,6 @@ func DeleteView(d *Deps) http.HandlerFunc {
 			"view_id": viewID,
 		})
 	}
-}
-
-// ViewIDFromPath extracts the view ID from the URL for middleware.
-var ViewIDFromPath = func(r *http.Request) string {
-	return chi.URLParam(r, "id")
 }
 
 // parseViewsFile decodes _views.yaml bytes as read inside the state store's read-modify-write.

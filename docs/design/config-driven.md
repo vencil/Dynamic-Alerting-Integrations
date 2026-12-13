@@ -233,7 +233,7 @@ v2.7.0 從單一 SHA-256 升級為雙層 hash，區分「source 變更」與「m
 | Hash 類型 | 輸入 | 用途 |
 |-----------|------|------|
 | `source_hash` | 單一 YAML 原始內容 | 偵測使用者的實際寫入操作 |
-| `merged_hash` | 繼承 + canonical-JSON-normalized 後的 merged config | 偵測「對該 tenant 有實質影響的變更」（濾除 formatter 噪音） |
+| `merged_hash` | 各層寫下的值疊成一份（每個閾值只取勝出那一層的值，照寫下的型別）再 canonical-JSON 正規化，規則見 [ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.md) 決策 7 | 偵測「對該 tenant 有實質影響的變更」（濾除 formatter 噪音） |
 
 **Merge noop 偵測**：若 `_defaults.yaml` 變更但 merged_hash 未改變，exporter 不觸發 reload；v2.8.0 (Issue #61) 起依 effect 拆兩條路徑：純註解/空白/排序差異 → `da_config_defaults_change_noop_total`（cosmetic）；變動的 key 全被 tenant override 蓋掉 → `da_config_defaults_shadowed_total`（shadowed）。
 

@@ -867,7 +867,6 @@
       "owner": "",
       "routing_channel": "",
       "metric_count": 17,
-      "last_config_commit": "158f6da",
       "tags": [],
       "groups": []
     },
@@ -882,7 +881,6 @@
       "owner": "",
       "routing_channel": "webhook:https://webhook.db-b.example.com/alerts",
       "metric_count": 18,
-      "last_config_commit": "158f6da",
       "tags": [],
       "groups": []
     },
@@ -895,7 +893,6 @@
       "owner": "",
       "routing_channel": "",
       "metric_count": 19,
-      "last_config_commit": "158f6da",
       "tags": [],
       "groups": []
     },
@@ -908,7 +905,6 @@
       "owner": "",
       "routing_channel": "",
       "metric_count": 21,
-      "last_config_commit": "158f6da",
       "tags": [],
       "groups": []
     },
@@ -921,7 +917,6 @@
       "owner": "",
       "routing_channel": "",
       "metric_count": 22,
-      "last_config_commit": "158f6da",
       "tags": [],
       "groups": []
     }

@@ -36,6 +36,7 @@ lang: en
 | 2026-11-22 | The Helm chart's `thresholdConfig.defaults` is empty by default and writes no registry key; init no longer writes an `optional_overrides:` list either | Decision 11, Alternatives E |
 | 2026-11-24 | A threshold past its `expires:` serves what the tenant would get with that line deleted (the value of the layer beneath, else the root's), for `<key>_critical` and dimensional keys too; with nothing beneath the value is still served. At the next `expires:` the tree is merged again even with no file changed | Decisions 7, 10, 11 |
 | 2026-12-12 | The Helm chart has no `thresholdConfig.defaults` or `max_metrics_per_tenant` any more, so platform settings live only in the root `_defaults.yaml`; deployed with the chart, a config change is a rolling restart ([ADR-042](042-immutable-configmap-shards.en.md)) | Terms, Decision 11 |
+| 2026-12-13 | `merged_hash` counts one value per threshold: a threshold written under its new and old names on different levels, or a schedule over a lower level's mapping, counts only the value the winning level wrote, the shape `/metrics` serves; it still hashes the values and types as written and ignores `expires:`. Tenants with either shape get a new hash on upgrade | Decision 7, Alternative F |
 
 ## Terms
 
@@ -140,7 +141,7 @@ Output of `da-guard effective --config-dir conf.d` (excerpt; `…` stands for th
   …
 },
 "source_hash": "45006e7b8bf54ba3",
-"merged_hash": "78ecf0a647d7b526"
+"merged_hash": "277912adb490c0d1"
 ```
 
 `da-guard served-values --config-dir conf.d` shows `/metrics` serving the same values: `pg_locks_count` 100, `pg_replication_lag_seconds` 30, `pg_stat_activity_count` 150, plus every key of the built-in layer. `merged_hash` covers the built-in values, so it moves when the platform changes the built-in table (Decisions 7, 11).
@@ -202,7 +203,7 @@ Each key below has its own reader, and a change to it is not necessarily reflect
 
 This table is not complete. For a key that is not in it, find the code that reads it before deciding whether the change took effect.
 
-**The `tenants:` block of a root platform file** (written in `_defaults.yaml` or in any other root file starting with `_`, such as `_ops.yaml`; when the root holds both `_defaults.yaml` and `_defaults.yml`, only the former is read and the latter is ignored whole with a WARN) holds the platform's defaults for existing tenants. It enters the effective config and `merged_hash`: adding `tenants: {fin-db-001: {_silent_mode: warning}}` to the example's root, for instance, adds `_silent_mode: warning` to `fin-db-001`'s effective config, `key_sources` marks it `layer: platform`, `platform_overlay` names the file and key that supplied it (`_ops.yaml` when it is written there), `merged_hash` moves from `78ecf0a647d7b526` to `d6f6230d027d11df`, and `/metrics` gains `user_silent_mode{tenant,target_severity}`. For the same key the tenant file wins, whatever the file names sort as; a tenant no tenant file declares is ignored with a WARN (a platform file cannot create a tenant); the `tenants:` block of a platform file in a subdirectory is not read, and both the exporter and the route generator log a WARN.
+**The `tenants:` block of a root platform file** (written in `_defaults.yaml` or in any other root file starting with `_`, such as `_ops.yaml`; when the root holds both `_defaults.yaml` and `_defaults.yml`, only the former is read and the latter is ignored whole with a WARN) holds the platform's defaults for existing tenants. It enters the effective config and `merged_hash`: adding `tenants: {fin-db-001: {_silent_mode: warning}}` to the example's root, for instance, adds `_silent_mode: warning` to `fin-db-001`'s effective config, `key_sources` marks it `layer: platform`, `platform_overlay` names the file and key that supplied it (`_ops.yaml` when it is written there), `merged_hash` moves from `277912adb490c0d1` to `ab59555a501110c2`, and `/metrics` gains `user_silent_mode{tenant,target_severity}`. For the same key the tenant file wins, whatever the file names sort as; a tenant no tenant file declares is ignored with a WARN (a platform file cannot create a tenant); the `tenants:` block of a platform file in a subdirectory is not read, and both the exporter and the route generator log a WARN.
 
 **The root `profiles:` block** (usually written in `_profiles.yaml`) enters too: when a tenant picks a profile with `_profile: std`, the profile's values enter its effective config (`key_sources` marks them `layer: profile`); when a value in the profile changes, the `merged_hash` moves for the tenants whose `key_sources` mark that key `layer: profile` with `file` naming the file that changed, and `tenant-verify --expect-merged-hash` given the hash recorded before the change exits 1; tenants for which the key is overridden by their tenant file or by a root platform file's `tenants:` block are unaffected.
 
@@ -227,7 +228,7 @@ The readers of these keys look only at the document's top level, so an indented 
 | Hash | How it is computed | Purpose |
 |:--|:--|:--|
 | `source_hash` | SHA-256 of the tenant file's bytes, first 16 hex characters | did the tenant file change |
-| `merged_hash` | SHA-256 of the effective config as canonical JSON (keys sorted, no whitespace), first 16 hex characters | did the effective config change |
+| `merged_hash` | SHA-256 of the levels' written values laid into one (rules below) as canonical JSON (keys sorted, no whitespace), first 16 hex characters | did the config the tenant gets change |
 
 Checked against `fin-db-001` from the example (the second command sorts the effective config's keys and drops whitespace before hashing):
 
@@ -235,10 +236,23 @@ Checked against `fin-db-001` from the example (the second command sorts the effe
 $ sha256sum conf.d/finance/fin-db-001.yaml | cut -c1-16
 45006e7b8bf54ba3
 $ da-guard effective --config-dir conf.d | jq -jcS '.tenants["fin-db-001"].effective_config' | sha256sum | cut -c1-16
-78ecf0a647d7b526
+277912adb490c0d1
 ```
 
-So `sha256sum` of any file never matches a `merged_hash`. And because `merged_hash` looks only at the effective config, changing or removing the root's `pg_locks_count` in the example leaves `fin-db-001`'s `merged_hash` at `78ecf0a647d7b526`: the finance level already overrides it.
+So `sha256sum` of any file never matches a `merged_hash`. And because `merged_hash` looks only at the laid-up result, changing or removing the root's `pg_locks_count` in the example leaves `fin-db-001`'s `merged_hash` at `277912adb490c0d1`: the finance level already overrides it.
+
+**How the levels are laid into one**: from lowest to highest, the levels are the built-in layer, each `_defaults.yaml` from the root to the deepest, and the tenant side (the root platform files' `tenants:` entries, the profile and the tenant file, first combined into one level as Decision 5 describes).
+
+- **One value per threshold**: when a threshold (a key not starting with `_`) has a scalar, a list or a schedule (a mapping with `default:`) as its value, the highest level that writes it wins whole, and the key is spelled as that level wrote it. What the lower levels write is not counted, whether under the new name or the old one (for example `mysql_threads_running` and its old name `mysql_cpu`), and a schedule is not merged field by field with a lower one. This is the shape `/metrics` serves.
+- **Other keys merge field by field**: keys starting with `_` and mappings that are not schedules deep-merge as in Decision 2 (mapping into mapping key by key, otherwise the higher level replaces the value); a `_` key written as `null` deletes the lower value; `_metadata` is not inherited.
+- **The written values are hashed**: the YAML type counts, so `80` and `"80"` hash differently (`80` and `80.0` are the same JSON number and hash alike); thresholds such as `0x1F`, `.nan` and `true` keep their text. Values `/metrics` does not serve are hashed as written too, such as a value the root refuses or a `_` key a subdirectory writes.
+- **No clock**: `expires:` does not affect `merged_hash`, so the hash never changes on its own when a value expires and no file was edited.
+
+So `merged_hash` is usually the value the command above computes from the effective config, but not always: the effective config shows what `/metrics` serves (Decision 10), and the two can differ on values `/metrics` does not serve.
+
+Example: the root writes `mysql_threads_running: 30`, `team/_defaults.yaml` writes 40 under the old name `mysql_cpu`, and the tenant `team/db-1.yaml` writes `tenants: {db-1: {_silent_mode: disable}}`. `/metrics` serves 40; `db-1`'s `merged_hash` is `3eb0162384ff674e`, the same as for the tree whose root also writes 30 under the old name `mysql_cpu`, and changing the root's 30 to 35 leaves it unchanged.
+
+**Hash changes on upgrade**: versions before "one value per threshold" counted both names of a threshold and merged a schedule field by field with the lower one, so tenants with either shape get a new `merged_hash` after the upgrade (the example above was `6b4c9f88263216cf`, and `1714f3a1196ec9e3` with the root at 35). Other tenants keep theirs. Snapshots compared with `tenant-verify --expect-merged-hash` must be taken again after the upgrade, before the next config change.
 
 The built-in values are in the effective config too: when the platform changes one value of the built-in table, the `merged_hash` of every tenant that does not override that key moves, which is exactly the question it answers. A tree whose root writes every built-in key with the platform's number gets the same effective config and `merged_hash` for every tenant with or without the built-in layer.
 
@@ -403,6 +417,7 @@ Upgrades and rollbacks have to mind the same thing: an older reader without the 
 - **Costs**:
   - Changes to top-level keys such as the root's `_routing_defaults` and `state_filters` are invisible in the effective config (Decision 8).
   - A comment-only edit of a tenant file is recorded as applied (Decision 7).
+  - `merged_hash` hashes the written values, not the served ones: rewriting `80` as `"80"` moves the hash while `/metrics` serves the same value (Decision 7).
   - A subdirectory file without `defaults:` is merged whole, so its top-level keys (such as `state_filters`) also enter the effective config: changing one moves the `merged_hash` of every tenant in that subtree.
   - **Omitting a key means "use the platform's value"** (Decision 11). A change to the built-in table changes alerts with no diff in the customer's repo; a customer who does not accept that writes the number into the root, which pins it.
   - A skew between the components' built-in tables is found only by comparing digests, and today no component or alert compares them for you (the skew table of Decision 11).
@@ -443,6 +458,11 @@ These keys do not need `merged_hash` to take effect: changing only `state_filter
 - **Let a `null` at the root mean opt-out**: for the reason in Decision 4, a key left blank must not silently switch an alert off.
 - **Give values only to tenants whose rule pack is deployed**: the exporter does not know which rule packs are deployed and could only guess from the tree's content, a guess with known misses.
 - **Delete the numbers equal to the platform's from the customer's files on upgrade**: such a number may be pinned on purpose, and once deleted it follows the platform; that is the customer's call.
+
+### F: Other ways to compute `merged_hash`
+
+- **Hash the field-by-field merge (the earlier behaviour)**: both names of a threshold side by side, a schedule merged field by field with the lower one. `/metrics` serves only one of the values, so editing an old-name value that is already overridden moves the hash and is recorded as applied; the shape `/effective` shows also differs from the one hashed.
+- **Hash what `/metrics` serves right now**: once a value passes `expires:` the lower value takes its place, so the hash changes with no file edited and the reload records that instant as a change; differences in how a value is written (`80` versus `"80"`) are no longer visible either.
 
 ## Scope of Impact
 

@@ -11,7 +11,8 @@ project policy. Two modes:
           *ALLOW_EMPTY_*: "true" / INSECURE_*: "true". ERROR, NO escape.
 
   Mode B  Render-then-lint — `helm template <chart> --namespace=lint-test`
-          (× each values*.yaml variant) piped to `kube-linter lint`. Plus a
+          (× each values*.yaml variant, plus each RENDER_EXTRA_SHAPES
+          deployment shape) piped to `kube-linter lint`. Plus a
           wrapper rule that parses the rendered YAML for
           securityContext.capabilities.add (kube-linter has no such check).
 
@@ -120,17 +121,21 @@ DANGEROUS_SOURCE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 # --- Central exemption registry (epic #448 / TRK-312) -----------------------
-# (chart, check) -> rationale. A registered HIGH finding becomes a recorded
-# baseline-High (non-blocking) and is listed in docs/internal/iac-lint-baseline.md.
+# (chart, check) or (chart, check, container) -> rationale. A registered HIGH
+# finding becomes a recorded baseline-High (non-blocking) and is listed in
+# docs/internal/iac-lint-baseline.md. The 3-tuple form exempts one container
+# only (the name kube-linter quotes in its message): the same check failing on
+# a sibling container in that chart still BLOCKS (#4734 — a chart-wide key let
+# tenant-api's main-container exemption swallow its git init containers).
 # CRITICAL is never exemptable here. Adding an entry is a deliberate, reviewable
 # act — the single audit surface for "what privileges has the platform opened".
-EXEMPTIONS: dict[tuple[str, str], str] = {
+EXEMPTIONS: dict[tuple[str, ...], str] = {
     # ("mariadb-instance", "run-as-non-root") was DE-REGISTERED by #1018: the
     # chart now pins pod-level runAsNonRoot + runAsUser/Group 999 (PSS
     # restricted-readiness), so a regression re-introducing the finding BLOCKS.
     ("mariadb-instance", "no-read-only-root-fs"):
         "mariadb-server requires a writable /var/lib/mysql data directory",
-    ("tenant-api", "no-read-only-root-fs"):
+    ("tenant-api", "no-read-only-root-fs", "tenant-api"):
         "tenant-api gitops writer shells out to git and needs a writable working area",
     ("vector", "run-as-non-root"):
         "log-collector DaemonSet must run as root to read host pod logs under /var/log/pods",
@@ -166,6 +171,24 @@ def values_variants(chart_dir: str) -> list[str | None]:
             continue
         variants.append((p.relative_to(REPO_ROOT)).as_posix())
     return variants
+
+
+def render_variants(chart_dir: str) -> list[tuple[str | None, tuple[str, ...]]]:
+    """Every render kube-linter judges for a chart, as (values file or None,
+    extra `--set`s): each values_variants() entry as it is, then each
+    RENDER_EXTRA_SHAPES entry on the defaults. The nightly scan drift test,
+    tests/ops/test_nightly_scan_matrix_drift.py, renders the same list, so the
+    shapes kube-linter lints and the shapes the nightly image scan covers are one."""
+    out: list[tuple[str | None, tuple[str, ...]]] = [
+        (v, ()) for v in values_variants(chart_dir)]
+    out += [(None, sets) for sets in RENDER_EXTRA_SHAPES.get(chart_name(chart_dir), ())]
+    return out
+
+
+def variant_label(values_rel: str | None, extra_sets: tuple[str, ...] = ()) -> str:
+    """How a render is named in findings and `--list`."""
+    base = values_rel.rsplit("/", 1)[-1] if values_rel else "values.yaml"
+    return base + "".join(f" --set {kv}" for kv in extra_sets)
 
 
 def helm_source_files() -> list[Path]:
@@ -262,6 +285,21 @@ RENDER_BASE_SETS: dict[str, list[str]] = {
 }
 
 
+# Deployment shapes RENDER_BASE_SETS rules out, rendered on the chart defaults
+# with these `--set`s after the base sets (render_variants). tenant-api's base
+# sets always carry gitRepoUrl (the PR modes need it), and `--set` beats every
+# `-f`, so no values file — not even ci/pss-confdir-pvc-direct-values.yaml,
+# written for it — reaches a deployment without gitRepoUrl (a repository
+# already in a pvc, direct mode). That shape runs the `git-gc-off` init
+# container instead of `git-clone`, which kube-linter never saw before #4734.
+RENDER_EXTRA_SHAPES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "tenant-api": (
+        ("gitRepoUrl=", "confDir.type=pvc", "writeBack.mode=direct",
+         "writeBack.directAcknowledgeNotDelivered=true"),
+    ),
+}
+
+
 # Values files a chart refuses to render without, applied before the variant's
 # -f: helm/victorialogs defaults to auth.mode=enforce and needs a Secret named
 # per consumer (#1295). Its baseline restates the consumer registry and
@@ -355,9 +393,9 @@ def collect_findings(charts: list[str]) -> dict[str, list[str]]:
 
     for chart_dir in charts:
         cname = chart_name(chart_dir)
-        for values_rel in values_variants(chart_dir):
-            variant = values_rel.rsplit("/", 1)[-1] if values_rel else "values.yaml"
-            render = helm_render(chart_dir, values_rel)
+        for values_rel, extra_sets in render_variants(chart_dir):
+            variant = variant_label(values_rel, extra_sets)
+            render = helm_render(chart_dir, values_rel, extra_sets)
             if isinstance(render, _lib_engine.NoVerdict):
                 # helm did not RUN the check — no verdict (exit 2), NOT a
                 # security finding (exit 1, "found a non-compliant chart").
@@ -372,7 +410,7 @@ def collect_findings(charts: list[str]) -> dict[str, list[str]]:
                     f"{chart_dir} [{variant}] [engine] {lint.reason}")
                 findings["__caller_error__"] = ["1"]
                 continue
-            seen: set[tuple[str, str]] = set()
+            seen: set[tuple[str, str, str]] = set()
             for r in lint.data:
                 check = r.get("Check", "?")
                 msg = (r.get("Diagnostic", {}) or {}).get("Message", "")
@@ -385,21 +423,41 @@ def collect_findings(charts: list[str]) -> dict[str, list[str]]:
     return findings
 
 
+_CONTAINER_IN_MESSAGE = re.compile(r'container "([^"]+)"')
+
+
+def finding_container(msg: str) -> str:
+    """The container a kube-linter message names, or "" when it names none."""
+    m = _CONTAINER_IN_MESSAGE.search(msg)
+    return m.group(1) if m else ""
+
+
+def exemption_for(cname: str, check: str, container: str) -> str | None:
+    """The registered rationale for this finding: a container-scoped entry
+    first, then a chart-wide one; None when it is not exempt."""
+    if container and (cname, check, container) in EXEMPTIONS:
+        return EXEMPTIONS[(cname, check, container)]
+    return EXEMPTIONS.get((cname, check))
+
+
 def _emit(findings, cname, chart_dir, variant, check, msg, seen):
     """Classify one finding, apply the exemption registry, route to a bucket."""
     sev = classify_check(check)
-    key = (cname, check)
-    # de-dupe identical (chart, check) across containers / values variants
+    container = finding_container(msg)
+    key = (cname, check, container)
+    # de-dupe identical (chart, check, container) within one render; a
+    # different container is a different finding (#4734)
     if key in seen and sev != "CRITICAL":
         return
     seen.add(key)
-    loc = f"{chart_dir} [{variant}] [{check}]"
+    loc = f"{chart_dir} [{variant}] [{check}]" + (f" [{container}]" if container else "")
     if sev == "CRITICAL":
         findings["BLOCK"].append(f"{loc} CRITICAL (no escape): {msg[:80]}")
     elif sev == "HIGH":
-        if key in EXEMPTIONS:
+        rationale = exemption_for(cname, check, container)
+        if rationale is not None:
             findings["WARN"].append(
-                f"{loc} High — baseline-exempt: {EXEMPTIONS[key]}")
+                f"{loc} High — baseline-exempt: {rationale}")
         else:
             findings["BLOCK"].append(
                 f"{loc} High UNREGISTERED — fix it OR register in "
@@ -423,8 +481,7 @@ def main() -> int:
     if args.list:
         print("Helm charts -> values variants:")
         for c in charts:
-            variants = [v.rsplit("/", 1)[-1] if v else "values.yaml"
-                        for v in values_variants(c)]
+            variants = [variant_label(v, s) for v, s in render_variants(c)]
             print(f"  {c}  ->  {', '.join(variants)}")
         print(f"\nhelm: {describe(locate_helm())} | "
               f"kube-linter: {describe(locate_kube_linter())}")

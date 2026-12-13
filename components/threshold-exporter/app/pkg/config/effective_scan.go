@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -88,7 +89,7 @@ func ResolveEffectiveFromScan(scan *TreeScan, tenantID string, now time.Time) (*
 	if err != nil {
 		return nil, err
 	}
-	r.served = newServedVerdicts(&built, false, now)
+	readBuild(r, &built, false, now)
 	ec, err := r.resolve(tenantID)
 	// tenant-api's /effective shows every key as written.
 	return ec.AsWritten(), err
@@ -190,4 +191,15 @@ func scanBytes(f *TreeFile) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %s", ErrScanStale, f.RelKey)
 	}
 	return b, nil
+}
+
+// readBuild makes r read the exporter's build over r's scan: its not-served
+// tables (effectiveResolver.served; all as newServedVerdicts takes it) and
+// the chain levels and tenant files it decoded (FlatBuild.chainLevels,
+// readTenantDocs), which r reads instead of decoding the files again
+// (effectiveResolver.level, tenantDoc). The build's maps are not written.
+func readBuild(r *effectiveResolver, built *FlatBuild, all bool, now time.Time) {
+	r.served = newServedVerdicts(built, all, now)
+	r.levels = maps.Clone(built.chainLevels)
+	r.readTenantDocs(built)
 }

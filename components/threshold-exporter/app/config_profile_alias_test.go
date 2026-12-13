@@ -10,7 +10,7 @@ package main
 // back in ahead of the profile, so a `_profiles.yaml` edit never reaches X.
 // Two consumers of the cached partial are pinned: the full-load path
 // (commitFlatFrom reuses an unchanged partial) and the incremental
-// full-rebuild path (mergePartialConfigs on a `_` file change).
+// full-rebuild path (MergePartialConfigs on a `_` file change).
 //
 // Seams: fresh manager per test, no package global touched; t.Parallel().
 
@@ -102,7 +102,7 @@ func TestProfileEditSurvivesAReusedPartial(t *testing.T) {
 
 // TestProfileEditReachesAPatchedTenantOnIncrementalReload pins the SAME
 // aliasing on the incremental path: a pure `_profiles.yaml` edit is a `_`
-// file change, so incrementalLoadFrom rebuilds via mergePartialConfigs from
+// file change, so incrementalLoadFrom rebuilds via MergePartialConfigs from
 // the cached partials — and a partial polluted by an earlier tenant-only
 // patch would carry the old value there too.
 func TestProfileEditReachesAPatchedTenantOnIncrementalReload(t *testing.T) {

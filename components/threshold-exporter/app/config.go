@@ -687,7 +687,7 @@ func (m *ConfigManager) hierarchySnapshot() hierarchyState {
 // the flat cache plus the retained scan are populated up front so the next
 // tick can take the mtime fast-path instead of a full rebuild. fullDirLoad
 // runs the same ApplyProfiles + issue-#127 duplicate-tenant reject +
-// commitConfig sequence (mergePartialConfigs initialises every map).
+// commitConfig sequence (MergePartialConfigs initialises every map).
 //
 // Every call re-Sets da_config_last_reload_successful — 1 when it
 // commits, 0 when it fails (the last good config keeps serving).
@@ -1355,13 +1355,11 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan, next *hierarchyState) err
 	if next.graph != nil {
 		tenantDefaults = next.graph.TenantDefaults
 	}
-	parsedDefaults := next.parsedDefaults
 	built, err := config.BuildFlatConfig(scan, config.FlatBuildInput{
 		Root:           m.path,
 		PriorHashes:    priorHashes,
 		PriorConfigs:   priorConfigs,
 		TenantDefaults: tenantDefaults,
-		ParsedDefaults: parsedDefaults,
 		Obs:            scanObserverFor(m.getMetrics()),
 		Logger:         m.getLogger(),
 		At:             m.Now(), // #4263: the instant the tree answers for
@@ -1435,11 +1433,11 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan, next *hierarchyState) err
 // of fullDirLoad's CPU. The merged_hash is the same function of the same
 // bytes (the cold load and the reload both hash with config.ComputeMergedHash),
 // pinned by TestColdLoadMergedHashesMatchRecompute.
-// ⚠️ What remains: each tenant file is still YAML-decoded twice — once by
-// the walker into a typed ThresholdConfig (TreeScan.Partials) and
-// once here into the untyped document the hash is taken over. Hashing the
-// typed decode would change what is hashed (describe_tenant.py parity), so
-// that second decode stays.
+// Each tenant file is YAML-decoded once: the walker's decode into a typed
+// ThresholdConfig (TreeScan.Partials) also keeps the untyped document the
+// hash is taken over (its record, recordedTenantDocs), which is what a
+// second decode of the same bytes gave. A file whose bytes are not the
+// walker's is parsed here, as before.
 //
 // Memory: the hashes map may be large at 1000 tenants (roughly
 // tenants × 64-char strings = ~100KB). Every map is a new one, never
@@ -1469,7 +1467,11 @@ func (m *ConfigManager) coldHierarchyWith(scan *treeScan, in *coldMergeInputs, n
 	withholdBuiltin := scan.RootBuiltinWithheld()
 
 	newMergedHashes := make(map[string]string, len(tenants))
-	// File by file: in.tenants parses each tenant file once.
+	// File by file: in.tenants parses each tenant file once — or not at
+	// all, reading the walker's record of it (recordedTenantDocs).
+	if in.tenants.recorded == nil {
+		in.tenants.recorded = m.recordedTenantDocs(scan)
+	}
 	for _, tid := range tenantsByFile(tenants) {
 		srcPath := tenants[tid]
 		chain := graph.TenantDefaults[tid]

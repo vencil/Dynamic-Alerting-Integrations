@@ -35,7 +35,7 @@ func TestPutTenantFederation_InvalidTenantID(t *testing.T) {
 					Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
 				}),
 			}
-			w := executeWithRBAC(t, PutTenantFederation(d),
+			w := executeWithRBAC(t, http.HandlerFunc(handler.AcceptPathID(handler.TenantWrite)(PutTenantFederation(d)).ServeHTTP),
 				fedReq(t, "PUT", "/api/v1/tenants/"+id+"/federation", "id", id, `{"metrics":["mysql_up"]}`))
 			if w.Code != want {
 				t.Fatalf("PUT status = %d, want %d; body: %s", w.Code, want, w.Body.String())
@@ -44,7 +44,7 @@ func TestPutTenantFederation_InvalidTenantID(t *testing.T) {
 			if want != http.StatusOK && err == nil {
 				t.Errorf("refused PUT wrote _federation/%s.yaml", id)
 			}
-			g := executeWithRBAC(t, GetTenantFederation(d),
+			g := executeWithRBAC(t, http.HandlerFunc(handler.AcceptPathID(handler.TenantRead)(GetTenantFederation(d)).ServeHTTP),
 				fedReq(t, "GET", "/api/v1/tenants/"+id+"/federation", "id", id, ""))
 			if g.Code != http.StatusOK {
 				t.Errorf("GET status = %d, want 200 (reads are not narrowed); body: %s", g.Code, g.Body.String())

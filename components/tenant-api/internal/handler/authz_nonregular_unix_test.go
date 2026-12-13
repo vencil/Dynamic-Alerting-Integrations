@@ -148,7 +148,7 @@ func TestRequireOrgWrite_NonRegularTenantFileCompletes(t *testing.T) {
 	allowed := false
 	h := wrapWithRBACMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		allowed = RequireOrgWrite(w, r, d, nonRegularTenantID, rbac.PermWrite)
-	}, mgr, rbac.PermWrite, TenantIDFromPath)
+	}, mgr, rbac.PermWrite, PathID)
 
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+nonRegularTenantID, "id", nonRegularTenantID, nil)
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
@@ -201,7 +201,7 @@ func (f *nonRegularFixture) serve(t *testing.T, h http.HandlerFunc, perm rbac.Pe
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
 	took := withinBound(t, method+" "+path, func() {
-		wrapWithRBACMiddleware(h, f.mgr, perm, TenantIDFromPath).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(h, f.mgr, perm, PathID).ServeHTTP(w, req)
 	})
 	return w, took
 }

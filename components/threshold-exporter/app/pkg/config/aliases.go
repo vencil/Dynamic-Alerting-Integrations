@@ -31,7 +31,10 @@ package config
 // strings.HasPrefix lookup would silently canonicalize — and therefore
 // accept — keys that were never valid.
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 const criticalSuffix = "_critical"
 
@@ -630,7 +633,7 @@ func otherSpellings(key string, buf *[2]string) []string {
 // the THRESHOLD, not its spelling: a key src writes also removes
 // from dst every other spelling of the same threshold that src does not
 // write itself. It is the per-key "later layer wins" of every plane that
-// stacks a tenant's layers — the flat merge (mergePartialInto, the
+// stacks a tenant's layers — the flat merge (projectFiles, the
 // fast-path reclaim; both through overlayTenantLayer, which adds the
 // per-key `_metadata` rule), the walker (overlayTenant) and the tenant-api core
 // (supplyFor) — so a tenant file writing `mysql_cpu` beats a platform
@@ -716,4 +719,37 @@ func hasAliasEquivalent[V any](overrides map[string]V, key string) bool {
 		}
 	}
 	return false
+}
+
+// keySpellings is what one layer's map wrote beside the canonical spelling.
+// nil (the steady state) when it wrote every key canonically and no
+// threshold twice.
+type keySpellings struct {
+	// written: canonical key → the spelling the layer wrote, for the keys
+	// it did not write canonically.
+	written map[string]string
+	// dups: the key the layer serves → the other spellings of the same
+	// threshold the layer also wrote (as written, sorted). /metrics does not
+	// serve them.
+	dups map[string][]string
+}
+
+// writtenOf is the spelling the layer wrote key in: key itself unless the
+// layer re-spelled it.
+func (s *keySpellings) writtenOf(key string) string {
+	if s != nil {
+		if w, ok := s.written[key]; ok {
+			return w
+		}
+	}
+	return key
+}
+
+func (s *keySpellings) addDup(served, loser string) {
+	if s.dups == nil {
+		s.dups = make(map[string][]string)
+	}
+	d := append(s.dups[served], loser)
+	sort.Strings(d)
+	s.dups[served] = d
 }

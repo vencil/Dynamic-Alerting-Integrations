@@ -11,15 +11,16 @@ package config
 // Functions:
 //
 //   BuildFlatConfig(...)     — scan → merged ThresholdConfig (parse, boundary
-//                              rules, merge, ApplyProfiles, subtree defaults).
+//                              rules, then the projection of the tree's layers:
+//                              tree_layers.go).
 //   applyBoundaryRules(...)  — enforce "state_filters / defaults /
 //                              optional_overrides only in a defaults
 //                              carrier; profiles only in `_` files"
 //                              convention.
-//   mergePartialConfigs(...) — deep-merge per-file partials into a
-//                              single ThresholdConfig (used by
-//                              BuildFlatConfig + package main's
-//                              incrementalLoadFrom full-rebuild branch).
+//   MergePartialConfigs(...) — the file layers of per-file partials
+//                              merged into a single ThresholdConfig
+//                              (tree_layers.go: newTreeLayers,
+//                              projectFiles).
 
 import (
 	"fmt"
@@ -39,15 +40,21 @@ import (
 
 // FlatBuildInput is what BuildFlatConfig reads besides the scan: the previous
 // commit's flat cache (for the partial reuse described below) and the subtree
-// defaults chain the hierarchy plane derived from the same scan.
+// defaults chain the hierarchy plane derived from the same scan. The levels of
+// that chain are the build's own decode of the scan's defaults files
+// (chainDefaultsOf), not an input.
 type FlatBuildInput struct {
 	Root           string                     // conf.d root as given (display paths, subtree root test)
 	PriorHashes    map[string]string          // previous commit's per-file hashes (nil on a cold load)
 	PriorConfigs   map[string]ThresholdConfig // previous commit's parsed partials (nil on a cold load)
 	TenantDefaults map[string][]string        // tenantID → defaults chain (InheritanceGraph.TenantDefaults)
-	ParsedDefaults map[string]map[string]any  // defaults file → parsed dict (ParseDefaultsFiles)
-	Obs            ScanObserver               // parse-failure counter; may be nil
-	Logger         *log.Logger                // must be non-nil
+	// ParsedDefaults is the hierarchy plane's parse of the scan's defaults
+	// files (ParseDefaultsFiles), carried for the reports a load builds
+	// beside the build (subtreeReservedKeys). BuildFlatConfig does not read
+	// it.
+	ParsedDefaults map[string]map[string]any
+	Obs            ScanObserver // parse-failure counter; may be nil
+	Logger         *log.Logger  // must be non-nil
 	// ProfileLogf receives the profile expansion's WARNs (unknown profile,
 	// declared-key fill); nil = Logger.Printf. Only ScopeEffective
 	// sets it, to keep those WARNs on the process log while discarding the
@@ -169,18 +176,26 @@ type FlatBuild struct {
 	// for it. nil when there is none.
 	rejectedTenantSets map[string]map[string]map[string]bool
 
-	// respelledChain is the defaults files (absolute, as ParsedDefaults keys
-	// them) whose parsed block holds a dimensional key, or both #1231
-	// spellings of a threshold — the files whose decode may have re-spelled a
-	// key or found a threshold written twice (spellingCandidates). A
-	// superset for dimensional keys: the parsed block, already re-spelled, no
-	// longer tells how the file wrote them. nil when none.
+	// chainLevels is each defaults carrier's level (chainDefaultsOf) this
+	// build decoded from the bytes the scan holds (TreeFile.Data) — the
+	// nested carriers it probed and the root carrier — by absolute path.
+	// A resolve over the same scan reads them instead of decoding the files
+	// again (effectiveResolver.level). nil when none.
+	chainLevels map[string]ChainDefaults
+
+	// respelledChain is the defaults files of the chain (absolute, as
+	// TenantDefaults names them) whose level holds a dimensional key, or both
+	// #1231 spellings of a threshold (levelRespelled) — the files whose
+	// decode may have re-spelled a key or found a threshold written twice
+	// (spellingCandidates). nil when none.
 	respelledChain map[string]bool
 }
 
 // BuildFlatConfig builds the merged ThresholdConfig from a scan: parse each
-// file (or reuse its prior partial), apply the boundary rules, merge, expand
-// profiles, then overlay each tenant's subtree defaults. It is package main's
+// file (or reuse its prior partial), apply the boundary rules, read the
+// partials and the subtree chain's levels into the tree's layers
+// (newTreeLayers), and project the merged config from them at the build's
+// instant (treeLayers.decide). It is package main's
 // commitFlatFrom without the commit — no manager state is read or
 // written here, so the exporter and any other reader of a conf.d tree build
 // the same config from the same scan.
@@ -212,6 +227,14 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 	var rootNull []string // the root carrier's null `defaults:` keys
 	var rootUnread []UnreadKey
 	var rootRefused []RootDefaultRefusal
+	// The subtree chain's levels, decoded here once per file (chainDefaultsOf):
+	// absolute path → key → value. The root carrier's level is not among
+	// them — its values are the merged `defaults:` — but whether it holds a
+	// re-spelled key is (rootRespelled).
+	var levels map[string]map[string]levelValue
+	var respelled map[string]bool
+	var chainLevels map[string]ChainDefaults
+	rootRespelled := false
 	for _, name := range scan.Keys {
 		if isUnselectedRootCarrier(name, rootCarrier) {
 			continue
@@ -241,6 +264,9 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 			if in.PriorHashes[name] == f.Hash {
 				if partial, ok := in.PriorConfigs[name]; ok {
 					fileConfigs[name] = partial
+					if name == rootCarrier {
+						rootRespelled = partial.chainRespelled()
+					}
 					continue
 				}
 			}
@@ -273,17 +299,45 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		// on the counter and produced no ERROR — a severity downgrade the
 		// recursion introduced). The probe below separates the two: a syntax
 		// error is still counted and still loud; content this plane simply
-		// does not want is skipped in silence. (#1569 blind review.)
-		partial, probe, nested, ok := decodeBuildFile(name, fullPath, data, in.Obs, logger)
+		// does not want is skipped in silence. (#1569 blind review.) The
+		// probe's decode is also a nested defaults carrier's level, which
+		// the subtree overlay reads (chainDefaultsOf).
+		partial, probe, doc, nested, ok := decodeBuildFile(name, fullPath, data, in.Obs, logger)
+		if name == rootCarrier {
+			// Read off the bytes whether or not the typed decode takes
+			// them: the level is the file's, not the decode's.
+			cd, decoded := rootLevelOf(data)
+			rootRespelled = cd.respelled
+			if decoded && f.Data != nil {
+				chainLevels = withChainLevel(chainLevels, f.AbsPath, cd)
+			}
+		}
 		if !ok {
 			parseFailed = append(parseFailed, name)
 			continue
 		}
 		if nested {
 			reportNestedPlatformTenants(fullPath, probe, logger)
+			if f.IsDefaults {
+				cd := chainDefaultsOf(probe, doc)
+				if f.Data != nil {
+					chainLevels = withChainLevel(chainLevels, f.AbsPath, cd)
+				}
+				if levels == nil {
+					levels = map[string]map[string]levelValue{}
+				}
+				levels[f.AbsPath] = cd.level
+				if cd.respelled {
+					if respelled == nil {
+						respelled = map[string]bool{}
+					}
+					respelled[f.AbsPath] = true
+				}
+			}
 			continue
 		}
 		if name == rootCarrier {
+			partial.setChainRespelled(rootRespelled)
 			rootNull = rootNullDefaults(data)
 			for _, k := range rootDefaultsUnread(data, &partial) {
 				rootUnread = append(rootUnread, UnreadKey{File: name, Key: k})
@@ -313,37 +367,20 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 	if profileLogf == nil {
 		profileLogf = logger.Printf
 	}
-	// The merge of one set of inputs: the partials, the built-in layer under
-	// them, the profiles and the subtree chain. Run on the tree as it stands
-	// at the build's instant — and, when the tree holds a time-boxed value,
-	// twice more for decideExpiry: the merge is the one definition of
-	// what a value gives way to.
-	type mergeRun struct {
-		cfg         ThresholdConfig
-		seeded      []string
-		filled      int
-		unreachable map[string]map[string]ScheduledValue
-		rejected    chainRejections
-	}
-	mergeWith := func(configs map[string]ThresholdConfig, parsed map[string]map[string]any, logf func(string, ...any)) mergeRun {
-		r := mergeRun{cfg: mergePartialConfigs(configs, exists)}
-		if !withheld {
-			r.seeded = seedBuiltinDefaults(r.cfg.Defaults)
-		}
-		r.cfg.applyProfiles(logf)
-		r.filled, r.unreachable, r.rejected = applySubtreeDefaults(&r.cfg, in.Root, in.TenantDefaults, parsed)
-		return r
-	}
+	// The layers the merged config is projected from, read once; the
+	// projection answering for the build's instant decides `expires:`.
 	timed := expiryScan{at: at}
-	run := mergeWith(filterPartials(fileConfigs, timed.keep), filterLevels(in.ParsedDefaults, timed.keep), profileLogf)
-	if timed.any {
-		full := mergeWith(fileConfigs, in.ParsedDefaults, discardLogf)
-		untimed := mergeWith(filterPartials(fileConfigs, keepUntimed), filterLevels(in.ParsedDefaults, keepUntimed), discardLogf)
-		decideExpiry(at, &full.cfg, &run.cfg, &untimed.cfg, timed.last, timed.next)
-	} else {
-		run.cfg.expiry = &expiryState{} // nothing time-boxed: the same answer at every instant
+	layers := newTreeLayers(fileConfigs, exists, !withheld, subtreeChain{
+		root: in.Root, tenantDefaults: in.TenantDefaults, levels: levels,
+	}, &timed)
+	run := layers.decide(&timed, profileLogf)
+	if rootRespelled {
+		if respelled == nil {
+			respelled = map[string]bool{}
+		}
+		respelled[scan.Files[rootCarrier].AbsPath] = true
 	}
-	merged, seeded := run.cfg, run.seeded
+	merged, seeded := run.cfg, layers.seeded
 	n, unreachable, rejected := run.filled, run.unreachable, run.rejected
 	undeliverable, disabledUndeclared := undeliverableThresholds(unreachable)
 	return FlatBuild{
@@ -358,7 +395,8 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		BuiltinWithheld:      withheld,
 		RejectedChainValues:  rejected.byFile,
 		rejectedTenantSets:   rejected.tenantSets,
-		respelledChain:       respelledChainFiles(in.ParsedDefaults),
+		respelledChain:       respelled,
+		chainLevels:          chainLevels,
 	}, nil
 }
 
@@ -371,17 +409,55 @@ func (b *FlatBuild) UndeliverableKeys() map[string][]string {
 
 // decodeBuildFile is the decode BuildFlatConfig hands one file's bytes to,
 // and its verdict: a nested `_` file is only probed (nested true, probe its
-// content; see reportUnparseableNestedPlatformFile), every other file is
-// decoded whole (parsePartialConfig — ParseTenantFile for a tenant file, the
-// walker's own decode). ok false: the build drops the file (ParseFailed).
-// DropsConfFile asks the same function, so the two cannot disagree.
-func decodeBuildFile(name, fullPath string, data []byte, obs ScanObserver, logger *log.Logger) (partial ThresholdConfig, probe any, nested, ok bool) {
+// content and doc the node it was decoded from; see
+// probeNestedPlatformFile), every other file is decoded whole
+// (parsePartialConfig — ParseTenantFile for a tenant file, the walker's own
+// decode). ok false: the build drops the file (ParseFailed). DropsConfFile
+// asks the same function, so the two cannot disagree.
+func decodeBuildFile(name, fullPath string, data []byte, obs ScanObserver, logger *log.Logger) (partial ThresholdConfig, probe any, doc *yaml.Node, nested, ok bool) {
 	if isNestedPlatformFile(name) {
-		probe, ok = reportUnparseableNestedPlatformFile(fullPath, data, obs, logger)
-		return ThresholdConfig{}, probe, true, ok
+		probe, doc, ok = probeNestedPlatformFile(fullPath, data, obs, logger)
+		return ThresholdConfig{}, probe, doc, true, ok
 	}
 	partial, ok = parsePartialConfig(name, fullPath, data, obs, logger)
-	return partial, nil, false, ok
+	return partial, nil, nil, false, ok
+}
+
+// decodeConfDoc is data's generic decode and the node it was decoded from,
+// after parse-tree's verdict (judgeConfDoc), whose own parse it reuses when
+// the verdict made one. An empty document decodes to nil.
+func decodeConfDoc(data []byte) (raw any, doc *yaml.Node, err error) {
+	doc, err = judgeConfDoc(data)
+	if err == nil {
+		doc, err = parsedOrUnmarshal(data, doc)
+	}
+	if err == nil && doc.Kind != 0 {
+		err = doc.Decode(&raw)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return raw, doc, nil
+}
+
+// rootLevelOf is the root carrier's bytes read as a level of the chain
+// (chainDefaultsOf); decoded is false, and the level empty, for bytes that do
+// not decode.
+func rootLevelOf(data []byte) (cd ChainDefaults, decoded bool) {
+	raw, doc, err := decodeConfDoc(data)
+	if err != nil {
+		return ChainDefaults{}, false
+	}
+	return chainDefaultsOf(raw, doc), true
+}
+
+// withChainLevel is levels with absPath's level cd (FlatBuild.chainLevels).
+func withChainLevel(levels map[string]ChainDefaults, absPath string, cd ChainDefaults) map[string]ChainDefaults {
+	if levels == nil {
+		levels = map[string]ChainDefaults{}
+	}
+	levels[absPath] = cd
+	return levels
 }
 
 // DropsConfFile reports whether the exporter's build drops the config file
@@ -396,7 +472,7 @@ func DropsConfFile(rel string, data []byte, selectedCarrier bool) bool {
 	if !selectedCarrier && isRootCarrierKey(rel) {
 		return false
 	}
-	_, _, _, ok := decodeBuildFile(rel, rel, data, nil, discardLogger)
+	_, _, _, _, ok := decodeBuildFile(rel, rel, data, nil, discardLogger)
 	return !ok
 }
 
@@ -426,24 +502,6 @@ func bothSpellings(block map[string]any, k string) bool {
 	return false
 }
 
-// respelledChainFiles is FlatBuild.respelledChain over parsed. No
-// allocation for a tree whose defaults hold no such key.
-func respelledChainFiles(parsed map[string]map[string]any) map[string]bool {
-	var out map[string]bool
-	for p, block := range parsed {
-		for k := range block {
-			if _, _, dim := dimParts(k); dim || bothSpellings(block, k) {
-				if out == nil {
-					out = map[string]bool{}
-				}
-				out[p] = true
-				break
-			}
-		}
-	}
-	return out
-}
-
 // scanKeyBase is the underscore convention's unit of judgement: the FILE NAME,
 // not the whole scan key. Keys are root-relative slash paths
 // (`nested/_defaults.yaml`), and every `_`-prefix test in this package means
@@ -465,7 +523,14 @@ func isNestedPlatformFile(key string) bool {
 	return strings.Contains(key, "/") && strings.HasPrefix(scanKeyBase(key), "_")
 }
 
-// reportUnparseableNestedPlatformFile keeps a genuinely broken nested
+// reportUnparseableNestedPlatformFile is probeNestedPlatformFile without
+// the node.
+func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics ScanObserver, logger *log.Logger) (any, bool) {
+	probe, _, ok := probeNestedPlatformFile(fullPath, data, metrics, logger)
+	return probe, ok
+}
+
+// probeNestedPlatformFile keeps a genuinely broken nested
 // `_defaults.yaml` / `_profiles.yaml` loud, even though its content is
 // deliberately excluded from the merged config.
 //
@@ -493,17 +558,14 @@ func isNestedPlatformFile(key string) bool {
 // decode reads too (parse-tree decodes the whole document into `any`), so
 // a file past the verdict is never a parse failure of this plane.
 //
-// Returns the probe's decode and ok=true for a file parse-tree reads, so
-// reportNestedPlatformTenants can inspect it WITHOUT a second parse (a
+// Returns the probe's decode, the node it was decoded from, and ok=true for a
+// file parse-tree reads, so reportNestedPlatformTenants and a nested
+// carrier's level (chainDefaultsOf) read it WITHOUT a second parse (a
 // separate decode there measured +10k allocs / +1.4 MiB per
 // DiffAndReload_Hierarchical_1000 reload — every nested carrier parsed
 // twice on every full load, #1982 bench gate).
-func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics ScanObserver, logger *log.Logger) (any, bool) {
-	err := judgeConfFile(data)
-	var probe any
-	if err == nil {
-		err = yaml.Unmarshal(data, &probe) // cannot fail past the verdict; kept loud if it does
-	}
+func probeNestedPlatformFile(fullPath string, data []byte, metrics ScanObserver, logger *log.Logger) (any, *yaml.Node, bool) {
+	probe, doc, err := decodeConfDoc(data) // cannot fail past the verdict; kept loud if it does
 	if err == nil {
 		// Syntactically fine; its content simply is not for this plane —
 		// except a key that exists ONLY on this plane. Subtree
@@ -521,11 +583,11 @@ func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 				logger.Printf("WARN: dimensions found in %s — only the ROOT _defaults.yaml may declare it (one declaration for the whole tree, not inherited per subtree), ignoring", fullPath)
 			}
 		}
-		return probe, true
+		return probe, doc, true
 	}
 	observeParseFailure(metrics, filepath.Base(fullPath), err)
 	logger.Printf("ERROR: skip unparseable defaults/profiles file %q: %v (entire block dropped — fix file or remove)", fullPath, err)
-	return nil, false
+	return nil, nil, false
 }
 
 // parsePartialConfig decodes one config file's bytes with the ONE decode,
@@ -747,7 +809,7 @@ func declaredTenantIDs(scan *TreeScan) map[string]struct{} {
 // file in `configs` carries a `tenants:` block, and nil otherwise.
 //
 // ⛔ nil MEANS "NOTHING TO FILTER", and every consumer reads it that way
-// (mergePartialConfigs, PatchTenants, reportPlatformOrphans). With no
+// (MergePartialConfigs, PatchTenants, reportPlatformOrphans). With no
 // platform `tenants:` entry in the merge, every tenant in it came from a
 // tenant file and therefore exists — so the set would answer "yes" to every
 // question asked of it. Not building it keeps the common tree (no platform
@@ -764,7 +826,7 @@ func tenantExistenceFor(configs map[string]ThresholdConfig, scan *TreeScan) map[
 
 // reportPlatformOrphans WARNs once per (platform file, tenant) for every
 // tenant a root platform file's `tenants:` block names that no tenant file
-// declares. The merge drops those entries (mergePartialConfigs,
+// declares. The merge drops those entries (MergePartialConfigs,
 // PatchTenants); this is the sentence that says so. Called on every commit
 // that builds the flat config, never on a quiet tick, so it repeats once per
 // load/reload like the other boundary WARNs.
@@ -839,69 +901,12 @@ func reportNestedPlatformTenants(name string, probe any, logger *log.Logger) {
 		"only a root platform file can provide per-tenant defaults", name, strings.Join(ids, ", "))
 }
 
-// mergePartialConfigs merges all cached partial configs via mergePartialInto,
-// in sortFlatMergeOrder: platform files first, then tenant files.
-// defaults/state_filters overwrite, tenants/profiles deep merge — so a
-// tenant file's key beats the same key in a platform file's `tenants:`
-// block regardless of either filename. A platform file's entry for a tenant
-// not in `exists` (tenantExistenceFor; nil = nothing to filter) is dropped: a
-// platform file cannot create a tenant (reportPlatformOrphans says so).
-// An unselected root defaults carrier never reaches `configs` (see
-// isUnselectedRootCarrier), so every file merged here is one the chain reads
-// or a non-carrier the boundary rules have already judged.
-func mergePartialConfigs(configs map[string]ThresholdConfig, exists map[string]struct{}) ThresholdConfig {
-	// Pre-scan to estimate map capacities, avoiding rehash during merge.
-	// In directory mode each tenant file has exactly 1 tenant, so
-	// len(configs) is a reasonable upper bound for the Tenants map.
-	tenantCap := 0
-	defaultCap := 0
-	for _, partial := range configs {
-		tenantCap += len(partial.Tenants)
-		if len(partial.Defaults) > defaultCap {
-			defaultCap = len(partial.Defaults)
-		}
-	}
-
-	merged := ThresholdConfig{
-		Defaults:     make(map[string]float64, defaultCap),
-		StateFilters: make(map[string]StateFilter),
-		Tenants:      make(map[string]map[string]ScheduledValue, tenantCap),
-		Profiles:     make(map[string]map[string]ScheduledValue),
-	}
-
-	names := make([]string, 0, len(configs))
-	for name := range configs {
-		names = append(names, name)
-	}
-	sortFlatMergeOrder(names)
-
-	for _, name := range names {
-		partial := configs[name]
-		if exists != nil && isPlatformKey(name) && len(partial.Tenants) > 0 {
-			// ⛔ On a COPY of the struct with a filtered map: the cached
-			// partial in flat.configs keeps every entry, so a tenant file
-			// added later picks the platform's values up without the
-			// platform file being re-read.
-			kept := make(map[string]map[string]ScheduledValue, len(partial.Tenants))
-			for tid, ov := range partial.Tenants {
-				if _, ok := exists[tid]; ok {
-					kept[tid] = ov
-				}
-			}
-			partial.Tenants = kept
-		}
-		mergePartialInto(&merged, partial)
-	}
-
-	return merged
-}
-
 // isRootPlatformKey reports whether a scan key is a ROOT platform file whose
 // `tenants:` block the flat merge reads: `_`-prefixed (isPlatformKey), not
 // below the root (isNestedPlatformFile), and not a root carrier the
 // chain did not select (isUnselectedRootCarrier). It is the
 // conjunction BuildFlatConfig applies file by file before
-// mergePartialConfigs, stated once so the walker plane reads the
+// MergePartialConfigs, stated once so the walker plane reads the
 // same files instead of restating the rules.
 func isRootPlatformKey(key, rootCarrier string) bool {
 	return isPlatformKey(key) && !isNestedPlatformFile(key) && !isUnselectedRootCarrier(key, rootCarrier)
@@ -979,12 +984,11 @@ func selectedRootCarrierKey(scan *TreeScan) string {
 	return filepath.ToSlash(rel)
 }
 
-// mergePartialInto deep-merges one partial config into merged using the
-// flat-mode merge semantics shared by mergePartialConfigs (full rebuild) and
-// the incrementalLoadFrom diff path: defaults and state_filters overwrite by key;
-// profiles and tenants deep-merge per name (later values win). Keeping this in
-// one place guarantees the full-rebuild and incremental paths can never drift
-// in merge precedence.
+// mergePartialInto merges one partial config's platform sections into
+// merged: defaults and state_filters overwrite by key, optional_overrides and
+// dimensions union, max_metrics_per_tenant is taken when set. Its `tenants:`
+// and `profiles:` bodies are layers of the tree (newTreeLayers), laid by the
+// projection (projectFiles).
 func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 	for k, v := range partial.Defaults {
 		merged.Defaults[k] = v
@@ -1026,24 +1030,6 @@ func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 	if partial.MaxMetricsPerTenant != 0 {
 		merged.MaxMetricsPerTenant = partial.MaxMetricsPerTenant
 	}
-	for profileName, profileValues := range partial.Profiles {
-		if merged.Profiles[profileName] == nil {
-			merged.Profiles[profileName] = make(map[string]ScheduledValue)
-		}
-		for k, v := range profileValues {
-			merged.Profiles[profileName][k] = v
-		}
-	}
-	for tenant, overrides := range partial.Tenants {
-		if merged.Tenants[tenant] == nil {
-			merged.Tenants[tenant] = make(map[string]ScheduledValue, len(overrides))
-		}
-		// Per THRESHOLD, not per spelling: a later file writing
-		// `mysql_cpu` drops an earlier file's `mysql_threads_running`, or
-		// the canonical-wins dedup at resolve served the earlier one.
-		// `_metadata` merges per key across files (metadata_layers.go).
-		overlayTenantLayer(merged.Tenants[tenant], overrides)
-	}
 }
 
 // Exported forms of the helpers above, for package main's reload paths
@@ -1070,6 +1056,17 @@ func ParsePartialConfig(name, path string, data []byte, metrics ScanObserver, lo
 func ApplyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logger) {
 	applyBoundaryRules(name, partial, logger)
 }
+
+// MergePartialConfigs is the merged config of the file layers of configs
+// (newTreeLayers, projectFiles), every value kept and no built-in layer:
+// the platform sections in sortFlatMergeOrder, and each tenant's map with a
+// tenant file's key beating the same key in a platform file's `tenants:`
+// block regardless of either filename. A platform file's entry for a tenant
+// not in `exists` (tenantExistenceFor; nil = nothing to filter) is dropped:
+// a platform file cannot create a tenant (reportPlatformOrphans says so).
+// An unselected root defaults carrier never reaches `configs` (see
+// isUnselectedRootCarrier), so every file merged here is one the chain reads
+// or a non-carrier the boundary rules have already judged.
 func MergePartialConfigs(configs map[string]ThresholdConfig, exists map[string]struct{}) ThresholdConfig {
-	return mergePartialConfigs(configs, exists)
+	return newTreeLayers(configs, exists, false, subtreeChain{}, nil).projectFiles(nil)
 }

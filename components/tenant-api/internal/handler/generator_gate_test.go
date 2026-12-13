@@ -59,7 +59,7 @@ func putTenantAs(t *testing.T, d *Deps, tenant, body, group string, header map[s
 		req.Header.Set(k, v)
 	}
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d), d.RBAC, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(d), d.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	return w
 }
 

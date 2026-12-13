@@ -111,7 +111,7 @@ func fillNonZero(v reflect.Value) bool {
 // TestReclaimTenantFromMirrorsTheFullMergePrecedence pins the ordering rule
 // that no end-to-end fixture can reach.
 //
-// `reclaimTenantFrom` must resolve a tenant the way `mergePartialConfigs`
+// `reclaimTenantFrom` must resolve a tenant the way `MergePartialConfigs`
 // does — sorted filename, last writer wins — so the fast path lands where a
 // restart would. But a tree in which TWO files still declare the tenant after
 // the edit has no "where a restart would land": a full load rejects it outright
@@ -132,7 +132,7 @@ func TestReclaimTenantFromMirrorsTheFullMergePrecedence(t *testing.T) {
 	}
 	if got, ok := reclaimTenantFrom(configs, indexTenantDeclarations(configs), "dup"); !ok || got["mysql_connections"].Default != "33" {
 		t.Fatalf("dup resolved to %v (ok=%v), want c.yaml's 33 — sorted filename, LAST writer wins, "+
-			"which is what mergePartialConfigs does", got, ok)
+			"which is what MergePartialConfigs does", got, ok)
 	}
 	if got, ok := reclaimTenantFrom(configs, indexTenantDeclarations(configs), "solo"); !ok || got["mysql_connections"].Default != "7" {
 		t.Fatalf("solo resolved to %v (ok=%v), want 7", got, ok)

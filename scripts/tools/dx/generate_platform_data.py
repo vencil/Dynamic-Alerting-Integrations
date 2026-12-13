@@ -760,29 +760,22 @@ def build_declared_keys(scaffold_packs: dict) -> dict:
     return declared
 
 
-def _tenant_view(tenant_metadata: dict) -> dict:
-    """The tenants without `last_config_commit`: what "the tenant did not
-    change" is judged on. The commit is a stamp, not part of the answer."""
-    return {name: {k: v for k, v in tenant.items() if k != "last_config_commit"}
-            for name, tenant in tenant_metadata.items() if isinstance(tenant, dict)}
-
-
 def _settle_tenants(at: str) -> tuple[str, dict, dict]:
     """(instant, tenant_groups, tenant_metadata) for a write at `at`.
 
-    Two stamps in the file moved on every regeneration whatever else did, so
-    every pair of PRs that each regenerated it collided on them, line by line:
-    `generated` (the instant `--check` re-evaluates the tenants at) and each
-    tenant's `last_config_commit` (HEAD at generation). Neither is a fact that
-    changed; this keeps what the file already carries unless it would be wrong.
+    `generated` (the instant `--check` re-evaluates the tenants at) moved on
+    every regeneration whatever else did, so every pair of PRs that each
+    regenerated the file collided on it. It is not a fact that changed; this
+    keeps what the file already carries unless it would be wrong.
 
     - The instant stays when the tenants' answer at it equals the answer at
       `at`. The only thing that makes the answer depend on the instant is an
       `expires:` that has passed in between, so this is one extra read of the
       exporter, and the instant moves exactly when an expiry did.
-    - A tenant keeps its `last_config_commit` when nothing else about it
-      changed, so the field says what its name says: the commit that last
-      changed that tenant's configuration.
+
+    (#4761: each tenant's `last_config_commit` used to be settled here too. It
+    was HEAD at generation — on a branch that a squash merge never lands, so
+    the file named commits main does not have — and is removed.)
 
     A file that is absent, unreadable or has no usable `generated` carries
     nothing: the write is as before.
@@ -794,22 +787,12 @@ def _settle_tenants(at: str) -> tuple[str, dict, dict]:
         return at, tenant_groups, tenant_metadata  # the callers name the file
     if not isinstance(carried, dict):
         return at, tenant_groups, tenant_metadata
-    prev_meta = carried.get("tenant_metadata")
-    prev_meta = prev_meta if isinstance(prev_meta, dict) else {}
-
     prev_at = recorded_at(carried)
     if prev_at is not None and prev_at != at:
         prev_groups, prev_tenants = _load_tenant_metadata(prev_at)
         if (prev_groups == tenant_groups
-                and _tenant_view(prev_tenants) == _tenant_view(tenant_metadata)):
+                and prev_tenants == tenant_metadata):
             at = prev_at
-
-    for name, tenant in tenant_metadata.items():
-        before = prev_meta.get(name)
-        if (isinstance(tenant, dict) and isinstance(before, dict)
-                and isinstance(before.get("last_config_commit"), str)
-                and _tenant_view({name: before}) == _tenant_view({name: tenant})):
-            tenant["last_config_commit"] = before["last_config_commit"]
     return at, tenant_groups, tenant_metadata
 
 
@@ -977,13 +960,10 @@ def main():
         sys.exit(EXIT_VIOLATION)
 
     def strip_volatile(d):
-        """Remove fields that change between runs (timestamp, git commit)."""
+        """Remove the field that changes between runs (the timestamp)."""
         import copy
         d = copy.deepcopy(d)
         d.pop("generated", None)
-        # tenant_metadata.*.last_config_commit changes with every commit
-        for tenant in d.get("tenant_metadata", {}).values():
-            tenant.pop("last_config_commit", None)
         return d
 
     content = encode_json(data) + "\n"

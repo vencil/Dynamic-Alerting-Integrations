@@ -24,8 +24,7 @@ var nonOrgScopedCallSites = map[string]struct {
 	calls int
 	why   string
 }{
-	"internal/handler/audit_dryrun.go":        {1, "the what-if report lists grants and reveals no tenant content"},
-	"internal/handler/audit_reverse.go":       {1, "the reverse report lists grants and reveals no tenant content"},
+	"internal/handler/audit_reverse.go":       {1, "AuditBar, the /audit routes' bar: the reverse and what-if reports list grants and reveal no tenant content"},
 	"internal/handler/federation/policy.go":   {1, "the federation whitelist belongs to no tenant"},
 	"internal/handler/federation/accounts.go": {1, "the federation account registry belongs to no tenant"},
 	"internal/handler/view.go":                {1, "saved views belong to no tenant"},

@@ -791,7 +791,7 @@ Rehearsal 內容：
 [ ] 8. Alertmanager Silenced alerts 列表為空（沒有遺留 silence 干擾觀測）
 ```
 
-**第 6 項是核心**：checksum 必須回到 Base PR merge 前的 `merged_hash`，若不一致即代表 drift（可能某個 tenant PR 被部分退版、或某 cascading defaults 漏退）；先把 pre-Base-PR snapshot 用 `da-tools tenant-verify --all --json > pre-base.json` 存起來，rollback 後再跑同樣指令對照即可定位漂移 tenant。exit 1 且該 tenant 標成 duplicate（`--json` 是 `"error": "duplicate"` 加 `files` 清單；不帶 `--json` 是 `status: ERROR — duplicate` 加 `declared in:` 各行）時不是 hash 漂移，而是**重複宣告**：該 tenant 同時出現在列出的多個檔裡（例如 rollback 漏刪的檔），工具因此拒絕算 hash——從多餘的檔移除這個 tenant 的宣告、讓它只留在一個檔後重跑第 6 項（同一檔可能還宣告了其他 tenant，只有該檔沒有其他要保留的內容時才整個刪掉）。`--all` 遇到重複宣告同樣 exit 1（其餘 tenant 照常列出，但 da-guard 對這種樹整棵拒收，所以都沒有 `merged_hash`），拍快照前先處理掉。exit 2 一律不是驗證結果：stderr 會點名原因，修正後重跑。
+**第 6 項是核心**：checksum 必須回到 Base PR merge 前的 `merged_hash`，若不一致即代表 drift（可能某個 tenant PR 被部分退版、或某 cascading defaults 漏退）；先把 pre-Base-PR snapshot 用 `da-tools tenant-verify --all --json > pre-base.json` 存起來，rollback 後再跑同樣指令對照即可定位漂移 tenant。拍快照與 rollback 之間若升級過 da-tools，先確認兩邊是同一套 `merged_hash` 規則：升級到「每個閾值只算一個值」的版本（[ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.md) 決策 7）會讓部分 tenant 的 `merged_hash` 改變，升級後要先重拍快照。exit 1 且該 tenant 標成 duplicate（`--json` 是 `"error": "duplicate"` 加 `files` 清單；不帶 `--json` 是 `status: ERROR — duplicate` 加 `declared in:` 各行）時不是 hash 漂移，而是**重複宣告**：該 tenant 同時出現在列出的多個檔裡（例如 rollback 漏刪的檔），工具因此拒絕算 hash——從多餘的檔移除這個 tenant 的宣告、讓它只留在一個檔後重跑第 6 項（同一檔可能還宣告了其他 tenant，只有該檔沒有其他要保留的內容時才整個刪掉）。`--all` 遇到重複宣告同樣 exit 1（其餘 tenant 照常列出，但 da-guard 對這種樹整棵拒收，所以都沒有 `merged_hash`），拍快照前先處理掉。exit 2 一律不是驗證結果：stderr 會點名原因，修正後重跑。
 
 > ⚠️ **結束碼自 [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) 起變更（breaking）**：之前的版本是「2 = 不一致、1 = 指令或環境錯誤」。照舊版本抄寫的第 6 項 runbook 或腳本會把新的 1（不一致）當成「不是 2」而跳過回滾判斷，請依上方第 6 項更新。
 

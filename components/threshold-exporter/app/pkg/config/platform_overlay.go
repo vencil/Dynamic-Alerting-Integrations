@@ -7,7 +7,7 @@ package config
 // A ROOT platform file (`_defaults.yaml`, `_profiles.yaml`, any root
 // `_`-prefixed file) may carry a `tenants:` block: the platform's per-tenant
 // DEFAULT. The flat plane (/metrics) applies it
-// (sortFlatMergeOrder / mergePartialConfigs); this file is what lets the
+// (sortFlatMergeOrder / MergePartialConfigs); this file is what lets the
 // merge core the walker plane shares — ResolveEffective (/effective),
 // ScopeEffective (da-guard) and the exporter's merged_hash — apply the same
 // layer instead of reading only the defaults chain and the tenant file. The
@@ -209,7 +209,7 @@ func overlayTenant(tenantRaw map[string]any, overlay []PlatformBlock, chain map[
 	combined := make(map[string]any, len(tenantRaw)+len(overlay[0].Block))
 	owner := make(map[string]int)
 	// Per THRESHOLD, not per spelling — the flat plane's
-	// mergePartialInto rule: a later layer writing either spelling drops
+	// projectFiles rule: a later layer writing either spelling drops
 	// the other spelling an earlier layer wrote.
 	for i, pb := range overlay {
 		overlayAcrossSpellings(combined, pb.Block)

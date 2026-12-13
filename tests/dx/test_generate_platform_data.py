@@ -961,10 +961,11 @@ def test_each_output_gets_its_own_content(tmp_path, monkeypatch, cli_argv):
 
 
 class TestTheStampsDoNotMoveWithoutACause:
-    """`generated` and each tenant's `last_config_commit` moved on every
-    regeneration whatever else did, so two PRs that each regenerated the file
-    collided on them line by line. A write keeps what the file carries unless
-    keeping it would be wrong; `--check` is untouched (it strips both)."""
+    """`generated` moved on every regeneration whatever else did, so two PRs
+    that each regenerated the file collided on it. A write keeps what the
+    file carries unless keeping it would be wrong; `--check` strips it.
+    #4761: the per-tenant `last_config_commit` stamp is gone — it was HEAD at
+    generation, a branch commit that a squash merge never lands on main."""
 
     OLD, NOW = "2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"
 
@@ -987,37 +988,36 @@ class TestTheStampsDoNotMoveWithoutACause:
         return mod, asked
 
     @staticmethod
-    def _t(commit, count=3):
-        return {"metric_count": count, "last_config_commit": commit}
+    def _t(count=3):
+        return {"metric_count": count}
 
-    def test_an_unchanged_answer_keeps_the_instant_and_every_commit(self, tmp_path, monkeypatch):
-        carried = {"generated": self.OLD, "tenant_metadata": {"a": self._t("old-a"), "b": self._t("old-b")}}
-        answers = {self.NOW: ({}, {"a": self._t("head"), "b": self._t("head")}),
-                   self.OLD: ({}, {"a": self._t("x"), "b": self._t("y")})}
+    def test_an_unchanged_answer_keeps_the_instant(self, tmp_path, monkeypatch):
+        carried = {"generated": self.OLD, "tenant_metadata": {"a": self._t(), "b": self._t()}}
+        answers = {self.NOW: ({}, {"a": self._t(), "b": self._t()}),
+                   self.OLD: ({}, {"a": self._t(), "b": self._t()})}
         mod, asked = self._setup(tmp_path, monkeypatch, carried=carried, answers=answers)
-        at, _groups, tenants = mod._settle_tenants(self.NOW)
+        at, _groups, _tenants = mod._settle_tenants(self.NOW)
         assert at == self.OLD
-        assert {k: v["last_config_commit"] for k, v in tenants.items()} == {"a": "old-a", "b": "old-b"}
         assert asked == [self.NOW, self.OLD]  # the answer at the old instant was actually read
 
     def test_an_expiry_in_between_moves_the_instant(self, tmp_path, monkeypatch):
         """The one thing that makes the answer depend on the instant."""
-        carried = {"generated": self.OLD, "tenant_metadata": {"a": self._t("old-a", 3)}}
-        answers = {self.NOW: ({}, {"a": self._t("head", 2)}),
-                   self.OLD: ({}, {"a": self._t("x", 3)})}
+        carried = {"generated": self.OLD, "tenant_metadata": {"a": self._t(3)}}
+        answers = {self.NOW: ({}, {"a": self._t(2)}),
+                   self.OLD: ({}, {"a": self._t(3)})}
         mod, _ = self._setup(tmp_path, monkeypatch, carried=carried, answers=answers)
-        at, _groups, tenants = mod._settle_tenants(self.NOW)
-        assert at == self.NOW
-        assert tenants["a"]["last_config_commit"] == "head"  # it changed: the new commit
+        assert mod._settle_tenants(self.NOW)[0] == self.NOW
 
-    def test_only_the_tenant_that_changed_takes_the_new_commit(self, tmp_path, monkeypatch):
-        carried = {"generated": self.OLD, "tenant_metadata": {"a": self._t("old-a", 3), "b": self._t("old-b", 5)}}
-        now = {"a": self._t("head", 4), "b": self._t("head", 5)}
+    def test_a_carried_commit_stamp_is_not_carried_forward(self, tmp_path, monkeypatch):
+        """#4761: a file written before the stamp was removed still carries
+        it; settling must not copy it back into the tenants."""
+        carried = {"generated": self.OLD,
+                   "tenant_metadata": {"a": {**self._t(), "last_config_commit": "158f6da"}}}
+        now = {"a": self._t()}
         mod, _ = self._setup(tmp_path, monkeypatch, carried=carried,
                              answers={self.NOW: ({}, now), self.OLD: ({}, now)})
         _at, _groups, tenants = mod._settle_tenants(self.NOW)
-        assert tenants["a"]["last_config_commit"] == "head"
-        assert tenants["b"]["last_config_commit"] == "old-b"
+        assert tenants == {"a": self._t()}
 
     def test_a_changed_group_set_moves_the_instant(self, tmp_path, monkeypatch):
         carried = {"generated": self.OLD, "tenant_metadata": {}}
@@ -1029,18 +1029,16 @@ class TestTheStampsDoNotMoveWithoutACause:
         None,                                              # no file yet
         "not json",
         "[]",
-        {"tenant_metadata": {"a": {"last_config_commit": "old"}}},   # no `generated`
+        {"tenant_metadata": {"a": {"metric_count": 3}}},   # no `generated`
         {"generated": "2100-01-01T00:00:00Z"},             # in the future
         {"generated": "garbage"},
     ])
     def test_a_file_that_carries_nothing_usable_writes_as_before(self, tmp_path, monkeypatch, carried):
         mod, asked = self._setup(tmp_path, monkeypatch, carried=carried,
-                                 answers={self.NOW: ({}, {"a": self._t("head")})})
+                                 answers={self.NOW: ({}, {"a": self._t()})})
         at, _groups, tenants = mod._settle_tenants(self.NOW)
         assert at == self.NOW and asked == [self.NOW]
-        if isinstance(carried, dict) and "tenant_metadata" in carried:
-            return  # a usable commit is still carried when the tenant is unchanged: covered above
-        assert tenants["a"]["last_config_commit"] == "head"
+        assert tenants == {"a": self._t()}
 
     def test_a_write_settles_and_an_explicit_instant_does_not(self, monkeypatch):
         """`at=None` is a write: the instant comes out of `_settle_tenants`.

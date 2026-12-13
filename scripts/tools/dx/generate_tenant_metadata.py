@@ -31,7 +31,6 @@ stderr says why; a `_groups.yaml` left in conf.d is no longer read
 """
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -211,23 +210,6 @@ def count_metrics(tenant_config: dict) -> int:
     return count
 
 
-def get_git_head_commit() -> str:
-    """Get current git HEAD commit hash, or empty if not in git repo."""
-    try:
-        result = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True, encoding="utf-8", errors="replace",
-            timeout=5,
-        )
-        if result.returncode == 0:
-            return result.stdout.strip()[:7]  # Short hash
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        pass
-    return ""
-
-
 # ---------------------------------------------------------------------------
 # Build tenant metadata
 # ---------------------------------------------------------------------------
@@ -301,7 +283,6 @@ def build_tenant_metadata(config_dir: Path, at: str | None = None,
             "owner": extract_owner(tenant_config),
             "routing_channel": extract_routing_channel(tenant_config),
             "metric_count": count_metrics(tenant_config),
-            "last_config_commit": get_git_head_commit(),
             "tags": tags,
             "groups": group_memberships,
         }
@@ -444,15 +425,11 @@ def _read_existing_for_check(out: Path) -> tuple[dict | None, str | None]:
 
 
 def _strip_volatile(data: dict) -> None:
-    """Drop what changes with no input changed: the timestamp and the HEAD
-    commit (as generate_platform_data's --check does)."""
+    """Drop what changes with no input changed: the timestamp (as
+    generate_platform_data's --check does). #4761: the per-tenant HEAD stamp
+    `last_config_commit` is gone, so a file that still carries it is
+    outdated rather than equal."""
     data.pop("generated", None)
-    tenants = data.get("tenant_metadata")
-    if not isinstance(tenants, dict):
-        return  # left as is: the comparison reports the file as outdated
-    for tenant in tenants.values():
-        if isinstance(tenant, dict):
-            tenant.pop("last_config_commit", None)
 
 
 @exit_on_yaml_file_error  # #1654: any other unreadable YAML → rc 2, named

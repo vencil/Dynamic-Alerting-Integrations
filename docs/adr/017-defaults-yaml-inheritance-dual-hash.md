@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-04-18
-updated_at: 2026-12-12
+updated_at: 2026-12-13
 ---
 # ADR-017: _defaults.yaml 多層繼承與雙雜湊熱重載
 
@@ -41,6 +41,7 @@ updated_at: 2026-12-12
 | 2026-11-22 | Helm chart 的 `thresholdConfig.defaults` 預設為空，不寫登錄表的鍵；init 也不再寫 `optional_overrides:` 清單 | 決策 11、替代方案 E |
 | 2026-11-24 | 閾值過了 `expires:`，改送刪掉那一行時租戶會拿到的值（下面一層的值，沒有就是根目錄的值），`<鍵>_critical` 與維度鍵也適用；下面沒有任何值時照送原值。到了下一個 `expires:` 時刻，檔案沒變也會重新合併 | 決策 7、10、11 |
 | 2026-12-12 | Helm chart 不再有 `thresholdConfig.defaults` 與 `max_metrics_per_tenant`，平台設定只寫在根目錄 `_defaults.yaml`；以 chart 部署時換設定是滾動重啟（[ADR-042](042-immutable-configmap-shards.md)） | 名詞、決策 11 |
+| 2026-12-13 | `merged_hash` 每個閾值只算一個值：同一個閾值在不同層用新舊兩種名稱寫、或排程疊在下層的 mapping 上時，只算勝出那一層寫的那一份，與 `/metrics` 送出的形狀相同；仍照寫下的值與型別計算，不看 `expires:`。含這兩種寫法的租戶升級後雜湊會變 | 決策 7、替代方案 F |
 
 ## 名詞
 
@@ -145,7 +146,7 @@ tenants:
   …
 },
 "source_hash": "45006e7b8bf54ba3",
-"merged_hash": "78ecf0a647d7b526"
+"merged_hash": "277912adb490c0d1"
 ```
 
 `da-guard served-values --config-dir conf.d` 顯示 `/metrics` 送出同樣的值：`pg_locks_count` 100、`pg_replication_lag_seconds` 30、`pg_stat_activity_count` 150，另加內建層的每個鍵。`merged_hash` 涵蓋內建層的值，平台改了內建表它就會跟著變（決策 7、11）。
@@ -207,7 +208,7 @@ tenants:
 
 這張表不是全部。不在表上的鍵，先找到讀它的程式再判斷有沒有生效。
 
-**根目錄平台檔的 `tenants:` 區塊**（寫在 `_defaults.yaml` 或其他 `_` 開頭的根目錄檔，例如 `_ops.yaml`；根目錄同時有 `_defaults.yaml` 與 `_defaults.yml` 時只讀前者，後者整份被忽略並記 WARN）是平台給既有租戶的預設值。它會進最終設定與 `merged_hash`：例如在範例的根目錄加上 `tenants: {fin-db-001: {_silent_mode: warning}}`，`fin-db-001` 的最終設定多出 `_silent_mode: warning`，`key_sources` 標為 `layer: platform`，`platform_overlay` 列出提供它的檔與鍵（寫在 `_ops.yaml` 時就標 `_ops.yaml`），`merged_hash` 從 `78ecf0a647d7b526` 變成 `d6f6230d027d11df`，`/metrics` 也多出 `user_silent_mode{tenant,target_severity}`。同一個鍵由租戶檔勝出，與檔名排序無關；沒有租戶檔宣告的租戶會被忽略並記 WARN（平台檔不能建立租戶）；子目錄平台檔的 `tenants:` 區塊不被讀取，exporter 與路由產生器都記 WARN。
+**根目錄平台檔的 `tenants:` 區塊**（寫在 `_defaults.yaml` 或其他 `_` 開頭的根目錄檔，例如 `_ops.yaml`；根目錄同時有 `_defaults.yaml` 與 `_defaults.yml` 時只讀前者，後者整份被忽略並記 WARN）是平台給既有租戶的預設值。它會進最終設定與 `merged_hash`：例如在範例的根目錄加上 `tenants: {fin-db-001: {_silent_mode: warning}}`，`fin-db-001` 的最終設定多出 `_silent_mode: warning`，`key_sources` 標為 `layer: platform`，`platform_overlay` 列出提供它的檔與鍵（寫在 `_ops.yaml` 時就標 `_ops.yaml`），`merged_hash` 從 `277912adb490c0d1` 變成 `ab59555a501110c2`，`/metrics` 也多出 `user_silent_mode{tenant,target_severity}`。同一個鍵由租戶檔勝出，與檔名排序無關；沒有租戶檔宣告的租戶會被忽略並記 WARN（平台檔不能建立租戶）；子目錄平台檔的 `tenants:` 區塊不被讀取，exporter 與路由產生器都記 WARN。
 
 **根目錄 `profiles:` 區塊**（通常寫在 `_profiles.yaml`）也會進：租戶寫 `_profile: std` 選用一個 profile 時，profile 的值進入最終設定（`key_sources` 標 `layer: profile`）；改 profile 裡的值時，`key_sources` 把該鍵標為 `layer: profile`、且 `file` 是改的那個檔的租戶 `merged_hash` 跟著變，以 `tenant-verify --expect-merged-hash` 帶入變更前記下的雜湊時回 1；該鍵被租戶檔或根目錄平台檔的 `tenants:` 蓋掉的租戶不受影響。
 
@@ -232,7 +233,7 @@ tenants:
 | 雜湊 | 怎麼算 | 用途 |
 |:--|:--|:--|
 | `source_hash` | 租戶檔位元組的 SHA-256，取前 16 個十六進位字元 | 租戶檔有沒有變 |
-| `merged_hash` | 最終設定轉成正規化 JSON（鍵排序、無空白）後的 SHA-256，取前 16 個十六進位字元 | 最終設定有沒有變 |
+| `merged_hash` | 各層寫下的值疊成一份（規則見下），轉成正規化 JSON（鍵排序、無空白）後的 SHA-256，取前 16 個十六進位字元 | 租戶拿到的設定有沒有變 |
 
 以範例的 `fin-db-001` 對照（第二條指令把最終設定排序鍵、去掉空白再算雜湊）：
 
@@ -240,10 +241,23 @@ tenants:
 $ sha256sum conf.d/finance/fin-db-001.yaml | cut -c1-16
 45006e7b8bf54ba3
 $ da-guard effective --config-dir conf.d | jq -jcS '.tenants["fin-db-001"].effective_config' | sha256sum | cut -c1-16
-78ecf0a647d7b526
+277912adb490c0d1
 ```
 
-所以對任何檔案跑 `sha256sum` 都對不上 `merged_hash`。也因為 `merged_hash` 只看最終設定，範例裡根目錄的 `pg_locks_count` 改成什麼值或拿掉，`fin-db-001` 的 `merged_hash` 都還是 `78ecf0a647d7b526`：finance 層已經覆蓋了它。
+所以對任何檔案跑 `sha256sum` 都對不上 `merged_hash`。也因為 `merged_hash` 只看疊好的結果，範例裡根目錄的 `pg_locks_count` 改成什麼值或拿掉，`fin-db-001` 的 `merged_hash` 都還是 `277912adb490c0d1`：finance 層已經覆蓋了它。
+
+**疊成一份的規則**：層由低到高是內建層、根目錄到最深一層的 `_defaults.yaml`、租戶這一側（根目錄平台檔 `tenants:` 條目、profile、租戶檔，先照決策 5 合成一層）。
+
+- **閾值每個只算一個值**：閾值（不以 `_` 開頭的鍵）的值是純量、清單或排程（帶 `default:` 的 mapping）時，最上面寫了它的那一層整份勝出，鍵用那一層的寫法。下面各層寫的值，不論用新名稱還是舊名稱（例如 `mysql_threads_running` 與舊名 `mysql_cpu`），都不算進去；排程也不與下層逐欄合併。這和 `/metrics` 送出的形狀相同。
+- **其他鍵逐欄合併**：`_` 開頭的鍵與不是排程的 mapping 照決策 2 深合併（兩邊都是 mapping 時逐鍵往下合，否則上層整個取代）；`_` 鍵寫 `null` 刪掉下層的值；`_metadata` 不繼承。
+- **算的是寫下的值**：YAML 的型別算進去，`80` 與 `"80"` 是不同的雜湊（`80` 與 `80.0` 是同一個 JSON 數字，相同）；`0x1F`、`.nan`、`true` 這類閾值照原文。`/metrics` 不送的值也照寫下的算，例如根目錄拒收的值、子目錄寫的 `_` 鍵。
+- **不看時間**：`expires:` 不影響 `merged_hash`，值過期時雜湊不會在沒有改檔的情況下自己變。
+
+所以 `merged_hash` 一般等於上面那條指令對最終設定算出的值，但不保證：最終設定顯示的是 `/metrics` 送出的讀法（決策 10），兩者在 `/metrics` 不送的值上可能不同。
+
+例：根目錄寫 `mysql_threads_running: 30`，`team/_defaults.yaml` 以舊名 `mysql_cpu` 寫 40，租戶 `team/db-1.yaml` 寫 `tenants: {db-1: {_silent_mode: disable}}`。`/metrics` 送 40；`db-1` 的 `merged_hash` 是 `3eb0162384ff674e`，與根目錄也以舊名 `mysql_cpu` 寫 30 的樹相同，根目錄的 30 改成 35 也不變。
+
+**升級時的雜湊變動**：採用「每個閾值只算一個值」之前的版本，`merged_hash` 把同一個閾值的兩種寫法都算進去、排程也與下層逐欄合併，所以含這兩種寫法的租戶，升級後 `merged_hash` 會變（上例原本是 `6b4c9f88263216cf`，根目錄改成 35 時是 `1714f3a1196ec9e3`）。不含的租戶不變。以 `tenant-verify --expect-merged-hash` 比對的快照，要在升級之後、下一次改設定之前重新記下。
 
 內建層的值也在最終設定裡：平台改了內建表的某個值，沒覆寫那個鍵的租戶 `merged_hash` 跟著變，這正是它要回答的問題。根目錄對每個內建鍵都寫了與平台相同數字的樹，加不加內建層，每個租戶的最終設定與 `merged_hash` 都相同。
 
@@ -408,6 +422,7 @@ tenants:
 - **代價**：
   - 根目錄 `_routing_defaults`、`state_filters` 這類頂層鍵的變更，在最終設定這一面看不到（決策 8）。
   - 只改租戶檔的註解也記成 applied（決策 7）。
+  - `merged_hash` 算的是寫下的值，不是送出的值：改寫法（`80` 改成 `"80"`）會讓雜湊變，`/metrics` 送的值不變（決策 7）。
   - 沒有 `defaults:` 的子目錄檔整份併入，它的頂層鍵（例如 `state_filters`）因此也進最終設定：改它會讓該子樹每個租戶的 `merged_hash` 都動。
   - **省略一個鍵的意思是「用平台值」**（決策 11）。平台改了內建表，會在客戶沒有 diff 的情況下改變告警；不接受的客戶把數字寫進根目錄，就釘住了。
   - 元件之間的內建表落差只能靠比對摘要發現，目前沒有任何元件或告警替你比對（決策 11 的落差表）。
@@ -448,6 +463,11 @@ tenants:
 - **讓根目錄的 `null` 代表退出**：理由同決策 4，留白的鍵不該靜靜關掉告警。
 - **只對部署了對應規則包的租戶給值**：exporter 不知道部署了哪些規則包，只能從樹的內容推論，推論有已知的誤判。
 - **升級時自動刪掉客戶檔裡與平台相同的數字**：那個數字可能是刻意釘住的，刪掉之後它會跟著平台變動，這該由客戶決定。
+
+### F：`merged_hash` 的其他算法
+
+- **照逐欄合併的結果算（修訂前的做法）**：同一個閾值的兩種寫法並存、排程與下層逐欄合併。`/metrics` 只送其中一個值，所以改一個已經被蓋掉的舊名稱值也會讓雜湊變、被記成 applied；`/effective` 顯示的形狀也與雜湊算的不同。
+- **照 `/metrics` 當下送出的值算**：值過了 `expires:` 就換成下一層的值，雜湊會在沒有任何檔案變更時自己變，重新載入會把這個時刻記成一次變更；寫法上的差異（`80` 與 `"80"`）也看不到了。
 
 ## 影響範圍
 

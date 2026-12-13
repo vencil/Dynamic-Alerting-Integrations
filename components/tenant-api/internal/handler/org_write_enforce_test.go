@@ -189,7 +189,7 @@ func TestOrgWriteEnforce_PutTenant_Direct(t *testing.T) {
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 			req = orgEnfIdentity(req, tc.callerOrg)
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+			wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 			if tc.wantDeny {
 				if w.Code != http.StatusForbidden {
@@ -226,7 +226,7 @@ func TestOrgWriteEnforce_PutTenant_PRModeDeniedBeforeClaim(t *testing.T) {
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 	req = orgEnfIdentity(req, orgEnfOutsiderOrg)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(d), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
@@ -276,7 +276,7 @@ func TestOrgWriteEnforce_PutTenant_GateRunsBeforeHeaderParsing(t *testing.T) {
 	req = orgEnfIdentity(req, orgEnfOutsiderOrg)
 	req.Header.Set(BaseHashHeader, "not-a-source-hash")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 — authorization must precede %s parsing; body=%s",
@@ -306,7 +306,7 @@ func TestOrgWriteEnforce_PutCustomAlerts(t *testing.T) {
 		req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, body)
 		req = orgEnfIdentity(req, callerOrg)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutTenantCustomAlerts(d), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(PutTenantCustomAlerts(d), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		return w
 	}
 
@@ -855,7 +855,7 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 		{"PUT", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(own))
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusConflict, true},
 		{"custom alerts", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
@@ -866,7 +866,7 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, bytes.NewBuffer(b))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(PutTenantCustomAlerts(f.deps()), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(PutTenantCustomAlerts(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusConflict, true},
 		{"dry-run", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
@@ -966,7 +966,7 @@ func TestValidationMessagesNameOnlyReadableTenants_PRMode(t *testing.T) {
 			body := "tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"warning\"\n"
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(PutTenant(prDeps(f)), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(PutTenant(prDeps(f)), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusConflict},
 		{"batch PATCH", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
