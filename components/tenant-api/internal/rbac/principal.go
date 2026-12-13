@@ -151,32 +151,32 @@ func (h HeaderResolver) groupsHeader() string {
 // allocated only when at least one claim hits, so "no claims" has exactly one
 // representation (nil).
 //
-// A claim header that arrives with MORE THAN ONE line is refused (the claim
-// does not load) and logged loudly: Header.Get returns the FIRST of multiple
-// same-name lines, so if a hop ever APPENDS its trusted value instead of
-// strip-and-set, an attacker-supplied first line would win (first-value
-// hijacking). Refusing is fail-closed (a rule requiring the claim simply does
-// not match).
+// Every identity header is read through headerLine, and one that arrives
+// with MORE THAN ONE line is refused and logged (header name and line count,
+// never values): an email header gives no caller (401), a groups header gives
+// no groups, a claim header gives no claim. Picking one line would let an
+// attacker-supplied first line win if a hop ever appended its trusted value
+// instead of strip-and-set (first-value hijacking); refusing is fail-closed.
 func (h HeaderResolver) Resolve(r *http.Request) (*VerifiedPrincipal, error) {
-	email := r.Header.Get(h.emailHeader())
+	email, lines := headerLine(r, h.emailHeader())
+	if lines > 1 {
+		warnMultiLine("email", h.emailHeader(), lines)
+	}
 	if email == "" {
 		return nil, errMissingIdentity
 	}
-	groups := parseForwardedGroups(r.Header.Get(h.groupsHeader()))
+	rawGroups, lines := headerLine(r, h.groupsHeader())
+	if lines > 1 {
+		warnMultiLine("groups", h.groupsHeader(), lines)
+	}
+	groups := parseForwardedGroups(rawGroups)
 	var claims map[string]string
 	for key, header := range h.ClaimHeaders {
-		vals := r.Header.Values(header)
-		if len(vals) > 1 {
-			// First-value-hijacking backstop — see the doc comment above.
-			// Header NAMES and count only: claim values never appear in logs.
-			slog.Warn("claim header carries multiple values; refusing to load the claim (expected exactly one trusted-hop line — verify the proxy strips client-supplied copies)",
-				"claim", key, "header", header, "lines", len(vals))
-			continue
+		v, lines := headerLine(r, header)
+		if lines > 1 {
+			warnMultiLine("claim "+key, header, lines)
 		}
-		if len(vals) == 0 {
-			continue
-		}
-		if v := strings.TrimSpace(vals[0]); v != "" {
+		if v = strings.TrimSpace(v); v != "" {
 			if claims == nil {
 				claims = make(map[string]string, len(h.ClaimHeaders))
 			}
@@ -191,4 +191,11 @@ func (h HeaderResolver) Resolve(r *http.Request) (*VerifiedPrincipal, error) {
 		Source:    SourceHumanHopB,
 		Assurance: AssuranceHopAttested,
 	}, nil
+}
+
+// warnMultiLine logs a refused multi-line identity header: what it carried,
+// its name and the line count. Values never appear in logs.
+func warnMultiLine(carries, header string, lines int) {
+	slog.Warn("identity header carries more than one line; refusing its value (expected exactly one trusted-hop line — verify the proxy strips client-supplied copies)",
+		"carries", carries, "header", header, "lines", lines)
 }
