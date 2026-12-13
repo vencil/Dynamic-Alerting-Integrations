@@ -4,7 +4,7 @@ package config
 // shared matrix (tests/shared/platform_tenant_overlay_matrix.json, asserted
 // by app/config_platform_tenant_overlay_test.go and the Python half) pins:
 // ScopeEffective (da-guard), the guard's inherited view, and the edges of
-// overlayTenant's attribution.
+// the tenant side walk's attribution (walkTenantSide).
 
 import (
 	"os"
@@ -81,34 +81,48 @@ func TestScopeEffective_AppliesPlatformOverlay(t *testing.T) {
 	}
 }
 
-func TestOverlayTenant_Attribution(t *testing.T) {
+func TestWalkTenantSide_PlatformAttribution(t *testing.T) {
 	t.Parallel()
 	overlay := []PlatformBlock{
 		{File: "_a.yaml", Block: map[string]any{"k1": "a", "k2": "a", "_metadata": map[string]any{"o": 1}, "_x": nil}},
 		{File: "_b.yaml", Block: map[string]any{"k2": "b", "k3": "b"}},
 	}
 	tenant := map[string]any{"k3": "t", "_silent_mode": nil}
-	combined, sources := overlayTenant(tenant, overlay, nil)
+	w := walkTenantSide(tenant, overlay, nil)
 	wantCombined := map[string]any{"k1": "a", "k2": "b", "k3": "t", "_metadata": map[string]any{"o": 1}, "_x": nil, "_silent_mode": nil}
-	if !reflect.DeepEqual(combined, wantCombined) {
-		t.Errorf("combined = %v, want %v", combined, wantCombined)
+	if !reflect.DeepEqual(w.side.own, wantCombined) {
+		t.Errorf("combined = %v, want %v", w.side.own, wantCombined)
 	}
 	// k2: the later file; k3: the tenant's; _metadata never inherited; a
 	// null supplies nothing.
 	wantSources := []PlatformOverlaySource{{File: "_a.yaml", Keys: []string{"k1"}}, {File: "_b.yaml", Keys: []string{"k2"}}}
-	if !reflect.DeepEqual(sources, wantSources) {
+	if sources := w.platformSources(overlay, nil); !reflect.DeepEqual(sources, wantSources) {
 		t.Errorf("sources = %+v, want %+v", sources, wantSources)
+	}
+	// The record names each key's layer as laid: the tenant's keys carry
+	// none (sideSource: the tenant file), a platform key its file.
+	for k, want := range map[string]KeySource{
+		"k1": {Layer: KeyLayerPlatform, File: "_a.yaml"},
+		"k2": {Layer: KeyLayerPlatform, File: "_b.yaml"},
+		"k3": {Layer: KeyLayerTenant, File: "t.yaml"},
+	} {
+		if got, ok := sideSource(&w.side, k, "t.yaml"); !ok || got != want {
+			t.Errorf("sideSource(%s) = %+v %v, want %+v", k, got, ok, want)
+		}
+	}
+	if _, ok := sideSource(&w.side, "_x", "t.yaml"); ok {
+		t.Error("a null is credited to a layer: it writes nothing")
 	}
 	// A null on a RESERVED key deletes what the chain has for it, so it is
 	// supplied when the chain has one; a null on a threshold key never is.
 	nulls := []PlatformBlock{{File: "_a.yaml", Block: map[string]any{"_x": nil, "k9": nil}}}
-	_, sources = overlayTenant(map[string]any{}, nulls, map[string]any{"_x": "warning", "k9": 5})
+	sources := walkTenantSide(map[string]any{}, nulls, nil).platformSources(nulls, map[string]any{"_x": "warning", "k9": 5})
 	if want := []PlatformOverlaySource{{File: "_a.yaml", Keys: []string{"_x"}}}; !reflect.DeepEqual(sources, want) {
 		t.Errorf("null attribution = %+v, want %+v", sources, want)
 	}
-	// No overlay: the tenant block itself, no attribution.
-	if got, src := overlayTenant(tenant, nil, nil); !reflect.DeepEqual(got, tenant) || src != nil {
-		t.Errorf("no overlay: %v %v", got, src)
+	// No overlay: the tenant block itself, no record, no attribution.
+	if nw := walkTenantSide(tenant, nil, nil); !reflect.DeepEqual(nw.side.own, tenant) || nw.side.from != nil || nw.platformSources(nil, nil) != nil {
+		t.Errorf("no overlay: %v %v", nw.side.own, nw.side.from)
 	}
 }
 

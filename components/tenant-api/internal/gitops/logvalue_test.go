@@ -51,6 +51,7 @@ func TestLogValuer_GitopsTypesLogNoText(t *testing.T) {
 		"KeyVerdictError":    error(&KeyVerdictError{ByTenant: map[string][]string{"db-a": {gitopsLogCanary}}}),
 		"BatchRejectedError": error(&BatchRejectedError{Outcomes: []BatchOpOutcome{{Err: inner}}}),
 		"normalizedRefusal":  error(&normalizedRefusal{err: inner}),
+		"splitRefusal":       error(&splitRefusal{err: inner}),
 	} {
 		var buf bytes.Buffer
 		slog.New(slog.NewJSONHandler(&buf, nil)).Info("x", "error", v)

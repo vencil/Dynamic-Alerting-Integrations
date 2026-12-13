@@ -131,4 +131,4 @@ function computeDiff(oldYaml, newYaml) {
   return { changes, errors };
 }
 
-export { extractTenants, computeDiff, flattenValue };
+export { extractTenants, computeDiff };

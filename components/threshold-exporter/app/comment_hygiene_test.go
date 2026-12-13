@@ -62,7 +62,7 @@ var issueRef = regexp.MustCompile(`#[0-9]{2,}\b|\bTRK-[0-9]+\b`)
 
 // issueRefCeiling is the number of issue references in non-test comments.
 // Lower it when the count drops; raising it needs a reason in the commit.
-const issueRefCeiling = 401
+const issueRefCeiling = 399
 
 // issueRefCeilingTest is the number of issue references in _test.go comments.
 // Lower it when the count drops; raising it needs a reason in the commit.

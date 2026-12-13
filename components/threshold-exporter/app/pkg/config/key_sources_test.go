@@ -12,7 +12,8 @@ import (
 // never a guessed source.
 func TestKeySources_UnattributedKeyIsAnError(t *testing.T) {
 	t.Parallel()
-	_, err := keySources(map[string]any{"a": 1.0}, map[string]any{"a": nil}, "t.yaml", nil, nil, nil, nil, nil)
+	_, err := keySources(map[string]any{"a": 1.0}, "t.yaml", nil, nil,
+		&tenantSide[any]{own: map[string]any{"a": nil}})
 	if err == nil || !strings.Contains(err.Error(), `no layer writes effective key(s) ["a"]`) {
 		t.Fatalf("err = %v, want the unattributed key named", err)
 	}

@@ -25,16 +25,12 @@ package config
 //   - PRECEDENCE: the blocks apply after the defaults chain and before the
 //     tenant file, per top-level key: a later platform file (sort order)
 //     over an earlier one, the tenant file over all of them — exactly the flat
-//     plane's map overwrite. A platform key is therefore merged over the
-//     chain as if the tenant file had written it (see overlayTenant).
+//     plane's map overwrite, and the same walk (tenant_side.go). A platform
+//     key is therefore merged over the chain as if the tenant file had
+//     written it.
 //   - WHICH BYTES COUNT: a file contributes its block iff the flat plane's
 //     decode (ParseConfigFile, parsePartialConfig's verdict) accepts it — a
 //     file /metrics drops whole is not overlaid here either.
-
-import (
-	"sort"
-	"strings"
-)
 
 // PlatformFile is ONE root platform file decoded once — its typed decode
 // (parseRootPlatformFile), which records the file's `tenants:` and
@@ -185,89 +181,13 @@ func PlatformOverlayFor(files []PlatformFile, tenantID string) []PlatformBlock {
 	return out
 }
 
-// overlayTenant returns the override the merge applies over the defaults
-// chain — the tenant file's block with every top-level key it does NOT
-// write taken from the platform blocks (a later block over an earlier one)
-// — and the attribution of those keys.
-//
-// ⛔ SHALLOW, PER TOP-LEVEL KEY, like the flat plane: a tenant key replaces
-// the platform's value for that key wholesale (its `_routing` map, its
-// scheduled value) rather than deep-merging into it; each surviving
-// platform value then deep-merges into the chain exactly as a tenant value
-// would. With no overlay the tenant block is returned as is (no copy).
-//
-// Attribution: a key is reported when the platform value is what the
-// effective config carries for it — never `_metadata` (the effective config
-// carries none: deepMerge drops it; its platform layer is merged per key by
-// the metadata readers instead, metadata_layers.go), and
-// never a null on a threshold key (deepMerge ignores it). A null on a
-// RESERVED (`_`-prefixed) key deletes the inherited value, so it is
-// reported exactly when `chain` (the merged defaults chain) has that key
-// to delete.
-func overlayTenant(tenantRaw map[string]any, overlay []PlatformBlock, chain map[string]any) (map[string]any, []PlatformOverlaySource) {
-	if len(overlay) == 0 {
-		return tenantRaw, nil
-	}
-	combined := make(map[string]any, len(tenantRaw)+len(overlay[0].Block))
-	owner := make(map[string]int)
-	// Per THRESHOLD, not per spelling — the flat plane's
-	// projectFiles rule: a later layer writing either spelling drops
-	// the other spelling an earlier layer wrote.
-	for i, pb := range overlay {
-		overlayAcrossSpellings(combined, pb.Block)
-		for k := range pb.Block {
-			owner[k] = i
-		}
-	}
-	overlayAcrossSpellings(combined, tenantRaw)
-	for k := range owner {
-		if _, tenantWrites := tenantRaw[k]; tenantWrites {
-			delete(owner, k)
-		} else if _, kept := combined[k]; !kept {
-			delete(owner, k) // another spelling in a later layer replaced it
-		}
-	}
-	// Attribution names the CANONICAL spelling (#2368 owner ruling E9) —
-	// the key /metrics serves — once, even when one block writes both.
-	seen := make([]map[string]struct{}, len(overlay))
-	byFile := make([][]string, len(overlay))
-	for k, i := range owner {
-		if k == "_metadata" {
-			continue
-		}
-		if combined[k] == nil {
-			if _, inherited := chain[k]; !strings.HasPrefix(k, "_") || !inherited {
-				continue
-			}
-		}
-		canon, _ := canonicalKeyFor(k)
-		if seen[i] == nil {
-			seen[i] = make(map[string]struct{})
-		}
-		if _, dup := seen[i][canon]; dup {
-			continue
-		}
-		seen[i][canon] = struct{}{}
-		byFile[i] = append(byFile[i], canon)
-	}
-	var sources []PlatformOverlaySource
-	for i, keys := range byFile {
-		if len(keys) == 0 {
-			continue
-		}
-		sort.Strings(keys)
-		sources = append(sources, PlatformOverlaySource{File: overlay[i].File, Keys: keys})
-	}
-	return combined, sources
-}
-
 // platformInherited is the part of the platform layer a tenant key falls
 // back to when it is deleted from the tenant file — what
 // EffectiveConfig.MergedDefaults (the guard's "inherited value") merges
 // over the chain. nil when nothing qualifies.
 //
 // ⛔ NOT THE WHOLE PLATFORM UNION. The layer replaces per TOP-LEVEL key
-// (overlayTenant), so a key the tenant file writes as a mapping (`_routing`,
+// (tenantSide.lay), so a key the tenant file writes as a mapping (`_routing`,
 // a scheduled `{default: …}`) is replaced wholesale by the tenant's value:
 // a leaf removed from the tenant's mapping falls back to the CHAIN, not to
 // the platform's mapping. Such a key is left out. Every other platform
@@ -285,12 +205,12 @@ func platformInherited(overlay []PlatformBlock, tenantRaw map[string]any) map[st
 		if out == nil && len(pb.Block) > 0 {
 			out = make(map[string]any)
 		}
-		overlayAcrossSpellings(out, pb.Block) // overlayTenant's layering
+		overlayAcrossSpellings(out, pb.Block) // the walk's layering (tenantSide.lay)
 	}
 	var buf [2]string
 	for k := range out {
 		// The tenant's mapping replaces the platform value under ANY
-		// spelling of the threshold, as it does in overlayTenant.
+		// spelling of the threshold, as it does in the walk (tenantSide.lay).
 		//
 		// ⚠️ Not observable today, measured: with this cross-spelling half
 		// reverted to `tenantRaw[k]`, da-guard's findings are identical on
@@ -319,11 +239,11 @@ func platformInherited(overlay []PlatformBlock, tenantRaw map[string]any) map[st
 	return out
 }
 
-// ApplyPlatformOverlay is overlayTenant's merged override without the
-// attribution: the tenant block with the platform keys it does not write
-// filled in. For package main's reload classifier, which asks which keys
-// the tenant's own layer (file + platform entries) sets.
+// ApplyPlatformOverlay is the tenant side's walk (walkTenantSide) through
+// its platform entries, without the profile: the tenant block with the
+// platform keys it does not write filled in — the block itself (no copy)
+// when overlay is empty. For package main's reload classifier, which asks
+// which keys the tenant's own layer (file + platform entries) sets.
 func ApplyPlatformOverlay(tenantRaw map[string]any, overlay []PlatformBlock) map[string]any {
-	combined, _ := overlayTenant(tenantRaw, overlay, nil)
-	return combined
+	return walkTenantSide(tenantRaw, overlay, nil).side.own
 }

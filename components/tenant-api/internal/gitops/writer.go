@@ -943,7 +943,7 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	// #2903 (ADR-036 §4): the generator judges the judged base with this
 	// content written over the file, still under the lock — nothing is
 	// written before it passes. Its key verdict joins the notices.
-	verdict, err := w.validateTenantFile(ctx, judgedBase, filePath, tenantID, []byte(content))
+	verdict, split, err := w.validateTenantFile(ctx, judgedBase, filePath, tenantID, []byte(content))
 	if err != nil {
 		return nil, err
 	}
@@ -954,6 +954,7 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 		tenantID,
 		authorEmail,
 		[]byte(content),
+		split,
 		judgedBase,
 	); err != nil {
 		return nil, err
@@ -1555,7 +1556,7 @@ func (w *Writer) WriteMerged(ctx context.Context, tenantID, authorEmail string, 
 	}
 	// #2903: the generator's verdict, under the lock, before the commit;
 	// its key verdict joins the notices.
-	verdict, err := w.validateTenantFile(ctx, judgedBase, filePath, tenantID, []byte(content))
+	verdict, split, err := w.validateTenantFile(ctx, judgedBase, filePath, tenantID, []byte(content))
 	if err != nil {
 		return nil, err
 	}
@@ -1565,6 +1566,7 @@ func (w *Writer) WriteMerged(ctx context.Context, tenantID, authorEmail string, 
 		tenantID,
 		authorEmail,
 		[]byte(content),
+		split,
 		judgedBase,
 	); err != nil {
 		return nil, err
@@ -1771,7 +1773,12 @@ func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) erro
 // an unknown outcome (*WriteOutcomeUnknownError: HEAD may hold the
 // commit). A marker left behind settles the file and its index entry on
 // the next write or at startup (RecoverBatchPublish).
-func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, content []byte, judgedBase string, trailer ...string) error {
+//
+// split (#4570; nil: none) is the generator's split of the judged tree:
+// gitCommitOnto commits it with the file, and brings its paths up in the
+// serving worktree only once the commit is published — on every other
+// outcome the serving worktree and the real index hold none of it.
+func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, content []byte, split *RenderedSplit, judgedBase string, trailer ...string) error {
 	if judgedBase == "" {
 		return fmt.Errorf("%w: no judged base for %s", ErrNoValidator, commitTag)
 	}
@@ -1816,7 +1823,10 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 		return fmt.Errorf("write file: %w", err)
 	}
 
-	committed, err := w.gitCommitOnto(filePath, commitTag, authorEmail, content, judgedBase, trailer...)
+	committed, recorded, err := w.gitCommitOnto(filePath, commitTag, authorEmail, content, split, judgedBase, trailer...)
+	if recorded == nil {
+		recorded = []string{idxPath} // the marker as written above
+	}
 	if err != nil {
 		// A judged write that did not commit leaves nothing behind (ADR-036
 		// §4: only a pass is written) — whatever stopped it: the refusals
@@ -1829,7 +1839,7 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 			// The serving file is HEAD's again: nothing left to recover —
 			// unless the real index still holds the unpublished blob
 			// (removeRestoredMarker keeps the marker then).
-			w.removeRestoredMarker(filePath)
+			w.removeRestoredMarker(recorded)
 		}
 		if w.stagedRefusal(err) || errors.Is(err, ErrConflict) {
 			return err
@@ -1893,10 +1903,21 @@ func (w *Writer) currentHEAD() (string, error) {
 // a .gitattributes rule can rewrite a file as it is staged — or the paths
 // are unstaged and the write refused (checkStagedAsValidated); nothing is
 // committed. It is required (#1535).
-func (w *Writer) gitCommitPaths(dir string, paths []string, msg, authorEmail string, validated map[string][]byte) (committed bool, err error) {
+//
+// split (#4570; nil: none) is the generator's split of the judged tree,
+// staged after paths and before the commit (stageRendered), so the one
+// commit holds both; rendered is the paths it changed. Whether there is
+// anything to commit is decided by paths alone. On a refusal of the split
+// the index keeps what was staged: the caller throws it away (a staging
+// worktree) or resets it (abortFeatureBranch).
+func (w *Writer) gitCommitPaths(dir string, paths []string, msg, authorEmail string, validated map[string][]byte, split *RenderedSplit) (committed bool, rendered []string, err error) {
 	changed, err := w.stagePaths(dir, nil, paths, validated, "")
 	if err != nil || !changed {
-		return false, err
+		return false, nil, err
+	}
+	rendered, err = w.stageRendered(dir, nil, split)
+	if err != nil {
+		return false, nil, err
 	}
 	authorName, committerName, committerEmail := w.commitIdentity(authorEmail)
 	author := fmt.Sprintf("%s <%s>", authorName, authorEmail)
@@ -1910,9 +1931,9 @@ func (w *Writer) gitCommitPaths(dir string, paths []string, msg, authorEmail str
 	)
 	defer commitCancel()
 	if out, err := commitCmd.CombinedOutput(); err != nil {
-		return false, w.gitErr(commitCtx, "commit", err, out)
+		return false, rendered, w.gitErr(commitCtx, "commit", err, out)
 	}
-	return true, nil
+	return true, rendered, nil
 }
 
 // PR-mode write-back (PRWriteResult / WritePR / WritePRBatch / PRBatchOp) lives

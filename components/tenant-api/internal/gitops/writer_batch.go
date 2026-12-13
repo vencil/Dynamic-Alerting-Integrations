@@ -201,6 +201,12 @@ type stagingTree struct {
 	// (validateStaging); commitStaging commits only those bytes. Required
 	// for a commit (#1535): nil only while nothing changed.
 	validated map[string][]byte
+	// rendered (#4570): the generator's split of the judged tree
+	// (validateStaging), committed with the batch; nil: none.
+	rendered *RenderedSplit
+	// renderedRels: the top-level-relative paths committing rendered
+	// changed (commitStaging) — published with st.order (publishBatch).
+	renderedRels []string
 }
 
 // stagingBatchMtime is the modification time a fresh staging checkout gets:
@@ -607,15 +613,19 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
-// commitStaging commits the staging tree's changed paths there. It returns
-// the new commit, or "" when nothing differed from the checked-out commit.
+// commitStaging commits the staging tree's changed paths there, with the
+// generator's split of the judged tree (st.rendered, #4570) staged in the
+// same commit; the paths the split changed go to st.renderedRels. It returns
+// the new commit, or "" when nothing differed from the checked-out commit
+// (decided by the batch's paths alone).
 // A commit that git reports as failed after it was made still counts: the
 // staging HEAD is what is published, and a failure before it moved is not.
 func (w *Writer) commitStaging(st *stagingTree, before, authorEmail string) (string, error) {
 	if len(st.order) == 0 {
 		return "", nil
 	}
-	committed, err := w.gitCommitPaths(st.root, st.order, batchCommitMessage(st.changed), authorEmail, st.validated)
+	committed, rendered, err := w.gitCommitPaths(st.root, st.order, batchCommitMessage(st.changed), authorEmail, st.validated, st.rendered)
+	st.renderedRels = rendered
 	head, herr := w.gitOutput(st.root, "rev-parse", "HEAD")
 	if herr != nil {
 		if err == nil {
@@ -630,6 +640,8 @@ func (w *Writer) commitStaging(st *stagingTree, before, authorEmail string) (str
 			slog.Warn("gitops: batch commit reported an error after it was made; using it", "commit", after, "error", err)
 		}
 		return after, nil
+	case err != nil && w.stagedRefusal(err):
+		return "", err // a refusal of what would be staged, not a git failure
 	case err != nil:
 		return "", fmt.Errorf("git commit: %w", err)
 	case !committed:
@@ -731,8 +743,9 @@ func (w *Writer) WriteBatch(ctx context.Context, ops []BatchOp, authorEmail stri
 // (ADR-036 §4): record the paths in the publish marker, advance the serving
 // branch from headBefore to commit with a compare-and-swap, THEN bring those
 // paths in the serving worktree up to it — atomically per file, as every
-// write does — reset their index entries, and drop the marker. Caller holds
-// w.mu.
+// write does — reset their index entries, and drop the marker. The paths are
+// the batch's and the ones its split changed (st.renderedRels, #4570). Caller
+// holds w.mu.
 //
 // ⚠️ THE GUARANTEE IS "NEVER UNCOMMITTED", NOT "NEVER MIXED". A reader never
 // sees content no commit holds; while the files are brought up one by one it
@@ -751,7 +764,8 @@ func (w *Writer) WriteBatch(ctx context.Context, ops []BatchOp, authorEmail stri
 // write, or startup) decides once the branch can be read.
 func (w *Writer) publishBatch(st *stagingTree, headBefore, commit string) error {
 	branchRef := w.headBranchRef()
-	if err := w.writePublishMarker(commit, st.order, false); err != nil {
+	rels := append(append([]string(nil), st.order...), st.renderedRels...)
+	if err := w.writePublishMarker(commit, rels, false); err != nil {
 		return fmt.Errorf("record the batch publish: %w", err)
 	}
 	if err := w.gitExec("update-ref", "-m", "tenant-api: batch", "HEAD", commit, headBefore); err != nil {
@@ -783,7 +797,7 @@ func (w *Writer) publishBatch(st *stagingTree, headBefore, commit string) error 
 			return &BatchCommittedError{Commit: commit, Cause: err}
 		}
 	}
-	if err := w.syncServingPaths(commit, st.order); err != nil {
+	if err := w.syncServingPaths(commit, rels); err != nil {
 		return &BatchCommittedError{Commit: commit, Cause: err}
 	}
 	w.removePublishMarker()
@@ -835,17 +849,19 @@ func (w *Writer) writePublishMarker(commit string, rels []string, servingWritten
 }
 
 // removeRestoredMarker removes the publish marker after a single-tenant
-// write that did not publish put filePath back as HEAD has it
+// write that did not publish put its file back as HEAD has it
 // (commitFileChange) — only a marker that write can have left: one with
-// markerServingWritten naming filePath alone, with or without its commit.
-// A batch's marker, or one it cannot read, is left for RecoverBatchPublish.
-// With a commit, the marker is also kept while the path's index entry
-// still names the blob that commit holds for it (and HEAD does not):
-// gitCommitOnto synced the real index and unsyncIndexEntry could not put
-// it back, so the file is clean but the index is not — recovery resets it
-// (restoreUnpublishedPaths). Any git failure in that check keeps the
-// marker. Caller holds w.mu.
-func (w *Writer) removeRestoredMarker(filePath string) {
+// markerServingWritten naming exactly recorded (top-level-relative, in
+// order: the tenant file's index path, then the paths of its split, #4570),
+// with or without its commit. A batch's marker, or one it cannot read, is
+// left for RecoverBatchPublish. With a commit, the marker is also kept
+// while a path's index entry still names the blob that commit holds for it
+// (and HEAD does not): gitCommitOnto synced the real index for the tenant
+// file and unsyncIndexEntry could not put it back, so the file is clean but
+// the index is not — recovery resets it (restoreUnpublishedPaths). (The
+// split's paths are never synced before the publish, so they do not keep
+// it.) Any git failure in that check keeps the marker. Caller holds w.mu.
+func (w *Writer) removeRestoredMarker(recorded []string) {
 	p, err := w.publishMarkerPath()
 	if err != nil {
 		return
@@ -855,17 +871,20 @@ func (w *Writer) removeRestoredMarker(filePath string) {
 		return // none (the write failed before writing it), or unreadable
 	}
 	commit, rels, servingWritten, err := parsePublishMarker(raw)
-	if err != nil || !servingWritten || len(rels) != 1 {
-		return
-	}
-	idxPath, err := w.indexPath(filePath)
-	if err != nil || idxPath != rels[0] {
+	if err != nil || !servingWritten || len(rels) == 0 || strings.Join(rels, "\n") != strings.Join(recorded, "\n") {
 		return
 	}
 	if commit != "" {
-		pending, err := w.indexHoldsUnpublished(commit, idxPath, filePath)
-		if err != nil || pending {
+		top, err := w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+		if err != nil {
 			return
+		}
+		for _, rel := range rels {
+			serving := filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(rel))
+			pending, err := w.indexHoldsUnpublished(commit, rel, serving)
+			if err != nil || pending {
+				return
+			}
 		}
 	}
 	w.removePublishMarker()
@@ -930,12 +949,14 @@ func (w *Writer) removePublishMarker() {
 }
 
 // syncServingPaths writes each path's content at commit into the serving
-// worktree (writeFileAtomic) and resets its index entry to HEAD. A path
-// commit does not have — the branch moved on and deleted it after an
-// interrupted publish — is removed from the worktree, not treated as an
-// error: otherwise the publish marker naming it could never be cleared and
-// every later write would fail on it. An empty set is a no-op (a bare
-// `git reset --` would reset the whole index).
+// worktree (writeFileAtomic, its directory created when missing — a split's
+// first shard, #4570) and resets its index entry to HEAD. A path commit
+// does not have — the branch moved on and deleted it after an interrupted
+// publish, or a split's shard the commit removed (#4570) — is removed from
+// the worktree, not treated as an error: otherwise the publish marker
+// naming it could never be cleared and every later write would fail on it.
+// An empty set is a no-op (a bare `git reset --` would reset the whole
+// index).
 func (w *Writer) syncServingPaths(commit string, rels []string) error {
 	if len(rels) == 0 {
 		return nil
@@ -963,6 +984,9 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 			continue
 		}
 		content, err := w.gitOutput(w.gitDir, "show", commit+":"+filepath.ToSlash(rel))
+		if err == nil {
+			err = os.MkdirAll(filepath.Dir(serving[i]), 0o755)
+		}
 		if err == nil {
 			err = writeFileAtomic(serving[i], content, cfg.ConfDFileMode)
 		}
@@ -999,8 +1023,10 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 // ⛔ Only a POSITIVE answer decides, and any failure — HEAD still
 // unreadable, a failed ancestry check, a sync that fails — keeps the marker
 // and blocks writes (markerBlocksWrites) for the next try. It only touches
-// the marker's own conf.d paths — never an uncommitted edit of any other
-// file. Called at startup and, under the writer lock, before every write's
+// the marker's own paths — the write's conf.d files and, when it committed
+// the generator's split (#4570), the split's paths beside conf.d — never an
+// uncommitted edit of any other file. Called at startup and, under the
+// writer lock, before every write's
 // first read of the tree (lockTreeRecovered); a no-op when there is no
 // marker.
 func (w *Writer) RecoverBatchPublish() error {
@@ -1064,7 +1090,10 @@ func (w *Writer) RecoverBatchPublish() error {
 
 // restoreUnpublishedPaths undoes, for a single-tenant write whose commit
 // never reached the branch, what the write left in the serving repository:
-// each path's serving file is put back as HEAD has it through
+// each path the marker names — the tenant file and, with a split (#4570),
+// the split's paths, which a direct write only ever writes in the serving
+// worktree once published — has its serving file put back as HEAD has it
+// through
 // restoreFromHEAD (a checkout's bytes: smudge, eol; removed when HEAD has
 // no such file), and its index entry is reset to HEAD's ONLY while it
 // still names the blob commit holds for the path while HEAD does not

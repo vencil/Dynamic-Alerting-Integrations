@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -45,8 +46,15 @@ def _url_with_password(scheme: str) -> str:
     return scheme + "://bot" + ":" + _FAKE_PASSWORD + "@github.com/acme/conf.git"
 
 
-def _render(*set_args: str) -> subprocess.CompletedProcess:
-    cmd = ["helm", "template", "t", str(_REPO_ROOT / _CHART)]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _render_baseline import baseline_args  # noqa: E402
+
+
+def _render(*set_args: str, base: bool = False) -> subprocess.CompletedProcess:
+    """Without the render base by default: these tests are about the refusals
+    it exists to satisfy. *base* renders on it (baseline_args)."""
+    cmd = ["helm", "template", "t", str(_REPO_ROOT / _CHART),
+           *(baseline_args(_REPO_ROOT / _CHART) if base else [])]
     for kv in set_args:
         cmd += ["--set", kv]
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
@@ -129,8 +137,8 @@ def test_direct_acknowledgement_is_the_boolean_true_only(tmp_path, ack):
 @_needs_helm
 def test_acknowledged_direct_is_explicit_and_carries_no_forge_wiring():
     # #2903: the required generator container needs a git repository in
-    # conf.d; a pvc conf.d stands for one (no clone).
-    res = _render(*_DIRECT_ACK, "confDir.type=pvc")
+    # conf.d; a pvc conf.d stands for one (no clone). That is the render base.
+    res = _render(base=True)
     assert res.returncode == 0, res.stderr
     cs = _containers(res.stdout)
     assert "git-clone" not in cs  # no gitRepoUrl

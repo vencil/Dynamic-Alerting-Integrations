@@ -2,8 +2,9 @@
  * Unit tests for useVirtualGrid hook — Vitest next-batch (PR-2 of expansion).
  *
  * Hook contract from `_common/hooks/useVirtualGrid.js`:
- *   - Given items[], rowHeight, columnCount, containerRef, returns
- *     { visibleItems, totalHeight, startRow, endRow }.
+ *   - Given items[], rowHeight, columnCount, returns
+ *     { visibleItems, totalHeight, startRow, endRow, containerRef }
+ *     (containerRef is a callback ref for the scrolling container).
  *   - visibleItems is the windowed slice (overscan-padded) plus
  *     positioning info (top px, left as CSS percentage).
  *   - totalHeight = ceil(items.length / columnCount) * rowHeight.
@@ -15,8 +16,8 @@
  *     we dispatch the scroll event manually.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
-import { useRef } from 'react';
+import { renderHook, render, screen, act, fireEvent } from '@testing-library/react';
+import { useRef, useLayoutEffect } from 'react';
 import { useVirtualGrid } from '../src/interactive/tools/_common/hooks/useVirtualGrid.js';
 
 /** Build a flat items array of N strings 'item-0', 'item-1', ... */
@@ -25,8 +26,8 @@ function makeItems(n: number): string[] {
 }
 
 /**
- * Build a wrapper hook that owns its containerRef + attaches a real DOM
- * element (jsdom) so the production effects can call addEventListener
+ * Build a wrapper hook that attaches a real DOM element (jsdom) through the
+ * hook's callback ref, so the production effects can call addEventListener
  * + read clientHeight without crashing.
  */
 function useGridHarness(opts: {
@@ -36,26 +37,40 @@ function useGridHarness(opts: {
   overscan?: number;
   clientHeight?: number;
 }) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  // First render — attach a fresh div + override clientHeight.
-  if (containerRef.current === null) {
+  const grid = useVirtualGrid({
+    items: opts.items,
+    rowHeight: opts.rowHeight ?? 100,
+    columnCount: opts.columnCount ?? 3,
+    overscan: opts.overscan,
+  });
+  const attached = useRef(false);
+  useLayoutEffect(() => {
+    if (attached.current) return;
+    attached.current = true;
     const div = document.createElement('div');
     Object.defineProperty(div, 'clientHeight', {
       configurable: true,
       get: () => opts.clientHeight ?? 800,
     });
-    containerRef.current = div;
-  }
-  return {
-    containerRef,
-    grid: useVirtualGrid({
-      items: opts.items,
-      rowHeight: opts.rowHeight ?? 100,
-      columnCount: opts.columnCount ?? 3,
-      containerRef: containerRef as React.RefObject<HTMLDivElement>,
-      overscan: opts.overscan,
-    }),
-  };
+    grid.containerRef(div);
+  });
+  return { grid };
+}
+
+/**
+ * The tenant-manager shape: the first render is a loading screen, so the
+ * scroll container mounts only on a LATER render. Tracking must bind then.
+ */
+function LateContainerGrid({ loading, items }: { loading: boolean; items: string[] }) {
+  const grid = useVirtualGrid({ items, rowHeight: 100, columnCount: 1, overscan: 0 });
+  if (loading) return <p>loading</p>;
+  return (
+    <div ref={grid.containerRef} data-testid="scroller" style={{ height: 300, overflowY: 'auto' }}>
+      <div style={{ height: grid.totalHeight }}>
+        {grid.visibleItems.map(({ item }) => <span key={item}>{item}</span>)}
+      </div>
+    </div>
+  );
 }
 
 describe('useVirtualGrid', () => {
@@ -242,5 +257,26 @@ describe('useVirtualGrid', () => {
         useGridHarness({ items: makeItems(3), rowHeight: 100, columnCount: 3 }),
       );
     }).not.toThrow();
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // Scroll tracking binds to a container that mounts after a loading
+  // screen (the container is absent from the first render)
+  // ─────────────────────────────────────────────────────────────────
+
+  it('a container mounted after a loading render still tracks scroll', () => {
+    const items = makeItems(100);
+    const { rerender } = render(<LateContainerGrid loading items={items} />);
+    rerender(<LateContainerGrid loading={false} items={items} />);
+    expect(screen.queryByText('item-0')).not.toBeNull();
+    expect(screen.queryByText('item-60')).toBeNull();
+    const scroller = screen.getByTestId('scroller');
+    act(() => {
+      scroller.scrollTop = 6000;
+      fireEvent.scroll(scroller);
+    });
+    // Row 60 is now in the window; row 0 has left it.
+    expect(screen.queryByText('item-60')).not.toBeNull();
+    expect(screen.queryByText('item-0')).toBeNull();
   });
 });

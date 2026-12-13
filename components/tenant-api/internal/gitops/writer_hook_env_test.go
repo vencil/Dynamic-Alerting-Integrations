@@ -146,7 +146,7 @@ func TestGitHooks_SeeNoPathspecSetting_RestoreAndCAS(t *testing.T) {
 	base := strings.TrimSpace(gitOut(t, repo, "rev-parse", "HEAD"))
 	body := []byte("target: 3\n")
 	writeRel(t, repo, litTarget, string(body))
-	if committed, err := w.gitCommitOnto(target, "t", "alice@example.com", body, base); err != nil || !committed {
+	if committed, _, err := w.gitCommitOnto(target, "t", "alice@example.com", body, nil, base); err != nil || !committed {
 		t.Fatalf("gitCommitOnto = (%v, %v), want a commit", committed, err)
 	}
 	assertHooksSawNothing(t, envLog, "post-checkout", "reference-transaction")

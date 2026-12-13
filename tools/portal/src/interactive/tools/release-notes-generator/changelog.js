@@ -135,6 +135,4 @@ function generateAutoSummary(filtered, selectedRoles) {
   return sentences.join(' ');
 }
 
-// Legacy jsx-loader path: expose as window globals (see PR-portal-12 / TD-030z).
-
 export { parseChangelogMarkdown, filterChangesByRole, generateAutoSummary };

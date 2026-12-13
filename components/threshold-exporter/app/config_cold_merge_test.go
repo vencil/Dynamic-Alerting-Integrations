@@ -425,7 +425,7 @@ func TestColdLoadBrokenDefaultsKeepsItsSignal(t *testing.T) {
 // nil at `incrementalLoadFrom`'s call site leaves it green, because that
 // branch never runs. Removing the `anyNestedKey` redirect also leaves it
 // green (the carrier keeps the reload hierarchical); that
-// redirect is pinned by TestConfigIdentity_IncrementalNestedRedirect.
+// redirect is pinned by TestConfigInfo_IncrementalNestedRedirect.
 //
 // Content changes size on every write, so the scanner's hash sees them
 // regardless of TreeScanMtimeGuard — no sleep or backdating is needed.

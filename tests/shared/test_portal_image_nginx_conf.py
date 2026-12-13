@@ -1,7 +1,7 @@
 """test_portal_image_nginx_conf.py — da-portal image 的 nginx.conf
 
 驗證 components/da-portal/nginx.conf 是純靜態設定（不轉送任何請求、不碰身分
-header；ADR-027 §5、§9 第 3 項），以及安全標頭、健康檢查、SPA fallback 與快取。
+header；ADR-027 §5、§9 第 3 項），以及安全標頭、健康檢查與 SPA fallback（快取見 test_portal_cache_policy.py）。
 """
 from __future__ import annotations
 
@@ -224,119 +224,6 @@ class TestSpaFallback:
         )
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# 靜態資源快取驗證
-# ──────────────────────────────────────────────────────────────────────────────
-
-class TestStaticCaching:
-    """驗證靜態資產的快取規則。"""
-
-    def test_static_asset_location_exists(self, nginx_conf_content: str) -> None:
-        """驗證靜態資產 location 區塊存在。"""
-        # Look for location block that handles static files
-        assert re.search(
-            r"location\s*~\*",
-            nginx_conf_content
-        ), (
-            "nginx.conf 應有 location ~* 區塊用於靜態資產"
-        )
-
-    def test_js_css_assets_cached(self, nginx_conf_content: str) -> None:
-        """驗證 JavaScript 和 CSS 檔案被快取。"""
-        assert re.search(
-            r"js\|css",
-            nginx_conf_content
-        ), (
-            "nginx.conf 應為 .js 和 .css 檔案設定快取"
-        )
-
-    def test_image_assets_cached(self, nginx_conf_content: str) -> None:
-        """驗證圖像檔案被快取。"""
-        assert re.search(
-            r"png\|svg\|ico",
-            nginx_conf_content
-        ), (
-            "nginx.conf 應為圖像檔案設定快取"
-        )
-
-    def test_expires_directive_configured(self, nginx_conf_content: str) -> None:
-        """驗證 expires 指令被配置。"""
-        assert re.search(
-            r"expires\s+[\d\w]+",
-            nginx_conf_content
-        ), (
-            "nginx.conf 應設定 expires 指令用於快取控制"
-        )
-
-    def test_cache_control_header_set(self, nginx_conf_content: str) -> None:
-        """驗證 Cache-Control 標頭被設定。"""
-        assert re.search(
-            r"Cache-Control",
-            nginx_conf_content,
-            re.IGNORECASE
-        ), (
-            "nginx.conf 應設定 Cache-Control 標頭"
-        )
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# JSON/YAML 檔案快取驗證
-# ──────────────────────────────────────────────────────────────────────────────
-
-class TestJsonNoCachePolicy:
-    """驗證 JSON/YAML 檔案不被快取。"""
-
-    def test_json_yaml_location_exists(self, nginx_conf_content: str) -> None:
-        """驗證 JSON/YAML 檔案 location 區塊存在。"""
-        assert re.search(
-            r"json\|yaml",
-            nginx_conf_content,
-            re.IGNORECASE
-        ), (
-            "nginx.conf 應處理 .json 或 .yaml 檔案"
-        )
-
-    def test_json_no_cache_directive(self, nginx_conf_content: str) -> None:
-        """驗證 JSON 檔案被標記為 no-cache。"""
-        # Look for cache control on JSON/YAML files
-        match = re.search(
-            r"location\s*~\*\s*\\\.(?:json|yaml)",
-            nginx_conf_content,
-            re.IGNORECASE
-        )
-
-        if match or re.search(r"\.json.*no-cache", nginx_conf_content, re.IGNORECASE):
-            # If there's explicit JSON/YAML handling, check for no-cache
-            assert re.search(
-                r"no-cache|max-age=0|expires\s*-1",
-                nginx_conf_content,
-                re.IGNORECASE
-            ), (
-                "JSON/YAML 檔案應設為 no-cache 或 max-age=0"
-            )
-        else:
-            # At least no-cache should be mentioned somewhere for dynamic content
-            assert re.search(
-                r"no-cache",
-                nginx_conf_content,
-                re.IGNORECASE
-            ), (
-                "nginx.conf 應包含 no-cache 指令用於動態內容"
-            )
-
-    def test_immutable_cache_for_assets(self, nginx_conf_content: str) -> None:
-        """驗證版本化資產設為 immutable。"""
-        # Check if immutable cache is mentioned for versioned assets
-        if "immutable" in nginx_conf_content:
-            # If immutable is used, verify it's in a static assets context
-            assert re.search(
-                r"immutable.*(?:js|css|png|svg|woff)",
-                nginx_conf_content,
-                re.IGNORECASE
-            ) or re.search(
-                r"(?:js|css|png|svg|woff).*immutable",
-                nginx_conf_content,
-                re.IGNORECASE | re.DOTALL
-            ), (
-                "immutable 快取應用於靜態資產"
-            )
+# 快取策略不在這裡以字串比對：tests/shared/test_portal_cache_policy.py 以 nginx
+# 的 location 選擇與繼承規則逐 URL 讀出三份出貨設定實際生效的 expires／
+# Cache-Control，並要求三份一致。

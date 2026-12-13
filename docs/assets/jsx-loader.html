@@ -5,35 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Interactive Component</title>
 <link rel="stylesheet" href="design-tokens.css">
-<!--
-  Vendor loading strategy:
-  1. Try local vendor/ files first (for offline/air-gapped environments)
-  2. Fall back to CDN if local files are not available
-  Run `make vendor-download` to populate docs/assets/vendor/ for offline use.
--->
 <script>
-  // Detect if local vendor files are available
   (function() {
-    var vendorBase = 'vendor/';
-    var cdn = {
-      react:     'https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js',
-      reactDom:  'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js'
-    };
-    var local = {
-      react:     vendorBase + 'react.production.min.js',
-      reactDom:  vendorBase + 'react-dom.production.min.js'
-    };
-    // Probe local vendor via sync XHR (fast, same-origin only)
-    var useLocal = false;
-    try {
-      var xhr = new XMLHttpRequest();
-      xhr.open('HEAD', local.react, false);
-      xhr.send();
-      useLocal = (xhr.status === 200);
-    } catch(e) { useLocal = false; }
-    window.__DA_VENDOR = useLocal ? local : cdn;
-    if (useLocal) console.log('[DA] Using local vendor files (offline mode)');
-
     // Pre-fetch platform-data.json (shared Rule Pack data source)
     try {
       var pdXhr = new XMLHttpRequest();
@@ -66,13 +39,9 @@
     window.__DA_THEME_PREF = pref;
   })();
 </script>
-<!-- TD-030z: React + ReactDOM are bundled INSIDE each tool's dist file;
-     Babel-standalone is removed entirely (no in-browser JSX transforms).
-     lucide-react icons are bundled too, from tools/portal's lockfile: only
-     the icons a tool imports ship, and no icon script comes from a CDN
-     (#4527). -->
-<script>document.write('<scr'+'ipt src="'+window.__DA_VENDOR.react+'"><\/scr'+'ipt>')</script>
-<script>document.write('<scr'+'ipt src="'+window.__DA_VENDOR.reactDom+'"><\/scr'+'ipt>')</script>
+<!-- React, ReactDOM and the lucide-react icons are bundled into the tool's
+     dist file (esbuild, tools/portal's lockfile; shared chunks across tools):
+     this page loads no script from a CDN and needs no vendor/ directory. -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -337,9 +306,7 @@ window.addEventListener('pageshow', function(e) {
     'master-onboarding': '../interactive/tools/master-onboarding.jsx',
     'cicd-setup-wizard': '../interactive/tools/cicd-setup-wizard.jsx',
     'notification-previewer': '../interactive/tools/notification-previewer.jsx',
-    'platform-health': '../interactive/tools/platform-health.jsx',
     'migration-simulator': '../interactive/tools/migration-simulator.jsx',
-    'alert-simulator': '../interactive/tools/alert-simulator.jsx',
     'config-diff': '../interactive/tools/config-diff.jsx',
     'glossary': '../interactive/tools/glossary.jsx',
     'health-dashboard': '../interactive/tools/health-dashboard.jsx',
@@ -356,19 +323,41 @@ window.addEventListener('pageshow', function(e) {
     'promql-tester': '../interactive/tools/promql-tester.jsx',
     'platform-demo': '../interactive/tools/platform-demo.jsx',
     'roi-calculator': '../interactive/tools/roi-calculator.jsx',
-    'migration-roi-calculator': '../interactive/tools/migration-roi-calculator.jsx',
-    'cost-estimator': '../interactive/tools/cost-estimator.jsx',
     'self-service-portal': '../interactive/tools/self-service-portal.jsx',
     'multi-tenant-comparison': '../interactive/tools/multi-tenant-comparison.jsx',
     'tenant-manager': '../interactive/tools/tenant-manager.jsx',
+    'access-report-dryrun': '../interactive/tools/access-report-dryrun.jsx',
     'deployment-wizard': '../interactive/tools/deployment-wizard.jsx',
     'rbac-setup-wizard': '../interactive/tools/rbac-setup-wizard.jsx',
     'operator-setup-wizard': '../interactive/tools/operator-setup-wizard.jsx',
     'release-notes-generator': '../interactive/tools/release-notes-generator.jsx',
-    'threshold-heatmap': '../interactive/tools/threshold-heatmap.jsx',
-    'component-health': '../interactive/tools/component-health.jsx',
-    'access-report-dryrun': '../interactive/tools/access-report-dryrun.jsx'
+    'threshold-heatmap': '../interactive/tools/threshold-heatmap.jsx'
   };
+
+  // Tool keys that were retired or merged into another tool. A bookmark or a
+  // doc link to an old key opens the tool that replaced it (at the tab that
+  // holds the old tool, via the target's own query) instead of a failed bundle
+  // load; null = retired with no replacement, said in words. Hand-written on
+  // purpose — it lists keys the registry no longer has. Guarded by
+  // tests/lint/test_jsx_loader_tool_aliases.py: every target is a
+  // CUSTOM_FLOW_MAP key, and no alias is itself a current key.
+  var TOOL_ALIASES = {
+    'alert-simulator': 'self-service-portal',
+    'cost-estimator': 'capacity-planner?tab=cost',
+    'migration-roi-calculator': 'roi-calculator?tab=migration',
+    'platform-health': 'health-dashboard?tab=platform',
+    'component-health': null
+  };
+
+  // Resolve a bare tool name through TOOL_ALIASES. Returns
+  // { name, query } for a live key, { retired: true } for a retired one.
+  function resolveToolAlias(name) {
+    if (!Object.prototype.hasOwnProperty.call(TOOL_ALIASES, name)) return { name: name, query: '' };
+    var target = TOOL_ALIASES[name];
+    if (!target) return { retired: true };
+    var q = target.indexOf('?');
+    return q === -1 ? { name: target, query: '' } : { name: target.slice(0, q), query: target.slice(q + 1) };
+  }
 
   // ── Flow mode ──
   if (flowName) {
@@ -421,12 +410,23 @@ window.addEventListener('pageshow', function(e) {
         var flowTitle = flow.title[window.__DA_LANG] || flow.title.en || flow.title;
         document.title = stepTitle + ' — ' + flowTitle;
 
-        // TD-030z: load step component as ESM dist bundle (no Babel,
-        // no dependency-walk). step.component is a `.jsx` path like
-        // `../interactive/tools/playground.jsx`; derive the bare name
-        // for dist-URL resolution (`../assets/dist/<name>.js`).
+        // step.component is a `.jsx` path like
+        // `../interactive/tools/playground.jsx`; the bare name picks the
+        // dist bundle (`../assets/dist/<name>.js`). A deployment may replace
+        // flows.json (helm customData), so a step can still name a retired
+        // key: resolve it through TOOL_ALIASES as single-component mode does.
         var stepName = step.component.split('/').pop().replace('.jsx', '');
-        loadDistBundle(stepName);
+        var stepAlias = resolveToolAlias(stepName);
+        if (stepAlias.retired) {
+          showError('The tool "' + stepName + '" in this flow was retired and has no replacement. See the Interactive Tools Hub for the current tools.');
+          return null;
+        }
+        if (stepAlias.query) {
+          // The replacement tool reads its tab from the address bar.
+          new URLSearchParams(stepAlias.query).forEach(function(v, k) { if (!params.has(k)) params.set(k, v); });
+          try { history.replaceState(null, '', window.location.pathname + '?' + params.toString() + window.location.hash); } catch (e) {}
+        }
+        loadDistBundle(stepAlias.name);
         return null;
       })
       .catch(function(err) {
@@ -457,16 +457,26 @@ window.addEventListener('pageshow', function(e) {
 
     // Update page title from component name
     var name = componentPath.split('/').pop().replace('.jsx', '');
+    var alias = resolveToolAlias(name);
+    if (alias.retired) {
+      showError('The tool "' + name + '" was retired and has no replacement. See the Interactive Tools Hub for the current tools.');
+      return;
+    }
+    if (alias.name !== name) {
+      // Rewrite the address bar to the new key (and the tab it carries) so a
+      // re-bookmark points at the live tool, and the tool reads its tab from it.
+      name = alias.name;
+      params.set('component', name);
+      new URLSearchParams(alias.query).forEach(function(v, k) { if (!params.has(k)) params.set(k, v); });
+      try { history.replaceState(null, '', window.location.pathname + '?' + params.toString() + window.location.hash); } catch (e) {}
+    }
     document.title = name.replace(/-/g, ' ').replace(/\b\w/g, function(c) {
       return c.toUpperCase();
     }) + ' — Dynamic Alerting';
 
-    // TD-030z: all 43 tools migrated to ESM dist-bundle. Single-component
-    // mode unconditionally loads `../assets/dist/<name>.js` as a module
-    // script. The legacy fetch + Babel-transform + dependency-walk path
-    // was removed along with transformImports / parseDependencies /
-    // loadDependencies / renderJSX functions (see git history pre-#264
-    // for the legacy implementation).
+    // Every tool is a pre-built ESM bundle: single-component mode loads
+    // `../assets/dist/<name>.js` as a module script (no in-browser
+    // transpile).
     loadDistBundle(name);
   } else {
     showError('No component or flow specified. Use ?component=playground.jsx or ?flow=onboarding');
@@ -474,7 +484,9 @@ window.addEventListener('pageshow', function(e) {
 
   function buildCustomFlow(toolsParam) {
     var t = window.__t;
-    var keys = toolsParam.split(',').filter(function(k) { return k.trim() in CUSTOM_FLOW_MAP; });
+    var keys = toolsParam.split(',')
+      .map(function(k) { var a = resolveToolAlias(k.trim()); return a.retired ? '' : a.name; })
+      .filter(function(k) { return k in CUSTOM_FLOW_MAP; });
     return {
       title: { en: 'Custom Flow', zh: '自定義流程' },
       desc: { en: keys.length + ' tools selected', zh: '已選 ' + keys.length + ' 個工具' },
@@ -665,8 +677,6 @@ window.__checkFlowGate = function(el) {
 // Language toggle with persistence and re-render
 (function() {
   var btn = document.getElementById('lang-toggle');
-  var componentName = null;
-  var currentJsx = null;
 
   function updateLbl() {
     btn.textContent = window.__DA_LANG === 'zh' ? 'EN' : '中文';
@@ -695,9 +705,6 @@ window.__checkFlowGate = function(el) {
     var newLang = window.__DA_LANG === 'zh' ? 'en' : 'zh';
     setLanguage(newLang);
   });
-
-  // Expose for keyboard shortcut
-  window.__setLanguage = setLanguage;
 })();
 
 // Dark mode toggle — Light / Dark / System (three-state cycle)

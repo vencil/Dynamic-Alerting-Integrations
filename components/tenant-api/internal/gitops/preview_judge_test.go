@@ -18,7 +18,7 @@ type ctxValidator struct {
 	block   chan struct{} // when set, ValidateWrites waits on it
 }
 
-func (v *ctxValidator) ValidateWrites(ctx context.Context, base string, files []ProposedFile) (*KeyVerdict, error) {
+func (v *ctxValidator) ValidateWrites(ctx context.Context, base string, files []ProposedFile) (*Judgement, error) {
 	v.mu.Lock()
 	v.preview = IsPreview(ctx)
 	v.mu.Unlock()

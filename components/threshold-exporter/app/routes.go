@@ -47,10 +47,6 @@ func routes(manager *ConfigManager, collector *ThresholdCollector) []route {
 		{pattern: "/health", queryIgnored: true, serve: takesNoQuery(http.HandlerFunc(healthHandler))},
 		{pattern: "/ready", queryIgnored: true, serve: takesNoQuery(readyHandler(manager))},
 		{pattern: "GET /api/v1/config", query: strictquery.Accept("at"), serve: configViewHandler(manager)},
-		// The machine-read identity of the installed config (composite
-		// hash + parse-failed keys), for patch-config's post-write
-		// verification.
-		{pattern: "GET /api/v1/config/identity", query: strictquery.Accept(), serve: takesNoQuery(configIdentityHandler(manager))},
 		// Ephemeral simulate primitive. Stateless — no shared writer to
 		// manager, no disk IO; safe to colocate with the read-only API.
 		{pattern: "POST /api/v1/tenants/simulate", query: strictquery.Accept(), serve: takesNoQuery(simulateHandler())},

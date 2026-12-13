@@ -501,7 +501,7 @@ func TestRefuseNormalized(t *testing.T) {
 }
 
 // errOf is a ValidateWrites answer's error.
-func errOf(_ *gitops.KeyVerdict, err error) error { return err }
+func errOf(_ *gitops.Judgement, err error) error { return err }
 
 // ADR-038 decision 5: a pass's key verdict reaches the Writer — only the
 // matching pass's: a first pass that judged other content judged another
@@ -524,10 +524,11 @@ func TestValidateWrites_KeyVerdictOfTheMatchingPassOnly(t *testing.T) {
 					"blocks": false}}}
 		return 200, v
 	})
-	kv, err := fastGate(t, fake, "").ValidateWrites(ctxFor(t, 20*time.Second), testBase, testFiles())
+	j, err := fastGate(t, fake, "").ValidateWrites(ctxFor(t, 20*time.Second), testBase, testFiles())
 	if err != nil {
 		t.Fatalf("pass: %v", err)
 	}
+	kv := j.KeyVerdict
 	want := &gitops.KeyVerdict{Status: gitops.KeyVerdictComplete, Truncated: 3, Findings: []gitops.KeyFinding{
 		{Severity: "error", Kind: "unread", Key: "_second_pass_key", File: "db-a.yaml", Tenants: []string{"db-a"}, Reason: "unregistered",
 			Blocks: true},

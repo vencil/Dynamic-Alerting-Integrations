@@ -451,7 +451,10 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 	// read: unreadable on the walk, or dropped by the build (above).
 	rootDropped := rootLevel >= 0 && slices.Contains(chainParseFailed, r.rel(chain[rootLevel]))
 	builtin := !r.scan.RootBuiltinWithheld() && !rootDropped
-	parts, err := computeEffectiveConfigChainAt(doc, tenantID, len(chain),
+	// The merge, merged_hash's input and the reported view, laid per
+	// threshold as /metrics serves it (effectiveView), from the same levels
+	// the merge read (answerTenant — /simulate's assembly too).
+	a, err := answerTenant(doc, tenantID, len(chain),
 		func(i int) ChainDefaults { return r.level(chain[i], defaultsYAML[i]) },
 		overlay, r.platformProfiles(), rootLevel, builtin)
 	if err != nil {
@@ -469,11 +472,11 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		return nil, err
 	}
 
-	cjson, err := canonicalJSON(parts.hashed)
+	parts, cv, view := &a.parts, a.chain, a.view
+	mergedHash, err := mergedHashOf(parts.hashed)
 	if err != nil {
 		return nil, err
 	}
-	mergedSum := sha256.Sum256(cjson)
 	sourceSum := sha256.Sum256(tenantBytes)
 
 	relChain := make([]string, len(chain))
@@ -481,28 +484,19 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		relChain[i] = r.rel(p)
 	}
 
-	// The reported config is laid per threshold, as /metrics serves
-	// it (effectiveView), from the same levels the merge read
-	// (chainViewOf); merged_hash above hashes every value as written.
-	levels := make([]ChainDefaults, len(chain))
-	for i, p := range chain {
-		levels[i] = r.level(p, defaultsYAML[i])
-	}
-	cv := chainViewOf(levels, rootLevel, builtin)
 	spells := layerSpellings{tenant: doc.spell[tenantID]}
 	for i, s := range cv.spells {
 		spells.addChain(i, len(chain), s)
 	}
 	spells.addPlatform(overlay)
-	spells.addProfile(r.platformProfiles(), parts.profile)
-	view := effectiveView(cv, parts.override)
+	spells.addProfile(r.platformProfiles(), parts.tenant.profile)
 
 	ec := &EffectiveConfig{
 		ChainParseFailed:   chainParseFailed,
 		TenantID:           tenantID,
 		SourceFile:         r.rel(tenantFile),
 		SourceHash:         fmt.Sprintf("%x", sourceSum)[:16],
-		MergedHash:         fmt.Sprintf("%x", mergedSum)[:16],
+		MergedHash:         mergedHash,
 		DefaultsChain:      relChain,
 		PlatformOverlay:    parts.platformSources,
 		ProfileOverlay:     parts.profileSources,
@@ -511,15 +505,14 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		TenantOverridesRaw: parts.tenantRaw,
 		tenantTwins:        tenantDups(doc.spell[tenantID]),
 		MergedDefaults:     parts.mergedDefaults,
-		BoundProfile:       parts.profile,
+		BoundProfile:       parts.tenant.profile,
 	}
 	var unparsed map[string]string
 	if r.served != nil {
 		unparsed = r.served.unparsedOf(tenantID)
 	}
 	if r.withSources || spells.any() || (r.served != nil && r.served.candidates(tenantID, relChain, unparsed, view)) {
-		ks, err := keySources(view, parts.tenantRaw, ec.SourceFile, relChain, cv.blocks,
-			overlay, parts.platformSources, parts.profileSources)
+		ks, err := keySources(view, ec.SourceFile, relChain, cv.blocks, &parts.tenant.side)
 		if err != nil {
 			return nil, err
 		}
@@ -542,7 +535,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 	}
 	if r.served != nil {
 		ec.NotServed = withNotCarried(ec.NotServed, view, cv.notCarried, relChain)
-		ec.NotServed = withProfileNotFilled(ec.NotServed, view, parts.profileNotFilled)
+		ec.NotServed = withProfileNotFilled(ec.NotServed, view, parts.tenant.notFilled)
 	}
 	ec.DeadEntries = deadEntriesOfView(view, ec.NotServed)
 	return ec, nil
@@ -633,18 +626,17 @@ func (r *effectiveResolver) level(absPath string, b []byte) ChainDefaults {
 // effectiveParts is computeEffectiveConfigChainAt's result.
 type effectiveParts struct {
 	merged, mergedDefaults, tenantRaw map[string]any
-	platformSources                   []PlatformOverlaySource
-	profileSources                    []ProfileOverlaySource
-	profile                           string // EffectiveConfig.BoundProfile
-	// profileNotFilled is each key the elected profile writes that it does
-	// not fill in, because the root declares it without a platform value
-	// → the profile file (PlatformProfiles.expand). nil: none.
-	profileNotFilled map[string]string
-	// override is the tenant side as ONE layer — the tenant file's block
-	// with the platform overlay and the profile filled in — exactly what
-	// `merged` laid over the chain. effectiveView lays it per threshold.
-	// Shared with nothing that writes it.
-	override map[string]any
+	// tenant is the tenant side as walkTenantSide laid it: tenant.side.own
+	// is the side as ONE layer — the tenant file's block with the platform
+	// overlay and the profile filled in — exactly what `merged` laid over
+	// the chain (effectiveView lays it per threshold; shared with nothing
+	// that writes it), with the source of each key, the bound profile
+	// (EffectiveConfig.BoundProfile) and the profile keys not filled in.
+	tenant tenantWalk
+	// platformSources and profileSources are EffectiveConfig's
+	// PlatformOverlay and ProfileOverlay, read off tenant's record.
+	platformSources []PlatformOverlaySource
+	profileSources  []ProfileOverlaySource
 	// hashed is what merged_hash hashes (mergedHashInput): one value per
 	// threshold, as written. merged is the leaf-by-leaf merge beside it.
 	hashed map[string]any
@@ -734,16 +726,28 @@ func computeEffectiveConfigChainAt(
 		fillBuiltinUnder(merged)
 	}
 	chain := merged
-	p, err := tenantSideOf(chain, tenantDoc, tenantID, overlay, profiles)
+	tenantRaw, err := tenantDoc.tenantRaw(tenantID)
 	if err != nil {
 		return effectiveParts{}, err
+	}
+	// The tenant's block is its own copy (TenantDoc.tenantRaw), so
+	// nothing done to it by a caller holding effectiveParts.tenantRaw
+	// reaches the shared document; the walk never writes it.
+	w := walkTenantSide(tenantRaw, overlay, profiles)
+	p := effectiveParts{
+		tenantRaw: tenantRaw,
+		tenant:    w,
+		// chain moves only the attribution of a reserved key the side
+		// writes as null, never a value.
+		platformSources: w.platformSources(overlay, chain),
+		profileSources:  w.profileSources(profiles, chain),
 	}
 	written, err := writtenChain(parsed, builtin)
 	if err != nil {
 		return effectiveParts{}, err // not reached: the fold above read the same parses
 	}
-	p.hashed = mergedHashInput(written, parsed, tenantDoc.spell[tenantID], p.effectiveParts, overlay, profiles)
-	p.merged = mergedAsWritten(deepMerge(chain, p.override), parsed, tenantDoc.spell[tenantID], p.effectiveParts, overlay, profiles)
+	p.hashed = mergedHashInput(written, parsed, tenantDoc.spell[tenantID], w, overlay, profiles)
+	p.merged = mergedAsWritten(deepMerge(chain, w.side.own), parsed, tenantDoc.spell[tenantID], w, overlay, profiles)
 
 	// The merged-defaults state BEFORE the tenant override: `chain` is
 	// untouched by the merge above (deepMerge copies its base), and is
@@ -752,8 +756,11 @@ func computeEffectiveConfigChainAt(
 	// back to: the profile's values (PlatformProfiles.inherited),
 	// then the platform overlay's (platformInherited) — not the whole
 	// platform union (a key the tenant writes as a mapping is replaced
-	// wholesale, so the platform's value for it is not a fallback).
-	pr := profiles.inherited(p.own, p.tenantRaw, overlay)
+	// wholesale, so the platform's value for it is not a fallback). The
+	// profile is the one the side elects: the fill never lays `_profile`
+	// (profileFill skips a key the side sets), so the laid side elects the
+	// one its layers did.
+	pr := profiles.inherited(w.side.own, p.tenantRaw, overlay)
 	pi := platformInherited(overlay, p.tenantRaw)
 	//
 	// Each layer goes on per THRESHOLD, not per spelling
@@ -808,7 +815,7 @@ func computeEffectiveConfigChainAt(
 		p.mergedDefaults = mergeOverSpellings(
 			mergeOverSpellings(chainD, dropShadowedSpellings(pr)), dropShadowedSpellings(pi))
 	}
-	return p.effectiveParts, nil
+	return p, nil
 }
 
 // dropShadowedSpellings is one layer after a canonical-wins dedup
@@ -1172,45 +1179,6 @@ func ParseTenantDoc(b []byte) *TenantDoc {
 	return newTenantDoc(doc)
 }
 
-// tenantMerge is tenantSideOf's result: the effective parts it fills
-// (not merged, hashed or mergedDefaults) and `own`, the tenant block with
-// the platform overlay applied (before profile expansion) — the layer whose
-// `_profile` elects the profile.
-type tenantMerge struct {
-	effectiveParts
-	own map[string]any
-}
-
-// tenantSideOf is the tenant side as one layer (effectiveParts.override):
-// tenantID's override block from the parsed tenant file, with the platform
-// overlay's keys the tenant file does not write filled in first
-// (overlayTenant), then the elected profile's keys neither of those writes
-// (PlatformProfiles.expand). `profiles` nil = no profile expansion. chain is
-// the defaults the layer goes over; it moves only the attribution of a
-// reserved key the layer writes as null (platformSources, profileSources),
-// never a value. The block is the tenant's own copy (TenantDoc.tenantRaw),
-// so nothing done to it here or by a caller holding effectiveParts.tenantRaw
-// reaches the shared document.
-func tenantSideOf(chain map[string]any, tenantDoc *TenantDoc, tenantID string, overlay []PlatformBlock, profiles *PlatformProfiles) (tenantMerge, error) {
-	tenantRaw, err := tenantDoc.tenantRaw(tenantID)
-	if err != nil {
-		return tenantMerge{}, err
-	}
-	own, platformSources := overlayTenant(tenantRaw, overlay, chain)
-	override, profileSources, profileNotFilled := profiles.expand(own, chain)
-	return tenantMerge{
-		effectiveParts: effectiveParts{
-			override:         override,
-			tenantRaw:        tenantRaw,
-			platformSources:  platformSources,
-			profileSources:   profileSources,
-			profileNotFilled: profileNotFilled,
-			profile:          profiles.bound(own),
-		},
-		own: own,
-	}, nil
-}
-
 // mergeDroppedKeys are the override keys deepMerge never takes: a level's
 // `_metadata` reaches no tenant's merged config, wherever it is written.
 var mergeDroppedKeys = map[string]bool{"_metadata": true}
@@ -1531,11 +1499,12 @@ func ComputeMergedHash(
 	if err != nil {
 		return "", err
 	}
-	tm, err := tenantSideOf(written, tenantDoc, tenantID, layers.Overlay, layers.Profiles)
+	tenantRaw, err := tenantDoc.tenantRaw(tenantID)
 	if err != nil {
 		return "", err
 	}
-	return mergedHashOf(mergedHashInput(written, defaultsChain, tenantDoc.spell[tenantID], tm.effectiveParts, layers.Overlay, layers.Profiles))
+	w := walkTenantSide(tenantRaw, layers.Overlay, layers.Profiles)
+	return mergedHashOf(mergedHashInput(written, defaultsChain, tenantDoc.spell[tenantID], w, layers.Overlay, layers.Profiles))
 }
 
 // mergedHashOf is SHA-256 over CanonicalJSON(merged), truncated to 16 hex.

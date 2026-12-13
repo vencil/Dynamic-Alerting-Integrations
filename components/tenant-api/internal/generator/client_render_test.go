@@ -112,6 +112,10 @@ func TestValidate_RenderedPathsAreChecked(t *testing.T) {
 		{"empty segment", func(r map[string]any) { r["files"] = []map[string]any{file("k/r//a.yaml")} }},
 		{"dot segment", func(r map[string]any) { r["files"] = []map[string]any{file("k/r/./a.yaml")} }},
 		{"backslash", func(r map[string]any) { r["files"] = []map[string]any{file("k/r/a\\b.yaml")} }},
+		// The publish marker keeps one path per line.
+		{"line break", func(r map[string]any) { r["files"] = []map[string]any{file("k/r/a\nconf.d/t-b.yaml")} }},
+		{"DEL", func(r map[string]any) { r["files"] = []map[string]any{file("k/r/a\x7f.yaml")} }},
+		{"control char out_dir", func(r map[string]any) { r["out_dir"] = "k/r\t" }},
 		{"outside out_dir", func(r map[string]any) { r["files"] = []map[string]any{file("k/other/a.yaml")} }},
 		{"out_dir prefix only", func(r map[string]any) { r["files"] = []map[string]any{file("k/rx/a.yaml")} }},
 		{"out_dir itself", func(r map[string]any) { r["files"] = []map[string]any{file("k/r")} }},

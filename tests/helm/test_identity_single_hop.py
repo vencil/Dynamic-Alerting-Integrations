@@ -41,10 +41,9 @@ _OAUTH2_PROXY_IMAGE = "oauth2-proxy/oauth2-proxy"
 _OWNER_CHART = "tenant-api"
 #: Charts whose default render refuses on purpose, with the refusal expected:
 #: they need a value to install at all, so their ci/ sets are the only view.
-#: Any other default-render failure fails the fixture.
-_REFUSES_DEFAULTS = {
-    "victorialogs": "needs a Secret for every consumer in auth.existingSecrets",
-}
+#: Any other default-render failure fails the fixture. Empty since #4735: the
+#: charts that refuse bare defaults render on their render base (baseline_args).
+_REFUSES_DEFAULTS: dict[str, str] = {}
 #: One more tenant-api render: an OIDC provider with an extra claim header, so
 #: the configured-header list below is shown to come from the config file
 #: (a name no fixed list carries).

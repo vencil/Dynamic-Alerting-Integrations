@@ -29,12 +29,12 @@ from pathlib import Path
 import pytest
 import yaml
 from _helm_gate import helm_required
-from _render_baseline import EXPORTER_BASELINE_CONFIGMAPS, baseline_args
+from _render_baseline import EXPORTER_BASELINE_CONFIGMAPS, baseline_args, render_base_file
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _EXPORTER = _REPO_ROOT / "helm" / "threshold-exporter"
 _VECTOR = _REPO_ROOT / "helm" / "vector"
-_VECTOR_BASELINE = _REPO_ROOT / "tests" / "helm" / "victorialogs_render_baseline.yaml"
+_VECTOR_BASELINE = render_base_file("victorialogs")
 _GO_READER = _REPO_ROOT / "components" / "tenant-api" / "cmd" / "server" / "logproj_cmd.go"
 _NAMES = ["threshold-config-3f9a1c2b7d", "threshold-config-8e04d6a1f2"]
 _VECTOR_NS = "logging"

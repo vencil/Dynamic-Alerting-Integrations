@@ -94,7 +94,7 @@ package config
 //     and profileFill skips it (a profile may not arm the declared
 //     tier) — the decision ApplyProfiles WARNs about on /metrics, recorded
 //     at the same profileFill's onDeclared on the walker plane
-//     (PlatformProfiles.expand). Named with the profile file and only when
+//     (walkTenantSide). Named with the profile file and only when
 //     the tenant side sets no value of the key (profileFill never reports
 //     one it sets; withProfileNotFilled leaves out one the view holds — a
 //     subtree level valuing it, whose value effective shows and /metrics

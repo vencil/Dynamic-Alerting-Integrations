@@ -8,7 +8,7 @@
  * Add interaction tests inside this describe as the tool's flow
  * stabilizes — don't open a second spec file per tool.
  */
-import { test } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import {
   loadPortalTool,
   runToolSmokeChecks,
@@ -27,5 +27,19 @@ test.describe('Capacity Planner @critical', () => {
   test('uses portal-safe hrefs (TRK-104 regression guard)', async ({ page }) => {
     await loadPortalTool(page, 'capacity-planner');
     await assertNoAbsoluteRootHrefs(page);
+  });
+
+  test('the Cost tab prices the same inputs and keeps the tab in the URL', async ({ page }) => {
+    await loadPortalTool(page, 'capacity-planner');
+    const before = await page.getByRole('tab', { name: /Cost|成本/ });
+    await before.click();
+    await expect(before).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/tab=cost/);
+    const total = page.getByTestId('cost-total');
+    const first = await total.textContent();
+    // More tenants on the shared slider → a higher monthly cost.
+    await page.getByRole('slider').first().fill('400');
+    await expect(total).not.toHaveText(first || '');
+    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 1 });
   });
 });

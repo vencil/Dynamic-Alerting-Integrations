@@ -12,6 +12,7 @@ import {
   calcAlertStormReduction,
   calcTimeToMarket,
   calcAnnualSavings,
+  calcOneTimeSavings,
 } from '../src/interactive/tools/roi-calculator/calc.js';
 
 describe('calcRuleMaintenance', () => {
@@ -69,24 +70,36 @@ describe('calcTimeToMarket', () => {
 });
 
 describe('calcAnnualSavings', () => {
-  it('sums rule (×12), one-time ttm, and on-call fatigue (20% × 12) annual savings', () => {
+  it('sums the recurring savings only: rule (×12) and alert triage (12 min × on-call × 12)', () => {
     const r = calcAnnualSavings({
       ruleSavedHours: 570,
-      ttmSavedHours: 2300 / 60,
       hourlyRate: 75,
       alertReduction: 74,
       oncallStaff: 3,
     });
     expect(r.ruleAnnual).toBe(513000);       // 570 * 12 * 75
-    expect(r.ttmAnnual).toBeCloseTo(2875, 8); // (2300/60) * 75
-    expect(r.alertAnnual).toBeCloseTo(39960, 8); // 74*3*75*0.2*12
-    expect(r.total).toBeCloseTo(513000 + 2875 + 39960, 6);
+    expect(r.alertAnnual).toBeCloseTo(39960, 8); // 74 alerts * 3 staff * 0.2 h * 75 * 12
+    expect(r.total).toBeCloseTo(513000 + 39960, 6);
+    expect(r).not.toHaveProperty('ttmAnnual');
+  });
+
+  it('ignores an onboarding figure: onboarding is not a yearly saving', () => {
+    const base = { ruleSavedHours: 100, hourlyRate: 75, alertReduction: 50, oncallStaff: 2 };
+    const withTtm = calcAnnualSavings({ ...base, ttmSavedHours: 1000 } as any);
+    expect(withTtm.total).toBe(calcAnnualSavings(base).total);
   });
 
   it('total rises with hourly rate', () => {
-    const base = { ruleSavedHours: 100, ttmSavedHours: 10, alertReduction: 50, oncallStaff: 2 };
+    const base = { ruleSavedHours: 100, alertReduction: 50, oncallStaff: 2 };
     const cheap = calcAnnualSavings({ ...base, hourlyRate: 50 });
     const pricey = calcAnnualSavings({ ...base, hourlyRate: 150 });
     expect(pricey.total).toBeGreaterThan(cheap.total);
+  });
+});
+
+describe('calcOneTimeSavings', () => {
+  it('prices the onboarding hours once', () => {
+    expect(calcOneTimeSavings({ ttmSavedHours: 2300 / 60, hourlyRate: 75 }).onboarding)
+      .toBeCloseTo(2875, 8); // (2300/60) * 75
   });
 });

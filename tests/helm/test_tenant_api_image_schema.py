@@ -35,7 +35,8 @@ _ROOT = Path(__file__).resolve().parents[2]
 # ⛔ One literal "helm/tenant-api" string (verify_diff.py maps tests to sources
 # by scanning for literal paths).
 _CHART = _ROOT / "helm/tenant-api"
-_BASELINE = _ROOT / "tests/helm/tenant_api_render_baseline.yaml"
+from _render_baseline import render_base_file  # noqa: E402
+_BASELINE = render_base_file("tenant-api")
 _HAS_HELM = shutil.which("helm") is not None
 _REQUIRE_HELM = helm_required()
 

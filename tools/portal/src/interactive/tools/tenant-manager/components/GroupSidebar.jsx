@@ -40,14 +40,37 @@ import { useState } from "react";  // TRK-233 ESM import
 // fall back to English. Behavior identical in the browser.
 const t = window.__t || ((zh, en) => en);
 
-function GroupSidebar({ groups, activeGroupId, onSelectGroup, onCreateGroup, onDeleteGroup, canWrite }) {
+const hintStyle = {
+  fontSize: 'var(--da-font-size-xs)',
+  color: 'var(--da-color-muted)',
+  margin: 'var(--da-space-1) 0 var(--da-space-2)',
+};
+
+function GroupSidebar({ groups, activeGroupId, onSelectGroup, onCreateGroup, onDeleteGroup, canWrite, selectedCount = 0 }) {
   const [showCreate, setShowCreate] = useState(false);
   const [newGroupId, setNewGroupId] = useState('');
   const [newGroupLabel, setNewGroupLabel] = useState('');
+  const [creating, setCreating] = useState(false);
 
-  const handleCreate = () => {
-    if (newGroupId && newGroupLabel) {
-      onCreateGroup({ id: newGroupId.toLowerCase().replace(/\s+/g, '-'), label: newGroupLabel });
+  // The id as it will be sent (the orchestrator receives this form).
+  const normalizedId = newGroupId.toLowerCase().replace(/\s+/g, '-');
+  // A group's members are the selected tenants, and tenant-api refuses an
+  // empty group; an id already listed would be REPLACED by the PUT.
+  const idTaken = normalizedId !== '' && Object.prototype.hasOwnProperty.call(groups, normalizedId);
+  const canCreate = !creating && normalizedId !== '' && newGroupLabel !== '' && selectedCount > 0 && !idTaken;
+
+  // The form clears only once the group exists; on a refusal it stays
+  // filled in, so the user can correct it.
+  const handleCreate = async () => {
+    if (!canCreate) return;
+    setCreating(true);
+    let created = false;
+    try {
+      created = await onCreateGroup({ id: normalizedId, label: newGroupLabel });
+    } finally {
+      setCreating(false);
+    }
+    if (created) {
       setNewGroupId('');
       setNewGroupLabel('');
       setShowCreate(false);
@@ -57,7 +80,7 @@ function GroupSidebar({ groups, activeGroupId, onSelectGroup, onCreateGroup, onD
   const groupEntries = Object.entries(groups);
 
   return (
-    <div style={styles.sidebar} role="complementary" aria-label={t('群組管理側欄', 'Group management sidebar')} aria-live="polite" aria-atomic="true">
+    <div style={styles.sidebar} role="complementary" aria-label={t('群組管理側欄', 'Group management sidebar')}>
       <div style={styles.sidebarTitle}>
         <span>{t('群組', 'Groups')} ({groupEntries.length})</span>
         {canWrite && (
@@ -82,7 +105,14 @@ function GroupSidebar({ groups, activeGroupId, onSelectGroup, onCreateGroup, onD
             placeholder="e.g., production-dba"
             value={newGroupId}
             onChange={e => setNewGroupId(e.target.value)}
+            aria-invalid={idTaken}
+            aria-describedby={idTaken ? 'new-group-id-taken' : undefined}
           />
+          {idTaken && (
+            <div id="new-group-id-taken" role="status" data-testid="new-group-id-taken" style={hintStyle}>
+              {t(`群組「${normalizedId}」已存在，請改用其他 ID。`, `Group "${normalizedId}" already exists. Choose a different ID.`)}
+            </div>
+          )}
           <label htmlFor="new-group-label" style={styles.formLabel}>{t('顯示名稱', 'Display Label')}</label>
           <input
             id="new-group-label"
@@ -91,7 +121,17 @@ function GroupSidebar({ groups, activeGroupId, onSelectGroup, onCreateGroup, onD
             value={newGroupLabel}
             onChange={e => setNewGroupLabel(e.target.value)}
           />
-          <button onClick={handleCreate} style={{ ...styles.button, ...styles.buttonSmall, width: '100%' }}>
+          {selectedCount === 0 && (
+            <div role="status" data-testid="new-group-no-members" style={hintStyle}>
+              {t('先在列表中勾選要放進群組的租戶。', 'First select the tenants to put in the group.')}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={!canCreate}
+            style={{ ...styles.button, ...styles.buttonSmall, width: '100%', ...(!canCreate ? styles.buttonDisabled : {}) }}
+          >
             {t('建立群組', 'Create Group')}
           </button>
         </div>

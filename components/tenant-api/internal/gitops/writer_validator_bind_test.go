@@ -38,7 +38,7 @@ type externalCommitValidator struct {
 	made []string
 }
 
-func (v *externalCommitValidator) ValidateWrites(_ context.Context, base string, _ []ProposedFile) (*KeyVerdict, error) {
+func (v *externalCommitValidator) ValidateWrites(_ context.Context, base string, _ []ProposedFile) (*Judgement, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if err := os.WriteFile(filepath.Join(v.dir, "outside.txt"), []byte(base), 0o644); err != nil {

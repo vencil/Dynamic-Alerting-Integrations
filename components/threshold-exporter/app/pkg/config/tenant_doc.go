@@ -369,7 +369,7 @@ func tenantsWriteProfile(block map[string]any) bool {
 //
 // A null, a sequence and a mapping without `default:` are left as the
 // generic decode gave them. A null keeps its meaning in the overlay (see
-// overlayTenant). For the other two the planes differ in what they read:
+// walkTenantSide). For the other two the planes differ in what they read:
 // /metrics serialises the value to YAML text and elects that as a name —
 // normally an unknown profile, with ApplyProfiles' WARN — while the walker
 // elects no profile (profileNameOf). They serve the same values UNLESS a

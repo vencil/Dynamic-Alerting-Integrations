@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import RULE from '../src/interactive/tools/_common/data/tenant-id.json';
+import { isValidTenantId } from '../src/interactive/tools/_common/validation/tenant-id.js';
 
 /**
  * ADR-035: the portal's tenant-id.json is generated from
@@ -26,14 +27,19 @@ describe('tenant-id.json ↔ tenant-config.schema.json', () => {
   });
 });
 
-describe('tenant-id rule verdicts (shared case table)', () => {
-  const re = new RegExp(RULE.pattern);
+// The verdicts are asked of isValidTenantId, the one reader every portal page
+// that takes a tenant id calls (config-lint, alert-builder, routing-trace).
+describe('isValidTenantId verdicts (shared case table)', () => {
   it('accepts every valid case', () => {
     expect(cases.valid.length).toBeGreaterThan(0);
-    for (const id of cases.valid) expect(re.test(id), JSON.stringify(id)).toBe(true);
+    for (const id of cases.valid) expect(isValidTenantId(id), JSON.stringify(id)).toBe(true);
   });
   it('rejects every invalid case', () => {
     expect(cases.invalid.length).toBeGreaterThan(0);
-    for (const id of cases.invalid) expect(re.test(id), JSON.stringify(id)).toBe(false);
+    for (const id of cases.invalid) expect(isValidTenantId(id), JSON.stringify(id)).toBe(false);
+  });
+  it('rejects a non-string (a YAML key read as a number is no tenant id)', () => {
+    expect(isValidTenantId(123 as unknown as string)).toBe(false);
+    expect(isValidTenantId(undefined as unknown as string)).toBe(false);
   });
 });

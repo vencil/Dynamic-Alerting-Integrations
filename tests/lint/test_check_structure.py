@@ -32,7 +32,6 @@ class TestCheckToolsRoot:
         tracked = _fake_tracked(
             "scripts/tools/_lib_python.py",
             "scripts/tools/validate_all.py",
-            "scripts/tools/vendor_download.sh",
         )
         assert cs.check_tools_root(tmp_path, tracked) == []
 

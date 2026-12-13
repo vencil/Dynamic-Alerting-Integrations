@@ -3,11 +3,10 @@
 
 Why this exists
 ---------------
-docs/assets/tool-registry.yaml is the SSOT for the 43-ish portal
-tools (Hub cards, search, journey-phase routing
-all key off it). When a JSX file gets renamed / deleted but the
+docs/assets/tool-registry.yaml is the SSOT for the portal tools
+(Hub cards, search, journey-phase routing all key off it). When a JSX file gets renamed / deleted but the
 registry isn't updated, or when a new JSX file lands in
-docs/interactive/tools/ but never gets a registry entry, the Hub
+tools/portal/src/interactive/tools/ but never gets a registry entry, the Hub
 silently drops the tool from the catalog.
 
 This lint catches both directions:
@@ -15,7 +14,7 @@ This lint catches both directions:
   1. **Registry-orphan**: registry entry whose `file:` path doesn't
      resolve on disk. Hub link will 404.
 
-  2. **JSX-orphan**: a `.jsx` file under docs/interactive/tools/ that
+  2. **JSX-orphan**: a `.jsx` file under tools/portal/src/interactive/tools/ that
      isn't referenced by any registry entry. Either it should be
      registered (forgotten step) or it's an internal helper that
      should sit under a known opt-out path.
@@ -25,13 +24,13 @@ Internal opt-out paths (not flagged as JSX-orphans)
   - `_common/`           — PR-portal-1 shared library
   - `tenant-manager/`    — PR-2d (#153) sub-component subdirectory
   - `operator-setup-wizard/` — PR-portal-4 sub-component subdirectory
-  - `platform-health/`   — sub-component subdirectory (mirrors
-    tenant-manager/; the tool entry is top-level platform-health.jsx)
+  - `health-dashboard/`  — sub-component subdirectory (mirrors
+    tenant-manager/; the tool entry is top-level health-dashboard.jsx)
   - top-level files matching `portal-shared.jsx` / `*Tab.jsx` —
     consumed via window.__portalShared by the Self-Service Portal
     tabs, not directly via the Hub
 
-Anything else under docs/interactive/tools/ is expected to have a
+Anything else under tools/portal/src/interactive/tools/ is expected to have a
 registry entry.
 
 Usage
@@ -70,7 +69,7 @@ INTERNAL_DIR_PREFIXES = (
     "_common/",
     "tenant-manager/",
     "operator-setup-wizard/",
-    "platform-health/",
+    "health-dashboard/",
 )
 INTERNAL_FILE_PATTERNS = {
     "portal-shared.jsx",
@@ -138,7 +137,7 @@ def main() -> int:
                 f"registry-orphan: '{key}' file: '{rel}' does not exist on disk"
             )
 
-    # Direction 2: every top-level .jsx under docs/interactive/tools/
+    # Direction 2: every .jsx under tools/portal/src/interactive/tools/
     # appears in the registry, except internal opt-outs.
     tools_dir = JSX_ROOT / "interactive" / "tools"
     if tools_dir.exists():
@@ -165,7 +164,8 @@ def main() -> int:
     print(
         "\nFix: either add a registry entry under docs/assets/tool-registry.yaml "
         "for the orphan, OR move the file under one of the internal opt-out "
-        "paths (_common/, tenant-manager/, operator-setup-wizard/, *Tab.jsx, "
+        "paths (_common/, tenant-manager/, operator-setup-wizard/, platform-health/, "
+        "*Tab.jsx, "
         "portal-shared.jsx)."
     )
     return EXIT_VIOLATION

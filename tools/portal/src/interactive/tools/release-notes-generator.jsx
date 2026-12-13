@@ -2,10 +2,6 @@
 title: "Release Notes Generator"
 version: v2.9.0
 lang: en
-dependencies: [
-  "release-notes-generator/changelog.js",
-  "_common/hooks/useCopyToClipboard.js"
-]
 ---
 
 import React, { useState, useMemo } from 'react';

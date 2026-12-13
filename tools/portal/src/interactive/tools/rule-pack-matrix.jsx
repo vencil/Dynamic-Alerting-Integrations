@@ -34,7 +34,6 @@ const PACKS = PACK_ORDER
   });
 
 const CATEGORIES = [...new Set(PACKS.map(p => p.cat))];
-const ALL_METRIC_TYPES = [...new Set(PACKS.flatMap(p => p.metrics))].sort();
 
 export default function RulePackMatrix() {
   const [filterCat, setFilterCat] = useState('all');

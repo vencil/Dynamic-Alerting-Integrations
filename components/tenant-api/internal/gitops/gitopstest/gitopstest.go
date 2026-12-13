@@ -17,8 +17,8 @@ import (
 // Permissive is a gitops.WriteValidator that passes every write.
 type Permissive struct{}
 
-// ValidateWrites passes, with no key verdict.
-func (Permissive) ValidateWrites(context.Context, string, []gitops.ProposedFile) (*gitops.KeyVerdict, error) {
+// ValidateWrites passes, with no key verdict and no split.
+func (Permissive) ValidateWrites(context.Context, string, []gitops.ProposedFile) (*gitops.Judgement, error) {
 	return nil, nil
 }
 

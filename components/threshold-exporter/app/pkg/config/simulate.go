@@ -149,7 +149,7 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 	tenantPath := path.Join(tenantDir, "tenant.yaml")
 	files[tenantPath] = req.TenantYAML
 
-	root, err := rejectWhatTheExporterSkips(req)
+	doc, root, err := rejectWhatTheExporterSkips(req)
 	if err != nil {
 		return nil, err
 	}
@@ -164,42 +164,43 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 	}
 
 	chain := graph.TenantDefaults[req.TenantID]
-	// Each level read once (ParseChainDefaults), for the merge,
-	// merged_hash and the view alike, as ResolveEffective reads them.
-	levels := make([]ChainDefaults, len(chain))
 	rootLevel := -1
 	for i, dp := range chain {
-		levels[i] = ParseChainDefaults(files[dp])
 		if path.Dir(dp) == SimRoot {
 			rootLevel = i
 		}
 	}
 
-	// The request tree is in memory: its root entry, when it has one, is
-	// read and parsed (rejectWhatTheExporterSkips refused it otherwise), so
-	// the built-in layer is never withheld here. The merge is told no root
-	// level (it moves only mergedDefaults, which a simulation does not
-	// return).
-	parts, err := computeEffectiveConfigChainAt(ParseTenantDoc(req.TenantYAML), req.TenantID, len(levels),
-		func(i int) ChainDefaults { return levels[i] }, nil, simulateProfiles(chain, root), -1, true)
+	// The answer is /effective's (answerTenant), from the records
+	// /effective reads: the tenant file's own (doc, kept by the decode that
+	// judged it, as the build keeps it — WrittenTenantsOf), each level's
+	// ParseChainDefaults read once (effectiveResolver.level), the profile set
+	// off L0's record. The request tree is in memory: its root entry, when it
+	// has one, is read and parsed (rejectWhatTheExporterSkips refused it
+	// otherwise), so the built-in layer is never withheld here. No platform
+	// overlay: see the header.
+	a, err := answerTenant(doc, req.TenantID, len(chain),
+		func(i int) ChainDefaults { return ParseChainDefaults(files[chain[i]]) },
+		nil, simulateProfiles(chain, root), rootLevel, true)
 	if err != nil {
 		return nil, fmt.Errorf("simulate merge: %w", err)
 	}
-	mergedHash, err := mergedHashOf(parts.hashed)
+	mergedHash, err := mergedHashOf(a.parts.hashed)
 	if err != nil {
 		return nil, fmt.Errorf("simulate hash: %w", err)
 	}
 
 	// effective_config is the per-threshold view /effective
 	// reports (effectiveView), merged_hash the values as written
-	// (mergedHashInput) — as ResolveEffective builds them, so a simulate
-	// response stays the /effective answer for the same tree.
+	// (mergedHashInput) — built by the function ResolveEffective builds
+	// them with, so a simulate response stays the /effective answer for the
+	// same tree.
 	return &SimulateResponse{
 		TenantID:      req.TenantID,
 		SourceHash:    ComputeSourceHash(req.TenantYAML),
 		MergedHash:    mergedHash,
 		DefaultsChain: append([]string(nil), chain...),
-		Config:        effectiveView(chainViewOf(levels, rootLevel, true), parts.override),
+		Config:        a.view,
 	}, nil
 }
 
@@ -235,7 +236,10 @@ func simulateProfiles(chain []string, root *ThresholdConfig) *PlatformProfiles {
 //
 //   - tenant_yaml is judged with ParseTenantFile — the walker's decode of a
 //     tenant file (parseTenantDecls). A file it rejects declares no tenant on
-//     any plane: the exporter skips it whole (WARN, parse_failure).
+//     any plane: the exporter skips it whole (WARN, parse_failure). A file
+//     it accepts is returned as that decode's record of its tenants as
+//     written (ThresholdConfig.written) — what the merge reads, so the bytes
+//     are not parsed again (ParseTenantDoc).
 //   - L0 is judged with parseRootPlatformFile — the decode the flat plane
 //     gives the ROOT `_defaults.yaml` (ParseConfigFile's verdict, with the
 //     record simulateProfiles reads; the decode is returned). A file it
@@ -272,18 +276,19 @@ func simulateProfiles(chain []string, root *ThresholdConfig) *PlatformProfiles {
 // ⛔ THE MESSAGE IS CAPPED (capDecodeError). yaml.v3 reports one line per
 // type error, so a large payload of wrong-typed values turned into a
 // multi-megabyte {error} (measured: 716 KB in → 3.26 MB of message out).
-func rejectWhatTheExporterSkips(req SimulateRequest) (*ThresholdConfig, error) {
-	if _, err := ParseTenantFile(req.TenantYAML); err != nil {
-		return nil, fmt.Errorf("simulate: tenant_yaml: the exporter would skip this tenant file: %s", capDecodeError(err))
+func rejectWhatTheExporterSkips(req SimulateRequest) (*TenantDoc, *ThresholdConfig, error) {
+	tenant, err := ParseTenantFile(req.TenantYAML)
+	if err != nil {
+		return nil, nil, fmt.Errorf("simulate: tenant_yaml: the exporter would skip this tenant file: %s", capDecodeError(err))
 	}
 	if len(req.DefaultsChainYAML) == 0 {
-		return nil, nil
+		return tenant.written, nil, nil
 	}
 	root, err := parseRootPlatformFile(req.DefaultsChainYAML[0])
 	if err != nil {
-		return nil, fmt.Errorf("simulate: defaults_chain_yaml[0] (L0, root _defaults.yaml): the exporter would skip this defaults file, dropping every key in it: %s", capDecodeError(err))
+		return nil, nil, fmt.Errorf("simulate: defaults_chain_yaml[0] (L0, root _defaults.yaml): the exporter would skip this defaults file, dropping every key in it: %s", capDecodeError(err))
 	}
-	return &root, nil
+	return tenant.written, &root, nil
 }
 
 // simulateErrorLines / simulateErrorBytes bound a decode error's rendering

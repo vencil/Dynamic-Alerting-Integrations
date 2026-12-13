@@ -1,81 +1,44 @@
 ---
-title: "Tenant Health Dashboard"
+title: "Health Dashboard"
 version: v2.9.0
 lang: en
 ---
 
 import React, { useState, useEffect } from 'react';
 import { severityBadgeClass } from './_common/format/severity.js';
+import { TabBar, TabPanel, useTabParam } from './_common/components/TabBar.jsx';
+import { TENANT_HEALTH, tenantGauges } from './health-dashboard/fixtures/tenants.js';
+import { PlatformTab } from './health-dashboard/PlatformTab.jsx';
 
 const t = window.__t || ((zh, en) => en);
 
-const MOCK_TENANTS = {
-  'db-a': {
-    name: 'db-a',
-    mode: 'normal',
-    rulePacks: ['mariadb', 'kubernetes'],
-    routing: { type: 'webhook', target: 'https://webhook.example.com/alerts' },
-    thresholds: {
-      mysql_connection_usage_percent: { threshold: 70, current: 52, unit: '%' },
-      mysql_connection_usage_percent_critical: { threshold: 95, current: 52, unit: '%' },
-      mysql_threads_running: { threshold: 30, current: 18, unit: 'threads' },
-      mysql_slow_queries: { threshold: 10, current: 2.4, unit: '/s' },
-    },
-    alerts: [
-      { name: 'MariaDBHighConnections', state: 'ok', severity: 'warning' },
-      { name: 'MariaDBHighConnectionsCritical', state: 'ok', severity: 'critical' },
-      { name: 'MariaDBHighThreadsRunning', state: 'ok', severity: 'warning' },
-    ],
-    maintenanceExpires: null,
-  },
-  'db-b': {
-    name: 'db-b',
-    mode: 'normal',
-    rulePacks: ['postgresql', 'kubernetes'],
-    routing: { type: 'slack', target: '#db-b-alerts' },
-    thresholds: {
-      pg_connections: { threshold: 150, current: 134, unit: 'conn' },
-      pg_connections_critical: { threshold: 200, current: 134, unit: 'conn' },
-      pg_cache_hit_ratio: { threshold: 85, current: 91.2, unit: '%', inverted: true },
-      pg_query_time: { threshold: 5000, current: 3210, unit: 'ms' },
-    },
-    alerts: [
-      { name: 'PostgreSQLHighConnections', state: 'firing', severity: 'warning', since: '8m ago', value: '134 > 150' },
-      { name: 'PostgreSQLHighConnectionsCritical', state: 'ok', severity: 'critical' },
-      { name: 'PostgreSQLLowCacheHit', state: 'ok', severity: 'warning' },
-    ],
-    maintenanceExpires: null,
-  },
-  'cache': {
-    name: 'cache',
-    mode: 'maintenance',
-    rulePacks: ['redis', 'kubernetes'],
-    routing: { type: 'email', target: 'ops@example.com' },
-    thresholds: {
-      redis_memory: { threshold: 80, current: 88, unit: '%' },
-      redis_memory_critical: { threshold: 95, current: 88, unit: '%' },
-      redis_evictions: { threshold: 1000, current: 2340, unit: '/s' },
-    },
-    alerts: [
-      { name: 'RedisHighMemory', state: 'suppressed', severity: 'warning', reason: 'Maintenance mode' },
-      { name: 'RedisHighEvictions', state: 'suppressed', severity: 'warning', reason: 'Maintenance mode' },
-    ],
-    maintenanceExpires: '2026-03-20T06:00:00Z',
-  },
-};
+// A reading in its threshold key's catalog unit, shortened for a gauge label.
+function formatReading(value, unit) {
+  if (unit.startsWith('bytes')) return (value / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+  if (unit.startsWith('%')) return value + '%';
+  if (unit === 'seconds') return value + 's';
+  return value + ' ' + unit;
+}
 
-function GaugeBar({ label, current, threshold, unit, inverted }) {
-  const pct = inverted ? (current / 100) * 100 : Math.min((current / threshold) * 100, 100);
-  const danger = inverted ? current < threshold : current > threshold * 0.9;
-  const warn = inverted ? current < threshold * 1.1 : current > threshold * 0.75;
+function GaugeBar({ label, current, threshold, unit, declared }) {
+  const pct = Math.min((current / threshold) * 100, 100);
+  const danger = current >= threshold;
+  const warn = current > threshold * 0.75;
   const color = danger ? 'bg-red-500' : warn ? 'bg-amber-400' : 'bg-green-500';
 
   const barStyle = { width: Math.min(pct, 100) + '%' };
   return (
     <div className="mb-3">
       <div className="flex justify-between text-xs mb-1">
-        <span className="text-slate-600 font-medium">{label}</span>
-        <span className="font-mono text-slate-500">{current}{unit} / {threshold}{unit}</span>
+        <span className="text-slate-600 font-medium">
+          {label}
+          {declared && (
+            <span className="ml-1 text-[color:var(--da-color-muted)]" title={t('平台只宣告此鍵、不給值；這是參考值，租戶須自行設定', 'The platform declares this key without a value; this is a reference a tenant sets themselves')}>
+              {t('（參考值）', '(reference)')}
+            </span>
+          )}
+        </span>
+        <span className="font-mono text-slate-500">{formatReading(current, unit)} / {formatReading(threshold, unit)}</span>
       </div>
       <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
         <div className={'h-full ' + color + ' rounded-full transition-all'} style={barStyle}></div>
@@ -102,9 +65,9 @@ function Countdown({ expiresISO }) {
   return <span className="font-mono text-sm font-semibold text-amber-700">{remaining}</span>;
 }
 
-export default function HealthDashboard() {
+function TenantTab() {
   const [selectedTenant, setSelectedTenant] = useState('db-a');
-  const tenant = MOCK_TENANTS[selectedTenant];
+  const tenant = TENANT_HEALTH[selectedTenant];
 
   const firingCount = tenant.alerts.filter(a => a.state === 'firing').length;
   const suppressedCount = tenant.alerts.filter(a => a.state === 'suppressed').length;
@@ -122,7 +85,7 @@ export default function HealthDashboard() {
 
         {/* Tenant Selector */}
         <div className="flex gap-2 mb-6">
-          {Object.keys(MOCK_TENANTS).map(key => (
+          {Object.keys(TENANT_HEALTH).map(key => (
             <button
               key={key}
               onClick={() => setSelectedTenant(key)}
@@ -131,7 +94,7 @@ export default function HealthDashboard() {
               }`}
             >
               {key}
-              {MOCK_TENANTS[key].alerts.some(a => a.state === 'firing') && (
+              {TENANT_HEALTH[key].alerts.some(a => a.state === 'firing') && (
                 <span className="ml-1.5 inline-block w-2 h-2 bg-red-500 rounded-full"></span>
               )}
             </button>
@@ -177,8 +140,8 @@ export default function HealthDashboard() {
           {/* Threshold Gauges */}
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
             <h3 className="text-sm font-semibold text-slate-900 mb-4">{t('閾值儀表', 'Threshold Gauges')}</h3>
-            {Object.entries(tenant.thresholds).map(([key, m]) => (
-              <GaugeBar key={key} label={key} current={m.current} threshold={m.threshold} unit={m.unit} inverted={m.inverted} />
+            {tenantGauges(tenant).map((g) => (
+              <GaugeBar key={g.key} label={g.key} current={g.current} threshold={g.threshold} unit={g.unit} declared={g.declared} />
             ))}
           </div>
 
@@ -217,6 +180,27 @@ export default function HealthDashboard() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+// Two views of one simulated platform: a single tenant's thresholds and
+// alerts, and the platform-wide component / tenant / Rule Pack overview (the
+// former platform-health page; its old key is an alias of ?tab=platform in
+// jsx-loader).
+const TABS = [
+  { id: 'tenant', label: t('租戶檢視', 'Tenant view') },
+  { id: 'platform', label: t('平台檢視', 'Platform view') },
+];
+
+export default function HealthDashboard() {
+  const [tab, setTab] = useTabParam(TABS.map((x) => x.id), 'tenant');
+  return (
+    <div>
+      <TabBar tabs={TABS} active={tab} onSelect={setTab} label={t('檢視', 'View')} />
+      <TabPanel id={tab}>
+        {tab === 'platform' ? <PlatformTab /> : <TenantTab />}
+      </TabPanel>
     </div>
   );
 }
