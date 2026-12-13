@@ -145,6 +145,28 @@ describe('TenantManager — offline copy (#3306)', () => {
     expect(screen.queryByLabelText(/Tenant: t-(old|none) — production normal/)).toBeNull();
   });
 
+  it('stat cards: a value the copy does not hold is "—" with its reason, never a blank label or "unknown"', async () => {
+    stubAssign();
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      const u = String(url);
+      if (u.includes('platform-data.json')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          tenant_metadata: { 't-a': {}, 't-b': {} },
+        }) } as any);
+      }
+      return Promise.reject(new Error('no API on this host'));
+    }));
+    render(<TenantManager />);
+    await screen.findByText('Total Tenants');
+    const cards = await screen.findAllByTestId('stat-card');
+    const text = cards.map((c) => c.textContent);
+    expect(text).toEqual([
+      '2Total Tenants',
+      '—EnvironmentTheir config sets no environment.',
+      '—ModeThe offline copy holds no mode; it is derived from config once tenant-api answers.',
+    ]);
+  });
+
   it('offers no group delete over the offline copy, even with /api/v1/me granting write', async () => {
     stubAssign();
     const deletes: string[] = [];
