@@ -20,7 +20,9 @@ const t = window.__t || ((zh, en) => en);
  * The nine external-review defenses are woven into the state machine:
  *   - Reef 4: a 400 returns Violations[] → flag the offending recipe(s).
  *   - Reef 5: edit is name-based by the ORIGINAL name (rename-safe).
- *   - Reef 6: a 409 is non-destructive — keep the user's work, offer copy.
+ *   - Reef 6: a 409 is non-destructive — keep the user's work, offer copy,
+ *     and load the current version here to compare: the user keeps theirs
+ *     (based on the current hash) or takes the current one.
  *   - Reef 7: a strict isSubmitting lock kills the double-submit false-409.
  *   - Reef 8: a dirty-state guard intercepts backdrop / ESC / X close.
  *   - Reef 9: a Just-In-Time fresh GET on open — never the grid's stale hash.
@@ -62,12 +64,27 @@ function defaultSaveCustomAlerts(tenantId, payload, baseHash) {
     headers: { 'X-DA-Base-Hash': baseHash },
     body: payload,
   }).then(answered).then((r) => ({
-    // Read by status: a committed STATE_RELOAD_FAILED is shown by its code.
-    ok: r.status >= 200 && r.status < 300,
+    // apiRequest's reading: a committed STATE_RELOAD_FAILED is ok (it was
+    // saved) with `committed` set, never a failure.
+    ok: r.ok,
+    committed: Boolean(r.committed),
     status: r.status,
     data: r.data || {},
     retryAfter: r.retryAfterS == null ? null : String(r.retryAfterS),
   }));
+}
+
+// What differs between the recipes being saved and the current ones, by
+// name: only in mine, only in the current version, in both but not equal.
+function diffRecipes(mine, current) {
+  const byName = (list) => new Map(list.map((r) => [r.name, JSON.stringify(r)]));
+  const a = byName(mine);
+  const b = byName(current);
+  return {
+    onlyMine: [...a.keys()].filter((n) => !b.has(n)),
+    onlyCurrent: [...b.keys()].filter((n) => !a.has(n)),
+    changed: [...a.keys()].filter((n) => b.has(n) && a.get(n) !== b.get(n)),
+  };
 }
 
 function summarizeRecipe(rec) {
@@ -126,7 +143,10 @@ function CustomAlertsModal(props) {
   const [warnings, setWarnings] = useState([]);
   const liveRef = useRef(true);
 
-  const isDirty = JSON.stringify(recipes) !== originalJSON || phase === 'form';
+  // `changed`: the list differs from what tenant-api has — Save and
+  // Discard need it. `isDirty` also counts a recipe form left open.
+  const changed = JSON.stringify(recipes) !== originalJSON;
+  const isDirty = changed || phase === 'form';
   // Unsaved edits live only on this page: while there are any, a 401 from
   // any request (its own save, the page's background polls) must not send
   // the browser to sign in and lose them (apiFetch honours the hold). Let go
@@ -233,9 +253,7 @@ function CustomAlertsModal(props) {
     setRecipes((prev) => prev.filter((r) => r.name !== name));
   }
 
-  function save() {
-    if (isSubmitting || !pageWrites) return; // Reef 7: ignore re-entrant clicks
-    setIsSubmitting(true);
+  function clearSaveState() {
     setNotice('');
     setViolations([]);
     setConflict(null);
@@ -244,6 +262,74 @@ function CustomAlertsModal(props) {
     setFileDirtySave(null);
     setSaveError(null);
     setWarnings([]);
+  }
+
+  // Back to the list tenant-api has; asks first (the edits are lost).
+  async function discardChanges() {
+    if (!changed || isSubmitting) return;
+    const ok = await confirm({
+      tone: 'danger',
+      title: t('放棄所有未儲存的變更？', 'Discard all unsaved changes?'),
+      consequence: t('清單回到上次載入或儲存時的樣子，這次的新增、修改和刪除都會遺失；tenant-api 上的告警不受影響。',
+        'The list goes back to how it was when last loaded or saved; the recipes you added, changed or deleted are lost. The alerts in tenant-api are not touched.'),
+      confirmLabel: t('放棄變更', 'Discard changes'),
+      cancelLabel: t('繼續編輯', 'Keep editing'),
+    });
+    if (!ok || !liveRef.current) return;
+    setRecipes(JSON.parse(originalJSON));
+    clearSaveState();
+  }
+
+  // Reef 6, then: read the current version and show how it differs. Nothing
+  // is sent; the user picks one side below.
+  async function loadCurrentForConflict() {
+    if (!conflict || conflict.loading) return;
+    setConflict((c) => ({ ...c, loading: true, loadError: '' }));
+    let d;
+    try {
+      d = await fetchTenant(tenantId);
+    } catch (e) {
+      if (liveRef.current) setConflict((c) => c && { ...c, loading: false, loadError: String((e && e.message) || e) });
+      return;
+    }
+    if (!liveRef.current) return;
+    if (!d || d.managed_by === 'git' || d.config_error || d.raw_yaml_withheld === true || !d.source_hash) {
+      setConflict((c) => c && {
+        ...c, loading: false,
+        loadError: t('目前的版本無法在這裡比對或寫入（例如已改由 git 管理、設定檔無法載入，或你已沒有寫入權限）。請先複製備份。',
+          'The current version cannot be compared or written here (for example it is now managed in git, its file cannot be loaded, or you no longer have write permission). Copy a backup first.'),
+      });
+      return;
+    }
+    const current = Array.isArray(d.custom_alerts) ? d.custom_alerts : [];
+    setConflict((c) => c && { ...c, loading: false, current, currentHash: d.source_hash, diff: diffRecipes(recipes, current) });
+  }
+
+  // Keep mine: the current version becomes the base, so Save replaces it
+  // with this list (the user saves; nothing is sent here).
+  function keepMine() {
+    if (!conflict || !conflict.current) return;
+    setBaseHash(conflict.currentHash);
+    setOriginalJSON(JSON.stringify(conflict.current));
+    setConflict(null);
+    setNotice(t('已改以最新版本為基準。按「儲存並提交」會以你的清單取代它。',
+      'The current version is now the base. Save & commit replaces it with your list.'));
+  }
+
+  // Take theirs: the current version replaces the edits.
+  function takeCurrent() {
+    if (!conflict || !conflict.current) return;
+    setRecipes(conflict.current);
+    setBaseHash(conflict.currentHash);
+    setOriginalJSON(JSON.stringify(conflict.current));
+    setConflict(null);
+    setNotice(t('已載入最新版本，你的變更已捨棄。', 'Loaded the current version; your changes were dropped.'));
+  }
+
+  function save() {
+    if (isSubmitting || !pageWrites || !changed) return; // Reef 7: ignore re-entrant clicks
+    setIsSubmitting(true);
+    clearSaveState();
     saveCustomAlerts(tenantId, { custom_alerts: recipes }, baseHash)
       .then((res) => {
         if (!liveRef.current) return;
@@ -251,7 +337,12 @@ function CustomAlertsModal(props) {
         if (res.ok) {
           setBaseHash((res.data && res.data.source_hash) || baseHash);
           setOriginalJSON(JSON.stringify(recipes));
-          setNotice(t('已儲存。', 'Saved.'));
+          // A committed STATE_RELOAD_FAILED: saved, but this server has not
+          // loaded it yet — a success with that said, never a failure.
+          setNotice(res.committed
+            ? t('已儲存並提交；這台 tenant-api 還沒重新載入，暫時讀到的可能仍是舊內容。', 'Saved and committed; this tenant-api has not reloaded yet, so reads may show the old content for a while.')
+              + ((res.data && res.data.error) ? ` (${res.data.error})` : '')
+            : t('已儲存。', 'Saved.'));
           // #1231: surface the API's non-blocking advisories verbatim
           // (pass-through — the message text is owned by the backend).
           setWarnings(Array.isArray(res.data && res.data.warnings) ? res.data.warnings : []);
@@ -457,13 +548,48 @@ function CustomAlertsModal(props) {
           {conflict && (
             <div className="mb-3 p-3 rounded-md border-l-2 border-[color:var(--da-color-warning)] bg-[color:var(--da-color-warning-soft)]" data-testid="conflict">
               <p className="text-sm">
-                {t('遠端設定已被其他人更新。你的編輯已保留 —— 請先複製備份，再重整頁面重試。',
-                  'The remote config was updated by someone else. Your edits are kept — copy a backup, then refresh and retry.')}
+                {t('遠端設定已被其他人更新。你的編輯已保留 —— 可以載入最新版本比對，再決定保留哪一邊。',
+                  'The remote config was updated by someone else. Your edits are kept — load the current version to compare, then choose which to keep.')}
               </p>
-              <button type="button" className={btn + ' mt-2'} data-testid="copy-backup"
-                onClick={() => copy(JSON.stringify(recipes, null, 2))}>
-                {t('複製目前 recipe 備份', 'Copy current recipes')}
-              </button>
+              {conflict.loadError && (
+                <p className="text-sm mt-1 text-[color:var(--da-color-error-text)]" role="alert" data-testid="conflict-load-error">{conflict.loadError}</p>
+              )}
+              {conflict.diff && (
+                <div className="text-sm mt-2" data-testid="conflict-diff">
+                  {[
+                    ['only-mine', conflict.diff.onlyMine, t('只在你的清單：', 'Only in yours:')],
+                    ['only-current', conflict.diff.onlyCurrent, t('只在最新版本：', 'Only in the current version:')],
+                    ['changed', conflict.diff.changed, t('兩邊內容不同：', 'Different in each:')],
+                  ].filter(([, names]) => names.length > 0).map(([key, names, label]) => (
+                    <p key={key} data-testid={`conflict-${key}`}>{label} <span className="font-mono">{names.join(', ')}</span></p>
+                  ))}
+                  {!conflict.diff.onlyMine.length && !conflict.diff.onlyCurrent.length && !conflict.diff.changed.length && (
+                    <p data-testid="conflict-same">{t('兩邊的 recipe 相同。', 'The recipes are the same on both sides.')}</p>
+                  )}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2 mt-2">
+                <button type="button" className={btn} data-testid="copy-backup"
+                  onClick={() => copy(JSON.stringify(recipes, null, 2))}>
+                  {t('複製目前 recipe 備份', 'Copy current recipes')}
+                </button>
+                {!conflict.diff && (
+                  <button type="button" className={btn} data-testid="conflict-reload" disabled={conflict.loading}
+                    onClick={loadCurrentForConflict}>
+                    {conflict.loading ? t('載入中…', 'Loading…') : t('載入最新版本比對', 'Load the current version to compare')}
+                  </button>
+                )}
+                {conflict.diff && (
+                  <>
+                    <button type="button" className={btn} data-testid="conflict-keep-mine" onClick={keepMine}>
+                      {t('保留我的（之後儲存會取代最新版本）', 'Keep mine (saving then replaces the current version)')}
+                    </button>
+                    <button type="button" className={btn} data-testid="conflict-take-current" onClick={takeCurrent}>
+                      {t('改用最新版本（捨棄我的）', 'Use the current version (drop mine)')}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           )}
           {notice && <p className="mb-3 text-sm pl-2 border-l-2 border-[color:var(--da-color-success)] text-[color:var(--da-color-success)]" data-testid="notice">{notice}</p>}
@@ -522,10 +648,19 @@ function CustomAlertsModal(props) {
                   onClick={() => { setEditing(null); setPhase('form'); setCollision(''); }}>
                   + {t('新增 recipe', 'Add recipe')}
                 </button>
-                <button type="button" className={btnPrimary} data-testid="save" disabled={isSubmitting || !pageWrites}
-                  aria-describedby={describedBy} onClick={save}>
+                <button type="button" className={btnPrimary} data-testid="save" disabled={isSubmitting || !pageWrites || !changed}
+                  aria-describedby={describedBy || (!changed ? 'custom-alerts-unchanged' : undefined)} onClick={save}>
                   {isSubmitting ? t('儲存中…', 'Saving…') : t('儲存並提交', 'Save & commit')}
                 </button>
+                <button type="button" className={btn} data-testid="discard" disabled={isSubmitting || !changed}
+                  onClick={discardChanges}>
+                  {t('放棄變更', 'Discard changes')}
+                </button>
+                {!changed && (
+                  <span id="custom-alerts-unchanged" className="self-center text-xs text-[color:var(--da-color-muted)]" data-testid="unchanged">
+                    {t('沒有變更可儲存', 'No changes to save')}
+                  </span>
+                )}
               </div>}
             </div>
           )}
