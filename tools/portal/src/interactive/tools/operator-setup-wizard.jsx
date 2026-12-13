@@ -4,16 +4,12 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 
-// TRK-230e: ESM imports; esbuild bundles them natively into the dist
-// file (TD-030z retired the old jsx-loader import-transform path).
 import { OSW_STEPS as STEPS, OSW_OPERATOR_VERSIONS as OPERATOR_VERSIONS, OSW_CLUSTER_TYPES as CLUSTER_TYPES, OSW_RULE_MODES as RULE_MODES } from './operator-setup-wizard/fixtures/wizard-defaults.js';
 import { StepReview } from './operator-setup-wizard/components/StepReview.jsx';
-// PR-portal-11: per-step boundary so a render error in step N
-// doesn't crash the wizard chrome — user can still hit "Back" and
-// recover state from step N-1.
-import { ErrorBoundary } from './_common/components/ErrorBoundary.jsx';
+import { useWizard } from './_common/hooks/useWizard.js';
+import { WizardShell } from './_common/components/WizardShell.jsx';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -335,29 +331,27 @@ function StepCRDConfig({ config, onChange, helpOpen, setHelpOpen }) {
 
 /* ── Main Component ── */
 
+// What Next asks before leaving each step.
+function canLeaveStep(stepId, config) {
+  if (stepId === 'environment') {
+    return !!(config.kubePromInstalled && config.operatorVersion && config.clusterType);
+  }
+  if (stepId === 'crd-config') return !!(config.namespace && config.ruleMode);
+  return true;
+}
+
 export default function OperatorSetupWizard() {
-  const [currentStep, setCurrentStep] = useState(0);
   const [config, setConfig] = useState({});
   const [helpOpen, setHelpOpen] = useState(false);
-
-  const canProceed = useMemo(() => {
-    const step = STEPS[currentStep];
-    if (step.id === 'environment') {
-      return config.kubePromInstalled && config.operatorVersion && config.clusterType;
-    }
-    if (step.id === 'crd-config') {
-      return config.namespace && config.ruleMode;
-    }
-    return true;
-  }, [currentStep, config]);
+  const wizard = useWizard(STEPS, (i) => canLeaveStep(STEPS[i].id, config));
 
   const handleReset = useCallback(() => {
     if (confirm(t('確定要重置所有設定？', 'Reset all settings?'))) {
       setConfig({});
-      setCurrentStep(0);
+      wizard.reset();
       setHelpOpen(false);
     }
-  }, []);
+  }, [wizard]);
 
   const stepContent = {
     environment: <StepEnvironment config={config} onChange={setConfig} helpOpen={helpOpen} setHelpOpen={setHelpOpen} />,
@@ -388,132 +382,41 @@ export default function OperatorSetupWizard() {
           </p>
         </div>
 
-        {/* Progress Stepper */}
-        <div style={{ marginBottom: 'var(--da-space-8)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--da-space-1)', marginBottom: 'var(--da-space-2)' }}>
-            {STEPS.map((step, idx) => (
+        <div className="space-y-6" style={{ marginBottom: 'var(--da-space-6)' }}>
+          <WizardShell
+            wizard={wizard}
+            steps={STEPS}
+            testIdPrefix="step"
+            navLabel={t('Operator 設定步驟', 'Operator setup steps')}
+            boundaryScope="operator-setup-wizard"
+            footerStart={(
               <button
-                key={step.id}
-                onClick={() => setCurrentStep(idx)}
-                data-testid={`step-${step.id}`}
-                className="wizard-step"
-                aria-current={idx === currentStep ? 'step' : undefined}
-                aria-label={`${t('步驟', 'Step')} ${idx + 1}: ${step.label()}`}
+                type="button"
+                onClick={handleReset}
                 style={{
-                  flex: 1,
-                  padding: 'var(--da-space-2)',
+                  padding: 'var(--da-space-2) var(--da-space-4)',
+                  backgroundColor: 'var(--da-color-surface)',
+                  color: 'var(--da-color-fg)',
+                  border: '1px solid var(--da-color-surface-border)',
                   borderRadius: 'var(--da-radius-md)',
                   fontWeight: 'var(--da-font-weight-semibold)',
-                  fontSize: 'var(--da-font-size-xs-sm)',
-                  border: 'none',
+                  fontSize: 'var(--da-font-size-sm)',
                   cursor: 'pointer',
-                  transition: 'all 200ms ease',
-                  backgroundColor: idx === currentStep
-                    ? 'var(--da-color-accent)'
-                    : idx < currentStep
-                    ? 'var(--da-color-success-soft)'
-                    : 'var(--da-color-surface)',
-                  color: idx === currentStep
-                    ? 'white'
-                    : idx < currentStep
-                    ? 'var(--da-color-success)'
-                    : 'var(--da-color-muted)',
                 }}
               >
-                {idx < currentStep && <span aria-hidden="true">✓ </span>}{step.label()}
+                🔄 {t('重置', 'Reset')}
               </button>
-            ))}
-          </div>
-          <div style={{
-            width: '100%',
-            height: '4px',
-            backgroundColor: 'var(--da-color-surface)',
-            borderRadius: 'var(--da-radius-full)',
-            overflow: 'hidden',
-          }}>
-            <div
-              style={{
-                height: '100%',
-                backgroundColor: 'var(--da-color-accent)',
-                width: `${((currentStep + 1) / STEPS.length) * 100}%`,
-                transition: 'width 300ms ease',
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Step Content */}
-        <div style={{
-          backgroundColor: 'var(--da-color-surface)',
-          borderRadius: 'var(--da-radius-lg)',
-          boxShadow: 'var(--da-shadow-subtle)',
-          padding: 'var(--da-space-6)',
-          marginBottom: 'var(--da-space-6)',
-        }}>
-          {/* PR-portal-11: per-step boundary keyed by step id so a
-              fresh boundary mounts on each step transition. */}
-          <ErrorBoundary
-            key={STEPS[currentStep].id}
-            scope={'operator-setup-wizard/step/' + STEPS[currentStep].id}
+            )}
           >
-            {stepContent[STEPS[currentStep].id]}
-          </ErrorBoundary>
-        </div>
-
-        {/* Navigation */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--da-space-3)' }}>
-          <button
-            onClick={handleReset}
-            style={{
-              padding: 'var(--da-space-2) var(--da-space-4)',
+            <div style={{
               backgroundColor: 'var(--da-color-surface)',
-              color: 'var(--da-color-fg)',
-              border: '1px solid var(--da-color-surface-border)',
-              borderRadius: 'var(--da-radius-md)',
-              fontWeight: 'var(--da-font-weight-semibold)',
-              fontSize: 'var(--da-font-size-sm)',
-              cursor: 'pointer',
-            }}
-          >
-            🔄 {t('重置', 'Reset')}
-          </button>
-
-          <div style={{ display: 'flex', gap: 'var(--da-space-2)' }}>
-            <button
-              onClick={() => setCurrentStep(Math.max(0, currentStep - 1))}
-              disabled={currentStep === 0}
-              style={{
-                padding: 'var(--da-space-2) var(--da-space-4)',
-                backgroundColor: currentStep === 0 ? 'var(--da-color-surface)' : 'var(--da-color-surface)',
-                color: currentStep === 0 ? 'var(--da-color-muted)' : 'var(--da-color-fg)',
-                border: '1px solid var(--da-color-surface-border)',
-                borderRadius: 'var(--da-radius-md)',
-                fontWeight: 'var(--da-font-weight-semibold)',
-                fontSize: 'var(--da-font-size-sm)',
-                cursor: currentStep === 0 ? 'not-allowed' : 'pointer',
-                opacity: currentStep === 0 ? 0.5 : 1,
-              }}
-            >
-              ← {t('上一步', 'Back')}
-            </button>
-            <button
-              onClick={() => setCurrentStep(Math.min(STEPS.length - 1, currentStep + 1))}
-              disabled={!canProceed || currentStep === STEPS.length - 1}
-              style={{
-                padding: 'var(--da-space-2) var(--da-space-4)',
-                backgroundColor: !canProceed || currentStep === STEPS.length - 1 ? 'var(--da-color-muted)' : 'var(--da-color-accent)',
-                color: 'white',
-                border: 'none',
-                borderRadius: 'var(--da-radius-md)',
-                fontWeight: 'var(--da-font-weight-semibold)',
-                fontSize: 'var(--da-font-size-sm)',
-                cursor: !canProceed || currentStep === STEPS.length - 1 ? 'not-allowed' : 'pointer',
-                opacity: !canProceed || currentStep === STEPS.length - 1 ? 0.5 : 1,
-              }}
-            >
-              {currentStep === STEPS.length - 1 ? t('完成', 'Done') : t('下一步', 'Next')} →
-            </button>
-          </div>
+              borderRadius: 'var(--da-radius-lg)',
+              boxShadow: 'var(--da-shadow-subtle)',
+              padding: 'var(--da-space-6)',
+            }}>
+              {stepContent[wizard.step.id]}
+            </div>
+          </WizardShell>
         </div>
 
         {/* Helpful tip */}

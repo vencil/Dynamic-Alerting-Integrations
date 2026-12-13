@@ -10,6 +10,7 @@ import ENUMS from './_common/data/recipe-enums.json';
 import { Loading } from './_common/components/Loading.jsx';
 import { apiFetch } from './_common/api/api-fetch.js';
 import { holdSignIn } from './_common/auth/sign-in.js';
+import { isValidTenantId, TENANT_ID_DESCRIPTION } from './_common/validation/tenant-id.js';
 import {
   recipeStatus,
   formSupported,
@@ -370,7 +371,7 @@ function WouldFirePanel({ recipeObj, tenantId, previewFetch, inputClass }) {
 /* ── main component ───────────────────────────────────────────────── */
 export default function RecipeBuilder(props) {
   const {
-    tenantId = (typeof window !== 'undefined'
+    tenantId: givenTenantId = (typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('tenant_id') || ''
       : ''),
     fetchMetrics = defaultFetchMetrics,
@@ -378,6 +379,11 @@ export default function RecipeBuilder(props) {
     onSubmit = null,
     initialValue = null,
   } = props || {};
+  // A tenant id that breaks the rule (`?tenant_id=Bad_ID`) names no tenant:
+  // it is not sent to tenant-api nor written into the YAML snippet, and the
+  // page says why instead of answering with a 404 from metric discovery.
+  const badTenantId = givenTenantId !== '' && !isValidTenantId(givenTenantId);
+  const tenantId = badTenantId ? '' : givenTenantId;
 
   const [recipe, setRecipe] = useState((initialValue && initialValue.recipe) || 'threshold');
   const [f, setF] = useState(() => initialFormState(initialValue));
@@ -490,6 +496,12 @@ export default function RecipeBuilder(props) {
       <p className="text-sm text-[color:var(--da-color-muted)] mb-4">
         {t('選指標、選 recipe、填參數 —— 不需寫 PromQL。', 'Pick a metric, a recipe, fill the params — no PromQL.')}
       </p>
+      {badTenantId && (
+        <p role="alert" data-testid="recipe-bad-tenant-id"
+          className="text-sm mb-4 p-2 rounded border border-[color:var(--da-color-error)] bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)]">
+          {t(`「${givenTenantId}」不是租戶 id，已忽略。`, `"${givenTenantId}" is not a tenant id and was ignored.`)} {TENANT_ID_DESCRIPTION}
+        </p>
+      )}
 
       {/* recipe select has its own handler (recipe is top-level state, not in `f`) */}
       <div className="mb-3">

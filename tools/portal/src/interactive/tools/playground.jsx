@@ -10,13 +10,10 @@ import React, { useState, useMemo } from 'react';
 // No semantic verdicts — the exporter is the authority on values.
 import { validateTenantConfig } from './playground/validation.js';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
+import { useDownload } from './_common/hooks/useDownload.js';
 import { silentModeExpires } from './tenant-manager/utils/yaml-generators.js';
 
 const t = window.__t || ((zh, en) => en);
-
-// [ADR-014 Option A] Migrated from hardcoded Tailwind palette colors (gray-50, blue-500, etc.)
-// to design tokens using arbitrary-value pattern (bg-[color:var(--da-color-*)])
-// This enables consistent theming and dark mode support via CSS variables.
 
 // Built per page load (#1988): every expires (redis _silent_mode, postgresql
 // _state_maintenance) is computed from `now`, so an exported example never
@@ -44,10 +41,9 @@ tenants:
       repeat_interval: "4h"`,
   postgresql: `tenants:
   db-b:
-    pg_connections: "150"
-    pg_connections_critical: "200"
-    pg_cache_hit_ratio: "85"
-    pg_query_time: "5000"
+    pg_connections: "75"
+    pg_connections_critical: "90"
+    pg_replication_lag: "30"
     _state_maintenance:
       expires: "${silentModeExpires(now)}"
     _routing:
@@ -59,9 +55,9 @@ tenants:
       repeat_interval: "12h"`,
   redis: `tenants:
   cache:
-    redis_memory: "80"
-    redis_memory_critical: "95"
-    redis_evictions: "1000"
+    redis_memory_used_bytes: "4294967296"
+    redis_memory_used_bytes_critical: "6442450944"
+    redis_evicted_keys_rate: "100"
     redis_connected_clients: "5000"
     _silent_mode:
       target: "warning"
@@ -77,11 +73,9 @@ tenants:
       repeat_interval: "6h"`,
   kafka: `tenants:
   streaming:
-    kafka_lag: "100000"
-    kafka_lag_critical: "500000"
-    kafka_broker_active: "3"
-    kafka_controller_active: "1"
-    kafka_isr_shrank: "0"
+    kafka_consumer_lag: "100000"
+    kafka_consumer_lag_critical: "500000"
+    kafka_broker_count: "3"
     _routing:
       receiver:
         type: "teams"
@@ -92,7 +86,7 @@ tenants:
   // A tenant file only references a profile by name. The profiles
   // themselves (routing_profiles:), _routing_defaults and _domain_policy
   // live in their own platform files, so they are not shown here (#2033).
-  'routing-profiles': `# v2.1.0: Cross-Domain Routing Profiles (ADR-007)
+  'routing-profiles': `# Cross-Domain Routing Profiles (ADR-007)
 # Profiles are defined in _routing_profiles.yaml (platform-owned);
 # a tenant file only names one.
 tenants:
@@ -100,7 +94,7 @@ tenants:
     mysql_connection_usage_percent: "80"
     _routing_profile: "team-sre-apac"
   db-b:
-    pg_connections: "120"
+    pg_connections: "80"
     _routing_profile: "team-dba-global"`
   };
 }
@@ -148,6 +142,7 @@ export default function TenantYAMLPlayground() {
   const [selectedTemplate, setSelectedTemplate] = useState(initial.tpl || 'mariadb');
   const [showDiff, setShowDiff] = useState(false);
   const { copied: shareCopied, copy } = useCopyToClipboard(2500);
+  const { download } = useDownload();
 
   const validation = useMemo(() => validateTenantConfig(yaml), [yaml]);
   const diff = useMemo(() => computeDiff(yaml, YAML_TEMPLATES[selectedTemplate]), [yaml, selectedTemplate]);
@@ -163,15 +158,7 @@ export default function TenantYAMLPlayground() {
     setYaml(YAML_TEMPLATES[template]);
   };
 
-  const handleExport = () => {
-    const blob = new Blob([yaml], { type: 'application/x-yaml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'tenant-config.yaml';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const handleExport = () => download('tenant-config.yaml', yaml, 'application/x-yaml');
 
   const handleShareLink = () => {
     const encoded = encodeYAML(yaml);

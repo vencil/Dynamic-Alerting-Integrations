@@ -17,6 +17,7 @@ lang: en
 
 import React, { useState, useMemo } from 'react';
 import { useModalFocusTrap } from './_common/hooks/useModalFocusTrap.js';
+import { useDownload } from './_common/hooks/useDownload.js';
 import { RULE_PACK_DATA as RULE_PACKS, PACK_ORDER, getPackThresholds } from './_common/data/rule-packs.js';
 
 const t = window.__t || ((zh, en) => en);
@@ -137,6 +138,7 @@ export default function ThresholdHeatmap() {
   const [selectedTenants, setSelectedTenants] = useState(['db-a', 'db-b', 'db-c']);
   const [detailCell, setDetailCell] = useState(null);
   const [csvExported, setCsvExported] = useState(false);
+  const { download } = useDownload();
   const [lang, setLang] = useState('en');
 
   // Detail-modal focus trap + Esc-to-close + auto-focus (shared _common
@@ -193,12 +195,7 @@ export default function ThresholdHeatmap() {
     }
 
     const csv = rows.join('\n');
-    const element = document.createElement('a');
-    element.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
-    element.download = `threshold-heatmap-${new Date().toISOString().split('T')[0]}.csv`;
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
+    download(`threshold-heatmap-${new Date().toISOString().split('T')[0]}.csv`, csv, 'text/csv');
 
     setCsvExported(true);
     setTimeout(() => setCsvExported(false), 2000);

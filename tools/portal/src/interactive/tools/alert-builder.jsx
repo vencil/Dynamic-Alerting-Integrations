@@ -5,6 +5,8 @@ lang: en
 ---
 
 import React, { useState, useMemo } from 'react';
+import { useWizard } from './_common/hooks/useWizard.js';
+import { WizardShell } from './_common/components/WizardShell.jsx';
 
 // PR-portal-19: PrometheusRule YAML builder + identifier/threshold validators
 // + step gate extracted to a unit-testable module (was inline + 0%-covered).
@@ -128,7 +130,6 @@ function getInitialLabelsFromUrl() {
 }
 
 export default function AlertBuilder() {
-  const [step, setStep] = useState(0);
   const [config, setConfig] = useState({
     alertName: '',
     groupName: 'my-alerts',
@@ -141,6 +142,9 @@ export default function AlertBuilder() {
     description: '',
     labels: getInitialLabelsFromUrl(),
   });
+
+  const wizard = useWizard(STEPS, (i) => canAdvance(i, config));
+  const step = wizard.index;
 
   const yaml = useMemo(() => buildYaml(config), [config]);
 
@@ -164,9 +168,6 @@ export default function AlertBuilder() {
     });
   };
 
-  const advance = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
-  const retreat = () => setStep((s) => Math.max(s - 1, 0));
-
   const inputClass =
     'w-full px-3 py-2 text-sm border border-[color:var(--da-color-surface-border)] rounded-md bg-[color:var(--da-color-surface)] text-[color:var(--da-color-fg)] focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]';
 
@@ -184,34 +185,8 @@ export default function AlertBuilder() {
         </p>
       </div>
 
-      {/* Step indicator */}
-      <nav
-        aria-label={t('精靈進度', 'Wizard progress')}
-        className="flex flex-wrap gap-2"
-      >
-        {STEPS.map((s, i) => {
-          const active = i === step;
-          const done = i < step;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => i <= step && setStep(i)}
-              disabled={i > step}
-              data-testid={`alert-builder-step-${s.id}`}
-              className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-colors ${
-                active
-                  ? 'border-[color:var(--da-color-accent)] bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]'
-                  : done
-                  ? 'border-[color:var(--da-color-success)] bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success)]'
-                  : 'border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)] text-[color:var(--da-color-muted)]'
-              } disabled:opacity-60`}
-            >
-              {s.label()}
-            </button>
-          );
-        })}
-      </nav>
+      <WizardShell wizard={wizard} steps={STEPS} testIdPrefix="alert-builder"
+        lastStepNote={t('複製 YAML 後即可貼回 rule-packs/', 'Copy YAML, then paste into rule-packs/')}>
 
       {/* Step 0: Identity */}
       {step === 0 && (
@@ -507,32 +482,7 @@ export default function AlertBuilder() {
         </div>
       )}
 
-      {/* Navigation buttons */}
-      <div className="flex justify-between items-center pt-2">
-        <button
-          type="button"
-          onClick={retreat}
-          disabled={step === 0}
-          className="px-4 py-2 text-sm text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)] disabled:opacity-40"
-        >
-          ← {t('上一步', 'Back')}
-        </button>
-        {step < STEPS.length - 1 ? (
-          <button
-            type="button"
-            onClick={advance}
-            disabled={!canAdvance(step, config)}
-            data-testid="alert-builder-next"
-            className="px-4 py-2 text-sm font-medium rounded bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] hover:bg-[color:var(--da-color-accent-hover)] disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {t('下一步', 'Next')} →
-          </button>
-        ) : (
-          <span className="text-sm text-[color:var(--da-color-muted)]">
-            {t('複製 YAML 後即可貼回 rule-packs/', 'Copy YAML, then paste into rule-packs/')}
-          </span>
-        )}
-      </div>
+      </WizardShell>
     </div>
   );
 }

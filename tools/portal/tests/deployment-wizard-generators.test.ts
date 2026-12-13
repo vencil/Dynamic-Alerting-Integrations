@@ -34,7 +34,7 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load } from 'js-yaml';
 import { deployGenerateHelmReleases } from '../src/interactive/tools/deployment-wizard/utils/generators.js';
-import { DEPLOY_RULE_PACKS } from '../src/interactive/tools/deployment-wizard/fixtures/wizard-defaults.js';
+import { SELECTABLE_PACKS } from '../src/interactive/tools/_common/data/pack-catalog.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const HELM = resolve(__dirname, '../../../helm');
@@ -274,7 +274,7 @@ describe('notes — features that are not Helm values are explained, not emitted
 
   it('every pack in the catalog names a ConfigMap that exists in k8s/03-monitoring/', () => {
     const shipped = new Set(readdirSync(resolve(HELM, '../k8s/03-monitoring')));
-    const ids = DEPLOY_RULE_PACKS.map((p: { id: string }) => p.id);
+    const ids = SELECTABLE_PACKS.map((p: { id: string }) => p.id);
     expect(ids.length).toBeGreaterThan(0);
     const body = notesOf(config({ packs: ids })).find(n => n.id === 'rule-packs')!.body;
     for (const name of body.match(/configmap-rules-[\w-]+\.yaml/g) ?? []) expect(shipped.has(name), name).toBe(true);

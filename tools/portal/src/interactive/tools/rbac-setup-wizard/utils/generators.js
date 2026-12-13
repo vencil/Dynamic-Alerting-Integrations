@@ -10,10 +10,8 @@ purpose: |
   MatchBlock) and docs/schemas/rbac.schema.json: a top-level `groups:` list of
   rules, each with `name` / `tenants` / `permissions` (a LIST) / flat
   `environments` / `domains`, plus the optional claims-aware `match:` block and
-  the `org-scope:` axis (ADR-027 §7). The pre-P7d output (a top-level
-  `_rbac:` MAP with a `description:` key, a singular `permission:` scalar and a
-  nested `filters:` block) was rejected wholesale by that parser — this
-  generator is the drift fix (P7d).
+  the `org-scope:` axis (ADR-027 §7). String values are written with the
+  shared _common/format/yaml-scalar.js rule.
 
   Emission rules that keep the output load-valid AND legacy-compatible:
     * No claims configured  -> NO `match:` block; `name` is the IdP-group
@@ -38,34 +36,7 @@ purpose: |
   Closure deps: validate uses window.__t for messages.
 ---
 
-// YAML double-quoted flow scalar: safe for values carrying `*`, `-`, spaces or
-// quotes (tenant patterns, env/domain, claim keys/values, group names in a flow
-// list). `*` MUST be quoted in flow context (a bare leading `*` is a YAML
-// alias). Escapes backslash and double-quote; single-line inputs cannot carry a
-// newline.
-function yq(s) {
-  return '"' + String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-}
-
-// YAML plain scalars that resolve to a NON-string type — decoding one into a Go
-// string field either errors or (for the null family) silently yields "". A
-// `name:`/`org-scope:` equal to one of these MUST be quoted, or `name: null`
-// decodes to an empty Name (a silently dead rule that matches nobody).
-const YAML_RESERVED_RE = /^(~|null|Null|NULL|true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF)$/;
-
-// Bare block scalar ONLY for a safe identifier YAML cannot re-interpret; quoted
-// otherwise. Used for the `name:` / `org-scope:` block values. `:` is excluded
-// from the bare set — a trailing colon (`platform:`) makes YAML read a mapping,
-// rejecting the whole file at load — and the reserved null/bool family is quoted
-// so a string field never decodes to null/bool. (Values with `*`, spaces or
-// quotes already fail the charset and fall through to yq.)
-function yblock(s) {
-  const v = String(s == null ? '' : s);
-  if (/^[A-Za-z0-9_.-]+$/.test(v) && !YAML_RESERVED_RE.test(v)) {
-    return v;
-  }
-  return yq(v);
-}
+import { yamlQuoted, yamlScalar } from '../../_common/format/yaml-scalar.js';
 
 // The active claim conditions for a group: a claim contributes only when it has
 // a key AND at least one value. Keeps a half-typed row from emitting an empty
@@ -96,23 +67,23 @@ function rbacGenerateYaml(groups) {
   let yaml = 'groups:\n';
   for (const group of groups) {
     if (!group.name) continue;
-    yaml += `  - name: ${yblock(group.name)}\n`;
+    yaml += `  - name: ${yamlScalar(group.name)}\n`;
 
     // Claims-aware match block (optional). groups:[name] keeps `name` as the
     // matcher; claims AND-across, values OR-within.
     const claims = activeClaims(group);
     if (claims.length > 0) {
       yaml += `    match:\n`;
-      yaml += `      groups: [${yq(group.name)}]\n`;
+      yaml += `      groups: [${yamlQuoted(group.name)}]\n`;
       yaml += `      claims:\n`;
       for (const c of claims) {
-        yaml += `        ${yq(c.key)}: [${c.values.map(yq).join(', ')}]\n`;
+        yaml += `        ${yamlQuoted(c.key)}: [${c.values.map(yamlQuoted).join(', ')}]\n`;
       }
     }
 
     const tenants = tenantPatterns(group);
     if (tenants.length > 0) {
-      yaml += `    tenants: [${tenants.map(yq).join(', ')}]\n`;
+      yaml += `    tenants: [${tenants.map(yamlQuoted).join(', ')}]\n`;
     }
 
     // Single selected level → one-element list (admin ⊇ write ⊇ read on the
@@ -124,16 +95,16 @@ function rbacGenerateYaml(groups) {
     // Flat environments / domains (NOT nested under `filters:`); emitted only
     // when non-empty (empty = no restriction).
     if (group.environments && group.environments.length > 0) {
-      yaml += `    environments: [${group.environments.map(yq).join(', ')}]\n`;
+      yaml += `    environments: [${group.environments.map(yamlQuoted).join(', ')}]\n`;
     }
     if (group.domains && group.domains.length > 0) {
-      yaml += `    domains: [${group.domains.map(yq).join(', ')}]\n`;
+      yaml += `    domains: [${group.domains.map(yamlQuoted).join(', ')}]\n`;
     }
 
     // org-scope axis (optional). The claim must be injected by the deployment's
     // oauth2-proxy config or the WHOLE file fails to load (validate warns).
     if (group.orgScope) {
-      yaml += `    org-scope: ${yblock(group.orgScope)}\n`;
+      yaml += `    org-scope: ${yamlScalar(group.orgScope)}\n`;
     }
   }
   return yaml;
