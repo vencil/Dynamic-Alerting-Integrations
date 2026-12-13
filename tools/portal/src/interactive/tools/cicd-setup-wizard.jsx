@@ -7,8 +7,10 @@ lang: en
 import React, { useState, useMemo } from 'react';
 import { useWizard } from './_common/hooks/useWizard.js';
 import { WizardShell } from './_common/components/WizardShell.jsx';
-import { CICD_STEPS as STEPS, CICD_RULE_PACKS as RULE_PACKS, CICD_CI_OPTIONS as CI_OPTIONS, CICD_DEPLOY_OPTIONS as DEPLOY_OPTIONS } from './cicd-setup-wizard/fixtures/wizard-defaults.js';
+import { CICD_STEPS as STEPS, CICD_CI_OPTIONS as CI_OPTIONS, CICD_DEPLOY_OPTIONS as DEPLOY_OPTIONS } from './cicd-setup-wizard/fixtures/wizard-defaults.js';
 import { CICD_DEFAULT_DA_TOOLS_IMAGE, cicdGenerateInitCommand as generateInitCommand, cicdGenerateDockerCommand as generateDockerCommand, cicdGenerateFileTree as generateFileTree, cicdGenerateGitHubActionsPreview as generateGitHubActionsPreview } from './cicd-setup-wizard/utils/generators.js';
+import { SELECTABLE_PACKS as RULE_PACKS } from './_common/data/pack-catalog.js';
+import { CATEGORY_LABELS } from './_common/data/rule-packs.js';
 import { ErrorBoundary } from './_common/components/ErrorBoundary.jsx';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 
@@ -94,14 +96,6 @@ function StepPacks({ config, onChange }) {
     return groups;
   }, []);
 
-  const catLabels = {
-    database: () => t('資料庫', 'Databases'),
-    messaging: () => t('訊息佇列', 'Messaging'),
-    runtime: () => t('運行環境', 'Runtime'),
-    webserver: () => t('網頁伺服器', 'Web Servers'),
-    infrastructure: () => t('基礎設施', 'Infrastructure'),
-  };
-
   const toggle = (id) => {
     const next = config.packs.includes(id)
       ? config.packs.filter(x => x !== id)
@@ -119,7 +113,7 @@ function StepPacks({ config, onChange }) {
         {Object.entries(categories).map(([cat, packs]) => (
           <div key={cat}>
             <div className="text-xs font-medium text-[color:var(--da-color-muted)] uppercase tracking-wide mb-2" id={`pack-cat-${cat}`}>
-              {catLabels[cat] ? catLabels[cat]() : cat}
+              {CATEGORY_LABELS[cat] ? CATEGORY_LABELS[cat]() : cat}
             </div>
             <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby={`pack-cat-${cat}`}>
               {packs.map(p => {

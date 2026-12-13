@@ -1,13 +1,9 @@
 ---
 title: "RBAC Setup Wizard — Default catalogs"
 purpose: |
-  Static data tables for the 5-step RBAC Setup Wizard: step
-  metadata, permission hierarchy (read/write/admin levels),
-  environment + domain example lists.
-
-  Pre-PR-portal-10 these were inline at the top of
-  rbac-setup-wizard.jsx. Splitting matches the operator-setup-wizard pattern
-  from PR-portal-4 + the other 2 sibling wizards in this PR.
+  Static data tables for the RBAC Setup Wizard: step metadata,
+  permission hierarchy (read/write/admin levels), environment + domain
+  example lists.
 
   Public API:
     RBAC_STEPS                  ordered step metadata

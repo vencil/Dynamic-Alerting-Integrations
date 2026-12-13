@@ -1,14 +1,10 @@
 ---
 title: "Deployment Profile Wizard — Default catalogs"
 purpose: |
-  Static data tables for the 6-step Deployment Profile Wizard:
-  step metadata, deployment tiers (Tier 1 Git-Native vs Tier 2
-  Portal+API), environment sizes, tenant size presets with replica
-  counts, OAuth2 providers, Rule Pack catalog.
-
-  Pre-PR-portal-10 these were inline at the top of
-  deployment-wizard.jsx (~135 LOC). Splitting matches the operator-setup-wizard
-  pattern from PR-portal-4.
+  Static data tables for the Deployment Profile Wizard: step metadata,
+  deployment tiers (Tier 1 Git-Native vs Tier 2 Portal+API), environment
+  sizes, tenant size presets with replica counts, OAuth2 providers. The
+  Rule Pack list is _common/data/pack-catalog.js.
 
   Public API:
     DEPLOY_STEPS              ordered step metadata
@@ -16,7 +12,6 @@ purpose: |
     DEPLOY_ENVIRONMENTS       local / staging / production
     DEPLOY_TENANT_SIZES       small / medium / large + replica recipes
     DEPLOY_OAUTH2_PROVIDERS   github / google / oidc / gitlab
-    DEPLOY_RULE_PACKS         13 Rule Pack catalog
 
   Closure deps: reads window.__t at consumer call time.
 ---
@@ -137,20 +132,5 @@ const DEPLOY_OAUTH2_PROVIDERS = [
   },
 ];
 
-const DEPLOY_RULE_PACKS = [
-  { id: 'mariadb', label: 'MariaDB/MySQL', category: 'database', icon: '🐬' },
-  { id: 'postgresql', label: 'PostgreSQL', category: 'database', icon: '🐘' },
-  { id: 'redis', label: 'Redis', category: 'database', icon: '🔴' },
-  { id: 'mongodb', label: 'MongoDB', category: 'database', icon: '🍃' },
-  { id: 'elasticsearch', label: 'Elasticsearch', category: 'database', icon: '🔎' },
-  { id: 'oracle', label: 'Oracle', category: 'database', icon: '🏛️' },
-  { id: 'db2', label: 'DB2', category: 'database', icon: '🔷' },
-  { id: 'clickhouse', label: 'ClickHouse', category: 'database', icon: '🖱️' },
-  { id: 'kafka', label: 'Kafka', category: 'messaging', icon: '📨' },
-  { id: 'rabbitmq', label: 'RabbitMQ', category: 'messaging', icon: '🐰' },
-  { id: 'jvm', label: 'JVM', category: 'runtime', icon: '☕' },
-  { id: 'nginx', label: 'Nginx', category: 'webserver', icon: '🌐' },
-  { id: 'kubernetes', label: 'Kubernetes', category: 'infrastructure', icon: '⎈' },
-];
 
-export { DEPLOY_STEPS, DEPLOY_TIERS, DEPLOY_ENVIRONMENTS, DEPLOY_TENANT_SIZES, DEPLOY_OAUTH2_PROVIDERS, DEPLOY_RULE_PACKS };
+export { DEPLOY_STEPS, DEPLOY_TIERS, DEPLOY_ENVIRONMENTS, DEPLOY_TENANT_SIZES, DEPLOY_OAUTH2_PROVIDERS };

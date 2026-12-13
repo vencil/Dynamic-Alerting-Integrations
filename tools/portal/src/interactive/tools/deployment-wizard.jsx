@@ -10,8 +10,9 @@ lang: en
 import React, { useState, useMemo } from 'react';
 import { useWizard } from './_common/hooks/useWizard.js';
 import { WizardShell } from './_common/components/WizardShell.jsx';
-import { DEPLOY_STEPS as STEPS, DEPLOY_TIERS as TIERS, DEPLOY_ENVIRONMENTS as ENVIRONMENTS, DEPLOY_TENANT_SIZES as TENANT_SIZES, DEPLOY_OAUTH2_PROVIDERS as OAUTH2_PROVIDERS, DEPLOY_RULE_PACKS as RULE_PACKS } from './deployment-wizard/fixtures/wizard-defaults.js';
+import { DEPLOY_STEPS as STEPS, DEPLOY_TIERS as TIERS, DEPLOY_ENVIRONMENTS as ENVIRONMENTS, DEPLOY_TENANT_SIZES as TENANT_SIZES, DEPLOY_OAUTH2_PROVIDERS as OAUTH2_PROVIDERS } from './deployment-wizard/fixtures/wizard-defaults.js';
 import { deployGenerateHelmReleases as generateHelmReleases } from './deployment-wizard/utils/generators.js';
+import { SELECTABLE_PACKS as RULE_PACKS } from './_common/data/pack-catalog.js';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 
 const t = window.__t || ((zh, en) => en);
