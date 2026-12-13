@@ -27,6 +27,11 @@ name: Weekly Clock Shift
 #   All three are tested in tests/ops/test_go_clock_shift.py, which also pins
 #   that the test step calls verify-env before `go test`.
 #
+# A last step deletes the copy with `go_clock_shift.py cleanup` (it deletes
+# only a directory `patch` made) once the copy was made and checked, whether
+# the tests after it passed or not. A `patch` that fails halfway leaves its
+# partial copy in RUNNER_TEMP, which the runner empties after the job.
+#
 # Matrix:
 #   +398d       a year and a month ahead (the reproducible-builds project's
 #               choice for its "build in the future" check): what goes off
@@ -34,9 +39,14 @@ name: Weekly Clock Shift
 #   2080-06-01  far ahead, but before the ceiling below.
 #
 # Scope: every Go module the repo tracks, derived from `git ls-files '*go.mod'`
-# at run time (never listed here), each with `go test -count=1 -timeout 60m
-# ./...` from its own directory. Any module red → this job red. -timeout 60m:
-# cmd/da-guard alone takes ~506 s on a normal clock.
+# at run time (never listed here), each with `go test -race -count=1 -timeout
+# 60m ./...` from its own directory. Any module red → this job red. -timeout
+# 60m: cmd/da-guard alone takes ~506 s on a normal clock.
+#
+# -race on every module, one rule for all: PR CI races the larger modules and
+# not some small ones, and a per-module copy of that choice here would drift
+# from ci.yml. A test that reads the clock across goroutines (a ticker, a
+# cache expiry) is where a shifted clock and a race meet.
 #
 # ⚠️ That is wider than PR CI: some modules (the vendored third_party/yaml.v3,
 # for one) run their tests only here, so a red here is not necessarily about
@@ -172,7 +182,7 @@ jobs:
             start=$(date +%s)
             rc=0
             (cd "$m" && python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" \
-              --timeout 5400 -- go test -count=1 -timeout 60m ./...) || rc=$?
+              --timeout 5400 -- go test -race -count=1 -timeout 60m ./...) || rc=$?
             echo "$m: rc=$rc in $(( $(date +%s) - start )) s"
             echo "::endgroup::"
             if [ "$rc" -ne 0 ]; then
@@ -187,3 +197,12 @@ jobs:
             for m in "${failed[@]}"; do echo "- \`$m\`"; done
           } >> "$GITHUB_STEP_SUMMARY"
           [ "${#failed[@]}" -eq 0 ]
+
+      # The runner empties RUNNER_TEMP after the job anyway; running cleanup
+      # here keeps the step a local run ends with exercised every week.
+      - name: Remove the shifted toolchain
+        if: always() && env.SHIFTED_GOROOT != ''
+        run: |
+          set -euo pipefail
+          TMPDIR="$RUNNER_TEMP" python3 scripts/ops/go_clock_shift.py cleanup \
+            --goroot "$SHIFTED_GOROOT"

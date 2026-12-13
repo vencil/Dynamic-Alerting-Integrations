@@ -36,10 +36,16 @@ reached at the moment `patch` runs). It must lie more than 2 x MAX_TOLERANCE_S
 in the future (a smaller shift could not be told from an unshifted clock by
 `probe`), and no later than LATEST_TARGET (see the limits below).
 
-Cleaning up is the caller's job: each `patch` leaves a full toolchain copy
-(about 290 MB for Go 1.26) in its temporary directory. In CI that is under
-$RUNNER_TEMP, which the runner empties after the job; run locally, delete the
-printed directory's parent yourself.
+    cleanup  delete the temporary directory `patch` made for COPY. Refuses
+            (exit 2, deleting nothing) anything `patch` did not make: COPY
+            must be `<dir>/goroot` with `<dir>` named `goroot-shifted-*`
+            directly under $TMPDIR, and COPY's time.go must carry a shift.
+
+Each `patch` leaves a full toolchain copy (about 240 MB for Go 1.26). The
+workflow runs `cleanup` in a step that always runs; locally, run it when done.
+A build with the copy also fills the build cache (about 2 GB for da-read):
+its entries never match an unshifted build, and `go` trims entries unused for
+five days, so they are left to that.
 
 Use the copy with GOTOOLCHAIN=local and COPY/bin first on PATH (or GOROOT=COPY):
 without GOTOOLCHAIN=local a module's go.mod may make `go` switch to a
@@ -65,7 +71,7 @@ Exit codes (scripts/tools/_lib_exitcodes.py): 0 done / the clock is shifted;
 the shift says (probe), or the tests would not run with the copy
 (verify-env); 2 the invocation or the environment is wrong (a GOROOT
 without src/time/time.go, a TARGET too near or too far, a
---tolerance above MAX_TOLERANCE_S).
+--tolerance above MAX_TOLERANCE_S, a cleanup path `patch` did not make).
 """
 from __future__ import annotations
 
@@ -89,6 +95,9 @@ import _lib_exitcodes  # noqa: E402
 EXIT_OK, EXIT_VIOLATION = 0, 1
 
 TIME_GO = Path("src", "time", "time.go")
+# `patch` makes its copy under a directory of this name, and `cleanup` deletes
+# only such a directory.
+SCRATCH_PREFIX = "goroot-shifted-"
 SHIFT_CONST = "timeShiftSeconds"
 ANCHOR = "sec, nsec, mono := runtimeNow()"
 FUNC_NOW = re.compile(r"^func Now\(\) Time \{$", re.MULTILINE)
@@ -218,7 +227,7 @@ def cmd_patch(args: argparse.Namespace) -> int:
         return EXIT_VIOLATION
     # The copy is scratch: a temporary directory made here, never a path a
     # caller names, so nothing of the caller's can be overwritten.
-    out = Path(tempfile.mkdtemp(prefix="goroot-shifted-")) / "goroot"
+    out = Path(tempfile.mkdtemp(prefix=SCRATCH_PREFIX)) / "goroot"
     shutil.copytree(src, out, symlinks=True)
     dest = out / TIME_GO
     # A GOROOT from the module cache is read-only; the copy keeps its modes.
@@ -332,6 +341,31 @@ def cmd_verify_env(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_cleanup(args: argparse.Namespace) -> int:
+    """Delete what `patch` made, and only that."""
+    copy = Path(args.goroot)
+    scratch = copy.parent
+    tmp = Path(tempfile.gettempdir())
+    if copy.is_symlink() or scratch.is_symlink() or copy.name != "goroot" \
+            or not scratch.name.startswith(SCRATCH_PREFIX) \
+            or os.path.realpath(scratch.parent) != os.path.realpath(tmp):
+        raise _lib_exitcodes.CallerError(
+            f"{copy} is not a copy `patch` made: expected {tmp}/{SCRATCH_PREFIX}*/goroot")
+    try:
+        read_shift(copy)
+    except ShapeError as exc:
+        raise _lib_exitcodes.CallerError(f"{copy} is not a patched copy: {exc}") from None
+    # A GOROOT from the module cache is read-only and the copy kept its
+    # modes: a directory needs u+w for its entries to be removed.
+    for dirpath, dirnames, _files in os.walk(scratch):
+        for d in [dirpath, *(os.path.join(dirpath, n) for n in dirnames)]:
+            if not os.path.islink(d):
+                os.chmod(d, stat.S_IMODE(os.lstat(d).st_mode) | stat.S_IRWXU)
+    shutil.rmtree(scratch)
+    print(f"removed {scratch}")
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="go_clock_shift.py",
@@ -355,6 +389,9 @@ def main(argv: list[str] | None = None) -> int:
                        help="check that `go` on PATH is the patched copy and GOTOOLCHAIN is local")
     v.add_argument("--goroot", required=True, help="the patched copy (patch's goroot=)")
     v.set_defaults(func=cmd_verify_env)
+    c = sub.add_parser("cleanup", help="delete the temporary directory patch made for a copy")
+    c.add_argument("--goroot", required=True, help="the patched copy (patch's goroot=)")
+    c.set_defaults(func=cmd_cleanup)
     args = parser.parse_args(argv)
     return args.func(args)
 
