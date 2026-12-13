@@ -13,10 +13,12 @@ import {
   isValidGroupName,
   isValidLabelKey,
   isValidThreshold,
+  isValidTenantLabel,
   buildYaml,
   canAdvance,
 } from './alert-builder/builder.js';
 import { CopyButton } from './_common/components/CopyButton.jsx';
+import { TENANT_ID_DESCRIPTION } from './_common/validation/tenant-id.js';
 
 /* ── i18n + repo helpers ───────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
@@ -435,6 +437,11 @@ export default function AlertBuilder() {
                   <><span aria-hidden="true">⚠</span> {t('Label key 慣例：[a-z][a-z0-9_]*（小寫 + 底線）', 'Label key convention: [a-z][a-z0-9_]* (lowercase + underscore)')}</>
                 </p>
               )}
+              {!isValidTenantLabel(config.labels) && (
+                <p role="alert" data-testid="tenant-label-invalid" className="text-xs text-[color:var(--da-color-error-text)]">
+                  <span aria-hidden="true">⚠</span> {t(`tenant label 不是合法的租戶 id：${TENANT_ID_DESCRIPTION}`, `The tenant label is no valid tenant id: ${TENANT_ID_DESCRIPTION}`)}
+                </p>
+              )}
             </div>
           </Field>
           <Field label={t('描述（選填）', 'Description (optional)')}>
@@ -485,8 +492,8 @@ export default function AlertBuilder() {
               </li>
               <li>
                 {t(
-                  '預覽通知格式：alert-simulator 工具吃這份 YAML 模擬 fire / inhibit 行為。',
-                  'Preview notification: alert-simulator consumes this YAML to simulate fire / inhibit behaviour.'
+                  '預覽通知格式：Notification Previewer 工具以樣本告警渲染通知模板。',
+                  'Preview notifications: the Notification Previewer renders notification templates against sample alerts.'
                 )}
               </li>
               <li>

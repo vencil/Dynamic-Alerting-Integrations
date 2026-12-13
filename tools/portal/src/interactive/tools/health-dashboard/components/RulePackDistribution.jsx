@@ -2,7 +2,7 @@
 title: "Platform Health — RulePackDistribution"
 purpose: |
   Horizontal bar chart of how many tenants use each rule pack.
-  Extracted from platform-health.jsx (da-portal ROI refactor Wave 5b).
+  Extracted from the former platform-health.jsx (da-portal ROI refactor Wave 5b).
 
   Design-token migration (ADR-014 Option A): Tailwind palette classes →
   `--da-color-*` arbitrary values (threshold-heatmap pattern). Bar track

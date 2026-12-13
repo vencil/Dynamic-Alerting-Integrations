@@ -23,8 +23,8 @@ purpose: |
     the real Prometheus alert rules in rule-packs/*.yaml (e.g.
     `... > 0.05`, or `< threshold` for inverted/lower-bound metrics): a
     reading exactly equal to the threshold does NOT fire. Shared by
-    simulateAlerts + simulateWithDedup so the two simulator surfaces can
-    never diverge on the comparison operator.
+    simulateAlerts and validateConfig so the simulator pages never
+    diverge on the comparison operator.
 
   simulateAlerts(config, metricValues, platform?)
     Given current metric readings, compute which alerts fire and at what
@@ -56,19 +56,6 @@ purpose: |
     and `0b101` the number 5, which the exporter never serves. A JavaScript
     number handed in by a caller that has no text (a number field, a value
     built in code) is taken as that number.
-
-  simulateWithDedup(config, metrics, dedupEnabled, alertDefs)
-    Alert-simulator model: each config key is an independent alert whose
-    definition comes from alertDefs (the ALERT_DEFS map, injected by the
-    caller — shape adapter). Buckets into {firing, suppressed, ok,
-    unreadable}; `unreadable` lists {key, def, raw} for each value the
-    exporter does not read (#3865), which is in no other bucket. Only the
-    NUMBER is read the exporter's way: the severity is the def's (a
-    `:critical` suffix is not applied) and a disabled base does not switch
-    its `_critical` key off — its one page has number fields only;
-    honours inverted defs (via isFiring) and severity-dedup (a firing
-    critical suppresses its matching warning). Behaviour relocated verbatim
-    from alert-simulator.jsx so it is shared + unit-tested.
 
   unreadableThresholdMessage(raw, tier = 'base')
     The sentence (window.__t) the pages show for such a value. It says what
@@ -435,59 +422,6 @@ function simulateAlerts(config, metricValues, platform = platformValues()) {
   return alerts;
 }
 
-// simulateWithDedup — alert-simulator's per-alert model + severity dedup.
-// Relocated verbatim from alert-simulator.jsx (Wave-3 convergence); the
-// only change is routing the crossing decision through isFiring so it
-// shares one operator with simulateAlerts. alertDefs is injected by the
-// caller (ALERT_DEFS) — keeps this module data-driven / tenant-agnostic.
-function simulateWithDedup(config, metrics, dedupEnabled, alertDefs) {
-  const defs = alertDefs || {};
-  const firing = [];
-  const suppressed = [];
-  const ok = [];
-  const unreadable = [];
-
-  Object.entries(config).forEach(([key, thresholdStr]) => {
-    const def = defs[key];
-    if (!def) return;
-    // Read as the exporter reads it (#3865). A value it serves no number for
-    // is listed as such; absent, disabled and scheduled values have no row.
-    const row = readThresholdRow(thresholdStr, isCriticalKey(key) ? 'critical' : 'base');
-    if (row.kind === 'unreadable') { unreadable.push({ key, def, raw: row.raw }); return; }
-    if (row.kind !== 'number') return;
-    const threshold = row.number;
-    const current = metrics[key];
-    if (current === undefined || current === '') return;
-    const val = parseFloat(current);
-
-    const wouldFire = isFiring(val, threshold, def.inverted);
-    if (wouldFire) {
-      firing.push({ key, def, threshold, current: val });
-    } else {
-      ok.push({ key, def, threshold, current: val });
-    }
-  });
-
-  // Severity dedup: if critical fires, suppress matching warning
-  if (dedupEnabled) {
-    const criticalFiring = new Set(firing.filter(f => f.def.severity === 'critical').map(f => f.key.replace('_critical', '')));
-    firing.forEach(f => {
-      if (f.def.severity === 'warning' && criticalFiring.has(f.key)) {
-        suppressed.push({ ...f, reason: 'Suppressed by severity dedup (critical alert active)' });
-      }
-    });
-    const suppressedKeys = new Set(suppressed.map(s => s.key));
-    return {
-      firing: firing.filter(f => !suppressedKeys.has(f.key)),
-      suppressed,
-      ok,
-      unreadable,
-    };
-  }
-
-  return { firing, suppressed: [], ok, unreadable };
-}
-
 function resolveRoutingLayers(config) {
   const t = window.__t || ((zh, en) => en);
 
@@ -548,6 +482,6 @@ function resolveRoutingLayers(config) {
 }
 
 export {
-  generateSampleYaml, validateConfig, isFiring, simulateAlerts, simulateWithDedup, resolveRoutingLayers,
+  generateSampleYaml, validateConfig, isFiring, simulateAlerts, resolveRoutingLayers,
   unreadableThresholdMessage,
 };

@@ -161,7 +161,9 @@ tools:
     zh: 4 步 Alertmanager 路由樹模擬器（樣本告警 / 預設路由 / 子路由 / 追蹤結果）；first-match-wins，
       equality matchers only
   hub_section: interactive
-  appears_in: []
+  appears_in:
+  - docs/design/config-driven.md
+  - docs/scenarios/alert-routing-split.md
   journey_phase: configure
 - key: simulate-preview
   title:
@@ -306,26 +308,6 @@ tools:
   hub_section: interactive
   appears_in: []
   journey_phase: configure
-- key: platform-health
-  title:
-    en: Platform Health Dashboard
-    zh: 平台健康儀表板
-  file: interactive/tools/platform-health.jsx
-  audience:
-  - platform
-  icon: dashboard
-  tags:
-  - health
-  - dashboard
-  - monitoring
-  - overview
-  - operations
-  desc:
-    en: Component status, tenant overview, Rule Pack distribution, event timeline
-    zh: 元件狀態、Tenant 概覽、Rule Pack 分佈、事件時間軸
-  hub_section: interactive
-  appears_in: []
-  journey_phase: monitor
 - key: migration-simulator
   title:
     en: Migration Simulator
@@ -345,27 +327,6 @@ tools:
   appears_in:
   - docs/getting-started/for-domain-experts.md
   - docs/scenarios/shadow-monitoring-cutover.md
-  journey_phase: troubleshoot
-- key: alert-simulator
-  title:
-    en: Alert Simulator
-    zh: 告警模擬器
-  file: interactive/tools/alert-simulator.jsx
-  audience:
-  - domain
-  - tenant
-  icon: cli
-  tags:
-  - simulation
-  - alerts
-  - dedup
-  desc:
-    en: Simulate what-if scenarios
-    zh: 模擬假設情境
-  hub_section: advanced
-  appears_in:
-  - docs/getting-started/for-tenants.md
-  - docs/scenarios/alert-routing-split.md
   journey_phase: troubleshoot
 - key: config-diff
   title:
@@ -423,8 +384,8 @@ tools:
   - health
   - demo
   desc:
-    en: Simulated tenant health
-    zh: 模擬租戶健康狀態
+    en: Simulated health, per tenant and platform-wide (components, Rule Packs, reloads)
+    zh: 模擬健康狀態：單一租戶，或整個平台（元件、Rule Pack、重載）
   hub_section: advanced
   appears_in:
   - docs/scenarios/shadow-monitoring-cutover.md
@@ -709,53 +670,6 @@ tools:
   hub_section: advanced
   appears_in: []
   journey_phase: internal
-- key: migration-roi-calculator
-  title:
-    en: Migration ROI Calculator
-    zh: 遷移效益試算器
-  file: interactive/tools/migration-roi-calculator.jsx
-  # PR-portal-7 audit: re-tagged from `audience: [platform, sre]` +
-  # `journey_phase: deploy` to `[maintainer]` + `internal`. Tool
-  # asks for `hourlyRate` and outputs "annual savings + break-even
-  # months" — project-justification language for engineering
-  # management, not migration mechanics for SREs actually running
-  # the migration. Lives under collapsed "Internal / Maintainer
-  # Tools" Hub section.
-  audience:
-  - maintainer
-  icon: wizard
-  tags:
-  - migration
-  - roi
-  - promql
-  - conversion
-  desc:
-    en: Calculate PromQL migration benefits
-    zh: 計算 PromQL 遷移效益
-  hub_section: advanced
-  appears_in: []
-  journey_phase: internal
-- key: cost-estimator
-  title:
-    en: Cost Estimator
-    zh: 成本估算器
-  file: interactive/tools/cost-estimator.jsx
-  audience:
-  - platform
-  - sre
-  - maintainer
-  icon: calculator
-  tags:
-  - cost
-  - estimation
-  - resources
-  - capacity
-  desc:
-    en: Estimate infrastructure costs based on tenant and pack configuration
-    zh: 依租戶與 pack 配置估算基礎設施成本
-  hub_section: advanced
-  appears_in: []
-  journey_phase: deploy
 - key: self-service-portal
   title:
     en: Tenant Self-Service Portal
@@ -776,7 +690,8 @@ tools:
     en: Validate configs, multi-metric alert preview, routing trace with inhibit rules
     zh: 驗證配置、多指標告警預覽、路由追蹤含 inhibit 規則
   hub_section: interactive
-  appears_in: []
+  appears_in:
+  - docs/getting-started/for-tenants.md
   journey_phase: configure
 - key: multi-tenant-comparison
   title:
@@ -949,26 +864,4 @@ tools:
     zh: 視覺化指標中的閾值分佈
   journey_phase: monitor
   hub_section: advanced
-  appears_in: []
-- key: component-health
-  title:
-    en: Component Health Dashboard
-    zh: 元件健康儀表板
-  file: interactive/tools/component-health.jsx
-  audience:
-  - platform
-  - maintainer
-  icon: health
-  tags:
-  - health
-  - dashboard
-  - tier
-  - coverage
-  - tokens
-  - quality
-  desc:
-    en: Quality, coverage & design token compliance for all interactive tools
-    zh: 所有互動工具的品質、覆蓋率與設計 Token 合規概覽
-  journey_phase: monitor
-  hub_section: developer
   appears_in: []

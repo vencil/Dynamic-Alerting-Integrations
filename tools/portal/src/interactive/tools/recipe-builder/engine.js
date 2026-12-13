@@ -9,7 +9,7 @@ purpose: |
   Pre-this-split these ~14 functions were inline at the top of
   recipe-builder.jsx (~200 LOC of the 720-LOC monolith), covered only via
   the slower .tsx lifecycle/UI tests. Splitting matches the
-  cost-estimator/calc.js pattern and lets the recipe/validation/YAML logic
+  capacity-planner/calc.js pattern and lets the recipe/validation/YAML logic
   be unit-tested directly. Behaviour is preserved verbatim — the functions
   are moved, not rewritten.
 

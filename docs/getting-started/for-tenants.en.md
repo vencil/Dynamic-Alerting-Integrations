@@ -190,7 +190,7 @@ Alert notifications use `summary` and `description` written for you (the Tenant)
 
 > If your Platform team enabled `_routing_enforced`, they receive a parallel platform-perspective summary (`platform_summary`) focused on capacity planning and escalation decisions. You don't need to worry about this — your notifications are unaffected.
 
-> 💡 **Interactive Tools** — Want to see which alerts you'll receive? Use [Alert Simulator](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/alert-simulator.jsx). Not sure which Rule Pack to use? Try [Rule Pack Selector](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-selector.jsx).
+> 💡 **Interactive Tools** — Want to see which alerts you'll receive? Use the Alert Preview tab of the [Self-Service Portal](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/self-service-portal.jsx). Not sure which Rule Pack to use? Try [Rule Pack Selector](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-selector.jsx).
 
 ## Self-Service Verification
 

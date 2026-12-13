@@ -3,7 +3,7 @@ title: "Platform Health — ComponentHealth"
 purpose: |
   Section rendering per-component (threshold-exporter / Prometheus /
   Alertmanager) health cards with a status dot, status badge and a
-  key/value detail list. Extracted from platform-health.jsx (da-portal
+  key/value detail list. Extracted from the former platform-health.jsx (da-portal
   ROI refactor Wave 5b).
 
   Design-token migration (ADR-014 Option A): Tailwind palette classes →

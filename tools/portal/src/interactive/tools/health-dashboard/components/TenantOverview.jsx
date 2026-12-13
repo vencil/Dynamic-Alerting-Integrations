@@ -3,7 +3,7 @@ title: "Platform Health — TenantOverview"
 purpose: |
   Section with summary KPI cards + a per-tenant table (state badge,
   rule-pack pills, metrics, firing-alert badge, last-update). Extracted
-  from platform-health.jsx (da-portal ROI refactor Wave 5b).
+  from the former platform-health.jsx (da-portal ROI refactor Wave 5b).
 
   Design-token migration (ADR-014 Option A): Tailwind palette classes →
   `--da-color-*` arbitrary values (threshold-heatmap pattern). State

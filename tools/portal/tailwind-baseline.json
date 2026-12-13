@@ -9,7 +9,6 @@
   "unresolved": {
     "tools/portal/src/interactive/tools/_common/components/CopyButton.jsx": 1,
     "tools/portal/src/interactive/tools/access-report-dryrun.jsx": 1,
-    "tools/portal/src/interactive/tools/alert-simulator.jsx": 1,
     "tools/portal/src/interactive/tools/alert-timeline.jsx": 1,
     "tools/portal/src/interactive/tools/capacity-planner.jsx": 2,
     "tools/portal/src/interactive/tools/config-lint.jsx": 1,

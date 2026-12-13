@@ -1,7 +1,7 @@
 /**
- * migration-roi-calculator/calc.js — migration estimation models.
+ * roi-calculator/migration-calc.js — migration estimation models.
  *
- * Extracted from migration-roi-calculator.jsx (PR-portal-14), previously
+ * Extracted from the former migration-roi-calculator.jsx (PR-portal-14), previously
  * 0%-covered. estimatePlatformCoverage was de-globalized: it now takes
  * `platformRules` as an argument instead of reading the module-scope
  * TOTAL_RULES. Expected values are hand-derived from the documented formulas;
@@ -14,7 +14,7 @@ import {
   estimateMaintenanceSavings,
   estimateBreakEven,
   estimateAnnualSavings,
-} from '../src/interactive/tools/migration-roi-calculator/calc.js';
+} from '../src/interactive/tools/roi-calculator/migration-calc.js';
 
 describe('estimatePlatformCoverage', () => {
   it('applies 70% overlap against capped platform/user rule ratio', () => {

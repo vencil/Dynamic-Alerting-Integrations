@@ -2,7 +2,7 @@
 title: "Platform Health — StatusDot"
 purpose: |
   Small colored dot indicating a component / tenant status. Extracted
-  from platform-health.jsx (da-portal ROI refactor Wave 5b).
+  from the former platform-health.jsx (da-portal ROI refactor Wave 5b).
 
   Design-token migration (ADR-014 Option A): hardcoded Tailwind palette
   classes replaced with arbitrary-value `--da-color-*` references, per

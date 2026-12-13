@@ -9,7 +9,6 @@ import React, { useState, useMemo, useCallback } from 'react';
 // TRK-230e: ESM imports; esbuild bundles them natively into the dist
 // file (TD-030z retired the old jsx-loader import-transform path).
 import { OSW_STEPS as STEPS, OSW_OPERATOR_VERSIONS as OPERATOR_VERSIONS, OSW_CLUSTER_TYPES as CLUSTER_TYPES, OSW_RULE_MODES as RULE_MODES } from './operator-setup-wizard/fixtures/wizard-defaults.js';
-import { validateTenantName } from './operator-setup-wizard/utils/generators.js';
 import { StepReview } from './operator-setup-wizard/components/StepReview.jsx';
 // PR-portal-11: per-step boundary so a render error in step N
 // doesn't crash the wizard chrome — user can still hit "Back" and

@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: dx
 created_at: 2026-04-18
-updated_at: 2026-12-09
+updated_at: 2026-12-13
 ---
 # ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline
 
@@ -32,6 +32,8 @@ updated_at: 2026-12-09
 2026-12-05 修訂：diff 檢查除了比每檔每規則的計數，也逐一比對改動過的檔裡每個報告的內容，同檔同規則換成另一個值會擋；規則本身放寬、讓舊程式碼多出報告時，計數上升列為說明，不算新增。hex 規則把只由數字組成、又不在樣式語境的 `#123` 當成票號；掃描器的 hex 計數改讀這條規則的 suppressions。px 規則擴到 `styles` 樣式表、同檔宣告後經名稱傳入的物件、`px(12)` 與字串裡的 CSS 區塊。決策不變。
 
 2026-12-09 修訂：飽和 token 規則也追同檔宣告的名稱（`const c = 'var(--da-color-error)'; … { color: c }`）；既有的飽和 token 違規已全數改用 `-text` 變體，suppressions 裡該規則為 0。決策不變。
+
+2026-12-13 修訂：portal 的 component-health 頁面已退役。決策不變。
 
 ## 決策
 
@@ -263,7 +265,7 @@ export { accent };
 - **只由數字組成的 hex 靠語境判斷。** 票號只由數字組成，所以含 `a`–`f` 的一律是色碼；`#333` 這類只由數字組成的，只在上文「其他三條規則」列的樣式語境才算。判斷靠字串的形狀，兩個方向都會錯：文案裡寫成 CSS 宣告或函式呼叫的樣子（`note: see #123`，小寫字後接冒號；`foo(#12)`）會被當成色碼；顏色屬性的值經函式呼叫傳入時，引數一律當樣式，所以 `{ color: t('see #304') }` 的翻譯鍵也會被當成色碼；文案裡方括號接小寫字與冒號（`see [issue:#123]`）會被當成 Tailwind 任意屬性；以 `-` 開頭的 CSS 變數任意屬性 `[--brand:#333]` 則不報；data URI 裡 markup 的 `href="#333"` 在沒有 `;utf8` 這類參數時，`data:` 會被當成 CSS 宣告而報，有參數時當錨點不報；非連結屬性的值若就是一個票號（`title="#305"`、`aria-label="#304"`）會被當成色碼，這是刻意的，形狀與色碼分不出來，而誤報的代價只是一筆豁免；名稱不在清單裡的屬性值（`{ primary: '1px solid #333' }`）、單獨的值字串、屬性名有大寫的宣告、JSX 文字裡的色碼（`<code>#333</code>`）會被當成票號。改成以 Python 舊版的方式「凡是 hex 都報」，前一版的 4 處票號誤報就會回來；要分得更準得知道字串最後被拿去做什麼，那要追資料流。
 - **layout 用的 px 也要逐行豁免。** 版面寬度這類沒有對應 token 的 px，前一版在行尾寫 `/* token-exempt: 理由 */` 就過；現在改寫成豁免指令，新增時要在 PR 描述以 `px-exemption` 放行。`/* token-exempt */` 不再有作用。
 - **`white`／`black` 也算。** `text-white` 疊在飽和底色上很常見，改的時候要選對應的 token，不能只換成另一個寫死的顏色。
-- **portal 的 component-health 頁面不是即時資料。** `tools/portal/src/interactive/tools/component-health.jsx` 內嵌的是一份寫死的快照（頁面標示快照日期 2026-04-17），不會隨掃描器更新；頁面已拿掉分組欄位，色票的現況以 suppressions 為準。
+- **portal 沒有呈現掃描結果的頁面。** 原本的 component-health 頁面內嵌一份寫死的快照、不隨掃描器更新，已退役；掃描結果只在本機產生的 JSON 檔，色票的現況以 suppressions 為準。
 - **測試只守住一部分。** `tools/portal/tests/eslint-design-token-rules.test.ts` 守住 hex、px、飽和 token 三條規則的判定（含字串裡的 `/*`、`//` 之後照樣檢查，並在 `runbook-viewer.jsx` 與 `cicd-setup-wizard/utils/generators.js` 的實際內容上量；數字 hex 的樣式語境與票號、在實際檔案的票號上量；樣式表、經名稱傳入的物件只算一次、追不到的名稱、`px()`、字串裡的 CSS 區塊）、`ratchet-rules.json` 與外掛的規則清單一致且每條都在所有設定區塊開啟；`tools/portal/tests/eslint-palette-rule.test.ts`（`make test-portal`）守住色票的判定、註解由 parser 判斷（刪掉 `/* */` 要算、JSDoc 改成模板字串要算、字串裡的 `/*` 不影響後面）、`\r` 與 U+2028 換行、template literal 與 JSX、frontmatter、`.tsx`、豁免的四種失敗形式、以 esbuild metafile 比對 lint 範圍（每條規則都要開啟，含從 `src/` 以外匯入的 `.mjs`／`.cjs`／`.mts`／`.cts` 與巢狀 `node_modules`），以及 `tools/portal` 底下沒有巢狀的 `eslint.config.*`；`tests/lint/test_check_eslint_suppressions.py` 守住 diff 檢查（每條規則各自上升、一條減少抵不了另一條增加、新檔、改名、改名同時新增、其他規則、git 與 JSON 失敗、`diff.mnemonicPrefix`、被壓住報告數上升時列出並失敗，含已豁免的行多加色票、新增指令、指令搬行、多行 template literal；從 tests/ 或非 JS 副檔名改名進範圍時豁免從 0 起算；PR 描述的 bypass 放行並印出理由、可從 `--pr-body-file` 讀，沒有 bypass、寫成一行、沒有 `reason:`、別支 lint 或別條規則的 bypass 都不放行，兩條規則都增加時兩個 bypass 都要有，bypass 不放行 suppressions 計數上升；diff base 還沒有的規則只列出基準，沒有 `ratchet-rules.json` 的 base 仍比較色票規則；每條規則同檔換成另一個值在計數不變時失敗、同一個值搬行通過、豁免行換值算豁免增加；規則放寬時 base 內容已有的上升列為說明，超過 base 內容的上升與同檔的新程式碼照樣失敗）；`tests/dx/test_scan_component_health.py` 守住掃描器讀 suppressions、不自帶色票名單與 hex 正規式，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
 
 ## 考慮過的替代方案

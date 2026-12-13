@@ -8,7 +8,7 @@
  * whole pack catalog into bundles that do not otherwise need it:
  *
  *   PACK_COUNT   `(__PD.packOrder || []).length || N` — the `|| N` offline arm
- *                in cost-estimator / self-service-portal / the wizard fixtures.
+ *                in self-service-portal / the wizard fixtures.
  *   ALERT_COUNT  the wizard's ALERT-REFERENCE.md summary count — derived from
  *                the platform data since #4012; checked here as derived.
  *
@@ -75,7 +75,6 @@ function literal(rel: string, re: RegExp): number {
 }
 
 const PACK_COUNT_FILES = [
-  'tools/portal/src/interactive/tools/cost-estimator.jsx',
   'tools/portal/src/interactive/tools/self-service-portal.jsx',
   'tools/portal/src/getting-started/wizard/fixtures.js',
 ];

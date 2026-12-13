@@ -5,7 +5,7 @@ purpose: |
   migration effort (rule-count × blended minutes), post-migration maintenance
   savings (O(N×M)→O(M)), break-even months, and annual USD savings.
 
-  Pre-PR-portal-14 these were inline in migration-roi-calculator.jsx (669 LOC)
+  Pre-PR-portal-14 these were inline in the former migration-roi-calculator.jsx (669 LOC)
   with 0% coverage. `estimatePlatformCoverage` previously read the module-scope
   `TOTAL_RULES` global (derived from platform-data); it now takes `platformRules`
   as an argument so the model is fully pure and unit-testable. The orchestrator
@@ -23,7 +23,6 @@ purpose: |
 
 /**
  * Platform coverage estimation.
- * Average rules per pack: ~19 (301 total / 16 packs).
  * For common DB monitoring: 60-80% overlap with platform rules.
  * `platformRules` is the platform's total rule count (TOTAL_RULES at the call site).
  */
@@ -84,8 +83,6 @@ function estimateAnnualSavings({ monthlySavingsHours, hourlyRate }) {
   const annualHours = monthlySavingsHours * 12;
   return Math.round(annualHours * hourlyRate);
 }
-
-// Legacy jsx-loader path: expose as window globals (see PR-portal-12 / TD-030z).
 
 export {
   estimatePlatformCoverage,

@@ -18,6 +18,8 @@ Revised 2026-11-05: `operator_generate.py` and `migrate_to_operator.py` no longe
 
 Revised 2026-11-24: rewritten to describe current behavior; the decisions are numbered 1–4.
 
+Revised 2026-12-13: names the portal pages that judge tenant ids with this rule.
+
 ## Decision
 
 1. **The rule is a DNS-1123 label**: lowercase letters, digits and `-`, 1–63 characters, starting and ending with a letter or digit (the pattern is in section 1).
@@ -74,7 +76,7 @@ Why DNS-1123:
 
 - **The rule**: `definitions.tenantId` in `docs/schemas/tenant-config.schema.json` (`type: string` and `pattern`); `properties.tenants` references it through `propertyNames`, so the schema check checks every tenant key. There is no separate `maxLength`: the pattern already bounds the length, and writing it twice would only give two errors for one violation. The `description` is the one-sentence rule for people, shipped with the copies.
 - **Python**: `_lib_validation.is_valid_tenant_id` reads this pattern at run time; the da-tools image ships the schema. If the schema cannot be read, it fails closed. `alert_quality.py`, `da-tools init` (`_init_validate.py`) and `scaffold_tenant.py` all call it instead of keeping their own regex.
-- **Go and the portal**: a Go binary cannot read the repository's `docs/` at run time, so it reads a generated copy. `scripts/tools/dx/gen_tenant_id_json.py` extracts `definitions.tenantId` from the schema and writes `components/threshold-exporter/app/pkg/tenantid/tenant_id.json` (read with `go:embed`; `Valid` in `pkg/tenantid` is what the exporter, da-guard and tenant-api's write path call) and the portal's `_common/data/tenant-id.json`. The pre-commit hook `tenant-id-json-check` requires both copies to equal a fresh regeneration.
+- **Go and the portal**: a Go binary cannot read the repository's `docs/` at run time, so it reads a generated copy. `scripts/tools/dx/gen_tenant_id_json.py` extracts `definitions.tenantId` from the schema and writes `components/threshold-exporter/app/pkg/tenantid/tenant_id.json` (read with `go:embed`; `Valid` in `pkg/tenantid` is what the exporter, da-guard and tenant-api's write path call) and the portal's `_common/data/tenant-id.json`. The portal reads that copy through `isValidTenantId` in `_common/validation/tenant-id.js`: Config Lint judges every tenant key of the pasted configuration with it (an invalid one is reported as `invalid-tenant-id`), and Alert Builder and Routing Trace judge the value of the `tenant` label with it (an invalid value holds the step and states the rule). The pre-commit hook `tenant-id-json-check` requires both copies to equal a fresh regeneration.
 - **Pattern dialect**: only the subset on which ECMA-262, Python `re` and Go RE2 agree (character classes, `{m,n}`, `^`, `$`) — no lookaround, backreferences or Unicode classes. Matching is always a full match: Python uses `re.fullmatch` (its `$` accepts a trailing `\n`), Go anchors with `^…$`.
 
 ### 3. The generator exits non-zero in every mode
