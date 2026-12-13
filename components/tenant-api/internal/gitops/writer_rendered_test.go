@@ -495,7 +495,10 @@ func TestRenderedSplitProblem(t *testing.T) {
 		"file with a line break": {func(s *RenderedSplit) {
 			s.Files[0].Path = "alerting/kustomize/base/rendered/x\nalerting/conf.d/t-b.yaml"
 		}, "alerting/conf.d"},
-		"out_dir with a control char": {func(s *RenderedSplit) { s.OutDir = "alerting/kustomize/base/rendered\x7f" }, "alerting/conf.d"},
+		"out_dir with a control char": {func(s *RenderedSplit) {
+			s.OutDir = "alerting/kustomize/base/rendered\x7f"
+			s.Files[0].Path = s.OutDir + "/configmaps.yaml"
+		}, "alerting/conf.d"},
 	} {
 		s := ok()
 		tc.mutate(s)
@@ -799,6 +802,8 @@ func TestRendered_AnEntryAboveOutDirIsReadAsAPath(t *testing.T) {
 	gitRun(t, r.top, "update-index", "--add", "--cacheinfo", "100644,"+blob+",k")
 	for outDir, refused := range map[string]bool{
 		"g/sub/rendered": true,  // below a gitlink
+		"g/sub":          true,  // a gitlink itself
+		"k":              true,  // a file itself
 		"k/rendered":     true,  // below a file
 		"0:k/rendered":   false, // `0:k` is no entry; `k` (stage 0) is
 		"g/x/rendered":   false,
@@ -859,7 +864,7 @@ func TestRendered_AnUncommittableSplitIsTheValidatorsRefusal(t *testing.T) {
 				t.Errorf("%s, %s: err = %v, want the validator's refusal", mode, name, err)
 				continue
 			}
-			if strings.HasPrefix(err.Error(), "git commit") {
+			if strings.Contains(err.Error(), "git commit") {
 				t.Errorf("%s, %s: answered as a git failure: %v", mode, name, err)
 			}
 			assertServingState(t, r, before, r.base)

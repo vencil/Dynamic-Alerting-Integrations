@@ -278,8 +278,8 @@ func (w *Writer) stageRendered(dir string, env []string, split *RenderedSplit) (
 	return rels, nil
 }
 
-// refuseFileAboveOutDir refuses a split whose out_dir would go below an
-// entry of the index that is no directory — a file (`kustomize/base` a
+// refuseFileAboveOutDir refuses a split whose out_dir is, or would go below,
+// an entry of the index that is no directory — a file (`kustomize/base` a
 // file, the split in `kustomize/base/rendered`) or a submodule's gitlink:
 // `update-index --index-info` would take both and leave an index no tree
 // can be written from. The entries are read with ls-files (literal
@@ -288,7 +288,9 @@ func (w *Writer) stageRendered(dir string, env []string, split *RenderedSplit) (
 func (w *Writer) refuseFileAboveOutDir(top string, env []string, outDir string) error {
 	ancestors := map[string]bool{}
 	args := []string{"ls-files", "-s", "-z", "--full-name", "--"}
-	for d := pathpkg.Dir(outDir); d != "." && d != "/"; d = pathpkg.Dir(d) {
+	// out_dir itself too: a file or a gitlink there would otherwise be
+	// taken for a stale entry of the split and removed.
+	for d := outDir; d != "." && d != "/"; d = pathpkg.Dir(d) {
 		ancestors[d] = true
 		args = append(args, d)
 	}
@@ -302,7 +304,7 @@ func (w *Writer) refuseFileAboveOutDir(top string, env []string, outDir string) 
 	for _, rec := range strings.Split(string(out), "\x00") {
 		_, path, ok := strings.Cut(rec, "\t")
 		if ok && ancestors[path] {
-			return fmt.Errorf("%w: %s is a file of the repository (or a submodule), and out_dir %q is below it",
+			return fmt.Errorf("%w: %s is a file of the repository (or a submodule), and out_dir %q is it or below it",
 				ErrRenderedSplitRefused, path, outDir)
 		}
 	}
