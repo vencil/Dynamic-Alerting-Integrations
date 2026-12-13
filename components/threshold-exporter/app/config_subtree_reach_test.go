@@ -554,7 +554,7 @@ func TestTheGaugeHelpStatesTheCurrentCause(t *testing.T) {
 // tree has `_defaults` carriers, so the watch path reloads it hierarchically
 // and never reaches incrementalLoadFrom; making `anyNestedKey` return false
 // leaves this test green. The redirect is pinned by
-// TestConfigIdentity_IncrementalNestedRedirect (config_identity_test.go),
+// TestConfigInfo_IncrementalNestedRedirect (config_info_test.go),
 // whose carrier-less nested tree does go red under that mutation.
 //
 // ⛔ What that mutation costs: making `anyNestedKey` return false — the

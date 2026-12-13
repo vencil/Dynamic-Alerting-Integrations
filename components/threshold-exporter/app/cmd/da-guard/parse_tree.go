@@ -100,7 +100,7 @@ type parseTreeIndex struct {
 type parseTreeDoc struct {
 	parseTreeIndex
 	// ConfigHash: tree mode, the walk's identity — the value the
-	// exporter reports as config_hash in /api/v1/config/identity for this
+	// exporter serves as da_config_info's config_hash label for this
 	// tree (pkg/config treeIdentity, the one definition), for the same
 	// bytes: a pod mounting confd-split's shards serves conf.d with CRLF
 	// read as LF, so a checkout whose conf.d holds CRLF files has another
@@ -278,8 +278,8 @@ func parseParseTreeFlags(args []string, errOut io.Writer) (*parseTreeFlags, erro
 			"   \"files\": {<path>: <content>},          tree and file mode only\n"+
 			"   \"rendered_by\": {<path>: {<key>: [\"exporter\"|\"generator\"]}},  tree and file mode only\n"+
 			"   \"config_hash\": <64 hex>|null}         tree and file mode only: in tree mode what the\n"+
-			"                                         exporter reports as config_hash for this tree\n"+
-			"                                         (/api/v1/config/identity); null in file mode\n"+
+			"                                         exporter serves for this tree as\n"+
+			"                                         da_config_info{config_hash}; null in file mode\n"+
 			"<entry> holds every field, null where it has no value:\n"+
 			"  {\"path\", \"depth\", \"class\", \"tenant_named\", \"defaults_document\",\n"+
 			"   \"config_extension\", \"readers\",\n"+

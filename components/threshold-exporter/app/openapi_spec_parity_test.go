@@ -17,9 +17,8 @@ package main
 //     must have the served value.
 //   - query parameters: sending one must change the response body, so a
 //     parameter the handler no longer reads fails.
-//   - ConfigIdentity: required and properties are both exactly the keys of
-//     the served JSON, each value has the declared type, and the enums are
-//     configIdentitySchema and the two values Mode() returns.
+//   - bodies: every declared body is an inline string schema; the file
+//     declares no components (nothing here would check one).
 //   - info.version is the /api/<version>/ prefix of every /api/ path.
 //
 // The file is decoded with KnownFields, so a field this test does not check
@@ -31,7 +30,6 @@ package main
 // handlers here accept any method); the /metrics body (metrics_readme_parity_test.go).
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"mime"
@@ -39,7 +37,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -48,14 +45,9 @@ import (
 )
 
 type oaSchema struct {
-	Type        string               `yaml:"type"`
-	Format      string               `yaml:"format"`
-	Ref         string               `yaml:"$ref"`
-	Description string               `yaml:"description"`
-	Enum        []any                `yaml:"enum"`
-	Required    []string             `yaml:"required"`
-	Properties  map[string]*oaSchema `yaml:"properties"`
-	Items       *oaSchema            `yaml:"items"`
+	Type   string `yaml:"type"`
+	Format string `yaml:"format"`
+	Ref    string `yaml:"$ref"`
 }
 
 type oaResponse struct {
@@ -109,14 +101,11 @@ type openapiScenario struct {
 }
 
 var openapiScenarios = map[string]openapiScenario{
-	"GET /metrics 200":                 {"GET", openapiLoaded},
-	"GET /health 200":                  {"GET", openapiLoaded},
-	"GET /ready 200":                   {"GET", openapiLoaded},
-	"GET /ready 503":                   {"GET", func() *ConfigManager { return newTestManager(nil) }},
-	"GET /api/v1/config 200":           {"GET", openapiLoaded},
-	"GET /api/v1/config/identity 200":  {"GET", openapiLoaded},
-	"GET /api/v1/config/identity 405":  {"POST", openapiLoaded},
-	"HEAD /api/v1/config/identity 200": {"HEAD", openapiLoaded},
+	"GET /metrics 200":       {"GET", openapiLoaded},
+	"GET /health 200":        {"GET", openapiLoaded},
+	"GET /ready 200":         {"GET", openapiLoaded},
+	"GET /ready 503":         {"GET", func() *ConfigManager { return newTestManager(nil) }},
+	"GET /api/v1/config 200": {"GET", openapiLoaded},
 }
 
 func openapiLoaded() *ConfigManager { return newTestManager(&ThresholdConfig{}) }
@@ -228,7 +217,7 @@ func TestOpenAPISpecResponses(t *testing.T) {
 					t.Errorf("openapi declares %s; add a request that produces it to openapiScenarios", key)
 					continue
 				}
-				r, body := openapiServe(t, sc.state(), sc.send, path)
+				r, _ := openapiServe(t, sc.state(), sc.send, path)
 				if got := fmt.Sprint(r.StatusCode); got != code {
 					t.Errorf("%s: handler answered %s", key, got)
 					continue
@@ -251,7 +240,7 @@ func TestOpenAPISpecResponses(t *testing.T) {
 					t.Errorf("%s: served Content-Type %q matches no declared type (%s)", key, ct, strings.Join(errs, "; "))
 					continue
 				}
-				openapiCheckBody(t, spec, key, resp.Content[matched].Schema, body)
+				openapiCheckBody(t, key, resp.Content[matched].Schema)
 			}
 			for _, p := range op.Parameters {
 				if p.In != "query" {
@@ -277,94 +266,16 @@ func TestOpenAPISpecResponses(t *testing.T) {
 	}
 }
 
-func openapiCheckBody(t *testing.T, spec *oaSpec, key string, s oaSchema, body []byte) {
+func openapiCheckBody(t *testing.T, key string, s oaSchema) {
 	t.Helper()
-	if s.Ref == "" {
-		if s.Type != "string" {
-			t.Errorf("%s: inline schema type %q; this test only checks string bodies and $ref ConfigIdentity", key, s.Type)
-		}
-		return
-	}
-	if s.Ref != "#/components/schemas/ConfigIdentity" {
-		t.Errorf("%s: $ref %s; this test only checks ConfigIdentity", key, s.Ref)
-		return
-	}
-	var got map[string]any
-	if err := json.Unmarshal(body, &got); err != nil {
-		t.Fatalf("%s: body is not a JSON object: %v", key, err)
-	}
-	ci := spec.Components.Schemas["ConfigIdentity"]
-	keys := func(m map[string]any) []string {
-		out := []string{}
-		for k := range m {
-			out = append(out, k)
-		}
-		sort.Strings(out)
-		return out
-	}
-	served := keys(got)
-	props := []string{}
-	for k := range ci.Properties {
-		props = append(props, k)
-	}
-	sort.Strings(props)
-	req := append([]string{}, ci.Required...)
-	sort.Strings(req)
-	if !reflect.DeepEqual(props, served) {
-		t.Errorf("ConfigIdentity properties %v, served keys %v", props, served)
-	}
-	if !reflect.DeepEqual(req, served) {
-		t.Errorf("ConfigIdentity required %v, served keys %v", req, served)
-	}
-	for k, v := range got {
-		p := ci.Properties[k]
-		if p == nil {
-			continue
-		}
-		want := map[string]string{"integer": "float64", "boolean": "bool", "string": "string", "array": "[]interface {}"}[p.Type]
-		if fmt.Sprintf("%T", v) != want {
-			t.Errorf("ConfigIdentity.%s is %s, served %T", k, p.Type, v)
-		}
-		if p.Type == "array" && (p.Items == nil || p.Items.Type != "string") {
-			t.Errorf("ConfigIdentity.%s: items must be string (configIdentityDoc is []string)", k)
-		}
+	if s.Ref != "" || s.Type != "string" {
+		t.Errorf("%s: schema %+v; this test only checks inline string bodies", key, s)
 	}
 }
 
 func TestOpenAPISpecSchemas(t *testing.T) {
 	spec := openapiLoad(t)
 	for name := range spec.Components.Schemas {
-		if name != "ConfigIdentity" {
-			t.Errorf("openapi: schema %s has no check in this test", name)
-		}
-	}
-	ci := spec.Components.Schemas["ConfigIdentity"]
-	if ci == nil {
-		t.Fatal("openapi: no ConfigIdentity schema")
-	}
-	enum := func(field string) []string {
-		p := ci.Properties[field]
-		if p == nil {
-			t.Fatalf("ConfigIdentity has no %s", field)
-		}
-		out := []string{}
-		for _, v := range p.Enum {
-			out = append(out, fmt.Sprint(v))
-		}
-		sort.Strings(out)
-		return out
-	}
-	if got, want := enum("schema"), []string{fmt.Sprint(configIdentitySchema)}; !reflect.DeepEqual(got, want) {
-		t.Errorf("ConfigIdentity.schema enum %v, configIdentitySchema is %v", got, want)
-	}
-	modes := []string{(&ConfigManager{source: dirSource{}}).Mode(), (&ConfigManager{}).Mode()}
-	sort.Strings(modes)
-	if got := enum("mode"); !reflect.DeepEqual(got, modes) {
-		t.Errorf("ConfigIdentity.mode enum %v, Mode() returns %v", got, modes)
-	}
-	for name, p := range ci.Properties {
-		if len(p.Enum) > 0 && name != "schema" && name != "mode" {
-			t.Errorf("ConfigIdentity.%s has an enum this test does not check", name)
-		}
+		t.Errorf("openapi: schema %s has no check in this test", name)
 	}
 }
