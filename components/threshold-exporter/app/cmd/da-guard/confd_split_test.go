@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -874,5 +875,51 @@ func TestConfdSplit_RenderConfigOutDirInsideConfigDirNamesTheFile(t *testing.T) 
 	}
 	if _, err := os.Stat(filepath.Join(dir, "kustomize")); !os.IsNotExist(err) {
 		t.Fatalf("written into the tree: %v", err)
+	}
+}
+
+// A write that fails takes back the directories the run created for it:
+// the manifest not written, the run leaves nothing — no empty out-dir, no
+// empty parent it made. A directory that was there before stays, and once
+// the manifest is written a failed values write keeps it (named on
+// stderr). Not parallel: it sets writeSplitFile.
+func TestConfdSplit_AFailedWriteLeavesNoDirectoryItMade(t *testing.T) {
+	root := writeTree(t, map[string]string{"t-a.yaml": tenantFile("t-a")})
+	failing := func(name string) {
+		writeSplitFile = func(p string, b []byte) error {
+			if filepath.Base(p) == name {
+				return errors.New("injected write failure")
+			}
+			return writeFileAtomic(p, b)
+		}
+		t.Cleanup(func() { writeSplitFile = writeFileAtomic })
+	}
+
+	failing(splitManifestFile)
+	base := t.TempDir()
+	out := filepath.Join(base, "made", "split")
+	rc, _, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", root, "--out-dir", out)
+	if rc != exitCallerErr || !strings.Contains(errOut, "injected write failure") {
+		t.Fatalf("manifest write failed: rc=%d %s", rc, errOut)
+	}
+	if entries, err := os.ReadDir(base); err != nil || len(entries) != 0 {
+		t.Fatalf("manifest write failed: %s holds %v (%v), want nothing the run made", base, entries, err)
+	}
+	existing := t.TempDir()
+	if rc, _, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", root, "--out-dir", existing); rc != exitCallerErr {
+		t.Fatalf("manifest write failed into an existing out-dir: rc=%d %s", rc, errOut)
+	}
+	if _, err := os.Stat(existing); err != nil {
+		t.Fatalf("an out-dir that was there before is removed: %v", err)
+	}
+
+	failing(splitValuesFile)
+	out = filepath.Join(t.TempDir(), "made", "split")
+	rc, _, errOut = runCmd(t, "", confdSplitCmd, "--config-dir", root, "--out-dir", out)
+	if rc != exitCallerErr || !strings.Contains(errOut, "was written") {
+		t.Fatalf("values write failed: rc=%d %s", rc, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(out, splitManifestFile)); err != nil {
+		t.Fatalf("values write failed: the manifest it names as written is gone: %v", err)
 	}
 }
