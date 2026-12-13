@@ -10,6 +10,7 @@ holds the premise.
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -44,31 +45,53 @@ def nav_paths(nav) -> list[str]:
     return out
 
 
-def internal_entries(nav) -> list[str]:
-    """The nav paths that resolve under docs_dir's ``internal/`` (an external
-    URL is not a page of the site)."""
+def _site_relative(p: str, site_url: str | None) -> str | None:
+    """*p* as a path under the site's root, or None for a link off the site.
+    A URL (``https://host/<site path>/…``) or a path-absolute link
+    (``/<site path>/…``) under *site_url* is a page of this site (#4570):
+    mkdocs renders it as a plain link, and it reaches the page all the same."""
+    url = urlsplit(p)
+    site = urlsplit(site_url or "")
+    base = site.path if site.path.endswith("/") else site.path + "/"
+    if url.scheme or url.netloc:
+        if not site_url or url.scheme not in ("http", "https") \
+                or url.netloc.lower() != site.netloc.lower():
+            return None
+        return url.path[len(base):] if url.path.startswith(base) else None
+    if p.startswith("/"):
+        return p[len(base):] if site_url and p.startswith(base) else None
+    return p
+
+
+def internal_entries(nav, site_url: str | None = None) -> list[str]:
+    """The nav paths that resolve under docs_dir's ``internal/``: a relative
+    path, or a link under *site_url*. A link off the site is not a page of
+    it."""
     out = []
     for p in nav_paths(nav):
-        if "://" in p:
+        rel = _site_relative(p, site_url)
+        if rel is None:
             continue
-        parts = [s for s in p.replace("\\", "/").split("/") if s not in ("", ".")]
+        parts = [s for s in rel.replace("\\", "/").split("/") if s not in ("", ".")]
         if parts and parts[0] == "internal":
             out.append(p)
     return sorted(out)
 
 
-def _nav():
+def _cfg():
     cfg = yaml.load(MKDOCS_YML.read_text(encoding="utf-8"), Loader=_Loader)  # noqa: S506
     assert isinstance(cfg, dict) and cfg.get("nav"), "mkdocs.yml has no nav: the guard read nothing"
-    return cfg["nav"]
+    assert cfg.get("site_url"), "mkdocs.yml has no site_url: links under it cannot be told"
+    return cfg
 
 
 def test_no_nav_entry_points_under_internal():
-    nav = _nav()
+    cfg = _cfg()
+    nav, site = cfg["nav"], cfg["site_url"]
     assert len(nav_paths(nav)) > 50, "the nav parse found almost no pages: the reader broke"
-    assert internal_entries(nav) == [], (
+    assert internal_entries(nav, site) == [], (
         "docs/internal/** must stay out of the public nav (the codename lints "
-        f"do not scan it): {internal_entries(nav)}")
+        f"do not scan it): {internal_entries(nav, site)}")
 
 
 @pytest.mark.parametrize("nav,hit", [
@@ -80,3 +103,23 @@ def test_no_nav_entry_points_under_internal():
 ])
 def test_the_guard_reads_every_shape_of_nav_entry(nav, hit):
     assert internal_entries(nav) == hit
+
+
+_SITE = "https://example.org/Proj/"
+
+
+@pytest.mark.parametrize("entry,hit", [
+    # #4570 (CodeRabbit round 7): a link under the site's own URL reaches the
+    # internal page as surely as a relative path does
+    ("https://example.org/Proj/internal/x/", True),
+    ("HTTPS://Example.org/Proj/internal/x/", True),
+    ("http://example.org/Proj/internal/", True),
+    ("/Proj/internal/x/", True),
+    ("https://example.org/Proj/scenarios/a/", False),
+    ("https://example.org/Other/internal/x/", False),
+    ("https://elsewhere.org/Proj/internal/x/", False),
+    ("/Other/internal/x/", False),
+    ("mailto:a@example.org", False),
+])
+def test_a_link_under_site_url_is_a_page_of_the_site(entry, hit):
+    assert internal_entries([{"A": entry}], _SITE) == ([entry] if hit else [])
