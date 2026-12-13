@@ -9,8 +9,9 @@ package gitops
 // does): if HEAD is no longer judgedBase, nothing is published.
 //
 // The commit's tree is judgedBase's plus the written path and nothing else
-// (#1535): it is built in a temporary index, never from the serving
-// repository's own — see gitCommitOnto.
+// (#1535) — and, when the generator answered one, its split of the judged
+// tree (#4570, rendered_split.go): it is built in a temporary index, never
+// from the serving repository's own — see gitCommitOnto.
 
 import (
 	"bytes"
@@ -162,7 +163,23 @@ func (w *Writer) PruneCommitIndexes() error {
 // other error — a git timeout before or at the ref update included, when
 // the branch is read back unmoved — published nothing. Caller holds w.mu.
 //
-// ⛔ THE COMMIT HOLDS THIS PATH AND NOTHING ELSE (#1535). Its tree is
+// recorded is the paths the publish marker names once this function has
+// rewritten it with the commit (the written path, then the split's), nil
+// while it has not: commitFileChange holds a restored write's marker to
+// them (removeRestoredMarker).
+//
+// split (#4570; nil: none) is staged into the temporary index after the
+// path (stageRendered), so the commit holds both. Its paths are recorded in
+// the publish marker with the written one, and brought up in the serving
+// worktree (syncServingPaths: file and real index entry) only once the
+// commit is published; until then neither the serving worktree nor the real
+// index holds any of it, so a write that does not publish leaves nothing of
+// the split behind. When that sync fails after the publish, the write is
+// still a success and the marker stays: the next write (or startup)
+// finishes it (RecoverBatchPublish).
+//
+// ⛔ THE COMMIT HOLDS THIS PATH AND NOTHING ELSE (#1535) — besides the
+// split, which the generator judged with it. Its tree is
 // written from a TEMPORARY index (GIT_INDEX_FILE): base's tree read into
 // it, then filePath added from the serving tree — what
 // `git commit --only <path>` does. `write-tree` on the serving repository's
@@ -181,10 +198,10 @@ func (w *Writer) PruneCommitIndexes() error {
 // an operator's next `git commit` would make it. Every other entry of the
 // real index — another file staged out of band — is neither read nor
 // written: it is still staged after the write, committed or not.
-func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated []byte, base string, trailer ...string) (committed bool, err error) {
+func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated []byte, split *RenderedSplit, base string, trailer ...string) (committed bool, recorded []string, err error) {
 	gitDirOut, err := w.gitOutput(w.gitDir, "rev-parse", "--absolute-git-dir")
 	if err != nil {
-		return false, fmt.Errorf("locate the git dir: %w", err)
+		return false, nil, fmt.Errorf("locate the git dir: %w", err)
 	}
 	index := filepath.Join(strings.TrimSpace(string(gitDirOut)),
 		fmt.Sprintf("%s%d-%d", tempIndexPrefix, os.Getpid(), time.Now().UnixNano()))
@@ -197,17 +214,22 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated
 	readCmd, readCtx, readCancel := w.gitIndexCmd(env, "-C", w.gitDir, "read-tree", base)
 	defer readCancel()
 	if out, err := readCmd.CombinedOutput(); err != nil {
-		return false, w.gitErr(readCtx, "read-tree", err, out)
+		return false, nil, w.gitErr(readCtx, "read-tree", err, out)
 	}
 	changed, err := w.stagePaths(w.gitDir, env, []string{filePath}, map[string][]byte{filePath: validated}, base)
 	if err != nil || !changed {
-		return false, err
+		return false, nil, err
+	}
+	// #4570: the split, into the temporary index only.
+	renderedRels, err := w.stageRendered(w.gitDir, env, split)
+	if err != nil {
+		return false, nil, err
 	}
 	treeCmd, treeCtx, treeCancel := w.gitIndexCmd(env, "-C", w.gitDir, "write-tree")
 	defer treeCancel()
 	tree, err := treeCmd.Output()
 	if err != nil {
-		return false, w.gitErr(treeCtx, "write-tree", err, tree)
+		return false, nil, w.gitErr(treeCtx, "write-tree", err, tree)
 	}
 
 	authorName, committerName, committerEmail := w.commitIdentity(authorEmail)
@@ -219,7 +241,7 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated
 		"GIT_COMMITTER_NAME="+committerName, "GIT_COMMITTER_EMAIL="+committerEmail)
 	out, err := ctCmd.Output()
 	if err != nil {
-		return false, w.gitErr(ctCtx, "commit-tree", err, out)
+		return false, nil, w.gitErr(ctCtx, "commit-tree", err, out)
 	}
 	commit := strings.TrimSpace(string(out))
 
@@ -230,7 +252,7 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated
 	// repository (NewWriter roots git at conf.d when no git dir is given).
 	idxPath, err := w.indexPath(filePath)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	// #3173: the publish marker gets the commit (commitFileChange wrote it
 	// without one, before the serving file), before anything outside the
@@ -244,21 +266,25 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated
 	// (restoreFromHEAD) — never on an unknown outcome. Whatever is left,
 	// RecoverBatchPublish settles on the next write (or startup). When the
 	// replace fails, nothing is published and the commit-less marker stays
-	// right: the real index is not synced yet.
-	if err := w.writePublishMarker(commit, []string{idxPath}, true); err != nil {
-		return false, fmt.Errorf("record the publish: %w", err)
+	// right: the real index is not synced yet. The split's paths (#4570)
+	// are recorded with the written one: once published, they are what the
+	// serving worktree has to be brought up to.
+	marked := append([]string{idxPath}, renderedRels...)
+	if err := w.writePublishMarker(commit, marked, true); err != nil {
+		return false, nil, fmt.Errorf("record the publish: %w", err)
 	}
+	recorded = marked
 	committedEntry, err := w.indexEntries(env, filePath)
 	if err != nil {
-		return false, fmt.Errorf("read the committed index entry: %w", err)
+		return false, recorded, fmt.Errorf("read the committed index entry: %w", err)
 	}
 	priorEntries, err := w.indexEntries(nil, filePath)
 	if err != nil {
-		return false, fmt.Errorf("read the index entry: %w", err)
+		return false, recorded, fmt.Errorf("read the index entry: %w", err)
 	}
 	zeroOID := strings.Repeat("0", len(commit))
 	if err := w.setIndexEntries(idxPath, zeroOID, committedEntry); err != nil {
-		return false, err
+		return false, recorded, err
 	}
 
 	branchRef := w.headBranchRef()
@@ -277,18 +303,18 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated
 			// was synced before the ref update), so it is not undone.
 			slog.Warn("gitops: HEAD update reported an error after it took effect",
 				"tenant", tenantID, "commit", commit, "error", err)
-			w.removePublishMarker()
-			return true, nil
+			w.finishPublished(tenantID, commit, renderedRels)
+			return true, recorded, nil
 		case herr == nil && now == base:
 			// The ref did not move: nothing was published — a timeout
 			// included (it wraps ErrGitTimeout: not committed, retry).
 			w.unsyncIndexEntry(tenantID, filePath, idxPath, zeroOID, committedEntry, priorEntries)
-			return false, fmt.Errorf("advance HEAD: %w", err)
+			return false, recorded, fmt.Errorf("advance HEAD: %w", err)
 		case herr == nil:
 			w.unsyncIndexEntry(tenantID, filePath, idxPath, zeroOID, committedEntry, priorEntries)
 			slog.Warn("gitops: HEAD moved before the judged write was published",
 				"tenant", tenantID, "judged_base", base, "head", now)
-			return false, ErrConflict
+			return false, recorded, ErrConflict
 		default:
 			// Neither HEAD nor the branch can be read: whether the commit
 			// was published is unknown (#3173), and the caller says so
@@ -308,12 +334,27 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated
 			w.unsyncIndexEntry(tenantID, filePath, idxPath, zeroOID, committedEntry, priorEntries)
 			slog.Error("gitops: HEAD unreadable after a failed HEAD update; whether the write was published is unknown — the publish marker is kept",
 				"tenant", tenantID, "commit", commit, "path", idxPath, "error", herr)
-			return false, &WriteOutcomeUnknownError{Commit: commit,
+			return false, recorded, &WriteOutcomeUnknownError{Commit: commit,
 				Cause: fmt.Errorf("advance HEAD: %w; read the branch back: %w", err, herr)}
 		}
 	}
+	w.finishPublished(tenantID, commit, renderedRels)
+	return true, recorded, nil
+}
+
+// finishPublished ends a published single-tenant write (gitCommitOnto):
+// the split's paths (#4570; none without a split) are brought up to commit
+// in the serving worktree and the real index (syncServingPaths), and the
+// publish marker goes. When the sync fails the marker stays — the commit IS
+// published, so the write is a success, and the next write (or startup)
+// brings the paths up (RecoverBatchPublish). Caller holds w.mu.
+func (w *Writer) finishPublished(tenantID, commit string, renderedRels []string) {
+	if err := w.syncServingPaths(commit, renderedRels); err != nil {
+		slog.Error("gitops: the write is published, but the serving worktree could not be brought up to its split; the publish marker is kept for the next write",
+			"tenant", tenantID, "commit", commit, "error", err)
+		return
+	}
 	w.removePublishMarker()
-	return true, nil
 }
 
 // unsyncIndexEntry undoes gitCommitOnto's sync of the real index after a

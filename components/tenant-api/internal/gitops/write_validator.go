@@ -22,6 +22,14 @@ package gitops
 //
 // base is the commit the write lands on: the serving HEAD under the lock in
 // direct mode, the commit the feature branch is cut from in PR mode.
+//
+// On a pass the validator may also return the split of the judged tree
+// (Judgement.Rendered, #4570, rendered_split.go): every path above commits it
+// in the same commit as the tenant files — direct single (gitCommitOnto, on
+// its temporary index), direct batch and PR batch (commitStaging, in the
+// staging worktree's index), PR single (gitCommitPaths on the feature
+// branch) — and a direct write brings the split's paths up in the serving
+// worktree once its commit is published.
 
 import (
 	"bytes"
@@ -49,11 +57,13 @@ type ProposedFile struct {
 // WriteValidator judges the conf.d tree at base with files written over it.
 // A nil error lets the write commit those exact bytes; any error refuses it,
 // and is returned to the Writer's caller unchanged. With a nil error it may
-// return the key verdict on the write (ADR-038 decision 5, key_verdict.go),
-// on which the Writer may still refuse it (keyVerdictRefusal); nil when it
-// has none.
+// return a Judgement: the key verdict on the write (ADR-038 decision 5,
+// key_verdict.go), on which the Writer may still refuse it
+// (keyVerdictRefusal), and the split of the judged tree the write commits
+// with it (#4570, rendered_split.go). A nil Judgement, or nil fields, is
+// none of them.
 type WriteValidator interface {
-	ValidateWrites(ctx context.Context, base string, files []ProposedFile) (*KeyVerdict, error)
+	ValidateWrites(ctx context.Context, base string, files []ProposedFile) (*Judgement, error)
 }
 
 // SetValidator installs the validator every content-changing write asks
@@ -80,23 +90,32 @@ var errValidatorBase = errors.New("cannot read the commit the write lands on")
 // validateProposed asks the validator about files over base and renders
 // its key verdict for ctx's caller (adviseKeyVerdict) — or refuses the
 // write on it (*KeyVerdictError, keyVerdictRefusal); nothing when there is
-// nothing to write, ErrNoValidator when no validator is installed. Caller
-// holds w.mu, except a preview's (JudgePreview), which commits nothing.
-func (w *Writer) validateProposed(ctx context.Context, base string, files []ProposedFile) (verdictAdvice, error) {
+// nothing to write, ErrNoValidator when no validator is installed. On a
+// pass it also returns the split of the judged tree to commit with the write
+// (nil: none), checked before anything is written (checkRenderedSplit:
+// ErrRenderedSplitRefused). Caller holds w.mu, except a preview's
+// (JudgePreview), which commits nothing.
+func (w *Writer) validateProposed(ctx context.Context, base string, files []ProposedFile) (verdictAdvice, *RenderedSplit, error) {
 	if len(files) == 0 {
-		return verdictAdvice{}, nil
+		return verdictAdvice{}, nil, nil
 	}
 	if w.validator == nil {
-		return verdictAdvice{}, ErrNoValidator
+		return verdictAdvice{}, nil, ErrNoValidator
 	}
-	kv, err := w.validator.ValidateWrites(ctx, base, files)
+	j, err := w.validator.ValidateWrites(ctx, base, files)
 	if err != nil {
-		return verdictAdvice{}, err
+		return verdictAdvice{}, nil, err
 	}
-	if refusal := keyVerdictRefusal(files, kv); refusal != nil {
-		return verdictAdvice{}, refusal
+	if j == nil {
+		j = &Judgement{}
 	}
-	return adviseKeyVerdict(ctx, files, kv), nil
+	if refusal := keyVerdictRefusal(files, j.KeyVerdict); refusal != nil {
+		return verdictAdvice{}, nil, refusal
+	}
+	if err := w.checkRenderedSplit(j.Rendered); err != nil {
+		return verdictAdvice{}, nil, err
+	}
+	return adviseKeyVerdict(ctx, files, j.KeyVerdict), j.Rendered, nil
 }
 
 // sampleJudgedBase reads HEAD as the commit a single-tenant write is judged
@@ -132,32 +151,34 @@ func (w *Writer) sampleJudgedBase() (string, error) {
 
 // validateTenantFile is validateProposed for one tenant file under
 // w.configDir, against base — the commit sampleJudgedBase returned — with
-// the key verdict as lines of the write's notices. Caller holds w.mu.
+// the key verdict as lines of the write's notices, and the split to commit
+// with the write (nil: none). Caller holds w.mu.
 //
 // The direct-mode caller hands base to commitFileChange, which commits only
 // while HEAD is still base: w.mu keeps every in-process write out, but not a
 // commit made from outside the process since the sample.
-func (w *Writer) validateTenantFile(ctx context.Context, base, filePath, tenantID string, content []byte) ([]string, error) {
+func (w *Writer) validateTenantFile(ctx context.Context, base, filePath, tenantID string, content []byte) ([]string, *RenderedSplit, error) {
 	if w.afterTenantRead != nil {
 		w.afterTenantRead()
 	}
 	if w.validator == nil {
-		return nil, ErrNoValidator
+		return nil, nil, ErrNoValidator
 	}
-	adv, err := w.validateProposed(ctx, base, []ProposedFile{{
+	adv, split, err := w.validateProposed(ctx, base, []ProposedFile{{
 		Path: confRelKey(w.configDir, filePath), Content: content, Tenants: []string{tenantID},
 	}})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return adv.lines(), nil
+	return adv.lines(), split, nil
 }
 
 // validateStaging is validateProposed for every file a batch changed in its
 // staging tree, read back from there — the bytes commitStaging commits.
 // On a pass it records them in st.validated, which commitStaging holds the
-// staged blobs to (checkStagedAsValidated), and returns the key verdict
-// rendered for ctx's caller. Caller holds w.mu.
+// staged blobs to (checkStagedAsValidated), and the split of the judged
+// tree in st.rendered, which commitStaging commits with them; it returns
+// the key verdict rendered for ctx's caller. Caller holds w.mu.
 func (w *Writer) validateStaging(ctx context.Context, st *stagingTree, base string) (verdictAdvice, error) {
 	if len(st.order) == 0 {
 		return verdictAdvice{}, nil
@@ -180,11 +201,12 @@ func (w *Writer) validateStaging(ctx context.Context, st *stagingTree, base stri
 			Tenants: append([]string(nil), st.changed[rel]...)})
 		validated[rel] = content
 	}
-	adv, err := w.validateProposed(ctx, base, files)
+	adv, split, err := w.validateProposed(ctx, base, files)
 	if err != nil {
 		return verdictAdvice{}, err
 	}
 	st.validated = validated
+	st.rendered = split
 	return adv, nil
 }
 
@@ -236,10 +258,18 @@ func (w *Writer) checkStagedAsValidated(dir string, env []string, validated map[
 		return nil
 	}
 	sort.Strings(changed)
+	return w.refuseStaged(changed)
+}
+
+// refuseStaged is the refusal of a write whose staged bytes at paths are not
+// the ones the generator judged: the validator's own (NormalizationRefuser),
+// else ErrContentNormalized. checkStagedAsValidated's for the tenant files,
+// checkRenderedStaged's for the split.
+func (w *Writer) refuseStaged(paths []string) error {
 	if r, ok := w.validator.(NormalizationRefuser); ok {
-		return &normalizedRefusal{err: r.RefuseNormalized(changed)}
+		return &normalizedRefusal{err: r.RefuseNormalized(paths)}
 	}
-	return fmt.Errorf("%w: %s", ErrContentNormalized, strings.Join(changed, ", "))
+	return fmt.Errorf("%w: %s", ErrContentNormalized, strings.Join(paths, ", "))
 }
 
 // stagedRefusal reports whether err is checkStagedAsValidated's refusal:

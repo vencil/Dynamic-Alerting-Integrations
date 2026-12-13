@@ -349,9 +349,10 @@ func (w *Writer) WritePRChecked(ctx context.Context, tenantID, authorEmail, yaml
 	// judges the branch point — the feature branch's HEAD, nothing committed
 	// on it yet — with the body written over the file.
 	var verdict []string
+	var split *RenderedSplit
 	judged, jerr := w.sampleJudgedBase()
 	if jerr == nil {
-		verdict, jerr = w.validateTenantFile(ctx, judged, filePath, tenantID, []byte(content))
+		verdict, split, jerr = w.validateTenantFile(ctx, judged, filePath, tenantID, []byte(content))
 	}
 	if err := jerr; err != nil {
 		w.abortFeatureBranch(base, branchName)
@@ -372,9 +373,12 @@ func (w *Writer) WritePRChecked(ctx context.Context, tenantID, authorEmail, yaml
 
 	// Step 5: commit on feature branch. Its index is the clean base's
 	// (checkoutBaseClean: `reset --hard`), so the commit holds this path
-	// only — no out-of-band staged file rides along (#1535).
-	committed, err := w.gitCommitPaths(w.gitDir, []string{filePath}, tenantCommitMessage(tenantID),
-		authorEmail, map[string][]byte{filePath: []byte(content)})
+	// only — no out-of-band staged file rides along (#1535) — and the
+	// generator's split of the judged tree (#4570), staged into that index
+	// beside it. The split is not written in the serving worktree: Step 7's
+	// reset --hard / checkout -f base leaves it as base has it.
+	committed, _, err := w.gitCommitPaths(w.gitDir, []string{filePath}, tenantCommitMessage(tenantID),
+		authorEmail, map[string][]byte{filePath: []byte(content)}, split)
 	if err != nil {
 		w.abortFeatureBranch(base, branchName)
 		if w.stagedRefusal(err) {

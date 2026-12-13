@@ -103,7 +103,7 @@ func winOnce(fn func()) func() {
 // sampled), then passes.
 type winHookValidator struct{ fn func() }
 
-func (v *winHookValidator) ValidateWrites(context.Context, string, []ProposedFile) (*KeyVerdict, error) {
+func (v *winHookValidator) ValidateWrites(context.Context, string, []ProposedFile) (*Judgement, error) {
 	if v.fn != nil {
 		v.fn()
 		v.fn = nil

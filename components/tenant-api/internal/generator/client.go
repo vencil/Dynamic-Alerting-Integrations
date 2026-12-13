@@ -353,12 +353,15 @@ func (s *Status) SupportsRender() bool {
 }
 
 // ReadyForVerdicts is whether the container can judge writes as tenant-api
-// takes them: ready, and an image that gives the key verdict (ToolFault or,
-// before #3862, DAGuardAvailable present). An older image answers ready,
+// takes them: ready, an image that gives the key verdict (ToolFault or,
+// before #3862, DAGuardAvailable present), and one that takes `render`
+// (SupportsRender, #4570). An image without the key verdict answers ready,
 // yet every write it passes is refused 503 generator_too_old
-// (Gate.refuseUnjudged).
+// (Gate.refuseUnjudged); one without `render` refuses every write's request
+// as malformed (400), since every write asks for the split
+// (Gate.ValidateWrites).
 func (s *Status) ReadyForVerdicts() bool {
-	return s.Ready && (s.ToolFault != nil || s.DAGuardAvailable != nil)
+	return s.Ready && (s.ToolFault != nil || s.DAGuardAvailable != nil) && s.SupportsRender()
 }
 
 // Status reads GET /v1/status.

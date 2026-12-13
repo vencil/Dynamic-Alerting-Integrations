@@ -186,7 +186,7 @@ func TestGitCommitOnto_CommitTreeKeepsGitEnv(t *testing.T) {
 	body := []byte("target: 2\n")
 	writeRel(t, repo, litTarget, string(body))
 	target := filepath.Join(repo, litTarget)
-	committed, err := w.gitCommitOnto(target, "t", "alice@example.com", body, base)
+	committed, _, err := w.gitCommitOnto(target, "t", "alice@example.com", body, nil, base)
 	if err != nil || !committed {
 		t.Fatalf("gitCommitOnto = (%v, %v), want a commit", committed, err)
 	}

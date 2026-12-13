@@ -25,6 +25,10 @@ type recordingValidator struct {
 	err   error
 	// verdict is the key verdict a pass returns.
 	verdict *KeyVerdict
+	// rendered is the split a pass returns (#4570); split, when set,
+	// computes it from the call instead.
+	rendered *RenderedSplit
+	split    func(base string, files []ProposedFile) (*RenderedSplit, error)
 }
 
 type validatorCall struct {
@@ -32,14 +36,22 @@ type validatorCall struct {
 	files []ProposedFile
 }
 
-func (v *recordingValidator) ValidateWrites(_ context.Context, base string, files []ProposedFile) (*KeyVerdict, error) {
+func (v *recordingValidator) ValidateWrites(_ context.Context, base string, files []ProposedFile) (*Judgement, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.calls = append(v.calls, validatorCall{base, files})
 	if v.err != nil {
 		return nil, v.err
 	}
-	return v.verdict, nil
+	rendered := v.rendered
+	if v.split != nil {
+		r, err := v.split(base, files)
+		if err != nil {
+			return nil, err
+		}
+		rendered = r
+	}
+	return &Judgement{KeyVerdict: v.verdict, Rendered: rendered}, nil
 }
 
 var errFakeRefusal = errors.New("refused by the fake validator")
