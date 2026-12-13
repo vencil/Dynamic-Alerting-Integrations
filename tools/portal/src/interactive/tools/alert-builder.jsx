@@ -34,8 +34,8 @@ const t = window.__t || ((zh, en) => en);
  *
  * Honest scope (S#91 / C-3 PR-2):
  *   - Form-driven only: no metric autocomplete, no live PromQL parse
- *   - Output: PrometheusRule YAML snippet (paste into rule-packs/<x>.yaml
- *     or feed `da-tools alert-create`)
+ *   - Output: PrometheusRule YAML snippet (paste into a rule file, then
+ *     check it with `da-tools lint <dir> --ci`)
  *   - Validation is shape-only (non-empty fields + identifier syntax)
  * ─────────────────────────────────────────────────────────────────── */
 

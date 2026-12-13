@@ -473,7 +473,7 @@ export default function DeploymentWizard() {
                           '使用 template-gallery 或 playground 建立首個租戶配置。查看',
                           'Create your first tenant config using template-gallery or playground. See'
                         )}{' '}
-                        <a href="../../assets/jsx-loader.html?component=template-gallery" className="text-[color:var(--da-color-accent)] underline hover:text-[color:var(--da-color-accent-hover)]">
+                        <a href="../assets/jsx-loader.html?component=template-gallery" className="text-[color:var(--da-color-accent)] underline hover:text-[color:var(--da-color-accent-hover)]">
                           {t('範本庫', 'template-gallery')}
                         </a>
                       </span>
@@ -482,7 +482,7 @@ export default function DeploymentWizard() {
                       <span className="font-bold text-[color:var(--da-color-accent)]">6.</span>
                       <span>
                         {t('透過 Portal 開啟 ', 'Open ')}
-                        <a href="../../assets/jsx-loader.html?component=tenant-manager" className="text-[color:var(--da-color-accent)] underline hover:text-[color:var(--da-color-accent-hover)]">
+                        <a href="../assets/jsx-loader.html?component=tenant-manager" className="text-[color:var(--da-color-accent)] underline hover:text-[color:var(--da-color-accent-hover)]">
                           {t('租戶管理工具', 'tenant-manager')}
                         </a>
                         {t(' 來管理租戶與群組成員資格', ' to manage tenant and group membership')}
