@@ -81,6 +81,9 @@ VIEW_ROUTES = "routes"
 # The route generator ships beside this module: in the repo both live in
 # scripts/tools/ops/, in the da-tools image every tool sits in one directory.
 GENERATOR = _TOOLS / "generate_alertmanager_routes.py"
+#: Run by path, not imported, so declared for the da-tools image
+#: (scripts/tools/lint/_shipped_set.py reads it).
+SHIPS_WITH = ("scripts/tools/ops/generate_alertmanager_routes.py",)
 DEFAULT_TIMEOUT = 600
 # What the route generator renders for a tree with no tenant: it writes no
 # file at all, so there is no route, receiver or inhibit rule.

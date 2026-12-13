@@ -11,6 +11,9 @@
  * starts with `da-tools init` and contains the joined CSV for any
  * tenants / packs in the config.
  */
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import {
@@ -384,6 +387,24 @@ describe('cicdGenerateFileTree', () => {
     for (const deploy of ['argocd', 'flux', '', undefined]) {
       expect(() => cicdGenerateGitHubActionsPreview(baseConfig({ deploy })))
         .toThrow(/unknown deploy method/);
+    }
+  });
+
+  it('names, in that refusal, Python files that exist', () => {
+    // The message tells the next author where the CLI leg's apply blocks are.
+    // It named init_project.py after those builders had moved out of it.
+    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../');
+    let message = '';
+    try {
+      cicdGenerateGitHubActionsPreview(baseConfig({ deploy: 'flux' }));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    const named = message.match(/scripts\/tools\/\S+?\.py/g) ?? [];
+    expect(named.length).toBeGreaterThan(0);
+    for (const path of named) {
+      expect(existsSync(resolve(repoRoot, path)), path).toBe(true);
+      expect(path).not.toMatch(/init_project\.py$/);
     }
   });
 

@@ -1,5 +1,5 @@
 """防回潮 gate：ops 工具禁止自建 `_detect_lang`，語言偵測一律走
-`_lib_validation.detect_cli_lang`（經 `_lib_python` facade）。
+`_lib_i18n.detect_cli_lang`（或經 `_lib_python` facade）。
 
 Rationale（da-tools ROI r3 W2）：
 `config_history.py` 曾自建 `_detect_lang()`——`for var in (DA_LANG, LC_ALL,

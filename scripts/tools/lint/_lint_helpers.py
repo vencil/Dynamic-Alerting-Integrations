@@ -8,7 +8,10 @@ v2.8.0: Added diff-aware helpers for class (b)/(c) lints (per
 docs/internal/lint-policy.md): get_diff_added_lines, resolve_diff_base,
 parse_bypass_tag.
 
-Provides common parsers for entrypoint.py COMMAND_MAP and build.sh TOOL_FILES.
+Provides the readers of entrypoint.py's COMMANDS table (COMMAND_MAP is
+derived from it) and of build.sh bash arrays — the latter now only for the
+build.sh of an older tag, which still listed TOOL_FILES by hand (HEAD's file
+list is computed: _shipped_set.py).
 """
 from __future__ import annotations
 
@@ -37,136 +40,9 @@ BUILD_SH_PATH = REPO_ROOT / "components" / "da-tools" / "app" / "build.sh"
 PORTAL_PLAYGROUND_PATH = (REPO_ROOT / "tools" / "portal" / "src" / "interactive"
                           / "tools" / "cli-playground" / "commands.js")
 
-# build.sh items that are libraries/data, not CLI commands
-BUILD_EXEMPT = frozenset({
-    "_lib_python.py",
-    "_lib_constants.py",
-    "_lib_validation.py",
-    "_lib_prometheus.py",
-    "_lib_cluster_identity.py",  # #4097: the one reading of a Prometheus' cluster identity; library, not CLI
-    "_lib_atomic_write.py",  # #3107: library, not CLI
-    "_lib_kubectl.py",  # #3207/#3210, #3539: kubectl launcher and cluster reader, library not CLI
-    "_lib_engine.py",  # #3611 / #3539: engine locate/run, imported by _lib_kubectl; library not CLI
-    "_lib_io.py",
-    "_lib_output.py",  # #4223: the output entries, split out of _lib_io; library not CLI
-    # #3276 — caller-path judgement (stdlib only) and safe_label, split out
-    # of _lib_io so tools without PyYAML can import them. Library, not CLI.
-    "_lib_paths.py",
-    "_lib_label.py",
-    # #3446 — what a caller-given value selects + the one directory listing.
-    # Library, not CLI.
-    "_lib_input.py",
-    "_lib_yaml_strict.py",  # #4064: the one strict YAML loader
-    "_lib_prompt.py",  # #3822: the one read of an interactive answer
-    # #3662 — the one definition of validation-report.csv. Library, not CLI.
-    "_lib_shadow_report.py",
-    # v2.10.0 (da-tools ROI r5) — minimal CRD YAML serializer shared by
-    # operator_generate + migrate_to_operator. Library, not CLI.
-    "_lib_yaml.py",
-    # v2.8.0 PR-2 — shared dispatcher absorbs ~95% of guard /
-    # parser dispatcher boilerplate. Library, not CLI.
-    "_lib_godispatch.py",
-    # #2744 — validate-config's json_schema row imports its verdict. Shipped
-    # as a library; `check_confd_schema` is not a da-tools command.
-    "check_confd_schema.py",
-    # #4225 — compile-custom-alerts' --check compares through its semantic
-    # diff. Shipped as a library; `check_rulepack_sync` is not a da-tools command.
-    "check_rulepack_sync.py",
-    # #3862 — the record of a reader binary that did not run. Library, not CLI.
-    "_lib_tool_fault.py",
-    # v2.8.0 PR #432 — cross-platform compat helpers (try_utf8_stdout
-    # consolidated from 4 callsites). Library, not CLI.
-    "_lib_compat.py",
-    # #452 Track A — canonical 0/1/2 exit-code constants. Library, not CLI.
-    "_lib_exitcodes.py",
-    # #1911 (conf.d family) — single answer to "what is in a conf.d/": the recursive read
-    # plus the guard a flat reader calls so a hierarchical tree can never
-    # look empty. Library, not CLI.
-    "_lib_confd.py",
-    # #2115 — per-tenant values as /metrics serves them (runs `da-guard
-    # served-values`). Imported by blind_spot_discovery,
-    # analyze_rule_pack_gaps, policy_engine and policy_opa_bridge.
-    # Library, not CLI.
-    "_lib_tenant_values.py",
-    # #3016 — ADR-038's shared verdict on unread keys (library for explain_keys)
-    "_lib_key_verdict.py",
-    # #1516 — credential-field redaction shared by config_diff and
-    # _render_diff (list mirrors tenant-api credmask). Library, not CLI.
-    "_lib_redact.py",
-    # #1516 — runs `da-guard parse-tree` and reads its document; imported by
-    # config_diff and _lib_parse_cache. Library, not CLI.
-    "_lib_parse_tree.py",
-    # #1516 (ADR-037) — renders both conf.d trees and compares the renders.
-    # Library imported by config_diff.py, not a CLI command.
-    "_render_diff.py",
-    # #2883 / ADR-036 §12 — reads `tenant-api state show`'s JSON (--state);
-    # imported by offboard_tenant and generate_tenant_metadata. Library, not CLI.
-    "_lib_tenant_state.py",
-    # #3206 (ADR-036 §12) — runs da-crdecode / da-read for a manifest or an
-    # Alertmanager config; imported by onboard_platform. Library, not CLI.
-    "_lib_consumer_read.py",
-    # #1595 D1b — the metric family → source table and operator-generate's
-    # portability derivation. Library, not CLI.
-    "_lib_metric_sources.py",
-    # v2.8.0 PR-3a — generate_alertmanager_routes.py split into 5 helpers.
-    # These are library modules consumed by the main file via re-export,
-    # not CLI commands themselves.
-    "_grar_validate.py",
-    "_grar_merge.py",
-    "_grar_parse.py",
-    "_grar_routes.py",
-    "_grar_render.py",
-    # v2.8.0 Phase B Track A A5: ship-but-not-public CLI design tradeoff.
-    # describe_tenant.py is a v2.7.0 internal tool that ships in the docker
-    # image as a transitive dependency for tenant_verify.py (which IS
-    # public via `da-tools tenant-verify`). The arg shape may change before
-    # describe_tenant gets its own promotion to a stable da-tools subcommand,
-    # so we deliberately keep it out of COMMAND_MAP. See
-    # components/da-tools/app/build.sh near the dx/describe_tenant.py entry
-    # for the full rationale.
-    "describe_tenant.py",
-    # #924 / ADR-028 — long-running revocation-reconciler DAEMON, run as a
-    # Deployment via direct invoke (python3 …/_federation_revocation_reconciler.py),
-    # not a `da-tools <cmd>` operator CLI. Baked into the image but exempt from
-    # COMMAND_MAP; the `_` prefix marks it non-dispatched.
-    "_federation_revocation_reconciler.py",
-    # #719 — shared SoT extractor for the threshold observed-map. Library
-    # imported by threshold_recommend.py (and transitively threshold_govern.py),
-    # not a CLI command. Ships together with its data file
-    # metric_observed_map.yaml (same-dir lookup via DEFAULT_MAP_PATH).
-    "_observed_map_lib.py",
-    # #719 — data file for _observed_map_lib.py (non-.py entries are already
-    # filtered by the orphan check; listed so the data file is named beside its lib).
-    "metric_observed_map.yaml",
-    # #1310 — threshold-registry loader lib. Imported at top level by
-    # scaffold_tenant.py for `is_flat_key` (which optional_overrides
-    # keys the platform ships on the declared list, and therefore which ones the
-    # interactive prompt may pre-fill). Library, not CLI: the registry gate that
-    # drives it is a pre-commit lint, not a `da-tools <cmd>`.
-    "_registry_lib.py",
-    # D-A PR-3 — the threshold half of scaffold_tenant.RULE_PACKS, GENERATED
-    # from rule-packs/threshold-registry.yaml (the image has no repo tree to
-    # read the YAML from). Data module imported by scaffold_tenant, not a CLI.
-    "_rule_packs_generated.py",
-    # Threshold key -> alert names, read from the rule packs (shipped as
-    # REPO_DATA_FILES). Library imported by config_diff.py and
-    # patch_config.py for their affected-alerts output, not a CLI command.
-    "_threshold_alerts.py",
-    # #2901 — the conf.d parse entry point + content-addressed cache; imported
-    # by _lib_confd and _grar_parse. Library, not CLI.
-    "_lib_parse_cache.py",
-    # #2906 — a conf.d writer's pre-write parse-tree confirmation (ADR-036
-    # §2); imported by the writers. Library, not CLI.
-    "_lib_write_check.py",
-    # #3206 — sends a Python tool's change of an existing conf.d file to
-    # `da-guard write` (ADR-036 §2: only Go writes conf.d); imported by
-    # patch_config and deprecate_rule. Library, not CLI.
-    "_lib_confedit.py",
-    # #2901 — generator_service's judgement process and its request checks /
-    # result frames / cache store. Libraries of `da-tools generator-service`.
-    "_gsvc_child.py",
-    "_gsvc_proto.py",
-})
+# ⛔ No list of "libraries / data, not CLI commands" lives here any more (the
+# old BUILD_EXEMPT): what the image ships is computed by _shipped_set.py, and
+# nothing in it needs a command to justify being there.
 
 
 def _strip_bom(text: str) -> str:
@@ -260,16 +136,133 @@ def char_col_offset(line: str, col_offset: int) -> int:
 
 _COMMAND_MAP_ENTRY_RE = re.compile(r'"([a-z][a-z0-9-]+)":\s*"([^"]+)"')
 
+#: The fields of entrypoint.py's ``Cmd`` row, in positional order.
+COMMAND_FIELDS = ("script", "group", "zh", "en")
+
+
+class CommandTableError(ValueError):
+    """entrypoint.py's ``COMMANDS`` / ``GROUPS`` is not the literal table the
+    readers can read. Raised, never answered with fewer commands: a reader that
+    skipped a row it could not read would report that command as absent."""
+
+
+def _top_level_dict(tree: ast.Module, name: str) -> "ast.Dict | None":
+    found = [node.value for node in tree.body
+             if isinstance(node, ast.Assign)
+             and any(isinstance(t, ast.Name) and t.id == name for t in node.targets)]
+    if not found:
+        return None
+    if len(found) > 1 or not isinstance(found[0], ast.Dict):
+        raise CommandTableError(
+            f"entrypoint.py assigns {name} {len(found)} time(s), or not as a "
+            f"dict literal: the readers need exactly one literal table")
+    return found[0]
+
+
+def _literal_str(node: ast.AST, where: str) -> str:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    raise CommandTableError(f"{where}: not a string literal (line "
+                            f"{getattr(node, 'lineno', '?')})")
+
+
+def parse_command_table_text(text: str) -> "Dict[str, Dict[str, str]] | None":
+    """entrypoint.py's ``COMMANDS`` table: {name: {script, group, zh, en}}.
+
+    ⛔ THE reader of the table the dispatcher and its help are derived from
+    (``COMMAND_MAP`` is ``{name: cmd.script}``). Read with ``ast``, never by
+    importing the file, so it reads a git tag's blob as well as the tree.
+    Returns None for a source with no ``COMMANDS`` (an entrypoint from before
+    the table, read at an older tag; :func:`parse_command_map_text` falls back
+    to the ``COMMAND_MAP`` literal then). A row that is not
+    ``Cmd(<str>, <str>, <str>, <str>)`` (positional or by keyword), or a
+    source that is not valid Python, raises :class:`CommandTableError`.
+    """
+    try:
+        tree = ast.parse(_strip_bom(text))
+    except SyntaxError as exc:
+        # Not "no table": an entrypoint mid-edit would otherwise be reported
+        # as missing its COMMANDS, sending the reader to the wrong place.
+        raise CommandTableError(
+            f"entrypoint is not valid Python (line {exc.lineno}): {exc.msg}") from exc
+    table = _top_level_dict(tree, "COMMANDS")
+    if table is None:
+        return None
+    rows: Dict[str, Dict[str, str]] = {}
+    for key, value in zip(table.keys, table.values):
+        if key is None:
+            raise CommandTableError("COMMANDS: a `**` unpacking is not a row")
+        name = _literal_str(key, "COMMANDS key")
+        if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+                and value.func.id == "Cmd"):
+            raise CommandTableError(f"COMMANDS[{name!r}]: not a Cmd(...) row")
+        fields: Dict[str, str] = {}
+        if len(value.args) > len(COMMAND_FIELDS):
+            raise CommandTableError(f"COMMANDS[{name!r}]: too many arguments")
+        for field, arg in zip(COMMAND_FIELDS, value.args):
+            fields[field] = _literal_str(arg, f"COMMANDS[{name!r}].{field}")
+        for kw in value.keywords:
+            if kw.arg not in COMMAND_FIELDS or kw.arg in fields:
+                raise CommandTableError(
+                    f"COMMANDS[{name!r}]: unknown or repeated field {kw.arg!r}")
+            fields[kw.arg] = _literal_str(kw.value, f"COMMANDS[{name!r}].{kw.arg}")
+        missing = [f for f in COMMAND_FIELDS if f not in fields]
+        if missing:
+            raise CommandTableError(f"COMMANDS[{name!r}]: missing {missing}")
+        if name in rows:
+            raise CommandTableError(f"COMMANDS: {name!r} is given twice")
+        rows[name] = fields
+    return rows
+
+
+def parse_command_groups_text(text: str) -> "Dict[str, Tuple[str, str]] | None":
+    """entrypoint.py's ``GROUPS``: {group: (zh title, en title)}, in help
+    order; None when the source has none (see parse_command_table_text)."""
+    try:
+        tree = ast.parse(_strip_bom(text))
+    except SyntaxError:
+        return None
+    table = _top_level_dict(tree, "GROUPS")
+    if table is None:
+        return None
+    groups: Dict[str, Tuple[str, str]] = {}
+    for key, value in zip(table.keys, table.values):
+        if key is None:
+            raise CommandTableError("GROUPS: a `**` unpacking is not a group")
+        name = _literal_str(key, "GROUPS key")
+        if not (isinstance(value, ast.Tuple) and len(value.elts) == 2):
+            raise CommandTableError(f"GROUPS[{name!r}]: not a (zh, en) pair")
+        groups[name] = (_literal_str(value.elts[0], f"GROUPS[{name!r}] zh"),
+                        _literal_str(value.elts[1], f"GROUPS[{name!r}] en"))
+    return groups
+
+
+def parse_command_table(path: Path | None = None) -> Dict[str, Dict[str, str]]:
+    """:func:`parse_command_table_text` of entrypoint.py; an entrypoint with
+    no ``COMMANDS`` table raises :class:`CommandTableError` (HEAD has one)."""
+    rows = parse_command_table_text(
+        (path or ENTRYPOINT_PATH).read_text(encoding="utf-8-sig"))
+    if rows is None:
+        raise CommandTableError(f"{path or ENTRYPOINT_PATH}: no COMMANDS table")
+    return rows
+
 
 def parse_command_map_text(text: str) -> Dict[str, str]:
-    """Parse ``COMMAND_MAP`` (command → script filename) from entrypoint source.
+    """Parse the subcommand → script filename map from entrypoint source.
 
     ⛔ THE reader — ``check_image_pin_capability.py`` imports this rather than
     keeping its own transcription for tag blobs. It used to keep one, and that
     copy sat thirty lines above a ``⛔`` comment saying transcriptions-that-must-
     be-kept-in-sync are themselves the defect: the admonition had a live
     instance in its own file.
+
+    The ``COMMANDS`` table when the source has one; an entrypoint from before
+    it (a tag) kept a ``COMMAND_MAP = {"cmd": "script.py", ...}`` literal,
+    read line by line as it always was.
     """
+    table = parse_command_table_text(text)
+    if table is not None:
+        return {name: row["script"] for name, row in table.items()}
     commands: Dict[str, str] = {}
     in_map = False
     for line in _strip_bom(text).split("\n"):
@@ -374,8 +367,13 @@ def parse_portal_playground_commands(path: Path | None = None
         (path or PORTAL_PLAYGROUND_PATH).read_text(encoding="utf-8-sig"))
 
 
-def parse_build_sh_tools(path: Path | None = None) -> Set[str]:
-    """Parse TOOL_FILES array from build.sh.
+def parse_build_sh_tools(path: Path) -> Set[str]:
+    """Parse the TOOL_FILES array of a build.sh at *path*, as basenames.
+
+    ⛔ A build.sh from before the computed shipped set (an older tag, a
+    fixture): HEAD's has no TOOL_FILES — ask ``_shipped_set`` for what it
+    ships. *path* is required for that reason: a default would read HEAD's
+    build.sh and answer "ships nothing".
 
     Returns set of basenames (e.g. {"check_alert.py", ...}). Delegates the
     actual parsing to :func:`parse_build_sh_tool_paths` (the single source of
@@ -384,8 +382,9 @@ def parse_build_sh_tools(path: Path | None = None) -> Set[str]:
     return {os.path.basename(p) for p in parse_build_sh_tool_paths(path)}
 
 
-def parse_build_sh_tool_paths(path: Path | None = None) -> Set[str]:
-    """Parse TOOL_FILES array from build.sh, keeping relative paths.
+def parse_build_sh_tool_paths(path: Path) -> Set[str]:
+    """Parse TOOL_FILES array from a build.sh at *path*, keeping relative paths
+    (an older build.sh; see :func:`parse_build_sh_tools`).
 
     Unlike :func:`parse_build_sh_tools` (basenames, for set comparison with
     COMMAND_MAP), this preserves the ``scripts/tools/``-relative path as
@@ -393,22 +392,7 @@ def parse_build_sh_tool_paths(path: Path | None = None) -> Set[str]:
     can open and inspect the source files (the transitive underscore-import
     scan in check_build_completeness.py needs file contents, not just names).
     """
-    return _parse_build_sh_array(path or BUILD_SH_PATH, "TOOL_FILES")
-
-
-def parse_build_sh_repo_data_files(path: Path | None = None) -> Set[str]:
-    """Parse the ``REPO_DATA_FILES`` array from build.sh (repo-root-relative).
-
-    ``TOOL_FILES`` entries resolve against ``scripts/tools``; this second array
-    carries the files a shipped tool reads from elsewhere in the repo tree and
-    which therefore need copying into the flat image by their own loop (#1494).
-    Returned paths are PROJECT_ROOT-relative as written, e.g.
-    ``k8s/03-monitoring/configmap-rules-platform.yaml``.
-
-    An absent array is not an error — it yields the empty set, so callers that
-    only care about ``TOOL_FILES`` keep working against an older build.sh.
-    """
-    return _parse_build_sh_array(path or BUILD_SH_PATH, "REPO_DATA_FILES")
+    return _parse_build_sh_array(path, "TOOL_FILES")
 
 
 _BASH_COMMENT_RE = re.compile(r"(?:^|\s)#.*$")
@@ -600,15 +584,12 @@ def parse_build_sh_array_text(text: str, array_name: str) -> Set[str]:
       shell can. Stopping at the close is what the reader can actually justify,
       and it is what every one of those cases needs.
 
-      ⚠️ Consequence: a later ``NAME+=( … )`` is NOT read. ⛔ The first version
-      of this note claimed that was safe because "under-reporting is loud in the
-      bidirectional check" — measured, that is FALSE for the likeliest case. A
-      library, a data file or a ``BUILD_EXEMPT`` daemon added via ``+=`` passes
-      completely green: the bidirectional check only speaks when the file is in
-      ``COMMAND_MAP``, and ``check_layout_depth_assumptions`` — #1494's own rule
-      — never sees it at all. So the note is no longer the mitigation:
-      ``check_build_completeness.check_append_form_arrays`` rejects the form
-      outright, with a message naming the replacement.
+      ⚠️ Consequence: a later ``NAME+=( … )`` is NOT read. The build.sh that
+      kept these arrays rejected that form (a check in
+      check_build_completeness); HEAD's has no such arrays at all — its file
+      list is computed by ``_shipped_set``, and
+      ``check_build_completeness.check_build_sh_uses_shipped_set`` refuses
+      either form coming back. This reader remains for older tags' build.sh.
     """
     entries: Set[str] = set()
     in_block = False

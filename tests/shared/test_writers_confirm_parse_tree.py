@@ -461,10 +461,10 @@ def test_da_assembler_refuses_a_tenant_id_and_a_name_before_any_write(tmp_path):
 # ── init_project ──────────────────────────────────────────────────────────
 
 def _init_config(tenants):
-    import init_project as ip
+    import _init_pins
     return {"ci": "github", "deploy": "kustomize", "rule_packs": ["mariadb"],
             "tenants": tenants, "namespace": "monitoring",
-            "da_tools_image": ip.DA_TOOLS_IMAGE}
+            "da_tools_image": _init_pins.DA_TOOLS_IMAGE}
 
 
 def test_init_project_writes_what_reads_back(tmp_path):
@@ -477,13 +477,14 @@ def test_init_project_writes_what_reads_back(tmp_path):
 def test_init_project_refuses_a_value_with_no_contract_type(tmp_path, monkeypatch):
     # #3206 10c-3: the text is Go's, so "reads back differently" cannot
     # happen; a value the edit contract has no type for (inf) is not sent.
-    import init_project as ip
-    real = ip._tenant_override_rows
-    monkeypatch.setattr(ip, "_tenant_override_rows",
+    import _init_confd_content
+    import _init_generate
+    real = _init_confd_content._tenant_override_rows
+    monkeypatch.setattr(_init_confd_content, "_tenant_override_rows",
                         lambda t, packs: {**real(t, packs), "probe_key": float("inf")})
     out = tmp_path / "repo"
-    with pytest.raises(ip._ConfdWriteRefused) as exc:
-        ip.run_init(_init_config(["tenant-a"]), str(out))
+    with pytest.raises(_init_generate._ConfdWriteRefused) as exc:
+        _init_generate.run_init(_init_config(["tenant-a"]), str(out))
     assert "probe_key" in str(exc.value) and "tenant-a.yaml" in str(exc.value)
     assert not out.exists() or _bytes(out) == {}
 
@@ -492,18 +493,19 @@ def test_init_project_one_refused_file_writes_none(tmp_path, monkeypatch, capsys
     # One batch: tenant-b's file (made to declare tenant-a too) worsens the
     # tree — a tenant declared twice — so tenant-a's file and `_defaults.yaml`
     # are not written either, nor anything else of the run.
-    import init_project as ip
-    real = ip._tenant_file
+    import _init_confd_content
+    import _init_generate
+    real = _init_confd_content._tenant_file
 
     def twice(tenant, packs):
         f = real(tenant, packs)
         if tenant == "tenant-b":
             f.data["tenants"]["tenant-a"] = {}
         return f
-    monkeypatch.setattr(ip, "_tenant_file", twice)
+    monkeypatch.setattr(_init_generate, "_tenant_file", twice)
     out = tmp_path / "repo"
     with pytest.raises(SystemExit) as exc:
-        ip.run_init(_init_config(["tenant-a", "tenant-b"]), str(out))
+        _init_generate.run_init(_init_config(["tenant-a", "tenant-b"]), str(out))
     assert exc.value.code == 2
     err = capsys.readouterr().err
     assert "init_project: ERROR:" in err and "nothing was written" in err, err
@@ -518,10 +520,10 @@ def test_init_project_refuses_a_rule_pack_no_comment_can_carry(tmp_path, pack, w
     # The pack names go into one line of `_defaults.yaml`'s header comment:
     # refused before the batch, naming the input — not the whole batch's
     # bad_input, nor the header's broken line.
-    import init_project as ip
+    import _init_generate
     out = tmp_path / "repo"
-    with pytest.raises(ip._ConfdWriteRefused) as exc:
-        ip.run_init({**_init_config(["tenant-a"]), "rule_packs": [pack]},
+    with pytest.raises(_init_generate._ConfdWriteRefused) as exc:
+        _init_generate.run_init({**_init_config(["tenant-a"]), "rule_packs": [pack]},
                     str(out))
     assert "--rule-packs" in str(exc.value) and why in str(exc.value)
     assert not out.exists() or _bytes(out) == {}
@@ -539,9 +541,9 @@ def test_init_project_without_da_guard_is_exit_2(tmp_path):
 def test_init_project_reads_declarations_the_yaml_v3_way(tmp_path):
     # TAB after the colon: PyYAML refuses the file (so init used to treat it
     # as naming everyone), yaml.v3 reads it — it declares tenant-b only.
-    import init_project as ip
+    import _init_plan
     _tree(tmp_path, {"conf.d/team.yaml": "tenants:\n  tenant-b:\t{}\n"})
-    plan = ip._plan_confd(_init_config(["tenant-a", "tenant-b"]), str(tmp_path))
+    plan = _init_plan._plan_confd(_init_config(["tenant-a", "tenant-b"]), str(tmp_path))
     assert plan.generate == ["tenant-a"] and plan.skipped == {
         "tenant-b": ["conf.d/team.yaml"]}, plan
 

@@ -60,7 +60,7 @@ import _lib_consumer_read  # noqa: E402  (rule packs as Prometheus reads them)
 import _lib_metric_sources  # noqa: E402
 from _lib_exitcodes import Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 
 try:
     import yaml

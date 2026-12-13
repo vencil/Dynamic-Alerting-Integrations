@@ -60,12 +60,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BUILTIN_GO = "components/threshold-exporter/app/pkg/config/builtin_defaults_gen.go"
 _BUILTIN_ENTRY_RE = re.compile(r'\{"([^"]+)", [-0-9.eE+]+\}')
-INIT_PY = Path("scripts/tools/ops/init_project.py")
+INIT_PY = Path("scripts/tools/ops/_init_pins.py")
 CHART_DIR = "helm/threshold-exporter"
 _PIN_RE = re.compile(
     r"^THRESHOLD_EXPORTER_CHART_VERSION = '(\d+\.\d+\.\d+)'$", re.MULTILINE)

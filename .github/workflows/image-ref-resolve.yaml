@@ -27,10 +27,13 @@ name: Image Ref Resolve
 #
 # ⚠️ IT IS NO LONGER FREE FOR UNRELATED PRs, and that cost is deliberate. Adding
 # the `delivered` scope meant adding its pin source to the filter, and that
-# source is `scripts/tools/ops/init_project.py` — a ~70KB general-purpose
+# source was `scripts/tools/ops/init_project.py` — a ~70KB general-purpose
 # generator that rule-pack work routinely touches (e9a7d92b / 1b2e6bf7 /
 # 222742c5 all did). A GitHub path filter has no granularity below the file, so
-# there is no way to say "only when the pin constants change"; the alternative
+# there was no way to say "only when the pin constants change". The pins now
+# sit in their own small file (`_init_pins.py`, the entry below); the committed
+# trace was recorded before that move, so the GENERATED region still lists the
+# init modules until the next `record`. The alternative
 # was to widen the scan face and NOT the trigger face, which is exactly the
 # decorative gate #1302 was about. So a rule-pack PR now pays two registry
 # round-trips it does not need.
@@ -57,7 +60,7 @@ on:
       # them. Widening the scan face without widening the trigger face gives a
       # gate that CAN see the pins and is never invoked when one changes.
       # Pinned by a sibling assertion in the nightly-scan matrix-drift module.
-      - "scripts/tools/ops/init_project.py"
+      - "scripts/tools/ops/_init_pins.py"
       # ⛔ Everything above is the hand-written part: the DATA this workflow
       # scans. What the job READS is not listed by hand any more (#3756 —
       # `scripts/tools/_lib_input.py` was imported two modules deep and missing
@@ -112,6 +115,7 @@ on:
       - "scripts/tools/_lib_engine.py"
       - "scripts/tools/_lib_exitcodes.py"
       - "scripts/tools/_lib_godispatch.py"
+      - "scripts/tools/_lib_i18n.py"
       - "scripts/tools/_lib_input.py"
       - "scripts/tools/_lib_io.py"
       - "scripts/tools/_lib_label.py"
@@ -127,9 +131,28 @@ on:
       - "scripts/tools/_lib_validation.py"
       - "scripts/tools/_lib_write_check.py"
       - "scripts/tools/_lib_yaml_strict.py"
+      - "scripts/tools/ops/_init_ci_common.py"
+      - "scripts/tools/ops/_init_ci_github.py"
+      - "scripts/tools/ops/_init_ci_gitlab.py"
+      - "scripts/tools/ops/_init_confd_content.py"
+      - "scripts/tools/ops/_init_confd_tree.py"
+      - "scripts/tools/ops/_init_deploy.py"
+      - "scripts/tools/ops/_init_dry_run.py"
+      - "scripts/tools/ops/_init_dupkey.py"
+      - "scripts/tools/ops/_init_generate.py"
+      - "scripts/tools/ops/_init_gitlab_root.py"
+      - "scripts/tools/ops/_init_lang.py"
+      - "scripts/tools/ops/_init_layout.py"
+      - "scripts/tools/ops/_init_ownership.py"
+      - "scripts/tools/ops/_init_plan.py"
+      - "scripts/tools/ops/_init_precommit.py"
+      - "scripts/tools/ops/_init_prompts.py"
+      - "scripts/tools/ops/_init_summary.py"
+      - "scripts/tools/ops/_init_validate.py"
       - "scripts/tools/ops/_registry_lib.py"
       - "scripts/tools/ops/_rule_packs_generated.py"
       - "scripts/tools/ops/guard_dispatch.py"
+      - "scripts/tools/ops/init_project.py"
       - "scripts/tools/ops/scaffold_tenant.py"
       # END GENERATED path-trace
   workflow_dispatch:

@@ -60,9 +60,9 @@ sentence being rewritten exits 0.
 
 ## Other corpora (this module is not their definition)
 
-  - `scripts/tools/lint/check_build_completeness.py` declares its own
-    subdirectory tuple for a different question (which directories hold
-    shipped sibling modules).
+  - `scripts/tools/lint/_shipped_set.py` declares its own
+    subdirectory tuple (`MODULE_DIRS`) for a different question (which
+    directories an import in a shipped da-tools module can resolve into).
 Both answer questions this module does not; do not "unify" them without
 deciding what the published sentence is supposed to mean.
 """

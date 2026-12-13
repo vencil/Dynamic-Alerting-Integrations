@@ -59,7 +59,7 @@ import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 import _lib_engine  # noqa: E402
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 from check_chart_pull_surface import GIT_ONLY  # noqa: E402
 from check_iac_helm import RENDER_BASE_SETS, RENDER_BASE_VALUES, locate_helm  # noqa: E402

@@ -90,6 +90,11 @@ EDITS_THE_SERVED_TREE = {
     "dx/generate_tenant_fixture.py": "writes a whole conf.d test tree, meant to be served "
                                      "(it refuses a non-empty -o)",
     "ops/init_project.py": "-o is a new repo's root; its conf.d/ is that repo's conf.d",
+    # init_project.py's parts (split by concern): the same write, same tree.
+    "ops/_init_generate.py": "init's `run_init`: writes init's conf.d/ under -o, a new "
+                             "repo's conf.d (see ops/init_project.py)",
+    "ops/_init_confd_content.py": "builds the conf.d files init writes under -o "
+                                  "(`_lib_confedit.NewFile`); `run_init` writes them",
     "ops/assemble_config_dir.py": "merges conf.d sources into the config-dir the exporter "
                                   "reads",
     "dx/migrate_conf_d.py": "moves files inside the conf.d it is given (--apply)",

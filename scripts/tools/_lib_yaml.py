@@ -1,8 +1,7 @@
 """CRD YAML serialization helper for operator tooling.
 
-Extracted in v2.10.0 (da-tools ROI round 5, Wave 2) from the byte-identical
-``write_yaml_crd`` that was duplicated verbatim in ``ops/operator_generate.py``
-and ``ops/migrate_to_operator.py``.
+The one ``write_yaml_crd``: ``ops/operator_generate.py`` and
+``ops/migrate_to_operator.py`` both write their CRDs through it.
 """
 from __future__ import annotations
 

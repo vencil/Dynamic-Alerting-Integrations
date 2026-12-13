@@ -76,7 +76,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, "..", "ops"))
 from _lib_compat import require_git_project_root, try_utf8_stdout  # noqa: E402  (#2852)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 import _registry_lib as registry_lib  # noqa: E402
 
 _GENERATOR_ROOT = os.path.abspath(os.path.join(_THIS_DIR, "..", "..", ".."))

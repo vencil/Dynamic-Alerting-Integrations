@@ -48,8 +48,7 @@ OPA Input JSON format:
       ...
     },
     "defaults": { "defaults": { "mysql_connection_usage_percent": 80 } },
-    "rule_packs": ["mariadb", "kubernetes"],
-    "platform_version": "v2.3.0"
+    "rule_packs": ["mariadb", "kubernetes"]
   }
 
 `tenants` (#2115 0-B): every tenant of the tree, subdirectories included,
@@ -127,13 +126,15 @@ from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.error import HTTPError
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
@@ -143,6 +144,7 @@ from _lib_validation import url_type  # noqa: E402  (#3528)
 # (`defaults_carriers`) and its content parse-tree's yaml.v3 reading.
 import _lib_input  # noqa: E402  (#3902)
 import _lib_parse_cache  # noqa: E402
+import _lib_confd  # noqa: E402  (warn_skipped_nested_carriers)
 import _lib_parse_tree  # noqa: E402
 from _lib_python import (  # noqa: E402
     detect_cli_lang,
@@ -263,7 +265,7 @@ def load_defaults(config_dir: str) -> dict[str, Any]:
     tree = reader.tree()
     # #2115 0-B: the tenants come from the whole tree (`load_tenant_inputs`),
     # so only the nested carriers `input.defaults` leaves out are named.
-    _lib_parse_cache.warn_skipped_nested_carriers(
+    _lib_confd.warn_skipped_nested_carriers(
         tree, tool="policy_opa_bridge",
         note=("`input.defaults` comes from the root defaults carrier only "
               "(tenants in subdirectories are in `input.tenants` / "
@@ -296,7 +298,6 @@ def build_opa_input(
     tenant_configs: dict[str, dict],
     defaults: dict,
     rule_packs: Optional[list[str]] = None,
-    platform_version: str = "v2.3.0",
     served: Optional[dict[str, dict]] = None,
     unserved: Optional[dict[str, dict]] = None,
 ) -> dict[str, Any]:
@@ -307,7 +308,6 @@ def build_opa_input(
         tenant_configs: {tenant_name: config_dict}
         defaults: defaults dict (usually from _defaults.yaml)
         rule_packs: list of rule pack names
-        platform_version: platform version string
         served: {tenant_name: {threshold_key: [segment, ...]}}, what /metrics
             serves over the whole day (`load_tenant_inputs`, #4025); `{}` when
             omitted
@@ -334,7 +334,6 @@ def build_opa_input(
         "unserved": unserved if unserved is not None else {},
         "defaults": defaults_thresholds,
         "rule_packs": rule_packs,
-        "platform_version": platform_version,
     }
 
 
@@ -713,39 +712,55 @@ def generate_json_report(result: PolicyResult) -> dict:
 #: its type, default and declaration — exists once and the two languages
 #: cannot drift apart.
 _HELP = {
-    "en": {
-        "description": "OPA (Open Policy Agent) bridge — convert tenant configs to OPA input "
-                       "and evaluate.",
-        "config_dir": "Path to conf.d/ directory containing tenant YAML files",
-        "opa_url": "OPA REST API URL (e.g., http://localhost:8181)",
-        "opa_binary": "Path to opa binary (default: opa)",
-        "policy_package": "OPA package path (default: dynamic_alerting.policy)",
-        "policy_path": "Path to .rego file(s) for local evaluation",
-        "json": "Output in JSON format",
-        "ci": "CI mode: exit 1 if any error-level violations found",
-        "dry_run": "Show OPA input JSON only, do not call OPA",
-        "at": "The instant an `expires:` is judged at (default: now); `served` is "
-              "read over the whole UTC day. da-guard judges the value",
+    "description": {
+        "zh": "OPA (Open Policy Agent) 策略評估橋接 — 將 tenant 配置轉換為 OPA 輸入並評估。",
+        "en": "OPA (Open Policy Agent) bridge — convert tenant configs to OPA input "
+              "and evaluate.",
     },
-    "zh": {
-        "description": "OPA (Open Policy Agent) 策略評估橋接 — 將 tenant 配置轉換為 OPA 輸入並評估。",
-        "config_dir": "conf.d/ 目錄路徑（含 tenant YAML）",
-        "opa_url": "OPA REST API URL（例：http://localhost:8181）",
-        "opa_binary": "OPA 二進檔路徑（預設：opa）",
-        "policy_package": "OPA 套件路徑（預設：dynamic_alerting.policy）",
-        "policy_path": ".rego 檔案路徑（用於本地評估）",
-        "json": "JSON 格式輸出",
-        "ci": "CI 模式：有 error 級違規時 exit 1",
-        "dry_run": "僅顯示 OPA 輸入 JSON，不呼叫 OPA",
-        "at": "判斷 `expires:` 是否過期的時刻（預設：現在）；`served` 一律讀整個 UTC 日。"
+    "config_dir": {
+        "zh": "conf.d/ 目錄路徑（含 tenant YAML）",
+        "en": "Path to conf.d/ directory containing tenant YAML files",
+    },
+    "opa_url": {
+        "zh": "OPA REST API URL（例：http://localhost:8181）",
+        "en": "OPA REST API URL (e.g., http://localhost:8181)",
+    },
+    "opa_binary": {
+        "zh": "OPA 二進檔路徑（預設：opa）",
+        "en": "Path to opa binary (default: opa)",
+    },
+    "policy_package": {
+        "zh": "OPA 套件路徑（預設：dynamic_alerting.policy）",
+        "en": "OPA package path (default: dynamic_alerting.policy)",
+    },
+    "policy_path": {
+        "zh": ".rego 檔案路徑（用於本地評估）",
+        "en": "Path to .rego file(s) for local evaluation",
+    },
+    "json": {
+        "zh": "JSON 格式輸出",
+        "en": "Output in JSON format",
+    },
+    "ci": {
+        "zh": "CI 模式：有 error 級違規時 exit 1",
+        "en": "CI mode: exit 1 if any error-level violations found",
+    },
+    "dry_run": {
+        "zh": "僅顯示 OPA 輸入 JSON，不呼叫 OPA",
+        "en": "Show OPA input JSON only, do not call OPA",
+    },
+    "at": {
+        "zh": "判斷 `expires:` 是否過期的時刻（預設：現在）；`served` 一律讀整個 UTC 日。"
               "值由 da-guard 判",
+        "en": "The instant an `expires:` is judged at (default: now); `served` is "
+              "read over the whole UTC day. da-guard judges the value",
     },
 }
 
 
 def build_parser(lang: str = "en") -> argparse.ArgumentParser:
     """Build CLI argument parser (its text in *lang*, `_HELP`)."""
-    h = _HELP["zh" if lang == "zh" else "en"]
+    h = in_lang(_HELP, lang)
     parser = ToolArgumentParser(description=h["description"])
     # #3902: a declared input, judged once in `main` (`declared_trees`); a
     # tree with no config file is refused (da-guard served-values refuses it).
@@ -758,7 +773,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
     parser.add_argument("--policy-package", default="dynamic_alerting.policy",
                         help=h["policy_package"])
     parser.add_argument("--policy-path", help=h["policy_path"])
-    parser.add_argument("--json", action="store_true", dest="json_output", help=h["json"])
+    add_json_arg(parser, h["json"], dest="json_output")
     parser.add_argument("--ci", action="store_true", help=h["ci"])
     parser.add_argument("--dry-run", action="store_true", help=h["dry_run"])
     parser.add_argument("--at", default=None, metavar="RFC3339", help=h["at"])
@@ -800,7 +815,7 @@ def main(argv: Optional[list[str]] = None) -> "int | Report":
             # as the populated dry-run, so the same consumer keeps working.
             return Report(build_opa_input(
                 args.config_dir, {}, defaults,
-                rule_packs=None, platform_version="v2.3.0",
+                rule_packs=None,
             ))
         if args.json_output:
             # Report schema, zeroed, with a status/reason discriminator.
@@ -821,7 +836,6 @@ def main(argv: Optional[list[str]] = None) -> "int | Report":
         tenant_configs,
         defaults,
         rule_packs=None,
-        platform_version="v2.3.0",
         served=inputs.served,
         unserved=inputs.unserved,
     )

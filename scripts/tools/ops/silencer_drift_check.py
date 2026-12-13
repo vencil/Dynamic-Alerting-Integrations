@@ -13,7 +13,7 @@ Use case (per docs/integration/troubleshooting-checklist.md §1.3.2):
     (silenced alert page = "we already know") gets a surprise alert
     storm.
 
-Design choices (per issue #405 Category B):
+Design choices (#405):
   - Offline-first: NO `--am-url` flag. Tool eats a JSON file dumped from
     `amtool silence query -o json` separately, so it runs in CI / VPN /
     auth-proxy-walled environments without network access.
@@ -78,9 +78,8 @@ Malformed-silence handling:
     corruption signal automation should block on.
 
 Known limitations (out of MVP scope, document for follow-up):
-    - `_defaults.yaml` disable-list drift is NOT checked. Issue #405
-      Category B included an `upgrade-check` framing for this; deferred
-      to a sibling tool because the input artefact differs (silences
+    - `_defaults.yaml` disable-list drift is NOT checked: that belongs in
+      a sibling tool because the input artefact differs (silences
       JSON vs YAML `disable:` list) even though the check engine is
       shared.
     - Alert label values are read literally from the rule pack YAML.
@@ -135,6 +134,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --silences-file is read by the lib)
@@ -671,11 +671,7 @@ def main(argv: list[str] | None = None) -> "int | Report":
             "current AM silence set still hitting v2 alerts?')."
         ),
     )
-    ap.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit machine-readable JSON instead of human-readable text.",
-    )
+    add_json_arg(ap, "Emit machine-readable JSON instead of human-readable text.")
     ap.add_argument(
         "--ci",
         action="store_true",

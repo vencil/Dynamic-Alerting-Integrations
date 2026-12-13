@@ -102,6 +102,8 @@ from check_codename_leak import (  # noqa: E402
     ScopeUnavailable,
     _is_code_comment,
     extract_visible_text,
+    help_lines,
+    is_help_file,
     is_portal_file,
     iter_files,
 )
@@ -409,6 +411,14 @@ def main() -> int:
         rel = fp.relative_to(REPO_ROOT).as_posix()
         if is_portal_file(fp):
             lines = portal_lines(portal_text.get(fp, []))
+        elif is_help_file(fp):
+            # The shipped da-tools tools: their help text only, as Layer 1
+            # reads it (a comment or another docstring is not help).
+            try:
+                lines = help_lines(fp)
+            except ScopeUnavailable as e:
+                print(f"ERROR: {e}", file=sys.stderr)
+                return EXIT_CALLER_ERROR
         else:
             try:
                 text = fp.read_text(encoding="utf-8")

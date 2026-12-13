@@ -16,7 +16,7 @@ import yaml
 
 import _lib_key_verdict as kv
 import _registry_lib as lib
-import init_project as ip
+import _init_confd_content
 import scaffold_tenant as st
 
 pytestmark = pytest.mark.usefixtures("da_guard_env")
@@ -32,7 +32,7 @@ def _unread(tmp_path: Path, defaults_text: str) -> list[str]:
 
 
 def test_init_project_defaults_serve_the_shipped_dimensions(tmp_path):
-    assert _unread(tmp_path, ip._gen_defaults_yaml(["kubernetes", "mariadb"], "monitoring")) == []
+    assert _unread(tmp_path, _init_confd_content._gen_defaults_yaml(["kubernetes", "mariadb"], "monitoring")) == []
 
 
 def test_scaffold_defaults_serve_the_shipped_dimensions(tmp_path):

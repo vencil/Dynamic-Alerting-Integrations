@@ -41,7 +41,7 @@ import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat
 import _lib_consumer_read  # noqa: E402  (rule packs as Prometheus reads them)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file, write_repo_artifact)
-from _lib_validation import i18n_text  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 
 try:
     import yaml

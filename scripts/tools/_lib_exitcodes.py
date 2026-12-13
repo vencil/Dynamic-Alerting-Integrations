@@ -1,4 +1,4 @@
-"""Canonical exit-code contract for da-tools CLI tools (#452 Track A).
+"""Canonical exit-code contract for da-tools CLI tools (#452).
 
 Single source of truth for the 0/1/2 exit-code convention shared by the
 Python tool suite and the Go binaries (da-guard / da-parser).
@@ -182,8 +182,9 @@ def sanitize_std_fds():
     neither printed on stdout (``print(file=None)``) nor a failure of its own.
     Best effort: an fd that cannot be filled is left as it was.
 
-    ⚠️ components/da-tools/app/entrypoint.py holds this same function, byte
-    for byte (it may not import _lib_*): tests/shared/test_entrypoint.py.
+    ⚠️ components/da-tools/app/entrypoint.py holds a copy of this function
+    (it may not import _lib_*); tests/shared/test_entrypoint_copies.py keeps
+    the two AST-equal.
     """
     import os
     import sys
@@ -372,6 +373,21 @@ class ToolArgumentParser(argparse.ArgumentParser):
                 "ToolArgumentParser refuses abbreviated flags; "
                 "allow_abbrev cannot be enabled (#4056)")
         super().__init__(*args, allow_abbrev=False, **kwargs)
+
+
+#: ``--json``'s help where a tool says nothing of its own.
+JSON_HELP = "Output as JSON (for CI integration)"
+
+
+def add_json_arg(parser: argparse.ArgumentParser, help_text: str = JSON_HELP, *,
+                 dest: str = "json", default: bool = False) -> argparse.Action:
+    """Add ``--json``, the one definition of the flag: ``store_true``, asking
+    for the machine-readable report. *help_text* is the tool's own; *dest* is
+    where the tool reads it (``json``; some tools read ``json_output``);
+    *default* True for a tool whose only output is JSON (the flag is then
+    accepted and changes nothing)."""
+    return parser.add_argument("--json", action="store_true", dest=dest, default=default,
+                               help=help_text)
 
 
 def _check_code(what: str, code: Any) -> int:
