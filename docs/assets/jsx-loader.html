@@ -410,12 +410,23 @@ window.addEventListener('pageshow', function(e) {
         var flowTitle = flow.title[window.__DA_LANG] || flow.title.en || flow.title;
         document.title = stepTitle + ' — ' + flowTitle;
 
-        // TD-030z: load step component as ESM dist bundle (no Babel,
-        // no dependency-walk). step.component is a `.jsx` path like
-        // `../interactive/tools/playground.jsx`; derive the bare name
-        // for dist-URL resolution (`../assets/dist/<name>.js`).
+        // step.component is a `.jsx` path like
+        // `../interactive/tools/playground.jsx`; the bare name picks the
+        // dist bundle (`../assets/dist/<name>.js`). A deployment may replace
+        // flows.json (helm customData), so a step can still name a retired
+        // key: resolve it through TOOL_ALIASES as single-component mode does.
         var stepName = step.component.split('/').pop().replace('.jsx', '');
-        loadDistBundle(stepName);
+        var stepAlias = resolveToolAlias(stepName);
+        if (stepAlias.retired) {
+          showError('The tool "' + stepName + '" in this flow was retired and has no replacement. See the Interactive Tools Hub for the current tools.');
+          return null;
+        }
+        if (stepAlias.query) {
+          // The replacement tool reads its tab from the address bar.
+          new URLSearchParams(stepAlias.query).forEach(function(v, k) { if (!params.has(k)) params.set(k, v); });
+          try { history.replaceState(null, '', window.location.pathname + '?' + params.toString() + window.location.hash); } catch (e) {}
+        }
+        loadDistBundle(stepAlias.name);
         return null;
       })
       .catch(function(err) {

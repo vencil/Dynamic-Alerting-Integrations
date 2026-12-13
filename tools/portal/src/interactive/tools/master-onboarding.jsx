@@ -132,8 +132,8 @@ const WIZARD_STEPS = [
     id: 'routing',
     title: () => t('4. 路由追蹤', '4. Routing Trace'),
     desc: () => t(
-      '4 步路由模擬器：定義樣本告警 + 預設路由 + 子路由 → 看哪個 receiver 收到。教 label-match + tree-walk 概念；inhibit / timing simulation 用 alert-simulator 與 amtool。',
-      '4-step routing simulator: define sample alert + default route + child routes → see which receiver gets it. Teaches label-match + tree-walk concept; inhibit / timing simulation lives in alert-simulator + amtool.'
+      '4 步路由模擬器：定義樣本告警 + 預設路由 + 子路由 → 看哪個 receiver 收到。教 label-match + tree-walk 概念；告警是否觸發見自助入口的「告警預覽」分頁；inhibit / timing 用 amtool。',
+      '4-step routing simulator: define sample alert + default route + child routes → see which receiver gets it. Teaches label-match + tree-walk concept; whether an alert fires is in the Alert Preview tab of the Self-Service Portal; inhibit / timing lives in amtool.'
     ),
     cta: () => t('開啟 Routing Trace', 'Open Routing Trace'),
     href: toolUrl('routing-trace'),

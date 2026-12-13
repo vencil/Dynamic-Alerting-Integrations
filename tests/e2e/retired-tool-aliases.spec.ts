@@ -42,6 +42,29 @@ test.describe('Retired tool aliases @critical', () => {
     await expect(page.getByRole('tab', { name: /Platform view|平台檢視/ })).toHaveAttribute('aria-selected', 'true');
   });
 
+  // A deployment may replace flows.json (helm customData), so a flow step can
+  // still name an old key: the step resolves through the same table.
+  const customFlows = (component: string) => JSON.stringify({
+    flows: { legacy: { title: { en: 'Legacy', zh: 'Legacy' }, steps: [
+      { title: { en: 'Step', zh: 'Step' }, component },
+    ] } },
+  });
+
+  test('a flow step naming a merged tool opens the replacement on its tab', async ({ page }) => {
+    await page.route('**/assets/flows.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: customFlows('../interactive/tools/cost-estimator.jsx') }));
+    await page.goto('../assets/jsx-loader.html?flow=legacy');
+    await expect(page).toHaveURL(/tab=cost/);
+    await expect(page.getByTestId('cost-total')).toBeVisible();
+  });
+
+  test('a flow step naming a key retired without replacement says so', async ({ page }) => {
+    await page.route('**/assets/flows.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: customFlows('../interactive/tools/component-health.jsx') }));
+    await page.goto('../assets/jsx-loader.html?flow=legacy');
+    await expect(page.locator('body')).toContainText('was retired and has no replacement');
+  });
+
   test('a key retired without replacement says so', async ({ page }) => {
     await page.goto('../assets/jsx-loader.html?component=component-health');
     await expect(page.locator('body')).toContainText('was retired and has no replacement');
