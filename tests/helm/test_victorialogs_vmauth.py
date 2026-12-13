@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -45,7 +46,9 @@ TWO = ("--set-json", TWO_CONSUMERS, "--set-json", TWO_SECRETS)
 # The default is auth.mode=enforce, which refuses to render until every
 # consumer names its Secret; tests not about that render the shared baseline
 # (one Secret per consumer). `--set` after `-f` still overrides it.
-BASELINE = Path(__file__).resolve().parent / "victorialogs_render_baseline.yaml"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _render_baseline import render_base_file  # noqa: E402
+BASELINE = render_base_file("victorialogs")
 
 
 def _helm(*args: str, baseline: bool = True) -> subprocess.CompletedProcess:

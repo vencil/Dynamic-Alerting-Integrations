@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,9 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 STORE = REPO / "helm" / "victorialogs"
 GATEWAY = REPO / "helm" / "federation-gateway"
-BASELINE = Path(__file__).resolve().parent / "victorialogs_render_baseline.yaml"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _render_baseline import render_base_file  # noqa: E402
+BASELINE = render_base_file("victorialogs")
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
 
 

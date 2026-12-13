@@ -29,6 +29,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -141,17 +142,17 @@ def _generate(template: str, *, confd: Path = _FIXTURE / "conf.d",
     return r.stdout
 
 
-# Charts that refuse to render under bare defaults by design, rendered here
-# with the shared baseline: helm/victorialogs defaults to auth.mode=enforce and
-# needs a Secret named per consumer (#1295). Applied before any --set.
-_RENDER_BASELINES = {
-    "victorialogs": ["-f", str(Path(__file__).resolve().parents[1] / "helm" / "victorialogs_render_baseline.yaml")],
-}
+# Charts that refuse to render under bare defaults by design get their render
+# base (baseline_args, check_iac_helm.RENDER_BASE_VALUES): helm/victorialogs
+# defaults to auth.mode=enforce and needs a Secret named per consumer (#1295).
+# Applied before any --set.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helm"))
+from _render_baseline import baseline_args  # noqa: E402
 
 
 def _render(chart_dir: Path, *, sets: dict[str, str] | None = None) -> list[dict]:
     cmd = ["helm", "template", "test-release", str(chart_dir), "-n", "monitoring",
-           *_RENDER_BASELINES.get(chart_dir.name, [])]
+           *baseline_args(chart_dir)]
     for k, v in (sets or {}).items():
         cmd += ["--set", f"{k}={v}"]
     out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=30)
@@ -184,7 +185,7 @@ def _render_result(chart_dir: Path, *, sets: dict[str, str] | None = None,
     """helm template WITHOUT check=True — for asserting a render-time {{ fail }}
     guard or a values.schema.json rejection (the success path uses _render)."""
     cmd = ["helm", "template", "test-release", str(chart_dir), "-n", "monitoring",
-           *_RENDER_BASELINES.get(chart_dir.name, [])]
+           *baseline_args(chart_dir)]
     for f in files or []:
         cmd += ["-f", str(f)]
     for k, v in (sets or {}).items():

@@ -2,11 +2,6 @@
 title: "Config Template Gallery"
 version: v2.9.0
 lang: en
-dependencies: [
-  "_common/components/Loading.jsx",
-  "_common/hooks/useCopyToClipboard.js",
-  "template-gallery/placeholders.js"
-]
 ---
 
 import React, { useState, useMemo, useEffect } from 'react';

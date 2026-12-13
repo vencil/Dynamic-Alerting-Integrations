@@ -155,7 +155,9 @@ repos:
         # Windows hosts (windows-mcp-playbook trap #63). No deps: pure stdlib.
         language: python
         pass_filenames: false
-        files: '(^|/)helm/.*\.(ya?ml|tpl)$|^\.kube-linter\.yaml$|^scripts/tools/lint/check_iac_helm\.py$'
+        # A chart's render base (check_iac_helm.RENDER_BASE_VALUES) is a values
+        # file under tests/helm/ that every render reads (#4735).
+        files: '(^|/)helm/.*\.(ya?ml|tpl)$|^tests/helm/[^/]+_render_baseline\.yaml$|^\.kube-linter\.yaml$|^scripts/tools/lint/check_iac_helm\.py$'
         stages: [manual]
 
       # --- Container/k8s IaC SAST Layer 3 (#448 / TRK-313) ---
@@ -567,6 +569,21 @@ repos:
         pass_filenames: false
         files: ^tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)$
 
+      # #4783 W0.1: dead-code ratchet. knip (pinned in tools/portal's
+      # package.json) over the shipped tree (src/ + entries/; entries are
+      # manifest.json's build entries, plus every Vitest spec as a
+      # consumer), on a mirror with the front matter stripped as the build
+      # strips it. Fails on a finding dead-code-allowlist.json does not name
+      # AND on an allowlist entry knip no longer reports: the list only
+      # shrinks. Needs tools/portal/node_modules (`make portal-deps`):
+      # without knip it exits 2, never a silent pass.
+      - id: portal-dead-code
+        name: Portal dead-code ratchet (knip; allowlist only shrinks)
+        entry: node tools/portal/scripts/dead-code-check.mjs
+        language: system
+        pass_filenames: false
+        files: ^tools/portal/((src|entries|tests|scripts)/.*\.([cm]?jsx?|tsx?|json)|manifest\.json|dead-code-allowlist\.json|package(-lock)?\.json|test-setup\.ts|esbuild-shared\.mjs)$
+
       # #4292 / #4404: no rule's suppressions may rise against the diff base
       # (stops `--suppress-rule` from absorbing new reports); renames map to
       # their old key. More reports of a rule under disable directives than
@@ -764,6 +781,18 @@ repos:
         # invokes it directly (was only in `make lint-portal`, which nothing
         # calls → not actually gated).
         files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html)$
+
+      - id: tool-registry-jsx-parity-check
+        name: tool-registry.yaml entries ↔ portal tool JSX files (both directions)
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_tool_registry_jsx_parity.py
+        language: python
+        additional_dependencies: ['pyyaml']
+        pass_filenames: false
+        # Was only in `make lint-portal`, which CI does not call → not gated
+        # (tools/portal/CLAUDE.md「新增 portal lint」). Reads fixed paths →
+        # pass_filenames:false; CI Lint job names it. Both ends trigger it:
+        # the registry and the JSX tree it resolves `file:` against.
+        files: ^(docs/assets/tool-registry\.yaml|tools/portal/src/interactive/tools/.*\.jsx)$
 
       - id: portal-asset-shipping-check
         name: Portal runtime assets must be COPYed into the da-portal image
@@ -1982,8 +2011,9 @@ repos:
         # scanner gives a hook that fires and prints OK; one narrower gives an
         # edit that never runs the gate.
         # The render path reads every file under templates/ (a `_helpers.tpl`
-        # changes what renders) and check_iac_helm.py's RENDER_BASE_SETS.
-        files: ^(k8s/.*\.ya?ml|helm/[^/]+/(values[^/]*\.ya?ml|Chart\.ya?ml|templates/.*)|components/da-tools/app/(entrypoint\.py|build\.sh)|scripts/tools/lint/(check_image_pin_capability|_lint_helpers|_shipped_set|check_iac_helm)\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        # changes what renders) and the render base check_iac_helm.py's
+        # RENDER_BASE_VALUES names (tests/helm/*_render_baseline.yaml).
+        files: ^(k8s/.*\.ya?ml|helm/[^/]+/(values[^/]*\.ya?ml|Chart\.ya?ml|templates/.*)|tests/helm/[^/]+_render_baseline\.yaml|components/da-tools/app/(entrypoint\.py|build\.sh)|scripts/tools/lint/(check_image_pin_capability|_lint_helpers|_shipped_set|check_iac_helm)\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
 
       - id: git-only-first-party-pins
         name: "git-only first-party pins — a chart installed from the repo pins only released ghcr.io/vencil images (#4483)"
@@ -1996,7 +2026,7 @@ repos:
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: ^(helm/[^/]+/(values[^/]*\.ya?ml|values\.schema\.json|Chart\.ya?ml|templates/.*|files/.*)|tests/helm/victorialogs_render_baseline\.yaml|scripts/tools/lint/(check_git_only_first_party_pins|check_chart_pull_surface|check_iac_helm|check_image_pin_capability|check_init_chart_pin_published)\.py|scripts/tools/_lib_consumer_read\.py|scripts/ops/with_da_binaries\.sh)$
+        files: ^(helm/[^/]+/(values[^/]*\.ya?ml|values\.schema\.json|Chart\.ya?ml|templates/.*|files/.*)|tests/helm/[^/]+_render_baseline\.yaml|scripts/tools/lint/(check_git_only_first_party_pins|check_chart_pull_surface|check_iac_helm|check_image_pin_capability|check_init_chart_pin_published)\.py|scripts/tools/_lib_consumer_read\.py|scripts/ops/with_da_binaries\.sh)$
 
       - id: chart-ship-surface
         name: "chart ship surface — every root file of a packaged chart must be declared SHIP or .helmignore'd (#1755)"

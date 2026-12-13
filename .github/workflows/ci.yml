@@ -254,6 +254,9 @@ jobs:
           # name (ratchet-rules.json) for exemption growth (#4435).
           pre-commit run portal-eslint --all-files
           pre-commit run eslint-suppressions-diff --all-files
+          # #4783 W0.1: portal dead-code ratchet (knip from the portal deps
+          # installed above; the allowlist only shrinks).
+          pre-commit run portal-dead-code --all-files
           pre-commit run tool-consistency-check --all-files
           # #2539: text I/O hygiene (encoding= + the #1366 newline= rule).
           # Named here because this job runs hooks BY NAME — without this line
@@ -308,6 +311,7 @@ jobs:
           pre-commit run window-x-no-fallback-check --all-files
           pre-commit run dev-rules-enforcement-check --all-files
           pre-commit run portal-audience-enum-check --all-files
+          pre-commit run tool-registry-jsx-parity-check --all-files
           # Same class again, one layer down: the da-portal image's COPY
           # allowlist vs what the portal actually fetches at runtime. Its
           # inputs straddle tools/portal/** and components/da-portal/**, and

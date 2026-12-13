@@ -1,37 +1,39 @@
 """Render baselines: the values a chart refuses to render without.
 
-helm/tenant-api fails to render until ``writeBack.mode`` is set (#2855);
-helm/threshold-exporter until ``thresholdConfig.configMaps`` names the
-assembler's ConfigMaps (ADR-042: it renders none of its own). Tests that
-render either for another reason pass :func:`baseline_args` right after the
-chart path, so their own ``--set`` / ``-f`` arguments still win.
+The one list is scripts/tools/lint/check_iac_helm.py RENDER_BASE_VALUES — a
+values file per chart that needs one, which the lints apply too (#4735).
+Tests that render a chart for another reason pass :func:`baseline_args` right
+after the chart path, so their own ``-f`` / ``--set`` arguments still win.
 """
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-_TENANT_API_BASELINE = Path(__file__).with_name("tenant_api_render_baseline.yaml")
+import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "tools" / "lint"))
-#: The lints' registry of those values (one list for lints and tests).
-from check_iac_helm import RENDER_BASE_SETS  # noqa: E402
+_REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_REPO / "scripts" / "tools" / "lint"))
+from check_iac_helm import RENDER_BASE_VALUES  # noqa: E402
 
 
 def baseline_args(chart: str | Path) -> list[str]:
-    """``["-f", <baseline>]`` for helm/tenant-api, the ``--set`` of
-    RENDER_BASE_SETS for helm/threshold-exporter, ``[]`` for any other chart."""
-    parts = Path(chart).parts[-2:]
-    if parts == ("helm", "tenant-api"):
-        return ["-f", str(_TENANT_API_BASELINE)]
-    if parts == ("helm", "threshold-exporter"):
-        return [a for kv in RENDER_BASE_SETS["threshold-exporter"] for a in ("--set", kv)]
-    return []
+    """``["-f", <the chart's render base>]`` for a chart in RENDER_BASE_VALUES,
+    ``[]`` for any other chart."""
+    base = RENDER_BASE_VALUES.get(Path(chart).name)
+    return ["-f", str(_REPO / base)] if base else []
 
 
-#: The names that baseline mounts, for tests that check what is mounted.
-EXPORTER_BASELINE_CONFIGMAPS: list[str] = (
-    RENDER_BASE_SETS["threshold-exporter"][0].split("=", 1)[1].strip("{}").split(","))
+def render_base_file(chart: str) -> Path:
+    """The render base of *chart* (a name in RENDER_BASE_VALUES), for a test
+    that applies it to some renders only, or to another chart."""
+    return _REPO / RENDER_BASE_VALUES[chart]
+
+
+#: The names the threshold-exporter base mounts, for tests that check what is mounted.
+EXPORTER_BASELINE_CONFIGMAPS: list[str] = yaml.safe_load(
+    (_REPO / RENDER_BASE_VALUES["threshold-exporter"]).read_text(encoding="utf-8")
+)["thresholdConfig"]["configMaps"]
 
 
 # ── tenant-api settings: TA_* env, not args (ADR-036 §12) ──────────────

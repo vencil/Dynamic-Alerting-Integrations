@@ -2,13 +2,9 @@
 title: "YAML Playground"
 version: v2.9.0
 lang: en
-dependencies: [
-  "playground/validation.js",
-  "_common/hooks/useCopyToClipboard.js"
-]
 ---
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 
 // Parse-layer check only (#2033): YAML syntax + tenants structure via js-yaml.
 // No semantic verdicts — the exporter is the authority on values.
@@ -151,7 +147,6 @@ export default function TenantYAMLPlayground() {
   const [yaml, setYaml] = useState(initial.yaml || YAML_TEMPLATES[initial.tpl] || YAML_TEMPLATES.mariadb);
   const [selectedTemplate, setSelectedTemplate] = useState(initial.tpl || 'mariadb');
   const [showDiff, setShowDiff] = useState(false);
-  const [shareLink, setShareLink] = useState('');
   const { copied: shareCopied, copy } = useCopyToClipboard(2500);
 
   const validation = useMemo(() => validateTenantConfig(yaml), [yaml]);
@@ -182,7 +177,6 @@ export default function TenantYAMLPlayground() {
     const encoded = encodeYAML(yaml);
     const base = window.location.origin + window.location.pathname + window.location.search;
     const link = base + '#yaml=' + encoded;
-    setShareLink(link);
     copy(link);
   };
 

@@ -350,7 +350,7 @@ echo "MKDOCS ANCHOR DEBT=$ANCHOR_DEBT (ledgered vs baseline of $BASELINE_COUNT, 
 #      is rendered both on github.com and the MkDocs site. Generalised in PR
 #      #375 from the v2.7.1 single-target form (docs/benchmarks.md only).
 #   5. component-health-snapshot.json — gitignored regenerated artifact
-#      (component-health.jsx dashboard SSOT pointer for local users); committing
+#      (scan_component_health.py output, a pointer for local users); committing
 #      a stale snapshot would create worse drift than the warning
 
 ACTIONABLE_COUNT=$(filter_known | wc -l)

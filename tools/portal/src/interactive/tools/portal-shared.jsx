@@ -2,9 +2,6 @@
 title: "Portal Shared Module"
 version: v2.9.0
 lang: en
-dependencies: [
-  "_common/data/rule-packs.js"
-]
 ---
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -126,8 +123,10 @@ function RulePackSelector({ selected, onChange }) {
               return (
                 <button
                   key={p.id}
+                  type="button"
                   onClick={() => toggle(p.id)}
                   disabled={isRequired}
+                  aria-pressed={isSelected}
                   className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
                     isRequired
                       ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'

@@ -283,7 +283,8 @@ class TestClaimDeclaration:
         claims = {"region": "X-R", "org": "X-Auth-Request-Org"}
         values = _values_declaring(tmp, claims)
         chart = os.path.join(_REPO, "helm", "tenant-api")
-        baseline = os.path.join(_REPO, "tests", "helm", "tenant_api_render_baseline.yaml")
+        from check_iac_helm import RENDER_BASE_VALUES
+        baseline = os.path.join(_REPO, RENDER_BASE_VALUES["tenant-api"])
         cmd = ["helm", "template", "t", chart, "-f", baseline, "--show-only",
                "templates/configmap-oauth2-proxy.yaml"]
         for k, v in claims.items():

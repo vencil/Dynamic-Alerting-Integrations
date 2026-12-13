@@ -12,12 +12,15 @@ purpose: |
   is a behavior change and must be intentional.
 
   Public API:
-    METRIC_PROFILES   per-metric { label, unit, desc, typical:{min,max,p50,p90,p95,p99}, inverted? }
+    METRIC_PROFILES   per-metric { label, unit, desc, typical:{min,max,p50,p90,p95,p99} }
+                      keyed by real threshold keys: each key and its <key>_critical
+                      are keys the platform reads (threshold-calculator-calc.test.ts
+                      checks them against platform-data.json and threshold-registry.yaml)
     PERCENTILES       ['p50','p90','p95','p99'] — slider / target render order
     suggestThreshold(profile, percentile, customValues) -> { warning, critical }
       base = customValues[percentile] (if defined) else profile.typical[percentile]
-      normal metric  : warning = round(base * 1.15), critical = round(base * 1.4)
-      inverted metric: warning = max(0, round(base * 0.85)), critical = max(0, round(base * 0.7))
+      warning = round(base * 1.15), critical = round(base * 1.4);
+      a unit starting with `%` caps both at 100
     generateYAML(selections) -> string
       selections: array of { metric, warning, critical }; emits
       `<metric>: "<warning>"` + `<metric>_critical: "<critical>"` under tenants.my-app
@@ -39,31 +42,30 @@ const METRIC_PROFILES = {
     typical: { min: 2, max: 100, p50: 25, p90: 60, p95: 75, p99: 90 },
   },
   pg_connections: {
-    label: 'PostgreSQL Connections',
-    unit: 'connections',
-    desc: 'Active PostgreSQL connections',
-    typical: { min: 5, max: 300, p50: 30, p90: 80, p95: 120, p99: 200 },
+    label: 'PostgreSQL Connection Usage',
+    unit: '% of max_connections',
+    desc: 'Connections in use as a share of max_connections',
+    typical: { min: 5, max: 100, p50: 30, p90: 55, p95: 65, p99: 80 },
   },
-  pg_cache_hit_ratio: {
-    label: 'PG Cache Hit Ratio',
-    unit: '%',
-    desc: 'Buffer cache hit percentage (higher is better, threshold is minimum)',
-    typical: { min: 70, max: 100, p50: 95, p90: 98, p95: 99, p99: 99.5 },
-    inverted: true,
+  pg_replication_lag: {
+    label: 'PostgreSQL Replication Lag',
+    unit: 'seconds',
+    desc: 'Replica lag behind the primary',
+    typical: { min: 0, max: 600, p50: 2, p90: 10, p95: 20, p99: 60 },
   },
-  redis_memory: {
-    label: 'Redis Memory',
-    unit: '%',
-    desc: 'Memory usage as percentage of maxmemory',
-    typical: { min: 10, max: 100, p50: 40, p90: 70, p95: 80, p99: 92 },
+  redis_memory_used_bytes: {
+    label: 'Redis Memory Used',
+    unit: 'bytes',
+    desc: 'used_memory in bytes (1 GiB = 1073741824)',
+    typical: { min: 0, max: 17179869184, p50: 1073741824, p90: 3221225472, p95: 4294967296, p99: 6442450944 },
   },
-  redis_evictions: {
-    label: 'Redis Evictions',
-    unit: 'evictions/s',
-    desc: 'Key eviction rate per second',
-    typical: { min: 0, max: 5000, p50: 50, p90: 500, p95: 1000, p99: 3000 },
+  redis_connected_clients: {
+    label: 'Redis Connected Clients',
+    unit: 'clients',
+    desc: 'Client connections open on the instance',
+    typical: { min: 1, max: 2000, p50: 50, p90: 150, p95: 250, p99: 500 },
   },
-  kafka_lag: {
+  kafka_consumer_lag: {
     label: 'Kafka Consumer Lag',
     unit: 'messages',
     desc: 'Max consumer group lag in messages',
@@ -73,12 +75,17 @@ const METRIC_PROFILES = {
 
 const PERCENTILES = ['p50', 'p90', 'p95', 'p99'];
 
+// A share cannot exceed the whole: a `%` unit caps both tiers at 100
+// (pg_connections p99 80 x 1.4 would otherwise suggest 112%).
+const isPercentUnit = (profile) => profile.unit.startsWith('%');
+
 function suggestThreshold(profile, percentile, customValues) {
   const cv = customValues || {};
   const base = cv[percentile] !== undefined ? cv[percentile] : profile.typical[percentile];
   // Warning = selected percentile + 15% headroom, Critical = +40% headroom
-  const warning = profile.inverted ? Math.max(0, Math.round(base * 0.85)) : Math.round(base * 1.15);
-  const critical = profile.inverted ? Math.max(0, Math.round(base * 0.7)) : Math.round(base * 1.4);
+  const cap = isPercentUnit(profile) ? 100 : Infinity;
+  const warning = Math.min(cap, Math.round(base * 1.15));
+  const critical = Math.min(cap, Math.round(base * 1.4));
   return { warning, critical };
 }
 

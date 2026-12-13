@@ -14,24 +14,21 @@ purpose: |
   Public API:
     computeTrace({ alert, defaultRoute, childRoutes }) -> { matchedRoute, receiver, reasons }
     canAdvance(step, state)        -> bool (wizard step gate)
-    isValidAlertName(s)            -> bool
-    isValidLabelKey(s)             -> bool
+    isValidAlertName(s)            -> bool   (re-exported from _common/validation/prom-identifiers.js)
+    isValidLabelKey(s)             -> bool   (re-exported from _common/validation/prom-identifiers.js)
+    isValidTenantLabel(labels)     -> bool (`tenant` label, if set, is a tenant id)
 
   Closure deps: window.__t for bilingual reason lines (falls back to English).
 ---
 
+// ADR-035: a `tenant` label, if set, must be a tenant id (one copy in _common).
+import { isValidTenantLabel } from '../_common/validation/tenant-id.js';
+
 // i18n fallback (moved with the cluster from routing-trace.jsx).
 const t = window.__t || ((zh, en) => en);
 
-const ALERT_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
-const LABEL_KEY_RE = /^[a-z][a-z0-9_]*$/;
-
-function isValidAlertName(s) {
-  return typeof s === 'string' && ALERT_NAME_RE.test(s);
-}
-function isValidLabelKey(s) {
-  return typeof s === 'string' && LABEL_KEY_RE.test(s);
-}
+// The identifier rules are shared with alert-builder (one copy in _common).
+import { isValidAlertName, isValidLabelKey } from '../_common/validation/prom-identifiers.js';
 
 /* ── Routing trace algorithm ───────────────────────────────────────
  *
@@ -123,7 +120,7 @@ function computeTrace({ alert, defaultRoute, childRoutes }) {
 function canAdvance(step, state) {
   switch (step) {
     case 0:
-      return isValidAlertName(state.alert.alertname);
+      return isValidAlertName(state.alert.alertname) && isValidTenantLabel(state.alert.labels);
     case 1:
       return state.defaultRoute.receiver.trim() !== '';
     case 2:
@@ -139,6 +136,4 @@ function canAdvance(step, state) {
   }
 }
 
-// Legacy jsx-loader path: expose as window globals (see PR-portal-12 / TD-030z).
-
-export { isValidAlertName, isValidLabelKey, computeTrace, canAdvance };
+export { isValidTenantLabel, isValidAlertName, isValidLabelKey, computeTrace, canAdvance };

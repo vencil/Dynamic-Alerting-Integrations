@@ -2,9 +2,6 @@
 title: "Alert Noise Analyzer"
 version: v2.9.0
 lang: en
-dependencies: [
-  "alert-noise-analyzer/analysis.js"
-]
 ---
 
 import React, { useState, useMemo } from 'react';

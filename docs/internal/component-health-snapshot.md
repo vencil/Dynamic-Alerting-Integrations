@@ -50,6 +50,6 @@ lang: zh
 
 ## 相關資源
 
-- [`component-health-snapshot.json`](./component-health-snapshot.json)（即時資料 SSOT，由 `component-health.jsx` dashboard 消費）
+- [`component-health-snapshot.json`](./component-health-snapshot.json)（掃描器在本機產生的即時資料；不進 git）
 - [`tool-registry.yaml`](../assets/tool-registry.yaml)（互動工具 SOT）
 - [Benchmark Playbook §Engineering Reference Benchmarks](./benchmark-playbook.md#engineering-reference-benchmarks)（效能層面 — 工具鏈 micro-bench 自 v2.8.0 起 owned by Playbook）

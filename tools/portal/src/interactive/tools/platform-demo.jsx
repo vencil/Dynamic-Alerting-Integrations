@@ -105,7 +105,6 @@ function Stepper({ phases, currentPhase, completedPhases }) {
       {phases.map((phase, idx) => {
         const isActive = phase.id === currentPhase;
         const isCompleted = completedPhases.includes(phase.id);
-        const isPending = !isActive && !isCompleted;
 
         let bgColor = 'bg-slate-200 text-slate-700';
         let borderColor = 'border-slate-300';
@@ -147,7 +146,7 @@ function Stepper({ phases, currentPhase, completedPhases }) {
   );
 }
 
-function CodeBlock({ code, language = 'yaml' }) {
+function CodeBlock({ code }) {
   return (
     <div className="bg-slate-100 rounded-lg p-4 overflow-x-auto border border-slate-200">
       <pre className="font-mono text-sm text-slate-800">
@@ -157,7 +156,7 @@ function CodeBlock({ code, language = 'yaml' }) {
   );
 }
 
-function SampleSection({ sample, language = 'yaml' }) {
+function SampleSection({ sample }) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   return (
@@ -173,7 +172,7 @@ function SampleSection({ sample, language = 'yaml' }) {
       </button>
       {isExpanded && (
         <div className="mt-3">
-          <CodeBlock code={sample} language={language} />
+          <CodeBlock code={sample} />
         </div>
       )}
     </div>

@@ -53,6 +53,7 @@ purpose: |
 import { styles } from '../styles.js';
 
 import { useState, useMemo } from "react";  // TRK-233 ESM import
+import { useModalFocusTrap } from "../../_common/hooks/useModalFocusTrap.js";
 const t = window.__t || ((zh, en) => en);
 
 /**
@@ -92,6 +93,11 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews }) 
   const [newLabel, setNewLabel] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  // Both dialogs: focus moves in on open, Tab stays inside, Esc closes, and
+  // focus returns to the button that opened it. Called before the early
+  // return below so the hook count never changes between renders.
+  const saveModalRef = useModalFocusTrap(showSaveModal, setShowSaveModal);
+  const deleteModalRef = useModalFocusTrap(confirmDeleteId, setConfirmDeleteId);
 
   // Sorted by view id for stable rendering. The id is the view's own
   // `id` field — never a position in the list (#3231).
@@ -237,7 +243,7 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews }) 
             if (e.target === e.currentTarget) setShowSaveModal(false);
           }}
         >
-          <div style={styles.modalContent}>
+          <div ref={saveModalRef} tabIndex={-1} style={styles.modalContent}>
             <div id="saved-views-save-modal-title" style={styles.modalTitle}>
               {t('存目前篩選為視圖', 'Save current filters as view')}
             </div>
@@ -374,13 +380,14 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews }) 
           data-testid="saved-views-delete-modal"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="saved-views-delete-modal-title"
           style={styles.modal}
           onClick={(e) => {
             if (e.target === e.currentTarget) setConfirmDeleteId(null);
           }}
         >
-          <div style={styles.modalContent}>
-            <div style={styles.modalTitle}>
+          <div ref={deleteModalRef} tabIndex={-1} style={styles.modalContent}>
+            <div id="saved-views-delete-modal-title" style={styles.modalTitle}>
               {t('確認刪除視圖', 'Confirm delete view')}
             </div>
             <p style={{ fontSize: 'var(--da-font-size-sm)', color: 'var(--da-color-fg)' }}>
@@ -412,4 +419,4 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews }) 
   );
 }
 
-export { SavedViewsPanel, filtersToViewMap, viewFiltersToApply };
+export { SavedViewsPanel, filtersToViewMap };

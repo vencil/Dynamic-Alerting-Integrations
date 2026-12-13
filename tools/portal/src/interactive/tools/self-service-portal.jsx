@@ -2,10 +2,9 @@
 title: "Tenant Self-Service Portal"
 version: v2.9.0
 lang: en
-dependencies: [portal-shared.jsx, YamlValidatorTab.jsx, AlertPreviewTab.jsx, RoutingTraceTab.jsx, _common/components/ErrorBoundary.jsx]
 ---
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 // TRK-230f: ESM imports — tabs + ErrorBoundary.
 import { YamlValidatorTab } from './YamlValidatorTab.jsx';
 import { AlertPreviewTab } from './AlertPreviewTab.jsx';
@@ -24,13 +23,29 @@ const PACK_COUNT = (__PD.packOrder || []).length || 16;
 
 /* ── Main Portal Component ── */
 const TABS = [
-  { id: 'validate', label: () => t('YAML 驗證', 'YAML Validation'), icon: '🔍' },
-  { id: 'alerts', label: () => t('告警預覽', 'Alert Preview'), icon: '🔔' },
-  { id: 'routing', label: () => t('路由追蹤', 'Routing Trace'), icon: '🌐' },
+  { id: 'validate', label: () => t('YAML 驗證', 'YAML Validation'), icon: '🔍', Component: YamlValidatorTab },
+  { id: 'alerts', label: () => t('告警預覽', 'Alert Preview'), icon: '🔔', Component: AlertPreviewTab },
+  { id: 'routing', label: () => t('路由追蹤', 'Routing Trace'), icon: '🌐', Component: RoutingTraceTab },
 ];
 
 export default function SelfServicePortal() {
   const [activeTab, setActiveTab] = useState('validate');
+  const tabRefs = useRef({});
+
+  // WAI-ARIA tabs: Left / Right (and Home / End) move between tabs; only the
+  // active tab is in the Tab order.
+  const onTabKeyDown = (e) => {
+    const i = TABS.findIndex(tab => tab.id === activeTab);
+    let next = null;
+    if (e.key === 'ArrowRight') next = TABS[(i + 1) % TABS.length];
+    else if (e.key === 'ArrowLeft') next = TABS[(i - 1 + TABS.length) % TABS.length];
+    else if (e.key === 'Home') next = TABS[0];
+    else if (e.key === 'End') next = TABS[TABS.length - 1];
+    if (!next) return;
+    e.preventDefault();
+    setActiveTab(next.id);
+    if (tabRefs.current[next.id]) tabRefs.current[next.id].focus();
+  };
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -45,10 +60,22 @@ export default function SelfServicePortal() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 bg-gray-100 p-1 rounded-lg mb-6">
+      <div
+        className="flex gap-1 bg-gray-100 p-1 rounded-lg mb-6"
+        role="tablist"
+        aria-label={t('自助工具', 'Self-service tools')}
+        onKeyDown={onTabKeyDown}
+      >
         {TABS.map(tab => (
           <button
             key={tab.id}
+            ref={el => { tabRefs.current[tab.id] = el; }}
+            type="button"
+            role="tab"
+            id={`ssp-tab-${tab.id}`}
+            aria-selected={activeTab === tab.id}
+            aria-controls={`ssp-panel-${tab.id}`}
+            tabIndex={activeTab === tab.id ? 0 : -1}
             onClick={() => setActiveTab(tab.id)}
             className={`flex-1 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
               activeTab === tab.id
@@ -56,30 +83,30 @@ export default function SelfServicePortal() {
                 : 'text-gray-600 hover:text-gray-800'
             }`}
           >
-            <span className="mr-1">{tab.icon}</span>
+            <span className="mr-1" aria-hidden="true">{tab.icon}</span>
             {tab.label()}
           </button>
         ))}
       </div>
 
       {/* Tab content — PR-portal-11: per-tab subtree boundaries so a
-          render error in one tab doesn't crash the sibling tabs. */}
+          render error in one tab doesn't crash the sibling tabs. Every
+          panel stays mounted (hidden when not active), so what was typed
+          in one tab survives switching to another and back. */}
       <div className="bg-white rounded-lg border p-6">
-        {activeTab === 'validate' && (
-          <ErrorBoundary scope="self-service-portal/tab/validate">
-            <YamlValidatorTab />
-          </ErrorBoundary>
-        )}
-        {activeTab === 'alerts' && (
-          <ErrorBoundary scope="self-service-portal/tab/alerts">
-            <AlertPreviewTab />
-          </ErrorBoundary>
-        )}
-        {activeTab === 'routing' && (
-          <ErrorBoundary scope="self-service-portal/tab/routing">
-            <RoutingTraceTab />
-          </ErrorBoundary>
-        )}
+        {TABS.map(tab => (
+          <div
+            key={tab.id}
+            role="tabpanel"
+            id={`ssp-panel-${tab.id}`}
+            aria-labelledby={`ssp-tab-${tab.id}`}
+            hidden={activeTab !== tab.id}
+          >
+            <ErrorBoundary scope={`self-service-portal/tab/${tab.id}`}>
+              <tab.Component />
+            </ErrorBoundary>
+          </div>
+        ))}
       </div>
 
       {/* Footer info */}

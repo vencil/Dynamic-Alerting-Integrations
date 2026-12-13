@@ -2,9 +2,6 @@
 title: "Capacity Planner"
 version: v2.9.0
 lang: en
-dependencies: [
-  "capacity-planner/calc.js"
-]
 ---
 
 import React, { useState, useMemo } from 'react';
@@ -13,6 +10,8 @@ import React, { useState, useMemo } from 'react';
 // unit-testable function. Orchestrator filters RULE_PACKS and passes packs in.
 import { computeCapacityEstimates } from './capacity-planner/calc.js';
 import { RULE_PACK_DATA, PACK_ORDER } from './_common/data/rule-packs.js';
+import { TabBar, TabPanel, useTabParam } from './_common/components/TabBar.jsx';
+import { CostTab } from './capacity-planner/CostTab.jsx';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -60,7 +59,13 @@ function GaugeBar({ value, max, label, unit, color }) {
   );
 }
 
+const TABS = [
+  { id: 'capacity', label: t('容量', 'Capacity') },
+  { id: 'cost', label: t('成本', 'Cost') },
+];
+
 export default function CapacityPlanner() {
+  const [tab, setTab] = useTabParam(TABS.map((x) => x.id), 'capacity');
   const [tenantCount, setTenantCount] = useState(5);
   const [instancesPerTenant, setInstancesPerTenant] = useState(3);
   const [scrapeInterval, setScrapeInterval] = useState(15);
@@ -87,7 +92,9 @@ export default function CapacityPlanner() {
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
       <div className="max-w-5xl mx-auto">
         <h1 className="text-3xl font-bold text-slate-900 mb-2">{t('容量規劃器', 'Capacity Planner')}</h1>
-        <p className="text-slate-600 mb-6">{t('輸入叢集參數，預估 TSDB 大小、記憶體和 Alertmanager 路由數量', 'Input cluster parameters to estimate TSDB size, memory, and Alertmanager route counts')}</p>
+        <p className="text-slate-600 mb-6">{t('輸入叢集參數，預估 TSDB 大小、記憶體、Alertmanager 路由數量與每月成本', 'Input cluster parameters to estimate TSDB size, memory, Alertmanager route counts and monthly cost')}</p>
+
+        <TabBar tabs={TABS} active={tab} onSelect={setTab} label={t('檢視', 'View')} />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Input panel */}
@@ -97,7 +104,7 @@ export default function CapacityPlanner() {
 
               <label className="block mb-4">
                 <span className="text-xs text-slate-600">{t('Tenant 數量', 'Number of Tenants')}</span>
-                <input type="range" min={1} max={50} value={tenantCount} onChange={(e) => setTenantCount(parseInt(e.target.value))}
+                <input type="range" min={1} max={500} value={tenantCount} onChange={(e) => setTenantCount(parseInt(e.target.value))}
                   className="w-full mt-1" />
                 <div className="text-right text-sm font-mono font-bold text-blue-600">{tenantCount}</div>
               </label>
@@ -148,7 +155,16 @@ export default function CapacityPlanner() {
           </div>
 
           {/* Results panel */}
-          <div className="lg:col-span-2 space-y-6">
+          {tab === 'cost' ? (
+            <div className="lg:col-span-2">
+              <TabPanel id="cost">
+                <CostTab estimates={estimates} tenantCount={tenantCount} />
+              </TabPanel>
+            </div>
+          ) : (
+          <div className="lg:col-span-2">
+          <TabPanel id="capacity">
+          <div className="space-y-6">
             {/* Key metrics */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
@@ -211,6 +227,9 @@ export default function CapacityPlanner() {
               </ul>
             </div>
           </div>
+          </TabPanel>
+          </div>
+          )}
         </div>
       </div>
     </div>

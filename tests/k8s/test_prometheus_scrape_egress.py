@@ -60,7 +60,7 @@ _PLATFORM_LABEL = "dynamic-alerting.io/scrape"
 # `-log-projection-metrics` needs logProjection.enabled.
 _CHARTS = {
     "helm/threshold-exporter": [],
-    "helm/tenant-api": ["-f", str(_REPO_ROOT / "tests" / "helm" / "tenant_api_render_baseline.yaml")],
+    "helm/tenant-api": [],  # its render base comes with every render (_render)
     "helm/vector": [
         "--set", "metrics.enabled=true",
         "--set", "logProjection.enabled=true",

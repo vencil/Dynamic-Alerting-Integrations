@@ -45,7 +45,6 @@ import _lib_metric_sources as ms  # noqa: E402
 
 _LABEL = "dynamic-alerting.io/scrape"
 _SERVICE_KIND = re.compile(r"^kind:\s*Service\s*$", re.MULTILINE)
-_BASELINE = ["-f", str(_REPO / "tests" / "helm" / "tenant_api_render_baseline.yaml")]
 _VECTOR_ON = ["--set", "metrics.enabled=true",
               "--set", "logProjection.enabled=true",
               "--set", "logProjection.state.namespace=tenant-api",
@@ -56,7 +55,7 @@ _VECTOR_ON = ["--set", "metrics.enabled=true",
 # ServiceMonitor. Must cover exactly the derived chart set.
 _ENABLE = {
     "helm/threshold-exporter": ["--set", "rules.mode=operator"],
-    "helm/tenant-api": _BASELINE + ["--set", "serviceMonitor.enabled=true"],
+    "helm/tenant-api": ["--set", "serviceMonitor.enabled=true"],
     "helm/vector": _VECTOR_ON + ["--set", "serviceMonitor.enabled=true"],
     "helm/federation-gateway": ["--set", "serviceMonitor.enabled=true"],
     "helm/federation-reconciler": ["--set", "serviceMonitor.enabled=true"],
@@ -64,7 +63,7 @@ _ENABLE = {
 # chart -> args that turn the Services on but leave the ServiceMonitor default.
 _DEFAULTS = {
     "helm/threshold-exporter": [],
-    "helm/tenant-api": _BASELINE,
+    "helm/tenant-api": [],  # its render base comes with every render (_render)
     "helm/vector": _VECTOR_ON,
     "helm/federation-gateway": [],
     "helm/federation-reconciler": [],

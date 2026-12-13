@@ -389,7 +389,6 @@ export default function GettingStartedWizard() {
   // Per-role lifecycle axis for step-1 grouping (defaults to flat for an
   // unknown role so a stale deep link can never crash the render).
   const axisForRole = ROLE_AXIS[selectedRole] || { axis: "flat" };
-  const selectedOptionObj = optionsList.find((o) => o.id === selectedOption);
   const recommendations = recommendationKey
     ? RECOMMENDATIONS[recommendationKey]
     : null;

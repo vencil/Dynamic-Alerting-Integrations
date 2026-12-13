@@ -27,10 +27,8 @@ const t = window.__t || ((zh, en) => en);
 
 /* ── Template variable validator ── */
 function validateTemplate(template) {
-  const braceRegex = /\{\{|\}\}/g;
   let openCount = 0;
   let errors = [];
-  let lastPos = 0;
 
   let match;
   const regex = /\{\{|\}\}/g;
@@ -131,7 +129,5 @@ function generateJSON(receiverType, template, receiverLabel) {
     2
   );
 }
-
-// Legacy jsx-loader path: expose as window globals (see PR-portal-12 / TD-030z).
 
 export { validateTemplate, extractVariables, renderTemplatePreview, generateYAML, generateJSON };

@@ -4,7 +4,7 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { RULE_PACK_DATA } from './_common/data/rule-packs.js';
 
 const t = window.__t || ((zh, en) => en);

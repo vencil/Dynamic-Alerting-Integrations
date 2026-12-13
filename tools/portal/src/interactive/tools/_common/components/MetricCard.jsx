@@ -5,9 +5,9 @@ purpose: |
   subtitle, with an optional status tint (warning | error). Token-based
   (`--da-color-*` arbitrary values) so it re-themes in dark mode.
 
-  Promoted to _common from platform-health/components/MetricCard.jsx
+  Promoted to _common from the former platform-health/components/MetricCard.jsx
   (portal deferred-followups Phase B) as the convergence base for the
-  MetricCard family. Tint mapping mirrors component-health TIER_COLORS:
+  MetricCard family. Tint mapping:
   warning → warning-soft bg + warning border; error → error-soft bg +
   error border; default → card-bg + card-border. Text: label/subtitle
   → muted, value → fg, unit → muted (rendered only when passed, so a
