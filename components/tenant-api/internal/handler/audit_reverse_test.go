@@ -249,6 +249,8 @@ func TestAuditReverse_AuthorizedCaller400s(t *testing.T) {
 		{"malformed id", "bad..id", ""},
 		{"unknown view value", auditTenantLabeled, "?view=redcated"},
 		{"unknown include value", auditTenantLabeled, "?include=everything"},
+		{"empty include", auditTenantLabeled, "?include="},
+		{"empty view", auditTenantLabeled, "?view="},
 	}
 	for _, tc := range cases {
 		w := serveAuditReverse(t, d, tc.id, tc.query, "audit-platform-admins", "")
@@ -296,7 +298,7 @@ func TestAuditReverse_DevBypassRuntimeStatus(t *testing.T) {
 }
 
 // auditRoute is the /audit route chain after the platform read gate, as
-// routes.go registers it: AuditBar, then AcceptPathID and AcceptQuery.
+// routes.go registers it: AuditBar, then AcceptPathID, then WithQuery.
 func auditRoute(d *Deps, h http.HandlerFunc) http.HandlerFunc {
-	return AuditBar(d.RBAC)(AcceptPathID(TenantRead)(AcceptQuery("include", "view")(h))).ServeHTTP
+	return AuditBar(d.RBAC)(AcceptPathID(TenantRead)(WithQuery(AccessReportQuery, h))).ServeHTTP
 }

@@ -84,7 +84,6 @@ type GroupBatchResponse struct {
 // @Produce     json
 // @Param       id    path     string            true "Group ID"
 // @Param       body  body     GroupBatchRequest true "Patch to apply"
-// @Param       async query   string            false "Enable async mode: true or false; empty runs synchronously; any other value is a 400" Enums(true, false)
 // @Success     200   {object} GroupBatchResponse
 // @Success     202   {object} map[string]interface{}
 // @Failure     400   {object} ErrorResponse
@@ -100,11 +99,7 @@ type GroupBatchResponse struct {
 func GroupBatch(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		groupID := PathID(r)
-		runAsync, err := asyncRequested(r)
-		if err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		runAsync := asyncParam.Get(QueryValues(r))
 
 		email := rbac.RequestEmail(r)
 		// Capture the verified principal VALUE for the async path below —

@@ -30,29 +30,27 @@ package handler
 import (
 	"log/slog"
 	"net/http"
-	"regexp"
 
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/vencil/tenant-api/internal/errkind"
+	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
 
 // msgDiscoveryUpstream is the 502 text when the upstream Prometheus query
 // fails; the error itself (with the upstream URL) is logged (#1700).
 const msgDiscoveryUpstream = "metric discovery upstream error; the server log has the details under this request_id"
 
-// metricNameQueryPattern bounds the `?q=` prefix to the Prometheus
+// prefixParam is the `?q=` metric-name prefix, bounded to the Prometheus
 // metric-name charset. Validating (not escaping) the input is the
-// injection boundary: a value that matches this pattern contains no
-// regex metacharacter and no quote, so embedding it into the
-// `__name__=~"^<q>.*"` selector cannot break out of the literal or
-// alter the match semantics (ADR-024 §3 security decision).
-var metricNameQueryPattern = regexp.MustCompile(`^[a-zA-Z0-9_:]*$`)
-
-// maxQueryPrefixLen caps the ?q= prefix. Real metric names are well
-// under this; the bound just stops a pathological multi-KB prefix from
-// building an oversized selector string (cheap hygiene — RE2 is linear,
-// so this is not a ReDoS guard).
-const maxQueryPrefixLen = 256
+// injection boundary: a value that matches the pattern contains no regex
+// metacharacter and no quote, so embedding it into the `__name__=~"^<q>.*"`
+// selector cannot break out of the literal or alter the match semantics
+// (ADR-024 §3 security decision). The 256-byte cap just stops a
+// pathological multi-KB prefix from building an oversized selector string
+// (cheap hygiene — RE2 is linear, so this is not a ReDoS guard). Absent, no
+// prefix: every metric name.
+var prefixParam = strictquery.Pattern("q", `^[a-zA-Z0-9_:]+$`, 256).
+	Describe("Metric-name prefix filter; absent lists every metric name.")
 
 // DiscoverMetricsResponse is the body of GET /api/v1/tenants/{id}/metrics.
 type DiscoverMetricsResponse struct {
@@ -63,9 +61,8 @@ type DiscoverMetricsResponse struct {
 	Truncated bool `json:"truncated"`
 }
 
-// DiscoverQuery is the query DiscoverMetrics reads (?q=, the metric-name
-// prefix); its route declares it.
-var DiscoverQuery = []string{"q"}
+// DiscoverQuery is the query DiscoverMetrics takes.
+var DiscoverQuery = strictquery.Declare(prefixParam)
 
 // DiscoverMetrics handles GET /api/v1/tenants/{id}/metrics.
 //
@@ -79,7 +76,6 @@ var DiscoverQuery = []string{"q"}
 // @Tags        tenants
 // @Produce     json
 // @Param       id  path     string true  "Tenant ID"
-// @Param       q   query    string false "Metric-name prefix filter ([a-zA-Z0-9_:]*)"
 // @Success     200 {object} DiscoverMetricsResponse
 // @Failure     400 {object} ErrorResponse "The tenant id is not a tenant (the same check as GET /tenants/{id}), or q is not a metric-name prefix"
 // @Failure     502 {object} ErrorResponse
@@ -106,17 +102,7 @@ func DiscoverMetrics(d *Deps) http.HandlerFunc {
 		// AcceptPathID checked tenantID at the route and the RBAC read gate
 		// authorised the caller for exactly this tenant.
 
-		q := Query(r).Get("q")
-		if len(q) > maxQueryPrefixLen {
-			WriteJSONError(w, r, http.StatusBadRequest,
-				"invalid q: prefix too long")
-			return
-		}
-		if !metricNameQueryPattern.MatchString(q) {
-			WriteJSONError(w, r, http.StatusBadRequest,
-				"invalid q: only metric-name characters [a-zA-Z0-9_:] are allowed")
-			return
-		}
+		q, _ := prefixParam.From(QueryValues(r)) // absent: "", every name
 
 		names, truncated, err := d.MetricDiscoverer.Discover(
 			r.Context(), tenantID, q, 0 /* default limit */)

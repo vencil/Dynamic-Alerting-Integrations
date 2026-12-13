@@ -1,7 +1,7 @@
 package handler
 
 // One reading of the {id} path parameter, the path's counterpart of
-// AcceptQuery (query.go) and decodeBody (the request body).
+// WithQuery (query.go) and decodeBody (the request body).
 //
 // Each handler used to read chi.URLParam(r, "id") itself and pick its own
 // check, and one picked none: GET /tenants/{id}/metrics sent ".." on to
@@ -31,6 +31,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/vencil/threshold-exporter/pkg/strictquery"
 
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/views"
@@ -111,6 +112,20 @@ func decodedID(r *http.Request) (string, error) {
 		return "", fmt.Errorf("path id does not decode: %v", err)
 	}
 	return id, nil
+}
+
+// IDParam declares a query parameter whose value is an id of kind, checked
+// the way AcceptPathID checks a path {id} (checkID).
+func IDParam(name string, kind IDKind) *strictquery.Param[string] {
+	if kind < TenantRead || kind > Opaque {
+		panic(fmt.Sprintf("IDParam: unknown IDKind %d", kind))
+	}
+	return strictquery.Custom(name, func(s string) (string, error) {
+		if err := checkID(kind, s); err != nil {
+			return "", fmt.Errorf("is not an id here: %v (got %q)", err, strictquery.Echo(s))
+		}
+		return s, nil
+	})
 }
 
 // checkID calls each kind's check directly, not through a function value,

@@ -180,7 +180,10 @@ function useTenantData({ setApiNotification, t, q = '' }) {
     // The first load reads `failed` and null alike as "no live API here" and
     // falls back to the offline copy; a later search reports them instead.
     async function fetchTenantsFromAPI() {
-      // The API does the free-text search (`q`); an empty q is omitted.
+      // The API does the free-text search (`q`), taking the text as given:
+      // the surrounding spaces of what was typed are dropped here,
+      // and a q that is empty then is omitted — the API refuses `q=`.
+      const term = q.trim();
       const apiTenants = {};
       let shown = 0;
       let totalMatched = null;
@@ -190,7 +193,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
       // next_offset does not advance from looping the page forever.
       for (let page = 0; page < MAX_SEARCH_PAGES; page++) {
         const params = new URLSearchParams({ page_size: String(SEARCH_PAGE_SIZE) });
-        if (q) params.set('q', q);
+        if (term) params.set('q', term);
         if (offset > 0) params.set('offset', String(offset));
         const url = '/api/v1/tenants/search?' + params.toString();
         const r = await apiRequest(url, { signal, rateLimit });

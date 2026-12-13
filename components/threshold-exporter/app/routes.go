@@ -2,15 +2,17 @@ package main
 
 // The HTTP routes of threshold-exporter, one table: each entry names its
 // method, its path, and the query it takes, and buildMux registers exactly
-// these. A route either declares the query names it reads — the request's
-// query goes through strictquery.Read, and anything it refuses (a pair that
-// does not parse, a name given twice, a name not declared) is a 400 before
-// the handler writes anything — or says queryIgnored: the probes and the
-// scrape read no query, so none is judged.
+// these. A route either declares the query parameters it reads, with their
+// types — the request's query goes through strictquery.Parse, and anything it
+// refuses (a pair that does not parse, a name given twice, a name not
+// declared, an empty value, a value of the wrong type) is a 400 before the
+// handler writes anything — or says queryIgnored: the probes and the scrape
+// read no query, so none is judged.
 //
-// ⛔ A handler reads the values the table handed it, never r.URL.Query(),
-// r.URL.RawQuery, url.ParseQuery or r.Form*: golangci forbidigo refuses those
-// outside this file and pkg/strictquery.
+// ⛔ A handler gets strictquery.Values — the judged, typed values, read
+// through the declarations — never the raw query; r.URL.Query(),
+// r.URL.RawQuery, url.ParseQuery and r.Form* are refused by golangci
+// forbidigo outside this file and pkg/strictquery as well.
 //
 // The method is part of the pattern (Go 1.22 ServeMux): "GET" also answers
 // HEAD, and another method gets the mux's 405 with an Allow header, before
@@ -18,7 +20,6 @@ package main
 
 import (
 	"net/http"
-	"net/url"
 
 	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
@@ -28,17 +29,20 @@ type route struct {
 	// pattern is the ServeMux pattern: "GET /path", or a bare path for a
 	// route that answers every method (the probes and the scrape).
 	pattern string
-	// query is the names the route takes; nil exactly when queryIgnored.
-	query strictquery.Names
+	// query is the parameters the route takes; nil exactly when queryIgnored.
+	query *strictquery.Spec
 	// queryIgnored: the route reads no query and judges none.
 	queryIgnored bool
-	serve        func(w http.ResponseWriter, r *http.Request, q url.Values)
+	serve        func(w http.ResponseWriter, r *http.Request, q strictquery.Values)
 }
 
 // takesNoQuery adapts a handler that reads no query.
-func takesNoQuery(h http.Handler) func(http.ResponseWriter, *http.Request, url.Values) {
-	return func(w http.ResponseWriter, r *http.Request, _ url.Values) { h.ServeHTTP(w, r) }
+func takesNoQuery(h http.Handler) func(http.ResponseWriter, *http.Request, strictquery.Values) {
+	return func(w http.ResponseWriter, r *http.Request, _ strictquery.Values) { h.ServeHTTP(w, r) }
 }
+
+// noQuery is the query of a route that takes no parameters.
+var noQuery = strictquery.Declare()
 
 // routes is the table.
 func routes(manager *ConfigManager, collector *ThresholdCollector) []route {
@@ -46,10 +50,10 @@ func routes(manager *ConfigManager, collector *ThresholdCollector) []route {
 		{pattern: "/metrics", queryIgnored: true, serve: takesNoQuery(collector.MetricsHandler())},
 		{pattern: "/health", queryIgnored: true, serve: takesNoQuery(http.HandlerFunc(healthHandler))},
 		{pattern: "/ready", queryIgnored: true, serve: takesNoQuery(readyHandler(manager))},
-		{pattern: "GET /api/v1/config", query: strictquery.Accept("at"), serve: configViewHandler(manager)},
+		{pattern: "GET /api/v1/config", query: &configViewQuery, serve: configViewHandler(manager)},
 		// Ephemeral simulate primitive. Stateless — no shared writer to
 		// manager, no disk IO; safe to colocate with the read-only API.
-		{pattern: "POST /api/v1/tenants/simulate", query: strictquery.Accept(), serve: takesNoQuery(simulateHandler())},
+		{pattern: "POST /api/v1/tenants/simulate", query: &noQuery, serve: takesNoQuery(simulateHandler())},
 	}
 }
 
@@ -57,10 +61,10 @@ func routes(manager *ConfigManager, collector *ThresholdCollector) []route {
 func (rt route) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if rt.queryIgnored {
-			rt.serve(w, r, nil)
+			rt.serve(w, r, strictquery.Values{})
 			return
 		}
-		q, err := strictquery.Read(r.URL.RawQuery, rt.query)
+		q, err := strictquery.Parse(r.URL.RawQuery, *rt.query)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return

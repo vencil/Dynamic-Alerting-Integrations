@@ -478,6 +478,9 @@ api-docs: ## Generate OpenAPI spec from tenant-api swag annotations (TRK-221)
 	@# annotations in handler/* — never edit the generated files by hand.
 	@# #3272: swag alone does not write the ErrorResponse Extra fields
 	@# (internal/errcode extra.go); gen-error-contract adds them after it.
+	@# #4802: nor the query parameters: the routes declare them
+	@# (handler.WithQuery), and the cmd/server test walking the router writes
+	@# them — there is no query @Param annotation.
 	@bash scripts/ops/dx-run.sh bash -c '\
 		if ! command -v swag >/dev/null 2>&1; then \
 			echo "Installing github.com/swaggo/swag/cmd/swag@v1.16.6..."; \
@@ -486,7 +489,8 @@ api-docs: ## Generate OpenAPI spec from tenant-api swag annotations (TRK-221)
 		fi; \
 		cd components/tenant-api && \
 		swag init -g cmd/server/main.go -o ./docs --parseInternal --parseDependency && \
-		go run ./cmd/gen-error-contract'
+		go run ./cmd/gen-error-contract && \
+		TENANT_API_WRITE_API_DOCS=1 go test ./cmd/server -run "^TestAPIDocsQueryParameters$$" -count=1'
 
 .PHONY: contract-test
 contract-test: ## 跑 schemathesis 契約測試 (TRK-222) — build → start tenant-api → fuzz spec

@@ -229,7 +229,7 @@ func TestSearchTenants_PageSizeOverMaxReturns400(t *testing.T) {
 	if code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", code)
 	}
-	if !strings.Contains(string(body), "page_size exceeds max 500") {
+	if !strings.Contains(string(body), `query parameter \"page_size\" must be an integer from 1 to 500`) {
 		t.Errorf("body should explain the cap; got %s", body)
 	}
 }
@@ -265,7 +265,7 @@ func TestSearchTenants_UnknownSortKeyReturns400(t *testing.T) {
 	if code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", code)
 	}
-	if !strings.Contains(string(body), "sort must be one of") {
+	if !strings.Contains(string(body), `query parameter \"sort\" must be one of id, environment, tier, domain`) {
 		t.Errorf("body should list valid sort keys; got %s", body)
 	}
 }
@@ -564,20 +564,19 @@ func TestSearchTenants_ExpectedExportersFilterPerClusterEntries(t *testing.T) {
 		return got
 	}
 	for query, want := range map[string][]string{
-		"expected_exporters=mariadb":                {"bare", "both", "east"},
-		"expected_exporters=redis":                  {"both", "other"},
-		"expected_exporters=" + "mariadb%40east":    {"both", "east"},
-		"expected_exporters=" + "mariadb%40west":    {"both"},
-		"expected_exporters=" + "mariadb%40south":   {},
-		"expected_exporters=" + "mariadb%40":        {},
-		"expected_exporters=" + "%40east":           {},
-		"expected_exporters=east":                   {},
-		"expected_exporters=" + "maria%40east":      {},
-		"expected_exporters=" + "mariadb%40eas":     {},
-		"expected_exporters=" + "redis%40east":      {"other"},
-		"q=" + "%40west":                            {"both"},
-		"q=mariadb&expected_exporters=redis":        {"both"},
-		"expected_exporters=" + "mariadb%40east&q=": {"both", "east"},
+		"expected_exporters=mariadb":              {"bare", "both", "east"},
+		"expected_exporters=redis":                {"both", "other"},
+		"expected_exporters=" + "mariadb%40east":  {"both", "east"},
+		"expected_exporters=" + "mariadb%40west":  {"both"},
+		"expected_exporters=" + "mariadb%40south": {},
+		"expected_exporters=" + "mariadb%40":      {},
+		"expected_exporters=" + "%40east":         {},
+		"expected_exporters=east":                 {},
+		"expected_exporters=" + "maria%40east":    {},
+		"expected_exporters=" + "mariadb%40eas":   {},
+		"expected_exporters=" + "redis%40east":    {"other"},
+		"q=" + "%40west":                          {"both"},
+		"q=mariadb&expected_exporters=redis":      {"both"},
 	} {
 		if got := ids(query); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s matched %v, want %v", query, got, want)
@@ -640,5 +639,35 @@ func TestLoadTenantSnapshot_ConfigBuiltAtLoadedAt(t *testing.T) {
 	if !at.Equal(snap.loadedAt) {
 		t.Errorf("config built at %s, snapshot loadedAt %s: want one instant",
 			at.Format(time.RFC3339Nano), snap.loadedAt.Format(time.RFC3339Nano))
+	}
+}
+
+// #4802: text filters are taken as given. A value with surrounding spaces is
+// not the tag, the environment or the text it surrounds — it used to be
+// trimmed into them — and an empty value is a 400, not "no filter".
+func TestSearchTenants_TextFiltersAreNotTrimmed(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		"a.yaml": fixtureTenantYAML("a", "prod", "tier1", "db", "mariadb", "alice", "critical"),
+	})
+	for query, want := range map[string]int{
+		"tag=critical":          1,
+		"tag=%20critical%20":    0,
+		"environment=prod":      1,
+		"environment=%20prod":   0,
+		"q=alice":               1,
+		"q=%20alice":            0,
+		"page_size=10&offset=0": 1,
+	} {
+		resp, code, body := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, query)
+		if code != http.StatusOK || len(resp.Items) != want {
+			t.Errorf("?%s: %d %s, want 200 with %d item(s)", query, code, body, want)
+		}
+	}
+	for _, query := range []string{"tag=", "q=", "environment=", "tier=", "domain=", "expected_exporters=",
+		"page_size=", "offset=", "sort=", "page_size=%2B10", "page_size=007", "offset=-0", "offset=01"} {
+		if _, code, body := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, query); code != http.StatusBadRequest {
+			t.Errorf("?%s: %d %s, want 400", query, code, body)
+		}
 	}
 }

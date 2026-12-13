@@ -1902,14 +1902,14 @@ paths:
         name: id
         required: true
         type: string
-      - description: Opt-in expansions
+      - description: 'Opt-in expansions: org_values adds the derived org identifiers.'
         enum:
         - org_values
         in: query
         name: include
         type: string
       - default: full
-        description: Report projection
+        description: Report projection.
         enum:
         - full
         - redacted
@@ -1959,26 +1959,26 @@ paths:
         name: id
         required: true
         type: string
-      - description: Opt-in expansions
-        enum:
-        - org_values
-        in: query
-        name: include
-        type: string
-      - default: full
-        description: Report projection
-        enum:
-        - full
-        - redacted
-        in: query
-        name: view
-        type: string
       - description: Candidate config envelope
         in: body
         name: body
         required: true
         schema:
           $ref: '#/definitions/internal_handler.DryRunRequest'
+      - description: 'Opt-in expansions: org_values adds the derived org identifiers.'
+        enum:
+        - org_values
+        in: query
+        name: include
+        type: string
+      - default: full
+        description: Report projection.
+        enum:
+        - full
+        - redacted
+        in: query
+        name: view
+        type: string
       produces:
       - application/json
       responses:
@@ -2109,6 +2109,7 @@ paths:
       parameters:
       - description: Tenant ID
         in: query
+        minLength: 1
         name: tenant_id
         required: true
         type: string
@@ -2411,14 +2412,12 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/internal_handler.GroupBatchRequest'
-      - description: 'Enable async mode: true or false; empty runs synchronously;
-          any other value is a 400'
-        enum:
-        - "true"
-        - "false"
+      - default: false
+        description: 'Run asynchronously: answer 202 with a task to poll (ignored
+          in PR write-back mode, which runs synchronously).'
         in: query
         name: async
-        type: string
+        type: boolean
       produces:
       - application/json
       responses:
@@ -2556,8 +2555,10 @@ paths:
         A batch PR/MR (several tenants; `tenant_id` empty, `tenants` lists them) is returned only to callers who may read every tenant it covers.
         A batch PR/MR whose tenants tenant-api did not record (e.g. created before a restart) is returned only to callers who may read every tenant.
       parameters:
-      - description: Filter by tenant ID
+      - description: Only the pending PR/MR of this tenant (an empty list when the
+          caller cannot read it).
         in: query
+        minLength: 1
         name: tenant
         type: string
       produces:
@@ -2568,7 +2569,8 @@ paths:
           schema:
             $ref: '#/definitions/internal_handler.PRListResponse'
         "400":
-          description: a query parameter other than tenant, or tenant given twice
+          description: a query parameter other than tenant, tenant given twice or
+            empty, or not a tenant id
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: List pending PRs/MRs
@@ -3473,9 +3475,11 @@ paths:
         name: id
         required: true
         type: string
-      - description: Metric-name prefix filter ([a-zA-Z0-9_:]*)
+      - description: Metric-name prefix filter; absent lists every metric name.
         in: query
+        maxLength: 256
         name: q
+        pattern: ^[a-zA-Z0-9_:]+$
         type: string
       produces:
       - application/json
@@ -3649,14 +3653,12 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/internal_handler.BatchRequest'
-      - description: 'Enable async mode: true or false; empty runs synchronously;
-          any other value is a 400'
-        enum:
-        - "true"
-        - "false"
+      - default: false
+        description: 'Run asynchronously: answer 202 with a task to poll (ignored
+          in PR write-back mode, which runs synchronously).'
         in: query
         name: async
-        type: string
+        type: boolean
       produces:
       - application/json
       responses:
@@ -3782,18 +3784,22 @@ paths:
       - description: Case-insensitive substring over id / owner / domain / expected_exporters
           / tags
         in: query
+        minLength: 1
         name: q
         type: string
       - description: Exact environment
         in: query
+        minLength: 1
         name: environment
         type: string
       - description: Exact tier
         in: query
+        minLength: 1
         name: tier
         type: string
       - description: Exact domain
         in: query
+        minLength: 1
         name: domain
         type: string
       - description: An exporter kind the tenant declares in _expected_exporters,
@@ -3801,21 +3807,30 @@ paths:
           or a whole kind@cluster entry, matched exactly. Replaces db_type, which
           is refused with 400.
         in: query
+        minLength: 1
         name: expected_exporters
         type: string
       - description: A tag the tenant must carry (case-sensitive)
         in: query
+        minLength: 1
         name: tag
         type: string
-      - description: Page size (default 50, max 500)
+      - default: 50
+        description: Page size
         in: query
+        maximum: 500
+        minimum: 1
         name: page_size
         type: integer
-      - description: Offset (default 0)
+      - default: 0
+        description: Offset
         in: query
+        maximum: 2147483647
+        minimum: 0
         name: offset
         type: integer
-      - description: Sort key
+      - default: id
+        description: Sort key
         enum:
         - id
         - environment

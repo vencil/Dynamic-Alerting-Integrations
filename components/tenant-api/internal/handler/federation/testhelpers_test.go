@@ -113,10 +113,10 @@ func newRBACManager(t *testing.T, yaml string) *rbac.Manager {
 }
 
 // listTokensRoute is ListFederationTokens behind the query its route
-// declares (cmd/server routes.go): the handler reads Query(r), which only
-// AcceptQuery fills.
+// declares (cmd/server routes.go): the handler reads QueryValues(r), which
+// only WithQuery fills.
 func listTokensRoute(d *handler.Deps) http.HandlerFunc {
-	return handler.AcceptQuery(ListTokensQuery...)(ListFederationTokens(d)).ServeHTTP
+	return handler.WithQuery(ListTokensQuery, ListFederationTokens(d)).ServeHTTP
 }
 
 func wrapWithRBACMiddleware(handler http.HandlerFunc, mgr *rbac.Manager, perm rbac.Permission, tenantIDFn func(*http.Request) string) http.Handler {
