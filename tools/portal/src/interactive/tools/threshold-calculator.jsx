@@ -133,10 +133,7 @@ export default function ThresholdCalculator() {
                   ))}
                 </div>
                 <p className="text-xs text-slate-500 mt-2">
-                  {profile.inverted
-                    ? t('反向指標：閾值為最小值，低於此值觸發告警', 'Inverted metric: threshold is minimum, alerts fire below this value')
-                    : t('閾值基於所選百分位 + 安全餘量（warning +15%, critical +40%）', 'Thresholds based on selected percentile + safety margin (warning +15%, critical +40%)')
-                  }
+                  {t('閾值基於所選百分位 + 安全餘量（warning +15%, critical +40%；百分比單位上限 100%）', 'Thresholds based on selected percentile + safety margin (warning +15%, critical +40%; percentage units cap at 100%)')}
                 </p>
               </div>
             </div>
