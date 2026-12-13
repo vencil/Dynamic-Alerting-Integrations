@@ -1572,10 +1572,9 @@ def test_batch_diagnose_discovers_tenants_from_either_casing(
         #                     more: #1603 widened this tool to the producer's
         #                     set, so this is a real key of a real tenant.
         #                     (That producer, `make configmap-assemble`, no
-        #                     longer globs in the shell at all — #1792/#1796
-        #                     moved selection into `configmap_assemble.py`,
-        #                     which is case-INSENSITIVE, so the producer's
-        #                     set is now wider still.) The two neighbours
+        #                     longer globs in the shell at all: it runs
+        #                     `da-guard confd-split`, which selects with the
+        #                     exporter's own tree scan.) The two neighbours
         #                     above still pin their filters.
         payload = _json.dumps(
             {"data": {fname: _TENANT_BODY,

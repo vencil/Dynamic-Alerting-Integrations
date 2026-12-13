@@ -18,15 +18,13 @@ direct call site, in any module but ``_lib_engine``, is:
 A module-level ``NAME = "<literal>"`` is resolved where a name stands in for
 the literal (``[HELM, "template"]``).
 
-The sites are counted per (module, engine). :data:`BASELINE` is the count
-when the gate landed, frozen by digest; :data:`MIGRATED` records how many of
-a key's sites moved to ``_lib_engine``. The live count must equal
-``BASELINE − MIGRATED`` exactly: a new site, or one more in a listed module,
-is red (route it through ``_lib_engine``); a migration not recorded in
-MIGRATED is red too. A module split or renamed since keeps its sites:
-:data:`MOVED` re-keys them, and the count at the new key is held to the old
-key's expectation. Some baseline sites are not calls (a directory list
-headed ``"helm"``); :data:`NOT_CALLS` names them and why.
+The sites are counted per (module, engine). :data:`PENDING` lists the ones
+not yet routed through ``_lib_engine``, keyed by the module as it stands,
+and the live count must equal it exactly: a new site, or one more in a
+listed module, is red (route it through ``_lib_engine``); fewer is red too
+(lower the count — a migration, or a module gone or moved). Its total is
+pinned, so it only shrinks. Some pending sites are not calls (a directory
+list headed ``"helm"``); :data:`NOT_CALLS` names them and why.
 
 Completeness of the vocabulary: every ``which("<literal>")`` and every
 literal argv head passed to ``subprocess.*`` must name an engine or an entry
@@ -70,7 +68,6 @@ from __future__ import annotations
 
 import ast
 import collections
-import hashlib
 import sys
 from pathlib import Path
 
@@ -109,88 +106,27 @@ NOT_ENGINES: dict[str, str] = {
 
 Key = tuple[str, str]   # (repo-relative module, engine)
 
-#: ⛔ Frozen: the direct sites when the gate landed (#3611, 2026-11-06),
-#: (module, engine) → count. Never edited — its digest is pinned in
-#: test_the_baseline_is_frozen. A migrated site is recorded in MIGRATED.
-BASELINE: dict[Key, int] = {
-    ("scripts/ops/bench_synth_tenants.py", "kubectl"): 1,
-    ("scripts/ops/check_image_refs_resolve.py", "skopeo"): 2,
-    ("scripts/ops/configmap_assemble.py", "kubectl"): 1,
-    ("scripts/tools/_lib_kubectl.py", "kubectl"): 2,
-    ("scripts/tools/dx/_recipe_preview.py", "promtool"): 1,
-    ("scripts/tools/dx/measure_judgement_budget.py", "amtool"): 1,
+#: The direct sites not yet routed through _lib_engine: (module, engine) →
+#: count. Its total is pinned in test_the_pending_sites_are_a_pinned_ceiling,
+#: so growing it is a visible edit of that line too. Like any pinned total,
+#: it does not forbid a swap: one site migrated and one new site added under
+#: another key keeps the total and stays green — it slows a widening down and
+#: leaves it in the diff, nothing more. Keys name the module as it stands: a key whose
+#: module is gone (or moved) counts 0 live sites and is red until it is
+#: taken out (#4570). The history of what moved, and when, is in git.
+PENDING: dict[Key, int] = {
     ("scripts/tools/dx/measure_judgement_budget.py", "helm"): 2,
     ("scripts/tools/lint/check_chart_package_contents.py", "helm"): 1,
-    ("scripts/tools/lint/check_cli_contract.py", "node"): 1,
     ("scripts/tools/lint/check_codename_leak.py", "helm"): 1,
     ("scripts/tools/lint/check_dev_bypass_manifest.py", "helm"): 1,
     ("scripts/tools/lint/check_go_fmt.py", "gofmt"): 1,
     ("scripts/tools/lint/check_image_pin_capability.py", "helm"): 1,
     ("scripts/tools/lint/check_log_egress_policy.py", "helm"): 1,
-    ("scripts/tools/lint/lint_jsx_babel.py", "node"): 2,
-    ("scripts/tools/lint/validate_mermaid.py", "mmdc"): 2,
-    ("scripts/tools/ops/_grar_render.py", "amtool"): 1,
-    ("scripts/tools/ops/_grar_render.py", "kubectl"): 3,
-    ("scripts/tools/ops/cutover_tenant.py", "kubectl"): 1,
-    ("scripts/tools/ops/drift_detect.py", "kubectl"): 1,
+    ("scripts/tools/ops/_init_summary.py", "kubectl"): 1,
     ("scripts/tools/ops/explain_route.py", "amtool"): 1,
-    ("scripts/tools/ops/generator_service.py", "amtool"): 2,
-    ("scripts/tools/ops/grafana_import.py", "kubectl"): 4,
-    ("scripts/tools/ops/init_project.py", "helm"): 1,
-    ("scripts/tools/ops/init_project.py", "kubectl"): 1,
-    ("scripts/tools/ops/patch_config.py", "kubectl"): 5,
-}
-_BASELINE_SHA256 = "4da9dcc811bcbef20b216905935b50ef7890886b1ac8512cba835a3aeac4d592"
-
-#: Sites moved to _lib_engine since the baseline: key → how many.
-MIGRATED: dict[Key, int] = {
-    # #3611 PR 2: node / mmdc
-    ("scripts/tools/lint/check_cli_contract.py", "node"): 1,
-    ("scripts/tools/lint/lint_jsx_babel.py", "node"): 2,
-    ("scripts/tools/lint/validate_mermaid.py", "mmdc"): 2,
-    # #3611 PR 4: off the subprocess path altogether — the registry is asked
-    # over its v2 API (_lib_registry), so skopeo has no caller left
-    ("scripts/ops/check_image_refs_resolve.py", "skopeo"): 2,
-    # #3611 PR 5: recipe-preview's promtool — check rules / test rules --junit
-    ("scripts/tools/dx/_recipe_preview.py", "promtool"): 1,
-    # #3793: off the subprocess path altogether — Alertmanager's gate asks
-    # its loader (da-read) only, so `amtool check-config` has no caller left
-    ("scripts/tools/ops/_grar_render.py", "amtool"): 1,
-    ("scripts/tools/dx/measure_judgement_budget.py", "amtool"): 1,
-    # #3839: the generator service's readiness asks for da-read, the binary
-    # that gate runs — its two `which("amtool")` are gone
-    ("scripts/tools/ops/generator_service.py", "amtool"): 2,
-    # #3539: kubectl is started in one place — `_lib_kubectl.kubectl_run`,
-    # which locates and runs it here (a proof per verb) — for reads and
-    # writes alike. patch_config's argv lists are NOT_CALLS since #4640.
-    ("scripts/tools/_lib_kubectl.py", "kubectl"): 2,
-    ("scripts/ops/bench_synth_tenants.py", "kubectl"): 1,
-    ("scripts/ops/configmap_assemble.py", "kubectl"): 1,
-    ("scripts/tools/ops/_grar_render.py", "kubectl"): 3,
-    ("scripts/tools/ops/cutover_tenant.py", "kubectl"): 1,
-    ("scripts/tools/ops/drift_detect.py", "kubectl"): 1,
-    ("scripts/tools/ops/grafana_import.py", "kubectl"): 4,
-    # #4477: not a migration to _lib_engine — the site was never a call (it
-    # sat in NOT_CALLS: a prerequisite tuple headed "helm"). The helm row now
-    # names "kubectl / helm", so the literal the scanner counted is gone.
-    ("scripts/tools/ops/init_project.py", "helm"): 1,
-    # #4477: not a migration either — patch-config became a local conf.d
-    # editor and starts no kubectl at all (its argv lists were NOT_CALLS).
-    ("scripts/tools/ops/patch_config.py", "kubectl"): 5,
 }
 
-#: Baseline keys whose code moved to another module since (a split or a
-#: rename, no site added or removed): old key → new key, same engine. The
-#: count at the new key must equal what the old key's would be. Not a
-#: migration: MIGRATED and NOT_CALLS stay keyed by the BASELINE key.
-MOVED: dict[Key, Key] = {
-    # init_project.py was split into `_init_*` siblings; the prerequisite
-    # tuple (NOT_CALLS) moved with `_print_summary`.
-    ("scripts/tools/ops/init_project.py", "kubectl"):
-        ("scripts/tools/ops/_init_summary.py", "kubectl"),
-}
-
-#: Baseline sites the scanner counts that are not engine calls. They stay in
+#: PENDING sites the scanner counts that are not engine calls. They stay in
 #: the count (the scanner cannot tell them apart); naming them here keeps a
 #: reader from "migrating" them, and from reading the key as all-calls.
 NOT_CALLS: dict[Key, str] = {
@@ -198,7 +134,7 @@ NOT_CALLS: dict[Key, str] = {
         "a list of directory names to scan, headed by helm/",
     ("scripts/tools/lint/check_dev_bypass_manifest.py", "helm"):
         "a tuple of directory names to scan, headed by helm/",
-    ("scripts/tools/ops/init_project.py", "kubectl"):
+    ("scripts/tools/ops/_init_summary.py", "kubectl"):
         "a data tuple (prerequisite name, env var, description), not argv",
 }
 
@@ -462,47 +398,31 @@ def _survey() -> tuple[dict[Key, int], dict[str, set[str]]]:
     return sites, unknown
 
 
-def _expected() -> dict[Key, int]:
-    out = {MOVED.get(k, k): n - MIGRATED.get(k, 0) for k, n in BASELINE.items()}
-    return {k: n for k, n in out.items() if n}
-
-
-def test_engine_call_sites_equal_baseline_minus_migrated():
+def test_engine_call_sites_equal_pending():
     sites, _ = _survey()
-    expected = _expected()
-    more = {f"{m} [{e}]": f"{n} > {expected.get((m, e), 0)}"
-            for (m, e), n in sites.items() if n > expected.get((m, e), 0)}
+    more = {f"{m} [{e}]": f"{n} > {PENDING.get((m, e), 0)}"
+            for (m, e), n in sites.items() if n > PENDING.get((m, e), 0)}
     fewer = {f"{m} [{e}]": f"{sites.get((m, e), 0)} < {n}"
-             for (m, e), n in expected.items() if sites.get((m, e), 0) < n}
+             for (m, e), n in PENDING.items() if sites.get((m, e), 0) < n}
     assert not more, (
         "direct engine calls outside _lib_engine — route them through "
         f"_lib_engine.locate()/run() (#3611): {more}")
     assert not fewer, (
-        "engine sites migrated but not recorded — add them to MIGRATED "
-        f"(BASELINE is frozen): {fewer}")
+        "fewer engine sites than PENDING lists (migrated, or the module is "
+        "gone or moved) — lower the count there and the pinned total: "
+        f"{fewer}")
 
 
-def _digest(baseline: dict[Key, int]) -> str:
-    lines = sorted(f"{m}\t{e}\t{n}" for (m, e), n in baseline.items())
-    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+def test_the_pending_sites_are_a_pinned_ceiling():
+    """The total is written out so that a longer PENDING is a visible edit of
+    this line too (#3611): only ever lower it. A key holds at least one
+    site — a zero is a key that should have been taken out."""
+    assert all(n > 0 for n in PENDING.values()), PENDING
+    assert sum(PENDING.values()) == 10
 
 
-def test_the_baseline_is_frozen():
-    """BASELINE is the count as it stood when the gate landed; it is never
-    edited. A changed digest means a site was added — put it back, and route
-    the new call through _lib_engine instead."""
-    assert _digest(BASELINE) == _BASELINE_SHA256
-
-
-def test_migrated_and_not_calls_name_baseline_keys():
-    assert set(MIGRATED) <= set(BASELINE), sorted(set(MIGRATED) - set(BASELINE))
-    assert all(0 < n <= BASELINE[k] for k, n in MIGRATED.items())
-    assert set(NOT_CALLS) <= set(BASELINE), sorted(set(NOT_CALLS) - set(BASELINE))
-    assert not set(NOT_CALLS) & set(MIGRATED)
-    assert set(MOVED) <= set(BASELINE), sorted(set(MOVED) - set(BASELINE))
-    assert all(old[1] == new[1] for old, new in MOVED.items()), MOVED
-    # A move onto a key BASELINE already has would merge two counts.
-    assert not set(MOVED.values()) & set(BASELINE), MOVED
+def test_not_calls_name_pending_keys():
+    assert set(NOT_CALLS) <= set(PENDING), sorted(set(NOT_CALLS) - set(PENDING))
 
 
 def test_every_named_binary_is_classified():
@@ -581,9 +501,7 @@ def test_every_engine_has_a_proof_or_a_pending_site():
     proof registered in _lib_engine, or a not-yet-migrated site. One with
     neither is a dead vocabulary entry."""
     proved = {engine for engine, _sub in _lib_engine.PROOFS}
-    not_calls = {MOVED.get(k, k) for k in NOT_CALLS}
-    pending = {e for (_m, e), n in _expected().items()
-               if (_m, e) not in not_calls}
+    pending = {e for (m, e) in PENDING if (m, e) not in NOT_CALLS}
     dead = set(_lib_engine.ENGINES.values()) - proved - pending
     assert not dead, dead
 
