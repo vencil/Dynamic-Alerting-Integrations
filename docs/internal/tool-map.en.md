@@ -189,7 +189,7 @@ lang: en
 | `check_hardcode_tenant.py` | Detect hardcoded tenant literals in PromQL label selectors (Rule #2). |
 | `check_head_blob_hygiene.py` | Inspect committed HEAD blobs for corruption. |
 | `check_helm_values_secrets.py` | Container/k8s IaC SAST, Layer 3. |
-| `check_hub_badge_drift.py` | detect hardcoded tool counts in the Hub UI (PR-portal-7). |
+| `check_hub_badge_drift.py` | refuse numbers written into the Hub's counts. |
 | `check_iac_helm.py` | Container/k8s IaC SAST, Layer 2 (Helm templates). |
 | `check_iac_vibe_rules.py` | Container/k8s IaC SAST, Layer 1 (Dockerfile). |
 | `check_image_caveats.py` | Image-caveat gate — docs that say "the published image is still older" must expire. |

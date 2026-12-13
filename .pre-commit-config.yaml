@@ -767,6 +767,16 @@ repos:
         # --all-files is the backstop for a removed entry.
         files: ^(docs/(assets/(tool-registry\.yaml|jsx-loader\.html|flows\.json)|interactive/index\.html|.*\.md)|tools/portal/src/.*\.jsx|README[^/]*\.md|mkdocs\.yml)$
 
+      - id: hub-badge-drift-check
+        name: Hub counts are computed from data, not written into the page
+        entry: python3 -X utf8 scripts/tools/lint/check_hub_badge_drift.py
+        language: python
+        pass_filenames: false
+        # The Hub's tool / Rule Pack / flow counts, badge and hero text are
+        # filled in by its script from the data they count; a number typed
+        # into that markup drifts. Stdlib-only.
+        files: ^(docs/interactive/index\.html|scripts/tools/lint/check_hub_badge_drift\.py)$
+
       - id: portal-audience-enum-check
         name: Portal audience values must be in the closed vocabulary
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_portal_audience_enum.py
