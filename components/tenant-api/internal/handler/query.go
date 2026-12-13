@@ -29,6 +29,12 @@ import (
 
 type queryKey struct{}
 
+// hasQuery reports whether r carries a query string at all; the rate
+// limiter's probe exemption (#4799) asks it, since a probe route accepts none.
+func hasQuery(r *http.Request) bool {
+	return r.URL.RawQuery != ""
+}
+
 // AcceptQuery is the route middleware that declares the query parameters a
 // route takes. A request is refused with 400 when strictquery.Read refuses
 // its query. What it accepts, Query(r) returns.

@@ -36,7 +36,23 @@ type RateLimitConfig struct {
 	// Typically health probes (`/health`, `/ready`, `/metrics`)
 	// because those need to be hit on every kube-probe interval
 	// without burning request budget against `system` callers.
+	// Only a GET with no query whose RoutingPath is in the set is
+	// exempt (skipsRateLimit).
 	SkipPaths map[string]bool
+}
+
+// skipsRateLimit reports whether r is exempt from the limiter (#4799): exactly
+// the requests the probe routes answer — a GET (the probes are registered for
+// GET only, so HEAD is a 405), with no query (they accept none, so any query
+// is a 400), whose RoutingPath is in cfg.SkipPaths. Anything wider is an
+// error answer nobody pays for: matching on r.URL.Path exempted "/metric%73",
+// which chi routes on its escaped path and answers 404; any method was exempt,
+// so POST /metrics was an unmetered 405.
+func skipsRateLimit(cfg RateLimitConfig, r *http.Request) bool {
+	if r.Method != http.MethodGet || hasQuery(r) {
+		return false
+	}
+	return cfg.SkipPaths[RoutingPath(r)]
 }
 
 // DefaultRateLimit returns a baseline configuration:
@@ -287,8 +303,8 @@ func RateLimitMetrics() (rejections int64, activeCallers int) {
 // RateLimit returns chi middleware that throttles per-caller
 // request rate, plus a handle to the underlying limiter for
 // callers that need direct counter readback (tests, future
-// explicit /metrics injection). Skipped paths are exempt;
-// everything else is counted. Over-cap responses return JSON
+// explicit /metrics injection). A plain GET to a skipped path is
+// exempt (skipsRateLimit); everything else is counted. Over-cap responses return JSON
 // with the same shape the rest of the API uses (error key) plus
 // a code and retry_after_s field for programmatic clients.
 //
@@ -329,7 +345,7 @@ func RateLimit(cfg RateLimitConfig, stopCh <-chan struct{}) (func(http.Handler) 
 	activeLimiter.Store(limiter)
 	mw := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if cfg.SkipPaths != nil && cfg.SkipPaths[r.URL.Path] {
+			if skipsRateLimit(cfg, r) {
 				next.ServeHTTP(w, r)
 				return
 			}

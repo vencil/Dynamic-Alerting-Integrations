@@ -56,6 +56,8 @@ verified-at-version: v2.8.0
 - `GET /ready`
 - `GET /metrics`
 
+豁免的恰好是這三條路由會回應的請求：不帶 query 的 `GET`，路徑以 chi 路由用的那一份比對（`RawPath` 有值用它，否則 `Path`）。`/metric%73` 解碼後是 `/metrics`，但 chi 依原樣路由並回 404；其他方法（含 `HEAD`，這三條只註冊了 `GET`）回 405；帶 query 回 400——這些都照常計數（[#4799](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4799)）。request log 的 `path` 欄位同樣記 chi 路由的那一份。
+
 ### 1.5 設計選擇：homegrown 而非第三方套件
 
 不引入 `httprate` / `golang.org/x/time/rate` 之類的依賴。homegrown 滑動視窗 ~80 行，`go.mod` 表面不擴張，邏輯本身**易於審計**：

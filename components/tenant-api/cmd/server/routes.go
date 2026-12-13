@@ -72,17 +72,13 @@ const (
 // any connection. It sits where middleware.Timeout sat, so every other request
 // keeps the same chain in the same order.
 //
-// The path is compared the way chi routes it (RawPath when set, else Path), so
-// the exemption applies exactly to the requests chi hands the events handler.
+// The path is handler.RoutingPath — the one chi routes on — so the exemption
+// applies exactly to the requests chi hands the events handler.
 func timeoutExceptStream(d time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		timed := handler.Timeout(d)(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			path := r.URL.RawPath
-			if path == "" {
-				path = r.URL.Path
-			}
-			if r.Method == http.MethodGet && path == eventsPath {
+			if r.Method == http.MethodGet && handler.RoutingPath(r) == eventsPath {
 				next.ServeHTTP(w, r)
 				return
 			}

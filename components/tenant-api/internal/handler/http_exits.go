@@ -176,7 +176,7 @@ func Recoverer(next http.Handler) http.Handler {
 				panic(rvr)
 			}
 			slog.Error("panic serving request", "request_id", requestIDOf(r), "method", r.Method,
-				"path", r.URL.Path, "panic", fmt.Sprint(rvr), "stack", string(debug.Stack()))
+				"path", RoutingPath(r), "panic", fmt.Sprint(rvr), "stack", string(debug.Stack()))
 			if aw.wrote {
 				// The answer is under way (a status, a body byte or a
 				// flush went out): it cannot be replaced, and ending the
