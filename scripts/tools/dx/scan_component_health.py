@@ -370,7 +370,6 @@ def scan(today: datetime | None = None) -> dict:
             "title_en": tool.get("title", {}).get("en", ""),
             "audience": tool.get("audience", []) or [],
             "journey_phase": tool.get("journey_phase", ""),
-            "hub_section": tool.get("hub_section", ""),
             "appears_in": tool.get("appears_in", []) or [],
         }
         if not file_path.exists():
