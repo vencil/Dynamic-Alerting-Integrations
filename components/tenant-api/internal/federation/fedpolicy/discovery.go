@@ -28,8 +28,9 @@ package fedpolicy
 //     so a tenant can only ever list THEIR OWN metrics — cross-tenant
 //     snooping is structurally impossible. The caller's RBAC read
 //     permission on `<id>` is already enforced by route middleware.
-//   - `q` is validated by the handler against the metric-name charset
-//     (`[a-zA-Z0-9_:]*`) BEFORE it reaches here, so it can contain no
+//   - `q` is validated by the route's query declaration (handler.WithQuery,
+//     prefixParam in handler/discovery.go: `^[a-zA-Z0-9_:]+$`) BEFORE it
+//     reaches here, so it can contain no
 //     regex metacharacter and no quote — injection into the selector is
 //     impossible by construction (stronger than escaping).
 //   - Triple-bounded: a `limit` query parameter, an io.LimitReader cap
@@ -107,8 +108,9 @@ func NewMetricDiscoverer(prometheusURL string) *MetricDiscoverer {
 // filtered to names starting with prefix. The bool return is true when
 // the result hit `limit` (the tenant has more names than were returned).
 //
-// prefix MUST already be charset-validated by the caller (the handler
-// rejects anything outside `[a-zA-Z0-9_:]*` with HTTP 400); this method
+// prefix MUST already be charset-validated by the caller (the route's
+// query declaration rejects anything outside `[a-zA-Z0-9_:]+` with HTTP
+// 400 before the handler runs; an absent q arrives as ""); this method
 // embeds it into the selector regex without escaping, which is safe ONLY
 // under that precondition.
 func (d *MetricDiscoverer) Discover(ctx context.Context, tenant, prefix string, limit int) (names []string, truncated bool, err error) {

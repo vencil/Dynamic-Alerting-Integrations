@@ -333,12 +333,13 @@ func Parse(raw string, s Spec) (Values, error) {
 func (s Spec) takes(name string) string {
 	list := make([]string, 0, len(s.decls))
 	for _, d := range s.decls {
+		if _, documented := d.Doc(); !documented {
+			continue
+		}
 		if strings.EqualFold(d.Name(), name) {
 			return fmt.Sprintf("names match case: did you mean %q?", d.Name())
 		}
-		if _, documented := d.Doc(); documented {
-			list = append(list, d.Name())
-		}
+		list = append(list, d.Name())
 	}
 	if len(list) == 0 {
 		return "this endpoint takes no query parameters"

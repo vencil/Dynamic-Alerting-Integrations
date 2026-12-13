@@ -129,12 +129,10 @@ type SearchResponse struct {
 // The parameters of GET /tenants/search. Text values are taken as given —
 // not trimmed: "exact" is exact, and a tag is a canonical label.
 var (
-	searchTextParam  = strictquery.Text("q").Describe("Case-insensitive substring over id / owner / domain / expected_exporters / tags")
-	environmentParam = strictquery.Text("environment").Describe("Exact environment")
-	tierParam        = strictquery.Text("tier").Describe("Exact tier")
-	domainParam      = strictquery.Text("domain").Describe("Exact domain")
-	// #4097: db_type was renamed, not aliased. Ignoring it would answer a
-	// v2.9 client's filtered query with every tenant, so it is refused.
+	searchTextParam        = strictquery.Text("q").Describe("Case-insensitive substring over id / owner / domain / expected_exporters / tags")
+	environmentParam       = strictquery.Text("environment").Describe("Exact environment")
+	tierParam              = strictquery.Text("tier").Describe("Exact tier")
+	domainParam            = strictquery.Text("domain").Describe("Exact domain")
 	expectedExportersParam = strictquery.Text("expected_exporters").Describe("An exporter kind the tenant declares in _expected_exporters, " +
 		"alone or per cluster (mariadb matches a tenant declaring mariadb or mariadb@east); or a whole kind@cluster entry, matched exactly. " +
 		"Replaces db_type, which is refused with 400.")
@@ -150,6 +148,8 @@ var (
 // SearchQuery is the query SearchTenants takes.
 var SearchQuery = strictquery.Declare(searchTextParam, environmentParam, tierParam, domainParam,
 	expectedExportersParam, tagParam, pageSizeParam, offsetParam, sortParam,
+	// db_type was renamed, not aliased: ignoring it would answer a v2.9
+	// client's filtered query with every tenant, so it is refused.
 	strictquery.Removed("db_type", "it went with _metadata.db_type; use expected_exporters=<kind> (the kinds a tenant declares in _expected_exporters)"))
 
 // SearchTenants handles GET /api/v1/tenants/search.

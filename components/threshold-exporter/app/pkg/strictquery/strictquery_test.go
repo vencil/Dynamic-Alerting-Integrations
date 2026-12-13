@@ -39,6 +39,8 @@ func TestParse_Refusals(t *testing.T) {
 		// A removed name is refused with its message, and not offered.
 		{"db_type=mysql", search, `query parameter "db_type" was removed: use expected_exporters=<kind>`},
 		{"db_type=", search, `query parameter "db_type" was removed: use expected_exporters=<kind>`},
+		// Not by a case-insensitive match either: that would point at it.
+		{"DB_TYPE=x", search, `query parameter "DB_TYPE" is not a parameter here (parameters: async, at, offset, page_size, q, tag)`},
 		{"dbtype=x", search, `query parameter "dbtype" is not a parameter here (parameters: async, at, offset, page_size, q, tag)`},
 		// An empty value is refused, whatever the type.
 		{"view=", report, `query parameter "view" is empty; give a value or leave it out`},
