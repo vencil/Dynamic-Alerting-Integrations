@@ -227,6 +227,8 @@ window.addEventListener('pageshow', function(e) {
   // `=== 'zh'`), so collapse any other value to 'en' — behavior-preserving
   // and closes both the reflected and the localStorage-persisted vectors.
   window.__DA_LANG = (detectedLang === 'zh') ? 'zh' : 'en';
+  // The page's language, for screen readers and CJK font choice.
+  document.documentElement.lang = window.__DA_LANG === 'zh' ? 'zh-Hant' : 'en';
   // Expose a helper components can import: window.__t(zhText, enText)
   window.__t = function(zh, en) { return window.__DA_LANG === 'zh' ? zh : en };
   // Store preference when explicitly set via URL param (normalized value
@@ -608,6 +610,7 @@ window.__daChrome = {};
 (function() {
   function setLanguage(newLang) {
     window.__DA_LANG = newLang;
+    document.documentElement.lang = newLang === 'zh' ? 'zh-Hant' : 'en';
     // Update __t function for new language
     window.__t = function(zh, en) { return window.__DA_LANG === 'zh' ? zh : en };
     // Persist preference

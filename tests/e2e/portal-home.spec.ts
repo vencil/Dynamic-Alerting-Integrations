@@ -227,6 +227,23 @@ test.describe('Portal Home — role entries @critical', () => {
     }
   });
 
+  test('Chinese Hub: the badge is Chinese, and the copy says 你, not 您', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('__da_lang_pref', 'zh'));
+    await page.goto('./');
+    await waitForCards(page);
+    await expect(page.locator('#hub-badge')).toHaveText('互動工具中心');
+    await expect(page.locator('#flows-desc')).toContainText('追蹤你在平台上的進度');
+    await expect(page.locator('#analytics-label')).toHaveText('你的進度');
+  });
+
+  test('a tool page carries its language on <html> (zh-Hant / en), and the toggle changes it', async ({ page }) => {
+    await page.goto('../assets/jsx-loader.html?component=glossary&lang=zh');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hant');
+    await page.locator('#lang-toggle').click();
+    await expect(page).toHaveURL(/lang=en/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  });
+
   test('cards: Chinese text, the registry icon, no phase label', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('__da_lang_pref', 'zh'));
     await page.goto('./');
