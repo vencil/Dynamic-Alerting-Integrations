@@ -215,10 +215,10 @@ curl -s http://<pod-ip>:8080/api/v1/config | grep -A 20 "^Tenants"
 
 ```bash
 curl -s http://<pod-ip>:8080/metrics | grep '^da_config_info'
-da-tools guard effective --config-dir <你寫進去的 conf.d> | jq -r .config_hash
+da-tools guard effective --config-dir <你寫進去的 conf.d> | jq '{config_hash, parse_failed}'
 ```
 
-兩個值不同表示還沒有新版設定裝上，可能是：ConfigMap 的變更還沒被 kubelet 同步進 Pod、還沒到下一次輪詢（`-reload-interval`），或這次載入失敗（錯誤在 log 裡）。兩個值相同但指標沒變時，看 `da_config_parse_failure_total{file_basename}`：在增加的那個檔因為 parse 失敗沒有被採用，原因在 log 裡。`config_hash` 的定義見 [cli-reference §guard 的 walk 身分](../cli-reference.md#guard)；⚠️ Pod 掛的若是 `da-guard confd-split` 的切片（CRLF 已正規化成 LF），conf.d 有 CRLF 檔的 checkout 算出來的值與 Pod 不同，要比對切片內容寫回的目錄或換行為 LF 的 conf.d。
+兩個值不同表示還沒有新版設定裝上，可能是：ConfigMap 的變更還沒被 kubelet 同步進 Pod、還沒到下一次輪詢（`-reload-interval`），或這次載入失敗（錯誤在 log 裡）。兩個值相同但指標沒變時，看同一份輸出的 `parse_failed`：列出的檔因為 parse 失敗，exporter 也沒有採用（這時指令 exit 3 是預期的），原因在 exporter log 的 `skip unparseable` 那一行。單檔模式（`-config`）沒有樹可比：`config_hash` 是該檔位元組的 SHA-256，用 `sha256sum <檔>` 比對。`config_hash` 的定義見 [cli-reference §guard 的 walk 身分](../cli-reference.md#guard)；⚠️ Pod 掛的若是 `da-guard confd-split` 的切片（CRLF 已正規化成 LF），conf.d 有 CRLF 檔的 checkout 算出來的值與 Pod 不同，要比對切片內容寫回的目錄或換行為 LF 的 conf.d。
 
 ---
 

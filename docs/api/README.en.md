@@ -215,10 +215,10 @@ Check which config the exporter is serving, and compare it with the tree you wro
 
 ```bash
 curl -s http://<pod-ip>:8080/metrics | grep '^da_config_info'
-da-tools guard effective --config-dir <the conf.d you wrote> | jq -r .config_hash
+da-tools guard effective --config-dir <the conf.d you wrote> | jq '{config_hash, parse_failed}'
 ```
 
-If the two differ, no new config has been installed yet. Either kubelet has not synced the ConfigMap change into the Pod, the next poll (`-reload-interval`) has not come, or the load failed (the log has the error). If they are equal and the metrics still did not change, look at `da_config_parse_failure_total{file_basename}`: the file whose counter rises was not used because it does not parse; the log says why. `config_hash` is defined under the walk identity in [cli-reference §guard](../cli-reference.en.md#guard). ⚠️ When the Pod mounts the shards of `da-guard confd-split` (CRLF normalized to LF), a checkout whose conf.d has CRLF files gives another value than the Pod; compare a directory written from the shards' content, or a conf.d with LF line endings.
+If the two differ, no new config has been installed yet. Either kubelet has not synced the ConfigMap change into the Pod, the next poll (`-reload-interval`) has not come, or the load failed (the log has the error). If they are equal and the metrics still did not change, look at `parse_failed` in the same output: the files it lists do not parse, so the exporter did not use them either (the command then exits 3, as expected); the exporter log's `skip unparseable` line says why. Single-file mode (`-config`) has no tree to compare: `config_hash` is the SHA-256 of that file's bytes, so compare it with `sha256sum <file>`. `config_hash` is defined under the walk identity in [cli-reference §guard](../cli-reference.en.md#guard). ⚠️ When the Pod mounts the shards of `da-guard confd-split` (CRLF normalized to LF), a checkout whose conf.d has CRLF files gives another value than the Pod; compare a directory written from the shards' content, or a conf.d with LF line endings.
 
 ---
 

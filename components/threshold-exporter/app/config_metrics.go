@@ -475,7 +475,9 @@ func (cm *configMetrics) SetLastReloadComplete(t time.Time) {
 
 // SetConfigInfo installs hash as da_config_info's config_hash. Called by
 // installConfig inside the lock window that writes lastHash, so the series
-// and the installed config never name two different installs.
+// never names another install than lastHash does. It is not atomic with the
+// rest of /metrics: a scrape that overlaps an install can pair the new hash
+// with threshold series the collector read before it.
 func (cm *configMetrics) SetConfigInfo(hash string) {
 	if cm == nil || cm.ConfigInfo == nil {
 		return

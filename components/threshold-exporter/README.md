@@ -376,7 +376,7 @@ curl -s -XPOST http://localhost:8080/api/v1/tenants/simulate \
   -H 'Content-Type: application/json' -d @simulate-payload.json   # 合併預覽
 ```
 
-`/simulate` 回 400 而 `{error}` 寫著 `the exporter would skip this …` 時，代表同一份內容 commit 進 conf.d 也不會生效（exporter 會把整份檔記進 `parse_failed`）——修正點名的那份檔再重試。
+`/simulate` 回 400 而 `{error}` 寫著 `the exporter would skip this …` 時，代表同一份內容 commit 進 conf.d 也不會生效（exporter 整份略過該檔：log 印 `skip unparseable`、累加 `da_config_parse_failure_total`）——修正點名的那份檔再重試。
 
 ---
 
