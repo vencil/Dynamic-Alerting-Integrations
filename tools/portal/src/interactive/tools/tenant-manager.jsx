@@ -522,12 +522,12 @@ export default function TenantManager() {
   // `virtualGrid` entirely and fall back to the plain auto-fill CSS
   // grid, but the hook still runs so React's internal state slot
   // count stays stable across renders.
-  const gridContainerRef = useRef(null);
+  // The grid container is not in the first render (loading screen), so the
+  // hook hands back a callback ref that binds scroll tracking when it mounts.
   const virtualGrid = useVirtualGrid({
     items: filtered,
     rowHeight: VIRTUAL_GRID_ROW_HEIGHT,
     columnCount: VIRTUAL_GRID_COLUMN_COUNT,
-    containerRef: gridContainerRef,
   });
   const enableVirtualization = filtered.length > VIRTUAL_GRID_THRESHOLD;
 
@@ -1025,7 +1025,7 @@ export default function TenantManager() {
           // `data-testid="tenant-grid-virtual"` so e2e tests can assert
           // virtualization actually engaged for large sets.
           <div
-            ref={gridContainerRef}
+            ref={virtualGrid.containerRef}
             data-testid="tenant-grid-virtual"
             data-virtual-row-count={virtualGrid.endRow - virtualGrid.startRow + 1}
             style={{

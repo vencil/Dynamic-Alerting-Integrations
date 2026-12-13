@@ -442,6 +442,37 @@ test.describe('Tenant Manager @critical', () => {
     expect(cardsInDom).toBeLessThan(items.length);
   });
 
+  test('virtualized grid renders the cards it is scrolled to', async ({ page }) => {
+    // The grid container is absent from the first render (loading screen):
+    // scroll tracking must bind when it mounts, or scrolling down shows
+    // only empty space below the first window of cards.
+    const items = Array.from({ length: 200 }, (_, i) => ({
+      id: `vs-tenant-${String(i).padStart(3, '0')}`,
+      environment: 'production', tier: 'tier-1', domain: 'analytics',
+      expected_exporters: ['mariadb'], owner: 'scroll', tags: [], groups: [],
+    }));
+    await page.route('**/api/v1/tenants/search**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items, total_matched: items.length, page_size: 500, next_offset: null }),
+      });
+    });
+
+    await loadTenantManagerDirect(page);
+    const virtual = page.locator('[data-testid="tenant-grid-virtual"]');
+    await expect(virtual).toHaveCount(1);
+    await expect(virtual.getByText('vs-tenant-000', { exact: true })).toBeVisible();
+
+    // Scroll to the bottom: the last tenant's card must be rendered there.
+    await virtual.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      el.dispatchEvent(new Event('scroll'));
+    });
+    await expect(virtual.getByText('vs-tenant-199', { exact: true })).toBeVisible();
+    await expect(virtual.getByText('vs-tenant-000', { exact: true })).toHaveCount(0);
+  });
+
   test('does NOT virtualize small tenant sets (PR-2c threshold)', async ({ page }) => {
     // 10 tenants, well below VIRTUAL_GRID_THRESHOLD (50). The plain
     // CSS-grid path should render — no virtualized container present.
