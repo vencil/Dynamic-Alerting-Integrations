@@ -34,7 +34,6 @@ _common/
 │   ├── useCopyToClipboard.js
 │   ├── useDebouncedValue.js
 │   ├── useModalFocusTrap.js
-│   ├── useURLState.js
 │   └── useVirtualGrid.js
 ├── components/        ← pure presentational components
 │   ├── EmptyState.jsx
