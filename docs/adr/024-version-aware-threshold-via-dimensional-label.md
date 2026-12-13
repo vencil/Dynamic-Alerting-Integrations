@@ -226,7 +226,7 @@ cAdvisor 的 CPU 指標本身不帶版本。kubernetes rule pack 在 recording r
 
 - **metric 自動完成**：tenant-api 的 `GET /api/v1/tenants/{id}/metrics` 向 Prometheus 查最近 24 小時內帶 `{tenant="<id>"}` 的指標名稱（可用 `?q=` 篩前綴），給 portal 的 recipe 表單當選項。它是無狀態的代理，每次都重查，不另存一份會與 Prometheus 不一致的清單；matcher 由後端組出，租戶輸入碰不到它的結構；流量由 tenant-api 既有的每呼叫者限流擋（`TA_RATE_LIMIT_PER_MIN`，預設每分鐘 100 次）。租戶可以先為之後才會出現的指標建 recipe，所以後端不擋「指標目前不存在」。
 
-- **寫入由後端負責**：portal 的 recipe 表單只產出 JSON；寫入經 tenant-api 的 `PUT /api/v1/tenants/{id}/custom-alerts`，由後端改 YAML（保留註解與縮排），並以整檔 hash 做樂觀並行控制（`base_hash` 與現況不符回 409）。
+- **寫入由後端負責**：portal 的 recipe 表單只產出 JSON；寫入經 tenant-api 的 `PUT /api/v1/tenants/{id}/custom-alerts`，由後端改 YAML（保留註解與縮排），並以整檔 hash 做樂觀並行控制（`X-DA-Base-Hash` 標頭與現況不符回 409）。
 
 ### 4. 向量化編譯：規則數隨 shape 數成長，三道護欄
 

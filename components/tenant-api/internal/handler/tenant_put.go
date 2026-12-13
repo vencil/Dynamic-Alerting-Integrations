@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/vencil/tenant-api/internal/errcode"
@@ -325,16 +324,20 @@ func writePRPutError(rw http.ResponseWriter, r *http.Request, d *Deps, tenantID 
 // If-None-Match, 304, weak validators), none of which this API provides.
 const BaseHashHeader = "X-DA-Base-Hash"
 
-// readBaseHashHeader returns the base hash a request is asking to be gated on,
-// or "" when it asked for no gate. It writes a 400 and returns ok=false for a
-// present-but-malformed value.
+// readBaseHash is the one reading of X-DA-Base-Hash (#4800): the base hash a
+// request is asking to be gated on, or "" when it asked for no gate. It
+// writes a 400 and returns ok=false for a present-but-malformed value, and,
+// when required, for an absent one. PUT /tenants/{id}, /diff and /validate
+// take the gate as an option; custom-alerts requires it (optimistic
+// concurrency is its safe default, not opt-in — an absent hash would silently
+// disable clobber protection).
 //
 // Shape is enforced rather than pattern-matched-and-shrugged-at: a typo'd or
 // truncated hash can never equal a real one, so accepting it would turn every
 // write into a 409 the caller cannot explain, and accepting-then-ignoring it
 // would hand back an unconditional overwrite under the name of a precondition.
 // 400 says exactly which of the two happened.
-func readBaseHashHeader(rw http.ResponseWriter, r *http.Request) (string, bool) {
+func readBaseHash(rw http.ResponseWriter, r *http.Request, required bool) (string, bool) {
 	// Absent and present-but-blank are NOT the same request: only a header
 	// that is not there at all means "no gate". A blank line is a caller who
 	// asked for the gate, refused below as a malformed hash.
@@ -344,6 +347,11 @@ func readBaseHashHeader(rw http.ResponseWriter, r *http.Request) (string, bool) 
 	// stale] wrote as if only the first had been sent.
 	raw, lines := httphdr.Line(r, BaseHashHeader)
 	if lines == 0 {
+		if required {
+			WriteJSONError(rw, r, http.StatusBadRequest,
+				BaseHashHeader+" is required; GET the tenant first and send its source_hash")
+			return "", false
+		}
 		return "", true
 	}
 	if lines > 1 {
@@ -351,7 +359,10 @@ func readBaseHashHeader(rw http.ResponseWriter, r *http.Request) (string, bool) 
 			fmt.Sprintf("%s given on %d lines; give it once", BaseHashHeader, lines))
 		return "", false
 	}
-	raw = strings.TrimSpace(raw)
+	// No trim: an HTTP/1.x request arrives with the spaces and tabs around
+	// the value already taken off; anything else around it (a no-break
+	// space, U+3000), and any padding at all over HTTP/2, is not part of a
+	// hash, and the value is refused as sent.
 	if !isSourceHash(raw) {
 		WriteJSONError(rw, r, http.StatusBadRequest,
 			BaseHashHeader+" must be a source_hash: 16 lowercase hex characters, "+
@@ -359,6 +370,14 @@ func readBaseHashHeader(rw http.ResponseWriter, r *http.Request) (string, bool) 
 		return "", false
 	}
 	return raw, true
+}
+
+// baseHashSent reports whether the request carries X-DA-Base-Hash at all,
+// whatever its value or line count — for a caller who must not have it
+// judged (tenant_put_plan.go: the masked /diff preview).
+func baseHashSent(r *http.Request) bool {
+	_, lines := httphdr.Line(r, BaseHashHeader)
+	return lines > 0
 }
 
 // isSourceHash reports whether s has the shape cfg.ComputeSourceHash produces:

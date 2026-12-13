@@ -224,9 +224,19 @@ func newMatrixFixture(t *testing.T, mode handler.WriteMode) *matrixFixture {
 // its task, whose JSON is returned as the body.
 func (f *matrixFixture) send(t *testing.T, method, path, body, caller string) (int, string) {
 	t.Helper()
+	return f.sendWithBaseHash(t, method, path, "", body, caller)
+}
+
+// sendWithBaseHash is send with baseHash in the X-DA-Base-Hash header
+// (#4800); baseHash "" sends no header.
+func (f *matrixFixture) sendWithBaseHash(t *testing.T, method, path, baseHash, body, caller string) (int, string) {
+	t.Helper()
 	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
 	if strings.HasPrefix(body, "{") {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if baseHash != "" {
+		req.Header.Set(handler.BaseHashHeader, baseHash)
 	}
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", caller)
@@ -294,9 +304,9 @@ func logMatrixPaths() []matrixPath {
 		{"direct/PUT", "PUT /api/v1/tenants/{id}/", handler.WriteModeDirect, false, putRun},
 		{"direct/custom-alerts", "PUT /api/v1/tenants/{id}/custom-alerts", handler.WriteModeDirect, false,
 			func(t *testing.T, f *matrixFixture, caller string) (int, string) {
-				body := `{"base_hash":"` + cfg.ComputeSourceHash([]byte(matrixTree()["t-a.yaml"])) +
-					`","custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
-				return f.send(t, "PUT", "/api/v1/tenants/t-a/custom-alerts", body, caller)
+				body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+				return f.sendWithBaseHash(t, "PUT", "/api/v1/tenants/t-a/custom-alerts",
+					cfg.ComputeSourceHash([]byte(matrixTree()["t-a.yaml"])), body, caller)
 			}},
 		{"direct/tenant batch sync", "POST /api/v1/tenants/batch", handler.WriteModeDirect, false, tenantBatch("")},
 		{"direct/tenant batch async", "POST /api/v1/tenants/batch", handler.WriteModeDirect, true, tenantBatch("?async=true")},

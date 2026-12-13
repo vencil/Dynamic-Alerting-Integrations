@@ -99,9 +99,9 @@ func TestPutCustomAlerts_RefusedThresholdRatchet(t *testing.T) {
 		{"tenants:\n  t-a:\n    mysql_connections: \"NaN\"\n", http.StatusBadRequest, rtNonFinite},
 	} {
 		f := newSilentModeFixture(t, c.file)
-		body := `{"base_hash":"` + cfg.ComputeSourceHash([]byte(c.file)) + `","custom_alerts":[{"recipe":"threshold","name":"q",` +
+		body := `{"custom_alerts":[{"recipe":"threshold","name":"q",` +
 			`"metric":"queue_depth","threshold":"1000","window":"5m"}]}`
-		resp := putCustomAlerts(t, f.deps, "t-a", body, "alice@example.com", []string{"admins"})
+		resp := putCustomAlerts(t, f.deps, "t-a", cfg.ComputeSourceHash([]byte(c.file)), body, "alice@example.com", []string{"admins"})
 		b, _ := readBody(resp)
 		if resp.StatusCode != c.want || !strings.Contains(b, c.text) {
 			t.Errorf("file %q: %d %s, want %d with %q", c.file, resp.StatusCode, b, c.want, c.text)

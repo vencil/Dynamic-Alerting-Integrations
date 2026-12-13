@@ -1,7 +1,7 @@
 package handler
 
 // #3064 (#3050 round 2's in-lock 409, carried over): PUT .../custom-alerts
-// merges outside the writer lock. The handler's own git-managed and base_hash
+// merges outside the writer lock. The handler's own git-managed and base hash
 // checks pass; the file changes before the Writer takes its lock. If it is
 // now shared (git-managed), the Writer refuses it under the lock — 409
 // TENANT_GIT_MANAGED, no hash of the shared file; if it is still the tenant's
@@ -105,12 +105,12 @@ func TestPutTenantCustomAlerts_InLockGitManaged(t *testing.T) {
 			}()
 			<-v.entered
 
-			// B: passes the handler's own base_hash check, then queues.
-			b, _ := json.Marshal(PutCustomAlertsRequest{CustomAlerts: &[]map[string]any{}, BaseHash: cfg.ComputeSourceHash([]byte(base))})
+			// B: passes the handler's own base hash check, then queues.
+			b, _ := json.Marshal(PutCustomAlertsRequest{CustomAlerts: &[]map[string]any{}})
 			bDone := make(chan *httptest.ResponseRecorder, 1)
 			go func() {
 				bDone <- wServe(f, PutTenantCustomAlerts(f.deps()), rbac.PermWrite, "PUT", string(b),
-					map[string]string{"Content-Type": "application/json"})
+					map[string]string{"Content-Type": "application/json", BaseHashHeader: cfg.ComputeSourceHash([]byte(base))})
 			}()
 			// The receiver address pins it to THIS writer, not a parallel test's.
 			waitForGoroutine(t, "PutTenantCustomAlerts", fmt.Sprintf("gitops.(*Writer).acquireWrite(%p", f.writer))
