@@ -52,10 +52,9 @@
 #       JVMs at 7.5% each read 7.5
 #       未啟用（可攜，待驗證）：這個值可跨部署沿用，出貨依據已登記；是否預設出貨另行決定
 #   jvm_memory: 80
-#       % — Heap memory warning: the whole heap as % of its max, fullest JVM (#3928: pools summed
-#       before dividing)
-#       未啟用（聚合錯誤，#3976）：Micrometer 的逐 pool 上限加總不等於 heap 上限：Parallel GC 預設旗標下到 OutOfMemoryError 都讀不到
-#       95，OpenJ9 balanced 讀成約四分之一
+#       % — Heap memory warning: the fullest long-lived heap space as % of its max, fullest JVM
+#       (#3976: per pool, allocation pools left out)
+#       未啟用（可攜，待驗證）：這個值可跨部署沿用，但出貨依據（廠商或共識）還沒登記；是否預設出貨另行決定
 #   jvm_threads: 500   # count — Active thread count warning
 #       未啟用（依部署而定）：正常的執行緒數取決於應用程式與其執行緒池
 #
@@ -144,37 +143,46 @@ groups:
             sum without(action, cause, gc) (rate(jvm_gc_collection_seconds_sum{gc!~".*Cycles"}[5m]))
           )
 
-      # Heap memory usage — the whole heap as % of its max, fullest JVM per
-      # tenant (#3928).
-      #   - `sum without(id)`: Micrometer exports one series per heap pool
-      #     (`id="G1 Eden Space"`, …). Dividing per series reads the fullest
-      #     POOL — an Eden space is close to full in normal operation — so a
-      #     heap at 18 % overall fired at 95 %. The pools are summed first; a
-      #     JVM that exports one series for the whole heap (client_java,
-      #     jmx_exporter) sums to itself.
+      # Heap memory usage — the fullest long-lived heap space as % of its max,
+      # fullest JVM per tenant (#3976).
+      #   - Micrometer exports one series per heap pool (`id="G1 Eden Space"`,
+      #     …) and no limit for the heap as a whole. Each pool is divided by
+      #     its own limit, with the allocation pools left out: an Eden space
+      #     is close to full in normal operation and is emptied by the next
+      #     young GC. An OutOfMemoryError comes when the space that holds
+      #     surviving objects is full, so that space is what is read.
+      #     Excluded by name, case-insensitive: anything containing eden,
+      #     survivor, young or nursery (HotSpot, generational ZGC and
+      #     Shenandoah, OpenJ9). A young pool under a name not in this list
+      #     is READ, and alerts early — it does not go silent.
+      #   - Why not the pools summed (#3928's reading): the pool limits do not
+      #     add up to the heap limit. Under Parallel GC Eden's limit is the
+      #     size it MAY grow to, so the sum read 88.5 % at OutOfMemoryError
+      #     (82.7 % with -XX:NewRatio=1) and the critical alert at 95 never
+      #     fired; it also read ~61 % while a heap whose old generation was
+      #     full ran nothing but full GCs. Read per pool, Parallel reaches 95
+      #     before OutOfMemoryError (measured, JDK 21, synthetic load).
+      #   - A JVM that exports one series for the whole heap (client_java,
+      #     the jmx_exporter javaagent >= 1.0) has no `id`; it is read as it
+      #     is — the whole heap's used / max.
       #   - `> 0`: a pool with no limit of its own reports max -1 (G1 Eden and
-      #     Survivor). It stays in the used sum and leaves the max sum.
-      #   - The young generation of generational ZGC and of generational
-      #     Shenandoah is left out of the max only: those collectors report the
-      #     WHOLE heap limit on both of their pools, so summing them doubles the
-      #     limit and the reading stops at 50 % — an alert that can never fire.
-      #     One generation's limit is the heap's. (ZGC measured on JDK 21;
-      #     Shenandoah read from OpenJDK's shenandoahMemoryPool.cpp.)
-      #   - Known limits (#3976; why jvm_memory is not shipped by default):
-      #     - Parallel GC, default flags: Eden's pool limit is the size it MAY
-      #       grow to, so the limits add up to more than the heap limit the
-      #       JVM itself reports. The gap widens as the heap fills: at
-      #       OutOfMemoryError this reads 88.5 % (82.7 % with -XX:NewRatio=1)
-      #       while the JVM reports ~98 % — at the reference critical
-      #       threshold of 95 the critical alert never fires (a lower
-      #       tenant threshold can).
-      #       (Measured, JDK 21, -Xmx1g.)
-      #     - OpenJ9 balanced: three of its four heap pools report the whole
-      #       heap as their limit, so this reads about a quarter of the real
-      #       figure: at the 80 / 95 reference thresholds it never fires.
-      #       (Read from OpenJ9's modronapi.cpp, not run.)
-      #     G1, Serial, ZGC and non-generational Shenandoah read exactly
-      #     (measured, JDK 21).
+      #     Survivor; excluded anyway) or 0. Such a pool gives no sample.
+      #     OpenJ9 balanced, whose pools each report the whole heap as their
+      #     limit, also reaches 95 before OutOfMemoryError; summed it read
+      #     26.5 % (measured, Semeru 21.0.13 / OpenJ9 0.63, -Xmx256m).
+      #   - Known limits — the critical alert at the reference 95 does not
+      #     fire before OutOfMemoryError on these; the warning at 80 does,
+      #     and the GC time alert (jvm_gc_time_percent) is the other signal:
+      #     - Shenandoah: the heap read 83.5 % at OutOfMemoryError at
+      #       -Xmx256m, 91.3 % at -Xmx1g (measured, JDK 21). Every formula on
+      #       these meters read the same.
+      #     - OpenJ9 gencon (OpenJ9's default): tenured-SOA's limit is the heap
+      #       less the large-object area, but the nursery holds part of the
+      #       heap, so it read 92.3 % at OutOfMemoryError (measured, -Xmx256m).
+      #     - A collector with a single heap pool (non-generational ZGC and
+      #       Shenandoah) reads that pool as it is, garbage included: it
+      #       crosses 80 for seconds at a time while healthy. The `for:` of
+      #       the alerts below is what keeps that from firing.
       #   - One name for every library checked (#3833): Micrometer,
       #     client_java and the jmx_exporter javaagent >= 1.0. jmx_exporter
       #     < 1.0 served jvm_memory_bytes_used / jvm_memory_bytes_max, which
@@ -182,8 +190,8 @@ groups:
       - record: tenant:jvm_memory_used:percent
         expr: |
           max by(tenant, da_cluster) (
-            100 * sum without(id) (jvm_memory_used_bytes{area="heap"})
-              / sum without(id) (jvm_memory_max_bytes{area="heap", id!~"ZGC Young Generation|Shenandoah Young Gen"} > 0)
+            100 * jvm_memory_used_bytes{area="heap", id!~"(?i).*(eden|survivor|young|nursery).*"}
+              / (jvm_memory_max_bytes{area="heap", id!~"(?i).*(eden|survivor|young|nursery).*"} > 0)
           )
 
       # Live thread count (daemon + non-daemon), the JVM with the most threads
