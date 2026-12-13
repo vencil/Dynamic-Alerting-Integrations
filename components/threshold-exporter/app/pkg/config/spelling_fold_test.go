@@ -181,7 +181,7 @@ func TestSpellingFold_EffectiveReadsTheRootAsTheRootDecodeDoes(t *testing.T) {
 	}
 }
 
-// merged_hash is the merge's, the same on every path that
+// merged_hash is one value on every path that
 // computes it — /effective's and the exporter's (ComputeMergedHash) — for a
 // root writing a twin the root and a subtree level read differently.
 func TestSpellingFold_MergedHashIsOneOnEveryPath(t *testing.T) {

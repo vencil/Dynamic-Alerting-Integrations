@@ -237,13 +237,13 @@ func TestGoldenParity_MergedHash(t *testing.T) {
 // by coincidence but different structural output). If merged_hash passes
 // but this fails, something semantically equivalent has shifted.
 //
-// ⚠️ golden.json's effective_config is the reported view, this leg the merge
-// core (merged_hash's input). The two part on one set of keys by
+// ⚠️ golden.json's effective_config is the reported view, this leg the
+// leaf-by-leaf merge (ComputeEffectiveConfig). The two part on one set of keys by
 // design: a `_` key (not a routing key) a SUBTREE `_defaults.yaml` writes is
 // kept by the merge and laid by no plane's view. Those keys are left out on
 // both sides here (subtreeNotCarriedKeys); TestGoldenParity_ResolveEffective
-// compares the view whole, and merged_hash still pins the merge's handling
-// of them.
+// compares the view whole, and merged_hash, which hashes them as written,
+// still pins them.
 func TestGoldenParity_EffectiveConfig(t *testing.T) {
 	t.Parallel()
 	entries := loadGolden(t)

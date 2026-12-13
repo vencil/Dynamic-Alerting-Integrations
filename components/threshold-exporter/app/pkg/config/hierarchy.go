@@ -28,7 +28,8 @@ package config
 //     (see deepMerge for why the two differ — #1339)
 //   - map × map → recursive deep merge
 //   - array / scalar → override wins wholesale (no concat)
-//   - hash = SHA-256(canonical_json(merged))[:16]
+//   - hash = SHA-256(canonical_json(input))[:16], the input one value per
+//     threshold as written (merged_hash.go), not the leaf-by-leaf merge
 //   - canonical JSON = sort_keys + no-space + no-HTML-escape + no-trailing-newline
 //   - defaults chain is L0→Ln (root first, leaf last)
 //   - between the chain and the tenant file: the ROOT platform files'
@@ -182,10 +183,11 @@ type EffectiveConfig struct {
 	// layer re-spelled a key the tenant is shown. Not serialized.
 	KeySpellings map[string]string `json:"-"`
 
-	// MergedConfig is the leaf-by-leaf merge merged_hash hashes — each
-	// layer's own spelling side by side, a schedule merged with the one
-	// below — where EffectiveConfig is built per threshold from the same
-	// layers as /metrics serves it (effectiveView). da-guard's main gate
+	// MergedConfig is the leaf-by-leaf merge of the layers — each layer's
+	// own spelling side by side, a schedule merged with the one below —
+	// where EffectiveConfig is built per threshold from the same layers as
+	// /metrics serves it (effectiveView), and merged_hash hashes them per
+	// threshold as written (mergedHashInput). da-guard's main gate
 	// (schema / required fields / cardinality) judges this one: its
 	// findings are not changed by #2115. Not serialized.
 	MergedConfig map[string]any `json:"-"`
@@ -443,7 +445,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		return nil, err
 	}
 
-	cjson, err := canonicalJSON(parts.merged)
+	cjson, err := canonicalJSON(parts.hashed)
 	if err != nil {
 		return nil, err
 	}
@@ -456,7 +458,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 	}
 
 	// The reported config is laid per threshold, as /metrics serves
-	// it (effectiveView); merged_hash above stays the merge's own.
+	// it (effectiveView); merged_hash above hashes every value as written.
 	blocks := make([]map[string]any, len(chain))
 	spells := layerSpellings{tenant: doc.spell[tenantID]}
 	for i, p := range chain {
@@ -638,6 +640,9 @@ type effectiveParts struct {
 	// `merged` laid over the chain. effectiveView lays it per threshold.
 	// Shared with nothing that writes it.
 	override map[string]any
+	// hashed is what merged_hash hashes (mergedHashInput): one value per
+	// threshold, as written. merged is the leaf-by-leaf merge beside it.
+	hashed map[string]any
 }
 
 // computeEffectiveConfigBytesDetailed extends the legacy helper with
@@ -752,10 +757,10 @@ func computeEffectiveConfigChainAt(
 	parsed := buf[:0]
 	merged := make(map[string]any)
 	for i := 0; i < levels; i++ {
-		// The merge — merged_hash's input — decodes every level alike, as
-		// every path that hashes it does (ComputeMergedHash, the exporter's
-		// cold hash), which knows no root level; the view reads the root by
-		// the root decode (chainBlock).
+		// The merge and merged_hash's input (writtenChain, below) decode
+		// every level alike, as every path that hashes does
+		// (ComputeMergedHash, the exporter's cold hash), which knows no root
+		// level; the view reads the root by the root decode (chainBlock).
 		pd := level(i)
 		if merged, err = foldDefaults(merged, i, pd); err != nil {
 			return effectiveParts{}, err
@@ -774,11 +779,16 @@ func computeEffectiveConfigChainAt(
 		fillBuiltinUnder(merged)
 	}
 	chain := merged
-	p, err := mergeTenantOver(chain, tenantDoc, tenantID, overlay, profiles)
+	p, err := tenantSideOf(chain, tenantDoc, tenantID, overlay, profiles)
 	if err != nil {
 		return effectiveParts{}, err
 	}
-	p.merged = mergedAsWritten(p.merged, parsed, tenantDoc.spell[tenantID], p.effectiveParts, overlay, profiles)
+	written, err := writtenChain(parsed, builtin)
+	if err != nil {
+		return effectiveParts{}, err // not reached: the fold above read the same parses
+	}
+	p.hashed = mergedHashInput(written, parsed, tenantDoc.spell[tenantID], p.effectiveParts, overlay, profiles)
+	p.merged = mergedAsWritten(deepMerge(chain, p.override), parsed, tenantDoc.spell[tenantID], p.effectiveParts, overlay, profiles)
 
 	// The merged-defaults state BEFORE the tenant override: `chain` is
 	// untouched by the merge above (deepMerge copies its base), and is
@@ -1154,26 +1164,11 @@ func defaultsBlockNode(doc *yaml.Node) *yaml.Node {
 	return top
 }
 
-// mergeDefaultsChain folds the chain L0→Ln. The first entry that failed to
-// parse ends it with `parse defaults[%d]: %w` — the error text
-// emitParseFailureSignal (app) maps back to the file by that index.
-func mergeDefaultsChain(chain []ChainDefaults, builtin bool) (map[string]any, error) {
-	merged := make(map[string]any)
-	var err error
-	for i, pd := range chain {
-		if merged, err = foldDefaults(merged, i, pd); err != nil {
-			return nil, err
-		}
-	}
-	if builtin {
-		fillBuiltinUnder(merged)
-	}
-	return merged, nil
-}
-
-// foldDefaults merges chain entry i into merged — the one step both the
-// byte-input merge and mergeDefaultsChain take, so their errors and results
-// cannot differ.
+// foldDefaults merges chain entry i into merged. A level that failed to
+// parse ends the fold with `parse defaults[%d]: %w` — the error text
+// emitParseFailureSignal (app) maps back to the file by that index, and the
+// one writtenChain gives for the same level, so merged_hash's input and the
+// merge fail alike.
 func foldDefaults(merged map[string]any, i int, pd ChainDefaults) (map[string]any, error) {
 	if pd.err != nil {
 		return nil, &chainParseError{index: i, err: pd.err}
@@ -1393,33 +1388,34 @@ func (d *TenantDoc) tenantRaw(tenantID string) (map[string]any, error) {
 	return withoutNullThresholds(deepCopyMap(raw)), nil
 }
 
-// tenantMerge is mergeTenantOver's result: the effective parts it fills
-// (not mergedDefaults) and `own`, the tenant block with the platform
-// overlay applied (before profile expansion) — the layer whose `_profile`
-// elects the profile.
+// tenantMerge is tenantSideOf's result: the effective parts it fills
+// (not merged, hashed or mergedDefaults) and `own`, the tenant block with
+// the platform overlay applied (before profile expansion) — the layer whose
+// `_profile` elects the profile.
 type tenantMerge struct {
 	effectiveParts
 	own map[string]any
 }
 
-// mergeTenantOver applies tenantID's override block from the parsed tenant
-// file on top of the merged defaults — with the platform overlay's keys
-// the tenant file does not write filled in first (overlayTenant),
-// then the elected profile's keys neither of those writes
-// (PlatformProfiles.expand). `profiles` nil = no profile expansion.
-// The block is the tenant's own copy (TenantDoc.tenantRaw), so nothing done
-// to it here or by a caller holding effectiveParts.tenantRaw reaches the
-// shared document.
-func mergeTenantOver(merged map[string]any, tenantDoc *TenantDoc, tenantID string, overlay []PlatformBlock, profiles *PlatformProfiles) (tenantMerge, error) {
+// tenantSideOf is the tenant side as one layer (effectiveParts.override):
+// tenantID's override block from the parsed tenant file, with the platform
+// overlay's keys the tenant file does not write filled in first
+// (overlayTenant), then the elected profile's keys neither of those writes
+// (PlatformProfiles.expand). `profiles` nil = no profile expansion. chain is
+// the defaults the layer goes over; it moves only the attribution of a
+// reserved key the layer writes as null (platformSources, profileSources),
+// never a value. The block is the tenant's own copy (TenantDoc.tenantRaw),
+// so nothing done to it here or by a caller holding effectiveParts.tenantRaw
+// reaches the shared document.
+func tenantSideOf(chain map[string]any, tenantDoc *TenantDoc, tenantID string, overlay []PlatformBlock, profiles *PlatformProfiles) (tenantMerge, error) {
 	tenantRaw, err := tenantDoc.tenantRaw(tenantID)
 	if err != nil {
 		return tenantMerge{}, err
 	}
-	own, platformSources := overlayTenant(tenantRaw, overlay, merged)
-	override, profileSources, profileNotFilled := profiles.expand(own, merged)
+	own, platformSources := overlayTenant(tenantRaw, overlay, chain)
+	override, profileSources, profileNotFilled := profiles.expand(own, chain)
 	return tenantMerge{
 		effectiveParts: effectiveParts{
-			merged:           deepMerge(merged, override),
 			override:         override,
 			tenantRaw:        tenantRaw,
 			platformSources:  platformSources,
@@ -1449,9 +1445,14 @@ func MergeDroppedKeys() []string {
 
 func deepMerge(base, override map[string]any) map[string]any {
 	result := deepCopyMap(base)
-	if override == nil {
-		return result
-	}
+	mergeInto(result, override)
+	return result
+}
+
+// mergeInto is deepMerge writing into result itself, which the caller owns
+// down to every nested map it holds: what layerOver merges into the layers
+// it builds, so a layer does not copy every key laid below it.
+func mergeInto(result, override map[string]any) {
 	for k, v := range override {
 		if mergeDroppedKeys[k] {
 			continue
@@ -1500,7 +1501,6 @@ func deepMerge(base, override map[string]any) map[string]any {
 		}
 		result[k] = deepCopyValue(v)
 	}
-	return result
 }
 
 func deepCopyMap(m map[string]any) map[string]any {
@@ -1754,13 +1754,15 @@ type TenantLayers struct {
 	WithholdBuiltin bool
 }
 
-// ComputeEffectiveConfig is the effective config of tenantID: the defaults
-// chain merged, then the tenant file over it, with layers (the tenant's
-// platform overlay and the tree's profiles, TenantLayers; the zero value
-// applies neither). It has no caller outside tests at present (package
-// main's golden parity and platform-overlay reload tests and da-guard's
-// call it). The exporter's merged_hash and /effective pass the same layers,
-// so the two agree.
+// ComputeEffectiveConfig is the leaf-by-leaf merge of tenantID
+// (EffectiveConfig.MergedConfig): the defaults chain merged, then the tenant
+// file over it, with layers (the tenant's platform overlay and the tree's
+// profiles, TenantLayers; the zero value applies neither). It is not what
+// merged_hash hashes (mergedHashInput: one value per threshold); the two
+// differ only for a threshold written under two spellings across layers or
+// a schedule over a lower layer's mapping. It has no caller outside tests at
+// present (package main's golden parity and platform-overlay reload tests
+// and da-guard's call it).
 func ComputeEffectiveConfig(
 	tenantYAMLBytes []byte,
 	tenantID string,
@@ -1772,37 +1774,36 @@ func ComputeEffectiveConfig(
 }
 
 // ComputeMergedHash returns the 16-char `merged_hash` user-facing
-// fingerprint of tenantID: SHA-256 over CanonicalJSON of the effective
-// config (ComputeEffectiveConfig's map), truncated to 16 hex chars. Parity
-// with describe_tenant.py is pinned by the golden fixtures under
-// tests/golden/.
+// fingerprint of tenantID: SHA-256 over CanonicalJSON of the tenant's values
+// as written, one value per threshold (mergedHashInput, merged_hash.go),
+// truncated to 16 hex chars. The golden fixtures under tests/golden/ pin it.
 //
 // The tenant file is parsed by ParseTenantDoc (a caller hashing many
 // tenants of one file parses it once and passes the same TenantDoc for
 // each) and every defaults file by ParseChainDefaults (one parse per
 // file per load, shared by every tenant's chain). A chain file's parse
 // error becomes the merge error (`parse defaults[i]: …`) only here, when a
-// chain containing it is merged. Same pipeline, same errors, same value as
-// the byte-input merge /effective takes (computeEffectiveConfigDocAt) —
-// ParseChainDefaults for the parse and foldDefaults for the per-file fold
-// in both — so this is not a second merge; it only skips the
-// merged-defaults snapshot that one computes. layers as for
-// ComputeEffectiveConfig.
+// chain containing it is hashed. Same parses, same errors, same value as
+// /effective's merged_hash (computeEffectiveConfigChainAt): both read
+// ParseChainDefaults' parses through writtenChain and hash
+// mergedHashInput, so the two cannot disagree; this one only skips the
+// leaf-by-leaf merge and the merged-defaults snapshot that one also
+// builds. layers as for ComputeEffectiveConfig.
 func ComputeMergedHash(
 	tenantDoc *TenantDoc,
 	tenantID string,
 	defaultsChain []ChainDefaults,
 	layers TenantLayers,
 ) (string, error) {
-	merged, err := mergeDefaultsChain(defaultsChain, !layers.WithholdBuiltin)
+	written, err := writtenChain(defaultsChain, !layers.WithholdBuiltin)
 	if err != nil {
 		return "", err
 	}
-	tm, err := mergeTenantOver(merged, tenantDoc, tenantID, layers.Overlay, layers.Profiles)
+	tm, err := tenantSideOf(written, tenantDoc, tenantID, layers.Overlay, layers.Profiles)
 	if err != nil {
 		return "", err
 	}
-	return mergedHashOf(mergedAsWritten(tm.merged, defaultsChain, tenantDoc.spell[tenantID], tm.effectiveParts, layers.Overlay, layers.Profiles))
+	return mergedHashOf(mergedHashInput(written, defaultsChain, tenantDoc.spell[tenantID], tm.effectiveParts, layers.Overlay, layers.Profiles))
 }
 
 // mergedHashOf is SHA-256 over CanonicalJSON(merged), truncated to 16 hex.

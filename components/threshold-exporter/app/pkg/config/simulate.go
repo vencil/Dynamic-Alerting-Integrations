@@ -175,17 +175,16 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 	if err != nil {
 		return nil, fmt.Errorf("simulate merge: %w", err)
 	}
-	merged := parts.merged
-	mergedHash, err := mergedHashOf(merged)
+	mergedHash, err := mergedHashOf(parts.hashed)
 	if err != nil {
 		return nil, fmt.Errorf("simulate hash: %w", err)
 	}
 
 	// effective_config is the per-threshold view /effective
-	// reports (effectiveView), merged_hash the merge's — as ResolveEffective
-	// builds them, so a simulate response stays the /effective answer for
-	// the same tree. The merge succeeded over these bytes, so every chain
-	// entry parses here.
+	// reports (effectiveView), merged_hash the values as written
+	// (mergedHashInput) — as ResolveEffective builds them, so a simulate
+	// response stays the /effective answer for the same tree. The merge
+	// succeeded over these bytes, so every chain entry parses here.
 	blocks := make([]map[string]any, len(chainBytes))
 	rootLevel := -1
 	for i, b := range chainBytes {
