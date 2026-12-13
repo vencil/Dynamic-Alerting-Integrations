@@ -5,8 +5,8 @@
 # tools/portal/ in the `portal-build` stage below (#3738); docs/assets/dist/ is
 # not in git and .dockerignore keeps a host-built copy out of the context. The
 # same stage writes the Tailwind CSS (dist/tailwind.css), generated at build
-# time. Vendor JS (React; lucide icons are inside the tool bundles) is bundled for air-gapped / offline
-# deployment, with CDN fallback otherwise.
+# time. React, ReactDOM and the lucide icons are inside the tool bundles: the
+# image loads nothing from a CDN, so it runs air-gapped as built.
 #
 # Build:  docker build -t da-portal:v2.8.0 -f components/da-portal/Dockerfile .
 # Run:    docker run -p 8080:80 da-portal:v2.8.0
@@ -109,12 +109,6 @@ COPY --chown=nginx:nginx docs/assets/design-tokens.css   /usr/share/nginx/html/a
 COPY --chown=nginx:nginx docs/assets/recommendation-data.json /usr/share/nginx/html/assets/recommendation-data.json
 # template-data.json — Config Template Gallery.
 COPY --chown=nginx:nginx docs/assets/template-data.json  /usr/share/nginx/html/assets/template-data.json
-
-# ── Vendor JS (offline mode) ───────────────────────────────────
-# Run `make vendor-download` before build for air-gapped deployments.
-# CI does this automatically; for local builds, Makefile ensures the dir exists.
-# Image works via CDN fallback when vendor files are absent.
-COPY --chown=nginx:nginx docs/assets/vendor/ /usr/share/nginx/html/assets/vendor/
 
 # ── GitHub Pages compat ───────────────────────────────────────
 COPY --chown=nginx:nginx docs/.nojekyll /usr/share/nginx/html/.nojekyll

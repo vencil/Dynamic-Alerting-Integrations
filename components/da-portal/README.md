@@ -29,9 +29,9 @@ da-portal 把告警/維運能力封成瀏覽器工具，給三種角色。**各�
 
 - **Source（輸入）** — `tools/portal/src/interactive/tools/*.jsx`（`tools/portal/manifest.json` 為 build entry SSOT、`docs/assets/tool-registry.yaml` 為工具 metadata SSOT）+ `tools/portal/src/getting-started/wizard.jsx`
 - **Build** — `make portal-build` 跑 [esbuild](../../tools/portal/build.mjs)，把每個工具 bundle 成 ESM 檔輸出到 `docs/assets/dist/<tool>.js`，並以同一批原始檔產生 Tailwind CSS `docs/assets/dist/tailwind.css`（建置時產生，不再由瀏覽器載入 Tailwind，見 [ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。**每個消費端自己 build**：image 的 `portal-build` stage、Pages 部署、Smoke／visual baseline 都從 `tools/portal/` 現場 build；dist 是 build 產物，不在 git 裡（[#3738](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3738)）。測試走 `make test-portal`（Vitest）
-- **Image（輸出）** — 一顆 nginx-alpine，COPY 進 Hub（`docs/interactive/`）+ `portal-build` stage 建出的 bundle（落在 `/assets/dist/`）+ 共享 assets + vendor；瀏覽器直接載入 ESM bundle，**runtime 不做 build / transpile**
+- **Image（輸出）** — 一顆 nginx-alpine，COPY 進 Hub（`docs/interactive/`）+ `portal-build` stage 建出的 bundle（落在 `/assets/dist/`）+ 共享 assets；瀏覽器直接載入 ESM bundle，**runtime 不做 build / transpile**
 - **為什麼是「預先 build + 靜態服務」** — 1) 內網 / air-gapped 場景不能在 runtime 跑 npm；2) build 在 image build／部署流程裡完成，跑起來的 image 與部署端零 Node 依賴；3) image 純靜態 → 不需 secret、不需 runtime config
-- **vendor probe（離線優先）** — `make vendor-download` 把 React 18.3 / ReactDOM 抓進 `docs/assets/vendor/`；瀏覽器啟動先 probe local，找不到才 fallback CDN。lucide 圖示不在其中，它打包在工具 bundle 裡（#4527）
+- **不載入任何 CDN** — React、ReactDOM 與 lucide 圖示都打包在工具 bundle 裡（esbuild，版本取自 `tools/portal` 的 lockfile），image 照原樣就能在 air-gapped 環境跑，不需要額外下載任何前端檔案
 - **不做的事** — 不在 runtime build；不持久化（無 state，資料來自 mount 的 JSON）；不轉送任何請求（不 proxy 到 tenant-api、Prometheus 或其他元件，見下方「需要登入的 portal」）
 
 > **Hub UX 細節**（工具的分類、journey-phase、search）見 [docs/interactive-tools.md](../../docs/interactive-tools.md)。本 README 只負責 operator quick-reference。
@@ -55,15 +55,12 @@ da-portal 把告警/維運能力封成瀏覽器工具，給三種角色。**各�
 ### Docker（單機 / air-gapped）
 
 ```bash
-# 1. 抓 vendor 進 docs/assets/vendor/（air-gapped 必跑；CI build 自動跑）
-make vendor-download
-
-# 2. Build image（從 repo root，因為 COPY 來源是 docs/ 與 tools/；
+# 1. Build image（從 repo root，因為 COPY 來源是 docs/ 與 tools/；
 #    工具 bundle 由 Dockerfile 的 portal-build stage 從 tools/portal/ 現場 build）
 make portal-image                                  # 預設 tag: ghcr.io/vencil/da-portal:v2.9.0
 # 或：docker build -t ghcr.io/vencil/da-portal:v2.9.0 -f components/da-portal/Dockerfile .
 
-# 3. Run
+# 2. Run
 docker run -p 8080:80 ghcr.io/vencil/da-portal:v2.9.0
 # 開瀏覽器：http://localhost:8080  →  Hub
 ```
@@ -105,7 +102,7 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 ┌─────────────────────────────────────────────────────────────────────┐
 │ Browser                                                             │
 │  ├─ /interactive/index.html     ── Hub（工具卡片 + search）          │
-│  ├─ /assets/jsx-loader.html     ── 載入工具 + vendor probe + theme   │
+│  ├─ /assets/jsx-loader.html     ── 載入工具 + platform-data + theme  │
 │  └─ /assets/dist/<tool>.js      ── 預先 build 的 ESM bundle（esbuild）│
 └─────────────────────────────────────────────────────────────────────┘
               │ static asset GET
@@ -126,7 +123,7 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 
 - **最終 image 不含 build 工具** — bundle 在 `portal-build` stage（node）建好，最終 nginx stage 只 `COPY --from=portal-build` 成品 + `apk del nginx-module-image-filter nginx-module-xslt`（移掉靜態 server 用不到的模組，cascade 拔 28 個 dep；image 從 72 → 44 packages）+ libavif 殘留檢查（CVE-2025-48174 mitigation）
 - **工具是 esbuild ESM bundle** — source 在 `tools/portal/src/`，`make portal-build` 產 `docs/assets/dist/`；瀏覽器直接 import，**不在瀏覽器端 transpile**
-- **vendor probe** — `jsx-loader.html` 啟動跑同源 sync XHR 試 `vendor/react.production.min.js`；HTTP 200 走 local，否則退 CDN（React 18.3.1 / ReactDOM）；Tailwind 與 lucide 圖示不在其中：CSS 是 `dist/tailwind.css`，圖示打包在工具 bundle 裡
+- **全部同源** — `jsx-loader.html` 只載入同源檔案：`platform-data.json`、`dist/tailwind.css` 與工具 bundle；React／ReactDOM／lucide 圖示都在 bundle 裡，CSP 的 `script-src` 不放行任何第三方來源
 - **不轉送** — `nginx.conf` 沒有任何 `proxy_pass`、不讀身分 header（ADR-027 §5；`tests/shared/test_portal_image_nginx_conf.py` 守）
 - **simulate 不代理**（[#2125](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2125)）— `POST /api/v1/tenants/simulate` 由 threshold-exporter 提供、不在 tenant-api，本 image 與 Helm chart 都**不**代理它：`location = /api/v1/tenants/simulate` 固定回 `501` + `{"code":"SIMULATE_NOT_PROVIDED",...}`，simulate-preview 工具據此顯示「此部署不提供模擬預覽」
 
@@ -168,25 +165,23 @@ docker run -p 8080:80 \
 | Property | Value |
 |----------|-------|
 | Base image | nginx-alpine（版本以 [`Dockerfile`](Dockerfile) 的 `FROM` 為準） |
-| Image size | ~15 MB（含 dist + vendor），~12 MB（CDN-only，不含 vendor） |
 | Health check | `GET /healthz`（`HEALTHCHECK --interval=30s --timeout=3s`，probe 走 127.0.0.1） |
 | Listen port | 80 |
 | User | `nginx`（non-root；K8s `securityContext.runAsNonRoot: true` 友好） |
 | Build step | 無（純 `COPY` 預先 build 的成品） |
-| Vendor mode | local（`docs/assets/vendor/` 存在）→ CDN fallback |
 
 ### Security headers（`nginx.conf` 內 baked）
 
 | Header | Value |
 |--------|-------|
-| Content-Security-Policy | `default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/ https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/; ...` |
+| Content-Security-Policy | `default-src 'self'; script-src 'self' 'unsafe-inline'; ...` |
 | Strict-Transport-Security | `max-age=31536000; includeSubDomains` |
 | X-Frame-Options | `DENY` |
 | X-Content-Type-Options | `nosniff` |
 | Referrer-Policy | `strict-origin-when-cross-origin` |
 | Permissions-Policy | `camera=(), microphone=(), geolocation=()` |
 
-> CDN fallback 需要 `script-src` 含 loader 載入的 React／ReactDOM 那兩個釘版本的 cdnjs 路徑（只放行這兩個目錄，不放行整個主機；清單由 `tests/shared/test_portal_third_party_origins.py` 的 `_CDN_URLS` 管）；air-gapped 部署（vendor 已 baked）可移掉這條，只留 `'self'`。
+> portal 不載入任何第三方 URL，所以 CSP 只放行同源；允許清單由 `tests/shared/test_portal_third_party_origins.py` 的 `_CDN_URLS` 管（目前為空），新增第三方來源是要經過 review 的決定。
 
 ---
 
@@ -230,7 +225,6 @@ docker run -p 8080:80 \
 | 404 on `/healthz` | 舊 image（< v2.3.0） | 重 build：`make portal-image` |
 | Tenant Manager 顯示的是示範租戶（`prod-mariadb-01` 等） | `/api/v1/tenants/search` 非 2xx（含 401／403）或連不上，**且** `platform-data.json` 缺或是空的（有內容時改顯示那份靜態資料） | 純靜態部署（本 image 單跑、da-portal chart）沒有後端，demo mode 為 expected；登入後的 portal（tenant-api chart）則確認 tenant-api 跑著且 RBAC 有 read 權限 |
 | 工具顯示舊資料 | 掛載的 `platform-data.json` 過舊 | `make platform-data` 重產 + 重 mount |
-| air-gapped 環境 vendor probe 失敗 | `make vendor-download` 沒跑 / `docs/assets/vendor/` 沒進 image | 確認 `docs/assets/vendor/react.production.min.js` 存在；重 build |
 | `var(--da-*)` 顯示為 fallback 色 | 用了未定義的 token | 跑 `python3 scripts/tools/lint/check_undefined_tokens.py`，補 `design-tokens.css` |
 
 ---
@@ -258,4 +252,4 @@ docker run -p 8080:80 \
 
 ---
 
-> **回報問題** — Issue tracker：<https://github.com/vencil/Dynamic-Alerting-Integrations/issues>。若是工具載入 / vendor probe / API 呼叫問題，請附 (1) 瀏覽器 console log，(2) `curl -I http://<portal>/assets/dist/<tool>.js` 與 `/assets/vendor/react.production.min.js` 結果，(3) 登入後的 portal：`kubectl -n tenant-api logs deploy/tenant-api -c oauth2-proxy --tail 50`。
+> **回報問題** — Issue tracker：<https://github.com/vencil/Dynamic-Alerting-Integrations/issues>。若是工具載入 / API 呼叫問題，請附 (1) 瀏覽器 console log，(2) `curl -I http://<portal>/assets/dist/<tool>.js` 結果，(3) 登入後的 portal：`kubectl -n tenant-api logs deploy/tenant-api -c oauth2-proxy --tail 50`。

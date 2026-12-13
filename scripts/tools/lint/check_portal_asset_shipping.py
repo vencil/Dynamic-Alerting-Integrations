@@ -130,7 +130,7 @@ DOCKERFILE = REPO_ROOT / "components" / "da-portal" / "Dockerfile"
 # Where the image serves its document root from (nginx.conf `root`).
 HTML_ROOT = "/usr/share/nginx/html"
 # The URL namespace this gate polices. Everything else a portal file loads
-# (`/api/v1/…` proxied to tenant-api, `/preview`, CDN vendor URLs) is not a
+# (`/api/v1/…` proxied to tenant-api, `/preview`) is not a
 # file the image is supposed to carry.
 ASSETS_URL = "/assets/"
 
@@ -146,9 +146,6 @@ EXEMPTIONS: dict[str, str] = {
         "fetchPageData's own fetch(name) — every fetchPageData(…) call site is "
         "itself a load site read here, so the data file it names is checked "
         "there",
-    "docs/assets/jsx-loader.html::local.react":
-        "offline-vendor probe — member of the `local` map whose values are all "
-        "`vendorBase + …` under /assets/vendor/, copied wholesale (line 84)",
 }
 
 

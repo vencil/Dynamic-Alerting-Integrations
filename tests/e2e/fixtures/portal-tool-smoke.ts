@@ -94,15 +94,10 @@ export async function runToolSmokeChecks(
 
   // Uncaught exceptions — catches module-evaluation throws that render
   // nothing (no error banner, no ErrorBoundary fallback, blank #root).
-  // Errors thrown inside third-party CDN scripts (React off cdnjs) are not
-  // ours to fix (the lucide-react UMD off unpkg had a document.write
-  // ordering race that threw before React was defined; it is bundled
-  // since #4527), so only errors with at least one same-origin stack frame
-  // (our dist bundles / the loader page) fail the smoke gate.
-  const uncaught = (pageErrors.get(page) ?? []).filter((e) => {
-    const urls = (e.stack ?? '').match(/https?:\/\/[^\s):]+/g) ?? [];
-    return urls.length === 0 || urls.some((u) => u.includes('localhost') || u.includes('127.0.0.1'));
-  });
+  // The page loads no third-party script (React, ReactDOM and lucide are
+  // bundled; test_portal_third_party_origins.py keeps the CSP same-origin),
+  // so every uncaught error is ours and fails the smoke gate.
+  const uncaught = pageErrors.get(page) ?? [];
   expect(
     uncaught.map((e) => e.message),
     'no uncaught page errors during tool load'

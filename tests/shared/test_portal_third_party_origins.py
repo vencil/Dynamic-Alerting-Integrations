@@ -1,8 +1,10 @@
 """test_portal_third_party_origins.py — which third-party URLs the shipped portal may load (#4527).
 
-lucide-react used to load as a UMD script off unpkg; it is bundled from
-tools/portal's lockfile now. Scope: what the portal ships — the da-portal
-image and the two Helm charts that serve it.
+lucide-react used to load as a UMD script off unpkg, and React / ReactDOM
+as UMD scripts off cdnjs; all three are bundled from tools/portal's lockfile
+now, so the portal loads no third-party URL at all (``_CDN_URLS`` is empty).
+Scope: what the portal ships — the da-portal image and the two Helm charts
+that serve it.
 
 **The boundary is the Content-Security-Policy**, because it is what the
 browser enforces: a load it forbids fails however the HTML spells the URL
@@ -18,8 +20,7 @@ location selection and add_header inheritance (tests/shared/_nginx_conf.py)
 * ``default-src`` present, and every source-taking directive's sources a
   subset of ``_CSP_ALLOWED`` (the one allowlist): no wildcard, no bare
   scheme, no bare host — a third-party source is a path pinned to a
-  version, derived from ``_CDN_URLS``;
-* every URL the loader loads from a CDN allowed by ``script-src``.
+  version, derived from ``_CDN_URLS``.
 
 A CSP declared anywhere else in the repo is a failure too ("not read"),
 unless the file is listed in ``_CSP_MENTION_EXEMPT`` with its reason.
@@ -28,8 +29,6 @@ The rest is early warning, not the boundary, and is not complete:
 
 * nothing names unpkg (the bare host, so concatenation and JSON escaping
   are caught);
-* the loader's CDN / vendor tables are read fail-closed and equal
-  ``vendor_download.sh --print-urls`` and ``_CDN_URLS``;
 * a scan of the load sites it can recognise (``src``/``href``/``data`` on
   loading elements, ``@import``/``url()``, ``import()``, ``import from``,
   ``fetch()``, ``new Worker()``, ``.src =``, ``setAttribute``) in the
@@ -50,7 +49,8 @@ runs with no CSP); non-HTML documents opened directly (an .svg); the Go
 API's own header (components/tenant-api, default-src 'none').
 
 lucide-react's being bundled is checked by the build itself
-(tools/portal/tests/lucide-bundled.test.ts).
+(tools/portal/tests/lucide-bundled.test.ts); React's is the entries'
+``import React from 'react'`` (tools/portal/entries/).
 """
 from __future__ import annotations
 
@@ -58,8 +58,6 @@ import json
 import os
 import posixpath
 import re
-import shutil
-import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -70,20 +68,15 @@ from _tree import repo_files
 
 _REPO = Path(__file__).resolve().parents[2]
 _SELF = Path(__file__).resolve()
-_LOADER = _REPO / "docs" / "assets" / "jsx-loader.html"
 _DIST = _REPO / "docs" / "assets" / "dist"
-_VENDOR_DOWNLOAD = _REPO / "scripts" / "tools" / "vendor_download.sh"
 _PORTAL_PACKAGE = _REPO / "tools" / "portal" / "package.json"
 _PORTAL_LOCK = _REPO / "tools" / "portal" / "package-lock.json"
 
-_REACT_REASON = ("React / ReactDOM UMD globals; the tool bundles carry their own React, "
-                 "so nothing on the page reads these any more (follow-up to drop them)")
 # Every third-party URL the portal may load, each with its reason. Adding one
-# — even on a host already here — is a decision for review.
-_CDN_URLS = {
-    "https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js": _REACT_REASON,
-    "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js": _REACT_REASON,
-}
+# is a decision for review: bundle it from tools/portal's lockfile instead
+# where at all possible (an air-gapped deployment cannot reach a CDN). Empty
+# since React / ReactDOM stopped loading as UMD scripts off cdnjs (#4783).
+_CDN_URLS: dict[str, str] = {}
 _CDN_HOSTS = frozenset(urlsplit(u).hostname for u in _CDN_URLS)
 # The CSP path source for each: its directory, which carries the version.
 _CDN_SOURCES = frozenset(posixpath.dirname(u) + "/" for u in _CDN_URLS)
@@ -184,10 +177,6 @@ def csp_violations(text: str) -> list[str]:
                 out.append(f"{where}: no Content-Security-Policy")
             for v in values:
                 out += [f"{where}: {why}" for why in policy_violations(v)]
-                srcs = next((p.split()[1:] for p in v.split(";") if p.split()[:1] == ["script-src"]), [])
-                for cdn in _CDN_URLS:
-                    if not any(s.endswith("/") and cdn.startswith(s) for s in srcs):
-                        out.append(f"{where}: script-src does not allow {cdn}, which the loader loads")
     return out
 
 
@@ -223,7 +212,7 @@ def test_no_csp_is_declared_where_this_guard_does_not_read() -> None:
 
 
 # --------------------------------------------------------------------------
-# early warning: unpkg, the loader tables, recognisable load sites
+# early warning: unpkg, recognisable load sites
 # --------------------------------------------------------------------------
 
 # The bare host: no scheme or // required, so 'https://' + 'unpkg.com/…'
@@ -252,66 +241,6 @@ def test_lucide_react_is_pinned_exactly_and_locked() -> None:
     lock = json.loads(_PORTAL_LOCK.read_text(encoding="utf-8"))
     locked = lock.get("packages", {}).get("node_modules/lucide-react", {}).get("version")
     assert locked == declared, f"package.json pins lucide-react {declared}, the lockfile has {locked}"
-
-
-_TABLE_ENTRY = re.compile(r"""(\w+)\s*:\s*(?:vendorBase\s*\+\s*)?(['"])([^'"]*)\2\s*,?""")
-
-
-def _js_object(html: str, name: str) -> dict[str, str]:
-    """The ``key: 'value'`` pairs of ``var <name> = { … };`` in the loader.
-    Fail-closed: a non-blank, non-comment line that is not one entry fails."""
-    m = re.search(r"\bvar\s+" + re.escape(name) + r"\s*=\s*\{(.*?)\};", html, re.S)
-    assert m, f"jsx-loader.html: no `var {name} = {{…}}` table"
-    pairs, unread = {}, []
-    for line in m.group(1).splitlines():
-        s = line.strip()
-        if not s or s.startswith("//"):
-            continue
-        e = _TABLE_ENTRY.fullmatch(s)
-        if e:
-            pairs[e.group(1)] = e.group(3)
-        else:
-            unread.append(s)
-    assert not unread, f"jsx-loader.html `{name}`: lines this test cannot read: {unread}"
-    assert pairs, f"jsx-loader.html: `{name}` has no entries"
-    return pairs
-
-
-def _vendor_list() -> dict[str, str]:
-    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
-    proc = subprocess.run([bash, str(_VENDOR_DOWNLOAD), "--print-urls"], cwd=_REPO,
-                          capture_output=True, text=True, encoding="utf-8",
-                          timeout=30, check=False)
-    assert proc.returncode == 0, proc.stderr
-    pairs = dict(line.split(" ", 1) for line in proc.stdout.splitlines() if line.strip())
-    assert pairs, "vendor_download.sh --print-urls listed nothing"
-    return pairs
-
-
-def test_the_loader_tables_are_the_vendor_download_list() -> None:
-    html = _LOADER.read_text(encoding="utf-8")
-    cdn, local = _js_object(html, "cdn"), _js_object(html, "local")
-    vendor = _vendor_list()
-    assert cdn.keys() == local.keys(), f"cdn {sorted(cdn)} vs local {sorted(local)}"
-    assert sorted(cdn.values()) == sorted(vendor.values()), (
-        f"loader CDN table {sorted(cdn.values())} != vendor_download.sh {sorted(vendor.values())}")
-    assert sorted(local.values()) == sorted(vendor), (
-        f"loader vendor/ table {sorted(local.values())} != vendor_download.sh files {sorted(vendor)}")
-    by_url = {url: name for name, url in vendor.items()}
-    for key in cdn:
-        assert by_url[cdn[key]] == local[key].split("/")[-1], (
-            f"loader `{key}`: cdn is {cdn[key]} (vendor file {by_url[cdn[key]]}), "
-            f"but local is {local[key]}")
-
-
-def test_every_cdn_url_the_loader_uses_has_a_reason() -> None:
-    cdn = set(_js_object(_LOADER.read_text(encoding="utf-8"), "cdn").values())
-    unexplained = sorted(cdn - set(_CDN_URLS))
-    assert not unexplained, (
-        f"jsx-loader.html loads {unexplained}: bundle it (tools/portal) instead, "
-        f"or add the URL to _CDN_URLS with the reason it cannot be bundled")
-    stale = sorted(set(_CDN_URLS) - cdn)
-    assert not stale, f"_CDN_URLS lists {stale}, which the loader no longer loads: remove it"
 
 
 _LOAD_SITES = (
@@ -425,7 +354,9 @@ def _csp(policy: str, extra: str = "") -> str:
      _csp(_GOOD + "; base-uri https://b.example; form-action https://f.example"), "base-uri allows"),
     ("fenced-frame-src", _csp(_GOOD + "; fenced-frame-src https://e.example"), "fenced-frame-src allows"),
     ("connect-src off the list", _csp(_GOOD + "; connect-src 'self' https://api.example"), "connect-src allows"),
-    ("a loader CDN URL not allowed", _csp("default-src 'self'; script-src 'self'"), "script-src does not allow"),
+    ("the cdnjs React path this portal used to allow",
+     _csp(_GOOD.replace("script-src", "script-src https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/")),
+     "not in the allowlist"),
     # What _nginx_conf does not model is a red, not a pass (each measured on
     # nginx 1.24 by the reviewer to send, or be able to send, another CSP).
     ("if block", _csp(_GOOD, '\n  location /x { if ($arg_a) { add_header Content-Security-Policy "default-src *"; } }'),
@@ -496,7 +427,8 @@ _JSD = "https://cdn.jsdelivr.net/npm/lucide-react@0.436.0/dist/umd/lucide-react.
     ("src assignment", f"s.src = '{_JSD}';"),
     ("setAttribute", f"s.setAttribute('src', '{_JSD}');"),
     ("css import", "@import url('https://fonts.googleapis.com/css2?family=X');"),
-    ("new url on an allowed host", '<script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.436.0/lucide.min.js"></script>'),
+    ("the React UMD this portal used to load",
+     '<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>'),
 ])
 def test_a_recognisable_load_off_the_list_is_caught(name: str, text: str) -> None:
     urls = loaded_urls(text)
@@ -506,22 +438,6 @@ def test_a_recognisable_load_off_the_list_is_caught(name: str, text: str) -> Non
 @pytest.mark.parametrize("text", [
     '<a href="https://github.com/x">x</a>',
     '<script src="dist/tool.js"></script>',
-    f'<script src="{next(iter(_CDN_URLS))}"></script>',
 ])
-def test_a_hyperlink_a_relative_load_or_a_listed_url_is_allowed(text: str) -> None:
+def test_a_hyperlink_or_a_relative_load_is_allowed(text: str) -> None:
     assert not [u for u in loaded_urls(text) if load_violation(u)]
-
-
-@pytest.mark.parametrize("name, body", [
-    ("double-quoted entry",
-     "react: 'https://a/r.js',\n      lucide: \"https://cdn.jsdelivr.net/x.js\""),
-    ("two entries on a line", "react: 'https://a/r.js', lucide: 'https://b/l.js'"),
-    ("an entry it cannot parse", "react: 'https://a/r.js',\n      lucide: base + 'l.js'"),
-])
-def test_the_loader_table_is_read_fail_closed(name: str, body: str) -> None:
-    html = "var cdn = {\n      " + body + "\n    };"
-    if name == "double-quoted entry":
-        assert _js_object(html, "cdn")["lucide"] == "https://cdn.jsdelivr.net/x.js"
-    else:
-        with pytest.raises(AssertionError, match="cannot read"):
-            _js_object(html, "cdn")
