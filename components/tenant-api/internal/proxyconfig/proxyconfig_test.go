@@ -102,6 +102,7 @@ func TestParse_Refusals(t *testing.T) {
 		{"hop-by-hop header", headersDoc("- name: connection\n  values:\n  - claimSource:\n      claim: org\n"), "hop-by-hop"},
 		{"probe header", headersDoc("- name: User-Agent\n  values:\n  - claimSource:\n      claim: org\n"), "probes"},
 		{"accept header", headersDoc("- name: accept\n  values:\n  - claimSource:\n      claim: org\n"), "probes"},
+		{"set-cookie header", headersDoc("- name: set-cookie\n  values:\n  - claimSource:\n      claim: groups\n"), "except this one"},
 		{"duplicate field", headersDoc("- name: X-Org\n  preserveRequestValue: true\n  preserveRequestValue: false\n  values:\n  - claimSource:\n      claim: org\n"), "written twice"},
 		{"merge key", "injectRequestHeaders:\n- <<: {name: X-Forwarded-Email}\n  values:\n  - claimSource:\n      claim: email\n", "merge key"},
 		{"claim charset", headersDoc("- name: X-Org\n  values:\n  - claimSource:\n      claim: \"o rg\"\n"), "claim name"},

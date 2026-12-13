@@ -163,6 +163,17 @@ linters:
         # subpackages) and internal/rbac, outside pathid.go and tests.
         - pattern: '^chi\.URLParam$'
           msg: 'read {id} through handler.PathID(r), and declare what it names on the route with handler.AcceptPathID(kind): chi.URLParam is undecoded for some spellings and unchecked (#4758).'
+        # #4756: internal/rbac reads identity headers through headerLine, which
+        # returns a value only when exactly one line of the name arrived.
+        # Header.Get returns the first of several lines and Header.Values hands
+        # them all back for the caller to pick from; either way a line a hop
+        # appended next to the client's could decide who the caller is.
+        #
+        # Scope (exclusions below, keyed on text '#4756'): non-test files of
+        # internal/rbac; header_line.go, which holds headerLine, is the one
+        # exempt file. Not caught: indexing the map (r.Header[name]).
+        - pattern: '^http\.Header\.(Get|Values)$'
+          msg: 'read an identity header through headerLine: Header.Get takes the first of several lines and Header.Values leaves the pick to the caller (#4756).'
     errcheck:
       # CLI/stdout writes are intentional fire-and-forget; checking their error is
       # noise (they only fail on a broken stdout, where there is nothing to do).
@@ -345,6 +356,20 @@ linters:
           - forbidigo
       - path: internal/handler/pathid\.go
         text: '#4758'
+        linters:
+          - forbidigo
+      # #4756 reports only in non-test files of internal/rbac, never in
+      # header_line.go — headerLine itself.
+      - path-except: internal/rbac/
+        text: '#4756'
+        linters:
+          - forbidigo
+      - path: _test\.go
+        text: '#4756'
+        linters:
+          - forbidigo
+      - path: internal/rbac/header_line\.go
+        text: '#4756'
         linters:
           - forbidigo
 
