@@ -41,6 +41,8 @@ package main
 // the "Stop + drain" Go FAQ.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -730,7 +732,7 @@ func (m *ConfigManager) classifyAndCount(prior reloadPriorState, scan reloadScan
 	// One read + parse per tenant file for this tick's merges, not
 	// one per tenant it declares — tenants visited file by file. This tick
 	// only: the next tick starts empty, so no parse outlives its bytes.
-	tenantFiles := &tenantFilesOnce{onParse: m.onReloadTenantParse, read: m.reloadMergeRead}
+	tenantFiles := &tenantFilesOnce{onParse: m.onReloadTenantParse, read: m.reloadMergeRead, recorded: m.recordedTenantDocs(scan.tree)}
 	for _, tid := range tenantsByFile(scan.tenants) {
 		m.classifyTenant(tid, scan.tenants[tid], prior, scan, &res, buckets, tenantFiles)
 	}
@@ -966,6 +968,7 @@ func (m *ConfigManager) retryFailedMergedHashes() {
 	platform := m.hierarchy.platform
 	profiles := m.hierarchy.profiles
 	withhold := m.hierarchy.withholdBuiltin
+	tree := m.flat.tree
 	m.mu.RUnlock()
 
 	subset := make(map[string]string, len(retry))
@@ -974,7 +977,7 @@ func (m *ConfigManager) retryFailedMergedHashes() {
 	}
 	recovered := make(map[string]string, len(retry))
 	done := make(map[string]struct{}, len(retry)) // leaves the retry set
-	tenantFiles := &tenantFilesOnce{onParse: m.onReloadTenantParse, read: m.reloadMergeRead}
+	tenantFiles := &tenantFilesOnce{onParse: m.onReloadTenantParse, read: m.reloadMergeRead, recorded: m.recordedTenantDocs(tree)}
 	for _, tid := range tenantsByFile(subset) {
 		src, known := sources[tid]
 		if !known {
@@ -1055,7 +1058,10 @@ func isMergeReadError(err error) bool {
 
 // tenantFilesOnce is the tenant file one merge pass (a cold load, or one
 // reload tick) read and parsed last: the next tenant of the same file reuses
-// that read and parse (config.ParseTenantDoc) instead of its own.
+// that read and parse (config.ParseTenantDoc) instead of its own. A file
+// whose bytes the typed decode already read is not parsed at all: its
+// record (recorded) is the parse, when the bytes read are the ones it was
+// decoded from.
 // Before it a file declaring T tenants was read and parsed T times per pass,
 // each parse paying yaml.v3's duplicate-key check over the whole `tenants:`
 // mapping — quadratic in T.
@@ -1086,6 +1092,9 @@ type tenantFilesOnce struct {
 	readErr error
 	// onParse is a test seam, nil in production: called once per parse.
 	onParse func(absPath string)
+	// recorded is the record of absPath decoded from bytes b
+	// (recordedTenantDocs), or nil: b is then parsed. nil: every file is.
+	recorded func(absPath string, b []byte) *config.TenantDoc
 	// read is a test seam, nil in production (= config.ReadConfFile): the read
 	// recomputeMergedHashWith makes for the tenant file AND for each
 	// defaults-chain file of the same merge. Set from
@@ -1125,11 +1134,64 @@ func (t *tenantFilesOnce) get(absPath string, read func(string) ([]byte, error))
 		t.readErr = err
 		return nil, err
 	}
+	if t.recorded != nil {
+		if d := t.recorded(absPath, b); d != nil {
+			t.doc = d
+			return d, nil
+		}
+	}
 	t.doc = config.ParseTenantDoc(b)
 	if t.onParse != nil {
 		t.onParse(absPath)
 	}
 	return t.doc, nil
+}
+
+// recordedTenantDocs is the record lookup of a merge pass over scan
+// (tenantFilesOnce.recorded): the tenant file's tenants as written, taken
+// from the typed decode that already read it — this scan's
+// (TreeScan.Partials) or, for a file the scan carried unread, the last
+// commit's (flatScanState.configs) — when b, the bytes the pass read, are
+// the ones that decode read (config.ThresholdConfig.WrittenTenantsOf). nil
+// otherwise: the pass parses b, as before. So merged_hash reads the same
+// document either way, and keeps its own read and its errors: a file the
+// typed decode refuses has no record, and bytes that changed since the
+// decode, or that it never saw, are parsed.
+//
+// Taken before the commit it runs ahead of (classifyAndCount, coldHierarchyWith):
+// configs is the commit before this pass, as commitFlatFrom reads it.
+func (m *ConfigManager) recordedTenantDocs(scan *treeScan) func(absPath string, b []byte) *config.TenantDoc {
+	if scan == nil {
+		return nil
+	}
+	m.mu.RLock()
+	configs := m.flat.configs
+	m.mu.RUnlock()
+	return func(absPath string, b []byte) *config.TenantDoc {
+		rel, err := filepath.Rel(scan.AbsRoot, absPath)
+		if err != nil {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		cfg, ok := scan.Partials[rel]
+		if !ok {
+			if cfg, ok = configs[rel]; !ok {
+				return nil
+			}
+		}
+		return cfg.WrittenTenantsOf(bytesSum(scan.Files[rel], b))
+	}
+}
+
+// bytesSum is the SHA-256 of b (hex, TreeFile.Hash's form): f.Hash when b
+// is f.Data itself — a cold load hands out the bytes the walk hashed — else
+// computed.
+func bytesSum(f *config.TreeFile, b []byte) string {
+	if f != nil && f.Data != nil && len(f.Data) == len(b) && (len(b) == 0 || &f.Data[0] == &b[0]) {
+		return f.Hash
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // tenantsByFile is tenants' IDs grouped by source file — every tenant of a

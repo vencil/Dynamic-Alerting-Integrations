@@ -264,8 +264,10 @@ type effectiveResolver struct {
 	// every tenant it declares that this resolver resolves: a
 	// ScopeEffective over a file declaring T tenants parsed it T times.
 	// Keyed by absolute path; the bytes are the scan's own (bytesOf), so
-	// one key always names the same bytes. Lives and dies with the
-	// resolver — one ResolveEffective / ScopeEffective call.
+	// one key always names the same bytes. Seeded with the records of the
+	// files the build decoded (readTenantDocs): those are not parsed. Lives
+	// and dies with the resolver — one ResolveEffective / ScopeEffective
+	// call.
 	docs map[string]*TenantDoc
 
 	// onTenantParse is a test seam, nil in production: called once per
@@ -308,6 +310,22 @@ type effectiveResolver struct {
 // let the two disagree.
 func newEffectiveResolver(scan *TreeScan) *effectiveResolver {
 	return &effectiveResolver{scan: scan, defaultsByDir: scan.DefaultsCarriers().ByDir, docs: make(map[string]*TenantDoc)}
+}
+
+// readTenantDocs makes r read the records of the tenant files the build
+// over r's scan decoded (FlatBuild.FileConfigs, ThresholdConfig.written)
+// instead of parsing them: each one whose bytes are the scan's
+// (WrittenTenantsOf the file's hash), which bytesOf returns.
+func (r *effectiveResolver) readTenantDocs(built *FlatBuild) {
+	for name, cfg := range built.FileConfigs {
+		f := r.scan.Files[name]
+		if f == nil {
+			continue
+		}
+		if d := cfg.WrittenTenantsOf(f.Hash); d != nil {
+			r.docs[f.AbsPath] = d
+		}
+	}
 }
 
 // tenantDoc is absPath's bytes parsed once per resolver.
@@ -1132,36 +1150,6 @@ func foldDefaults(merged map[string]any, i int, pd ChainDefaults) (map[string]an
 	return deepMerge(merged, pd.block), nil
 }
 
-// TenantDoc is one tenant file taken through the first half of the tenant
-// merge — yaml.Unmarshal and normalizeYAMLToJSON — once, so a caller merging
-// every tenant a file declares parses the file once instead of once per
-// tenant (a file declaring T tenants was parsed T times per cold load
-// and per reload, each parse also paying yaml.v3's duplicate-key check over
-// the whole `tenants:` mapping — quadratic in T). The byte-input merge
-// (ComputeEffectiveConfig) is built on it, so the two cannot
-// drift: same merged result, same errors.
-//
-// ⛔ Isolation between the tenants sharing one TenantDoc — chosen: COPY, not
-// a read-only promise. tenantRaw hands each merge a deep copy of its own
-// `tenants.<id>` subtree; the shared document is written by nothing after
-// ParseTenantDoc returns. A read-only promise would have to hold for every
-// reader of effectiveParts.tenantRaw (EffectiveConfig.TenantOverridesRaw is
-// exported, and the guard reads it), which this package cannot enforce;
-// the copy costs one walk of that tenant's own block, not of the file.
-//
-// A syntax error is kept, not returned: every tenant merged from the file
-// gets it as its own `parse tenant: …` (*tenantParseError), at the same
-// point of its merge (after the defaults chain) as a per-tenant parse gave.
-// Safe to share across goroutines: built complete by ParseTenantDoc and only
-// read afterwards.
-type TenantDoc struct {
-	doc any   // normalizeYAMLToJSON of the document; nil when err != nil
-	err error // the yaml.Unmarshal error, unwrapped
-	// spell is, per tenant id, what normalizeKeys changed in its block.
-	// nil: nothing, for every tenant.
-	spell map[string]*keySpellings
-}
-
 // ParseTenantDoc parses one tenant file's bytes for ComputeMergedHash.
 //
 // parse-tree's verdict first (ADR-036 step 6, #3206; parse_verdict.go): a file
@@ -1174,171 +1162,7 @@ func ParseTenantDoc(b []byte) *TenantDoc {
 	if err != nil {
 		return &TenantDoc{err: err}
 	}
-	d := &TenantDoc{doc: doc}
-	// Each tenant's block keyed by the canonical dimensional
-	// spelling, before any merge reads it (normalizeKeys). The shared
-	// document is re-keyed here, once; tenantRaw copies from it.
-	if m, ok := doc.(map[string]any); ok {
-		if block, ok := m["tenants"].(map[string]any); ok {
-			for tid, body := range block {
-				b, ok := body.(map[string]any)
-				if !ok {
-					continue
-				}
-				// Re-keyed even with nothing to record: a lone retired
-				// spelling is folded too.
-				nb, s := normalizeKeysTaking(b, levelTakes) // #2031, #4253
-				block[tid] = nb
-				if s == nil {
-					continue
-				}
-				if d.spell == nil {
-					d.spell = make(map[string]*keySpellings)
-				}
-				d.spell[tid] = s
-			}
-		}
-	}
-	return d
-}
-
-// TenantRaw is tenantID's override block from the parsed file — a fresh
-// deep copy — or an error (the file did not parse, has no `tenants:`
-// mapping, or does not declare tenantID). For the exporter's reload-side
-// readers that need one tenant's own block: reading it through here
-// keys the tenant the way the merge does.
-func (d *TenantDoc) TenantRaw(tenantID string) (map[string]any, error) {
-	return d.tenantRaw(tenantID)
-}
-
-// decodeTenantFile is yaml.Unmarshal into `any` + normalizeYAMLToJSON — the
-// same parse, the same errors — except that the keys of the top-level
-// `tenants:` mapping are the tenant ids the flat plane serves.
-//
-// The flat plane decodes `tenants:` into a map[string] (ParseConfigFile, and
-// simulate's tenant enumeration in source.go), so a key is its scalar TEXT
-// as yaml.v3 decodes it into a string: bare `010` is tenant "010". The
-// generic decode types the same key as int 8, and normalizeYAMLToJSON can
-// only re-spell the decoded value ("8"), so the walker looked "010" up and
-// answered `not in file` — /effective 404, da-guard failing the whole scope,
-// the exporter skipping the tenant's merged_hash — for a tenant /metrics
-// serves. Likewise `0x1`, `007`, `1.0`, `2024-01-01`, `+1`, `.inf`.
-//
-// ⛔ Only the `tenants:` keys are re-keyed; normalizeYAMLToJSON's general
-// rule for every other mapping (a key inside a tenant's block, `defaults:`)
-// is unchanged. A file whose `tenants:` keys are all strings — every file
-// but the ones this fixes — pays one walk over the keys and nothing more;
-// a file with a non-string key re-decodes each tenant's body from its own
-// node, so two keys the generic decode collapses (`010` and `8` are both
-// int 8) keep their own bodies, as they do on the flat plane.
-//
-// It does NOT ask parse-tree; ParseTenantDoc, its one caller, does first.
-func decodeTenantFile(b []byte) (any, error) {
-	var root yaml.Node
-	if err := yaml.Unmarshal(b, &root); err != nil {
-		return nil, err
-	}
-	if root.Kind == 0 {
-		// Empty input: yaml.Unmarshal leaves `any` nil, no error.
-		return nil, nil
-	}
-	var raw any
-	if err := root.Decode(&raw); err != nil {
-		return nil, err
-	}
-	doc := normalizeYAMLToJSON(raw)
-	m, ok := doc.(map[string]any)
-	if !ok {
-		return doc, nil
-	}
-	if block, ok := tenantsBlockByKeyText(&root); ok {
-		m["tenants"] = block
-	}
-	if block, ok := m["tenants"].(map[string]any); ok {
-		withTenantThresholdLeaves(block, mappingValue(documentMapping(&root), "tenants")) // #3250
-	}
-	// A scalar `_profile` is its text, as on the flat plane: bare
-	// `010` names profile "010", not int 8.
-	if block, ok := m["tenants"].(map[string]any); ok && tenantsWriteProfile(block) {
-		texts := profileTexts(root.Decode)
-		for tid, body := range block {
-			if b, ok := body.(map[string]any); ok {
-				withProfileText(b, texts, tid)
-			}
-		}
-	}
-	return doc, nil
-}
-
-// tenantsBlockByKeyText rebuilds the top-level `tenants:` mapping of the
-// parsed document keyed by each key's string decode (see decodeTenantFile).
-// ok=false — keep the generic decode — when there is no such mapping, every
-// key already is a string, or a key is not a plain scalar (a merge key
-// `<<`, an alias): shapes the flat plane's typed decode does not key by
-// text either, left exactly as before.
-func tenantsBlockByKeyText(root *yaml.Node) (map[string]any, bool) {
-	n := root
-	if n.Kind == yaml.DocumentNode && len(n.Content) == 1 {
-		n = n.Content[0]
-	}
-	if n.Kind != yaml.MappingNode {
-		return nil, false
-	}
-	var tn *yaml.Node
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		if k := n.Content[i]; k.Kind == yaml.ScalarNode && k.ShortTag() == "!!str" && k.Value == "tenants" {
-			tn = n.Content[i+1]
-		}
-	}
-	if tn != nil && tn.Kind == yaml.AliasNode {
-		tn = tn.Alias
-	}
-	if tn == nil || tn.Kind != yaml.MappingNode {
-		return nil, false
-	}
-	retype := false
-	for i := 0; i+1 < len(tn.Content); i += 2 {
-		k := tn.Content[i]
-		if k.Kind != yaml.ScalarNode || k.ShortTag() == "!!merge" {
-			return nil, false
-		}
-		if k.ShortTag() != "!!str" {
-			retype = true
-		}
-	}
-	if !retype {
-		return nil, false
-	}
-	block := make(map[string]any, len(tn.Content)/2)
-	for i := 0; i+1 < len(tn.Content); i += 2 {
-		var id string
-		if err := tn.Content[i].Decode(&id); err != nil {
-			return nil, false
-		}
-		var body any
-		if err := tn.Content[i+1].Decode(&body); err != nil {
-			return nil, false
-		}
-		block[id] = normalizeYAMLToJSON(body)
-	}
-	return block, true
-}
-
-// tenantRaw is tenantID's override block — a fresh deep copy, see TenantDoc —
-// or the error the per-tenant parse + extractTenantRaw gave: a fresh
-// *tenantParseError per call (errors.As / DecodeError attribution unchanged).
-func (d *TenantDoc) tenantRaw(tenantID string) (map[string]any, error) {
-	if d.err != nil {
-		return nil, &tenantParseError{err: d.err}
-	}
-	raw, err := extractTenantRaw(d.doc, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	// A threshold written as null is no write: taken out here, so
-	// the platform overlay and the profile fill see the key as absent and
-	// the layer below shows through, as on /metrics (ParseConfigFile).
-	return withoutNullThresholds(deepCopyMap(raw)), nil
+	return newTenantDoc(doc)
 }
 
 // tenantMerge is tenantSideOf's result: the effective parts it fills
@@ -1456,32 +1280,6 @@ func mergeInto(result, override map[string]any) {
 	}
 }
 
-func deepCopyMap(m map[string]any) map[string]any {
-	if m == nil {
-		return make(map[string]any)
-	}
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = deepCopyValue(v)
-	}
-	return out
-}
-
-func deepCopyValue(v any) any {
-	switch t := v.(type) {
-	case map[string]any:
-		return deepCopyMap(t)
-	case []any:
-		arr := make([]any, len(t))
-		for i := range t {
-			arr[i] = deepCopyValue(t[i])
-		}
-		return arr
-	default:
-		return v
-	}
-}
-
 func normalizeYAMLToJSON(v any) any {
 	switch t := v.(type) {
 	case map[any]any:
@@ -1527,34 +1325,6 @@ func extractDefaultsBlock(doc any) map[string]any {
 func defaultsWrapper(m map[string]any) (map[string]any, bool) {
 	inner, ok := m["defaults"].(map[string]any)
 	return inner, ok
-}
-
-func extractTenantRaw(doc any, tenantID string) (map[string]any, error) {
-	m, ok := doc.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("tenant file has non-dict root")
-	}
-	tenantsBlock, ok := m["tenants"].(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("tenant file missing 'tenants' key")
-	}
-	val, present := tenantsBlock[tenantID]
-	if present && val == nil {
-		// `tenants:\n  t1:\n` — a tenant declared with a null (empty) body.
-		// The walker counts it and the exporter's flat plane serves it with
-		// the inherited defaults, so the merge must too: an empty override,
-		// not "not in file" (#1677 F2). Before this, /effective 500'd on it,
-		// da-guard failed the whole scope, and the exporter's own merged hash
-		// for the tenant was skipped. describe_tenant.py maps the same body
-		// to `{}` at ingest. A non-mapping, non-null body (`t1: 5`) still
-		// errors below.
-		return map[string]any{}, nil
-	}
-	raw, ok := val.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("tenant %q not in file", tenantID)
-	}
-	return raw, nil
 }
 
 func canonicalJSON(data any) ([]byte, error) {
