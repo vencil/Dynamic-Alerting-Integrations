@@ -114,26 +114,33 @@ func TestMergeInto_NullNestedUnderThresholdKey_KeepsInheritedValue(t *testing.T)
 	}
 }
 
-func TestComputeEffectiveConfig_NullThreshold_MatchesEmittingPath(t *testing.T) {
+func TestScopeEffective_NullThreshold_MatchesEmittingPath(t *testing.T) {
 	t.Parallel()
 
-	// End-to-end over the bytes the /effective handler actually feeds in,
-	// using the real shipped shape: `defaults:` holds unquoted numbers,
-	// tenant values are quoted strings.
-	defaults := []byte("defaults:\n  mysql_connections: 80\n  container_memory: 85\n")
-	tenant := []byte("tenants:\n  tenant-a:\n    mysql_connections: ~\n    container_memory: \"disable\"\n")
-
-	merged, err := computeEffectiveConfigBytes(tenant, "tenant-a", [][]byte{defaults}, nil)
+	// End-to-end over a tree on disk in the real shipped shape:
+	// `defaults:` holds unquoted numbers, tenant values are quoted strings.
+	// Both maps are judged: the reported view (what /effective answers) and
+	// the leaf-by-leaf merge (MergedConfig, what da-guard's required-fields
+	// check reads).
+	_, ec, err := scopedTenant(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  container_memory: 85\n",
+		"tenant-a.yaml":  "tenants:\n  tenant-a:\n    mysql_connections: ~\n    container_memory: \"disable\"\n",
+	}, "tenant-a")
 	if err != nil {
-		t.Fatalf("computeEffectiveConfigBytes: %v", err)
+		t.Fatalf("ScopeEffective: %v", err)
+	}
+	if ec == nil {
+		t.Fatal("tenant-a missing from the scope")
 	}
 
-	// 80 is what collector.go emits for this tenant, so 80 is what the
-	// diagnostic must report.
-	if got, ok := merged["mysql_connections"]; !ok || got != 80 {
-		t.Errorf("mysql_connections: /effective must agree with the emitted series (80), got %v (present=%v)", got, ok)
-	}
-	if merged["container_memory"] != "disable" {
-		t.Errorf(`container_memory: want "disable", got %v`, merged["container_memory"])
+	for name, m := range map[string]map[string]any{"view": ec.EffectiveConfig, "MergedConfig": ec.MergedConfig} {
+		// 80 is what collector.go emits for this tenant, so 80 is what the
+		// diagnostic must report.
+		if got, ok := m["mysql_connections"]; !ok || got != 80 {
+			t.Errorf("%s: mysql_connections: /effective must agree with the emitted series (80), got %v (present=%v)", name, got, ok)
+		}
+		if m["container_memory"] != "disable" {
+			t.Errorf(`%s: container_memory: want "disable", got %v`, name, m["container_memory"])
+		}
 	}
 }

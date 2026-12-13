@@ -10,7 +10,7 @@ the actual guard logic lives in Go for two reasons:
   1. The guard library (components/.../internal/guard) operates on
      the same effective-config maps the threshold-exporter produces
      at runtime — duplicating in Python would invite drift.
-  2. ADR-017 deepMerge semantics live in pkg/config/. The Python
+  2. ADR-017 merge semantics live in pkg/config/. The Python
      tools do not reproduce that merge: they read its result from
      `da-guard effective` (`_lib_tenant_values.load_effective`).
      Shelling out is one process boundary, not a contract.

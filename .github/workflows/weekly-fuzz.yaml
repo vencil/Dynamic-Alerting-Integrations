@@ -2,7 +2,7 @@ name: Weekly Fuzz
 
 # P2-11 follow-on: weekly fuzz run for the Go fuzz functions in
 # `components/threshold-exporter/app/pkg/config/fuzz_test.go` (parsers
-# + deepMerge). The fuzz functions live behind the standard `go test
+# + mergeInto). The fuzz functions live behind the standard `go test
 # -fuzz=` flag and are NOT exercised by the main `go test ./...` suite,
 # so without a scheduled job they run only when a developer manually
 # remembers to invoke them.

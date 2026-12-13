@@ -77,11 +77,13 @@ package main
 //       _defaults.yaml, and /metrics emits no row for a subtree-only key.
 // On those rows parity still proves only reader-vs-reader agreement.
 //
-// Chain discovery: MergedHash / EffectiveConfig read the defaults chain out of
-// golden.json on purpose (they isolate the merge core). The chain itself is
-// derived from the tree, and compared with Python's, by TestGoldenParity_ScannerChainOrder (the
+// Chain discovery: MergedHash reads the defaults chain out of golden.json on
+// purpose (it isolates the merge core). The chain itself is derived from the
+// tree, and compared with Python's, by TestGoldenParity_ScannerChainOrder (the
 // exporter's /metrics chain, TreeScan.InheritanceGraph) and ResolveEffective
-// (pkg/config ResolveEffective, behind tenant-api /effective and da-guard).
+// (pkg/config ResolveEffective, behind tenant-api /effective);
+// EffectiveConfig reads the tree through pkg/config ScopeEffective, da-guard's
+// reader.
 //
 // Known gaps (a mutation there leaves this oracle green):
 //   - ADR-017's `_routing` null opt-out is enforced by the Python route
@@ -108,10 +110,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"strings"
 	"testing"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -231,19 +230,23 @@ func TestGoldenParity_MergedHash(t *testing.T) {
 	}
 }
 
-// TestGoldenParity_EffectiveConfig compares the merged dict structure against
-// golden. This is stricter than the hash — it catches hash collisions and
-// type coercion drift (e.g. int vs float64 producing the same 16-char hash
-// by coincidence but different structural output). If merged_hash passes
-// but this fails, something semantically equivalent has shifted.
+// TestGoldenParity_EffectiveConfig compares the effective config da-guard
+// reads — the reported view of each tenant in config.ScopeEffective over the
+// fixture tree — against golden. This is stricter than the hash — it catches
+// hash collisions and type coercion drift (e.g. int vs float64 producing the
+// same 16-char hash by coincidence but different structural output). If
+// merged_hash passes but this fails, something semantically equivalent has
+// shifted.
 //
-// ⚠️ golden.json's effective_config is the reported view, this leg the
-// leaf-by-leaf merge (ComputeEffectiveConfig). The two part on one set of keys by
-// design: a `_` key (not a routing key) a SUBTREE `_defaults.yaml` writes is
-// kept by the merge and laid by no plane's view. Those keys are left out on
-// both sides here (subtreeNotCarriedKeys); TestGoldenParity_ResolveEffective
-// compares the view whole, and merged_hash, which hashes them as written,
-// still pins them.
+// golden.json's effective_config is the reported view (describe_tenant.py
+// reads it off `da-guard effective`), so the view is compared whole: not the
+// guard's leaf-by-leaf merge (EffectiveConfig.MergedConfig), which keeps
+// each layer's spelling of a threshold side by side, merges a schedule leaf
+// by leaf with the mapping below it, and keeps a `_` key a SUBTREE
+// `_defaults.yaml` writes — shapes the view does not have by design.
+// TestGoldenParity_ResolveEffective compares the same view through the
+// per-tenant reader (tenant-api /effective); this leg reads it through the
+// scope reader da-guard runs, the guard's maps built beside it.
 func TestGoldenParity_EffectiveConfig(t *testing.T) {
 	t.Parallel()
 	entries := loadGolden(t)
@@ -253,32 +256,19 @@ func TestGoldenParity_EffectiveConfig(t *testing.T) {
 		g := g
 		t.Run(fmt.Sprintf("%s_%s", g.Scenario, g.TenantID), func(t *testing.T) {
 			confD := filepath.Join(root, "tests", "golden", "fixtures", g.FixtureDir, "conf.d")
-			tenantPath := filepath.Join(confD, g.SourceFile)
-			tenantBytes, err := os.ReadFile(tenantPath)
+			scoped, err := config.ScopeEffective(confD, "", config.ScanOptions{}, fixedNow)
 			if err != nil {
-				t.Fatalf("read %s: %v", tenantPath, err)
+				t.Fatalf("ScopeEffective(%s): %v", confD, err)
 			}
-			var defaultsBytes [][]byte
-			for _, rel := range g.DefaultsChain {
-				b, err := os.ReadFile(filepath.Join(confD, rel))
-				if err != nil {
-					t.Fatalf("read defaults: %v", err)
+			var got map[string]any
+			found := false
+			for _, ec := range scoped.Tenants {
+				if ec.TenantID == g.TenantID {
+					got, found = ec.EffectiveConfig, true
 				}
-				defaultsBytes = append(defaultsBytes, b)
 			}
-
-			got, err := config.ComputeEffectiveConfig(tenantBytes, g.TenantID, defaultsBytes,
-				config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)})
-			if err != nil {
-				t.Fatalf("config.ComputeEffectiveConfig: %v", err)
-			}
-			want := make(map[string]any, len(g.EffectiveConfig))
-			for k, v := range g.EffectiveConfig {
-				want[k] = v
-			}
-			for k := range subtreeNotCarriedKeys(t, g.DefaultsChain, defaultsBytes) {
-				delete(got, k)
-				delete(want, k)
+			if !found {
+				t.Fatalf("tenant %q not in ScopeEffective(%s)", g.TenantID, confD)
 			}
 
 			// Compare via canonical JSON round-trip so int vs float coercion
@@ -288,7 +278,7 @@ func TestGoldenParity_EffectiveConfig(t *testing.T) {
 			if err != nil {
 				t.Fatalf("canonicalJSON(got): %v", err)
 			}
-			wantJSON, err := config.CanonicalJSON(want)
+			wantJSON, err := config.CanonicalJSON(g.EffectiveConfig)
 			if err != nil {
 				t.Fatalf("canonicalJSON(want): %v", err)
 			}
@@ -300,35 +290,6 @@ func TestGoldenParity_EffectiveConfig(t *testing.T) {
 			}
 		})
 	}
-}
-
-// subtreeNotCarriedKeys is the `_` keys (routing keys aside) the SUBTREE
-// files of chain — every entry with a directory part; the conf.d root's has
-// none — write in their defaults block (the `defaults:` mapping, or the
-// whole document without one): the keys a subtree does not carry
-// (config.SubtreeDefaultsRefusedKey less config.IsRoutingKey).
-func subtreeNotCarriedKeys(t *testing.T, chain []string, chainBytes [][]byte) map[string]bool {
-	t.Helper()
-	out := map[string]bool{}
-	for i, rel := range chain {
-		if !strings.Contains(rel, "/") {
-			continue
-		}
-		var doc map[string]any
-		if err := yaml.Unmarshal(chainBytes[i], &doc); err != nil {
-			t.Fatalf("decode %s: %v", rel, err)
-		}
-		block := doc
-		if d, ok := doc["defaults"].(map[string]any); ok {
-			block = d
-		}
-		for k := range block {
-			if config.SubtreeDefaultsRefusedKey(k) && !config.IsRoutingKey(k) {
-				out[k] = true
-			}
-		}
-	}
-	return out
 }
 
 // TestGoldenParity_ScannerChainOrder verifies that scanDirHierarchical picks
@@ -408,7 +369,7 @@ func TestGoldenParity_ScannerChainOrder(t *testing.T) {
 // ScopeEffective — and compares it with what Python describe_tenant.py
 // captured.
 //
-// Unlike the MergedHash / EffectiveConfig legs above, nothing is taken from
+// Unlike the MergedHash leg above, nothing is taken from
 // golden.json but the tenant id and the expectations: the tenant file is
 // located, the defaults chain discovered and ordered, and the merge run by
 // the Go code under test. So a chain-discovery divergence on this path (order,
