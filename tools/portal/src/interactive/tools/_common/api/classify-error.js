@@ -78,8 +78,13 @@ const REMEDY_COPY = Object.freeze({
   },
 });
 
-// Retry-After as delta-seconds; an HTTP-date or garbage gives null.
-function parseRetryAfterHeader(value) {
+/**
+ * The portal's one reader of a Retry-After header (RFC 9110 §10.2.3): whole
+ * seconds to wait, or null. tenant-api sends delta-seconds (`120`); anything
+ * else — an HTTP-date, `5s`, `-1`, `1.5`, an empty or missing header — is
+ * null, never a guess (`parseInt('5s')` would read it as 5).
+ */
+function parseRetryAfter(value) {
   if (value === null || value === undefined) return null;
   const s = String(value).trim();
   if (!/^\d+$/.test(s)) return null;
@@ -107,7 +112,7 @@ function classifyApiError(status, body, opts) {
   if (typeof b.retry_after_s === 'number' && b.retry_after_s >= 0) {
     retryAfterS = b.retry_after_s;
   } else {
-    retryAfterS = parseRetryAfterHeader(opts && opts.retryAfter);
+    retryAfterS = parseRetryAfter(opts && opts.retryAfter);
     if (retryAfterS === null && entry && typeof entry.retry_after_s === 'number') {
       retryAfterS = entry.retry_after_s;
     }
@@ -154,4 +159,5 @@ export {
   UNKNOWN_REMEDY,
   classifyApiError,
   apiErrorMessage,
+  parseRetryAfter,
 };

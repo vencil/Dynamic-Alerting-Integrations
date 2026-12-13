@@ -3,7 +3,7 @@ import RecipeBuilder from '../../recipe-builder.jsx';
 import { useCopyToClipboard } from '../../_common/hooks/useCopyToClipboard.js';
 import { useModalFocusTrap } from '../../_common/hooks/useModalFocusTrap.js';
 import { ERROR_CODES, classifyApiError, apiErrorMessage } from '../../_common/api/classify-error.js';
-import { apiFetch } from '../../_common/api/api-fetch.js';
+import { apiRequest } from '../../_common/api/api-request.js';
 import { holdSignIn } from '../../_common/auth/sign-in.js';
 
 /* ── i18n ──────────────────────────────────────────────────────────── */
@@ -43,20 +43,28 @@ const t = window.__t || ((zh, en) => en);
  * retry, and a missing or unknown code gets a generic message.
  * ─────────────────────────────────────────────────────────────────── */
 
+// No answer at all (network) is thrown: the callers' catch shows it.
+function answered(r) {
+  if (!r.ok && r.reason !== 'http') throw new Error(r.message || r.reason);
+  return r;
+}
+
 function defaultFetchTenant(tenantId) {
-  return apiFetch(`/api/v1/tenants/${encodeURIComponent(tenantId)}`)
-    .then((r) => { if (!r.ok) throw new Error(`load failed: HTTP ${r.status}`); return r.json(); });
+  return apiRequest(`/api/v1/tenants/${encodeURIComponent(tenantId)}`).then(answered)
+    .then((r) => { if (!r.ok) throw new Error(`load failed: HTTP ${r.status}`); return r.data; });
 }
 
 function defaultSaveCustomAlerts(tenantId, payload) {
-  return apiFetch(`/api/v1/tenants/${encodeURIComponent(tenantId)}/custom-alerts`, {
+  return apiRequest(`/api/v1/tenants/${encodeURIComponent(tenantId)}/custom-alerts`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }).then((r) => r.json().catch(() => ({})).then((data) => ({
-    ok: r.ok, status: r.status, data,
-    retryAfter: r.headers && r.headers.get ? r.headers.get('Retry-After') : null,
-  })));
+    body: payload,
+  }).then(answered).then((r) => ({
+    // Read by status: a committed STATE_RELOAD_FAILED is shown by its code.
+    ok: r.status >= 200 && r.status < 300,
+    status: r.status,
+    data: r.data || {},
+    retryAfter: r.retryAfterS == null ? null : String(r.retryAfterS),
+  }));
 }
 
 function summarizeRecipe(rec) {

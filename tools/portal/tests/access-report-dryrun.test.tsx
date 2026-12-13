@@ -463,3 +463,28 @@ describe('AccessReportDryRun — coarse alignment (same-source iron law)', () =>
     expect(screen.queryByText('No change on the three org-gate axes')).toBeNull();
   });
 });
+
+// The 429 card reads the wait from the shared Retry-After reader
+// (_common/api/classify-error.js parseRetryAfter): a header the server did not
+// write as whole seconds gives no number, never a guess like parseInt('5s').
+describe('AccessReportDryRun — 429 Retry-After header', () => {
+  function rateLimited(retryAfter: string) {
+    return () => Promise.resolve({
+      ok: false,
+      status: 429,
+      headers: { get: (h: string) => (h === 'Retry-After' ? retryAfter : null) },
+      json: () => Promise.reject(new Error('no json body')),
+    } as any);
+  }
+
+  it('whole seconds in the header → the wait is shown', async () => {
+    await renderSelectRun(rateLimited('7'));
+    expect(await screen.findByText(/Retry in about 7s/)).toBeInTheDocument();
+  });
+
+  it('a header that is not whole seconds → no wait is invented', async () => {
+    await renderSelectRun(rateLimited('7s'));
+    expect(await screen.findByText(/Retry shortly/)).toBeInTheDocument();
+    expect(screen.queryByText(/Retry in about/)).toBeNull();
+  });
+});

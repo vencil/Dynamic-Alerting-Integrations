@@ -67,9 +67,16 @@ purpose: |
 
 import { useState, useEffect, useCallback, useRef } from "react";  // TRK-233 ESM import
 
-import { apiFetch } from '../../_common/api/api-fetch.js';
+import { apiRequest } from '../../_common/api/api-request.js';
 
 const VIEWS_ENDPOINT = '/api/v1/views';
+
+// The message for a refused or unsent save / delete.
+function writeFailure(r, verb) {
+  if (r.reason === 'network') return `Network error while ${verb === 'save' ? 'saving' : 'deleting'} view.`;
+  if (r.status === 403) return 'Permission denied: write access required.';
+  return (r.data && r.data.error) || `Failed to ${verb} view (HTTP ${r.status}).`;
+}
 
 function useSavedViews(onError) {
   const [views, setViews] = useState([]);
@@ -95,42 +102,40 @@ function useSavedViews(onError) {
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const resp = await apiFetch(VIEWS_ENDPOINT);
-      if (resp.status === 404 || resp.status === 403) {
-        // 404: endpoint not deployed (likely demo mode / static-docs).
-        // 403: the caller may not read saved views (#3160 — an
-        // org-scoped "*" rule is refused by design), not a failure.
-        // Silent — panel hides itself via the `reachable` flag.
+      const r = await apiRequest(VIEWS_ENDPOINT);
+      if (r.reason === 'network' || r.status === 404 || r.status === 403) {
+        // network: no API here (demo / static docs) — not toasted; the
+        //   caller reports failures only on mutations the user starts.
+        // 404: endpoint not deployed.
+        // 403: the caller may not read saved views (#3160 — an org-scoped
+        //   "*" rule is refused by design), not a failure.
+        // The panel hides itself via the `reachable` flag.
         setReachable(false);
         setViews([]);
         return;
       }
-      if (!resp.ok) {
-        const detail = await resp.text().catch(() => resp.statusText);
-        if (onErrorRef.current) {
-          onErrorRef.current(`Failed to list saved views: ${detail || resp.status}`);
-        }
+      if (!r.ok) {
+        const detail = (r.data && r.data.error) || r.status;
+        if (onErrorRef.current) onErrorRef.current(`Failed to list saved views: ${detail}`);
         return;
       }
-      const data = await resp.json().catch(() => undefined);
       // GET /api/v1/views returns ViewResponse[] (#3231). Anything else
       // is a contract break, so it is reported rather than shown as an
       // empty list.
-      if (!Array.isArray(data)) {
+      if (!Array.isArray(r.data)) {
         setViews([]);
         if (onErrorRef.current) {
           onErrorRef.current('Failed to list saved views: the response is not a list of views.');
         }
         return;
       }
-      setViews(data);
+      setViews(r.data);
       setReachable(true);
     } catch (err) {
-      // Network failure — treat as unreachable but don't toast
-      // (demo mode is the common cause). Caller surfaces details
-      // only on user-initiated mutations.
+      // A refused path (a bug): reported, never shown as an empty list.
       setReachable(false);
       setViews([]);
+      if (onErrorRef.current) onErrorRef.current(String(err && err.message));
     } finally {
       setLoading(false);
     }
@@ -158,56 +163,29 @@ function useSavedViews(onError) {
         if (onErrorRef.current) onErrorRef.current('Saved view supports at most 20 filter entries.');
         return false;
       }
-      try {
-        const resp = await apiFetch(`${VIEWS_ENDPOINT}/${encodeURIComponent(id)}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            label,
-            description: description || '',
-            filters: filters || {},
-          }),
-        });
-        if (!resp.ok) {
-          const body = await resp.json().catch(() => ({ error: resp.statusText }));
-          if (resp.status === 403) {
-            if (onErrorRef.current) onErrorRef.current('Permission denied: write access required.');
-          } else {
-            if (onErrorRef.current) onErrorRef.current(body.error || `Failed to save view (HTTP ${resp.status}).`);
-          }
-          return false;
-        }
-        await reload();
-        return true;
-      } catch (err) {
-        if (onErrorRef.current) onErrorRef.current('Network error while saving view.');
+      const r = await apiRequest(`${VIEWS_ENDPOINT}/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: { label, description: description || '', filters: filters || {} },
+      });
+      if (!r.ok) {
+        if (onErrorRef.current) onErrorRef.current(writeFailure(r, 'save'));
         return false;
       }
+      await reload();
+      return true;
     },
     [reload]  // reload is stable (empty-dep useCallback); no onError dep needed
   );
 
   const remove = useCallback(
     async (id) => {
-      try {
-        const resp = await apiFetch(`${VIEWS_ENDPOINT}/${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-        });
-        if (!resp.ok) {
-          const body = await resp.json().catch(() => ({ error: resp.statusText }));
-          if (resp.status === 403) {
-            if (onErrorRef.current) onErrorRef.current('Permission denied: write access required.');
-          } else {
-            if (onErrorRef.current) onErrorRef.current(body.error || `Failed to delete view (HTTP ${resp.status}).`);
-          }
-          return false;
-        }
-        await reload();
-        return true;
-      } catch (err) {
-        if (onErrorRef.current) onErrorRef.current('Network error while deleting view.');
+      const r = await apiRequest(`${VIEWS_ENDPOINT}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!r.ok) {
+        if (onErrorRef.current) onErrorRef.current(writeFailure(r, 'delete'));
         return false;
       }
+      await reload();
+      return true;
     },
     [reload]  // reload is stable; ref-based onError doesn't need dep
   );

@@ -14,7 +14,7 @@ import { styles } from './tenant-manager/styles.js';
 import { generateMaintenanceYaml, generateSilentModeYaml } from './tenant-manager/utils/yaml-generators.js';
 import { useTenantData } from './tenant-manager/hooks/useTenantData.js';
 import { expectedExporterKindsOf, declaresExporter, exporterFilterOptions } from './tenant-manager/utils/expected-exporters.js';
-import { apiFetch, ApiPathError } from './_common/api/api-fetch.js';
+import { apiRequest, useApiMutation } from './_common/api/api-request.js';
 import { useSavedViews } from './tenant-manager/hooks/useSavedViews.js';
 import { GroupSidebar } from './tenant-manager/components/GroupSidebar.jsx';
 import { ApiNotificationToast } from './tenant-manager/components/ApiNotificationToast.jsx';
@@ -33,7 +33,6 @@ import { useURLState } from './_common/hooks/useURLState.js';
 import { useVirtualGrid } from './_common/hooks/useVirtualGrid.js';
 import { Loading } from './_common/components/Loading.jsx';
 import { EmptyState } from './_common/components/EmptyState.jsx';
-import { classifyApiError, apiErrorMessage, ERROR_CODES } from './_common/api/classify-error.js';
 
 // `t` and `__DA_LANG` stay as window globals (jsx-loader.html injects
 // them at host-page level; the dist bundle inherits these from the host
@@ -217,47 +216,50 @@ export default function TenantManager() {
 
   // Fetch user identity from /api/v1/me (auth-aware)
   useEffect(() => {
+    const controller = new AbortController();
     const fetchMe = async () => {
+      let r;
       try {
-        const resp = await apiFetch('/api/v1/me');
-        if (resp.ok) {
-          const data = await resp.json();
-          setAuthUser(data);
-          // Check if user has any write permissions
-          const hasWrite = Object.values(data.permissions || {}).some(
-            perms => perms.includes('write') || perms.includes('admin')
-          );
-          setCanWrite(hasWrite);
-          setAuthState('ok');
-        } else if (resp.status === 403) {
-          // Authenticated but no tenant access — RBAC / PlatformAdminNonOrgScoped
-          // returns 403. This carries NO identity payload, so we deliberately do
-          // NOT setAuthUser (authUser-gated UI must stay off). We degrade exactly
-          // as the server said: no write access, show a "no access" notice.
-          setCanWrite(false);
-          setAuthState('forbidden');
-        } else if (resp.status === 401) {
-          // ADR-027 §5: oauth2-proxy answers /api/ without a session with
-          // 401 (--api-route); apiFetch has sent the browser to sign in,
-          // coming back here — unless it was a 401 right after signing in,
-          // when the page stays and shows the refusal banner instead of
-          // looping through the IdP.
-          setCanWrite(false);
-          setAuthState('unauthenticated');
-        } else {
-          // Any other status (5xx, 404 from a proxy, ...): who the caller is
-          // is unknown, so no writes — and the page says why.
-          setCanWrite(false);
-          setAuthStatus(resp.status);
-          setAuthState('unavailable');
-        }
-      } catch (e) {
+        r = await apiRequest('/api/v1/me', { signal: controller.signal });
+      } catch (_e) {
+        r = { ok: false, reason: 'network' }; // a refused path: no identity
+      }
+      if (r.reason === 'aborted') return;
+      if (r.ok) {
+        const data = r.data || {};
+        setAuthUser(data);
+        // Since #2520 a caller no rule matches gets 200 with empty
+        // permissions: no write, and IdentityStrip says so.
+        const hasWrite = Object.values(data.permissions || {}).some(
+          perms => perms.includes('write') || perms.includes('admin')
+        );
+        setCanWrite(hasWrite);
+        setAuthState('ok');
+      } else if (r.reason === 'network') {
         // No auth endpoint available — demo mode, read-only (#3306).
         setAuthState('demo');
-        console.info('No /api/v1/me endpoint — running in demo mode');
+      } else if (r.status === 403) {
+        // A proxy in front refused the signed-in caller (tenant-api itself
+        // answers /me with 200 or 401). No identity payload: authUser stays
+        // null, so authUser-gated UI stays off.
+        setCanWrite(false);
+        setAuthState('forbidden');
+      } else if (r.status === 401) {
+        // ADR-027 §5: apiFetch has sent the browser to sign in — unless it
+        // was a 401 right after signing in, when the page stays and shows
+        // the refusal banner instead of looping through the IdP.
+        setCanWrite(false);
+        setAuthState('unauthenticated');
+      } else {
+        // Any other status (5xx, 404 from a proxy, ...): who the caller is
+        // is unknown, so no writes — and the page says why.
+        setCanWrite(false);
+        setAuthStatus(r.status);
+        setAuthState('unavailable');
       }
     };
     fetchMe();
+    return () => controller.abort();
   }, []);
 
   // LD-6 P7: first-visit callout — only for an authed user (demo mode
@@ -297,24 +299,27 @@ export default function TenantManager() {
     };
     const fetchPRs = async () => {
       if (stopped || document.hidden) return;
+      let r;
       try {
-        const resp = await apiFetch('/api/v1/prs');
-        if (resp.status === 404) {
-          stop();
-          return;
-        }
-        if (resp.ok) {
-          const data = await resp.json();
-          setPendingPRs(data.pending_prs || []);
-          const byTenant = {};
-          for (const pr of (data.pending_prs || [])) {
-            if (pr.tenant_id) byTenant[pr.tenant_id] = pr;
-          }
-          setPrByTenant(byTenant);
-        }
-      } catch (e) {
-        // Network error (or no API at all): try again at the next tick.
+        r = await apiRequest('/api/v1/prs');
+      } catch (_e) {
+        stop(); // a refused path: polling it again would only repeat that
+        return;
       }
+      if (r.status === 404) {
+        stop();
+        return;
+      }
+      if (r.ok && r.data) {
+        const prs = r.data.pending_prs || [];
+        setPendingPRs(prs);
+        const byTenant = {};
+        for (const pr of prs) {
+          if (pr.tenant_id) byTenant[pr.tenant_id] = pr;
+        }
+        setPrByTenant(byTenant);
+      }
+      // Anything else (network, 5xx): try again at the next tick.
     };
     const onVisibility = () => { if (!document.hidden) fetchPRs(); };
     fetchPRs();
@@ -444,47 +449,12 @@ export default function TenantManager() {
 
   const copyToClipboard = () => copy(modalData);
 
-  // Helper: call tenant-api with error handling (409 conflict, 403 forbidden, etc.)
-  const apiCall = async (url, options = {}) => {
-    try {
-      const resp = await apiFetch(url, {
-        headers: { 'Content-Type': 'application/json', ...options.headers },
-        ...options,
-      });
-      if (resp.ok) return { ok: true, data: await resp.json().catch(() => ({})) };
-      const body = await resp.json().catch(() => ({ error: resp.statusText }));
-      // #1073: STATE_RELOAD_FAILED is a write that WAS saved (committed:
-      // true) and that reads show once this server reloads it. Not a failure
-      // to undo: the caller keeps its optimistic state, and the toast is the
-      // server's own text, not the generic advice of its remedy (refresh).
-      if (body && body.code === ERROR_CODES.STATE_RELOAD_FAILED && body.committed === true) {
-        showNotification('warning', body.error);
-        return { ok: true, committed: true, data: {} };
-      }
-      // #3202: the message follows the code's remedy in the generated
-      // contract, not the status — a 409 GROUP_ID_UNAVAILABLE means "pick
-      // another id", not "someone else updated it, refresh"; a missing or
-      // unknown code gets the generic message, never "refresh and retry".
-      // The backend text is kept (TENANT_FILE_DIRTY / TENANT_GIT_MANAGED
-      // say there what to do).
-      const classified = classifyApiError(resp.status, body, {
-        retryAfter: resp.headers && resp.headers.get ? resp.headers.get('Retry-After') : null,
-      });
-      showNotification('error', apiErrorMessage(classified, body && body.error));
-      return { ok: false, status: resp.status, error: body.error, remedy: classified.remedy };
-    } catch (e) {
-      // A refused path is a bug, not a missing API: never report it as a
-      // local-only success.
-      if (e instanceof ApiPathError) {
-        showNotification('error', e.message);
-        return { ok: false, error: e.message };
-      }
-      // Network error: the request never reached tenant-api, so nothing
-      // was written — say so, never report it as done.
-      showNotification('error', t('無法連線到 tenant-api，變更沒有送出。', 'Could not reach tenant-api; the change was not sent.'));
-      return { ok: false, error: e && e.message };
-    }
-  };
+  // Group writes: a failure is reported as an error toast, a committed
+  // STATE_RELOAD_FAILED (saved, shown once this server reloads) as a warning.
+  const mutation = useApiMutation({
+    onError: (message) => showNotification('error', message),
+    onWarning: (message) => showNotification('warning', message),
+  });
 
   // Group writes change the list only once tenant-api has confirmed them
   // (200, or a committed STATE_RELOAD_FAILED): a refused or unsent write
@@ -504,9 +474,9 @@ export default function TenantManager() {
       showNotification('error', t(`群組 ID「${newGroup.id}」已存在，請改用其他 ID。`, `Group ID "${newGroup.id}" already exists. Choose a different one.`));
       return false;
     }
-    const result = await apiCall(`/api/v1/groups/${encodeURIComponent(newGroup.id)}`, {
+    const result = await mutation.run(`/api/v1/groups/${encodeURIComponent(newGroup.id)}`, {
       method: 'PUT',
-      body: JSON.stringify({ label: newGroup.label, description: '', members }),
+      body: { label: newGroup.label, description: '', members },
     });
     if (!result.ok) return false;
     setGroups(prev => ({
@@ -525,7 +495,7 @@ export default function TenantManager() {
     // be a real one, and the DELETE would reach it.
     if (!writable) return;
     if (!window.confirm(t('確定要刪除此群組？', 'Are you sure you want to delete this group?'))) return;
-    const result = await apiCall(`/api/v1/groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+    const result = await mutation.run(`/api/v1/groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
     if (!result.ok) return;
     setGroups(prev => { const next = { ...prev }; delete next[groupId]; return next; });
     setActiveGroupId(prev => (prev === groupId ? null : prev));
