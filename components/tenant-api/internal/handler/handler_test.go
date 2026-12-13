@@ -931,7 +931,7 @@ func TestBatchTenants_EmptyOperations(t *testing.T) {
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, "")
 
-	h := BatchTenants(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
+	h := batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
 	reqBody, _ := json.Marshal(BatchRequest{Operations: []BatchOperation{}})
 	body := bytes.NewBuffer(reqBody)
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", body)
@@ -940,7 +940,7 @@ func TestBatchTenants_EmptyOperations(t *testing.T) {
 	h(w, req)
 
 	if w.Code != http.StatusBadRequest {
-		t.Errorf("BatchTenants() status = %d, want %d, body: %s", w.Code, http.StatusBadRequest, w.Body.String())
+		t.Errorf("batchRoute() status = %d, want %d, body: %s", w.Code, http.StatusBadRequest, w.Body.String())
 	}
 }
 
@@ -950,7 +950,7 @@ func TestBatchTenants_InvalidJSON(t *testing.T) {
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, "")
 
-	h := BatchTenants(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
+	h := batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
 	body := bytes.NewBufferString("{invalid json")
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", body)
 	req.Header.Set("Content-Type", "application/json")
@@ -958,7 +958,7 @@ func TestBatchTenants_InvalidJSON(t *testing.T) {
 	h(w, req)
 
 	if w.Code != http.StatusBadRequest {
-		t.Errorf("BatchTenants() status = %d, want %d", w.Code, http.StatusBadRequest)
+		t.Errorf("batchRoute() status = %d, want %d", w.Code, http.StatusBadRequest)
 	}
 }
 
@@ -968,7 +968,7 @@ func TestBatchTenants_InvalidTenantID(t *testing.T) {
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, "")
 
-	h := BatchTenants(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
+	h := batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
 	reqBody, _ := json.Marshal(BatchRequest{
 		Operations: []BatchOperation{
 			{TenantID: "../bad", Patch: map[string]string{"_silent_mode": "warning"}},
@@ -982,7 +982,7 @@ func TestBatchTenants_InvalidTenantID(t *testing.T) {
 
 	// #2900: the refused op rejects the batch — 422 with per-op results.
 	if w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("BatchTenants() status = %d, want %d", w.Code, http.StatusUnprocessableEntity)
+		t.Fatalf("batchRoute() status = %d, want %d", w.Code, http.StatusUnprocessableEntity)
 	}
 	var resp BatchResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
@@ -1004,7 +1004,7 @@ func TestBatchTenants_PermissionDenied(t *testing.T) {
     permissions: [read]
 `)
 
-	h := BatchTenants(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
+	h := batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
 	reqBody, _ := json.Marshal(BatchRequest{
 		Operations: []BatchOperation{
 			{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}},
@@ -1022,7 +1022,7 @@ func TestBatchTenants_PermissionDenied(t *testing.T) {
 
 	// #2900: the refused op rejects the batch — 422 with per-op results.
 	if w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("BatchTenants() status = %d, want %d", w.Code, http.StatusUnprocessableEntity)
+		t.Fatalf("batchRoute() status = %d, want %d", w.Code, http.StatusUnprocessableEntity)
 	}
 	var resp BatchResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {

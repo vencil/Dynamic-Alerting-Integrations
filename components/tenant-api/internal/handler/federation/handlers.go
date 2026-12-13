@@ -200,6 +200,10 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 	}
 }
 
+// ListTokensQuery is the query ListFederationTokens reads (?tenant_id=); its
+// route declares it.
+var ListTokensQuery = []string{"tenant_id"}
+
 // ListFederationTokens handles GET /api/v1/federation/tokens?tenant_id=X.
 //
 // @Summary     List a tenant's federation tokens

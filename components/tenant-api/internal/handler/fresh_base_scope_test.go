@@ -360,7 +360,7 @@ func TestPRModeOrgScopeJudgedOnFreshBase(t *testing.T) {
 		if kind == "PUT" {
 			wrapWithRBACMiddleware(PutTenant(f.deps), mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		} else {
-			rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(BatchTenants(f.deps))).ServeHTTP(w, req)
+			rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(batchRoute(f.deps))).ServeHTTP(w, req)
 		}
 		return f, w, audit.n
 	}

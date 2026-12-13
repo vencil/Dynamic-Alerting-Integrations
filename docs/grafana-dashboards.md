@@ -540,7 +540,7 @@ kubectl delete configmap grafana-dashboard-shadow -n monitoring
 | `/health` | Liveness 探針 | HTTP 200 | 15s |
 | `/ready` | Readiness 探針（含 config 載入狀態） | HTTP 200 | 15s |
 | `/metrics` | Prometheus 指標端點 | HTTP 200 + 含 `user_threshold` | 30s |
-| `/api/v1/config` | 執行時配置 API | HTTP 200 + JSON | 60s |
+| `/api/v1/config` | 執行時配置 API | HTTP 200 + text/plain | 60s |
 
 ### Blackbox Exporter 配置
 

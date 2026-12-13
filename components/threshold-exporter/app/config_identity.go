@@ -103,11 +103,6 @@ func (id ConfigIdentity) doc() configIdentityDoc {
 // configIdentityHandler serves GET (and HEAD) /api/v1/config/identity.
 func configIdentityHandler(manager *ConfigManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
 		body, err := json.Marshal(manager.Identity().doc())
 		if err != nil { // not reachable: every field is a plain value
 			http.Error(w, "cannot encode identity", http.StatusInternalServerError)

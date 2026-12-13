@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
+	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/testutil"
@@ -109,6 +110,13 @@ func newRBACManager(t *testing.T, yaml string) *rbac.Manager {
 		t.Fatalf("rbac.NewManager: %v", err)
 	}
 	return mgr
+}
+
+// listTokensRoute is ListFederationTokens behind the query its route
+// declares (cmd/server routes.go): the handler reads Query(r), which only
+// AcceptQuery fills.
+func listTokensRoute(d *handler.Deps) http.HandlerFunc {
+	return handler.AcceptQuery(ListTokensQuery...)(ListFederationTokens(d)).ServeHTTP
 }
 
 func wrapWithRBACMiddleware(handler http.HandlerFunc, mgr *rbac.Manager, perm rbac.Permission, tenantIDFn func(*http.Request) string) http.Handler {

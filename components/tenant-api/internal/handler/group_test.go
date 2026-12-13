@@ -519,11 +519,11 @@ func TestGroupBatch_Success(t *testing.T) {
 	req.Header.Set("X-Forwarded-Groups", "admins")
 
 	w := httptest.NewRecorder()
-	h := GroupBatch(&Deps{State: mustDirState(configDir), Groups: groupMgr, Writer: writer, ConfigDir: configDir, RBAC: rbacMgr})
+	h := groupBatchRoute(&Deps{State: mustDirState(configDir), Groups: groupMgr, Writer: writer, ConfigDir: configDir, RBAC: rbacMgr})
 	rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
-		t.Fatalf("GroupBatch() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
+		t.Fatalf("groupBatchRoute() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
 	}
 
 	var resp GroupBatchResponse
@@ -554,11 +554,11 @@ func TestGroupBatch_GroupNotFound(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
-	h := asUnrestricted(rbacMgr, GroupBatch(&Deps{State: mustDirState(configDir), Groups: groupMgr, Writer: writer, ConfigDir: configDir, RBAC: rbacMgr}))
+	h := asUnrestricted(rbacMgr, groupBatchRoute(&Deps{State: mustDirState(configDir), Groups: groupMgr, Writer: writer, ConfigDir: configDir, RBAC: rbacMgr}))
 	h(w, req)
 
 	if w.Code != http.StatusNotFound {
-		t.Errorf("GroupBatch() status = %d, want %d", w.Code, http.StatusNotFound)
+		t.Errorf("groupBatchRoute() status = %d, want %d", w.Code, http.StatusNotFound)
 	}
 }
 
@@ -576,11 +576,11 @@ func TestGroupBatch_EmptyPatch(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
-	h := asUnrestricted(rbacMgr, GroupBatch(&Deps{State: mustDirState(configDir), Groups: groupMgr, Writer: writer, ConfigDir: configDir, RBAC: rbacMgr}))
+	h := asUnrestricted(rbacMgr, groupBatchRoute(&Deps{State: mustDirState(configDir), Groups: groupMgr, Writer: writer, ConfigDir: configDir, RBAC: rbacMgr}))
 	h(w, req)
 
 	if w.Code != http.StatusBadRequest {
-		t.Errorf("GroupBatch() status = %d, want %d", w.Code, http.StatusBadRequest)
+		t.Errorf("groupBatchRoute() status = %d, want %d", w.Code, http.StatusBadRequest)
 	}
 }
 

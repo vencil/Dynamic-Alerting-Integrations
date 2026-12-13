@@ -8,7 +8,8 @@ package main
 //
 //   - healthHandler — bare http.HandlerFunc shape, called directly
 //   - readyHandler(*ConfigManager) — closure, captures the manager
-//   - configViewHandler(*ConfigManager) — closure, captures the manager
+//   - configViewHandler(*ConfigManager) — closure, captures the manager,
+//     and reads the query the route table (routes.go) judged and handed it
 //
 // Keeping these in their own file isolates the transport layer from
 // boot wiring (main.go) and config logic (config*.go).
@@ -16,11 +17,13 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
+	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
 
 // healthHandler answers the K8s liveness probe. Always 200 once the
@@ -55,8 +58,20 @@ func readyHandler(manager *ConfigManager) http.HandlerFunc {
 // scheduled-override windows without waiting wall-clock time. Without it
 // the page resolves at the manager's clock, the one /metrics reads.
 // Both the silent modes and the thresholds are read at that one instant.
-func configViewHandler(manager *ConfigManager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func configViewHandler(manager *ConfigManager) func(http.ResponseWriter, *http.Request, url.Values) {
+	return func(w http.ResponseWriter, r *http.Request, q url.Values) {
+		// ?at= is judged before the first write: a time that does not
+		// parse (empty included) is a 400, not a page resolved at now.
+		resolveTime, overridden := manager.Now(), false
+		if v, ok := q["at"]; ok { // one value: the route refused two
+			parsed, err := time.Parse(time.RFC3339, v[0])
+			if err != nil {
+				http.Error(w, fmt.Sprintf("query parameter \"at\" must be an RFC 3339 time, e.g. 2006-01-02T15:04:05Z (got %q)", strictquery.Echo(v[0])), http.StatusBadRequest)
+				return
+			}
+			resolveTime, overridden = parsed, true
+		}
+
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprintf(w, "Config loaded: %v\n", manager.IsLoaded())
 		fmt.Fprintf(w, "Last reload:   %s\n", manager.LastReload().Format(time.RFC3339))
@@ -68,15 +83,8 @@ func configViewHandler(manager *ConfigManager) http.HandlerFunc {
 			return
 		}
 
-		// Determine resolve time: ?at=2006-01-02T15:04:05Z for debugging scheduled overrides
-		resolveTime := manager.Now()
-		if atParam := r.URL.Query().Get("at"); atParam != "" {
-			if parsed, err := time.Parse(time.RFC3339, atParam); err == nil {
-				resolveTime = parsed
-				fmt.Fprintf(w, "Resolve at:    %s (overridden)\n", resolveTime.Format(time.RFC3339))
-			} else {
-				fmt.Fprintf(w, "Resolve at:    now (invalid ?at= param: %v)\n", err)
-			}
+		if overridden {
+			fmt.Fprintf(w, "Resolve at:    %s (overridden)\n", resolveTime.Format(time.RFC3339))
 		}
 
 		// The built-in layer's off value (a key the platform ships no

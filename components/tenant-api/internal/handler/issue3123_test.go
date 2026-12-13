@@ -128,7 +128,7 @@ func i3123ListPRs(t *testing.T, mgr *rbac.Manager, d *Deps, identity func(*http.
 	req := httptest.NewRequest("GET", "/api/v1/prs"+query, nil)
 	req = identity(req)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(ListPRs(d), mgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(listPRsRoute(d), mgr, rbac.PermRead, nil).ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /prs%s = %d; body=%s", query, w.Code, w.Body.String())
 	}
@@ -400,7 +400,7 @@ func TestIssue3123_EmptyGroup_HiddenFromScopedCaller(t *testing.T) {
 	asMissing := func(w *httptest.ResponseRecorder) bool {
 		return w.Code == http.StatusNotFound && strings.ReplaceAll(w.Body.String(), "g-empty", "g-none") == missing.Body.String()
 	}
-	if w := visCall(t, f, d, GroupBatch(d), rbac.PermRead, "POST+batch", "g-empty", `{"patch":{"_silent_mode":"warning"}}`); !asMissing(w) {
+	if w := visCall(t, f, d, groupBatchRoute(d), rbac.PermRead, "POST+batch", "g-empty", `{"patch":{"_silent_mode":"warning"}}`); !asMissing(w) {
 		t.Errorf("POST /groups/g-empty/batch = %d %s, want the missing-group 404", w.Code, w.Body.String())
 	}
 	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-empty", `{"label":"x","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusConflict || w.Body.String() != i3123GroupIDUnavailableBody() {
@@ -447,7 +447,7 @@ func TestIssue3123_TenantList500DoesNotNameTenants(t *testing.T) {
 	for _, tc := range []struct {
 		path string
 		h    http.HandlerFunc
-	}{{"/api/v1/tenants", ListTenants(d)}, {"/api/v1/tenants/search", SearchTenants(d)}} {
+	}{{"/api/v1/tenants", ListTenants(d)}, {"/api/v1/tenants/search", searchRoute(d)}} {
 		req := httptest.NewRequest("GET", tc.path, nil)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
@@ -557,7 +557,7 @@ func TestIssue3123_AsyncBatch_TaskIDsUniqueAndBothRun(t *testing.T) {
 		req.Header.Set("X-Forwarded-Email", "ops@example.com")
 		req.Header.Set("X-Forwarded-Groups", "ops")
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(BatchTenants(d), mgr, rbac.PermWrite, nil).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(batchRoute(d), mgr, rbac.PermWrite, nil).ServeHTTP(w, req)
 		if w.Code != http.StatusAccepted {
 			t.Fatalf("async batch for %s = %d; body=%s", tenant, w.Code, w.Body.String())
 		}

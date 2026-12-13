@@ -246,9 +246,9 @@ func TestGroupInvisible_AnsweredLikeMissing(t *testing.T) {
 	calls := []call{
 		{"GET", GetGroup(d), rbac.PermRead, "GET", ""},
 		{"DELETE", DeleteGroup(d), rbac.PermWrite, "DELETE", ""},
-		{"batch", GroupBatch(d), rbac.PermRead, "POST+batch", `{"patch":{"_silent_mode":"warning"}}`},
-		{"batch empty patch", GroupBatch(d), rbac.PermRead, "POST+batch", `{"patch":{}}`},
-		{"batch bad JSON", GroupBatch(d), rbac.PermRead, "POST+batch", `{`},
+		{"batch", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{"patch":{"_silent_mode":"warning"}}`},
+		{"batch empty patch", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{"patch":{}}`},
+		{"batch bad JSON", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{`},
 	}
 	for _, c := range calls {
 		hidden := visCall(t, f, d, c.h, c.perm, c.method, "g-out", c.body)
@@ -333,7 +333,7 @@ func TestGroupBatch_PRMode_HidesUnreadableMembers(t *testing.T) {
 	}
 	d.PRTracker = &mockPlatformTracker{}
 
-	w := visCall(t, f, d, GroupBatch(d), rbac.PermRead, "POST+batch", "g-mixed", `{"patch":{"_silent_mode":"warning"}}`)
+	w := visCall(t, f, d, groupBatchRoute(d), rbac.PermRead, "POST+batch", "g-mixed", `{"patch":{"_silent_mode":"warning"}}`)
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body=%s", w.Code, w.Body.String())
 	}

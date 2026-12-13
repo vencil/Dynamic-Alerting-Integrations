@@ -107,7 +107,7 @@ func TestListPRs_Empty(t *testing.T) {
 	t.Parallel()
 	tracker := newTestTracker(t, []platform.PRInfo{})
 
-	h := asUnrestrictedOn(t, ListPRs, &Deps{PRTracker: tracker})
+	h := asUnrestrictedOn(t, listPRsRoute, &Deps{PRTracker: tracker})
 	req := httptest.NewRequest("GET", "/api/v1/prs", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -132,7 +132,7 @@ func TestListPRs_WithPRs(t *testing.T) {
 		{Number: 2, WebURL: "https://gh/2", State: "open", Title: "PR2", HeadRef: "tenant-api/db-b/20260406"},
 	})
 
-	h := asUnrestrictedOn(t, ListPRs, &Deps{PRTracker: tracker})
+	h := asUnrestrictedOn(t, listPRsRoute, &Deps{PRTracker: tracker})
 	req := httptest.NewRequest("GET", "/api/v1/prs", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -160,7 +160,7 @@ func TestListPRs_WithRegisteredPR(t *testing.T) {
 		HeadRef:  "tenant-api/db-a/20260406",
 	})
 
-	h := asUnrestrictedOn(t, ListPRs, &Deps{PRTracker: tracker})
+	h := asUnrestrictedOn(t, listPRsRoute, &Deps{PRTracker: tracker})
 	req := httptest.NewRequest("GET", "/api/v1/prs", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -187,7 +187,7 @@ func TestListPRs_FilterByTenant(t *testing.T) {
 		Number: 2, WebURL: "https://gh/2", State: "open", TenantID: "db-b",
 	})
 
-	h := asUnrestrictedOn(t, ListPRs, &Deps{PRTracker: tracker})
+	h := asUnrestrictedOn(t, listPRsRoute, &Deps{PRTracker: tracker})
 
 	// Filter for db-a only
 	req := httptest.NewRequest("GET", "/api/v1/prs?tenant=db-a", nil)
@@ -212,7 +212,7 @@ func TestListPRs_FilterByNonexistentTenant(t *testing.T) {
 		Number: 1, WebURL: "https://gh/1", State: "open", TenantID: "db-a",
 	})
 
-	h := asUnrestrictedOn(t, ListPRs, &Deps{PRTracker: tracker})
+	h := asUnrestrictedOn(t, listPRsRoute, &Deps{PRTracker: tracker})
 	req := httptest.NewRequest("GET", "/api/v1/prs?tenant=nonexistent", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -575,7 +575,7 @@ func TestBatchTenants_PRMode_AllInvalid(t *testing.T) {
 	mockClient := &mockPlatformClient{providerName: "github"}
 	mockTracker := &mockPlatformTracker{}
 
-	h := BatchTenants(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker})
+	h := batchRoute(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker})
 
 	batchReq := `{"operations":[{"tenant_id":"../etc/passwd","patch":{"_silent_mode":"warning"}}]}`
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", strings.NewReader(batchReq))
@@ -650,7 +650,7 @@ func TestBatchTenants_PRMode_ForgeForbidden(t *testing.T) {
 	}
 	mockTracker := &mockPlatformTracker{}
 
-	h := BatchTenants(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker})
+	h := batchRoute(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker})
 
 	batchReq := `{"operations":[{"tenant_id":"db-a","patch":{"_silent_mode":"warning"}}]}`
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", strings.NewReader(batchReq))

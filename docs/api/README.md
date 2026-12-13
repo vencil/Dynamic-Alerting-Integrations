@@ -100,7 +100,7 @@ curl -s http://localhost:8080/ready
 curl -s http://localhost:8080/api/v1/config
 ```
 
-加 `?at=<RFC 3339 時間>` 可以看排程式覆寫（時間窗）在那個時間點解析成什麼值，不用等到那個時間。
+加 `?at=<RFC 3339 時間>` 可以看排程式覆寫（時間窗）在那個時間點解析成什麼值，不用等到那個時間。`at` 不是 RFC 3339 時間（含空值 `?at=`）、出現兩次、帶了 `at` 以外的參數，或 query 無法解析時，回 400 `text/plain` 並點名問題，不會改用現在時間輸出整頁；只接受 `GET`（含 `HEAD`），其他方法回 405（[#4769](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4769)）。
 
 ### 範例
 

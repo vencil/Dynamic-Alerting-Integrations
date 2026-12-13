@@ -240,7 +240,7 @@ func TestWireTenantSnapshots_ReadersDoNotWaitForAPush(t *testing.T) {
 			go func() {
 				start := time.Now()
 				rec := httptest.NewRecorder()
-				asUnrestricted(d.RBAC, SearchTenants(d)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/search", nil))
+				asUnrestricted(d.RBAC, searchRoute(d)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/search", nil))
 				var resp SearchResponse
 				_ = json.Unmarshal(rec.Body.Bytes(), &resp)
 				r := result{took: time.Since(start), what: "search", loadErr: resp.ConfigDerivation.LoadError}

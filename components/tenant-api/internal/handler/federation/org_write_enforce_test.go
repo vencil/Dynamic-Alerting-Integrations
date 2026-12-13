@@ -125,7 +125,7 @@ func TestOrgWriteEnforce_ListFederationTokens(t *testing.T) {
 		req := httptest.NewRequest("GET", "/api/v1/federation/tokens?tenant_id="+fedOrgTenant, nil)
 		req = fedOrgIdentity(req, callerOrg)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(ListFederationTokens(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(listTokensRoute(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 		return w
 	}
 

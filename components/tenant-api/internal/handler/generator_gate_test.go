@@ -604,7 +604,7 @@ func TestGeneratorGate_GroupBatchRefusalShowsOnlyVisibleMembers(t *testing.T) {
 					testutil.Finding("k", orgEnfTenantOut, "", "hidden-tenant-detail"),
 					testutil.Finding("k", "", orgEnfTenantOut+".yaml", "hidden-file-detail"))
 			})
-			w := visCall(t, f, d, GroupBatch(d), rbac.PermRead, "POST+batch", "g-mixed", `{"patch":{"_silent_mode":"warning"}}`)
+			w := visCall(t, f, d, groupBatchRoute(d), rbac.PermRead, "POST+batch", "g-mixed", `{"patch":{"_silent_mode":"warning"}}`)
 			if len(fake.Requests()) == 0 {
 				t.Fatalf("the generator was never asked; status %d %s", w.Code, w.Body.String())
 			}

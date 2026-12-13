@@ -47,7 +47,11 @@ func TestAsyncRequested(t *testing.T) {
 		"async=1":     `query parameter "async" must be true or false (got "1")`,
 		"async=TRUE":  `query parameter "async" must be true or false (got "TRUE")`,
 	} {
-		v, err := asyncRequested(httptest.NewRequest(http.MethodPost, "/x?"+q, nil))
+		var v bool
+		var err error
+		AcceptQuery(BatchQuery...)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			v, err = asyncRequested(r)
+		})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/x?"+q, nil))
 		got := map[bool]string{true: "true", false: "false"}[v]
 		if err != nil {
 			got = err.Error()
@@ -55,5 +59,15 @@ func TestAsyncRequested(t *testing.T) {
 		if got != want {
 			t.Errorf("?%s: %s, want %s", q, got, want)
 		}
+	}
+}
+
+// A request that did not come through AcceptQuery has no query: Query(r)
+// returns none, never the raw one read unchecked.
+func TestQueryWithoutTheRouteReadsNothing(t *testing.T) {
+	t.Parallel()
+	r := httptest.NewRequest(http.MethodGet, "/x?view=redacted&view=full", nil)
+	if got := Query(r); len(got) != 0 {
+		t.Fatalf("Query without AcceptQuery = %v, want none", got)
 	}
 }
