@@ -358,7 +358,7 @@ helm upgrade --install threshold-exporter \
 | Make target | 用途 |
 |-------------|------|
 | `make component-build COMP=threshold-exporter` | Build Go binary + 載入 Kind |
-| `make component-deploy COMP=threshold-exporter ENV=local` | 把本 repo 的開發 conf.d（`config/conf.d`，含 `examples/`）組成切片、server-side 套用，再以 `environments/local/threshold-exporter.yaml` 加切片清單 `helm upgrade` |
+| `make component-deploy COMP=threshold-exporter ENV=local` | 把本 repo 的開發 conf.d（`config/conf.d`，含 `examples/`）組成切片、server-side 套用，再以 `environments/local/threshold-exporter.yaml` 加切片清單 `helm upgrade`。部署整棵樹（連同 `examples/` 的 `es-prod`、`mongo-prod`、`redis-prod` 租戶）是預期行為：與客戶端 `configmap-assemble` 切整棵 `CONFDIR` 相同，所以不提供排除旗標；要部署別的內容，請帶 `CONFDIR=<另一棵完整的樹>`（含它自己的 `_defaults.yaml`，不要指向子目錄）。`examples/_routing_profiles.yaml` 寫了外部接收端（slack、pagerduty、`alerting.internal` webhook），但這個目標只部署 exporter、不改 Alertmanager 設定：kind 上的 `alertmanager-config` 來自 `k8s/03-monitoring/` 的靜態檔，裡面沒有任何租戶接收端，只有手動跑 `da-tools generate-routes --config-dir <conf.d> --apply` 時才會把整棵樹的路由（連同這些接收端）寫進去（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)） |
 | `make dc-go-test` | Dev container 內跑 Go tests（race + count=1） |
 | `make benchmark-report` | benchmark 套組 |
 | `make pre-tag` | ⛔ 打 tag 前必跑 |
