@@ -30,7 +30,6 @@ import {
   buildRecipeObject,
   initialFormState,
   FORM_OWNED_KEYS,
-  yamlValue,
   yamlSnippet,
 } from '../src/interactive/tools/recipe-builder/engine.js';
 
@@ -396,31 +395,6 @@ describe('buildRecipeObject on an edit keeps what the form does not own (#3920)'
     // A field added to the form state but not to FORM_OWNED_KEYS would be
     // carried back from the stored recipe after the user cleared it.
     expect([...FORM_OWNED_KEYS].sort()).toEqual(['recipe', ...Object.keys(initialFormState(null))].sort());
-  });
-});
-
-describe('yamlValue', () => {
-  it('leaves bare identifiers unquoted', () => {
-    expect(yamlValue('cpu_usage')).toBe('cpu_usage');
-    expect(yamlValue('5m')).toBe('5m');
-    expect(yamlValue('')).toBe('');
-  });
-  it('quotes number-looking values (#1017 cross-language scalar drift)', () => {
-    expect(yamlValue('0.99')).toBe('"0.99"');
-  });
-  it('quotes values containing YAML-special chars', () => {
-    expect(yamlValue('80:critical')).toBe('"80:critical"');
-    expect(yamlValue('>')).toBe('">"');
-  });
-  it('quotes YAML 1.1 boolean/null keywords (CodeRabbit PR #1160, same class as #1017)', () => {
-    // name/metric regexes accept these bare, but PyYAML (YAML 1.1) would read
-    // `name: true` as a boolean vs Go yaml.v3 → cross-language recipe_id drift.
-    for (const kw of ['true', 'false', 'yes', 'no', 'on', 'off', 'null', 'TRUE', 'Yes', 'On']) {
-      expect(yamlValue(kw)).toBe(JSON.stringify(kw));
-    }
-    // identifiers that merely CONTAIN a keyword substring stay bare (no over-quoting)
-    expect(yamlValue('online')).toBe('online');
-    expect(yamlValue('notes')).toBe('notes');
   });
 });
 

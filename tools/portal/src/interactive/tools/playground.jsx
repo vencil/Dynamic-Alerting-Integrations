@@ -10,6 +10,7 @@ import React, { useState, useMemo } from 'react';
 // No semantic verdicts — the exporter is the authority on values.
 import { validateTenantConfig } from './playground/validation.js';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
+import { useDownload } from './_common/hooks/useDownload.js';
 import { silentModeExpires } from './tenant-manager/utils/yaml-generators.js';
 
 const t = window.__t || ((zh, en) => en);
@@ -141,6 +142,7 @@ export default function TenantYAMLPlayground() {
   const [selectedTemplate, setSelectedTemplate] = useState(initial.tpl || 'mariadb');
   const [showDiff, setShowDiff] = useState(false);
   const { copied: shareCopied, copy } = useCopyToClipboard(2500);
+  const { download } = useDownload();
 
   const validation = useMemo(() => validateTenantConfig(yaml), [yaml]);
   const diff = useMemo(() => computeDiff(yaml, YAML_TEMPLATES[selectedTemplate]), [yaml, selectedTemplate]);
@@ -156,15 +158,7 @@ export default function TenantYAMLPlayground() {
     setYaml(YAML_TEMPLATES[template]);
   };
 
-  const handleExport = () => {
-    const blob = new Blob([yaml], { type: 'application/x-yaml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'tenant-config.yaml';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const handleExport = () => download('tenant-config.yaml', yaml, 'application/x-yaml');
 
   const handleShareLink = () => {
     const encoded = encodeYAML(yaml);

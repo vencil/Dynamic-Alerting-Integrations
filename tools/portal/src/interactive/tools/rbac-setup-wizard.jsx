@@ -10,6 +10,7 @@ import { rbacGenerateYaml as generateRbacYaml, rbacValidate as validateRbac } fr
 import { useWizard } from './_common/hooks/useWizard.js';
 import { WizardShell } from './_common/components/WizardShell.jsx';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
+import { useDownload } from './_common/hooks/useDownload.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -610,17 +611,8 @@ function StepReview({ groups }) {
     alert(t('已複製到剪貼板', 'Copied to clipboard'));
   }, [yaml, copy]);
 
-  const downloadYaml = useCallback(() => {
-    const blob = new Blob([yaml], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = '_rbac.yaml';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, [yaml]);
+  const { download } = useDownload();
+  const downloadYaml = useCallback(() => download('_rbac.yaml', yaml, 'application/x-yaml'), [yaml, download]);
 
   return (
     <div className="space-y-4">
