@@ -38,8 +38,7 @@ import (
 // below PER THRESHOLD: a threshold key (a key not starting with `_`) whose
 // value is a scalar, a list or a schedule replaces whatever the lower layers
 // hold under ANY of its spellings, whole. The winning layer's own spelling
-// is kept — the dropShallowerSpellings / mergeOverSpellings convention — so
-// key_sources still names a key that layer wrote. Reserved (`_`) keys, and a
+// is kept, so key_sources still names a key that layer wrote. Reserved (`_`) keys, and a
 // mapping that is not a schedule (mappingNotSchedule), go through mergeInto
 // exactly as before.
 //

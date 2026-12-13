@@ -149,19 +149,18 @@ type CheckInput struct {
 	// NewDefaults only when a tenant lacks a per-tenant entry.
 	NewDefaults map[string]any `json:"new_defaults,omitempty"`
 
-	// NewDefaultsByTenant maps tenant ID → the merged defaults map
-	// that THAT tenant inherits before its own override is applied.
-	// The CLI populates this from
-	// `pkg/config.EffectiveConfig.MergedDefaults` so the
-	// redundant-override check correctly compares each tenant's
-	// override against ITS chain of cascading defaults rather
-	// than a single global defaults map.
+	// NewDefaultsByTenant maps tenant ID → what that tenant falls back
+	// to, per reserved key the redundant-override check judges by value
+	// (config.RedundancyJudgedByValue), when it deletes its own line:
+	// the CLI fills it from `pkg/config.EffectiveConfig.MergedDefaults`,
+	// which holds those keys only — the chain at the tenant's directory
+	// under its platform `tenants:` entries and profile. A threshold
+	// key is not read from it (RedundantThresholds judges those).
 	//
 	// Resolution rule per tenant: NewDefaultsByTenant[id] wins when
 	// present; otherwise fall back to NewDefaults (the single-map
-	// form).
-	// Tenants absent from both have the redundant-override check
-	// skipped silently — no finding emitted.
+	// form). A tenant absent from both has its reserved keys skipped
+	// silently — no finding emitted for them.
 	NewDefaultsByTenant map[string]map[string]any `json:"new_defaults_by_tenant,omitempty"`
 
 	// RequiredFields is the dotted-path list the schema validator

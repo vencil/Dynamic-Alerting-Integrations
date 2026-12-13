@@ -61,8 +61,9 @@ package config
 // whole table.
 //
 // ⚠️ No key of the table may have a alias spelling
-// (TestBuiltinDefaults_NoAliasSpelling): the spelling machinery of the chain
-// (dropShallowerSpellings and the like) is not taught a level with no file.
+// (TestBuiltinDefaults_NoAliasSpelling): fillBuiltinUnder fills a key by its
+// own spelling only, so a root writing another spelling of it would not
+// displace the built-in value in the leaf merge.
 //
 // Why a digest and not a version: the exporter, da-tools (da-guard) and
 // tenant-api are released on lines of their own, and the rule packs have no

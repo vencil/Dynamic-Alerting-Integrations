@@ -171,10 +171,9 @@ func TestBuiltinDefault_MatchesTheKeyExactly(t *testing.T) {
 	}
 }
 
-// No key of the built-in table may have a alias spelling: the chain's
-// spelling machinery (dropShallowerSpellings, noteSpellingWriters) is not
-// taught a level with no file, so a root writing the other spelling would
-// not beat the built-in value. Arming an aliased key needs that taught first.
+// No key of the built-in table may have a alias spelling: fillBuiltinUnder
+// fills a key by its own spelling only, so a root writing the other spelling
+// would not beat the built-in value in the leaf merge. Arming an aliased key needs that taught first.
 func TestBuiltinDefaults_NoAliasSpelling(t *testing.T) {
 	for k := range builtinDefaults {
 		if _, s := SpellingsOf(k); len(s) != 1 {

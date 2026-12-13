@@ -123,8 +123,7 @@ func servedWarningAt(t *testing.T, dir, tenantFile, key string, at []time.Time) 
 // A platform value in the SCHEDULE form (a mapping) over a scalar the
 // tenant writes. Deleting the scalar falls back to the platform's mapping
 // (55, or the window's value), not to the chain's 80 — so 80 must not be
-// called redundant. platformInherited used to drop every mapping-valued
-// platform key, leaving MergedDefaults at the chain's 80.
+// called redundant.
 // Oracle: /metrics with and without the tenant's key, at one instant inside
 // and one outside the schedule window; redundant ⇔ unchanged at both.
 func TestGuard_RedundantOverrideUnderAScheduledPlatformValue(t *testing.T) {

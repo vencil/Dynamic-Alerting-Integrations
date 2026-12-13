@@ -305,7 +305,7 @@ var redundancyLayers = []string{"tenant", "platform_tenants", "profile"}
 // `_expected_exporters`). Taken from the registry, so a key added there is
 // judged by what it declares.
 func RedundancyJudgedByValue(k string) bool {
-	readers, ok := RegisteredReaders(k)
+	readers, ok := registeredReaders(k)
 	if !ok || len(readers) != 1 {
 		return false
 	}

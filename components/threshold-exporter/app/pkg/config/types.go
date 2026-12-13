@@ -448,18 +448,7 @@ type prefixReaders struct {
 // registered is false for a key the registry does not list and for a
 // retired key (RetiredHint). A copy: the caller may keep or change it.
 func RegisteredReaders(k string) (readers map[string][]string, registered bool) {
-	if retiredHint(k) != "" {
-		return nil, false
-	}
-	src, ok := reservedKeyReaders[k]
-	if !ok {
-		for _, p := range reservedPrefixReaders {
-			if strings.HasPrefix(k, p.prefix) {
-				src, ok = p.readers, true
-				break
-			}
-		}
-	}
+	src, ok := registeredReaders(k)
 	if !ok {
 		return nil, false
 	}
@@ -468,6 +457,23 @@ func RegisteredReaders(k string) (readers map[string][]string, registered bool) 
 		out[r] = append([]string(nil), layers...)
 	}
 	return out, true
+}
+
+// registeredReaders is RegisteredReaders without the copy: the registry's
+// own map, which the caller only reads.
+func registeredReaders(k string) (map[string][]string, bool) {
+	if retiredHint(k) != "" {
+		return nil, false
+	}
+	if src, ok := reservedKeyReaders[k]; ok {
+		return src, true
+	}
+	for _, p := range reservedPrefixReaders {
+		if strings.HasPrefix(k, p.prefix) {
+			return p.readers, true
+		}
+	}
+	return nil, false
 }
 
 // IsReservedKey reports whether k is a reserved tenant config key: one of
