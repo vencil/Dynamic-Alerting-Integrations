@@ -101,14 +101,51 @@ def safe_label(value: Any) -> str:
 ERROR_TEXT_MAX = 200
 
 
-def peer_text(text: Any) -> str:
+def peer_text(text: Any, *, keep_end: bool = False) -> str:
     """*text* a peer chose (a server's error, the reason phrase or the
     ``Location`` of a reply, a transport error's text), made one line of
     bounded length: :func:`safe_label`, then cut to :data:`ERROR_TEXT_MAX`
     characters (``…`` marks the cut). The one cut for what a server says about
-    itself (#4626)."""
+    itself, and for one line of a child's own text (#4626, #4774).
+
+    The head is kept; *keep_end* keeps the end instead, for a peer that names
+    what to fix last (da-guard puts the file at the end of its line)."""
     said = safe_label(str(text).strip())
-    return said[:ERROR_TEXT_MAX] + "…" if len(said) > ERROR_TEXT_MAX else said
+    if len(said) <= ERROR_TEXT_MAX:
+        return said
+    return "…" + said[-ERROR_TEXT_MAX:] if keep_end else said[:ERROR_TEXT_MAX] + "…"
+
+
+def child_text(raw: "str | bytes | None") -> str:
+    """A child program's stdout or stderr as text: bytes that are not UTF-8
+    shown escaped, None as ``""``. The one decoding of a child's own text
+    (#4774); it neither cuts nor cleans — showing it is :func:`printable_stderr`
+    (lines) or :func:`child_line` (one)."""
+    if raw is None:
+        return ""
+    return raw if isinstance(raw, str) else raw.decode("utf-8", errors="backslashreplace")
+
+
+def child_lines(raw: "str | bytes | None") -> list[str]:
+    """Every non-empty line of :func:`child_text`, split on ``\\n`` only —
+    ``str.splitlines`` also splits on NEL, ``\\v``, ``\\f``, ``\\x1c``-``\\x1e``
+    and U+2028/2029, which can sit inside a file name and would cut the line
+    there. Trailing white space (a ``\\r`` too) is dropped, the leading indent
+    kept (a continuation line of a Go error is indented). Uncut and uncleaned:
+    for a program to read; a person sees it through :func:`printable_stderr`."""
+    return [ln.rstrip() for ln in child_text(raw).split("\n") if ln.strip()]
+
+
+def child_line(raw: "str | bytes | None", *, last: bool = False,
+               keep_end: bool = False) -> str:
+    """One line of a child's own text for a person: its first non-empty line
+    (*last*: its last), through :func:`peer_text` (*keep_end* as there);
+    ``""`` when it has none. The one way a tool picks a line of a child's
+    text to show (#4774): never ``.splitlines()[i]`` by hand."""
+    lines = child_lines(raw)
+    if not lines:
+        return ""
+    return peer_text(lines[-1] if last else lines[0], keep_end=keep_end)
 
 
 #: Every control character but the line break and the tab, for
@@ -129,9 +166,7 @@ def printable_stderr(text: "str | bytes | None", limit: int = CHILD_TEXT_MAX) ->
 
     The tail, not the head: kubectl, git and the engines say why last. A Go
     panic says it first — a cut one is marked, never silently headless."""
-    if isinstance(text, bytes):
-        text = text.decode("utf-8", errors="backslashreplace")
-    text = (text or "").replace("\r\n", "\n").strip("\n").translate(UNPRINTABLE_KEEP_LINES)
+    text = child_text(text).replace("\r\n", "\n").strip("\n").translate(UNPRINTABLE_KEEP_LINES)
     if not text.strip():
         return ""
     if len(text) > limit:

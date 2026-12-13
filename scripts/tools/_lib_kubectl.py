@@ -70,9 +70,9 @@ from typing import Any, Optional, Sequence
 
 import _lib_engine
 from _lib_exitcodes import CallerError
+from _lib_label import child_line, peer_text  # #4774: the one cut of one line
 # #4626: the one cut for a child's text kept in lines lives with peer_text;
 # re-exported here for kubectl's callers.
-from _lib_label import UNPRINTABLE_KEEP_LINES as _UNPRINTABLE
 from _lib_label import printable_stderr  # noqa: F401
 
 
@@ -100,18 +100,6 @@ class KubectlError(CallerError):
 
     reason = "kubectl_error"
     stderr: str = ""
-
-
-def _last_line(text: str) -> str:
-    """kubectl's own message is its last stderr line: before it, client-go
-    may log (``E1024 … memcache.go … Couldn't get current server API group
-    list``) on an unreachable cluster. It goes into an error message, so its
-    control characters are replaced like ``printable_stderr``'s: a last line
-    of ``failed\x1b[2J`` must not clear the operator's screen."""
-    for line in reversed((text or "").splitlines()):
-        if line.strip():
-            return line.strip().translate(_UNPRINTABLE)[:300]
-    return ""
 
 
 #: #4621: the cluster's answer, in kubectl's words — `Error from server
@@ -229,7 +217,7 @@ def kubectl_reason(stderr: str) -> str:
     (``cluster_answer``); kubectl's last line naming an environment failure
     (``ENVIRONMENT_FAILURES``: kubectl writes it last, after an object's
     error); its first ``error:`` line (a hint may follow it); its last line.
-    Printable, at most 300 characters, as ``_last_line`` (#4626 review).
+    One line through ``peer_text`` (#4626 review, #4774).
     Residual, as ``environment_failure``'s: a plugin that succeeds writes no
     log line, so its own ``error:`` line can stand in front of kubectl's."""
     lines, start = _split_lines(stderr)
@@ -241,7 +229,7 @@ def kubectl_reason(stderr: str) -> str:
             or next((line for line in own if _ERROR_LINE.match(line)), None)
             or (own[-1] if own else None))
     if said:
-        return said.strip().translate(_UNPRINTABLE)[:300]
+        return peer_text(said)
     return ("no message of kubectl's own on stderr" if (stderr or "").strip()
             else "no message on stderr")
 
@@ -346,7 +334,9 @@ def _answer(verb: str, args: Sequence[str], what: str, timeout: float, *,
     proc = kubectl_run(verb, args, timeout=timeout, kubeconfig=kubeconfig,
                        context=context, what=what, inherit_stdin=inherit_stdin)
     if proc.returncode != 0:
-        why = _last_line(proc.stderr) or "no message on stderr"
+        # kubectl's own message is its last stderr line: before it, client-go
+        # may log (``E1024 … memcache.go …``) on an unreachable cluster.
+        why = child_line(proc.stderr, last=True) or "no message on stderr"
         error = KubectlError(f"{what} failed (exit {proc.returncode}): {why}")
         error.stderr = proc.stderr
         raise error

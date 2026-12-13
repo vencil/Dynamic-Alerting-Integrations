@@ -709,6 +709,52 @@ class TestPeerTextProperties:
         assert out == whole or (out.endswith("…") and whole.startswith(out[:-1])
                                 and len(out) == _lib_label.ERROR_TEXT_MAX + 1)
 
+    @given(st.text(max_size=600))
+    @PILOT_SETTINGS
+    def test_keep_end_is_the_cleaned_text_or_its_marked_end(self, s):
+        """#4774: for a peer that names what to fix last."""
+        import _lib_label
+        out, whole = _lib_label.peer_text(s, keep_end=True), lio.safe_label(s.strip())
+        assert out == whole or (out.startswith("…") and whole.endswith(out[1:])
+                                and len(out) == _lib_label.ERROR_TEXT_MAX + 1)
+
+
+class TestChildLineProperties:
+    """`child_line` — #4774's one way to pick a line of a child's text to
+    show: a non-empty line of it (split on LF only), through `peer_text`."""
+
+    @given(st.text(max_size=600), st.booleans(), st.booleans())
+    @PILOT_SETTINGS
+    def test_it_is_peer_text_of_the_first_or_last_line(self, s, last, keep_end):
+        import _lib_label
+        lines = [ln for ln in s.split("\n") if ln.strip()]
+        out = _lib_label.child_line(s, last=last, keep_end=keep_end)
+        if not lines:
+            assert out == ""
+        else:
+            line = lines[-1] if last else lines[0]
+            assert out == _lib_label.peer_text(line, keep_end=keep_end)
+        assert _lib_label.child_line(s.encode("utf-8"), last=last, keep_end=keep_end) == out
+
+    def test_first_or_last_line_and_which_end_is_kept(self):
+        import _lib_label
+        n = _lib_label.ERROR_TEXT_MAX
+        text = "\n  first\nmid\n" + "h" * n + "x end.yaml\n\n"
+        assert _lib_label.child_line(text) == "first"
+        assert _lib_label.child_line(text, last=True) == "h" * n + "…"
+        assert _lib_label.child_line(text, last=True, keep_end=True) == "…" + "h" * (n - 10) + "x end.yaml"
+        assert _lib_label.peer_text("a" * n) == "a" * n == _lib_label.peer_text("a" * n, keep_end=True)
+
+    def test_a_line_is_cut_on_lf_only(self):
+        import _lib_label
+        assert _lib_label.child_line("a\u2028b\x85c\nd") == "a\u2028b?c"
+        assert _lib_label.child_lines(b"  x \r\n\n\ty\n") == ["  x", "\ty"]
+
+    def test_bytes_that_are_not_utf8_are_shown_escaped(self):
+        import _lib_label
+        assert _lib_label.child_text(b"bad \xff") == "bad \\xff"
+        assert _lib_label.child_text(None) == "" and _lib_label.child_lines(None) == []
+
 
 class TestPrintableStderrProperties:
     """`printable_stderr` — #4626's one cut for a child's text kept in lines:

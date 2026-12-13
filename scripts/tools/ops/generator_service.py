@@ -111,7 +111,8 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
-from _lib_label import printable_stderr, safe_label  # noqa: E402  (#3415, #4626)
+from _lib_label import (  # noqa: E402  (#3415, #4626, #4774)
+    child_text, peer_text, printable_stderr, safe_label)
 # #3981: every write under --work-dir is a runtime class write.
 from _lib_output import (  # noqa: E402
     OutputWriteError, make_runtime_dir, open_runtime_file, write_runtime_file,
@@ -180,9 +181,10 @@ DEFAULT_WARM_SECONDS = 300.0
 DEFAULT_SELF_CHECK_SECONDS = 30.0
 DEFAULT_SELF_CHECK_TIMEOUT_SECONDS = 60.0
 #: A self-check's stdout read back: its whole document is far shorter, and
-#: anything longer is not it. Its stderr: the start goes to the log.
+#: anything longer is not it. Its stderr is read whole (RLIMIT_FSIZE bounds
+#: it, below) and cut for the log by `printable_stderr`, which keeps the end:
+#: the reason stands there (#4774).
 _SELF_CHECK_STDOUT_LIMIT = 4096
-_SELF_CHECK_STDERR_LOGGED = 1024
 #: RLIMIT_FSIZE of a self-check process: its stdout and stderr files (and
 #: da-guard's fixture tree copy) live in --work-dir, and a program that
 #: writes without end must not fill it. Far above what a passing one writes.
@@ -375,7 +377,7 @@ class HeldRun:
 
     rc: int
     stdout: bytes  # at most _SELF_CHECK_STDOUT_LIMIT + 1 bytes
-    stderr: bytes  # at most _SELF_CHECK_STDERR_LOGGED bytes, for the log
+    stderr: bytes  # whole, at most _SELF_CHECK_FILE_LIMIT_BYTES
     timed_out: bool
 
 
@@ -1435,7 +1437,7 @@ class Service:
         with open(out_path, "rb") as fh:
             stdout = fh.read(_SELF_CHECK_STDOUT_LIMIT + 1)
         with open(err_path, "rb") as fh:
-            stderr = fh.read(_SELF_CHECK_STDERR_LOGGED)
+            stderr = fh.read(_SELF_CHECK_FILE_LIMIT_BYTES)
         return HeldRun(proc.returncode, stdout, stderr, timed_out)
 
     async def _collected(self, proc: subprocess.Popen, deadline: float,
@@ -1828,8 +1830,8 @@ def _repo_judgement(git: str, repo: str):
     rc, out, err = yield from _git_step(
         [git, "-C", repo, "rev-parse", "--show-object-format", "--show-prefix"], shown)
     if rc != 0:
-        why = " ".join(err.decode("utf-8", "replace").split()) or f"git exited {rc}"
-        raise RepoRefused(f"--repo {shown}: {safe_label(why)}")
+        why = peer_text(" ".join(child_text(err).split())) or f"git exited {rc}"
+        raise RepoRefused(f"--repo {shown}: {why}")
     fmt, _, prefix = out.decode("utf-8", "replace").partition("\n")
     fmt, prefix = fmt.strip(), prefix.strip()
     if prefix:

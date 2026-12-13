@@ -1206,6 +1206,32 @@ def test_a_probe_past_its_time_limit_logs_what_git_said(tmp_path, monkeypatch, c
     assert f"error: stuck reading pack {mark}" in err, err
 
 
+def test_a_probe_logs_the_end_of_a_long_stderr(tmp_path, monkeypatch, capsys):
+    """#4774: the log keeps the END of what git said: its reason is there.
+    It read the first 1024 bytes of stderr, so a reason behind 5000 bytes of
+    progress lines never reached the log."""
+    import os
+    import _gsvc_child
+    if not hasattr(os, "pidfd_open"):
+        pytest.skip("pidfd_open: Linux only")
+    sleep, mark = _sleep_mark()
+    git = tmp_path / "git"
+    git.write_text("#!/bin/sh\n"
+                   "i=0; while [ $i -lt 100 ]; do echo 'remote: counting objects 0123456789"
+                   "0123456789' >&2; i=$((i+1)); done\n"
+                   f"echo 'error: stuck reading pack {mark}' >&2\n"
+                   f"exec '{sleep}' '{mark}'\n", encoding="utf-8")
+    git.chmod(0o755)
+    monkeypatch.setitem(_gsvc_child._LOCAL_ENV_VARS, str(git), frozenset({"GIT_DIR"}))
+    svc = _probing_service(tmp_path, tmp_path)
+    svc.s.git = str(git)
+    svc.s.self_check_timeout_seconds = 0.5
+    assert _probe(svc) == "repo_unreadable"
+    err = capsys.readouterr().err
+    assert f"error: stuck reading pack {mark}" in err, err[-300:]
+    assert "earlier characters not shown" in err, err[:300]
+
+
 def test_an_unwatched_process_the_kill_does_not_end_never_blocks_the_loop(
         tmp_path, monkeypatch):
     """CodeRabbit (#4023): no reader on the pidfd AND a kill that does not

@@ -99,6 +99,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_label import printable_stderr  # noqa: E402  (#4774: the one cut of a child's text)
 import _lib_parse_tree  # noqa: E402  (ADR-036 §12: _domain_policy.yaml is a conf.d file)
 from _lib_consumer_read import (  # noqa: E402  (ADR-036 §12: the one way to run da-crdecode)
     ConsumerReadError,
@@ -212,10 +213,6 @@ def _resolve_tenant_api(explicit: str | None) -> str:
     return binary
 
 
-def _stderr_text(raw: bytes | None) -> str:
-    return (raw or b"").decode("utf-8", errors="backslashreplace").strip()
-
-
 def crdecode_documents(path: str) -> list:
     """The documents of *path* as Kubernetes / Helm read them (sigs.k8s.io/yaml),
     through `_lib_consumer_read.any_yaml_documents` (a values file is no
@@ -317,7 +314,7 @@ def _run_config_check(cmd: list[str], binary: str, kind: str, where: str,
     if (not isinstance(doc, dict) or doc.get("schema") != CONFIG_CHECK_SCHEMA
             or doc.get("kind") != kind):
         raise _CallerError(f"{where}: `{binary} config check` exited {proc.returncode} without a "
-                           f"{CONFIG_CHECK_SCHEMA} document {older}: {_stderr_text(proc.stderr)}")
+                           f"{CONFIG_CHECK_SCHEMA} document {older}: {printable_stderr(proc.stderr)}")
     config, problem = doc.get("config"), doc.get("problem")
     if proc.returncode == 0 and problem is None and isinstance(config, dict):
         return config, None
