@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 import _lint_helpers as lint_helpers
+from _tree import repo_files
 import generate_changelog as gc
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION
 
@@ -666,8 +667,10 @@ class TestLintWiring:
         # exactly when the target list must grow.
         inputs = va._check_inputs()
         assert inputs and inputs["changelog_format"], "no hook selects it"
-        selected = {p.relative_to(repo).as_posix() for p in repo.iterdir()
-                    if p.is_file() and any(
+        # The files git shows (tests/_tree.py), as --smart and --watch see
+        # them: a file git ignores is never selected.
+        selected = {p.relative_to(repo).as_posix() for p in repo_files(root=repo)
+                    if p.parent == repo and any(
                         f.selects(p.name) for f in inputs["changelog_format"])}
         assert {"CHANGELOG.md", "CHANGELOG-archive.md"} <= selected, selected
         for f in sorted(selected):

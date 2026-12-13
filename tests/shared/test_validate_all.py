@@ -602,6 +602,18 @@ class TestSnapshotMtimes:
         assert "a.md" in before and after == {}
         assert _detect_changed_checks(before, after).changed == ["a.md"]
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file names are bytes")
+    def test_a_name_that_is_not_utf8_is_kept_and_stat_able(self, tmp_path):
+        """#4820 review: decoding with errors="replace" turned the name into
+        one that does not exist; the file then never showed as changed."""
+        repo = self._repo(tmp_path)
+        raw = os.path.join(os.fsencode(repo), b"invalid-\xff.md")
+        with open(raw, "wb") as fh:
+            fh.write(b"x")
+        snap = _snapshot_mtimes(repo)
+        (name,) = snap
+        assert os.fsencode(name) == b"invalid-\xff.md"
+
     def test_outside_a_repository_it_is_none_not_empty(self, tmp_path):
         """An empty snapshot would read as "nothing to watch"; watch mode
         refuses instead (exit 2)."""
@@ -761,8 +773,21 @@ class TestCheckInputs:
         tool_map = [p.relative_to(va.REPO_ROOT).as_posix() for p in
                     (generate_tool_map.TOOL_MAP, generate_tool_map.TOOL_MAP_EN)]
         # CLAUDE.md: the platform version both references print.
-        assert self._unselected("alerts", alerts + ["CLAUDE.md"]) == []
-        assert self._unselected("tool_map", tool_map) == []
+        # CLAUDE.md and its reader: the platform version both references
+        # print (#4820 review).
+        version = ["CLAUDE.md", "scripts/tools/_lib_versions.py"]
+        assert self._unselected("alerts", alerts + version) == []
+        assert self._unselected("tool_map", tool_map + version) == []
+        # a tool's suffix compares case-insensitively (_lib_toolcount)
+        assert self._unselected("tool_map", ["scripts/tools/ops/sample.PY"]) == []
+
+    def test_links_runs_for_any_target_it_can_lose_and_for_its_exemptions(self):
+        """#4820 review: a link's target is a file of any kind; deleting a
+        .py under docs/ breaks a link to it. .doclinkignore holds the
+        exemptions the check reads."""
+        assert self._unselected("links", [
+            "docs/internal/audit-reports/x/counterfactual.py",
+            "docs/assets/image.png", ".doclinkignore"]) == []
 
     def test_an_unreadable_config_is_none(self, tmp_path, capsys):
         bad = tmp_path / ".pre-commit-config.yaml"
@@ -773,7 +798,10 @@ class TestCheckInputs:
         # never a crash (#4820 review).
         for body in ("", "repos:\n- repo: local\n  hooks:\n  - not-a-mapping\n",
                      "repos:\n- just-a-string\n", "repos:\n- repo: local\n  hooks:\n"
-                     "  - id: x\n    entry: python3 scripts/tools/x.py\n    args:\n"):
+                     "  - id: x\n    entry: python3 scripts/tools/x.py\n    args:\n",
+                     # a repeat count re.compile overflows on (OverflowError)
+                     "repos:\n- repo: local\n  hooks:\n  - id: x\n    entry: python3 "
+                     "scripts/tools/lint/check_doc_links.py\n    files: ^docs/a{4294967296}$\n"):
             bad.write_text(body, encoding="utf-8")
             assert va._check_inputs(bad) is None, body
         assert "every change selects every check" in capsys.readouterr().err
@@ -1354,6 +1382,11 @@ class TestSendNotification:
 from validate_all import _smart_detect  # noqa: E402
 
 
+def _z(lines: str) -> bytes:
+    """Newline-separated paths as git's `-z` output gives them."""
+    return "".join(ln + "\0" for ln in lines.splitlines() if ln).encode("utf-8")
+
+
 class TestSmartDetect:
     """_smart_detect() git-diff based check selection.
 
@@ -1377,6 +1410,7 @@ class TestSmartDetect:
                 result.stdout = untracked_files
             else:
                 result.stdout = ""
+            result.stdout = _z(result.stdout)
             return result
 
         monkeypatch.setattr(subprocess, "run", mock_run)
@@ -1967,8 +2001,8 @@ class TestSmartModeThreeOutcomes:
         def mock_run(cmd, **kwargs):
             r = MagicMock()
             r.returncode = 0
-            r.stdout = diff_files if ("diff" in cmd
-                                      and "--cached" not in cmd) else ""
+            r.stdout = _z(diff_files if ("diff" in cmd
+                                         and "--cached" not in cmd) else "")
             return r
         monkeypatch.setattr(subprocess, "run", mock_run)
 
@@ -3497,3 +3531,75 @@ class TestRearmedRows:
             f"silently narrows what it scans; repointing the script leaves "
             f"args that the new script may reject. If the change is "
             f"deliberate, update this pin in the same commit.")
+
+
+class TestSmartDetectRealGit:
+    """_smart_detect() against a real repository (#4820 review): paths come
+    through unquoted, and a staged rename names both of its ends."""
+
+    @staticmethod
+    def _repo(tmp_path):
+        def git(*a):
+            subprocess.run(["git", "-C", str(tmp_path), *a], check=True,
+                           capture_output=True, timeout=30)
+        git("init", "-q")
+        git("config", "user.email", "t@example.invalid")
+        git("config", "user.name", "t")
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "docs" / "plain.md").write_text("x\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "init")
+        return git
+
+    def test_a_staged_rename_names_its_source(self, tmp_path, monkeypatch):
+        git = self._repo(tmp_path)
+        (tmp_path / "scripts").mkdir()
+        git("mv", "docs/plain.md", "scripts/plain.txt")
+        monkeypatch.setattr(va, "_check_inputs", lambda: {})
+        sel = _smart_detect(tmp_path)
+        assert {"docs/plain.md", "scripts/plain.txt"} <= set(sel.changed), sel
+
+    @pytest.mark.parametrize("state", ["untracked", "modified", "staged"])
+    def test_a_name_outside_ascii_is_not_quoted(self, tmp_path, monkeypatch, state):
+        """Each of the three queries: the untracked list, the work tree
+        against HEAD, and the index."""
+        git = self._repo(tmp_path)
+        cafe = tmp_path / "docs" / "café.md"
+        cafe.write_text("x\n", encoding="utf-8")
+        if state != "untracked":
+            git("add", "-A")
+            if state == "modified":
+                git("commit", "-q", "-m", "add")
+                cafe.write_text("y\n", encoding="utf-8")
+        monkeypatch.setattr(va, "_check_inputs", lambda: {})
+        sel = _smart_detect(tmp_path)
+        assert sel.changed == ["docs/café.md"], sel
+
+
+def test_watch_says_once_that_git_stopped_answering_and_keeps_its_snapshot(
+        monkeypatch, capsys, tmp_path):
+    """#4820 review: a failing `git ls-files` used to leave the terminal on
+    the last message with nothing checked. Now it is said once on the way in
+    and once on the way out, and the snapshot from before is kept, so a
+    change made while git was failing still shows."""
+    import argparse
+    before = {"a.md": 1.0}
+    after = {"a.md": 2.0}
+    snaps = iter([before, None, None, None, after])
+
+    def snapshot(_root):
+        try:
+            return next(snaps)
+        except StopIteration:
+            raise KeyboardInterrupt from None
+    monkeypatch.setattr(va, "_snapshot_mtimes", snapshot)
+    monkeypatch.setattr(va.time, "sleep", lambda _s: None)
+    seen = []
+    monkeypatch.setattr(va, "_detect_changed_checks",
+                        lambda old, new: seen.append((old, new))
+                        or va.SmartSelection([], [], []))
+    va._run_watch(argparse.Namespace(skip="", verbose=False), tmp_path, tmp_path)
+    err = capsys.readouterr().err
+    assert err.count("`git ls-files` failed") == 1, err
+    assert err.count("git answers again") == 1, err
+    assert seen == [(before, after)]

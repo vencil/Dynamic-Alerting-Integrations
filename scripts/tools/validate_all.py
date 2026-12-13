@@ -558,8 +558,9 @@ def _check_inputs(config: Path = PRECOMMIT_CONFIG
                                 else runs)]
         return out
     # AttributeError: a hook or repo entry that is not a mapping (`- x`).
+    # OverflowError: a repeat count re.compile cannot hold (`a{4294967296}`).
     except (OSError, UnicodeDecodeError, yaml.YAMLError, re.error, KeyError,
-            TypeError, AttributeError) as e:
+            TypeError, AttributeError, OverflowError) as e:
         print(f"validate_all: cannot read the checks' inputs from "
               f"{config.name} ({type(e).__name__}); every change selects "
               f"every check", file=sys.stderr)
@@ -623,6 +624,14 @@ def _send_notification(title: str, message: str, bell_to=None) -> None:
           file=bell_to if bell_to is not None else sys.stdout)
 
 
+def _git_paths(raw: bytes) -> List[str]:
+    """The paths in git's NUL-separated (``-z``) output, unquoted and decoded
+    the way the OS decodes file names (#4570): a name that is not UTF-8
+    keeps its bytes (surrogate escapes), so it still opens and still
+    matches; line output would quote it (``"docs/caf\\303\\251.md"``)."""
+    return [os.fsdecode(p) for p in raw.split(b"\0") if p]
+
+
 def _snapshot_mtimes(repo_root: Path) -> Optional[Dict[str, float]]:
     """``{relative_path: mtime}`` of every file of the repository (tracked,
     or untracked and not ignored), or None when git cannot list them.
@@ -642,9 +651,7 @@ def _snapshot_mtimes(repo_root: Path) -> Optional[Dict[str, float]]:
     if r.returncode != 0:
         return None
     snap: Dict[str, float] = {}
-    for rel in sorted(set(r.stdout.decode("utf-8", "replace").split("\0"))):
-        if not rel:
-            continue
+    for rel in sorted(set(_git_paths(r.stdout))):
         try:
             snap[Path(rel).as_posix()] = (repo_root / rel).stat().st_mtime
         except OSError:
@@ -786,12 +793,24 @@ def _run_watch(args, tools_dir: Path, project_root: Path) -> None:
     skip_set = set(
         s.strip() for s in args.skip.split(",") if s.strip())
 
+    unreadable = False
     try:
         while True:
             time.sleep(poll_interval)
             new_snap = _snapshot_mtimes(project_root)
-            if new_snap is None:  # a git that is busy now; poll again
+            if new_snap is None:
+                # Said once, on the way in; the last snapshot is kept, so a
+                # change made meanwhile still shows once git answers again.
+                if not unreadable:
+                    print("  validate_all: `git ls-files` failed; nothing is "
+                          "checked until it answers again", file=sys.stderr,
+                          flush=True)
+                    unreadable = True
                 continue
+            if unreadable:
+                print("  validate_all: git answers again; watching",
+                      file=sys.stderr, flush=True)
+                unreadable = False
             sel = _detect_changed_checks(snap, new_snap)
 
             if not sel.changed:
@@ -851,35 +870,28 @@ def _smart_detect(project_root: Path) -> Optional[SmartSelection]:
     selection means "run nothing", so a failed probe must not read as a
     clean tree.
     """
+    # -z: paths as git stores them, never quoted (core.quotepath).
+    # --no-renames: a rename is its two ends, a deletion and an addition; with
+    # rename detection --name-only lists the new name only, and a check that
+    # reads the old one (a link to it) would not be selected.
+    queries = (["diff", "--name-only", "-z", "--no-renames", "HEAD"],
+               ["diff", "--name-only", "-z", "--no-renames", "--cached"],
+               ["ls-files", "-z", "--others", "--exclude-standard"])
     try:
-        result = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-            cwd=str(project_root),
-        )
-        staged = subprocess.run(
-            ["git", "diff", "--name-only", "--cached"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-            cwd=str(project_root),
-        )
-        untracked = subprocess.run(
-            ["git", "ls-files", "--others", "--exclude-standard"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-            cwd=str(project_root),
-        )
+        runs = [subprocess.run(["git", *q], capture_output=True, timeout=30,
+                               cwd=str(project_root)) for q in queries]
     except (subprocess.TimeoutExpired, FileNotFoundError):
         return None
 
     # A probe that ran and failed used to be skipped silently, which left
     # `changed` empty -- harmless while empty meant "run all", wrong now
     # that it means "run nothing".
-    if any(r.returncode != 0 for r in (result, staged, untracked)):
+    if any(r.returncode != 0 for r in runs):
         return None
 
     changed = set()
-    for r in (result, staged, untracked):
-        changed.update(
-            ln.strip() for ln in r.stdout.splitlines() if ln.strip())
+    for r in runs:
+        changed.update(_git_paths(r.stdout))
     return _select_checks(changed)
 
 
