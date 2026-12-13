@@ -260,7 +260,7 @@ func TestHeaderResolver_ZeroConfig_ClaimsNilAndPrincipalUnchanged(t *testing.T) 
 	}
 }
 
-// Every identity header is read through headerLine: one line loads, two lines
+// Every identity header is read through httphdr.Line: one line loads, two lines
 // of the same name load nothing (first-value hijacking — whichever line came
 // first, possibly the client's, would otherwise win). An email header given
 // twice is no caller at all; groups or a claim given twice is no groups / no
