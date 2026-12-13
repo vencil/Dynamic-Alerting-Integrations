@@ -894,6 +894,19 @@ def test_the_comparison_reads_files_on_one_side_only(kust_repo, tmp_path, dispat
         assert "values.yaml" in proc.stdout + proc.stderr
 
 
+@pytest.mark.parametrize("name", ["values.yaml.lf", "configmaps.yaml.lf", ".lf"])
+def test_a_committed_file_named_like_the_rewrite_s_temporary_is_still_compared(
+        kust_repo, tmp_path, dispatcher, name):
+    """The CR-dropping rewrite names no file of the compared tree: an extra
+    committed file called `<shard>.lf` (what a rewrite via "$f.lf" would
+    overwrite and move away) is still a file only the commit has — red."""
+    extra = kust_repo / _RENDERED / name
+    extra.write_text("x: 1\n", encoding="utf-8")
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, name):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert name in proc.stdout + proc.stderr
+
+
 def test_a_cr_inside_a_committed_line_is_a_difference(kust_repo, tmp_path, dispatcher):
     """Only the CR that ends a line is ignored: YAML reads a lone CR as a
     line break, so a committed shard with one inside a line of a value is

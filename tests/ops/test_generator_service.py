@@ -1558,16 +1558,17 @@ def test_result_and_transfer_limits(tmp_path, world):
     # #4570: a result over --max-result-bytes is measured by the judgement
     # process and answered too_large (its size in the log) ...
     with h.Service(tmp_path / "b", world["repo"], bin_dir=world["bin"],
-                   args=("--max-result-bytes", "100")) as svc:
-        status, doc = svc.validate(commit)
+                   args=("--max-result-bytes", str(_gsvc_proto.MIN_RESULT_BYTES))) as svc:
+        # Enough written files that `validated` (a sha256 each) is over the
+        # smallest limit the service starts with.
+        writes = [{"path": f"pad-{i:02d}.yaml", "content_b64": h.b64(cases._tenant(f"pad-{i:02d}"))}
+                  for i in range(_gsvc_proto.MIN_RESULT_BYTES // 64)]
+        status, doc = svc.validate(commit, writes)
         assert (doc["result"], doc["reason"]) == ("rejected", "too_large")
     assert "rejected (too_large)" in (tmp_path / "b" / "service.log").read_text(encoding="utf-8")
-    # ... and only a limit too small for even that answer leaves the frame
-    # the service drops unread: incomplete, as before.
-    with h.Service(tmp_path / "c", world["repo"], bin_dir=world["bin"],
-                   args=("--max-result-bytes", "10")) as svc:
-        status, doc = svc.validate(commit)
-        assert (doc["result"], doc["reason"]) == ("rejected", "incomplete")
+    # A limit too small for even that answer is refused at start
+    # (test_a_max_result_bytes_outside_its_range_refuses_to_start), so no
+    # result over the limit is a frame the service drops unread (incomplete).
 
 
 # ── E1: cache entries stream back; E2: warming, pre-emptible ─────────────

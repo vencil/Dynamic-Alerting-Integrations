@@ -934,9 +934,14 @@ def render(job: ChildJob, tree_dir: str) -> dict:
 
 def _split_files(out_dir: str, root: str) -> list:
     """Every file below *out_dir*, its path relative to *root* (POSIX),
-    sorted by path: ``{path, content_b64, sha256}``."""
+    sorted by path: ``{path, content_b64, sha256}``. A directory that
+    cannot be listed raises (OSError): ``os.walk`` would skip it without a
+    word and the split would ship short."""
+    def unlisted(exc: OSError) -> None:
+        raise exc
+
     files = []
-    for dirpath, dirnames, names in os.walk(out_dir):
+    for dirpath, dirnames, names in os.walk(out_dir, onerror=unlisted):
         dirnames.sort()
         for name in names:
             path = os.path.join(dirpath, name)

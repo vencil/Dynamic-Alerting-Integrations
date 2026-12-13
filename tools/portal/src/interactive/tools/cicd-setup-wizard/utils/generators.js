@@ -579,13 +579,14 @@ function cicdGenerateGitHubActionsPreview(config) {
           # The committed shards are compared without the CR that ends a line: a
           # CRLF checkout (core.autocrlf=true, eol=crlf) holds them with CRLF, and
           # the split never writes a CR byte (a CR in conf.d is escaped in the YAML).
-          # A CR inside a line stays: YAML reads it as a line break.
+          # A CR inside a line stays: YAML reads it as a line break. The rewrite
+          # goes through a file outside the compared tree, so it names no file of it.
           : "\${committed:?is made by the copy step}"
           mkdir -p "$committed/$rendered"
           if [ -d "$rendered" ]; then
             cp -R "$rendered/." "$committed/$rendered/"
             find "$committed/$rendered" -type f | while IFS= read -r f; do
-              sed 's/\\r$//' <"$f" >"$f.lf" && mv "$f.lf" "$f"
+              sed 's/\\r$//' <"$f" >"$committed/.lf" && mv "$committed/.lf" "$f"
             done
           fi
           if ! (cd "$committed" && diff -ru "$rendered" "$copy/$rendered"); then

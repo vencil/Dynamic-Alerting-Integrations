@@ -267,6 +267,33 @@ func TestLfLineEndings(t *testing.T) {
 	}
 }
 
+// A line ending of more than one CR before LF is refused, nothing written:
+// YAML reads each CR as a line break, so normalizing it changes what the
+// file says — two distinct tenant IDs (explicit block-scalar keys "a\n\nb"
+// and "a\nb") would ship as one, a tree the exporter rejects in full. A
+// CRLF file still ships.
+func TestConfdSplit_ACRRunBeforeLFIsRefused(t *testing.T) {
+	t.Parallel()
+	key := func(eol string) string { return "tenants:\n  ? |-\n    a" + eol + "    b\n  : {}\n" }
+	for name, files := range map[string]map[string]string{
+		"collision": {"t1.yaml": key("\r\r\n"), "t2.yaml": key("\n")},
+		"alone":     {"t1.yaml": key("\r\r\r\n")},
+	} {
+		rc, _, errOut, out := splitRun(t, writeTree(t, files))
+		if rc != exitFindings || !strings.Contains(errOut, "more than one CR before its LF") ||
+			!strings.Contains(errOut, "  t1.yaml\n") || strings.Contains(errOut, "t2.yaml") {
+			t.Fatalf("%s: rc=%d, want %d naming t1.yaml alone:\n%s", name, rc, exitFindings, errOut)
+		}
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Fatalf("%s: %s was written (%v)", name, out, err)
+		}
+	}
+	if rc, _, errOut, _ := splitRun(t, writeTree(t, map[string]string{
+		"t1.yaml": strings.ReplaceAll(key("\n"), "\n", "\r\n")})); rc != exitOK {
+		t.Fatalf("a CRLF file is refused: rc=%d %s", rc, errOut)
+	}
+}
+
 // The shard limit is on the bytes that ship, after line endings are
 // normalized: a CRLF file over the limit only as read ships, and a refusal
 // says which size it measured (and the size as read when that differs).

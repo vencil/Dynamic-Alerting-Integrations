@@ -130,6 +130,10 @@ func isShardBoundary(key string) bool {
 	return binary.BigEndian.Uint16(sum[:2])%shardBoundaryEvery == 0
 }
 
+// crRunBeforeLF is in every file whose line ending is a run of more than
+// one CR before LF: the files confd-split refuses (see its caller).
+var crRunBeforeLF = []byte("\r\r\n")
+
 // lfLineEndings returns a copy of b with every run of CRs that ends a line
 // ("\r\n", "\r\r\n", ...) read as one LF ("\n"); a CR not followed (after
 // any further CRs) by LF stays. The one place a shipped file's bytes are
@@ -143,7 +147,9 @@ func isShardBoundary(key string) bool {
 // clean(W)) only agree if N(W) == N(clean(W)); a single ReplaceAll turns
 // "\r\r\n" into "\r\n" in W but into "\n" via clean, and is not idempotent
 // either. Collapsing the run makes N idempotent and gives N∘clean == N and
-// N∘(an autocrlf smudge, LF->CRLF) == N.
+// N∘(an autocrlf smudge, LF->CRLF) == N. confd-split itself refuses a
+// file holding such a run (crRunBeforeLF) before it gets here: what it
+// ships is only ever a CRLF->LF of the file, which keeps its meaning.
 func lfLineEndings(b []byte) []byte {
 	out := make([]byte, 0, len(b))
 	for i := 0; i < len(b); i++ {
@@ -704,6 +710,26 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 			"would drop those tenants behind a green light):\n", programName, confdSplitCmd, len(problems))
 		for _, l := range problems {
 			fmt.Fprintf(errOut, "  %s\n", l)
+		}
+		return exitFindings
+	}
+
+	// A CR is a line break to YAML, so "\r\r\n" is two and its LF one:
+	// normalized, such a file says something else (two distinct tenant
+	// IDs can become one, a value loses a line). CRLF -> LF keeps what a
+	// file says; a longer run has no reading that does, so it is refused.
+	var crRuns []string
+	for _, rel := range rels {
+		if bytes.Contains(scan.Files[rel].Data, crRunBeforeLF) {
+			crRuns = append(crRuns, rel)
+		}
+	}
+	if len(crRuns) > 0 {
+		fmt.Fprintf(errOut, "%s %s: %d file(s) end a line with more than one CR before its LF; YAML reads "+
+			"each CR as a line break, so normalizing the line ending would change what the file says (a "+
+			"tenant ID, a value); save them with LF or CRLF line endings:\n", programName, confdSplitCmd, len(crRuns))
+		for _, rel := range crRuns {
+			fmt.Fprintf(errOut, "  %s\n", rel)
 		}
 		return exitFindings
 	}

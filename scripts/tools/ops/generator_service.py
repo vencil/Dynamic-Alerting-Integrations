@@ -121,7 +121,7 @@ from _lib_output import (  # noqa: E402
 import _gsvc_child  # noqa: E402  (imports the whole generator — see _gsvc_child)
 from _gsvc_child import ChildJob, gar  # noqa: E402
 from _gsvc_proto import (  # noqa: E402
-    CAPABILITIES, MAX_RESULT_BYTES_CEILING, REJECT_REASONS, SELF_CHECK_GIT_BINARY, UNAVAILABLE_REASONS, CacheStore, FrameReader, RequestError,
+    CAPABILITIES, MAX_RESULT_BYTES_CEILING, MIN_RESULT_BYTES, REJECT_REASONS, SELF_CHECK_GIT_BINARY, UNAVAILABLE_REASONS, CacheStore, FrameReader, RequestError,
     ValidateRequest,
     judgement_seconds, parse_validate_request, tool_fault_message, tool_faults_of,
 )
@@ -2068,11 +2068,14 @@ def _check_limits(settings: Settings) -> None:
             f"second")
     # #4570: a larger result than tenant-api reads would pass here and be
     # refused there as bad_response — a write judged, never committed.
-    if not 0 < settings.max_result_bytes <= MAX_RESULT_BYTES_CEILING:
+    # Below the floor, even the too_large answer is over the limit: the
+    # frame is dropped unread and the result is incomplete, with no word why.
+    if not MIN_RESULT_BYTES <= settings.max_result_bytes <= MAX_RESULT_BYTES_CEILING:
         raise RuntimeError(
-            f"--max-result-bytes {settings.max_result_bytes} is outside 1 to "
-            f"{MAX_RESULT_BYTES_CEILING}: tenant-api reads no larger answer "
-            f"(its generator client's maxResponseBytes)")
+            f"--max-result-bytes {settings.max_result_bytes} is outside "
+            f"{MIN_RESULT_BYTES} to {MAX_RESULT_BYTES_CEILING}: tenant-api reads "
+            f"no larger answer (its generator client's maxResponseBytes), and a "
+            f"smaller one cannot carry even the too_large answer")
     # A self-check every 0 seconds is a busy loop; one with no time never passes.
     for flag, value in (("--self-check-seconds", settings.self_check_seconds),
                         ("--self-check-timeout-seconds", settings.self_check_timeout_seconds)):

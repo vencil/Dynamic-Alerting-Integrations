@@ -1487,7 +1487,7 @@ def test_tenant_api_reads_every_answer_the_ceiling_admits():
     """The relation: an answer is its result plus at most the envelope
     (`test_an_answer_adds_at_most_the_envelope_to_its_result`), a result is
     at most --max-result-bytes, which the service refuses above the ceiling
-    (`test_a_max_result_bytes_above_the_ceiling_refuses_to_start`). So
+    (`test_a_max_result_bytes_outside_its_range_refuses_to_start`). So
     tenant-api's read limit must hold ceiling + envelope, or a write the
     service passes is refused there as bad_response."""
     assert _go_max_response_bytes() >= proto.MAX_RESULT_BYTES_CEILING + proto.ANSWER_ENVELOPE_BYTES
@@ -1495,13 +1495,14 @@ def test_tenant_api_reads_every_answer_the_ceiling_admits():
 
 
 @pytest.mark.parametrize("value,refused", [
-    (proto.MAX_RESULT_BYTES_CEILING, False), (1, False),
-    (proto.MAX_RESULT_BYTES_CEILING + 1, True), (0, True), (-1, True)])
-def test_a_max_result_bytes_above_the_ceiling_refuses_to_start(value, refused):
+    (proto.MAX_RESULT_BYTES_CEILING, False), (proto.MIN_RESULT_BYTES, False),
+    (proto.MAX_RESULT_BYTES_CEILING + 1, True), (proto.MIN_RESULT_BYTES - 1, True),
+    (1, True), (0, True), (-1, True)])
+def test_a_max_result_bytes_outside_its_range_refuses_to_start(value, refused):
     svc = _FakeService(delay=0)
     svc.s.max_result_bytes = value
     if refused:
-        with pytest.raises(RuntimeError, match=r"--max-result-bytes .* is outside 1 to"):
+        with pytest.raises(RuntimeError, match=r"--max-result-bytes .* is outside 1024 to"):
             gs._check_limits(svc.s)
     else:
         gs._check_limits(svc.s)

@@ -58,6 +58,12 @@ CAPABILITIES = ("render",)
 #: ceiling only with it.
 MAX_RESULT_BYTES_CEILING = 16 * 1024 * 1024
 ANSWER_ENVELOPE_BYTES = 4 * 1024
+#: The smallest --max-result-bytes the service starts with: a result over
+#: the limit is answered by the outcome alone (``too_large`` with its size
+#: and the limit, or ``memory``), which is far under this, so an over-limit
+#: result is always ``too_large`` and never a frame the service drops
+#: unread (``incomplete``). Pinned by tests/ops/test_gsvc_render.py.
+MIN_RESULT_BYTES = 1024
 
 #: Why the container answers 503 VALIDATOR_UNAVAILABLE.
 UNAVAILABLE_REASONS = ("tool_fault", "generator_too_old", "internal_error")

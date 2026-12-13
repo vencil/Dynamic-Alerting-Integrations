@@ -338,6 +338,20 @@ def test_result_payload_measures_against_the_limit():
 
 
 
+def test_the_smallest_limit_still_carries_the_too_large_answer():
+    """At --max-result-bytes' floor, a result over it is answered by the
+    outcome alone, which fits: too_large, never a frame dropped unread —
+    whatever the size, up to one no process could hold."""
+    for size in (proto.MIN_RESULT_BYTES + 1, 10 ** 6):
+        got = child.result_payload({"outcome": "ran", "big": "x" * size}, proto.MIN_RESULT_BYTES)
+        assert len(got) <= proto.MIN_RESULT_BYTES
+        assert child.json.loads(got)["outcome"] == "too_large"
+    worst = child.json.dumps({"outcome": "too_large", "size": 2 ** 64,
+                              "limit": proto.MAX_RESULT_BYTES_CEILING}).encode()
+    assert len(worst) <= proto.MIN_RESULT_BYTES
+    assert len(child.json.dumps({"outcome": "memory"}).encode()) <= proto.MIN_RESULT_BYTES
+
+
 def test_the_files_are_sorted_whatever_order_the_directory_lists(tmp_path, monkeypatch):
     """`render` in this process, the directory listing reversed: the answer
     is still in path order (a filesystem lists in its own order)."""
@@ -360,6 +374,36 @@ def test_the_files_are_sorted_whatever_order_the_directory_lists(tmp_path, monke
     paths = [f["path"] for f in got["files"]]
     assert len(paths) >= 2 and paths == sorted(paths), paths
     assert proto.rendered_problem(got) is None
+
+def test_a_split_directory_that_cannot_be_listed_is_a_fault_not_a_short_split(tmp_path, monkeypatch):
+    """A directory of the split that cannot be listed (EIO, out of fds) is
+    da-guard's output not read back — `tool_fault` — never a `rendered`
+    with the files that could be listed (`os.walk` skips it unless told)."""
+    repo = h.init_repo(tmp_path / "repo")
+    base = _commit(repo, BASE_FILES, RENDER)
+    job_dir = tmp_path / "job"
+    job_dir.mkdir()
+    job = child.ChildJob(request=proto.ValidateRequest(base, (), 1000, True), job_dir=str(job_dir),
+                         repo=str(repo), config_subdir="conf.d", git=h.GIT, object_format="sha1",
+                         memory_limit=0, policy_copy=None, policy_sha256=None, store_entries={},
+                         max_transfer=0)
+    tree_dir = h.write_tree(Path(child.judged_tree_dir(job)), BASE_FILES)
+    assert child.render(job, str(tree_dir))["rendered"]["files"]  # listed, it ships
+    real_scandir = os.scandir
+
+    def failing_scandir(path=".", *a, **k):
+        if "rendered" in os.fspath(path):
+            raise OSError(5, "Input/output error", os.fspath(path))
+        return real_scandir(path, *a, **k)
+    monkeypatch.setattr(child.os, "scandir", failing_scandir)
+    child._lib_tool_fault.clear()
+    try:
+        assert child.render(job, str(tree_dir)) == {"rendered": None}
+        assert [(f.binary, f.reason) for f in child._lib_tool_fault.faults()] == [
+            ("da-guard", "bad_output")]  # what run_child answers as tool_fault
+    finally:
+        child._lib_tool_fault.clear()
+
 
 def test_the_render_config_name_is_init_projects():
     assert proto.RENDER_CONFIG_FILE == _RENDER_CONFIG_REL
