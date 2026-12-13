@@ -95,7 +95,7 @@ func TestTimeoutExceptStream_DeadlineIsAnEnvelope(t *testing.T) {
 	serve := func(h http.Handler, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		w := httptest.NewRecorder()
-		middleware.RequestID(mw(h)).ServeHTTP(w, req)
+		handler.RequestID(mw(h)).ServeHTTP(w, req)
 		return w
 	}
 

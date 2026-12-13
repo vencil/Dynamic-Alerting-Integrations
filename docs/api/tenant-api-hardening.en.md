@@ -74,34 +74,31 @@ Bucket cardinality is unbounded across process lifetime, but each entry holds at
 
 ### 2.1 Why
 
-chi's `middleware.RequestID` injects `X-Request-ID` into the request context (for downstream handlers and the structured logger), but **does not echo it to the caller**. Without that, a customer cannot correlate their HTTP request to the corresponding backend log line — bad for support and audit.
-
-Starting v2.8.0 every response carries `X-Request-ID`.
+Every response that reaches tenant-api's router carries an `X-Request-ID` header, the same value as the `request_id` on each line of the structured backend log and in the error envelope. Quote it in a support request and the backend can grep every log line of that request. A response net/http writes itself before routing — 400 for a malformed request line or header, 431 for headers over the size limit — carries none, and has no request log line either.
 
 ### 2.2 Behavioural contract
 
 | Scenario | Behaviour |
 |---|---|
-| Request **without** `X-Request-ID` | chi auto-generates a UUID, injects into context, **also** echoes into response header |
-| Request **with** `X-Request-ID` (caller-supplied correlation ID) | chi reuses the value; response header round-trips it as-is |
-| Request context missing RequestID (defensive) | Response header **not** set (no crash, no random ID) |
+| Any request that reaches the router | tenant-api generates a random id (26 characters, `crypto/rand.Text`) and puts it in the request context and the **response** header |
+| Request carries `X-Request-ID` | **Not read**: a new id is generated all the same ([#4798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4798)) |
+
+⚠️ Breaking ([#4798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4798)): the caller's `X-Request-ID` used to be adopted (the first of two lines, any length), so a caller chose what its requests were called in the log and could reuse another request's id; chi's own ids also carried the pod's hostname. The id is now always tenant-api's. Keep your own correlation ID in your own log, beside the response's `X-Request-ID`. golangci forbidigo refuses chi's `middleware.RequestID` and `RealIP`, so neither can be mounted again.
 
 ### 2.3 Customer usage
 
 ```bash
-# Caller mints a correlation ID and round-trips it
-curl -H "X-Request-ID: cust-incident-2026-04-29-001" \
-     -H "Authorization: Bearer ..." \
+curl -i -H "Authorization: Bearer ..." \
      https://tenant-api.example.com/api/v1/tenants/db-a
 
 # Response headers:
 # HTTP/1.1 200 OK
-# X-Request-ID: cust-incident-2026-04-29-001
+# X-Request-ID: 7NQ4KXJ2M3PZ5VYRBW6TCHLG2E
 # Content-Type: application/json
 # ...
 ```
 
-From then on, grepping backend logs for `cust-incident-2026-04-29-001` pins down all audit lines for that request.
+Record the response's `X-Request-ID` next to your own correlation ID; quote the former in a support request, and grepping the backend log for it pins down every line of that request. The request line is logged at INFO, a 5xx at WARN: with `TA_LOG_LEVEL=warn` only 5xx lines are kept and with `error` none are, so under those levels a 2xx/4xx id finds no request log line; other WARN/ERROR records of that request (a 429 `GENERATOR_BUSY`, say) still carry it.
 
 ### 2.4 Internal errors answer a fixed message ([#1700](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1700))
 
@@ -431,7 +428,7 @@ A `GENERATOR_REJECTED`, `GENERATOR_BUSY` or 503 response carries the code, `reas
 
 New behaviours older clients will observe:
 
-- **New header**: `X-Request-ID` on every response — clients can log / ignore, no breaking change
+- **New header**: `X-Request-ID` on every response that reaches the router (net/http's own pre-routing 400/431 carry none, see §2.1) — clients can log / ignore; not breaking when v2.8.0 added it. ⚠️ Since #4798 a caller-supplied value is no longer adopted, which is breaking; see §2.2
 - **New status code**: `429` (rate limited) — clients should honour `Retry-After` and use exponential backoff
 - **New 403**: cross-tenant group operations — clients should surface the message (already lists every forbidden tenant)
 

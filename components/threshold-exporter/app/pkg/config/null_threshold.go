@@ -9,7 +9,7 @@ package config
 // for it — use the next layer down", the walker's mergeInto rule and the
 // Helm values convention. Before, the planes answered three different ways:
 //
-//   - the walker's leaf merge (mergeInto, noteSpellingWriters) skipped the null —
+//   - the walker's leaf merge (mergeInto) skipped the null —
 //     the next layer down showed through;
 //   - /metrics kept the null as a PRESENT empty ScheduledValue in the
 //     tenant's map, so the profile fill, the subtree overlay

@@ -140,24 +140,17 @@ type EffectiveConfig struct {
 	// can stand for (JudgeableTenantOverrides).
 	tenantTwins map[string][]string
 
-	// MergedDefaults is the defaults chain merged together for this
-	// tenant's directory, BEFORE the tenant override is applied — with the
-	// root platform files' values for this tenant merged over it,
-	// because deleting such a key from the tenant file falls back to THAT
-	// value, not to the chain's (a mapping platform value — the schedule
-	// form — included). A key the tenant writes as a mapping is
-	// replaced wholesale by the tenant's value, so its leaves fall back to
-	// the chain and are left as the chain has them (platformInherited).
-	// Under those, the elected profile's values (PlatformProfiles.inherited): a
-	// key deleted from a tenant on a profile falls back to the PROFILE's
-	// value on /metrics, and a chain-only view told the tenant to delete an
-	// override whose removal changed what /metrics serves. This
-	// is the "what the tenant inherits" view that the guard's
-	// redundant-override check needs (different tenants under cascading
-	// _defaults.yaml may inherit different merged defaults; see
-	// guard.CheckInput.NewDefaultsByTenant). Not serialized — guard-only:
-	// built by ScopeEffective alone (guardMerges), nil from every other
-	// reader.
+	// MergedDefaults is, for each reserved key da-guard's redundant-override
+	// check judges by value (RedundancyJudgedByValue), the value this tenant
+	// falls back to when it deletes its own line: the defaults chain at the
+	// tenant's directory (without a key only the root level writes), under
+	// the root platform `tenants:` entries for it, under which the profile
+	// the tenant side elects fills what they do not set (mergedDefaultsOf).
+	// No other key: a threshold's redundancy is judged off the exporter's
+	// own build (guard.CheckInput.RedundantThresholds). Read only by da-guard
+	// (guard.CheckInput.NewDefaultsByTenant). Not serialized; built by
+	// ScopeEffective alone (guardMerges), never nil there, and nil from every
+	// other reader.
 	MergedDefaults map[string]any `json:"-"`
 
 	// BoundProfile is the profile the tenant is bound to: the `_profile`
@@ -725,24 +718,15 @@ func computeEffectiveConfigChainAt(
 //     the tenant side (p.tenant.side.own) merged over it, every key spelled
 //     as the layer that supplied it wrote it (mergedAsWritten). Each layer's
 //     own spelling stays side by side and a schedule merges leaf by leaf
-//     with the one below: the shape the required-fields check reads.
-//   - mergedDefaults (EffectiveConfig.MergedDefaults): the same merge
-//     BEFORE the tenant side is laid, with the platform values a deleted
-//     tenant key falls back to merged over it (platformInherited: every
-//     platform value except a key the tenant writes as a mapping). A deep
-//     copy, so laying the tenant side does not reach it.
+//     with the one below: the shape the required-fields check reads. A root
+//     value the root decode refuses stays in it, as written.
+//   - mergedDefaults (EffectiveConfig.MergedDefaults): mergedDefaultsOf over
+//     the same levels before the tenant side is laid.
 //
 // rootLevel is the index in the chain of the conf.d root's own
 // `_defaults.yaml`, or -1 when the chain has none or the caller does not
 // know. merged does not depend on it; only mergedDefaults does: with -1 it
-// keeps a root-only reserved key. A root value the root decode refuses
-// stays in merged, as written; mergedDefaults, the fallback da-guard
-// compares against, takes the built-in value instead, as /metrics serves it.
-//
-// A `<metric>_critical` key (either spelling) the root level writes is
-// every tenant's critical default (resolveCriticalRows), so it is a
-// fallback like any root threshold: a tenant writing the same value is
-// redundant, and deleting it keeps the critical row.
+// keeps a root-only reserved key.
 func guardMerges(
 	chain []ChainDefaults,
 	tenantSpell *keySpellings,
@@ -752,130 +736,97 @@ func guardMerges(
 	rootLevel int,
 	builtin bool,
 ) (merged, mergedDefaults map[string]any) {
-	var writers map[string]int      // deepest chain level per aliased spelling
-	var subtreeDims map[string]bool // tenant-map-only keys a non-root level writes
-	var rootRefused map[string]bool // root thresholds the root decode refuses
+	var subtreeWrites map[string]bool // tenantMapOnlyKey keys a non-root level writes
 	laid := make(map[string]any)
 	for i, pd := range chain {
 		mergeInto(laid, pd.block)
-		writers = noteSpellingWriters(writers, i, pd.block)
-		if rootLevel >= 0 && i == rootLevel {
-			rootRefused = refusedRootThresholds(pd.block)
-		}
 		if rootLevel >= 0 && i != rootLevel {
-			subtreeDims = noteTenantMapOnlyWriters(subtreeDims, pd.block, rootRefused)
+			subtreeWrites = noteTenantMapOnlyWriters(subtreeWrites, pd.block)
 		}
 	}
 	if builtin {
 		fillBuiltinUnder(laid)
 	}
-	mergedDefaults = mergedDefaultsOf(laid, p, overlay, profiles, writers, subtreeDims, rootRefused, rootLevel, builtin)
+	mergedDefaults = mergedDefaultsOf(laid, p, overlay, profiles, subtreeWrites, rootLevel)
 	mergeInto(laid, p.tenant.side.own)
 	return mergedAsWritten(laid, chain, tenantSpell, p.tenant, overlay, profiles), mergedDefaults
 }
 
-// mergedDefaultsOf is guardMerges' mergedDefaults over chain, the levels
-// merged leaf by leaf with the built-in layer filled under them. chain is
-// read, never written; the result shares nothing with it.
+// mergedDefaultsOf is EffectiveConfig.MergedDefaults: for each reserved key
+// da-guard's redundant-override check judges by value
+// (RedundancyJudgedByValue), the value the tenant falls back to when it
+// deletes its own line — never a threshold key, which that check judges off
+// the exporter's own build instead. chain is the levels merged leaf by leaf
+// with the built-in layer filled under them, before the tenant side; it is
+// read, never written, and the result shares nothing with it. Never nil.
+//
+// Lowest first, each merged over the one below (mergeInto: a null deletes
+// the key):
+//
+//   - the chain's value — except a key only the root level writes
+//     (tenantMapOnlyKey, with rootLevel known and no non-root level writing
+//     it: subtreeWrites): the root decode hands no tenant a reserved key, so
+//     deleting the tenant's own falls back to nothing from there. A key a
+//     subtree level writes but does not apply stays: da-guard reads that
+//     case off the exporter's own chain (CheckInput.SubtreeReservedKeys);
+//   - the tenant side without the tenant's own layer (platformFallbackSide):
+//     its root platform `tenants:` entries laid in merge order, then the
+//     profile the whole side elects filling what they do not set.
+//
+// A key the tenant writes as a mapping takes nothing from the platform side:
+// the tenant's mapping replaces the key wholesale (tenantSide.lay), so a
+// leaf removed from it falls back to the chain.
 func mergedDefaultsOf(chain map[string]any, p *effectiveParts, overlay []PlatformBlock, profiles *PlatformProfiles,
-	writers map[string]int, subtreeDims, rootRefused map[string]bool, rootLevel int, builtin bool,
+	subtreeWrites map[string]bool, rootLevel int,
 ) map[string]any {
-	// What deleting a tenant key really falls back to: the profile's
-	// values (PlatformProfiles.inherited), then the platform overlay's
-	// (platformInherited) — not the whole platform union (a key the tenant
-	// writes as a mapping is replaced wholesale, so the platform's value for
-	// it is not a fallback). The profile is the one the side elects: the
-	// fill never lays `_profile` (profileFill skips a key the side sets), so
-	// the laid side elects the one its layers did.
-	pr := profiles.inherited(p.tenant.side.own, p.tenantRaw, overlay)
-	pi := platformInherited(overlay, p.tenantRaw)
-	//
-	// Each layer goes on per THRESHOLD, not per spelling
-	// (mergeOverSpellings): the platform's `mysql_threads_running` is what
-	// deleting the tenant's `mysql_cpu` falls back to on /metrics, so the
-	// chain's `mysql_cpu` must not stay beside it for the guard to compare
-	// against. And before that, each layer on its own takes resolve's
-	// canonical-wins dedup (dropShadowedSpellings): a layer writing BOTH
-	// spellings serves only its canonical one on /metrics, so the losing
-	// spelling is no fallback either.
-	//
-	// ⚠️ On `pr` (the profile layer) the dedup is defensive and unreachable
-	// today: profileFor hands inherited a canonicalView of the profile, so
-	// `pr` never holds both spellings. Measured: passing `pr`
-	// through undeduped leaves every da-guard alias test — the 16128-cell
-	// product included — unchanged. Kept so this call site does not depend
-	// on that upstream detail.
-	//
-	// And inside the chain, a deeper `_defaults.yaml` beats a shallower one
-	// per threshold too (dropShallowerSpellings): /metrics hands a
-	// subtree level's value down over any other spelling a shallower level
-	// set, so that shallower spelling is no fallback either.
-	//
-	// And a `_` key only the root level writes is dropped
-	// (dropRootOnlyTenantMapKeys, RootDefaultsReservedKey): the
-	// root decode hands no tenant a reserved key, so deleting the tenant's
-	// own falls back to nothing from there. The
-	// platform entry and the profile layered on below DO reach the tenant's
-	// override map, so such a key they write stays a fallback. (A root-only
-	// dimensional key is a fallback: resolveDimensionalRows
-	// serves it as the labelled series for a tenant that does not write it.)
-	chainD := dropRootOnlyTenantMapKeys(
-		dropShadowedSpellings(dropShallowerSpellings(chain, writers)), rootLevel, subtreeDims, rootRefused)
-	// A built-in key the root writes as a refused value falls back to
-	// the built-in value, not to nothing — unless a deeper level writes it.
-	// dropRootOnlyTenantMapKeys has dropped it (so chainD is a copy).
-	if builtin {
-		for k := range rootRefused {
-			if v, ok := builtinDefaults[k]; ok && !subtreeDims[k] {
-				chainD[k] = v
-			}
+	out := make(map[string]any)
+	for k, v := range chain {
+		if !guardJudgedKey(k) || (rootLevel >= 0 && tenantMapOnlyKey(k) && !subtreeWrites[k]) {
+			continue
+		}
+		out[k] = deepCopyValue(v)
+	}
+	side := platformFallbackSide(overlay, profiles, p.tenant.profile)
+	for k := range side {
+		if _, tenantMap := p.tenantRaw[k].(map[string]any); tenantMap || !guardJudgedKey(k) {
+			delete(side, k)
 		}
 	}
-	switch {
-	case pr == nil && pi == nil:
-		return deepCopyMap(chainD)
-	case pr == nil:
-		return mergeOverSpellings(chainD, dropShadowedSpellings(pi))
-	case pi == nil:
-		return mergeOverSpellings(chainD, dropShadowedSpellings(pr))
-	default:
-		return mergeOverSpellings(
-			mergeOverSpellings(chainD, dropShadowedSpellings(pr)), dropShadowedSpellings(pi))
-	}
+	mergeInto(out, side)
+	return out
 }
 
-// dropShadowedSpellings is one layer after a canonical-wins dedup
-// (canonicalView): a deprecated spelling whose
-// canonical spelling the same map also sets is dropped. Unlike canonicalView
-// it does NOT rename a lone deprecated spelling — da-guard compares by
-// literal path, and renaming would hide a legitimate same-spelling hint.
-// Returns m itself when nothing is dropped (the steady state).
-//
-// ⛔ #2368 round 2, measured: without it a platform entry writing
-// `mysql_threads_running` at 70 and `mysql_cpu` at 71 left 71 in
-// MergedDefaults; a tenant writing `mysql_cpu` at 71 was called redundant,
-// and deleting it moved /metrics from 71 to 70. A chain writing both
-// spellings is the same shape.
-func dropShadowedSpellings(m map[string]any) map[string]any {
-	var drop []string
-	for k := range m {
-		if canon, isAlias := canonicalKeyFor(k); isAlias {
-			if _, both := m[canon]; both {
-				drop = append(drop, k)
-			}
+// guardJudgedKey is a key da-guard's redundant-override check compares by
+// value with MergedDefaults: a reserved `_` key RedundancyJudgedByValue
+// admits.
+func guardJudgedKey(k string) bool {
+	return strings.HasPrefix(k, "_") && RedundancyJudgedByValue(k)
+}
+
+// platformFallbackSide is the tenant side walked without the tenant's own
+// layer: the root platform `tenants:` entries laid in merge order
+// (tenantSide.lay), then the profile named profile — the one the whole side
+// elects (tenantWalk.profile), "" for none — filling what they do not set
+// (profileFill). A null or `_profile` value of the profile is not filled:
+// deleting the tenant's line then falls back below it. nil when there is
+// neither. The map is the caller's.
+func platformFallbackSide(overlay []PlatformBlock, profiles *PlatformProfiles, profile string) map[string]any {
+	if len(overlay) == 0 && profile == "" {
+		return nil
+	}
+	s := tenantSide[any]{own: make(map[string]any)}
+	for _, pb := range overlay {
+		s.lay(pb.Block, sideFrom{})
+	}
+	if profile == "" {
+		return s.own
+	}
+	for k, e := range profileFill(canonicalView(profiles.byName[profile]), s.own, profiles.declared, nil) {
+		if e.value != nil && k != "_profile" {
+			s.own[k] = e.value
 		}
 	}
-	if len(drop) == 0 {
-		return m
-	}
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	for _, k := range drop {
-		delete(out, k)
-	}
-	return out
+	return s.own
 }
 
 // isDimensionalKey is resolveDimensionalRows' shape test (keyCanReachTheOutputPlane
@@ -888,17 +839,17 @@ func isDimensionalKey(k string) bool {
 
 // tenantMapOnlyKey is a key whose value reaches a tenant only through its
 // override map, which the root level does not fill: a reserved one
-// (RootDefaultsReservedKey). A `_critical` key is no longer one:
-// the root's value of it is every tenant's critical default
-// (resolveCriticalRows), a fallback like any root threshold.
+// (RootDefaultsReservedKey). A `<metric>_critical` threshold key is not
+// one: the root's value of it is every tenant's critical default
+// (resolveCriticalRows).
 func tenantMapOnlyKey(k string) bool { return RootDefaultsReservedKey(k) }
 
 // refusedRootThresholds is the threshold keys (not baseRowsSkipKey) of the
 // root level's block whose value the root decode refuses: text
 // thresholdTextNumber does not read — withThresholdLeaves leaves such a value
-// as its text — or a non-finite number. No tenant falls back to one of them
-// (the resolver serves no default row), so, like a tenantMapOnlyKey, it is no
-// fallback unless a deeper level writes the key. nil when none.
+// as its text — or a non-finite number. The resolver serves no default row
+// for one of them, so the view takes a built-in key's refused value out and
+// the built-in value shows through (chainViewOf). nil when none.
 func refusedRootThresholds(block map[string]any) map[string]bool {
 	var out map[string]bool
 	for k, v := range block {
@@ -929,13 +880,13 @@ func rootRefusesRaw(k string, v any) bool {
 	return false
 }
 
-// noteTenantMapOnlyWriters records the tenantMapOnlyKey keys, and the keys
-// of rootRefused, one non-root chain level writes — "writes" being levelWritesSpelling, the
-// predicate applySubtreeDefaults uses to decide what it hands the tenant's
-// override map. s stays nil until one is seen.
-func noteTenantMapOnlyWriters(s map[string]bool, block map[string]any, rootRefused map[string]bool) map[string]bool {
+// noteTenantMapOnlyWriters records the tenantMapOnlyKey keys one non-root
+// chain level writes — "writes" being levelWritesSpelling, the predicate
+// applySubtreeDefaults uses to decide what it hands the tenant's override
+// map. s stays nil until one is seen.
+func noteTenantMapOnlyWriters(s map[string]bool, block map[string]any) map[string]bool {
 	for k := range block {
-		if (!tenantMapOnlyKey(k) && !rootRefused[k]) || !levelWritesSpelling(block, k) {
+		if !tenantMapOnlyKey(k) || !levelWritesSpelling(block, k) {
 			continue
 		}
 		if s == nil {
@@ -944,130 +895,6 @@ func noteTenantMapOnlyWriters(s map[string]bool, block map[string]any, rootRefus
 		s[k] = true
 	}
 	return s
-}
-
-// dropRootOnlyTenantMapKeys is the merged chain without the
-// tenantMapOnlyKey keys, and the rootRefused ones, no non-root level writes
-// (their value comes only from the tenant's override map,
-// which the root does not fill, or from no layer at all; see
-// computeEffectiveConfigChainAt). With rootLevel < 0 nothing is dropped.
-// Returns m itself when nothing is dropped.
-func dropRootOnlyTenantMapKeys(m map[string]any, rootLevel int, subtreeWrites, rootRefused map[string]bool) map[string]any {
-	if rootLevel < 0 {
-		return m
-	}
-	var drop []string
-	for k := range m {
-		if (tenantMapOnlyKey(k) || rootRefused[k]) && !subtreeWrites[k] {
-			drop = append(drop, k)
-		}
-	}
-	if len(drop) == 0 {
-		return m
-	}
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	for _, k := range drop {
-		delete(out, k)
-	}
-	return out
-}
-
-// noteSpellingWriters records, for every key of chain level i that has
-// another spelling (touchesAlias), that level i wrote it — the last write
-// wins, so after the last level each entry is the deepest level writing that
-// spelling. "Wrote" is levelWritesSpelling, the predicate the /metrics
-// overlay (applySubtreeDefaults) uses too: a null or a non-threshold value
-// writes nothing. w stays nil until an aliased key is seen: the steady state
-// allocates nothing.
-func noteSpellingWriters(w map[string]int, i int, block map[string]any) map[string]int {
-	for k := range block {
-		if !touchesAlias(k) || !levelWritesSpelling(block, k) {
-			continue
-		}
-		if w == nil {
-			w = make(map[string]int)
-		}
-		w[k] = i
-	}
-	return w
-}
-
-// dropShallowerSpellings is the merged defaults chain with every spelling a
-// DEEPER level overrides under another spelling removed: the chain
-// merge is per threshold, deepest level wins — what applySubtreeDefaults
-// hands /metrics. Spellings written at the same level are left for
-// dropShadowedSpellings (canonical wins). Returns m itself when nothing is
-// dropped.
-func dropShallowerSpellings(m map[string]any, writers map[string]int) map[string]any {
-	if len(writers) < 2 {
-		return m
-	}
-	var drop []string
-	var buf [2]string
-	for k, lk := range writers {
-		if _, in := m[k]; !in {
-			continue
-		}
-		for _, s := range otherSpellings(k, &buf) {
-			if ls, ok := writers[s]; ok && ls > lk {
-				if _, in := m[s]; in {
-					drop = append(drop, k)
-					break
-				}
-			}
-		}
-	}
-	if len(drop) == 0 {
-		return m
-	}
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	for _, k := range drop {
-		delete(out, k)
-	}
-	return out
-}
-
-// mergeOverSpellings is a deep copy of base with over merged into it leaf
-// by leaf (mergeInto), where a key means the THRESHOLD, not its spelling: a key `over` sets drops every other
-// spelling of it from base. `over` never carries both spellings of one
-// threshold — the caller passes it through dropShadowedSpellings first.
-//
-// ⛔ It builds MergedDefaults — da-guard's "what deleting this override
-// falls back to" — and nothing else. Measured without it: chain
-// `mysql_cpu` at 30, platform entry `mysql_threads_running` at 70, tenant
-// `mysql_cpu` at 30 → MergedDefaults held both spellings, the guard compared
-// the tenant's `mysql_cpu` with the chain's 30 and advised deleting it, and
-// deleting it moved /metrics from 30 to 70. The merge merged_hash hashes is
-// NOT built with it (that would move every merged_hash); the effective config
-// /effective reports is laid per threshold by effectiveView instead.
-//
-// A null in `over` drops nothing: on a threshold key mergeInto ignores it,
-// so the base value is still the fallback.
-func mergeOverSpellings(base, over map[string]any) map[string]any {
-	var drop []string
-	var buf [2]string
-	for k, v := range over {
-		if v == nil {
-			continue
-		}
-		for _, s := range otherSpellings(k, &buf) {
-			if _, in := base[s]; in {
-				drop = append(drop, s)
-			}
-		}
-	}
-	out := deepCopyMap(base)
-	for _, s := range drop {
-		delete(out, s)
-	}
-	mergeInto(out, over)
-	return out
 }
 
 // ChainDefaults is one defaults file's level of the chain, read once from

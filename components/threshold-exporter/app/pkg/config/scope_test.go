@@ -245,15 +245,19 @@ func TestScopeEffective_WholeTree(t *testing.T) {
 // Confirm the EffectiveConfig.MergedDefaults + TenantOverridesRaw
 // pre-merge snapshots are populated and reflect the chain at each
 // tenant's level. This is the contract the redundant-override check depends
-// on (different tenants under cascading _defaults.yaml see different
-// merged defaults).
+// on (different tenants under cascading _defaults.yaml fall back to
+// different values): MergedDefaults holds the reserved keys the check judges
+// by value, never a threshold, and not a reserved key only the root level
+// writes (the root hands no tenant one).
 func TestScopeEffective_ExposesPreMergeSnapshots(t *testing.T) {
 	tmp := t.TempDir()
 	testutil.WriteTree(t, tmp, map[string]string{
-		"conf.d/_defaults.yaml":    "defaults:\n  cpu: 70\n",
-		"conf.d/db/_defaults.yaml": "defaults:\n  cpu: 80\n",
-		"conf.d/db/tenant-a.yaml":  "tenants:\n  tenant-a:\n    cpu: 80\n", // redundant! same as L1 db defaults
-		"conf.d/web/tenant-c.yaml": "tenants:\n  tenant-c:\n    cpu: 80\n", // NOT redundant — web inherits L0 (cpu=70)
+		"conf.d/_defaults.yaml": "defaults:\n  cpu: 70\n  _silent_mode: warning\n" +
+			"tenants:\n  tenant-a:\n    _state_maintenance: enable\n    _namespaces: [ns-a]\n",
+		"conf.d/db/_defaults.yaml": "defaults:\n  cpu: 80\n  _state_maintenance: 1\n",
+		"conf.d/db/tenant-a.yaml":  "tenants:\n  tenant-a:\n    cpu: 80\n    _state_maintenance: enable\n", // same as its platform entry
+		"conf.d/db/tenant-b.yaml":  "tenants:\n  tenant-b:\n    _state_maintenance: 1\n",                   // same as L1 db defaults
+		"conf.d/web/tenant-c.yaml": "tenants:\n  tenant-c:\n    cpu: 80\n    _silent_mode: warning\n",      // web inherits no reserved key
 	})
 	root := filepath.Join(tmp, "conf.d")
 	got, err := ScopeEffective(root, "", ScanOptions{}, fixedNow)
@@ -272,20 +276,26 @@ func TestScopeEffective_ExposesPreMergeSnapshots(t *testing.T) {
 		}
 		switch ec.TenantID {
 		case "tenant-a":
-			// tenant-a's MergedDefaults = L0+L1 merged → cpu=80
-			if v, _ := ec.MergedDefaults["cpu"].(int); v != 80 {
-				t.Errorf("tenant-a MergedDefaults.cpu = %v, want 80 (L1 wins L0)", ec.MergedDefaults["cpu"])
+			// Its platform entry's judged reserved key over L1's; not L0's
+			// root-only one, not `_namespaces` (not judged by value), no
+			// threshold.
+			if want := map[string]any{"_state_maintenance": "enable"}; !reflect.DeepEqual(ec.MergedDefaults, want) {
+				t.Errorf("tenant-a MergedDefaults = %v, want %v", ec.MergedDefaults, want)
 			}
-			// tenant-a's raw override = {cpu: 80} → matches MergedDefaults → redundant
-			if v, _ := ec.TenantOverridesRaw["cpu"].(int); v != 80 {
-				t.Errorf("tenant-a TenantOverridesRaw.cpu = %v, want 80", ec.TenantOverridesRaw["cpu"])
+			if v, _ := ec.TenantOverridesRaw["_state_maintenance"].(string); v != "enable" {
+				t.Errorf("tenant-a TenantOverridesRaw._state_maintenance = %v, want enable", ec.TenantOverridesRaw["_state_maintenance"])
+			}
+		case "tenant-b":
+			// L1's value: a subtree level hands its reserved key down.
+			if want := map[string]any{"_state_maintenance": 1}; !reflect.DeepEqual(ec.MergedDefaults, want) {
+				t.Errorf("tenant-b MergedDefaults = %v, want %v", ec.MergedDefaults, want)
 			}
 		case "tenant-c":
-			// tenant-c's MergedDefaults = L0 only → cpu=70
-			if v, _ := ec.MergedDefaults["cpu"].(int); v != 70 {
-				t.Errorf("tenant-c MergedDefaults.cpu = %v, want 70 (L0 only, no db/_defaults)", ec.MergedDefaults["cpu"])
+			// L0 only: its `_silent_mode` reaches no tenant, so nothing
+			// to fall back to.
+			if len(ec.MergedDefaults) != 0 {
+				t.Errorf("tenant-c MergedDefaults = %v, want empty (a root-only reserved key is no fallback)", ec.MergedDefaults)
 			}
-			// tenant-c's override is 80; doesn't match its 70 inherited → NOT redundant
 		}
 	}
 }
@@ -297,7 +307,7 @@ func TestScopeEffective_ExposesPreMergeSnapshots(t *testing.T) {
 func TestScopeEffective_MergedDefaultsIsIndependentSnapshot(t *testing.T) {
 	tmp := t.TempDir()
 	testutil.WriteTree(t, tmp, map[string]string{
-		"conf.d/_defaults.yaml": "defaults:\n  cpu: 70\n  shared:\n    nested: 1\n",
+		"conf.d/_defaults.yaml": "defaults:\n  cpu: 70\ntenants:\n  tenant-a:\n    _silent_mode:\n      target: warning\n      expires: \"2999-01-01T00:00:00Z\"\n",
 		"conf.d/tenant-a.yaml":  "tenants:\n  tenant-a:\n    cpu: 99\n",
 	})
 	root := filepath.Join(tmp, "conf.d")
@@ -310,17 +320,19 @@ func TestScopeEffective_MergedDefaultsIsIndependentSnapshot(t *testing.T) {
 	}
 	ec := got.Tenants[0]
 	// Mutate MergedDefaults; EffectiveConfig must be untouched.
-	if m, ok := ec.MergedDefaults["shared"].(map[string]any); ok {
-		m["nested"] = 999
+	m, ok := ec.MergedDefaults["_silent_mode"].(map[string]any)
+	if !ok {
+		t.Fatalf("MergedDefaults._silent_mode = %#v, want the platform's mapping", ec.MergedDefaults["_silent_mode"])
 	}
-	// Re-read effective.shared.nested via path traversal; should still be 1
+	m["target"] = "critical"
+	// Re-read effective._silent_mode.target; should still be warning
 	// because effective is a separate map post-merge.
-	if shared, ok := ec.EffectiveConfig["shared"].(map[string]any); ok {
-		if v, _ := shared["nested"].(int); v != 1 {
-			t.Errorf("EffectiveConfig.shared.nested = %v, want 1 (snapshot aliasing leak)", shared["nested"])
+	if sm, ok := ec.EffectiveConfig["_silent_mode"].(map[string]any); ok {
+		if v, _ := sm["target"].(string); v != "warning" {
+			t.Errorf("EffectiveConfig._silent_mode.target = %v, want warning (snapshot aliasing leak)", sm["target"])
 		}
 	} else {
-		t.Errorf("EffectiveConfig.shared missing or wrong type: %T", ec.EffectiveConfig["shared"])
+		t.Errorf("EffectiveConfig._silent_mode missing or wrong type: %T", ec.EffectiveConfig["_silent_mode"])
 	}
 }
 

@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/handler/federation"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -127,8 +126,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 	// security headers the standalone portal's nginx used to add. First, so a
 	// middleware added above the others later cannot answer without them.
 	r.Use(handler.SecurityHeaders)
-	r.Use(middleware.RequestID)
-	r.Use(handler.RequestIDResponse) // v2.8.0 B-6 PR-1: echo X-Request-ID
+	r.Use(handler.RequestID) // #4798: a fresh id, never the caller's
 	// ADR-027 §2: the caller is resolved once, here, from the oauth2-proxy
 	// headers; everything below — request log, rate limiter, RBAC gate —
 	// reads the principal from the context. The dev bypass (ADR-022) comes
