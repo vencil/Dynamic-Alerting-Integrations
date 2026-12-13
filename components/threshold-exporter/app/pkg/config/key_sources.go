@@ -14,13 +14,11 @@ package config
 //
 //   - the defaults chain: each level's block as ParseChainDefaults parsed it
 //     (the parse the merge folds), deepest level writing the key non-null;
-//   - the profile layer: the merge's own attribution (ProfileOverlay);
-//   - the platform layer: the merge's own attribution (PlatformOverlay),
-//     which names the CANONICAL spelling — mapped back to the spelling the
-//     platform block wrote, since the effective config keeps the winning
-//     layer's own spelling;
-//   - the tenant file: its raw block (TenantOverridesRaw), key written
-//     non-null.
+//   - the tenant side (the profile, the platform `tenants:` entries, the
+//     tenant file): the layer the merge's own walk laid the key from
+//     (walkTenantSide's record), key laid non-null — under the spelling
+//     that layer wrote, since the effective config keeps the winning
+//     layer's own spelling.
 //
 // Precedence is the merge's (tenant file > platform `tenants:` > profile >
 // chain, deepest level last). A null never attributes: on a threshold key
@@ -61,16 +59,16 @@ type KeySource struct {
 
 // keySources attributes every key of merged. chainFiles[i] is the rel path
 // of chain level i and chainBlocks[i] its parsed defaults block (nil: the
-// level has no defaults mapping). Every key of merged must be attributed:
-// a key no layer writes is an internal error, not a guess.
+// level has no defaults mapping); side is the tenant side as the merge laid
+// it (walkTenantSide), whose record names the layer each key it lays came
+// from — the tenant file's named tenantFile. Every key of merged must be
+// attributed: a key no layer writes is an internal error, not a guess.
 func keySources(
-	merged, tenantRaw map[string]any,
+	merged map[string]any,
 	tenantFile string,
 	chainFiles []string,
 	chainBlocks []map[string]any,
-	overlay []PlatformBlock,
-	platformSources []PlatformOverlaySource,
-	profileSources []ProfileOverlaySource,
+	side *tenantSide[any],
 ) (map[string]KeySource, error) {
 	out := make(map[string]KeySource, len(merged))
 
@@ -91,35 +89,12 @@ func keySources(
 			}
 		}
 	}
-	for _, ps := range profileSources {
-		for _, k := range ps.Keys {
-			if _, in := merged[k]; in {
-				out[k] = KeySource{Layer: KeyLayerProfile, File: ps.File}
-			}
-		}
-	}
-	for _, ps := range platformSources {
-		block := platformBlockOf(overlay, ps.File)
-		for _, canon := range ps.Keys {
-			for k, v := range block {
-				if v == nil {
-					continue
-				}
-				if c, _ := canonicalKeyFor(k); c != canon {
-					continue
-				}
-				if _, in := merged[k]; in {
-					out[k] = KeySource{Layer: KeyLayerPlatform, File: ps.File}
-				}
-			}
-		}
-	}
-	for k, v := range tenantRaw {
-		if v == nil {
-			continue
-		}
-		if _, in := merged[k]; in {
-			out[k] = KeySource{Layer: KeyLayerTenant, File: tenantFile}
+	// The tenant side over the chain: a key it lays non-null is its
+	// value (the chain's under that key, if any, is replaced or merged
+	// under it), credited to the layer the walk laid it from.
+	for k := range merged {
+		if src, ok := sideSource(side, k, tenantFile); ok {
+			out[k] = src
 		}
 	}
 
@@ -134,14 +109,4 @@ func keySources(
 		return nil, fmt.Errorf("internal: no layer writes effective key(s) %q", missing)
 	}
 	return out, nil
-}
-
-// platformBlockOf is the block of the overlay entry for file; nil if none.
-func platformBlockOf(overlay []PlatformBlock, file string) map[string]any {
-	for _, pb := range overlay {
-		if pb.File == file {
-			return pb.Block
-		}
-	}
-	return nil
 }

@@ -635,7 +635,7 @@ func otherSpellings(key string, buf *[2]string) []string {
 // write itself. It is the per-key "later layer wins" of every plane that
 // stacks a tenant's layers — the flat merge (projectFiles, the
 // fast-path reclaim; both through overlayTenantLayer, which adds the
-// per-key `_metadata` rule), the walker (overlayTenant) and the tenant-api core
+// per-key `_metadata` rule), the walker (walkTenantSide) and the tenant-api core
 // (supplyFor) — so a tenant file writing `mysql_cpu` beats a platform
 // `tenants:` entry writing `mysql_threads_running`.
 //

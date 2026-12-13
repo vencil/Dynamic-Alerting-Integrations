@@ -298,7 +298,7 @@ func pathOverriddenIn(node any, segs []string) bool {
 // `overlayKeys` are the top-level keys whose value in the
 // tenant's root-platform-file entries (platformOverlayDelta) changed this
 // tick. They are TOP-LEVEL keys, not dot paths — a tenant key replaces a
-// platform key wholesale (config.overlayTenant) — so each is shadowed iff
+// platform key wholesale (config.ApplyPlatformOverlay) — so each is shadowed iff
 // the tenant file writes that key at all; they join step 2's "anything
 // changed" test and step 3's "every change is shadowed" test. `overlay`
 // is the tenant's current platform entries: a CHAIN key they set shadows

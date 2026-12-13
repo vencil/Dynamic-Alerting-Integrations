@@ -2302,22 +2302,24 @@ func (c *ThresholdConfig) applyProfiles(logf func(format string, args ...any)) {
 		// write-path questions rather than fixed by a half-measure here.
 		//
 		// The per-key decision is profileFill (profile_overlay.go), shared
-		// with the walker plane's expansion (/effective, da-guard) so
-		// the two planes cannot pick different keys.
+		// with the walker plane's walk (walkTenantSide: /effective, da-guard,
+		// merged_hash) so the two planes cannot pick different keys.
 		fill := profileFill(profile, overrides, canonDeclared, func(key string) {
 			if _, seen := warnedProfileKeys[profileName+"\x00"+key]; !seen {
 				warnedProfileKeys[profileName+"\x00"+key] = struct{}{}
 				logf("WARN: profile %q supplies %q, but that key is declared without a platform value (optional_overrides) — ignoring. The platform not asserting a value is the point of that tier; to hand tenants a starting number, write it into their own file (scaffold_tenant does), and move the key to defaults: only if you mean to arm it for every tenant", profileName, key)
 			}
 		})
-		for key, profileValue := range fill {
-			// laid canonically — the profile's spelling of the line,
-			// and the twin its decode folded beside it, are the profile's
-			// text, not lines the tenant wrote (as canonicalView drops the
-			// twin above).
-			profileValue.fold = nil
-			overrides[key] = profileValue
-		}
+		// The tenant side walk's last step (fillSide), as the walker
+		// plane's walkTenantSide takes it. Each value is laid canonically —
+		// the profile's spelling of the line, and the twin its decode folded
+		// beside it, are the profile's text, not lines the tenant wrote (as
+		// canonicalView drops the twin above).
+		side := tenantSide[ScheduledValue]{own: overrides}
+		fillSide(&side, fill, func(sv ScheduledValue) ScheduledValue {
+			sv.fold = nil
+			return sv
+		}, nil)
 	}
 }
 

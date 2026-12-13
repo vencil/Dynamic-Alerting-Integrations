@@ -6,7 +6,7 @@ package config
 //
 //   - /metrics (the flat merge: LoadDirAt → ResolveAt; mergePartialInto),
 //   - the walker (ResolveEffective → /effective, da-guard, merged_hash;
-//     overlayTenant), whose platform_overlay attribution names the
+//     walkTenantSide), whose platform_overlay attribution names the
 //     CANONICAL spelling (owner ruling E9, the key /metrics serves),
 //   - the tenant-api merge core (RootPlatform.Merge; supplyFor).
 //
