@@ -5,10 +5,10 @@ lang: en
 ---
 
 import React, { useState, useMemo } from 'react';
-// TRK-230e: ESM imports.
+import { useWizard } from './_common/hooks/useWizard.js';
+import { WizardShell } from './_common/components/WizardShell.jsx';
 import { CICD_STEPS as STEPS, CICD_RULE_PACKS as RULE_PACKS, CICD_CI_OPTIONS as CI_OPTIONS, CICD_DEPLOY_OPTIONS as DEPLOY_OPTIONS } from './cicd-setup-wizard/fixtures/wizard-defaults.js';
 import { CICD_DEFAULT_DA_TOOLS_IMAGE, cicdGenerateInitCommand as generateInitCommand, cicdGenerateDockerCommand as generateDockerCommand, cicdGenerateFileTree as generateFileTree, cicdGenerateGitHubActionsPreview as generateGitHubActionsPreview } from './cicd-setup-wizard/utils/generators.js';
-// PR-portal-11: per-step subtree boundary (see operator-setup-wizard).
 import { ErrorBoundary } from './_common/components/ErrorBoundary.jsx';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 
@@ -466,32 +466,34 @@ function StepReview({ config, onChange }) {
 }
 
 /* ── Main Wizard Component ── */
+// What Next asks before leaving each step (the review step has no Next).
+function canNextFrom(step, config) {
+  switch (step) {
+    case 0: return !!config.ci;
+    case 1: return !!config.deploy;
+    case 2: return config.packs.length > 0;
+    case 3: return config.tenants.length > 0;
+    default: return false;
+  }
+}
+
 export default function CICDSetupWizard() {
-  const [step, setStep] = useState(0);
   const [config, setConfig] = useState({
     ci: 'github',
     deploy: 'kustomize',
     packs: ['mariadb', 'kubernetes'],
     tenants: [],
     // #1351 — same knob and same default as the CLI's --da-tools-image. Not a
-    // step of its own (canNext / STEPS are untouched): it has a working
-    // default and nothing about it can block the wizard.
+    // step of its own: it has a working default and nothing about it can
+    // block the wizard.
     daToolsImage: CICD_DEFAULT_DA_TOOLS_IMAGE,
   });
-
-  const canNext = useMemo(() => {
-    switch (step) {
-      case 0: return !!config.ci;
-      case 1: return !!config.deploy;
-      case 2: return config.packs.length > 0;
-      case 3: return config.tenants.length > 0;
-      default: return false;
-    }
-  }, [step, config]);
+  const wizard = useWizard(STEPS, (i) => canNextFrom(i, config));
+  const step = wizard.index;
 
   return (
-    <div className="max-w-3xl mx-auto">
-      <div className="mb-6">
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div>
         <h1 className="text-2xl font-bold text-[color:var(--da-color-fg)]">
           {t('CI/CD 導入精靈', 'CI/CD Setup Wizard')}
         </h1>
@@ -501,83 +503,27 @@ export default function CICDSetupWizard() {
         </p>
       </div>
 
-      {/* Step indicator */}
-      <div
-        className="flex items-center mb-6 bg-[color:var(--da-color-surface-hover)] rounded-lg p-2"
-        role="list"
-        aria-label={t('CI/CD 設定步驟', 'CI/CD setup steps')}
+      <WizardShell
+        wizard={wizard}
+        steps={STEPS}
+        testIdPrefix="cicd"
+        navLabel={t('CI/CD 設定步驟', 'CI/CD setup steps')}
+        lastStepNote={t('複製上方命令開始執行', 'Copy the command above to get started')}
       >
-        {STEPS.map((s, i) => (
-          <React.Fragment key={s.id}>
-            {i > 0 && <div className={`flex-1 h-0.5 ${i <= step ? 'bg-[color:var(--da-color-accent)]' : 'bg-[color:var(--da-color-surface-border)]'}`} aria-hidden="true" />}
-            <button
-              // Back only: a later step is reached through Next, which holds
-              // canNext (a step bar that jumps ahead skipped "0 packs").
-              onClick={() => i <= step && setStep(i)}
-              disabled={i > step}
-              role="listitem"
-              aria-current={i === step ? 'step' : undefined}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                i === step ? 'bg-[color:var(--da-color-accent)] text-white' :
-                i < step ? 'text-[color:var(--da-color-accent)] hover:bg-[color:var(--da-color-accent-soft)]' : 'text-[color:var(--da-color-muted)]'
-              }`}
-            >
-              <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${
-                i < step ? 'bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-accent)]' :
-                i === step ? 'bg-[color:var(--da-color-surface)] text-[color:var(--da-color-accent)]' : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]'
-              }`} aria-hidden="true">
-                {i < step ? <span aria-hidden="true">✓</span> : i + 1}
-              </span>
-              <span className="hidden sm:inline">{s.label()}</span>
-            </button>
-          </React.Fragment>
-        ))}
-      </div>
-
-      {/* Step content */}
-      <div
-        className="bg-[color:var(--da-color-surface)] rounded-lg border border-[color:var(--da-color-surface-border)] p-6 mb-4"
-        role="region"
-        aria-label={t(`步驟 ${step + 1} 內容`, `Step ${step + 1} content`)}
-      >
-        {/* PR-portal-11: single boundary keyed by step index → fresh
-            mount per step transition; one boundary instead of 5
-            wraps keeps the diff small. */}
-        <ErrorBoundary
-          key={step}
-          scope={'cicd-setup-wizard/step/' + step}
+        <div
+          className="bg-[color:var(--da-color-surface)] rounded-lg border border-[color:var(--da-color-surface-border)] p-6"
+          role="region"
+          aria-label={t(`步驟 ${step + 1} 內容`, `Step ${step + 1} content`)}
         >
-          {step === 0 && <StepCI config={config} onChange={setConfig} />}
-          {step === 1 && <StepDeploy config={config} onChange={setConfig} />}
-          {step === 2 && <StepPacks config={config} onChange={setConfig} />}
-          {step === 3 && <StepTenants config={config} onChange={setConfig} />}
-          {step === 4 && <StepReview config={config} onChange={setConfig} />}
-        </ErrorBoundary>
-      </div>
-
-      {/* Navigation */}
-      <div className="flex justify-between">
-        <button
-          onClick={() => setStep(Math.max(0, step - 1))}
-          disabled={step === 0}
-          className="px-4 py-2 text-sm font-medium text-[color:var(--da-color-fg)] bg-[color:var(--da-color-tag-bg)] rounded-lg hover:bg-[color:var(--da-color-surface-hover)] disabled:opacity-30"
-        >
-          {t('上一步', 'Back')}
-        </button>
-        {step < STEPS.length - 1 ? (
-          <button
-            onClick={() => setStep(step + 1)}
-            disabled={!canNext}
-            className="px-4 py-2 text-sm font-medium text-white bg-[color:var(--da-color-accent)] rounded-lg hover:bg-[color:var(--da-color-accent-hover)] disabled:opacity-50"
-          >
-            {t('下一步', 'Next')}
-          </button>
-        ) : (
-          <div className="text-sm text-[color:var(--da-color-muted)]">
-            {t('複製上方命令開始執行', 'Copy the command above to get started')}
-          </div>
-        )}
-      </div>
+          <ErrorBoundary key={step} scope={'cicd-setup-wizard/step/' + STEPS[step].id}>
+            {step === 0 && <StepCI config={config} onChange={setConfig} />}
+            {step === 1 && <StepDeploy config={config} onChange={setConfig} />}
+            {step === 2 && <StepPacks config={config} onChange={setConfig} />}
+            {step === 3 && <StepTenants config={config} onChange={setConfig} />}
+            {step === 4 && <StepReview config={config} onChange={setConfig} />}
+          </ErrorBoundary>
+        </div>
+      </WizardShell>
     </div>
   );
 }

@@ -4,17 +4,12 @@ version: v2.9.0
 lang: en
 ---
 
-// PR-portal-10: data + helpers extracted to sibling subdirectory
-// (mirrors operator-setup-wizard PR-portal-4 + cicd-setup-wizard PR-10).
-// Step components remain inline; future PR can extract them.
-//
 // Design token notes:
 //   * ADR-015: no Tailwind `dark:` variants; the `[data-theme="dark"]`
 //     attribute + design-tokens.css swap `--da-color-*` automatically.
-//   * Portal-wide slate->gray unification is implicit here.
-//   * TRK-104: hardcoded portal paths replaced with proper jsx-loader URLs.
 import React, { useState, useMemo } from 'react';
-// TRK-230e: ESM imports.
+import { useWizard } from './_common/hooks/useWizard.js';
+import { WizardShell } from './_common/components/WizardShell.jsx';
 import { DEPLOY_STEPS as STEPS, DEPLOY_TIERS as TIERS, DEPLOY_ENVIRONMENTS as ENVIRONMENTS, DEPLOY_TENANT_SIZES as TENANT_SIZES, DEPLOY_OAUTH2_PROVIDERS as OAUTH2_PROVIDERS, DEPLOY_RULE_PACKS as RULE_PACKS } from './deployment-wizard/fixtures/wizard-defaults.js';
 import { deployGenerateHelmReleases as generateHelmReleases } from './deployment-wizard/utils/generators.js';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
@@ -23,7 +18,6 @@ const t = window.__t || ((zh, en) => en);
 
 
 export default function DeploymentWizard() {
-  const [step, setStep] = useState(0);
   const [config, setConfig] = useState({
     tier: 'tier1',
     environment: 'staging',
@@ -35,34 +29,25 @@ export default function DeploymentWizard() {
   const { copied, copiedKey, copy, reset } = useCopyToClipboard();
   const [packWarning, setPackWarning] = useState(false);
 
-  const steps = STEPS.map((s, i) => {
-    // Hide auth step if Tier 1
-    if (s.id === 'auth' && config.tier === 'tier1') return null;
-    return s;
-  }).filter(Boolean);
+  // The auth step is Tier 2 only.
+  const steps = STEPS.filter((s) => !(s.id === 'auth' && config.tier === 'tier1'));
+  const wizard = useWizard(steps);
+  const currentStep = wizard.step;
 
-  const stepIndex = step < steps.length ? step : 0;
-  const currentStep = steps[stepIndex];
-  const progress = stepIndex + 1;
-
-  /* ── Handle step changes ── */
+  // Next is never disabled: leaving the packs step with no pack explains
+  // itself instead (the warning below the pack list).
   const handleNext = () => {
-    // Warn if advancing past packs step with zero packs selected
     if (currentStep.id === 'packs' && config.packs.length === 0) {
       setPackWarning(true);
       return;
     }
     setPackWarning(false);
-    if (stepIndex < steps.length - 1) setStep(step + 1);
-    else setShowOutput(true);
-  };
-
-  const handleBack = () => {
-    if (stepIndex > 0) setStep(step - 1);
+    if (wizard.isLast) setShowOutput(true);
+    else wizard.next();
   };
 
   const handleReset = () => {
-    setStep(0);
+    wizard.reset();
     setConfig({ tier: 'tier1', environment: 'staging', tenantSize: 'medium', auth: 'github', packs: [] });
     setShowOutput(false);
     reset();
@@ -94,46 +79,17 @@ export default function DeploymentWizard() {
 
         {!showOutput ? (
           <>
-            {/* ── Progress indicator ── */}
-            <div className="mb-8">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-[color:var(--da-color-fg)]">{t('進度', 'Progress')}</h3>
-                <span className="text-xs text-[color:var(--da-color-muted)]">{progress}/{steps.length}</span>
-              </div>
-              <div className="h-2 bg-[color:var(--da-color-tag-bg)] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[color:var(--da-color-accent)] transition-all duration-300"
-                  style={{ width: `${(progress / steps.length) * 100}%` }}
-                />
-              </div>
-            </div>
-
-            {/* ── Step indicators ── */}
-            <div className="flex gap-2 mb-8 overflow-x-auto pb-2" role="list" aria-label={t('部署設定步驟', 'Deployment configuration steps')}>
-              {steps.map((s, i) => (
-                <button
-                  key={s.id}
-                  role="listitem"
-                  aria-current={i === stepIndex ? 'step' : undefined}
-                  // Back only: a later step is reached through Next, which
-                  // holds the "0 packs" check (jumping ahead skipped it).
-                  onClick={() => i <= stepIndex && setStep(i)}
-                  disabled={i > stepIndex}
-                  className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                    i === stepIndex
-                      ? 'bg-[color:var(--da-color-accent)] text-white'
-                      : i < stepIndex
-                      ? 'bg-green-500 text-white'
-                      : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)] '
-                  }`}
-                >
-                  {i < stepIndex ? <span aria-hidden="true">✓</span> : i + 1} {s.label()}
-                </button>
-              ))}
-            </div>
-
+            <div className="space-y-6 mb-8">
+            <WizardShell
+              wizard={wizard}
+              steps={steps}
+              testIdPrefix="deployment"
+              navLabel={t('部署設定步驟', 'Deployment configuration steps')}
+              onNext={handleNext}
+              finish={{ label: t('產生輸出', 'Generate Output'), onClick: handleNext }}
+            >
             {/* ── Step content ── */}
-            <div className="bg-white rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-8 mb-8">
+            <div className="bg-white rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-8">
               {currentStep.id === 'tier' && (
                 <div>
                   <h2 className="text-xl font-semibold text-[color:var(--da-color-fg)] mb-6">
@@ -363,21 +319,7 @@ export default function DeploymentWizard() {
               )}
             </div>
 
-            {/* ── Navigation ── */}
-            <div className="flex items-center justify-between">
-              <button
-                onClick={handleBack}
-                disabled={stepIndex === 0}
-                className="px-4 py-2.5 text-sm font-medium text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)] disabled:opacity-30"
-              >
-                ← {t('上一步', 'Back')}
-              </button>
-              <button
-                onClick={handleNext}
-                className="px-6 py-2.5 text-sm font-medium bg-[color:var(--da-color-accent)] text-white rounded-lg hover:bg-[color:var(--da-color-accent-hover)] transition-colors"
-              >
-                {stepIndex === steps.length - 1 ? t('產生輸出', 'Generate Output') : t('下一步', 'Next')} →
-              </button>
+            </WizardShell>
             </div>
           </>
         ) : (

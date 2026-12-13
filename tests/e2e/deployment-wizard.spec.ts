@@ -70,9 +70,10 @@ test.describe('Deployment Profile Wizard @critical', () => {
     // (Tier 1 / Tier 2 / Tier 3 — see docs/interactive/tools/deployment-wizard.jsx).
     // Copy changes are expected over time; accept any tier-like label so this
     // stays resilient without masking actual mount failures.
-    const tierCard = page.locator(
-      ':text-matches("Tier\\s?[123]|Production|Staging|Development", "i")'
-    );
+    // A RegExp, not a `:text-matches("…")` string: inside that CSS string
+    // `\s` unescapes to a plain `s`, and the selector matched only the step
+    // bar's run-together text ("…Tier2 Environment…"), never a tier card.
+    const tierCard = page.getByText(/Tier\s?[123]|Production|Staging|Development/i);
     await expect(tierCard.first()).toBeVisible({ timeout: 10000 });
   });
 
