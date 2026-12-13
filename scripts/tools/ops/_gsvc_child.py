@@ -10,8 +10,8 @@ forked, and never returns. In order:
    -r -z`` and one ``git cat-file --batch`` — never from a working tree and
    never with ``git archive`` (it applies ``.gitattributes`` export rules).
    A failed read is retried once.
-3. Write them under the job directory — the regular files (mode 100644 /
-   100755) only. Every other entry (a symlink, a gitlink, any other mode)
+3. Write them under the job directory, at ``repo/<--config-subdir>`` — the
+   regular files (mode 100644 / 100755) only. Every other entry (a symlink, a gitlink, any other mode)
    is not written: it is handed to the generator as not_regular_file
    (#2981, ADR-036 §3), unless it is hidden (no reader reads those) or the
    request writes or deletes that path; its parent directories are made,
@@ -21,7 +21,10 @@ forked, and never returns. In order:
    with ``--validate --strict --findings-json`` — with the service's parse
    cache installed (``_lib_parse_cache``), so an unchanged file is not read
    through ``da-guard parse-tree`` again (ADR-036 step 4: the generator reads
-   conf.d from parse-tree; da-guard is on the image's $PATH).
+   conf.d from parse-tree; da-guard is on the image's $PATH). On a pass
+   whose key verdict completed, a request that asks to render (#4570) also
+   gets the tree's ``da-guard confd-split`` with the base commit's render
+   config (`render`).
 5. When any external program of the run did not run (``_lib_tool_fault``:
    not there, could not be executed, timed out, ended by a signal, an exit
    code or output it never gives, older than this tool), the result is
@@ -46,6 +49,7 @@ exits 0 only after the end frame is written.
 """
 from __future__ import annotations
 
+import base64
 import errno
 import hashlib
 import json
@@ -82,7 +86,7 @@ from _lib_output import (  # noqa: E402
     OutputWriteError, make_runtime_dir, open_runtime_file, write_runtime_file,
 )
 from _gsvc_proto import (  # noqa: E402
-    ValidateRequest, entry_frame, frame, path_problem,
+    RENDER_CONFIG_FILE, ValidateRequest, entry_frame, frame, path_problem,
 )
 
 #: Tests only: called with a stage name (``"before_result"``,
@@ -437,7 +441,9 @@ def _judge(job: ChildJob, stream: _Stream) -> dict:
     # the faults read after it) are this judgement's only: whatever this
     # process recorded before is cleared here, by the one reader of them.
     _lib_tool_fault.clear()
-    tree_dir = os.path.join(job.job_dir, "conf.d")
+    # #4570: conf.d where --repo has it (below ``repo/``, apart from the job's
+    # own files), so a render finds the render config beside it as in --repo.
+    tree_dir = judged_tree_dir(job)
     tree = None
     for attempt in (1, 2):
         try:
@@ -487,7 +493,12 @@ def _judge(job: ChildJob, stream: _Stream) -> dict:
     # #2901 E1: every new entry goes down the pipe the moment it is made.
     cache = _lib_parse_cache.ParseCache(job.store_entries,
                                         on_store=stream.entry)
-    return run_judgement(job, tree_dir, irregular, base, files, cache)
+    out = run_judgement(job, tree_dir, irregular, base, files, cache)
+    if job.request.render and render_wanted(out):
+        # #4570: within the same judgement deadline (the service ends this
+        # process there, as for the generator and the key verdict).
+        out = {**out, **render(job, tree_dir)}
+    return out
 
 
 # ── the key verdict (ADR-038 decision 5) ─────────────────────────────────
@@ -760,6 +771,170 @@ def _key_verdict(job: ChildJob, tree_dir: str, base: "dict[str, bytes]",
                              max(outer[0] - (time.monotonic() - started), 0.001), outer[1])
         _lib_parse_cache.install(None)
         cache.on_store = on_store
+
+
+# ── the render (#4570) ───────────────────────────────────────────────────
+#
+# A pass the request asked to render (``render: true``) also carries the
+# split of the tree it judged: ``da-guard confd-split`` with the base
+# commit's render config, as the repository's pre-commit hook and CI check
+# run it (``da-tools init --deploy kustomize``), so tenant-api can commit
+# the split in the same commit as the write and the CI's re-split finds no
+# difference. Not cached: every render splits the tree of its own
+# judgement, so no other base's or writes' split can come back.
+
+#: How much of da-guard's stderr goes to the service's log with a render
+#: refusal (#3961: never into the answer).
+RENDER_DETAIL_CHARS = 2000
+
+
+#: Below the job directory, where the judged tree goes as --repo has it:
+#: ``<job_dir>/repo/<--config-subdir>``.
+JUDGED_REPO_DIR = "repo"
+
+
+def judged_tree_dir(job: ChildJob) -> str:
+    """Where a judgement materialises conf.d: at --config-subdir below
+    ``<job_dir>/repo``, so the parent directories are --repo's own and a
+    render config written beside it is where da-guard looks (#4570)."""
+    return os.path.join(job.job_dir, JUDGED_REPO_DIR,
+                        *(job.config_subdir.split("/") if job.config_subdir else ()))
+
+
+def render_config_rel(config_subdir: str) -> Optional[str]:
+    """The render config's path in --repo: ``RENDER_CONFIG_FILE`` in the
+    parent of *config_subdir* (normalised, ``""`` the root). None when conf.d
+    is the repository root: no directory holds the render config beside it
+    (the split would go inside the tree it splits)."""
+    if not config_subdir:
+        return None
+    parent = config_subdir.rpartition("/")[0]
+    return f"{parent}/{RENDER_CONFIG_FILE}" if parent else RENDER_CONFIG_FILE
+
+
+def render_wanted(out: dict) -> bool:
+    """Whether a judgement's result is one to render: the generator passed
+    (rc 0) and the key verdict completed. Which of the verdict's findings
+    refuse the write is tenant-api's call (the tenants it writes); a verdict
+    that did not complete is refused whatever the split, and rendering
+    would only spend the time its reason reports."""
+    kv = out.get("key_verdict")
+    return (out.get("outcome") == "ran" and out.get("rc") == 0
+            and isinstance(kv, dict) and kv.get("status") == "complete")
+
+
+def tree_entry(git: str, repo: str, commit: str, path: str) -> "tuple[str, str] | None":
+    """``(mode, object id)`` of *path* itself in *commit*, or None when the
+    tree has no entry there."""
+    out = run_git(git, repo, "ls-tree", "-z", commit, "--", path)
+    rec = out.split(b"\0", 1)[0]
+    if not rec:
+        return None
+    try:
+        mode, _type, oid = rec.partition(b"\t")[0].decode("ascii").split(" ")
+    except ValueError as exc:
+        raise GitReadError("unreadable ls-tree record: its mode / type / object id do not parse") from exc
+    return mode, oid
+
+
+def _detail(exc: BaseException) -> str:
+    return " ".join(str(exc).split())[:RENDER_DETAIL_CHARS]
+
+
+def render(job: ChildJob, tree_dir: str) -> dict:
+    """``{"rendered": ...}`` for a pass, or ``{"outcome": ...}`` when it
+    cannot be rendered: ``render_config`` (the base commit's render config is
+    no regular file, or da-guard refuses it), ``unshippable`` (the tree
+    cannot ship as shards: confd-split exit 1), ``git_read``, ``memory``.
+    A da-guard that did not run is recorded (`_lib_tool_fault`) and
+    `run_child` answers ``tool_fault``; a refusal's ``detail`` is for the
+    service's log only.
+
+    The render config is read from the base commit's git objects, never a
+    working tree, and the tree split is *tree_dir*, the one judged — the
+    base with the request's writes applied, at --config-subdir below
+    ``<job_dir>/repo`` (`judged_tree_dir`). The render config is written in
+    its parent, where --repo has it, so the split lands where da-guard puts
+    it beside the file, and every path answered is relative to --repo."""
+    rel = render_config_rel(job.config_subdir)
+    if rel is None:
+        return {"rendered": None}
+    entry = None
+    for attempt in (1, 2):
+        try:
+            entry = tree_entry(job.git, job.repo, job.request.base_commit, rel)
+            break
+        except (GitReadError, OSError, subprocess.SubprocessError) as exc:
+            print(f"generator-service: render config read attempt {attempt} failed: {exc}",
+                  file=sys.stderr)
+    else:
+        return {"outcome": "git_read"}
+    if entry is None:
+        return {"rendered": None}  # tenant-api decides whether that refuses the write
+    mode, oid = entry
+    if mode not in REGULAR_MODES:
+        return {"outcome": "render_config",
+                "detail": f"{rel} is no regular file in the base commit (mode {mode})"}
+    try:
+        content = _git(job, "cat-file", "blob", oid)
+    except (GitReadError, OSError, subprocess.SubprocessError) as exc:
+        print(f"generator-service: render config not read: {exc}", file=sys.stderr)
+        return {"outcome": "git_read"}
+
+    root = os.path.join(job.job_dir, JUDGED_REPO_DIR)
+    confd = tree_dir  # the judged tree itself, at --config-subdir below root
+    config = os.path.join(root, *rel.split("/"))
+    if not os.path.isdir(confd):
+        make_runtime_dir(confd, parents=True)  # an empty conf.d: git keeps no empty directory
+    write_runtime_file(config, content)
+    try:
+        out_dir = os.path.realpath(_lib_parse_tree.render_out_dir(config))
+    except _lib_parse_tree.TreeRefused as exc:
+        # `--print` reads nothing but the file: its exit 2 is its refusal.
+        return {"outcome": "render_config", "detail": _detail(exc)}
+    except _lib_parse_tree.ParseTreeError as exc:
+        return _render_fault(exc)  # recorded by _lib_parse_tree: tool_fault
+    except MemoryError:
+        return {"outcome": "memory"}
+    out_rel = os.path.relpath(out_dir, os.path.realpath(root))
+    if out_rel == os.curdir or out_rel.split(os.sep)[0] == os.pardir \
+            or os.path.commonpath([out_dir, os.path.realpath(confd)]) == os.path.realpath(confd):
+        return {"outcome": "render_config",
+                "detail": f"{rel}: the split's directory is not beside conf.d"}
+    try:
+        _lib_parse_tree.confd_split_render(confd, config)
+    except _lib_parse_tree.InputRefused as exc:
+        return {"outcome": "unshippable", "detail": _detail(exc.reasons or exc)}
+    except _lib_parse_tree.TreeRefused as exc:
+        # Exit 2 of the split: a caller error, or a tree not read whole — of
+        # a tree the generator has just read whole. No answer about the
+        # write: a fault of the program (tool_fault, as every other).
+        _lib_tool_fault.record("da-guard", _lib_parse_tree.CONFD_SPLIT, "unexpected_exit")
+        return _render_fault(exc)
+    except _lib_parse_tree.ParseTreeError as exc:
+        return _render_fault(exc)
+    except MemoryError:
+        return {"outcome": "memory"}
+    files = []
+    for dirpath, dirnames, names in os.walk(out_dir):
+        dirnames.sort()
+        for name in names:
+            path = os.path.join(dirpath, name)
+            with open(path, "rb") as fh:
+                data = fh.read()
+            files.append({"path": "/".join(os.path.relpath(path, root).split(os.sep)),
+                          "content_b64": base64.b64encode(data).decode("ascii"),
+                          "sha256": hashlib.sha256(data).hexdigest()})
+    files.sort(key=lambda f: f["path"])
+    return {"rendered": {"render_config": rel, "out_dir": "/".join(out_rel.split(os.sep)),
+                         "files": files}}
+
+
+def _render_fault(exc: BaseException) -> dict:
+    """A da-guard of the render that did not run, its fault recorded in
+    `_lib_tool_fault`: `run_child` answers ``tool_fault``."""
+    print(f"generator-service: render: {_detail(exc)}", file=sys.stderr)
+    return {"rendered": None}
 
 
 def _close_inherited(keep: int) -> None:

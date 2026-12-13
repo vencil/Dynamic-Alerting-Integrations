@@ -1588,6 +1588,39 @@ def confd_split(config_dir: "Path | str", out_dir: "Path | str", namespace: str,
                 accept=frozenset({0, 1}))
 
 
+def render_out_dir(render_config: "Path | str", binary: Optional[str] = None,
+                   timeout: Optional[float] = None) -> str:
+    """#4570: where `confd-split --render-config` writes the split, as
+    da-guard answers it (`--print out_dir`: its fixed `renderOutDirRel` beside
+    the file, joined as a path the caller can open) — never a copy of that
+    convention here. Raises as `run` does; a render config da-guard refuses
+    (a key too many, a name that is no object name, …) is its exit 2,
+    `TreeRefused`, with da-guard's reason in the message."""
+    raw = _run_stdout([CONFD_SPLIT, "--render-config", str(render_config), "--print", "out_dir"],
+                      binary, timeout, what=CONFD_SPLIT)
+    try:
+        out = raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        _fault(CONFD_SPLIT, "bad_output")
+        raise ParseTreeError(f"da-guard {CONFD_SPLIT} --print out_dir printed no path "
+                             f"this tool can read ({error_text(e)})") from e
+    path = out[:-1] if out.endswith("\n") else out
+    if not path or "\n" in path:
+        _fault(CONFD_SPLIT, "bad_output")
+        raise ParseTreeError(f"da-guard {CONFD_SPLIT} --print out_dir printed no single path")
+    return path
+
+
+def confd_split_render(config_dir: "Path | str", render_config: "Path | str",
+                       binary: Optional[str] = None, timeout: Optional[float] = None) -> None:
+    """#4570: `confd_split` with the namespace, the name prefix and the
+    out-dir taken from *render_config* (`--render-config`), as the
+    repository's pre-commit hook and CI check run it. Raises as
+    `confd_split` does (`InputRefused`: the tree cannot ship)."""
+    _run_stdout([CONFD_SPLIT, "--config-dir", str(config_dir), "--render-config", str(render_config)],
+                binary, timeout, what=CONFD_SPLIT, accept=frozenset({0, 1}))
+
+
 def is_encoded_mount(config_dir: "Path | str") -> bool:
     """Does *config_dir* carry the path-encoding marker key — a mounted
     path-encoded ConfigMap rather than a conf.d tree? (A symlink counts: the

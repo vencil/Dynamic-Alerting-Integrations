@@ -14,7 +14,9 @@ HTTP/1.1 on a Unix socket (no network port) and serves:
   the judgement runs — da-guard, da-read, da-crdecode — did not run
   (``tool_fault``, #3862), a generator older than the policy's
   ``min_generator_version``; ``POLICY_UNAVAILABLE``: the deployment
-  ``--policy`` file is unusable);
+  ``--policy`` file is unusable); a request with ``render: true`` also gets,
+  on a pass, the judged tree's ``da-guard confd-split`` (``rendered``, #4570;
+  ``_gsvc_child.render``);
 * ``GET /v1/status`` — policy availability, generator and da-guard versions,
   the programs' self-check, the latest tool fault, readiness;
 * ``GET /metrics`` — Prometheus text format.
@@ -119,7 +121,7 @@ from _lib_output import (  # noqa: E402
 import _gsvc_child  # noqa: E402  (imports the whole generator — see _gsvc_child)
 from _gsvc_child import ChildJob, gar  # noqa: E402
 from _gsvc_proto import (  # noqa: E402
-    SELF_CHECK_GIT_BINARY, UNAVAILABLE_REASONS, CacheStore, FrameReader, RequestError,
+    REJECT_REASONS, SELF_CHECK_GIT_BINARY, UNAVAILABLE_REASONS, CacheStore, FrameReader, RequestError,
     ValidateRequest,
     judgement_seconds, parse_validate_request, tool_fault_message, tool_faults_of,
 )
@@ -327,7 +329,7 @@ def _parse_head(head: bytes) -> tuple[str, str, dict[str, list[str]]]:
 # tenant-api renders every message from the reason.
 def _rejected(reason: str, **extra) -> Response:
     doc = {"result": "rejected", "reason": reason, "rc": None, "findings": None,
-           "validated": None}
+           "validated": None, "rendered": None}
     doc.update(extra)
     return Response(200, doc)
 
@@ -1032,8 +1034,11 @@ class Service:
             # ended (content refused early) before the program that failed.
             # Only a passing self-check does.
             rc = res.get("rc")
+            rendered = res.get("rendered")
             doc = {"result": "pass" if rc == 0 else "findings",
-                   "rc": rc, "findings": res.get("findings"), **common}
+                   "rc": rc, "findings": res.get("findings"), **common,
+                   # #4570: the split, on a pass asked to render; else null.
+                   "rendered": rendered if isinstance(rendered, dict) else None}
             kv = res.get("key_verdict")
             if isinstance(kv, dict):
                 # ADR-038 decision 5: reported, never the result.
@@ -1045,6 +1050,11 @@ class Service:
             return _error(400, "BAD_REQUEST")
         if outcome == "memory":
             return _rejected("memory", **common)
+        if outcome in ("render_config", "unshippable"):
+            # #4570: da-guard's words go to this service's log, never the
+            # answer (#3961).
+            _log(f"rejected ({outcome}): {res.get('detail') or 'no detail'}")
+            return _rejected(outcome, **common)
         if outcome == "git_read":
             # #4035: git could not read --repo, or the request's base commit
             # is not in it — this answer cannot tell which. A self-check
@@ -1518,7 +1528,7 @@ class Service:
                        f"{self.metrics.judgements[result]}")
         out += ["# HELP da_generator_rejections_total Requests rejected without a verdict on their content, by reason.",
                 "# TYPE da_generator_rejections_total counter"]
-        for reason in ("deadline", "memory", "incomplete", "git_read", "busy"):
+        for reason in REJECT_REASONS:
             out.append(f'da_generator_rejections_total{{reason="{reason}"}} '
                        f"{self.metrics.rejections[reason]}")
         out += ["# HELP da_generator_unavailable_total Validate requests answered 503, by reason.",

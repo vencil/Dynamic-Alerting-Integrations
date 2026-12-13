@@ -14,7 +14,9 @@ package generator
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -115,6 +117,40 @@ type Verdict struct {
 	// KeyVerdict is the key verdict on a pass (ADR-038 decision 5); nil
 	// from a service that predates it.
 	KeyVerdict *KeyVerdict `json:"key_verdict"`
+	// Rendered is the split of the judged tree (#4570) on a pass asked to
+	// render (ValidateOptions.Render) whose key verdict completed. nil when
+	// not asked, on any other result, when the base commit has no render
+	// config, when conf.d is the repository root, and from a service that
+	// predates it — the caller decides what a nil means for its write.
+	Rendered *Rendered `json:"rendered"`
+}
+
+// Rendered is a verdict's `rendered`: `da-guard confd-split --render-config`
+// of the tree judged, as the repository's CI check re-splits it. Every path
+// is relative to the service's --repo, the frame its --config-subdir is in.
+type Rendered struct {
+	// RenderConfig is the render config read from the base commit.
+	RenderConfig string `json:"render_config"`
+	// OutDir is where da-guard writes the split (its fixed convention,
+	// `--print out_dir`), never a value tenant-api holds.
+	OutDir string `json:"out_dir"`
+	// Files is every file of OutDir, sorted by path.
+	Files []RenderedFile `json:"files"`
+}
+
+// RenderedFile is one file of a Rendered. Content is decoded from the
+// wire's `content_b64`; SHA256 is the service's hex digest of it.
+type RenderedFile struct {
+	Path    string `json:"path"`
+	Content []byte `json:"content_b64"`
+	SHA256  string `json:"sha256"`
+}
+
+// ValidateOptions are the optional fields of a validate request.
+type ValidateOptions struct {
+	// Render asks for the split of the judged tree on a pass (#4570):
+	// Verdict.Rendered.
+	Render bool
 }
 
 // KeyVerdict is a pass's `key_verdict`: status complete or not_completed
@@ -158,17 +194,26 @@ type errorBody struct {
 // service's code and reason, 413 → *RejectedError (ReasonTooLarge), 400 →
 // *RejectedError (ReasonInvalidRequest), anything unreadable or unreachable
 // → *UnavailableError (VALIDATOR_UNAVAILABLE). A ctx that ends first is
-// returned as ctx's error, wrapped.
-func (c *Client) Validate(ctx context.Context, base string, writes []Write, remaining time.Duration) (*Verdict, error) {
+// returned as ctx's error, wrapped. opts, at most one, sets the request's
+// optional fields (ValidateOptions); none sends none of them.
+func (c *Client) Validate(ctx context.Context, base string, writes []Write, remaining time.Duration, opts ...ValidateOptions) (*Verdict, error) {
 	type wireWrite struct {
 		Path       string `json:"path"`
 		ContentB64 string `json:"content_b64"`
+	}
+	if len(opts) > 1 {
+		return nil, unavailable(ReasonInternal, "encode the validate request: more than one ValidateOptions")
+	}
+	var opt ValidateOptions
+	if len(opts) == 1 {
+		opt = opts[0]
 	}
 	req := struct {
 		BaseCommit string      `json:"base_commit"`
 		Writes     []wireWrite `json:"writes"`
 		DeadlineMS int64       `json:"deadline_ms"`
-	}{BaseCommit: base, Writes: make([]wireWrite, 0, len(writes)), DeadlineMS: remaining.Milliseconds()}
+		Render     bool        `json:"render,omitempty"`
+	}{BaseCommit: base, Writes: make([]wireWrite, 0, len(writes)), DeadlineMS: remaining.Milliseconds(), Render: opt.Render}
 	if req.DeadlineMS < 0 {
 		req.DeadlineMS = 0
 	}
@@ -188,6 +233,13 @@ func (c *Client) Validate(ctx context.Context, base string, writes []Write, rema
 		var v Verdict
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil, unavailable(ReasonBadResponse, "the validate answer is not JSON: "+err.Error())
+		}
+		if v.Rendered != nil {
+			for _, f := range v.Rendered.Files {
+				if sum := sha256.Sum256(f.Content); hex.EncodeToString(sum[:]) != f.SHA256 {
+					return nil, unavailable(ReasonBadResponse, "a rendered file's sha256 is not that of its content")
+				}
+			}
 		}
 		switch v.Result {
 		case ResultPass, ResultFindings, ResultRejected:

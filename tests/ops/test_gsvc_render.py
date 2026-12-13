@@ -1,0 +1,327 @@
+"""#4570：產生器容器在放行的寫入上回傳 conf.d 的切片（`render: true`）。
+
+- 切片與同一份 base＋writes 在本機直接跑 `da-guard confd-split --config-dir …
+  --render-config …` 的輸出逐位元組相同，路徑相對 `--repo`，依路徑排序。
+- render 設定檔從 base commit 的 git 物件讀，不讀工作樹，也不讀別的 commit。
+- 沒要求 render（`render: false` 或沒帶）時 `rendered` 為 null，也不跑 confd-split。
+- base 沒有 render 設定檔、或 conf.d 就是 repo 根時 `rendered` 為 null。
+- render 設定檔壞掉 ⇒ `rejected`／`render_config`；樹出不了貨（單檔超過
+  512 KiB）⇒ `rejected`／`unshippable`；兩者的細節只進服務的 log。
+- 切片跟著 writes 變，前後兩筆請求不串味（切片不快取：每次都切自己判定的樹）。
+
+Tenant ids are fixture names (CLAUDE.md #9).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _gsvc_harness as h  # noqa: E402
+
+import _gsvc_child as child  # noqa: E402
+import _gsvc_proto as proto  # noqa: E402
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux",
+                                reason="fork + pidfd + /proc: Linux only")
+
+DEFAULTS = "defaults:\n  mysql_connections: 80\n"
+T_A = "tenants:\n  t-a:\n    mysql_connections: \"50\"\n"
+T_B = "tenants:\n  t-b:\n    mysql_connections: \"60\"\n"
+RENDER = "namespace: monitoring\nname: shard-base\n"
+BASE_FILES = {"_defaults.yaml": DEFAULTS, "t-a.yaml": T_A, "t-b.yaml": T_B}
+
+
+def _commit(repo: Path, files: dict, render: "str | None", *, symlink: bool = False) -> str:
+    """conf.d/ ← *files*, the render config beside it ← *render* (None: no
+    such file; *symlink*: a symlink to a file holding it); commit."""
+    cfg = repo / proto.RENDER_CONFIG_FILE
+    target = repo / "render-target.yaml"
+    for p in (cfg, target):
+        if p.is_symlink() or p.exists():
+            p.unlink()
+    if render is not None:
+        if symlink:
+            target.write_text(render, encoding="utf-8")
+            cfg.symlink_to(target.name)
+        else:
+            cfg.write_text(render, encoding="utf-8")
+    return h.commit_tree(repo, files)
+
+
+def _real_da_guard() -> str:
+    exe = os.environ.get("DA_GUARD_BINARY", "").strip()
+    assert exe, "DA_GUARD_BINARY is not set (tests/conftest.py sets it)"
+    return exe
+
+
+def _local_split(tmp: Path, files: dict, render: str) -> "tuple[str, list[tuple[str, bytes]]]":
+    """``(out_dir, [(path, bytes)])``: da-guard confd-split run here, as the
+    repository's hook runs it, on conf.d/ ← *files* beside a render config
+    ← *render*; paths relative to the repository root, sorted."""
+    root = tmp
+    h.write_tree(root / "conf.d", files)
+    (root / proto.RENDER_CONFIG_FILE).write_text(render, encoding="utf-8")
+    exe = _real_da_guard()
+    cfg = str(root / proto.RENDER_CONFIG_FILE)
+    out = subprocess.run([exe, "confd-split", "--render-config", cfg, "--print", "out_dir"],
+                         capture_output=True, check=True, timeout=120).stdout.decode().strip()
+    subprocess.run([exe, "confd-split", "--config-dir", str(root / "conf.d"), "--render-config", cfg],
+                   capture_output=True, check=True, timeout=120)
+    got = []
+    for dirpath, _dirs, names in os.walk(out):
+        for name in names:
+            p = Path(dirpath) / name
+            got.append((p.relative_to(root).as_posix(), p.read_bytes()))
+    return Path(out).relative_to(root).as_posix(), sorted(got)
+
+
+def _files(doc: dict) -> "list[tuple[str, bytes]]":
+    rendered = doc["rendered"]
+    assert rendered is not None, doc
+    out = []
+    for f in rendered["files"]:
+        data = base64.b64decode(f["content_b64"])
+        assert f["sha256"] == hashlib.sha256(data).hexdigest(), f["path"]
+        out.append((f["path"], data))
+    return out
+
+
+def _splits(log: Path) -> int:
+    """confd-split runs the logging da-guard has seen."""
+    if not log.exists():
+        return 0
+    return sum(1 for line in log.read_text(encoding="utf-8").splitlines()
+               if line.startswith("confd-split "))
+
+
+@pytest.fixture(scope="module")
+def world(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("gsvc-render")
+    bin_dir = tmp / "bin"
+    bin_dir.mkdir()
+    log = tmp / "da-guard.log"
+    # The service's da-guard: the session's, behind a line of its argv — what
+    # tells a render that ran confd-split from one that did not.
+    h.stub(bin_dir, "da-guard", f'#!/bin/sh\necho "$*" >> "{log}"\nexec "{_real_da_guard()}" "$@"\n')
+    repo = h.init_repo(tmp / "repo")
+    base = _commit(repo, BASE_FILES, RENDER)
+    svc = h.Service(tmp / "svc", repo, bin_dir=bin_dir)
+    yield {"tmp": tmp, "bin": bin_dir, "repo": repo, "base": base, "svc": svc, "log": log}
+    svc.stop()
+
+
+def _write(path: str, text: str) -> dict:
+    return {"path": path, "content_b64": h.b64(text)}
+
+
+# 1
+def test_the_split_is_the_one_da_guard_writes_for_the_same_tree(world, tmp_path):
+    t_a = "tenants:\n  t-a:\n    mysql_connections: \"55\"\n"
+    status, doc = world["svc"].validate(world["base"], [_write("t-a.yaml", t_a)], render=True)
+    assert status == 200 and doc["result"] == "pass", doc
+    out_dir, want = _local_split(tmp_path, {**BASE_FILES, "t-a.yaml": t_a}, RENDER)
+    got = _files(doc)
+    assert got == want  # byte for byte, every file, in path order
+    assert len(want) >= 2, want  # the manifest and the values fragment, at least
+    assert [p for p, _ in got] == sorted(p for p, _ in got)
+    assert doc["rendered"]["render_config"] == proto.RENDER_CONFIG_FILE
+    assert doc["rendered"]["out_dir"] == out_dir
+    assert all(p.startswith(out_dir + "/") for p, _ in got)
+    assert b"shard-base" in dict(got)[next(p for p, _ in got if p.endswith("values.yaml"))]
+
+
+# 2
+@pytest.mark.parametrize("render", [False, None], ids=["false", "absent"])
+def test_no_render_asked_is_null_and_runs_no_split(world, render):
+    before = _splits(world["log"])
+    status, doc = world["svc"].validate(world["base"], [_write("t-b.yaml", T_B + "# x\n")], render=render)
+    assert status == 200 and doc["result"] == "pass", doc
+    assert doc["rendered"] is None
+    assert _splits(world["log"]) == before
+    status, doc = world["svc"].validate(world["base"], [_write("t-b.yaml", T_B + "# y\n")], render=True)
+    assert status == 200 and doc["rendered"] is not None, doc
+    assert _splits(world["log"]) == before + 2  # --print out_dir, then the split
+
+
+# 3
+def test_a_base_without_a_render_config_is_null(world):
+    base = _commit(world["repo"], BASE_FILES, None)
+    try:
+        status, doc = world["svc"].validate(base, [_write("t-a.yaml", T_A + "# z\n")], render=True)
+        assert status == 200 and doc["result"] == "pass", doc
+        assert doc["rendered"] is None
+    finally:
+        _commit(world["repo"], BASE_FILES, RENDER)
+
+
+# 4
+@pytest.mark.parametrize("render,symlink", [
+    (RENDER + "out_dir: elsewhere\n", False),   # a key it does not have
+    (RENDER + "extra: 1\n", False),
+    ("namespace: Not_A_Namespace\nname: shard-base\n", False),
+    (RENDER, True),                             # no regular file
+], ids=["out_dir-key", "extra-key", "bad-namespace", "symlink"])
+def test_a_render_config_da_guard_refuses_is_rejected(world, render, symlink):
+    base = _commit(world["repo"], BASE_FILES, render, symlink=symlink)
+    try:
+        status, doc = world["svc"].validate(base, [_write("t-a.yaml", T_A + "# r\n")], render=True)
+        assert status == 200, doc
+        assert (doc["result"], doc["reason"], doc["rendered"]) == ("rejected", "render_config", None), doc
+        # the same write without render passes: the refusal is the render's
+        status, doc = world["svc"].validate(base, [_write("t-a.yaml", T_A + "# r\n")])
+        assert doc["result"] == "pass", doc
+    finally:
+        _commit(world["repo"], BASE_FILES, RENDER)
+    m = world["svc"].metrics()
+    assert m['da_generator_rejections_total{reason="render_config"}'] >= 1
+
+
+# 5
+def test_a_tree_that_cannot_ship_is_unshippable(world):
+    big = "# " + "x" * (600 * 1024) + "\n" + "tenants:\n  t-c:\n    mysql_connections: \"5\"\n"
+    status, doc = world["svc"].validate(world["base"], [_write("t-c.yaml", big)], render=True)
+    assert status == 200, doc
+    assert (doc["result"], doc.get("reason")) == ("rejected", "unshippable"), doc
+    assert doc["rendered"] is None
+    log = (world["tmp"] / "svc" / "service.log").read_text(encoding="utf-8", errors="replace")
+    assert "rejected (unshippable)" in log  # da-guard's words: the log's, not the answer's
+
+
+# 6
+def test_the_split_follows_the_writes_and_the_base(world, tmp_path):
+    svc = world["svc"]
+    one = "tenants:\n  t-a:\n    mysql_connections: \"11\"\n"
+    two = "tenants:\n  t-a:\n    mysql_connections: \"22\"\n"
+    _s, base_doc = svc.validate(world["base"], [], render=True)
+    _s, doc1 = svc.validate(world["base"], [_write("t-a.yaml", one)], render=True)
+    _s, doc2 = svc.validate(world["base"], [_write("t-a.yaml", two)], render=True)
+    _s, doc1_again = svc.validate(world["base"], [_write("t-a.yaml", one)], render=True)
+    assert _files(doc1) != _files(base_doc) and _files(doc1) != _files(doc2)
+    assert _files(doc1_again) == _files(doc1)
+    assert _files(doc2) == _local_split(tmp_path / "two", {**BASE_FILES, "t-a.yaml": two}, RENDER)[1]
+    assert _files(base_doc) == _local_split(tmp_path / "base", BASE_FILES, RENDER)[1]
+    # A new file the writes add is split too; a deleted one is gone.
+    _s, doc = svc.validate(world["base"], [_write("t-d.yaml", "tenants:\n  t-d:\n    mysql_connections: \"9\"\n"),
+                                           {"path": "t-b.yaml", "delete": True}], render=True)
+    files = {**BASE_FILES, "t-d.yaml": "tenants:\n  t-d:\n    mysql_connections: \"9\"\n"}
+    del files["t-b.yaml"]
+    assert _files(doc) == _local_split(tmp_path / "add-del", files, RENDER)[1]
+
+
+def test_the_render_config_is_the_base_commits(world, tmp_path):
+    """Not the working tree's, nor HEAD's: the base commit's own."""
+    other = "namespace: monitoring\nname: shard-other\n"
+    old_base = world["base"]
+    new_base = _commit(world["repo"], BASE_FILES, other)  # HEAD now names shard-other
+    try:
+        # and the working tree a third name, never committed
+        (world["repo"] / proto.RENDER_CONFIG_FILE).write_text(
+            "namespace: monitoring\nname: shard-worktree\n", encoding="utf-8")
+        _s, old = world["svc"].validate(old_base, [], render=True)
+        _s, new = world["svc"].validate(new_base, [], render=True)
+        assert _files(old) == _local_split(tmp_path / "old", BASE_FILES, RENDER)[1]
+        assert _files(new) == _local_split(tmp_path / "new", BASE_FILES, other)[1]
+    finally:
+        _commit(world["repo"], BASE_FILES, RENDER)
+
+
+# 7
+def test_conf_d_at_the_repository_root_is_always_null(tmp_path):
+    bin_dir = tmp_path / "bin"
+    repo = h.init_repo(tmp_path / "repo")
+    # A render config at the root too: conf.d IS the root, so it has no
+    # parent to hold one beside it.
+    h.write_tree(repo, {**BASE_FILES, proto.RENDER_CONFIG_FILE: RENDER})
+    h.run_git(repo, "add", "-A")
+    h.run_git(repo, "commit", "-q", "-m", "tree")
+    commit = h.run_git(repo, "rev-parse", "HEAD")
+    with h.Service(tmp_path / "svc", repo, bin_dir=bin_dir, subdir="") as svc:
+        status, doc = svc.validate(commit, [_write("t-a.yaml", T_A + "# q\n")], render=True)
+    assert status == 200 and doc["result"] == "pass", doc
+    assert doc["rendered"] is None
+
+
+def test_findings_are_not_rendered(world):
+    before = _splits(world["log"])
+    dup = "tenants:\n  t-b:\n    mysql_connections: \"1\"\n"  # t-b is declared twice
+    status, doc = world["svc"].validate(world["base"], [_write("t-dup.yaml", dup)], render=True)
+    assert status == 200 and doc["result"] == "findings", doc
+    assert doc["rendered"] is None
+    assert _splits(world["log"]) == before
+
+
+# ── units ─────────────────────────────────────────────────────────────────
+
+def test_the_files_are_sorted_whatever_order_the_directory_lists(tmp_path, monkeypatch):
+    """`render` in this process, the directory listing reversed: the answer
+    is still in path order (a filesystem lists in its own order)."""
+    repo = h.init_repo(tmp_path / "repo")
+    base = _commit(repo, BASE_FILES, RENDER)
+    job_dir = tmp_path / "job"
+    job_dir.mkdir()
+    job = child.ChildJob(request=proto.ValidateRequest(base, (), 1000, True), job_dir=str(job_dir),
+                         repo=str(repo), config_subdir="conf.d", git=h.GIT, object_format="sha1",
+                         memory_limit=0, policy_copy=None, policy_sha256=None, store_entries={},
+                         max_transfer=0)
+    tree_dir = h.write_tree(Path(child.judged_tree_dir(job)), BASE_FILES)
+    real_walk = os.walk
+
+    def reversed_walk(top, *a, **k):
+        for dirpath, dirs, names in real_walk(top, *a, **k):
+            yield dirpath, dirs, sorted(names, reverse=True)
+    monkeypatch.setattr(child.os, "walk", reversed_walk)
+    got = child.render(job, str(tree_dir))["rendered"]
+    paths = [f["path"] for f in got["files"]]
+    assert len(paths) >= 2 and paths == sorted(paths), paths
+    assert proto.rendered_problem(got) is None
+
+def test_the_render_config_name_is_init_projects():
+    import init_project
+    assert proto.RENDER_CONFIG_FILE == init_project._RENDER_CONFIG_REL
+
+
+@pytest.mark.parametrize("sub,want", [("", None), ("conf.d", "da-render.yaml"),
+                                      ("deploy/conf.d", "deploy/da-render.yaml")])
+def test_the_render_config_is_beside_conf_d(sub, want):
+    want = want and want.replace("da-render.yaml", proto.RENDER_CONFIG_FILE)
+    assert child.render_config_rel(sub) == want
+
+
+@pytest.mark.parametrize("value", ["true", "1", "null", "\"yes\""])
+def test_render_must_be_a_boolean(value):
+    body = ('{"base_commit": "%s", "writes": [], "deadline_ms": 1000, "render": %s}'
+            % ("a" * 40, value)).encode()
+    with pytest.raises(proto.RequestError) if value != "true" else _nothing():
+        req = proto.parse_validate_request(body, "sha1", 10)
+        assert req.render is True
+
+
+def _nothing():
+    import contextlib
+    return contextlib.nullcontext()
+
+
+def test_render_defaults_to_false():
+    body = ('{"base_commit": "%s", "writes": [], "deadline_ms": 1000}' % ("a" * 40)).encode()
+    assert proto.parse_validate_request(body, "sha1", 10).render is False
+
+
+def test_rendered_shape_is_closed():
+    f = {"path": "a/x.yaml", "content_b64": "", "sha256": "0"}
+    ok = {"render_config": "da-render.yaml", "out_dir": "a", "files": [f]}
+    assert proto.rendered_problem(None) is None
+    assert proto.rendered_problem(ok) is None
+    assert proto.rendered_problem({**ok, "message": "x"})
+    assert proto.rendered_problem({**ok, "files": [{**f, "extra": 1}]})
+    g = {**f, "path": "a/a.yaml"}
+    assert proto.rendered_problem({**ok, "files": [f, g]})  # not sorted
+    assert proto.rendered_problem({**ok, "files": [f, f]})  # twice
+    assert proto.rendered_problem({**ok, "files": [g, f]}) is None
+    assert {"render_config", "unshippable"} <= set(proto.REJECT_REASONS)

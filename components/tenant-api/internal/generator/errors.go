@@ -23,8 +23,9 @@ const (
 	CodePolicyUnavailable    = string(errcode.PolicyUnavailable)
 )
 
-// Reasons of a *RejectedError. The first five are the service's own
-// (`result: rejected`); the rest are tenant-api's.
+// Reasons of a *RejectedError. The first five, and the two render reasons
+// below, are the service's own (`result: rejected`); the rest are
+// tenant-api's.
 const (
 	ReasonDeadline   = "deadline"   // the judgement deadline passed (queued or judging)
 	ReasonMemory     = "memory"     // the judgement process ran out of RLIMIT_DATA
@@ -49,6 +50,18 @@ const (
 	ReasonNormalized = "normalized"
 )
 
+// Reasons the service gives a write it was asked to render (#4570:
+// ValidateOptions.Render) when the split of the judged tree cannot be made.
+// Neither is retryable: the same base and writes fail the same way.
+const (
+	// ReasonRenderConfig: the base commit's render config is no regular
+	// file, or da-guard confd-split refuses it.
+	ReasonRenderConfig = "render_config"
+	// ReasonUnshippable: the tree cannot ship as ConfigMap shards
+	// (da-guard confd-split exit 1, e.g. one file over 512 KiB).
+	ReasonUnshippable = "unshippable"
+)
+
 // Reasons of a *RejectedError for a write the generator passed but whose
 // key verdict did not complete (ADR-038 decision 5): the write is refused,
 // since whether every key of it is read was not judged. Retryable only when
@@ -68,6 +81,7 @@ var RejectionReasons = []string{
 	ReasonTooLarge, ReasonInvalidRequest, ReasonMismatch, ReasonNoTime, ReasonNormalized,
 	ReasonKeyVerdictNoTime, ReasonKeyVerdictDeadline, ReasonKeyVerdictMemory,
 	ReasonKeyVerdictError, ReasonKeyVerdictPlatformFile,
+	ReasonRenderConfig, ReasonUnshippable,
 }
 
 // Reasons of an *UnavailableError the service gives (its 503s, ADR-036 §5).
