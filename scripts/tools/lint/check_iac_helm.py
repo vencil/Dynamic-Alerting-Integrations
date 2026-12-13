@@ -410,7 +410,7 @@ def collect_findings(charts: list[str]) -> dict[str, list[str]]:
                     f"{chart_dir} [{variant}] [engine] {lint.reason}")
                 findings["__caller_error__"] = ["1"]
                 continue
-            seen: set[tuple[str, str]] = set()
+            seen: set[tuple[str, str, str]] = set()
             for r in lint.data:
                 check = r.get("Check", "?")
                 msg = (r.get("Diagnostic", {}) or {}).get("Message", "")
@@ -450,7 +450,7 @@ def _emit(findings, cname, chart_dir, variant, check, msg, seen):
     if key in seen and sev != "CRITICAL":
         return
     seen.add(key)
-    loc = f"{chart_dir} [{variant}] [{check}]"
+    loc = f"{chart_dir} [{variant}] [{check}]" + (f" [{container}]" if container else "")
     if sev == "CRITICAL":
         findings["BLOCK"].append(f"{loc} CRITICAL (no escape): {msg[:80]}")
     elif sev == "HIGH":

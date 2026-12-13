@@ -228,7 +228,7 @@ class TestCollectFindings:
         _stub_engines(monkeypatch, [{"Check": "no-read-only-root-fs", "Diagnostic": {
             "Message": f'container "{container}" does not have a read-only root file system'}}])
         f = helm.collect_findings(["helm/tenant-api"])
-        assert any("no-read-only-root-fs" in x for x in f[bucket]), f
+        assert any(f"[no-read-only-root-fs] [{container}]" in x for x in f[bucket]), f
         other = "BLOCK" if bucket == "WARN" else "WARN"
         assert not any("no-read-only-root-fs" in x for x in f[other]), f
 
