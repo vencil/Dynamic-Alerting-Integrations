@@ -45,7 +45,8 @@ def _ask(prompt: str) -> str:
 
 def _prompt_choice(prompt_text: str, choices: list[str], default: str) -> str:
     """Prompt user to choose from a list (`_lib_prompt.prompt_choice`)."""
-    return _lib_prompt.prompt_choice(_ask, prompt_text, choices, default)
+    return _lib_prompt.prompt_choice(_ask, prompt_text, choices, default,
+                                     lang='zh' if _init_lang.CLI_LANG == 'zh' else 'en')
 
 
 def _prompt_multi(prompt_text: str, choices: list[str], defaults: Optional[list[str]] = None) -> list[str]:
