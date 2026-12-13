@@ -4,10 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/generator"
-	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
@@ -101,11 +99,7 @@ type GroupBatchResponse struct {
 // @Router      /api/v1/groups/{id}/batch [post]
 func GroupBatch(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		groupID := chi.URLParam(r, "id")
-		if err := groups.ValidateGroupID(groupID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		groupID := PathID(r)
 		runAsync, err := asyncRequested(r)
 		if err != nil {
 			WriteJSONError(w, r, http.StatusBadRequest, err.Error())

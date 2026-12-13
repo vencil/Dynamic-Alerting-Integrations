@@ -21,12 +21,11 @@ package handler
 // error echo (candidate_invalid deliberately includes parse detail, which
 // names declared claim keys).
 //
-// Handler check order (mirrors audit_reverse.go; the bar stays first in the
-// handler — the route's AcceptQuery, which reads parameter names only and
-// never {id} or the body, answers a malformed query with 400 before it):
+// Check order (mirrors audit_reverse.go; the bar is the route middleware
+// AuditBar, ahead of everything the request carries):
 //
-//	 1. PlatformAdminNonOrgScoped(bar)   → constant 403 (byte-identical P6)
-//	 2. ValidateTenantID                 → 400
+//	 1. AuditBar: PlatformAdminNonOrgScoped → constant 403 (byte-identical P6)
+//	 2. AcceptPathID(TenantRead), AcceptQuery → 400
 //	 3. query-param values (strict)      → 400
 //	 4. bounded body read (d.MaxBody)    → 413 over the cap
 //	 5. JSON shell / candidate.rbac_yaml presence → 400
@@ -65,7 +64,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
@@ -229,20 +227,11 @@ var dryRunCaveats = []string{
 // @Router      /api/v1/audit/tenants/{id}/access-report/dry-run [post]
 func DryRunTenantAccessReport(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// 1. LOCKED bar, before anything request-derived — the SAME constant
-		// 403 as the GET endpoint, byte for byte.
-		if !d.RBAC.PlatformAdminNonOrgScoped(rbac.RequestPrincipal(r)) {
-			WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden, auditReverseForbiddenMsg)
-			return
-		}
-
-		// 2. Tenant id shape (no existence check / no 404 masking — same
+		// 1. AuditBar passed this caller at the route — the SAME constant 403
+		// as the GET endpoint, byte for byte.
+		// 2. The tenant id, its shape checked at the route (AcceptPathID; no existence check / no 404 masking — same
 		// offboarded-tenant rationale as the GET endpoint).
-		id := chi.URLParam(r, "id")
-		if err := ValidateTenantID(id); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		id := PathID(r)
 
 		// 3. Query params — strict, mirroring the GET endpoint: a typo'd
 		// ?view=redcated silently answering FULL would be a fail-open

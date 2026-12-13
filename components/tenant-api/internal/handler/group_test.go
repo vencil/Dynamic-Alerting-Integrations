@@ -212,7 +212,7 @@ func TestGetGroup_InvalidID(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	mgr := groups.NewDirManager(configDir)
 
-	h := GetGroup(&Deps{State: mustDirState(configDir), Groups: mgr})
+	h := AcceptPathID(Group)(GetGroup(&Deps{State: mustDirState(configDir), Groups: mgr})).ServeHTTP
 	req := newRequestWithChiParam("GET", "/api/v1/groups/INVALID!", "id", "INVALID!", nil)
 	w := httptest.NewRecorder()
 	h(w, req)

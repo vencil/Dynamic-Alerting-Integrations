@@ -46,7 +46,7 @@ const previewVerdict = `{"alertname":"Custom_q","supported":true,"states":[{"sev
 func previewRouter(rbacMgr *rbac.Manager, d *Deps) chi.Router {
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, TenantIDFromPath)).
+	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Post("/api/v1/tenants/{id}/recipe-preview", PreviewRecipe(d))
 	return r
 }
@@ -352,14 +352,14 @@ func TestPreviewRecipe_NoRulesDenies(t *testing.T) {
 func TestPreviewRecipe_EmptyID_FailsClosed(t *testing.T) {
 	t.Parallel()
 	// The RBAC middleware authorizes an EMPTY id under a "*" grant, but "" is
-	// not a real tenant: the handler must refuse it (400) before asking.
+	// not a real tenant: the route's AcceptPathID refuses it (400) before asking.
 	fp := &fakePreviewer{verdict: json.RawMessage(previewVerdict)}
 	req := previewRequest("", previewBody, true)
 	rctx := chi.NewRouteContext()
 	rctx.URLParams.Add("id", "")
 	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
 	w := httptest.NewRecorder()
-	PreviewRecipe(&Deps{RecipePreview: fp}).ServeHTTP(w, req)
+	AcceptPathID(TenantRead)(PreviewRecipe(&Deps{RecipePreview: fp})).ServeHTTP(w, req)
 	if w.Code != http.StatusBadRequest || fp.called != 0 {
 		t.Fatalf("empty-id status = %d (called %d), want 400", w.Code, fp.called)
 	}

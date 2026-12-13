@@ -204,55 +204,55 @@ func buildRouter(rd routerDeps) *chi.Mux {
 
 		// Per-tenant routes
 		r.Route("/tenants/{id}", func(r chi.Router) {
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery()).
 				Get("/", handler.GetTenant(deps))
 
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantWrite), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery()).
 				Post("/diff", handler.DiffTenant(deps))
 
-			r.With(rbacMgr.Middleware(rbac.PermWrite, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantWrite), rbacMgr.Middleware(rbac.PermWrite, handler.PathID), handler.AcceptQuery()).
 				Put("/", handler.PutTenant(deps))
 
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantWrite), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery()).
 				Post("/validate", handler.ValidateTenant(deps))
 
 			// v2.7.0 B-3 (ADR-016/017): merged effective config + dual hashes.
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery()).
 				Get("/effective", handler.GetTenantEffective(deps))
 
 			// v2.9.0 ADR-024 §3 (#741): metric discovery catalog for the
 			// portal recipe-authoring UX. Read-only Prometheus proxy;
 			// route middleware enforces RBAC read on {id}.
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery("q")).
+			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery("q")).
 				Get("/metrics", handler.DiscoverMetrics(deps))
 
 			// ADR-027 §5: would-fire preview of one recipe. The read gate
 			// authorizes the caller on {id}; only then does the handler ask
 			// the recipe-preview container of this pod (it reads no
 			// identity). POST: it carries the recipe; it writes nothing.
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery()).
 				Post("/recipe-preview", handler.PreviewRecipe(deps))
 
 			// v2.9.0 ADR-024 §3 (#741): comment-preserving write of a
 			// tenant's _custom_alerts (RecipeBuilder modal). PermWrite —
 			// this commits to GitOps.
-			r.With(rbacMgr.Middleware(rbac.PermWrite, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantWrite), rbacMgr.Middleware(rbac.PermWrite, handler.PathID), handler.AcceptQuery()).
 				Put("/custom-alerts", handler.PutTenantCustomAlerts(deps))
 
 			// Federation metric subset (v2.9.0 — ADR-020 §隔離與治理的分界). PUT's
 			// tenant-admin check is inside the handler (route middleware
 			// only confirms authentication + read on the tenant).
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery()).
 				Get("/federation", federation.GetTenantFederation(deps))
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantWrite), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery()).
 				Put("/federation", federation.PutTenantFederation(deps))
 
 			// Tenant log visibility selection (ADR-021 §租戶自選的可見度子集).
 			// Same split as the metric subset: PUT's tenant-admin check is
 			// inside the handler.
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery()).
 				Get("/federation/log-visibility", federation.GetTenantLogVisibility(deps))
-			r.With(rbacMgr.Middleware(rbac.PermRead, handler.TenantIDFromPath), handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.TenantWrite), rbacMgr.Middleware(rbac.PermRead, handler.PathID), handler.AcceptQuery()).
 				Put("/federation/log-visibility", federation.PutTenantLogVisibility(deps))
 		})
 
@@ -268,16 +268,16 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			Get("/groups", handler.ListGroups(deps))
 
 		r.Route("/groups/{id}", func(r chi.Router) {
-			r.With(anyTenantRead, handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.Group), anyTenantRead, handler.AcceptQuery()).
 				Get("/", handler.GetGroup(deps))
 
-			r.With(anyTenantWrite, handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.Group), anyTenantWrite, handler.AcceptQuery()).
 				Put("/", handler.PutGroup(deps))
 
-			r.With(anyTenantWrite, handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.Group), anyTenantWrite, handler.AcceptQuery()).
 				Delete("/", handler.DeleteGroup(deps))
 
-			r.With(anyTenantRead, handler.AcceptQuery("async")).
+			r.With(handler.AcceptPathID(handler.Group), anyTenantRead, handler.AcceptQuery("async")).
 				Post("/batch", handler.GroupBatch(deps))
 		})
 
@@ -292,18 +292,18 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			Get("/views", handler.ListViews(deps))
 
 		r.Route("/views/{id}", func(r chi.Router) {
-			r.With(platformRead, handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.View), platformRead, handler.AcceptQuery()).
 				Get("/", handler.GetView(deps))
 
-			r.With(platformWrite, handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.View), platformWrite, handler.AcceptQuery()).
 				Put("/", handler.PutView(deps))
 
-			r.With(platformWrite, handler.AcceptQuery()).
+			r.With(handler.AcceptPathID(handler.View), platformWrite, handler.AcceptQuery()).
 				Delete("/", handler.DeleteView(deps))
 		})
 
 		// Task polling (v2.6.0 — async batch operations)
-		r.With(anyTenantRead, handler.AcceptQuery()).
+		r.With(handler.AcceptPathID(handler.Opaque), anyTenantRead, handler.AcceptQuery()).
 			Get("/tasks/{id}", handler.GetTask(deps))
 
 		// PR/MR tracking (v2.6.0 Phase C — ADR-011 PR-based write-back)
@@ -343,14 +343,14 @@ func buildRouter(rd routerDeps) *chi.Mux {
 		// platform-"*" admin check (the federation PUT and backfill bars were
 		// tightened to it too, #3160) — lives at the top of the handler with a
 		// constant 403 (no tenant-enumeration oracle).
-		r.With(platformRead, handler.AcceptQuery("include", "view")).
+		r.With(platformRead, handler.AuditBar(rbacMgr), handler.AcceptPathID(handler.TenantRead), handler.AcceptQuery("include", "view")).
 			Get("/audit/tenants/{id}/access-report", handler.GetTenantAccessReport(deps))
 
 		// P7 what-if dry-run: same /audit segment, same route middleware, same in-handler bar with the byte-identical
 		// constant 403. POST because it carries a candidate _rbac.yaml body —
 		// it computes reports and commits NOTHING (see the write-route
 		// manifest's gateWriteOpPlatformAdmin entry).
-		r.With(platformRead, handler.AcceptQuery("include", "view")).
+		r.With(platformRead, handler.AuditBar(rbacMgr), handler.AcceptPathID(handler.TenantRead), handler.AcceptQuery("include", "view")).
 			Post("/audit/tenants/{id}/access-report/dry-run", handler.DryRunTenantAccessReport(deps))
 
 		// Federation token endpoint (v2.9.0 — ADR-020 §Token).
@@ -364,7 +364,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 					Post("/", federation.CreateFederationToken(deps))
 				r.With(anyTenantRead, handler.AcceptQuery("tenant_id")).
 					Get("/", federation.ListFederationTokens(deps))
-				r.With(anyTenantRead, handler.AcceptQuery()).
+				r.With(handler.AcceptPathID(handler.Opaque), anyTenantRead, handler.AcceptQuery()).
 					Delete("/{id}", federation.DeleteFederationToken(deps))
 			})
 

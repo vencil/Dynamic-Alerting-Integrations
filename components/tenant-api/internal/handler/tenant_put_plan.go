@@ -57,8 +57,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
@@ -101,11 +99,7 @@ type readPutBody func(rw http.ResponseWriter, r *http.Request) (string, bool)
 // every other refusal goes to verdict (rw for PUT and /diff, a
 // verdictCapture for /validate). ok is false once a refusal was written.
 func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEndpoint, readBody readPutBody) (*putPlan, bool) {
-	tenantID := chi.URLParam(r, "id")
-	if err := ValidateWritableTenantID(tenantID); err != nil {
-		WriteJSONError(rw, r, http.StatusBadRequest, err.Error())
-		return nil, false
-	}
+	tenantID := PathID(r)
 	p := &putPlan{tenantID: tenantID}
 
 	// ADR-027 §7: org-scope-aware write gate, BEFORE the body is

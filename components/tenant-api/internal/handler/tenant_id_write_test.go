@@ -86,7 +86,7 @@ func TestPutTenant_InvalidTenantID(t *testing.T) {
 			req.Header.Set("X-Forwarded-Email", "alice@example.com")
 			req.Header.Set("X-Forwarded-Groups", "admins")
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(PutTenant(d), rb, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+			wrapWithRBACMiddleware(PutTenant(d), rb, rbac.PermWrite, PathID).ServeHTTP(w, req)
 			if w.Code != want {
 				t.Fatalf("status = %d, want %d; body: %s", w.Code, want, w.Body.String())
 			}

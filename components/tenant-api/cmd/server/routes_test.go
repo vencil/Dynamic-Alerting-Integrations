@@ -121,7 +121,7 @@ var writeRouteManifest = map[string]string{
 // rbac middleware chokepoint, so — unlike the distributed write gates —
 // the manifest records which middleware path a GET route takes.
 const (
-	// gateReadByIDOrg — per-tenant read (PermRead middleware + TenantIDFromPath):
+	// gateReadByIDOrg — per-tenant read (PermRead middleware + PathID):
 	// the middleware resolves the tenant's orgs and routes through
 	// AllowedInOrgRead, closing the read-by-id IDOR. The same org axis binds
 	// list and write (ADR-027 §7: always enforced).

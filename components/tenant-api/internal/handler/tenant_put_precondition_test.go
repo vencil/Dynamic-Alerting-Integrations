@@ -44,7 +44,7 @@ func baseHashFixture(t *testing.T) (http.Handler, string, string) {
   - name: admins
     tenants: ["*"]
     permissions: [read, write, admin]
-`), rbac.PermWrite, TenantIDFromPath)
+`), rbac.PermWrite, PathID)
 
 	path := filepath.Join(configDir, "db-a.yaml")
 	if err := os.WriteFile(path, []byte(baseHashSeed), 0o644); err != nil {

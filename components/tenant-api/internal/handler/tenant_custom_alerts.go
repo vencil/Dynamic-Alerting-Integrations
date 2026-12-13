@@ -23,8 +23,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
-
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 
 	"github.com/vencil/tenant-api/internal/confd"
@@ -112,11 +110,7 @@ type PutCustomAlertsResponse struct {
 // @Router      /api/v1/tenants/{id}/custom-alerts [put]
 func PutTenantCustomAlerts(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID := chi.URLParam(r, "id")
-		if err := ValidateWritableTenantID(tenantID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		tenantID := PathID(r)
 
 		// ADR-027 §7: org-scope-aware write gate — authorization
 		// comes BEFORE feature availability (the PR-mode 501 below), so an

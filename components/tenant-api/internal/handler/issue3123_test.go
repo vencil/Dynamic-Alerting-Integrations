@@ -256,7 +256,7 @@ func TestIssue3123_PutTenant409NamesOnlyAVisiblePR(t *testing.T) {
 		req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutTenant(d), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(PutTenant(d), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		return w
 	}
 	w := put()
@@ -317,13 +317,13 @@ func TestIssue3123_PutReservedTenantRefusedReadKept(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  batch:\n    _silent_mode: \"critical\"\n")
 	req := as(newRequestWithChiParam("PUT", "/api/v1/tenants/batch", "id", "batch", body))
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d), mgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(d), mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "reserved") {
 		t.Errorf("PUT /tenants/batch = %d %s, want 400 naming the reservation", w.Code, w.Body.String())
 	}
 	req = as(newRequestWithChiParam("GET", "/api/v1/tenants/batch", "id", "batch", nil))
 	w = httptest.NewRecorder()
-	wrapWithRBACMiddleware(GetTenant(d), mgr, rbac.PermRead, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(GetTenant(d), mgr, rbac.PermRead, PathID).ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Errorf("GET /tenants/batch = %d %s, want 200 (reads unaffected)", w.Code, w.Body.String())
 	}

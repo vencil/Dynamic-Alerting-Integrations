@@ -81,7 +81,7 @@ func TestPutTenant_UnhashableMergeKeyIsInvalidYAML(t *testing.T) {
 			req.Header.Set("X-Forwarded-Groups", "admins")
 			w := httptest.NewRecorder()
 			failOnPanic(t, name+" (domain policy present) PUT", func() {
-				wrapWithRBACMiddleware(PutTenant(d), rb, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+				wrapWithRBACMiddleware(PutTenant(d), rb, rbac.PermWrite, PathID).ServeHTTP(w, req)
 			})
 			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "kind non_scalar_key") {
 				t.Errorf("%s (domain policy present): status %d; want 400 non_scalar_key; body: %s", name, w.Code, w.Body.String())

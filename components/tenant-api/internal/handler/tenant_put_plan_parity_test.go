@@ -280,7 +280,7 @@ func parityServe(t *testing.T, c parityCase, pr bool, ep putEndpoint) *httptest.
 	req.Header.Set("X-Forwarded-Email", "parity@example.com")
 	req.Header.Set("X-Forwarded-Groups", c.groups)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, mgr, perm, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, mgr, perm, PathID).ServeHTTP(w, req)
 	return w
 }
 

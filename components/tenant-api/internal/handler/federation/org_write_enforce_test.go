@@ -223,7 +223,7 @@ func TestOrgWriteEnforce_PutTenantFederation(t *testing.T) {
 		req = fedOrgIdentity(req, callerOrg)
 		req.Header.Set("X-Forwarded-Groups", groups)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutTenantFederation(d), rbacMgr, rbac.PermRead, handler.TenantIDFromPath).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(PutTenantFederation(d), rbacMgr, rbac.PermRead, handler.PathID).ServeHTTP(w, req)
 		return w, &writes
 	}
 
@@ -325,7 +325,7 @@ func TestOrgWriteEnforce_PutTenantLogVisibility(t *testing.T) {
 		req = fedOrgIdentity(req, callerOrg)
 		req.Header.Set("X-Forwarded-Groups", groups)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutTenantLogVisibility(d), rbacMgr, rbac.PermRead, handler.TenantIDFromPath).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(PutTenantLogVisibility(d), rbacMgr, rbac.PermRead, handler.PathID).ServeHTTP(w, req)
 		return w, &writes
 	}
 	splitYAML := `groups:

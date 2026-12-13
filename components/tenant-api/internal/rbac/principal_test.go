@@ -13,6 +13,7 @@ package rbac
 import (
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -256,5 +257,68 @@ func TestHeaderResolver_ZeroConfig_ClaimsNilAndPrincipalUnchanged(t *testing.T) 
 	}
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("principal = %+v, want pre-P2-identical %+v", p, want)
+	}
+}
+
+// Every identity header is read through headerLine: one line loads, two lines
+// of the same name load nothing (first-value hijacking — whichever line came
+// first, possibly the client's, would otherwise win). An email header given
+// twice is no caller at all; groups or a claim given twice is no groups / no
+// claim. Each row puts the attacker's line first.
+func TestHeaderResolver_IdentityHeaderGivenTwiceLoadsNothing(t *testing.T) {
+	t.Parallel()
+	h := HeaderResolver{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}}
+	cases := []struct {
+		name       string
+		email      []string
+		groups     []string
+		org        []string
+		wantErr    bool
+		wantEmail  string
+		wantGroups []string
+		wantOrg    string
+	}{
+		{name: "one line each", email: []string{"op@example.com"}, groups: []string{"viewers,ops"}, org: []string{"acme"},
+			wantEmail: "op@example.com", wantGroups: []string{"viewers", "ops"}, wantOrg: "acme"},
+		{name: "email twice", email: []string{"admin@example.com", "op@example.com"}, groups: []string{"viewers"},
+			wantErr: true},
+		{name: "groups twice", email: []string{"op@example.com"}, groups: []string{"platform-admins", "viewers"}, org: []string{"acme"},
+			wantEmail: "op@example.com", wantOrg: "acme"},
+		{name: "claim twice", email: []string{"op@example.com"}, groups: []string{"viewers"}, org: []string{"evil", "acme"},
+			wantEmail: "op@example.com", wantGroups: []string{"viewers"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			req := httptest.NewRequest("GET", "/test", nil)
+			for _, v := range c.email {
+				req.Header.Add("X-Forwarded-Email", v)
+			}
+			for _, v := range c.groups {
+				req.Header.Add("X-Forwarded-Groups", v)
+			}
+			for _, v := range c.org {
+				req.Header.Add("X-Auth-Request-Org", v)
+			}
+			p, err := h.Resolve(req)
+			if c.wantErr {
+				if err == nil {
+					t.Fatalf("Resolve = %+v, want errMissingIdentity", p)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			if p.Email != c.wantEmail {
+				t.Errorf("Email = %q, want %q", p.Email, c.wantEmail)
+			}
+			if !slices.Equal(p.Groups, c.wantGroups) {
+				t.Errorf("Groups = %q, want %q", p.Groups, c.wantGroups)
+			}
+			if got := p.Claims["org"]; got != c.wantOrg {
+				t.Errorf("Claims[org] = %q, want %q", got, c.wantOrg)
+			}
+		})
 	}
 }

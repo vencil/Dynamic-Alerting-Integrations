@@ -326,7 +326,7 @@ func TestPutTenant_PRMode_InvalidTenantID(t *testing.T) {
 	ghClient.SetBaseURL(ghSrv.URL)
 	tracker := gh.NewTracker(ghClient, 1<<30)
 
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: ghClient, PRTracker: tracker})
+	h := AcceptPathID(TenantWrite)(PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: ghClient, PRTracker: tracker})).ServeHTTP
 	body := bytes.NewBufferString("content")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/../etc/passwd", "id", "../etc/passwd", body)
 	w := httptest.NewRecorder()
@@ -739,7 +739,7 @@ func TestPutTenant_PRMode_ForgeForbidden(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d: %s", w.Code, w.Body.String())
@@ -781,7 +781,7 @@ func TestPutTenant_PRMode_MalformedYAMLReturns400(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("malformed PR-mode body: status = %d, want 400; body=%s", w.Code, w.Body.String())
@@ -815,7 +815,7 @@ func TestPutTenant_PRMode_GenericForgeErrorNoLeak(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("generic forge error: status = %d, want 503; body=%s", w.Code, w.Body.String())
@@ -854,7 +854,7 @@ func TestPutTenant_PRMode_RateLimited403MapsTo503(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("rate-limited 403 should map to 503, got %d: %s", w.Code, w.Body.String())
@@ -899,7 +899,7 @@ func TestPutTenant_PRMode_ConcurrentSameTenant(t *testing.T) {
 
 	rbacMgr := adminRBAC(t)
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: tracker, RBAC: rbacMgr})
-	wrapped := wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath)
+	wrapped := wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID)
 
 	const n = 8
 	codes := make([]int, n)
@@ -967,7 +967,7 @@ func TestPutTenant_PRMode_RefreshClearsStaleCache(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code == http.StatusConflict {
 		t.Fatalf("expected refresh to clear stale cache → no 409; got 409: %s", w.Body.String())
@@ -997,7 +997,7 @@ func TestPutTenant_PRMode_RefreshKeepsRealPending(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusConflict {
 		t.Fatalf("expected 409 (PR really still open), got %d: %s", w.Code, w.Body.String())
@@ -1026,7 +1026,7 @@ func TestPutTenant_PRMode_InFlightClaimNoRefresh(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusConflict {
 		t.Fatalf("expected 409 (in-flight claim), got %d", w.Code)

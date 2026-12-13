@@ -107,7 +107,7 @@ func foreignPut(t *testing.T, pr bool, file, body string, outWritable bool) (w *
 	}
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
 	w = httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).
+	wrapWithRBACMiddleware(PutTenant(d), f.rbacMgr, rbac.PermWrite, PathID).
 		ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 	onDisk = foreignFile(t, f)
 	if pr {
