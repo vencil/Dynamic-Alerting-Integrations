@@ -3,10 +3,9 @@ package handler
 // ============================================================
 // HTTP middleware for the tenant-api request chain:
 //
-//   * RequestIDResponse — pulls the chi RequestID out of the
-//                       request context and writes it back as an
-//                       `X-Request-ID` response header so callers
-//                       can correlate to logs.
+//   * RequestID — gives each request a fresh random id, in the
+//                       context (chi's key) and in the `X-Request-ID`
+//                       response header, so callers can correlate to logs.
 //   * SlogRequestLogger — one structured slog line per request
 //                       (method, path, status, latency, request_id).
 //
@@ -18,6 +17,8 @@ package handler
 // ============================================================
 
 import (
+	"context"
+	"crypto/rand"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -32,35 +33,35 @@ import (
 // Request ID echoing
 // ─────────────────────────────────────────────────────────────────
 
-// RequestIDResponse copies the chi-injected request ID from the
-// request context into the `X-Request-ID` response header. chi's
-// `middleware.RequestID` only puts the ID into the context for
-// downstream handlers and the structured logger; it does not
-// echo it to the caller. Without this echo, customers cannot
-// correlate their HTTP request to the corresponding log line in
-// our backend, which complicates support requests + audit.
+// RequestID gives each request its id (#4798): a fresh random value, put in
+// the context under chi's middleware.RequestIDKey — so middleware.GetReqID,
+// the request log and every error envelope's request_id read it — and in the
+// `X-Request-ID` response header, so a caller can quote it in a support
+// request.
 //
-// Mount this AFTER `middleware.RequestID` so the context already
-// carries the value. The middleware is a no-op if the chi
-// middleware was somehow not mounted (defensive — never errors).
-func RequestIDResponse(next http.Handler) http.Handler {
+// ⛔ It never reads the request's X-Request-ID. chi's middleware.RequestID
+// adopted that header as the id — the first of two lines, of any length,
+// whatever it held — so a caller chose the id under which its requests were
+// logged, and could reuse another request's. Its own ids carried the pod's
+// hostname besides. It is not mounted (forbidigo refuses it), and a caller's
+// correlation id belongs in its own log beside the id this answers with.
+func RequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if reqID := middleware.GetReqID(r.Context()); reqID != "" {
-			w.Header().Set("X-Request-ID", reqID)
-		}
-		next.ServeHTTP(w, r)
+		id := rand.Text()
+		w.Header().Set("X-Request-ID", id)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), middleware.RequestIDKey, id)))
 	})
 }
 
 // SlogRequestLogger emits one structured slog line per request, in
 // the same shape chi's text-based middleware.Logger does (method,
-// path, status, latency) but as JSON with the chi request_id
-// attached. PR-10/11: replaces middleware.Logger so request lines
+// path, status, latency) but as JSON with the request_id
+// RequestID minted attached. PR-10/11: replaces middleware.Logger so request lines
 // land on the same structured pipeline as gitops / config / tracker
 // logs.
 //
 // 5xx responses are logged at WARN; everything else at INFO.
-// Mount AFTER middleware.RequestID so request_id is available in
+// Mount AFTER RequestID so request_id is available in
 // the context.
 func SlogRequestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -248,7 +248,8 @@ func (l *rateLimiter) allow(caller string, now time.Time) (bool, int) {
 // ADR-027: the IP fallback deliberately uses the real peer, NOT the
 // client-supplied `X-Real-IP` / `X-Forwarded-For` headers — those are
 // forgeable and would let a caller evade or poison a rate-limit bucket.
-// middleware.RealIP is intentionally not mounted (see main.go) so
+// middleware.RealIP is intentionally not mounted (see cmd/server/routes.go;
+// forbidigo refuses it, #4798) so
 // r.RemoteAddr is the true peer.
 func rateLimitCaller(r *http.Request) string {
 	if p := rbac.RequestPrincipal(r); p != nil {

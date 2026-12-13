@@ -21,8 +21,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/go-chi/chi/v5/middleware"
-
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
@@ -117,7 +115,7 @@ func TestWriteErrorEnvelope_LogsWithheldTextUnderTheRequestID(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 
 	w := httptest.NewRecorder()
-	h := middleware.RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		WriteJSONError(w, r, http.StatusInternalServerError, leakyText)
 	}))
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/tenants/t/federation", nil))
