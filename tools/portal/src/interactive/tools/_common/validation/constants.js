@@ -13,11 +13,11 @@ purpose: |
   validator surface.
 
   Public API:
-    RESERVED_KEYS         Set of reserved tenant keys (_silent_mode, _metadata, ...)
-    RESERVED_PREFIXES     Array of the open key prefixes (_state_)
     isReservedTenantKey(key)  true when a tenant may carry this `_` key:
-                          listed in RESERVED_KEYS or under a RESERVED_PREFIXES
-                          prefix (config-lint reports any other `_` key)
+                          listed in RESERVED_KEYS (the reserved tenant keys:
+                          _silent_mode, _metadata, ...) or under a
+                          RESERVED_PREFIXES prefix (_state_); both are
+                          module-private (config-lint reports any other `_` key)
     RECEIVER_TYPES        Array of supported notification receiver types
     TIMING_GUARDRAILS     map of timing param to bounds {min, max, unit}
     UNSAFE_KEYS           Set of prototype-pollution keys parser must reject
@@ -57,4 +57,4 @@ const TIMING_GUARDRAILS = {
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const MAX_YAML_SIZE = 100000;
 
-export { RESERVED_KEYS, RESERVED_PREFIXES, isReservedTenantKey, RECEIVER_TYPES, TIMING_GUARDRAILS, UNSAFE_KEYS, MAX_YAML_SIZE };
+export { isReservedTenantKey, RECEIVER_TYPES, TIMING_GUARDRAILS, UNSAFE_KEYS, MAX_YAML_SIZE };

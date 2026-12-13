@@ -419,4 +419,4 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews }) 
   );
 }
 
-export { SavedViewsPanel, filtersToViewMap, viewFiltersToApply };
+export { SavedViewsPanel, filtersToViewMap };

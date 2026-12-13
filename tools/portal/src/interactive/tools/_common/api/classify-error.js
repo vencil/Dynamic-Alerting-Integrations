@@ -153,6 +153,5 @@ export {
   REMEDY_COPY,
   UNKNOWN_REMEDY,
   classifyApiError,
-  remedyMessage,
   apiErrorMessage,
 };
