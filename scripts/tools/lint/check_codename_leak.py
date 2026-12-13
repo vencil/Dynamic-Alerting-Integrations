@@ -379,6 +379,8 @@ PORTAL_ROOT = "tools/portal"
 #: Shipped files the TypeScript parser reads; ``.json`` is read here.
 PORTAL_SOURCE_SUFFIXES = (".js", ".jsx", ".ts", ".tsx")
 PORTAL_JSON_SUFFIX = ".json"
+#: fetchPageData also takes YAML (api-fetch.js ``PAGE_DATA``, #4570).
+PORTAL_YAML_SUFFIXES = (".yaml", ".yml")
 
 #: The node driver (ESM). It loads the lockfile's typescript from the
 #: portal's own node_modules and the build's front-matter strip from
@@ -1124,16 +1126,48 @@ def json_string_nodes(text: str) -> list[tuple[int, int, str]]:
     return out
 
 
+def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
+    """Every string scalar of a YAML document, keys included (the reason is
+    :func:`json_string_nodes`'), as ``(start_line, end_line, value)``; a
+    block scalar spans its lines. Numbers, booleans, null and the structure
+    are not text. Raises ``ValueError`` for text that is not YAML."""
+    import yaml  # noqa: PLC0415 - only a portal that ships YAML needs it
+    try:
+        docs = list(yaml.compose_all(text, Loader=yaml.SafeLoader))
+    except yaml.YAMLError as e:
+        raise ValueError(str(e)) from None
+    out: list[tuple[int, int, str]] = []
+    seen: set[int] = set()
+    stack = [d for d in docs if d is not None]
+    while stack:
+        node = stack.pop()
+        if id(node) in seen:          # an alias is the node it names
+            continue
+        seen.add(id(node))
+        if isinstance(node, yaml.ScalarNode):
+            if node.tag == "tag:yaml.org,2002:str":
+                end = node.end_mark.line + (1 if node.end_mark.column else 0)
+                out.append((node.start_mark.line + 1, max(end, node.start_mark.line + 1),
+                            node.value))
+        elif isinstance(node, yaml.SequenceNode):
+            stack.extend(node.value)
+        elif isinstance(node, yaml.MappingNode):
+            for k, v in node.value:
+                stack.extend((k, v))
+    return sorted(out)
+
+
 def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
                          ) -> dict[Path, list[tuple[int, int, str]]]:
     """Every user-visible piece of text of each shipped portal file in
     *paths*, as ``(start_line, end_line, text)``: a source's literals and
-    JSX text (the TypeScript parser), a JSON file's strings.
+    JSX text (the TypeScript parser), a JSON or YAML file's strings.
 
     Raises :class:`PortalParseUnavailable` when node or the portal's
     typescript is missing, the run does not cover every file, a file cannot
     be read as UTF-8 (esbuild reads it as UTF-8 and ships it all the same:
-    unread is unscanned, not clean), a JSON file is not JSON, or a file is of
+    unread is unscanned, not clean), a JSON / YAML file is not JSON / YAML,
+    or a file is of
     a type nothing here reads."""
     out: dict[Path, list[tuple[int, ...]]] = {}
     sources: list[Path] = []
@@ -1151,6 +1185,13 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
             except ValueError as e:
                 raise PortalParseUnavailable(
                     f"{p.as_posix()} is not JSON ({e}): its strings were not scanned") from None
+            continue
+        if suffix in PORTAL_YAML_SUFFIXES:
+            try:
+                out[p] = yaml_string_nodes(text)
+            except ValueError as e:
+                raise PortalParseUnavailable(
+                    f"{p.as_posix()} is not YAML ({e}): its strings were not scanned") from None
             continue
         if suffix not in PORTAL_SOURCE_SUFFIXES:
             raise PortalParseUnavailable(

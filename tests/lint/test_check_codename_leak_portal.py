@@ -511,6 +511,26 @@ def test_a_data_file_the_portal_fetches_is_scanned(tmp_path, monkeypatch, capsys
     assert "docs/assets/page.json:1: [Wave N] 'Wave 2'" in out, out
 
 
+@pytest.mark.parametrize("name,body,rc,needle", [
+    ("page.yaml", "title: Wave 2\n", 1, "docs/assets/page.yaml:1: [Wave N] 'Wave 2'"),
+    ("page.yml", "items:\n  - ok\n  - Wave 2\n", 1, "docs/assets/page.yml:3: [Wave N]"),
+    ("page.yaml", "desc: |\n  fine\n  Wave 2\n", 1, "docs/assets/page.yaml"),
+    ("page.yaml", "title: ok\ncount: 3\n", 0, ""),
+    ("page.yaml", "title: [unclosed\n", 2, "is not YAML"),
+])
+def test_a_fetched_yaml_file_is_scanned(tmp_path, monkeypatch, capsys, name, body, rc, needle):
+    """#4570 (CodeRabbit round 7): fetchPageData takes YAML too
+    (api-fetch.js ``PAGE_DATA``); with no reader for it, every such call was
+    an exit 2 while lint-policy said the file is "not scanned". Its strings
+    are read like a JSON file's."""
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, f"fetchPageData('{name}')", data=None,
+                             repo_files={f"docs/assets/{name}": body})
+    _use_fixture(monkeypatch, root)
+    got, out = _layer1(monkeypatch, capsys, "--ci")
+    assert got == rc and needle in out, out
+
+
 def test_a_clean_fetched_data_file_passes(tmp_path, monkeypatch, capsys):
     _require_bundler()
     root = _fetching_fixture(tmp_path, "fetchPageData('page.json')", data='{"title": "ok"}\n')
