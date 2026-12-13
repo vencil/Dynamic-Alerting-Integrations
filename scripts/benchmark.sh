@@ -109,10 +109,10 @@ prom_query() {
 # not this run's. Only the exporter's own job and namespace count: another
 # target serving a tenant of the same name is not the one the inject rewrote.
 synth_seen_query() {
-  local ns="$1"
-  [[ "${ns}" =~ ^[0-9]{19}$ ]] || { echo "synth_seen_query: not epoch nanoseconds: ${ns}" >&2; return 2; }
+  local since_ns="$1"
+  [[ "${since_ns}" =~ ^[0-9]{19}$ ]] || { echo "synth_seen_query: not epoch nanoseconds: ${since_ns}" >&2; return 2; }
   printf 'count by (tenant) (timestamp(user_threshold{job="%s", namespace="%s", tenant=~"synth-[0-9]{4}"}) > %s.%s)' \
-    "${EXPORTER_JOB}" "${EXPORTER_NS}" "${ns:0:${#ns}-9}" "${ns:${#ns}-9}"
+    "${EXPORTER_JOB}" "${EXPORTER_NS}" "${since_ns:0:10}" "${since_ns:10}"
 }
 
 # How many of synth-0000 .. synth-(N-1) have a sample scraped after SINCE_NS
