@@ -172,9 +172,9 @@ linters:
         #
         # Scope (exclusions below, keyed on text '#4756'): non-test files of
         # internal/rbac and internal/handler (internal/httphdr, which holds
-        # Line, is outside both). http_exits.go is exempt: it reads a response
-        # header and the Connection list field, not a value a caller decides
-        # an answer with. Not caught: indexing the map (r.Header[name]).
+        # Line, is outside both). A response header read carries its own
+        # //nolint:forbidigo (http_exits.go, #4797). Not caught: indexing the
+        # map (r.Header[name]).
         - pattern: '^http\.Header\.(Get|Values)$'
           msg: 'read a request header through httphdr.Line: Header.Get takes the first of several lines and Header.Values leaves the pick to the caller (#4756).'
     errcheck:
@@ -363,16 +363,12 @@ linters:
         linters:
           - forbidigo
       # #4756 reports only in non-test files of internal/rbac and
-      # internal/handler, never in http_exits.go (see the rule).
+      # internal/handler (see the rule).
       - path-except: internal/(handler|rbac)/
         text: '#4756'
         linters:
           - forbidigo
       - path: _test\.go
-        text: '#4756'
-        linters:
-          - forbidigo
-      - path: internal/handler/http_exits\.go
         text: '#4756'
         linters:
           - forbidigo

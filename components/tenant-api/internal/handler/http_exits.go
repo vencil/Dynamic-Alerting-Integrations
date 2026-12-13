@@ -84,7 +84,7 @@ type methodWriter struct {
 }
 
 func (w *methodWriter) WriteHeader(code int) {
-	if code == http.StatusMethodNotAllowed && !w.wrote && w.Header().Get("Content-Type") == "" {
+	if code == http.StatusMethodNotAllowed && !w.wrote && w.Header().Get("Content-Type") == "" { //nolint:forbidigo // a response header, not caller input (#4797)
 		w.wrote, w.replaced = true, true
 		WriteKind(w.ResponseWriter, w.r, errkind.MethodNotAllowed, msgMethodNotAllowed)
 		return
@@ -185,9 +185,6 @@ func Recoverer(next http.Handler) http.Handler {
 				// net/http closes it (HTTP/2: resets the stream) and logs
 				// nothing more for ErrAbortHandler.
 				panic(http.ErrAbortHandler)
-			}
-			if r.Header.Get("Connection") == "Upgrade" {
-				return
 			}
 			WriteKind(w, r, errkind.Internal, msgInternal)
 		}()
