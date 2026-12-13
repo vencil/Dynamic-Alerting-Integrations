@@ -176,9 +176,9 @@ def values_variants(chart_dir: str) -> list[str | None]:
 def render_variants(chart_dir: str) -> list[tuple[str | None, tuple[str, ...]]]:
     """Every render kube-linter judges for a chart, as (values file or None,
     extra `--set`s): each values_variants() entry as it is, then each
-    RENDER_EXTRA_SHAPES entry on the defaults. tests/ops/
-    test_nightly_scan_matrix_drift.py renders the same list, so the shapes
-    kube-linter lints and the shapes the nightly image scan covers are one."""
+    RENDER_EXTRA_SHAPES entry on the defaults. The nightly scan drift test,
+    tests/ops/test_nightly_scan_matrix_drift.py, renders the same list, so the
+    shapes kube-linter lints and the shapes the nightly image scan covers are one."""
     out: list[tuple[str | None, tuple[str, ...]]] = [
         (v, ()) for v in values_variants(chart_dir)]
     out += [(None, sets) for sets in RENDER_EXTRA_SHAPES.get(chart_name(chart_dir), ())]
