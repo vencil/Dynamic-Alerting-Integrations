@@ -341,6 +341,10 @@ type fileNotes struct {
 	// a schedule, which the decode kept only the `default` of
 	// (stripScheduledReserved).
 	scheduledReserved []ScheduledReservedEntry
+	// chainRespelled: the file is the root defaults carrier and its level
+	// holds a re-spelled key (rootLevelRespelled), kept here so a build that
+	// reuses the partial knows it without the bytes.
+	chainRespelled bool
 }
 
 // ResolvedThreshold is the final resolved state for one tenant+metric pair.

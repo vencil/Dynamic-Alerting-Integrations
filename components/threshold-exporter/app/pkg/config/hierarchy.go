@@ -1122,14 +1122,25 @@ func parseChainDefaults(b []byte, root bool) ChainDefaults {
 			return ChainDefaults{err: err}
 		}
 	}
-	block := extractDefaultsBlock(normalizeYAMLToJSON(raw))
-	withThresholdLeaves(block, defaultsBlockNode(&doc)) // #3250, #3361
 	takes := levelTakes
 	if root {
 		takes = rootTakesRaw
 	}
-	block, spell := normalizeKeysTaking(block, takes) // #2031, #4253
+	block, spell := defaultsLevelBlock(raw, &doc, takes)
 	return ChainDefaults{block: block, spell: spell}
+}
+
+// defaultsLevelBlock is the level a defaults file's decode raw (of node
+// doc) holds: its `defaults:` mapping, or the whole document when it has
+// none (extractDefaultsBlock); each threshold leaf as the file wrote it; the
+// keys normalised, of two spellings of one threshold the one takes takes
+// kept (normalizeKeysTaking). The one reading of a level, for the merge
+// (parseChainDefaults) and for the typed build's subtree overlay
+// (chainLevelOf).
+func defaultsLevelBlock(raw any, doc *yaml.Node, takes func(string, any) bool) (map[string]any, *keySpellings) {
+	block := extractDefaultsBlock(normalizeYAMLToJSON(raw))
+	withThresholdLeaves(block, defaultsBlockNode(doc)) // #3250, #3361
+	return normalizeKeysTaking(block, takes)           // #2031, #4253
 }
 
 // defaultsBlockNode is the node of the mapping extractDefaultsBlock reads:
