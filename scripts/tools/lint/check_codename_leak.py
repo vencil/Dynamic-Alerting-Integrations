@@ -852,6 +852,8 @@ def tracked_markdown() -> list[Path]:
 #: ``function fetchPageData`` anywhere else is another function by that name,
 #: whose calls this lint would read as the real one's.
 FETCH_MODULE = "src/interactive/tools/_common/api/api-fetch.js"
+#: The function itself, by its exported name (the JS walk's ``FETCH``).
+_FETCH_NAME = "fetchPageData"
 #: How esbuild completes a relative import (build.mjs resolveExtensions).
 _RESOLVE_SUFFIXES = ("", ".js", ".jsx", ".ts", ".tsx",
                      "/index.js", "/index.jsx", "/index.ts", "/index.tsx")
@@ -936,7 +938,10 @@ def _fetch_page_data_files(parsed: dict[Path, dict], unknown: list[str]) -> set[
                 t = _resolve_import(path, e["spec"])
                 if t is None:
                     continue
-                if t in fetch_modules:
+                # A re-export holds fetchPageData only when it carries it:
+                # `export *`, `export * as x`, `export { fetchPageData }`.
+                # `export { apiFetch } from` api-fetch does not (#4570).
+                if t in fetch_modules and e["imported"] in ("*all", "*", _FETCH_NAME):
                     is_fetch = True
                     if e["imported"] == "*":       # export * as x from
                         names.add(e["exported"])

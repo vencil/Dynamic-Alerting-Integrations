@@ -550,6 +550,33 @@ _BARREL3 = {"src/barrel3.js": f"import * as a from '{_API_FROM_SRC}';\nexport de
 _BARREL4 = {"src/barrel5.js": f"export * as x from '{_API_FROM_SRC}';\n",
             "src/barrel4.js": "export * from './barrel5.js';\n"}
 _NS_WHY = "used other than as ns.name or ns['literal']"
+
+
+_API_TWO = ("export async function fetchPageData(name) { return fetch(name); }\n"
+            "export const apiFetch = (url) => url;\n")
+
+
+@pytest.mark.parametrize("barrel,rc", [
+    # #4570 (CodeRabbit round 7): a barrel that re-exports only apiFetch does
+    # not hold fetchPageData; its namespace is an ordinary value.
+    (f"export {{ apiFetch }} from '{_API_FROM_SRC}';\n", 0),
+    (f"export {{ apiFetch as get }} from '{_API_FROM_SRC}';\n", 0),
+    # controls: the barrels that DO hold it stay fetch modules
+    (f"export {{ fetchPageData }} from '{_API_FROM_SRC}';\n", 2),
+    (f"export * from '{_API_FROM_SRC}';\n", 2),
+])
+def test_a_barrel_holds_fetch_page_data_only_if_it_re_exports_it(
+        tmp_path, monkeypatch, capsys, barrel, rc):
+    _require_bundler()
+    root = _portal_fixture(tmp_path, files={
+        "src/tool.jsx": "import * as b from './barrel.js';\n"
+                        "export default () => { String(b); return <p>x</p>; };\n",
+        "src/barrel.js": barrel, _API_REL: _API_TWO})
+    _use_fixture(monkeypatch, root)
+    got, out = _layer1(monkeypatch, capsys, "--ci")
+    assert got == rc, out
+    if rc == 2:
+        assert _NS_WHY in out, out
 _DYN_WHY = "loads a module whose name is not a literal"
 _EVAL_WHY = "code built at run time"
 
