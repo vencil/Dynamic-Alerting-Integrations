@@ -550,6 +550,8 @@ function cicdGenerateGitHubActionsPreview(config) {
           # da-render.yaml alone; where the split goes is da-guard's convention.
           copy="$(mktemp -d)"
           err="$(mktemp)"
+          committed="$(mktemp -d)"
+          trap 'rm -rf "$copy" "$err" "$committed"' EXIT
           mkdir -p "$copy/$CONFIG_DIR" "$copy/."
           cp -R "$CONFIG_DIR/." "$copy/$CONFIG_DIR/"
           cp "da-render.yaml" "$copy/da-render.yaml"
@@ -578,8 +580,6 @@ function cicdGenerateGitHubActionsPreview(config) {
           # CRLF checkout (core.autocrlf=true, eol=crlf) holds them with CRLF, and
           # the split never writes a CR byte (a CR in conf.d is escaped in the YAML).
           # A CR inside a line stays: YAML reads it as a line break.
-          committed="$(mktemp -d)"
-          trap 'rm -rf "$copy" "$err" "$committed"' EXIT
           mkdir -p "$committed/$rendered"
           if [ -d "$rendered" ]; then
             cp -R "$rendered/." "$committed/$rendered/"

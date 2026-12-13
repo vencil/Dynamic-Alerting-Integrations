@@ -896,31 +896,49 @@ def test_the_comparison_reads_files_on_one_side_only(kust_repo, tmp_path, dispat
 
 def test_a_cr_inside_a_committed_line_is_a_difference(kust_repo, tmp_path, dispatcher):
     """Only the CR that ends a line is ignored: YAML reads a lone CR as a
-    line break, so a committed shard with one inside a line ships content
-    conf.d does not have, and the comparison is red."""
+    line break, so a committed shard with one inside a line of a value is
+    still valid YAML that ships content conf.d does not have — and the
+    comparison is red."""
     shards = kust_repo / _RENDERED / "configmaps.yaml"
     body = shards.read_bytes()
-    at = body.index(b"\n", body.index(b"data:")) + 1
-    end = body.index(b"\n", at)
-    mid = at + (end - at) // 2
-    shards.write_bytes(body[:mid] + b"\r" + body[mid:])
+    # A content line of a block scalar value with a run of spaces inside it
+    # at least as wide as its indent: a CR before that run makes the rest a
+    # line of its own — still valid YAML, one line more — and dropping every
+    # CR (what the comparison must not do) gives back the committed bytes.
+    lines = body.split(b"\n")
+    for i, line in enumerate(lines):
+        indent = len(line) - len(line.lstrip(b" "))
+        at = line.find(b" " * indent, indent + 1) if indent >= 4 else -1
+        if at > indent and line[at - 1:at] != b" ":
+            break
+    else:
+        raise AssertionError("no content line with an inner run of spaces")
+    lines[i] = line[:at] + b"\r" + line[at:]
+    tampered = b"\n".join(lines)
+    assert tampered.replace(b"\r", b"") == body
+    before = [d for d in yaml.safe_load_all(body) if d]
+    after = [d for d in yaml.safe_load_all(tampered) if d]
+    assert [d["metadata"]["name"] for d in after] == [d["metadata"]["name"] for d in before]
+    assert [d.get("data") for d in after] != [d.get("data") for d in before]
+    shards.write_bytes(tampered)
     for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "lone-cr"):
         assert proc.returncode == 1, proc.stdout + proc.stderr
         assert "configmaps.yaml" in proc.stdout + proc.stderr
 
 
-def test_the_comparison_leaves_no_temporary_directory(kust_repo, tmp_path, dispatcher):
-    """The copies the comparison makes go on exit, green or red."""
+@pytest.mark.parametrize("case", ["green", "red", "split-fails"])
+def test_the_comparison_leaves_no_temporary_directory(kust_repo, tmp_path, dispatcher,
+                                                      monkeypatch, case):
+    """The copies the check makes go on exit, whichever way it ends: green,
+    red on a difference, or stopped earlier by a split that fails."""
     tmp = tmp_path / "tmpdir"
     tmp.mkdir()
-    old = os.environ.get("TMPDIR")
-    os.environ["TMPDIR"] = str(tmp)
-    try:
-        for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "clean"):
-            assert proc.returncode == 0, proc.stdout + proc.stderr
-    finally:
-        if old is None:
-            os.environ.pop("TMPDIR")
-        else:
-            os.environ["TMPDIR"] = old
+    monkeypatch.setenv("TMPDIR", str(tmp))
+    if case == "red":
+        (kust_repo / _RENDERED / "values.yaml").write_text("x: 1\n", encoding="utf-8")
+    elif case == "split-fails":
+        (kust_repo / "conf.d" / "t-one.yaml").write_text("tenants: [\n", encoding="utf-8")
+    want = {"green": {0}, "red": {1}, "split-fails": {1, 2}}[case]
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, case):
+        assert proc.returncode in want, proc.stdout + proc.stderr
     assert list(tmp.iterdir()) == []

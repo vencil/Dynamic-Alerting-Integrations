@@ -182,11 +182,20 @@ def _render_copy_lines(render_config: str) -> list[str]:
     the shards carry are read from the render config by da-guard, and where
     the split goes is da-guard's fixed convention beside it — neither
     restated here — and the checkout itself is
-    never written."""
+    never written.
+
+    Every temporary path the check makes is made here, `$committed` (the
+    comparison's, `_rendered_diff_lines`) too, with the EXIT trap that
+    removes them set at once: a run that stops at any later step — a copy
+    that fails, a split refused, an image too old — leaves none behind. ⚠️
+    In GitLab the job's `before_script` and `script` items are one shell, so
+    an EXIT trap of the user's own set there is replaced by this one."""
     render_dir = render_config.rpartition('/')[0] or '.'
     return [
         'copy="$(mktemp -d)"',
         'err="$(mktemp)"',
+        'committed="$(mktemp -d)"',
+        'trap \'rm -rf "$copy" "$err" "$committed"\' EXIT',
         f'mkdir -p "$copy/$CONFIG_DIR" "$copy/{render_dir}"',
         'cp -R "$CONFIG_DIR/." "$copy/$CONFIG_DIR/"',
         f'cp "{render_config}" "$copy/{render_config}"',
@@ -231,8 +240,8 @@ def _rendered_diff_lines(render_config: str, prefix: str) -> list[str]:
     YAML reads a lone CR as a line break, so a committed shard with one
     inside a line ships content conf.d does not have, and it must stay a
     difference. confd-split itself never writes a CR byte (a CR in conf.d
-    ships escaped as `\\r` in the YAML; non-UTF-8 as base64). The
-    temporary directories go on exit (`trap`). `sed`, `cp`, `find`, `mv`
+    ships escaped as `\\r` in the YAML; non-UTF-8 as base64). `$committed`
+    and its EXIT trap are `_render_copy_lines`'. `sed`, `cp`, `find`, `mv`
     and `diff -r` only: the GitLab job runs in the da-tools image's
     busybox, GitHub's on ubuntu, and GNU diff's `--strip-trailing-cr` is
     not in busybox."""
@@ -242,8 +251,6 @@ def _rendered_diff_lines(render_config: str, prefix: str) -> list[str]:
         '# CRLF checkout (core.autocrlf=true, eol=crlf) holds them with CRLF, and',
         '# the split never writes a CR byte (a CR in conf.d is escaped in the YAML).',
         '# A CR inside a line stays: YAML reads it as a line break.',
-        'committed="$(mktemp -d)"',
-        'trap \'rm -rf "$copy" "$err" "$committed"\' EXIT',
         'mkdir -p "$committed/$rendered"',
         'if [ -d "$rendered" ]; then',
         '  cp -R "$rendered/." "$committed/$rendered/"',
