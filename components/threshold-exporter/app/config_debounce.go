@@ -41,8 +41,6 @@ package main
 // the "Stop + drain" Go FAQ.
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -314,10 +312,11 @@ type reloadPriorState struct {
 	// entry of the new chain changed hash. nil before hierarchical
 	// mode first commits.
 	graph *InheritanceGraph
-	// platform is the last commit's root platform files' `tenants:`
-	// blocks: the second input set classifyTenant compares, and
-	// the decode cache this tick's LoadRootPlatformTenants reuses by hash.
-	platform []config.PlatformTenants
+	// platform is the last commit's root platform files: their `tenants:`
+	// blocks are the second input set classifyTenant compares, and the
+	// files the decode cache this tick's LoadRootPlatformFiles reuses by
+	// hash.
+	platform []config.PlatformFile
 	// profiles is the last commit's root platform files' `profiles:` set:
 	// what this tick's is compared with, and reused as is when no
 	// root platform file moved.
@@ -340,10 +339,10 @@ type reloadScanState struct {
 	hashes   map[string]string
 	graph    *InheritanceGraph
 	tree     *treeScan
-	// platform is this tick's root platform files' `tenants:` blocks;
+	// platform is this tick's root platform files (LoadRootPlatformFiles);
 	// platformMoved is platformFilesMoved(prior, this) — false on
 	// the common tick, which skips the per-tenant comparison.
-	platform      []config.PlatformTenants
+	platform      []config.PlatformFile
 	platformMoved bool
 	// profiles is this tick's root platform files' `profiles:` set
 	// — the prior's own pointer when no root platform file moved,
@@ -444,16 +443,16 @@ func (m *ConfigManager) reloadFlat(scan *treeScan) error {
 
 // hierarchyScanOf is the hierarchy projection of this tick's scan.
 func hierarchyScanOf(scan *treeScan, prior reloadPriorState) reloadScanState {
-	platform := config.LoadRootPlatformTenants(scan, prior.platform, readTreeFile)
+	platform := config.LoadRootPlatformFiles(scan, prior.platform, readTreeFile)
 	platformMoved := platformFilesMoved(prior.platform, platform)
-	// The profiles come from the same files. Unmoved files ⇒ the
-	// prior set as is (no decode on the common tick); moved ⇒ decoded
-	// again and compared, per profile name.
+	// The profiles come from the same files' records. Unmoved files ⇒ the
+	// prior set as is; moved ⇒ built again from the records (only a moved
+	// file was decoded, above) and compared, per profile name.
 	// No prior set (hierarchical mode not yet committed) ⇒ nothing to
 	// compare against: every tenant is computed fresh on that tick anyway.
 	profiles, changedProfiles := prior.profiles, map[string]struct{}(nil)
 	if platformMoved || profiles == nil {
-		profiles = config.LoadRootPlatformProfiles(scan, readTreeFile)
+		profiles = config.PlatformProfilesOf(platform)
 		if prior.profiles != nil {
 			changedProfiles = config.ChangedProfiles(prior.profiles, profiles)
 		}
@@ -1179,19 +1178,8 @@ func (m *ConfigManager) recordedTenantDocs(scan *treeScan) func(absPath string, 
 				return nil
 			}
 		}
-		return cfg.WrittenTenantsOf(bytesSum(scan.Files[rel], b))
+		return cfg.WrittenTenantsOf(config.BytesSum(scan.Files[rel], b))
 	}
-}
-
-// bytesSum is the SHA-256 of b (hex, TreeFile.Hash's form): f.Hash when b
-// is f.Data itself — a cold load hands out the bytes the walk hashed — else
-// computed.
-func bytesSum(f *config.TreeFile, b []byte) string {
-	if f != nil && f.Data != nil && len(f.Data) == len(b) && (len(b) == 0 || &f.Data[0] == &b[0]) {
-		return f.Hash
-	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
 }
 
 // tenantsByFile is tenants' IDs grouped by source file — every tenant of a

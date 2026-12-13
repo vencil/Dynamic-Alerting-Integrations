@@ -833,7 +833,7 @@ const rootPlatformParseCacheSize = 32
 
 // rootPlatformParses caches decodes by content hash (TreeFile.Hash): a file
 // whose bytes did not change is not decoded again — the reuse
-// LoadRootPlatformTenants gets from its `prior`, without a prior to thread
+// LoadRootPlatformFiles gets from its `prior`, without a prior to thread
 // through the tenant-api's stateless calls. GET runs concurrently, and the
 // gitops writer validates inside its single-writer token, so a large
 // platform file (thousands of `tenants:` entries) decoded on every request
