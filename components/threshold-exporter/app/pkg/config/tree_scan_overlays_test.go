@@ -1,6 +1,6 @@
 package config
 
-// tree_scan_overlays_test.go — ScanDirTreeFilesWith (#3206 step 10c): the
+// tree_scan_overlays_test.go — ScanDirTreeFilesWith: the
 // list-only walk with many files' bytes read at their paths, a create's
 // missing directories taken as made. The oracle is the same tree with the
 // bytes written there (and the directories made).

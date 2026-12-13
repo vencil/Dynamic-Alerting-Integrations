@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // retired_threshold_keys.go — threshold keys retired from the contract.

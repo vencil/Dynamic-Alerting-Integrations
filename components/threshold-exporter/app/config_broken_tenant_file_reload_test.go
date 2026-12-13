@@ -1,21 +1,20 @@
 package main
 
-// config_broken_tenant_file_reload_test.go — #1980 (owner ruling D4 P1) and
-// A tenant file that breaks (a syntax error, a tenant body of the
-// wrong type), becomes unreadable, or breaks and is then deleted drops every
-// tenant it declared, on EVERY reload path — the flat tree's incremental
-// reload (incrementalLoadFrom → config.PatchTenants), the hierarchical reload, and a
-// fresh Load (a restart). The fresh Load is the oracle.
+// config_broken_tenant_file_reload_test.go — a tenant file that breaks (a
+// syntax error, a tenant body of the wrong type), becomes unreadable, or
+// breaks and is then deleted drops every tenant it declared, on EVERY reload
+// path — the flat tree's incremental reload (incrementalLoadFrom →
+// config.PatchTenants), the hierarchical reload, and a fresh Load (a
+// restart). The fresh Load is the oracle.
 //
-// ⛔ WHY THE FLAT TREE NEEDED THIS. Until #1980 the flat tree's tenant-only
-// incremental reload kept a broken file's tenants on their last good values
-// (a "fail-safe"), while the same edit on a tree with a root `_defaults.yaml`
-// — or a restart — dropped them. Measured on main with the exporter running
-// (-reload-interval 1s): a.yaml rewritten to `tenants:\n  acme: [1` or
-// `tenants:\n  acme: 5` left acme's user_silent_mode series up on the flat
-// tree, and a.yaml broken then deleted 3 s later STILL served acme (#2022:
-// the broken file's partial had already left the cache, so the removal pass
-// never saw the deletion). The owner ruled the fail-safe out.
+// ⛔ WHY THE FLAT TREE IS IN THE TABLE. The flat tree's tenant-only
+// incremental reload is the path that can keep a broken file's tenants on
+// their last good values (a "fail-safe") while the same edit on a tree with
+// a root `_defaults.yaml` — or a restart — drops them. There is no such
+// fail-safe: a.yaml rewritten to `tenants:\n  acme: [1` or
+// `tenants:\n  acme: 5` must take acme's user_silent_mode series down on the
+// flat tree too, and so must a.yaml broken and then deleted, whose partial
+// has already left the cache — the removal pass must still see the deletion.
 //
 // ⛔ THE MUST-FIRE CONTROL. Every case also flips another tenant's
 // `_silent_mode` (zeta, warning → critical) in the reload under test, and
@@ -155,7 +154,7 @@ func silentModeSeries(t *testing.T, m *ConfigManager) []string {
 	return rows
 }
 
-// TestABrokenTenantFileDropsItsTenantsOnEveryReloadPath is the #1980 table:
+// TestABrokenTenantFileDropsItsTenantsOnEveryReloadPath is the table:
 // four cases × (flat tree, hierarchical tree), each comparing the watch
 // path's reload against a fresh Load of the same final tree.
 func TestABrokenTenantFileDropsItsTenantsOnEveryReloadPath(t *testing.T) {
@@ -171,9 +170,10 @@ func TestABrokenTenantFileDropsItsTenantsOnEveryReloadPath(t *testing.T) {
 			tree, tc := tree, tc
 			t.Run(tree.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				// Nothing on the reload path recovers, so a panic (the #2913
-				// cases, should the vendored yaml.v3 patch go missing) would
-				// end the whole test binary; make it this subtest failing.
+				// Nothing on the reload path recovers, so a panic (the
+				// merge-key cases, should the vendored yaml.v3 patch go
+				// missing) would end the whole test binary; make it this
+				// subtest failing.
 				defer func() {
 					if r := recover(); r != nil {
 						t.Fatalf("panicked: %v", r)

@@ -1,6 +1,6 @@
 package config
 
-// aliases_test.go — #1231 mysql_cpu → mysql_threads_running rename mechanics.
+// aliases_test.go — mysql_cpu → mysql_threads_running rename mechanics.
 //
 // Adversarial test plan coverage (1a slice):
 //   (1) equivalence invariant  — old-spelled and new-spelled configs resolve
@@ -325,7 +325,7 @@ func TestDeprecationNotices_NameBothKeysAndNeverBlock(t *testing.T) {
 		t.Fatalf("expected 4 notices, got %d: %v", len(kv.Notices), kv.Notices)
 	}
 	for _, n := range kv.Notices {
-		// #1227 convention: "there is a problem" is not actionable — every
+		// "There is a problem" is not actionable: every
 		// notice must name BOTH the deprecated and the replacement key.
 		for _, want := range []string{"mysql_cpu", "mysql_threads_running"} {
 			if !strings.Contains(n, want) {
@@ -489,7 +489,7 @@ func TestApplyProfiles_TenantWinsAcrossSpellings(t *testing.T) {
 	}
 }
 
-// --- dimensional dual-emit (#1231 review F1 = C4/C6/C9) --------------------------
+// --- dimensional dual-emit ------------------------------------------------------------
 
 // dimRowSet renders resolved thresholds for one tenant INCLUDING dimensional
 // labels, so a twin's label fidelity is asserted, not just its base identity.
@@ -566,7 +566,7 @@ func TestDualEmitContract_Dimensional(t *testing.T) {
 	}
 }
 
-// --- expiry events under same-map spelling conflicts (#1231 review F2 = C1) -------
+// --- expiry events under same-map spelling conflicts ------------------------------
 
 // TestResolveThresholdExpiries_CanonicalSiblingSuppressesLegacyEvent: when a
 // tenant carries BOTH spellings, canonical-wins dedup means the legacy entry's
@@ -614,7 +614,7 @@ func TestResolveThresholdExpiries_CanonicalSiblingSuppressesLegacyEvent(t *testi
 	}
 }
 
-// --- profile-layer canonicalization (#1231 review F4 = C3) -----------------------
+// --- profile-layer canonicalization ------------------------------------------------
 
 // TestApplyProfiles_DualSpelledProfile_CanonicalWinsDeterministically: a
 // profile carrying BOTH spellings was the only order-dependent layer — the

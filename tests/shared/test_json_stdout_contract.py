@@ -218,7 +218,11 @@ EXIT_CALLER_ERROR = 2
 # ═══════════════════════════════════════════════════════════════════════════
 # Scope discovery — mirrors collect_tools() in test_tool_exit_codes.py
 # ═══════════════════════════════════════════════════════════════════════════
-JSON_FLAG_RE = re.compile(r'"--json(?:-output)?"')
+#: A tool declares the flag either by hand or through
+#: ``_lib_exitcodes.add_json_arg`` (W3a-2 ④). Matching only the literal
+#: dropped every migrated tool from this contract without a test going red
+#: here — only the consumers keyed on a tool name noticed.
+JSON_FLAG_RE = re.compile(r'"--json(?:-output)?"|\badd_json_arg\(')
 
 
 #: The directories whose JSON-flag tools are under this contract.
@@ -817,8 +821,8 @@ def _opa_input_doc(doc: object) -> str | None:
     if "violations" in doc or "tenants_evaluated" in doc:
         return ("this is the OPA evaluation REPORT — `--dry-run` must outrank "
                 "`--opa-url` and emit the OPA input document instead (no query sent)")
-    if "platform_version" not in doc or "tenants" not in doc:
-        return f"expected the OPA input document (platform_version/tenants), got {sorted(doc)}"
+    if "rule_packs" not in doc or "tenants" not in doc:
+        return f"expected the OPA input document (rule_packs/tenants), got {sorted(doc)}"
     return None
 
 

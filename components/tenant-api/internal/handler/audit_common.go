@@ -18,14 +18,14 @@ import (
 // via WriteJSONError. On error the returned bools are unset and must not be
 // used.
 func parseAccessReportProjection(r *http.Request) (includeOrgValues bool, redacted bool, err error) {
-	switch r.URL.Query().Get("include") {
+	switch Query(r).Get("include") {
 	case "":
 	case "org_values":
 		includeOrgValues = true
 	default:
 		return false, false, errors.New("unsupported include value: only org_values is recognized")
 	}
-	switch r.URL.Query().Get("view") {
+	switch Query(r).Get("view") {
 	case "", "full":
 	case "redacted":
 		redacted = true

@@ -114,7 +114,7 @@ func TestMarshalJSON(t *testing.T) {
 // TestNoBuildConstraints: every file of the package is in every build. A
 // file left out on some GOOS / GOARCH (a `_arm64.go` name, a `//go:build`
 // line) could hold a registration — or a constructor — that a test run on
-// another platform never compiles (round 4 of #2904: da-tools ships arm64).
+// another platform never compiles (da-tools ships arm64).
 func TestNoBuildConstraints(t *testing.T) {
 	_, files := packageFiles(t, true)
 	// Two contexts with no GOOS or GOARCH in common: a file name suffix

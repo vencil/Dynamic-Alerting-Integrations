@@ -18,7 +18,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// windowCollisionTree is #3877's tree: a 01:00–03:00 `N:critical` window
+// windowCollisionTree: a 01:00–03:00 `N:critical` window
 // whose row and the `_critical` key's give one series, so /metrics cannot be
 // gathered in that part of the day and can in every other.
 var windowCollisionTree = map[string]string{

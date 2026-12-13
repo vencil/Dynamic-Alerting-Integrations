@@ -305,11 +305,11 @@ func TestInheritanceGraph_DefaultsToTenantsOrder(t *testing.T) {
 // projects an `items[].path` with a sub-directory (`team-a/tenant-a.yaml`)
 // as a single top-level DIRECTORY symlink, `team-a -> ..data/team-a` —
 // the `sl-dir` shape below, which this walker does not follow, so such a
-// tenant is NOT loaded. An earlier version of this comment claimed "each
-// leaf is a file-symlink" and that belief hid #1972 (tenants lost with no
-// log). The real layout, and the WARN it now gets, is pinned in
+// tenant is NOT loaded. Reading this fixture as "each leaf is a
+// file-symlink" hides tenants lost with no log. The real layout, and the
+// WARN it gets, is pinned in
 // pkg/config/tree_scan_symlink_test.go::TestScanDirTree_KubeletDirSymlinkIsAudible.
-// What this test still pins: file-symlinks must work at any depth, and
+// What this test pins: file-symlinks must work at any depth, and
 // dir-symlinks must NOT cause double-walk or infinite loops.
 //
 // The production scanner relies on this behavior but never asserts it.
@@ -317,9 +317,9 @@ func TestInheritanceGraph_DefaultsToTenantsOrder(t *testing.T) {
 // silently regress. This test nails it down.
 //
 // ⚠️ It is ONE cold scan: it pins what the layout ENUMERATES, not whether a
-// `..data` swap is DETECTED on the next tick — reading it as the latter hid
-// #1969 (the mtime fast-path compared the links' own stat, so a swap was
-// never seen). Swap detection is config_symlink_reload_test.go.
+// `..data` swap is DETECTED on the next tick — reading it as the latter
+// hides an mtime fast-path that compares the links' own stat and so never
+// sees a swap. Swap detection is config_symlink_reload_test.go.
 func TestScanDirHierarchical_K8sSymlinkLayout(t *testing.T) {
 	// Skip on platforms that can't create symlinks without privilege.
 	// Linux CI (ubuntu-latest) always works; Windows developer-mode

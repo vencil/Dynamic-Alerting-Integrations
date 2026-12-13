@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // aliases.go — deprecated tenant-config key aliases.

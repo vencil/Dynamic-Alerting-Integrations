@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // The `dimensions:` declaration (ADR-038 §11): which labels a

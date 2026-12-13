@@ -2,8 +2,8 @@ package main
 
 // A structured _silent_mode / _state_maintenance whose `expires:` is
 // not RFC3339 fails CLOSED — the setting is ignored as a whole (nothing is
-// silenced, maintenance is not active). Before #2000 it failed open: the
-// mute stayed on with no end, i.e. alerts were lost without anyone saying so.
+// silenced, maintenance is not active). Failing open would keep the mute on
+// with no end, i.e. alerts lost without anyone saying so.
 //
 // The malformed shapes are the ones that actually reach the exporter:
 // neither write path rejects them (tenant-api leaves structured expires to
@@ -150,8 +150,8 @@ func TestMaintenance_ValidExpiresUnchanged(t *testing.T) {
 	}
 }
 
-// TestThresholdOverride_MalformedExpiresStillFailsOpen pins the half of #2000
-// that did NOT change: a time-boxed threshold override with a malformed
+// TestThresholdOverride_MalformedExpiresStillFailsOpen pins the other
+// half, which fails OPEN: a time-boxed threshold override with a malformed
 // expires keeps its (looser) value instead of reverting to the default.
 func TestThresholdOverride_MalformedExpiresStillFailsOpen(t *testing.T) {
 	t.Parallel()

@@ -39,11 +39,12 @@ T_B = "tenants:\n  t-b:\n    mysql_connections: \"60\"\n"
 RENDER = "namespace: monitoring\nname: shard-base\n"
 BASE_FILES = {"_defaults.yaml": DEFAULTS, "t-a.yaml": T_A, "t-b.yaml": T_B}
 
-import init_project  # noqa: E402
+from _init_deploy import _gen_gitattributes  # noqa: E402
+from _init_layout import _RENDER_CONFIG_REL  # noqa: E402
 
 #: #4570: the .gitattributes `da-tools init --deploy kustomize` writes beside
 #: conf.d — what a base commit needs for the service to render it.
-PINNED = init_project._gen_gitattributes()
+PINNED = _gen_gitattributes()
 
 
 def _commit(repo: Path, files: dict, render: "str | None", *, symlink: bool = False,
@@ -494,7 +495,7 @@ def test_the_files_are_sorted_whatever_order_the_directory_lists(tmp_path, monke
     assert proto.rendered_problem(got) is None
 
 def test_the_render_config_name_is_init_projects():
-    assert proto.RENDER_CONFIG_FILE == init_project._RENDER_CONFIG_REL
+    assert proto.RENDER_CONFIG_FILE == _RENDER_CONFIG_REL
 
 
 @pytest.mark.parametrize("sub,want", [("", None), ("conf.d", "da-render.yaml"),

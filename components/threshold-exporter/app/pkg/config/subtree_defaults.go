@@ -1,3 +1,5 @@
+//config:layer merge
+
 package config
 
 // Subtree defaults on the OUTPUT plane (second half).

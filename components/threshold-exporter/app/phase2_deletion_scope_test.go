@@ -10,12 +10,12 @@ package main
 //     <exporter module>/pkg/pyyamlcompat and <exporter module>/pkg/receiverspec,
 //     as (repo-relative directory, whether the importing file is a _test.go
 //     file) — a package the table calls deleted must be gone from disk and
-//     have none (ADR-036 step 3, #2905, deleted pyyamlcompat and
+//     have none (ADR-036 step 3 deleted pyyamlcompat and
 //     routingpolicy; a new import of either is red here before it fails to
 //     build);
 //   - the set of third_party/*.patch files on disk vs the table's patches.
 //
-// Package level, not per symbol (owner decision on #2766, 2026-10-10):
+// Package level, not per symbol:
 // routingpolicy and receiverspec mix code to delete with code to keep, and
 // that split is prose in the table, not rows.
 //

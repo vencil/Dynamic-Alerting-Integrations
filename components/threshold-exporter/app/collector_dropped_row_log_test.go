@@ -1,7 +1,7 @@
 package main
 
 // The exporter's collector must keep logging a user_threshold row it drops
-// (#2115 moved the series code to internal/thresholdmetric, whose report hook
+// (the series code is in internal/thresholdmetric, whose report hook
 // silences that log when set; the exporter's collector must not set it).
 //
 // ⚠️ Swaps the process-global logger: not parallel, and reset to the log

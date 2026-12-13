@@ -55,6 +55,8 @@ v2.7.0 將 98 個 `test_*.py` 從 `tests/` 根目錄搬入 `ops/` / `dx/` / `lin
 
 ⛔ **載入也一律帶明確時間點**（[#4458](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4458)）：`expires:` 在載入時決定，所以 `pkg/config` 的載入／合併入口（`LoadDirAt`、`LoadDirReportAt`、`LoadDirReportWrittenAt`、`LoadDirFromScanAt`、`KeyRefs`、`RootPlatform.Merge`、`BuildFlatConfig` 的 `FlatBuildInput.At`、`MergeFlatAt`、`SingleFileAt`）都要呼叫端給時點，**零值直接 panic**，不再退回 `time.Now()`。帶 prior 或 observer 的 walk 要從 `ScanOptions.Now` 給時鐘（`ScanDirTree` 本身沒有時鐘，帶這兩者會 panic）。`pkg/config`（含測試）由 forbidigo 禁 `time.Now`／`Since`／`Until`，`//nolint:forbidigo` 由 `TestNoForbidigoNolintInPkgConfig` 擋；測試用 `fixedNow`、walk 用 `fixedClock`／`scanAt`，要走 mtime fast path 的檔從 `fixedNow` 往前設 mtime。`time.Now()` 只留在組合根（package main 的 `ConfigManager` 時鐘、`cmd/*` 各子命令入口、tenant-api 每個請求）。
 
+⛔ **`pkg/config` 的檔案分層只准往下引用**（[#4741](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4741)）：每個非測試檔在 package 子句上方、與它隔一個空行，以獨立一行 `//config:layer <層>` 宣告所屬層（`value` < `scan` < `merge` < `view`；`*_gen.go` 的那一行由產生器寫出，改產生器而不是改檔）。`TestPkgConfigLayerDirection`（`layer_direction_test.go`，以 `go/types` 解析）要求每檔恰好一層，跨層引用只准同層或往下；方法與欄位算在接收者型別那一層。現存的上行引用列在 `testdata/layer_upward_edges.txt`，只減不增：新出現的上行引用紅，清單裡已不存在的條目也紅（刪掉那行）。新增檔案要宣告層。tenant-api 用到的 `pkg/config` 名字列在 `components/tenant-api/internal/configsurface/testdata/pkgconfig_symbols.txt`，正式碼與只有測試用的分開列；用了清單外的名字、或清單裡有沒人用的名字，都會紅。`default_text_guard_test.go`、`number_reader_guard_test.go` 與 `no_clock_nolint_test.go` 都遞迴掃 `pkg/config` 底下的子目錄，切出子套件後不會漏掃。
+
 ⛔ **seam 的另一半在 production 端**：新增 metric 寫入時走既有的 DI 路徑（`m.getMetrics().Foo()`／`c.manager.getMetrics().Foo()`，見 `collector.go`），不要呼叫 package-level 的全域 helper——後者繞過 `SetMetrics(fresh)`，注入 fresh metrics 的測試會看不到那次寫入而假綠。
 
 ### 完整 patterns

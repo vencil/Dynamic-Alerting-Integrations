@@ -22,7 +22,7 @@ package main
 //   opt-out-null-threshold — real flat-metric-key shape: null keeps the
 //                       inherited default, "disable" is the opt-out
 //   null-body         — a tenant declared with a null body inherits every
-//                       default (#1677 F2); own file in the
+//                       default; own file in the
 //                       opt-out-null-threshold tree
 //   metadata-skipped  — _metadata never propagates
 //   wrapper-siblings  — `defaults:` wrapper WITH sibling top-level keys, the
@@ -37,8 +37,7 @@ package main
 //                       JSON move merged_hash
 //   reserved-nested-null — null on non-reserved sub-keys of an inherited
 //                       reserved key (`_x.*`): an inherited value is retained
-//                       and an uninherited null dropped (was
-//                       `_routing` until #2417)
+//                       and an uninherited null dropped
 //   reserved-null-delete — a `_` key inherited from L0 and nulled in the
 //                       tenant file is deleted; a sibling `_` key survives.
 //                       Both rows are the reserved-null tree, whose
@@ -95,8 +94,7 @@ package main
 //     carries the compiler's ADR-024 UNION for it, this merge replaces the
 //     list, so the effective_config rows cannot hold it.
 // Orphan files in the fixture trees are guarded on the Python side
-// (tests/golden/test_merge_parity.py::test_fixture_trees_have_no_orphans,
-// #1551).
+// (tests/golden/test_merge_parity.py::test_fixture_trees_have_no_orphans).
 //
 // If this test is red and the Python side is green, the Go port has drifted.
 // Run `python3 tests/golden/build_and_capture.py` only when Python semantics
@@ -240,7 +238,7 @@ func TestGoldenParity_MergedHash(t *testing.T) {
 // but this fails, something semantically equivalent has shifted.
 //
 // ⚠️ golden.json's effective_config is the reported view, this leg the merge
-// core (merged_hash's input). Since #3341 the two part on one set of keys by
+// core (merged_hash's input). The two part on one set of keys by
 // design: a `_` key (not a routing key) a SUBTREE `_defaults.yaml` writes is
 // kept by the merge and laid by no plane's view. Those keys are left out on
 // both sides here (subtreeNotCarriedKeys); TestGoldenParity_ResolveEffective
@@ -270,7 +268,7 @@ func TestGoldenParity_EffectiveConfig(t *testing.T) {
 			}
 
 			got, err := config.ComputeEffectiveConfig(tenantBytes, g.TenantID, defaultsBytes,
-				config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)}) // #3832
+				config.TenantLayers{WithholdBuiltin: builtinWithheldOn(t, confD)})
 			if err != nil {
 				t.Fatalf("config.ComputeEffectiveConfig: %v", err)
 			}
@@ -307,8 +305,8 @@ func TestGoldenParity_EffectiveConfig(t *testing.T) {
 // subtreeNotCarriedKeys is the `_` keys (routing keys aside) the SUBTREE
 // files of chain — every entry with a directory part; the conf.d root's has
 // none — write in their defaults block (the `defaults:` mapping, or the
-// whole document without one): the keys a subtree does not carry (#3341,
-// config.SubtreeDefaultsRefusedKey less config.IsRoutingKey).
+// whole document without one): the keys a subtree does not carry
+// (config.SubtreeDefaultsRefusedKey less config.IsRoutingKey).
 func subtreeNotCarriedKeys(t *testing.T, chain []string, chainBytes [][]byte) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}

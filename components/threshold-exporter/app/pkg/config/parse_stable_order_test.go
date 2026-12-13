@@ -140,7 +140,7 @@ func TestScheduledValue_TimestampKeysWithSameText_StableOrder(t *testing.T) {
 	assertSameEveryRun(t, doc, want)
 }
 
-// CodeRabbit on #3622: parents whose key text ties are tie-broken by their
+// Parents whose key text ties are tie-broken by their
 // value's text, so nested timestamp keys must be ordered first.
 func TestScheduledValue_TiedParentsWithNestedTimestampKeys_StableOrder(t *testing.T) {
 	t.Parallel()

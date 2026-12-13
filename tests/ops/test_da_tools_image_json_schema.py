@@ -13,8 +13,9 @@ without building the image:
   * laid out flat the way build.sh lays the image out, validate-config
     reaches a PASS and a FAIL on that row.
 
-The flat tree is built from build.sh's own TOOL_FILES / REPO_DATA_FILES, so a
-file build.sh stops shipping is absent here too.
+The flat tree is built from the shipped set build.sh copies
+(scripts/tools/lint/_shipped_set.py), so a file the image stops shipping is
+absent here too.
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ _DOCKERFILE = _REPO / "components" / "da-tools" / "app" / "Dockerfile"
 _CONSTRAINTS = _REPO / "requirements" / "ci-constraints.txt"
 
 sys.path.insert(0, str(_TOOLS / "lint"))
-import _lint_helpers  # noqa: E402
+from _shipped_set import compute_tree  # noqa: E402  (what build.sh copies)
 
 _PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\&;]+)")
 
@@ -99,18 +100,13 @@ def test_the_rust_extension_must_come_as_a_wheel():
         f"`pip install` must pass `--only-binary rpds-py`; it names {named}")
 
 
-def test_build_sh_ships_the_lint_module_the_row_calls():
-    assert "lint/check_confd_schema.py" in _lint_helpers.parse_build_sh_tool_paths()
-
-
-def test_the_build_lint_requires_the_module_wherever_validate_config_ships():
-    """validate_config imports it inside `try/except ImportError`, so the
-    lint's import scan cannot see the dependency; the pairing is declared."""
-    import check_build_completeness as cbc
-    assert "check_confd_schema.py" in cbc.REQUIRED_DATA_FILES["validate_config.py"]
-    shipped = _lint_helpers.parse_build_sh_tools() - {"check_confd_schema.py"}
-    errors = cbc.check_required_data_files(shipped)
-    assert any("check_confd_schema.py" in msg for _sev, msg in errors), errors
+def test_the_image_ships_the_lint_module_the_row_calls():
+    """validate_config imports it inside `try/except ImportError`; the shipped
+    set's import closure still follows that import, so nothing is declared."""
+    reasons = compute_tree().reasons
+    assert reasons.get("scripts/tools/lint/check_confd_schema.py") == \
+        "imported by scripts/tools/ops/validate_config.py", reasons.get(
+            "scripts/tools/lint/check_confd_schema.py")
 
 
 # ── flat layout, as build.sh assembles the image ────────────────────────────
@@ -118,9 +114,10 @@ def test_the_build_lint_requires_the_module_wherever_validate_config_ships():
 @pytest.fixture(scope="module")
 def flat_image_tree(tmp_path_factory) -> Path:
     flat = tmp_path_factory.mktemp("opt-da-tools")
-    for rel in _lint_helpers.parse_build_sh_tool_paths():
+    shipped = compute_tree()
+    for rel in shipped.tool_paths():
         shutil.copy(_TOOLS / rel, flat / os.path.basename(rel))
-    for rel in _lint_helpers.parse_build_sh_repo_data_files():
+    for rel in shipped.repo_data_files():
         shutil.copy(_REPO / rel, flat / os.path.basename(rel))
     return flat
 

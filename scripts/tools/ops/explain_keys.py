@@ -67,6 +67,8 @@ for _p in (_TOOLS, _HERE):
         sys.path.insert(0, _p)
 
 import _lib_key_verdict as kv  # noqa: E402
+from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_tenant_values as tv  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, CallerError, Report)
@@ -252,42 +254,56 @@ def render_text(doc: dict[str, Any]) -> str:
 # ── CLI ──────────────────────────────────────────────────────────────────
 
 _HELP = {
-    "en": {
-        "description": ("For each tenant of a conf.d, list every key of its config: where it comes "
-                        "from, which readers read it, the verdict over the whole UTC day, what a "
-                        "`disable` does and the value as written (ADR-038 decision 9)."),
-        "epilog": ("Exit codes: 0 done (and --assert matches), 1 --assert differs, 2 caller error "
-                   "(no --config-dir, no da-guard, da-guard failed, unreadable --assert file, "
-                   "or unknown --tenant). "
-                   f"--json: one document on stdout, schema {SCHEMA}."),
-        "config_dir": "Path to the conf.d/ root.",
-        "tenant": "Only this tenant (repeatable). Default: every tenant.",
-        "at": ("Instant to read time-boxes (`expires:`) at, RFC3339; the time of day changes "
-               "nothing. Default: now."),
-        "assert": "Expected document (same shape as --json); exit 1 on any difference.",
-        "json": "Print the result as one JSON document.",
-        "binary": "Path to da-guard (default: $DA_GUARD_BINARY, then da-guard on $PATH).",
-        "timeout": f"Seconds each da-guard run may take (default {DEFAULT_TIMEOUT}).",
+    "description": {
+        "zh": "對 conf.d 的每個租戶，逐鍵列出：來源層與檔案、哪些讀取端讀它、"
+              "依整天判的判決、`disable` 的作用與寫下的值（ADR-038 決定 9）。",
+        "en": "For each tenant of a conf.d, list every key of its config: where it comes "
+              "from, which readers read it, the verdict over the whole UTC day, what a "
+              "`disable` does and the value as written (ADR-038 decision 9).",
     },
-    "zh": {
-        "description": ("對 conf.d 的每個租戶，逐鍵列出：來源層與檔案、哪些讀取端讀它、"
-                        "依整天判的判決、`disable` 的作用與寫下的值（ADR-038 決定 9）。"),
-        "epilog": ("結束碼：0 完成（--assert 時結果相符）、1 --assert 不符、2 呼叫錯誤（--config-dir "
-                   "不存在、找不到 da-guard 或 da-guard 失敗、--assert 檔讀不了，或 --tenant "
-                   f"不存在）。--json：stdout 恰好一份 JSON，schema {SCHEMA}。"),
-        "config_dir": "conf.d/ 根目錄。",
-        "tenant": "只列這個租戶（可重複）。預設：全部租戶。",
-        "at": "判斷時效（`expires:`）是否已過的時間點，RFC3339；一天中的幾點不影響結果。預設：現在。",
-        "assert": "預期結果（與 --json 同形狀）；有任何不同即結束碼 1。",
-        "json": "以一份 JSON 輸出結果。",
-        "binary": "da-guard 路徑（預設依序：$DA_GUARD_BINARY、$PATH 上的 da-guard）。",
-        "timeout": f"每次執行 da-guard 的上限秒數（預設 {DEFAULT_TIMEOUT}）。",
+    "epilog": {
+        "zh": "結束碼：0 完成（--assert 時結果相符）、1 --assert 不符、2 呼叫錯誤（--config-dir "
+              "不存在、找不到 da-guard 或 da-guard 失敗、--assert 檔讀不了，或 --tenant "
+              f"不存在）。--json：stdout 恰好一份 JSON，schema {SCHEMA}。",
+        "en": "Exit codes: 0 done (and --assert matches), 1 --assert differs, 2 caller error "
+              "(no --config-dir, no da-guard, da-guard failed, unreadable --assert file, "
+              "or unknown --tenant). "
+              f"--json: one document on stdout, schema {SCHEMA}.",
+    },
+    "config_dir": {
+        "zh": "conf.d/ 根目錄。",
+        "en": "Path to the conf.d/ root.",
+    },
+    "tenant": {
+        "zh": "只列這個租戶（可重複）。預設：全部租戶。",
+        "en": "Only this tenant (repeatable). Default: every tenant.",
+    },
+    "at": {
+        "zh": "判斷時效（`expires:`）是否已過的時間點，RFC3339；一天中的幾點不影響結果。預設：現在。",
+        "en": "Instant to read time-boxes (`expires:`) at, RFC3339; the time of day changes "
+              "nothing. Default: now.",
+    },
+    "assert": {
+        "zh": "預期結果（與 --json 同形狀）；有任何不同即結束碼 1。",
+        "en": "Expected document (same shape as --json); exit 1 on any difference.",
+    },
+    "json": {
+        "zh": "以一份 JSON 輸出結果。",
+        "en": "Print the result as one JSON document.",
+    },
+    "binary": {
+        "zh": "da-guard 路徑（預設依序：$DA_GUARD_BINARY、$PATH 上的 da-guard）。",
+        "en": "Path to da-guard (default: $DA_GUARD_BINARY, then da-guard on $PATH).",
+    },
+    "timeout": {
+        "zh": f"每次執行 da-guard 的上限秒數（預設 {DEFAULT_TIMEOUT}）。",
+        "en": f"Seconds each da-guard run may take (default {DEFAULT_TIMEOUT}).",
     },
 }
 
 
 def build_parser() -> argparse.ArgumentParser:
-    h = _HELP["zh" if detect_cli_lang() == "zh" else "en"]
+    h = in_lang(_HELP, detect_cli_lang())
     p = ToolArgumentParser(prog="da-tools explain-keys", description=h["description"],
                                 epilog=h["epilog"])
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
@@ -299,7 +315,7 @@ def build_parser() -> argparse.ArgumentParser:
     # #3797: a declared document (dest `assert`: read with getattr), read once.
     _lib_input.add_input(p, "--assert", decode=ASSERT_DOCUMENT, metavar="FILE",
                          help=h["assert"])
-    p.add_argument("--json", action="store_true", help=h["json"])
+    add_json_arg(p, h["json"])
     p.add_argument("--da-guard-binary", default=None, help=h["binary"])
     p.add_argument("--timeout", type=positive_seconds, default=DEFAULT_TIMEOUT, help=h["timeout"])
     return p

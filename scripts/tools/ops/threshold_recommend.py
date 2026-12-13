@@ -75,6 +75,8 @@ from _lib_cluster_identity import (  # noqa: E402  (#1200: one statistic per clu
 # #2116: the tenants, their values and who owns each key come from Go
 # (`da-guard effective`); the #1231 spellings from `da-guard key-spellings`.
 from _lib_parse_tree import KeySpellings  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_tenant_values import (  # noqa: E402
     KeySchedule,
     KeySource,
@@ -918,6 +920,90 @@ def query_prometheus_range_rows(
     return out
 
 
+#: How many tenants one batched range query asks for (`RangeBatches`): an
+#: answer holds every sample of the lookback of each — at a 1m recording
+#: interval over 7d about 10k samples a series, so 25 tenants keep one answer
+#: near the size of a few per-tenant ones, and 2500 tenants planned on one
+#: observed series are 100 queries instead of 2500.
+RANGE_BATCH_TENANTS = 25
+
+#: The tenant ids a batched query names in a regex matcher as they are:
+#: no character of them is special to RE2 but `.`, escaped. Any other id is
+#: asked on its own query, never through an escaping this file would have to
+#: get right.
+_PLAIN_TENANT = re.compile(r"[A-Za-z0-9_.:-]+")
+
+
+class RangeBatches:
+    """The rows of the run's planned queries, read in batches (W4).
+
+    *planned* is every ``(tenant, query)`` the run will make, each query
+    `build_metric_query(series, tenant, lookback)` — as a dry run names
+    them. The tenants planned on one series are asked
+    `RANGE_BATCH_TENANTS` at a time (``series{tenant=~"a|b"}[lookback]``),
+    a batch when the first of its queries is taken; its rows are split by
+    each row's `tenant` label, and each query's rows are held only until the
+    run has taken them as often as it planned to — so at most one batch per
+    series is held at once.
+
+    ⛔ Fetching only: each key is still measured on its own tenant's rows,
+    client-side, by the same engine (a server-side `quantile_over_time`
+    would interpolate otherwise). `take` answers None — the query is then
+    asked on its own, as before — for a query not planned, one alone in its
+    batch, and every query of a batch that failed (`QueryError`) or whose
+    rows do not each name a tenant of the batch: a failure reads as it
+    always did."""
+
+    def __init__(self, prometheus_url: Optional[str],
+                 planned: "list[tuple[str, str]]", lookback: str) -> None:
+        self._url, self._lookback = prometheus_url, lookback
+        self._uses: "dict[str, int]" = {}
+        by_series: "dict[str, dict[str, str]]" = {}
+        for tenant, promql in planned:
+            suffix = build_metric_query("", tenant, lookback)
+            if promql.endswith(suffix) and _PLAIN_TENANT.fullmatch(tenant):
+                by_series.setdefault(promql[:-len(suffix)], {})[tenant] = promql
+                self._uses[promql] = self._uses.get(promql, 0) + 1
+        #: query → (series, its batch's (tenant, query) pairs), until read.
+        self._batch_of: "dict[str, tuple[str, tuple[tuple[str, str], ...]]]" = {}
+        for series, queries in by_series.items():
+            tenants = sorted(queries)
+            for i in range(0, len(tenants), RANGE_BATCH_TENANTS):
+                batch = tuple((t, queries[t]) for t in tenants[i:i + RANGE_BATCH_TENANTS])
+                if len(batch) > 1:
+                    self._batch_of.update((q, (series, batch)) for _t, q in batch)
+        self._rows: "dict[str, list]" = {}
+
+    def _read(self, series: str, batch: "tuple[tuple[str, str], ...]") -> None:
+        for _t, q in batch:
+            self._batch_of.pop(q, None)
+        # `.` → `\.` for RE2, its backslash doubled for the PromQL string.
+        alternatives = "|".join(t.replace(".", "\\\\.") for t, _q in batch)
+        try:
+            rows = query_prometheus_range_rows(
+                self._url, f'{series}{{tenant=~"{alternatives}"}}[{self._lookback}]')
+        except QueryError:
+            return
+        split: "dict[str, list]" = {t: [] for t, _q in batch}
+        for row in rows:
+            tenant = row[0].get("tenant") if isinstance(row, tuple) and row else None
+            if tenant not in split:
+                return
+            split[tenant].append(row)
+        self._rows.update((q, split[t]) for t, q in batch)
+
+    def take(self, promql: str) -> "Optional[list]":
+        """*promql*'s rows, or None: ask it."""
+        if promql in self._batch_of:
+            self._read(*self._batch_of[promql])
+        rows = self._rows.get(promql)
+        if rows is not None:
+            self._uses[promql] -= 1
+            if not self._uses[promql]:
+                del self._rows[promql]
+        return rows
+
+
 # ---------------------------------------------------------------------------
 # Orchestration
 # ---------------------------------------------------------------------------
@@ -936,6 +1022,7 @@ def analyze_tenant(
     not_served: Optional[dict[str, NotServedKey]] = None,
     served_day: Optional[dict[str, KeySchedule]] = None,
     ungathered: "tuple[UngatheredPart, ...]" = (),
+    range_rows: "Optional[RangeBatches]" = None,
 ) -> TenantRecommendation:
     """Analyze one tenant and generate threshold recommendations.
 
@@ -975,6 +1062,8 @@ def analyze_tenant(
             text. None compares the written value (a caller without them).
         ungathered: the parts of the day /metrics cannot be gathered in
             (`ServedSchedules.ungathered`), named in that reason too.
+        range_rows: the run's batched reads (`RangeBatches`); a query
+            they do not answer is asked.
 
     Returns:
         TenantRecommendation with per-key results.
@@ -1011,7 +1100,7 @@ def analyze_tenant(
             observed_map.get(canonical),
             prometheus_url=prometheus_url, lookback=lookback,
             min_samples=min_samples,
-            dry_run=dry_run, served=served,
+            dry_run=dry_run, served=served, range_rows=range_rows,
         )
         rec.source_file = src.file if src is not None else source_file
         rec.canonical_key = canonical if canonical != key else ""
@@ -1110,6 +1199,7 @@ def _recommend_key(
     min_samples: int,
     dry_run: bool,
     served: "Optional[tuple[Optional[float], str]]" = None,
+    range_rows: "Optional[RangeBatches]" = None,
 ) -> KeyRecommendation:
     """One key's recommendation (`entry` is its observed-map entry, None when
     unmapped). `served` is `_served_current`'s answer (#3990): the value the
@@ -1157,7 +1247,8 @@ def _recommend_key(
         )
 
     rec = _query_key(key, compared, entry, promql,
-                     prometheus_url=prometheus_url, min_samples=min_samples)
+                     prometheus_url=prometheus_url, min_samples=min_samples,
+                     range_rows=range_rows)
     rec.promql = promql
     rec.queried = True
     if served is not None:
@@ -1438,9 +1529,12 @@ def _query_key(
     *,
     prometheus_url: Optional[str],
     min_samples: int,
+    range_rows: "Optional[RangeBatches]" = None,
 ) -> KeyRecommendation:
     """Query one key's observed series and grade it (#3617: every key that
-    reaches here was queried; `_recommend_key` marks it so)."""
+    reaches here was queried; `_recommend_key` marks it so). *range_rows*:
+    the run's batched reads — *promql*'s rows, when they hold them, are
+    taken from there, not asked again."""
     # #916 Item A: route by comparison direction. A per-key try/except keeps
     # one tenant's bad value (e.g. a Decimal/parse blow-up) from sinking the
     # whole run — that key degrades to force_manual, the rest continue.
@@ -1451,7 +1545,10 @@ def _query_key(
         # cluster (#1200): each is measured on its own, never added up —
         # there is no path here that reads several rows as one series.
         series = []
-        for row in query_prometheus_range_rows(prometheus_url, promql):
+        rows = range_rows.take(promql) if range_rows is not None else None
+        if rows is None:
+            rows = query_prometheus_range_rows(prometheus_url, promql)
+        for row in rows:
             # (labels, samples[, span]); the span of a row given without one
             # is its samples'. Anything else — a flat list of samples among
             # them — is refused, never read as one series.
@@ -1565,16 +1662,16 @@ def run_analysis(
     # One `da-guard key-spellings` run for every tenant's keys (#3556).
     spellings = key_spellings(k for eff in effective.values()
                               for k in _spelling_queries(eff.effective_config))
-    reports: list[TenantRecommendation] = []
-    for tenant_name in sorted(effective):
+    def analyze(tenant_name: str, *, dry: bool,
+                range_rows: "Optional[RangeBatches]" = None) -> TenantRecommendation:
         eff = effective[tenant_name]
-        report = analyze_tenant(
+        return analyze_tenant(
             tenant_name,
             eff.effective_config,
             prometheus_url=prometheus_url,
             lookback=lookback,
             min_samples=min_samples,
-            dry_run=dry_run,
+            dry_run=dry,
             observed_map=observed_map,
             key_sources=eff.key_sources,
             not_served=eff.not_served,
@@ -1582,7 +1679,21 @@ def run_analysis(
             ungathered=day.ungathered,
             spellings=spellings,
             source_file=eff.source_file,
+            range_rows=range_rows,
         )
+
+    names = sorted(effective)
+    # W4: the queries the run makes, as a dry run names them, read in
+    # batches of tenants per observed series (`RangeBatches`) instead of
+    # one per tenant and key. One tenant is asked as before.
+    range_rows = None
+    if not dry_run and len(names) > 1:
+        range_rows = RangeBatches(prometheus_url, [
+            (t, r.promql) for t in names for r in analyze(t, dry=True).keys if r.promql],
+            lookback)
+    reports: list[TenantRecommendation] = []
+    for tenant_name in names:
+        report = analyze(tenant_name, dry=dry_run, range_rows=range_rows)
         if report.keys or report.inherited:
             reports.append(report)
 
@@ -2042,14 +2153,14 @@ def format_export_patch(reports: list[TenantRecommendation]) -> str:
 def main() -> "Report | None":
     """CLI entry point: threshold recommendation engine."""
     parser = ToolArgumentParser(
-        description=_HELP['description'][_LANG],
+        description=lookup(_HELP, 'description', _LANG),
     )
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed).
     _lib_input.add_input(
         parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_REFUSED, required=False,
-        help=_HELP['config_dir'][_LANG],
+        help=lookup(_HELP, 'config_dir', _LANG),
     )
     parser.add_argument(
         "--generate-observed-map",
@@ -2066,38 +2177,33 @@ def main() -> "Report | None":
     # W1: canonical env fallback — `os.environ.get(k, default)` returned ""
     # for a present-but-empty $PROMETHEUS_URL; _lib_io.prometheus_url treats
     # "" as unset (#3528: the one env fallback; the dispatcher adds none).
-    add_prometheus_arg(parser, help_text=_HELP['prometheus'][_LANG])
+    add_prometheus_arg(parser, help_text=lookup(_HELP, 'prometheus', _LANG))
     parser.add_argument(
         "--tenant",
         default=None,
-        help=_HELP['tenant'][_LANG],
+        help=lookup(_HELP, 'tenant', _LANG),
     )
     parser.add_argument(
         "--lookback",
         default="7d",
-        help=_HELP['lookback'][_LANG],
+        help=lookup(_HELP, 'lookback', _LANG),
     )
     parser.add_argument(
         "--min-samples",
         type=min_samples_arg,
         default=100,
-        help=_HELP['min_samples'][_LANG],
+        help=lookup(_HELP, 'min_samples', _LANG),
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help=_HELP['dry_run'][_LANG],
+        help=lookup(_HELP, 'dry_run', _LANG),
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        dest="json_output",
-        help=_HELP['json_flag'][_LANG],
-    )
+    add_json_arg(parser, lookup(_HELP, 'json_flag', _LANG), dest="json_output")
     parser.add_argument(
         "--markdown",
         action="store_true",
-        help=_HELP['markdown'][_LANG],
+        help=lookup(_HELP, 'markdown', _LANG),
     )
     parser.add_argument(
         "--export-patch",

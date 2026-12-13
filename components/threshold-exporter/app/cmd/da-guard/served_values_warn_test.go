@@ -1,18 +1,17 @@
 package main
 
-// served-values used to call the _metadata, _severity_dedup and
-// _silent_mode resolvers itself and then gather the collector, which calls
-// them again, so each of their WARN lines reached stderr twice. The resolvers
-// log through the process-global `log`, which served-values leaves on the
-// process's stderr; the child process below is how this test reads that
-// stderr without swapping the global logger.
+// Each WARN line of the _metadata, _severity_dedup and _silent_mode
+// resolvers reaches stderr once per served-values run: served-values gathers
+// the collector, which calls them, and does not call them again itself. The
+// resolvers log through the process-global `log`, which served-values leaves
+// on the process's stderr; the child process below is how this test reads
+// that stderr without swapping the global logger.
 //
-// The _state_maintenance expires WARN was not covered by the #2374 fix: when
-// the tree declares `state_filters.maintenance`, ONE collector scrape printed
-// it twice — ResolveStateFiltersAt and ResolveMaintenanceExpiriesAt each
-// logged maintenanceExpiresIgnoredWarn — the collector's own double log, not
-// served-values resolving twice. #2426 fixed it in the collector, so it is
-// counted below with both trees.
+// The _state_maintenance expires WARN is printed once per collector scrape
+// even when the tree declares `state_filters.maintenance`, where both
+// ResolveStateFiltersAt and ResolveMaintenanceExpiriesAt parse the value and
+// could each log maintenanceExpiresIgnoredWarn; it is counted below with both
+// trees.
 
 import (
 	"os"
@@ -102,17 +101,16 @@ func TestServedValues_EachResolverWarnOnce(t *testing.T) {
 		maintenanceWant, parseWant int
 	}{
 		// No maintenance filter: ResolveStateFiltersAt never reaches a8, so
-		// only ResolveMaintenanceExpiriesAt warns — once, before #2374 too.
-		// This row therefore checks nothing about the fix for a8; it is here
-		// so the other six lines are counted over a tree that has it.
+		// only ResolveMaintenanceExpiriesAt warns — once. This row does not
+		// exercise the two-resolver case for a8; it is here so the other six
+		// lines are counted over a tree with no maintenance filter.
 		// a9 is a scalar: only the state-filter resolver reads one,
 		// and it does not run here — no WARN, as for any scalar under an
 		// undeclared filter (the shared key verdict names that key).
 		{"no maintenance filter", "defaults:\n  container_cpu: 80\n", 1, 0},
 		// With the filter declared (as the repo's own conf.d/_defaults.yaml
 		// does), both collector resolvers parse the same value in one scrape;
-		// only the first logs it (printed twice before, three times
-		// before #2374).
+		// only the first logs it.
 		{"maintenance filter declared", "defaults:\n  container_cpu: 80\n" +
 			"state_filters:\n  maintenance:\n    reasons: []\n    severity: \"info\"\n    default_state: \"disable\"\n", 1, 1},
 	} {
@@ -124,14 +122,14 @@ func TestServedValues_EachResolverWarnOnce(t *testing.T) {
 			}
 			count, stderr := servedValuesWarnCounts(t, files)
 
-			// Printed twice before #2374 (served-values resolved them itself).
+			// Printed twice if served-values resolved them itself.
 			fixed := []string{
 				`unknown silent mode "bogus" for tenant=a1`,
 				`unknown severity_dedup value "bogus" for tenant=a3`,
 				`tenant=b2: failed to parse _metadata`,
 				`invalid expires "not-a-date" in _silent_mode for tenant=a6`,
 			}
-			// Once before and after: served-values never resolved these itself.
+			// The control: served-values never resolves these itself.
 			control := []string{`invalid critical threshold "xyz" for tenant=a7`}
 			for _, want := range append(fixed, control...) {
 				if n := countContaining(count, want); n != 1 {

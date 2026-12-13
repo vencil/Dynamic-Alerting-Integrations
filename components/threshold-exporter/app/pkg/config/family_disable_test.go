@@ -1,6 +1,6 @@
 package config
 
-// family_disable_test.go — #3046: a base's `disable` switches its family
+// family_disable_test.go — a base's `disable` switches its family
 // off — `<base>_critical` and every dimensional `<base>{…}`, the tenant's
 // own and the root `defaults:` ones — wherever the merge took the
 // `disable` from, at the minutes it reads `disable` (familyHeadOff).

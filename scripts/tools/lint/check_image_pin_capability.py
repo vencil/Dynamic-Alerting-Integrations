@@ -122,9 +122,10 @@ Scope (MVP): da-tools only
 --------------------------
 Deliberately covers ONLY `ghcr.io/vencil/da-tools`. Both known incidents are
 da-tools, and da-tools is structurally the vulnerable one: it is a MULTI-TOOL
-image whose contents are an explicit, hand-maintained whitelist (build.sh
-TOOL_FILES + entrypoint.py COMMAND_MAP), so "the tag moved but the program
-did not" is a routine outcome. The platform's other own-built components
+image whose contents are a per-tag whitelist (entrypoint.py's COMMANDS table
+and the files shipped with it — build.sh TOOL_FILES at older tags, computed
+by _shipped_set.py since), so "the tag moved but the program did not" is a
+routine outcome. The platform's other own-built components
 (tenant-api / portal / recipe-preview / exporter) are single-purpose images
 whose "entry point" is the binary they are built from — there is no per-tag
 whitelist to fall out of sync with, and an equivalent check would have to
@@ -208,7 +209,8 @@ from _lint_helpers import (  # noqa: E402
     parse_build_sh_array_text,
     parse_command_map_text as parse_command_map_text_shared,
 )
-from _lib_validation import i18n_text  # noqa: E402
+from _shipped_set import ShippedSetError, compute_at_ref, compute_tree  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import (  # noqa: E402  (#2123 shared strict loader)
     StrictSafeLoader, reject_equal_constructed_keys, strict_safe_load_all,
 )
@@ -511,6 +513,28 @@ def parse_command_map_text(text: str) -> dict[str, str]:
     return parse_command_map_text_shared(text)
 
 
+def shipped_basenames_at(git_tag: str, build_src: str) -> set[str]:
+    """The basenames the image built at *git_tag* carries.
+
+    A tag whose build.sh still lists `TOOL_FILES` by hand is read from that
+    list; a later one computes its file list
+    (scripts/tools/lint/_shipped_set.py), so it is computed here by that
+    tag's own copy of that module on its own tree (or the working tree, for
+    the unreleased version) — the same computation its build.sh ran. Empty when neither answers (the caller refuses it).
+    """
+    listed = parse_tool_files_text(build_src)
+    if listed:
+        return listed
+    ref = source_ref(git_tag)
+    try:
+        shipped = compute_tree() if ref == WORKTREE else compute_at_ref(ref or git_tag)
+    except ShippedSetError as exc:
+        raise CapabilityError(
+            f"tag '{git_tag}' lists no TOOL_FILES and its shipped set cannot be "
+            f"computed: {'; '.join(exc.problems)}") from exc
+    return set(shipped.basenames)
+
+
 def parse_tool_files_text(text: str) -> set[str]:
     """Parse `TOOL_FILES` from build.sh source, returning BASENAMES.
 
@@ -526,8 +550,8 @@ def parse_tool_files_text(text: str) -> set[str]:
     # help there either — it compares both readers on HEAD's build.sh, which
     # exercises none of the boundary cases.
     #
-    # `_lint_helpers` is lint-only (neither it nor this file is in TOOL_FILES),
-    # so importing it carries no flat-image concern.
+    # `_lint_helpers` is lint-only (neither it nor this file ships in the
+    # image), so importing it carries no flat-image concern.
     return {os.path.basename(name)
             for name in parse_build_sh_array_text(text, "TOOL_FILES")}
 
@@ -622,7 +646,7 @@ _capability_cache: dict[str, tuple[dict[str, str], set[str]]] = {}
 
 
 def capabilities_for_tag(git_tag: str) -> tuple[dict[str, str], set[str]]:
-    """Return (COMMAND_MAP, TOOL_FILES basenames) as of *git_tag*."""
+    """Return (COMMAND_MAP, shipped basenames) as of *git_tag*."""
     if git_tag in _capability_cache:
         return _capability_cache[git_tag]
     if source_ref(git_tag) is None:
@@ -644,10 +668,10 @@ def capabilities_for_tag(git_tag: str) -> tuple[dict[str, str], set[str]]:
             f"what that image contains."
         )
     command_map = parse_command_map_text(entrypoint_src)
-    tool_files = parse_tool_files_text(build_src)
+    tool_files = shipped_basenames_at(git_tag, build_src)
     if not command_map or not tool_files:
         raise CapabilityError(
-            f"parsed 0 COMMAND_MAP entries and/or 0 TOOL_FILES at tag "
+            f"parsed 0 COMMAND_MAP entries and/or 0 shipped files at tag "
             f"'{git_tag}' — the parser is out of step with that tag's source "
             f"layout; refusing to report a result from an empty capability set."
         )
@@ -1240,11 +1264,11 @@ def evaluate(workload: Workload) -> str | None:
                     f"`Unknown command`)")
         if script not in tool_files:
             return (f"entrypoint subcommand '{workload.entry}' maps to {script}, "
-                    f"which is NOT in build.sh TOOL_FILES at {workload.git_tag} "
+                    f"which is NOT in the files shipped at {workload.git_tag} "
                     f"(registered but never copied into the image)")
         return None
     if workload.entry not in tool_files:
-        return (f"{IMAGE_TOOLS_DIR}{workload.entry} is not in build.sh TOOL_FILES "
+        return (f"{IMAGE_TOOLS_DIR}{workload.entry} is not in the files shipped "
                 f"at {workload.git_tag} (the container starts and immediately "
                 f"fails on a missing file)")
     return None

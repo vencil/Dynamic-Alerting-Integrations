@@ -2,7 +2,7 @@ package main
 
 // The subtree overlay × deprecated-alias case, in its own file.
 //
-// ⛔ WHY IT IS NOT WITH ITS SIBLINGS. #1231 retired `mysql_cpu` in favour of
+// ⛔ WHY IT IS NOT WITH ITS SIBLINGS. `mysql_cpu` is retired in favour of
 // `mysql_threads_running`, and a pre-commit guard forbids re-introducing the
 // retired key "as a live value" — key position carrying a number, `disable`,
 // or a dimensional brace. A fixture that exercises the alias path has to write
@@ -61,8 +61,8 @@ func TestARetiredSpellingInASubtreeIsNotRefused(t *testing.T) {
 
 // TestTheAliasRelationIsWalkedBothWays extends the reach matrix
 // (`config_subtree_reach_matrix_test.go`) with the two rows whose fixtures
-// need the retired spelling as a LIVE value — which the #1231 pre-commit hook
-// forbids everywhere except this file.
+// need the retired spelling as a LIVE value — which the retired-key
+// pre-commit hook forbids everywhere except this file.
 //
 // ⛔ THE PREDICATE ONLY WALKED ONE WAY. `keyCanReachTheOutputPlane`
 // canonicalizes the SUBTREE's key before giving up, covering "the subtree
@@ -81,13 +81,13 @@ func TestTheAliasRelationIsWalkedBothWays(t *testing.T) {
 			"a legacy platform DEFAULT",
 			"defaults:\n  mysql_connections: 80\n  " + retiredThresholdKey + ": 80\n" +
 				"state_filters:\n  maintenance:\n    severity: warning\n",
-			"resolveBaseRows walks canonicalizeDefaults(cfg.Defaults), so the root's legacy default already IS the canonical key by the time rows are built",
+			"the decode folds a retired spelling into its canonical key, so cfg.Defaults reaches Resolve keyed canonically and the root's legacy default already IS the canonical key by the time rows are built",
 		},
 		{
 			"a legacy platform DECLARATION",
 			"defaults:\n  mysql_connections: 80\noptional_overrides:\n  - " + retiredThresholdKey + "\n" +
 				"state_filters:\n  maintenance:\n    severity: warning\n",
-			"resolveDeclaredRows walks canonicalizeOptionalOverrides(cfg.OptionalOverrides) — the same symmetry, the other declaration surface",
+			"Resolve walks canonicalizeOptionalOverrides(cfg.OptionalOverrides) — the same symmetry, the other declaration surface",
 		},
 	}
 	for _, tc := range cases {
@@ -101,8 +101,9 @@ func TestTheAliasRelationIsWalkedBothWays(t *testing.T) {
 	}
 }
 
-// retiredThresholdKey is the #1231 retired spelling, assembled rather than
-// written literally so a grep for the live key does not match this file's
-// intent line by accident. The hook's exemption covers this file either way;
-// this keeps the exemption from reading as carelessness.
+// retiredThresholdKey is the retired spelling of mysql_threads_running,
+// assembled rather than written literally so a grep for the live key does
+// not match this file's intent line by accident. The hook's exemption
+// covers this file either way; this keeps the exemption from reading as
+// carelessness.
 var retiredThresholdKey = "mysql_" + "cpu"

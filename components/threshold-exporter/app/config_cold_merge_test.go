@@ -115,7 +115,7 @@ func assertColdStateMatchesRecompute(t *testing.T, mgr *ConfigManager) int {
 		t.Fatal("no inheritance graph installed")
 	}
 
-	withhold := builtinWithheldOn(t, mgr.path) // #3832
+	withhold := builtinWithheldOn(t, mgr.path)
 	oracle := NewConfigManager(mgr.path)
 	oracleMetrics, _ := freshMetrics(t)
 	oracleLog, _ := newTestLogger()
@@ -195,9 +195,9 @@ func parsedDefaultsKeys(m map[string]map[string]any) []string {
 	return out
 }
 
-// TestColdLoadMergedHashesMatchRecompute is the byte-identity pin of #1978:
+// TestColdLoadMergedHashesMatchRecompute is the byte-identity pin:
 // every tenant's cold-load merged_hash equals the one recomputeMergedHash
-// (the pre-#1978 cold path, still the debounced path) derives from disk —
+// (the debounced path) derives from disk —
 // over the hand-written shape fixtures and the 1000-tenant-shaped bench
 // fixture at a smaller size — and a merge that fails on one path fails on
 // the other. It also runs a second, WARM fullDirLoad on each manager: that
@@ -358,7 +358,6 @@ func TestColdMergedHashMatchesRecomputeOnEveryError(t *testing.T) {
 // tenant, one logMergeSkip WARN per dependent tenant, a parse-failure
 // increment per dependent tenant plus the flat plane's own one for the
 // nested file, the parsedDefaults WARN, and the healthy tenant untouched.
-// The numbers are the ones the pre-#1978 path produced on the same tree.
 func TestColdLoadBrokenDefaultsKeepsItsSignal(t *testing.T) {
 	t.Parallel()
 	root := writeColdMergeFixture(t, map[string]string{

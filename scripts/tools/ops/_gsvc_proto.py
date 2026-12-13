@@ -32,7 +32,7 @@ REJECT_REASONS = ("deadline", "memory", "incomplete", "git_read", "busy",
 
 #: #4570: the render config of ``--deploy kustomize`` (``da-tools init``),
 #: beside conf.d: in the parent of --config-subdir. ⛔ The one place this
-#: service names the file; ``init_project._RENDER_CONFIG_REL`` is held equal
+#: service names the file; ``_init_layout._RENDER_CONFIG_REL`` is held equal
 #: to it by tests/ops/test_gsvc_render.py. Where the split goes is never
 #: named here: ``da-guard confd-split --render-config <file> --print out_dir``
 #: answers it (da-guard's ``renderOutDirRel``).

@@ -76,7 +76,10 @@ from _grar_validate import (  # noqa: E402
 )
 from _grar_parse import (  # noqa: E402
     BLOCKING_TREE_KINDS, parse_tree_failure_exit, policy_level_source, print_reader_warnings)
-from _grar_routes import _build_enforced_routes, enforced_route_tenants  # noqa: E402
+from _grar_routes import (  # noqa: E402
+    SINGLE_ENFORCED_RECEIVER, _build_enforced_routes, enforced_receiver_name,
+    enforced_route_tenants, tenant_receiver_name,
+)
 from _grar_merge import SecretBinding  # noqa: E402  (#1560)
 # #2326: the layer chain across conf.d directory levels — the generator's own.
 from _grar_merge import (  # noqa: E402
@@ -89,6 +92,8 @@ from _grar_merge import (  # noqa: E402
     visible_routing_profiles,
 )
 from _lib_python import detect_cli_lang  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR, CallerError, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -746,19 +751,19 @@ def _conf_receiver_types(routing_configs: dict[str, dict],
 
     types: dict[str, str | None] = {}
     for tenant, cfg in routing_configs.items():
-        types[f"tenant-{tenant}"] = _t(cfg.get("receiver"))
+        types[tenant_receiver_name(tenant)] = _t(cfg.get("receiver"))
         for field, kind in (("overrides", "override"), ("routes", "route")):
             entries = cfg.get(field)
             for idx, entry in enumerate(entries if isinstance(entries, list) else []):
                 if isinstance(entry, dict):
-                    types[f"tenant-{tenant}-{kind}-{idx}"] = _t(entry.get("receiver"))
+                    types[f"{tenant_receiver_name(tenant)}-{kind}-{idx}"] = _t(entry.get("receiver"))
     if enforced:
         if _contains_tenant_placeholder(enforced):
             for tenant in enforced_route_tenants(routing_configs, tenants):
                 sub = _substitute_tenant(enforced, tenant)
-                types[f"platform-enforced-{tenant}"] = _t(sub.get("receiver"))
+                types[enforced_receiver_name(tenant)] = _t(sub.get("receiver"))
         else:
-            types["platform-enforced"] = _t(enforced.get("receiver"))
+            types[SINGLE_ENFORCED_RECEIVER] = _t(enforced.get("receiver"))
     return {k: v for k, v in types.items() if v}
 
 
@@ -1098,10 +1103,10 @@ def trace_alert_routing(
             assembled = True
             hits, unknown = run_amtool_trace(am_yml, root, alert_labels,
                                              warn=_warn)
-    main_prefix = f"tenant-{tenant}"
+    main_prefix = tenant_receiver_name(tenant)
 
     def _is_enforced(hit: dict) -> bool:
-        return str(hit["receiver"]).startswith("platform-enforced")
+        return str(hit["receiver"]).startswith(SINGLE_ENFORCED_RECEIVER)
 
     def _path(hit: dict) -> str:
         return " → ".join(hit["labels"]) or "root (no route matched)"
@@ -1389,7 +1394,7 @@ def main(argv: list[str] | None = None) -> int | Report:
     lang = detect_cli_lang()
 
     def _h(key: str) -> str:
-        return _HELP[key].get(lang, _HELP[key]["en"])
+        return lookup(_HELP, key, lang)
 
     parser = ToolArgumentParser(
         description="Routing merge pipeline debugger (ADR-007)",
@@ -1414,7 +1419,7 @@ def main(argv: list[str] | None = None) -> int | Report:
     # #3797: a declared document, read once (with --trace).
     _lib_input.add_input(parser, "--base-config", decode=BASE_CONFIG_DOCUMENT,
                          remedy=BASE_CONFIG_REMEDY, metavar="PATH", help=_h("base_config"))
-    parser.add_argument("--json", action="store_true", help=_h("json"))
+    add_json_arg(parser, _h("json"))
     add_policy_argument(parser, lang=lang)  # #3142: the generator's own flag
 
     args = parser.parse_args(argv)

@@ -1,8 +1,8 @@
 """Routing-config merging + tenant substitution + receiver building.
 
-PR-3a (v2.8.0) extracted these helpers out of generate_alertmanager_routes.py
-to bring the main file under the line-count cap. All symbols are re-exported
-from generate_alertmanager_routes for backwards-compatible test imports.
+One of the route generator's five ``_grar_*`` modules;
+generate_alertmanager_routes.py is the CLI. Which of these names it
+re-exports is pinned by tests/ops/test_grar_facade_reexports.py.
 
 Functions:
   _apply_timing_params(...)         → group_wait/interval/repeat with guardrails
@@ -10,6 +10,7 @@ Functions:
   _contains_tenant_placeholder(obj) → True if any string contains {{tenant}}
   merge_routing_with_defaults(...)  → shallow merge of defaults + tenant routing
   build_receiver_config(...)        → structured receiver dict → AM config dict
+  _extract_host(value)              → hostname (lowercase) or None
   skipped_entry_warning(line)       → mark a dropped-entry WARN line (#2489)
   replaced_value_warning(line)      → mark a replaced-value WARN line (#2490)
   Finding / FINDING_KINDS           → structured warning-stream lines (#2766)
@@ -24,6 +25,7 @@ import re
 import sys
 from types import MappingProxyType
 from typing import Mapping, NamedTuple
+from urllib.parse import urlparse
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
@@ -545,6 +547,12 @@ def credential_refusal(line: str, *, kind: str, tenant: str | None = None,
                              field=field)
 
 
+#: The route timing fields, in the order a route renders them. One list: the
+#: keys each routing block is read for (``_grar_validate``) and the keys a
+#: sub-route inherits are derived from it.
+TIMING_KEYS = ("group_wait", "group_interval", "repeat_interval")
+
+
 def _apply_timing_params(source_dict: dict, context_name: str, *,
                          tenant_id: str | None = None,
                          field_prefix: str = "") -> tuple[dict, list[str]]:
@@ -567,7 +575,7 @@ def _apply_timing_params(source_dict: dict, context_name: str, *,
     """
     timing = {}
     warnings = []
-    for param in ("group_wait", "group_interval", "repeat_interval"):
+    for param in TIMING_KEYS:
         val = source_dict.get(param)
         if val:
             if am_duration_seconds(str(val)) is None:
@@ -1050,6 +1058,28 @@ def secret_binding_findings(owner_tenant: str | None, receiver_obj: dict,
     return out
 
 
+def _extract_host(value: str | None) -> str | None:
+    """Extract hostname from a URL or host:port string.
+
+    Returns hostname (lowercase) or None if unparseable (a malformed URL
+    included: callers turn None into a per-receiver finding).
+    """
+    if not value or not isinstance(value, str):
+        return None
+    value = value.strip()
+    # host:port format (e.g., smtp.example.com:587)
+    if "://" not in value:
+        return value.split(":")[0].lower() or None
+    try:
+        # #1560 review: urlparse raises on a malformed IPv6 netloc
+        # (`https://[broken/x`); that is a host this reader cannot read, the
+        # same as any other unparseable value — never an exception that ends
+        # the whole run for every tenant.
+        return urlparse(value).hostname
+    except ValueError:
+        return None
+
+
 _URL_SCHEME_RE = re.compile(r"[Hh][Tt][Tt][Pp][Ss]?://")
 
 
@@ -1057,11 +1087,9 @@ def _destination_problem(receiver_obj: dict, destination: tuple[str, ...],
                          allowed_domains: list[str] | None) -> str | None:
     """Why a credential sent to *destination* (a receiver path) is not
     confined by *allowed_domains*, or None. The host is read exactly as the
-    domain allowlist reads it (``_grar_validate._extract_host``); a URL
+    domain allowlist reads it (``_extract_host``); a URL
     destination (every one but ``HOST_PORT_DESTINATIONS``) must carry an
     http:// or https:// scheme, or that reader takes it for ``host:port``."""
-    # Imported here: _grar_validate imports this leaf module.
-    from _grar_validate import _extract_host
     dest_text = ref_path_text(destination)
     if not allowed_domains:
         return ("the deployment policy (--policy) has no allowed_domains to "

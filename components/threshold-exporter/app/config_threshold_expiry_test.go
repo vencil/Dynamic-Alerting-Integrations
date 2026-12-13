@@ -1,6 +1,6 @@
 package main
 
-// Threshold expiry (PREVENT #656) — time-boxed overrides that fail-safe back to
+// Threshold expiry — time-boxed overrides that fail-safe back to
 // the platform default on expiry + surface da_config_event. v1: base standard
 // metrics only (those in _defaults.yaml); reserved / dimensional / _critical /
 // custom-alert keys are out of scope (ResolveThresholdExpiriesAt skips them and

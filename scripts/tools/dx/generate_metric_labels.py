@@ -35,7 +35,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import OutputWriteError, write_repo_artifact  # noqa: E402
-from _lib_validation import detect_cli_lang  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 import _lib_metric_sources  # noqa: E402
 import _lib_parse_tree  # noqa: E402
 

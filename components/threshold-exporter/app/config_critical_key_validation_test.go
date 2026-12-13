@@ -27,7 +27,7 @@ func TestValidateTenantKeys_CriticalWithBaseDefaultIsSilent(t *testing.T) {
 		},
 	}
 
-	if w := cfg.ValidateTenantKeys().Errors; len(w) != 0 { // #1231 c2 accessor
+	if w := cfg.ValidateTenantKeys().Errors; len(w) != 0 {
 		t.Fatalf("expected no warnings for a critical override with a base default, got %v", w)
 	}
 }
@@ -49,7 +49,7 @@ func TestValidateTenantKeys_CriticalOnReservedPrefixIsUnaffected(t *testing.T) {
 		},
 	}
 
-	if w := cfg.ValidateTenantKeys().Errors; len(w) != 0 { // #1231 c2 accessor
+	if w := cfg.ValidateTenantKeys().Errors; len(w) != 0 {
 		t.Fatalf("reserved keys must not be affected by the `_critical` branch, got %v", w)
 	}
 }

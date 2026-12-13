@@ -282,7 +282,7 @@ fi
 
 手動觸發（`workflow_dispatch`），需要 `production` environment 審批。各部署路徑的具體操作見下方 §3。
 
-<!-- da-tools init 產出的 CI 在提示訊息裡連到這個錨點（init_project.py 的 _POLICY_DOCS_URL）；改名要一起改。 -->
+<!-- da-tools init 產出的 CI 在提示訊息裡連到這個錨點（_init_ci_common.py 的 _POLICY_DOCS_URL）；改名要一起改。 -->
 <a id="deployment-policy"></a>
 
 ### 2.5 帶入部署端 policy 檔（`DA_TOOLS_POLICY`）
@@ -486,7 +486,7 @@ spec:
 <!-- merge-mode: merge-items -->
 <!-- ⛔ 上面那一行是機器讀的。tests/ops/test_generated_ci_artifacts.py 會拿
      `da-tools init` 真的寫出來的那個檔，與下面這個區塊做整份結構比對（兩側都讀產物）。
-     不要手改這裡——要改請改 scripts/tools/ops/init_project.py 的
+     不要手改這裡——要改請改 scripts/tools/ops/_init_precommit.py 的
      _gen_precommit_snippet()，這一段會跟著被要求同步。 -->
 
 ```yaml

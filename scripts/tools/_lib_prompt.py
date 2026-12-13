@@ -1,4 +1,7 @@
-"""`prompt_line`: the one read of an interactive answer from stdin (#3822).
+"""The one read of an interactive answer from stdin, and the questions on it.
+
+`prompt_line` is that read (#3822); `prompt_choice`, `prompt_multi` and
+`prompt_text` are the questions built on it.
 
 A tool that asks a person a question reads the answer here, never with a
 bare ``input()``. A stdin that cannot give a line — ``< /dev/null``, an
@@ -20,6 +23,8 @@ that allows a call of the builtin ``input`` under ``scripts/`` only in this
 module.
 """
 from __future__ import annotations
+
+from typing import Callable, Optional
 
 from _lib_exitcodes import CallerError
 
@@ -52,3 +57,77 @@ def prompt_line(prompt: str = "", *, remedy: str, lang: str = "en") -> str:
         lead = _UNREADABLE.get(lang, _UNREADABLE["en"]).format(detail=detail)
         sep = "" if lang == "zh" else " "
         raise StdinUnreadable(f"{lead}{sep}{remedy}") from None
+
+
+# ── Questions built on one read ─────────────────────────────────────────
+# Each takes *ask*: the tool's own one-answer read (its `prompt_line` call
+# with its remedy and language), so a test or a tool can stand in for stdin
+# at that one seam. The wording below is the answer loop's; the question and
+# its option list are the caller's.
+
+def prompt_choice(ask: Callable[[str], str], question: str, choices: list[str],
+                  default: str) -> str:
+    """One of *choices*: by name, or by its 1-based number (as ``int`` reads
+    it). An empty answer is *default*; anything else is said and the
+    question, with its list, asked again."""
+    while True:
+        print(f"\n{question}")
+        for i, c in enumerate(choices, 1):
+            marker = ' (default)' if c == default else ''
+            print(f"  {i}. {c}{marker}")
+        raw = ask("\n> ").strip()
+        if not raw:
+            return default
+        if raw in choices:
+            return raw
+        try:
+            idx = int(raw)
+            if 1 <= idx <= len(choices):
+                return choices[idx - 1]
+        except ValueError:
+            pass
+        print(f"  Invalid choice. Please enter 1-{len(choices)} or a value from the list.")
+
+
+def prompt_multi(ask: Callable[[str], str], prompt: str, choices: list[str],
+                 defaults: Optional[list[str]] = None, *, lang: str = "en") -> list[str]:
+    """Several of *choices*, comma-separated, each by name or by its 1-based
+    number in ASCII digits. *prompt* is the whole question line asked.
+
+    An empty answer is *defaults* (a copy; none: ``[]``). An entry that is
+    neither a choice nor its number is named and the question asked again —
+    never dropped without a word. A choice given twice is kept once, where it
+    first appears. An answer of separators only is asked again."""
+    is_zh = lang == "zh"
+    while True:
+        raw = ask(prompt).strip()
+        if not raw:
+            return list(defaults or [])
+        selected: list[str] = []
+        unknown: list[str] = []
+        for token in (t.strip() for t in raw.split(',')):
+            if not token:
+                continue
+            if token in choices:
+                pick = token
+            elif token.isascii() and token.isdigit() and 1 <= int(token) <= len(choices):
+                pick = choices[int(token) - 1]
+            else:
+                unknown.append(token)
+                continue
+            if pick not in selected:
+                selected.append(pick)
+        if unknown:
+            print(("  無法辨識: " if is_zh else "  Not a choice: ") + ", ".join(unknown)
+                  + ("，請重新輸入。" if is_zh else "; try again."))
+            continue
+        if selected:
+            return selected
+
+
+def prompt_text(ask: Callable[[str], str], prompt: str, default: str = '') -> str:
+    """Free text, stripped; an empty answer is *default* (shown in brackets
+    after *prompt* when there is one)."""
+    hint = f" [{default}]" if default else ""
+    raw = ask(f"\n{prompt}{hint}\n> ").strip()
+    return raw or default

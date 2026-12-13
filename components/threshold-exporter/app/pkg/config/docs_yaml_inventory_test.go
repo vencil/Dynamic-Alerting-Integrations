@@ -9,8 +9,8 @@ package config
 // (Python-Markdown with mkdocs.yml's extensions) which code blocks exist.
 // The drift lint, the unit-sanity lint and this package's loader test
 // (docs_defaults_sample_test.go) all read that inventory. Go keeps no
-// extractor of its own: a second hand-written reader of Markdown is the
-// disagreement #3814 removed, not a check on it.
+// extractor of its own: a second hand-written reader of Markdown is a
+// second answer that can disagree with the first, not a check on it.
 //
 // This file runs the inventory's CLI (python3 with the renderer's packages,
 // and a da-guard: the default reader of every undeclared unit is

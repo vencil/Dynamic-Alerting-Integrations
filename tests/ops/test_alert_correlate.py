@@ -201,37 +201,46 @@ class TestTimeWindowCluster:
 # TestCorrelationScore
 # ---------------------------------------------------------------------------
 
+def _pair_score(a, b):
+    """The score `score_cluster` gives the pair (a, b) — W4 folded the
+    per-pair function into the pair loop."""
+    cluster = ac.CorrelationCluster(cluster_id=0, window_start=0, window_end=0,
+                                    alerts=[a, b])
+    ac.score_cluster(cluster, min_score=0.0)
+    return cluster.correlation_scores["0-1"]
+
+
 class TestCorrelationScore:
     def test_identical_alerts(self):
         a = _make_alert("X", "db-a", "warning", "db-a", 100, 200)
-        score = ac.compute_correlation_score(a, a)
+        score = _pair_score(a, a)
         assert score >= 0.8
 
     def test_same_namespace_diff_name(self):
         a = _make_alert("A", "db-a", "warning", "ns-1", 100, 200)
         b = _make_alert("B", "db-a", "warning", "ns-1", 100, 200)
-        score = ac.compute_correlation_score(a, b)
+        score = _pair_score(a, b)
         # time overlap + namespace + severity = 0.4 + 0.3 + 0.1 = 0.8
         assert score >= 0.7
 
     def test_different_everything(self):
         a = _make_alert("X", "db-a", "warning", "ns-1", 100, 200)
         b = _make_alert("Y", "db-b", "critical", "ns-2", 5000, 5100)
-        score = ac.compute_correlation_score(a, b)
+        score = _pair_score(a, b)
         assert score < 0.3
 
     def test_same_prefix(self):
         """Alerts with same prefix score higher."""
         a = _make_alert("MariaDB_High", "db-a", "warning", "ns-1", 100, 200)
         b = _make_alert("MariaDB_Slow", "db-a", "warning", "ns-1", 100, 200)
-        score = ac.compute_correlation_score(a, b)
+        score = _pair_score(a, b)
         assert score >= 0.8  # overlap + ns + prefix + severity
 
     def test_score_range(self):
         """Score is always in [0, 1]."""
         a = _make_alert(starts_at=100, ends_at=200)
         b = _make_alert(starts_at=100, ends_at=200)
-        score = ac.compute_correlation_score(a, b)
+        score = _pair_score(a, b)
         assert 0.0 <= score <= 1.0
 
 

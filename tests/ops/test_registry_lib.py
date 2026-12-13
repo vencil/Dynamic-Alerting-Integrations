@@ -566,7 +566,12 @@ def test_real_registry_chart_default_set():
     # #4093: the storage paths' file system, between Db2's own file-system
     # indicator (75) and Zabbix's Linux template (80) (14 -> 15).
     assert "db2_storage_path_used_percent" in tagged
-    assert len(tagged) == 15
+    # #4719: Kafka URP (`> 0`, five organisations) and MongoDB replication lag
+    # (10 s, inside the 10-240 s consensus) ship by default; jvm_gc_time_percent
+    # stays operator (15 -> 17).
+    assert {"kafka_under_replicated_partitions", "mongodb_replication_lag"} <= tagged
+    assert "jvm_gc_time_percent" not in tagged
+    assert len(tagged) == 17
 
 
 def test_every_real_key_states_its_arming():
@@ -603,11 +608,11 @@ def test_real_validation_candidates_are_derived():
     organisations alert on `> 0`; its blocker had waited on how long a real
     deployment keeps a broker down, which differs per deployment and so could
     never be lifted (#3979). Being a candidate does not arm a key: shipping
-    one by default is a separate decision."""
+    one by default is a separate decision: #4719 shipped Kafka URP and MongoDB
+    replication lag and kept jvm_gc_time_percent operator (none of the
+    monitoring products checked alerts on GC time by default)."""
     doc = lib.build_registry_doc()
-    assert lib.validation_candidates(doc) == frozenset(
-        {"jvm_gc_time_percent", "mongodb_replication_lag",
-         "kafka_under_replicated_partitions"})
+    assert lib.validation_candidates(doc) == frozenset({"jvm_gc_time_percent"})
 
 
 def test_the_old_jvm_gc_key_is_retired_not_aliased():

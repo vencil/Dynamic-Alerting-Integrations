@@ -1,13 +1,13 @@
 package config
 
-// tree_identity_test.go — #4042: TreeScan.Composite (treeIdentity) moves
+// tree_identity_test.go — TreeScan.Composite (treeIdentity) moves
 // with every change to what a walk of the tree saw, paths included.
 //
-// Until #4042 the composite hashed the per-file hashes alone: a file renamed
+// A hash of the per-file hashes alone is not enough: a file renamed
 // into another class (`db.yaml` → `_db.yaml`: its tenant no longer served),
 // the root `_defaults.yaml` moved into a subdirectory, or an entry that
-// became unreadable changed what the tree serves and left the hash as it was.
-// Each case below was measured that way on the old composite.
+// became unreadable changes what the tree serves and would leave such a
+// hash as it was. Each case below is one of those.
 //
 // Seams: none — t.TempDir() trees; the scan logger discards.
 
@@ -97,7 +97,7 @@ func TestTreeIdentity_MovesWithWhatTheWalkSaw(t *testing.T) {
 // Every walk that reads the files gives the same identity for the same tree:
 // the exporter's walk (ScanDirTree, cold and over its prior, where an
 // unchanged file is carried rather than read) and parse-tree's
-// (ScanDirTreeFiles). patch-config and #3965 compare across them.
+// (ScanDirTreeFiles). patch-config compares across them.
 func TestTreeIdentity_SameTreeSameIdentityAcrossWalks(t *testing.T) {
 	t.Parallel()
 	dir := identityTreeFiles(t)

@@ -136,8 +136,8 @@ func TestNewBlocks_DeadEntryRatchetsOnTheEntriesAsWritten(t *testing.T) {
 }
 
 // Every row carries dead_entries as a list, the profile_not_filled row a
-// profile adds included (#3502 review: it read null, and the Python reader
-// refused the whole verdict).
+// profile adds included — never null, which the Python reader refuses
+// along with the whole verdict.
 func TestJudge_EveryRowCarriesDeadEntriesAsAList(t *testing.T) {
 	t.Parallel()
 	tree := Judge(Input{

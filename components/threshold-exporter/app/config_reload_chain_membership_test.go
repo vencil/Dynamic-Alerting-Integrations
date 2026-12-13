@@ -96,7 +96,7 @@ func TestReload_DefaultsChainMembershipChange_MatchesEffective(t *testing.T) {
 		// none under scope "unknown".
 		wantScope, wantEffect string
 	}{
-		// ── membership changes that MOVE merged_hash (the #1964 defect) ──
+		// ── membership changes that MOVE merged_hash ──
 		{
 			name:         "A delete subtree _defaults.yaml",
 			mutate:       remove("sub/_defaults.yaml"),
@@ -189,8 +189,8 @@ func TestReload_DefaultsChainMembershipChange_MatchesEffective(t *testing.T) {
 			wantScope: "domain", wantEffect: "cosmetic",
 		},
 		{
-			// A brand-new file (hash-visible, entered the defaults branch
-			// before #1964 too) whose every key the tenant overrides.
+			// A brand-new file (hash-visible, so it enters the defaults
+			// branch by hash alone) whose every key the tenant overrides.
 			name: "no-op shadowed: add subtree _defaults.yaml whose keys the tenant overrides",
 			extra: func(t *testing.T, dir string) {
 				write("_defaults.yaml", "defaults:\n  cpu_pct: 50\n")(t, dir)

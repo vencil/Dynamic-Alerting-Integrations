@@ -162,8 +162,8 @@ def control(tmp_path_factory):
     (repo / _gsvc_proto.RENDER_CONFIG_FILE).write_text("namespace: monitoring\nname: shard-rt\n",
                                                        encoding="utf-8")
     # ... and the attributes a render needs in the base (init writes them)
-    import init_project
-    (repo / ".gitattributes").write_text(init_project._gen_gitattributes(), encoding="utf-8")
+    from _init_deploy import _gen_gitattributes
+    (repo / ".gitattributes").write_text(_gen_gitattributes(), encoding="utf-8")
     commit = h.commit_tree(repo, files)
     policy = tmp / "policy.yaml"
     policy.write_text("allowed_domains: []\n", encoding="utf-8")

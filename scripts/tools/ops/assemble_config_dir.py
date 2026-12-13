@@ -61,6 +61,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, JSON_DOCUMENT_OWNER, Report, encode_json)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_confd import (  # noqa: E402
     config_listing,
     iter_config_files,
@@ -520,10 +521,7 @@ def main() -> "int | Report":
         help="Path to save the assembly manifest JSON (needs --sources; "
              "not with --check). There is no load mode.",
     )
-    parser.add_argument(
-        "--json", action="store_true",
-        help="Output results as JSON",
-    )
+    add_json_arg(parser, "Output results as JSON")
     args = parser.parse_args()
 
     def reject(reason: str, message: str) -> int:

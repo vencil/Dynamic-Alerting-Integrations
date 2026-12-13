@@ -16,8 +16,11 @@
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   kafka_consumer_lag: 1000   # messages — Consumer lag warning
 #       未啟用（依部署而定）：可容忍的訊息延遲隨各 topic 的吞吐量而定
-#   kafka_under_replicated_partitions: 0   # count — Under-replicated partitions (should be 0)
-#       未啟用（可攜，待驗證）：這個值可跨部署沿用，出貨依據已登記；是否預設出貨另行決定
+#   kafka_under_replicated_partitions: 0   [chart-default]
+#       count — Under-replicated partitions (should be 0). Shipped by default (#4719).
+#       kafka_exporter counts len(ISR) < len(replicas), so replicas a reassignment is still adding
+#       count too (broker JMX does not): a reassignment longer than for: 5m fires; mute it with
+#       maintenance
 #   kafka_broker_count: 3   # count — Minimum broker count warning
 #       未啟用（依部署而定）：預期的 broker 數是各部署的拓撲
 #

@@ -257,7 +257,7 @@ WHAT THIS GUARD DOES **NOT** BUY
   the #1356 reasoning below — losing that edge deploys an unvalidated config).
   The GitLab job declares no ``needs:`` at all, and stage ordering only orders
   jobs THAT EXIST: ``validate-config`` is ``changes:``-gated on this
-  invocation's watched trees (``ip._ci_trigger_trees``), so a push to the
+  invocation's watched trees (``_init_ci_common._ci_trigger_trees``), so a push to the
   default branch touching only a file OUTSIDE them — a ``README.md``, a chart
   the customer keeps beside their config — creates a pipeline whose ONLY job is
   ``apply``: a manual production deploy with nothing having validated anything.
@@ -343,6 +343,16 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "ops"))
 sys.path.insert(0, str(_TESTS_DIR / "ops"))
 
 import init_project as ip  # noqa: E402
+import _init_ci_common  # noqa: E402
+import _init_ci_github  # noqa: E402
+import _init_ci_gitlab  # noqa: E402
+import _init_dry_run  # noqa: E402
+import _init_generate  # noqa: E402
+import _init_lang  # noqa: E402
+import _init_pins  # noqa: E402
+import _init_plan  # noqa: E402
+import _init_precommit  # noqa: E402
+import _init_summary  # noqa: E402
 from test_init_project import CI_DEPLOY_COMBINATIONS  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
 sys.path.insert(0, str(_TESTS_DIR))
@@ -580,7 +590,7 @@ def generated(tmp_path_factory) -> dict[tuple[str, str], Path]:
     out: dict[tuple[str, str], Path] = {}
     for ci, deploy in MATRIX:
         target = tmp_path_factory.mktemp(f"init-{ci}-{deploy}")
-        ip.run_init(
+        _init_generate.run_init(
             {
                 "ci": ci,
                 "deploy": deploy,
@@ -592,7 +602,7 @@ def generated(tmp_path_factory) -> dict[tuple[str, str], Path]:
                 # every assertion below went on comparing against the same
                 # stale string — a guard that grades its own copy. #1351's
                 # image row is exactly that shape one level out.
-                "da_tools_image": ip.DA_TOOLS_IMAGE,
+                "da_tools_image": _init_pins.DA_TOOLS_IMAGE,
             },
             str(target),
         )
@@ -1057,7 +1067,7 @@ def _runs_under(name: str, event: str, jobs: dict, label: str,
 # `environments/**` nowhere although the helm apply step reads
 # `environments/prod/values.yaml`.
 #
-# ⛔ Spelled out here rather than read from `ip._ci_trigger_trees`. Calling the
+# ⛔ Spelled out here rather than read from `_init_ci_common._ci_trigger_trees`. Calling the
 # generator's own derivation would assert that it equals itself — this table is
 # the independent statement of what each mode SHOULD watch, and the behavioural
 # guards in section 5b grade the same artifact a third way (against the file
@@ -1077,7 +1087,7 @@ _CLI_TRIGGER_TREES: dict[str, tuple[str, ...]] = {
 # ⚠️ There used to be a third key. `--deploy argocd` read no repository path at
 # all (`argocd app sync` talks to the server, no checkout), so its entry was the
 # two shared trees alone; that method is retired (#1351). ⛔ This table stays an
-# INDEPENDENT spelling of `ip._ci_trigger_trees` — deriving it from the
+# INDEPENDENT spelling of `_init_ci_common._ci_trigger_trees` — deriving it from the
 # generator would make every assertion below compare the generator to itself.
 
 
@@ -1980,7 +1990,7 @@ def _shipped_hook_ids() -> set[str]:
     example", derived rather than typed, so adding a third hook to the
     generator extends the check with it.
     """
-    cfg = yaml.safe_load(ip._gen_precommit_snippet("img:tag"))
+    cfg = yaml.safe_load(_init_precommit._gen_precommit_snippet("img:tag"))
     ids = {h["id"] for r in cfg["repos"] for h in r["hooks"]}
     assert ids, "the generated artifact declares no hook ids to key on"
     return ids
@@ -2123,7 +2133,7 @@ def test_appending_the_artifact_whole_really_does_lose_the_customers_hooks() -> 
     reader of the test can see why the instruction is worded the way it is
     without taking anyone's word for it.
     """
-    artifact = ip._gen_precommit_snippet("ghcr.io/vencil/da-tools:latest")
+    artifact = _init_precommit._gen_precommit_snippet("ghcr.io/vencil/da-tools:latest")
     existing = (
         "repos:\n"
         "  - repo: https://github.com/pre-commit/pre-commit-hooks\n"
@@ -2724,19 +2734,14 @@ def _da_tools_subcommands() -> dict[str, set[str]]:
     `generate` and `apply` down with it via `needs:`. Measured through the real
     dispatcher: `unrecognized arguments: --ci`, exit 2.
     """
-    tree = ast.parse(_ENTRYPOINT.read_text(encoding="utf-8"))
-    dispatch: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Dict):
-            continue
-        pairs = {
-            k.value: v.value
-            for k, v in zip(node.keys, node.values)
-            if isinstance(k, ast.Constant) and isinstance(v, ast.Constant)
-            and isinstance(k.value, str) and isinstance(v.value, str)
-        }
-        if pairs and all(str(v).endswith(".py") for v in pairs.values()):
-            dispatch.update(pairs)
+    # The repo's one reader of the COMMANDS table (_lint_helpers), not a
+    # re-derivation of its shape here.
+    sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "lint"))
+    try:
+        from _lint_helpers import parse_command_map
+    finally:
+        sys.path.remove(str(_REPO_ROOT / "scripts" / "tools" / "lint"))
+    dispatch: dict[str, str] = dict(parse_command_map(_ENTRYPOINT))
     assert len(dispatch) >= 5, (
         f"only {len(dispatch)} subcommand→script entries found in "
         f"{_ENTRYPOINT} — the dispatch-table reader stopped matching, so the "
@@ -2793,19 +2798,14 @@ def _da_tools_positionals() -> dict[str, tuple[str, ...]]:
     real question the pre-commit artifact's ``pass_filenames`` setting asks, and
     the answer has to come from argparse rather than from a hand-kept list.
     """
-    tree = ast.parse(_ENTRYPOINT.read_text(encoding="utf-8"))
-    dispatch: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Dict):
-            continue
-        pairs = {
-            k.value: v.value
-            for k, v in zip(node.keys, node.values)
-            if isinstance(k, ast.Constant) and isinstance(v, ast.Constant)
-            and isinstance(k.value, str) and isinstance(v.value, str)
-        }
-        if pairs and all(str(v).endswith(".py") for v in pairs.values()):
-            dispatch.update(pairs)
+    # The repo's one reader of the COMMANDS table (_lint_helpers), not a
+    # re-derivation of its shape here.
+    sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "lint"))
+    try:
+        from _lint_helpers import parse_command_map
+    finally:
+        sys.path.remove(str(_REPO_ROOT / "scripts" / "tools" / "lint"))
+    dispatch: dict[str, str] = dict(parse_command_map(_ENTRYPOINT))
 
     out: dict[str, tuple[str, ...]] = {}
     for sub, script in dispatch.items():
@@ -4085,9 +4085,9 @@ def test_dry_run_preview_matches_what_run_init_writes(
         basep = PurePosixPath(target.as_posix())
         preview = {
             str(PurePosixPath(p).relative_to(basep))
-            for p in ip._preview_files(config, str(target))
+            for p in _init_plan._preview_files(config, str(target))
         }
-        ip.run_init(config, str(target))
+        _init_generate.run_init(config, str(target))
         # The customer's own file is not something init claims to write, so it
         # is excluded from the comparison rather than from the test — that it
         # survives untouched is asserted directly in
@@ -4142,7 +4142,7 @@ def test_dry_run_marker_table_covers_both_locales() -> None:
 
 def _dry_run_output(config: dict, target: Path, capsys) -> str:
     with pytest.raises(SystemExit) as exc:
-        ip._handle_dry_run(config, str(target))
+        _init_dry_run._handle_dry_run(config, str(target))
     assert exc.value.code == 0, exc.value.code
     return capsys.readouterr().out
 
@@ -4172,7 +4172,7 @@ def test_dry_run_warns_that_a_subdirectory_target_is_not_loaded(
     REAL run warns. The flag whose job is "what will this do to my repo" must
     not be the one that hides it.
     """
-    monkeypatch.setattr(ip, "_LANG", lang)
+    monkeypatch.setattr(_init_lang, "CLI_LANG", lang)
     subdir_marker, brownfield_marker = _DRYRUN_MARKERS[lang]
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
@@ -4217,7 +4217,7 @@ def test_dry_run_does_not_warn_about_a_correctly_wired_subdirectory(
     unloaded (that is the unwired leg's message), and it must name the real
     remaining work.
     """
-    monkeypatch.setattr(ip, "_LANG", lang)
+    monkeypatch.setattr(_init_lang, "CLI_LANG", lang)
     subdir_marker, _ = _DRYRUN_MARKERS[lang]
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
@@ -4263,7 +4263,7 @@ def test_dry_run_warns_that_an_existing_root_pipeline_is_left_untouched(
     this line a dry run over the shape `da-tools init` is documented as
     meeting reports a plain file list and nothing else.
     """
-    monkeypatch.setattr(ip, "_LANG", lang)
+    monkeypatch.setattr(_init_lang, "CLI_LANG", lang)
     subdir_marker, brownfield_marker = _DRYRUN_MARKERS[lang]
     target = tmp_path / "brownfield"
     target.mkdir()
@@ -4295,7 +4295,7 @@ def test_dry_run_is_silent_when_there_is_nothing_to_warn_about(
     positive tests above — and that is the mutation the production code was
     changed to remove.
     """
-    monkeypatch.setattr(ip, "_LANG", lang)
+    monkeypatch.setattr(_init_lang, "CLI_LANG", lang)
     target = tmp_path / "greenfield"
     target.mkdir()
 
@@ -4338,13 +4338,13 @@ def _gh_chart_probe(ns_var: str) -> list[str]:
 
 
 _GH_CHART_PROBE: list[str] = [
-    f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
-    f'echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."',
+    f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
+    f'echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."',
     'exit 1',
     '}',
     'case "$rendered" in',
     '*da-probe-shard*) ;;',
-    f'*) echo "::error::chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release."',
+    f'*) echo "::error::chart oci://ghcr.io/vencil/charts/threshold-exporter {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release."',
     'exit 1 ;;',
     'esac',
 ]
@@ -4410,7 +4410,7 @@ _EXPECTED_GH_APPLY: dict[str, list[str]] = {
         'kustomize build "kustomize/overlays/prod" > /tmp/manifests.yaml',
         _KUST_DRY_RUN,
         'kubectl apply --server-side --force-conflicts -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml',
-        f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "$DA_RENDERED_DIR/values.yaml" -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m',
+        f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "$DA_RENDERED_DIR/values.yaml" -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m',
     ],
     "helm": [
         # #4477: split conf.d into shards, refuse a chart that cannot mount
@@ -4428,7 +4428,7 @@ _EXPECTED_GH_APPLY: dict[str, list[str]] = {
         *_GH_CHART_PROBE,
         'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"',
         'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"',
-        f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n ${{{{ env.MONITORING_NS }}}} --wait --timeout 5m',
+        f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n ${{{{ env.MONITORING_NS }}}} --wait --timeout 5m',
     ],
 }
 
@@ -4448,7 +4448,7 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
         # "check-chart": the helm leg's after _GL_REQUIRE_RENDER, set below.
         "apply": [
             *_GL_REQUIRE_RENDER,
-            f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "$DA_RENDERED_DIR/values.yaml" -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m',
+            f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "$DA_RENDERED_DIR/values.yaml" -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m',
         ],
     },
     "helm": {
@@ -4472,18 +4472,18 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
         ],
         # #4570: the chart probe runs before `apply-shards`, in its own job.
         "check-chart": [
-            f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
-            f'echo "ERROR: could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above." >&2',
+            f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
+            f'echo "ERROR: could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above." >&2',
             'exit 1',
             '}',
             'case "$rendered" in',
             '*da-probe-shard*) ;;',
-            f'*) echo "ERROR: chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release." >&2',
+            f'*) echo "ERROR: chart oci://ghcr.io/vencil/charts/threshold-exporter {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release." >&2',
             'exit 1 ;;',
             'esac',
         ],
         "apply": [
-            f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n $MONITORING_NS --wait --timeout 5m',
+            f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n $MONITORING_NS --wait --timeout 5m',
         ],
     },
 }
@@ -4957,7 +4957,7 @@ def test_gitlab_root_shell_wires_the_pipeline(generated, tmp_path, capsys) -> No
         "namespace": "monitoring",
         "da_tools_image": "ghcr.io/vencil/da-tools:latest",
     }
-    created = ip.run_init(config, str(existing))
+    created = _init_generate.run_init(config, str(existing))
 
     assert (existing / _GL_PIPELINE).is_file(), (
         "initialising over an existing repo stopped writing the pipeline."
@@ -4975,7 +4975,7 @@ def test_gitlab_root_shell_wires_the_pipeline(generated, tmp_path, capsys) -> No
     )
 
     # The other half of "we left your file alone": say the missing line.
-    ip._print_summary(created, str(existing), config)
+    _init_summary._print_summary(created, str(existing), config)
     summary = capsys.readouterr().out
     for line in _GL_INCLUDE_SNIPPET.strip().splitlines():
         assert line.strip() in summary, (
@@ -5013,7 +5013,7 @@ def test_gitlab_root_shell_wires_the_pipeline(generated, tmp_path, capsys) -> No
 
 # The wiring the generator promises, read off the generator so this file cannot
 # pin a snippet the tool stopped printing.
-_GL_INCLUDE_SNIPPET = ip._GL_INCLUDE_SNIPPET
+_GL_INCLUDE_SNIPPET = _init_ci_gitlab._GL_INCLUDE_SNIPPET
 
 
 # ── The summary's wiring line, in both locales and on every branch ──────────
@@ -5119,7 +5119,7 @@ def test_output_dir_below_the_repo_root_is_never_an_all_clear(
     GitHub needs it more than GitLab, not less: GitLab can be rescued from
     the root with `include:`, GitHub Actions has no such indirection.
     """
-    monkeypatch.setattr(ip, "_LANG", lang)
+    monkeypatch.setattr(_init_lang, "CLI_LANG", lang)
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     sub = repo / "alerting"
@@ -5130,8 +5130,8 @@ def test_output_dir_below_the_repo_root_is_never_an_all_clear(
         "tenants": ["db-a"], "namespace": "monitoring",
         "da_tools_image": "ghcr.io/vencil/da-tools:latest",
     }
-    created = ip.run_init(config, str(sub))
-    ip._print_summary(created, str(sub), config)
+    created = _init_generate.run_init(config, str(sub))
+    _init_summary._print_summary(created, str(sub), config)
     summary = capsys.readouterr().out
 
     assert "⚠️" in summary, (
@@ -5161,7 +5161,7 @@ def test_summary_axes_cannot_shrink_silently() -> None:
 def test_summary_wiring_line_reports_what_init_actually_did(
     lang, shape, ci, tmp_path, capsys, monkeypatch,
 ) -> None:
-    monkeypatch.setattr(ip, "_LANG", lang)
+    monkeypatch.setattr(_init_lang, "CLI_LANG", lang)
     wired_phrase, paste_phrase = _SUMMARY_MARKERS[lang]
 
     root = tmp_path / f"{shape}-{ci}"
@@ -5179,8 +5179,8 @@ def test_summary_wiring_line_reports_what_init_actually_did(
         "namespace": "monitoring",
         "da_tools_image": "ghcr.io/vencil/da-tools:latest",
     }
-    created = ip.run_init(config, str(root))
-    ip._print_summary(created, str(root), config)
+    created = _init_generate.run_init(config, str(root))
+    _init_summary._print_summary(created, str(root), config)
     summary = capsys.readouterr().out
     # Markers are matched case-insensitively: the English strings capitalise
     # at the start of a step ("Paste the include above"), and pinning case
@@ -6242,7 +6242,7 @@ def test_declared_variable_values_match_their_source(tmp_path, ci, deploy) -> No
     config that fixture was built with.
     """
     root = tmp_path / "out"
-    ip.run_init(
+    _init_generate.run_init(
         {
             "ci": ci,
             "deploy": deploy,
@@ -6337,9 +6337,13 @@ def test_every_include_snippet_we_show_a_customer_parses_as_yaml() -> None:
     # guard would then flag the very shape it exists to require. Caught by the
     # anti-vacuity assertions below, which is what they are for.
     same_line = re.compile(r"include:[^\S\n]*-[^\S\n]*local:")
+    # The CLI is init_project.py plus its `_init_*` siblings: the include
+    # text lives in _init_ci_gitlab.py, so the scan must cover every part.
+    ops = _REPO_ROOT / "scripts/tools/ops"
     surfaces = [
         _REPO_ROOT / "tools/portal/src/interactive/tools/cicd-setup-wizard.jsx",
-        _REPO_ROOT / "scripts/tools/ops/init_project.py",
+        ops / "init_project.py",
+        *sorted(ops.glob("_init_*.py")),
     ]
     offenders = {}
     for path in surfaces:
@@ -6430,7 +6434,7 @@ class TestGitHubLegDefectsFoundInRoundSeven:
     """
 
     def _gh(self, deploy: str) -> dict:
-        return yaml.safe_load(ip._gen_github_actions(
+        return yaml.safe_load(_init_ci_github._gen_github_actions(
             'monitoring', 'ghcr.io/vencil/da-tools:latest', deploy))
 
     @pytest.mark.parametrize('deploy', DEPLOY_CHOICES)
@@ -6540,7 +6544,7 @@ class TestGitHubLegDefectsFoundInRoundSeven:
 #     failure shape, moved onto the helm trigger.
 #
 # Both directions are graded below, and from the ARTIFACT plus the file tree
-# `run_init` actually wrote — not from `ip._ci_trigger_trees`, which would be
+# `run_init` actually wrote — not from `_init_ci_common._ci_trigger_trees`, which would be
 # the derivation asserting that it equals itself.
 
 
@@ -6700,7 +6704,7 @@ def _gl_change_paths(pipeline: dict) -> list[str]:
 def _paths_the_artifact_names(ci_file: Path) -> list[str]:
     """Concrete (glob-free) repo-root paths a generated CI file names.
 
-    Read through `ip._root_relative_ci_paths` — the generator's OWN extractor,
+    Read through `_init_summary._root_relative_ci_paths` — the generator's OWN extractor,
     the one the subdirectory remediation summary is derived from — so this guard
     cannot disagree with the tool about what counts as a path. Globbed entries
     are the trigger face itself and are dropped here; what is left is what some
@@ -6708,7 +6712,7 @@ def _paths_the_artifact_names(ci_file: Path) -> list[str]:
     kustomize/overlays/prod`, `helm … -f environments/prod/values.yaml`,
     `da-tools lint rule-packs/custom/`.
     """
-    entries = ip._root_relative_ci_paths(ci_file)
+    entries = _init_summary._root_relative_ci_paths(ci_file)
     concrete = [e.rstrip("/") for e in entries if "*" not in e]
     return sorted(dict.fromkeys(c for c in concrete if c))
 
@@ -6747,7 +6751,7 @@ def test_the_github_filter_matches_every_path_the_workflow_reads(
     named = _paths_the_artifact_names(path)
     assert named, (
         "no concrete repo path extracted from the workflow — this assertion "
-        "would be vacuous. `ip._root_relative_ci_paths` is the extractor; check "
+        "would be vacuous. `_init_summary._root_relative_ci_paths` is the extractor; check "
         "it before relaxing anything here."
     )
     unmatched = [
@@ -6872,9 +6876,9 @@ def test_the_trigger_tree_pins_cover_every_deploy_method() -> None:
             f"{deploy}: trees must be pinned in sorted order, because the "
             f"generator emits them sorted — got {trees}."
         )
-        assert set(trees) <= set(ip._GENERATED_TREES), (
-            f"{deploy}: {sorted(set(trees) - set(ip._GENERATED_TREES))} is not "
-            "in `ip._GENERATED_TREES`, so the subdirectory remediation summary "
+        assert set(trees) <= set(_init_summary._GENERATED_TREES), (
+            f"{deploy}: {sorted(set(trees) - set(_init_summary._GENERATED_TREES))} is not "
+            "in `_init_summary._GENERATED_TREES`, so the subdirectory remediation summary "
             "cannot recognise it inside a shell body and would omit it."
         )
 
@@ -7032,14 +7036,14 @@ def test_the_too_old_check_matches_what_an_old_dispatcher_prints(
     monkeypatch.setenv("LANG", "zh_TW.UTF-8")
     monkeypatch.setenv("DA_LANG", "en")
     assert old.dispatch(["confd-split", "--config-dir", "x"]) == 2
-    assert ip._SPLIT_UNKNOWN in capsys.readouterr().err
+    assert _init_ci_common._SPLIT_UNKNOWN in capsys.readouterr().err
     monkeypatch.delenv("DA_LANG")
     old.dispatch(["confd-split", "--config-dir", "x"])
-    assert ip._SPLIT_UNKNOWN not in capsys.readouterr().err, (
+    assert _init_ci_common._SPLIT_UNKNOWN not in capsys.readouterr().err, (
         "the dispatcher no longer localizes this message; DA_LANG=en on the "
         "generated split commands can go")
-    for gen, marker in ((ip._gen_github_actions, "docker run --rm --user"),
-                        (ip._gen_gitlab_ci, "da-tools guard confd-split")):
+    for gen, marker in ((_init_ci_github._gen_github_actions, "docker run --rm --user"),
+                        (_init_ci_gitlab._gen_gitlab_ci, "da-tools guard confd-split")):
         text = gen("monitoring", "ghcr.io/vencil/da-tools:v2.9.0", "helm")
         runs = [ln for ln in text.splitlines() if marker in ln]
         assert runs and all("DA_LANG=en" in ln for ln in runs), (gen, runs)
@@ -7082,12 +7086,12 @@ def test_the_chart_probe_refuses_a_chart_that_ignores_the_list(
     shim.write_text(
         "#!/bin/sh\n"
         'for a; do shift; case "$a" in '
-        f'{ip.THRESHOLD_EXPORTER_CHART}) set -- "$@" "{chart_dir}" ;; '
+        f'{_init_pins.THRESHOLD_EXPORTER_CHART}) set -- "$@" "{chart_dir}" ;; '
         '--version) skip=1; continue ;; '
         '*) if [ -n "$skip" ]; then skip=; continue; fi; set -- "$@" "$a" ;; esac; done\n'
         f'exec "{_HELM}" "$@"\n', encoding="utf-8")
     shim.chmod(0o755)
-    script = ip._chart_probe_lines("", github=False)
+    script = _init_ci_common._chart_probe_lines("", github=False)
     env = {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}",
            "MONITORING_NS": "monitoring"}
     proc = subprocess.run(["sh", "-c", "set -e\n" + script], env=env,
@@ -7132,14 +7136,14 @@ def generated_subdir(tmp_path_factory) -> dict[tuple[str, str], Path]:
         (repo / ".git").mkdir()
         target = repo / _SUBDIR
         target.mkdir()
-        ip.run_init(
+        _init_generate.run_init(
             {
                 "ci": ci,
                 "deploy": deploy,
                 "rule_packs": ["mariadb"],
                 "tenants": ["db-a"],
                 "namespace": "monitoring",
-                "da_tools_image": ip.DA_TOOLS_IMAGE,
+                "da_tools_image": _init_pins.DA_TOOLS_IMAGE,
             },
             str(target),
         )
@@ -7242,7 +7246,7 @@ def test_the_precommit_hook_matches_the_real_files_under_a_subdirectory(
 
     ⚠️ The `--config-dir` half is checked for its /src prefix only. Proving the
     container really finds the directory needs a `docker run`, and there is no
-    registry egress here; `ip._PRECOMMIT_REPO_MOUNT` records where pre-commit's
+    registry egress here; `_init_precommit._PRECOMMIT_REPO_MOUNT` records where pre-commit's
     own docker language mounts the repo.
     """
     target = generated_subdir[(ci, deploy)]
@@ -7273,12 +7277,12 @@ def test_the_precommit_hook_matches_the_real_files_under_a_subdirectory(
         idx = tokens.index("--config-dir")
         config_dir = tokens[idx + 1]
         assert config_dir == (
-            f"{ip._PRECOMMIT_REPO_MOUNT}/{_SUBDIR}/conf.d"), (
+            f"{_init_precommit._PRECOMMIT_REPO_MOUNT}/{_SUBDIR}/conf.d"), (
             f"hook {hook['id']!r} points `--config-dir` at {config_dir!r}; "
             f"pre-commit mounts the repository root at "
-            f"{ip._PRECOMMIT_REPO_MOUNT!r}, so the config directory of a "
+            f"{_init_precommit._PRECOMMIT_REPO_MOUNT!r}, so the config directory of a "
             f"{_SUBDIR}/ install is "
-            f"{ip._PRECOMMIT_REPO_MOUNT}/{_SUBDIR}/conf.d."
+            f"{_init_precommit._PRECOMMIT_REPO_MOUNT}/{_SUBDIR}/conf.d."
         )
 
 
@@ -7288,7 +7292,7 @@ def test_no_generated_path_is_left_root_relative_under_a_subdirectory(
 ) -> None:
     """⛔ The catch-all, so a NEW site cannot arrive un-offset unnoticed.
 
-    Derived from `ip._root_relative_ci_paths` / `ip._precommit_root_relative_
+    Derived from `_init_summary._root_relative_ci_paths` / `ip._precommit_root_relative_
     paths` — the generator's own extractors, the ones the summary step reports
     from — rather than from a list of sites written here. A future filter, mount
     or apply path that forgets `_offset_path` shows up here whatever it is
@@ -7297,13 +7301,13 @@ def test_no_generated_path_is_left_root_relative_under_a_subdirectory(
     target = generated_subdir[(ci, deploy)]
     faces: list[tuple[str, list[str]]] = []
     if ci in _EMITS_GITHUB:
-        faces.append((_GH_WORKFLOW.as_posix(), ip._root_relative_ci_paths(
+        faces.append((_GH_WORKFLOW.as_posix(), _init_summary._root_relative_ci_paths(
             target / _GH_WORKFLOW, _SUBDIR)))
     if ci in _EMITS_GITLAB:
-        faces.append((_GL_PIPELINE.as_posix(), ip._root_relative_ci_paths(
+        faces.append((_GL_PIPELINE.as_posix(), _init_summary._root_relative_ci_paths(
             target / _GL_PIPELINE, _SUBDIR)))
     faces.append((".pre-commit-config.da.yaml",
-                  ip._precommit_root_relative_paths(
+                  _init_summary._precommit_root_relative_paths(
                       target / ".pre-commit-config.da.yaml")))
     for name, values in faces:
         assert values, (
@@ -7348,14 +7352,14 @@ def generated_spaced(tmp_path_factory) -> dict[str, Path]:
         (repo / ".git").mkdir()
         target = repo / _SPACED_SUBDIR
         target.mkdir()
-        ip.run_init(
+        _init_generate.run_init(
             {
                 "ci": "both",
                 "deploy": deploy,
                 "rule_packs": ["mariadb"],
                 "tenants": ["db-a"],
                 "namespace": "monitoring",
-                "da_tools_image": ip.DA_TOOLS_IMAGE,
+                "da_tools_image": _init_pins.DA_TOOLS_IMAGE,
             },
             str(target),
         )
@@ -7449,7 +7453,7 @@ def test_a_spaced_offset_survives_precommit_shlex(
         (target / ".pre-commit-config.da.yaml").read_text(encoding="utf-8"))
     hooks = [h for entry in doc["repos"] for h in entry["hooks"]]
     assert hooks, "the generated pre-commit snippet declares no hook"
-    want = f"{ip._PRECOMMIT_REPO_MOUNT}/{_SPACED_SUBDIR}/conf.d"
+    want = f"{_init_precommit._PRECOMMIT_REPO_MOUNT}/{_SPACED_SUBDIR}/conf.d"
     for hook in hooks:
         tokens = shlex.split(hook["entry"])
         idx = tokens.index("--config-dir")
@@ -7505,7 +7509,7 @@ def test_a_spaced_offset_stays_one_value_in_every_yaml_face(
 # legs are separate programs in separate languages and nothing else compares
 # them.
 #
-# ⛔ Both sides are READ BY EXECUTION, not by parsing source: `ip.DA_TOOLS_IMAGE`
+# ⛔ Both sides are READ BY EXECUTION, not by parsing source: `_init_pins.DA_TOOLS_IMAGE`
 # is the real module attribute and the portal value comes from evaluating the
 # real ESM module under node (`_call_portal`). A regex over either source would
 # be a third hand-kept copy of the thing under test — the defect, wearing the
@@ -7551,9 +7555,9 @@ def _cli_default_image() -> str:
         "the init parser no longer declares --da-tools-image; re-point this "
         "gate at whatever now carries the customer-facing default"
     )
-    assert defaults[0] == ip.DA_TOOLS_IMAGE, (
+    assert defaults[0] == _init_pins.DA_TOOLS_IMAGE, (
         f"`--da-tools-image` defaults to {defaults[0]!r} while DA_TOOLS_IMAGE "
-        f"is {ip.DA_TOOLS_IMAGE!r}. Everything else in this repo that asks "
+        f"is {_init_pins.DA_TOOLS_IMAGE!r}. Everything else in this repo that asks "
         f"'what is the default image' reads the constant, so the two must not "
         f"differ: the flag's default is what customers actually get."
     )
@@ -7610,8 +7614,8 @@ def test_no_portal_generator_keeps_its_own_copy_of_the_image(tmp_path, deploy) -
             f"output, so the two assertions below would pass on a generator "
             f"that ignores the setting entirely:\n{a}"
         )
-        assert ip.DA_TOOLS_IMAGE not in a, (
-            f"{fn} (deploy={deploy}) still emits {ip.DA_TOOLS_IMAGE} while the "
+        assert _init_pins.DA_TOOLS_IMAGE not in a, (
+            f"{fn} (deploy={deploy}) still emits {_init_pins.DA_TOOLS_IMAGE} while the "
             f"customer configured {_SENTINEL_IMAGE_A} — a hand-kept copy of "
             f"the default survives in this generator:\n{a}"
         )
@@ -7634,7 +7638,7 @@ def test_no_file_da_tools_init_writes_keeps_its_own_copy_of_the_image(
     """
     def _write(image: str, sub: str) -> dict[Path, str]:
         target = tmp_path / sub
-        ip.run_init(
+        _init_generate.run_init(
             {
                 "ci": ci,
                 "deploy": "kustomize",
@@ -7652,9 +7656,9 @@ def test_no_file_da_tools_init_writes_keeps_its_own_copy_of_the_image(
     b = _write(_SENTINEL_IMAGE_B, f"{ci}-probe-b")
 
     for rel, text in sorted(a.items()):
-        assert ip.DA_TOOLS_IMAGE not in text, (
+        assert _init_pins.DA_TOOLS_IMAGE not in text, (
             f"`da-tools init --ci {ci} --da-tools-image {_SENTINEL_IMAGE_A}` "
-            f"still wrote {ip.DA_TOOLS_IMAGE} into {rel} — the flag is "
+            f"still wrote {_init_pins.DA_TOOLS_IMAGE} into {rel} — the flag is "
             f"silently ignored on that artifact."
         )
 
@@ -7701,12 +7705,12 @@ def test_the_cli_help_for_da_tools_image_states_the_real_default() -> None:
     for lang, text in sorted(entry.items()):
         assert "{default}" in text, (
             f"`--da-tools-image` help ({lang}) has no {{default}} slot, so it "
-            f"cannot name the actual default {ip.DA_TOOLS_IMAGE}:\n  {text}")
+            f"cannot name the actual default {_init_pins.DA_TOOLS_IMAGE}:\n  {text}")
     rendered = [a.help for a in ip._build_parser()._actions
                 if a.dest == "da_tools_image"]
-    assert rendered and ip.DA_TOOLS_IMAGE and ip.DA_TOOLS_IMAGE in rendered[0], (
+    assert rendered and _init_pins.DA_TOOLS_IMAGE and _init_pins.DA_TOOLS_IMAGE in rendered[0], (
         f"rendered `--da-tools-image` help does not name the actual default "
-        f"{ip.DA_TOOLS_IMAGE}: {rendered}")
+        f"{_init_pins.DA_TOOLS_IMAGE}: {rendered}")
 
 
 def test_the_cli_spells_the_da_tools_image_exactly_once() -> None:
@@ -7720,21 +7724,25 @@ def test_the_cli_spells_the_da_tools_image_exactly_once() -> None:
     the `_DA_TOOLS_REPOSITORY` assignment. Docstrings and help sentences merely
     CONTAIN the repository and do not register.
     """
-    tree = ast.parse(_INIT_PROJECT.read_text(encoding="utf-8"))
-    consts = [n for n in ast.walk(tree)
+    # The tool is init_project.py plus its `_init_*` siblings.
+    consts = [(f.name, n) for f in (_INIT_PROJECT,
+                                    *sorted(_INIT_PROJECT.parent.glob("_init_*.py")))
+              for n in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
               if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-    frozen = [n.lineno for n in consts if n.value == ip.DA_TOOLS_IMAGE]
+    frozen = [f"{f}:{n.lineno}" for f, n in consts
+              if n.value == _init_pins.DA_TOOLS_IMAGE]
     assert not frozen, (
-        f"{ip.DA_TOOLS_IMAGE} is spelled as a literal at line(s) {frozen}; the "
+        f"{_init_pins.DA_TOOLS_IMAGE} is spelled as a literal at {frozen}; the "
         f"default is derived from VERSION and a literal copy freezes it at one "
         f"release.")
-    repo = [n.lineno for n in consts if n.value == ip._DA_TOOLS_REPOSITORY]
+    repo = [f"{f}:{n.lineno}" for f, n in consts
+            if n.value == _init_pins._DA_TOOLS_REPOSITORY]
     assert len(repo) == 1, (
-        f"{ip._DA_TOOLS_REPOSITORY} is spelled as a string constant "
-        f"{len(repo)} time(s) in init_project.py (lines {repo}); it must be "
-        f"exactly one — the _DA_TOOLS_REPOSITORY assignment.")
-    assert ip.DA_TOOLS_IMAGE.startswith(ip._DA_TOOLS_REPOSITORY + ":v"), (
-        ip.DA_TOOLS_IMAGE)
+        f"{_init_pins._DA_TOOLS_REPOSITORY} is spelled as a string constant "
+        f"{len(repo)} time(s) in init_project.py and _init_*.py ({repo}); it "
+        f"must be exactly one — the _DA_TOOLS_REPOSITORY assignment.")
+    assert _init_pins.DA_TOOLS_IMAGE.startswith(_init_pins._DA_TOOLS_REPOSITORY + ":v"), (
+        _init_pins.DA_TOOLS_IMAGE)
 
 
 # ============================================================
@@ -7860,7 +7868,7 @@ def test_a_custom_image_reaches_both_files_the_same_way(
     """
     target = tmp_path / "init"
     target.mkdir()
-    ip.run_init(
+    _init_generate.run_init(
         {
             "ci": "github",
             "deploy": deploy,
@@ -8872,7 +8880,7 @@ def test_github_helm_apply_installs_the_pinned_helm_before_using_it(
     assert not ({"if", "continue-on-error"} & set(step)), step
     assert set(step.get("with") or {}) == {"version"}, step.get("with")
     # The tag, not the trailing `sha256:…` (#4653 pins `tag@digest`).
-    gitlab_tag = ip.GITLAB_HELM_IMAGE.split("@", 1)[0].rsplit(":", 1)[1]
+    gitlab_tag = _init_pins.GITLAB_HELM_IMAGE.split("@", 1)[0].rsplit(":", 1)[1]
     assert steps[setup[0]].get("with", {}).get("version") == f"v{gitlab_tag}", (
         f"GitHub installs helm {steps[setup[0]].get('with')!r}, GitLab runs "
-        f"{ip.GITLAB_HELM_IMAGE!r} — one generated project, two helms.")
+        f"{_init_pins.GITLAB_HELM_IMAGE!r} — one generated project, two helms.")

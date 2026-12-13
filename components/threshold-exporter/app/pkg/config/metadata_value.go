@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 // The `metadata` value check (ADR-038 decision 10): a `_metadata`

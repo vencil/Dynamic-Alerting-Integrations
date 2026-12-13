@@ -1,3 +1,5 @@
+//config:layer value
+
 package config
 
 import "sync"

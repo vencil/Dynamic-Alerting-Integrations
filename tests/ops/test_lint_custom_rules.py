@@ -1097,8 +1097,8 @@ def test_a_complete_policy_needs_no_built_in_one(monkeypatch):
 
 
 def test_the_image_reads_the_policy_beside_the_tool(tmp_path, monkeypatch):
-    """The da-tools image ships the policy file beside the tool (build.sh
-    REPO_DATA_FILES): the flat layout is read first."""
+    """The da-tools image ships the policy file beside the tool (its
+    SHIPS_WITH, which the computed shipped set build.sh copies reads): the flat layout is read first."""
     (tmp_path / lint_custom_rules.BUILTIN_POLICY_NAME).write_text(
         open(_REAL_POLICY, encoding="utf-8").read(), encoding="utf-8")
     monkeypatch.setattr(lint_custom_rules, "_THIS_DIR", str(tmp_path))

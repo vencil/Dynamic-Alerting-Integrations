@@ -1,7 +1,7 @@
 package config
 
 // tree_scan_parity_test.go — the standing three-plane parity table for the
-// ONE conf.d walker (#1911 ①(a)).
+// ONE conf.d walker.
 //
 // Three planes answer "which tenants exist under this tree, and what is each
 // one's defaults chain":
@@ -416,7 +416,7 @@ func parityCases() []parityCase {
 				return link
 			},
 			queries: []string{"tsym"},
-			expect:  "agree", // was diverge until W2 (#1677 F1): RESOLVE NOTFOUND, SCOPE []
+			expect:  "agree", // RESOLVE finds tsym and SCOPE lists it (not NOTFOUND / [])
 			want: parityObs{
 				walkerTenants: "[tsym]",
 				walkerFiles:   "[_defaults.yaml sub/t.yaml]",
@@ -465,7 +465,7 @@ func parityCases() []parityCase {
 				return root
 			},
 			queries: []string{"tnull", "tok"},
-			expect:  "agree", // was diverge until W2 (#1677 F2): RESOLVE tnull "not in file", SCOPE failed whole
+			expect:  "agree", // RESOLVE finds tnull and SCOPE does not fail whole
 			want: parityObs{
 				walkerTenants: "[tnull tok]",
 				walkerFiles:   "[a.yaml b.yaml]",
@@ -484,11 +484,10 @@ func parityCases() []parityCase {
 				return root
 			},
 			queries: []string{"tsc", "tok"},
-			// Was diverge until #1957 (unified parse): the walker's lighter
-			// decode registered tsc, RESOLVE then failed "not in file" and
-			// SCOPE failed whole. The walker now judges a.yaml by the full
-			// decode (ParseConfigFile), which rejects it, so tsc is absent
-			// on every plane — as it always was on /metrics.
+			// The walker judges a.yaml by the full decode (ParseConfigFile),
+			// which rejects it, so tsc is absent on every plane, as on
+			// /metrics. A lighter decode would register tsc, then RESOLVE
+			// would fail "not in file" and SCOPE fail whole.
 			expect: "agree",
 			want: parityObs{
 				walkerTenants: "[tok]",
@@ -502,11 +501,11 @@ func parityCases() []parityCase {
 		},
 		{
 			// M5: a tenant file whose sibling `defaults:` block has the wrong
-			// shape. Agree before #1957 too, on the OTHER answer: the lighter
-			// decode never looked past `tenants:`, so all three planes here
-			// had tm (chain=[]) while the exporter's flat plane — not a plane
-			// of this test — dropped the file. Pinned so moving the walker off
-			// the full decode is red here, not only in the exporter.
+			// shape. A decode that never looks past `tenants:` would make all
+			// three planes here agree on the OTHER answer, tm (chain=[]), while
+			// the exporter's flat plane — not a plane of this test — drops the
+			// file. Pinned so moving the walker off the full decode is red
+			// here, not only in the exporter.
 			name: "tenant beside a defaults block of the wrong shape",
 			build: func(t *testing.T, root string) string {
 				parityWrite(t, filepath.Join(root, "a.yaml"),
@@ -535,7 +534,7 @@ func parityCases() []parityCase {
 			},
 			queries: []string{"thid", "tvis"},
 			scope:   ".hidden",
-			expect:  "agree", // was diverge until W2 (#1677 F3): SCOPE enumerated thid, then RESOLVE could not find it
+			expect:  "agree", // SCOPE does not enumerate thid, which RESOLVE cannot find
 			want: parityObs{
 				walkerTenants: "[tvis]",
 				walkerFiles:   "[visible/t.yaml]",
@@ -591,8 +590,8 @@ func parityCases() []parityCase {
 			},
 		},
 		{
-			// #1674 measurement (C): the exporter's chain stopped at the root,
-			// describe_tenant and ResolveEffective included the subtree file.
+			// (C): every plane's chain includes the case-variant subtree file,
+			// not only the root.
 			name: "case-variant .yml carrier in a subtree under a lower-case root carrier",
 			build: func(t *testing.T, root string) string {
 				parityWrite(t, filepath.Join(root, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
@@ -613,7 +612,7 @@ func parityCases() []parityCase {
 			},
 		},
 		{
-			// #1674 measurement (B): one ROOT with both extensions. The chain
+			// (B): one ROOT with both extensions. The chain
 			// reads the `.yaml` only; the flat plane's root Defaults follow it
 			// (pinned in app/config_defaults_carrier_test.go) and
 			// describe_tenant too (tests/golden carrier-selection fixture).

@@ -451,3 +451,51 @@ def test_portal_is_read_with_layer_1s_scope_and_parser():
 def test_portal_lines_keep_the_file_line_numbers():
     nodes = [(3, 5, "`a\nWave 2\nc`", 1, 5), (9, 9, '"x"')]
     assert mod.portal_lines(nodes) == [(3, "`a"), (4, "Wave 2"), (5, "c`"), (9, '"x"')]
+
+
+# ============================================================
+# main() over a shipped da-tools tool: its help text only (8b9dafb2d)
+# ============================================================
+# A shipped tool is read through Layer 1's help_lines, not line by line: what
+# the tool can print is scanned, a comment or a docstring nobody prints is not.
+
+def _drive_main_on_tool(monkeypatch, tmp_path, source, capsys):
+    tool = tmp_path / "some_tool.py"
+    tool.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(
+        mod, "load_glossary",
+        lambda *a, **k: (set(), [("TD-{N}", mod.compile_template("TD-{N}"))]))
+    monkeypatch.setattr(mod, "iter_files", lambda _paths: [tool])
+    monkeypatch.setattr(mod, "is_help_file", lambda fp: fp == tool)
+    monkeypatch.setattr(sys, "argv", ["check_codename_gate.py", "--ci"])
+    monkeypatch.delenv("PR_BODY", raising=False)
+    rc = mod.main()
+    return rc, capsys.readouterr()
+
+
+def test_main_flags_a_codename_in_a_shipped_tools_help(tmp_path, monkeypatch, capsys):
+    rc, out = _drive_main_on_tool(monkeypatch, tmp_path, (
+        "import argparse\n"
+        "p = argparse.ArgumentParser(\n"
+        "    description='fixes the TD-42 regression')\n"), capsys)
+    assert rc == 1
+    assert "some_tool.py:3: 'TD-42'" in out.out, out.out
+
+
+def test_main_ignores_a_codename_the_tool_never_prints(tmp_path, monkeypatch, capsys):
+    rc, out = _drive_main_on_tool(monkeypatch, tmp_path, (
+        "# TD-42: why this exists\n"
+        "def helper():\n"
+        "    \"\"\"Workaround for TD-43.\"\"\"\n"
+        "    return 'clean output'\n"), capsys)
+    assert rc == 0, out.out
+    assert "Internal leaks:          0" in out.out, out.out
+
+
+def test_main_a_shipped_tool_it_cannot_parse_is_no_verdict(tmp_path, monkeypatch, capsys):
+    """Unparseable help is not clean help: exit 2, the file named."""
+    rc, out = _drive_main_on_tool(monkeypatch, tmp_path, "def broken(:\n", capsys)
+    assert rc == 2
+    assert out.err.startswith("ERROR: ") and "some_tool.py" in out.err, out.err
+    assert "help text was not read" in out.err, out.err

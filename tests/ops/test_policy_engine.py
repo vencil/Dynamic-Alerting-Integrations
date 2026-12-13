@@ -1401,3 +1401,70 @@ class TestDocsPolicyExample:
         assert fired == [("t-bare", "require-routing", "error"),
                          ("t-routed", "connection-usage-cap", "warning")]
         assert exit_code == 1
+
+
+class TestServedThresholdOperators:
+    """A served threshold is a float; the rule's value may be a number, a
+    numeric string or text (`+Inf`, a regex). Numbers compare as numbers,
+    everything else against the threshold as /metrics prints it."""
+
+    @staticmethod
+    def _fail(operator, value, expected):
+        return pe._failures(operator, pe.ServedThreshold((("00:00", "24:00", value),)),
+                            expected)
+
+    def test_one_of_compares_numbers_as_numbers(self):
+        assert self._fail("one_of", 300.0, [300, "600"]) == []
+        assert self._fail("one_of", 300.0, ["300.0"]) == []
+        assert self._fail("one_of", 300.0, [600, 900]) == [("300", None)]
+
+    def test_one_of_without_a_list_never_passes(self):
+        assert self._fail("one_of", 300.0, 300) == [("300", None)]
+
+    @pytest.mark.parametrize("value, text", [
+        (float("inf"), "+Inf"), (float("-inf"), "-Inf"), (float("nan"), "NaN"),
+        (0.5, "0.5"), (900.0, "900"),
+    ])
+    def test_text_operators_read_the_threshold_as_metrics_prints_it(self, value, text):
+        assert self._fail("matches", value, "^" + text.replace("+", r"\+") + "$") == []
+        assert self._fail("contains", value, text) == []
+        assert self._fail("matches", value, "^nope$") == [(text, None)]
+        # ⚠️ equals / not_equals with "NaN" are left out on purpose: "NaN"
+        # reads as the number NaN, which equals nothing, so `equals: NaN`
+        # never holds on a served NaN. Whether that is intended is not this
+        # test's to decide.
+        if text != "NaN":
+            assert self._fail("equals", value, text) == []
+            assert self._fail("not_equals", value, text) == [(text, None)]
+
+    def test_a_scheduled_threshold_names_the_window_that_fails(self):
+        served = pe.ServedThreshold((("00:00", "08:00", 300.0), ("08:00", "24:00", 600.0)))
+        assert pe._failures("one_of", served, [300]) == [("600", "08:00-24:00")]
+
+
+@pytest.mark.usefixtures("da_guard_env")
+def test_a_tree_the_route_generator_refuses_is_rc_2_naming_its_words(tmp_path, capsys):
+    """A rule on `_routing` reads routing as the route generator resolves it.
+    A tree the generator refuses (`_routing_enforced` below the conf.d root,
+    #2326) has no resolved `_routing`: rc 2 with the generator's own lines,
+    no rule evaluated — not every tenant reported as missing its routing."""
+    (tmp_path / "team").mkdir()
+    (tmp_path / "_defaults.yaml").write_text(
+        "defaults:\n  mysql_connections: 80\n"
+        "_policies:\n  - name: must-route\n    target: _routing\n"
+        "    operator: required\n", encoding="utf-8")
+    (tmp_path / "t-root.yaml").write_text(
+        "tenants:\n  t-root:\n    mysql_connections: '70'\n", encoding="utf-8")
+    (tmp_path / "team" / "_defaults.yaml").write_text(
+        "_routing_enforced:\n  enabled: true\n  receiver:\n    type: webhook\n"
+        "    url: https://noc.example.invalid/hook\n", encoding="utf-8")
+    (tmp_path / "team" / "t-team.yaml").write_text(
+        "tenants:\n  t-team:\n    mysql_connections: '70'\n", encoding="utf-8")
+    exit_code = emit_result(pe.main(["--config-dir", str(tmp_path), "--json"]))
+    captured = capsys.readouterr()
+    assert exit_code == 2, captured.err
+    assert captured.out == ""  # #3617: an rc-2 exit prints no document
+    assert ("ERROR: the route generator refuses this tree, so `_routing` "
+            "cannot be resolved:") in captured.err, captured.err
+    assert "_routing_enforced" in captured.err, captured.err
+    assert "must-route" not in captured.err, captured.err

@@ -307,8 +307,8 @@ func TestSimulateHandler_RejectsWhatTheExporterSkips(t *testing.T) {
 		{"tenant file max_metrics_per_tenant is not an int", "max_metrics_per_tenant: abc\n" + tenant, []string{l0}, "tenant_yaml", ""},
 		{"tenant file declares a non-UTF-8 tenant id", "tenants:\n  !!binary /w==: {}\n  t1: {}\n", []string{l0}, "tenant_yaml", ""},
 		{"L0 defaults value is a mapping", tenant, []string{"defaults:\n  mysql_connections:\n    nested: map\n"}, "defaults_chain_yaml[0]", ""},
-		// Precedence (#1981 SF3): a file the exporter would drop is a 400
-		// even when tenant_id is also absent — before #1981 these were 404.
+		// Precedence: a file the exporter would drop is a 400 even when
+		// tenant_id is also absent — not a 404.
 		{"broken tenant file AND tenant_id absent", "defaults:\n  mysql_connections: [1]\n" + tenant, []string{l0}, "tenant_yaml", "missing"},
 		{"broken L0 AND tenant_id absent", tenant, []string{"defaults:\n  mysql_connections: [1]\n"}, "defaults_chain_yaml[0]", "missing"},
 	}
@@ -354,8 +354,8 @@ func TestSimulateHandler_UnknownField(t *testing.T) {
 }
 
 // TestSimulateHandler_OneReading: each body is a valid request under plain
-// encoding/json (a 200 before #4714 — the duplicate kept its LAST value, the
-// upper-case name matched case-insensitively, the trailing value went
+// encoding/json (a 200 there — the duplicate keeps its LAST value, the
+// upper-case name matches case-insensitively, the trailing value goes
 // unread); strictjson makes each a 400 that names where the body is wrong.
 func TestSimulateHandler_OneReading(t *testing.T) {
 	t.Parallel()
@@ -367,7 +367,7 @@ func TestSimulateHandler_OneReading(t *testing.T) {
 			"$.TENANT_ID: not a field here (names match case"},
 		{"trailing value", `{"tenant_id":"t1","tenant_yaml":` + yaml + `} {}`,
 			"$: data after the JSON value"},
-		// #4722: encoding/json would read either as "t1\uFFFD".
+		// encoding/json would read either as "t1\uFFFD".
 		{"lone surrogate", `{"tenant_id":"t1\udc00","tenant_yaml":` + yaml + `}`,
 			"$: an unpaired surrogate escape"},
 		{"bytes that are not UTF-8", "{\"tenant_id\":\"t1\xff\",\"tenant_yaml\":" + yaml + "}",
@@ -516,7 +516,7 @@ func TestInMemoryConfigSource_FiltersByRoot(t *testing.T) {
 	}
 	for _, p := range wantPaths {
 		// path.Clean (POSIX), NOT filepath.Clean — InMemoryConfigSource
-		// is documented as POSIX-only (PR #358). filepath.Clean on Windows
+		// is documented as POSIX-only. filepath.Clean on Windows
 		// would convert "/sim/a.yaml" to "\sim\a.yaml", which never matches
 		// the POSIX-keyed output map.
 		if _, ok := out[path.Clean(p)]; !ok {

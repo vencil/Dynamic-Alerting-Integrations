@@ -116,7 +116,7 @@ func TestTriggerDebouncedReload_TimerResetExtendsWindow(t *testing.T) {
 	// timer was still pending. The timer was armed after `start`, so if the
 	// second call returned before one window had elapsed, its Stop() ran
 	// before expiry. Under load Sleep(window/2) can oversleep by a whole
-	// window (#2726: fired after 49.7ms with window 40ms) — then the first
+	// window (fired after 49.7ms with window 40ms) — then the first
 	// timer fires on its own, the product behaves correctly, and the
 	// assertion below would measure ~1 window and report a false
 	// "reset ineffective". That run says nothing about reset, so skip it
@@ -534,7 +534,7 @@ func TestSyncFallback_EmitsReloadDurationButNoBatch(t *testing.T) {
 	}
 }
 
-// TestFreeOSMemory_DisabledByDefault_NoCounterBump pins the #459 default:
+// TestFreeOSMemory_DisabledByDefault_NoCounterBump pins the default:
 // without the lever, a reload must NOT issue debug.FreeOSMemory(), so the
 // counter stays at 0. The window=0 sync path makes the reload run inline,
 // so the assertion needs no clock/quiescence dance.

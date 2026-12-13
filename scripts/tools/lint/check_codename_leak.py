@@ -11,8 +11,9 @@ included; mkdocs' suffixes, any case: MARKDOWN_SUFFIXES) is scanned unless it be
 (docs/internal/**, changelog.d/, CHANGELOG*, agent instructions, tests/,
 third_party, ...), each listed with its reason, or is in PER_FILE_ALLOWLIST.
 A new ``.md`` is in scope the moment it is staged: nothing to add to a list.
-Beside the Markdown: the da-tools entrypoint's --help, the other files under
-the doc directories in DEFAULT_SCAN_PATHS, and what the portal ships (below).
+Beside the Markdown: the da-tools entrypoint's --help, the help text of the
+tools the da-tools image ships (below), the other files under the doc
+directories in DEFAULT_SCAN_PATHS, and what the portal ships (below).
 When the tracked Markdown cannot be listed (not a git work tree, git fails,
 or it lists none), there is no scope: exit 2.
 
@@ -68,7 +69,20 @@ fails, no portal file among them), or one of them is not a repo file whose
 text can be read (outside the repo, a ``?`` / ``#`` import suffix, a
 ``data:`` URL), there is no scope: exit 2.
 
-None of these files is read line by line. A ``.js`` / ``.jsx`` / ``.ts`` /
+da-tools help (DATOOLS_HELP_ROOT): the ``.py`` files of the image's computed
+shipped set (``scripts/tools/lint/_shipped_set.py``), each read through its
+syntax tree: every string literal that is not a docstring (help text reaches
+argparse through positional helper arguments, local variables and text
+tables as well as ``help=``, so no narrower rule finds all of it), and the
+docstrings a module reads back through ``__doc__``: the module docstring
+when it names ``__doc__`` (``epilog=__doc__``), every docstring when it reads
+``<obj>.__doc__``. Comments and other docstrings are not read. Like the portal, each such file is checked whole in diff mode
+too: help is assembled from literals far from the line a PR touches, and a
+file first imported into the image ships all of its help. The shipped set
+not computing is no scope: exit 2. The hooks fire on every ``.py`` under
+``scripts/tools``: whether a file ships is decided by the imports of others.
+
+None of the portal's files is read line by line. A ``.js`` / ``.jsx`` / ``.ts`` /
 ``.tsx`` file is parsed with the TypeScript compiler from the portal's own ``node_modules`` (the lockfile's
 version), after the same front-matter strip the build applies
 (``stripFrontmatter`` imported from ``tools/portal/esbuild-shared.mjs``), and
@@ -106,8 +120,9 @@ parse, is no verdict: exit 2, with or without ``--ci``.
 
 The pre-commit hooks' ``files:`` / ``exclude:`` (this hook's and
 ``codename-gate-check``'s) mirror the scope: every ``.md`` less
-MARKDOWN_EXCLUDES, the other DEFAULT_SCAN_PATHS entries, and the portal's
-shipped files in place of the portal tree; the parity over every tracked
+MARKDOWN_EXCLUDES, the other DEFAULT_SCAN_PATHS entries, the portal's
+shipped files in place of the portal tree, and every ``.py`` under
+``scripts/tools`` for the da-tools help; the parity over every tracked
 file is held by tests/lint/test_check_codename_leak_portal.py.
 
 Exit codes:
@@ -117,11 +132,13 @@ Exit codes:
        the tracked Markdown could not be listed, or the portal could not be
        read: the bundle's inputs could not be listed, a fetchPageData use
        names no file the lint can tell, or a shipped file could not be
-       parsed (node / esbuild / typescript missing)
+       parsed (node / esbuild / typescript missing); or the da-tools shipped
+       set did not compute, or a shipped tool could not be parsed
 """
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
 import json
 import os
@@ -213,9 +230,16 @@ MARKDOWN_EXCLUDES: tuple[tuple[str, str, str], ...] = (
 # Non-Markdown files in the default scope: the CLI entrypoint's --help, and
 # the other files (an OpenAPI spec, examples) under these doc directories.
 # Their Markdown comes from MARKDOWN_ROOT, never from a walk here.
+#: The DEFAULT_SCAN_PATHS entry that stands for the help text of the tools
+#: the da-tools image ships (the computed shipped set's ``.py`` files).
+DATOOLS_HELP_ROOT = "scripts/tools"
+
 DEFAULT_SCAN_PATHS = [
     MARKDOWN_ROOT,
     "components/da-tools/app/entrypoint.py",
+    # The shipped tools' string literals, read through ast: not walked, see
+    # shipped_text_nodes.
+    DATOOLS_HELP_ROOT,
     "docs/getting-started",
     "docs/integration",
     "docs/scenarios",
@@ -707,6 +731,75 @@ class ScopeUnavailable(Exception):
     """The files to scan could not be listed: no verdict (exit 2)."""
 
 
+# ── da-tools shipped text (DATOOLS_HELP_ROOT) ──────────────────────────────
+#: The shipped tools whose text the scan reads, set by iter_files.
+_HELP_FILES: frozenset[Path] = frozenset()
+
+
+def is_help_file(path: Path) -> bool:
+    """True for a shipped da-tools ``.py`` whose text the scan reads
+    (through :func:`shipped_text_nodes`, never line by line)."""
+    return path.resolve() in _HELP_FILES
+
+
+def datools_shipped_python() -> list[Path]:
+    """The ``.py`` files of the da-tools image's computed shipped set.
+    Raises :class:`ScopeUnavailable` when the set does not compute."""
+    from _shipped_set import ShippedSetError, compute_tree  # noqa: PLC0415
+    try:
+        return [REPO_ROOT / rel for rel in compute_tree(REPO_ROOT).python]
+    except (ShippedSetError, OSError) as exc:
+        raise ScopeUnavailable(
+            f"the da-tools shipped set could not be computed, so its help was not "
+            f"scanned: {exc}") from exc
+
+
+def shipped_text_nodes(source: str) -> list[tuple[int, int, str]]:
+    """``(line, end line, text)`` of every string a shipped tool can print
+    (see DATOOLS_HELP_ROOT in the module docstring): each string literal
+    that is not a docstring, the module docstring when the module names
+    ``__doc__``, every docstring when it reads ``<obj>.__doc__``.
+    A ``SyntaxError`` propagates: the caller reports it as no verdict."""
+    tree = ast.parse(source)
+    docstrings: list[ast.Constant] = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef,
+                             ast.ClassDef)) and node.body:
+            first = node.body[0]
+            if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                    and isinstance(first.value.value, str)):
+                docstrings.append(first.value)
+    module_doc = (docstrings[0] if isinstance(tree, ast.Module) and docstrings
+                  and tree.body and getattr(tree.body[0], "value", None) is docstrings[0]
+                  else None)
+    names_doc = any(isinstance(n, ast.Name) and n.id == "__doc__" for n in ast.walk(tree))
+    reads_attr_doc = any(isinstance(n, ast.Attribute) and n.attr == "__doc__"
+                         for n in ast.walk(tree))
+    read_docs: set[int] = set()
+    if reads_attr_doc:
+        read_docs = {id(d) for d in docstrings}
+    elif names_doc and module_doc is not None:
+        read_docs = {id(module_doc)}
+    skip = {id(d) for d in docstrings} - read_docs
+    out: dict[int, tuple[int, int, str]] = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip:
+            out[id(n)] = (n.lineno, n.end_lineno or n.lineno, n.value)
+    return sorted(out.values())
+
+
+def help_lines(path: Path) -> list[tuple[int, str]]:
+    """``(line, text)`` for each line of each help string of *path*.
+    Raises :class:`ScopeUnavailable` when the file cannot be read or parsed."""
+    try:
+        nodes = shipped_text_nodes(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, SyntaxError) as exc:
+        raise ScopeUnavailable(f"{path}: its help text was not read ({exc})") from exc
+    return [(start + offset, seg.rstrip("\r"))
+            for start, _end, text in nodes
+            for offset, seg in enumerate(text.split("\n"))]
+
+
 class PortalParseUnavailable(ScopeUnavailable):
     """The portal could not be read: no verdict (exit 2)."""
 
@@ -1145,7 +1238,7 @@ def iter_files(scan_paths: list[str]) -> list[Path]:
     entry for every tracked ``.md`` outside MARKDOWN_EXCLUDES
     (:func:`tracked_markdown`); a directory entry adds its other files. Raises
     :class:`ScopeUnavailable` when either list cannot be had."""
-    global _SHIPPED
+    global _SHIPPED, _HELP_FILES
     allowlist_paths = {(REPO_ROOT / rel).resolve() for rel in PER_FILE_ALLOWLIST}
     # First, so a shipped file elsewhere in the repo is not also read as a
     # line-by-line file by another entry.
@@ -1162,9 +1255,19 @@ def iter_files(scan_paths: list[str]) -> list[Path]:
             seen.add(r)
             out.append(f)
 
+    if any(e.rstrip("/") == DATOOLS_HELP_ROOT for e in scan_paths):
+        help_files = datools_shipped_python()
+        _HELP_FILES = frozenset(f.resolve() for f in help_files)
+    else:
+        help_files, _HELP_FILES = [], frozenset()
+
     for entry in scan_paths:
         if entry.rstrip("/") == PORTAL_ROOT:
             for f in shipped:
+                add(f)
+            continue
+        if entry.rstrip("/") == DATOOLS_HELP_ROOT:
+            for f in help_files:
                 add(f)
             continue
         if entry == MARKDOWN_ROOT:
@@ -1327,6 +1430,14 @@ def main() -> int:
         rel = fp.relative_to(REPO_ROOT).as_posix()
         if is_portal_file(fp):
             hits = scan_nodes(portal_nodes[fp])
+        elif is_help_file(fp):
+            try:
+                lines = help_lines(fp)
+            except ScopeUnavailable as e:
+                print(f"ERROR: {e}", file=sys.stderr)
+                return EXIT_CALLER_ERROR
+            hits = [(i, label, match, seg.strip())
+                    for i, seg in lines for label, match in scan_line(seg)]
         else:
             hits = scanner(fp)
         for line_no, label, match, snippet in hits:

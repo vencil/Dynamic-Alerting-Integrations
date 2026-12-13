@@ -38,7 +38,7 @@ func loadTree(t *testing.T, files map[string]string) *ThresholdConfig {
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}
-	assertCanonicalMaps(t, cfg) // #4413
+	assertCanonicalMaps(t, cfg) // every threshold under its canonical key
 	return cfg
 }
 

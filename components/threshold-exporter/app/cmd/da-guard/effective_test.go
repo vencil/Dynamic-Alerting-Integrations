@@ -430,7 +430,7 @@ func TestEffective_CleanTree_ParseFailedIsEmptyList(t *testing.T) {
 	}
 }
 
-// #2115 R3: effective's `skipped` names the files the walk takes no tenant
+// Effective's `skipped` names the files the walk takes no tenant
 // from — the same list, in the same words, as served-values' `skipped`, so a
 // reader that needs only effective (validate-config's profiles row) loses
 // nothing. Covers a tree with no tenant at all (the early return) and a

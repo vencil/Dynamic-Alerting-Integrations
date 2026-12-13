@@ -316,7 +316,7 @@ For the full exit-code contract, see
 
 Manually triggered (`workflow_dispatch`), requires `production` environment approval. See §3 for deployment-specific steps.
 
-<!-- The CI that da-tools init generates links to this anchor in its notice (_POLICY_DOCS_URL in init_project.py); rename both together. -->
+<!-- The CI that da-tools init generates links to this anchor in its notice (_POLICY_DOCS_URL in _init_ci_common.py); rename both together. -->
 <a id="deployment-policy"></a>
 
 ### 2.5 Bringing in the deployment policy file (`DA_TOOLS_POLICY`)
@@ -525,7 +525,7 @@ Until it is supported again, use the default `--config-source configmap` with th
 <!-- ⛔ The line above is machine-read. tests/ops/test_generated_ci_artifacts.py
      takes the file `da-tools init` actually writes and compares it against the
      block below in full, reading BOTH sides from artifacts. Do not hand-edit
-     here — change scripts/tools/ops/init_project.py's _gen_precommit_snippet()
+     here — change scripts/tools/ops/_init_precommit.py's _gen_precommit_snippet()
      and this block will be required to follow. -->
 
 ```yaml

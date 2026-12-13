@@ -1,6 +1,6 @@
 package main
 
-// #1231 mysql_cpu → mysql_threads_running rename — collector-level pins.
+// The mysql_cpu → mysql_threads_running rename — collector-level pins.
 //
 // (4) Gather duplicate-guard: the WORST-CASE spelling collision (defaults AND
 //     tenant overrides both carry old+new spellings, base and _critical) must
@@ -22,8 +22,8 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// retiredBase is the #1231 retired spelling, built so no line writes it as a
-// live key.
+// retiredBase is the retired spelling of mysql_threads_running, built so no
+// line writes it as a live key.
 const retiredBase = "mysql_" + "cpu"
 
 // decodedYAML is body decoded the way every config file is:
@@ -130,7 +130,7 @@ func TestCollector_DeprecatedKeysGauge(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP da_config_deprecated_keys Per-tenant count of deprecated threshold key spellings still present in the tenant's config (#1231 rename transition, e.g. mysql_cpu → mysql_threads_running). Resolve treats them as their canonical replacement and dual-emits the legacy series during the transition window; this gauge tracks migration progress. Informational only — no alert consumes it.
+		# HELP da_config_deprecated_keys Per-tenant count of deprecated threshold key spellings still present in the tenant's config during a key rename's transition window (e.g. mysql_cpu → mysql_threads_running); a tenant with none has no series. Resolve treats them as their canonical replacement and dual-emits the legacy series during the transition window; this gauge tracks migration progress. Informational only — no alert consumes it.
 		# TYPE da_config_deprecated_keys gauge
 		da_config_deprecated_keys{tenant="tenant-legacy"} 2
 	`

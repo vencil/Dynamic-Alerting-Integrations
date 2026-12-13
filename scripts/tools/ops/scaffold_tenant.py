@@ -25,12 +25,13 @@ import yaml
 
 _THIS_DIR = Path(__file__).resolve().parent
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 from _lib_python import (  # noqa: E402
@@ -182,7 +183,7 @@ _HELP = {
 
 def _h(key: str) -> str:
     """Get help text in detected language."""
-    return _HELP[key].get(_LANG, _HELP[key]['en'])
+    return lookup(_HELP, key, _LANG)
 
 # ============================================================
 # Rule Pack catalog — metric keys, defaults, descriptions
@@ -192,8 +193,8 @@ from _rule_packs_generated import BUILTIN_DEFAULT_KEYS as _BUILTIN_DEFAULT_KEYS 
 
 # Scaffold-only per-pack data: what is not threshold identity (state-filter
 # definitions, a dimensional example for the generated tenant YAML). The
-# threshold half lives in rule-packs/threshold-registry.yaml, the SoT since
-# D-A PR-3, and reaches this module generated (`_rule_packs_generated`).
+# threshold half lives in rule-packs/threshold-registry.yaml, the SoT, and
+# reaches this module generated (`_rule_packs_generated`).
 _SCAFFOLD_PACK_EXTRAS = {'kubernetes': {'state_filters': {'container_crashloop': {'reasons': ['CrashLoopBackOff'],
                                                           'severity': 'critical',
                                                           'desc': 'Detect CrashLoopBackOff '

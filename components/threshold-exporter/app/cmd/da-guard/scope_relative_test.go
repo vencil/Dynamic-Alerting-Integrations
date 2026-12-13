@@ -1,11 +1,8 @@
 package main
 
-// scope_relative_test.go — #2588 (owner decision): a relative --scope is
-// relative to --config-dir, never to the working directory. Before, it was
-// resolved against the working directory, so `--config-dir conf.d --scope
-// conf.d/db` was the working spelling and `--scope db` (what the help said)
-// failed with "outside configDir" unless the working directory happened to be
-// the root.
+// scope_relative_test.go — a relative --scope is relative to --config-dir,
+// never to the working directory: with `--config-dir conf.d`, `--scope db`
+// (what the help says) names conf.d/db wherever the process runs.
 //
 // ⚠️ NOT t.Parallel: the cases change the working directory (t.Chdir), which
 // is process-global.

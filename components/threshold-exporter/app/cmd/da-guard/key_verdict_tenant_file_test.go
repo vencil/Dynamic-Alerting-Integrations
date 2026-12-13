@@ -117,7 +117,7 @@ func TestWrite_AStrayTopLevelKeyInATenantFileWorsensTheTree(t *testing.T) {
 
 // A stray key is the file's, whatever tenant the file declares: a file set
 // aside as a duplicate declarer keeps it in the baseline, so a batch that
-// removes the other copy is not charged with it (review of #3671).
+// removes the other copy is not charged with it.
 func TestWrite_RemovingADuplicateCopyBesideAStrayKeyPasses(t *testing.T) {
 	t.Parallel()
 	root := writeTree(t, map[string]string{"_defaults.yaml": kvRoot,

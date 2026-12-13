@@ -49,9 +49,9 @@ from pathlib import Path
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
-# Migrated in #489 Phase B (was missing encoding setup → would crash on
-# legacy Windows cp950/cp936 consoles when printing emoji to stdout).
+# `try_utf8_stdout`: on a legacy Windows cp950/cp936 console, emoji print as
+# themselves; without it they degrade to backslash escapes (importing
+# _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -74,7 +74,7 @@ from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE  # noqa: E402  (#4355: t
 # ---------------------------------------------------------------------------
 #: ⛔ THE built-in policy is a file, not a dict here (#4099): the repo's own
 #: lint policy, .github/custom-rule-policy.yaml, which the da-tools image
-#: ships beside this module (build.sh REPO_DATA_FILES). It was written three
+#: ships beside this module (SHIPS_WITH below). It was written three
 #: times — this module, that file, the docs' copy — and `holt_winters`, gone in
 #: Prometheus 3, outlived the rename in all three. The docs include the file
 #: (pymdownx.snippets); gen_recipe_contract.py writes its compiled-pack
@@ -83,6 +83,10 @@ from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE  # noqa: E402  (#4355: t
 #: (missing marker → ERROR), and only the listed keys are overridden; CI
 #: separately drift-checks the pack via compile_custom_alerts.py --check.
 BUILTIN_POLICY_NAME = "custom-rule-policy.yaml"
+#: What the da-tools image ships beside this module (scripts/tools/lint/
+#: _shipped_set.py reads it): the built-in policy; without it
+#: lint refuses to run (builtin_policy_missing) rather than lint by nothing.
+SHIPS_WITH = (".github/custom-rule-policy.yaml",)
 _BUILTIN_POLICY_IN_REPO = (".github", BUILTIN_POLICY_NAME)
 _BUILTIN_POLICY: "dict | None" = None
 

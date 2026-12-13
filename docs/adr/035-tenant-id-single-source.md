@@ -79,7 +79,7 @@ FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rena
 ### 2. 規則只寫一次，在 tenant-config schema
 
 - **規則本體**：`docs/schemas/tenant-config.schema.json` 的 `definitions.tenantId`（`type: string` 與 `pattern`），`properties.tenants` 以 `propertyNames` 引用它，所以 schema 檢查會檢查每個租戶 key。不另寫 `maxLength`：pattern 已限制長度，重複寫只會讓違規時出現兩條錯誤。`description` 是給人看的一句規則，會跟著副本一起出貨。
-- **Python**：`_lib_validation.is_valid_tenant_id` 在執行時讀這個 pattern；da-tools image 出貨這份 schema。讀不到 schema 時 fail-closed。`alert_quality.py`、`init_project.py`、`scaffold_tenant.py` 都呼叫它，不再各寫 regex。
+- **Python**：`_lib_validation.is_valid_tenant_id` 在執行時讀這個 pattern；da-tools image 出貨這份 schema。讀不到 schema 時 fail-closed。`alert_quality.py`、`da-tools init`（`_init_validate.py`）、`scaffold_tenant.py` 都呼叫它，不再各寫 regex。
 - **Go 與 portal**：Go binary 在執行時讀不到 repo 的 `docs/`，所以用產生的副本。`scripts/tools/dx/gen_tenant_id_json.py` 從 schema 抽出 `definitions.tenantId`，寫成 `components/threshold-exporter/app/pkg/tenantid/tenant_id.json`（Go 以 `go:embed` 讀，`pkg/tenantid` 的 `Valid` 供 exporter、da-guard 與 tenant-api 寫入路徑呼叫）與 portal 的 `_common/data/tenant-id.json`。pre-commit 的 `tenant-id-json-check` 要求兩份副本都等於重新產生的結果。
 - **pattern 方言**：只能用 ECMA-262、Python `re`、Go RE2 三者語意一致的子集（字元類、`{m,n}`、`^`、`$`），不得用 lookaround、反向參照或 Unicode 類別。比對一律是完整比對：Python 用 `re.fullmatch`（因為 `$` 會吃掉結尾的 `\n`），Go 以 `^…$` 錨定。
 

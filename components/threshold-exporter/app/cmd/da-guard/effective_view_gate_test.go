@@ -1,17 +1,15 @@
 package main
 
-// effective_view_gate_test.go — #2115 round 2 (E1): /effective's effective
-// config is now laid per threshold (pkg/config effectiveView: one spelling
-// per threshold). da-guard's main gate — schema / required fields — keeps
-// judging the leaf-by-leaf merge (EffectiveConfig.MergedConfig): #2115
-// changes no finding of the main report. (Cardinality reads neither since
-// It counts the rows the exporter produces.)
+// effective_view_gate_test.go — /effective's effective config is laid per
+// threshold (pkg/config effectiveView: one spelling per threshold), while
+// da-guard's main gate — schema / required fields — judges the leaf-by-leaf
+// merge (EffectiveConfig.MergedConfig). (Cardinality reads neither: it
+// counts the rows the exporter produces.)
 //
-// Measured on 26229806 (the gate fed the view): the tree below with
-// `--required-fields mysql_threads_running` gave missing_required, rc 1 —
-// the view carries the threshold only as the subtree's retired spelling, and
-// resolvePath does not read aliases — and the predicted metric count fell
-// from 3 to 2. On main fc5438c4: rc 0, no findings, count 3.
+// The tree below tells the two apart: the view carries the threshold only as
+// the subtree's retired spelling, and resolvePath does not read aliases, so a
+// gate fed the view would report `--required-fields mysql_threads_running`
+// missing (rc 1). Judged on the merge it is rc 0, no findings.
 
 import (
 	"fmt"
@@ -58,9 +56,9 @@ func TestMainGate_RequiredFieldsJudgeTheMergeNotTheView(t *testing.T) {
 	}
 }
 
-// Since #3380 the cardinality check counts neither the merge's keys nor the
+// The cardinality check counts neither the merge's keys nor the
 // view's: it counts the user_threshold rows the exporter produces — here the
-// threshold and its `_critical`, each with its #1231 legacy twin.
+// threshold and its `_critical`, each with its legacy twin.
 func TestMainGate_CardinalityCountsWhatMetricsServes(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
