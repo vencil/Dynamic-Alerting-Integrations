@@ -112,7 +112,25 @@ describe('GettingStartedWizard', () => {
     render(<GettingStartedWizard />);
     expect(current()).toBe('Role');
     expect(screen.getByTestId('gs-step-goal')).toBeDisabled();
-    expect(screen.getByTestId('gs-next')).toBeDisabled();
+    // Picking a card moves on: no inert Back or disabled Next, a hint instead.
+    expect(screen.queryByTestId('gs-next')).toBeNull();
+    expect(screen.getByTestId('gs-next-hint')).toHaveTextContent('Pick a card to continue');
+    expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
+  });
+
+  it('after a choice, the steps have Back, and Next where it can be used', () => {
+    render(<GettingStartedWizard />);
+    fireEvent.click(screen.getByTestId('gs-role-platform'));
+    expect(current()).toBe('Goal');
+    const back = screen.getByRole('button', { name: /Back/ });
+    expect(back).toBeEnabled();
+    expect(screen.getByTestId('gs-next-hint')).toBeInTheDocument();
+    fireEvent.click(back);
+    expect(current()).toBe('Role');
+    // Back on the first step with a role chosen: Next works (no hint).
+    expect(screen.getByTestId('gs-next')).toBeEnabled();
+    expect(screen.queryByTestId('gs-next-hint')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
   });
 
   it('role → goal → next steps, mirrored into the URL', () => {

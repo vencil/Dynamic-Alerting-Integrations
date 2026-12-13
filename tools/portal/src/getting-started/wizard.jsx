@@ -199,6 +199,10 @@ export default function GettingStartedWizard() {
           testIdPrefix="gs"
           navLabel={t("入門進度", "Getting started progress")}
           boundaryScope="wizard"
+          // Picking a card moves on by itself: Back on the first step and a
+          // disabled Next before a pick could only ever be inert.
+          hideBackOnFirst
+          nextHint={t("選一張卡片繼續", "Pick a card to continue")}
           footerStart={wizard.isFirst ? null : (
             <button type="button" onClick={startOver} className={QUIET_BUTTON}>{t("重新開始", "Start over")}</button>
           )}
