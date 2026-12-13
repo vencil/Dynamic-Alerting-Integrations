@@ -91,14 +91,6 @@ const RULE_PACK_DATA = window.__PLATFORM_DATA?.rulePacks
 const PACK_ORDER = window.__PLATFORM_DATA?.packOrder
   || RULE_PACKS_FALLBACK.packOrder;
 
-// Alerts a tenant can select — every pack but the declared platform packs.
-// It is the row count of rule-packs/ALERT-REFERENCE.md (count-literals-drift
-// pins the two). The generator computes it from PLATFORM_PACKS and writes it to
-// totals.tenantAlertRules and to the offline fallback, so this file restates
-// neither the number nor which pack is the platform one (#4012).
-const TENANT_ALERT_COUNT = window.__PLATFORM_DATA?.totals?.tenantAlertRules
-  ?? RULE_PACKS_FALLBACK.tenantAlertRules;
-
 const CATEGORY_LABELS = {
   database: () => t('資料庫', 'Databases'),
   messaging: () => t('訊息佇列', 'Messaging'),
@@ -364,7 +356,7 @@ function sameNumber(rawScalar, value) {
 }
 
 export {
-  RULE_PACK_DATA, CATEGORY_LABELS, getAllMetricKeys, PACK_ORDER, TENANT_ALERT_COUNT,
+  RULE_PACK_DATA, CATEGORY_LABELS, getAllMetricKeys, PACK_ORDER,
   DECLARED_KEYS, getDeclaredKeys, getPackThresholds, silentByDefaultPacks, getValueCounterexample,
   counterexampleVerdict, counterexampleComment, counterexampleLabel,
   counterexampleObserved, annotateCounterexamples,

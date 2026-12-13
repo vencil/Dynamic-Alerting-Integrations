@@ -3,7 +3,7 @@ title: "_common — useWizard hook"
 purpose: |
   The step mechanism every step wizard shares (alert-builder, routing-trace,
   cicd-setup-wizard, deployment-wizard, operator-setup-wizard,
-  rbac-setup-wizard). Rendering is <WizardShell> in
+  rbac-setup-wizard, and the getting-started wizard). Rendering is <WizardShell> in
   ../components/WizardShell.jsx.
 
   The rule it holds: a step is reached forward only through next(), which
@@ -18,6 +18,9 @@ purpose: |
     steps        array of { id, label }; may change between renders
                  (deployment-wizard hides a step) — the index is clamped
     canAdvance   (index) => bool, the check next() asks; default: always
+    initialIndex optional step to open on (a deep link); the wizard opens
+                 on the furthest step at or before it whose earlier steps
+                 all pass canAdvance, so a link cannot skip a check either
 
   Returns:
     index, step, isFirst, isLast, canNext,
@@ -36,8 +39,17 @@ function canGoToStep(target, current) {
   return Number.isInteger(target) && target >= 0 && target <= current;
 }
 
-function useWizard(steps, canAdvance) {
-  const [raw, setRaw] = useState(0);
+// The furthest step at or before `target` that next() could have reached.
+function reachableStart(target, steps, canAdvance) {
+  const last = Math.max(0, steps.length - 1);
+  const want = Number.isInteger(target) ? Math.min(Math.max(0, target), last) : 0;
+  let i = 0;
+  while (i < want && (canAdvance ? !!canAdvance(i) : true)) i += 1;
+  return i;
+}
+
+function useWizard(steps, canAdvance, initialIndex) {
+  const [raw, setRaw] = useState(() => reachableStart(initialIndex, steps, canAdvance));
   const last = Math.max(0, steps.length - 1);
   const index = Math.min(raw, last);
   const canNext = index < last && (canAdvance ? !!canAdvance(index) : true);
