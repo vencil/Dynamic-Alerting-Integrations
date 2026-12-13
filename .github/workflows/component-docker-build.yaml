@@ -233,7 +233,6 @@ on:
       - "tools/portal/src/interactive/tools/config-lint/*"
       - "tools/portal/src/interactive/tools/deployment-wizard/fixtures/*"
       - "tools/portal/src/interactive/tools/deployment-wizard/utils/*"
-      - "tools/portal/src/interactive/tools/migration-roi-calculator/*"
       - "tools/portal/src/interactive/tools/multi-tenant-comparison/*"
       - "tools/portal/src/interactive/tools/notification-previewer/*"
       - "tools/portal/src/interactive/tools/operator-setup-wizard/components/*"

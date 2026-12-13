@@ -759,7 +759,7 @@ v2.6.0 Phase .a0 消除了 hardcoded hex colors，但 font-size 和 spacing 仍�
 
 ### Slider/Input 控件 Token 標準化
 
-roi-calculator、migration-roi-calculator、cost-estimator 的 slider thumb/track 使用 hardcoded 6px/18px。需新增表單控件專用 tokens（`--da-form-slider-track-height`、`--da-form-slider-thumb-size`）。
+roi-calculator（採用效益與遷移效益兩個分頁）的 slider thumb/track 使用 hardcoded 6px/18px。需新增表單控件專用 tokens（`--da-form-slider-track-height`、`--da-form-slider-thumb-size`）。
 
 ### GitLab Token 安全建議強化
 

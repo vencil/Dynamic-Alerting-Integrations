@@ -2,8 +2,8 @@
 title: "ROI Calculator — savings & reduction models"
 purpose: |
   Pure functions behind the ROI calculator: the O(N×M)→O(M) rule-maintenance
-  model, alert-storm reduction, time-to-market improvement, and the annual TCO
-  roll-up. Each takes a plain config object and returns derived numbers only —
+  model, alert-storm reduction, time-to-market improvement, the recurring
+  annual roll-up and the one-time onboarding saving. Each takes a plain config object and returns derived numbers only —
   no React, no DOM, no platform-data closure.
 
   Pre-PR-portal-13 these were inline in roi-calculator.jsx (689 LOC) with 0%
@@ -15,7 +15,8 @@ purpose: |
     calcRuleMaintenance({ tenants, packs, changeMinutes, changesPerMonth })
     calcAlertStormReduction({ stormsPerMonth, avgAlertsPerStorm })
     calcTimeToMarket({ tenants, manualOnboardMinutes })
-    calcAnnualSavings({ ruleSavedHours, ttmSavedHours, hourlyRate, alertReduction, oncallStaff })
+    calcAnnualSavings({ ruleSavedHours, hourlyRate, alertReduction, oncallStaff })
+    calcOneTimeSavings({ ttmSavedHours, hourlyRate })
 
   Closure deps: none. Pure functions; receive config as args.
 ---
@@ -63,22 +64,36 @@ function calcTimeToMarket({ tenants, manualOnboardMinutes }) {
   return { manualHours: (tenants * manualOnboardMinutes) / 60, automatedHours: (tenants * automatedMinutes) / 60, totalSavedHours, reduction };
 }
 
+// Triage time one suppressed alert would have cost each on-call engineer it
+// paged: 0.2 h (12 minutes). Every on-call engineer is assumed paged.
+const TRIAGE_HOURS_PER_ALERT = 0.2;
+
 /**
- * Annual TCO savings combining all three dimensions.
+ * Recurring annual savings: rule maintenance and alert triage, both monthly
+ * figures × 12. Onboarding is NOT in here — onboarding the current tenants
+ * happens once (calcOneTimeSavings), so counting it every year overstated the
+ * annual figure by the whole onboarding effort.
+ *   ruleSavedHours  hours saved per month (calcRuleMaintenance.savedHours)
+ *   alertReduction  alerts suppressed per month (calcAlertStormReduction.reducedAlerts)
  */
-function calcAnnualSavings({ ruleSavedHours, ttmSavedHours, hourlyRate, alertReduction, oncallStaff }) {
+function calcAnnualSavings({ ruleSavedHours, hourlyRate, alertReduction, oncallStaff }) {
   const ruleAnnual = ruleSavedHours * 12 * hourlyRate;
-  const ttmAnnual = ttmSavedHours * hourlyRate; // one-time per new tenant, amortized
-  // Alert reduction → less on-call fatigue → estimated 20% productivity recovery
-  const alertAnnual = alertReduction * oncallStaff * hourlyRate * 0.20 * 12;
-  return { ruleAnnual, ttmAnnual, alertAnnual, total: ruleAnnual + ttmAnnual + alertAnnual };
+  const alertAnnual = alertReduction * oncallStaff * TRIAGE_HOURS_PER_ALERT * hourlyRate * 12;
+  return { ruleAnnual, alertAnnual, total: ruleAnnual + alertAnnual };
 }
 
-// Legacy jsx-loader path: expose as window globals (see PR-portal-12 / TD-030z).
+/**
+ * One-time saving of onboarding the tenants with the scaffold tooling instead
+ * of by hand (calcTimeToMarket.totalSavedHours × rate). Not annual.
+ */
+function calcOneTimeSavings({ ttmSavedHours, hourlyRate }) {
+  return { onboarding: ttmSavedHours * hourlyRate };
+}
 
 export {
   calcRuleMaintenance,
   calcAlertStormReduction,
   calcTimeToMarket,
   calcAnnualSavings,
+  calcOneTimeSavings,
 };

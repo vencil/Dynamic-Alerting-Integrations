@@ -97,11 +97,6 @@
       "count": 63
     }
   },
-  "src/interactive/tools/migration-roi-calculator.jsx": {
-    "da/no-hardcoded-px": {
-      "count": 13
-    }
-  },
   "src/interactive/tools/migration-simulator.jsx": {
     "da/no-tailwind-palette": {
       "count": 62
@@ -160,6 +155,11 @@
   "src/interactive/tools/roi-calculator.jsx": {
     "da/no-hardcoded-px": {
       "count": 3
+    }
+  },
+  "src/interactive/tools/roi-calculator/MigrationTab.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 13
     }
   },
   "src/interactive/tools/rule-pack-detail.jsx": {

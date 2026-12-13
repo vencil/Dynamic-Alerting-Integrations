@@ -2,15 +2,11 @@
 title: "Migration ROI Calculator"
 version: v2.9.0
 lang: en
-dependencies: [
-  "migration-roi-calculator/calc.js",
-  "_common/components/MetricCard.jsx"
-]
 ---
 
 import React, { useState, useMemo } from 'react';
-import { MetricCard as MetricCardBase } from './_common/components/MetricCard.jsx';
-import { RULE_PACK_DATA, PACK_ORDER } from './_common/data/rule-packs.js';
+import { MetricCard as MetricCardBase } from '../_common/components/MetricCard.jsx';
+import { RULE_PACK_DATA, PACK_ORDER } from '../_common/data/rule-packs.js';
 
 // PR-portal-14: estimation models extracted to a unit-testable module.
 // estimatePlatformCoverage now takes platformRules (TOTAL_RULES) as an arg.
@@ -20,7 +16,7 @@ import {
   estimateMaintenanceSavings,
   estimateBreakEven,
   estimateAnnualSavings,
-} from './migration-roi-calculator/calc.js';
+} from './migration-calc.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -336,7 +332,7 @@ function DetailsPanel({ title, items }) {
 // Main Component
 // ---------------------------------------------------------------------------
 
-export default function MigrationROICalculator() {
+function MigrationTab() {
   // Input parameters
   const [promqlLines, setPromqlLines] = useState(500);
   const [recordingRules, setRecordingRules] = useState(100);
@@ -577,3 +573,5 @@ export default function MigrationROICalculator() {
     </div>
   );
 }
+
+export { MigrationTab };

@@ -2,15 +2,13 @@
 title: "ROI Calculator"
 version: v2.9.0
 lang: en
-dependencies: [
-  "roi-calculator/calc.js",
-  "_common/components/MetricCard.jsx"
-]
 ---
 
 import React, { useState, useMemo } from 'react';
 import { MetricCard as MetricCardBase } from './_common/components/MetricCard.jsx';
 import { RULE_PACK_DATA, PACK_ORDER } from './_common/data/rule-packs.js';
+import { TabBar, TabPanel, useTabParam } from './_common/components/TabBar.jsx';
+import { MigrationTab } from './roi-calculator/MigrationTab.jsx';
 
 // PR-portal-13: savings/reduction math extracted to a unit-testable module.
 import {
@@ -18,6 +16,7 @@ import {
   calcAlertStormReduction,
   calcTimeToMarket,
   calcAnnualSavings,
+  calcOneTimeSavings,
 } from './roi-calculator/calc.js';
 
 const t = window.__t || ((zh, en) => en);
@@ -326,7 +325,7 @@ function BarChart({ data }) {
 // Main Component
 // ---------------------------------------------------------------------------
 
-export default function ROICalculator() {
+function AdoptionTab() {
   // Quick Estimate mode state
   const [quickTenants, setQuickTenants] = useState(20);
   const [showDetails, setShowDetails] = useState(false);
@@ -354,12 +353,12 @@ export default function ROICalculator() {
     const ttm = calcTimeToMarket({ tenants: quickTenants, manualOnboardMinutes: 120 });
     const annual = calcAnnualSavings({
       ruleSavedHours: rule.savedHours,
-      ttmSavedHours: ttm.totalSavedHours,
       hourlyRate: 75,
       alertReduction: storm.reducedAlerts,
       oncallStaff: 3,
     });
-    return { annual, rule, ttm };
+    const oneTime = calcOneTimeSavings({ ttmSavedHours: ttm.totalSavedHours, hourlyRate: 75 });
+    return { annual, oneTime, rule, ttm };
   }, [quickTenants]);
 
   // Full calculator calculations
@@ -369,12 +368,12 @@ export default function ROICalculator() {
     const ttm = calcTimeToMarket({ tenants, manualOnboardMinutes });
     const annual = calcAnnualSavings({
       ruleSavedHours: rule.savedHours,
-      ttmSavedHours: ttm.totalSavedHours,
       hourlyRate,
       alertReduction: storm.reducedAlerts,
       oncallStaff,
     });
-    return { rule, storm, ttm, annual };
+    const oneTime = calcOneTimeSavings({ ttmSavedHours: ttm.totalSavedHours, hourlyRate });
+    return { rule, storm, ttm, annual, oneTime };
   }, [tenants, packs, changeMinutes, changesPerMonth, oncallStaff, hourlyRate,
       stormsPerMonth, avgAlertsPerStorm, manualOnboardMinutes]);
 
@@ -435,9 +434,15 @@ export default function ROICalculator() {
           />
           <MetricCard
             title={t('月度時間節省', 'Monthly Time Saved')}
-            value={(quickResults.rule.savedHours / 12).toFixed(1)}
+            value={quickResults.rule.savedHours.toFixed(1)}
             unit={t('小時', 'hrs')}
             color="blue"
+          />
+          <MetricCard
+            title={t('一次性 Onboard 節省', 'One-time Onboarding Saving')}
+            value={quickResults.oneTime.onboarding}
+            unit="USD"
+            color="purple"
           />
         </div>
       </div>
@@ -498,7 +503,7 @@ export default function ROICalculator() {
               title={t('年度節省', 'Annual Savings')}
               value={fullResults.annual.total}
               unit="USD"
-              subtitle={t('三項合計', 'Combined total')}
+              subtitle={t('規則維護 + 告警分流，每年', 'Rule maintenance + alert triage, per year')}
               color="green"
             />
             <MetricCard
@@ -522,6 +527,13 @@ export default function ROICalculator() {
               subtitle={`${fullResults.ttm.totalSavedHours.toFixed(1)} ${t('小時節省', 'hrs saved')}`}
               color="purple"
             />
+            <MetricCard
+              title={t('一次性 Onboard 節省', 'One-time Onboarding Saving')}
+              value={fullResults.oneTime.onboarding}
+              unit="USD"
+              subtitle={t('只發生一次，不計入年度', 'Happens once; not in the annual total')}
+              color="purple"
+            />
           </div>
 
           {/* Annual Breakdown Chart */}
@@ -539,11 +551,6 @@ export default function ROICalculator() {
                 label: t('告警風暴壓制（On-call 效率）', 'Alert Storm Suppression (On-call Efficiency)'),
                 value: fullResults.annual.alertAnnual,
                 color: 'amber',
-              },
-              {
-                label: t('Onboard 自動化 (scaffold + migrate)', 'Onboard Automation (scaffold + migrate)'),
-                value: fullResults.annual.ttmAnnual,
-                color: 'purple',
               },
             ]} />
           </div>
@@ -568,14 +575,38 @@ export default function ROICalculator() {
                   'Onboard: Manual YAML authoring + validation vs da-tools scaffold + validate-config + generate-routes (~5 min).'
                 )}</p>
                 <p style={styles.methodologyP}>{t(
-                  '年度 TCO：規則維護 ×12 月 + Onboard 一次性 + 告警壓制 × On-call 人數 × 20% 效率回收 ×12 月。',
-                  'Annual TCO: Rule maintenance ×12mo + Onboard one-time + Alert reduction × on-call staff × 20% efficiency recovery ×12mo.'
+                  '年度節省：規則維護節省時數 ×12 月 + 每則被壓制的告警省下每位 On-call 人員 12 分鐘分流時間 ×12 月，再乘時薪。Onboard 節省只發生一次，另列、不計入年度。',
+                  'Annual savings: rule-maintenance hours saved ×12 months + 12 minutes of triage per suppressed alert per on-call engineer ×12 months, times the hourly rate. The onboarding saving happens once, so it is shown separately and left out of the annual total.'
                 )}</p>
               </div>
             </details>
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tabs: adoption (per-tenant operating savings) and migration (moving an
+// existing PromQL rule estate onto the platform). The migration tab was the
+// stand-alone migration-roi-calculator page; its old key is an alias of
+// ?tab=migration in jsx-loader.
+// ---------------------------------------------------------------------------
+
+const TABS = [
+  { id: 'adoption', label: t('採用效益', 'Adoption') },
+  { id: 'migration', label: t('遷移效益', 'Migration') },
+];
+
+export default function ROICalculator() {
+  const [tab, setTab] = useTabParam(TABS.map((x) => x.id), 'adoption');
+  return (
+    <div>
+      <TabBar tabs={TABS} active={tab} onSelect={setTab} label={t('試算類型', 'Estimate')} />
+      <TabPanel id={tab}>
+        {tab === 'migration' ? <MigrationTab /> : <AdoptionTab />}
+      </TabPanel>
     </div>
   );
 }
