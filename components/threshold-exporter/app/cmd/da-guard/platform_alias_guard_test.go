@@ -45,7 +45,7 @@ func TestGuard_RedundantOverrideAcrossAliasSpellings(t *testing.T) {
 			"mysql_threads_running", "30", false, ""},
 		// Two platform files: the later one's legacy 70 beats the earlier
 		// one's canonical 60, so the tenant's canonical 60 is not the
-		// fallback (platformInherited's per-threshold layering).
+		// fallback (the platform entries laid per threshold).
 		{"later-platform-file-legacy-over-earlier-canonical",
 			map[string]string{
 				"_defaults.yaml": "defaults:\n  mysql_threads_running: 30\n  pg_connections: 100\n",
@@ -86,14 +86,14 @@ func TestGuard_RedundantOverrideAcrossAliasSpellings(t *testing.T) {
 			"mysql_threads_running", "70", false, "    mysql_cpu: 99\n"},
 		// Round 3, B: chain and tenant both on the LEGACY spelling, equal
 		// values — redundant. Pins "a lone legacy spelling is not renamed"
-		// (dropShadowedSpellings): renaming it to the canonical key would
+		// by the guard: renaming it to the canonical key would
 		// hide this hint, and the product test's missed-hint count alone
 		// does not catch that (one lost, one gained).
 		aliasGuardCase{"control-chain-and-tenant-both-legacy-same-value",
 			map[string]string{"_defaults.yaml": "defaults:\n  mysql_cpu: 30\n  pg_connections: 100\n"},
 			"mysql_cpu", "30", true, ""},
 		// Round 3, C: a platform null on the canonical key drops nothing
-		// (mergeOverSpellings' nil skip): the tenant's legacy 30 wins over
+		// (a null threshold writes nothing): the tenant's legacy 30 wins over
 		// it, and deleting it falls back through the null to the chain's
 		// legacy 30 — redundant.
 		aliasGuardCase{"control-platform-null-canonical-keeps-chain-legacy",

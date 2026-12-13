@@ -265,50 +265,6 @@ func (pp *PlatformProfiles) bound(own map[string]any) string {
 	return name
 }
 
-// inherited is the part of the profile a tenant key falls back to when it
-// is deleted from the tenant file — what EffectiveConfig.MergedDefaults (the
-// guard's "inherited value") merges over the chain, below
-// platformInherited. nil when nothing qualifies.
-//
-// Only a non-null profile value, and only for a key the tenant does not
-// write as a mapping (a leaf removed from the tenant's mapping leaves the
-// key set, so the profile does not fill it and the leaf falls back to the
-// chain). A MAPPING profile value (the schedule form, `{default: …}`) over
-// a scalar the tenant writes is kept: deleting the scalar falls back to the
-// profile's mapping merged into the chain — which is what MergedDefaults
-// then holds, so the guard compares the tenant's scalar with its leaves and
-// never calls it redundant. (platformInherited follows the same rule for
-// the platform overlay's values, #2191.) A key the platform overlay sets
-// under any spelling is left out: deleting the tenant's value falls back to the overlay's, not the profile's. The profile is the one
-// `own` (tenant + overlay) elects.
-func (pp *PlatformProfiles) inherited(own, tenantRaw map[string]any, overlay []PlatformBlock) map[string]any {
-	_, profile := pp.profileFor(own)
-	if profile == nil {
-		return nil
-	}
-	platformOnly := make(map[string]any)
-	for _, pb := range overlay {
-		for k, v := range pb.Block {
-			platformOnly[k] = v
-		}
-	}
-	candidates := profileFill(profile, platformOnly, pp.declared, nil)
-	var out map[string]any
-	for k, e := range candidates {
-		if k == "_metadata" || k == "_profile" || e.value == nil {
-			continue
-		}
-		if _, tenantMap := tenantRaw[k].(map[string]any); tenantMap {
-			continue
-		}
-		if out == nil {
-			out = make(map[string]any)
-		}
-		out[k] = e.value
-	}
-	return out
-}
-
 // ============================================================
 // Reload attribution — package main's classifyTenant asks these
 // which tenants a change to the root platform files' `profiles:` feeds,

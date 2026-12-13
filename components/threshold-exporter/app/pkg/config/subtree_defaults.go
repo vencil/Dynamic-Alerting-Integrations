@@ -507,14 +507,11 @@ func needsDoubleQuote(s string) bool {
 // (subtreeLevelRead) — the values this overlay would hand down. It is the
 // one definition both planes use for "this level wrote that spelling": the
 // overlay above (a spelling the same level writes is not displaced) and the
-// walker's MergedDefaults fold (noteSpellingWriters).
+// walker's guard fallback (noteTenantMapOnlyWriters: whether a subtree
+// level writes a reserved key).
 //
-// ⛔ ONE PREDICATE, NOT TWO. The first version asked `level[s]` here and
-// skipped only nil in the walker, so a level writing the canonical spelling
-// as null beside a legacy value counted as "writes both" on /metrics (the
-// shallower canonical value survived and won the canonical-wins dedup) but
-// as "writes only the legacy one" in the guard — which then advised
-// deleting a tenant key whose removal moved /metrics. (#2414 round 2.)
+// ⛔ ONE PREDICATE, NOT TWO: a second definition of "writes" lets the
+// planes disagree on a level that writes a key as null.
 func levelWritesSpelling(level map[string]any, s string) bool {
 	raw, ok := level[s]
 	if !ok {

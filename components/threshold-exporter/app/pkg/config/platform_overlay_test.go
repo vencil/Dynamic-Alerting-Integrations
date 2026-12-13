@@ -29,9 +29,9 @@ func writePlatformTree(t *testing.T, files map[string]string) string {
 }
 
 // ScopeEffective resolves through the same resolver as ResolveEffective, so
-// da-guard sees the platform's per-tenant values; and MergedDefaults — the
-// guard's "what the tenant inherits" — includes them, because deleting a key
-// from the tenant file falls back to the platform value, not the chain's.
+// da-guard sees the platform's per-tenant values; and MergedDefaults — what
+// deleting a judged reserved key falls back to — holds the platform's value,
+// and no threshold key.
 func TestScopeEffective_AppliesPlatformOverlay(t *testing.T) {
 	t.Parallel()
 	dir := writePlatformTree(t, map[string]string{
@@ -58,11 +58,8 @@ func TestScopeEffective_AppliesPlatformOverlay(t *testing.T) {
 	if !reflect.DeepEqual(tx.EffectiveConfig, want) {
 		t.Errorf("tx effective = %v, want %v", tx.EffectiveConfig, want)
 	}
-	if got := tx.MergedDefaults["mysql_connections"]; got != "60" {
-		t.Errorf("tx MergedDefaults.mysql_connections = %v, want the platform's \"60\"", got)
-	}
-	if got := tx.MergedDefaults["redis_x"]; got != 5 {
-		t.Errorf("tx MergedDefaults.redis_x = %v, want the chain's 5", got)
+	if want := map[string]any{"_silent_mode": "warning"}; !reflect.DeepEqual(tx.MergedDefaults, want) {
+		t.Errorf("tx MergedDefaults = %v, want %v (the platform's reserved key, no threshold)", tx.MergedDefaults, want)
 	}
 	if !reflect.DeepEqual(tx.TenantOverridesRaw, map[string]any{"redis_x": "7"}) {
 		t.Errorf("tx TenantOverridesRaw = %v, want the tenant file's block only", tx.TenantOverridesRaw)
@@ -78,6 +75,28 @@ func TestScopeEffective_AppliesPlatformOverlay(t *testing.T) {
 	// Control: a tenant no platform file names is exactly the chain + file.
 	if ty := byID["ty"]; ty == nil || ty.PlatformOverlay != nil || ty.EffectiveConfig["mysql_connections"] != 80 {
 		t.Errorf("ty = %+v, want the chain's 80 and no platform_overlay", ty)
+	}
+}
+
+// A reserved key the tenant writes as a mapping takes nothing from the
+// platform side for MergedDefaults: the tenant's mapping replaces the key
+// wholesale, so deleting a leaf of it falls back to the chain, not to the
+// platform entry's value.
+func TestScopeEffective_MergedDefaultsSkipsATenantMappingKey(t *testing.T) {
+	t.Parallel()
+	dir := writePlatformTree(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_connections: 80\ntenants:\n  tx:\n    _silent_mode: warning\n    _state_maintenance: enable\n",
+		"tx.yaml":        "tenants:\n  tx:\n    _silent_mode:\n      target: warning\n      expires: \"2999-01-01T00:00:00Z\"\n",
+	})
+	scoped, err := ScopeEffective(dir, dir, ScanOptions{}, fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scoped.Tenants) != 1 {
+		t.Fatalf("got %d tenants, want 1", len(scoped.Tenants))
+	}
+	if want := map[string]any{"_state_maintenance": "enable"}; !reflect.DeepEqual(scoped.Tenants[0].MergedDefaults, want) {
+		t.Errorf("tx MergedDefaults = %v, want %v (the tenant's mapping key takes no platform value)", scoped.Tenants[0].MergedDefaults, want)
 	}
 }
 
@@ -145,5 +164,30 @@ func TestPlatformOverlay_FileTheFlatDecodeRejectsSuppliesNothing(t *testing.T) {
 	}
 	if ec.EffectiveConfig["mysql_connections"] != 80 || ec.PlatformOverlay != nil {
 		t.Errorf("tx = %v %+v, want the chain's 80 and no platform_overlay", ec.EffectiveConfig, ec.PlatformOverlay)
+	}
+}
+
+// The profile fills only what the platform entries leave unset, and a null
+// profile value fills nothing: MergedDefaults holds the platform's
+// `_silent_mode` over the profile's, and the chain's `_state_maintenance`
+// under the profile's null.
+func TestScopeEffective_MergedDefaultsProfileUnderPlatform(t *testing.T) {
+	t.Parallel()
+	dir := writePlatformTree(t, map[string]string{
+		"_defaults.yaml":     "defaults:\n  mysql_connections: 80\ntenants:\n  tx:\n    _silent_mode: warning\n    _profile: p1\n",
+		"_profiles.yaml":     "profiles:\n  p1:\n    _silent_mode: critical\n    _state_maintenance: null\n",
+		"sub/_defaults.yaml": "defaults:\n  _state_maintenance: 1\n",
+		"sub/tx.yaml":        "tenants:\n  tx:\n    _silent_mode: warning\n",
+	})
+	scoped, err := ScopeEffective(dir, dir, ScanOptions{}, fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scoped.Tenants) != 1 {
+		t.Fatalf("got %d tenants, want 1", len(scoped.Tenants))
+	}
+	want := map[string]any{"_silent_mode": "warning", "_state_maintenance": 1}
+	if got := scoped.Tenants[0].MergedDefaults; !reflect.DeepEqual(got, want) {
+		t.Errorf("tx MergedDefaults = %v, want %v", got, want)
 	}
 }

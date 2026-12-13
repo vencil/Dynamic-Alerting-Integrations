@@ -181,64 +181,6 @@ func PlatformOverlayFor(files []PlatformFile, tenantID string) []PlatformBlock {
 	return out
 }
 
-// platformInherited is the part of the platform layer a tenant key falls
-// back to when it is deleted from the tenant file — what
-// EffectiveConfig.MergedDefaults (the guard's "inherited value") merges
-// over the chain. nil when nothing qualifies.
-//
-// ⛔ NOT THE WHOLE PLATFORM UNION. The layer replaces per TOP-LEVEL key
-// (tenantSide.lay), so a key the tenant file writes as a mapping (`_routing`,
-// a scheduled `{default: …}`) is replaced wholesale by the tenant's value:
-// a leaf removed from the tenant's mapping falls back to the CHAIN, not to
-// the platform's mapping. Such a key is left out. Every other platform
-// value is kept — including a MAPPING platform value (the schedule form)
-// over a scalar the tenant writes: deleting the scalar falls back to the
-// platform's mapping, so MergedDefaults holds its leaves and the guard never
-// calls the scalar redundant (dropping it made the guard compare the
-// scalar with the chain's value and advise a deletion that moved /metrics).
-// Same rule as PlatformProfiles.inherited. The cost is conservative: a
-// scalar equal to a schedule's value (platform `{default: 80}`, tenant 80)
-// is truly redundant but is not reported — a missed hint, never a wrong one.
-func platformInherited(overlay []PlatformBlock, tenantRaw map[string]any) map[string]any {
-	var out map[string]any
-	for _, pb := range overlay {
-		if out == nil && len(pb.Block) > 0 {
-			out = make(map[string]any)
-		}
-		overlayAcrossSpellings(out, pb.Block) // the walk's layering (tenantSide.lay)
-	}
-	var buf [2]string
-	for k := range out {
-		// The tenant's mapping replaces the platform value under ANY
-		// spelling of the threshold, as it does in the walk (tenantSide.lay).
-		//
-		// ⚠️ Not observable today, measured: with this cross-spelling half
-		// reverted to `tenantRaw[k]`, da-guard's findings are identical on
-		// every tree tried (chain legacy / platform canonical / tenant
-		// legacy mapping, and the mirror). The guard compares a tenant's
-		// leaves only with MergedDefaults under the SAME spelling, and
-		// under that spelling MergedDefaults holds a chain scalar either
-		// way. Kept because it is the #2191 rule stated per threshold —
-		// a leaf dropped from the tenant's mapping falls back to the chain
-		// (/metrics: the mapping still wins over the platform) — and a
-		// consumer reading MergedDefaults per threshold would need it.
-		if _, tenantMap := tenantRaw[k].(map[string]any); tenantMap {
-			delete(out, k)
-			continue
-		}
-		for _, s := range otherSpellings(k, &buf) {
-			if _, tenantMap := tenantRaw[s].(map[string]any); tenantMap {
-				delete(out, k)
-				break
-			}
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
 // ApplyPlatformOverlay is the tenant side's walk (walkTenantSide) through
 // its platform entries, without the profile: the tenant block with the
 // platform keys it does not write filled in — the block itself (no copy)
