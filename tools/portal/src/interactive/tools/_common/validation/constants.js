@@ -15,6 +15,9 @@ purpose: |
   Public API:
     RESERVED_KEYS         Set of reserved tenant keys (_silent_mode, _metadata, ...)
     RESERVED_PREFIXES     Array of the open key prefixes (_state_)
+    isReservedTenantKey(key)  true when a tenant may carry this `_` key:
+                          listed in RESERVED_KEYS or under a RESERVED_PREFIXES
+                          prefix (config-lint reports any other `_` key)
     RECEIVER_TYPES        Array of supported notification receiver types
     TIMING_GUARDRAILS     map of timing param to bounds {min, max, unit}
     UNSAFE_KEYS           Set of prototype-pollution keys parser must reject
@@ -39,6 +42,10 @@ const RESERVED_KEYS = new Set(RESERVED_KEY_REGISTRY.reserved_keys);
 
 const RESERVED_PREFIXES = RESERVED_KEY_REGISTRY.open_prefixes;
 
+function isReservedTenantKey(key) {
+  return RESERVED_KEYS.has(key) || RESERVED_PREFIXES.some((p) => key.startsWith(p));
+}
+
 const RECEIVER_TYPES = ['webhook', 'email', 'slack', 'teams', 'rocketchat', 'pagerduty'];
 
 const TIMING_GUARDRAILS = {
@@ -50,4 +57,4 @@ const TIMING_GUARDRAILS = {
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const MAX_YAML_SIZE = 100000;
 
-export { RESERVED_KEYS, RESERVED_PREFIXES, RECEIVER_TYPES, TIMING_GUARDRAILS, UNSAFE_KEYS, MAX_YAML_SIZE };
+export { RESERVED_KEYS, RESERVED_PREFIXES, isReservedTenantKey, RECEIVER_TYPES, TIMING_GUARDRAILS, UNSAFE_KEYS, MAX_YAML_SIZE };
