@@ -244,12 +244,13 @@ export default function TenantManager() {
 
         <div>
           <FilterBar filters={filters} options={filterOptions} onChange={setFilter} onClear={clearFilters}>
-            {/* Saved views (S#100): hidden when /api/v1/views is unreachable. */}
+            {/* Saved views: hidden when /api/v1/views is unreachable. */}
             <SavedViewsPanel
               currentFilters={viewFilters}
               onApplyView={applyView}
               canWrite={writable}
               savedViews={savedViews}
+              onNotice={(message) => showNotification('warning', message)}
             />
           </FilterBar>
 
