@@ -33,9 +33,9 @@ func TestCustomAlertThreshold_RefusedAsAThresholdKey(t *testing.T) {
 			initGitRepo(t, dir)
 			deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 			h := cfg.ComputeSourceHash([]byte(caTenantYAML))
-			body := `{"base_hash":"` + h + `","custom_alerts":[{"recipe":"threshold","name":"q","metric":"queue_depth",` +
+			body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"queue_depth",` +
 				`"threshold":"` + c.value + `","window":"5m"}]}`
-			resp := putCustomAlerts(t, deps, "db-a", body, "alice@example.com", []string{"dba"})
+			resp := putCustomAlerts(t, deps, "db-a", h, body, "alice@example.com", []string{"dba"})
 			if resp.StatusCode != c.want {
 				b, _ := readBody(resp)
 				t.Fatalf("threshold %q: status = %d, want %d; body: %s", c.value, resp.StatusCode, c.want, b)

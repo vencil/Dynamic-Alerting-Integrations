@@ -22,16 +22,16 @@ func TestPutCustomAlerts_OneReadingOfTheBody(t *testing.T) {
 	t.Parallel()
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
 	for _, tc := range []struct{ name, body, want string }{
-		{"case-only twin", `{"custom_alerts":[{"name":"a"}],"base_hash":"` + h + `","CUSTOM_ALERTS":[]}`,
+		{"case-only twin", `{"custom_alerts":[{"name":"a"}],"CUSTOM_ALERTS":[]}`,
 			`$.CUSTOM_ALERTS: not a field here`},
-		{"duplicate name", `{"custom_alerts":[{"name":"a"}],"base_hash":"` + h + `","custom_alerts":[]}`,
+		{"duplicate name", `{"custom_alerts":[{"name":"a"}],"custom_alerts":[]}`,
 			`$.custom_alerts: name given twice`},
-		{"duplicate inside a recipe", `{"custom_alerts":[{"name":"a","name":"b"}],"base_hash":"` + h + `"}`,
+		{"duplicate inside a recipe", `{"custom_alerts":[{"name":"a","name":"b"}]}`,
 			`$.custom_alerts[0].name: name given twice`},
 		// #4722: encoding/json would store U+FFFD in place of each of these.
-		{"lone surrogate in a recipe", `{"custom_alerts":[{"name":"a\udc00"}],"base_hash":"` + h + `"}`,
+		{"lone surrogate in a recipe", `{"custom_alerts":[{"name":"a\udc00"}]}`,
 			`$: an unpaired surrogate escape \uDC00 at byte 28`},
-		{"bytes that are not UTF-8", "{\"custom_alerts\":[{\"name\":\"a\xfe\"}],\"base_hash\":\"" + h + `"}`,
+		{"bytes that are not UTF-8", "{\"custom_alerts\":[{\"name\":\"a\xfe\"}]}",
 			`$: not valid UTF-8 (byte 28)`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,7 +42,7 @@ func TestPutCustomAlerts_OneReadingOfTheBody(t *testing.T) {
 			path := filepath.Join(dir, "db-a.yaml")
 			before := snapshotFile(t, path)
 
-			resp := putCustomAlerts(t, deps, "db-a", tc.body, "alice@example.com", []string{"dba"})
+			resp := putCustomAlerts(t, deps, "db-a", h, tc.body, "alice@example.com", []string{"dba"})
 			body, _ := readBody(resp)
 			var got struct{ Error string }
 			_ = json.Unmarshal([]byte(body), &got)

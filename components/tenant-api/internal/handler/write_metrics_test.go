@@ -168,8 +168,8 @@ func TestWriteResults_PutPRMode(t *testing.T) {
 
 func TestWriteResults_CustomAlerts(t *testing.T) {
 	t.Parallel()
-	body := `{"base_hash":"` + cfg.ComputeSourceHash([]byte(caTenantYAML)) +
-		`","custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
+	body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
 	for _, tc := range []struct {
 		name     string
 		git      bool
@@ -186,7 +186,7 @@ func TestWriteResults_CustomAlerts(t *testing.T) {
 				initGitRepo(t, dir)
 			}
 			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteResults: &WriteResults{}}
-			resp := putCustomAlerts(t, d, "db-a", body, "alice@example.com", []string{"dba"})
+			resp := putCustomAlerts(t, d, "db-a", h, body, "alice@example.com", []string{"dba"})
 			if resp.StatusCode != tc.status {
 				b, _ := readBody(resp)
 				t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, tc.status, b)
@@ -444,8 +444,7 @@ func TestWriteResults_ClientGone(t *testing.T) {
 	t.Parallel()
 	update := "tenants:\n  t-a:\n    mysql_connections: \"60\"\n"
 	batchBody := `{"operations":[{"tenant_id":"t-a","patch":{"_silent_mode":"warning"}}]}`
-	caBody := `{"base_hash":"` + cfg.ComputeSourceHash([]byte(caTenantYAML)) +
-		`","custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+	caBody := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
 	paths := []struct {
 		name string
 		run  func(t *testing.T, deadline bool) (int, *WriteResults)
@@ -467,6 +466,7 @@ func TestWriteResults_ClientGone(t *testing.T) {
 			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteResults: &WriteResults{}}
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBufferString(caBody))
 			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(caTenantYAML)))
 			return servePopulatingRBAC(t, PutTenantCustomAlerts(d), withCtx(t, req, deadline), "alice@example.com", []string{"dba"}).Code, d.WriteResults
 		}},
 		{"direct batch", func(t *testing.T, deadline bool) (int, *WriteResults) {

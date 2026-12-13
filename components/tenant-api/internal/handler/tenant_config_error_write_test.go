@@ -34,7 +34,7 @@ import (
 )
 
 // wantNotLoadableCode is the error code of the refusal (#2373 review round 3,
-// F4): its own code, not CONFLICT — CONFLICT means "your base_hash is stale,
+// F4): its own code, not CONFLICT — CONFLICT means "your base hash is stale,
 // refresh and retry", which is not what happened here. A literal, not the
 // handler constant, so a rename of the wire value fails here.
 const wantNotLoadableCode = "TENANT_CONFIG_NOT_LOADABLE"
@@ -134,11 +134,11 @@ func TestPutCustomAlerts_RefusesFileExporterRejects(t *testing.T) {
 			list := append(got.CustomAlerts, map[string]any{
 				"recipe": "threshold", "name": "new_y", "metric": "m2", "threshold": "2", "window": "5m",
 			})
-			body, _ := json.Marshal(map[string]any{"base_hash": baseHash, "custom_alerts": list})
+			body, _ := json.Marshal(map[string]any{"custom_alerts": list})
 
 			path := filepath.Join(dir, "db-a.yaml")
 			before := mustRead(t, path)
-			resp := putCustomAlerts(t, deps, "db-a", string(body), "alice@example.com", []string{"dba"})
+			resp := putCustomAlerts(t, deps, "db-a", baseHash, string(body), "alice@example.com", []string{"dba"})
 			rb, _ := readBody(resp)
 			after := mustRead(t, path)
 
@@ -718,8 +718,8 @@ func TestPartialWrites_RefuseBaseThatCannotRoundTrip(t *testing.T) {
 			}
 
 			// PUT .../custom-alerts: 409 with the generator's reason.
-			body, _ := json.Marshal(map[string]any{"base_hash": got.SourceHash, "custom_alerts": append(got.CustomAlerts, list...)})
-			resp := putCustomAlerts(t, deps, "db-a", string(body), "alice@example.com", []string{"dba"})
+			body, _ := json.Marshal(map[string]any{"custom_alerts": append(got.CustomAlerts, list...)})
+			resp := putCustomAlerts(t, deps, "db-a", got.SourceHash, string(body), "alice@example.com", []string{"dba"})
 			rb, _ := readBody(resp)
 			var env map[string]any
 			if err := json.Unmarshal([]byte(rb), &env); err != nil {
@@ -780,9 +780,9 @@ func TestPartialWrites_NeverQuoteAnotherTenantsValue(t *testing.T) {
 			file := "tenants:\n  db-a:\n    mysql_connections: \"70\"\n" + rejExistingAlert + "  db-z:\n" + other
 			dir := rejDir(t, file)
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
-			body, _ := json.Marshal(map[string]any{"base_hash": cfg.ComputeSourceHash([]byte(file)),
+			body, _ := json.Marshal(map[string]any{
 				"custom_alerts": []map[string]any{{"recipe": "threshold", "name": "n", "metric": "m", "threshold": "2", "window": "5m"}}})
-			resp := putCustomAlerts(t, deps, "db-a", string(body), "alice@example.com", []string{"dba"})
+			resp := putCustomAlerts(t, deps, "db-a", cfg.ComputeSourceHash([]byte(file)), string(body), "alice@example.com", []string{"dba"})
 			ca, _ := readBody(resp)
 			res := applyPatch(context.Background(), newTestWriter(dir), dir,
 				BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}, "op@example.com")
