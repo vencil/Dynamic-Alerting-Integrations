@@ -28,6 +28,7 @@ SCRIPT = ROOT / "scripts" / "ops" / "go_clock_shift.py"
 sys.path.insert(0, str(ROOT / "scripts" / "ops"))
 
 import go_clock_shift as gcs  # noqa: E402
+from _platform_fs import symlink_or_skip  # noqa: E402
 
 # The shape of Go 1.26's Now(), trimmed to what the edit looks at.
 NOW_GO = textwrap.dedent("""\
@@ -364,7 +365,7 @@ def test_cleanup_deletes_nothing_outside_tmpdir(tmp_path):
 def test_cleanup_follows_no_symlink(tmp_path):
     real = _scratch(tmp_path, "real/goroot-shifted-x", gcs.patch_source(NOW_GO, 86400 * 10))
     link = tmp_path / "tmpdir" / "goroot-shifted-link"
-    link.symlink_to(real.parent)
+    symlink_or_skip(real.parent, link)
     (real / "src").chmod(0o500)
     try:
         proc = _cleanup(tmp_path, link / "goroot")
