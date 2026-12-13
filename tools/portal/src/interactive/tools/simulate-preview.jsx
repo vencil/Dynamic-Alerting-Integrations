@@ -2,10 +2,6 @@
 title: "Simulate Preview Widget"
 version: v2.9.0
 lang: en
-dependencies: [
-  "_common/hooks/useDebouncedValue.js",
-  "_common/components/Loading.jsx"
-]
 ---
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -215,6 +211,9 @@ function SimulatePreview() {
         if (controller.signal.aborted) return;
         setErrorInfo({ message: err.message, status: err.status, notProvided: !!err.notProvided });
         setStatus(STATUS.ERROR);
+        // This deployment has no simulate endpoint: every later edit would
+        // get the same answer, so stop sending one per keystroke.
+        if (err.notProvided) setAutoSimulate(false);
       });
 
     return () => controller.abort();
@@ -384,6 +383,10 @@ function SimulatePreview() {
                 {t('此部署不提供模擬預覽', 'Simulate preview not provided')}
               </div>
               <div className="mt-1 break-words">{errorInfo.message}</div>
+              <div className="mt-1">
+                {t('已關閉自動 Simulate：每次編輯都會得到同樣的回應。',
+                  'Auto-simulate is off: every edit would get the same answer.')}
+              </div>
             </div>
           )}
 
