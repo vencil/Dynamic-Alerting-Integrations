@@ -50,14 +50,19 @@ def dispatcher_subcommands(ops_dir: Path = OPS_DIR) -> Dict[str, Set[str]]:
     never an empty map: an empty map would wave every invocation through.
     """
     import importlib.util
-    for p in (str(ops_dir), str(ops_dir.parent)):
-        if p not in sys.path:
-            sys.path.insert(0, p)
     out: Dict[str, Set[str]] = {}
     for path in sorted(ops_dir.glob("*_dispatch.py")):
         spec = importlib.util.spec_from_file_location(f"_datools_cmds_{path.stem}", path)
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        # The dispatchers import their siblings, so *ops_dir* goes on the path
+        # for the load only: left there, it would shadow the real dispatchers
+        # for every later ``import guard_dispatch`` in the same process.
+        saved = list(sys.path)
+        sys.path[:0] = [str(ops_dir), str(ops_dir.parent)]
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            sys.path[:] = saved
         disp = getattr(module, "_DISPATCHER", None)
         if disp is None or not getattr(disp, "cli_alias", "") or not disp.subcommands:
             raise RuntimeError(f"{path.name}: no _DISPATCHER with a cli_alias and subcommands")

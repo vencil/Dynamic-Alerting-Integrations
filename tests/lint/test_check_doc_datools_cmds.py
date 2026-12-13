@@ -143,6 +143,16 @@ class TestSubcommandMapIsReadFromTheDispatchers:
         assert [(i.check, i.message) for i in issues] == [
             ("datools-bad-subcommand", "da-tools zeta 'stop' is not a subcommand (valid: run)")]
 
+    def test_reading_the_dispatchers_leaves_the_import_path_as_it_was(self, tmp_path):
+        # A dispatcher dir left on sys.path shadows the real dispatchers for
+        # every later `import guard_dispatch` in the same pytest process.
+        ops = tmp_path / "ops"
+        self._fake(ops, "guard_dispatch.py", "_DISPATCHER = types.SimpleNamespace("
+                   "cli_alias='guard', subcommands={'x'})\n")
+        before = list(sys.path)
+        mod.dispatcher_subcommands(ops)
+        assert sys.path == before
+
     @pytest.mark.parametrize("files", [
         {},
         {"guard_dispatch.py": "X = 1\n"},
