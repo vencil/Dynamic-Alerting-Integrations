@@ -1180,3 +1180,11 @@ def test_a_bundle_input_outside_the_portal_and_docs_is_read(tmp_path, monkeypatc
     assert got == rc, out
     if rc == 1:
         assert "docs/assets/page.json:1: [Wave N]" in out, out
+
+
+def test_a_yaml_key_written_twice_is_not_read():
+    """#4111: the lint reads fetched YAML the strict way: a repeated key is
+    an error (`ValueError`, which the caller reports), not a last-one-wins
+    value."""
+    with pytest.raises(ValueError, match="(?i)duplicate"):
+        ccl.yaml_string_nodes("t: fine\nt: Wave 2\n")

@@ -1154,9 +1154,10 @@ def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
     may (``"a\\nb"``): its value, newlines joined by spaces, is one node at
     the line it starts on — as is a folded value whose match spans lines."""
     import yaml  # noqa: PLC0415 - only a portal that ships YAML needs it
+    from _lib_yaml_strict import strict_compose_all  # noqa: PLC0415
     try:
-        docs = list(yaml.compose_all(text, Loader=yaml.SafeLoader))
-    except yaml.YAMLError as e:
+        docs = strict_compose_all(text)
+    except yaml.YAMLError as e:   # a repeated key included (#4111)
         raise ValueError(str(e)) from None
     lines = text.split("\n")
     out: list[tuple[int, int, str]] = []

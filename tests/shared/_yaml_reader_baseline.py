@@ -91,7 +91,7 @@ ALLOWED = {
     ('scripts/tools/lint/check_cli_contract.py', 'load_baseline'):
         (1, "the CLI-contract baseline ledger, this lint's own data"),
     ('scripts/tools/lint/check_codename_leak.py', 'yaml_string_nodes'):
-        (2, "a YAML data file the portal fetches (fetchPageData), read by the browser only: the lint reads its string scalars to scan them (#4570)"),
+        (1, "a YAML data file the portal fetches (fetchPageData), read by the browser only: the lint reads its string scalars to scan them (#4570)"),
     ('scripts/tools/lint/check_commit_scope_doc.py', 'extract_sot_scopes'):
         (1, 'the commit-scope source of truth, a repo data file read only by lints'),
     ('scripts/tools/lint/check_cross_ns_url_consistency.py', 'load_config'):

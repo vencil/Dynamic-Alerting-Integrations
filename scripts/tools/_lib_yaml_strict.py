@@ -234,3 +234,20 @@ def strict_safe_load_all(stream: Any, *, loader: Optional[type] = None) -> Itera
             yield loader.get_data()
     finally:
         loader.dispose()
+
+
+def strict_compose_all(stream: Any) -> "list[yaml.Node]":
+    """``yaml.compose_all`` (the node trees, with their source positions)
+    that raises :class:`DuplicateKeyError` on a repeated key, for a reader
+    that needs where a value stands rather than the value. Every document
+    is composed and checked before any is returned."""
+    loader = StrictSafeLoader(stream)
+    try:
+        nodes = []
+        while loader.check_node():
+            node = loader.get_node()
+            raise_on_duplicate_key(node)
+            nodes.append(node)
+        return nodes
+    finally:
+        loader.dispose()
