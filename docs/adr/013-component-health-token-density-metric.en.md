@@ -83,7 +83,6 @@ In the registry, `threshold-heatmap` has an empty `appears_in`; under the old si
   - sre
 # ...
   journey_phase: monitor
-  hub_section: advanced
   appears_in: []
 ```
 

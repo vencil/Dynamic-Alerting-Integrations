@@ -20,7 +20,7 @@
   .hero {
     background: var(--da-color-hero-bg);
     color: var(--da-color-hero-fg);
-    padding: 56px 24px 48px;
+    padding: 40px 24px 32px;
     text-align: center;
   }
   .hero-inner { max-width: 880px; margin: 0 auto; }
@@ -48,38 +48,20 @@
     font-size: 1.05rem;
     line-height: 1.6;
     max-width: 560px;
-    margin: 0 auto 32px;
+    margin: 0 auto;
   }
 
-  /* ── Stats bar ── */
+  /* ── Platform summary (counts; kept below the tasks, not in the hero) ── */
   .stats {
     display: flex;
-    justify-content: center;
-    gap: 24px;
+    gap: 8px 24px;
     flex-wrap: wrap;
-    margin-bottom: 36px;
+    margin-bottom: 32px;
+    font-size: 0.82rem;
+    color: var(--da-color-muted);
   }
-  .stat {
-    background: var(--da-color-stat-bg);
-    border: 1px solid var(--da-color-stat-border);
-    border-radius: 8px;
-    padding: 10px 20px;
-    text-align: center;
-    min-width: 120px;
-  }
-  .stat-value {
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: var(--da-color-hero-accent);
-    line-height: 1;
-  }
-  .stat-label {
-    font-size: 0.75rem;
-    color: var(--da-color-hero-muted);
-    margin-top: 4px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
+  .stat { display: inline-flex; align-items: baseline; gap: 6px; }
+  .stat-value { font-weight: 700; color: var(--da-color-fg); }
 
   /* ── Main content ── */
   .main {
@@ -87,48 +69,6 @@
     margin: 0 auto;
     padding: 48px 24px 64px;
   }
-
-  /* ── Quick Access strip ── */
-  .quick-access {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 32px;
-    padding: 16px;
-    background: var(--da-color-accent-soft);
-    border: 1px solid var(--da-color-card-border);
-    border-radius: 12px;
-  }
-  .quick-access-label {
-    width: 100%;
-    font-size: 0.7rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--da-color-accent);
-    margin-bottom: 4px;
-  }
-  a.qa-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border-radius: 8px;
-    font-size: 0.82rem;
-    font-weight: 600;
-    text-decoration: none;
-    color: var(--da-color-fg);
-    background: var(--da-color-card-bg);
-    border: 1px solid var(--da-color-card-border);
-    box-shadow: var(--da-color-card-shadow);
-    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
-  }
-  a.qa-chip:hover {
-    border-color: var(--da-color-card-hover-border);
-    box-shadow: var(--da-color-card-hover-shadow);
-    transform: translateY(-1px);
-  }
-  .qa-icon { font-size: 1rem; }
 
   /* ── Section title with journey phase filter ── */
   .section-header {
@@ -271,55 +211,73 @@
     letter-spacing: 0.02em;
   }
 
-  /* ── Journey phase indicator on cards ── */
-  .card-journey-indicator {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 2px 8px;
-    border-radius: 4px;
-    background: var(--da-color-tag-bg);
-    color: var(--da-color-tag-fg);
+  /* ── Role entries (?role=<role>) and the chosen role's tasks ── */
+  .role-cards, .task-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-bottom: 40px;
   }
-
-  /* ── Role filter ── */
-  .filter-controls {
-    margin-bottom: 32px;
-    padding: 16px;
-    background: var(--da-color-accent-soft);
-    border: 1px solid var(--da-color-card-border);
-    border-radius: 12px;
-  }
-  .filter-label {
-    font-size: 0.7rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--da-color-accent);
-    margin-bottom: 12px;
-    display: block;
-  }
-  .filter-buttons {
+  a.role-card, a.task-card {
     display: flex;
-    gap: 8px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px;
+    border-radius: 12px;
+    text-decoration: none;
+    color: inherit;
+    background: var(--da-color-card-bg);
+    border: 1px solid var(--da-color-card-border);
+    box-shadow: var(--da-color-card-shadow);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  a.role-card:hover, a.task-card:hover {
+    border-color: var(--da-color-card-hover-border);
+    box-shadow: var(--da-color-card-hover-shadow);
+  }
+  a.role-card[aria-current="true"] {
+    border: 2px solid var(--da-color-accent);
+    background: var(--da-color-accent-soft);
+  }
+  .role-card-title, .task-card-title { font-size: 1.05rem; font-weight: 600; }
+  .role-card-desc, .task-card-tool { font-size: 0.85rem; color: var(--da-color-muted); line-height: 1.5; }
+  .task-card .card-icon { margin-bottom: 4px; }
+  /* Once a role is chosen the entries shrink to a switcher, so the tasks
+     are on the first screen. */
+  .role-cards[data-chosen] { grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 24px; }
+  .role-cards[data-chosen] a.role-card { padding: 10px 12px; text-align: center; justify-content: center; }
+  .role-cards[data-chosen] .role-card-title { font-size: 0.9rem; }
+  .role-cards[data-chosen] .role-card-desc { display: none; }
+  .role-tasks-head {
+    display: flex;
     flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 16px;
   }
-  .role-filter {
-    padding: 6px 14px; border-radius: 20px; font-size: 0.75rem; font-weight: 500;
-    border: 1px solid var(--da-color-card-border); background: var(--da-color-card-bg); color: var(--da-color-muted);
-    cursor: pointer; transition: all 0.2s;
+  .role-tasks-head h2 { font-size: 1.15rem; font-weight: 700; }
+  .main a.text-link {
+    color: var(--da-color-accent);
+    text-decoration: underline;
+    font-size: 0.85rem;
+    display: inline-block;
+    padding: 4px 0;
   }
-  .role-filter:hover { border-color: var(--da-color-accent); color: var(--da-color-accent); }
-  .role-filter.active { background: var(--da-color-accent); color: #fff; border-color: var(--da-color-accent); }
-  /* LD-1 (#962): low-key view-state hint (symmetric: focus cue in All state,
-     reset cue when filtered); hidden only before cards load / on empty page */
+  .phase-section { margin-bottom: 32px; }
+  .phase-section[hidden] { display: none; }
+  details.all-tools { margin-bottom: 48px; }
+  details.all-tools > summary {
+    cursor: pointer;
+    padding: 12px 0;
+    margin-bottom: 16px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--da-color-section-border);
+  }
   .filter-hint {
-    margin: 10px 0 0 0;
-    font-size: 0.72rem;
+    margin: 0 0 20px 0;
+    font-size: 0.85rem;
     color: var(--da-color-muted);
   }
   .filter-hint[hidden] { display: none; }
@@ -534,9 +492,7 @@
 
   /* ── Language toggle ── */
   #lang-toggle {
-    position: absolute;
-    top: 24px;
-    right: 24px;
+    margin-top: 16px;
     padding: 6px 12px;
     border: 1px solid var(--da-color-hero-accent);
     background: transparent;
@@ -550,20 +506,6 @@
     background: var(--da-color-hero-accent);
   }
 
-  /* ── Tour overlay ── */
-  .tour-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 999; display: none; }
-  .tour-overlay.active { display: block; }
-  .tour-tooltip {
-    position: absolute; z-index: 1000; background: var(--da-color-card-bg); color: var(--da-color-fg); border-radius: 12px; padding: 16px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.3); display: none; max-width: 320px;
-  }
-  .tour-step-indicator { font-size: 0.7rem; color: var(--da-color-muted); margin-bottom: 8px; }
-  .tour-tooltip h4 { font-size: 1rem; margin-bottom: 8px; }
-  .tour-tooltip p { font-size: 0.88rem; margin-bottom: 14px; line-height: 1.5; }
-  .tour-actions { display: flex; gap: 8px; }
-  .tour-btn { padding: 6px 14px; border-radius: 6px; border: 1px solid var(--da-color-card-border); background: var(--da-color-card-bg); color: var(--da-color-fg); cursor: pointer; font-size: 0.8rem; font-weight: 500; transition: all 0.2s; }
-  .tour-btn-next { border-color: var(--da-color-accent); color: var(--da-color-accent); }
-  .tour-btn-next:hover { background: var(--da-color-accent); color: #fff; }
-  .tour-highlight { outline: 3px solid var(--da-color-accent); outline-offset: 2px; border-radius: 12px; }
 
   /* ── Accessibility: Skip link ── */
   .skip-link {
@@ -584,14 +526,11 @@
 
   /* ── Responsive design ── */
   @media (max-width: 640px) {
-    .hero-inner { padding: 32px 16px 24px; }
+    .hero { padding: 24px 16px 20px; }
     .hero-inner h1 { font-size: 1.5rem; }
-    .stats { flex-direction: column; gap: 12px; }
     .cards { grid-template-columns: 1fr; }
     .section-title { font-size: 0.72rem; }
-    .filter-buttons { gap: 4px; }
-    .role-filter { font-size: 0.7rem; padding: 4px 10px; }
-    .qa-chip { font-size: 0.75rem; padding: 8px 14px; }
+    .role-cards:not([data-chosen]), .task-cards { grid-template-columns: 1fr; }
     .flow-cards { grid-template-columns: 1fr; }
   }
   @media (max-width: 768px) {
@@ -616,6 +555,15 @@
   document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
   window.__DA_THEME_PREF = pref;
 })();
+// Language: decided before any script that renders text reads it.
+(function() {
+  var stored = null;
+  try { stored = localStorage.getItem('__da_lang_pref'); } catch(e) {}
+  var lang = stored === 'zh' || stored === 'en' ? stored
+    : (navigator.language && navigator.language.indexOf('zh') === 0 ? 'zh' : 'en');
+  window.__DA_HUB_LANG = lang;
+  document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-Hant' : 'en');
+})();
 </script>
 </head>
 <body>
@@ -633,75 +581,87 @@
       <span id="hero-title">Dynamic Alerting — Interactive Tools Hub</span>
     </h1>
     <p class="hero-desc" id="hero-desc">
-      Explore the tools organized by your user journey. Build, configure, monitor, and troubleshoot with guided flows and interactive utilities.
+      Tools grouped by where you are in the journey. Pick your role to see what you do most.
     </p>
-
-    <!-- Stats bar: each value is counted from the data it names (tools:
-         dist/tool-registry.json, packs: platform-data.json, flows:
-         flows.json); "—" until then, and when that data cannot be read.
-         check_hub_badge_drift.py refuses a number written here. -->
-    <div class="stats">
-      <div class="stat">
-        <div class="stat-value" data-stat="tools">—</div>
-        <div class="stat-label">Interactive Tools</div>
-      </div>
-      <div class="stat">
-        <div class="stat-value" data-stat="packs">—</div>
-        <div class="stat-label">Rule Packs</div>
-      </div>
-      <div class="stat">
-        <div class="stat-value" data-stat="flows">—</div>
-        <div class="stat-label">Guided Flows</div>
-      </div>
-    </div>
-
-    <button id="lang-toggle" aria-label="Switch language" style="position: relative; margin-top: 20px;">中文 / EN</button>
+    <button id="lang-toggle" aria-label="Switch language">中文 / EN</button>
   </div>
 </header>
 
 <!-- Main content -->
 <div class="main" id="main-content" role="main">
 
-  <!-- Quick Access strip -->
-  <div class="quick-access">
-    <div class="quick-access-label"><span aria-hidden="true">⭐</span> QUICK ACCESS</div>
-    <a class="qa-chip" href="../assets/jsx-loader.html?component=wizard" data-audience="platform,domain,tenant">
-      <span class="qa-icon" aria-hidden="true">🚀</span>
-      <span id="qa-wizard">Getting Started</span>
-    </a>
-    <a class="qa-chip" href="../assets/jsx-loader.html?component=playground" data-audience="platform,tenant">
-      <span class="qa-icon" aria-hidden="true">⚙️</span>
-      <span id="qa-playground">YAML Syntax Check</span>
-    </a>
-    <a class="qa-chip" href="../assets/jsx-loader.html?component=health-dashboard&amp;tab=platform" data-audience="platform">
-      <span class="qa-icon" aria-hidden="true">📊</span>
-      <span id="qa-platform-health">Platform Health</span>
-    </a>
-    <a class="qa-chip" href="../assets/jsx-loader.html?component=self-service-portal" data-audience="platform,domain,tenant">
-      <span class="qa-icon" aria-hidden="true">🔧</span>
-      <span id="qa-self-service-portal">Self-Service Portal</span>
-    </a>
-    <a class="qa-chip" href="../assets/jsx-loader.html?component=glossary" data-audience="platform,domain,tenant">
-      <span class="qa-icon" aria-hidden="true">📚</span>
-      <span id="qa-glossary">Glossary</span>
-    </a>
-  </div>
+  <!-- Role entries: drawn from the registry's roles: (dist/tool-registry.json).
+       Each is a link to ?role=<role>, so a chosen view can be shared. -->
+  <section id="roles" aria-labelledby="roles-title">
+    <h2 class="section-header section-title" id="roles-title">Start with your role</h2>
+    <div class="role-cards" id="role-cards"></div>
+  </section>
 
-  <!-- Filter controls -->
-  <div class="filter-controls">
-    <span class="filter-label">FILTER BY ROLE</span>
-    <div class="filter-buttons">
-      <button class="role-filter active" data-role="all" id="filter-all" aria-pressed="true">All</button>
-      <button class="role-filter" data-role="platform" aria-pressed="false">Platform Engineers</button>
-      <button class="role-filter" data-role="domain" aria-pressed="false">Domain Experts</button>
-      <button class="role-filter" data-role="tenant" aria-pressed="false">Tenants</button>
-      <button class="role-filter" data-role="sre" aria-pressed="false">SRE</button>
+  <!-- The chosen role's tasks (the registry's roles[].tasks). -->
+  <section id="role-tasks" aria-labelledby="role-tasks-title" hidden>
+    <div class="role-tasks-head">
+      <h2 id="role-tasks-title"></h2>
+      <a class="text-link" id="role-clear" href="./">Change role</a>
     </div>
-    <!-- LD-1 (#962): low-key view-state hint (focus cue in the All state,
-         reset cue when filtered); populated + toggled by the role-filter
-         script; hidden before cards load / on empty page. -->
+    <div class="task-cards" id="task-cards"></div>
+  </section>
+
+  <!-- Every public tool, by journey phase. Open when no role is chosen;
+       with a role, folded and narrowed to the tools that role can use. -->
+  <details class="all-tools" id="all-tools" open>
+    <summary><span id="all-tools-title">All tools</span></summary>
     <p class="filter-hint" id="filter-hint" hidden></p>
-  </div>
+
+    <section class="phase-section" data-phase="deploy">
+      <div class="section-header">
+        <h3 class="section-title">
+          <span aria-hidden="true">🚀</span> <span id="phase-title-deploy">Deploy</span>
+          <span class="journey-phase-badge deploy" id="deploy-badge">{N} Tools</span>
+        </h3>
+      </div>
+      <div class="cards" id="deploy-cards"></div>
+    </section>
+
+    <section class="phase-section" data-phase="configure">
+      <div class="section-header">
+        <h3 class="section-title">
+          <span aria-hidden="true">⚙️</span> <span id="phase-title-configure">Configure</span>
+          <span class="journey-phase-badge configure" id="configure-badge">{N} Tools</span>
+        </h3>
+      </div>
+      <div class="cards" id="configure-cards"></div>
+    </section>
+
+    <section class="phase-section" data-phase="monitor">
+      <div class="section-header">
+        <h3 class="section-title">
+          <span aria-hidden="true">📊</span> <span id="phase-title-monitor">Monitor</span>
+          <span class="journey-phase-badge monitor" id="monitor-badge">{N} Tools</span>
+        </h3>
+      </div>
+      <div class="cards" id="monitor-cards"></div>
+    </section>
+
+    <section class="phase-section" data-phase="troubleshoot">
+      <div class="section-header">
+        <h3 class="section-title">
+          <span aria-hidden="true">🔧</span> <span id="phase-title-troubleshoot">Troubleshoot</span>
+          <span class="journey-phase-badge troubleshoot" id="troubleshoot-badge">{N} Tools</span>
+        </h3>
+      </div>
+      <div class="cards" id="troubleshoot-cards"></div>
+    </section>
+
+    <section class="phase-section" data-phase="reference">
+      <div class="section-header">
+        <h3 class="section-title">
+          <span aria-hidden="true">📚</span> <span id="phase-title-reference">Reference</span>
+          <span class="journey-phase-badge reference" id="reference-badge">{N} Tools</span>
+        </h3>
+      </div>
+      <div class="cards" id="reference-cards"></div>
+    </section>
+  </details>
 
   <!-- Guided Flows section -->
   <div style="margin-bottom: 48px;">
@@ -740,74 +700,24 @@
     </details>
   </div>
 
-  <!-- DEPLOY phase -->
-  <div style="margin-bottom: 48px;">
-    <div class="section-header">
-      <div class="section-title">
-        <span aria-hidden="true">🚀</span> Deploy
-        <span class="journey-phase-badge deploy" id="deploy-badge">{N} Tools</span>
-      </div>
+  <!-- Platform summary: each value is counted from the data it names
+       (tools: dist/tool-registry.json, packs: platform-data.json, flows:
+       flows.json); "—" until then, and when that data cannot be read.
+       check_hub_badge_drift.py refuses a number written here. -->
+  <div class="stats" aria-label="Platform summary">
+    <div class="stat">
+      <span class="stat-value" data-stat="tools">—</span>
+      <span class="stat-label" id="stat-label-tools">tools</span>
     </div>
-    <div class="cards" id="deploy-cards"></div>
-  </div>
-
-  <!-- CONFIGURE phase -->
-  <div style="margin-bottom: 48px;">
-    <div class="section-header">
-      <div class="section-title">
-        <span aria-hidden="true">⚙️</span> Configure
-        <span class="journey-phase-badge configure" id="configure-badge">{N} Tools</span>
-      </div>
+    <div class="stat">
+      <span class="stat-value" data-stat="packs">—</span>
+      <span class="stat-label" id="stat-label-packs">Rule Packs</span>
     </div>
-    <div class="cards" id="configure-cards"></div>
-  </div>
-
-  <!-- MONITOR phase -->
-  <div style="margin-bottom: 48px;">
-    <div class="section-header">
-      <div class="section-title">
-        <span aria-hidden="true">📊</span> Monitor
-        <span class="journey-phase-badge monitor" id="monitor-badge">{N} Tools</span>
-      </div>
+    <div class="stat">
+      <span class="stat-value" data-stat="flows">—</span>
+      <span class="stat-label" id="stat-label-flows">guided flows</span>
     </div>
-    <div class="cards" id="monitor-cards"></div>
   </div>
-
-  <!-- TROUBLESHOOT phase -->
-  <div style="margin-bottom: 48px;">
-    <div class="section-header">
-      <div class="section-title">
-        <span aria-hidden="true">🔧</span> Troubleshoot
-        <span class="journey-phase-badge troubleshoot" id="troubleshoot-badge">{N} Tools</span>
-      </div>
-    </div>
-    <div class="cards" id="troubleshoot-cards"></div>
-  </div>
-
-  <!-- REFERENCE phase -->
-  <div style="margin-bottom: 48px;">
-    <div class="section-header">
-      <div class="section-title">
-        <span aria-hidden="true">📚</span> <span id="phase-title-reference">Reference</span>
-        <span class="journey-phase-badge reference" id="reference-badge">{N} Tools</span>
-      </div>
-    </div>
-    <div class="cards" id="reference-cards"></div>
-  </div>
-
-  <!-- INTERNAL phase — maintainer-only tools, collapsed by default -->
-  <details style="margin-bottom: 48px;">
-    <summary style="cursor: pointer; padding: var(--da-space-2, 8px) 0;">
-      <span class="section-title" style="display: inline-flex; align-items: center; gap: var(--da-space-2, 8px);">
-        <span aria-hidden="true">🔧</span> <span id="phase-title-internal">Internal / Maintainer Tools</span>
-        <span class="journey-phase-badge reference" id="internal-badge">{N} Tools</span>
-      </span>
-    </summary>
-    <p style="margin: var(--da-space-2, 8px) 0 var(--da-space-3, 12px) 0; font-size: var(--da-font-size-sm, 14px); color: var(--da-color-fg, #6b7280);" id="internal-blurb">
-      Tools used by the platform release / maintenance team — not part of the tenant or SRE journey.
-    </p>
-    <div class="cards" id="internal-cards"></div>
-  </details>
 
   <!-- Documentation links -->
   <div style="margin-bottom: 32px;">
@@ -849,40 +759,36 @@
   </p>
 </footer>
 
-<!-- Tour overlay & tooltip -->
-<div class="tour-overlay" id="tour-overlay"></div>
-<div class="tour-tooltip" id="tour-tooltip"></div>
-
 <script>
 (function() {
-  // Global language state
-  window.__DA_HUB_LANG = 'en';
-
-  // i18n strings
+  // i18n strings for the static elements (by id). Language is decided in
+  // the <head> (window.__DA_HUB_LANG) before any script here runs.
   var i18n = {
     en: {
       'hero-title': 'Dynamic Alerting — Interactive Tools Hub',
-      'hero-desc': 'Explore {N} tools organized by your user journey. Build, configure, monitor, and troubleshoot with guided flows and interactive utilities.',
-      'qa-wizard': 'Getting Started',
-      'qa-playground': 'YAML Syntax Check',
-      'qa-platform-health': 'Platform Health',
-      'qa-self-service-portal': 'Self-Service Portal',
-      'qa-glossary': 'Glossary',
+      'hero-desc': '{N} tools, grouped by where you are in the journey. Pick your role to see what you do most.',
+      'roles-title': 'Start with your role',
+      'role-clear': 'Change role',
+      'all-tools-title': 'All tools',
       'flows-title': 'Guided Flows',
       'flows-desc': 'Step-by-step interactive paths to accomplish key tasks. Track your progress across the platform.',
       'analytics-label': 'Your Progress',
       'analytics-empty': 'No usage data yet. Start any Guided Flow to see progress analytics.',
       'builder-title': 'Build Custom Flow',
       'builder-btn-label': 'Launch Custom Flow',
+      'phase-title-deploy': 'Deploy',
+      'phase-title-configure': 'Configure',
+      'phase-title-monitor': 'Monitor',
+      'phase-title-troubleshoot': 'Troubleshoot',
+      'phase-title-reference': 'Reference',
       'deploy-badge': '{N} Tools',
       'configure-badge': '{N} Tools',
       'monitor-badge': '{N} Tools',
       'troubleshoot-badge': '{N} Tools',
       'reference-badge': '{N} Tools',
-      'internal-badge': '{N} Tools',
-      'phase-title-reference': 'Reference',
-      'phase-title-internal': 'Internal / Maintainer Tools',
-      'internal-blurb': 'Tools used by the platform release / maintenance team — not part of the tenant or SRE journey.',
+      'stat-label-tools': 'tools',
+      'stat-label-packs': 'Rule Packs',
+      'stat-label-flows': 'guided flows',
       'docs-title': 'Documentation',
       'link-readme-text': 'README',
       'link-arch-text': 'Architecture',
@@ -895,27 +801,29 @@
     },
     zh: {
       'hero-title': '動態告警平台 — 互動工具中心',
-      'hero-desc': '探索 {N} 個按用戶旅程組織的工具。使用引導式流程和互動工具進行構建、配置、監控和故障排除。',
-      'qa-wizard': '入門精靈',
-      'qa-playground': 'YAML 語法檢查',
-      'qa-platform-health': '平台健康',
-      'qa-self-service-portal': '租戶自助入口',
-      'qa-glossary': '術語表',
+      'hero-desc': '{N} 個工具，依使用旅程分段。先選你的角色，看你最常做的事。',
+      'roles-title': '從你的角色開始',
+      'role-clear': '換個角色',
+      'all-tools-title': '全部工具',
       'flows-title': '引導式流程',
       'flows-desc': '分步互動路徑，完成平台上的關鍵任務。追蹤您在平台上的進度。',
       'analytics-label': '您的進度',
       'analytics-empty': '尚無使用紀錄。開始任一引導式流程後即顯示進度分析。',
       'builder-title': '構建自訂流程',
       'builder-btn-label': '啟動自訂流程',
+      'phase-title-deploy': '部署',
+      'phase-title-configure': '設定',
+      'phase-title-monitor': '監控',
+      'phase-title-troubleshoot': '排錯',
+      'phase-title-reference': '參考資料',
       'deploy-badge': '{N} 個工具',
       'configure-badge': '{N} 個工具',
       'monitor-badge': '{N} 個工具',
       'troubleshoot-badge': '{N} 個工具',
       'reference-badge': '{N} 個工具',
-      'internal-badge': '{N} 個工具',
-      'phase-title-reference': '參考資料',
-      'phase-title-internal': '內部 / 維運團隊工具',
-      'internal-blurb': '平台發版 / 維運團隊使用的工具 — 不在租戶或 SRE 操作流程內。',
+      'stat-label-tools': '個工具',
+      'stat-label-packs': '個 Rule Pack',
+      'stat-label-flows': '條引導式流程',
       'docs-title': '文檔',
       'link-readme-text': '讀我檔案',
       'link-arch-text': '架構',
@@ -928,132 +836,224 @@
     }
   };
 
-  function t(key) {
-    var lang = window.__DA_HUB_LANG || 'en';
-    return (i18n[lang] && i18n[lang][key]) || (i18n.en && i18n.en[key]) || key;
+  var PHASES = ['deploy', 'configure', 'monitor', 'troubleshoot', 'reference'];
+
+  function lang() { return window.__DA_HUB_LANG === 'zh' ? 'zh' : 'en'; }
+  // A registry {en, zh} text in the page's language.
+  function tr(obj) {
+    if (!obj) return '';
+    if (typeof obj === 'string') return obj;
+    return obj[lang()] || obj.en || '';
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
   }
 
-  // Tool counts, set by renderTools() once dist/tool-registry.json is read.
-  // __applyHubI18n puts them in for the {N} of *-badge and hero-desc; until
-  // then (and if the registry cannot be read) a badge shows "—" and
-  // hero-desc no number.
+  // Tool counts, set once dist/tool-registry.json is read. __applyHubI18n
+  // puts them in for the {N} of *-badge and hero-desc; until then (and if
+  // the registry cannot be read) a badge shows "—" and hero-desc no number.
   window.__hubPhaseCounts = {};
   window.__hubTotalCount = undefined;
 
-  // Shown by a [data-stat] element (the hero stats bar).
+  // Shown by a [data-stat] element (the platform summary).
   window.__hubSetStat = function(name, n) {
     var el = document.querySelector('[data-stat="' + name + '"]');
     if (el && typeof n === 'number') el.textContent = String(n);
   };
 
-  // Apply i18n to all static elements with matching IDs
-
-  // Exposed globally so the lang-toggle init script can call it after setting __DA_HUB_LANG
   window.__applyHubI18n = function() {
-    var lang = window.__DA_HUB_LANG || 'en';
-    var strings = i18n[lang] || i18n.en;
+    var strings = i18n[lang()];
     Object.keys(strings).forEach(function(key) {
       var el = document.getElementById(key);
-      if (el) {
-        var text = strings[key];
-        if (text.indexOf('{N}') !== -1) {
-          var n;
-          if (key === 'hero-desc') {
-            n = window.__hubTotalCount;
-          } else if (/^([a-z]+)-badge$/.test(key)) {
-            var phase = key.replace(/-badge$/, '');
-            n = window.__hubPhaseCounts[phase];
-          }
-          if (typeof n === 'number') {
-            text = text.replace('{N}', String(n));
-          } else {
-            text = key === 'hero-desc' ? text.replace('{N} ', '') : text.replace('{N}', '—');
-          }
+      if (!el) return;
+      var text = strings[key];
+      if (text.indexOf('{N}') !== -1) {
+        var n;
+        if (key === 'hero-desc') {
+          n = window.__hubTotalCount;
+        } else if (/^([a-z]+)-badge$/.test(key)) {
+          n = window.__hubPhaseCounts[key.replace(/-badge$/, '')];
         }
-        // For footer-text, preserve structure (contains child elements)
-        if (key === 'footer-text') {
-          var textNode = el.firstChild;
-          if (textNode && textNode.nodeType === 3) {
-            textNode.textContent = text + ' \u2014 ';
-          }
+        if (typeof n === 'number') {
+          text = text.replace('{N}', String(n));
         } else {
-          el.textContent = text;
+          text = key === 'hero-desc' ? text.replace(/^\{N\}\s*/, '') : text.replace('{N}', '—');
         }
+      }
+      if (key === 'footer-text') {
+        // Keep the version link and the setup link that follow the text.
+        var textNode = el.firstChild;
+        if (textNode && textNode.nodeType === 3) textNode.textContent = text + ' — ';
+      } else {
+        el.textContent = text;
       }
     });
   };
+  window.__applyHubI18n();
 
-  // Render tools by journey phase
-  function renderTools(tools) {
-    // 'internal' holds the maintainer-only tools (release-notes-generator
-    // etc.): not part of the tenant / SRE journey, shown in a collapsed
-    // <details>.
-    var phases = { deploy: [], configure: [], monitor: [], troubleshoot: [], reference: [], internal: [] };
+  var hub = { tools: [], roles: [], icons: {} };
 
-    tools.forEach(function(tool) {
-      var phase = tool.journey_phase || 'reference';
-      if (phases[phase]) {
-        phases[phase].push(tool);
-      }
-    });
-
-    window.__hubPhaseCounts = {};
-    window.__hubTotalCount = 0;
-    Object.keys(phases).forEach(function(phase) {
-      window.__hubPhaseCounts[phase] = phases[phase].length;
-      window.__hubTotalCount += phases[phase].length;
-    });
-    window.__hubSetStat('tools', window.__hubTotalCount);
-    if (typeof window.__applyHubI18n === 'function') {
-      window.__applyHubI18n();
+  function roleByName(name) {
+    for (var i = 0; i < hub.roles.length; i++) {
+      if (hub.roles[i].role === name) return hub.roles[i];
     }
+    return null;
+  }
+  function toolByKey(key) {
+    for (var i = 0; i < hub.tools.length; i++) {
+      if (hub.tools[i].key === key) return hub.tools[i];
+    }
+    return null;
+  }
+  function toolHref(key) { return '../assets/jsx-loader.html?component=' + encodeURIComponent(key); }
+  // This page's URL with ?role= set to *name* (or removed for null).
+  function roleHref(name) {
+    var url = new URL(window.location.href);
+    if (name) url.searchParams.set('role', name); else url.searchParams.delete('role');
+    return url.pathname + url.search + url.hash;
+  }
+  function currentRole() {
+    return roleByName(new URLSearchParams(window.location.search).get('role'));
+  }
+  function iconHtml(tool) {
+    var name = tool.icon || '';
+    return '<div class="card-icon ' + esc(name) + '" aria-hidden="true">' + esc(hub.icons[name] || '') + '</div>';
+  }
 
-    Object.keys(phases).forEach(function(phase) {
-      var container = document.getElementById(phase + '-cards');
-      if (!container) return;
+  function renderRoles() {
+    // A registry without roles: (an operator's own tool-registry.json) has
+    // no role entries; the page is then the full list.
+    document.getElementById('roles').hidden = hub.roles.length === 0;
+    var el = document.getElementById('role-cards');
+    el.innerHTML = hub.roles.map(function(r) {
+      return '<a class="role-card" href="' + esc(roleHref(r.role)) + '" data-role="' + esc(r.role) + '" aria-current="false">' +
+        '<span class="role-card-title">' + esc(tr(r.title)) + '</span>' +
+        '<span class="role-card-desc">' + esc(tr(r.desc)) + '</span></a>';
+    }).join('');
+  }
 
-      container.innerHTML = phases[phase].map(function(tool) {
-        var href = '../assets/jsx-loader.html?component=' + tool.key;
-        var audiences = (tool.audience || []).join(',');
-        var cardHtml = '<a class="card" href="' + href + '" data-audience="' + audiences + '" data-journey="' + phase + '">' +
-          '<div class="card-journey-indicator">' + phase.toUpperCase() + '</div>' +
-          '<div class="card-icon ' + (tool.icon || '') + '">⚙️</div>' +
-          '<div class="card-title">' + (tool.title && tool.title.en ? tool.title.en : tool.title) + '</div>' +
-          '<div class="card-desc">' + (tool.desc && tool.desc.en ? tool.desc.en : tool.desc) + '</div>' +
-          '<div class="tags">';
-
-        (tool.tags || []).forEach(function(tag) {
-          cardHtml += '<span class="tag">' + tag + '</span>';
-        });
-
-        cardHtml += '</div></a>';
-        return cardHtml;
+  function renderTools() {
+    var phases = {};
+    PHASES.forEach(function(p) { phases[p] = []; });
+    hub.tools.forEach(function(tool) {
+      if (phases[tool.journey_phase]) phases[tool.journey_phase].push(tool);
+    });
+    PHASES.forEach(function(phase) {
+      document.getElementById(phase + '-cards').innerHTML = phases[phase].map(function(tool) {
+        var tags = (tool.tags && tool.tags[lang()]) || [];
+        return '<a class="card" href="' + esc(toolHref(tool.key)) + '" data-key="' + esc(tool.key) +
+          '" data-audience="' + esc((tool.audience || []).join(',')) + '">' +
+          iconHtml(tool) +
+          '<div class="card-title">' + esc(tr(tool.title)) + '</div>' +
+          '<div class="card-desc">' + esc(tr(tool.desc)) + '</div>' +
+          '<div class="tags">' + tags.map(function(t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') +
+          '</div></a>';
       }).join('');
     });
   }
 
+  // Show the page for the ?role= in the URL: the role's tasks, and the
+  // full list folded and narrowed to that role's tools; no role shows the
+  // whole list open.
+  function applyRole() {
+    var role = currentRole();
+    var audience = role ? role.audience || [] : null;
+
+    document.querySelectorAll('#role-cards a.role-card').forEach(function(a) {
+      a.setAttribute('aria-current', role && a.getAttribute('data-role') === role.role ? 'true' : 'false');
+    });
+
+    document.getElementById('role-cards').toggleAttribute('data-chosen', !!role);
+    var tasksEl = document.getElementById('role-tasks');
+    if (role) {
+      document.getElementById('role-tasks-title').textContent = lang() === 'zh'
+        ? tr(role.title) + '最常做的事'
+        : 'What a ' + tr(role.title).toLowerCase() + ' does most';
+      document.getElementById('role-clear').setAttribute('href', roleHref(null));
+      document.getElementById('task-cards').innerHTML = (role.tasks || []).map(function(task) {
+        var tool = toolByKey(task.tool);
+        if (!tool) return '';
+        return '<a class="task-card" href="' + esc(toolHref(tool.key)) + '" data-key="' + esc(tool.key) + '">' +
+          iconHtml(tool) +
+          '<span class="task-card-title">' + esc(tr(task.label)) + '</span>' +
+          '<span class="task-card-tool">' + esc(tr(tool.title)) + '</span></a>';
+      }).join('');
+    }
+    tasksEl.hidden = !role;
+
+    var total = 0, shown = 0;
+    window.__hubPhaseCounts = {};
+    PHASES.forEach(function(phase) {
+      var n = 0;
+      document.querySelectorAll('#' + phase + '-cards a.card').forEach(function(card) {
+        var hit = !audience || (card.getAttribute('data-audience') || '').split(',').some(function(a) {
+          return audience.indexOf(a) !== -1;
+        });
+        card.setAttribute('data-hidden', hit ? 'false' : 'true');
+        total += 1;
+        if (hit) n += 1;
+      });
+      shown += n;
+      window.__hubPhaseCounts[phase] = n;
+      document.querySelector('.phase-section[data-phase="' + phase + '"]').hidden = n === 0;
+    });
+    window.__applyHubI18n();
+
+    var hint = document.getElementById('filter-hint');
+    if (role) {
+      var name = tr(role.title);
+      hint.innerHTML = esc(lang() === 'zh'
+        ? '只列出與「' + name + '」相關的 ' + shown + ' / ' + total + ' 個工具。'
+        : 'Showing the ' + shown + ' of ' + total + ' tools for ' + name.toLowerCase() + 's. ') +
+        ' <a class="text-link" href="' + esc(roleHref(null)) + '" id="filter-show-all">' +
+        esc(lang() === 'zh' ? '看所有角色的工具' : 'Show every role’s tools') + '</a>';
+      hint.hidden = false;
+    } else {
+      hint.hidden = true;
+    }
+    document.getElementById('all-tools').open = !role;
+  }
+
+  // A role link changes the URL in place (shareable, Back returns).
+  document.addEventListener('click', function(e) {
+    var a = e.target.closest && e.target.closest('a.role-card, #role-clear, #filter-show-all');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    history.pushState(null, '', a.getAttribute('href'));
+    applyRole();
+    if (a.classList.contains('role-card')) {
+      var tasks = document.getElementById('role-tasks');
+      if (!tasks.hidden) tasks.scrollIntoView({ block: 'nearest' });
+    }
+  });
+  window.addEventListener('popstate', applyRole);
+
   // The tool list: docs/assets/tool-registry.yaml as the portal build
-  // writes it (tools/portal/build.mjs → dist/tool-registry.json).
+  // writes it (tools/portal/build.mjs → dist/tool-registry.json). Tools of
+  // the 'internal' phase (the maintainers' own) are not on the public Hub.
   window.__hubRegistry = fetch('../assets/dist/tool-registry.json')
     .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function(data) { return (data && data.tools) || []; });
+    .then(function(data) {
+      hub.tools = ((data && data.tools) || []).filter(function(t) { return t.journey_phase !== 'internal'; });
+      hub.roles = (data && data.roles) || [];
+      hub.icons = (data && data.icons) || {};
+      return hub.tools;
+    });
   window.__hubRegistry
     .then(function(tools) {
-      renderTools(tools);
-      // LD-1 (#962): cards now exist — re-apply the restored role filter so a
-      // persisted selection takes effect on the freshly injected cards (and
-      // the hint's tool count reflects the real total, not the empty page).
-      if (typeof window.__daApplyRoleFilter === 'function') {
-        window.__daApplyRoleFilter();
-      }
+      window.__hubTotalCount = tools.length;
+      window.__hubSetStat('tools', tools.length);
+      renderRoles();
+      renderTools();
+      applyRole();
     })
     .catch(function() {
-      var el = document.getElementById('deploy-cards');
-      if (el) {
-        el.textContent = (window.__DA_HUB_LANG === 'zh')
-          ? '讀不到工具清單（../assets/dist/tool-registry.json）：portal 尚未 build？執行 make portal-build。'
-          : 'Could not load the tool list (../assets/dist/tool-registry.json): is the portal built? Run make portal-build.';
-      }
+      var el = document.getElementById('role-cards');
+      el.textContent = lang() === 'zh'
+        ? '讀不到工具清單（../assets/dist/tool-registry.json）。若是本機開發，先執行 make portal-build 再重新整理。'
+        : 'Could not load the tool list (../assets/dist/tool-registry.json). If you are developing locally, run make portal-build and reload.';
     });
 
   // Rule Pack count, from the same data the Rule Pack tools read.
@@ -1064,131 +1064,6 @@
       window.__hubSetStat('packs', packs);
     })
     .catch(function() {});
-
-  // Role-based filter. The tool cards are injected asynchronously by
-  // renderTools() (#811), so each click re-queries the live `.cards`
-  // containers rather than a NodeList captured here.
-  var buttons = document.querySelectorAll('.role-filter');
-
-  // LD-1 (#962): multi-select UNION role filter + localStorage persistence.
-  // Model: an `active` Set of role tokens. Invariant — set empty ⟺ "All"
-  // active ⟺ everything visible. We NEVER leave the set empty while "All" is
-  // visually off (that would blank the page); applyActiveFilter() re-derives
-  // the "All" visual state from `active.size === 0` every time, so the
-  // invariant is structural, not something callers must remember.
-  //
-  // Buttons are a deliberate SUBSET of the audience vocabulary
-  // (maintainer/sec have no button — see check_portal_audience_enum.py), so
-  // the persisted allow-list below is exactly the four button roles. Unknown
-  // tokens from dirty localStorage are filtered out → fall back to All.
-  var ALLOWED_ROLES = ['platform', 'domain', 'tenant', 'sre'];
-  var STORAGE_KEY = '__da_hub_roles';
-  var active = new Set();
-
-  function loadRoles() {
-    try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      var arr = JSON.parse(raw);
-      if (!Array.isArray(arr)) return;
-      arr.forEach(function(r) {
-        if (ALLOWED_ROLES.indexOf(r) !== -1) active.add(r);
-      });
-    } catch (e) {
-      // Corrupt / unavailable storage → behave as All (empty set).
-      active.clear();
-    }
-  }
-
-  function saveRoles() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(active)));
-    } catch (e) { /* storage unavailable — persistence is best-effort */ }
-  }
-
-  // Re-query the live `.cards` containers every call: cards are injected
-  // ASYNCHRONOUSLY by renderTools() (the #954 fix), so a cached NodeList
-  // would miss them. A card is visible iff its audience set intersects `active`;
-  // empty `active` shows everything.
-  function applyActiveFilter() {
-    var cards = document.querySelectorAll('.cards a.card[data-audience]');
-    var showAll = active.size === 0;
-    cards.forEach(function(card) {
-      if (showAll) {
-        card.setAttribute('data-hidden', 'false');
-        return;
-      }
-      var audiences = (card.getAttribute('data-audience') || '').split(',');
-      var hit = audiences.some(function(a) { return active.has(a); });
-      card.setAttribute('data-hidden', hit ? 'false' : 'true');
-    });
-
-    // Sync button visuals from the set. "All" reflects emptiness; each role
-    // button reflects its own membership. Multiple aria-pressed="true" is
-    // intentional and valid for a multi-select toggle group.
-    buttons.forEach(function(b) {
-      var role = b.getAttribute('data-role');
-      var on = role === 'all' ? showAll : active.has(role);
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-
-    // View-state hint — SYMMETRIC so both directions are legible:
-    //   All state      → nudge toward focusing ("click a role to focus")
-    //   Filtered state → offer the way back ("click All to reset"). This is
-    //     the return cue for a persisted / shared-machine selection, shown
-    //     exactly when the All-state hint would otherwise be gone.
-    // Guarded on total > 0: before the async cards inject (sync init) or if
-    // the tool-registry fetch fails (.catch does NOT re-run this), there is
-    // nothing to describe — stay hidden rather than flash a wrong-language
-    // "0 tools" that would never get repainted.
-    var hint = document.getElementById('filter-hint');
-    if (hint) {
-      var total = document.querySelectorAll('.cards a.card').length;
-      var lang = window.__DA_HUB_LANG || 'en';
-      if (total === 0) {
-        hint.hidden = true;
-      } else if (showAll) {
-        hint.textContent = lang === 'zh'
-          ? ('顯示全部 ' + total + ' 個工具 · 點角色聚焦')
-          : ('Showing all ' + total + ' tools · click a role to focus');
-        hint.hidden = false;
-      } else {
-        var shown = document.querySelectorAll('.cards a.card:not([data-hidden="true"])').length;
-        hint.textContent = lang === 'zh'
-          ? ('顯示 ' + shown + ' / ' + total + ' 個工具 · 點 All 看全部')
-          : ('Showing ' + shown + ' of ' + total + ' tools · click All to reset');
-        hint.hidden = false;
-      }
-    }
-  }
-
-  // Expose so the async renderTools() fetch().then() can re-apply once the
-  // real cards exist (init-time call below runs before they're injected).
-  window.__daApplyRoleFilter = applyActiveFilter;
-
-  buttons.forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      var role = btn.getAttribute('data-role');
-      if (role === 'all') {
-        active.clear();            // All = clear the set → everything shows
-      } else {
-        if (active.has(role)) {
-          active.delete(role);     // toggle off; emptying → auto-All via invariant
-        } else {
-          active.add(role);        // toggle on (union; multiple may coexist)
-        }
-      }
-      saveRoles();
-      applyActiveFilter();
-    });
-  });
-
-  // Restore persisted selection. Cards may not exist yet (async inject), so
-  // this paints button visuals/hint now and renderTools() re-applies later.
-  loadRoles();
-  applyActiveFilter();
-
 })();
 </script>
 
@@ -1203,7 +1078,7 @@
   }
   var STEP_ICONS = {
     wizard: '🧭', 'rule-pack-selector': '📦', 'capacity-planner': '📐',
-    playground: '✏️', 'config-lint': '✅', 'onboarding-checklist': '📋',
+    playground: '✏️', 'config-lint': '✅',
     'template-gallery': '📁', 'threshold-calculator': '🎯',
     'rule-pack-detail': '📖', 'self-service-portal': '⚡',
     'alert-timeline': '⏱️', 'runbook-viewer': '🔧'
@@ -1418,16 +1293,7 @@
 <!-- Language initialization -->
 <script>
 (function() {
-  var storedLang = null;
-  try { storedLang = localStorage.getItem('__da_lang_pref'); } catch(e) {}
-  var initialLang = storedLang || (navigator.language && navigator.language.startsWith('zh') ? 'zh' : 'en');
-  window.__DA_HUB_LANG = initialLang;
-
-  // Apply i18n to static elements now that language is determined (REG-001 fix)
-  if (typeof window.__applyHubI18n === 'function') {
-    window.__applyHubI18n();
-  }
-
+  // The language itself is decided in the <head>, before the page's scripts.
   window.__setHubLanguage = function(newLang) {
     window.__DA_HUB_LANG = newLang;
     try { localStorage.setItem('__da_lang_pref', newLang); } catch(e) {}

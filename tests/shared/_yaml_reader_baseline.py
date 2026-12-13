@@ -118,6 +118,8 @@ ALLOWED = {
             "reads go through da-read / da-crdecode"),
     ('scripts/tools/lint/check_portal_audience_enum.py', '_check_registry'):
         (1, "docs/assets/tool-registry.yaml, the repo's own tool catalogue"),
+    ('scripts/tools/lint/check_hub_registry.py', 'main'):
+        (1, "docs/assets/tool-registry.yaml, the repo's own tool catalogue"),
     ('scripts/tools/lint/check_percent_render_pinned.py', '_load_yaml'):
         (1, "promtool unit-test fixtures under tests/rulepacks (their rule_files and the "
             "exp_annotations keys of firing cases, #978; promtool reads them in CI and no "

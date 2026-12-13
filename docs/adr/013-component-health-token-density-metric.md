@@ -88,7 +88,6 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
   - sre
 # ...
   journey_phase: monitor
-  hub_section: advanced
   appears_in: []
 ```
 

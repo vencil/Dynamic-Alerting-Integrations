@@ -53,7 +53,7 @@ import { fileURLToPath } from 'node:url';
 // #3669: the strip, loader and JSX settings the syntax lint reads the same way.
 import { stripFrontmatter, loaderFor, TRANSFORM_OPTIONS } from './esbuild-shared.mjs';
 import {
-  ENTRY_NS, loadRegistry, publicRegistry, registryEntryPlugin, registryEntryPoints,
+  ENTRY_NS, loadHubSections, loadRegistry, publicRegistry, registryEntryPlugin, registryEntryPoints,
 } from './registry-entries.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -112,7 +112,7 @@ async function cleanDist() {
 
 /** The registry as the pages read it (publicRegistry), as a dist file. */
 async function writeRegistryJson(tools) {
-  await writeFile(REGISTRY_JSON, `${JSON.stringify(publicRegistry(tools))}\n`);
+  await writeFile(REGISTRY_JSON, `${JSON.stringify(publicRegistry(tools, loadHubSections()))}\n`);
   console.log(`[portal-build] ${relative(REPO_ROOT, REGISTRY_JSON)} (${tools.length} tools)`);
 }
 
