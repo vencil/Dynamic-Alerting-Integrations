@@ -78,7 +78,7 @@ Every response that reaches tenant-api's router carries an `X-Request-ID` header
 
 | Scenario | Behaviour |
 |---|---|
-| Any request | tenant-api generates a random id (26 characters, `crypto/rand.Text`) and puts it in the request context and the **response** header |
+| Any request that reaches the router | tenant-api generates a random id (26 characters, `crypto/rand.Text`) and puts it in the request context and the **response** header |
 | Request carries `X-Request-ID` | **Not read**: a new id is generated all the same ([#4798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4798)) |
 
 ⚠️ Breaking ([#4798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4798)): the caller's `X-Request-ID` used to be adopted (the first of two lines, any length), so a caller chose what its requests were called in the log and could reuse another request's id; chi's own ids also carried the pod's hostname. The id is now always tenant-api's. Keep your own correlation ID in your own log, beside the response's `X-Request-ID`. golangci forbidigo refuses chi's `middleware.RequestID` and `RealIP`, so neither can be mounted again.
@@ -96,7 +96,7 @@ curl -i -H "Authorization: Bearer ..." \
 # ...
 ```
 
-Record the response's `X-Request-ID` next to your own correlation ID; quote the former in a support request, and grepping the backend log for it pins down every line of that request. The request line is logged at INFO, a 5xx at WARN: with `TA_LOG_LEVEL=warn` only 5xx lines are kept and with `error` none are, so under those levels a 2xx/4xx id finds nothing in the log.
+Record the response's `X-Request-ID` next to your own correlation ID; quote the former in a support request, and grepping the backend log for it pins down every line of that request. The request line is logged at INFO, a 5xx at WARN: with `TA_LOG_LEVEL=warn` only 5xx lines are kept and with `error` none are, so under those levels a 2xx/4xx id finds no request log line; other WARN/ERROR records of that request (a 429 `GENERATOR_BUSY`, say) still carry it.
 
 ### 2.4 Internal errors answer a fixed message ([#1700](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1700))
 
@@ -426,7 +426,7 @@ A `GENERATOR_REJECTED`, `GENERATOR_BUSY` or 503 response carries the code, `reas
 
 New behaviours older clients will observe:
 
-- **New header**: `X-Request-ID` on every response — clients can log / ignore; not breaking when v2.8.0 added it. ⚠️ Since #4798 a caller-supplied value is no longer adopted, which is breaking; see §2.2
+- **New header**: `X-Request-ID` on every response that reaches the router (net/http's own pre-routing 400/431 carry none, see §2.1) — clients can log / ignore; not breaking when v2.8.0 added it. ⚠️ Since #4798 a caller-supplied value is no longer adopted, which is breaking; see §2.2
 - **New status code**: `429` (rate limited) — clients should honour `Retry-After` and use exponential backoff
 - **New 403**: cross-tenant group operations — clients should surface the message (already lists every forbidden tenant)
 

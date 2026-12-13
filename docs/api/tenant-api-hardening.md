@@ -78,7 +78,7 @@ verified-at-version: v2.8.0
 
 | 場景 | 行為 |
 |---|---|
-| 任何請求 | tenant-api 自己產生一個隨機 id（26 個字元，`crypto/rand.Text`），放進 request context 與**回應**標頭 |
+| 進到 router 的任何請求 | tenant-api 自己產生一個隨機 id（26 個字元，`crypto/rand.Text`），放進 request context 與**回應**標頭 |
 | 請求帶了 `X-Request-ID` | **不讀**，照樣產生新的 id（[#4798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4798)）|
 
 ⚠️ 破壞性變更（[#4798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4798)）：以前沿用客戶傳入的 `X-Request-ID`（兩行取第一行、長度不限），呼叫端可以決定自己的請求在 log 裡叫什麼，也能沿用別的請求的 id；chi 自產的 id 還帶著 pod 的 hostname。現在 id 一律由 tenant-api 產生。客戶端自己的 correlation ID 請記在自己的 log，與回應的 `X-Request-ID` 並列。chi 的 `middleware.RequestID` 與 `RealIP` 由 golangci forbidigo 擋下，不得再掛上。
@@ -96,7 +96,7 @@ curl -i -H "Authorization: Bearer ..." \
 # ...
 ```
 
-把回應的 `X-Request-ID` 和你自己的 correlation ID 一起記下；回報問題時附上前者，後端 grep 它即可定位該請求的所有 log 行。request log 行以 INFO 記錄、5xx 升為 WARN：`TA_LOG_LEVEL=warn` 時只留 5xx，`error` 時一行都不留，這兩種設定下 2xx／4xx 的 id 在 log 裡查不到。
+把回應的 `X-Request-ID` 和你自己的 correlation ID 一起記下；回報問題時附上前者，後端 grep 它即可定位該請求的所有 log 行。request log 行以 INFO 記錄、5xx 升為 WARN：`TA_LOG_LEVEL=warn` 時只留 5xx，`error` 時一行都不留，這兩種設定下 2xx／4xx 的 id 查不到 request log 行；同一請求的其他 WARN／ERROR 記錄（例如 429 `GENERATOR_BUSY`）仍帶這個 id。
 
 ### 2.4 伺服器內部錯誤只回固定訊息（[#1700](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1700)）
 
@@ -426,7 +426,7 @@ ADR-016 原本決定「租戶缺 `_metadata.{domain,region,environment}` 時由�
 
 舊版 client 會看到的新行為：
 
-- **新標頭**：`X-Request-ID` 出現在所有回應 → 可選擇 log / 不 log；v2.8.0 加入時沒有 breaking。⚠️ 自 #4798 起不再採用呼叫端送來的值，這一點是 breaking，見 §2.2
+- **新標頭**：`X-Request-ID` 出現在進到 router 的所有回應（net/http 路由前自己回的 400／431 沒有，見 §2.1）→ 可選擇 log / 不 log；v2.8.0 加入時沒有 breaking。⚠️ 自 #4798 起不再採用呼叫端送來的值，這一點是 breaking，見 §2.2
 - **新狀態碼**：`429`（rate limited）→ client 應 honor `Retry-After` 標頭，指數退避重試
 - **新 403**：對 cross-tenant group 操作 → client 應 surface 訊息給 user（已含完整禁用 tenant 列表）
 
