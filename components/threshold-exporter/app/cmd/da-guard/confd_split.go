@@ -714,10 +714,14 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		return exitFindings
 	}
 
-	// A CR is a line break to YAML, so "\r\r\n" is two and its LF one:
-	// normalized, such a file says something else (two distinct tenant
-	// IDs can become one, a value loses a line). CRLF -> LF keeps what a
-	// file says; a longer run has no reading that does, so it is refused.
+	// A CR is a line break to YAML, so "\r\r\n" is two breaks, and git
+	// itself does not keep them: committing a text file drops one CR before
+	// each LF (a\r\r\n is committed as a\r\n, one break). The working
+	// tree the hook splits and the commit the CI and the service split then
+	// say different things, and lfLineEndings' one LF would differ from
+	// both (two distinct tenant IDs can become one). CRLF -> LF keeps what
+	// a file says; a file with a longer run is refused, so it is fixed at
+	// the source rather than read three ways.
 	var crRuns []string
 	for _, rel := range rels {
 		if bytes.Contains(scan.Files[rel].Data, crRunBeforeLF) {
