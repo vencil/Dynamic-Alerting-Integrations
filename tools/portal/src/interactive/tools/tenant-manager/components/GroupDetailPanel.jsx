@@ -147,7 +147,9 @@ function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, 
             aria-describedby={toAdd.length === 0 ? 'group-add-hint' : undefined}
             data-testid="group-add-selected"
           >
-            {t(`加入選取的 ${toAdd.length} 個租戶`, `Add ${toAdd.length} selected tenant(s)`)}
+            {toAdd.length === 0
+              ? t('加入選取的租戶', 'Add selected tenants')
+              : t(`加入選取的 ${toAdd.length} 個租戶`, `Add ${toAdd.length} selected tenant(s)`)}
           </button>
           {toAdd.length === 0 && (
             <span id="group-add-hint" style={{ ...hint, marginTop: 0 }}>

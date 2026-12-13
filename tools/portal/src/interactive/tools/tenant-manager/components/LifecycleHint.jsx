@@ -21,6 +21,8 @@ const hintStyle = {
   lineHeight: 1.5,
 };
 
+const linkStyle = { color: 'var(--da-color-accent)', textDecoration: 'underline' };
+
 function LifecycleHint() {
   const guide = t(GUIDE.zh, GUIDE.en);
   return (
@@ -30,7 +32,7 @@ function LifecycleHint() {
       {t('，下線用 ', ', remove one with ')}
       <code>da-tools offboard &lt;tenant&gt;</code>
       {t('（預設只預檢）。步驟見', ' (a dry check unless --execute). Steps: ')}
-      <a href={`${REPO_BASE}/${guide}`} target="_blank" rel="noopener noreferrer" data-testid="lifecycle-guide">
+      <a href={`${REPO_BASE}/${guide}`} target="_blank" rel="noopener noreferrer" data-testid="lifecycle-guide" style={linkStyle}>
         {t('〈租戶生命週期〉', 'Tenant lifecycle guide')}
       </a>
       {t('。', '.')}

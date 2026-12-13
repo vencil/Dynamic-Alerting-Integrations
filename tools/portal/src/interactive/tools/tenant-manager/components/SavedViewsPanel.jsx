@@ -203,7 +203,10 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
     setDialog('rename');
   };
 
-  const handleSaveSubmit = () => locked(async () => {
+  // The confirmation is asked before the lock: "Working…" is shown only
+  // while tenant-api is being asked, and the dialog is modal anyway.
+  const handleSaveSubmit = async () => {
+    if (busyRef.current) return;
     const existing = sortedViews.find((v) => v.id === newId);
     if (existing) {
       const ok = await confirm({
@@ -216,12 +219,14 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
       });
       if (!ok) return;
     }
-    const ok = await save(newId, newLabel, newDescription, filtersToViewMap(currentFilters));
-    if (ok) {
-      setDialog(null);
-      setActiveId(newId);
-    }
-  });
+    await locked(async () => {
+      const ok = await save(newId, newLabel, newDescription, filtersToViewMap(currentFilters));
+      if (ok) {
+        setDialog(null);
+        setActiveId(newId);
+      }
+    });
+  };
 
   const handleRenameSubmit = () => locked(async () => {
     if (!activeView) return;
@@ -229,9 +234,9 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
     if (ok) setDialog(null);
   });
 
-  const handleDelete = (id) => locked(async () => {
+  const handleDelete = async (id) => {
     const view = sortedViews.find((v) => v.id === id);
-    if (!view) return;
+    if (!view || busyRef.current) return;
     const label = view.label || view.id;
     const ok = await confirm({
       tone: 'danger',
@@ -243,7 +248,7 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
       confirmLabel: t('刪除視圖', 'Delete view'),
     });
     if (!ok) return;
-    if (!(await remove(view.id))) return;
+    if (!(await locked(() => remove(view.id)))) return;
     if (activeId === view.id) setActiveId('');
     showUndo({
       message: t(`已刪除視圖「${label}」。`, `View "${label}" deleted.`),
@@ -254,7 +259,7 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
         ok: await save(view.id, view.label || view.id, view.description || '', view.filters || {}),
       }),
     });
-  });
+  };
 
   const dialogTitleId = 'saved-views-save-modal-title';
   const canSubmit = dialog === 'rename' ? Boolean(newLabel) && !busy : Boolean(newId && newLabel) && !busy;
