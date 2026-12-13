@@ -12,7 +12,9 @@ purpose: |
     'unauthenticated' 401: apiFetch has sent the browser to sign in, or
                       the page stays because it just came back from it.
     'unavailable'     any other status (authStatus holds it): read-only.
-    'demo'            no answer at all (offline / try-local): read-only.
+    'demo'            no answer at all (offline / try-local), or a 2xx whose
+                      body is not a JSON object (no tenant-api behind the
+                      page, e.g. a static deployment): read-only.
 ---
 
 import { useEffect, useState } from 'react';
@@ -37,10 +39,12 @@ function useAuth() {
         r = { ok: false, reason: 'network' }; // a refused path: no identity
       }
       if (r.reason === 'aborted') return;
-      if (r.ok) {
-        const data = r.data || {};
-        setAuth({ authUser: data, canWrite: writesIn(data.permissions), authState: 'ok', authStatus: r.status });
-      } else if (r.reason === 'network') {
+      const identity = r.ok && r.data && typeof r.data === 'object' && !Array.isArray(r.data);
+      if (identity) {
+        setAuth({ authUser: r.data, canWrite: writesIn(r.data.permissions), authState: 'ok', authStatus: r.status });
+      } else if (r.ok || r.reason === 'network') {
+        // A 2xx that is not a JSON object is not tenant-api: a static
+        // deployment's nginx answers /api/ with the Hub page (200 HTML).
         setAuth({ authUser: null, canWrite: false, authState: 'demo', authStatus: null });
       } else {
         const authState = r.status === 403 ? 'forbidden' : r.status === 401 ? 'unauthenticated' : 'unavailable';
