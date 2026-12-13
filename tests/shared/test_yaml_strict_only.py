@@ -218,6 +218,10 @@ TOKEN_ALLOWED: "dict[str, tuple[int, str]]" = {
         1, "a comment on how a customer's YAML parser rejects a folded include"),
     "tools/portal/tests/cicdGenerators.test.ts": (
         1, "a comment on what the generated workflow must survive in a customer's repo"),
+    "tools/portal/registry-entries.mjs": (
+        1, "js-yaml 4 `load`, not PyYAML; it rejects a repeated key by default"),
+    "tools/portal/scripts/dead-code-check.mjs": (
+        1, "js-yaml 4 `load`, not PyYAML; it rejects a repeated key by default"),
 }
 
 
