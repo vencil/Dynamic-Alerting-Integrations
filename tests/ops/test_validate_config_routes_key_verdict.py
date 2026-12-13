@@ -384,3 +384,4 @@ def test_an_undeclared_dimension_label_names_the_root_declaration(tmp_path):
     assert any("(dimension_undeclared)" in d for d in _key_lines(r)), r["details"]
     assert not any("(no_row)" in d for d in _key_lines(r)), r["details"]
     assert "`dimensions:`" in r["hint"] and "dimension_undeclared" in r["hint"]
+    assert "<label>_re" in r["hint"], r["hint"]
