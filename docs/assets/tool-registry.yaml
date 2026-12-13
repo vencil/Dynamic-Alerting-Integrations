@@ -874,7 +874,8 @@ tools:
   desc:
     en: Multi-tenant overview, group management, batch operations, auth-aware UI
     zh: 多租戶概覽、群組管理、批次操作、權限感知 UI
-  appears_in: []
+  appears_in:
+  - docs/getting-started/for-tenants.md
   journey_phase: configure
 - key: access-report-dryrun
   title:
