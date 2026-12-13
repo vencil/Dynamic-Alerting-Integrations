@@ -56,7 +56,7 @@ The following paths **always** pass through, so kube-probe loops don't burn the 
 - `GET /ready`
 - `GET /metrics`
 
-The exemption covers exactly the requests these three routes answer: a `GET` with no query, the path matched as chi routes it (`RawPath` when set, else `Path`). `/metric%73` decodes to `/metrics`, but chi routes it as sent and answers 404; another method (`HEAD` included — the three are registered for `GET` only) gets 405; a query gets 400 — all of these are counted ([#4799](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4799)). The request log's `path` field records the same routed path.
+The exemption covers exactly the requests these three routes answer: a `GET` with no query, the path matched as chi routes it (`RawPath` when set, else `Path`). `/metric%73` decodes to `/metrics`, but chi routes it as sent and answers 404; another method (`HEAD` included — the three are registered for `GET` only) gets 405; a query naming a parameter gets 400 — all of these are counted, and so is a query that names none (`?&&`, answered 200) ([#4799](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4799)). The request log's `path` field records the same routed path.
 
 ### 1.5 Design choice: homegrown over third-party
 

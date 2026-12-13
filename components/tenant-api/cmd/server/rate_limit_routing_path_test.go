@@ -52,6 +52,9 @@ func TestRateLimit_ProbeExemptionFollowsTheRoute(t *testing.T) {
 		{http.MethodDelete, "/health", http.StatusMethodNotAllowed},
 		{http.MethodHead, "/health", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/metrics?x=1", http.StatusBadRequest},
+		// A query that names no parameter is answered, and still counted:
+		// the exemption is "no query", not "no parameter".
+		{http.MethodGet, "/metrics?&&", http.StatusOK},
 	} {
 		t.Run(tc.method+" "+tc.target+" is charged", func(t *testing.T) {
 			t.Parallel()
