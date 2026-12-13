@@ -1222,6 +1222,8 @@ lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / j
 	@python3 scripts/tools/lint/check_portal_asset_shipping.py
 	@echo "==> design-token ESLint ratchet (palette / hex / px / text token + suppressions diff)"
 	@$(MAKE) --no-print-directory lint-portal-eslint
+	@echo "==> dead-code ratchet (knip; dead-code-allowlist.json only shrinks)"
+	@node tools/portal/scripts/dead-code-check.mjs
 
 # #4292 / #4404 (ADR-013): raw Tailwind palette classes, hardcoded hex, hardcoded px in
 # inline styles and the saturated error/warning token as text are ESLint rules
