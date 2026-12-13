@@ -82,7 +82,8 @@ paths:
         '400':
           description: >-
             The query is refused before any of the page is written: at is not an
-            RFC 3339 time (empty included) or is given twice, a parameter other
+            RFC 3339 date-time (empty included; a leap second, :60, is refused
+            too) or is given twice, a parameter other
             than at, or a query that does not parse
           content:
             text/plain:

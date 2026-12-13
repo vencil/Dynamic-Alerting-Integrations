@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -62,12 +63,10 @@ func configViewHandler(manager *ConfigManager) func(http.ResponseWriter, *http.R
 	return func(w http.ResponseWriter, r *http.Request, q url.Values) {
 		// ?at= is judged before the first write: a time that does not
 		// parse (empty included) is a 400, not a page resolved at now.
-		// time.Parse also takes a comma before the fraction of a second,
-		// which RFC 3339 does not; that comma is refused here.
 		resolveTime, overridden := manager.Now(), false
 		if v, ok := q["at"]; ok { // one value: the route refused two
-			parsed, err := time.Parse(time.RFC3339, v[0])
-			if err != nil || strings.ContainsRune(v[0], ',') {
+			parsed, err := parseRFC3339(v[0])
+			if err != nil {
 				http.Error(w, fmt.Sprintf("query parameter \"at\" must be an RFC 3339 time, e.g. 2006-01-02T15:04:05Z (got %q)", strictquery.Echo(v[0])), http.StatusBadRequest)
 				return
 			}
@@ -162,4 +161,21 @@ func configViewHandler(manager *ConfigManager) func(http.ResponseWriter, *http.R
 			}
 		}
 	}
+}
+
+// rfc3339DateTime is RFC 3339 §5.6 date-time, letter for letter. The shape
+// is judged here because time.Parse(time.RFC3339, ...) is wider than the
+// RFC: it takes a one-digit hour, a comma before the fraction of a second,
+// and a +24:00 offset.
+var rfc3339DateTime = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]([01]\d|2[0-3]):[0-5]\d)$`)
+
+// parseRFC3339 reads an RFC 3339 date-time. The shape is the regexp's; the
+// ranges (month 13, hour 24, second 60) are time.Parse's. time.Time cannot
+// hold a leap second, so :60 is refused too.
+func parseRFC3339(s string) (time.Time, error) {
+	if !rfc3339DateTime.MatchString(s) {
+		return time.Time{}, fmt.Errorf("%q is not an RFC 3339 date-time", s)
+	}
+	// RFC 3339 lets T and Z be lower case; time.Parse does not.
+	return time.Parse(time.RFC3339, strings.ToUpper(s))
 }

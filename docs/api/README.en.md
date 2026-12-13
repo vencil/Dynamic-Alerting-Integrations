@@ -100,7 +100,7 @@ A plain-text page for people: the loaded defaults, each tenant's values, and the
 curl -s http://localhost:8080/api/v1/config
 ```
 
-Add `?at=<RFC 3339 time>` to see what scheduled overrides (time windows) resolve to at that moment, without waiting for it. An `at` that is not an RFC 3339 time (empty `?at=` included) or is given twice, a parameter other than `at`, or a query that does not parse gets a 400 `text/plain` naming the problem, never the page resolved at now; the route takes `GET` (and `HEAD`) only, any other method gets 405 ([#4769](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4769)).
+Add `?at=<RFC 3339 time>` to see what scheduled overrides (time windows) resolve to at that moment, without waiting for it. An `at` that is not an RFC 3339 time (empty `?at=` included; a leap second, `:60`, is refused too) or is given twice, a parameter other than `at`, or a query that does not parse gets a 400 `text/plain` naming the problem, never the page resolved at now; the route takes `GET` (and `HEAD`) only, any other method gets 405 ([#4769](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4769)).
 
 ### Example
 
