@@ -73,8 +73,8 @@ func (pf PlatformFile) Block(tenantID string) (map[string]any, bool) {
 }
 
 // PlatformBlock is one root platform file's entry for ONE tenant — the
-// optional overlay input of ComputeEffectiveConfig / ComputeMergedHash, in
-// merge order.
+// optional overlay input of ComputeMergedHash (TenantLayers.Overlay) and of
+// the effective resolver, in merge order.
 type PlatformBlock struct {
 	File  string
 	Block map[string]any

@@ -186,6 +186,17 @@ linters:
         # map (r.Header[name]).
         - pattern: '^http\.Header\.(Get|Values)$'
           msg: 'read a request header through httphdr.Line: Header.Get takes the first of several lines and Header.Values leaves the pick to the caller (#4756).'
+        # #4799: a request's path is judged and logged as chi routes it —
+        # handler.RoutingPath (RawPath when net/http set it, else Path). Path
+        # alone reads "/metric%73" as "/metrics", which chi answers 404: the
+        # rate limiter exempted it and the log named the wrong route.
+        #
+        # Scope (exclusions below, keyed on text '#4799'): non-test files of
+        # internal/handler, internal/rbac, cmd/server and their subpackages;
+        # any url.URL there, not only a request's; routing_path.go,
+        # which holds RoutingPath, is the one exempt file.
+        - pattern: '^url\.URL\.(Path|RawPath)$'
+          msg: 'compare or log the path through handler.RoutingPath(r), the path chi routes on: r.URL.Path reads "/metric%73" as "/metrics" (#4799).'
     errcheck:
       # CLI/stdout writes are intentional fire-and-forget; checking their error is
       # noise (they only fail on a broken stdout, where there is nothing to do).
@@ -380,6 +391,20 @@ linters:
           - forbidigo
       - path: _test\.go
         text: '#4756'
+        linters:
+          - forbidigo
+      # #4799 reports only in non-test files of internal/handler,
+      # internal/rbac and cmd/server, never in routing_path.go.
+      - path-except: (internal/(handler|rbac)|cmd/server)/
+        text: '#4799'
+        linters:
+          - forbidigo
+      - path: _test\.go
+        text: '#4799'
+        linters:
+          - forbidigo
+      - path: internal/handler/routing_path\.go
+        text: '#4799'
         linters:
           - forbidigo
 

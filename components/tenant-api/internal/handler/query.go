@@ -36,6 +36,13 @@ import (
 
 type queryKey struct{}
 
+// hasQuery reports whether r carries a query string at all; the rate
+// limiter's probe exemption (#4799) asks it: a probe route takes no
+// parameters, and "?&&" names none but is still charged.
+func hasQuery(r *http.Request) bool {
+	return r.URL.RawQuery != ""
+}
+
 // NoQuery is the query of a route that takes no parameters.
 var NoQuery = strictquery.Declare()
 

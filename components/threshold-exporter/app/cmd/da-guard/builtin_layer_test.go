@@ -240,12 +240,19 @@ func TestBuiltinLayer_ARootWritingEveryBuiltinValueKeepsItsMergedHash(t *testing
 		t.Errorf("merged_hash %s with the built-in layer, %s without: a root writing every built-in value "+
 			"must see no change", et.MergedHash, before)
 	}
-	beforeCfg, err := config.ComputeEffectiveConfig([]byte(tenant), "t1", [][]byte{root}, config.TenantLayers{WithholdBuiltin: true})
-	if err != nil {
-		t.Fatal(err)
+	// Without the built-in layer the tenant's keys are the ones the tree
+	// writes: the root's `defaults:` and the tenant's own.
+	written := map[string]bool{"redis_connected_clients": true, "pg_connections": true, "mysql_replication_lag_critical": true}
+	for _, k := range sortedBuiltinKeys() {
+		written[k] = true
 	}
-	if len(beforeCfg) != len(et.EffectiveConfig) {
-		t.Errorf("effective config: %d keys with the built-in layer, %d without", len(et.EffectiveConfig), len(beforeCfg))
+	for k := range et.EffectiveConfig {
+		if !written[k] {
+			t.Errorf("effective config: key %q is in no file of the tree, so the built-in layer added it", k)
+		}
+	}
+	if len(et.EffectiveConfig) != len(written) {
+		t.Errorf("effective config: %d keys with the built-in layer, %d written without it", len(et.EffectiveConfig), len(written))
 	}
 
 	// Control: a root writing only some of them sees the rest arrive.

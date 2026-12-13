@@ -23,6 +23,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "${SCRIPT_DIR}/_lib.sh"
 
+# The exporter's scrape job and namespace: the Prometheus `job` label is its
+# Service name, and `namespace` is where bench_synth_tenants.py's inject
+# rewrites the Deployment (its NAMESPACE; tests/ops/test_benchmark_synth_seen.py
+# holds the two equal).
+EXPORTER_JOB="threshold-exporter"
+EXPORTER_NS="monitoring"
+
 # --- Options ---
 JSON_MODE=false
 UNDER_LOAD=false
@@ -95,14 +102,28 @@ prom_query() {
     --data-urlencode "query=${query}" 2>/dev/null
 }
 
-# How many of synth-0000 .. synth-(N-1) have a user_threshold sample scraped
-# after epoch second SINCE: this run's tenants, by name, from this rollout. A
-# series of an earlier target can stay selectable until its stale marker is
-# written; its samples are older than SINCE. Prometheus' clock is compared
-# with this host's (the same machine on a kind cluster).
+# The query behind prom_synth_seen: per tenant, whether the injected exporter
+# has a user_threshold sample of a synth-NNNN tenant scraped after SINCE_NS
+# (epoch nanoseconds, as `date +%s%N` prints them). Compared to the fraction
+# of a second: a sample scraped earlier in the second the inject started is
+# not this run's. Only the exporter's own job and namespace count: another
+# target serving a tenant of the same name is not the one the inject rewrote.
+synth_seen_query() {
+  local since_ns="$1"
+  [[ "${since_ns}" =~ ^[0-9]{19}$ ]] || { echo "synth_seen_query: not epoch nanoseconds: ${since_ns}" >&2; return 2; }
+  printf 'count by (tenant) (timestamp(user_threshold{job="%s", namespace="%s", tenant=~"synth-[0-9]{4}"}) > %s.%s)' \
+    "${EXPORTER_JOB}" "${EXPORTER_NS}" "${since_ns:0:10}" "${since_ns:10}"
+}
+
+# How many of synth-0000 .. synth-(N-1) have a sample scraped after SINCE_NS
+# (synth_seen_query): this run's tenants, by name, from this rollout. A series
+# of an earlier target can stay selectable until its stale marker is written;
+# its samples are older than SINCE_NS. Prometheus' clock is compared with this
+# host's (the same machine on a kind cluster).
 prom_synth_seen() {
-  local n="$1" since="$2" result
-  result=$(prom_query "count by (tenant) (timestamp(user_threshold{tenant=~\"synth-[0-9]{4}\"}) > ${since})" \
+  local n="$1" since_ns="$2" query result
+  query=$(synth_seen_query "${since_ns}") || { echo 0; return; }
+  result=$(prom_query "${query}" \
     | python3 -c "
 import sys, json
 try:
@@ -174,7 +195,7 @@ except: print('[]')
 " 2>/dev/null || echo "[]")
 if [[ "${EXPORTER_MEM_JSON}" == "[]" ]]; then
   EXPORTER_MEM_SOURCE="heap"
-  EXPORTER_MEM_JSON=$(prom_query 'go_memstats_alloc_bytes{job="threshold-exporter"}' | python3 -c "
+  EXPORTER_MEM_JSON=$(prom_query "go_memstats_alloc_bytes{job=\"${EXPORTER_JOB}\"}" | python3 -c "
 import sys, json
 try:
   r = json.load(sys.stdin)['data']['result']
@@ -208,7 +229,7 @@ TENANTS=$(prom_scalar 'count(count by(tenant)(user_threshold))' '0')
 TENANTS_INT=$(python3 -c "print(int(float(${TENANTS})))" 2>/dev/null || echo "0")
 
 # --- Scrape Duration ---
-SCRAPE_DUR_S=$(prom_scalar 'scrape_duration_seconds{job="threshold-exporter"}' '0')
+SCRAPE_DUR_S=$(prom_scalar "scrape_duration_seconds{job=\"${EXPORTER_JOB}\"}" '0')
 SCRAPE_DUR_MS=$(python3 -c "print(f'{float(${SCRAPE_DUR_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
 
 # --- Scaling Estimate (100 tenants) ---
@@ -294,7 +315,7 @@ if [[ "${UNDER_LOAD}" == true ]]; then
   info "Waiting for the synthetic tenants' series (up to 90s)..."
   RELOAD_OK=false
   for i in $(seq 1 30); do
-    SEEN_SYNTH=$(prom_synth_seen "${SYNTH_TENANTS}" "$((RELOAD_START / 1000000000))")
+    SEEN_SYNTH=$(prom_synth_seen "${SYNTH_TENANTS}" "${RELOAD_START}")
     if [[ "${SEEN_SYNTH}" -ge "${SYNTH_TENANTS}" ]] 2>/dev/null; then
       RELOAD_OK=true
       break
@@ -321,7 +342,7 @@ if [[ "${UNDER_LOAD}" == true ]]; then
   UL_MEM_AFTER_MB=$(python3 -c "print(f'{float(${UL_MEM_AFTER_B})/1024/1024:.1f}')" 2>/dev/null || echo "N/A")
   UL_MEM_DELTA_MB=$(python3 -c "print(f'{(float(${UL_MEM_AFTER_B}) - float(${UL_MEM_BEFORE_B}))/1024/1024:.1f}')" 2>/dev/null || echo "N/A")
 
-  UL_SCRAPE_DUR_S=$(prom_scalar 'scrape_duration_seconds{job="threshold-exporter"}' '0')
+  UL_SCRAPE_DUR_S=$(prom_scalar "scrape_duration_seconds{job=\"${EXPORTER_JOB}\"}" '0')
   UL_SCRAPE_DUR_MS=$(python3 -c "print(f'{float(${UL_SCRAPE_DUR_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
 
   UL_UT_SERIES_AFTER=$(prom_count 'user_threshold' '0')

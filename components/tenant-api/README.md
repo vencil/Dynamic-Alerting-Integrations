@@ -182,7 +182,7 @@
   "code": "RATE_LIMITED", "retry_after_s": 12 }
 ```
 
-同步輸出 `Retry-After` header。`/health` / `/ready` / `/metrics` 永遠不限流。
+同步輸出 `Retry-After` header。不帶 query 的 `GET /health` / `/ready` / `/metrics` 永遠不限流;路徑以 chi 路由用的那一份比對,`/metric%73` 這類另一種拼法、其他方法(含 `HEAD`)與帶 query 的請求照常計數(#4799)。
 
 錯誤回應的固定欄位之外，有些碼會在同一層帶自己的欄位（例如 `PENDING_PR_EXISTS` 的 `existing_pr_url`、`pr_number`）：每個碼可帶哪些欄位與型別宣告在 `internal/errcode/extra.go`，回應只送宣告過的欄位；新增欄位要先宣告，否則 `make error-contract` 失敗（[hardening §2.7](../../docs/api/tenant-api-hardening.md)）。
 

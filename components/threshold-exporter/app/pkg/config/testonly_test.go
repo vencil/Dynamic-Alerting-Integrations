@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 )
 
@@ -117,15 +118,23 @@ func effectiveMergedHashDoc(
 	return mergedHashOf(parts.hashed)
 }
 
-// computeEffectiveConfigBytes is ComputeEffectiveConfig with the platform
-// overlay as its only layer (no profiles, the built-in layer merged).
-func computeEffectiveConfigBytes(
-	tenantYAMLBytes []byte,
-	tenantID string,
-	defaultsChainYAML [][]byte,
-	overlay []PlatformBlock,
-) (map[string]any, error) {
-	return ComputeEffectiveConfig(tenantYAMLBytes, tenantID, defaultsChainYAML, TenantLayers{Overlay: overlay})
+// scopedTenant is ScopeEffective over files (root-relative slash path →
+// body) written to a fresh temp dir, the whole tree in scope, and tenantID's
+// answer in it — nil when the scope holds no such tenant. ScopeEffective's
+// error is returned as is.
+func scopedTenant(t *testing.T, files map[string]string, tenantID string) (*ScopedTenants, *EffectiveConfig, error) {
+	t.Helper()
+	dir := writePlatformTree(t, files)
+	scoped, err := ScopeEffective(dir, dir, ScanOptions{}, fixedNow)
+	if err != nil {
+		return scoped, nil, err
+	}
+	for _, ec := range scoped.Tenants {
+		if ec.TenantID == tenantID {
+			return scoped, ec, nil
+		}
+	}
+	return scoped, nil, nil
 }
 
 // DeadEntryReasons is the closed set of DeadEntry.Reason, in the order a

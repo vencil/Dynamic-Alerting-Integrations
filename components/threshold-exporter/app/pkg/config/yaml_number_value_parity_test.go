@@ -20,6 +20,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -54,64 +56,85 @@ func TestYAMLNumberValueMatrix_GoJSONIsTheExportersEffectiveConfig(t *testing.T)
 	// empty tenant: one effective config, so one `go_json` for both.
 	sides := []struct {
 		name     string
-		tenant   func(src string) []byte
-		defaults func(src string) [][]byte
+		tenant   func(src string) string
+		defaults func(src string) string
+		refused  string // the file a refusal of the value drops
+		// builtin: the built-in layer is under the merge. The exporter
+		// drops a root `_defaults.yaml` writing `_x` (a `_` key the root
+		// decode does not take), so the defaults side's root cannot be
+		// read and the layer is withheld there, as /metrics withholds it.
+		builtin bool
 	}{
-		{"tenant", func(src string) []byte {
-			return []byte("tenants:\n  t1:\n    _x:\n      v: " + src + "\n")
-		}, func(string) [][]byte {
-			return [][]byte{[]byte("defaults:\n  mysql_connections: 50\n")}
-		}},
-		{"defaults", func(string) []byte {
-			return []byte("tenants:\n  t1: {}\n")
-		}, func(src string) [][]byte {
-			return [][]byte{[]byte("defaults:\n  mysql_connections: 50\n  _x:\n    v: " + src + "\n")}
-		}},
+		{"tenant", func(src string) string {
+			return "tenants:\n  t1:\n    _x:\n      v: " + src + "\n"
+		}, func(string) string {
+			return "defaults:\n  mysql_connections: 50\n"
+		}, "t1.yaml", true},
+		{"defaults", func(string) string {
+			return "tenants:\n  t1: {}\n"
+		}, func(src string) string {
+			return "defaults:\n  mysql_connections: 50\n  _x:\n    v: " + src + "\n"
+		}, "_defaults.yaml", false},
 	}
 	for _, row := range m.Rows {
 		for _, side := range sides {
 			t.Run(side.name+"/"+row.Source, func(t *testing.T) {
 				tenant, defaults := side.tenant(row.Source), side.defaults(row.Source)
-				// The table is the value's rendering, not the layering: it
-				// is judged with the built-in layer withheld, and the
-				// layer is checked to add its own keys and nothing else below.
-				bare := TenantLayers{WithholdBuiltin: true}
-				eff, err := ComputeEffectiveConfig(tenant, "t1", defaults, bare)
+				// The tenant's leaf-by-leaf merge as the exporter's tree
+				// reader hands it to da-guard (EffectiveConfig.MergedConfig)
+				// over the tree written to disk.
+				scoped, ec, err := scopedTenant(t, map[string]string{"_defaults.yaml": defaults, "t1.yaml": tenant}, "t1")
 				if row.GoJSON == nil {
-					if err == nil {
-						t.Fatalf("table says yaml.v3 refuses %q, it merged %v", row.Source, eff)
+					// A refused tenant file is dropped and holds no
+					// tenant; a refused `_defaults.yaml` fails t1's merge.
+					switch {
+					case side.refused == "t1.yaml" && (err != nil || ec != nil || !slices.Contains(scoped.ParseFailed, side.refused)):
+						t.Errorf("table says yaml.v3 refuses %q: want t1.yaml dropped and t1 unanswered, got err %v, t1 %v",
+							row.Source, err, ec)
+					case side.refused == "_defaults.yaml" && (err == nil || !strings.Contains(err.Error(), "parse defaults[0]")):
+						t.Errorf("table says yaml.v3 refuses %q: want t1's merge to fail on defaults[0], got err %v", row.Source, err)
 					}
 					return
 				}
 				if err != nil {
-					t.Fatalf("ComputeEffectiveConfig(%q, TenantLayers{}): %v", row.Source, err)
+					t.Fatalf("ScopeEffective over %q: %v", row.Source, err)
 				}
+				if ec == nil {
+					t.Fatalf("t1 missing from the scope over %q (ParseFailed %q)", row.Source, scoped.ParseFailed)
+				}
+				// The table is the value's rendering, not the layering: the
+				// built-in layer, where the root puts it under the merge, is
+				// checked to add its own keys and is set aside.
+				eff := make(map[string]any, len(ec.MergedConfig))
+				for k, v := range ec.MergedConfig {
+					eff[k] = v
+				}
+				for k, v := range builtinDefaults {
+					got, ok := eff[k]
+					switch {
+					case side.builtin && got != v:
+						t.Errorf("built-in %s = %v, want %v", k, got, v)
+					case !side.builtin && ok:
+						t.Errorf("built-in %s = %v under a root the exporter drops", k, got)
+					}
+					delete(eff, k)
+				}
+				// Compared as canonical JSON: a NaN is not DeepEqual to
+				// itself. A built-in layer changing a key of its own tree is
+				// red here too.
 				got, err := CanonicalJSON(eff)
 				if err != nil {
 					t.Fatalf("CanonicalJSON: %v", err)
 				}
 				if string(got) != *row.GoJSON {
-					t.Errorf("canonical JSON of %q:\n got %s\nwant %s", row.Source, got, *row.GoJSON)
+					t.Errorf("canonical JSON of %q (built-in keys set aside):\n got %s\nwant %s", row.Source, got, *row.GoJSON)
 				}
 				x, _ := eff["_x"].(map[string]any)
 				if gotType := fmt.Sprintf("%T", x["v"]); gotType != row.GoType {
 					t.Errorf("type of %q: got %s, table says %s", row.Source, gotType, row.GoType)
 				}
-				full, err := ComputeEffectiveConfig(tenant, "t1", defaults, TenantLayers{})
-				if err != nil {
-					t.Fatalf("ComputeEffectiveConfig with the built-in layer: %v", err)
-				}
-				for k, v := range builtinDefaults {
-					if full[k] != v {
-						t.Errorf("built-in %s = %v, want %v", k, full[k], v)
-					}
-					delete(full, k)
-				}
-				// Compared as canonical JSON: a NaN is not DeepEqual to itself.
-				if fj, err := CanonicalJSON(full); err != nil || string(fj) != string(got) {
-					t.Errorf("the built-in layer changed a key of its own tree: %s, want %s (%v)", fj, got, err)
-				}
-				hash, err := effectiveMergedHash(tenant, "t1", defaults, bare)
+				bare := TenantLayers{WithholdBuiltin: true}
+				hash, err := effectiveMergedHash([]byte(tenant), "t1", [][]byte{[]byte(defaults)}, bare)
 				if err != nil {
 					t.Fatalf("ComputeMergedHash: %v", err)
 				}

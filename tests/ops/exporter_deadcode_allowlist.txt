@@ -91,7 +91,6 @@ internal/guard/findingkind All
 pkg/config BuiltinDefaults
 pkg/config BuiltinOffKeys
 pkg/config CanonicalJSON
-pkg/config ComputeEffectiveConfig
 pkg/config DeprecatedKeyAliases
 pkg/config KeyCheckKinds
 pkg/config LegacySpellingFor
