@@ -82,6 +82,46 @@ func effectiveView(chain chainView, override map[string]any) map[string]any {
 	return withRawServedValues(layerPerThreshold(view, override))
 }
 
+// tenantAnswer is one tenant's answer from its records (answerTenant): the
+// effective parts and the view laid from the same levels and the same
+// tenant side.
+type tenantAnswer struct {
+	parts effectiveParts
+	// chain is the levels the merge read, as the view lays them
+	// (chainViewOf); keySources attributes the view's keys to its blocks.
+	chain chainView
+	// view is EffectiveConfig.EffectiveConfig (effectiveView).
+	view map[string]any
+}
+
+// answerTenant is the one assembly behind /effective
+// (effectiveResolver.resolve) and /simulate (SimulateEffective): the merge
+// (computeEffectiveConfigChainAt, whose arguments these are), then the view
+// laid from the levels that merge read and the tenant side it walked —
+// each level asked for once, in order, by the merge alone (level), so no
+// caller reads its chain a second time to lay the view.
+func answerTenant(
+	tenantDoc *TenantDoc,
+	tenantID string,
+	n int,
+	level func(i int) ChainDefaults,
+	overlay []PlatformBlock,
+	profiles *PlatformProfiles,
+	rootLevel int,
+	builtin bool,
+) (tenantAnswer, error) {
+	levels := make([]ChainDefaults, n)
+	parts, err := computeEffectiveConfigChainAt(tenantDoc, tenantID, n, func(i int) ChainDefaults {
+		levels[i] = level(i)
+		return levels[i]
+	}, overlay, profiles, rootLevel, builtin)
+	if err != nil {
+		return tenantAnswer{}, err
+	}
+	cv := chainViewOf(levels, rootLevel, builtin)
+	return tenantAnswer{parts: parts, chain: cv, view: effectiveView(cv, parts.tenant.side.own)}, nil
+}
+
 // layerPerThreshold is one effectiveView step: over deduplicated, then laid
 // on base per threshold (see effectiveView). base is the view built so far,
 // owned by the caller and written in place.
