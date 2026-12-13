@@ -10,7 +10,7 @@ pytest style：使用 plain assert + conftest fixtures。
   5. _compare_baseline() — 基線比對輸出
   6. _snapshot_mtimes() — 檔案 mtime 快照
   7. TOOLS / FIX_COMMANDS 常數一致性
-  8. WATCH_TRIGGERS 覆蓋率
+  8. 檢查的輸入（取自 .pre-commit-config.yaml）
   9. _send_notification() — 跨平台桌面通知
  10. mermaid / links 註冊參數的 pin（#1702）
  11. TestEveryRowParsesItsOwnArgs -- every TOOLS row dry-parses its own declared args (#1702 point 2)
@@ -22,6 +22,7 @@ diff selection + main() CLI flag matrix (--parallel/--baseline/--compare/--fix/
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -96,7 +97,6 @@ from validate_all import (
     _snapshot_mtimes,
     TOOLS,
     FIX_COMMANDS,
-    WATCH_TRIGGERS,
 )
 
 
@@ -256,12 +256,18 @@ class TestDetectChangedChecks:
         assert "changelog" in sel.checks
 
     def test_docs_assets_triggers_platform_data(self):
-        """docs/assets/ 變更觸發 platform_data 與 tool_consistency 檢查。"""
-        old = {"docs/assets/data.json": 1000}
-        new = {"docs/assets/data.json": 2000}
-        sel = _detect_changed_checks(old, new)
+        """docs/assets/ 下兩支檢查各自宣告的輸入。"""
+        sel = _detect_changed_checks(
+            {}, {"docs/assets/platform-data.json": 1,
+                 "docs/assets/tool-registry.yaml": 1})
         assert "platform_data" in sel.checks
         assert "tool_consistency" in sel.checks
+
+    def test_scripts_ops_change_triggers_the_checks_that_read_it(self):
+        """#4570: the hand-kept table had no scripts/ops/ row, so --watch never
+        re-ran the checks that read its wrappers. The hooks declare them."""
+        sel = _detect_changed_checks({}, {"scripts/ops/with_da_binaries.sh": 1})
+        assert {"alerts", "platform_data"} <= set(sel.checks), sel.checks
 
     def test_result_is_sorted(self):
         """回傳結果按字母排序。"""
@@ -272,56 +278,66 @@ class TestDetectChangedChecks:
         assert sel.changed == sorted(sel.changed)
 
     # ---- #1704: the three outcomes, on the pure function -----------------
+    # Synthetic inputs: with the repository's own config some check is
+    # undeclared and selected by any change, so EMPTY needs a world without.
 
-    def test_unmatched_file_is_reported_not_turned_into_run_all(self):
-        """#1704 outcome 1 (no information). Before, this function answered
-        an unmatched file with the full TOOLS list -- the SAME value it
-        would return for "every check is affected", so the watch loop could
-        not say why it was re-running everything. Now the file is NAMED in
-        `unmatched` and `checks` says what the matched files (none) said;
-        the fail-safe "run all" is the caller's decision, via
-        _selection_outcome.
+    @staticmethod
+    def _inputs(**files):
+        return {name: [va.CheckInputs(f"{name}-hook", re.compile(rx),
+                                      re.compile("^$"))]
+                for name, rx in files.items()}
+
+    def test_unreadable_inputs_name_the_files_and_run_all(self, monkeypatch):
+        """#1704 outcome 1 (no information): the checks' inputs could not be
+        read. The files are NAMED in `unmatched` and `checks` is empty; the
+        fail-safe "run all" is the caller's decision, via _selection_outcome.
         """
+        monkeypatch.setattr(va, "_check_inputs", lambda: None)
         sel = _detect_changed_checks({}, {"some_random_file.txt": 1000})
         assert sel.unmatched == ["some_random_file.txt"]
         assert sel.checks == []
         outcome, chosen = va._selection_outcome(sel)
         assert outcome == va.OUTCOME_UNKNOWN
         assert chosen == [n for n, _, _, _ in TOOLS], "fail-safe: every check"
+        assert "some_random_file.txt" in va._unmatched_clause(sel)
 
-    def test_precommit_config_alone_is_an_explicit_empty_set(self):
-        """#1704 outcome 2 (explicit empty). The `WATCH_TRIGGERS` entry for
-        `.pre-commit-config.yaml` is `[]`, which reads "affects no check", but the old
-        `sorted(affected) if affected else <all>` made an empty union mean
-        "run all 33" -- so the entry was dead configuration. It is matched
-        (not in `unmatched`), contributes nothing, and the outcome is EMPTY:
-        nothing to run.
-        """
-        sel = _detect_changed_checks({".pre-commit-config.yaml": 1},
-                                     {".pre-commit-config.yaml": 2})
-        assert sel.changed == [".pre-commit-config.yaml"]
-        assert sel.unmatched == [], "it matched a trigger; the list is just empty"
-        assert sel.checks == []
-        outcome, chosen = va._selection_outcome(sel)
-        assert outcome == va.OUTCOME_EMPTY
-        assert chosen == []
+    def test_a_file_no_check_reads_is_an_explicit_empty_set(self, monkeypatch):
+        """#1704 outcome 2 (explicit empty): every check declares its inputs
+        and none of them is the changed file -- nothing to run, and the file
+        is not "unknown"."""
+        monkeypatch.setattr(va, "_check_inputs",
+                            lambda: self._inputs(a=r"^docs/", b=r"^rule-packs/"))
+        sel = _detect_changed_checks({}, {"zz_unknown.cfg": 1})
+        assert sel == va.SmartSelection([], [], ["zz_unknown.cfg"])
+        assert va._selection_outcome(sel) == (va.OUTCOME_EMPTY, [])
 
-    def test_precommit_config_plus_an_unmatched_file_is_unknown_not_empty(self):
-        """Paired control for the two above: both have `checks == []`, so an
-        implementation that classifies on `checks` alone would call this
-        EMPTY and run nothing for a file whose impact nobody knows. The
-        unmatched file has to win.
-        """
-        sel = _detect_changed_checks(
-            {}, {".pre-commit-config.yaml": 1, "zz_unknown.cfg": 1})
-        assert sel.checks == []
-        assert sel.unmatched == ["zz_unknown.cfg"]
-        outcome, _ = va._selection_outcome(sel)
-        assert outcome == va.OUTCOME_UNKNOWN
+    def test_a_check_that_declares_no_inputs_runs_on_any_change(self,
+                                                                monkeypatch):
+        """Paired control for the one above: a check no hook runs may read
+        anything, so the same file selects it -- and only it. Nothing
+        changed selects nothing, it included."""
+        inputs = self._inputs(a=r"^docs/")
+        inputs["undeclared"] = []
+        monkeypatch.setattr(va, "_check_inputs", lambda: inputs)
+        sel = _detect_changed_checks({}, {"zz_unknown.cfg": 1})
+        assert va._selection_outcome(sel) == (va.OUTCOME_SELECTED,
+                                              ["undeclared"])
+        assert _detect_changed_checks({"x": 1}, {"x": 1}).checks == []
 
-    def test_a_matched_file_with_checks_is_selected(self):
+    def test_an_exclude_takes_a_file_out_of_a_checks_inputs(self, monkeypatch):
+        """pre-commit's `exclude:` applies after `files:`."""
+        inputs = {"a": [va.CheckInputs("a-hook", re.compile(r"^docs/"),
+                                       re.compile(r"^docs/skip\.md$"))]}
+        monkeypatch.setattr(va, "_check_inputs", lambda: inputs)
+        assert _detect_changed_checks({}, {"docs/skip.md": 1}).checks == []
+        assert _detect_changed_checks({}, {"docs/keep.md": 1}).checks == ["a"]
+
+    def test_a_matched_file_with_checks_is_selected(self, monkeypatch):
         """#1704 outcome 3 (control): the ordinary case still yields exactly
         the union, not "all" and not "nothing"."""
+        monkeypatch.setattr(va, "_check_inputs", lambda: self._inputs(
+            changelog=r"^CHANGELOG.*\.md$", changelog_format=r"^CHANGELOG",
+            links=r"^docs/"))
         sel = _detect_changed_checks({}, {"CHANGELOG.md": 1})
         outcome, chosen = va._selection_outcome(sel)
         assert outcome == va.OUTCOME_SELECTED
@@ -545,65 +561,61 @@ class TestCompareBaseline:
 # ============================================================
 
 class TestSnapshotMtimes:
-    """_snapshot_mtimes() 檔案 mtime 快照。"""
+    """_snapshot_mtimes(): every file git lists, nothing it ignores."""
 
-    def test_captures_md_files_in_docs(self, tmp_path):
-        """擷取 docs/ 下的 .md 檔案。"""
-        docs = tmp_path / "docs"
-        docs.mkdir()
-        (docs / "guide.md").write_text("hello", encoding="utf-8")
-        snap = _snapshot_mtimes(tmp_path)
-        assert "docs/guide.md" in snap
+    @staticmethod
+    def _repo(tmp_path):
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True,
+                       capture_output=True, timeout=30)
+        return tmp_path
 
-    def test_ignores_non_watched_extensions(self, tmp_path):
-        """忽略非觀察副檔名（如 .png）。"""
-        docs = tmp_path / "docs"
-        docs.mkdir()
-        (docs / "image.png").write_bytes(b"\x89PNG")
-        snap = _snapshot_mtimes(tmp_path)
-        assert "docs/image.png" not in snap
+    def test_every_listed_file_is_captured_whatever_its_directory(self,
+                                                                 tmp_path):
+        """#4570: the old snapshot walked docs/, rule-packs/, scripts/tools/
+        and components/ only, so a change under scripts/ops/ was never seen
+        by --watch. Which files matter is the checks' inputs, not this."""
+        repo = self._repo(tmp_path)
+        for rel in ("scripts/ops/with_da_binaries.sh", "docs/image.png",
+                    "CHANGELOG.md"):
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text("x", encoding="utf-8")
+        snap = _snapshot_mtimes(repo)
+        assert set(snap) == {"scripts/ops/with_da_binaries.sh",
+                             "docs/image.png", "CHANGELOG.md"}
+        assert all(isinstance(v, float) for v in snap.values())
 
-    def test_captures_root_changelog(self, tmp_path):
-        """擷取根目錄的 CHANGELOG.md。"""
-        (tmp_path / "CHANGELOG.md").write_text("# log", encoding="utf-8")
-        snap = _snapshot_mtimes(tmp_path)
-        assert "CHANGELOG.md" in snap
+    def test_an_ignored_file_is_not_captured(self, tmp_path):
+        repo = self._repo(tmp_path)
+        (repo / ".gitignore").write_text("build/\n", encoding="utf-8")
+        (repo / "build").mkdir()
+        (repo / "build" / "out.py").write_text("x", encoding="utf-8")
+        assert set(_snapshot_mtimes(repo)) == {".gitignore"}
 
-    def test_empty_repo(self, tmp_path):
-        """空目錄回傳空字典。"""
-        snap = _snapshot_mtimes(tmp_path)
-        assert snap == {}
+    def test_a_tracked_file_that_is_gone_reads_as_deleted(self, tmp_path):
+        repo = self._repo(tmp_path)
+        (repo / "a.md").write_text("x", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "a.md"], check=True,
+                       capture_output=True, timeout=30)
+        before = _snapshot_mtimes(repo)
+        (repo / "a.md").unlink()
+        after = _snapshot_mtimes(repo)
+        assert "a.md" in before and after == {}
+        assert _detect_changed_checks(before, after).changed == ["a.md"]
 
-    def test_captures_yaml_in_rule_packs(self, tmp_path):
-        """擷取 rule-packs/ 下的 .yaml 檔案。"""
-        rp = tmp_path / "rule-packs"
-        rp.mkdir()
-        (rp / "mariadb.yaml").write_text("groups: []", encoding="utf-8")
-        snap = _snapshot_mtimes(tmp_path)
-        assert "rule-packs/mariadb.yaml" in snap
-
-    def test_captures_py_in_scripts_tools(self, tmp_path):
-        """擷取 scripts/tools/ 下的 .py 檔案。"""
-        st = tmp_path / "scripts" / "tools"
-        st.mkdir(parents=True)
-        (st / "helper.py").write_text("pass", encoding="utf-8")
-        snap = _snapshot_mtimes(tmp_path)
-        assert "scripts/tools/helper.py" in snap
-
-    def test_captures_jsx_in_docs(self, tmp_path):
-        """擷取 docs/ 下的 .jsx 檔案。"""
-        docs = tmp_path / "docs"
-        docs.mkdir()
-        (docs / "widget.jsx").write_text("export default () => null;",
-                                         encoding="utf-8")
-        snap = _snapshot_mtimes(tmp_path)
-        assert "docs/widget.jsx" in snap
-
-    def test_mtime_is_float(self, tmp_path):
-        """快照值為 float 型別。"""
-        (tmp_path / "CHANGELOG.md").write_text("# log", encoding="utf-8")
-        snap = _snapshot_mtimes(tmp_path)
-        assert isinstance(snap["CHANGELOG.md"], float)
+    def test_outside_a_repository_it_is_none_not_empty(self, tmp_path):
+        """An empty snapshot would read as "nothing to watch"; watch mode
+        refuses instead (exit 2)."""
+        outside = tmp_path / "plain"
+        outside.mkdir()
+        env_ceiling = os.environ.get("GIT_CEILING_DIRECTORIES")
+        os.environ["GIT_CEILING_DIRECTORIES"] = str(tmp_path)
+        try:
+            assert _snapshot_mtimes(outside) is None
+        finally:
+            if env_ceiling is None:
+                del os.environ["GIT_CEILING_DIRECTORIES"]
+            else:
+                os.environ["GIT_CEILING_DIRECTORIES"] = env_ceiling
 
 
 # ============================================================
@@ -632,14 +644,6 @@ class TestConstantsIntegrity:
         for key in FIX_COMMANDS:
             assert key in tool_names, \
                 f"FIX_COMMANDS key '{key}' not found in TOOLS"
-
-    def test_watch_triggers_reference_valid_checks(self):
-        """WATCH_TRIGGERS 中的 check 名稱存在於 TOOLS 中。"""
-        tool_names = {t[0] for t in TOOLS}
-        for pattern, checks in WATCH_TRIGGERS.items():
-            for check in checks:
-                assert check in tool_names, \
-                    f"WATCH_TRIGGERS '{pattern}' references unknown check '{check}'"
 
     def test_tools_scripts_have_py_extension(self):
         """每個 TOOL 的 script_path 以 .py 結尾。"""
@@ -671,49 +675,108 @@ class TestConstantsIntegrity:
 
 
 # ============================================================
-# WATCH_TRIGGERS 覆蓋率
+# 檢查的輸入（.pre-commit-config.yaml 的 files: / exclude:）
 # ============================================================
 
-class TestWatchTriggers:
-    """WATCH_TRIGGERS 映射結構驗證。"""
+class TestCheckInputs:
+    """_check_inputs(): each check's inputs are its hooks' file filters."""
 
-    def test_all_trigger_checks_exist_in_tools(self):
-        """WATCH_TRIGGERS 引用的 check 必須存在於 TOOLS。"""
-        tool_names = {n for n, _, _, _ in TOOLS}
-        for prefix, checks in WATCH_TRIGGERS.items():
-            for check in checks:
-                assert check in tool_names, \
-                    f"WATCH_TRIGGERS['{prefix}'] 引用未知 check: {check}"
+    #: Checks no hook runs: they run on every change. A new one here is a
+    #: check whose inputs nobody declared -- give it a hook instead, or
+    #: accept that --smart always runs it.
+    UNDECLARED = {"cli_default_drift", "frontmatter_versions", "mermaid",
+                  "rule_packs"}
 
-    def test_key_paths_end_with_slash_or_are_files(self):
-        """WATCH_TRIGGERS key 為目錄（/結尾）或具名檔案。"""
-        for key in WATCH_TRIGGERS:
-            assert key.endswith("/") or "." in key, \
-                f"WATCH_TRIGGERS key 格式不明確: {key}"
+    def test_every_check_is_answered_and_only_these_declare_nothing(self):
+        inputs = va._check_inputs()
+        assert inputs is not None
+        assert set(inputs) == {n for n, _, _, _ in TOOLS}
+        assert {n for n, f in inputs.items() if not f} == self.UNDECLARED
 
-    def test_docs_prefix_exists(self):
-        """docs/ 前綴存在於 WATCH_TRIGGERS。"""
-        assert "docs/" in WATCH_TRIGGERS
+    def test_each_hook_named_runs_the_checks_script(self):
+        """The derivation's premise, read back: the hook a check is given
+        runs that check's script."""
+        cfg = (va.REPO_ROOT / ".pre-commit-config.yaml").read_text(
+            encoding="utf-8")
+        scripts = {n: s for n, s, _, _ in TOOLS}
+        for name, filters in va._check_inputs().items():
+            for f in filters:
+                block = cfg[cfg.index(f"- id: {f.hook}\n"):]
+                block = block[:block.find("\n      - id:") % (len(block) + 1)]
+                assert f"scripts/tools/{scripts[name]}" in block, (name, f.hook)
 
-    def test_rule_packs_prefix_exists(self):
-        """rule-packs/ 前綴存在於 WATCH_TRIGGERS。"""
-        assert "rule-packs/" in WATCH_TRIGGERS
+    def test_one_script_in_several_modes_is_split_by_its_first_argument(self):
+        """generate_changelog.py runs as --check, --lint and --fragments;
+        changelog_format (--lint) does not read changelog.d/."""
+        inputs = va._check_inputs()
+        assert [f.hook for f in inputs["changelog"]] == ["changelog-lint"]
+        assert [f.hook for f in inputs["changelog_format"]] == [
+            "changelog-format"]
+        assert "changelog_format" not in va._select_checks(
+            ["changelog.d/x.md"], inputs).checks
 
-    def test_changelog_trigger_exists(self):
-        """CHANGELOG.md 觸發存在。"""
-        assert "CHANGELOG.md" in WATCH_TRIGGERS
+    def test_an_always_run_hook_selects_every_file(self, tmp_path):
+        """pre-commit runs an `always_run: true` hook whatever its `files:`
+        say; reading only the filter would select it for fewer files."""
+        cfg = tmp_path / ".pre-commit-config.yaml"
+        cfg.write_text(
+            "repos:\n- repo: local\n  hooks:\n"
+            "  - id: blob\n    name: b\n    language: system\n"
+            "    entry: python3 scripts/tools/lint/check_head_blob_hygiene.py\n"
+            "    files: ^never$\n    exclude: .*\n    always_run: true\n",
+            encoding="utf-8")
+        inputs = va._check_inputs(cfg)
+        assert "head_blob_hygiene" in va._select_checks(
+            ["Makefile"], inputs).checks
+        real = va._check_inputs()
+        assert "head_blob_hygiene" in va._select_checks(
+            ["any/where/at/all.txt"], real).checks
 
-    def test_an_empty_trigger_list_means_matched_and_affects_nothing(self):
-        """#1704. The empty list is a meaningful value now, so pin what it
-        means at the derivation both modes share: the file is MATCHED (not
-        reported as unknown) and contributes no check. The entry itself is
-        asserted to still be empty -- if someone adds checks to it, this
-        pin is the reminder that the empty-list semantics need another
-        witness.
-        """
-        assert WATCH_TRIGGERS[".pre-commit-config.yaml"] == []
-        sel = va._select_checks([".pre-commit-config.yaml"])
-        assert sel == va.SmartSelection([], [], [".pre-commit-config.yaml"])
+    # ---- a hook's files: name what its check reads -------------------------
+    # Read back from the tools themselves, not restated here. ⚠️ Not the
+    # whole of what they read: doc-links also resolves link TARGETS, which
+    # can be any file; deleting one is selected only through other hooks.
+
+    @staticmethod
+    def _unselected(check, rels):
+        filters = va._check_inputs()[check]
+        return sorted(r for r in rels if not any(f.selects(r) for f in filters))
+
+    def test_doc_links_hook_selects_every_file_doc_links_scans(self):
+        sys.path.insert(0, str(va.REPO_ROOT / "scripts" / "tools" / "lint"))
+        import check_doc_links
+        checker = check_doc_links.DocLinkChecker(str(va.REPO_ROOT))
+        scanned = [p.relative_to(va.REPO_ROOT).as_posix()
+                   for p in checker._get_all_md_files()]
+        assert {"README.md", "CLAUDE.md"} <= set(scanned)
+        assert self._unselected("links", scanned) == []
+
+    def test_generator_hooks_select_the_files_they_generate(self):
+        sys.path.insert(0, str(va.REPO_ROOT / "scripts" / "tools" / "dx"))
+        import generate_alert_reference
+        import generate_tool_map
+        alerts = [Path(p).relative_to(va.REPO_ROOT).as_posix()
+                  for p in generate_alert_reference._reference_paths(
+                      str(va.REPO_ROOT / "rule-packs"))]
+        tool_map = [p.relative_to(va.REPO_ROOT).as_posix() for p in
+                    (generate_tool_map.TOOL_MAP, generate_tool_map.TOOL_MAP_EN)]
+        # CLAUDE.md: the platform version both references print.
+        assert self._unselected("alerts", alerts + ["CLAUDE.md"]) == []
+        assert self._unselected("tool_map", tool_map) == []
+
+    def test_an_unreadable_config_is_none(self, tmp_path, capsys):
+        bad = tmp_path / ".pre-commit-config.yaml"
+        bad.write_text("repos: [\n", encoding="utf-8")
+        assert va._check_inputs(bad) is None
+        assert va._check_inputs(tmp_path / "missing.yaml") is None
+        assert "every change selects every check" in capsys.readouterr().err
+
+    def test_an_unreadable_config_makes_every_change_unknown(self,
+                                                             monkeypatch):
+        monkeypatch.setattr(va, "_check_inputs", lambda: None)
+        sel = va._select_checks(["docs/a.md"])
+        assert sel.unmatched == ["docs/a.md"]
+        assert va._selection_outcome(sel)[0] == va.OUTCOME_UNKNOWN
 
 
 # ============================================================
@@ -1329,15 +1392,20 @@ class TestSmartDetect:
         assert "alerts" in result.checks
         assert "platform_data" in result.checks
 
-    def test_unknown_file_is_named_not_turned_into_run_all(self, monkeypatch,
-                                                           tmp_path):
+    def test_a_file_few_checks_read_selects_those_not_all(self, monkeypatch,
+                                                          tmp_path):
         """#1704. The old detector returned the full TOOLS list here --
-        indistinguishable from a diff that really touched everything, and
-        the reason (which file?) was lost before main() saw it."""
+        indistinguishable from a diff that really touched everything. A file
+        no declared input names selects the checks whose filters take any
+        file and those that declare none, not every check."""
         self._mock_git(monkeypatch, diff_files="unknown_file.txt\n")
         result = _smart_detect(tmp_path)
-        assert result.unmatched == ["unknown_file.txt"]
-        assert result.checks == []
+        inputs = va._check_inputs()
+        assert result.unmatched == []
+        assert result.checks == sorted(
+            n for n, fs in inputs.items()
+            if not fs or any(f.selects("unknown_file.txt") for f in fs))
+        assert len(result.checks) < len(TOOLS)
 
     def test_timeout_returns_none(self, monkeypatch, tmp_path):
         self._mock_git(monkeypatch, fail=True)
@@ -1867,6 +1935,23 @@ class TestSmartModeThreeOutcomes:
     unavailable" is pinned in TestMainExtended.test_smart_mode_none.
     """
 
+    @pytest.fixture(autouse=True)
+    def _world(self, monkeypatch):
+        """Inputs fixed here, not read from the repository's config: there
+        some check declares none and runs on any change, so "a file no
+        check reads" would never be empty. Every check declares a filter
+        that matches nothing, except the three the rows below use."""
+        never = re.compile(r"(?!)")
+        inputs = {n: [va.CheckInputs(n, never, re.compile("^$"))]
+                  for n, _, _, _ in TOOLS}
+        for name, rx in (("changelog", r"^CHANGELOG.*\.md$"),
+                         ("changelog_format", r"^CHANGELOG.*\.md$"),
+                         ("versions", r"^mkdocs\.yml$")):
+            inputs[name] = [va.CheckInputs(name, re.compile(rx),
+                                           re.compile("^$"))]
+        monkeypatch.setattr(va, "_check_inputs", lambda: inputs)
+        return inputs
+
     @staticmethod
     def _git(monkeypatch, diff_files=""):
         """Only `git diff --name-only HEAD` reports files; the index and
@@ -1912,49 +1997,50 @@ class TestSmartModeThreeOutcomes:
         line.encode("ascii")  # under --json the same line goes to stderr
         assert "Result: All tools skipped" in out
 
-    def test_only_the_precommit_config_changed_runs_nothing(
+    def test_a_file_no_check_reads_runs_nothing(
             self, monkeypatch, capsys, cli_argv):
-        """(b) Explicit empty via an empty trigger list: the file MATCHED
-        `.pre-commit-config.yaml: []`, so its impact is known to be none.
-        Before #1704 that entry was dead configuration -- the empty union
-        fell through to "run all 33" exactly like an unknown file."""
-        self._git(monkeypatch, ".pre-commit-config.yaml\n")
+        """(b) Explicit empty: every check declares its inputs and none is
+        the changed file, so its impact is known to be none. Before #1704
+        an empty union fell through to "run all 33" exactly like an
+        unknown file."""
+        self._git(monkeypatch, "zz_unknown.cfg\n")
         ran = self._recording(monkeypatch)
         rc, out, _ = self._run(capsys, cli_argv)
         assert rc == 0
         assert ran == []
         line = next(ln for ln in out.splitlines() if ln.startswith("Smart mode:"))
         assert "nothing to run" in line, line
-        assert ".pre-commit-config.yaml" in line and "affect no check" in line
+        assert "zz_unknown.cfg" in line and "affect no check" in line
         assert "Result: All tools skipped" in out
 
-    def test_a_file_outside_every_prefix_runs_all_and_names_it(
+    def test_a_check_that_declares_no_inputs_runs_for_that_file(
+            self, monkeypatch, capsys, cli_argv, _world):
+        """(b) paired control: the same file, one check declaring nothing --
+        that check runs, the others still do not."""
+        _world["mermaid"] = []
+        self._git(monkeypatch, "zz_unknown.cfg\n")
+        ran = self._recording(monkeypatch)
+        rc, out, _ = self._run(capsys, cli_argv)
+        assert rc == 0
+        assert ran == ["mermaid"]
+
+    def test_unreadable_inputs_run_all_and_name_the_file(
             self, monkeypatch, capsys, cli_argv):
-        """(c) No information: paired control for (b). Both have an empty
-        union of check lists; the difference is whether the file matched a
-        trigger at all. An unknown file's impact is unknown, so everything
-        runs -- and the operator is told which file caused that, which the
-        old silent fall-through never did."""
+        """(c) No information: the checks' inputs could not be read, so the
+        file's impact is unknown and everything runs -- and the operator is
+        told which file and why, which the old silent fall-through never
+        did."""
+        monkeypatch.setattr(va, "_check_inputs", lambda: None)
         self._git(monkeypatch, "zz_unknown.cfg\n")
         ran = self._recording(monkeypatch)
         rc, out, _ = self._run(capsys, cli_argv)
         assert rc == 0
         assert ran == [n for n, _, _, _ in TOOLS]
         line = next(ln for ln in out.splitlines() if ln.startswith("Smart mode:"))
-        assert "zz_unknown.cfg" in line, "the unmatched file must be named"
-        assert "match no known trigger" in line and "impact unknown" in line
+        assert "zz_unknown.cfg" in line, "the file must be named"
+        assert "could not be read" in line and "impact unknown" in line
         assert f"running all {len(TOOLS)} check(s)" in line, line
-
-    def test_precommit_config_plus_an_unknown_file_runs_all(
-            self, monkeypatch, capsys, cli_argv):
-        """(b)+(c) together: the unknown file wins. An implementation that
-        classified on "is the union empty" would run nothing here."""
-        self._git(monkeypatch, ".pre-commit-config.yaml\nzz_unknown.cfg\n")
-        ran = self._recording(monkeypatch)
-        rc, out, _ = self._run(capsys, cli_argv)
-        assert rc == 0
-        assert len(ran) == len(TOOLS)
-        assert "zz_unknown.cfg" in out and "nothing to run" not in out
+        line.encode("ascii")
 
     def test_skip_still_subtracts_from_a_non_empty_selection(
             self, monkeypatch, capsys, cli_argv):
