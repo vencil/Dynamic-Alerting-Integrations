@@ -660,3 +660,48 @@ class TestCaptureSandbox:
         assert not out.exists()
         kind, text = contract._parse_outcome(p, ["--x", "1"])
         assert kind == "crash" and "subprocess.Popen" in text, text
+
+    @pytest.mark.parametrize("executable,argv,allowed", [
+        (None, ["git", "-C", "/r", "rev-parse", "--show-toplevel"], True),
+        # Windows: Popen joins the list before auditing it (list2cmdline).
+        (None, 'git -C "C:/a repo" rev-parse --show-toplevel', True),
+        (None, "git.exe rev-parse", True),
+        (None, 'git -C "C:/a repo" status', False),
+        # what runs is `executable`, whatever argv[0] says
+        ("/usr/bin/touch", ["git", "rev-parse"], False),
+        ("/usr/bin/git", ["git", "rev-parse"], True),
+    ])
+    def test_the_git_exemption_reads_what_actually_runs(self, executable, argv, allowed):
+        assert mod._read_only_git(executable, argv) is allowed
+
+    def test_an_executable_beside_a_git_argv_is_refused(self, tmp_path):
+        out = tmp_path / "rev-parse"
+        _p, _w, crash = self._capture(tmp_path, (
+            "import subprocess\n"
+            f"subprocess.run(['git', 'rev-parse'], executable='touch', cwd={str(tmp_path)!r})\n"))
+        assert crash and "subprocess.Popen" in crash, crash
+        assert not out.exists()
+
+    def test_the_parse_may_change_files_below_its_scratch_cwd_only(self, tmp_path):
+        """Not only `open`: mkdir / rename / remove below the scratch cwd are
+        the parse's own; anywhere else they are refused."""
+        import argparse
+        import check_cli_contract as contract
+        p = argparse.ArgumentParser()
+        p.add_argument("--d", type=lambda v: os.makedirs(v))
+        assert contract._parse_outcome(p, ["--d", "out/sub"])[0] == "ok"
+        kind, text = contract._parse_outcome(p, ["--d", str(tmp_path / "made")])
+        assert kind == "crash" and "os.mkdir" in text, text
+        assert not (tmp_path / "made").exists()
+
+    def test_a_module_level_chdir_or_variable_does_not_outlive_the_capture(
+            self, tmp_path, monkeypatch):
+        monkeypatch.delenv("DA_REVIEW_PROBE", raising=False)
+        cwd = os.getcwd()
+        parser, why, crash = self._capture(tmp_path, (
+            "import os\n"
+            f"os.chdir({str(tmp_path)!r})\n"
+            "os.environ['DA_REVIEW_PROBE'] = 'x'\n"))
+        assert parser is not None, (why, crash)
+        assert os.getcwd() == cwd
+        assert "DA_REVIEW_PROBE" not in os.environ

@@ -764,7 +764,8 @@ def _mask_literal_dollars(code: str) -> str:
                     out.append(_LITERAL_PUNCT["("])
                     i += 1
             elif nxt in _LITERAL_PUNCT:
-                out.append(_LITERAL_PUNCT[nxt])
+                # Inside "…" the backslash stays: `"a\|b"` is `a\|b`.
+                out.append(("\\" if quote else "") + _LITERAL_PUNCT[nxt])
             else:
                 out.append(c + nxt)
             i += 1
@@ -1864,7 +1865,7 @@ def scan_commands(doc: Path, rel: str, ctx: _Ctx, errors: list[str]) -> list[Fin
             ctx.ignore_sites.add((rel, number))
         if "`" not in line:
             continue
-        in_table = line.lstrip().startswith("|")
+        in_table = line.lstrip().startswith("|")   # walk_lines unquoted `> `
         for span in _SPAN.findall(line):
             tokens = tokenize(_table_span(span) if in_table else span)
             if tokens is None:

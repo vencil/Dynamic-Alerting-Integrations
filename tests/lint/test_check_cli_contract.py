@@ -661,10 +661,21 @@ class TestCommandForms:
                         f"--sources {sep} --validate")
         assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")], sep
 
+    @pytest.mark.parametrize("arg,value", [
+        ('"a\\|b"', "a\\|b"), ('"\\("', "\\("), ('"x\\;y"', "x\\;y"),
+        ("a\\|b", "a|b"), ("\\(", "("),
+    ])
+    def test_a_backslash_inside_double_quotes_stays(self, arg, value):
+        """Inside `"…"` bash keeps the backslash before `|` `(` `;` (they are
+        not special there); outside, it escapes them."""
+        segs = mod.split_commands(mod.tokenize(f"python3 scripts/x.py --re {arg} --n"))
+        assert segs == [["python3", "scripts/x.py", "--re", value, "--n"]]
+
     @pytest.mark.parametrize("row,judged", [
         # A table cell's `\|` is the cell's pipe, unescaped before the span
         # is read: the reader sees `… | jq -r`, and `-r` belongs to jq.
         ("| x | `python3 scripts/tools/ops/elsewhere.py --sources a \\| jq -r` |", []),
+        ("> | x | `python3 scripts/tools/ops/elsewhere.py --sources a \\| jq -r` |", []),
         # In prose the backslash stays, and escapes the pipe for the shell.
         ("See `python3 scripts/tools/ops/elsewhere.py --sources a \\| jq -r`.", ["-r"]),
     ])

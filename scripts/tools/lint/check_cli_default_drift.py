@@ -32,6 +32,7 @@ import io
 import os
 import re
 import runpy
+import shlex
 import sys
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -131,7 +132,7 @@ class SandboxRefusal(PermissionError):
 _REFUSED_EVENTS = frozenset({
     "os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.chmod", "os.chown",
     "os.chflags", "os.lchflags", "os.truncate", "os.symlink", "os.link",
-    "os.utime", "os.kill", "os.killpg", "os.putenv", "os.unsetenv",
+    "os.utime", "os.kill", "os.killpg",
     "shutil.rmtree", "shutil.chown", "shutil.copyfile", "shutil.copymode",
     "shutil.copystat", "shutil.copytree", "shutil.move", "shutil.make_archive",
     "shutil.unpack_archive",
@@ -142,6 +143,15 @@ _REFUSED_EVENTS = frozenset({
     "ftplib.connect", "smtplib.connect", "webbrowser.open",
     "sqlite3.connect",
 })
+# Of those, the ones that name the paths they change (argument positions):
+# allowed when every such path lies below the writable root, as a write is.
+_PATH_EVENTS = {
+    "os.remove": (0,), "os.rmdir": (0,), "os.mkdir": (0,), "os.chmod": (0,),
+    "os.chown": (0,), "os.truncate": (0,), "os.utime": (0,),
+    "os.rename": (0, 1), "os.symlink": (1,), "os.link": (1,),
+    "shutil.rmtree": (0,), "shutil.copyfile": (1,), "shutil.copytree": (1,),
+    "shutil.move": (0, 1), "shutil.copymode": (1,), "shutil.copystat": (1,),
+}
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 # The one process a capture may start: `git [-C <dir>] rev-parse …`, which
 # reads and never writes. `_lib_compat.require_git_project_root` runs it at
@@ -154,6 +164,18 @@ _sandbox_root: str | None = None
 _hook_installed = False
 
 
+def _writable(root: str, path: Any) -> bool:
+    """*path* is the null device, or lies below *root* ("" = nowhere).
+    Resolved through symlinks; an fd names no path, so it is not."""
+    if isinstance(path, int):
+        return False
+    name = os.fsdecode(path)
+    target = os.path.realpath(name)
+    if name == os.devnull or target == os.path.realpath(os.devnull):
+        return True
+    return bool(root) and target.startswith(os.path.join(root, ""))
+
+
 def _sandbox_audit(event: str, args: tuple[Any, ...]) -> None:
     global _sandbox_root
     root = _sandbox_root
@@ -163,29 +185,45 @@ def _sandbox_audit(event: str, args: tuple[Any, ...]) -> None:
         path, _mode, flags = args
         if isinstance(path, int) or not isinstance(flags, int) or not flags & _WRITE_FLAGS:
             return
-        _sandbox_root = None          # realpath below must not re-enter
-        try:
-            target = os.path.realpath(os.fsdecode(path))
-            ok = target == os.devnull or bool(root) and target.startswith(
-                os.path.join(root, ""))
-        finally:
-            _sandbox_root = root
-        if not ok:
-            raise SandboxRefusal(f"refused while capturing a parser: write to {target}")
-    elif event == "subprocess.Popen" and _read_only_git(args[1]):
-        return
+        paths: tuple[Any, ...] = (path,)
+    elif event in _PATH_EVENTS:
+        paths = tuple(args[i] for i in _PATH_EVENTS[event])
+    elif event == "subprocess.Popen":
+        if _read_only_git(args[0], args[1]):
+            return
+        raise SandboxRefusal(f"refused while capturing a parser: {event}")
     elif event == "os.kill" and args[0] == os.getpid():
         return                        # a signal to itself changes nothing else
     elif event in _REFUSED_EVENTS:
         raise SandboxRefusal(f"refused while capturing a parser: {event}")
+    else:
+        return
+    _sandbox_root = None              # realpath below must not re-enter
+    try:
+        bad = [p for p in paths if not _writable(root, p)]
+    finally:
+        _sandbox_root = root
+    if bad:
+        raise SandboxRefusal(f"refused while capturing a parser: {event} "
+                             f"{os.fsdecode(bad[0]) if not isinstance(bad[0], int) else bad[0]}")
 
 
-def _read_only_git(argv: Any) -> bool:
-    if isinstance(argv, (str, bytes, os.PathLike)) or not argv:
+def _read_only_git(executable: Any, argv: Any) -> bool:
+    """`git [-C <dir>] rev-parse …`. *argv* is a str on Windows, where
+    ``Popen`` joins the list (``list2cmdline``) before auditing it; an
+    *executable* given beside it is what actually runs, so it must be git
+    too."""
+    if isinstance(argv, (str, bytes)):
+        words = [w.strip('"') for w in shlex.split(os.fsdecode(argv), posix=False)]
+    elif isinstance(argv, os.PathLike) or not argv:
         return False
-    words = [os.fsdecode(a) if isinstance(a, (bytes, os.PathLike)) else str(a)
-             for a in argv]
-    if os.path.basename(words[0]) not in ("git", "git.exe"):
+    else:
+        words = [os.fsdecode(a) if isinstance(a, (bytes, os.PathLike)) else str(a)
+                 for a in argv]
+    git = ("git", "git.exe")
+    if not words or os.path.basename(words[0]).lower() not in git:
+        return False
+    if executable is not None and os.path.basename(os.fsdecode(executable)).lower() not in git:
         return False
     rest = words[1:]
     while rest[:1] == ["-C"] and len(rest) > 1:
@@ -239,7 +277,10 @@ def capture_argparser(path: Path) -> tuple[argparse.ArgumentParser | None,
       clean exit -> *crash*, with the script's own last word.
     * anything else raised: the apparatus could not load the tool -> *crash*.
     """
-    saved_env = {k: os.environ.pop(k, None) for k in _SCRUBBED_ENV}
+    saved_cwd = os.getcwd()
+    saved_environ = dict(os.environ)
+    for key in _SCRUBBED_ENV:
+        os.environ.pop(key, None)
     real_parse = argparse.ArgumentParser.parse_args
     real_parse_known = argparse.ArgumentParser.parse_known_args
 
@@ -279,9 +320,13 @@ def capture_argparser(path: Path) -> tuple[argparse.ArgumentParser | None,
         _lib_exitcodes.set_caller_error_code(saved_caller)
         argparse.ArgumentParser.parse_args = real_parse  # type: ignore[method-assign]
         argparse.ArgumentParser.parse_known_args = real_parse_known  # type: ignore[method-assign]
-        for key, value in saved_env.items():
-            if value is not None:
-                os.environ[key] = value
+        # A script's module level may chdir or set variables: neither may
+        # outlive its capture (#4570) — the next capture would read a
+        # relative path against the wrong directory.
+        os.chdir(saved_cwd)
+        if dict(os.environ) != saved_environ:
+            os.environ.clear()
+            os.environ.update(saved_environ)
 
 
 class SubParserConflict(NamedTuple):
