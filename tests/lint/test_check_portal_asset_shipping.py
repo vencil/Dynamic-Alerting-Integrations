@@ -253,39 +253,36 @@ class TestNoFalsePositives:
         assert gate.audit(root)[0] == []
 
 
-class TestCommentsAreNotLoadSites:
-    """#4570 (CodeRabbit round 7): load sites are matched on the text, and a
-    commented-out `fetch(x)` matched like code — an unresolvable load the
-    gate (and the codename lint reading through it) failed on."""
+class TestCommentsAreReadAsCode:
+    """Known limit, pinned (#4570): load sites are matched on the raw text,
+    so a commented-out `fetch(x)` still counts. Telling a comment from a
+    regex literal (`/\//g`, `/[/*]/`) needs a parser; a text-level
+    stripper blanked real loads after such a literal — a miss. Reading a
+    comment as code only adds a load site (or an exit 2): fail-closed."""
 
     JS = "tools/portal/src/x.js"
 
     @pytest.mark.parametrize("text", [
-        "// fetch(x)\nexport const a = 1;\n",
-        "/* old: fetch(path) */\nexport const a = 1;\n",
-        "/**\n * fetchPageData(name)\n */\nexport const a = 1;\n",
-        "export const a = 1; // then fetch(url)\n",
+        "// fetch('/assets/gone.json')\nexport const a = 1;\n",
+        "/* fetchPageData('gone.json') */\nexport const a = 1;\n",
     ])
-    def test_a_commented_load_is_not_read(self, text):
-        assert gate.extract_references(self.JS, text) == []
+    def test_a_commented_load_is_still_read(self, text):
+        assert len(gate.extract_references(self.JS, text)) == 1, text
 
-    @pytest.mark.parametrize("text,url", [
-        # `//` inside a string or template is not a comment
-        ('const h = "http://x"; fetch(\'/assets/d.json\');\n', "/assets/d.json"),
-        ("const u = '//'; fetch('/assets/a.json');\n", "/assets/a.json"),
-        ("const u = `/* ${1} */`; fetch('/assets/b.json');\n", "/assets/b.json"),
-        ("/* c */ fetch('/assets/c.json'); // d\n", "/assets/c.json"),
+    @pytest.mark.parametrize("text", [
+        "const k = p.replace(/\\//g, '-'); fetch('/assets/a.json');\n",
+        "const r = /[/*]/; fetch('/assets/a.json');\n",
+        "const r = /\\/*$/;\nexport const a = () => fetch('/assets/a.json');\n",
+        "const q = /'/; const u = 'https://h/'; fetch('/assets/a.json');\n",
     ])
-    def test_code_beside_a_comment_or_a_lookalike_is_still_read(self, text, url):
+    def test_a_load_after_a_regex_literal_is_read(self, text):
         urls = [u for _e, u in gate.extract_references(self.JS, text)]
-        assert url in urls, urls
+        assert "/assets/a.json" in urls, (text, urls)
 
-    def test_an_html_comment_is_not_read_but_the_page_is(self):
-        page = "docs/assets/p.html"
-        text = ('<!-- <img src="/assets/gone.png"> -->\n'
-                '<p>see http://example.org</p><img src="/assets/kept.png">\n')
-        urls = {u for _e, u in gate.extract_references(page, text)}
-        assert urls == {"/assets/kept.png"}, urls
+    def test_a_load_in_an_html_comment_is_still_read(self):
+        text = '<!-- <img src="/assets/gone.png"> -->\n<img src="/assets/kept.png">\n'
+        urls = {u for _e, u in gate.extract_references("docs/assets/p.html", text)}
+        assert urls == {"/assets/gone.png", "/assets/kept.png"}, urls
 
 
 class TestReassignedNamesAreNotTraced:
@@ -301,6 +298,10 @@ class TestReassignedNamesAreNotTraced:
         "let p = '/assets/';\np += name;\nfetch(p);\n",
         "var p = '/assets/a.json';\nvar p = other;\nfetch(p);\n",
         "let b = '/assets/';\nb = '/x/';\nfetch(`${b}a.json`);\n",
+        "let p = '/assets/a.json';\n[p] = [pick()];\nfetch(p);\n",
+        "let p = '/assets/a.json';\n({ p } = o);\nfetch(p);\n",
+        "let p = '/assets/a.json';\n({ k: p } = o);\nfetch(p);\n",
+        "let p = '/assets/a.json';\nfor (p of list) fetch(p);\n",
     ])
     def test_a_name_given_another_value_is_unresolvable(self, text):
         assert [u for _e, u in gate.extract_references(self.JS, text)] == [""], text
@@ -310,6 +311,9 @@ class TestReassignedNamesAreNotTraced:
         "const p = '/assets/a.json';\nif (p === q) {}\nfetch(p);\n",
         "const p = '/assets/a.json';\nconst f = (p) => p;\nfetch(p);\n",
         "const p = '/assets/a.json';\no.p = 1;\nfetch(p);\n",
+        "const p = '/assets/a.json';\nconst o = { p };\nfetch(p);\n",
+        "const p = '/assets/a.json';\nconst { q } = { q: p };\nfetch(p);\n",
+        "const p = '/assets/a.json';\nconst [a] = [p];\nfetch(p);\n",
     ])
     def test_one_value_is_still_traced(self, text):
         assert [u for _e, u in gate.extract_references(self.JS, text)] == ["/assets/a.json"], text

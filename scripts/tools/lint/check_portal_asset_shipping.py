@@ -255,11 +255,25 @@ def _leading_literal(expr: str) -> tuple[str, bool] | None:
 
 def _assignments(text: str, name: str) -> int:
     """How many times *name* is given a value in *text*: a declaration's
-    ``=``, a plain or compound assignment, a default parameter. Not ``==``,
-    ``=>``, nor a property ``x.name =`` (another binding)."""
-    return len(re.findall(
-        r"(?<![\w$.])" + re.escape(name)
-        + r"\s*(?:\*\*|<<|>>>?|\?\?|\|\||&&|[-+*/%&|^])?=(?![=>])", text))
+    ``=``, a plain or compound assignment, a default parameter, a
+    destructuring target (``[name] = …``, ``({ k: name } = …)``) and a
+    for-in/of variable. Not ``==``, ``=>``, nor a property ``x.name =``
+    (another binding).
+
+    Matched on the text, so it over-counts and never under-counts what it
+    lists: a JSX attribute ``name={…}``, or ``name = 1`` inside a string,
+    counts too — the name then reads as unresolvable (exit 2), never as a
+    wrong URL."""
+    word = r"(?<![\w$.])" + re.escape(name) + r"(?![\w$])"
+    plain = re.findall(
+        word + r"\s*(?:\*\*|<<|>>>?|\?\?|\|\||&&|[-+*/%&|^])?=(?![=>])", text)
+    loops = re.findall(
+        r"\bfor\s*(?:await\s*)?\(\s*(?:(?:const|let|var)\s+)?"
+        + re.escape(name) + r"\s+(?:of|in)\b", text)
+    # inside a `[`/`{` pattern whose closing bracket is followed by `=`
+    patterns = re.findall(
+        r"[\[{][^;=\n]*?" + word + r"[^;=\n]*?[\]}]\s*\)?\s*=(?![=>])", text)
+    return len(plain) + len(loops) + len(patterns)
 
 
 def _assignment_rhs(text: str, name: str) -> str | None:
@@ -326,87 +340,6 @@ def _to_url(base: str, literal: str) -> str | None:
     return url + "/" if joined.endswith("/") and not url.endswith("/") else url
 
 
-_JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
-_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
-
-
-def _blank(text: str) -> str:
-    """*text* with every character but a newline turned into a space, so
-    offsets and line numbers stay where they were."""
-    return re.sub(r"[^\n]", " ", text)
-
-
-def _blank_js_comments(text: str) -> str:
-    """`//` and `/* */` comments blanked, outside '…', "…" and `…`
-    (a template's `${…}` is read as code). A regex literal is not tracked:
-    one that holds an unescaped `//` or `/*` would blank code after it —
-    a load missed — but neither form is a valid regex body unescaped."""
-    out: list[str] = []
-    i, n = 0, len(text)
-    quote = ""                      # "'", '"', '`' or ""
-    depth: list[int] = []           # brace depth at each open `${`
-    braces = 0
-    while i < n:
-        c = text[i]
-        if quote:
-            out.append(c)
-            if c == "\\" and i + 1 < n:
-                out.append(text[i + 1])
-                i += 2
-                continue
-            if c == quote:
-                quote = ""
-            elif quote == "`" and c == "$" and text[i + 1:i + 2] == "{":
-                out.append("{")
-                depth.append(braces)
-                braces += 1
-                quote = ""
-                i += 2
-                continue
-            elif c == "\n" and quote != "`":
-                quote = ""          # an unterminated string ends with its line
-            i += 1
-            continue
-        two = text[i:i + 2]
-        if two == "//":
-            end = text.find("\n", i)
-            end = n if end == -1 else end
-            out.append(_blank(text[i:end]))
-            i = end
-            continue
-        if two == "/*":
-            end = text.find("*/", i + 2)
-            end = n if end == -1 else end + 2
-            out.append(_blank(text[i:end]))
-            i = end
-            continue
-        if c in "'\"`":
-            quote = c
-        elif c == "{":
-            braces += 1
-        elif c == "}":
-            braces -= 1
-            if depth and braces == depth[-1]:
-                depth.pop()
-                quote = "`"         # back inside the template
-        out.append(c)
-        i += 1
-    return "".join(out)
-
-
-def _without_comments(rel_path: str, text: str) -> str:
-    """Comments blanked (#4570): a commented-out `fetch(x)` loads nothing.
-    JS-family sources lose `//` and `/* */`; a page loses `<!-- -->` (its
-    inline scripts keep their JS comments: telling a page's text from its
-    script is not done here, and leaving a comment in only adds a load)."""
-    suffix = posixpath.splitext(rel_path)[1].lower()
-    if suffix in _JS_SUFFIXES:
-        return _blank_js_comments(text)
-    if suffix in (".html", ".htm"):
-        return _HTML_COMMENT_RE.sub(lambda m: _blank(m.group(0)), text)
-    return text
-
-
 def extract_references(rel_path: str, text: str, *,
                        base: str | None = None) -> list[tuple[str, str]]:
     """Return ``(expression, url-or-empty)`` pairs for every load site.
@@ -420,7 +353,6 @@ def extract_references(rel_path: str, text: str, *,
     """
     if base is None:
         base = page_base(rel_path)
-    text = _without_comments(rel_path, text)
     found: list[tuple[str, str]] = []
     seen: set[str] = set()
 

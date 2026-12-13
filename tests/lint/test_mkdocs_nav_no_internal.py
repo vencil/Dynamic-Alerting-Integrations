@@ -9,6 +9,7 @@ holds the premise.
 """
 from __future__ import annotations
 
+import posixpath
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -45,22 +46,41 @@ def nav_paths(nav) -> list[str]:
     return out
 
 
+_DEFAULT_PORT = {"http": 80, "https": 443}
+
+
+def _same_host(url, site) -> bool:
+    """Same host, case aside; a port written out must be the site's own
+    (``:443`` on an https site is the site)."""
+    if (url.hostname or "") != (site.hostname or ""):
+        return False
+    return url.port is None or url.port == (site.port or _DEFAULT_PORT.get(site.scheme))
+
+
 def _site_relative(p: str, site_url: str | None) -> str | None:
     """*p* as a path under the site's root, or None for a link off the site.
-    A URL (``https://host/<site path>/…``) or a path-absolute link
-    (``/<site path>/…``) under *site_url* is a page of this site (#4570):
-    mkdocs renders it as a plain link, and it reaches the page all the same."""
+    A URL (``https://host/<site path>/…``, ``//host/…`` included) or a
+    path-absolute link (``/<site path>/…``) under *site_url* is a page of this
+    site (#4570): mkdocs renders it as a plain link, and it reaches the page
+    all the same. Hosts compare without case and with default ports filled
+    in; dot segments are resolved before the path is compared."""
     url = urlsplit(p)
     site = urlsplit(site_url or "")
     base = site.path if site.path.endswith("/") else site.path + "/"
     if url.scheme or url.netloc:
-        if not site_url or url.scheme not in ("http", "https") \
-                or url.netloc.lower() != site.netloc.lower():
+        scheme = url.scheme or site.scheme      # `//host/…` takes the page's
+        if not site_url or scheme not in ("http", "https") \
+                or not _same_host(url, site):
             return None
-        return url.path[len(base):] if url.path.startswith(base) else None
-    if p.startswith("/"):
-        return p[len(base):] if site_url and p.startswith(base) else None
-    return p
+        path = url.path
+    elif p.startswith("/"):
+        if not site_url:
+            return None
+        path = p
+    else:
+        return posixpath.normpath(p.replace("\\", "/"))
+    path = posixpath.normpath(path) + ("/" if path.endswith("/") else "")
+    return path[len(base):] if path.startswith(base) else None
 
 
 def internal_entries(nav, site_url: str | None = None) -> list[str]:
@@ -100,6 +120,7 @@ def test_no_nav_entry_points_under_internal():
     ([{"A": "./internal/z.md"}], ["./internal/z.md"]),
     ([{"A": "scenarios/a.md"}, {"B": "https://example.com/internal/x"}], []),
     ([{"A": "internalx/a.md"}], []),
+    ([{"A": "a/../internal/w.md"}], ["a/../internal/w.md"]),
 ])
 def test_the_guard_reads_every_shape_of_nav_entry(nav, hit):
     assert internal_entries(nav) == hit
@@ -120,6 +141,12 @@ _SITE = "https://example.org/Proj/"
     ("https://elsewhere.org/Proj/internal/x/", False),
     ("/Other/internal/x/", False),
     ("mailto:a@example.org", False),
+    ("//example.org/Proj/internal/x/", True),
+    ("https://example.org:443/Proj/internal/x/", True),
+    ("https://example.org/Proj/a/../internal/x/", True),
+    ("/Proj/a/../internal/x/", True),
+    ("https://example.org:8443/Proj/internal/x/", False),
+    ("https://example.org/Proj/internal/../a/", False),
 ])
 def test_a_link_under_site_url_is_a_page_of_the_site(entry, hit):
     assert internal_entries([{"A": entry}], _SITE) == ([entry] if hit else [])

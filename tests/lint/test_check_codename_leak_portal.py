@@ -514,7 +514,7 @@ def test_a_data_file_the_portal_fetches_is_scanned(tmp_path, monkeypatch, capsys
 @pytest.mark.parametrize("name,body,rc,needle", [
     ("page.yaml", "title: Wave 2\n", 1, "docs/assets/page.yaml:1: [Wave N] 'Wave 2'"),
     ("page.yml", "items:\n  - ok\n  - Wave 2\n", 1, "docs/assets/page.yml:3: [Wave N]"),
-    ("page.yaml", "desc: |\n  fine\n  Wave 2\n", 1, "docs/assets/page.yaml"),
+    ("page.yaml", "desc: |\n  fine\n  Wave 2\n", 1, "docs/assets/page.yaml:3: [Wave N]"),
     ("page.yaml", "title: ok\ncount: 3\n", 0, ""),
     ("page.yaml", "title: [unclosed\n", 2, "is not YAML"),
 ])
@@ -529,6 +529,21 @@ def test_a_fetched_yaml_file_is_scanned(tmp_path, monkeypatch, capsys, name, bod
     _use_fixture(monkeypatch, root)
     got, out = _layer1(monkeypatch, capsys, "--ci")
     assert got == rc and needle in out, out
+
+
+@pytest.mark.parametrize("body,lines", [
+    ("desc: |\n  fine\n  Wave 2\n", [3]),
+    ("desc: >\n  fine\n  Wave 2\n", [3]),
+    ("title: ok and\n  Wave 2\n", [2]),
+    ('t: "a\\nWave 2"\n', [1]),            # an escaped newline: one source line
+    ("desc: >\n  fine Wave\n  2\n", [1]),   # folded: the match is in the value only
+    ("k: &x Wave 2\nj: *x\n", [1]),
+])
+def test_a_yaml_scalar_is_reported_at_its_source_line(body, lines):
+    """#4570: a block, folded or multi-line plain scalar was reported at its
+    first line plus the offset of a line in its processed value."""
+    got = [line for line, *_ in ccl.scan_nodes(ccl.yaml_string_nodes(body))]
+    assert got == lines, got
 
 
 def test_a_clean_fetched_data_file_passes(tmp_path, monkeypatch, capsys):
@@ -577,6 +592,28 @@ def test_a_barrel_holds_fetch_page_data_only_if_it_re_exports_it(
     assert got == rc, out
     if rc == 2:
         assert _NS_WHY in out, out
+@pytest.mark.parametrize("call,imports,files", [
+    ("y.a[k]('page.json')", "import * as y from './barrel6.js';\n",
+     {**_BARREL2, "src/barrel6.js": "export { a } from './barrel2.js';\n"}),
+    ("Reflect.get(y.a, 'fetchPageData')('page.json')", "import * as y from './barrel6.js';\n",
+     {**_BARREL2, "src/barrel6.js": "export { a } from './barrel2.js';\n"}),
+    ("y.d[k]('page.json')", "import * as y from './barrel7.js';\n",
+     {**_BARREL3, "src/barrel7.js": "export { default as d } from './barrel3.js';\n"}),
+    ("y.x[k]('page.json')", "import * as y from './barrel8.js';\n",
+     {**_BARREL4, "src/barrel8.js": "export { x } from './barrel5.js';\n"}),
+])
+def test_a_namespace_re_exported_by_name_keeps_its_barrel_a_fetch_module(
+        tmp_path, monkeypatch, capsys, call, imports, files):
+    """#4570: `export { a } from` a barrel where `a` is a fetchPageData
+    namespace carries fetchPageData, though `a` is not that name."""
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, call, extra="const k = 'fetchPageData';\n",
+                             imports=imports, files=files, data='{"title": "ok"}\n')
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2, out
+
+
 _DYN_WHY = "loads a module whose name is not a literal"
 _EVAL_WHY = "code built at run time"
 
@@ -714,6 +751,12 @@ _K = "const k = 'fetchPageData';\n"
     "export function h(require: any) { return require; }\n"
     f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
     "declare const require: any;\n"
+    f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
+    # #4570: a TS overload signature has no body; esbuild strips it like
+    # `declare`, so it shadows nothing
+    "function require(id: string): any;\n"
+    f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
+    "export function require(id: string): any;\n"
     f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
 ])
 def test_require_other_than_a_direct_literal_call_is_exit_2(tmp_path, monkeypatch, capsys, body):

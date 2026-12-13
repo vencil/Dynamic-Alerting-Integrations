@@ -639,6 +639,9 @@ for (const f of files) {
       if (ambient(st)) continue;
       if (st.kind === K.VariableStatement
           && st.declarationList.declarations.some((d) => bindsIn(d.name))) return true;
+      // A body-less function (a TS overload signature) is stripped by
+      // esbuild like `declare`: it shadows nothing.
+      if (st.kind === K.FunctionDeclaration && !st.body) continue;
       if ((st.kind === K.FunctionDeclaration || st.kind === K.ClassDeclaration)
           && st.name && st.name.text === REQ) return true;
       if (st.kind === K.ImportDeclaration && st.importClause && !st.importClause.isTypeOnly) {
@@ -939,9 +942,13 @@ def _fetch_page_data_files(parsed: dict[Path, dict], unknown: list[str]) -> set[
                 if t is None:
                     continue
                 # A re-export holds fetchPageData only when it carries it:
-                # `export *`, `export * as x`, `export { fetchPageData }`.
+                # `export *`, `export * as x`, `export { fetchPageData }`, or
+                # a name that is itself such a namespace (`export { a } from`
+                # a barrel with `export * as a from` api-fetch).
                 # `export { apiFetch } from` api-fetch does not (#4570).
-                if t in fetch_modules and e["imported"] in ("*all", "*", _FETCH_NAME):
+                if t in fetch_modules and (
+                        e["imported"] in ("*all", "*", _FETCH_NAME)
+                        or e["imported"] in ns_exports.get(t, ())):
                     is_fetch = True
                     if e["imported"] == "*":       # export * as x from
                         names.add(e["exported"])
@@ -1138,14 +1145,20 @@ def json_string_nodes(text: str) -> list[tuple[int, int, str]]:
 
 def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
     """Every string scalar of a YAML document, keys included (the reason is
-    :func:`json_string_nodes`'), as ``(start_line, end_line, value)``; a
-    block scalar spans its lines. Numbers, booleans, null and the structure
-    are not text. Raises ``ValueError`` for text that is not YAML."""
+    :func:`json_string_nodes`'), as ``(line, line, text)`` nodes at the line
+    each piece stands on. Numbers, booleans, null and the structure are not
+    text. Raises ``ValueError`` for text that is not YAML.
+
+    A plain, literal (``|``) or folded (``>``) scalar has no escapes, so its
+    source lines are its text: each is a node at its own line. A quoted one
+    may (``"a\\nb"``): its value, newlines joined by spaces, is one node at
+    the line it starts on — as is a folded value whose match spans lines."""
     import yaml  # noqa: PLC0415 - only a portal that ships YAML needs it
     try:
         docs = list(yaml.compose_all(text, Loader=yaml.SafeLoader))
     except yaml.YAMLError as e:
         raise ValueError(str(e)) from None
+    lines = text.split("\n")
     out: list[tuple[int, int, str]] = []
     seen: set[int] = set()
     stack = [d for d in docs if d is not None]
@@ -1155,10 +1168,26 @@ def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
             continue
         seen.add(id(node))
         if isinstance(node, yaml.ScalarNode):
-            if node.tag == "tag:yaml.org,2002:str":
-                end = node.end_mark.line + (1 if node.end_mark.column else 0)
-                out.append((node.start_mark.line + 1, max(end, node.start_mark.line + 1),
-                            node.value))
+            if node.tag != "tag:yaml.org,2002:str":
+                continue
+            first, last = node.start_mark.line, node.end_mark.line
+            if node.style in (None, "|", ">") and last > first:
+                raw: set[tuple[str, str]] = set()
+                for i in range(first, min(last, len(lines) - 1) + 1):
+                    seg = lines[i]
+                    if i == last:
+                        seg = seg[:node.end_mark.column]
+                    if i == first:
+                        seg = seg[node.start_mark.column:]
+                    out.append((i + 1, i + 1, seg))
+                    raw.update(scan_line(seg))
+                # folding joins lines: a name split over two is one only in
+                # the value
+                joined = node.value.replace("\n", " ")
+                if not set(scan_line(joined)) <= raw:
+                    out.append((first + 1, first + 1, joined))
+            else:
+                out.append((first + 1, first + 1, node.value.replace("\n", " ")))
         elif isinstance(node, yaml.SequenceNode):
             stack.extend(node.value)
         elif isinstance(node, yaml.MappingNode):
