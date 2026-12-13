@@ -54,21 +54,12 @@ def _tenant(tid: str, *, domain: str, keys: int) -> str:
 #   `generated`          top-level wall clock. The tool itself pops this key
 #                        before comparing in both its `--check` paths, so
 #                        dropping it is its own convention, not a new one.
-#   `last_config_commit` per tenant, from `git rev-parse HEAD` with
-#                        `timeout=5` and a SILENT `""` fallback
-#                        (`get_git_head_commit`). Blind review
-#                        injected that fallback on one of the four calls this
-#                        test makes: the equality broke and reported
-#                        "`.yaml` and `.yml` produce different portal tenant
-#                        lists" — the wrong axis, with the vacuity guards all
-#                        green so nothing warned the reader. It is a second
-#                        wall clock that simply was not named as one.
 #
 # ⛔ This list is for values INDEPENDENT of the tree, and that is the only
 # admissible reason to grow it. Adding a key because a legitimate change made
 # the equality red is how this oracle gets hollowed out one key at a time —
 # which is why the concrete counts below are asserted separately.
-_TREE_INDEPENDENT_KEYS = ("generated", "last_config_commit")
+_TREE_INDEPENDENT_KEYS = ("generated",)
 
 
 def _comparable(meta: dict) -> str:

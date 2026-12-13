@@ -41,7 +41,7 @@ package config
 // (familyHeadOff) until a subtree, a profile or the tenant gives the key a
 // value. In the typed Defaults it is rootDisabledDefault, a NaN no resolver
 // serves a default row for and seedBuiltinDefaults does not replace; in the
-// generic chain it is the text `disable`, which rootRefusedAsBuiltin keeps.
+// generic chain it is the text `disable`, which the view keeps (chainViewOf).
 //
 // Both representations of the defaults take it in, from this file only:
 //
@@ -49,8 +49,8 @@ package config
 //     tenant-api write check): seedBuiltinDefaults, after the root carrier is
 //     merged;
 //   - the generic defaults chain (/effective, merged_hash, key_sources,
-//     /simulate): builtinChainBase under the fold (foldDefaults' first
-//     input) and under the view (effectiveView).
+//     /simulate): fillBuiltinUnder, under the fold (foldDefaults), under
+//     merged_hash's chain (writtenChain) and under the view (effectiveView).
 //
 // ⛔ WITHHELD WHEN THE ROOT CANNOT BE READ. A root carrier that exists but
 // does not parse, or cannot be stat'ed or read (TreeScan.RootDefaultsUnreadable),
@@ -434,20 +434,6 @@ func BuiltinDefaultText(key string) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-// builtinChainBase is the built-in layer as a defaults-chain block
-// (map[string]any, values float64), a fresh map per call; nil when builtin
-// is false (the layer is withheld).
-func builtinChainBase(builtin bool) map[string]any {
-	if !builtin {
-		return nil
-	}
-	out := make(map[string]any, len(builtinDefaults))
-	for k, v := range builtinDefaults {
-		out[k] = v
-	}
-	return out
-}
-
 // fillBuiltinUnder lays the built-in layer under m, a defaults chain folded
 // without it, in place: every built-in key m does not hold gets the
 // platform's value. It is the fold with the layer as its first input — a
@@ -513,65 +499,4 @@ func (s *TreeScan) RootBuiltinWithheld() bool {
 		data = b
 	}
 	return DropsConfFile(key, data, true)
-}
-
-// rootRefusedAsBuiltin is the chain's blocks as the effective view and
-// key_sources read them: the root level's (rootLevel; -1 = none) built-in
-// keys whose value the root decode refuses taken out, so the built-in value
-// shows through, as /metrics serves it (seedBuiltinDefaults). blocks itself
-// when builtin is false or nothing is taken out; a block that changes is
-// copied, blocks is not written.
-func rootRefusedAsBuiltin(blocks []map[string]any, rootLevel int, builtin bool) []map[string]any {
-	if !builtin || rootLevel < 0 || rootLevel >= len(blocks) {
-		return blocks
-	}
-	b := withoutRefusedBuiltin(blocks[rootLevel])
-	if len(b) == len(blocks[rootLevel]) {
-		return blocks
-	}
-	out := append([]map[string]any(nil), blocks...)
-	out[rootLevel] = b
-	return out
-}
-
-// withBuiltinBase is the chain's blocks with the built-in layer laid first
-// (builtinChainBase), what effectiveView lays under the tenant side; blocks
-// itself when builtin is false.
-func withBuiltinBase(blocks []map[string]any, builtin bool) []map[string]any {
-	if !builtin {
-		return blocks
-	}
-	return append([]map[string]any{builtinChainBase(true)}, blocks...)
-}
-
-// withoutRefusedBuiltin is a root block without its built-in keys whose
-// value the root decode refuses (refusedRootThresholds); block itself when
-// there is none.
-func withoutRefusedBuiltin(block map[string]any) map[string]any {
-	refused := refusedBuiltinKeys(block)
-	if len(refused) == 0 {
-		return block
-	}
-	out := make(map[string]any, len(block))
-	for k, v := range block {
-		if !refused[k] {
-			out[k] = v
-		}
-	}
-	return out
-}
-
-// refusedBuiltinKeys is the built-in keys of a root block whose value the
-// root decode refuses; nil when none.
-func refusedBuiltinKeys(block map[string]any) map[string]bool {
-	var out map[string]bool
-	for k := range refusedRootThresholds(block) {
-		if _, ok := builtinDefaults[k]; ok {
-			if out == nil {
-				out = map[string]bool{}
-			}
-			out[k] = true
-		}
-	}
-	return out
 }

@@ -59,7 +59,7 @@ type fileBodies struct {
 
 // subtreeChain is the subtree layer of a tree: each tenant's chain of
 // defaults files (absolute, root-first; InheritanceGraph.TenantDefaults), the
-// level each file holds (chainLevelOf), and the conf.d root the global
+// level each file holds (ChainDefaults.level), and the conf.d root the global
 // defaults file is told apart by.
 type subtreeChain struct {
 	root           string

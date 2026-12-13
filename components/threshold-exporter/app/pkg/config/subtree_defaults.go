@@ -21,7 +21,7 @@ package config
 // scope means a second resolution order inside the collector's hot path, which
 // runs on every scrape. The chain is already computed once per reload
 // (`hierarchy.graph.TenantDefaults`, and each level decoded once by the build,
-// chainLevelOf), so materialising it into the tenant's own map at COMMIT time
+// chainDefaultsOf), so materialising it into the tenant's own map at COMMIT time
 // keeps the scrape path exactly as it is. This is the same shape as `ApplyProfiles`.
 //
 // ⚠️ Provenance is not encoded in the emitted series, checked rather than
@@ -255,23 +255,6 @@ func applySubtreeDefaults(
 		return filled, nil, refusals
 	}
 	return filled, unreachable, refusals
-}
-
-// chainLevelOf is one defaults file's level as the typed build reads it,
-// from the file's decode raw (of node doc): the block the merge reads
-// (defaultsLevelBlock, under levelTakes), each value read once
-// (readLevelValue). respelled: the block holds a dimensional key or both
-// spellings of a threshold (levelRespelled). level is nil for an empty
-// block.
-func chainLevelOf(raw any, doc *yaml.Node) (level map[string]levelValue, respelled bool) {
-	block, _ := defaultsLevelBlock(raw, doc, levelTakes)
-	if len(block) > 0 {
-		level = make(map[string]levelValue, len(block))
-		for k, v := range block {
-			level[k] = readLevelValue(v)
-		}
-	}
-	return level, levelRespelled(block)
 }
 
 // levelRespelled reports whether a level's block holds a dimensional key, or

@@ -241,7 +241,7 @@ func sameSchedule(a, b ScheduledValue) bool {
 //
 // parsed is the defaults-chain cache (absolute path → the file's defaults
 // level, the block applySubtreeDefaults' levels are read from:
-// defaultsLevelBlock); the conf.d root's own
+// ChainDefaults.block); the conf.d root's own
 // `_defaults.yaml` is skipped by path, as there. Which values are schedules
 // is rawServedValue's judgement — scheduledReserved.
 func SubtreeScheduledReserved(root string, parsed map[string]map[string]any, cfg *ThresholdConfig) (defaultOnly, notApplied []string) {

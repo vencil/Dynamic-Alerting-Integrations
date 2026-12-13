@@ -46,7 +46,7 @@ describe('TenantManager — expected-exporter dropdown and a saved view with a w
   it('lists the entry in effect next to the kinds, and shows it selected', async () => {
     const base = {
       environment: 'production', region: 'x', tier: 'tier-1', domain: 'd', owner: 'x', routing_channel: 'x',
-      operational_mode: 'normal', metric_count: 0, last_config_commit: 'x', tags: [], groups: [],
+      operational_mode: 'normal', metric_count: 0, tags: [], groups: [],
     };
     demoOverride.tenants = {
       't-both': { ...base, expected_exporters: ['mariadb@east', 'mariadb@west', 'redis'] },

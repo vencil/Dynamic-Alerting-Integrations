@@ -286,7 +286,7 @@ func filterBodies(bodies map[string]map[string]ScheduledValue, keep expiryKeep) 
 }
 
 // filterLevels is a subtree chain's levels (the build's own decode,
-// chainLevelOf) without the `defaults:` values keep refuses, read as the
+// chainDefaultsOf) without the `defaults:` values keep refuses, read as the
 // overlay reads them (levelValue.sched); a level with none is shared.
 func filterLevels(levels map[string]map[string]levelValue, keep expiryKeep) map[string]map[string]levelValue {
 	var out map[string]map[string]levelValue
