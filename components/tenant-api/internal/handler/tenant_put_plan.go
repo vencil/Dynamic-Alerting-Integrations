@@ -8,10 +8,14 @@ package handler
 //
 //  1. planPut, in the handler, on the serving tree: the id; the write
 //     scope on {id} as the file holds it now (requireOrgWriteAt's rule);
-//     {id}'s file not a regular file; the body; the write scope on {id} as
+//     {id}'s file not a regular file; the X-DA-Base-Hash precondition's
+//     shape, and a masked /diff caller asking for one; the body (read here
+//     for all three, as PUT reads it: #4768); the write scope on {id} as
 //     the body proposes it; the body changing {id}'s environment/domain
 //     labels without platform admin (ADR-027 §7, label_guard.go); a
-//     masked-credential placeholder (#1560).
+//     masked-credential placeholder (#1560); a base hash in PR mode (501).
+//     The precondition itself is judged in step 2, after the git-managed
+//     refusal — for the previews too.
 //  2. gitops: the body-only pre-flight (validateBodyOnly — among others, the
 //     body must be API-shaped: tenants.{id} and no other tenant, #3064), then
 //     resolvePut on the tree the write replaces: the tenant file's
@@ -61,6 +65,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
+	"github.com/vencil/tenant-api/internal/httphdr"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
@@ -78,6 +83,9 @@ const (
 type putPlan struct {
 	tenantID string
 	body     string
+	// baseHash is the X-DA-Base-Hash precondition, "" when none was asked:
+	// the write gates on it, and so does its preview (#4768).
+	baseHash string
 	// r is the request carrying the #2405 bit (withReplaceUnparseable) and
 	// the caller's TenantNames (withTenantNames): every later step reads
 	// them from here.
@@ -90,15 +98,12 @@ type putPlan struct {
 	gatePre, gatePost writeGate
 }
 
-// readPutBody reads the request body as one endpoint receives it, writing a
-// refusal of the request itself (size, a malformed header or envelope) to rw.
-type readPutBody func(rw http.ResponseWriter, r *http.Request) (string, bool)
-
 // planPut runs step 1 of the sequence (see the file comment). Refusals of
-// the request itself — the id, and whatever readBody refuses — go to rw;
+// the request itself — the id, a malformed X-DA-Base-Hash, the body's size,
+// a base hash PR mode cannot honour — go to rw;
 // every other refusal goes to verdict (rw for PUT and /diff, a
 // verdictCapture for /validate). ok is false once a refusal was written.
-func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEndpoint, readBody readPutBody) (*putPlan, bool) {
+func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEndpoint) (*putPlan, bool) {
 	tenantID := PathID(r)
 	p := &putPlan{tenantID: tenantID}
 
@@ -114,6 +119,15 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 			return nil, false
 		}
 		p.masked = true // #1560: canSeeCredentials is this very predicate
+		if _, lines := httphdr.Line(r, BaseHashHeader); lines > 0 {
+			// A caller who may not write {id} is shown no source_hash
+			// (#1560): judging a hash it guessed would confirm a guess of
+			// the masked credentials. Any X-DA-Base-Hash, however many
+			// lines or whatever its value, gets the 403 PUT gives this
+			// caller at this same gate.
+			WriteJSONErrorWithCode(verdict, r, http.StatusForbidden, errcode.Forbidden, orgWriteDeniedText(tenantID))
+			return nil, false
+		}
 	}
 	// #2477: a tenant file that is not a regular file is refused here, at
 	// once (409, config_error not_regular_file), before any step touches
@@ -125,10 +139,20 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 		}
 	}
 
-	body, ok := readBody(rw, r)
+	// #4768: the request, read here once for the three endpoints, so a
+	// preview reads exactly what PUT reads: the X-DA-Base-Hash precondition,
+	// then the body — the tenant YAML as PUT writes it, whatever the
+	// Content-Type says.
+	baseHash, ok := readBaseHashHeader(rw, r)
 	if !ok {
 		return nil, false
 	}
+	p.baseHash = baseHash
+	raw, ok := readLimitedBody(rw, r, d)
+	if !ok {
+		return nil, false
+	}
+	body := string(raw)
 	p.body = body
 
 	// #1597 follow-up: the gate above authorized against the tenant's
@@ -155,6 +179,20 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 		return nil, false
 	}
 
+	// A base hash cannot mean anything in PR mode. PR mode writes on a
+	// feature branch and then restores the working tree to base, so the file
+	// a hash could be checked against is the BASE version — a second write
+	// quoting the same hash would pass while an unmerged PR already carries a
+	// change to that tenant. Refused rather than ignored: the caller could
+	// not tell an ignored precondition from a met one. A refusal of the
+	// request itself, so /validate answers it as this 501 too.
+	if p.baseHash != "" && d.prWritePath() {
+		WriteJSONError(rw, r, http.StatusNotImplemented,
+			"X-DA-Base-Hash is not supported in PR write-back mode: the on-disk file "+
+				"tracks the base branch, so it cannot witness a pending PR's change")
+		return nil, false
+	}
+
 	// #2405: replacing a current file that cannot be parsed needs write
 	// permission on all tenants; the bit is read where the file is (step 2).
 	// #3039: which other tenants a validation message may name.
@@ -174,7 +212,7 @@ func (p *putPlan) preview(d *Deps) (gitops.PutResolution, []string, error) {
 	if !p.masked {
 		check = p.directTreeCheck(d)
 	}
-	return previewWriter(d).PreviewPut(p.r.Context(), p.tenantID, p.body, check)
+	return previewWriter(d).PreviewPut(p.r.Context(), p.tenantID, p.body, p.baseHash, check)
 }
 
 // directTreeCheck is the verdict a direct-mode PUT takes under the writer

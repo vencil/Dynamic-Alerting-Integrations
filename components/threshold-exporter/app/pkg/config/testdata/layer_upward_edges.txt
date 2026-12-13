@@ -229,12 +229,7 @@ layerSpellings.forView -> NotServedSpellingDuplicate
 levelTakes -> subtreeLevelRead
 maxMetricsOf -> ParseConfigFile
 normalizeBodies -> normalizeKeys
-normalizeConfigKeys -> keySpellings
 normalizeConfigKeys -> normalizeKeys
-normalizeKeysTaking -> keySpellings
-normalizeKeysTaking -> keySpellings.addDup
-normalizeKeysTaking -> keySpellings.written
-normalizeKeysTaking -> keySpellings.writtenOf
 normalizeKeysTaking -> normalizeKeys
 rawServedValue -> mappingReservedKeys
 rawServedValue -> scheduledValueFromRaw
@@ -258,8 +253,6 @@ silentModeSeveritiesOfTarget -> resolveSilentTarget
 stateValueReading.warn -> maintenanceExpiresIgnoredWarn
 structuredStateValueOf -> maintenanceFilterName
 subtreeDefaultsRefusedKey -> baseRowsSkipKey
-tenantDups -> keySpellings
-tenantDups -> keySpellings.dups
 tenantValueServes -> criticalRowBase
 tenantValueServes -> isThresholdShaped
 thresholdValueReading -> criticalRowBase

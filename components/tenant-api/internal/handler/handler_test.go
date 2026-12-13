@@ -536,16 +536,15 @@ func TestValidateTenant_WithWarnings(t *testing.T) {
 // #3062: /diff refuses what PUT refuses (validation included), so the
 // proposals here are bodies PUT accepts.
 
-func TestDiffTenant_NewTenant_JSON(t *testing.T) {
+func TestDiffTenant_NewTenant(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 
 	h := DiffTenant(&Deps{Writer: gw})
-	reqBody, _ := json.Marshal(DiffRequest{Proposed: "tenants:\n  new-db:\n    _silent_mode: \"warning\"\n"})
-	body := bytes.NewBuffer(reqBody)
+	body := bytes.NewBufferString("tenants:\n  new-db:\n    _silent_mode: \"warning\"\n")
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/new-db/diff", "id", "new-db", body)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", "application/yaml")
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -576,10 +575,9 @@ func TestDiffTenant_NoDiff(t *testing.T) {
 	gw := newTestWriter(configDir)
 
 	h := DiffTenant(&Deps{Writer: gw})
-	reqBody, _ := json.Marshal(DiffRequest{Proposed: content})
-	body := bytes.NewBuffer(reqBody)
+	body := bytes.NewBufferString(content)
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/diff", "id", "db-a", body)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", "application/yaml")
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -633,32 +631,6 @@ func TestDiffTenant_InvalidID(t *testing.T) {
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("DiffTenant() status = %d, want %d", w.Code, http.StatusBadRequest)
-	}
-}
-
-func TestDiffTenant_JSONAutoDetect(t *testing.T) {
-	t.Parallel()
-	// Test auto-detection of JSON when Content-Type is not set but body starts with {
-	configDir := setupConfigDir(t, nil)
-	gw := newTestWriter(configDir)
-
-	h := DiffTenant(&Deps{Writer: gw})
-	reqBody, _ := json.Marshal(DiffRequest{Proposed: "tenants:\n  db-x:\n    _silent_mode: \"warning\"\n"})
-	body := bytes.NewBuffer(reqBody)
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-x/diff", "id", "db-x", body)
-	// No Content-Type header set — should auto-detect JSON
-	w := httptest.NewRecorder()
-	h(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("DiffTenant() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
-	}
-	var resp DiffResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if !resp.HasDiff {
-		t.Error("expected HasDiff=true for new tenant (auto-detect JSON)")
 	}
 }
 

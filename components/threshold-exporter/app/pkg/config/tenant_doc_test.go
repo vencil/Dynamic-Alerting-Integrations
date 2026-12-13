@@ -7,6 +7,8 @@ package config
 // reach another merge taken from the same parse.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -279,14 +281,18 @@ func TestEffectiveResolverParsesEachChainFileOnce(t *testing.T) {
 	}
 }
 
-// TestEffectiveResolverReadsTheBuildsChainLevels: a resolver given the
-// build over its scan (readBuild) decodes no chain file — it reads the
-// levels the build decoded (FlatBuild.chainLevels) — and answers every
-// tenant exactly as a resolver decoding each file itself. The tree holds
-// the shapes a level's readings differ on: both spellings of a threshold at
-// the root and below it, a refused root value of a built-in key, a reserved
-// key a subtree level does not carry, a schedule and a dimensional key.
-func TestEffectiveResolverReadsTheBuildsChainLevels(t *testing.T) {
+// TestEffectiveResolverReadsTheBuildsRecords: a resolver given the build
+// over its scan (readBuild) decodes no chain file and parses no tenant file
+// — it reads the levels and the tenant records the build decoded
+// (FlatBuild.chainLevels, readTenantDocs) — and answers every tenant exactly
+// as a resolver decoding each file itself. The trees hold the shapes a
+// level's readings differ on (both spellings of a threshold at the root and
+// below it, a refused root value of a built-in key, a reserved key a subtree
+// level does not carry, a schedule, a dimensional key) and the ones the two
+// decodes of a tenant file read differently (a bare-number tenant id and
+// `_profile`, a dimensional key and a retired spelling beside the canonical
+// one, a threshold leaf YAML misreads).
+func TestEffectiveResolverReadsTheBuildsRecords(t *testing.T) {
 	t.Parallel()
 	trees := tenantDocTrees()
 	trees["chain-readings"] = map[string]string{
@@ -297,6 +303,12 @@ func TestEffectiveResolverReadsTheBuildsChainLevels(t *testing.T) {
 		"a/b/_defaults.yaml": "defaults:\n  _state_maintenance: enable\n  mem: 0x1F\n",
 		"a/b/t.yaml":         "tenants:\n  t-1:\n    cpu: \"160\"\n  t-2:\n    mysql_cpu: \"60\"\n",
 		"a/u.yaml":           "tenants:\n  t-3:\n  t-4:\n    _silent_mode: critical\n",
+	}
+	trees["tenant-readings"] = map[string]string{
+		"_defaults.yaml": "defaults:\n  cpu: 80\n  'disk{mount=\"/\"}': 60\n",
+		"_profiles.yaml": "profiles:\n  \"010\":\n    cpu: 40\n",
+		"a.yaml":         "tenants:\n  010:\n    _profile: 010\n  t-2:\n    \"disk{ mount = '/' }\": 70\n    cpu: 0x1F\n",
+		"b/t.yaml":       "tenants:\n  t-3:\n    mysql_cpu: 50\n    mysql_threads_running: 60\n  t-4:\n",
 	}
 	for name, files := range trees {
 		t.Run(name, func(t *testing.T) {
@@ -315,8 +327,9 @@ func TestEffectiveResolverReadsTheBuildsChainLevels(t *testing.T) {
 			}
 			reading := newEffectiveResolver(scan)
 			readBuild(reading, &built, false, fixedNow)
-			parses := 0
+			parses, tenantParses := 0, 0
 			reading.onChainParse = func(string) { parses++ }
+			reading.onTenantParse = func(string) { tenantParses++ }
 			decoding := newEffectiveResolver(scan)
 			decoding.served = newServedVerdicts(&built, false, fixedNow)
 			for id := range scan.Tenants {
@@ -329,6 +342,119 @@ func TestEffectiveResolverReadsTheBuildsChainLevels(t *testing.T) {
 			if parses != 0 {
 				t.Errorf("the resolver decoded %d chain files the build had decoded", parses)
 			}
+			if tenantParses != 0 {
+				t.Errorf("the resolver parsed %d tenant files the build had decoded", tenantParses)
+			}
 		})
+	}
+}
+
+// writtenRecordCorpus is tenant files of every shape the two decodes read
+// differently: the keys of `tenants:` (bare `010`, `1.0`), a dimensional
+// key written two ways, a retired spelling beside its canonical one, a
+// threshold leaf YAML misreads (`0x1F`, `.nan`), `_profile` as a bare
+// number and in the schedule form, a reserved mapping with `default`, a
+// scheduled value, nulls, merge keys and anchors, a helper block the typed
+// decode skips, and the shapes the typed decode refuses while the generic
+// one accepts (writtenRecordRefused).
+func writtenRecordCorpus() []string {
+	return append([]string{
+		"",
+		"tenants:\n",
+		"tenants:\n  t1:\n",
+		"tenants:\n  t1:\n    cpu: 80\n  t2:\n    cpu: \"80\"\n  t3:\n    cpu: 80.0\n",
+		"tenants:\n  010:\n    cpu: 1\n  1.0:\n    cpu: 2\n  0x1:\n    cpu: 3\n",
+		"tenants:\n  t1:\n    'disk{mount=\"/\"}': 70\n    \"disk{ mount = '/' }\": 71\n",
+		"tenants:\n  t1:\n    mysql_cpu: 50\n    mysql_threads_running: 60\n",
+		"tenants:\n  t1:\n    mysql_cpu: 50\n",
+		"tenants:\n  t1:\n    cpu: 0x1F\n    mem: .nan\n    disk: 017\n    net: true\n",
+		"tenants:\n  t1:\n    _profile: 010\n  t2:\n    _profile:\n      default: gold\n      reason: x\n",
+		"tenants:\n  t1:\n    _routing:\n      default: a\n      receiver: b\n    _metadata:\n      owner: x\n",
+		"tenants:\n  t1:\n    cpu:\n      default: \"90\"\n      overrides:\n        - window: \"22:00-06:00\"\n          value: \"95\"\n      expires: 2030-01-01\n",
+		"tenants:\n  t1:\n    cpu: null\n    mem: ~\n    _routing: null\n",
+		"base: &b {cpu: 80}\ntenants:\n  t1: *b\n  t2:\n    <<: *b\n    mem: 5\n",
+		"x-anchors: {a: [1, {b: 2}]}\ntenants:\n  t1:\n    cpu: 1\n",
+		"tenants:\n  t1:\n    _custom_alerts:\n      - recipe: x\n        threshold: 0x1F\n",
+		"profiles:\n  gold:\n    cpu: 1\ntenants:\n  t1:\n    _profile: gold\n",
+		"defaults:\n  cpu: 5\ntenants:\n  t1:\n    cpu: 1\n",
+	}, writtenRecordRefused()...)
+}
+
+// writtenRecordRefused are tenant files the generic decode (ParseTenantDoc)
+// accepts and the typed one (ParseTenantFile) refuses — a value of a shape
+// ThresholdConfig has no room for. Measured: every such file is one where
+// a typed field gets the wrong YAML kind; the walker declares no tenant of
+// it, so no reader holds a record of it, and a reader handed its bytes
+// parses them (the exporter's merged_hash when the bytes it reads are not
+// the scan's).
+func writtenRecordRefused() []string {
+	return []string{
+		"tenants:\n  t1: 5\n",
+		"tenants:\n  t1: [1, 2]\n",
+		"tenants: [a, b]\n",
+		"tenants: 5\n",
+		"defaults: [x]\ntenants:\n  t1:\n    cpu: 80\n",
+		"defaults:\n  cpu: [1]\ntenants:\n  t1:\n    cpu: 80\n",
+		"max_metrics_per_tenant: abc\ntenants:\n  t1:\n    cpu: 80\n",
+		"profiles: 5\ntenants:\n  t1:\n    cpu: 80\n",
+		"optional_overrides: 5\ntenants:\n  t1:\n    cpu: 80\n",
+		"dimensions:\n  cpu: 5\ntenants:\n  t1:\n    cpu: 80\n",
+		"tenants:\n  t1:\n    cpu: {default: [1]}\n",
+		"tenants:\n  t1:\n    cpu: {default: 5, overrides: 5}\n",
+		"tenants:\n  t1:\n    cpu: {default: 5, overrides: [{window: [1], value: 3}]}\n",
+		"tenants:\n  t1:\n    cpu: {default: 5, expires: [1]}\n",
+		"tenants:\n  t1:\n    _metadata: {default: [1]}\n",
+	}
+}
+
+// TestTheTypedDecodeRecordsWhatParseTenantDocReads: for every file the typed
+// decode takes, the record it keeps (WrittenTenantsOf) is what ParseTenantDoc
+// gives for the same bytes — the same document, the same spellings — so a
+// reader may take either; and the files it refuses are exactly the ones a
+// reader must still parse (writtenRecordRefused).
+func TestTheTypedDecodeRecordsWhatParseTenantDocReads(t *testing.T) {
+	t.Parallel()
+	refused := map[string]bool{}
+	for _, in := range writtenRecordRefused() {
+		refused[in] = true
+	}
+	taken := 0
+	for _, in := range writtenRecordCorpus() {
+		b := []byte(in)
+		want := ParseTenantDoc(b)
+		cfg, err := ParseTenantFile(b)
+		if refused[in] {
+			if err == nil || want.err != nil {
+				t.Errorf("%q: typed err %v, generic err %v — want the typed decode alone to refuse it", in, err, want.err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%q: the typed decode refused it: %v", in, err)
+			continue
+		}
+		taken++
+		sum := sha256.Sum256(b)
+		got := cfg.WrittenTenantsOf(hex.EncodeToString(sum[:]))
+		if got == nil {
+			t.Errorf("%q: the typed decode kept no record of its bytes", in)
+			continue
+		}
+		if other := cfg.WrittenTenantsOf(hex.EncodeToString(make([]byte, sha256.Size))); other != nil {
+			t.Errorf("%q: the record answers for bytes it was not decoded from", in)
+		}
+		record := *got
+		record.source = [sha256.Size]byte{} // ParseTenantDoc's caller holds its bytes
+		if !reflect.DeepEqual(&record, want) {
+			t.Errorf("%q: record\n %#v\nParseTenantDoc\n %#v", in, record, *want)
+		}
+	}
+	if taken < 15 {
+		t.Fatalf("only %d files taken — the comparison would be near-vacuous", taken)
+	}
+	b := []byte("tenants:\n  t1:\n    cpu: 1\n")
+	sum := sha256.Sum256(b)
+	if cfg, err := ParseConfigFile(b); err != nil || cfg.WrittenTenantsOf(hex.EncodeToString(sum[:])) != nil {
+		t.Errorf("ParseConfigFile kept a record (err %v) — only ParseTenantFile keeps one", err)
 	}
 }

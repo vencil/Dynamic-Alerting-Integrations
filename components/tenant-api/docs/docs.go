@@ -1409,9 +1409,9 @@ const docTemplate = `{
         },
         "/api/v1/tenants/{id}/diff": {
             "post": {
-                "description": "Returns unified diff between current file and proposed content.\nThe diff header names current/\u003cid\u003e.yaml and proposed/\u003cid\u003e.yaml.\nThe proposed side is what PUT /api/v1/tenants/{id} would write: the proposal, which replaces the tenant's\nfile whole (#3064: only an API-managed tenant's file, which holds that tenant alone, is written or shown).\nA proposal PUT would refuse is refused here exactly as PUT refuses it — the same status and body, judged in PUT's\norder (#3062): the write scope on {id} as the file holds it and as the proposal proposes it, a masked-credential\nplaceholder, the proposal's own shape (it must declare tenants.{id} alone, API-shaped, #3064), the tenant file's\nresolution, a git-managed tenant (409 TENANT_GIT_MANAGED, for every caller, #3064), a tenant another conf.d file\nalso declares, validation. In PR write mode the current file is this server's copy, which may lag the base branch\nPUT judges on.\nA caller who may read the tenant but not write it gets, instead of PUT's 403, the diff of the masked forms of\nboth sides (re-encoded, without comments, every receiver credential replaced by \"\u003cmasked: write permission required\u003e\"),\nwith masked: true; a change to a credential value alone then shows has_diff false. Such a caller gets 422\nMASKED_PREVIEW_UNAVAILABLE when either side is not YAML, holds several documents, or uses an anchor, alias or merge key.",
+                "description": "Returns unified diff between current file and proposed content.\nThe diff header names current/\u003cid\u003e.yaml and proposed/\u003cid\u003e.yaml.\nThe proposed side is what PUT /api/v1/tenants/{id} would write: the proposal, which replaces the tenant's\nfile whole (#3064: only an API-managed tenant's file, which holds that tenant alone, is written or shown).\nA proposal PUT would refuse is refused here exactly as PUT refuses it — the same status and body, judged in PUT's\norder (#3062): the write scope on {id} as the file holds it and as the proposal proposes it, a masked-credential\nplaceholder, the proposal's own shape (it must declare tenants.{id} alone, API-shaped, #3064), the tenant file's\nresolution, a git-managed tenant (409 TENANT_GIT_MANAGED, for every caller, #3064), a tenant another conf.d file\nalso declares, validation. In PR write mode the current file is this server's copy, which may lag the base branch\nPUT judges on.\nThe request is read as PUT reads it (#4768): the body is the tenant YAML, whatever the Content-Type (there is no JSON\nenvelope), and X-DA-Base-Hash is judged as PUT judges it — a stale one is PUT's 409 CONFLICT with current_source_hash, two\nlines or a malformed value PUT's 400, any value in PR write mode PUT's 501. A caller shown the masked preview who sends\nX-DA-Base-Hash gets PUT's 403: its source_hash is withheld (#1560), so a hash it sends is not judged.\nA caller who may read the tenant but not write it gets, instead of PUT's 403, the diff of the masked forms of\nboth sides (re-encoded, without comments, every receiver credential replaced by \"\u003cmasked: write permission required\u003e\"),\nwith masked: true; a change to a credential value alone then shows has_diff false. Such a caller gets 422\nMASKED_PREVIEW_UNAVAILABLE when either side is not YAML, holds several documents, or uses an anchor, alias or merge key.",
                 "consumes": [
-                    "application/json"
+                    "application/yaml"
                 ],
                 "produces": [
                     "application/json"
@@ -1429,13 +1429,19 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Proposed YAML",
+                        "description": "Tenant YAML content, as PUT takes it",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/internal_handler.DiffRequest"
+                            "type": "string"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "The precondition PUT would judge (#4768): a stale one is PUT's 409 CONFLICT; 400 when malformed or given on two lines; 501 in PR mode; 403 for a caller shown the masked preview",
+                        "name": "X-DA-Base-Hash",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -1452,13 +1458,13 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "Forbidden: the PUT this previews would be refused with this 403 (#3062: the same body) — the proposal moves {id} outside the caller's write scope",
+                        "description": "Forbidden: the PUT this previews would be refused with this 403 (#3062: the same body) — the proposal moves {id} outside the caller's write scope; or the caller is shown the masked preview and sent X-DA-Base-Hash (#4768: PUT's 403 at its first gate, whatever the header holds)",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "409": {
-                        "description": "Conflict: the PUT this previews would be refused — code TENANT_GIT_MANAGED when the tenant is git-managed (#3064; as PUT's 409, for every caller), ambiguous tenant file (TENANT_FILE_AMBIGUOUS), TENANT_DECLARED_ELSEWHERE, or code TENANT_TREE_UNREADABLE when conf.d holds an unresolvable symlink (dangling, looping, or with a non-directory in its path) other than the file this write replaces (#2939, ADR-036 §4: the tree after the write is judged; repair it in git; nothing written; unreadable_count always, the entries' names and reasons in the text and in unreadable only for a caller with write permission on all tenants). The tenant's own file being unreadable in any other way (a failed read, a FIFO) is TENANT_CONFIG_NOT_LOADABLE (config_error unreadable or not_regular_file) for every caller: it is never replaced; or code TENANT_FILE_DIRTY (#1535, direct mode) when the tenant's conf.d file, or an entry at the conf.d root whose name starts with _ (#3685: the root platform files the write's key checks read), in tenant-api's copy differs from the commit the write lands on (modified, staged, deleted, untracked or marked skip-worktree / assume-unchanged outside tenant-api, or a link or the target on a symlinked tenant file's way inside the repository changed; a target outside the repository, in a nested repository or a submodule is not judged): fixed text, no path; nothing written; commit or discard the change in the repository, then retry",
+                        "description": "Conflict: the PUT this previews would be refused — code CONFLICT with current_source_hash when X-DA-Base-Hash is stale (#4768); code TENANT_GIT_MANAGED when the tenant is git-managed (#3064; as PUT's 409, for every caller), ambiguous tenant file (TENANT_FILE_AMBIGUOUS), TENANT_DECLARED_ELSEWHERE, or code TENANT_TREE_UNREADABLE when conf.d holds an unresolvable symlink (dangling, looping, or with a non-directory in its path) other than the file this write replaces (#2939, ADR-036 §4: the tree after the write is judged; repair it in git; nothing written; unreadable_count always, the entries' names and reasons in the text and in unreadable only for a caller with write permission on all tenants). The tenant's own file being unreadable in any other way (a failed read, a FIFO) is TENANT_CONFIG_NOT_LOADABLE (config_error unreadable or not_regular_file) for every caller: it is never replaced; or code TENANT_FILE_DIRTY (#1535, direct mode) when the tenant's conf.d file, or an entry at the conf.d root whose name starts with _ (#3685: the root platform files the write's key checks read), in tenant-api's copy differs from the commit the write lands on (modified, staged, deleted, untracked or marked skip-worktree / assume-unchanged outside tenant-api, or a link or the target on a symlinked tenant file's way inside the repository changed; a target outside the repository, in a nested repository or a submodule is not judged): fixed text, no path; nothing written; commit or discard the change in the repository, then retry",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -1477,6 +1483,12 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal error; or code TENANT_STORE_FAULT (#2939): tenant-api's own copy of conf.d holds an entry the server cannot read and git cannot hold — a FIFO, socket or device named like a config file, a file whose read fails, a sub-directory that cannot be listed, a failed stat that is not an unresolvable link — other than the written tenant file; it is fixed on the server or its volume (or by resetting the copy from git), not by a write; wins over TENANT_TREE_UNREADABLE; nothing written; entry names disclosed as for TENANT_TREE_UNREADABLE (the 500 the PUT this previews would get)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "X-DA-Base-Hash in PR write-back mode (#4768), as PUT",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -1929,7 +1941,7 @@ const docTemplate = `{
         },
         "/api/v1/tenants/{id}/validate": {
             "post": {
-                "description": "Dry-run validation of a tenant YAML without writing to disk.\nWhen conf.d holds an entry that cannot be read other than the tenant's file (#2939), the answer is\nvalid: false with the text PUT /api/v1/tenants/{id} returns in its 409 TENANT_TREE_UNREADABLE (a\nsymlink that cannot be resolved) or its 500 TENANT_STORE_FAULT (an entry of tenant-api's copy the server cannot read);\nwhen the tenant's own file cannot be read, with PUT's 409 TENANT_CONFIG_NOT_LOADABLE text.\nThe body is judged by PUT's own refusal sequence, in PUT's order (#3062): the write scope on {id} as the file\nholds it and as the body proposes it, a masked-credential placeholder, the body's own shape (it must declare\ntenants.{id} alone, API-shaped, #3064), the tenant file's resolution, a git-managed tenant (#3064: valid: false\nwith PUT's 409 TENANT_GIT_MANAGED text and code: TENANT_GIT_MANAGED), the tenant file, or an entry at the conf.d root whose name starts with _ (#3685), differing from HEAD\nin this server's copy (#1535: valid: false with PUT's 409 TENANT_FILE_DIRTY text and code: TENANT_FILE_DIRTY), a tenant another conf.d file also\ndeclares, validation. A refusal is valid: false with the text PUT refuses with (a validation error\nlisted bare, one per warning). In PR write mode PUT runs the steps from the tenant file's resolution on the latest\nbase branch, which this server's copy may lag: they are not run here, only the body-only pre-flight (#1718) —\nso a reserved key's value (_silent_mode, #3227), which validation judges against the file the write replaces, is not judged here in PR mode.\nIn direct mode a body that passes those steps is then judged as PUT judges it (#3016): the route generator and the shared key verdict.\nTheir refusal is valid: false with PUT's text (its 400 key-verdict lines, its 422 findings as the caller may see them, a GENERATOR_REJECTED\nthat is a verdict on the write: too_large, invalid_request, normalized, key_verdict_platform_file).\njudged is false when that judgement gave no verdict on the body, with not_judged saying why: refused (an earlier step refused the body),\npr_mode, unchanged (the body changes nothing), preview_busy (another preview is being judged; retry), no_validator, canceled,\nerror, or the generator's reason — what PUT would answer 429 (retry) or 503 with, or the container's own failure (memory,\nincomplete, key_verdict_memory, key_verdict_error). Then valid reflects only the earlier steps.\nThis route needs read permission only, but the verdict is the write's: a caller who may read the tenant and not write\nit gets valid: false with the write gate's text, as its PUT is refused (#3062; before, such a caller got a verdict on\nthe body alone). POST /api/v1/tenants/{id}/diff shows that caller a masked preview instead.",
+                "description": "Dry-run validation of a tenant YAML without writing to disk.\nWhen conf.d holds an entry that cannot be read other than the tenant's file (#2939), the answer is\nvalid: false with the text PUT /api/v1/tenants/{id} returns in its 409 TENANT_TREE_UNREADABLE (a\nsymlink that cannot be resolved) or its 500 TENANT_STORE_FAULT (an entry of tenant-api's copy the server cannot read);\nwhen the tenant's own file cannot be read, with PUT's 409 TENANT_CONFIG_NOT_LOADABLE text.\nThe body is judged by PUT's own refusal sequence, in PUT's order (#3062): the write scope on {id} as the file\nholds it and as the body proposes it, a masked-credential placeholder, the body's own shape (it must declare\ntenants.{id} alone, API-shaped, #3064), the tenant file's resolution, a git-managed tenant (#3064: valid: false\nwith PUT's 409 TENANT_GIT_MANAGED text and code: TENANT_GIT_MANAGED), the tenant file, or an entry at the conf.d root whose name starts with _ (#3685), differing from HEAD\nin this server's copy (#1535: valid: false with PUT's 409 TENANT_FILE_DIRTY text and code: TENANT_FILE_DIRTY), a tenant another conf.d file also\ndeclares, validation. A refusal is valid: false with the text PUT refuses with (a validation error\nlisted bare, one per warning). In PR write mode PUT runs the steps from the tenant file's resolution on the latest\nbase branch, which this server's copy may lag: they are not run here, only the body-only pre-flight (#1718) —\nso a reserved key's value (_silent_mode, #3227), which validation judges against the file the write replaces, is not judged here in PR mode.\nIn direct mode a body that passes those steps is then judged as PUT judges it (#3016): the route generator and the shared key verdict.\nTheir refusal is valid: false with PUT's text (its 400 key-verdict lines, its 422 findings as the caller may see them, a GENERATOR_REJECTED\nthat is a verdict on the write: too_large, invalid_request, normalized, key_verdict_platform_file).\njudged is false when that judgement gave no verdict on the body, with not_judged saying why: refused (an earlier step refused the body),\npr_mode, unchanged (the body changes nothing), preview_busy (another preview is being judged; retry), no_validator, canceled,\nerror, or the generator's reason — what PUT would answer 429 (retry) or 503 with, or the container's own failure (memory,\nincomplete, key_verdict_memory, key_verdict_error). Then valid reflects only the earlier steps.\nThis route needs read permission only, but the verdict is the write's: a caller who may read the tenant and not write\nit gets valid: false with the write gate's text, as its PUT is refused (#3062; before, such a caller got a verdict on\nthe body alone). POST /api/v1/tenants/{id}/diff shows that caller a masked preview instead.\nThe request is read as PUT reads it (#4768): X-DA-Base-Hash is judged as PUT judges it — a stale one is valid: false with\nPUT's 409 text and code: CONFLICT; two lines or a malformed value is PUT's 400, any value in PR write mode PUT's 501.",
                 "consumes": [
                     "application/yaml"
                 ],
@@ -1956,6 +1968,12 @@ const docTemplate = `{
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "The precondition PUT would judge (#4768): a stale one is valid: false with code CONFLICT; 400 when malformed or given on two lines; 501 in PR mode",
+                        "name": "X-DA-Base-Hash",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -1973,6 +1991,12 @@ const docTemplate = `{
                     },
                     "413": {
                         "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "X-DA-Base-Hash in PR write-back mode (#4768), as PUT",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -3206,15 +3230,6 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
-                }
-            }
-        },
-        "internal_handler.DiffRequest": {
-            "type": "object",
-            "properties": {
-                "proposed": {
-                    "description": "proposed YAML content",
-                    "type": "string"
                 }
             }
         },
