@@ -328,12 +328,12 @@ describe('through tools/portal/eslint.config.mjs, on the files the old scan went
     return lines.join('\n');
   };
 
-  it("runbook-viewer.jsx: the line after `cmd: 'du -sh /* | …'` is checked", async () => {
+  it("runbook-viewer.jsx: the line after `cmd: 'du -sh …/data/* | …'` is checked", async () => {
     const rel = 'src/interactive/tools/runbook-viewer.jsx';
     const text = readFileSync(resolve(PORTAL, rel), 'utf8');
     // Found by content, not by a line number, so an edit above it (#4449 dropped a
     // frontmatter line) moves the probe with it instead of breaking the test.
-    const at = text.split('\n').findIndex((l) => l.includes("cmd: 'du -sh /* |"));
+    const at = text.split('\n').findIndex((l) => l.includes("cmd: 'du -sh /usr/share/elasticsearch/data/* |"));
     expect(at).toBeGreaterThanOrEqual(0);
     const probe = "      { step: '#abcdef', cmd: 'x', color: 'var(--da-color-error)' },";
     const n = at + 2;

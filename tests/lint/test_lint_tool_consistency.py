@@ -405,7 +405,10 @@ def test_related_that_is_not_a_tool_field_is_not_flagged(text) -> None:
 def test_the_real_registry_and_portal_carry_no_related() -> None:
     """The real tree, not a fixture: every tool passes both checks."""
     tools = ltc.parse_registry(str(ltc.REGISTRY_PATH))
-    assert len(tools) > 40, "could not load the real registry"
+    # Counted independently of the parser, so a parse that silently drops
+    # entries fails here instead of checking a near-empty list.
+    entries = ltc.REGISTRY_PATH.read_text(encoding="utf-8").count("\n- key: ")
+    assert entries > 0 and len(tools) == entries, "could not load the real registry"
     errors, warnings = [], []
     ltc.check_registry_related(ltc.load_text(ltc.REGISTRY_PATH), errors)
     ltc.check_jsx_frontmatter(tools, errors, warnings)

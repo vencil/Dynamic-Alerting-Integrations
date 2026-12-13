@@ -2,10 +2,6 @@
 title: "Routing Trace Wizard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "routing-trace/routing.js",
-  "_common/components/CopyButton.jsx"
-]
 ---
 
 import React, { useState, useMemo } from 'react';
@@ -15,12 +11,27 @@ import React, { useState, useMemo } from 'react';
 // the correctness-critical core of the tool).
 import {
   isValidAlertName,
+  isValidLabelKey,
+  isValidTenantLabel,
   computeTrace,
   canAdvance,
 } from './routing-trace/routing.js';
 import { CopyButton } from './_common/components/CopyButton.jsx';
+import { TENANT_ID_DESCRIPTION } from './_common/validation/tenant-id.js';
 
 const t = window.__t || ((zh, en) => en);
+
+// Same label-key convention (and wording) as Alert Builder: a warning, not a
+// gate. A key outside it still routes in this simulator, but it is not the
+// key a rule pack or a tenant label would carry.
+function LabelKeyWarning({ keys, testId }) {
+  if (!keys.some((k) => k && !isValidLabelKey(k))) return null;
+  return (
+    <p data-testid={testId} className="text-xs text-[color:var(--da-color-warning-text)]">
+      <span aria-hidden="true">⚠</span> {t('Label key 慣例：[a-z][a-z0-9_]*（小寫 + 底線）', 'Label key convention: [a-z][a-z0-9_]* (lowercase + underscore)')}
+    </p>
+  );
+}
 
 /* ── Step definitions ─────────────────────────────────────────────────
  *
@@ -37,8 +48,8 @@ const t = window.__t || ((zh, en) => en);
  *   - Single-level child routes — NO nested route trees
  *   - First-match-wins — NO Alertmanager `continue: true` semantics
  *   - NO timing simulation (group_wait / group_interval / repeat_interval)
- *   - NO inhibit rules (orthogonal; alert-simulator already covers
- *     inhibit preview per master-onboarding step 4 fallback link)
+ *   - NO inhibit rules (orthogonal; the Self-Service Portal's Alert Preview
+ *     tab marks the warnings a firing critical inhibits)
  *
  * The wizard teaches the routing CONCEPT (label matchers → tree walk →
  * receiver) without trying to be a complete Alertmanager simulator.
@@ -309,6 +320,7 @@ export default function RoutingTrace() {
                       });
                     }}
                     placeholder="key"
+                    aria-invalid={k !== '' && !isValidLabelKey(k)}
                     className={`${inputClass} flex-1`}
                   />
                   <input
@@ -335,6 +347,12 @@ export default function RoutingTrace() {
               >
                 + {t('新增 Label', 'Add Label')}
               </button>
+              <LabelKeyWarning keys={Object.keys(state.alert.labels || {})} testId="routing-trace-alert-label-warning" />
+              {!isValidTenantLabel(state.alert.labels) && (
+                <p role="alert" data-testid="tenant-label-invalid" className="text-xs text-[color:var(--da-color-error-text)]">
+                  <span aria-hidden="true">⚠</span> {t(`tenant label 不是合法的租戶 id：${TENANT_ID_DESCRIPTION}`, `The tenant label is no valid tenant id: ${TENANT_ID_DESCRIPTION}`)}
+                </p>
+              )}
             </div>
           </Field>
         </div>
@@ -455,6 +473,7 @@ export default function RoutingTrace() {
                           });
                         }}
                         placeholder="key"
+                        aria-invalid={k !== '' && !isValidLabelKey(k)}
                         className={`${inputClass} flex-1`}
                       />
                       <input
@@ -481,6 +500,7 @@ export default function RoutingTrace() {
                   >
                     + {t('新增 Match', 'Add Match')}
                   </button>
+                  <LabelKeyWarning keys={Object.keys(r.match || {})} testId={`routing-trace-match-label-warning-${i}`} />
                 </div>
               </Field>
             </div>
@@ -558,8 +578,8 @@ export default function RoutingTrace() {
               </li>
               <li>
                 {t(
-                  'inhibit rules 模擬：見 alert-simulator 工具的 inhibit preview 功能。',
-                  'Inhibit rules simulation: see alert-simulator tool inhibit preview.'
+                  'inhibit rules：Self-Service Portal 的「告警預覽」分頁會標出 critical 觸發時被抑制的 warning。',
+                  'Inhibit rules: the Self-Service Portal\'s Alert Preview tab marks the warnings a firing critical suppresses.'
                 )}
               </li>
               <li>

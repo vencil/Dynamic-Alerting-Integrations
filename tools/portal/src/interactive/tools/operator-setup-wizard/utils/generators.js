@@ -13,25 +13,12 @@ purpose: |
   pull from the same canonical implementation.
 
   Public API:
-    validateTenantName(name)               tenant-id rule (ADR-035, tenant-id.json)
     generateOperatorCommand(config)        build da-tools CLI
     generateMigrationCommand(config)       null unless dual-stack
     generateRoutingCommands(config)        generate-routes + Secret + configSecret
 
   Closure deps: none. Pure functions; receive config as arg.
 ---
-
-// ADR-035: the tenant-id rule's one source is the tenant-config schema;
-// tenant-id.json is the copy generated from it (gen_tenant_id_json.py).
-import TENANT_ID_RULE from '../../_common/data/tenant-id.json';
-
-const TENANT_ID_RE = new RegExp(TENANT_ID_RULE.pattern);
-
-function validateTenantName(name) {
-  // A DNS-1123 label; the pattern is anchored with ^…$ (ECMAScript's `$`
-  // does not match before a trailing newline).
-  return TENANT_ID_RE.test(name);
-}
 
 // #3572: operator-generate emits PrometheusRule + ServiceMonitor only. Its
 // AlertmanagerConfig output and the flags that fed it (--config-dir,
@@ -80,4 +67,4 @@ kubectl create secret generic ${ROUTING_SECRET} -n ${ns} \\
 `;
 }
 
-export { validateTenantName, generateOperatorCommand, generateMigrationCommand, generateRoutingCommands, ROUTING_SECRET };
+export { generateOperatorCommand, generateMigrationCommand, generateRoutingCommands, ROUTING_SECRET };

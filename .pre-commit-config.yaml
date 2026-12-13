@@ -567,6 +567,21 @@ repos:
         pass_filenames: false
         files: ^tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)$
 
+      # #4783 W0.1: dead-code ratchet. knip (pinned in tools/portal's
+      # package.json) over the shipped tree (src/ + entries/; entries are
+      # manifest.json's build entries, plus every Vitest spec as a
+      # consumer), on a mirror with the front matter stripped as the build
+      # strips it. Fails on a finding dead-code-allowlist.json does not name
+      # AND on an allowlist entry knip no longer reports: the list only
+      # shrinks. Needs tools/portal/node_modules (`make portal-deps`):
+      # without knip it exits 2, never a silent pass.
+      - id: portal-dead-code
+        name: Portal dead-code ratchet (knip; allowlist only shrinks)
+        entry: node tools/portal/scripts/dead-code-check.mjs
+        language: system
+        pass_filenames: false
+        files: ^tools/portal/((src|entries|tests|scripts)/.*\.([cm]?jsx?|tsx?|json)|manifest\.json|dead-code-allowlist\.json|package(-lock)?\.json|test-setup\.ts|esbuild-shared\.mjs)$
+
       # #4292 / #4404: no rule's suppressions may rise against the diff base
       # (stops `--suppress-rule` from absorbing new reports); renames map to
       # their old key. More reports of a rule under disable directives than
@@ -764,6 +779,18 @@ repos:
         # invokes it directly (was only in `make lint-portal`, which nothing
         # calls → not actually gated).
         files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html)$
+
+      - id: tool-registry-jsx-parity-check
+        name: tool-registry.yaml entries ↔ portal tool JSX files (both directions)
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_tool_registry_jsx_parity.py
+        language: python
+        additional_dependencies: ['pyyaml']
+        pass_filenames: false
+        # Was only in `make lint-portal`, which CI does not call → not gated
+        # (tools/portal/CLAUDE.md「新增 portal lint」). Reads fixed paths →
+        # pass_filenames:false; CI Lint job names it. Both ends trigger it:
+        # the registry and the JSX tree it resolves `file:` against.
+        files: ^(docs/assets/tool-registry\.yaml|tools/portal/src/interactive/tools/.*\.jsx)$
 
       - id: portal-asset-shipping-check
         name: Portal runtime assets must be COPYed into the da-portal image

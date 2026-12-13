@@ -5,7 +5,7 @@
  * table; this one holds every place that used to read a threshold with
  * parseFloat / Number() to the same rows:
  *
- *   - simulateAlerts, simulateWithDedup and validateConfig
+ *   - simulateAlerts and validateConfig
  *     (_common/sim/alert-engine.js), and
  *   - annotateCounterexamples' "is this line the measured number"
  *     (_common/data/rule-packs.js).
@@ -32,7 +32,7 @@ import {
   readThresholdRow, thresholdRowDisabled, thresholdScalarText, isCriticalKey,
 } from '../src/interactive/tools/_common/validation/threshold-value.js';
 import {
-  simulateAlerts, simulateWithDedup, validateConfig, unreadableThresholdMessage,
+  simulateAlerts, validateConfig, unreadableThresholdMessage,
 } from '../src/interactive/tools/_common/sim/alert-engine.js';
 import { parseYaml, parseTenantYaml } from '../src/interactive/tools/_common/validation/yaml-parser.js';
 
@@ -288,12 +288,12 @@ describe('readThresholdRow ↔ the exporter', () => {
     expect(importsFrom("import { a } from './x/m';", 'x/m.js')).toEqual(['a']);
     expect(importsFrom("import { a } from './x/other.js';", 'x/m.js')).toEqual([]);
 
-    const engine = ['simulateAlerts', 'validateConfig', 'simulateWithDedup', '*'];
+    const engine = ['simulateAlerts', 'validateConfig', '*'];
     const reader = ['readThresholdRow', '*'];
     const engineUsers = pages.filter(([, src]) => importsFrom(src, 'sim/alert-engine.js').some((n) => engine.includes(n))
       || importsFrom(src, 'validation/threshold-value.js').some((n) => reader.includes(n)));
     expect(engineUsers.map(([f]) => f).sort())
-      .toEqual(['AlertPreviewTab.jsx', 'RoutingTraceTab.jsx', 'YamlValidatorTab.jsx', 'alert-simulator.jsx', 'config-lint/lint.js']);
+      .toEqual(['AlertPreviewTab.jsx', 'RoutingTraceTab.jsx', 'YamlValidatorTab.jsx', 'config-lint/lint.js']);
     // Only the text-keeping parse (and the duration helper) beside the
     // engine: parseYaml, loadYamlDocument and a namespace import all hand
     // over typed values.
@@ -357,27 +357,6 @@ describe('simulateAlerts ↔ the exporter', () => {
     expect(below).toMatchObject({ raw: 'abc', critical_threshold: 95, critical_firing: false, severity: 'unreadable' });
     const [off] = simulateAlerts({ k: 'disable', k_critical: 95 }, { k: { ...reading, current: 99 } });
     expect(off).toMatchObject({ severity: 'disabled', critical_threshold: null, critical_firing: false });
-  });
-});
-
-describe('simulateWithDedup ↔ the exporter', () => {
-  const DEFS = { k: { alert: 'K', severity: 'warning' } };
-
-  it.each(each(rows))('%s', (_l, r) => {
-    const out = simulateWithDedup({ k: r.value }, { k: 1e300 }, true, DEFS);
-    const kind = kindOf(r);
-    expect(out.firing.map((f: any) => f.threshold)).toEqual(kind === 'number' ? [Number(r.value_part)] : []);
-    expect(out.ok).toEqual([]);
-    expect(out.suppressed).toEqual([]);
-    expect(out.unreadable).toEqual(kind === 'unreadable' ? [{ key: 'k', def: DEFS.k, raw: r.value }] : []);
-  });
-
-  it.each(each(rows))('%s on a _critical key', (_l, r) => {
-    const defs = { k_critical: { alert: 'KC', severity: 'critical' } };
-    const out = simulateWithDedup({ k_critical: r.value }, { k_critical: 1e300 }, true, defs);
-    const kind = criticalKindOf(r);
-    expect(out.firing.map((f: any) => f.threshold)).toEqual(kind === 'number' ? [Number(r.value_part)] : []);
-    expect(out.unreadable.map((u: any) => u.raw)).toEqual(kind === 'unreadable' ? [r.value] : []);
   });
 });
 

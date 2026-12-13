@@ -939,7 +939,6 @@ advisory-patched-check: ## ⛔ 擋住「advisory 的 patched 版號不存在，�
 .PHONY: docker-build-all trivy-scan-all
 docker-build-all: ## 建 7 個 self-built image（local --load，無 push；#474 Layer 2）
 	@docker buildx build --load -t local-test:threshold-exporter -f components/threshold-exporter/app/Dockerfile .
-	@mkdir -p docs/assets/vendor  # da-portal COPYs vendor/（空目錄即可，runtime CDN fallback）
 	@docker buildx build --load -t local-test:da-portal -f components/da-portal/Dockerfile .
 	@docker buildx build --load -t local-test:tenant-api -f components/tenant-api/Dockerfile .
 	@# recipe-preview：context=repo root；multi-arch Dockerfile 用 buildx 注入的 TARGETARCH
@@ -1223,6 +1222,8 @@ lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / j
 	@python3 scripts/tools/lint/check_portal_asset_shipping.py
 	@echo "==> design-token ESLint ratchet (palette / hex / px / text token + suppressions diff)"
 	@$(MAKE) --no-print-directory lint-portal-eslint
+	@echo "==> dead-code ratchet (knip; dead-code-allowlist.json only shrinks)"
+	@node tools/portal/scripts/dead-code-check.mjs
 
 # #4292 / #4404 (ADR-013): raw Tailwind palette classes, hardcoded hex, hardcoded px in
 # inline styles and the saturated error/warning token as text are ESLint rules
@@ -1449,8 +1450,7 @@ release-tag-exporter: version-check ## 從 Chart.yaml 推導 exporter tag（觸�
 PORTAL_TAG ?= latest
 
 .PHONY: portal-image
-portal-image: ## Build da-portal Docker image（需先 make vendor-download）
-	@mkdir -p docs/assets/vendor
+portal-image: ## Build da-portal Docker image
 	@docker build -t $(OCI_REGISTRY)/da-portal:$(PORTAL_TAG) \
 		-f components/da-portal/Dockerfile .
 	@echo "✅ $(OCI_REGISTRY)/da-portal:$(PORTAL_TAG)"
@@ -1480,14 +1480,6 @@ serve-docs: portal-build ## 啟動本地文件伺服器（含互動工具）
 	@echo "Press Ctrl+C to stop."
 	@cd docs && python3 -m http.server 8080 --bind 127.0.0.1 2>/dev/null || \
 		(cd .. && python3 -m http.server 8080 --bind 127.0.0.1 --directory docs)
-
-.PHONY: vendor-download
-vendor-download: ## 下載 CDN 資源到 vendor/（離線環境用）
-	@bash scripts/tools/vendor_download.sh
-
-.PHONY: vendor-check
-vendor-check: ## 檢查 vendor/ 資源是否完整
-	@bash scripts/tools/vendor_download.sh --check
 
 # ----------------------------------------------------------
 # try-local — onboarding showcase stack (#449 / #465)

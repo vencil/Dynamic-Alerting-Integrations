@@ -4,7 +4,7 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 // Direct ESM imports (dev-rules §S6) — the previous module-scope
 // destructure of `window.__portalShared` crashed the whole bundle at
 // load time: no module in the graph imported portal-shared.jsx, so
@@ -24,6 +24,13 @@ function AlertPreviewTab() {
   const [alerts, setAlerts] = useState(null);
   const [parseErrors, setParseErrors] = useState([]);
   const [recData, setRecData] = useState(null);
+  // The sample the textarea was last filled with. A pack change refills the
+  // textarea only while it still holds that sample (or nothing): text the
+  // user edited is kept, and a newer sample is offered instead.
+  const lastSampleRef = useRef('');
+  const yamlRef = useRef(yaml);
+  yamlRef.current = yaml;
+  const [offeredSample, setOfferedSample] = useState(null);
 
   // Build metric sliders from selected packs
   const packMetrics = useMemo(() => {
@@ -48,7 +55,15 @@ function AlertPreviewTab() {
 
   // Initialize YAML and metrics when packs change
   useEffect(() => {
-    setYaml(generateSampleYaml(selectedPacks, false));
+    const sample = generateSampleYaml(selectedPacks, false);
+    const current = yamlRef.current;
+    if (current === '' || current === lastSampleRef.current) {
+      lastSampleRef.current = sample;
+      setYaml(sample);
+      setOfferedSample(null);
+    } else {
+      setOfferedSample(sample);
+    }
     const initMetrics = {};
     for (const [key, meta] of Object.entries(packMetrics)) {
       initMetrics[key] = {
@@ -129,6 +144,22 @@ function AlertPreviewTab() {
           <h4 className="text-sm font-medium text-gray-700 mb-2">
             {t('Tenant 配置', 'Tenant Config')}
           </h4>
+          {offeredSample !== null && (
+            <div role="status" data-testid="alert-preview-sample-offer" className="mb-2 p-2 text-xs rounded border border-[color:var(--da-color-warning)] bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-fg)]">
+              {t('Rule Pack 已變更；你編輯過的設定沒有被覆寫。', 'The Rule Packs changed; your edited config was kept.')}{' '}
+              <button
+                type="button"
+                className="underline font-medium"
+                onClick={() => {
+                  lastSampleRef.current = offeredSample;
+                  setYaml(offeredSample);
+                  setOfferedSample(null);
+                }}
+              >
+                {t('改用所選 Rule Pack 的範例（取代目前內容）', 'Use the sample for the selected packs (replaces it)')}
+              </button>
+            </div>
+          )}
           <textarea
             value={yaml}
             onChange={(e) => setYaml(e.target.value)}

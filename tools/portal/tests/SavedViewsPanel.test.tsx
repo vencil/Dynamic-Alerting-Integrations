@@ -172,4 +172,47 @@ describe('SavedViewsPanel', () => {
     expect(screen.getByTestId('saved-views-save-btn')).toBeInTheDocument();
     expect(screen.getByTestId('saved-views-delete-select')).toBeInTheDocument();
   });
+
+  describe('dialogs: focus, Esc, labelled (WCAG 2.1.2 / 2.4.3 / 4.1.2)', () => {
+    function renderWritable() {
+      render(
+        <SavedViewsPanel
+          currentFilters={{ q: 'x' }}
+          onApplyView={() => {}}
+          canWrite={true}
+          savedViews={{ ...baseHookReturn, views: twoViews }}
+        />,
+      );
+    }
+
+    it('save dialog: focus moves in, Tab stays inside, Esc closes and returns focus to the opener', () => {
+      renderWritable();
+      const opener = screen.getByTestId('saved-views-save-btn');
+      opener.focus();
+      fireEvent.click(opener);
+      const dialog = screen.getByTestId('saved-views-save-modal');
+      expect(dialog.getAttribute('aria-labelledby')).toBe('saved-views-save-modal-title');
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      // Tab from the last control wraps to the first one inside the dialog
+      const cancel = screen.getByTestId('saved-views-save-cancel');
+      cancel.focus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('saved-views-save-modal')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
+
+    it('delete dialog: labelled by its title, focus moves in, Esc closes it', () => {
+      renderWritable();
+      fireEvent.change(screen.getByTestId('saved-views-delete-select'), { target: { value: 'critical-silent' } });
+      const dialog = screen.getByTestId('saved-views-delete-modal');
+      const titleId = dialog.getAttribute('aria-labelledby');
+      expect(titleId).toBeTruthy();
+      expect(document.getElementById(titleId as string)?.textContent).toMatch(/Confirm delete view/);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('saved-views-delete-modal')).toBeNull();
+    });
+  });
 });

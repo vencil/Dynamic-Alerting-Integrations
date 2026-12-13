@@ -15,7 +15,6 @@ vi.mock('../src/interactive/tools/_common/api/api-fetch.js', async (orig) => ({
 }));
 
 import { AlertPreviewTab } from '../src/interactive/tools/AlertPreviewTab.jsx';
-import AlertSimulator from '../src/interactive/tools/alert-simulator.jsx';
 import { RULE_PACK_DATA, getDeclaredKeys } from '../src/interactive/tools/_common/data/rule-packs.js';
 import { unreadableThresholdMessage } from '../src/interactive/tools/_common/sim/alert-engine.js';
 
@@ -167,19 +166,3 @@ describe('Alert Preview — a threshold the exporter will not read', () => {
   });
 });
 
-describe('Alert Simulator — why its page has no such row', () => {
-  // simulateWithDedup reports unreadable values (`unreadable`, held to the
-  // table in threshold-value-simulator.test.ts), and this page renders none:
-  // its threshold fields are <input type="number">, which hand over '' for
-  // any text that is not a number. If a field stops being one, this fails,
-  // and the page then owes the row.
-  it('a number field hands over nothing for a text the exporter refuses', () => {
-    render(<AlertSimulator />);
-    const input = screen.getByLabelText('Threshold — mysql_connection_usage_percent') as HTMLInputElement;
-    expect(input.type).toBe('number');
-    for (const text of ['1_000', '0x1F', '70:high', '1e999']) {
-      fireEvent.change(input, { target: { value: text } });
-      expect(input.value, text).toBe('');
-    }
-  });
-});

@@ -231,10 +231,10 @@ on:
       - "tools/portal/src/interactive/tools/cli-playground/*"
       - "tools/portal/src/interactive/tools/config-diff/*"
       - "tools/portal/src/interactive/tools/config-lint/*"
-      - "tools/portal/src/interactive/tools/cost-estimator/*"
       - "tools/portal/src/interactive/tools/deployment-wizard/fixtures/*"
       - "tools/portal/src/interactive/tools/deployment-wizard/utils/*"
-      - "tools/portal/src/interactive/tools/migration-roi-calculator/*"
+      - "tools/portal/src/interactive/tools/health-dashboard/components/*"
+      - "tools/portal/src/interactive/tools/health-dashboard/fixtures/*"
       - "tools/portal/src/interactive/tools/multi-tenant-comparison/*"
       - "tools/portal/src/interactive/tools/notification-previewer/*"
       - "tools/portal/src/interactive/tools/operator-setup-wizard/components/*"
@@ -242,8 +242,6 @@ on:
       - "tools/portal/src/interactive/tools/operator-setup-wizard/utils/*"
       - "tools/portal/src/interactive/tools/platform-demo/fixtures/*"
       - "tools/portal/src/interactive/tools/platform-demo/utils/*"
-      - "tools/portal/src/interactive/tools/platform-health/components/*"
-      - "tools/portal/src/interactive/tools/platform-health/fixtures/*"
       - "tools/portal/src/interactive/tools/playground/*"
       - "tools/portal/src/interactive/tools/promql-tester/*"
       - "tools/portal/src/interactive/tools/rbac-setup-wizard/fixtures/*"
@@ -345,15 +343,6 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      # da-portal Dockerfile COPYs docs/assets/vendor/ (offline-mode assets that
-      # release.yaml populates via vendor_download.sh). For a build SMOKE test we
-      # only need the dir to exist — image falls back to CDN at runtime when empty.
-      # Without this the build fails on "docs/assets/vendor: not found" (caught by
-      # local `docker build` during #474 self-review — static YAML check would not).
-      - name: Ensure da-portal vendor dir exists
-        if: matrix.name == 'da-portal'
-        run: mkdir -p docs/assets/vendor
 
       # da-tools Dockerfile COPYs a build.sh-assembled tools/ dir + the pre-built Go
       # binaries of components/da-tools/app/go-binaries.txt. For a COPY-PATH smoke test we

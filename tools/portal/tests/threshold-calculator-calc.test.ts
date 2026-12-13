@@ -4,8 +4,8 @@
  * These functions were extracted from threshold-calculator.jsx (portal ROI
  * wave 6) where the suggestion math — the whole point of the tool — had 0%
  * coverage while buried in the JSX. Expected values below are hand-derived
- * from the documented heuristic (round(base×1.15)/round(base×1.4) normal;
- * max(0,round(base×0.85))/max(0,round(base×0.7)) inverted) so the suite locks
+ * from the documented heuristic (round(base×1.15)/round(base×1.4), capped at
+ * 100 for a `%` unit) so the suite locks
  * behavior and catches an algorithm regression, not merely "returns a number".
  *
  * Rounding note: JS Math.round is round-half-UP (toward +∞), but IEEE-754
@@ -15,6 +15,9 @@
  * boundary is float-dependent — see the wave-6 report's flagged suspicious point.
  */
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   METRIC_PROFILES,
   PERCENTILES,
@@ -40,14 +43,14 @@ describe('suggestThreshold — normal metric (mysql_connection_usage_percent)', 
 });
 
 describe('suggestThreshold — normal metrics, other profiles', () => {
-  it('redis_evictions p99 base=3000 → 3450 / 4200', () => {
-    expect(suggestThreshold(METRIC_PROFILES.redis_evictions, 'p99', {})).toEqual({
-      warning: 3450,
-      critical: 4200,
+  it('redis_connected_clients p99 base=500 → 575 / 700', () => {
+    expect(suggestThreshold(METRIC_PROFILES.redis_connected_clients, 'p99', {})).toEqual({
+      warning: 575,
+      critical: 700,
     });
   });
-  it('kafka_lag p50 base=1000 → 1150 / 1400', () => {
-    expect(suggestThreshold(METRIC_PROFILES.kafka_lag, 'p50', {})).toEqual({
+  it('kafka_consumer_lag p50 base=1000 → 1150 / 1400', () => {
+    expect(suggestThreshold(METRIC_PROFILES.kafka_consumer_lag, 'p50', {})).toEqual({
       warning: 1150,
       critical: 1400,
     });
@@ -60,18 +63,28 @@ describe('suggestThreshold — normal metrics, other profiles', () => {
   });
 });
 
-describe('suggestThreshold — inverted metric (pg_cache_hit_ratio)', () => {
-  const p = METRIC_PROFILES.pg_cache_hit_ratio; // inverted; typical p50:95 p90:98 p95:99 p99:99.5
-
-  it('uses the 0.85 / 0.7 multipliers so warning > critical (threshold is a minimum)', () => {
-    // p90 base=98 → warning max(0,round(83.3))=83, critical max(0,round(68.6))=69
-    expect(suggestThreshold(p, 'p90', {})).toEqual({ warning: 83, critical: 69 });
+describe('suggestThreshold — a % unit caps at 100', () => {
+  it('pg_connections p99 base=80 → warning 92, critical 100 (not round(112))', () => {
+    expect(suggestThreshold(METRIC_PROFILES.pg_connections, 'p99', {})).toEqual({ warning: 92, critical: 100 });
   });
-  it('p50 base=95 → warning round(80.75)=81, critical round(66.5)=67 (half-up)', () => {
-    expect(suggestThreshold(p, 'p50', {})).toEqual({ warning: 81, critical: 67 });
+  it('a custom base of 95 caps both tiers at 100', () => {
+    expect(suggestThreshold(METRIC_PROFILES.mysql_connection_usage_percent, 'p99', { p99: 95 })).toEqual({
+      warning: 100,
+      critical: 100,
+    });
   });
-  it('p99 base=99.5 → warning round(84.575)=85, critical round(69.65)=70', () => {
-    expect(suggestThreshold(p, 'p99', {})).toEqual({ warning: 85, critical: 70 });
+  it('a unit that is not a share is not capped', () => {
+    const p = { unit: 'seconds', typical: { p99: 100 } } as any;
+    expect(suggestThreshold(p, 'p99', {})).toEqual({ warning: 115, critical: 140 });
+  });
+  it('no % profile suggests more than 100 at any typical percentile', () => {
+    for (const [key, m] of Object.entries(METRIC_PROFILES)) {
+      if (!m.unit.startsWith('%')) continue;
+      for (const pct of PERCENTILES) {
+        const { warning, critical } = suggestThreshold(m, pct, {});
+        expect(Math.max(warning, critical), `${key} ${pct}`).toBeLessThanOrEqual(100);
+      }
+    }
   });
 });
 
@@ -111,15 +124,6 @@ describe('suggestThreshold — edge cases (documents current, unguarded behavior
   it('missing profile throws (reads profile.typical unguarded)', () => {
     expect(() => suggestThreshold(undefined, 'p90', {})).toThrow();
   });
-
-  it('inverted clamp floors negatives at 0 (max(0, ...))', () => {
-    // Real METRIC_PROFILES bases are all positive, so the max(0, ...) clamp is
-    // unreachable in production — use a synthetic NEGATIVE base to genuinely
-    // exercise it. Without the clamp: round(-10*0.85)=-8, round(-10*0.7)=-7;
-    // this assertion ({0,0}) fails if the clamp is ever removed.
-    const inv = { inverted: true, typical: { pX: -10 } } as any;
-    expect(suggestThreshold(inv, 'pX', {})).toEqual({ warning: 0, critical: 0 });
-  });
 });
 
 describe('generateYAML', () => {
@@ -142,7 +146,7 @@ describe('generateYAML', () => {
   it('preserves selection order and 2 lines per metric; label is not emitted', () => {
     const yaml = generateYAML([
       { metric: 'mysql_threads_running', label: 'MySQL CPU', warning: 69, critical: 84 },
-      { metric: 'redis_memory', label: 'Redis Memory', warning: 92, critical: 112 },
+      { metric: 'redis_connected_clients', label: 'Redis Clients', warning: 92, critical: 112 },
     ]);
     const lines = yaml.split('\n');
     expect(lines).toEqual([
@@ -150,8 +154,8 @@ describe('generateYAML', () => {
       '  my-app:',
       '    mysql_threads_running: "69"',
       '    mysql_threads_running_critical: "84"',
-      '    redis_memory: "92"',
-      '    redis_memory_critical: "112"',
+      '    redis_connected_clients: "92"',
+      '    redis_connected_clients_critical: "112"',
     ]);
     expect(yaml).not.toContain('MySQL CPU'); // label field ignored
     expect(lines.length).toBe(2 + 2 * 2);
@@ -202,26 +206,54 @@ describe('METRIC_PROFILES — data integrity', () => {
     }
   });
 
-  it('only pg_cache_hit_ratio is inverted', () => {
-    for (const [key, m] of entries) {
-      expect(Boolean((m as any).inverted), key).toBe(key === 'pg_cache_hit_ratio');
-    }
+  it('carries no inverted flag (no profile is a lower bound)', () => {
+    for (const [key, m] of entries) expect((m as any).inverted, key).toBeUndefined();
   });
 });
 
 describe('suggestThreshold — structural invariant across all real profiles', () => {
-  it('normal → warning < critical; inverted → warning > critical (all percentiles)', () => {
+  it('warning < critical at every typical percentile', () => {
     for (const [key, m] of Object.entries(METRIC_PROFILES)) {
       for (const pct of PERCENTILES) {
         const { warning, critical } = suggestThreshold(m, pct, {});
         expect(Number.isFinite(warning), `${key} ${pct} warning finite`).toBe(true);
         expect(Number.isFinite(critical), `${key} ${pct} critical finite`).toBe(true);
-        if ((m as any).inverted) {
-          expect(warning > critical, `${key} ${pct} inverted warning>critical`).toBe(true);
-        } else {
-          expect(warning < critical, `${key} ${pct} normal warning<critical`).toBe(true);
-        }
+        expect(warning < critical, `${key} ${pct} warning<critical`).toBe(true);
       }
     }
+  });
+});
+
+/*
+ * The YAML the calculator hands out is pasted into conf.d, so every key it
+ * writes must be one the platform reads. Base keys: platform-data.json's
+ * rule-pack defaults plus declaredKeys (what the portal already ships).
+ * `<key>_critical`: platform-data carries no critical tier, so it is read
+ * from rule-packs/threshold-registry.yaml (the threshold contract SoT), whose
+ * critical keys carry `critical_of: <base>`.
+ */
+describe('METRIC_PROFILES — only real threshold keys', () => {
+  const __dirname = dirname(fileURLToPath(import.meta.url));
+  const repo = resolve(__dirname, '../../..');
+  const pd = JSON.parse(readFileSync(resolve(repo, 'docs/assets/platform-data.json'), 'utf8'));
+  const baseKeys = new Set<string>([
+    ...Object.values(pd.rulePacks as Record<string, any>).flatMap((p) => Object.keys(p.defaults || {})),
+    ...Object.values(pd.declaredKeys as Record<string, Array<{ key: string }>>).flat().map((r) => r.key),
+  ]);
+  const registry = readFileSync(resolve(repo, 'rule-packs/threshold-registry.yaml'), 'utf8');
+  const criticalOf = new Set([...registry.matchAll(/^ {4}critical_of: ([a-z0-9_]+)$/gm)].map((m) => m[1]));
+
+  it('readers found the data', () => {
+    expect(baseKeys.size).toBeGreaterThan(20);
+    expect(baseKeys.has('pg_connections')).toBe(true);
+    expect(criticalOf.has('pg_connections')).toBe(true);
+  });
+
+  it('every profile key is a platform threshold key', () => {
+    expect(Object.keys(METRIC_PROFILES).filter((k) => !baseKeys.has(k))).toEqual([]);
+  });
+
+  it('every profile key has a <key>_critical tier, so the emitted _critical line is real too', () => {
+    expect(Object.keys(METRIC_PROFILES).filter((k) => !criticalOf.has(k))).toEqual([]);
   });
 });

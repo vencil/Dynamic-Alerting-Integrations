@@ -2,9 +2,6 @@
 title: "Interactive Glossary"
 version: v2.9.0
 lang: en
-dependencies: [
-  "_common/components/EmptyState.jsx"
-]
 ---
 
 import React, { useState } from 'react';
@@ -21,7 +18,7 @@ const GLOSSARY = [
   { term: 'Three-State Mode', category: 'Core', def: 'Every threshold key has three states: a custom value (you set it), omitted (you inherit the platform default from _defaults.yaml, if it sets one), or "disable" (no alert for that key).', related: ['Threshold', 'Silent Mode', 'Maintenance Mode'] },
   { term: 'Recording Rule', category: 'Prometheus', def: 'A Prometheus rule that pre-computes and stores metric calculations for faster queries. Rule Packs include these automatically — you never write them manually.', related: ['Rule Pack', 'Alert Rule'] },
   { term: 'Alert Rule', category: 'Prometheus', def: 'A Prometheus rule that fires an alert when its condition holds. Rule Packs ship them ready-made; your tenant YAML only supplies the threshold values they compare against. Rules of your own go in _custom_alerts.', related: ['Rule Pack', 'Recording Rule', 'Severity Dedup'] },
-  { term: 'Severity Dedup', category: 'Architecture', def: 'When a Critical alert fires, the matching Warning alert is suppressed via an Alertmanager inhibit rule, so you only see the most severe one. On by default; set _severity_dedup to "disable" to turn it off.', related: ['Alert Rule', 'Inhibit Rule'], tryLink: '../assets/jsx-loader.html?component=../alert-simulator.jsx' },
+  { term: 'Severity Dedup', category: 'Architecture', def: 'When a Critical alert fires, the matching Warning alert is suppressed via an Alertmanager inhibit rule, so you only see the most severe one. On by default; set _severity_dedup to "disable" to turn it off.', related: ['Alert Rule', 'Inhibit Rule'], tryLink: '../assets/jsx-loader.html?component=self-service-portal' },
   { term: 'threshold-exporter', category: 'Component', def: 'The core Go binary that reads tenant YAML configs and exports Prometheus metrics. Runs with HA replicas, SHA-256 hot-reload, and directory scanning.', related: ['Rule Pack', 'Threshold', 'Projected Volume'] },
   { term: 'Projected Volume', category: 'Kubernetes', def: 'A Kubernetes volume that combines multiple ConfigMaps into a single mount point. The plain-manifest deployment uses it to mount the Rule Pack ConfigMaps into Prometheus; operator mode ships Rule Packs as PrometheusRule resources instead.', related: ['Rule Pack', 'ConfigMap'] },
   { term: 'ConfigMap', category: 'Kubernetes', def: 'A Kubernetes object that stores non-confidential configuration data as key-value pairs. Each Rule Pack is its own ConfigMap; tenant configs share one (threshold-config), one key per tenant.', related: ['Projected Volume', 'Tenant'] },

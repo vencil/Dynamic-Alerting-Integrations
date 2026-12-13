@@ -808,6 +808,8 @@ describe('TenantManager — group write errors follow the code\'s remedy (#3202)
     await renderAndSettle();
     const sidebar = screen.getByRole('complementary', { name: 'Group management sidebar' });
     await waitFor(() => expect(within(sidebar).getByRole('button', { name: 'Create new group' })).toBeInTheDocument());
+    // a group's members are the selected tenants (PUT refuses an empty group)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select prod-mariadb-01' }));
     fireEvent.click(within(sidebar).getByRole('button', { name: 'Create new group' }));
     fireEvent.change(within(sidebar).getByLabelText('Group ID'), { target: { value: id } });
     fireEvent.change(within(sidebar).getByLabelText('Display Label'), { target: { value: 'Taken' } });
@@ -821,7 +823,8 @@ describe('TenantManager — group write errors follow the code\'s remedy (#3202)
     expect(toast.textContent).toContain('group id is not available');
     expect(document.body.textContent).not.toMatch(/updated by someone else/);
     const sidebar = screen.getByRole('complementary', { name: 'Group management sidebar' });
-    await waitFor(() => expect(within(sidebar).queryByText('Taken')).toBeNull()); // optimistic add reverted
+    // the refused group is never listed (the list changes only on a confirmed write)
+    expect(within(sidebar).queryByRole('button', { name: /Select group: Taken/ })).toBeNull();
   });
 
   it('a 503 STATE_RELOAD_FAILED (committed) keeps the new group and shows the server text (#1073)', async () => {
@@ -835,8 +838,8 @@ describe('TenantManager — group write errors follow the code\'s remedy (#3202)
     expect(toast.textContent).not.toMatch(/temporarily busy/);
     expect(document.body.textContent).not.toMatch(/Group created successfully/);
     const sidebar = screen.getByRole('complementary', { name: 'Group management sidebar' });
-    // the write is saved: the optimistic add must stay
-    expect(within(sidebar).getByText('Taken')).toBeInTheDocument();
+    // the write is saved: the group is listed
+    expect(await within(sidebar).findByRole('button', { name: /Select group: Taken/ })).toBeInTheDocument();
   });
 
   it('control: a 409 CONFLICT still says "refresh and try again"', async () => {

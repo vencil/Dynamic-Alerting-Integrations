@@ -29,15 +29,13 @@ pin written with different quoting is still a pin. Every walker asserts it found
 at least one site, so a refactor that moves the pins out of reach reads as a
 failure here instead of as "nothing disagrees".
 
-Pure file parsing — no network. The one subprocess is
-``vendor_download.sh --print-urls``, which only reads files.
+Pure file parsing — no network. The one subprocess is bash sourcing
+kind-node-image.env, which only reads that file.
 """
 from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 from collections import defaultdict
 from pathlib import Path
 
@@ -650,7 +648,6 @@ def test_kind_is_pinned_and_checksum_verified() -> None:
 # ── Tailwind (build-time CSS, tools/portal; ADR-015) ────────────────────────
 
 _JSX_LOADER = _REPO / "docs" / "assets" / "jsx-loader.html"
-_VENDOR_DOWNLOAD = _REPO / "scripts" / "tools" / "vendor_download.sh"
 _PORTAL_PACKAGE = _REPO / "tools" / "portal" / "package.json"
 # Any reference to the Play CDN host, pinned or not, with or without a scheme.
 _TAILWIND_CDN = re.compile(r"(?:https?:)?//cdn\.tailwindcss\.com")
@@ -667,6 +664,18 @@ def test_the_css_toolchain_is_pinned_exactly_and_locked(package: str) -> None:
         f"tools/portal/package.json declares {package} {declared!r}: not an exact version")
     locked = _locked(_PORTAL_LOCK, package)
     assert locked == declared, f"package.json pins {package} {declared}, the lockfile has {locked}"
+
+
+def test_the_dead_code_scanner_is_pinned_exactly_and_locked() -> None:
+    """tools/portal/scripts/dead-code-check.mjs compares knip's findings with
+    dead-code-allowlist.json exactly; another knip version can judge
+    differently, so package.json names the exact version (no range) and the
+    lockfile holds that one (#4783)."""
+    declared = json.loads(_PORTAL_PACKAGE.read_text(encoding="utf-8"))["devDependencies"].get("knip")
+    assert declared and re.fullmatch(r"\d+\.\d+\.\d+", declared), (
+        f"tools/portal/package.json declares knip {declared!r}: not an exact version")
+    locked = _locked(_PORTAL_LOCK, "knip")
+    assert locked == declared, f"package.json pins knip {declared}, the lockfile has {locked}"
 
 
 def test_nothing_loads_the_tailwind_play_cdn() -> None:
@@ -688,18 +697,6 @@ def test_the_loader_links_the_built_css() -> None:
     html = _JSX_LOADER.read_text(encoding="utf-8")
     assert re.search(r'<link rel="stylesheet" href="\.\./assets/dist/tailwind\.css">', html), (
         "jsx-loader.html does not link ../assets/dist/tailwind.css")
-
-
-@pytest.mark.parametrize("argv", [["--print-urls", "--check"], ["--check", "--print-urls"]])
-def test_vendor_download_rejects_two_modes(argv: list[str]) -> None:
-    """The modes are exclusive: the second one is an error (rc 2), not ignored.
-    Both orders, and neither may fall through to a download."""
-    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
-    proc = subprocess.run([bash, str(_VENDOR_DOWNLOAD), *argv], cwd=_REPO,
-                          capture_output=True, text=True, encoding="utf-8",
-                          timeout=30, check=False)
-    assert proc.returncode == 2, f"rc={proc.returncode} stdout={proc.stdout!r}"
-    assert proc.stdout == "", proc.stdout
 
 
 # ── one version per action ──────────────────────────────────────────────────
@@ -856,7 +853,7 @@ def test_a_hook_pins_the_whole_runtime_closure_of_its_parser(package: str) -> No
 
 @pytest.mark.parametrize("path", [_DEVCONTAINER, _INSTALL_TRIVY, _MAKEFILE, _IAC_HELM,
                                   _SESSION_START, _PRECOMMIT, _CONSTRAINTS, _KIND_NODE_ENV,
-                                  _JSX_LOADER, _VENDOR_DOWNLOAD])
+                                  _JSX_LOADER])
 def test_inputs_exist(path: Path) -> None:
     assert path.is_file(), f"missing {path}"
 

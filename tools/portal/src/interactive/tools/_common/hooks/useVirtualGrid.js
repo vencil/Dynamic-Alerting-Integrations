@@ -14,7 +14,11 @@ purpose: |
     - fixed `columnCount` (caller passes 3 — matches the 300px-min
       auto-fill at typical desktop widths; mobile fallback handled
       by orchestrator switching virtualization off below threshold)
-    - listens to scroll on the passed `containerRef.current`
+    - returns `containerRef`, a callback ref: attach it to the scrolling
+      container. The scroll / resize listeners bind when that node
+      mounts and unbind when it unmounts — the container is often NOT
+      in the first render (the caller shows a loading screen first), so
+      a ref object read once in an effect would never bind.
     - tracks container clientHeight via ResizeObserver (with a
       `clientHeight` fallback for older browsers)
 
@@ -42,7 +46,6 @@ import { useState, useEffect, useMemo } from "react";  // TRK-233 ESM import
  *                                       items laid out left-to-right, top-to-bottom.
  * @param {number}   opts.rowHeight      Pixel height of each row (incl. gap).
  * @param {number}   opts.columnCount    Number of grid columns.
- * @param {Object}   opts.containerRef   React ref to the scrolling container.
  * @param {number}  [opts.overscan=2]    Extra rows rendered above/below
  *                                       the visible window to mask scroll-tear.
  *
@@ -51,21 +54,25 @@ import { useState, useEffect, useMemo } from "react";  // TRK-233 ESM import
  *   totalHeight: number,
  *   startRow: number,
  *   endRow: number,
+ *   containerRef: (node: Element | null) => void,
  * }}
  *   - `visibleItems`: subset of `items` that should be rendered, with
  *     absolute `top` (px) + `left` (CSS percentage) to position inside
  *     a `position: relative` spacer of `totalHeight` px.
  *   - `totalHeight`: full grid height — set on the inner spacer so the
  *     scrollbar size matches what would exist if everything rendered.
+ *   - `containerRef`: callback ref for the scrolling container.
  */
-function useVirtualGrid({ items, rowHeight, columnCount, containerRef, overscan = 2 }) {
+function useVirtualGrid({ items, rowHeight, columnCount, overscan = 2 }) {
   const [scrollTop, setScrollTop] = useState(0);
   const [containerHeight, setContainerHeight] = useState(0);
+  // The container node itself, set by the callback ref below: the effects
+  // depend on it, so they bind whenever the node mounts (also after a
+  // loading screen) and rebind if it is replaced.
+  const [el, containerRef] = useState(null);
 
-  // Subscribe to container scroll. Re-subscribes if containerRef.current
-  // identity changes (rare, but possible on conditional render).
+  // Subscribe to container scroll.
   useEffect(() => {
-    const el = containerRef.current;
     if (!el) return;
     // Seed once in case the container already has scrollTop on mount
     // (e.g. browser restored scroll position on refresh).
@@ -73,12 +80,11 @@ function useVirtualGrid({ items, rowHeight, columnCount, containerRef, overscan 
     const onScroll = () => setScrollTop(el.scrollTop);
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
-  }, [containerRef]);
+  }, [el]);
 
   // Track container height. ResizeObserver covers viewport + container
   // size changes; clientHeight initial read covers first paint.
   useEffect(() => {
-    const el = containerRef.current;
     if (!el) return;
     setContainerHeight(el.clientHeight);
     if (typeof ResizeObserver === 'undefined') return;
@@ -91,9 +97,9 @@ function useVirtualGrid({ items, rowHeight, columnCount, containerRef, overscan 
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [containerRef]);
+  }, [el]);
 
-  return useMemo(() => {
+  const grid = useMemo(() => {
     const safeColumnCount = Math.max(1, columnCount);
     const safeRowHeight = Math.max(1, rowHeight);
     const rowCount = Math.ceil(items.length / safeColumnCount);
@@ -128,6 +134,8 @@ function useVirtualGrid({ items, rowHeight, columnCount, containerRef, overscan 
 
     return { visibleItems, totalHeight, startRow, endRow };
   }, [items, rowHeight, columnCount, scrollTop, containerHeight, overscan]);
+
+  return useMemo(() => ({ ...grid, containerRef }), [grid]);
 }
 
 export { useVirtualGrid };

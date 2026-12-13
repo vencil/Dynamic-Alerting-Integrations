@@ -4,7 +4,7 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 // Direct ESM imports (dev-rules §S6) — the previous module-scope
 // destructure of `window.__portalShared` crashed the whole bundle at
 // load time: no module in the graph imported portal-shared.jsx, so
