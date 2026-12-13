@@ -541,7 +541,7 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 		// gate (ScopeEffective) fills NotServed the same way, for da-guard's
 		// value_not_served, and keeps stopping on an undecodable chain file
 		// (servedVerdicts.gate).
-		resolver.served = newServedVerdicts(built, true, now)
+		readBuild(resolver, built, true, now)
 		resolver.served.gate = !wholeTree
 	}
 	out := &ScopedTenants{

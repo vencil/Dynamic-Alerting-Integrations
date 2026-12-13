@@ -17,7 +17,7 @@ const (
 )
 
 // levelValue is one value of a defaults level as the typed build decodes
-// it (chainLevelOf), once per file: everything the subtree overlay asks of
+// it (ChainDefaults.level), once per file: everything the subtree overlay asks of
 // the value (levelRead) and the build's expiry filter (filterLevels) is
 // answered from this record, never from the decoded YAML again.
 type levelValue struct {

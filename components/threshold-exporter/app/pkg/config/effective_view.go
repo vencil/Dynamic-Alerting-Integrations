@@ -59,8 +59,7 @@ import (
 //
 // A reserved key a subtree `_defaults.yaml` does not carry
 // (subtreeReservedUnsupported) is not laid from that level at all
-// (withoutSubtreeReserved): /metrics applies none of them, so neither
-// does the view. A reserved key the tenant side writes as null
+// (chainViewOf): /metrics applies none of them, so neither does the view. A reserved key the tenant side writes as null
 // (reservedNull — `~`, a bare `key:`, `{default: null}`) deletes the value
 // below, as on /metrics (reservedNullMarker).
 //
@@ -69,9 +68,15 @@ import (
 // walker's form of servedValue) — once the layers are laid, so a schedule
 // merged leaf by leaf across layers is judged as the one value it became.
 // merged_hash keeps the schedule.
-func effectiveView(chainBlocks []map[string]any, override map[string]any) map[string]any {
+//
+// The built-in layer, when the chain lays it (chainView.builtin), is the
+// bottom of the view, under every level.
+func effectiveView(chain chainView, override map[string]any) map[string]any {
 	view := make(map[string]any)
-	for _, block := range chainBlocks {
+	if chain.builtin {
+		fillBuiltinUnder(view)
+	}
+	for _, block := range chain.blocks {
 		view = layerPerThreshold(view, block)
 	}
 	return withRawServedValues(layerPerThreshold(view, override))
@@ -222,49 +227,96 @@ func shadowedInLayer(layer map[string]any, k string) bool {
 	return in && writesThreshold(canon, v)
 }
 
-// withoutSubtreeReserved is blocks (a tenant's chain, root first) with every
-// subtreeReservedUnsupported key taken out of each SUBTREE level — every
-// level but rootLevel (-1: none is the root's) — and, per such key a subtree
-// level writes (subtreeLevelRead; a null writes nothing), the index of the
-// deepest level writing it. A level holding none is not copied; nil
-// when no level holds one.
-func withoutSubtreeReserved(blocks []map[string]any, rootLevel int) ([]map[string]any, map[string]int) {
-	var out []map[string]any
-	var written map[string]int
-	for i, block := range blocks {
+// chainView is a tenant's defaults chain as the view lays it (chainViewOf).
+type chainView struct {
+	// blocks is each level, root first, as the view lays it: the level as
+	// written (ChainDefaults.block), the conf.d root's as the root decode
+	// reads it (ChainDefaults.asRoot) without its built-in keys whose value
+	// that decode refuses, and a subtree level's without the reserved keys a
+	// subtree does not carry. keySources attributes the view's keys to them.
+	blocks []map[string]any
+	// spells is each level's spellings, of the reading blocks holds.
+	spells []*keySpellings
+	// notCarried is, per reserved key a subtree level writes but does not
+	// carry (subtreeReservedUnsupported; a null writes nothing), the index
+	// of the deepest level writing it (withNotCarried). nil when none.
+	notCarried map[string]int
+	// builtin: the built-in layer is the bottom of the view.
+	builtin bool
+}
+
+// chainViewOf is levels (a tenant's chain, root first; rootLevel the index
+// of the conf.d root's own `_defaults.yaml`, -1 for none) as the view lays
+// them over the built-in layer (when builtin), reading each level's record
+// as the typed build reads the same values:
+//
+//   - the root level as the root decode reads it (ChainDefaults.asRoot),
+//     with a built-in key whose value that decode refuses
+//     (refusedRootThresholds) taken out, so the built-in value shows
+//     through as /metrics serves it (seedBuiltinDefaults);
+//   - a subtree level without the reserved keys a subtree does not carry
+//     (subtreeReservedUnsupported): /metrics applies none of them, and
+//     not_served names the ones a level writes (levelRead, the overlay's
+//     own reading of the value) and the tenant side does not set.
+//
+// A level is copied only when something is taken out of it; the records
+// are not written.
+func chainViewOf(levels []ChainDefaults, rootLevel int, builtin bool) chainView {
+	cv := chainView{
+		blocks:  make([]map[string]any, len(levels)),
+		spells:  make([]*keySpellings, len(levels)),
+		builtin: builtin,
+	}
+	for i, cd := range levels {
 		if i == rootLevel {
+			cv.blocks[i], cv.spells[i] = cd.asRoot, cd.asRootSpell
+			if !builtin {
+				continue
+			}
+			if refused := refusedRootThresholds(cd.asRoot); refused != nil {
+				cv.blocks[i] = withoutKeys(cd.asRoot, func(k string) bool {
+					_, isBuiltin := builtinDefaults[k]
+					return isBuiltin && refused[k]
+				})
+			}
 			continue
 		}
-		var kept map[string]any
-		for k, v := range block {
+		cv.spells[i] = cd.spell
+		cv.blocks[i] = withoutKeys(cd.block, subtreeReservedUnsupported)
+		for k := range cd.block {
 			if !subtreeReservedUnsupported(k) {
 				continue
 			}
-			if kept == nil {
-				kept = make(map[string]any, len(block))
-				for k2, v2 := range block {
-					if !subtreeReservedUnsupported(k2) {
-						kept[k2] = v2
-					}
+			if _, written, _ := levelRead(k, cd.level[k]); written {
+				if cv.notCarried == nil {
+					cv.notCarried = map[string]int{}
 				}
-			}
-			if _, w, _ := subtreeLevelRead(k, v); w {
-				if written == nil {
-					written = map[string]int{}
-				}
-				written[k] = i // root first: a deeper level overwrites
+				cv.notCarried[k] = i // root first: a deeper level overwrites
 			}
 		}
-		if kept == nil {
+	}
+	return cv
+}
+
+// withoutKeys is block without the keys drop names; block itself when it
+// names none.
+func withoutKeys(block map[string]any, drop func(string) bool) map[string]any {
+	var out map[string]any
+	for k := range block {
+		if !drop(k) {
 			continue
 		}
 		if out == nil {
-			out = append([]map[string]any(nil), blocks...)
+			out = make(map[string]any, len(block))
+			for k2, v2 := range block {
+				if !drop(k2) {
+					out[k2] = v2
+				}
+			}
 		}
-		out[i] = kept
 	}
 	if out == nil {
-		return blocks, written
+		return block
 	}
-	return out, written
+	return out
 }

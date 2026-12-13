@@ -42,7 +42,7 @@ import (
 // commit's flat cache (for the partial reuse described below) and the subtree
 // defaults chain the hierarchy plane derived from the same scan. The levels of
 // that chain are the build's own decode of the scan's defaults files
-// (chainLevelOf), not an input.
+// (chainDefaultsOf), not an input.
 type FlatBuildInput struct {
 	Root           string                     // conf.d root as given (display paths, subtree root test)
 	PriorHashes    map[string]string          // previous commit's per-file hashes (nil on a cold load)
@@ -176,6 +176,13 @@ type FlatBuild struct {
 	// for it. nil when there is none.
 	rejectedTenantSets map[string]map[string]map[string]bool
 
+	// chainLevels is each defaults carrier's level (chainDefaultsOf) this
+	// build decoded from the bytes the scan holds (TreeFile.Data) — the
+	// nested carriers it probed and the root carrier — by absolute path.
+	// A resolve over the same scan reads them instead of decoding the files
+	// again (effectiveResolver.level). nil when none.
+	chainLevels map[string]ChainDefaults
+
 	// respelledChain is the defaults files of the chain (absolute, as
 	// TenantDefaults names them) whose level holds a dimensional key, or both
 	// #1231 spellings of a threshold (levelRespelled) — the files whose
@@ -220,12 +227,13 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 	var rootNull []string // the root carrier's null `defaults:` keys
 	var rootUnread []UnreadKey
 	var rootRefused []RootDefaultRefusal
-	// The subtree chain's levels, decoded here once per file (chainLevelOf):
+	// The subtree chain's levels, decoded here once per file (chainDefaultsOf):
 	// absolute path → key → value. The root carrier's level is not among
 	// them — its values are the merged `defaults:` — but whether it holds a
 	// re-spelled key is (rootRespelled).
 	var levels map[string]map[string]levelValue
 	var respelled map[string]bool
+	var chainLevels map[string]ChainDefaults
 	rootRespelled := false
 	for _, name := range scan.Keys {
 		if isUnselectedRootCarrier(name, rootCarrier) {
@@ -293,12 +301,16 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		// error is still counted and still loud; content this plane simply
 		// does not want is skipped in silence. (#1569 blind review.) The
 		// probe's decode is also a nested defaults carrier's level, which
-		// the subtree overlay reads (chainLevelOf).
+		// the subtree overlay reads (chainDefaultsOf).
 		partial, probe, doc, nested, ok := decodeBuildFile(name, fullPath, data, in.Obs, logger)
 		if name == rootCarrier {
 			// Read off the bytes whether or not the typed decode takes
 			// them: the level is the file's, not the decode's.
-			rootRespelled = rootLevelRespelled(data)
+			cd, decoded := rootLevelOf(data)
+			rootRespelled = cd.respelled
+			if decoded && f.Data != nil {
+				chainLevels = withChainLevel(chainLevels, f.AbsPath, cd)
+			}
 		}
 		if !ok {
 			parseFailed = append(parseFailed, name)
@@ -307,12 +319,15 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		if nested {
 			reportNestedPlatformTenants(fullPath, probe, logger)
 			if f.IsDefaults {
-				level, rs := chainLevelOf(probe, doc)
+				cd := chainDefaultsOf(probe, doc)
+				if f.Data != nil {
+					chainLevels = withChainLevel(chainLevels, f.AbsPath, cd)
+				}
 				if levels == nil {
 					levels = map[string]map[string]levelValue{}
 				}
-				levels[f.AbsPath] = level
-				if rs {
+				levels[f.AbsPath] = cd.level
+				if cd.respelled {
 					if respelled == nil {
 						respelled = map[string]bool{}
 					}
@@ -381,6 +396,7 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		RejectedChainValues:  rejected.byFile,
 		rejectedTenantSets:   rejected.tenantSets,
 		respelledChain:       respelled,
+		chainLevels:          chainLevels,
 	}, nil
 }
 
@@ -424,16 +440,24 @@ func decodeConfDoc(data []byte) (raw any, doc *yaml.Node, err error) {
 	return raw, doc, nil
 }
 
-// rootLevelRespelled is levelRespelled for the root carrier's bytes, read as
-// a level of the chain (defaultsLevelBlock under levelTakes); false for bytes
-// that do not decode.
-func rootLevelRespelled(data []byte) bool {
+// rootLevelOf is the root carrier's bytes read as a level of the chain
+// (chainDefaultsOf); decoded is false, and the level empty, for bytes that do
+// not decode.
+func rootLevelOf(data []byte) (cd ChainDefaults, decoded bool) {
 	raw, doc, err := decodeConfDoc(data)
 	if err != nil {
-		return false
+		return ChainDefaults{}, false
 	}
-	block, _ := defaultsLevelBlock(raw, doc, levelTakes)
-	return levelRespelled(block)
+	return chainDefaultsOf(raw, doc), true
+}
+
+// withChainLevel is levels with absPath's level cd (FlatBuild.chainLevels).
+func withChainLevel(levels map[string]ChainDefaults, absPath string, cd ChainDefaults) map[string]ChainDefaults {
+	if levels == nil {
+		levels = map[string]ChainDefaults{}
+	}
+	levels[absPath] = cd
+	return levels
 }
 
 // DropsConfFile reports whether the exporter's build drops the config file
@@ -536,7 +560,7 @@ func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 //
 // Returns the probe's decode, the node it was decoded from, and ok=true for a
 // file parse-tree reads, so reportNestedPlatformTenants and a nested
-// carrier's level (chainLevelOf) read it WITHOUT a second parse (a
+// carrier's level (chainDefaultsOf) read it WITHOUT a second parse (a
 // separate decode there measured +10k allocs / +1.4 MiB per
 // DiffAndReload_Hierarchical_1000 reload — every nested carrier parsed
 // twice on every full load, #1982 bench gate).

@@ -293,7 +293,7 @@ func TestScopeEffective_ExposesPreMergeSnapshots(t *testing.T) {
 // MergedDefaults must NOT alias EffectiveConfig — they share
 // inputs but a mutation to one must not be visible in the other.
 // This guards the "snapshot before tenant merge" contract that
-// computeEffectiveConfigBytesDetailed promises.
+// computeEffectiveConfigChainAt promises.
 func TestScopeEffective_MergedDefaultsIsIndependentSnapshot(t *testing.T) {
 	tmp := t.TempDir()
 	testutil.WriteTree(t, tmp, map[string]string{

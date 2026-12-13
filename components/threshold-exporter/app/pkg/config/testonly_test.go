@@ -62,8 +62,37 @@ func mergeBytesOver(root RootPlatform, tenantData []byte, at time.Time) TenantMe
 	return root.Merge(body, at)
 }
 
+// computeEffectiveConfigBytesDetailed is computeEffectiveConfigDocDetailed
+// over a tenant file's bytes.
+func computeEffectiveConfigBytesDetailed(
+	tenantYAMLBytes []byte,
+	tenantID string,
+	defaultsChainYAML [][]byte,
+	overlay []PlatformBlock,
+	profiles *PlatformProfiles,
+	builtin bool,
+) (effectiveParts, error) {
+	return computeEffectiveConfigDocDetailed(ParseTenantDoc(tenantYAMLBytes), tenantID, defaultsChainYAML, overlay, profiles, builtin)
+}
+
+// computeEffectiveConfigDocDetailed is computeEffectiveConfigChainAt over a
+// parsed tenant file and the chain's bytes, each level parsed by
+// ParseChainDefaults as the fold reaches it, with no root level known.
+func computeEffectiveConfigDocDetailed(
+	tenantDoc *TenantDoc,
+	tenantID string,
+	defaultsChainYAML [][]byte,
+	overlay []PlatformBlock,
+	profiles *PlatformProfiles,
+	builtin bool,
+) (effectiveParts, error) {
+	return computeEffectiveConfigChainAt(tenantDoc, tenantID, len(defaultsChainYAML),
+		func(i int) ChainDefaults { return ParseChainDefaults(defaultsChainYAML[i]) },
+		overlay, profiles, -1, builtin)
+}
+
 // effectiveMergedHash is the merged_hash of the byte-input merge /effective
-// takes (computeEffectiveConfigDocAt, via computeEffectiveConfigBytesDetailed):
+// takes (computeEffectiveConfigChainAt, via computeEffectiveConfigBytesDetailed):
 // the path the parity tests hold ComputeMergedHash to.
 func effectiveMergedHash(
 	tenantYAMLBytes []byte,
