@@ -261,7 +261,7 @@ A: Profile 是填充（fill-in），只在 tenant 沒有設定該 key 時生效�
 **Q: 我怎麼知道現在有哪些 metric key 可以設定？**
 A: 跑上面〈自助驗證 › 檢視繼承鏈〉那一行——輸出的 `resolved` / `declared` 兩段就是答案，該節也說明了為什麼 `<base>_critical` 不會出現在其中任何一段。每個 key 的單位與建議起點則在各 Rule Pack YAML 的頂部註解。
 
-> 💡 **第一次上線？** 用 [Onboarding Checklist](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/onboarding-checklist.jsx) 取得完整的步驟清單，或從 [互動式入門精靈](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx) 開始。想在瀏覽器中觀看完整的平台運作流程？[Platform Demo](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/platform-demo.jsx) 展示真實場景。所有工具見 [Interactive Tools Hub](https://vencil.github.io/Dynamic-Alerting-Integrations/)。企業內網環境可用 `da-portal` Docker image 自建：`docker run -p 8080:80 ghcr.io/vencil/da-portal`（[部署說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md)）。
+> 💡 **第一次上線？** 從 [互動式入門精靈](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx) 開始：選「租戶團隊」與你的目標，它會列出接下來該開的工具與文件，並記下你勾選完成的步驟。想在瀏覽器中觀看完整的平台運作流程？[Platform Demo](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/platform-demo.jsx) 展示真實場景。所有工具見 [Interactive Tools Hub](https://vencil.github.io/Dynamic-Alerting-Integrations/)。企業內網環境可用 `da-portal` Docker image 自建：`docker run -p 8080:80 ghcr.io/vencil/da-portal`（[部署說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md)）。
 
 ## 相關資源
 

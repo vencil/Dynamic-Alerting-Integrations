@@ -97,6 +97,19 @@ describe('useWizard', () => {
     expect(result.current.index).toBe(0);
   });
 
+  it('an initial step (a deep link) is honoured only as far as canAdvance allows', () => {
+    const passes = new Set([0]);
+    const { result } = renderHook(() => useWizard(STEPS, (i) => passes.has(i), 3));
+    // Step 1's check fails, so the wizard opens on step 1, not 3.
+    expect(result.current.index).toBe(1);
+    const all = renderHook(() => useWizard(STEPS, () => true, 2));
+    expect(all.result.current.index).toBe(2);
+    const wild = renderHook(() => useWizard(STEPS, undefined, 99));
+    expect(wild.result.current.index).toBe(3);
+    const none = renderHook(() => useWizard(STEPS));
+    expect(none.result.current.index).toBe(0);
+  });
+
   it('clamps the index when the step list shrinks, and stops at the last step', () => {
     let steps = STEPS;
     const { result, rerender } = renderHook(() => useWizard(steps));

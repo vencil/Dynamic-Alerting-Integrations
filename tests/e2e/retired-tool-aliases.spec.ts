@@ -42,6 +42,23 @@ test.describe('Retired tool aliases @critical', () => {
     await expect(page.getByRole('tab', { name: /Platform view|平台檢視/ })).toHaveAttribute('aria-selected', 'true');
   });
 
+  // The three onboarding tools merged into the getting-started wizard: the
+  // platform-only ones open it on the goal step with the role chosen.
+  for (const old of ['master-onboarding', 'architecture-quiz']) {
+    test(`the old ${old} key opens the wizard on the platform goals`, async ({ page }) => {
+      await loadPortalTool(page, old);
+      await expect(page).toHaveURL(/component=wizard/);
+      await expect(page).toHaveURL(/role=platform/);
+      await expect(page.getByTestId('gs-goal-import')).toBeVisible();
+    });
+  }
+
+  test('the old onboarding-checklist key opens the wizard on the role choice', async ({ page }) => {
+    await loadPortalTool(page, 'onboarding-checklist');
+    await expect(page).toHaveURL(/component=wizard/);
+    await expect(page.getByTestId('gs-role-tenant')).toBeVisible();
+  });
+
   // A deployment may replace flows.json (helm customData), so a flow step can
   // still name an old key: the step resolves through the same table.
   const customFlows = (component: string) => JSON.stringify({

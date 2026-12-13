@@ -8109,8 +8109,8 @@ def test_no_generated_file_mentions_the_retired_deploy_method(
     )
 
 
-# The portal describes the wizard in PROSE as well as offering it: a tool card in
-# `master-onboarding.jsx` enumerates the deploy modes the wizard lets you pick.
+# The portal describes the wizard in PROSE as well as offering it: a tool card on
+# the former onboarding page enumerated the deploy modes the wizard lets you pick.
 # ⛔ That sentence went stale when `--deploy argocd` was retired and NOTHING saw
 # it — the option-list gate above reads the option data, the artifact gates read
 # generated files, and a hand-written "(Kustomize / Helm / ArgoCD)" is neither.
@@ -8155,7 +8155,7 @@ def test_no_portal_prose_offers_a_deploy_mode_the_cli_does_not(tmp_path) -> None
                 stale = [w for w in named if w not in accepted]
                 # ⛔ The discriminator, and it took two tries to find. "At least
                 # two mode names" is not enough: `GitOps（ArgoCD / Flux）` in
-                # architecture-quiz.jsx satisfies it and is about deployment
+                # a former architecture quiz satisfied it and is about deployment
                 # ENVIRONMENTS, which is both true and none of this test's
                 # business — the first version red on it, which would have
                 # pressured someone to delete a correct sentence. An enumeration

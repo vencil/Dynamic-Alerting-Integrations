@@ -1,26 +1,8 @@
 /**
- * Getting Started Wizard — E2E smoke test (Phase .a A-6, v2.7.0)
- *
- * SCOPE DISCLAIMER (Day 5 retrospective review, 2026-04-16):
- *   This is SMOKE coverage, not comprehensive E2E. It proves:
- *     - the tool loads without 404 / JS error
- *     - the first visible contract (role cards) renders, and the Start-Here
- *       badge appears after role + goal selection
- *     - TRK-104-style absolute hrefs don't leak
- *     - 0 Critical and 0 non-Critical axe violations
- *   It does NOT cover:
- *     - full multi-step traversal (role → scenario → config generation)
- *     - token-pair contrast in the dark theme (axe runs in the default theme
- *       only; see ADR-014 "known limitations")
- *
- * Validates:
- *   - jsx-loader.html?component=wizard loads without 404
- *   - Page title matches expected pattern
- *   - Role selector renders (wizard is role-pick-first)
- *   - No TRK-104-style hardcoded portal-absolute hrefs leak in
- *   - axe-core WCAG 2 A/AA: 0 violations
- *
- * Uses the shared portal-tool-smoke helpers so new specs stay concise.
+ * Getting-started wizard: the one onboarding entry point (role → goal → next
+ * steps). Smoke coverage plus the click path that proves its links reach a
+ * tool: a `<tool>.html` link would land on the Hub without a word, so the
+ * test follows a link and checks the tool that opens.
  */
 import { test, expect } from '@playwright/test';
 import {
@@ -29,57 +11,39 @@ import {
   assertNoAbsoluteRootHrefs,
 } from './fixtures/portal-tool-smoke';
 
-test.describe('Getting Started Wizard @critical', () => {
+test.describe('Getting Started wizard @critical', () => {
   test('loads via jsx-loader and passes smoke checks', async ({ page }) => {
     await loadPortalTool(page, 'wizard');
-
     await runToolSmokeChecks(page, {
-      expectedTitleMatch: /Wizard|Getting Started|Role|Dynamic Alerting/i,
+      expectedTitleMatch: /Wizard|Getting Started|Dynamic Alerting/i,
       allowedNonCriticalViolations: 0,
     });
-  });
-
-  test('renders role selector as entry step', async ({ page }) => {
-    await loadPortalTool(page, 'wizard');
-
-    // v2.7.0 calibration (§8.11.4): wizard.jsx:80-94 defines 3 roles:
-    //   Platform Engineer / Domain Expert (DBA) / Tenant Team
-    // (Historical names "SRE / Domain Owner / Tenant Operator" were renamed
-    // in v2.6.x — regex updated accordingly.)
-    const roleCard = page.locator(
-      ':text-matches("Platform Engineer|Domain Expert|Tenant Team", "i")'
-    );
-    await expect(roleCard.first()).toBeVisible({ timeout: 10000 });
-  });
-
-  test('uses portal-safe hrefs (TRK-104 regression guard)', async ({ page }) => {
-    await loadPortalTool(page, 'wizard');
-    // Guard against the pattern that caused TRK-104 in deployment-wizard.
-    // Any tool that introduces `href="/foo"` will fail here.
     await assertNoAbsoluteRootHrefs(page);
   });
 
-  test('Start-Here badge is visible after role + goal selection', async ({ page }) => {
+  test('role → goal → next steps, and a tool link opens that tool', async ({ page }) => {
     await loadPortalTool(page, 'wizard');
+    await page.getByTestId('gs-role-platform').click();
+    await page.getByTestId('gs-goal-greenfield').click();
+    await expect(page).toHaveURL(/role=platform/);
+    await expect(page).toHaveURL(/goal=greenfield/);
+    await expect(page.getByRole('heading', { level: 2 })).toContainText(/Deploy the platform from scratch|從零部署平台/);
+    // The step list passes axe too, not only the landing step. The step bar
+    // animates its colours (transition-colors); let it settle so axe reads
+    // the final colours, not a mid-transition blend.
+    await page.waitForTimeout(400);
+    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 0 });
 
-    // wizard.jsx renders the badge as plain text inside a token-styled
-    // `<span>` (warning-soft background) — no role="status" / aria-label is
-    // applied. The badge only becomes visible at step 2 (after role + goal
-    // selection).
-    //
-    // Adding `role="status"` is out of scope for this regression guard — it
-    // would be a behaviour change. We match on the canonical uppercase text
-    // "START HERE" emitted by the JSX. A11y enhancement is tracked in the
-    // frontend-quality backlog (wizard.md §A11y).
+    await page.getByTestId('gs-link-deployment-wizard').click();
+    await expect(page).toHaveURL(/component=deployment-wizard/);
+    await expect(page.locator('#root')).not.toBeEmpty();
+  });
 
-    // Step 1: click a role card (Platform Engineer is the canonical first role).
-    await page.getByRole('button', { name: /Platform Engineer/i }).click();
-
-    // Step 2: click the first goal ("Initial Setup" for Platform role).
-    await page.getByRole('button', { name: /Initial Setup/i }).click();
-
-    // Step 3: START HERE badge on the first recommended doc must be visible.
-    const startHere = page.getByText('START HERE', { exact: true }).first();
-    await expect(startHere).toBeVisible({ timeout: 10000 });
+  test('a tick survives a reload', async ({ page }) => {
+    await page.goto('../assets/jsx-loader.html?component=wizard&role=tenant&goal=routing');
+    const box = page.getByRole('checkbox').first();
+    await box.check();
+    await page.reload();
+    await expect(page.getByRole('checkbox').first()).toBeChecked();
   });
 });

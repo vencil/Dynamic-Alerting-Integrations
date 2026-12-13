@@ -3,8 +3,8 @@
     "onboarding": {
       "title": { "en": "Platform Onboarding", "zh": "平台入門導覽" },
       "desc": {
-        "en": "Get from zero to production-ready in 6 guided steps",
-        "zh": "六步引導，從零到生產就緒"
+        "en": "Get from zero to production-ready, one guided step at a time",
+        "zh": "一步步引導，從零到生產就緒"
       },
       "audience": ["platform", "domain", "tenant"],
       "steps": [
@@ -55,14 +55,6 @@
           "validation": {
             "required_state": ["selectedPacks"],
             "warn": { "en": "Select at least one Rule Pack before validating.", "zh": "驗證前請至少選擇一個 Rule Pack。" }
-          }
-        },
-        {
-          "tool": "onboarding-checklist",
-          "title": { "en": "Track Progress", "zh": "追蹤進度" },
-          "hint": {
-            "en": "Review what's done and what's left. Export your checklist as Markdown.",
-            "zh": "檢查已完成和待完成項目，匯出清單為 Markdown。"
           }
         }
       ]

@@ -39,15 +39,12 @@ updated_at: 2026-12-09
 
 ### 範例：步驟指示圓點
 
-改寫前，「目前這一步」的圓點寫成 `bg-blue-600`，顏色固定是 `#2563eb`，深色主題下也不會變。改寫後，wizard.jsx 的步驟指示是這樣：
+改寫前，「目前這一步」的圓點寫成 `bg-blue-600`，顏色固定是 `#2563eb`，深色主題下也不會變。改寫後，各步驟精靈共用的步驟列（`WizardShell.jsx`，入門精靈也用它）是這樣：
 
-```jsx {.quote src="tools/portal/src/getting-started/wizard.jsx"}
-        className={`flex-shrink-0 flex items-center justify-center w-10 h-10 rounded-full font-bold transition-all ${
-          i < step
-            ? "bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]"
-            : i === step
-              ? "bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] ring-4 ring-[color:var(--da-color-focus-ring)]"
-              : "bg-[color:var(--da-color-surface-border)] text-[color:var(--da-color-muted)]"
+```jsx {.quote src="tools/portal/src/interactive/tools/_common/components/WizardShell.jsx"}
+const STEP_ACTIVE = 'border-[color:var(--da-color-accent)] bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]';
+const STEP_DONE = 'border-[color:var(--da-color-success)] bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success)]';
+const STEP_TODO = 'border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)] text-[color:var(--da-color-muted)]';
 ```
 
 `--da-color-accent` 在 `docs/assets/design-tokens.css` 依主題各有一個值：
