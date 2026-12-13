@@ -648,15 +648,28 @@ def test_every_container_a_template_declares_renders() -> None:
     for known in (("helm/tenant-api", "git-gc-off"), ("helm/threshold-exporter", "shard-owner"),
                   ("helm/threshold-exporter", "validate-config")):
         assert known in declared, f"the container scan missed {known}: {sorted(declared)}"
-    rendered: set[tuple[str, str]] = set()
-    for v in _deploy_variants() + _ci_variants():
-        for doc in _render(v):
-            rendered |= {(v[0], c.get("name")) for c in iter_containers(doc)}
-    missing = sorted(declared - rendered)
+    def _names(variants: list[Variant]) -> set[tuple[str, str]]:
+        out: set[tuple[str, str]] = set()
+        for v in variants:
+            for doc in _render(v):
+                out |= {(v[0], c.get("name")) for c in iter_containers(doc)}
+        return out
+
+    deployed = _names(_deploy_variants())
+    missing = sorted(declared - deployed - _names(_ci_variants()))
     assert not missing, (
         "containers chart templates declare that no deployment or ci/ render "
-        f"reaches: {missing}\nTurn the branch on in a values-*.yaml or a ci/*.yaml, or "
-        "add the shape to check_iac_helm.RENDER_EXTRA_SHAPES when RENDER_BASE_SETS rules it out."
+        f"reaches: {missing}\nTurn the branch on in a values-*.yaml, or add the shape "
+        "to check_iac_helm.RENDER_EXTRA_SHAPES when RENDER_BASE_SETS rules it out."
+    )
+    # kube-linter renders the deployment shapes only (#4734): a container only a
+    # ci/ file reaches has an image the checks above see but a securityContext
+    # kube-linter never judges.
+    ci_only = sorted(declared - deployed)
+    assert not ci_only, (
+        f"containers only a ci/ render reaches, so kube-linter never lints them: {ci_only}\n"
+        "Turn the branch on in a values-*.yaml, or add the shape to "
+        "check_iac_helm.RENDER_EXTRA_SHAPES."
     )
 
 

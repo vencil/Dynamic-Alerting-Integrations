@@ -121,17 +121,21 @@ DANGEROUS_SOURCE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 # --- Central exemption registry (epic #448 / TRK-312) -----------------------
-# (chart, check) -> rationale. A registered HIGH finding becomes a recorded
-# baseline-High (non-blocking) and is listed in docs/internal/iac-lint-baseline.md.
+# (chart, check) or (chart, check, container) -> rationale. A registered HIGH
+# finding becomes a recorded baseline-High (non-blocking) and is listed in
+# docs/internal/iac-lint-baseline.md. The 3-tuple form exempts one container
+# only (the name kube-linter quotes in its message): the same check failing on
+# a sibling container in that chart still BLOCKS (#4734 — a chart-wide key let
+# tenant-api's main-container exemption swallow its git init containers).
 # CRITICAL is never exemptable here. Adding an entry is a deliberate, reviewable
 # act — the single audit surface for "what privileges has the platform opened".
-EXEMPTIONS: dict[tuple[str, str], str] = {
+EXEMPTIONS: dict[tuple[str, ...], str] = {
     # ("mariadb-instance", "run-as-non-root") was DE-REGISTERED by #1018: the
     # chart now pins pod-level runAsNonRoot + runAsUser/Group 999 (PSS
     # restricted-readiness), so a regression re-introducing the finding BLOCKS.
     ("mariadb-instance", "no-read-only-root-fs"):
         "mariadb-server requires a writable /var/lib/mysql data directory",
-    ("tenant-api", "no-read-only-root-fs"):
+    ("tenant-api", "no-read-only-root-fs", "tenant-api"):
         "tenant-api gitops writer shells out to git and needs a writable working area",
     ("vector", "run-as-non-root"):
         "log-collector DaemonSet must run as root to read host pod logs under /var/log/pods",
@@ -419,11 +423,30 @@ def collect_findings(charts: list[str]) -> dict[str, list[str]]:
     return findings
 
 
+_CONTAINER_IN_MESSAGE = re.compile(r'container "([^"]+)"')
+
+
+def finding_container(msg: str) -> str:
+    """The container a kube-linter message names, or "" when it names none."""
+    m = _CONTAINER_IN_MESSAGE.search(msg)
+    return m.group(1) if m else ""
+
+
+def exemption_for(cname: str, check: str, container: str) -> str | None:
+    """The registered rationale for this finding: a container-scoped entry
+    first, then a chart-wide one; None when it is not exempt."""
+    if container and (cname, check, container) in EXEMPTIONS:
+        return EXEMPTIONS[(cname, check, container)]
+    return EXEMPTIONS.get((cname, check))
+
+
 def _emit(findings, cname, chart_dir, variant, check, msg, seen):
     """Classify one finding, apply the exemption registry, route to a bucket."""
     sev = classify_check(check)
-    key = (cname, check)
-    # de-dupe identical (chart, check) across containers / values variants
+    container = finding_container(msg)
+    key = (cname, check, container)
+    # de-dupe identical (chart, check, container) within one render; a
+    # different container is a different finding (#4734)
     if key in seen and sev != "CRITICAL":
         return
     seen.add(key)
@@ -431,9 +454,10 @@ def _emit(findings, cname, chart_dir, variant, check, msg, seen):
     if sev == "CRITICAL":
         findings["BLOCK"].append(f"{loc} CRITICAL (no escape): {msg[:80]}")
     elif sev == "HIGH":
-        if key in EXEMPTIONS:
+        rationale = exemption_for(cname, check, container)
+        if rationale is not None:
             findings["WARN"].append(
-                f"{loc} High — baseline-exempt: {EXEMPTIONS[key]}")
+                f"{loc} High — baseline-exempt: {rationale}")
         else:
             findings["BLOCK"].append(
                 f"{loc} High UNREGISTERED — fix it OR register in "

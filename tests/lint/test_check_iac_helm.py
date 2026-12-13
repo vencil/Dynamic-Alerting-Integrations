@@ -218,6 +218,33 @@ class TestCollectFindings:
         assert any("pdb-unhealthy" in x for x in f["INFO"])
         assert f["BLOCK"] == []
 
+    @pytest.mark.parametrize("container,bucket", [
+        ("tenant-api", "WARN"),   # the container the exemption names
+        ("git-clone", "BLOCK"),   # a sibling in the same chart (#4734)
+        ("git-gc-off", "BLOCK"),
+    ])
+    def test_a_container_scoped_exemption_covers_only_that_container(
+            self, monkeypatch, container, bucket):
+        _stub_engines(monkeypatch, [{"Check": "no-read-only-root-fs", "Diagnostic": {
+            "Message": f'container "{container}" does not have a read-only root file system'}}])
+        f = helm.collect_findings(["helm/tenant-api"])
+        assert any("no-read-only-root-fs" in x for x in f[bucket]), f
+        other = "BLOCK" if bucket == "WARN" else "WARN"
+        assert not any("no-read-only-root-fs" in x for x in f[other]), f
+
+    def test_each_container_failing_a_check_is_its_own_finding(self, monkeypatch):
+        # The exempt main container first: before #4734 the (chart, check)
+        # de-dupe key dropped the init container's finding behind it.
+        _stub_engines(monkeypatch, [
+            {"Check": "no-read-only-root-fs", "Diagnostic": {
+                "Message": 'container "tenant-api" does not have a read-only root file system'}},
+            {"Check": "no-read-only-root-fs", "Diagnostic": {
+                "Message": 'container "git-gc-off" does not have a read-only root file system'}}])
+        f = helm.collect_findings(["helm/tenant-api"])
+        n = len(helm.render_variants("helm/tenant-api"))  # one of each per render
+        assert len(f["WARN"]) == n and len(f["BLOCK"]) == n, f
+        assert all("git-gc-off" in x for x in f["BLOCK"]), f
+
     def test_capabilities_add_detected(self, monkeypatch):
         rendered = "spec:\n  capabilities:\n    add: [\"NET_ADMIN\"]\n"
         _stub_engines(monkeypatch, [], rendered=rendered)
