@@ -6,9 +6,9 @@ purpose: |
   carrying the group's whole record (tenant-api replaces it): label,
   description, members and filters (a field left out is cleared). Each
   change is applied to the group as tenant-api has it just then (GET
-  first), so a member someone else added since the page loaded is kept;
-  only a GET that fails for a reason other than 404 falls back to the
-  copy the page holds. The list changes
+  first), so a member someone else added since the page loaded is kept.
+  A GET that fails stops the change and says why: writing the page's
+  older copy instead could drop what someone else changed. The list changes
   only once tenant-api has confirmed the write (2xx, or a committed
   STATE_RELOAD_FAILED): a refused or unsent write leaves it as it was,
   with nothing to roll back. Failures and warnings go to `notify`
@@ -52,13 +52,14 @@ function groupRecord(id, g) {
 
 const unreachable = () => t('無法連線到 tenant-api。', 'Could not reach tenant-api.');
 
-// The group as tenant-api has it now: { record } or, when it is gone (404),
-// { gone: true }. Any other failure gives the page's copy, `fallback`.
-async function readGroup(id, fallback) {
+// The group as tenant-api has it now: { record }; { gone: true } when it
+// is not there (404); otherwise { error } with what to tell the user.
+async function readGroup(id) {
   const r = await apiRequest(groupPath(id));
   if (r.ok && r.data && Array.isArray(r.data.members)) return { record: groupRecord(id, r.data) };
   if (!r.ok && r.status === 404) return { gone: true };
-  return fallback ? { record: groupRecord(id, fallback) } : { gone: true };
+  const why = r.reason === 'network' ? unreachable() : (r.message || t('tenant-api 的回應無法使用。', 'tenant-api answered with something unusable.'));
+  return { error: t(`讀不到群組目前的內容，沒有送出變更：${why}`, `Could not read the group as it is now, so nothing was sent: ${why}`) };
 }
 
 function useGroupMutations({ writable, selected, groups, setGroups, setActiveGroup, notify }) {
@@ -146,9 +147,9 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
   const updateGroup = useCallback((groupId, change, successMessage) => track(async () => {
     const { writable: canWrite, groups: known, notify: say } = latest.current;
     if (!canWrite || !known[groupId]) return false;
-    const now = await readGroup(groupId, known[groupId]);
-    if (now.gone) {
-      say('error', t('群組已不存在，請重新整理。', 'The group no longer exists; reload the page.'));
+    const now = await readGroup(groupId);
+    if (now.gone || now.error) {
+      say('error', now.error || t('群組已不存在，請重新整理。', 'The group no longer exists; reload the page.'));
       return false;
     }
     const delta = change(now.record);
@@ -193,8 +194,9 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
       failedMessage: t(`無法把 ${name} 加回「${label}」，移除仍然有效；可以選取它再加入一次。`,
         `${name} could not be added back to "${label}", so it stays removed; select it and add it again.`),
       onUndo: () => track(async () => {
-        const now = await readGroup(groupId, latest.current.groups[groupId]);
+        const now = await readGroup(groupId);
         if (now.gone) return { ok: false, message: t('群組已不存在。', 'The group no longer exists.') };
+        if (now.error) return { ok: false, message: now.error };
         const body = { ...now.record, members: [...now.record.members.filter((m) => m !== name), name] };
         const r = await apiRequest(groupPath(groupId), { method: 'PUT', body });
         if (!r.ok) return { ok: false, message: r.reason === 'network' ? unreachable() : (r.message || '') };

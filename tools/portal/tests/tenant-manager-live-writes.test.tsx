@@ -382,6 +382,11 @@ describe('TenantManager — group rename and members', () => {
   function stubGroups(groups: any, put: (body: any) => Promise<any> = () => json({})) {
     return stubLive((u, opts) => {
       if (u === '/api/v1/groups' && !opts?.method) return json(groups);
+      // a change reads the group as tenant-api has it first
+      if (u.startsWith('/api/v1/groups/') && !opts?.method) {
+        const g = groups.find((x: any) => `/api/v1/groups/${x.id}` === u);
+        return g ? json(g) : json(apiFixture('ErrorResponse', { error: 'not found', code: 'NOT_FOUND' }), 404);
+      }
       if (u.startsWith('/api/v1/groups/') && opts?.method === 'PUT') return put(JSON.parse(opts.body));
       return undefined;
     }, search(['t-1', 't-2', 't-3']));
@@ -426,6 +431,20 @@ describe('TenantManager — group rename and members', () => {
     expect(JSON.parse(putCalls(fetchMock)[0][1].body)).toEqual({
       label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-9'],
     });
+  });
+
+  it('when the group cannot be read (500), nothing is sent and the page says why', async () => {
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(TWO);
+      if (u === '/api/v1/groups/pair' && !opts?.method) return json(apiFixture('ErrorResponse', { error: 'boom', code: 'INTERNAL' }), 500);
+      return undefined;
+    }, search(['t-1', 't-2']));
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    expect(await screen.findByText(/Could not read the group as it is now, so nothing was sent/)).toBeInTheDocument();
+    expect(putCalls(fetchMock)).toHaveLength(0);
+    expect(within(panel).getByTestId('group-member-t-2')).toBeInTheDocument();
   });
 
   it('a change to a group tenant-api no longer has sends nothing and says so', async () => {

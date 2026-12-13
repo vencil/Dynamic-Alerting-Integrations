@@ -185,6 +185,10 @@ def check(registry: dict, hub_html: str) -> list[str]:
             issues.append(f"icon {name!r} has no `.card-icon.{name}` style in the Hub")
 
     tools = registry.get("tools") or []
+    if not isinstance(tools, list):
+        # A mapping here would iterate its keys as strings and check nothing.
+        issues.append(f"`tools:` must be a list, not {type(tools).__name__}")
+        tools = []
     by_key: dict[str, dict] = {}
     for tool in tools:
         if isinstance(tool, dict):
