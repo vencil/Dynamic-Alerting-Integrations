@@ -121,7 +121,6 @@ scripts/tools/ops/_registry_lib.py function validation_candidates
 # Thin entries over a production path: the test drives logic the tools
 # run (a reader, a writer, a judge) through a by-path or by-value call.
 scripts/tools/_lib_confedit.py function emit_all
-scripts/tools/_lib_exitcodes.py function note_stdout_failure
 scripts/tools/_lib_io.py function load_yaml_file
 scripts/tools/_lib_parse_cache.py function refusal_now
 scripts/tools/_lib_parse_tree.py property not_a_file

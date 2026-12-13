@@ -20,9 +20,6 @@ type configSource interface {
 	reload(m *ConfigManager) (reloaded, noOp int, err error)
 	// revisionDir is the directory a git-sync `.git-revision` sits in.
 	revisionDir(m *ConfigManager) string
-	// parseFailed is the committed config's unparseable files, as
-	// GET /api/v1/config/identity serves them. The caller holds m.mu.
-	parseFailed(m *ConfigManager) []string
 }
 
 // src is the manager's configSource; a manager built without one (a test's
@@ -37,10 +34,9 @@ func (m *ConfigManager) src() configSource {
 // singleFileSource reads one YAML file, whole, on every load.
 type singleFileSource struct{}
 
-func (singleFileSource) mode() string                        { return "single-file" }
-func (singleFileSource) load(m *ConfigManager) error         { return m.loadSingleFile() }
-func (singleFileSource) tick(m *ConfigManager)               { m.tickSingleFile() }
-func (singleFileSource) parseFailed(*ConfigManager) []string { return nil }
+func (singleFileSource) mode() string                { return "single-file" }
+func (singleFileSource) load(m *ConfigManager) error { return m.loadSingleFile() }
+func (singleFileSource) tick(m *ConfigManager)       { m.tickSingleFile() }
 func (singleFileSource) reload(m *ConfigManager) (int, int, error) {
 	return m.reloadSingleFile()
 }
@@ -50,10 +46,9 @@ func (singleFileSource) revisionDir(m *ConfigManager) string { return filepath.D
 // hierarchical plane (dirPlane).
 type dirSource struct{}
 
-func (dirSource) mode() string                          { return "directory" }
-func (dirSource) load(m *ConfigManager) error           { return m.fullDirLoad() }
-func (dirSource) tick(m *ConfigManager)                 { m.tickDir() }
-func (dirSource) parseFailed(m *ConfigManager) []string { return m.flat.parseFailed }
+func (dirSource) mode() string                { return "directory" }
+func (dirSource) load(m *ConfigManager) error { return m.fullDirLoad() }
+func (dirSource) tick(m *ConfigManager)       { m.tickDir() }
 func (dirSource) reload(m *ConfigManager) (int, int, error) {
 	return m.reloadDir()
 }
