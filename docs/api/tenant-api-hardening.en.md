@@ -72,7 +72,7 @@ Bucket cardinality is unbounded across process lifetime, but each entry holds at
 
 ### 2.1 Why
 
-Every response carries an `X-Request-ID` header, the same value as the `request_id` on each line of the structured backend log and in the error envelope. Quote it in a support request and the backend can grep every log line of that request.
+Every response that reaches tenant-api's router carries an `X-Request-ID` header, the same value as the `request_id` on each line of the structured backend log and in the error envelope. Quote it in a support request and the backend can grep every log line of that request. A response net/http writes itself before routing — 400 for a malformed request line or header, 431 for headers over the size limit — carries none, and has no request log line either.
 
 ### 2.2 Behavioural contract
 
@@ -96,7 +96,7 @@ curl -i -H "Authorization: Bearer ..." \
 # ...
 ```
 
-Record the response's `X-Request-ID` next to your own correlation ID; quote the former in a support request, and grepping the backend log for it pins down every line of that request.
+Record the response's `X-Request-ID` next to your own correlation ID; quote the former in a support request, and grepping the backend log for it pins down every line of that request. The request line is logged at INFO, a 5xx at WARN: with `TA_LOG_LEVEL=warn` only 5xx lines are kept and with `error` none are, so under those levels a 2xx/4xx id finds nothing in the log.
 
 ### 2.4 Internal errors answer a fixed message ([#1700](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1700))
 

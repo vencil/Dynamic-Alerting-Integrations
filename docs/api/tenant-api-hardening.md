@@ -72,7 +72,7 @@ verified-at-version: v2.8.0
 
 ### 2.1 為什麼需要
 
-每個回應都帶 `X-Request-ID` 標頭，值與後端結構化 log 每行的 `request_id`、錯誤封包的 `request_id` 相同。回報問題時附上這個 id，後端即可 grep 出這次請求的所有 log 行。
+進到 tenant-api router 的每個回應都帶 `X-Request-ID` 標頭，值與後端結構化 log 每行的 `request_id`、錯誤封包的 `request_id` 相同。回報問題時附上這個 id，後端即可 grep 出這次請求的所有 log 行。net/http 在路由前自己寫出的回應——請求行或標頭格式錯的 400、標頭超過大小上限的 431——不帶這個標頭，也沒有 request log 行。
 
 ### 2.2 行為契約
 
@@ -96,7 +96,7 @@ curl -i -H "Authorization: Bearer ..." \
 # ...
 ```
 
-把回應的 `X-Request-ID` 和你自己的 correlation ID 一起記下；回報問題時附上前者，後端 grep 它即可定位該請求的所有 log 行。
+把回應的 `X-Request-ID` 和你自己的 correlation ID 一起記下；回報問題時附上前者，後端 grep 它即可定位該請求的所有 log 行。request log 行以 INFO 記錄、5xx 升為 WARN：`TA_LOG_LEVEL=warn` 時只留 5xx，`error` 時一行都不留，這兩種設定下 2xx／4xx 的 id 在 log 裡查不到。
 
 ### 2.4 伺服器內部錯誤只回固定訊息（[#1700](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1700)）
 
