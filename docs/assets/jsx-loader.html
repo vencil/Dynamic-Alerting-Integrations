@@ -430,12 +430,9 @@ window.addEventListener('pageshow', function(e) {
       return c.toUpperCase();
     }) + ' — Dynamic Alerting';
 
-    // TD-030z: all 43 tools migrated to ESM dist-bundle. Single-component
-    // mode unconditionally loads `../assets/dist/<name>.js` as a module
-    // script. The legacy fetch + Babel-transform + dependency-walk path
-    // was removed along with transformImports / parseDependencies /
-    // loadDependencies / renderJSX functions (see git history pre-#264
-    // for the legacy implementation).
+    // Every tool is a pre-built ESM bundle: single-component mode loads
+    // `../assets/dist/<name>.js` as a module script (no in-browser
+    // transpile).
     loadDistBundle(name);
   } else {
     showError('No component or flow specified. Use ?component=playground.jsx or ?flow=onboarding');
@@ -634,8 +631,6 @@ window.__checkFlowGate = function(el) {
 // Language toggle with persistence and re-render
 (function() {
   var btn = document.getElementById('lang-toggle');
-  var componentName = null;
-  var currentJsx = null;
 
   function updateLbl() {
     btn.textContent = window.__DA_LANG === 'zh' ? 'EN' : '中文';
@@ -664,9 +659,6 @@ window.__checkFlowGate = function(el) {
     var newLang = window.__DA_LANG === 'zh' ? 'en' : 'zh';
     setLanguage(newLang);
   });
-
-  // Expose for keyboard shortcut
-  window.__setLanguage = setLanguage;
 })();
 
 // Dark mode toggle — Light / Dark / System (three-state cycle)
