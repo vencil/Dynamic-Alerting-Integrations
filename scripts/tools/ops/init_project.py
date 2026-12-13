@@ -826,8 +826,9 @@ def _ci_trigger_trees(deploy_method: str) -> tuple[str, ...]:
 def _ci_trigger_files(deploy_method: str) -> tuple[str, ...]:
     """Single files (not trees) this invocation's CI triggers must watch.
     #4570: the render config decides the split's namespace and name, so an
-    edit to it alone must run the validate job's comparison."""
-    return (_RENDER_CONFIG_REL,) if deploy_method == 'kustomize' else ()
+    edit to it alone must run the validate job's comparison — and so must
+    an edit to the .gitattributes that pins how a checkout reads both."""
+    return (_RENDER_CONFIG_REL, _GITATTRIBUTES_REL) if deploy_method == 'kustomize' else ()
 
 
 def _ci_trigger_paths_block(
@@ -973,6 +974,20 @@ _SPLIT_UNKNOWN = "unknown guard subcommand 'confd-split'"
 #: hook, the CI check and the apply stage all read it (`confd-split
 #: --render-config`, `--print`); none of them carries a copy.
 _RENDER_CONFIG_REL = 'da-render.yaml'
+
+#: #4570: `--deploy kustomize`'s attributes file, beside the render config.
+#: The generator service splits conf.d's git objects; the CI and the
+#: pre-commit hook split a checkout and compare it with the committed split.
+#: The two agree only when every checkout has the objects' bytes, and with no
+#: attribute a checkout converts line endings by its own `core.autocrlf` (a
+#: Windows clone: CRLF). So conf.d (every file, nested too), the render
+#: config and the split are pinned `text eol=lf`; the service refuses a
+#: render of a base commit that does not pin them (`render_config`).
+_GITATTRIBUTES_REL = '.gitattributes'
+
+#: conf.d, relative to the output directory (the `CONFIG_DIR` of the
+#: generated CI is this behind the output's offset).
+_CONFD_REL = 'conf.d'
 
 #: The shard name prefix init writes into the render config (da-guard's own
 #: default for `--name`).
@@ -3495,6 +3510,24 @@ def _render_kustomize_shards(confd: Path, namespace: str
         return {}, f"cannot read the split back: {exc}"
 
 
+def _gen_gitattributes() -> str:
+    """#4570: the `.gitattributes` of `--deploy kustomize` (see
+    `_GITATTRIBUTES_REL`). Its patterns are relative to its own directory —
+    the output directory, beside conf.d — so they carry no offset: the same
+    file is right at the repository root and in a subdirectory of it, and
+    one deeper in the tree wins over a root `* text=auto`."""
+    lines = [
+        '# Written by da-tools init --deploy kustomize (issue 4570). Keep these',
+        '# lines: the generator service splits conf.d as git stores it, and the CI',
+        '# check splits a checkout. They agree only when no checkout converts line',
+        '# endings, whatever core.autocrlf a clone has. The service refuses to',
+        '# split a commit whose .gitattributes does not pin these paths.',
+    ]
+    for rel in (f'{_CONFD_REL}/**', _RENDER_CONFIG_REL, f'{_RENDERED_REL}/**'):
+        lines.append(f'/{rel} text eol=lf')
+    return '\n'.join(lines) + '\n'
+
+
 def _gen_kustomize_overlay(env_name: str) -> str:
     """Generate kustomize/overlays/<env>/kustomization.yaml.
 
@@ -4533,6 +4566,7 @@ def _preview_files(config: dict, output_dir: str,
     _add(out / _HELM_VALUES_REL)
     if deploy == 'kustomize':
         _add(out / _RENDER_CONFIG_REL)
+        _add(out / _GITATTRIBUTES_REL)
         _add(out / 'kustomize' / 'base' / 'kustomization.yaml')
         _add(out / 'kustomize' / 'base' / 'README.md')
         _add(out / _RENDERED_REL / 'configmaps.yaml')
@@ -5121,6 +5155,13 @@ def run_init(config: dict, output_dir: str,
         _write_file(
             str(out / _RENDER_CONFIG_REL),
             _gen_render_config(namespace),
+            created,
+        )
+        # #4570: before the split below, so the commit that carries it
+        # carries the attributes that pin it.
+        _write_file(
+            str(out / _GITATTRIBUTES_REL),
+            _gen_gitattributes(),
             created,
         )
         kust_base = out / 'kustomize' / 'base'

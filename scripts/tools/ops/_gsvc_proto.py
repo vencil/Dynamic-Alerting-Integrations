@@ -44,6 +44,21 @@ RENDER_CONFIG_FILE = "da-render.yaml"
 #: field), so a caller sends such a field only to a service that lists it.
 CAPABILITIES = ("render",)
 
+#: #4570: the largest --max-result-bytes the service starts with (the
+#: default too), and the most an answer to POST /v1/validate adds to the
+#: result it is made of. A pass's answer is the result's own findings,
+#: validated, rendered, key_verdict and cache, encoded as the judgement
+#: process encoded them (``json.dumps``, ASCII), plus ``result`` and
+#: ``cache.received`` and a newline: under MAX_RESULT_BYTES_CEILING +
+#: ANSWER_ENVELOPE_BYTES. ⛔ tenant-api reads at most ``maxResponseBytes``
+#: of an answer (components/tenant-api/internal/generator/client.go): it
+#: must hold that sum, or a result the service passes is an answer the
+#: client refuses as bad_response — pinned by
+#: tests/ops/test_gsvc_render.py, which reads the Go constant. Raise the
+#: ceiling only with it.
+MAX_RESULT_BYTES_CEILING = 16 * 1024 * 1024
+ANSWER_ENVELOPE_BYTES = 4 * 1024
+
 #: Why the container answers 503 VALIDATOR_UNAVAILABLE.
 UNAVAILABLE_REASONS = ("tool_fault", "generator_too_old", "internal_error")
 
@@ -118,7 +133,7 @@ def tool_faults_of(result: dict) -> list:
     import _lib_tool_fault
     out = []
     for f in result.get("faults") or ():
-        if not isinstance(f, dict) or f.get("binary") not in _lib_tool_fault.BINARIES \
+        if not isinstance(f, dict) or f.get("binary") not in _lib_tool_fault.RECORDED_BINARIES \
                 or f.get("reason") not in _lib_tool_fault.FAULT_REASONS:
             continue
         sub = f.get("subcommand")
@@ -151,9 +166,11 @@ SELF_CHECK_PROGRAM_REASONS = ("not_found", "not_executable", "exec_failed", "tim
 #: ``repo_unreadable`` — git, the reader of --repo, no longer reads it as the
 #: service judged it at start (``generator_service._repo_judgement``), did
 #: not answer within the time limit, or could not be run; ``internal_error``
-#: — this service could not run the probe.
+#: — this service could not run the probe; ``stale`` (#4570) — the git
+#: takes no ``check-attr --source`` (older than 2.40), so a render's
+#: attribute check cannot run.
 SELF_CHECK_GIT_BINARY = "git"
-SELF_CHECK_GIT_REASONS = ("repo_unreadable", "internal_error")
+SELF_CHECK_GIT_REASONS = ("repo_unreadable", "stale", "internal_error")
 #: Every reason a ``self_check`` failure can carry: the two sets above, each
 #: reason once. The docs list exactly these (tests/ops/test_gsvc_self_check.py).
 SELF_CHECK_REASONS = tuple(dict.fromkeys((*SELF_CHECK_PROGRAM_REASONS,

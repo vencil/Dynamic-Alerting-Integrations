@@ -344,6 +344,15 @@ name: threshold-config
 - **namespace 的保證在 apply**：GitHub 的 apply job 與 GitLab 的 `apply-shards` 在 `kustomize build`／`kubectl kustomize` 之後，先對建出的全部物件做一次 server-side dry-run（`kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml`），通過才正式套用，正式套用也帶 `-n "$DA_RENDER_NAMESPACE"`。物件自己的 `metadata.namespace` 與 `-n` 不同時 kubectl 會拒絕（`the namespace from the provided object ... does not match`），dry-run 就失敗、什麼都不套用——這就是切片一定落在 chart 掛載的那個 namespace 的保證。GitLab 的 `apply-shards` 因此 `needs: render-config`（只為了 `-n`）。
 - 不需要任何對 repo 的寫入權限：重切是作者在自己的分支上做，CI 只比對。
 - 改 namespace 或名稱前綴：只改 `da-render.yaml`，再重切並提交（hook 會做）。`kustomize/base/kustomization.yaml` 與 overlay **不寫 `namespace:`**——切片自己的 `metadata.namespace` 就是 `da-render.yaml` 的值，kustomize 的 namespace transformer 會把它覆寫成第二份值。
+- ⛔ **`.gitattributes` 是前提**（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)，破壞性變更）：`init` 在 `da-render.yaml` 旁寫一份 `.gitattributes`，把 `conf.d/`（含子目錄）、`da-render.yaml` 與 `kustomize/base/rendered/` 釘成 `text eol=lf`，任何 clone（包括 `core.autocrlf=true` 的 Windows clone）checkout 出來都是 git 存的位元組，重切的結果才與提交的一致；產生器容器替 tenant-api 切片時也要求 base commit 有這些屬性，沒有就拒絕（`render_config`）。不要刪這三行；在這之前用 `init` 建的 repo 要自己補上：
+
+  ```text
+  /conf.d/** text eol=lf
+  /da-render.yaml text eol=lf
+  /kustomize/base/rendered/** text eol=lf
+  ```
+
+  已有自己的 `.gitattributes` 時，`init` 照它對既有檔案的慣例不覆寫（沒有 `.da-init.yaml` 時拒絕、要 `--force` 才寫），把這三行併進去即可。
 - ⚠️ tenant-api 寫入 `conf.d/` 時不會重切：它寫進這種 repo 的 commit 或 PR 會被上面的比對擋下，要有人照錯誤訊息裡的命令重切、把 `rendered/` 一起 commit。
 
 **CI 中 apply**（GitHub 在同一個 job；GitLab 拆成 `check-chart` → `apply-shards` → `apply`，namespace 與輸出目錄由 `render-config` job 讀 `da-render.yaml` 後以 dotenv report 傳下去）。namespace 放在 `DA_RENDER_NAMESPACE`，**不用 `MONITORING_NS`**：GitLab 的 dotenv 變數優先序低於 project／group／pipeline 變數，你自己設的同名變數會默默蓋掉檔案的值。舊版 `init` 則是把 `MONITORING_NS` 寫進產生檔的 `variables:`／`env:`，手動遷移時可能殘留。不論是手動遷移殘留在產生檔裡的 `env:`／`variables:`，還是你在 GitLab 設的 project／group／pipeline 變數，只要 `MONITORING_NS` 有值且與 `da-render.yaml` 的 namespace 不同，apply 前就 FAIL 並點名；移除那個設定即可。GitHub 的 `vars.*`（repository／organization variables）不會進入 shell 環境，不在這道檢查範圍內：

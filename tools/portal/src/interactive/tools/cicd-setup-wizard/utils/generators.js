@@ -220,6 +220,9 @@ function cicdGeneratedPaths(config) {
   if (config.deploy === 'kustomize') {
     // #4570: the render config — namespace and shard name, said once.
     paths.push('da-render.yaml');
+    // #4570: pins conf.d, da-render.yaml and the split to `text eol=lf`, so
+    // every checkout splits the bytes the generator service split.
+    paths.push('.gitattributes');
     paths.push('kustomize/base/kustomization.yaml');
     paths.push('kustomize/base/README.md');
     // #4477 (ADR-042): conf.d's split, committed (`da-tools guard confd-split`).
@@ -530,8 +533,9 @@ function cicdGenerateGitHubActionsPreview(config) {
     ? `# ${image} can be repointed at different code without this file changing - :latest moves by design, any other tag at its registry's discretion. Pin a digest if this pipeline has to be reproducible.\n`
     : '';
   // #4570 — init_project.py `_ci_trigger_files`: kustomize's render config is
-  // watched as itself, so an edit to it alone runs the validate comparison.
-  const triggerFiles = config.deploy === 'kustomize' ? ['da-render.yaml'] : [];
+  // watched as itself, so an edit to it alone runs the validate comparison;
+  // so is the .gitattributes that pins how a checkout reads it and conf.d.
+  const triggerFiles = config.deploy === 'kustomize' ? ['da-render.yaml', '.gitattributes'] : [];
   const triggerPaths = _cicdTriggerTrees(config).map((t) => `      - '${t}/**'`)
     .concat(triggerFiles.map((f) => `      - '${f}'`)).join('\n');
   // #4477 — init_project.py `_github_split_check_step` under kustomize: the

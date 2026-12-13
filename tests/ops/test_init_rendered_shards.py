@@ -785,3 +785,49 @@ def test_init_takes_a_dns_1123_label_namespace(tmp_path, da_guard_env, namespace
     out = tmp_path / "repo"
     _init(out, "--namespace", namespace)
     assert yaml.safe_load((out / _RENDER_CONFIG).read_text(encoding="utf-8"))["namespace"] == namespace
+
+
+# ── #4570: the attributes that pin every checkout ───────────────────────
+
+def _check_attr(repo: Path, paths: list) -> dict:
+    """`git check-attr text eol` of *paths* (relative to *repo*), from the
+    committed .gitattributes (`--source HEAD`, as the generator service
+    reads a base commit): {path: (text, eol)}."""
+    out = subprocess.run(["git", "-C", str(repo), "check-attr", "-z", "--source", "HEAD",
+                          "text", "eol", "--", *paths],
+                         capture_output=True, check=True, timeout=TIMEOUT_S).stdout.split(b"\0")
+    got: dict = {}
+    for i in range(0, len(out) - 2, 3):
+        got.setdefault(out[i].decode(), {})[out[i + 1].decode()] = out[i + 2].decode()
+    return {p: (got[p]["text"], got[p]["eol"]) for p in paths}
+
+
+@pytest.mark.parametrize("sub", ["", "alerting/team-a"], ids=["root", "subdirectory"])
+def test_inits_gitattributes_pin_conf_d_the_render_config_and_the_split(tmp_path, da_guard_env, sub):
+    """init's .gitattributes, committed, gives conf.d (a nested file too),
+    da-render.yaml and both files of the split `text` set and `eol=lf` — the
+    attributes the generator service requires before it renders — from the
+    output directory's own .gitattributes, wherever that directory is in
+    the repository (its patterns are relative to it: no offset)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, timeout=TIMEOUT_S)
+    out = repo / sub if sub else repo
+    _init(out)
+    if sub:  # a root `* text=auto` the customer has: the deeper file wins
+        (repo / ".gitattributes").write_text("* text=auto\n", encoding="utf-8")
+    nested = out / "conf.d" / "team" / "nested.yaml"
+    nested.parent.mkdir(parents=True)
+    nested.write_text("# nested\n", encoding="utf-8")
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, timeout=TIMEOUT_S, env=env)
+    subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True,
+                   timeout=TIMEOUT_S, env=env)
+    pre = f"{sub}/" if sub else ""
+    paths = [f"{pre}conf.d/_defaults.yaml", f"{pre}conf.d/t-one.yaml", f"{pre}conf.d/team/nested.yaml",
+             f"{pre}{_RENDER_CONFIG}", f"{pre}{_RENDERED}/configmaps.yaml", f"{pre}{_RENDERED}/values.yaml"]
+    assert _check_attr(repo, paths) == {p: ("set", "lf") for p in paths}
+    # and nothing init did not mean: its own README is the customer's to convert
+    assert _check_attr(repo, [f"{pre}kustomize/base/README.md"])[f"{pre}kustomize/base/README.md"][1] \
+        == "unspecified"

@@ -46,8 +46,17 @@ import signal
 import threading
 from typing import NamedTuple
 
-#: The programs whose failure is recorded.
+#: The judgement's own programs: each has a self-check (`generator_service`).
 BINARIES = ("da-guard", "da-read", "da-crdecode")
+
+#: #4570: git, as far as a judgement needs more of it than reading the base
+#: commit (a read that fails is ``git_read``, the request's base possibly
+#: missing): ``check-attr --source`` (git 2.40+) of a render. Its self-check
+#: is the service's --repo probe, not a program self-check.
+GIT = "git"
+
+#: The programs whose failure is recorded.
+RECORDED_BINARIES = (*BINARIES, GIT)
 
 #: The reason of a program the Go runtime ended for want of memory under
 #: the memory limit (:func:`end_reason`): the judgement's memory, not a
@@ -151,10 +160,10 @@ def go_program_env() -> "dict[str, str] | None":
 
 
 def record(binary: str, subcommand: str, reason: str) -> None:
-    """Record that *binary* (one of :data:`BINARIES`) did not run
+    """Record that *binary* (one of :data:`RECORDED_BINARIES`) did not run
     *subcommand*, for *reason* (one of :data:`REASONS`). A record already
     kept is not kept twice."""
-    if binary not in BINARIES:
+    if binary not in RECORDED_BINARIES:
         raise ValueError(f"not a recorded binary: {binary!r}")
     if reason not in REASONS:
         raise ValueError(f"not a tool-fault reason: {reason!r}")

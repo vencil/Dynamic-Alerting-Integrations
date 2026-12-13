@@ -1083,10 +1083,12 @@ _CLI_TRIGGER_TREES: dict[str, tuple[str, ...]] = {
 
 # #4570: single files watched as themselves, after the trees. `da-render.yaml`
 # decides the kustomize split's namespace and name, so an edit to it
-# alone must run the validate comparison. Spelled out for the same reason as
-# the table above.
+# alone must run the validate comparison; `.gitattributes` pins how every
+# checkout reads it, conf.d and the split (the generator service refuses to
+# render a base without it), so an edit to it alone must run it too.
+# Spelled out for the same reason as the table above.
 _CLI_TRIGGER_FILES: dict[str, tuple[str, ...]] = {
-    "kustomize": ("da-render.yaml",),
+    "kustomize": ("da-render.yaml", ".gitattributes"),
     "helm": (),
 }
 

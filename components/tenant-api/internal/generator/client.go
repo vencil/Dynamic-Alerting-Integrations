@@ -32,9 +32,13 @@ import (
 // da_generator_* families). The one place it is written.
 const ScrapeTimeout = 2 * time.Second
 
-// maxResponseBytes caps what is read of one response: the service's own
-// --max-result-bytes default is 16 MiB, and findings plus the envelope stay
-// under twice that.
+// maxResponseBytes caps what is read of one response. The service starts
+// with no --max-result-bytes above its ceiling (16 MiB, the default:
+// _gsvc_proto.MAX_RESULT_BYTES_CEILING), and an answer adds at most
+// _gsvc_proto.ANSWER_ENVELOPE_BYTES to the result it is made of; this must
+// hold the sum, or a write the service passes is refused here as
+// bad_response. tests/ops/test_gsvc_render.py reads this constant and
+// holds the two together (#4570).
 const maxResponseBytes = 32 << 20
 
 // Client talks to the generator service on its Unix socket.
