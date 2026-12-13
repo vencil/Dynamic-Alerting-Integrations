@@ -23,6 +23,16 @@ function fillRecipeForm(name: string, metric: string) {
   fireEvent.change(screen.getByTestId('field-threshold'), { target: { value: '100' } });
 }
 
+
+// Save needs a change (an unchanged list has nothing to save): add one
+// recipe at the end, which leaves the indexes of the listed ones as they are.
+async function touch() {
+  fireEvent.click(screen.getByTestId('add'));
+  fillRecipeForm('zz_touch', 'm');
+  fireEvent.click(screen.getByTestId('submit'));
+  await waitFor(() => expect(screen.getByTestId('recipe-zz_touch')).toBeInTheDocument());
+}
+
 describe('CustomAlertsModal', () => {
   beforeEach(() => { vi.restoreAllMocks(); });
 
@@ -80,9 +90,14 @@ describe('CustomAlertsModal', () => {
       fireEvent.click(screen.getByTestId('edit-pvc_usage'));
       return save;
     }
-    async function submitAndSave(save: any, listedAs: string) {
+    async function submitAndSave(save: any, listedAs: string, { untouched = false } = {}) {
       fireEvent.click(screen.getByTestId('submit'));
       await waitFor(() => expect(screen.getByTestId(`recipe-${listedAs}`)).toBeInTheDocument());
+      if (untouched) {
+        // the edit changed nothing: nothing to save until something else does
+        expect(screen.getByTestId('save')).toBeDisabled();
+        await touch();
+      }
       fireEvent.click(screen.getByTestId('save'));
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
       expect(save.mock.calls[0][0]).toBe(TENANT);
@@ -91,13 +106,13 @@ describe('CustomAlertsModal', () => {
 
     it('edit → submit untouched → save: the PUT carries selectors, selectors_re and group_by as stored', async () => {
       const save = await openEdit();
-      const sent = await submitAndSave(save, 'pvc_usage');
-      expect(sent).toHaveLength(2);
+      const sent = await submitAndSave(save, 'pvc_usage', { untouched: true });
+      expect(sent).toHaveLength(3);
       expect(sent[1].selectors).toEqual({ namespace: 'ns-one' });
       expect(sent[1].selectors_re).toEqual({ persistentvolumeclaim: 'data-.*' });
       expect(sent[1].group_by).toEqual(['persistentvolumeclaim']);
       // nothing was changed, so nothing is: same members, same order
-      expect(sent).toEqual([other(), stored()]);
+      expect(sent.slice(0, 2)).toEqual([other(), stored()]);
       expect(Object.keys(sent[1])).toEqual(Object.keys(stored()));
     });
 
@@ -145,10 +160,11 @@ describe('CustomAlertsModal', () => {
     const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' }) }));
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('notice')).toBeInTheDocument());
     expect(save).toHaveBeenCalledWith('db-a', { custom_alerts: expect.any(Array) }, 'h1');
-    expect(save.mock.calls[0][1].custom_alerts).toHaveLength(1);
+    expect(save.mock.calls[0][1].custom_alerts).toHaveLength(2);
     // no warnings in the response → the advisory block never renders
     expect(screen.queryByTestId('deprecation-warnings')).toBeNull();
   });
@@ -162,6 +178,7 @@ describe('CustomAlertsModal', () => {
     }));
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('deprecation-warnings')).toBeInTheDocument());
     // save still reads as a SUCCESS: the green notice renders alongside
@@ -183,6 +200,7 @@ describe('CustomAlertsModal', () => {
     }));
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('conflict')).toBeInTheDocument());
     expect(screen.getByTestId('recipe-keep')).toBeInTheDocument(); // input preserved, not wiped
@@ -217,6 +235,7 @@ describe('CustomAlertsModal', () => {
     }));
     render(<CustomAlertsModal tenantId="tenant-x" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('not-loadable')).toBeInTheDocument());
     expect(screen.getByTestId('not-loadable').textContent).toContain(serverError);
@@ -297,6 +316,7 @@ describe('CustomAlertsModal', () => {
     }));
     render(<CustomAlertsModal tenantId="tenant-x" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('git-managed-save')).toBeInTheDocument());
     expect(screen.getByTestId('git-managed-save').textContent).toContain(serverError);
@@ -311,6 +331,7 @@ describe('CustomAlertsModal', () => {
     const save = vi.fn(() => Promise.resolve({ ok: false, status: 409, data: apiFixture('ErrorResponse', { error: serverError, code: 'TENANT_FILE_DIRTY' }) }));
     render(<CustomAlertsModal tenantId="tenant-x" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('file-dirty-save')).toBeInTheDocument());
     expect(screen.getByTestId('file-dirty-save').textContent).toContain(serverError);
@@ -327,6 +348,7 @@ describe('CustomAlertsModal', () => {
     }));
     render(<CustomAlertsModal tenantId="tenant-x" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('conflict')).toBeInTheDocument());
     expect(screen.queryByTestId('not-loadable')).toBeNull();
@@ -344,6 +366,7 @@ describe('CustomAlertsModal', () => {
       const save = vi.fn(() => Promise.resolve({ ok: false, status: 409, data: apiFixture('ErrorResponse', { error: serverError, code }) }));
       render(<CustomAlertsModal tenantId="tenant-x" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
       await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+      await touch();
       fireEvent.click(screen.getByTestId('save'));
       await waitFor(() => expect(screen.getByTestId('save-error')).toBeInTheDocument());
       const box = screen.getByTestId('save-error');
@@ -367,6 +390,7 @@ describe('CustomAlertsModal', () => {
     }));
     render(<CustomAlertsModal tenantId="tenant-x" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('save-error')).toBeInTheDocument());
     const box = screen.getByTestId('save-error');
@@ -381,6 +405,7 @@ describe('CustomAlertsModal', () => {
     const save = vi.fn(() => Promise.resolve({ ok: false, status: 409, data: { current_source_hash: 'hX' } }));
     render(<CustomAlertsModal tenantId="tenant-x" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('save-error')).toBeInTheDocument());
     expect(screen.getByTestId('save-error').getAttribute('data-remedy')).toBe('unknown');
@@ -396,6 +421,7 @@ describe('CustomAlertsModal', () => {
     }));
     render(<CustomAlertsModal tenantId="tenant-x" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('save-error')).toBeInTheDocument());
     expect(screen.getByTestId('save-error').getAttribute('data-remedy')).toBe('refresh_retry');
@@ -409,6 +435,7 @@ describe('CustomAlertsModal', () => {
     const save = vi.fn(() => Promise.resolve({ ok: false, status: 400, data: apiFixture('ErrorResponse', { error: 'validation failed', code: 'INVALID_BODY', violations: [{ field: '_custom_alerts', reason: '_custom_alerts[0] (legacy_bad): metric "a:b" is not a valid identifier' }] }) }));
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('violations')).toBeInTheDocument());
     expect(screen.getByTestId('violations').textContent).toMatch(/legacy_bad/);
@@ -428,6 +455,7 @@ describe('CustomAlertsModal', () => {
     }));
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('violations')).toBeInTheDocument());
     // offender at index 0 IS badged
@@ -474,6 +502,7 @@ describe('CustomAlertsModal', () => {
     const save = vi.fn(() => new Promise((res) => { resolveSave = res; }));
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save as any} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    await touch();
     const saveBtn = screen.getByTestId('save') as HTMLButtonElement;
     fireEvent.click(saveBtn);
     expect(saveBtn.disabled).toBe(true); // locked immediately
@@ -492,7 +521,9 @@ describe('CustomAlertsModal', () => {
       return <CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={fetchTenant([])} fetchMetrics={mockMetrics([])} saveCustomAlerts={save as any} />;
     }
     renderInShell(<Page />);
-    const btn = await screen.findByTestId('save');
+    await screen.findByTestId('save');
+    await touch();
+    const btn = screen.getByTestId('save');
     if (writes) {
       expect(btn).toBeEnabled();
       expect(btn).not.toHaveAttribute('aria-describedby');
@@ -621,6 +652,7 @@ describe('CustomAlertsModal default save', () => {
       const ft = fetchTenant([{ recipe: 'threshold', name: 'a', metric: 'm', threshold: '1', window: '5m' }], 'h1');
       render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} />);
       await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+      await touch();
       fireEvent.click(screen.getByTestId('save'));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
       const [url, init] = fetchMock.mock.calls[0] as any[];
@@ -629,6 +661,109 @@ describe('CustomAlertsModal default save', () => {
       expect(init.headers['X-DA-Base-Hash']).toBe('h1');
       const body = JSON.parse(init.body);
       expect(Object.keys(body)).toEqual(['custom_alerts']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-reloaded', () => {
+  const rec = (name: string, threshold = '1') => ({ recipe: 'threshold', name, metric: 'm', threshold, window: '5m' });
+
+  it('Save and Discard are off until something changes, and say why', async () => {
+    render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={fetchTenant([rec('a')])} fetchMetrics={mockMetrics([])} />);
+    const save = await screen.findByTestId('save');
+    expect(save).toBeDisabled();
+    expect(screen.getByTestId('discard')).toBeDisabled();
+    expect(save.getAttribute('aria-describedby')).toBe(screen.getByTestId('unchanged').id);
+    fireEvent.click(screen.getByTestId('delete-a'));
+    expect(save).toBeEnabled();
+    expect(screen.getByTestId('discard')).toBeEnabled();
+    expect(screen.queryByTestId('unchanged')).toBeNull();
+  });
+
+  it('Discard changes asks, then puts the list back as loaded; Keep editing keeps the edits', async () => {
+    renderInShell(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={fetchTenant([rec('a'), rec('b')])} fetchMetrics={mockMetrics([])} />);
+    await screen.findByTestId('recipe-a');
+    fireEvent.click(screen.getByTestId('delete-a'));
+    fireEvent.click(screen.getByTestId('discard'));
+    await answerConfirm('Keep editing');
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
+    expect(screen.queryByTestId('recipe-a')).toBeNull();
+    fireEvent.click(screen.getByTestId('discard'));
+    const dialog = await screen.findByTestId('confirm-dialog');
+    expect(within(dialog).getByTestId('confirm-consequence').textContent).toMatch(/not touched/);
+    await answerConfirm('Discard changes');
+    await waitFor(() => expect(screen.getByTestId('recipe-a')).toBeInTheDocument());
+    expect(screen.getByTestId('save')).toBeDisabled();
+  });
+
+  async function conflictThenCompare(current: any[]) {
+    const ft = vi.fn()
+      .mockResolvedValueOnce(apiFixture('TenantDetail', { custom_alerts: [rec('a'), rec('b')], source_hash: 'h1' }))
+      .mockResolvedValueOnce(apiFixture('TenantDetail', { custom_alerts: current, source_hash: 'h9' }));
+    const save = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 409, data: apiFixture('ErrorResponse', { error: 'updated', code: 'CONFLICT', current_source_hash: 'h9' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { source_hash: 'h10' }) });
+    render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
+    await screen.findByTestId('recipe-a');
+    fireEvent.click(screen.getByTestId('delete-a')); // mine: [b]
+    fireEvent.click(screen.getByTestId('save'));
+    await screen.findByTestId('conflict');
+    fireEvent.click(screen.getByTestId('conflict-reload'));
+    await screen.findByTestId('conflict-diff');
+    expect(ft).toHaveBeenCalledTimes(2);
+    return save;
+  }
+
+  it('409: loads the current version in the dialog and shows what differs, by name', async () => {
+    // current: a changed, b as before, c added; mine: b only
+    await conflictThenCompare([rec('a', '9'), rec('b'), rec('c')]);
+    expect(screen.getByTestId('conflict-only-current').textContent).toMatch(/a, c/);
+    expect(screen.queryByTestId('conflict-only-mine')).toBeNull();
+    expect(screen.queryByTestId('conflict-changed')).toBeNull();
+    expect(screen.getByTestId('recipe-b')).toBeInTheDocument(); // my list still on screen
+    expect(screen.queryByTestId('recipe-c')).toBeNull();
+  });
+
+  it('409 → Keep mine: the next save is based on the current hash and sends my list', async () => {
+    const save = await conflictThenCompare([rec('b', '5')]);
+    expect(screen.getByTestId('conflict-changed').textContent).toMatch(/b/);
+    fireEvent.click(screen.getByTestId('conflict-keep-mine'));
+    expect(screen.queryByTestId('conflict')).toBeNull();
+    fireEvent.click(screen.getByTestId('save'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1][1].custom_alerts).toEqual([rec('b')]);
+    expect(save.mock.calls[1][2]).toBe('h9');
+  });
+
+  it('409 → Use the current version: the list becomes it, with nothing to save', async () => {
+    const save = await conflictThenCompare([rec('a'), rec('b'), rec('c')]);
+    fireEvent.click(screen.getByTestId('conflict-take-current'));
+    expect(screen.getByTestId('recipe-c')).toBeInTheDocument();
+    expect(screen.getByTestId('recipe-a')).toBeInTheDocument();
+    expect(screen.getByTestId('save')).toBeDisabled();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('a 503 STATE_RELOAD_FAILED with committed: true reads as saved, not as a failure', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({
+      ok: false, status: 503, headers: new Headers(),
+      json: () => Promise.resolve(apiFixture('ErrorResponse', {
+        error: 'the change was saved, but this server could not load it yet', code: 'STATE_RELOAD_FAILED', committed: true,
+      })),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={fetchTenant([rec('a')])} fetchMetrics={mockMetrics([])} />);
+      await screen.findByTestId('recipe-a');
+      fireEvent.click(screen.getByTestId('delete-a'));
+      fireEvent.click(screen.getByTestId('save'));
+      const notice = await screen.findByTestId('notice');
+      expect(notice.textContent).toMatch(/Saved and committed/);
+      expect(notice.textContent).toMatch(/could not load it yet/);
+      expect(screen.queryByTestId('save-error')).toBeNull();
+      expect(screen.getByTestId('save')).toBeDisabled(); // nothing left to save
     } finally {
       vi.unstubAllGlobals();
     }

@@ -11,6 +11,8 @@ import { describe, it, expect } from 'vitest';
 import {
   generateMaintenanceYaml,
   generateSilentModeYaml,
+  generateMaintenanceOffYaml,
+  generateSilentModeOffYaml,
 } from '../src/interactive/tools/tenant-manager/utils/yaml-generators.js';
 // js-yaml is the oracle (#2033), not a portal tool's own parser.
 import { load } from 'js-yaml';
@@ -67,5 +69,24 @@ describe.each([
 
   it('handles empty tenant list', () => {
     expect(gen([], NOW)).toBe('');
+  });
+});
+
+// Ending a mode early: each block, pasted under tenants.<id>:, is the
+// mode's off value and passes the tenant schema.
+describe.each([
+  ['generateMaintenanceOffYaml', generateMaintenanceOffYaml, '_state_maintenance'],
+  ['generateSilentModeOffYaml', generateSilentModeOffYaml, '_silent_mode'],
+] as const)('%s', (_name, gen, key) => {
+  it(`each block pasted under tenants.<id>: sets ${key} to "disable" and passes the schema`, () => {
+    const ids = ['db-a', 'db-b'];
+    pasteEach(gen(ids), ids).forEach((doc, i) => {
+      expect(doc).toEqual({ tenants: { [ids[i]]: { [key]: 'disable' } } });
+      expect(validateTenantDoc(doc)).toEqual([]);
+    });
+  });
+
+  it('handles empty tenant list', () => {
+    expect(gen([])).toBe('');
   });
 });

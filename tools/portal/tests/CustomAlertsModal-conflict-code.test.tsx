@@ -38,6 +38,13 @@ describe('CustomAlertsModal — conflict box is keyed on code CONFLICT', () => {
     }));
     render(<CustomAlertsModal tenantId="tenant-x" onClose={() => {}} fetchTenant={ft} fetchMetrics={vi.fn(() => Promise.resolve([]))} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('add')); // an unchanged list has nothing to save
+    fireEvent.change(screen.getByTestId('field-name'), { target: { value: 'n' } });
+    fireEvent.change(screen.getByTestId('field-metric'), { target: { value: 'm' } });
+    fireEvent.change(screen.getByTestId('field-window'), { target: { value: '5m' } });
+    fireEvent.change(screen.getByTestId('field-threshold'), { target: { value: '1' } });
+    fireEvent.click(screen.getByTestId('submit'));
+    await waitFor(() => expect(screen.getByTestId('save')).toBeEnabled());
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(screen.getByTestId('save-error')).toBeInTheDocument());
     expect(screen.getByTestId('save-error').getAttribute('data-remedy')).toBe('refresh_retry');

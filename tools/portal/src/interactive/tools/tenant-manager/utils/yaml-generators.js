@@ -2,13 +2,13 @@
 title: "Tenant Manager — YAML Generators"
 purpose: |
   Pure functions that emit copy-pasteable YAML for tenant operational-mode
-  toggles: per-tenant `_state_maintenance` / `_silent_mode` blocks. Used by
-  the bulk-action modal: the user selects N tenants → clicks "Maintenance"
-  or "Silent Mode" → these helpers stringify the selection into fragments
-  to paste under tenants.<id>: in each tenant's existing file.
+  toggles: per-tenant `_state_maintenance` / `_silent_mode` blocks, to turn
+  a mode on (with an expiry) or off early. Used by the bulk-action modal
+  (OperationalModeModal): the user selects N tenants, picks maintenance or
+  silent mode, start or end, and pastes each fragment under tenants.<id>:
+  in that tenant's existing file.
 
-  Extracted from tenant-manager.jsx in PR-2d (#153). No React, no side
-  effects, no closures — pure string assembly.
+  No React, no side effects — pure string assembly.
 ---
 
 // Both operational modes are tenant-config keys, not ConfigMap entries
@@ -51,6 +51,17 @@ function generateMaintenanceYaml(tenants, now = new Date()) {
   ]);
 }
 
+// Ending a mode early: the scalar 'disable', which the exporter reads as off
+// for both keys (schema: stateFilterScalar / silentMode's scalar branch).
+// Quoted so no YAML loader reads it as anything but the string.
+function generateMaintenanceOffYaml(tenants) {
+  return perTenantBlocks(tenants, ['    _state_maintenance: "disable"']);
+}
+
+function generateSilentModeOffYaml(tenants) {
+  return perTenantBlocks(tenants, ['    _silent_mode: "disable"']);
+}
+
 function generateSilentModeYaml(tenants, now = new Date()) {
   return perTenantBlocks(tenants, [
     '    _silent_mode:',
@@ -60,4 +71,8 @@ function generateSilentModeYaml(tenants, now = new Date()) {
   ]);
 }
 
-export { generateMaintenanceYaml, generateSilentModeYaml, silentModeExpires, rfc3339After };
+export {
+  generateMaintenanceYaml, generateSilentModeYaml,
+  generateMaintenanceOffYaml, generateSilentModeOffYaml,
+  silentModeExpires, rfc3339After,
+};

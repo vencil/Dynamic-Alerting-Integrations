@@ -187,11 +187,6 @@
       "count": 82
     }
   },
-  "src/interactive/tools/tenant-manager.jsx": {
-    "da/no-hardcoded-px": {
-      "count": 1
-    }
-  },
   "src/interactive/tools/tenant-manager/components/ApiNotificationToast.jsx": {
     "da/no-hardcoded-px": {
       "count": 4
@@ -214,7 +209,7 @@
   },
   "src/interactive/tools/tenant-manager/components/SavedViewsPanel.jsx": {
     "da/no-hardcoded-px": {
-      "count": 3
+      "count": 2
     }
   },
   "src/interactive/tools/tenant-manager/styles.js": {

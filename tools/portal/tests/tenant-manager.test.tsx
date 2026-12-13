@@ -109,7 +109,8 @@ describe('TenantManager — last-mile activation', () => {
     await waitFor(() => expect(screen.queryAllByText('prod-mariadb-01').length).toBe(0));
     expect(screen.getAllByText('staging-pg-01').length).toBeGreaterThan(0);
     // …and the active-group panel still surfaces the selection.
-    expect(screen.getByRole('region', { name: 'Group: All Staging' })).toBeInTheDocument();
+    // (its own chunk, loaded on first use)
+    expect(await screen.findByRole('region', { name: 'Group: All Staging' })).toBeInTheDocument();
   });
 
   it('domain dropdown options are derived from filterOptions (live data), not hardcoded', async () => {

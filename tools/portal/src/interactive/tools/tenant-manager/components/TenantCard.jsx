@@ -68,6 +68,16 @@ function ConfigErrorNotice({ name, code }) {
 }
 
 const NONE = '—';
+
+// The modes tenant-api derives (operational-mode.js). Anything else — the
+// offline copy holds none, or tenant-api could not load the config — is not
+// a mode: the card shows "—" and says why, never the word "unknown".
+const KNOWN_MODES = new Set(['normal', 'silent', 'maintenance']);
+function modeUnknownReason(source) {
+  return source === 'config'
+    ? t('tenant-api 讀不到設定，無法推算', 'tenant-api could not read the config to derive it')
+    : t('離線資料不含模式', 'not in the offline copy');
+}
 // A value to show, or "—" when the source does not give one.
 function shown(value) {
   if (value === null || value === undefined) return NONE;
@@ -88,10 +98,17 @@ function TenantMetadataRows({ data, modeColors }) {
             ? t('模式（依設定推算）', 'Mode (derived from config)')
             : t('模式', 'Mode')}
         </span>
-        <span style={styles.rowValue}>
-          <span style={{ ...styles.modeIndicator, backgroundColor: modeColors[data.operational_mode] }} />
-          {data.operational_mode}
-        </span>
+        {KNOWN_MODES.has(data.operational_mode) ? (
+          <span style={styles.rowValue}>
+            <span style={{ ...styles.modeIndicator, backgroundColor: modeColors[data.operational_mode] }} />
+            {data.operational_mode}
+          </span>
+        ) : (
+          <span style={styles.rowValue} data-testid="tenant-mode-unknown">
+            {NONE}
+            <span style={styles.rowNote}>{modeUnknownReason(data.operational_mode_source)}</span>
+          </span>
+        )}
       </div>
 
       <div style={styles.row}>
