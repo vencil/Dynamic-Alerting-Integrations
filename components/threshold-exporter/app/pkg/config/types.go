@@ -342,7 +342,7 @@ type fileNotes struct {
 	// (stripScheduledReserved).
 	scheduledReserved []ScheduledReservedEntry
 	// chainRespelled: the file is the root defaults carrier and its level
-	// holds a re-spelled key (rootLevelRespelled), kept here so a build that
+	// holds a re-spelled key (rootLevelOf), kept here so a build that
 	// reuses the partial knows it without the bytes.
 	chainRespelled bool
 }

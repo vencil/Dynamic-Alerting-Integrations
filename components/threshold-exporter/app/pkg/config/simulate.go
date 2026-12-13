@@ -163,15 +163,24 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 	}
 
 	chain := graph.TenantDefaults[req.TenantID]
-	chainBytes := make([][]byte, 0, len(chain))
-	for _, dp := range chain {
-		chainBytes = append(chainBytes, files[dp])
+	// Each level read once (ParseChainDefaults), for the merge,
+	// merged_hash and the view alike, as ResolveEffective reads them.
+	levels := make([]ChainDefaults, len(chain))
+	rootLevel := -1
+	for i, dp := range chain {
+		levels[i] = ParseChainDefaults(files[dp])
+		if path.Dir(dp) == SimRoot {
+			rootLevel = i
+		}
 	}
 
 	// The request tree is in memory: its root entry, when it has one, is
 	// read and parsed (rejectWhatTheExporterSkips refused it otherwise), so
-	// the built-in layer is never withheld here.
-	parts, err := computeEffectiveConfigBytesDetailed(req.TenantYAML, req.TenantID, chainBytes, nil, simulateProfiles(chain, files), true)
+	// the built-in layer is never withheld here. The merge is told no root
+	// level (it moves only mergedDefaults, which a simulation does not
+	// return).
+	parts, err := computeEffectiveConfigChainAt(ParseTenantDoc(req.TenantYAML), req.TenantID, len(levels),
+		func(i int) ChainDefaults { return levels[i] }, nil, simulateProfiles(chain, files), -1, true)
 	if err != nil {
 		return nil, fmt.Errorf("simulate merge: %w", err)
 	}
@@ -183,26 +192,13 @@ func SimulateEffective(req SimulateRequest) (*SimulateResponse, error) {
 	// effective_config is the per-threshold view /effective
 	// reports (effectiveView), merged_hash the values as written
 	// (mergedHashInput) — as ResolveEffective builds them, so a simulate
-	// response stays the /effective answer for the same tree. The merge
-	// succeeded over these bytes, so every chain entry parses here.
-	blocks := make([]map[string]any, len(chainBytes))
-	rootLevel := -1
-	for i, b := range chainBytes {
-		root := path.Dir(chain[i]) == SimRoot
-		blocks[i] = parseChainDefaults(b, root).block // #4253: the root's fold reads the root decode's
-		if root {
-			rootLevel = i
-		}
-	}
-	// A subtree level's reserved keys are not laid, as /effective.
-	blocks, _ = withoutSubtreeReserved(blocks, rootLevel)
-
+	// response stays the /effective answer for the same tree.
 	return &SimulateResponse{
 		TenantID:      req.TenantID,
 		SourceHash:    ComputeSourceHash(req.TenantYAML),
 		MergedHash:    mergedHash,
 		DefaultsChain: append([]string(nil), chain...),
-		Config:        effectiveView(withBuiltinBase(rootRefusedAsBuiltin(blocks, rootLevel, true), true), parts.override),
+		Config:        effectiveView(chainViewOf(levels, rootLevel, true), parts.override),
 	}, nil
 }
 

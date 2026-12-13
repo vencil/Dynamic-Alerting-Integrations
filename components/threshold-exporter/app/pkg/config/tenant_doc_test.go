@@ -243,8 +243,8 @@ func TestTenantDocKeepsEachTenantsErrors(t *testing.T) {
 }
 
 // TestEffectiveResolverParsesEachChainFileOnce: resolving every tenant of the
-// tree through one resolver parses each defaults file once for the merge,
-// however many tenant chains hold it. (That the shared parse gives each
+// tree through one resolver parses each defaults file once — for the merge,
+// merged_hash and the view alike — however many tenant chains hold it. (That the shared parse gives each
 // tenant what a resolver of its own gives is
 // TestScopeEffectiveSharedParseMatchesPerTenantResolve.)
 func TestEffectiveResolverParsesEachChainFileOnce(t *testing.T) {
@@ -256,7 +256,7 @@ func TestEffectiveResolverParsesEachChainFileOnce(t *testing.T) {
 	}
 	r := newEffectiveResolver(scan)
 	parses := map[string]int{}
-	r.onMergeParse = func(p string) { parses[p]++ }
+	r.onChainParse = func(p string) { parses[p]++ }
 	held := map[string]int{} // chain file → tenants whose chain holds it
 	for id, file := range scan.Tenants {
 		if _, err := r.resolve(id); err != nil {
@@ -276,5 +276,59 @@ func TestEffectiveResolverParsesEachChainFileOnce(t *testing.T) {
 		if n != 1 {
 			t.Errorf("%s parsed %d times, want once", p, n)
 		}
+	}
+}
+
+// TestEffectiveResolverReadsTheBuildsChainLevels: a resolver given the
+// build over its scan (readBuild) decodes no chain file — it reads the
+// levels the build decoded (FlatBuild.chainLevels) — and answers every
+// tenant exactly as a resolver decoding each file itself. The tree holds
+// the shapes a level's readings differ on: both spellings of a threshold at
+// the root and below it, a refused root value of a built-in key, a reserved
+// key a subtree level does not carry, a schedule and a dimensional key.
+func TestEffectiveResolverReadsTheBuildsChainLevels(t *testing.T) {
+	t.Parallel()
+	trees := tenantDocTrees()
+	trees["chain-readings"] = map[string]string{
+		"_defaults.yaml": "defaults:\n  container_cpu: abc\n  mysql_cpu: 50\n  mysql_threads_running: \"oops\"\n" +
+			"  mem: 85\n  'disk{mount=\"/\"}': 70\n",
+		"a/_defaults.yaml": "defaults:\n  mysql_cpu: 40\n  mysql_threads_running: 41\n  _silent_mode: warning\n" +
+			"  cpu:\n    default: \"150\"\n    overrides:\n      - window: \"22:00-06:00\"\n        value: \"300\"\n",
+		"a/b/_defaults.yaml": "defaults:\n  _state_maintenance: enable\n  mem: 0x1F\n",
+		"a/b/t.yaml":         "tenants:\n  t-1:\n    cpu: \"160\"\n  t-2:\n    mysql_cpu: \"60\"\n",
+		"a/u.yaml":           "tenants:\n  t-3:\n  t-4:\n    _silent_mode: critical\n",
+	}
+	for name, files := range trees {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := writePlatformTree(t, files)
+			scan, err := ScanDirTree(dir, nil, nil, discardLogger)
+			if err != nil {
+				t.Fatal(err)
+			}
+			built, err := loadDirBuild(scan, scan.AbsRoot, discardLogger, discardLogger.Printf, fixedNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(built.chainLevels) == 0 {
+				t.Fatal("the build kept no chain level — the comparison would be vacuous")
+			}
+			reading := newEffectiveResolver(scan)
+			readBuild(reading, &built, false, fixedNow)
+			parses := 0
+			reading.onChainParse = func(string) { parses++ }
+			decoding := newEffectiveResolver(scan)
+			decoding.served = newServedVerdicts(&built, false, fixedNow)
+			for id := range scan.Tenants {
+				got, gerr := reading.resolve(id)
+				want, werr := decoding.resolve(id)
+				if fmt.Sprint(gerr) != fmt.Sprint(werr) || !reflect.DeepEqual(got, want) {
+					t.Errorf("tenant %s: from the build's levels\n %+v (%v)\nfrom its own decode\n %+v (%v)", id, got, gerr, want, werr)
+				}
+			}
+			if parses != 0 {
+				t.Errorf("the resolver decoded %d chain files the build had decoded", parses)
+			}
+		})
 	}
 }
