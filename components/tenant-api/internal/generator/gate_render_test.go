@@ -7,6 +7,7 @@ package generator
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -116,6 +117,42 @@ func TestStatus_ReadyForVerdictsNeedsTheRenderCapability(t *testing.T) {
 		cancel()
 		if err != nil || st.ReadyForVerdicts() != tc.want {
 			t.Errorf("%s: ready for verdicts %v, err %v; want %v", name, st != nil && st.ReadyForVerdicts(), err, tc.want)
+		}
+	}
+}
+
+// An image older than #4570 refuses `render` as malformed (400). That is the
+// container being too old — 503 generator_too_old — not the write being
+// invalid; a 400 from an image that does list the capability stays the
+// write's own refusal.
+func TestValidateWrites_A400FromAnImageWithoutRenderIsTooOld(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		caps       []string
+		wantTooOld bool
+	}{
+		"without render": {[]string{}, true},
+		"with render":    {[]string{"render"}, false},
+	} {
+		fake := testutil.StartFakeGenerator(t)
+		fake.SetValidate(func(int, testutil.FakeValidateRequest) (int, any) {
+			return 400, map[string]any{"error": "invalid_request", "reason": "invalid_request"}
+		})
+		caps := tc.caps
+		fake.SetStatus(func() (int, any) {
+			return 200, map[string]any{"tool_fault": nil, "ready": true, "capabilities": caps,
+				"policy": map[string]any{"configured": false, "available": true}}
+		})
+		_, err := fastGate(t, fake, "").ValidateWrites(ctxFor(t, 20*time.Second), testBase, testFiles())
+		var un *UnavailableError
+		var rej *RejectedError
+		tooOld := errors.As(err, &un) && un.Reason == ReasonGeneratorTooOld
+		invalid := errors.As(err, &rej) && rej.Reason == ReasonInvalidRequest
+		switch {
+		case tc.wantTooOld && !tooOld:
+			t.Errorf("%s: err = %v, want 503 %s", name, err, ReasonGeneratorTooOld)
+		case !tc.wantTooOld && !invalid:
+			t.Errorf("%s: err = %v, want the 400's own %s", name, err, ReasonInvalidRequest)
 		}
 	}
 }

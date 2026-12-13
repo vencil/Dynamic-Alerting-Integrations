@@ -126,6 +126,10 @@ func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.P
 		}
 		v, err := g.client.Validate(ctx, base, writes, remaining, opts)
 		if err != nil {
+			if opts.Render && g.renderUnsupported(ctx, err) {
+				return nil, unavailable(ReasonGeneratorTooOld, "the generator does not take `render` (#4570): "+
+					"its image predates it, so the split of conf.d tenant-api commits with every write cannot be made")
+			}
 			return nil, g.fromCallError(ctx, err)
 		}
 		switch v.Result {
@@ -277,6 +281,21 @@ func (g *Gate) fromCallError(ctx context.Context, err error) error {
 		return err
 	}
 	return err
+}
+
+// renderUnsupported reports whether err, the answer to a request carrying
+// `render`, is a 400 from a service that does not list the render
+// capability: an image older than #4570 refuses the field as malformed, and
+// that is the container being too old (503), not the write being invalid
+// (422). Only a status that positively lacks the capability decides; one
+// that cannot be read leaves err as it is.
+func (g *Gate) renderUnsupported(ctx context.Context, err error) bool {
+	var rej *RejectedError
+	if !errors.As(err, &rej) || rej.Reason != ReasonInvalidRequest {
+		return false
+	}
+	st, serr := g.client.Status(ctx)
+	return serr == nil && !st.SupportsRender()
 }
 
 // reject is the *RejectedError of reason, counted in
