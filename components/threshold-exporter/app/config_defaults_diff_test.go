@@ -320,7 +320,7 @@ func TestTenantOverridesAll_NilValueIsNotOverride(t *testing.T) {
 	t.Parallel()
 	// YAML null on a threshold key is not an override: the exporter keeps
 	// emitting the inherited default, so a defaults change at that path is
-	// NOT shadowed. (deepMerge's delete applies to reserved keys only.)
+	// NOT shadowed. (mergeInto's delete applies to reserved keys only.)
 	tenant := map[string]any{"mysql_connections": nil}
 	if tenantOverridesAll(tenant, []string{"mysql_connections"}) {
 		t.Errorf("expected false (nil = delete-key, not override)")

@@ -314,7 +314,7 @@ func TestScopeEffective_MergedDefaultsIsIndependentSnapshot(t *testing.T) {
 		m["nested"] = 999
 	}
 	// Re-read effective.shared.nested via path traversal; should still be 1
-	// because effective is a separate map post-deepMerge.
+	// because effective is a separate map post-merge.
 	if shared, ok := ec.EffectiveConfig["shared"].(map[string]any); ok {
 		if v, _ := shared["nested"].(int); v != 1 {
 			t.Errorf("EffectiveConfig.shared.nested = %v, want 1 (snapshot aliasing leak)", shared["nested"])

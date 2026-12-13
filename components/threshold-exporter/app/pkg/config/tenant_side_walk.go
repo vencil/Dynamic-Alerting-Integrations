@@ -75,7 +75,7 @@ func walkTenantSide(tenantRaw map[string]any, overlay []PlatformBlock, profiles 
 }
 
 // carried reports whether a tenant side's laid value v for k is one the
-// effective config carries: never `_metadata` (deepMerge drops it; its layers are merged per
+// effective config carries: never `_metadata` (mergeInto drops it; its layers are merged per
 // key by the metadata readers, metadata_layers.go); a null only on a
 // reserved key, where it deletes the value `chain` (the merged defaults
 // chain) has for it — a threshold written as null writes nothing.

@@ -35,7 +35,7 @@ package config
 // PlatformFile is ONE root platform file decoded once — its typed decode
 // (parseRootPlatformFile), which records the file's `tenants:` and
 // `profiles:` bodies as written — and shared read-only by every tenant it
-// names (the same immutability promise as ChainDefaults: deepMerge copies
+// names (the same immutability promise as ChainDefaults: mergeInto copies
 // every value it takes). The platform overlay reads its `tenants:` entries
 // (PlatformOverlayFor), the profile set its `profiles:` bodies
 // (PlatformProfilesOf), and a build over the same bytes its decode

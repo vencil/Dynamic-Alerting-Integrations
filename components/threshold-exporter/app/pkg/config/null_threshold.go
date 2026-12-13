@@ -6,10 +6,10 @@ package config
 //
 // ⛔ ONE PREDICATE, EVERY LAYER, BOTH PLANES. The owner's ruling (option a):
 // a threshold override whose value is null means "this layer has no value
-// for it — use the next layer down", the walker's deepMerge rule and the
+// for it — use the next layer down", the walker's mergeInto rule and the
 // Helm values convention. Before, the planes answered three different ways:
 //
-//   - the walker's fold (deepMerge, noteSpellingWriters) skipped the null —
+//   - the walker's leaf merge (mergeInto, noteSpellingWriters) skipped the null —
 //     the next layer down showed through;
 //   - /metrics kept the null as a PRESENT empty ScheduledValue in the
 //     tenant's map, so the profile fill, the subtree overlay
@@ -32,14 +32,14 @@ package config
 //
 // ⚠️ RESERVED (`_`-prefixed) KEYS ARE NOT DROPPED. For them ADR-017's null
 // is a real instruction — "delete the inherited value", so the tenant gets
-// the platform default — honoured by deepMerge on the walker and, on
+// the platform default — honoured by mergeInto on the walker and, on
 // /metrics, by reservedNullMarker: the null stays in the body as a marker,
 // which displaces a platform `tenants:` entry's and a profile's value like
 // any written value, and which the readers take as no key at all
 // (tenantReserved). Before, the null decoded to a present `""`
 // indistinguishable from a written `""`, and `_state_<f>: null` turned the
 // filter ON even under `default_state: disable`.
-// Threshold keys are exactly the non-`_` keys (deepMerge's comment has the
+// Threshold keys are exactly the non-`_` keys (mergeInto's comment has the
 // schema argument), dimensional `k{…}` and `<k>_critical` keys included.
 //
 // ⚠️ ONLY A NULL. `k: ""` is a written empty string on the walker (it shows

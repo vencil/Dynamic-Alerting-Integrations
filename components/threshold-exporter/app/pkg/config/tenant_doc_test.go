@@ -61,7 +61,9 @@ func tenantDocTrees() map[string]map[string]string {
 // resolves every tenant through ONE resolver — one parse per tenant file,
 // shared — while ResolveEffective builds a resolver (a fresh parse) per call.
 // Every field of every tenant's EffectiveConfig must agree, including the
-// guard-only TenantOverridesRaw / MergedDefaults.
+// guard-only TenantOverridesRaw / MergedConfig / MergedDefaults, which the
+// per-tenant resolve builds here as ScopeEffective does (resolveWithGuard);
+// ResolveEffective itself leaves those two nil.
 func TestScopeEffectiveSharedParseMatchesPerTenantResolve(t *testing.T) {
 	t.Parallel()
 	for name, files := range tenantDocTrees() {
@@ -88,6 +90,16 @@ func TestScopeEffectiveSharedParseMatchesPerTenantResolve(t *testing.T) {
 				if err != nil {
 					t.Fatalf("ResolveEffective(%s): %v", got.TenantID, err)
 				}
+				if want.MergedConfig != nil || want.MergedDefaults != nil {
+					t.Errorf("tenant %s: ResolveEffective built the guard's maps", got.TenantID)
+				}
+				guarded := resolveWithGuard(t, dir, got.TenantID)
+				bare := *guarded
+				bare.MergedConfig, bare.MergedDefaults = nil, nil
+				if !reflect.DeepEqual(&bare, want) {
+					t.Errorf("tenant %s: resolveWithGuard is not ResolveEffective plus the guard's maps", got.TenantID)
+				}
+				want = guarded
 				// The not-served tables are ResolveEffective's and
 				// EffectiveTree's; the gate (ScopeEffective) names the
 				// same keys, but reads no dropped chain file as empty, so
@@ -104,6 +116,36 @@ func TestScopeEffectiveSharedParseMatchesPerTenantResolve(t *testing.T) {
 			}
 		})
 	}
+}
+
+// resolveWithGuard is ResolveEffective(dir, tenantID) — its own walk, its
+// own resolver — with the guard's maps built (effectiveResolver.guard).
+func resolveWithGuard(t *testing.T, dir, tenantID string) *EffectiveConfig {
+	t.Helper()
+	scan, err := ScanDirTree(dir, nil, nil, discardLogger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantFile, err := scan.Locate(tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := effectiveScanView(scan, tenantID, tenantFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newEffectiveResolver(view)
+	r.guard = true
+	built, err := loadDirBuild(view, view.AbsRoot, discardLogger, discardLogger.Printf, fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readBuild(r, &built, false, fixedNow)
+	ec, err := r.resolve(tenantID)
+	if err != nil {
+		t.Fatalf("resolve(%s): %v", tenantID, err)
+	}
+	return ec.AsWritten()
 }
 
 // TestEffectiveResolverParsesEachTenantFileOnce is the optimisation itself,
@@ -171,7 +213,7 @@ func TestTenantDocIsolatesTenantsSharingOneParse(t *testing.T) {
 			r["receiver"] = "hijacked"
 			r["group_by"].([]any)[0] = "hijacked"
 		}
-		first.merged["cpu"] = "888"
+		first.hashed["cpu"] = "888"
 
 		for _, other := range []string{"t-1", "t-2"} {
 			got, err := computeEffectiveConfigDocDetailed(doc, other, chain, nil, nil, true)
