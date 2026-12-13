@@ -619,7 +619,7 @@ http {
         {{- include "tenant-api.portalSecurityHeaders" . | nindent 8 }}
 
         # tailwind.css keeps one name across builds: revalidate it (no-cache +
-        # ETag) instead of the immutable 7d below, so new bundles never pair
+        # ETag) instead of the 7d below, so new bundles never pair
         # with an old stylesheet (tests/shared/test_portal_css_revalidated.py).
         location = /assets/dist/tailwind.css {
             expires -1;
@@ -629,7 +629,7 @@ http {
         # The tool entry bundles keep their names too (the loader asks for
         # dist/<tool>.js), as do the stylesheets under /assets/ such as
         # design-tokens.css: revalidate them. Chunks are named by content hash
-        # (chunk-<hash>.js) and stay immutable below; this location must come
+        # (chunk-<hash>.js) and stay on the 7d rule below; this location must come
         # first, nginx takes the first regex location that matches
         # (tests/shared/test_portal_cache_policy.py).
         location ~ ^/assets/(?:dist/(?!chunk-)[^/]+\.js|(?:dist/)?[^/]+\.css)$ {
@@ -637,15 +637,17 @@ http {
             {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
         }
 
-        location ~* \.(js|css|png|svg|ico|woff2?)$ {
+        # Hashed chunks and other static files: 7 days, not `immutable` (the
+        # pattern also matches files with no content hash in the name).
+        location ~* \.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)$ {
             expires 7d;
-            add_header Cache-Control "public, immutable";
             {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
         }
 
-        location ~* \.(json|yaml)$ {
+        # Data is revalidated on every load (tool-registry.yaml,
+        # platform-data.json change with the deployment).
+        location ~* \.(json|ya?ml)$ {
             expires -1;
-            add_header Cache-Control "no-cache";
             {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
         }
 
