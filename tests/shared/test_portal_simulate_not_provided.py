@@ -8,8 +8,9 @@ simulate-preview widget 只認「501 + 這個 ``code``」並顯示「此部署�
 
 本檔守三件事：
   * 兩份 nginx 設定都有這個 location、回 501、body 是 JSON 且 ``code`` 與
-    widget 讀的常數**同一個字串**（drift 斷言：常數從 JSX 原始碼抽出，不在
-    這裡另寫一份）；
+    widget 讀的常數**同一個字串**（drift 斷言：widget 以
+    ``ERROR_CODES.<CODE>`` 取自產生出來的 tenant-api 錯誤契約，這裡從 JSX
+    原始碼抽出那個名字、並確認它在契約裡，不在這裡另寫一份）；
   * location 內不得有 ``add_header``（nginx 規則：location 只要有任一
     ``add_header``，server 層的安全標頭就整批不繼承），Content-Type 由
     ``default_type application/json`` 提供；
@@ -33,7 +34,8 @@ HELM_CONF = REPO_ROOT / "helm/da-portal/templates/configmap-nginx.yaml"
 # 區塊以「獨立一行的 `}`」收尾 —— body 是 JSON，內含 `}`，不能用 [^}]* 切。
 _LOCATION_RE = re.compile(r"location\s*=\s*/api/v1/tenants/simulate\s*\{(.*?)\n\s*\}", re.S)
 _RETURN_RE = re.compile(r"return\s+(\d{3})\s+'([^']*)'\s*;")
-_WIDGET_CODE_RE = re.compile(r"^const SIMULATE_NOT_PROVIDED_CODE = '([^']+)';$", re.M)
+_WIDGET_CODE_RE = re.compile(r"^const SIMULATE_NOT_PROVIDED_CODE = ERROR_CODES\.([A-Z_]+);$", re.M)
+ERROR_CONTRACT = REPO_ROOT / "tools/portal/src/interactive/tools/_common/data/tenant-api-errors.json"
 
 CONFS = {
     "image-nginx.conf": IMAGE_CONF,
@@ -44,7 +46,13 @@ CONFS = {
 def _widget_code() -> str:
     matches = _WIDGET_CODE_RE.findall(WIDGET.read_text(encoding="utf-8"))
     assert len(matches) == 1, (
-        f"{WIDGET.relative_to(REPO_ROOT)} 應恰有一個 SIMULATE_NOT_PROVIDED_CODE 常數，得到 {matches}"
+        f"{WIDGET.relative_to(REPO_ROOT)} 應恰有一個取自 ERROR_CODES 的"
+        f" SIMULATE_NOT_PROVIDED_CODE 常數，得到 {matches}"
+    )
+    contract = {c["code"] for c in json.loads(ERROR_CONTRACT.read_text(encoding="utf-8"))["codes"]}
+    assert matches[0] in contract, (
+        f"widget 讀的 ERROR_CODES.{matches[0]} 不在 {ERROR_CONTRACT.relative_to(REPO_ROOT)}"
+        " —— 那個常數在 runtime 是 undefined，501 永遠比對不上"
     )
     return matches[0]
 

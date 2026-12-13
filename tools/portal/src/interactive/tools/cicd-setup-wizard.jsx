@@ -13,6 +13,7 @@ import { SELECTABLE_PACKS as RULE_PACKS } from './_common/data/pack-catalog.js';
 import { CATEGORY_LABELS } from './_common/data/rule-packs.js';
 import { ErrorBoundary } from './_common/components/ErrorBoundary.jsx';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
+import { isValidTenantId, TENANT_ID_DESCRIPTION } from './_common/validation/tenant-id.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -153,13 +154,22 @@ function StepPacks({ config, onChange }) {
 
 function StepTenants({ config, onChange }) {
   const [input, setInput] = useState('');
+  const [invalid, setInvalid] = useState(false);
 
+  // The name is used as typed: rewriting `Prod_DB` to `prod-db` behind the
+  // operator's back would scaffold a tenant they never named.
   const addTenant = () => {
-    const name = input.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
-    if (name && !config.tenants.includes(name)) {
-      onChange({ ...config, tenants: [...config.tenants, name] });
-      setInput('');
+    const name = input.trim();
+    if (!name) return;
+    if (!isValidTenantId(name)) {
+      setInvalid(true);
+      return;
     }
+    if (!config.tenants.includes(name)) {
+      onChange({ ...config, tenants: [...config.tenants, name] });
+    }
+    setInput('');
+    setInvalid(false);
   };
 
   const removeTenant = (name) => {
@@ -180,10 +190,12 @@ function StepTenants({ config, onChange }) {
           id="cicd-tenant-input"
           type="text"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => { setInput(e.target.value); setInvalid(false); }}
           onKeyDown={(e) => e.key === 'Enter' && addTenant()}
           placeholder={t('輸入 tenant 名稱...', 'Enter tenant name...')}
           aria-label={t('Tenant 名稱', 'Tenant name')}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? 'cicd-tenant-error' : undefined}
           className="flex-1 px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
         />
         <button
@@ -194,6 +206,11 @@ function StepTenants({ config, onChange }) {
           {t('新增', 'Add')}
         </button>
       </div>
+      {invalid && (
+        <p id="cicd-tenant-error" role="alert" className="text-sm text-[color:var(--da-color-error-text)] -mt-2 mb-4">
+          {TENANT_ID_DESCRIPTION}
+        </p>
+      )}
 
       {/* Quick-add suggestions */}
       <div className="flex flex-wrap gap-1.5 mb-4" role="group" aria-label={t('快速新增 tenant', 'Quick add tenants')}>

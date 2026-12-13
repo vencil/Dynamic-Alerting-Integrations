@@ -10,7 +10,19 @@ import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 
 import { COMMANDS, NETWORK_MODES } from './cli-playground/commands.js';
 import { initCommandState, readHashCmd, buildCommand } from './cli-playground/engine.js';
+import { tenantFieldError } from './cli-playground/tenant-fields.js';
 const t = window.__t || ((zh, en) => en);
+
+// A tenant field that breaks the tenant-id rule: mark the input and say why.
+// The command is still built, so what is wrong stays visible in it.
+function fieldErrorProps(id, error) {
+  return error ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } : {};
+}
+
+function FieldError({ id, error }) {
+  if (!error) return null;
+  return <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-[color:var(--da-color-error-text)]">{error}</p>;
+}
 
 export default function CLIPlayground() {
   const initialCmd = readHashCmd();
@@ -196,8 +208,11 @@ export default function CLIPlayground() {
                           value={args[arg.name] || ''}
                           onChange={(e) => updateArg(arg.name, e.target.value)}
                           placeholder={arg.placeholder}
+                          aria-label={arg.label}
+                          {...fieldErrorProps(`cli-arg-${arg.name}`, tenantFieldError(arg.name, args[arg.name]))}
                           className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 text-sm"
                         />
+                        <FieldError id={`cli-arg-${arg.name}`} error={tenantFieldError(arg.name, args[arg.name])} />
                       </div>
                     ))}
                   </div>
@@ -231,8 +246,11 @@ export default function CLIPlayground() {
                               value={flags[flag.name] || ''}
                               onChange={(e) => updateFlag(flag.name, e.target.value)}
                               placeholder={flag.placeholder}
+                              aria-label={flag.label}
+                              {...fieldErrorProps(`cli-flag${flag.name}`, tenantFieldError(flag.name, flags[flag.name]))}
                               className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 text-sm"
                             />
+                            <FieldError id={`cli-flag${flag.name}`} error={tenantFieldError(flag.name, flags[flag.name])} />
                           </>
                         )}
                       </div>
