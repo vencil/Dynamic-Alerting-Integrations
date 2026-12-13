@@ -629,6 +629,14 @@ def _cells(line: str) -> list[str]:
     return [c.strip() for c in _UNESCAPED_PIPE.split(line.strip().strip("|"))]
 
 
+def _table_span(span: str) -> str:
+    r"""A code span as a reader copies it out of a table row: GFM turns the
+    cell's ``\|`` into ``|`` before it reads the span (``… \| jq`` shows
+    ``… | jq``). Outside a table the backslash stays — and escapes the pipe
+    for the shell too (#4570)."""
+    return span.replace("\\|", "|")
+
+
 def _unquote_md(line: str) -> str:
     s = line.lstrip()
     return s[2:] if s.startswith("> ") else (s[1:] if s.startswith(">") else line)
@@ -713,34 +721,54 @@ def _looks_like_flag(tok: str) -> bool:
 # Stands in for a `$` the shell does NOT expand (single-quoted, or escaped
 # with a backslash) while shlex strips the quoting; turned back into `$` afterwards.
 _LITERAL_DOLLAR = "\ue000"
+# Stand-ins for the operator characters the shell reads as LITERAL text
+# (quoted, or escaped with a backslash): shlex strips the quoting, after which
+# a quoted `'('` is a bare `(` and would be read as the subshell operator.
+_LITERAL_PUNCT = {c: chr(0xE001 + i) for i, c in enumerate(_SHELL_PUNCT)}
+_UNMASK_PUNCT = str.maketrans({v: k for k, v in _LITERAL_PUNCT.items()})
 
 
 def _mask_literal_dollars(code: str) -> str:
     """*code* with every `$` the shell would not expand replaced by
-    ``_LITERAL_DOLLAR``: inside single quotes, or escaped with a backslash.
+    ``_LITERAL_DOLLAR``, and every operator character (``_SHELL_PUNCT``) it
+    reads as plain text replaced by its ``_LITERAL_PUNCT`` stand-in.
 
     shlex drops the quotes, after which `'$(cmd)'` and `"$(cmd)"` read the
     same; only the second runs `cmd` (#4466). Inside `"…"` a `'` is a plain
-    character, so `"it's $(cmd)"` keeps its substitution.
+    character, so `"it's $(cmd)"` keeps its substitution — and its `(`/`)`
+    are restored before the word's substitutions are read (``_unmask``).
 
-    What this buys: a single-quoted `'$(cmd)'`, and a `\\$(cmd)` inside
-    double quotes, are not read as a substitution, so `cmd` is not judged
-    and not run. Known gap: an UNQUOTED `\\$(cmd)` (`echo \\$(python3
-    scripts/…/x.py --flag)`) — the `$` is masked but the `(` is still lexed
-    as an operator, so `cmd` is read as a command, judged, and its script
-    run; a quoted lone `'('` token is likewise taken for an operator."""
+    Literal operator characters (#4570): a quoted `'('` or `";"`, and an
+    escaped `\\(`, are text, not the subshell or list operator. So is the
+    `(` right after an escaped `$`: an unquoted `\\$(cmd)` is not a
+    substitution (bash rejects it as a syntax error), and reading the `(` as
+    an operator made `cmd` a command of its own — judged, and its script
+    run."""
     out: list[str] = []
     quote = ""
     i = 0
     while i < len(code):
         c = code[i]
         if quote == "'":
-            out.append(_LITERAL_DOLLAR if c == "$" else c)
-            quote = "" if c == "'" else quote
+            if c == "'":
+                out.append(c)
+                quote = ""
+            else:
+                out.append(_LITERAL_DOLLAR if c == "$" else _LITERAL_PUNCT.get(c, c))
         elif c == "\\" and i + 1 < len(code):
             nxt = code[i + 1]
-            out.append(_LITERAL_DOLLAR if nxt == "$" else c + nxt)
+            if nxt == "$":
+                out.append(_LITERAL_DOLLAR)
+                if not quote and code[i + 2:i + 3] == "(":
+                    out.append(_LITERAL_PUNCT["("])
+                    i += 1
+            elif nxt in _LITERAL_PUNCT:
+                out.append(_LITERAL_PUNCT[nxt])
+            else:
+                out.append(c + nxt)
             i += 1
+        elif quote == '"' and c in _LITERAL_PUNCT:
+            out.append(_LITERAL_PUNCT[c])
         else:
             out.append(c)
             if c == '"':
@@ -758,9 +786,16 @@ def _unmask(tokens: list[str]) -> list[str]:
     out: list[str] = []
     for tok in tokens:
         if isinstance(tok, _Subst):
-            out.append(_Subst(tok.replace(_LITERAL_DOLLAR, "$"),
+            out.append(_Subst(tok.translate(_UNMASK_PUNCT).replace(_LITERAL_DOLLAR, "$"),
                               [_unmask(b) for b in tok.bodies]))
             continue
+        literal = tok.translate(_UNMASK_PUNCT)
+        if literal != tok and set(literal) <= set(_SHELL_PUNCT):
+            # A word of quoted or escaped operator characters only — `'('`:
+            # text, which ``split_commands`` must not cut at.
+            out.append(_Literal(literal))
+            continue
+        tok = literal
         bodies = [b for b in map(tokenize, _quoted_substitutions(tok)) if b]
         text = tok.replace(_LITERAL_DOLLAR, "$")
         out.append(_Subst(text, bodies) if bodies else text)
@@ -781,6 +816,11 @@ def tokenize(code: str) -> list[str] | None:
         return _unmask(_collapse_substitutions(units))
     except ValueError:
         return None
+
+
+class _Literal(str):
+    """A word that reads like a control operator but is text to the shell:
+    quoted or escaped (`'('`, `";"`, `\\|`)."""
 
 
 class _Subst(str):
@@ -866,7 +906,7 @@ def split_commands(tokens: list[str]) -> list[list[str]]:
             continue
         if tok.startswith("<<"):
             break
-        if set(tok) <= set(_SHELL_PUNCT):
+        if set(tok) <= set(_SHELL_PUNCT) and not isinstance(tok, _Literal):
             if current:
                 segments.append(current)
             current = []
@@ -1823,8 +1863,9 @@ def scan_commands(doc: Path, rel: str, ctx: _Ctx, errors: list[str]) -> list[Fin
             ctx.ignore_sites.add((rel, number))
         if "`" not in line:
             continue
+        in_table = line.lstrip().startswith("|")
         for span in _SPAN.findall(line):
-            tokens = tokenize(span)
+            tokens = tokenize(_table_span(span) if in_table else span)
             if tokens is None:
                 ctx.stats["cmd_unparseable"] += 1
                 continue
@@ -1914,7 +1955,7 @@ def scan_command_tables(doc: Path, rel: str, ctx: _Ctx,
                 continue
             if spans:
                 for span in spans:
-                    tokens = tokenize(span)
+                    tokens = tokenize(_table_span(span))
                     if tokens is None:
                         ctx.stats["cmd_unparseable"] += 1
                         continue

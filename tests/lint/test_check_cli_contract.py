@@ -632,6 +632,9 @@ class TestCommandForms:
         "echo '$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)'",
         "echo 'x' '$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)'",
         'echo "\\$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)"',
+        # #4570: unquoted, the escaped `$` leaves `(` — not a subshell either
+        # (bash rejects the line); it was cut there and `python3 …` run.
+        "echo \\$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)",
         "echo python3 scripts/tools/ops/elsewhere.py --sources a --validate",
         "printf '%s' python3 scripts/tools/ops/elsewhere.py --validate",
     ])
@@ -645,6 +648,28 @@ class TestCommandForms:
         r = _fence_scan(tmp_path, line)
         assert _open(r.findings) == [] and r.fatal == [], line
         assert not marker.exists(), f"{line!r} executed the script"
+
+    @pytest.mark.parametrize("sep", ["'('", '"("', "\\(", "';'", '"|"', "'&&'", "\\;"])
+    def test_a_quoted_or_escaped_operator_is_a_value_not_a_cut(self, tmp_path, sep):
+        """#4570: `--sources '('` hands `(` to the script as a value. Read
+        as the subshell operator it cut the command there, and every flag
+        after it went unjudged."""
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py "
+                        f"--sources {sep} --validate")
+        assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")], sep
+
+    @pytest.mark.parametrize("row,judged", [
+        # A table cell's `\|` is the cell's pipe, unescaped before the span
+        # is read: the reader sees `… | jq -r`, and `-r` belongs to jq.
+        ("| x | `python3 scripts/tools/ops/elsewhere.py --sources a \\| jq -r` |", []),
+        # In prose the backslash stays, and escapes the pipe for the shell.
+        ("See `python3 scripts/tools/ops/elsewhere.py --sources a \\| jq -r`.", ["-r"]),
+    ])
+    def test_an_escaped_pipe_is_the_cells_pipe_only_in_a_table(self, tmp_path, row, judged):
+        self._plant(tmp_path)
+        r = _scan(tmp_path, docs=[_doc(tmp_path, row + "\n")])
+        assert [f[2] for f in _open(r.findings)] == judged, row
 
     @pytest.mark.parametrize("line", [
         "echo \"it's $(python3 scripts/tools/ops/elsewhere.py --sources a --validate)\"",
