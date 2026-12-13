@@ -374,8 +374,9 @@ groups:
           description: |
             No threshold-exporter pod of ReplicaSet {{ $labels.replicaset }}
             could add it as an owner of every config shard it mounts
-            ({{ $value | printf "%.0f" }} not owned; an empty replicaset means
-            the init container's status file could not be read). Such a
+            (an empty replicaset: a pod's status file could not be read, so
+            whether its shards are owned is not known; the per-pod count is
+            da_shard_owner_unowned_shards). Such a
             shard can be garbage-collected while this ReplicaSet is still
             retained, and a rollback to it, or a new pod of it after older
             ReplicaSets are pruned, then finds the shard missing; running

@@ -3,7 +3,8 @@
 # shard once no retained ReplicaSet owns it. Server-side apply with one field
 # manager per ReplicaSet: owners accumulate, the same ReplicaSet twice is one
 # owner, and the deploy step's re-apply of a shard keeps them.
-# Never fails the pod: each API call is tried up to three times, and what
+# Never fails the pod: each API call is tried up to three times (once, after
+# one has failed them all), and what
 # still failed is written to $STATUS_FILE as one line `<N> <ReplicaSet>` —
 # N the number of listed shards this ReplicaSet does not own, all of them
 # when it could not be read — which the exporter serves as
@@ -18,13 +19,22 @@
 # refused for shards the current Role no longer lists; its first run wrote
 # them.
 set -u
-# try CMD...: run CMD up to three times, ${RETRY_DELAY:-2}s apart; its
-# status is the last run's.
+# try CMD...: run CMD up to $tries times, ${RETRY_DELAY:-2}s apart; its
+# status is the last run's. Three tries until one call has failed all of
+# them, then one: a failure that outlasts the retries (a refusal by the Role
+# or an admission controller, an API server out of reach) is not transient,
+# and retrying every shard would hold pod start for minutes (each call can
+# wait 10s) while the rollout waits on it.
+tries=3
 try() {
-  for n in 1 2 3; do
+  n=1
+  while :; do
     "$@" && return 0
-    [ "$n" = 3 ] || sleep "${RETRY_DELAY:-2}"
+    [ "$n" -ge "$tries" ] && break
+    n=$((n + 1))
+    sleep "${RETRY_DELAY:-2}"
   done
+  tries=1
   return 1
 }
 # status N: write `N <ReplicaSet>` to $STATUS_FILE whole (a temporary file

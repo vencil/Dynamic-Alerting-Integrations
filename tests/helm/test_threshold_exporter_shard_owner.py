@@ -313,3 +313,14 @@ def test_a_failure_the_retry_absorbs_leaves_every_shard_owned(tmp_path):
     assert len([line for line in log if " apply " in line]) == len(_NAMES) + 1
     assert "owns every listed shard" in proc.stdout and not proc.stderr
     assert proc.status == "0 threshold-exporter-5d7db765dd\n"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX sh script")
+def test_after_one_call_fails_every_try_the_rest_are_tried_once(tmp_path):
+    """A failure that outlasts the retries is not transient: the shards after
+    it are tried once, so a refused Role does not hold pod start for three
+    tries of every shard."""
+    proc, log = _run_script(tmp_path, hash_="5d7db765dd", uid="u-1", fail_on='"name":"threshold-config')
+    assert proc.returncode == 0
+    assert len([line for line in log if " apply " in line]) == 3 + (len(_NAMES) - 1)
+    assert proc.status == f"{len(_NAMES)} threshold-exporter-5d7db765dd\n"

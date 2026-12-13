@@ -37,9 +37,11 @@ tests:
 
           could add it as an owner of every config shard it mounts
 
-          (1 not owned; an empty replicaset means
+          (an empty replicaset: a pod''s status file could not be read, so
 
-          the init container''s status file could not be read). Such a
+          whether its shards are owned is not known; the per-pod count is
+
+          da_shard_owner_unowned_shards). Such a
 
           shard can be garbage-collected while this ReplicaSet is still
 
@@ -88,5 +90,5 @@ tests:
         job: threshold-exporter
       exp_annotations:
         summary: 'Config shards not owned by ReplicaSet '
-        description: "No threshold-exporter pod of ReplicaSet \ncould add it as an owner of every config shard it mounts\n(1 not owned; an empty replicaset means\nthe init container's status file could not be read). Such a\nshard can be garbage-collected while this ReplicaSet is still\nretained, and a rollback to it, or a new pod of it after older\nReplicaSets are pruned, then finds the shard missing; running\npods are not affected. Check the shard-owner init container's\nlog (`kubectl logs <pod> -c shard-owner`): usually the Role, the\negress NetworkPolicy to the API server (shardOwner.apiServerEgress)\nor an admission controller refused it. After fixing, restart the\nDeployment so its pods add the owner again.\n"
+        description: "No threshold-exporter pod of ReplicaSet \ncould add it as an owner of every config shard it mounts\n(an empty replicaset: a pod's status file could not be read, so\nwhether its shards are owned is not known; the per-pod count is\nda_shard_owner_unowned_shards). Such a\nshard can be garbage-collected while this ReplicaSet is still\nretained, and a rollback to it, or a new pod of it after older\nReplicaSets are pruned, then finds the shard missing; running\npods are not affected. Check the shard-owner init container's\nlog (`kubectl logs <pod> -c shard-owner`): usually the Role, the\negress NetworkPolicy to the API server (shardOwner.apiServerEgress)\nor an admission controller refused it. After fixing, restart the\nDeployment so its pods add the owner again.\n"
         runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/042-immutable-configmap-shards.md
