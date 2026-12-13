@@ -13,6 +13,9 @@ engine integration is covered by the CI "Container SAST L2 (Helm)" job):
 4. **Central EXEMPTIONS**: registered (chart,check) HIGH => baseline-WARN;
    unregistered HIGH => BLOCK; CRITICAL => BLOCK regardless.
 5. **main() exit codes**: 0 clean / 1 block (--ci) / 3 engines-required-missing.
+6. **Render set** (#4734): kube-linter renders every render_variants() entry
+   with its own `--set`s, and that set reaches tenant-api's `git-gc-off`
+   (the one test here that runs helm; see TestRenderVariants).
 """
 from __future__ import annotations
 
@@ -183,7 +186,7 @@ def _stub_engines(monkeypatch, reports, rendered="kind: Deployment\n"):
     reports is a kube-linter run without a verdict."""
     monkeypatch.setattr(helm, "helm_source_files", lambda: [])  # skip Mode A
     _engines_present(monkeypatch)
-    monkeypatch.setattr(helm, "helm_render", lambda c, v: _ran(rendered))
+    monkeypatch.setattr(helm, "helm_render", lambda c, v, s=(): _ran(rendered))
     monkeypatch.setattr(helm, "kube_linter_lint",
                         lambda r: _no_verdict() if reports is None else _ran(reports))
 
@@ -230,6 +233,55 @@ class TestCollectFindings:
         assert not any("skipped" in x for x in f["WARN"])
 
 
+class TestRenderVariants:
+    """#4734: RENDER_BASE_SETS force tenant-api's gitRepoUrl, so before
+    RENDER_EXTRA_SHAPES no render kube-linter judged reached the deployment
+    without it, and its `git-gc-off` init container was never linted."""
+
+    def test_tenant_api_has_the_shape_without_git_repo_url(self):
+        variants = helm.render_variants("helm/tenant-api")
+        assert (None, ()) in variants
+        assert any(v is None and "gitRepoUrl=" in sets for v, sets in variants), variants
+
+    def test_collect_findings_renders_each_variant_with_its_sets(self, monkeypatch):
+        calls = []
+
+        def _render(chart_dir, values_rel, extra_sets=()):
+            calls.append((values_rel, tuple(extra_sets)))
+            return _ran("kind: Deployment\n")
+
+        monkeypatch.setattr(helm, "helm_source_files", lambda: [])
+        _engines_present(monkeypatch)
+        monkeypatch.setattr(helm, "helm_render", _render)
+        monkeypatch.setattr(helm, "kube_linter_lint", lambda r: _ran([
+            {"Check": "pdb-unhealthy-pod-eviction-policy", "Diagnostic": {"Message": "x"}}]))
+        f = helm.collect_findings(["helm/tenant-api"])
+        assert calls == helm.render_variants("helm/tenant-api")
+        assert any("--set gitRepoUrl=" in x for x in f["INFO"]), f["INFO"]
+
+    def test_the_renders_kube_linter_judges_reach_git_gc_off(self):
+        import shutil
+
+        import yaml
+
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+        from _helm_gate import helm_required
+
+        if shutil.which("helm") is None:
+            reason = helm_required()
+            assert reason is None, f"helm is required here ({reason}) but not on PATH"
+            pytest.skip("helm CLI not on PATH")
+        names = set()
+        for values_rel, sets in helm.render_variants("helm/tenant-api"):
+            got = helm.helm_render("helm/tenant-api", values_rel, sets)
+            assert isinstance(got, helm._lib_engine.Ran), (values_rel, sets, got)
+            for doc in yaml.safe_load_all(got.data):
+                spec = ((doc or {}).get("spec") or {}).get("template", {}).get("spec") or {}
+                for key in ("initContainers", "containers"):
+                    names |= {c.get("name") for c in spec.get(key) or []}
+        assert {"git-gc-off", "git-clone"} <= names, sorted(names)
+
+
 # ---------------------------------------------------------------------------
 # main() exit codes
 # ---------------------------------------------------------------------------
@@ -265,7 +317,7 @@ class TestMainExitCodes:
         # NOT a non-compliant-chart finding (1). (#452 / CodeRabbit #737)
         monkeypatch.setattr(helm, "helm_source_files", lambda: [])
         _engines_present(monkeypatch)
-        monkeypatch.setattr(helm, "helm_render", lambda c, v: _no_verdict("boom"))
+        monkeypatch.setattr(helm, "helm_render", lambda c, v, s=(): _no_verdict("boom"))
         monkeypatch.setattr(helm, "find_charts", lambda: ["helm/x"])
         monkeypatch.setattr(sys, "argv", ["prog", "--ci"])
         assert helm.main() == 2
@@ -280,7 +332,7 @@ class TestMainExitCodes:
     def test_render_failure_caller_error_wins_over_block(self, monkeypatch):
         # If BOTH a real CRITICAL finding AND a render failure are present,
         # the caller-error (couldn't fully run) wins over the violation exit.
-        def _render(chart_dir, values_rel):
+        def _render(chart_dir, values_rel, extra_sets=()):
             return _no_verdict("boom") if "broken" in chart_dir else _ran("kind: x\n")
 
         monkeypatch.setattr(helm, "helm_source_files", lambda: [])

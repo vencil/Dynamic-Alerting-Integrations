@@ -11,7 +11,8 @@ project policy. Two modes:
           *ALLOW_EMPTY_*: "true" / INSECURE_*: "true". ERROR, NO escape.
 
   Mode B  Render-then-lint — `helm template <chart> --namespace=lint-test`
-          (× each values*.yaml variant) piped to `kube-linter lint`. Plus a
+          (× each values*.yaml variant, plus each RENDER_EXTRA_SHAPES
+          deployment shape) piped to `kube-linter lint`. Plus a
           wrapper rule that parses the rendered YAML for
           securityContext.capabilities.add (kube-linter has no such check).
 
@@ -168,6 +169,24 @@ def values_variants(chart_dir: str) -> list[str | None]:
     return variants
 
 
+def render_variants(chart_dir: str) -> list[tuple[str | None, tuple[str, ...]]]:
+    """Every render kube-linter judges for a chart, as (values file or None,
+    extra `--set`s): each values_variants() entry as it is, then each
+    RENDER_EXTRA_SHAPES entry on the defaults. tests/ops/
+    test_nightly_scan_matrix_drift.py renders the same list, so the shapes
+    kube-linter lints and the shapes the nightly image scan covers are one."""
+    out: list[tuple[str | None, tuple[str, ...]]] = [
+        (v, ()) for v in values_variants(chart_dir)]
+    out += [(None, sets) for sets in RENDER_EXTRA_SHAPES.get(chart_name(chart_dir), ())]
+    return out
+
+
+def variant_label(values_rel: str | None, extra_sets: tuple[str, ...] = ()) -> str:
+    """How a render is named in findings and `--list`."""
+    base = values_rel.rsplit("/", 1)[-1] if values_rel else "values.yaml"
+    return base + "".join(f" --set {kv}" for kv in extra_sets)
+
+
 def helm_source_files() -> list[Path]:
     out: list[Path] = []
     for p in (REPO_ROOT / "helm").rglob("*.yaml"):
@@ -259,6 +278,21 @@ RENDER_BASE_SETS: dict[str, list[str]] = {
         "writeBack.token.secretName=tenant-api-vcs",
         "writeBack.github.repo=acme/conf",
     ],
+}
+
+
+# Deployment shapes RENDER_BASE_SETS rules out, rendered on the chart defaults
+# with these `--set`s after the base sets (render_variants). tenant-api's base
+# sets always carry gitRepoUrl (the PR modes need it), and `--set` beats every
+# `-f`, so no values file — not even ci/pss-confdir-pvc-direct-values.yaml,
+# written for it — reaches a deployment without gitRepoUrl (a repository
+# already in a pvc, direct mode). That shape runs the `git-gc-off` init
+# container instead of `git-clone`, which kube-linter never saw before #4734.
+RENDER_EXTRA_SHAPES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "tenant-api": (
+        ("gitRepoUrl=", "confDir.type=pvc", "writeBack.mode=direct",
+         "writeBack.directAcknowledgeNotDelivered=true"),
+    ),
 }
 
 
@@ -355,9 +389,9 @@ def collect_findings(charts: list[str]) -> dict[str, list[str]]:
 
     for chart_dir in charts:
         cname = chart_name(chart_dir)
-        for values_rel in values_variants(chart_dir):
-            variant = values_rel.rsplit("/", 1)[-1] if values_rel else "values.yaml"
-            render = helm_render(chart_dir, values_rel)
+        for values_rel, extra_sets in render_variants(chart_dir):
+            variant = variant_label(values_rel, extra_sets)
+            render = helm_render(chart_dir, values_rel, extra_sets)
             if isinstance(render, _lib_engine.NoVerdict):
                 # helm did not RUN the check — no verdict (exit 2), NOT a
                 # security finding (exit 1, "found a non-compliant chart").
@@ -423,8 +457,7 @@ def main() -> int:
     if args.list:
         print("Helm charts -> values variants:")
         for c in charts:
-            variants = [v.rsplit("/", 1)[-1] if v else "values.yaml"
-                        for v in values_variants(c)]
+            variants = [variant_label(v, s) for v, s in render_variants(c)]
             print(f"  {c}  ->  {', '.join(variants)}")
         print(f"\nhelm: {describe(locate_helm())} | "
               f"kube-linter: {describe(locate_kube_linter())}")

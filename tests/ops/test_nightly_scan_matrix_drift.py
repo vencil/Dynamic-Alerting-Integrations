@@ -256,29 +256,17 @@ def _render(v: Variant) -> tuple[dict, ...]:
     return _RENDERS[v]
 
 
-# Deployment shapes RENDER_BASE_SETS rules out. tenant-api's base sets always
-# carry gitRepoUrl (the PR modes need it), and `--set` beats every `-f`, so
-# without this no render — not even ci/pss-confdir-pvc-direct-values.yaml,
-# written for it — reaches a deployment without gitRepoUrl (values.yaml: a
-# repository already in a pvc, direct mode), which runs the `git-gc-off`
-# init container instead of `git-clone`. test_every_container_a_template_declares_renders
-# is what notices a shape missing from here.
-_EXTRA_DEPLOY_SHAPES: tuple[Variant, ...] = (
-    ("helm/tenant-api", None, ("gitRepoUrl=", "confDir.type=pvc", "writeBack.mode=direct",
-                               "writeBack.directAcknowledgeNotDelivered=true")),
-)
-
-
 def _deploy_variants() -> list[Variant]:
-    """Deployment shapes: defaults + every `values-*.yaml`
-    (check_iac_helm.values_variants — `ci/` is not in it) + _EXTRA_DEPLOY_SHAPES."""
-    variants = [(c, v, ()) for c in _iac.find_charts() for v in _iac.values_variants(c)]
+    """Deployment shapes: exactly the renders kube-linter judges
+    (check_iac_helm.render_variants — defaults, every `values-*.yaml`, and its
+    RENDER_EXTRA_SHAPES; `ci/` is not in it)."""
+    variants = [(c, v, sets) for c in _iac.find_charts() for v, sets in _iac.render_variants(c)]
     # Anti-vacuity, and literal paths so verify_diff maps these files to this test.
     for known in (("helm/tenant-api", None, ()),
                   ("helm/vector", "helm/vector/values-projection.yaml", ()),
                   ("helm/threshold-exporter", "helm/threshold-exporter/values-config-validation.yaml", ())):
         assert known in variants, f"{known} is no longer a render variant"
-    return variants + list(_EXTRA_DEPLOY_SHAPES)
+    return variants
 
 
 def _ci_variants() -> list[Variant]:
@@ -642,7 +630,7 @@ def test_every_container_a_template_declares_renders() -> None:
     covered by either rendering. A
     container no render reaches is a branch the image checks above never see:
     that is how tenant-api's `git-gc-off` went unchecked while the base sets
-    forced gitRepoUrl (see _EXTRA_DEPLOY_SHAPES)."""
+    forced gitRepoUrl (see check_iac_helm.RENDER_EXTRA_SHAPES)."""
     declared: set[tuple[str, str]] = set()
     unnamed: list[str] = []
     for path in _chart_templates():
@@ -668,7 +656,7 @@ def test_every_container_a_template_declares_renders() -> None:
     assert not missing, (
         "containers chart templates declare that no deployment or ci/ render "
         f"reaches: {missing}\nTurn the branch on in a values-*.yaml or a ci/*.yaml, or "
-        "add the shape to _EXTRA_DEPLOY_SHAPES when RENDER_BASE_SETS rules it out."
+        "add the shape to check_iac_helm.RENDER_EXTRA_SHAPES when RENDER_BASE_SETS rules it out."
     )
 
 
