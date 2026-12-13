@@ -254,11 +254,11 @@ class TestNoFalsePositives:
 
 
 class TestCommentsAreReadAsCode:
-    """Known limit, pinned (#4570): load sites are matched on the raw text,
+    r"""Known limit, pinned (#4570): load sites are matched on the raw text,
     so a commented-out `fetch(x)` still counts. Telling a comment from a
     regex literal (`/\//g`, `/[/*]/`) needs a parser; a text-level
     stripper blanked real loads after such a literal — a miss. Reading a
-    comment as code only adds a load site (or an exit 2): fail-closed."""
+    comment as code only adds a load site (or a violation): fail-closed."""
 
     JS = "tools/portal/src/x.js"
 

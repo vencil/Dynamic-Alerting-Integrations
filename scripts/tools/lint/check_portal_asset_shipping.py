@@ -262,7 +262,8 @@ def _assignment_rhs(text: str, name: str) -> str | None:
     ``var`` may be given another value in shapes no text match can list (a
     destructuring pattern over lines, with a default or a comment inside, a
     for-in/of variable, ``+=``), so a name declared with either is not traced
-    and reads as unresolvable (exit 2), never as a wrong URL.
+    and reads as unresolvable (a violation, exit 1, unless exempted), never as
+    a wrong URL.
 
     NOT COVERED: scopes. A parameter or inner declaration of the same name is
     another binding, read past as before; two ``const`` declarations of it
