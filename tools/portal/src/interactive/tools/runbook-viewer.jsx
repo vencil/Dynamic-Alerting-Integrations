@@ -13,7 +13,7 @@ const t = window.__t || ((zh, en) => en);
 const RUNBOOKS = [
   {
     id: 'mariadb-conn-high',
-    alert: 'MariaDBConnectionsHigh',
+    alert: 'MariaDBHighConnections',
     severity: 'warning',
     pack: 'mariadb',
     summary: t('MariaDB 連線數超過 warning 閾值', 'MariaDB connections exceeded warning threshold'),
@@ -35,7 +35,7 @@ const RUNBOOKS = [
   },
   {
     id: 'mariadb-repl-lag',
-    alert: 'MariaDBReplicationLagHigh',
+    alert: 'MariaDBReplicationLagCritical',
     severity: 'critical',
     pack: 'mariadb',
     summary: t('MariaDB 複製延遲超過 critical 閾值', 'MariaDB replication lag exceeded critical threshold'),
@@ -56,7 +56,7 @@ const RUNBOOKS = [
   },
   {
     id: 'redis-memory-high',
-    alert: 'RedisMemoryUsageHigh',
+    alert: 'RedisHighMemory',
     severity: 'warning',
     pack: 'redis',
     summary: t('Redis 記憶體使用率超過 warning 閾值', 'Redis memory usage exceeded warning threshold'),
@@ -76,11 +76,11 @@ const RUNBOOKS = [
     ],
   },
   {
-    id: 'k8s-pod-restart',
-    alert: 'KubernetesPodRestartHigh',
-    severity: 'warning',
+    id: 'k8s-crash-loop',
+    alert: 'ContainerCrashLoop',
+    severity: 'critical',
     pack: 'kubernetes',
-    summary: t('Pod 重啟次數超過 warning 閾值', 'Pod restart count exceeded warning threshold'),
+    summary: t('容器反覆重啟（CrashLoopBackOff）', 'Container keeps restarting (CrashLoopBackOff)'),
     meaning: t('Pod 頻繁重啟，可能是 OOMKill、CrashLoopBackOff 或 liveness probe 失敗', 'Pod restarting frequently — may be OOMKill, CrashLoopBackOff, or failed liveness probe'),
     diagnose: [
       { step: t('查看 Pod 狀態和事件', 'Check pod status and events'), cmd: 'kubectl describe pod <pod_name> -n <namespace>' },
@@ -98,7 +98,7 @@ const RUNBOOKS = [
   },
   {
     id: 'kafka-consumer-lag',
-    alert: 'KafkaConsumerLagHigh',
+    alert: 'KafkaHighConsumerLag',
     severity: 'warning',
     pack: 'kafka',
     summary: t('Kafka consumer lag 超過 warning 閾值', 'Kafka consumer lag exceeded warning threshold'),
@@ -118,31 +118,35 @@ const RUNBOOKS = [
     ],
   },
   {
-    id: 'node-disk-high',
-    alert: 'NodeDiskUsageHigh',
+    id: 'es-disk-high',
+    alert: 'ElasticsearchHighDiskUsageCritical',
     severity: 'critical',
-    pack: 'node',
-    summary: t('節點磁碟使用率超過 critical 閾值', 'Node disk usage exceeded critical threshold'),
-    meaning: t('磁碟即將滿載，可能導致服務中斷、資料遺失', 'Disk nearly full — may cause service outage or data loss'),
+    pack: 'elasticsearch',
+    summary: t('Elasticsearch 節點磁碟使用率超過 critical 閾值', 'Elasticsearch node disk usage exceeded critical threshold'),
+    meaning: t('磁碟即將滿載；越過 flood-stage watermark 後索引會被設為唯讀，寫入失敗', 'Disk nearly full — past the flood-stage watermark indices turn read-only and writes fail'),
     diagnose: [
-      { step: t('查看磁碟使用情況', 'Check disk usage'), cmd: 'df -h' },
-      { step: t('找出大檔案', 'Find large files'), cmd: 'du -sh /* | sort -rh | head -20' },
-      { step: t('檢查 log 目錄', 'Check log directories'), cmd: 'du -sh /var/log/*' },
+      { step: t('查看各節點磁碟配置', 'Check disk allocation per node'), cmd: 'curl -s localhost:9200/_cat/allocation?v' },
+      { step: t('找出最大的索引', 'Find the largest indices'), cmd: 'curl -s "localhost:9200/_cat/indices?v&s=store.size:desc" | head -20' },
+      { step: t('確認 watermark 設定', 'Check the watermark settings'), cmd: 'curl -s "localhost:9200/_cluster/settings?include_defaults=true" | grep watermark' },
     ],
     fix: [
-      { action: t('清理日誌和暫存檔', 'Clean up logs and temp files'), cmd: 'journalctl --vacuum-size=500M' },
-      { action: t('刪除不需要的 Docker images', 'Remove unused Docker images'), cmd: 'docker system prune -af' },
-      { action: t('擴充磁碟或遷移資料', 'Expand disk or migrate data'), cmd: null },
+      { action: t('刪除或縮短保留期過的舊索引（ILM）', 'Delete old indices or shorten retention (ILM)'), cmd: 'curl -X DELETE localhost:9200/<old_index>' },
+      { action: t('擴充磁碟或增加資料節點', 'Expand disk or add data nodes'), cmd: null },
+      { action: t('空間釋出後解除唯讀', 'Lift the read-only block once space is free'), cmd: 'curl -X PUT localhost:9200/_all/_settings -H "Content-Type: application/json" -d \'{"index.blocks.read_only_allow_delete": null}\'' },
     ],
     verify: [
-      { check: t('確認磁碟使用率降低', 'Verify disk usage has decreased'), cmd: 'df -h' },
+      { check: t('確認磁碟使用率降低', 'Verify disk usage has decreased'), cmd: 'curl -s localhost:9200/_cat/allocation?v' },
     ],
   },
 ];
 
+// Exported for the drift test (runbook-viewer-alerts.test.ts): every `alert`
+// must be an alert of that `pack`'s rule pack, at that severity.
+export { RUNBOOKS };
+
 const PACKS = ['all', ...new Set(RUNBOOKS.map(r => r.pack))];
 
-function StepList({ items, stepKey, cmdKey, icon }) {
+function StepList({ items, stepKey, cmdKey }) {
   return (
     <div className="space-y-3">
       {items.map((item, i) => (
