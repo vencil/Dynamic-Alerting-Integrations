@@ -1037,8 +1037,9 @@ export default function TenantManager() {
         </div>
 
         {selected.size > 0 && (
-          <div style={styles.actionBar} role="region" aria-live="assertive" aria-atomic="true" aria-label={t('批次操作結果', 'Batch operation results')}>
-            <div style={styles.actionText}>
+          <div style={styles.actionBar} role="region" aria-label={t('批次操作', 'Batch operations')}>
+            {/* Only the count is announced (politely), not the whole bar. */}
+            <div style={styles.actionText} role="status" aria-live="polite" aria-atomic="true">
               {t('已選擇', 'Selected')}: {selected.size} {t('租戶', 'tenant(s)')}
             </div>
             <div style={styles.buttonGroup}>
@@ -1100,7 +1101,6 @@ export default function TenantManager() {
               borderRadius: 'var(--da-radius-lg)',
             }}
             role="region"
-            aria-live="polite"
             aria-label={t('租戶列表', 'Tenant list')}
           >
             <div style={{ position: 'relative', height: virtualGrid.totalHeight, width: '100%' }}>
@@ -1132,7 +1132,7 @@ export default function TenantManager() {
             </div>
           </div>
         ) : (
-          <div style={styles.grid} role="region" aria-live="polite" aria-label={t('租戶列表', 'Tenant list')}>
+          <div style={styles.grid} role="region" aria-label={t('租戶列表', 'Tenant list')}>
             {filtered.map(([name, data]) => (
               <TenantCard
                 key={name}
