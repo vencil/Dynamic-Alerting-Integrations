@@ -156,6 +156,13 @@ linters:
           msg: 'read the query through handler.Query(r), and declare the parameters on the route with handler.AcceptQuery(...): r.URL.Query() keeps the first duplicate, ignores case and drops what does not parse (#4733).'
         - pattern: '^url\.ParseQuery$'
           msg: 'read the query through handler.Query(r), and declare the parameters on the route with handler.AcceptQuery(...) (#4733).'
+        # #4758: the gate and the handler read {id} through handler.PathID(r),
+        # which returns what the route's handler.AcceptPathID(kind) decoded and
+        # checked. chi.URLParam leaves a non-canonical escape undecoded and
+        # checks nothing, so it is refused in internal/handler (and its
+        # subpackages) and internal/rbac, outside pathid.go and tests.
+        - pattern: '^chi\.URLParam$'
+          msg: 'read {id} through handler.PathID(r), and declare what it names on the route with handler.AcceptPathID(kind): chi.URLParam is undecoded for some spellings and unchecked (#4758).'
         # #4756: internal/rbac reads identity headers through headerLine, which
         # returns a value only when exactly one line of the name arrived.
         # Header.Get returns the first of several lines and Header.Values hands
@@ -335,6 +342,20 @@ linters:
           - forbidigo
       - path: internal/handler/query\.go
         text: '#4733'
+        linters:
+          - forbidigo
+      # #4758 reports only in non-test files of internal/handler and
+      # internal/rbac, never in pathid.go — AcceptPathID and PathID.
+      - path-except: internal/(handler|rbac)/
+        text: '#4758'
+        linters:
+          - forbidigo
+      - path: _test\.go
+        text: '#4758'
+        linters:
+          - forbidigo
+      - path: internal/handler/pathid\.go
+        text: '#4758'
         linters:
           - forbidigo
       # #4756 reports only in non-test files of internal/rbac, never in

@@ -267,7 +267,7 @@ func TestPutTenant_ServerSideWriteFailureNamesNoServerPath(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, "write", TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, "write", PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want the 500 fallback (the fault did not fire as designed); body: %s", w.Code, w.Body.String())

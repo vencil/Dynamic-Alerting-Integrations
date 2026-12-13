@@ -16,16 +16,15 @@ package handler
 // tightened to PlatformAdminNonOrgScoped (owner decision §0.1): an org-scoped
 // wildcard admin must NOT be able to read the platform-wide access map.
 //
-// Handler check order (invariant, round-1 C8) — the bar runs FIRST and its
-// 403 is CONSTANT (status + body byte-identical whether {id} is valid,
-// malformed, or nonexistent), so an unauthorized caller cannot use the
-// endpoint as a tenant-enumeration oracle. Ahead of the handler, the route's
-// AcceptQuery("include", "view") answers a query that does not parse, names
-// a parameter twice or names another one with 400 (#4733): that reads the
-// parameter NAMES alone, never {id}, so it is no oracle either.
+// Check order (invariant, round-1 C8) — the bar runs FIRST and its 403 is
+// CONSTANT (status + body byte-identical whether {id} or the query is valid,
+// malformed, or names nothing), so an unauthorized caller cannot use the
+// endpoint as a tenant-enumeration oracle. The bar is the route middleware
+// AuditBar, registered ahead of the route's AcceptPathID and AcceptQuery, so
+// nothing the request carries is read before it.
 //
-//	1. PlatformAdminNonOrgScoped(bar)  → constant 403
-//	2. ValidateTenantID                → 400
+//	1. AuditBar: PlatformAdminNonOrgScoped → constant 403
+//	2. AcceptPathID(TenantRead), AcceptQuery("include", "view") → 400
 //	3. query-param values (include, view) → 400
 //	4. OrgsForTenant (nil-receiver-safe; a nonexistent tenant is NOT a 404 —
 //	   an auditor must be able to ask about an already-offboarded tenant)
@@ -42,7 +41,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
@@ -51,6 +49,23 @@ import (
 // platform-admin bar. It must not vary with the requested tenant id (or its
 // validity/existence) — the byte-identical-403 test pins this.
 const auditReverseForbiddenMsg = "platform admin (non-org-scoped) permission required for access reports"
+
+// AuditBar is the /audit routes' bar: a caller without a non-org-scoped
+// platform admin rule (rbac.Manager.PlatformAdminNonOrgScoped) gets the
+// constant 403. It is a route middleware, registered before the route's
+// AcceptPathID and AcceptQuery, so the 403 is the same whatever the request
+// carries.
+func AuditBar(m *rbac.Manager) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !m.PlatformAdminNonOrgScoped(rbac.RequestPrincipal(r)) {
+				WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden, auditReverseForbiddenMsg)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
 
 // GetTenantAccessReport handles GET /api/v1/audit/tenants/{id}/access-report.
 //
@@ -89,22 +104,11 @@ const auditReverseForbiddenMsg = "platform admin (non-org-scoped) permission req
 // @Router      /api/v1/audit/tenants/{id}/access-report [get]
 func GetTenantAccessReport(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// 1. LOCKED bar, before anything id-derived: constant 403 for every
-		// non-(non-org-scoped-platform-admin) caller, byte-identical no matter
-		// what {id} carries.
-		if !d.RBAC.PlatformAdminNonOrgScoped(rbac.RequestPrincipal(r)) {
-			WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden, auditReverseForbiddenMsg)
-			return
-		}
-
-		// 2. Tenant id shape (access.go precedent). Existence is deliberately
+		// 1. AuditBar passed this caller at the route.
+		// 2. The tenant id, its shape checked at the route (AcceptPathID). Existence is deliberately
 		// NOT checked — no 404 masking; an audit must be able to ask about an
 		// offboarded tenant (the report then shows not_onboarded).
-		id := chi.URLParam(r, "id")
-		if err := ValidateTenantID(id); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		id := PathID(r)
 
 		// 3. Query params — strict: an unknown value is a 400, never silently
 		// ignored. A typo'd ?view=redcated silently answering with the FULL

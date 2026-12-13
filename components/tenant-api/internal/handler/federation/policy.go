@@ -19,7 +19,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
@@ -365,11 +364,7 @@ func admissionMetrics(results []fedpolicy.AdmissionResult) []string {
 // @Router      /api/v1/tenants/{id}/federation [get]
 func GetTenantFederation(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID := chi.URLParam(r, "id")
-		if err := handler.ValidateTenantID(tenantID); err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		tenantID := handler.PathID(r)
 		subset, err := readFederationSubset(d, tenantID)
 		switch {
 		case errors.Is(err, confd.ErrAmbiguousTenantFile):
@@ -416,12 +411,7 @@ func GetTenantFederation(d *handler.Deps) http.HandlerFunc {
 // @Router      /api/v1/tenants/{id}/federation [put]
 func PutTenantFederation(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID := chi.URLParam(r, "id")
-		// A write: the tenant-id rule too (ADR-035), as an early 400.
-		if err := handler.ValidateWritableTenantID(tenantID); err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		tenantID := handler.PathID(r)
 		// Org-scope-aware (ADR-027 §7) — same bar as token issuance.
 		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
 			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,

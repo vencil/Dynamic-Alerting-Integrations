@@ -64,7 +64,7 @@ func TestPutTenant_DeprecatedKey_DirectMode200CarriesWarnings(t *testing.T) {
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	writeTestIdentity(req)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PutTenant() status = %d, want 200 (deprecated key must NOT block); body: %s",
@@ -110,7 +110,7 @@ func TestPutTenant_DeprecatedKey_PRMode200CarriesWarnings(t *testing.T) {
 	// a non-empty author identity (same discipline as the direct-mode test).
 	writeTestIdentity(req)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PR-mode PUT status = %d, want 200; body: %s", w.Code, w.Body.String())
@@ -334,7 +334,7 @@ func TestPutCustomAlerts_DeprecatedKeyFile_200CarriesWarnings(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	writeTestIdentity(req)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PutTenantCustomAlerts() status = %d, want 200; body: %s", w.Code, w.Body.String())

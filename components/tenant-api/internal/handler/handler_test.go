@@ -277,7 +277,7 @@ func TestGetTenant_InvalidID(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 
-	h := GetTenant(&Deps{ConfigDir: configDir})
+	h := AcceptPathID(TenantRead)(GetTenant(&Deps{ConfigDir: configDir})).ServeHTTP
 	req := newRequestWithChiParam("GET", "/api/v1/tenants/../etc", "id", "../etc", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -318,7 +318,7 @@ func TestGetTenant_EmptyID(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 
-	h := GetTenant(&Deps{ConfigDir: configDir})
+	h := AcceptPathID(TenantRead)(GetTenant(&Deps{ConfigDir: configDir})).ServeHTTP
 	req := newRequestWithChiParam("GET", "/api/v1/tenants/", "id", "", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -497,7 +497,7 @@ func TestValidateTenant_InvalidID(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 
-	h := ValidateTenant(&Deps{ConfigDir: configDir})
+	h := AcceptPathID(TenantWrite)(ValidateTenant(&Deps{ConfigDir: configDir})).ServeHTTP
 	body := bytes.NewBufferString("tenants:\n  bad:\n    x: \"1\"\n")
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/../bad/validate", "id", "../bad", body)
 	w := httptest.NewRecorder()
@@ -1186,7 +1186,7 @@ func TestFullRouter_GetTenant(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, TenantIDFromPath)).
+	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/db-a", nil)
@@ -1213,7 +1213,7 @@ func TestFullRouter_GetTenant_Unauthorized(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, TenantIDFromPath)).
+	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
 
 	// No identity headers
@@ -1239,7 +1239,7 @@ func TestFullRouter_GetTenant_Forbidden(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, TenantIDFromPath)).
+	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/db-a", nil)

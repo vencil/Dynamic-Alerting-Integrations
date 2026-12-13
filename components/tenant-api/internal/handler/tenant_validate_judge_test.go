@@ -23,7 +23,7 @@ func validateAs(t *testing.T, d *Deps, tenant, body string) ValidateResponse {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(ValidateTenant(d), d.RBAC, rbac.PermRead, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(ValidateTenant(d), d.RBAC, rbac.PermRead, PathID).ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}

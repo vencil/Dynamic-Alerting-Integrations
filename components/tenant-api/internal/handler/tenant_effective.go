@@ -43,7 +43,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/threshold-exporter/pkg/confdname"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 
@@ -120,11 +119,7 @@ import (
 // @Router      /api/v1/tenants/{id}/effective [get]
 func GetTenantEffective(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID := chi.URLParam(r, "id")
-		if err := ValidateTenantID(tenantID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		tenantID := PathID(r)
 
 		// ⛔ The walker's verdict decides, not a filename match (#2511
 		// review): a sibling `<id>.yml` that declares nothing for the tenant

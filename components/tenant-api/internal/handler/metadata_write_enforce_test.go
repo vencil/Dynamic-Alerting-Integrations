@@ -174,7 +174,7 @@ func (f *metaEnfFixture) putTenant(t *testing.T, tenantID, bodyYAML string, head
 		req.Header.Set(k, v)
 	}
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	return w
 }
 

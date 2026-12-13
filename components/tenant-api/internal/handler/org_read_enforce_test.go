@@ -5,7 +5,7 @@ package handler
 // P4c closes the read-only IDOR/enumeration-oracle: a caller who knows another
 // org's tenant id could GET /api/v1/tenants/{id} (and /diff, /validate,
 // /effective, /metrics, /recipe-preview, /federation) and read its config — the
-// read-by-id middleware gate (rbac.Middleware(PermRead, TenantIDFromPath) →
+// read-by-id middleware gate (rbac.Middleware(PermRead, PathID) →
 // AllowedInOrgRead) now org-scopes every per-tenant read.
 //
 // All 7 read routes mount the IDENTICAL middleware, so the gate's behavior is
@@ -123,7 +123,7 @@ func TestOrgReadGate_MiddlewareMatrix(t *testing.T) {
 				reached = true
 				w.WriteHeader(http.StatusOK)
 			})
-			wrapped := wrapWithRBACMiddleware(inner, mgr, rbac.PermRead, TenantIDFromPath)
+			wrapped := wrapWithRBACMiddleware(inner, mgr, rbac.PermRead, PathID)
 			req := newRequestWithChiParam("GET", "/api/v1/tenants/"+tc.tenant+"/", "id", tc.tenant, nil)
 			req = orgReadIdentity(req, tc.callerOrg)
 			w := httptest.NewRecorder()
@@ -145,7 +145,7 @@ func TestOrgReadGate_ScopeDeniedRecordsOrgAxis(t *testing.T) {
 	t.Parallel()
 	mgr, _, rec := newOrgReadManager(t, orgReadRBACYAML)
 	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	wrapped := wrapWithRBACMiddleware(inner, mgr, rbac.PermRead, TenantIDFromPath)
+	wrapped := wrapWithRBACMiddleware(inner, mgr, rbac.PermRead, PathID)
 	req := newRequestWithChiParam("GET", "/api/v1/tenants/"+orgReadTenantUnlabeled+"/", "id", orgReadTenantUnlabeled, nil)
 	req = orgReadIdentity(req, orgReadMemberOrg)
 	w := httptest.NewRecorder()
@@ -175,7 +175,7 @@ func TestOrgReadGate_LabeledMismatchCountedOnce(t *testing.T) {
 	t.Parallel()
 	mgr, _, rec := newOrgReadManager(t, orgReadRBACYAML)
 	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	wrapped := wrapWithRBACMiddleware(inner, mgr, rbac.PermRead, TenantIDFromPath)
+	wrapped := wrapWithRBACMiddleware(inner, mgr, rbac.PermRead, PathID)
 	req := newRequestWithChiParam("GET", "/api/v1/tenants/"+orgReadTenantOut+"/", "id", orgReadTenantOut, nil)
 	req = orgReadIdentity(req, orgReadMemberOrg) // member org != tenant-out's org
 	w := httptest.NewRecorder()
@@ -201,7 +201,7 @@ func TestOrgReadGate_GetTenantIDORClosed(t *testing.T) {
 		t.Helper()
 		mgr, _, _ := newOrgReadManager(t, orgReadRBACYAML)
 		d := &Deps{ConfigDir: dir}
-		wrapped := wrapWithRBACMiddleware(GetTenant(d), mgr, rbac.PermRead, TenantIDFromPath)
+		wrapped := wrapWithRBACMiddleware(GetTenant(d), mgr, rbac.PermRead, PathID)
 		req := newRequestWithChiParam("GET", "/api/v1/tenants/"+orgReadTenantIn+"/", "id", orgReadTenantIn, nil)
 		req = orgReadIdentity(req, callerOrg)
 		w := httptest.NewRecorder()
@@ -237,7 +237,7 @@ func TestOrgReadGate_RecipePreview(t *testing.T) {
 		t.Helper()
 		mgr, _, _ := newOrgReadManager(t, orgReadRBACYAML)
 		fp := &fakePreviewer{verdict: []byte(previewVerdict)}
-		wrapped := wrapWithRBACMiddleware(PreviewRecipe(&Deps{RecipePreview: fp}), mgr, rbac.PermRead, TenantIDFromPath)
+		wrapped := wrapWithRBACMiddleware(PreviewRecipe(&Deps{RecipePreview: fp}), mgr, rbac.PermRead, PathID)
 		req := newRequestWithChiParam("POST", "/api/v1/tenants/"+tenant+"/recipe-preview", "id", tenant,
 			bytes.NewBufferString(previewBody))
 		req = orgReadIdentity(req, callerOrg)

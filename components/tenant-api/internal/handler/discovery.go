@@ -32,7 +32,6 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/vencil/tenant-api/internal/errkind"
 )
@@ -78,7 +77,7 @@ type DiscoverMetricsResponse struct {
 // @Param       id  path     string true  "Tenant ID"
 // @Param       q   query    string false "Metric-name prefix filter ([a-zA-Z0-9_:]*)"
 // @Success     200 {object} DiscoverMetricsResponse
-// @Failure     400 {object} ErrorResponse
+// @Failure     400 {object} ErrorResponse "The tenant id is not a tenant (the same check as GET /tenants/{id}), or q is not a metric-name prefix"
 // @Failure     502 {object} ErrorResponse
 // @Failure     503 {object} ErrorResponse
 // @Router      /api/v1/tenants/{id}/metrics [get]
@@ -99,9 +98,9 @@ func DiscoverMetrics(d *Deps) http.HandlerFunc {
 			return
 		}
 
-		tenantID := chi.URLParam(r, "id")
-		// tenantID came through TenantIDFromPath + RBAC read enforcement,
-		// so the caller is authorised for exactly this tenant.
+		tenantID := PathID(r)
+		// AcceptPathID checked tenantID at the route and the RBAC read gate
+		// authorised the caller for exactly this tenant.
 
 		q := Query(r).Get("q")
 		if len(q) > maxQueryPrefixLen {

@@ -1830,7 +1830,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "The tenant id is not a tenant (the same check as GET /tenants/{id}), or q is not a metric-name prefix",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }

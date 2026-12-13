@@ -129,8 +129,8 @@ func (m *Manager) authorizeTenant(w http.ResponseWriter, r *http.Request, bPrinc
 	// WRITE routes (PermWrite/PermAdmin middleware) stay
 	// org-blind here too; their org gate lives handler-side in
 	// RequireOrgWrite, one plane per site. The guard keys on the RESOLVED
-	// tenantID != "*" (not tenantIDFn != nil): TenantIDFromPath returns
-	// chi.URLParam, so a crafted id="*" must remain org-blind.
+	// tenantID != "*" (not tenantIDFn != nil): handler.PathID returns
+	// the caller's id, so a crafted id="*" must remain org-blind.
 	var authorized bool
 	if want == PermRead && tenantID != "*" {
 		var orgs []string

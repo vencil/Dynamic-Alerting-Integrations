@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/federation/logvis"
@@ -84,11 +83,7 @@ func toLogVisViolations(lv []logvis.Violation) []handler.Violation {
 // @Router      /api/v1/tenants/{id}/federation/log-visibility [get]
 func GetTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID := chi.URLParam(r, "id")
-		if err := handler.ValidateTenantID(tenantID); err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		tenantID := handler.PathID(r)
 		sel, err := readLogVisibility(r.Context(), d, tenantID)
 		if err != nil {
 			if handler.WriteStateError(w, r, err) {
@@ -129,11 +124,7 @@ func GetTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 // @Router      /api/v1/tenants/{id}/federation/log-visibility [put]
 func PutTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID := chi.URLParam(r, "id")
-		if err := handler.ValidateWritableTenantID(tenantID); err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		tenantID := handler.PathID(r)
 		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
 			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
 				"admin permission required on tenant "+tenantID+" to edit its log visibility")
