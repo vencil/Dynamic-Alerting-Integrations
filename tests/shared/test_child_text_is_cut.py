@@ -411,9 +411,15 @@ def test_consumer_read_reasons_are_cut() -> None:
     import _lib_consumer_read as c
     import _lib_label
     e = c.ConsumerReadError("da-crdecode exited 2", ["error: " + _LONG + "\x1b[2J", "more"])
-    assert e.reason() == _lib_label.peer_text("error: " + _LONG + "\x1b[2J; more", keep_end=True)
-    assert e.detail() == "da-crdecode exited 2 | " + _lib_label.peer_text("error: " + _LONG + "\x1b[2J | more", keep_end=True)
-    assert e.reason().startswith("error: x") and e.reason().endswith("?[2J; more")
+    lines = _lib_label.printable_lines(e.stderr_lines)
+    assert e.reason() == "; ".join(lines) and e.reason().endswith("?[2J; more")
+    assert e.detail() == "da-crdecode exited 2 | " + " | ".join(lines)
+    assert "\x1b" not in e.reason() and len(e.reason()) < 4200, len(e.reason())
+    assert "earlier characters not shown)" in e.reason(), e.reason()[:80]
+    # a reader's line — a long path, why, kubectl's words — shown whole (#4774:
+    # any 200-character cut of it dropped one of the three)
+    line = "/" + "p" * 150 + "/a.yaml: the document is array, not a mapping (kubectl: cannot unmarshal)"
+    assert c.ConsumerReadError("x", [line]).reason() == line
     assert c._reason(e) == e.reason() and c._reason(c.ConsumerReadError("x")) == "x"
     shown = c.error_text(e).split("\n")
     assert shown[0] == "da-crdecode exited 2" and shown[-1] == "  more", shown[-1]

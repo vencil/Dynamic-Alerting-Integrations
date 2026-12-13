@@ -105,7 +105,7 @@ if _HERE not in sys.path:
 from _lib_input import _list  # noqa: E402  ⛔ the one directory listing (#3446)
 from _lib_paths import NotRegularFile, open_regular  # noqa: E402  (#4015)
 import _lib_tool_fault  # noqa: E402  (#3862: where "this reader did not run" is recorded)
-from _lib_label import child_lines, peer_text, printable_lines  # noqa: E402  (#4774)
+from _lib_label import child_lines, printable_lines  # noqa: E402  (#4774)
 
 CRDECODE_BINARY_NAME = "da-crdecode"
 DA_READ_BINARY_NAME = "da-read"
@@ -204,15 +204,17 @@ class ConsumerReadError(Exception):
 
     def reason(self) -> str:
         """The binary's reason in one line (its lines joined with ``; ``),
-        through ``peer_text``, both ends kept: a reader says the file first
-        and why last; ``""`` when it said nothing (#4774)."""
-        return peer_text("; ".join(self.stderr_lines), keep_end=True)
+        each through :func:`printable_lines` (bounded at ``CHILD_TEXT_MAX``,
+        not the 200 of one peer line: a reader's line is a path, why, and
+        kubectl's words, and any 200 drops one of them); ``""`` when it said
+        nothing (#4774)."""
+        return "; ".join(printable_lines(self.stderr_lines))
 
     def detail(self) -> str:
         """The one line, then the binary's reason (lines joined with `` | ``,
-        through ``peer_text``, both ends kept) — for a finding that has one
-        line to say it in."""
-        said = peer_text(" | ".join(self.stderr_lines), keep_end=True)
+        bounded as :meth:`reason` is) — for a finding that has one line to
+        say it in."""
+        said = " | ".join(printable_lines(self.stderr_lines))
         return f"{self} | {said}" if said else str(self)
 
 
