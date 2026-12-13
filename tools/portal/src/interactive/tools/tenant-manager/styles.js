@@ -332,6 +332,14 @@ const styles = {
     color: 'var(--da-color-fg)',
     fontWeight: 'var(--da-font-weight-semibold)',
   },
+  // Why a value is "—": under the value, in the muted colour.
+  rowNote: {
+    display: 'block',
+    color: 'var(--da-color-muted)',
+    fontWeight: 'var(--da-font-weight-normal)',
+    fontSize: 'var(--da-font-size-xs)',
+    textAlign: 'right',
+  },
   modeIndicator: {
     display: 'inline-block',
     width: 'var(--da-space-2)',
