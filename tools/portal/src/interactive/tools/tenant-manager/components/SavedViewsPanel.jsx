@@ -436,11 +436,15 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
                   placeholder="prod-finance"
                   style={{ ...fieldInput, fontFamily: 'var(--da-font-mono)' }}
                 />
-                {sortedViews.some((v) => v.id === newId) && (
-                  <span role="status" data-testid="saved-views-id-taken" style={{ ...fieldLabel, marginTop: 'var(--da-space-1)', color: 'var(--da-color-error-text)' }}>
-                    {t('這個 ID 已有視圖；儲存前會先問你是否覆寫。', 'A view already has this id; saving asks before overwriting it.')}
-                  </span>
-                )}
+                {/* The live region stays in the page; only its text comes and
+                    goes (a region inserted with its text is often not read). */}
+                <span role="status" data-testid="saved-views-id-status">
+                  {sortedViews.some((v) => v.id === newId) && (
+                    <span data-testid="saved-views-id-taken" style={{ ...fieldLabel, display: 'block', marginTop: 'var(--da-space-1)', color: 'var(--da-color-error-text)' }}>
+                      {t('這個 ID 已有視圖；儲存前會先問你是否覆寫。', 'A view already has this id; saving asks before overwriting it.')}
+                    </span>
+                  )}
+                </span>
               </label>
             ) : (
               <p style={{ ...fieldLabel, marginBottom: 'var(--da-space-3)' }}>

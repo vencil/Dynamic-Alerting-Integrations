@@ -276,9 +276,14 @@ describe('SavedViewsPanel — lifecycle', () => {
     const save = vi.fn(() => Promise.resolve(true));
     renderInShell(<Page hook={{ ...baseHookReturn, views: list, save }} />);
     fireEvent.click(screen.getByTestId('saved-views-save-btn'));
+    // the status region is in the page before the id is taken; only its text changes
+    const status = screen.getByTestId('saved-views-id-status');
+    expect(status).toHaveAttribute('role', 'status');
+    expect(status).toHaveTextContent('');
     fireEvent.change(screen.getByTestId('saved-views-new-id'), { target: { value: 'prod' } });
     fireEvent.change(screen.getByTestId('saved-views-new-label'), { target: { value: 'New' } });
-    expect(screen.getByTestId('saved-views-id-taken')).toBeInTheDocument();
+    expect(screen.getByTestId('saved-views-id-status')).toBe(status);
+    expect(status).toHaveTextContent('A view already has this id');
     fireEvent.click(screen.getByTestId('saved-views-save-confirm'));
     await answerConfirm('Cancel');
     await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());

@@ -17,7 +17,7 @@ purpose: |
   onAddMembers(id, names), onRemoveMember(id, name), onDelete(id).
 ---
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { styles } from '../styles.js';
 
 const t = window.__t || ((zh, en) => en);
@@ -49,6 +49,15 @@ const hint = { marginTop: 'var(--da-space-2)', fontSize: 'var(--da-font-size-xs)
 function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, onAddMembers, onRemoveMember, onDelete }) {
   const [renaming, setRenaming] = useState(false);
   const [label, setLabel] = useState('');
+  // Opening the form puts focus in its field; closing it puts focus back
+  // on Rename (the button it replaced), not on <body>.
+  const inputRef = useRef(null);
+  const renameRef = useRef(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (renaming) { opened.current = true; if (inputRef.current) inputRef.current.focus(); }
+    else if (opened.current) { opened.current = false; if (renameRef.current) renameRef.current.focus(); }
+  }, [renaming]);
   const members = Array.isArray(group.members) ? group.members : [];
   const memberSet = new Set(members);
   const toAdd = Array.from(selected).filter((n) => !memberSet.has(n));
@@ -69,6 +78,7 @@ function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, 
             <label htmlFor="group-rename-input" className="sr-only">{t('新的顯示名稱', 'New display label')}</label>
             <input
               id="group-rename-input"
+              ref={inputRef}
               style={{ ...styles.inputField, marginBottom: 0, flex: 1, minWidth: '10rem' }}
               value={label}
               onChange={(e) => setLabel(e.target.value)}
@@ -91,6 +101,7 @@ function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, 
             <button
               type="button"
               style={{ ...styles.button, ...styles.buttonSecondary }}
+              ref={renameRef}
               onClick={() => { setLabel(group.label || ''); setRenaming(true); }}
               disabled={busy}
               data-testid="group-rename"

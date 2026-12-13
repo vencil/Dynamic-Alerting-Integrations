@@ -441,6 +441,16 @@ describe('TenantManager — group rename and members', () => {
     expect(putCalls(fetchMock)).toHaveLength(0);
   });
 
+  it('Rename puts focus in the field, and Cancel puts it back on Rename', async () => {
+    stubGroups(TWO);
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByTestId('group-rename'));
+    expect(within(panel).getByTestId('group-rename-input')).toHaveFocus();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    expect(within(panel).getByTestId('group-rename')).toHaveFocus();
+  });
+
   it('a refused rename keeps the old label and the form open', async () => {
     stubGroups(TWO, () => json(apiFixture('ErrorResponse', { error: 'nope', code: 'FORBIDDEN' }), 403));
     const sidebar = await renderLive();
