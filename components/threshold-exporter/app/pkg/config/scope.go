@@ -535,6 +535,7 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 	// time — O(files × tenants)); the defaults selection is computed once.
 	resolver := newEffectiveResolver(scan)
 	resolver.withSources = wholeTree
+	resolver.guard = !wholeTree
 	if built != nil {
 		// The per-tenant /effective answer names what /metrics does
 		// not serve, from the build above — not a second build. #2065: the

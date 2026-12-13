@@ -1,6 +1,6 @@
 package config
 
-// Unit tests for deepMerge + canonicalJSON + ComputeMergedHash isolated
+// Unit tests for the leaf merge (mergeInto) + canonicalJSON + ComputeMergedHash isolated
 // from the golden fixtures. The golden parity test (app/config_golden_parity_test.go)
 // drives the full Python-parity path; these tests cover individual semantic
 // rules from ADR-017 so that a regression can be localized quickly.
@@ -11,12 +11,18 @@ import (
 	"testing"
 )
 
-// TestDeepMerge_ScalarOverride — child scalar overwrites parent scalar.
-func TestDeepMerge_ScalarOverride(t *testing.T) {
+// leafMerge is mergeInto(base, over) returning base, which it writes.
+func leafMerge(base, over map[string]any) map[string]any {
+	mergeInto(base, over)
+	return base
+}
+
+// TestMergeInto_ScalarOverride — child scalar overwrites parent scalar.
+func TestMergeInto_ScalarOverride(t *testing.T) {
 	t.Parallel()
 	base := map[string]any{"cpu": 70, "memory": 75}
 	over := map[string]any{"cpu": 85}
-	got := deepMerge(base, over)
+	got := leafMerge(base, over)
 
 	if got["cpu"] != 85 {
 		t.Errorf("cpu=%v, want 85", got["cpu"])
@@ -24,14 +30,14 @@ func TestDeepMerge_ScalarOverride(t *testing.T) {
 	if got["memory"] != 75 {
 		t.Errorf("memory=%v, want 75 (preserved)", got["memory"])
 	}
-	// base must not have been mutated
-	if base["cpu"] != 70 {
-		t.Errorf("deepMerge mutated base: base[cpu]=%v", base["cpu"])
+	// over must not have been mutated
+	if over["cpu"] != 85 || len(over) != 1 {
+		t.Errorf("mergeInto mutated over: %v", over)
 	}
 }
 
-// TestDeepMerge_NestedDictRecurse — nested dicts merge field-by-field.
-func TestDeepMerge_NestedDictRecurse(t *testing.T) {
+// TestMergeInto_NestedDictRecurse — nested dicts merge field-by-field.
+func TestMergeInto_NestedDictRecurse(t *testing.T) {
 	t.Parallel()
 	base := map[string]any{
 		"threshold": map[string]any{"cpu": 70, "memory": 75},
@@ -39,7 +45,7 @@ func TestDeepMerge_NestedDictRecurse(t *testing.T) {
 	over := map[string]any{
 		"threshold": map[string]any{"cpu": 85, "disk": 90},
 	}
-	got := deepMerge(base, over)
+	got := leafMerge(base, over)
 
 	th := got["threshold"].(map[string]any)
 	if th["cpu"] != 85 {
@@ -53,9 +59,9 @@ func TestDeepMerge_NestedDictRecurse(t *testing.T) {
 	}
 }
 
-// TestDeepMerge_ArrayReplaceNotConcat — KEY trap #7 from §8.11.2.
+// TestMergeInto_ArrayReplaceNotConcat — KEY trap #7 from §8.11.2.
 // Arrays are REPLACED by the override, not concatenated.
-func TestDeepMerge_ArrayReplaceNotConcat(t *testing.T) {
+func TestMergeInto_ArrayReplaceNotConcat(t *testing.T) {
 	t.Parallel()
 	base := map[string]any{
 		"receivers": []any{"email", "slack"},
@@ -63,7 +69,7 @@ func TestDeepMerge_ArrayReplaceNotConcat(t *testing.T) {
 	over := map[string]any{
 		"receivers": []any{"pagerduty"},
 	}
-	got := deepMerge(base, over)
+	got := leafMerge(base, over)
 
 	r := got["receivers"].([]any)
 	if len(r) != 1 {
@@ -74,14 +80,14 @@ func TestDeepMerge_ArrayReplaceNotConcat(t *testing.T) {
 	}
 }
 
-// TestDeepMerge_NilOptOutIsReservedKeysOnly — KEY trap #6 from §8.11.2.
+// TestMergeInto_NilOptOutIsReservedKeysOnly — KEY trap #6 from §8.11.2.
 // YAML null (`~`) in an override removes the key only when
 // the key is reserved (`_`-prefixed). On a threshold key it is a no-op,
 // because the emitting path (collector.go → Resolve) ignores it and
 // falls back to the platform default — deleting it here made /effective
 // contradict /metrics. Renamed from TestDeepMerge_NilDeletesKey, whose name
 // asserted the blanket rule that turned out to be the bug.
-func TestDeepMerge_NilOptOutIsReservedKeysOnly(t *testing.T) {
+func TestMergeInto_NilOptOutIsReservedKeysOnly(t *testing.T) {
 	t.Parallel()
 	base := map[string]any{
 		"_silent_mode": "warning",
@@ -93,7 +99,7 @@ func TestDeepMerge_NilOptOutIsReservedKeysOnly(t *testing.T) {
 		"alert_group":  nil,
 		"threshold":    map[string]any{"memory": nil, "connections": 50},
 	}
-	got := deepMerge(base, over)
+	got := leafMerge(base, over)
 
 	// Reserved (`_`-prefixed) key: the ADR-017 opt-out still applies.
 	if _, has := got["_silent_mode"]; has {
@@ -117,9 +123,9 @@ func TestDeepMerge_NilOptOutIsReservedKeysOnly(t *testing.T) {
 	}
 }
 
-// TestDeepMerge_MetadataNeverInherited — KEY trap #4 from §8.11.2.
+// TestMergeInto_MetadataNeverInherited — KEY trap #4 from §8.11.2.
 // `_metadata` in a parent is dropped when merging into a child.
-func TestDeepMerge_MetadataNeverInherited(t *testing.T) {
+func TestMergeInto_MetadataNeverInherited(t *testing.T) {
 	t.Parallel()
 	base := map[string]any{"threshold": map[string]any{"cpu": 70}}
 	// _metadata in the "override" side (which is where describe_tenant.py
@@ -131,7 +137,7 @@ func TestDeepMerge_MetadataNeverInherited(t *testing.T) {
 		"_metadata": map[string]any{"domain": "db"},
 		"threshold": map[string]any{"memory": 75},
 	}
-	got := deepMerge(base, defaultsAsOverride)
+	got := leafMerge(base, defaultsAsOverride)
 
 	if _, has := got["_metadata"]; has {
 		t.Errorf("_metadata should have been skipped, got %v", got["_metadata"])
@@ -142,10 +148,10 @@ func TestDeepMerge_MetadataNeverInherited(t *testing.T) {
 	}
 }
 
-// TestDeepMerge_DeepNesting exercises 4-level nesting (matches full-l0-l3's
+// TestMergeInto_DeepNesting exercises 4-level nesting (matches full-l0-l3's
 // fixture depth). Confirms recursion terminates and copies don't share
 // backing state.
-func TestDeepMerge_DeepNesting(t *testing.T) {
+func TestMergeInto_DeepNesting(t *testing.T) {
 	t.Parallel()
 	base := map[string]any{
 		"a": map[string]any{
@@ -163,10 +169,11 @@ func TestDeepMerge_DeepNesting(t *testing.T) {
 				"c": map[string]any{
 					"d": 99,
 				},
+				"f": map[string]any{"g": 3},
 			},
 		},
 	}
-	got := deepMerge(base, over)
+	got := leafMerge(base, over)
 
 	leaf := got["a"].(map[string]any)["b"].(map[string]any)["c"].(map[string]any)
 	if leaf["d"] != 99 {
@@ -175,22 +182,27 @@ func TestDeepMerge_DeepNesting(t *testing.T) {
 	if leaf["e"] != 2 {
 		t.Errorf("a.b.c.e=%v, want 2 (preserved from base)", leaf["e"])
 	}
-	// Mutate got deeply; base must be untouched.
+	// Mutate got deeply; over must be untouched: a value taken from over
+	// is a copy, so merging a shared parsed level in never writes it.
 	leaf["d"] = "MUTATED"
-	baseLeaf := base["a"].(map[string]any)["b"].(map[string]any)["c"].(map[string]any)
-	if baseLeaf["d"] != 1 {
-		t.Errorf("deep mutation leaked to base: base.a.b.c.d=%v", baseLeaf["d"])
+	got["a"].(map[string]any)["b"].(map[string]any)["f"].(map[string]any)["g"] = "MUTATED"
+	overB := over["a"].(map[string]any)["b"].(map[string]any)
+	if d := overB["c"].(map[string]any)["d"]; d != 99 {
+		t.Errorf("deep mutation leaked to over: over.a.b.c.d=%v", d)
+	}
+	if g := overB["f"].(map[string]any)["g"]; g != 3 {
+		t.Errorf("deep mutation leaked to over: over.a.b.f.g=%v", g)
 	}
 }
 
-// TestDeepMerge_TypeMismatchOverrides — when parent is a scalar and child is
+// TestMergeInto_TypeMismatchOverrides — when parent is a scalar and child is
 // a dict (or vice versa), child wins wholesale. This prevents a "dict expected"
 // panic and matches Python's `isinstance(... dict)` guard.
-func TestDeepMerge_TypeMismatchOverrides(t *testing.T) {
+func TestMergeInto_TypeMismatchOverrides(t *testing.T) {
 	t.Parallel()
 	base := map[string]any{"x": "scalar"}
 	over := map[string]any{"x": map[string]any{"y": 1}}
-	got := deepMerge(base, over)
+	got := leafMerge(base, over)
 	if _, ok := got["x"].(map[string]any); !ok {
 		t.Errorf("x should be a dict after type-mismatched override, got %T", got["x"])
 	}
@@ -198,7 +210,7 @@ func TestDeepMerge_TypeMismatchOverrides(t *testing.T) {
 	// Reverse direction
 	base2 := map[string]any{"x": map[string]any{"y": 1}}
 	over2 := map[string]any{"x": "scalar"}
-	got2 := deepMerge(base2, over2)
+	got2 := leafMerge(base2, over2)
 	if got2["x"] != "scalar" {
 		t.Errorf("x should be scalar after type-mismatch, got %T (%v)", got2["x"], got2["x"])
 	}

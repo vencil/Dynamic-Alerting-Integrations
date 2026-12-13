@@ -222,7 +222,7 @@ func collectDefaultsDiff(prefix string, a, b any, out *[]string) {
 // overridden by `tenantSrc`. A path is considered overridden if the
 // tenant has set the value at that path OR at any prefix of it (a
 // scalar/array at "thresholds" overrides "thresholds.cpu" because the
-// whole subtree is replaced by deepMerge semantics).
+// whole subtree is replaced by the leaf merge, mergeInto).
 //
 // An empty dotPaths slice returns true vacuously — callers in the
 // shadow-detection path only invoke this with non-empty changed-key
@@ -233,7 +233,7 @@ func collectDefaultsDiff(prefix string, a, b any, out *[]string) {
 // overridden", which leaves the defaults value visible — so a defaults
 // change at that path is NOT shadowed.
 //
-// The old comment justified this with "deepMerge treats null as delete
+// The old comment justified this with "the merge treats null as delete
 // key (ADR-017 trap #6)", which was backwards: deleting would have
 // removed the value, not left the default visible. #1339 narrowed the
 // delete to reserved (`_`-prefixed) keys, so on a threshold key null
