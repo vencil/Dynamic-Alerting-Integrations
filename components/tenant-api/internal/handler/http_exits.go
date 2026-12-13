@@ -84,7 +84,7 @@ type methodWriter struct {
 }
 
 func (w *methodWriter) WriteHeader(code int) {
-	if code == http.StatusMethodNotAllowed && !w.wrote && w.Header().Get("Content-Type") == "" {
+	if code == http.StatusMethodNotAllowed && !w.wrote && w.Header().Get("Content-Type") == "" { //nolint:forbidigo // a response header, not caller input (#4797)
 		w.wrote, w.replaced = true, true
 		WriteKind(w.ResponseWriter, w.r, errkind.MethodNotAllowed, msgMethodNotAllowed)
 		return
@@ -164,6 +164,13 @@ func Timeout(d time.Duration) func(http.Handler) http.Handler {
 // under way cannot be replaced: the connection is aborted
 // (http.ErrAbortHandler), so the client sees a failed read, not a truncated
 // answer it could take for a whole one.
+//
+// It answers every request alike: tenant-api has no route that hijacks the
+// connection (the event stream is SSE), so chi's skip for a request carrying
+// `Connection: Upgrade` is gone (#4797) — it let any caller turn a panic into
+// an empty 200. A route that hijacks would have to make answerWriter count
+// the hijack as written, or Recoverer writes the envelope to a hijacked
+// connection.
 func Recoverer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		aw := &answerWriter{ResponseWriter: w}
@@ -185,9 +192,6 @@ func Recoverer(next http.Handler) http.Handler {
 				// net/http closes it (HTTP/2: resets the stream) and logs
 				// nothing more for ErrAbortHandler.
 				panic(http.ErrAbortHandler)
-			}
-			if r.Header.Get("Connection") == "Upgrade" {
-				return
 			}
 			WriteKind(w, r, errkind.Internal, msgInternal)
 		}()
