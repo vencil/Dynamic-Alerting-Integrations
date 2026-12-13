@@ -231,7 +231,6 @@ on:
       - "tools/portal/src/interactive/tools/cli-playground/*"
       - "tools/portal/src/interactive/tools/config-diff/*"
       - "tools/portal/src/interactive/tools/config-lint/*"
-      - "tools/portal/src/interactive/tools/cost-estimator/*"
       - "tools/portal/src/interactive/tools/deployment-wizard/fixtures/*"
       - "tools/portal/src/interactive/tools/deployment-wizard/utils/*"
       - "tools/portal/src/interactive/tools/migration-roi-calculator/*"

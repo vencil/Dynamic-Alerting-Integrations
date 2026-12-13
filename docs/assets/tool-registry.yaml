@@ -716,27 +716,6 @@ tools:
   hub_section: advanced
   appears_in: []
   journey_phase: internal
-- key: cost-estimator
-  title:
-    en: Cost Estimator
-    zh: 成本估算器
-  file: interactive/tools/cost-estimator.jsx
-  audience:
-  - platform
-  - sre
-  - maintainer
-  icon: calculator
-  tags:
-  - cost
-  - estimation
-  - resources
-  - capacity
-  desc:
-    en: Estimate infrastructure costs based on tenant and pack configuration
-    zh: 依租戶與 pack 配置估算基礎設施成本
-  hub_section: advanced
-  appears_in: []
-  journey_phase: deploy
 - key: self-service-portal
   title:
     en: Tenant Self-Service Portal

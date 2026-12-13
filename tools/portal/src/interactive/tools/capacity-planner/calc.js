@@ -12,6 +12,9 @@ purpose: |
   +256MB Prom base, etc.) and makes them unit-testable. Behavior is unchanged:
   the orchestrator filters RULE_PACKS by selectedPacks and passes the result.
 
+  It is the one sizing model of the planner: the Cost tab (./cost.js) prices
+  these same estimates instead of sizing the deployment again.
+
   Public API:
     computeCapacityEstimates({ packs, tenantCount, instancesPerTenant, scrapeInterval, retentionDays })
       packs: array of { recording, alerts, metrics, seriesPerInstance }
@@ -38,7 +41,7 @@ function computeCapacityEstimates({ packs, tenantCount, instancesPerTenant, scra
   const tsdbBytes = totalSamples * 1.5;
   const tsdbGB = tsdbBytes / (1024 ** 3);
 
-  // Exporter memory: ~0.5 MB base + 0.1 KB per series
+  // Exporter memory: 50 MB base + 0.1 KB per series
   const exporterMB = 50 + (totalSeries * 0.1 / 1024);
 
   // Prometheus memory: ~2 bytes per active sample in head block (2h)
@@ -75,7 +78,5 @@ function computeCapacityEstimates({ packs, tenantCount, instancesPerTenant, scra
     samplesPerDay,
   };
 }
-
-// Legacy jsx-loader path: expose as window global (see PR-portal-12 / TD-030z).
 
 export { computeCapacityEstimates };

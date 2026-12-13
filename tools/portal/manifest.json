@@ -4,7 +4,7 @@
     "tenant-manager", "wizard",
     "alert-builder", "alert-noise-analyzer", "alert-timeline",
     "operator-setup-wizard", "rbac-setup-wizard", "cicd-setup-wizard", "deployment-wizard", "master-onboarding",
-    "architecture-quiz", "capacity-planner", "cli-playground", "config-diff", "config-lint", "cost-estimator", "dependency-graph",
+    "architecture-quiz", "capacity-planner", "cli-playground", "config-diff", "config-lint", "dependency-graph",
     "glossary", "health-dashboard", "migration-roi-calculator", "migration-simulator",
     "multi-tenant-comparison", "notification-previewer", "onboarding-checklist",
     "platform-demo", "platform-health", "playground", "promql-tester",

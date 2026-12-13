@@ -20,6 +20,14 @@ test.describe('Retired tool aliases @critical', () => {
     await expect(page).toHaveURL(/component=self-service-portal/);
   });
 
+  test('a merged tool opens on the tab that now holds it', async ({ page }) => {
+    await loadPortalTool(page, 'cost-estimator');
+    await expect(page).toHaveURL(/component=capacity-planner/);
+    await expect(page).toHaveURL(/tab=cost/);
+    await expect(page.getByRole('tab', { name: /Cost|成本/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('cost-total')).toBeVisible();
+  });
+
   test('a key retired without replacement says so', async ({ page }) => {
     await page.goto('../assets/jsx-loader.html?component=component-health');
     await expect(page.locator('body')).toContainText('was retired and has no replacement');
