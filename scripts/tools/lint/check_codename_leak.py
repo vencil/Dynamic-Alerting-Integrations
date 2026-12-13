@@ -1038,14 +1038,19 @@ def _loaded_data_files(sources: list[Path], unknown: list[str]) -> set[Path]:
     assets = REPO_ROOT / PORTAL_PAGE_DIR
     pages = [p for p in _asset_shipping.scan_files(REPO_ROOT)
              if p.suffix.lower() in PORTAL_PAGE_SUFFIXES]
-    for path in sorted(set(pages) | {s for s in sources if s.is_relative_to(REPO_ROOT)}):
+    page_set = set(pages)
+    for path in sorted(page_set | {s for s in sources if s.is_relative_to(REPO_ROOT)}):
         rel = path.relative_to(REPO_ROOT).as_posix()
+        # A bundle input runs in /assets/jsx-loader.html wherever it sits in
+        # the repo (#4570: one outside tools/portal/ and docs/ had no page
+        # base and raised); a page resolves against itself.
+        base = None if path in page_set else _asset_shipping.ASSETS_URL
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError) as e:
             unknown.append(f"{rel}: cannot be read as UTF-8 ({e})")
             continue
-        for expr, url in _asset_shipping.extract_references(rel, text):
+        for expr, url in _asset_shipping.extract_references(rel, text, base=base):
             if not url:
                 if f"{rel}::{expr}" not in _asset_shipping.EXEMPTIONS:
                     unknown.append(f"{rel}: loads `{' '.join(expr.split())[:120]}`, "

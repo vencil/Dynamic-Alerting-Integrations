@@ -1115,3 +1115,25 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
             hook_id, sorted(fired ^ (scanned | pages | unshipped)))
     assert {"docs/adr/UPPER.MD", "docs/getting-started/Mixed.Md", "docs/x.markdown",
             "docs/integration/n.MD"} <= scanned
+
+
+@pytest.mark.parametrize("lib,rc", [
+    ("export const v = 1;\n", 0),
+    # its load resolves against the page the bundle runs in, /assets/
+    ("export const v = () => fetch('page.json');\n", 1),
+])
+def test_a_bundle_input_outside_the_portal_and_docs_is_read(tmp_path, monkeypatch, capsys, lib, rc):
+    """#4570 (CodeRabbit round 7): a source the bundle imports from elsewhere
+    in the repo (``lib/x.js``) made ``page_base`` raise an uncaught
+    DockerfileParseError: there is no page for ``lib/``. Bundled, its
+    relative loads resolve against the document the bundle runs in."""
+    _require_bundler()
+    root = _portal_fixture(tmp_path, files={
+        "src/tool.jsx": "import { v } from '../../../lib/x.js';\n"
+                        "export default () => { String(v); return <p>x</p>; };\n"},
+        repo_files={"lib/x.js": lib, "docs/assets/page.json": '{"t": "Wave 2"}\n'})
+    _use_fixture(monkeypatch, root)
+    got, out = _layer1(monkeypatch, capsys, "--ci")
+    assert got == rc, out
+    if rc == 1:
+        assert "docs/assets/page.json:1: [Wave N]" in out, out

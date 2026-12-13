@@ -312,13 +312,19 @@ def _to_url(base: str, literal: str) -> str | None:
     return url + "/" if joined.endswith("/") and not url.endswith("/") else url
 
 
-def extract_references(rel_path: str, text: str) -> list[tuple[str, str]]:
+def extract_references(rel_path: str, text: str, *,
+                       base: str | None = None) -> list[tuple[str, str]]:
     """Return ``(expression, url-or-empty)`` pairs for every load site.
 
     An empty url marks an unresolvable expression (EXEMPTIONS territory). A url
     ending in ``/`` is a directory requirement from a runtime-assembled path.
+    *base* is the URL directory relative references resolve against; by
+    default the page base of *rel_path* (:func:`page_base`). A bundle input
+    passes ``ASSETS_URL`` wherever it sits in the repo: bundled, it runs in
+    ``/assets/jsx-loader.html``.
     """
-    base = page_base(rel_path)
+    if base is None:
+        base = page_base(rel_path)
     found: list[tuple[str, str]] = []
     seen: set[str] = set()
 
