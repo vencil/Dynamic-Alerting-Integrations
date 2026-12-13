@@ -536,7 +536,9 @@ for (const f of files) {
     } else if (n.kind === K.ExportAssignment && n.expression.kind === K.Identifier) {
       exportsOut.push({ spec: null, imported: n.expression.text, exported: 'default' });
     } else if (n.kind === K.CallExpression && (n.expression.kind === K.ImportKeyword
-               || (n.expression.kind === K.Identifier && n.expression.text === 'require'))) {
+               || (n.expression.kind === K.Identifier && n.expression.text === 'require'
+                   // a local that shadows the loader is another function (#4570)
+                   && !shadowed(n.expression)))) {
       const a = n.arguments[0];
       modules.push({ kind: 'dynamic', spec: literal(a) ? a.text : null,
                      line: line(n.getStart(sf)), text: n.getText(sf) });

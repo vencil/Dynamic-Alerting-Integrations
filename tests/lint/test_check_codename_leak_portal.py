@@ -688,6 +688,12 @@ def test_require_other_than_a_direct_literal_call_is_exit_2(tmp_path, monkeypatc
     "export function g(o: any) { const { require } = o; return [require].length; }\n",
     "export const g = () => { try { return 1; } catch (require) { return [require].length; } };\n",
     "export const g = () => ({ require: 1 }).require + [1].length;\n",
+    # #4570 (CodeRabbit round 7): a CALL of a shadowing local is not the
+    # module loader either — neither with a computed argument nor with a
+    # literal naming the fetch module.
+    "export const g = (require: (s: string) => number, s: string) => require(s);\n",
+    "export function g(s: string) { const require = (x: string) => x.length; return require(s); }\n",
+    f"export const g = (require: (s: string) => number) => require('{_API_FROM_SRC}');\n",
 ])
 def test_a_shadowed_require_or_a_key_is_not_judged(tmp_path, monkeypatch, capsys, body):
     """The allowlist is about the module `require`: a local declaration that
