@@ -122,7 +122,7 @@ test.describe('Portal Home Page @critical', () => {
 // These guard behaviour that had NO e2e coverage before this change.
 //
 // Audience reference (from the #linter-cards mirror / tool-registry SSOT):
-//   platform-health → audience "platform" (button role)
+//   capacity-planner → audience "platform" (button role)
 //   roi-calculator  → audience "maintainer" (NO button → only visible in All)
 //   alert-timeline  → audience "domain,tenant"
 // Cards render with href="...?component=<key>", so we target them by that
@@ -131,18 +131,18 @@ test.describe('Portal Home Page @critical', () => {
 test.describe('Portal Home — role filter (LD-1 union) @critical', () => {
   // Wait until the async tool-registry fetch has injected the dynamic cards.
   async function waitForCards(page) {
-    // Gate on the platform-health sentinel's PRESENCE (toHaveCount), not on the
+    // Gate on the capacity-planner sentinel's PRESENCE (toHaveCount), not on the
     // first card being visible: renderTools() injects every container in one
-    // synchronous pass, so once platform-health exists all cards exist — and a
+    // synchronous pass, so once capacity-planner exists all cards exist — and a
     // count check is order-independent. (A `.first().toBeVisible()` gate would
     // hang in test (d), where a reload restores a persisted filter that may
     // hide the first DOM card even though rendering already finished.)
     await expect(
-      page.locator('.cards a.card[href*="component=platform-health"]')
+      page.locator('.cards a.card[href*="component=capacity-planner"]')
     ).toHaveCount(1, { timeout: 10000 });
   }
 
-  const platformHealth = '.cards a.card[href*="component=platform-health"]'; // platform
+  const capacityPlanner = '.cards a.card[href*="component=capacity-planner"]'; // platform
   const roiCalculator = '.cards a.card[href*="component=roi-calculator"]';   // maintainer
   const alertTimeline = '.cards a.card[href*="component=alert-timeline"]'; // domain,tenant
 
@@ -154,8 +154,8 @@ test.describe('Portal Home — role filter (LD-1 union) @critical', () => {
     await page.locator('.role-filter[data-role="platform"]').click();
     await page.locator('.role-filter[data-role="tenant"]').click();
 
-    // platform-health hits "platform" → visible.
-    await expect(page.locator(platformHealth)).toHaveAttribute('data-hidden', 'false');
+    // capacity-planner hits "platform" → visible.
+    await expect(page.locator(capacityPlanner)).toHaveAttribute('data-hidden', 'false');
     // alert-timeline hits "tenant" → visible.
     await expect(page.locator(alertTimeline)).toHaveAttribute('data-hidden', 'false');
     // roi-calculator is "maintainer" → matches NEITHER selected role → hidden.
@@ -173,14 +173,14 @@ test.describe('Portal Home — role filter (LD-1 union) @critical', () => {
 
     const platformBtn = page.locator('.role-filter[data-role="platform"]');
 
-    // Select platform: roi-calculator (maintainer) hidden, platform-health shown.
+    // Select platform: roi-calculator (maintainer) hidden, capacity-planner shown.
     await platformBtn.click();
     await expect(page.locator(roiCalculator)).toHaveAttribute('data-hidden', 'true');
 
     // Toggle the SAME button off → set empty → invariant snaps back to All.
     await platformBtn.click();
     await expect(page.locator(roiCalculator)).toHaveAttribute('data-hidden', 'false');
-    await expect(page.locator(platformHealth)).toHaveAttribute('data-hidden', 'false');
+    await expect(page.locator(capacityPlanner)).toHaveAttribute('data-hidden', 'false');
 
     // "All" is active again; the toggled role button is not.
     await expect(page.locator('#filter-all')).toHaveClass(/active/);
@@ -217,7 +217,7 @@ test.describe('Portal Home — role filter (LD-1 union) @critical', () => {
     await expect(page.locator('.role-filter[data-role="platform"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#filter-all')).not.toHaveClass(/active/);
     await expect(page.locator(roiCalculator)).toHaveAttribute('data-hidden', 'true');
-    await expect(page.locator(platformHealth)).toHaveAttribute('data-hidden', 'false');
+    await expect(page.locator(capacityPlanner)).toHaveAttribute('data-hidden', 'false');
   });
 
   test('(e) view-state hint is symmetric and never shows a "0 tools" flash', async ({ page }) => {

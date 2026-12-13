@@ -196,7 +196,7 @@ repo 與 issues 皆 **PUBLIC**、公開寫入**不可逆**（索引/fork/存檔�
 
 ## 互動工具變更 SOP
 
-專案有 **41 個 JSX 互動工具**（v2.8.0 Phase .c 期間自 39 增至 43：master-onboarding / alert-builder / routing-trace / simulate-preview），Source of Truth 檔案：
+專案有 **40 個 JSX 互動工具**（v2.8.0 Phase .c 期間自 39 增至 43：master-onboarding / alert-builder / routing-trace / simulate-preview），Source of Truth 檔案：
 
 | 檔案 | 用途 |
 |------|------|

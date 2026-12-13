@@ -6,7 +6,7 @@ purpose: |
   here it is a static, self-contained demo payload (docs-site / GitHub
   Pages fallback — no backend required).
 
-  Extracted from platform-health.jsx in the da-portal ROI refactor
+  Extracted from the former platform-health.jsx in the da-portal ROI refactor
   (Wave 5b). Pure data — no React, no side effects. Behavior contract:
   byte-identical to the inline `PLATFORM_DATA` const that lived in the
   orchestrator before decomposition.

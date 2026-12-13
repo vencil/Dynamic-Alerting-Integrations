@@ -35,6 +35,13 @@ test.describe('Retired tool aliases @critical', () => {
     await expect(page.getByRole('tab', { name: /Migration|遷移效益/ })).toHaveAttribute('aria-selected', 'true');
   });
 
+  test('the old Platform Health key opens the Health Dashboard on its Platform view', async ({ page }) => {
+    await loadPortalTool(page, 'platform-health');
+    await expect(page).toHaveURL(/component=health-dashboard/);
+    await expect(page).toHaveURL(/tab=platform/);
+    await expect(page.getByRole('tab', { name: /Platform view|平台檢視/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
   test('a key retired without replacement says so', async ({ page }) => {
     await page.goto('../assets/jsx-loader.html?component=component-health');
     await expect(page.locator('body')).toContainText('was retired and has no replacement');

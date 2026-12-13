@@ -2,7 +2,7 @@
 title: "Platform Health — ReloadTimeline"
 purpose: |
   Recent-events timeline (reload / update / alert / state) with an icon,
-  description and timestamp per row. Extracted from platform-health.jsx
+  description and timestamp per row. Extracted from the former platform-health.jsx
   (da-portal ROI refactor Wave 5b).
 
   Design-token migration (ADR-014 Option A): Tailwind palette classes →

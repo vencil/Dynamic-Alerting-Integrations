@@ -7,7 +7,7 @@
     "architecture-quiz", "capacity-planner", "cli-playground", "config-diff", "config-lint", "dependency-graph",
     "glossary", "health-dashboard", "migration-simulator",
     "multi-tenant-comparison", "notification-previewer", "onboarding-checklist",
-    "platform-demo", "platform-health", "playground", "promql-tester",
+    "platform-demo", "playground", "promql-tester",
     "release-notes-generator", "roi-calculator", "routing-trace",
     "rule-pack-detail", "rule-pack-matrix", "rule-pack-selector",
     "runbook-viewer", "schema-explorer", "self-service-portal",

@@ -2,14 +2,6 @@
 title: "Platform Health Dashboard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "platform-health/fixtures/platform-data.js",
-  "platform-health/components/StatusDot.jsx",
-  "platform-health/components/ComponentHealth.jsx",
-  "platform-health/components/TenantOverview.jsx",
-  "platform-health/components/RulePackDistribution.jsx",
-  "platform-health/components/ReloadTimeline.jsx"
-]
 ---
 
 import React from 'react';
@@ -18,17 +10,17 @@ import React from 'react';
 // imports. The browser loads the esbuild dist bundle (TD-030z removed the
 // legacy jsx-loader relative-import transform + dependencies-walk), so
 // these ESM imports are what's load-bearing at runtime.
-import { StatusDot } from './platform-health/components/StatusDot.jsx';
-import { ComponentHealth } from './platform-health/components/ComponentHealth.jsx';
-import { TenantOverview } from './platform-health/components/TenantOverview.jsx';
-import { RulePackDistribution } from './platform-health/components/RulePackDistribution.jsx';
-import { ReloadTimeline } from './platform-health/components/ReloadTimeline.jsx';
-import { PLATFORM_HEALTH_DATA } from './platform-health/fixtures/platform-data.js';
+import { StatusDot } from './components/StatusDot.jsx';
+import { ComponentHealth } from './components/ComponentHealth.jsx';
+import { TenantOverview } from './components/TenantOverview.jsx';
+import { RulePackDistribution } from './components/RulePackDistribution.jsx';
+import { ReloadTimeline } from './components/ReloadTimeline.jsx';
+import { PLATFORM_HEALTH_DATA } from './fixtures/platform-data.js';
 
 const t = window.__t || ((zh, en) => en);
 
 /* ── Main Dashboard ── */
-export default function PlatformHealth() {
+function PlatformTab() {
   const tenantCount = PLATFORM_HEALTH_DATA.tenants.length;
   const packCount = PLATFORM_HEALTH_DATA.prometheus.rulePacksActive;
   const ruleCount = PLATFORM_HEALTH_DATA.prometheus.rulesLoaded;
@@ -90,3 +82,5 @@ export default function PlatformHealth() {
     </div>
   );
 }
+
+export { PlatformTab };

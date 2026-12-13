@@ -308,26 +308,6 @@ tools:
   hub_section: interactive
   appears_in: []
   journey_phase: configure
-- key: platform-health
-  title:
-    en: Platform Health Dashboard
-    zh: 平台健康儀表板
-  file: interactive/tools/platform-health.jsx
-  audience:
-  - platform
-  icon: dashboard
-  tags:
-  - health
-  - dashboard
-  - monitoring
-  - overview
-  - operations
-  desc:
-    en: Component status, tenant overview, Rule Pack distribution, event timeline
-    zh: 元件狀態、Tenant 概覽、Rule Pack 分佈、事件時間軸
-  hub_section: interactive
-  appears_in: []
-  journey_phase: monitor
 - key: migration-simulator
   title:
     en: Migration Simulator
@@ -404,8 +384,8 @@ tools:
   - health
   - demo
   desc:
-    en: Simulated tenant health
-    zh: 模擬租戶健康狀態
+    en: Simulated health, per tenant and platform-wide (components, Rule Packs, reloads)
+    zh: 模擬健康狀態：單一租戶，或整個平台（元件、Rule Pack、重載）
   hub_section: advanced
   appears_in:
   - docs/scenarios/shadow-monitoring-cutover.md
