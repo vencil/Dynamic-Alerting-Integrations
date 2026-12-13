@@ -537,7 +537,8 @@ window.addEventListener('pageshow', function(e) {
    * just long enough for tests / users to see a flicker.
    */
   function loadDistBundle(name) {
-    var distUrl = '../assets/dist/' + name + '.js';
+    // const: the asset-shipping lint traces only a binding the language keeps to one value
+    const distUrl = '../assets/dist/' + name + '.js';
     var script = document.createElement('script');
     script.type = 'module';
     script.src = distUrl;

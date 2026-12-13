@@ -253,40 +253,27 @@ def _leading_literal(expr: str) -> tuple[str, bool] | None:
     return None
 
 
-def _assignments(text: str, name: str) -> int:
-    """How many times *name* is given a value in *text*: a declaration's
-    ``=``, a plain or compound assignment, a default parameter, a
-    destructuring target (``[name] = …``, ``({ k: name } = …)``) and a
-    for-in/of variable. Not ``==``, ``=>``, nor a property ``x.name =``
-    (another binding).
-
-    Matched on the text, so it over-counts and never under-counts what it
-    lists: a JSX attribute ``name={…}``, or ``name = 1`` inside a string,
-    counts too — the name then reads as unresolvable (exit 2), never as a
-    wrong URL."""
-    word = r"(?<![\w$.])" + re.escape(name) + r"(?![\w$])"
-    plain = re.findall(
-        word + r"\s*(?:\*\*|<<|>>>?|\?\?|\|\||&&|[-+*/%&|^])?=(?![=>])", text)
-    loops = re.findall(
-        r"\bfor\s*(?:await\s*)?\(\s*(?:(?:const|let|var)\s+)?"
-        + re.escape(name) + r"\s+(?:of|in)\b", text)
-    # inside a `[`/`{` pattern whose closing bracket is followed by `=`
-    patterns = re.findall(
-        r"[\[{][^;=\n]*?" + word + r"[^;=\n]*?[\]}]\s*\)?\s*=(?![=>])", text)
-    return len(plain) + len(loops) + len(patterns)
-
-
 def _assignment_rhs(text: str, name: str) -> str | None:
-    """Find ``const|let|var <name> = <rhs>`` in the same file and return the
-    rhs — only when that is the one value the name is ever given (#4570): a
-    `let` assigned again, or a name declared twice, has a value the first
-    declaration does not tell."""
-    match = re.search(
-        r"\b(?:const|let|var)\s+" + re.escape(name) + r"\s*=\s*", text
-    )
-    if match is None or _assignments(text, name) != 1:
+    """Find ``const <name> = <rhs>`` in the same file and return the rhs —
+    only when it is the file's one declaration of *name* (#4570).
+
+    A ``const`` is the one binding the language itself keeps to one value:
+    assigning it again, destructuring included, is a TypeError. A ``let`` or
+    ``var`` may be given another value in shapes no text match can list (a
+    destructuring pattern over lines, with a default or a comment inside, a
+    for-in/of variable, ``+=``), so a name declared with either is not traced
+    and reads as unresolvable (exit 2), never as a wrong URL.
+
+    NOT COVERED: scopes. A parameter or inner declaration of the same name is
+    another binding, read past as before; two ``const`` declarations of it
+    (two scopes) are not traced."""
+    word = re.escape(name) + r"(?![\w$])"
+    if re.search(r"\b(?:let|var)\s+" + word, text):
         return None
-    return _read_expression(text, match.end())
+    decls = list(re.finditer(r"\bconst\s+" + word + r"\s*=\s*", text))
+    if len(decls) != 1:
+        return None
+    return _read_expression(text, decls[0].end())
 
 
 def _resolve(expr: str, text: str, depth: int = 0) -> tuple[str, bool] | None:

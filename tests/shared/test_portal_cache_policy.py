@@ -129,7 +129,7 @@ def test_the_loader_asks_for_dist_entry_names() -> None:
     """The loader lives at /assets/; it must build the entry URL the configs
     revalidate, ../assets/dist/<name>.js."""
     html = _LOADER.read_text(encoding="utf-8")
-    assert re.search(r"var distUrl = '\.\./assets/dist/' \+ name \+ '\.js';", html), (
+    assert re.search(r"(?:const|var) distUrl = '\.\./assets/dist/' \+ name \+ '\.js';", html), (
         "jsx-loader.html no longer builds ../assets/dist/<name>.js")
 
 

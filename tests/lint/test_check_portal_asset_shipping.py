@@ -183,7 +183,7 @@ class TestNoFalsePositives:
         """`COPY docs/assets/dist/ …` must satisfy a dynamic `dist/` path."""
         root = _tree(tmp_path, sources={
             "docs/assets/jsx-loader.html":
-                "<script>var d = '../assets/dist/' + name + '.js';"
+                "<script>const d = '../assets/dist/' + name + '.js';"
                 " script.src = d;</script>",
         })
         assert gate.audit(root)[0] == []
@@ -302,6 +302,18 @@ class TestReassignedNamesAreNotTraced:
         "let p = '/assets/a.json';\n({ p } = o);\nfetch(p);\n",
         "let p = '/assets/a.json';\n({ k: p } = o);\nfetch(p);\n",
         "let p = '/assets/a.json';\nfor (p of list) fetch(p);\n",
+        # #4825 review: a pattern written over several lines
+        "let p = '/assets/a.json';\n[\n  p\n] = ['/assets/b.json'];\nfetch(p);\n",
+        "let p = '/assets/a.json';\n({\n  k: p,\n} = o);\nfetch(p);\n",
+        # #4825 blind review: a default or a comment inside the pattern
+        "let p = '/assets/a.json';\n[\n  p, // the fallback = default\n] = [x];\nfetch(p);\n",
+        "let p = '/assets/a.json';\n({\n  // a; b\n  k: p,\n} = o);\nfetch(p);\n",
+        "let p = '/assets/a.json';\n[q = 1, p] = arr;\nfetch(p);\n",
+        "let p = '/assets/a.json';\n({\n  k: { m: p },\n  n = 2,\n} = o);\nfetch(p);\n",
+        # a `let` / `var` is not traced at all: the language does not keep it to one value
+        "let p = '/assets/a.json';\nfetch(p);\n",
+        "var p = '/assets/a.json';\nfetch(p);\n",
+        "const p = '/assets/a.json';\nfunction f() { const p = '/assets/b.json'; }\nfetch(p);\n",
     ])
     def test_a_name_given_another_value_is_unresolvable(self, text):
         assert [u for _e, u in gate.extract_references(self.JS, text)] == [""], text
@@ -314,6 +326,8 @@ class TestReassignedNamesAreNotTraced:
         "const p = '/assets/a.json';\nconst o = { p };\nfetch(p);\n",
         "const p = '/assets/a.json';\nconst { q } = { q: p };\nfetch(p);\n",
         "const p = '/assets/a.json';\nconst [a] = [p];\nfetch(p);\n",
+        "const p = '/assets/a.json';\nconst o = {\n  p,\n};\nfetch(p);\n",
+        "const p = '/assets/a.json';\nconst [a] = [\n  p,\n];\nfetch(p);\n",
     ])
     def test_one_value_is_still_traced(self, text):
         assert [u for _e, u in gate.extract_references(self.JS, text)] == ["/assets/a.json"], text

@@ -76,9 +76,9 @@ def _site_relative(p: str, site_url: str | None) -> str | None:
     elif p.startswith("/"):
         if not site_url:
             return None
-        path = p
+        path = url.path       # a query or fragment is not part of the path
     else:
-        return posixpath.normpath(p.replace("\\", "/"))
+        return posixpath.normpath(url.path.replace("\\", "/"))
     path = posixpath.normpath(path) + ("/" if path.endswith("/") else "")
     return path[len(base):] if path.startswith(base) else None
 
@@ -121,6 +121,7 @@ def test_no_nav_entry_points_under_internal():
     ([{"A": "scenarios/a.md"}, {"B": "https://example.com/internal/x"}], []),
     ([{"A": "internalx/a.md"}], []),
     ([{"A": "a/../internal/w.md"}], ["a/../internal/w.md"]),
+    ([{"A": "internal/v.md#/../../a"}], ["internal/v.md#/../../a"]),
 ])
 def test_the_guard_reads_every_shape_of_nav_entry(nav, hit):
     assert internal_entries(nav) == hit
@@ -147,6 +148,9 @@ _SITE = "https://example.org/Proj/"
     ("/Proj/a/../internal/x/", True),
     ("https://example.org:8443/Proj/internal/x/", False),
     ("https://example.org/Proj/internal/../a/", False),
+    # #4825 review: dot segments in a fragment or query are not the path's
+    ("/Proj/internal/x/#/../../../scenarios/", True),
+    ("/Proj/internal/x/?q=/../../../scenarios/", True),
 ])
 def test_a_link_under_site_url_is_a_page_of_the_site(entry, hit):
     assert internal_entries([{"A": entry}], _SITE) == ([entry] if hit else [])

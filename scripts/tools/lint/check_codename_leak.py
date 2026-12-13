@@ -678,6 +678,11 @@ for (const f of files) {
   };
   const visit = (n) => {
     if (n.kind === K.Identifier && n.text === FETCH) onFetchName(n);
+    // `export { 'fetchPageData' as get } from`: a module name may be a string
+    if (n.kind === K.StringLiteral && n.text === FETCH && n.parent
+        && (n.parent.kind === K.ImportSpecifier || n.parent.kind === K.ExportSpecifier)) {
+      onFetchName(n);
+    }
     if (n.kind === K.ElementAccessExpression) onElementAccess(n);
     onModule(n);
     onEval(n);
@@ -1172,9 +1177,11 @@ def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
             if node.tag != "tag:yaml.org,2002:str":
                 continue
             first, last = node.start_mark.line, node.end_mark.line
+            # a block scalar's first line is its header (`| # note`), not text
+            body = first + 1 if node.style in ("|", ">") else first
             if node.style in (None, "|", ">") and last > first:
                 raw: set[tuple[str, str]] = set()
-                for i in range(first, min(last, len(lines) - 1) + 1):
+                for i in range(body, min(last, len(lines) - 1) + 1):
                     seg = lines[i]
                     if i == last:
                         seg = seg[:node.end_mark.column]

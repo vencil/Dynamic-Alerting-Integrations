@@ -538,6 +538,10 @@ def test_a_fetched_yaml_file_is_scanned(tmp_path, monkeypatch, capsys, name, bod
     ('t: "a\\nWave 2"\n', [1]),            # an escaped newline: one source line
     ("desc: >\n  fine Wave\n  2\n", [1]),   # folded: the match is in the value only
     ("k: &x Wave 2\nj: *x\n", [1]),
+    # #4825 review: a block scalar's header comment is not its text
+    ("desc: | # Wave 2\n  fine\n", []),
+    ("desc: > # Wave 2\n  fine\n", []),
+    ("desc: |\n  Wave 2\n", [2]),
 ])
 def test_a_yaml_scalar_is_reported_at_its_source_line(body, lines):
     """#4570: a block, folded or multi-line plain scalar was reported at its
@@ -629,6 +633,9 @@ _EVAL_WHY = "code built at run time"
     ("fetchPageData('missing.json')", "", None, None, "docs/assets/missing.json is not a file"),
     ("get('page.json')", "", f"import {{ fetchPageData as get }} from '{_FROM_TOOL}';\n", None,
      "fetchPageData as get"),
+    # #4825 review: a module name written as a string literal (ES2022)
+    ("get('page.json')", "", f"import {{ 'fetchPageData' as get }} from '{_FROM_TOOL}';\n", None,
+     "'fetchPageData' as get"),
     # N4: an element access the lint cannot resolve, on a module that holds it
     ("api['fetchPageData'](name)", "const name = 'page.json';\n", _NS, None,
      "not a call with a string literal"),
@@ -690,6 +697,21 @@ def test_a_fetch_whose_file_cannot_be_told_is_exit_2(tmp_path, monkeypatch, caps
     assert rc == 2, out
     assert why in out and "src/tool.jsx:" in out, out
     assert "runtime data was not scanned" in out, out
+
+
+def test_a_barrel_re_exporting_fetch_under_a_string_name_is_exit_2(tmp_path, monkeypatch,
+                                                                    capsys):
+    """#4825 review: `export { 'fetchPageData' as get } from` hands the loader
+    on under another name; the barrel is where that is told."""
+    _require_bundler()
+    files = {"src/barrel9.js": "export { 'fetchPageData' as get } from"
+             " './interactive/tools/_common/api/api-fetch.js';\n"}
+    _use_fixture(monkeypatch, _fetching_fixture(
+        tmp_path, "get('page.json')", imports="import { get } from './barrel9.js';\n",
+        files=files))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2, out
+    assert "src/barrel9.js:1: 'fetchPageData' as get" in out, out
 
 
 @pytest.mark.parametrize("call,imports,files", [
