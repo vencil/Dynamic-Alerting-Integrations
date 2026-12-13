@@ -303,9 +303,9 @@ def _reset_exit_state():
     """A tool run in-process may leave `_lib_exitcodes`' process-global exit
     state behind: the caller-error and crash codes it set (no tool does
     since #3393; tenant_verify set 1 until then), a stdout failure it said
-    (#3124: the next test's would go unsaid), a best-effort delivery or a
-    Report's own failure line (#3450, #3558: the next test's run would keep
-    a status a failed stdout must replace), its stdout owner (#3107). None
+    (#3124: the next test's would go unsaid), a Report's own failure line
+    (#3450: the next test's stdout failure would be worded by this tool),
+    its stdout owner (#3107). None
     of it may outlive that test. Idempotent reset of every piece, not
     save-then-restore (see test-map.md)."""
     yield

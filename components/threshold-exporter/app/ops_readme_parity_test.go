@@ -6,9 +6,11 @@ package main
 // copy drifted: it lacked /api/v1/tenants/simulate). This test keeps both
 // tables honest against the source.
 //
-// Source side is read with go/ast over this package's non-test files
-// (http.ServeMux cannot list its routes):
-//   - paths: the string literal passed to Handle / HandleFunc in buildMux;
+// Source side:
+//   - paths: the route table routes() that buildMux registers, read at run
+//     time, the method stripped from each pattern;
+//
+// and, read with go/ast over this package's non-test files:
 //   - flags: flag.<Type>Var(&v, "<name>", <default>, _) — name, bound
 //     variable, and a default that is a literal, N*time.<Unit>, or a constant
 //     defined that way;
@@ -134,37 +136,21 @@ func opsParsePackage(t *testing.T) (*token.FileSet, []*ast.File) {
 	return fset, files
 }
 
-func opsSourceRoutes(t *testing.T, fset *token.FileSet, files []*ast.File) map[string]string {
+// opsSourceRoutes is the paths routes() registers, method stripped, each with
+// where it is declared.
+func opsSourceRoutes(t *testing.T) map[string]string {
 	t.Helper()
+	m := newTestManager(nil)
 	out := map[string]string{}
-	found := false
-	for _, f := range files {
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Name.Name != "buildMux" {
-				continue
-			}
-			found = true
-			ast.Inspect(fn, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				if _, name := opsSelectorCall(call); name != "Handle" && name != "HandleFunc" {
-					return true
-				}
-				pos := fset.Position(call.Pos()).String()
-				path, ok := opsStrLit(call.Args[0])
-				if !ok {
-					t.Fatalf("%s: route pattern is not a string literal; this test cannot read it", pos)
-				}
-				out[path] = pos
-				return true
-			})
+	for _, rt := range routes(m, NewThresholdCollector(m)) {
+		path := rt.pattern
+		if _, p, ok := strings.Cut(rt.pattern, " "); ok { // "GET /path"
+			path = p
 		}
+		out[path] = "routes.go (" + rt.pattern + ")"
 	}
-	if !found {
-		t.Fatal("buildMux not found; the endpoint half of this test reads its Handle / HandleFunc calls")
+	if len(out) == 0 {
+		t.Fatal("routes() is empty; the endpoint half of this test reads the route table")
 	}
 	return out
 }
@@ -342,8 +328,7 @@ var (
 )
 
 func TestEndpointsReadmeParity(t *testing.T) {
-	fset, files := opsParsePackage(t)
-	src := opsSourceRoutes(t, fset, files)
+	src := opsSourceRoutes(t)
 	lines, first := opsReadmeSection(t, "### 3.1 Endpoints")
 	rows, lineNos := opsTableRows(lines, first)
 	doc := map[string]int{}
@@ -359,7 +344,7 @@ func TestEndpointsReadmeParity(t *testing.T) {
 	}
 	// Guard against an empty-vs-empty pass if a matcher stops matching.
 	if len(src) < 5 || len(doc) < 5 {
-		t.Fatalf("parsed too little: %d routes in buildMux, %d README rows", len(src), len(doc))
+		t.Fatalf("parsed too little: %d routes in routes(), %d README rows", len(src), len(doc))
 	}
 	for p, pos := range src {
 		if _, ok := doc[p]; !ok {

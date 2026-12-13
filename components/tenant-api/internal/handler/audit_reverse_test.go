@@ -99,7 +99,7 @@ func serveAuditReverse(t *testing.T, d *Deps, id, query, groups, orgClaim string
 		req.Header.Set(auditOrgClaimHeader, orgClaim)
 	}
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(auditRoute(d, GetTenantAccessReport(d)), d.RBAC, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(auditRoute(d, accessReportRoute(d)), d.RBAC, rbac.PermRead, nil).ServeHTTP(w, req)
 	return w
 }
 

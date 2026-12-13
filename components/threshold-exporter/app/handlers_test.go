@@ -46,7 +46,7 @@ func TestConfigViewHandler_RegexLabels(t *testing.T) {
 	}
 
 	manager := newTestManager(cfg)
-	handler := configViewHandler(manager)
+	handler := exporterMux(manager)
 	req := httptest.NewRequest("GET", "/api/v1/config", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -79,7 +79,7 @@ func TestConfigViewHandler_ScheduledOverrideCount(t *testing.T) {
 	}
 
 	manager := newTestManager(cfg)
-	handler := configViewHandler(manager)
+	handler := exporterMux(manager)
 	req := httptest.NewRequest("GET", "/api/v1/config", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -106,7 +106,7 @@ func TestConfigViewHandler_AtTimeOverride(t *testing.T) {
 	}
 
 	manager := newTestManager(cfg)
-	handler := configViewHandler(manager)
+	handler := exporterMux(manager)
 
 	// Request with ?at= inside the window (03:00 UTC)
 	req := httptest.NewRequest("GET", "/api/v1/config?at=2026-01-15T03:00:00Z", nil)
@@ -169,7 +169,7 @@ func TestReadyHandler_Loaded(t *testing.T) {
 func TestConfigViewHandler_NilConfig(t *testing.T) {
 	t.Parallel()
 	manager := newTestManager(nil)
-	handler := configViewHandler(manager)
+	handler := exporterMux(manager)
 
 	req := httptest.NewRequest("GET", "/api/v1/config", nil)
 	rec := httptest.NewRecorder()
@@ -195,15 +195,16 @@ func TestConfigViewHandler_InvalidAtParam(t *testing.T) {
 	}
 
 	manager := newTestManager(cfg)
-	handler := configViewHandler(manager)
+	handler := exporterMux(manager)
 
 	req := httptest.NewRequest("GET", "/api/v1/config?at=invalid-time", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
+	// A time that does not parse is a 400, not the page resolved at now.
 	body := rec.Body.String()
-	if !strings.Contains(body, "invalid ?at= param") {
-		t.Errorf("expected 'invalid ?at= param' message, got:\n%s", body)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(body, `query parameter "at" must be an RFC 3339 time`) || strings.Contains(body, "Config loaded") {
+		t.Errorf("got %d:\n%s\nwant 400 naming ?at= and no page", rec.Code, body)
 	}
 }
 
@@ -223,7 +224,7 @@ func TestConfigViewHandler_WithSilentModes(t *testing.T) {
 	}
 
 	manager := newTestManager(cfg)
-	handler := configViewHandler(manager)
+	handler := exporterMux(manager)
 
 	req := httptest.NewRequest("GET", "/api/v1/config", nil)
 	rec := httptest.NewRecorder()
@@ -254,7 +255,7 @@ func TestConfigViewHandler_CustomLabelsDisplay(t *testing.T) {
 	}
 
 	manager := newTestManager(cfg)
-	handler := configViewHandler(manager)
+	handler := exporterMux(manager)
 
 	req := httptest.NewRequest("GET", "/api/v1/config", nil)
 	rec := httptest.NewRecorder()

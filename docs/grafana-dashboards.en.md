@@ -540,7 +540,7 @@ In addition to the dashboards above, we recommend using **Blackbox Exporter** to
 | `/health` | Liveness probe | HTTP 200 | 15s |
 | `/ready` | Readiness probe (includes config load status) | HTTP 200 | 15s |
 | `/metrics` | Prometheus metrics endpoint | HTTP 200 + contains `user_threshold` | 30s |
-| `/api/v1/config` | Runtime config API | HTTP 200 + JSON | 60s |
+| `/api/v1/config` | Runtime config API | HTTP 200 + text/plain | 60s |
 
 ### Blackbox Exporter Configuration
 

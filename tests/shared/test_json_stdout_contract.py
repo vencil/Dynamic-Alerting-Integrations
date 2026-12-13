@@ -83,9 +83,6 @@ SCOPE — WHAT THIS GATE ASSERTS
   once more with an exception injected right after ``parse_args`` returns,
   and must exit 2 with the crash line on stderr and stdout EMPTY
   (``test_a_crash_in_json_mode_leaves_stdout_empty``).
-* **Who may deliver best effort** (#3558 P2): ``Report(...,
-  delivery="best_effort")`` / ``note_stdout_failure`` keep a tool's status when
-  stdout fails; ``BEST_EFFORT_ALLOWED`` lists the tools that may (AST).
 
 HOW THE MODES ARE DRIVEN (every dependency is mocked, none is contacted)
 -----------------------------------------------------------------------
@@ -159,7 +156,6 @@ of the offending stdout.
 """
 from __future__ import annotations
 
-import ast
 import importlib.util
 import json
 import os
@@ -1912,57 +1908,3 @@ def test_a_crash_in_json_mode_leaves_stdout_empty(
         f"ArgumentParser.parse_args?): {where}")
     assert proc.returncode == EXIT_CALLER_ERROR, f"a crash must exit 2: {where}"
     assert proc.stdout == "", f"a crash must write nothing to stdout: {where}"
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# #3558 P2: who may deliver best effort
-# ═══════════════════════════════════════════════════════════════════════════
-#: The tools allowed `Report(..., delivery=<anything but "all">)` and
-#: `note_stdout_failure` — a stdout failure that keeps the tool's status.
-#: None since #4477: patch-config, whose exit code said what the ConfigMap
-#: held after a write, became a local conf.d editor answering like every
-#: other tool. Adding a tool here is an owner decision.
-BEST_EFFORT_ALLOWED: frozenset = frozenset()
-
-
-def _best_effort_uses(tree: ast.AST) -> list[str]:
-    """Calls asking for the best-effort delivery: a `delivery=` keyword
-    whose value is not the literal "all" (a name or an expression counts —
-    it cannot be read here), and any call of `note_stdout_failure`."""
-    found = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        f = node.func
-        name = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
-        if name == "note_stdout_failure":
-            found.append(f"{node.lineno}: note_stdout_failure")
-        for kw in node.keywords:
-            if kw.arg == "delivery" and not (isinstance(kw.value, ast.Constant)
-                                             and kw.value.value == "all"):
-                found.append(f"{node.lineno}: delivery={ast.unparse(kw.value)}")
-    return found
-
-
-def test_only_the_listed_tools_deliver_best_effort():
-    seen = {}
-    for f in sorted(TOOLS_DIR.rglob("*.py")):
-        if f.name == "_lib_exitcodes.py":
-            continue
-        uses = _best_effort_uses(ast.parse(f.read_text(encoding="utf-8"), filename=str(f)))
-        if uses:
-            seen[str(f.relative_to(REPO_ROOT))] = uses
-    # anti-vacuity: the predicate's own known shapes are pinned below
-    # (test_best_effort_predicate_on_known_shapes).
-    extra = {p: u for p, u in seen.items() if p not in BEST_EFFORT_ALLOWED}
-    assert not extra, f"best-effort delivery outside {sorted(BEST_EFFORT_ALLOWED)}: {extra}"
-
-
-@pytest.mark.parametrize("src, n", [
-    ("Report(d, 3, delivery='best_effort')\n", 1),
-    ("Report(d, 3, delivery=how)\n", 1),
-    ("lib.note_stdout_failure(exc)\n", 1),
-    ("Report(d, 3, delivery='all')\nReport(d)\n", 0),
-])
-def test_best_effort_predicate_on_known_shapes(src, n):
-    assert len(_best_effort_uses(ast.parse(src))) == n

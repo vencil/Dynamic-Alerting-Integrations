@@ -31,7 +31,7 @@ func fakeMetricsProm(t *testing.T, capture *string, data []string) *httptest.Ser
 
 func TestDiscoverMetrics_DisabledReturns503(t *testing.T) {
 	t.Parallel()
-	h := DiscoverMetrics(&Deps{MetricDiscoverer: nil})
+	h := discoverRoute(&Deps{MetricDiscoverer: nil})
 	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -45,7 +45,7 @@ func TestDiscoverMetrics_BadQCharsetReturns400(t *testing.T) {
 	t.Parallel()
 	srv := fakeMetricsProm(t, nil, []string{"m"})
 	deps := &Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(srv.URL)}
-	h := DiscoverMetrics(deps)
+	h := discoverRoute(deps)
 
 	for _, bad := range []string{`a"b`, `a.*`, `a{b`, `a b`, `a\b`} {
 		req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
@@ -64,7 +64,7 @@ func TestDiscoverMetrics_OverlongQReturns400(t *testing.T) {
 	t.Parallel()
 	srv := fakeMetricsProm(t, nil, []string{"m"})
 	deps := &Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(srv.URL)}
-	h := DiscoverMetrics(deps)
+	h := discoverRoute(deps)
 
 	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
 	req.URL.RawQuery = url.Values{"q": {strings.Repeat("a", 257)}}.Encode()
@@ -80,7 +80,7 @@ func TestDiscoverMetrics_SuccessAndTenantIsolation(t *testing.T) {
 	var gotMatch string
 	srv := fakeMetricsProm(t, &gotMatch, []string{"queue_depth", "http_requests_total"})
 	deps := &Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(srv.URL)}
-	h := DiscoverMetrics(deps)
+	h := discoverRoute(deps)
 
 	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics?q=queue", "id", "db-a", nil)
 	w := httptest.NewRecorder()
@@ -113,7 +113,7 @@ func TestDiscoverMetrics_EmptyQListsAll(t *testing.T) {
 	var gotMatch string
 	srv := fakeMetricsProm(t, &gotMatch, []string{"m"})
 	deps := &Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(srv.URL)}
-	h := DiscoverMetrics(deps)
+	h := discoverRoute(deps)
 
 	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
 	w := httptest.NewRecorder()
@@ -144,7 +144,7 @@ func TestFullRouter_DiscoverMetrics_RBACBlocksCrossTenant(t *testing.T) {
 	r := chi.NewRouter()
 	r.Route("/api/v1/tenants/{id}", func(r chi.Router) {
 		r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
-			Get("/metrics", DiscoverMetrics(deps))
+			Get("/metrics", discoverRoute(deps))
 	})
 
 	// Authorised: db-a → 200.

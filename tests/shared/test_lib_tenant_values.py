@@ -1635,3 +1635,21 @@ def test_served_facts_carry_per_cluster_entries_as_written(tmp_path, da_guard):
     facts = tv.load_served_facts(root, binary=da_guard)
     assert facts.tenants["t1"].expected_exporters == ("mariadb@east", "mariadb@west", "redis")
     assert facts.tenants["t2"].expected_exporters == ()
+
+
+def test_served_key_reasons_match_da_guards_closed_set():
+    """`SERVED_KEY_REASONS` is the reader's copy of da-guard's
+    `keyReason*` constants (cmd/da-guard, served-values `keys[*].reason`):
+    a reason da-guard gives that the set lacks makes every served-values
+    read of that tree refuse the document. Read off every non-test Go file
+    of the package, so a constant declared in another file counts too;
+    an empty read fails rather than passing on nothing (#4570)."""
+    import re
+    pkg = Path(__file__).resolve().parents[2] / "components/threshold-exporter/app/cmd/da-guard"
+    go = set()
+    for f in sorted(pkg.glob("*.go")):
+        if f.name.endswith("_test.go"):
+            continue
+        go |= set(re.findall(r'^\s*keyReason\w+\s*=\s*"([a-z_]+)"', f.read_text(encoding="utf-8"), re.M))
+    assert "no_row" in go, f"read no keyReason constant under {pkg}"
+    assert go == set(tv.SERVED_KEY_REASONS), (sorted(go - tv.SERVED_KEY_REASONS), sorted(tv.SERVED_KEY_REASONS - go))

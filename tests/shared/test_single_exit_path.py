@@ -20,9 +20,6 @@ flush), so every behavioural case runs a subprocess:
 * **Closed standard fds are filled at import** (#3558, ``sanitize_std_fds``):
   ``>&-`` is then an ordinary failing write (rc 2), ``2>&-`` keeps a tool's
   stderr line off stdout, and a later ``open()`` can never be handed fd 1.
-
-* **``Report(..., delivery="best_effort")``** (#3558 P2; no tool asks for it
-  since #4477): the stdout line is printed, the tool's status is kept.
 """
 from __future__ import annotations
 
@@ -1550,7 +1547,6 @@ def test_probe_leaves_every_piece_of_exit_state_dirty(monkeypatch):
     ec.set_caller_error_code(1)
     ec.claim_stdout_owner("probe")
     ec._failure_reported = True          # a stdout failure said this run
-    ec._best_effort = True               # a best-effort Report written
     ec._stderr_lost = True               # a stderr write lost its text (#3599)
     ec._stdout_failure_line = lambda d: "ERROR [X]: " + d
 
@@ -1559,17 +1555,16 @@ def test_probe_leaves_every_piece_of_exit_state_dirty(monkeypatch):
 def test_probe_sees_clean_exit_state():
     sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
-    assert (ec._failure_reported, ec._best_effort, ec._stderr_lost, ec._stdout_failure_line,
+    assert (ec._failure_reported, ec._stderr_lost, ec._stdout_failure_line,
             ec._stdout_owner, ec.get_crash_exit_code(),
-            ec.get_caller_error_code()) == (False, False, False, None, None,
+            ec.get_caller_error_code()) == (False, False, None, None,
                                             ec._IMPORT_CRASH_EXIT_CODE,
                                             ec._IMPORT_CALLER_ERROR_CODE)
 
 
 def test_exit_state_does_not_leak_between_tests():
     """M1/S2: no test may see another's codes, its said stdout failure (it
-    would silence the next one's line), its best-effort delivery (it would
-    keep a status a failed stdout must replace) or its stdout owner."""
+    would silence the next one's line) or its stdout owner."""
     me = Path(__file__)
     proc = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:xdist",
@@ -2251,52 +2246,25 @@ def test_on_stdout_failure_must_be_callable():
 def test_a_reports_stdout_failure_line_does_not_outlive_its_run(capsys):
     """#3450: the builder a Report set is cleared by the reset (tests that run
     tools in-process) and at the start of every run(), so a later run's
-    stdout failure is not worded by an earlier run's tool. The same for a
-    best-effort delivery (#3558)."""
+    stdout failure is not worded by an earlier run's tool."""
     sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
 
     def own(detail):
         return "ERROR [X]: " + detail
 
-    ec.emit_result(ec.Report({}, on_stdout_failure=own, delivery="best_effort"))
-    assert ec._stdout_failure_line is own and ec._best_effort
+    ec.emit_result(ec.Report({}, on_stdout_failure=own))
+    assert ec._stdout_failure_line is own
     ec.reset_exit_state()
-    assert ec._stdout_failure_line is None and not ec._best_effort
+    assert ec._stdout_failure_line is None
 
-    ec.emit_result(ec.Report({}, on_stdout_failure=own, delivery="best_effort"))
+    ec.emit_result(ec.Report({}, on_stdout_failure=own))
     seen = []
     with pytest.raises(SystemExit):
-        ec.run(lambda: seen.append((ec._stdout_failure_line, ec._best_effort)) or 0)
-    assert seen == [(None, False)]
+        ec.run(lambda: seen.append(ec._stdout_failure_line) or 0)
+    assert seen == [None]
     capsys.readouterr()
 
-
-# ── #3558 P2: Report(..., delivery="best_effort") ────────────────────────
-
-
-@pytest.mark.parametrize("bad", ["float('nan')", "MemoryErrorOnEncode"])
-def test_a_best_effort_document_that_cannot_be_encoded_keeps_a_0_with_stderr_lost(bad, tmp_path):
-    """#4046: the document fails to encode and stderr is /dev/full — the
-    best-effort status (0) stands, as for a lost stdout. The delivery was
-    set after the encoding, so the lost stderr turned the 0 into 2."""
-    if not os.path.exists("/dev/full"):
-        pytest.skip("/dev/full does not exist here")
-    doc = "{'x': float('nan')}" if bad.startswith("float") else "{'x': 1}"
-    patch = ("" if bad.startswith("float") else
-             "def boom(_d):\n    raise MemoryError('injected')\n"
-             "ec.encode_json = boom\n")
-    script = tmp_path / "t.py"
-    script.write_text(
-        f"import sys\nsys.path.insert(0, {str(TOOLS_DIR)!r})\n"
-        "import _lib_exitcodes as ec\n" + patch +
-        f"ec.run(lambda: ec.Report({doc}, 0, delivery='best_effort'))\n",
-        encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k != "DA_TEST_CRASH_EXIT_CODE"}
-    with open("/dev/full", "wb") as full:
-        proc = subprocess.run([sys.executable, str(script)], stdout=subprocess.DEVNULL,
-                              stderr=full, env=env, timeout=60)
-    assert proc.returncode == 0
 
 _DELIVERY_WAYS = {
     # (how stdout fails, size of the document)
@@ -2308,10 +2276,10 @@ _DELIVERY_WAYS = {
 }
 
 
-def _deliver(tmp_path: Path, kwargs: str, way: str, buffering: str) -> tuple[int, str]:
+def _deliver(tmp_path: Path, way: str, buffering: str) -> tuple[int, str]:
     how, size = _DELIVERY_WAYS[way]
     body = (f"_lib_exitcodes.run(lambda: _lib_exitcodes.Report("
-            f"{{'x': 'y' * ({size})}}, 5{kwargs}))\n")
+            f"{{'x': 'y' * ({size})}}, 5))\n")
     script = _coded(tmp_path, body)
     env = _BUFFERING[buffering]
     if how == "dev-full":
@@ -2333,60 +2301,13 @@ def _deliver(tmp_path: Path, kwargs: str, way: str, buffering: str) -> tuple[int
 
 @pytest.mark.parametrize("buffering", sorted(_BUFFERING))
 @pytest.mark.parametrize("way", sorted(_DELIVERY_WAYS))
-def test_best_effort_keeps_the_status_and_says_the_failure(tmp_path, way, buffering):
-    """P2: the document cannot be delivered — the line is printed once, and
-    the run keeps the Report's status (5 here: a code the tool states)."""
-    rc, err = _deliver(tmp_path, ", delivery='best_effort'", way, buffering)
-    assert rc == 5, err
-    assert err.count(STDOUT_CLOSED_LINE) == 1, err
-    assert "Exception ignored" not in err and "Traceback" not in err, err
-
-
-@pytest.mark.parametrize("buffering", sorted(_BUFFERING))
-@pytest.mark.parametrize("way", sorted(_DELIVERY_WAYS))
-def test_the_default_delivery_replaces_the_status(tmp_path, way, buffering):
-    """Control for the test above: the same failure without best effort is
-    the run's failure — rc 2, whatever the Report's status was."""
-    rc, err = _deliver(tmp_path, "", way, buffering)
+def test_a_failed_document_delivery_replaces_the_status(tmp_path, way, buffering):
+    """#3558: the document cannot be delivered — the line is printed once,
+    and the run is the caller's error: rc 2, whatever the Report's status
+    was (5 here)."""
+    rc, err = _deliver(tmp_path, way, buffering)
     assert rc == 2, err
     assert err.count(STDOUT_CLOSED_LINE) == 1, err
-
-
-def test_best_effort_with_a_healthy_stdout_is_the_plain_report(tmp_path):
-    proc = _run(_coded(tmp_path, "_lib_exitcodes.run(lambda: _lib_exitcodes.Report("
-                                  "{'n': 1}, 3, delivery='best_effort'))\n"))
-    assert proc.returncode == 3, proc.stderr
-    assert json.loads(proc.stdout) == {"n": 1}
-    assert proc.stderr == b""
-
-
-@pytest.mark.parametrize("bad", ["best-effort", "", None, "ALL"])
-def test_delivery_must_be_one_of_the_two(bad):
-    sys.path.insert(0, str(TOOLS_DIR))
-    import _lib_exitcodes as ec  # noqa: E402
-    with pytest.raises(ValueError):
-        ec.Report({}, delivery=bad)
-    assert ec.DELIVERIES == ("all", "best_effort")
-
-
-@pytest.mark.parametrize("buffering", sorted(_BUFFERING))
-@pytest.mark.parametrize("then", ["return-int", "best-effort-report"])
-def test_a_noted_stdout_failure_keeps_the_status(tmp_path, then, buffering):
-    """`note_stdout_failure`: the tool caught its own
-    stdout write's error and handed it over — one line, and the run keeps
-    the code it ends with, even with bytes still owed to stdout."""
-    ending = ("return 6" if then == "return-int"
-              else "return _lib_exitcodes.Report({'n': 1}, 6, delivery='best_effort')")
-    body = ("def main():\n"
-            "    try:\n        print('owed')\n        print('x' * (io.DEFAULT_BUFFER_SIZE * 4))\n"
-            "        sys.stdout.flush()\n"
-            "    except OSError as exc:\n        _lib_exitcodes.note_stdout_failure(exc)\n"
-            f"    {ending}\n"
-            "_lib_exitcodes.run(main)\n")
-    rc, err = _run_closed(tmp_path, body, "reader-gone", _BUFFERING[buffering])
-    assert rc == 6, err
-    assert err.count(STDOUT_CLOSED_LINE + " Broken pipe") == 1, err
-    assert "Traceback" not in err and "Exception ignored" not in err, err
 
 
 # ── #3579 PR5: scripts/ops/ reaches the run() exit on its own ───────────────
@@ -2828,16 +2749,6 @@ def test_a_lost_stderr_keeps_a_non_zero_code(tmp_path, how, buffering, code):
                                name=_CODED_TOOL)
     assert proc.returncode == code
     assert proc.stdout == b"the answer\n"
-
-
-@pytest.mark.parametrize("how", _STDERR_FAILS)
-def test_a_lost_stderr_keeps_a_best_effort_0(tmp_path, how):
-    """W: a Report delivered best effort keeps even its 0."""
-    body = _armed("print('progress', file=sys.stderr)\n"
-                  "return _lib_exitcodes.Report({'n': 1}, 0, delivery='best_effort')\n")
-    proc = _with_broken_stderr(tmp_path, body, how, "buffered", name=_CODED_TOOL)
-    assert proc.returncode == 0
-    assert json.loads(proc.stdout) == {"n": 1}
 
 
 @pytest.mark.parametrize("how", _STDERR_FAILS)

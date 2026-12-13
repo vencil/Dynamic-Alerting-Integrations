@@ -1,5 +1,5 @@
-# Machine contract only: paths, methods, status codes, media types, the ?at=
-# parameter, and the /api/v1/config/identity schema. Every one of those is
+# Machine contract only: paths, methods, status codes, media types and the
+# ?at= parameter. Every one of those is
 # checked against the running handlers by
 # components/threshold-exporter/app/openapi_spec_parity_test.go, and a field
 # that test does not check (an example, a metric list) fails it — prose lives
@@ -79,52 +79,18 @@ paths:
             text/plain:
               schema:
                 type: string
-
-  /api/v1/config/identity:
-    get:
-      summary: Identity of the config being served (machine contract)
-      operationId: getConfigIdentity
-      tags: [Debug]
-      responses:
-        '200':
-          description: Also before any config is loaded, with loaded=false
+        '400':
+          description: >-
+            The query is refused before any of the page is written: at is not an
+            RFC 3339 date-time (empty included; a leap second, :60, is refused
+            too) or is given twice, a parameter other
+            than at, or a query that does not parse
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: '#/components/schemas/ConfigIdentity'
+                type: string
         '405':
           description: A method other than GET / HEAD
-    head:
-      summary: Same as GET, without a body
-      operationId: headConfigIdentity
-      tags: [Debug]
-      responses:
-        '200':
-          description: Headers of the GET response, no body
-
-components:
-  schemas:
-    ConfigIdentity:
-      type: object
-      description: Field meanings are in docs/api/README.md §5
-      required: [schema, loaded, mode, last_reload, config_hash, parse_failed]
-      properties:
-        schema:
-          type: integer
-          enum: [1]
-        loaded:
-          type: boolean
-        mode:
-          type: string
-          enum: [directory, single-file]
-        last_reload:
-          type: string
-        config_hash:
-          type: string
-        parse_failed:
-          type: array
-          items:
-            type: string
 
 tags:
   - name: Metrics

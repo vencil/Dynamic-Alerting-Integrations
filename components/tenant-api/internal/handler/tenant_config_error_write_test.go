@@ -217,7 +217,7 @@ func TestGroupBatch_RefusesFileExporterRejects(t *testing.T) {
 			before := mustRead(t, path)
 
 			rbacMgr := permissiveRBACManager(t)
-			h := GroupBatch(&Deps{State: mustDirState(dir), Writer: newTestWriter(dir), ConfigDir: dir,
+			h := groupBatchRoute(&Deps{State: mustDirState(dir), Writer: newTestWriter(dir), ConfigDir: dir,
 				Groups: groups.NewDirManager(dir), RBAC: rbacMgr, WriteMode: WriteModeDirect})
 			req := newRequestWithChiParam("POST", "/api/v1/groups/g1/batch", "id", "g1",
 				bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
@@ -265,7 +265,7 @@ func prBatchRun(t *testing.T, dir, body string) (*httptest.ResponseRecorder, boo
 			return &platform.PRInfo{Number: 7, WebURL: "https://example/pr/7", State: "open"}, nil
 		},
 	}
-	h := BatchTenants(&Deps{
+	h := batchRoute(&Deps{
 		Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rbacMgr,
 		WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
 	})

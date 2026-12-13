@@ -503,6 +503,12 @@ const (
 	// produced no row for — a misspelt key and a key the platform does not
 	// declare alike.
 	keyReasonNoRow = "no_row"
+	// keyReasonDimensionUndeclared: a dimensional key of a base the
+	// platform declares, with no row because its selector carries a label
+	// the root `dimensions:` does not declare for that base
+	// (config.DimensionUndeclared) — declared there, or the
+	// label respelt, it is served.
+	keyReasonDimensionUndeclared = "dimension_undeclared"
 	// keyReasonUndeliverable: LoadReport.Undeliverable.
 	keyReasonUndeliverable = "undeliverable"
 	// keyReasonShadowed: a retired spelling whose canonical key the same
@@ -1404,7 +1410,7 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 		// Keys are the tenant's lines as written — an expired one
 		// included, which the merge at --at left out of what is served.
 		tv.Keys = servedKeys(tv, cfg.DescribedTenant(tenant), undeliverable[tenant], at, recordedReasons(cfg, tenant, at),
-			func(k string) bool { return view.SwitchedOffWithBase(k, at, at) })
+			func(k string) bool { return view.SwitchedOffWithBase(k, at, at) }, func(k string) bool { return config.DimensionUndeclared(cfg, k) })
 		addRootRefused(tv, overrides, rootRefused)
 		addRootDisabled(tv, cfg, tenant, at)
 		out[tenant] = tv
@@ -1540,7 +1546,7 @@ func keyAsSpelt(keys map[string]servedKey, k string) string {
 func servedKeys(tv servedTenantValues,
 	overrides map[string]config.ScheduledValue, undeliverable map[string]config.ScheduledValue,
 	at time.Time, recorded func(canon string) string,
-	withBase func(k string) bool,
+	withBase func(k string) bool, dimensionUndeclared func(k string) bool,
 ) map[string]servedKey {
 	out := map[string]servedKey{}
 	add := func(k string) {
@@ -1582,6 +1588,8 @@ func servedKeys(tv servedTenantValues,
 				// Written or inherited — a root `defaults:` dimensional
 				// default the tenant's base switches off too.
 				e.Reason = keyReasonBaseDisabled
+			case dimensionUndeclared(k):
+				e.Reason = keyReasonDimensionUndeclared
 			default:
 				e.Reason = keyReasonNoRow
 			}
