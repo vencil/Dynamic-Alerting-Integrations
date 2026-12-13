@@ -73,6 +73,10 @@ spec:
         # kubectl's discovery cache (the root filesystem is read-only).
         - name: HOME
           value: /tmp
+        # What it could not do, for the exporter's -shard-owner-status
+        # (da_shard_owner_unowned_shards).
+        - name: STATUS_FILE
+          value: /var/run/shard-owner/unowned
         command: ["/bin/sh", "-c"]
         args:
         - |
@@ -83,6 +87,8 @@ spec:
           readOnly: true
         - name: shard-owner-tmp
           mountPath: /tmp
+        - name: shard-owner-status
+          mountPath: /var/run/shard-owner
         resources:
           {{- toYaml $so.resources | nindent 10 }}
       {{- end }}
@@ -108,6 +114,12 @@ spec:
           - "{{ .Values.exporter.listenAddr }}"
           - "-reload-interval"
           - "{{ .Values.exporter.reloadInterval }}"
+          {{- if include "threshold-exporter.shardOwner" . }}
+          # ADR-042 decision 7: the init container's status, served as
+          # da_shard_owner_unowned_shards.
+          - "-shard-owner-status"
+          - "/var/run/shard-owner/unowned"
+          {{- end }}
           {{- if .Values.exporter.freeOsMemAfterReload }}
           # #459 lever: explicit return-to-OS after each reload.
           - "-free-os-mem-after-reload"
@@ -141,6 +153,11 @@ spec:
         {{- if .Values.thresholdConfig.pathEncoded }}
         - name: config-decoded
           mountPath: /var/run/threshold-exporter
+        {{- end }}
+        {{- if include "threshold-exporter.shardOwner" . }}
+        - name: shard-owner-status
+          mountPath: /var/run/shard-owner
+          readOnly: true
         {{- end }}
         {{- with .Values.startupProbe }}
         startupProbe:
@@ -188,4 +205,8 @@ spec:
       - name: shard-owner-tmp
         emptyDir:
           sizeLimit: 16Mi
+      # The init container's status file, read by the exporter.
+      - name: shard-owner-status
+        emptyDir:
+          sizeLimit: 1Mi
       {{- end }}

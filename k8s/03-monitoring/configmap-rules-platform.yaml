@@ -108,7 +108,23 @@ data:
     \ description: '{{ $value | printf \"%.0f\" }} restarts in the last hour'\n  \
     \    runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
     \      summary: Threshold exporter {{ $labels.pod }} restarting frequently\n \
-    \ - alert: CustomAlertReplicasDisagree\n    expr: \"count by (tenant, recipe_id,\
+    \ - alert: ConfigShardsNotOwned\n    expr: min without (instance, pod) (abs(da_shard_owner_unowned_shards))\
+    \ > 0\n    for: 1m\n    labels:\n      alert_source: platform\n      severity:\
+    \ warning\n    annotations:\n      description: 'No threshold-exporter pod of\
+    \ ReplicaSet {{ $labels.replicaset }}\n\n        could add it as an owner of every\
+    \ config shard it mounts\n\n        ({{ $value | printf \"%.0f\" }} not owned;\
+    \ an empty replicaset means\n\n        the init container''s status file could\
+    \ not be read). Such a\n\n        shard can be garbage-collected while this ReplicaSet\
+    \ is still\n\n        retained, and a rollback to it, or a new pod of it after\
+    \ older\n\n        ReplicaSets are pruned, then finds the shard missing; running\n\
+    \n        pods are not affected. Check the shard-owner init container''s\n\n \
+    \       log (`kubectl logs <pod> -c shard-owner`): usually the Role, the\n\n \
+    \       egress NetworkPolicy to the API server (shardOwner.apiServerEgress)\n\n\
+    \        or an admission controller refused it. After fixing, restart the\n\n\
+    \        Deployment so its pods add the owner again.\n\n        '\n      runbook_url:\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/042-immutable-configmap-shards.md\n\
+    \      summary: Config shards not owned by ReplicaSet {{ $labels.replicaset }}\n\
+    \  - alert: CustomAlertReplicasDisagree\n    expr: \"count by (tenant, recipe_id,\
     \ threshold_severity) (\\n  label_replace(\\n    max by (tenant, recipe_id, severity,\
     \ name, mode) (user_threshold{component=\\\"custom\\\"}),\\n    \\\"threshold_severity\\\
     \", \\\"$1\\\", \\\"severity\\\", \\\"(.*)\\\"\\n  )\\n) > 1\\n\"\n    for: 10m\n\
