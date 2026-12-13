@@ -3092,6 +3092,7 @@ import rego.v1
 violations contains v if {
 	some t, keys in input.served
 	some seg in keys.mysql_connection_usage_percent
+	seg.value != null
 	seg.value < 50
 	v := {
 		"msg": sprintf("mysql_connection_usage_percent is under 50 in %s-%s UTC", [seg.from, seg.to]),
