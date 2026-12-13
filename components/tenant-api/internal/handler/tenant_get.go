@@ -48,10 +48,10 @@ type TenantDetail struct {
 	// severity out of one list.
 	Warnings []string `json:"validation_warnings,omitempty"`
 	Notices  []string `json:"validation_notices,omitempty"`
-	// SourceHash is SHA-256[:16] of the raw tenant file. Clients echo it
-	// back as `base_hash` on PUT .../custom-alerts for optimistic-
-	// concurrency (ADR-024 §3): the write 409s if the file changed
-	// underneath them.
+	// SourceHash is SHA-256[:16] of the raw tenant file. Clients send it
+	// back in the X-DA-Base-Hash header of PUT /tenants/{id} (optional) and
+	// PUT .../custom-alerts (required) for optimistic concurrency (ADR-024
+	// §3, #4800): the write 409s if the file changed underneath them.
 	SourceHash string `json:"source_hash"`
 	// CustomAlerts is the tenant's `_custom_alerts` recipes as structured
 	// JSON (ADR-024 §3). The portal recipe modal reads this directly so
@@ -173,7 +173,7 @@ type tenantDetailNotLoadable struct {
 // sourceHashFor is the source_hash a caller is shown: empty when the caller
 // is shown the masked form (#1560). The hash of the stored bytes confirms a
 // guess of the file, credentials included, offline; the caller cannot write,
-// so it has no use for the hash as a base_hash either.
+// so it has no use for the hash as an X-DA-Base-Hash either.
 func sourceHashFor(data []byte, masked bool) string {
 	if masked {
 		return ""

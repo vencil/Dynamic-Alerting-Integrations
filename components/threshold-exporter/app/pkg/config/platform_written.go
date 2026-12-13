@@ -22,7 +22,7 @@ import (
 // (the generic decode, normalized, threshold leaves re-read from their
 // nodes, re-keyed by normalizeKeys), and its `optional_overrides:` keys.
 // Built once by platformWrittenOf and only read afterwards; every reader
-// copies what it takes (deepMerge, overlayAcrossSpellings into a new map).
+// copies what it takes (mergeInto, overlayAcrossSpellings into a new map).
 type platformWritten struct {
 	// source is the SHA-256 of the bytes the record was decoded from: what
 	// a reader matches against the file's hash before it reads the record

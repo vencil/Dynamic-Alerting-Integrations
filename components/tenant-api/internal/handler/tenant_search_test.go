@@ -83,7 +83,7 @@ func makeFixtureDir(t *testing.T, n int, factory func(i int) (string, string)) s
 func runSearch(t *testing.T, configDir string, mgr *rbac.Manager, idpGroups []string, query string) (*SearchResponse, int, []byte) {
 	t.Helper()
 	cache := NewTenantSnapshotCache()
-	inner := SearchTenants(&Deps{ConfigDir: configDir, RBAC: mgr, SearchCache: cache})
+	inner := searchRoute(&Deps{ConfigDir: configDir, RBAC: mgr, SearchCache: cache})
 	// The list endpoint passes nil tenantIDFn (no per-tenant
 	// permission check) — same as the production route binding.
 	h := rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(inner))

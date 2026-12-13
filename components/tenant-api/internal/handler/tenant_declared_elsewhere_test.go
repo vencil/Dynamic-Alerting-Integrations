@@ -176,9 +176,10 @@ func TestPutCustomAlerts_DeclaredElsewhereIsConflict(t *testing.T) {
 	initGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
-	body := `{"base_hash":"` + h + `","custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
+	body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(BaseHashHeader, h)
 	w := servePopulatingRBAC(t, PutTenantCustomAlerts(deps), req, "alice@example.com", []string{"dba"})
 	if w.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409; body=%s", w.Code, w.Body.String())
@@ -217,7 +218,7 @@ func TestBatchTenants_DeclaredElsewhere(t *testing.T) {
 		req.Header.Set("X-Forwarded-Email", "alice@example.com")
 		req.Header.Set("X-Forwarded-Groups", "admins")
 		w := httptest.NewRecorder()
-		rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.Middleware(rbac.PermRead, nil)(BatchTenants(d))).ServeHTTP(w, req)
+		rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
 		return w
 	}
 

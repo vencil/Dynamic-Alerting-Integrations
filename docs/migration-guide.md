@@ -191,7 +191,7 @@ helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-
 ```bash
 kubectl get pods -n monitoring -l app=threshold-exporter
 curl -s http://localhost:8080/metrics | grep user_threshold
-curl -s http://localhost:8080/api/v1/config | python3 -m json.tool
+curl -s http://localhost:8080/api/v1/config   # 純文字除錯頁，不是 JSON
 ```
 
 ### 6. Alertmanager 路由遷移

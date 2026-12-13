@@ -63,6 +63,10 @@ type DiscoverMetricsResponse struct {
 	Truncated bool `json:"truncated"`
 }
 
+// DiscoverQuery is the query DiscoverMetrics reads (?q=, the metric-name
+// prefix); its route declares it.
+var DiscoverQuery = []string{"q"}
+
 // DiscoverMetrics handles GET /api/v1/tenants/{id}/metrics.
 //
 // @Summary     Discover a tenant's metric names

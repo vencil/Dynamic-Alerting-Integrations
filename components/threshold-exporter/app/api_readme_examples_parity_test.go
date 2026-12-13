@@ -225,7 +225,7 @@ func TestAPIReadmeConfigViewExample(t *testing.T) {
 				t.Fatalf("%s: loading the §4 yaml files: %v", file, err)
 			}
 			rec := httptest.NewRecorder()
-			configViewHandler(m).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+			exporterMux(m).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
 
 			got := apiSections(rec.Body.String())
 			want := apiSections(strings.Join(expected, "\n"))

@@ -124,11 +124,11 @@ func (f *aonFixture) snapshot(t *testing.T) map[string]string {
 func (f *aonFixture) run(t *testing.T, group, body string, async_ bool) (int, []BatchResult, *async.Task) {
 	t.Helper()
 	path := "/api/v1/tenants/batch"
-	h := BatchTenants(f.deps)
+	h := batchRoute(f.deps)
 	var req *http.Request
 	if group != "" {
 		path = "/api/v1/groups/" + group + "/batch"
-		h = GroupBatch(f.deps)
+		h = groupBatchRoute(f.deps)
 	}
 	if async_ {
 		path += "?async=true"

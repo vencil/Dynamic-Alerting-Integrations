@@ -38,7 +38,7 @@ MODULE "exporter" — `pkg/config/parse.go`
                         model.ParseDuration (#2490; 2 muts)
 
 MODULE "exporter" — `pkg/config/hierarchy.go`
-  - deepMerge         — ADR-017 inheritance, _metadata skip, nil-delete (3 muts)
+  - mergeInto         — ADR-017 inheritance, _metadata skip, nil-delete (3 muts)
   - extractDefaultsBlock — pulls `defaults:` sub-tree, falls back to root (1 mut)
 
 MODULE "tenant-api" — `internal/rbac/rbac.go` (LD-6 permission core)
@@ -65,7 +65,7 @@ Total: 31 mutations across 15 functions (15 exporter + 16 tenant-api).
 
 Kill targets, exporter: the in-package pkg/config tests (parse_test.go
 for parseHHMM / windowContains / clampDurationLogf, inheritance_test.go for
-deepMerge / extractDefaultsBlock) and the parent `package main` tests that
+mergeInto / extractDefaultsBlock) and the parent `package main` tests that
 reach the same primitives through the loader (golden-parity tests). The
 runner uses `go test ./...` from `app/` so both halves run.
 
@@ -319,12 +319,12 @@ MUTATIONS: list[Mutation] = [
         old="if d < bounds[0] {",
         new="if false {",
     ),
-    # ── deepMerge (hierarchy.go) ─────────────────────────────────────
+    # ── mergeInto (hierarchy.go) ─────────────────────────────────────
     Mutation(
         target_file="pkg/config/hierarchy.go",
         test_target="./...",
-        label="deepMerge: drop _metadata skip (override _metadata leaks into base)",
-        fn_name="deepMerge",
+        label="mergeInto: drop _metadata skip (override _metadata leaks into base)",
+        fn_name="mergeInto",
         # #2386: the skip reads mergeDroppedKeys (`_metadata`), which
         # config.MergeDroppedKeys exports to da-guard.
         old='if mergeDroppedKeys[k] {\n\t\t\tcontinue\n\t\t}',
@@ -338,16 +338,16 @@ MUTATIONS: list[Mutation] = [
         # emitting the platform default for it. Widening the guard back to
         # `true` reinstates exactly that regression, so it is the mutation a
         # test suite must kill.
-        label="deepMerge: widen nil-delete back to every key (threshold null wrongly drops the inherited default)",
-        fn_name="deepMerge",
+        label="mergeInto: widen nil-delete back to every key (threshold null wrongly drops the inherited default)",
+        fn_name="mergeInto",
         old='if strings.HasPrefix(k, "_") {\n\t\t\t\tdelete(result, k)\n\t\t\t}',
         new="if true {\n\t\t\t\tdelete(result, k)\n\t\t\t}",
     ),
     Mutation(
         target_file="pkg/config/hierarchy.go",
         test_target="./...",
-        label="deepMerge: skip recursive merge for nested maps (override replaces wholesale)",
-        fn_name="deepMerge",
+        label="mergeInto: skip recursive merge for nested maps (override replaces wholesale)",
+        fn_name="mergeInto",
         # Drop the entire `if overrideMap, ok := ...` scope. Code falls
         # through to the existing `result[k] = deepCopyValue(v)` line,
         # which is the "always overwrite" semantic — same Go syntax,
@@ -356,7 +356,7 @@ MUTATIONS: list[Mutation] = [
         # unused `overrideMap` reference inside that triggered a Go
         # compile error — that's a "caught for the wrong reason" false
         # positive.)
-        old="if overrideMap, ok := v.(map[string]any); ok {\n\t\t\tif baseMap, ok2 := result[k].(map[string]any); ok2 {\n\t\t\t\tresult[k] = deepMerge(baseMap, overrideMap)\n\t\t\t\tcontinue\n\t\t\t}\n\t\t}\n\t\tresult[k] = deepCopyValue(v)",
+        old="if overrideMap, ok := v.(map[string]any); ok {\n\t\t\tif baseMap, ok2 := result[k].(map[string]any); ok2 {\n\t\t\t\tmergeInto(baseMap, overrideMap)\n\t\t\t\tcontinue\n\t\t\t}\n\t\t}\n\t\tresult[k] = deepCopyValue(v)",
         new="result[k] = deepCopyValue(v)",
     ),
     # ── extractDefaultsBlock (hierarchy.go) ──────────────────────────
@@ -710,7 +710,7 @@ def main() -> int:
                     # catalog-rot class as a stale old_string. (A mutation
                     # that merely breaks compilation still exits 1 and stays
                     # a "caught for the wrong reason" case — see the
-                    # deepMerge recursive-merge mutation's note.)
+                    # mergeInto recursive-merge mutation's note.)
                     results.append((m, (
                         f"SETUP-FAIL: test runner rc={rc} — kill suite did "
                         f"not run (stale test_target? toolchain error) "

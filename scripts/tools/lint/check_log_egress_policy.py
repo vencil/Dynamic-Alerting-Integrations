@@ -54,6 +54,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: rendered manifests read kubectl's way)
+from check_iac_helm import render_args  # noqa: E402  (#4735: one render base per chart)
 from typing import Iterable, Optional
 
 import yaml
@@ -61,12 +62,6 @@ from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate k
 
 # Charts whose rendered output carries egress-relevant config.
 DEFAULT_CHARTS = ("helm/vector", "helm/victorialogs", "helm/chargeback-aggregator")
-
-# Charts whose defaults refuse to render on purpose, and the repo-relative
-# values file that makes them render the production shape (see render_chart).
-RENDER_BASELINES = {
-    "victorialogs": "tests/helm/victorialogs_render_baseline.yaml",
-}
 
 # Default egress allowlist — in-cluster destinations that are always OK.
 # `*.svc` / `*.svc.cluster.local` cover ClusterIP services (VictoriaLogs
@@ -143,15 +138,13 @@ def render_chart(chart_dir: Path, values_files: list[Path], sets: list[str]) -> 
         print("ERROR: helm not on PATH — cannot render charts", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
     cmd = [helm, "template", "egress-lint", str(chart_dir), "-n", "monitoring"]
-    # A chart whose defaults refuse to render on purpose gets its shared render
-    # baseline as the FIRST values file, so the operator's -f / --set below
-    # still win: helm/victorialogs defaults to auth.mode=enforce and needs a
-    # Secret named per consumer (#1295). The baseline restates the chart's
-    # consumer registry; tests/helm/test_victorialogs_vmauth.py holds the two
-    # equal, so this judges the production shape, not the observe step.
-    baseline = RENDER_BASELINES.get(chart_dir.name)
-    if baseline is not None:
-        cmd += ["-f", str(Path(__file__).resolve().parents[3] / baseline)]
+    # A chart whose defaults refuse to render on purpose gets its render base
+    # (check_iac_helm.RENDER_BASE_VALUES, the one every lint and test renders
+    # on) as the FIRST values file, so the operator's -f / --set below still
+    # win: helm/victorialogs defaults to auth.mode=enforce and needs a Secret
+    # named per consumer (#1295); tests/helm/test_victorialogs_vmauth.py holds
+    # that file equal to the registry, so this judges the production shape.
+    cmd += render_args(chart_dir.resolve().as_posix())
     for vf in values_files:
         cmd += ["-f", str(vf)]
     for s in sets:

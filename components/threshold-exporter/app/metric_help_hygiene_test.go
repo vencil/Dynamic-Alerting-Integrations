@@ -22,6 +22,9 @@ package main
 // fixtures stop reaching fails here instead of going unread.
 
 import (
+	"io"
+	"log"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -137,6 +140,8 @@ func servedHelps(t *testing.T) map[string]string {
 		for _, c := range scrape.NewConfigMetrics().Collectors() {
 			c.Describe(dch)
 		}
+		// The runtime collector main adds with -shard-owner-status.
+		newShardOwnerGauge(filepath.Join(t.TempDir(), "absent"), log.New(io.Discard, "", 0)).Describe(dch)
 		close(dch)
 	}()
 	for d := range dch {

@@ -105,10 +105,9 @@ func TestPutTenantCustomAlerts_CommitFailureIsInternalError(t *testing.T) {
 	dir := seedGitTree(t, map[string]string{"t-a.yaml": tenantYAML, "_defaults.yaml": caDefaults})
 	refuseRefUpdates(t, dir)
 	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: adminRBAC(t), WriteResults: &WriteResults{}}
-	body := `{"base_hash":"` + cfg.ComputeSourceHash([]byte(tenantYAML)) +
-		`","custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+	body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
 
-	resp := putCustomAlerts(t, d, "t-a", body, "alice@example.com", []string{"admins"})
+	resp := putCustomAlerts(t, d, "t-a", cfg.ComputeSourceHash([]byte(tenantYAML)), body, "alice@example.com", []string{"admins"})
 	b, _ := readBody(resp)
 	wantInternalWriteFailure(t, resp.StatusCode, []byte(b), dir)
 	wantWrites(t, d.WriteResults, 0, 0, 1)
@@ -151,7 +150,7 @@ func TestGroupBatch_CommitFailureIsInternalError(t *testing.T) {
 	req := newRequestWithChiParam("POST", "/api/v1/groups/g-one/batch", "id", "g-one",
 		bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
 	req.Header.Set("Content-Type", "application/json")
-	w := wmServe(d, GroupBatch(d), req)
+	w := wmServe(d, groupBatchRoute(d), req)
 	wantInternalWriteFailure(t, w.Code, w.Body.Bytes(), dir)
 }
 
@@ -236,10 +235,10 @@ func TestTenantWrites_CancelledContextIsNotInternalError(t *testing.T) {
 			return wmServe(d, PutTenant(d), req.WithContext(ctx))
 		},
 		"PUT /tenants/{id}/custom-alerts": func(d *Deps, stop stopFunc) *httptest.ResponseRecorder {
-			body := `{"base_hash":"` + cfg.ComputeSourceHash([]byte(tenantYAML)) +
-				`","custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+			body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/t-a/custom-alerts", "id", "t-a", bytes.NewBufferString(body))
 			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(tenantYAML)))
 			ctx, cancel := stop(req.Context())
 			defer cancel()
 			return wmServe(d, PutTenantCustomAlerts(d), req.WithContext(ctx))
@@ -414,7 +413,7 @@ func TestAsyncBatch_TimedOutTaskSaysWriteCancelled(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(d.RBAC.HeaderResolver())(d.RBAC.Middleware(rbac.PermRead, nil)(BatchTenants(d))).ServeHTTP(w, req)
+	rbac.ResolveIdentity(d.RBAC.HeaderResolver())(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
 	var acc struct {
 		TaskID string `json:"task_id"`
 	}

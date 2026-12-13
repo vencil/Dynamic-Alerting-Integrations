@@ -5,6 +5,10 @@ import (
 	"net/http"
 )
 
+// AccessReportQuery is the query both access-report routes take, read by
+// parseAccessReportProjection; each route declares it.
+var AccessReportQuery = []string{"include", "view"}
+
 // parseAccessReportProjection parses the strict projection query parameters
 // shared by the two access-report endpoints — GET .../access-report and POST
 // .../access-report/dry-run:

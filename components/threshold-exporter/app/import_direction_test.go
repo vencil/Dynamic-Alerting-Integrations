@@ -42,6 +42,9 @@ var logicPackages = []string{
 	"internal/parser",
 	"pkg/keyverdict",   // the shared key verdict, for tenant-api to import
 	"pkg/receiverspec", // the receiver types pkg/config looks up (Known only)
+	"pkg/strictjson",   // the strict JSON reader, for da-guard and tenant-api
+	"pkg/strictquery",  // the strict URL-query reader, for both HTTP servers
+	"pkg/tenantid",     // the tenant id rule, for tenant-api to import
 }
 
 const netHTTPImportPath = "net/http"

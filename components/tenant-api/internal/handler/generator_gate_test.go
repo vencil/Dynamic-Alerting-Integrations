@@ -95,9 +95,8 @@ func gatePaths() []gatePath {
 		{"direct/PUT with base hash", WriteModeDirect, put(map[string]string{
 			"X-DA-Base-Hash": cfg.ComputeSourceHash([]byte(aonTree()["t-a.yaml"]))})},
 		{"direct/custom-alerts", WriteModeDirect, func(t *testing.T, f *aonFixture) (int, []BatchResult) {
-			body := `{"base_hash":"` + cfg.ComputeSourceHash([]byte(aonTree()["t-a.yaml"])) +
-				`","custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
-			resp := putCustomAlerts(t, f.deps, "t-a", body, "alice@example.com", []string{"admins"})
+			body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+			resp := putCustomAlerts(t, f.deps, "t-a", cfg.ComputeSourceHash([]byte(aonTree()["t-a.yaml"])), body, "alice@example.com", []string{"admins"})
 			raw, _ := io.ReadAll(resp.Body)
 			f.lastBody = string(raw)
 			return resp.StatusCode, nil
@@ -604,7 +603,7 @@ func TestGeneratorGate_GroupBatchRefusalShowsOnlyVisibleMembers(t *testing.T) {
 					testutil.Finding("k", orgEnfTenantOut, "", "hidden-tenant-detail"),
 					testutil.Finding("k", "", orgEnfTenantOut+".yaml", "hidden-file-detail"))
 			})
-			w := visCall(t, f, d, GroupBatch(d), rbac.PermRead, "POST+batch", "g-mixed", `{"patch":{"_silent_mode":"warning"}}`)
+			w := visCall(t, f, d, groupBatchRoute(d), rbac.PermRead, "POST+batch", "g-mixed", `{"patch":{"_silent_mode":"warning"}}`)
 			if len(fake.Requests()) == 0 {
 				t.Fatalf("the generator was never asked; status %d %s", w.Code, w.Body.String())
 			}

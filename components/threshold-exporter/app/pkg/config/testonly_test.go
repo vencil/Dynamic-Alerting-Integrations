@@ -77,7 +77,7 @@ func computeEffectiveConfigBytesDetailed(
 
 // computeEffectiveConfigDocDetailed is computeEffectiveConfigChainAt over a
 // parsed tenant file and the chain's bytes, each level parsed by
-// ParseChainDefaults as the fold reaches it, with no root level known.
+// ParseChainDefaults as it is asked for.
 func computeEffectiveConfigDocDetailed(
 	tenantDoc *TenantDoc,
 	tenantID string,
@@ -88,7 +88,7 @@ func computeEffectiveConfigDocDetailed(
 ) (effectiveParts, error) {
 	return computeEffectiveConfigChainAt(tenantDoc, tenantID, len(defaultsChainYAML),
 		func(i int) ChainDefaults { return ParseChainDefaults(defaultsChainYAML[i]) },
-		overlay, profiles, -1, builtin)
+		overlay, profiles, builtin)
 }
 
 // effectiveMergedHash is the merged_hash of the byte-input merge /effective
@@ -125,8 +125,7 @@ func computeEffectiveConfigBytes(
 	defaultsChainYAML [][]byte,
 	overlay []PlatformBlock,
 ) (map[string]any, error) {
-	parts, err := computeEffectiveConfigBytesDetailed(tenantYAMLBytes, tenantID, defaultsChainYAML, overlay, nil, true)
-	return parts.merged, err
+	return ComputeEffectiveConfig(tenantYAMLBytes, tenantID, defaultsChainYAML, TenantLayers{Overlay: overlay})
 }
 
 // DeadEntryReasons is the closed set of DeadEntry.Reason, in the order a

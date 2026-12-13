@@ -50,7 +50,7 @@ func TestListAndSearchWriteNoResolverLog(t *testing.T) {
 	buf.Reset()
 	for i := 0; i < 2; i++ {
 		get(ListTenants(d), "/api/v1/tenants")
-		get(SearchTenants(d), "/api/v1/tenants/search")
+		get(searchRoute(d), "/api/v1/tenants/search")
 	}
 	if buf.Len() != 0 {
 		t.Errorf("list / search wrote the resolver's lines to the process log:\n%s", buf.String())

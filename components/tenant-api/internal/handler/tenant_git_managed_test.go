@@ -149,7 +149,7 @@ func gmGroupBatch(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
 	req := newRequestWithChiParam("POST", "/api/v1/groups/g1/batch", "id", "g1",
 		bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(GroupBatch(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+	wrapWithRBACMiddleware(groupBatchRoute(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 	return w
 }
 
@@ -161,10 +161,9 @@ func TestWritePaths_RefuseGitManagedTenant(t *testing.T) {
 	t.Parallel()
 	shared := wFiles["loadable"].body
 	ownBody := "tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"warning\"\n"
-	ct := map[string]string{"Content-Type": "application/json"}
-	caBody := func(file string) string {
-		b, _ := json.Marshal(PutCustomAlertsRequest{CustomAlerts: &[]map[string]any{}, BaseHash: cfg.ComputeSourceHash([]byte(file))})
-		return string(b)
+	caBody, _ := json.Marshal(PutCustomAlertsRequest{CustomAlerts: &[]map[string]any{}})
+	caHeaders := func(file string) map[string]string {
+		return map[string]string{"Content-Type": "application/json", BaseHashHeader: cfg.ComputeSourceHash([]byte(file))}
 	}
 	batchBody := `{"operations":[{"tenant_id":"` + orgEnfTenantIn + `","patch":{"_silent_mode":"warning"}}]}`
 	paths := []struct {
@@ -186,13 +185,13 @@ func TestWritePaths_RefuseGitManagedTenant(t *testing.T) {
 			return wServe(f, DiffTenant(f.deps()), rbac.PermRead, "POST", ownBody, nil)
 		}, http.StatusConflict, http.StatusOK},
 		{"custom-alerts", func(t *testing.T, f *orgEnfFixture, file string) *httptest.ResponseRecorder {
-			return wServe(f, PutTenantCustomAlerts(f.deps()), rbac.PermWrite, "PUT", caBody(file), ct)
+			return wServe(f, PutTenantCustomAlerts(f.deps()), rbac.PermWrite, "PUT", string(caBody), caHeaders(file))
 		}, http.StatusConflict, http.StatusOK},
 		{"batch", func(t *testing.T, f *orgEnfFixture, _ string) *httptest.ResponseRecorder {
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(batchBody))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(BatchTenants(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(batchRoute(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusUnprocessableEntity, http.StatusOK},
 		{"group batch", func(t *testing.T, f *orgEnfFixture, _ string) *httptest.ResponseRecorder {

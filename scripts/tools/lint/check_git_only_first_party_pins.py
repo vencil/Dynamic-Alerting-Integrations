@@ -20,9 +20,9 @@ For every GIT_ONLY chart, every first-party image it can deploy:
   values path   each `values*.yaml`, read the way Helm reads it (da-crdecode),
                 every image pin (`repository:`/`tag:` pair or `image:` scalar).
                 Sees pins of features the defaults leave off.
-  render path   `helm template` with the default values and each
-                `values*.yaml` override (check_iac_helm's RENDER_BASE_SETS and
-                RENDER_BASE_VALUES applied), read the
+  render path   `helm template` of every render check_iac_helm.render_variants
+                names (the defaults, each `values*.yaml` override, each extra
+                shape), on the chart's render base (render_args), read the
                 way kubectl reads it. Sees the tag a template derives (an
                 empty `tag:` defaulting to `.Chart.AppVersion`).
 
@@ -62,7 +62,8 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 from check_chart_pull_surface import GIT_ONLY  # noqa: E402
-from check_iac_helm import RENDER_BASE_SETS, RENDER_BASE_VALUES, locate_helm  # noqa: E402
+from check_iac_helm import (  # noqa: E402
+    locate_helm, render_args, render_variants)
 from check_image_pin_capability import (  # noqa: E402
     HELM_TIMEOUT_S, find_image_pins, iter_containers, parse_image_ref, read_values,
 )
@@ -170,7 +171,10 @@ def judge(where: str, repo: str, tag: str | None, digest: str | None,
 
 
 def _values_files(chart: Path) -> list[Path]:
-    return sorted(p for p in chart.glob("values*.yaml") if p.is_file())
+    # Both extensions, as check_iac_helm.values_variants: the values path and
+    # the render path read the same variants.
+    found = {p for ext in ("yaml", "yml") for p in chart.glob(f"values*.{ext}")}
+    return sorted(p for p in found if p.is_file())
 
 
 def values_findings(chart: Path, root: Path, exists: TagExists,
@@ -205,19 +209,13 @@ def rendered_images(chart: Path, root: Path, errors: list[str]) -> Iterable[tupl
         errors.append(f"{rel}: the chart was not rendered: {located.reason}")
         return
     # The docker fallback sees the repo at /repo (check_iac_helm.helm_render).
-    at = (lambda p: str(p)) if located.mode == "binary" else (
-        lambda p: "/repo/" + Path(p).relative_to(root).as_posix())
-    variants: list[Path | None] = [None] + [v for v in _values_files(chart)
-                                            if v.stem != "values"]
-    for variant in variants:
-        label = f"-f {variant.relative_to(root).as_posix()}" if variant else "default values"
-        args = ["template", "first-party-pins", at(chart)]
-        for kv in RENDER_BASE_SETS.get(chart.name, []):
-            args += ["--set", kv]
-        if chart.name in RENDER_BASE_VALUES:  # before the variant, which still overrides it
-            args += ["-f", at(root / RENDER_BASE_VALUES[chart.name])]
-        if variant is not None:
-            args += ["-f", at(variant)]
+    at = (lambda r: (root / r).as_posix()) if located.mode == "binary" else (
+        lambda r: "/repo/" + r)
+    for values_rel, extra_sets in render_variants(rel, root):
+        label = (f"-f {values_rel}" if values_rel else "default values") + "".join(
+            f" --set {kv}" for kv in extra_sets)
+        args = ["template", "first-party-pins", at(rel),
+                *render_args(rel, values_rel, extra_sets, at=at)]
         result = _lib_engine.run(located, "template", args, timeout=HELM_TIMEOUT_S,
                                  docker_run=["-v", f"{root.as_posix()}:/repo"])
         if isinstance(result, _lib_engine.NoVerdict):

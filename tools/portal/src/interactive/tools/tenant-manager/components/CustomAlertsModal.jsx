@@ -54,9 +54,11 @@ function defaultFetchTenant(tenantId) {
     .then((r) => { if (!r.ok) throw new Error(`load failed: HTTP ${r.status}`); return r.data; });
 }
 
-function defaultSaveCustomAlerts(tenantId, payload) {
+// #4800: the base hash is the required X-DA-Base-Hash header, not a body field.
+function defaultSaveCustomAlerts(tenantId, payload, baseHash) {
   return apiRequest(`/api/v1/tenants/${encodeURIComponent(tenantId)}/custom-alerts`, {
     method: 'PUT',
+    headers: { 'X-DA-Base-Hash': baseHash },
     body: payload,
   }).then(answered).then((r) => ({
     // Read by status: a committed STATE_RELOAD_FAILED is shown by its code.
@@ -230,7 +232,7 @@ function CustomAlertsModal(props) {
     setFileDirtySave(null);
     setSaveError(null);
     setWarnings([]);
-    saveCustomAlerts(tenantId, { custom_alerts: recipes, base_hash: baseHash })
+    saveCustomAlerts(tenantId, { custom_alerts: recipes }, baseHash)
       .then((res) => {
         if (!liveRef.current) return;
         setIsSubmitting(false);

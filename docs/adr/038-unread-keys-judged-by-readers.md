@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-16
-updated_at: 2026-11-28
+updated_at: 2026-12-13
 ---
 
 # ADR-038: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告
@@ -20,7 +20,7 @@ updated_at: 2026-11-28
 
 ✅ **Accepted**（2026-10-16 起草並由 owner 核可）。
 
-修訂：2026-10-16 至 2026-11-22 間依實作逐次修訂，內容都已併入括號所列的決定；被後來的修訂取代的做法不再列出。
+修訂：2026-10-16 至 2026-12-13 間依實作逐次修訂，內容都已併入括號所列的決定；被後來的修訂取代的做法不再列出。
 
 - 2026-10-16：讀取端多一類 `policy_engine`，層多一層子目錄 `_defaults.yaml`，探針雙向（決定 2、3、8）。
 - 2026-10-17：`_` 開頭的鍵不產生閾值列，登錄表沒有的 `_` 鍵判為 `unread`；自訂告警編譯器照 exporter 的讀法讀 `_custom_alerts`（決定 2、4、6）。
@@ -36,6 +36,7 @@ updated_at: 2026-11-28
 - 2026-11-15、16：子目錄 defaults 寫了 exporter 不套用的保留鍵報 `subtree_default_reserved_key`；平台預設啟用的閾值由讀取端內建；根 `defaults:` 可以寫 `disable`（決定 4、7、8、10）。
 - 2026-11-18、19：決定 7 改為「沒讀到根平台檔的樹」；根 `defaults:` 裡沒有讀取端讀的 `_` 鍵判在那份檔上，`_metadata` 的原因是 `merge_dropped`（決定 4、5、6、7）。
 - 2026-11-22：exporter 不讀的 `_expected_exporters`，以及還寫著已移除的 `_metadata.db_type`，三層都是 error（決定 10）。
+- 2026-12-13：帶標籤的鍵只因標籤沒在根 `dimensions:` 宣告而沒有列時，原因是 `dimension_undeclared`，不再與拼錯的鍵同為 `no_row`（決定 1、11）。
 
 ## 摘要
 
@@ -126,7 +127,7 @@ validate-config 擋下了 `_routng`，但其餘幾件事都沒有人擋：
 **判全天，不判某一刻**。exporter 那半判的是每個租戶的整個 UTC 日：依這個租戶自己的排程切點（時窗開始與結束的分鐘）把一天切成幾段，逐段用 exporter 的程式實測，再合起來。一個鍵在任一段有讀取端讀就算被讀，整天都沒人讀才是 `unread`。整份判決只有 `expires:` 是否已過依執行的時間點判（`--at`，預設是現在），一天中的幾點不改變任何結論；判決文件也不帶只在某一刻成立的欄位，要看某一刻送出的值用 served-values `--at`。只判某一個參考時刻不夠：時段不含那一刻的錯誤會永遠報不出來（見決定 8 對反事實重算的同一個理由）。
 
 - **收集不了的時段**：某一段 exporter 的 `/metrics` 收集不了時（同一租戶兩個鍵送出同一條 series，整份 scrape 失敗、什麼都不送），那一段以 exporter 送進 Prometheus registry（收集 metric 的那一層）之前已產生的列判，撞名的兩個鍵都算被讀。撞名本身由 da-guard 主閘門的 `metrics_not_gatherable` 報；判決不因任何一段收集不了而給不出來。
-- **各段原因不同時**：整天都沒人讀的鍵，原因取「最接近被讀」的那一段，順序固定：`base_disabled`（被 base 的 `disable` 連帶關掉，算有讀）、不隨時段改變的原因（`shadowed`、`undeliverable`、`root_default_refused`、`retired`、`unregistered`、`not_exporter_key`、`state_filter_undeclared`）、`no_row`，最後才是 `disabled`。所以只有每一段沒被讀時都是寫了 `disable`，這個鍵才算「只因 `disable` 而未讀」，那個 `disable` 沒關到東西時判 `disable_noop`（決定 8）；有一段是因為別的原因沒有列（例如平台沒宣告這個鍵），就照那個原因判 error。
+- **各段原因不同時**：整天都沒人讀的鍵，原因取「最接近被讀」的那一段，順序固定：`base_disabled`（被 base 的 `disable` 連帶關掉，算有讀）、不隨時段改變的原因（`shadowed`、`undeliverable`、`root_default_refused`、`retired`、`unregistered`、`not_exporter_key`、`state_filter_undeclared`）、`dimension_undeclared`（帶標籤的鍵用了根 `dimensions:` 沒替它的 base 宣告的標籤）、`no_row`，最後才是 `disabled`。所以只有每一段沒被讀時都是寫了 `disable`，這個鍵才算「只因 `disable` 而未讀」，那個 `disable` 沒關到東西時判 `disable_noop`（決定 8）；有一段是因為別的原因沒有列（例如平台沒宣告這個鍵），就照那個原因判 error。
 - **不判閾值的值**：exporter 拒收的值（讀不懂的 `abc`、非有限數的 `NaN`）也是 exporter 讀了這個鍵才拒收，判為有讀。值的問題由 da-guard 主閘門的 `value_not_served` 判，它同樣逐段判整天的值。
 
 例：根 `_defaults.yaml` 宣告 `mysql_connection_usage_percent: 80`，租戶檔寫

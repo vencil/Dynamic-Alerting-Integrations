@@ -179,6 +179,12 @@
       "labels": [],
       "type": "counter"
     },
+    "da_config_info": {
+      "labels": [
+        "config_hash"
+      ],
+      "type": ""
+    },
     "da_config_initial_load_duration_seconds": {
       "labels": [],
       "type": "gauge"
@@ -277,6 +283,12 @@
     "da_partition_owner": {
       "labels": null,
       "type": ""
+    },
+    "da_shard_owner_unowned_shards": {
+      "labels": [
+        "replicaset"
+      ],
+      "type": "gauge"
     },
     "da_tenant_metrics_over_limit": {
       "labels": [

@@ -66,9 +66,19 @@ func newTreeFixture(t *testing.T) *treeFixture {
 // non-tenant route (batch).
 func (f *treeFixture) do(t *testing.T, h http.HandlerFunc, perm rbac.Permission, group, method, path, tenantID, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return f.doWithBaseHash(t, h, perm, group, method, path, tenantID, "", body)
+}
+
+// doWithBaseHash is do with baseHash sent as the X-DA-Base-Hash header
+// (#4800); baseHash "" sends no header.
+func (f *treeFixture) doWithBaseHash(t *testing.T, h http.HandlerFunc, perm rbac.Permission, group, method, path, tenantID, baseHash, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	req := newRequestWithChiParam(method, path, "id", tenantID, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", group)
+	if baseHash != "" {
+		req.Header.Set(BaseHashHeader, baseHash)
+	}
 	if strings.HasPrefix(body, "{") {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -99,7 +109,7 @@ func (f *treeFixture) put(t *testing.T, group, tenantID string) *httptest.Respon
 }
 
 func (f *treeFixture) batch(t *testing.T, group, tenantID string) *httptest.ResponseRecorder {
-	return f.do(t, BatchTenants(f.d), rbac.PermRead, group, "POST", "/api/v1/tenants/batch", "",
+	return f.do(t, batchRoute(f.d), rbac.PermRead, group, "POST", "/api/v1/tenants/batch", "",
 		`{"operations":[{"tenant_id":"`+tenantID+`","patch":{"_silent_mode":"critical"}}]}`)
 }
 
@@ -284,7 +294,7 @@ func TestTreeUnreadable_AsyncBatchStoresNoEntryNames(t *testing.T) {
 	tasks := async.NewManager(1)
 	defer tasks.Close()
 	f.d.Tasks = tasks
-	w := f.do(t, BatchTenants(f.d), rbac.PermRead, "platform", "POST", "/api/v1/tenants/batch?async=true", "",
+	w := f.do(t, batchRoute(f.d), rbac.PermRead, "platform", "POST", "/api/v1/tenants/batch?async=true", "",
 		`{"operations":[{"tenant_id":"tu-a","patch":{"_silent_mode":"critical"}}]}`)
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("async submit = %d, want 202: %s", w.Code, w.Body.String())
@@ -328,7 +338,7 @@ func TestTreeUnreadable_AsyncGroupBatchStoresNoEntryNames(t *testing.T) {
 	f.d.Tasks = tasks
 	f.d.Groups = groups.NewDirManager(stateDir)
 	f.d.State = mustDirState(stateDir)
-	w := f.do(t, GroupBatch(f.d), rbac.PermRead, "platform", "POST", "/api/v1/groups/tu-team/batch?async=true", "tu-team",
+	w := f.do(t, groupBatchRoute(f.d), rbac.PermRead, "platform", "POST", "/api/v1/groups/tu-team/batch?async=true", "tu-team",
 		`{"patch":{"_silent_mode":"critical"}}`)
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("async submit = %d, want 202: %s", w.Code, w.Body.String())
@@ -470,8 +480,8 @@ func TestTreeUnreadable_CustomAlertsOnSelfLoopTargetIs404(t *testing.T) {
 	if err := os.Symlink("tu-l.yaml", filepath.Join(f.dir, "tu-l.yaml")); err != nil {
 		t.Skipf("symlink: %v", err)
 	}
-	w := f.do(t, PutTenantCustomAlerts(f.d), rbac.PermWrite, "platform", "PUT", "/api/v1/tenants/tu-l/custom-alerts", "tu-l",
-		`{"custom_alerts":[],"base_hash":"0000000000000000"}`)
+	w := f.doWithBaseHash(t, PutTenantCustomAlerts(f.d), rbac.PermWrite, "platform", "PUT", "/api/v1/tenants/tu-l/custom-alerts", "tu-l",
+		"0000000000000000", `{"custom_alerts":[]}`)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("custom-alerts on a self-loop tenant file = %d, want 404: %s", w.Code, w.Body.String())
 	}

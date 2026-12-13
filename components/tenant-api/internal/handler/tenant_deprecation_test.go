@@ -133,7 +133,7 @@ func TestBatchTenants_DeprecatedKeyPatch_PerOpWarnings(t *testing.T) {
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
 
-	h := BatchTenants(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
+	h := batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
 	reqBody, _ := json.Marshal(BatchRequest{Operations: []BatchOperation{
 		{TenantID: "db-a", Patch: map[string]string{"mysql_cpu": "70"}},
 		{TenantID: "db-b", Patch: map[string]string{"container_cpu": "75"}},
@@ -145,7 +145,7 @@ func TestBatchTenants_DeprecatedKeyPatch_PerOpWarnings(t *testing.T) {
 	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
-		t.Fatalf("BatchTenants() status = %d, body: %s", w.Code, w.Body.String())
+		t.Fatalf("batchRoute() status = %d, body: %s", w.Code, w.Body.String())
 	}
 	var resp BatchResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
@@ -201,7 +201,7 @@ func TestBatchTenants_PRModeAllNoOp_200CarriesWarnings(t *testing.T) {
 		},
 	}
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
-	h := BatchTenants(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
+	h := batchRoute(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
 
 	reqBody, _ := json.Marshal(BatchRequest{Operations: []BatchOperation{{TenantID: "db-a", Patch: patch}}})
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBuffer(reqBody))
@@ -327,11 +327,11 @@ func TestPutCustomAlerts_DeprecatedKeyFile_200CarriesWarnings(t *testing.T) {
 			"recipe": "threshold", "name": "q", "metric": "qd",
 			"op": ">", "window": "5m", "threshold": "1:warning",
 		}},
-		"base_hash": cfg.ComputeSourceHash([]byte(tenantYAML)),
 	}
 	raw, _ := json.Marshal(payload)
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBuffer(raw))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(tenantYAML)))
 	writeTestIdentity(req)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)

@@ -220,7 +220,7 @@ Cross-tenant isolation is already handled by the existing architecture: the `ten
 
 - **Metric autocomplete**: tenant-api's `GET /api/v1/tenants/{id}/metrics` asks Prometheus for the metric names carrying `{tenant="<id>"}` in the last 24 hours (`?q=` filters by prefix), as options for the portal's recipe form. It is a stateless proxy that re-queries every time and keeps no list of its own to drift from Prometheus; the backend builds the matcher, so tenant input never touches its structure; traffic is bounded by tenant-api's existing per-caller rate limiter (`TA_RATE_LIMIT_PER_MIN`, default 100 per minute). A tenant may create a recipe for a metric that will only appear later, so the backend does not refuse "metric does not exist yet".
 
-- **The backend owns the write**: the portal's recipe form only produces JSON; writes go through tenant-api's `PUT /api/v1/tenants/{id}/custom-alerts`, where the backend edits the YAML (keeping comments and indentation) and uses a whole-file hash for optimistic concurrency (`base_hash` not matching the current file returns 409).
+- **The backend owns the write**: the portal's recipe form only produces JSON; writes go through tenant-api's `PUT /api/v1/tenants/{id}/custom-alerts`, where the backend edits the YAML (keeping comments and indentation) and uses a whole-file hash for optimistic concurrency (an `X-DA-Base-Hash` header not matching the current file returns 409).
 
 ### 4. Vectorized compilation: rule count grows with the shape count, three guardrails
 

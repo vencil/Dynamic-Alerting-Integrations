@@ -69,7 +69,7 @@ func wmBatch(d *Deps, query string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch"+query,
 		bytes.NewBufferString(`{"operations":[{"tenant_id":"t-a","patch":{"_silent_mode":"warning"}}]}`))
 	req.Header.Set("Content-Type", "application/json")
-	return wmServe(d, BatchTenants(d), req)
+	return wmServe(d, batchRoute(d), req)
 }
 
 func wmPRDeps(t *testing.T, dir string, createPR func() (*platform.PRInfo, error)) *Deps {
@@ -168,8 +168,8 @@ func TestWriteResults_PutPRMode(t *testing.T) {
 
 func TestWriteResults_CustomAlerts(t *testing.T) {
 	t.Parallel()
-	body := `{"base_hash":"` + cfg.ComputeSourceHash([]byte(caTenantYAML)) +
-		`","custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
+	body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
 	for _, tc := range []struct {
 		name     string
 		git      bool
@@ -186,7 +186,7 @@ func TestWriteResults_CustomAlerts(t *testing.T) {
 				initGitRepo(t, dir)
 			}
 			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteResults: &WriteResults{}}
-			resp := putCustomAlerts(t, d, "db-a", body, "alice@example.com", []string{"dba"})
+			resp := putCustomAlerts(t, d, "db-a", h, body, "alice@example.com", []string{"dba"})
 			if resp.StatusCode != tc.status {
 				b, _ := readBody(resp)
 				t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, tc.status, b)
@@ -221,7 +221,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
 		req := httptest.NewRequest("POST", "/api/v1/tenants/batch",
 			bytes.NewBufferString(`{"operations":[{"tenant_id":"t-a","patch":{"_silent_mode":"warning"}},{"tenant_id":"../x","patch":{"_silent_mode":"warning"}}]}`))
-		wantStatus(t, wmServe(d, BatchTenants(d), req), http.StatusUnprocessableEntity)
+		wantStatus(t, wmServe(d, batchRoute(d), req), http.StatusUnprocessableEntity)
 		wantWrites(t, d.WriteResults, 0, 0, 0)
 	})
 	for _, tc := range []struct {
@@ -279,7 +279,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 			"db-a.yaml": "tenants:\n  db-a: [unclosed\n", "db-b.yaml": rejHealthyB, "_defaults.yaml": caDefaults,
 		}), openedPR)
 		req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(rejTwoOps))
-		wantStatus(t, wmServe(d, BatchTenants(d), req), http.StatusUnprocessableEntity)
+		wantStatus(t, wmServe(d, batchRoute(d), req), http.StatusUnprocessableEntity)
 		wantWrites(t, d.WriteResults, 0, 0, 0)
 	})
 	t.Run("PR mode: refused by the route generator (422) is not counted", func(t *testing.T) {
@@ -300,7 +300,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 		d := wmPRDeps(t, seedGitTree(t, wmTree()), openedPR)
 		req := httptest.NewRequest("POST", "/api/v1/tenants/batch",
 			bytes.NewBufferString(`{"operations":[{"tenant_id":"t-a","patch":{"mysql_connections":"70"}}]}`))
-		w := wmServe(d, BatchTenants(d), req)
+		w := wmServe(d, batchRoute(d), req)
 		wantStatus(t, w, http.StatusOK)
 		if !strings.Contains(w.Body.String(), "No changes to apply") {
 			t.Fatalf("want the no-changes answer, got %s", w.Body.String())
@@ -444,8 +444,7 @@ func TestWriteResults_ClientGone(t *testing.T) {
 	t.Parallel()
 	update := "tenants:\n  t-a:\n    mysql_connections: \"60\"\n"
 	batchBody := `{"operations":[{"tenant_id":"t-a","patch":{"_silent_mode":"warning"}}]}`
-	caBody := `{"base_hash":"` + cfg.ComputeSourceHash([]byte(caTenantYAML)) +
-		`","custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+	caBody := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
 	paths := []struct {
 		name string
 		run  func(t *testing.T, deadline bool) (int, *WriteResults)
@@ -467,18 +466,19 @@ func TestWriteResults_ClientGone(t *testing.T) {
 			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteResults: &WriteResults{}}
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBufferString(caBody))
 			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(caTenantYAML)))
 			return servePopulatingRBAC(t, PutTenantCustomAlerts(d), withCtx(t, req, deadline), "alice@example.com", []string{"dba"}).Code, d.WriteResults
 		}},
 		{"direct batch", func(t *testing.T, deadline bool) (int, *WriteResults) {
 			dir := seedGitTree(t, wmTree())
 			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(batchBody))
-			return wmServe(d, BatchTenants(d), withCtx(t, req, deadline)).Code, d.WriteResults
+			return wmServe(d, batchRoute(d), withCtx(t, req, deadline)).Code, d.WriteResults
 		}},
 		{"PR-mode batch", func(t *testing.T, deadline bool) (int, *WriteResults) {
 			d := wmPRDeps(t, seedGitTree(t, wmTree()), openedPR)
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(batchBody))
-			return wmServe(d, BatchTenants(d), withCtx(t, req, deadline)).Code, d.WriteResults
+			return wmServe(d, batchRoute(d), withCtx(t, req, deadline)).Code, d.WriteResults
 		}},
 	}
 	for _, p := range paths {

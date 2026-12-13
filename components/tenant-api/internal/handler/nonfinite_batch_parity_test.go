@@ -79,11 +79,11 @@ func serveBatch(t *testing.T, files map[string]string, ep batchEndpoint, patch m
 	if ep.group {
 		req = newRequestWithChiParam("POST", "/api/v1/groups/"+nonFiniteGroup+"/batch", "id", nonFiniteGroup,
 			bytes.NewBufferString(`{"patch":`+string(p)+`}`))
-		h = GroupBatch(d)
+		h = groupBatchRoute(d)
 	} else {
 		req = httptest.NewRequest("POST", "/api/v1/tenants/batch",
 			bytes.NewBufferString(`{"operations":[{"tenant_id":"`+parityIn+`","patch":`+string(p)+`}]}`))
-		h = BatchTenants(d)
+		h = batchRoute(d)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-Email", "parity@example.com")

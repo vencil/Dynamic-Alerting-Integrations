@@ -11,7 +11,7 @@ import (
 // `da-guard effective` print EffectiveConfig.EffectiveConfig, /simulate
 // returns the same for its request tree (SimulateEffective), and since
 // #2414 / #2433 the walker's answer is meant to be what /metrics serves.
-// The leaf-by-leaf merge (deepMerge over every layer, which da-guard's main
+// The leaf-by-leaf merge (mergeInto over every layer, which da-guard's main
 // gate reads as EffectiveConfig.MergedConfig) is not that in two shapes, both
 // measured on main fc5438c4:
 //
@@ -40,7 +40,7 @@ import (
 // hold under ANY of its spellings, whole. The winning layer's own spelling
 // is kept — the dropShallowerSpellings / mergeOverSpellings convention — so
 // key_sources still names a key that layer wrote. Reserved (`_`) keys, and a
-// mapping that is not a schedule (mappingNotSchedule), go through deepMerge
+// mapping that is not a schedule (mappingNotSchedule), go through mergeInto
 // exactly as before.
 //
 // merged_hash's input lays the same layers by the same step (layerOver,
@@ -55,7 +55,7 @@ import (
 //
 // A threshold written as null, or as a schedule that writes nothing
 // (`{default: null}`, nullThreshold), writes nothing here either, as in
-// deepMerge: the value below shows through.
+// mergeInto: the value below shows through.
 //
 // A reserved key a subtree `_defaults.yaml` does not carry
 // (subtreeReservedUnsupported) is not laid from that level at all
@@ -82,6 +82,50 @@ func effectiveView(chain chainView, override map[string]any) map[string]any {
 	return withRawServedValues(layerPerThreshold(view, override))
 }
 
+// tenantAnswer is one tenant's answer from its records (answerTenant): the
+// effective parts and the view laid from the same levels and the same
+// tenant side.
+type tenantAnswer struct {
+	parts effectiveParts
+	// levels is the chain's levels, each read once (level): what
+	// guardMerges merges for a caller that asks for the guard's maps.
+	levels []ChainDefaults
+	// chain is the same levels as the view lays them (chainViewOf);
+	// keySources attributes the view's keys to its blocks.
+	chain chainView
+	// view is EffectiveConfig.EffectiveConfig (effectiveView).
+	view map[string]any
+}
+
+// answerTenant is the one assembly behind /effective
+// (effectiveResolver.resolve) and /simulate (SimulateEffective): the parts
+// (computeEffectiveConfigChainAt), then the view laid from the levels those
+// read and the tenant side they walked — each level asked for once, in
+// order, by computeEffectiveConfigChainAt alone (level), so no caller reads
+// its chain a second time to lay the view. rootLevel is the index of the
+// conf.d root's own level, or -1 (chainViewOf).
+func answerTenant(
+	tenantDoc *TenantDoc,
+	tenantID string,
+	n int,
+	level func(i int) ChainDefaults,
+	overlay []PlatformBlock,
+	profiles *PlatformProfiles,
+	rootLevel int,
+	builtin bool,
+) (tenantAnswer, error) {
+	levels := make([]ChainDefaults, n)
+	parts, err := computeEffectiveConfigChainAt(tenantDoc, tenantID, n, func(i int) ChainDefaults {
+		levels[i] = level(i)
+		return levels[i]
+	}, overlay, profiles, builtin)
+	if err != nil {
+		return tenantAnswer{}, err
+	}
+	cv := chainViewOf(levels, rootLevel, builtin)
+	return tenantAnswer{parts: parts, levels: levels, chain: cv, view: effectiveView(cv, parts.tenant.side.own)}, nil
+}
+
 // layerPerThreshold is one effectiveView step: over deduplicated, then laid
 // on base per threshold (see effectiveView). base is the view built so far,
 // owned by the caller and written in place.
@@ -91,7 +135,7 @@ func layerPerThreshold(base, over map[string]any) map[string]any {
 
 // layerOver lays over on base per threshold — the step effectiveView and
 // merged_hash's input (layerWritten) share. A reserved key and a mapping
-// that is not a schedule merge as deepMerge merges them; asNull, when not
+// that is not a schedule merge as mergeInto merges them; asNull, when not
 // nil, names the ones of them merged as a null (a delete). base is the
 // caller's, down to every nested map, and is written in place.
 func layerOver(base, over map[string]any, asNull func(string, any) bool) map[string]any {
@@ -106,7 +150,7 @@ func layerOver(base, over map[string]any, asNull func(string, any) bool) map[str
 				leafMerged = make(map[string]any)
 			}
 			if asNull != nil && asNull(k, v) {
-				v = nil // deepMerge's delete: `{default: null}` is a null too
+				v = nil // mergeInto's delete: `{default: null}` is a null too
 			}
 			leafMerged[k] = v
 			continue
@@ -127,7 +171,7 @@ func layerOver(base, over map[string]any, asNull func(string, any) bool) map[str
 // one threshold value (scheduledValueFromRaw + isThresholdShaped, the test
 // applySubtreeDefaults hands a level's value down by) — the golden fixtures'
 // `threshold: {cpu: 85}` shape, or an `overrides:`-only mapping. No layer
-// serves such a value whole, so it keeps deepMerge's leaf-by-leaf merge,
+// serves such a value whole, so it keeps mergeInto's leaf-by-leaf merge,
 // unchanged by #2115. A schedule mapping is laid whole.
 func mappingNotSchedule(v any) bool {
 	m, isMap := v.(map[string]any)

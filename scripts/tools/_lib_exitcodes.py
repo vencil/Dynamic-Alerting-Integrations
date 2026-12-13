@@ -92,13 +92,6 @@ tool said something that did not arrive (gnulib ``close_stdout``'s "never
 0") — while a non-zero code keeps its meaning. A stderr a test harness or
 the caller rebound is left alone.
 
-``Report(..., delivery="best_effort")`` (only the tools the gate lists:
-tests/shared/test_json_stdout_contract.py — none since #4477, when
-patch-config, whose exit code said what the ConfigMap held after a write,
-became a local conf.d editor): stdout failing — or the document failing to
-encode (#4046) — still prints the line, but the run keeps the tool's
-status. A lost stderr keeps that status too, a 0 included.
-
 Known limits (dev-rules §13): argparse's own ``--help`` / usage output
 swallows a write error; the unbuffered partial write (CPython gh-85393,
 #3554); a failure a tool swallows itself whose bytes left the buffer; a
@@ -681,13 +674,12 @@ def reset_exit_state() -> None:
     """This module's process-global exit state back to its import-time
     value (tests/conftest.py, after every test: an idempotent reset)."""
     global _crash_exit_code, _caller_error_code, _stdout_owner
-    global _stdout_failure_line, _failure_reported, _best_effort, _stderr_lost
+    global _stdout_failure_line, _failure_reported, _stderr_lost
     _stderr_lost = False
     raw = _lossy_raw()
     if raw is not None:
         raw.lost = False
     _failure_reported = False
-    _best_effort = False
     _stdout_owner = None
     _reset_output_paths()
     _stdout_failure_line = None
@@ -774,15 +766,10 @@ class Report:
     detail (``cannot write to stdout: …``) and returns the whole line — so
     a tool whose error lines carry a code (waveform-score's ``ERROR
     [ERR_OUTPUT]: …``, which ``--redact`` prints without the detail) keeps
-    it on this path too. Only the line: the exit code is *delivery*'s
-    either way. A builder that raises, or
-    returns anything but a non-empty str, gets the shared line instead.
-
-    *delivery* (#3558): ``"all"`` (the default) — stdout failing is the
-    run's failure, the caller-error exit. ``"best_effort"`` — the same
-    stderr line, but the run keeps *status*: for a tool whose exit code
-    states something a lost stdout does not change. Only the tools the gate lists
-    (tests/shared/test_json_stdout_contract.py) may ask for it.
+    it on this path too. Only the line: stdout failing is the run's
+    failure, the caller-error exit, either way (#3558). A builder that
+    raises, or returns anything but a non-empty str, gets the shared line
+    instead.
 
     *unanswered* / *of* (#3617): ⛔ a caller error carries a document only as
     a PARTIAL answer — what the run did answer, with *unanswered* naming
@@ -795,13 +782,12 @@ class Report:
     stderr. (Before #3617 a tool answered one with its own schema emptied
     plus ``status`` / ``reason``.)"""
 
-    __slots__ = ("document", "status", "on_stdout_failure", "delivery", "unanswered")
+    __slots__ = ("document", "status", "on_stdout_failure", "unanswered")
 
     def __init__(self, document: Any, status: int = 0, *,
                  unanswered: "Optional[Sequence[str]]" = None,
                  of: Optional[int] = None,
-                 on_stdout_failure: Optional[Callable[[str], str]] = None,
-                 delivery: str = "all") -> None:
+                 on_stdout_failure: Optional[Callable[[str], str]] = None) -> None:
         if status != 0 or isinstance(status, bool):
             _check_code("Report status", status)
         parts = tuple(unanswered or ())
@@ -822,12 +808,9 @@ class Report:
             raise CallerError("nothing was answered: " + "; ".join(parts))
         if on_stdout_failure is not None and not callable(on_stdout_failure):
             raise TypeError("Report on_stdout_failure must be callable")
-        if delivery not in DELIVERIES:
-            raise ValueError(f"Report delivery must be one of {DELIVERIES}, got {delivery!r}")
         self.document = document
         self.status = status
         self.on_stdout_failure = on_stdout_failure
-        self.delivery = delivery
         self.unanswered = parts
 
 
@@ -845,11 +828,6 @@ def partial_answer(document: Any, status: int, *, unanswered: "Sequence[str]",
     if not unanswered:
         raise TypeError("partial_answer: the caller-error status with no unanswered part")
     return Report(document, status, unanswered=unanswered, of=of)
-
-
-#: Report's *delivery* values: stdout's failure ends the run at the
-#: caller-error code, or (best effort) is said and the status kept.
-DELIVERIES: Final[tuple[str, ...]] = ("all", "best_effort")
 
 
 class OutputNotSerializable(Exception):
@@ -1069,48 +1047,28 @@ def _write_report(report: Report) -> int:
     """Encode and print *report*'s document; the exit status. A document
     that cannot be encoded is the tool's defect: one named line on stderr,
     no part of the document, and the crash exit code."""
-    global _stdout_failure_line, _best_effort
-    # #4046: before the encoding — a best-effort document that cannot be
-    # encoded keeps the status through the last flush too (a lost stderr
-    # must not turn its 0 into the caller-error code).
-    _best_effort = report.delivery == "best_effort"
+    global _stdout_failure_line
     # #3107 ④ (owner 2026-11-15): the document is a stdout owner like any
     # other. When an operator output already wrote to stdout this run (`-`,
     # or a path that is stdout), a second document there could not be told
     # apart from the first: nothing more is printed, and the run is the
-    # caller's error — a best-effort document keeps its status, as when
-    # stdout fails. Only the ownership; the encoding stays this function's.
+    # caller's error, as when stdout fails. Only the ownership; the encoding
+    # stays this function's.
     other = claim_stdout_owner(JSON_DOCUMENT_OWNER)
     if other is not None:
         _to_stderr(f"ERROR: cannot print the --json document: standard output "
                    f"is already used by {other}")
-        return report.status if _best_effort else _caller_error_code
+        return _caller_error_code
     try:
         text = encode_json(report.document)
     except OutputNotSerializable as exc:
         _to_stderr(f"ERROR: the --json document cannot be written as JSON: {exc}")
-        return report.status if report.delivery == "best_effort" else _crash_code()
-    except Exception as exc:  # noqa: BLE001 — best effort: the status was fixed before
-        # #4046: a best-effort document that cannot be made (MemoryError, an
-        # encoder fault) is lost as a failed stdout is: the status stands —
-        # it states something the crash code (2, "nothing written") would
-        # contradict.
-        if report.delivery != "best_effort":
-            raise
-        _to_stderr(f"ERROR: the --json document could not be written "
-                   f"({type(exc).__name__}); the exit code stands")
-        return report.status
+        return _crash_code()
     _stdout_failure_line = report.on_stdout_failure  # #3450: through the last flush
     try:
         _write_document(text + "\n")
     except OSError as exc:  # this write is stdout's
-        if not _best_effort:
-            _stdout_failed(exc)
-        _report_stdout_failure(exc)
-    except Exception as exc:  # noqa: BLE001 — best effort: no write changes the status
-        if not _best_effort:
-            raise
-        _report_stdout_failure(exc)
+        _stdout_failed(exc)
     return report.status
 
 
@@ -1133,11 +1091,10 @@ def run(entry: Callable[[], Any]) -> NoReturn:
 
     Gate: tests/shared/test_single_exit_path.py.
     """
-    global _stdout_owner, _stdout_failure_line, _best_effort
+    global _stdout_owner, _stdout_failure_line
     _stdout_owner = None
     _reset_output_paths()
     _stdout_failure_line = None
-    _best_effort = False
     try:
         with output_round():
             status = _contract_status(emit_result(entry()), entry)
@@ -1225,8 +1182,6 @@ def _contract_status(status: Any, entry: Callable[..., Any]) -> Any:
 # #3450: the Report being written names its own stdout-failure line.
 _stdout_failure_line: Optional[Callable[[str], str]] = None
 _failure_reported = False
-# #3558: the Report written asked for delivery="best_effort".
-_best_effort = False
 
 
 def _from_stdout(exc: BaseException) -> bool:
@@ -1320,18 +1275,6 @@ def discard_failed_stdout() -> None:
         _to_null(out)
 
 
-def note_stdout_failure(exc: BaseException) -> None:
-    """A stdout write the tool caught itself failed (*exc*): say so, and
-    deliver the rest of this run best effort — as
-    ``Report(..., delivery="best_effort")`` does — so the run keeps the
-    tool's status. Only for the tools the gate lists (none since #4477):
-    output written mid-operation, where a raise would change what the tool
-    does; the failure is said, not swallowed."""
-    global _best_effort
-    _best_effort = True
-    _report_stdout_failure(exc)
-
-
 def _close_stdout(status: int) -> int:
     """The last flush of stdout (gnulib ``close_stdout``): the exit code.
     stderr is flushed too; its failure only loses text (no 120)."""
@@ -1349,9 +1292,6 @@ def _close_stdout(status: int) -> int:
         except ValueError:  # closed
             pass
         except Exception as exc:  # noqa: BLE001 — sorted below
-            if _best_effort:  # the status stands; the failure is said
-                _report_stdout_failure(exc)
-                continue
             if not isinstance(exc, OSError):
                 raise
             try:
@@ -1371,11 +1311,11 @@ def _exit_status(status: Any) -> int:
 
 def _finalize_and_exit(status: Any) -> NoReturn:
     code = _close_stdout(_exit_status(status))
-    if code == 0 and _stderr_was_lost() and not _best_effort:
+    if code == 0 and _stderr_was_lost():
         # #3599 (owner ruling W): stderr lost some of what the tool said, so
         # a clean 0 is not the whole answer — the caller-error code (gnulib
-        # close_stdout's "never 0"); a non-zero code keeps its meaning, and a
-        # best-effort Report keeps its status. Here only, not in
+        # close_stdout's "never 0"); a non-zero code keeps its meaning. Here
+        # only, not in
         # _close_stdout: the atexit fallback calls that with a stand-in 0.
         _to_stderr("ERROR: cannot write to stderr: some of this run's messages were lost")
         code = _caller_error_code

@@ -104,13 +104,14 @@ func TestCustomAlerts_StrandedOnPRBranch_503ThenRetry(t *testing.T) {
 	deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: gitopstest.NewWriter(dir, dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	// The client read the tenant while the tree was stranded, so its
-	// base_hash is the branch copy's — the cheap pre-lock check passes, and
+	// base hash is the branch copy's — the cheap pre-lock check passes, and
 	// the write reaches commitFileChange.
 	put := func(hash string) *httptest.ResponseRecorder {
-		body := `{"base_hash":"` + hash + `","custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
+		body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
 		req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a",
 			bytes.NewBufferString(body))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(BaseHashHeader, hash)
 		return servePopulatingRBAC(t, PutTenantCustomAlerts(deps), req, "alice@example.com", []string{"dba"})
 	}
 	rec := put(cfg.ComputeSourceHash([]byte(branchTenant)))

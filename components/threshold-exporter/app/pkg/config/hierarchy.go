@@ -25,7 +25,7 @@ package config
 //   - _metadata is never inherited
 //   - YAML null / ~ in override deletes an inherited RESERVED (`_`-prefixed)
 //     key; on a threshold key it is a no-op, matching the emitting path
-//     (see deepMerge for why the two differ — #1339)
+//     (see mergeInto for why the two differ — #1339)
 //   - map × map → recursive deep merge
 //   - array / scalar → override wins wholesale (no concat)
 //   - hash = SHA-256(canonical_json(input))[:16], the input one value per
@@ -155,7 +155,9 @@ type EffectiveConfig struct {
 	// is the "what the tenant inherits" view that the guard's
 	// redundant-override check needs (different tenants under cascading
 	// _defaults.yaml may inherit different merged defaults; see
-	// guard.CheckInput.NewDefaultsByTenant). Not serialized — guard-only.
+	// guard.CheckInput.NewDefaultsByTenant). Not serialized — guard-only:
+	// built by ScopeEffective alone (guardMerges), nil from every other
+	// reader.
 	MergedDefaults map[string]any `json:"-"`
 
 	// BoundProfile is the profile the tenant is bound to: the `_profile`
@@ -189,7 +191,8 @@ type EffectiveConfig struct {
 	// /metrics serves it (effectiveView), and merged_hash hashes them per
 	// threshold as written (mergedHashInput). da-guard's main gate
 	// (schema / required fields / cardinality) judges this one: its
-	// findings are not changed by #2115. Not serialized.
+	// findings are not changed by #2115. Not serialized; built by
+	// ScopeEffective alone (guardMerges), nil from every other reader.
 	MergedConfig map[string]any `json:"-"`
 }
 
@@ -281,8 +284,12 @@ type effectiveResolver struct {
 	// Off for ResolveEffective / ScopeEffective: only EffectiveTree's
 	// callers read the attribution.
 	withSources bool
+	// guard makes resolve fill EffectiveConfig.MergedConfig and
+	// MergedDefaults (guardMerges). On for ScopeEffective only: da-guard's
+	// gate is their one reader.
+	guard bool
 	// levels is each chain file's level (ParseChainDefaults) read once per
-	// resolver, keyed by absolute path: what the merge folds, merged_hash
+	// resolver, keyed by absolute path: what the leaf merge, merged_hash
 	// lays and the reported view (chainViewOf) and its attribution read.
 	// Seeded with the build's own levels (FlatBuild.chainLevels) when the
 	// resolver reads the build's verdicts: those files are not decoded
@@ -451,7 +458,10 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 	// read: unreadable on the walk, or dropped by the build (above).
 	rootDropped := rootLevel >= 0 && slices.Contains(chainParseFailed, r.rel(chain[rootLevel]))
 	builtin := !r.scan.RootBuiltinWithheld() && !rootDropped
-	parts, err := computeEffectiveConfigChainAt(doc, tenantID, len(chain),
+	// The merge, merged_hash's input and the reported view, laid per
+	// threshold as /metrics serves it (effectiveView), from the same levels
+	// the merge read (answerTenant — /simulate's assembly too).
+	a, err := answerTenant(doc, tenantID, len(chain),
 		func(i int) ChainDefaults { return r.level(chain[i], defaultsYAML[i]) },
 		overlay, r.platformProfiles(), rootLevel, builtin)
 	if err != nil {
@@ -469,11 +479,11 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		return nil, err
 	}
 
-	cjson, err := canonicalJSON(parts.hashed)
+	parts, cv, view := &a.parts, a.chain, a.view
+	mergedHash, err := mergedHashOf(parts.hashed)
 	if err != nil {
 		return nil, err
 	}
-	mergedSum := sha256.Sum256(cjson)
 	sourceSum := sha256.Sum256(tenantBytes)
 
 	relChain := make([]string, len(chain))
@@ -481,37 +491,30 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 		relChain[i] = r.rel(p)
 	}
 
-	// The reported config is laid per threshold, as /metrics serves
-	// it (effectiveView), from the same levels the merge read
-	// (chainViewOf); merged_hash above hashes every value as written.
-	levels := make([]ChainDefaults, len(chain))
-	for i, p := range chain {
-		levels[i] = r.level(p, defaultsYAML[i])
-	}
-	cv := chainViewOf(levels, rootLevel, builtin)
 	spells := layerSpellings{tenant: doc.spell[tenantID]}
 	for i, s := range cv.spells {
 		spells.addChain(i, len(chain), s)
 	}
 	spells.addPlatform(overlay)
 	spells.addProfile(r.platformProfiles(), parts.tenant.profile)
-	view := effectiveView(cv, parts.tenant.side.own)
 
 	ec := &EffectiveConfig{
 		ChainParseFailed:   chainParseFailed,
 		TenantID:           tenantID,
 		SourceFile:         r.rel(tenantFile),
 		SourceHash:         fmt.Sprintf("%x", sourceSum)[:16],
-		MergedHash:         fmt.Sprintf("%x", mergedSum)[:16],
+		MergedHash:         mergedHash,
 		DefaultsChain:      relChain,
 		PlatformOverlay:    parts.platformSources,
 		ProfileOverlay:     parts.profileSources,
 		EffectiveConfig:    view,
-		MergedConfig:       parts.merged,
 		TenantOverridesRaw: parts.tenantRaw,
 		tenantTwins:        tenantDups(doc.spell[tenantID]),
-		MergedDefaults:     parts.mergedDefaults,
 		BoundProfile:       parts.tenant.profile,
+	}
+	if r.guard {
+		ec.MergedConfig, ec.MergedDefaults = guardMerges(a.levels, doc.spell[tenantID], parts,
+			overlay, r.platformProfiles(), rootLevel, builtin)
 	}
 	var unparsed map[string]string
 	if r.served != nil {
@@ -629,14 +632,17 @@ func (r *effectiveResolver) level(absPath string, b []byte) ChainDefaults {
 // same hashes on its fixtures.
 // ============================================================
 
-// effectiveParts is computeEffectiveConfigChainAt's result.
+// effectiveParts is computeEffectiveConfigChainAt's result: what every
+// reader of a tenant's answer needs (/effective, /simulate, da-guard).
 type effectiveParts struct {
-	merged, mergedDefaults, tenantRaw map[string]any
+	// tenantRaw is the tenant.yaml override block, raw (extractTenantRaw),
+	// never mutated past this point.
+	tenantRaw map[string]any
 	// tenant is the tenant side as walkTenantSide laid it: tenant.side.own
 	// is the side as ONE layer — the tenant file's block with the platform
-	// overlay and the profile filled in — exactly what `merged` laid over
-	// the chain (effectiveView lays it per threshold; shared with nothing
-	// that writes it), with the source of each key, the bound profile
+	// overlay and the profile filled in — exactly what the view, merged_hash
+	// and the leaf merge lay over the chain (shared with nothing that writes
+	// it), with the source of each key, the bound profile
 	// (EffectiveConfig.BoundProfile) and the profile keys not filled in.
 	tenant tenantWalk
 	// platformSources and profileSources are EffectiveConfig's
@@ -644,51 +650,25 @@ type effectiveParts struct {
 	platformSources []PlatformOverlaySource
 	profileSources  []ProfileOverlaySource
 	// hashed is what merged_hash hashes (mergedHashInput): one value per
-	// threshold, as written. merged is the leaf-by-leaf merge beside it.
+	// threshold, as written.
 	hashed map[string]any
 }
 
 // computeEffectiveConfigChainAt is a tenant's effective parts: the tenant
 // side (tenantID's block of tenantDoc, the platform overlay's keys it does
 // not write, the elected profile's keys neither writes; profiles nil = no
-// profile expansion) over its defaults chain, merged leaf by leaf (merged),
-// hashed per threshold (hashed), and the two intermediate maps the
-// redundant-override check needs — the guard library's (NewDefaults,
-// TenantOverrides) per tenant, returned here rather than re-derived by a
-// caller, since re-deriving them re-runs the merge:
+// profile expansion) over its defaults chain, hashed per threshold (hashed),
+// with the overlays' attribution. The guard-only maps are guardMerges'.
 //
-//   - mergedDefaults: the defaults chain merged together, BEFORE the
-//     tenant override is applied — with the platform values a deleted
-//     tenant key falls back to merged over it (platformInherited:
-//     every platform value except a key the tenant writes as a mapping).
-//     A copy, so merging into `merged` does not mutate it.
-//   - tenantRaw: the tenant.yaml override block, raw (extractTenantRaw),
-//     never mutated past this point.
-//
-// rootLevel is the index in the chain of the conf.d root's own
-// `_defaults.yaml`, or -1 when the chain has none or the caller does not
-// know. The merged config does not depend on it; only mergedDefaults does:
-// with -1 it keeps a root-only reserved key, and only ResolveEffective,
-// which knows the chain's paths, hands da-guard a mergedDefaults without
-// them.
-//
-// builtin: the built-in layer (builtin_defaults.go) is the bottom of
-// the fold; false withholds it (the root carrier cannot be read). Unlike
-// rootLevel it moves the merged config: merged_hash covers the built-in
-// values. A root value the root decode refuses stays in the merged config,
-// as written (merged_hash is the merge's identity); mergedDefaults, the
-// fallback da-guard compares against, takes the built-in value instead, as
-// /metrics serves it.
-//
-// A `<metric>_critical` key (either spelling) the root level
-// writes is every tenant's critical default (resolveCriticalRows), so it is a
-// fallback like any root threshold: a tenant writing the same value is
-// redundant, and deleting it keeps the critical row. (Before, the root's key
-// was served as a row of its own and was no fallback, #2544.)
+// builtin: the built-in layer (builtin_defaults.go) is the bottom of the
+// chain; false withholds it (the root carrier cannot be read). merged_hash
+// covers the built-in values.
 //
 // The chain is levels long; level(i) is level i's ParseChainDefaults parse
-// (the merge decodes every level alike), asked for in order as the fold
-// reaches it — a level after a broken one is never asked for.
+// (every level is read alike), asked for in order — a level after a broken
+// one is never asked for: the first level that did not parse ends the call
+// with `parse defaults[i]: …` (chainParseError), the text
+// emitParseFailureSignal (app) maps back to the file by that index.
 func computeEffectiveConfigChainAt(
 	tenantDoc *TenantDoc,
 	tenantID string,
@@ -696,42 +676,19 @@ func computeEffectiveConfigChainAt(
 	level func(i int) ChainDefaults,
 	overlay []PlatformBlock,
 	profiles *PlatformProfiles,
-	rootLevel int,
 	builtin bool,
 ) (effectiveParts, error) {
-	// Fold one level at a time. ⚠️ A heap slice per call was +1 alloc per
-	// merged tenant, so the parses mergedAsWritten reads sit in a stack
-	// buffer for a chain of usual depth.
-	var err error
-	var writers map[string]int      // #2414: deepest chain level per aliased spelling
-	var subtreeDims map[string]bool // #3250: tenant-map-only keys a non-root level writes
-	var rootRefused map[string]bool // #3250: root thresholds the root decode refuses
+	// ⚠️ A heap slice per call was +1 alloc per tenant, so the parses sit
+	// in a stack buffer for a chain of usual depth.
 	var buf [8]ChainDefaults
 	parsed := buf[:0]
-	merged := make(map[string]any)
 	for i := 0; i < levels; i++ {
-		// The merge and merged_hash's input (writtenChain, below) decode
-		// every level alike, as every path that hashes does
-		// (ComputeMergedHash, the exporter's cold hash), which knows no root
-		// level; the view reads the root by the root decode (ChainDefaults.asRoot).
 		pd := level(i)
-		if merged, err = foldDefaults(merged, i, pd); err != nil {
-			return effectiveParts{}, err
+		if pd.err != nil {
+			return effectiveParts{}, &chainParseError{index: i, err: pd.err}
 		}
 		parsed = append(parsed, pd)
-		writers = noteSpellingWriters(writers, i, pd.block)
-		if rootLevel >= 0 && i == rootLevel {
-			rootRefused = refusedRootThresholds(pd.block)
-		}
-		if rootLevel >= 0 && i != rootLevel {
-			subtreeDims = noteTenantMapOnlyWriters(subtreeDims, pd.block, rootRefused)
-		}
 	}
-
-	if builtin {
-		fillBuiltinUnder(merged)
-	}
-	chain := merged
 	tenantRaw, err := tenantDoc.tenantRaw(tenantID)
 	if err != nil {
 		return effectiveParts{}, err
@@ -740,33 +697,97 @@ func computeEffectiveConfigChainAt(
 	// nothing done to it by a caller holding effectiveParts.tenantRaw
 	// reaches the shared document; the walk never writes it.
 	w := walkTenantSide(tenantRaw, overlay, profiles)
+	written, err := writtenChain(parsed, builtin)
+	if err != nil {
+		return effectiveParts{}, err // not reached: every level parsed above
+	}
 	p := effectiveParts{
 		tenantRaw: tenantRaw,
 		tenant:    w,
-		// chain moves only the attribution of a reserved key the side
-		// writes as null, never a value.
-		platformSources: w.platformSources(overlay, chain),
-		profileSources:  w.profileSources(profiles, chain),
-	}
-	written, err := writtenChain(parsed, builtin)
-	if err != nil {
-		return effectiveParts{}, err // not reached: the fold above read the same parses
+		// written moves only the attribution of a reserved key the side
+		// writes as null, never a value. Read before mergedHashInput,
+		// which writes it.
+		platformSources: w.platformSources(overlay, written),
+		profileSources:  w.profileSources(profiles, written),
 	}
 	p.hashed = mergedHashInput(written, parsed, tenantDoc.spell[tenantID], w, overlay, profiles)
-	p.merged = mergedAsWritten(deepMerge(chain, w.side.own), parsed, tenantDoc.spell[tenantID], w, overlay, profiles)
+	return p, nil
+}
 
-	// The merged-defaults state BEFORE the tenant override: `chain` is
-	// untouched by the merge above (deepMerge copies its base), and is
-	// copied here so a caller mutating MergedDefaults cannot alias the
-	// effective config. Over it, what deleting a tenant key really falls
-	// back to: the profile's values (PlatformProfiles.inherited),
-	// then the platform overlay's (platformInherited) — not the whole
-	// platform union (a key the tenant writes as a mapping is replaced
-	// wholesale, so the platform's value for it is not a fallback). The
-	// profile is the one the side elects: the fill never lays `_profile`
-	// (profileFill skips a key the side sets), so the laid side elects the
-	// one its layers did.
-	pr := profiles.inherited(w.side.own, p.tenantRaw, overlay)
+// guardMerges is the two maps only da-guard's gate reads, for a tenant
+// whose parts computeEffectiveConfigChainAt returned over chain (every
+// level parsed):
+//
+//   - merged (EffectiveConfig.MergedConfig): the leaf-by-leaf merge — each
+//     level's block, root first, merged into one map this function owns
+//     (mergeInto: a null deleting a reserved key, `_metadata` never taken),
+//     the built-in layer filled under the levels (fillBuiltinUnder), then
+//     the tenant side (p.tenant.side.own) merged over it, every key spelled
+//     as the layer that supplied it wrote it (mergedAsWritten). Each layer's
+//     own spelling stays side by side and a schedule merges leaf by leaf
+//     with the one below: the shape the required-fields check reads.
+//   - mergedDefaults (EffectiveConfig.MergedDefaults): the same merge
+//     BEFORE the tenant side is laid, with the platform values a deleted
+//     tenant key falls back to merged over it (platformInherited: every
+//     platform value except a key the tenant writes as a mapping). A deep
+//     copy, so laying the tenant side does not reach it.
+//
+// rootLevel is the index in the chain of the conf.d root's own
+// `_defaults.yaml`, or -1 when the chain has none or the caller does not
+// know. merged does not depend on it; only mergedDefaults does: with -1 it
+// keeps a root-only reserved key. A root value the root decode refuses
+// stays in merged, as written; mergedDefaults, the fallback da-guard
+// compares against, takes the built-in value instead, as /metrics serves it.
+//
+// A `<metric>_critical` key (either spelling) the root level writes is
+// every tenant's critical default (resolveCriticalRows), so it is a
+// fallback like any root threshold: a tenant writing the same value is
+// redundant, and deleting it keeps the critical row.
+func guardMerges(
+	chain []ChainDefaults,
+	tenantSpell *keySpellings,
+	p *effectiveParts,
+	overlay []PlatformBlock,
+	profiles *PlatformProfiles,
+	rootLevel int,
+	builtin bool,
+) (merged, mergedDefaults map[string]any) {
+	var writers map[string]int      // deepest chain level per aliased spelling
+	var subtreeDims map[string]bool // tenant-map-only keys a non-root level writes
+	var rootRefused map[string]bool // root thresholds the root decode refuses
+	laid := make(map[string]any)
+	for i, pd := range chain {
+		mergeInto(laid, pd.block)
+		writers = noteSpellingWriters(writers, i, pd.block)
+		if rootLevel >= 0 && i == rootLevel {
+			rootRefused = refusedRootThresholds(pd.block)
+		}
+		if rootLevel >= 0 && i != rootLevel {
+			subtreeDims = noteTenantMapOnlyWriters(subtreeDims, pd.block, rootRefused)
+		}
+	}
+	if builtin {
+		fillBuiltinUnder(laid)
+	}
+	mergedDefaults = mergedDefaultsOf(laid, p, overlay, profiles, writers, subtreeDims, rootRefused, rootLevel, builtin)
+	mergeInto(laid, p.tenant.side.own)
+	return mergedAsWritten(laid, chain, tenantSpell, p.tenant, overlay, profiles), mergedDefaults
+}
+
+// mergedDefaultsOf is guardMerges' mergedDefaults over chain, the levels
+// merged leaf by leaf with the built-in layer filled under them. chain is
+// read, never written; the result shares nothing with it.
+func mergedDefaultsOf(chain map[string]any, p *effectiveParts, overlay []PlatformBlock, profiles *PlatformProfiles,
+	writers map[string]int, subtreeDims, rootRefused map[string]bool, rootLevel int, builtin bool,
+) map[string]any {
+	// What deleting a tenant key really falls back to: the profile's
+	// values (PlatformProfiles.inherited), then the platform overlay's
+	// (platformInherited) — not the whole platform union (a key the tenant
+	// writes as a mapping is replaced wholesale, so the platform's value for
+	// it is not a fallback). The profile is the one the side elects: the
+	// fill never lays `_profile` (profileFill skips a key the side sets), so
+	// the laid side elects the one its layers did.
+	pr := profiles.inherited(p.tenant.side.own, p.tenantRaw, overlay)
 	pi := platformInherited(overlay, p.tenantRaw)
 	//
 	// Each layer goes on per THRESHOLD, not per spelling
@@ -812,16 +833,15 @@ func computeEffectiveConfigChainAt(
 	}
 	switch {
 	case pr == nil && pi == nil:
-		p.mergedDefaults = deepCopyMap(chainD)
+		return deepCopyMap(chainD)
 	case pr == nil:
-		p.mergedDefaults = mergeOverSpellings(chainD, dropShadowedSpellings(pi))
+		return mergeOverSpellings(chainD, dropShadowedSpellings(pi))
 	case pi == nil:
-		p.mergedDefaults = mergeOverSpellings(chainD, dropShadowedSpellings(pr))
+		return mergeOverSpellings(chainD, dropShadowedSpellings(pr))
 	default:
-		p.mergedDefaults = mergeOverSpellings(
+		return mergeOverSpellings(
 			mergeOverSpellings(chainD, dropShadowedSpellings(pr)), dropShadowedSpellings(pi))
 	}
-	return p, nil
 }
 
 // dropShadowedSpellings is one layer after a canonical-wins dedup
@@ -957,7 +977,7 @@ func dropRootOnlyTenantMapKeys(m map[string]any, rootLevel int, subtreeWrites, r
 
 // noteSpellingWriters records, for every key of chain level i that has
 // another spelling (touchesAlias), that level i wrote it — the last write
-// wins, so after the fold each entry is the deepest level writing that
+// wins, so after the last level each entry is the deepest level writing that
 // spelling. "Wrote" is levelWritesSpelling, the predicate the /metrics
 // overlay (applySubtreeDefaults) uses too: a null or a non-threshold value
 // writes nothing. w stays nil until an aliased key is seen: the steady state
@@ -1013,8 +1033,8 @@ func dropShallowerSpellings(m map[string]any, writers map[string]int) map[string
 	return out
 }
 
-// mergeOverSpellings is deepMerge(base, over) where a key means the
-// THRESHOLD, not its spelling: a key `over` sets drops every other
+// mergeOverSpellings is a deep copy of base with over merged into it leaf
+// by leaf (mergeInto), where a key means the THRESHOLD, not its spelling: a key `over` sets drops every other
 // spelling of it from base. `over` never carries both spellings of one
 // threshold — the caller passes it through dropShadowedSpellings first.
 //
@@ -1027,7 +1047,7 @@ func dropShallowerSpellings(m map[string]any, writers map[string]int) map[string
 // NOT built with it (that would move every merged_hash); the effective config
 // /effective reports is laid per threshold by effectiveView instead.
 //
-// A null in `over` drops nothing: on a threshold key deepMerge ignores it,
+// A null in `over` drops nothing: on a threshold key mergeInto ignores it,
 // so the base value is still the fallback.
 func mergeOverSpellings(base, over map[string]any) map[string]any {
 	var drop []string
@@ -1042,17 +1062,12 @@ func mergeOverSpellings(base, over map[string]any) map[string]any {
 			}
 		}
 	}
-	if len(drop) == 0 {
-		return deepMerge(base, over)
-	}
-	trimmed := make(map[string]any, len(base))
-	for k, v := range base {
-		trimmed[k] = v
-	}
+	out := deepCopyMap(base)
 	for _, s := range drop {
-		delete(trimmed, s)
+		delete(out, s)
 	}
-	return deepMerge(trimmed, over) // deepMerge deep-copies trimmed's values
+	mergeInto(out, over)
+	return out
 }
 
 // ChainDefaults is one defaults file's level of the chain, read once from
@@ -1065,7 +1080,7 @@ func mergeOverSpellings(base, over map[string]any) map[string]any {
 // times), and so the written values and the typed reading of them cannot
 // come from two decodes. The zero value is an empty file.
 //
-// ⛔ Immutable once built: deepMerge deep-copies every override value it
+// ⛔ Immutable once built: mergeInto deep-copies every override value it
 // takes, so merging never writes into the parsed block, and one ChainDefaults
 // may be shared by every tenant's chain. The fields stay unexported so no
 // caller outside this package can break that promise; inside it, the one
@@ -1155,21 +1170,6 @@ func defaultsBlockNode(doc *yaml.Node) *yaml.Node {
 	return top
 }
 
-// foldDefaults merges chain entry i into merged. A level that failed to
-// parse ends the fold with `parse defaults[%d]: %w` — the error text
-// emitParseFailureSignal (app) maps back to the file by that index, and the
-// one writtenChain gives for the same level, so merged_hash's input and the
-// merge fail alike.
-func foldDefaults(merged map[string]any, i int, pd ChainDefaults) (map[string]any, error) {
-	if pd.err != nil {
-		return nil, &chainParseError{index: i, err: pd.err}
-	}
-	if pd.block == nil {
-		return merged, nil
-	}
-	return deepMerge(merged, pd.block), nil
-}
-
 // ParseTenantDoc parses one tenant file's bytes for ComputeMergedHash.
 //
 // parse-tree's verdict first (ADR-036 step 6, #3206; parse_verdict.go): a file
@@ -1185,7 +1185,7 @@ func ParseTenantDoc(b []byte) *TenantDoc {
 	return newTenantDoc(doc)
 }
 
-// mergeDroppedKeys are the override keys deepMerge never takes: a level's
+// mergeDroppedKeys are the override keys mergeInto never takes: a level's
 // `_metadata` reaches no tenant's merged config, wherever it is written.
 var mergeDroppedKeys = map[string]bool{"_metadata": true}
 
@@ -1201,15 +1201,14 @@ func MergeDroppedKeys() []string {
 	return out
 }
 
-func deepMerge(base, override map[string]any) map[string]any {
-	result := deepCopyMap(base)
-	mergeInto(result, override)
-	return result
-}
-
-// mergeInto is deepMerge writing into result itself, which the caller owns
-// down to every nested map it holds: what layerOver merges into the layers
-// it builds, so a layer does not copy every key laid below it.
+// mergeInto is the leaf-by-leaf merge of override into result, in place:
+// a mapping over a mapping merges key by key, any other value replaces what
+// result holds (a copy of it: result never shares a value with override, so
+// a parsed level merged in stays unwritten), a null deletes a reserved key
+// and writes nothing on a threshold key, `_metadata` is never taken
+// (mergeDroppedKeys). result is the caller's down to every nested map it
+// holds — guardMerges' leaf merge and the layers layerOver builds — so
+// merging copies nothing laid below.
 func mergeInto(result, override map[string]any) {
 	for k, v := range override {
 		if mergeDroppedKeys[k] {
@@ -1253,7 +1252,7 @@ func mergeInto(result, override map[string]any) {
 		}
 		if overrideMap, ok := v.(map[string]any); ok {
 			if baseMap, ok2 := result[k].(map[string]any); ok2 {
-				result[k] = deepMerge(baseMap, overrideMap)
+				mergeInto(baseMap, overrideMap)
 				continue
 			}
 		}
@@ -1473,10 +1472,19 @@ func ComputeEffectiveConfig(
 	defaultsChainYAML [][]byte,
 	layers TenantLayers,
 ) (map[string]any, error) {
-	parts, err := computeEffectiveConfigChainAt(ParseTenantDoc(tenantYAMLBytes), tenantID, len(defaultsChainYAML),
-		func(i int) ChainDefaults { return ParseChainDefaults(defaultsChainYAML[i]) },
-		layers.Overlay, layers.Profiles, -1, !layers.WithholdBuiltin)
-	return parts.merged, err
+	doc := ParseTenantDoc(tenantYAMLBytes)
+	chain := make([]ChainDefaults, 0, len(defaultsChainYAML))
+	parts, err := computeEffectiveConfigChainAt(doc, tenantID, len(defaultsChainYAML),
+		func(i int) ChainDefaults {
+			chain = append(chain, ParseChainDefaults(defaultsChainYAML[i]))
+			return chain[i]
+		},
+		layers.Overlay, layers.Profiles, !layers.WithholdBuiltin)
+	if err != nil {
+		return nil, err
+	}
+	merged, _ := guardMerges(chain, doc.spell[tenantID], &parts, layers.Overlay, layers.Profiles, -1, !layers.WithholdBuiltin)
+	return merged, nil
 }
 
 // ComputeMergedHash returns the 16-char `merged_hash` user-facing
@@ -1493,8 +1501,8 @@ func ComputeEffectiveConfig(
 // /effective's merged_hash (computeEffectiveConfigChainAt): both read
 // ParseChainDefaults' parses through writtenChain and hash
 // mergedHashInput, so the two cannot disagree; this one only skips the
-// leaf-by-leaf merge and the merged-defaults snapshot that one also
-// builds. layers as for ComputeEffectiveConfig.
+// view and the overlays' attribution that one also builds. layers as for
+// ComputeEffectiveConfig.
 func ComputeMergedHash(
 	tenantDoc *TenantDoc,
 	tenantID string,
