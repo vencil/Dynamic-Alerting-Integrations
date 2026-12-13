@@ -211,21 +211,28 @@ def _portal_fixture(tmp_path: Path, *, entry_imports: str = "import './../src/to
                     files: dict[str, str] | None = None, node_modules: bool = True,
                     repo_files: dict[str, str | bytes] | None = None,
                     links: dict[str, Path] | None = None) -> Path:
-    """A repo root holding a one-entry portal built by the real build.mjs:
-    entries/tool.entry.jsx imports src/tool.jsx, which imports src/data.json.
-    *repo_files* are written relative to the repo root (outside the portal);
-    *links* are symlinks under the portal (relative path → target)."""
+    """A repo root holding a one-tool portal built by the real build.mjs: the
+    registry's one tool is src/main.jsx, which imports src/tool.jsx (which
+    imports src/data.json; a test may replace it with a file that has no
+    default export), and every generated entry imports
+    entries/mount-tool.jsx, which here starts with *entry_imports*. *repo_files* are written relative to the repo root
+    (outside the portal); *links* are symlinks under the portal (relative
+    path → target)."""
     root = tmp_path / "repo"
     portal = root / "tools" / "portal"
     (portal / "entries").mkdir(parents=True)
     (portal / "src").mkdir()
-    for name in ("build.mjs", "esbuild-shared.mjs"):
+    for name in ("build.mjs", "esbuild-shared.mjs", "registry-entries.mjs"):
         shutil.copy(_PORTAL / name, portal / name)
     if node_modules:
         symlink_or_skip(_PORTAL / "node_modules", portal / "node_modules", target_is_directory=True)
-    (portal / "manifest.json").write_text('{"entries": ["tool"]}', encoding="utf-8")
-    (portal / "entries" / "tool.entry.jsx").write_text(entry_imports, encoding="utf-8")
+    (root / "docs" / "assets").mkdir(parents=True)
+    (root / "docs" / "assets" / "tool-registry.yaml").write_text(
+        "tools:\n- key: tool\n  file: tools/portal/src/main.jsx\n", encoding="utf-8")
+    (portal / "entries" / "mount-tool.jsx").write_text(
+        entry_imports + "export function mountTool() {}\n", encoding="utf-8")
     base = {
+        "src/main.jsx": "import './tool.jsx';\nexport default () => null;\n",
         "src/tool.jsx": "// C-8 note\nimport data from './data.json';\n"
                         "export default () => <p>{data.title}</p>;\n",
         "src/data.json": '{\n  "title": "clean"\n}\n',
@@ -268,7 +275,7 @@ def test_the_scope_is_what_the_bundle_ships(tmp_path):
     portal = root / "tools" / "portal"
     shipped = {p.relative_to(portal.resolve()).as_posix()
                for p in _lib_portal_bundle.shipped_files(portal, repo_root=root)}
-    assert shipped == {"entries/tool.entry.jsx", "src/tool.jsx", "src/data.json"}
+    assert shipped == {"entries/mount-tool.jsx", "src/main.jsx", "src/tool.jsx", "src/data.json"}
 
 
 def test_a_clean_bundle_passes_though_unshipped_files_carry_codenames(
@@ -279,7 +286,7 @@ def test_a_clean_bundle_passes_though_unshipped_files_carry_codenames(
     _use_fixture(monkeypatch, _portal_fixture(tmp_path))
     rc, out = _layer1(monkeypatch, capsys, "--ci")
     assert rc == 0, out
-    assert "in 3 file(s)" in out, out
+    assert "in 4 file(s)" in out, out   # mount-tool.jsx, main.jsx, tool.jsx, data.json
 
 
 @pytest.mark.parametrize("data,line", [
@@ -300,7 +307,7 @@ def test_an_entry_file_is_in_scope(tmp_path, monkeypatch, capsys):
     entry = "import './../src/tool.jsx';\nexport const t = 'PR-12';\n"
     _use_fixture(monkeypatch, _portal_fixture(tmp_path, entry_imports=entry))
     rc, out = _layer1(monkeypatch, capsys, "--ci")
-    assert rc == 1 and "entries/tool.entry.jsx:2" in out, out
+    assert rc == 1 and "entries/mount-tool.jsx:2" in out, out
 
 
 _IMPORTS_LEAK = ("import leak from '../../../docs/assets/leak.json';\n"
@@ -421,12 +428,10 @@ def _fake_build(tmp_path: Path, inputs: list[str]) -> Path:
 
 def test_inputs_with_no_portal_file_are_no_verdict(tmp_path, monkeypatch):
     """A bundle whose metafile lists only the build's virtual modules leaves
-    the scope unknown: not an empty (clean) scope. The build defines no
-    virtual module today (#4527), so the test declares one."""
+    the scope unknown: not an empty (clean) scope."""
     if not shutil.which("node"):
         pytest.skip("node is not on PATH")
-    monkeypatch.setattr(_lib_portal_bundle, "VIRTUAL_NAMESPACES", ("some-virtual",))
-    portal = _fake_build(tmp_path, ["some-virtual:thing"])
+    portal = _fake_build(tmp_path, ["portal-entry:tool"])
     with pytest.raises(_lib_portal_bundle.PortalBundleUnavailable, match="none of them a portal file"):
         _lib_portal_bundle.shipped_files(portal, repo_root=portal.parent)
     (portal / "build.mjs").write_text("process.stdout.write('[]');\n", encoding="utf-8")
@@ -971,7 +976,7 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
                       "a/b.mdown", "a/b.MKDN", "a/b.mkd"]
         elif entry == ccl.PORTAL_ROOT:
             probes = [f"{entry}/src/x/probe.jsx", f"{entry}/src/x/probe.json",
-                      f"{entry}/entries/probe.entry.jsx", f"{entry}/src/probe.tsx",
+                      f"{entry}/entries/probe.jsx", f"{entry}/src/probe.tsx",
                       "docs/assets/jsx-loader.html", "docs/assets/probe.html",
                       "docs/interactive/index.html", "docs/interactive/x/probe.html"]
         elif entry == ccl.DATOOLS_HELP_ROOT:

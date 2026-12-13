@@ -13,9 +13,10 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import SimulatePreview, {
-  SIMULATE_NOT_PROVIDED_CODE,
-} from '../src/interactive/tools/simulate-preview.jsx';
+import SimulatePreview from '../src/interactive/tools/simulate-preview.jsx';
+import { ERROR_CODES } from '../src/interactive/tools/_common/api/classify-error.js';
+
+const SIMULATE_NOT_PROVIDED_CODE = ERROR_CODES.SIMULATE_NOT_PROVIDED;
 
 function stubFetch(impl: () => Promise<Response>) {
   const fn = vi.fn(impl);

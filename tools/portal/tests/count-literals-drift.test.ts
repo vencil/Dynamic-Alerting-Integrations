@@ -8,7 +8,8 @@
  * whole pack catalog into bundles that do not otherwise need it:
  *
  *   PACK_COUNT   `(__PD.packOrder || []).length || N` — the `|| N` offline arm
- *                in self-service-portal / the wizard fixtures.
+ *                in the wizard fixtures. (Self-service-portal derives it from
+ *                rule-packs.js, which its tabs already bundle.)
  *   ALERT_COUNT  the wizard's ALERT-REFERENCE.md summary count — derived from
  *                the platform data since #4012; checked here as derived.
  *
@@ -75,7 +76,6 @@ function literal(rel: string, re: RegExp): number {
 }
 
 const PACK_COUNT_FILES = [
-  'tools/portal/src/interactive/tools/self-service-portal.jsx',
   'tools/portal/src/getting-started/wizard/fixtures.js',
 ];
 const PACK_COUNT_RE = /packOrder \|\| \[\]\)\.length \|\| (\d+)/;
@@ -94,6 +94,12 @@ describe('portal count literals — drift gate vs generated sources', () => {
       `${file}: the \`|| N\` offline pack count drifted from platform-data.json ` +
         `(${PACK_COUNT_SSOT} packs). Update the literal after \`make platform-data\`.`,
     ).toBe(PACK_COUNT_SSOT);
+  });
+
+  it('self-service-portal PACK_COUNT is derived, not a hand-written literal', () => {
+    const src = read('tools/portal/src/interactive/tools/self-service-portal.jsx');
+    expect(src).not.toMatch(PACK_COUNT_RE);
+    expect(src).toMatch(/const PACK_COUNT = PACK_ORDER\.length;/);
   });
 
   it('wizard ALERT_COUNT is derived, not a hand-written literal (#4012)', () => {

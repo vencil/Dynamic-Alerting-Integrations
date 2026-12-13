@@ -66,7 +66,7 @@ the loop repeats, however many loops wrap it (a second loop around an
 excused site writes more files, same count), and one row for a writing
 `lambda` handed to `map` however many writes it holds (inside a loop, it is
 two rows: the loop and the map).
-`REMOVED` itself is not frozen; like `test_engine_call_sites`' `MIGRATED`, it
+`REMOVED` itself is not frozen; like `test_engine_call_sites`' `PENDING`, it
 slows a widening down and leaves it in the diff, it does not forbid one.
 """
 from __future__ import annotations

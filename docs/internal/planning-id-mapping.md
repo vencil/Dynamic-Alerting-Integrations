@@ -76,7 +76,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 | Legacy | TRK | 主題 |
 |---|---|---|
 | REG-001 | TRK-101 | (reserved placeholder — 從未實際登錄) |
-| REG-003 | TRK-103 | `docs/interactive/changelog.html` 缺 v2.1-v2.6 timeline（v2.8.0 resolved，CHANGELOG.md Phase .a SSOT bundle）|
+| REG-003 | TRK-103 | 互動版 changelog 頁缺 v2.1-v2.6 timeline（v2.8.0 resolved；該頁已刪除，版本歷程只在 [`CHANGELOG.md`](../CHANGELOG.md)）|
 | REG-004 | TRK-104 | portal-safe hrefs：絕對根路徑 `href="/foo"` 在 portal sub-path 部署會 404；`assertNoAbsoluteRootHrefs` helper 防守 |
 
 ### TECH-DEBT-NNN / TD-NNN → TRK-201 ~ 299（platform tech debt）

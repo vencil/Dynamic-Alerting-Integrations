@@ -104,7 +104,7 @@ def scan_env(tmp_path, monkeypatch):
     docs = tmp_path / "docs"
     assets = docs / "assets"
     assets.mkdir(parents=True)
-    jsx_root = docs  # scan_component_health resolves paths relative to JSX_ROOT
+    jsx_root = docs  # where scan() looks for unregistered JSX; `file:` is repo-relative
     e2e = tmp_path / "tests" / "e2e"
     e2e.mkdir(parents=True)
 
@@ -131,7 +131,7 @@ def scan_env(tmp_path, monkeypatch):
         "tools": [
             {
                 "key": "active-tool",
-                "file": "interactive/tools/ActiveTool.jsx",
+                "file": "docs/interactive/tools/ActiveTool.jsx",
                 "title": {"en": "Active Tool"},
                 "audience": ["maintainer", "tenant"],
                 "journey_phase": "configure",
@@ -140,7 +140,7 @@ def scan_env(tmp_path, monkeypatch):
             },
             {
                 "key": "legacy-tool",
-                "file": "interactive/tools/LegacyTool.jsx",
+                "file": "docs/interactive/tools/LegacyTool.jsx",
                 "title": {"en": "Legacy Tool"},
                 "audience": ["tenant"],
                 "journey_phase": "monitor",
@@ -308,7 +308,8 @@ class TestDefaultJsxRoot:
         reg = _yaml.safe_load(sch.REGISTRY.read_text(encoding="utf-8"))
         missing = [
             t["file"] for t in reg["tools"]
-            if not (sch.JSX_ROOT / t["file"]).exists()
+            if not (sch.REPO / t["file"]).is_relative_to(sch.JSX_ROOT)
+            or not (sch.REPO / t["file"]).exists()
         ]
         assert not missing, (
             f"{len(missing)} registry file: entries do not resolve under "
@@ -357,7 +358,7 @@ class TestPaletteCountsFromSuppressions:
         counts = sch.load_palette_counts()
         assert sum(counts.values()) > 0
         reg = yaml.safe_load(sch.REGISTRY.read_text(encoding="utf-8"))
-        registered = {(sch.JSX_ROOT / t["file"]).relative_to(sch.REPO).as_posix()
+        registered = {(sch.REPO / t["file"]).relative_to(sch.REPO).as_posix()
                       for t in reg["tools"]}
         assert registered & set(counts), "no registered tool has a palette count"
 

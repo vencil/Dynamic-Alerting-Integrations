@@ -5,12 +5,11 @@ purpose: |
   enables bookmarkable filter state. Each tracked key maps a URL
   query parameter to a piece of React state:
 
-    /interactive/...?q=mariadb&env=prod  ↔  { q: "mariadb", env: "prod" }
+    /interactive/...?tab=routing  ↔  { tab: "routing" }
 
-  Used by PR-2b (server-side `q` filter) so users can bookmark / share
-  filtered tenant-manager views and refresh-without-losing-filters.
-
-  Scaffolded by `scripts/tools/dx/scaffold_jsx_dep.py` (PR #160).
+  For a page whose few string keys should survive a reload or a shared
+  link (self-service-portal's `?tab=`). tenant-manager's filters use
+  their own reducer (`tenant-manager/hooks/useTenantFilters.js`).
 
   Behavior:
     - Initial state: read URL on mount, parse keys present, default
@@ -31,7 +30,7 @@ purpose: |
     - setKey: (key, value) => void update one key + write URL
     - reset: () => void            clear all tracked keys
 
-  Honest scope (PR-2b v1):
+  Scope:
     - String values only (not objects / arrays). Filter UI sends
       string values anyway.
     - history.replaceState (not pushState) — bookmark sharing yes,

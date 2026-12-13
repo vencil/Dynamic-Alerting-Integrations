@@ -680,28 +680,6 @@ def _b3_recipe_contract(tmp_path, mp, request):
     return (lambda: mod.main(["--update", "--root", str(tmp_path)])), [a, b]
 
 
-def _b3_tool_registry(tmp_path, mp, request):
-    mod = importlib.import_module("sync_tool_registry")
-    reg = tmp_path / "tool-registry.yaml"
-    reg.write_text("tools: []\n", encoding="utf-8")
-    loader, hub = tmp_path / "jsx-loader.html", tmp_path / "index.html"
-    _stale(loader, hub)
-
-    def meta(tools, dry_run, verbose, pending):
-        pending.append((loader, "NEW loader\n", ["[flow_map] Updated"]))
-        return True
-
-    def cards(tools, dry_run, verbose, pending):
-        pending.append((hub, "NEW hub\n", ["[hub] Applied"]))
-        return True
-    mp.setattr(mod, "REGISTRY_PATH", reg)
-    mp.setattr(mod, "parse_registry", lambda path: [])
-    mp.setattr(mod, "sync_tool_meta", meta)
-    mp.setattr(mod, "sync_hub_cards", cards)
-    mp.setattr(sys, "argv", ["sync_tool_registry.py"])
-    return mod.main, [loader, hub]
-
-
 def _b3_agent_adapters(tmp_path, mp, request):
     """A generated tree, then the role and the skill's description edited in
     the SSOT: the role adapter, the skill adapter and the AGENTS.md index all
@@ -752,7 +730,6 @@ _BATCH3 = {
     "generate_platform_data": _b3_platform_data,
     "sync_schema": _b3_sync_schema,
     "gen_recipe_contract": _b3_recipe_contract,
-    "sync_tool_registry": _b3_tool_registry,
     "gen_agent_adapters": _b3_agent_adapters,
     "scaffold_lint": _b3_scaffold_lint,
 }

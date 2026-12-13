@@ -45,6 +45,15 @@ const refused: Error[] = [];
 (globalThis as { takePathRefusals?: () => Error[] }).takePathRefusals = () => refused.splice(0);
 onPathRefused((err: Error) => { refused.push(err); });
 beforeEach(() => { refused.length = 0; resetSignInStateForTests(); });
+
+// A page that keeps its state in the URL (tenant-manager's filters) writes it
+// with history.replaceState, and jsdom's location outlives a test: start each
+// test without a query string, so one test's filters never filter the next.
+beforeEach(() => {
+  if (typeof window !== 'undefined' && window.location.search) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+  }
+});
 afterEach(() => {
   const left = refused.splice(0);
   if (left.length) {

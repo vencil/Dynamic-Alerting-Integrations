@@ -5,6 +5,8 @@ lang: en
 ---
 
 import React, { useState, useMemo } from 'react';
+import { useWizard } from './_common/hooks/useWizard.js';
+import { WizardShell } from './_common/components/WizardShell.jsx';
 
 // PR-portal-18: 4-layer route-resolution algorithm + validators + step gate
 // extracted to a unit-testable module (was inline + 0%-covered, despite being
@@ -114,7 +116,6 @@ function getInitialAlertLabels() {
 
 /* ── Main component ───────────────────────────────────────────────── */
 export default function RoutingTrace() {
-  const [step, setStep] = useState(0);
   const [state, setState] = useState({
     alert: {
       alertname: 'HighCPUUsage',
@@ -130,6 +131,9 @@ export default function RoutingTrace() {
       { match: { team: 'database' }, receiver: 'team-database' },
     ],
   });
+
+  const wizard = useWizard(STEPS, (i) => canAdvance(i, state));
+  const step = wizard.index;
 
   const trace = useMemo(() => computeTrace(state), [state]);
 
@@ -190,9 +194,6 @@ export default function RoutingTrace() {
       childRoutes: s.childRoutes.filter((_, i) => i !== index),
     }));
 
-  const advance = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
-  const retreat = () => setStep((s) => Math.max(s - 1, 0));
-
   const traceText = useMemo(() => {
     const lines = [];
     lines.push(t('Routing Trace Result', 'Routing Trace Result'));
@@ -228,34 +229,8 @@ export default function RoutingTrace() {
         </p>
       </div>
 
-      {/* Step indicator */}
-      <nav
-        aria-label={t('精靈進度', 'Wizard progress')}
-        className="flex flex-wrap gap-2"
-      >
-        {STEPS.map((s, i) => {
-          const active = i === step;
-          const done = i < step;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => i <= step && setStep(i)}
-              disabled={i > step}
-              data-testid={`routing-trace-step-${s.id}`}
-              className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-colors ${
-                active
-                  ? 'border-[color:var(--da-color-accent)] bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]'
-                  : done
-                  ? 'border-[color:var(--da-color-success)] bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success)]'
-                  : 'border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)] text-[color:var(--da-color-muted)]'
-              } disabled:opacity-60`}
-            >
-              {s.label()}
-            </button>
-          );
-        })}
-      </nav>
+      <WizardShell wizard={wizard} steps={STEPS} testIdPrefix="routing-trace"
+        lastStepNote={t('修改任何設定，trace 即時重算', 'Edit any field — trace recomputes live')}>
 
       {/* Step 0: Alert */}
       {step === 0 && (
@@ -593,32 +568,7 @@ export default function RoutingTrace() {
         </div>
       )}
 
-      {/* Navigation */}
-      <div className="flex justify-between items-center pt-2">
-        <button
-          type="button"
-          onClick={retreat}
-          disabled={step === 0}
-          className="px-4 py-2 text-sm text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)] disabled:opacity-40"
-        >
-          ← {t('上一步', 'Back')}
-        </button>
-        {step < STEPS.length - 1 ? (
-          <button
-            type="button"
-            onClick={advance}
-            disabled={!canAdvance(step, state)}
-            data-testid="routing-trace-next"
-            className="px-4 py-2 text-sm font-medium rounded bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] hover:bg-[color:var(--da-color-accent-hover)] disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {t('下一步', 'Next')} →
-          </button>
-        ) : (
-          <span className="text-sm text-[color:var(--da-color-muted)]">
-            {t('修改任何設定，trace 即時重算', 'Edit any field — trace recomputes live')}
-          </span>
-        )}
-      </div>
+      </WizardShell>
     </div>
   );
 }

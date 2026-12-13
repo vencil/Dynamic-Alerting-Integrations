@@ -9,14 +9,14 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lintConfig, LINT_RULES, parseYaml } from '../src/interactive/tools/config-lint/lint.js';
+import { lintConfig, LINT_RULES } from '../src/interactive/tools/config-lint/lint.js';
 import { parseTenantYaml } from '../src/interactive/tools/_common/validation/yaml-parser.js';
 
-describe('parseYaml', () => {
-  it('parses tenants, coerces numbers, and keeps the disable sentinel', () => {
-    const t = parseYaml('db-a:\n  container_cpu: 98\n  _silent_mode: "disable"');
-    expect(t['db-a'].container_cpu).toBe(98);          // numeric coercion
-    expect(t['db-a']._silent_mode).toBe('disable'); // sentinel preserved
+describe('reading the YAML', () => {
+  it('reads values with their YAML types: a number is judged, the disable word is kept', () => {
+    const r = lintConfig('db-a:\n  container_cpu: 98\n  _silent_mode: "disable"');
+    expect(r.findings.map((f: any) => f.ruleId)).toContain('threshold-too-high');
+    expect(r.tenantCount).toBe(1);
   });
 });
 
@@ -121,37 +121,78 @@ describe('group-wait-too-low (#2711: Alertmanager duration syntax)', () => {
   });
 });
 
-// #2711: both timing rules judge only values parseDuration can read.
-// config-lint's lenient parser keeps single quotes and trailing `# comments`,
-// so an unreadable raw string may be valid YAML: it is skipped, never
-// reported. Invalid durations are reported by the Self-Service Portal's
-// validateConfig (js-yaml; see alert-engine.test.ts).
-describe('timing rules never flag valid YAML the lenient parser keeps raw (#2711)', () => {
+// #2711: both timing rules judge only values parseDuration can read. The YAML
+// is read as YAML, so a quoted or commented value is the same value as the
+// plain one (the old line parser kept the quotes and the comment and had to
+// skip them).
+describe('timing rules read quoted and commented values as YAML does (#2711)', () => {
   const routingFindings = (body: string) =>
     lintConfig(`db-a:\n  _routing:\n${body}`).findings
-      .filter((f) => f.ruleId === 'group-wait-too-low' || f.ruleId === 'repeat-interval-too-long');
+      .filter((f) => f.ruleId === 'group-wait-too-low' || f.ruleId === 'repeat-interval-too-long')
+      .map((f) => f.ruleId);
 
-  it('quoted and commented values produce no finding', () => {
-    for (const body of [
-      "    group_wait: '30s'",
-      '    group_wait: "30s"   # comment',
-      "    repeat_interval: '48h'",
-      '    repeat_interval: 48h # c',
-    ]) {
+  it('a quoted or commented value is judged like the plain one', () => {
+    for (const body of ["    group_wait: '30s'", '    group_wait: "30s"   # comment']) {
       expect(routingFindings(body), body).toEqual([]);
+    }
+    for (const body of ["    group_wait: '2s'", '    group_wait: "2s"   # comment']) {
+      expect(routingFindings(body), body).toEqual(['group-wait-too-low']);
+    }
+    for (const body of ["    repeat_interval: '48h'", '    repeat_interval: 48h # c']) {
+      expect(routingFindings(body), body).toEqual(['repeat-interval-too-long']);
     }
   });
 
   it('the docs/custom-rule-governance.md example lines produce no duration finding', () => {
-    // The two lines as the doc writes them, re-indented under a tenant so the
-    // parser files them as _routing keys (asserted, so this is not vacuous).
     const body = [
       '    group_wait: "30s"                # 5s–5m，平台 guardrails 自動 clamp',
       '    repeat_interval: "4h"            # 1m–72h',
     ].join('\n');
-    const routing = parseYaml(`db-a:\n  _routing:\n${body}`)['db-a']._routing;
-    expect(Object.keys(routing)).toEqual(['group_wait', 'repeat_interval']);
     expect(routingFindings(body)).toEqual([]);
+    // …and they are read (not vacuous): the same lines with a short wait are reported.
+    expect(routingFindings(body.replace('"30s"', '"1s"'))).toEqual(['group-wait-too-low']);
+  });
+});
+
+/*
+ * A conf.d _defaults.yaml pasted whole: its top-level blocks are platform
+ * defaults (docs/schemas/platform-defaults.schema.json), not tenants. Before
+ * this, `state_filters` and `dimensions` were read as tenants and reported as
+ * invalid tenant ids.
+ */
+describe('a pasted _defaults.yaml is not read as tenants', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const schema = JSON.parse(readFileSync(resolve(here, '../../../docs/schemas/platform-defaults.schema.json'), 'utf8'));
+  const blocks = Object.keys(schema.properties).filter((k) => !k.startsWith('_') && k !== 'tenants');
+  const shipped = readFileSync(resolve(here, '../../../components/threshold-exporter/config/conf.d/_defaults.yaml'), 'utf8');
+
+  it('the schema reader found the blocks (guard the guard)', () => {
+    expect(blocks).toEqual(expect.arrayContaining(['defaults', 'state_filters', 'dimensions']));
+  });
+
+  it('the shipped _defaults.yaml: no tenant-id error, one note naming the blocks', () => {
+    const r = lintConfig(shipped);
+    expect(r.ok).toBe(true);
+    expect(r.findings.filter((f: any) => f.ruleId === 'invalid-tenant-id')).toEqual([]);
+    const note = r.findings.filter((f: any) => f.ruleId === 'platform-defaults-file');
+    expect(note).toHaveLength(1);
+    expect(note[0]).toMatchObject({ severity: 'info', tenant: '-' });
+    expect(note[0].key).toContain('state_filters');
+    expect(r.tenantCount).toBe(0);
+  });
+
+  it.each(blocks)('`%s:` at the top is a platform block, not a tenant', (key) => {
+    const r = lintConfig(`${key}:\n  x_usage: 0x64\n  y_warning: 3\n`);
+    expect(r.findings.map((f: any) => f.ruleId)).toEqual(['platform-defaults-file']);
+    expect(r.tenantCount).toBe(0);
+  });
+
+  it('beside a real tenant, the tenant is still judged', () => {
+    const r = lintConfig('defaults:\n  x_usage: 99\nt1:\n  x_usage: 99\n  _routing:\n    receiver: x\n');
+    expect(r.findings.map((f: any) => [f.ruleId, f.tenant])).toEqual([
+      ['threshold-too-high', 't1'], ['platform-defaults-file', '-'],
+    ]);
+    expect(r.tenantCount).toBe(1);
   });
 });
 

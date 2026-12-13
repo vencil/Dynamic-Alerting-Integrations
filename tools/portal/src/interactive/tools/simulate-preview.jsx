@@ -10,24 +10,22 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useDebouncedValue } from './_common/hooks/useDebouncedValue.js';
 import { Loading } from './_common/components/Loading.jsx';
 import { apiFetch } from './_common/api/api-fetch.js';
+import { ERROR_CODES } from './_common/api/classify-error.js';
 
 /* ── i18n + repo helpers ───────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
 
-/* ── Deployment contract: "simulate is not provided here" (#2125) ─────
+/* ── Deployment contract: "simulate is not provided here" ─────────────
  *
- * The simulate endpoint lives in threshold-exporter
- * (`components/threshold-exporter/app/handler_simulate.go`, wired in
- * `main.go` buildMux), NOT in tenant-api — and no shipped portal
- * deployment proxies it: both the image's `components/da-portal/nginx.conf`
- * and the Helm `helm/da-portal/templates/configmap-nginx.yaml` answer
- * `location = /api/v1/tenants/simulate` with a fixed 501 JSON body
- * carrying this code. The widget recognises ONLY that exact pair
- * (status 501 + JSON `code`); any other failure stays a generic error.
- * Drift between this constant and the two nginx configs is pinned by
- * tests/shared/test_portal_simulate_not_provided.py.
+ * The simulate endpoint lives in threshold-exporter, and no shipped portal
+ * deployment serves it: tenant-api and both nginx configs answer
+ * `POST /api/v1/tenants/simulate` with a fixed 501 JSON body carrying this
+ * code. The widget recognises ONLY that exact pair (status 501 + JSON
+ * `code`); any other failure stays a generic error. The code comes from the
+ * generated tenant-api error contract; that the nginx configs answer the
+ * same one is pinned by tests/shared/test_portal_simulate_not_provided.py.
  * ──────────────────────────────────────────────────────────────────── */
-const SIMULATE_NOT_PROVIDED_CODE = 'SIMULATE_NOT_PROVIDED';
+const SIMULATE_NOT_PROVIDED_CODE = ERROR_CODES.SIMULATE_NOT_PROVIDED;
 
 /* ── URL param helpers (S#94 deep-link pattern reuse) ────────────────
  *
@@ -480,4 +478,3 @@ function SimulatePreview() {
 }
 
 export default SimulatePreview;
-export { SIMULATE_NOT_PROVIDED_CODE };

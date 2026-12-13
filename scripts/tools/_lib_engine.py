@@ -38,7 +38,7 @@ locates and judges.
 Which call sites must go through here is not a hand list:
 ``tests/shared/test_engine_call_sites.py`` walks the gated trees' AST, using
 :data:`ENGINES` as its vocabulary, and the sites it finds outside this module
-are its ``PENDING`` set, which may only shrink.
+must equal its ``PENDING`` table, whose pinned total may only shrink.
 """
 from __future__ import annotations
 

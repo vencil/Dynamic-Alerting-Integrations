@@ -252,7 +252,7 @@ Default deny-all (Ingress + Egress) + per-component whitelist:
 
 ### Portal Security Headers
 
-`nginx.conf` sets: X-Frame-Options (SAMEORIGIN), X-Content-Type-Options (nosniff), Referrer-Policy, Content-Security-Policy (restrict script/style/connect sources), Strict-Transport-Security (HSTS).
+Every portal response carries X-Frame-Options (DENY), X-Content-Type-Options (nosniff), Referrer-Policy, Permissions-Policy, Content-Security-Policy (restrict script/style/connect sources) and Strict-Transport-Security (HSTS). For all three deployments (the image itself, `helm/da-portal`, and the portal container of `helm/tenant-api`) these headers and the caching rules are written only in [`components/da-portal/nginx.conf`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/nginx.conf); the two charts carry generated copies a test compares. When customising nginx, add no `add_header` inside a location: nginx then drops the whole server-level set of security headers.
 
 ---
 

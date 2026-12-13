@@ -481,21 +481,6 @@ def _ssot_pilot(tmp: Path) -> list[str]:
 
 
 
-def _stale_tool_registry_outputs(tmp: Path) -> list[str]:
-    """讓兩個寫入守衛（flow map / hub）各有東西可寫。"""
-    _edit(_sb(tmp, "docs/assets/jsx-loader.html"),
-          "'wizard': '../getting-started/wizard.jsx'",
-          "'wizard': '../stale/wizard.jsx'")
-    hub = _sb(tmp, "docs/interactive/index.html")
-    text = hub.read_text(encoding="utf-8")
-    new = re.sub(r'data-audience="[^"]*"(\s+href="[^"]*getting-started/wizard\.jsx")',
-                 r'data-audience="stale"\1', text, count=1)
-    assert new != text, "fixture 前提不成立：hub 裡找不到 wizard 卡片"
-    hub.write_text(new, encoding="utf-8", newline="\n")
-    return ["--dry-run"]
-
-
-
 # ═══════════════════════════════════════════════════════════════════════════
 # Stub server — reuses the --json gate's handler (Prometheus / Alertmanager
 # personalities); only cutover_tenant / threshold_recommend touch it.
@@ -543,8 +528,8 @@ class Recipe:
     # 額外的環境變數；(tmp_path) -> dict。
     env: Callable[[Path], dict[str, str]] | None = None
     # 寫入模式（write_control 那次）可接受的 exit code。⚠️ 不預設沿用
-    # ok_exits：dry-run 與寫入的 exit 契約可以不同（sync_tool_registry 的
-    # dry-run 在有變更時 exit 1、寫入 exit 0）。
+    # ok_exits：dry-run 與寫入的 exit 契約可以不同（例如 dry-run 在有變更時
+    # exit 1、寫入 exit 0）。
     write_ok_exits: tuple[int, ...] = (0,)
     # True ⇒ `test_write_mode_control` 會把 `--dry-run` 從 argv 拿掉再跑一次，
     # 並要求 tree **有**變。這是「recipe 真的走到會寫的那條路」的常設證明：
@@ -719,13 +704,6 @@ RECIPES: list[Recipe] = [
                     "--description", "dry-run gate probe", "--dry-run"],
       sandbox=(".pre-commit-config.yaml",), cwd="repo", write_control=True),
 
-    # ok_exits=(1,)：這支的 dry-run 在「有東西要改」時 exit 1（EXIT_VIOLATION）。
-    R("sync_tool_registry",
-      lambda t, s: _stale_tool_registry_outputs(t),
-      sandbox=("docs/assets/tool-registry.yaml", "docs/assets/jsx-loader.html",
-               "docs/interactive/index.html"),
-      cwd="repo", ok_exits=(1,), write_control=True),
-
     # 沒有 write_control：verify_diff 的 `--dry-run` 是預設（列出選集）的顯式
     # 別名，本身沒有守衛；列表模式不寫任何東西。這條釘住的是「列表模式保持
     # 零寫入」，不是某個守衛。`--run`（真的跑 pytest）不在這條的範圍。
@@ -762,7 +740,8 @@ def test_recipe_table_covers_every_dry_run_tool():
 # dx 再少一支：analyze_bench_history 的 --trend-watch（唯一用 --dry-run 的路徑）
 # 隨舊的 ns/op 趨勢監測退役。
 # ops 少一支：generate_tenant_mapping_rules 在 #4291 隨 1:N 映射一起移除。
-EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 13}
+# dx 再少一支：sync_tool_registry 在 #4783 移除（registry 成為唯一工具清單）。
+EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 12}
 
 
 def test_dry_run_tool_count_per_dir_is_pinned():

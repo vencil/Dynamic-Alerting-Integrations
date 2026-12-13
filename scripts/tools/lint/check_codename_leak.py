@@ -855,8 +855,9 @@ _RESOLVE_SUFFIXES = ("", ".js", ".jsx", ".ts", ".tsx",
 #: (``'../assets/dist/' + name + '.js'``) under it loads a bundle, whose
 #: text is the bundle inputs, already in the scope.
 PORTAL_BUNDLE_URL_DIR = "/assets/dist/"
-#: Runtime-loaded files read here: JSON. Another type a page loads (today
-#: ``tool-registry.yaml``, the Hub's) has no reader here and is not scanned.
+#: Runtime-loaded files read here: JSON. A load under PORTAL_BUNDLE_URL_DIR
+#: is build output and skipped (the Hub's and loader's dist/tool-registry.json,
+#: built from docs/assets/tool-registry.yaml, which is not scanned).
 _LOADED_DATA_SUFFIXES = (".json",)
 #: The pages ``check_portal_asset_shipping.scan_files`` reads beside the
 #: sources: the portal's HTML shells and loaders.
@@ -1043,6 +1044,12 @@ def _loaded_data_files(sources: list[Path], unknown: list[str]) -> set[Path]:
             elif url.endswith("/"):
                 if url != PORTAL_BUNDLE_URL_DIR:
                     unknown.append(f"{rel}: loads a file assembled at run time under {url}")
+            elif url.startswith(PORTAL_BUNDLE_URL_DIR):
+                # Build output, not a repo file (gitignored, #3738): whether
+                # it is on disk depends on whether a build ran, so it cannot
+                # decide the scope. Its text is the bundle inputs' and, for
+                # dist/tool-registry.json, docs/assets/tool-registry.yaml's.
+                continue
             elif url.lower().endswith(_LOADED_DATA_SUFFIXES):
                 f = assets / url[len(_asset_shipping.ASSETS_URL):]
                 if f.is_file():   # a dangling reference shows nothing

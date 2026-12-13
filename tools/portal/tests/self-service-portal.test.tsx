@@ -19,6 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
 });
 
 describe('SelfServicePortal — tabs', () => {
@@ -47,6 +48,37 @@ describe('SelfServicePortal — tabs', () => {
     fireEvent.click(validate);
     expect((screen.getByPlaceholderText('Paste tenant YAML...') as HTMLTextAreaElement).value)
       .toBe('tenants:\n  my-edit: {}\n');
+  });
+});
+
+describe('SelfServicePortal — ?tab= deep link', () => {
+  const selected = () => within(screen.getByRole('tablist')).getAllByRole('tab')
+    .find((tab) => tab.getAttribute('aria-selected') === 'true')!.id;
+
+  it('opens the tab named in the URL', () => {
+    window.history.replaceState(null, '', '/?component=self-service-portal&tab=routing');
+    render(<SelfServicePortal />);
+    expect(selected()).toBe('ssp-tab-routing');
+    expect(screen.getByRole('tabpanel').id).toBe('ssp-panel-routing');
+  });
+
+  it('an unknown or missing tab opens the first one', () => {
+    window.history.replaceState(null, '', '/?tab=nope');
+    const { unmount } = render(<SelfServicePortal />);
+    expect(selected()).toBe('ssp-tab-validate');
+    unmount();
+    window.history.replaceState(null, '', '/');
+    render(<SelfServicePortal />);
+    expect(selected()).toBe('ssp-tab-validate');
+  });
+
+  it('switching tabs writes ?tab= and keeps the other parameters', () => {
+    window.history.replaceState(null, '', '/?component=self-service-portal');
+    render(<SelfServicePortal />);
+    fireEvent.click(screen.getByRole('tab', { name: /Alert Preview/ }));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get('tab')).toBe('alerts');
+    expect(params.get('component')).toBe('self-service-portal');
   });
 });
 

@@ -9,6 +9,12 @@
     },
     {
       "kind": "test-only-export",
+      "file": "src/interactive/tools/YamlValidatorTab.jsx",
+      "name": "insertMetricIntoYaml",
+      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
+    },
+    {
+      "kind": "test-only-export",
       "file": "src/interactive/tools/_common/api/api-fetch.js",
       "name": "onPathRefused",
       "reason": "刻意的測試 seam：test-setup.ts 以它安裝處理器，讓任何被 apiFetch 拒絕的路徑都使該測試失敗；production 沿用預設的 console.error，不需呼叫。"
@@ -28,12 +34,6 @@
     {
       "kind": "test-only-export",
       "file": "src/interactive/tools/_common/auth/sign-in.js",
-      "name": "resetSignInStateForTests",
-      "reason": "刻意的測試 seam：test-setup.ts 每個測試前重設模組層級的 hold／離頁狀態（同檔測試間模組狀態會延續）；名稱即標明僅供測試。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/_common/auth/sign-in.js",
       "name": "SIGN_IN_ATTEMPT_KEY",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
@@ -42,6 +42,12 @@
       "file": "src/interactive/tools/_common/auth/sign-in.js",
       "name": "SIGN_IN_RETRY_WINDOW_MS",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
+    },
+    {
+      "kind": "test-only-export",
+      "file": "src/interactive/tools/_common/auth/sign-in.js",
+      "name": "resetSignInStateForTests",
+      "reason": "刻意的測試 seam：test-setup.ts 每個測試前重設模組層級的 hold／離頁狀態（同檔測試間模組狀態會延續）；名稱即標明僅供測試。"
     },
     {
       "kind": "test-only-export",
@@ -82,6 +88,12 @@
     {
       "kind": "test-only-export",
       "file": "src/interactive/tools/access-report-dryrun/diff-view.js",
+      "name": "OUTCOME_GLOSS",
+      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
+    },
+    {
+      "kind": "test-only-export",
+      "file": "src/interactive/tools/access-report-dryrun/diff-view.js",
       "name": "fmtAxis",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
@@ -107,12 +119,6 @@
       "kind": "test-only-export",
       "file": "src/interactive/tools/access-report-dryrun/diff-view.js",
       "name": "grantSignature",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/access-report-dryrun/diff-view.js",
-      "name": "OUTCOME_GLOSS",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {
@@ -159,18 +165,6 @@
     },
     {
       "kind": "test-only-export",
-      "file": "src/interactive/tools/config-lint/lint.js",
-      "name": "parseYaml",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/migration-simulator.jsx",
-      "name": "convertRules",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
       "file": "src/interactive/tools/migration-simulator.jsx",
       "name": "CRITICAL_CAPABLE",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
@@ -185,6 +179,12 @@
       "kind": "test-only-export",
       "file": "src/interactive/tools/migration-simulator.jsx",
       "name": "NEEDS_DENOMINATOR",
+      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
+    },
+    {
+      "kind": "test-only-export",
+      "file": "src/interactive/tools/migration-simulator.jsx",
+      "name": "convertRules",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {
@@ -220,13 +220,13 @@
     {
       "kind": "test-only-export",
       "file": "src/interactive/tools/recipe-builder/engine.js",
-      "name": "composeThreshold",
+      "name": "FORM_OWNED_KEYS",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {
       "kind": "test-only-export",
       "file": "src/interactive/tools/recipe-builder/engine.js",
-      "name": "FORM_OWNED_KEYS",
+      "name": "composeThreshold",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {
@@ -255,20 +255,8 @@
     },
     {
       "kind": "test-only-export",
-      "file": "src/interactive/tools/recipe-builder/engine.js",
-      "name": "yamlValue",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
       "file": "src/interactive/tools/runbook-viewer.jsx",
       "name": "RUNBOOKS",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/schema-explorer.jsx",
-      "name": "buildInsertYaml",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {
@@ -285,8 +273,8 @@
     },
     {
       "kind": "test-only-export",
-      "file": "src/interactive/tools/simulate-preview.jsx",
-      "name": "SIMULATE_NOT_PROVIDED_CODE",
+      "file": "src/interactive/tools/schema-explorer.jsx",
+      "name": "buildInsertYaml",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {
@@ -305,12 +293,6 @@
       "kind": "test-only-export",
       "file": "src/interactive/tools/tenant-manager/utils/expected-exporters.js",
       "name": "expectedExporterKind",
-      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
-    },
-    {
-      "kind": "test-only-export",
-      "file": "src/interactive/tools/YamlValidatorTab.jsx",
-      "name": "insertMetricIntoYaml",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     },
     {

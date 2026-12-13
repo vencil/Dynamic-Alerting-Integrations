@@ -1,40 +1,38 @@
 ---
-title: "Config Lint — engine (parser + rules)"
+title: "Config Lint — engine (rules)"
 purpose: |
-  Pure config-lint engine: a lenient YAML-ish parser (parseYaml/parseValue) and
-  LINT_RULES, a set of best-practice checks (threshold sanity, missing
-  warning/critical pairs, critical<warning ordering, routing issues, ...).
-  lintConfig(yamlText) parses, runs every rule, tags + severity-sorts findings.
+  Pure config-lint engine: LINT_RULES, a set of best-practice checks
+  (threshold sanity, missing warning/critical pairs, critical<warning
+  ordering, routing issues, ...), and lintConfig(yamlText), which reads the
+  text once with the portal's YAML reader, runs every rule, tags and
+  severity-sorts the findings. LINT_RULES is exported because the page also
+  renders the rule list.
 
-  Pre-PR-portal-20 this was inline in config-lint.jsx (458 LOC) with 0%
-  coverage — including the rule check() functions where the real lint logic
-  lives. Extracted here so the rules can be exercised directly. LINT_RULES is
-  re-exported because the component also renders the rule list.
-
-  Threshold values (#3964) are NOT read from the lenient parser: the
-  threshold rules read each value as the exporter reads it, from
-  yaml-parser.js parseTenantYaml (the scalar's text) through
-  threshold-value.js readThresholdRow — the reader the other simulator pages
-  use. A value the exporter does not read is reported (threshold-not-read)
-  and never judged as a number.
+  The YAML is read by _common/validation/yaml-parser.js: parseYaml (typed
+  values) for the routing and structure rules, parseTenantYaml (each
+  threshold scalar's text) for the threshold rules, which read a value as
+  the exporter reads it through threshold-value.js readThresholdRow. A value
+  the exporter does not read is reported (threshold-not-read) and never
+  judged as a number.
 
   Public API:
     lintConfig(yamlText) -> { ok, findings[], tenantCount, error? }
     LINT_RULES           (also rendered as the rule list)
-    parseYaml(text)      (exposed for testing)
+
+  PLATFORM_DEFAULTS_KEYS (internal) lists the top-level keys of a conf.d
+  _defaults.yaml that are no tenant; tests/config-lint-engine.test.ts holds it
+  to docs/schemas/platform-defaults.schema.json.
 
   Closure deps: window.__t for bilingual rule categories/messages (falls back
-  to English). parseDuration (Alertmanager duration syntax, #2711) is
-  ESM-imported from ../_common/validation/yaml-parser.js.
+  to English).
 ---
 
-// ⚠️ PREVIEW ONLY (ADR-036 §2, §12). `parseYaml` below is a hand-written,
-// lenient line parser — neither js-yaml nor yaml.v3 — and what this engine
-// reports is a browser-side preview: no write and no CI check is gated on it.
-// How a conf.d file is read is decided by da-tools (`da-guard parse-tree`,
-// the exporter's yaml.v3 reading); where the two disagree, da-tools is right.
+// ⚠️ PREVIEW ONLY (ADR-036 §2, §12): what this engine reports is a
+// browser-side preview — no write and no CI check is gated on it. How a
+// conf.d file is read is decided by da-tools (`da-guard parse-tree`, the
+// exporter's yaml.v3 reading); where the two disagree, da-tools is right.
 
-import { parseDuration, parseTenantYaml } from '../_common/validation/yaml-parser.js';
+import { parseDuration, parseYaml, parseTenantYaml, isPlainMap } from '../_common/validation/yaml-parser.js';
 import { readThresholdRow, isCriticalKey } from '../_common/validation/threshold-value.js';
 import { unreadableThresholdMessage } from '../_common/sim/alert-engine.js';
 import { isReservedTenantKey } from '../_common/validation/constants.js';
@@ -45,77 +43,36 @@ import { isValidTenantId, TENANT_ID_DESCRIPTION } from '../_common/validation/te
 // sets window.__t before the bundle loads. Moved with the cluster (PR-portal-20).
 const t = window.__t || ((zh, en) => en);
 
-/* ── Simple YAML parser ── */
-function parseYaml(text) {
+// Top-level keys the exporter's loader reads as platform blocks of a conf.d
+// file (docs/schemas/platform-defaults.schema.json's non-`_` properties,
+// `tenants` aside — a pasted conf.d tenant file is confd-tenants-wrapper's).
+// They are no tenant: pasting a _defaults.yaml made `state_filters` and
+// `dimensions` invalid tenant ids.
+const PLATFORM_DEFAULTS_KEYS = ['defaults', 'optional_overrides', 'dimensions', 'state_filters', 'profiles', 'max_metrics_per_tenant'];
+const isPlatformBlock = (key) => PLATFORM_DEFAULTS_KEYS.includes(key);
+
+// The page's tenants: every top-level entry as parseYaml reads it, a
+// non-mapping value as an empty tenant, the platform blocks left out. A text
+// that cannot be read has none (threshold-not-read reports the error).
+function readTenants(text) {
+  const { config } = parseYaml(text);
   const tenants = {};
-  let currentTenant = null;
-  let currentSubKey = null;
-  let subObj = null;
-
-  for (const line of text.split('\n')) {
-    if (!line.trim() || line.trim().startsWith('#')) continue;
-    const indent = line.search(/\S/);
-
-    if (indent === 0 && line.includes(':')) {
-      const key = line.split(':')[0].trim();
-      currentTenant = key;
-      tenants[currentTenant] = {};
-      currentSubKey = null;
-      subObj = null;
-      continue;
-    }
-
-    if (currentTenant && indent >= 2) {
-      const trimmed = line.trim();
-      if (trimmed.includes(':')) {
-        const colonIdx = trimmed.indexOf(':');
-        const key = trimmed.substring(0, colonIdx).trim();
-        const rawVal = trimmed.substring(colonIdx + 1).trim();
-
-        if (indent === 2 && !rawVal) {
-          // Nested object like _routing:
-          currentSubKey = key;
-          subObj = {};
-          tenants[currentTenant][key] = subObj;
-        } else if (indent > 2 && subObj && currentSubKey) {
-          // Sub-key of nested object
-          subObj[key] = parseValue(rawVal);
-        } else {
-          currentSubKey = null;
-          subObj = null;
-          tenants[currentTenant][key] = parseValue(rawVal);
-        }
-      }
-    }
+  for (const [key, v] of Object.entries(config)) {
+    if (!isPlatformBlock(key)) tenants[key] = isPlainMap(v) ? v : {};
   }
-  return tenants;
-}
-
-function parseValue(raw) {
-  if (raw === 'true') return true;
-  if (raw === 'false') return false;
-  if (raw === 'disable') return 'disable';
-  if (raw.startsWith('"') && raw.endsWith('"')) return raw.slice(1, -1);
-  const num = Number(raw);
-  if (!isNaN(num) && raw !== '') return num;
-  return raw;
+  return { tenants, platformBlocks: Object.keys(config).filter(isPlatformBlock) };
 }
 
 // #2711: the routing timing rules below read a value as Alertmanager reads it
 // (parseDuration, the schema's definitions.duration) and judge only what they
-// can read. An unreadable value is SKIPPED, not reported: this lenient parser
-// keeps quotes and trailing `# comments` (`'30s'`, `"30s"   # ...`), so from
-// its raw string a valid value and an invalid one look the same. Invalid
-// durations are reported by the Self-Service Portal's validateConfig, which
-// reads the YAML with js-yaml. ⛔ Do not grow a second YAML lexer here to
-// tell them apart.
+// can read; an unreadable value is skipped, not reported. Invalid durations
+// are reported by the Self-Service Portal's validateConfig.
 //
 // #3964: the threshold rules (threshold-not-read, threshold-too-high,
 // threshold-too-low, critical-lower-than-warning) take their values from the
-// second argument — parseTenantYaml's text reading — never from the lenient
-// parser above: its Number() reads `0x64` as 100 and `Infinity` as a number,
-// which the exporter refuses, and keeps `'96'` and `96   # note` as strings,
-// which the exporter serves as 96. A tenant is a top-level mapping that is
+// second argument — parseTenantYaml's text reading — never from the typed
+// reading the other rules use: that one reads `0x64` as 100, which the
+// exporter refuses. A tenant is a top-level mapping that is
 // not a `_` block and not routing_profiles; a threshold is a key of it that
 // does not start with `_`. ⚠️ Not judged here:
 //   - a `_` block (`_defaults`): parseTenantYaml hands a `_` key over typed,
@@ -161,10 +118,8 @@ function isMapping(v) {
 // thresholds, `_` keys, schedules or a merge, and stays a tenant — unless
 // every threshold it holds is empty (`tenants:\n  x_usage:`), which reads the
 // same as empty tenants.
-// Judged on the YAML as read (parseTenantYaml), never on the lenient parse:
-// that one reads `tenants: |`, a list or a quoted key into the same shape as
-// tenants, so it would take inputs that are no conf.d file for one. When the
-// YAML cannot be read the file is not recognised (its error is reported).
+// When the YAML cannot be read the file is not recognised (its error is
+// reported).
 function pastedConfdFile(thresholds) {
   const section = thresholds.config.tenants;
   return isMapping(section) && Object.entries(section).every(([key, v]) => !key.startsWith('_') && key !== '<<'
@@ -173,7 +128,7 @@ function pastedConfdFile(thresholds) {
 
 function thresholdTenants(thresholds) {
   return Object.entries(thresholds.config).filter(([tenant, keys]) => !tenant.startsWith('_')
-    && tenant !== 'routing_profiles' && isMapping(keys));
+    && tenant !== 'routing_profiles' && !isPlatformBlock(tenant) && isMapping(keys));
 }
 
 // Only a 'number' row has a `number`: a comparison with any other row's
@@ -214,7 +169,7 @@ const LINT_RULES = [
     // tenant-config schema writes once (_common/validation/tenant-id.js). The
     // exporter loads such a tenant with a WARN, but the route generator and
     // tenant-api refuse it, so it is an error here as well. Keys as the YAML
-    // reads them (a quoted key decoded), not the lenient parse's raw text.
+    // reads them (a quoted key decoded).
     id: 'invalid-tenant-id',
     severity: 'error',
     category: t('配置', 'Config'),
@@ -354,7 +309,7 @@ const LINT_RULES = [
       const findings = [];
       for (const [tenant, keys] of Object.entries(tenants)) {
         if (tenant.startsWith('_')) continue;
-        if (!keys['_routing'] && !keys['_routing.receiver_type']) {
+        if (!keys['_routing']) {
           // Check if any non-_ key exists (actual threshold)
           const hasThresholds = Object.keys(keys).some(k => !k.startsWith('_'));
           if (hasThresholds) {
@@ -420,15 +375,28 @@ const LINT_RULES = [
     // #3998: a conf.d tenant file pasted whole (`tenants:\n  t1: …`). This
     // page reads tenants at the top level, so it would take `tenants` for a
     // tenant and its tenants for keys; say so instead (lintConfig drops the
-    // other rules' findings on the pseudo-tenant `tenants`). Not unwrapped
-    // here: the lenient parser above reads two levels by indentation, and a
-    // second YAML lexer is not to be grown in this file (see above).
+    // other rules' findings on the pseudo-tenant `tenants`). Not unwrapped:
+    // this page reads one level of tenants.
     id: 'confd-tenants-wrapper',
     severity: 'warning',
     category: t('配置', 'Config'),
     check: (tenants, thresholds) => (thresholds.pasted
       ? [{ tenant: 'tenants', key: '-', message: t('這是 conf.d 的租戶檔（最上層是 tenants:）：這頁把最上層的 key 當成租戶，請貼 tenants: 底下那一層再檢查',
         'This is a conf.d tenant file (tenants: at the top): this page reads the top-level keys as tenants, so paste what is under tenants: to lint it') }]
+      : []),
+  },
+  {
+    // A conf.d _defaults.yaml pasted whole: its top-level blocks
+    // (PLATFORM_DEFAULTS_KEYS) are platform defaults, not tenants, and this
+    // page does not check them. Said once instead of reading `state_filters`
+    // as a tenant with an invalid id.
+    id: 'platform-defaults-file',
+    severity: 'info',
+    category: t('配置', 'Config'),
+    check: (tenants, thresholds) => (thresholds.platformBlocks.length
+      ? [{ tenant: '-', key: thresholds.platformBlocks.join(', '), message: t(
+        `這是 conf.d 的 _defaults.yaml（最上層有 ${thresholds.platformBlocks.join('、')}）：這些是平台預設區塊，不是租戶，這頁不檢查它們`,
+        `This is a conf.d _defaults.yaml (top-level ${thresholds.platformBlocks.join(', ')}): those are platform default blocks, not tenants, and this page does not check them`) }]
       : []),
   },
   {
@@ -492,11 +460,12 @@ const LINT_RULES = [
   },
 ];
 
-/* ── Lint engine: parse, run every rule, tag + severity-sort findings ── */
+/* ── Lint engine: read, run every rule, tag + severity-sort findings ── */
 function lintConfig(yamlText) {
   try {
-    const tenants = parseYaml(yamlText);
+    const { tenants, platformBlocks } = readTenants(yamlText);
     const thresholds = readThresholds(yamlText);
+    thresholds.platformBlocks = platformBlocks;
     const allFindings = [];
     // #3998: on a pasted conf.d file `tenants` is no tenant; only the
     // wrapper's own finding speaks for it. When the file is all there is,
@@ -505,15 +474,7 @@ function lintConfig(yamlText) {
     // error there is what says those tenants went unchecked.
     const pasted = pastedConfdFile(thresholds);
     thresholds.pasted = pasted;
-    // The lenient parse keeps a quoted key as written (`"tenants":`, with
-    // escapes), which the YAML reading above decodes: compare it as that
-    // reading has it — the key read on its own by the same reader.
-    const unquoted = (k) => {
-      if (!/^["']/.test(k)) return k;
-      const keys = Object.keys(parseTenantYaml(`${k}: ~\n`).config);
-      return keys.length === 1 ? keys[0] : k;
-    };
-    const isPseudo = (k) => pasted && unquoted(k) === 'tenants';
+    const isPseudo = (k) => pasted && k === 'tenants';
     const alone = !Object.keys(tenants).some((k) => !k.startsWith('_') && !isPseudo(k) && k !== 'routing_profiles');
     for (const rule of LINT_RULES) {
       const findings = rule.check(tenants, thresholds);
@@ -533,4 +494,4 @@ function lintConfig(yamlText) {
   }
 }
 
-export { parseYaml, LINT_RULES, lintConfig };
+export { LINT_RULES, lintConfig };

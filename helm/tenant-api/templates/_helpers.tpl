@@ -605,26 +605,16 @@ oauth2-proxy's "/" upstream. A constant: nothing else names it.
 {{- end -}}
 
 {{/*
-The security headers every portal response carries. Repeated in each
-location that sets add_header: nginx drops the server-level add_header
-directives in a location that has its own.
-*/}}
-{{- define "tenant-api.portalSecurityHeaders" -}}
-add_header X-Frame-Options "DENY" always;
-add_header X-Content-Type-Options "nosniff" always;
-add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'" always;
-add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-{{- end -}}
-
-{{/*
 The whole nginx configuration the portal container loads (`nginx -c`): it
 serves the image's static files and nothing else. ⛔ No proxy_pass or any
 other *_pass, no njs, no include but mime.types (ADR-027 §5, §9 item 3:
 tests/helm/test_tenant_api_portal_container.py). The image's own
 /etc/nginx/nginx.conf and conf.d are never read. Runs as the pod's non-root
 uid on a read-only root filesystem: pid and temp paths under /tmp.
+
+⛔ The `portal-shared` blocks are generated from components/da-portal/nginx.conf:
+edit them there, then
+`REGEN_PORTAL_NGINX=1 python3 -m pytest tests/shared/test_portal_nginx_single_source.py -q`.
 */}}
 {{- define "tenant-api.portalNginxConfig" -}}
 worker_processes 1;
@@ -652,40 +642,19 @@ http {
         server_name _;
         root /usr/share/nginx/html;
         index interactive/index.html;
-        {{- include "tenant-api.portalSecurityHeaders" . | nindent 8 }}
 
-        # tailwind.css keeps one name across builds: revalidate it (no-cache +
-        # ETag) instead of the 7d below, so new bundles never pair
-        # with an old stylesheet (tests/shared/test_portal_css_revalidated.py).
-        location = /assets/dist/tailwind.css {
-            expires -1;
-            {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
-        }
-
-        # The tool entry bundles keep their names too (the loader asks for
-        # dist/<tool>.js), as do the stylesheets under /assets/ such as
-        # design-tokens.css: revalidate them. Chunks are named by content hash
-        # (chunk-<hash>.js) and stay on the 7d rule below; this location must come
-        # first, nginx takes the first regex location that matches
-        # (tests/shared/test_portal_cache_policy.py).
-        location ~ ^/assets/(?:dist/(?!chunk-)[^/]+\.js|(?:dist/)?[^/]+\.css)$ {
-            expires -1;
-            {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
-        }
-
-        # Hashed chunks and other static files: 7 days, not `immutable` (the
-        # pattern also matches files with no content hash in the name).
-        location ~* \.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)$ {
-            expires 7d;
-            {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
-        }
-
-        # Data is revalidated on every load (tool-registry.yaml,
-        # platform-data.json change with the deployment).
-        location ~* \.(json|ya?ml)$ {
-            expires -1;
-            {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
-        }
+        # >>> portal-shared: security-headers
+        # ── Security headers ──────────────────────────────────────
+        # Sent on every response. ⛔ No location may carry its own add_header:
+        # nginx then drops every server-level add_header for that response
+        # (tests/shared/test_portal_cache_policy.py reads them per URL).
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        # <<< portal-shared: security-headers
 
         # /api/ is oauth2-proxy's other upstream and never reaches this
         # container; if it ever did, a 404 says so instead of the SPA page.
@@ -693,16 +662,10 @@ http {
             return 404;
         }
 
-        location / {
-            try_files $uri $uri/ /interactive/index.html;
-        }
-
-        location = /healthz {
-            access_log off;
-            default_type text/plain;
-            return 200 "ok\n";
-        }
-
+        # >>> portal-shared: static-locations
+        # ── Deny access to sensitive files ────────────────────────
+        # First among the regex locations: nginx takes the first regex that
+        # matches, so a later cache rule would otherwise serve /.x.json.
         location ~ /\. {
             deny all;
             access_log off;
@@ -714,6 +677,50 @@ http {
             access_log off;
             log_not_found off;
         }
+
+        # ── Caching: `expires` only, never add_header ─────────────
+        # tailwind.css keeps one name across builds: revalidate it (no-cache +
+        # ETag) instead of the 7d below, so new bundles never pair with an old
+        # stylesheet (tests/shared/test_portal_css_revalidated.py).
+        location = /assets/dist/tailwind.css {
+            expires -1;
+        }
+
+        # The tool entry bundles keep their names too (the loader asks for
+        # dist/<tool>.js), as do the stylesheets under /assets/ such as
+        # design-tokens.css: revalidate them. Chunks are named by content hash
+        # (chunk-<hash>.js) and stay on the 7d rule; this one must come first,
+        # nginx takes the first regex location that matches
+        # (tests/shared/test_portal_cache_policy.py).
+        location ~ ^/assets/(?:dist/(?!chunk-)[^/]+\.js|(?:dist/)?[^/]+\.css)$ {
+            expires -1;
+        }
+
+        # Hashed chunks and other static files: 7 days, not `immutable` (the
+        # pattern also matches files with no content hash in the name).
+        location ~* \.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)$ {
+            expires 7d;
+        }
+
+        # Data is revalidated on every load: tool-registry.yaml and
+        # platform-data.json change with the deployment (or a volume mount) and
+        # must take effect at once.
+        location ~* \.(json|ya?ml)$ {
+            expires -1;
+        }
+
+        # ── SPA fallback ──────────────────────────────────────────
+        location / {
+            try_files $uri $uri/ /interactive/index.html;
+        }
+
+        # ── Health check (readiness / liveness probes, HEALTHCHECK) ─
+        location = /healthz {
+            access_log off;
+            default_type text/plain;
+            return 200 "ok\n";
+        }
+        # <<< portal-shared: static-locations
     }
 }
 {{- end -}}

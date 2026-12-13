@@ -1,55 +1,30 @@
 ---
 title: "Tenant Manager — TenantCard"
 purpose: |
-  Single tenant card in the grid — checkbox, environment / tier badges,
-  pending-PR indicator (ADR-011), mode + domain +
-  expected exporters + owner + routing + metric_count rows, and an optional
-  config-commit short-SHA footer.
+  One tenant in the grid: checkbox, environment / tier badges, the
+  pending-PR badge (ADR-011), the metadata rows and links into other
+  tools. A field the source does not provide shows "—", never a made-up
+  value: tenant-api's search gives no routing or metric count.
 
-  #2068: a DEGRADED row (tenant-api #1680 — `data.config_error` set)
-  renders a "config file unusable" box with the reason INSTEAD of the
-  badges / metadata rows: those fields are placeholders the
-  hook filled in (the file could not be loaded), not the tenant's
-  metadata, so showing them would read as an ordinary tenant.
+  #2068: a degraded row (`data.config_error` set) shows a "config file
+  unusable" box with the reason instead of badges and rows: those fields
+  are placeholders, not the tenant's metadata.
 
-  Originally inline in tenant-manager.jsx orchestrator's render
-  (lines 615-711 pre-extraction). Was explicitly DEFERRED in PR #158
-  Phase 2 because the props surface is wider than the other
-  extractions (8 props), but at this point dogfooding the new
-  scaffold tool (`make jsx-extract`) made the cost trivial — Phase 3
-  is the first PR using the scaffold from PR #160.
+  Memoised: a card re-renders only when its own props change. Hover and
+  keyboard focus are CSS (TenantGrid's <style>), not props.
 
-  See `docs/internal/jsx-multi-file-pattern.md` for the multi-file split
-  pattern and the gates that enforce it.
-
-  Deps:
-    - `styles`  ESM import from `../styles.js`
-    - `t`       jsx-loader's `window.__t` i18n helper (host-page global)
-
-  Props (per render):
-    - name, data:      per-card (loop var from filtered)
-    - isSelected:      bool — derived from orchestrator's `selected.has(name)`
-    - isHovered:       bool — derived from `hoveredCard === name`
-    - pendingPR:       PRInfo { web_url, number, … } | null — `prByTenant[name] || null`
-    - modeColors:      { normal/silent/maintenance/unknown: cssVar } map (orchestrator-local)
-    - onToggleSelect:  () => void — orchestrator's `toggleSelect(name)` curried
-    - onHoverEnter:    () => void — sets `hoveredCard = name`
-    - onHoverLeave:    () => void — sets `hoveredCard = null`
+  Props: name, data, isSelected, pendingPR (PRInfo | null), modeColors,
+  onToggleSelect(name) — one function for every card.
 ---
 
-// TRK-233: ESM dist-bundle chunk order is non-deterministic;
-// `styles` may be undefined when this module evaluates.
-// Import the canonical export instead. See tenant-manager/styles.js.
+import { memo } from 'react';
 import { styles } from '../styles.js';
 import { expectedExportersOf } from '../utils/expected-exporters.js';
 
 const t = window.__t || ((zh, en) => en);
 
-// C-4 PR-1 (S#94) — deep-link URL builder for wizard tools.
-// Forms: ?component=<toolKey>&tenant_id=<id>
-// Relative to current jsx-loader.html, preserving path. Same-tab
-// query replacement when used as `<a href="?...">`. We use
-// target="_blank" so user keeps tenant-manager open.
+// A link to another tool on this jsx-loader page, for this tenant:
+// ?component=<toolKey>&tenant_id=<id>. Opened in a new tab.
 function buildToolUrl(toolKey, tenantName) {
   var params = new URLSearchParams({
     component: toolKey,
@@ -92,6 +67,14 @@ function ConfigErrorNotice({ name, code }) {
   );
 }
 
+const NONE = '—';
+// A value to show, or "—" when the source does not give one.
+function shown(value) {
+  if (value === null || value === undefined) return NONE;
+  const s = String(value);
+  return s === '' ? NONE : s;
+}
+
 // Metadata rows of a healthy card. #4141: no rule-pack pills — every
 // tenant reported the same packs once the readers serve the built-in keys;
 // what a tenant declares is its Expected exporters row (`_expected_exporters`).
@@ -113,30 +96,30 @@ function TenantMetadataRows({ data, modeColors }) {
 
       <div style={styles.row}>
         <span style={styles.rowLabel}>{t('域', 'Domain')}</span>
-        <span style={styles.rowValue}>{data.domain}</span>
+        <span style={styles.rowValue}>{shown(data.domain)}</span>
       </div>
 
       <div style={styles.row}>
         <span style={styles.rowLabel}>{t('預期的 exporter', 'Expected exporters')}</span>
-        <span style={styles.rowValue}>{expectedExportersOf(data.expected_exporters).join(', ')}</span>
+        <span style={styles.rowValue}>{shown(expectedExportersOf(data.expected_exporters).join(', '))}</span>
       </div>
 
       <div style={styles.row}>
         <span style={styles.rowLabel}>{t('所有者', 'Owner')}</span>
-        <span style={styles.rowValue}>{data.owner}</span>
+        <span style={styles.rowValue}>{shown(data.owner)}</span>
       </div>
 
       <div style={styles.row}>
         <span style={styles.rowLabel}>{t('路由', 'Routing')}</span>
         {/* eslint-disable-next-line da/no-hardcoded-px -- routing value truncation width */}
-        <span style={{ ...styles.rowValue, fontSize: 'var(--da-font-size-xs-sm)', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={data.routing_channel}>
-          {data.routing_channel}
+        <span style={{ ...styles.rowValue, fontSize: 'var(--da-font-size-xs-sm)', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={data.routing_channel || undefined}>
+          {shown(data.routing_channel)}
         </span>
       </div>
 
       <div style={styles.row}>
         <span style={styles.rowLabel}>{t('指標數', 'Metrics')}</span>
-        <span style={styles.rowValue}>{data.metric_count}</span>
+        <span style={styles.rowValue}>{shown(data.metric_count)}</span>
       </div>
     </>
   );
@@ -146,24 +129,14 @@ function TenantCard({
   name,
   data,
   isSelected,
-  isHovered,
   pendingPR,
   modeColors,
   onToggleSelect,
-  onHoverEnter,
-  onHoverLeave,
 }) {
   return (
     <article
       tabIndex={0}
-      style={{
-        ...styles.card,
-        ...(isHovered ? styles.cardHover : {}),
-      }}
-      onMouseEnter={onHoverEnter}
-      onMouseLeave={onHoverLeave}
-      onFocus={onHoverEnter}
-      onBlur={onHoverLeave}
+      style={styles.card}
       aria-label={data.config_error
         ? `Tenant: ${name} — config error: ${data.config_error}`
         : `Tenant: ${name} — ${data.environment} ${data.operational_mode}`}
@@ -171,7 +144,7 @@ function TenantCard({
       <input
         type="checkbox"
         checked={isSelected}
-        onChange={onToggleSelect}
+        onChange={() => onToggleSelect(name)}
         style={styles.cardCheckbox}
         aria-label={`Select ${name}`}
       />
@@ -185,12 +158,14 @@ function TenantCard({
             <span style={{ ...styles.badge, ...styles.environmentBadge[data.environment] }}>
               {data.environment.toUpperCase()}
             </span>
-            <span style={{ ...styles.badge, ...styles.tierBadge[data.tier] }}>
-              {data.tier.toUpperCase()}
-            </span>
+            {data.tier && (
+              <span style={{ ...styles.badge, ...styles.tierBadge[data.tier] }}>
+                {data.tier.toUpperCase()}
+              </span>
+            )}
           </>
         )}
-        {/* v2.6.0: Pending PR indicator (ADR-011) */}
+        {/* Pending PR (ADR-011) */}
         {pendingPR && (
           <a href={pendingPR.web_url} target="_blank" rel="noopener noreferrer"
             title={t('有待審核的 PR', 'Pending PR')}
@@ -208,13 +183,7 @@ function TenantCard({
 
       {!data.config_error && <TenantMetadataRows data={data} modeColors={modeColors} />}
 
-      {/*
-        C-4 PR-1 (S#94) — wizard deep-link footer.
-        Open alert-builder / routing-trace in a new tab with
-        `?tenant_id=<name>` so the wizard pre-fills the `tenant`
-        label automatically, saving 1-2 clicks + avoiding tenant-id
-        typos. target="_blank" keeps tenant-manager open for context.
-      */}
+      {/* Open a tool with this tenant filled in, in a new tab. */}
       <div style={styles.cardToolsRow}>
         <a
           href={buildToolUrl('alert-builder', name)}
@@ -236,11 +205,6 @@ function TenantCard({
         >
           🧭 {t('路由', 'Route')}
         </a>
-        {/*
-          C-4 PR-2 (S#95) — extend the S#94 deep-link pattern to the new
-          simulate-preview tool. Same `?tenant_id=<name>` convention so
-          the widget can pre-fill the Tenant ID input on landing.
-        */}
         <a
           href={buildToolUrl('simulate-preview', name)}
           target="_blank"
@@ -256,4 +220,6 @@ function TenantCard({
   );
 }
 
-export { TenantCard, configErrorReason };
+const MemoTenantCard = memo(TenantCard);
+
+export { MemoTenantCard as TenantCard, configErrorReason };
