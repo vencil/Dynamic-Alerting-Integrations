@@ -200,6 +200,16 @@ describe('TenantManager — group delete waits for tenant-api', () => {
     expect(screen.getByTestId('undo-toast')).toHaveTextContent('Group "Existing" restored.');
   });
 
+  it("the sidebar's ✕ delete button is named for its group and at least 24×24 px", async () => {
+    stubLive(() => undefined);
+    const sidebar = await renderLive();
+    const del = await within(sidebar).findByRole('button', { name: 'Delete group: Existing' });
+    expect(del.textContent).toBe('✕');
+    // --da-space-6 is 24px (design-tokens.css).
+    expect(del.style.minWidth).toBe('var(--da-space-6)');
+    expect(del.style.minHeight).toBe('var(--da-space-6)');
+  });
+
   it('a failed Undo says the group stays deleted, and does not list it', async () => {
     stubLive((u, opts) => {
       if (u === '/api/v1/groups/existing' && opts?.method === 'DELETE') return json({});

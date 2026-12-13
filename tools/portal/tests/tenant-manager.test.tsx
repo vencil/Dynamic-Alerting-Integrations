@@ -20,7 +20,7 @@
  * deterministic, backend-free render.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent, cleanup } from '@testing-library/react';
 import TenantManager from '../src/interactive/tools/tenant-manager.jsx';
 import { DEMO_TENANTS, DEMO_GROUPS } from '../src/interactive/tools/tenant-manager/fixtures/demo-tenants.js';
 import { apiFixture } from './helpers/api-fixture';
@@ -918,6 +918,22 @@ describe('TenantManager — federation tokens entry point', () => {
     await renderAndSettle();
     fireEvent.click(await screen.findByTestId('open-federation-tokens-by-id'));
     await screen.findByTestId('fed-tenant-id');
+  });
+
+  it('custom alerts: over demo data the button is off and says why; over live data it is on', async () => {
+    await renderAndSettle();
+    const [first] = screen.getAllByRole('checkbox', { name: /^Select / });
+    fireEvent.click(first);
+    const off = await screen.findByRole('button', { name: 'Custom Alerts' });
+    expect(off).toBeDisabled();
+    expect(off).toHaveAccessibleDescription('Custom alerts are read from tenant-api, which is not connected.');
+    cleanup();
+    stubLive();
+    await renderAndSettle();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select prod-mariadb-01' }));
+    const on = await screen.findByRole('button', { name: 'Custom Alerts' });
+    expect(on).toBeEnabled();
+    expect(on).not.toHaveAttribute('aria-describedby');
   });
 
   it('demo data → no button, even with one tenant selected', async () => {

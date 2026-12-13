@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useState } from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { CustomAlertsModal } from '../src/interactive/tools/tenant-manager/components/CustomAlertsModal.jsx';
@@ -664,6 +664,35 @@ describe('CustomAlertsModal default save', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('CustomAlertsModal — a load that fails', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('an HTTP answer: says what could not be read, the status as detail, and what to do — as an alert', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+      ok: false, status: 404, headers: new Headers(), json: () => Promise.resolve({ error: 'not found' }),
+    })));
+    render(<CustomAlertsModal tenantId="t-x" onClose={() => {}} fetchMetrics={mockMetrics([])} />);
+    const err = await screen.findByTestId('load-error');
+    expect(err).toHaveAttribute('role', 'alert');
+    expect(err).toHaveTextContent(
+      "Could not read this tenant's custom alerts (tenant-api answered 404). Check that tenant-api is deployed and reachable, then try again.");
+    expect(err.textContent).not.toMatch(/load failed/i);
+    expect(err.textContent!.startsWith('HTTP')).toBe(false);
+  });
+
+  it('no answer at all: names that tenant-api could not be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
+    render(<CustomAlertsModal tenantId="t-x" onClose={() => {}} fetchMetrics={mockMetrics([])} />);
+    const err = await screen.findByTestId('load-error');
+    expect(err).toHaveTextContent("Could not read this tenant's custom alerts (Could not reach tenant-api). Check");
+  });
+
+  it('the ✕ button is named Close', async () => {
+    render(<CustomAlertsModal tenantId="t-x" onClose={() => {}} fetchTenant={fetchTenant([])} fetchMetrics={mockMetrics([])} />);
+    expect(screen.getByTestId('close')).toHaveAccessibleName('Close');
   });
 });
 

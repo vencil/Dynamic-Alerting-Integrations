@@ -194,7 +194,7 @@ function GroupSidebar({ groups, activeGroupId, onSelectGroup, onCreateGroup, onD
           {canWrite && (
             <button
               type="button"
-              style={{ ...styles.chipClose, fontSize: 'var(--da-font-size-sm-md)', color: 'var(--da-color-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px', marginLeft: 'var(--da-space-1)', flexShrink: 0 }}
+              style={{ ...styles.chipClose, fontSize: 'var(--da-font-size-sm-md)', color: 'var(--da-color-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px', marginLeft: 'var(--da-space-1)', flexShrink: 0, minWidth: 'var(--da-space-6)', minHeight: 'var(--da-space-6)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
               title={t('刪除此群組', 'Delete this group')}
               aria-label={`${t('刪除群組', 'Delete group')}: ${group.label || id}`}
               onClick={(e) => { e.stopPropagation(); onDeleteGroup(id); }}

@@ -272,10 +272,19 @@ export default function TenantManager() {
                 <button onClick={() => setModalType('silent')} style={styles.button}>
                   {t('生成靜默模式 YAML', 'Silent Mode YAML')}
                 </button>
+                {/* The editor reads the tenant live from tenant-api: over the
+                    offline or demo copy there is nothing it could read. */}
                 {selected.size === 1 && (
-                  <button onClick={() => setCustomAlertsTenant(Array.from(selected)[0])} style={styles.button}>
+                  <button onClick={() => setCustomAlertsTenant(Array.from(selected)[0])}
+                    style={{ ...styles.button, ...(dataSource !== 'api' ? styles.buttonDisabled : {}) }}
+                    disabled={dataSource !== 'api'} aria-describedby={dataSource !== 'api' ? 'tm-ca-why' : undefined}>
                     {t('自訂告警', 'Custom Alerts')}
                   </button>
+                )}
+                {selected.size === 1 && dataSource !== 'api' && (
+                  <span id="tm-ca-why" style={styles.actionText}>
+                    {t('自訂告警要連上 tenant-api 才能讀取。', 'Custom alerts are read from tenant-api, which is not connected.')}
+                  </span>
                 )}
                 {selected.size === 1 && authUser && dataSource === 'api' && (
                   <button onClick={() => setFederationTenant(Array.from(selected)[0])} style={styles.button} data-testid="open-federation-tokens">

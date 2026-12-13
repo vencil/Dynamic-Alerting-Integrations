@@ -54,7 +54,12 @@ function answered(r) {
 
 function defaultFetchTenant(tenantId) {
   return apiRequest(`/api/v1/tenants/${encodeURIComponent(tenantId)}`).then(answered)
-    .then((r) => { if (!r.ok) throw new Error(`load failed: HTTP ${r.status}`); return r.data; });
+    .then((r) => {
+      if (r.ok) return r.data;
+      const e = new Error(`HTTP ${r.status}`);
+      e.status = r.status;
+      throw e;
+    });
 }
 
 // #4800: the base hash is the required X-DA-Base-Hash header, not a body field.
@@ -190,7 +195,14 @@ function CustomAlertsModal(props) {
         setOriginalJSON(JSON.stringify(list));
         setPhase('list');
       })
-      .catch((e) => { if (liveRef.current) { setLoadError(String((e && e.message) || e)); setPhase('error'); } });
+      .catch((e) => {
+        if (!liveRef.current) return;
+        // An answer's status, or why there was none (network): the detail, not the message.
+        setLoadError(e && e.status
+          ? t(`tenant-api 回 ${e.status}`, `tenant-api answered ${e.status}`)
+          : String((e && e.message) || e).replace(/[。.]$/, ''));
+        setPhase('error');
+      });
     return () => { liveRef.current = false; };
   }, [tenantId, fetchTenant]);
 
@@ -444,15 +456,16 @@ function CustomAlertsModal(props) {
             <h2 id="custom-alerts-title" className="text-lg font-semibold">
               {t('自訂告警', 'Custom Alerts')} — <span className="font-mono">{tenantId}</span>
             </h2>
-            <button type="button" className={btn} data-testid="close" onClick={requestClose}>✕</button>
+            <button type="button" className={btn} data-testid="close" aria-label={t('關閉', 'Close')} onClick={requestClose}>✕</button>
           </div>
 
           {phase === 'loading' && (
             <p className="text-sm text-[color:var(--da-color-muted)]" data-testid="loading">{t('載入中…', 'Loading…')}</p>
           )}
           {phase === 'error' && (
-            <p className="text-sm pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]" data-testid="load-error">
-              {t('載入失敗：', 'Load failed: ')}{loadError}
+            <p role="alert" className="text-sm pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]" data-testid="load-error">
+              {t(`讀不到這個租戶的自訂告警（${loadError}）。確認 tenant-api 已部署、可以連線後再試。`,
+                `Could not read this tenant's custom alerts (${loadError}). Check that tenant-api is deployed and reachable, then try again.`)}
             </p>
           )}
 
