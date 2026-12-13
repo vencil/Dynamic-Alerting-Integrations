@@ -367,7 +367,6 @@ NOT_A_CELL: dict[str, str] = {
     "lint/check_scrape_reachability.py": "walks k8s manifests, not a conf.d",
     "lint/check_threshold_reachability.py":
         "walks scripts/ for a census, not a conf.d",
-    "validate_all.py": "snapshots repo mtimes, not a conf.d",
 }
 
 

@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 import _lint_helpers as lint_helpers
+from _tree import repo_files
 import generate_changelog as gc
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION
 
@@ -657,22 +658,25 @@ class TestLintWiring:
             assert (repo / target).is_file(), (
                 f"{target} is a lint target but does not exist; the check "
                 f"would exit 2 on every run")
-        assert "changelog_format" in va.WATCH_TRIGGERS["CHANGELOG.md"]
-        assert "changelog_format" in va.WATCH_TRIGGERS["CHANGELOG-archive.md"]
-
-        # ⛔ Mapped-but-not-linted is claimed coverage that does not exist:
+        # ⛔ Selected-but-not-linted is claimed coverage that does not exist:
         # `--smart` would select this check because that file changed, and the
-        # check would not look at it. Scoped to files that EXIST, because
-        # `CHANGELOG.en.md` is mapped as a future file and naming it as a
-        # target today would make every run exit 2. This fires the moment
-        # someone adds it — which is exactly when the target list must grow.
-        mapped = {f for f, checks in va.WATCH_TRIGGERS.items()
-                  if "changelog_format" in checks}
-        for f in sorted(mapped):
-            if (repo / f).is_file():
-                assert f in args[1:], (
-                    f"{f} is mapped to changelog_format but the check never "
-                    f"lints it; targets are {args[1:]}")
+        # check would not look at it. The selection is the changelog-format
+        # hook's `files:` (validate_all._check_inputs); scoped to files that
+        # EXIST, since naming a missing one as a target makes every run exit 2.
+        # This fires the moment another root CHANGELOG*.md appears -- which is
+        # exactly when the target list must grow.
+        inputs = va._check_inputs()
+        assert inputs and inputs["changelog_format"], "no hook selects it"
+        # The files git shows (tests/_tree.py), as --smart and --watch see
+        # them: a file git ignores is never selected.
+        selected = {p.relative_to(repo).as_posix() for p in repo_files(root=repo)
+                    if p.parent == repo and any(
+                        f.selects(p.name) for f in inputs["changelog_format"])}
+        assert {"CHANGELOG.md", "CHANGELOG-archive.md"} <= selected, selected
+        for f in sorted(selected):
+            assert f in args[1:], (
+                f"{f} selects changelog_format but the check never lints "
+                f"it; targets are {args[1:]}")
 
     def test_ci_actually_reaches_it(self):
         """⛔ Registered is not the same as reachable — blind review measured

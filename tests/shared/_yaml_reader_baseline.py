@@ -221,6 +221,8 @@ ALLOWED = {
         (1, "a standalone policy file (--policy-dsl), read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-guard parse-tree reads it"),
     ('scripts/tools/ops/silencer_drift_check.py', 'main'):
         (1, "an amtool silence dump (--silences-file), read through _lib_input.document as JSON (#3445): the scan reads names, no YAML is parsed"),
+    ('scripts/tools/validate_all.py', '_check_inputs'):
+        (1, ".pre-commit-config.yaml, read only by pre-commit (Python): each check's files:/exclude: decide what --smart/--watch run (#4570)"),
 }
 
 DEBT: dict = {}

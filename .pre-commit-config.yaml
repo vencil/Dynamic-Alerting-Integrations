@@ -273,7 +273,7 @@ repos:
         # (#4223: _lib_output does not; moving the import there is #3981's).
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: ^scripts/tools/.*\.py$
+        files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|CLAUDE\.md|scripts/tools/_lib_versions\.py)$
 
       - id: devrules-size-check
         name: "Guard: dev-rules.md line-count cap (500)"
@@ -385,7 +385,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_alert_reference.py --check
         language: python
         pass_filenames: false
-        files: (?:^rule-packs/.*\.ya?ml$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:CLAUDE\.md|scripts/tools/_lib_(consumer_read|input|versions)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
         additional_dependencies: ['pyyaml']
 
       - id: gen-agent-adapters-check
@@ -868,7 +868,10 @@ repos:
         # 掃描 + --ci，本 hook 若只掛 ^docs/ 就會出現「同一個 gate，CI 擋得到、
         # 本地看不到」——實測：改壞 AGENTS.md 的一條連結，--ci 直接跑 rc=1，而
         # pre-commit 因觸發面不合完全不啟動該 hook。
-        files: ^(docs/.*\.md|\.agents/.*\.md|AGENTS\.md)$
+        # Any file under docs/, rule-packs/, .agents/, not only .md: a link's
+        # target is a file of any kind, and deleting one breaks the link.
+        # .doclinkignore: the exemptions the check reads.
+        files: ^((docs|rule-packs|\.agents)/.*|(AGENTS|README(\.en)?|CHANGELOG|CLAUDE)\.md|\.doclinkignore)$
 
       - id: html-doc-links-check
         name: Raw HTML doc-link validation (MkDocs-aware)

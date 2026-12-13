@@ -107,12 +107,12 @@ TOOLS = [
     # row would have linted THAT file even when it was selected because
     # CHANGELOG-archive.md changed — the same "checks a file it was not
     # pointed at" shape #1765 is about, one layer up.
-    # ⛔ These targets and the WATCH_TRIGGERS keys below must stay in step: a
-    # file mapped to this check but absent from this list is claimed coverage
-    # that does not exist. `CHANGELOG.en.md` is mapped and does NOT exist in
-    # the tree, so it is deliberately not listed here — naming it would make
-    # every run exit 2 ("not a readable file"). A test fires the moment that
-    # file appears, because then it must be added here too.
+    # ⛔ These targets and the files the changelog-format hook selects
+    # (`^CHANGELOG.*\.md$`, which is what selects this check, see
+    # _check_inputs) must stay in step: a selected file absent from this list
+    # is claimed coverage that does not exist. Only existing files are
+    # listed — naming a missing one would make every run exit 2 ("not a
+    # readable file"); a test fires the moment another such file appears.
     ("changelog_format", "dx/generate_changelog.py",
      ["--lint", "CHANGELOG.md", "CHANGELOG-archive.md"], "Changelog file structure"),
     ("versions", "lint/validate_docs_versions.py", ["--ci"], "Version/count consistency"),
@@ -492,41 +492,79 @@ def _format_time(elapsed: float) -> str:
 
 
 # ---------------------------------------------------------------------------
-# --watch: file-change → affected-check mapping
+# --watch / --smart: file-change → affected-check mapping
 # ---------------------------------------------------------------------------
-# Maps file path patterns to the check names they affect.
-# Patterns are prefix-matched against relative paths.
-WATCH_TRIGGERS: Dict[str, List[str]] = {
-    "docs/": ["links", "includes", "versions",
-              "doc_map", "tool_consistency", "bilingual_content",
-              "frontmatter_versions", "byo_rulepack_table", "cli_default_drift",
-              "cli_contract"],
-    "docs/assets/": ["platform_data", "tool_consistency"],
-    # ⚠️ byo_rulepack_table 的主要來源其實是 k8s/03-monitoring/deployment-prometheus.yaml，
-    # 而本 dict 沒有 k8s/ 這個 key（rule_pack_stats 也有同樣的既有缺口）。watch 模式因此
-    # 不會因為改 projected volume 而重跑；pre-commit 的 files: 與 CI lint job 兩者都涵蓋，
-    # 故強制力未流失，僅 watch 便利性打折。
-    "rule-packs/": ["alerts", "rule_packs", "rule_pack_stats", "byo_rulepack_table", "versions",
-                    "platform_data"],
-    # ⛔ cli_default_drift 兩側都要掛：它比對「文件的預設值欄」與「argparse 的
-    # 真實 default」，任一側改動都會造成漂移。只掛 docs/ 會讓「改了 argparse
-    # 預設值、沒動文件」這個方向在 watch/smart 模式下完全沒有偵測。
-    # cli_contract likewise compares docs against argparse and COMMAND_MAP
-    # (components/), so it hangs on every side.
-    "scripts/tools/": ["tool_map", "cli_coverage", "cli_default_drift", "cli_contract"],
-    "CLAUDE.md": ["versions", "doc_map"],
-    "CHANGELOG.md": ["changelog", "changelog_format"],
-    "CHANGELOG.en.md": ["changelog", "changelog_format"],
-    "CHANGELOG-archive.md": ["changelog_format"],
-    # An EMPTY list means "changes here affect no check", and since #1704
-    # that is honoured: a diff touching only this file runs nothing, it no
-    # longer falls through to "run everything" (see _selection_outcome).
-    ".pre-commit-config.yaml": [],
-    "components/": ["versions", "cli_coverage", "cli_contract"],
-    # cli_contract evaluates the CLI Playground catalog + engine with node (#1379).
-    "tools/portal/src/interactive/tools/cli-playground/": ["cli_contract"],
-    "mkdocs.yml": ["versions"],
-}
+# A check's inputs are the ones it already declares: the `files:` / `exclude:`
+# of the .pre-commit-config.yaml hooks whose entry or args run its script.
+# There is no second table here. The hand-kept one this replaced (a prefix →
+# checks dict) missed scripts/ops/, which three checks read, and only the
+# drift of one more list could ever have caught that (#4570).
+# A check no hook runs declares no inputs, so any change may affect it: it is
+# selected whenever something changed. With head_blob_hygiene (always_run)
+# and the four checks no hook runs, any change selects at least five checks;
+# "nothing to run" is in practice a clean tree.
+# ⛔ A hook's `files:` must name everything its check reads, or --smart and
+# pre-commit both skip the check when only that file changes: the tests read
+# the inputs a check lists itself (doc-links' scan set, the generators'
+# outputs) back against its hook.
+# ⚠️ `types:` / `types_or:` are not modelled: ignoring them selects a check for
+# more files than pre-commit would, never fewer.
+PRECOMMIT_CONFIG = REPO_ROOT / ".pre-commit-config.yaml"
+
+
+class CheckInputs(NamedTuple):
+    """One hook's file filter, as pre-commit applies it (re.search)."""
+    hook: str
+    files: "re.Pattern[str]"
+    exclude: "re.Pattern[str]"
+
+    def selects(self, rel: str) -> bool:
+        return bool(self.files.search(rel)) and not self.exclude.search(rel)
+
+
+def _check_inputs(config: Path = PRECOMMIT_CONFIG
+                  ) -> Optional[Dict[str, List[CheckInputs]]]:
+    """``{check: [its hooks' filters]}``; a check no hook runs maps to ``[]``.
+
+    None when the config cannot be read or a hook's pattern does not compile:
+    then nothing is known about any check's inputs and the caller runs them
+    all. A check whose script appears in a hook's entry or args (as
+    ``scripts/tools/<script>``) is run by that hook; where several hooks
+    run the script, those that also pass the check's first argument.
+    """
+    import yaml
+    from _lib_yaml_strict import strict_safe_load
+    try:
+        doc = strict_safe_load(config.read_text(encoding="utf-8"))
+        hooks = [h for r in doc["repos"] for h in r["hooks"]]
+        commands = [(h, str(h.get("entry", "")).split()
+                     + [str(a) for a in h.get("args", [])]) for h in hooks]
+        out: Dict[str, List[CheckInputs]] = {}
+        for name, script, args, _d in TOOLS:
+            runs = [(h, cmd) for h, cmd in commands
+                    if f"scripts/tools/{script}" in cmd]
+            # One script, several modes (generate_changelog.py --check /
+            # --lint / --fragments): the hooks that pass this check's own
+            # first argument are the ones running it.
+            same_mode = [(h, cmd) for h, cmd in runs if args and args[0] in cmd]
+            # `always_run: true` runs the hook whatever its `files:` say.
+            out[name] = [
+                CheckInputs(h["id"],
+                            re.compile("" if h.get("always_run")
+                                       else h.get("files", "")),
+                            re.compile("^$" if h.get("always_run")
+                                       else h.get("exclude", "^$")))
+                for h, _cmd in (same_mode if len(runs) > 1 and same_mode
+                                else runs)]
+        return out
+    # AttributeError: a hook or repo entry that is not a mapping (`- x`).
+    # OverflowError: a repeat count re.compile cannot hold (`a{4294967296}`).
+    except (OSError, UnicodeDecodeError, yaml.YAMLError, re.error, KeyError,
+            TypeError, AttributeError, OverflowError) as e:
+        print(f"validate_all: cannot read the checks' inputs from "
+              f"{config.name} ({type(e).__name__}); every change selects "
+              f"every check", file=sys.stderr)
+        return None
 
 
 def _send_notification(title: str, message: str, bell_to=None) -> None:
@@ -586,50 +624,52 @@ def _send_notification(title: str, message: str, bell_to=None) -> None:
           file=bell_to if bell_to is not None else sys.stdout)
 
 
-def _snapshot_mtimes(repo_root: Path) -> Dict[str, float]:
-    """Build a dict of relative_path → mtime for watched files.
+def _git_paths(raw: bytes) -> List[str]:
+    """The paths in git's NUL-separated (``-z``) output, unquoted and decoded
+    the way the OS decodes file names (#4570): a name that is not UTF-8
+    keeps its bytes (surrogate escapes), so it still opens and still
+    matches; line output would quote it (``"docs/caf\\303\\251.md"``)."""
+    return [os.fsdecode(p) for p in raw.split(b"\0") if p]
 
-    Path keys always use forward slashes (POSIX-style) so the snapshot is
-    cross-platform identical: snapshots taken on Windows/macOS/Linux can
-    be diffed without separator translation. `Path.as_posix()` does this
-    portably without any string mangling.
+
+def _snapshot_mtimes(repo_root: Path) -> Optional[Dict[str, float]]:
+    """``{relative_path: mtime}`` of every file of the repository (tracked,
+    or untracked and not ignored), or None when git cannot list them.
+
+    Every file, not a list of watched directories: which files matter is
+    the checks' declared inputs (_check_inputs), and a second list here is
+    how scripts/ops/ went unwatched (#4570). A listed file that is gone is
+    left out, so it reads as deleted. Keys use forward slashes on every OS.
     """
+    try:
+        r = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others",
+             "--exclude-standard"],
+            capture_output=True, timeout=30, cwd=str(repo_root))
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if r.returncode != 0:
+        return None
     snap: Dict[str, float] = {}
-    watch_dirs = ["docs", "rule-packs", "scripts/tools", "components"]
-    # ⛔ A file that is MAPPED to a check but not watched can never trigger it
-    # in `--watch`: the mapping reads as coverage that does not exist.
-    watch_files = ["CLAUDE.md", "CHANGELOG.md", "CHANGELOG.en.md",
-                   "CHANGELOG-archive.md",
-                   "mkdocs.yml", ".pre-commit-config.yaml"]
-
-    for wf in watch_files:
-        p = repo_root / wf
-        if p.exists():
-            snap[wf] = p.stat().st_mtime
-
-    for wd in watch_dirs:
-        base = repo_root / wd
-        if not base.exists():
+    for rel in sorted(set(_git_paths(r.stdout))):
+        try:
+            snap[Path(rel).as_posix()] = (repo_root / rel).stat().st_mtime
+        except OSError:
             continue
-        for f in base.rglob("*"):
-            if not f.is_file():
-                continue
-            if f.suffix not in (".md", ".py", ".yaml", ".yml", ".json",
-                                ".jsx"):
-                continue
-            rel = f.relative_to(repo_root).as_posix()
-            snap[rel] = f.stat().st_mtime
-
     return snap
 
 
 class SmartSelection(NamedTuple):
     """What a set of changed files says about which checks to run (#1704).
 
-    ``checks``     sorted union of the WATCH_TRIGGERS lists of every file
-                   that matched a prefix
-    ``unmatched``  changed files matching NO prefix -- their impact is
-                   unknown, which is not the same thing as "affects nothing"
+    ``checks``     sorted: every check a changed file is an input of, and
+                   every check that declares no inputs (when anything
+                   changed)
+    ``unmatched``  changed files whose impact is unknown -- which is not the
+                   same thing as "affects nothing". Only when the checks'
+                   inputs could not be read (_check_inputs None): a file no
+                   declared input selects is read by no declared check, and
+                   the undeclared ones are selected anyway.
     ``changed``    every changed file, sorted, so a message can name them
 
     Deliberately no "run everything" fallback in here: that fallback,
@@ -642,26 +682,22 @@ class SmartSelection(NamedTuple):
     changed: List[str]
 
 
-def _select_checks(changed) -> SmartSelection:
-    """Map changed paths to checks through WATCH_TRIGGERS.
+def _select_checks(changed, inputs: Optional[Dict[str, List[CheckInputs]]]
+                   = None) -> SmartSelection:
+    """Map changed paths to checks through the checks' declared inputs.
 
-    The ONE derivation behind both ``--smart`` and ``--watch``. A file that
-    matches a prefix whose list is empty (``.pre-commit-config.yaml``) is
-    MATCHED and contributes nothing -- it lands in ``checks`` as nothing, not
-    in ``unmatched``.
+    The ONE derivation behind both ``--smart`` and ``--watch``. ``inputs``
+    defaults to _check_inputs() (a test passes its own).
     """
     changed = sorted(set(changed))
-    affected: set = set()
-    unmatched: List[str] = []
-    for cf in changed:
-        matched = False
-        for prefix, checks in WATCH_TRIGGERS.items():
-            if cf.startswith(prefix) or cf == prefix.rstrip("/"):
-                affected.update(checks)
-                matched = True
-        if not matched:
-            unmatched.append(cf)
-    return SmartSelection(sorted(affected), unmatched, changed)
+    if inputs is None:
+        inputs = _check_inputs()
+    if inputs is None:
+        return SmartSelection([], list(changed), changed)
+    affected = {name for name, filters in inputs.items()
+                if (not filters and changed)
+                or any(f.selects(cf) for f in filters for cf in changed)}
+    return SmartSelection(sorted(affected), [], changed)
 
 
 OUTCOME_UNKNOWN = "unknown"
@@ -672,13 +708,12 @@ OUTCOME_SELECTED = "selected"
 def _selection_outcome(sel: Optional[SmartSelection]) -> Tuple[str, List[str]]:
     """``(outcome, checks)`` -- the three outcomes #1704 asked to keep apart.
 
-    ``unknown``   git could not answer (``sel is None``), or at least one
-                  changed file matches no trigger: the impact is unknown, so
-                  fail safe -- every registered check. The caller has to say
-                  WHY and name the files.
-    ``empty``     nothing changed, or every changed file matched a trigger
-                  and the union of their lists is empty: an explicit empty
-                  set, so run nothing.
+    ``unknown``   git could not answer (``sel is None``), or the checks'
+                  inputs could not be read (``sel.unmatched``): the impact
+                  is unknown, so fail safe -- every registered check. The
+                  caller has to say WHY and name the files.
+    ``empty``     nothing changed, or no check reads any changed file and
+                  every check declares its inputs: run nothing.
     ``selected``  a non-empty selection -- exactly those checks.
 
     Before #1704 the second and first outcomes collapsed into each other at
@@ -706,8 +741,9 @@ def _unmatched_clause(sel: Optional[SmartSelection]) -> str:
     ``--json`` this goes to stderr, which is not utf-8-patched."""
     if sel is None:
         return "git could not be read"
-    return (f"{len(sel.unmatched)} changed file(s) match no known trigger "
-            f"({_name_files(sel.unmatched)})")
+    return (f"the checks' inputs could not be read from "
+            f"{PRECOMMIT_CONFIG.name} for {len(sel.unmatched)} changed "
+            f"file(s) ({_name_files(sel.unmatched)})")
 
 
 def _detect_changed_checks(old_snap: Dict[str, float],
@@ -746,16 +782,35 @@ def _run_watch(args, tools_dir: Path, project_root: Path) -> None:
     print()
 
     snap = _snapshot_mtimes(project_root)
+    if snap is None:
+        print("validate_all: --watch needs git to list the repository's "
+              f"files, and `git ls-files` failed in {project_root}",
+              file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
     print(f"  Watching {len(snap)} files...", flush=True)
     print(flush=True)
 
     skip_set = set(
         s.strip() for s in args.skip.split(",") if s.strip())
 
+    unreadable = False
     try:
         while True:
             time.sleep(poll_interval)
             new_snap = _snapshot_mtimes(project_root)
+            if new_snap is None:
+                # Said once, on the way in; the last snapshot is kept, so a
+                # change made meanwhile still shows once git answers again.
+                if not unreadable:
+                    print("  validate_all: `git ls-files` failed; nothing is "
+                          "checked until it answers again", file=sys.stderr,
+                          flush=True)
+                    unreadable = True
+                continue
+            if unreadable:
+                print("  validate_all: git answers again; watching",
+                      file=sys.stderr, flush=True)
+                unreadable = False
             sel = _detect_changed_checks(snap, new_snap)
 
             if not sel.changed:
@@ -815,35 +870,28 @@ def _smart_detect(project_root: Path) -> Optional[SmartSelection]:
     selection means "run nothing", so a failed probe must not read as a
     clean tree.
     """
+    # -z: paths as git stores them, never quoted (core.quotepath).
+    # --no-renames: a rename is its two ends, a deletion and an addition; with
+    # rename detection --name-only lists the new name only, and a check that
+    # reads the old one (a link to it) would not be selected.
+    queries = (["diff", "--name-only", "-z", "--no-renames", "HEAD"],
+               ["diff", "--name-only", "-z", "--no-renames", "--cached"],
+               ["ls-files", "-z", "--others", "--exclude-standard"])
     try:
-        result = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-            cwd=str(project_root),
-        )
-        staged = subprocess.run(
-            ["git", "diff", "--name-only", "--cached"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-            cwd=str(project_root),
-        )
-        untracked = subprocess.run(
-            ["git", "ls-files", "--others", "--exclude-standard"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-            cwd=str(project_root),
-        )
+        runs = [subprocess.run(["git", *q], capture_output=True, timeout=30,
+                               cwd=str(project_root)) for q in queries]
     except (subprocess.TimeoutExpired, FileNotFoundError):
         return None
 
     # A probe that ran and failed used to be skipped silently, which left
     # `changed` empty -- harmless while empty meant "run all", wrong now
     # that it means "run nothing".
-    if any(r.returncode != 0 for r in (result, staged, untracked)):
+    if any(r.returncode != 0 for r in runs):
         return None
 
     changed = set()
-    for r in (result, staged, untracked):
-        changed.update(
-            ln.strip() for ln in r.stdout.splitlines() if ln.strip())
+    for r in runs:
+        changed.update(_git_paths(r.stdout))
     return _select_checks(changed)
 
 
@@ -1180,9 +1228,13 @@ def main():
     parser.add_argument(
         "--smart", action="store_true",
         help="Select checks from git diff HEAD (staged, unstaged, untracked). "
-             "Three outcomes: a changed file no trigger knows -> impact "
-             "unknown, every check runs and the file is named; a clean tree "
-             "or files that affect no check -> nothing runs (exit 0); "
+             "A check is affected when a changed file is one of its inputs "
+             "(the files: / exclude: of the .pre-commit-config.yaml hooks "
+             "that run it); a check no hook runs is affected by any change. "
+             "Three outcomes: git or that config cannot be read -> impact "
+             "unknown, every check runs and the files are named; a clean "
+             "tree -> nothing runs (exit 0; any change selects at least the "
+             "checks that read every file); "
              "otherwise only the affected checks",
     )
     parser.add_argument(
