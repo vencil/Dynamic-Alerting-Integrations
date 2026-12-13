@@ -45,7 +45,7 @@ data:
     \ $labels.instance }} — one replica down in a primary-replica set keeps the service\
     \ available (warning). Total outage escalates to MariaDBClusterDown (critical);\
     \ loss of the writable primary to MariaDBNoPrimary (critical).\n      description_zh:\
-    \ '{{ $labels.instance }} 的 mysql_up=0。primary-replica 架構下單一 replica 停機時服務仍可用（warning）。整體中斷會升級為\
+    \ '{{ $labels.instance }} 的 mysql_up=0 — primary-replica 架構下單一 replica 停機時服務仍可用（warning）。整體中斷會升級為\
     \ MariaDBClusterDown（critical）；失去可寫 primary 則為 MariaDBNoPrimary（critical）。'\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\

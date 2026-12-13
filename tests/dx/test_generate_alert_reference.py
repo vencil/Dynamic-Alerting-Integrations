@@ -527,7 +527,8 @@ def test_start_arguments_are_one_span_in_order() -> None:
 _REPO_RULE_PACKS = Path(__file__).resolve().parents[2] / "rule-packs"
 
 
-def test_no_alert_in_the_reference_has_its_trigger_condition_cut() -> None:
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_no_alert_in_the_reference_has_its_trigger_condition_cut(lang: str) -> None:
     """The reference's trigger cell shows the first sentence of
     ``platform_summary`` or ``description`` up to the generator's limit
     (TRIGGER_CONDITION_LIMIT): an alert whose sentence runs past it shows an
@@ -544,13 +545,13 @@ def test_no_alert_in_the_reference_has_its_trigger_condition_cut() -> None:
     alerts = [(pack, a) for pack, al in packs.items() for a in al]
     assert len(alerts) > 50, "the real packs were not read"
     empty = sorted(f"{pack}/{a['name']}" for pack, a in alerts
-                   if not gar.trigger_condition_text(a).strip())
+                   if not gar.trigger_condition_text(a, lang).strip())
     assert empty == [], (
         "the ALERT-REFERENCE trigger cell is empty for these: give each a description "
         f"(and description_zh) or a platform_summary (and platform_summary_zh): {empty}")
     cut = sorted(f"{pack}/{a['name']} ({'platform_summary' if a['platform_summary'] else 'description'}: "
-                 f"{len(gar._trigger_source(a).split(gar.TRIGGER_SENTENCE_BREAK)[0])} chars)"
-                 for pack, a in alerts if gar.trigger_condition_cut(a))
+                 f"{len(gar._trigger_source(a, lang).split(gar.TRIGGER_SENTENCE_BREAK)[0])} chars)"
+                 for pack, a in alerts if gar.trigger_condition_cut(a, lang))
     assert cut == [], (
         f"the ALERT-REFERENCE trigger cell cuts these at {gar.TRIGGER_CONDITION_LIMIT} characters; "
         "give each a platform_summary (and platform_summary_zh) whose text before the first "
@@ -578,3 +579,35 @@ def test_a_fitting_platform_summary_uncuts_a_long_description() -> None:
     alert = {"description": "d" * (3 * _LIMIT), "platform_summary": f"short condition {_BREAK} detail"}
     assert not gar.trigger_condition_cut(alert)
     assert gar.trigger_condition_text(alert) == "short condition "
+
+
+# ---------------------------------------------------------------------------
+# The Chinese reference reads the _zh annotations (#4570)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("alert, en, zh", [
+    ({"platform_summary": "p", "platform_summary_zh": "甲", "description": "d", "description_zh": "乙"},
+     "p", "甲"),
+    ({"platform_summary": "", "description": "d", "description_zh": "乙"}, "d", "乙"),
+    # no twin: the English text, as before
+    ({"platform_summary": "p", "description": "d", "description_zh": "乙"}, "p", "p"),
+    ({"platform_summary": "", "description": "d"}, "d", "d"),
+])
+def test_the_zh_cell_reads_the_twin_of_the_field_the_en_cell_reads(alert, en, zh) -> None:
+    assert gar.trigger_condition_text(alert) == en
+    assert gar.trigger_condition_text(alert, "zh") == zh
+
+
+def test_the_zh_reference_shows_the_zh_platform_summary() -> None:
+    packs = gar.load_rule_packs(str(_REPO_RULE_PACKS))
+    text = gar.generate_markdown_zh(packs)
+    alerts = [a for al in packs.values() for a in al if a["platform_summary_zh"]]
+    assert len(alerts) > 50, "the real packs were not read"
+    rows = {line.split(" | ")[0][2:]: line for line in text.splitlines() if line.startswith("| ")}
+    wrong = []
+    for a in alerts:
+        # straight from the annotation, not through the function under test
+        first = a["platform_summary_zh"].split(gar.TRIGGER_SENTENCE_BREAK)[0]
+        if gar._escape_table_cell(first) not in rows.get(a["name"], ""):
+            wrong.append(a["name"])
+    assert wrong == [], f"the zh row does not show platform_summary_zh: {wrong}"
