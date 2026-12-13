@@ -411,6 +411,18 @@ ADR-016 原本決定「租戶缺 `_metadata.{domain,region,environment}` 時由�
 - **回應**：啟動時直接結束，`FATAL:` 訊息列出每個鍵的 scope 與鍵名（例如 `local filter.lfs.clean, command diff.x.textconv`），**不印值**——值是一段指令，可能含路徑或憑證。執行中被拒的寫入（`PUT`、custom-alerts、批次、PR 模式）回 500 `GIT_DRIVER_CONFIGURED`（[#3226](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3226) 起；原本是 `INTERNAL_ERROR`），訊息固定、帶 `request_id`、不帶 `Retry-After`，scope 與鍵名只進 server log；async 批次的 task 每一筆都是 `GIT_DRIVER_CONFIGURED`；`/diff` 同樣回 500；`/validate` 回 `valid: false` 與固定訊息（PR 模式的 `/validate` 只做不讀樹的 body 檢查、不跑 git，不會因此被拒）；PR 模式的租戶列表不推算依設定的狀態（`config_derived` 帶原因，只有不受範圍限制的讀者看得到 scope 與鍵名，與其他載入錯誤相同）。設定有 driver 時重試不會成功。設定讀不出來（git 失敗或逾時、設定檔或其 include 格式錯、repo 目錄不存在）也一樣拒絕——讀不到就無從證明沒有——但那不代表有 driver，答案分開（#3226）：啟動時 `FATAL:` 訊息說的是「讀不到設定」；寫入回 503 `UPSTREAM_ERROR`、`Retry-After: 5`，訊息固定，下一次寫入會在寫入鎖下重讀（問題持續就持續 503）；PR 寫入 commit 之後回到 base 才讀不到的，該筆照常完成（tree 已在 base，之後每個會碰檔的 git 前都會再查）。預覽遇到這種情況則與 git 失敗時相同，略過與 HEAD 的一致性檢查、不跑 `git status`。
 - **怎麼修**：在 tenant-api 的容器裡（同一個使用者與環境）跑 `git -C <conf repo> config --show-scope --show-origin --get-regexp '^(filter\..+\.(clean|smudge|process)|diff\..+\.(textconv|command)|merge\..+\.driver)$'`，依 scope 與來源檔把那些鍵刪掉（`git config --unset`，或改 global／system 設定檔、移除注入的 `GIT_CONFIG_*` 環境變數），再重啟 tenant-api。
 
+### 3.12 群組的 `PUT`／`DELETE` 可帶 `X-DA-Base-Hash`（[#4828](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4828)）
+
+群組寫入跟租戶寫入一樣有樂觀鎖：`GET /api/v1/groups/{id}` 與 `GET /api/v1/groups` 每個群組帶 `source_hash`，寫入時放在 `X-DA-Base-Hash` request header 送回。
+
+- **不符就 409、什麼都不寫**：群組自那次讀取之後被改過，`PUT`／`DELETE` 回 409，code `CONFLICT`，帶 `current_source_hash`（群組現在的 hash）——與 `PUT /tenants/{id}/custom-alerts` 的衝突回應同一個形狀。`PUT` 帶了 hash、群組卻已不存在時同樣 409，但不帶 `current_source_hash`。成功的 `PUT` 回應帶寫入後的 `source_hash`，下一筆寫入可以直接用。
+- **不帶 header 就不檢查**：與 `PUT /tenants/{id}` 相同是選用的。建立新群組沒有 hash 可帶；既有的 client 照舊可用。值的格式與規則照租戶的：16 個小寫十六進位字元，格式不對或給了兩行回 400。`DELETE` 對已不存在的群組照舊回 404；只有在這次刪除的檢查與寫入之間才被別人刪掉的，照舊回 200（要的結果已經達成），不論有沒有帶 hash。
+- **hash 算的是這個群組，不是整份 state 紀錄**：所有群組存在同一筆紀錄裡，拿整份紀錄的位元組當 hash 會讓改 A 群組變成 B 群組的衝突。hash 是對這個群組的內容（label、description、filters、members，成員順序算在內）做固定編碼後算的，演算法與租戶的 `source_hash` 相同。改別的群組不會動到它。
+- **比對與寫入不可分**：比對在 state store 的讀改寫交易裡、對著要被取代的那份群組做，排在可見性與逐成員寫入權限的檢查之後；兩個依同一版本送出的寫入只有一個會成功。
+- **讀不到全部成員的人拿不到 hash**：hash 涵蓋所有成員，包括被讀取過濾掉的那些，交給讀不到的人就能拿來離線驗證對隱藏成員的猜測（與 §3.7 不給被遮罩的人 `source_hash` 同一個理由）。這時 `source_hash` 是空的、改帶 `source_hash_withheld: true`；這種呼叫者本來就寫不了這個群組（寫入需要對每個既有成員都有寫入權限）。409 的 `current_source_hash` 依同一條規則給。
+- **body 裡的 `source_hash` 不算數**：把 `GET` 的回應原樣當 `PUT` 的 body 送回仍然合法（#4714），所以 body 的 `source_hash`／`source_hash_withheld` 會被接受但忽略；要檢查一定要放 header。
+- **已知限制**：`GET` 讀的是記憶體快照。有人繞過 tenant-api 直接改 state 紀錄時，快照要等下一次重讀（`--reload-interval`）才跟上，這段期間 `GET` 給的 hash 會讓寫入一直 409；等重讀後再試即可。
+
 ---
 
 ## 4. 升級指引

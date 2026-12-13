@@ -513,7 +513,7 @@ const docTemplate = `{
         },
         "/api/v1/groups/{id}": {
             "get": {
-                "description": "Returns a tenant group by ID.",
+                "description": "Returns a tenant group by ID. source_hash is the base hash to send as X-DA-Base-Hash on PUT or\nDELETE (#4828); it is withheld (source_hash_withheld) when the group has members the caller cannot read.",
                 "produces": [
                     "application/json"
                 ],
@@ -571,6 +571,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "type": "string",
+                        "description": "Optimistic concurrency (#4828): the source_hash GET /api/v1/groups/{id} returned. 409 CONFLICT if the group changed since, or no longer exists; absent: no check (create, or an unconditional replace); 400 when malformed or given on two lines",
+                        "name": "X-DA-Base-Hash",
+                        "in": "header"
+                    },
+                    {
                         "description": "Group definition",
                         "name": "body",
                         "in": "body",
@@ -584,14 +590,11 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/internal_handler.PutGroupResponse"
                         }
                     },
                     "400": {
-                        "description": "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE), each a writable tenant id, none twice",
+                        "description": "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE), each a writable tenant id, none twice; or a malformed X-DA-Base-Hash",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -603,7 +606,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Code GROUP_ID_UNAVAILABLE: the id is held by a group the caller cannot see — choose another id; do not retry. The body is the same whatever that group holds; it discloses only that the id is taken. Otherwise a state write lost a race (CONFLICT; retry)",
+                        "description": "Code GROUP_ID_UNAVAILABLE: the id is held by a group the caller cannot see — choose another id; do not retry. The body is the same whatever that group holds; it discloses only that the id is taken. Code CONFLICT with the refresh advice when X-DA-Base-Hash no longer matches the group (#4828): current_source_hash is the group's hash now, left out when the group no longer exists; nothing written — GET the group and retry on it. Otherwise a state write lost a race (CONFLICT; retry)",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -649,6 +652,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optimistic concurrency (#4828): the source_hash GET /api/v1/groups/{id} returned. 409 CONFLICT if the group changed since; absent: no check; 400 when malformed or given on two lines",
+                        "name": "X-DA-Base-Hash",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -680,7 +689,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Conflict",
+                        "description": "Code CONFLICT with the refresh advice when X-DA-Base-Hash no longer matches the group (#4828; current_source_hash is its hash now; nothing deleted). Otherwise a state write lost a race (CONFLICT; retry)",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -3530,6 +3539,14 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "source_hash": {
+                    "description": "SourceHash is the group's base hash for optimistic concurrency\n(#4828): send it back as the X-DA-Base-Hash header of PUT or DELETE\n/api/v1/groups/{id}, which answer 409 CONFLICT when the group has\nchanged since. It covers the group as stored — every member,\nincluding those the caller cannot read — so it is shown only to a\ncaller who can read every member; for anyone else it is empty and\nsource_hash_withheld is true.",
+                    "type": "string"
+                },
+                "source_hash_withheld": {
+                    "description": "SourceHashWithheld is true, with source_hash empty, when the group\nhas members the caller cannot read (#4828): the hash covers them, so\nit would confirm a guess of the hidden member ids offline. Such a\ncaller cannot write the group either (a write needs write permission\non every stored member), so the hash has no use to them.",
+                    "type": "boolean"
                 }
             }
         },
@@ -3675,6 +3692,29 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "source_hash": {
+                    "description": "SourceHash is accepted and IGNORED, so a GroupResponse sent back as it\ncame stays a valid PUT (#4714). The base hash a write is gated on is\nthe X-DA-Base-Hash header only (#4828), as on every other write that\ntakes one.",
+                    "type": "string"
+                },
+                "source_hash_withheld": {
+                    "description": "SourceHashWithheld is accepted and ignored, as source_hash is (#4714).",
+                    "type": "boolean"
+                }
+            }
+        },
+        "internal_handler.PutGroupResponse": {
+            "type": "object",
+            "properties": {
+                "group_id": {
+                    "type": "string"
+                },
+                "source_hash": {
+                    "description": "SourceHash is the group's base hash after the write (#4828): the\nX-DA-Base-Hash for the next edit, as a GET would now show it.",
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 }
             }
         },
