@@ -450,7 +450,7 @@ func writeErrorText(r *http.Request, err error) string {
 func logWithheldError(r *http.Request, status int, requestID, text string) {
 	attrs := []any{"status", status, "request_id", requestID, "error", text}
 	if r != nil {
-		attrs = append(attrs, "method", r.Method, "path", r.URL.Path)
+		attrs = append(attrs, "method", r.Method, "path", RoutingPath(r))
 	}
 	slog.Error("internal error response; detail withheld from the client", attrs...)
 }

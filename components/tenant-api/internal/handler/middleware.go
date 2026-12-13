@@ -73,7 +73,7 @@ func SlogRequestLogger(next http.Handler) http.Handler {
 		attrs := []any{
 			"request_id", middleware.GetReqID(r.Context()),
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", RoutingPath(r),
 			"status", ww.Status(),
 			"bytes", ww.BytesWritten(),
 			"latency_ms", latencyMs,

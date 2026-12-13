@@ -103,7 +103,7 @@ func PathID(r *http.Request) string {
 // net/http already decoded, and decoding again would turn "%2541" into "A".
 func decodedID(r *http.Request) (string, error) {
 	raw := chi.URLParam(r, "id")
-	if r.URL.RawPath == "" {
+	if !routedOnRawPath(r) {
 		return raw, nil
 	}
 	id, err := url.PathUnescape(raw)
