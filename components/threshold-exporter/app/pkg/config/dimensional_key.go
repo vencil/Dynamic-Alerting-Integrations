@@ -202,30 +202,6 @@ func canonicalDimensionalKey(key string) (string, bool) {
 	return b.String(), true
 }
 
-// keySpellings is what one layer's map wrote beside the canonical spelling.
-// nil (the steady state) when it wrote every key canonically and no
-// threshold twice.
-type keySpellings struct {
-	// written: canonical key → the spelling the layer wrote, for the keys
-	// it did not write canonically.
-	written map[string]string
-	// dups: the key the layer serves → the other spellings of the same
-	// threshold the layer also wrote (as written, sorted). /metrics does not
-	// serve them.
-	dups map[string][]string
-}
-
-// writtenOf is the spelling the layer wrote key in: key itself unless the
-// layer re-spelled it.
-func (s *keySpellings) writtenOf(key string) string {
-	if s != nil {
-		if w, ok := s.written[key]; ok {
-			return w
-		}
-	}
-	return key
-}
-
 // normalizeKeys is one layer's map with every dimensional key in its
 // canonical spelling, and what that changed (nil: nothing). m itself, with
 // no allocation, when no key needs re-spelling — the steady state.
@@ -297,15 +273,6 @@ func spellingWinner[V any](c string, ks []string, m map[string]V) string {
 		win, winWrites = k, writes
 	}
 	return win
-}
-
-func (s *keySpellings) addDup(served, loser string) {
-	if s.dups == nil {
-		s.dups = make(map[string][]string)
-	}
-	d := append(s.dups[served], loser)
-	sort.Strings(d)
-	s.dups[served] = d
 }
 
 // writtenAs is key spelled with written's label text: the base stays key's

@@ -310,6 +310,13 @@ type ThresholdConfig struct {
 	// every merge).
 	notes *fileNotes
 
+	// written is the file's tenants as written — what ParseTenantDoc gives
+	// for the same bytes — taken by ParseTenantFile from the generic decode
+	// it makes of its own parse (WrittenTenantsOf). nil for every other
+	// config: one read through ParseConfigFile, a merge, one made by hand.
+	// Shared, never written after the decode (TenantDoc).
+	written *TenantDoc
+
 	// rootFolds is what the decode folded in `defaults:` (foldSpellings),
 	// per canonical key: the spelling the kept line was written in,
 	// and the line folded away beside it. Merged with Defaults, key by key,
