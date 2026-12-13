@@ -254,6 +254,9 @@ jobs:
           # name (ratchet-rules.json) for exemption growth (#4435).
           pre-commit run portal-eslint --all-files
           pre-commit run eslint-suppressions-diff --all-files
+          # #4783 W0.1: portal dead-code ratchet (knip from the portal deps
+          # installed above; the allowlist only shrinks).
+          pre-commit run portal-dead-code --all-files
           pre-commit run tool-consistency-check --all-files
           # #2539: text I/O hygiene (encoding= + the #1366 newline= rule).
           # Named here because this job runs hooks BY NAME — without this line

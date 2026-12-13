@@ -88,6 +88,12 @@ dist **不 commit 進 git**（`.gitignore` 蓋住；守衛 `tests/lint/test_port
 3. 在 `tools/portal/entries/<name>.entry.jsx` 加 entry script（仿既有的）
 4. （可選）寫 Vitest 測試在 `tools/portal/tests/<Component>.test.tsx`
 
+## 死碼棘輪（knip）
+
+`node tools/portal/scripts/dead-code-check.mjs`（pre-commit `portal-dead-code`，CI Lint job 與 `make lint-portal` 都跑）以 `package.json` 釘版的 knip 掃 `src/` 與 `entries/`：入口是 `manifest.json` 列的 build entry，Vitest spec 只算消費端。原始檔開頭的 YAML front matter knip 解析不了，所以腳本先複製一份鏡像樹、照 build 的方式剝掉（換成等行數空行，行號不變）再跑。
+
+分兩類回報：`unused-*` 是連測試都沒用到；`test-only-*` 是只被測試用到。結果要與 `dead-code-allowlist.json` 完全一致——多出一項（新死碼）或 allowlist 有一條 knip 已不再回報（殘留）都會 exit 1，所以清單只減不增。新死碼就刪掉；確定是刻意的測試 seam 才加一條並寫 `reason`。`--list` 印出目前全部發現（allowlist 的形狀）。knip 看不到變數路徑的動態 `import(MOD)`，那類只被 drift 測試讀的 export 會被報成 `unused-export`，要在 `reason` 註明。
+
 ## 並存契約
 
 ESM sweep 期間 jsx-loader.html 與 dist bundle **同時存在**：

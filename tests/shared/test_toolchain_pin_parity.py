@@ -666,6 +666,18 @@ def test_the_css_toolchain_is_pinned_exactly_and_locked(package: str) -> None:
     assert locked == declared, f"package.json pins {package} {declared}, the lockfile has {locked}"
 
 
+def test_the_dead_code_scanner_is_pinned_exactly_and_locked() -> None:
+    """tools/portal/scripts/dead-code-check.mjs compares knip's findings with
+    dead-code-allowlist.json exactly; another knip version can judge
+    differently, so package.json names the exact version (no range) and the
+    lockfile holds that one (#4783)."""
+    declared = json.loads(_PORTAL_PACKAGE.read_text(encoding="utf-8"))["devDependencies"].get("knip")
+    assert declared and re.fullmatch(r"\d+\.\d+\.\d+", declared), (
+        f"tools/portal/package.json declares knip {declared!r}: not an exact version")
+    locked = _locked(_PORTAL_LOCK, "knip")
+    assert locked == declared, f"package.json pins knip {declared}, the lockfile has {locked}"
+
+
 def test_nothing_loads_the_tailwind_play_cdn() -> None:
     """The browser no longer generates Tailwind CSS: a page or script fetching
     the Play CDN would be a second, unpinned Tailwind (and an external request
