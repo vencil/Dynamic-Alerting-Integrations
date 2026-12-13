@@ -4,15 +4,12 @@ purpose: |
   Single source of truth for tenant-manager styling. Uses CSS custom
   properties (--da-*) from design-tokens.css for theme support.
 
-  Style tokens (v2.7.0 Phase .a0 migration):
-  - Spacing / radius / font-size mapped to var(--da-*) tokens where exact match exists.
-  - Remaining literals (6 / 11 / 14 / 18 / 28 / 48px) are intentional bridge values pending
-    design-system decision. See v2.7.0-planning.md §3.
-  - Layout constants (280 / 140 / 180 / 600 / 420 / 1400 / 1600px) stay literal — component-specific dimensions.
+  Spacing / radius / font-size use the --da-* tokens; the px literals left
+  are layout widths of this page or values with no token (ADR-013).
 
-  Extracted from tenant-manager.jsx in PR-2d (#153). Behavior identical
-  to inline definition; keys / values byte-for-byte preserved so no
-  visual regression risk.
+  What inline styles cannot say (:hover / :focus-visible, the narrow-screen
+  layout) is a <style> next to its className: TenantGrid for the cards,
+  tenant-manager.jsx for the page.
 ---
 
 const styles = {
@@ -23,7 +20,7 @@ const styles = {
   },
   layout: {
     display: 'grid',
-    gridTemplateColumns: '280px 1fr',
+    gridTemplateColumns: '280px minmax(0, 1fr)',
     gap: 'var(--da-space-6)',
     maxWidth: '1600px',
     margin: '0 auto',
@@ -241,7 +238,7 @@ const styles = {
   },
   grid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
     gap: 'var(--da-space-4)',
     marginBottom: 'var(--da-space-6)',
   },
@@ -250,14 +247,8 @@ const styles = {
     border: '1px solid var(--da-color-surface-border)',
     borderRadius: 'var(--da-radius-lg)',
     padding: 'var(--da-space-4)',
-    boxShadow: 'var(--da-shadow-subtle)',
-    transition: 'all var(--da-transition-base)',
     cursor: 'pointer',
     position: 'relative',
-  },
-  cardHover: {
-    boxShadow: 'var(--da-shadow-hover)',
-    transform: 'translateY(-2px)',
   },
   cardCheckbox: {
     position: 'absolute',
@@ -274,10 +265,7 @@ const styles = {
     marginBottom: 'var(--da-space-3)',
     paddingRight: '28px',
   },
-  // C-4 PR-1 (S#94) — wizard deep-link footer row.
-  // Two icon-link buttons in tenant card footer that open
-  // alert-builder + routing-trace in a new tab with `?tenant_id=<name>`
-  // pre-filled. `position: relative` keeps icon stacking inside card.
+  // Tenant card footer: links that open a tool with `?tenant_id=<name>`.
   cardToolsRow: {
     display: 'flex',
     gap: 'var(--da-space-2)',

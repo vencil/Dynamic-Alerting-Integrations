@@ -61,8 +61,10 @@ function matchesSearch(name, data, q) {
 /** The tenants the filters keep, as [name, data] pairs. */
 function filterTenants(tenants, groups, filters, dataSource) {
   const group = filters.group ? groups[filters.group] : null;
+  // A Set: membership is one lookup per tenant, not a scan of the members.
+  const members = group && Array.isArray(group.members) ? new Set(group.members) : null;
   return Object.entries(tenants).filter(([name, data]) => {
-    if (group && group.members && !group.members.includes(name)) return false;
+    if (members && !members.has(name)) return false;
     if (dataSource !== 'api' && !matchesSearch(name, data, filters.q)) return false;
     // #2068: a degraded row's environment / mode are placeholders, so it
     // matches no env / mode filter — the same rows the stat cards count.
@@ -205,7 +207,16 @@ export default function TenantManager() {
   const activeGroup = filters.group && groups[filters.group] ? groups[filters.group] : null;
 
   return (
-    <main role="main" style={styles.container}>
+    <main role="main" className="da-tm-page" style={styles.container}>
+      {/* Below 48rem the group sidebar stacks above the list and the page
+          padding shrinks: a phone-width screen never scrolls sideways. */}
+      <style>{`
+@media (max-width: 48rem) {
+  .da-tm-page { padding: var(--da-space-3) !important; }
+  .da-tm-layout { grid-template-columns: minmax(0, 1fr) !important; }
+  .da-tm-layout > [role="complementary"] { position: static !important; }
+}
+`}</style>
       <ApiNotificationToast
         notification={apiNotification}
         onDismiss={() => setApiNotification(null)}
@@ -236,7 +247,7 @@ export default function TenantManager() {
         <PendingPRsBanner pendingPRs={pendingPRs} />
       </div>
 
-      <div style={styles.layout}>
+      <div className="da-tm-layout" style={styles.layout}>
         <GroupSidebar
           groups={groups}
           activeGroupId={filters.group || null}

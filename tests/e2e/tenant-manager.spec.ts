@@ -432,10 +432,8 @@ test.describe('Tenant Manager @critical', () => {
     await expect(virtual).toHaveCount(1);
 
     // Only a viewport-worth-plus-overscan of cards should be in the DOM.
-    // With 200 items, 3 columns, 380px row, ~70vh container at typical
-    // CI viewport (~700px) → ~3 visible rows + 4 overscan rows = ~21 cards.
-    // We give a generous upper bound (60) to absorb viewport variance
-    // but fail loudly if all 200 hit the DOM (= no virtualization).
+    // The upper bound (60) absorbs viewport variance but fails loudly if
+    // all 200 hit the DOM (= no virtualization).
     const cardsInDom = await virtual.locator('article').count();
     expect(cardsInDom).toBeGreaterThan(0);
     expect(cardsInDom).toBeLessThan(60);
@@ -501,6 +499,80 @@ test.describe('Tenant Manager @critical', () => {
     const allCards = await page.locator('article').count();
     expect(allCards).toBeGreaterThanOrEqual(items.length);
   });
+
+  // Columns follow the grid's width, and every row is as tall as the
+  // tallest card measured: a card with a long exporter list must not run
+  // into the row below it.
+  test('virtualized grid: columns follow the width, a tall card does not overlap the next row', async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    const items = Array.from({ length: 120 }, (_, i) => ({
+      id: `vh-tenant-${String(i).padStart(3, '0')}`,
+      environment: 'production', tier: 'tier-1', domain: 'analytics',
+      expected_exporters: i === 1
+        ? Array.from({ length: 40 }, (_, k) => `exporter-kind-${k}@cluster-${k}`)
+        : ['mariadb'],
+      owner: 'rows', tags: [], groups: [],
+    }));
+    await page.route('**/api/v1/tenants/search**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items, total_matched: items.length, page_size: 500, next_offset: null }),
+      });
+    });
+    await loadTenantManagerDirect(page);
+    const virtual = page.locator('[data-testid="tenant-grid-virtual"]');
+    await expect(virtual).toHaveCount(1);
+    await expect(virtual.getByText('vh-tenant-001', { exact: true })).toBeVisible();
+
+    const { width, columns } = await virtual.evaluate((el) => ({
+      width: el.clientWidth,
+      columns: Number(el.getAttribute('data-virtual-columns')),
+    }));
+    expect(columns).toBe(Math.max(1, Math.floor(width / 316)));
+
+    // Every card ends above the top of every card in a lower row.
+    await expect.poll(async () => virtual.evaluate((el) => {
+      const boxes = Array.from(el.querySelectorAll('article')).map((a) => a.getBoundingClientRect());
+      let overlaps = 0;
+      for (const a of boxes) {
+        for (const b of boxes) {
+          if (b.top > a.top + 1 && b.top < a.bottom - 1) overlaps += 1;
+        }
+      }
+      return overlaps;
+    })).toBe(0);
+  });
+
+  // A phone-width screen (390 CSS px): nothing scrolls sideways, and the
+  // virtualized grid shows one column.
+  for (const count of [10, 120]) {
+    test(`390px wide: no horizontal overflow (${count} tenants)`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const items = Array.from({ length: count }, (_, i) => ({
+        id: `narrow-${String(i).padStart(3, '0')}`,
+        environment: 'production', tier: 'tier-1', domain: 'analytics',
+        expected_exporters: ['mariadb'], owner: 'team-with-a-rather-long-owner-name', tags: [], groups: [],
+      }));
+      await page.route('**/api/v1/tenants/search**', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ items, total_matched: items.length, page_size: 500, next_offset: null }),
+        });
+      });
+      await loadTenantManagerDirect(page);
+      await expect(page.getByText('narrow-000', { exact: true })).toBeVisible();
+      const overflow = await page.evaluate(() => {
+        const doc = document.documentElement;
+        return { scrollWidth: doc.scrollWidth, clientWidth: doc.clientWidth };
+      });
+      expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+      if (count > 50) {
+        await expect(page.locator('[data-testid="tenant-grid-virtual"]')).toHaveAttribute('data-virtual-columns', '1');
+      }
+    });
+  }
 
   test('passes WCAG 2.1 AA accessibility checks', async ({ page }) => {
     // Load tenant-manager tool

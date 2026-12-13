@@ -34,7 +34,7 @@ purpose: |
   waits for Retry-After (at most 30s) and retries once.
 ---
 
-import { useState, useEffect, useRef } from "react";  // TRK-233 ESM import
+import { useState, useEffect, useRef } from "react";
 import { DEMO_TENANTS, DEMO_GROUPS } from '../fixtures/demo-tenants.js';
 import { fetchPageData } from '../../_common/api/api-fetch.js';
 import { apiRequest } from '../../_common/api/api-request.js';
@@ -144,7 +144,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
               // 'unknown', never 'normal': a tenant in maintenance must not
               // read as normal because the API is down.
               operational_mode: 'unknown',
-              metric_count: meta.metric_count || 0,
+              metric_count: typeof meta.metric_count === 'number' ? meta.metric_count : null,
               tags: meta.tags || [],
               groups: meta.groups || [],
             };
@@ -222,10 +222,9 @@ function useTenantData({ setApiNotification, t, q = '' }) {
       return { tenants: apiTenants, overflow, derivationNotice };
     }
 
-    // addSummary coerces one TenantSummary (id + metadata only) into the
-    // rich shape the render path expects, defaulting fields the API doesn't
-    // surface. routing_channel / metric_count / etc. are docs-time
-    // decorations from platform-data.json — empty in the live API path.
+    // addSummary turns one TenantSummary (id + metadata) into the shape the
+    // cards read. The search gives no routing channel or metric count: they
+    // are null, and the card shows "—" rather than an empty or zero value.
     function addSummary(apiTenants, summary) {
       apiTenants[summary.id] = {
         environment: summary.environment || 'unknown',
@@ -234,14 +233,14 @@ function useTenantData({ setApiNotification, t, q = '' }) {
         domain: summary.domain || '',
         expected_exporters: summary.expected_exporters || [],
         owner: summary.owner || '',
-        routing_channel: '',
+        routing_channel: null,
         // operational_mode is the UI's mode column. #1988: read from
         // config_derived (derived with the exporter's own load,
         // 「依設定推算」), never from the raw silent_mode /
         // maintenance file values — `disable` is non-empty.
         operational_mode: operationalModeFromSummary(summary),
         operational_mode_source: 'config',
-        metric_count: 0,
+        metric_count: null,
         tags: summary.tags || [],
         groups: summary.groups || [],
         // #2068: a DEGRADED row (#1680) carries only id + config_error;
