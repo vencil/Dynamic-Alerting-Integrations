@@ -224,7 +224,7 @@ def crdecode_documents(path: str) -> list:
     try:
         return any_yaml_documents(path)
     except ConsumerReadError as exc:
-        reason = "; ".join(exc.stderr_lines)
+        reason = exc.reason()
         raise _CallerError(
             f"{path}: {exc}{': ' + reason if reason else ''} — the Helm values are read with "
             "da-crdecode, as Helm reads them (ADR-036 §12); in a checkout run this through "

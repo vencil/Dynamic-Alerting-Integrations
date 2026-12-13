@@ -71,7 +71,7 @@ for _p in (_TOOLS, _TOOLS.parent):
 import _lib_confd  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the generator's ConfigMap, read its consumers' way)
 import _lib_tenant_values as tv  # noqa: E402
-from _lib_label import child_line  # noqa: E402  (#4774: one line of a child's text)
+from _lib_label import child_line, peer_text  # noqa: E402  (#4774: one line of a child's text)
 import _lib_key_verdict as kv  # noqa: E402  (#4600: what the base side has that this version refuses)
 from _lib_redact import REDACTED, Secrets, credential_values, is_secret_field  # noqa: E402
 
@@ -207,7 +207,7 @@ def render_served(conf_d: str | os.PathLike[str], at: str, *, binary: str | None
         # The exporter's own reason for each file it skips (da-guard's
         # stderr), not only that it skipped one: the reader has to fix it.
         files = e.parse_failed or [os.path.basename(e.path)]
-        why = [ln.strip() for ln in e.stderr_lines if any(f in ln for f in files)]
+        why = [peer_text(ln, keep_end=True) for ln in e.stderr_lines if any(f in ln for f in files)]
         raise RenderError(RenderFailure(
             "config", "; ".join([f"served-values: {e}"] + why))) from e
     except tv.DaGuardNotFoundError as e:

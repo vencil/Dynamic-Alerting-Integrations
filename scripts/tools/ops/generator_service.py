@@ -1944,7 +1944,7 @@ def _head_is_unborn(git: str, repo: str, shown: str):
     naming something that is no commit is ``show-ref``'s 0; a detached
     ``HEAD`` is no symbolic ref (1); a repository git cannot open is 128."""
     def said(rc, stderr, what):
-        return (" ".join(stderr.decode("utf-8", "replace").split())
+        return (peer_text(" ".join(child_text(stderr).split()))
                 or f"git {what} exited {rc}")
     rc, out, err = yield from _git_step([git, "-C", repo, "symbolic-ref", "-q", "HEAD"], shown)
     # ⛔ The ref's own bytes, less git's one newline: `str.strip()` also takes

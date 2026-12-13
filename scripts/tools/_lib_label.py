@@ -9,7 +9,7 @@ safe_label` keeps working, and there is one implementation.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Iterable
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
@@ -172,3 +172,11 @@ def printable_stderr(text: "str | bytes | None", limit: int = CHILD_TEXT_MAX) ->
     if len(text) > limit:
         text = f"… ({len(text) - limit} earlier characters not shown)\n{text[-limit:]}"
     return text
+
+
+def printable_lines(lines: "Iterable[str]", limit: int = CHILD_TEXT_MAX) -> list[str]:
+    """A child's lines (:func:`child_lines`) as a person sees them, one item a
+    line: :func:`printable_stderr` of them; ``[]`` when there is nothing to
+    show. For a caller that prints a child's lines one by one (#4774)."""
+    text = printable_stderr("\n".join(lines), limit)
+    return text.split("\n") if text else []

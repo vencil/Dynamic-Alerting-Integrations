@@ -84,6 +84,7 @@ sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 from _lib_python import YamlFileError, detect_cli_lang  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
+from _lib_label import printable_lines  # noqa: E402  (#4774: a child's lines as shown)
 from _lib_exitcodes import (  # noqa: E402
     CRASH_LINE_PREFIX, EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -1987,7 +1988,7 @@ def check_guard_errors(config_dir: str) -> dict[str, object]:
                        "only the rest of the tree")
         # The exporter's reasons are in da-guard's stderr, as the load-failure
         # rows show them (`print_load_error`).
-        details += [f"{DA_GUARD_PREFIX}{safe_label(ln)}" for ln in rep.stderr_lines]
+        details += [f"{DA_GUARD_PREFIX}{ln}" for ln in printable_lines(rep.stderr_lines)]
         return _make_result("guard_errors", FAIL, details,
                             hint=_GUARD_ERRORS_TREE_UNREADABLE_HINT)
     if details:

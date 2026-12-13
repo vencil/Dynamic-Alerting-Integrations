@@ -105,7 +105,7 @@ if _HERE not in sys.path:
 from _lib_input import _list  # noqa: E402  ⛔ the one directory listing (#3446)
 from _lib_paths import NotRegularFile, open_regular  # noqa: E402  (#4015)
 import _lib_tool_fault  # noqa: E402  (#3862: where "this reader did not run" is recorded)
-from _lib_label import child_lines  # noqa: E402  (#4774: the one decoding of a child's text)
+from _lib_label import child_lines, peer_text, printable_lines  # noqa: E402  (#4774)
 
 CRDECODE_BINARY_NAME = "da-crdecode"
 DA_READ_BINARY_NAME = "da-read"
@@ -202,10 +202,16 @@ class ConsumerReadError(Exception):
         super().__init__(message)
         self.stderr_lines = list(stderr_lines or [])
 
+    def reason(self) -> str:
+        """The binary's reason in one line (its lines joined with ``; ``),
+        through ``peer_text``; ``""`` when it said nothing (#4774)."""
+        return peer_text("; ".join(self.stderr_lines))
+
     def detail(self) -> str:
-        """The one line, then the binary's reason, joined with `` | `` — for a
-        finding that has one line to say it in."""
-        return " | ".join([str(self), *self.stderr_lines])
+        """The one line, then the binary's reason (lines joined with `` | ``,
+        through ``peer_text``) — for a finding that has one line to say it in."""
+        said = peer_text(" | ".join(self.stderr_lines))
+        return f"{self} | {said}" if said else str(self)
 
 
 class InputRefused(ConsumerReadError):
@@ -284,8 +290,8 @@ def _no_answer(name: str, args: "list[str]", proc: subprocess.CompletedProcess,
 
 def error_text(e: ConsumerReadError) -> str:
     """*e* as a tool prints it: its one line, then the binary's reason, each
-    line indented."""
-    return "\n".join([str(e), *(f"  {ln}" for ln in e.stderr_lines)])
+    line indented (``printable_lines``: printable, its end kept)."""
+    return "\n".join([str(e), *(f"  {ln}" for ln in printable_lines(e.stderr_lines))])
 
 
 def resolve_binary(explicit: str | None, env: str, name: str,
@@ -2727,4 +2733,4 @@ def stale_rule_source_entries(repo_root: "str | os.PathLike[str]", *,
 
 def _reason(e: ConsumerReadError) -> str:
     """A refusal's reason in one line: the binary's stderr, else the message."""
-    return "; ".join(e.stderr_lines) or str(e)
+    return e.reason() or str(e)

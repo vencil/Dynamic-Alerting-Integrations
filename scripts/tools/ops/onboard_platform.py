@@ -81,6 +81,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the Alertmanager config as its consumers read it)
+from _lib_label import printable_lines  # noqa: E402  (#4774: a child's lines as shown)
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d, #3206)
 import _lib_write_check  # noqa: E402  (the draft conf.d's name and layout check, #4014)
@@ -260,10 +261,10 @@ def parse_alertmanager_config(path, tenant_label=DEFAULT_TENANT_LABEL,
         return _lib_consumer_read.alertmanager_config(text, binary=da_read_binary)
     except _lib_consumer_read.ConsumerReadError as e:
         where = f"{path} (data.{_AM_CONFIGMAP_KEY})" if inner else path
-        detail = list(e.stderr_lines)
+        detail = printable_lines(e.stderr_lines)
         if k8s_refusal is not None:
             detail += [f"(read as a Kubernetes manifest it was refused too: {k8s_refusal})",
-                       *k8s_refusal.stderr_lines]
+                       *printable_lines(k8s_refusal.stderr_lines)]
         raise AlertmanagerConfigError(
             f"Alertmanager's config loader cannot read {where}: {e}", detail,
             refused_by_reader=isinstance(e, _lib_consumer_read.InputRefused)) from e
@@ -1108,10 +1109,10 @@ def parse_prometheus_config(path, crdecode_binary=None, da_read_binary=None, *, 
         config = _lib_consumer_read.prometheus_config(text, binary=da_read_binary)
     except _lib_consumer_read.ConsumerReadError as e:
         where = f"{path} (data.{_PROM_CONFIGMAP_KEY})" if inner else path
-        detail = list(e.stderr_lines)
+        detail = printable_lines(e.stderr_lines)
         if k8s_refusal is not None:
             detail += [f"(read as a Kubernetes manifest it was refused too: {k8s_refusal})",
-                       *k8s_refusal.stderr_lines]
+                       *printable_lines(k8s_refusal.stderr_lines)]
         raise PrometheusConfigError(
             f"Prometheus' config loader cannot read {where}: {e}", detail,
             refused_by_reader=isinstance(e, _lib_consumer_read.InputRefused)) from e

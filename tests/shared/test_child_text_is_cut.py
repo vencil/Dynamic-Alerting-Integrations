@@ -11,18 +11,21 @@
 解碼與切行也只有一份（#4774）：``_lib_label.child_text``／``child_lines``。
 
 本檔從出貨模組（映像的出貨集合，``_shipped_set.compute_tree()``，也就是
-``build.sh`` 複製的那份）的 AST 找出繞過它們的四種形狀，必須為零，
+``build.sh`` 複製的那份）的 AST 找出繞過它們的五種形狀，必須為零，
 不設豁免清單：
 
 - **自截**：``<x>.stderr[...]``／``<x>.stdout[...]`` 的切片（各處各自截，長度與
   截哪一端都不一致）。
+- **自接成一行**：``"; ".join(<x>.stderr_lines)``、``" ".join(<x>.stderr.splitlines())``、
+  ``[str(e), *e.stderr_lines]`` 的 join（#4774）：一行給人看用
+  ``ConsumerReadError.reason()``／``detail()``，多行用 ``printable_lines``。
 - **自挑一行**：``<x>.stderr.splitlines()[i]``、``.split("\\n")[i]``，含
   ``(… or [""])[0]`` 與先指派給變數再索引（#4774）。``split()``、
   ``split("=", 1)`` 是解析，不算。
 - **原樣內插**：f-string 的 ``{<x>.stderr}``。
 - **原樣串接**：``"…" + <x>.stderr``。
 
-``<x>.stderr`` 也包含它後面接 ``.decode()``／``.strip()`` 系列、包進
+``<x>.stderr_lines``（子程序的行）算作切好的行。``<x>.stderr`` 也包含它後面接 ``.decode()``／``.strip()`` 系列、包進
 ``os.fsdecode(…)``／``child_text(…)``（只解碼）、兩份相加（``out + err``）、
 ``(<x>.stderr or "")`` 這種寫法，以及同一個函式裡被指派過這些值的變數名
 （``out = (proc.stdout or "").strip()``；不看流程，指派過一次就整個函式都算）。
@@ -62,6 +65,8 @@ sys.path.insert(0, str(TOOLS / "lint"))
 import _shipped_set  # noqa: E402  (what build.sh copies)
 
 _CHAIN = frozenset({"decode", "strip", "rstrip", "lstrip"})
+#: `_lib_label`'s cuts: a join of a child's lines handed to one is cut there.
+_CUTS = frozenset({"peer_text", "printable_stderr", "printable_lines", "child_line"})
 #: Calls that only decode a child's text: what they give back is still it.
 _DECODERS = frozenset({"fsdecode", "child_text"})
 
@@ -96,8 +101,13 @@ def _child_lines(node: ast.AST, names: "frozenset[str]", lists: "frozenset[str]"
     ``out.split("\\n")``), or a name in *lists* that holds one."""
     if isinstance(node, ast.Name):
         return node.id in lists
+    if isinstance(node, ast.Attribute) and node.attr == "stderr_lines":  # ConsumerReadError's, …
+        return True
     if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):  # (lines or [""])[0]
         return any(_child_lines(v, names, lists) for v in node.values)
+    if isinstance(node, (ast.List, ast.Tuple)):  # [str(e), *e.stderr_lines]
+        return any(isinstance(v, ast.Starred) and _child_lines(v.value, names, lists)
+                   for v in node.elts)
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
             and _child_output(node.func.value, names)):
         return False
@@ -163,6 +173,9 @@ def uncut_sites(tree: ast.AST) -> list[tuple[int, str]]:
     for scope in [tree, *(n for n in ast.walk(tree) if isinstance(n, _FUNCTIONS))]:
         names = _held_names(scope)
         lists = _held_lists(scope, names)
+        # a join handed straight to the one cut is that cut's input, not a display
+        cut_inputs = {id(c.args[0]) for c in _own_nodes(scope)
+                      if isinstance(c, ast.Call) and c.args and _called(c) in _CUTS}
         for n in _own_nodes(scope):
             if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Slice) \
                     and _child_output(n.value, names):
@@ -170,6 +183,10 @@ def uncut_sites(tree: ast.AST) -> list[tuple[int, str]]:
             elif isinstance(n, ast.Subscript) and not isinstance(n.slice, ast.Slice) \
                     and _child_lines(n.value, names, lists):
                 found.add((n.lineno, "line"))
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) \
+                    and n.func.attr == "join" and _text(n.func.value) and n.args \
+                    and _child_lines(n.args[0], names, lists) and id(n) not in cut_inputs:
+                found.add((n.lineno, "join"))
             elif isinstance(n, ast.FormattedValue) and _child_output(n.value, names):
                 found.add((n.lineno, "f-string"))
             elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add) and (
@@ -228,6 +245,10 @@ def test_no_shipped_tool_shows_a_childs_text_uncut() -> None:
     ('f"x {(text + proc.stderr).strip()}"', "f-string"),
     ('def f(res):\n    t = res.stdout.decode()\n    e = res.stderr.decode()\n    w(f"x {(t + e).strip()}")',
      "f-string"),
+    ('"; ".join(e.stderr_lines) or str(e)', "join"),
+    ('" | ".join([str(self), *self.stderr_lines])', "join"),
+    ('" ".join(proc.stderr.splitlines())', "join"),
+    ("e.stderr_lines[0]", "line"),
 ])
 def test_the_scan_sees(src: str, shape: str) -> None:
     assert [s for _, s in uncut_sites(ast.parse(src))] == [shape]
@@ -252,6 +273,9 @@ def test_the_scan_sees(src: str, shape: str) -> None:
     'def f(text):\n    return text.splitlines()[0]',
     'fmt, _, prefix = proc.stdout.partition("\\n")',
     'modulus.split("=", 1)[1]',
+    'peer_text("; ".join(e.stderr_lines))',
+    '"\\n".join(printable_lines(e.stderr_lines))',
+    '[ln for ln in e.stderr_lines if f in ln]',
     'def f(proc):\n    words = proc.stdout.decode().split()\n    return words[-1]',
     'def f(proc):\n    m = proc.stdout.decode()\n    return m.split("=", 1)[1]',
 ])
@@ -309,18 +333,57 @@ def test_render_diff_keeps_the_file_da_guard_names_last() -> None:
     assert len(failure.reason) < 300, len(failure.reason)
 
 
-def test_parse_tree_refusal_keeps_the_end_of_da_guards_words(tmp_path) -> None:
+@pytest.mark.parametrize("stderr, said", [
+    # da-guard's own line: the file it names is at its end, kept
+    (f"start {_LONG[:2000]} conf.d/the-file.yaml\\033[2J\\n  at walk()\\n", "conf.d/the-file.yaml?[2J"),
+    # a Go panic, a flag error: the reason is the FIRST line, not the stack below it
+    ("panic: runtime error: index out of range\\n\\ngoroutine 1 [running]:\\n"
+     + "main.f()\\n\\t/src/x.go:57 +0x12c\\n" * 200, "panic: runtime error: index out of range"),
+])
+def test_parse_tree_refusal_names_da_guards_first_line(tmp_path, stderr, said) -> None:
+    """#4774: its first line, cut keeping the end. A blind review found the
+    whole stderr joined then cut to its end: a panic kept only its stack."""
     import _lib_parse_tree
     fake = tmp_path / "da-guard"
-    fake.write_text("#!/bin/sh\n"
-                    f"printf 'start {_LONG[:2000]}\\n  conf.d/the-file.yaml\\033[2J\\n' >&2\n"
-                    "exit 1\n", encoding="utf-8")
+    fake.write_text(f"#!/bin/sh\nprintf '{stderr}' >&2\nexit 1\n", encoding="utf-8")
     fake.chmod(0o755)
     with pytest.raises(_lib_parse_tree.InputRefused) as caught:
         _lib_parse_tree._run_stdout(["parse-tree"], str(fake), 10.0)
-    said = str(caught.value)
-    assert said.endswith("conf.d/the-file.yaml?[2J"), said[-40:]
-    assert len(said) < 300, len(said)
+    text = str(caught.value)
+    assert text.endswith(said), text[-60:]
+    assert len(text) < 300, len(text)
+
+
+def test_consumer_read_reasons_are_cut() -> None:
+    """#4774 (blind review): a reader's refusal shown in one line, or in lines."""
+    import _lib_consumer_read as c
+    import _lib_label
+    e = c.ConsumerReadError("da-crdecode exited 2", ["error: " + _LONG + "\x1b[2J", "more"])
+    assert e.reason() == _lib_label.peer_text("error: " + _LONG + "\x1b[2J; more")
+    assert e.detail() == "da-crdecode exited 2 | " + _lib_label.peer_text("error: " + _LONG + "\x1b[2J | more")
+    assert c._reason(e) == e.reason() and c._reason(c.ConsumerReadError("x")) == "x"
+    shown = c.error_text(e).split("\n")
+    assert shown[0] == "da-crdecode exited 2" and shown[-1] == "  more", shown[-1]
+    assert all("\x1b" not in ln for ln in shown) and len(c.error_text(e)) < 4200
+    assert c.error_text(c.ConsumerReadError("x", ["", "  "])) == "x"   # nothing to show: no line
+    assert _lib_label.printable_lines([]) == [] == _lib_label.printable_lines(["\n"])
+    import _lib_doc_yaml_inventory  # not shipped, so outside the scan: pinned here
+    assert _lib_doc_yaml_inventory._refusal_detail(e) == e.reason()
+
+
+def test_generator_service_head_is_unborn_names_gits_words_cut() -> None:
+    """#4774 (blind review): `_head_is_unborn`'s `said`, the same shape as the
+    first refusal, was left uncut."""
+    import generator_service as gs
+    import _lib_label
+    steps = gs._repo_judgement("git", "/r")
+    next(steps)
+    steps.send((0, b"sha1\n\n", b"", False))          # object format, no prefix
+    steps.send((1, b"", b"", False))                    # HEAD^{commit}: none
+    steps.send((128, b"", b"fatal: " + _LONG.encode() + b"\n", False))  # symbolic-ref
+    with pytest.raises(gs.RepoRefused) as caught:       # HEAD^{commit} once more: none
+        steps.send((1, b"", b"", False))
+    assert _lib_label.peer_text("fatal: " + _LONG) in str(caught.value), str(caught.value)[-80:]
 
 
 def test_generator_service_refuses_repo_naming_gits_words_cut() -> None:
