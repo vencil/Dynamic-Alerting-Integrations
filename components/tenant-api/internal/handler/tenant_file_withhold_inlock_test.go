@@ -41,7 +41,7 @@ type parkingValidator struct {
 	release chan struct{}
 }
 
-func (v *parkingValidator) ValidateWrites(context.Context, string, []gitops.ProposedFile) (*gitops.KeyVerdict, error) {
+func (v *parkingValidator) ValidateWrites(context.Context, string, []gitops.ProposedFile) (*gitops.Judgement, error) {
 	first := false
 	v.once.Do(func() { first = true; close(v.entered) })
 	if first {

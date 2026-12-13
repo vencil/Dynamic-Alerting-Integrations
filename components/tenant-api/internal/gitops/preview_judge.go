@@ -63,7 +63,9 @@ func (w *Writer) JudgePreview(ctx context.Context, tenantID string, res PutResol
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", errValidatorBase, err)
 	}
-	adv, err := w.validateProposed(WithPreview(ctx), base, []ProposedFile{{
+	// A preview commits nothing: a split, if the validator sent one, is
+	// not used.
+	adv, _, err := w.validateProposed(WithPreview(ctx), base, []ProposedFile{{
 		Path: confRelKey(w.configDir, res.FilePath), Content: []byte(res.Content), Tenants: []string{tenantID},
 	}})
 	if err != nil {

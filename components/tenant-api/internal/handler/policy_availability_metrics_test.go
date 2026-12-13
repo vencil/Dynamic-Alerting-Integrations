@@ -45,6 +45,11 @@ func TestPolicyAvailabilityMetrics(t *testing.T) {
 		// Ready, but an image older than the key verdict (neither tool_fault
 		// nor da_guard_available): every write it passes is refused 503.
 		"no key verdict": {"policy": map[string]any{"configured": false, "available": true}, "ready": true},
+		// Ready with the key verdict, but an image without the render
+		// capability (#4570): every write asks for the split, and it
+		// refuses each request as malformed (400).
+		"no render capability": {"policy": map[string]any{"configured": false, "available": true},
+			"tool_fault": nil, "ready": true},
 	} {
 		fake.SetStatus(func() (int, any) { return 200, body })
 		if got := render(); !strings.Contains(got, "\ntenant_api_policy_available 0\n") {
@@ -54,7 +59,7 @@ func TestPolicyAvailabilityMetrics(t *testing.T) {
 	// An image from the key verdict up to #3862: da_guard_available, no tool_fault.
 	fake.SetStatus(func() (int, any) {
 		return 200, map[string]any{"policy": map[string]any{"configured": false, "available": true},
-			"da_guard_available": true, "ready": true}
+			"da_guard_available": true, "ready": true, "capabilities": []string{"render"}}
 	})
 	if got := render(); !strings.Contains(got, "\ntenant_api_policy_available 1\n") {
 		t.Errorf("an image before #3862: %s", got)

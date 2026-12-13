@@ -77,7 +77,18 @@ func (g *Gate) Rejections() map[string]int64 {
 var (
 	_ gitops.WriteValidator       = (*Gate)(nil)
 	_ gitops.NormalizationRefuser = (*Gate)(nil)
+	_ gitops.RenderedSplitRefuser = (*Gate)(nil)
 )
+
+// RefuseRenderedSplit is the refusal of a write whose split cannot be
+// committed in this repository (gitops.RenderedSplitRefuser): its render
+// config or layout puts the split where tenant-api must not write it.
+// GENERATOR_REJECTED reason render_config, as the service's own refusal of
+// a render config; not retryable, counted.
+func (g *Gate) RefuseRenderedSplit(problem string) error {
+	return g.reject(context.Background(), ReasonRenderConfig, problem+
+		"; nothing was written — fix the render config (da-render.yaml) or where conf.d is in the repository")
+}
 
 // RefuseNormalized is the refusal of a write whose staged bytes are not the
 // ones judged (gitops.NormalizationRefuser): GENERATOR_REJECTED reason
@@ -90,12 +101,18 @@ func (g *Gate) RefuseNormalized(paths []string) error {
 // ValidateWrites asks the service about files over base and returns a nil
 // error only for a `pass` whose `validated` names exactly base, every file's
 // bytes and the deployment policy file tenant-api reads (ADR-036 §4 "驗的和
-// 寫的必須是同一份"), with that pass's key verdict (keyVerdict). A pass that
-// does not match is judged once more; a second mismatch, or too little time
-// to ask again, is a retryable refusal.
+// 寫的必須是同一份"), with that pass's key verdict (keyVerdict) and split
+// (renderedSplit). A pass that does not match is judged once more; a second
+// mismatch, or too little time to ask again, is a retryable refusal.
+//
+// Every request of a write asks for the split of the judged tree (`render`,
+// #4570), the second attempt's too: the Writer commits it with the write. A
+// preview's (gitops.IsPreview) does not — it commits nothing. A service
+// without the capability refuses `render` (400): Status.ReadyForVerdicts
+// requires it.
 //
 // The time given to the service is what is left of ctx's deadline.
-func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.ProposedFile) (*gitops.KeyVerdict, error) {
+func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.ProposedFile) (*gitops.Judgement, error) {
 	deadline, ok := ctx.Deadline()
 	if !ok {
 		deadline = g.now().Add(FallbackDeadline)
@@ -104,6 +121,7 @@ func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.P
 	for i, f := range files {
 		writes[i] = Write{Path: f.Path, Content: f.Content}
 	}
+	opts := ValidateOptions{Render: !gitops.IsPreview(ctx)}
 	for attempt := 1; ; attempt++ {
 		policy, err := g.policyHash()
 		if err != nil {
@@ -117,8 +135,12 @@ func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.P
 			}
 			return nil, g.reject(ctx, ReasonNoTime, fmt.Sprintf("%v of the request's time is left, too little to %s (at least %v is needed); retry", remaining.Round(time.Millisecond), what, g.minJudge))
 		}
-		v, err := g.client.Validate(ctx, base, writes, remaining)
+		v, err := g.client.Validate(ctx, base, writes, remaining, opts)
 		if err != nil {
+			if opts.Render && g.renderUnsupported(ctx, err) {
+				return nil, unavailable(ReasonGeneratorTooOld, "the generator does not take `render` (#4570): "+
+					"its image predates it, so the split of conf.d tenant-api commits with every write cannot be made")
+			}
 			return nil, g.fromCallError(ctx, err)
 		}
 		switch v.Result {
@@ -140,7 +162,7 @@ func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.P
 			if err := g.refuseUnjudged(ctx, v.KeyVerdict, base, len(files)); err != nil {
 				return nil, err
 			}
-			return keyVerdict(v.KeyVerdict), nil
+			return &gitops.Judgement{KeyVerdict: keyVerdict(v.KeyVerdict), Rendered: renderedSplit(v.Rendered)}, nil
 		}
 		// #1560 ⑤-b: the code, never the text.
 		slog.Warn("generator: the judged content is not what would be written", "request_id", middleware.GetReqID(ctx),
@@ -228,6 +250,23 @@ func keyVerdict(kv *KeyVerdict) *gitops.KeyVerdict {
 	return out
 }
 
+// renderedSplit is a pass's `rendered` as gitops commits it (#4570); nil
+// when the service sent none (not asked, no render config at the base, or
+// conf.d the repository root). The Client has already checked its shape
+// (renderedProblem); gitops checks it against the repository
+// (ErrRenderedSplitRefused).
+func renderedSplit(r *Rendered) *gitops.RenderedSplit {
+	if r == nil {
+		return nil
+	}
+	out := &gitops.RenderedSplit{RenderConfig: r.RenderConfig, OutDir: r.OutDir,
+		Files: make([]gitops.RenderedFile, len(r.Files))}
+	for i, f := range r.Files {
+		out.Files[i] = gitops.RenderedFile{Path: f.Path, Content: f.Content}
+	}
+	return out
+}
+
 func deref(s *string) string {
 	if s == nil {
 		return ""
@@ -253,6 +292,21 @@ func (g *Gate) fromCallError(ctx context.Context, err error) error {
 		return err
 	}
 	return err
+}
+
+// renderUnsupported reports whether err, the answer to a request carrying
+// `render`, is a 400 from a service that does not list the render
+// capability: an image older than #4570 refuses the field as malformed, and
+// that is the container being too old (503), not the write being invalid
+// (422). Only a status that positively lacks the capability decides; one
+// that cannot be read leaves err as it is.
+func (g *Gate) renderUnsupported(ctx context.Context, err error) bool {
+	var rej *RejectedError
+	if !errors.As(err, &rej) || rej.Reason != ReasonInvalidRequest {
+		return false
+	}
+	st, serr := g.client.Status(ctx)
+	return serr == nil && !st.SupportsRender()
 }
 
 // reject is the *RejectedError of reason, counted in

@@ -15,7 +15,7 @@ import (
 // (gitopstest imports gitops).
 type permissiveValidator struct{}
 
-func (permissiveValidator) ValidateWrites(context.Context, string, []ProposedFile) (*KeyVerdict, error) {
+func (permissiveValidator) ValidateWrites(context.Context, string, []ProposedFile) (*Judgement, error) {
 	return nil, nil
 }
 

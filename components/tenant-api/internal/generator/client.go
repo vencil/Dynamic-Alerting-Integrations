@@ -167,9 +167,11 @@ type ValidateOptions struct {
 const CapabilityRender = "render"
 
 // cleanRel reports whether p is a clean relative POSIX path: not empty, no
-// leading /, no backslash, no NUL, no empty, "." or ".." segment.
+// leading /, no backslash, no control character (NUL, a line break), no
+// empty, "." or ".." segment.
 func cleanRel(p string) bool {
-	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsAny(p, "\\\x00") {
+	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsRune(p, '\\') ||
+		strings.IndexFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
 		return false
 	}
 	for _, seg := range strings.Split(p, "/") {
@@ -353,12 +355,15 @@ func (s *Status) SupportsRender() bool {
 }
 
 // ReadyForVerdicts is whether the container can judge writes as tenant-api
-// takes them: ready, and an image that gives the key verdict (ToolFault or,
-// before #3862, DAGuardAvailable present). An older image answers ready,
+// takes them: ready, an image that gives the key verdict (ToolFault or,
+// before #3862, DAGuardAvailable present), and one that takes `render`
+// (SupportsRender, #4570). An image without the key verdict answers ready,
 // yet every write it passes is refused 503 generator_too_old
-// (Gate.refuseUnjudged).
+// (Gate.refuseUnjudged); one without `render` refuses every write's request
+// as malformed (400), since every write asks for the split
+// (Gate.ValidateWrites).
 func (s *Status) ReadyForVerdicts() bool {
-	return s.Ready && (s.ToolFault != nil || s.DAGuardAvailable != nil)
+	return s.Ready && (s.ToolFault != nil || s.DAGuardAvailable != nil) && s.SupportsRender()
 }
 
 // Status reads GET /v1/status.

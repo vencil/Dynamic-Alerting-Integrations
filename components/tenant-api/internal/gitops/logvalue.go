@@ -61,6 +61,16 @@ func (e *normalizedRefusal) LogValue() slog.Value {
 	return slog.GroupValue(slog.String("type", reflect.TypeOf(e.err).String()))
 }
 
+// LogValue implements slog.LogValuer: as normalizedRefusal's — the
+// wrapped refusal's own LogValue (the gate's), else its type; never the
+// text, which quotes the generator's split paths.
+func (e *splitRefusal) LogValue() slog.Value {
+	if lv, ok := e.err.(slog.LogValuer); ok {
+		return lv.LogValue()
+	}
+	return slog.GroupValue(slog.String("type", reflect.TypeOf(e.err).String()))
+}
+
 // keyVerdictLogReasons is the closed vocabulary of a key verdict's reason
 // (KeyVerdict.Reason's doc); anything else is logged as "unknown".
 var keyVerdictLogReasons = map[string]bool{"": true, "no_time": true, "deadline": true, "memory": true,

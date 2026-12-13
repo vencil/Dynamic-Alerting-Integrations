@@ -858,7 +858,7 @@ func TestCommitFileChange_SuccessAndNoChangeLeaveNoMarker(t *testing.T) {
 	if err := w.lockTreeRecovered(); err != nil {
 		t.Fatal(err)
 	}
-	err := w.commitFileChange(filepath.Join(dir, winTenant+".yaml"), winTenant, "alice@example.com", []byte(body), head)
+	err := w.commitFileChange(filepath.Join(dir, winTenant+".yaml"), winTenant, "alice@example.com", []byte(body), nil, head)
 	w.unlockTree()
 	if err != nil {
 		t.Fatalf("no-change commitFileChange: %v", err)
