@@ -6,7 +6,6 @@ purpose: |
   A 401 from the API sends the browser to sign in instead (ADR-027 §5);
   the offline and demo sources are never mixed (#3306), and the page marks
   any source but the API as offline and read-only.
-  Extracted from tenant-manager.jsx in PR-2d Phase 2 (#153).
 
   Owns the state internally (tenants / groups / loading / searchOverflow /
   dataSource / derivationNotice / searchError) and exposes the `groups`
@@ -25,31 +24,20 @@ purpose: |
   The search endpoint returns at most 500 per page: every page is read,
   following `next_offset`, so a fleet larger than one page is shown whole.
 
-  Closure dependencies (received via params):
-    - setApiNotification:  shared with parent + handleCreateGroup +
-                            handleDeleteGroup; this hook only writes
-                            (warning toast on 429 retry, then clears).
-    - t:                    i18n helper (window.__t alias). Used in
-                            the 429 toast message.
+  Params:
+    - setApiNotification:  the page's toast setter; this hook writes only
+                            the 429 "retrying" warning and clears it.
+    - t:                    i18n helper (window.__t), for that warning.
+    - q:                    the debounced search text (API mode only).
 
-  Behavior contract (regression-locked by 3 e2e tests in
-  tests/e2e/tenant-manager.spec.ts from PR #150):
-    - happy-path API: items → tenants{} map keyed by id; loading flips
-      false on success
-    - overflow banner: total_matched > items.length surfaces
-      searchOverflow={totalMatched, shown}
-    - 429 retry: parses Retry-After (RFC 7231 integer seconds),
-      caps wait at 30s, single retry, surfaces warning toast during
-      wait, clears toast on retry outcome.
-
-  Closure semantics: helpers are inner functions of the useEffect
-  callback (not extracted further) so they close over the setters.
-  Same shape as the inline version pre-PR-2d-Phase-2.
+  Requests go through apiRequest (_common/api/api-request.js): a 429
+  waits for Retry-After (at most 30s) and retries once.
 ---
 
-import { useState, useEffect, useRef } from "react";  // TRK-233 ESM import
+import { useState, useEffect, useRef } from "react";
 import { DEMO_TENANTS, DEMO_GROUPS } from '../fixtures/demo-tenants.js';
-import { apiFetch, fetchPageData, leftForSignIn } from '../../_common/api/api-fetch.js';
+import { fetchPageData } from '../../_common/api/api-fetch.js';
+import { apiRequest } from '../../_common/api/api-request.js';
 import { operationalModeFromSummary, derivationNoticeFromSearch } from '../utils/operational-mode.js';
 
 // The search endpoint's maximum page size (tenant_search.go maxPageSize).
@@ -156,7 +144,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
               // 'unknown', never 'normal': a tenant in maintenance must not
               // read as normal because the API is down.
               operational_mode: 'unknown',
-              metric_count: meta.metric_count || 0,
+              metric_count: typeof meta.metric_count === 'number' ? meta.metric_count : null,
               tags: meta.tags || [],
               groups: meta.groups || [],
             };
@@ -182,8 +170,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
       }
     };
 
-    // ---- API client helpers (defined inside the effect so they
-    //      close over setApiNotification for the 429 toast). ----
+    // ---- API helpers: inside the effect, so they share its signal. ----
 
     // fetchTenantsFromAPI reads every page of the search. Returns
     //   {tenants, overflow, derivationNotice} on success;
@@ -193,10 +180,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
     // The first load reads `failed` and null alike as "no live API here" and
     // falls back to the offline copy; a later search reports them instead.
     async function fetchTenantsFromAPI() {
-      // PR-2b: server-side `q` param lets the caller (orchestrator)
-      // delegate free-text search to the API instead of doing
-      // client-side substring scan. Empty q is omitted (cleaner URL +
-      // matches C-1's TrimSpace handling).
+      // The API does the free-text search (`q`); an empty q is omitted.
       const apiTenants = {};
       let shown = 0;
       let totalMatched = null;
@@ -209,27 +193,18 @@ function useTenantData({ setApiNotification, t, q = '' }) {
         if (q) params.set('q', q);
         if (offset > 0) params.set('offset', String(offset));
         const url = '/api/v1/tenants/search?' + params.toString();
-        let resp;
-        try {
-          resp = await fetchWithRateLimitRetry(url);
-        } catch (e) {
-          return null; // network error / aborted / total failure
-        }
-        if (resp && resp.status === 401) {
+        const r = await apiRequest(url, { signal, rateLimit });
+        // network error / aborted: no live API answer
+        if (r.reason === 'network' || r.reason === 'aborted') return null;
+        if (r.unauthorized) {
           // ADR-027 §5: oauth2-proxy answers /api/ without a session with
           // 401 (--api-route); apiFetch has sent the browser to sign in.
-          return { unauthenticated: true, leftForSignIn: leftForSignIn(resp) };
+          return { unauthenticated: true, leftForSignIn: r.leftForSignIn };
         }
-        if (!resp || !resp.ok) {
-          // Other 4xx / 5xx (403/404 — no access, or no API on this host).
-          return { failed: true, status: resp ? resp.status : null };
-        }
-        let body;
-        try {
-          body = await resp.json();
-        } catch (e) {
-          return { failed: true, status: resp.status };
-        }
+        // Another error (403/404 — no access, or no API on this host), or a
+        // 2xx whose body is not JSON.
+        if (!r.ok || !r.data) return { failed: true, status: r.status };
+        const body = r.data;
         const items = Array.isArray(body.items) ? body.items : [];
         for (const summary of items) addSummary(apiTenants, summary);
         shown += items.length;
@@ -247,10 +222,9 @@ function useTenantData({ setApiNotification, t, q = '' }) {
       return { tenants: apiTenants, overflow, derivationNotice };
     }
 
-    // addSummary coerces one TenantSummary (id + metadata only) into the
-    // rich shape the render path expects, defaulting fields the API doesn't
-    // surface. routing_channel / metric_count / etc. are docs-time
-    // decorations from platform-data.json — empty in the live API path.
+    // addSummary turns one TenantSummary (id + metadata) into the shape the
+    // cards read. The search gives no routing channel or metric count: they
+    // are null, and the card shows "—" rather than an empty or zero value.
     function addSummary(apiTenants, summary) {
       apiTenants[summary.id] = {
         environment: summary.environment || 'unknown',
@@ -259,14 +233,14 @@ function useTenantData({ setApiNotification, t, q = '' }) {
         domain: summary.domain || '',
         expected_exporters: summary.expected_exporters || [],
         owner: summary.owner || '',
-        routing_channel: '',
+        routing_channel: null,
         // operational_mode is the UI's mode column. #1988: read from
         // config_derived (derived with the exporter's own load,
         // 「依設定推算」), never from the raw silent_mode /
         // maintenance file values — `disable` is non-empty.
         operational_mode: operationalModeFromSummary(summary),
         operational_mode_source: 'config',
-        metric_count: 0,
+        metric_count: null,
         tags: summary.tags || [],
         groups: summary.groups || [],
         // #2068: a DEGRADED row (#1680) carries only id + config_error;
@@ -276,50 +250,18 @@ function useTenantData({ setApiNotification, t, q = '' }) {
       };
     }
 
-    // fetchWithRateLimitRetry handles 429 by parsing Retry-After
-    // (seconds) and retrying ONCE. Surface a toast so the user
-    // knows a retry is happening rather than thinking the page
-    // hung. A second 429 falls through to the caller (which
-    // returns null → static fallback path).
-    async function fetchWithRateLimitRetry(url) {
-      let resp = await apiFetch(url, { signal });
-      if (resp.status !== 429) return resp;
-
-      const retryAfterRaw = resp.headers.get('Retry-After');
-      const retrySec = parseRetryAfterSeconds(retryAfterRaw);
-      if (retrySec === null) return resp; // malformed Retry-After → don't retry
-
-      // Cap the wait so a hostile server can't hang the page.
-      const waitMs = Math.min(retrySec, 30) * 1000;
-      setApiNotification({
+    // A 429 waits for Retry-After (at most 30s) and retries once, with a
+    // toast saying so; the toast is cleared however the wait ends.
+    const rateLimit = {
+      maxWaitS: 30,
+      onWait: (seconds) => setApiNotification(seconds === null ? null : {
         type: 'warning',
         message: t(
-          `達到 API 速率上限，將於 ${Math.ceil(waitMs / 1000)} 秒後重試…`,
-          `API rate limit hit, retrying in ${Math.ceil(waitMs / 1000)}s…`
+          `達到 API 速率上限，將於 ${seconds} 秒後重試…`,
+          `API rate limit hit, retrying in ${seconds}s…`
         ),
-      });
-      // The toast is cleared however the wait ends — retried, failed, or
-      // aborted by a newer search — or it would stay up with no timer.
-      try {
-        await new Promise(r => setTimeout(r, waitMs));
-        if (signal.aborted) throw new DOMException('aborted', 'AbortError');
-        // Single retry — if this 429s too, return that response and
-        // the caller falls through to static-data path.
-        return await apiFetch(url, { signal });
-      } finally {
-        setApiNotification(null);
-      }
-    }
-
-    // parseRetryAfterSeconds accepts the integer-seconds form
-    // (RFC 7231) — the HTTP-date form is rare for rate limits and
-    // not worth implementing in v1. Returns null when malformed.
-    function parseRetryAfterSeconds(raw) {
-      if (!raw) return null;
-      const n = parseInt(raw.trim(), 10);
-      if (Number.isNaN(n) || n < 0) return null;
-      return n;
-    }
+      }),
+    };
 
     // loadGroupsBestEffort seeds `groups` in API mode. Priority:
     //   1. live API GET /api/v1/groups (ListGroups) — so a group
@@ -373,20 +315,10 @@ function useTenantData({ setApiNotification, t, q = '' }) {
     // fetchTenantsFromAPI (a static docs site with no backend must
     // NOT surface a console-error or empty group list).
     async function fetchGroupsFromAPI() {
-      let resp;
-      try {
-        resp = await apiFetch('/api/v1/groups', { signal });
-      } catch (_e) {
-        return null; // network error / no backend
-      }
-      if (resp && resp.status === 401) return { unauthenticated: true };
-      if (!resp || !resp.ok) return null;
-      let body;
-      try {
-        body = await resp.json();
-      } catch (_e) {
-        return null;
-      }
+      const r = await apiRequest('/api/v1/groups', { signal });
+      if (r.unauthorized) return { unauthenticated: true };
+      if (!r.ok) return null; // network error / no backend / refused
+      const body = r.data;
       if (!Array.isArray(body)) return null;
       const keyed = {};
       for (const g of body) {
@@ -408,7 +340,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
       // First load (or one whose first attempt was aborted): the fallback chain.
       loadData().finally(() => { if (!signal.aborted) setLoading(false); });
     } else if (sourceRef.current === 'api') {
-      // PR-2b: re-query when `q` changes (debounced upstream).
+      // Re-query when `q` changes (debounced upstream).
       searchAgain();
     }
     // Over the offline / demo copy there is nothing to re-read: the

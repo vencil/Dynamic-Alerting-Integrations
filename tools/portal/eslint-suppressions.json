@@ -199,7 +199,7 @@
   },
   "src/interactive/tools/tenant-manager.jsx": {
     "da/no-hardcoded-px": {
-      "count": 8
+      "count": 1
     }
   },
   "src/interactive/tools/tenant-manager/components/ApiNotificationToast.jsx": {

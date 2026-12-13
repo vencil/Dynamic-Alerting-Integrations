@@ -23,7 +23,7 @@ directory disagree, and when a file this README names does not exist.
 
 | Subdirectory | What goes in it |
 |---|---|
-| `api/` | The tenant-api request layer: `api/api-fetch.js` is the only place that sends a request (ADR-027 §9 item 4); `api/classify-error.js` maps an error code to a remedy and a UI message |
+| `api/` | The tenant-api request layer: `api/api-fetch.js` is the only place that sends a request (ADR-027 §9 item 4); `api/api-request.js` gives one answer shape (`apiRequest`／`useApiMutation`: ok, http, network or aborted; 429 retry; never a local-only success); `api/classify-error.js` maps an error code to a remedy and a UI message |
 | `auth/` | Sign-in redirect handling for the logged-in portal |
 | `components/` | Presentational components: all state comes in through props, no data fetching (that is a hook's job) |
 | `data/` | Static catalogs and enums, JS and JSON |

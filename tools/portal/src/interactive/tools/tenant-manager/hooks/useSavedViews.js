@@ -1,8 +1,7 @@
 ---
 title: "Tenant Manager — useSavedViews hook"
 purpose: |
-  CRUD wrapper around the existing tenant-api `/api/v1/views`
-  endpoints (shipped v2.5.0 Phase C). Exposes load / save / delete
+  CRUD wrapper around tenant-api's `/api/v1/views` endpoints. Exposes load / save / delete
   operations + a snapshot of the current views map, so the
   SavedViewsPanel UI doesn't have to know about HTTP details.
 
@@ -27,15 +26,9 @@ purpose: |
   delete went to the wrong view. A 200 whose body is not an array is
   reported through onError, not read as "no views".
 
-  C-6 Smart Views (S#100): backend was ALREADY query-criteria shaped
-  in v2.5.0 — `View.filters` is `map[string]string` storing
-  environment / domain / tier / etc. The v2.7.0 §C-1/§C-3 spec text
-  about "id list → query criteria" was effectively shipped already;
-  what was missing was the FRONTEND integration. This hook + the
-  SavedViewsPanel component close that gap.
-
-  See `docs/internal/jsx-multi-file-pattern.md` for the multi-file split
-  pattern and the gates that enforce it.
+  A view stores filter criteria (`filters: map[string]string`, the keys
+  useTenantFilters uses), not a list of tenant ids. Requests go through
+  apiRequest (_common/api/api-request.js).
 
   Closure deps: none (pure React hook, no window globals needed).
 
@@ -65,28 +58,27 @@ purpose: |
   panel hides itself, with no toast (same as a 404).
 ---
 
-import { useState, useEffect, useCallback, useRef } from "react";  // TRK-233 ESM import
+import { useState, useEffect, useCallback, useRef } from "react";
 
-import { apiFetch } from '../../_common/api/api-fetch.js';
+import { apiRequest } from '../../_common/api/api-request.js';
 
 const VIEWS_ENDPOINT = '/api/v1/views';
+
+// The message for a refused or unsent save / delete.
+function writeFailure(r, verb) {
+  if (r.reason === 'network') return `Network error while ${verb === 'save' ? 'saving' : 'deleting'} view.`;
+  if (r.status === 403) return 'Permission denied: write access required.';
+  return (r.data && r.data.error) || `Failed to ${verb} view (HTTP ${r.status}).`;
+}
 
 function useSavedViews(onError) {
   const [views, setViews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [reachable, setReachable] = useState(true);
 
-  // CI fix (PR #190 first run): orchestrator passes a NEW inline
-  // function for `onError` every render. If `onError` is in the
-  // dep arrays of `useCallback` / `useEffect` below, then `reload`
-  // changes every render → `useEffect([reload])` fires every render
-  // → infinite reload loop → loading stuck true. Spec saw the
-  // contradictory state (loading + populated views) because the
-  // diagnostic matcher captured a frame mid-loop.
-  //
-  // Fix: stash callback in a ref so its identity is stable; effects
-  // never see the callback in their dep array. Standard React idiom
-  // for "stable callback handle without burdening callers".
+  // Callers pass a new inline onError every render. Kept in a ref, so
+  // `reload` keeps one identity and the load effect below runs once
+  // (with onError in its deps it would reload on every render).
   const onErrorRef = useRef(onError);
   useEffect(() => {
     onErrorRef.current = onError;
@@ -95,42 +87,40 @@ function useSavedViews(onError) {
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const resp = await apiFetch(VIEWS_ENDPOINT);
-      if (resp.status === 404 || resp.status === 403) {
-        // 404: endpoint not deployed (likely demo mode / static-docs).
-        // 403: the caller may not read saved views (#3160 — an
-        // org-scoped "*" rule is refused by design), not a failure.
-        // Silent — panel hides itself via the `reachable` flag.
+      const r = await apiRequest(VIEWS_ENDPOINT);
+      if (r.reason === 'network' || r.status === 404 || r.status === 403) {
+        // network: no API here (demo / static docs) — not toasted; the
+        //   caller reports failures only on mutations the user starts.
+        // 404: endpoint not deployed.
+        // 403: the caller may not read saved views (#3160 — an org-scoped
+        //   "*" rule is refused by design), not a failure.
+        // The panel hides itself via the `reachable` flag.
         setReachable(false);
         setViews([]);
         return;
       }
-      if (!resp.ok) {
-        const detail = await resp.text().catch(() => resp.statusText);
-        if (onErrorRef.current) {
-          onErrorRef.current(`Failed to list saved views: ${detail || resp.status}`);
-        }
+      if (!r.ok) {
+        const detail = (r.data && r.data.error) || r.status;
+        if (onErrorRef.current) onErrorRef.current(`Failed to list saved views: ${detail}`);
         return;
       }
-      const data = await resp.json().catch(() => undefined);
       // GET /api/v1/views returns ViewResponse[] (#3231). Anything else
       // is a contract break, so it is reported rather than shown as an
       // empty list.
-      if (!Array.isArray(data)) {
+      if (!Array.isArray(r.data)) {
         setViews([]);
         if (onErrorRef.current) {
           onErrorRef.current('Failed to list saved views: the response is not a list of views.');
         }
         return;
       }
-      setViews(data);
+      setViews(r.data);
       setReachable(true);
     } catch (err) {
-      // Network failure — treat as unreachable but don't toast
-      // (demo mode is the common cause). Caller surfaces details
-      // only on user-initiated mutations.
+      // A refused path (a bug): reported, never shown as an empty list.
       setReachable(false);
       setViews([]);
+      if (onErrorRef.current) onErrorRef.current(String(err && err.message));
     } finally {
       setLoading(false);
     }
@@ -142,10 +132,8 @@ function useSavedViews(onError) {
 
   const save = useCallback(
     async (id, label, description, filters) => {
-      // Validation per backend contract (`views.go`): id charset,
-      // label non-empty, filters ≤ 20 entries. Uses onErrorRef so
-      // callback identity stays stable even if caller passes inline
-      // function (see CI fix note above).
+      // The backend's rules (view.go): id charset, label non-empty,
+      // at most 20 filter entries.
       if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
         if (onErrorRef.current) onErrorRef.current('View id must be 1-128 chars: letters, digits, dash, underscore.');
         return false;
@@ -158,56 +146,29 @@ function useSavedViews(onError) {
         if (onErrorRef.current) onErrorRef.current('Saved view supports at most 20 filter entries.');
         return false;
       }
-      try {
-        const resp = await apiFetch(`${VIEWS_ENDPOINT}/${encodeURIComponent(id)}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            label,
-            description: description || '',
-            filters: filters || {},
-          }),
-        });
-        if (!resp.ok) {
-          const body = await resp.json().catch(() => ({ error: resp.statusText }));
-          if (resp.status === 403) {
-            if (onErrorRef.current) onErrorRef.current('Permission denied: write access required.');
-          } else {
-            if (onErrorRef.current) onErrorRef.current(body.error || `Failed to save view (HTTP ${resp.status}).`);
-          }
-          return false;
-        }
-        await reload();
-        return true;
-      } catch (err) {
-        if (onErrorRef.current) onErrorRef.current('Network error while saving view.');
+      const r = await apiRequest(`${VIEWS_ENDPOINT}/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: { label, description: description || '', filters: filters || {} },
+      });
+      if (!r.ok) {
+        if (onErrorRef.current) onErrorRef.current(writeFailure(r, 'save'));
         return false;
       }
+      await reload();
+      return true;
     },
     [reload]  // reload is stable (empty-dep useCallback); no onError dep needed
   );
 
   const remove = useCallback(
     async (id) => {
-      try {
-        const resp = await apiFetch(`${VIEWS_ENDPOINT}/${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-        });
-        if (!resp.ok) {
-          const body = await resp.json().catch(() => ({ error: resp.statusText }));
-          if (resp.status === 403) {
-            if (onErrorRef.current) onErrorRef.current('Permission denied: write access required.');
-          } else {
-            if (onErrorRef.current) onErrorRef.current(body.error || `Failed to delete view (HTTP ${resp.status}).`);
-          }
-          return false;
-        }
-        await reload();
-        return true;
-      } catch (err) {
-        if (onErrorRef.current) onErrorRef.current('Network error while deleting view.');
+      const r = await apiRequest(`${VIEWS_ENDPOINT}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!r.ok) {
+        if (onErrorRef.current) onErrorRef.current(writeFailure(r, 'delete'));
         return false;
       }
+      await reload();
+      return true;
     },
     [reload]  // reload is stable; ref-based onError doesn't need dep
   );

@@ -315,3 +315,6 @@ tests/ops/test_lib_yaml.py
 # da-tools refactor W3b-1: init_project.py split by concern into _init_*.py
 # siblings; the CLI stays (350325 → ~34k bytes).
 scripts/tools/ops/init_project.py
+# da-portal refactor W3.4: tenant-manager.jsx split into tenant-manager/hooks
+# and tenant-manager/components; the orchestrator stays (55980 → ~20k bytes).
+tools/portal/src/interactive/tools/tenant-manager.jsx

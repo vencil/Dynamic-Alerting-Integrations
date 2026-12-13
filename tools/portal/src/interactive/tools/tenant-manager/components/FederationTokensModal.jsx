@@ -4,7 +4,7 @@ import { useCopyToClipboard } from '../../_common/hooks/useCopyToClipboard.js';
 import { useModalFocusTrap } from '../../_common/hooks/useModalFocusTrap.js';
 import { classifyApiError, apiErrorMessage } from '../../_common/api/classify-error.js';
 import { holdSignIn, leavingForSignIn, redirectToSignIn } from '../../_common/auth/sign-in.js';
-import { apiFetch } from '../../_common/api/api-fetch.js';
+import { apiRequest } from '../../_common/api/api-request.js';
 
 /* ── i18n ──────────────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
@@ -39,23 +39,22 @@ const t = window.__t || ((zh, en) => en);
 const ENDPOINT = '/api/v1/federation/tokens';
 const DESCRIPTION_MAX = 256; // characters (Go validate max counts runes)
 
-function answer(resp) {
-  return resp.json().catch(() => null).then((data) => ({
-    ok: resp.ok,
-    status: resp.status,
-    data,
-    retryAfter: resp.headers && resp.headers.get ? resp.headers.get('Retry-After') : null,
-  }));
+// An answer as the dialog reads it; no answer at all (network) is thrown,
+// and the callers' catch shows NETWORK_ERROR.
+function answer(r) {
+  if (!r.ok && r.reason !== 'http') throw new Error(r.message || r.reason);
+  return {
+    ok: r.status >= 200 && r.status < 300,
+    status: r.status,
+    data: r.data,
+    retryAfter: r.retryAfterS == null ? null : String(r.retryAfterS),
+  };
 }
 
 const defaultApi = {
-  list: (tenantId) => apiFetch(`${ENDPOINT}?tenant_id=${encodeURIComponent(tenantId)}`).then(answer),
-  issue: (body) => apiFetch(ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  }).then(answer),
-  revoke: (tokenId) => apiFetch(`${ENDPOINT}/${encodeURIComponent(tokenId)}`, { method: 'DELETE' }).then(answer),
+  list: (tenantId) => apiRequest(`${ENDPOINT}?tenant_id=${encodeURIComponent(tenantId)}`).then(answer),
+  issue: (body) => apiRequest(ENDPOINT, { method: 'POST', body }).then(answer),
+  revoke: (tokenId) => apiRequest(`${ENDPOINT}/${encodeURIComponent(tokenId)}`, { method: 'DELETE' }).then(answer),
 };
 
 function failureMessage(res) {
