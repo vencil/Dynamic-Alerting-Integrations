@@ -23,8 +23,10 @@ from _init_pins import THRESHOLD_EXPORTER_CHART_VERSION  # noqa: E402
 from _init_confd_content import _auto_enabled_rule_packs  # noqa: E402
 from _init_layout import (  # noqa: E402
     _GH_WORKFLOW_REL, _GL_PIPELINE_REL, _GL_ROOT_SHELL_REL, _PRECOMMIT_SNIPPET_REL,
-    _RENDERED_REL, _RENDER_CONFIG_REL, _enclosing_repo_root, _offset_path,
+    _GITATTRIBUTES_REL, _RENDERED_REL, _RENDER_CONFIG_REL, _enclosing_repo_root,
+    _offset_path,
 )
+from _init_deploy import _GA_PINNED, _gitattributes_pins, _gitattributes_status  # noqa: E402
 from _init_ci_gitlab import _gl_block_for, _gl_example_for  # noqa: E402
 from _init_gitlab_root import (  # noqa: E402
     _GL_INCLUDE_KEY_RE, _GL_ROOT_ALREADY_WIRED, _GL_ROOT_CREATE,
@@ -359,6 +361,23 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
               f"{shlex.quote(_as_typed_here(output_dir, 'conf.d'))} --render-config "
               f"{shlex.quote(_as_typed_here(output_dir, _RENDER_CONFIG_REL))}")
         step += 1
+        # #4570: init writes no .gitattributes over one that is there (the
+        # customer's); one that lacks the pin lines gets them from here.
+        ga_written = str(Path(output_dir) / _GITATTRIBUTES_REL) in created
+        if not ga_written and _gitattributes_status(output_dir) != _GA_PINNED:
+            ga_rel = _as_typed_here(output_dir, _GITATTRIBUTES_REL)
+            if is_zh:
+                print(f"  {step}. {ga_rel} 已存在，init 沒有改它；請把下面幾行加進去"
+                      f"（git 才不會轉換 conf.d、{_RENDER_CONFIG_REL} 與切片的換行，"
+                      f"generator 服務在缺這幾行的 commit 上拒絕切片）：")
+            else:
+                print(f"  {step}. {ga_rel} already exists and init left it as it was; "
+                      f"add these lines to it (so git converts no line ending of "
+                      f"conf.d, {_RENDER_CONFIG_REL} or the split; the generator "
+                      f"service refuses to split a commit without them):")
+            for line in _gitattributes_pins():
+                print(f"     {line}")
+            step += 1
 
     # ⛔ Point at the file that carries the defaults. When the run skipped
     # `_defaults.yaml` (#1942) that is the customer's own carrier; naming the

@@ -37,7 +37,7 @@ const ScrapeTimeout = 2 * time.Second
 // _gsvc_proto.MAX_RESULT_BYTES_CEILING), and an answer adds at most
 // _gsvc_proto.ANSWER_ENVELOPE_BYTES to the result it is made of; this must
 // hold the sum, or a write the service passes is refused here as
-// bad_response. tests/ops/test_gsvc_render.py reads this constant and
+// bad_response. tests/ops/test_generator_service_unit.py reads this constant and
 // holds the two together (#4570).
 const maxResponseBytes = 32 << 20
 

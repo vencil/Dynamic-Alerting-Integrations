@@ -81,8 +81,15 @@ _RENDER_CONFIG_REL = 'da-render.yaml'
 #: The two agree only when every checkout has the objects' bytes, and with no
 #: attribute a checkout converts line endings by its own `core.autocrlf` (a
 #: Windows clone: CRLF). So conf.d (every file, nested too), the render
-#: config and the split are pinned `text eol=lf`; the service refuses a
+#: config and the split are pinned `-text`: never converted, on commit or on
+#: checkout, so the working tree the pre-commit hook splits, the object the
+#: service splits and every checkout the CI splits are the same bytes
+#: (`text eol=lf` would normalize a CRLF working tree on commit: the hook's
+#: split would then differ from every checkout's). The service refuses a
 #: render of a base commit that does not pin them (`render_config`).
+#: ⛔ init never writes over an existing file here: it writes one only when
+#: there is none, and otherwise prints the lines to add
+#: (`_gitattributes_status`).
 _GITATTRIBUTES_REL = '.gitattributes'
 
 #: conf.d, relative to the output directory (the `CONFIG_DIR` of the

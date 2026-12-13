@@ -325,7 +325,7 @@ def test_only_attributes_that_pin_every_checkout_are_rendered(world, attributes,
         if rejected:
             assert (doc["result"], doc["reason"], doc["rendered"]) == ("rejected", "render_config", None), doc
             assert _log_text(world).count("rejected (render_config)") == before + 1
-            assert "must give each of these paths `text eol=lf` (or `-text`)" in _log_text(world)
+            assert "must give each of these paths `-text` (or `text eol=lf`)" in _log_text(world)
         else:
             assert doc["result"] == "pass" and doc["rendered"] is not None, doc
         # without render, the attributes are no business of the judgement
@@ -431,6 +431,65 @@ def test_a_check_attr_git_cannot_run_is_a_tool_fault(tmp_path):
         assert status == 200 and doc["result"] == "pass", doc
     log = (tmp_path / "svc" / "service.log").read_text(encoding="utf-8", errors="replace")
     assert "check-attr --source exited 129" in log
+
+
+def test_attributes_from_outside_the_commit_are_not_read(tmp_path):
+    """#4570: what a render judges are the base commit's attributes, the ones
+    every checkout elsewhere reads. A per-user attributes file (HOME's
+    ~/.config/git/attributes, or core.attributesFile through the global
+    config) pinning every path does not make an unpinned base pass, and does
+    not fail the self-check's probe either: neither is read."""
+    home = tmp_path / "home"
+    (home / ".config" / "git").mkdir(parents=True)
+    (home / ".config" / "git" / "attributes").write_text("* -text\n", encoding="utf-8")
+    other = tmp_path / "attributes"
+    other.write_text("* -text\n", encoding="utf-8")
+    gitconfig = tmp_path / "gitconfig"
+    gitconfig.write_text(f"[core]\n\tattributesFile = {other}\n", encoding="utf-8")
+    repo = h.init_repo(tmp_path / "repo")
+    bare = _commit(repo, BASE_FILES, RENDER, attributes=None)
+    for env in ({"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config")},
+                {"GIT_CONFIG_GLOBAL": str(gitconfig)}):
+        name = "home" if "HOME" in env else "global"
+        with h.Service(tmp_path / f"svc-{name}", repo, bin_dir=tmp_path / f"bin-{name}",
+                       env=env) as svc:
+            _s, st = svc.call("GET", "/v1/status")
+            assert st["self_check"]["failures"] == [], (name, st)
+            status, doc = svc.validate(bare, [], render=True)
+            assert status == 200, (name, doc)
+            assert (doc["result"], doc.get("reason")) == ("rejected", "render_config"), (name, doc)
+
+
+def test_repo_info_attributes_fail_the_self_check(tmp_path):
+    """#4570: --repo's $GIT_DIR/info/attributes cannot be turned off and
+    outranks a commit's .gitattributes, so the probe that finds it answering
+    keeps the service not ready (`foreign_attributes`), never `stale` with
+    advice to upgrade git; gone, the next round passes."""
+    repo = h.init_repo(tmp_path / "repo")
+    _commit(repo, BASE_FILES, RENDER)
+    info = repo / ".git" / "info" / "attributes"
+    info.parent.mkdir(parents=True, exist_ok=True)
+    info.write_text("* text=auto\n", encoding="utf-8")
+    with h.Service(tmp_path / "svc", repo, bin_dir=tmp_path / "bin",
+                   args=("--self-check-seconds", "1")) as svc:
+        _s, st = svc.call("GET", "/v1/status")
+        assert st["self_check"]["failures"] == [{"binary": "git", "reason": "foreign_attributes"}], st
+        assert st["ready"] is False
+        info.unlink()
+        _until_ready(svc)
+    log = (tmp_path / "svc" / "service.log").read_text(encoding="utf-8", errors="replace")
+    assert "info/attributes gives `text: auto`" in log and "2.40" not in log
+
+
+def _until_ready(svc, timeout: float = 30.0) -> None:
+    import time
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        _s, st = svc.call("GET", "/v1/status")
+        if st["ready"]:
+            return
+        time.sleep(0.2)
+    raise AssertionError(f"not ready within {timeout}s: {st}")
 
 
 def test_a_result_over_max_result_bytes_is_too_large(tmp_path):

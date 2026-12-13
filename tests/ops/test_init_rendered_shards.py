@@ -62,13 +62,14 @@ _RENDER_CONFIG = "da-render.yaml"
 _DIFF = 'diff -ru "$rendered" "$copy/$rendered"'
 
 
-def _init(out: Path, *extra: str) -> None:
+def _init(out: Path, *extra: str) -> str:
     proc = subprocess.run(
         [sys.executable, str(INIT), "--ci", "both", "--deploy", "kustomize",
          "--tenants", "t-one", "--rule-packs", "mariadb", "--non-interactive",
          "-o", str(out), *extra],
         capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
     assert proc.returncode == 0, proc.stderr[-800:]
+    return proc.stdout
 
 
 @pytest.fixture
@@ -805,7 +806,7 @@ def _check_attr(repo: Path, paths: list) -> dict:
 @pytest.mark.parametrize("sub", ["", "alerting/team-a"], ids=["root", "subdirectory"])
 def test_inits_gitattributes_pin_conf_d_the_render_config_and_the_split(tmp_path, da_guard_env, sub):
     """init's .gitattributes, committed, gives conf.d (a nested file too),
-    da-render.yaml and both files of the split `text` set and `eol=lf` — the
+    da-render.yaml and both files of the split `-text` (no conversion) — the
     attributes the generator service requires before it renders — from the
     output directory's own .gitattributes, wherever that directory is in
     the repository (its patterns are relative to it: no offset)."""
@@ -827,7 +828,90 @@ def test_inits_gitattributes_pin_conf_d_the_render_config_and_the_split(tmp_path
     pre = f"{sub}/" if sub else ""
     paths = [f"{pre}conf.d/_defaults.yaml", f"{pre}conf.d/t-one.yaml", f"{pre}conf.d/team/nested.yaml",
              f"{pre}{_RENDER_CONFIG}", f"{pre}{_RENDERED}/configmaps.yaml", f"{pre}{_RENDERED}/values.yaml"]
-    assert _check_attr(repo, paths) == {p: ("set", "lf") for p in paths}
+    assert _check_attr(repo, paths) == {p: ("unset", "unspecified") for p in paths}
     # and nothing init did not mean: its own README is the customer's to convert
     assert _check_attr(repo, [f"{pre}kustomize/base/README.md"])[f"{pre}kustomize/base/README.md"][1] \
         == "unspecified"
+
+
+_GIT_ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=True,
+                          text=True, encoding="utf-8", timeout=TIMEOUT_S, env=_GIT_ENV).stdout
+
+
+def _split_here(repo: Path) -> None:
+    """The pre-commit hook's split: the working tree's conf.d."""
+    subprocess.run([os.environ["DA_GUARD_BINARY"], "confd-split", "--config-dir", str(repo / "conf.d"),
+                    "--render-config", str(repo / _RENDER_CONFIG)],
+                   capture_output=True, check=True, timeout=TIMEOUT_S)
+
+
+def test_a_crlf_working_tree_commits_what_every_checkout_resplits(tmp_path, da_guard_env):
+    """#4570: under init's attributes a conf.d file saved with CRLF (a
+    Windows editor, `core.autocrlf=false`) is committed as those bytes, so
+    the split the pre-commit hook made of the working tree is the split a
+    `core.autocrlf=true` clone makes of its checkout. Under `text eol=lf`
+    git normalized the file on commit and the clone's re-split differed."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "core.autocrlf", "false")
+    _init(repo)
+    t1 = repo / "conf.d" / "t-one.yaml"
+    t1.write_bytes(t1.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    _split_here(repo)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "crlf")
+    assert _git(repo, "status", "--porcelain") == ""
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--config", "core.autocrlf=true", str(repo), str(clone)],
+                   capture_output=True, check=True, timeout=TIMEOUT_S, env=_GIT_ENV)
+    _split_here(clone)
+    assert _git(clone, "status", "--porcelain") == ""
+
+
+def test_an_existing_gitattributes_is_left_and_the_lines_printed(tmp_path, da_guard_env):
+    """#4570: a .gitattributes already there is the customer's (LFS rules
+    and the like): init runs, leaves it byte for byte, and prints the pin
+    lines it lacks. One that has them prints nothing about it."""
+    from _init_deploy import _gitattributes_pins
+    out = tmp_path / "repo"
+    out.mkdir()
+    theirs = "*.bin filter=lfs diff=lfs merge=lfs -text\n"
+    (out / ".gitattributes").write_text(theirs, encoding="utf-8")
+    printed = _init(out)
+    assert (out / ".gitattributes").read_text(encoding="utf-8") == theirs
+    for line in _gitattributes_pins():
+        assert f"     {line}\n" in printed, printed[-1500:]
+    other = tmp_path / "pinned"
+    other.mkdir()
+    (other / ".gitattributes").write_text(theirs + "\n".join(_gitattributes_pins()) + "\n",
+                                          encoding="utf-8")
+    printed = _init(other)
+    assert _gitattributes_pins()[0] not in printed and ".gitattributes" not in printed
+
+
+def test_a_force_rerun_keeps_inits_own_gitattributes(tmp_path, da_guard_env):
+    """#4570: a --force re-run does not list the .gitattributes it wrote
+    (it writes none over a file that is there), yet it is still generated:
+    not removed as stale."""
+    out = tmp_path / "repo"
+    _init(out)
+    before = (out / ".gitattributes").read_bytes()
+    _init(out, "--force")
+    assert (out / ".gitattributes").read_bytes() == before
+
+
+@pytest.mark.parametrize("doc", ["docs/scenarios/gitops-ci-integration.md",
+                                 "docs/scenarios/gitops-ci-integration.en.md"])
+def test_the_docs_give_the_lines_init_writes(doc):
+    """The lines the docs tell an existing repository to add are init's."""
+    from _init_deploy import _gitattributes_pins
+    text = (Path(__file__).resolve().parents[2] / doc).read_text(encoding="utf-8")
+    m = re.search(r"```text\n((?:  /[^\n]*\n)+)  ```", text)
+    assert m, doc
+    assert tuple(line.strip() for line in m.group(1).splitlines()) == _gitattributes_pins()

@@ -25,7 +25,8 @@ from _init_layout import (  # noqa: E402
 from _init_ci_github import _gen_github_actions  # noqa: E402
 from _init_ci_gitlab import _gen_gitlab_ci, _gen_gitlab_root_shell  # noqa: E402
 from _init_deploy import (  # noqa: E402
-    _SHARD_FILES, _gen_gitattributes, _gen_helm_values, _gen_kustomize_base,
+    _GA_CREATE, _SHARD_FILES, _gen_gitattributes, _gen_helm_values,
+    _gitattributes_status, _gen_kustomize_base,
     _gen_kustomize_base_readme, _gen_kustomize_overlay, _gen_render_config,
 )
 from _init_precommit import _gen_precommit_snippet  # noqa: E402
@@ -233,6 +234,12 @@ def _kustomize(config: dict, output_dir: str) -> bool:
     return config['deploy'] == 'kustomize'
 
 
+def _gitattributes(config: dict, output_dir: str) -> bool:
+    # #4570: like the GitLab root shell, never written over an existing file
+    # (the customer's); the summary prints the lines to add instead.
+    return _kustomize(config, output_dir) and _gitattributes_status(output_dir) == _GA_CREATE
+
+
 def _base(name: str) -> str:
     return f'{_KUSTOMIZE_BASE_REL}/{name}'
 
@@ -261,7 +268,7 @@ ARTIFACTS: tuple[_Artifact, ...] = (
               lambda c, offset: _gen_render_config(c['namespace'])),
     # #4570: before the split below, so the commit that carries it carries
     # the attributes that pin it.
-    _Artifact(_GITATTRIBUTES_REL, _kustomize,
+    _Artifact(_GITATTRIBUTES_REL, _gitattributes,
               lambda c, offset: _gen_gitattributes()),
     _Artifact(_base('kustomization.yaml'), _kustomize,
               lambda c, offset: _gen_kustomize_base()),

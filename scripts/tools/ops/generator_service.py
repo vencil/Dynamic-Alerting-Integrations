@@ -1309,7 +1309,7 @@ class Service:
         (``_gsvc_child.unpinned_checkouts``), and this round is what clears
         it: never while the git still cannot."""
         failure = {"binary": SELF_CHECK_GIT_BINARY, "reason": "repo_unreadable"}
-        argv = [self.s.git, "-C", self.s.repo, "check-attr", "--source",
+        argv = [self.s.git, "-C", self.s.repo, *_gsvc_child.CHECK_ATTR_ARGV, "--source",
                 EMPTY_TREE[self.object_format], "text", "--", CHECK_ATTR_PROBE_PATH]
         try:
             env = _gsvc_child.git_env(self.s.git)
@@ -1328,11 +1328,22 @@ class Service:
             _log(f"self-check: --git check-attr did not answer within "
                  f"{self.s.self_check_timeout_seconds}s")
             return "repo_unreadable"
-        if run.rc != 0 or run.stdout != f"{CHECK_ATTR_PROBE_PATH}: text: unspecified\n".encode():
+        answer = re.fullmatch(rb"%s: text: (\S+)\n" % re.escape(CHECK_ATTR_PROBE_PATH.encode()),
+                              run.stdout) if run.rc == 0 else None
+        if answer is None:
             _log(f"self-check: --git check-attr --source exited {run.rc}, so a render's "
                  f"attribute check cannot run (git 2.40 or later takes --source): "
                  + printable_stderr(run.stderr))
             return "stale"
+        if answer.group(1) != b"unspecified":
+            # The empty tree has no .gitattributes: what answered is a file
+            # of --repo's own, $GIT_DIR/info/attributes (the rest are off,
+            # `_gsvc_child.CHECK_ATTR_ARGV`), and it outranks every commit's.
+            _log(f"self-check: --repo's $GIT_DIR/info/attributes gives `text: "
+                 f"{answer.group(1).decode('ascii', 'replace')}` to a path no commit has, and "
+                 f"it outranks a commit's .gitattributes, so a render cannot judge the base "
+                 f"commit's: remove it (a checkout of the repository elsewhere has no such file)")
+            return "foreign_attributes"
         return None
 
     async def _self_check_one(self, name: str, exe: Optional[str],

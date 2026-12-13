@@ -54,7 +54,7 @@ CAPABILITIES = ("render",)
 #: of an answer (components/tenant-api/internal/generator/client.go): it
 #: must hold that sum, or a result the service passes is an answer the
 #: client refuses as bad_response — pinned by
-#: tests/ops/test_gsvc_render.py, which reads the Go constant. Raise the
+#: tests/ops/test_generator_service_unit.py, which reads the Go constant. Raise the
 #: ceiling only with it.
 MAX_RESULT_BYTES_CEILING = 16 * 1024 * 1024
 ANSWER_ENVELOPE_BYTES = 4 * 1024
@@ -168,9 +168,11 @@ SELF_CHECK_PROGRAM_REASONS = ("not_found", "not_executable", "exec_failed", "tim
 #: not answer within the time limit, or could not be run; ``internal_error``
 #: — this service could not run the probe; ``stale`` (#4570) — the git
 #: takes no ``check-attr --source`` (older than 2.40), so a render's
-#: attribute check cannot run.
+#: attribute check cannot run; ``foreign_attributes`` (#4570) — --repo's
+#: ``$GIT_DIR/info/attributes`` answers for a path no commit has, and it
+#: outranks the base commit's .gitattributes a render judges.
 SELF_CHECK_GIT_BINARY = "git"
-SELF_CHECK_GIT_REASONS = ("repo_unreadable", "stale", "internal_error")
+SELF_CHECK_GIT_REASONS = ("repo_unreadable", "stale", "foreign_attributes", "internal_error")
 #: Every reason a ``self_check`` failure can carry: the two sets above, each
 #: reason once. The docs list exactly these (tests/ops/test_gsvc_self_check.py).
 SELF_CHECK_REASONS = tuple(dict.fromkeys((*SELF_CHECK_PROGRAM_REASONS,

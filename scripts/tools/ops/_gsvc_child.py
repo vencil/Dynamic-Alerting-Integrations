@@ -179,7 +179,10 @@ def git_env(git: str) -> dict:
                                f"variables (exit {proc.returncode})")
         _LOCAL_ENV_VARS[git] = frozenset(n for n in names if not n.startswith("GIT_CONFIG"))
     env = {k: v for k, v in os.environ.items() if k not in _LOCAL_ENV_VARS[git]}
-    env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_LITERAL_PATHSPECS="1")
+    # #4570: no system-wide attributes (/etc/gitattributes): what a render
+    # judges are the base commit's attributes (`CHECK_ATTR_ARGV`).
+    env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_LITERAL_PATHSPECS="1",
+               GIT_ATTR_NOSYSTEM="1")
     return env
 
 
@@ -194,7 +197,8 @@ def run_git(git: str, repo: str, *args: str, stdin=None, stdin_bytes: Optional[b
                           timeout=_GIT_TIMEOUT_SECONDS)
     if proc.returncode != 0:
         err = printable_stderr(proc.stderr) or "no message on stderr"
-        raise GitReadError(f"git {args[0]} exited {proc.returncode}: {err}", proc.returncode)
+        sub = next((a for a in args if not a.startswith("-") and "=" not in a), args[0])
+        raise GitReadError(f"git {sub} exited {proc.returncode}: {err}", proc.returncode)
     return proc.stdout
 
 
@@ -946,7 +950,7 @@ def render(job: ChildJob, tree_dir: str) -> dict:
     if unpinned:
         return {"outcome": "render_config",
                 "detail": "the base commit's .gitattributes must give each of these paths "
-                          "`text eol=lf` (or `-text`), so that every checkout has the bytes split "
+                          "`-text` (or `text eol=lf`), so that every checkout has the bytes split "
                           "here (`da-tools init --deploy kustomize` writes such a .gitattributes): "
                           + "; ".join(unpinned[:20])
                           + (f"; and {len(unpinned) - 20} more" if len(unpinned) > 20 else "")}
@@ -961,6 +965,16 @@ CHECKOUT_ATTRS = ("text", "eol", "crlf", "filter", "ident", "working-tree-encodi
 
 #: The subcommand a check-attr fault is recorded under (`_lib_tool_fault`).
 CHECK_ATTR = "check-attr"
+
+#: #4570: how every check-attr of this service runs (a render's and the
+#: self-check's probe), after ``git -C <--repo>``: with no per-user
+#: attributes file (``core.attributesFile``, ``~/.config/git/attributes``)
+#: and, through `git_env`, no system one — sources a checkout of the
+#: customer's repository elsewhere does not have. ⛔ ``$GIT_DIR/info/attributes``
+#: cannot be turned off and outranks a commit's .gitattributes: the
+#: self-check's probe refuses a --repo that has one answering
+#: (``foreign_attributes``).
+CHECK_ATTR_ARGV = ("-c", f"core.attributesFile={os.devnull}", CHECK_ATTR)
 
 #: git's exit code for an option it does not know (`--source`: git < 2.40).
 _GIT_USAGE_EXIT = 129
@@ -1020,7 +1034,7 @@ def unpinned_checkouts(job: ChildJob, confd: str, render_config: str,
     paths += [render_config, *out_paths]
     found = [f"{shown_file(w.path)}: a .gitattributes written" for w in job.request.writes
              if w.path.rsplit("/", 1)[-1] == ".gitattributes"]
-    out = run_git(job.git, job.repo, "check-attr", "-z", "--stdin", "--source", job.request.base_commit,
+    out = run_git(job.git, job.repo, *CHECK_ATTR_ARGV, "-z", "--stdin", "--source", job.request.base_commit,
                   *CHECKOUT_ATTRS, stdin_bytes=b"".join(os.fsencode(p) + b"\0" for p in paths))
     fields = out.split(b"\0")
     attrs: "dict[str, dict[str, str]]" = {}
