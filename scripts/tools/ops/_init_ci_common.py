@@ -218,14 +218,36 @@ def _render_ns_conflict_lines(prefix: str, render_config: str, have: str) -> lis
 def _rendered_diff_lines(render_config: str, prefix: str) -> list[str]:
     """#4477: compare the out-dir of the split just written into `$copy` with
     the committed one, both at `$rendered` (da-guard's fixed out-dir beside
-    *render_config*, `--print out_dir`), at column 0 of a script body; any difference fails, with
-    the command that fixes it. `diff -r` compares both files byte for byte
-    and names a file present on one side only."""
+    *render_config*, `--print out_dir`), at column 0 of a script body; any
+    difference fails, with the command that fixes it. `diff -r` compares
+    every file of both trees and names a file present on one side only.
+
+    The committed side is compared without its CR bytes, from a copy under
+    `$committed` at the same relative path (so the diff labels it as
+    before): a checkout under `core.autocrlf=true` or a `* text=auto
+    eol=crlf` attribute has CRLF shards, while confd-split writes LF, and
+    the comparison would stay red however often the split is redone.
+    Dropping every CR hides no real difference: confd-split never writes a
+    CR byte (a CR in conf.d ships escaped as `\\r` in the YAML; non-UTF-8
+    as base64). `tr`, `cp`, `find`, `mv` and `diff -r` only: the GitLab job
+    runs in the da-tools image's busybox, GitHub's on ubuntu, and GNU diff's
+    `--strip-trailing-cr` is not in busybox."""
     stderr = '' if prefix.startswith('::') else ' >&2'
     return [
-        'if ! diff -ru "$rendered" "$copy/$rendered"; then',
+        '# The committed shards are compared without CRs: a CRLF checkout',
+        '# (core.autocrlf=true, eol=crlf) holds them with CRLF, and the split',
+        '# never writes a CR byte (a CR in conf.d is escaped in the YAML).',
+        'committed="$(mktemp -d)"',
+        'mkdir -p "$committed/$rendered"',
+        'if [ -d "$rendered" ]; then',
+        '  cp -R "$rendered/." "$committed/$rendered/"',
+        '  find "$committed/$rendered" -type f | while IFS= read -r f; do',
+        "    tr -d '\\r' <\"$f\" >\"$f.lf\" && mv \"$f.lf\" \"$f\"",
+        '  done',
+        'fi',
+        'if ! (cd "$committed" && diff -ru "$rendered" "$copy/$rendered"); then',
         f'  echo "{prefix}$rendered is not the split of $CONFIG_DIR (the diff above: '
-        '- committed, + what conf.d renders to). Re-render and commit it: '
+        '- committed, + what conf.d renders to; line endings ignored). Re-render and commit it: '
         f'da-tools guard confd-split --config-dir $CONFIG_DIR --render-config {render_config} '
         f'(the pre-commit hook da-render-shards does this)."{stderr}',
         '  exit 1',

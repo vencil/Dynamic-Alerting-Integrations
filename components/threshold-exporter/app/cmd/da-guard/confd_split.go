@@ -130,15 +130,38 @@ func isShardBoundary(key string) bool {
 	return binary.BigEndian.Uint16(sum[:2])%shardBoundaryEvery == 0
 }
 
-// lfLineEndings returns a copy of b with every CRLF ("\r\n") read as LF
-// ("\n"); a CR not followed by LF stays. The one place a shipped file's
-// bytes are made (see the file comment for why): its size, its key's
-// value, the shard hash and the manifest all see these bytes. Never nil, so
-// an empty file ships as an empty value.
+// lfLineEndings returns a copy of b with every run of CRs that ends a line
+// ("\r\n", "\r\r\n", ...) read as one LF ("\n"); a CR not followed (after
+// any further CRs) by LF stays. The one place a shipped file's bytes are
+// made (see the file comment for why): its size, its key's value, the shard
+// hash and the manifest all see these bytes. Never nil, so an empty file
+// ships as an empty value.
+//
+// Why a whole run and not one CRLF: the result must not depend on how many
+// line-ending conversions a copy went through. git commits a text file with
+// one CRLF->LF pass, so the hook (working tree W) and the CI (a checkout of
+// clean(W)) only agree if N(W) == N(clean(W)); a single ReplaceAll turns
+// "\r\r\n" into "\r\n" in W but into "\n" via clean, and is not idempotent
+// either. Collapsing the run makes N idempotent and gives N∘clean == N and
+// N∘(an autocrlf smudge, LF->CRLF) == N.
 func lfLineEndings(b []byte) []byte {
-	out := bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
-	if out == nil {
-		out = []byte{}
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\r' {
+			out = append(out, b[i])
+			continue
+		}
+		j := i
+		for j < len(b) && b[j] == '\r' {
+			j++
+		}
+		if j < len(b) && b[j] == '\n' {
+			out = append(out, '\n')
+			i = j
+			continue
+		}
+		out = append(out, b[i:j]...)
+		i = j - 1
 	}
 	return out
 }
@@ -688,9 +711,17 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 	values := map[string][]byte{}
 	var big []string
 	for _, rel := range rels {
-		data := lfLineEndings(scan.Files[rel].Data)
+		raw := scan.Files[rel].Data
+		data := lfLineEndings(raw)
 		if len(data) > shardDataLimitBytes {
-			big = append(big, fmt.Sprintf("%s: %d bytes", rel, len(data)))
+			// The limit is on what ships: the bytes after line endings are
+			// normalized. Say so, and give the size as read too when it
+			// differs, so the number can be checked against the file.
+			l := fmt.Sprintf("%s: %d bytes after line endings are normalized", rel, len(data))
+			if len(raw) != len(data) {
+				l += fmt.Sprintf(" (%d bytes as read)", len(raw))
+			}
+			big = append(big, l)
 		}
 		values[keys[rel]] = data
 	}

@@ -200,6 +200,12 @@ func TestConfdSplit_CRLFSplitsAsLF(t *testing.T) {
 		t.Fatalf("the CRLF tree splits differently:\nLF   %v\n%s\nCRLF %v\n%s",
 			lfNames, lfManifest, crlfNames, crlfManifest)
 	}
+	// No CR byte is ever written: the lone CR ships escaped ("\\r") in the
+	// YAML. The generated CI relies on it to compare a CRLF checkout of the
+	// committed split with its CRs dropped (_init_ci_common.py).
+	if strings.ContainsRune(string(crlfManifest), '\r') || strings.ContainsRune(string(crlfValues), '\r') {
+		t.Fatalf("a CR byte in the split:\n%q\n%q", crlfManifest, crlfValues)
+	}
 	shipped := map[string]string{}
 	for _, cm := range splitDocs(t, crlfOut) {
 		for k, v := range cm.Data {
@@ -214,6 +220,82 @@ func TestConfdSplit_CRLFSplitsAsLF(t *testing.T) {
 		if shipped[k] != body {
 			t.Fatalf("%s shipped %q, want %q", rel, shipped[k], body)
 		}
+	}
+}
+
+// lfLineEndings reads a run of CRs that ends a line as one LF and keeps a
+// CR that ends no line. It must be idempotent and agree with what git and a
+// clone do to a text file: one CRLF->LF pass on commit (clean) and LF->CRLF
+// on checkout under core.autocrlf=true (smudge), so the hook's split of the
+// working tree, the CI's split of a checkout and the service's split of the
+// git objects agree.
+func TestLfLineEndings(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"":                  "",
+		"a\n":               "a\n",
+		"a\r\n":             "a\n",
+		"a\r\r\n":           "a\n",
+		"a\r\r\r\n":         "a\n",
+		"a\rb\n":            "a\rb\n",
+		"a\r\rb":            "a\r\rb",
+		"a\r":               "a\r",
+		"a\r\r":             "a\r\r",
+		"\r\n\r\r\n\r":      "\n\n\r",
+		"x\r\ny\r\r\nz\r\n": "x\ny\nz\n",
+	}
+	for in, want := range cases {
+		if got := string(lfLineEndings([]byte(in))); got != want {
+			t.Errorf("lfLineEndings(%q) = %q, want %q", in, got, want)
+		}
+	}
+	clean := func(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
+	smudge := func(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
+	n := func(s string) string { return string(lfLineEndings([]byte(s))) }
+	inputs := []string{"", "a\r", "a\r\n", "a\r\r\n", "a\r\r\r\n", "a\rb\r\r", "\r\r\n\r\n\n\r",
+		"x\ry\r\r\nz\r\r\r\r\n\r"}
+	for _, x := range inputs {
+		if n(n(x)) != n(x) {
+			t.Errorf("not idempotent on %q: N=%q N(N)=%q", x, n(x), n(n(x)))
+		}
+		if n(clean(x)) != n(x) {
+			t.Errorf("N(clean(%q)) = %q, N = %q", x, n(clean(x)), n(x))
+		}
+		if n(smudge(x)) != n(x) {
+			t.Errorf("N(smudge(%q)) = %q, N = %q", x, n(smudge(x)), n(x))
+		}
+	}
+}
+
+// The shard limit is on the bytes that ship, after line endings are
+// normalized: a CRLF file over the limit only as read ships, and a refusal
+// says which size it measured (and the size as read when that differs).
+func TestConfdSplit_ShardLimitIsOnNormalizedBytes(t *testing.T) {
+	t.Parallel()
+	pad := func(lines int) string {
+		return tenantFile("t-a") + strings.Repeat("# "+strings.Repeat("x", 97)+"\n", lines)
+	}
+	// Just under the limit as LF, over it as CRLF.
+	fits := pad((shardDataLimitBytes - len(tenantFile("t-a"))) / 100)
+	if len(fits) > shardDataLimitBytes || len(strings.ReplaceAll(fits, "\n", "\r\n")) <= shardDataLimitBytes {
+		t.Fatalf("fixture %d bytes does not straddle the limit", len(fits))
+	}
+	if rc, _, errOut, _ := splitRun(t, writeTree(t, map[string]string{
+		"t-a.yaml": strings.ReplaceAll(fits, "\n", "\r\n")})); rc != exitOK {
+		t.Fatalf("a CRLF file under the limit once normalized is refused: rc=%d %s", rc, errOut)
+	}
+	over := pad(shardDataLimitBytes/100 + 1)
+	lfLine := fmt.Sprintf("t-a.yaml: %d bytes after line endings are normalized\n", len(over))
+	rc, _, errOut, _ := splitRun(t, writeTree(t, map[string]string{"t-a.yaml": over}))
+	if rc != exitFindings || !strings.Contains(errOut, lfLine) {
+		t.Fatalf("LF file over the limit: rc=%d, want a line %q in:\n%s", rc, lfLine, errOut)
+	}
+	crlf := strings.ReplaceAll(over, "\n", "\r\n")
+	crlfLine := fmt.Sprintf("t-a.yaml: %d bytes after line endings are normalized (%d bytes as read)\n",
+		len(over), len(crlf))
+	rc, _, errOut, _ = splitRun(t, writeTree(t, map[string]string{"t-a.yaml": crlf}))
+	if rc != exitFindings || !strings.Contains(errOut, crlfLine) {
+		t.Fatalf("CRLF file over the limit: rc=%d, want a line %q in:\n%s", rc, crlfLine, errOut)
 	}
 }
 

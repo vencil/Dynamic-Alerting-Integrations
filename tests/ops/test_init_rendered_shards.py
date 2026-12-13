@@ -806,35 +806,88 @@ def _split_here(repo: Path) -> None:
                    capture_output=True, check=True, timeout=TIMEOUT_S)
 
 
-def test_a_crlf_conf_d_resplits_to_the_committed_split(tmp_path, da_guard_env):
-    """#4570: the repository init made needs no .gitattributes. Its conf.d
-    saved with CRLF (a Windows editor, `core.autocrlf=false`), the hook's
-    split of that working tree is the committed `rendered/`, byte for byte;
-    and a `core.autocrlf=true` clone, whose checkout is CRLF, re-splits to
-    what is committed too. confd-split reads CRLF as LF."""
+def _sh_item(repo: Path, item: str, bin_dir: Path, config_dir: str) -> subprocess.CompletedProcess:
+    """A GitLab `script:` item under a POSIX `sh -e` (the da-tools image's
+    busybox runs it, not bash), else bash where no `sh` is on PATH."""
+    sh = shutil.which("sh") or shutil.which("bash")
+    assert sh
+    env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+               CONFIG_DIR=config_dir, DA_TOOLS_IMAGE="example/da-tools:old")
+    return subprocess.run([sh, "-e", "-c", item], cwd=str(repo), capture_output=True,
+                          text=True, encoding="utf-8", env=env, timeout=TIMEOUT_S)
+
+
+def _ci_compare(repo: Path, tmp_path: Path, dispatcher: Path, tag: str
+                ) -> list[subprocess.CompletedProcess]:
+    """The generated validate comparison, run from *repo*: GitHub's step
+    and GitLab's item."""
+    gh, _ = _run_gh(repo, repo, _gh_step(repo, "validate", _GH_SPLIT_STEP),
+                    _docker(tmp_path / f"gh-bin-{tag}"))
+    doc = _gitlab(repo)
+    gl = _sh_item(repo, _validate_split_item(doc), dispatcher, doc["variables"]["CONFIG_DIR"])
+    return [gh, gl]
+
+
+@pytest.mark.parametrize("checkout", ["autocrlf", "eol-crlf"])
+def test_a_crlf_conf_d_resplits_to_the_committed_split(tmp_path, da_guard_env, dispatcher, checkout):
+    """#4570: the repository init made needs no .gitattributes, and a CRLF
+    checkout of it passes the generated CI comparison, GitHub's and GitLab's:
+    a `core.autocrlf=true` clone, or any clone of a repository with
+    `* text=auto eol=crlf`, holds conf.d and the committed `rendered/` with
+    CRLF; confd-split reads CRLF as LF and the comparison drops the
+    committed side's CRs. Still red on a conf.d change without a re-render.
+    The hook's split of a working tree saved with CRLF is the committed
+    `rendered/`, byte for byte."""
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
     _git(repo, "config", "core.autocrlf", "false")
     _init(repo)
     assert not list(repo.rglob(".gitattributes"))
+    clone_config = ["core.autocrlf=true"]
+    if checkout == "eol-crlf":
+        (repo / ".gitattributes").write_text("* text=auto eol=crlf\n", encoding="utf-8")
+        clone_config = ["core.autocrlf=false"]
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "init")
     rendered = _files(repo / _RENDERED)
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", *(a for c in clone_config for a in ("--config", c)),
+                    str(repo), str(clone)],
+                   capture_output=True, check=True, timeout=TIMEOUT_S, env=_GIT_ENV)
+    # The case at hand: both sides of the comparison are CRLF in the checkout.
+    assert b"\r\n" in (clone / "conf.d" / "t-one.yaml").read_bytes()
+    for name, body in _files(clone / _RENDERED).items():
+        assert b"\r\n" in body, name
+    for proc in _ci_compare(clone, tmp_path, dispatcher, "green"):
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+    # Red is still red, and says why, with the committed path in the diff.
+    (clone / "conf.d" / "t-two.yaml").write_bytes(b"tenants:\r\n  t-two: {}\r\n")
+    for proc in _ci_compare(clone, tmp_path, dispatcher, "red"):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        out = proc.stdout + proc.stderr
+        assert f"{_RENDERED} is not the split of conf.d" in out, out
+        assert f"--- {_RENDERED}/configmaps.yaml" in out, out
+    # The hook: the working tree's conf.d saved with CRLF splits to what is
+    # committed.
     confd = sorted(p for p in (repo / "conf.d").rglob("*.yaml") if p.is_file())
     assert confd
     for p in confd:
         p.write_bytes(p.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     _split_here(repo)
     assert _files(repo / _RENDERED) == rendered
-    changed = {line[3:] for line in _git(repo, "status", "--porcelain").splitlines()}
-    assert changed == {p.relative_to(repo).as_posix() for p in confd}, changed
-    clone = tmp_path / "clone"
-    subprocess.run(["git", "clone", "-q", "--config", "core.autocrlf=true", str(repo), str(clone)],
-                   capture_output=True, check=True, timeout=TIMEOUT_S, env=_GIT_ENV)
-    assert b"\r\n" in (clone / "conf.d" / "t-one.yaml").read_bytes()
-    _split_here(clone)
-    # Content, not stat: the split writes LF over the checkout's CRLF copy of
-    # `rendered/`, which `git status` lists while `git diff` (what the clone
-    # would commit) has nothing to say.
-    _git(clone, "diff", "--exit-code", "--", _RENDERED)
+
+
+def test_the_comparison_reads_files_on_one_side_only(kust_repo, tmp_path, dispatcher):
+    """The comparison spans every file under the out-dir: a file only the
+    commit has, or a committed shard missing, is red."""
+    extra = kust_repo / _RENDERED / "stale.yaml"
+    extra.write_text("x: 1\n", encoding="utf-8")
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "extra"):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert "stale.yaml" in proc.stdout + proc.stderr
+    extra.unlink()
+    (kust_repo / _RENDERED / "values.yaml").unlink()
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "missing"):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert "values.yaml" in proc.stdout + proc.stderr

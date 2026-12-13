@@ -1535,7 +1535,11 @@ func overlayCheck(absRoot, rel string, listed, mkdirs bool, unreadable []Unreada
 // ⛔ THE ONE DEFINITION. The exporter's config_hash (/api/v1/config/identity),
 // its flat- and hierarchical-mode change detection, and `da-guard parse-tree`
 // (whose config_hash patch-config takes as what a pod serving a ConfigMap
-// reports) all read this value; nothing re-implements it.
+// reports) all read this value; nothing re-implements it. Equal values need
+// equal bytes: a pod mounting `da-guard confd-split`'s shards serves conf.d
+// with CRLF read as LF, so the walk of a checkout whose conf.d holds CRLF
+// files is not the pod's value; the tree confd-split's output holds (or an
+// LF conf.d) is.
 // tests/shared/config_identity_golden.json pins it against values computed
 // without this code.
 //
