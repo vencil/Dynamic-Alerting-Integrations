@@ -14,8 +14,8 @@ purpose: |
   Public API:
     computeTrace({ alert, defaultRoute, childRoutes }) -> { matchedRoute, receiver, reasons }
     canAdvance(step, state)        -> bool (wizard step gate)
-    isValidAlertName(s)            -> bool
-    isValidLabelKey(s)             -> bool
+    isValidAlertName(s)            -> bool   (re-exported from _common/validation/prom-identifiers.js)
+    isValidLabelKey(s)             -> bool   (re-exported from _common/validation/prom-identifiers.js)
 
   Closure deps: window.__t for bilingual reason lines (falls back to English).
 ---
@@ -23,15 +23,8 @@ purpose: |
 // i18n fallback (moved with the cluster from routing-trace.jsx).
 const t = window.__t || ((zh, en) => en);
 
-const ALERT_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
-const LABEL_KEY_RE = /^[a-z][a-z0-9_]*$/;
-
-function isValidAlertName(s) {
-  return typeof s === 'string' && ALERT_NAME_RE.test(s);
-}
-function isValidLabelKey(s) {
-  return typeof s === 'string' && LABEL_KEY_RE.test(s);
-}
+// The identifier rules are shared with alert-builder (one copy in _common).
+import { isValidAlertName, isValidLabelKey } from '../_common/validation/prom-identifiers.js';
 
 /* ── Routing trace algorithm ───────────────────────────────────────
  *

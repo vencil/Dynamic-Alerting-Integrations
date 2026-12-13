@@ -12,24 +12,21 @@ purpose: |
   Public API:
     isValidAlertName(s)  isValidGroupName(s)
     isValidLabelKey(s)   isValidThreshold(s)
+    (isValidAlertName / isValidLabelKey re-exported from
+     _common/validation/prom-identifiers.js)
     buildYaml(config)    -> PrometheusRule YAML string
     canAdvance(step, config) -> bool (wizard step gate)
 
   Closure deps: none. Pure functions; receive config as args.
 ---
 
-const ALERT_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
-const GROUP_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
-const LABEL_KEY_RE = /^[a-z][a-z0-9_]*$/;
+// The identifier rules are shared with routing-trace (one copy in _common).
+import { isValidAlertName, isValidLabelKey } from '../_common/validation/prom-identifiers.js';
 
-function isValidAlertName(s) {
-  return typeof s === 'string' && ALERT_NAME_RE.test(s);
-}
+const GROUP_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
+
 function isValidGroupName(s) {
   return typeof s === 'string' && GROUP_NAME_RE.test(s);
-}
-function isValidLabelKey(s) {
-  return typeof s === 'string' && LABEL_KEY_RE.test(s);
 }
 function isValidThreshold(s) {
   if (typeof s !== 'string' || s.trim() === '') return false;
