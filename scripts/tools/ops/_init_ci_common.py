@@ -251,6 +251,7 @@ def _rendered_diff_lines(render_config: str, prefix: str) -> list[str]:
         '# CRLF checkout (core.autocrlf=true, eol=crlf) holds them with CRLF, and',
         '# the split never writes a CR byte (a CR in conf.d is escaped in the YAML).',
         '# A CR inside a line stays: YAML reads it as a line break.',
+        ': "${committed:?is made by the copy step}"',
         'mkdir -p "$committed/$rendered"',
         'if [ -d "$rendered" ]; then',
         '  cp -R "$rendered/." "$committed/$rendered/"',
