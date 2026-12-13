@@ -34,24 +34,45 @@ package config
 import (
 	"sort"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-// PlatformTenants is ONE root platform file's `tenants:` block, decoded once
-// and shared read-only by every tenant it names (the same immutability
-// promise as ChainDefaults: deepMerge copies every value it takes).
-type PlatformTenants struct {
+// PlatformFile is ONE root platform file decoded once — its typed decode
+// (parseRootPlatformFile), which records the file's `tenants:` and
+// `profiles:` bodies as written — and shared read-only by every tenant it
+// names (the same immutability promise as ChainDefaults: deepMerge copies
+// every value it takes). The platform overlay reads its `tenants:` entries
+// (PlatformOverlayFor), the profile set its `profiles:` bodies
+// (PlatformProfilesOf), and a build over the same bytes its decode
+// (FlatBuildInput.Platform).
+type PlatformFile struct {
 	File    string // scan key (root-relative slash path) — what platform_overlay reports
 	AbsPath string // TreeFile.AbsPath — the reload's scope attribution
-	Hash    string // TreeFile.Hash the block was decoded from — the reload's reuse key
-	tenants map[string]map[string]any
-	spell   map[string]*keySpellings // per tenant: what normalizeKeys changed; nil: nothing
+	Hash    string // TreeFile.Hash the file was decoded from — the reload's reuse key
+	// decoded is the file's decode; nil when the typed decode refused the
+	// bytes, so the file contributes nothing (WHICH BYTES COUNT above).
+	decoded *ThresholdConfig
+	// fresh: decoded is LoadRootPlatformFiles' own decode of the bytes, not
+	// a reader's copy it reused, which a build may have changed
+	// (applyBoundaryRules). Only such a decode stands in for the build's
+	// (platformDecodeOf).
+	fresh bool
+}
+
+// written is the file's record; nil when it has none (decoded is nil).
+func (pf PlatformFile) written() *platformWritten {
+	if pf.decoded == nil {
+		return nil
+	}
+	return pf.decoded.platformRecord()
 }
 
 // Block returns the file's entry for tenantID (read-only), if any.
-func (pt PlatformTenants) Block(tenantID string) (map[string]any, bool) {
-	b, ok := pt.tenants[tenantID]
+func (pf PlatformFile) Block(tenantID string) (map[string]any, bool) {
+	w := pf.written()
+	if w == nil {
+		return nil, false
+	}
+	b, ok := w.tenants[tenantID]
 	return b, ok
 }
 
@@ -77,78 +98,23 @@ type PlatformOverlaySource struct {
 	Keys []string `json:"keys"`
 }
 
-// parsePlatformTenants decodes one root platform file's `tenants:` block.
-// A file the flat plane's decode rejects contributes nothing (see the file
-// comment); so does a tenant entry whose body is not a mapping (a null body
-// has no keys; any other shape is already a ParseConfigFile rejection).
-//
-// ⚠️ The typed decode runs only when an untyped one found a non-empty
-// `tenants:` mapping, so a tree without per-tenant platform values pays one
-// untyped decode per root platform file and nothing more.
-func parsePlatformTenants(key string, f *TreeFile, data []byte) PlatformTenants {
-	pt := PlatformTenants{File: key, AbsPath: f.AbsPath, Hash: f.Hash}
-	var doc struct {
-		Tenants map[string]any `yaml:"tenants"`
-	}
-	if yaml.Unmarshal(data, &doc) != nil || len(doc.Tenants) == 0 {
-		return pt
-	}
-	if _, err := ParseConfigFile(data); err != nil {
-		return pt
-	}
-	var texts map[string]string // a scalar `_profile` is its text
-	var nodes struct {
-		Tenants map[string]yaml.Node `yaml:"tenants"`
-	}
-	_ = yaml.Unmarshal(data, &nodes) // decoded above: cannot fail here
-	for tid, body := range doc.Tenants {
-		m, ok := normalizeYAMLToJSON(body).(map[string]any)
-		if n, has := nodes.Tenants[tid]; has && ok {
-			withThresholdLeaves(m, resolveAlias(&n)) // #3250
-		}
-		// A threshold written as null is no write: the entry does
-		// not own the key, so an earlier file's or the profile's value, or
-		// the chain's, shows through — as on /metrics (ParseConfigFile).
-		m = withoutNullThresholds(m)
-		if !ok || len(m) == 0 {
-			continue
-		}
-		if _, has := m["_profile"]; has {
-			if texts == nil {
-				texts = profileTexts(func(v any) error { return yaml.Unmarshal(data, v) })
-			}
-			withProfileText(m, texts, tid)
-		}
-		if pt.tenants == nil {
-			pt.tenants = make(map[string]map[string]any, len(doc.Tenants))
-		}
-		var spell *keySpellings
-		if m, spell = normalizeKeysTaking(m, levelTakes); spell != nil { // #2031, #4253
-			if pt.spell == nil {
-				pt.spell = make(map[string]*keySpellings)
-			}
-			pt.spell[tid] = spell
-		}
-		pt.tenants[tid] = m
-	}
-	return pt
-}
-
-// LoadRootPlatformTenants decodes the `tenants:` block of every root platform
-// file of `scan` (rootPlatformKeys, merge order). An entry of `prior` with
-// the same file and hash is reused instead of decoded again — the reload
-// path's cache; the one-shot readers pass nil. `bytesOf` supplies a file's
-// bytes when it must be decoded; a file it cannot supply contributes nothing
-// (the walker already logged an unreadable file).
-func LoadRootPlatformTenants(scan *TreeScan, prior []PlatformTenants, bytesOf func(*TreeFile) ([]byte, error)) []PlatformTenants {
+// LoadRootPlatformFiles decodes every root platform file of `scan`
+// (rootPlatformKeys, merge order) once, with its record
+// (parseRootPlatformFile). An entry of `prior` with the same file and hash
+// is reused instead of decoded again — the reload path's cache, and the
+// decodes a build over the same scan made (platformFilesOfBuild); a reader
+// with neither passes nil. `bytesOf` supplies a file's bytes when it must be
+// decoded; a file it cannot supply is left out (the walker already logged
+// an unreadable file).
+func LoadRootPlatformFiles(scan *TreeScan, prior []PlatformFile, bytesOf func(*TreeFile) ([]byte, error)) []PlatformFile {
 	keys := rootPlatformKeys(scan)
 	if len(keys) == 0 {
 		return nil
 	}
-	out := make([]PlatformTenants, 0, len(keys))
+	out := make([]PlatformFile, 0, len(keys))
 	for _, k := range keys {
 		f := scan.Files[k]
-		if reused, ok := findPlatformTenants(prior, k, f.Hash); ok {
+		if reused, ok := findPlatformFile(prior, k, f.Hash); ok {
 			out = append(out, reused)
 			continue
 		}
@@ -156,28 +122,64 @@ func LoadRootPlatformTenants(scan *TreeScan, prior []PlatformTenants, bytesOf fu
 		if err != nil {
 			continue
 		}
-		out = append(out, parsePlatformTenants(k, f, data))
+		pf := PlatformFile{File: k, AbsPath: f.AbsPath, Hash: f.Hash}
+		if cfg, err := parseRootPlatformFile(data); err == nil {
+			pf.decoded, pf.fresh = &cfg, true
+		}
+		out = append(out, pf)
 	}
 	return out
 }
 
-func findPlatformTenants(files []PlatformTenants, key, hash string) (PlatformTenants, bool) {
-	for _, pt := range files {
-		if pt.File == key && pt.Hash == hash {
-			return pt, true
+func findPlatformFile(files []PlatformFile, key, hash string) (PlatformFile, bool) {
+	for _, pf := range files {
+		if pf.File == key && pf.Hash == hash {
+			return pf, true
 		}
 	}
-	return PlatformTenants{}, false
+	return PlatformFile{}, false
+}
+
+// platformFilesOfBuild is the root platform files a build over scan decoded
+// (fileConfigs: FlatBuild.FileConfigs), as LoadRootPlatformFiles' prior:
+// each whose decode is of the bytes the scan hashed (writtenOf the file's
+// hash). A file the build did not decode, or decoded without its record,
+// is not among them, so it is decoded from the bytes.
+func platformFilesOfBuild(scan *TreeScan, fileConfigs map[string]ThresholdConfig) []PlatformFile {
+	var out []PlatformFile
+	for _, k := range rootPlatformKeys(scan) {
+		f := scan.Files[k]
+		if cfg, ok := fileConfigs[k]; ok && cfg.writtenOf(f.Hash) != nil {
+			out = append(out, PlatformFile{File: k, AbsPath: f.AbsPath, Hash: f.Hash, decoded: &cfg})
+		}
+	}
+	return out
+}
+
+// platformDecodeOf is the decode LoadRootPlatformFiles made of the root
+// platform file name, from `files`, when it is of the bytes whose SHA-256 is
+// sum; ok false otherwise.
+func platformDecodeOf(files []PlatformFile, name, sum string) (ThresholdConfig, bool) {
+	for _, pf := range files {
+		if pf.File == name && pf.fresh && pf.decoded.writtenOf(sum) != nil {
+			return *pf.decoded, true
+		}
+	}
+	return ThresholdConfig{}, false
 }
 
 // PlatformOverlayFor returns tenantID's entries across `files`, in merge
 // order; nil when no root platform file names the tenant. The caller asks
 // only for a tenant that exists (a tenant file declares it).
-func PlatformOverlayFor(files []PlatformTenants, tenantID string) []PlatformBlock {
+func PlatformOverlayFor(files []PlatformFile, tenantID string) []PlatformBlock {
 	var out []PlatformBlock
-	for _, pt := range files {
-		if b, ok := pt.tenants[tenantID]; ok {
-			out = append(out, PlatformBlock{File: pt.File, Block: b, spell: pt.spell[tenantID]})
+	for _, pf := range files {
+		w := pf.written()
+		if w == nil {
+			continue
+		}
+		if b, ok := w.tenants[tenantID]; ok {
+			out = append(out, PlatformBlock{File: pf.File, Block: b, spell: w.tenantSpell[tenantID]})
 		}
 	}
 	return out
