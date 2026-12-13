@@ -237,7 +237,7 @@ func TestPutTenantDirect_StrandedOnPRBranch_BranchReadsDoNotAnswer(t *testing.T)
 			refs := snapshotRefs(t, dir)
 			h := wrapWithRBACMiddleware(
 				PutTenant(&Deps{Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}),
-				permissiveRBACManager(t), rbac.PermWrite, TenantIDFromPath)
+				permissiveRBACManager(t), rbac.PermWrite, PathID)
 			do := func() *httptest.ResponseRecorder {
 				req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 					bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"disable\"\n"))

@@ -94,7 +94,7 @@ func (f *maskFixture) call(t *testing.T, h http.HandlerFunc, perm rbac.Permissio
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", groups)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, f.mgr, perm, TenantIDFromPath).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h, f.mgr, perm, PathID).ServeHTTP(w, req)
 	return w
 }
 

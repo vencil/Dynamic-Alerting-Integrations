@@ -48,7 +48,7 @@ func TestPutTenant_PRAttribution(t *testing.T) {
 				req.Header.Set("X-DA-Write-Source", header)
 			}
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+			wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())

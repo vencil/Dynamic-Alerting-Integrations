@@ -173,7 +173,7 @@ func TestGetView_InvalidID(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	mgr := views.NewDirManager(configDir)
 
-	h := GetView(&Deps{State: mustDirState(configDir), Views: mgr})
+	h := AcceptPathID(View)(GetView(&Deps{State: mustDirState(configDir), Views: mgr})).ServeHTTP
 	req := newRequestWithChiParam("GET", "/api/v1/views/INVALID!", "id", "INVALID!", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -388,7 +388,7 @@ func TestPutView_InvalidViewID(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
-	h := PutView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
+	h := AcceptPathID(View)(PutView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})).ServeHTTP
 	h(w, req)
 
 	if w.Code != http.StatusBadRequest {
@@ -472,7 +472,7 @@ func TestDeleteView_InvalidID(t *testing.T) {
 	req := newRequestWithChiParam("DELETE", "/api/v1/views/INVALID!", "id", "INVALID!", nil)
 	setRequestIdentity(req, "test@example.com")
 
-	h := DeleteView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
+	h := http.HandlerFunc(AcceptPathID(View)(DeleteView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})).ServeHTTP)
 	w := executeWithRBAC(t, h, req)
 
 	if w.Code != http.StatusBadRequest {

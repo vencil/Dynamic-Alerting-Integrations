@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -142,11 +141,7 @@ func tenantIDFromString(s string) string { return s }
 // @Router      /api/v1/groups/{id} [get]
 func GetGroup(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		groupID := chi.URLParam(r, "id")
-		if err := groups.ValidateGroupID(groupID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		groupID := PathID(r)
 
 		g, ok := d.Groups.GetGroup(groupID)
 		if !ok {
@@ -240,11 +235,7 @@ type PutGroupRequest struct {
 // @Router      /api/v1/groups/{id} [put]
 func PutGroup(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		groupID := chi.URLParam(r, "id")
-		if err := groups.ValidateGroupID(groupID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		groupID := PathID(r)
 
 		email := rbac.RequestEmail(r)
 		p := rbac.RequestPrincipal(r)
@@ -365,11 +356,7 @@ func PutGroup(d *Deps) http.HandlerFunc {
 // @Router      /api/v1/groups/{id} [delete]
 func DeleteGroup(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		groupID := chi.URLParam(r, "id")
-		if err := groups.ValidateGroupID(groupID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		groupID := PathID(r)
 
 		email := rbac.RequestEmail(r)
 		p := rbac.RequestPrincipal(r)
@@ -465,11 +452,6 @@ func DeleteGroup(d *Deps) http.HandlerFunc {
 			"group_id": groupID,
 		})
 	}
-}
-
-// GroupIDFromPath extracts the group ID from the URL for RBAC middleware.
-var GroupIDFromPath = func(r *http.Request) string {
-	return chi.URLParam(r, "id")
 }
 
 // parseGroupsFile decodes _groups.yaml bytes as read inside the state store's read-modify-write.

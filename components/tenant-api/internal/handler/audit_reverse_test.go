@@ -99,7 +99,7 @@ func serveAuditReverse(t *testing.T, d *Deps, id, query, groups, orgClaim string
 		req.Header.Set(auditOrgClaimHeader, orgClaim)
 	}
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(GetTenantAccessReport(d), d.RBAC, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(auditRoute(d, GetTenantAccessReport(d)), d.RBAC, rbac.PermRead, nil).ServeHTTP(w, req)
 	return w
 }
 
@@ -293,4 +293,10 @@ func TestAuditReverse_DevBypassRuntimeStatus(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"status":"inactive"`) {
 		t.Errorf("dev-bypass OFF missing inactive status: %s", w.Body.String())
 	}
+}
+
+// auditRoute is the /audit route chain after the platform read gate, as
+// routes.go registers it: AuditBar, then AcceptPathID and AcceptQuery.
+func auditRoute(d *Deps, h http.HandlerFunc) http.HandlerFunc {
+	return AuditBar(d.RBAC)(AcceptPathID(TenantRead)(AcceptQuery("include", "view")(h))).ServeHTTP
 }

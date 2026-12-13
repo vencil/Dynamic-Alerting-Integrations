@@ -3,7 +3,6 @@ package handler
 import (
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -41,7 +40,7 @@ import (
 // @Router      /api/v1/tasks/{id} [get]
 func GetTask(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		taskID := chi.URLParam(r, "id")
+		taskID := PathID(r)
 		p := rbac.RequestPrincipal(r)
 
 		task, ok := d.Tasks.Get(taskID)

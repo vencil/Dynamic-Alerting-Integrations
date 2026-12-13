@@ -173,7 +173,7 @@ func TestGetTenantEffective_InvalidID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
+	h := AcceptPathID(TenantRead)(GetTenantEffective(&Deps{ConfigDir: dir})).ServeHTTP
 	req := newRequestWithChiParam("GET", "/api/v1/tenants/../etc/effective", "id", "../etc", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -187,7 +187,7 @@ func TestGetTenantEffective_EmptyID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
+	h := AcceptPathID(TenantRead)(GetTenantEffective(&Deps{ConfigDir: dir})).ServeHTTP
 	req := newRequestWithChiParam("GET", "/api/v1/tenants//effective", "id", "", nil)
 	w := httptest.NewRecorder()
 	h(w, req)

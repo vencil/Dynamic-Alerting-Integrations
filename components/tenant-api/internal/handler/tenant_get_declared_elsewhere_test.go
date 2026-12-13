@@ -183,7 +183,7 @@ func TestGetTenant_DeclaredElsewhereReaderSeesOnlyTheBit(t *testing.T) {
 		r.Header.Set("X-Forwarded-Groups", "subject-readers")
 		return r
 	}
-	h := wrapWithRBACMiddleware(GetTenant(d), mgr, rbac.PermRead, TenantIDFromPath)
+	h := wrapWithRBACMiddleware(GetTenant(d), mgr, rbac.PermRead, PathID)
 
 	got, body := getDeclaredElsewhere(t, h, as(getSubjectReq()))
 	if got == nil || !*got {
@@ -194,13 +194,13 @@ func TestGetTenant_DeclaredElsewhereReaderSeesOnlyTheBit(t *testing.T) {
 	// The bit is no news to this caller: /effective and /diff, at the same
 	// read permission, already answer 409 for it (hardening doc §3.1).
 	ew := httptest.NewRecorder()
-	wrapWithRBACMiddleware(GetTenantEffective(d), mgr, rbac.PermRead, TenantIDFromPath).ServeHTTP(ew,
+	wrapWithRBACMiddleware(GetTenantEffective(d), mgr, rbac.PermRead, PathID).ServeHTTP(ew,
 		as(newRequestWithChiParam("GET", "/api/v1/tenants/"+deSubject+"/effective", "id", deSubject, nil)))
 	if ew.Code != http.StatusConflict {
 		t.Errorf("/effective as the reader = %d %s, want 409", ew.Code, ew.Body.String())
 	}
 	dw := httptest.NewRecorder()
-	wrapWithRBACMiddleware(DiffTenant(d), mgr, rbac.PermRead, TenantIDFromPath).ServeHTTP(dw,
+	wrapWithRBACMiddleware(DiffTenant(d), mgr, rbac.PermRead, PathID).ServeHTTP(dw,
 		as(newRequestWithChiParam("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
 			bytes.NewBufferString(deOwnBody()))))
 	if dw.Code != http.StatusConflict || !strings.Contains(dw.Body.String(), string(errcode.TenantDeclaredElsewhere)) {

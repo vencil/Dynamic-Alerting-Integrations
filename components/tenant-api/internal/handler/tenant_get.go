@@ -11,8 +11,6 @@ import (
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/vencil/tenant-api/internal/boundedcall"
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/credmask"
@@ -255,11 +253,7 @@ func rawYAMLFor(r *http.Request, d *Deps, tenantID string, data []byte) (raw str
 // @Router      /api/v1/tenants/{id} [get]
 func GetTenant(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID := chi.URLParam(r, "id")
-		if err := ValidateTenantID(tenantID); err != nil {
-			WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
+		tenantID := PathID(r)
 
 		// #1673: resolve the tenant's ACTUAL file rather than assuming the
 		// `.yaml` spelling. A tenant stored as `<id>.yml` is listed by
@@ -719,11 +713,3 @@ func (f *rootReadFlight) do(key string, fn func() (cfg.RootPlatform, error)) (cf
 	c.val, c.err = fn()
 	return c.val, c.err
 }
-
-// tenantIDFromPath is a helper for chi URL param extraction used by middleware.
-func tenantIDFromPath(r *http.Request) string {
-	return chi.URLParam(r, "id")
-}
-
-// TenantIDFromPath is the exported version for use in router setup.
-var TenantIDFromPath = tenantIDFromPath
