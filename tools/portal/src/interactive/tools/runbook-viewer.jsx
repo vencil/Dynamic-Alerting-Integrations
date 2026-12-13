@@ -127,6 +127,7 @@ const RUNBOOKS = [
     diagnose: [
       { step: t('查看各節點磁碟配置', 'Check disk allocation per node'), cmd: 'curl -s localhost:9200/_cat/allocation?v' },
       { step: t('找出最大的索引', 'Find the largest indices'), cmd: 'curl -s "localhost:9200/_cat/indices?v&s=store.size:desc" | head -20' },
+      { step: t('在節點上確認資料目錄佔用', 'On the node, check the data directory'), cmd: 'du -sh /usr/share/elasticsearch/data/* | sort -rh | head -20' },
       { step: t('確認 watermark 設定', 'Check the watermark settings'), cmd: 'curl -s "localhost:9200/_cluster/settings?include_defaults=true" | grep watermark' },
     ],
     fix: [
