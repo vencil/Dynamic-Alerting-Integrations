@@ -630,7 +630,7 @@ func otherSpellings(key string, buf *[2]string) []string {
 // the THRESHOLD, not its spelling: a key src writes also removes
 // from dst every other spelling of the same threshold that src does not
 // write itself. It is the per-key "later layer wins" of every plane that
-// stacks a tenant's layers — the flat merge (mergePartialInto, the
+// stacks a tenant's layers — the flat merge (projectFiles, the
 // fast-path reclaim; both through overlayTenantLayer, which adds the
 // per-key `_metadata` rule), the walker (overlayTenant) and the tenant-api core
 // (supplyFor) — so a tenant file writing `mysql_cpu` beats a platform

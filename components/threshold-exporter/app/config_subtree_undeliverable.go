@@ -8,7 +8,7 @@ package main
 //
 // conf.d/ feeds two planes from ONE walk and ONE decode:
 //
-//	scanDirTreeAt → commitFlatFrom → mergePartialConfigs → m.config
+//	scanDirTreeAt → commitFlatFrom → MergePartialConfigs → m.config
 //	            → GetConfig() → ThresholdCollector → /metrics
 //	scanDirTreeAt → m.hierarchy.tenantSources → mergedHashes
 //

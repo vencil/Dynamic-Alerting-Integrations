@@ -500,7 +500,7 @@ func (r RootPlatform) Merge(body ThresholdConfig, at time.Time) TenantMerge {
 //   - WHICH TENANTS: only those the body declares. A platform file cannot
 //     create a tenant here, as it cannot on /metrics.
 //   - PRECEDENCE: per top-level key, a later platform file (sort order) over
-//     an earlier one, the tenant body over all of them — mergePartialInto's
+//     an earlier one, the tenant body over all of them — projectFiles'
 //     map overwrite. A reserved key the body writes, even as null, is the
 //     body's; a threshold key written as null is not written at all
 //     (DecodeTenantBody decodes through ParseConfigFile).
@@ -533,7 +533,7 @@ func (r RootPlatform) Merge(body ThresholdConfig, at time.Time) TenantMerge {
 //     strips a tenant file's). They come from the same read as the rest of
 //     the root surface — no file is read for them.
 //   - SEVERAL FILES: per profile name, per key, a later file (sort order)
-//     over an earlier one — mergePartialInto's rule.
+//     over an earlier one — projectFiles' rule.
 //   - WHICH NAME: the `_profile` in the tenant's layer after the platform
 //     layer — the body's, else a platform entry's. An unknown or empty name
 //     expands nothing.
@@ -776,7 +776,7 @@ func (r rootPlatform) supplyFor(tenant string, own map[string]ScheduledValue) []
 }
 
 // mergeProfilesInto merges the root platform files' `profiles:` blocks into
-// dst the way mergePartialInto does on /metrics — in merge order, per name,
+// dst the way projectFiles does on /metrics — in merge order, per name,
 // per key, the later file over the earlier; a null body is a known, empty
 // profile (every platform file may carry profiles; applyBoundaryRules
 // strips them only from tenant files). It returns, per name and key, the

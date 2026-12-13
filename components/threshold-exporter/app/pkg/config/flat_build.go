@@ -11,15 +11,16 @@ package config
 // Functions:
 //
 //   BuildFlatConfig(...)     — scan → merged ThresholdConfig (parse, boundary
-//                              rules, merge, ApplyProfiles, subtree defaults).
+//                              rules, then the projection of the tree's layers:
+//                              tree_layers.go).
 //   applyBoundaryRules(...)  — enforce "state_filters / defaults /
 //                              optional_overrides only in a defaults
 //                              carrier; profiles only in `_` files"
 //                              convention.
-//   mergePartialConfigs(...) — deep-merge per-file partials into a
-//                              single ThresholdConfig (used by
-//                              BuildFlatConfig + package main's
-//                              incrementalLoadFrom full-rebuild branch).
+//   MergePartialConfigs(...) — the file layers of per-file partials
+//                              merged into a single ThresholdConfig
+//                              (tree_layers.go: newTreeLayers,
+//                              projectFiles).
 
 import (
 	"fmt"
@@ -184,8 +185,10 @@ type FlatBuild struct {
 }
 
 // BuildFlatConfig builds the merged ThresholdConfig from a scan: parse each
-// file (or reuse its prior partial), apply the boundary rules, merge, expand
-// profiles, then overlay each tenant's subtree defaults. It is package main's
+// file (or reuse its prior partial), apply the boundary rules, read the
+// partials and the subtree chain's levels into the tree's layers
+// (newTreeLayers), and project the merged config from them at the build's
+// instant (treeLayers.decide). It is package main's
 // commitFlatFrom without the commit — no manager state is read or
 // written here, so the exporter and any other reader of a conf.d tree build
 // the same config from the same scan.
@@ -349,43 +352,20 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 	if profileLogf == nil {
 		profileLogf = logger.Printf
 	}
-	// The merge of one set of inputs: the partials, the built-in layer under
-	// them, the profiles and the subtree chain. Run on the tree as it stands
-	// at the build's instant — and, when the tree holds a time-boxed value,
-	// twice more for decideExpiry: the merge is the one definition of
-	// what a value gives way to.
-	type mergeRun struct {
-		cfg         ThresholdConfig
-		seeded      []string
-		filled      int
-		unreachable map[string]map[string]ScheduledValue
-		rejected    chainRejections
-	}
-	mergeWith := func(configs map[string]ThresholdConfig, levels map[string]map[string]levelValue, logf func(string, ...any)) mergeRun {
-		r := mergeRun{cfg: mergePartialConfigs(configs, exists)}
-		if !withheld {
-			r.seeded = seedBuiltinDefaults(r.cfg.Defaults)
-		}
-		r.cfg.applyProfiles(logf)
-		r.filled, r.unreachable, r.rejected = applySubtreeDefaults(&r.cfg, in.Root, in.TenantDefaults, levels)
-		return r
-	}
+	// The layers the merged config is projected from, read once; the
+	// projection answering for the build's instant decides `expires:`.
 	timed := expiryScan{at: at}
-	run := mergeWith(filterPartials(fileConfigs, timed.keep), filterLevels(levels, timed.keep), profileLogf)
-	if timed.any {
-		full := mergeWith(fileConfigs, levels, discardLogf)
-		untimed := mergeWith(filterPartials(fileConfigs, keepUntimed), filterLevels(levels, keepUntimed), discardLogf)
-		decideExpiry(at, &full.cfg, &run.cfg, &untimed.cfg, timed.last, timed.next)
-	} else {
-		run.cfg.expiry = &expiryState{} // nothing time-boxed: the same answer at every instant
-	}
+	layers := newTreeLayers(fileConfigs, exists, !withheld, subtreeChain{
+		root: in.Root, tenantDefaults: in.TenantDefaults, levels: levels,
+	}, &timed)
+	run := layers.decide(&timed, profileLogf)
 	if rootRespelled {
 		if respelled == nil {
 			respelled = map[string]bool{}
 		}
 		respelled[scan.Files[rootCarrier].AbsPath] = true
 	}
-	merged, seeded := run.cfg, run.seeded
+	merged, seeded := run.cfg, layers.seeded
 	n, unreachable, rejected := run.filled, run.unreachable, run.rejected
 	undeliverable, disabledUndeclared := undeliverableThresholds(unreachable)
 	return FlatBuild{
@@ -805,7 +785,7 @@ func declaredTenantIDs(scan *TreeScan) map[string]struct{} {
 // file in `configs` carries a `tenants:` block, and nil otherwise.
 //
 // ⛔ nil MEANS "NOTHING TO FILTER", and every consumer reads it that way
-// (mergePartialConfigs, PatchTenants, reportPlatformOrphans). With no
+// (MergePartialConfigs, PatchTenants, reportPlatformOrphans). With no
 // platform `tenants:` entry in the merge, every tenant in it came from a
 // tenant file and therefore exists — so the set would answer "yes" to every
 // question asked of it. Not building it keeps the common tree (no platform
@@ -822,7 +802,7 @@ func tenantExistenceFor(configs map[string]ThresholdConfig, scan *TreeScan) map[
 
 // reportPlatformOrphans WARNs once per (platform file, tenant) for every
 // tenant a root platform file's `tenants:` block names that no tenant file
-// declares. The merge drops those entries (mergePartialConfigs,
+// declares. The merge drops those entries (MergePartialConfigs,
 // PatchTenants); this is the sentence that says so. Called on every commit
 // that builds the flat config, never on a quiet tick, so it repeats once per
 // load/reload like the other boundary WARNs.
@@ -897,69 +877,12 @@ func reportNestedPlatformTenants(name string, probe any, logger *log.Logger) {
 		"only a root platform file can provide per-tenant defaults", name, strings.Join(ids, ", "))
 }
 
-// mergePartialConfigs merges all cached partial configs via mergePartialInto,
-// in sortFlatMergeOrder: platform files first, then tenant files.
-// defaults/state_filters overwrite, tenants/profiles deep merge — so a
-// tenant file's key beats the same key in a platform file's `tenants:`
-// block regardless of either filename. A platform file's entry for a tenant
-// not in `exists` (tenantExistenceFor; nil = nothing to filter) is dropped: a
-// platform file cannot create a tenant (reportPlatformOrphans says so).
-// An unselected root defaults carrier never reaches `configs` (see
-// isUnselectedRootCarrier), so every file merged here is one the chain reads
-// or a non-carrier the boundary rules have already judged.
-func mergePartialConfigs(configs map[string]ThresholdConfig, exists map[string]struct{}) ThresholdConfig {
-	// Pre-scan to estimate map capacities, avoiding rehash during merge.
-	// In directory mode each tenant file has exactly 1 tenant, so
-	// len(configs) is a reasonable upper bound for the Tenants map.
-	tenantCap := 0
-	defaultCap := 0
-	for _, partial := range configs {
-		tenantCap += len(partial.Tenants)
-		if len(partial.Defaults) > defaultCap {
-			defaultCap = len(partial.Defaults)
-		}
-	}
-
-	merged := ThresholdConfig{
-		Defaults:     make(map[string]float64, defaultCap),
-		StateFilters: make(map[string]StateFilter),
-		Tenants:      make(map[string]map[string]ScheduledValue, tenantCap),
-		Profiles:     make(map[string]map[string]ScheduledValue),
-	}
-
-	names := make([]string, 0, len(configs))
-	for name := range configs {
-		names = append(names, name)
-	}
-	sortFlatMergeOrder(names)
-
-	for _, name := range names {
-		partial := configs[name]
-		if exists != nil && isPlatformKey(name) && len(partial.Tenants) > 0 {
-			// ⛔ On a COPY of the struct with a filtered map: the cached
-			// partial in flat.configs keeps every entry, so a tenant file
-			// added later picks the platform's values up without the
-			// platform file being re-read.
-			kept := make(map[string]map[string]ScheduledValue, len(partial.Tenants))
-			for tid, ov := range partial.Tenants {
-				if _, ok := exists[tid]; ok {
-					kept[tid] = ov
-				}
-			}
-			partial.Tenants = kept
-		}
-		mergePartialInto(&merged, partial)
-	}
-
-	return merged
-}
-
 // isRootPlatformKey reports whether a scan key is a ROOT platform file whose
 // `tenants:` block the flat merge reads: `_`-prefixed (isPlatformKey), not
 // below the root (isNestedPlatformFile), and not a root carrier the
 // chain did not select (isUnselectedRootCarrier). It is the
 // conjunction BuildFlatConfig applies file by file before
-// mergePartialConfigs, stated once so the walker plane reads the
+// MergePartialConfigs, stated once so the walker plane reads the
 // same files instead of restating the rules.
 func isRootPlatformKey(key, rootCarrier string) bool {
 	return isPlatformKey(key) && !isNestedPlatformFile(key) && !isUnselectedRootCarrier(key, rootCarrier)
@@ -1037,12 +960,11 @@ func selectedRootCarrierKey(scan *TreeScan) string {
 	return filepath.ToSlash(rel)
 }
 
-// mergePartialInto deep-merges one partial config into merged using the
-// flat-mode merge semantics shared by mergePartialConfigs (full rebuild) and
-// the incrementalLoadFrom diff path: defaults and state_filters overwrite by key;
-// profiles and tenants deep-merge per name (later values win). Keeping this in
-// one place guarantees the full-rebuild and incremental paths can never drift
-// in merge precedence.
+// mergePartialInto merges one partial config's platform sections into
+// merged: defaults and state_filters overwrite by key, optional_overrides and
+// dimensions union, max_metrics_per_tenant is taken when set. Its `tenants:`
+// and `profiles:` bodies are layers of the tree (newTreeLayers), laid by the
+// projection (projectFiles).
 func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 	for k, v := range partial.Defaults {
 		merged.Defaults[k] = v
@@ -1084,24 +1006,6 @@ func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 	if partial.MaxMetricsPerTenant != 0 {
 		merged.MaxMetricsPerTenant = partial.MaxMetricsPerTenant
 	}
-	for profileName, profileValues := range partial.Profiles {
-		if merged.Profiles[profileName] == nil {
-			merged.Profiles[profileName] = make(map[string]ScheduledValue)
-		}
-		for k, v := range profileValues {
-			merged.Profiles[profileName][k] = v
-		}
-	}
-	for tenant, overrides := range partial.Tenants {
-		if merged.Tenants[tenant] == nil {
-			merged.Tenants[tenant] = make(map[string]ScheduledValue, len(overrides))
-		}
-		// Per THRESHOLD, not per spelling: a later file writing
-		// `mysql_cpu` drops an earlier file's `mysql_threads_running`, or
-		// the canonical-wins dedup at resolve served the earlier one.
-		// `_metadata` merges per key across files (metadata_layers.go).
-		overlayTenantLayer(merged.Tenants[tenant], overrides)
-	}
 }
 
 // Exported forms of the helpers above, for package main's reload paths
@@ -1128,6 +1032,17 @@ func ParsePartialConfig(name, path string, data []byte, metrics ScanObserver, lo
 func ApplyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logger) {
 	applyBoundaryRules(name, partial, logger)
 }
+
+// MergePartialConfigs is the merged config of the file layers of configs
+// (newTreeLayers, projectFiles), every value kept and no built-in layer:
+// the platform sections in sortFlatMergeOrder, and each tenant's map with a
+// tenant file's key beating the same key in a platform file's `tenants:`
+// block regardless of either filename. A platform file's entry for a tenant
+// not in `exists` (tenantExistenceFor; nil = nothing to filter) is dropped:
+// a platform file cannot create a tenant (reportPlatformOrphans says so).
+// An unselected root defaults carrier never reaches `configs` (see
+// isUnselectedRootCarrier), so every file merged here is one the chain reads
+// or a non-carrier the boundary rules have already judged.
 func MergePartialConfigs(configs map[string]ThresholdConfig, exists map[string]struct{}) ThresholdConfig {
-	return mergePartialConfigs(configs, exists)
+	return newTreeLayers(configs, exists, false, subtreeChain{}, nil).projectFiles(nil)
 }

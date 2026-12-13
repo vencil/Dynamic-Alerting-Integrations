@@ -822,7 +822,7 @@ func TestPlatformOrphanWarnFollowsWhatIsServed(t *testing.T) {
 // TestPlatformOrphanStaysOutAfterPlatformFileEdit: an orphan platform entry
 // must stay out of /metrics when the PLATFORM file itself is edited, which
 // on the flat tree sends incrementalLoadFrom down its full-rebuild branch
-// (mergePartialConfigs(newConfigs, exists)). Measured: passing nil there
+// (MergePartialConfigs(newConfigs, exists)). Measured: passing nil there
 // put tx on /metrics while the WARN still said the entry was ignored, and
 // no other test noticed. Two trees: the defaults carrier, and a flat one
 // whose per-tenant block is in `_profiles.yaml`.
