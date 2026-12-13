@@ -6,13 +6,15 @@ package main
 // per tenant. These pin that the sharing is invisible (each tenant's
 // merged_hash, error, log lines and parse-failure counts are those of a
 // parse of its own — recomputeMergedHash with a fresh tenantFilesOnce per
-// call is that oracle) and that the parse really happens once per file per
-// pass.
+// call is that oracle) and that the parse really happens at most once per
+// file per pass — not at all for a file whose walker record the pass reads.
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -172,8 +174,12 @@ func uniqueFiles(sources map[string]string) []string {
 }
 
 // TestTenantFileParsedOncePerPass is the optimisation itself, which the
-// equality test cannot see: a cold load and a reload tick each parse every
-// tenant file exactly once, however many tenants it declares.
+// equality test cannot see: a cold load and a reload tick each parse no
+// tenant file whose bytes the walker's typed decode read — they read its
+// record (recordedTenantDocs) — whether the walk read the file on this pass
+// or the last commit did; and a pass handed bytes that are not the
+// decode's parses every tenant file exactly once, however many tenants it
+// declares.
 func TestTenantFileParsedOncePerPass(t *testing.T) {
 	t.Parallel()
 	var b strings.Builder
@@ -208,23 +214,40 @@ func TestTenantFileParsedOncePerPass(t *testing.T) {
 			}
 		}
 	}
-
-	coldParses := map[string]int{}
-	in := newColdMergeInputs(scan)
-	in.tenants.onParse = func(p string) { coldParses[p]++ }
-	mgr := NewConfigManager(root)
-	mgr.SetLogger(logger)
-	var next hierarchyState
-	mgr.coldHierarchyWith(scan, in, &next)
-	assertOncePerFile("cold", coldParses)
-	hashed := len(next.mergedHashes)
-	if hashed != len(scan.Tenants) {
-		t.Fatalf("cold: %d of %d tenants hashed", hashed, len(scan.Tenants))
+	assertNone := func(pass string, parses map[string]int) {
+		t.Helper()
+		if len(parses) != 0 {
+			t.Errorf("%s: parsed %v, want no tenant file — the walker's decode read every one", pass, parses)
+		}
+	}
+	coldPass := func(noRecords bool) (map[string]int, map[string]string) {
+		parses := map[string]int{}
+		in := newColdMergeInputs(scan)
+		in.tenants.onParse = func(p string) { parses[p]++ }
+		if noRecords {
+			in.tenants.recorded = func(string, []byte) *config.TenantDoc { return nil }
+		}
+		mgr := NewConfigManager(root)
+		mgr.SetLogger(logger)
+		var next hierarchyState
+		mgr.coldHierarchyWith(scan, in, &next)
+		if len(next.mergedHashes) != len(scan.Tenants) {
+			t.Fatalf("cold: %d of %d tenants hashed", len(next.mergedHashes), len(scan.Tenants))
+		}
+		return parses, next.mergedHashes
+	}
+	parses, fromRecords := coldPass(false)
+	assertNone("cold", parses)
+	parses, parsed := coldPass(true)
+	assertOncePerFile("cold, no records", parses)
+	if !reflect.DeepEqual(fromRecords, parsed) {
+		t.Errorf("cold: merged_hash from the records\n %v\nfrom a parse\n %v", fromRecords, parsed)
 	}
 
 	// Reload from a manager whose state the full cold path installed, then
-	// change one value in each file: every tenant of every file re-merges.
-	mgr = coldLoaded(t, root)
+	// change one value in each file: every tenant of every file re-merges,
+	// from the records this tick's walk decoded.
+	mgr := coldLoaded(t, root)
 	reloadParses := map[string]int{}
 	mgr.onReloadTenantParse = func(p string) { reloadParses[p]++ }
 	for _, src := range files {
@@ -234,14 +257,41 @@ func TestTenantFileParsedOncePerPass(t *testing.T) {
 		}
 		writeAgedFile(t, src, string(body)+"    zz_changed: \"1\"\n")
 	}
-	reloaded, _, err := mgr.diffAndReload()
-	if err != nil {
+	reloadAll := func(pass string) {
+		t.Helper()
+		reloaded, _, err := mgr.diffAndReload()
+		if err != nil {
+			t.Fatalf("%s: diffAndReload: %v", pass, err)
+		}
+		if reloaded != len(scan.Tenants) {
+			t.Fatalf("%s: re-merged %d of %d tenants", pass, reloaded, len(scan.Tenants))
+		}
+		assertHashesMatchPerTenantParse(t, mgr)
+	}
+	reloadAll("reload")
+	assertNone("reload", reloadParses)
+
+	// Only the root defaults move, by a key no tenant sets: the tenant
+	// files are the last commit's, carried unread by this tick's walk, and
+	// their records are that commit's.
+	writeAgedFile(t, filepath.Join(root, "_defaults.yaml"), "defaults:\n  cpu: 80\n  mem: 1\n")
+	reloadAll("defaults edit")
+	assertNone("defaults edit", reloadParses)
+
+	// The bytes the merge reads are not the ones the walk decoded: parsed,
+	// once per file.
+	mgr.reloadMergeRead = func(p string) ([]byte, error) {
+		b, err := config.ReadConfFile(p)
+		if err != nil || !slices.Contains(files, p) {
+			return b, err
+		}
+		return append(b, "# read after the walk\n"...), nil
+	}
+	writeAgedFile(t, filepath.Join(root, "_defaults.yaml"), "defaults:\n  cpu: 80\n  mem: 2\n")
+	if _, _, err := mgr.diffAndReload(); err != nil {
 		t.Fatalf("diffAndReload: %v", err)
 	}
-	if reloaded != len(scan.Tenants) {
-		t.Fatalf("reload re-merged %d of %d tenants", reloaded, len(scan.Tenants))
-	}
-	assertOncePerFile("reload", reloadParses)
+	assertOncePerFile("bytes other than the walk's", reloadParses)
 }
 
 // TestSharedTenantFileKeepsPerTenantErrors: the tenants of one file merged
