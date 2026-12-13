@@ -12,7 +12,7 @@
  * a 500ms debounce, so each case just stubs fetch and waits.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import SimulatePreview, {
   SIMULATE_NOT_PROVIDED_CODE,
 } from '../src/interactive/tools/simulate-preview.jsx';
@@ -53,6 +53,19 @@ describe('SimulatePreview error attribution (#2125)', () => {
       '/api/v1/tenants/simulate',
       expect.objectContaining({ method: 'POST' }),
     );
+  });
+
+  it('after "not provided", auto-simulate is off: a later edit sends nothing', async () => {
+    const fetchMock = stubFetch(async () =>
+      jsonResponse(501, { code: SIMULATE_NOT_PROVIDED_CODE, error: 'not provided' }),
+    );
+    render(<SimulatePreview />);
+    const box = await screen.findByTestId('simulate-preview-state-not-provided', {}, WAIT);
+    expect(box.textContent).toMatch(/Auto-simulate is off/);
+    expect((screen.getByTestId('simulate-preview-auto-toggle') as HTMLInputElement).checked).toBe(false);
+    fireEvent.change(screen.getByTestId('simulate-preview-tenant-yaml'), { target: { value: 'tenants:\n  x: {}\n' } });
+    await new Promise((r) => setTimeout(r, 900)); // past the 500ms debounce
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('501 with a different code → generic error, not the "not provided" state', async () => {
