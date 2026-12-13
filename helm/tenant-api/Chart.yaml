@@ -50,6 +50,8 @@ type: application
 #          oauth2Proxy, portal) has a closed, value-checked schema: repository
 #          with no :tag/@digest, OCI tag grammar, empty-or-sha256 digest (null =
 #          run by tag), pullPolicy enum; image.digest (never read) now fails.
+#          #4734: the git-clone init container runs with readOnlyRootFilesystem
+#          true, as git-gc-off already did (it writes only to /conf.d).
 version: 2.9.25
 # appVersion == version == release tag (#3228). release.yaml publishes the
 # tenant-api image as `:v<version>` from the same commit as the chart, and the

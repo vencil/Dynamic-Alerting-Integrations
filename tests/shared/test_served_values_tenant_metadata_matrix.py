@@ -331,11 +331,11 @@ def test_check_evaluates_at_the_recorded_instant(tmp_path):
     proc = _cli(conf_d, "--output", str(out), "--check")
     assert proc.returncode == 0, proc.stderr
 
-    # HEAD commit 不是輸入：換了 commit、檔案沒變，--check 不轉紅。
-    data["tenant_metadata"]["tenant-a"]["last_config_commit"] = "0000000"
-    out.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    proc = _cli(conf_d, "--output", str(out), "--check")
-    assert proc.returncode == 0, proc.stderr
+    # #4761：生成器不再寫 last_config_commit；檔案還帶著它就是過期，--check 轉紅。
+    stale = json.loads(json.dumps(data))
+    stale["tenant_metadata"]["tenant-a"]["last_config_commit"] = "0000000"
+    out.write_text(json.dumps(stale, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert _cli(conf_d, "--output", str(out), "--check").returncode == 1
 
     # 必響對照：記下的時刻之後改了值，--check 仍要轉紅。
     data["tenant_metadata"]["tenant-a"]["owner"] = "someone-else"

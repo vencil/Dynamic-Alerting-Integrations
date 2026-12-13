@@ -121,9 +121,9 @@ hadolint 遇到解析不了的設定檔會丟掉整份設定、照預設等級�
 
 ## Layer 2 — Helm template（TRK-312，kube-linter + Vibe wrapper）
 
-跑法：`python3 scripts/tools/lint/check_iac_helm.py`（CI job「Container SAST L2 (Helm)」；本地 on-demand：`pre-commit run iac-helm-sast-check --hook-stage manual --all-files`）。引擎：**單一 kube-linter**（render-then-lint）+ Mode A 源碼掃描 + wrapper `capabilities.add` 規則。**trivy-config 不採用**（與 kube-linter 對 K8s misconfig 高度重疊、雙引擎會 desync；trivy 仍是既有的 image-CVE scan，不同關注點——**且它在 release 是阻擋的**，見上方 AC 5 勘誤）。
+跑法：`python3 scripts/tools/lint/check_iac_helm.py`（CI job「Container SAST L2 (Helm)」；本地 on-demand：`pre-commit run iac-helm-sast-check --hook-stage manual --all-files`）。引擎：**單一 kube-linter**（render-then-lint；render 集合由 `render_variants()` 決定＝chart 預設值＋各 `values-*.yaml`＋`RENDER_EXTRA_SHAPES` 列出、被 `RENDER_BASE_SETS` 排除的部署形狀，例如 tenant-api 不設 `gitRepoUrl` 的 direct＋pvc，#4734；`ci/` 不在內）+ Mode A 源碼掃描 + wrapper `capabilities.add` 規則。**trivy-config 不採用**（與 kube-linter 對 K8s misconfig 高度重疊、雙引擎會 desync；trivy 仍是既有的 image-CVE scan，不同關注點——**且它在 release 是阻擋的**，見上方 AC 5 勘誤）。
 
-**例外採中央註冊表**（`check_iac_helm.py` 的 `EXEMPTIONS` dict，非 in-chart 註解——`helm template` 會剝掉註解，且集中式給 SecOps 單一稽核面）。
+**例外採中央註冊表**（`check_iac_helm.py` 的 `EXEMPTIONS` dict，非 in-chart 註解——`helm template` 會剝掉註解，且集中式給 SecOps 單一稽核面）鍵是 `(chart, check)`（整個 chart）或 `(chart, check, container)`（只豁免 kube-linter 訊息點名的那個容器；#4734 起 tenant-api 用這種）。同一次 render 裡，不同容器犯同一項檢查各算一筆 finding。
 
 **Baseline 截至 2026-05-23**：9 個 chart × values variants，**0 Critical** ✅ / 5 baseline-High（中央豁免）/ 3 INFO。
 
@@ -133,7 +133,7 @@ hadolint 遇到解析不了的設定檔會丟掉整份設定、照預設等級�
 |---|---|---|---|---|
 | ~~1~~ | ~~`mariadb-instance:run-as-non-root`~~ | ~~High~~ | **已解除（#1018）**：pod runAsNonRoot + runAsUser/Group 999 | 已除籍；回歸即 BLOCK |
 | 2 | `mariadb-instance:no-read-only-root-fs` | High | mariadb-server 需可寫 `/var/lib/mysql` data dir | 需先盤點 `/run/mysqld`／`/tmp` 的 emptyDir 掛載才可解；保留 |
-| 3 | `tenant-api:no-read-only-root-fs` | High | tenant-api gitops writer shells out to git，需可寫工作區 | **修補候選**：把 git workdir 移到 writable volume + readOnlyRootFilesystem:true |
+| 3 | `tenant-api:no-read-only-root-fs:tenant-api`（只豁免 `tenant-api` 容器，#4734） | High | tenant-api gitops writer shells out to git，需可寫工作區 | **修補候選**：把 git workdir 移到 writable volume + readOnlyRootFilesystem:true。同 chart 的 `git-clone`、`git-gc-off` 不在豁免內，掉了唯讀 root fs 即 BLOCK |
 | 4 | `vector:run-as-non-root` | High | log-collector DaemonSet 需 root 讀 `/var/log/pods` host log | 架構事實；保留（#1018 起以專屬 `vector` ns PSS privileged carve-out 圍堵爆炸半徑） |
 | 5 | `vector:capabilities-add` | High | `DAC_READ_SEARCH` — 讀其他 UID 擁有的 host log（配 root 需求） | 架構事實；保留（同 #4 carve-out） |
 
