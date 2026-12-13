@@ -136,9 +136,11 @@ emitter, so the committed file is byte-stable).
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 from pathlib import Path
+from typing import Iterator
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
@@ -171,19 +173,60 @@ def _registry():
     return _registry_lib
 
 
+#: The threshold registry the tables below are read from: None is this
+#: tree's; :func:`registry_of` points it at another checkout's.
+_REGISTRY_FILE: "str | None" = None
+
+
+@contextlib.contextmanager
+def registry_of(root: "str | os.PathLike[str]") -> Iterator[None]:
+    """Read the threshold registry from the checkout at *root* while the
+    block runs (a generator's ``--root``: the rule packs it rewrites and the
+    presence table it writes into them come from the same tree, #4570)."""
+    global _REGISTRY_FILE
+    saved = _REGISTRY_FILE
+    _REGISTRY_FILE = os.path.join(os.fspath(root), *_registry().REGISTRY_REL)
+    try:
+        yield
+    finally:
+        _REGISTRY_FILE = saved
+
+
+def _registry_doc() -> dict:
+    """The registry document. Under :func:`registry_of` it is the caller's
+    input like the rule packs beside it, so what is wrong with it is a
+    ValueError naming the file (the CLIs' one-line rc 2), not a crash: a FIFO
+    (it would block the read, #3981), YAML that does not parse or repeats a
+    key, a document that is not a mapping, or one with no ``presence:``."""
+    lib = _registry()
+    path = _REGISTRY_FILE
+    if path is not None and is_special_file(Path(path)):
+        raise ValueError(f"{path}: not a regular file")
+    import yaml  # noqa: PLC0415 - the registry reader's own dependency
+    try:
+        doc = lib.load_registry(path)
+    except yaml.YAMLError as exc:
+        why = " ".join(str(exc).split())          # the CLIs answer in one line
+        raise ValueError(f"{path or lib.REGISTRY_PATH}: {why}") from None
+    if not isinstance(doc, dict) or not isinstance(doc.get("packs"), dict) \
+            or not lib.pack_presence(doc):
+        raise ValueError(f"{path or lib.REGISTRY_PATH}: no pack declares presence:")
+    return doc
+
+
 def presence_table() -> dict[str, tuple[str, ...]]:
     """kind → the selector(s) whose presence under job="tenant-exporters"
     means an exporter of that kind is answering (several: any one counts).
     Every registry pack with ``presence:``, in the registry's order."""
     lib = _registry()
-    return lib.pack_presence(lib.load_registry())
+    return lib.pack_presence(_registry_doc())
 
 
 def undeclared_kinds() -> list[str]:
     """The kinds TenantExporterUndeclared names: every kind whose pack does
     not say ``undeclared_notice: false``."""
     lib = _registry()
-    return lib.undeclared_notice_kinds(lib.load_registry())
+    return lib.undeclared_notice_kinds(_registry_doc())
 
 
 #: pack → the prefix every alert of that pack carries. Alertnames are unique
@@ -276,7 +319,7 @@ def unset_notice_packs() -> list[str]:
     each carries <prefix>ThresholdNotConfigured (#1200 D-A A3). Derived from the
     threshold registry, never listed here."""
     lib = _registry()
-    return sorted(set(lib.unset_notice_keys(lib.load_registry()).values()))
+    return sorted(set(lib.unset_notice_keys(_registry_doc()).values()))
 
 
 def unset_notice_expr(pack: str) -> str:
@@ -506,14 +549,17 @@ def main(argv: list[str] | None = None) -> int:
                         help=("依 registry 的 presence 改寫各告警的 expr" if zh
                               else "rewrite the alerts' expr from the registry's presence table"))
     parser.add_argument("--root", default=str(Path(__file__).resolve().parents[2]),
-                        help=("repo 根目錄（預設：本工作樹）" if zh
-                              else "repository root (default: this tree's)"))
+                        help=("repo 根目錄：改寫它的規則包、讀它的 threshold registry（預設：本工作樹）" if zh
+                              else "repository root whose rule packs are rewritten and whose "
+                                   "threshold registry is read (default: this tree's)"))
     args = parser.parse_args(argv)
     stale = []
     texts: dict[Path, str] = {}
     originals: dict[Path, str] = {}
     try:
-        for (pack, alert), expr in alert_exprs().items():
+        with registry_of(args.root):
+            exprs = alert_exprs()
+        for (pack, alert), expr in exprs.items():
             path = Path(args.root) / pack
             text = texts.get(path)
             if text is None:

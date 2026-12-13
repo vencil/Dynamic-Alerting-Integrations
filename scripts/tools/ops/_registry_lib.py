@@ -103,7 +103,10 @@ def _repo_path_or_raise(path: Optional[str], what: str) -> str:
     return path
 
 
-REGISTRY_PATH = _in_repo("rule-packs", "threshold-registry.yaml")
+#: Where the registry stands in any checkout (a generator given another tree
+#: with `--root` reads that tree's, #4570).
+REGISTRY_REL = ("rule-packs", "threshold-registry.yaml")
+REGISTRY_PATH = _in_repo(*REGISTRY_REL)
 SCHEMA_PATH = _in_repo("docs", "schemas", "threshold-registry.schema.json")
 
 CRITICAL_SUFFIX = "_critical"

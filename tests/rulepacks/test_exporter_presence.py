@@ -30,6 +30,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -285,6 +286,7 @@ def test_cli_check_mode_reports_stale(tmp_path):
         stale = (texts[dst].replace('mysql_up{job="tenant-exporters"}', "mysql_up")
                  if pack in (presence.LIVENESS_PACK, presence.PLATFORM_PACK) else texts[dst])
         dst.write_text(stale, encoding="utf-8")
+    _copy_registry(tmp_path)
     assert presence.main(["--root", str(tmp_path)]) == 1
     assert presence.main(["--root", str(tmp_path), "--write"]) == 0
     for dst, text in texts.items():
@@ -526,6 +528,14 @@ def test_every_shipped_state_filter_copy_offers_the_unset_notice_off():
         assert f.get("default_state") == "disable", (where, f)
 
 
+def _copy_registry(root: Path) -> None:
+    """A tree a generator is pointed at with `--root` carries its own
+    threshold registry: the presence table is read from it (#4570)."""
+    dst = root / "rule-packs" / "threshold-registry.yaml"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes((ROOT / "rule-packs" / "threshold-registry.yaml").read_bytes())
+
+
 def _stale_tree(tmp_path):
     """Every pack under *tmp_path*, the liveness and platform packs stale."""
     fresh = {}
@@ -536,6 +546,7 @@ def _stale_tree(tmp_path):
         stale = (fresh[dst].replace('mysql_up{job="tenant-exporters"}', "mysql_up")
                  if pack in (presence.LIVENESS_PACK, presence.PLATFORM_PACK) else fresh[dst])
         dst.write_text(stale, encoding="utf-8")
+    _copy_registry(tmp_path)
     return fresh
 
 
@@ -598,3 +609,80 @@ def test_a_pack_that_is_a_fifo_is_rc2_not_a_hang(tmp_path, capsys):
         signal.signal(signal.SIGALRM, prev)
     assert rc == 2
     assert capsys.readouterr().err.strip() == f"ERROR: {fifo}: not a regular file"
+
+
+def test_root_reads_that_trees_registry(tmp_path):
+    """#4570: `--root` generates from the tree it names — its rule packs and
+    its threshold registry — so TenantExporterAbsent there is told by the
+    series that tree's registry declares, and the registry here is not read."""
+    for pack in sorted({p for p, _alert in presence.alert_exprs()}):
+        dst = tmp_path / pack
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((ROOT / pack).read_bytes())
+    _copy_registry(tmp_path)
+    reg = tmp_path / "rule-packs" / "threshold-registry.yaml"
+    text = reg.read_text(encoding="utf-8")
+    assert text.count("      - mysql_up\n") == 1
+    reg.write_text(text.replace("      - mysql_up\n", "      - mysqld_up\n"), encoding="utf-8")
+    assert presence.main(["--root", str(tmp_path)]) == 1
+    assert presence.main(["--root", str(tmp_path), "--write"]) == 0
+    assert presence.presence_table()["mariadb"] == ("mysql_up",)   # the context ended
+    doc = yaml.safe_load((tmp_path / presence.LIVENESS_PACK).read_text(encoding="utf-8"))
+    (absent,) = [r["expr"] for g in doc["groups"] for r in g.get("rules", [])
+                 if r.get("alert") == "TenantExporterAbsent"]
+    assert 'mysqld_up{job="tenant-exporters"}' in absent
+    assert "mysql_up{" not in absent
+    assert presence.main(["--root", str(ROOT)]) == 0
+
+
+_BAD_REGISTRIES = [
+    ("", "no pack declares presence"),
+    ("packs: {}\n", "no pack declares presence"),
+    ("packs: [1]\n", "no pack declares presence"),
+    ("- 1\n", "no pack declares presence"),
+    ("a: [\n", "threshold-registry.yaml"),
+    ("a: 1\na: 2\n", "threshold-registry.yaml"),
+]
+
+
+@pytest.mark.parametrize("tool", ["_lib_exporter_presence", "_lib_partition_owner"])
+@pytest.mark.parametrize("body,needle", _BAD_REGISTRIES)
+def test_a_registry_under_root_that_cannot_be_used_is_rc2_and_writes_nothing(
+        tmp_path, tool, body, needle):
+    """#4570: under `--root` the registry is the caller's input like the rule
+    packs: empty, without `presence:`, not YAML, a repeated key or not a
+    mapping is rc 2, one line naming the file, and no pack is written (an
+    empty table once wrote blank exprs at rc 0)."""
+    fresh = _stale_tree(tmp_path)
+    before = {dst: dst.read_bytes() for dst in fresh}
+    (tmp_path / "rule-packs" / "threshold-registry.yaml").write_text(body, encoding="utf-8")
+    script = ROOT / "scripts" / "tools" / f"{tool}.py"
+    proc = subprocess.run([sys.executable, str(script), "--root", str(tmp_path), "--write"],
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert proc.returncode == 2, proc.stderr
+    lines = proc.stderr.strip().splitlines()
+    assert len(lines) == 1 and needle in lines[0], proc.stderr
+    assert "internal error" not in proc.stderr
+    assert {dst: dst.read_bytes() for dst in fresh} == before
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
+@pytest.mark.parametrize("tool", ["_lib_exporter_presence", "_lib_partition_owner"])
+def test_a_registry_that_is_a_fifo_is_rc2_not_a_hang(tmp_path, tool):
+    _stale_tree(tmp_path)
+    reg = tmp_path / "rule-packs" / "threshold-registry.yaml"
+    reg.unlink()
+    os.mkfifo(reg)
+    script = ROOT / "scripts" / "tools" / f"{tool}.py"
+    proc = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)],
+                          capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert proc.returncode == 2, proc.stderr
+    assert "not a regular file" in proc.stderr and len(proc.stderr.strip().splitlines()) == 1
+
+
+def test_presence_cli_without_a_registry_is_rc2(tmp_path, capsys):
+    _stale_tree(tmp_path)
+    (tmp_path / "rule-packs" / "threshold-registry.yaml").unlink()
+    assert presence.main(["--root", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "threshold-registry.yaml" in err and len(err.strip().splitlines()) == 1, err

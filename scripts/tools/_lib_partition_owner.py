@@ -308,15 +308,18 @@ def main(argv: list[str] | None = None) -> int:
                         help=("依分區表改寫各規則的 expr" if zh
                               else "rewrite the rules' expr from the partition table"))
     parser.add_argument("--root", default=str(Path(__file__).resolve().parents[2]),
-                        help=("改寫哪棵樹的規則包（預設：本工作樹）；presence 登錄一律讀本工作樹的" if zh
-                              else "the tree whose rule packs are rewritten (default: this tree's); "
-                                   "the presence registry is always read from this tree"))
+                        help=("改寫哪棵樹的規則包，presence 登錄也讀那棵樹的（預設：本工作樹）" if zh
+                              else "the tree whose rule packs are rewritten and whose presence "
+                                   "registry is read (default: this tree's)"))
     args = parser.parse_args(argv)
     stale = []
     texts: dict[Path, str] = {}
     originals: dict[Path, str] = {}
     try:
-        for (pack, kind, name), expr in rule_exprs().items():
+        import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
+        with presence.registry_of(args.root):
+            exprs = rule_exprs()
+        for (pack, kind, name), expr in exprs.items():
             path = Path(args.root) / pack
             text = texts.get(path)
             if text is None:
