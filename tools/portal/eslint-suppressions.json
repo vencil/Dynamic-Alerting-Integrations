@@ -44,11 +44,6 @@
       "count": 52
     }
   },
-  "src/interactive/tools/alert-simulator.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 66
-    }
-  },
   "src/interactive/tools/alert-timeline.jsx": {
     "da/no-tailwind-palette": {
       "count": 23
@@ -72,11 +67,6 @@
   "src/interactive/tools/cli-playground.jsx": {
     "da/no-tailwind-palette": {
       "count": 72
-    }
-  },
-  "src/interactive/tools/component-health.jsx": {
-    "da/no-hardcoded-px": {
-      "count": 5
     }
   },
   "src/interactive/tools/config-diff.jsx": {

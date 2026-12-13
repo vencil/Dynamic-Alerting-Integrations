@@ -678,9 +678,9 @@
       <span class="qa-icon" aria-hidden="true">📊</span>
       <span id="qa-platform-health">Platform Health</span>
     </a>
-    <a class="qa-chip" href="../assets/jsx-loader.html?component=alert-simulator" data-audience="domain,tenant">
+    <a class="qa-chip" href="../assets/jsx-loader.html?component=self-service-portal" data-audience="platform,domain,tenant">
       <span class="qa-icon" aria-hidden="true">🔧</span>
-      <span id="qa-alert-simulator">Alert Simulator</span>
+      <span id="qa-self-service-portal">Self-Service Portal</span>
     </a>
     <a class="qa-chip" href="../assets/jsx-loader.html?component=glossary" data-audience="platform,domain,tenant">
       <span class="qa-icon" aria-hidden="true">📚</span>
@@ -877,8 +877,6 @@
   <a class="card" data-audience="platform" href="interactive/tools/platform-health.jsx">Platform Health Dashboard</a>
   <!-- migration-simulator (interactive/tools/migration-simulator.jsx) -->
   <a class="card" data-audience="platform" href="interactive/tools/migration-simulator.jsx">Migration Simulator</a>
-  <!-- alert-simulator (interactive/tools/alert-simulator.jsx) -->
-  <a class="card" data-audience="domain,tenant" href="interactive/tools/alert-simulator.jsx">Alert Simulator</a>
   <!-- config-diff (interactive/tools/config-diff.jsx) -->
   <a class="card" data-audience="platform" href="interactive/tools/config-diff.jsx">Config Diff Viewer</a>
   <!-- glossary (interactive/tools/glossary.jsx) -->
@@ -933,8 +931,6 @@
   <a class="card" data-audience="maintainer" href="interactive/tools/release-notes-generator.jsx">Release Notes Generator</a>
   <!-- threshold-heatmap (interactive/tools/threshold-heatmap.jsx) -->
   <a class="card" data-audience="domain,platform,sre" href="interactive/tools/threshold-heatmap.jsx">Threshold Heatmap</a>
-  <!-- component-health (interactive/tools/component-health.jsx) -->
-  <a class="card" data-audience="maintainer,platform" href="interactive/tools/component-health.jsx">Component Health Dashboard</a>
 </div>
 
 <footer>
@@ -961,7 +957,7 @@
       'qa-wizard': 'Getting Started',
       'qa-playground': 'YAML Syntax Check',
       'qa-platform-health': 'Platform Health',
-      'qa-alert-simulator': 'Alert Simulator',
+      'qa-self-service-portal': 'Self-Service Portal',
       'qa-glossary': 'Glossary',
       'flows-title': 'Guided Flows',
       'flows-desc': 'Step-by-step interactive paths to accomplish key tasks. Track your progress across the platform.',
@@ -994,7 +990,7 @@
       'qa-wizard': '入門精靈',
       'qa-playground': 'YAML 語法檢查',
       'qa-platform-health': '平台健康',
-      'qa-alert-simulator': '告警模擬器',
+      'qa-self-service-portal': '租戶自助入口',
       'qa-glossary': '術語表',
       'flows-title': '引導式流程',
       'flows-desc': '分步互動路徑，完成平台上的關鍵任務。追蹤您在平台上的進度。',
@@ -1349,7 +1345,7 @@
     wizard: '🧭', 'rule-pack-selector': '📦', 'capacity-planner': '📐',
     playground: '✏️', 'config-lint': '✅', 'onboarding-checklist': '📋',
     'template-gallery': '📁', 'threshold-calculator': '🎯',
-    'rule-pack-detail': '📖', 'alert-simulator': '⚡',
+    'rule-pack-detail': '📖', 'self-service-portal': '⚡',
     'alert-timeline': '⏱️', 'runbook-viewer': '🔧'
   };
   function getProgress(key) {
@@ -1510,7 +1506,6 @@
     { key: 'template-gallery', label: 'Template Gallery' },
     { key: 'threshold-calculator', label: 'Threshold Calculator' },
     { key: 'rule-pack-detail', label: 'Rule Pack Details' },
-    { key: 'alert-simulator', label: 'Alert Simulator' },
     { key: 'alert-timeline', label: 'Alert Timeline' },
     { key: 'runbook-viewer', label: 'Runbook Viewer' },
     { key: 'config-diff', label: 'Config Diff' },

@@ -190,7 +190,7 @@ Alert 通知中的 `summary` 和 `description` 是為你（Tenant）撰寫的，
 
 > 如果你的 Platform 團隊啟用了 `_routing_enforced`，他們會同時收到 platform 視角的摘要（`platform_summary`），內容偏向容量規劃和升級判斷。你不需要關心這部分 — 你的通知不受影響。
 
-> 💡 **互動工具** — 想知道你會收到哪些告警？用 [Alert Simulator](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/alert-simulator.jsx) 模擬。選 Rule Pack 不確定？試試 [Rule Pack Selector](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-selector.jsx)。
+> 💡 **互動工具** — 想知道你會收到哪些告警？用 [Self-Service Portal](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/self-service-portal.jsx) 的「告警預覽」分頁模擬。選 Rule Pack 不確定？試試 [Rule Pack Selector](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-selector.jsx)。
 
 ## 自助驗證
 

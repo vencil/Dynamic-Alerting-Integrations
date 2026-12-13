@@ -137,12 +137,12 @@
           }
         },
         {
-          "tool": "alert-simulator",
-          "component": "../interactive/tools/alert-simulator.jsx",
-          "title": { "en": "Simulate Alerts", "zh": "模擬告警" },
+          "tool": "self-service-portal",
+          "component": "../interactive/tools/self-service-portal.jsx",
+          "title": { "en": "Preview Alerts", "zh": "預覽告警" },
           "hint": {
-            "en": "Set metric values and see which alerts fire. Understand severity dedup in action.",
-            "zh": "設定指標值，觀察哪些告警觸發。理解嚴重度去重的實際運作。"
+            "en": "In the Alert Preview tab, pick Rule Packs and set metric values to see which alerts fire, and which warnings a firing critical suppresses.",
+            "zh": "在「告警預覽」分頁選 Rule Pack、設定指標值，看哪些告警觸發，以及 critical 觸發時哪些 warning 被抑制。"
           }
         },
         {

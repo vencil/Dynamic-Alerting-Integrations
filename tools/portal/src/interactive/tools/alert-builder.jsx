@@ -496,8 +496,8 @@ export default function AlertBuilder() {
               </li>
               <li>
                 {t(
-                  '預覽通知格式：alert-simulator 工具吃這份 YAML 模擬 fire / inhibit 行為。',
-                  'Preview notification: alert-simulator consumes this YAML to simulate fire / inhibit behaviour.'
+                  '預覽通知格式：Notification Previewer 工具以樣本告警渲染通知模板。',
+                  'Preview notifications: the Notification Previewer renders notification templates against sample alerts.'
                 )}
               </li>
               <li>

@@ -1,0 +1,27 @@
+/**
+ * Retired / merged portal tool keys (#4783): jsx-loader's TOOL_ALIASES sends a
+ * bookmark to an old key to the tool that replaced it, rewriting the address
+ * bar, and says in words when a key was retired with no replacement. The table
+ * is pinned to live keys by tests/lint/test_jsx_loader_tool_aliases.py; this
+ * spec proves the redirect itself runs in a browser.
+ */
+import { test, expect } from '@playwright/test';
+import { loadPortalTool, runToolSmokeChecks } from './fixtures/portal-tool-smoke';
+
+test.describe('Retired tool aliases @critical', () => {
+  test('an old key opens its replacement and rewrites the URL', async ({ page }) => {
+    await loadPortalTool(page, 'alert-simulator');
+    await expect(page).toHaveURL(/component=self-service-portal/);
+    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 1 });
+  });
+
+  test('the old path form of a link is redirected too', async ({ page }) => {
+    await loadPortalTool(page, '../interactive/tools/alert-simulator.jsx');
+    await expect(page).toHaveURL(/component=self-service-portal/);
+  });
+
+  test('a key retired without replacement says so', async ({ page }) => {
+    await page.goto('../assets/jsx-loader.html?component=component-health');
+    await expect(page.locator('body')).toContainText('was retired and has no replacement');
+  });
+});

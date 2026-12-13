@@ -124,7 +124,7 @@ test.describe('Portal Home Page @critical', () => {
 // Audience reference (from the #linter-cards mirror / tool-registry SSOT):
 //   platform-health → audience "platform" (button role)
 //   roi-calculator  → audience "maintainer" (NO button → only visible in All)
-//   alert-simulator → audience "domain,tenant"
+//   alert-timeline  → audience "domain,tenant"
 // Cards render with href="...?component=<key>", so we target them by that
 // substring and assert the data-hidden attribute (independent of the
 // collapsed Internal <details>, where roi-calculator lives).
@@ -144,7 +144,7 @@ test.describe('Portal Home — role filter (LD-1 union) @critical', () => {
 
   const platformHealth = '.cards a.card[href*="component=platform-health"]'; // platform
   const roiCalculator = '.cards a.card[href*="component=roi-calculator"]';   // maintainer
-  const alertSimulator = '.cards a.card[href*="component=alert-simulator"]'; // domain,tenant
+  const alertTimeline = '.cards a.card[href*="component=alert-timeline"]'; // domain,tenant
 
   test('(a) union: selecting two roles shows cards hitting EITHER, hides the rest', async ({ page }) => {
     await page.goto('./');
@@ -156,8 +156,8 @@ test.describe('Portal Home — role filter (LD-1 union) @critical', () => {
 
     // platform-health hits "platform" → visible.
     await expect(page.locator(platformHealth)).toHaveAttribute('data-hidden', 'false');
-    // alert-simulator hits "tenant" → visible.
-    await expect(page.locator(alertSimulator)).toHaveAttribute('data-hidden', 'false');
+    // alert-timeline hits "tenant" → visible.
+    await expect(page.locator(alertTimeline)).toHaveAttribute('data-hidden', 'false');
     // roi-calculator is "maintainer" → matches NEITHER selected role → hidden.
     await expect(page.locator(roiCalculator)).toHaveAttribute('data-hidden', 'true');
 

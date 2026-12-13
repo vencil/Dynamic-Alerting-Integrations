@@ -39,8 +39,8 @@ const t = window.__t || ((zh, en) => en);
  *   - Single-level child routes — NO nested route trees
  *   - First-match-wins — NO Alertmanager `continue: true` semantics
  *   - NO timing simulation (group_wait / group_interval / repeat_interval)
- *   - NO inhibit rules (orthogonal; alert-simulator already covers
- *     inhibit preview per master-onboarding step 4 fallback link)
+ *   - NO inhibit rules (orthogonal; the Self-Service Portal's Alert Preview
+ *     tab marks the warnings a firing critical inhibits)
  *
  * The wizard teaches the routing CONCEPT (label matchers → tree walk →
  * receiver) without trying to be a complete Alertmanager simulator.
@@ -565,8 +565,8 @@ export default function RoutingTrace() {
               </li>
               <li>
                 {t(
-                  'inhibit rules 模擬：見 alert-simulator 工具的 inhibit preview 功能。',
-                  'Inhibit rules simulation: see alert-simulator tool inhibit preview.'
+                  'inhibit rules：Self-Service Portal 的「告警預覽」分頁會標出 critical 觸發時被抑制的 warning。',
+                  'Inhibit rules: the Self-Service Portal\'s Alert Preview tab marks the warnings a firing critical suppresses.'
                 )}
               </li>
               <li>
