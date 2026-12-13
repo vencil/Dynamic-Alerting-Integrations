@@ -222,32 +222,38 @@ def _rendered_diff_lines(render_config: str, prefix: str) -> list[str]:
     difference fails, with the command that fixes it. `diff -r` compares
     every file of both trees and names a file present on one side only.
 
-    The committed side is compared without its CR bytes, from a copy under
-    `$committed` at the same relative path (so the diff labels it as
-    before): a checkout under `core.autocrlf=true` or a `* text=auto
+    The committed side is compared without the CR that ends a line, from a
+    copy under `$committed` at the same relative path (so the diff labels
+    it as before): a checkout under `core.autocrlf=true` or a `* text=auto
     eol=crlf` attribute has CRLF shards, while confd-split writes LF, and
-    the comparison would stay red however often the split is redone.
-    Dropping every CR hides no real difference: confd-split never writes a
-    CR byte (a CR in conf.d ships escaped as `\\r` in the YAML; non-UTF-8
-    as base64). `tr`, `cp`, `find`, `mv` and `diff -r` only: the GitLab job
-    runs in the da-tools image's busybox, GitHub's on ubuntu, and GNU diff's
-    `--strip-trailing-cr` is not in busybox."""
+    the comparison would stay red however often the split is redone. Only
+    a line's last CR goes (`sed 's/\\r$//'`), never one inside a line:
+    YAML reads a lone CR as a line break, so a committed shard with one
+    inside a line ships content conf.d does not have, and it must stay a
+    difference. confd-split itself never writes a CR byte (a CR in conf.d
+    ships escaped as `\\r` in the YAML; non-UTF-8 as base64). The
+    temporary directories go on exit (`trap`). `sed`, `cp`, `find`, `mv`
+    and `diff -r` only: the GitLab job runs in the da-tools image's
+    busybox, GitHub's on ubuntu, and GNU diff's `--strip-trailing-cr` is
+    not in busybox."""
     stderr = '' if prefix.startswith('::') else ' >&2'
     return [
-        '# The committed shards are compared without CRs: a CRLF checkout',
-        '# (core.autocrlf=true, eol=crlf) holds them with CRLF, and the split',
-        '# never writes a CR byte (a CR in conf.d is escaped in the YAML).',
+        '# The committed shards are compared without the CR that ends a line: a',
+        '# CRLF checkout (core.autocrlf=true, eol=crlf) holds them with CRLF, and',
+        '# the split never writes a CR byte (a CR in conf.d is escaped in the YAML).',
+        '# A CR inside a line stays: YAML reads it as a line break.',
         'committed="$(mktemp -d)"',
+        'trap \'rm -rf "$copy" "$err" "$committed"\' EXIT',
         'mkdir -p "$committed/$rendered"',
         'if [ -d "$rendered" ]; then',
         '  cp -R "$rendered/." "$committed/$rendered/"',
         '  find "$committed/$rendered" -type f | while IFS= read -r f; do',
-        "    tr -d '\\r' <\"$f\" >\"$f.lf\" && mv \"$f.lf\" \"$f\"",
+        "    sed 's/\\r$//' <\"$f\" >\"$f.lf\" && mv \"$f.lf\" \"$f\"",
         '  done',
         'fi',
         'if ! (cd "$committed" && diff -ru "$rendered" "$copy/$rendered"); then',
         f'  echo "{prefix}$rendered is not the split of $CONFIG_DIR (the diff above: '
-        '- committed, + what conf.d renders to; line endings ignored). Re-render and commit it: '
+        '- committed, + what conf.d renders to; CRLF line endings ignored). Re-render and commit it: '
         f'da-tools guard confd-split --config-dir $CONFIG_DIR --render-config {render_config} '
         f'(the pre-commit hook da-render-shards does this)."{stderr}',
         '  exit 1',

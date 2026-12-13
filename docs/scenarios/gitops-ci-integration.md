@@ -339,8 +339,8 @@ name: threshold-config
 兩個鍵都必填、不接受其他鍵；缺鍵、多鍵、重複鍵、型別不是字串時 `confd-split` 以 exit 2 拒絕並點名檔案與鍵。寫了 `out_dir` 鍵也一樣以 exit 2 拒絕，訊息說明輸出目錄是固定慣例。`--render-config` 不能與 `--out-dir`／`--namespace`／`--name` 同時給。
 
 - 切法是決定性的：同一份 `conf.d/` 永遠切出逐位元組相同的檔案（CRLF 與 LF 的 `conf.d/` 切出相同結果）；改一個租戶通常只換掉它所在的那一片。
-- `init` 產出的 pre-commit hook `da-render-shards` 每個 commit 都會重切（只刪掉 conf.d 檔的 commit 也是：pre-commit 的 `files:` 篩選看不到刪除）；檔案有變時 commit 會停下，把變更 `git add` 後再 commit 一次。
-- CI 的 validate 階段重切一次並與提交的 `rendered/` 比對（涵蓋其下每個檔，多出或少了檔也算不同；比對前先去掉提交那一側的 CR，所以 `core.autocrlf=true` 或 `eol=crlf` 的 CRLF checkout 不會誤判——切片本身從不含 CR 位元組），不同就 FAIL（見 §2.2）。所以 `rendered/` 不要手改，沒重切的 conf.d 變更也合不進去。
+- `init` 產出的 pre-commit hook `da-render-shards` 每個 commit 都會重切（只刪掉 conf.d 檔的 commit 也是：pre-commit 的 `files:` 篩選看不到刪除）；檔案有變時 commit 會停下，把變更 `git add` 後再 commit 一次。切片一律寫成 LF：同時設了 `core.autocrlf=true` 與 `core.safecrlf=true` 的 clone 會拒絕 `git add` 它（`LF would be replaced by CRLF`），這種 clone 要把 `core.safecrlf` 關掉，或替 `kustomize/base/rendered/` 設 `-text`。
+- CI 的 validate 階段重切一次並與提交的 `rendered/` 比對（涵蓋其下每個檔，多出或少了檔也算不同；比對前先去掉提交那一側行尾的 CR，所以 `core.autocrlf=true` 或 `eol=crlf` 的 CRLF checkout 不會誤判——切片本身從不含 CR 位元組；行中間的 CR 不去掉，YAML 會把它讀成換行，所以仍算不同），不同就 FAIL（見 §2.2）。所以 `rendered/` 不要手改，沒重切的 conf.d 變更也合不進去。
 - **namespace 的保證在 apply**：GitHub 的 apply job 與 GitLab 的 `apply-shards` 在 `kustomize build`／`kubectl kustomize` 之後，先對建出的全部物件做一次 server-side dry-run（`kubectl apply --server-side --force-conflicts --dry-run=server -n "$DA_RENDER_NAMESPACE" -f /tmp/manifests.yaml`），通過才正式套用，正式套用也帶 `-n "$DA_RENDER_NAMESPACE"`。物件自己的 `metadata.namespace` 與 `-n` 不同時 kubectl 會拒絕（`the namespace from the provided object ... does not match`），dry-run 就失敗、什麼都不套用——這就是切片一定落在 chart 掛載的那個 namespace 的保證。GitLab 的 `apply-shards` 因此 `needs: render-config`（只為了 `-n`）。
 - 不需要任何對 repo 的寫入權限：重切是作者在自己的分支上做，CI 只比對。
 - 改 namespace 或名稱前綴：只改 `da-render.yaml`，再重切並提交（hook 會做）。`kustomize/base/kustomization.yaml` 與 overlay **不寫 `namespace:`**——切片自己的 `metadata.namespace` 就是 `da-render.yaml` 的值，kustomize 的 namespace transformer 會把它覆寫成第二份值。

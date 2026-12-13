@@ -574,19 +574,21 @@ function cicdGenerateGitHubActionsPreview(config) {
           rendered=$(docker run --rm --user "$(id -u):$(id -g)" -v "$copy:/src:ro" -w /src \\
             \${{ env.DA_TOOLS_IMAGE }} \\
             guard confd-split --render-config "da-render.yaml" --print out_dir) || exit 1
-          # The committed shards are compared without CRs: a CRLF checkout
-          # (core.autocrlf=true, eol=crlf) holds them with CRLF, and the split
-          # never writes a CR byte (a CR in conf.d is escaped in the YAML).
+          # The committed shards are compared without the CR that ends a line: a
+          # CRLF checkout (core.autocrlf=true, eol=crlf) holds them with CRLF, and
+          # the split never writes a CR byte (a CR in conf.d is escaped in the YAML).
+          # A CR inside a line stays: YAML reads it as a line break.
           committed="$(mktemp -d)"
+          trap 'rm -rf "$copy" "$err" "$committed"' EXIT
           mkdir -p "$committed/$rendered"
           if [ -d "$rendered" ]; then
             cp -R "$rendered/." "$committed/$rendered/"
             find "$committed/$rendered" -type f | while IFS= read -r f; do
-              tr -d '\\r' <"$f" >"$f.lf" && mv "$f.lf" "$f"
+              sed 's/\\r$//' <"$f" >"$f.lf" && mv "$f.lf" "$f"
             done
           fi
           if ! (cd "$committed" && diff -ru "$rendered" "$copy/$rendered"); then
-            echo "::error::$rendered is not the split of $CONFIG_DIR (the diff above: - committed, + what conf.d renders to; line endings ignored). Re-render and commit it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml (the pre-commit hook da-render-shards does this)."
+            echo "::error::$rendered is not the split of $CONFIG_DIR (the diff above: - committed, + what conf.d renders to; CRLF line endings ignored). Re-render and commit it: da-tools guard confd-split --config-dir $CONFIG_DIR --render-config da-render.yaml (the pre-commit hook da-render-shards does this)."
             exit 1
           fi` : '';
   // #4570 — _init_ci_github.py `_github_split_check_step`: the helm deploy's

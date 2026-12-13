@@ -807,8 +807,9 @@ def _split_here(repo: Path) -> None:
 
 
 def _sh_item(repo: Path, item: str, bin_dir: Path, config_dir: str) -> subprocess.CompletedProcess:
-    """A GitLab `script:` item under a POSIX `sh -e` (the da-tools image's
-    busybox runs it, not bash), else bash where no `sh` is on PATH."""
+    """A GitLab `script:` item under the POSIX `sh -e` on PATH (dash on
+    ubuntu; the da-tools image runs it in busybox's, not bash), else bash
+    where no `sh` is on PATH."""
     sh = shutil.which("sh") or shutil.which("bash")
     assert sh
     env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -891,3 +892,35 @@ def test_the_comparison_reads_files_on_one_side_only(kust_repo, tmp_path, dispat
     for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "missing"):
         assert proc.returncode == 1, proc.stdout + proc.stderr
         assert "values.yaml" in proc.stdout + proc.stderr
+
+
+def test_a_cr_inside_a_committed_line_is_a_difference(kust_repo, tmp_path, dispatcher):
+    """Only the CR that ends a line is ignored: YAML reads a lone CR as a
+    line break, so a committed shard with one inside a line ships content
+    conf.d does not have, and the comparison is red."""
+    shards = kust_repo / _RENDERED / "configmaps.yaml"
+    body = shards.read_bytes()
+    at = body.index(b"\n", body.index(b"data:")) + 1
+    end = body.index(b"\n", at)
+    mid = at + (end - at) // 2
+    shards.write_bytes(body[:mid] + b"\r" + body[mid:])
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "lone-cr"):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert "configmaps.yaml" in proc.stdout + proc.stderr
+
+
+def test_the_comparison_leaves_no_temporary_directory(kust_repo, tmp_path, dispatcher):
+    """The copies the comparison makes go on exit, green or red."""
+    tmp = tmp_path / "tmpdir"
+    tmp.mkdir()
+    old = os.environ.get("TMPDIR")
+    os.environ["TMPDIR"] = str(tmp)
+    try:
+        for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "clean"):
+            assert proc.returncode == 0, proc.stdout + proc.stderr
+    finally:
+        if old is None:
+            os.environ.pop("TMPDIR")
+        else:
+            os.environ["TMPDIR"] = old
+    assert list(tmp.iterdir()) == []
