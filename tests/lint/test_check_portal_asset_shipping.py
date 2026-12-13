@@ -253,6 +253,41 @@ class TestNoFalsePositives:
         assert gate.audit(root)[0] == []
 
 
+class TestCommentsAreNotLoadSites:
+    """#4570 (CodeRabbit round 7): load sites are matched on the text, and a
+    commented-out `fetch(x)` matched like code — an unresolvable load the
+    gate (and the codename lint reading through it) failed on."""
+
+    JS = "tools/portal/src/x.js"
+
+    @pytest.mark.parametrize("text", [
+        "// fetch(x)\nexport const a = 1;\n",
+        "/* old: fetch(path) */\nexport const a = 1;\n",
+        "/**\n * fetchPageData(name)\n */\nexport const a = 1;\n",
+        "export const a = 1; // then fetch(url)\n",
+    ])
+    def test_a_commented_load_is_not_read(self, text):
+        assert gate.extract_references(self.JS, text) == []
+
+    @pytest.mark.parametrize("text,url", [
+        # `//` inside a string or template is not a comment
+        ('const h = "http://x"; fetch(\'/assets/d.json\');\n', "/assets/d.json"),
+        ("const u = '//'; fetch('/assets/a.json');\n", "/assets/a.json"),
+        ("const u = `/* ${1} */`; fetch('/assets/b.json');\n", "/assets/b.json"),
+        ("/* c */ fetch('/assets/c.json'); // d\n", "/assets/c.json"),
+    ])
+    def test_code_beside_a_comment_or_a_lookalike_is_still_read(self, text, url):
+        urls = [u for _e, u in gate.extract_references(self.JS, text)]
+        assert url in urls, urls
+
+    def test_an_html_comment_is_not_read_but_the_page_is(self):
+        page = "docs/assets/p.html"
+        text = ('<!-- <img src="/assets/gone.png"> -->\n'
+                '<p>see http://example.org</p><img src="/assets/kept.png">\n')
+        urls = {u for _e, u in gate.extract_references(page, text)}
+        assert urls == {"/assets/kept.png"}, urls
+
+
 class TestFailClosed:
     def test_untraceable_expression_is_a_violation(self, tmp_path):
         root = _tree(tmp_path, sources={
