@@ -101,7 +101,11 @@ type parseTreeDoc struct {
 	parseTreeIndex
 	// ConfigHash: tree mode, the walk's identity — the value the
 	// exporter reports as config_hash in /api/v1/config/identity for this
-	// tree (pkg/config treeIdentity, the one definition). null in file mode:
+	// tree (pkg/config treeIdentity, the one definition), for the same
+	// bytes: a pod mounting confd-split's shards serves conf.d with CRLF
+	// read as LF, so a checkout whose conf.d holds CRLF files has another
+	// value than that pod; the tree confd-split's output holds (or an LF
+	// conf.d) has the pod's. null in file mode:
 	// that document is the tree as it would be with --path written. List and
 	// names mode, which read no byte, write the index alone.
 	ConfigHash *string `json:"config_hash"`

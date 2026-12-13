@@ -262,7 +262,7 @@ SAME_NAME_DIFFERENT_MEANING: dict[tuple[str, str], str] = {
         "server limit: past it a request is answered rejected/busy "
         "(test_queue_expiry_and_busy)"),
     ("generator_service", "--max-result-bytes"): (
-        "server limit: a larger judgement result is answered rejected/incomplete "
+        "server limit: a larger judgement result is answered rejected/too_large "
         "(test_result_and_transfer_limits)"),
     ("generator_service", "--max-connections"): (
         "server limit: past it a connection is answered rejected/busy "

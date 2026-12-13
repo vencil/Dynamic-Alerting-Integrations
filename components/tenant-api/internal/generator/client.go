@@ -14,13 +14,16 @@ package generator
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -29,9 +32,13 @@ import (
 // da_generator_* families). The one place it is written.
 const ScrapeTimeout = 2 * time.Second
 
-// maxResponseBytes caps what is read of one response: the service's own
-// --max-result-bytes default is 16 MiB, and findings plus the envelope stay
-// under twice that.
+// maxResponseBytes caps what is read of one response. The service starts
+// with no --max-result-bytes above its ceiling (16 MiB, the default:
+// _gsvc_proto.MAX_RESULT_BYTES_CEILING), and an answer adds at most
+// _gsvc_proto.ANSWER_ENVELOPE_BYTES to the result it is made of; this must
+// hold the sum, or a write the service passes is refused here as
+// bad_response. tests/ops/test_generator_service_unit.py reads this constant and
+// holds the two together (#4570).
 const maxResponseBytes = 32 << 20
 
 // Client talks to the generator service on its Unix socket.
@@ -115,6 +122,86 @@ type Verdict struct {
 	// KeyVerdict is the key verdict on a pass (ADR-038 decision 5); nil
 	// from a service that predates it.
 	KeyVerdict *KeyVerdict `json:"key_verdict"`
+	// Rendered is the split of the judged tree (#4570) on a pass asked to
+	// render (ValidateOptions.Render) whose key verdict completed. nil when
+	// not asked, on any other result, when the base commit has no render
+	// config, and when conf.d is the repository root — the caller decides
+	// what a nil means for its write. ⚠️ A service that predates render
+	// never answers it: it refuses a request carrying `render` as malformed
+	// (400 → *RejectedError ReasonInvalidRequest, not retryable), so send
+	// Render only to a service whose Status.SupportsRender is true.
+	Rendered *Rendered `json:"rendered"`
+}
+
+// Rendered is a verdict's `rendered`: `da-guard confd-split --render-config`
+// of the tree judged, as the repository's CI check re-splits it. Every path
+// is relative to the service's --repo, the frame its --config-subdir is in.
+type Rendered struct {
+	// RenderConfig is the render config read from the base commit.
+	RenderConfig string `json:"render_config"`
+	// OutDir is where da-guard writes the split (its fixed convention,
+	// `--print out_dir`), never a value tenant-api holds.
+	OutDir string `json:"out_dir"`
+	// Files is every file of OutDir, sorted by path.
+	Files []RenderedFile `json:"files"`
+}
+
+// RenderedFile is one file of a Rendered. Content is decoded from the
+// wire's `content_b64`; SHA256 is the service's hex digest of it.
+type RenderedFile struct {
+	Path    string `json:"path"`
+	Content []byte `json:"content_b64"`
+	SHA256  string `json:"sha256"`
+}
+
+// ValidateOptions are the optional fields of a validate request.
+type ValidateOptions struct {
+	// Render asks for the split of the judged tree on a pass (#4570):
+	// Verdict.Rendered. Only for a service whose Status.SupportsRender is
+	// true: an older one answers 400 (ReasonInvalidRequest).
+	Render bool
+}
+
+// CapabilityRender is the GET /v1/status `capabilities` entry of a service
+// that takes `render` (#4570; _gsvc_proto.CAPABILITIES).
+const CapabilityRender = "render"
+
+// cleanRel reports whether p is a clean relative POSIX path: not empty, no
+// leading /, no backslash, no NUL, no empty, "." or ".." segment.
+func cleanRel(p string) bool {
+	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsAny(p, "\\\x00") {
+		return false
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// renderedProblem is why r is not a split tenant-api may commit as is, or
+// "": RenderConfig and OutDir clean relative paths, every file a clean
+// relative path below OutDir, sorted, none twice, its sha256 that of its
+// content.
+func renderedProblem(r *Rendered) string {
+	if !cleanRel(r.RenderConfig) || !cleanRel(r.OutDir) {
+		return "a rendered render_config or out_dir that is not a clean relative path"
+	}
+	prev := ""
+	for i, f := range r.Files {
+		if !cleanRel(f.Path) || !strings.HasPrefix(f.Path, r.OutDir+"/") {
+			return "a rendered file path that is not a clean relative path below out_dir"
+		}
+		if i > 0 && f.Path <= prev {
+			return "rendered files not sorted by path, or one twice"
+		}
+		prev = f.Path
+		if sum := sha256.Sum256(f.Content); hex.EncodeToString(sum[:]) != f.SHA256 {
+			return "a rendered file's sha256 is not that of its content"
+		}
+	}
+	return ""
 }
 
 // KeyVerdict is a pass's `key_verdict`: status complete or not_completed
@@ -158,17 +245,26 @@ type errorBody struct {
 // service's code and reason, 413 → *RejectedError (ReasonTooLarge), 400 →
 // *RejectedError (ReasonInvalidRequest), anything unreadable or unreachable
 // → *UnavailableError (VALIDATOR_UNAVAILABLE). A ctx that ends first is
-// returned as ctx's error, wrapped.
-func (c *Client) Validate(ctx context.Context, base string, writes []Write, remaining time.Duration) (*Verdict, error) {
+// returned as ctx's error, wrapped. opts, at most one, sets the request's
+// optional fields (ValidateOptions); none sends none of them.
+func (c *Client) Validate(ctx context.Context, base string, writes []Write, remaining time.Duration, opts ...ValidateOptions) (*Verdict, error) {
 	type wireWrite struct {
 		Path       string `json:"path"`
 		ContentB64 string `json:"content_b64"`
+	}
+	if len(opts) > 1 {
+		return nil, unavailable(ReasonInternal, "encode the validate request: more than one ValidateOptions")
+	}
+	var opt ValidateOptions
+	if len(opts) == 1 {
+		opt = opts[0]
 	}
 	req := struct {
 		BaseCommit string      `json:"base_commit"`
 		Writes     []wireWrite `json:"writes"`
 		DeadlineMS int64       `json:"deadline_ms"`
-	}{BaseCommit: base, Writes: make([]wireWrite, 0, len(writes)), DeadlineMS: remaining.Milliseconds()}
+		Render     bool        `json:"render,omitempty"`
+	}{BaseCommit: base, Writes: make([]wireWrite, 0, len(writes)), DeadlineMS: remaining.Milliseconds(), Render: opt.Render}
 	if req.DeadlineMS < 0 {
 		req.DeadlineMS = 0
 	}
@@ -188,6 +284,11 @@ func (c *Client) Validate(ctx context.Context, base string, writes []Write, rema
 		var v Verdict
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil, unavailable(ReasonBadResponse, "the validate answer is not JSON: "+err.Error())
+		}
+		if v.Rendered != nil {
+			if prob := renderedProblem(v.Rendered); prob != "" {
+				return nil, unavailable(ReasonBadResponse, prob)
+			}
 		}
 		switch v.Result {
 		case ResultPass, ResultFindings, ResultRejected:
@@ -234,6 +335,21 @@ type Status struct {
 	// an image older than the key verdict, or from one that sends ToolFault.
 	DAGuardAvailable *bool `json:"da_guard_available"`
 	Ready            bool  `json:"ready"`
+	// Capabilities is the optional request fields the service takes
+	// (#4570); nil from a service that predates them.
+	Capabilities []string `json:"capabilities"`
+}
+
+// SupportsRender is whether the service takes `render`
+// (ValidateOptions.Render): it lists CapabilityRender. An older service
+// refuses a request carrying it (400).
+func (s *Status) SupportsRender() bool {
+	for _, c := range s.Capabilities {
+		if c == CapabilityRender {
+			return true
+		}
+	}
+	return false
 }
 
 // ReadyForVerdicts is whether the container can judge writes as tenant-api

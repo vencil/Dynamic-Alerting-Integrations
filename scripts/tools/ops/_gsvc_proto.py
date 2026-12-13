@@ -20,7 +20,50 @@ from typing import Iterable, Optional
 
 #: The reasons a judgement can be refused for — "reject this one write", never
 #: "the container is unusable" (ADR-036 §3).
-REJECT_REASONS = ("deadline", "memory", "incomplete", "git_read", "busy")
+REJECT_REASONS = ("deadline", "memory", "incomplete", "git_read", "busy",
+                  # #4570: a pass asked to render (``render: true``) whose
+                  # render config the split refuses, or whose tree cannot ship
+                  # as shards (da-guard confd-split exit 1). Neither is
+                  # retryable: the same base and writes fail the same way.
+                  "render_config", "unshippable",
+                  # The result (a split, findings) is over --max-result-bytes:
+                  # the same request is as large again. Not retryable.
+                  "too_large")
+
+#: #4570: the render config of ``--deploy kustomize`` (``da-tools init``),
+#: beside conf.d: in the parent of --config-subdir. ⛔ The one place this
+#: service names the file; ``_init_layout._RENDER_CONFIG_REL`` is held equal
+#: to it by tests/ops/test_gsvc_render.py. Where the split goes is never
+#: named here: ``da-guard confd-split --render-config <file> --print out_dir``
+#: answers it (da-guard's ``renderOutDirRel``).
+RENDER_CONFIG_FILE = "da-render.yaml"
+
+#: GET /v1/status ``capabilities``: the optional request fields this
+#: service takes. A service older than one rejects a request carrying it as
+#: a malformed request (400: ``parse_validate_request`` refuses an unknown
+#: field), so a caller sends such a field only to a service that lists it.
+CAPABILITIES = ("render",)
+
+#: #4570: the largest --max-result-bytes the service starts with (the
+#: default too), and the most an answer to POST /v1/validate adds to the
+#: result it is made of. A pass's answer is the result's own findings,
+#: validated, rendered, key_verdict and cache, encoded as the judgement
+#: process encoded them (``json.dumps``, ASCII), plus ``result`` and
+#: ``cache.received`` and a newline: under MAX_RESULT_BYTES_CEILING +
+#: ANSWER_ENVELOPE_BYTES. ⛔ tenant-api reads at most ``maxResponseBytes``
+#: of an answer (components/tenant-api/internal/generator/client.go): it
+#: must hold that sum, or a result the service passes is an answer the
+#: client refuses as bad_response — pinned by
+#: tests/ops/test_generator_service_unit.py, which reads the Go constant. Raise the
+#: ceiling only with it.
+MAX_RESULT_BYTES_CEILING = 16 * 1024 * 1024
+ANSWER_ENVELOPE_BYTES = 4 * 1024
+#: The smallest --max-result-bytes the service starts with: a result over
+#: the limit is answered by the outcome alone (``too_large`` with its size
+#: and the limit, or ``memory``), which is far under this, so an over-limit
+#: result is always ``too_large`` and never a frame the service drops
+#: unread (``incomplete``). Pinned by tests/ops/test_gsvc_render.py.
+MIN_RESULT_BYTES = 1024
 
 #: Why the container answers 503 VALIDATOR_UNAVAILABLE.
 UNAVAILABLE_REASONS = ("tool_fault", "generator_too_old", "internal_error")
@@ -30,11 +73,15 @@ UNAVAILABLE_REASONS = ("tool_fault", "generator_too_old", "internal_error")
 #: closed set. tenant-api renders every message from the reason; what the
 #: service knows beyond it goes to the service's own log.
 VERDICT_KEYS = frozenset({"result", "reason", "rc", "findings", "validated", "cache",
-                          "key_verdict", "queue_wait_ms"})
+                          "key_verdict", "queue_wait_ms", "rendered"})
 ERROR_KEYS = frozenset({"error", "reason", "tool_fault"})
 ERRORS = frozenset({"BAD_REQUEST", "NOT_FOUND", "METHOD_NOT_ALLOWED", "LENGTH_REQUIRED",
                     "PAYLOAD_TOO_LARGE", "VALIDATOR_UNAVAILABLE", "POLICY_UNAVAILABLE"})
 KEY_VERDICT_KEYS = frozenset({"status", "reason", "tenants", "seconds", "findings", "truncated"})
+#: #4570: a ``rendered`` that is not null — the split of the tree judged, its
+#: paths relative to --repo (the frame --config-subdir is in).
+RENDERED_KEYS = frozenset({"render_config", "out_dir", "files"})
+RENDERED_FILE_KEYS = frozenset({"path", "content_b64", "sha256"})
 ANSWER_REASONS = frozenset({*REJECT_REASONS, *UNAVAILABLE_REASONS, "policy_unusable"})
 
 
@@ -53,6 +100,29 @@ def validate_answer_problem(status: int, doc: object) -> Optional[str]:
     kv = doc.get("key_verdict")
     if kv is not None and (not isinstance(kv, dict) or set(kv) - KEY_VERDICT_KEYS):
         return "a key_verdict outside the closed set"
+    return rendered_problem(doc.get("rendered"))
+
+
+def rendered_problem(rendered: object) -> Optional[str]:
+    """Why *rendered* (a verdict's ``rendered``) is not null or of the
+    closed shape: ``render_config``, ``out_dir`` and ``files``, each file
+    ``{path, content_b64, sha256}``, sorted by path, none twice."""
+    if rendered is None:
+        return None
+    if not isinstance(rendered, dict) or set(rendered) != RENDERED_KEYS:
+        return "a rendered outside the closed set"
+    files = rendered["files"]
+    if not (isinstance(rendered["render_config"], str) and isinstance(rendered["out_dir"], str)
+            and isinstance(files, list)):
+        return "a rendered of the wrong types"
+    paths = []
+    for f in files:
+        if not isinstance(f, dict) or set(f) != RENDERED_FILE_KEYS \
+                or not all(isinstance(f[k], str) for k in RENDERED_FILE_KEYS):
+            return "a rendered file outside the closed set"
+        paths.append(f["path"])
+    if paths != sorted(set(paths)):
+        return "rendered files not sorted by path, or one twice"
     return None
 
 #: The constant part of a ``tool_fault`` message (#3862); what follows is
@@ -191,6 +261,9 @@ class ValidateRequest:
     base_commit: str
     writes: tuple[Write, ...]
     deadline_ms: int
+    #: #4570: on a pass, also split the judged tree with the base commit's
+    #: render config (``RENDER_CONFIG_FILE``) and answer the files.
+    render: bool = False
 
 
 def path_problem(path: object) -> Optional[str]:
@@ -225,7 +298,7 @@ def parse_validate_request(body: bytes, object_format: str,
         raise RequestError(f"body is not JSON: {exc}") from None
     if not isinstance(doc, dict):
         raise RequestError("body must be a JSON object")
-    unknown = sorted(set(doc) - {"base_commit", "writes", "deadline_ms"})
+    unknown = sorted(set(doc) - {"base_commit", "writes", "deadline_ms", "render"})
     if unknown:
         raise RequestError(f"unknown field(s): {', '.join(unknown)}")
     for key in ("base_commit", "writes", "deadline_ms"):
@@ -246,6 +319,10 @@ def parse_validate_request(body: bytes, object_format: str,
         raise RequestError("deadline_ms must be an integer (milliseconds)")
     if not 0 <= deadline <= MAX_DEADLINE_MS:
         raise RequestError(f"deadline_ms must be between 0 and {MAX_DEADLINE_MS}")
+
+    render = doc.get("render", False)
+    if not isinstance(render, bool):
+        raise RequestError("render must be a boolean")
 
     raw_writes = doc["writes"]
     if not isinstance(raw_writes, list):
@@ -288,7 +365,7 @@ def parse_validate_request(body: bytes, object_format: str,
         else:
             raise RequestError(
                 f"{where} must be {{path, content_b64}} or {{path, delete: true}}")
-    return ValidateRequest(commit, tuple(writes), deadline)
+    return ValidateRequest(commit, tuple(writes), deadline, render)
 
 
 def judgement_seconds(deadline_ms: int, max_seconds: float,

@@ -740,7 +740,7 @@ def read_confd_texts(texts: "list[str]") -> "list[tuple[Any, Any, tuple[str, str
 
 
 def _refusal_detail(e: _lib_consumer_read.ConsumerReadError) -> str:
-    return " | ".join(e.stderr_lines) or str(e)
+    return e.reason() or str(e)
 
 
 def _read_other(units: "list[Unit]", consumers: "frozenset[str]") -> None:

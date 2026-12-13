@@ -58,6 +58,7 @@ from _lib_io import (  # noqa: E402  (#1789; #3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
 import _lib_parse_cache  # noqa: E402  (ADR-036 step 4: one parse-tree document per run)
+from _lib_label import printable_lines  # noqa: E402  (#4774: a child's lines as shown)
 from _lib_parse_tree import ParseTreeError  # noqa: E402
 from _lib_tenant_values import (  # noqa: E402
     DA_GUARD_PREFIX,
@@ -428,7 +429,7 @@ def what_if_result(scanner: ConfDScanner, tid: str, draft: Path,
         raise WhatIfError("\n".join(
             [f"with the --what-if file {draft} at {flag} {rel}, the exporter's load skips "
              f"file(s) it reads today: {what} (the draft does not decode there)"]
-            + [f"{DA_GUARD_PREFIX}{safe_label(line)}" for line in run.stderr_lines]))
+            + [f"{DA_GUARD_PREFIX}{line}" for line in printable_lines(run.stderr_lines)]))
     if tid not in run.tenants:
         raise WhatIfError(
             f"with the --what-if file {draft} at {flag} {rel}, da-guard effective resolves "

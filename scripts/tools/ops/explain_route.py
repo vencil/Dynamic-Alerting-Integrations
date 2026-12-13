@@ -95,6 +95,7 @@ from _lib_python import detect_cli_lang  # noqa: E402
 from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
+from _lib_label import printable_stderr  # noqa: E402  (#4774: the one cut of a child's text)
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR, CallerError, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402
@@ -704,7 +705,7 @@ def run_amtool_trace(am_yml: str, root: dict, labels: dict[str, str], *,
         if res.returncode != 0:
             err = res.stderr.decode("utf-8", "replace")
             warn(f"amtool config {what} failed (rc={res.returncode}), so "
-                 f"Alertmanager did not route this alert: {(text + err).strip()}")
+                 f"Alertmanager did not route this alert: {printable_stderr(text + err)}")
             return None, "amtool gave no verdict"
         out[what] = text
     try:

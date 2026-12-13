@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"testing"
 )
@@ -35,6 +36,8 @@ type FakeValidateRequest struct {
 	BaseCommit string
 	Writes     []FakeWrite
 	DeadlineMS int64
+	// Render is the request's `render` (#4570); false when it sent none.
+	Render bool
 }
 
 // FakeGenerator is a fake generator service. Change the hooks with the
@@ -119,6 +122,25 @@ func PassVerdict(req FakeValidateRequest, policySHA *string) map[string]any {
 	return v
 }
 
+// FakeRendered is a verdict's `rendered` (#4570) in the service's wire
+// shape: renderConfig and outDir as given, files (path → content) sorted
+// by path, each with its base64 content and sha256. Set it on a verdict:
+// v["rendered"] = FakeRendered(...).
+func FakeRendered(renderConfig, outDir string, files map[string][]byte) map[string]any {
+	paths := make([]string, 0, len(files))
+	for p := range files {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	out := make([]map[string]any, 0, len(paths))
+	for _, p := range paths {
+		sum := sha256.Sum256(files[p])
+		out = append(out, map[string]any{"path": p, "content_b64": base64.StdEncoding.EncodeToString(files[p]),
+			"sha256": hex.EncodeToString(sum[:])})
+	}
+	return map[string]any{"render_config": renderConfig, "out_dir": outDir, "files": out}
+}
+
 // FindingsVerdict is a 200 `findings` with these findings (each a map in
 // the --findings-json entry shape) and configDir as the document's
 // config_dir.
@@ -136,7 +158,7 @@ func FindingsVerdict(req FakeValidateRequest, configDir string, findings ...map[
 // RejectedVerdict is a 200 `rejected` with reason.
 func RejectedVerdict(reason string) map[string]any {
 	return map[string]any{"result": "rejected", "reason": reason,
-		"rc": nil, "findings": nil, "validated": nil}
+		"rc": nil, "findings": nil, "validated": nil, "rendered": nil}
 }
 
 // Verdict is a 200 body with result and a `validated` naming req.
@@ -150,7 +172,7 @@ func Verdict(result string, req FakeValidateRequest, policySHA *string) map[stri
 	if policySHA != nil {
 		policy = *policySHA
 	}
-	return map[string]any{"result": result, "rc": nil, "findings": nil,
+	return map[string]any{"result": result, "rc": nil, "findings": nil, "rendered": nil,
 		"validated": map[string]any{"base_commit": req.BaseCommit, "files": files, "policy_sha256": policy}}
 }
 
@@ -182,12 +204,13 @@ func (f *FakeGenerator) serve(w http.ResponseWriter, r *http.Request) {
 				ContentB64 string `json:"content_b64"`
 			} `json:"writes"`
 			DeadlineMS int64 `json:"deadline_ms"`
+			Render     bool  `json:"render"`
 		}
 		if err := json.Unmarshal(raw, &wire); err != nil {
 			reply(400, map[string]any{"error": "BAD_REQUEST"})
 			return
 		}
-		req := FakeValidateRequest{BaseCommit: wire.BaseCommit, DeadlineMS: wire.DeadlineMS}
+		req := FakeValidateRequest{BaseCommit: wire.BaseCommit, DeadlineMS: wire.DeadlineMS, Render: wire.Render}
 		for _, wr := range wire.Writes {
 			c, err := base64.StdEncoding.DecodeString(wr.ContentB64)
 			if err != nil {
@@ -212,7 +235,7 @@ func (f *FakeGenerator) serve(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		if hook == nil {
 			reply(200, map[string]any{"policy": map[string]any{"configured": false, "available": true},
-				"tool_fault": nil, "ready": true})
+				"tool_fault": nil, "ready": true, "capabilities": []string{"render"}})
 			return
 		}
 		status, body := hook()

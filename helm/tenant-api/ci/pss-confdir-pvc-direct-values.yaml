@@ -3,10 +3,13 @@
 # if/with/range on .Values in a workload template needs a value here
 # (TestWorkloadConditionalsAreExercised). Not a deployment example.
 # No gitRepoUrl (so the git-gc-off init container renders), a pvc conf.d, and
-# the `direct` arm of writeBack.mode.
+# the `direct` arm of writeBack.mode, with conf.d in a subdirectory of the
+# repository (confDir.configSubdir, the `da-tools init --deploy kustomize`
+# layout, #4570).
 gitRepoUrl: ""
 confDir:
   type: pvc
+  configSubdir: conf.d
 writeBack:
   mode: direct
   directAcknowledgeNotDelivered: true

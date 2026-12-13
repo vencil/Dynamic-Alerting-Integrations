@@ -1406,15 +1406,10 @@ keys:
     pack: jvm
     value: 80
     unit: '%'
-    desc: 'Heap memory warning: the whole heap as % of its max, fullest JVM (#3928: pools summed before dividing)'
+    desc: 'Heap memory warning: the fullest long-lived heap space as % of its max, fullest JVM (#3976: per pool, allocation pools left out)'
     metric_class: saturation
     arming: operator
     portability: portable
-    blocker:
-      kind: aggregation_bug
-      tracking: 3976
-      reason: "Micrometer's per-pool limits do not add up to the heap limit: on Parallel GC with default flags the reading stays below 95 until OutOfMemoryError, on OpenJ9 balanced it reads about a quarter"
-      reason_zh: "Micrometer 的逐 pool 上限加總不等於 heap 上限：Parallel GC 預設旗標下到 OutOfMemoryError 都讀不到 95，OpenJ9 balanced 讀成約四分之一"
   jvm_threads:
     pack: jvm
     value: 500

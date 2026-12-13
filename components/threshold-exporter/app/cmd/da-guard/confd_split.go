@@ -13,7 +13,16 @@ package main
 // with k8s.io/apimachinery's own rules; and the manifest is serialized with
 // sigs.k8s.io/yaml, the library kubectl writes `-o yaml` with. Nothing here
 // shells out, and nothing re-reads a file: every shard is built from the
-// bytes the walk read, so a name always describes the content it ships.
+// bytes the walk read with their line endings normalized (lfLineEndings),
+// so a name always describes the content it ships.
+//
+// Why normalized: the same commit is split in three places that can see
+// different line endings — a customer's CI splits its checkout, the
+// pre-commit hook splits the working tree, and the generator service splits
+// the git objects — and a checkout's line endings are its clone's own
+// choice (a Windows clone with core.autocrlf=true writes CRLF). With CRLF
+// read as LF, the split is the same whatever line endings a copy has, and
+// no git attribute has to pin them.
 
 import (
 	"bytes"
@@ -119,6 +128,48 @@ type confdSplitOut struct {
 func isShardBoundary(key string) bool {
 	sum := sha256.Sum256([]byte(key))
 	return binary.BigEndian.Uint16(sum[:2])%shardBoundaryEvery == 0
+}
+
+// crRunBeforeLF is in every file whose line ending is a run of more than
+// one CR before LF: the files confd-split refuses (see its caller).
+var crRunBeforeLF = []byte("\r\r\n")
+
+// lfLineEndings returns a copy of b with every run of CRs that ends a line
+// ("\r\n", "\r\r\n", ...) read as one LF ("\n"); a CR not followed (after
+// any further CRs) by LF stays. The one place a shipped file's bytes are
+// made (see the file comment for why): its size, its key's value, the shard
+// hash and the manifest all see these bytes. Never nil, so an empty file
+// ships as an empty value.
+//
+// Why a whole run and not one CRLF: the result must not depend on how many
+// line-ending conversions a copy went through. git commits a text file with
+// one CRLF->LF pass, so the hook (working tree W) and the CI (a checkout of
+// clean(W)) only agree if N(W) == N(clean(W)); a single ReplaceAll turns
+// "\r\r\n" into "\r\n" in W but into "\n" via clean, and is not idempotent
+// either. Collapsing the run makes N idempotent and gives N∘clean == N and
+// N∘(an autocrlf smudge, LF->CRLF) == N. confd-split itself refuses a
+// file holding such a run (crRunBeforeLF) before it gets here: what it
+// ships is only ever a CRLF->LF of the file, which keeps its meaning.
+func lfLineEndings(b []byte) []byte {
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\r' {
+			out = append(out, b[i])
+			continue
+		}
+		j := i
+		for j < len(b) && b[j] == '\r' {
+			j++
+		}
+		if j < len(b) && b[j] == '\n' {
+			out = append(out, '\n')
+			i = j
+			continue
+		}
+		out = append(out, b[i:j]...)
+		i = j - 1
+	}
+	return out
 }
 
 // planShards returns the keys of each shard, in order, for values of
@@ -663,15 +714,44 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		return exitFindings
 	}
 
+	// A CR is a line break to YAML, so "\r\r\n" is two breaks, and git
+	// itself does not keep them: committing a text file drops one CR before
+	// each LF (a\r\r\n is committed as a\r\n, one break). The working
+	// tree the hook splits and the commit the CI and the service split then
+	// say different things, and lfLineEndings' one LF would differ from
+	// both (two distinct tenant IDs can become one). CRLF -> LF keeps what
+	// a file says; a file with a longer run is refused, so it is fixed at
+	// the source rather than read three ways.
+	var crRuns []string
+	for _, rel := range rels {
+		if bytes.Contains(scan.Files[rel].Data, crRunBeforeLF) {
+			crRuns = append(crRuns, rel)
+		}
+	}
+	if len(crRuns) > 0 {
+		fmt.Fprintf(errOut, "%s %s: %d file(s) end a line with more than one CR before its LF; YAML reads "+
+			"each CR as a line break, so normalizing the line ending would change what the file says (a "+
+			"tenant ID, a value); save them with LF or CRLF line endings:\n", programName, confdSplitCmd, len(crRuns))
+		for _, rel := range crRuns {
+			fmt.Fprintf(errOut, "  %s\n", rel)
+		}
+		return exitFindings
+	}
+
 	values := map[string][]byte{}
 	var big []string
 	for _, rel := range rels {
-		data := scan.Files[rel].Data
-		if data == nil {
-			data = []byte{}
-		}
+		raw := scan.Files[rel].Data
+		data := lfLineEndings(raw)
 		if len(data) > shardDataLimitBytes {
-			big = append(big, fmt.Sprintf("%s: %d bytes", rel, len(data)))
+			// The limit is on what ships: the bytes after line endings are
+			// normalized. Say so, and give the size as read too when it
+			// differs, so the number can be checked against the file.
+			l := fmt.Sprintf("%s: %d bytes after line endings are normalized", rel, len(data))
+			if len(raw) != len(data) {
+				l += fmt.Sprintf(" (%d bytes as read)", len(raw))
+			}
+			big = append(big, l)
 		}
 		values[keys[rel]] = data
 	}

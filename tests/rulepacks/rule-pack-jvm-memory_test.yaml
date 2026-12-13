@@ -1,21 +1,30 @@
-# promtool unit test — JVM heap as % of its max, measured on the whole heap (#3928).
+# promtool unit test — JVM heap: the fullest long-lived heap space as % of its
+# max (#3976; whole heap before it, #3928).
 # Run: promtool test rules tests/rulepacks/rule-pack-jvm-memory_test.yaml
 #
-# The observed series is tenant:jvm_memory_used:percent = used / max of the
-# WHOLE heap, fullest JVM per tenant.
-#   - t-pools: Micrometer, one series per heap pool (Parallel GC shape). Eden
-#     95/100, Survivor 5/20, Old 100/880 → 200/1000 = 20 %. Per series the
-#     fullest pool reads 95 % and fires — this tenant is what turns the test
-#     red if the pools stop being summed.
-#   - t-g1: Micrometer with G1: Eden and Survivor report max -1, Old 800/1000.
-#     Used 60 + 40 + 800 = 900 over the one real limit → 90 %. Summing the -1s
-#     into the max reads 900/998; dropping the unlimited pools from the used
-#     sum reads 80 %, which does not fire.
-#   - t-zgen: Micrometer with generational ZGC: BOTH pools report the whole
-#     heap limit (Old 840/1024, Young 136/1024) → 976/1024 = 95.3125 %. Summing
-#     both limits reads 47.7 % and can never reach a threshold.
+# The observed series is tenant:jvm_memory_used:percent = used / max per heap
+# pool, allocation pools (eden / survivor / young / nursery, any case) left
+# out, fullest JVM per tenant. A JVM with one series for the whole heap reads
+# that series.
+#   - t-pools: Micrometer, Parallel GC shape. Eden 95/100, Survivor 5/20, Old
+#     110/880 → 12.5 %. Reading every pool reads Eden, 95 %, and fires.
+#   - t-parfull: Parallel GC with its old generation full. Eden 10/400 (the
+#     size Eden MAY grow to), Survivor 0/50, Old 582/600 → 97 %, both tiers.
+#     The pools summed read 592/1050 = 56 % and fire neither (#3976).
+#   - t-g1: Micrometer with G1: Eden and Survivor report max -1, Old 900/1000
+#     → 90 %, the warning only. The pools summed read 100 % and fire the
+#     critical too.
+#   - t-zgen: generational ZGC: BOTH pools report the whole heap limit (Old
+#     840/1024, Young 136/1024) → Old, 82.03125 %.
 #   - t-shen: the same shape under generational Shenandoah (pools
-#     "Shenandoah Young Gen" / "Shenandoah Old Gen"), 136 + 840 over 1024.
+#     "Shenandoah Young Gen" / "Shenandoah Old Gen"), with the young
+#     generation at 1000/1024: reading it reads 97.7 %. Old → 82.03125 %.
+#   - t-j9gencon: OpenJ9 gencon pool names (nursery-allocate 59/60,
+#     nursery-survivor 10/12, tenured-SOA 900/1000, tenured-LOA 0/24) → 90 %.
+#     Reading the nursery reads 98.3 %.
+#   - t-j9bal: OpenJ9 balanced, lower-case names: balanced-eden 95/100,
+#     balanced-survivor 5/10, balanced-old 300/1000 → 30 %, no alert. A
+#     case-sensitive exclusion reads balanced-eden, 95 %, and fires.
 #   - t-two: two JVMs, one at 30 %, one at 90 % → the fuller one, 90 %. Summing
 #     across JVMs reads 60 %.
 #   - t-pods: two JVMs whose series differ ONLY by `pod` (same instance), 30 %
@@ -51,7 +60,7 @@ tests:
       - series: 'jvm_memory_max_bytes{tenant="t-pools", instance="app-0", area="heap", id="PS Survivor Space"}'
         values: '20x60'
       - series: 'jvm_memory_used_bytes{tenant="t-pools", instance="app-0", area="heap", id="PS Old Gen"}'
-        values: '100x60'
+        values: '110x60'
       - series: 'jvm_memory_max_bytes{tenant="t-pools", instance="app-0", area="heap", id="PS Old Gen"}'
         values: '880x60'
       - series: 'user_threshold{tenant="t-pools", component="jvm", metric="memory", severity="warning"}'
@@ -66,13 +75,65 @@ tests:
       - series: 'jvm_memory_max_bytes{tenant="t-g1", instance="app-0", area="heap", id="G1 Survivor Space"}'
         values: '-1x60'
       - series: 'jvm_memory_used_bytes{tenant="t-g1", instance="app-0", area="heap", id="G1 Old Gen"}'
-        values: '800x60'
+        values: '900x60'
       - series: 'jvm_memory_max_bytes{tenant="t-g1", instance="app-0", area="heap", id="G1 Old Gen"}'
         values: '1000x60'
       - series: 'user_threshold{tenant="t-g1", component="jvm", metric="memory", severity="warning"}'
         values: '80x60'
       - series: 'user_threshold{tenant="t-g1", component="jvm", metric="memory", severity="critical"}'
         values: '95x60'
+
+      - series: 'jvm_memory_used_bytes{tenant="t-parfull", instance="app-0", area="heap", id="PS Eden Space"}'
+        values: '10x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-parfull", instance="app-0", area="heap", id="PS Eden Space"}'
+        values: '400x60'
+      - series: 'jvm_memory_used_bytes{tenant="t-parfull", instance="app-0", area="heap", id="PS Survivor Space"}'
+        values: '0x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-parfull", instance="app-0", area="heap", id="PS Survivor Space"}'
+        values: '50x60'
+      - series: 'jvm_memory_used_bytes{tenant="t-parfull", instance="app-0", area="heap", id="PS Old Gen"}'
+        values: '582x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-parfull", instance="app-0", area="heap", id="PS Old Gen"}'
+        values: '600x60'
+      - series: 'user_threshold{tenant="t-parfull", component="jvm", metric="memory", severity="warning"}'
+        values: '80x60'
+      - series: 'user_threshold{tenant="t-parfull", component="jvm", metric="memory", severity="critical"}'
+        values: '95x60'
+
+      - series: 'jvm_memory_used_bytes{tenant="t-j9gencon", instance="app-0", area="heap", id="nursery-allocate"}'
+        values: '59x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-j9gencon", instance="app-0", area="heap", id="nursery-allocate"}'
+        values: '60x60'
+      - series: 'jvm_memory_used_bytes{tenant="t-j9gencon", instance="app-0", area="heap", id="nursery-survivor"}'
+        values: '10x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-j9gencon", instance="app-0", area="heap", id="nursery-survivor"}'
+        values: '12x60'
+      - series: 'jvm_memory_used_bytes{tenant="t-j9gencon", instance="app-0", area="heap", id="tenured-SOA"}'
+        values: '900x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-j9gencon", instance="app-0", area="heap", id="tenured-SOA"}'
+        values: '1000x60'
+      - series: 'jvm_memory_used_bytes{tenant="t-j9gencon", instance="app-0", area="heap", id="tenured-LOA"}'
+        values: '0x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-j9gencon", instance="app-0", area="heap", id="tenured-LOA"}'
+        values: '24x60'
+      - series: 'user_threshold{tenant="t-j9gencon", component="jvm", metric="memory", severity="warning"}'
+        values: '80x60'
+
+      - series: 'jvm_memory_used_bytes{tenant="t-j9bal", instance="app-0", area="heap", id="balanced-eden"}'
+        values: '95x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-j9bal", instance="app-0", area="heap", id="balanced-eden"}'
+        values: '100x60'
+      - series: 'jvm_memory_used_bytes{tenant="t-j9bal", instance="app-0", area="heap", id="balanced-survivor"}'
+        values: '5x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-j9bal", instance="app-0", area="heap", id="balanced-survivor"}'
+        values: '10x60'
+      - series: 'jvm_memory_used_bytes{tenant="t-j9bal", instance="app-0", area="heap", id="balanced-old"}'
+        values: '300x60'
+      - series: 'jvm_memory_max_bytes{tenant="t-j9bal", instance="app-0", area="heap", id="balanced-old"}'
+        values: '1000x60'
+      - series: 'user_threshold{tenant="t-j9bal", component="jvm", metric="memory", severity="warning"}'
+        values: '80x60'
+
 
       - series: 'jvm_memory_used_bytes{tenant="t-zgen", instance="app-0", area="heap", id="ZGC Old Generation"}'
         values: '840x60'
@@ -90,7 +151,7 @@ tests:
       - series: 'jvm_memory_max_bytes{tenant="t-shen", instance="app-0", area="heap", id="Shenandoah Old Gen"}'
         values: '1024x60'
       - series: 'jvm_memory_used_bytes{tenant="t-shen", instance="app-0", area="heap", id="Shenandoah Young Gen"}'
-        values: '136x60'
+        values: '1000x60'
       - series: 'jvm_memory_max_bytes{tenant="t-shen", instance="app-0", area="heap", id="Shenandoah Young Gen"}'
         values: '1024x60'
       - series: 'user_threshold{tenant="t-shen", component="jvm", metric="memory", severity="warning"}'
@@ -210,7 +271,13 @@ tests:
         eval_time: 10m
         exp_samples:
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-pools"}'
-            value: 20
+            value: 12.5
+          - labels: 'tenant:jvm_memory_used:percent{tenant="t-parfull"}'
+            value: 97
+          - labels: 'tenant:jvm_memory_used:percent{tenant="t-j9gencon"}'
+            value: 90
+          - labels: 'tenant:jvm_memory_used:percent{tenant="t-j9bal"}'
+            value: 30
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-g1"}'
             value: 90
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-two"}'
@@ -222,9 +289,9 @@ tests:
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-equal"}'
             value: 80
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-zgen"}'
-            value: 95.3125
+            value: 82.03125
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-shen"}'
-            value: 95.3125
+            value: 82.03125
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-pods"}'
             value: 90
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-crit"}'
@@ -254,7 +321,13 @@ tests:
             value: 1
           - labels: '{alertname="JVMMemoryPressure", tenant="t-crit-equal", severity="warning"}'
             value: 1
+          - labels: '{alertname="JVMMemoryPressure", tenant="t-parfull", severity="warning"}'
+            value: 1
+          - labels: '{alertname="JVMMemoryPressure", tenant="t-j9gencon", severity="warning"}'
+            value: 1
           - labels: '{alertname="JVMMemoryPressureCritical", tenant="t-crit", severity="critical"}'
+            value: 1
+          - labels: '{alertname="JVMMemoryPressureCritical", tenant="t-parfull", severity="critical"}'
             value: 1
 
       # for: is 5m on the warning, 3m on the critical.
@@ -266,21 +339,21 @@ tests:
         eval_time: 2m30s
         exp_samples:
           - labels: '{alertname="JVMMemoryPressure"}'
-            value: 8
+            value: 10
           - labels: '{alertname="JVMMemoryPressureCritical"}'
-            value: 1
+            value: 2
       # At 4m the critical has fired; the warning has not.
       - expr: count by(alertname) (ALERTS{alertstate="firing", alertname=~"JVMMemoryPressure|JVMMemoryPressureCritical"})
         eval_time: 4m
         exp_samples:
           - labels: '{alertname="JVMMemoryPressureCritical"}'
-            value: 1
+            value: 2
       # By 7m the warning has fired too: its for: is not longer than 5m.
       - expr: count by(alertname) (ALERTS{alertstate="firing", alertname=~"JVMMemoryPressure|JVMMemoryPressureCritical"})
         eval_time: 7m
         exp_samples:
           - labels: '{alertname="JVMMemoryPressure"}'
-            value: 8
+            value: 10
           - labels: '{alertname="JVMMemoryPressureCritical"}'
-            value: 1
+            value: 2
 

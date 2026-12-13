@@ -822,9 +822,9 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                                                 'metric_class': 'latency'},
                         'jvm_memory': {'value': 80,
                                        'unit': '%',
-                                       'desc': 'Heap memory warning: the whole heap as % of its '
-                                               'max, fullest JVM (#3928: pools summed before '
-                                               'dividing)',
+                                       'desc': 'Heap memory warning: the fullest long-lived heap '
+                                               'space as % of its max, fullest JVM (#3976: per '
+                                               'pool, allocation pools left out)',
                                        'metric_class': 'saturation'},
                         'jvm_threads': {'value': 500,
                                         'unit': 'count',

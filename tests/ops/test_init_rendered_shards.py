@@ -62,13 +62,14 @@ _RENDER_CONFIG = "da-render.yaml"
 _DIFF = 'diff -ru "$rendered" "$copy/$rendered"'
 
 
-def _init(out: Path, *extra: str) -> None:
+def _init(out: Path, *extra: str) -> str:
     proc = subprocess.run(
         [sys.executable, str(INIT), "--ci", "both", "--deploy", "kustomize",
          "--tenants", "t-one", "--rule-packs", "mariadb", "--non-interactive",
          "-o", str(out), *extra],
         capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
     assert proc.returncode == 0, proc.stderr[-800:]
+    return proc.stdout
 
 
 @pytest.fixture
@@ -785,3 +786,172 @@ def test_init_takes_a_dns_1123_label_namespace(tmp_path, da_guard_env, namespace
     out = tmp_path / "repo"
     _init(out, "--namespace", namespace)
     assert yaml.safe_load((out / _RENDER_CONFIG).read_text(encoding="utf-8"))["namespace"] == namespace
+
+
+# ── #4570: line endings do not change the split ─────────────────────────
+
+_GIT_ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=True,
+                          text=True, encoding="utf-8", timeout=TIMEOUT_S, env=_GIT_ENV).stdout
+
+
+def _split_here(repo: Path) -> None:
+    """The pre-commit hook's split: the working tree's conf.d."""
+    subprocess.run([os.environ["DA_GUARD_BINARY"], "confd-split", "--config-dir", str(repo / "conf.d"),
+                    "--render-config", str(repo / _RENDER_CONFIG)],
+                   capture_output=True, check=True, timeout=TIMEOUT_S)
+
+
+def _sh_item(repo: Path, item: str, bin_dir: Path, config_dir: str) -> subprocess.CompletedProcess:
+    """A GitLab `script:` item under the POSIX `sh -e` on PATH (dash on
+    ubuntu; the da-tools image runs it in busybox's, not bash), else bash
+    where no `sh` is on PATH."""
+    sh = shutil.which("sh") or shutil.which("bash")
+    assert sh
+    env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+               CONFIG_DIR=config_dir, DA_TOOLS_IMAGE="example/da-tools:old")
+    return subprocess.run([sh, "-e", "-c", item], cwd=str(repo), capture_output=True,
+                          text=True, encoding="utf-8", env=env, timeout=TIMEOUT_S)
+
+
+def _ci_compare(repo: Path, tmp_path: Path, dispatcher: Path, tag: str
+                ) -> list[subprocess.CompletedProcess]:
+    """The generated validate comparison, run from *repo*: GitHub's step
+    and GitLab's item."""
+    gh, _ = _run_gh(repo, repo, _gh_step(repo, "validate", _GH_SPLIT_STEP),
+                    _docker(tmp_path / f"gh-bin-{tag}"))
+    doc = _gitlab(repo)
+    gl = _sh_item(repo, _validate_split_item(doc), dispatcher, doc["variables"]["CONFIG_DIR"])
+    return [gh, gl]
+
+
+@pytest.mark.parametrize("checkout", ["autocrlf", "eol-crlf"])
+def test_a_crlf_conf_d_resplits_to_the_committed_split(tmp_path, da_guard_env, dispatcher, checkout):
+    """#4570: the repository init made needs no .gitattributes, and a CRLF
+    checkout of it passes the generated CI comparison, GitHub's and GitLab's:
+    a `core.autocrlf=true` clone, or any clone of a repository with
+    `* text=auto eol=crlf`, holds conf.d and the committed `rendered/` with
+    CRLF; confd-split reads CRLF as LF and the comparison drops the
+    committed side's CRs. Still red on a conf.d change without a re-render.
+    The hook's split of a working tree saved with CRLF is the committed
+    `rendered/`, byte for byte."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "core.autocrlf", "false")
+    _init(repo)
+    assert not list(repo.rglob(".gitattributes"))
+    clone_config = ["core.autocrlf=true"]
+    if checkout == "eol-crlf":
+        (repo / ".gitattributes").write_text("* text=auto eol=crlf\n", encoding="utf-8")
+        clone_config = ["core.autocrlf=false"]
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "init")
+    rendered = _files(repo / _RENDERED)
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", *(a for c in clone_config for a in ("--config", c)),
+                    str(repo), str(clone)],
+                   capture_output=True, check=True, timeout=TIMEOUT_S, env=_GIT_ENV)
+    # The case at hand: both sides of the comparison are CRLF in the checkout.
+    assert b"\r\n" in (clone / "conf.d" / "t-one.yaml").read_bytes()
+    for name, body in _files(clone / _RENDERED).items():
+        assert b"\r\n" in body, name
+    for proc in _ci_compare(clone, tmp_path, dispatcher, "green"):
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+    # Red is still red, and says why, with the committed path in the diff.
+    (clone / "conf.d" / "t-two.yaml").write_bytes(b"tenants:\r\n  t-two: {}\r\n")
+    for proc in _ci_compare(clone, tmp_path, dispatcher, "red"):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        out = proc.stdout + proc.stderr
+        assert f"{_RENDERED} is not the split of conf.d" in out, out
+        assert f"--- {_RENDERED}/configmaps.yaml" in out, out
+    # The hook: the working tree's conf.d saved with CRLF splits to what is
+    # committed.
+    confd = sorted(p for p in (repo / "conf.d").rglob("*.yaml") if p.is_file())
+    assert confd
+    for p in confd:
+        p.write_bytes(p.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    _split_here(repo)
+    assert _files(repo / _RENDERED) == rendered
+
+
+def test_the_comparison_reads_files_on_one_side_only(kust_repo, tmp_path, dispatcher):
+    """The comparison spans every file under the out-dir: a file only the
+    commit has, or a committed shard missing, is red."""
+    extra = kust_repo / _RENDERED / "stale.yaml"
+    extra.write_text("x: 1\n", encoding="utf-8")
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "extra"):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert "stale.yaml" in proc.stdout + proc.stderr
+    extra.unlink()
+    (kust_repo / _RENDERED / "values.yaml").unlink()
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "missing"):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert "values.yaml" in proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize("name", ["values.yaml.lf", "configmaps.yaml.lf", ".lf"])
+def test_a_committed_file_named_like_the_rewrite_s_temporary_is_still_compared(
+        kust_repo, tmp_path, dispatcher, name):
+    """The CR-dropping rewrite names no file of the compared tree: an extra
+    committed file called `<shard>.lf` (what a rewrite via "$f.lf" would
+    overwrite and move away) is still a file only the commit has — red."""
+    extra = kust_repo / _RENDERED / name
+    extra.write_text("x: 1\n", encoding="utf-8")
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, name):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert name in proc.stdout + proc.stderr
+
+
+def test_a_cr_inside_a_committed_line_is_a_difference(kust_repo, tmp_path, dispatcher):
+    """Only the CR that ends a line is ignored: YAML reads a lone CR as a
+    line break, so a committed shard with one inside a line of a value is
+    still valid YAML that ships content conf.d does not have — and the
+    comparison is red."""
+    shards = kust_repo / _RENDERED / "configmaps.yaml"
+    body = shards.read_bytes()
+    # A content line of a block scalar value with a run of spaces inside it
+    # at least as wide as its indent: a CR before that run makes the rest a
+    # line of its own — still valid YAML, one line more — and dropping every
+    # CR (what the comparison must not do) gives back the committed bytes.
+    lines = body.split(b"\n")
+    for i, line in enumerate(lines):
+        indent = len(line) - len(line.lstrip(b" "))
+        at = line.find(b" " * indent, indent + 1) if indent >= 4 else -1
+        if at > indent and line[at - 1:at] != b" ":
+            break
+    else:
+        raise AssertionError("no content line with an inner run of spaces")
+    lines[i] = line[:at] + b"\r" + line[at:]
+    tampered = b"\n".join(lines)
+    assert tampered.replace(b"\r", b"") == body
+    before = [d for d in yaml.safe_load_all(body) if d]
+    after = [d for d in yaml.safe_load_all(tampered) if d]
+    assert [d["metadata"]["name"] for d in after] == [d["metadata"]["name"] for d in before]
+    assert [d.get("data") for d in after] != [d.get("data") for d in before]
+    shards.write_bytes(tampered)
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, "lone-cr"):
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert "configmaps.yaml" in proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize("case", ["green", "red", "split-fails"])
+def test_the_comparison_leaves_no_temporary_directory(kust_repo, tmp_path, dispatcher,
+                                                      monkeypatch, case):
+    """The copies the check makes go on exit, whichever way it ends: green,
+    red on a difference, or stopped earlier by a split that fails."""
+    tmp = tmp_path / "tmpdir"
+    tmp.mkdir()
+    monkeypatch.setenv("TMPDIR", str(tmp))
+    if case == "red":
+        (kust_repo / _RENDERED / "values.yaml").write_text("x: 1\n", encoding="utf-8")
+    elif case == "split-fails":
+        (kust_repo / "conf.d" / "t-one.yaml").write_text("tenants: [\n", encoding="utf-8")
+    want = {"green": {0}, "red": {1}, "split-fails": {1, 2}}[case]
+    for proc in _ci_compare(kust_repo, tmp_path, dispatcher, case):
+        assert proc.returncode in want, proc.stdout + proc.stderr
+    assert list(tmp.iterdir()) == []

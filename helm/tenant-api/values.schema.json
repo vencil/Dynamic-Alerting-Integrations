@@ -181,6 +181,10 @@
           "description": "Removed (#1018). Kept as a key so values started from `helm show values` (which carried hostPath: \"\") still render; any non-empty value fails the render with migration steps.",
           "type": "string"
         },
+        "configSubdir": {
+          "description": "conf.d's path inside the repository the volume holds (#4570); \"\" = the repository root. `conf.d` for a repository made by `da-tools init --deploy kustomize`. The template fails on an absolute path, an empty, \".\" or \"..\" segment, or a character outside A-Z a-z 0-9 . _ - in a segment (tenant-api.configSubdir).",
+          "type": "string"
+        },
         "pvc": {
           "type": "object",
           "additionalProperties": false,

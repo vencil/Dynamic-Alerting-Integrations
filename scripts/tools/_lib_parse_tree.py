@@ -131,6 +131,7 @@ from typing import Any, Callable, Iterable, Iterator, Mapping, Optional
 from _lib_godispatch import DA_GUARD  # noqa: E402  (da-guard's resolution)
 from _lib_consumer_read import DA_GUARD_ENV  # noqa: E402  (the env-name register, #3424)
 import _lib_tool_fault  # noqa: E402  (#3862: where "da-guard did not run" is recorded)
+from _lib_label import child_text, printable_stderr  # noqa: E402  (#4774)
 from _lib_validation import ShapeError, error_text, shown_file, shown_key, shown_value  # noqa: E402  (#3961)
 
 SUBCOMMAND = "parse-tree"
@@ -409,7 +410,7 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
     except OSError as e:
         _fault(sub, _lib_tool_fault.os_error_reason(e, exe))
         raise ParseTreeError(f"da-guard could not be run ({exe}): {e}") from e
-    stderr = proc.stderr.decode("utf-8", errors="backslashreplace").strip()
+    stderr = child_text(proc.stderr).strip()
     # #3862: the Go runtime's own memory end is recorded as such (the
     # judgement rejects that write as memory); any other signal is a fault.
     end = _lib_tool_fault.end_reason(proc.returncode, proc.stderr, limited)
@@ -433,8 +434,12 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
         if proc.returncode == 2 and not _accepts(cmd, timeout):
             older = (f" — this da-guard does not know `{what}`: it is older "
                      "than this tool; upgrade or rebuild it")
+        # One line: only the line breaks fold (and each line's indent goes);
+        # spaces inside a line, a file name's own, are kept as they are.
+        said = " ".join(ln.strip(" \t") for ln in printable_stderr(stderr).splitlines()
+                        if ln.strip(" \t"))  # splitlines: U+2028/U+2029 break a line too
         msg = (f"da-guard {what} exited {proc.returncode}{older}"
-               + (f": {' '.join(stderr.split())}" if stderr else ""))
+               + (f": {said}" if said else ""))
         if older:
             _fault(sub, "stale")
             raise NotThisDocument(msg, older=True)
@@ -992,7 +997,9 @@ class Tree:
     entries: "tuple[Entry, ...]" = ()
     da_guard_version: Optional[str] = None
     #: Tree mode: the walk's identity — what the exporter reports as
-    #: config_hash in /api/v1/config/identity for this tree (#4042). None
+    #: config_hash in /api/v1/config/identity for this tree (#4042), for
+    #: the same bytes: a pod mounting confd-split's shards serves conf.d with
+    #: CRLF read as LF, so a checkout with CRLF files differs from it. None
     #: in file mode.
     config_hash: Optional[str] = None
 
@@ -1580,6 +1587,39 @@ def confd_split(config_dir: "Path | str", out_dir: "Path | str", namespace: str,
     _run_stdout([CONFD_SPLIT, "--config-dir", str(config_dir), "--out-dir", str(out_dir),
                  "--namespace", namespace], binary, timeout, what=CONFD_SPLIT,
                 accept=frozenset({0, 1}))
+
+
+def render_out_dir(render_config: "Path | str", binary: Optional[str] = None,
+                   timeout: Optional[float] = None) -> str:
+    """#4570: where `confd-split --render-config` writes the split, as
+    da-guard answers it (`--print out_dir`: its fixed `renderOutDirRel` beside
+    the file, joined as a path the caller can open) — never a copy of that
+    convention here. Raises as `run` does; a render config da-guard refuses
+    (a key too many, a name that is no object name, …) is its exit 2,
+    `TreeRefused`, with da-guard's reason in the message."""
+    raw = _run_stdout([CONFD_SPLIT, "--render-config", str(render_config), "--print", "out_dir"],
+                      binary, timeout, what=CONFD_SPLIT)
+    try:
+        out = raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        _fault(CONFD_SPLIT, "bad_output")
+        raise ParseTreeError(f"da-guard {CONFD_SPLIT} --print out_dir printed no path "
+                             f"this tool can read ({error_text(e)})") from e
+    path = out[:-1] if out.endswith("\n") else out
+    if not path or "\n" in path:
+        _fault(CONFD_SPLIT, "bad_output")
+        raise ParseTreeError(f"da-guard {CONFD_SPLIT} --print out_dir printed no single path")
+    return path
+
+
+def confd_split_render(config_dir: "Path | str", render_config: "Path | str",
+                       binary: Optional[str] = None, timeout: Optional[float] = None) -> None:
+    """#4570: `confd_split` with the namespace, the name prefix and the
+    out-dir taken from *render_config* (`--render-config`), as the
+    repository's pre-commit hook and CI check run it. Raises as
+    `confd_split` does (`InputRefused`: the tree cannot ship)."""
+    _run_stdout([CONFD_SPLIT, "--config-dir", str(config_dir), "--render-config", str(render_config)],
+                binary, timeout, what=CONFD_SPLIT, accept=frozenset({0, 1}))
 
 
 def is_encoded_mount(config_dir: "Path | str") -> bool:

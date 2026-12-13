@@ -15,7 +15,9 @@ correctness both live in the chart, so the chart is what these tests pin:
     render (the service's SO_PEERCRED check admits any same-uid peer, so the
     mount is the boundary).
   * the repository: the generator reads the conf-dir volume read-only, and its
-    --repo / --config-subdir agree with tenant-api's --git-dir / --config-dir.
+    --repo / --config-subdir agree with tenant-api's --git-dir / --config-dir,
+    for every confDir.configSubdir (#4570); a value outside the repository
+    fails the render.
   * work-dir is a DISK emptyDir; the deployment policy ConfigMap key is mounted
     at the same path in both containers and passed as --policy.
   * request = limit (render fails otherwise); gc.auto=0 on every repository
@@ -235,23 +237,73 @@ def test_only_generator_and_tenant_api_mount_the_socket_dir(shape) -> None:
 
 # ── the repository ───────────────────────────────────────────────────────────
 @_needs_helm
-def test_generator_reads_tenant_api_repository_read_only() -> None:
+@pytest.mark.parametrize("subdir", [None, "", "conf.d", "deploy/conf.d"],
+                         ids=["default", "root", "conf.d", "nested"])
+def test_generator_reads_tenant_api_repository_read_only(subdir) -> None:
     """--repo / --config-subdir must name what tenant-api's --git-dir /
-    --config-dir name. Today conf.d IS the repository root; if tenant-api's two
-    flags move, this fails until the generator's follow."""
-    pod = _pod(_render(*_ON))
+    --config-dir name, for every confDir.configSubdir (#4570): the default
+    (conf.d IS the repository root) and conf.d below it (the repository
+    `da-tools init --deploy kustomize` makes). If one side moves without the
+    other, this fails."""
+    shape = () if subdir is None else (f"confDir.configSubdir={subdir}",)
+    pod = _pod(_render(*_ON, *shape))
     ta, gen = _container(pod, "tenant-api"), _container(pod, "generator")
     git_dir, config_dir = tenant_api_setting(ta, "git-dir"), tenant_api_setting(ta, "config-dir")
     assert git_dir and config_dir
     assert _flag(gen, "repo") == git_dir
     rel = posixpath.relpath(config_dir, git_dir)
     assert _flag(gen, "config-subdir") == ("" if rel == "." else rel)
+    # the value lands where it says, not only consistently
+    assert _flag(gen, "config-subdir") == (subdir or "")
+    assert git_dir == "/conf.d"
     # the same volume tenant-api writes, read-only, at the path --repo names
     (ta_conf,) = [m for m in ta["volumeMounts"] if m["mountPath"] == git_dir]
     (gen_conf,) = _mounts(gen, ta_conf["name"])
     assert gen_conf["mountPath"] == git_dir and gen_conf.get("readOnly") is True
     assert gen["args"][0] == "generator-service"
     assert "command" not in gen  # the image's entrypoint dispatches it
+
+
+@_needs_helm
+@pytest.mark.parametrize("subdir", ["/conf.d", "../conf.d", "./conf.d", "conf.d/", "a//b", "a/./b", "a/../b"])
+def test_a_config_subdir_outside_the_repository_fails(subdir) -> None:
+    """#4570: confDir.configSubdir is relative, plain names joined by /:
+    anything else fails the render, naming the value."""
+    out = _helm(*_ON, f"confDir.configSubdir={subdir}")
+    assert out.returncode != 0, out.stdout[-2000:]
+    assert "confDir.configSubdir" in out.stderr and subdir in out.stderr, out.stderr
+
+
+# #4570: what a YAML reader or a shell would read otherwise — a `#` (a
+# comment: the generator got `--config-subdir=a`), `: ` (the args item became
+# a map), a trailing space (eaten), a backslash, a non-ASCII letter. Through a
+# values file, so `--set` parsing changes none of them.
+_ODD_SUBDIRS = ["a #b", "conf.d ", " conf.d", "a: b", "a\\b", "conf\u00e9.d", "a\tb", "a*b", "a'b", "a\"b"]
+
+
+@_needs_helm
+@pytest.mark.parametrize("subdir", _ODD_SUBDIRS, ids=[repr(v) for v in _ODD_SUBDIRS])
+def test_a_config_subdir_outside_the_name_characters_fails(tmp_path: Path, subdir: str) -> None:
+    """Each segment is A-Z a-z 0-9 . _ - only; anything else fails the
+    render naming the value, never reaching either program changed."""
+    vf = _values_file(tmp_path, {"confDir": {"configSubdir": subdir}})
+    out = _helm(*_ON, values=vf)
+    assert out.returncode != 0, out.stdout[-2000:]
+    assert "confDir.configSubdir" in out.stderr, out.stderr
+
+
+@_needs_helm
+@pytest.mark.parametrize("subdir", ["conf.d", "my_conf-d.v2/x"])
+def test_the_config_subdir_arg_is_one_quoted_string(tmp_path: Path, subdir: str) -> None:
+    """The generator's --config-subdir is written as a quoted scalar: what
+    the render says is one string, whatever the value (pinned on the render's
+    text, since every value the name check admits reads the same unquoted)."""
+    vf = _values_file(tmp_path, {"confDir": {"configSubdir": subdir}})
+    text = _render(*_ON, values=vf)
+    assert f'- "--config-subdir={subdir}"' in text, [l for l in text.splitlines() if "config-subdir" in l]
+    gen = _container(_pod(text), "generator")
+    assert _flag(gen, "config-subdir") == subdir
+    assert tenant_api_setting(_container(_pod(text), "tenant-api"), "config-dir") == f"/conf.d/{subdir}"
 
 
 @_needs_helm

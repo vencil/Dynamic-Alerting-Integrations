@@ -53,7 +53,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence, Union
 
-from _lib_label import peer_text, printable_stderr
+from _lib_label import child_line, peer_text, printable_stderr
 
 #: Every external engine whose output decides a verdict somewhere under the
 #: gated trees: the name the gate looks for, mapped to the executable name on
@@ -328,8 +328,7 @@ def _helm_template(proc: subprocess.CompletedProcess, expect: dict) -> str:
     """``helm template``: rc 0 and a non-empty render. An empty render lints
     as "no objects", which is no scan at all."""
     if proc.returncode != 0:
-        lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(peer_text(lines[0]) if lines else "render failed")
+        raise NoProof(child_line(proc.stderr or proc.stdout) or "render failed")
     if not (proc.stdout or "").strip():
         raise NoProof("rendered nothing")
     return proc.stdout
@@ -344,8 +343,7 @@ def _helm_show_chart(proc: subprocess.CompletedProcess, expect: dict) -> str:
     """``helm show chart <archive>``: rc 0 and Chart.yaml as helm read it —
     a `name:` and a `version:` line. Anything else did not read a chart."""
     if proc.returncode != 0:
-        lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(peer_text(lines[0]) if lines else "helm show chart failed")
+        raise NoProof(child_line(proc.stderr or proc.stdout) or "helm show chart failed")
     out = proc.stdout or ""
     if not (_HELM_CHART_NAME.search(out) and _HELM_CHART_VERSION.search(out)):
         raise NoProof("printed no chart name / version")
@@ -357,8 +355,7 @@ def _helm_push(proc: subprocess.CompletedProcess, expect: dict) -> str:
     it is not the proof; the caller reads the registry back instead
     (release_publish.py chart)."""
     if proc.returncode != 0:
-        lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(peer_text(lines[0]) if lines else "helm push failed")
+        raise NoProof(child_line(proc.stderr or proc.stdout) or "helm push failed")
     return (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -367,8 +364,7 @@ def _helm_upgrade(proc: subprocess.CompletedProcess, expect: dict) -> str:
     the caller reads the cluster back (bench_synth_tenants.py reads the
     Deployment's mounted ConfigMap shards, #4570)."""
     if proc.returncode != 0:
-        lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(peer_text(lines[-1]) if lines else "helm upgrade failed")
+        raise NoProof(child_line(proc.stderr or proc.stdout, last=True) or "helm upgrade failed")
     return (proc.stdout or "") + (proc.stderr or "")
 
 

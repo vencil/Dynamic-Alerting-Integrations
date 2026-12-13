@@ -287,6 +287,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, NamedTuple, TextIO, TypeVar
 
 from _lib_io import YamlFileError, safe_label  # noqa: E402
+from _lib_label import child_line, child_lines, child_text  # noqa: E402  (#4774)
 from _lib_validation import ShapeError as _ShapeError, error_text, shown_key, shown_value  # noqa: E402  (#3961: what da-guard echoes from the tree)
 from _lib_exitcodes import exit_caller_error  # noqa: E402
 from _lib_constants import (  # noqa: E402
@@ -1061,7 +1062,7 @@ class DaGuardError(RuntimeError):
         """Every non-empty line of `stderr`, as `ServedTree.stderr_lines`
         splits a successful run's (#1822: a caller that goes on after the
         failure passes them on whole)."""
-        return _nonempty_lines(self.stderr)
+        return child_lines(self.stderr)
 
 
 class ServedValuesError(DaGuardError):
@@ -1080,29 +1081,16 @@ class CustomAlertPackError(DaGuardError):
     """da-guard compile-custom-alerts failed."""
 
 
-def _stderr_text(b: bytes | str | None) -> str:
-    """da-guard's stderr as text; bytes that are not UTF-8 are shown escaped."""
-    if b is None:
-        return ""
-    return b if isinstance(b, str) else b.decode("utf-8", errors="backslashreplace")
-
-
 # Every line of da-guard's stderr a tool passes on is printed behind this, on
 # both paths (a successful run, and the lines below an ERROR), so none of it
 # ever starts at column 0 — not even text after a "\n" inside a file name.
 DA_GUARD_PREFIX = "  da-guard| "
 
 
-def _nonempty_lines(text: str) -> list[str]:
-    """Every non-empty line of `text`, split on "\n" ONLY — `str.splitlines`
-    also splits on NEL, \v, \f, \x1c-\x1e and U+2028/2029, which can sit in a
-    file name, and would cut the line there. NEL, \v, \f and \x1c-\x1e then
-    reach `safe_label`, which prints each as `?`. U+2028/2029 are not control
-    characters to `safe_label` and pass through as they are; they stay inside
-    the line, behind `DA_GUARD_PREFIX`.
-    Trailing whitespace (a "\r" too) is dropped, the leading indent kept (a
-    continuation line of a Go error is indented)."""
-    return [ln.rstrip() for ln in text.split("\n") if ln.strip()]
+# A line of da-guard's stderr is `child_lines`' (#4774): split on "\n" only.
+# NEL, \v, \f and \x1c-\x1e inside one reach `safe_label`, which prints each
+# as `?`; U+2028/2029 are not control characters to it and stay inside the
+# line, behind `DA_GUARD_PREFIX`.
 
 
 def _threshold(v: Any) -> float:
@@ -1243,14 +1231,14 @@ def _run_da_guard(
     except subprocess.TimeoutExpired as e:
         _fault(subcommand, "timed_out")
         raise error(f"da-guard {subcommand} did not finish within {timeout}s", None,
-                    _stderr_text(e.stderr)) from e
+                    child_text(e.stderr)) from e
     except OSError as e:
         # #2725: not executable, not a program this system runs, … — the binary.
         _fault(subcommand, _lib_tool_fault.os_error_reason(e, exe))
         raise error(f"da-guard {subcommand} could not be run ({exe}): {e}", None, "",
                     broken=True) from e
 
-    stderr = _stderr_text(proc.stderr)
+    stderr = child_text(proc.stderr)
     # #3862: a signal, or exit 2 with the Go runtime's own out-of-memory line
     # under the judgement's memory limit (it failed before it read
     # GOTRACEBACK): `_lib_tool_fault.end_reason`, the one judge of the three
@@ -1280,7 +1268,7 @@ def _run_da_guard(
         # judgement, exit 2 is that change — a refusal naming the flag
         # (`refuse_changed` tells it from the tree's own refusal).
         _lib_parse_cache.refuse_changed(
-            conf_d, (_nonempty_lines(stderr) or [f"da-guard {subcommand} exited 2"])[0])
+            conf_d, child_line(stderr, keep_end=True) or f"da-guard {subcommand} exited 2")
         raise error(f"da-guard {subcommand} exited {proc.returncode}", proc.returncode, stderr)
     if proc.returncode < 0:
         # Killed by a signal (OOM, a timeout of the CI job, …): not classified,
@@ -1337,7 +1325,7 @@ def _run_da_guard(
     if "--overlay" not in extra:
         _lib_parse_cache.check_judged(conf_d, config_hash, f"da-guard {subcommand}")
     if (parse_failed or unreadable) and not dropped_ok:
-        raise _dropped_error(conf_d, parse_failed, unreadable, _nonempty_lines(stderr), doc)
+        raise _dropped_error(conf_d, parse_failed, unreadable, child_lines(stderr), doc)
     if proc.returncode != _EXIT_OK and not (parse_failed or unreadable):
         fields = "parse_failed or unreadable" if reads_unreadable else "parse_failed"
         _fault(subcommand, "bad_output")
@@ -1601,7 +1589,7 @@ def load_served_tree(
                                      state_filters, time_boxes, routing, keys, alert_rows,
                                      custom_alerts, custom_alerts_error, custom_alerts_finding,
                                      key_checks)
-    return ServedTree(out, skipped, _nonempty_lines(stderr), *dropped, absent,
+    return ServedTree(out, skipped, child_lines(stderr), *dropped, absent,
                       _root_defaults_refused(root_refused, returncode, stderr, SUBCOMMAND, ServedValuesError))
 
 
@@ -1686,7 +1674,7 @@ def load_served_schedules(
             raise ServedValuesError(
                 f"da-guard {SUBCOMMAND}: tenant '{shown_key(tenant_id)}' carries a schedule that is not of its shape ({error_text(e)})",
                 returncode, stderr, broken=True) from e
-    return ServedSchedules(out, skipped, _nonempty_lines(stderr), parts, *dropped, absent, unserved)
+    return ServedSchedules(out, skipped, child_lines(stderr), parts, *dropped, absent, unserved)
 
 
 class TenantFacts(NamedTuple):
@@ -1821,7 +1809,7 @@ def load_served_facts(
             f"da-guard {SUBCOMMAND}: the --config-facts document's severity_dedup_problems / "
             f"severity_dedup_schedules are not of their shape ({error_text(e)})",
             returncode, stderr, broken=True) from e
-    return ServedFacts(out, skipped, _nonempty_lines(stderr), *dropped, tuple(problems), tuple(schedules))
+    return ServedFacts(out, skipped, child_lines(stderr), *dropped, tuple(problems), tuple(schedules))
 
 
 def whole_served_facts(facts: ServedFacts, conf_d: str | Path) -> ServedFacts:
@@ -2067,7 +2055,7 @@ def print_load_error(exc: DaGuardNotFoundError | ParseFailedError | DaGuardError
     elif isinstance(exc, ParseFailedError):
         head, lines = f"cannot read {exc}", exc.stderr_lines
     else:
-        head, lines = exc.message, _nonempty_lines(exc.stderr)
+        head, lines = exc.message, child_lines(exc.stderr)
     # stderr unless the caller collects the lines itself (validate-config
     # puts them in its report row).
     error_line = f"ERROR: {safe_label(head)}"
@@ -2144,7 +2132,7 @@ def run_effective(
                           [UnreadableFile(str(e["file"]), str(e["reason"])) for e in doc["unreadable"]]),
         reads_unreadable=True, dropped_ok=True)
     return EffectiveRun(_effective_tenants(tenants, returncode, stderr), skipped,
-                        parse_failed, unreadable, _nonempty_lines(stderr))
+                        parse_failed, unreadable, child_lines(stderr))
 
 
 @_records_output_faults(EFFECTIVE_SUBCOMMAND)
@@ -2185,7 +2173,7 @@ def _load_effective(conf_d: str | Path, binary: str | None, timeout: float,
                                                 EFFECTIVE_SUBCOMMAND, EffectiveError),
                          _root_defaults_reserved(root_reserved, returncode, stderr),
                          _builtin_defaults(builtin, returncode, stderr) if reads_skipped else None,
-                         _nonempty_lines(stderr))
+                         child_lines(stderr))
 
 
 #: A field a da-guard document does not carry (an older binary), unlike one it
@@ -2374,7 +2362,7 @@ def load_key_refs(
     tree, _returncode, stderr = _run_da_guard(
         KEY_REFS_SUBCOMMAND, extra, conf_d, binary, timeout, KeyRefsError, schema=KEY_REFS_SCHEMA,
         read=read, reads_unreadable=True, dropped_ok=True)
-    return tree._replace(stderr_lines=_nonempty_lines(stderr))
+    return tree._replace(stderr_lines=child_lines(stderr))
 
 
 def load_custom_alert_pack(
@@ -2429,7 +2417,7 @@ def load_custom_alert_pack(
     pack, _returncode, stderr = _run_da_guard(
         CUSTOM_ALERT_PACK_SUBCOMMAND, [], conf_d, binary, timeout, CustomAlertPackError,
         schema=CUSTOM_ALERT_PACK_SCHEMA, read=read, reads_unreadable=True, dropped_ok=True)
-    return pack._replace(stderr_lines=_nonempty_lines(stderr))
+    return pack._replace(stderr_lines=child_lines(stderr))
 
 
 def is_tenant_reserved_key(key: str) -> bool:
@@ -2614,11 +2602,11 @@ def load_guard_report(
         proc = subprocess.run(cmd, capture_output=True, check=False, timeout=timeout)
     except subprocess.TimeoutExpired as e:
         raise GuardReportError(f"da-guard did not finish within {timeout}s", None,
-                               _stderr_text(e.stderr)) from e
+                               child_text(e.stderr)) from e
     except OSError as e:
         raise GuardReportError(f"da-guard could not be run ({exe}): {e}", None, "", broken=True) from e
     rc = proc.returncode
-    stderr = _stderr_text(proc.stderr)
+    stderr = child_text(proc.stderr)
     if rc == _EXIT_CALLER_ERR:
         if not _accepts(cmd, timeout):
             raise GuardReportError(
@@ -2628,7 +2616,7 @@ def load_guard_report(
         # the run disagreed, or it is refusable now) unless it is as judged.
         import _lib_parse_cache  # lazy, as in _run_da_guard
         _lib_parse_cache.refuse_changed(
-            conf_d, (_nonempty_lines(stderr) or [f"da-guard exited {rc}"])[0])
+            conf_d, child_line(stderr, keep_end=True) or f"da-guard exited {rc}")
         raise GuardReportError(f"da-guard exited {rc}", rc, stderr)
     if rc < 0:
         raise GuardReportError(f"da-guard exited {rc}", rc, stderr)
@@ -2675,4 +2663,4 @@ def load_guard_report(
                                rc, stderr, stale=True)
     import _lib_parse_cache  # lazy, as in _run_da_guard
     _lib_parse_cache.check_judged(conf_d, config_hash, "da-guard")  # #3965
-    return GuardReport(findings, rc, parse_failed, unreadable, undetermined, _nonempty_lines(stderr))
+    return GuardReport(findings, rc, parse_failed, unreadable, undetermined, child_lines(stderr))
