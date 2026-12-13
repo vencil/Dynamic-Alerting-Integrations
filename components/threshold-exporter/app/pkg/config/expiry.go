@@ -312,30 +312,25 @@ func filterBodies(bodies map[string]map[string]ScheduledValue, keep expiryKeep) 
 	return out, true
 }
 
-// filterLevels is a subtree chain's parsed levels (ParseDefaultsFiles)
-// without the `defaults:` values keep refuses, read as the overlay reads them
-// (scheduledValueFromRaw); a level with none is shared.
-func filterLevels(parsed map[string]map[string]any, keep expiryKeep) map[string]map[string]any {
-	var out map[string]map[string]any
-	for path, level := range parsed {
-		var kept map[string]any
-		for k, raw := range level {
+// filterLevels is a subtree chain's levels (the build's own decode,
+// chainLevelOf) without the `defaults:` values keep refuses, read as the
+// overlay reads them (levelValue.sched); a level with none is shared.
+func filterLevels(levels map[string]map[string]levelValue, keep expiryKeep) map[string]map[string]levelValue {
+	var out map[string]map[string]levelValue
+	for path, level := range levels {
+		var kept map[string]levelValue
+		for k, lv := range level {
 			if baseRowsSkipKey(k) {
 				continue
 			}
-			m, isMap := raw.(map[string]any)
-			if !isMap {
+			if lv.kind != levelMapping || !lv.expires {
 				continue // a scalar carries no `expires:`
 			}
-			if _, has := m["expires"]; !has {
-				continue
-			}
-			sv, ok := scheduledValueFromRaw(raw)
-			if !ok || keep(sv) {
+			if !lv.schedOK || keep(lv.sched) {
 				continue
 			}
 			if kept == nil {
-				kept = make(map[string]any, len(level))
+				kept = make(map[string]levelValue, len(level))
 				for k2, v2 := range level {
 					kept[k2] = v2
 				}
@@ -346,15 +341,15 @@ func filterLevels(parsed map[string]map[string]any, keep expiryKeep) map[string]
 			continue
 		}
 		if out == nil {
-			out = make(map[string]map[string]any, len(parsed))
-			for p2, l2 := range parsed {
+			out = make(map[string]map[string]levelValue, len(levels))
+			for p2, l2 := range levels {
 				out[p2] = l2
 			}
 		}
 		out[path] = kept
 	}
 	if out == nil {
-		return parsed
+		return levels
 	}
 	return out
 }

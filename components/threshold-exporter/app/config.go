@@ -1355,13 +1355,11 @@ func (m *ConfigManager) commitFlatFrom(scan *treeScan, next *hierarchyState) err
 	if next.graph != nil {
 		tenantDefaults = next.graph.TenantDefaults
 	}
-	parsedDefaults := next.parsedDefaults
 	built, err := config.BuildFlatConfig(scan, config.FlatBuildInput{
 		Root:           m.path,
 		PriorHashes:    priorHashes,
 		PriorConfigs:   priorConfigs,
 		TenantDefaults: tenantDefaults,
-		ParsedDefaults: parsedDefaults,
 		Obs:            scanObserverFor(m.getMetrics()),
 		Logger:         m.getLogger(),
 		At:             m.Now(), // #4263: the instant the tree answers for

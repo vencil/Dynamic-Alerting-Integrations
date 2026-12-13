@@ -39,15 +39,21 @@ import (
 
 // FlatBuildInput is what BuildFlatConfig reads besides the scan: the previous
 // commit's flat cache (for the partial reuse described below) and the subtree
-// defaults chain the hierarchy plane derived from the same scan.
+// defaults chain the hierarchy plane derived from the same scan. The levels of
+// that chain are the build's own decode of the scan's defaults files
+// (chainLevelOf), not an input.
 type FlatBuildInput struct {
 	Root           string                     // conf.d root as given (display paths, subtree root test)
 	PriorHashes    map[string]string          // previous commit's per-file hashes (nil on a cold load)
 	PriorConfigs   map[string]ThresholdConfig // previous commit's parsed partials (nil on a cold load)
 	TenantDefaults map[string][]string        // tenantID → defaults chain (InheritanceGraph.TenantDefaults)
-	ParsedDefaults map[string]map[string]any  // defaults file → parsed dict (ParseDefaultsFiles)
-	Obs            ScanObserver               // parse-failure counter; may be nil
-	Logger         *log.Logger                // must be non-nil
+	// ParsedDefaults is the hierarchy plane's parse of the scan's defaults
+	// files (ParseDefaultsFiles), carried for the reports a load builds
+	// beside the build (subtreeReservedKeys). BuildFlatConfig does not read
+	// it.
+	ParsedDefaults map[string]map[string]any
+	Obs            ScanObserver // parse-failure counter; may be nil
+	Logger         *log.Logger  // must be non-nil
 	// ProfileLogf receives the profile expansion's WARNs (unknown profile,
 	// declared-key fill); nil = Logger.Printf. Only ScopeEffective
 	// sets it, to keep those WARNs on the process log while discarding the
@@ -169,12 +175,11 @@ type FlatBuild struct {
 	// for it. nil when there is none.
 	rejectedTenantSets map[string]map[string]map[string]bool
 
-	// respelledChain is the defaults files (absolute, as ParsedDefaults keys
-	// them) whose parsed block holds a dimensional key, or both #1231
-	// spellings of a threshold — the files whose decode may have re-spelled a
-	// key or found a threshold written twice (spellingCandidates). A
-	// superset for dimensional keys: the parsed block, already re-spelled, no
-	// longer tells how the file wrote them. nil when none.
+	// respelledChain is the defaults files of the chain (absolute, as
+	// TenantDefaults names them) whose level holds a dimensional key, or both
+	// #1231 spellings of a threshold (levelRespelled) — the files whose
+	// decode may have re-spelled a key or found a threshold written twice
+	// (spellingCandidates). nil when none.
 	respelledChain map[string]bool
 }
 
@@ -212,6 +217,13 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 	var rootNull []string // the root carrier's null `defaults:` keys
 	var rootUnread []UnreadKey
 	var rootRefused []RootDefaultRefusal
+	// The subtree chain's levels, decoded here once per file (chainLevelOf):
+	// absolute path → key → value. The root carrier's level is not among
+	// them — its values are the merged `defaults:` — but whether it holds a
+	// re-spelled key is (rootRespelled).
+	var levels map[string]map[string]levelValue
+	var respelled map[string]bool
+	rootRespelled := false
 	for _, name := range scan.Keys {
 		if isUnselectedRootCarrier(name, rootCarrier) {
 			continue
@@ -241,6 +253,9 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 			if in.PriorHashes[name] == f.Hash {
 				if partial, ok := in.PriorConfigs[name]; ok {
 					fileConfigs[name] = partial
+					if name == rootCarrier {
+						rootRespelled = partial.chainRespelled()
+					}
 					continue
 				}
 			}
@@ -273,17 +288,38 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		// on the counter and produced no ERROR — a severity downgrade the
 		// recursion introduced). The probe below separates the two: a syntax
 		// error is still counted and still loud; content this plane simply
-		// does not want is skipped in silence. (#1569 blind review.)
-		partial, probe, nested, ok := decodeBuildFile(name, fullPath, data, in.Obs, logger)
+		// does not want is skipped in silence. (#1569 blind review.) The
+		// probe's decode is also a nested defaults carrier's level, which
+		// the subtree overlay reads (chainLevelOf).
+		partial, probe, doc, nested, ok := decodeBuildFile(name, fullPath, data, in.Obs, logger)
+		if name == rootCarrier {
+			// Read off the bytes whether or not the typed decode takes
+			// them: the level is the file's, not the decode's.
+			rootRespelled = rootLevelRespelled(data)
+		}
 		if !ok {
 			parseFailed = append(parseFailed, name)
 			continue
 		}
 		if nested {
 			reportNestedPlatformTenants(fullPath, probe, logger)
+			if f.IsDefaults {
+				level, rs := chainLevelOf(probe, doc)
+				if levels == nil {
+					levels = map[string]map[string]levelValue{}
+				}
+				levels[f.AbsPath] = level
+				if rs {
+					if respelled == nil {
+						respelled = map[string]bool{}
+					}
+					respelled[f.AbsPath] = true
+				}
+			}
 			continue
 		}
 		if name == rootCarrier {
+			partial.setChainRespelled(rootRespelled)
 			rootNull = rootNullDefaults(data)
 			for _, k := range rootDefaultsUnread(data, &partial) {
 				rootUnread = append(rootUnread, UnreadKey{File: name, Key: k})
@@ -325,23 +361,29 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		unreachable map[string]map[string]ScheduledValue
 		rejected    chainRejections
 	}
-	mergeWith := func(configs map[string]ThresholdConfig, parsed map[string]map[string]any, logf func(string, ...any)) mergeRun {
+	mergeWith := func(configs map[string]ThresholdConfig, levels map[string]map[string]levelValue, logf func(string, ...any)) mergeRun {
 		r := mergeRun{cfg: mergePartialConfigs(configs, exists)}
 		if !withheld {
 			r.seeded = seedBuiltinDefaults(r.cfg.Defaults)
 		}
 		r.cfg.applyProfiles(logf)
-		r.filled, r.unreachable, r.rejected = applySubtreeDefaults(&r.cfg, in.Root, in.TenantDefaults, parsed)
+		r.filled, r.unreachable, r.rejected = applySubtreeDefaults(&r.cfg, in.Root, in.TenantDefaults, levels)
 		return r
 	}
 	timed := expiryScan{at: at}
-	run := mergeWith(filterPartials(fileConfigs, timed.keep), filterLevels(in.ParsedDefaults, timed.keep), profileLogf)
+	run := mergeWith(filterPartials(fileConfigs, timed.keep), filterLevels(levels, timed.keep), profileLogf)
 	if timed.any {
-		full := mergeWith(fileConfigs, in.ParsedDefaults, discardLogf)
-		untimed := mergeWith(filterPartials(fileConfigs, keepUntimed), filterLevels(in.ParsedDefaults, keepUntimed), discardLogf)
+		full := mergeWith(fileConfigs, levels, discardLogf)
+		untimed := mergeWith(filterPartials(fileConfigs, keepUntimed), filterLevels(levels, keepUntimed), discardLogf)
 		decideExpiry(at, &full.cfg, &run.cfg, &untimed.cfg, timed.last, timed.next)
 	} else {
 		run.cfg.expiry = &expiryState{} // nothing time-boxed: the same answer at every instant
+	}
+	if rootRespelled {
+		if respelled == nil {
+			respelled = map[string]bool{}
+		}
+		respelled[scan.Files[rootCarrier].AbsPath] = true
 	}
 	merged, seeded := run.cfg, run.seeded
 	n, unreachable, rejected := run.filled, run.unreachable, run.rejected
@@ -358,7 +400,7 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		BuiltinWithheld:      withheld,
 		RejectedChainValues:  rejected.byFile,
 		rejectedTenantSets:   rejected.tenantSets,
-		respelledChain:       respelledChainFiles(in.ParsedDefaults),
+		respelledChain:       respelled,
 	}, nil
 }
 
@@ -371,17 +413,47 @@ func (b *FlatBuild) UndeliverableKeys() map[string][]string {
 
 // decodeBuildFile is the decode BuildFlatConfig hands one file's bytes to,
 // and its verdict: a nested `_` file is only probed (nested true, probe its
-// content; see reportUnparseableNestedPlatformFile), every other file is
-// decoded whole (parsePartialConfig — ParseTenantFile for a tenant file, the
-// walker's own decode). ok false: the build drops the file (ParseFailed).
-// DropsConfFile asks the same function, so the two cannot disagree.
-func decodeBuildFile(name, fullPath string, data []byte, obs ScanObserver, logger *log.Logger) (partial ThresholdConfig, probe any, nested, ok bool) {
+// content and doc the node it was decoded from; see
+// probeNestedPlatformFile), every other file is decoded whole
+// (parsePartialConfig — ParseTenantFile for a tenant file, the walker's own
+// decode). ok false: the build drops the file (ParseFailed). DropsConfFile
+// asks the same function, so the two cannot disagree.
+func decodeBuildFile(name, fullPath string, data []byte, obs ScanObserver, logger *log.Logger) (partial ThresholdConfig, probe any, doc *yaml.Node, nested, ok bool) {
 	if isNestedPlatformFile(name) {
-		probe, ok = reportUnparseableNestedPlatformFile(fullPath, data, obs, logger)
-		return ThresholdConfig{}, probe, true, ok
+		probe, doc, ok = probeNestedPlatformFile(fullPath, data, obs, logger)
+		return ThresholdConfig{}, probe, doc, true, ok
 	}
 	partial, ok = parsePartialConfig(name, fullPath, data, obs, logger)
-	return partial, nil, false, ok
+	return partial, nil, nil, false, ok
+}
+
+// decodeConfDoc is data's generic decode and the node it was decoded from,
+// after parse-tree's verdict (judgeConfDoc), whose own parse it reuses when
+// the verdict made one. An empty document decodes to nil.
+func decodeConfDoc(data []byte) (raw any, doc *yaml.Node, err error) {
+	doc, err = judgeConfDoc(data)
+	if err == nil {
+		doc, err = parsedOrUnmarshal(data, doc)
+	}
+	if err == nil && doc.Kind != 0 {
+		err = doc.Decode(&raw)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return raw, doc, nil
+}
+
+// rootLevelRespelled is levelRespelled for the root carrier's bytes, read as
+// a level of the chain (defaultsLevelBlock under levelTakes); false for bytes
+// that do not decode.
+func rootLevelRespelled(data []byte) bool {
+	raw, doc, err := decodeConfDoc(data)
+	if err != nil {
+		return false
+	}
+	block, _ := defaultsLevelBlock(raw, doc, levelTakes)
+	return levelRespelled(block)
 }
 
 // DropsConfFile reports whether the exporter's build drops the config file
@@ -396,7 +468,7 @@ func DropsConfFile(rel string, data []byte, selectedCarrier bool) bool {
 	if !selectedCarrier && isRootCarrierKey(rel) {
 		return false
 	}
-	_, _, _, ok := decodeBuildFile(rel, rel, data, nil, discardLogger)
+	_, _, _, _, ok := decodeBuildFile(rel, rel, data, nil, discardLogger)
 	return !ok
 }
 
@@ -426,24 +498,6 @@ func bothSpellings(block map[string]any, k string) bool {
 	return false
 }
 
-// respelledChainFiles is FlatBuild.respelledChain over parsed. No
-// allocation for a tree whose defaults hold no such key.
-func respelledChainFiles(parsed map[string]map[string]any) map[string]bool {
-	var out map[string]bool
-	for p, block := range parsed {
-		for k := range block {
-			if _, _, dim := dimParts(k); dim || bothSpellings(block, k) {
-				if out == nil {
-					out = map[string]bool{}
-				}
-				out[p] = true
-				break
-			}
-		}
-	}
-	return out
-}
-
 // scanKeyBase is the underscore convention's unit of judgement: the FILE NAME,
 // not the whole scan key. Keys are root-relative slash paths
 // (`nested/_defaults.yaml`), and every `_`-prefix test in this package means
@@ -465,7 +519,14 @@ func isNestedPlatformFile(key string) bool {
 	return strings.Contains(key, "/") && strings.HasPrefix(scanKeyBase(key), "_")
 }
 
-// reportUnparseableNestedPlatformFile keeps a genuinely broken nested
+// reportUnparseableNestedPlatformFile is probeNestedPlatformFile without
+// the node.
+func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics ScanObserver, logger *log.Logger) (any, bool) {
+	probe, _, ok := probeNestedPlatformFile(fullPath, data, metrics, logger)
+	return probe, ok
+}
+
+// probeNestedPlatformFile keeps a genuinely broken nested
 // `_defaults.yaml` / `_profiles.yaml` loud, even though its content is
 // deliberately excluded from the merged config.
 //
@@ -493,17 +554,14 @@ func isNestedPlatformFile(key string) bool {
 // decode reads too (parse-tree decodes the whole document into `any`), so
 // a file past the verdict is never a parse failure of this plane.
 //
-// Returns the probe's decode and ok=true for a file parse-tree reads, so
-// reportNestedPlatformTenants can inspect it WITHOUT a second parse (a
+// Returns the probe's decode, the node it was decoded from, and ok=true for a
+// file parse-tree reads, so reportNestedPlatformTenants and a nested
+// carrier's level (chainLevelOf) read it WITHOUT a second parse (a
 // separate decode there measured +10k allocs / +1.4 MiB per
 // DiffAndReload_Hierarchical_1000 reload — every nested carrier parsed
 // twice on every full load, #1982 bench gate).
-func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics ScanObserver, logger *log.Logger) (any, bool) {
-	err := judgeConfFile(data)
-	var probe any
-	if err == nil {
-		err = yaml.Unmarshal(data, &probe) // cannot fail past the verdict; kept loud if it does
-	}
+func probeNestedPlatformFile(fullPath string, data []byte, metrics ScanObserver, logger *log.Logger) (any, *yaml.Node, bool) {
+	probe, doc, err := decodeConfDoc(data) // cannot fail past the verdict; kept loud if it does
 	if err == nil {
 		// Syntactically fine; its content simply is not for this plane —
 		// except a key that exists ONLY on this plane. Subtree
@@ -521,11 +579,11 @@ func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 				logger.Printf("WARN: dimensions found in %s — only the ROOT _defaults.yaml may declare it (one declaration for the whole tree, not inherited per subtree), ignoring", fullPath)
 			}
 		}
-		return probe, true
+		return probe, doc, true
 	}
 	observeParseFailure(metrics, filepath.Base(fullPath), err)
 	logger.Printf("ERROR: skip unparseable defaults/profiles file %q: %v (entire block dropped — fix file or remove)", fullPath, err)
-	return nil, false
+	return nil, nil, false
 }
 
 // parsePartialConfig decodes one config file's bytes with the ONE decode,
