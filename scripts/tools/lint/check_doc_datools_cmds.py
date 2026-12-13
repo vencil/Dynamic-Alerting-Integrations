@@ -38,25 +38,58 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 OPS_DIR = REPO_ROOT / "scripts" / "tools" / "ops"
 DOCS_DIR = REPO_ROOT / "docs"
 
-# Binary-wrapper command -> valid subcommands. Source of truth: the
-# `Subcommands:` block of each dispatcher in scripts/tools/ops/*_dispatch.py
-# (mirrors the Go binary). Kept as a literal for robustness; the self-test
-# `test_subcommand_map_matches_dispatchers` greps the dispatchers so this drifts
-# loudly if a subcommand is added/removed.
-WRAPPER_SUBCOMMANDS: Dict[str, Set[str]] = {
-    "guard": {"confd-split", "defaults-impact", "served-values", "effective"},
-    "parser": {"import", "allowlist"},
-}
+def dispatcher_subcommands(ops_dir: Path = OPS_DIR) -> Dict[str, Set[str]]:
+    """Binary-wrapper command -> valid subcommands, read from the dispatchers.
 
-# `da-tools` (binary) or `da-tools:vX.Y.Z` (image), then the wrapper command +
-# whatever token follows (the candidate subcommand).
-# ⛔ The tag part must accept ANY reference form, not just `:vN.N`. The
-# previous `(?::v[0-9.]+)?` silently excluded `:latest` (36 occurrences in the
-# scanned docs), `:2.9.0`, `:v2.9.0-rc1` and `@sha256:…` digest pins — and two
-# of those `:latest` lines carried the stale `guard --conf-d` invocation, so
-# the narrow tag pattern was a second, independent way to miss the same defect.
-_DATOOLS_RE = re.compile(
-    r"da-tools(?:[:@][^\s\\]+)?\s+(guard|parser)(?:\s+([^\s\\]+))?")
+    Every ``*_dispatch.py`` under *ops_dir* is loaded and its ``_DISPATCHER``
+    (a ``GoBinaryDispatcher``) read: ``cli_alias`` -> ``subcommands``. That
+    object is what ``da-tools <wrapper> <sub>`` runs, so this map cannot
+    disagree with the shipped CLI — the hand-copied literal it replaces could,
+    and only a test kept the two together (#4570). A dispatcher file without a
+    ``_DISPATCHER``, two files claiming one wrapper, or none at all is an error,
+    never an empty map: an empty map would wave every invocation through.
+    """
+    import importlib.util
+    out: Dict[str, Set[str]] = {}
+    for path in sorted(ops_dir.glob("*_dispatch.py")):
+        spec = importlib.util.spec_from_file_location(f"_datools_cmds_{path.stem}", path)
+        module = importlib.util.module_from_spec(spec)
+        # The dispatchers import their siblings, so *ops_dir* goes on the path
+        # for the load only: left there, it would shadow the real dispatchers
+        # for every later ``import guard_dispatch`` in the same process.
+        saved = list(sys.path)
+        sys.path[:0] = [str(ops_dir), str(ops_dir.parent)]
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            sys.path[:] = saved
+        disp = getattr(module, "_DISPATCHER", None)
+        if disp is None or not getattr(disp, "cli_alias", "") or not disp.subcommands:
+            raise RuntimeError(f"{path.name}: no _DISPATCHER with a cli_alias and subcommands")
+        if disp.cli_alias in out:
+            raise RuntimeError(f"{path.name}: wrapper {disp.cli_alias!r} is claimed twice")
+        out[disp.cli_alias] = set(disp.subcommands)
+    if not out:
+        raise RuntimeError(f"{ops_dir}: no *_dispatch.py found")
+    return out
+
+
+WRAPPER_SUBCOMMANDS: Dict[str, Set[str]] = dispatcher_subcommands()
+
+
+def datools_re(wrappers) -> "re.Pattern[str]":
+    """`da-tools` (binary) or `da-tools:vX.Y.Z` (image), then one of
+    *wrappers* + whatever token follows (the candidate subcommand).
+
+    ⛔ The tag part must accept ANY reference form, not just `:vN.N`. The
+    previous `(?::v[0-9.]+)?` silently excluded `:latest` (36 occurrences in
+    the scanned docs), `:2.9.0`, `:v2.9.0-rc1` and `@sha256:…` digest pins —
+    and two of those `:latest` lines carried the stale `guard --conf-d`
+    invocation, so the narrow tag pattern was a second, independent way to
+    miss the same defect.
+    """
+    alt = "|".join(re.escape(w) for w in sorted(wrappers))
+    return re.compile(rf"da-tools(?:[:@][^\s\\]+)?\s+({alt})(?:\s+([^\s\\]+))?")
 
 _PLACEHOLDER_CHARS = "<>${}"
 INLINE_IGNORE = "datools-cmd-ignore"
@@ -81,6 +114,7 @@ def check_datools_subcommands(doc_files: List[Path],
                               sub_map: Dict[str, Set[str]],
                               repo_root: Path) -> List[Issue]:
     issues: List[Issue] = []
+    rx = datools_re(sub_map)
     for f in doc_files:
         try:
             lines = f.read_text(encoding="utf-8", errors="ignore").splitlines()
@@ -103,7 +137,7 @@ def check_datools_subcommands(doc_files: List[Path],
                 continue
             if INLINE_IGNORE in line or any(c in line for c in _PLACEHOLDER_CHARS):
                 continue
-            for m in _DATOOLS_RE.finditer(line):
+            for m in rx.finditer(line):
                 wrapper, nxt = m.group(1), m.group(2)
                 valid = sub_map.get(wrapper, set())
                 # ⛔ Only `--help` / `-h` are valid WITHOUT a subcommand. The

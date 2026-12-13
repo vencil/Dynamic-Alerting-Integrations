@@ -117,6 +117,58 @@ class TestSubcommandMapDrift:
         assert "sys" in text and "sys" not in declared
 
 
+class TestSubcommandMapIsReadFromTheDispatchers:
+    """#4570: the map is not a copy — it is read from each dispatcher's
+    `_DISPATCHER` at run time, so a dispatcher change reaches the checker
+    with no second edit, and a broken dispatcher set is an error, never an
+    empty map that waves every invocation through."""
+
+    @staticmethod
+    def _fake(ops: Path, name: str, body: str) -> None:
+        ops.mkdir(exist_ok=True)
+        (ops / name).write_text(
+            "import types\n" + body, encoding="utf-8")
+
+    def test_a_subcommand_added_to_a_dispatcher_is_valid_with_no_other_edit(self, tmp_path):
+        ops = tmp_path / "ops"
+        self._fake(ops, "guard_dispatch.py", "_DISPATCHER = types.SimpleNamespace("
+                   "cli_alias='guard', subcommands={'defaults-impact', 'brand-new'})\n")
+        self._fake(ops, "zeta_dispatch.py", "_DISPATCHER = types.SimpleNamespace("
+                   "cli_alias='zeta', subcommands={'run'})\n")
+        sub_map = mod.dispatcher_subcommands(ops)
+        assert sub_map == {"guard": {"defaults-impact", "brand-new"}, "zeta": {"run"}}
+        doc = _doc(tmp_path, _FENCE.format(
+            "da-tools guard brand-new\nda-tools zeta run\nda-tools zeta stop"))
+        issues = mod.check_datools_subcommands([doc], sub_map, tmp_path)
+        assert [(i.check, i.message) for i in issues] == [
+            ("datools-bad-subcommand", "da-tools zeta 'stop' is not a subcommand (valid: run)")]
+
+    def test_reading_the_dispatchers_leaves_the_import_path_as_it_was(self, tmp_path):
+        # A dispatcher dir left on sys.path shadows the real dispatchers for
+        # every later `import guard_dispatch` in the same pytest process.
+        ops = tmp_path / "ops"
+        self._fake(ops, "guard_dispatch.py", "_DISPATCHER = types.SimpleNamespace("
+                   "cli_alias='guard', subcommands={'x'})\n")
+        before = list(sys.path)
+        mod.dispatcher_subcommands(ops)
+        assert sys.path == before
+
+    @pytest.mark.parametrize("files", [
+        {},
+        {"guard_dispatch.py": "X = 1\n"},
+        {"guard_dispatch.py": "_DISPATCHER = types.SimpleNamespace(cli_alias='guard', subcommands=set())\n"},
+        {"a_dispatch.py": "_DISPATCHER = types.SimpleNamespace(cli_alias='guard', subcommands={'x'})\n",
+         "b_dispatch.py": "_DISPATCHER = types.SimpleNamespace(cli_alias='guard', subcommands={'y'})\n"},
+    ], ids=["none", "no-dispatcher", "no-subcommands", "claimed-twice"])
+    def test_a_dispatcher_set_it_cannot_read_is_an_error(self, tmp_path, files):
+        ops = tmp_path / "ops"
+        ops.mkdir()
+        for name, body in files.items():
+            self._fake(ops, name, body)
+        with pytest.raises(RuntimeError):
+            mod.dispatcher_subcommands(ops)
+
+
 class TestWritableMountNeedsUser:
     """#1495 — 可寫掛載必須帶 `--user`，而且要帶在 image 之前。
 
