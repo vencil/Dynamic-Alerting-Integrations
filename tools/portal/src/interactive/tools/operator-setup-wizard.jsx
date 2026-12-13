@@ -2,13 +2,6 @@
 title: "Operator Setup Wizard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "operator-setup-wizard/fixtures/wizard-defaults.js",
-  "operator-setup-wizard/utils/generators.js",
-  "_common/hooks/useCopyToClipboard.js",
-  "operator-setup-wizard/components/StepReview.jsx",
-  "_common/components/ErrorBoundary.jsx"
-]
 ---
 
 import React, { useState, useMemo, useCallback } from 'react';

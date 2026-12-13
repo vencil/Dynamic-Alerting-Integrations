@@ -94,6 +94,26 @@ test.describe('Master Onboarding @critical', () => {
     await expect(page.getByTestId('onboarding-card-wizard')).toBeVisible();
   });
 
+  // A `<tool>.html` href renders as a working link, and da-portal's nginx
+  // answers it with the Hub page (tools/portal/CLAUDE.md). Only following
+  // the link shows where it lands: each Wizard CTA must open its own tool.
+  for (const [cta, key] of [
+    [/Open CI\/CD Setup Wizard/, 'cicd-setup-wizard'],
+    [/Open Deployment Wizard/, 'deployment-wizard'],
+    [/Open Alert Builder/, 'alert-builder'],
+    [/Open Routing Trace/, 'routing-trace'],
+    [/^Open Tenant Manager →/, 'tenant-manager'],
+  ] as const) {
+    test(`Wizard CTA opens ${key} (click path)`, async ({ page }) => {
+      await loadPortalTool(page, 'master-onboarding');
+      await page.getByTestId('onboarding-card-wizard').click();
+      await page.getByRole('link', { name: cta }).click();
+      await page.waitForURL(new RegExp(`jsx-loader\\.html\\?component=${key}$`));
+      await expect(page).toHaveTitle(new RegExp(key.replace(/-/g, ' '), 'i'));
+      await expect(page.locator('#root')).not.toBeEmpty({ timeout: 15000 });
+    });
+  }
+
   test('uses portal-safe hrefs (TRK-104 regression guard)', async ({ page }) => {
     await loadPortalTool(page, 'master-onboarding');
     await assertNoAbsoluteRootHrefs(page);

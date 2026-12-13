@@ -27,10 +27,8 @@ const t = window.__t || ((zh, en) => en);
 
 /* ── Template variable validator ── */
 function validateTemplate(template) {
-  const braceRegex = /\{\{|\}\}/g;
   let openCount = 0;
   let errors = [];
-  let lastPos = 0;
 
   let match;
   const regex = /\{\{|\}\}/g;

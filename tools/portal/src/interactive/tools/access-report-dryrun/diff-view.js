@@ -168,8 +168,6 @@ function isEmptyDiff(diff) {
 export {
   AXES,
   OUTCOME_GLOSS,
-  VERDICT_GLOSS,
-  MODE_GLOSS,
   fmtBool,
   fmtAxis,
   axisRows,

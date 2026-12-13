@@ -2,10 +2,6 @@
 title: "Routing Trace Wizard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "routing-trace/routing.js",
-  "_common/components/CopyButton.jsx"
-]
 ---
 
 import React, { useState, useMemo } from 'react';
@@ -15,12 +11,25 @@ import React, { useState, useMemo } from 'react';
 // the correctness-critical core of the tool).
 import {
   isValidAlertName,
+  isValidLabelKey,
   computeTrace,
   canAdvance,
 } from './routing-trace/routing.js';
 import { CopyButton } from './_common/components/CopyButton.jsx';
 
 const t = window.__t || ((zh, en) => en);
+
+// Same label-key convention (and wording) as Alert Builder: a warning, not a
+// gate. A key outside it still routes in this simulator, but it is not the
+// key a rule pack or a tenant label would carry.
+function LabelKeyWarning({ keys, testId }) {
+  if (!keys.some((k) => k && !isValidLabelKey(k))) return null;
+  return (
+    <p data-testid={testId} className="text-xs text-[color:var(--da-color-warning-text)]">
+      <span aria-hidden="true">⚠</span> {t('Label key 慣例：[a-z][a-z0-9_]*（小寫 + 底線）', 'Label key convention: [a-z][a-z0-9_]* (lowercase + underscore)')}
+    </p>
+  );
+}
 
 /* ── Step definitions ─────────────────────────────────────────────────
  *
@@ -309,6 +318,7 @@ export default function RoutingTrace() {
                       });
                     }}
                     placeholder="key"
+                    aria-invalid={k !== '' && !isValidLabelKey(k)}
                     className={`${inputClass} flex-1`}
                   />
                   <input
@@ -335,6 +345,7 @@ export default function RoutingTrace() {
               >
                 + {t('新增 Label', 'Add Label')}
               </button>
+              <LabelKeyWarning keys={Object.keys(state.alert.labels || {})} testId="routing-trace-alert-label-warning" />
             </div>
           </Field>
         </div>
@@ -455,6 +466,7 @@ export default function RoutingTrace() {
                           });
                         }}
                         placeholder="key"
+                        aria-invalid={k !== '' && !isValidLabelKey(k)}
                         className={`${inputClass} flex-1`}
                       />
                       <input
@@ -481,6 +493,7 @@ export default function RoutingTrace() {
                   >
                     + {t('新增 Match', 'Add Match')}
                   </button>
+                  <LabelKeyWarning keys={Object.keys(r.match || {})} testId={`routing-trace-match-label-warning-${i}`} />
                 </div>
               </Field>
             </div>

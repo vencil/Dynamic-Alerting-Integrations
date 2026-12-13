@@ -2,12 +2,6 @@
 title: "CI/CD Setup Wizard"
 version: v2.9.0
 lang: en
-dependencies: [
-  "cicd-setup-wizard/fixtures/wizard-defaults.js",
-  "cicd-setup-wizard/utils/generators.js",
-  "_common/components/ErrorBoundary.jsx",
-  "_common/hooks/useCopyToClipboard.js"
-]
 ---
 
 import React, { useState, useMemo } from 'react';
@@ -517,7 +511,10 @@ export default function CICDSetupWizard() {
           <React.Fragment key={s.id}>
             {i > 0 && <div className={`flex-1 h-0.5 ${i <= step ? 'bg-[color:var(--da-color-accent)]' : 'bg-[color:var(--da-color-surface-border)]'}`} aria-hidden="true" />}
             <button
-              onClick={() => setStep(i)}
+              // Back only: a later step is reached through Next, which holds
+              // canNext (a step bar that jumps ahead skipped "0 packs").
+              onClick={() => i <= step && setStep(i)}
+              disabled={i > step}
               role="listitem"
               aria-current={i === step ? 'step' : undefined}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${

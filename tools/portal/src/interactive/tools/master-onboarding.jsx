@@ -5,11 +5,19 @@ lang: en
 ---
 
 import React, { useState, useMemo } from 'react';
+import { CICD_DEFAULT_DA_TOOLS_IMAGE, cicdSplitImageRef } from './cicd-setup-wizard/utils/generators.js';
 
 /* ── i18n + repo helpers ───────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
 const REPO_BASE = "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main";
 const docUrl = (relative) => `${REPO_BASE}/${relative}`;
+// portal → portal: the loader page, never `<tool>.html` (no such file; nginx
+// falls back to the Hub without a word). tools/portal/CLAUDE.md.
+const toolUrl = (key) => `../assets/jsx-loader.html?component=${key}`;
+// The da-tools release tag the portal already pins (bump_docs.py --tools
+// rewrites CICD_DEFAULT_DA_TOOLS_IMAGE at release), so the verify line
+// names the same release instead of a literal of its own.
+const DA_TOOLS_RELEASE_TAG = `tools/${cicdSplitImageRef(CICD_DEFAULT_DA_TOOLS_IMAGE).tag}`;
 
 /* ── Journey definitions (S#90 / C-3 PR-1 MVP) ────────────────────────
  *
@@ -38,7 +46,7 @@ const IMPORT_STEPS = [
     ),
     cta: () => t('查看安裝指南', 'View installation guide'),
     href: docUrl('docs/migration-toolkit-installation.md'),
-    cmd: '# verify cosign signature (recommended for cloud-native)\nmake verify-release VERSION=tools/v2.8.0',
+    cmd: `# verify sha256 + cosign signature (recommended for cloud-native)\n./verify_release.sh --tag ${DA_TOOLS_RELEASE_TAG} --artefact da-parser-linux-amd64.tar.gz`,
   },
   {
     id: 'parser',
@@ -82,7 +90,7 @@ const IMPORT_STEPS = [
     ),
     cta: () => t('查看 guard workflow', 'View guard workflow'),
     href: `${REPO_BASE}/.github/workflows/guard-defaults-impact.yml`,
-    cmd: '# guard runs automatically on PRs touching **/_defaults.yaml\n# manual trigger:\nda-tools guard defaults-impact --pr <number>',
+    cmd: '# guard runs automatically on PRs touching **/_defaults.yaml\n# run it locally against the tree:\nda-tools guard defaults-impact --config-dir conf.d/',
   },
 ];
 
@@ -95,7 +103,7 @@ const WIZARD_STEPS = [
       '4-step interactive wizard: pick GitHub Actions / GitLab CI, deployment mode (Kustomize / Helm), Rule Packs; outputs da-tools init command + workflow YAML.'
     ),
     cta: () => t('開啟 CI/CD Setup Wizard', 'Open CI/CD Setup Wizard'),
-    href: 'cicd-setup-wizard.html',
+    href: toolUrl('cicd-setup-wizard'),
     internal: true,
   },
   {
@@ -106,18 +114,18 @@ const WIZARD_STEPS = [
       'Deployment Wizard: pick Kubernetes cluster mode, Prometheus integration, reload sidecar; outputs Helm values or Kustomize patch.'
     ),
     cta: () => t('開啟 Deployment Wizard', 'Open Deployment Wizard'),
-    href: 'deployment-wizard.html',
+    href: toolUrl('deployment-wizard'),
     internal: true,
   },
   {
     id: 'alerts',
     title: () => t('3. 建立告警規則', '3. Build alert rules'),
     desc: () => t(
-      '4 步互動精靈：identity / expression / severity / review YAML。輸出 PrometheusRule snippet 可直接貼入 rule-packs/ 或餵給 da-tools alert-create。',
-      '4-step interactive wizard: identity / expression / severity / review YAML. Outputs PrometheusRule snippet — paste into rule-packs/ or feed da-tools alert-create.'
+      '4 步互動精靈：identity / expression / severity / review YAML。輸出 PrometheusRule snippet，貼進你的規則檔後用 da-tools lint <目錄> --ci 對治理規範檢查。',
+      '4-step interactive wizard: identity / expression / severity / review YAML. Outputs a PrometheusRule snippet — paste it into your rule file, then check it against the governance policy with da-tools lint <dir> --ci.'
     ),
     cta: () => t('開啟 Alert Builder', 'Open Alert Builder'),
-    href: 'alert-builder.html',
+    href: toolUrl('alert-builder'),
     internal: true,
   },
   {
@@ -128,7 +136,7 @@ const WIZARD_STEPS = [
       '4-step routing simulator: define sample alert + default route + child routes → see which receiver gets it. Teaches label-match + tree-walk concept; inhibit / timing simulation lives in alert-simulator + amtool.'
     ),
     cta: () => t('開啟 Routing Trace', 'Open Routing Trace'),
-    href: 'routing-trace.html',
+    href: toolUrl('routing-trace'),
     internal: true,
   },
   {
@@ -139,7 +147,7 @@ const WIZARD_STEPS = [
       'Both journeys converge here: use Tenant Manager to inspect effective config / source_hash / merged_hash; tenant.yaml edits flow via Git PR.'
     ),
     cta: () => t('開啟 Tenant Manager', 'Open Tenant Manager'),
-    href: 'tenant-manager.html',
+    href: toolUrl('tenant-manager'),
     internal: true,
   },
 ];
@@ -300,7 +308,7 @@ export default function MasterOnboarding() {
             <p className="text-sm text-[color:var(--da-color-muted)]">
               {t('完成後 → ', 'When done → ')}
               <a
-                href="tenant-manager.html"
+                href={toolUrl('tenant-manager')}
                 className="font-medium text-[color:var(--da-color-accent)] hover:text-[color:var(--da-color-accent-hover)] underline decoration-dotted underline-offset-4"
               >
                 {t('開啟 Tenant Manager 驗證', 'Open Tenant Manager to verify')}

@@ -2,9 +2,6 @@
 title: "Interactive Glossary"
 version: v2.9.0
 lang: en
-dependencies: [
-  "_common/components/EmptyState.jsx"
-]
 ---
 
 import React, { useState } from 'react';

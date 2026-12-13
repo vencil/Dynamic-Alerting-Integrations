@@ -4,7 +4,7 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import { Copy } from 'lucide-react';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 
