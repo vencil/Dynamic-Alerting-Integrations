@@ -13,14 +13,15 @@ tools:
   tags:
   - onboarding
   - guided
-  - 3 min
   desc:
-    en: Find your learning path
-    zh: 找到你的學習路徑
+    en: Pick your role and goal, then get the one to three tools or docs to open
+      next, with your progress kept
+    zh: 選角色與目標，取得接下來該開的一到三個工具或文件，並記下進度
   journey_phase: deploy
   hub_section: interactive
   appears_in:
   - docs/getting-started/for-tenants.md
+  - docs/getting-started/for-platform-engineers.md
 - key: playground
   title:
     en: Tenant YAML Syntax Checker
@@ -241,32 +242,6 @@ tools:
   hub_section: interactive
   appears_in: []
   journey_phase: configure
-- key: master-onboarding
-  title:
-    en: Master Onboarding — Dual Entry
-    zh: 入門總覽 — 雙路徑分岔
-  file: tools/portal/src/interactive/tools/master-onboarding.jsx
-  audience:
-  - platform
-  - sre
-  - tenant
-  icon: wizard
-  tags:
-  - onboarding
-  - dual-entry
-  - dispatcher
-  - import
-  - greenfield
-  - c-3
-  desc:
-    en: Onboarding dispatcher splitting Import Journey (existing assets via Migration
-      Toolkit) vs Wizard Journey (greenfield via CI/CD + Deployment wizards); both
-      converge at Tenant Manager
-    zh: 入門總覽 dispatcher，分 Import 路徑（既有資產走 Migration Toolkit）vs Wizard 路徑（從零走 CI/CD
-      + Deployment 精靈）；兩條路徑匯流於 Tenant Manager
-  hub_section: interactive
-  appears_in: []
-  journey_phase: deploy
 - key: cicd-setup-wizard
   title:
     en: CI/CD Setup Wizard
@@ -413,28 +388,6 @@ tools:
   - docs/getting-started/for-domain-experts.md
   - docs/scenarios/verified-scenarios.md
   journey_phase: deploy
-- key: onboarding-checklist
-  title:
-    en: Onboarding Checklist
-    zh: 入職清單
-  file: tools/portal/src/interactive/tools/onboarding-checklist.jsx
-  audience:
-  - platform
-  - domain
-  - tenant
-  icon: wizard
-  tags:
-  - onboarding
-  - checklist
-  - progress
-  desc:
-    en: Step-by-step from zero
-    zh: 從零開始逐步引導
-  hub_section: advanced
-  appears_in:
-  - docs/getting-started/for-platform-engineers.md
-  - docs/getting-started/for-tenants.md
-  journey_phase: reference
 - key: alert-timeline
   title:
     en: Alert Timeline Replay
@@ -581,25 +534,6 @@ tools:
   - docs/scenarios/alert-routing-split.md
   - docs/scenarios/tenant-lifecycle.md
   journey_phase: configure
-- key: architecture-quiz
-  title:
-    en: Architecture Quiz
-    zh: 架構問答
-  file: tools/portal/src/interactive/tools/architecture-quiz.jsx
-  audience:
-  - platform
-  icon: wizard
-  tags:
-  - architecture
-  - quiz
-  - decision
-  desc:
-    en: Find your deployment pattern
-    zh: 找到你的部署模式
-  hub_section: advanced
-  appears_in:
-  - docs/getting-started/for-platform-engineers.md
-  journey_phase: deploy
 - key: promql-tester
   title:
     en: PromQL Tester

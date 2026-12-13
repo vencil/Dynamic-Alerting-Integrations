@@ -108,7 +108,7 @@ describe('readers see what they claim to read', () => {
   it('finds the source files and tool keys', () => {
     expect(FILES.length).toBeGreaterThan(100);
     expect(TOOL_KEYS.has('tenant-manager')).toBe(true);
-    expect(TOOL_KEYS.has('master-onboarding')).toBe(true);
+    expect(TOOL_KEYS.has('deployment-wizard')).toBe(true);
   });
 
   it('reads the dispatcher table', () => {

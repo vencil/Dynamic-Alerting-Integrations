@@ -4,8 +4,9 @@
  * Two halves. The routing table (src/getting-started/wizard/journeys.js) is
  * data, so its shape is held here: every tool it opens is a registry key,
  * every document it opens exists (with its English twin), every goal has one
- * to three steps. Then the component: choosing walks the steps, a link opens
- * at a goal, ticks persist in localStorage.
+ * to three steps. Then the component: choosing walks the steps, a link (or a
+ * jsx-loader alias redirect) opens at a goal, ticks persist in localStorage,
+ * and the retired onboarding keys land on choices the wizard has.
  *
  * jsdom, window.__t = English (test-setup.ts).
  */
@@ -24,6 +25,18 @@ const read = (rel: string) => readFileSync(resolve(REPO, rel), 'utf8');
 const REGISTRY_KEYS = new Set(
   [...read('docs/assets/tool-registry.yaml').matchAll(/^- key: ([a-z0-9-]+)$/gm)].map((m) => m[1]),
 );
+
+// jsx-loader.html's TOOL_ALIASES, as written there.
+function loaderAliases(): Record<string, string | null> {
+  const block = read('docs/assets/jsx-loader.html').match(/var TOOL_ALIASES = \{\n([\s\S]*?)\n\s*\};/);
+  expect(block, 'TOOL_ALIASES not found in jsx-loader.html').not.toBeNull();
+  const out: Record<string, string | null> = {};
+  for (const line of block![1].split('\n')) {
+    const m = line.match(/^\s*'([a-z0-9-]+)':\s*(null|'([^']*)')/);
+    if (m) out[m[1]] = m[2] === 'null' ? null : m[3];
+  }
+  return out;
+}
 
 const ALL_GOALS = Object.entries(GOALS).flatMap(([role, goals]: [string, any[]]) => goals.map((g) => ({ role, ...g })));
 const ALL_STEPS = ALL_GOALS.flatMap((g: any) => g.steps.map((s: any) => ({ role: g.role, goal: g.id, ...s })));
@@ -66,6 +79,18 @@ describe('getting-started routing table', () => {
       expect(existsSync(resolve(REPO, en)), `${en} does not exist`).toBe(true);
       expect(stepHref(s, 'zh')).toMatch(new RegExp(`/blob/main/${s.doc}$`));
       expect(stepHref(s, 'en')).toMatch(new RegExp(`/blob/main/${en}$`));
+    }
+  });
+
+  it('every jsx-loader alias that targets the wizard names a role and goal it has', () => {
+    const toWizard = Object.entries(loaderAliases()).filter(([, t]) => t && t.split('?')[0] === 'wizard');
+    expect(toWizard.map(([k]) => k).sort()).toEqual(['architecture-quiz', 'master-onboarding', 'onboarding-checklist']);
+    for (const [old, target] of toWizard) {
+      const q = new URLSearchParams((target as string).split('?')[1] || '');
+      const role = q.get('role');
+      if (role) expect(ROLES.some((r: any) => r.id === role), `${old}: role=${role}`).toBe(true);
+      const goal = q.get('goal');
+      if (goal) expect((GOALS as any)[role!].some((g: any) => g.id === goal), `${old}: goal=${goal}`).toBe(true);
     }
   });
 });
