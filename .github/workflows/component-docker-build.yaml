@@ -74,7 +74,7 @@ on:
       - "docs/interactive/**"        # da-portal Dockerfile COPY source
       # da-portal COPY source (post TD-042 restructure) AND, since #3738, the
       # whole input of its `portal-build` stage (package*.json, build.mjs,
-      # manifest.json, entries/), not only src/.
+      # src/), with docs/assets/tool-registry.yaml (the tool list it builds).
       - "tools/portal/**"
       - "docs/assets/**"             # da-portal COPY source
       - "docs/.nojekyll"             # da-portal COPY source (rarely changes, but it IS a COPY input)
@@ -208,7 +208,6 @@ on:
       - "scripts/tools/ops/_threshold_alerts.py"
       - "scripts/tools/ops/lint_custom_rules.py"
       - "tools/portal/*"
-      - "tools/portal/entries/*"
       - "tools/portal/eslint-rules/*"
       - "tools/portal/src/getting-started/*"
       - "tools/portal/src/getting-started/wizard/*"

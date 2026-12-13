@@ -290,57 +290,13 @@ window.addEventListener('pageshow', function(e) {
     } catch(e) {}
   }
 
-  // Tool key → component path mapping (used by both single-component and custom-flow modes)
-  var CUSTOM_FLOW_MAP = {
-    'wizard': '../getting-started/wizard.jsx',
-    'playground': '../interactive/tools/playground.jsx',
-    'rule-pack-selector': '../interactive/tools/rule-pack-selector.jsx',
-    'cli-playground': '../interactive/tools/cli-playground.jsx',
-    'rule-pack-detail': '../interactive/tools/rule-pack-detail.jsx',
-    'threshold-calculator': '../interactive/tools/threshold-calculator.jsx',
-    'template-gallery': '../interactive/tools/template-gallery.jsx',
-    'routing-trace': '../interactive/tools/routing-trace.jsx',
-    'simulate-preview': '../interactive/tools/simulate-preview.jsx',
-    'alert-builder': '../interactive/tools/alert-builder.jsx',
-    'recipe-builder': '../interactive/tools/recipe-builder.jsx',
-    'master-onboarding': '../interactive/tools/master-onboarding.jsx',
-    'cicd-setup-wizard': '../interactive/tools/cicd-setup-wizard.jsx',
-    'notification-previewer': '../interactive/tools/notification-previewer.jsx',
-    'migration-simulator': '../interactive/tools/migration-simulator.jsx',
-    'config-diff': '../interactive/tools/config-diff.jsx',
-    'glossary': '../interactive/tools/glossary.jsx',
-    'health-dashboard': '../interactive/tools/health-dashboard.jsx',
-    'rule-pack-matrix': '../interactive/tools/rule-pack-matrix.jsx',
-    'onboarding-checklist': '../interactive/tools/onboarding-checklist.jsx',
-    'alert-timeline': '../interactive/tools/alert-timeline.jsx',
-    'alert-noise-analyzer': '../interactive/tools/alert-noise-analyzer.jsx',
-    'schema-explorer': '../interactive/tools/schema-explorer.jsx',
-    'capacity-planner': '../interactive/tools/capacity-planner.jsx',
-    'runbook-viewer': '../interactive/tools/runbook-viewer.jsx',
-    'dependency-graph': '../interactive/tools/dependency-graph.jsx',
-    'config-lint': '../interactive/tools/config-lint.jsx',
-    'architecture-quiz': '../interactive/tools/architecture-quiz.jsx',
-    'promql-tester': '../interactive/tools/promql-tester.jsx',
-    'platform-demo': '../interactive/tools/platform-demo.jsx',
-    'roi-calculator': '../interactive/tools/roi-calculator.jsx',
-    'self-service-portal': '../interactive/tools/self-service-portal.jsx',
-    'multi-tenant-comparison': '../interactive/tools/multi-tenant-comparison.jsx',
-    'tenant-manager': '../interactive/tools/tenant-manager.jsx',
-    'access-report-dryrun': '../interactive/tools/access-report-dryrun.jsx',
-    'deployment-wizard': '../interactive/tools/deployment-wizard.jsx',
-    'rbac-setup-wizard': '../interactive/tools/rbac-setup-wizard.jsx',
-    'operator-setup-wizard': '../interactive/tools/operator-setup-wizard.jsx',
-    'release-notes-generator': '../interactive/tools/release-notes-generator.jsx',
-    'threshold-heatmap': '../interactive/tools/threshold-heatmap.jsx'
-  };
-
   // Tool keys that were retired or merged into another tool. A bookmark or a
   // doc link to an old key opens the tool that replaced it (at the tab that
   // holds the old tool, via the target's own query) instead of a failed bundle
   // load; null = retired with no replacement, said in words. Hand-written on
   // purpose — it lists keys the registry no longer has. Guarded by
-  // tests/lint/test_jsx_loader_tool_aliases.py: every target is a
-  // CUSTOM_FLOW_MAP key, and no alias is itself a current key.
+  // tests/lint/test_jsx_loader_tool_aliases.py: every target is a key of
+  // docs/assets/tool-registry.yaml, and no alias is itself a current key.
   var TOOL_ALIASES = {
     'alert-simulator': 'self-service-portal',
     'cost-estimator': 'capacity-planner?tab=cost',
@@ -365,7 +321,14 @@ window.addEventListener('pageshow', function(e) {
     var customTools = params.get('tools');
     var flowPromise;
     if (flowName === 'custom' && customTools) {
-      flowPromise = Promise.resolve({ flows: { custom: buildCustomFlow(customTools) } });
+      // Only keys the registry lists become steps: a step's title lands in
+      // the stepper's markup, so ?tools= must not carry anything else.
+      flowPromise = fetch('dist/tool-registry.json').then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function(reg) {
+        return { flows: { custom: buildCustomFlow(customTools, reg.tools || []) } };
+      });
     } else {
       flowPromise = fetch('flows.json').then(function(r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -410,12 +373,17 @@ window.addEventListener('pageshow', function(e) {
         var flowTitle = flow.title[window.__DA_LANG] || flow.title.en || flow.title;
         document.title = stepTitle + ' — ' + flowTitle;
 
-        // step.component is a `.jsx` path like
-        // `../interactive/tools/playground.jsx`; the bare name picks the
-        // dist bundle (`../assets/dist/<name>.js`). A deployment may replace
-        // flows.json (helm customData), so a step can still name a retired
-        // key: resolve it through TOOL_ALIASES as single-component mode does.
-        var stepName = step.component.split('/').pop().replace('.jsx', '');
+        // step.tool is the registry key, which names the dist bundle
+        // (`../assets/dist/<key>.js`). A flows.json a deployment supplies
+        // (helm customData) may still use the older `component` path
+        // (`../interactive/tools/<key>.jsx`) or name a retired key: take the
+        // key from that path's file name, and resolve it through
+        // TOOL_ALIASES as single-component mode does.
+        var stepName = step.tool || String(step.component || '').split('/').pop().replace('.jsx', '');
+        if (!/^[A-Za-z0-9_-]+$/.test(stepName)) {
+          showError('This flow step names no tool.');
+          return null;
+        }
         var stepAlias = resolveToolAlias(stepName);
         if (stepAlias.retired) {
           showError('The tool "' + stepName + '" in this flow was retired and has no replacement. See the Interactive Tools Hub for the current tools.');
@@ -444,18 +412,8 @@ window.addEventListener('pageshow', function(e) {
       showError('Invalid component name. Use ?component=playground.jsx or ?flow=onboarding');
       return;
     }
-    // Resolve bare key (e.g. "cicd-setup-wizard") to full path via CUSTOM_FLOW_MAP
-    if (componentPath.indexOf('/') === -1 && !componentPath.endsWith('.jsx')) {
-      var resolved = CUSTOM_FLOW_MAP[componentPath];
-      if (resolved) {
-        componentPath = resolved;
-      } else {
-        // Fallback: assume it's under interactive/tools/
-        componentPath = '../interactive/tools/' + componentPath + '.jsx';
-      }
-    }
-
-    // Update page title from component name
+    // The tool key names the bundle: `?component=<key>`, or the older
+    // `?component=../interactive/tools/<key>.jsx` a link may still carry.
     var name = componentPath.split('/').pop().replace('.jsx', '');
     var alias = resolveToolAlias(name);
     if (alias.retired) {
@@ -482,21 +440,21 @@ window.addEventListener('pageshow', function(e) {
     showError('No component or flow specified. Use ?component=playground.jsx or ?flow=onboarding');
   }
 
-  function buildCustomFlow(toolsParam) {
-    var t = window.__t;
+  // The steps of ?flow=custom&tools=a,b,c: the keys the registry lists
+  // (dist/tool-registry.json), titled as the registry titles them.
+  function buildCustomFlow(toolsParam, registryTools) {
+    var byKey = {};
+    registryTools.forEach(function(tool) { byKey[tool.key] = tool; });
     var keys = toolsParam.split(',')
       .map(function(k) { var a = resolveToolAlias(k.trim()); return a.retired ? '' : a.name; })
-      .filter(function(k) { return k in CUSTOM_FLOW_MAP; });
+      .filter(function(k) { return Object.prototype.hasOwnProperty.call(byKey, k); });
     return {
       title: { en: 'Custom Flow', zh: '自定義流程' },
       desc: { en: keys.length + ' tools selected', zh: '已選 ' + keys.length + ' 個工具' },
-      steps: keys.map(function(k) {
-        var key = k.trim();
-        var label = key.replace(/-/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+      steps: keys.map(function(key) {
         return {
           tool: key,
-          component: CUSTOM_FLOW_MAP[key],
-          title: { en: label, zh: label },
+          title: byKey[key].title || { en: key, zh: key },
           hint: { en: '', zh: '' }
         };
       })

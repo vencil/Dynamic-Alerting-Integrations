@@ -436,17 +436,8 @@ jobs:
           # no-ops. Wired here (not path-filtered) so editing ANY workflow file
           # is covered, matching the "Lint Rule Packs" hoisting rationale above.
           pre-commit run workflow-git-push-permission-check --all-files
-          # CI-ROI 6C blind-spot fix, same class as the 4 lints hoisted
-          # above: check_hub_badge_drift.py has NO pre-commit hook — its
-          # live pytest twin (tests/lint/test_check_hub_badge_drift.py::
-          # TestLiveRepoIsClean, reading docs/interactive/index.html) was
-          # enforced only by "Python Tests", which docs-only PRs then
-          # skipped. ⚠️ Same dead premise as the block above — Python Tests
-          # is not path-gated; this remains as the cheap/early
-          # signal, not the only one. Direct CLI call (stdlib-only, exit
-          # 0/1) mirroring the check_retire_drift.py direct-step precedent
-          # in Lint Rule Packs.
-          python3 -X utf8 scripts/tools/lint/check_hub_badge_drift.py
+          # Hub counts come from data, not from numbers typed into the page.
+          pre-commit run hub-badge-drift-check --all-files
           # GHA workflow lint (actionlint, OSS engine; #1021 follow-up).
           # Blocks the script-injection class (raw untrusted expression
           # interpolation spliced into run: scripts — GHA evaluates the

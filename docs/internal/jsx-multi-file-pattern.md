@@ -68,9 +68,9 @@ meaning), but the mechanism itself is legacy
 | Line caps: warn 1500 / fail 2500 (issue #152) | `check_jsx_linecount.py` (`jsx-linecount-check` hook, `--ci --strict`, no node) — recursively scans `tools/portal/src/interactive/tools/` + `tools/portal/src/getting-started/` `**/*.jsx`; `.js` dep files are not scanned by it |
 | `docs/assets/dist/` is build output and stays out of git (every consumer builds it from source, #3738) | `.gitignore` + `tests/lint/test_portal_dist_not_tracked.py` |
 
-Loading order is simply the entry's ESM import graph: each tool has
-`tools/portal/entries/<tool>.entry.jsx` (listed in
-`tools/portal/manifest.json`), and esbuild (`tools/portal/build.mjs`,
+Loading order is simply the entry's ESM import graph: each tool in
+`docs/assets/tool-registry.yaml` gets a generated entry that imports its
+`file:` (`tools/portal/registry-entries.mjs`), and esbuild (`tools/portal/build.mjs`,
 `splitting: true`) orders chunks so an import target always evaluates
 before its importer. There is nothing to order by hand — and nothing
 implicit to rely on either: don't reintroduce module-scope global

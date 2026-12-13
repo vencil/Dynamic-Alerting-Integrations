@@ -76,7 +76,7 @@ In the registry, `threshold-heatmap` has an empty `appears_in`; under the old si
 ```yaml {.quote src="docs/assets/tool-registry.yaml"}
 - key: threshold-heatmap
 # ...
-  file: interactive/tools/threshold-heatmap.jsx
+  file: tools/portal/src/interactive/tools/threshold-heatmap.jsx
   audience:
   - platform
   - domain

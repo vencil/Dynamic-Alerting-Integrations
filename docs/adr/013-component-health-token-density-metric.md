@@ -81,7 +81,7 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
 ```yaml {.quote src="docs/assets/tool-registry.yaml"}
 - key: threshold-heatmap
 # ...
-  file: interactive/tools/threshold-heatmap.jsx
+  file: tools/portal/src/interactive/tools/threshold-heatmap.jsx
   audience:
   - platform
   - domain

@@ -1,6 +1,6 @@
 """The repo files the portal's production bundle ships, as esbuild reports them (#4402).
 
-``tools/portal/build.mjs --inputs`` builds every manifest entry in memory with
+``tools/portal/build.mjs --inputs`` builds every registry tool's entry in memory with
 a metafile and prints the metafile's input paths (nothing is written). This
 module runs it through ``_lib_engine`` (``("node", "bundle-inputs")``) and
 returns every input that is a file of this repo, outside the portal's
@@ -38,9 +38,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PORTAL_DIR = REPO_ROOT / "tools" / "portal"
 
 #: The build's own virtual modules (build.mjs's plugins), generated code with
-#: no user text. None today: lucide-react, the last one, is bundled from
-#: node_modules since #4527, so any namespaced input is refused.
-VIRTUAL_NAMESPACES: tuple[str, ...] = ()
+#: no user text. ``portal-entry``: one entry per docs/assets/tool-registry.yaml
+#: tool (tools/portal/registry-entries.mjs entrySource), a fixed template that
+#: imports the tool's ``file:`` and entries/mount-tool.jsx (both inputs, so
+#: scanned) and passes the tool's key and ``shell:`` to mountTool. Any other
+#: namespace is refused.
+VIRTUAL_NAMESPACES: tuple[str, ...] = ("portal-entry",)
 
 _NAMESPACED = re.compile(r"^([\w-]+):")
 

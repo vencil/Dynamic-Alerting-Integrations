@@ -62,6 +62,7 @@ _REPO = Path(__file__).resolve().parents[2]
 _WF = _REPO / ".github" / "workflows"
 _DOCKERFILE = _REPO / "components" / "da-portal" / "Dockerfile"
 _PORTAL = "tools/portal"
+_REGISTRY = "docs/assets/tool-registry.yaml"
 
 
 # ── workflow readers ────────────────────────────────────────────────────────
@@ -173,9 +174,12 @@ def _portal_inputs() -> list[str]:
     files = sorted(p.relative_to(_REPO).as_posix()
                    for p in repo_files() if p.relative_to(_REPO).as_posix().startswith(_PORTAL + "/"))
     # The build's own inputs must be among them, or the walker lost the tree.
-    for must in ("package.json", "package-lock.json", "build.mjs", "manifest.json"):
+    for must in ("package.json", "package-lock.json", "build.mjs", "registry-entries.mjs"):
         assert f"{_PORTAL}/{must}" in files, f"{_PORTAL}/{must} is not tracked — re-derive this test"
-    return files
+    # The tool list the build reads (registry-entries.mjs REGISTRY_FILE) lives
+    # outside the portal tree: a push changing only it changes every bundle.
+    assert (_REPO / _REGISTRY).is_file(), f"{_REGISTRY} is gone — re-derive this test"
+    return files + [_REGISTRY]
 
 
 # ── Pages deploy ────────────────────────────────────────────────────────────

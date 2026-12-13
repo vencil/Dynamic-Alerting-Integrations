@@ -11,8 +11,10 @@ silently drops the tool from the catalog.
 
 This lint catches both directions:
 
-  1. **Registry-orphan**: registry entry whose `file:` path doesn't
-     resolve on disk. Hub link will 404.
+  1. **Registry-orphan**: registry entry whose `file:` (relative to the
+     repo root) doesn't resolve on disk, or lies outside tools/portal/src/.
+     The portal build bundles each tool from its `file:` and refuses such
+     an entry, so every consumer's build fails.
 
   2. **JSX-orphan**: a `.jsx` file under tools/portal/src/interactive/tools/ that
      isn't referenced by any registry entry. Either it should be
@@ -57,10 +59,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = REPO_ROOT / "docs" / "assets" / "tool-registry.yaml"
-# TRK-242 monorepo restructure: portal source moved to tools/portal/src/.
-# JSX_ROOT is the directory under which `interactive/tools/...` and
-# `getting-started/...` paths are interpreted (matches the registry's
-# `file:` field convention).
+# The portal source tree; the registry's `file:` paths point into it.
 JSX_ROOT = REPO_ROOT / "tools" / "portal" / "src"
 
 # Paths under <JSX_ROOT>/interactive/tools/ that are NOT user-facing tools
@@ -131,8 +130,13 @@ def main() -> int:
             issues.append(f"registry entry '{key}' has no `file:` field")
             continue
         registered_paths.add(rel.replace("\\", "/"))
-        full = JSX_ROOT / rel
-        if not full.exists():
+        full = (REPO_ROOT / rel).resolve()
+        if not full.is_relative_to(JSX_ROOT.resolve()):
+            issues.append(
+                f"registry-orphan: '{key}' file: '{rel}' is not under "
+                f"tools/portal/src/ (paths are relative to the repo root)"
+            )
+        elif not full.is_file():
             issues.append(
                 f"registry-orphan: '{key}' file: '{rel}' does not exist on disk"
             )
@@ -142,8 +146,8 @@ def main() -> int:
     tools_dir = JSX_ROOT / "interactive" / "tools"
     if tools_dir.exists():
         for jsx in tools_dir.rglob("*.jsx"):
-            rel = jsx.relative_to(JSX_ROOT).as_posix()
-            if is_internal_jsx(rel):
+            rel = jsx.relative_to(REPO_ROOT).as_posix()
+            if is_internal_jsx(jsx.relative_to(JSX_ROOT).as_posix()):
                 continue
             if rel not in registered_paths:
                 issues.append(
@@ -162,11 +166,11 @@ def main() -> int:
     for issue in issues:
         print(f"  - {issue}")
     print(
-        "\nFix: either add a registry entry under docs/assets/tool-registry.yaml "
-        "for the orphan, OR move the file under one of the internal opt-out "
-        "paths (_common/, tenant-manager/, operator-setup-wizard/, platform-health/, "
-        "*Tab.jsx, "
-        "portal-shared.jsx)."
+        "\nFix: point the entry's `file:` at its tool under tools/portal/src/ "
+        "(relative to the repo root); for a JSX orphan, either add a registry "
+        "entry under docs/assets/tool-registry.yaml OR move the file under one "
+        "of the internal opt-out paths (_common/, tenant-manager/, "
+        "operator-setup-wizard/, health-dashboard/, *Tab.jsx, portal-shared.jsx)."
     )
     return EXIT_VIOLATION
 

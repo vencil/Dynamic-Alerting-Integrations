@@ -1,39 +1,31 @@
 #!/usr/bin/env python3
-"""check_hub_badge_drift.py — detect hardcoded tool counts in the Hub UI (PR-portal-7).
+"""check_hub_badge_drift.py — refuse numbers written into the Hub's counts.
 
-Why this exists
----------------
-Pre-PR-portal-7, `docs/interactive/index.html` had per-phase Hub badge
-counts hardcoded in two places: the i18n string table (`*-badge: '8
-Tools'`) and the static HTML body (`<span id="reference-badge">2
-Tools</span>`). These drifted from the tool-registry.yaml ground truth
-over many releases — the user spotted it as "Reference 2 Tools" badge
-above 3 actual cards. PR-portal-7 replaced the literals with `{N}`
-placeholders that get substituted at render time from the live
-phase-count cache.
-
-This lint locks that change in. Any future edit that re-introduces a
-hardcoded `\\d+ Tools` (EN) or `\\d+ 個工具` (ZH) on a `*-badge` or
-`hero-desc` line is flagged.
+Every count the Hub (`docs/interactive/index.html`) shows is computed from
+the data it counts: tools from dist/tool-registry.json, Rule Packs from
+platform-data.json, flows from flows.json, per-phase badges from the
+registry. A number typed into the page instead is right on the day it is
+written and drifts after (the Hub once showed 45 cards under a "32 tools"
+hero, a v2.6 badge on a 2.9 platform, and three different Rule Pack
+counts). This lint refuses the typed-in forms.
 
 What it flags
 -------------
-On `docs/interactive/index.html`:
-
-1. **Hardcoded `\\d+ Tools` next to a `*-badge` id or in a *-badge
-   i18n value** — the badge text must use the `{N}` placeholder.
-2. **Hardcoded `\\d+ Tools` in the `hero-desc` i18n value** — the
-   total tool count must come from the live registry length.
-3. **Hardcoded `\\d+ 個工具`** equivalents (ZH side).
+1. `N Tools` / `N 個工具` as a `*-badge` element's text or i18n value — use
+   the `{N}` placeholder the i18n applier fills from the registry.
+2. `N tools` / `N 個…工具` in the `hero-desc` i18n value — same placeholder.
+3. Any digit in the static text of a hero element whose value comes from
+   data: `class="stat-value"`, `class="hero-badge"`, `id="hero-desc"`.
+   Their markup holds a placeholder ("—") or digit-free prose; the script
+   writes the number once the data is read.
 
 What it does NOT flag
 ---------------------
-- Counts in comments / explanatory text
-- Counts in unrelated i18n strings (only `*-badge` + `hero-desc`)
-- The literal `{N}` placeholder itself
+- Counts in comments or in unrelated strings and elements.
+- The literal `{N}` placeholder.
 
-Allowed exemption: per-line `<!-- hub-badge-drift: ignore -->` (3-line
-lookback, mirrors the convention in check_undefined_tokens.py).
+Exemption: `<!-- hub-badge-drift: ignore -->` within the 3 lines above the
+flagged line.
 
 Usage
 -----
@@ -70,6 +62,20 @@ _RE_HARDCODED_BADGE_I18N = re.compile(
 _RE_HARDCODED_HERO_I18N = re.compile(
     r"'hero-desc'\s*:\s*['\"][^'\"]*?\b\d+\s+(tools|個[^'\"]*工具)"
 )
+
+# A hero element whose text the script computes, and its static content (up
+# to the next tag). Attribute order varies, so the class/id is matched
+# anywhere in the opening tag.
+_RE_DATA_ELEMENT = re.compile(
+    r'<(?P<tag>[a-z][a-z0-9]*)\b(?P<attrs>[^>]*)>(?P<text>[^<]*)', re.IGNORECASE
+)
+_DATA_ELEMENT_ATTRS = (
+    (re.compile(r'\bclass="[^"]*\bstat-value\b'), "hero stat value"),
+    (re.compile(r'\bclass="[^"]*\bhero-badge\b'), "hero badge"),
+    (re.compile(r'\bid="hero-desc"'), "static hero-desc"),
+)
+_RE_DIGIT = re.compile(r"\d")
+_RE_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 _IGNORE_MARKER = "<!-- hub-badge-drift: ignore -->"
 _IGNORE_LOOKBACK_LINES = 3
@@ -120,31 +126,56 @@ def scan_hub(path: Path = HUB_HTML) -> list[str]:
                     f"count in {label} — use {{N}} placeholder; counts "
                     f"are populated by renderTools() at fetch-time."
                 )
+
+    # Element scan over the whole text: hero-desc's prose sits on the lines
+    # after its opening tag. Comments are blanked (same length) so a
+    # commented-out element is not read and line numbers stay put.
+    scannable = _RE_COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), text)
+    for m in _RE_DATA_ELEMENT.finditer(scannable):
+        label = next(
+            (lbl for rx, lbl in _DATA_ELEMENT_ATTRS if rx.search(m.group("attrs"))),
+            None,
+        )
+        if label is None:
+            continue
+        digit = _RE_DIGIT.search(m.group("text"))
+        if digit is None:
+            continue
+        idx = scannable.count("\n", 0, m.start("text") + digit.start())
+        if _line_is_ignored(lines, idx):
+            continue
+        violations.append(
+            f"{display}:{idx + 1} number written in the {label} "
+            f"({m.group('text').strip()[:40]!r}) — leave a placeholder; "
+            f"the Hub script writes the value from the data it counts."
+        )
     return violations
 
 
 def main() -> int:
     parser = ToolArgumentParser(
         description=(
-            "Detect hardcoded tool counts in the Hub UI "
-            "(docs/interactive/index.html). Counts must use the {N} "
-            "placeholder substituted by renderTools() at fetch-time."
+            "Detect counts written into the Hub UI "
+            "(docs/interactive/index.html) instead of computed from data: "
+            "badge/hero-desc counts use the {N} placeholder, hero stats and "
+            "badge hold no number."
         ),
     )
     parser.parse_args()
 
     violations = scan_hub()
     if not violations:
-        print(f"OK: {_display_path(HUB_HTML)} has no hardcoded badge counts.")
+        print(f"OK: {_display_path(HUB_HTML)} has no hardcoded counts.")
         return EXIT_OK
 
-    print(f"FAIL: {len(violations)} hardcoded badge count(s):", file=sys.stderr)
+    print(f"FAIL: {len(violations)} hardcoded count(s):", file=sys.stderr)
     for v in violations:
         print(f"  - {v}", file=sys.stderr)
     print(
         "\nFix: replace the literal `N Tools` / `N 個工具` with `{N} Tools` "
-        "/ `{N} 個工具`. The Hub i18n applier substitutes from the "
-        "window.__hubPhaseCounts cache populated by renderTools().",
+        "/ `{N} 個工具` (filled from the registry by the Hub i18n applier); "
+        "in a hero stat or badge, leave \"—\" or digit-free text and let "
+        "the Hub script write the number from the data it counts.",
         file=sys.stderr,
     )
     return EXIT_VIOLATION

@@ -34,9 +34,11 @@
  * `eval` and `Function` (`new Function(...)`) are reported too: code built
  * from text at run time is code no scan of the source can read (#4440).
  *
- * Both scans read the manifest's every entry, and say so: the externals
- * report names the entries it built, and the inputs include every entry
- * file, so "nothing found" cannot come from looking at less.
+ * Both scans read every registry tool, and say so: the externals report
+ * names the tool files it built entries for, and the inputs include every
+ * tool file, so "nothing found" cannot come from looking at less. The
+ * generated entries themselves are text no file holds; their text comes
+ * from registry-entries.mjs's entrySource and is scanned too.
  *
  * What this does NOT cover: the host pages. jsx-loader.html and
  * interactive/index.html are not bundled; a <script src>, <link href> or a
@@ -50,6 +52,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, wr
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { bundleExternals, bundleInputs, PORTAL as ROOT } from './helpers/bundle-inputs';
+import { ENTRY_NS, REPO_ROOT, entrySource, loadRegistry } from '../registry-entries.mjs';
 
 const HELPER = join('src', 'interactive', 'tools', '_common', 'api', 'api-fetch.js');
 
@@ -59,10 +62,9 @@ export const NETWORK_NAMES = new Set(['fetch', 'XMLHttpRequest', 'EventSource', 
 /** Ways to run code made from text at run time, which no scan of the source reads. */
 export const CODE_FROM_TEXT = new Set(['eval', 'Function']);
 
-/** Every entry file the manifest names: the scope both scans must cover. */
-const manifestEntryFiles = (): string[] =>
-  (JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).entries as string[])
-    .map((name) => join(ROOT, 'entries', `${name}.entry.jsx`));
+/** Every registry tool's file: the scope both scans must cover. */
+const registryToolFiles = (): string[] =>
+  loadRegistry().map((t: { file: string }) => resolve(REPO_ROOT, t.file));
 
 const SOURCE = /\.(?:[mc]?js|jsx|[mc]?ts|tsx)$/;
 // Same as vitest.config.ts / build.mjs: the YAML preamble is not JS.
@@ -84,8 +86,12 @@ const isFile = (p: string): boolean => {
 export function scannedFiles(inputs: string[]): string[] {
   const scanned: string[] = [];
   for (const p of inputs) {
-    // A virtual module: the build defines none (lucide-react is bundled from
-    // node_modules since #4527), so its text is in no file this reads.
+    // A registry tool's generated entry: its text is entrySource's, scanned
+    // by its own test below, not a file.
+    if (p.startsWith(`${ENTRY_NS}:`)
+      && loadRegistry().some((t: { key: string }) => `${ENTRY_NS}:${t.key}` === p)) continue;
+    // Any other virtual module: the build defines none (lucide-react is
+    // bundled from node_modules since #4527), so its text is in no file.
     if (/^[\w-]+:/.test(p)) {
       throw new Error(`${p}: unknown virtual module in the bundle`);
     }
@@ -122,7 +128,7 @@ export function scannedFiles(inputs: string[]): string[] {
   return scanned;
 }
 
-/** The bundled source files of *entryFiles* (the manifest's entries when none). */
+/** The bundled source files of *entryFiles* (every registry tool's when none). */
 export const bundledSources = (...entryFiles: string[]): string[] =>
   scannedFiles(bundleInputs(...entryFiles));
 
@@ -175,10 +181,10 @@ describe('network calls only in apiFetch', () => {
   it('reads what the build bundles, the helper included', () => {
     const rel = files().map((f) => relative(ROOT, f));
     expect(rel).toContain(HELPER);
-    expect(rel.some((f) => f.startsWith('entries' + sep))).toBe(true);
+    expect(rel).toContain(join('entries', 'mount-tool.jsx'));
     expect(rel.length).toBeGreaterThan(50);
-    // Every manifest entry, not just some: an empty result means nothing found.
-    expect(files().filter((f) => manifestEntryFiles().includes(f)).sort()).toEqual(manifestEntryFiles().sort());
+    // Every registry tool, not just some: an empty result means nothing found.
+    expect(files().filter((f) => registryToolFiles().includes(f)).sort()).toEqual(registryToolFiles().sort());
     // The helper itself must register: a scan that sees no fetch there
     // would see none anywhere.
     expect(networkUses(readFileSync(join(ROOT, HELPER), 'utf8'), HELPER).length).toBeGreaterThan(0);
@@ -186,12 +192,19 @@ describe('network calls only in apiFetch', () => {
 
   it('the build leaves no import external (a URL import is fetched by the browser)', () => {
     const { entries, externals: found } = bundleExternals();
-    // What was looked at: every manifest entry, so [] below means none, not "not looked".
-    expect([...entries].sort()).toEqual(manifestEntryFiles().sort());
+    // What was looked at: every registry tool, so [] below means none, not "not looked".
+    expect([...entries].sort()).toEqual(registryToolFiles().sort());
     const externals = found
       .map((e) => `${relative(ROOT, e.importer).split(sep).join('/')}: ${e.kind} ${e.path}`);
     expect(externals, 'bundle the module (an npm dependency), or load data with fetchPageData').toEqual([]);
   }, 180_000);
+
+  it('no generated entry names a way to send a request', () => {
+    const tools = loadRegistry();
+    expect(tools.length).toBeGreaterThan(0);
+    expect(tools.flatMap((t: { key: string }) => networkUses(entrySource(t), `${t.key}.entry.js`)
+      .map((u) => `${t.key}: ${u}`))).toEqual([]);
+  });
 
   it('no source file but the helper names a way to send a request', () => {
     const offenders = files()

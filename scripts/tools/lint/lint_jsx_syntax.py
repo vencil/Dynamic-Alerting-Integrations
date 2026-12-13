@@ -2,7 +2,7 @@
 """lint_jsx_syntax.py — Parse every portal source file the way the portal build does.
 
 Each ``*.jsx`` / ``*.js`` under ``tools/portal/src`` and ``tools/portal/entries``
-(the build's entry points) is handed to esbuild — the
+(the module every generated build entry calls) is handed to esbuild — the
 copy ``tools/portal/package-lock.json`` pins, the one ``build.mjs`` bundles
 with — through the transform the build applies: the front-matter strip, the
 loader and the JSX settings all come from ``tools/portal/esbuild-shared.mjs``,
@@ -146,7 +146,7 @@ def main() -> int:
                              "esbuild-shared.mjs (default: tools/portal)")
     parser.add_argument("--src", default=None,
                         help="the tree to check (default: <portal-dir>/src and "
-                             "<portal-dir>/entries, the build's entry points)")
+                             "<portal-dir>/entries)")
     args = parser.parse_args()
 
     import _lib_input

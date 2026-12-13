@@ -16,7 +16,7 @@ lang: zh
 # 一次安裝（首次）
 cd tools/portal && npm ci
 
-# Build all entries listed in manifest.json into docs/assets/dist/
+# Build every tool in docs/assets/tool-registry.yaml into docs/assets/dist/
 make portal-build
 
 # Watch mode (dev iteration)
@@ -33,7 +33,9 @@ make test-portal
 | 路徑 | 內容 |
 |---|---|
 | `package.json`／`package-lock.json` | esbuild、Vitest、React Testing Library 等依賴（釘版） |
-| `build.mjs`（＋ `esbuild-shared.mjs`、`tailwind-build.mjs`） | build：剝掉 JSX 的 YAML front matter、逐工具 bundle、產 `tailwind.css` |
+| `build.mjs`（＋ `esbuild-shared.mjs`、`tailwind-build.mjs`） | build：剝掉 JSX 的 YAML front matter、為 `docs/assets/tool-registry.yaml` 的每個工具 bundle 一份、產 `tailwind.css` 與 `tool-registry.json` |
+| `registry-entries.mjs` | 讀 registry，為每個工具產生 build entry |
+| `entries/mount-tool.jsx` | 每個產生出來的 entry 都呼叫它（ErrorBoundary ＋ 選用的頁面殼） |
 | `vitest.config.ts`、`test-setup.ts` | Vitest 設定（jsdom、front matter 剝除）與全域 mock |
 | `src/interactive/tools/` | 各工具的 JSX 原始碼；共用模組在 `_common/`（見其 [README](src/interactive/tools/_common/README.md)） |
 | `src/getting-started/wizard.jsx` | 入門精靈 |
@@ -52,7 +54,7 @@ dist 是 build 產物、不在 git 裡，每個消費端都在用之前自己從
 | Smoke Tests（`ci.yml` `smoke-tests-run`）、`visual-baseline.yaml` | 起 server 之前 build |
 | 本機 `make serve-docs` / `test-e2e*` / `portal-bundle-budget` | 依賴 `portal-build` target |
 
-守衛：`tests/ops/test_portal_dist_consumers_build.py`。`lint_tool_consistency.py` 判斷「某個 bundle 存不存在」讀的是 `manifest.json` + `entries/`，不是 dist 目錄。
+守衛：`tests/ops/test_portal_dist_consumers_build.py`。`lint_tool_consistency.py` 判斷「某個 bundle 存不存在」讀的是 `docs/assets/tool-registry.yaml`（build 為每個 key 產生 bundle），不是 dist 目錄。
 
 dist **不 commit 進 git**（`.gitignore` 蓋住；守衛 `tests/lint/test_portal_dist_not_tracked.py`）。拉到 #3738 之後工作樹就沒有 `docs/assets/dist/`（既有 clone checkout 過去也會被刪；本機重 build 過、還沒 commit 的 dist 會讓 `git pull` 中止，先 `git restore docs/assets/dist`）。舊分支 rebase／merge 完跑 `git ls-files docs/assets/dist`，有輸出就 `git rm -r --cached docs/assets/dist`（只新增 chunk 的 commit 不會衝突、會把它悄悄帶回）。要在本機直接開 `docs/` 底下的互動工具，先 `make portal-build`（`make serve-docs`／`test-e2e*` 會自己跑）。CI 的 Portal Tests 仍跑 `npm run build`＋bundle size budget＋Vitest，量的是當次 build 的產物。
 
@@ -70,18 +72,17 @@ dist **不 commit 進 git**（`.gitignore` 蓋住；守衛 `tests/lint/test_port
 - **Watch mode**：開發時 instant feedback
 - **jsdom + globals**：與 RTL 標準組合
 
-## Manifest
+## 加一個工具
 
-新加一個工具到 ESM build：
+`docs/assets/tool-registry.yaml` 是唯一的工具清單：build 為每筆產生 entry（`dist/<key>.js`），Hub 與 loader 讀 build 寫出的 `dist/tool-registry.json`。
 
 1. 在 `tools/portal/src/interactive/tools/<name>.jsx` 寫工具（用 ESM `export default`）
-2. `tools/portal/manifest.json` 的 `entries` array 加入工具名（不含 `.jsx`）
-3. 在 `tools/portal/entries/<name>.entry.jsx` 加 entry script（仿既有的）
-4. （可選）寫 Vitest 測試在 `tools/portal/tests/<Component>.test.tsx`
+2. 在 registry 加一筆：`key`、`file:`（相對 repo 根，須在 `tools/portal/src/` 之下）、title / audience 等；元件不自己畫頁面時加 `shell: centered`（可用值見 `entries/mount-tool.jsx` 的 `SHELLS`）
+3. （可選）寫 Vitest 測試在 `tools/portal/tests/<Component>.test.tsx`
 
 ## 死碼棘輪（knip）
 
-`node tools/portal/scripts/dead-code-check.mjs`（pre-commit `portal-dead-code`，CI Lint job 與 `make lint-portal` 都跑）以 `package.json` 釘版的 knip 掃 `src/` 與 `entries/`：入口是 `manifest.json` 列的 build entry，Vitest spec 只算消費端。原始檔開頭的 YAML front matter knip 解析不了，所以腳本先複製一份鏡像樹、照 build 的方式剝掉（換成等行數空行，行號不變）再跑。
+`node tools/portal/scripts/dead-code-check.mjs`（pre-commit `portal-dead-code`，CI Lint job 與 `make lint-portal` 都跑）以 `package.json` 釘版的 knip 掃 `src/` 與 `entries/`：入口是 registry 每筆的 `file:` 加 `entries/mount-tool.jsx`，Vitest spec 只算消費端。工具檔是入口，所以它的 export 算公開介面，不會被報成 test-only。原始檔開頭的 YAML front matter knip 解析不了，所以腳本先複製一份鏡像樹、照 build 的方式剝掉（換成等行數空行，行號不變）再跑。
 
 分兩類回報：`unused-*` 是連測試都沒用到；`test-only-*` 是只被測試用到。結果要與 `dead-code-allowlist.json` 完全一致——多出一項（新死碼）或 allowlist 有一條 knip 已不再回報（殘留）都會 exit 1，所以清單只減不增。新死碼就刪掉；確定是刻意的測試 seam 才加一條並寫 `reason`。`--list` 印出目前全部發現（allowlist 的形狀）。knip 看不到變數路徑的動態 `import(MOD)`，那類只被 drift 測試讀的 export 會被報成 `unused-export`，要在 `reason` 註明。
 

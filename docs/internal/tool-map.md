@@ -130,7 +130,6 @@ lang: zh
 | `scan_image_platforms.py` | the nightly scan of an image we pull, one platform at a time (#4657). |
 | `squash_merge.py` | the one merge path: compose the squash message, check |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |
-| `sync_tool_registry.py` | 從 tool-registry.yaml 同步 Hub 卡片 + CUSTOM_FLOW_MAP |
 | `tenant_verify.py` | Verify a tenant's effective config — print merged_hash and source_hash. |
 | `verify_diff.py` | diff-scoped Python test selector (rule mapping + fail-closed; testing-ROI W6-E MVP) |
 | `waveform_compile.py` | fault-waveform pack 驗證 / 回讀 / 物化編譯器（ADR-030 決策層驗證） |
@@ -190,7 +189,7 @@ lang: zh
 | `check_hardcode_tenant.py` | Detect hardcoded tenant literals in PromQL label selectors (Rule #2). |
 | `check_head_blob_hygiene.py` | Inspect committed HEAD blobs for corruption. |
 | `check_helm_values_secrets.py` | Container/k8s IaC SAST, Layer 3. |
-| `check_hub_badge_drift.py` | detect hardcoded tool counts in the Hub UI (PR-portal-7). |
+| `check_hub_badge_drift.py` | refuse numbers written into the Hub's counts. |
 | `check_iac_helm.py` | Container/k8s IaC SAST, Layer 2 (Helm templates). |
 | `check_iac_vibe_rules.py` | Container/k8s IaC SAST, Layer 1 (Dockerfile). |
 | `check_image_caveats.py` | Image-caveat gate — docs that say "the published image is still older" must expire. |

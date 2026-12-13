@@ -63,7 +63,7 @@ pytestmark = pytest.mark.skipif(
 
 _BAT = "scripts/ops/dx-run.bat"
 _ARIA_PROBE = "tools/portal/src/interactive/tools/zz_liveness_probe_aria.jsx"
-_AUDIENCE_ANCHOR = "  file: getting-started/wizard.jsx\n  audience:\n  - platform\n"
+_AUDIENCE_ANCHOR = "  file: tools/portal/src/getting-started/wizard.jsx\n  audience:\n  - platform\n"
 
 
 def _write(root: Path, rel: str, text: str) -> None:

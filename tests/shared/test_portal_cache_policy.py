@@ -17,7 +17,7 @@ selected location's own, or, when it sets none, the enclosing location's,
 server's or http block's (nginx replaces, never merges, add_header across
 levels). The URLs come from the build, not from a list here:
 
-* every entry in tools/portal/manifest.json → ``/assets/dist/<entry>.js``;
+* every tool in docs/assets/tool-registry.yaml → ``/assets/dist/<key>.js``;
 * the stylesheets the loader and the Hub link;
 * a chunk named the way esbuild names it when build.mjs sets no
   ``chunkNames`` (checked below).
@@ -31,17 +31,17 @@ test_portal_third_party_origins.py's table).
 """
 from __future__ import annotations
 
-import json
 import posixpath
 import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 import _nginx_conf as nc
 
 _REPO = Path(__file__).resolve().parents[2]
-_MANIFEST = _REPO / "tools" / "portal" / "manifest.json"
+_REGISTRY = _REPO / "docs" / "assets" / "tool-registry.yaml"
 _BUILD = _REPO / "tools" / "portal" / "build.mjs"
 _LOADER = _REPO / "docs" / "assets" / "jsx-loader.html"
 _HUB = _REPO / "docs" / "interactive" / "index.html"
@@ -65,9 +65,9 @@ def revalidated(nodes: list[nc.Node], at: int) -> bool:
 
 
 def _entry_urls() -> list[str]:
-    entries = json.loads(_MANIFEST.read_text(encoding="utf-8"))["entries"]
-    assert entries, "tools/portal/manifest.json lists no entries"
-    return [f"{_DIST_URL}{name}.js" for name in entries]
+    keys = [t["key"] for t in yaml.safe_load(_REGISTRY.read_text(encoding="utf-8"))["tools"]]
+    assert keys, "docs/assets/tool-registry.yaml lists no tools"
+    return [f"{_DIST_URL}{key}.js" for key in keys]
 
 
 def _stylesheet_urls() -> list[str]:
@@ -114,7 +114,7 @@ def test_hashed_chunks_stay_long_cached(conf) -> None:
 
 
 def test_the_build_names_entries_and_chunks_the_way_the_urls_assume() -> None:
-    """Entries are written as dist/<manifest name>.js and chunks as
+    """Entries are written as dist/<registry key>.js and chunks as
     chunk-<hash>.js only while build.mjs leaves esbuild's naming alone, and
     only while no entry is itself called chunk-*."""
     for src_file in (_BUILD, _SHARED):
@@ -122,7 +122,7 @@ def test_the_build_names_entries_and_chunks_the_way_the_urls_assume() -> None:
         assert not re.search(r"\b(entryNames|chunkNames|outExtension|outbase)\s*:", src), (
             f"{src_file.name} changes esbuild's output naming: derive the URLs in this test from it")
     assert not [u for u in _entry_urls() if u.startswith(_DIST_URL + "chunk-")], (
-        "a manifest entry named chunk-*: it would be cached as a hashed chunk")
+        "a registry key named chunk-*: it would be cached as a hashed chunk")
 
 
 def test_the_loader_asks_for_dist_entry_names() -> None:
@@ -140,7 +140,7 @@ def test_the_loader_asks_for_dist_entry_names() -> None:
 # One URL per kind of file the portal serves. The data files are what an
 # operator replaces (volume mount / customData) and the deployment changes:
 # they must be revalidated on every load.
-_DATA_URLS = ("/assets/platform-data.json", "/assets/tool-registry.yaml", "/assets/flows.json")
+_DATA_URLS = ("/assets/platform-data.json", "/assets/dist/tool-registry.json", "/assets/flows.json")
 _PROBE_URLS = (
     _DIST_URL + "tenant-manager.js", _CHUNK_URL, _DIST_URL + "tenant-manager.js.map",
     _DIST_URL + "tailwind.css", "/assets/design-tokens.css", "/assets/logo.png",

@@ -4,15 +4,15 @@
 Why this exists
 ---------------
 The Hub role filter (docs/interactive/index.html) binds its buttons —
-Platform / Domain / Tenant / SRE — to the `audience` taxonomy that lives
-in TWO hand-maintained places:
+Platform / Domain / Tenant / SRE — to the `audience` taxonomy, written by
+hand in two places:
 
   1. docs/assets/tool-registry.yaml  — each tool's `audience:` list (the
-     SSOT the dynamic Hub cards render from); and
-  2. docs/interactive/index.html      — the static `#linter-cards` mirror
-     block's `data-audience="…"` attributes (+ the quick-access chips).
+     Hub cards render from it, through the build's dist/tool-registry.json);
+  2. docs/interactive/index.html      — the quick-access chips'
+     `data-audience="…"` attributes.
 
-Before this lint these two drifted: the same persona appeared as both
+Before this lint the registry and a hand-kept copy of it in the Hub drifted: the same persona appeared as both
 `domain` and `domain-expert`, and one-off `management` / `contributor`
 tokens matched NO filter button, so those tools silently vanished under
 every non-"All" filter. We normalised the stragglers
@@ -141,8 +141,8 @@ def main() -> int:
     print(
         "\nFix: use one of "
         f"{', '.join(sorted(ALLOWED_AUDIENCES))}. If you renamed a persona, "
-        "update BOTH docs/assets/tool-registry.yaml and the #linter-cards "
-        "mirror in docs/interactive/index.html. To introduce a genuinely new "
+        "update docs/assets/tool-registry.yaml and the quick-access chips "
+        "in docs/interactive/index.html. To introduce a genuinely new "
         "audience, add it to ALLOWED_AUDIENCES here (and a filter button if it "
         "warrants one)."
     )

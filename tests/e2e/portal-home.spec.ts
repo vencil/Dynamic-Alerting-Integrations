@@ -22,14 +22,30 @@ test.describe('Portal Home Page @critical', () => {
   test('should render tool cards', async ({ page }) => {
     await page.goto('./');
 
-    // Dynamic cards are rendered into phase containers (deploy-cards, configure-cards, etc.)
-    // after JS fetches tool-registry.yaml. Static linter-cards div is display:none.
+    // Cards are rendered into phase containers (deploy-cards, configure-cards, etc.)
+    // after JS fetches dist/tool-registry.json, which the portal build writes.
     const visibleCards = page.locator('.cards a.card');
     await expect(visibleCards.first()).toBeVisible({ timeout: 10000 });
 
     // We expect at least 10 tools (reasonable minimum)
     const toolCardCount = await visibleCards.count();
     expect(toolCardCount).toBeGreaterThanOrEqual(10);
+  });
+
+  // W3.2 #4783: no number on the Hub is written by hand. Each stat and the
+  // card count equal what the data the page reads says.
+  test('hero stats and cards are counted from the data', async ({ page }) => {
+    await page.goto('./');
+    const get = async (rel: string) => (await page.request.get(new URL(rel, page.url()).href)).json();
+    const registry = await get('../assets/dist/tool-registry.json');
+    const platform = await get('../assets/platform-data.json');
+    const flows = await get('../assets/flows.json');
+    const tools = registry.tools.length;
+    await expect(page.locator('[data-stat="tools"]')).toHaveText(String(tools));
+    await expect(page.locator('[data-stat="packs"]')).toHaveText(String(platform.totals.packs));
+    await expect(page.locator('[data-stat="flows"]')).toHaveText(String(Object.keys(flows.flows).length));
+    await expect(page.locator('.cards a.card')).toHaveCount(tools);
+    await expect(page.locator('#hero-desc')).toContainText(String(tools));
   });
 
   test('should display phase section headers', async ({ page }) => {
@@ -65,8 +81,8 @@ test.describe('Portal Home Page @critical', () => {
   });
 
   test('should load tool via bare key (jsx-loader component resolution)', async ({ page }) => {
-    // Regression guard: jsx-loader must resolve bare keys like ?component=cicd-setup-wizard
-    // to full paths via CUSTOM_FLOW_MAP. Without this, fetch("cicd-setup-wizard") → 404.
+    // Regression guard: a bare key like ?component=cicd-setup-wizard loads
+    // dist/<key>.js.
     const loaderUrl = page.url().replace(/interactive\/.*$/, 'assets/jsx-loader.html');
     await page.goto(loaderUrl + '?component=cicd-setup-wizard');
 
@@ -78,7 +94,6 @@ test.describe('Portal Home Page @critical', () => {
       expect(errorText).not.toContain('404');
     }
 
-    // Should show the component title (Babel-rendered)
     await expect(page.locator('body')).not.toContainText('Failed to load component', { timeout: 10000 });
   });
 
@@ -121,7 +136,7 @@ test.describe('Portal Home Page @critical', () => {
 // LD-1 (#962): multi-select UNION role filter + localStorage persistence.
 // These guard behaviour that had NO e2e coverage before this change.
 //
-// Audience reference (from the #linter-cards mirror / tool-registry SSOT):
+// Audience reference (docs/assets/tool-registry.yaml):
 //   capacity-planner → audience "platform" (button role)
 //   roi-calculator  → audience "maintainer" (NO button → only visible in All)
 //   alert-timeline  → audience "domain,tenant"

@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import {
-  PORTAL_DIR, compare, findingsOf, mergePasses, parseAllowlist, scan,
+  PORTAL_DIR, buildEntryFiles, compare, findingsOf, mergePasses, parseAllowlist, scan,
 } from '../scripts/dead-code-check.mjs';
 
 const exp = (file: string, name: string, kind = 'unused-export') => ({ kind, file, name });
@@ -92,18 +92,45 @@ describe('findingsOf / mergePasses', () => {
   });
 });
 
+describe('buildEntryFiles (the registry is the entry list)', () => {
+  it('is every registry tool file plus the mount module', () => {
+    const entries = buildEntryFiles();
+    expect(entries).toContain('entries/mount-tool.jsx');
+    expect(entries).toContain('src/interactive/tools/tenant-manager.jsx');
+    expect(entries.every((e) => e.startsWith('src/') || e === 'entries/mount-tool.jsx')).toBe(true);
+  });
+
+  it('a registry file: outside tools/portal/src/ is no verdict', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'portal-dead-code-registry-'));
+    try {
+      mkdirSync(join(repo, 'docs', 'assets'), { recursive: true });
+      mkdirSync(join(repo, 'tools', 'portal', 'entries'), { recursive: true });
+      writeFileSync(join(repo, 'tools', 'portal', 'entries', 'mount-tool.jsx'), '');
+      writeFileSync(join(repo, 'docs', 'assets', 'tool-registry.yaml'),
+        'tools:\n- key: a\n  file: interactive/tools/a.jsx\n');
+      expect(() => buildEntryFiles(join(repo, 'tools', 'portal'))).toThrow(/no file under tools\/portal\/src/);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('scan (mirror + knip, end to end)', () => {
-  const root = mkdtempSync(join(tmpdir(), 'portal-dead-code-fixture-'));
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const repo = mkdtempSync(join(tmpdir(), 'portal-dead-code-fixture-'));
+  const root = join(repo, 'tools', 'portal');
+  afterAll(() => rmSync(repo, { recursive: true, force: true }));
 
   it('finds an unused export and a test-only export behind front matter', () => {
-    const write = (rel: string, text: string) => {
-      mkdirSync(join(root, rel, '..'), { recursive: true });
-      writeFileSync(join(root, rel), text);
+    const write = (rel: string, text: string, base = root) => {
+      mkdirSync(join(base, rel, '..'), { recursive: true });
+      writeFileSync(join(base, rel), text);
     };
     const fm = '---\ntitle: "fixture"\npurpose: |\n  front matter knip cannot parse\n---\n';
-    write('manifest.json', JSON.stringify({ entries: ['tool'] }));
-    write('entries/tool.entry.jsx', "import { used } from '../src/lib.js';\nused();\n");
+    // The build's entries: the registry's tool files and entries/mount-tool.jsx.
+    write('docs/assets/tool-registry.yaml',
+      'tools:\n- key: tool\n  file: tools/portal/src/tool.jsx\n', repo);
+    write('entries/mount-tool.jsx', 'export function mountTool() {}\n');
+    write('src/tool.jsx', "import { used } from './lib.js';\nexport const shown = 1;\nexport default () => used();\n");
     write('src/lib.js', `${fm}export function used() { return seam(); }\n`
       + 'export function seam() { return 1; }\nexport const dead = 2;\n');
     write('src/orphan.js', `${fm}export const nobody = 3;\n`);
