@@ -107,3 +107,19 @@ func TestAcceptPathID_UnknownKindPanicsAtRegistration(t *testing.T) {
 	}()
 	AcceptPathID(0)
 }
+
+// TestPathID_FallbackNeverLeavesTheDirectory: without AcceptPathID (a handler
+// called directly), PathID still never returns an id that climbs out of or
+// across directories.
+func TestPathID_FallbackNeverLeavesTheDirectory(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]string{"db-a": "db-a", "..": "", "a..b": "", `a\b`: "", "x/y": ""} {
+		rctx := chi.NewRouteContext()
+		rctx.URLParams.Add("id", raw)
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+		if got := PathID(req); got != want {
+			t.Errorf("PathID(%q) without AcceptPathID = %q, want %q", raw, got, want)
+		}
+	}
+}

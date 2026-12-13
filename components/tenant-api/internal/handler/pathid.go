@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -62,12 +63,14 @@ type pathIDKey struct{}
 // kind; an id that does not decode or does not pass is a 400. What it
 // accepts, PathID(r) returns.
 func AcceptPathID(kind IDKind) func(http.Handler) http.Handler {
-	check := idCheck(kind)
+	if kind < TenantRead || kind > Opaque {
+		panic(fmt.Sprintf("AcceptPathID: unknown IDKind %d", kind))
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id, err := decodedID(r)
 			if err == nil {
-				err = check(id)
+				err = checkID(kind, id)
 			}
 			if err != nil {
 				WriteJSONError(w, r, http.StatusBadRequest, err.Error())
@@ -81,13 +84,14 @@ func AcceptPathID(kind IDKind) func(http.Handler) http.Handler {
 // PathID returns the {id} AcceptPathID accepted for this request. Every {id}
 // route declares one (TestEveryIDRouteDeclaresItsKind); a handler called
 // without the route — a unit test calling it directly — reads chi's value,
-// decoded but unchecked.
+// decoded and not checked for any kind, but never one that could leave the
+// directory it names a file in ("" instead).
 func PathID(r *http.Request) string {
 	if id, ok := r.Context().Value(pathIDKey{}).(string); ok {
 		return id
 	}
 	id, err := decodedID(r)
-	if err != nil {
+	if err != nil || strings.Contains(id, "..") || strings.ContainsAny(id, `/\`) {
 		return ""
 	}
 	return id
@@ -109,23 +113,23 @@ func decodedID(r *http.Request) (string, error) {
 	return id, nil
 }
 
-func idCheck(kind IDKind) func(string) error {
+// checkID calls each kind's check directly, not through a function value,
+// so a static analyser (CodeQL's path-injection query) sees the guard
+// between the id and the file it names.
+func checkID(kind IDKind, id string) error {
 	switch kind {
 	case TenantRead:
-		return ValidateTenantID
+		return ValidateTenantID(id)
 	case TenantWrite:
-		return ValidateWritableTenantID
+		return ValidateWritableTenantID(id)
 	case Group:
-		return groups.ValidateGroupID
+		return groups.ValidateGroupID(id)
 	case View:
-		return views.ValidateViewID
-	case Opaque:
-		return func(id string) error {
-			if id == "" {
-				return fmt.Errorf("id must not be empty")
-			}
-			return nil
+		return views.ValidateViewID(id)
+	default: // Opaque
+		if id == "" {
+			return fmt.Errorf("id must not be empty")
 		}
+		return nil
 	}
-	panic(fmt.Sprintf("AcceptPathID: unknown IDKind %d", kind))
 }
