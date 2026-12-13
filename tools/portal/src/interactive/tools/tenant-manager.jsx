@@ -260,7 +260,7 @@ export default function TenantManager() {
             <div style={styles.actionBar} role="region" aria-label={t('批次操作', 'Batch operations')}>
               {/* Only the count is announced (politely), not the whole bar. */}
               <div style={styles.actionText} role="status" aria-live="polite" aria-atomic="true">
-                {t('已選擇', 'Selected')}: {selected.size} {t('租戶', 'tenant(s)')}
+                {t(`已選擇：${selected.size} 個租戶`, `Selected: ${selected.size} ${selected.size === 1 ? 'tenant' : 'tenants'}`)}
               </div>
               <div style={styles.buttonGroup}>
                 <button onClick={deselectAll} style={{ ...styles.button, ...styles.buttonSecondary }}>

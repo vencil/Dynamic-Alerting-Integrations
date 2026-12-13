@@ -167,7 +167,7 @@ describe('TenantManager — group delete waits for tenant-api', () => {
     fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Existing/ }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('Delete group "Existing"?');
-    expect(dialog).toHaveTextContent(/1 member/);
+    expect(dialog).toHaveTextContent('The group has 1 member. Only the group is deleted');
     expect(within(dialog).getByTestId('confirm-consequence')).toHaveTextContent(/at once.*undo for 10 seconds/);
     await answerConfirm('Cancel');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
@@ -453,6 +453,17 @@ describe('TenantManager — group rename and members', () => {
     expect(within(sidebar).getByRole('button', { name: /Select group: Pair/ })).toHaveAccessibleName(/Pair$/);
   });
 
+  it('the panel counts members in words that agree with the number, and names its delete button in sentence case', async () => {
+    stubLive((u, opts) => (u === '/api/v1/groups' && !opts?.method ? json(TWO) : undefined), search(['t-1', 't-2', 't-3', 't-4']));
+    const sidebar = await renderLive();
+    fireEvent.click(await screen.findByLabelText('Select t-3'));
+    fireEvent.click(screen.getByLabelText('Select t-4'));
+    const panel = await openGroup(sidebar, 'Pair');
+    expect(within(panel).getByText('2 members')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Delete group' })).toBeInTheDocument();
+    expect(within(panel).getByTestId('group-add-selected')).toHaveTextContent(/^Add 2 selected tenants$/);
+  });
+
   it('Add selected tenants: only the ones not in the group, after the selection made in All Tenants', async () => {
     const fetchMock = stubGroups(TWO);
     const sidebar = await renderLive();
@@ -460,10 +471,11 @@ describe('TenantManager — group rename and members', () => {
     fireEvent.click(screen.getByLabelText('Select t-1'));
     const panel = await openGroup(sidebar, 'Pair');
     const add = within(panel).getByTestId('group-add-selected');
-    expect(add).toHaveTextContent('Add 1 selected tenant(s)');
+    expect(add).toHaveTextContent(/^Add 1 selected tenant$/);
     fireEvent.click(add);
     expect(await within(panel).findByTestId('group-member-t-3')).toBeInTheDocument();
     expect(JSON.parse(putCalls(fetchMock)[0][1].body).members).toEqual(['t-1', 't-2', 't-3']);
+    expect(await screen.findByText(/Added 1 tenant\./)).toBeInTheDocument();
   });
 
   it('with nothing new selected, Add is off and says how to select', async () => {

@@ -188,7 +188,7 @@ describe('TenantManager — offline copy (#3306)', () => {
     }));
     render(<TenantManager />);
     fireEvent.click(await screen.findByRole('button', { name: /Select group: Real group/ }));
-    expect(screen.queryByRole('button', { name: /^Delete Group$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Delete group$/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Delete group: Real group/ })).toBeNull();
     expect(deletes).toEqual([]);
   });

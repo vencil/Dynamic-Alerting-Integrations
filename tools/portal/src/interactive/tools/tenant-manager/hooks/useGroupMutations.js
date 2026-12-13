@@ -114,7 +114,7 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
       tone: 'danger',
       title: t(`刪除群組「${label}」？`, `Delete group "${label}"?`),
       body: t(`群組有 ${members.length} 個成員。只刪除群組本身，租戶和它們的設定都不受影響。`,
-        `The group has ${members.length} member(s). Only the group is deleted; the tenants and their config are not touched.`),
+        `The group has ${members.length} ${members.length === 1 ? 'member' : 'members'}. Only the group is deleted; the tenants and their config are not touched.`),
       consequence: t('群組會立即從 tenant-api 移除，所有人的租戶管理器都看不到它。刪除後 10 秒內可以復原。',
         'The group is removed from tenant-api at once, and nobody\'s Tenant Manager shows it any more. You can undo for 10 seconds.'),
       confirmLabel: t('刪除群組', 'Delete group'),
@@ -177,7 +177,7 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
     return updateGroup(groupId, (g) => {
       const add = names.filter((n) => !g.members.includes(n));
       return add.length ? { members: [...g.members, ...add] } : null;
-    }, t(`已加入 ${count} 個租戶。`, `Added ${count} tenant(s).`));
+    }, t(`已加入 ${count} 個租戶。`, `Added ${count} ${count === 1 ? 'tenant' : 'tenants'}.`));
   }, [updateGroup]);
 
   const removeMember = useCallback(async (groupId, name) => {

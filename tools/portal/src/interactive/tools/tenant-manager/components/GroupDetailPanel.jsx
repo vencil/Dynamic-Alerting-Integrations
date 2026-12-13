@@ -103,13 +103,13 @@ function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, 
               onClick={() => onDelete(groupId)}
               disabled={busy}
             >
-              {t('刪除群組', 'Delete Group')}
+              {t('刪除群組', 'Delete group')}
             </button>
           </div>
         )}
       </div>
       <div style={{ marginTop: 'var(--da-space-2)', fontSize: 'var(--da-font-size-xs)', color: 'var(--da-color-accent)' }}>
-        {members.length} {t('個成員', 'member(s)')}
+        {t(`${members.length} 個成員`, `${members.length} ${members.length === 1 ? 'member' : 'members'}`)}
       </div>
 
       <ul style={memberList} aria-label={t('成員', 'Members')}>
@@ -149,7 +149,7 @@ function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, 
           >
             {toAdd.length === 0
               ? t('加入選取的租戶', 'Add selected tenants')
-              : t(`加入選取的 ${toAdd.length} 個租戶`, `Add ${toAdd.length} selected tenant(s)`)}
+              : t(`加入選取的 ${toAdd.length} 個租戶`, `Add ${toAdd.length} selected ${toAdd.length === 1 ? 'tenant' : 'tenants'}`)}
           </button>
           {toAdd.length === 0 && (
             <span id="group-add-hint" style={{ ...hint, marginTop: 0 }}>

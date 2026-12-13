@@ -34,6 +34,8 @@ describe('TenantManager — live regions', () => {
     const live = bar.querySelectorAll('[aria-live]');
     expect(live).toHaveLength(1);
     expect(live[0].getAttribute('aria-live')).toBe('polite');
-    expect(live[0].textContent).toMatch(/Selected: 1/);
+    expect(live[0].textContent).toBe('Selected: 1 tenant');
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select / })[1]);
+    await waitFor(() => expect(live[0].textContent).toBe('Selected: 2 tenants'));
   });
 });
