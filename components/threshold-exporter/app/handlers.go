@@ -62,10 +62,12 @@ func configViewHandler(manager *ConfigManager) func(http.ResponseWriter, *http.R
 	return func(w http.ResponseWriter, r *http.Request, q url.Values) {
 		// ?at= is judged before the first write: a time that does not
 		// parse (empty included) is a 400, not a page resolved at now.
+		// time.Parse also takes a comma before the fraction of a second,
+		// which RFC 3339 does not; that comma is refused here.
 		resolveTime, overridden := manager.Now(), false
 		if v, ok := q["at"]; ok { // one value: the route refused two
 			parsed, err := time.Parse(time.RFC3339, v[0])
-			if err != nil {
+			if err != nil || strings.ContainsRune(v[0], ',') {
 				http.Error(w, fmt.Sprintf("query parameter \"at\" must be an RFC 3339 time, e.g. 2006-01-02T15:04:05Z (got %q)", strictquery.Echo(v[0])), http.StatusBadRequest)
 				return
 			}

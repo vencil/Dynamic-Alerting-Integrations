@@ -118,6 +118,8 @@ paths:
       responses:
         '200':
           description: Headers of the GET response, no body
+        '400':
+          description: Same query rule as GET, headers only, no body
 
 components:
   schemas:

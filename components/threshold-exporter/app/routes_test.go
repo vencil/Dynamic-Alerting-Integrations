@@ -53,6 +53,8 @@ func TestRoutesRefuseAQueryTheyDoNotTake(t *testing.T) {
 		{"at, RFC 3339", &ThresholdConfig{}, "GET", "/api/v1/config?at=2026-01-02T03:04:05Z", 200, "(overridden)"},
 		{"at, not a time", &ThresholdConfig{}, "GET", "/api/v1/config?at=invalid-time", 400, `query parameter "at" must be an RFC 3339 time`},
 		{"at, empty", &ThresholdConfig{}, "GET", "/api/v1/config?at=", 400, `(got "")`},
+		{"at, a comma before the fraction", &ThresholdConfig{}, "GET", "/api/v1/config?at=2026-01-02T03:04:05%2C1Z", 400, `(got "2026-01-02T03:04:05,1Z")`},
+		{"at, a point before the fraction", &ThresholdConfig{}, "GET", "/api/v1/config?at=2026-01-02T03:04:05.1Z", 200, "(overridden)"},
 		{"at, no config loaded", nil, "GET", "/api/v1/config?at=bad", 400, `query parameter "at"`},
 		{"at twice", &ThresholdConfig{}, "GET", "/api/v1/config?at=2026-01-02T03:04:05Z&at=2027-01-02T03:04:05Z", 400, `query parameter "at" given 2 times; give it once`},
 		{"a name in another case", &ThresholdConfig{}, "GET", "/api/v1/config?At=2026-01-02T03:04:05Z", 400, `did you mean "at"?`},

@@ -123,6 +123,7 @@ var openapiScenarios = map[string]openapiScenario{
 	"GET /api/v1/config/identity 400":  {"GET", openapiLoaded, "x=1"},
 	"GET /api/v1/config/identity 405":  {"POST", openapiLoaded, ""},
 	"HEAD /api/v1/config/identity 200": {"HEAD", openapiLoaded, ""},
+	"HEAD /api/v1/config/identity 400": {"HEAD", openapiLoaded, "x=1"},
 }
 
 func openapiLoaded() *ConfigManager { return newTestManager(&ThresholdConfig{}) }
