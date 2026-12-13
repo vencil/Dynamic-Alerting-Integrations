@@ -26,16 +26,24 @@ purpose: |
     simulateAlerts + simulateWithDedup so the two simulator surfaces can
     never diverge on the comparison operator.
 
-  simulateAlerts(config, metricValues)
+  simulateAlerts(config, metricValues, platform?)
     Given current metric readings, compute which alerts fire and at what
     severity (strict `>`, via isFiring). The `_critical` companion key
     escalates the same reading, and so does a `:critical` suffix on the
     base key. Returns array of {metric, current, threshold,
     critical_threshold, firing, critical_firing, severity, ...}.
+    A base the tenant left out, or wrote as a value the exporter does not
+    read, is simulated at the platform value when the key has one
+    (`platform`, {key: number}, defaults to every pack's `defaults`), as
+    the exporter serves it; that row carries `threshold_source:
+    'platform'` (and `raw` when the tenant's text was unreadable).
+    Not modelled: a left-out base with no platform value whose `_critical`
+    the tenant set — the exporter serves that critical row, this reports
+    'no-threshold'.
     Thresholds are read by ../validation/threshold-value.js, as the
-    exporter reads them (#3865): a value it serves no number for is a row
-    with its text in `raw` and threshold null (the platform default the
-    exporter falls back to is not simulated), severity 'unreadable' unless
+    exporter reads them (#3865): a value it serves no number for, on a key
+    with no platform value, is a row with its text in `raw` and threshold
+    null, severity 'unreadable' unless
     its critical tier fires; the `_critical` companion is read whole (no
     `:severity`), and an unreadable one puts its text in
     `critical_unreadable`. A schedule (a mapping with `default`) has no row;
@@ -85,7 +93,7 @@ purpose: |
 // before anyone reviewed it. The fix is where it is defined, not another
 // factoring inside one caller (#1344).
 import {
-  RULE_PACK_DATA, getDeclaredKeys, counterexampleComment,
+  RULE_PACK_DATA, getAllMetricKeys, getDeclaredKeys, counterexampleComment,
 } from '../data/rule-packs.js';
 import { ROUTING_DEFAULTS, ROUTING_PROFILES, DOMAIN_POLICIES } from '../data/routing-profiles.js';
 import { RECEIVER_TYPES, TIMING_GUARDRAILS } from '../validation/constants.js';
@@ -338,7 +346,14 @@ function isFiring(current, threshold, inverted) {
   return inverted ? current < threshold : current > threshold;
 }
 
-function simulateAlerts(config, metricValues) {
+// The number the platform serves for each key it ships a value for
+// (`pack.defaults`, the registry's `arming: default` keys). A declared key has
+// none: getAllMetricKeys lists platform values only (see rule-packs.js).
+function platformValues() {
+  return Object.fromEntries(getAllMetricKeys().map((m) => [m.key, m.value]));
+}
+
+function simulateAlerts(config, metricValues, platform = platformValues()) {
   const alerts = [];
 
   for (const [metric, val] of Object.entries(metricValues)) {
@@ -346,7 +361,19 @@ function simulateAlerts(config, metricValues) {
     // `0` (the text, or a caller's number) is a real threshold — test for
     // absence, not falsiness.
     const row = readThresholdRow(threshold);
-    if (row.kind === 'absent' || row.kind === 'disabled') {
+    // A base the tenant did not write, or wrote as a value the exporter does
+    // not read, is served at the platform value when the key has one
+    // (resolveBaseRows; not_served.go `value_unparsed`), together with the
+    // tenant's `_critical` tier. Simulated as that number, marked
+    // `threshold_source: 'platform'` so the page can say whose number it is.
+    const platformValue = Object.hasOwn(platform, metric) ? platform[metric] : null;
+    const servedAtPlatform = platformValue !== null
+      && (row.kind === 'absent' || row.kind === 'unreadable');
+    // ⚠️ Not modelled: a left-out base with no platform value but a tenant
+    // `_critical` (a declared key: built in as off, so the exporter still
+    // serves the critical row alone — builtin_off.go). This reports
+    // 'no-threshold' and no critical tier, as it always did.
+    if (row.kind === 'disabled' || (row.kind === 'absent' && !servedAtPlatform)) {
       alerts.push({
         metric, current: val.current, threshold: null, critical_threshold: null,
         firing: false, critical_firing: false, severity: row.kind === 'disabled' ? 'disabled' : 'no-threshold',
@@ -362,19 +389,27 @@ function simulateAlerts(config, metricValues) {
     // exporter cannot read gives no critical tier; `critical_unreadable`
     // carries its text so the page can say so. An unreadable base does not
     // switch the tier off; a disabled one does (handled above).
-    // ⚠️ Not modelled: a base key the tenant did not write at all. The
-    // exporter serves its platform default and the `_critical` tier; this
-    // function has no defaults and reports 'no-threshold' (as it always did).
     const crit = readThresholdRow(config[`${metric}_critical`], 'critical');
     const critThreshold = crit.kind === 'number' ? crit.number : null;
     const critTierFiring = critThreshold !== null && isFiring(currentVal, critThreshold);
 
     let alert;
-    if (row.kind === 'unreadable') {
+    if (servedAtPlatform) {
+      const firing = isFiring(currentVal, platformValue);
+      alert = {
+        metric, current: currentVal, threshold: platformValue, threshold_source: 'platform',
+        critical_threshold: critThreshold, firing, critical_firing: critTierFiring,
+        severity: critTierFiring ? 'critical' : (firing ? 'warning' : 'ok'),
+        unit: val.unit, packLabel: val.packLabel,
+      };
+      // What the tenant wrote stays on the row: the page still says the
+      // exporter does not read it.
+      if (row.kind === 'unreadable') alert.raw = row.raw;
+    } else if (row.kind === 'unreadable') {
       // A base value the exporter does not read (#3865) is a row that says
       // so — never a number cut out of the text, and never a dropped row.
-      // The exporter serves the platform default in its place; that is not
-      // simulated (threshold null), the critical tier is.
+      // A key with no platform value has nothing to fall back to: no base
+      // tier (threshold null); the critical tier is simulated.
       alert = {
         metric, current: currentVal, threshold: null, critical_threshold: critThreshold,
         firing: false, critical_firing: critTierFiring,
