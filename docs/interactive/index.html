@@ -962,7 +962,12 @@
   //   4. none: every tool.
   // After arrival the URL is the view: a saved or derived view is written
   // into it (replaceState), so Back and Forward show what each entry
-  // showed and the address bar can be shared as is.
+  // showed and the address bar can be shared as is. Each entry the page
+  // has shown is marked in history.state (HUB_ENTRY); a reload of a marked
+  // entry (the language switch reloads) is not an arrival: it shows the
+  // entry's URL, so a saved choice cannot replace the view the user went
+  // Back to.
+  var HUB_ENTRY = { hubView: 1 };
   var VIEW_KEY = '__da_hub_view';
   // Saved as {"v":1,"view":"all"} or {"v":1,"view":"roles","roles":[...]};
   // no key means the user never chose. Anything else (bad JSON, another
@@ -1172,7 +1177,7 @@
     if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     var href = a.getAttribute('href');
-    history.pushState(null, '', href);
+    history.pushState(HUB_ENTRY, '', href);
     var next = urlView();
     saveRoles(next.roles);
     applyView(next);
@@ -1200,11 +1205,13 @@
       window.__hubSetStat('tools', tools.length);
       renderRoles();
       renderTools();
-      var arrival = arrivalView();
-      // A view that did not come from the URL is written into it.
-      if (arrival.source !== 'url' && arrival.roles.length) {
-        history.replaceState(null, '', roleHref(arrival.roles));
-      }
+      var shown = history.state && history.state.hubView;
+      var arrival = shown ? urlView() : arrivalView();
+      // A view that did not come from the URL is written into it, and the
+      // entry is marked as shown.
+      var href = arrival.source !== 'url' && arrival.roles.length
+        ? roleHref(arrival.roles) : window.location.href;
+      history.replaceState(HUB_ENTRY, '', href);
       applyView(arrival);
     })
     .catch(function() {

@@ -266,6 +266,13 @@ test.describe('Portal Home — role entries @critical', () => {
 // else (deferred) an identity default, else none. Each test names the #962
 // decision it guards. Expectations are read from dist/tool-registry.json.
 test.describe('Portal Home — view state (#962) @critical', () => {
+  // An arrival is a new history entry. A navigation to the URL already
+  // shown is a reload to the browser (history.state survives it), and the
+  // Hub shows a reloaded entry as it was, so each arrival leaves first.
+  async function arrive(page, url: string) {
+    await page.goto('about:blank');
+    await page.goto(url);
+  }
   const VIEW_KEY = '__da_hub_view';
   async function registry(page): Promise<Registry> {
     return (await page.request.get(new URL('../assets/dist/tool-registry.json', page.url()).href)).json();
@@ -280,7 +287,7 @@ test.describe('Portal Home — view state (#962) @critical', () => {
   // #962 LD-1: a role set shows the union of its audiences, and the tasks
   // of every chosen role, each tool once.
   test('LD-1: ?role=a,b shows the union and merges the tasks, each tool once', async ({ page }) => {
-    await page.goto('./?role=tenant,domain');
+    await arrive(page, './?role=tenant,domain');
     await waitForView(page);
     const reg = await registry(page);
     const chosen = reg.roles.filter((r) => r.role === 'tenant' || r.role === 'domain');
@@ -310,7 +317,7 @@ test.describe('Portal Home — view state (#962) @critical', () => {
 
   // #962 LD-1: roles are added to and taken out of the view one at a time.
   test('LD-1: picking a second role adds it; picking a chosen role takes it out', async ({ page }) => {
-    await page.goto('./?role=tenant');
+    await arrive(page, './?role=tenant');
     await waitForView(page);
     await roleCard(page, 'domain').click();
     await expect(page).toHaveURL(/[?&]role=tenant,domain$/);
@@ -330,14 +337,14 @@ test.describe('Portal Home — view state (#962) @critical', () => {
   // #962 option-2: the choice is remembered; a later visit lands on it,
   // and the URL then says so.
   test('option-2: a chosen view is remembered on the next visit', async ({ page }) => {
-    await page.goto('./');
+    await arrive(page, './');
     await waitForView(page);
     await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'none');
     await roleCard(page, 'platform').click();
     await roleCard(page, 'domain').click();
     expect(JSON.parse((await saved(page))!)).toEqual({ v: 1, view: 'roles', roles: ['platform', 'domain'] });
 
-    await page.goto('./');
+    await arrive(page, './');
     await waitForView(page);
     await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'saved');
     await expect(page).toHaveURL(/[?&]role=platform,domain$/);
@@ -350,11 +357,11 @@ test.describe('Portal Home — view state (#962) @critical', () => {
   // value of its own, so it is not mistaken for "never chose" (where an
   // identity default may one day apply).
   test('option-2: "every tool" is saved as a choice, apart from "never chose"', async ({ page }) => {
-    await page.goto('./?role=tenant');
+    await arrive(page, './?role=tenant');
     await waitForView(page);
     await page.locator('#role-clear').click();
     expect(JSON.parse((await saved(page))!)).toEqual({ v: 1, view: 'all' });
-    await page.goto('./');
+    await arrive(page, './');
     await waitForView(page);
     await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'saved');
     await expect(page).not.toHaveURL(/role=/);
@@ -370,7 +377,7 @@ test.describe('Portal Home — view state (#962) @critical', () => {
   // #962 option-2: what is stored can be damaged or stale; anything that is
   // not a choice of known roles reads as "never chose".
   test('option-2: a damaged or stale saved choice reads as never chose', async ({ page }) => {
-    await page.goto('./');
+    await arrive(page, './');
     await waitForView(page);
     const none = [
       'not json',
@@ -382,19 +389,19 @@ test.describe('Portal Home — view state (#962) @critical', () => {
     ];
     for (const value of none) {
       await page.evaluate(([k, v]) => localStorage.setItem(k, v), [VIEW_KEY, value]);
-      await page.goto('./');
+      await arrive(page, './');
       await waitForView(page);
       await expect(page.locator('#roles'), value).toHaveAttribute('data-view-source', 'none');
       await expect(page.locator('#role-tasks'), value).toBeHidden();
     }
     // Unknown roles next to known ones are dropped.
     await page.evaluate((k) => localStorage.setItem(k, '{"v":1,"view":"roles","roles":["nobody","domain"]}'), VIEW_KEY);
-    await page.goto('./');
+    await arrive(page, './');
     await waitForView(page);
     await expect(page).toHaveURL(/[?&]role=domain$/);
     // The old key is not read.
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('__da_hub_roles', '["platform"]'); });
-    await page.goto('./');
+    await arrive(page, './');
     await waitForView(page);
     await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'none');
   });
@@ -402,13 +409,13 @@ test.describe('Portal Home — view state (#962) @critical', () => {
   // The order of sources (owner ruling D5): URL > saved choice > identity
   // default > none. A link does not overwrite the saved choice.
   test('order: the URL beats the saved choice and does not overwrite it', async ({ page }) => {
-    await page.goto('./?role=platform');
+    await arrive(page, './?role=platform');
     await waitForView(page);
     await roleCard(page, 'platform').click();   // take it out: every tool
     await roleCard(page, 'platform').click();   // and back: saved platform
     expect(JSON.parse((await saved(page))!)).toEqual({ v: 1, view: 'roles', roles: ['platform'] });
 
-    await page.goto('./?role=domain');
+    await arrive(page, './?role=domain');
     await waitForView(page);
     await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'url');
     await expect(roleCard(page, 'domain')).toHaveAttribute('aria-current', 'true');
@@ -416,7 +423,7 @@ test.describe('Portal Home — view state (#962) @critical', () => {
     expect(JSON.parse((await saved(page))!)).toEqual({ v: 1, view: 'roles', roles: ['platform'] });
 
     // A ?role= naming no known role is no URL view: the saved one applies.
-    await page.goto('./?role=nobody');
+    await arrive(page, './?role=nobody');
     await waitForView(page);
     await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'saved');
     await expect(roleCard(page, 'platform')).toHaveAttribute('aria-current', 'true');
@@ -425,13 +432,38 @@ test.describe('Portal Home — view state (#962) @critical', () => {
   // After arrival each history entry is its URL: Back shows what that
   // entry showed, whatever was saved since.
   test('order: Back returns to the previous view, not to the saved one', async ({ page }) => {
-    await page.goto('./');
+    await arrive(page, './');
     await waitForView(page);
     await roleCard(page, 'tenant').click();
     await expect(page.locator('#role-tasks')).toBeVisible();
     await page.goBack();
     await expect(page.locator('#role-tasks')).toBeHidden();
     await expect(roleCard(page, 'tenant')).toHaveAttribute('aria-current', 'false');
+  });
+
+  // Switching the language reloads the page. A reload of an entry the page
+  // already showed is not an arrival: the saved choice must not replace the
+  // view the user went Back to, nor rewrite its URL.
+  test('order: a reload keeps the entry\'s view, not the saved one', async ({ page }) => {
+    await arrive(page, './');
+    await waitForView(page);
+    await roleCard(page, 'tenant').click();
+    await expect(page.locator('#role-tasks')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#role-tasks')).toBeHidden();
+
+    await page.locator('#lang-toggle').click();
+    await waitForView(page);
+    expect(new URL(page.url()).searchParams.has('role')).toBe(false);
+    await expect(page.locator('#role-tasks')).toBeHidden();
+    await expect(roleCard(page, 'tenant')).toHaveAttribute('aria-current', 'false');
+    expect(JSON.parse((await saved(page))!)).toEqual({ v: 1, view: 'roles', roles: ['tenant'] });
+
+    // A new arrival (no history entry yet) still takes the saved choice.
+    await arrive(page, './');
+    await waitForView(page);
+    await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'saved');
+    await expect(roleCard(page, 'tenant')).toHaveAttribute('aria-current', 'true');
   });
 });
 

@@ -27,6 +27,15 @@ import { loadPortalTool } from './fixtures/portal-tool-smoke';
 
 type Target = { name: string; open: (page: Page) => Promise<void> };
 
+// loadPortalTool() waits for the loader's title, which it sets before the
+// tool's bundle arrives: a tool that failed to load would leave the loader's
+// error page to be scanned in its place. So: the tool rendered, no error.
+async function openTool(page: Page, key: string) {
+  await loadPortalTool(page, key);
+  await expect(page.locator('#root > *').first(), `${key}: nothing rendered into #root`).toBeAttached();
+  await expect(page.locator('#error'), `${key}: the loader's error banner is shown`).toBeHidden();
+}
+
 const TARGETS: Target[] = [
   {
     name: 'Hub',
@@ -42,21 +51,21 @@ const TARGETS: Target[] = [
       await expect(page.locator('#task-cards a.task-card').first()).toBeVisible({ timeout: 10000 });
     },
   },
-  { name: 'wizard', open: (page) => loadPortalTool(page, 'wizard') },
-  { name: 'tenant-manager', open: (page) => loadPortalTool(page, 'tenant-manager') },
+  { name: 'wizard', open: (page) => openTool(page, 'wizard') },
+  { name: 'tenant-manager', open: (page) => openTool(page, 'tenant-manager') },
   {
     name: 'threshold-calculator',
     open: async (page) => {
-      await loadPortalTool(page, 'threshold-calculator');
+      await openTool(page, 'threshold-calculator');
       await page.getByRole('button', { name: /Add to Config/ }).click();
       await expect(page.locator('pre')).toBeVisible();
     },
   },
-  { name: 'playground', open: (page) => loadPortalTool(page, 'playground') },
+  { name: 'playground', open: (page) => openTool(page, 'playground') },
   {
     name: 'alert-timeline',
     open: async (page) => {
-      await loadPortalTool(page, 'alert-timeline');
+      await openTool(page, 'alert-timeline');
       await page.getByRole('button', { name: /Play/ }).click();
       await expect(page.getByRole('button', { name: /Pause/ })).toBeVisible();
     },
