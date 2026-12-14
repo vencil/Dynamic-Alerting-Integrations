@@ -375,6 +375,17 @@ repos:
         # 若 hook 不觸發，committed 表格就會與新實作不一致（外審抓到）。
         files: (?:^(rule-packs/|k8s/03-monitoring/.*\.ya?ml|docs/integration/byo-prometheus-integration(\.en)?\.md|scripts/tools/dx/generate_byo_rulepack_table\.py))|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         additional_dependencies: ['pyyaml']
+      - id: datools-command-docs-check
+        name: da-tools command docs follow STAGES/COMMANDS (#4777)
+        # README §4's command tables and the stage grouping/order of
+        # cli-reference's command sections are generated from entrypoint.py's
+        # STAGES/COMMANDS, the same table `da-tools --help` renders. The docs
+        # are in `files:` so a hand edit is rejected too, the generator so a
+        # render change re-checks them.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_datools_command_docs.py --check
+        language: python
+        pass_filenames: false
+        files: ^(components/da-tools/app/entrypoint\.py|components/da-tools/README\.md|docs/cli-reference(\.en)?\.md|scripts/tools/dx/generate_datools_command_docs\.py|scripts/tools/lint/_lint_helpers\.py)$
 
       - id: alert-reference-check
         name: Alert reference drift (ALERT-REFERENCE.md/.en.md)

@@ -300,6 +300,7 @@ CHINESE_ONLY_HELP: dict[str, str] = {
     # ── scripts/tools/dx ───────────────────────────────────────────────
     "bump_docs.py": _R_ZH,
     "generate_byo_rulepack_table.py": _R_ZH,
+    "generate_datools_command_docs.py": _R_ZH,
     "generate_doc_map.py": _R_ZH,
     "generate_rule_pack_stats.py": _R_ZH,
     "generate_tool_map.py": _R_ZH,

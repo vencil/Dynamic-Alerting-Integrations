@@ -30,12 +30,12 @@ _ENTRY_HEAD = """from typing import NamedTuple
 
 class Cmd(NamedTuple):
     script: str
-    group: str
+    stage: str
     zh: str
     en: str
 
 
-GROUPS = {"g": ("組", "Group")}
+STAGES = {"g": ("G", "組", "Group")}
 """
 
 

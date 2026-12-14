@@ -58,14 +58,14 @@ def _help_row(name, text):
 
 def _build_help_text(lang):
     """The help text in *lang* ('zh' or 'en'; anything else reads as 'en'),
-    its command rows rendered from COMMANDS grouped by GROUPS."""
+    its command rows rendered from COMMANDS stage by stage (STAGES)."""
     lang = "zh" if lang == "zh" else "en"
     blocks = [_HELP_HEAD[lang]]
-    for group, titles in GROUPS.items():
-        rows = [titles[0] if lang == "zh" else titles[1]]
-        for name, cmd in COMMANDS.items():
-            if cmd.group == group:
-                rows.extend(_help_row(name, cmd.zh if lang == "zh" else cmd.en))
+    for stage, (name, zh, en) in STAGES.items():
+        rows = [f"{name} — {zh if lang == 'zh' else en}:"]
+        for cmd_name, cmd in COMMANDS.items():
+            if cmd.stage == stage:
+                rows.extend(_help_row(cmd_name, cmd.zh if lang == "zh" else cmd.en))
         blocks.append("\n".join(rows))
     blocks.append(_HELP_TAIL[lang])
     return "\n\n".join(blocks)
@@ -202,10 +202,10 @@ def _resolve_script_path(script_name):
     return None, searched
 
 class Cmd(NamedTuple):
-    """One da-tools subcommand: the script it runs, its help group (a key of
-    GROUPS) and its help line in each language (further lines after "\n")."""
+    """One da-tools subcommand: the script it runs, its journey stage (a key
+    of STAGES) and its help line in each language (further lines after "\n")."""
     script: str
-    group: str
+    stage: str
     zh: str
     en: str
 
@@ -215,226 +215,249 @@ class Cmd(NamedTuple):
 # (scripts/tools/lint/_lint_helpers.parse_command_table_text): keep every
 # value a literal. The image's file list is computed from it as well
 # (scripts/tools/lint/_shipped_set.py), so adding a row here is all a new
-# command needs to be shipped. Help groups, in the order the help lists them:
-GROUPS = {
-    'prometheus': ('命令 (Prometheus API — 可攜式):',
-                  'Commands (Prometheus API — portable):'),
-    'config-gen': ('命令 (配置生成 — 讀取租戶 YAML):',
-                  'Commands (Config Generation — reads tenant YAML):'),
-    'filesystem': ('命令 (文件系統 — 離線):',
-                  'Commands (File System — offline):'),
-    'operator': ('命令 (Operator-Native — CRD 產生與驗證):',
-                'Commands (Operator-Native — CRD generation & validation):'),
-    'federation': ('命令 (Federation — 多叢集):',
-                  'Commands (Federation — multi-cluster):'),
-    'guard': ('命令 (Guard — Dangling Defaults Guard):',
-             'Commands (Guard — Dangling Defaults Guard):'),
-    'custom-alerts': ('命令 (Custom Alerts — 租戶自訂告警, ADR-024):',
-                     'Commands (Custom Alerts — tenant-authored alerts, ADR-024):'),
-    'tenant-verify': ('命令 (Tenant Verify — rollback verification):',
-                     'Commands (Tenant Verify — rollback verification):'),
-    'parser': ('命令 (Parser — PromRule parser):',
-              'Commands (Parser — PromRule parser):'),
+# command needs to be shipped.
+#
+# STAGES is the one grouping of the commands: the customer journey, in order.
+# Each is (name, what you do there in zh, in en). The help lists the commands
+# stage by stage, and scripts/tools/dx/generate_datools_command_docs.py renders
+# the same grouping into components/da-tools/README.md §4 and orders the
+# command sections of docs/cli-reference{,.en}.md by it (its --check runs in
+# pre-commit). A stage says where in the journey a command is used, not what
+# it reaches: what a command needs (Prometheus, kubectl, files only) depends on
+# its mode and is in its own --help.
+STAGES = {
+    'discover': ('Discover',
+        '認識客戶現有環境，盤點待遷移範圍',
+        'Survey the existing setup and scope the migration'),
+    'onboard': ('Onboard',
+        '建立新租戶、bootstrap CI/CD',
+        'Create tenants and bootstrap CI/CD'),
+    'validate': ('Validate',
+        'commit／PR 前驗 schema、路由、基數、政策',
+        'Check schema, routing, cardinality and policy before a commit or PR'),
+    'cutover': ('Cutover',
+        '影子監控 → 正式切換',
+        'Shadow Monitoring, then the cutover'),
+    'operate': ('Operate',
+        '日常健康檢查、噪音治理、容量預測',
+        'Day-2 health checks, alert noise, capacity forecasts'),
+    'tune': ('Tune',
+        '觀測 baseline、推薦閾值、改 conf.d',
+        'Observe baselines, recommend thresholds, edit conf.d'),
+    'gitops': ('GitOps',
+        '產生合併後的 Alertmanager 設定、快照比對',
+        'Generate the merged Alertmanager config, snapshot and compare'),
+    'migrate': ('Migrate',
+        'ConfigMap → Operator CRD、edge／central 拆分',
+        'ConfigMap to Operator CRDs, edge/central split'),
+    'decommission': ('Decommission',
+        '下架租戶、棄用指標',
+        'Offboard tenants, retire metrics'),
+    'bridge': ('Bridge',
+        '整合外部 Alertmanager／Federation／通知',
+        'Integrate an external Alertmanager, federation, notifications'),
 }
 
 COMMANDS = {
-    'check-alert': Cmd('check_alert.py', 'prometheus',
-        '查詢租戶的告警觸發狀態',
-        'Query alert firing status for a tenant'),
-    'diagnose': Cmd('diagnose.py', 'prometheus',
-        '租戶健康檢查 (配置 + 指標 + 告警狀態)',
-        'Tenant health check (config + metric + alert status)'),
-    'batch-diagnose': Cmd('batch_diagnose.py', 'prometheus',
-        '多租戶並行健康報告 (轉換後)',
-        'Multi-tenant parallel health report (post-cutover)'),
-    'baseline': Cmd('baseline_discovery.py', 'prometheus',
-        '觀察指標並建議閾值',
-        'Observe metrics and recommend thresholds'),
-    'validate': Cmd('validate_migration.py', 'prometheus',
-        '比對 legacy 與 migrated 規則的告警集合 (影子監控)',
-        "Compare legacy vs migrated rules' alert sets (Shadow Monitoring)"),
-    'backtest': Cmd('backtest_threshold.py', 'prometheus',
-        '根據歷史資料回測閾值變更',
-        'Backtest threshold changes against historical data'),
-    'cutover': Cmd('cutover_tenant.py', 'prometheus',
-        '一鍵影子監控轉換 (§7.1 所有步驟)',
-        'One-command Shadow Monitoring cutover (§7.1 all steps)'),
-    'blind-spot': Cmd('blind_spot_discovery.py', 'prometheus',
+    # ── Discover ────────────────────────────────────────────────────
+    'blind-spot': Cmd('blind_spot_discovery.py', 'discover',
         '掃描叢集目標並查找未監控實例',
         'Scan cluster targets and find unmonitored instances'),
-    'alert-quality': Cmd('alert_quality.py', 'prometheus',
-        '警報品質評估 (震盪/閒置/延遲分析)',
-        'Alert quality scoring (noise/stale/latency)'),
-    'alert-correlate': Cmd('alert_correlate.py', 'prometheus',
-        '告警關聯分析 (時間窗口聚類 + 根因推斷)',
-        'Alert correlation analysis (time-window clustering + root cause)'),
-    'generate-routes': Cmd('generate_alertmanager_routes.py', 'config-gen',
-        '租戶 YAML → route/receiver/inhibit 合併進 Alertmanager 設定',
-        'Tenant YAML → route/receiver/inhibit merged into Alertmanager config'),
-    'patch-config': Cmd('patch_config.py', 'config-gen',
-        '修補本機 conf.d 的租戶閾值 (含 --diff 預覽)',
-        "Patch a tenant's threshold in a local conf.d (with --diff preview)"),
-    'migrate': Cmd('migrate_rule.py', 'filesystem',
-        '轉換遺留 Prometheus 規則為動態格式',
-        'Convert legacy Prometheus rules to dynamic format'),
-    'scaffold': Cmd('scaffold_tenant.py', 'filesystem',
-        '互動式生成租戶配置',
-        'Generate tenant configuration interactively'),
-    'offboard': Cmd('offboard_tenant.py', 'filesystem',
-        '租戶配置預檢和移除',
-        'Pre-check and remove a tenant configuration'),
-    'deprecate': Cmd('deprecate_rule.py', 'filesystem',
-        '下架指標：從設定中刪除其 key',
-        'Deprecate metrics: delete their keys from the config'),
-    'migrate-builtin-defaults': Cmd('migrate_builtin_defaults.py', 'filesystem',
-        '刪除平台內建閾值的複製品（#3832）',
-        "Remove copies of the platform's built-in thresholds (#3832)"),
-    'lint': Cmd('lint_custom_rules.py', 'filesystem',
-        '針對治理禁止列表驗證自訂規則',
-        'Validate custom rules against governance deny-list'),
-    'onboard': Cmd('onboard_platform.py', 'filesystem',
+    'onboard': Cmd('onboard_platform.py', 'discover',
         '分析現有 Alertmanager/Prometheus 配置以供遷移',
         'Analyze existing Alertmanager/Prometheus configs for migration'),
-    # Offline (tenant config + rule packs): the help listed it under config
-    # generation, docs/cli-reference.md and the old map's comment under the
-    # offline tools — the latter is what the help shows now.
-    'analyze-gaps': Cmd('analyze_rule_pack_gaps.py', 'filesystem',
+    # PromRule parser: wraps the da-parser Go binary; see
+    # scripts/tools/ops/parser_dispatch.py.
+    'parser': Cmd('parser_dispatch.py', 'discover',
+        '解析 PrometheusRule YAML，輸出 JSON ParseResult；\n可選 strict-PromQL 相容性檢查 (anti-vendor-lock-in)。\n子命令: import / allowlist',
+        'Parse PrometheusRule YAML to JSON ParseResult;\noptional strict-PromQL portability check\n(anti-vendor-lock-in). Subcommands: import / allowlist'),
+    # ── Onboard ─────────────────────────────────────────────────────
+    'migrate': Cmd('migrate_rule.py', 'onboard',
+        '一個租戶的傳統規則原樣遷移成 migrated 規則\n(語法樹注入租戶隔離，加 owner／expiry)',
+        "Migrate one tenant's legacy rules as-is\n(tenant isolation injected, with owner/expiry)"),
+    'scaffold': Cmd('scaffold_tenant.py', 'onboard',
+        '互動式生成租戶配置',
+        'Generate tenant configuration interactively'),
+    'grafana-import': Cmd('grafana_import.py', 'onboard',
+        'Grafana Dashboard JSON 匯入',
+        'Grafana Dashboard JSON import'),
+    'init': Cmd('init_project.py', 'onboard',
+        '在客戶 repo 初始化 Dynamic Alerting 整合骨架 (CI/CD + conf.d + Kustomize)',
+        'Bootstrap Dynamic Alerting integration in your repo (CI/CD + conf.d + Kustomize)'),
+    # ── Validate ────────────────────────────────────────────────────
+    'lint': Cmd('lint_custom_rules.py', 'validate',
+        '針對治理禁止列表驗證自訂規則',
+        'Validate custom rules against governance deny-list'),
+    'analyze-gaps': Cmd('analyze_rule_pack_gaps.py', 'validate',
         'Rule Pack 間隙分析 (用於自訂規則)',
         'Rule Pack gap analysis for custom rules'),
-    'validate-config': Cmd('validate_config.py', 'filesystem',
+    'validate-config': Cmd('validate_config.py', 'validate',
         '一站式配置驗證 (YAML + schema + routing + policy)',
         'One-stop config validation (YAML + schema + routing + policy)'),
-    'config-diff': Cmd('config_diff.py', 'filesystem',
+    'config-diff': Cmd('config_diff.py', 'validate',
         'GitOps PR 審查的目錄級配置差異',
         'Directory-level config diff for GitOps PR review'),
-    # Offline (compares conf.d directories): the help's group. The old map's
-    # comment said "Prometheus + file system" and docs/cli-reference.md puts
-    # it under Prometheus API Tools, neither of which it touches.
-    'drift-detect': Cmd('drift_detect.py', 'filesystem',
+    'drift-detect': Cmd('drift_detect.py', 'validate',
         '跨叢集配置漂移偵測 (目錄級 SHA-256 比對)',
         'Cross-cluster config drift detection (directory-level SHA-256)'),
-    'evaluate-policy': Cmd('policy_engine.py', 'filesystem',
+    'evaluate-policy': Cmd('policy_engine.py', 'validate',
         'Policy-as-Code 策略評估 (宣告式 DSL)',
         'Policy-as-Code evaluation (declarative DSL)'),
-    # OPA/Rego. Grouped with the offline tools, as the help and
-    # docs/cli-reference.md list it (the old map's comment said "Policy").
-    'opa-evaluate': Cmd('policy_opa_bridge.py', 'filesystem',
+    'opa-evaluate': Cmd('policy_opa_bridge.py', 'validate',
         'OPA Rego 策略評估橋接 (OPA 整合)',
         'OPA Rego policy evaluation bridge (OPA integration)'),
-    'cardinality-forecast': Cmd('cardinality_forecasting.py', 'filesystem',
+    # Dangling Defaults Guard: wraps the da-guard Go binary; see
+    # scripts/tools/ops/guard_dispatch.py.
+    'guard': Cmd('guard_dispatch.py', 'validate',
+        '驗證 conf.d/ 樹是否安全 (schema + cardinality；路由交給 generate-routes)\n子命令: defaults-impact / served-values / effective / confd-split',
+        'Validate a conf.d/ tree (schema + cardinality; routing: generate-routes)\nSubcommands: defaults-impact / served-values / effective / confd-split'),
+    # ── Cutover ─────────────────────────────────────────────────────
+    'validate': Cmd('validate_migration.py', 'cutover',
+        '比對 legacy 與 migrated 規則的告警集合 (影子監控)',
+        "Compare legacy vs migrated rules' alert sets (Shadow Monitoring)"),
+    'backtest': Cmd('backtest_threshold.py', 'cutover',
+        '根據歷史資料回測閾值變更',
+        'Backtest threshold changes against historical data'),
+    'cutover': Cmd('cutover_tenant.py', 'cutover',
+        '一鍵影子監控轉換 (§7.1 所有步驟)',
+        'One-command Shadow Monitoring cutover (§7.1 all steps)'),
+    'shadow-verify': Cmd('shadow_verify.py', 'cutover',
+        'Shadow Monitoring 雙軌比對驗證',
+        'Shadow Monitoring dual-rail comparison'),
+    # ── Operate ─────────────────────────────────────────────────────
+    'check-alert': Cmd('check_alert.py', 'operate',
+        '查詢租戶的告警觸發狀態',
+        'Query alert firing status for a tenant'),
+    'diagnose': Cmd('diagnose.py', 'operate',
+        '租戶健康檢查 (配置 + 指標 + 告警狀態)',
+        'Tenant health check (config + metric + alert status)'),
+    'batch-diagnose': Cmd('batch_diagnose.py', 'operate',
+        '多租戶並行健康報告 (轉換後)',
+        'Multi-tenant parallel health report (post-cutover)'),
+    'alert-quality': Cmd('alert_quality.py', 'operate',
+        '警報品質評估 (震盪/閒置/延遲分析)',
+        'Alert quality scoring (noise/stale/latency)'),
+    'alert-correlate': Cmd('alert_correlate.py', 'operate',
+        '告警關聯分析 (時間窗口聚類 + 根因推斷)',
+        'Alert correlation analysis (time-window clustering + root cause)'),
+    'cardinality-forecast': Cmd('cardinality_forecasting.py', 'operate',
         '基數預測 (線性回歸趨勢分析)',
         'Cardinality forecasting (linear regression trend)'),
-    'test-notification': Cmd('notification_tester.py', 'filesystem',
-        '多通道通知連通性測試 (驗證 receiver 可達性)',
-        'Multi-channel notification connectivity testing'),
-    'threshold-recommend': Cmd('threshold_recommend.py', 'filesystem',
+    # ── Tune ────────────────────────────────────────────────────────
+    'baseline': Cmd('baseline_discovery.py', 'tune',
+        '觀察指標並建議閾值',
+        'Observe metrics and recommend thresholds'),
+    'patch-config': Cmd('patch_config.py', 'tune',
+        '修補本機 conf.d 的租戶閾值 (含 --diff 預覽)',
+        "Patch a tenant's threshold in a local conf.d (with --diff preview)"),
+    'threshold-recommend': Cmd('threshold_recommend.py', 'tune',
         '閾值推薦引擎 (基於歷史 P50/P95/P99)',
         'Threshold recommendation engine (historical P50/P95/P99)'),
     # #656 — governance gate over threshold-recommend: gate on rot magnitude +
     # confidence and report the rotten thresholds. Read-only: the write path
     # (--apply, PRs via tenant-api) was removed by ADR-027 §4.
-    'threshold-govern': Cmd('threshold_govern.py', 'filesystem',
+    'threshold-govern': Cmd('threshold_govern.py', 'tune',
         '閾值治理報告 — 推薦→過濾→列出該調的腐敗閾值（唯讀，不寫入；#656）',
         'Threshold governance report — recommend→gate→list rotten thresholds (read-only; #656)'),
-    'explain-route': Cmd('explain_route.py', 'filesystem',
+    'explain-route': Cmd('explain_route.py', 'tune',
         '路由合併管線除錯器 (四層展開 + 設定檔擴展)',
         'Routing merge pipeline debugger (four-layer expansion + profile)'),
-    'byo-check': Cmd('byo_check.py', 'filesystem',
-        'BYO Alertmanager 整合前檢 (端點 + 配置驗證)',
-        'BYO Alertmanager pre-integration check (endpoint + config)'),
-    'federation-check': Cmd('federation_check.py', 'filesystem',
-        'Prometheus Federation 健康檢查',
-        'Prometheus Federation health check'),
-    'grafana-import': Cmd('grafana_import.py', 'filesystem',
-        'Grafana Dashboard JSON 匯入',
-        'Grafana Dashboard JSON import'),
-    'shadow-verify': Cmd('shadow_verify.py', 'filesystem',
-        'Shadow Monitoring 雙軌比對驗證',
-        'Shadow Monitoring dual-rail comparison'),
-    'init': Cmd('init_project.py', 'filesystem',
-        '在客戶 repo 初始化 Dynamic Alerting 整合骨架 (CI/CD + conf.d + Kustomize)',
-        'Bootstrap Dynamic Alerting integration in your repo (CI/CD + conf.d + Kustomize)'),
-    'config-history': Cmd('config_history.py', 'filesystem',
+    # #3016 — ADR-038 decision 9: per tenant and key, where it comes from,
+    # who reads it, the shared verdict and what a `disable` does; --assert.
+    'explain-keys': Cmd('explain_keys.py', 'tune',
+        '逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 決定 9)',
+        'Per key: source, readers, verdict, what a disable does; --assert checks it (ADR-038 decision 9)'),
+    # ── GitOps ──────────────────────────────────────────────────────
+    'generate-routes': Cmd('generate_alertmanager_routes.py', 'gitops',
+        '租戶 YAML → route/receiver/inhibit 合併進 Alertmanager 設定',
+        'Tenant YAML → route/receiver/inhibit merged into Alertmanager config'),
+    'config-history': Cmd('config_history.py', 'gitops',
         '配置快照與歷史追蹤 (snapshot / log / diff / show)',
         'Config snapshot & history tracker (snapshot / log / diff / show)'),
-    'gitops-check': Cmd('gitops_check.py', 'filesystem',
+    'gitops-check': Cmd('gitops_check.py', 'gitops',
         'conf.d 本機結構檢查 (local)',
         'Local conf.d structure check (local)'),
     # Migration State reconciliation.
     # Replaces manual jq workflow for schema_version drift + manifest drift.
-    'state-reconcile': Cmd('state_reconcile.py', 'filesystem',
+    'state-reconcile': Cmd('state_reconcile.py', 'gitops',
         '遷移狀態目錄聲明式一致化 (.da/state/ schema 驗證 + .da/manifest.json 重建)',
         'Migration state directory declarative reconciliation (.da/state/ schema + .da/manifest.json rebuild)'),
-    # Rule Pack version diff.
-    # Mechanical comparison of two Rule Pack YAML versions for upgrade audits.
-    'rule-pack-diff': Cmd('rule_pack_diff.py', 'filesystem',
-        'Rule Pack 兩版本機械比對 (added / removed / breaking label schema)',
-        'Mechanical diff between two Rule Pack versions (added / removed / breaking label schema)'),
-    # Alertmanager silence drift auditor.
-    # Offline check: silences JSON dump + rule pack source → list orphan silences.
-    'silencer-drift-check': Cmd('silencer_drift_check.py', 'filesystem',
-        'AM silence 對 v2 rule pack 漂移偵測 (offline，吃 amtool silence query -o json)',
-        'AM silence drift audit against v2 rule pack (offline, eats amtool silence query -o json)'),
-    # #3016 — ADR-038 decision 9: per tenant and key, where it comes from,
-    # who reads it, the shared verdict and what a `disable` does; --assert.
-    'explain-keys': Cmd('explain_keys.py', 'filesystem',
-        '逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 決定 9)',
-        'Per key: source, readers, verdict, what a disable does; --assert checks it (ADR-038 decision 9)'),
     # #2901 — ADR-036 §3 generator container: a long-running service that
     # judges conf.d writes for tenant-api over a Unix socket.
-    'generator-service': Cmd('generator_service.py', 'filesystem',
+    'generator-service': Cmd('generator_service.py', 'gitops',
         '產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 generate-routes --validate --strict (ADR-036 §3)',
         'Generator container service: judge a conf.d plus writes with generate-routes --validate --strict over a Unix socket (ADR-036 §3)'),
-    'operator-generate': Cmd('operator_generate.py', 'operator',
-        '產出 PrometheusRule / ServiceMonitor CRD YAML（Alertmanager 路由改用 generate-routes → configSecret）',
-        'Generate PrometheusRule / ServiceMonitor CRD YAML (Alertmanager routing: generate-routes → configSecret)'),
-    'operator-check': Cmd('operator_check.py', 'operator',
-        '驗證 Operator CRD 部署狀態 (逐項檢查 + 診斷報告)',
-        'Validate Operator CRD deployment status (checks + diagnostic report)'),
-    # #747 — read-only Git rule-packs ↔ Prometheus runtime reconciliation.
-    # Detect-only (the runtime leg #711/#714 PR-gates don't cover); rejects
-    # self-healing / a standing controller. See docs/custom-rule-governance.md §7.1.
-    'runtime-audit': Cmd('runtime_audit.py', 'operator',
-        'Git rule-packs ↔ Prometheus runtime 唯讀對帳 (#747；MISSING/UNHEALTHY/ORPHAN)',
-        'Read-only Git rule-packs ↔ Prometheus runtime reconciliation (#747; MISSING/UNHEALTHY/ORPHAN)'),
-    'migrate-to-operator': Cmd('migrate_to_operator.py', 'operator',
-        'ConfigMap 格式遷移至 Operator 原生 CRD (含遷移清單與預檢)',
-        'Migrate ConfigMap format to Operator native CRD (migration checklist + pre-check)'),
-    # #1560 ⑤-a — receiver credentials written out in conf.d → Secret
-    # references + Secret manifests + rotation list (report only).
-    'migrate-credentials': Cmd('migrate_credentials.py', 'operator',
-        '找出 conf.d 裡明文的 receiver 憑證：改寫成 Secret 參照、產出 Secret 清單與待輪替清單 (#1560，只報告)',
-        'Find receiver credentials written out in conf.d: rewrite as Secret references, Secret manifests, rotation list (#1560, report only)'),
-    'rule-pack-split': Cmd('generate_rule_pack_split.py', 'federation',
-        'Rule Pack 分層拆分 (edge Part 1 + central Part 2+3)',
-        'Rule Pack stratification (edge Part 1 + central Parts 2+3)'),
-    # Tenant federation (ADR-020 §Token) — RS256 signing-key generation /
-    # rotation; see scripts/tools/ops/federation_keygen.py.
-    'fed-key': Cmd('federation_keygen.py', 'federation',
-        '產生 / 輪替 federation JWT 簽章金鑰 (ADR-020 §Token)',
-        'Generate / rotate the federation JWT signing keypair (ADR-020 §Token)'),
-    # Dangling Defaults Guard: wraps the da-guard Go binary; see
-    # scripts/tools/ops/guard_dispatch.py.
-    'guard': Cmd('guard_dispatch.py', 'guard',
-        '驗證 conf.d/ 樹是否安全 (schema + cardinality；路由交給 generate-routes)\n子命令: defaults-impact / served-values / effective / confd-split',
-        'Validate a conf.d/ tree (schema + cardinality; routing: generate-routes)\nSubcommands: defaults-impact / served-values / effective / confd-split'),
     # #4225 — ADR-024 Capability B: a conf.d's `_custom_alerts` compiled into
     # a rule pack through `da-guard compile-custom-alerts`. Outside this
     # repository --config-dir and --out are both required.
-    'compile-custom-alerts': Cmd('compile_custom_alerts.py', 'custom-alerts',
+    'compile-custom-alerts': Cmd('compile_custom_alerts.py', 'gitops',
         '把 conf.d 的 _custom_alerts 編譯成規則包（--config-dir、--out；--check 比對既有規則包）',
         "Compile a conf.d's _custom_alerts into a rule pack (--config-dir, --out; --check compares an existing pack)"),
     # Emergency Rollback Procedures verification primitive. See
     # docs/scenarios/incremental-migration-playbook.md
     # §Emergency Rollback Procedures, checklist item 6.
-    'tenant-verify': Cmd('tenant_verify.py', 'tenant-verify',
+    'tenant-verify': Cmd('tenant_verify.py', 'gitops',
         '列印 tenant 的 effective config + merged_hash；\n`--expect-merged-hash` 與快照比對 (rollback checklist)\n`--all --json` 拍 pre-base snapshot 給 rollback 後 diff',
         'Print tenant effective config + merged_hash;\n`--expect-merged-hash` compares against a snapshot\n(rollback checklist item 6).\n`--all --json` snapshots pre-base state for diffing\nafter rollback.'),
-    # PromRule parser: wraps the da-parser Go binary; see
-    # scripts/tools/ops/parser_dispatch.py.
-    'parser': Cmd('parser_dispatch.py', 'parser',
-        '解析 PrometheusRule YAML，輸出 JSON ParseResult；\n可選 strict-PromQL 相容性檢查 (anti-vendor-lock-in)。\n子命令: import / allowlist',
-        'Parse PrometheusRule YAML to JSON ParseResult;\noptional strict-PromQL portability check\n(anti-vendor-lock-in). Subcommands: import / allowlist'),
+    # ── Migrate ─────────────────────────────────────────────────────
+    # Rule Pack version diff.
+    # Mechanical comparison of two Rule Pack YAML versions for upgrade audits.
+    'rule-pack-diff': Cmd('rule_pack_diff.py', 'migrate',
+        'Rule Pack 兩版本機械比對 (added / removed / breaking label schema)',
+        'Mechanical diff between two Rule Pack versions (added / removed / breaking label schema)'),
+    # Alertmanager silence drift auditor.
+    # Offline check: silences JSON dump + rule pack source → list orphan silences.
+    'silencer-drift-check': Cmd('silencer_drift_check.py', 'migrate',
+        'AM silence 對 v2 rule pack 漂移偵測 (offline，吃 amtool silence query -o json)',
+        'AM silence drift audit against v2 rule pack (offline, eats amtool silence query -o json)'),
+    'operator-generate': Cmd('operator_generate.py', 'migrate',
+        '產出 PrometheusRule / ServiceMonitor CRD YAML（Alertmanager 路由改用 generate-routes → configSecret）',
+        'Generate PrometheusRule / ServiceMonitor CRD YAML (Alertmanager routing: generate-routes → configSecret)'),
+    'operator-check': Cmd('operator_check.py', 'migrate',
+        '驗證 Operator CRD 部署狀態 (逐項檢查 + 診斷報告)',
+        'Validate Operator CRD deployment status (checks + diagnostic report)'),
+    # #747 — read-only Git rule-packs ↔ Prometheus runtime reconciliation.
+    # Detect-only (the runtime leg #711/#714 PR-gates don't cover); rejects
+    # self-healing / a standing controller. See docs/custom-rule-governance.md §7.1.
+    'runtime-audit': Cmd('runtime_audit.py', 'migrate',
+        'Git rule-packs ↔ Prometheus runtime 唯讀對帳 (#747；MISSING/UNHEALTHY/ORPHAN)',
+        'Read-only Git rule-packs ↔ Prometheus runtime reconciliation (#747; MISSING/UNHEALTHY/ORPHAN)'),
+    'migrate-to-operator': Cmd('migrate_to_operator.py', 'migrate',
+        'ConfigMap 格式遷移至 Operator 原生 CRD (含遷移清單與預檢)',
+        'Migrate ConfigMap format to Operator native CRD (migration checklist + pre-check)'),
+    # #1560 ⑤-a — receiver credentials written out in conf.d → Secret
+    # references + Secret manifests + rotation list (report only).
+    'migrate-credentials': Cmd('migrate_credentials.py', 'migrate',
+        '找出 conf.d 裡明文的 receiver 憑證：改寫成 Secret 參照、產出 Secret 清單與待輪替清單 (#1560，只報告)',
+        'Find receiver credentials written out in conf.d: rewrite as Secret references, Secret manifests, rotation list (#1560, report only)'),
+    'rule-pack-split': Cmd('generate_rule_pack_split.py', 'migrate',
+        'Rule Pack 分層拆分 (edge Part 1 + central Part 2+3)',
+        'Rule Pack stratification (edge Part 1 + central Parts 2+3)'),
+    # ── Decommission ────────────────────────────────────────────────
+    'offboard': Cmd('offboard_tenant.py', 'decommission',
+        '租戶配置預檢和移除',
+        'Pre-check and remove a tenant configuration'),
+    'deprecate': Cmd('deprecate_rule.py', 'decommission',
+        '下架指標：從設定中刪除其 key',
+        'Deprecate metrics: delete their keys from the config'),
+    'migrate-builtin-defaults': Cmd('migrate_builtin_defaults.py', 'decommission',
+        '刪除平台內建閾值的複製品（#3832）',
+        "Remove copies of the platform's built-in thresholds (#3832)"),
+    # ── Bridge ──────────────────────────────────────────────────────
+    'test-notification': Cmd('notification_tester.py', 'bridge',
+        '多通道通知連通性測試 (驗證 receiver 可達性)',
+        'Multi-channel notification connectivity testing'),
+    'byo-check': Cmd('byo_check.py', 'bridge',
+        'BYO Alertmanager 整合前檢 (端點 + 配置驗證)',
+        'BYO Alertmanager pre-integration check (endpoint + config)'),
+    'federation-check': Cmd('federation_check.py', 'bridge',
+        'Prometheus Federation 健康檢查',
+        'Prometheus Federation health check'),
+    # Tenant federation (ADR-020 §Token) — RS256 signing-key generation /
+    # rotation; see scripts/tools/ops/federation_keygen.py.
+    'fed-key': Cmd('federation_keygen.py', 'bridge',
+        '產生 / 輪替 federation JWT 簽章金鑰 (ADR-020 §Token)',
+        'Generate / rotate the federation JWT signing keypair (ADR-020 §Token)'),
 }
 
 # Subcommand → script filename, as the dispatcher runs it.

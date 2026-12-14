@@ -31,7 +31,7 @@
 | **Domain Expert** — 定義閾值、設計告警規則、Rule Pack 治理 | [Domain Expert 入門](../../docs/getting-started/for-domain-experts.md) |
 | **Tenant** — 調自己租戶閾值、看告警、自助驗證 | [Tenant 入門](../../docs/getting-started/for-tenants.md) |
 
-> 想直接查「我這個角色該用哪些命令」？看下方 §4.0 Journey Map 的 **典型負責角色** 欄。
+> 想直接查「我這個角色該用哪些命令」？看 [CLI Reference 的角色表](../../docs/cli-reference.md#依你的角色快速跳轉)。
 
 ---
 
@@ -81,128 +81,152 @@ docker run --rm \
 
 ## 4. Command Reference
 
-<!-- ⛔ 刻意不寫子命令**數量**。緊接其下的表就是清單，而該表已由 `check_cli_coverage.py --ci` 對 `entrypoint.py` 的 `COMMAND_MAP` 逐命令對帳（pre-commit hook）；散文裡再寫一個數字只是同一份資訊的副本，而副本沒有閘門看著——它上一次就停在 50 而真值是 51。要加數字前先為它接上寫入端與檢查端。 -->
-下表按 **客戶旅程** 分類，涵蓋 `da-tools` 的每個子命令；每個命令一行用途，完整 flag 用 `da-tools <cmd> --help`。
+<!-- ⛔ 刻意不寫子命令**數量**，也不要手改下面的表：分組（階段）與每個命令的用途都來自 `components/da-tools/app/entrypoint.py` 的 `STAGES`／`COMMANDS`，由 `scripts/tools/dx/generate_datools_command_docs.py --generate` 寫入，pre-commit 以 `--check` 擋漂移。`da-tools --help` 也由同一張表渲染。 -->
+下表按 **客戶旅程階段** 分組，涵蓋 `da-tools` 的每個子命令；用途就是 `da-tools --help` 裡那一行，命令名連到 [CLI Reference](../../docs/cli-reference.md) 的完整說明，完整 flag 用 `da-tools <cmd> --help`。
 
-> **讀表須知**：`✨vX.Y.Z` = 該版新增；範例中的 `db-a` 等是**佔位 tenant id**（換成你的）；`validate`（Shadow Monitoring 雙軌比對，§4.4）與 `validate-config`（離線一站式配置驗證，§4.3）是**兩個不同命令**。
+> **讀表須知**：`validate`（Shadow Monitoring 雙軌比對，§4.4）與 `validate-config`（離線一站式配置驗證，§4.3）是**兩個不同命令**。
+
+<!-- DATOOLS_STAGES_START -->
+<!-- 由 scripts/tools/dx/generate_datools_command_docs.py 從 components/da-tools/app/entrypoint.py 的 STAGES／COMMANDS 產生；要改分組或用途，改那張表後跑 --generate，不要直接改這裡。 -->
 
 ### 4.0 Journey Map（一目了然）
 
-| 階段 | 典型負責角色 | 你想做什麼 | 用哪些命令 |
-|------|------------|------------|------------|
-| **Discover** | Platform | 認識客戶現有環境，盤點待遷移範圍 | `onboard`、`blind-spot`、`parser` |
-| **Onboard** | Platform | 建立新 tenant、bootstrap CI/CD | `init`、`scaffold`、`migrate`、`grafana-import` |
-| **Validate** | Platform（custom rules 含 Domain） | Commit / PR 前驗 schema、routing、cardinality、policy | `validate-config`、`guard`、`evaluate-policy`、`opa-evaluate`、`lint`、`analyze-gaps`、`config-diff`、`drift-detect` |
-| **Cutover** | Platform | Shadow Monitoring → 正式切換 | `validate`、`shadow-verify`、`backtest`、`cutover` |
-| **Operate** | Platform（自己租戶含 Tenant） | 日常健康檢查、噪音治理、容量預測 | `diagnose`、`batch-diagnose`、`check-alert`、`alert-quality`、`alert-correlate`、`cardinality-forecast` |
-| **Tune** | Domain（含 Tenant） | 觀測 baseline、推薦閾值、改 conf.d | `baseline`、`threshold-recommend`、`patch-config`、`explain-route`、`explain-keys` |
-| **GitOps** | Platform | 產生合併後的 Alertmanager 設定、快照比對 | `generate-routes`、`generator-service`、`config-history`、`gitops-check`、`tenant-verify`、`state-reconcile` |
-| **Migrate** | Platform | ConfigMap → Operator CRD、edge/central 拆分 | `migrate-to-operator`、`operator-generate`、`operator-check`、`runtime-audit`、`rule-pack-split`、`rule-pack-diff`、`silencer-drift-check` |
-| **Decommission** | Platform | 下架 tenant、棄用 metric | `offboard`、`deprecate` |
-| **Bridge** | Platform | 整合外掛 AM / Federation / 通知 | `byo-check`、`test-notification`、`federation-check`、`fed-key` |
+| 階段 | 你想做什麼 | 用哪些命令 |
+|------|------------|------------|
+| **Discover** | 認識客戶現有環境，盤點待遷移範圍 | `blind-spot`、`onboard`、`parser` |
+| **Onboard** | 建立新租戶、bootstrap CI/CD | `migrate`、`scaffold`、`grafana-import`、`init` |
+| **Validate** | commit／PR 前驗 schema、路由、基數、政策 | `lint`、`analyze-gaps`、`validate-config`、`config-diff`、`drift-detect`、`evaluate-policy`、`opa-evaluate`、`guard` |
+| **Cutover** | 影子監控 → 正式切換 | `validate`、`backtest`、`cutover`、`shadow-verify` |
+| **Operate** | 日常健康檢查、噪音治理、容量預測 | `check-alert`、`diagnose`、`batch-diagnose`、`alert-quality`、`alert-correlate`、`cardinality-forecast` |
+| **Tune** | 觀測 baseline、推薦閾值、改 conf.d | `baseline`、`patch-config`、`threshold-recommend`、`threshold-govern`、`explain-route`、`explain-keys` |
+| **GitOps** | 產生合併後的 Alertmanager 設定、快照比對 | `generate-routes`、`config-history`、`gitops-check`、`state-reconcile`、`generator-service`、`compile-custom-alerts`、`tenant-verify` |
+| **Migrate** | ConfigMap → Operator CRD、edge／central 拆分 | `rule-pack-diff`、`silencer-drift-check`、`operator-generate`、`operator-check`、`runtime-audit`、`migrate-to-operator`、`migrate-credentials`、`rule-pack-split` |
+| **Decommission** | 下架租戶、棄用指標 | `offboard`、`deprecate`、`migrate-builtin-defaults` |
+| **Bridge** | 整合外部 Alertmanager／Federation／通知 | `test-notification`、`byo-check`、`federation-check`、`fed-key` |
 
 ### 4.1 Discover
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `onboard` | 分析既有 Alertmanager / Prometheus 配置產出遷移計畫 | `<config_file>` 或 `--alertmanager-config <file>` |
-| `blind-spot` | 掃 cluster targets vs `conf.d/` 找出未涵蓋的實例 | `--config-dir <dir>` |
-| `parser` ✨v2.8.0 | 解析 PrometheusRule YAML → ParseResult JSON（子命令：`import` / `allowlist`） | `import <file>` |
+認識客戶現有環境，盤點待遷移範圍。
+
+| 命令 | 用途 |
+|------|------|
+| [`blind-spot`](../../docs/cli-reference.md#blind-spot) | 掃描叢集目標並查找未監控實例 |
+| [`onboard`](../../docs/cli-reference.md#onboard) | 分析現有 Alertmanager/Prometheus 配置以供遷移 |
+| [`parser`](../../docs/cli-reference.md#parser) | 解析 PrometheusRule YAML，輸出 JSON ParseResult； 可選 strict-PromQL 相容性檢查 (anti-vendor-lock-in)。 子命令: import / allowlist |
 
 ### 4.2 Onboard
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `init` | 在客戶 repo bootstrap Dynamic Alerting 整合骨架（CI/CD + conf.d + Kustomize） | `--ci both --tenants db-a --rule-packs mariadb` |
-| `scaffold` | 產 tenant 配置（互動 / 非互動，支援 1:1 / N:1 拓撲） | `--tenant <name> --db <types>` |
-| `migrate` | 一個租戶的傳統 Prometheus 規則原樣遷移成 migrated 規則（以語法樹注入租戶隔離，加 owner／expiry） | `<input_file> --tenant <ID> --owner <OWNER> --expiry <YYYY-MM-DD>` |
-| `grafana-import` | Grafana Dashboard JSON 匯入轉 conf.d 結構 | `<dashboard.json>` |
+建立新租戶、bootstrap CI/CD。
 
-### 4.3 Validate（pre-flight gate）
+| 命令 | 用途 |
+|------|------|
+| [`migrate`](../../docs/cli-reference.md#migrate) | 一個租戶的傳統規則原樣遷移成 migrated 規則 (語法樹注入租戶隔離，加 owner／expiry) |
+| [`scaffold`](../../docs/cli-reference.md#scaffold) | 互動式生成租戶配置 |
+| [`grafana-import`](../../docs/cli-reference.md#grafana-import) | Grafana Dashboard JSON 匯入 |
+| [`init`](../../docs/cli-reference.md#init) | 在客戶 repo 初始化 Dynamic Alerting 整合骨架 (CI/CD + conf.d + Kustomize) |
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `validate-config` | 一站式配置驗證（YAML + schema + routes + policy） | `--config-dir <dir>` |
-| `guard` ✨v2.8.0 | 子命令 `defaults-impact`：schema + cardinality 檢查，路由與 domain policy 交給 `generate-routes --validate --strict`（樹上有這類內容時 exit 4）；`served-values`／`effective`：以 JSON 印出 exporter 實際發出的值／每個租戶的有效設定；`confd-split`：把 conf.d 寫成不可變的 ConfigMap 分片（ADR-042） | `defaults-impact --config-dir <dir>` |
-| `evaluate-policy` | Policy-as-Code 宣告式 DSL | `--config-dir <dir>` |
-| `opa-evaluate` | OPA Rego 政策評估橋接 | `--config-dir <dir> --policy-path <file>`（或 `--opa-url <url>`） |
-| `lint` | Custom Rule 治理合規檢查 | `<path...>` |
-| `analyze-gaps` | Custom Rule vs Rule Pack 缺口分析 | `--tenant-config <path>` |
-| `config-diff` | 兩目錄配置差異比對（GitOps PR review） | `--old-dir <dir> --new-dir <dir>` |
-| `drift-detect` | 跨叢集 SHA-256 配置漂移偵測 | `--dirs <a,b>` |
+### 4.3 Validate
+
+commit／PR 前驗 schema、路由、基數、政策。
+
+| 命令 | 用途 |
+|------|------|
+| [`lint`](../../docs/cli-reference.md#lint) | 針對治理禁止列表驗證自訂規則 |
+| [`analyze-gaps`](../../docs/cli-reference.md#analyze-gaps) | Rule Pack 間隙分析 (用於自訂規則) |
+| [`validate-config`](../../docs/cli-reference.md#validate-config) | 一站式配置驗證 (YAML + schema + routing + policy) |
+| [`config-diff`](../../docs/cli-reference.md#config-diff) | GitOps PR 審查的目錄級配置差異 |
+| [`drift-detect`](../../docs/cli-reference.md#drift-detect) | 跨叢集配置漂移偵測 (目錄級 SHA-256 比對) |
+| [`evaluate-policy`](../../docs/cli-reference.md#evaluate-policy) | Policy-as-Code 策略評估 (宣告式 DSL) |
+| [`opa-evaluate`](../../docs/cli-reference.md#opa-evaluate) | OPA Rego 策略評估橋接 (OPA 整合) |
+| [`guard`](../../docs/cli-reference.md#guard) | 驗證 conf.d/ 樹是否安全 (schema + cardinality；路由交給 generate-routes) 子命令: defaults-impact / served-values / effective / confd-split |
 
 ### 4.4 Cutover
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `validate` | Shadow Monitoring 雙軌告警集合比對（含 auto-convergence） | `--mapping <file>`（`migrate` 寫的 `.migration/mapping/<tenant>.yaml`） |
-| `shadow-verify` | Shadow Monitoring 雙軌驗證（精簡版，CI 用） | `--mapping <file>` |
-| `backtest` | PR threshold 變更歷史回測 | `--config-dir <dir> --baseline <dir>` 或 `--tenant <id> --metric <key> --new-value <v>` |
-| `cutover` | 一鍵切換（停 shadow → 移 recording rules → 移 shadow route → 健康檢驗） | `--readiness-json <file> --tenant <name>` |
+影子監控 → 正式切換。
 
-### 4.5 Operate（Day-2）
+| 命令 | 用途 |
+|------|------|
+| [`validate`](../../docs/cli-reference.md#validate) | 比對 legacy 與 migrated 規則的告警集合 (影子監控) |
+| [`backtest`](../../docs/cli-reference.md#backtest) | 根據歷史資料回測閾值變更 |
+| [`cutover`](../../docs/cli-reference.md#cutover) | 一鍵影子監控轉換 (§7.1 所有步驟) |
+| [`shadow-verify`](../../docs/cli-reference.md#shadow-verify) | Shadow Monitoring 雙軌比對驗證 |
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `diagnose` | 單 tenant 健康檢查（config + metric + alert） | `<tenant>` |
-| `batch-diagnose` | 多 tenant 並行健康檢查（auto-discover） | （自動探索） |
-| `check-alert` | 查 alert 觸發狀態 | `<alert_name> <tenant>` |
-| `alert-quality` | 警報品質評估（噪音 / 陳腐 / 延遲） | `--prometheus <url>`（不帶 `--tenant` 即全部租戶） |
-| `alert-correlate` | 告警關聯分析（時間窗聚類 + 根因推斷） | `--prometheus <url>` 或 `--input <file>` |
-| `cardinality-forecast` | 基數線性回歸預測 + 觸頂天數 | `--prometheus <url>`（不帶 `--tenant` 即全部租戶） |
+### 4.5 Operate
+
+日常健康檢查、噪音治理、容量預測。
+
+| 命令 | 用途 |
+|------|------|
+| [`check-alert`](../../docs/cli-reference.md#check-alert) | 查詢租戶的告警觸發狀態 |
+| [`diagnose`](../../docs/cli-reference.md#diagnose) | 租戶健康檢查 (配置 + 指標 + 告警狀態) |
+| [`batch-diagnose`](../../docs/cli-reference.md#batch-diagnose) | 多租戶並行健康報告 (轉換後) |
+| [`alert-quality`](../../docs/cli-reference.md#alert-quality) | 警報品質評估 (震盪/閒置/延遲分析) |
+| [`alert-correlate`](../../docs/cli-reference.md#alert-correlate) | 告警關聯分析 (時間窗口聚類 + 根因推斷) |
+| [`cardinality-forecast`](../../docs/cli-reference.md#cardinality-forecast) | 基數預測 (線性回歸趨勢分析) |
 
 ### 4.6 Tune
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `baseline` | 觀測指標 + 閾值建議 | `--tenant <name>` |
-| `threshold-recommend` | 閾值推薦引擎（歷史 P50/P95/P99） | `--config-dir <dir>`（可加 `--tenant <name>`） |
-| `threshold-govern` | 閾值治理報告（#656）：推薦→過濾→列出該調的腐敗閾值（唯讀，不寫入任何東西） | `--config-dir <dir>`（可加 `--min-delta-pct <n>`、`--json`） |
-| `patch-config` | 本機 conf.d 的單一閾值編輯（`--diff` 模式預覽；不連叢集） | `--config-dir <conf.d> <tenant> <metric> <value>` 或 `--diff` |
-| `explain-route` | 路由 merge pipeline 除錯器（四層展開 + profile） | `--tenant <name>` |
-| `explain-keys` | 逐鍵列出來源、讀取端、判決與 `disable` 的作用；`--assert` 對照預期結果（ADR-038）；需要 da-guard | `--config-dir <dir>` |
+觀測 baseline、推薦閾值、改 conf.d。
+
+| 命令 | 用途 |
+|------|------|
+| [`baseline`](../../docs/cli-reference.md#baseline) | 觀察指標並建議閾值 |
+| [`patch-config`](../../docs/cli-reference.md#patch-config) | 修補本機 conf.d 的租戶閾值 (含 --diff 預覽) |
+| [`threshold-recommend`](../../docs/cli-reference.md#threshold-recommend) | 閾值推薦引擎 (基於歷史 P50/P95/P99) |
+| [`threshold-govern`](../../docs/cli-reference.md#threshold-govern) | 閾值治理報告 — 推薦→過濾→列出該調的腐敗閾值（唯讀，不寫入；#656） |
+| [`explain-route`](../../docs/cli-reference.md#explain-route) | 路由合併管線除錯器 (四層展開 + 設定檔擴展) |
+| [`explain-keys`](../../docs/cli-reference.md#explain-keys) | 逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 決定 9) |
 
 ### 4.7 GitOps
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `generate-routes` | tenant YAML → AM route + receiver + inhibit，合併進你的 Alertmanager 設定（只換掉產生器擁有的部分），輸出 alertmanager.yml 或 ConfigMap、或直接 apply | `--config-dir <dir>` + 一個模式旗標（`--validate`／`--output-alertmanager`／`--output-configmap`／`--apply`） |
-| `generator-service` | 產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 `generate-routes --validate --strict`（ADR-036 §3） | `--socket <path> --repo <dir> --config-subdir <path> --work-dir <dir>` |
-| `config-history` | 配置快照與歷史追蹤（子命令：`snapshot` / `log` / `diff` / `show`） | `--config-dir <dir> snapshot` |
-| `gitops-check` | conf.d 本機結構檢查 | `local --dir <dir>` |
-| `tenant-verify` ✨v2.8.0 | 印 tenant effective config + merged_hash；`--expect-merged-hash` 比對快照（rollback 驗證） | `<tenant> --conf-d <dir>` |
-| `compile-custom-alerts` | 把 conf.d 的 `_custom_alerts` 編譯成規則包（ADR-024 能力 B）；`--check` 比對既有規則包（[#4225](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4225)） | `--config-dir <dir> --out <file>` |
-| `state-reconcile` ✨v2.8.0 | 遷移狀態目錄聲明式一致化（`.da/state/*.json` schema 驗證 + `.da/manifest.json` 重建），取代手動 jq 校正流程 | `--state-dir <dir>`（預設 `.da/state`） |
+產生合併後的 Alertmanager 設定、快照比對。
 
-### 4.8 Migrate（Operator-Native / Federation）
+| 命令 | 用途 |
+|------|------|
+| [`generate-routes`](../../docs/cli-reference.md#generate-routes) | 租戶 YAML → route/receiver/inhibit 合併進 Alertmanager 設定 |
+| [`config-history`](../../docs/cli-reference.md#config-history) | 配置快照與歷史追蹤 (snapshot / log / diff / show) |
+| [`gitops-check`](../../docs/cli-reference.md#gitops-check) | conf.d 本機結構檢查 (local) |
+| [`state-reconcile`](../../docs/cli-reference.md#state-reconcile) | 遷移狀態目錄聲明式一致化 (.da/state/ schema 驗證 + .da/manifest.json 重建) |
+| [`generator-service`](../../docs/cli-reference.md#generator-service) | 產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 generate-routes --validate --strict (ADR-036 §3) |
+| [`compile-custom-alerts`](../../docs/cli-reference.md#compile-custom-alerts) | 把 conf.d 的 _custom_alerts 編譯成規則包（--config-dir、--out；--check 比對既有規則包） |
+| [`tenant-verify`](../../docs/cli-reference.md#tenant-verify) | 列印 tenant 的 effective config + merged_hash； `--expect-merged-hash` 與快照比對 (rollback checklist) `--all --json` 拍 pre-base snapshot 給 rollback 後 diff |
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `migrate-to-operator` | ConfigMap 格式 → Operator 原生 PrometheusRule CRD（含遷移清單與預檢；Alertmanager 路由改用 `generate-routes` → configSecret） | `--source-dir <d>` |
-| `migrate-credentials` | 找出 conf.d 裡明文寫的 receiver 憑證：租戶的改寫成 Secret 參照（diff；`--write` 套用）、`--manifests-out` 產出每個租戶的 Secret（0600）、列出待輪替清單（#1560，只報告不擋） | `--config-dir <dir>` |
-| `operator-generate` | 產出 PrometheusRule / ServiceMonitor CRD YAML（Alertmanager 路由改用 `generate-routes` → configSecret，#3572） | `--rule-packs-dir <dir>` |
-| `operator-check` | 驗證 Operator CRD 部署狀態（檢查項目 + 診斷） | `--namespace <ns>` |
-| `runtime-audit` | Git rule-packs ↔ Prometheus runtime 唯讀對帳（MISSING / UNHEALTHY / ORPHAN；偵測-only，不自癒） | `--prometheus <url>` 或 `--runtime-json <file>` |
-| `rule-pack-split` | Rule Pack 分層拆分（edge Part 1 + central Parts 2+3） | `--rule-packs-dir <dir> --output-dir <dir>` |
-| `rule-pack-diff` ✨v2.8.0 | Rule Pack 兩版本機械比對（added / removed / breaking label schema），供 upgrade audit | `--from <v1.yaml> --to <v2.yaml>` |
-| `silencer-drift-check` ✨v2.8.0 | AM silence 對 v2 rule pack 漂移偵測（offline，吃 amtool silence query -o json dump），cutover 必跑 | `--silences-file <json> --rule-source <path>` |
+### 4.8 Migrate
+
+ConfigMap → Operator CRD、edge／central 拆分。
+
+| 命令 | 用途 |
+|------|------|
+| [`rule-pack-diff`](../../docs/cli-reference.md#rule-pack-diff) | Rule Pack 兩版本機械比對 (added / removed / breaking label schema) |
+| [`silencer-drift-check`](../../docs/cli-reference.md#silencer-drift-check) | AM silence 對 v2 rule pack 漂移偵測 (offline，吃 amtool silence query -o json) |
+| [`operator-generate`](../../docs/cli-reference.md#operator-generate) | 產出 PrometheusRule / ServiceMonitor CRD YAML（Alertmanager 路由改用 generate-routes → configSecret） |
+| [`operator-check`](../../docs/cli-reference.md#operator-check) | 驗證 Operator CRD 部署狀態 (逐項檢查 + 診斷報告) |
+| [`runtime-audit`](../../docs/cli-reference.md#runtime-audit) | Git rule-packs ↔ Prometheus runtime 唯讀對帳 (#747；MISSING/UNHEALTHY/ORPHAN) |
+| [`migrate-to-operator`](../../docs/cli-reference.md#migrate-to-operator) | ConfigMap 格式遷移至 Operator 原生 CRD (含遷移清單與預檢) |
+| [`migrate-credentials`](../../docs/cli-reference.md#migrate-credentials) | 找出 conf.d 裡明文的 receiver 憑證：改寫成 Secret 參照、產出 Secret 清單與待輪替清單 (#1560，只報告) |
+| [`rule-pack-split`](../../docs/cli-reference.md#rule-pack-split) | Rule Pack 分層拆分 (edge Part 1 + central Part 2+3) |
 
 ### 4.9 Decommission
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `offboard` | 下架 tenant 配置（含預檢） | `<tenant>` |
-| `deprecate` | 下架指標：從 `defaults:`／`optional_overrides:`／租戶檔刪除其 key | `<metric_keys...>` |
-| `migrate-builtin-defaults` | 刪除平台內建閾值的複製品，把用 `null`／列名關掉的內建鍵改寫成 `"disable"`（[#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832)） | `--config-dir` |
+下架租戶、棄用指標。
 
-### 4.10 Bridge（外掛整合）
+| 命令 | 用途 |
+|------|------|
+| [`offboard`](../../docs/cli-reference.md#offboard) | 租戶配置預檢和移除 |
+| [`deprecate`](../../docs/cli-reference.md#deprecate) | 下架指標：從設定中刪除其 key |
+| [`migrate-builtin-defaults`](../../docs/cli-reference.md#migrate-builtin-defaults) | 刪除平台內建閾值的複製品（#3832） |
 
-| 命令 | 用途 | 最小參數 |
-|------|------|----------|
-| `byo-check` | BYO Alertmanager 整合前檢（endpoint + 配置驗證） | `--alertmanager <url>` |
-| `test-notification` | 多通道通知連通性測試（驗 receiver 可達性） | `--config-dir <dir>` |
-| `federation-check` | Prometheus Federation 健康檢查 | `--prometheus <url>` |
-| `fed-key` | 產生 / 輪替 federation JWT 簽章金鑰（federation 簽章金鑰：私鑰 Secret + 公鑰 JWKS） | （無，bootstrap）/ `--rotate` |
+### 4.10 Bridge
+
+整合外部 Alertmanager／Federation／通知。
+
+| 命令 | 用途 |
+|------|------|
+| [`test-notification`](../../docs/cli-reference.md#test-notification) | 多通道通知連通性測試 (驗證 receiver 可達性) |
+| [`byo-check`](../../docs/cli-reference.md#byo-check) | BYO Alertmanager 整合前檢 (端點 + 配置驗證) |
+| [`federation-check`](../../docs/cli-reference.md#federation-check) | Prometheus Federation 健康檢查 |
+| [`fed-key`](../../docs/cli-reference.md#fed-key) | 產生 / 輪替 federation JWT 簽章金鑰 (ADR-020 §Token) |
+<!-- DATOOLS_STAGES_END -->
 
 ---
 
