@@ -26,7 +26,7 @@ updated_at: 2026-12-14
 
 修訂（2026-12-06）：宣告對不上的告警分成兩條：instance 上沒有擁有者的 exporter，與 instance 在、分區不在（決策 4）。
 
-修訂（2026-12-14）：宣告的 instance 上抓得到擁有者的抓取目標、只是 exporter 不回應，且擁有者在 `_expected_exporters` 宣告了 Oracle 或 DB2 時，`PartitionOwnerInstanceUnseen` 不響，交給 exporter 的告警。
+修訂（2026-12-14）：宣告的 instance 上的 Oracle 或 DB2 exporter 停了、而擁有者在 `_expected_exporters` 宣告了 Oracle 或 DB2 時，`PartitionOwnerInstanceUnseen` 不響，交給 exporter 的告警。
 
 ## 決策
 
@@ -48,7 +48,7 @@ updated_at: 2026-12-14
    左側也有一種會讓整條規則失敗的情形：兩個擁有者以同一個抓取位址抓同一台實例（靜態或 DNS 目標，序列只差在 `tenant`），又都把同一個分區交給同一個租戶，`tenant` 被改寫後兩條序列的 label 完全相同，Prometheus 回報 `vector cannot contain metrics with the same labelset`。所以改寫 `tenant` 之前，先把原本的擁有者留在 `partition_owner`，外層的 `max by` 再把它去掉。這兩步保證的是：宣告重複、副本不一致、兩個擁有者交出同一個分區時，規則照樣評估；不保證衝突時哪個租戶拿到分區（見「後果與已知限制」）。
 4. **三條告警看宣告本身，都發給擁有者。** `instance` 是抓取位址，讀設定時無從檢查，序列出現後才知道對不對，所以後兩條拿宣告和實際抓到的序列比：
    - `PartitionOwnerConflict`：同一個分區同時交給兩個以上的租戶，持續 10 分鐘（避開重載瞬間）。
-   - `PartitionOwnerInstanceUnseen`：宣告的 instance 上抓不到擁有者的 Oracle 或 DB2 exporter，持續 30 分鐘。exporter 在不在，看的是它的存活查詢（liveness，exporter 每輪都跑的固定查詢）有沒有帶這個 instance 的序列；查詢名稱取自平台的 exporter 存在登錄（`threshold-registry.yaml` 的 `presence:`），與 `TenantExporterAbsent` 看的是同一組。位址打錯、port 指到別的 exporter、pod 重建後 IP 變了，都是這一條。這個 instance 有擁有者的抓取目標、只是抓取失敗（`up` 為 0），且擁有者在 `_expected_exporters` 宣告了 Oracle 或 DB2 時不響：位址是對的、是 exporter 停了，由 `TenantExporterAbsent`（同租戶還有別的抓取目標在回應時是 `TenantExporterReplicaDown`）回報。這兩條都只看有宣告 `_expected_exporters` 的租戶，所以沒宣告的擁有者照舊收到這一條。兩條的互斥寫在告警規則的條件裡，不靠 Alertmanager 的抑制規則（inhibit），自建 Alertmanager 的環境也一樣。
+   - `PartitionOwnerInstanceUnseen`：宣告的 instance 上抓不到擁有者的 Oracle 或 DB2 exporter，持續 30 分鐘。exporter 在不在，看的是它的存活查詢（liveness，exporter 每輪都跑的固定查詢）有沒有帶這個 instance 的序列；查詢名稱取自平台的 exporter 存在登錄（`threshold-registry.yaml` 的 `presence:`），與 `TenantExporterAbsent` 看的是同一組。位址打錯、port 指到別的 exporter、pod 重建後 IP 變了，都是這一條。以下三件同時成立時不響：這個 instance 有擁有者的抓取目標、只是抓取失敗（`up` 為 0）；一小時內在這個 instance 看過 Oracle 或 DB2 的存活序列；擁有者在 `_expected_exporters` 宣告了 Oracle 或 DB2。這時位址是對的、是 exporter 停了，由 `TenantExporterAbsent`（同租戶還有別的抓取目標在回應時是 `TenantExporterReplicaDown`）回報。這兩條都只看有宣告 `_expected_exporters` 的租戶，所以沒宣告的擁有者照舊收到這一條。port 指到擁有者另一個剛好掛著的 exporter 時，那個位址從沒送過存活序列，這一條照響；exporter 停超過一小時後也照響，因為那時已看不出位址對不對。兩條的互斥寫在告警規則的條件裡，不靠 Alertmanager 的抑制規則（inhibit），自建 Alertmanager 的環境也一樣。
    - `PartitionOwnerUnmatched`：宣告的 instance 送著擁有者的 tablespace 序列，就是沒有宣告的這一個，持續 30 分鐘：分區刪了或名稱寫錯。
 
    exporter 在、資料庫沒在回應時兩條都不響：存活序列還在，tablespace 序列全部消失，這由 `OracleDatabaseDown`／`DB2DatabaseDown` 回報。三條都在擁有者維護中時靜音。

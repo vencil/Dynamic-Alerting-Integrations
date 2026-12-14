@@ -36,6 +36,10 @@
 #   H4. As H, but the owner has a second Oracle exporter that answers:
 #      TenantExporterAbsent stays quiet, TenantExporterReplicaDown names the
 #      down target, and InstanceUnseen still does not fire.
+#   H5. The declared port is wrong and points at another exporter of the
+#      owner (mariadb) that is down, while the Oracle exporter answers
+#      elsewhere: up 0 at the address is not the Oracle exporter's — no
+#      Oracle liveness series was ever seen there — so InstanceUnseen fires.
 #
 # The expressions are generated (scripts/tools/_lib_partition_owner.py);
 # tests/rulepacks/test_partition_owner.py holds them to the generator.
@@ -482,5 +486,28 @@ tests:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
         eval_time: 45m
         exp_samples:
+          - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
+            value: 1
+
+  # H5: the declared address is a down mariadb exporter of the owner; the
+  # Oracle exporter answers at ora2. InstanceUnseen fires beside ReplicaDown.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="db:9104", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x50'
+      - series: 'tenant_expected_exporter{tenant="t-owner", pack="oracle", expected_cluster=""}'
+        values: '1x50'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="db:9104"}'
+        values: '0x50'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
+        values: '1x50'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
+        values: '1x50'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", tenant="t-owner"}'
+            value: 1
           - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
             value: 1
