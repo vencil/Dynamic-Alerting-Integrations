@@ -140,6 +140,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -645,7 +646,28 @@ def derive_incidents(frag: dict) -> list[dict]:
         except (TypeError, ValueError):
             continue
         out.append(inc("slow-package", pkg, tests=[], elapsed_s=elapsed,
-                       threshold_s=threshold, timeout_s=budget))
+                       threshold_s=threshold, timeout_s=budget,
+                       heaviest=_heaviest_tests(sp.get("heaviest_tests"))))
+    return out
+
+
+def _heaviest_tests(value) -> list[tuple[str, float]]:
+    """`slow_packages[].heaviest_tests` as (test, cost_s) pairs, malformed rows dropped.
+
+    Additive field (#4384): a fragment from an older parser has none, and the
+    body then simply renders without the ranking table.
+    """
+    out: list[tuple[str, float]] = []
+    for row in value if isinstance(value, list) else []:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("test")
+        try:
+            cost = float(row.get("cost_s"))
+        except (TypeError, ValueError):
+            continue
+        if isinstance(name, str) and name.strip() and math.isfinite(cost) and cost >= 0:
+            out.append((name.strip(), cost))
     return out
 
 
@@ -947,6 +969,15 @@ def compose_body(inc: dict, frag: dict, state: dict, run_url: str, date: str,
                 f"`{subject}` took **{_secs(elapsed)}** (its package-level `Elapsed`) "
                 f"under `-race -count=10 -short`. Threshold: {_secs(inc.get('threshold_s'))}, "
                 f"i.e. more than half of the {_secs(budget)} per-binary `-timeout`.", ""]
+        heaviest = inc.get("heaviest") or []
+        if heaviest:
+            out += ["Heaviest top-level tests — each test's cost is the `Elapsed` of its "
+                    "leaf subtests (a test without subtests is its own leaf), summed over "
+                    "all 10 repetitions. Parallel subtests report wall-clock time "
+                    "including contention, so this ranks where to look; it is not CPU time.",
+                    "", "| Test | Summed leaf `Elapsed` |", "|---|---|"]
+            out += [f"| `{t}` | {c:.1f} s |" for t, c in heaviest]
+            out += [""]
         nature.append(
             "**A warning, not a failure.** The package finished inside its `-timeout`; "
             "any test that failed tonight is tracked in its own issue. This one only says "
@@ -961,15 +992,21 @@ def compose_body(inc: dict, frag: dict, state: dict, run_url: str, date: str,
             "the package's tests cheaper — raising `-timeout` just postpones the collision."
         )
         steps.append(
-            f"Profile the heaviest tests from the `race-raw-{module}-<shard>` artifact of "
-            "the shard that ran this package: take its top-level `pass`/`fail` events "
-            f"(`Package` = `{subject}`, `Test` without a `/`; one event per repetition), "
-            "sum each test's `Elapsed` over its 10 repetitions and rank the tests by it."
+            ("Start from the ranking above: it already sums each top-level test's "
+             "subtests. " if heaviest else
+             f"Rank the tests from the `race-raw-{module}-<shard>` artifact of the shard "
+             f"that ran this package (`Package` = `{subject}`): sum the `Elapsed` of each "
+             "top-level test's LEAF `pass`/`fail` events over its 10 repetitions. ")
+            + "Do not rank the tests by their top-level events alone — a top-level "
+            "event's `Elapsed` omits its `t.Parallel()` subtests, which run after the "
+            "parent returns. To measure locally, use the reproduce command above."
         )
         steps.append(
-            "Cut the cost of the top few (a cheaper fixture, `testing.Short()` for an "
-            "exhaustive matrix that PR CI already runs in full, or `t.Parallel()` where "
-            "the test is independent), then compare the next nightly's `Elapsed` here."
+            "Cut the cost of the top few (a cheaper fixture, rotating a deterministic "
+            "matrix across the repetitions with `testutil.RepetitionShard` "
+            "(`components/threshold-exporter/app/internal/testutil`) so the 10 "
+            "repetitions together check each cell once, or `t.Parallel()` where the "
+            "test is independent), then compare the next nightly's `Elapsed` here."
         )
     elif kind == "data-race":
         if tests:
