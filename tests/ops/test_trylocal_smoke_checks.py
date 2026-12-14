@@ -103,8 +103,9 @@ def _make_handler(preview: dict, seen: list):
                 # ADR-022 layer 5: the bypass serves only a loopback Host;
                 # `me: any-host` plays one that serves every Host (DNS rebinding).
                 forged = self.headers.get("X-Forwarded-Email")
-                host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
-                if host not in ("localhost", "127.0.0.1") and preview.get("me") != "any-host":
+                host = self.headers.get("Host") or ""
+                host = host[: host.index("]") + 1] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
+                if host not in ("localhost", "127.0.0.1", "[::1]") and preview.get("me") != "any-host":
                     self._send(401, {"code": "UNAUTHORIZED"})
                 elif preview.get("me") == "echo-forged" and forged:
                     self._send(200, {"email": forged})
