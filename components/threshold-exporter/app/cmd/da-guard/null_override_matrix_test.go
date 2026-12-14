@@ -32,8 +32,8 @@ package main
 // The shapes that must not occur: a root-null cell serving 0, a served
 // value or a walker value that falls back past a sub / profile / platform
 // value to the root (a platform or profile null counted as owning the key),
-// and wrong redundant_override advice. `-short` runs the tenant values 40 and
-// 90 only.
+// and wrong redundant_override advice. Under -count=N the N repetitions
+// split the (root, sub) subtrees between them (testutil.RepetitionShard).
 
 import (
 	"fmt"
@@ -185,17 +185,19 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 	t.Parallel()
 	C, L := aliasCanon, aliasLegacy
 	values := []string{"30", "40", "50", "70", "90"}
-	if testing.Short() {
-		values = []string{"40", "90"}
-	}
 	tenants := []nullCell{{}, {C, "null"}, {L, "null"}}
 	for _, v := range values {
 		tenants = append(tenants, nullCell{C, v}, nullCell{L, v})
 	}
 
 	var cells, wrong atomic.Int64
+	keep := testutil.RepetitionShard(t)
+	shard := -1
 	for _, root := range nullLayerStates("30") {
 		for _, sub := range nullLayerStates("40") {
+			if shard++; !keep(shard) {
+				continue
+			}
 			t.Run(root.name("r")+"/"+sub.name("s"), func(t *testing.T) {
 				t.Parallel()
 				for _, prof := range nullLayerStates("50") {
@@ -214,10 +216,8 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 						// Nothing else is written into dir, and every reader in
 						// nullMatrixObserve is a cold scan (no prior, no mtime
 						// fast-path), so a cell reads the tree a fresh TempDir
-						// would have given it. Cost of the full run: 8125
-						// cells over 625 trees (13 tenant states each; `-short`
-						// 7), each cell one LoadDirReportAt + one EffectiveTree +
-						// one guard run.
+						// would have given it. Cost: each cell is one
+						// LoadDirReportAt + one EffectiveTree + one guard run.
 						dir := t.TempDir()
 						testutil.WriteTree(t, dir, files)
 						tenantPath := filepath.Join(dir, "sub", "tx.yaml")

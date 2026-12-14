@@ -252,7 +252,13 @@ func TestServedSchedules_AgreeWithServedValuesEveryMinute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Under -count=N the N repetitions split the minutes between them
+	// (testutil.RepetitionShard); together they still check every minute.
+	keep := testutil.RepetitionShard(t)
 	for m := 0; m < config.MinutesPerDay; m++ {
+		if !keep(m) {
+			continue
+		}
 		now := day.Add(time.Duration(m) * time.Minute)
 		served, _, _, _, err := keyedRowsWith(cfg, now, false, func(_, k string) string { return k }, false)
 		if err != nil {
