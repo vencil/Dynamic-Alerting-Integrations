@@ -53,6 +53,17 @@
 # monitor user holding only the grants above, and compares what it serves with
 # the derived names.
 #
+# Database identity (#4581): the tablespace rows carry `db_name`, the database
+# they belong to as the database itself reports it, so every instance of a RAC
+# database serves the same value and a partition can be declared once per
+# database (ADR-040). It is SYS_CONTEXT('USERENV','DB_NAME') — not
+# DB_UNIQUE_NAME, which differs between Data Guard sites — and, connected to a
+# PDB (CON_ID 2 and up), that followed by '/' and CON_NAME; a non-CDB (CON_ID 0)
+# or the CDB root (CON_ID 1) serves DB_NAME alone. `dbid` is v$database.dbid:
+# two databases that share a db_name (a default name such as FREE) differ there,
+# unless one was cloned from the other. Both need no grant beyond the ones below.
+# The label is not called `database`: query-exporter reserves that name.
+#
 # Liveness: query-exporter keeps serving when the database is down. It does
 # not report 0; `oracledb_up` expires and query_timestamp{query="oracle_liveness"}
 # stops advancing. OracleDatabaseDown reads that; the platform's presence check
@@ -108,8 +119,11 @@ metrics:
     expiration: 2m
   oracledb_tablespace_used_percent:
     type: gauge
-    description: dba_tablespace_usage_metrics.used_percent, 0-100, against the maximum size (autoextend counted).
-    labels: [tablespace, type]
+    description: >-
+      dba_tablespace_usage_metrics.used_percent, 0-100, against the maximum size
+      (autoextend counted). `db_name` and `dbid` name the database the row comes
+      from, as the database itself reports it (see "Database identity" above).
+    labels: [tablespace, type, db_name, dbid]
     expiration: 10m
   oracledb_wait_time_seconds:
     type: counter
@@ -174,9 +188,18 @@ queries:
     metrics: [oracledb_tablespace_used_percent]
     sql: >-
       SELECT m.tablespace_name AS tablespace, t.contents AS type,
+             i.db_name, i.dbid,
              m.used_percent AS oracledb_tablespace_used_percent
       FROM dba_tablespace_usage_metrics m
       JOIN dba_tablespaces t ON t.tablespace_name = m.tablespace_name
+      CROSS JOIN (
+        SELECT CASE WHEN SYS_CONTEXT('USERENV', 'CON_ID') IN ('0', '1')
+                      THEN SYS_CONTEXT('USERENV', 'DB_NAME')
+                    ELSE SYS_CONTEXT('USERENV', 'DB_NAME') || '/' || SYS_CONTEXT('USERENV', 'CON_NAME')
+               END AS db_name,
+               TO_CHAR(d.dbid) AS dbid
+        FROM v$database d
+      ) i
   oracle_wait_time:
     interval: 15
     timeout: 8

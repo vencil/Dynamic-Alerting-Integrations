@@ -46,6 +46,8 @@ Usage:
       # metrics derive to must be served with the file's type, and every raw
       # metric the pack reads must be served — query-exporter's built-ins
       # (query_timestamp, query_interval) with each `query` label it matches on.
+      # A metric that declares a database identity label (IDENTITY_LABELS,
+      # #4581) must serve it non-empty, and one exporter one identity.
 """
 from __future__ import annotations
 
@@ -536,6 +538,33 @@ def compare_served(pack: str, scrape: Path) -> list[str]:
     have = {(n, lb.get("query")) for n, lb, _v in samples}
     for metric, q in sorted(wanted - have):
         out.append(f"{metric}{{query=\"{q}\"}} is read by the pack but not served")
+    out.extend(identity_findings(doc, samples))
+    return out
+
+
+#: The labels a row's database identity is served in (#4581, ADR-040): the
+#: partition-owner join keys on them, so an empty value or two values from one
+#: exporter (which serves one database) would move the wrong series.
+IDENTITY_LABELS = ("db_name", "dbid")
+
+
+def identity_findings(doc: dict, samples: "list[tuple[str, dict[str, str], float]]") -> list[str]:
+    """Findings for the identity labels the file's metrics declare: every
+    served series of such a metric carries each non-empty, and each label
+    has one value across all of them (one exporter serves one database)."""
+    out: list[str] = []
+    values: dict[str, set[str]] = {}
+    for name, spec in sorted((doc.get("metrics") or {}).items()):
+        declared = (spec or {}).get("labels") or []
+        for label in (lb for lb in IDENTITY_LABELS if lb in declared):
+            got = [lb.get(label, "") for n, lb, _v in samples if n == name]
+            if empty := got.count(""):
+                out.append(f"{name}: {empty} series serve an empty {label}")
+            values.setdefault(label, set()).update(v for v in got if v)
+    for label, seen in sorted(values.items()):
+        if len(seen) > 1:
+            out.append(f"one exporter serves {len(seen)} values of {label} "
+                       f"({', '.join(sorted(seen))}); it serves one database")
     return out
 
 

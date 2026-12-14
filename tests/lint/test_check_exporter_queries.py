@@ -768,3 +768,52 @@ def test_db2_the_page_size_limit_caps_a_tablespace_with_no_maxsize():
     found = ceq.db2_value_findings(_db2_scrape(), facts)
     assert any("no longer gives CI_TS_TWO the bound fs (the facts give maxsize)" in f
                for f in found), found
+
+
+# ── #4581: the database identity labels the partition-owner join keys on ─────
+
+_IDENTITY_DOC = {"metrics": {
+    "ora_ts": {"type": "gauge", "labels": ["tablespace", "db_name", "dbid"]},
+    "ora_other": {"type": "gauge", "labels": ["tablespace"]},
+}}
+
+
+def _ident(db_name: str = "FREE/FREEPDB1", dbid: str = "1234", ts: str = "USERS") -> tuple:
+    return ("ora_ts", {"tablespace": ts, "db_name": db_name, "dbid": dbid}, 1.0)
+
+
+def test_identity_one_database_is_clean():
+    samples = [_ident(ts="USERS"), _ident(ts="SYSTEM"), ("ora_other", {"tablespace": "X"}, 1.0)]
+    assert ceq.identity_findings(_IDENTITY_DOC, samples) == []
+
+
+@pytest.mark.parametrize("label", ["db_name", "dbid"])
+def test_identity_an_empty_label_is_a_finding(label):
+    samples = [_ident(), _ident(ts="SYSTEM", **{label: ""})]
+    assert ceq.identity_findings(_IDENTITY_DOC, samples) == [f"ora_ts: 1 series serve an empty {label}"]
+
+
+def test_identity_a_missing_label_counts_as_empty():
+    samples = [("ora_ts", {"tablespace": "USERS", "dbid": "1"}, 1.0)]
+    assert ceq.identity_findings(_IDENTITY_DOC, samples) == ["ora_ts: 1 series serve an empty db_name"]
+
+
+def test_identity_two_databases_from_one_exporter_is_a_finding():
+    found = ceq.identity_findings(_IDENTITY_DOC, [_ident(), _ident(db_name="OTHER", ts="SYSTEM")])
+    assert found == ["one exporter serves 2 values of db_name (FREE/FREEPDB1, OTHER); it serves one database"]
+
+
+def test_identity_a_metric_without_identity_labels_is_not_judged():
+    assert ceq.identity_findings({"metrics": {"m": {"labels": ["tablespace"]}}},
+                                 [("m", {"tablespace": "X"}, 1.0)]) == []
+
+
+@pytest.mark.parametrize("pack", ["oracle", "db2"])
+def test_identity_the_tablespace_metric_declares_db_name(pack):
+    """The partition-owner join (ADR-040) keys on db_name: the shipped queries
+    file's tablespace metric declares it, and Oracle's also dbid."""
+    doc = yaml.safe_load((Path(ceq._REPO) / "rule-packs" / "exporters" / f"{pack}.yaml").read_text(encoding="utf-8"))
+    name = {"oracle": "oracledb_tablespace_used_percent", "db2": "db2_tablespace_used_percent"}[pack]
+    labels = doc["metrics"][name]["labels"]
+    assert "db_name" in labels
+    assert ("dbid" in labels) == (pack == "oracle")

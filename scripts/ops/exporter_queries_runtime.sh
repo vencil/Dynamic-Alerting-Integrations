@@ -234,6 +234,19 @@ sleep 20   # one more round of the 15s queries, so a counter has moved once
 curl -fsS --max-time 20 "http://127.0.0.1:$PORT/metrics" > "$WORK/scrape.txt" \
   || exporter_gone "query-exporter did not answer /metrics"
 
+# TEMPORARY (#4581 PR 1 measurement; removed before merge): what the database
+# reports as its identity at each layer, next to what the exporter served.
+echo "#4581-measure served identity:"
+grep -E '_tablespace_used_percent\{' "$WORK/scrape.txt" | grep -oE '(db_name|dbid)="[^"]*"' | sort | uniq -c || true
+if [[ "$PACK" == oracle ]]; then
+  for svc in FREEPDB1 FREE; do
+    echo "#4581-measure as system@$svc:"
+    printf '%s\n' "set heading off feedback off linesize 400" \
+      "SELECT 'DB_NAME=' || SYS_CONTEXT('USERENV','DB_NAME') || ' CON_NAME=' || SYS_CONTEXT('USERENV','CON_NAME') || ' CON_ID=' || SYS_CONTEXT('USERENV','CON_ID') || ' CDB_NAME=' || SYS_CONTEXT('USERENV','CDB_NAME') || ' DB_UNIQUE_NAME=' || SYS_CONTEXT('USERENV','DB_UNIQUE_NAME') || ' v\$database.name=' || d.name || ' dbid=' || d.dbid || ' con_dbid=' || d.con_dbid || ' v\$database.con_id=' || d.con_id FROM v\$database d;" \
+      "SELECT 'container ' || con_id || ' ' || name || ' dbid=' || dbid FROM v\$containers ORDER BY con_id;" \
+      "exit" | docker exec -i "$DB" sqlplus -s "system/Ci_only_pw1@localhost/$svc" || true
+  done
+fi
 FACTS=()
 if [[ "$PACK" == db2 ]]; then
   docker exec "$DB" su - db2inst1 -c "bash /tmp/ci_facts.sh" >"$WORK/facts.txt" 2>"$WORK/facts.err" \
