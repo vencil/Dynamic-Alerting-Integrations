@@ -5,7 +5,7 @@
  *   - a group write changes the list only once tenant-api has confirmed
  *     it; a refused or unsent write leaves the list as it was;
  *   - creating needs selected tenants (PUT refuses an empty group) and an
- *     id not already listed (PUT would replace that group);
+ *     id not already listed (tenant-api refuses a taken id, #4839);
  *   - every page of the search is read (next_offset), a later search that
  *     fails keeps the live, writable page, an older search's answer never
  *     overwrites a newer one, and groups are read once;
@@ -13,9 +13,11 @@
  *   - deleting asks first (ConfirmDialog), and Undo re-creates the group
  *     with the same content through PUT; a failed undo says so;
  *   - an error toast stays until dismissed;
- *   - a change or delete sends the group's source_hash as X-DA-Base-Hash,
+ *   - a rename or delete sends the group's source_hash as X-DA-Base-Hash,
  *     and a 409 CONFLICT naming current_source_hash asks, over what
- *     differs, whether to apply the change to the current version (#4828).
+ *     differs, whether to apply the change to the current version (#4828);
+ *   - members change one at a time through PUT / DELETE
+ *     /api/v1/groups/{id}/members/{tenant}; Undo is the reverse (#4839).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, within, fireEvent, act } from '@testing-library/react';
@@ -106,7 +108,7 @@ describe('TenantManager — group create waits for tenant-api', () => {
     expect(putCalls(fetchMock)).toEqual([]);
   });
 
-  it('an id already listed is refused before any PUT (the PUT would replace that group)', async () => {
+  it('an id already listed is refused before any PUT', async () => {
     const fetchMock = stubLive();
     const sidebar = await renderLive();
     await within(sidebar).findByRole('button', { name: /Select group: Existing/ });
@@ -382,10 +384,23 @@ describe('TenantManager — group rename and members', () => {
     { id: 'pair', label: 'Pair', description: 'kept', members: ['t-1', 't-2'] },
   ]);
 
+  // #4839: members change one at a time — PUT / DELETE
+  // /api/v1/groups/{id}/members/{tenant} — each answering the group.
+  const memberRoute = /^\/api\/v1\/groups\/([^/]+)\/members\/([^/]+)$/;
+
   function stubGroups(groups: any, put: (body: any) => Promise<any> = () => json({})) {
     return stubLive((u, opts) => {
       if (u === '/api/v1/groups' && !opts?.method) return json(groups);
-      // a change reads the group as tenant-api has it first
+      const m = memberRoute.exec(u);
+      if (m) {
+        const g = groups.find((x: any) => x.id === m[1]);
+        const tenant = decodeURIComponent(m[2]);
+        const members = opts?.method === 'DELETE'
+          ? g.members.filter((x: string) => x !== tenant)
+          : (g.members.includes(tenant) ? g.members : [...g.members, tenant]);
+        return json(apiFixture('GroupResponse', { ...g, members }));
+      }
+      // a rename reads the group as tenant-api has it first
       if (u.startsWith('/api/v1/groups/') && !opts?.method) {
         const g = groups.find((x: any) => `/api/v1/groups/${x.id}` === u);
         return g ? json(g) : json(apiFixture('ErrorResponse', { error: 'not found', code: 'NOT_FOUND' }), 404);
@@ -395,31 +410,38 @@ describe('TenantManager — group rename and members', () => {
     }, search(['t-1', 't-2', 't-3']));
   }
 
+  const calls = (fetchMock: any, method: string) =>
+    fetchMock.mock.calls.filter(([, o]: any[]) => o && o.method === method);
+
   async function openGroup(sidebar: HTMLElement, label: string) {
     fireEvent.click(await within(sidebar).findByRole('button', { name: new RegExp(`Select group: ${label}`) }));
     return screen.findByTestId('group-detail');
   }
 
-  it('Rename sends the whole record with the new label, and the sidebar shows it', async () => {
+  async function rename(panel: HTMLElement, label: string) {
+    fireEvent.click(within(panel).getByTestId('group-rename'));
+    fireEvent.change(within(panel).getByTestId('group-rename-input'), { target: { value: label } });
+    fireEvent.click(within(panel).getByTestId('group-rename-save'));
+  }
+
+  it('Rename sends label, description and filters — never members — and the sidebar shows it', async () => {
     const fetchMock = stubGroups(TWO);
     const sidebar = await renderLive();
     const panel = await openGroup(sidebar, 'Pair');
-    fireEvent.click(within(panel).getByTestId('group-rename'));
-    fireEvent.change(within(panel).getByTestId('group-rename-input'), { target: { value: 'Pair v2' } });
-    fireEvent.click(within(panel).getByTestId('group-rename-save'));
+    await rename(panel, 'Pair v2');
     expect(await within(sidebar).findByRole('button', { name: /Select group: Pair v2/ })).toBeInTheDocument();
     const [url, opts] = putCalls(fetchMock)[0];
     expect(url).toBe('/api/v1/groups/pair');
-    expect(JSON.parse(opts.body)).toEqual({ label: 'Pair v2', description: 'kept', members: ['t-1', 't-2'] });
+    expect(JSON.parse(opts.body)).toEqual({ label: 'Pair v2', description: 'kept' });
   });
 
-  it("a change keeps the group's filters and goes on the group as tenant-api has it now", async () => {
+  it("a rename keeps the group's filters and goes on the group as tenant-api has it now", async () => {
     const LISTED = apiFixture('GroupResponse[]', [
       { id: 'pair', label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2'] },
     ]);
-    // since the page loaded, someone else added t-9
+    // since the page loaded, someone else added t-9 and changed the description
     const NOW = apiFixture('GroupResponse', {
-      id: 'pair', label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2', 't-9'],
+      id: 'pair', label: 'Pair', description: 'theirs', filters: { environment: 'production' }, members: ['t-1', 't-2', 't-9'],
     });
     const fetchMock = stubLive((u, opts) => {
       if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
@@ -429,14 +451,15 @@ describe('TenantManager — group rename and members', () => {
     }, search(['t-1', 't-2', 't-3']));
     const sidebar = await renderLive();
     const panel = await openGroup(sidebar, 'Pair');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await rename(panel, 'Pair v2');
     await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(1));
     expect(JSON.parse(putCalls(fetchMock)[0][1].body)).toEqual({
-      label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-9'],
+      label: 'Pair v2', description: 'theirs', filters: { environment: 'production' },
     });
+    expect(await within(panel).findByTestId('group-member-t-9')).toBeInTheDocument();
   });
 
-  it('when the group cannot be read (500), nothing is sent and the page says why', async () => {
+  it('when the group cannot be read (500), a rename sends nothing and the page says why', async () => {
     const fetchMock = stubLive((u, opts) => {
       if (u === '/api/v1/groups' && !opts?.method) return json(TWO);
       if (u === '/api/v1/groups/pair' && !opts?.method) return json(apiFixture('ErrorResponse', { error: 'boom', code: 'INTERNAL' }), 500);
@@ -444,13 +467,12 @@ describe('TenantManager — group rename and members', () => {
     }, search(['t-1', 't-2']));
     const sidebar = await renderLive();
     const panel = await openGroup(sidebar, 'Pair');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await rename(panel, 'Other');
     expect(await screen.findByText(/Could not read the group as it is now, so nothing was sent/)).toBeInTheDocument();
     expect(putCalls(fetchMock)).toHaveLength(0);
-    expect(within(panel).getByTestId('group-member-t-2')).toBeInTheDocument();
   });
 
-  it('a change to a group tenant-api no longer has sends nothing and says so', async () => {
+  it('a rename of a group tenant-api no longer has sends nothing and says so', async () => {
     const fetchMock = stubLive((u, opts) => {
       if (u === '/api/v1/groups' && !opts?.method) return json(TWO);
       if (u === '/api/v1/groups/pair' && !opts?.method) return json(apiFixture('ErrorResponse', { error: 'not found', code: 'NOT_FOUND' }), 404);
@@ -458,7 +480,7 @@ describe('TenantManager — group rename and members', () => {
     }, search(['t-1', 't-2']));
     const sidebar = await renderLive();
     const panel = await openGroup(sidebar, 'Pair');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await rename(panel, 'Other');
     expect(await screen.findByText('The group no longer exists; reload the page.')).toBeInTheDocument();
     expect(putCalls(fetchMock)).toHaveLength(0);
   });
@@ -477,9 +499,7 @@ describe('TenantManager — group rename and members', () => {
     stubGroups(TWO, () => json(apiFixture('ErrorResponse', { error: 'nope', code: 'FORBIDDEN' }), 403));
     const sidebar = await renderLive();
     const panel = await openGroup(sidebar, 'Pair');
-    fireEvent.click(within(panel).getByTestId('group-rename'));
-    fireEvent.change(within(panel).getByTestId('group-rename-input'), { target: { value: 'Other' } });
-    fireEvent.click(within(panel).getByTestId('group-rename-save'));
+    await rename(panel, 'Other');
     await waitFor(() => expect(within(panel).getByTestId('group-rename-save')).toBeEnabled());
     expect(within(panel).getByTestId('group-rename-form')).toBeInTheDocument();
     expect(within(sidebar).getByRole('button', { name: /Select group: Pair/ })).toHaveAccessibleName(/Pair$/);
@@ -496,7 +516,7 @@ describe('TenantManager — group rename and members', () => {
     expect(within(panel).getByTestId('group-add-selected')).toHaveTextContent(/^Add 2 selected tenants$/);
   });
 
-  it('Add selected tenants: only the ones not in the group, after the selection made in All Tenants', async () => {
+  it('Add selected tenants: one PUT of the member route per tenant not in the group, no body', async () => {
     const fetchMock = stubGroups(TWO);
     const sidebar = await renderLive();
     fireEvent.click(await screen.findByLabelText('Select t-3'));
@@ -506,7 +526,9 @@ describe('TenantManager — group rename and members', () => {
     expect(add).toHaveTextContent(/^Add 1 selected tenant$/);
     fireEvent.click(add);
     expect(await within(panel).findByTestId('group-member-t-3')).toBeInTheDocument();
-    expect(JSON.parse(putCalls(fetchMock)[0][1].body).members).toEqual(['t-1', 't-2', 't-3']);
+    expect(putCalls(fetchMock).map(([u, o]: any[]) => [u, o.body])).toEqual([['/api/v1/groups/pair/members/t-3', undefined]]);
+    // no read first, no whole-group write
+    expect(fetchMock.mock.calls.some(([u, o]: any[]) => u === '/api/v1/groups/pair' && (!o || !o.method || o.method === 'PUT'))).toBe(false);
     expect(await screen.findByText(/Added 1 tenant\./)).toBeInTheDocument();
   });
 
@@ -518,18 +540,35 @@ describe('TenantManager — group rename and members', () => {
     expect(within(panel).getByText(/Switch to All Tenants/)).toBeInTheDocument();
   });
 
-  it('Remove a member sends the rest and offers Undo, which puts it back', async () => {
+  it('Remove a member is a DELETE of its member route, and Undo is the reverse PUT', async () => {
     const fetchMock = stubGroups(TWO);
     const sidebar = await renderLive();
     const panel = await openGroup(sidebar, 'Pair');
     fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
     await waitFor(() => expect(within(panel).queryByTestId('group-member-t-2')).toBeNull());
-    expect(JSON.parse(putCalls(fetchMock)[0][1].body).members).toEqual(['t-1']);
+    expect(calls(fetchMock, 'DELETE').map(([u, o]: any[]) => [u, o.body])).toEqual([['/api/v1/groups/pair/members/t-2', undefined]]);
+    expect(putCalls(fetchMock)).toHaveLength(0);
     const toast = await screen.findByTestId('undo-toast');
     expect(toast).toHaveTextContent('Removed t-2 from "Pair".');
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
     expect(await within(panel).findByTestId('group-member-t-2')).toBeInTheDocument();
-    expect(JSON.parse(putCalls(fetchMock)[1][1].body)).toEqual({ label: 'Pair', description: 'kept', members: ['t-1', 't-2'] });
+    expect(putCalls(fetchMock).map(([u, o]: any[]) => [u, o.body])).toEqual([['/api/v1/groups/pair/members/t-2', undefined]]);
+  });
+
+  it('a refused member removal keeps the member listed and offers no Undo', async () => {
+    stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(TWO);
+      if (u === '/api/v1/groups/pair/members/t-2' && opts?.method === 'DELETE') {
+        return json(apiFixture('ErrorResponse', { error: 'insufficient permission', code: 'FORBIDDEN' }), 403);
+      }
+      return undefined;
+    }, search(['t-1', 't-2']));
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(within(panel).getByTestId('group-member-t-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('undo-toast')).toBeNull();
   });
 
   it('the last member has no Remove: an empty group is deleted instead', async () => {
@@ -542,9 +581,11 @@ describe('TenantManager — group rename and members', () => {
   });
 });
 
-// #4828 (owner ruling D6): group writes carry the group's source_hash as
-// X-DA-Base-Hash, and a 409 CONFLICT naming current_source_hash opens the
-// conflict choice (apply mine to the current version / keep the current).
+// #4828 (owner ruling D6): a rename and a delete carry the group's
+// source_hash as X-DA-Base-Hash, and a 409 CONFLICT naming
+// current_source_hash opens the conflict choice (apply mine to the current
+// version / keep the current). #4839: the hash covers label, description and
+// filters only, so the dialog names those.
 describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
   const H1 = '1111111111111111';
   const H2 = '2222222222222222';
@@ -555,9 +596,9 @@ describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
   const AT_H1 = apiFixture('GroupResponse', {
     id: 'pair', label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2'], source_hash: H1,
   });
-  // someone else added t-9 after our GET
+  // someone else renamed it (and added t-9) after our GET
   const AT_H2 = apiFixture('GroupResponse', {
-    id: 'pair', label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2', 't-9'], source_hash: H2,
+    id: 'pair', label: 'Pair (theirs)', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2', 't-9'], source_hash: H2,
   });
   const CONFLICT = (current: string) => json(apiFixture('ErrorResponse', {
     error: 'the group was updated by someone else; refresh and retry', code: 'CONFLICT', current_source_hash: current,
@@ -567,28 +608,32 @@ describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
   const writes = (fetchMock: any, method: string) =>
     fetchMock.mock.calls.filter(([, o]: any[]) => o && o.method === method);
 
-  async function openPair(sidebar: HTMLElement) {
-    fireEvent.click(await within(sidebar).findByRole('button', { name: /Select group: Pair/ }));
+  async function openPair(sidebar: HTMLElement, label = 'Pair') {
+    fireEvent.click(await within(sidebar).findByRole('button', { name: new RegExp(`Select group: ${label.replace(/[()]/g, '\\$&')}`) }));
     return screen.findByTestId('group-detail');
   }
 
-  it("a change sends the hash its GET returned, and the next change sends the PUT's answered hash", async () => {
+  async function renamePair(panel: HTMLElement, label: string) {
+    fireEvent.click(within(panel).getByTestId('group-rename'));
+    fireEvent.change(within(panel).getByTestId('group-rename-input'), { target: { value: label } });
+    fireEvent.click(within(panel).getByTestId('group-rename-save'));
+  }
+
+  it("a rename sends the hash its GET returned, and the next write sends the PUT's answered hash", async () => {
     let stored: any = AT_H1;
     const fetchMock = stubLive((u, opts) => {
       if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
       if (u === '/api/v1/groups/pair' && !opts?.method) return json(stored);
       if (u === '/api/v1/groups/pair' && opts?.method === 'PUT') {
         const body = JSON.parse(opts.body);
-        stored = { id: 'pair', ...body, source_hash: H3 };
+        stored = { ...stored, ...body, source_hash: H3 };
         return json(apiFixture('PutGroupResponse', { status: 'ok', group_id: 'pair', source_hash: H3 }));
       }
       return undefined;
     }, search(['t-1', 't-2', 't-3']));
     const sidebar = await renderLive();
     const panel = await openPair(sidebar);
-    fireEvent.click(within(panel).getByTestId('group-rename'));
-    fireEvent.change(within(panel).getByTestId('group-rename-input'), { target: { value: 'Pair v2' } });
-    fireEvent.click(within(panel).getByTestId('group-rename-save'));
+    await renamePair(panel, 'Pair v2');
     await waitFor(() => expect(writes(fetchMock, 'PUT')).toHaveLength(1));
     expect(baseHashOf(writes(fetchMock, 'PUT')[0][1])).toBe(H1);
     // the hash never rides in the body
@@ -598,6 +643,19 @@ describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
     await answerConfirm('Delete group');
     await waitFor(() => expect(writes(fetchMock, 'DELETE')).toHaveLength(1));
     expect(baseHashOf(writes(fetchMock, 'DELETE')[0][1])).toBe(H3);
+  });
+
+  it('a member change carries no X-DA-Base-Hash (#4839)', async () => {
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
+      if (u === '/api/v1/groups/pair/members/t-2' && opts?.method === 'DELETE') return json(apiFixture('GroupResponse', { ...AT_H1, members: ['t-1'] }));
+      return undefined;
+    }, search(['t-1', 't-2']));
+    const sidebar = await renderLive();
+    const panel = await openPair(sidebar);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await waitFor(() => expect(writes(fetchMock, 'DELETE')).toHaveLength(1));
+    expect(baseHashOf(writes(fetchMock, 'DELETE')[0][1])).toBeUndefined();
   });
 
   it('a delete sends the hash of the version the list showed', async () => {
@@ -613,7 +671,7 @@ describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
     expect(baseHashOf(writes(fetchMock, 'DELETE')[0][1])).toBe(H1);
   });
 
-  it('409 on a change: the dialog names what differs; Apply re-sends the change on the current version with its hash, filters kept', async () => {
+  it('409 on a rename: the dialog names what differs; Apply re-sends the rename on the current version with its hash, filters kept', async () => {
     let gets = 0;
     const fetchMock = stubLive((u, opts) => {
       if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
@@ -627,24 +685,24 @@ describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
     }, search(['t-1', 't-2', 't-3']));
     const sidebar = await renderLive();
     const panel = await openPair(sidebar);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await renamePair(panel, 'Pair v2');
     const dialog = await screen.findByTestId('confirm-dialog');
-    expect(dialog).toHaveTextContent('Group "Pair" was updated by someone else');
-    expect(dialog).toHaveTextContent('Members added: t-9');
+    expect(dialog).toHaveTextContent('Group "Pair (theirs)" was updated by someone else');
+    expect(dialog).toHaveTextContent('Label: "Pair" → "Pair (theirs)"');
+    // members are not what the hash covers: the dialog does not list them
+    expect(dialog).not.toHaveTextContent(/Members/);
     // no error toast for the conflict itself: the dialog is the answer
     expect(screen.queryByText(/Configuration was updated by someone else/)).toBeNull();
     await answerConfirm('Apply to the current version');
     await waitFor(() => expect(writes(fetchMock, 'PUT')).toHaveLength(2));
     const [, second] = writes(fetchMock, 'PUT')[1];
     expect(baseHashOf(second)).toBe(H2);
-    expect(JSON.parse(second.body)).toEqual({
-      label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-9'],
-    });
-    expect(await within(panel).findByTestId('group-member-t-9')).toBeInTheDocument();
-    expect(within(panel).queryByTestId('group-member-t-2')).toBeNull();
+    expect(JSON.parse(second.body)).toEqual({ label: 'Pair v2', description: 'kept', filters: { environment: 'production' } });
+    expect(await within(sidebar).findByRole('button', { name: /Select group: Pair v2/ })).toBeInTheDocument();
+    expect(within(panel).getByTestId('group-member-t-9')).toBeInTheDocument();
   });
 
-  it('409 on a change: Keep the current version sends nothing more and shows the current version', async () => {
+  it('409 on a rename: Keep the current version sends nothing more and shows the current version', async () => {
     let gets = 0;
     const fetchMock = stubLive((u, opts) => {
       if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
@@ -654,10 +712,10 @@ describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
     }, search(['t-1', 't-2', 't-3']));
     const sidebar = await renderLive();
     const panel = await openPair(sidebar);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await renamePair(panel, 'Pair v2');
     await answerConfirm('Keep the current version');
-    expect(await within(panel).findByTestId('group-member-t-9')).toBeInTheDocument();
-    expect(within(panel).getByTestId('group-member-t-2')).toBeInTheDocument();
+    expect(await within(sidebar).findByRole('button', { name: /Select group: Pair \(theirs\)/ })).toBeInTheDocument();
+    expect(within(panel).getByTestId('group-member-t-9')).toBeInTheDocument();
     expect(writes(fetchMock, 'PUT')).toHaveLength(1);
   });
 
@@ -672,11 +730,11 @@ describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
     fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Pair/ }));
     await answerConfirm('Delete group');
     const dialog = await screen.findByTestId('confirm-dialog');
-    expect(dialog).toHaveTextContent('Members added: t-9');
+    expect(dialog).toHaveTextContent('Label: "Pair" → "Pair (theirs)"');
     await answerConfirm('Keep the current version');
     await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
     expect(writes(fetchMock, 'DELETE')).toHaveLength(1);
-    expect(within(sidebar).getByRole('button', { name: /Select group: Pair/ })).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button', { name: /Select group: Pair \(theirs\)/ })).toBeInTheDocument();
   });
 
   it('409 on a delete: deleting the current version sends its hash, and Undo restores that version', async () => {
@@ -696,7 +754,10 @@ describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
     await waitFor(() => expect(within(sidebar).queryByRole('button', { name: /Select group: Pair/ })).toBeNull());
     expect(writes(fetchMock, 'DELETE').map(([, o]: any[]) => baseHashOf(o))).toEqual([H1, H2]);
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    await within(sidebar).findByRole('button', { name: /Select group: Pair/ });
-    expect(JSON.parse(writes(fetchMock, 'PUT')[0][1].body).members).toEqual(['t-1', 't-2', 't-9']);
+    await within(sidebar).findByRole('button', { name: /Select group: Pair \(theirs\)/ });
+    // Undo is a create: the group's whole record, its members included
+    expect(JSON.parse(writes(fetchMock, 'PUT')[0][1].body)).toEqual({
+      label: 'Pair (theirs)', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2', 't-9'],
+    });
   });
 });
