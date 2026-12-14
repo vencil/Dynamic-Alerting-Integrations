@@ -47,7 +47,7 @@
 #      target lingers at up 0 while the declaration still names the old one.
 #      That looks exactly like H4 (one replica down, the declaration right),
 #      so InstanceUnseen waits until the old address's liveness has left the
-#      one-hour lookback, then its 30m `for:` — about 1h35m after the last
+#      one-hour lookback, then its 30m `for:` — 1h30m after the last
 #      sample — and TenantExporterReplicaDown names the old target meanwhile.
 #
 # The expressions are generated (scripts/tools/_lib_partition_owner.py);
@@ -564,12 +564,12 @@ tests:
           - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
             value: 1
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
-        eval_time: 90m
+        eval_time: 93m
         exp_samples:
           - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
             value: 1
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
-        eval_time: 100m
+        eval_time: 95m
         exp_samples:
           - labels: '{alertname="PartitionOwnerInstanceUnseen", tenant="t-owner"}'
             value: 1

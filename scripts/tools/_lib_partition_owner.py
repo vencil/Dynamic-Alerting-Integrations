@@ -60,7 +60,8 @@ what is scraped:
   names — both read that declaration, so an owner without one keeps this
   alert. A down target at the address that never served the liveness
   series (a port pointing at another exporter of the owner) keeps it too;
-  so does an exporter down for longer than the hour.
+  so does an exporter down for longer than the hour, once its 30m ``for:``
+  has passed (1h30m after the last liveness sample).
 
 Regenerate after editing :data:`PARTITION_METRICS` or a template::
 
