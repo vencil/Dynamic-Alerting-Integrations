@@ -49,6 +49,11 @@ func newRequestWithChiParam(method, path, paramName, paramValue string, body *by
 		body = bytes.NewBuffer(nil)
 	}
 	req := httptest.NewRequest(method, path, body)
+	if body.Len() > 0 {
+		// A JSON route refuses a body without this (415, #4821); the tenant
+		// YAML routes read their body whatever it says.
+		req.Header.Set("Content-Type", "application/json")
+	}
 	rctx := chi.NewRouteContext()
 	rctx.URLParams.Add(paramName, paramValue)
 	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
@@ -119,7 +124,7 @@ func listTokensRoute(d *handler.Deps) http.HandlerFunc {
 	return handler.WithQuery(ListTokensQuery, ListFederationTokens(d)).ServeHTTP
 }
 
-func wrapWithRBACMiddleware(handler http.HandlerFunc, mgr *rbac.Manager, perm rbac.Permission, tenantIDFn func(*http.Request) string) http.Handler {
+func wrapWithRBACMiddleware(handler http.Handler, mgr *rbac.Manager, perm rbac.Permission, tenantIDFn func(*http.Request) string) http.Handler {
 	return rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(perm, tenantIDFn)(handler))
 }
 
@@ -135,7 +140,7 @@ func setRequestIdentity(req *http.Request, email string) *http.Request {
 // (MiddlewareAuthenticated: no grant required), so the request's identity
 // reaches the handler's own authorization; there is no open mode to lean on
 // (ADR-027 §7).
-func executeWithRBAC(t *testing.T, handler http.HandlerFunc, req *http.Request) *httptest.ResponseRecorder {
+func executeWithRBAC(t *testing.T, handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	mgr := newRBACManager(t, "")
 	wrapped := rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.MiddlewareAuthenticated()(handler))
@@ -180,4 +185,10 @@ func (r *recordingState) notes() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]string(nil), r.log...)
+}
+
+// asHandlerFunc is a handler constructor that declares its body
+// (*handler.BodyRoute) as the http.HandlerFunc constructor a table holds.
+func asHandlerFunc(f func(*handler.Deps) *handler.BodyRoute) func(*handler.Deps) http.HandlerFunc {
+	return func(d *handler.Deps) http.HandlerFunc { return f(d).ServeHTTP }
 }

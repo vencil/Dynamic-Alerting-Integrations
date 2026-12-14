@@ -1,7 +1,7 @@
 package handler
 
 // One reading of the {id} path parameter, the path's counterpart of
-// WithQuery (query.go) and decodeBody (the request body).
+// WithQuery (query.go) and the body declaration (body.go).
 //
 // Each handler used to read chi.URLParam(r, "id") itself and pick its own
 // check, and one picked none: GET /tenants/{id}/metrics sent ".." on to

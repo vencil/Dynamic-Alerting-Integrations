@@ -60,7 +60,9 @@ func GetFederationPolicy(d *handler.Deps) http.HandlerFunc {
 // PII-looking label name); a hard block — a metric whose series lack
 // the tenant label — is never bypassable.
 type PutFederationPolicyRequest struct {
-	Whitelist []fedpolicy.WhitelistEntry `json:"whitelist"`
+	// Whitelist is the whole new whitelist: required, and not null — `{}`
+	// must not be read as "clear the fleet's whitelist" (#4821); `[]` clears.
+	Whitelist []fedpolicy.WhitelistEntry `json:"whitelist" binding:"required"`
 	Force     bool                       `json:"force"`
 	Reason    string                     `json:"reason"`
 }
@@ -83,9 +85,7 @@ type PutFederationPolicyRequest struct {
 //
 // @Summary     Replace the platform federation whitelist
 // @Tags        federation
-// @Accept      json
 // @Produce     json
-// @Param       body body     PutFederationPolicyRequest true "Whitelist + optional admission force/reason"
 // @Success     200  {object} map[string]any
 // @Failure     400  {object} handler.ErrorResponse
 // @Failure     403  {object} handler.ErrorResponse
@@ -95,8 +95,8 @@ type PutFederationPolicyRequest struct {
 // @Failure     503  {object} handler.ErrorResponse
 // @Failure     507  {object} handler.ErrorResponse
 // @Router      /api/v1/federation/policy [put]
-func PutFederationPolicy(d *handler.Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func PutFederationPolicy(d *handler.Deps) *handler.BodyRoute {
+	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, req *PutFederationPolicyRequest) {
 		// Platform-wide write: the bar is a NON-org-scoped "*" admin rule
 		// (#3160), the same bar as the /audit endpoints. The bare
 		// Allowed(p, "*", admin) is org-blind and would let an org-scoped
@@ -108,20 +108,7 @@ func PutFederationPolicy(d *handler.Deps) http.HandlerFunc {
 		}
 		email := rbac.RequestEmail(r)
 
-		// #2778: through the shared helper, so a body over d.MaxBody() is a
-		// 413 instead of a truncated prefix that fails to decode as a 400.
-		body, ok := handler.ReadLimitedBody(w, r, d)
-		if !ok {
-			return
-		}
-		var req PutFederationPolicyRequest
-		if !handler.DecodeBody(w, r, body, &req) {
-			return
-		}
 		cfg := fedpolicy.Config{Whitelist: req.Whitelist}
-		if cfg.Whitelist == nil {
-			cfg.Whitelist = []fedpolicy.WhitelistEntry{}
-		}
 		if pv := fedpolicy.ValidateWhitelist(&cfg); len(pv) > 0 {
 			handler.WriteValidationErrors(w, r, toViolations(pv))
 			return
@@ -171,7 +158,7 @@ func PutFederationPolicy(d *handler.Deps) http.HandlerFunc {
 			"status":          "ok",
 			"whitelist_count": len(cfg.Whitelist),
 		})
-	}
+	})
 }
 
 // runFederationAdmission runs the data-layer admission checks for the metrics
@@ -396,10 +383,8 @@ func GetTenantFederation(d *handler.Deps) http.HandlerFunc {
 //
 // @Summary     Replace a tenant's federation metric subset
 // @Tags        federation
-// @Accept      json
 // @Produce     json
 // @Param       id   path string true "Tenant ID"
-// @Param       body body fedpolicy.Subset true "Metric subset"
 // @Success     200  {object} map[string]any
 // @Failure     400  {object} handler.ErrorResponse
 // @Failure     403  {object} handler.ErrorResponse
@@ -409,8 +394,8 @@ func GetTenantFederation(d *handler.Deps) http.HandlerFunc {
 // @Failure     503  {object} handler.ErrorResponse
 // @Failure     507  {object} handler.ErrorResponse
 // @Router      /api/v1/tenants/{id}/federation [put]
-func PutTenantFederation(d *handler.Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
+	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, subset *fedpolicy.Subset) {
 		tenantID := handler.PathID(r)
 		// Org-scope-aware (ADR-027 §7) — same bar as token issuance.
 		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
@@ -420,26 +405,13 @@ func PutTenantFederation(d *handler.Deps) http.HandlerFunc {
 		}
 		email := rbac.RequestEmail(r)
 
-		// #2778: through the shared helper, so a body over d.MaxBody() is a
-		// 413 instead of a truncated prefix that fails to decode as a 400.
-		body, ok := handler.ReadLimitedBody(w, r, d)
-		if !ok {
-			return
-		}
-		var subset fedpolicy.Subset
-		if !handler.DecodeBody(w, r, body, &subset) {
-			return
-		}
-		if subset.Metrics == nil {
-			subset.Metrics = []string{}
-		}
 		// 2-tier containment: the subset must not exceed the whitelist.
-		if pv := fedpolicy.ValidateSubset(&subset, d.FederationPolicy.Get()); len(pv) > 0 {
+		if pv := fedpolicy.ValidateSubset(subset, d.FederationPolicy.Get()); len(pv) > 0 {
 			handler.WriteValidationErrors(w, r, toViolations(pv))
 			return
 		}
 
-		yamlBytes, err := yaml.Marshal(&subset)
+		yamlBytes, err := yaml.Marshal(subset)
 		if err != nil {
 			handler.WriteJSONError(w, r, http.StatusInternalServerError, "marshal subset: "+err.Error())
 			return
@@ -462,7 +434,7 @@ func PutTenantFederation(d *handler.Deps) http.HandlerFunc {
 			"tenant_id":    tenantID,
 			"metric_count": len(subset.Metrics),
 		})
-	}
+	})
 }
 
 // ErrUnaddressableTenantID is the read-side counterpart of

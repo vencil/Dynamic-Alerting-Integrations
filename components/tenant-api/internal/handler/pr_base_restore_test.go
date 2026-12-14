@@ -116,7 +116,7 @@ func TestPutTenant_PRMode_BaseRestoreFailureIs500(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	rec := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(rec, req)
+	wrapWithRBACMiddleware(h.ServeHTTP, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(rec, req)
 
 	assertBaseRestore500(t, rec, dir, "PR write failed", "tenant-api/db-a/")
 	if prCreated {

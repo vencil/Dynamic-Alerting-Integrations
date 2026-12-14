@@ -511,6 +511,9 @@ func codeFromStatus(status int) errcode.Code {
 		// Distinct from errcode.BadRequest: the body is well-formed, and the
 		// client's remedy is to send less, not to fix its shape.
 		return errcode.PayloadTooLarge
+	case http.StatusUnsupportedMediaType:
+		// 415 = a JSON route sent a body that is not application/json (#4821).
+		return errcode.UnsupportedMediaType
 	case http.StatusNotImplemented:
 		return errcode.NotImplemented
 	case http.StatusInsufficientStorage:

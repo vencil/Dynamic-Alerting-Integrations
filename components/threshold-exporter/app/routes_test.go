@@ -70,7 +70,11 @@ func TestRoutesRefuseAQueryTheyDoNotTake(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			rec := httptest.NewRecorder()
-			exporterMux(newTestManager(c.cfg)).ServeHTTP(rec, httptest.NewRequest(c.method, c.target, strings.NewReader("{}")))
+			body := "" // only simulate takes one (TestRoutesRefuseABodyTheyDoNotTake)
+			if strings.HasPrefix(c.target, "/api/v1/tenants/simulate") {
+				body = "{}"
+			}
+			exporterMux(newTestManager(c.cfg)).ServeHTTP(rec, httptest.NewRequest(c.method, c.target, strings.NewReader(body)))
 			if rec.Code != c.status || !strings.Contains(rec.Body.String(), c.want) {
 				t.Fatalf("%s %s: %d %q; want %d containing %q", c.method, c.target, rec.Code, rec.Body.String(), c.status, c.want)
 			}
@@ -81,6 +85,44 @@ func TestRoutesRefuseAQueryTheyDoNotTake(t *testing.T) {
 				t.Error("405 without an Allow header")
 			}
 		})
+	}
+}
+
+// A route that does not declare takesBody refuses a non-empty body — `{}`,
+// `null` and whitespace included — with 400 before its handler runs; an
+// empty one is the request as before. /simulate reads its own.
+func TestRoutesRefuseABodyTheyDoNotTake(t *testing.T) {
+	t.Parallel()
+	const refused = "this endpoint takes no request body"
+	for _, target := range []string{"/metrics", "/health", "/ready", "/api/v1/config"} {
+		for _, method := range []string{"GET", "POST"} {
+			if target == "/api/v1/config" && method == "POST" {
+				continue // 405 before the body (the method is in the pattern)
+			}
+			for _, body := range []string{"{}", "null", " \n"} {
+				rec := httptest.NewRecorder()
+				exporterMux(newTestManager(&ThresholdConfig{})).ServeHTTP(rec, httptest.NewRequest(method, target, strings.NewReader(body)))
+				if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), refused) {
+					t.Errorf("%s %s with %q: %d %q; want 400 %q", method, target, body, rec.Code, rec.Body.String(), refused)
+				}
+			}
+		}
+		rec := httptest.NewRecorder()
+		exporterMux(newTestManager(&ThresholdConfig{})).ServeHTTP(rec, httptest.NewRequest("GET", target, nil))
+		if rec.Code == http.StatusBadRequest {
+			t.Errorf("GET %s without a body: 400 %q", target, rec.Body.String())
+		}
+	}
+	m := newTestManager(nil)
+	for _, rt := range routes(m, NewThresholdCollector(m)) {
+		if rt.takesBody != (rt.pattern == "POST /api/v1/tenants/simulate") {
+			t.Errorf("%s: takesBody %v; only /simulate reads a body", rt.pattern, rt.takesBody)
+		}
+	}
+	rec := httptest.NewRecorder()
+	exporterMux(newTestManager(nil)).ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/tenants/simulate", strings.NewReader("{}")))
+	if strings.Contains(rec.Body.String(), refused) {
+		t.Errorf("/simulate refused its body: %d %q", rec.Code, rec.Body.String())
 	}
 }
 

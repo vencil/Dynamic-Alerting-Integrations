@@ -125,7 +125,7 @@ func TestTreeUnreadable_UnreadableTargetNotLoadableForEveryCaller(t *testing.T) 
 					len(br.Results) != 1 || br.Results[0].Code != errcode.TenantConfigNotLoadable {
 					t.Fatalf("batch = %d %s, want 422 with the op %s", bw.Code, bw.Body.String(), errcode.TenantConfigNotLoadable)
 				}
-				vw := f.do(t, ValidateTenant(f.d), rbac.PermRead, group, "POST", "/api/v1/tenants/tu-x/validate", "tu-x",
+				vw := f.do(t, ValidateTenant(f.d).ServeHTTP, rbac.PermRead, group, "POST", "/api/v1/tenants/tu-x/validate", "tu-x",
 					"tenants:\n  tu-x:\n    _silent_mode: \"critical\"\n")
 				var vr ValidateResponse
 				if err := json.Unmarshal(vw.Body.Bytes(), &vr); err != nil || vr.Valid || len(vr.Warnings) != 1 || vr.Warnings[0] != pe["error"] {
@@ -237,8 +237,8 @@ func TestTreeUnreadable_StoreFaultWinsOverUnreadableTarget_AllEndpoints(t *testi
 	body := "tenants:\n  tu-x:\n    _silent_mode: \"critical\"\n"
 	responses := map[string]*httptest.ResponseRecorder{
 		"PUT":           f.put(t, "platform", "tu-x"),
-		"diff":          f.do(t, DiffTenant(f.d), rbac.PermRead, "platform", "POST", "/api/v1/tenants/tu-x/diff", "tu-x", body),
-		"custom-alerts": f.doWithBaseHash(t, PutTenantCustomAlerts(f.d), rbac.PermWrite, "platform", "PUT", "/api/v1/tenants/tu-x/custom-alerts", "tu-x", "0000000000000000", `{"custom_alerts":[]}`),
+		"diff":          f.do(t, DiffTenant(f.d).ServeHTTP, rbac.PermRead, "platform", "POST", "/api/v1/tenants/tu-x/diff", "tu-x", body),
+		"custom-alerts": f.doWithBaseHash(t, PutTenantCustomAlerts(f.d).ServeHTTP, rbac.PermWrite, "platform", "PUT", "/api/v1/tenants/tu-x/custom-alerts", "tu-x", "0000000000000000", `{"custom_alerts":[]}`),
 	}
 	var want map[string]any
 	for name, w := range responses {

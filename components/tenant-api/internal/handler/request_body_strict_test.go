@@ -74,7 +74,7 @@ func TestPutView_GETResponseRoundTrips(t *testing.T) {
 		bytes.NewBuffer(get.Body.Bytes()))
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
-	w := executeWithRBAC(t, PutView(deps), req)
+	w := executeWithRBAC(t, PutView(deps).ServeHTTP, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("PUT of the GET body: status %d body %s, want 200", w.Code, w.Body.String())
 	}
@@ -97,7 +97,7 @@ func TestPutView_BodyIDNotTheURLs(t *testing.T) {
 		bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
-	w := executeWithRBAC(t, PutView(deps), req)
+	w := executeWithRBAC(t, PutView(deps).ServeHTTP, req)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `$.id: \"critical-silent\" is not the id in the URL`) {
 		t.Fatalf("status %d body %s, want 400 naming $.id", w.Code, w.Body.String())
 	}
@@ -127,7 +127,7 @@ func TestPutGroup_GETResponseRoundTrips(t *testing.T) {
 		bytes.NewBuffer(get.Body.Bytes()))
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
-	if w := executeWithRBAC(t, PutGroup(deps), req); w.Code != http.StatusOK {
+	if w := executeWithRBAC(t, PutGroup(deps).ServeHTTP, req); w.Code != http.StatusOK {
 		t.Fatalf("PUT of the GET body: status %d body %s, want 200", w.Code, w.Body.String())
 	}
 }
@@ -146,7 +146,7 @@ func TestPutGroup_BodyIDNotTheURLs(t *testing.T) {
 		bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
-	w := executeWithRBAC(t, PutGroup(deps), req)
+	w := executeWithRBAC(t, PutGroup(deps).ServeHTTP, req)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `$.id: \"some-other-group\" is not the id in the URL`) {
 		t.Fatalf("status %d body %s, want 400 naming $.id", w.Code, w.Body.String())
 	}

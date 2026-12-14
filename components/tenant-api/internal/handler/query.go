@@ -2,7 +2,7 @@ package handler
 
 // The route's query, judged once by pkg/strictquery (shared with
 // threshold-exporter; the query's counterpart of the request body's
-// decodeBody).
+// declaration, body.go).
 //
 // Every route says which parameters it takes, with their types, where it is
 // registered — the endpoint is wrapped in WithQuery:
@@ -50,6 +50,8 @@ var NoQuery = strictquery.Declare()
 type QueryRoute struct {
 	// Spec is the parameters the route takes.
 	Spec strictquery.Spec
+	// Body is the body the route takes; nil when it takes none (body.go).
+	Body *BodyRoute
 	next http.Handler
 }
 
@@ -57,13 +59,17 @@ type QueryRoute struct {
 // refused with 400 when strictquery.Parse refuses its query; what it accepts,
 // QueryValues returns to h.
 func WithQuery(spec strictquery.Spec, h http.Handler) *QueryRoute {
-	return &QueryRoute{Spec: spec, next: h}
+	body, _ := h.(*BodyRoute)
+	return &QueryRoute{Spec: spec, Body: body, next: h}
 }
 
 func (q *QueryRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	values, err := strictquery.Parse(r.URL.RawQuery, q.Spec)
 	if err != nil {
 		WriteJSONError(w, r, http.StatusBadRequest, err.Error())
+		return
+	}
+	if q.Body == nil && !refuseBodyAndBaseHash(w, r) {
 		return
 	}
 	q.next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), queryKey{}, values)))

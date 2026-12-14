@@ -130,7 +130,7 @@ type PutViewRequest struct {
 	// ID is optional (absent or null: not checked); a string must equal the
 	// id in the URL (else 400), so
 	// a ViewResponse sent back as it came is a valid PUT (#4714).
-	ID *string `json:"id,omitempty"`
+	ID *string `json:"id,omitempty" extensions:"x-nullable"`
 	// CreatedBy is accepted and ignored: the server records the caller as the
 	// view's creator. It is here so a ViewResponse round-trips (#4714).
 	CreatedBy   string            `json:"created_by,omitempty"`
@@ -145,10 +145,8 @@ type PutViewRequest struct {
 //
 // @Summary     Create or update a saved view
 // @Tags        views
-// @Accept      json
 // @Produce     json
 // @Param       id   path     string         true "View ID"
-// @Param       body body     PutViewRequest true "View definition"
 // @Success     200  {object} map[string]string
 // @Failure     400  {object} ErrorResponse
 // @Failure     403  {object} ErrorResponse
@@ -158,31 +156,24 @@ type PutViewRequest struct {
 // @Failure     503  {object} ErrorResponse
 // @Failure     507  {object} ErrorResponse
 // @Router      /api/v1/views/{id} [put]
-func PutView(d *Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func PutView(d *Deps) *BodyRoute {
+	return JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, req *PutViewRequest) {
 		if !requireViewsAccess(w, r, d, rbac.PermWrite) {
 			return
 		}
 		viewID := PathID(r)
+		if !bodyIDMatchesURL(w, r, req.ID, viewID) {
+			return
+		}
 
 		email := rbac.RequestEmail(r)
-
-		body, ok := readLimitedBody(w, r, d)
-		if !ok {
-			return
-		}
-
-		var req PutViewRequest
-		if !decodeBody(w, r, body, &req) || !bodyIDMatchesURL(w, r, req.ID, viewID) {
-			return
-		}
 
 		// v2.8.0 issue #134 — body-content range validation.
 		// Struct-tag rules (above) cover Label / Description /
 		// Filters element-count; per-pair Filters value length goes
 		// through validateFilterMap because validator's `dive` doesn't
 		// surface the offending key in the violation field path.
-		violations := ValidateStructTags(&req)
+		violations := ValidateStructTags(req)
 		violations = append(violations, validateFilterMap(req.Filters, "filters")...)
 		if len(violations) > 0 {
 			WriteValidationErrors(w, r, violations)
@@ -217,7 +208,7 @@ func PutView(d *Deps) http.HandlerFunc {
 			"status":  "ok",
 			"view_id": viewID,
 		})
-	}
+	})
 }
 
 // DeleteView handles DELETE /api/v1/views/{id}

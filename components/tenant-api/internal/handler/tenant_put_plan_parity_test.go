@@ -269,11 +269,11 @@ func parityServe(t *testing.T, c parityCase, pr bool, ep putEndpoint) *httptest.
 	method, path, perm := "POST", "/api/v1/tenants/"+parityIn, rbac.PermRead
 	switch ep {
 	case endpointPut:
-		h, method, perm = PutTenant(d), "PUT", rbac.PermWrite
+		h, method, perm = PutTenant(d).ServeHTTP, "PUT", rbac.PermWrite
 	case endpointDiff:
-		h, path = DiffTenant(d), path+"/diff"
+		h, path = DiffTenant(d).ServeHTTP, path+"/diff"
 	case endpointValidate:
-		h, path = ValidateTenant(d), path+"/validate"
+		h, path = ValidateTenant(d).ServeHTTP, path+"/validate"
 	}
 	req := newRequestWithChiParam(method, path, "id", parityIn, bytes.NewBufferString(c.body))
 	req.Header.Set("Content-Type", "application/yaml")

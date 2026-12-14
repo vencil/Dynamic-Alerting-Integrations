@@ -107,7 +107,6 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Candidate config envelope",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -245,7 +244,6 @@ const docTemplate = `{
                 "summary": "Replace the platform federation whitelist",
                 "parameters": [
                     {
-                        "description": "Whitelist + optional admission force/reason",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -371,7 +369,6 @@ const docTemplate = `{
                 "summary": "Issue a tenant federation token",
                 "parameters": [
                     {
-                        "description": "Token request",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -577,7 +574,6 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
-                        "description": "Group definition",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -737,7 +733,6 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Patch to apply",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -964,7 +959,6 @@ const docTemplate = `{
                 "summary": "Batch tenant operations",
                 "parameters": [
                     {
-                        "description": "Batch operations",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -1245,19 +1239,18 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Tenant YAML content",
+                        "type": "string",
+                        "description": "Optimistic concurrency: the source_hash GET /tenants/{id} returned for the file this body was derived from. 409 if the file changed since. 16 lowercase hex chars; a malformed value is a 400, never ignored. Direct write-back mode only (501 in PR mode).",
+                        "name": "X-DA-Base-Hash",
+                        "in": "header"
+                    },
+                    {
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "type": "string"
                         }
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optimistic concurrency: the source_hash GET /tenants/{id} returned for the file this body was derived from. 409 if the file changed since. 16 lowercase hex chars; a malformed value is a 400, never ignored. Direct write-back mode only (501 in PR mode).",
-                        "name": "X-DA-Base-Hash",
-                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -1347,13 +1340,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Optimistic concurrency (#4800): the source_hash GET /tenants/{id} returned. 409 if the file changed since; 400 when absent, malformed or given on two lines (in PR mode the route answers 501 first)",
+                        "description": "Optimistic concurrency (#4800): the source_hash GET /tenants/{id} returned. 409 if the file changed since; 400 when absent, malformed or given on two lines",
                         "name": "X-DA-Base-Hash",
                         "in": "header",
                         "required": true
                     },
                     {
-                        "description": "Desired recipe list",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -1454,19 +1446,18 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Tenant YAML content, as PUT takes it",
+                        "type": "string",
+                        "description": "The precondition PUT would judge (#4768): a stale one is PUT's 409 CONFLICT; 400 when malformed or given on two lines; 501 in PR mode; 403 for a caller shown the masked preview",
+                        "name": "X-DA-Base-Hash",
+                        "in": "header"
+                    },
+                    {
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "type": "string"
                         }
-                    },
-                    {
-                        "type": "string",
-                        "description": "The precondition PUT would judge (#4768): a stale one is PUT's 409 CONFLICT; 400 when malformed or given on two lines; 501 in PR mode; 403 for a caller shown the masked preview",
-                        "name": "X-DA-Base-Hash",
-                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -1483,7 +1474,7 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "Forbidden: the PUT this previews would be refused with this 403 (#3062: the same body) — the proposal moves {id} outside the caller's write scope; or the caller is shown the masked preview and sent X-DA-Base-Hash (#4768: PUT's 403 at its first gate, whatever the header holds)",
+                        "description": "Forbidden: the PUT this previews would be refused with this 403 (#3062: the same body) — the proposal moves {id} outside the caller's write scope; or the caller is shown the masked preview and sent a well-formed X-DA-Base-Hash (#4768: PUT's 403 at its first gate; a malformed or two-line one is the route's 400 first, #4821)",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -1645,7 +1636,6 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Metric subset",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -1773,7 +1763,6 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Fields to keep; null returns to the platform default",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -1911,7 +1900,6 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Recipe and scenario",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -1988,19 +1976,18 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Tenant YAML content",
+                        "type": "string",
+                        "description": "The precondition PUT would judge (#4768): a stale one is valid: false with code CONFLICT; 400 when malformed or given on two lines; 501 in PR mode",
+                        "name": "X-DA-Base-Hash",
+                        "in": "header"
+                    },
+                    {
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "type": "string"
                         }
-                    },
-                    {
-                        "type": "string",
-                        "description": "The precondition PUT would judge (#4768): a stale one is valid: false with code CONFLICT; 400 when malformed or given on two lines; 501 in PR mode",
-                        "name": "X-DA-Base-Hash",
-                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -2125,7 +2112,6 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "View definition",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -2276,6 +2262,7 @@ const docTemplate = `{
                 "CONFLICT",
                 "BAD_REQUEST",
                 "PAYLOAD_TOO_LARGE",
+                "UNSUPPORTED_MEDIA_TYPE",
                 "CANDIDATE_INVALID",
                 "INTERNAL_ERROR",
                 "CONFIG_DECODE_ERROR",
@@ -2326,6 +2313,7 @@ const docTemplate = `{
                 "Conflict",
                 "BadRequest",
                 "PayloadTooLarge",
+                "UnsupportedMediaType",
                 "CandidateInvalid",
                 "Internal",
                 "ConfigDecode",
@@ -2683,14 +2671,19 @@ const docTemplate = `{
         },
         "github_com_vencil_tenant-api_internal_federation_fedpolicy.Subset": {
             "type": "object",
+            "required": [
+                "metrics"
+            ],
             "properties": {
                 "metrics": {
+                    "description": "Metrics is required, and not null, in a PUT body — ` + "`" + `{}` + "`" + ` must not be\nread as \"clear the subset\" (#4821); ` + "`" + `[]` + "`" + ` clears.",
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "github_com_vencil_tenant-api_internal_federation_fedpolicy.WhitelistEntry": {
             "type": "object",
@@ -2698,7 +2691,8 @@ const docTemplate = `{
                 "metric": {
                     "type": "string"
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "github_com_vencil_tenant-api_internal_federation_logvis.Selection": {
             "type": "object",
@@ -2713,7 +2707,8 @@ const docTemplate = `{
                     },
                     "x-nullable": true
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "github_com_vencil_tenant-api_internal_generator.Finding": {
             "type": "object",
@@ -3106,7 +3101,8 @@ const docTemplate = `{
                         "type": "string"
                     }
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler.BatchRequest": {
             "type": "object",
@@ -3122,7 +3118,8 @@ const docTemplate = `{
                         "$ref": "#/definitions/internal_handler.BatchOperation"
                     }
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler.BatchResponse": {
             "type": "object",
@@ -3308,11 +3305,15 @@ const docTemplate = `{
         },
         "internal_handler.DryRunCandidate": {
             "type": "object",
+            "required": [
+                "rbac_yaml"
+            ],
             "properties": {
                 "rbac_yaml": {
                     "type": "string"
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler.DryRunChanged": {
             "type": "object",
@@ -3389,11 +3390,15 @@ const docTemplate = `{
         },
         "internal_handler.DryRunRequest": {
             "type": "object",
+            "required": [
+                "candidate"
+            ],
             "properties": {
                 "candidate": {
                     "$ref": "#/definitions/internal_handler.DryRunCandidate"
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler.DryRunResponse": {
             "type": "object",
@@ -3457,7 +3462,8 @@ const docTemplate = `{
                         "type": "string"
                     }
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler.GroupBatchResponse": {
             "type": "object",
@@ -3626,16 +3632,20 @@ const docTemplate = `{
         },
         "internal_handler.PutCustomAlertsRequest": {
             "type": "object",
+            "required": [
+                "custom_alerts"
+            ],
             "properties": {
                 "custom_alerts": {
-                    "description": "CustomAlerts is the desired FULL recipe list (collection-replace —\nthe client owns the array, having loaded it via GET). A POINTER so an\nABSENT field (nil) is rejected — a truncated/buggy request must NOT\nbe read as \"delete every recipe\" (self-review F1, a data-loss\nfootgun). An explicit empty array ` + "`" + `[]` + "`" + ` IS the intentional delete-all\n(Reef 2).",
+                    "description": "CustomAlerts is the desired FULL recipe list (collection-replace —\nthe client owns the array, having loaded it via GET). Required, and\nnot null: an absent field must NOT be read as \"delete every recipe\"\n(self-review F1, a data-loss footgun). An explicit empty array ` + "`" + `[]` + "`" + `\nIS the intentional delete-all (Reef 2).",
                     "type": "array",
                     "items": {
                         "type": "object",
                         "additionalProperties": {}
                     }
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler.PutCustomAlertsResponse": {
             "type": "object",
@@ -3677,7 +3687,8 @@ const docTemplate = `{
                 },
                 "id": {
                     "description": "ID is optional (absent or null: not checked); a string must equal the\nid in the URL (else 400), so\na GroupResponse sent back as it came is a valid PUT (#4714).",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "label": {
                     "type": "string",
@@ -3701,7 +3712,8 @@ const docTemplate = `{
                     "description": "SourceHashWithheld is accepted and ignored, as source_hash is (#4714).",
                     "type": "boolean"
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler.PutGroupResponse": {
             "type": "object",
@@ -3768,27 +3780,33 @@ const docTemplate = `{
                 },
                 "id": {
                     "description": "ID is optional (absent or null: not checked); a string must equal the\nid in the URL (else 400), so\na ViewResponse sent back as it came is a valid PUT (#4714).",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "label": {
                     "type": "string",
                     "maxLength": 256,
                     "minLength": 1
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler.RecipePreviewRequest": {
             "type": "object",
+            "required": [
+                "recipe"
+            ],
             "properties": {
                 "recipe": {
-                    "description": "Recipe is one ADR-024 recipe, as the portal's recipe form writes it.",
+                    "description": "Recipe is one ADR-024 recipe, as the portal's recipe form writes it: a\nnon-empty object, handed to the container as sent.",
                     "type": "object"
                 },
                 "scenario": {
-                    "description": "Scenario is the synthetic input, e.g. {\"value\": 1500}.",
+                    "description": "Scenario is the synthetic input, e.g. {\"value\": 1500}: an object.",
                     "type": "object"
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler.RecipePreviewResponse": {
             "type": "object",
@@ -4248,7 +4266,8 @@ const docTemplate = `{
                     "maxLength": 128,
                     "minLength": 1
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "internal_handler_federation.CreateFederationTokenResponse": {
             "type": "object",
@@ -4329,6 +4348,9 @@ const docTemplate = `{
         },
         "internal_handler_federation.PutFederationPolicyRequest": {
             "type": "object",
+            "required": [
+                "whitelist"
+            ],
             "properties": {
                 "force": {
                     "type": "boolean"
@@ -4337,12 +4359,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "whitelist": {
+                    "description": "Whitelist is the whole new whitelist: required, and not null — ` + "`" + `{}` + "`" + `\nmust not be read as \"clear the fleet's whitelist\" (#4821); ` + "`" + `[]` + "`" + ` clears.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_vencil_tenant-api_internal_federation_fedpolicy.WhitelistEntry"
                     }
                 }
-            }
+            },
+            "additionalProperties": false
         }
     }
 }`

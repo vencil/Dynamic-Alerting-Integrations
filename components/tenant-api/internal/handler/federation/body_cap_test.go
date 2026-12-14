@@ -4,8 +4,8 @@ package federation
 // with io.ReadAll(io.LimitReader(r.Body, d.MaxBody())), which stops at the cap
 // WITHOUT an error. A JSON body padded with whitespace to the cap and going on
 // past it then decoded from its truncated prefix and was ACTED ON — a token
-// issued, a whitelist or subset written — behind a 2xx. They now read through
-// handler.ReadLimitedBody: over the cap is a 413 PAYLOAD_TOO_LARGE, before any
+// issued, a whitelist or subset written — behind a 2xx. Their routes now read
+// it under Deps.WriteBodyCap (#4821): over the cap is a 413 PAYLOAD_TOO_LARGE, before any
 // state is touched.
 //
 // Every case is a pair: the over-cap body is the at-cap body plus ONE trailing

@@ -21,12 +21,18 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// newRequestWithChiParam creates an *http.Request with a chi URL parameter set.
+// newRequestWithChiParam creates an *http.Request with a chi URL parameter
+// set, and Content-Type: application/json when it carries a body.
 func newRequestWithChiParam(method, path, paramName, paramValue string, body *bytes.Buffer) *http.Request {
 	if body == nil {
 		body = bytes.NewBuffer(nil)
 	}
 	req := httptest.NewRequest(method, path, body)
+	if body.Len() > 0 {
+		// A JSON route refuses a body without this (415, #4821); the tenant
+		// YAML routes read their body whatever it says.
+		req.Header.Set("Content-Type", "application/json")
+	}
 	rctx := chi.NewRouteContext()
 	rctx.URLParams.Add(paramName, paramValue)
 	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
@@ -479,7 +485,7 @@ func TestValidateTenant_Valid(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    mysql_connections: \"70\"\n")
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("ValidateTenant() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
@@ -517,7 +523,7 @@ func TestValidateTenant_WithWarnings(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    unknown_key_xyz: \"70\"\n")
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("ValidateTenant() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
@@ -546,7 +552,7 @@ func TestDiffTenant_NewTenant(t *testing.T) {
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/new-db/diff", "id", "new-db", body)
 	req.Header.Set("Content-Type", "application/yaml")
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("DiffTenant() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
@@ -579,7 +585,7 @@ func TestDiffTenant_NoDiff(t *testing.T) {
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/diff", "id", "db-a", body)
 	req.Header.Set("Content-Type", "application/yaml")
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("DiffTenant() status = %d, want %d", w.Code, http.StatusOK)
@@ -605,7 +611,7 @@ func TestDiffTenant_RawYAML(t *testing.T) {
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/diff", "id", "db-a", body)
 	req.Header.Set("Content-Type", "application/yaml")
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("DiffTenant() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
@@ -627,7 +633,7 @@ func TestDiffTenant_InvalidID(t *testing.T) {
 	h := DiffTenant(&Deps{Writer: gw})
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/../bad/diff", "id", "../bad", nil)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("DiffTenant() status = %d, want %d", w.Code, http.StatusBadRequest)
@@ -741,7 +747,7 @@ func TestPutTenant_InvalidID(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  bad:\n    x: \"1\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/../bad", "id", "../bad", body)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("PutTenant() status = %d, want %d", w.Code, http.StatusBadRequest)
@@ -760,7 +766,7 @@ func TestPutTenant_ReservedControlFileID(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  _domain_policy:\n    x: \"1\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/_domain_policy", "id", "_domain_policy", body)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("PutTenant() status = %d, want %d", w.Code, http.StatusBadRequest)
@@ -776,7 +782,7 @@ func TestPutTenant_EmptyID(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  test:\n    x: \"1\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/", "id", "", body)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("PutTenant() status = %d, want %d", w.Code, http.StatusBadRequest)
@@ -794,7 +800,7 @@ func TestPutTenant_ValidationFailure(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  other-tenant:\n    x: \"1\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	// Should fail with 400 because YAML doesn't contain tenants.db-a
 	if w.Code != http.StatusBadRequest {
@@ -811,7 +817,7 @@ func TestPutTenant_InvalidYAML(t *testing.T) {
 	body := bytes.NewBufferString("{{invalid yaml")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("PutTenant() status = %d, want %d", w.Code, http.StatusBadRequest)
@@ -841,7 +847,7 @@ func TestValidateAndWrite_AgreeOnTenantOnlyMetricBody(t *testing.T) {
 
 	// Path 1 — dry-run POST /validate → must say valid.
 	vw := httptest.NewRecorder()
-	ValidateTenant(&Deps{ConfigDir: configDir})(
+	ValidateTenant(&Deps{ConfigDir: configDir}).ServeHTTP(
 		vw, newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", bytes.NewBufferString(body)))
 	if vw.Code != http.StatusOK {
 		t.Fatalf("validate status = %d, body: %s", vw.Code, vw.Body.String())
@@ -876,7 +882,7 @@ func TestValidateAndWrite_AgreeRejectingFullConfigBody(t *testing.T) {
 
 	// Path 1 — dry-run /validate → must say NOT valid.
 	vw := httptest.NewRecorder()
-	ValidateTenant(&Deps{ConfigDir: configDir})(
+	ValidateTenant(&Deps{ConfigDir: configDir}).ServeHTTP(
 		vw, newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", bytes.NewBufferString(body)))
 	if vw.Code != http.StatusOK {
 		t.Fatalf("validate status = %d, body: %s", vw.Code, vw.Body.String())
@@ -1447,7 +1453,7 @@ func TestValidateTenant_CustomAlertPreflight(t *testing.T) {
 		"      - {recipe: bogus, name: x, metric: m, op: \">\", window: 5m, threshold: \"1:warning\"}\n")
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200, body: %s", w.Code, w.Body.String())
 	}
@@ -1458,4 +1464,10 @@ func TestValidateTenant_CustomAlertPreflight(t *testing.T) {
 	if resp.Valid || len(resp.Warnings) == 0 {
 		t.Errorf("bad custom alert should make dry-run invalid w/ warning, got valid=%v warnings=%v", resp.Valid, resp.Warnings)
 	}
+}
+
+// asHandlerFunc is a handler constructor that declares its body (*BodyRoute,
+// body.go) as the http.HandlerFunc constructor a table of handlers holds.
+func asHandlerFunc(f func(*Deps) *BodyRoute) func(*Deps) http.HandlerFunc {
+	return func(d *Deps) http.HandlerFunc { return f(d).ServeHTTP }
 }

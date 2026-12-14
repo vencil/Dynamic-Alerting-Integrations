@@ -69,7 +69,7 @@ func (f groupHashFixture) write(t *testing.T, method, id, body string, hashes ..
 	if method == http.MethodDelete {
 		h = DeleteGroup(f.deps)
 	}
-	return executeWithRBAC(t, h, req)
+	return executeWithRBAC(t, h.ServeHTTP, req)
 }
 
 type groupConflictBody struct {

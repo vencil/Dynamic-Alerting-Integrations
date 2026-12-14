@@ -153,9 +153,7 @@ type BatchResponse struct {
 // @Description is refused with code TENANT_CONFIG_NOT_LOADABLE (and rejects the batch); repair the tenant file itself first.
 // @Description Also config_error not_round_trippable (#2903): re-encoding the tenant file would change content the update does not edit (the message names the first difference inside the tenant's own block); rewrite the file with a whole-file PUT.
 // @Tags        tenants
-// @Accept      json
 // @Produce     json
-// @Param       body body     BatchRequest true "Batch operations"
 // @Success     200  {object} BatchResponse
 // @Success     202  {object} map[string]interface{}
 // @Failure     400  {object} ErrorResponse
@@ -167,8 +165,8 @@ type BatchResponse struct {
 // @Failure     500  {object} ErrorResponse "Internal error; or code TENANT_STORE_FAULT (#2939): tenant-api's own copy of conf.d holds an entry the server cannot read and git cannot hold (a FIFO, socket or device named like a config file, a failed read, an unlistable directory); the batch fails whole, nothing written — it is fixed on the server or its volume, not by changing operations. Entry names as for the 422; an async task's stored results never name them"
 // @Failure     503  {object} ErrorResponse "Service unavailable: the write plane is busy (WRITE_OVERLOADED), the forge is degraded (FORGE_UNAVAILABLE) or the config worktree was on a PR branch (TREE_NOT_ON_BASE). Also, for every write that changes a conf.d file (#2903, ADR-036 §5): code VALIDATOR_UNAVAILABLE when the route generator container cannot judge (reason unreachable, bad_response, tool_fault, generator_too_old, internal_error), or POLICY_UNAVAILABLE when its deployment policy file is unusable (reason policy_unusable, or policy_unreadable for tenant-api's own copy); Retry-After; nothing written. In PR/MR write-back mode, code GIT_PUSH_FAILED (#1724) when pushing the batch branch to the config repository failed, a timeout included: the whole batch fails, no PR/MR opened, Retry-After (the branch may be left on origin without a PR/MR). Also code UPSTREAM_ERROR (#1535, #3173) when a synchronous batch was stopped before anything of it was committed: the request was cancelled or reached its deadline, or a git command hit its own deadline (TENANT_API_GIT_TIMEOUT) and the server read the branch back unmoved; nothing written, safe to retry. And code WRITE_OUTCOME_UNKNOWN (#3202) when updating the branch failed and the server could not read the branch back: unlike the cases above the batch may already be committed, so refresh to see whether it was before retrying (an async task says the same in its error)"
 // @Router      /api/v1/tenants/batch [post]
-func BatchTenants(d *Deps) http.HandlerFunc {
-	return func(rw http.ResponseWriter, r *http.Request) {
+func BatchTenants(d *Deps) *BodyRoute {
+	return JSONBody(d.BatchBodyCap(), func(rw http.ResponseWriter, r *http.Request, req *BatchRequest) {
 		email := rbac.RequestEmail(r)
 		// Capture the verified principal VALUE for the async path below —
 		// same discipline as email: the closure must never reach back into
@@ -177,22 +175,11 @@ func BatchTenants(d *Deps) http.HandlerFunc {
 		p := rbac.RequestPrincipal(r)
 		runAsync := asyncParam.Get(QueryValues(r))
 
-		// #1722: this endpoint read its body with a bare json.NewDecoder and so
-		// had NO size cap — d.MaxBody() only ever reached the handlers that call
-		// readLimitedBody, and there is no body-size middleware. That mattered
-		// here more than anywhere else: WritePRBatch takes the single-writer
-		// token BEFORE its pre-flight and validates every op twice inside it, so
-		// an unbounded batch body is parsed repeatedly while every other tenant's
+		// #1722: the body is read under the batch cap (BatchBodyCap, declared
+		// above), not d.MaxBody(): WritePRBatch takes the single-writer token
+		// BEFORE its pre-flight and validates every op twice inside it, so an
+		// oversize batch body is parsed repeatedly while every other tenant's
 		// write waits behind the token.
-		batchLimit, batchKnob := d.BatchBodyLimit()
-		body, ok := readBodyWithin(rw, r, batchLimit, batchKnob)
-		if !ok {
-			return
-		}
-		var req BatchRequest
-		if !decodeBody(rw, r, body, &req) {
-			return
-		}
 		if len(req.Operations) == 0 {
 			WriteJSONError(rw, r, http.StatusBadRequest, "operations list is empty")
 			return
@@ -202,7 +189,7 @@ func BatchTenants(d *Deps) http.HandlerFunc {
 		// Track C C4). Run BEFORE any RBAC / per-op work so a malformed
 		// body fails fast with the full violation list (one round-trip
 		// for the operator to fix everything, not retry-and-discover).
-		violations := ValidateStructTags(&req)
+		violations := ValidateStructTags(req)
 		for i, op := range req.Operations {
 			fieldPrefix := fmt.Sprintf("operations[%d]", i)
 			violations = append(violations, validateBatchEdit(op.Patch, op.Unset, fieldPrefix, d.RetiredThresholdKeys)...)
@@ -219,7 +206,7 @@ func BatchTenants(d *Deps) http.HandlerFunc {
 		// All operations are consolidated into a single PR/MR.
 		// Supports both GitHub PRs and GitLab MRs via platform interfaces.
 		if d.prWritePath() {
-			batchTenantsPRMode(d, rw, r, req, email, p)
+			batchTenantsPRMode(d, rw, r, *req, email, p)
 			return
 		}
 
@@ -247,7 +234,7 @@ func BatchTenants(d *Deps) http.HandlerFunc {
 				Summary: summarizeBatchResults(run.Results),
 			})
 		}
-	}
+	})
 }
 
 // batchPRMeta is what a batch PR/MR says about where it came from. Everything

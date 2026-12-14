@@ -44,7 +44,7 @@ func TestGitDriverConfig_WriteAndPreviewAnswers(t *testing.T) {
 	}
 	for name, w := range map[string]*httptest.ResponseRecorder{
 		"PUT":   wmPut(d, body, ""),
-		"/diff": wmServe(d, DiffTenant(d), newRequestWithChiParam("POST", "/api/v1/tenants/t-a/diff", "id", "t-a", bytes.NewBufferString(body))),
+		"/diff": wmServe(d, DiffTenant(d).ServeHTTP, newRequestWithChiParam("POST", "/api/v1/tenants/t-a/diff", "id", "t-a", bytes.NewBufferString(body))),
 	} {
 		if w.Code != http.StatusInternalServerError {
 			t.Errorf("%s status = %d, want 500; body: %s", name, w.Code, w.Body.String())
@@ -63,7 +63,7 @@ func TestGitDriverConfig_WriteAndPreviewAnswers(t *testing.T) {
 		noKey(name, w)
 	}
 
-	vw := wmServe(d, ValidateTenant(d), newRequestWithChiParam("POST", "/api/v1/tenants/t-a/validate", "id", "t-a", bytes.NewBufferString(body)))
+	vw := wmServe(d, ValidateTenant(d).ServeHTTP, newRequestWithChiParam("POST", "/api/v1/tenants/t-a/validate", "id", "t-a", bytes.NewBufferString(body)))
 	var vr ValidateResponse
 	if err := json.Unmarshal(vw.Body.Bytes(), &vr); err != nil {
 		t.Fatalf("/validate: %v; body: %s", err, vw.Body.String())

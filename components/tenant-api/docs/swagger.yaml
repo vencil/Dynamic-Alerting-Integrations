@@ -12,6 +12,7 @@ definitions:
     - CONFLICT
     - BAD_REQUEST
     - PAYLOAD_TOO_LARGE
+    - UNSUPPORTED_MEDIA_TYPE
     - CANDIDATE_INVALID
     - INTERNAL_ERROR
     - CONFIG_DECODE_ERROR
@@ -62,6 +63,7 @@ definitions:
     - Conflict
     - BadRequest
     - PayloadTooLarge
+    - UnsupportedMediaType
     - CandidateInvalid
     - Internal
     - ConfigDecode
@@ -358,18 +360,26 @@ definitions:
         type: array
     type: object
   github_com_vencil_tenant-api_internal_federation_fedpolicy.Subset:
+    additionalProperties: false
     properties:
       metrics:
+        description: |-
+          Metrics is required, and not null, in a PUT body — `{}` must not be
+          read as "clear the subset" (#4821); `[]` clears.
         items:
           type: string
         type: array
+    required:
+    - metrics
     type: object
   github_com_vencil_tenant-api_internal_federation_fedpolicy.WhitelistEntry:
+    additionalProperties: false
     properties:
       metric:
         type: string
     type: object
   github_com_vencil_tenant-api_internal_federation_logvis.Selection:
+    additionalProperties: false
     properties:
       fields:
         items:
@@ -651,6 +661,7 @@ definitions:
         type: string
     type: object
   internal_handler.BatchOperation:
+    additionalProperties: false
     properties:
       patch:
         additionalProperties:
@@ -683,6 +694,7 @@ definitions:
     - tenant_id
     type: object
   internal_handler.BatchRequest:
+    additionalProperties: false
     properties:
       operations:
         items:
@@ -883,9 +895,12 @@ definitions:
         type: string
     type: object
   internal_handler.DryRunCandidate:
+    additionalProperties: false
     properties:
       rbac_yaml:
         type: string
+    required:
+    - rbac_yaml
     type: object
   internal_handler.DryRunChanged:
     properties:
@@ -942,9 +957,12 @@ definitions:
         type: string
     type: object
   internal_handler.DryRunRequest:
+    additionalProperties: false
     properties:
       candidate:
         $ref: '#/definitions/internal_handler.DryRunCandidate'
+    required:
+    - candidate
     type: object
   internal_handler.DryRunResponse:
     properties:
@@ -976,6 +994,7 @@ definitions:
         type: string
     type: object
   internal_handler.GroupBatchRequest:
+    additionalProperties: false
     properties:
       patch:
         additionalProperties:
@@ -1146,19 +1165,21 @@ definitions:
         type: array
     type: object
   internal_handler.PutCustomAlertsRequest:
+    additionalProperties: false
     properties:
       custom_alerts:
         description: |-
           CustomAlerts is the desired FULL recipe list (collection-replace —
-          the client owns the array, having loaded it via GET). A POINTER so an
-          ABSENT field (nil) is rejected — a truncated/buggy request must NOT
-          be read as "delete every recipe" (self-review F1, a data-loss
-          footgun). An explicit empty array `[]` IS the intentional delete-all
-          (Reef 2).
+          the client owns the array, having loaded it via GET). Required, and
+          not null: an absent field must NOT be read as "delete every recipe"
+          (self-review F1, a data-loss footgun). An explicit empty array `[]`
+          IS the intentional delete-all (Reef 2).
         items:
           additionalProperties: {}
           type: object
         type: array
+    required:
+    - custom_alerts
     type: object
   internal_handler.PutCustomAlertsResponse:
     properties:
@@ -1184,6 +1205,7 @@ definitions:
         type: array
     type: object
   internal_handler.PutGroupRequest:
+    additionalProperties: false
     properties:
       description:
         maxLength: 4096
@@ -1198,6 +1220,7 @@ definitions:
           id in the URL (else 400), so
           a GroupResponse sent back as it came is a valid PUT (#4714).
         type: string
+        x-nullable: true
       label:
         maxLength: 256
         minLength: 1
@@ -1264,6 +1287,7 @@ definitions:
         type: array
     type: object
   internal_handler.PutViewRequest:
+    additionalProperties: false
     properties:
       created_by:
         description: |-
@@ -1283,6 +1307,7 @@ definitions:
           id in the URL (else 400), so
           a ViewResponse sent back as it came is a valid PUT (#4714).
         type: string
+        x-nullable: true
       label:
         maxLength: 256
         minLength: 1
@@ -1292,14 +1317,18 @@ definitions:
     - label
     type: object
   internal_handler.RecipePreviewRequest:
+    additionalProperties: false
     properties:
       recipe:
-        description: Recipe is one ADR-024 recipe, as the portal's recipe form writes
-          it.
+        description: |-
+          Recipe is one ADR-024 recipe, as the portal's recipe form writes it: a
+          non-empty object, handed to the container as sent.
         type: object
       scenario:
-        description: 'Scenario is the synthetic input, e.g. {"value": 1500}.'
+        description: 'Scenario is the synthetic input, e.g. {"value": 1500}: an object.'
         type: object
+    required:
+    - recipe
     type: object
   internal_handler.RecipePreviewResponse:
     properties:
@@ -1829,6 +1858,7 @@ definitions:
         type: array
     type: object
   internal_handler_federation.CreateFederationTokenRequest:
+    additionalProperties: false
     properties:
       capability:
         enum:
@@ -1904,15 +1934,21 @@ definitions:
         type: string
     type: object
   internal_handler_federation.PutFederationPolicyRequest:
+    additionalProperties: false
     properties:
       force:
         type: boolean
       reason:
         type: string
       whitelist:
+        description: |-
+          Whitelist is the whole new whitelist: required, and not null — `{}`
+          must not be read as "clear the fleet's whitelist" (#4821); `[]` clears.
         items:
           $ref: '#/definitions/github_com_vencil_tenant-api_internal_federation_fedpolicy.WhitelistEntry'
         type: array
+    required:
+    - whitelist
     type: object
 info:
   contact: {}
@@ -2000,8 +2036,7 @@ paths:
         name: id
         required: true
         type: string
-      - description: Candidate config envelope
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -2097,8 +2132,7 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: Whitelist + optional admission force/reason
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -2189,8 +2223,7 @@ paths:
         two; checked after the permission, so a caller without admin cannot tell).
         The signed token is returned once and is not retrievable afterwards.
       parameters:
-      - description: Token request
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -2389,8 +2422,7 @@ paths:
         in: header
         name: X-DA-Base-Hash
         type: string
-      - description: Group definition
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -2466,8 +2498,7 @@ paths:
         name: id
         required: true
         type: string
-      - description: Patch to apply
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -2802,12 +2833,6 @@ paths:
         name: id
         required: true
         type: string
-      - description: Tenant YAML content
-        in: body
-        name: body
-        required: true
-        schema:
-          type: string
       - description: 'Optimistic concurrency: the source_hash GET /tenants/{id} returned
           for the file this body was derived from. 409 if the file changed since.
           16 lowercase hex chars; a malformed value is a 400, never ignored. Direct
@@ -2815,6 +2840,11 @@ paths:
         in: header
         name: X-DA-Base-Hash
         type: string
+      - in: body
+        name: body
+        required: true
+        schema:
+          type: string
       produces:
       - application/json
       responses:
@@ -3014,13 +3044,12 @@ paths:
         type: string
       - description: 'Optimistic concurrency (#4800): the source_hash GET /tenants/{id}
           returned. 409 if the file changed since; 400 when absent, malformed or given
-          on two lines (in PR mode the route answers 501 first)'
+          on two lines'
         in: header
         name: X-DA-Base-Hash
         required: true
         type: string
-      - description: Desired recipe list
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -3172,18 +3201,17 @@ paths:
         name: id
         required: true
         type: string
-      - description: Tenant YAML content, as PUT takes it
-        in: body
-        name: body
-        required: true
-        schema:
-          type: string
       - description: 'The precondition PUT would judge (#4768): a stale one is PUT''s
           409 CONFLICT; 400 when malformed or given on two lines; 501 in PR mode;
           403 for a caller shown the masked preview'
         in: header
         name: X-DA-Base-Hash
         type: string
+      - in: body
+        name: body
+        required: true
+        schema:
+          type: string
       produces:
       - application/json
       responses:
@@ -3199,8 +3227,9 @@ paths:
         "403":
           description: 'Forbidden: the PUT this previews would be refused with this
             403 (#3062: the same body) — the proposal moves {id} outside the caller''s
-            write scope; or the caller is shown the masked preview and sent X-DA-Base-Hash
-            (#4768: PUT''s 403 at its first gate, whatever the header holds)'
+            write scope; or the caller is shown the masked preview and sent a well-formed
+            X-DA-Base-Hash (#4768: PUT''s 403 at its first gate; a malformed or two-line
+            one is the route''s 400 first, #4821)'
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
@@ -3388,8 +3417,7 @@ paths:
         name: id
         required: true
         type: string
-      - description: Metric subset
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -3476,8 +3504,7 @@ paths:
         name: id
         required: true
         type: string
-      - description: Fields to keep; null returns to the platform default
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -3579,8 +3606,7 @@ paths:
         name: id
         required: true
         type: string
-      - description: Recipe and scenario
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -3656,18 +3682,17 @@ paths:
         name: id
         required: true
         type: string
-      - description: Tenant YAML content
-        in: body
-        name: body
-        required: true
-        schema:
-          type: string
       - description: 'The precondition PUT would judge (#4768): a stale one is valid:
           false with code CONFLICT; 400 when malformed or given on two lines; 501
           in PR mode'
         in: header
         name: X-DA-Base-Hash
         type: string
+      - in: body
+        name: body
+        required: true
+        schema:
+          type: string
       produces:
       - application/json
       responses:
@@ -3707,8 +3732,7 @@ paths:
         is refused with code TENANT_CONFIG_NOT_LOADABLE (and rejects the batch); repair the tenant file itself first.
         Also config_error not_round_trippable (#2903): re-encoding the tenant file would change content the update does not edit (the message names the first difference inside the tenant's own block); rewrite the file with a whole-file PUT.
       parameters:
-      - description: Batch operations
-        in: body
+      - in: body
         name: body
         required: true
         schema:
@@ -4040,8 +4064,7 @@ paths:
         name: id
         required: true
         type: string
-      - description: View definition
-        in: body
+      - in: body
         name: body
         required: true
         schema:

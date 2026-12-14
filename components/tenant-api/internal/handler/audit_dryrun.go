@@ -91,15 +91,15 @@ const (
 // object; until then org labeling always comes from the LIVE
 // _tenant_orgs.yaml (a fixed response caveat says so).
 type DryRunRequest struct {
-	Candidate *DryRunCandidate `json:"candidate"`
+	Candidate DryRunCandidate `json:"candidate" binding:"required"`
 }
 
 // DryRunCandidate carries the candidate config documents. RbacYAML is the
-// verbatim _rbac.yaml text; a pointer so an ABSENT field is a 400 while a
+// verbatim _rbac.yaml text; required, so an ABSENT field is a 400 while a
 // present-but-empty document stays a valid what-if (the empty-config
 // verdict is mode-dependent and worth asking about).
 type DryRunCandidate struct {
-	RbacYAML *string `json:"rbac_yaml"`
+	RbacYAML string `json:"rbac_yaml" binding:"required"`
 }
 
 // StringDelta is one changed string axis (from → to).
@@ -213,18 +213,16 @@ var dryRunCaveats = []string{
 // @Description admin grant as the GET endpoint; all other callers receive the
 // @Description byte-identical constant 403 (no tenant-enumeration oracle).
 // @Tags        audit
-// @Accept      json
 // @Produce     json
 // @Param       id      path  string        true  "Tenant ID"
-// @Param       body    body  DryRunRequest true  "Candidate config envelope"
 // @Success     200 {object} DryRunResponse
 // @Failure     400 {object} ErrorResponse
 // @Failure     401 {object} ErrorResponse
 // @Failure     403 {object} ErrorResponse
 // @Failure     413 {object} ErrorResponse
 // @Router      /api/v1/audit/tenants/{id}/access-report/dry-run [post]
-func DryRunTenantAccessReport(d *Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func DryRunTenantAccessReport(d *Deps) *BodyRoute {
+	return JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, req *DryRunRequest) {
 		// 1. AuditBar passed this caller at the route — the SAME constant 403
 		// as the GET endpoint, byte for byte.
 		// 2. The tenant id, its shape checked at the route (AcceptPathID; no existence check / no 404 masking — same
@@ -235,30 +233,15 @@ func DryRunTenantAccessReport(d *Deps) http.HandlerFunc {
 		// ?view=redcated is a 400 there, never a fail-open FULL report.
 		includeOrgValues, redacted := accessReportProjection(r)
 
-		// 4. Bounded body read (tenant_validate.go precedent). An oversized
-		// body truncates at the limit and fails the JSON shell below.
-		body, ok := readLimitedBody(w, r, d)
-		if !ok {
-			return
-		}
-
-		// 5. JSON shell, strict — unknown fields are rejected to match the
-		// strict-query handling above and, more importantly, to keep the
-		// tenant_orgs_yaml extension slot fail-LOUD: a client that sends a
+		// 4–5. The body was read under the write cap and decoded strictly by
+		// the route (JSONBody): unknown fields are a 400, which keeps the
+		// tenant_orgs_yaml extension slot fail-LOUD — a client that sends a
 		// candidate field this build does not yet evaluate gets a 400, not a
-		// silent drop that would make the diff lie about what took effect.
-		// rbac_yaml uses pointer-presence so an absent field is rejected while
-		// an explicit empty document remains a valid what-if (custom-alerts F1
-		// precedent: absent must not be misread).
-		var req DryRunRequest
-		if !decodeBody(w, r, body, &req) {
-			return
-		}
-		if req.Candidate == nil || req.Candidate.RbacYAML == nil {
-			WriteJSONError(w, r, http.StatusBadRequest, "candidate.rbac_yaml is required")
-			return
-		}
-		candBytes := []byte(*req.Candidate.RbacYAML)
+		// silent drop that would make the diff lie about what took effect —
+		// and candidate / rbac_yaml are required, so an absent one is a 400
+		// while an explicit empty document remains a valid what-if
+		// (custom-alerts F1 precedent: absent must not be misread).
+		candBytes := []byte(req.Candidate.RbacYAML)
 
 		// 6. Candidate parse through the LIVE pipeline, validated against the
 		// claim keys this deployment declares. The parse detail is echoed:
@@ -333,7 +316,7 @@ func DryRunTenantAccessReport(d *Deps) http.HandlerFunc {
 		)
 
 		writeJSON(w, http.StatusOK, resp)
-	}
+	})
 }
 
 // diffReverseReports pairs the two reports' grants BY RULE NAME on the FULL

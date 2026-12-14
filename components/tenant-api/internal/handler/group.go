@@ -307,10 +307,10 @@ type PutGroupRequest struct {
 	// ID is optional (absent or null: not checked); a string must equal the
 	// id in the URL (else 400), so
 	// a GroupResponse sent back as it came is a valid PUT (#4714).
-	ID          *string           `json:"id,omitempty"`
+	ID          *string           `json:"id,omitempty" extensions:"x-nullable"`
 	Label       string            `json:"label" validate:"required,min=1,max=256"`
 	Description string            `json:"description" validate:"max=4096"`
-	Filters     map[string]string `json:"filters" validate:"max=20"`
+	Filters     map[string]string `json:"filters,omitempty" validate:"max=20"`
 	// At least one member (#3123): an empty group has nothing to authorize a
 	// reader or writer against. Emptying a group is a DELETE.
 	Members []string `json:"members" validate:"min=1,max=1000,dive,max=256"`
@@ -399,11 +399,8 @@ func violationOn(violations []Violation, field string) bool {
 //
 // @Summary     Create or update a group
 // @Tags        groups
-// @Accept      json
 // @Produce     json
 // @Param       id   path     string          true "Group ID"
-// @Param       X-DA-Base-Hash header string false "Optimistic concurrency (#4828): the source_hash GET /api/v1/groups/{id} returned. 409 CONFLICT if the group changed since, or no longer exists; absent: no check (create, or an unconditional replace); 400 when malformed or given on two lines"
-// @Param       body body     PutGroupRequest true "Group definition"
 // @Success     200  {object} PutGroupResponse
 // @Failure     400  {object} ErrorResponse "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE), each a writable tenant id, none twice; or a malformed X-DA-Base-Hash"
 // @Failure     403  {object} ErrorResponse "The caller may not write a member tenant (of the request, or of the visible stored group)"
@@ -413,34 +410,33 @@ func violationOn(violations []Violation, field string) bool {
 // @Failure     503  {object} ErrorResponse
 // @Failure     507  {object} ErrorResponse
 // @Router      /api/v1/groups/{id} [put]
-func PutGroup(d *Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func PutGroup(d *Deps) *BodyRoute {
+	return putGroup(d).WithBaseHash(Optional, groupBaseHashDoc+
+		" 409 CONFLICT if the group changed since, or no longer exists; absent: no check (create, or an unconditional replace); 400 when malformed or given on two lines")
+}
+
+// groupBaseHashDoc opens what X-DA-Base-Hash means on PUT and DELETE
+// /groups/{id} (the OpenAPI parameter's description).
+const groupBaseHashDoc = "Optimistic concurrency (#4828): the source_hash GET /api/v1/groups/{id} returned."
+
+func putGroup(d *Deps) *BodyRoute {
+	return JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, req *PutGroupRequest) {
 		groupID := PathID(r)
 
 		email := rbac.RequestEmail(r)
 		p := rbac.RequestPrincipal(r)
 
-		body, ok := readLimitedBody(w, r, d)
-		if !ok {
+		if !bodyIDMatchesURL(w, r, req.ID, groupID) {
 			return
 		}
-
-		var req PutGroupRequest
-		if !decodeBody(w, r, body, &req) || !bodyIDMatchesURL(w, r, req.ID, groupID) {
-			return
-		}
-		// #4828: the precondition's shape, refused as a request error
-		// before the body's content is judged — PUT /tenants/{id}'s option.
-		baseHash, ok := readBaseHash(w, r, false)
-		if !ok {
-			return
-		}
+		// #4828: the precondition, its shape judged by the route (#4821).
+		baseHash, _ := RequestBaseHash(r)
 
 		// v2.8.0 issue #134 — body-content range validation. Struct-tag
 		// rules cover Label / Description / Members; per-pair Filters
 		// length checks need the imperative path because validator's
 		// `dive` doesn't render the offending key in the field path.
-		violations := ValidateStructTags(&req)
+		violations := ValidateStructTags(req)
 		violations = append(violations, validateFilterMap(req.Filters, "filters")...)
 		if !violationOn(violations, "members") {
 			// Unless the tags refused members — none, too many, or one over
@@ -545,7 +541,7 @@ func PutGroup(d *Deps) http.HandlerFunc {
 			GroupID:    groupID,
 			SourceHash: groupSourceHash(written),
 		})
-	}
+	})
 }
 
 // DeleteGroup handles DELETE /api/v1/groups/{id}
@@ -563,7 +559,6 @@ func PutGroup(d *Deps) http.HandlerFunc {
 // @Tags        groups
 // @Produce     json
 // @Param       id path string true "Group ID"
-// @Param       X-DA-Base-Hash header string false "Optimistic concurrency (#4828): the source_hash GET /api/v1/groups/{id} returned. 409 CONFLICT if the group changed since; absent: no check; 400 when malformed or given on two lines"
 // @Success     200 {object} map[string]string
 // @Failure     400 {object} ErrorResponse
 // @Failure     403 {object} ErrorResponse
@@ -573,18 +568,15 @@ func PutGroup(d *Deps) http.HandlerFunc {
 // @Failure     503 {object} ErrorResponse
 // @Failure     507 {object} ErrorResponse
 // @Router      /api/v1/groups/{id} [delete]
-func DeleteGroup(d *Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func DeleteGroup(d *Deps) *BodyRoute {
+	return NoBody(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		groupID := PathID(r)
 
 		email := rbac.RequestEmail(r)
 		p := rbac.RequestPrincipal(r)
 
-		// #4828: the precondition's shape, a request error refused first.
-		baseHash, ok := readBaseHash(w, r, false)
-		if !ok {
-			return
-		}
+		// #4828: the precondition, its shape judged by the route (#4821).
+		baseHash, _ := RequestBaseHash(r)
 
 		snapshot := d.Groups.Get()
 		existing, ok := snapshot.Groups[groupID]
@@ -686,7 +678,8 @@ func DeleteGroup(d *Deps) http.HandlerFunc {
 			"status":   "ok",
 			"group_id": groupID,
 		})
-	}
+	})).WithBaseHash(Optional, groupBaseHashDoc+
+		" 409 CONFLICT if the group changed since; absent: no check; 400 when malformed or given on two lines")
 }
 
 // parseGroupsFile decodes _groups.yaml bytes as read inside the state store's read-modify-write.

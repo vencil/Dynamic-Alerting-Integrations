@@ -92,9 +92,7 @@ func toFederationTokenRecord(r token.Record) FederationTokenRecord {
 // @Summary     Issue a tenant federation token
 // @Description Mints a short-lived RS256 JWT for the named tenant. capability=metrics (default, ADR-020) → metrics audience, no account_id. capability=logs (ADR-021) → logs audience with the tenant's monotonic account_id embedded (allocated on first use). Requires admin permission on the tenant, and the tenant must be declared by exactly one conf.d file, at any depth (404 when none, 409 when two; checked after the permission, so a caller without admin cannot tell). The signed token is returned once and is not retrievable afterwards.
 // @Tags        federation
-// @Accept      json
 // @Produce     json
-// @Param       body body     CreateFederationTokenRequest true "Token request"
 // @Success     201  {object} CreateFederationTokenResponse
 // @Failure     400  {object} handler.ErrorResponse
 // @Failure     403  {object} handler.ErrorResponse
@@ -106,20 +104,9 @@ func toFederationTokenRecord(r token.Record) FederationTokenRecord {
 // @Failure     503  {object} handler.ErrorResponse
 // @Failure     507  {object} handler.ErrorResponse
 // @Router      /api/v1/federation/tokens [post]
-func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		// #2778: through the shared helper, so a body over d.MaxBody() is a
-		// 413 instead of a truncated prefix that fails to decode as a 400.
-		body, ok := handler.ReadLimitedBody(w, r, d)
-		if !ok {
-			return
-		}
-
-		var req CreateFederationTokenRequest
-		if !handler.DecodeBody(w, r, body, &req) {
-			return
-		}
-		if violations := handler.ValidateStructTags(&req); len(violations) > 0 {
+func CreateFederationToken(d *handler.Deps) *handler.BodyRoute {
+	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, req *CreateFederationTokenRequest) {
+		if violations := handler.ValidateStructTags(req); len(violations) > 0 {
 			handler.WriteValidationErrors(w, r, violations)
 			return
 		}
@@ -198,7 +185,7 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 			Token:  jwt,
 			Record: toFederationTokenRecord(rec),
 		})
-	}
+	})
 }
 
 // tokenTenantParam is ?tenant_id= of GET /federation/tokens: the tenant whose

@@ -67,6 +67,10 @@ const (
 	// PayloadTooLarge marks a 413: the request body exceeded the endpoint's
 	// byte budget (#1722). The body is well-formed; send less.
 	PayloadTooLarge Code = "PAYLOAD_TOO_LARGE"
+	// UnsupportedMediaType marks a 415: a JSON route was sent a body whose
+	// Content-Type is not application/json, or none (#4821). Send the
+	// body as JSON with that Content-Type.
+	UnsupportedMediaType Code = "UNSUPPORTED_MEDIA_TYPE"
 	// CandidateInvalid marks a 400 whose candidate _rbac.yaml failed the
 	// live parse/validation pipeline (POST …/access-report/dry-run, ADR-027 /
 	// LD-6 P7). Distinct from BAD_REQUEST so a client can render the echoed
@@ -411,6 +415,7 @@ var codeTable = []codeRow{
 	{Conflict, RemedyRefreshRetry},
 	{BadRequest, RemedyFixRequest},
 	{PayloadTooLarge, RemedyFixRequest},
+	{UnsupportedMediaType, RemedyFixRequest},
 	{CandidateInvalid, RemedyFixRequest},
 	{Internal, RemedyOperator},
 	{ConfigDecode, RemedyFixInRepo},

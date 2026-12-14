@@ -49,3 +49,20 @@ func readBodyCapped(w http.ResponseWriter, r *http.Request, limit int64, tooLarg
 	}
 	return body, true
 }
+
+// bodyIsEmpty reports whether r carries no body: http.NoBody, or a body that
+// ends before its first byte (a chunked body of zero bytes). It reads at most
+// one byte — a route that takes no body has no cap to read under (#4821).
+func bodyIsEmpty(r *http.Request) (bool, error) {
+	if r.Body == nil || r.Body == http.NoBody {
+		return true, nil
+	}
+	n, err := io.ReadFull(r.Body, make([]byte, 1))
+	if n == 0 && (err == io.EOF || err == io.ErrUnexpectedEOF) {
+		return true, nil
+	}
+	if n == 0 {
+		return false, err
+	}
+	return false, nil
+}

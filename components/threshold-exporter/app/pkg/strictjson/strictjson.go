@@ -22,6 +22,16 @@
 // duplicate check applies to it — at every depth, because a RawMessage is
 // often handed on to a reader that resolves a duplicate its own way.
 //
+// DecodeDeclared adds what a request's declaration says beyond its shape
+// (tenant-api): a field tagged `binding:"required"` must be present,
+// and JSON null is refused wherever the value is read into a typed position —
+// a struct field, an array element, a map value, the body itself — unless it
+// is a field tagged `extensions:"x-nullable"`. Free-form values (map[string]any
+// members, interfaces, json.Unmarshalers) are the reader's to judge, null
+// included. The tags are swag's, so the OpenAPI document and the decode read
+// the same declaration. Decode keeps encoding/json's reading of null as the
+// zero value: da-guard and /simulate rely on it.
+//
 // Industry precedent: Kubernetes' Strict field validation (unknown and
 // duplicate fields are a 400) and Go's encoding/json/v2, which rejects
 // duplicate names and matches case-sensitively by default.
@@ -63,6 +73,17 @@ var unmarshalerType = reflect.TypeFor[json.Unmarshaler]()
 // an *Error; a value encoding/json cannot store in its field is
 // encoding/json's own error.
 func Decode(data []byte, v any) error {
+	return decode(data, v, false)
+}
+
+// DecodeDeclared is Decode that also refuses a missing `binding:"required"`
+// field and a null in a typed position other than an `extensions:"x-nullable"`
+// field (see the package comment).
+func DecodeDeclared(data []byte, v any) error {
+	return decode(data, v, true)
+}
+
+func decode(data []byte, v any, declared bool) error {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return errors.New("strictjson: Decode needs a non-nil pointer")
@@ -74,8 +95,8 @@ func Decode(data []byte, v any) error {
 	// Numbers are only skipped here; UseNumber keeps Token from converting
 	// them, so a number only a json.RawMessage can hold is not refused.
 	dec.UseNumber()
-	w := &walker{dec: dec, fields: map[reflect.Type]map[string]reflect.Type{}}
-	if err := w.value(rv.Type().Elem()); err != nil {
+	w := &walker{dec: dec, fields: map[reflect.Type]map[string]field{}, declared: declared}
+	if err := w.value(rv.Type().Elem(), false); err != nil {
 		return err
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
@@ -99,9 +120,18 @@ type segment struct {
 // at every level costs its length at every depth, quadratic in the nesting
 // of one body.
 type walker struct {
-	dec    *json.Decoder
-	path   []segment
-	fields map[reflect.Type]map[string]reflect.Type
+	dec      *json.Decoder
+	path     []segment
+	fields   map[reflect.Type]map[string]field
+	declared bool // DecodeDeclared: required fields and null are judged
+}
+
+// field is a struct field as a JSON name reaches it: its type and what its
+// tags declare.
+type field struct {
+	typ      reflect.Type
+	required bool // binding:"required"
+	nullable bool // extensions:"x-nullable"
 }
 
 func (w *walker) refuse(reason string) error {
@@ -130,8 +160,8 @@ func (w *walker) token() (json.Token, error) {
 }
 
 // value reads one value. t is the Go type it will be decoded into, or nil
-// for a free-form value.
-func (w *walker) value(t reflect.Type) error {
+// for a free-form value; nullable is whether its position takes null.
+func (w *walker) value(t reflect.Type, nullable bool) error {
 	if len(w.path) > maxDepth {
 		return w.refuse(fmt.Sprintf("nested deeper than %d", maxDepth))
 	}
@@ -140,6 +170,9 @@ func (w *walker) value(t reflect.Type) error {
 		return err
 	}
 	t = guide(t)
+	if tok == nil && w.declared && t != nil && !nullable {
+		return w.refuse("null is not accepted here")
+	}
 	switch tok {
 	case json.Delim('{'):
 		return w.object(t)
@@ -150,7 +183,7 @@ func (w *walker) value(t reflect.Type) error {
 		}
 		for i := 0; w.dec.More(); i++ {
 			w.path = append(w.path, segment{index: i, isIndex: true})
-			if err := w.value(elem); err != nil {
+			if err := w.value(elem, false); err != nil {
 				return err
 			}
 			w.path = w.path[:len(w.path)-1]
@@ -163,7 +196,7 @@ func (w *walker) value(t reflect.Type) error {
 }
 
 func (w *walker) object(t reflect.Type) error {
-	var fields map[string]reflect.Type
+	var fields map[string]field
 	var elem reflect.Type
 	switch {
 	case t != nil && t.Kind() == reflect.Struct:
@@ -183,17 +216,30 @@ func (w *walker) object(t reflect.Type) error {
 			return w.refuse("name given twice")
 		}
 		seen[name] = true
-		ft := elem
+		f := field{typ: elem}
 		if fields != nil {
 			var ok bool
-			if ft, ok = fields[name]; !ok {
+			if f, ok = fields[name]; !ok {
 				return w.refuse(notAField(name, fields))
 			}
 		}
-		if err := w.value(ft); err != nil {
+		if err := w.value(f.typ, f.nullable); err != nil {
 			return err
 		}
 		w.path = w.path[:len(w.path)-1]
+	}
+	if w.declared {
+		for _, name := range slices.Sorted(maps.Keys(fields)) {
+			if fields[name].required && !seen[name] {
+				w.path = append(w.path, segment{name: name})
+				if fields[name].nullable {
+					// Required and nullable: an explicit null is the
+					// caller's way to say "none", so name it.
+					return w.refuse("required, and not given; send null for none")
+				}
+				return w.refuse("required, and not given")
+			}
+		}
 	}
 	_, err := w.token() // '}'
 	return err
@@ -222,7 +268,7 @@ func guide(t reflect.Type) reflect.Type {
 // candidate is one field a JSON name could mean: its type, how deep in the
 // embedding it sits, and whether a json tag named it.
 type candidate struct {
-	typ    reflect.Type
+	field
 	depth  int
 	tagged bool
 }
@@ -233,7 +279,7 @@ type candidate struct {
 // visited once. Of several fields with one name, the shallowest wins; at the
 // same depth a single tagged one wins; otherwise the name is ambiguous and is
 // no field at all — encoding/json ignores it, so a body naming it is refused.
-func (w *walker) fieldsOf(t reflect.Type) map[string]reflect.Type {
+func (w *walker) fieldsOf(t reflect.Type) map[string]field {
 	if f, ok := w.fields[t]; ok {
 		return f
 	}
@@ -271,15 +317,19 @@ func (w *walker) fieldsOf(t reflect.Type) map[string]reflect.Type {
 				if !tagged {
 					name = f.Name
 				}
-				byName[name] = append(byName[name], candidate{f.Type, depth, tagged})
+				byName[name] = append(byName[name], candidate{field{
+					typ:      f.Type,
+					required: hasTagItem(f.Tag.Get("binding"), "required"),
+					nullable: hasTagItem(f.Tag.Get("extensions"), "x-nullable"),
+				}, depth, tagged})
 			}
 		}
 		level = next
 	}
-	out := map[string]reflect.Type{}
+	out := map[string]field{}
 	for name, cs := range byName {
 		if c, ok := dominant(cs); ok {
-			out[name] = c.typ
+			out[name] = c.field
 		}
 	}
 	w.fields[t] = out
@@ -314,7 +364,7 @@ func dominant(cs []candidate) (candidate, bool) {
 // notAField is the reason for a name the struct has no field for. It names
 // the fields there are — or the one the name differs from only in case —
 // and says "here", not "request": the same reader serves CLI input.
-func notAField(name string, fields map[string]reflect.Type) string {
+func notAField(name string, fields map[string]field) string {
 	names := slices.Sorted(maps.Keys(fields))
 	for _, f := range names {
 		if strings.EqualFold(f, name) {
@@ -325,6 +375,17 @@ func notAField(name string, fields map[string]reflect.Type) string {
 		return "not a field here (this object takes no fields)"
 	}
 	return "not a field here (fields: " + strings.Join(names, ", ") + ")"
+}
+
+// hasTagItem reports whether the comma-separated tag value lists item, alone
+// or as item=true (swag's extensions syntax).
+func hasTagItem(tag, item string) bool {
+	for _, it := range strings.Split(tag, ",") {
+		if it = strings.TrimSpace(it); it == item || it == item+"=true" {
+			return true
+		}
+	}
+	return false
 }
 
 // member is a member called name, as JSONPath writes it: `.name` when the

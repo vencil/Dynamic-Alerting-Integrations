@@ -112,7 +112,7 @@ func TestCustomAlerts_StrandedOnPRBranch_503ThenRetry(t *testing.T) {
 			bytes.NewBufferString(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set(BaseHashHeader, hash)
-		return servePopulatingRBAC(t, PutTenantCustomAlerts(deps), req, "alice@example.com", []string{"dba"})
+		return servePopulatingRBAC(t, PutTenantCustomAlerts(deps).ServeHTTP, req, "alice@example.com", []string{"dba"})
 	}
 	rec := put(cfg.ComputeSourceHash([]byte(branchTenant)))
 	assertRetryable503(t, rec, string(errcode.TreeNotOnBase), dir, refs)
@@ -143,7 +143,7 @@ func TestStateWrites_IgnoreTheGitTree(t *testing.T) {
 					bytes.NewBufferString(`{"label":"My View","filters":{"tier":"tier-2"}}`))
 				req.Header.Set("Content-Type", "application/json")
 				setRequestIdentity(req, "op@example.com")
-				return executeWithRBAC(t, h, req)
+				return executeWithRBAC(t, h.ServeHTTP, req)
 			},
 		},
 		"DeleteView": {
@@ -161,7 +161,7 @@ func TestStateWrites_IgnoreTheGitTree(t *testing.T) {
 				h := DeleteGroup(&Deps{State: st, Groups: groups.NewManager(st), Writer: gitopstest.NewWriter(dir, dir), RBAC: permissiveRBACManager(t)})
 				req := newRequestWithChiParam("DELETE", "/api/v1/groups/staging-all", "id", "staging-all", nil)
 				setRequestIdentity(req, "op@example.com")
-				return executeWithRBAC(t, h, req)
+				return executeWithRBAC(t, h.ServeHTTP, req)
 			},
 		},
 	}
@@ -237,7 +237,7 @@ func TestPutTenantDirect_StrandedOnPRBranch_BranchReadsDoNotAnswer(t *testing.T)
 			dir := strandedRepoWith(t, map[string]string{"db-a.yaml": baseTenant}, tc.branchFiles)
 			refs := snapshotRefs(t, dir)
 			h := wrapWithRBACMiddleware(
-				PutTenant(&Deps{Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}),
+				PutTenant(&Deps{Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}).ServeHTTP,
 				permissiveRBACManager(t), rbac.PermWrite, PathID)
 			do := func() *httptest.ResponseRecorder {
 				req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",

@@ -282,3 +282,76 @@ func TestDecode_TruncatedBodyIsUnexpectedEnd(t *testing.T) {
 		}
 	}
 }
+
+// declared is a request read by DecodeDeclared: one required field, one
+// nullable field, and typed and free-form positions below them.
+type declared struct {
+	Metrics  []string          `json:"metrics" binding:"required"`
+	ID       *string           `json:"id,omitempty" extensions:"x-nullable"`
+	Label    string            `json:"label"`
+	Inner    *inner            `json:"inner,omitempty"`
+	Patch    map[string]string `json:"patch,omitempty"`
+	Free     map[string]any    `json:"free,omitempty"`
+	Raw      json.RawMessage   `json:"raw,omitempty"`
+	Embedded `json:",inline"`
+}
+
+func TestDecodeDeclared(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{`{"metrics":[]}`, ""},
+		{`{"metrics":["a"],"id":null,"free":{"x":null},"raw":null}`, ""},
+		{`{}`, "$.metrics: required, and not given"},
+		{`{"label":"x"}`, "$.metrics: required, and not given"},
+		{`{"metrics":null}`, "$.metrics: null is not accepted here"},
+		{`{"metrics":["a",null]}`, "$.metrics[1]: null is not accepted here"},
+		{`{"metrics":[],"label":null}`, "$.label: null is not accepted here"},
+		{`{"metrics":[],"inner":null}`, "$.inner: null is not accepted here"},
+		{`{"metrics":[],"inner":{"name":null}}`, "$.inner.name: null is not accepted here"},
+		{`{"metrics":[],"patch":{"k":null}}`, `$.patch.k: null is not accepted here`},
+		{`null`, "$: null is not accepted here"},
+	} {
+		var v declared
+		err := DecodeDeclared([]byte(tc.body), &v)
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if got != tc.want {
+			t.Errorf("DecodeDeclared(%s) = %q, want %q", tc.body, got, tc.want)
+		}
+	}
+}
+
+// A field both required and nullable must be sent, null included; the
+// refusal for leaving it out names null as the way to say "none".
+func TestDecodeDeclared_RequiredAndNullable(t *testing.T) {
+	type sel struct {
+		Fields []string `json:"fields" binding:"required" extensions:"x-nullable"`
+	}
+	for _, tc := range []struct{ body, want string }{
+		{`{"fields":null}`, ""},
+		{`{"fields":["a"]}`, ""},
+		{`{}`, "$.fields: required, and not given; send null for none"},
+	} {
+		var v sel
+		err := DecodeDeclared([]byte(tc.body), &v)
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if got != tc.want {
+			t.Errorf("DecodeDeclared(%s) = %q, want %q", tc.body, got, tc.want)
+		}
+	}
+}
+
+// Decode itself keeps encoding/json's reading: a missing field is its zero
+// value, and so is null.
+func TestDecode_IgnoresDeclarations(t *testing.T) {
+	for _, body := range []string{`{}`, `{"metrics":null,"label":null}`, `null`} {
+		var v declared
+		if err := Decode([]byte(body), &v); err != nil {
+			t.Errorf("Decode(%s) = %v, want nil", body, err)
+		}
+	}
+}

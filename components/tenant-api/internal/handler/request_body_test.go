@@ -50,7 +50,7 @@ func TestPutTenant_OverBodyCapIs413NotTruncatedWrite(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d), rbacMgr, "write", PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, rbacMgr, "write", PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("PUT of a %d-byte body under a %d-byte cap: status = %d, want 413; body: %s",
@@ -72,7 +72,7 @@ func TestPutTenant_OverBodyCapIs413NotTruncatedWrite(t *testing.T) {
 	req2.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req2.Header.Set("X-Forwarded-Groups", "admins")
 	w2 := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d2), rbacMgr, "write", PathID).ServeHTTP(w2, req2)
+	wrapWithRBACMiddleware(PutTenant(d2).ServeHTTP, rbacMgr, "write", PathID).ServeHTTP(w2, req2)
 	if w2.Code != http.StatusOK {
 		t.Fatalf("control: the same body at exactly the cap: status = %d, want 200; body: %s",
 			w2.Code, w2.Body.String())

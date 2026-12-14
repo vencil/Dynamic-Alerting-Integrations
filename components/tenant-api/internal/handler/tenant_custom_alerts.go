@@ -37,12 +37,11 @@ import (
 // PutCustomAlertsRequest is the body of PUT /tenants/{id}/custom-alerts.
 type PutCustomAlertsRequest struct {
 	// CustomAlerts is the desired FULL recipe list (collection-replace —
-	// the client owns the array, having loaded it via GET). A POINTER so an
-	// ABSENT field (nil) is rejected — a truncated/buggy request must NOT
-	// be read as "delete every recipe" (self-review F1, a data-loss
-	// footgun). An explicit empty array `[]` IS the intentional delete-all
-	// (Reef 2).
-	CustomAlerts *[]map[string]any `json:"custom_alerts"`
+	// the client owns the array, having loaded it via GET). Required, and
+	// not null: an absent field must NOT be read as "delete every recipe"
+	// (self-review F1, a data-loss footgun). An explicit empty array `[]`
+	// IS the intentional delete-all (Reef 2).
+	CustomAlerts []map[string]any `json:"custom_alerts" binding:"required"`
 	// #4800: the base hash is the required X-DA-Base-Hash header, read as
 	// PUT /tenants/{id} reads it; a body base_hash is an unknown field (400).
 }
@@ -90,11 +89,8 @@ type PutCustomAlertsResponse struct {
 // @Description X-DA-Base-Hash (the whole file's source_hash) covers exactly its content. A 409 CONFLICT carries
 // @Description current_source_hash only when the current file is API-shaped.
 // @Tags        tenants
-// @Accept      json
 // @Produce     json
 // @Param       id    path     string                 true "Tenant ID"
-// @Param       X-DA-Base-Hash header string true "Optimistic concurrency (#4800): the source_hash GET /tenants/{id} returned. 409 if the file changed since; 400 when absent, malformed or given on two lines (in PR mode the route answers 501 first)"
-// @Param       body  body     PutCustomAlertsRequest true "Desired recipe list"
 // @Success     200   {object} PutCustomAlertsResponse
 // @Failure     400   {object} ErrorResponse
 // @Failure     403   {object} ErrorResponse
@@ -107,8 +103,8 @@ type PutCustomAlertsResponse struct {
 // @Failure     501   {object} ErrorResponse
 // @Failure     503   {object} ErrorResponse "Service unavailable: the write plane is busy (WRITE_OVERLOADED), the forge is degraded (FORGE_UNAVAILABLE) or the config worktree is not on the base branch (TREE_NOT_ON_BASE). Also, for every write that changes a conf.d file (#2903, ADR-036 §5): code VALIDATOR_UNAVAILABLE when the route generator container cannot judge (reason unreachable, bad_response, tool_fault, generator_too_old, internal_error), or POLICY_UNAVAILABLE when its deployment policy file is unusable (reason policy_unusable, or policy_unreadable for tenant-api's own copy); Retry-After; nothing written. Also code UPSTREAM_ERROR (#1535, #3173) when the write was stopped before anything of it was committed: the request was cancelled or reached its deadline, or a git command hit its own deadline (TENANT_API_GIT_TIMEOUT) and the server read the branch back unmoved; nothing written, safe to retry. And code WRITE_OUTCOME_UNKNOWN (#3202) when updating the branch failed and the server could not read the branch back: unlike the cases above it may already be committed, so refresh to see whether it was before retrying"
 // @Router      /api/v1/tenants/{id}/custom-alerts [put]
-func PutTenantCustomAlerts(d *Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func PutTenantCustomAlerts(d *Deps) *BodyRoute {
+	return JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, req *PutCustomAlertsRequest) {
 		tenantID := PathID(r)
 
 		// ADR-027 §7: org-scope-aware write gate — authorization
@@ -128,33 +124,17 @@ func PutTenantCustomAlerts(d *Deps) http.HandlerFunc {
 			return
 		}
 
-		body, ok := readLimitedBody(w, r, d)
-		if !ok {
-			return
-		}
-		var req PutCustomAlertsRequest
-		if !decodeBody(w, r, body, &req) {
-			return
-		}
-		// F1: an absent/null `custom_alerts` must not be read as delete-all.
-		if req.CustomAlerts == nil {
-			WriteJSONError(w, r, http.StatusBadRequest,
-				"custom_alerts is required (send an explicit array; [] deletes all)")
-			return
-		}
-		// F2: the base hash is required — optimistic concurrency is the safe
-		// default. Clients GET the tenant (which returns source_hash) first.
-		baseHash, ok := readBaseHash(w, r, true)
-		if !ok {
-			return
-		}
+		// F2: the base hash is required (WithBaseHash(Required) below) —
+		// optimistic concurrency is the safe default. Clients GET the tenant
+		// (which returns source_hash) first.
+		baseHash, _ := RequestBaseHash(r)
 		// #1017: quantile must arrive as a JSON STRING. A number has already
 		// lost its authored text and would be merged into conf.d as a bare
 		// YAML scalar, which YAML dialects read differently (see
 		// customalerts.QuantileStringViolations). Fail loud
 		// before merging — symmetric with the conf.d schema CI gate, which
 		// would reject the committed file anyway (schema type: string).
-		if viol := customalerts.QuantileStringViolations(*req.CustomAlerts); len(viol) > 0 {
+		if viol := customalerts.QuantileStringViolations(req.CustomAlerts); len(viol) > 0 {
 			violations := make([]Violation, 0, len(viol))
 			for _, v := range viol {
 				violations = append(violations, Violation{Field: "_custom_alerts", Reason: v})
@@ -274,7 +254,7 @@ func PutTenantCustomAlerts(d *Deps) http.HandlerFunc {
 		// `tenants.<id>` mapping) — a server-state issue, not the client's
 		// (valid JSON) input. Surface 500, not a misleading 400 (self-review
 		// G4, consistent with the unparseable-merged 500 below).
-		merged, err := customalerts.MergeCustomAlerts(string(raw), tenantID, *req.CustomAlerts)
+		merged, err := customalerts.MergeCustomAlerts(string(raw), tenantID, req.CustomAlerts)
 		if err != nil {
 			// The text describes the tenant file's content, not the
 			// server (#1700): its own code, so it is not withheld.
@@ -286,7 +266,7 @@ func PutTenantCustomAlerts(d *Deps) http.HandlerFunc {
 			return
 		}
 		// #2903: the re-encode must change nothing but `_custom_alerts`.
-		edit := partialEdit{key: "_custom_alerts", set: len(*req.CustomAlerts) > 0}
+		edit := partialEdit{key: "_custom_alerts", set: len(req.CustomAlerts) > 0}
 		r = withTenantNames(r, d) // #3039: which other tenants the refusals below may name
 		if err := verifyPartialWrite(raw, []byte(merged), tenantID, []partialEdit{edit}, gitops.TenantNamesOf(r.Context())); errors.As(err, &notLoadable) {
 			writeTenantFileNotLoadable(w, r, notLoadable)
@@ -335,7 +315,7 @@ func PutTenantCustomAlerts(d *Deps) http.HandlerFunc {
 				"internal error: cannot read current custom alerts (the details are in the server log)")
 			return
 		}
-		if viol := customalerts.EolExpansionViolations(currentAlerts, *req.CustomAlerts); len(viol) > 0 {
+		if viol := customalerts.EolExpansionViolations(currentAlerts, req.CustomAlerts); len(viol) > 0 {
 			violations := make([]Violation, 0, len(viol))
 			for _, v := range viol {
 				violations = append(violations, Violation{Field: "_custom_alerts", Reason: v})
@@ -365,7 +345,7 @@ func PutTenantCustomAlerts(d *Deps) http.HandlerFunc {
 			SourceHash: cfg.ComputeSourceHash([]byte(merged)),
 			Warnings:   notices,
 		})
-	}
+	}).WithBaseHash(Required, "Optimistic concurrency (#4800): the source_hash GET /tenants/{id} returned. 409 if the file changed since; 400 when absent, malformed or given on two lines")
 }
 
 // writeCustomAlertsWriteError answers a PUT …/custom-alerts whose

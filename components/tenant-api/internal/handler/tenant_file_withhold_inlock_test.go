@@ -106,10 +106,10 @@ func TestPutTenantCustomAlerts_InLockGitManaged(t *testing.T) {
 			<-v.entered
 
 			// B: passes the handler's own base hash check, then queues.
-			b, _ := json.Marshal(PutCustomAlertsRequest{CustomAlerts: &[]map[string]any{}})
+			b, _ := json.Marshal(PutCustomAlertsRequest{CustomAlerts: []map[string]any{}})
 			bDone := make(chan *httptest.ResponseRecorder, 1)
 			go func() {
-				bDone <- wServe(f, PutTenantCustomAlerts(f.deps()), rbac.PermWrite, "PUT", string(b),
+				bDone <- wServe(f, PutTenantCustomAlerts(f.deps()).ServeHTTP, rbac.PermWrite, "PUT", string(b),
 					map[string]string{"Content-Type": "application/json", BaseHashHeader: cfg.ComputeSourceHash([]byte(base))})
 			}()
 			// The receiver address pins it to THIS writer, not a parallel test's.

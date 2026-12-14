@@ -96,7 +96,7 @@ func TestPutTenant_DeclaredElsewhereIsConflict(t *testing.T) {
 		dir := seedElsewhereTree(t)
 		d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), WriteMode: WriteModeDirect}
 		w := httptest.NewRecorder()
-		PutTenant(d)(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
+		PutTenant(d).ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
 			bytes.NewBufferString(elsewhereBody())))
 		assertDeclaredElsewhere409(t, w)
 		assertNoTopLevelFile(t, dir)
@@ -113,7 +113,7 @@ func TestPutTenant_DeclaredElsewhereIsConflict(t *testing.T) {
 		d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), WriteMode: WriteModePR,
 			PRClient: gh, PRTracker: &mockPlatformTracker{}}
 		w := httptest.NewRecorder()
-		PutTenant(d)(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
+		PutTenant(d).ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
 			bytes.NewBufferString(elsewhereBody())))
 		assertDeclaredElsewhere409(t, w)
 		assertNoTopLevelFile(t, dir)
@@ -125,7 +125,7 @@ func TestPutTenant_DeclaredElsewhereIsConflict(t *testing.T) {
 func TestDiffTenant_DeclaredElsewhereIsConflict(t *testing.T) {
 	dir := seedElsewhereTree(t)
 	w := httptest.NewRecorder()
-	DiffTenant(&Deps{ConfigDir: dir, Writer: newTestWriter(dir)})(w,
+	DiffTenant(&Deps{ConfigDir: dir, Writer: newTestWriter(dir)}).ServeHTTP(w,
 		newRequestWithChiParam("POST", "/api/v1/tenants/"+elsewhereTenant+"/diff", "id", elsewhereTenant,
 			bytes.NewBufferString(elsewhereBody())))
 	assertDeclaredElsewhere409(t, w)
@@ -140,7 +140,7 @@ func TestPutTenant_TreeScanFailureIsInternalError(t *testing.T) {
 	dir := filepath.Join(repo, "conf.d-missing")
 	d := &Deps{ConfigDir: dir, Writer: gitopstest.NewWriter(dir, repo), WriteMode: WriteModeDirect}
 	w := httptest.NewRecorder()
-	PutTenant(d)(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
+	PutTenant(d).ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
 		bytes.NewBufferString(elsewhereBody())))
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500; body=%s", w.Code, w.Body.String())
@@ -180,7 +180,7 @@ func TestPutCustomAlerts_DeclaredElsewhereIsConflict(t *testing.T) {
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(BaseHashHeader, h)
-	w := servePopulatingRBAC(t, PutTenantCustomAlerts(deps), req, "alice@example.com", []string{"dba"})
+	w := servePopulatingRBAC(t, PutTenantCustomAlerts(deps).ServeHTTP, req, "alice@example.com", []string{"dba"})
 	if w.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409; body=%s", w.Code, w.Body.String())
 	}

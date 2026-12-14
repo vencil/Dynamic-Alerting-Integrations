@@ -167,7 +167,6 @@ func unsetValidationCases() []unsetValidationCase {
 	}
 	return []unsetValidationCase{
 		{"unknown key", `"unset":["_silent_mode"]`, "unset[0]", "unset can only remove " + unsetAllowedList(nil) + `; got "_silent_mode"`, false},
-		{"null element", `"unset":[null]`, "unset[0]", "unset can only remove " + unsetAllowedList(nil) + `; got ""`, false},
 		{"repeated", `"unset":["_routing","_routing"]`, "unset[1]", `"_routing" is already listed at`, false},
 		{"also in patch", `"patch":{"_routing":"disable"},"unset":["_routing"]`, "unset[0]", "also in patch", false},
 		{"too many", `"unset":[` + strings.Join(tooMany, ",") + `]`, "unset", "must not exceed 1000 items", true},
@@ -204,6 +203,16 @@ func TestBatchTenants_UnsetValidation(t *testing.T) {
 				t.Errorf("status = %d, want 400 invalid JSON; body: %s", w.Code, w.Body.String())
 			}
 		})
+		// A null element is refused as the body is decoded (#4821): an
+		// unset entry is a key, and null is not one.
+		t.Run(string(mode)+"/null element", func(t *testing.T) {
+			configDir := seedGitTree(t, offTree(offDisabledOK))
+			d := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: adminRBAC(t), WriteMode: mode}
+			w := postTenantBatch(t, d, `[{"tenant_id":"t-off","unset":[null]}]`)
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "$.operations[0].unset[0]: null is not accepted here") {
+				t.Errorf("status = %d, want 400 naming the null; body: %s", w.Code, w.Body.String())
+			}
+		})
 	}
 }
 
@@ -220,6 +229,13 @@ func TestGroupBatch_UnsetValidation(t *testing.T) {
 				}
 			})
 		}
+		t.Run(string(mode)+"/null element", func(t *testing.T) {
+			f := newGroupBatchFixture(t, mode)
+			if w := f.post(t, `{"unset":[null]}`); w.Code != http.StatusBadRequest ||
+				!strings.Contains(w.Body.String(), "unset[0]: null is not accepted here") {
+				t.Errorf("status = %d, want 400 naming the null; body: %s", w.Code, w.Body.String())
+			}
+		})
 		t.Run(string(mode)+"/unset not an array", func(t *testing.T) {
 			f := newGroupBatchFixture(t, mode)
 			if w := f.post(t, `{"unset":{"_routing":true}}`); w.Code != http.StatusBadRequest ||

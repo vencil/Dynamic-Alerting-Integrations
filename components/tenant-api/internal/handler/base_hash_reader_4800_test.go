@@ -33,7 +33,7 @@ func askCustomAlerts(t *testing.T, body string, baseHash []string) *httptest.Res
 		req.Header.Add(BaseHashHeader, v)
 	}
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenantCustomAlerts(f.deps()), f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+	wrapWithRBACMiddleware(PutTenantCustomAlerts(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 	return w
 }
 
@@ -107,7 +107,8 @@ func TestBaseHash_CustomAlertsRequiresTheHeader(t *testing.T) {
 }
 
 // TestBaseHash_ReadInOneFile: the header is named — by the constant or its
-// text — only in tenant_put.go, which holds readBaseHash and baseHashSent.
+// text — only in tenant_put.go, which holds judgeBaseHash and readBaseHash
+// (a route's declaration, body.go, decides which of them judges it).
 // A second reader would be a second rule; this finds it, outside tests,
 // anywhere in the module.
 func TestBaseHash_ReadInOneFile(t *testing.T) {
@@ -151,7 +152,7 @@ func TestBaseHash_ReadInOneFile(t *testing.T) {
 	}
 	for _, p := range found {
 		if filepath.Base(p) != "tenant_put.go" || filepath.Base(filepath.Dir(p)) != "handler" {
-			t.Errorf("%s names X-DA-Base-Hash; read it through readBaseHash / baseHashSent (tenant_put.go)", p)
+			t.Errorf("%s names X-DA-Base-Hash; read it through judgeBaseHash / readBaseHash (tenant_put.go), declared on the route (WithBaseHash)", p)
 		}
 	}
 }

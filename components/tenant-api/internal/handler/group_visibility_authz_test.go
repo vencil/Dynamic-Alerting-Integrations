@@ -78,7 +78,7 @@ func TestPutGroup_StoredMembersGateTheReplace(t *testing.T) {
 	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": visGroupsYAML})
 	d := f.deps()
 
-	w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-mixed",
+	w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-mixed",
 		`{"label":"x","members":["`+orgEnfTenantIn+`"]}`)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("PUT dropping a foreign member: status = %d, want 403; body=%s", w.Code, w.Body.String())
@@ -90,7 +90,7 @@ func TestPutGroup_StoredMembersGateTheReplace(t *testing.T) {
 		t.Errorf("403 does not say a hidden member blocked it: %s", w.Body.String())
 	}
 
-	w = visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-mixed", "")
+	w = visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-mixed", "")
 	if w.Code != http.StatusForbidden {
 		t.Errorf("DELETE after the refused PUT: status = %d, want 403; body=%s", w.Code, w.Body.String())
 	}
@@ -112,7 +112,7 @@ func TestPutGroup_EmptyMembersCannotStripAForeignGroup(t *testing.T) {
 	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": visGroupsYAML})
 	d := f.deps()
 
-	w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-out", `{"label":"x","members":[]}`)
+	w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-out", `{"label":"x","members":[]}`)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", w.Code, w.Body.String())
 	}
@@ -136,13 +136,13 @@ func TestPutGroup_WritableStoredMembersStillReplace(t *testing.T) {
 	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": "groups:\n  g-in:\n    label: In\n    members: [" + orgEnfTenantIn + ", " + orgEnfTenantIn + "]\n"})
 	d := f.deps()
 
-	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-in", `{"label":"y","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
+	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-in", `{"label":"y","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
 		t.Fatalf("replace with writable stored members: status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
 	if got := storedMembers(t, f, "g-in"); len(got) != 1 {
 		t.Errorf("g-in members on disk = %v, want the replaced list", got)
 	}
-	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new", `{"label":"n","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
+	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new", `{"label":"n","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
 		t.Errorf("create: status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
 }
@@ -155,7 +155,7 @@ func TestDeleteGroup_403DoesNotNameUnreadableMembers(t *testing.T) {
 	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": visGroupsYAML})
 	d := f.deps()
 
-	w := visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-mixed", "")
+	w := visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-mixed", "")
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
 	}
@@ -187,7 +187,7 @@ func TestDeleteGroup_403NamesReadableAndAcknowledgesHidden(t *testing.T) {
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	req.Header.Set("X-Forwarded-Groups", orgEnfGroup+",ro-extra")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(DeleteGroup(d), f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
@@ -214,8 +214,8 @@ func TestDeleteGroup_InLockVisibilityUsesTheFileNotTheSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	hidden := visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-mixed", "")
-	missing := visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-none", "")
+	hidden := visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-mixed", "")
+	missing := visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-none", "")
 	if hidden.Code != http.StatusNotFound ||
 		strings.ReplaceAll(hidden.Body.String(), "g-mixed", "<id>") != strings.ReplaceAll(missing.Body.String(), "g-none", "<id>") {
 		t.Errorf("stale-snapshot DELETE = %d %s; missing group = %d %s — want the same 404",
@@ -246,9 +246,12 @@ func TestGroupInvisible_AnsweredLikeMissing(t *testing.T) {
 	}
 	calls := []call{
 		{"GET", GetGroup(d), rbac.PermRead, "GET", ""},
-		{"DELETE", DeleteGroup(d), rbac.PermWrite, "DELETE", ""},
+		{"DELETE", DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", ""},
 		{"batch", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{"patch":{"_silent_mode":"warning"}}`},
 		{"batch empty patch", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{"patch":{}}`},
+		// #4821: the route refuses a body that is not JSON before the
+		// handler runs, the same 400 for every group id — equal answers, so
+		// nothing confirmed; the rule above (hidden == missing) still holds.
 		{"batch bad JSON", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{`},
 	}
 	for _, c := range calls {
@@ -260,7 +263,11 @@ func TestGroupInvisible_AnsweredLikeMissing(t *testing.T) {
 			t.Errorf("%s: invisible group = %d %s; missing group = %d %s — they must not differ",
 				c.name, hidden.Code, hidden.Body.String(), missing.Code, missing.Body.String())
 		}
-		if hidden.Code != http.StatusNotFound {
+		if want := http.StatusNotFound; c.name == "batch bad JSON" {
+			if hidden.Code != http.StatusBadRequest {
+				t.Errorf("%s: invisible group status = %d, want the route's 400", c.name, hidden.Code)
+			}
+		} else if hidden.Code != want {
 			t.Errorf("%s: invisible group status = %d, want 404", c.name, hidden.Code)
 		}
 	}
@@ -314,7 +321,7 @@ func TestListGroups_EmptyGroupVisibleToUnrestrictedAdminOnly(t *testing.T) {
 	if w := call(GetGroup(d), rbac.PermRead, "GET", "/api/v1/groups/g-empty", "platform-admins"); w.Code != http.StatusOK {
 		t.Errorf("GET as unrestricted admin = %d %s, want 200", w.Code, w.Body.String())
 	}
-	if w := call(DeleteGroup(d), rbac.PermWrite, "DELETE", "/api/v1/groups/g-empty", "platform-admins"); w.Code != http.StatusOK {
+	if w := call(DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "/api/v1/groups/g-empty", "platform-admins"); w.Code != http.StatusOK {
 		t.Errorf("DELETE as unrestricted admin = %d %s, want 200", w.Code, w.Body.String())
 	}
 }

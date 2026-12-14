@@ -106,7 +106,7 @@ func snapshotRefs(t *testing.T, dir string) map[string]string {
 func putTenantDirect(t *testing.T, dir string) *httptest.ResponseRecorder {
 	t.Helper()
 	h := wrapWithRBACMiddleware(
-		PutTenant(&Deps{Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}),
+		PutTenant(&Deps{Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}).ServeHTTP,
 		permissiveRBACManager(t), rbac.PermWrite, PathID)
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 		bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"disable\"\n"))

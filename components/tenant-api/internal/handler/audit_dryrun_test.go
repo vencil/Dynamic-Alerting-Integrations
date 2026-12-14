@@ -136,7 +136,7 @@ func newDryRunFixture(t *testing.T) *Deps {
 // dryRunBody wraps a candidate YAML in the request envelope.
 func dryRunBody(t *testing.T, candidateYAML string) string {
 	t.Helper()
-	b, err := json.Marshal(DryRunRequest{Candidate: &DryRunCandidate{RbacYAML: &candidateYAML}})
+	b, err := json.Marshal(DryRunRequest{Candidate: DryRunCandidate{RbacYAML: candidateYAML}})
 	if err != nil {
 		t.Fatalf("marshal dry-run body: %v", err)
 	}
@@ -271,8 +271,8 @@ func TestDryRun_AuthorizedCaller400s(t *testing.T) {
 			`{"candidate":{"rbac_yaml":"groups: []\n"},"tenant_orgs_yaml":"x"}`, "", "invalid JSON: "},
 		{"unknown candidate field", dryrunTenantLabeled, "",
 			`{"candidate":{"rbac_yaml":"groups: []\n","tenant_orgs_yaml":"x"}}`, "", "invalid JSON: "},
-		{"missing candidate", dryrunTenantLabeled, "", "{}", "", "candidate.rbac_yaml is required"},
-		{"missing rbac_yaml", dryrunTenantLabeled, "", `{"candidate":{}}`, "", "candidate.rbac_yaml is required"},
+		{"missing candidate", dryrunTenantLabeled, "", "{}", "", "invalid JSON: $.candidate: required, and not given"},
+		{"missing rbac_yaml", dryrunTenantLabeled, "", `{"candidate":{}}`, "", "invalid JSON: $.candidate.rbac_yaml: required, and not given"},
 		{"candidate invalid — undeclared org-scope key", dryrunTenantLabeled, "",
 			dryRunBody(t, "groups:\n  - name: dryrun-x\n    tenants: [\"*\"]\n    permissions: [read]\n    org-scope: team\n"),
 			string(errcode.CandidateInvalid), "is not injected by the oauth2-proxy config"},

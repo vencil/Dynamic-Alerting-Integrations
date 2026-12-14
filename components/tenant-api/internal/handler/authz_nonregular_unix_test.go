@@ -294,7 +294,7 @@ func putTenantBody(tenantID string) string {
 func (f *nonRegularFixture) assertOtherTenantRefusedWholeTree(t *testing.T) {
 	t.Helper()
 	before := f.state(t)
-	w, took := f.serve(t, PutTenant(f.d), rbac.PermWrite,
+	w, took := f.serve(t, PutTenant(f.d).ServeHTTP, rbac.PermWrite,
 		"PUT", "/api/v1/tenants/"+regularTenantID, regularTenantID, putTenantBody(regularTenantID))
 	if took >= immediate {
 		t.Errorf("answered after %v, want under %v", took, immediate)
@@ -314,7 +314,7 @@ func TestPutTenant_NonRegularTenantFileRefusedAtOnce(t *testing.T) {
 			f := newNonRegularFixture(t, kind.make)
 			before := f.state(t)
 
-			w, took := f.serve(t, PutTenant(f.d), rbac.PermWrite,
+			w, took := f.serve(t, PutTenant(f.d).ServeHTTP, rbac.PermWrite,
 				"PUT", "/api/v1/tenants/"+nonRegularTenantID, nonRegularTenantID, putTenantBody(nonRegularTenantID))
 			f.assertNotRegularRefusal(t, w, took)
 			f.assertNothingWritten(t, before)
@@ -331,7 +331,7 @@ func TestPutTenantCustomAlerts_NonRegularTenantFileRefusedAtOnce(t *testing.T) {
 			f := newNonRegularFixture(t, kind.make)
 			before := f.state(t)
 
-			w, took := f.serveWithBaseHash(t, PutTenantCustomAlerts(f.d), rbac.PermWrite,
+			w, took := f.serveWithBaseHash(t, PutTenantCustomAlerts(f.d).ServeHTTP, rbac.PermWrite,
 				"PUT", "/api/v1/tenants/"+nonRegularTenantID+"/custom-alerts", nonRegularTenantID,
 				"0000000000000000", `{"custom_alerts":[]}`)
 			f.assertNotRegularRefusal(t, w, took)

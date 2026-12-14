@@ -291,6 +291,7 @@ func TestOversizeBatchCarriesAnErrorCode(t *testing.T) {
 	rbacMgr := unrestrictedRBAC(t)
 	h := asUnrestricted(rbacMgr, batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect}))
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	h(w, req)
 	var resp map[string]any
@@ -393,6 +394,7 @@ func TestBatchBodyCapIsInclusiveAndHonoursTheGlobalCap(t *testing.T) {
 				MaxBatchBodyBytes: tc.batch, MaxBodyBytes: tc.global})
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch",
 				bytes.NewBufferString(body))
+			req.Header.Set("Content-Type", "application/json")
 			req = setRequestIdentity(req, "a@a.com")
 			w := httptest.NewRecorder()
 			h(w, req)
@@ -443,7 +445,7 @@ func TestDryRunAndWriteAgreeOnDocumentSize(t *testing.T) {
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate",
 		"id", "db-a", bytes.NewBufferString(oversize))
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	var resp ValidateResponse
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
@@ -622,6 +624,7 @@ func TestUnboundedMapsAreRejectedBeforeTheWriteLock(t *testing.T) {
 		h := batchRoute(&Deps{Writer: newTestWriter(configDir), ConfigDir: configDir,
 			RBAC: permissiveRBACManager(t), WriteMode: WriteModeDirect})
 		req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(b.String()))
+		req.Header.Set("Content-Type", "application/json")
 		req = setRequestIdentity(req, "a@a.com")
 		w := httptest.NewRecorder()
 		h(w, req)
@@ -690,7 +693,7 @@ func TestUnboundedMapsAreRejectedBeforeTheWriteLock(t *testing.T) {
 			bytes.NewBufferString(b.String()))
 		req = setRequestIdentity(req, "a@a.com")
 		w := httptest.NewRecorder()
-		h(w, req)
+		h.ServeHTTP(w, req)
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("a 21-filter group write was not refused: status=%d body=%.200s",
 				w.Code, w.Body.String())

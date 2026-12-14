@@ -14,11 +14,18 @@ package main
 // r.URL.RawQuery, url.ParseQuery and r.Form* are refused by golangci
 // forbidigo outside this file and pkg/strictquery as well.
 //
+// The body is declared the same way: a route that reads one says
+// takesBody (only /simulate, which reads and judges it itself); every other
+// route answers a non-empty body — `{}` and whitespace included — with 400
+// before its handler runs, so a body a caller believes was read is never
+// dropped unread (tenant-api's routes hold the same rule).
+//
 // The method is part of the pattern (Go 1.22 ServeMux): "GET" also answers
 // HEAD, and another method gets the mux's 405 with an Allow header, before
 // the query is read.
 
 import (
+	"io"
 	"net/http"
 
 	"github.com/vencil/threshold-exporter/pkg/strictquery"
@@ -33,7 +40,10 @@ type route struct {
 	query *strictquery.Spec
 	// queryIgnored: the route reads no query and judges none.
 	queryIgnored bool
-	serve        func(w http.ResponseWriter, r *http.Request, q strictquery.Values)
+	// takesBody: the route reads a request body; without it, a non-empty
+	// one is a 400.
+	takesBody bool
+	serve     func(w http.ResponseWriter, r *http.Request, q strictquery.Values)
 }
 
 // takesNoQuery adapts a handler that reads no query.
@@ -53,13 +63,18 @@ func routes(manager *ConfigManager, collector *ThresholdCollector) []route {
 		{pattern: "GET /api/v1/config", query: &configViewQuery, serve: configViewHandler(manager)},
 		// Ephemeral simulate primitive. Stateless — no shared writer to
 		// manager, no disk IO; safe to colocate with the read-only API.
-		{pattern: "POST /api/v1/tenants/simulate", query: &noQuery, serve: takesNoQuery(simulateHandler())},
+		{pattern: "POST /api/v1/tenants/simulate", query: &noQuery, takesBody: true, serve: takesNoQuery(simulateHandler())},
 	}
 }
 
-// handler is the route as an http.Handler: the query judged, then serve.
+// handler is the route as an http.Handler: the query and the body judged,
+// then serve.
 func (rt route) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !rt.takesBody && !bodyIsEmpty(r) {
+			http.Error(w, "this endpoint takes no request body; send the request without one", http.StatusBadRequest)
+			return
+		}
 		if rt.queryIgnored {
 			rt.serve(w, r, strictquery.Values{})
 			return
@@ -71,6 +86,16 @@ func (rt route) handler() http.Handler {
 		}
 		rt.serve(w, r, q)
 	})
+}
+
+// bodyIsEmpty reports whether r carries no body: it reads at most one byte
+// (a body that cannot be read counts as one).
+func bodyIsEmpty(r *http.Request) bool {
+	if r.Body == nil || r.Body == http.NoBody {
+		return true
+	}
+	_, err := io.ReadAtLeast(r.Body, make([]byte, 1), 1)
+	return err == io.EOF
 }
 
 // buildMux wires the routing table for the read-only API + simulate

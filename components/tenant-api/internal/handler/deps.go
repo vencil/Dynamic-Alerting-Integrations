@@ -211,12 +211,11 @@ type Deps struct {
 	readyLog *slog.Logger
 
 	// MaxBodyBytes caps the request body of the non-batch write
-	// handlers. Every handler, federation included, reads its body
-	// through the request_body helpers, which answer a body over its
-	// cap with 413 rather than reading a truncated prefix (#2778):
-	// readLimitedBody / ReadLimitedBody under this cap, the batch
-	// endpoints readBodyWithin under BatchBodyLimit(), recipe preview
-	// readBodyCapped under its own cap (recipepreview.MaxRequestBytes).
+	// handlers. Every route that takes a body, federation included,
+	// reads it under a declared cap (body.go), answering a body over it
+	// with 413 rather than reading a truncated prefix (#2778, #4821):
+	// Deps.WriteBodyCap under this cap, BatchBodyCap under
+	// BatchBodyLimit(), recipe preview under recipepreview.MaxRequestBytes.
 	// forbidigo keeps any other read of r.Body out of internal/handler
 	// (.golangci.yml, #2778). Wired from `TA_MAX_BODY_BYTES`
 	// (default 1 MiB; see DefaultMaxBodyBytes / MaxBodyBytesFromEnv

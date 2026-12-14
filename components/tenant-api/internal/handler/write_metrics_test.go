@@ -50,6 +50,9 @@ func wmTree() map[string]string {
 }
 
 func wmServe(d *Deps, h http.HandlerFunc, req *http.Request) *httptest.ResponseRecorder {
+	if req.Header.Get("Content-Type") == "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -62,7 +65,7 @@ func wmPut(d *Deps, body, baseHash string) *httptest.ResponseRecorder {
 	if baseHash != "" {
 		req.Header.Set(BaseHashHeader, baseHash)
 	}
-	return wmServe(d, PutTenant(d), req)
+	return wmServe(d, PutTenant(d).ServeHTTP, req)
 }
 
 func wmBatch(d *Deps, query string) *httptest.ResponseRecorder {
@@ -453,12 +456,12 @@ func TestWriteResults_ClientGone(t *testing.T) {
 			dir := seedGitTree(t, wmTree())
 			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/t-a", "id", "t-a", bytes.NewBufferString(update))
-			return wmServe(d, PutTenant(d), withCtx(t, req, deadline)).Code, d.WriteResults
+			return wmServe(d, PutTenant(d).ServeHTTP, withCtx(t, req, deadline)).Code, d.WriteResults
 		}},
 		{"PR-mode PUT", func(t *testing.T, deadline bool) (int, *WriteResults) {
 			d := wmPRDeps(t, seedGitTree(t, wmTree()), openedPR)
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/t-a", "id", "t-a", bytes.NewBufferString(update))
-			return wmServe(d, PutTenant(d), withCtx(t, req, deadline)).Code, d.WriteResults
+			return wmServe(d, PutTenant(d).ServeHTTP, withCtx(t, req, deadline)).Code, d.WriteResults
 		}},
 		{"custom alerts", func(t *testing.T, deadline bool) (int, *WriteResults) {
 			dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
@@ -467,7 +470,7 @@ func TestWriteResults_ClientGone(t *testing.T) {
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBufferString(caBody))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(caTenantYAML)))
-			return servePopulatingRBAC(t, PutTenantCustomAlerts(d), withCtx(t, req, deadline), "alice@example.com", []string{"dba"}).Code, d.WriteResults
+			return servePopulatingRBAC(t, PutTenantCustomAlerts(d).ServeHTTP, withCtx(t, req, deadline), "alice@example.com", []string{"dba"}).Code, d.WriteResults
 		}},
 		{"direct batch", func(t *testing.T, deadline bool) (int, *WriteResults) {
 			dir := seedGitTree(t, wmTree())

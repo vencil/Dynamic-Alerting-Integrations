@@ -87,24 +87,21 @@ type ValidateResponse struct {
 // @Description The request is read as PUT reads it (#4768): X-DA-Base-Hash is judged as PUT judges it — a stale one is valid: false with
 // @Description PUT's 409 text and code: CONFLICT; two lines or a malformed value is PUT's 400, any value in PR write mode PUT's 501.
 // @Tags        tenants
-// @Accept      application/yaml
 // @Produce     json
 // @Param       id    path     string true  "Tenant ID"
-// @Param       body  body     string true  "Tenant YAML content"
-// @Param       X-DA-Base-Hash header string false "The precondition PUT would judge (#4768): a stale one is valid: false with code CONFLICT; 400 when malformed or given on two lines; 501 in PR mode"
 // @Success     200   {object} ValidateResponse
 // @Failure     400   {object} ErrorResponse
 // @Failure     413   {object} ErrorResponse
 // @Failure     501   {object} ErrorResponse "X-DA-Base-Hash in PR write-back mode (#4768), as PUT"
 // @Router      /api/v1/tenants/{id}/validate [post]
-func ValidateTenant(d *Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func ValidateTenant(d *Deps) *BodyRoute {
+	return RawBody("application/yaml", d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, raw []byte) {
 		// #3062: PUT's refusal sequence (tenant_put_plan.go). A refusal of
 		// the request itself (the id, the body's size) is this route's own
 		// 400 / 413; every other refusal is the verdict — valid: false with
 		// the text PUT answers it with.
 		verdict := &verdictCapture{}
-		plan, ok := planPut(w, verdict, r, d, endpointValidate)
+		plan, ok := planPut(w, verdict, r, d, endpointValidate, raw)
 		if !ok {
 			if verdict.status != 0 {
 				writeJSON(w, http.StatusOK, ValidateResponse{Valid: false, Warnings: verdict.validateWarnings(),
@@ -156,7 +153,7 @@ func ValidateTenant(d *Deps) http.HandlerFunc {
 			Judged:    judged,
 			NotJudged: notJudged,
 		})
-	}
+	}).WithBaseHash(Optional, "The precondition PUT would judge (#4768): a stale one is valid: false with code CONFLICT; 400 when malformed or given on two lines; 501 in PR mode")
 }
 
 // msgTenantFileUnresolved is the fixed text for any other pre-validation

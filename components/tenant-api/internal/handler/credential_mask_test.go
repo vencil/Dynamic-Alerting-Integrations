@@ -103,11 +103,11 @@ func (f *maskFixture) get(t *testing.T, groups string) *httptest.ResponseRecorde
 }
 
 func (f *maskFixture) diff(t *testing.T, groups, proposed string) *httptest.ResponseRecorder {
-	return f.call(t, DiffTenant(f.d), rbac.PermRead, "POST", "/api/v1/tenants/"+maskTenantID+"/diff", groups, proposed)
+	return f.call(t, DiffTenant(f.d).ServeHTTP, rbac.PermRead, "POST", "/api/v1/tenants/"+maskTenantID+"/diff", groups, proposed)
 }
 
 func (f *maskFixture) put(t *testing.T, groups, body string) *httptest.ResponseRecorder {
-	return f.call(t, PutTenant(f.d), rbac.PermWrite, "PUT", "/api/v1/tenants/"+maskTenantID, groups, body)
+	return f.call(t, PutTenant(f.d).ServeHTTP, rbac.PermWrite, "PUT", "/api/v1/tenants/"+maskTenantID, groups, body)
 }
 
 func (f *maskFixture) onDisk(t *testing.T) string {
@@ -478,7 +478,7 @@ func TestCredentialMask_PutRefusesPlaceholder(t *testing.T) {
 	}
 
 	// The dry-run gives the same verdict as the PUT.
-	w := f.call(t, ValidateTenant(f.d), rbac.PermRead, "POST", "/api/v1/tenants/"+maskTenantID+"/validate", "writers", masked)
+	w := f.call(t, ValidateTenant(f.d).ServeHTTP, rbac.PermRead, "POST", "/api/v1/tenants/"+maskTenantID+"/validate", "writers", masked)
 	if m := decodeJSON(t, w); m["valid"] != false || !strings.Contains(w.Body.String(), "placeholder") {
 		t.Errorf("/validate of the masked raw_yaml: %d %s, want valid=false naming the placeholder", w.Code, w.Body.String())
 	}

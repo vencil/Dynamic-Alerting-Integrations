@@ -2022,12 +2022,18 @@ jobs:
         working-directory: components/tenant-api
         # #3272: swag does not write the ErrorResponse Extra fields declared in
         # internal/errcode; gen-error-contract adds them (as `make api-docs`).
-        # #4802: nor the query parameters — the routes declare those, and the
-        # cmd/server test that walks the router writes them.
+        # #4802 / #4821: nor the request (query, body, consumes,
+        # X-DA-Base-Hash) — the routes declare those, and the cmd/server test
+        # that walks the router writes them; its first run writes the body
+        # types' anchor files for swag, removed once swag has run. Keep in
+        # step with the Makefile api-docs target.
         run: |
+          trap 'find internal cmd -name zz_apidoc_body_anchor.go -delete' EXIT
+          TENANT_API_WRITE_API_DOCS=anchors go test ./cmd/server -run '^TestAPIDocsRequests$' -count=1
           swag init -g cmd/server/main.go -o ./docs --parseInternal --parseDependency
+          find internal cmd -name zz_apidoc_body_anchor.go -delete
           go run ./cmd/gen-error-contract
-          TENANT_API_WRITE_API_DOCS=1 go test ./cmd/server -run '^TestAPIDocsQueryParameters$' -count=1
+          TENANT_API_WRITE_API_DOCS=1 go test ./cmd/server -run '^TestAPIDocsRequests$' -count=1
 
       - name: Verify OpenAPI spec is up-to-date (drift check)
         run: |

@@ -35,10 +35,20 @@ const previewMaxBody = recipepreview.MaxRequestBytes
 // RecipePreviewRequest is the body of POST /api/v1/tenants/{id}/recipe-preview.
 // The tenant is the path's: the one the caller was authorized to read.
 type RecipePreviewRequest struct {
-	// Recipe is one ADR-024 recipe, as the portal's recipe form writes it.
-	Recipe map[string]any `json:"recipe" swaggertype:"object"`
-	// Scenario is the synthetic input, e.g. {"value": 1500}.
-	Scenario map[string]any `json:"scenario,omitempty" swaggertype:"object"`
+	// Recipe is one ADR-024 recipe, as the portal's recipe form writes it: a
+	// non-empty object, handed to the container as sent.
+	Recipe json.RawMessage `json:"recipe" binding:"required" swaggertype:"object"`
+	// Scenario is the synthetic input, e.g. {"value": 1500}: an object.
+	Scenario json.RawMessage `json:"scenario,omitempty" swaggertype:"object"`
+}
+
+// previewBodyCap is recipe preview's own cap: the container's limit
+// (PREVIEW_MAX_BODY_BYTES), answered here as a 413 rather than relayed as its
+// 400 — through the shared overflow-detecting reader (#2778).
+func previewBodyCap(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	return readBodyCapped(w, r, previewMaxBody, func(int) string {
+		return fmt.Sprintf("a recipe preview request is at most %d bytes", previewMaxBody)
+	})
 }
 
 // RecipePreviewState is one severity's verdict.
@@ -70,10 +80,8 @@ type RecipePreviewResponse struct {
 // @Summary     Would-fire preview of one recipe for a tenant
 // @Description Answers whether one ADR-024 recipe would fire for a scenario value, through the platform's own compiler and promtool, in the recipe-preview container of tenant-api's pod. Needs read permission on the tenant. 429 PREVIEW_BUSY (reason busy, deadline or no_time) and 503 PREVIEW_UNAVAILABLE carry Retry-After; 503 PREVIEW_NOT_CONFIGURED means the deployment has no recipe-preview container.
 // @Tags        tenants
-// @Accept      json
 // @Produce     json
 // @Param       id   path     string               true "Tenant ID"
-// @Param       body body     RecipePreviewRequest true "Recipe and scenario"
 // @Success     200  {object} RecipePreviewResponse
 // @Failure     400  {object} ErrorResponse
 // @Failure     401  {object} ErrorResponse
@@ -82,32 +90,12 @@ type RecipePreviewResponse struct {
 // @Failure     429  {object} ErrorResponse
 // @Failure     503  {object} ErrorResponse
 // @Router      /api/v1/tenants/{id}/recipe-preview [post]
-func PreviewRecipe(d *Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func PreviewRecipe(d *Deps) *BodyRoute {
+	return JSONBody(previewBodyCap, func(w http.ResponseWriter, r *http.Request, in *RecipePreviewRequest) {
 		id := PathID(r)
 		if d == nil || d.RecipePreview == nil {
 			WriteKind(w, r, errkind.PreviewNotConfigured,
 				"recipe preview is not configured on this deployment")
-			return
-		}
-		// The container's own limit (PREVIEW_MAX_BODY_BYTES), answered here
-		// as a 413 rather than relayed as its 400 — through the shared
-		// overflow-detecting reader (#2778), under this endpoint's own cap
-		// rather than d.MaxBody().
-		raw, ok := readBodyCapped(w, r, previewMaxBody, func(int) string {
-			return fmt.Sprintf("a recipe preview request is at most %d bytes", previewMaxBody)
-		})
-		if !ok {
-			return
-		}
-		var in struct {
-			Recipe   json.RawMessage `json:"recipe"`
-			Scenario json.RawMessage `json:"scenario"`
-		}
-		// One JSON object and nothing after it; a name given twice is refused
-		// at any depth, recipe included — the container would read it its
-		// own way.
-		if !decodeBody(w, r, raw, &in) {
 			return
 		}
 		if !nonEmptyObject(in.Recipe) {
@@ -148,7 +136,7 @@ func PreviewRecipe(d *Deps) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(verdict)
 		_, _ = w.Write([]byte("\n"))
-	}
+	})
 }
 
 func isObject(raw json.RawMessage) bool {

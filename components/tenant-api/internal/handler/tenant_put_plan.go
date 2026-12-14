@@ -102,7 +102,7 @@ type putPlan struct {
 // a base hash PR mode cannot honour — go to rw;
 // every other refusal goes to verdict (rw for PUT and /diff, a
 // verdictCapture for /validate). ok is false once a refusal was written.
-func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEndpoint) (*putPlan, bool) {
+func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEndpoint, raw []byte) (*putPlan, bool) {
 	tenantID := PathID(r)
 	p := &putPlan{tenantID: tenantID}
 
@@ -118,11 +118,12 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 			return nil, false
 		}
 		p.masked = true // #1560: canSeeCredentials is this very predicate
-		if baseHashSent(r) {
+		if _, sent := RequestBaseHash(r); sent {
 			// A caller who may not write {id} is shown no source_hash
 			// (#1560): judging a hash it guessed would confirm a guess of
-			// the masked credentials. Any X-DA-Base-Hash, however many
-			// lines or whatever its value, gets the 403 PUT gives this
+			// the masked credentials. Any X-DA-Base-Hash the route took
+			// (one line, a source_hash's shape: the route refused any
+			// other with 400, whoever sent it) gets the 403 PUT gives this
 			// caller at this same gate.
 			WriteJSONErrorWithCode(verdict, r, http.StatusForbidden, errcode.Forbidden, orgWriteDeniedText(tenantID))
 			return nil, false
@@ -138,20 +139,13 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 		}
 	}
 
-	// #4768: the request, read here once for the three endpoints, so a
-	// preview reads exactly what PUT reads: the X-DA-Base-Hash precondition,
-	// then the body — the tenant YAML as PUT writes it, whatever the
-	// Content-Type says.
-	baseHash, ok := readBaseHash(rw, r, false)
-	if !ok {
-		return nil, false
-	}
-	p.baseHash = baseHash
-	raw, ok := readLimitedBody(rw, r, d)
-	if !ok {
-		return nil, false
-	}
+	// #4768: the request, read by the route alike for the three endpoints
+	// (RawBody, WithBaseHash(Optional)), so a preview reads exactly what PUT
+	// reads: the X-DA-Base-Hash precondition, then the body — the tenant
+	// YAML as PUT writes it, whatever the Content-Type says.
+	p.baseHash, _ = RequestBaseHash(r)
 	body := string(raw)
+	var ok bool
 	p.body = body
 
 	// #1597 follow-up: the gate above authorized against the tenant's

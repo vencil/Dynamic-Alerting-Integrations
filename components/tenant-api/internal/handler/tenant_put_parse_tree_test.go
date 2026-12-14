@@ -33,7 +33,7 @@ func TestPutTenant_ParseTreeRefusedBodyIs400(t *testing.T) {
 			configDir := setupConfigDir(t, nil)
 			h := PutTenant(&Deps{Writer: newTestWriter(configDir), WriteMode: WriteModeDirect})
 			w := httptest.NewRecorder()
-			h(w, newRequestWithChiParam("PUT", "/api/v1/tenants/t1", "id", "t1", bytes.NewBufferString(c.body)))
+			h.ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/t1", "id", "t1", bytes.NewBufferString(c.body)))
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body: %s", w.Code, w.Body.String())
 			}

@@ -148,7 +148,7 @@ func TestFederationStateWrites_IgnoreTheGitTree(t *testing.T) {
 					RBAC:             newRBACManager(t, platformAdminRBAC),
 				}
 			},
-			h: PutFederationPolicy,
+			h: asHandlerFunc(PutFederationPolicy),
 			req: func(t *testing.T) *http.Request {
 				return fedReq(t, "PUT", "/api/v1/federation/policy", "", "", `{"whitelist":[{"metric":"mysql_up"}]}`)
 			},
@@ -166,7 +166,7 @@ func TestFederationStateWrites_IgnoreTheGitTree(t *testing.T) {
 					RBAC: newRBACManager(t, scopedAdminRBAC),
 				}
 			},
-			h: PutTenantFederation,
+			h: asHandlerFunc(PutTenantFederation),
 			req: func(t *testing.T) *http.Request {
 				return fedReq(t, "PUT", "/api/v1/tenants/"+tenant+"/federation", "id", tenant, `{"metrics":["mysql_up"]}`)
 			},
@@ -184,7 +184,7 @@ func TestFederationStateWrites_IgnoreTheGitTree(t *testing.T) {
 					Accounts:   account.NewAllocator(st, nil),
 				}
 			},
-			h: CreateFederationToken,
+			h: asHandlerFunc(CreateFederationToken),
 			req: func(t *testing.T) *http.Request {
 				return fedReq(t, "POST", "/api/v1/federation/tokens", "", "", `{"tenant_id":"`+tenant+`","capability":"logs"}`)
 			},

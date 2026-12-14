@@ -97,7 +97,7 @@ func viewsBarCall(t *testing.T, d *Deps, method, group, org string) *httptest.Re
 		req = newRequestWithChiParam("PUT", "/api/v1/views/"+viewsBarNewID, "id", viewsBarNewID,
 			bytes.NewBufferString(`{"label":"Fresh","filters":{"environment":"staging"}}`))
 		req.Header.Set("Content-Type", "application/json")
-		h, perm = PutView(d), rbac.PermWrite
+		h, perm = PutView(d).ServeHTTP, rbac.PermWrite
 	case "DELETE":
 		req = newRequestWithChiParam("DELETE", "/api/v1/views/"+viewsBarSeedID, "id", viewsBarSeedID, nil)
 		h, perm = DeleteView(d), rbac.PermWrite
@@ -235,7 +235,7 @@ func TestViewsBar_ZeroGroupStates(t *testing.T) {
 			t.Errorf("bare ListViews 403 body carries view content: %s", w.Body.String())
 		}
 		pw := httptest.NewRecorder()
-		PutView(d)(pw, newRequestWithChiParam("PUT", "/api/v1/views/"+viewsBarNewID, "id", viewsBarNewID,
+		PutView(d).ServeHTTP(pw, newRequestWithChiParam("PUT", "/api/v1/views/"+viewsBarNewID, "id", viewsBarNewID,
 			bytes.NewBufferString(`{"label":"Fresh","filters":{"environment":"staging"}}`)))
 		if pw.Code != http.StatusForbidden {
 			t.Fatalf("bare PutView: status = %d, want 403 with no _rbac.yaml; body=%s", pw.Code, pw.Body.String())

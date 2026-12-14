@@ -130,7 +130,7 @@ func TestPutTenantLogVisibility_MalformedBodyNeverResetsToDefault(t *testing.T) 
 	// A body without the key is told how to reset, not just that it failed.
 	d, _ := logVisDeps(t, logVisAdminRBAC)
 	w := executeWithRBAC(t, PutTenantLogVisibility(d), fedReq(t, "PUT", logVisPath, "id", logVisTenant, `{}`))
-	if !strings.Contains(w.Body.String(), `\"fields\" is required`) {
+	if !strings.Contains(w.Body.String(), `$.fields: required, and not given; send null for none`) {
 		t.Errorf(`{} should be refused as a missing "fields" key, body: %s`, w.Body.String())
 	}
 }

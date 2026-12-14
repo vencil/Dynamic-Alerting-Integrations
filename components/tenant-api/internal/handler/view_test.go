@@ -207,7 +207,7 @@ func TestPutView_Create(t *testing.T) {
 	setRequestIdentity(req, "test@example.com")
 
 	h := PutView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
-	w := executeWithRBAC(t, h, req)
+	w := executeWithRBAC(t, h.ServeHTTP, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PutView() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
@@ -275,7 +275,7 @@ func TestPutView_Update(t *testing.T) {
 	setRequestIdentity(req, "test@example.com")
 
 	h := PutView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
-	w := executeWithRBAC(t, h, req)
+	w := executeWithRBAC(t, h.ServeHTTP, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PutView() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
@@ -316,7 +316,7 @@ func TestPutView_MissingLabel(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	h := PutView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("PutView() status = %d, want %d", w.Code, http.StatusBadRequest)
@@ -345,7 +345,7 @@ func TestPutView_EmptyFilters(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	h := PutView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("PutView() status = %d, want %d", w.Code, http.StatusBadRequest)
@@ -365,7 +365,7 @@ func TestPutView_InvalidJSON(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	h := PutView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("PutView() status = %d, want %d, body: %s", w.Code, http.StatusBadRequest, w.Body.String())
@@ -507,7 +507,7 @@ func TestPutView_Conflict(t *testing.T) {
 	}
 
 	h := PutView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
-	w := executeWithRBAC(t, h, req)
+	w := executeWithRBAC(t, h.ServeHTTP, req)
 
 	// The request should succeed even if there was a pre-existing HEAD
 	// (actual conflict detection happens at the gitops layer)

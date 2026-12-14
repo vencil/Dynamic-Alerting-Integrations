@@ -153,7 +153,7 @@ func TestPutGroup_ForbiddenMember_Returns403(t *testing.T) {
 	req := newRequestWithChiParam("PUT", "/api/v1/groups/mixed", "id", "mixed",
 		bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
-	w := servePopulatingRBAC(t, PutGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: rbacMgr}), req,
+	w := servePopulatingRBAC(t, PutGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: rbacMgr}).ServeHTTP, req,
 		"alice@example.com", []string{"dba-team-a"})
 
 	if w.Code != http.StatusForbidden {
@@ -187,7 +187,7 @@ func TestPutGroup_AllMembersForbidden_ListsAllInError(t *testing.T) {
 	req := newRequestWithChiParam("PUT", "/api/v1/groups/forbidden", "id", "forbidden",
 		bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
-	w := servePopulatingRBAC(t, PutGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: rbacMgr}), req,
+	w := servePopulatingRBAC(t, PutGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: rbacMgr}).ServeHTTP, req,
 		"alice@example.com", []string{"unprivileged"})
 
 	if w.Code != http.StatusForbidden {
@@ -229,7 +229,7 @@ func TestDeleteGroup_ForbiddenMember_Returns403(t *testing.T) {
 `)
 
 	req := newRequestWithChiParam("DELETE", "/api/v1/groups/cross-team", "id", "cross-team", nil)
-	w := servePopulatingRBAC(t, DeleteGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: rbacMgr}), req,
+	w := servePopulatingRBAC(t, DeleteGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: rbacMgr}).ServeHTTP, req,
 		"alice@example.com", []string{"dba-team-a"})
 
 	if w.Code != http.StatusForbidden {
