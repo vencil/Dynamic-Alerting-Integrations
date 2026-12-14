@@ -951,7 +951,11 @@
   //
   // A view is a set of roles. ?role=a,b shows the union of the roles'
   // audiences and merges their tasks, each tool once (#962 LD-1). An empty
-  // set is every tool.
+  // set is every tool; in the URL it is the reserved value ?role=all (no
+  // role may be named "all": check_hub_registry.py), so a link to "every
+  // tool" says so and is not read as "no choice" by whoever opens it
+  // (#4839). "all" next to other names wins: ?role=all,tenant is every
+  // tool, and arrival rewrites it to ?role=all.
   //
   // Where the view comes from on arrival, the first that has one wins:
   //   1. the URL (?role=...): a shared or bookmarked link;
@@ -960,8 +964,8 @@
   //   3. a default derived from who the user is (#962 LD-5, deferred):
   //      identityDefault() is where it goes;
   //   4. none: every tool.
-  // After arrival the URL is the view: a saved or derived view is written
-  // into it (replaceState), so Back and Forward show what each entry
+  // After arrival the URL is the view: a saved or derived view, "every
+  // tool" included, is written into it (replaceState), so Back and Forward show what each entry
   // showed and the address bar can be shared as is. Each entry the page
   // has shown is marked in history.state (HUB_ENTRY); a reload of a marked
   // entry (the language switch reloads) is not an arrival: it shows the
@@ -981,10 +985,15 @@
       return names.indexOf(name) !== -1;
     });
   }
-  // The roles in ?role=, or null when it names none.
+  // The reserved ?role= value for "every tool" (#4839).
+  var ALL_ROLES = 'all';
+  // The roles in ?role= ([] = every tool, for ?role=all, also next to other
+  // names), or null when it names no known role.
   function urlRoles(search) {
     var raw = new URLSearchParams(search).get('role');
-    var roles = raw ? knownRoles(raw.split(',').map(function(s) { return s.trim(); })) : [];
+    var names = raw ? raw.split(',').map(function(s) { return s.trim(); }) : [];
+    if (names.indexOf(ALL_ROLES) !== -1) return [];
+    var roles = knownRoles(names);
     return roles.length ? roles : null;
   }
   // The saved choice: an array of roles ([] = every tool), or null.
@@ -1025,14 +1034,14 @@
     return roles ? { roles: roles, source: 'url' } : { roles: [], source: 'none' };
   }
 
-  // This page's URL with ?role= set to *roles* (removed for none).
+  // This page's URL with ?role= set to *roles* (?role=all for none).
   // Appended by hand, not with searchParams.set: that would write the
   // comma as %2C, and the link people copy should read ?role=a,b.
   function roleHref(roles) {
     var url = new URL(window.location.href);
     url.searchParams.delete('role');
     var search = url.search;
-    if (roles.length) search += (search ? '&' : '?') + 'role=' + roles.join(',');
+    search += (search ? '&' : '?') + 'role=' + (roles.length ? roles.join(',') : ALL_ROLES);
     return url.pathname + search + url.hash;
   }
   // *roles* with *name* added, or taken out if it is there.
@@ -1207,10 +1216,12 @@
       renderTools();
       var shown = history.state && history.state.hubView;
       var arrival = shown ? urlView() : arrivalView();
-      // A view that did not come from the URL is written into it, and the
-      // entry is marked as shown.
-      var href = arrival.source !== 'url' && arrival.roles.length
-        ? roleHref(arrival.roles) : window.location.href;
+      // A view that did not come from the URL is written into it ("every
+      // tool" as ?role=all), a ?role= with "all" in it is written as
+      // ?role=all, and the entry is marked as shown. With no view from
+      // anywhere (source none) the URL is left as it is.
+      var keep = arrival.source === 'none' || (arrival.source === 'url' && arrival.roles.length);
+      var href = keep ? window.location.href : roleHref(arrival.roles);
       history.replaceState(HUB_ENTRY, '', href);
       applyView(arrival);
     })

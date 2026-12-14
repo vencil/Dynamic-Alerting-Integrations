@@ -192,7 +192,7 @@ test.describe('Portal Home — role entries @critical', () => {
     await expect(page.locator('#all-tools')).toHaveAttribute('open', '');
   });
 
-  test('a shared ?role= link opens on that role; "Change role" clears it', async ({ page }) => {
+  test('a shared ?role= link opens on that role; "Change role" shows every tool as ?role=all', async ({ page }) => {
     await page.goto('./?role=platform');
     await waitForCards(page);
     const reg = await registry(page);
@@ -200,7 +200,7 @@ test.describe('Portal Home — role entries @critical', () => {
     await expect(page.locator('#task-cards a.task-card')).toHaveCount(3);
     await expect(page.locator('#task-cards a.task-card').first()).toContainText(platform.tasks[0].label.en);
     await page.locator('#role-clear').click();
-    await expect(page).not.toHaveURL(/role=/);
+    await expect(page).toHaveURL(/[?&]role=all$/);
     await expect(page.locator('#role-tasks')).toBeHidden();
   });
 
@@ -327,9 +327,9 @@ test.describe('Portal Home — view state (#962) @critical', () => {
     await roleCard(page, 'tenant').click();
     await expect(page).toHaveURL(/[?&]role=domain$/);
     await expect(roleCard(page, 'tenant')).toHaveAttribute('aria-current', 'false');
-    // Taking out the last role is every tool.
+    // Taking out the last role is every tool, and the URL says so (#4839).
     await roleCard(page, 'domain').click();
-    await expect(page).not.toHaveURL(/role=/);
+    await expect(page).toHaveURL(/[?&]role=all$/);
     await expect(page.locator('#role-tasks')).toBeHidden();
     await expect(page.locator('#all-tools')).toHaveAttribute('open', '');
   });
@@ -364,7 +364,9 @@ test.describe('Portal Home — view state (#962) @critical', () => {
     await arrive(page, './');
     await waitForView(page);
     await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'saved');
-    await expect(page).not.toHaveURL(/role=/);
+    // #4839: the saved "every tool" is written into the URL as ?role=all,
+    // so the address bar shared from here opens every tool for anyone.
+    await expect(page).toHaveURL(/[?&]role=all$/);
     await expect(page.locator('#role-tasks')).toBeHidden();
 
     // "Show every role's tools" saves the same.
@@ -427,6 +429,39 @@ test.describe('Portal Home — view state (#962) @critical', () => {
     await waitForView(page);
     await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'saved');
     await expect(roleCard(page, 'platform')).toHaveAttribute('aria-current', 'true');
+  });
+
+  // #4839: "every tool" is the reserved ?role=all. Opened by someone who
+  // saved a role, it shows every tool and leaves their saved role alone.
+  test('order: a shared ?role=all shows every tool and does not overwrite the saved role', async ({ page }) => {
+    await arrive(page, './');
+    await waitForView(page);
+    await roleCard(page, 'platform').click();
+    expect(JSON.parse((await saved(page))!)).toEqual({ v: 1, view: 'roles', roles: ['platform'] });
+
+    await arrive(page, './?role=all');
+    await waitForView(page);
+    await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'url');
+    await expect(page).toHaveURL(/[?&]role=all$/);
+    await expect(roleCard(page, 'platform')).toHaveAttribute('aria-current', 'false');
+    await expect(page.locator('#role-tasks')).toBeHidden();
+    await expect(page.locator('#all-tools')).toHaveAttribute('open', '');
+    expect(JSON.parse((await saved(page))!)).toEqual({ v: 1, view: 'roles', roles: ['platform'] });
+
+    // "all" next to roles wins, and the URL is rewritten to ?role=all.
+    await arrive(page, './?role=tenant,all');
+    await waitForView(page);
+    await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'url');
+    await expect(page).toHaveURL(/[?&]role=all$/);
+    await expect(roleCard(page, 'tenant')).toHaveAttribute('aria-current', 'false');
+    await expect(page.locator('#role-tasks')).toBeHidden();
+    expect(JSON.parse((await saved(page))!)).toEqual({ v: 1, view: 'roles', roles: ['platform'] });
+
+    // Control: the saved role still applies to a plain visit.
+    await arrive(page, './');
+    await waitForView(page);
+    await expect(page.locator('#roles')).toHaveAttribute('data-view-source', 'saved');
+    await expect(page).toHaveURL(/[?&]role=platform$/);
   });
 
   // After arrival each history entry is its URL: Back shows what that

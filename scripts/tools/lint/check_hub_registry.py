@@ -27,6 +27,9 @@ What it checks
    (not ``internal``) whose ``audience`` meets the role's, with a ``label``
    in both languages. A task the role cannot see is the bug this catches:
    the tenant entry once had no tenant tool for managing tenants.
+   A role may not be named ``all``: ``?role=all`` is the Hub's reserved
+   value for "every tool" (#4839), so a role by that name could never be
+   chosen from a link.
 
 Usage
 -----
@@ -66,6 +69,9 @@ TOOL_FIELDS = {
 PUBLIC_PHASES = ("deploy", "configure", "monitor", "troubleshoot", "reference")
 INTERNAL_PHASE = "internal"
 TASKS_PER_ROLE = 3
+# ?role= values the Hub reads as something other than a role (#4839):
+# ``all`` is "every tool" (docs/interactive/index.html ALL_ROLES).
+RESERVED_ROLE_NAMES = frozenset({"all"})
 LANGS = ("en", "zh")
 
 # Internal codes: work-package ids (c-3, c-7b, s6b), ADR / PR / tracking
@@ -130,6 +136,11 @@ def _check_roles(roles: object, tools: dict[str, dict], issues: list[str]) -> No
         where = f"role '{name}'" if name else f"roles[{i}]"
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9-]*", name):
             issues.append(f"{where}: `role` must be a lowercase name (it goes in ?role=)")
+            continue
+        if name in RESERVED_ROLE_NAMES:
+            issues.append(
+                f"{where}: `role` {name!r} is reserved — ?role={name} is the Hub's "
+                f"\"every tool\" view, so no role can be named that")
             continue
         if name in seen:
             issues.append(f"{where}: duplicate role")

@@ -92,6 +92,8 @@ def test_the_fixture_is_clean():
     (lambda r: r["roles"][0]["tasks"][0]["label"].pop("zh"), "task 'a' `label` needs"),
     (lambda r: r["roles"][0].update(role="Tenant"), "`role` must be a lowercase name"),
     (lambda r: r["roles"].append(copy.deepcopy(r["roles"][0])), "duplicate role"),
+    # #4839: ?role=all is the Hub's "every tool" view
+    (lambda r: r["roles"][0].update(role="all"), "`role` 'all' is reserved"),
     # a mapping would be iterated as its keys and check no tool at all
     (lambda r: r.update(tools={t["key"]: t for t in r["tools"]}), "`tools:` must be a list, not dict"),
 ])
