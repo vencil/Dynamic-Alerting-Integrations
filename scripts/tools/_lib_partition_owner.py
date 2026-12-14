@@ -51,7 +51,12 @@ what is scraped:
   exporters are told by the liveness series the platform's presence registry
   declares (:func:`liveness_selectors`). An exporter that answers while its
   database does not fires neither: its liveness series stays, its partition
-  series go, and its own alerts say so.
+  series go, and its own alerts say so. Nor does one that is scraped at the
+  declared instance and does not answer (``up == 0`` there) while the owner
+  declares an Oracle or DB2 exporter in ``_expected_exporters``: the address
+  is right and the exporter is down, which TenantExporterAbsent (or, with
+  another target of the owner up, TenantExporterReplicaDown) names — both
+  read that declaration, so an owner without one keeps this alert.
 
 Regenerate after editing :data:`PARTITION_METRICS` or a template::
 
@@ -81,6 +86,9 @@ from _lib_python import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 
 #: The series threshold-exporter serves per `_partition_owners` entry
 #: (internal/scrape/collector.go partitionOwnerDesc).
 INFO_METRIC = "da_partition_owner"
+#: The series threshold-exporter serves per `_expected_exporters` entry; the
+#: exporter alerts (TenantExporterAbsent, TenantExporterReplicaDown) read it.
+EXPECTED_METRIC = "tenant_expected_exporter"
 #: Its label carrying the declared DB instance.
 INSTANCE_LABEL = "partition_instance"
 #: Its label carrying the tenant the partition is handed to.
@@ -239,7 +247,13 @@ def unmatched_expr() -> str:
 def instance_unseen_expr() -> str:
     """PartitionOwnerInstanceUnseen: a declared instance at which no Oracle
     or DB2 exporter of the owner is scraped (no liveness series of the
-    owner carries that instance), outside the owner's maintenance."""
+    owner carries that instance) and no target of the owner is scraped and
+    down there (``up == 0``) while the owner declares an Oracle or DB2
+    exporter in ``_expected_exporters`` — TenantExporterAbsent or
+    TenantExporterReplicaDown names that one, and both read the declaration;
+    without it this alert is the only one that would — outside the owner's
+    maintenance."""
+    import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
     rows = "\nor\n".join(
         f"max by(tenant, {INSTANCE_LABEL}) ({INFO_METRIC}{{{label}!=\"\"}})"
         for label in partition_labels())
@@ -250,6 +264,11 @@ def instance_unseen_expr() -> str:
         ")",
         f"unless on(tenant, {INSTANCE_LABEL})",
         _as_partition_instance(f"max by(tenant, instance) ({live})"),
+        f"unless on(tenant, {INSTANCE_LABEL})",
+        _as_partition_instance(
+            f"max by(tenant, instance) ({presence.selector('up')} == 0)"
+            f" and on(tenant) group by(tenant) ({EXPECTED_METRIC}"
+            f"{{{presence.KIND_LABEL}=~\"{'|'.join(PARTITION_METRICS)}\"}})"),
         _MAINTENANCE_TAIL,
     ])
 
