@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-11
-updated_at: 2026-11-22
+updated_at: 2026-12-14
 ---
 
 # ADR-020: 租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點
@@ -21,6 +21,7 @@ updated_at: 2026-11-22
 - 2026-05-17 修訂：撤銷集取代本 ADR 起初「不做伺服器端撤銷清單、只靠短效期與限流」的決定。`DELETE` token 把 `token_id` 寫進 token store 的撤銷集，gateway 定期重讀並拒絕清單內的 token；限流仍是必備的補償控制。見「Token」。
 - 2026-10-11 修訂：白名單與租戶子集移出 conf.d（平台存放租戶設定的 git 目錄），改存 tenant-api 的 state store（Kubernetes 上是 `tenant-api-state` ConfigMap），不再 commit。強制通過收錄檢查的紀錄因此只在 tenant-api 的日誌裡，見「已知限制」。
 - 2026-11-22 修訂：每個 token 的並發上限已在 gateway 實作（每實例預設 4，計數在每個 Envoy worker 各自進行，單一連線只拿得到一個 worker 的份），不再列為「已決定、尚未實作」。行為與實際限制見「Gateway 驗章、撤銷與限流」與「已知限制」。
+- 2026-12-14 修訂：已結束（撤銷或過期）的 token 另存於 `tenant-federation-history` ConfigMap，盡力保存、不是證據。見「控制面：誰授權了什麼」。
 
 > 依語言政策，本 ADR 不另製 `.en.md`。
 
@@ -226,7 +227,7 @@ prom-label-proxy 在這一層只做一件事：把 `{tenant="<X>"}` 強制注入
 
 **控制面：誰授權了什麼。** 不另建儲存，用既有的兩處：
 
-- token 的簽發與撤銷：`tenant-federation-store` ConfigMap 裡的 token 紀錄（`token_id`、`tenant_id`、`issued_by`、`issued_at`、`expires_at`）與撤銷集。
+- token 的簽發與撤銷：`tenant-federation-store` ConfigMap 裡的 token 紀錄（`token_id`、`tenant_id`、`issued_by`、`issued_at`、`expires_at`）與撤銷集。撤銷或過期後，紀錄會從這裡移除；結束的 token 另記在同一 namespace 的 `tenant-federation-history` ConfigMap（保留期與筆數有上限，盡力保存、不保證完整，與撤銷集同一個寫入者，所以不能當撤銷的證據，見 [ADR-028](028-federation-revocation-tamper-evidence.md)「事件不帶租戶識別碼」）。
 - 白名單與子集的變更：tenant-api 每次寫 state store 的 `state_write` 稽核事件（作者、寫入的鍵；強制通過時含理由）。
 
 這兩處加上 tenant-api 的請求日誌，都只是日誌層級的紀錄；**它們不能當計費依據**：稽核日誌記的是請求**次數**，不是查詢**成本**（掃了幾條 series、花了多少 CPU）。

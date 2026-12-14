@@ -441,6 +441,60 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/federation/tokens/history": {
+            "get": {
+                "description": "Returns the tenant's federation tokens that were revoked or expired recently, newest first (ended_at). Requires admin permission on that tenant, exactly as the live listing. The history is best effort and best_effort is always true: it keeps 7 days by default and at most a fixed number of revoked and of expired entries across all tenants (separately, so expiries never evict a revocation), and a history write that failed is not retried. It is not evidence of a revocation — the revoked set is. 503 FEDERATION_NOT_CONFIGURED when this deployment has no usable history (its ConfigMap is missing or tenant-api has no access to it); the live listing, issuance and revocation are unaffected.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "federation"
+                ],
+                "summary": "List a tenant's ended federation tokens",
+                "parameters": [
+                    {
+                        "minLength": 1,
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler_federation.FederationTokenHistoryResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/federation/tokens/{id}": {
             "delete": {
                 "description": "Revokes a federation token — removes its record and adds it to the gateway revoked set. NOTE: revocation is eventually consistent and propagates to the gateway within ~1-2 minutes (ADR-020 §Token). Requires admin permission on the token's tenant.\nA caller without that permission gets the same 404 as for a token that does not exist, so a token id reveals nothing about its tenant.",
@@ -4277,6 +4331,64 @@ const docTemplate = `{
                 },
                 "token": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_handler_federation.FederationTokenHistoryEntry": {
+            "type": "object",
+            "properties": {
+                "account_id": {
+                    "type": "integer"
+                },
+                "capability": {
+                    "type": "string",
+                    "enum": [
+                        "metrics",
+                        "logs"
+                    ]
+                },
+                "end_reason": {
+                    "type": "string",
+                    "enum": [
+                        "revoked",
+                        "expired"
+                    ]
+                },
+                "ended_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "issued_at": {
+                    "type": "string"
+                },
+                "issued_by": {
+                    "type": "string"
+                },
+                "revoked_by": {
+                    "description": "RevokedBy is the email of the admin who revoked it; revoked entries only.",
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "token_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handler_federation.FederationTokenHistoryResponse": {
+            "type": "object",
+            "properties": {
+                "best_effort": {
+                    "type": "boolean"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_handler_federation.FederationTokenHistoryEntry"
+                    }
                 }
             }
         },

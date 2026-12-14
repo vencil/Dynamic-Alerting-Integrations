@@ -308,7 +308,34 @@
       "type": "object"
     },
     "federation": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "history": {
+          "type": "object",
+          "description": "Best-effort history of ended (revoked / expired) federation tokens (#4828).",
+          "additionalProperties": false,
+          "properties": {
+            "configMapName": {
+              "type": "string",
+              "minLength": 1
+            },
+            "retention": {
+              "type": "string",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+            },
+            "maxRevoked": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000
+            },
+            "maxExpired": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000
+            }
+          }
+        }
+      }
     },
     "generator": {
       "type": "object",

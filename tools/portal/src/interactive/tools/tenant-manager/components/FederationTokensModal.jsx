@@ -5,7 +5,7 @@ import { useModalFocusTrap } from '../../_common/hooks/useModalFocusTrap.js';
 import { classifyApiError, apiErrorMessage } from '../../_common/api/classify-error.js';
 import { holdSignIn, leavingForSignIn, redirectToSignIn } from '../../_common/auth/sign-in.js';
 import { apiRequest } from '../../_common/api/api-request.js';
-import { useConfirm } from '../../_common/shell/shell-context.js';
+import { useConfirm, useCapabilities } from '../../_common/shell/shell-context.js';
 
 /* ── i18n ──────────────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
@@ -21,7 +21,9 @@ const t = window.__t || ((zh, en) => en);
  *   GET    /api/v1/federation/tokens?tenant_id=X → FederationTokenRecord[]
  *   POST   /api/v1/federation/tokens             → 201 {token, record}
  *   DELETE /api/v1/federation/tokens/{id}        → 200 {status, …}
- * All three need admin on the tenant. The routes exist only when the
+ *   GET    /api/v1/federation/tokens/history?tenant_id=X
+ *                                                 → {entries, best_effort}
+ * All four need admin on the tenant. The routes exist only when the
  * server has a signing key: a 404 on the list means "not enabled here".
  * A DELETE 404 means "no such token, or not yours" — the server keeps the
  * two identical on purpose (#3123), and so does this page.
@@ -36,8 +38,18 @@ const t = window.__t || ((zh, en) => en);
  * marked. Rotate issues a new token of the same kind and description (there
  * is no rotate endpoint: it is POST, then — once the new token is saved — an
  * offer to revoke the old one, which stays valid until revoked). The list
- * holds unexpired, unrevoked tokens only: tenant-api keeps no record of a
- * revoked or expired one, so there is no history to show.
+ * holds unexpired, unrevoked tokens only.
+ *
+ * Ended tokens (revoked or expired) are listed below it from the history
+ * endpoint (#4828, ADR-028). That history is best effort — kept for a
+ * limited time and count, written after the fact, and possibly missing
+ * entries — and the section says so every time. It is a separate request:
+ * when it fails (503: no history store on this deployment; 404: an older
+ * tenant-api without the route; anything else) only that section says it
+ * is unavailable, and issuing, listing and revoking work as before.
+ *
+ * Write controls (issue, rotate, revoke) follow the page's capability
+ * banner: disabled, and pointing at the banner, unless the page may write.
  *
  * Without a tenantId the dialog first asks for one: the offboarding
  * runbook revokes the tokens of a tenant already removed from conf.d
@@ -79,7 +91,14 @@ const defaultApi = {
   list: (tenantId) => apiRequest(`${ENDPOINT}?tenant_id=${encodeURIComponent(tenantId)}`).then(answer),
   issue: (body) => apiRequest(ENDPOINT, { method: 'POST', body }).then(answer),
   revoke: (tokenId) => apiRequest(`${ENDPOINT}/${encodeURIComponent(tokenId)}`, { method: 'DELETE' }).then(answer),
+  history: (tenantId) => apiRequest(`${ENDPOINT}/history?tenant_id=${encodeURIComponent(tenantId)}`).then(answer),
 };
+
+// An ended-token history entry is shown only when it has the fields a row needs.
+function isHistoryEntry(e) {
+  return Boolean(e) && typeof e.token_id === 'string' && typeof e.ended_at === 'string'
+    && (e.end_reason === 'revoked' || e.end_reason === 'expired');
+}
 
 function failureMessage(res) {
   const classified = classifyApiError(res.status, res.data, { retryAfter: res.retryAfter });
@@ -114,6 +133,7 @@ function FederationTokensModal(props) {
   const [tenantDraft, setTenantDraft] = useState('');
   const { copy, copied } = useCopyToClipboard();
   const confirm = useConfirm();
+  const { canWrite, describedBy } = useCapabilities();
 
   // ask | loading | list | unavailable | refused
   const [phase, setPhase] = useState(givenTenant ? 'loading' : 'ask');
@@ -129,6 +149,9 @@ function FederationTokensModal(props) {
   // offer to revoke it is shown) and answered.
   const [rotatedFrom, setRotatedFrom] = useState(null);
   const [revokeOld, setRevokeOld] = useState(null);
+  // Ended tokens: loading | list | unavailable (any failure; never blocks the rest)
+  const [historyPhase, setHistoryPhase] = useState('loading');
+  const [historyEntries, setHistoryEntries] = useState([]);
   const busy = useRef(false);
   const [busyView, setBusyView] = useState(false);
   // The one-time token on screen, for the callbacks below (state is stale
@@ -218,7 +241,33 @@ function FederationTokensModal(props) {
     setPhase('list');
   }, [api, tenantId, handleUnauthorized]);
 
+  // The history is best effort: any failure (no route, no store, refused,
+  // a malformed answer, no answer) only marks this section unavailable. A
+  // 401 here does not navigate: the list request decides that. Only the
+  // latest request may write: an older answer that arrives late is dropped,
+  // whether it succeeded or failed.
+  const historyGen = useRef(0);
+  const loadHistory = useCallback(async () => {
+    const gen = ++historyGen.current;
+    if (!tenantId || !api.history) { setHistoryPhase('unavailable'); return; }
+    let res;
+    try {
+      res = await api.history(tenantId);
+    } catch (_e) {
+      if (gen === historyGen.current) setHistoryPhase('unavailable');
+      return;
+    }
+    if (gen !== historyGen.current) return;
+    if (!res.ok || !res.data || !Array.isArray(res.data.entries)) {
+      setHistoryPhase('unavailable');
+      return;
+    }
+    setHistoryEntries(res.data.entries.filter(isHistoryEntry));
+    setHistoryPhase('list');
+  }, [api, tenantId]);
+
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (phase === 'list') loadHistory(); }, [phase, loadHistory]);
 
   const run = async (fn) => {
     if (busy.current) return;
@@ -240,6 +289,7 @@ function FederationTokensModal(props) {
   });
 
   const issueWith = ({ description, capability, rotating = null }) => run(async () => {
+    if (!canWrite) return; // the page may not write (capability banner)
     setError(null);
     setRevoked(null);
     setRevokeOld(null);
@@ -276,6 +326,7 @@ function FederationTokensModal(props) {
   });
 
   const revoke = (tokenId) => run(async () => {
+    if (!canWrite) return; // the page may not write (capability banner)
     setError(null);
     setRevoked(null);
     setConfirming(null);
@@ -302,6 +353,9 @@ function FederationTokensModal(props) {
     }
     setRevoked(tokenId);
     await load();
+    // Not awaited: the history is best effort and must not hold the
+    // controls disabled while it answers.
+    loadHistory();
   });
 
   return (
@@ -425,7 +479,8 @@ function FederationTokensModal(props) {
                   });
                   if (yes) revoke(old);
                 }}
-                disabled={busyView}
+                disabled={busyView || !canWrite}
+                aria-describedby={describedBy}
                 data-testid="fed-revoke-old-now"
               >
                 {t('撤銷舊 token', 'Revoke the old token')}
@@ -487,7 +542,8 @@ function FederationTokensModal(props) {
                             <button
                               style={{ ...styles.button, ...styles.buttonDanger }}
                               onClick={() => revoke(rec.token_id)}
-                              disabled={busyView}
+                              disabled={busyView || !canWrite}
+                              aria-describedby={describedBy}
                               data-testid="fed-revoke-confirm"
                             >
                               {t('確認撤銷', 'Confirm revoke')}
@@ -504,7 +560,8 @@ function FederationTokensModal(props) {
                             <button
                               style={{ ...styles.button, ...styles.buttonSecondary }}
                               onClick={() => rotate(rec)}
-                              disabled={busyView || Boolean(newToken)}
+                              disabled={busyView || Boolean(newToken) || !canWrite}
+                              aria-describedby={describedBy}
                               data-testid="fed-rotate"
                               title={t('簽發同類型、同說明的新 token，再決定何時撤銷這個', 'Issue a new token of the same kind and description, then choose when to revoke this one')}
                             >
@@ -513,7 +570,8 @@ function FederationTokensModal(props) {
                             <button
                               style={{ ...styles.button, ...styles.buttonSecondary }}
                               onClick={() => setConfirming(rec.token_id)}
-                              disabled={busyView}
+                              disabled={busyView || !canWrite}
+                              aria-describedby={describedBy}
                               data-testid="fed-revoke"
                             >
                               {t('撤銷', 'Revoke')}
@@ -527,10 +585,49 @@ function FederationTokensModal(props) {
               </table>
             )}
 
-            <p style={noteStyle} data-testid="fed-history-note">
-              {t('已撤銷或已過期的 token 不會列出：tenant-api 不保留它們的紀錄。',
-                'Revoked and expired tokens are not listed: tenant-api keeps no record of them.')}
-            </p>
+            <section data-testid="fed-ended" aria-labelledby="fed-ended-title" style={{ marginTop: 'var(--da-space-4)' }}>
+              <div id="fed-ended-title" style={styles.formLabel}>{t('已結束', 'Ended')}</div>
+              <p style={noteStyle} data-testid="fed-history-note">
+                {t('已撤銷或已過期的 token。這份紀錄盡力保存，不保證完整：只保留一段時間與有限筆數，也可能漏記。',
+                  'Revoked and expired tokens. This record is kept on a best-effort basis and is not guaranteed complete: it is kept for a limited time and count, and entries may be missing.')}
+              </p>
+              {historyPhase === 'loading' && <p style={noteStyle}>{t('載入中…', 'Loading…')}</p>}
+              {historyPhase === 'unavailable' && (
+                <p style={noteStyle} data-testid="fed-ended-unavailable">
+                  {t('無法取得已結束 token 的紀錄（這個部署可能沒有啟用它）；簽發、列出與撤銷不受影響。',
+                    'The record of ended tokens is not available (this deployment may not keep one); issuing, listing and revoking are unaffected.')}
+                </p>
+              )}
+              {historyPhase === 'list' && historyEntries.length === 0 && (
+                <p style={noteStyle} data-testid="fed-ended-empty">{t('紀錄裡沒有已結束的 token。', 'No ended tokens on record.')}</p>
+              )}
+              {historyPhase === 'list' && historyEntries.length > 0 && (
+                <table style={tableStyle}>
+                  <thead>
+                    <tr>
+                      <th scope="col" style={cellStyle}>{t('Token ID', 'Token ID')}</th>
+                      <th scope="col" style={cellStyle}>{t('類型', 'Type')}</th>
+                      <th scope="col" style={cellStyle}>{t('結束原因', 'Ended because')}</th>
+                      <th scope="col" style={cellStyle}>{t('結束時間', 'Ended at')}</th>
+                      <th scope="col" style={cellStyle}>{t('撤銷者', 'Revoked by')}</th>
+                      <th scope="col" style={cellStyle}>{t('簽發者', 'Issued by')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historyEntries.map((e) => (
+                      <tr key={`${e.token_id}:${e.end_reason}`} data-testid="fed-ended-row" data-end-reason={e.end_reason}>
+                        <td style={{ ...cellStyle, ...monoStyle }}>{e.token_id}</td>
+                        <td style={cellStyle}>{e.capability === 'logs' ? 'logs' : 'metrics'}</td>
+                        <td style={cellStyle}>{e.end_reason === 'revoked' ? t('已撤銷', 'Revoked') : t('已過期', 'Expired')}</td>
+                        <td style={cellStyle}>{e.ended_at}</td>
+                        <td style={cellStyle}>{e.end_reason === 'revoked' && e.revoked_by ? e.revoked_by : '—'}</td>
+                        <td style={cellStyle}>{e.issued_by || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
 
             <fieldset style={{ border: 'none', padding: 0, marginTop: 'var(--da-space-4)' }}>
               <legend style={styles.formLabel}>{t('簽發新 token', 'Issue a new token')}</legend>
@@ -565,7 +662,8 @@ function FederationTokensModal(props) {
               <button
                 style={{ ...styles.button, marginTop: 'var(--da-space-2)' }}
                 onClick={issue}
-                disabled={busyView || Boolean(newToken)}
+                disabled={busyView || Boolean(newToken) || !canWrite}
+                aria-describedby={describedBy}
                 data-testid="fed-issue"
               >
                 {t('簽發', 'Issue')}

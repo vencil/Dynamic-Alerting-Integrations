@@ -150,6 +150,7 @@
 | `PUT` | `/api/v1/federation/policy` | admin(平台層級) | 更新白名單(新增 metric 會跑資料層 admission 檢查;軟性警告需 `force=true` + 理由才放行,理由記入該次寫入的 `state_write` 稽核事件 `notes`) |
 | `POST` | `/api/v1/federation/tokens` | admin(對 body 的租戶) | 簽發短效 token(預設 4h);token 本體只在回應出現一次 |
 | `GET` | `/api/v1/federation/tokens?tenant_id=<id>` | admin(對該租戶) | 列出該租戶未過期的 token 記錄(不含 token 本體) |
+| `GET` | `/api/v1/federation/tokens/history?tenant_id=<id>` | admin(對該租戶) | 列出該租戶近期已撤銷或已過期的 token(新到舊;含結束時間、撤銷者),回 `best_effort: true`:盡力保存,不保證完整,也不是撤銷的證據。歷史 ConfigMap 不存在或沒有權限時回 503 `FEDERATION_NOT_CONFIGURED`,不影響簽發與撤銷 |
 | `DELETE` | `/api/v1/federation/tokens/{id}` | admin(對該 token 的租戶) | 撤銷 token;最終一致,約 1–2 分鐘內隨設定同步生效。無權撤銷回與 token 不存在相同的 404 |
 | `POST` | `/api/v1/federation/accounts/backfill` | admin(平台層級) | 替 conf.d 裡還沒有 `account_id` 的租戶一次配發(單一寫入);冪等,重跑不會配新號。回應列出這次配到號的租戶與已有號的租戶數。用途見 [tenant-log-query §2.1](../../docs/integration/tenant-log-query.md) |
 | `GET` | `/api/v1/tenants/{id}/federation` | read | 取得該租戶的聯邦 metric 子集(讀 state store 的 `_federation.<id>.yaml`);無紀錄回空子集 |
@@ -160,6 +161,8 @@
 > 群組、saved view、聯邦白名單與子集、AccountID 帳本是 tenant-api 自己的紀錄,存在 state store(`--state-store`,見下方環境變數),**不在 conf.d、不產生 git commit 或 PR**([#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856))。每次寫入記一筆結構化 `state_write` 事件(key、entity、author、notes)。寫入錯誤:持續撞上並行寫入回 409、store 連不上回 503(帶 `Retry-After`)、ConfigMap 將超過約 900 KiB 回 507。
 
 > token 記錄存於跨 replica 共用的 Kubernetes ConfigMap(由 Helm chart 預建),服務維持 stateless、可多 replica。濫用防線:每租戶同時最多 16 個有效 token + 每分鐘簽發上限,超出分別回 409 / 429。未設定簽章金鑰時,`/federation/tokens` 與 `/federation/accounts/backfill` 都不註冊。
+>
+> 已結束 token 的歷史([#4828](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4828))存在另一個 ConfigMap(`TA_FEDERATION_HISTORY_STORE`),不在 token store 裡:撤銷寫進 token store 之後才寫歷史,歷史寫入有逾時上限、失敗只記 warn 與計數,不影響撤銷或簽發的回應。保留期內可從歷史查回 token 屬於哪個租戶,但它與撤銷集是同一個寫入者寫的,**不能當證據**([ADR-028](../../docs/adr/028-federation-revocation-tamper-evidence.md))。
 
 ## 維運
 
@@ -214,6 +217,9 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 | `tenant_api_federation_orphaned_tokens` | Gauge | 恆有 | 租戶已不在 conf.d、卻仍有效的聯邦 token 記錄數;非 0 照 [租戶下架 runbook](../../docs/internal/tenant-offboarding-runbook.md) 處理 |
 | `tenant_api_federation_orphaned_subset_files` | Gauge | 恆有 | 已不在 conf.d、仍在 state store 留有 federation subset 紀錄的租戶數(名稱寫 files,實際按租戶計) |
 | `tenant_api_federation_orphan_unread_files` | Gauge | 恆有 | orphan detector 最近一次讀到 conf.d 的那輪,讀不出租戶的檔數(threshold-exporter 拒收的租戶檔、讀不到或特殊檔、列不出的目錄、不會被走進的目錄 symlink)。非 0 時那一輪不判孤兒(被藏住的可能是活著的租戶),上面兩個 gauge 停在最後一次有判的那輪(還沒判過就是 0);修好這些檔後歸 0(#4609)。例外:只改權限(`chmod 000` 之類)、先前讀過的租戶檔,mtime 與大小不變;mtime 已超過 2 秒保護窗時,掃描可能沿用上次讀到的宣告而不重讀,這個 gauge 仍是 0、照常判定——它的租戶照舊算活著,不會被判成孤兒(mtime 還在保護窗內時會重讀,讀不到就照上面算進這個 gauge);重啟或檔案內容一改就會讀到(#4458) |
+| `tenant_api_federation_token_history_write_errors_total` | Counter | 恆有 | 已結束 token 歷史的寫入失敗、逾時或 panic 次數(各記一筆 warn log)。撤銷與簽發不受影響;歷史可能少了那一筆——逾時的那次寫入仍可能在背景完成,所以這裡記的是「沒確認寫成」,不是「一定缺」([#4828](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4828)) |
+| `tenant_api_federation_token_history_writes_skipped_total` | Counter | 恆有 | 因歷史 ConfigMap 不存在或 tenant-api 沒有權限而略過的歷史寫入次數。累計值,修好之後不會歸 0:非 0 只表示啟動以來曾經略過,要看現在是否仍未啟用,看它是否還在增加 |
+| `tenant_api_federation_token_history_dropped_total{end_reason}` | Counter | 恆有 | 因該類筆數上限被擠掉的歷史筆數(撤銷與過期各自計上限),以及整份歷史超過約 900 KiB 時為了留在 ConfigMap 上限內裁掉的筆數(先裁最舊的過期紀錄,過期的裁完才裁撤銷);超過保留期自然淘汰的不算。值:`expired` / `revoked` |
 | `tenant_api_scope_denied_total{axis}` | Counter | 恆有 | 被範圍擋下的決定數:某條規則匹配呼叫者與租戶(寫入面還要授予所求權限),但它的 environments/domains 或 `org-scope` 沒過、且沒有其他規則授予。值:`metadata` / `metadata_write` / `org` / `org_write`(`metadata` 是 list 面,`org` 涵蓋 list 與 read-by-id)。list 面每次列表對每個被藏起來的租戶各記一次,升級後或改標記後的跳升才是要看的訊號 |
 | `tenant_api_config_reload_failures_total{component}` | Counter | 恆有 | 該設定重載解析失敗次數(失敗時沿用上一份正確設定)。值:`RBAC` / `federation-policy` / `groups` / `tenantorg` / `views` |
 | `tenant_api_config_last_reload_successful{component}` | Gauge | 恆有 | 該設定最後一次重載是否成功;0 = 目前正用舊設定,或該 manager 沒接上 reload observer(起始值為 0「尚未確認」,接線時回放初次載入結果)。值:`RBAC` / `federation-policy` / `groups` / `tenantorg` / `views` |
@@ -275,7 +281,7 @@ data: {"type":"config_change","tenant_id":"db-a-prod","timestamp":"2026-05-03T10
 | `TA_MAX_BODY_BYTES` | `1048576` | request body 上限(bytes) |
 | `TA_MAX_BATCH_BODY_BYTES` | `262144` | **兩個**批次端點(`POST /tenants/batch`、`POST /groups/{id}/batch`)的 request body 上限(bytes)。比 `TA_MAX_BODY_BYTES` 緊,因為批次在持有 single-writer token 期間會把整個 body 反覆解析,超量會延遲其他租戶的寫入;group batch 更把同一個 patch 套用到每個成員。超量回 **413** (`code: PAYLOAD_TOO_LARGE`),訊息寫「at least N bytes」——只讀到 `limit+1`,精確長度結構上不可知 |
 | `TA_MAX_TENANT_DOC_BYTES` | `65536` | 單一租戶文件的 parse 前上限(bytes)。量的是寫入路徑實際會解析的那份文件 —— 在合併路徑上那是**合併後的整份檔案**,不是請求裡的 patch |
-| `TA_READ_TIMEOUT` / `TA_WRITE_TIMEOUT` / `TA_IDLE_TIMEOUT` | `15s` / `30s` / `60s` | HTTP server timeout(大批次 + 慢 git push 時可調高 write timeout) |
+| `TA_READ_TIMEOUT` / `TA_WRITE_TIMEOUT` / `TA_IDLE_TIMEOUT` | `15s` / `30s` / `60s` | HTTP server timeout(大批次 + 慢 git push 時可調高 write timeout)。已結束 token 歷史的單次寫入逾時是 5 秒與 write timeout 的四分之一取小,一次撤銷最多等兩次歷史寫入,不會吃掉超過一半的 write timeout |
 | `TA_SSE_HEARTBEAT` | `25s` | SSE 每個客戶端的 heartbeat 間隔;須小於下游 proxy 的 idle timeout。`0` 關閉(會讓卡住的閒置連線再度累積) |
 | `TA_SSE_WRITE_TIMEOUT` | `10s` | SSE 單次寫入期限,卡住的客戶端在期限後釋放;`0` 關閉 |
 | `TA_SSE_MAX_LIFETIME` | `0s` | SSE 連線最長存活時間;`0` = 不限 |
@@ -303,6 +309,10 @@ data: {"type":"config_change","tenant_id":"db-a-prod","timestamp":"2026-05-03T10
 | `TA_FEDERATION_STORE` | `tenant-federation-store` | 存放聯邦 token 記錄的 ConfigMap 名稱(Helm chart 預建) |
 | `TA_FEDERATION_NAMESPACE` | (空) | 上述 ConfigMap 所在 namespace;空 = pod 自身 namespace |
 | `TA_FEDERATION_TOKEN_TTL` | `4h` | 聯邦 token 效期 |
+| `TA_FEDERATION_HISTORY_STORE` | `tenant-federation-history` | 存放已結束(撤銷／過期)token 歷史的 ConfigMap 名稱,與 `TA_FEDERATION_STORE` 同一個 namespace(Helm chart 預建);不存在或沒有權限時歷史功能停用、端點回 503,其餘照常 |
+| `TA_FEDERATION_HISTORY_RETENTION` | `168h` | token 結束後在歷史裡保留多久。過了保留期的紀錄 API 不再回傳,但要等下一次歷史寫入才從 ConfigMap 刪掉;沒有寫入的期間,直接讀 ConfigMap 仍看得到它們(含 email) |
+| `TA_FEDERATION_HISTORY_MAX_REVOKED` | `500` | 歷史最多保留幾筆撤銷紀錄(全部租戶合計,保留最新的) |
+| `TA_FEDERATION_HISTORY_MAX_EXPIRED` | `500` | 歷史最多保留幾筆過期紀錄;與撤銷分開計,過期再多也擠不掉撤銷紀錄 |
 | `TA_FEDERATION_PROMETHEUS_URL` | (空) | 聯邦准入檢查查詢的 Prometheus／VictoriaMetrics base URL;空 = 不做准入檢查 |
 | `TA_FEDERATION_HEARTBEAT_INTERVAL` | `5m` | 撤銷證據通道的存活 heartbeat 間隔;須遠小於 reconciler 的 30m 視窗 |
 

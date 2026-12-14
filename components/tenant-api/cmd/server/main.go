@@ -39,6 +39,7 @@ import (
 	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/account"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
+	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/federation/orphan"
 	"github.com/vencil/tenant-api/internal/federation/token"
 	"github.com/vencil/tenant-api/internal/generator"
@@ -218,6 +219,22 @@ func main() {
 	federationTTL := flag.Duration("federation-token-ttl",
 		parseDurationOrDefault(os.Getenv("TA_FEDERATION_TOKEN_TTL"), token.DefaultTTL),
 		"Federation token lifetime (default 4h; ADR-020 §Token)")
+	// #4828: the best-effort history of ended (revoked / expired) federation
+	// tokens, in its own ConfigMap beside the token store. Never on the
+	// revocation path; a missing ConfigMap degrades it, never the start.
+	historyFlags := federationHistoryFlags{}
+	flag.StringVar(&historyFlags.ConfigMapName, "federation-history-store",
+		envOrDefault("TA_FEDERATION_HISTORY_STORE", "tenant-federation-history"),
+		"Name of the ConfigMap holding the best-effort federation token history (revoked / expired tokens), in the federation store's namespace. The Helm chart pre-creates it; when it is missing the history is off and everything else works.")
+	flag.DurationVar(&historyFlags.Retention, "federation-history-retention",
+		parseDurationOrDefault(os.Getenv("TA_FEDERATION_HISTORY_RETENTION"), history.DefaultRetention),
+		"How long an ended federation token stays in the history (default 168h)")
+	flag.IntVar(&historyFlags.MaxRevoked, "federation-history-max-revoked",
+		envIntOrDefault("TA_FEDERATION_HISTORY_MAX_REVOKED", history.DefaultMaxRevoked),
+		"Most revoked tokens the history keeps across all tenants, newest first (default 500)")
+	flag.IntVar(&historyFlags.MaxExpired, "federation-history-max-expired",
+		envIntOrDefault("TA_FEDERATION_HISTORY_MAX_EXPIRED", history.DefaultMaxExpired),
+		"Most expired tokens the history keeps across all tenants, newest first; separate from the revoked cap (default 500)")
 	// v2.9.0 ADR-020 §白名單收錄檢查: federation admission validator backend.
 	federationPrometheusURL := flag.String("federation-prometheus-url",
 		envOrDefault("TA_FEDERATION_PROMETHEUS_URL", ""),
@@ -500,6 +517,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("FATAL: federation init: %v", err)
 	}
+	// #4828: after wireFederation, so the history hooks the token store's
+	// expiry prune before anything can write.
+	historyFlags.ServerWriteTimeout = *writeTimeout
+	federationHistory := wireFederationHistory(historyFlags, federationNS, federationMgr)
 	// v2.10.0 ADR-021 (#609): monotonic AccountID allocator for log
 	// federation. Shares federation's --federation-key gate — it is only
 	// consulted for capability=logs token issuance and the backfill
@@ -558,6 +579,7 @@ func main() {
 		Groups:             groupMgr,
 		Views:              viewMgr,
 		Federation:         federationMgr,
+		FederationHistory:  federationHistory,
 		Accounts:           accountAllocator,
 		FederationPolicy:   federationPolicyMgr,
 		AdmissionValidator: federationValidator,
@@ -812,6 +834,24 @@ func parseDurationOrDefault(s string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+// envIntOrDefault parses the environment variable as a positive int, or
+// returns def when it is unset. Like parseDurationOrDefault it is lenient: a
+// value that is not a positive integer is logged and def used — these are
+// tuning knobs, and the Helm chart's values schema refuses a bad one first.
+func envIntOrDefault(key string, def int) int {
+	s := os.Getenv(key)
+	if s == "" {
+		return def
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		slog.Warn("invalid positive-integer env value, using default",
+			"key", key, "value", s, "default", def)
+		return def
+	}
+	return n
 }
 
 // envOrDefault returns the environment variable value or the default if unset.

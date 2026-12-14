@@ -1,8 +1,10 @@
 {{- if .Values.federation.enabled }}
-# tenant-api's only Kubernetes API access: get + update on the single
-# federation token-store ConfigMap (ADR-020 §Token, issue #519).
-# resourceNames pins the grant to that one object — a compromised pod
-# cannot enumerate or rewrite any other ConfigMap in the namespace.
+# tenant-api's federation Kubernetes API access: get + update on the
+# federation token-store ConfigMap (ADR-020 §Token, issue #519) and on the
+# best-effort token-history ConfigMap beside it (#4828). resourceNames pins
+# the grant to those two objects — a compromised pod cannot enumerate or
+# rewrite any other ConfigMap in the namespace. One Role for both, in the
+# store's namespace (tests/helm/test_federation_store_namespace_guard.py).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -15,10 +17,15 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["configmaps"]
-    resourceNames: ["{{ .Values.federation.store.configMapName }}"]
-    # get: NewConfigMapStore probes existence + every store read.
-    # update: the optimistic-concurrency write in configMapStore.mutate.
-    # No create — configmap-federation-store.yaml pre-creates it.
+    resourceNames:
+      - {{ .Values.federation.store.configMapName | quote }}
+      - {{ .Values.federation.history.configMapName | quote }}
+    # get: NewConfigMapStore probes existence + every store read; every
+    # history read.
+    # update: the optimistic-concurrency writes in configMapStore.mutate and
+    # the history's Append.
+    # No create — configmap-federation-store.yaml and
+    # configmap-federation-history.yaml pre-create both.
     verbs: ["get", "update"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

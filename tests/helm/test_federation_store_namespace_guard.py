@@ -91,13 +91,18 @@ def _render(*, store_namespace: str | None) -> list[dict]:
 
 
 def _store_places(docs: list[dict]) -> dict[str, str]:
-    """The four namespaces that must agree, keyed by where they were read from."""
+    """The namespaces that must agree, keyed by where they were read from."""
     places: dict[str, str] = {}
     for d in docs:
         kind, meta = d.get("kind"), d["metadata"]
         name = meta.get("name", "")
         if kind == "ConfigMap" and name == "tenant-federation-store":
             places["configmap"] = meta["namespace"]
+        elif kind == "ConfigMap" and name == "tenant-federation-history":
+            # #4828: the token history rides on the same Role, so it must sit
+            # where the Role grants — a history left in another namespace is
+            # a 403 that silently turns the feature off.
+            places["history_configmap"] = meta["namespace"]
         elif kind in ("Role", "RoleBinding") and name.endswith("-federation"):
             places[kind.lower()] = meta["namespace"]
         elif kind == "Deployment":
@@ -124,7 +129,7 @@ def test_default_keeps_everything_in_the_release_namespace(store_ns: str | None)
     """Unset and explicitly-empty are the historical behaviour — existing
     installs must not move when they upgrade onto this chart."""
     places = _store_places(_render(store_namespace=store_ns))
-    assert set(places) == {"configmap", "role", "rolebinding", "flag"}, (
+    assert set(places) == {"configmap", "history_configmap", "role", "rolebinding", "flag"}, (
         f"a place stopped being rendered: {sorted(places)}"
     )
     assert set(places.values()) == {_RELEASE_NS}, places
@@ -134,7 +139,7 @@ def test_default_keeps_everything_in_the_release_namespace(store_ns: str | None)
 def test_store_namespace_moves_all_four_places_together() -> None:
     """The relationship, not the literal: one value, four consumers of it."""
     places = _store_places(_render(store_namespace=_CONSUMER_NS))
-    assert set(places) == {"configmap", "role", "rolebinding", "flag"}, (
+    assert set(places) == {"configmap", "history_configmap", "role", "rolebinding", "flag"}, (
         f"a place stopped being rendered: {sorted(places)}"
     )
     assert set(places.values()) == {_CONSUMER_NS}, (
@@ -226,4 +231,26 @@ def test_data_move_guard_also_counts_the_account_id_high_water_mark() -> None:
     )
     assert "(or $stranded $highWater)" in tmpl, (
         "the guard reads the high-water mark but no longer refuses on it"
+    )
+
+
+@_needs_helm
+@pytest.mark.parametrize("store_ns", [None, _CONSUMER_NS])
+def test_the_one_role_grants_the_history_configmap(store_ns: str | None) -> None:
+    """#4828: the token history gets no Role of its own — the existing
+    federation Role names it beside the store, get+update only, and that Role
+    lives in the namespace the history ConfigMap is rendered into."""
+    docs = _render(store_namespace=store_ns)
+    roles = [d for d in docs if d.get("kind") == "Role" and d["metadata"]["name"].endswith("-federation")]
+    assert len(roles) == 1, f"expected exactly one federation Role, got {len(roles)}"
+    (rule,) = roles[0]["rules"]
+    assert sorted(rule["resourceNames"]) == ["tenant-federation-history", "tenant-federation-store"], rule
+    assert sorted(rule["verbs"]) == ["get", "update"], rule
+    hist = [d for d in docs if d.get("kind") == "ConfigMap" and d["metadata"]["name"] == "tenant-federation-history"]
+    assert len(hist) == 1, "the history ConfigMap is not rendered"
+    assert hist[0]["metadata"]["namespace"] == roles[0]["metadata"]["namespace"]
+    assert hist[0]["metadata"]["annotations"].get("helm.sh/resource-policy") == "keep"
+    assert not hist[0].get("data"), (
+        "the chart templates data into the history ConfigMap — a runtime key there "
+        "would be overwritten on every `helm upgrade`"
     )

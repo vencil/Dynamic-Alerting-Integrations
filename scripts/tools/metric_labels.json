@@ -42,6 +42,20 @@
       "labels": [],
       "type": "gauge"
     },
+    "tenant_api_federation_token_history_dropped_total": {
+      "labels": [
+        "end_reason"
+      ],
+      "type": "counter"
+    },
+    "tenant_api_federation_token_history_write_errors_total": {
+      "labels": [],
+      "type": "counter"
+    },
+    "tenant_api_federation_token_history_writes_skipped_total": {
+      "labels": [],
+      "type": "counter"
+    },
     "tenant_api_forge_circuit_state": {
       "labels": [
         "provider"

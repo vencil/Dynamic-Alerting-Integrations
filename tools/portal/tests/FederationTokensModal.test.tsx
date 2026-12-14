@@ -11,6 +11,7 @@ import { renderInShell, answerConfirm } from './helpers/in-shell';
 import { FederationTokensModal } from '../src/interactive/tools/tenant-manager/components/FederationTokensModal.jsx';
 import { signInHeld, SIGN_IN_ATTEMPT_KEY } from '../src/interactive/tools/_common/auth/sign-in.js';
 import { apiFetch } from '../src/interactive/tools/_common/api/api-fetch.js';
+import { useReportCapability } from '../src/interactive/tools/_common/shell/shell-context.js';
 
 type Answer = { ok: boolean; status: number; data: any; retryAfter?: string | null };
 
@@ -27,9 +28,24 @@ const record = (over: Record<string, unknown> = {}) => apiFixture('FederationTok
 const ok = (data: any, status = 200): Answer => ({ ok: true, status, data });
 const fail = (status: number, data: any): Answer => ({ ok: false, status, data });
 
-function api(over: Partial<Record<'list' | 'issue' | 'revoke', any>> = {}) {
+const ended = (over: Record<string, unknown> = {}) => apiFixture('FederationTokenHistoryEntry', {
+  token_id: 'tok-old',
+  tenant_id: 'tenant-x',
+  capability: 'metrics',
+  issued_by: 'alice@example.com',
+  issued_at: '2026-11-01T10:00:00Z',
+  expires_at: '2026-11-08T10:00:00Z',
+  ended_at: '2026-11-05T10:00:00Z',
+  end_reason: 'revoked',
+  revoked_by: 'bob@example.com',
+  ...over,
+});
+const history = (entries: any[]) => apiFixture('FederationTokenHistoryResponse', { entries, best_effort: true });
+
+function api(over: Partial<Record<'list' | 'issue' | 'revoke' | 'history', any>> = {}) {
   return {
     list: vi.fn(() => Promise.resolve(ok([record()]))),
+    history: vi.fn(() => Promise.resolve(ok(history([])))),
     issue: vi.fn(() => Promise.resolve(ok(apiFixture('CreateFederationTokenResponse', {
       token: 'eyJ.signed.jwt',
       record: record({ token_id: 'tok-2', description: 'new one' }),
@@ -48,12 +64,16 @@ function open(a = api()) {
 }
 
 // The dialog's own requests (no `api` prop): fetch answers per method, in
-// order; the last answer repeats. location.assign records leaving for sign-in.
+// order; the last answer repeats. The ended-token history is its own lane
+// (HISTORY, default 404: an older tenant-api), so it never takes a list
+// answer. location.assign records leaving for sign-in.
 type Wire = { status: number; data: any };
-function liveFetch(answers: Partial<Record<'GET' | 'POST' | 'DELETE', Wire[]>>) {
+const isHistoryUrl = (url: unknown) => String(url).includes('/federation/tokens/history');
+function liveFetch(answers: Partial<Record<'GET' | 'POST' | 'DELETE' | 'HISTORY', Wire[]>>) {
   const seen: Record<string, number> = {};
+  if (!answers.HISTORY) answers = { ...answers, HISTORY: [{ status: 404, data: { error: '404 page not found' } }] };
   const f = vi.fn((url: string, init?: RequestInit) => {
-    const method = (init && init.method) || 'GET';
+    const method = isHistoryUrl(url) ? 'HISTORY' : (init && init.method) || 'GET';
     const list = answers[method as 'GET'] || [{ status: 500, data: null }];
     const i = Math.min(seen[method] = (seen[method] ?? -1) + 1, list.length - 1);
     const { status, data } = list[i];
@@ -378,7 +398,7 @@ describe('FederationTokensModal — CodeRabbit review (#3740)', () => {
     render(<FederationTokensModal tenantId="tenant-x" onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId('fed-issue')).toBeInTheDocument());
     fireEvent.click(screen.getByTestId('fed-issue'));
-    await waitFor(() => expect(f.mock.calls.filter((c) => !c[1]).length).toBe(2));
+    await waitFor(() => expect(f.mock.calls.filter((c) => !c[1] && !isHistoryUrl(c[0])).length).toBe(2));
     await waitFor(() => expect(screen.getByTestId('fed-error')).toBeInTheDocument());
     expect(assign).not.toHaveBeenCalled();
     expect(screen.getByTestId('fed-new-token').textContent).toContain('eyJ.signed.jwt');
@@ -432,9 +452,10 @@ describe('FederationTokensModal — expiry and rotation', () => {
     expect(within(rows[2]).getByTestId('fed-expiring').textContent).toMatch(/under a day left \(about 6 h\)/);
   });
 
-  it('says revoked and expired tokens are not listed (tenant-api keeps no record)', async () => {
+  it('the ended section always says its record is best effort', async () => {
     openAt();
-    expect(await screen.findByTestId('fed-history-note')).toHaveTextContent(/keeps no record/);
+    expect(await screen.findByTestId('fed-history-note')).toHaveTextContent(/best-effort basis and is not guaranteed complete/);
+    expect(await screen.findByTestId('fed-ended-empty')).toBeInTheDocument();
   });
 
   it('Rotate issues a token of the same kind and description, then offers to revoke the old one', async () => {
@@ -475,5 +496,152 @@ describe('FederationTokensModal — expiry and rotation', () => {
     fireEvent.click(screen.getByTestId('fed-issue'));
     fireEvent.click(await screen.findByTestId('fed-token-saved'));
     expect(screen.queryByTestId('fed-revoke-old')).toBeNull();
+  });
+});
+
+describe('FederationTokensModal — ended tokens (#4828)', () => {
+  it('lists revoked and expired tokens in the order the server sends (newest first), with who revoked', async () => {
+    const a = api({
+      history: vi.fn(() => Promise.resolve(ok(history([
+        ended({ token_id: 'tok-r', ended_at: '2026-11-06T10:00:00Z' }),
+        ended({ token_id: 'tok-e', end_reason: 'expired', capability: 'logs', account_id: 7, revoked_by: undefined, ended_at: '2026-11-05T10:00:00Z' }),
+      ])))),
+    });
+    open(a);
+    const rows = await screen.findAllByTestId('fed-ended-row');
+    expect(a.history).toHaveBeenCalledWith('tenant-x');
+    expect(rows.map((r) => r.getAttribute('data-end-reason'))).toEqual(['revoked', 'expired']);
+    expect(rows[0].textContent).toContain('tok-r');
+    expect(rows[0].textContent).toContain('Revoked');
+    expect(rows[0].textContent).toContain('bob@example.com');
+    expect(rows[0].textContent).toContain('2026-11-06T10:00:00Z');
+    expect(rows[1].textContent).toContain('Expired');
+    expect(rows[1].textContent).toContain('logs');
+    expect(rows[1].textContent).not.toContain('bob@example.com');
+    expect(screen.getByTestId('fed-history-note')).toHaveTextContent(/not guaranteed complete/);
+  });
+
+  it.each([
+    ['503 (no history store)', () => Promise.resolve(fail(503, apiFixture('ErrorResponse', { error: 'federation token history is not available', code: 'FEDERATION_NOT_CONFIGURED' })))],
+    ['404 (older tenant-api)', () => Promise.resolve(fail(404, { error: '404 page not found' }))],
+    ['500', () => Promise.resolve(fail(500, apiFixture('ErrorResponse', { error: 'boom', code: 'INTERNAL_ERROR' })))],
+    ['a 200 without entries', () => Promise.resolve(ok([]))],
+    ['no answer', () => Promise.reject(new Error('network'))],
+  ])('history %s: only the ended section says it is unavailable; issue and revoke still work', async (_name, answerHistory) => {
+    const a = api({ history: vi.fn(answerHistory) });
+    open(a);
+    expect(await screen.findByTestId('fed-ended-unavailable')).toBeInTheDocument();
+    expect(screen.queryByTestId('fed-error')).toBeNull();
+    expect(screen.getAllByTestId('fed-row')).toHaveLength(1);
+    expect(screen.getByTestId('fed-history-note')).toHaveTextContent(/not guaranteed complete/);
+    fireEvent.click(screen.getByTestId('fed-issue'));
+    await waitFor(() => expect(screen.getByTestId('fed-new-token')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('fed-token-saved'));
+    const row = screen.getAllByTestId('fed-row')[0];
+    fireEvent.click(within(row).getByTestId('fed-revoke'));
+    fireEvent.click(within(row).getByTestId('fed-revoke-confirm'));
+    await waitFor(() => expect(screen.getByTestId('fed-revoked')).toBeInTheDocument());
+    expect(screen.queryByTestId('fed-error')).toBeNull();
+  });
+
+  it('live: a history 404 does not take the list\'s answer or send anyone to sign in', async () => {
+    const f = liveFetch({ GET: [{ status: 200, data: [record()] }] });
+    render(<FederationTokensModal tenantId="tenant-x" onClose={() => {}} />);
+    expect(await screen.findByTestId('fed-ended-unavailable')).toBeInTheDocument();
+    expect(f).toHaveBeenCalledWith('/api/v1/federation/tokens/history?tenant_id=tenant-x');
+    expect(screen.getAllByTestId('fed-row')).toHaveLength(1);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('reloads the ended section after a revoke', async () => {
+    const a = api();
+    open(a);
+    await waitFor(() => expect(a.history).toHaveBeenCalledTimes(1));
+    const row = (await screen.findAllByTestId('fed-row'))[0];
+    fireEvent.click(within(row).getByTestId('fed-revoke'));
+    fireEvent.click(within(row).getByTestId('fed-revoke-confirm'));
+    await waitFor(() => expect(a.history).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('FederationTokensModal — ended-token requests do not race or hold the controls (#4828)', () => {
+  function deferred<T>() {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  }
+
+  it.each([
+    ['succeeds', (d: ReturnType<typeof deferred<Answer>>) => d.resolve(ok(history([ended({ token_id: 'tok-stale' })])))],
+    ['fails', (d: ReturnType<typeof deferred<Answer>>) => d.reject(new Error('network'))],
+  ])('an older history answer that %s late does not overwrite the newer one', async (_name, settle) => {
+    const first = deferred<Answer>();
+    const a = api({
+      history: vi.fn()
+        .mockImplementationOnce(() => first.promise)
+        .mockImplementation(() => Promise.resolve(ok(history([ended({ token_id: 'tok-fresh' })])))),
+    });
+    open(a);
+    const row = (await screen.findAllByTestId('fed-row'))[0];
+    fireEvent.click(within(row).getByTestId('fed-revoke'));
+    fireEvent.click(within(row).getByTestId('fed-revoke-confirm'));
+    expect((await screen.findAllByTestId('fed-ended-row'))[0].textContent).toContain('tok-fresh');
+    settle(first);
+    await first.promise.catch(() => {});
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId('fed-ended-unavailable')).toBeNull();
+    const rows = screen.getAllByTestId('fed-ended-row');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('tok-fresh');
+  });
+
+  it('a revoke gives the controls back without waiting for the ended section', async () => {
+    const a = api({
+      history: vi.fn()
+        .mockImplementationOnce(() => Promise.resolve(ok(history([]))))
+        .mockImplementation(() => new Promise(() => {})), // never answers
+    });
+    open(a);
+    const row = (await screen.findAllByTestId('fed-row'))[0];
+    fireEvent.click(within(row).getByTestId('fed-revoke'));
+    fireEvent.click(within(row).getByTestId('fed-revoke-confirm'));
+    await waitFor(() => expect(screen.getByTestId('fed-revoked')).toBeInTheDocument());
+    await waitFor(() => expect(a.history).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('fed-issue')).toBeEnabled());
+  });
+});
+
+describe('FederationTokensModal — write controls follow the page banner (#4828 F4)', () => {
+  it.each([
+    ['readonly', false],
+    ['live', true],
+  ])('%s: issue / rotate / revoke writable = %s', async (mode, writes) => {
+    const a = api();
+    function Page() {
+      useReportCapability({ mode, reasons: ['why'] });
+      return <FederationTokensModal tenantId="tenant-x" onClose={() => {}} api={a} />;
+    }
+    renderInShell(<Page />);
+    const row = (await screen.findAllByTestId('fed-row'))[0];
+    const controls = [screen.getByTestId('fed-issue'), within(row).getByTestId('fed-rotate'), within(row).getByTestId('fed-revoke')];
+    for (const btn of controls) {
+      if (writes) {
+        expect(btn).toBeEnabled();
+        expect(btn).not.toHaveAttribute('aria-describedby');
+      } else {
+        expect(btn).toBeDisabled();
+        expect(btn.getAttribute('aria-describedby')).toBe(screen.getByTestId('capability-banner').id);
+      }
+    }
+    // Reading is not writing: the list and the ended section load either way.
+    expect(a.list).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(a.history).toHaveBeenCalledTimes(1));
+    if (!writes) {
+      for (const btn of controls) fireEvent.click(btn);
+      expect(a.issue).not.toHaveBeenCalled();
+      expect(a.revoke).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('fed-revoke-confirm')).toBeNull();
+    }
   });
 });

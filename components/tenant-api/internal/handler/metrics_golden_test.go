@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/federation/orphan"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/ws"
@@ -92,6 +93,9 @@ func TestMetricsHandler_Golden(t *testing.T) {
 	// conflict registries below are kept clean by pr_test.go.
 	if tok, sub := orphan.OrphanCounts(); tok != 0 || sub != 0 {
 		t.Fatalf("precondition: orphan counts = (%d, %d), want (0, 0) — an earlier test left detector state behind", tok, sub)
+	}
+	if c := history.Process().Snapshot(); c != (history.Counts{}) {
+		t.Fatalf("precondition: federation history counts = %+v, want zero — an earlier test counted into the process-wide history.Metrics instead of its own", c)
 	}
 	if snap := platform.CircuitSnapshot(); len(snap) != 0 {
 		t.Fatalf("precondition: forge circuit registry not empty (%v) — an earlier test built a real forge client", snap)

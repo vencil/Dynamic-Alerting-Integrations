@@ -30,6 +30,16 @@ tenant_api_federation_orphaned_subset_files 0
 # HELP tenant_api_federation_orphan_unread_files conf.d files the orphan detector's latest pass that read conf.d could not read for their tenants; non-zero means that pass judged nothing and the orphan gauges are older than it (0 if no pass has judged yet).
 # TYPE tenant_api_federation_orphan_unread_files gauge
 tenant_api_federation_orphan_unread_files 0
+# HELP tenant_api_federation_token_history_write_errors_total Federation token history writes that failed, timed out or panicked. The revocation or issuance the write followed is unaffected; the entry is unconfirmed and may be missing (a timed-out write can still complete in the background).
+# TYPE tenant_api_federation_token_history_write_errors_total counter
+tenant_api_federation_token_history_write_errors_total 0
+# HELP tenant_api_federation_token_history_writes_skipped_total Federation token history writes skipped because the history ConfigMap is missing or tenant-api has no access to it.
+# TYPE tenant_api_federation_token_history_writes_skipped_total counter
+tenant_api_federation_token_history_writes_skipped_total 0
+# HELP tenant_api_federation_token_history_dropped_total Federation token history entries evicted by their kind's cap (revoked and expired are capped separately) or trimmed to keep the document within a ConfigMap's size limit (oldest expired first); entries ageing out of the retention are not counted.
+# TYPE tenant_api_federation_token_history_dropped_total counter
+tenant_api_federation_token_history_dropped_total{end_reason="revoked"} 0
+tenant_api_federation_token_history_dropped_total{end_reason="expired"} 0
 # HELP tenant_api_scope_denied_total Decisions a scope axis denied, by axis: a rule matched the caller and the tenant but its environments/domains or org-scope did not pass, and no other rule granted (an unlabeled tenant fails every restricting rule; ADR-027 §7). The list plane counts each hidden tenant per list request.
 # TYPE tenant_api_scope_denied_total counter
 tenant_api_scope_denied_total{axis="metadata"} 0
