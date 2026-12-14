@@ -437,8 +437,20 @@ groups:
       # query_interval 序列（查詢名稱來自 threshold-registry.yaml 的 presence 登錄）帶這個
       # instance。多半是位址打錯、port 指到別的 exporter，或 pod 重建後 IP 變了。拿到分區的
       # 租戶收不到這個 instance 上任何分區的告警。exporter 在、資料庫停了不響（liveness 序列
-      # 仍在）。30 分鐘同 PartitionOwnerUnmatched。擁有者維護中時不響。
+      # 仍在）。以下三件同時成立時也不響：這個 instance 有擁有者的抓取目標、只是 up==0；
+      # 一小時內在這個 instance 看過某一種（Oracle 或 DB2）的 liveness 序列（位址確實是那台
+      # exporter，不是 port 指到別的、剛好掛著的 target）；擁有者在 _expected_exporters 宣告了
+      # 同一種。這時是 exporter 掛了，TenantExporterAbsent（同租戶還有別的 target 在時是
+      # TenantExporterReplicaDown）已經指名它，這兩條都讀那個宣告。互斥寫在 expr 裡而不靠
+      # Alertmanager inhibit，理由同 Rule B。抓取目標整個被移除（連 up 都沒有）時照響：位址上
+      # 確實沒有 exporter。已知邊界：exporter 搬到新位址、舊 target 殘留 up==0 而宣告仍指舊位址時，
+      # 與「多副本一台掛」分不出來，要等舊位址的 liveness 離開一小時回看、再過 for 30 分鐘（最後
+      # 一筆樣本後 1 小時 30 分）才響，期間由 TenantExporterReplicaDown 指名舊 target
+      # （promtool H7）。
+      # 30 分鐘同 PartitionOwnerUnmatched。擁有者維護中時不響。
       # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 宣告是租戶的、不分叢集（ADR-040）：任一叢集抓得到擁有者在這個 instance 的 exporter，都算它在
+      # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 抓取目標 up==0 也不分叢集：任一叢集抓這個位址失敗，位址就是對的，交給 exporter 告警
+      # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 一小時內在任一叢集看過這個位址的 liveness 序列，就算位址是那台 exporter 的
       - alert: PartitionOwnerInstanceUnseen
         expr: |
           (
@@ -446,6 +458,8 @@ groups:
           )
           unless on(tenant, partition_instance)
           label_replace(max by(tenant, instance) (query_interval{query="oracle_liveness", job="tenant-exporters"} or query_interval{query="db2_liveness", job="tenant-exporters"}), "partition_instance", "$1", "instance", "(.*)")
+          unless on(tenant, partition_instance)
+          label_replace(max by(tenant, instance) (up{job="tenant-exporters"} == 0) and on(tenant, instance) max by(tenant, instance) (((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="oracle"})) or ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="db2"}))), "partition_instance", "$1", "instance", "(.*)")
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 30m

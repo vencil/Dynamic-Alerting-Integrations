@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -176,6 +178,53 @@ def test_a_partition_pack_without_presence_is_refused(monkeypatch):
     monkeypatch.setattr(presence, "presence_table", lambda: {"oracle": ("x",)})
     with pytest.raises(ValueError, match="db2"):
         po.liveness_selectors()
+
+
+_TWO_SELECTOR_TEST = """
+rule_files: [{rules}]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{{tenant="t", partition_instance="ora:9161", tablespace="APP", partition_tenant="p", instance="te-0:8080", pod="te-0"}}'
+        values: '1x50'
+      - series: 'tenant_expected_exporter{{tenant="t", pack="db2", expected_cluster=""}}'
+        values: '1x50'
+      - series: 'oracledb_up{{job="tenant-exporters", tenant="t", instance="ora:9161"}}'
+        values: '1x4 stale'
+      - series: 'up{{job="tenant-exporters", tenant="t", instance="ora:9161"}}'
+        values: '1x4 0x46'
+    promql_expr_test:
+      - expr: count(ALERTS{{alertstate="firing", alertname="Unseen"}})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{{}}'
+            value: 1
+"""
+
+
+@pytest.mark.skipif(shutil.which("promtool") is None, reason="promtool not on PATH")
+def test_every_liveness_selector_of_a_pack_is_bound_to_its_declaration(monkeypatch, tmp_path):
+    """A pack the presence registry gives two liveness selectors: an exporter
+    of it seen at the address excuses InstanceUnseen only when the owner
+    declares THAT pack. `and` binds tighter than `or` in PromQL, so the
+    selectors must be grouped before the declaration is joined: otherwise
+    every selector but the last is excused with no declaration at all.
+    Here the owner declares only DB2 and the down Oracle exporter answered
+    through the first selector, so the alert must still fire."""
+    import _lib_exporter_presence as presence
+    table = dict(presence.presence_table())
+    table["oracle"] = ("oracledb_up",) + tuple(table["oracle"])
+    monkeypatch.setattr(presence, "presence_table", lambda: table)
+    rules = tmp_path / "rules.yaml"
+    rules.write_text(yaml.safe_dump({"groups": [{"name": "g", "rules": [
+        {"alert": "Unseen", "expr": po.instance_unseen_expr(), "for": "30m"}]}]}),
+        encoding="utf-8")
+    test = tmp_path / "rules_test.yaml"
+    test.write_text(_TWO_SELECTOR_TEST.format(rules=rules), encoding="utf-8")
+    run = subprocess.run(["promtool", "test", "rules", str(test)], capture_output=True,
+                         text=True, encoding="utf-8", timeout=120, check=False)
+    assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-2000:]
 
 
 def test_maintenance_tail_is_the_derived_generators():

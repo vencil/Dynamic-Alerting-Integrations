@@ -24,6 +24,31 @@
 #      the liveness series still there), or the owner is in maintenance:
 #      neither fires.
 #   E. DB2 takes the same join.
+#   H. The owner's exporter is scraped at the declared instance and stops
+#      answering (up 0 there, its liveness series gone): the address is
+#      right, so InstanceUnseen stays quiet and TenantExporterAbsent alone
+#      names it. The two are kept apart in the expression, not by an
+#      Alertmanager inhibit, so a self-run Alertmanager sees the same.
+#   H2. The scrape target is removed outright (no up either): no exporter is
+#      at the address, so both fire — the stated boundary of H.
+#   H3. As H, but the owner declares no `_expected_exporters`: no exporter
+#      alert reads such an owner, so InstanceUnseen keeps naming it.
+#   H4. As H, but the owner has a second Oracle exporter that answers:
+#      TenantExporterAbsent stays quiet, TenantExporterReplicaDown names the
+#      down target, and InstanceUnseen still does not fire.
+#   H5. The declared port is wrong and points at another exporter of the
+#      owner (mariadb) that is down, while the Oracle exporter answers
+#      elsewhere: up 0 at the address is not the Oracle exporter's — no
+#      Oracle liveness series was ever seen there — so InstanceUnseen fires.
+#   H6. As H, but the owner declares only DB2 while the down exporter is
+#      Oracle: no exporter alert names the Oracle exporter, so InstanceUnseen
+#      fires (beside TenantExporterAbsent for the declared DB2).
+#   H7. The stated boundary: the exporter moved to a new address and the old
+#      target lingers at up 0 while the declaration still names the old one.
+#      That looks exactly like H4 (one replica down, the declaration right),
+#      so InstanceUnseen waits until the old address's liveness has left the
+#      one-hour lookback, then its 30m `for:` — 1h30m after the last
+#      sample — and TenantExporterReplicaDown names the old target meanwhile.
 #
 # The expressions are generated (scripts/tools/_lib_partition_owner.py);
 # tests/rulepacks/test_partition_owner.py holds them to the generator.
@@ -391,4 +416,162 @@ tests:
         eval_time: 35m
         exp_samples:
           - labels: '{alertname="PartitionOwnerInstanceUnseen", tenant="t-owner", partition_instance="ora:9161"}'
+            value: 1
+
+  # H: the exporter at the declared instance is scraped and stops answering
+  # at 5m. TenantExporterAbsent fires (for: 3m); InstanceUnseen (for: 30m)
+  # does not, because up==0 at that address says the address is right.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x50'
+      - series: 'tenant_expected_exporter{tenant="t-owner", pack="oracle", expected_cluster=""}'
+        values: '1x50'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 stale'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 0x46'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporterAbsent"})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{alertname="TenantExporterAbsent", tenant="t-owner"}'
+            value: 1
+
+  # H2: the same, but the scrape target is removed (no up series after 5m):
+  # nothing is scraped at the address, so InstanceUnseen fires beside
+  # TenantExporterAbsent.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x50'
+      - series: 'tenant_expected_exporter{tenant="t-owner", pack="oracle", expected_cluster=""}'
+        values: '1x50'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 stale'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 stale'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporterAbsent"})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", tenant="t-owner"}'
+            value: 1
+          - labels: '{alertname="TenantExporterAbsent", tenant="t-owner"}'
+            value: 1
+
+  # H3: H without `_expected_exporters` — InstanceUnseen is the only alert.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x50'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 stale'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 0x46'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", tenant="t-owner"}'
+            value: 1
+
+  # H4: H with a second Oracle exporter of the owner that answers.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x50'
+      - series: 'tenant_expected_exporter{tenant="t-owner", pack="oracle", expected_cluster=""}'
+        values: '1x50'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 stale'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 0x46'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
+        values: '1x50'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
+        values: '1x50'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
+            value: 1
+
+  # H5: the declared address is a down mariadb exporter of the owner; the
+  # Oracle exporter answers at ora2. InstanceUnseen fires beside ReplicaDown.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="db:9104", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x50'
+      - series: 'tenant_expected_exporter{tenant="t-owner", pack="oracle", expected_cluster=""}'
+        values: '1x50'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="db:9104"}'
+        values: '0x50'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
+        values: '1x50'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
+        values: '1x50'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", tenant="t-owner"}'
+            value: 1
+          - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
+            value: 1
+
+  # H6: only DB2 declared, the Oracle exporter at the address is down.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x50'
+      - series: 'tenant_expected_exporter{tenant="t-owner", pack="db2", expected_cluster=""}'
+        values: '1x50'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 stale'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 0x46'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", tenant="t-owner"}'
+            value: 1
+          - labels: '{alertname="TenantExporterAbsent", tenant="t-owner"}'
+            value: 1
+
+  # H7: the exporter moved from ora:9161 to ora-new:9161 at 5m; the old
+  # target stays at up 0 and the declaration still names ora:9161.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x110'
+      - series: 'tenant_expected_exporter{tenant="t-owner", pack="oracle", expected_cluster=""}'
+        values: '1x110'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 stale'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 0x106'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora-new:9161"}'
+        values: '_x5 1x105'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora-new:9161"}'
+        values: '_x5 1x105'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
+        eval_time: 93m
+        exp_samples:
+          - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
+        eval_time: 95m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", tenant="t-owner"}'
+            value: 1
+          - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
             value: 1

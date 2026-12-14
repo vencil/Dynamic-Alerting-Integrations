@@ -51,7 +51,17 @@ what is scraped:
   exporters are told by the liveness series the platform's presence registry
   declares (:func:`liveness_selectors`). An exporter that answers while its
   database does not fires neither: its liveness series stays, its partition
-  series go, and its own alerts say so.
+  series go, and its own alerts say so. Nor does one that is scraped at the
+  declared instance and does not answer (``up == 0`` there), when a
+  liveness series of it was seen at that instance within the last hour and
+  the owner declares an Oracle or DB2 exporter in ``_expected_exporters``:
+  the address is right and the exporter is down, which TenantExporterAbsent
+  (or, with another target of the owner up, TenantExporterReplicaDown)
+  names — both read that declaration, so an owner without one keeps this
+  alert. A down target at the address that never served the liveness
+  series (a port pointing at another exporter of the owner) keeps it too;
+  so does an exporter down for longer than the hour, once its 30m ``for:``
+  has passed (1h30m after the last liveness sample).
 
 Regenerate after editing :data:`PARTITION_METRICS` or a template::
 
@@ -81,6 +91,9 @@ from _lib_python import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 
 #: The series threshold-exporter serves per `_partition_owners` entry
 #: (internal/scrape/collector.go partitionOwnerDesc).
 INFO_METRIC = "da_partition_owner"
+#: The series threshold-exporter serves per `_expected_exporters` entry; the
+#: exporter alerts (TenantExporterAbsent, TenantExporterReplicaDown) read it.
+EXPECTED_METRIC = "tenant_expected_exporter"
 #: Its label carrying the declared DB instance.
 INSTANCE_LABEL = "partition_instance"
 #: Its label carrying the tenant the partition is handed to.
@@ -199,14 +212,19 @@ def liveness_selectors() -> list[str]:
     (rule-packs/threshold-registry.yaml ``presence:``, read through
     _lib_exporter_presence) under the tenant-exporters job: one series per
     exporter that is scraped and answers, whether or not its database does."""
+    return [sel for sels in liveness_by_pack().values() for sel in sels]
+
+
+def liveness_by_pack() -> dict[str, list[str]]:
+    """:func:`liveness_selectors`, kept apart per pack."""
     import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
     table = presence.presence_table()
-    out = []
+    out: dict[str, list[str]] = {}
     for pack in PARTITION_METRICS:
         entries = table.get(pack, ())
         if not entries:
             raise ValueError(f"pack {pack!r} has partition metrics but no presence entry")
-        out.extend(presence.selector(entry) for entry in entries)
+        out[pack] = [presence.selector(entry) for entry in entries]
     return out
 
 
@@ -239,17 +257,39 @@ def unmatched_expr() -> str:
 def instance_unseen_expr() -> str:
     """PartitionOwnerInstanceUnseen: a declared instance at which no Oracle
     or DB2 exporter of the owner is scraped (no liveness series of the
-    owner carries that instance), outside the owner's maintenance."""
+    owner carries that instance), outside the owner's maintenance. Not
+    while the owner's target there is down (``up == 0``), an Oracle or DB2
+    liveness series was seen there within the lookback (so the address is
+    an exporter of the pack, not some other target the port points at), and
+    the owner declares that same pack in ``_expected_exporters``:
+    TenantExporterAbsent or TenantExporterReplicaDown names that one, and
+    both read the declaration; without it this alert is the only one that
+    would."""
+    import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
     rows = "\nor\n".join(
         f"max by(tenant, {INSTANCE_LABEL}) ({INFO_METRIC}{{{label}!=\"\"}})"
         for label in partition_labels())
     live = " or ".join(liveness_selectors())
+    # Per pack: an exporter of the pack was seen at the address within the
+    # lookback AND the owner declares that same pack, so the exporter alert
+    # that names the outage is about that exporter (not about another kind
+    # the owner declares). The pack's selectors are grouped before the join:
+    # `and` binds tighter than `or`, so ungrouped, every selector but the last
+    # would be excused with no declaration.
+    recent = " or ".join(
+        "((" + " or ".join(f"max_over_time({sel}[{presence.UNDECLARED_LOOKBACK}])" for sel in sels)
+        + f") and on(tenant) group by(tenant) ({EXPECTED_METRIC}{{{presence.KIND_LABEL}=\"{pack}\"}}))"
+        for pack, sels in liveness_by_pack().items())
     return "\n".join([
         "(",
         _indent(rows, 1),
         ")",
         f"unless on(tenant, {INSTANCE_LABEL})",
         _as_partition_instance(f"max by(tenant, instance) ({live})"),
+        f"unless on(tenant, {INSTANCE_LABEL})",
+        _as_partition_instance(
+            f"max by(tenant, instance) ({presence.selector('up')} == 0)"
+            f" and on(tenant, instance) max by(tenant, instance) ({recent})"),
         _MAINTENANCE_TAIL,
     ])
 

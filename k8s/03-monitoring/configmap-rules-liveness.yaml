@@ -307,18 +307,25 @@ data:
     \ instance) (query_interval{query=\\\"oracle_liveness\\\", job=\\\"tenant-exporters\\\
     \"} or query_interval{query=\\\"db2_liveness\\\", job=\\\"tenant-exporters\\\"\
     }), \\\"partition_instance\\\", \\\"$1\\\", \\\"instance\\\", \\\"(.*)\\\")\\\
-    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
-    \n    for: 30m\n    labels:\n      maintenance: mute\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Tenant\
-    \ {{ $labels.tenant }}''s _partition_owners hands partitions of instance {{ $labels.partition_instance\
-    \ }}, and no Oracle or DB2 exporter of tenant {{ $labels.tenant }} is scraped\
-    \ at that instance (no liveness series carries it). The tenants it hands them\
-    \ to get no alert for any partition of it. instance is the scrape address, as\
-    \ the instance label of the exporter''s series has it: look for a typing mistake,\
-    \ a port that points at another exporter, or a pod IP that changed when the pod\
-    \ was recreated.'\n      description_zh: 租戶 {{ $labels.tenant }} 的 _partition_owners\
-    \ 交出了實例 {{ $labels.partition_instance }} 的分區，但在這個實例抓不到租戶 {{ $labels.tenant }}\
-    \ 的 Oracle 或 DB2 exporter（沒有任何 liveness 序列帶這個 instance）。拿到這些分區的租戶收不到其中任何一個的告警。instance\
+    nunless on(tenant, partition_instance)\\nlabel_replace(max by(tenant, instance)\
+    \ (up{job=\\\"tenant-exporters\\\"} == 0) and on(tenant, instance) max by(tenant,\
+    \ instance) (((max_over_time(query_interval{query=\\\"oracle_liveness\\\", job=\\\
+    \"tenant-exporters\\\"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack=\\\
+    \"oracle\\\"})) or ((max_over_time(query_interval{query=\\\"db2_liveness\\\",\
+    \ job=\\\"tenant-exporters\\\"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack=\\\
+    \"db2\\\"}))), \\\"partition_instance\\\", \\\"$1\\\", \\\"instance\\\", \\\"\
+    (.*)\\\")\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"\
+    } == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ 'Tenant {{ $labels.tenant }}''s _partition_owners hands partitions of instance\
+    \ {{ $labels.partition_instance }}, and no Oracle or DB2 exporter of tenant {{\
+    \ $labels.tenant }} is scraped at that instance (no liveness series carries it).\
+    \ The tenants it hands them to get no alert for any partition of it. instance\
+    \ is the scrape address, as the instance label of the exporter''s series has it:\
+    \ look for a typing mistake, a port that points at another exporter, or a pod\
+    \ IP that changed when the pod was recreated.'\n      description_zh: 租戶 {{ $labels.tenant\
+    \ }} 的 _partition_owners 交出了實例 {{ $labels.partition_instance }} 的分區，但在這個實例抓不到租戶\
+    \ {{ $labels.tenant }} 的 Oracle 或 DB2 exporter（沒有任何 liveness 序列帶這個 instance）。拿到這些分區的租戶收不到其中任何一個的告警。instance\
     \ 是抓取位址，與 exporter 序列的 instance label 相同：請查位址是否打錯、port 是否指到別的 exporter，或抓取目標是\
     \ pod IP 而 pod 重建後變了。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
