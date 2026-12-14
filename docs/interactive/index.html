@@ -1021,6 +1021,8 @@
   }
 
   // This page's URL with ?role= set to *roles* (removed for none).
+  // Appended by hand, not with searchParams.set: that would write the
+  // comma as %2C, and the link people copy should read ?role=a,b.
   function roleHref(roles) {
     var url = new URL(window.location.href);
     url.searchParams.delete('role');
