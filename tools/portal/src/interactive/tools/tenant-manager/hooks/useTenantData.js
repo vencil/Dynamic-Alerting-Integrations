@@ -334,6 +334,9 @@ function useTenantData({ setApiNotification, t, q = '' }) {
           // doesn't consume them but round-tripping avoids silently
           // dropping server state on a later create/delete merge.
           ...(g.filters ? { filters: g.filters } : {}),
+          // #4828: the base hash a delete sends (X-DA-Base-Hash), so it
+          // removes the version the user saw; absent when withheld.
+          ...(typeof g.source_hash === 'string' && g.source_hash ? { source_hash: g.source_hash } : {}),
         };
       }
       return keyed;
