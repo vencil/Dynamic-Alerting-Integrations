@@ -459,7 +459,7 @@ groups:
           unless on(tenant, partition_instance)
           label_replace(max by(tenant, instance) (query_interval{query="oracle_liveness", job="tenant-exporters"} or query_interval{query="db2_liveness", job="tenant-exporters"}), "partition_instance", "$1", "instance", "(.*)")
           unless on(tenant, partition_instance)
-          label_replace(max by(tenant, instance) (up{job="tenant-exporters"} == 0) and on(tenant, instance) max by(tenant, instance) ((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters"}[1h]) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="oracle"})) or (max_over_time(query_interval{query="db2_liveness", job="tenant-exporters"}[1h]) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="db2"}))), "partition_instance", "$1", "instance", "(.*)")
+          label_replace(max by(tenant, instance) (up{job="tenant-exporters"} == 0) and on(tenant, instance) max by(tenant, instance) (((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="oracle"})) or ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="db2"}))), "partition_instance", "$1", "instance", "(.*)")
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 30m

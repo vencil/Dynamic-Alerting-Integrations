@@ -273,10 +273,12 @@ def instance_unseen_expr() -> str:
     # Per pack: an exporter of the pack was seen at the address within the
     # lookback AND the owner declares that same pack, so the exporter alert
     # that names the outage is about that exporter (not about another kind
-    # the owner declares).
+    # the owner declares). The pack's selectors are grouped before the join:
+    # `and` binds tighter than `or`, so ungrouped, every selector but the last
+    # would be excused with no declaration.
     recent = " or ".join(
-        "(" + " or ".join(f"max_over_time({sel}[{presence.UNDECLARED_LOOKBACK}])" for sel in sels)
-        + f" and on(tenant) group by(tenant) ({EXPECTED_METRIC}{{{presence.KIND_LABEL}=\"{pack}\"}}))"
+        "((" + " or ".join(f"max_over_time({sel}[{presence.UNDECLARED_LOOKBACK}])" for sel in sels)
+        + f") and on(tenant) group by(tenant) ({EXPECTED_METRIC}{{{presence.KIND_LABEL}=\"{pack}\"}}))"
         for pack, sels in liveness_by_pack().items())
     return "\n".join([
         "(",
