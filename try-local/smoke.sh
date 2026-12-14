@@ -10,6 +10,10 @@
 #      identity on the Unix-socket plane (ADR-027 §2, §3).
 #   2c. tenant-api's TCP port (:8083) is probes only (ADR-027 §3): /api/v1/me
 #      → 404, any path with an identity header → 400, /health → 200.
+#   2d. /api/v1/me through oauth2-proxy and through the portal with a Host
+#      that is not this machine (what a page re-pointed at 127.0.0.1 by DNS
+#      rebinding sends) → 401: the dev bypass serves only a loopback Host
+#      (ADR-022 layer 5).
 #   3. The API through oauth2-proxy: /api/v1/tenants — RBAC-filtered list == 2 tenants
 #      (db-demo + cache-demo). NOTE: the literal C7 AC said /me
 #      accessible_tenants==2, but the demo group's rule is tenants:["*"] (it
@@ -101,6 +105,16 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Forwarded-Email: dev@local'
 code="$(curl -s -o /dev/null -w '%{http_code}' "http://${HOST}:${PROBE_PORT}/health")"
 [ "$code" = "200" ] || fail "tenant-api TCP :${PROBE_PORT}/health returned HTTP ${code} (want 200)"
 echo "[smoke] OK: tenant-api TCP port is probes only (API 404, identity header 400)"
+
+# 2d. DNS rebinding: a page on the attacker's name, re-pointed at
+#      127.0.0.1, is same-origin with the API, and the bypass needs no
+#      cookie. Its requests carry the attacker's name as Host; the bypass
+#      must not give them the dev identity (ADR-022 layer 5). Both doors.
+for port in "${API_PORT}" "${PORTAL_PORT}"; do
+  code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.invalid' "http://${HOST}:${port}/api/v1/me")"
+  [ "$code" = "401" ] || fail ":${port}/api/v1/me with Host rebind.invalid returned HTTP ${code} (want 401: the dev bypass serves only a loopback Host)"
+done
+echo "[smoke] OK: a non-loopback Host gets no dev identity, 401 (DNS rebinding)"
 
 # 3. /api/v1/tenants → exactly 2 tenants (db-demo, cache-demo).
 tenants="$(curl -sf "http://${HOST}:${API_PORT}/api/v1/tenants")"

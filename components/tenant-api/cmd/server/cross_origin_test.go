@@ -141,6 +141,7 @@ func TestCrossOrigin_DevBypassRouterRefusesToo(t *testing.T) {
 	f := newGateFixtureWith(t, anyTenantRBACYAML, routerDeps{DevBypass: true, DevBypassEmail: "dev@example.com", DevBypassGroups: "admins"})
 	nobody := func(method, path string, hdr map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, nil)
+		req.Host = "localhost:8080" // the dev bypass serves only a loopback Host (#4842)
 		for k, v := range hdr {
 			req.Header.Set(k, v)
 		}

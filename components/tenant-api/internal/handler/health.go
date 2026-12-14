@@ -113,9 +113,10 @@ func dialHumanSocket(parent context.Context, path string) error {
 	}
 	defer tr.CloseIdleConnections()
 
-	// The host in the URL is ignored by the unix DialContext but must be a valid
-	// placeholder for the HTTP client.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://unix/health", nil)
+	// The unix DialContext ignores the host in the URL, but it is sent as the
+	// Host: localhost, so the dev bypass (which logs any other Host as a
+	// rebinding attempt) treats this self-check as the local call it is.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost/health", nil)
 	if err != nil {
 		return err
 	}

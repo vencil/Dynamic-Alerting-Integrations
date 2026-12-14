@@ -327,7 +327,7 @@ data: {"type":"config_change","tenant_id":"db-a-prod","timestamp":"2026-05-03T10
 
 | 變數 | 預設 | 說明 |
 |------|------|------|
-| `TA_DEV_BYPASS_AUTH` | `false` | Unix socket 上的請求沒有身分時注入開發身分(身分物件,不是 header;TCP 不受影響);在 Kubernetes 內啟動會 panic([ADR-022](../../docs/adr/022-dev-auth-bypass-four-layer-containment.md)) |
+| `TA_DEV_BYPASS_AUTH` | `false` | Unix socket 上的請求沒有身分、且 `Host` 是本機名稱(`localhost`、`*.localhost`、`127.0.0.0/8`、`::1`)時注入開發身分(身分物件,不是 header;TCP 不受影響;其他 `Host` 回 401,擋 DNS rebinding);在 Kubernetes 內啟動會 panic([ADR-022](../../docs/adr/022-dev-auth-bypass-four-layer-containment.md)) |
 | `TA_DEV_BYPASS_EMAIL` | `dev@local` | 注入的身分 email |
 | `TA_DEV_BYPASS_GROUPS` | `demo-admins` | 注入的 IdP group(逗號分隔;須在 `_rbac.yaml` 對得到租戶) |
 
@@ -443,7 +443,7 @@ email 與 group 的 header 名照設定檔,不限 `X-Forwarded-Email`／`X-Forwa
 - **Unix socket**(`--human-socket`／`TA_HUMAN_SOCKET`,必填):整套 API。身分只在這裡、只由一處從 header 建立,rate limit、request log、RBAC 與開發旁路都讀那個身分物件。
 - **TCP**(`--addr`／`TA_ADDR`):只有 `GET /health`、`/ready`、`/metrics`,路徑精確比對(`/health/`、`/api/v1/health` 都不算),其餘路徑 404,這三條路徑用 GET 以外的方法回 405(附 `Allow` header);帶任何身分 header(`X-Forwarded-Email`、`X-Forwarded-Groups`,以及設定檔注入的 email、group 與 claim header)的請求不論路徑一律 400,讓仍把身分轉送到 8080 的舊設定立刻失敗。
 
-開發旁路(`--dev-bypass-auth`)只在 Unix socket 上作用:oauth2-proxy 以全路徑免登入執行時沒有任何 session,也就不注入身分 header(client 帶來的同名 header 照樣被清掉),由旁路注入開發身分。本機試用(`try-local/`)與契約測試(`tests/contract/`)都是這個拓樸。
+開發旁路(`--dev-bypass-auth`)只在 Unix socket 上作用:oauth2-proxy 以全路徑免登入執行時沒有任何 session,也就不注入身分 header(client 帶來的同名 header 照樣被清掉),由旁路注入開發身分。旁路只服務 `Host` 是本機名稱的請求:別的網站把自己的網域改解析到 `127.0.0.1`(DNS rebinding)後,瀏覽器送來的 `Host` 仍是那個網域,旁路不補身分,回 401([ADR-022](../../docs/adr/022-dev-auth-bypass-four-layer-containment.md) 第 5 層)。本機試用(`try-local/`)與契約測試(`tests/contract/`)都是這個拓樸。
 
 `tenant-api config check --kind oauth2-proxy FILE` 以 server 的同一個解析函式判定設定檔,印出 email、group 與各 claim 的 header,或拒絕的理由。
 
