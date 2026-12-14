@@ -75,7 +75,8 @@ RESERVED_ROLE_NAMES = {"all"}
 # A role's icon is a glyph (an emoji, with its variation selector), not a name.
 ROLE_ICON_MAX_CHARS = 4
 # A keycap emoji (1️⃣, #️⃣): a base of 0-9, # or *, an optional VS16, U+20E3.
-# Its base is ASCII, so keycaps are taken out before looking for a name.
+# Its base is ASCII, so an icon that is exactly one keycap is a glyph, not a
+# name; anything else with a letter or digit is a name.
 _KEYCAP = re.compile("[0-9#*]\ufe0f?\u20e3")
 LANGS = ("en", "zh")
 
@@ -152,7 +153,8 @@ def _check_roles(roles: object, tools: dict[str, dict], issues: list[str]) -> No
         icon = role.get("icon")
         if not (isinstance(icon, str) and icon.strip()
                 and len(icon.strip()) <= ROLE_ICON_MAX_CHARS
-                and not re.search(r"[A-Za-z0-9]", _KEYCAP.sub("", icon))):
+                and (_KEYCAP.fullmatch(icon.strip())
+                     or not re.search(r"[A-Za-z0-9]", icon))):
             issues.append(
                 f"{where}: `icon` must be one short glyph (an emoji), not "
                 f"{icon!r} — the getting-started wizard shows it on the role's card")

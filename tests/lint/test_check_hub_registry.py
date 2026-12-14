@@ -118,7 +118,7 @@ def test_a_keycap_or_emoji_icon_passes(icon):
     assert _issues(reg) == []
 
 
-@pytest.mark.parametrize("icon", ["cli", "1", "1\ufe0f\u20e3x"])
+@pytest.mark.parametrize("icon", ["cli", "1", "1\ufe0f\u20e3x", "1\u20e32\u20e3"])
 def test_an_icon_with_a_name_outside_a_keycap_is_named(icon):
     reg = _registry()
     reg["roles"][0]["icon"] = icon
