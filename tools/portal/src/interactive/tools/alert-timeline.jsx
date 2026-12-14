@@ -255,11 +255,11 @@ export default function AlertTimeline() {
         {/* Controls */}
         <div className="flex items-center gap-3 mb-6 flex-wrap">
           {!playing ? (
-            <button onClick={handlePlay} className="px-5 py-2 rounded-lg text-sm font-medium text-white" style={{backgroundColor: 'var(--da-color-accent)'}} onMouseEnter={(e) => e.target.style.backgroundColor = 'var(--da-color-accent-hover)'} onMouseLeave={(e) => e.target.style.backgroundColor = 'var(--da-color-accent)'}>
+            <button onClick={handlePlay} className="px-5 py-2 rounded-lg text-sm font-medium" style={{backgroundColor: 'var(--da-color-accent)', color: 'var(--da-color-accent-fg)'}} onMouseEnter={(e) => e.target.style.backgroundColor = 'var(--da-color-accent-hover)'} onMouseLeave={(e) => e.target.style.backgroundColor = 'var(--da-color-accent)'}>
               {tick < 0 ? '▶ Play' : '▶ Resume'}
             </button>
           ) : (
-            <button onClick={handlePause} className="px-5 py-2 rounded-lg text-sm font-medium text-white" style={{backgroundColor: 'var(--da-color-warning)'}} onMouseEnter={(e) => e.target.style.opacity = '0.9'} onMouseLeave={(e) => e.target.style.opacity = '1'}>
+            <button onClick={handlePause} className="px-5 py-2 rounded-lg text-sm font-medium border" style={{backgroundColor: 'var(--da-color-warning-soft)', color: 'var(--da-color-warning-text)', borderColor: 'var(--da-color-warning)'}} onMouseEnter={(e) => e.target.style.opacity = '0.9'} onMouseLeave={(e) => e.target.style.opacity = '1'}>
               ⏸ Pause
             </button>
           )}

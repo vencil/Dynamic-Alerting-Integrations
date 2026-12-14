@@ -52,6 +52,17 @@ describe.each(Object.entries(THEMES))('%s theme: -text variants pass WCAG AA', (
   });
 });
 
+// #4828 F6: muted text sits on every neutral background and on the
+// accent tint (a chosen card); axe found dark muted at 4.0:1 on
+// surface-hover and 4.48:1 on accent-soft.
+describe.each(Object.entries(THEMES))('%s theme: muted text passes WCAG AA', (_theme, tokens) => {
+  it.each(['--da-color-bg', '--da-color-surface', '--da-color-surface-hover', '--da-color-accent-soft'])(
+    'muted on %s ≥ 4.5:1', (bg) => {
+      const ratio = contrast(tokens['--da-color-muted'], tokens[bg]);
+      expect(ratio, `muted ${tokens['--da-color-muted']} on ${bg} ${tokens[bg]}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+    });
+});
+
 describe('light theme: the saturated token fails AA as text (why the lint rule exists)', () => {
   it.each(['error', 'warning'])('%s on %s-soft < 4.5:1', (tone) => {
     const t = THEMES.light;

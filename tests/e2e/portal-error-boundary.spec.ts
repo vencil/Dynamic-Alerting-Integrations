@@ -39,7 +39,23 @@ test.describe('Portal ErrorBoundary', () => {
 
     const errorEl = page.locator('#error');
     await expect(errorEl).toBeVisible({ timeout: 15000 });
-    await expect(errorEl).toContainText(/Failed to load ESM bundle/);
+    await expect(errorEl).toContainText('Could not load the tool "__nonexistent_tool_for_test__"');
+    // #4828: the page does not show where the loader looked (the dist path,
+    // the file name) — only the key the reader typed.
+    await expect(errorEl).not.toContainText('dist');
+    await expect(errorEl).not.toContainText('.js');
+    await expect(errorEl).not.toContainText('assets/');
+  });
+
+  test('missing dist bundle, legacy path form: the path is not shown either', async ({ page }) => {
+    await page.goto(
+      '../assets/jsx-loader.html?component=../interactive/tools/__nonexistent_tool_for_test__.jsx',
+    );
+    const errorEl = page.locator('#error');
+    await expect(errorEl).toBeVisible({ timeout: 15000 });
+    await expect(errorEl).toContainText('Could not load the tool "__nonexistent_tool_for_test__"');
+    await expect(errorEl).not.toContainText('interactive/tools');
+    await expect(errorEl).not.toContainText('.js');
   });
 });
 

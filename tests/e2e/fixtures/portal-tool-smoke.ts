@@ -120,9 +120,12 @@ export async function runToolSmokeChecks(
   // Page-level error sentinel — catches loader failures that render a red banner
   // rather than the expected component (common failure mode in CI).
   const bodyText = await page.locator('body').innerText().catch(() => '');
-  expect(bodyText, 'page body should not contain "Failed to load"').not.toMatch(
-    /Failed to load|404 Not Found/i
+  // The loader's own error banner (#error) names the tool, not its file
+  // (#4828), so its wording is matched too.
+  expect(bodyText, 'page body should not carry a load-failure message').not.toMatch(
+    /Failed to load|404 Not Found|could not start|Could not load the tool/i
   );
+  await expect(page.locator('#error'), 'the loader error banner is shown').toBeHidden();
 
   // A `dark:` class: Tailwind's darkMode never matches, so the class is
   // silently inert — fail here instead (ADR-015). The build already fails on

@@ -9,8 +9,9 @@ purpose: |
       reload or a shared link shows the same view);
     - save the current filters as a view (a view id already listed asks
       before it is overwritten), rename the applied view, delete a view
-      (asks first; Undo puts it back with the same id, label, description
-      and filters);
+      (pick it, then press Delete: picking alone deletes nothing, so the
+      arrow keys can move through the list; asks first; Undo puts it back
+      with the same id, label, description and filters);
     - while a write is in flight every control is locked (no second save
       or delete over the first).
   Hidden when /api/v1/views is unreachable (demo mode) or refuses the
@@ -129,6 +130,10 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
   const [newDescription, setNewDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  // The view picked for deletion. Picking only selects it: the Delete
+  // button starts the deletion, so moving through the list with the arrow
+  // keys (which fires change on every step) deletes nothing (#4828).
+  const [deleteId, setDeleteId] = useState('');
   // The view last applied (by the dropdown or ?view=).
   const [activeId, setActiveId] = useState(readViewParam);
   // ?view= applies once, after the first list arrives.
@@ -249,6 +254,7 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
     });
     if (!ok) return;
     if (!(await locked(() => remove(view.id)))) return;
+    setDeleteId('');
     if (activeId === view.id) setActiveId('');
     showUndo({
       message: t(`已刪除視圖「${label}」。`, `View "${label}" deleted.`),
@@ -264,6 +270,11 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
   };
 
   const dialogTitleId = 'saved-views-save-modal-title';
+  // The view the Delete button would remove, for its accessible name (#4828):
+  // a bare "Delete" does not say what a screen-reader user is about to delete.
+  const deleteView = sortedViews.find((v) => v.id === deleteId) || null;
+  const deleteTarget = Boolean(deleteView);
+  const deleteName = deleteView ? (deleteView.label || deleteView.id) : '';
   const canSubmit = dialog === 'rename' ? Boolean(newLabel) && !busy : Boolean(newId && newLabel) && !busy;
 
   return (
@@ -368,32 +379,45 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
       )}
 
       {canWrite && sortedViews.length > 0 && (
-        <select
-          data-testid="saved-views-delete-select"
-          aria-label={t('刪除已存視圖', 'Delete saved view')}
-          disabled={busy}
-          onChange={(e) => {
-            const id = e.target.value;
-            e.target.value = '';
-            if (id) handleDelete(id);
-          }}
-          defaultValue=""
-          style={{
-            ...styles.button,
-            ...styles.buttonDanger,
-            ...styles.buttonSmall,
-            minWidth: '120px',
-          }}
-        >
-          <option value="" disabled>
-            {t('刪除…', 'Delete…')}
-          </option>
-          {sortedViews.map((view) => (
-            <option key={view.id} value={view.id}>
-              {view.label || view.id}
+        <span style={{ display: 'inline-flex', gap: 'var(--da-space-1)', alignItems: 'center' }}>
+          <select
+            data-testid="saved-views-delete-select"
+            aria-label={t('要刪除的已存視圖', 'Saved view to delete')}
+            disabled={busy}
+            value={deleteTarget ? deleteId : ''}
+            onChange={(e) => setDeleteId(e.target.value)}
+            style={{
+              ...styles.button,
+              ...styles.buttonSecondary,
+              ...styles.buttonSmall,
+              minWidth: '120px',
+            }}
+          >
+            <option value="" disabled>
+              {t('選擇要刪除的視圖…', 'View to delete…')}
             </option>
-          ))}
-        </select>
+            {sortedViews.map((view) => (
+              <option key={view.id} value={view.id}>
+                {view.label || view.id}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            data-testid="saved-views-delete-btn"
+            onClick={() => handleDelete(deleteId)}
+            disabled={busy || !deleteTarget}
+            aria-label={deleteName ? t(`刪除視圖「${deleteName}」`, `Delete view "${deleteName}"`) : undefined}
+            style={{
+              ...styles.button,
+              ...styles.buttonDanger,
+              ...styles.buttonSmall,
+              ...(busy || !deleteTarget ? styles.buttonDisabled : {}),
+            }}
+          >
+            {t('刪除', 'Delete')}
+          </button>
+        </span>
       )}
 
       {busy && (

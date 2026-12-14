@@ -135,12 +135,40 @@ describe('SavedViewsPanel', () => {
       />,
     );
     fireEvent.change(screen.getByTestId('saved-views-delete-select'), { target: { value: 'critical-silent' } });
+    fireEvent.click(screen.getByTestId('saved-views-delete-btn'));
     const dialog = await screen.findByTestId('confirm-dialog');
     expect(dialog.textContent).toMatch(/Delete view "Critical \+ Silent"/);
     expect(within(dialog).getByTestId('confirm-consequence').textContent).toMatch(/\?view= stop working/);
     expect(remove).not.toHaveBeenCalled();
     await answerConfirm('Delete view');
     await waitFor(() => expect(remove).toHaveBeenCalledWith('critical-silent'));
+  });
+
+  // #4828 F5: a <select> fires change on every arrow-key step, so picking
+  // a view in the delete list must not start the deletion by itself.
+  it('picking views in the delete list (arrow keys) deletes nothing until Delete is pressed', async () => {
+    const remove = vi.fn(() => Promise.resolve(true));
+    renderInShell(
+      <SavedViewsPanel
+        currentFilters={{}}
+        onApplyView={() => {}}
+        canWrite={true}
+        savedViews={{ ...baseHookReturn, views: twoViews, remove }}
+      />,
+    );
+    const select = screen.getByTestId('saved-views-delete-select') as HTMLSelectElement;
+    expect(screen.getByTestId('saved-views-delete-btn')).toBeDisabled();
+    for (const id of twoViews.map((v: { id: string }) => v.id)) {
+      fireEvent.change(select, { target: { value: id } });
+    }
+    await act(async () => {});
+    expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+    expect(select.value).toBe(twoViews[twoViews.length - 1].id);
+    expect(screen.getByTestId('saved-views-delete-btn')).toBeEnabled();
+    // #4828: the button's accessible name says which view it deletes.
+    const last = twoViews[twoViews.length - 1] as { id: string; label?: string };
+    expect(screen.getByTestId('saved-views-delete-btn')).toHaveAccessibleName(`Delete view "${last.label || last.id}"`);
   });
 
   it('hides Save / Delete controls when canWrite=false (RBAC)', () => {
@@ -324,13 +352,15 @@ describe('SavedViewsPanel — lifecycle', () => {
     const remove = vi.fn(() => new Promise<boolean>((res) => { finish = res; }));
     renderInShell(<Page hook={{ ...baseHookReturn, views: list, remove }} />);
     fireEvent.change(screen.getByTestId('saved-views-delete-select'), { target: { value: 'prod' } });
+    fireEvent.click(screen.getByTestId('saved-views-delete-btn'));
     await answerConfirm('Delete view');
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('saved-views-busy')).toBeInTheDocument();
     expect(screen.getByTestId('saved-views-delete-select')).toBeDisabled();
     expect(screen.getByTestId('saved-views-select')).toBeDisabled();
     expect(screen.getByTestId('saved-views-save-btn')).toBeDisabled();
-    fireEvent.change(screen.getByTestId('saved-views-delete-select'), { target: { value: 'tier1' } });
+    expect(screen.getByTestId('saved-views-delete-btn')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('saved-views-delete-btn'));
     expect(screen.queryByTestId('confirm-dialog')).toBeNull();
     await act(async () => { finish(true); });
     await waitFor(() => expect(screen.queryByTestId('saved-views-busy')).toBeNull());
@@ -342,6 +372,7 @@ describe('SavedViewsPanel — lifecycle', () => {
     const save = vi.fn(() => Promise.resolve(true));
     renderInShell(<Page hook={{ ...baseHookReturn, views: list, remove, save }} />);
     fireEvent.change(screen.getByTestId('saved-views-delete-select'), { target: { value: 'prod' } });
+    fireEvent.click(screen.getByTestId('saved-views-delete-btn'));
     await answerConfirm('Delete view');
     const toast = await screen.findByTestId('undo-toast');
     expect(toast).toHaveTextContent('View "Prod" deleted.');

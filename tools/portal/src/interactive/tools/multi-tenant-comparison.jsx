@@ -401,13 +401,17 @@ function MultiTenantComparison() {
           {maintenanceCount > 0 && (
             <li>{t(
               `${maintenanceCount} 個租戶處於維護模式，確認是否需要恢復正常運營。`,
-              `${maintenanceCount} tenant(s) in maintenance mode. Verify if they should return to normal operations.`
+              maintenanceCount === 1
+                ? '1 tenant is in maintenance mode. Verify whether it should return to normal operations.'
+                : `${maintenanceCount} tenants are in maintenance mode. Verify whether they should return to normal operations.`
             )}</li>
           )}
           {silentCount > 0 && (
             <li>{t(
               `${silentCount} 個租戶啟用靜默模式，可能遺漏告警。`,
-              `${silentCount} tenant(s) have silent mode enabled. Alerts may be suppressed.`
+              silentCount === 1
+                ? '1 tenant has silent mode on. Its alerts may be suppressed.'
+                : `${silentCount} tenants have silent mode on. Their alerts may be suppressed.`
             )}</li>
           )}
           {commonSettings.length > metrics.length * 0.5 && (
@@ -419,7 +423,9 @@ function MultiTenantComparison() {
           {outliers.length > 0 && (
             <li>{t(
               `發現 ${outliers.length} 個離群值，請確認是否為有意設定或需要調整。`,
-              `Found ${outliers.length} outlier(s). Verify if these are intentional or need adjustment.`
+              outliers.length === 1
+                ? 'Found 1 outlier. Verify whether it is intentional or needs adjusting.'
+                : `Found ${outliers.length} outliers. Verify whether they are intentional or need adjusting.`
             )}</li>
           )}
         </ul>

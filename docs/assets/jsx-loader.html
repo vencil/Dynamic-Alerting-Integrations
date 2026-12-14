@@ -557,7 +557,10 @@ window.addEventListener('pageshow', function(e) {
       var root = document.getElementById('root');
       if (evalError !== null && root && !root.hasChildNodes()) {
         var detail = (evalError && evalError.message) ? evalError.message : String(evalError);
-        showError('Failed to load ESM bundle: ' + distUrl + '\n' + detail);
+        // The page says which tool failed; where its file lives and the
+        // exception are for the console, not the page (#4828).
+        console.error('[DA] Tool bundle failed to start: ' + distUrl + '\n' + detail);
+        showError(window.__t('工具「' + name + '」無法啟動。', 'The tool "' + name + '" could not start.'));
         return;
       }
       var loading = document.getElementById('loading');
@@ -566,7 +569,13 @@ window.addEventListener('pageshow', function(e) {
     };
     script.onerror = function() {
       window.removeEventListener('error', onWinError);
-      showError('Failed to load ESM bundle: ' + distUrl);
+      // script.onerror cannot tell a missing bundle (404) from one that could
+      // not be fetched (offline, 5xx), so the page says neither for sure: it
+      // names the key the reader asked for and both causes, never the file
+      // path the loader tried (#4828).
+      console.error('[DA] Could not load the tool bundle at ' + distUrl);
+      showError(window.__t('無法載入工具「' + name + '」：它可能不存在，或暫時連不上。請重新整理再試一次。',
+        'Could not load the tool "' + name + '": it may not exist, or it could not be reached. Reload to try again.'));
     };
     document.body.appendChild(script);
   }

@@ -45,6 +45,8 @@ on:
       - "components/threshold-exporter/app/**"
       - "components/tenant-api/**"
       - "components/da-portal/**"
+      - "helm/da-portal/**"           # its nginx ConfigMap is loaded by the built image (#4828)
+      - "scripts/ops/portal_nginx_load_check.sh"  # that check
       - "components/da-tools/app/**"
       - "components/recipe-preview/**"
       - "scripts/tools/dx/_recipe_preview.py"          # recipe-preview Dockerfile COPY source (bundled eval core)
@@ -371,6 +373,23 @@ jobs:
           file: ${{ matrix.dockerfile }}
           load: true
           tags: local-pr-test/${{ matrix.name }}:pr
+
+      # #4828 F7: the portal's nginx configs are loaded by the nginx of the
+      # image just built (`nginx -t`): the image's own config, and
+      # helm/da-portal's ConfigMap as `helm template` renders it, mounted
+      # where the chart mounts it. tests/shared/_nginx_conf.py models nginx;
+      # this is nginx itself.
+      - name: Set up Helm (da-portal ConfigMap render)
+        if: matrix.name == 'da-portal'
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          # Explicit, never the action's `latest` default.
+          # tests/shared/test_toolchain_pin_parity.py.
+          version: v4.3.0
+
+      - name: da-portal nginx configs load in the image's nginx (nginx -t)
+        if: matrix.name == 'da-portal'
+        run: sh scripts/ops/portal_nginx_load_check.sh local-pr-test/da-portal:pr
 
       # issue 1444: the GitLab blast-radius job `da-tools init` generates runs
       # git INSIDE this image, as the image's nonroot user, against a checkout

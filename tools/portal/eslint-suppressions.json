@@ -46,7 +46,7 @@
   },
   "src/interactive/tools/alert-timeline.jsx": {
     "da/no-tailwind-palette": {
-      "count": 23
+      "count": 21
     }
   },
   "src/interactive/tools/capacity-planner.jsx": {
@@ -215,11 +215,6 @@
   "src/interactive/tools/tenant-manager/styles.js": {
     "da/no-hardcoded-px": {
       "count": 17
-    }
-  },
-  "src/interactive/tools/threshold-calculator.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 63
     }
   },
   "src/interactive/tools/threshold-heatmap.jsx": {

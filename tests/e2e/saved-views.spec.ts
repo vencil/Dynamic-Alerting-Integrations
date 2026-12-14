@@ -262,10 +262,18 @@ test.describe('Saved Views (Smart Views) @critical', () => {
     // Open delete dropdown, pick the prod-finance view.
     const delSelect = page.getByTestId('saved-views-delete-select');
     await expect(delSelect).toBeVisibleWithDiagnostics({ timeout: 10000 });
+    // Arrow keys move through the list; picking alone deletes nothing
+    // (#4828): there is no dialog until Delete is pressed.
+    await delSelect.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    const dialog = page.getByTestId('confirm-dialog');
+    await expect(dialog).toHaveCount(0);
     await delSelect.selectOption('prod-finance');
+    await expect(dialog).toHaveCount(0);
+    await page.getByTestId('saved-views-delete-btn').click();
 
     // The confirmation dialog appears; cancel first to verify it blocks.
-    const dialog = page.getByTestId('confirm-dialog');
     await expect(dialog).toBeVisibleWithDiagnostics({ timeout: 5000 });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toHaveCount(0);
@@ -273,6 +281,7 @@ test.describe('Saved Views (Smart Views) @critical', () => {
 
     // Now actually confirm.
     await delSelect.selectOption('prod-finance');
+    await page.getByTestId('saved-views-delete-btn').click();
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Delete view' }).click();
     await expect(dialog).toHaveCount(0);

@@ -277,7 +277,7 @@ export default function TenantYAMLPlayground() {
                 <p className="text-xs text-[color:var(--da-color-muted)] mt-1" role="status" aria-live="polite" data-testid="validation-status">
                   {validation.errors.length === 0
                     ? t('YAML 語法與結構正確', 'YAML syntax and structure OK')
-                    : t(`找到 ${validation.errors.length} 個錯誤`, `${validation.errors.length} error(s) found`)}
+                    : t(`找到 ${validation.errors.length} 個錯誤`, `${validation.errors.length} ${validation.errors.length === 1 ? 'error' : 'errors'} found`)}
                 </p>
               </div>
               <div className="text-right">
@@ -326,7 +326,7 @@ export default function TenantYAMLPlayground() {
                 <div className="text-2xl mb-2"><span aria-hidden="true">✓</span></div>
                 <div className="text-[color:var(--da-color-success)] font-semibold">{t('YAML 可解析', 'YAML parses cleanly')}</div>
                 <div className="text-xs text-[color:var(--da-color-success)] mt-2">
-                  {t(`${validation.summary.tenants} 個租戶`, `${validation.summary.tenants} tenant(s)`)}
+                  {t(`${validation.summary.tenants} 個租戶`, `${validation.summary.tenants} ${validation.summary.tenants === 1 ? 'tenant' : 'tenants'}`)}
                 </div>
               </div>
             )}
