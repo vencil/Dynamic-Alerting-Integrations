@@ -103,7 +103,7 @@ func TestGetTenant_DeclaredElsewhereAgreesWithEffectiveAndDiff(t *testing.T) {
 			}
 
 			dw := httptest.NewRecorder()
-			DiffTenant(d)(dw, newRequestWithChiParam("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
+			DiffTenant(d).ServeHTTP(dw, newRequestWithChiParam("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
 				bytes.NewBufferString(deOwnBody())))
 			refused := dw.Code == http.StatusConflict && strings.Contains(dw.Body.String(), string(errcode.TenantDeclaredElsewhere))
 			if refused != *got {
@@ -128,7 +128,7 @@ func TestGetTenant_DeclaredElsewhereWhenOwnFileIsAShell(t *testing.T) {
 		t.Fatalf("declared_elsewhere = %v, want true; body=%s", fmtBoolPtr(got), body)
 	}
 	dw := httptest.NewRecorder()
-	DiffTenant(d)(dw, newRequestWithChiParam("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
+	DiffTenant(d).ServeHTTP(dw, newRequestWithChiParam("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
 		bytes.NewBufferString(deOwnBody())))
 	if dw.Code != http.StatusConflict || !strings.Contains(dw.Body.String(), string(errcode.TenantDeclaredElsewhere)) {
 		t.Errorf("/diff = %d %s, want 409 %s", dw.Code, dw.Body.String(), errcode.TenantDeclaredElsewhere)
@@ -200,7 +200,7 @@ func TestGetTenant_DeclaredElsewhereReaderSeesOnlyTheBit(t *testing.T) {
 		t.Errorf("/effective as the reader = %d %s, want 409", ew.Code, ew.Body.String())
 	}
 	dw := httptest.NewRecorder()
-	wrapWithRBACMiddleware(DiffTenant(d), mgr, rbac.PermRead, PathID).ServeHTTP(dw,
+	wrapWithRBACMiddleware(DiffTenant(d).ServeHTTP, mgr, rbac.PermRead, PathID).ServeHTTP(dw,
 		as(newRequestWithChiParam("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
 			bytes.NewBufferString(deOwnBody()))))
 	if dw.Code != http.StatusConflict || !strings.Contains(dw.Body.String(), string(errcode.TenantDeclaredElsewhere)) {

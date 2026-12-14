@@ -237,7 +237,7 @@ func TestOrgReadGate_RecipePreview(t *testing.T) {
 		t.Helper()
 		mgr, _, _ := newOrgReadManager(t, orgReadRBACYAML)
 		fp := &fakePreviewer{verdict: []byte(previewVerdict)}
-		wrapped := wrapWithRBACMiddleware(PreviewRecipe(&Deps{RecipePreview: fp}), mgr, rbac.PermRead, PathID)
+		wrapped := wrapWithRBACMiddleware(PreviewRecipe(&Deps{RecipePreview: fp}).ServeHTTP, mgr, rbac.PermRead, PathID)
 		req := newRequestWithChiParam("POST", "/api/v1/tenants/"+tenant+"/recipe-preview", "id", tenant,
 			bytes.NewBufferString(previewBody))
 		req = orgReadIdentity(req, callerOrg)

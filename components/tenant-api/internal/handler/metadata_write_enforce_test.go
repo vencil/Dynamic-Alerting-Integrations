@@ -174,7 +174,7 @@ func (f *metaEnfFixture) putTenant(t *testing.T, tenantID, bodyYAML string, head
 		req.Header.Set(k, v)
 	}
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	return w
 }
 
@@ -258,21 +258,23 @@ func TestMetadataWriteEnforce_EndToEnd_InScopeTenantAllowed(t *testing.T) {
 	}
 }
 
-// The gate must run BEFORE the request body and its headers are parsed, which
+// The gate must run BEFORE the request is judged against the tenant, which
 // tenant_put.go states as an ordering property: a denied caller triggers no
 // side effect and learns nothing from a body it was never allowed to submit.
-// Pinned by pairing an out-of-scope tenant with a malformed X-DA-Base-Hash — if
-// the gate ever moves below readBaseHashHeader, this answers 400 instead.
+// #4821: the route judges the request's own shape (X-DA-Base-Hash's format,
+// the body's size) first, the same for every caller, so the probe sends a
+// well-formed, stale hash — if the gate ever moves below the hash's
+// comparison with the file, this answers 409 instead.
 func TestMetadataWriteEnforce_EndToEnd_GateRunsBeforeHeaderParsing(t *testing.T) {
 	t.Parallel()
 	f := newMetaEnfFixture(t)
 
 	w := f.putTenant(t, metaEnfTenantEnvOut,
 		tenantYAMLWithMeta(metaEnfTenantEnvOut, metaEnfScopedEnv, metaEnfScopedDomain, metaEnfPutMode),
-		map[string]string{BaseHashHeader: "not-a-source-hash"})
+		map[string]string{BaseHashHeader: "0000000000000000"})
 
 	if w.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403 — authorization must precede %s parsing; body=%s",
+		t.Fatalf("status = %d, want 403 — authorization must precede judging %s against the file; body=%s",
 			w.Code, BaseHashHeader, w.Body.String())
 	}
 	if n := f.writes.Load(); n != 0 {

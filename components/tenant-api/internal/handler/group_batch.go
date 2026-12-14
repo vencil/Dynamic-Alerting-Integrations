@@ -80,10 +80,8 @@ type GroupBatchResponse struct {
 // @Description is refused with code TENANT_CONFIG_NOT_LOADABLE (and rejects the batch); repair the tenant file itself first.
 // @Description Also config_error not_round_trippable (#2903): re-encoding the tenant file would change content the update does not edit (the message names the first difference inside the tenant's own block); rewrite the file with a whole-file PUT.
 // @Tags        groups
-// @Accept      json
 // @Produce     json
 // @Param       id    path     string            true "Group ID"
-// @Param       body  body     GroupBatchRequest true "Patch to apply"
 // @Success     200   {object} GroupBatchResponse
 // @Success     202   {object} map[string]interface{}
 // @Failure     400   {object} ErrorResponse
@@ -96,8 +94,8 @@ type GroupBatchResponse struct {
 // @Failure     500   {object} ErrorResponse "Internal error; or code TENANT_STORE_FAULT (#2939): tenant-api's own copy of conf.d holds an entry the server cannot read and git cannot hold (a FIFO, socket or device named like a config file, a failed read, an unlistable directory); the batch fails whole, nothing written — it is fixed on the server or its volume, not by changing operations. Entry names as for the 422; an async task's stored results never name them"
 // @Failure     503   {object} ErrorResponse "Service unavailable: the write plane is busy (WRITE_OVERLOADED) or the forge is degraded (FORGE_UNAVAILABLE). Also, for every write that changes a conf.d file (#2903, ADR-036 §5): code VALIDATOR_UNAVAILABLE when the route generator container cannot judge (reason unreachable, bad_response, tool_fault, generator_too_old, internal_error), or POLICY_UNAVAILABLE when its deployment policy file is unusable (reason policy_unusable, or policy_unreadable for tenant-api's own copy); Retry-After; nothing written. In PR/MR write-back mode, code GIT_PUSH_FAILED (#1724) when pushing the batch branch to the config repository failed, a timeout included: the whole batch fails, no PR/MR opened, Retry-After (the branch may be left on origin without a PR/MR). Also code UPSTREAM_ERROR (#1535, #3173) when a synchronous batch was stopped before anything of it was committed: the request was cancelled or reached its deadline, or a git command hit its own deadline (TENANT_API_GIT_TIMEOUT) and the server read the branch back unmoved; nothing written, safe to retry. And code WRITE_OUTCOME_UNKNOWN (#3202) when updating the branch failed and the server could not read the branch back: unlike the cases above the batch may already be committed, so refresh to see whether it was before retrying (an async task says the same in its error)"
 // @Router      /api/v1/groups/{id}/batch [post]
-func GroupBatch(d *Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func GroupBatch(d *Deps) *BodyRoute {
+	return JSONBody(d.BatchBodyCap(), func(w http.ResponseWriter, r *http.Request, req *GroupBatchRequest) {
 		groupID := PathID(r)
 		runAsync := asyncParam.Get(QueryValues(r))
 
@@ -109,33 +107,23 @@ func GroupBatch(d *Deps) http.HandlerFunc {
 		p := rbac.RequestPrincipal(r)
 
 		// #1530: a group the caller cannot see is answered exactly like a
-		// missing one, BEFORE the body is read or validated — the later 400s
+		// missing one, BEFORE the body's content is judged — the later 400s
 		// ("group has no members", a bad patch) would otherwise confirm it
-		// exists, and the batch would run and report its hidden members.
+		// exists, and the batch would run and report its hidden members. The
+		// body's shape (size, JSON) was judged by the route already, the same
+		// for every group id, so that refusal confirms nothing (#4821).
 		g, ok := d.Groups.GetGroup(groupID)
 		if !ok || !groupVisible(d, p, g.Members) {
 			writeGroupNotFound(w, r, groupID)
 			return
 		}
 
-		// #1722: same budget, same reason as POST /tenants/batch — and this
-		// endpoint needed it MORE, not less. It reaches the identical write
-		// path (executeBatchOps → WriteBatch → readMergeValidate → validate) and applies ONE patch to EVERY member, so the in-lock
-		// cost is multiplied by the group size rather than paid once.
-		//
-		// ⛔ The read happens before the per-member permission gate, so an
-		// oversize body is materialised for a caller who may hold no write
-		// permission anywhere. That is why the cap sits here, at the read,
-		// rather than after authorization.
-		batchLimit, batchKnob := d.BatchBodyLimit()
-		body, ok := readBodyWithin(w, r, batchLimit, batchKnob)
-		if !ok {
-			return
-		}
-		var req GroupBatchRequest
-		if !decodeBody(w, r, body, &req) {
-			return
-		}
+		// #1722: the body was read under the batch cap (BatchBodyCap, declared
+		// above), as POST /tenants/batch's — this endpoint needs it more: it
+		// applies ONE patch to EVERY member, so the in-lock cost is multiplied
+		// by the group size. The read comes before any permission gate, so an
+		// oversize body is refused before it is materialised for a caller who
+		// may hold no write permission anywhere.
 		// B2: an unset-only request is allowed; one with neither keeps the
 		// pre-B2 refusal, code and message unchanged.
 		if len(req.Patch) == 0 && len(req.Unset) == 0 {
@@ -151,7 +139,7 @@ func GroupBatch(d *Deps) http.HandlerFunc {
 		// BatchOperations are built in Go and never pass through JSON-decode
 		// validation. #2339: the patch values get the same range check as
 		// /tenants/batch. B2: so do the unset keys.
-		violations := ValidateStructTags(&req)
+		violations := ValidateStructTags(req)
 		violations = append(violations, validateBatchEdit(req.Patch, req.Unset, "", d.RetiredThresholdKeys)...)
 		if len(violations) > 0 {
 			WriteValidationErrors(w, r, violations)
@@ -254,7 +242,7 @@ func GroupBatch(d *Deps) http.HandlerFunc {
 			resp.Status, resp.Message, status = batchStatusRejected, msgBatchRejected, http.StatusUnprocessableEntity
 		}
 		writeJSON(w, status, resp)
-	}
+	})
 }
 
 // visibleGroupBatchResults keeps the per-member results the caller may read

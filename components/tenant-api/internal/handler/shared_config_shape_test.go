@@ -116,7 +116,7 @@ func TestPutGroup_UnrecognisedFileShapeIsRefusedNotRebuilt(t *testing.T) {
 		Groups: groups.NewDirManager(configDir),
 		RBAC:   rbacMgr,
 	}
-	h := wrapWithRBACMiddleware(PutGroup(d), rbacMgr, rbac.PermRead, nil)
+	h := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
 
 	body, _ := json.Marshal(PutGroupRequest{Label: "gx", Members: []string{"t-owned"}})
 	req := newRequestWithChiParam("PUT", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(body))
@@ -182,7 +182,7 @@ func TestPutGroup_ParseTreeRefusedRecordIsNotRebuilt(t *testing.T) {
 				Groups: groups.NewDirManager(configDir),
 				RBAC:   rbacMgr,
 			}
-			h := wrapWithRBACMiddleware(PutGroup(d), rbacMgr, rbac.PermRead, nil)
+			h := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
 			body, _ := json.Marshal(PutGroupRequest{Label: "gx", Members: []string{"t-owned"}})
 			req := newRequestWithChiParam("PUT", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(body))
 			req.Header.Set("X-Forwarded-Email", "op@example.com")

@@ -106,7 +106,7 @@ func TestPutTenant_AmbiguousSpellingIsConflict(t *testing.T) {
 	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir)}
 
 	w := httptest.NewRecorder()
-	PutTenant(d)(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant,
+	PutTenant(d).ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant,
 		bytes.NewBufferString(spellingBody("NEW"))))
 
 	if w.Code != http.StatusConflict {
@@ -212,7 +212,7 @@ func TestTenantFileSpelling_AmbiguousConflictNamesNoServerPath(t *testing.T) {
 			newRequestWithChiParam("GET", base+"/effective", "id", spellingTenant, nil)},
 		{"get", GetTenant(d),
 			newRequestWithChiParam("GET", base, "id", spellingTenant, nil)},
-		{"put", PutTenant(d),
+		{"put", PutTenant(d).ServeHTTP,
 			newRequestWithChiParam("PUT", base, "id", spellingTenant, bytes.NewBufferString(spellingBody("NEW")))},
 	}
 	for _, tc := range cases {

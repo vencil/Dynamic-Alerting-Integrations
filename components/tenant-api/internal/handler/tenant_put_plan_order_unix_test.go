@@ -36,10 +36,24 @@ func TestPutPlan_OrderRowsOnANonRegularFile(t *testing.T) {
 		{name: "id_write_scope_and_not_regular", file: "tenants:\n" + paritySec(parityIn, "warning"), groups: "prod-ops",
 			setup: parityFIFO, body: parityBodyIn, want: http.StatusForbidden, wantText: "ADR-027",
 			maskedDiff: true, maskedRefusal: string(errcode.TenantConfigNotLoadable)},
-		// The file that is not regular (409) before the body's size (413).
-		{name: "not_regular_and_body_too_large", file: "tenants:\n" + paritySec(parityIn, "warning"), groups: "in-team",
-			setup: parityFIFO, maxBody: 64,
-			body: "tenants:\n" + paritySec(parityIn, strings.Repeat("x", 128)), want: http.StatusConflict,
-			wantText: "not_regular_file"},
 	})
+}
+
+// TestPutPlan_BodyTooLargeBeforeANonRegularFile: the body's size (413) is
+// judged before the file that is not regular (409) — on all three
+// endpoints alike, /validate included — because the route reads the body,
+// within its cap, before the handler runs (#4821). It is not a plan row:
+// runParityCases holds /validate to a 200 verdict, and a body the route
+// refuses never reaches a verdict.
+func TestPutPlan_BodyTooLargeBeforeANonRegularFile(t *testing.T) {
+	t.Parallel()
+	c := parityCase{name: "body_too_large_before_not_regular", file: "tenants:\n" + paritySec(parityIn, "warning"),
+		groups: "in-team", setup: parityFIFO, maxBody: 64,
+		body: "tenants:\n" + paritySec(parityIn, strings.Repeat("x", 128))}
+	for _, ep := range []putEndpoint{endpointPut, endpointDiff, endpointValidate} {
+		w := parityServe(t, c, false, ep)
+		if w.Code != http.StatusRequestEntityTooLarge {
+			t.Errorf("%v: status = %d, want 413; body=%s", ep, w.Code, w.Body.String())
+		}
+	}
 }

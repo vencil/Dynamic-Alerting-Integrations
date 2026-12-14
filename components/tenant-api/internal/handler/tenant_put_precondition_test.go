@@ -39,7 +39,7 @@ func baseHashFixture(t *testing.T) (http.Handler, string, string) {
 	initGitRepo(t, configDir)
 	gw := gitopstest.NewWriter(configDir, configDir)
 	h := wrapWithRBACMiddleware(
-		PutTenant(&Deps{Writer: gw, WriteMode: WriteModeDirect}),
+		PutTenant(&Deps{Writer: gw, WriteMode: WriteModeDirect}).ServeHTTP,
 		newRBACManager(t, `groups:
   - name: admins
     tenants: ["*"]
@@ -201,7 +201,7 @@ func TestPutTenant_BaseHashRejectedInPRMode(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(baseHashSeed)))
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 
 	if w.Code != http.StatusNotImplemented {
 		t.Fatalf("status = %d, want 501: %s", w.Code, w.Body.String())

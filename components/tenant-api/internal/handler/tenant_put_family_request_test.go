@@ -47,13 +47,13 @@ func askFamily(t *testing.T, role, file, body, contentType string, baseHash []st
 	}
 	var a familyAnswer
 	f := wFixture(t, role, file)
-	p := serve(PutTenant(f.deps()), f, rbac.PermWrite, "PUT")
+	p := serve(PutTenant(f.deps()).ServeHTTP, f, rbac.PermWrite, "PUT")
 	a.put, a.putBody = p.Code, p.Body.String()
 	f = wFixture(t, role, file)
-	d := serve(DiffTenant(f.deps()), f, rbac.PermRead, "POST")
+	d := serve(DiffTenant(f.deps()).ServeHTTP, f, rbac.PermRead, "POST")
 	a.diff, a.diffBody = d.Code, d.Body.String()
 	f = wFixture(t, role, file)
-	v := serve(ValidateTenant(f.deps()), f, rbac.PermRead, "POST")
+	v := serve(ValidateTenant(f.deps()).ServeHTTP, f, rbac.PermRead, "POST")
 	a.validate = v.Code
 	if v.Code == http.StatusOK {
 		var resp ValidateResponse
@@ -150,15 +150,20 @@ func TestPutFamily_MaskedDiffRefusesABaseHash(t *testing.T) {
 	if without.diff != http.StatusOK {
 		t.Fatalf("masked /diff without a base hash = %d, want 200: %s", without.diff, without.diffBody)
 	}
-	// Any X-DA-Base-Hash, current, stale, malformed or on two lines: PUT
-	// refuses this caller at its first gate, before it reads the header.
-	for _, h := range [][]string{
-		{cfg.ComputeSourceHash([]byte(gmOwnFile))}, {"0000000000000000"}, {"zz"}, {""},
-		{cfg.ComputeSourceHash([]byte(gmOwnFile)), "0000000000000000"},
-	} {
+	// A source_hash, current or stale: PUT refuses this caller at its first
+	// gate, and /diff with the same 403, never comparing it with the file.
+	for _, h := range [][]string{{cfg.ComputeSourceHash([]byte(gmOwnFile))}, {"0000000000000000"}} {
 		a := askFamily(t, "reader", gmOwnFile, body, "application/yaml", h)
 		if a.diff != http.StatusForbidden || a.put != http.StatusForbidden {
-			t.Errorf("base hash %q: masked /diff %d, PUT %d; want 403 for both, whatever the hash: %s", h, a.diff, a.put, a.diffBody)
+			t.Errorf("base hash %q: masked /diff %d, PUT %d; want 403 for both: %s", h, a.diff, a.put, a.diffBody)
+		}
+	}
+	// #4821: a value that is no source_hash, or one on two lines, is refused
+	// by the route before any gate, for every caller — it carries no guess
+	// of anything, so the 400 confirms nothing.
+	for _, h := range [][]string{{"zz"}, {""}, {cfg.ComputeSourceHash([]byte(gmOwnFile)), "0000000000000000"}} {
+		if a := askFamily(t, "reader", gmOwnFile, body, "application/yaml", h); a.diff != http.StatusBadRequest {
+			t.Errorf("base hash %q: masked /diff %d, want the route's 400: %s", h, a.diff, a.diffBody)
 		}
 	}
 }
@@ -168,7 +173,7 @@ func TestPutFamily_MaskedDiffRefusesABaseHash(t *testing.T) {
 func TestPutFamily_BaseHashInPRModeIs501(t *testing.T) {
 	t.Parallel()
 	for name, mk := range map[string]func(*Deps) http.HandlerFunc{
-		"PUT": PutTenant, "/diff": DiffTenant, "/validate": ValidateTenant,
+		"PUT": asHandlerFunc(PutTenant), "/diff": asHandlerFunc(DiffTenant), "/validate": asHandlerFunc(ValidateTenant),
 	} {
 		t.Run(name, func(t *testing.T) {
 			configDir := setupConfigDir(t, nil)

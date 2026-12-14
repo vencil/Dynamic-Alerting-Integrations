@@ -130,7 +130,7 @@ func lgPut(t *testing.T, d *Deps, group, tenantID, body string) *httptest.Respon
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+tenantID, "id", tenantID, bytes.NewBufferString(body))
 	lgIdentity(req, group)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d), d.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, d.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	return w
 }
 

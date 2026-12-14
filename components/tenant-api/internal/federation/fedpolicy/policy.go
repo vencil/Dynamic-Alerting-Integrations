@@ -60,7 +60,9 @@ type Config struct {
 // metric subset one tenant selected for federation. Every metric must
 // be present in the platform whitelist (the 2-tier containment rule).
 type Subset struct {
-	Metrics []string `yaml:"metrics" json:"metrics"`
+	// Metrics is required, and not null, in a PUT body — `{}` must not be
+	// read as "clear the subset" (#4821); `[]` clears.
+	Metrics []string `yaml:"metrics" json:"metrics" binding:"required"`
 }
 
 // PolicyViolation is a single schema or containment failure, shaped to

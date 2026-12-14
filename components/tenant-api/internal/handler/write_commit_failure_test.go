@@ -232,7 +232,7 @@ func TestTenantWrites_CancelledContextIsNotInternalError(t *testing.T) {
 				bytes.NewBufferString("tenants:\n  t-a:\n    mysql_connections: \"60\"\n"))
 			ctx, cancel := stop(req.Context())
 			defer cancel()
-			return wmServe(d, PutTenant(d), req.WithContext(ctx))
+			return wmServe(d, PutTenant(d).ServeHTTP, req.WithContext(ctx))
 		},
 		"PUT /tenants/{id}/custom-alerts": func(d *Deps, stop stopFunc) *httptest.ResponseRecorder {
 			body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
@@ -241,7 +241,7 @@ func TestTenantWrites_CancelledContextIsNotInternalError(t *testing.T) {
 			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(tenantYAML)))
 			ctx, cancel := stop(req.Context())
 			defer cancel()
-			return wmServe(d, PutTenantCustomAlerts(d), req.WithContext(ctx))
+			return wmServe(d, PutTenantCustomAlerts(d).ServeHTTP, req.WithContext(ctx))
 		},
 	}
 	for ename, call := range endpoints {

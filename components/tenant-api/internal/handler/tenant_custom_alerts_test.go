@@ -45,7 +45,7 @@ func putCustomAlerts(t *testing.T, deps *Deps, tenantID, baseHash, bodyJSON, ema
 	if baseHash != "" {
 		req.Header.Set(BaseHashHeader, baseHash)
 	}
-	w := servePopulatingRBAC(t, PutTenantCustomAlerts(deps), req, email, groups)
+	w := servePopulatingRBAC(t, PutTenantCustomAlerts(deps).ServeHTTP, req, email, groups)
 	return w.Result()
 }
 
@@ -307,7 +307,9 @@ func TestPutCustomAlerts_PRMode501(t *testing.T) {
 	before := snapshotFile(t, path)
 
 	body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
-	resp := putCustomAlerts(t, deps, "db-a", "", body, "alice@example.com", []string{"dba"})
+	// A well-formed request (#4821: the required X-DA-Base-Hash is judged by
+	// the route first), so the 501 is the handler's.
+	resp := putCustomAlerts(t, deps, "db-a", "0000000000000000", body, "alice@example.com", []string{"dba"})
 	if resp.StatusCode != http.StatusNotImplemented {
 		t.Fatalf("status = %d, want 501 in PR write-back mode", resp.StatusCode)
 	}

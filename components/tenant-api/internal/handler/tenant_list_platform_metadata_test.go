@@ -470,7 +470,7 @@ func TestPutTenant_RootPlatformFileUnreadable(t *testing.T) {
 			req.Header.Set("X-Forwarded-Email", "ops@example.com")
 			req.Header.Set("X-Forwarded-Groups", tc.group)
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+			wrapWithRBACMiddleware(h.ServeHTTP, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 			if w.Code != tc.wantCode || !strings.Contains(w.Body.String(), string(tc.wantErr)) {
 				t.Fatalf("PUT status = %d, body %s; want %d %s", w.Code, w.Body.String(), tc.wantCode, tc.wantErr)
 			}

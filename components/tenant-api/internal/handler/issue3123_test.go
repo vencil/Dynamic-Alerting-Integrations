@@ -256,7 +256,7 @@ func TestIssue3123_PutTenant409NamesOnlyAVisiblePR(t *testing.T) {
 		req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutTenant(d), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		return w
 	}
 	w := put()
@@ -317,7 +317,7 @@ func TestIssue3123_PutReservedTenantRefusedReadKept(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  batch:\n    _silent_mode: \"critical\"\n")
 	req := as(newRequestWithChiParam("PUT", "/api/v1/tenants/batch", "id", "batch", body))
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d), mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "reserved") {
 		t.Errorf("PUT /tenants/batch = %d %s, want 400 naming the reservation", w.Code, w.Body.String())
 	}
@@ -341,8 +341,8 @@ func TestIssue3123_PutGroup_InvisibleExistingGroupIs409(t *testing.T) {
 	d := f.deps()
 	body := `{"label":"x","members":["` + orgEnfTenantIn + `"]}`
 
-	w1 := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-out", body)
-	w2 := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-out2", body)
+	w1 := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-out", body)
+	w2 := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-out2", body)
 	if w1.Code != http.StatusConflict {
 		t.Fatalf("PUT on an invisible existing group: status = %d, want 409; body=%s", w1.Code, w1.Body.String())
 	}
@@ -403,7 +403,7 @@ func TestIssue3123_EmptyGroup_HiddenFromScopedCaller(t *testing.T) {
 	if w := visCall(t, f, d, groupBatchRoute(d), rbac.PermRead, "POST+batch", "g-empty", `{"patch":{"_silent_mode":"warning"}}`); !asMissing(w) {
 		t.Errorf("POST /groups/g-empty/batch = %d %s, want the missing-group 404", w.Code, w.Body.String())
 	}
-	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-empty", `{"label":"x","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusConflict || w.Body.String() != i3123GroupIDUnavailableBody() {
+	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-empty", `{"label":"x","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusConflict || w.Body.String() != i3123GroupIDUnavailableBody() {
 		t.Errorf("PUT over the empty group = %d %s, want the GROUP_ID_UNAVAILABLE 409", w.Code, w.Body.String())
 	}
 	if w := visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-empty", ""); !asMissing(w) {
@@ -423,10 +423,10 @@ func TestIssue3123_PutGroup_EmptyMembersRefused(t *testing.T) {
 	t.Parallel()
 	f := newOrgEnfFixture(t, nil)
 	d := f.deps()
-	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new", `{"label":"x","members":[]}`); w.Code != http.StatusBadRequest {
+	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new", `{"label":"x","members":[]}`); w.Code != http.StatusBadRequest {
 		t.Errorf("PUT with members [] = %d %s, want 400", w.Code, w.Body.String())
 	}
-	if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new", `{"label":"x"}`); w.Code != http.StatusBadRequest {
+	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new", `{"label":"x"}`); w.Code != http.StatusBadRequest {
 		t.Errorf("PUT without members = %d %s, want 400", w.Code, w.Body.String())
 	}
 }

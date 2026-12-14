@@ -13,7 +13,6 @@ package federation
 // reads it from the state store into Vector's config (see package logvis).
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,7 +25,6 @@ import (
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
-	"github.com/vencil/threshold-exporter/pkg/strictjson"
 	"gopkg.in/yaml.v3"
 )
 
@@ -102,17 +100,16 @@ func GetTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 // Requires admin on the tenant, the bar of the federation metric subset and of
 // token issuance. Every field must be one the platform curates as selectable
 // (the containment rule); `{"fields": null}` returns to the platform default.
-// The body must be exactly one JSON object whose only key is `fields`, spelt
-// exactly, present even when null: a missing, misspelt or differently-cased
-// key, or trailing data, would otherwise read as null and silently widen the
-// selection back to every curated field.
+// The body is a logvis.Selection, decoded by the route (handler.JSONBody):
+// exactly one JSON object whose only key is `fields`, spelt exactly, present
+// even when null (`binding:"required"`, `extensions:"x-nullable"`): a missing,
+// misspelt or differently-cased key, or trailing data, would otherwise read as
+// null and silently widen the selection back to every curated field.
 //
 // @Summary     Replace a tenant's log visibility selection
 // @Tags        federation
-// @Accept      json
 // @Produce     json
 // @Param       id   path string           true "Tenant ID"
-// @Param       body body logvis.Selection true "Fields to keep; null returns to the platform default"
 // @Success     200  {object} LogVisibilityResponse
 // @Failure     400  {object} handler.ErrorResponse
 // @Failure     403  {object} handler.ErrorResponse
@@ -122,8 +119,8 @@ func GetTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 // @Failure     503  {object} handler.ErrorResponse
 // @Failure     507  {object} handler.ErrorResponse
 // @Router      /api/v1/tenants/{id}/federation/log-visibility [put]
-func PutTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func PutTenantLogVisibility(d *handler.Deps) *handler.BodyRoute {
+	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, sel *logvis.Selection) {
 		tenantID := handler.PathID(r)
 		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
 			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
@@ -132,17 +129,6 @@ func PutTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 		}
 		email := rbac.RequestEmail(r)
 
-		// Not io.LimitReader: it stops at the cap without an error, so a body
-		// padded to the cap would be parsed from its truncated prefix.
-		body, ok := handler.ReadLimitedBody(w, r, d)
-		if !ok {
-			return
-		}
-		sel, err := decodeLogVisibilityBody(body)
-		if err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
 		if pv := logvis.Validate(sel); len(pv) > 0 {
 			handler.WriteValidationErrors(w, r, toLogVisViolations(pv))
 			return
@@ -163,35 +149,7 @@ func PutTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(logVisibilityResponse(tenantID, sel))
-	}
-}
-
-// decodeLogVisibilityBody reads a PUT body through strictjson (#4714): an
-// unknown or case-only key, a key given twice and anything after the object
-// are refused, each of which plain encoding/json would read as `fields: null`
-// — the widest selection. A missing key is refused here: `fields` must be
-// sent, `null` being the explicit return to the platform default.
-func decodeLogVisibilityBody(body []byte) (*logvis.Selection, error) {
-	var req struct {
-		Fields json.RawMessage `json:"fields"`
-	}
-	if err := strictjson.Decode(body, &req); err != nil {
-		return nil, fmt.Errorf("invalid JSON: %v", err)
-	}
-	if len(req.Fields) == 0 {
-		return nil, errors.New(`"fields" is required; send {"fields": null} to return to the platform default`)
-	}
-	if bytes.Equal(req.Fields, []byte("null")) {
-		return &logvis.Selection{}, nil
-	}
-	var fields []string
-	if err := strictjson.Decode(req.Fields, &fields); err != nil {
-		return nil, fmt.Errorf(`"fields" must be null or a list of field names: %v`, err)
-	}
-	if fields == nil {
-		fields = []string{}
-	}
-	return &logvis.Selection{Fields: &fields}, nil
+	})
 }
 
 // readLogVisibility loads tenantID's selection; no record is the default.

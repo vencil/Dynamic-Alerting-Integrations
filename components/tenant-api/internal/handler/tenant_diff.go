@@ -58,11 +58,8 @@ type DiffResponse struct {
 // @Description with masked: true; a change to a credential value alone then shows has_diff false. Such a caller gets 422
 // @Description MASKED_PREVIEW_UNAVAILABLE when either side is not YAML, holds several documents, or uses an anchor, alias or merge key.
 // @Tags        tenants
-// @Accept      application/yaml
 // @Produce     json
 // @Param       id    path     string      true "Tenant ID"
-// @Param       body  body     string      true "Tenant YAML content, as PUT takes it"
-// @Param       X-DA-Base-Hash header string false "The precondition PUT would judge (#4768): a stale one is PUT's 409 CONFLICT; 400 when malformed or given on two lines; 501 in PR mode; 403 for a caller shown the masked preview"
 // @Success     200   {object} DiffResponse
 // @Failure     400   {object} ErrorResponse "Bad request: the PUT this previews would be refused with this 400 (#3062: the same body)"
 // @Failure     403   {object} ErrorResponse "Forbidden: the PUT this previews would be refused with this 403 (#3062: the same body) — the proposal moves {id} outside the caller's write scope; or the caller is shown the masked preview and sent X-DA-Base-Hash (#4768: PUT's 403 at its first gate, whatever the header holds)"
@@ -72,12 +69,12 @@ type DiffResponse struct {
 // @Failure     501   {object} ErrorResponse "X-DA-Base-Hash in PR write-back mode (#4768), as PUT"
 // @Failure     500   {object} ErrorResponse "Internal error; or code TENANT_STORE_FAULT (#2939): tenant-api's own copy of conf.d holds an entry the server cannot read and git cannot hold — a FIFO, socket or device named like a config file, a file whose read fails, a sub-directory that cannot be listed, a failed stat that is not an unresolvable link — other than the written tenant file; it is fixed on the server or its volume (or by resetting the copy from git), not by a write; wins over TENANT_TREE_UNREADABLE; nothing written; entry names disclosed as for TENANT_TREE_UNREADABLE (the 500 the PUT this previews would get)"
 // @Router      /api/v1/tenants/{id}/diff [post]
-func DiffTenant(d *Deps) http.HandlerFunc {
-	return func(rw http.ResponseWriter, r *http.Request) {
+func DiffTenant(d *Deps) *BodyRoute {
+	return RawBody("application/yaml", d.WriteBodyCap(), func(rw http.ResponseWriter, r *http.Request, raw []byte) {
 		// #3062, #4768: PUT's refusal sequence, PUT's answers, PUT's reading
 		// of the request (tenant_put_plan.go): the body is the tenant YAML PUT
 		// would write, X-DA-Base-Hash the precondition PUT would judge.
-		plan, ok := planPut(rw, rw, r, d, endpointDiff)
+		plan, ok := planPut(rw, rw, r, d, endpointDiff, raw)
 		if !ok {
 			return
 		}
@@ -142,7 +139,7 @@ func DiffTenant(d *Deps) http.HandlerFunc {
 			HasDiff:  diff != "",
 			Masked:   true,
 		})
-	}
+	}).WithBaseHash(Optional, "The precondition PUT would judge (#4768): a stale one is PUT's 409 CONFLICT; 400 when malformed or given on two lines; 501 in PR mode; 403 for a caller shown the masked preview")
 }
 
 // writeMaskedPreviewUnavailable is the 422 for a masked preview one of whose

@@ -169,3 +169,6 @@ docs/rule-packs/
 # (tests/contract runner, `make contract-test`). Root-anchored: only the
 # repo-root litter from a local run is ignored.
 /.schemathesis/
+
+# #4821: make api-docs writes these for swag and removes them (internal/apidoc).
+components/tenant-api/**/zz_apidoc_body_anchor.go

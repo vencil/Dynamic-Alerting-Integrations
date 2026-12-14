@@ -104,7 +104,7 @@ func (f *treeFixture) commit(t *testing.T) {
 }
 
 func (f *treeFixture) put(t *testing.T, group, tenantID string) *httptest.ResponseRecorder {
-	return f.do(t, PutTenant(f.d), rbac.PermWrite, group, "PUT", "/api/v1/tenants/"+tenantID, tenantID,
+	return f.do(t, PutTenant(f.d).ServeHTTP, rbac.PermWrite, group, "PUT", "/api/v1/tenants/"+tenantID, tenantID,
 		"tenants:\n  "+tenantID+":\n    _silent_mode: \"critical\"\n")
 }
 
@@ -251,12 +251,12 @@ func TestTreeUnreadable_PreviewsGivePutsVerdict(t *testing.T) {
 				}
 				f.commit(t)
 				body := "tenants:\n  " + c.tenant + ":\n    _silent_mode: \"critical\"\n"
-				vw := f.do(t, ValidateTenant(f.d), rbac.PermRead, group, "POST", "/api/v1/tenants/"+c.tenant+"/validate", c.tenant, body)
+				vw := f.do(t, ValidateTenant(f.d).ServeHTTP, rbac.PermRead, group, "POST", "/api/v1/tenants/"+c.tenant+"/validate", c.tenant, body)
 				var vr ValidateResponse
 				if err := json.Unmarshal(vw.Body.Bytes(), &vr); err != nil || vw.Code != http.StatusOK {
 					t.Fatalf("validate = %d %s (%v)", vw.Code, vw.Body.String(), err)
 				}
-				dw := f.do(t, DiffTenant(f.d), rbac.PermRead, group, "POST", "/api/v1/tenants/"+c.tenant+"/diff", c.tenant, body)
+				dw := f.do(t, DiffTenant(f.d).ServeHTTP, rbac.PermRead, group, "POST", "/api/v1/tenants/"+c.tenant+"/diff", c.tenant, body)
 				pw := f.put(t, group, c.tenant) // last: an accepted PUT changes the tree
 				if !c.refused {
 					if !vr.Valid || dw.Code != http.StatusOK || pw.Code != http.StatusOK {
@@ -380,7 +380,7 @@ func TestTreeUnreadable_UnresolvableLinksElsewhereAre409(t *testing.T) {
 				t.Skipf("symlink: %v", err)
 			}
 			assertTreeRefusal(t, f.put(t, "platform", "tu-a"), c.link, true)
-			assertTreeRefusal(t, f.do(t, DiffTenant(f.d), rbac.PermRead, "platform", "POST", "/api/v1/tenants/tu-a/diff", "tu-a",
+			assertTreeRefusal(t, f.do(t, DiffTenant(f.d).ServeHTTP, rbac.PermRead, "platform", "POST", "/api/v1/tenants/tu-a/diff", "tu-a",
 				"tenants:\n  tu-a:\n    _silent_mode: \"critical\"\n"), c.link, true)
 			assertBatchTreeRefusal(t, f.batch(t, "platform", "tu-a"), c.link, true)
 		})
@@ -480,7 +480,7 @@ func TestTreeUnreadable_CustomAlertsOnSelfLoopTargetIs404(t *testing.T) {
 	if err := os.Symlink("tu-l.yaml", filepath.Join(f.dir, "tu-l.yaml")); err != nil {
 		t.Skipf("symlink: %v", err)
 	}
-	w := f.doWithBaseHash(t, PutTenantCustomAlerts(f.d), rbac.PermWrite, "platform", "PUT", "/api/v1/tenants/tu-l/custom-alerts", "tu-l",
+	w := f.doWithBaseHash(t, PutTenantCustomAlerts(f.d).ServeHTTP, rbac.PermWrite, "platform", "PUT", "/api/v1/tenants/tu-l/custom-alerts", "tu-l",
 		"0000000000000000", `{"custom_alerts":[]}`)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("custom-alerts on a self-loop tenant file = %d, want 404: %s", w.Code, w.Body.String())

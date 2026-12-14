@@ -711,6 +711,17 @@
       "extra": []
     },
     {
+      "code": "UNSUPPORTED_MEDIA_TYPE",
+      "remedy": "fix_request",
+      "retryable": "never",
+      "statuses": [
+        415
+      ],
+      "retry_after_s": null,
+      "kinds": [],
+      "extra": []
+    },
+    {
       "code": "UPSTREAM_ERROR",
       "remedy": "retry_after",
       "retryable": "always",

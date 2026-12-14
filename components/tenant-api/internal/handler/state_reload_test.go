@@ -82,7 +82,7 @@ func TestGroupWrite_ErrorAfterApplyStillReloads(t *testing.T) {
 	d := &Deps{State: store, Groups: groups.NewManager(store), RBAC: permissiveRBACManager(t)}
 	const id = "g-one"
 	put := func() int {
-		w := executeWithRBAC(t, PutGroup(d), stateReq("PUT", "/api/v1/groups/"+id, id, `{"label":"G","members":["t-one"]}`))
+		w := executeWithRBAC(t, PutGroup(d).ServeHTTP, stateReq("PUT", "/api/v1/groups/"+id, id, `{"label":"G","members":["t-one"]}`))
 		return w.Code
 	}
 	get := func() int {
@@ -116,7 +116,7 @@ func TestViewWrite_ErrorAfterApplyStillReloads(t *testing.T) {
 	d := &Deps{State: store, Views: views.NewManager(store)}
 	const id = "v-one"
 	put := func() int {
-		return executeWithRBAC(t, PutView(d), stateReq("PUT", "/api/v1/views/"+id, id, `{"label":"V","filters":{"environment":"staging"}}`)).Code
+		return executeWithRBAC(t, PutView(d).ServeHTTP, stateReq("PUT", "/api/v1/views/"+id, id, `{"label":"V","filters":{"environment":"staging"}}`)).Code
 	}
 	get := func() int {
 		return executeWithRBAC(t, GetView(d), stateReq("GET", "/api/v1/views/"+id, id, "")).Code

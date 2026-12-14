@@ -265,7 +265,7 @@ func TestPutTenant_ServerSideWriteFailureNamesNoServerPath(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, "write", PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h.ServeHTTP, rbacMgr, "write", PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want the 500 fallback (the fault did not fire as designed); body: %s", w.Code, w.Body.String())
@@ -311,7 +311,7 @@ func TestPutGroup_UnparseableGroupsFileIsConfigDecodeError(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "readers,owners")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutGroup(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 
 	var got ErrorResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {

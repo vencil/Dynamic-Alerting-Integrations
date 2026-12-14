@@ -348,7 +348,7 @@ func TestPutGroup_Create(t *testing.T) {
 	// PermWrite on every member tenant, so the test caller needs an
 	// explicit admin grant.
 	h := PutGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: permissiveRBACManager(t)})
-	w := executeWithRBAC(t, h, req)
+	w := executeWithRBAC(t, h.ServeHTTP, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PutGroup() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
@@ -391,7 +391,7 @@ func TestPutGroup_Update(t *testing.T) {
 	setRequestIdentity(req, "test@example.com")
 
 	h := PutGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: permissiveRBACManager(t)})
-	w := executeWithRBAC(t, h, req)
+	w := executeWithRBAC(t, h.ServeHTTP, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PutGroup() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
@@ -418,7 +418,7 @@ func TestPutGroup_MissingLabel(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
-	h := asUnrestrictedOn(t, PutGroup, &Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer})
+	h := asUnrestrictedOn(t, asHandlerFunc(PutGroup), &Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer})
 	h(w, req)
 
 	if w.Code != http.StatusBadRequest {
@@ -437,7 +437,7 @@ func TestPutGroup_InvalidJSON(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
-	h := asUnrestrictedOn(t, PutGroup, &Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer})
+	h := asUnrestrictedOn(t, asHandlerFunc(PutGroup), &Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer})
 	h(w, req)
 
 	if w.Code != http.StatusBadRequest {

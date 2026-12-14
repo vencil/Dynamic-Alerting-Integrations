@@ -3,8 +3,6 @@ package handler
 import (
 	"fmt"
 	"net/http"
-
-	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 // maxBodyKnob is the setting that raises d.MaxBody(); a 413 from
@@ -32,22 +30,12 @@ func readLimitedBody(w http.ResponseWriter, r *http.Request, d *Deps) ([]byte, b
 	})
 }
 
-// ReadLimitedBody is readLimitedBody for handler sub-packages (federation):
-// the same 413-on-over-cap read, so a body is never silently truncated.
-//
-// ⛔ The federation handlers read through a bare io.LimitReader until #2778's
-// follow-up, so an over-cap body there was a 400 "invalid JSON" naming neither
-// the size nor the cap. forbidigo now rejects reading r.Body, and naming
-// io.LimitReader / io.ReadAll, anywhere in internal/handler except
-// read_body_capped.go (.golangci.yml, rules tagged #2778).
-func ReadLimitedBody(w http.ResponseWriter, r *http.Request, d *Deps) ([]byte, bool) {
-	return readLimitedBody(w, r, d)
-}
-
 // readBodyWithin reads r.Body under an EXPLICIT byte limit and reports going
 // over it with a 413 that explains the batch endpoints' cost. It is the batch
-// endpoints' reader; readLimitedBody is every other write handler's. Both
-// refuse an oversize body instead of truncating it (see readBodyCapped).
+// endpoints' reader (Deps.BatchBodyCap); readLimitedBody is every other write
+// route's (Deps.WriteBodyCap). Both refuse an oversize body instead of
+// truncating it (see readBodyCapped). A handler never calls either: its route
+// declares the body (body.go), and the route reads it.
 //
 // 413 rather than 400 deliberately: the body is not malformed, it is too big,
 // and the client's remedy (send less / ask for a bigger cap) differs.
@@ -60,30 +48,6 @@ func readBodyWithin(w http.ResponseWriter, r *http.Request, limit int64, knob st
 				"tenant's write; send fewer operations or raise %s",
 			got, limit, knob)
 	})
-}
-
-// decodeBody is the one reading of a JSON request body (#4714): body, read
-// by one of the helpers above, goes through strictjson.Decode, shared with
-// threshold-exporter's /simulate. A name given twice, a name that is not a
-// field of the request (case included) and anything after the value are
-// refused, where plain encoding/json would keep the last value, drop the name
-// or match it whatever its case. A refusal is answered with 400 "invalid
-// JSON: <path>: <reason>" and returns false.
-//
-// ⛔ forbidigo rejects json.Unmarshal / json.NewDecoder in internal/handler
-// (.golangci.yml, rule tagged #4714): a handler that decodes its body by
-// itself reads it the lax way again.
-func decodeBody(w http.ResponseWriter, r *http.Request, body []byte, v any) bool {
-	if err := strictjson.Decode(body, v); err != nil {
-		WriteJSONError(w, r, http.StatusBadRequest, "invalid JSON: "+err.Error())
-		return false
-	}
-	return true
-}
-
-// DecodeBody is decodeBody for handler sub-packages (federation).
-func DecodeBody(w http.ResponseWriter, r *http.Request, body []byte, v any) bool {
-	return decodeBody(w, r, body, v)
 }
 
 // maxEchoedID is how much of a mismatched body id the 400 repeats: the

@@ -46,7 +46,7 @@ func previewRouter(rbacMgr *rbac.Manager, d *Deps) chi.Router {
 	r := chi.NewRouter()
 	r.Use(RequestID)
 	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
-		Post("/api/v1/tenants/{id}/recipe-preview", PreviewRecipe(d))
+		Post("/api/v1/tenants/{id}/recipe-preview", PreviewRecipe(d).ServeHTTP)
 	return r
 }
 

@@ -105,7 +105,7 @@ func TestValidateTenant_VerdictMatchesWrite(t *testing.T) {
 			var got []ValidateResponse
 			for _, d := range []*Deps{{Writer: wr, ConfigDir: dir}, {ConfigDir: dir}} {
 				rec := httptest.NewRecorder()
-				ValidateTenant(d)(rec, newRequestWithChiParam("POST",
+				ValidateTenant(d).ServeHTTP(rec, newRequestWithChiParam("POST",
 					"/api/v1/tenants/"+tid+"/validate", "id", tid, bytes.NewBufferString(c.body)))
 				if rec.Code != http.StatusOK {
 					t.Fatalf("validate status = %d, body: %s", rec.Code, rec.Body.String())

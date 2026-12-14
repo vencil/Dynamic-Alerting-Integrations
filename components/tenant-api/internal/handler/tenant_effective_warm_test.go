@@ -178,7 +178,7 @@ func TestGetTenantEffective_SeesThePutBeforeIt(t *testing.T) {
 		req.Header.Set("X-Forwarded-Email", "op@example.com")
 		req.Header.Set("X-Forwarded-Groups", "ops")
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(put, newRBACManager(t, "groups:\n  - name: ops\n    tenants: [\"*\"]\n    permissions: [read, write]\n"), rbac.PermWrite, PathID).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(put.ServeHTTP, newRBACManager(t, "groups:\n  - name: ops\n    tenants: [\"*\"]\n    permissions: [read, write]\n"), rbac.PermWrite, PathID).ServeHTTP(w, req)
 		if w.Code != http.StatusOK {
 			t.Fatalf("PUT %s: %d %s", v, w.Code, w.Body.String())
 		}

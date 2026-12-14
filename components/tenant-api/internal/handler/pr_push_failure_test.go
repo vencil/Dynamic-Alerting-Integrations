@@ -98,7 +98,7 @@ func (f *prFixture) put(t *testing.T, body string) *httptest.ResponseRecorder {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	rec := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(f.deps), f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(rec, req)
+	wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -283,7 +283,7 @@ func TestPRMode_CancelledRequestIs503(t *testing.T) {
 		if batch {
 			rbac.ResolveIdentity(f.deps.RBAC.HeaderResolver())(f.deps.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(f.deps))).ServeHTTP(rec, req)
 		} else {
-			wrapWithRBACMiddleware(PutTenant(f.deps), f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(rec, req)
+			wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(rec, req)
 		}
 		var env ErrorResponse
 		_ = json.Unmarshal(rec.Body.Bytes(), &env)

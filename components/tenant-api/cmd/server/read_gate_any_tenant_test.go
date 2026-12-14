@@ -190,6 +190,10 @@ func (c caller) email() string { return c.group + "@example.com" }
 func (f *gateFixture) do(t *testing.T, c caller, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		// JSON routes require it (#4821); the YAML routes read any type.
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("X-Forwarded-Email", c.email())
 	req.Header.Set("X-Forwarded-Groups", c.group)
 	if c.org != "" {

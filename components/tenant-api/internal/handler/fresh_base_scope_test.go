@@ -189,7 +189,7 @@ func TestPRModeScopeJudgedEvenWhenTheTreeMovedMidRequest(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(f.deps), f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	if w.Code != http.StatusForbidden || f.prOpened {
 		t.Errorf("status %d, PR opened %v; want 403: db-a is dev on the base: %s", w.Code, f.prOpened, w.Body.String())
 	}
@@ -308,7 +308,7 @@ func TestPRModeScopeRejudgeAddsNoOrgCount(t *testing.T) {
 		req.Header.Set("X-Forwarded-Groups", "admins")
 		req.Header.Set("X-Org", "acme")
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutTenant(f.deps), f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		if want := map[bool]int{false: http.StatusOK, true: http.StatusForbidden}[stale]; w.Code != want {
 			t.Fatalf("stale=%v: status %d, want %d: %s", stale, w.Code, want, w.Body.String())
 		}
@@ -358,7 +358,7 @@ func TestPRModeOrgScopeJudgedOnFreshBase(t *testing.T) {
 		req.Header.Set("X-Org", "acme")
 		w := httptest.NewRecorder()
 		if kind == "PUT" {
-			wrapWithRBACMiddleware(PutTenant(f.deps), mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+			wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		} else {
 			rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(batchRoute(f.deps))).ServeHTTP(w, req)
 		}

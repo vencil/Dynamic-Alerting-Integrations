@@ -185,10 +185,10 @@ type PutGroupRequest struct {
 	// ID is optional (absent or null: not checked); a string must equal the
 	// id in the URL (else 400), so
 	// a GroupResponse sent back as it came is a valid PUT (#4714).
-	ID          *string           `json:"id,omitempty"`
+	ID          *string           `json:"id,omitempty" extensions:"x-nullable"`
 	Label       string            `json:"label" validate:"required,min=1,max=256"`
 	Description string            `json:"description" validate:"max=4096"`
-	Filters     map[string]string `json:"filters" validate:"max=20"`
+	Filters     map[string]string `json:"filters,omitempty" validate:"max=20"`
 	// At least one member (#3123): an empty group has nothing to authorize a
 	// reader or writer against. Emptying a group is a DELETE.
 	Members []string `json:"members" validate:"min=1,max=1000,dive,max=256"`
@@ -253,10 +253,8 @@ func violationOn(violations []Violation, field string) bool {
 //
 // @Summary     Create or update a group
 // @Tags        groups
-// @Accept      json
 // @Produce     json
 // @Param       id   path     string          true "Group ID"
-// @Param       body body     PutGroupRequest true "Group definition"
 // @Success     200  {object} map[string]string
 // @Failure     400  {object} ErrorResponse "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE), each a writable tenant id, none twice"
 // @Failure     403  {object} ErrorResponse "The caller may not write a member tenant (of the request, or of the visible stored group)"
@@ -266,20 +264,14 @@ func violationOn(violations []Violation, field string) bool {
 // @Failure     503  {object} ErrorResponse
 // @Failure     507  {object} ErrorResponse
 // @Router      /api/v1/groups/{id} [put]
-func PutGroup(d *Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func PutGroup(d *Deps) *BodyRoute {
+	return JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, req *PutGroupRequest) {
 		groupID := PathID(r)
 
 		email := rbac.RequestEmail(r)
 		p := rbac.RequestPrincipal(r)
 
-		body, ok := readLimitedBody(w, r, d)
-		if !ok {
-			return
-		}
-
-		var req PutGroupRequest
-		if !decodeBody(w, r, body, &req) || !bodyIDMatchesURL(w, r, req.ID, groupID) {
+		if !bodyIDMatchesURL(w, r, req.ID, groupID) {
 			return
 		}
 
@@ -287,7 +279,7 @@ func PutGroup(d *Deps) http.HandlerFunc {
 		// rules cover Label / Description / Members; per-pair Filters
 		// length checks need the imperative path because validator's
 		// `dive` doesn't render the offending key in the field path.
-		violations := ValidateStructTags(&req)
+		violations := ValidateStructTags(req)
 		violations = append(violations, validateFilterMap(req.Filters, "filters")...)
 		if !violationOn(violations, "members") {
 			// Unless the tags refused members — none, too many, or one over
@@ -373,7 +365,7 @@ func PutGroup(d *Deps) http.HandlerFunc {
 			"status":   "ok",
 			"group_id": groupID,
 		})
-	}
+	})
 }
 
 // DeleteGroup handles DELETE /api/v1/groups/{id}

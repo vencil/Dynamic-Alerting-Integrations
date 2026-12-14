@@ -189,7 +189,7 @@ func TestOrgWriteEnforce_PutTenant_Direct(t *testing.T) {
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 			req = orgEnfIdentity(req, tc.callerOrg)
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+			wrapWithRBACMiddleware(PutTenant(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 			if tc.wantDeny {
 				if w.Code != http.StatusForbidden {
@@ -226,7 +226,7 @@ func TestOrgWriteEnforce_PutTenant_PRModeDeniedBeforeClaim(t *testing.T) {
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 	req = orgEnfIdentity(req, orgEnfOutsiderOrg)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
@@ -252,16 +252,13 @@ func TestOrgWriteEnforce_PutTenant_PRModeDeniedBeforeClaim(t *testing.T) {
 // authorizes on the org axis, but not WHICH gate does it — and therefore not
 // where in the handler it runs.
 //
-// What that ordering buys is real: a caller with no write permission must not be
-// able to tell request shapes apart from the response. Pair an out-of-scope
-// caller with a malformed X-DA-Base-Hash — if the gate ever moves below
-// readBaseHashHeader (:93), this answers 400 (with that header's format
-// tutorial) instead of 403.
-//
-// ⚠️ One probe is enough for both symptoms #1710 lists. readBaseHashHeader runs
-// BEFORE readLimitedBody (:99), so any downward move past the header parse is
-// visible here, while an over-limit-body probe would only see a move past the
-// body read — strictly the weaker boundary.
+// What that ordering buys is real: a caller with no write permission learns
+// nothing about the tenant before the gate. #4821: the route judges the
+// request's own shape — X-DA-Base-Hash's format, the body's size — before any
+// gate, the same for every caller and every tenant, so a malformed header is
+// a 400 to anyone. The probe therefore sends a well-formed, stale hash: past
+// the route, the pre-state gate must answer it with 403 before the hash is
+// compared with the file (a 409 that would describe the tenant's file).
 //
 // The message assertion is what makes this pin the PRE-state gate specifically:
 // a bare 403 is also what rbac.writeForbidden (the middleware, org-blind) and
@@ -274,12 +271,12 @@ func TestOrgWriteEnforce_PutTenant_GateRunsBeforeHeaderParsing(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"critical\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 	req = orgEnfIdentity(req, orgEnfOutsiderOrg)
-	req.Header.Set(BaseHashHeader, "not-a-source-hash")
+	req.Header.Set(BaseHashHeader, "0000000000000000")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403 — authorization must precede %s parsing; body=%s",
+		t.Fatalf("status = %d, want 403 — authorization must precede judging %s against the file; body=%s",
 			w.Code, BaseHashHeader, w.Body.String())
 	}
 	code, errText := decodeEnvelope(t, w)
@@ -300,13 +297,17 @@ func TestOrgWriteEnforce_PutTenant_GateRunsBeforeHeaderParsing(t *testing.T) {
 func TestOrgWriteEnforce_PutCustomAlerts(t *testing.T) {
 	t.Parallel()
 
+	// A well-formed request (#4821: the route judges its shape first, for
+	// every caller), so what answers is the handler's gate: an outsider's 403,
+	// or, for the member, what follows it (this fixture has no tenant file: 404).
 	do := func(t *testing.T, f *orgEnfFixture, d *Deps, callerOrg string) *httptest.ResponseRecorder {
 		t.Helper()
-		body := bytes.NewBufferString(`{}`)
+		body := bytes.NewBufferString(`{"custom_alerts":[]}`)
 		req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, body)
+		req.Header.Set(BaseHashHeader, "0000000000000000")
 		req = orgEnfIdentity(req, callerOrg)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutTenantCustomAlerts(d), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(PutTenantCustomAlerts(d).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		return w
 	}
 
@@ -336,7 +337,7 @@ func TestOrgWriteEnforce_PutCustomAlerts(t *testing.T) {
 		}
 	})
 
-	// Member passes the gate; the empty body then fails validation (400) —
+	// Member passes the gate; the missing tenant file is then a 404 —
 	// deterministically NOT 403, proving the org gate admitted the caller.
 	t.Run("member_passes_gate", func(t *testing.T) {
 		t.Parallel()
@@ -345,8 +346,8 @@ func TestOrgWriteEnforce_PutCustomAlerts(t *testing.T) {
 		if w.Code == http.StatusForbidden {
 			t.Fatalf("member denied: status = 403; body=%s", w.Body.String())
 		}
-		if w.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d, want 400 (validation, past the org gate); body=%s", w.Code, w.Body.String())
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (no tenant file, past the org gate); body=%s", w.Code, w.Body.String())
 		}
 	})
 }
@@ -565,7 +566,7 @@ func TestOrgWriteEnforce_PutGroup(t *testing.T) {
 		req := newRequestWithChiParam("PUT", "/api/v1/groups/g1", "id", "g1", body)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutGroup(f.deps()), f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(PutGroup(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
 
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
@@ -584,7 +585,7 @@ func TestOrgWriteEnforce_PutGroup(t *testing.T) {
 		req := newRequestWithChiParam("PUT", "/api/v1/groups/g1", "id", "g1", body)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutGroup(f.deps()), f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(PutGroup(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
 
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
@@ -855,11 +856,11 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 		{"PUT", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(own))
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(PutTenant(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(PutTenant(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusConflict, true},
 		{"custom alerts", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
-			b, err := json.Marshal(PutCustomAlertsRequest{CustomAlerts: &[]map[string]any{}})
+			b, err := json.Marshal(PutCustomAlertsRequest{CustomAlerts: []map[string]any{}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -867,13 +868,13 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(flat)))
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(PutTenantCustomAlerts(f.deps()), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(PutTenantCustomAlerts(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusConflict, true},
 		{"dry-run", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
 			req := newRequestWithChiParam("POST", "/api/v1/tenants/"+orgEnfTenantIn+"/validate", "id", orgEnfTenantIn, bytes.NewBufferString(own))
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(ValidateTenant(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(ValidateTenant(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusOK, true},
 		{"GET", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
@@ -967,7 +968,7 @@ func TestValidationMessagesNameOnlyReadableTenants_PRMode(t *testing.T) {
 			body := "tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"warning\"\n"
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
 			w := httptest.NewRecorder()
-			wrapWithRBACMiddleware(PutTenant(prDeps(f)), f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
+			wrapWithRBACMiddleware(PutTenant(prDeps(f)).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusConflict},
 		{"batch PATCH", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {

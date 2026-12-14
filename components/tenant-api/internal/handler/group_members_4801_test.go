@@ -31,7 +31,7 @@ func TestPutGroup_MembersAreWritableTenantIDsListedOnce(t *testing.T) {
 			t.Parallel()
 			f := newOrgEnfFixture(t, orgEnfGroupMemberFiles("groups: {}\n"))
 			d := f.deps()
-			w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new", `{"label":"x","members":`+c.members+`}`)
+			w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new", `{"label":"x","members":`+c.members+`}`)
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d %s, want 400", w.Code, w.Body.String())
 			}
@@ -57,7 +57,7 @@ func TestPutGroup_MembersAreWritableTenantIDsListedOnce(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, orgEnfGroupMemberFiles("groups: {}\n"))
 		d := f.deps()
-		w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new", `{"members":["../x"]}`)
+		w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new", `{"members":["../x"]}`)
 		var resp ErrorResponse
 		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 			t.Fatal(err)
@@ -76,7 +76,7 @@ func TestPutGroup_MembersAreWritableTenantIDsListedOnce(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, orgEnfGroupMemberFiles("groups: {}\n"))
 		d := f.deps()
-		w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new",
+		w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new",
 			`{"label":"x","members":["","`+orgEnfTenantIn+`","`+orgEnfTenantIn+`"]}`)
 		var resp ErrorResponse
 		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
@@ -96,7 +96,7 @@ func TestPutGroup_MembersAreWritableTenantIDsListedOnce(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, orgEnfGroupMemberFiles("groups: {}\n"))
 		d := f.deps()
-		if w := visCall(t, f, d, PutGroup(d), rbac.PermWrite, "PUT", "g-new", `{"label":"x","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
+		if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new", `{"label":"x","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
 			t.Errorf("status = %d %s, want 200", w.Code, w.Body.String())
 		}
 	})
@@ -109,7 +109,7 @@ func TestGroupBatch_StoredRepeatIsOneOp(t *testing.T) {
 	f := newOrgEnfFixture(t, orgEnfGroupMemberFiles("groups:\n  g-twice:\n    label: Twice\n    members: ["+
 		orgEnfTenantIn+", "+orgEnfTenantIn+"]\n"))
 	d := f.deps()
-	w := visCall(t, f, d, GroupBatch(d), rbac.PermRead, "POST+batch", "g-twice", `{"patch":{"_silent_mode":"warning"}}`)
+	w := visCall(t, f, d, GroupBatch(d).ServeHTTP, rbac.PermRead, "POST+batch", "g-twice", `{"patch":{"_silent_mode":"warning"}}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d %s, want 200", w.Code, w.Body.String())
 	}

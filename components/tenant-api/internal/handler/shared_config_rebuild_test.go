@@ -49,7 +49,7 @@ func TestPutGroup_RebuildsFromDiskNotSnapshot(t *testing.T) {
 		Groups: groups.NewDirManager(configDir),
 		RBAC:   newRBACManager(t, rebuildRBAC),
 	}
-	h := wrapWithRBACMiddleware(PutGroup(d), d.RBAC, rbac.PermWrite, nil)
+	h := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, d.RBAC, rbac.PermWrite, nil)
 
 	put := func(id string) int {
 		w := httptest.NewRecorder()
@@ -91,7 +91,7 @@ func TestDeleteGroup_RemovesOnlyItsOwnEntry(t *testing.T) {
 		Groups: groups.NewDirManager(configDir),
 		RBAC:   newRBACManager(t, rebuildRBAC),
 	}
-	put := wrapWithRBACMiddleware(PutGroup(d), d.RBAC, rbac.PermWrite, nil)
+	put := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, d.RBAC, rbac.PermWrite, nil)
 	del := wrapWithRBACMiddleware(DeleteGroup(d), d.RBAC, rbac.PermWrite, nil)
 
 	for _, id := range []string{"g-a", "g-b"} {
@@ -120,7 +120,7 @@ func TestPutView_RebuildsFromDiskNotSnapshot(t *testing.T) {
 		Views:  views.NewDirManager(configDir),
 		RBAC:   newRBACManager(t, rebuildRBAC),
 	}
-	h := wrapWithRBACMiddleware(PutView(d), d.RBAC, rbac.PermWrite, nil)
+	h := wrapWithRBACMiddleware(PutView(d).ServeHTTP, d.RBAC, rbac.PermWrite, nil)
 
 	put := func(id string) int {
 		w := httptest.NewRecorder()

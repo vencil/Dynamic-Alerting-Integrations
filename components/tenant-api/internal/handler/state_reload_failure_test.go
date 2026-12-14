@@ -76,7 +76,7 @@ func TestGroupWrite_ReloadFailureIsNot200(t *testing.T) {
 	d := &Deps{State: store, Groups: groups.NewManager(store), RBAC: permissiveRBACManager(t)}
 	const id = "g-one"
 	put := func() *httptest.ResponseRecorder {
-		return executeWithRBAC(t, PutGroup(d), stateReq("PUT", "/api/v1/groups/"+id, id, `{"label":"G","members":["t-one"]}`))
+		return executeWithRBAC(t, PutGroup(d).ServeHTTP, stateReq("PUT", "/api/v1/groups/"+id, id, `{"label":"G","members":["t-one"]}`))
 	}
 	del := func() *httptest.ResponseRecorder {
 		return executeWithRBAC(t, DeleteGroup(d), stateReq("DELETE", "/api/v1/groups/"+id, id, ""))
@@ -127,7 +127,7 @@ func TestViewWrite_ReloadFailureIsNot200(t *testing.T) {
 	d := &Deps{State: store, Views: views.NewManager(store)}
 	const id = "v-one"
 	put := func() *httptest.ResponseRecorder {
-		return executeWithRBAC(t, PutView(d), stateReq("PUT", "/api/v1/views/"+id, id, `{"label":"V","filters":{"environment":"staging"}}`))
+		return executeWithRBAC(t, PutView(d).ServeHTTP, stateReq("PUT", "/api/v1/views/"+id, id, `{"label":"V","filters":{"environment":"staging"}}`))
 	}
 	del := func() *httptest.ResponseRecorder {
 		return executeWithRBAC(t, DeleteView(d), stateReq("DELETE", "/api/v1/views/"+id, id, ""))

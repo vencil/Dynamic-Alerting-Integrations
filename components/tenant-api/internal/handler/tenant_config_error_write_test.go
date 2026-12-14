@@ -467,7 +467,7 @@ func TestPutTenant_RepairsFileExporterRejects(t *testing.T) {
 				}
 
 				req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
-				w := servePopulatingRBAC(t, PutTenant(deps), req, "alice@example.com", caller.groups)
+				w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
 				after := mustRead(t, filepath.Join(dir, id+".yaml"))
 				if caller.scopeDenied {
 					if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), string(errcode.Forbidden)) {
@@ -535,7 +535,7 @@ func TestValidateTenant_UnparseableBaseFollowsCaller(t *testing.T) {
 			initGitRepo(t, dir)
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML), WriteMode: WriteModeDirect}
 			req := newRequestWithChiParam("POST", "/api/v1/tenants/"+id+"/validate", "id", id, bytes.NewBufferString(repaired))
-			w := servePopulatingRBAC(t, ValidateTenant(deps), req, "alice@example.com", caller.groups)
+			w := servePopulatingRBAC(t, ValidateTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
 			var got ValidateResponse
 			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
 				t.Fatalf("status = %d, err = %v; body: %s", w.Code, err, w.Body.String())
@@ -571,7 +571,7 @@ func TestPutTenant_PRMode_UnparseableBaseFollowsCaller(t *testing.T) {
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML),
 				WriteMode: WriteModePR, PRClient: mc, PRTracker: &mockPlatformTracker{}}
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
-			w := servePopulatingRBAC(t, PutTenant(deps), req, "alice@example.com", caller.groups)
+			w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
 			if caller.scopeDenied {
 				if w.Code != http.StatusForbidden || created {
 					t.Fatalf("status = %d, PR created = %v; want 403 and no PR; body: %s", w.Code, created, w.Body.String())
@@ -647,7 +647,7 @@ func TestPutTenant_BrokenSharedFileCoResident(t *testing.T) {
 				t.Fatalf("before: GET config_error = %q, want %q", got.ConfigError, c.wantConfigError)
 			}
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(c.body))
-			w := servePopulatingRBAC(t, PutTenant(deps), req, "alice@example.com", []string{c.group})
+			w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", []string{c.group})
 			if w.Code != c.wantCode {
 				t.Fatalf("PUT status = %d, want %d; body: %s", w.Code, c.wantCode, w.Body.String())
 			}

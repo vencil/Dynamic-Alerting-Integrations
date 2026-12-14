@@ -100,11 +100,11 @@ linters:
           msg: 'constructing a real ws hub writes ws.activeHub, a process-global with no reset seam that TestMetricsHandler_Golden reads; build the reset seam first (#1279).'
         - pattern: 'orphan\.NewDetector'
           msg: 'a real orphan Detector rescan writes the orphan gauges, process-globals with no reset seam that TestMetricsHandler_Golden reads; build the reset seam first (#1279).'
-        # #2778 follow-up: a handler reads its request body through the
-        # request_body helpers — ReadLimitedBody / readLimitedBody (cap
-        # d.MaxBody()), readBodyWithin (the batch endpoints' cap), or
-        # readBodyCapped with an endpoint's own cap (recipe preview:
-        # recipepreview.MaxRequestBytes) — never by itself. A bare
+        # #2778 follow-up, #4821: a handler never reads its request body
+        # itself — its route declares the body (handler.JSONBody / RawBody /
+        # IgnoredBody, body.go) with the cap it is read under (Deps.WriteBodyCap,
+        # BatchBodyCap, or an endpoint's own BodyCap over readBodyCapped), and
+        # the route reads it before the handler runs. A bare
         # io.LimitReader stops at the cap WITHOUT an error, so an over-cap body
         # was parsed from its truncated prefix: a 400 "invalid JSON" naming
         # neither size nor cap, or, for YAML, a silent partial write behind a
@@ -128,13 +128,14 @@ linters:
         # a function outside internal/handler that reads r.Body there, or to an
         # interface (io.Reader) obtained some other way. Review holds those.
         - pattern: '^http\.Request\.(Body|GetBody|Form|PostForm|MultipartForm|ParseForm|ParseMultipartForm|FormValue|PostFormValue|FormFile|MultipartReader)$'
-          msg: 'read the request body through the request_body helpers (handler.ReadLimitedBody, readBodyWithin, readBodyCapped) — they answer an over-cap body with 413 instead of truncating or not capping it (#2778).'
+          msg: 'declare the body on the route (handler.JSONBody / RawBody with a BodyCap, body.go) instead of reading it: the route reads it under its cap, 413 over it, before the handler runs (#2778, #4821).'
         - pattern: '^io\.(LimitReader|ReadAll)$'
-          msg: 'read a request body through handler.ReadLimitedBody (413 on over-cap) instead of a bare io.LimitReader/io.ReadAll, which truncates silently or not at all (#2778).'
+          msg: 'declare the body on the route (handler.JSONBody / RawBody with a BodyCap, 413 on over-cap) instead of a bare io.LimitReader/io.ReadAll, which truncates silently or not at all (#2778, #4821).'
         - pattern: '^ioutil\.ReadAll$'
-          msg: 'read a request body through handler.ReadLimitedBody (413 on over-cap) instead of ioutil.ReadAll, which has no cap (#2778).'
-        # #4714: a handler decodes its JSON request body through decodeBody /
-        # handler.DecodeBody, i.e. threshold-exporter's pkg/strictjson — never
+          msg: 'declare the body on the route (handler.JSONBody / RawBody with a BodyCap, 413 on over-cap) instead of ioutil.ReadAll, which has no cap (#2778, #4821).'
+        # #4714, #4821: a JSON request body is decoded by its route
+        # (handler.JSONBody, through threshold-exporter's
+        # pkg/strictjson.DecodeDeclared) into the handler's argument — never
         # with encoding/json itself, which keeps the last of two same-named
         # members, drops a name it does not know and matches a name whatever
         # its case, so one body can mean two things without an error.
@@ -147,7 +148,7 @@ linters:
         # ⚠️ Still not caught: a body decoded by a function outside
         # internal/handler that the handler hands the bytes to.
         - pattern: '^json\.(Unmarshal|NewDecoder)$'
-          msg: 'decode a JSON request body through decodeBody / handler.DecodeBody (strictjson): plain encoding/json keeps the last duplicate, drops unknown names and ignores case (#4714).'
+          msg: 'declare a JSON request body on the route (handler.JSONBody, strictjson.DecodeDeclared) and take it as the handler argument: plain encoding/json keeps the last duplicate, drops unknown names and ignores case (#4714, #4821).'
         # #4733: a route declares its query parameters, typed, where it is
         # registered (handler.WithQuery), and the handler reads the judged
         # values through those declarations (p.From(handler.QueryValues(r)),

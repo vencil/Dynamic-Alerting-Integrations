@@ -193,7 +193,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 		// now that every /api/ request reaches tenant-api (#2125). POST only,
 		// so the other methods still address a tenant named "simulate".
 		r.With(rbacMgr.MiddlewareAuthenticated()).
-			Method(http.MethodPost, "/tenants/simulate", handler.WithQuery(handler.NoQuery, http.HandlerFunc(handler.SimulateNotProvided)))
+			Method(http.MethodPost, "/tenants/simulate", handler.WithQuery(handler.NoQuery, handler.IgnoredBody(http.HandlerFunc(handler.SimulateNotProvided))))
 
 		// Per-tenant routes
 		r.Route("/tenants/{id}", func(r chi.Router) {

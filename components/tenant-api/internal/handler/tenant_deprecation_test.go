@@ -64,7 +64,7 @@ func TestPutTenant_DeprecatedKey_DirectMode200CarriesWarnings(t *testing.T) {
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	writeTestIdentity(req)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h.ServeHTTP, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PutTenant() status = %d, want 200 (deprecated key must NOT block); body: %s",
@@ -110,7 +110,7 @@ func TestPutTenant_DeprecatedKey_PRMode200CarriesWarnings(t *testing.T) {
 	// a non-empty author identity (same discipline as the direct-mode test).
 	writeTestIdentity(req)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h.ServeHTTP, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PR-mode PUT status = %d, want 200; body: %s", w.Code, w.Body.String())
@@ -239,7 +239,7 @@ func TestValidateTenant_DeprecatedKey_ChannelSplit(t *testing.T) {
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    mysql_cpu: \"70\"\n")
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w := httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("validate status = %d, body: %s", w.Code, w.Body.String())
 	}
@@ -262,7 +262,7 @@ func TestValidateTenant_DeprecatedKey_ChannelSplit(t *testing.T) {
 	body = bytes.NewBufferString("tenants:\n  db-a:\n    mysql_cpu: \"70\"\n    _profile: not_a_real_profile\n")
 	req = newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w = httptest.NewRecorder()
-	h(w, req)
+	h.ServeHTTP(w, req)
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestPutCustomAlerts_DeprecatedKeyFile_200CarriesWarnings(t *testing.T) {
 	req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(tenantYAML)))
 	writeTestIdentity(req)
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(h.ServeHTTP, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("PutTenantCustomAlerts() status = %d, want 200; body: %s", w.Code, w.Body.String())

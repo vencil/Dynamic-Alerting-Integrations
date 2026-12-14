@@ -79,11 +79,8 @@ type PutTenantResponse struct {
 // @Description git-managed (GET marks it managed_by: git) and every write is refused with 409 TENANT_GIT_MANAGED, in both write
 // @Description modes; change it in git. The body must be API-shaped too (400), so it declares exactly tenants.{id}.
 // @Tags        tenants
-// @Accept      application/yaml
 // @Produce     json
 // @Param       id    path     string true  "Tenant ID"
-// @Param       body  body     string true  "Tenant YAML content"
-// @Param       X-DA-Base-Hash header string false "Optimistic concurrency: the source_hash GET /tenants/{id} returned for the file this body was derived from. 409 if the file changed since. 16 lowercase hex chars; a malformed value is a 400, never ignored. Direct write-back mode only (501 in PR mode)."
 // @Success     200   {object} PutTenantResponse
 // @Failure     400   {object} ErrorResponse "Bad request. A value the body writes that is the masked-credential placeholder is code INVALID_BODY with one violations[] entry per value (#1560; send the real value; nothing written); A key no reader reads (a misspelt threshold or reserved key, the flat _routing_receiver_type — the receiver type is _routing.receiver.type) is a 400 BAD_REQUEST naming it, from the shared key verdict the route generator container returns (ADR-038 decision 5; a key the file already held counts too). Routing (receivers, matcher values, group_by, the domain policy) is judged by the route generator container: a refusal is a 422 GENERATOR_FINDINGS (#2903). Also 400 when the tenant id is not a DNS-1123 label: 1-63 lowercase letters, digits and -, starting and ending with a letter or digit (ADR-035; the route generator refuses a tree that declares any other id; nothing written). Also 400 when parse-tree refuses the body, the error naming its kind (#3206, ADR-036): more than one YAML document (an empty trailing --- included), a tag outside !!str !!int !!float !!bool !!null !!timestamp !!map !!seq (!!binary, !!set and local or non-specific ! tags included), a null or non-scalar key, a repeated key, a byte order mark past the start, or a syntax or decode error (nothing written). Also 400 when the body is not API-shaped (#3064): it declares a tenant besides {id}, several documents, or an anchor, alias, merge key or tagged key at the top level or directly under tenants: (nothing written). Also 400 when the current tenant file's tenants: block cannot be decoded for the end-of-life check and the caller lacks write permission on all tenants (#2405; nothing written; when the file's environment/domain labels cannot be read either, the refusal is the 403 below, ADR-027 §7)"
 // @Failure     403   {object} ErrorResponse "Forbidden: insufficient permissions. Only a platform administrator (an admin rule on all tenants, the * pattern, with no org-scope, environments or domains) may change the tenant's environment or domain label (_metadata, directly or through _profile), or replace a tenant file whose labels cannot be read (ADR-027 §7). The write scope and this label gate are judged again under the writer lock on the tree the write lands on — the serving tree in direct mode, where a write queued ahead may have changed the file; the latest base branch, which this server's local copy may lag, in PR write-back mode: a refusal there is the same 403 — in direct mode with the gate's own text and no other field, in PR write-back mode with tenant_id — and nothing is written (no PR/MR or branch is left). A non-administrator's whole-file write over a tenant file whose labels cannot be read is refused here too. Code FORBIDDEN for the caller's permission; in PR write-back mode, code FORGE_FORBIDDEN (#3202) when the forge refuses tenant-api's own configured token the write scope to open the PR/MR — an operator must fix the token"
@@ -95,14 +92,14 @@ type PutTenantResponse struct {
 // @Failure     501   {object} ErrorResponse
 // @Failure     503   {object} ErrorResponse "Service unavailable: the write plane is busy (WRITE_OVERLOADED), the forge is degraded (FORGE_UNAVAILABLE) or the config worktree is not on the base branch (TREE_NOT_ON_BASE). Also, for every write that changes a conf.d file (#2903, ADR-036 §5): code VALIDATOR_UNAVAILABLE when the route generator container cannot judge (reason unreachable, bad_response, tool_fault, generator_too_old, internal_error), or POLICY_UNAVAILABLE when its deployment policy file is unusable (reason policy_unusable, or policy_unreadable for tenant-api's own copy); Retry-After; nothing written. In PR/MR write-back mode, code GIT_PUSH_FAILED (#1724) when pushing the feature branch to the config repository failed, a timeout included: no PR/MR opened, Retry-After (the branch may be left on origin without a PR/MR). Also code UPSTREAM_ERROR (#1535, #3173) when the write was stopped before anything of it was committed: the request was cancelled or reached its deadline, or a git command hit its own deadline (TENANT_API_GIT_TIMEOUT) and the server read the branch back unmoved; nothing written, safe to retry. And code WRITE_OUTCOME_UNKNOWN (#3202) when updating the branch failed and the server could not read the branch back: unlike the cases above it may already be committed, so refresh to see whether it was before retrying"
 // @Router      /api/v1/tenants/{id} [put]
-func PutTenant(d *Deps) http.HandlerFunc {
-	return func(rw http.ResponseWriter, r *http.Request) {
+func PutTenant(d *Deps) *BodyRoute {
+	return RawBody("application/yaml", d.WriteBodyCap(), func(rw http.ResponseWriter, r *http.Request, raw []byte) {
 		// #3062: the refusal sequence PUT shares with /diff and /validate
 		// (tenant_put_plan.go): the request read once (the X-DA-Base-Hash
 		// precondition, opt-in, and the body), the gates, the declared
 		// tenants, the placeholder. The rest runs in the Writer, on the file
 		// it replaces.
-		plan, ok := planPut(rw, rw, r, d, endpointPut)
+		plan, ok := planPut(rw, rw, r, d, endpointPut, raw)
 		if !ok {
 			return
 		}
@@ -142,7 +139,7 @@ func PutTenant(d *Deps) http.HandlerFunc {
 			TenantID: tenantID,
 			Warnings: notices,
 		})
-	}
+	}).WithBaseHash(Optional, "Optimistic concurrency: the source_hash GET /tenants/{id} returned for the file this body was derived from. 409 if the file changed since. 16 lowercase hex chars; a malformed value is a 400, never ignored. Direct write-back mode only (501 in PR mode).")
 }
 
 // putTenantPRMode handles a single-tenant PUT in PR write-back mode (ADR-011):
@@ -324,6 +321,22 @@ func writePRPutError(rw http.ResponseWriter, r *http.Request, d *Deps, tenantID 
 // If-None-Match, 304, weak validators), none of which this API provides.
 const BaseHashHeader = "X-DA-Base-Hash"
 
+// judgeBaseHash judges X-DA-Base-Hash as the route declares it: refused when
+// NotAccepted, required when Required, and its shape when sent (readBaseHash).
+func judgeBaseHash(w http.ResponseWriter, r *http.Request, p Presence) (sentBaseHash, bool) {
+	_, lines := httphdr.Line(r, BaseHashHeader)
+	if p == NotAccepted {
+		if lines > 0 {
+			WriteJSONError(w, r, http.StatusBadRequest,
+				BaseHashHeader+" is not taken by this endpoint: it would not be judged, so leave it out")
+			return sentBaseHash{}, false
+		}
+		return sentBaseHash{}, true
+	}
+	v, ok := readBaseHash(w, r, p == Required)
+	return sentBaseHash{value: v, sent: lines > 0}, ok
+}
+
 // readBaseHash is the one reading of X-DA-Base-Hash (#4800): the base hash a
 // request is asking to be gated on, or "" when it asked for no gate. It
 // writes a 400 and returns ok=false for a present-but-malformed value, and,
@@ -370,14 +383,6 @@ func readBaseHash(rw http.ResponseWriter, r *http.Request, required bool) (strin
 		return "", false
 	}
 	return raw, true
-}
-
-// baseHashSent reports whether the request carries X-DA-Base-Hash at all,
-// whatever its value or line count — for a caller who must not have it
-// judged (tenant_put_plan.go: the masked /diff preview).
-func baseHashSent(r *http.Request) bool {
-	_, lines := httphdr.Line(r, BaseHashHeader)
-	return lines > 0
 }
 
 // isSourceHash reports whether s has the shape cfg.ComputeSourceHash produces:
