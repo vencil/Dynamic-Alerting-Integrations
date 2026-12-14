@@ -1,0 +1,69 @@
+# promtool unit test — DB2TablespaceAlmostFull when a tablespace's `bound`
+# flips (rule-packs/exporters/db2.yaml, db2_tablespace_used_percent).
+# The query names the ceiling it divides by in the `bound` label, so a flip
+# from `maxsize` to `fs` starts a new series; query-exporter keeps serving the
+# old one, at its last value, until the metric's `expiration` (10m). The
+# recording rule takes the max over both, so the alert stays up on the old
+# value for up to that long after the share has dropped. Only resolving is
+# late: a flip that raises the share counts at once (max takes the new one).
+rule_files:
+  - ../../rule-packs/rule-pack-db2.yaml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      # 92 % against MAXSIZE for 20m; the flip at 20m: the old series is
+      # served unchanged until 30m (expiration), the new one reads 50 %.
+      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="maxsize"}'
+        values: '92x120 stale'
+      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="fs"}'
+        values: '_x79 50x80'
+      - series: 'user_threshold{tenant="t-flip", component="db2", metric="tablespace_used_percent", severity="warning"}'
+        values: '80x200'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="DB2TablespaceAlmostFull"})
+        eval_time: 19m
+        exp_samples:
+          - labels: '{alertname="DB2TablespaceAlmostFull", tenant="t-flip"}'
+            value: 1
+      # After the flip the share is 50 %, yet the alert stays firing on the
+      # old series while it is served.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="DB2TablespaceAlmostFull"})
+        eval_time: 29m
+        exp_samples:
+          - labels: '{alertname="DB2TablespaceAlmostFull", tenant="t-flip"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="DB2TablespaceAlmostFull"})
+        eval_time: 30m
+        exp_samples:
+          - labels: '{alertname="DB2TablespaceAlmostFull", tenant="t-flip"}'
+            value: 1
+      # The old series is gone (a stale marker on the scrape after expiration):
+      # resolved within a minute of it, about 10m after the share dropped.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="DB2TablespaceAlmostFull"})
+        eval_time: 31m
+        exp_samples: []
+
+  # The other way: 50 % against MAXSIZE, then the file systems fill and the
+  # share against them is 92 % from 20m. The new series counts at once.
+  - interval: 15s
+    input_series:
+      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="maxsize"}'
+        values: '50x120 stale'
+      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="fs"}'
+        values: '_x79 92x80'
+      - series: 'user_threshold{tenant="t-flip", component="db2", metric="tablespace_used_percent", severity="warning"}'
+        values: '80x200'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="pending", alertname="DB2TablespaceAlmostFull"})
+        eval_time: 21m
+        exp_samples:
+          - labels: '{alertname="DB2TablespaceAlmostFull", tenant="t-flip"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="DB2TablespaceAlmostFull"})
+        eval_time: 26m
+        exp_samples:
+          - labels: '{alertname="DB2TablespaceAlmostFull", tenant="t-flip"}'
+            value: 1
