@@ -209,7 +209,11 @@ func TestValuesNotServedCache_MatchesFullRecomputeOverReloads(t *testing.T) {
 		var trail []string
 		for i := 0; i < 50; i++ {
 			what := c.step(t, fc)
-			trail = append(trail, fmt.Sprintf("step %d: %s (clock %s)", i, what, fc.Now().Format(time.RFC3339)))
+			line := fmt.Sprintf("step %d: %s (clock %s)", i, what, fc.Now().Format(time.RFC3339))
+			trail = append(trail, line)
+			// The same marker in the manager's log, so each reload line
+			// there reads against the step that caused it.
+			fmt.Fprintf(logs, "--- %s\n", line)
 			m.tickOnce()
 			cfg, now := m.GetConfig(), fc.Now()
 			got := m.valuesNotServedCache.verdicts(cfg, now)
@@ -451,25 +455,39 @@ func TestValuesNotServedCache_ExpiresOnlyEditIsSeen(t *testing.T) {
 // missedReloadReport says how the commit (whose composite is hash)
 // differs from the cold scan of the tree on disk: per file, in the flat
 // plane (root-relative keys) and the hierarchy plane (absolute paths), and
-// whether the commit still differs once every reload in flight has
-// finished — a reload holds reloadMu from its walk to its commit, so the
-// commit read under it is the last one any started reload makes.
+// whether the commit catches up with the disk within a grace period.
+//
+// The grace period is what tells a reload still on its way from one that
+// never comes: a fake-clock Advance starts the expiry reload on a goroutine
+// of its own (clockwork's AfterFunc), which may not have reached reloadMu
+// yet when the assertion reads the commit, so one read under reloadMu does
+// not prove no reload is coming. A commit that catches up points at that
+// race; one that does not points at the reload being refused (an ERROR line
+// in the manager's log) or never started.
 func missedReloadReport(m *ConfigManager, scan *config.TreeScan, hash string, history string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "committed composite %s\ndisk composite      %s\n", hash, scan.Composite)
 	var flat, hier map[string]string
 	var hierEnabled bool
 	var settled string
-	underReload(m, func() {
-		m.mu.RLock()
-		defer m.mu.RUnlock()
-		flat = maps.Clone(m.flat.hashes)
-		hier = maps.Clone(m.hierarchy.hashes)
-		hierEnabled = m.hierarchy.enabled
-		settled = m.lastHash
-	})
-	fmt.Fprintf(&b, "after the reloads in flight: committed composite %s (moved: %v; of the disk: %v)\n",
-		settled, settled != hash, settled == scan.Composite)
+	const grace = 2 * time.Second
+	deadline := time.Now().Add(grace)
+	for {
+		underReload(m, func() {
+			m.mu.RLock()
+			defer m.mu.RUnlock()
+			flat = maps.Clone(m.flat.hashes)
+			hier = maps.Clone(m.hierarchy.hashes)
+			hierEnabled = m.hierarchy.enabled
+			settled = m.lastHash
+		})
+		if settled == scan.Composite || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	fmt.Fprintf(&b, "within %s: committed composite %s (moved: %v; caught up with the disk: %v)\n",
+		grace, settled, settled != hash, settled == scan.Composite)
 	disk := map[string]string{}
 	diskAbs := map[string]string{}
 	for k, f := range scan.Files {
