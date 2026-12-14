@@ -422,6 +422,7 @@ Group writes get the optimistic concurrency tenant writes have: `GET /api/v1/gro
 - **No hash for a caller who cannot read every member**: the hash covers every member, including those the read filters out, so handing it to such a caller lets them check guesses of the hidden members offline (the reason §3.7 gives a masked caller no `source_hash`). Their `source_hash` is empty and `source_hash_withheld: true` is set; such a caller cannot write the group anyway (a write needs write permission on every stored member). A 409's `current_source_hash` follows the same rule.
 - **A `source_hash` in the body does not count**: a `GET` answer sent back as the `PUT` body stays valid (#4714), so the body's `source_hash`／`source_hash_withheld` are accepted and ignored; the check is the header only.
 - **Known limit**: `GET` reads the in-memory snapshot. After an edit made to the state record outside tenant-api, the snapshot catches up only at the next reload (`--reload-interval`), and until then the hash `GET` gives makes writes answer 409; retry after the reload.
+- **Known limit: creation is not protected**: a `PUT` without the header is "create or replace whole"; there is no create-only option. Two users creating the same group id at the same time: the later one overwrites the earlier. Tenant Manager's undo of a delete is also a `PUT` without the header, so if someone created a new group with that id before the undo, the undo overwrites it. The lock only protects a change or delete based on a version that was read.
 
 ---
 

@@ -422,6 +422,7 @@ ADR-016 原本決定「租戶缺 `_metadata.{domain,region,environment}` 時由�
 - **讀不到全部成員的人拿不到 hash**：hash 涵蓋所有成員，包括被讀取過濾掉的那些，交給讀不到的人就能拿來離線驗證對隱藏成員的猜測（與 §3.7 不給被遮罩的人 `source_hash` 同一個理由）。這時 `source_hash` 是空的、改帶 `source_hash_withheld: true`；這種呼叫者本來就寫不了這個群組（寫入需要對每個既有成員都有寫入權限）。409 的 `current_source_hash` 依同一條規則給。
 - **body 裡的 `source_hash` 不算數**：把 `GET` 的回應原樣當 `PUT` 的 body 送回仍然合法（#4714），所以 body 的 `source_hash`／`source_hash_withheld` 會被接受但忽略；要檢查一定要放 header。
 - **已知限制**：`GET` 讀的是記憶體快照。有人繞過 tenant-api 直接改 state 紀錄時，快照要等下一次重讀（`--reload-interval`）才跟上，這段期間 `GET` 給的 hash 會讓寫入一直 409；等重讀後再試即可。
+- **已知限制：建立不受保護**：不帶 header 的 `PUT` 是「建立或整份取代」，沒有「只在不存在時建立」的選項。兩個人同時以同一個 id 建立群組，後到的會覆寫先到的；Tenant Manager 刪除後的「復原」也是不帶 header 的 `PUT`，若復原前別人已用同一個 id 建了新群組，復原會覆寫它。樂觀鎖只保護「依某個讀到的版本去改或刪」。
 
 ---
 
