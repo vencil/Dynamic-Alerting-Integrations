@@ -67,6 +67,7 @@ pkg/config scanBytes
 pkg/config scanRootPlatform
 pkg/config scheduledTexts
 pkg/parsetree Judge
+pkg/strictjson DecodeDeclared
 pkg/strictquery Bool
 pkg/strictquery Custom
 pkg/strictquery Enum
