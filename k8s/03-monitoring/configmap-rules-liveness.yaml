@@ -92,8 +92,8 @@ data:
     \ not a cluster the tenant runs in (a misspelt cluster id, or a cluster it left),\
     \ correct or remove that entry. For a kind declared alone the label only names\
     \ the Prometheus the declaration came through: no cluster has one answering.{{\
-    \ end }}'\n      description_zh: 租戶 {{ $labels.tenant }} 的 {{ $labels.pack }}\
-    \ exporter 已 3 分鐘沒有在 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter\
+    \ end }}'\n      description_zh: 租戶 {{ $labels.tenant }} 沒有任何 {{ $labels.pack\
+    \ }} exporter 在 3 分鐘內於 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter\
     \ 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series\
     \ 缺席)。若租戶已不再使用 {{ $labels.pack }}，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d\
     \ 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。{{ with $labels.da_cluster }}本告警帶 da_cluster={{\
@@ -109,7 +109,7 @@ data:
     \ end }}; check the exporter pod and scrape target, or _expected_exporters'\n\
     \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：{{ $labels.pack }} exporter 已 3 分鐘沒有回應抓取 — 它的告警{{ with\
+    \ {{ $labels.tenant }}：沒有任何 {{ $labels.pack }} exporter 在 3 分鐘內回應抓取 — 它的告警{{ with\
     \ $labels.da_cluster }}在叢集 {{ . }} {{ end }}不會響；請查 exporter pod 與抓取目標，或 _expected_exporters'\n\
     \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\

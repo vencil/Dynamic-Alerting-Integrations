@@ -233,6 +233,9 @@ def extract_alerts(yaml_content: Dict[str, Any]) -> List[Dict[str, Any]]:
 
             # Use platform_summary if available (for dual-perspective alerts)
             platform_summary = readable(annotations.get("platform_summary", ""))
+            # the Chinese reference reads the _zh twins (#4570)
+            description_zh = readable(annotations.get("description_zh", ""))
+            platform_summary_zh = readable(annotations.get("platform_summary_zh", ""))
 
             # The related metric comes from the rule's PromQL `expr` (the real
             # series the alert evaluates), NOT the prose description.
@@ -246,6 +249,8 @@ def extract_alerts(yaml_content: Dict[str, Any]) -> List[Dict[str, Any]]:
                     "summary": summary,
                     "description": description,
                     "platform_summary": platform_summary,
+                    "description_zh": description_zh,
+                    "platform_summary_zh": platform_summary_zh,
                     "expr": expr,
                 }
             )
@@ -306,23 +311,37 @@ TRIGGER_CONDITION_LIMIT = 100
 TRIGGER_SENTENCE_BREAK = "—"
 
 
-def _trigger_source(alert: Dict[str, Any]) -> str:
+def _trigger_source(alert: Dict[str, Any], lang: str = "en") -> str:
     """The text the trigger cell is cut from: ``platform_summary`` when the
-    alert has one (written to fit the cell), else ``description``."""
-    return alert.get("platform_summary") or alert.get("description") or ""
+    alert has one (written to fit the cell), else ``description``. For
+    ``zh`` the same field's ``_zh`` twin, falling back to the English text
+    when the alert has none (#4570).
+
+    Every key is a literal: a computed key (``alert.get(field)``) could name
+    ``expr`` as far as the PromQL text-flow ratchet can tell, so it counts
+    the result as PromQL text (tests/shared/test_promql_text_boundary.py)."""
+    if alert.get("platform_summary"):
+        text, text_zh = alert.get("platform_summary"), alert.get("platform_summary_zh")
+    else:
+        text, text_zh = alert.get("description"), alert.get("description_zh")
+    text = text or ""
+    if lang == "zh":
+        return text_zh or text
+    return text
 
 
-def trigger_condition_text(alert: Dict[str, Any]) -> str:
+def trigger_condition_text(alert: Dict[str, Any], lang: str = "en") -> str:
     """The trigger cell's text, before table escaping: the first sentence of
     the source, at most TRIGGER_CONDITION_LIMIT characters."""
-    return _trigger_source(alert).split(TRIGGER_SENTENCE_BREAK)[0][:TRIGGER_CONDITION_LIMIT]
+    return _trigger_source(alert, lang).split(TRIGGER_SENTENCE_BREAK)[0][:TRIGGER_CONDITION_LIMIT]
 
 
-def trigger_condition_cut(alert: Dict[str, Any]) -> bool:
+def trigger_condition_cut(alert: Dict[str, Any], lang: str = "en") -> bool:
     """True when the cell cuts the first sentence off mid-text — an on-call
     reader then sees half a condition (#4533). The fix is a
-    ``platform_summary`` that states the condition within the limit."""
-    first = _trigger_source(alert).split(TRIGGER_SENTENCE_BREAK)[0]
+    ``platform_summary`` (``platform_summary_zh``) that states the condition
+    within the limit."""
+    first = _trigger_source(alert, lang).split(TRIGGER_SENTENCE_BREAK)[0]
     return len(first) > TRIGGER_CONDITION_LIMIT
 
 
@@ -375,7 +394,7 @@ def generate_markdown_zh(alerts_by_pack: Dict[str, List[Dict]]) -> str:
 
             # Escape pipes/newlines so Go-template trigger text (e.g.
             # `{{ $value | printf ... }}`) doesn't break the table row.
-            trigger_condition = _escape_table_cell(trigger_condition_text(alert))
+            trigger_condition = _escape_table_cell(trigger_condition_text(alert, "zh"))
 
             recommended_action = get_recommended_action(name)["zh"]
             in_maintenance = MAINTENANCE_CELL["zh"].get(alert.get("maintenance", ""), "—")
