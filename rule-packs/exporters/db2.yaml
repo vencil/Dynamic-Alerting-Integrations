@@ -69,6 +69,15 @@
 # from database activation), so the pack takes rate() of them; a deactivation
 # resets them, which rate() handles as a counter reset.
 #
+# Database identity (#4581): the tablespace rows carry `db_name`, the database
+# they belong to as the database itself reports it (the CURRENT SERVER special
+# register: the database's actual name, not the alias a DSN uses), so every
+# member of a pureScale / DPF database serves the same value and a partition
+# can be declared once per database (ADR-040). Reading a special register needs
+# no grant. Db2 has no DBID: two databases with one name (SAMPLE, a default)
+# cannot be told apart. The label is not called `database`: query-exporter
+# reserves that name.
+#
 # Liveness: query-exporter keeps serving when the database is down. It does
 # not report 0; `db2_up` expires and query_timestamp{query="db2_liveness"}
 # stops advancing. DB2DatabaseDown reads that; the platform's presence check
@@ -113,8 +122,9 @@ metrics:
       one without is not served. Free space is what the file systems report, shared
       by every tablespace on them, and an automatic-storage tablespace may also
       grow onto a storage path where it has no container yet, which is not counted.
-      When the bound flips, the old series stays until `expiration`.
-    labels: [tablespace, bound]
+      When the bound flips, the old series stays until `expiration`. `db_name` is
+      the database the row comes from (CURRENT SERVER; see "Database identity" above).
+    labels: [tablespace, bound, db_name]
     expiration: 10m
   db2_storage_path_fs_total_bytes:
     type: gauge
@@ -215,6 +225,7 @@ queries:
     sql: >-
       SELECT t.tbsp_name AS "tablespace",
              CASE WHEN t.own <= t.room THEN 'maxsize' ELSE 'fs' END AS "bound",
+             CURRENT SERVER AS "db_name",
              100e0 * t.used / CASE WHEN t.own <= t.room THEN t.own ELSE t.room END
                AS db2_tablespace_used_percent
       FROM (
