@@ -121,6 +121,8 @@ func TestEveryIDRouteDeclaresItsKind(t *testing.T) {
 		"PUT /api/v1/groups/{id}/":                              handler.Group,
 		"DELETE /api/v1/groups/{id}/":                           handler.Group,
 		"POST /api/v1/groups/{id}/batch":                        handler.Group,
+		"PUT /api/v1/groups/{id}/members/{tenant}":              handler.Group,
+		"DELETE /api/v1/groups/{id}/members/{tenant}":           handler.Group,
 		"GET /api/v1/views/{id}/":                               handler.View,
 		"PUT /api/v1/views/{id}/":                               handler.View,
 		"DELETE /api/v1/views/{id}/":                            handler.View,
@@ -207,6 +209,78 @@ func TestPathIDThroughTheRouter(t *testing.T) {
 		f.getOK(t, adminCaller, p[1], &encoded)
 		if plain.ID == "" || encoded.ID != plain.ID {
 			t.Errorf("GET %s: id %q, GET %s: id %q — want the same", p[0], plain.ID, p[1], encoded.ID)
+		}
+	}
+}
+
+// declaresPathMember tells handler.AcceptPathMember by what it does: it
+// alone refuses a {tenant} that does not decode, with its own message.
+func declaresPathMember(mw func(http.Handler) http.Handler) bool {
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add(handler.MemberParam, "%zz")
+	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req.URL.RawPath = "/x/%zz"
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+	rec := httptest.NewRecorder()
+	reached := false
+	mw(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })).ServeHTTP(rec, req)
+	return !reached && strings.Contains(rec.Body.String(), "member tenant: path id does not decode")
+}
+
+// TestEveryMemberRouteDeclaresIt (#4839): a route with {tenant} declares
+// handler.AcceptPathMember exactly once, and no other route declares it —
+// so the member a handler reads through handler.PathMember was decoded once
+// and checked as a writable tenant id before the gate and the handler.
+func TestEveryMemberRouteDeclaresIt(t *testing.T) {
+	t.Parallel()
+	r := buildRouterAllRoutes(t)
+	shared := len(r.Middlewares())
+	got := map[string]bool{}
+	err := chi.Walk(r, func(method, route string, _ http.Handler, mws ...func(http.Handler) http.Handler) error {
+		n := 0
+		for _, mw := range mws[shared:] {
+			if declaresPathMember(mw) {
+				n++
+			}
+		}
+		has := strings.Contains(route, "{"+handler.MemberParam+"}")
+		switch {
+		case has && n != 1:
+			t.Errorf("%s %s: declares handler.AcceptPathMember %d times, want once", method, route, n)
+		case !has && n != 0:
+			t.Errorf("%s %s: handler.AcceptPathMember on a route without {%s}", method, route, handler.MemberParam)
+		case has:
+			got[method+" "+route] = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("chi.Walk: %v", err)
+	}
+	for _, want := range []string{"PUT /api/v1/groups/{id}/members/{tenant}", "DELETE /api/v1/groups/{id}/members/{tenant}"} {
+		if !got[want] {
+			t.Errorf("%s: no such member route", want)
+		}
+	}
+}
+
+// TestPathMemberThroughTheRouter: a member the tenant-write grammar refuses
+// is a 400 on both member routes, in either spelling, before any handler.
+func TestPathMemberThroughTheRouter(t *testing.T) {
+	t.Parallel()
+	f := newGateFixture(t, anyTenantRBACYAML)
+	for _, method := range []string{"PUT", "DELETE"} {
+		for id, msg := range map[string]string{
+			"%2E%2E":      "must not contain '..'",
+			"_defaults":   "reserved control file",
+			"%5Fdefaults": "reserved control file",
+			"A_B":         "is not valid",
+		} {
+			path := "/api/v1/groups/g-alpha-one/members/" + id
+			w := f.do(t, adminCaller, method, path, "")
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "member tenant: ") || !strings.Contains(w.Body.String(), msg) {
+				t.Errorf("%s %s: %d %s, want 400 %q", method, path, w.Code, w.Body, msg)
+			}
 		}
 	}
 }

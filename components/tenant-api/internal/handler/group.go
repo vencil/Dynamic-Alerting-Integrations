@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
@@ -28,35 +29,24 @@ type GroupResponse struct {
 	// SourceHash is the group's base hash for optimistic concurrency
 	// (#4828): send it back as the X-DA-Base-Hash header of PUT or DELETE
 	// /api/v1/groups/{id}, which answer 409 CONFLICT when the group has
-	// changed since. It covers the group as stored — every member,
-	// including those the caller cannot read — so it is shown only to a
-	// caller who can read every member; for anyone else it is empty and
-	// source_hash_withheld is true.
-	SourceHash string `json:"source_hash,omitempty"`
-	// SourceHashWithheld is true, with source_hash empty, when the group
-	// has members the caller cannot read (#4828): the hash covers them, so
-	// it would confirm a guess of the hidden member ids offline. Such a
-	// caller cannot write the group either (a write needs write permission
-	// on every stored member), so the hash has no use to them.
-	SourceHashWithheld bool `json:"source_hash_withheld,omitempty"`
+	// changed since. It covers label, description and filters only — not
+	// members (#4839: members change one at a time through
+	// /groups/{id}/members/{tenant}) — so it says nothing about members the
+	// caller cannot read, and every caller who sees the group is shown it.
+	SourceHash string `json:"source_hash"`
 }
 
-// groupResponse is the GET / LIST answer for one group as stored (#4828:
-// with its base hash, or that it was withheld).
+// groupResponse is the GET / LIST answer for one group as stored, with its
+// base hash (#4828) — also the answer of the member routes (#4839).
 func groupResponse(d *Deps, p *rbac.VerifiedPrincipal, id string, g groups.Group) GroupResponse {
-	resp := GroupResponse{
+	return GroupResponse{
 		ID:          id,
 		Label:       g.Label,
 		Description: g.Description,
 		Filters:     g.Filters,
 		Members:     filterAccessibleMembers(d.RBAC, d.TenantOrg, p, g.Members),
+		SourceHash:  groupSourceHash(g),
 	}
-	if groupHashShown(d, p, g.Members) {
-		resp.SourceHash = groupSourceHash(g)
-	} else {
-		resp.SourceHashWithheld = true
-	}
-	return resp
 }
 
 // groupSourceHash is a group's base hash for X-DA-Base-Hash (#4828): the
@@ -70,15 +60,17 @@ func groupResponse(d *Deps, p *rbac.VerifiedPrincipal, id string, g groups.Group
 // would make an edit of one group a conflict for every other group — the very
 // concurrent edits #2856's in-lock rebuild exists to let through. The hash is
 // therefore over a canonical encoding of the parsed group: JSON (struct
-// fields in declaration order, map keys sorted), with the two spellings YAML
-// and a request body give of "none" made one — no filters (absent, null or
-// {}) and no members (null or []). Members keep their order: it is part of
-// what a PUT stores.
+// fields in declaration order, map keys sorted), with the spellings YAML and
+// a request body give of "no filters" (absent, null or {}) made one.
+//
+// #4839: members are NOT in it. A PUT of an existing group no longer carries
+// them — they change one at a time through /groups/{id}/members/{tenant},
+// an idempotent add or remove that cannot lose a concurrent one — so the
+// hash guards exactly what a PUT replaces: label, description, filters. A
+// hash over members also confirmed a guess of the members the read plane
+// hides, which is why #4828 withheld it from a caller who could not read
+// every member; without them there is nothing to withhold.
 func groupSourceHash(g groups.Group) string {
-	members := g.Members
-	if members == nil {
-		members = []string{}
-	}
 	filters := g.Filters
 	if len(filters) == 0 {
 		filters = nil
@@ -87,28 +79,12 @@ func groupSourceHash(g groups.Group) string {
 		Label       string            `json:"label"`
 		Description string            `json:"description"`
 		Filters     map[string]string `json:"filters"`
-		Members     []string          `json:"members"`
-	}{g.Label, g.Description, filters, members})
+	}{g.Label, g.Description, filters})
 	if err != nil {
-		// Strings, a string map and a string slice always encode.
+		// Strings and a string map always encode.
 		panic("groupSourceHash: " + err.Error())
 	}
 	return cfg.ComputeSourceHash(b)
-}
-
-// groupHashShown reports whether the caller may be shown a group's base
-// hash (#4828): only when they can read every stored member. The hash covers
-// every member, so for anyone else it confirms a guess of the members the
-// read plane hides (filterAccessibleMembers) — #1560's reason for not
-// showing a masked tenant's source_hash. A member-less group (visible only to
-// an unrestricted platform admin, groupVisible) has nothing to hide.
-func groupHashShown(d *Deps, p *rbac.VerifiedPrincipal, members []string) bool {
-	for _, m := range members {
-		if !OrgAllowedRead(d.RBAC, d.TenantOrg, p, m, rbac.PermRead) {
-			return false
-		}
-	}
-	return true
 }
 
 // msgGroupPreconditionRefresh is the text of a group write's 409 CONFLICT
@@ -123,8 +99,8 @@ var errGroupPrecondition = errors.New("the group changed since the base hash was
 // writeGroupPreconditionFailed answers a group write whose X-DA-Base-Hash no
 // longer matches (#4828) with the envelope a tenant write's precondition
 // answers (custom alerts, PUT /tenants/{id}): 409, code CONFLICT, the
-// refresh advice, and current_source_hash — "" when the group is gone, or
-// when the caller may not be shown it (groupHashShown), and then left out.
+// refresh advice, and current_source_hash — "" when the group is gone, and
+// then left out.
 func writeGroupPreconditionFailed(w http.ResponseWriter, r *http.Request, current string) {
 	spec := kindSpecOf(errkind.PreconditionFailed)
 	extra := map[string]any{}
@@ -138,8 +114,10 @@ func writeGroupPreconditionFailed(w http.ResponseWriter, r *http.Request, curren
 // the transform (#4828). baseHash "" asks for no gate. A group that is not
 // there hashes to nothing, so any hash is a mismatch — as a tenant write's
 // base hash is for a tenant with no file (gitops afterResolveStep). On a
-// mismatch *shown is the current hash when the caller may see it.
-func groupPrecondition(d *Deps, p *rbac.VerifiedPrincipal, baseHash string, stored groups.Group, present bool, shown *string) error {
+// mismatch *shown is the current hash ("" when the group is not there). It
+// runs after the visibility check, so the caller is one GET shows the hash
+// to.
+func groupPrecondition(baseHash string, stored groups.Group, present bool, shown *string) error {
 	if baseHash == "" {
 		return nil
 	}
@@ -150,9 +128,7 @@ func groupPrecondition(d *Deps, p *rbac.VerifiedPrincipal, baseHash string, stor
 	if current == baseHash {
 		return nil
 	}
-	if present && groupHashShown(d, p, stored.Members) {
-		*shown = current
-	}
+	*shown = current
 	return errGroupPrecondition
 }
 
@@ -258,8 +234,9 @@ func tenantIDFromString(s string) string { return s }
 // GetGroup handles GET /api/v1/groups/{id}
 //
 // @Summary     Get a single group
-// @Description Returns a tenant group by ID. source_hash is the base hash to send as X-DA-Base-Hash on PUT or
-// @Description DELETE (#4828); it is withheld (source_hash_withheld) when the group has members the caller cannot read.
+// @Description Returns a tenant group by ID, with only the members the caller can read. source_hash is the base
+// @Description hash to send as X-DA-Base-Hash on PUT or DELETE (#4828); it covers label, description and filters, not
+// @Description members (#4839).
 // @Tags        groups
 // @Produce     json
 // @Param       id   path     string true "Group ID"
@@ -305,22 +282,21 @@ func GetGroup(d *Deps) http.HandlerFunc {
 // rendering for the JSON `field` response value).
 type PutGroupRequest struct {
 	// ID is optional (absent or null: not checked); a string must equal the
-	// id in the URL (else 400), so
-	// a GroupResponse sent back as it came is a valid PUT (#4714).
+	// id in the URL (else 400) (#4714).
 	ID          *string           `json:"id,omitempty" extensions:"x-nullable"`
 	Label       string            `json:"label" validate:"required,min=1,max=256"`
 	Description string            `json:"description" validate:"max=4096"`
 	Filters     map[string]string `json:"filters,omitempty" validate:"max=20"`
-	// At least one member (#3123): an empty group has nothing to authorize a
-	// reader or writer against. Emptying a group is a DELETE.
-	Members []string `json:"members" validate:"min=1,max=1000,dive,max=256"`
-	// SourceHash is accepted and IGNORED, so a GroupResponse sent back as it
-	// came stays a valid PUT (#4714). The base hash a write is gated on is
-	// the X-DA-Base-Hash header only (#4828), as on every other write that
-	// takes one.
+	// Members are the initial members of a group this PUT CREATES: required
+	// then, at least one (#3123: an empty group has nothing to authorize a
+	// reader or writer against). On a group that already exists they are
+	// refused (400, #4839): members change one at a time through PUT and
+	// DELETE /api/v1/groups/{id}/members/{tenant}.
+	Members []string `json:"members,omitempty" validate:"max=1000,dive,max=256"`
+	// SourceHash is accepted and IGNORED (#4714). The base hash a write is
+	// gated on is the X-DA-Base-Hash header only (#4828), as on every other
+	// write that takes one.
 	SourceHash string `json:"source_hash,omitempty"`
-	// SourceHashWithheld is accepted and ignored, as source_hash is (#4714).
-	SourceHashWithheld bool `json:"source_hash_withheld,omitempty"`
 }
 
 // PutGroupResponse is the success body of PUT /api/v1/groups/{id}.
@@ -365,45 +341,75 @@ func violationOn(violations []Violation, field string) bool {
 	return false
 }
 
+// msgGroupMembersOnUpdate is the violation reason of a PUT that carries
+// members for a group that exists (#4839).
+const msgGroupMembersOnUpdate = "the group exists: members are not replaced by PUT /api/v1/groups/{id}; " +
+	"add or remove each one with PUT or DELETE /api/v1/groups/{id}/members/{tenant}"
+
+// msgGroupMembersOnCreate is the violation reason of a PUT that creates a
+// group without members (#3123, #4839).
+const msgGroupMembersOnCreate = "a new group needs at least one member; an empty group is removed with DELETE"
+
+// errGroupMembersOnUpdate / errGroupMembersOnCreate are putGroup's transform
+// errors for the two violations above: whether the group exists is known
+// only on the stored copy, inside the read-modify-write.
+var (
+	errGroupMembersOnUpdate = errors.New("PUT carries members for an existing group")
+	errGroupMembersOnCreate = errors.New("PUT creates a group without members")
+)
+
+// msgGroupEditForbidden is the 403 of a PUT that edits a group none of whose
+// members the caller may write (#4839).
+const msgGroupEditForbidden = "insufficient permission to edit group: it needs write permission on at least one of its member tenants"
+
+// errGroupEditForbidden is putGroup's transform error for msgGroupEditForbidden.
+var errGroupEditForbidden = errors.New("caller may write no member of the group")
+
 // PutGroup handles PUT /api/v1/groups/{id}
 //
-// Creates or updates a group. Writes to _groups.yaml via gitops writer.
+// Creates a group, or edits an existing one's label, description and
+// filters. Writes the groups record in the state store.
 //
-// **v2.8.0 B-6 PR-2 hardening**: requires PermWrite on **every member
-// tenant**, not just route-level PermWrite. Without this check, any
-// PermWrite user could rewrite any group's `members` field to point at
-// tenants they cannot read — an info-disclosure escalation surface
-// (e.g. group could later be referenced by a dashboard query that
-// reveals the tenants' merged_hash). The check returns 403 with a
-// list of forbidden tenant IDs so the operator knows exactly what to
-// fix.
+// Create: `members` is required (#3123: at least one), each a writable
+// tenant id listed once (#4801), and the caller needs PermWrite on every one
+// of them (v2.8.0 B-6 PR-2) — else 403 naming each forbidden id (the ids
+// come from the request, so naming them tells the caller nothing new).
 //
-// #1529: an UPDATE also requires PermWrite on every member the group
-// already has, because replacing the list removes them — otherwise PUT
-// does what DELETE refuses. Stored members the caller cannot read are
-// not named in the 403 (writeGroupMemberForbidden).
+// Edit (#4839, breaking): `members` is refused (400 INVALID_BODY on
+// `members`) — members change one at a time through
+// PUT/DELETE /groups/{id}/members/{tenant}, which need write on that one
+// member. The edit replaces label, description and filters and keeps the
+// stored members; it needs PermWrite on at least one stored member — the
+// bar the member routes set for changing the group at all. #1529's "write on
+// every stored member" now guards DELETE /groups/{id} alone: a PUT no longer
+// removes members, so it no longer does what DELETE refuses.
 //
 // #3123: an id held by a group the caller cannot see (groupVisible) is a 409
 // GROUP_ID_UNAVAILABLE that says nothing about that group
-// (writeGroupIDUnavailable — it discloses only that the id is taken). A
-// visible group the caller may not write keeps the 403. `members` must be
-// non-empty. #4801: each member a writable tenant id, none listed twice.
+// (writeGroupIDUnavailable — it discloses only that the id is taken), judged
+// before anything else about the stored group.
 //
 // #4828: optimistic concurrency through X-DA-Base-Hash, as PUT
-// /tenants/{id} takes it — an option: absent asks for no gate (a create, and
-// every client written before the header existed); present, it must be the
-// source_hash GET /groups/{id} showed, else 409 CONFLICT. Judged in the
-// transform, on the stored copy, after the visibility and member checks, so
-// the comparison and the write are one read-modify-write: no write can land
-// between them.
+// /tenants/{id} takes it — an option: absent asks for no gate; present, it
+// must be the source_hash GET /groups/{id} showed (label, description,
+// filters — #4839), else 409 CONFLICT. Judged in the transform, on the
+// stored copy, after the visibility and permission checks, so the
+// comparison and the write are one read-modify-write.
 //
-// @Summary     Create or update a group
+// A create cannot overwrite: a PUT carrying members for an id that exists
+// is the 400 above, so two concurrent creates of one id give one 200 and one
+// 400 (#4839 — before, the later replaced the earlier).
+//
+// @Summary     Create a group, or edit its label, description and filters
+// @Description Creates the group (members required) or edits an existing one's label, description and filters, keeping
+// @Description its members (#4839, breaking: members are refused on an existing group; change them one at a time with
+// @Description PUT / DELETE /api/v1/groups/{id}/members/{tenant}).
 // @Tags        groups
 // @Produce     json
 // @Param       id   path     string          true "Group ID"
 // @Success     200  {object} PutGroupResponse
-// @Failure     400  {object} ErrorResponse "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE), each a writable tenant id, none twice; or a malformed X-DA-Base-Hash"
-// @Failure     403  {object} ErrorResponse "The caller may not write a member tenant (of the request, or of the visible stored group)"
+// @Failure     400  {object} ErrorResponse "Invalid id or body; or a malformed X-DA-Base-Hash. INVALID_BODY on members: creating a group needs at least one member, each a writable tenant id, none twice; an existing group's PUT carries no members (#4839)"
+// @Failure     403  {object} ErrorResponse "Create: the caller may not write a member the request names. Edit: the caller may write none of the group's members"
 // @Failure     409  {object} ErrorResponse "Code GROUP_ID_UNAVAILABLE: the id is held by a group the caller cannot see — choose another id; do not retry. The body is the same whatever that group holds; it discloses only that the id is taken. Code CONFLICT with the refresh advice when X-DA-Base-Hash no longer matches the group (#4828): current_source_hash is the group's hash now, left out when the group no longer exists; nothing written — GET the group and retry on it. Otherwise a state write lost a race (CONFLICT; retry)"
 // @Failure     413  {object} ErrorResponse
 // @Failure     500  {object} ErrorResponse
@@ -412,7 +418,7 @@ func violationOn(violations []Violation, field string) bool {
 // @Router      /api/v1/groups/{id} [put]
 func PutGroup(d *Deps) *BodyRoute {
 	return putGroup(d).WithBaseHash(Optional, groupBaseHashDoc+
-		" 409 CONFLICT if the group changed since, or no longer exists; absent: no check (create, or an unconditional replace); 400 when malformed or given on two lines")
+		" 409 CONFLICT if the group's label, description or filters changed since, or it no longer exists; absent: no check; 400 when malformed or given on two lines")
 }
 
 // groupBaseHashDoc opens what X-DA-Base-Hash means on PUT and DELETE
@@ -439,9 +445,9 @@ func putGroup(d *Deps) *BodyRoute {
 		violations := ValidateStructTags(req)
 		violations = append(violations, validateFilterMap(req.Filters, "filters")...)
 		if !violationOn(violations, "members") {
-			// Unless the tags refused members — none, too many, or one over
-			// the length cap, which this must not echo — in the same answer
-			// as any other field's refusal. An empty member is not a tag
+			// Unless the tags refused members — too many, or one over the
+			// length cap, which this must not echo — in the same answer as
+			// any other field's refusal. An empty member is not a tag
 			// refusal: ValidateWritableTenantID names it here, beside the
 			// other members' violations (#4811 review).
 			violations = append(violations, memberViolations(req.Members)...)
@@ -451,12 +457,16 @@ func putGroup(d *Deps) *BodyRoute {
 			return
 		}
 
-		// v2.8.0 B-6 PR-2: tenant-scoped authz on members.
-		// Caller must have PermWrite on every member tenant; reject
-		// if any member is forbidden. List ALL forbidden ids in the
-		// error so the operator can fix in one round-trip rather
-		// than discovering them one-at-a-time. These ids come from the
-		// request, so naming them tells the caller nothing they did not send.
+		// #4839: whether the body may carry members depends on whether the
+		// group exists, which only the stored copy answers. "Carries" is the
+		// key being sent: absent is nil; [] is carried (and, on a create,
+		// too few).
+		carriesMembers := req.Members != nil
+
+		// v2.8.0 B-6 PR-2: a create needs PermWrite on every member it
+		// names. List ALL forbidden ids so the operator can fix them in one
+		// round-trip. These ids come from the request, so naming them tells
+		// the caller nothing they did not send.
 		if forbidden := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, req.Members, rbac.PermWrite, WriteScopeMeta(d)); len(forbidden) > 0 {
 			writeGroupMemberForbidden(w, r, d, p, "write", forbidden, nil)
 			return
@@ -468,30 +478,10 @@ func putGroup(d *Deps) *BodyRoute {
 		// too — computing it from the in-memory snapshot silently reverts
 		// anything the snapshot has not seen: an operator's out-of-band edit
 		// of the state ConfigMap before the next reload, or a concurrent edit
-		// to a different group. Reading the base inside the store's
-		// compare-and-swap removes both — the same fix WriteMerged made for
-		// the tenant batch path (#1097).
-		//
-		// #1529: a PUT REPLACES the stored member list, so it removes every
-		// stored member the request leaves out — the same outcome DELETE
-		// refuses unless the caller may write every stored member. The check
-		// above only covers the members the request brings; this one covers
-		// the members it would overwrite, and it runs on the stored copy, in
-		// the lock, for the reason DeleteGroup's in-lock check gives. There is
-		// deliberately no snapshot pre-check: DeleteGroup's comment records
-		// how a stale snapshot makes that one refuse callers who are entitled.
-		//
-		// #4828: the X-DA-Base-Hash precondition is judged here too, on the
-		// stored copy, after the two checks above (a caller they refuse is
-		// shown no hash). The store runs this transform inside its
-		// compare-and-swap, so the group compared is the group replaced.
-		written := groups.Group{
-			Label:       req.Label,
-			Description: req.Description,
-			Filters:     req.Filters,
-			Members:     req.Members,
-		}
-		var forbiddenOnDisk []string
+		// to a different group (or a member added to this one, #4839).
+		// Reading the base inside the store's compare-and-swap removes both —
+		// the same fix WriteMerged made for the tenant batch path (#1097).
+		var written groups.Group
 		var currentHash string
 		if err := d.mutateState(r.Context(), statestore.KeyGroups, "groups", email,
 			func(current []byte) ([]byte, error) {
@@ -502,37 +492,53 @@ func putGroup(d *Deps) *BodyRoute {
 				stored, present := gcfg.Groups[groupID]
 				if present {
 					// #3123: a group the caller cannot see is answered before
-					// its members are looked at, so nothing about them leaks.
+					// anything else about it, so nothing about it leaks.
 					if !groupVisible(d, p, stored.Members) {
 						return nil, errGroupIDUnavailable
 					}
-					if f := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, stored.Members, rbac.PermWrite, WriteScopeMeta(d)); len(f) > 0 {
-						forbiddenOnDisk = f
-						return nil, errGroupMemberForbidden
+					if carriesMembers {
+						return nil, errGroupMembersOnUpdate
 					}
+					// #4839: an edit changes no member, so it needs write on
+					// one of them, not all (#1529 is DELETE's alone now).
+					if !anyMemberWritable(d, p, stored.Members) {
+						return nil, errGroupEditForbidden
+					}
+				} else if len(req.Members) == 0 {
+					return nil, errGroupMembersOnCreate
 				}
 				// A store may run the transform more than once: only the
 				// last run's hash is the answer.
 				currentHash = ""
-				if err := groupPrecondition(d, p, baseHash, stored, present, &currentHash); err != nil {
+				if err := groupPrecondition(baseHash, stored, present, &currentHash); err != nil {
 					return nil, err
+				}
+				written = groups.Group{
+					Label:       req.Label,
+					Description: req.Description,
+					Filters:     req.Filters,
+					Members:     req.Members,
+				}
+				if present {
+					written.Members = stored.Members
 				}
 				gcfg.Groups[groupID] = written
 				return groups.MarshalConfig(gcfg)
 			}); err != nil {
-			if errors.Is(err, errGroupIDUnavailable) {
+			switch {
+			case errors.Is(err, errGroupIDUnavailable):
 				writeGroupIDUnavailable(w, r)
-				return
-			}
-			if errors.Is(err, errGroupPrecondition) {
+			case errors.Is(err, errGroupPrecondition):
 				writeGroupPreconditionFailed(w, r, currentHash)
-				return
+			case errors.Is(err, errGroupMembersOnUpdate):
+				WriteValidationErrors(w, r, []Violation{{Field: "members", Reason: msgGroupMembersOnUpdate}})
+			case errors.Is(err, errGroupMembersOnCreate):
+				WriteValidationErrors(w, r, []Violation{{Field: "members", Reason: msgGroupMembersOnCreate}})
+			case errors.Is(err, errGroupEditForbidden):
+				WriteJSONError(w, r, http.StatusForbidden, msgGroupEditForbidden)
+			default:
+				writeConfigFileError(w, r, err)
 			}
-			if errors.Is(err, errGroupMemberForbidden) {
-				writeGroupMemberForbidden(w, r, d, p, "write", nil, forbiddenOnDisk)
-				return
-			}
-			writeConfigFileError(w, r, err)
 			return
 		}
 
@@ -544,6 +550,22 @@ func putGroup(d *Deps) *BodyRoute {
 	})
 }
 
+// anyMemberWritable reports whether the caller may write at least one of
+// members (#4839: the bar for editing a group's label, description and
+// filters). An empty legacy group — visible only to an unrestricted platform
+// admin (groupVisible) — has no member to judge; that admin may write it.
+func anyMemberWritable(d *Deps, p *rbac.VerifiedPrincipal, members []string) bool {
+	if len(members) == 0 {
+		return d.RBAC.PlatformAdminUnrestricted(p)
+	}
+	for _, m := range members {
+		if len(tenantsLackingPermission(d.RBAC, d.TenantOrg, p, []string{m}, rbac.PermWrite, WriteScopeMeta(d))) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // DeleteGroup handles DELETE /api/v1/groups/{id}
 //
 // Removes a group from _groups.yaml.
@@ -553,7 +575,13 @@ func putGroup(d *Deps) *BodyRoute {
 // the member checks), else 409 CONFLICT, so a delete confirmed on one
 // version of the group does not remove a version the caller never saw. A
 // group already gone from the file stays the no-op success it is without
-// the header: the end state the request asked for is reached.
+// the header: the end state the request asked for is reached. ⚠️ Since
+// #4839 the hash covers label, description and filters only: a member added
+// or removed since the caller read the group does not stop the delete.
+//
+// #1529: the caller needs PermWrite on EVERY stored member — since #4839 the
+// one operation that still asks for that, because it is the one that
+// removes every member at once.
 //
 // @Summary     Delete a group
 // @Tags        groups
@@ -652,7 +680,7 @@ func DeleteGroup(d *Deps) *BodyRoute {
 				}
 				// #4828: the group destroyed is the group the caller read.
 				currentHash = ""
-				if err := groupPrecondition(d, p, baseHash, stored, true, &currentHash); err != nil {
+				if err := groupPrecondition(baseHash, stored, true, &currentHash); err != nil {
 					return nil, err
 				}
 				delete(gcfg.Groups, groupID)
@@ -680,6 +708,168 @@ func DeleteGroup(d *Deps) *BodyRoute {
 		})
 	})).WithBaseHash(Optional, groupBaseHashDoc+
 		" 409 CONFLICT if the group changed since; absent: no check; 400 when malformed or given on two lines")
+}
+
+// msgGroupLastMember is the 409 GROUP_LAST_MEMBER text (#4839).
+const msgGroupLastMember = "the tenant is the group's only member and a group keeps at least one; " +
+	"delete the group with DELETE /api/v1/groups/{id} instead"
+
+// maxGroupMembers is the most members a group holds: the cap PUT's
+// `members` tag sets (PutGroupRequest, max=1000), held by the member route
+// too (#4839).
+const maxGroupMembers = 1000
+
+var (
+	// errGroupLastMember is DeleteGroupMember's transform error for the
+	// group's only member (#4839, #3123).
+	errGroupLastMember = errors.New("the member is the group's last")
+	// errGroupFull is PutGroupMember's transform error for a group already
+	// holding maxGroupMembers.
+	errGroupFull = errors.New("the group holds the most members it may")
+)
+
+// PutGroupMember handles PUT /api/v1/groups/{id}/members/{tenant}
+//
+// #4839: adds one member. Idempotent: a tenant already a member is the same
+// 200 with nothing written. The caller needs PermWrite on THAT tenant
+// (checked first, from the request alone: the 403 names the tenant the
+// caller sent and says nothing about the group) and must see the group
+// (groupVisible) — a group that is not there or that they cannot see is
+// GET's 404, byte for byte. No X-DA-Base-Hash: an add cannot lose a
+// concurrent change, it is applied to the group as stored, inside the state
+// store's read-modify-write.
+//
+// @Summary     Add a member to a group
+// @Description Adds the tenant to the group (#4839); a tenant already a member is the same 200 with nothing written.
+// @Description Needs write permission on that tenant, and a group the caller can see. Answers the group as GET does.
+// @Tags        groups
+// @Produce     json
+// @Param       id     path     string true "Group ID"
+// @Param       tenant path     string true "Member tenant ID"
+// @Success     200    {object} GroupResponse
+// @Failure     400    {object} ErrorResponse "Invalid group or tenant id; or the group already holds 1000 members"
+// @Failure     403    {object} ErrorResponse "The caller may not write the tenant"
+// @Failure     404    {object} ErrorResponse "No such group, or one the caller cannot see"
+// @Failure     409    {object} ErrorResponse "A state write lost a race (CONFLICT; retry)"
+// @Failure     500    {object} ErrorResponse
+// @Failure     503    {object} ErrorResponse
+// @Failure     507    {object} ErrorResponse
+// @Router      /api/v1/groups/{id}/members/{tenant} [put]
+func PutGroupMember(d *Deps) http.HandlerFunc {
+	return groupMemberWrite(d, "add a member to", func(stored groups.Group, tenant string) (groups.Group, bool, error) {
+		if slices.Contains(stored.Members, tenant) {
+			return stored, false, nil
+		}
+		if len(stored.Members) >= maxGroupMembers {
+			return stored, false, errGroupFull
+		}
+		next := stored
+		next.Members = append(append([]string(nil), stored.Members...), tenant)
+		return next, true, nil
+	})
+}
+
+// DeleteGroupMember handles DELETE /api/v1/groups/{id}/members/{tenant}
+//
+// #4839: removes one member. Idempotent: a tenant that is not a member is
+// the same 200 with nothing written. Permission and the 404 as
+// PutGroupMember. The group's only member is a 409 GROUP_LAST_MEMBER and
+// nothing is written (#3123: no empty group) — delete the group instead.
+//
+// @Summary     Remove a member from a group
+// @Description Removes the tenant from the group (#4839); a tenant that is not a member is the same 200 with nothing
+// @Description written. Needs write permission on that tenant, and a group the caller can see. The group's only member
+// @Description is refused with 409 GROUP_LAST_MEMBER: delete the group with DELETE /api/v1/groups/{id} instead.
+// @Tags        groups
+// @Produce     json
+// @Param       id     path     string true "Group ID"
+// @Param       tenant path     string true "Member tenant ID"
+// @Success     200    {object} GroupResponse
+// @Failure     400    {object} ErrorResponse "Invalid group or tenant id"
+// @Failure     403    {object} ErrorResponse "The caller may not write the tenant"
+// @Failure     404    {object} ErrorResponse "No such group, or one the caller cannot see"
+// @Failure     409    {object} ErrorResponse "Code GROUP_LAST_MEMBER: the tenant is the group's only member — delete the group instead; nothing written. Otherwise a state write lost a race (CONFLICT; retry)"
+// @Failure     500    {object} ErrorResponse
+// @Failure     503    {object} ErrorResponse
+// @Failure     507    {object} ErrorResponse
+// @Router      /api/v1/groups/{id}/members/{tenant} [delete]
+func DeleteGroupMember(d *Deps) http.HandlerFunc {
+	return groupMemberWrite(d, "remove a member from", func(stored groups.Group, tenant string) (groups.Group, bool, error) {
+		if !slices.Contains(stored.Members, tenant) {
+			return stored, false, nil
+		}
+		next := stored
+		next.Members = make([]string, 0, len(stored.Members))
+		for _, m := range stored.Members {
+			if m != tenant {
+				next.Members = append(next.Members, m)
+			}
+		}
+		// Judged on what would remain, not on the count: a group stored
+		// before #4801 may list the tenant twice.
+		if len(next.Members) == 0 {
+			return stored, false, errGroupLastMember
+		}
+		return next, true, nil
+	})
+}
+
+// groupMemberWrite is the one body of the member routes (#4839): the
+// caller's write permission on the tenant, then — inside the state store's
+// read-modify-write, on the stored copy — the group's visibility and change.
+// change returns the group after the request and whether it differs; an
+// unchanged group writes nothing (the idempotent 200).
+func groupMemberWrite(d *Deps, verb string, change func(stored groups.Group, tenant string) (groups.Group, bool, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		groupID := PathID(r)
+		tenant := PathMember(r)
+		email := rbac.RequestEmail(r)
+		p := rbac.RequestPrincipal(r)
+
+		// The tenant comes from the request: naming it tells the caller
+		// nothing they did not send, and the answer does not depend on the
+		// group.
+		if forbidden := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, []string{tenant}, rbac.PermWrite, WriteScopeMeta(d)); len(forbidden) > 0 {
+			writeGroupMemberForbidden(w, r, d, p, verb, forbidden, nil)
+			return
+		}
+
+		var after groups.Group
+		if err := d.mutateState(r.Context(), statestore.KeyGroups, "groups", email,
+			func(current []byte) ([]byte, error) {
+				gcfg, perr := parseGroupsFile(current)
+				if perr != nil {
+					return nil, perr
+				}
+				stored, present := gcfg.Groups[groupID]
+				if !present || !groupVisible(d, p, stored.Members) {
+					return nil, errGroupNotVisible
+				}
+				next, changed, err := change(stored, tenant)
+				if err != nil {
+					return nil, err
+				}
+				after = next
+				if !changed {
+					return nil, nil
+				}
+				gcfg.Groups[groupID] = next
+				return groups.MarshalConfig(gcfg)
+			}); err != nil {
+			switch {
+			case errors.Is(err, errGroupNotVisible):
+				writeGroupNotFound(w, r, groupID)
+			case errors.Is(err, errGroupLastMember):
+				WriteJSONErrorWithCode(w, r, http.StatusConflict, errcode.GroupLastMember, msgGroupLastMember)
+			case errors.Is(err, errGroupFull):
+				WriteJSONError(w, r, http.StatusBadRequest, fmt.Sprintf("the group already holds %d members, the most it may", maxGroupMembers))
+			default:
+				writeConfigFileError(w, r, err)
+			}
+			return
+		}
+		writeJSON(w, http.StatusOK, groupResponse(d, p, groupID, after))
+	}
 }
 
 // parseGroupsFile decodes _groups.yaml bytes as read inside the state store's read-modify-write.
@@ -740,9 +930,10 @@ func requireTopLevelKey(data []byte, key string) error {
 // inside the store's read-modify-write and the handler renders the response after it returns.
 var errGroupMemberForbidden = errors.New("group has member tenants the caller may not write")
 
-// errGroupNotVisible is returned by DeleteGroup's transform when the group as
-// stored is one the caller cannot see (groupVisible); the handler answers it
-// with the same 404 as a missing group.
+// errGroupNotVisible is returned by DeleteGroup's and the member routes'
+// transforms when the group as stored is one the caller cannot see
+// (groupVisible) — or, on the member routes, is not there; the handler
+// answers it with the same 404 as a missing group.
 var errGroupNotVisible = errors.New("group is not visible to the caller")
 
 // writeGroupMemberForbidden renders the 403 for both the pre-check and the

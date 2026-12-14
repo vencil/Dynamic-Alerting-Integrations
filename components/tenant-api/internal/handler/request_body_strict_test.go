@@ -123,12 +123,25 @@ func TestPutGroup_GETResponseRoundTrips(t *testing.T) {
 		t.Fatalf("GET: status %d body %s", get.Code, get.Body.String())
 	}
 
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/production-dba", "id", "production-dba",
-		bytes.NewBuffer(get.Body.Bytes()))
-	req.Header.Set("Content-Type", "application/json")
-	setRequestIdentity(req, "test@example.com")
-	if w := executeWithRBAC(t, PutGroup(deps).ServeHTTP, req); w.Code != http.StatusOK {
-		t.Fatalf("PUT of the GET body: status %d body %s, want 200", w.Code, w.Body.String())
+	put := func(body []byte) *httptest.ResponseRecorder {
+		req := newRequestWithChiParam("PUT", "/api/v1/groups/production-dba", "id", "production-dba", bytes.NewBuffer(body))
+		req.Header.Set("Content-Type", "application/json")
+		setRequestIdentity(req, "test@example.com")
+		return executeWithRBAC(t, PutGroup(deps).ServeHTTP, req)
+	}
+	// #4839: the GET body as it came carries members, which an existing
+	// group's PUT refuses; without them, its id and source_hash are accepted.
+	if w := put(get.Body.Bytes()); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"field":"members"`) {
+		t.Fatalf("PUT of the GET body: status %d body %s, want 400 on members (#4839)", w.Code, w.Body.String())
+	}
+	var asGot map[string]any
+	if err := json.Unmarshal(get.Body.Bytes(), &asGot); err != nil {
+		t.Fatal(err)
+	}
+	delete(asGot, "members")
+	body, _ := json.Marshal(asGot)
+	if w := put(body); w.Code != http.StatusOK {
+		t.Fatalf("PUT of the GET body without members: status %d body %s, want 200", w.Code, w.Body.String())
 	}
 }
 

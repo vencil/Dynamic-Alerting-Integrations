@@ -285,6 +285,17 @@
       "extra": []
     },
     {
+      "code": "GROUP_LAST_MEMBER",
+      "remedy": "fix_request",
+      "retryable": "never",
+      "statuses": [
+        409
+      ],
+      "retry_after_s": null,
+      "kinds": [],
+      "extra": []
+    },
+    {
       "code": "INTERNAL_ERROR",
       "remedy": "operator",
       "retryable": "never",

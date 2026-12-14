@@ -4,13 +4,17 @@ package handler
 // X-DA-Base-Hash precondition tenant writes take — GET shows the group's
 // source_hash, a write carrying a hash that no longer matches answers 409
 // CONFLICT with current_source_hash, and an absent header asks for no gate
-// (PUT /tenants/{id}'s option).
+// (PUT /tenants/{id}'s option). #4839: the hash covers label, description
+// and filters only — members change one at a time through the member routes
+// — so it is shown to every caller who sees the group.
 
 import (
 	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -45,8 +49,8 @@ func (f groupHashFixture) getGroupHash(t *testing.T, id string) string {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("GET %s: %v", id, err)
 	}
-	if !isSourceHash(resp.SourceHash) || resp.SourceHashWithheld {
-		t.Fatalf("GET %s: source_hash %q withheld %v, want a 16-hex hash", id, resp.SourceHash, resp.SourceHashWithheld)
+	if !isSourceHash(resp.SourceHash) {
+		t.Fatalf("GET %s: source_hash %q, want a 16-hex hash", id, resp.SourceHash)
 	}
 	return resp.SourceHash
 }
@@ -102,7 +106,12 @@ const (
 	hashMemberC = "tenant-hash-c"
 )
 
-const groupHashUpdateBody = `{"label":"Updated DBA","members":["` + hashMemberA + `","` + hashMemberB + `","` + hashMemberC + `"]}`
+// groupHashUpdateBody edits an existing group (no members, #4839);
+// groupHashCreateBody creates one.
+const (
+	groupHashUpdateBody = `{"label":"Updated DBA"}`
+	groupHashCreateBody = `{"label":"Updated DBA","members":["` + hashMemberA + `","` + hashMemberB + `","` + hashMemberC + `"]}`
+)
 
 func TestPutGroup_BaseHash(t *testing.T) {
 	t.Parallel()
@@ -131,7 +140,7 @@ func TestPutGroup_BaseHash(t *testing.T) {
 		t.Parallel()
 		f := newGroupHashFixture(t)
 		stale := f.getGroupHash(t, "production-dba")
-		if w := f.write(t, http.MethodPut, "production-dba", `{"label":"Someone else","members":["`+hashMemberA+`"]}`, stale); w.Code != http.StatusOK {
+		if w := f.write(t, http.MethodPut, "production-dba", `{"label":"Someone else"}`, stale); w.Code != http.StatusOK {
 			t.Fatalf("the other writer: status %d body %s", w.Code, w.Body.String())
 		}
 		current := f.getGroupHash(t, "production-dba")
@@ -150,7 +159,7 @@ func TestPutGroup_BaseHash(t *testing.T) {
 		if w := f.write(t, http.MethodPut, "production-dba", groupHashUpdateBody); w.Code != http.StatusOK {
 			t.Fatalf("status %d body %s, want 200", w.Code, w.Body.String())
 		}
-		if w := f.write(t, http.MethodPut, "brand-new", groupHashUpdateBody); w.Code != http.StatusOK {
+		if w := f.write(t, http.MethodPut, "brand-new", groupHashCreateBody); w.Code != http.StatusOK {
 			t.Fatalf("create: status %d body %s, want 200", w.Code, w.Body.String())
 		}
 	})
@@ -158,7 +167,7 @@ func TestPutGroup_BaseHash(t *testing.T) {
 	t.Run("a hash for a group that is not there is 409 without current_source_hash; nothing created", func(t *testing.T) {
 		t.Parallel()
 		f := newGroupHashFixture(t)
-		b := decodeGroupConflict(t, f.write(t, http.MethodPut, "brand-new", groupHashUpdateBody, f.getGroupHash(t, "production-dba")))
+		b := decodeGroupConflict(t, f.write(t, http.MethodPut, "brand-new", groupHashCreateBody, f.getGroupHash(t, "production-dba")))
 		if b.CurrentSourceHash != nil {
 			t.Errorf("current_source_hash = %q, want absent for a group that is not there", *b.CurrentSourceHash)
 		}
@@ -189,7 +198,7 @@ func TestPutGroup_BaseHash(t *testing.T) {
 		t.Parallel()
 		f := newGroupHashFixture(t)
 		base := f.getGroupHash(t, "production-dba")
-		if w := f.write(t, http.MethodPut, "staging-all", `{"label":"Staging v2","members":["staging-pg-01"]}`); w.Code != http.StatusOK {
+		if w := f.write(t, http.MethodPut, "staging-all", `{"label":"Staging v2"}`); w.Code != http.StatusOK {
 			t.Fatalf("other group: status %d body %s", w.Code, w.Body.String())
 		}
 		if w := f.write(t, http.MethodPut, "production-dba", groupHashUpdateBody, base); w.Code != http.StatusOK {
@@ -210,7 +219,7 @@ func TestPutGroup_BaseHashConcurrentWritersOneWins(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			body := `{"label":"writer-` + string(rune('a'+i)) + `","members":["` + hashMemberA + `"]}`
+			body := `{"label":"writer-` + string(rune('a'+i)) + `"}`
 			codes[i] = f.write(t, http.MethodPut, "production-dba", body, base).Code
 		}(i)
 	}
@@ -247,7 +256,7 @@ func TestDeleteGroup_BaseHash(t *testing.T) {
 		t.Parallel()
 		f := newGroupHashFixture(t)
 		stale := f.getGroupHash(t, "staging-all")
-		if w := f.write(t, http.MethodPut, "staging-all", `{"label":"All Staging","members":["staging-pg-01","staging-pg-02"]}`); w.Code != http.StatusOK {
+		if w := f.write(t, http.MethodPut, "staging-all", `{"label":"All Staging v2"}`); w.Code != http.StatusOK {
 			t.Fatalf("the other writer: status %d body %s", w.Code, w.Body.String())
 		}
 		current := f.getGroupHash(t, "staging-all")
@@ -255,7 +264,7 @@ func TestDeleteGroup_BaseHash(t *testing.T) {
 		if b.CurrentSourceHash == nil || *b.CurrentSourceHash != current {
 			t.Errorf("current_source_hash = %v, want %q", b.CurrentSourceHash, current)
 		}
-		if g, ok := f.mgr.GetGroup("staging-all"); !ok || len(g.Members) != 2 {
+		if g, ok := f.mgr.GetGroup("staging-all"); !ok || g.Label != "All Staging v2" {
 			t.Errorf("group = %+v (present %v), want the other writer's version kept", g, ok)
 		}
 	})
@@ -280,9 +289,40 @@ func TestDeleteGroup_BaseHash(t *testing.T) {
 	})
 }
 
-// The hash covers every stored member, so a caller who cannot read all of
-// them is not shown it (it would confirm a guess of the hidden ids).
-func TestGetGroup_SourceHashWithheldWhenMembersHidden(t *testing.T) {
+// #4839: a member added or removed does not move the hash — an edit or a
+// delete based on the version read before still applies.
+func TestGroupBaseHash_MemberChangesDoNotMoveIt(t *testing.T) {
+	t.Parallel()
+	f := newGroupHashFixture(t)
+	base := f.getGroupHash(t, "production-dba")
+	member := func(method string) {
+		t.Helper()
+		req := setRequestIdentity(newRequestWithChiParams(method, "/api/v1/groups/production-dba/members/"+hashMemberA,
+			map[string]string{"id": "production-dba", MemberParam: hashMemberA}), "test@example.com")
+		h := PutGroupMember(f.deps)
+		if method == http.MethodDelete {
+			h = DeleteGroupMember(f.deps)
+		}
+		if w := executeWithRBAC(t, h, req); w.Code != http.StatusOK {
+			t.Fatalf("%s member: status %d body %s", method, w.Code, w.Body.String())
+		}
+	}
+	member(http.MethodPut)
+	if now := f.getGroupHash(t, "production-dba"); now != base {
+		t.Fatalf("hash after adding a member = %q, want %q unchanged", now, base)
+	}
+	if w := f.write(t, http.MethodPut, "production-dba", groupHashUpdateBody, base); w.Code != http.StatusOK {
+		t.Fatalf("edit on the hash read before the add: status %d body %s, want 200", w.Code, w.Body.String())
+	}
+	if g, _ := f.mgr.GetGroup("production-dba"); !slices.Contains(g.Members, hashMemberA) {
+		t.Errorf("members = %v: the edit dropped the member added before it", g.Members)
+	}
+}
+
+// #4839: the hash covers no member, so every caller who sees the group is
+// shown it — also one who cannot read every member (#4828 withheld it from
+// them while it covered members).
+func TestGetGroup_SourceHashShownWhenMembersHidden(t *testing.T) {
 	t.Parallel()
 	const groupsYAML = `groups:
   mixed-org:
@@ -290,10 +330,6 @@ func TestGetGroup_SourceHashWithheldWhenMembersHidden(t *testing.T) {
     members:
       - ` + orgReadTenantIn + `
       - ` + orgReadTenantOut + `
-  in-org:
-    label: In Org
-    members:
-      - ` + orgReadTenantIn + `
 `
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, groupsYAML)
@@ -301,30 +337,30 @@ func TestGetGroup_SourceHashWithheldWhenMembersHidden(t *testing.T) {
 	mgr, torg, _ := newOrgReadManager(t, orgReadRBACYAML)
 	d := &Deps{State: mustDirState(configDir), Groups: groupMgr, RBAC: mgr, TenantOrg: torg}
 
-	get := func(id string) GroupResponse {
-		t.Helper()
-		req := orgReadIdentity(newRequestWithChiParam("GET", "/api/v1/groups/"+id, "id", id, nil), orgReadMemberOrg)
-		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(GetGroup(d), mgr, rbac.PermRead, nil).ServeHTTP(w, req)
-		if w.Code != http.StatusOK {
-			t.Fatalf("GET %s: status %d body %s", id, w.Code, w.Body.String())
-		}
-		var resp GroupResponse
-		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-			t.Fatal(err)
-		}
-		return resp
+	req := orgReadIdentity(newRequestWithChiParam("GET", "/api/v1/groups/mixed-org", "id", "mixed-org", nil), orgReadMemberOrg)
+	w := httptest.NewRecorder()
+	wrapWithRBACMiddleware(GetGroup(d), mgr, rbac.PermRead, nil).ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET: status %d body %s", w.Code, w.Body.String())
 	}
-	if r := get("mixed-org"); r.SourceHash != "" || !r.SourceHashWithheld {
-		t.Errorf("mixed-org: source_hash %q withheld %v, want withheld", r.SourceHash, r.SourceHashWithheld)
+	var resp GroupResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
 	}
-	if r := get("in-org"); !isSourceHash(r.SourceHash) || r.SourceHashWithheld {
-		t.Errorf("in-org: source_hash %q withheld %v, want shown", r.SourceHash, r.SourceHashWithheld)
+	if want := groupSourceHash(groups.Group{Label: "Mixed Org"}); resp.SourceHash != want {
+		t.Errorf("source_hash %q, want %q (label, description, filters only)", resp.SourceHash, want)
+	}
+	if len(resp.Members) != 1 || resp.Members[0] != orgReadTenantIn {
+		t.Errorf("members %v, want only %s", resp.Members, orgReadTenantIn)
+	}
+	if strings.Contains(w.Body.String(), "source_hash_withheld") {
+		t.Errorf("body %s still carries source_hash_withheld", w.Body.String())
 	}
 }
 
-// The hash is over the group's content, with "none" spelled one way: what
-// YAML stores ({} filters) and what a request sends (no filters) hash alike.
+// The hash is over the group's label, description and filters, with "no
+// filters" spelled one way: what YAML stores ({} filters) and what a request
+// sends (no filters) hash alike. Members are not in it (#4839).
 func TestGroupSourceHash_Canonical(t *testing.T) {
 	t.Parallel()
 	a := groups.Group{Label: "L", Members: []string{"t-1"}}
@@ -332,21 +368,21 @@ func TestGroupSourceHash_Canonical(t *testing.T) {
 	if groupSourceHash(a) != groupSourceHash(b) {
 		t.Error("absent and empty filters hash differently")
 	}
-	if groupSourceHash(groups.Group{Label: "L"}) != groupSourceHash(groups.Group{Label: "L", Members: []string{}}) {
-		t.Error("nil and empty members hash differently")
-	}
 	for name, other := range map[string]groups.Group{
-		"label":         {Label: "M", Members: []string{"t-1"}},
-		"description":   {Label: "L", Description: "d", Members: []string{"t-1"}},
-		"filters":       {Label: "L", Members: []string{"t-1"}, Filters: map[string]string{"environment": "production"}},
-		"members":       {Label: "L", Members: []string{"t-1", "t-2"}},
+		"no members":    {Label: "L"},
+		"more members":  {Label: "L", Members: []string{"t-1", "t-2"}},
 		"members order": {Label: "L", Members: []string{"t-2", "t-1"}},
 	} {
-		base := a
-		if name == "members order" {
-			base = groups.Group{Label: "L", Members: []string{"t-1", "t-2"}}
+		if groupSourceHash(a) != groupSourceHash(other) {
+			t.Errorf("%s: the hash moved, but members are not in it", name)
 		}
-		if groupSourceHash(base) == groupSourceHash(other) {
+	}
+	for name, other := range map[string]groups.Group{
+		"label":       {Label: "M", Members: []string{"t-1"}},
+		"description": {Label: "L", Description: "d", Members: []string{"t-1"}},
+		"filters":     {Label: "L", Members: []string{"t-1"}, Filters: map[string]string{"environment": "production"}},
+	} {
+		if groupSourceHash(a) == groupSourceHash(other) {
 			t.Errorf("a change of %s does not change the hash", name)
 		}
 	}

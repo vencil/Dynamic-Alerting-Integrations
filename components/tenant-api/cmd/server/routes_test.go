@@ -96,7 +96,11 @@ var writeRouteManifest = map[string]string{
 	"POST /api/v1/tenants/{id}/validate": gateReadOp +
 		" — validation preview only; route middleware enforces PermRead on {id}; commits nothing",
 	"PUT /api/v1/groups/{id}/": gateHelperFunnel +
-		" — sites #1/#2: tenantsLackingPermission(PermWrite) over every member tenant; route gate is the any-tenant WRITE gate (#2520), groupVisible answers a hidden id with 409",
+		" — sites #1/#2: tenantsLackingPermission(PermWrite) over every member a create names, over the stored members for an edit (write on at least one, #4839); route gate is the any-tenant WRITE gate (#2520), groupVisible answers a hidden id with 409",
+	"PUT /api/v1/groups/{id}/members/{tenant}": gateHelperFunnel +
+		" — tenantsLackingPermission(PermWrite) on the path {tenant} (#4839); route gate is the any-tenant WRITE gate (#2520), a hidden group is 404",
+	"DELETE /api/v1/groups/{id}/members/{tenant}": gateHelperFunnel +
+		" — tenantsLackingPermission(PermWrite) on the path {tenant} (#4839); route gate is the any-tenant WRITE gate (#2520), a hidden group is 404",
 	"DELETE /api/v1/groups/{id}/": gateHelperFunnel +
 		" — sites #1/#2: tenantsLackingPermission(PermWrite) over the stored member list; route gate is the any-tenant WRITE gate (#2520), a hidden group is 404",
 	"POST /api/v1/groups/{id}/batch": gateHelperFunnel +

@@ -6,8 +6,8 @@ package handler
 // believed the change was live while reads kept serving the old snapshot.
 // It now answers 503 STATE_RELOAD_FAILED with committed: true and remedy
 // refresh: no Retry-After, since the client should reload and look rather
-// than resend (a resend does load it — these writes replace or delete by id —
-// but a resent PUT overwrites any change made in between).
+// than resend (a resend that writes does load it, but a resent PUT overwrites
+// any change made in between, and a resent group create is a 400, #4839).
 
 import (
 	"context"
@@ -75,9 +75,10 @@ func TestGroupWrite_ReloadFailureIsNot200(t *testing.T) {
 	store := &readFailingStore{Store: mustDirState(t.TempDir())}
 	d := &Deps{State: store, Groups: groups.NewManager(store), RBAC: permissiveRBACManager(t)}
 	const id = "g-one"
-	put := func() *httptest.ResponseRecorder {
-		return executeWithRBAC(t, PutGroup(d).ServeHTTP, stateReq("PUT", "/api/v1/groups/"+id, id, `{"label":"G","members":["t-one"]}`))
+	put := func(body string) *httptest.ResponseRecorder {
+		return executeWithRBAC(t, PutGroup(d).ServeHTTP, stateReq("PUT", "/api/v1/groups/"+id, id, body))
 	}
+	const create, edit = `{"label":"G","members":["t-one"]}`, `{"label":"G"}`
 	del := func() *httptest.ResponseRecorder {
 		return executeWithRBAC(t, DeleteGroup(d).ServeHTTP, stateReq("DELETE", "/api/v1/groups/"+id, id, ""))
 	}
@@ -99,15 +100,19 @@ func TestGroupWrite_ReloadFailureIsNot200(t *testing.T) {
 
 	// PUT: saved, not served.
 	store.failReads.Store(true)
-	wantStateReloadFailed(t, "PUT with a failing reload", put())
+	wantStateReloadFailed(t, "PUT with a failing reload", put(create))
 	if !stored() {
 		t.Fatal("PUT with a failing reload: the store does not hold the group — committed: true would be a lie")
 	}
 	store.failReads.Store(false)
 	wantCode(t, "GET after the unreloaded PUT (snapshot still old)", get(), http.StatusNotFound, "")
-	// Resending the same PUT is safe and loads it.
-	wantCode(t, "resent PUT", put().Code, http.StatusOK, "")
-	wantCode(t, "GET after the resent PUT", get(), http.StatusOK, "")
+	// #4839: resending the create is refused — the group exists, and a PUT
+	// that carries members only creates — and writes nothing, so it does not
+	// load the snapshot either. An edit is the resend that loads it.
+	wantCode(t, "resent create", put(create).Code, http.StatusBadRequest, "")
+	wantCode(t, "GET after the refused resend (snapshot still old)", get(), http.StatusNotFound, "")
+	wantCode(t, "edit PUT", put(edit).Code, http.StatusOK, "")
+	wantCode(t, "GET after the edit PUT", get(), http.StatusOK, "")
 
 	// DELETE: removed from the store, still served.
 	store.failReads.Store(true)
