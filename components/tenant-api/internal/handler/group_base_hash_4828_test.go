@@ -93,7 +93,16 @@ func decodeGroupConflict(t *testing.T, w *httptest.ResponseRecorder) groupConfli
 	return b
 }
 
-const groupHashUpdateBody = `{"label":"Updated DBA","members":["db-a","db-b","db-c"]}`
+// Member ids written by these tests: neutral names, not a real tenant's
+// (tenant-agnostic, dev-rules §2). The fixture's stored members come from the
+// shared testGroupsYAML; what a write puts in its place is ours to name.
+const (
+	hashMemberA = "tenant-hash-a"
+	hashMemberB = "tenant-hash-b"
+	hashMemberC = "tenant-hash-c"
+)
+
+const groupHashUpdateBody = `{"label":"Updated DBA","members":["` + hashMemberA + `","` + hashMemberB + `","` + hashMemberC + `"]}`
 
 func TestPutGroup_BaseHash(t *testing.T) {
 	t.Parallel()
@@ -122,7 +131,7 @@ func TestPutGroup_BaseHash(t *testing.T) {
 		t.Parallel()
 		f := newGroupHashFixture(t)
 		stale := f.getGroupHash(t, "production-dba")
-		if w := f.write(t, http.MethodPut, "production-dba", `{"label":"Someone else","members":["db-a"]}`, stale); w.Code != http.StatusOK {
+		if w := f.write(t, http.MethodPut, "production-dba", `{"label":"Someone else","members":["`+hashMemberA+`"]}`, stale); w.Code != http.StatusOK {
 			t.Fatalf("the other writer: status %d body %s", w.Code, w.Body.String())
 		}
 		current := f.getGroupHash(t, "production-dba")
@@ -201,7 +210,7 @@ func TestPutGroup_BaseHashConcurrentWritersOneWins(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			body := `{"label":"writer-` + string(rune('a'+i)) + `","members":["db-a"]}`
+			body := `{"label":"writer-` + string(rune('a'+i)) + `","members":["` + hashMemberA + `"]}`
 			codes[i] = f.write(t, http.MethodPut, "production-dba", body, base).Code
 		}(i)
 	}
