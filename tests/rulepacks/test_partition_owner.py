@@ -109,7 +109,7 @@ def test_labels_equal_the_exporters_and_the_schemas():
 def test_metric_and_label_names_are_the_collectors():
     text = COLLECTOR.read_text(encoding="utf-8")
     assert f'"{po.INFO_METRIC}"' in text
-    assert f'"{po.INSTANCE_LABEL}"' in text
+    assert f'"{po.DATABASE_LABEL}"' in text
     assert f'"{po.TARGET_LABEL}"' in text
 
 
@@ -120,6 +120,16 @@ def test_each_metric_is_served_with_its_label():
         for _record, metric, label in rows:
             assert metric in spec["metrics"], (pack, metric)
             assert label in spec["metrics"][metric]["labels"], (pack, metric, label)
+            # The join key's database label, and the database id where the
+            # pack has one (#4581): served by the same metric.
+            assert po.DATABASE_LABEL in spec["metrics"][metric]["labels"], (pack, metric)
+            id_label = po.DATABASE_ID_LABELS.get(pack)
+            if id_label:
+                assert id_label in spec["metrics"][metric]["labels"], (pack, metric, id_label)
+
+
+def test_every_database_id_pack_has_partition_metrics():
+    assert set(po.DATABASE_ID_LABELS) <= set(po.PARTITION_METRICS)
 
 
 def test_join_key_has_tenant_not_cluster_and_the_right_side_is_reduced():
@@ -130,8 +140,8 @@ def test_join_key_has_tenant_not_cluster_and_the_right_side_is_reduced():
             assert len(ons) == 2, expr
             for on in ons:
                 labels = sorted(x.strip() for x in on.split(","))
-                assert labels == sorted(["tenant", "instance", label]), on
-            assert f"topk by(tenant, instance, {label}) (1," in expr
+                assert labels == sorted(["tenant", po.DATABASE_LABEL, label]), on
+            assert f"topk by(tenant, {po.DATABASE_LABEL}, {label}) (1," in expr
             # The only da_cluster is the outer aggregation's: the raw series
             # keep their own through the join.
             assert expr.startswith("max by(tenant, da_cluster) (")
@@ -151,7 +161,8 @@ def test_label_flow_keeps_tenant_through_every_rendered_record(da_read_env):
     assert [f["result"] for f in flows] == ["kept"] * len(exprs), flows
 
 
-ALERTS = ("PartitionOwnerConflict", "PartitionOwnerUnmatched", "PartitionOwnerInstanceUnseen")
+ALERTS = ("PartitionOwnerConflict", "PartitionOwnerUnmatched", "PartitionOwnerDatabaseUnseen",
+          "PartitionOwnerDatabaseAmbiguous")
 
 
 def test_the_alerts_go_to_the_owner_and_respect_maintenance():
@@ -162,15 +173,25 @@ def test_the_alerts_go_to_the_owner_and_respect_maintenance():
         assert rules[name]["labels"].get("maintenance") == "mute", name
 
 
-def test_instance_unseen_reads_the_presence_registry():
-    """The liveness series InstanceUnseen looks for are the presence
-    registry's for every pack with partition metrics, not a copy."""
+def test_database_unseen_reads_the_presence_registry():
+    """The liveness series DatabaseUnseen tells a down database by are the
+    presence registry's for every pack with partition metrics, not a copy."""
     import _lib_exporter_presence as presence
     table = presence.presence_table()
     want = [presence.selector(e) for pack in po.PARTITION_METRICS for e in table[pack]]
     assert want and po.liveness_selectors() == want
     for sel in want:
-        assert sel in po.instance_unseen_expr()
+        assert sel in po.database_unseen_expr()
+
+
+def test_a_presence_series_query_exporter_does_not_serve_is_refused(monkeypatch):
+    """Whether a database answers is read off query-exporter's
+    query_timestamp beside the presence query_interval: a pack told by any
+    other series cannot say, and the generator refuses it rather than treat
+    its databases as always up."""
+    monkeypatch.setattr(po, "liveness_selectors", lambda: ['oracledb_up{job="tenant-exporters"}'])
+    with pytest.raises(ValueError, match="cannot tell whether its database answers"):
+        po.database_down_expr()
 
 
 def test_a_partition_pack_without_presence_is_refused(monkeypatch):
@@ -186,7 +207,7 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: 'da_partition_owner{{tenant="t", partition_instance="ora:9161", tablespace="APP", partition_tenant="p", instance="te-0:8080", pod="te-0"}}'
+      - series: 'da_partition_owner{{tenant="t", db_name="ORCL", tablespace="APP", partition_tenant="p", instance="te-0:8080", pod="te-0"}}'
         values: '1x50'
       - series: 'tenant_expected_exporter{{tenant="t", pack="db2", expected_cluster=""}}'
         values: '1x50'
@@ -206,19 +227,23 @@ tests:
 @pytest.mark.skipif(shutil.which("promtool") is None, reason="promtool not on PATH")
 def test_every_liveness_selector_of_a_pack_is_bound_to_its_declaration(monkeypatch, tmp_path):
     """A pack the presence registry gives two liveness selectors: an exporter
-    of it seen at the address excuses InstanceUnseen only when the owner
+    of it seen at a down target excuses DatabaseUnseen only when the owner
     declares THAT pack. `and` binds tighter than `or` in PromQL, so the
     selectors must be grouped before the declaration is joined: otherwise
     every selector but the last is excused with no declaration at all.
     Here the owner declares only DB2 and the down Oracle exporter answered
-    through the first selector, so the alert must still fire."""
+    through the first selector, so the alert must still fire. The rule is
+    the declarations less :func:`exporter_down_expr` alone: a selector that
+    is not query-exporter's cannot be read for whether its database answers
+    (:func:`database_down_expr` refuses it)."""
     import _lib_exporter_presence as presence
     table = dict(presence.presence_table())
     table["oracle"] = ("oracledb_up",) + tuple(table["oracle"])
     monkeypatch.setattr(presence, "presence_table", lambda: table)
     rules = tmp_path / "rules.yaml"
     rules.write_text(yaml.safe_dump({"groups": [{"name": "g", "rules": [
-        {"alert": "Unseen", "expr": po.instance_unseen_expr(), "for": "30m"}]}]}),
+        {"alert": "Unseen", "expr": "max by(tenant, db_name) (da_partition_owner) unless on(tenant) ("
+                                     + po.exporter_down_expr() + ")", "for": "30m"}]}]}),
         encoding="utf-8")
     test = tmp_path / "rules_test.yaml"
     test.write_text(_TWO_SELECTOR_TEST.format(rules=rules), encoding="utf-8")
@@ -276,20 +301,20 @@ def _other_tree(tmp_path: Path) -> Path:
     text = reg.read_text(encoding="utf-8")
     old = "'query_interval{query=\"oracle_liveness\"}'"
     assert text.count(old) == 1
-    reg.write_text(text.replace(old, "oracledb_up"), encoding="utf-8")
+    reg.write_text(text.replace(old, "'query_interval{query=\"oracle_alive\"}'"), encoding="utf-8")
     return tmp_path
 
 
 def test_root_reads_that_trees_presence_registry(tmp_path):
     """#4570: `--root` generates from the tree it names — its rule packs and
-    its presence registry — so InstanceUnseen in that tree is told by the
+    its presence registry — so DatabaseUnseen in that tree is told by the
     series that tree's registry declares, not this one's."""
     other = _other_tree(tmp_path)
     assert po.main(["--root", str(other)]) == 1          # stale against ITS registry
     assert po.main(["--root", str(other), "--write"]) == 0
     (unseen,) = [r["expr"] for r in _rules(other / po.LIVENESS_PACK)
-                 if r.get("alert") == "PartitionOwnerInstanceUnseen"]
-    assert 'oracledb_up{job="tenant-exporters"}' in unseen
+                 if r.get("alert") == "PartitionOwnerDatabaseUnseen"]
+    assert 'query_interval{query="oracle_alive", job="tenant-exporters"}' in unseen
     assert 'query="oracle_liveness"' not in unseen
     assert po.main(["--root", str(other)]) == 0
     assert po.main(["--root", str(ROOT)]) == 0           # this tree is untouched by it

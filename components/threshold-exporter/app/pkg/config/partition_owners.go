@@ -2,22 +2,27 @@
 
 package config
 
-// `_partition_owners` (ADR-040): the partitions of a shared database
-// instance its owner hands to other tenants.
+// `_partition_owners` (ADR-040): the partitions of a shared database its
+// owner hands to other tenants.
 //
 // A top-level reserved key of the tenant that OWNS the exporter (the
 // namespace tenant every series of a shared instance is attributed to). Its
 // value is a YAML list of mappings, one per partition:
 //
 //	_partition_owners:
-//	  - instance: "oracle-prod-01:9161"   # the `instance` of the exporter's series
-//	    label: tablespace                 # the partition label (partitionLabels)
-//	    value: APP_A_DATA                 # its exact value, no regex
-//	    tenant: db-a                      # the tenant the partition belongs to
+//	  - db_name: ORCL/APP_PDB   # the `db_name` the exporter's series carry
+//	    label: tablespace       # the partition label (partitionLabels)
+//	    value: APP_A_DATA       # its exact value, no regex
+//	    tenant: tenant-x        # the tenant the partition belongs to
 //
-// /metrics serves one da_partition_owner{tenant=<owner>, partition_instance,
+// `db_name` is the database's own name, as the exporter's queries read it
+// from the database (rule-packs/exporters/<pack>.yaml), so one entry covers
+// every instance of a multi-node database (Oracle RAC, DB2 with several
+// members), and a node added later needs no new entry.
+//
+// /metrics serves one da_partition_owner{tenant=<owner>, db_name,
 // <label>=<value>, partition_tenant} series per entry; the rule packs join a
-// partition-level metric on (tenant, instance, <label>) against it and move
+// partition-level metric on (tenant, db_name, <label>) against it and move
 // the series to partition_tenant (scripts/tools/_lib_partition_owner.py).
 // The owner's own tenant is part of the join key, so an entry can only move
 // series that are already the owner's.
@@ -62,13 +67,13 @@ func isPartitionLabel(l string) bool {
 
 // The fields of an entry.
 const (
-	partitionFieldInstance = "instance"
-	partitionFieldLabel    = "label"
-	partitionFieldValue    = "value"
-	partitionFieldTenant   = "tenant"
+	partitionFieldDBName = "db_name"
+	partitionFieldLabel  = "label"
+	partitionFieldValue  = "value"
+	partitionFieldTenant = "tenant"
 )
 
-var partitionFields = []string{partitionFieldInstance, partitionFieldLabel, partitionFieldValue, partitionFieldTenant}
+var partitionFields = []string{partitionFieldDBName, partitionFieldLabel, partitionFieldValue, partitionFieldTenant}
 
 // maxPartitionOwnerEntries is the most entries one owner's
 // `_partition_owners` may hold. Each entry is one da_partition_owner
@@ -84,14 +89,14 @@ const maxPartitionOwnerEntries = 500
 
 // partitionShapeText is the tail every shape problem ends with.
 func partitionShapeText() string {
-	return "each entry is a mapping of instance, label (" + strings.Join(partitionLabels, ", ") +
+	return "each entry is a mapping of db_name, label (" + strings.Join(partitionLabels, ", ") +
 		"), value and tenant, every field a non-empty string"
 }
 
 // PartitionOwner is one entry of `_partition_owners`.
 type PartitionOwner struct {
-	// Instance: the `instance` label of the exporter's series.
-	Instance string
+	// DBName: the `db_name` label of the exporter's series.
+	DBName string
 	// Label: the partition label (one of PartitionLabels).
 	Label string
 	// Value: the partition label's exact value.
@@ -101,7 +106,7 @@ type PartitionOwner struct {
 }
 
 // partitionKey is what makes two entries the same partition.
-func (p PartitionOwner) partitionKey() [3]string { return [3]string{p.Instance, p.Label, p.Value} }
+func (p PartitionOwner) partitionKey() [3]string { return [3]string{p.DBName, p.Label, p.Value} }
 
 // partitionOwnersOf is the one reading of a `_partition_owners` value: the
 // entries in the order written, or the reason the exporter reads none of it.
@@ -133,7 +138,7 @@ func partitionOwnersOf(sv ScheduledValue) (entries []PartitionOwner, problem str
 		for j := 0; j+1 < len(item.Content); j += 2 {
 			k, v := item.Content[j], item.Content[j+1]
 			if !slicesContains(partitionFields, k.Value) {
-				return nil, fmt.Sprintf("entry [%d] has a field other than instance, label, value and tenant: %s", i, partitionShapeText())
+				return nil, fmt.Sprintf("entry [%d] has a field other than db_name, label, value and tenant: %s", i, partitionShapeText())
 			}
 			if _, dup := fields[k.Value]; dup {
 				return nil, fmt.Sprintf("entry [%d] writes a field twice: %s", i, partitionShapeText())
@@ -148,7 +153,7 @@ func partitionOwnersOf(sv ScheduledValue) (entries []PartitionOwner, problem str
 				return nil, fmt.Sprintf("entry [%d] lacks a field: %s", i, partitionShapeText())
 			}
 		}
-		p := PartitionOwner{Instance: fields[partitionFieldInstance], Label: fields[partitionFieldLabel],
+		p := PartitionOwner{DBName: fields[partitionFieldDBName], Label: fields[partitionFieldLabel],
 			Value: fields[partitionFieldValue], Tenant: fields[partitionFieldTenant]}
 		switch {
 		case !isPartitionLabel(p.Label):
@@ -158,7 +163,7 @@ func partitionOwnersOf(sv ScheduledValue) (entries []PartitionOwner, problem str
 			return nil, fmt.Sprintf("entry [%d] names a tenant that is not a tenant id (%s)", i, tenantid.Description)
 		}
 		if j, dup := first[p.partitionKey()]; dup {
-			return nil, fmt.Sprintf("entries [%d] and [%d] declare the same partition (instance, label and value): "+
+			return nil, fmt.Sprintf("entries [%d] and [%d] declare the same partition (db_name, label and value): "+
 				"a partition belongs to one tenant — keep one of them", j, i)
 		}
 		first[p.partitionKey()] = i
@@ -210,7 +215,7 @@ func partitionOwnersReading(_ string, sv ScheduledValue) any {
 	}
 	rows := make([]string, len(entries))
 	for i, p := range entries {
-		rows[i] = strings.Join([]string{p.Instance, p.Label, p.Value, p.Tenant}, "\x00")
+		rows[i] = strings.Join([]string{p.DBName, p.Label, p.Value, p.Tenant}, "\x00")
 	}
 	sort.Strings(rows)
 	return strings.Join(rows, "\x01")

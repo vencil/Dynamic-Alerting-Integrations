@@ -21,7 +21,7 @@ import (
 func TestValidate_PartitionOwners(t *testing.T) {
 	t.Parallel()
 	entry := func(tenant, value string) string {
-		return "      - {instance: \"ora:9161\", label: tablespace, value: " + value + ", tenant: " + tenant + "}\n"
+		return "      - {db_name: ORCL, label: tablespace, value: " + value + ", tenant: " + tenant + "}\n"
 	}
 	body := func(entries string) string { return "tenants:\n  po-owner:\n    _partition_owners:\n" + entries }
 	cases := []struct {
@@ -89,7 +89,7 @@ func TestWriteMerged_PartitionOwnersWalkIsBounded(t *testing.T) {
 		}
 	}
 	body := "tenants:\n  po-owner:\n    _partition_owners:\n" +
-		"      - {instance: \"ora:9161\", label: tablespace, value: A, tenant: po-a}\n"
+		"      - {db_name: ORCL, label: tablespace, value: A, tenant: po-a}\n"
 	merge := func([]byte) (string, error) { return body, nil }
 
 	start := time.Now()
@@ -127,7 +127,7 @@ func TestValidate_PartitionOwnersWalkFailureFailsClosed(t *testing.T) {
 		}
 	}
 	body := "tenants:\n  po-owner:\n    _partition_owners:\n" +
-		"      - {instance: \"ora:9161\", label: tablespace, value: A, tenant: po-a}\n"
+		"      - {db_name: ORCL, label: tablespace, value: A, tenant: po-a}\n"
 	for name, walk := range map[string]func() (*cfg.TreeScan, error){
 		"walk error": func() (*cfg.TreeScan, error) { return nil, errTreeScanStuck },
 		"duplicate":  testTreeWalk(dir),

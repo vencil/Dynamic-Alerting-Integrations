@@ -51,7 +51,7 @@ lang: en
 | `docs/adr/037-config-diff-compares-rendered-output.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-037: config-diff Compares Rendered Output |
 | `docs/adr/038-unread-keys-judged-by-readers.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-038: Keys No Reader Reads Are Judged by Measurement; Reserved Keys Are Declared in One Registry |
 | `docs/adr/039-bench-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-039: Deliberate performance costs go into an in-repo acceptance ledger that the bench gates check against measurements |
-| `docs/adr/040-partition-owner-join.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-040: The owner of a shared instance hands its partitions to other tenants; rules move the tenant with a join at evaluation time |
+| `docs/adr/040-partition-owner-join.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-040: The owner of a shared database hands its partitions to other tenants; rules move the tenant with a join at evaluation time |
 | `docs/adr/041-explicit-instant-for-time-dependent-config.md` (.en.md) | Platform Engineers, contributors | ADR-041: Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock |
 | `docs/adr/042-immutable-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-042: Configuration split into immutable ConfigMaps, changed by a rolling restart |
 | `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Beyond Actionable: From Alert Decisions to the Idempotency Spectrum of Automated Actions |

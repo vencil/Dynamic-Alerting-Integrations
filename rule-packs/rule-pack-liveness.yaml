@@ -360,13 +360,14 @@ groups:
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
-  # === 共用實例的分區歸屬（ADR-040，#4391）===
-  # 實例擁有者（namespace 那個租戶）在自己的 `_partition_owners` 把分區交給其他租戶；
+  # === 共用資料庫的分區歸屬（ADR-040，#4391、#4581）===
+  # 資料庫擁有者（namespace 那個租戶）在自己的 `_partition_owners` 把分區交給其他租戶；
   # threshold-exporter 每個條目送一條 da_partition_owner{tenant=<擁有者>,
-  # partition_instance, tablespace, partition_tenant}。Oracle、DB2 的 tablespace
-  # recording rule 依它把序列移給 partition_tenant（見 _lib_partition_owner.py）。
-  # 這三條告警看宣告本身，都發給擁有者（告警的 tenant 是擁有者）。
-  # 三條的 expr 由 scripts/tools/_lib_partition_owner.py --write 生成，不要手改。
+  # db_name, tablespace, partition_tenant}。db_name 是資料庫自己回報的名稱（exporter
+  # 查詢在 SQL 裡讀出），同一個 RAC／pureScale 資料庫的每台 instance 都相同。Oracle、DB2
+  # 的 tablespace recording rule 依它把序列移給 partition_tenant（見 _lib_partition_owner.py）。
+  # 這四條告警看宣告本身，都發給擁有者（告警的 tenant 是擁有者）。
+  # 四條的 expr 由 scripts/tools/_lib_partition_owner.py --write 生成，不要手改。
   - name: partition-owner
     rules:
       # 同一個分區同時交給兩個租戶。da-guard 與 tenant-api 拒收寫在同一個值裡的重複，
@@ -375,8 +376,8 @@ groups:
       # 但哪個租戶拿到這個分區沒有定義；持續 10 分鐘才告警，避開重載的那一下。擁有者維護中時不響。
       - alert: PartitionOwnerConflict
         expr: |
-          count by(tenant, partition_instance, tablespace) (
-            max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner)
+          count by(tenant, db_name, tablespace) (
+            max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner)
           ) > 1
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
@@ -386,34 +387,32 @@ groups:
           maintenance: mute
           tenant: "{{ $labels.tenant }}"
         annotations:
-          summary: "Tenant {{ $labels.tenant }} hands one partition of {{ $labels.partition_instance }} to more than one tenant"
-          summary_zh: "租戶 {{ $labels.tenant }} 把 {{ $labels.partition_instance }} 的同一個分區同時交給多個租戶"
-          description: "The da_partition_owner series of tenant {{ $labels.tenant }} hand tablespace {{ $labels.tablespace }} of instance {{ $labels.partition_instance }} to {{ $value }} tenants at once. The tablespace rules still evaluate, but which of those tenants gets the partition is not defined. A conf.d tree that writes one partition twice is refused, so look for threshold-exporter replicas serving different versions of the owner's _partition_owners (a reload that did not finish on every replica) or clusters whose copies of it differ."
-          description_zh: "租戶 {{ $labels.tenant }} 的 da_partition_owner 序列把實例 {{ $labels.partition_instance }} 的 tablespace {{ $labels.tablespace }} 同時交給 {{ $value }} 個租戶。tablespace 規則照樣評估，但這個分區算給其中哪一個租戶沒有定義。同一個分區寫兩次的 conf.d 會被拒收，所以請查 threshold-exporter 各副本是否讀到不同版本的 _partition_owners（重載沒有在每個副本完成），或各叢集的副本內容不同。"
+          summary: "Tenant {{ $labels.tenant }} hands one partition of database {{ $labels.db_name }} to more than one tenant"
+          summary_zh: "租戶 {{ $labels.tenant }} 把資料庫 {{ $labels.db_name }} 的同一個分區同時交給多個租戶"
+          description: "The da_partition_owner series of tenant {{ $labels.tenant }} hand tablespace {{ $labels.tablespace }} of database {{ $labels.db_name }} to {{ $value }} tenants at once. The tablespace rules still evaluate, but which of those tenants gets the partition is not defined. A conf.d tree that writes one partition twice is refused, so look for threshold-exporter replicas serving different versions of the owner's _partition_owners (a reload that did not finish on every replica) or clusters whose copies of it differ."
+          description_zh: "租戶 {{ $labels.tenant }} 的 da_partition_owner 序列把資料庫 {{ $labels.db_name }} 的 tablespace {{ $labels.tablespace }} 同時交給 {{ $value }} 個租戶。tablespace 規則照樣評估，但這個分區算給其中哪一個租戶沒有定義。同一個分區寫兩次的 conf.d 會被拒收，所以請查 threshold-exporter 各副本是否讀到不同版本的 _partition_owners（重載沒有在每個副本完成），或各叢集的副本內容不同。"
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: one partition handed to more than one tenant in _partition_owners — check every threshold-exporter replica finished the reload"
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：_partition_owners 把同一個分區同時交給多個租戶 — 確認每個 threshold-exporter 副本都完成重載"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-      # 宣告了卻沒有對應的序列：instance 是抓取位址（平台附的抓取設定裡是 <pod IP>:<port>，
-      # pod 重建就會變），da-guard 在序列出現之前無從檢查。分區沒有對應序列時，宣告的
-      # 租戶收不到這個分區的告警。30 分鐘：tablespace 序列在 exporter 設定裡 10 分鐘才
-      # 過期，exporter 重啟、實例短暫不可用不應該觸發。只在宣告的 instance 確實有擁有者的
-      # tablespace 序列、就是少了這一個時才響：instance 上沒有擁有者的 exporter 是
-      # PartitionOwnerInstanceUnseen 的事；exporter 在、資料庫停了（一條 tablespace 序列都
-      # 沒有）不響，那是 OracleDatabaseDown／DB2DatabaseDown 的事。擁有者維護中時不響。
-      # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 宣告是租戶的、不分叢集（ADR-040）：宣告的 instance 在任一叢集送著擁有者的 tablespace 序列，都算這個 instance 在
+      # 宣告了卻沒有對應的序列：宣告的資料庫確實送著擁有者的 tablespace 序列，就是沒有
+      # 宣告的那個值。分區沒有對應序列時，宣告的租戶收不到這個分區的告警。30 分鐘：
+      # tablespace 序列在 exporter 設定裡 10 分鐘才過期，exporter 重啟、資料庫短暫不可用
+      # 不應該觸發。資料庫上一條擁有者的 tablespace 序列都沒有，是
+      # PartitionOwnerDatabaseUnseen 的事。擁有者維護中時不響。
+      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name) — 宣告是租戶的、不分叢集（ADR-040）：宣告的資料庫在任一叢集送著擁有者的 tablespace 序列，都算這個資料庫在
       - alert: PartitionOwnerUnmatched
         expr: |
           (
             (
               (
-                max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""})
-                unless on(tenant, partition_instance, tablespace)
-                label_replace(oracledb_tablespace_used_percent or db2_tablespace_used_percent, "partition_instance", "$1", "instance", "(.*)")
+                max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner{tablespace!=""})
+                unless on(tenant, db_name, tablespace)
+                (oracledb_tablespace_used_percent or db2_tablespace_used_percent)
               )
-              and on(tenant, partition_instance)
-              label_replace(max by(tenant, instance) (oracledb_tablespace_used_percent or db2_tablespace_used_percent), "partition_instance", "$1", "instance", "(.*)")
+              and on(tenant, db_name)
+              max by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_used_percent)
             )
           )
           unless on(tenant)
@@ -424,42 +423,47 @@ groups:
           maintenance: mute
           tenant: "{{ $labels.tenant }}"
         annotations:
-          summary: "Tenant {{ $labels.tenant }} hands tablespace {{ $labels.tablespace }} of {{ $labels.partition_instance }} to {{ $labels.partition_tenant }}, but that instance serves no such tablespace"
-          summary_zh: "租戶 {{ $labels.tenant }} 把 {{ $labels.partition_instance }} 的 tablespace {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant }}，但該實例沒有這個 tablespace"
-          description: "An entry of tenant {{ $labels.tenant }}'s _partition_owners hands tablespace {{ $labels.tablespace }} on instance {{ $labels.partition_instance }} to {{ $labels.partition_tenant }}, and that instance serves tablespace series of tenant {{ $labels.tenant }}, but none with that tablespace. {{ $labels.partition_tenant }} gets no alert for it until one does. Compare the entry's tablespace with the tablespace labels the exporter's series at that instance carry. Remove the entry if the tablespace was dropped. A DB2 SMS or temporary tablespace is never served as db2_tablespace_used_percent, so an entry for one never matches: remove it."
-          description_zh: "租戶 {{ $labels.tenant }} 的 _partition_owners 有一個條目把實例 {{ $labels.partition_instance }} 的 tablespace {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant }}，這個 instance 也送出了租戶 {{ $labels.tenant }} 的 tablespace 序列，就是沒有這個 tablespace。在對上之前，{{ $labels.partition_tenant }} 收不到這個分區的告警。請拿條目的 tablespace 和該 instance 上 exporter 序列的 tablespace label 比對。tablespace 已經刪除的話，移除這個條目。DB2 的 SMS 與暫存 tablespace 不會送出 db2_tablespace_used_percent，這種條目永遠對不上：移除它。"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a _partition_owners tablespace its instance does not serve — compare it with the exporter series' tablespace labels"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：_partition_owners 的條目寫的 tablespace 在該 instance 上沒有序列 — 拿它和 exporter 序列的 tablespace label 比對"
+          summary: "Tenant {{ $labels.tenant }} hands tablespace {{ $labels.tablespace }} of database {{ $labels.db_name }} to {{ $labels.partition_tenant }}, but that database serves no such tablespace"
+          summary_zh: "租戶 {{ $labels.tenant }} 把資料庫 {{ $labels.db_name }} 的 tablespace {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant }}，但該資料庫沒有這個 tablespace"
+          description: "An entry of tenant {{ $labels.tenant }}'s _partition_owners hands tablespace {{ $labels.tablespace }} of database {{ $labels.db_name }} to {{ $labels.partition_tenant }}, and that database serves tablespace series of tenant {{ $labels.tenant }}, but none with that tablespace. {{ $labels.partition_tenant }} gets no alert for it until one does. Compare the entry's tablespace with the tablespace labels of the exporter series whose db_name is {{ $labels.db_name }}. Remove the entry if the tablespace was dropped. A DB2 SMS or temporary tablespace is never served as db2_tablespace_used_percent, so an entry for one never matches: remove it."
+          description_zh: "租戶 {{ $labels.tenant }} 的 _partition_owners 有一個條目把資料庫 {{ $labels.db_name }} 的 tablespace {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant }}，這個資料庫也送出了租戶 {{ $labels.tenant }} 的 tablespace 序列，就是沒有這個 tablespace。在對上之前，{{ $labels.partition_tenant }} 收不到這個分區的告警。請拿條目的 tablespace 和 db_name 為 {{ $labels.db_name }} 的 exporter 序列的 tablespace label 比對。tablespace 已經刪除的話，移除這個條目。DB2 的 SMS 與暫存 tablespace 不會送出 db2_tablespace_used_percent，這種條目永遠對不上：移除它。"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a _partition_owners tablespace its database does not serve — compare it with the exporter series' tablespace labels"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：_partition_owners 的條目寫的 tablespace 在該資料庫沒有序列 — 拿它和 exporter 序列的 tablespace label 比對"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-      # 宣告的 instance 上抓不到擁有者的 Oracle／DB2 exporter：沒有任何 liveness 查詢的
-      # query_interval 序列（查詢名稱來自 threshold-registry.yaml 的 presence 登錄）帶這個
-      # instance。多半是位址打錯、port 指到別的 exporter，或 pod 重建後 IP 變了。拿到分區的
-      # 租戶收不到這個 instance 上任何分區的告警。exporter 在、資料庫停了不響（liveness 序列
-      # 仍在）。以下三件同時成立時也不響：這個 instance 有擁有者的抓取目標、只是 up==0；
-      # 一小時內在這個 instance 看過某一種（Oracle 或 DB2）的 liveness 序列（位址確實是那台
-      # exporter，不是 port 指到別的、剛好掛著的 target）；擁有者在 _expected_exporters 宣告了
-      # 同一種。這時是 exporter 掛了，TenantExporterAbsent（同租戶還有別的 target 在時是
-      # TenantExporterReplicaDown）已經指名它，這兩條都讀那個宣告。互斥寫在 expr 裡而不靠
-      # Alertmanager inhibit，理由同 Rule B。抓取目標整個被移除（連 up 都沒有）時照響：位址上
-      # 確實沒有 exporter。已知邊界：exporter 搬到新位址、舊 target 殘留 up==0 而宣告仍指舊位址時，
-      # 與「多副本一台掛」分不出來，要等舊位址的 liveness 離開一小時回看、再過 for 30 分鐘（最後
-      # 一筆樣本後 1 小時 30 分）才響，期間由 TenantExporterReplicaDown 指名舊 target
-      # （promtool H7）。
-      # 30 分鐘同 PartitionOwnerUnmatched。擁有者維護中時不響。
-      # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 宣告是租戶的、不分叢集（ADR-040）：任一叢集抓得到擁有者在這個 instance 的 exporter，都算它在
-      # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 抓取目標 up==0 也不分叢集：任一叢集抓這個位址失敗，位址就是對的，交給 exporter 告警
-      # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 一小時內在任一叢集看過這個位址的 liveness 序列，就算位址是那台 exporter 的
-      - alert: PartitionOwnerInstanceUnseen
+      # 宣告的資料庫不在擁有者的任何 tablespace 序列上：多半是 db_name 打錯、資料庫改名，或
+      # exporter 還在用沒有 db_name 的舊查詢檔（它的序列沒有 db_name，分區暫時留在擁有者）。
+      # 不看歷史，所以與 Prometheus 保留多久無關。擁有者任何一個 Oracle／DB2 資料庫沒有回應
+      # （liveness 查詢的 query_timestamp 90 秒沒動）時，擁有者所有宣告都不響，那是各自
+      # DatabaseDown 的事；這是 owner 接受的取捨。以下三件同時成立時也不響：擁有者有一個抓取
+      # 目標 up==0；一小時內在那個位址看過某一種（Oracle 或 DB2）的 liveness 序列（位址確實是
+      # 那種 exporter，不是 port 指到別的、剛好掛著的 target）；擁有者在 _expected_exporters
+      # 宣告了同一種。這時是 exporter 掛了，TenantExporterAbsent（同租戶還有別的 target 在時是
+      # TenantExporterReplicaDown）已經指名它，這兩條都讀那個宣告。宣告不帶 exporter，所以一台
+      # 掛就讓擁有者所有宣告都不響。互斥寫在 expr 裡而不靠 Alertmanager inhibit，理由同 Rule B。
+      # 抓取目標整個被移除（連 up 都沒有）時照響；exporter 停超過一小時，在最後一筆 liveness
+      # 樣本後 1 小時 30 分照響。30 分鐘同 PartitionOwnerUnmatched。擁有者維護中時不響。
+      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name) — 宣告是租戶的、不分叢集（ADR-040）：任一叢集送著擁有者帶這個 db_name 的序列，都算這個資料庫在
+      # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 抓取目標 up==0 也不分叢集：任一叢集抓這個位址失敗，就交給 exporter 告警
+      # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 一小時內在任一叢集看過這個位址的 liveness 序列，就算位址是那種 exporter 的
+      - alert: PartitionOwnerDatabaseUnseen
         expr: |
           (
-            max by(tenant, partition_instance) (da_partition_owner{tablespace!=""})
+            max by(tenant, db_name) (da_partition_owner{tablespace!=""})
           )
-          unless on(tenant, partition_instance)
-          label_replace(max by(tenant, instance) (query_interval{query="oracle_liveness", job="tenant-exporters"} or query_interval{query="db2_liveness", job="tenant-exporters"}), "partition_instance", "$1", "instance", "(.*)")
-          unless on(tenant, partition_instance)
-          label_replace(max by(tenant, instance) (up{job="tenant-exporters"} == 0) and on(tenant, instance) max by(tenant, instance) (((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="oracle"})) or ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="db2"}))), "partition_instance", "$1", "instance", "(.*)")
+          unless on(tenant, db_name)
+          max by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_used_percent)
+          unless on(tenant)
+          (
+            (query_interval{query="oracle_liveness", job="tenant-exporters"} unless on(tenant, instance, da_cluster) (changes(query_timestamp{query="oracle_liveness", job="tenant-exporters"}[90s]) > 0))
+            or
+            (query_interval{query="db2_liveness", job="tenant-exporters"} unless on(tenant, instance, da_cluster) (changes(query_timestamp{query="db2_liveness", job="tenant-exporters"}[90s]) > 0))
+          )
+          unless on(tenant)
+          (
+            max by(tenant, instance) (up{job="tenant-exporters"} == 0) and on(tenant, instance) max by(tenant, instance) (((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="oracle"})) or ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="db2"})))
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 30m
@@ -468,12 +472,42 @@ groups:
           maintenance: mute
           tenant: "{{ $labels.tenant }}"
         annotations:
-          summary: "Tenant {{ $labels.tenant }} hands partitions of {{ $labels.partition_instance }}, but no Oracle or DB2 exporter of it is scraped at that instance"
-          summary_zh: "租戶 {{ $labels.tenant }} 交出了 {{ $labels.partition_instance }} 的分區，但在這個實例抓不到它的 Oracle 或 DB2 exporter"
-          description: "Tenant {{ $labels.tenant }}'s _partition_owners hands partitions of instance {{ $labels.partition_instance }}, and no Oracle or DB2 exporter of tenant {{ $labels.tenant }} is scraped at that instance (no liveness series carries it). The tenants it hands them to get no alert for any partition of it. instance is the scrape address, as the instance label of the exporter's series has it: look for a typing mistake, a port that points at another exporter, or a pod IP that changed when the pod was recreated."
-          description_zh: "租戶 {{ $labels.tenant }} 的 _partition_owners 交出了實例 {{ $labels.partition_instance }} 的分區，但在這個實例抓不到租戶 {{ $labels.tenant }} 的 Oracle 或 DB2 exporter（沒有任何 liveness 序列帶這個 instance）。拿到這些分區的租戶收不到其中任何一個的告警。instance 是抓取位址，與 exporter 序列的 instance label 相同：請查位址是否打錯、port 是否指到別的 exporter，或抓取目標是 pod IP 而 pod 重建後變了。"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a _partition_owners instance with no Oracle or DB2 exporter — compare it with the exporter series' instance label"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：_partition_owners 寫的 instance 上沒有該租戶的 Oracle 或 DB2 exporter — 拿它和 exporter 序列的 instance label 比對"
+          summary: "Tenant {{ $labels.tenant }} hands partitions of database {{ $labels.db_name }}, but none of its exporters serves that database"
+          summary_zh: "租戶 {{ $labels.tenant }} 交出了資料庫 {{ $labels.db_name }} 的分區，但它的 exporter 都沒有送出這個資料庫"
+          description: "Tenant {{ $labels.tenant }}'s _partition_owners hands partitions of database {{ $labels.db_name }}, every Oracle and DB2 database of tenant {{ $labels.tenant }} answers, and no tablespace series of it carries db_name {{ $labels.db_name }}. The tenants it hands them to get no alert for any partition of it. Compare the entry's db_name with the db_name labels the exporter's series carry: look for a typing mistake or a renamed database. An exporter whose series carry no db_name at all runs a queries file from before db_name was added: deploy the current rule-packs/exporters/<pack>.yaml."
+          description_zh: "租戶 {{ $labels.tenant }} 的 _partition_owners 交出了資料庫 {{ $labels.db_name }} 的分區，租戶 {{ $labels.tenant }} 的 Oracle 與 DB2 資料庫都有回應，但沒有任何 tablespace 序列帶 db_name {{ $labels.db_name }}。拿到這些分區的租戶收不到其中任何一個的告警。請拿條目的 db_name 和 exporter 序列的 db_name label 比對：查是否打錯，或資料庫改了名。exporter 的序列完全沒有 db_name 時，它用的是加入 db_name 之前的查詢檔：請換上目前的 rule-packs/exporters/<pack>.yaml。"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a _partition_owners db_name no exporter series carries — compare it with the exporter series' db_name label"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：_partition_owners 寫的 db_name 不在任何 exporter 序列上 — 拿它和 exporter 序列的 db_name label 比對"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # 同一個擁有者底下兩個資料庫同名（預設名稱 FREE、ORCL 並不少見）：一筆宣告會把兩邊的
+      # 分區一起移走。只有 Oracle 有資料庫 id（DBID）；從 clone 複製出來的庫 DBID 相同，看不到；
+      # 兩台要同時在線才看得到兩個值。15 分鐘：避開 exporter 重啟。擁有者維護中時不響。
+      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name,dbid) — 宣告是租戶的、不分叢集（ADR-040）：兩個 DBID 在不同叢集出現也是同名碰撞
+      - alert: PartitionOwnerDatabaseAmbiguous
+        expr: |
+          count by(tenant, db_name) (
+            max by(tenant, db_name, dbid) (oracledb_tablespace_used_percent)
+          ) > 1
+          and on(tenant, db_name)
+          (
+            max by(tenant, db_name) (da_partition_owner{tablespace!=""})
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: mute
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Tenant {{ $labels.tenant }} hands partitions of database {{ $labels.db_name }}, and {{ $value }} databases of it share that name"
+          summary_zh: "租戶 {{ $labels.tenant }} 交出了資料庫 {{ $labels.db_name }} 的分區，但它有 {{ $value }} 個資料庫同名"
+          description: "Tablespace series of tenant {{ $labels.tenant }} carry db_name {{ $labels.db_name }} with {{ $value }} different database ids (Oracle DBID), so {{ $labels.db_name }} names more than one database, and each _partition_owners entry for it moves the matching tablespaces of all of them. Give the databases distinct names (DB_NAME, or the PDB name), or stop handing out partitions of that name."
+          description_zh: "租戶 {{ $labels.tenant }} 的 tablespace 序列以 db_name {{ $labels.db_name }} 帶著 {{ $value }} 個不同的資料庫 id（Oracle DBID），所以 {{ $labels.db_name }} 指到不只一個資料庫，每個寫它的 _partition_owners 條目都會把所有這些資料庫裡相符的 tablespace 一起移走。請讓這些資料庫名稱不同（DB_NAME 或 PDB 名稱），或不要再交出這個名稱的分區。"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a _partition_owners db_name shared by more than one database — rename one of them"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：_partition_owners 寫的 db_name 有多個資料庫同名 — 請改其中一個的名稱"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

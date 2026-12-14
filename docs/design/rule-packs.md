@@ -38,10 +38,10 @@ parent: architecture-and-design.md
 | JVM | `prometheus-rules-jvm` | 9 | 7 |
 | Nginx | `prometheus-rules-nginx` | 9 | 7 |
 | Kubernetes | `prometheus-rules-kubernetes` | 36 | 17 |
-| Exporter Liveness | `prometheus-rules-liveness` | 0 | 6 |
+| Exporter Liveness | `prometheus-rules-liveness` | 0 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform | `prometheus-rules-platform` | 1 | 69 |
-| **總計** | | **182** | **226** (= **408** rules) |
+| **總計** | | **182** | **227** (= **409** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### 團隊切分（示意，**非**擁有權宣告）

@@ -2088,12 +2088,12 @@ func nonNilStrings(s []string) []string {
 }
 
 // partitionOwnerRows is one owner's served `_partition_owners` entries in
-// the shape they are written (instance, label, value, tenant), in the order
+// the shape they are written (db_name, label, value, tenant), in the order
 // written; never nil.
 func partitionOwnerRows(entries []config.PartitionOwner) []map[string]string {
 	out := make([]map[string]string, 0, len(entries))
 	for _, e := range entries {
-		out = append(out, map[string]string{"instance": e.Instance, "label": e.Label, "value": e.Value, "tenant": e.Tenant})
+		out = append(out, map[string]string{"db_name": e.DBName, "label": e.Label, "value": e.Value, "tenant": e.Tenant})
 	}
 	return out
 }
