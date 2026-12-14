@@ -29,11 +29,14 @@ type Target = { name: string; open: (page: Page) => Promise<void> };
 
 // loadPortalTool() waits for the loader's title, which it sets before the
 // tool's bundle arrives: a tool that failed to load would leave the loader's
-// error page to be scanned in its place. So: the tool rendered, no error.
+// error page to be scanned in its place, and one that threw while rendering
+// leaves its ErrorBoundary fallback in #root. So: the tool rendered, and
+// neither error is on screen.
 async function openTool(page: Page, key: string) {
   await loadPortalTool(page, key);
   await expect(page.locator('#root > *').first(), `${key}: nothing rendered into #root`).toBeAttached();
   await expect(page.locator('#error'), `${key}: the loader's error banner is shown`).toBeHidden();
+  await expect(page.getByTestId('error-boundary-fallback'), `${key}: the tool crashed into its ErrorBoundary`).toHaveCount(0);
 }
 
 const TARGETS: Target[] = [
