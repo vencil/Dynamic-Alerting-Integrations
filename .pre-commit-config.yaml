@@ -382,7 +382,7 @@ repos:
         # STAGES/COMMANDS, the same table `da-tools --help` renders. The docs
         # are in `files:` so a hand edit is rejected too, the generator so a
         # render change re-checks them.
-        entry: python3 -X utf8 scripts/tools/dx/generate_datools_command_docs.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_datools_command_docs.py --check
         language: python
         pass_filenames: false
         files: ^(components/da-tools/app/entrypoint\.py|components/da-tools/README\.md|docs/cli-reference(\.en)?\.md|scripts/tools/dx/generate_datools_command_docs\.py|scripts/tools/lint/_lint_helpers\.py)$

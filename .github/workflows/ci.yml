@@ -182,6 +182,7 @@ jobs:
           pre-commit run doc-map-check --all-files
           pre-commit run rule-pack-stats-check --all-files
           pre-commit run byo-rulepack-table-check --all-files
+          pre-commit run datools-command-docs-check --all-files
           pre-commit run adr-section-refs --all-files
           pre-commit run adr-checks-drift --all-files
           # #1495: the documented `docker run` examples are a customer's first
