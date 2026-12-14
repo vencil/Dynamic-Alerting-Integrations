@@ -419,6 +419,39 @@
     flex-wrap: wrap;
     margin-bottom: 16px;
   }
+  /* A tool to add to the custom flow: a toggle (aria-pressed). At least
+     32px tall everywhere (WCAG 2.5.8 asks 24), 44px on touch screens. */
+  #builder-tools button.builder-tool {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 4px 12px;
+    border-radius: 16px;
+    border: 1px solid transparent;
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--da-color-tag-bg);
+    color: var(--da-color-tag-fg);
+  }
+  #builder-tools button.builder-tool[aria-pressed="true"] {
+    background: var(--da-color-accent);
+    color: var(--da-color-accent-fg);
+  }
+  #builder-tools .builder-tool-order {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin-right: 6px;
+    border-radius: 50%;
+    font-size: 0.65rem;
+    border: 1px solid currentColor;
+  }
+  @media (pointer: coarse) {
+    #builder-tools button.builder-tool { min-height: 44px; }
+  }
   #builder-selected {
     font-size: 0.82rem;
     color: var(--da-color-muted);
@@ -571,7 +604,7 @@
 <a href="#main-content" class="skip-link">Skip to main content</a>
 
 <!-- Theme toggle (Light / Dark / System) -->
-<button class="da-theme-toggle" id="theme-toggle" aria-label="Toggle theme">🌙</button>
+<button type="button" class="da-theme-toggle" id="theme-toggle" aria-label="Change theme"><span aria-hidden="true">🌙</span></button>
 
 <!-- Hero -->
 <header class="hero" role="banner">
@@ -583,7 +616,7 @@
     <p class="hero-desc" id="hero-desc">
       Tools grouped by where you are in the journey. Pick your role to see what you do most.
     </p>
-    <button id="lang-toggle" aria-label="Switch language">中文 / EN</button>
+    <button type="button" id="lang-toggle" lang="zh" aria-label="中文 – 切換成中文">中文</button>
   </div>
 </header>
 
@@ -1356,6 +1389,11 @@
 <script>
 (function() {
   var lang = window.__DA_HUB_LANG || 'en';
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
   // Every tool of the journey (the registry's tools outside 'internal'),
   // titled as the registry titles them; filled once dist/tool-registry.json
   // is read.
@@ -1371,16 +1409,25 @@
   });
 
   function render() {
+    // Each tool is a toggle: aria-pressed says whether it is in the flow;
+    // the number shown is its place in the flow (decoration: the order is
+    // also said by #builder-selected).
     container.innerHTML = TOOL_LIST.map(function(t) {
       var idx = selected.indexOf(t.key);
       var isOn = idx >= 0;
-      var bg = isOn ? 'background:var(--da-color-accent);color:#fff' : 'background:var(--da-color-tag-bg);color:var(--da-color-tag-fg)';
-      var badge = isOn ? '<span style="font-size:0.6rem;background:rgba(255,255,255,0.3);border-radius:50%;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;margin-right:4px">' + (idx+1) + '</span>' : '';
-      return '<button data-key="' + t.key + '" style="' + bg + ';padding:4px 10px;border-radius:10px;font-size:0.72rem;font-weight:500;border:none;cursor:pointer;transition:all 0.15s;display:inline-flex;align-items:center">' + badge + t.label + '</button>';
+      var badge = isOn ? '<span class="builder-tool-order" aria-hidden="true">' + (idx + 1) + '</span>' : '';
+      return '<button type="button" class="builder-tool" data-key="' + esc(t.key) + '" aria-pressed="' + (isOn ? 'true' : 'false') + '">' +
+        badge + esc(t.label) + '</button>';
     }).join('');
+    var names = selected.map(function(key) {
+      for (var i = 0; i < TOOL_LIST.length; i++) if (TOOL_LIST[i].key === key) return TOOL_LIST[i].label;
+      return key;
+    });
     selLabel.textContent = selected.length === 0
       ? (lang === 'zh' ? '未選擇工具' : 'No tools selected')
-      : selected.length + (lang === 'zh' ? ' 個工具已選' : ' tool(s) selected');
+      : lang === 'zh'
+        ? '已選 ' + selected.length + ' 個工具：' + names.join(' → ')
+        : selected.length + (selected.length === 1 ? ' tool' : ' tools') + ' selected: ' + names.join(' → ');
     launchBtn.disabled = selected.length < 2;
     launchBtn.style.opacity = selected.length < 2 ? '0.5' : '1';
   }
@@ -1425,9 +1472,14 @@
 
   var btn = document.getElementById('lang-toggle');
   if (btn) {
+    // The button shows the language it switches to, in that language; its
+    // name starts with that visible text (WCAG 2.5.3), as the tool pages'
+    // header does (ToolShell).
     function updateLbl() {
-      btn.textContent = window.__DA_HUB_LANG === 'zh' ? '中文 / EN' : '中文 / EN';
-      btn.title = window.__DA_HUB_LANG === 'zh' ? 'Switch to English' : '切換中文';
+      var zh = window.__DA_HUB_LANG === 'zh';
+      btn.textContent = zh ? 'EN' : '中文';
+      btn.setAttribute('lang', zh ? 'en' : 'zh');
+      btn.setAttribute('aria-label', zh ? 'EN – Switch to English' : '中文 – 切換成中文');
     }
     updateLbl();
     btn.addEventListener('click', function() {
@@ -1445,15 +1497,20 @@
   if (!btn) return;
   var CYCLE = ['light', 'dark', 'system'];
   var ICONS = { light: '☀️', dark: '🌙', system: '💻' };
-  var LABELS = { light: 'Light', dark: 'Dark', system: 'System' };
+  // The same names as the tool pages' theme button (ToolShell), in the
+  // page's language.
+  var zh = window.__DA_HUB_LANG === 'zh';
+  var LABELS = zh
+    ? { light: '主題：淺色（點擊切換）', dark: '主題：深色（點擊切換）', system: '主題：跟隨系統（點擊切換）' }
+    : { light: 'Theme: light (click to change)', dark: 'Theme: dark (click to change)', system: 'Theme: system (click to change)' };
   var pref = window.__DA_THEME_PREF || 'system';
 
   function applyTheme(mode) {
     var isDark = (mode === 'dark') || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
-    btn.textContent = ICONS[mode];
-    btn.title = 'Theme: ' + LABELS[mode] + ' (click to cycle)';
-    btn.setAttribute('aria-label', 'Theme: ' + LABELS[mode]);
+    btn.innerHTML = '<span aria-hidden="true">' + ICONS[mode] + '</span>';
+    btn.title = LABELS[mode];
+    btn.setAttribute('aria-label', LABELS[mode]);
     try { localStorage.setItem('__da_theme_pref', mode); } catch(e) {}
     window.__DA_THEME_PREF = mode;
   }

@@ -83,8 +83,9 @@ test.describe('Portal Home Page @critical', () => {
   test('should load tool via bare key (jsx-loader component resolution)', async ({ page }) => {
     // Regression guard: a bare key like ?component=cicd-setup-wizard loads
     // dist/<key>.js.
-    const loaderUrl = page.url().replace(/interactive\/.*$/, 'assets/jsx-loader.html');
-    await page.goto(loaderUrl + '?component=cicd-setup-wizard');
+    // Relative to baseURL: page.url() before the first goto is about:blank,
+    // which is where this test used to load (and pass, on an empty page).
+    await page.goto('../assets/jsx-loader.html?component=cicd-setup-wizard');
 
     // Should NOT show error message
     const errorBox = page.locator('.error, [role="alert"]');
@@ -95,6 +96,8 @@ test.describe('Portal Home Page @critical', () => {
     }
 
     await expect(page.locator('body')).not.toContainText('Failed to load component', { timeout: 10000 });
+    await expect(page.locator('#root > *').first()).toBeAttached({ timeout: 10000 });
+    await expect(page.locator('#error')).toBeHidden();
   });
 
   test('should have responsive layout', async ({ page }) => {
@@ -429,5 +432,66 @@ test.describe('Portal Home — view state (#962) @critical', () => {
     await page.goBack();
     await expect(page.locator('#role-tasks')).toBeHidden();
     await expect(roleCard(page, 'tenant')).toHaveAttribute('aria-current', 'false');
+  });
+});
+
+// #4828 F5: Hub controls left over from #4822's audit.
+test.describe('Portal Home — control names and targets (#4828) @critical', () => {
+  // WCAG 2.5.3 (label in name): the language button's name starts with the
+  // text it shows; the theme button is named in the page's language, not by
+  // its emoji.
+  test('language and theme buttons: named, the name holds the visible text', async ({ page }) => {
+    await page.goto('./');
+    const langBtn = page.locator('#lang-toggle');
+    await expect(langBtn).toHaveText('中文');
+    await expect(langBtn).toHaveAccessibleName(/^中文 /);
+    await expect(langBtn).toHaveAttribute('lang', 'zh');
+    await expect(page.locator('#theme-toggle')).toHaveAccessibleName(/^Theme: (light|dark|system)/);
+
+    await page.evaluate(() => localStorage.setItem('__da_lang_pref', 'zh'));
+    await page.reload();
+    await expect(langBtn).toHaveText('EN');
+    await expect(langBtn).toHaveAccessibleName(/^EN /);
+    await expect(page.locator('#theme-toggle')).toHaveAccessibleName(/^主題：/);
+  });
+
+  async function openBuilder(page) {
+    await page.goto('./');
+    await page.locator('#custom-flow-builder > summary').click();
+    const first = page.locator('#builder-tools button.builder-tool').first();
+    await expect(first).toBeVisible({ timeout: 10000 });
+    return page.locator('#builder-tools button.builder-tool');
+  }
+
+  // A toggle says whether it is on (WCAG 4.1.2), and is big enough to hit
+  // (WCAG 2.5.8: 24×24).
+  test('custom flow tools are toggles with aria-pressed and at least 24×24', async ({ page }) => {
+    const tools = await openBuilder(page);
+    await expect(tools.first()).toHaveAttribute('aria-pressed', 'false');
+    await tools.nth(0).click();
+    await tools.nth(1).click();
+    await expect(tools.nth(0)).toHaveAttribute('aria-pressed', 'true');
+    await expect(tools.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#builder-selected')).toContainText('2 tools selected');
+    await tools.nth(0).click();
+    await expect(tools.nth(0)).toHaveAttribute('aria-pressed', 'false');
+    for (const box of await tools.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))) {
+      expect(box.height).toBeGreaterThanOrEqual(24);
+      expect(box.width).toBeGreaterThanOrEqual(24);
+    }
+  });
+});
+
+test.describe('Portal Home — touch targets on a touch screen (#4828) @critical', () => {
+  test.use({ hasTouch: true });
+  test('custom flow tools are at least 44px tall where the pointer is coarse', async ({ page }) => {
+    await page.goto('./');
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await page.locator('#custom-flow-builder > summary').click();
+    const tools = page.locator('#builder-tools button.builder-tool');
+    await expect(tools.first()).toBeVisible({ timeout: 10000 });
+    for (const h of await tools.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) {
+      expect(h).toBeGreaterThanOrEqual(44);
+    }
   });
 });
