@@ -1,0 +1,97 @@
+/**
+ * WCAG 2.1 AA in the dark theme and at 200% zoom (#4828 F6).
+ *
+ * The other axe checks run the light theme at 1280×720. Here the Hub and a
+ * set of tools are scanned again:
+ *
+ * - dark: `<html data-theme="dark">` (ADR-015), set the way a user sets it —
+ *   the stored preference `__da_theme_pref` the page reads before it
+ *   renders — with the OS in dark mode too;
+ * - 200% zoom: the viewport is halved (640×360 CSS px) with a device scale
+ *   factor of 2. That is what a browser zoomed to 200% on a 1280×720 window
+ *   lays out: media queries and the available width are in CSS px, and
+ *   1280 / 2 = 640 of them. Playwright has no page-zoom call, and the CSS
+ *   `zoom` property is not the same thing: it scales after layout, does not
+ *   change which media queries match, and axe reads its sizes unscaled.
+ *   At that size nothing may scroll sideways (WCAG 1.4.10 asks it at
+ *   400%, 320 px; 200% is the 1.4.4 resize case).
+ *
+ * The pages: the Hub (every tool, and a two-role view), and tools that each
+ * stand for a kind — a guided flow (wizard), the live/demo tenant manager,
+ * a calculator, an editor, an animated replay. Each is scanned in a state
+ * with its results on screen, not only its first paint.
+ */
+import { test, expect, Page } from '@playwright/test';
+import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
+import { loadPortalTool } from './fixtures/portal-tool-smoke';
+
+type Target = { name: string; open: (page: Page) => Promise<void> };
+
+const TARGETS: Target[] = [
+  {
+    name: 'Hub',
+    open: async (page) => {
+      await page.goto('./');
+      await expect(page.locator('.cards a.card').first()).toBeVisible({ timeout: 10000 });
+    },
+  },
+  {
+    name: 'Hub, two roles chosen',
+    open: async (page) => {
+      await page.goto('./?role=tenant,domain');
+      await expect(page.locator('#task-cards a.task-card').first()).toBeVisible({ timeout: 10000 });
+    },
+  },
+  { name: 'wizard', open: (page) => loadPortalTool(page, 'wizard') },
+  { name: 'tenant-manager', open: (page) => loadPortalTool(page, 'tenant-manager') },
+  {
+    name: 'threshold-calculator',
+    open: async (page) => {
+      await loadPortalTool(page, 'threshold-calculator');
+      await page.getByRole('button', { name: /Add to Config/ }).click();
+      await expect(page.locator('pre')).toBeVisible();
+    },
+  },
+  { name: 'playground', open: (page) => loadPortalTool(page, 'playground') },
+  {
+    name: 'alert-timeline',
+    open: async (page) => {
+      await loadPortalTool(page, 'alert-timeline');
+      await page.getByRole('button', { name: /Play/ }).click();
+      await expect(page.getByRole('button', { name: /Pause/ })).toBeVisible();
+    },
+  },
+];
+
+async function scan(page: Page, what: string) {
+  await waitForPageReady(page);
+  const { violations } = await checkA11y(page);
+  if (violations.length > 0) console.error(`${what}:\n${formatA11yViolations(violations)}`);
+  expect(violations, `${what}: axe violations`).toEqual([]);
+}
+
+test.describe('dark theme: WCAG 2.1 AA (#4828) @critical', () => {
+  test.use({ colorScheme: 'dark' });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('__da_theme_pref', 'dark'));
+  });
+  for (const target of TARGETS) {
+    test(target.name, async ({ page }) => {
+      await target.open(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await scan(page, `${target.name} (dark)`);
+    });
+  }
+});
+
+test.describe('200% zoom: WCAG 2.1 AA, no sideways scrolling (#4828) @critical', () => {
+  test.use({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 2 });
+  for (const target of TARGETS) {
+    test(target.name, async ({ page }) => {
+      await target.open(page);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${target.name}: scrolls sideways by ${overflow}px at 200%`).toBeLessThanOrEqual(1);
+      await scan(page, `${target.name} (200%)`);
+    });
+  }
+});
