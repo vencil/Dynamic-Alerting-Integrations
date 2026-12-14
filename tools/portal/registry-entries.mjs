@@ -4,6 +4,11 @@
  * writes what the pages read (publicRegistry: the tools' public fields, and
  * the Hub's icons and role entries) to dist/tool-registry.json. The tests read the generated entries' text from
  * here too (entrySource): it is bundled, but no file on disk holds it.
+ *
+ * The registry's `roles:` are also the getting-started wizard's roles
+ * (#4839): the wizard imports them as the virtual module ROLES_MODULE, which
+ * the build (registryRolesPlugin) and vitest.config.ts both serve from
+ * rolesModuleSource, so neither keeps a copy of the role texts.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
@@ -102,5 +107,44 @@ export function publicRegistry(tools, sections = {}) {
     tools: tools.map((t) => Object.fromEntries(
       PUBLIC_FIELDS.filter((f) => t[f] !== undefined).map((f) => [f, t[f]]))),
     ...Object.fromEntries(HUB_SECTIONS.filter((k) => sections[k] !== undefined).map((k) => [k, sections[k]])),
+  };
+}
+
+/** The virtual module the wizard imports the registry's roles from (#4839). */
+export const ROLES_MODULE = 'virtual:registry-roles';
+
+/** esbuild's namespace for ROLES_MODULE; ROLES_INPUT is its key in a build's metafile inputs. */
+export const ROLES_NS = 'registry-roles';
+export const ROLES_INPUT = `${ROLES_NS}:${ROLES_MODULE}`;
+
+/** The fields of a registry role the wizard reads; tasks and audience stay with the Hub. */
+export const ROLE_FIELDS = ['role', 'icon', 'title', 'desc'];
+
+/**
+ * The text of ROLES_MODULE: `export default [...]`, each registry role's
+ * ROLE_FIELDS. A registry without roles fails the build here, with the
+ * reason, rather than giving the wizard an empty first step.
+ */
+export function rolesModuleSource(file = REGISTRY_FILE) {
+  const roles = loadHubSections(file).roles;
+  if (!Array.isArray(roles) || roles.length === 0) {
+    throw new Error(`${relative(REPO_ROOT, file)} must hold a non-empty roles: [...] (the getting-started wizard's roles)`);
+  }
+  const picked = roles.map((r) => Object.fromEntries(
+    ROLE_FIELDS.filter((f) => r && r[f] !== undefined).map((f) => [f, r[f]])));
+  return `export default ${JSON.stringify(picked)};\n`;
+}
+
+/** esbuild plugin that serves ROLES_MODULE (rolesModuleSource). */
+export function registryRolesPlugin(file = REGISTRY_FILE) {
+  const filter = new RegExp(`^${ROLES_MODULE}$`); // letters, ':' and '-' only
+  return {
+    name: 'registry-roles',
+    setup(build) {
+      build.onResolve({ filter }, () => ({ path: ROLES_MODULE, namespace: ROLES_NS }));
+      build.onLoad({ filter: /.*/, namespace: ROLES_NS }, () => ({
+        contents: rolesModuleSource(file), loader: 'js', resolveDir: PORTAL,
+      }));
+    },
   };
 }

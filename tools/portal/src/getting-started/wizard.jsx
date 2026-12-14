@@ -7,12 +7,14 @@ lang: en
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useWizard } from "../interactive/tools/_common/hooks/useWizard.js";
 import { WizardShell } from "../interactive/tools/_common/components/WizardShell.jsx";
-import { ROLES, GOALS, stepHref, findRole, findGoal } from "./wizard/journeys.js";
+import { GOALS, stepHref, findGoal } from "./wizard/journeys.js";
+import { ROLES, findRole } from "./wizard/roles.js";
 import { readInitialState, writeUrl, loadProgress, saveProgress, doneKey } from "./wizard/state.js";
 
 // The one onboarding entry point: who you are → what you want to do → the
-// one to three tools or documents to open next. Everything it routes is data
-// in ./wizard/journeys.js; this file only renders that table.
+// one to three tools or documents to open next. Everything it routes is data:
+// the roles are the tool registry's (./wizard/roles.js), the goals and steps
+// are in ./wizard/journeys.js; this file only renders them.
 
 const t = window.__t || ((zh, en) => en);
 

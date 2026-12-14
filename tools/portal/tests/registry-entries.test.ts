@@ -12,6 +12,7 @@ import { join } from 'node:path';
 
 import {
   entrySource, HUB_SECTIONS, loadHubSections, loadRegistry, publicRegistry, PUBLIC_FIELDS,
+  ROLE_FIELDS, rolesModuleSource,
 } from '../registry-entries.mjs';
 import { SHELLS } from '../entries/mount-tool.jsx';
 
@@ -74,5 +75,18 @@ describe('tool-registry.yaml as the build reads it', () => {
     expect(Object.keys(out.icons)).toContain('dashboard');
     // A section the registry does not hold is left out, not shipped empty.
     withRegistry('tools: []\n', (file) => expect(loadHubSections(file)).toEqual({}));
+  });
+
+  // #4839: the getting-started wizard's roles are the registry's, served as
+  // a module; it gets the fields it shows, not the Hub's tasks or audience.
+  it('the wizard gets each role\'s id, icon, title and desc as a module', () => {
+    const src = rolesModuleSource();
+    const m = src.match(/^export default (.*);\n$/s);
+    expect(m, src).not.toBeNull();
+    const roles = JSON.parse(m![1]);
+    const reg = loadHubSections().roles;
+    expect(roles.map((r: { role: string }) => r.role)).toEqual(reg.map((r: { role: string }) => r.role));
+    for (const r of roles) expect(Object.keys(r).sort()).toEqual([...ROLE_FIELDS].sort());
+    withRegistry('tools: []\nroles: []\n', (file) => expect(() => rolesModuleSource(file)).toThrow(/non-empty roles/));
   });
 });

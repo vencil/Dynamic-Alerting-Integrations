@@ -1,16 +1,18 @@
 ---
 title: "Getting Started — role → goal → next steps (data)"
 purpose: |
-  The whole routing table of the getting-started wizard, as data: the roles,
-  each role's goals, and for each goal the one to three next steps it leads
-  to. A next step is either a portal tool (`tool:` a key of
+  The whole routing table of the getting-started wizard, as data: each
+  role's goals, keyed by the role id, and for each goal the one to three
+  next steps it leads to. The roles themselves come from the tool
+  registry's `roles:` (./roles.js, #4839), not from here. A next step is either a portal tool (`tool:` a key of
   docs/assets/tool-registry.yaml) or a document (`doc:` a repo path whose
   `.en.md` twin also exists). The wizard (../wizard.jsx) only renders this
   table; adding a goal or a step is an edit here, not a new JSX branch.
 
   tools/portal/tests/wizard.test.tsx holds the table to its shape: every tool
   key is in the registry, every doc path (and its English twin) is on disk,
-  every goal has one to three steps, ids are unique.
+  every goal has one to three steps, ids are unique, and the role ids here
+  are exactly the registry's.
 
   The platform goals carry the deployment-shape decision (one cluster or
   several, an existing Prometheus / Alertmanager or none, existing rules to
@@ -35,27 +37,10 @@ function silentPacksNote() {
   );
 }
 
-const ROLES = [
-  {
-    id: "tenant",
-    icon: "👥",
-    label: t("租戶團隊", "Tenant team"),
-    desc: t("讓自己團隊的服務在對的頻道收到對的告警，不必寫 PromQL。", "Get the right alerts for your team's services in the right channel, without writing PromQL."),
-  },
-  {
-    id: "platform",
-    icon: "⚙️",
-    label: t("平台工程師", "Platform engineer"),
-    desc: t("部署並維運告警平台本身：Kubernetes、Prometheus、Alertmanager、Helm。", "Deploy and run the alerting platform itself: Kubernetes, Prometheus, Alertmanager, Helm."),
-  },
-  {
-    id: "domain",
-    icon: "🗄️",
-    label: t("領域專家（DBA 等）", "Domain expert (DBA and the like)"),
-    desc: t("定義你負責的資料庫或中介軟體怎樣算「不健康」。", "Define what \"unhealthy\" means for the databases or middleware you own."),
-  },
-];
-
+// Each role's goals, keyed by the role id. The roles themselves (id, icon,
+// title, description) are the tool registry's (./roles.js, #4839); a key
+// here that is not a registry role, or a registry role with no key here,
+// fails tools/portal/tests/wizard.test.tsx.
 const GOALS = {
   tenant: [
     {
@@ -203,12 +188,8 @@ function stepHref(step, lang) {
   return `${REPO_BASE}/${path}`;
 }
 
-function findRole(roleId) {
-  return ROLES.find((r) => r.id === roleId) || null;
-}
-
 function findGoal(roleId, goalId) {
   return (GOALS[roleId] || []).find((g) => g.id === goalId) || null;
 }
 
-export { ROLES, GOALS, stepHref, findRole, findGoal };
+export { GOALS, stepHref, findGoal };

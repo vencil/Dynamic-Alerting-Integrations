@@ -968,9 +968,16 @@ icons:
   dashboard: 📊
 # Hub 首屏的角色入口（?role=<role>）。audience: 是這個角色看得到的工具
 # audience；tasks: 是選了角色後首屏列出的主任務，固定 3 個，每個都要是
-# 這個角色看得到的公開工具（check_hub_registry.py 守著）。
+# 這個角色看得到的公開工具（check_hub_registry.py 守著）。role 不得取名
+# all：?role=all 是 Hub「看全部」的保留值（#4839）。
+# 這裡也是入門精靈的角色來源（#4839）：build 把 role／icon／title／desc
+# 注入精靈（tools/portal/registry-entries.mjs 的 ROLES_MODULE），精靈的
+# 各角色目標在 tools/portal/src/getting-started/wizard/journeys.js，以
+# role 為鍵（兩邊的角色集合必須相同，wizard.test.tsx 守著）。icon: 是
+# 精靈角色卡上顯示的字符本身，不是 icons: 的鍵。
 roles:
 - role: tenant
+  icon: 👥
   title:
     en: Tenant
     zh: 租戶
@@ -993,6 +1000,7 @@ roles:
       en: Work out a threshold
       zh: 算出合適的閾值
 - role: platform
+  icon: ⚙️
   title:
     en: Platform engineer
     zh: 平台工程師
@@ -1016,6 +1024,7 @@ roles:
       en: Operate tenants
       zh: 管理租戶
 - role: domain
+  icon: 🗄️
   title:
     en: Domain expert
     zh: 領域專家

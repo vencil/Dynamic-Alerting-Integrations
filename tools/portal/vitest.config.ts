@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { ROLES_MODULE, rolesModuleSource } from './registry-entries.mjs';
 
 /**
  * Vitest config for portal unit tests — TRK-242 monorepo restructure.
@@ -36,9 +37,20 @@ function stripFrontmatter() {
   };
 }
 
+// The registry's roles as the wizard imports them (#4839): the same module
+// text the build serves (registry-entries.mjs registryRolesPlugin).
+function registryRoles() {
+  const resolved = '\0' + ROLES_MODULE;
+  return {
+    name: 'registry-roles',
+    resolveId(id: string) { return id === ROLES_MODULE ? resolved : null; },
+    load(id: string) { return id === resolved ? rolesModuleSource() : null; },
+  };
+}
+
 export default defineConfig({
   root: __dirname,
-  plugins: [stripFrontmatter(), react()],
+  plugins: [registryRoles(), stripFrontmatter(), react()],
   test: {
     environment: 'jsdom',
     globals: true,

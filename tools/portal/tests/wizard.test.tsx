@@ -16,11 +16,18 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import GettingStartedWizard from '../src/getting-started/wizard.jsx';
-import { ROLES, GOALS, stepHref } from '../src/getting-started/wizard/journeys.js';
+import { load as loadYaml } from 'js-yaml';
+import { GOALS, stepHref } from '../src/getting-started/wizard/journeys.js';
+import { ROLES } from '../src/getting-started/wizard/roles.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(__dirname, '../../../');
 const read = (rel: string) => readFileSync(resolve(REPO, rel), 'utf8');
+
+// The registry's roles, read from the YAML itself (not through the virtual
+// module the wizard imports), so a broken module cannot agree with itself.
+const REGISTRY_ROLES: any[] = (loadYaml(read('docs/assets/tool-registry.yaml')) as any).roles;
+const REGISTRY_ROLE_IDS: string[] = REGISTRY_ROLES.map((r) => r.role);
 
 const REGISTRY_KEYS = new Set(
   [...read('docs/assets/tool-registry.yaml').matchAll(/^- key: ([a-z0-9-]+)$/gm)].map((m) => m[1]),
@@ -47,8 +54,30 @@ describe('getting-started routing table', () => {
     expect(REGISTRY_KEYS.size).toBeGreaterThan(20);
   });
 
-  it('has the three roles, each with three to five goals', () => {
-    expect(ROLES.map((r: any) => r.id)).toEqual(['tenant', 'platform', 'domain']);
+  // #4839: one list of roles. The wizard's are the registry's, in its order,
+  // with its texts and icon; journeys.js only keys goals by them.
+  it('the roles are the registry roles, with the registry texts and icon', () => {
+    expect(REGISTRY_ROLE_IDS.length).toBeGreaterThan(0);
+    expect(ROLES.map((r: any) => r.id)).toEqual(REGISTRY_ROLE_IDS);
+    for (const [i, r] of (ROLES as any[]).entries()) {
+      const reg = REGISTRY_ROLES[i];
+      expect(r.label, r.id).toBe(reg.title.en);
+      expect(r.desc, r.id).toBe(reg.desc.en);
+      expect(typeof reg.icon === 'string' && reg.icon.trim() !== '', `${r.id}: registry role has no icon`).toBe(true);
+      expect(r.icon, r.id).toBe(reg.icon);
+    }
+  });
+
+  it('journeys.js has goals for every registry role and for no other role', () => {
+    const goalKeys = Object.keys(GOALS);
+    const missing = REGISTRY_ROLE_IDS.filter((id) => !goalKeys.includes(id));
+    const unknown = goalKeys.filter((id) => !REGISTRY_ROLE_IDS.includes(id));
+    expect(missing, 'registry roles with no goals in journeys.js').toEqual([]);
+    expect(unknown, 'journeys.js goal keys that are not registry roles').toEqual([]);
+  });
+
+  it('every role has three to five goals', () => {
+    expect(ROLES.map((r: any) => r.id)).toEqual(REGISTRY_ROLE_IDS);
     for (const r of ROLES as any[]) {
       const n = (GOALS as any)[r.id].length;
       expect(n, r.id).toBeGreaterThanOrEqual(3);

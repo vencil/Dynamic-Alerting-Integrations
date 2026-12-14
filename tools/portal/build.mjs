@@ -54,6 +54,7 @@ import { fileURLToPath } from 'node:url';
 import { stripFrontmatter, loaderFor, TRANSFORM_OPTIONS } from './esbuild-shared.mjs';
 import {
   ENTRY_NS, loadHubSections, loadRegistry, publicRegistry, registryEntryPlugin, registryEntryPoints,
+  registryRolesPlugin,
 } from './registry-entries.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -133,7 +134,7 @@ function buildConfig(entryPoints, tools, { watch = false } = {}) {
     // React + ReactDOM are bundled, not loaded from a CDN: with
     // `splitting: true` they land in one chunk that every tool's entry
     // imports, so a page needs no import map and no global React.
-    plugins: [registryEntryPlugin(tools), stripFrontmatterPlugin()],
+    plugins: [registryEntryPlugin(tools), registryRolesPlugin(), stripFrontmatterPlugin()],
     // Explicit nodePaths pins `react` / `react-dom/client` / etc. to the
     // build harness's own deps. Since TRK-242 the sources live under
     // tools/portal/src/, so the ancestor walk would find node_modules
@@ -164,8 +165,9 @@ function buildConfig(entryPoints, tools, { watch = false } = {}) {
 }
 
 /**
- * Every file a build read, as absolute paths (a namespaced virtual module,
- * of which the build defines none since #4527, and esbuild's own
+ * Every file a build read, as absolute paths (a namespaced virtual module —
+ * the build's own are the tool entries (ENTRY_NS) and the wizard's registry
+ * roles (ROLES_NS, #4839) — and esbuild's own
  * `<data:...>` for a data: URL import, are kept as esbuild names them, not
  * resolved to a path that does not exist).
  */

@@ -11,7 +11,7 @@ import { dirname, resolve } from 'node:path';
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 // Fail-closed: a build error throws, and no inputs is a failure.
 import { bundleInputs } from './helpers/bundle-inputs';
-import { ENTRY_NS, loadRegistry } from '../registry-entries.mjs';
+import { ENTRY_NS, loadRegistry, ROLES_INPUT, rolesModuleSource } from '../registry-entries.mjs';
 // @ts-expect-error — plain JS module without types
 import { noTailwindPalette, paletteRegExp, loadPalette, checkPalette } from '../eslint-rules/no-tailwind-palette.js';
 // @ts-expect-error — plain JS module without types
@@ -179,8 +179,12 @@ describe('through tools/portal/eslint.config.mjs', () => {
       if (/^[\w-]+:/.test(p)) {
         // A registry tool's generated entry is imports and a mountTool call
         // (registry-entries.mjs's entrySource): no className. Any other
-        // virtual module would be text no linted file holds.
-        if (!entryKeys.has(p)) out.push(`${p}: unknown virtual module`);
+        // virtual module would be text no linted file holds. The wizard's
+        // roles (#4839) are registry data, held like a bundled JSON file.
+        if (p === ROLES_INPUT) {
+          const n = jsonPaletteCount(rolesModuleSource().replace(/^export default /, '').replace(/;\n$/, ''));
+          if (n) out.push(`${p}: registry roles with ${n} palette class(es)`);
+        } else if (!entryKeys.has(p)) out.push(`${p}: unknown virtual module`);
         continue;
       }
       if (p.startsWith(resolve(PORTAL, 'node_modules') + '/')) continue;

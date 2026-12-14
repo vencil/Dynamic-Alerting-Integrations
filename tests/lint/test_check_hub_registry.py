@@ -47,6 +47,7 @@ def _registry():
         "icons": {"cli": "⌨️", "chart": "📈"},
         "roles": [{
             "role": "tenant",
+            "icon": "👥",
             "title": {"en": "Tenant", "zh": "租戶"},
             "desc": {"en": "Owns tenants", "zh": "負責租戶"},
             "audience": ["tenant"],
@@ -94,6 +95,9 @@ def test_the_fixture_is_clean():
     (lambda r: r["roles"].append(copy.deepcopy(r["roles"][0])), "duplicate role"),
     # #4839: ?role=all is the Hub's "every tool" view
     (lambda r: r["roles"][0].update(role="all"), "`role` 'all' is reserved"),
+    # #4839: the wizard's role card shows the registry role's icon glyph
+    (lambda r: r["roles"][0].pop("icon"), "`icon` must be the glyph"),
+    (lambda r: r["roles"][0].update(icon="cli"), "`icon` must be the glyph"),
     # a mapping would be iterated as its keys and check no tool at all
     (lambda r: r.update(tools={t["key"]: t for t in r["tools"]}), "`tools:` must be a list, not dict"),
 ])

@@ -23,7 +23,9 @@ What it checks
 5. ``journey_phase`` is one the Hub has a section for (``internal`` tools are
    kept out of the public Hub, so they need none).
 6. ``roles``: each has ``role``, ``title``/``desc`` in both languages, an
-   ``audience`` and exactly three ``tasks``; each task names a public tool
+   ``icon`` (the glyph the getting-started wizard shows on the role's card,
+   #4839 — the wizard reads its roles from here), an ``audience`` and
+   exactly three ``tasks``; each task names a public tool
    (not ``internal``) whose ``audience`` meets the role's, with a ``label``
    in both languages. A task the role cannot see is the bug this catches:
    the tenant entry once had no tenant tool for managing tenants.
@@ -148,6 +150,12 @@ def _check_roles(roles: object, tools: dict[str, dict], issues: list[str]) -> No
         for field in ("title", "desc"):
             if not _bilingual(role.get(field)):
                 issues.append(f"{where}: `{field}` needs a non-empty `en` and `zh`")
+        icon = role.get("icon")
+        # The glyph itself, not a key of `icons:` (a key would show as text).
+        if not isinstance(icon, str) or not icon.strip() or re.search(r"[A-Za-z0-9]", icon):
+            issues.append(
+                f"{where}: `icon` must be the glyph the getting-started wizard shows "
+                f"(an emoji, not a name), got {icon!r}")
         audience = role.get("audience")
         if not isinstance(audience, list) or not audience:
             issues.append(f"{where}: `audience` must be a non-empty list")

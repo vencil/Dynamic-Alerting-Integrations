@@ -52,7 +52,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, wr
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { bundleExternals, bundleInputs, PORTAL as ROOT } from './helpers/bundle-inputs';
-import { ENTRY_NS, REPO_ROOT, entrySource, loadRegistry } from '../registry-entries.mjs';
+import { ENTRY_NS, REPO_ROOT, ROLES_INPUT, entrySource, loadRegistry } from '../registry-entries.mjs';
 
 const HELPER = join('src', 'interactive', 'tools', '_common', 'api', 'api-fetch.js');
 
@@ -90,7 +90,10 @@ export function scannedFiles(inputs: string[]): string[] {
     // by its own test below, not a file.
     if (p.startsWith(`${ENTRY_NS}:`)
       && loadRegistry().some((t: { key: string }) => `${ENTRY_NS}:${t.key}` === p)) continue;
-    // Any other virtual module: the build defines none (lucide-react is
+    // The registry's roles for the wizard (#4839): `export default` of
+    // registry data (rolesModuleSource), no code to send a request with.
+    if (p === ROLES_INPUT) continue;
+    // Any other virtual module: the build defines no other (lucide-react is
     // bundled from node_modules since #4527), so its text is in no file.
     if (/^[\w-]+:/.test(p)) {
       throw new Error(`${p}: unknown virtual module in the bundle`);

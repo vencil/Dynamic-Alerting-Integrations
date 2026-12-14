@@ -41,9 +41,14 @@ PORTAL_DIR = REPO_ROOT / "tools" / "portal"
 #: no user text. ``portal-entry``: one entry per docs/assets/tool-registry.yaml
 #: tool (tools/portal/registry-entries.mjs entrySource), a fixed template that
 #: imports the tool's ``file:`` and entries/mount-tool.jsx (both inputs, so
-#: scanned) and passes the tool's key and ``shell:`` to mountTool. Any other
-#: namespace is refused.
-VIRTUAL_NAMESPACES: tuple[str, ...] = ("portal-entry",)
+#: scanned) and passes the tool's key and ``shell:`` to mountTool.
+#: ``registry-roles``: the getting-started wizard's roles (#4839,
+#: registry-entries.mjs rolesModuleSource), ``export default`` of the
+#: role/icon/title/desc of docs/assets/tool-registry.yaml's ``roles:`` — the
+#: same text the Hub already ships in dist/tool-registry.json, which the
+#: codename lints do not scan either (check_codename_leak PORTAL_BUNDLE_URL_DIR).
+#: Any other namespace is refused.
+VIRTUAL_NAMESPACES: tuple[str, ...] = ("portal-entry", "registry-roles")
 
 _NAMESPACED = re.compile(r"^([\w-]+):")
 
