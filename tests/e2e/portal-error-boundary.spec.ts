@@ -39,7 +39,7 @@ test.describe('Portal ErrorBoundary', () => {
 
     const errorEl = page.locator('#error');
     await expect(errorEl).toBeVisible({ timeout: 15000 });
-    await expect(errorEl).toContainText('There is no tool named "__nonexistent_tool_for_test__".');
+    await expect(errorEl).toContainText('Could not load the tool "__nonexistent_tool_for_test__"');
     // #4828: the page does not show where the loader looked (the dist path,
     // the file name) — only the key the reader typed.
     await expect(errorEl).not.toContainText('dist');
@@ -53,7 +53,7 @@ test.describe('Portal ErrorBoundary', () => {
     );
     const errorEl = page.locator('#error');
     await expect(errorEl).toBeVisible({ timeout: 15000 });
-    await expect(errorEl).toContainText('There is no tool named "__nonexistent_tool_for_test__".');
+    await expect(errorEl).toContainText('Could not load the tool "__nonexistent_tool_for_test__"');
     await expect(errorEl).not.toContainText('interactive/tools');
     await expect(errorEl).not.toContainText('.js');
   });

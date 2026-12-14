@@ -166,6 +166,9 @@ describe('SavedViewsPanel', () => {
     expect(remove).not.toHaveBeenCalled();
     expect(select.value).toBe(twoViews[twoViews.length - 1].id);
     expect(screen.getByTestId('saved-views-delete-btn')).toBeEnabled();
+    // #4828: the button's accessible name says which view it deletes.
+    const last = twoViews[twoViews.length - 1] as { id: string; label?: string };
+    expect(screen.getByTestId('saved-views-delete-btn')).toHaveAccessibleName(`Delete view "${last.label || last.id}"`);
   });
 
   it('hides Save / Delete controls when canWrite=false (RBAC)', () => {

@@ -569,10 +569,13 @@ window.addEventListener('pageshow', function(e) {
     };
     script.onerror = function() {
       window.removeEventListener('error', onWinError);
-      // A key with no bundle is, to the reader, a tool that does not exist:
-      // name the key, not the file path the loader tried (#4828).
-      console.error('[DA] No tool bundle at ' + distUrl);
-      showError(window.__t('沒有名為「' + name + '」的工具。', 'There is no tool named "' + name + '".'));
+      // script.onerror cannot tell a missing bundle (404) from one that could
+      // not be fetched (offline, 5xx), so the page says neither for sure: it
+      // names the key the reader asked for and both causes, never the file
+      // path the loader tried (#4828).
+      console.error('[DA] Could not load the tool bundle at ' + distUrl);
+      showError(window.__t('無法載入工具「' + name + '」：它可能不存在，或暫時連不上。請重新整理再試一次。',
+        'Could not load the tool "' + name + '": it may not exist, or it could not be reached. Reload to try again.'));
     };
     document.body.appendChild(script);
   }

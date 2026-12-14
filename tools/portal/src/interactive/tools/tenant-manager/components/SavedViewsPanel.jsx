@@ -271,6 +271,10 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
 
   const dialogTitleId = 'saved-views-save-modal-title';
   const deleteTarget = sortedViews.some((v) => v.id === deleteId);
+  // The view the Delete button would remove, for its accessible name (#4828):
+  // a bare "Delete" does not say what a screen-reader user is about to delete.
+  const deleteView = deleteTarget ? sortedViews.find((v) => v.id === deleteId) : null;
+  const deleteName = deleteView ? (deleteView.label || deleteView.id) : '';
   const canSubmit = dialog === 'rename' ? Boolean(newLabel) && !busy : Boolean(newId && newLabel) && !busy;
 
   return (
@@ -403,6 +407,7 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
             data-testid="saved-views-delete-btn"
             onClick={() => handleDelete(deleteId)}
             disabled={busy || !deleteTarget}
+            aria-label={deleteName ? t(`刪除視圖「${deleteName}」`, `Delete view "${deleteName}"`) : undefined}
             style={{
               ...styles.button,
               ...styles.buttonDanger,

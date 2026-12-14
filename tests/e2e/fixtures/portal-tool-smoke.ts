@@ -123,7 +123,7 @@ export async function runToolSmokeChecks(
   // The loader's own error banner (#error) names the tool, not its file
   // (#4828), so its wording is matched too.
   expect(bodyText, 'page body should not carry a load-failure message').not.toMatch(
-    /Failed to load|404 Not Found|could not start|There is no tool named/i
+    /Failed to load|404 Not Found|could not start|Could not load the tool/i
   );
   await expect(page.locator('#error'), 'the loader error banner is shown').toBeHidden();
 
