@@ -27,11 +27,12 @@ non-template literal. Examples (FATAL): hard-coded `tenant=` or
 See ``tests/lint/test_check_hardcode_tenant.py::TestDetection`` for
 the executable contract.
 
-Scope (files): ``components/``, ``cmd/``, ``internal/``, ``pkg/``,
-``scripts/``, ``rule-packs/``, ``helm/templates/`` — production code
-paths only. Tests and fixtures are excluded by the pre-commit
-``files:`` pattern (no ``_test.go`` / ``testdata/`` / ``tests/`` /
-``examples/``).
+Scope (files): ``_DEFAULT_SCAN_ROOTS`` minus ``_is_excluded_path``.
+The hook runs with ``pass_filenames: false``, so its ``files:`` pattern
+only decides WHEN it runs; what is scanned is the root list, and the
+test / fixture / example exclusion happens in this script.
+``tests/lint/test_check_hardcode_tenant.py::TestScopeParity`` holds the
+two in step.
 
 Severity model
 --------------
@@ -75,23 +76,19 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _IGNORE_MARKER = "<!-- hardcode-tenant: ignore -->"
 _IGNORE_LOOKBACK_LINES = 3
 
-# Default scan roots (production code only — tests / fixtures excluded
-# at pre-commit `files:` regex layer; this list is for `--ci` runs
-# without explicit paths).
+# Default scan roots (production code only; tests / fixtures are dropped
+# by `_is_excluded_path`, not by the hook's `files:` regex).
 _DEFAULT_SCAN_ROOTS = (
     "components",
-    "cmd",
-    "internal",
-    "pkg",
     "scripts",
     "rule-packs",
+    "helm",
 )
 _DEFAULT_SCAN_EXTS = (".go", ".py", ".yaml", ".yml", ".tpl")
 # Path segments (matched as POSIX directory names) that mark a file as
 # test / fixture / example and should be skipped even under default
-# scan. Aligned with the Rule #2 statement "Go / PromQL / fixture 禁止
-# hardcode tenant id" — `fixture` here means production-default
-# fallback, not test fixtures.
+# scan. CLAUDE.md non-negotiable #9 names `_DEFAULT_SCAN_ROOTS` minus
+# these exclusions as the path scope, so test data is out of scope.
 _PATH_SKIP_DIR_SEGMENTS = frozenset(
     {"tests", "testdata", "examples", "fixtures"}
 )

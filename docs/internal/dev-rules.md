@@ -30,13 +30,13 @@ lang: zh
 - `helm upgrade --set ...` — Helm chart 管理的 ConfigMap
 - `scripts/tools/ops/patch_config.py --config-dir <conf.d>` — 改本機 conf.d 的單一閾值
 
-### 2. Tenant-Agnostic：Go/PromQL 禁止 Hardcode Tenant ID
+### 2. Tenant-Agnostic：產品程式碼與規則禁止 Hardcode Tenant ID
 
-**規則**：Go 程式碼、PromQL 表達式、Rule Pack YAML 一律不得出現具體 tenant id（例如 `db-a`、`db-b`）。
+**規則**：產品程式碼（Go、Python 工具、Helm chart）、PromQL 表達式、Rule Pack YAML 一律不得出現具體 tenant id（例如 `db-a`、`db-b`）。測試資料（promtool 測試輸入、`tests/`、`testdata/` 等）不在此列。
 
 **為什麼**：平台設計是多租戶 config-driven，tenant id 應由 config 傳入而不是 hardcode。硬編會讓新增租戶時必須改 code，違反平台定位。
 
-**檢查方式**：✅ **code-driven（v2.8.0, S#83 PR #173）** — `scripts/tools/lint/check_hardcode_tenant.py` 偵測 PromQL label selector `{tenant="<literal>"}` / `{tenant_id="<literal>"}` 樣式於 production 路徑（`components/`、`cmd/`、`internal/`、`pkg/`、`scripts/`、`rule-packs/`、`helm/templates/`）；test/fixture/example 自動排除。Per-line escape：`<!-- hardcode-tenant: ignore -->`（3-line lookback）。**範圍限縮**：只抓 PromQL label selector 的 `=` exact-match；regex `=~` / 否定 `!=` 不在 scope；docstring 例子 / Python f-string template / 註解列自動忽略。其他 hardcoded tenant id 形式（如 Go 變數預設值、CLI 範例字串）暫由 reviewer 把關。
+**檢查方式**：✅ **code-driven（v2.8.0, S#83 PR #173）** — `scripts/tools/lint/check_hardcode_tenant.py` 偵測 PromQL label selector `{tenant="<literal>"}` / `{tenant_id="<literal>"}` 樣式於 production 路徑：掃描根目錄是腳本的 `_DEFAULT_SCAN_ROOTS`（`components/`、`scripts/`、`rule-packs/`、`helm/`），再由 `_is_excluded_path` 排除 `tests/`、`testdata/`、`fixtures/`、`examples/` 目錄與 `test_*`、`*_test.*` 檔。hook 設了 `pass_filenames: false`，`files:` 只決定何時跑；它與掃描根目錄由 `tests/lint/test_check_hardcode_tenant.py::TestScopeParity` 對齊。Per-line escape：`<!-- hardcode-tenant: ignore -->`（3-line lookback）。**範圍限縮**：只抓 PromQL label selector 的 `=` exact-match；regex `=~` / 否定 `!=` 不在 scope；docstring 例子 / Python f-string template / 註解列自動忽略。其他 hardcoded tenant id 形式（如 Go 變數預設值、CLI 範例字串）暫由 reviewer 把關。
 
 ### 3. 三態：Custom / Default（省略）/ Disable
 

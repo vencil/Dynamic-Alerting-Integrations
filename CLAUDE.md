@@ -55,7 +55,7 @@ CLAUDE_CODE_REMOTE=true CLAUDE_PROJECT_DIR="$PWD" bash .claude/hooks/session-sta
 6. **禁止直推 main** — 一律 branch → PR → owner 明示後 merge。pre-push hook 攔截（`scripts/ops/protect_main_push.sh` + `require_preflight_pass.sh`）。
 7. **禁止對掛載路徑用 `sed -i`** — 會截斷缺少 EOF 換行的檔案。用 Read+Edit 或 pipe。
 8. **Doc-as-Code** — 影響 API / schema / CLI 的變更須同步 changelog + `CLAUDE.md` + `README.md`。changelog 一律寫成 `changelog.d/` 片段檔：`CHANGELOG.md` 的 `[Unreleased]` 已凍結，往裡面新增條目會被 `changelog-format` 擋下（[#2102](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2102)；格式見 [`changelog.d/README.md`](changelog.d/README.md)）。
-9. **Tenant-Agnostic** — Go / PromQL / fixture 禁止 hardcode tenant id（例如 `db-a`）。
+9. **Tenant-Agnostic** — 產品程式碼與規則禁止 hardcode tenant id（例如 `db-a`）。**路徑範圍**以 `check_hardcode_tenant.py` 的 `_DEFAULT_SCAN_ROOTS` 減去 `_is_excluded_path` 為準（hook 的 `files:` 只決定何時跑，兩者由 `TestScopeParity` 對齊）：promtool 測試輸入與其他測試資料不在此列。⚠️ hook 只抓 PromQL label selector 的 `=` 字面值；Go 預設值、CLI 範例字串等其他寫法同樣禁止，由 reviewer 把關。詳 [`dev-rules.md` §2](docs/internal/dev-rules.md)。
 
 完整規範（受眾是 contributor／人）見 [`dev-rules.md`](docs/internal/dev-rules.md)。
 
