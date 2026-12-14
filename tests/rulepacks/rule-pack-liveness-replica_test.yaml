@@ -138,11 +138,11 @@ tests:
               pack: mariadb
             exp_annotations:
               platform_summary: "[] t2: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
-              platform_summary_zh: "[] t2：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
+              platform_summary_zh: "[] t2：沒有任何 mariadb exporter 在 3 分鐘內回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t2 (mariadb)"
               summary_zh: "租戶 t2 (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant t2 has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
-              description_zh: "租戶 t2 的 mariadb exporter 已 3 分鐘沒有在 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
+              description_zh: "租戶 t2 沒有任何 mariadb exporter 在 3 分鐘內於 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -172,11 +172,11 @@ tests:
               pack: mariadb
             exp_annotations:
               platform_summary: "[] t1: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
-              platform_summary_zh: "[] t1：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
+              platform_summary_zh: "[] t1：沒有任何 mariadb exporter 在 3 分鐘內回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t1 (mariadb)"
               summary_zh: "租戶 t1 (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant t1 has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
-              description_zh: "租戶 t1 的 mariadb exporter 已 3 分鐘沒有在 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
+              description_zh: "租戶 t1 沒有任何 mariadb exporter 在 3 分鐘內於 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -234,11 +234,11 @@ tests:
               pack: mariadb
             exp_annotations:
               platform_summary: "[] t1: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
-              platform_summary_zh: "[] t1：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
+              platform_summary_zh: "[] t1：沒有任何 mariadb exporter 在 3 分鐘內回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t1 (mariadb)"
               summary_zh: "租戶 t1 (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant t1 has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
-              description_zh: "租戶 t1 的 mariadb exporter 已 3 分鐘沒有在 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
+              description_zh: "租戶 t1 沒有任何 mariadb exporter 在 3 分鐘內於 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -303,11 +303,11 @@ tests:
               pack: mariadb
             exp_annotations:
               platform_summary: "[] t1: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
-              platform_summary_zh: "[] t1：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
+              platform_summary_zh: "[] t1：沒有任何 mariadb exporter 在 3 分鐘內回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t1 (mariadb)"
               summary_zh: "租戶 t1 (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant t1 has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
-              description_zh: "租戶 t1 的 mariadb exporter 已 3 分鐘沒有在 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
+              description_zh: "租戶 t1 沒有任何 mariadb exporter 在 3 分鐘內於 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -485,11 +485,11 @@ tests:
               pack: mariadb
             exp_annotations:
               platform_summary: "[] t1: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
-              platform_summary_zh: "[] t1：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
+              platform_summary_zh: "[] t1：沒有任何 mariadb exporter 在 3 分鐘內回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t1 (mariadb)"
               summary_zh: "租戶 t1 (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant t1 has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
-              description_zh: "租戶 t1 的 mariadb exporter 已 3 分鐘沒有在 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
+              description_zh: "租戶 t1 沒有任何 mariadb exporter 在 3 分鐘內於 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 mariadb，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
               runbook_url: ""
               owner: ""
               tier: ""
