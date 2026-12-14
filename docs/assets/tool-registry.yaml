@@ -969,8 +969,12 @@ icons:
 # Hub 首屏的角色入口（?role=<role>）。audience: 是這個角色看得到的工具
 # audience；tasks: 是選了角色後首屏列出的主任務，固定 3 個，每個都要是
 # 這個角色看得到的公開工具（check_hub_registry.py 守著）。
+# 這裡是角色唯一的定義：入門精靈（wizard）的角色選項也在 build 時由這裡注入
+# （tools/portal/registry-entries.mjs），icon: 是精靈角色卡上的圖示字元。
+# 角色不能取名 all：網址的 ?role=all 是「看全部」的保留值。
 roles:
 - role: tenant
+  icon: 👥
   title:
     en: Tenant
     zh: 租戶
@@ -993,6 +997,7 @@ roles:
       en: Work out a threshold
       zh: 算出合適的閾值
 - role: platform
+  icon: ⚙️
   title:
     en: Platform engineer
     zh: 平台工程師
@@ -1016,6 +1021,7 @@ roles:
       en: Operate tenants
       zh: 管理租戶
 - role: domain
+  icon: 🗄️
   title:
     en: Domain expert
     zh: 領域專家

@@ -53,7 +53,8 @@ import { fileURLToPath } from 'node:url';
 // #3669: the strip, loader and JSX settings the syntax lint reads the same way.
 import { stripFrontmatter, loaderFor, TRANSFORM_OPTIONS } from './esbuild-shared.mjs';
 import {
-  ENTRY_NS, loadHubSections, loadRegistry, publicRegistry, registryEntryPlugin, registryEntryPoints,
+  ENTRY_NS, loadHubSections, loadRegistry, publicRegistry, registryDefines, registryEntryPlugin,
+  registryEntryPoints,
 } from './registry-entries.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -152,6 +153,8 @@ function buildConfig(entryPoints, tools, { watch = false } = {}) {
     // §1 of the v2.8.0 lessons (the `define` + side-effect global counter-example).
     define: {
       'process.env.NODE_ENV': '"production"',
+      // The registry's roles:, the one definition of the roles (#4839).
+      ...registryDefines(),
     },
     minify: !watch,
     logLevel: 'info',

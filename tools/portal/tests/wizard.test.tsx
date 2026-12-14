@@ -4,23 +4,33 @@
  * Two halves. The routing table (src/getting-started/wizard/journeys.js) is
  * data, so its shape is held here: every tool it opens is a registry key,
  * every document it opens exists (with its English twin), every goal has one
- * to three steps. Then the component: choosing walks the steps, a link (or a
- * jsx-loader alias redirect) opens at a goal, ticks persist in localStorage,
- * and the retired onboarding keys land on choices the wizard has.
+ * to three steps, and its goals are keyed by exactly the tool registry's
+ * roles (the roles themselves are the registry's, defined at build time:
+ * src/getting-started/wizard/roles.js, #4839). Then the component: choosing
+ * walks the steps, a link (or a jsx-loader alias redirect) opens at a goal,
+ * ticks persist in localStorage, and the retired onboarding keys land on
+ * choices the wizard has.
  *
  * jsdom, window.__t = English (test-setup.ts).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { readFileSync, existsSync } from 'node:fs';
+import { load } from 'js-yaml';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import GettingStartedWizard from '../src/getting-started/wizard.jsx';
-import { ROLES, GOALS, stepHref } from '../src/getting-started/wizard/journeys.js';
+import { GOALS, stepHref } from '../src/getting-started/wizard/journeys.js';
+import { ROLES } from '../src/getting-started/wizard/roles.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(__dirname, '../../../');
 const read = (rel: string) => readFileSync(resolve(REPO, rel), 'utf8');
+
+// The registry's roles:, read from the YAML here (not through the build's
+// define), so a define that drifted from the registry is caught.
+type RegistryRole = { role: string; icon: string; title: { en: string; zh: string }; desc: { en: string; zh: string } };
+const REGISTRY_ROLES = (load(read('docs/assets/tool-registry.yaml')) as { roles: RegistryRole[] }).roles;
 
 const REGISTRY_KEYS = new Set(
   [...read('docs/assets/tool-registry.yaml').matchAll(/^- key: ([a-z0-9-]+)$/gm)].map((m) => m[1]),
@@ -47,12 +57,23 @@ describe('getting-started routing table', () => {
     expect(REGISTRY_KEYS.size).toBeGreaterThan(20);
   });
 
-  it('has the three roles, each with three to five goals', () => {
-    expect(ROLES.map((r: any) => r.id)).toEqual(['tenant', 'platform', 'domain']);
-    for (const r of ROLES as any[]) {
-      const n = (GOALS as any)[r.id].length;
-      expect(n, r.id).toBeGreaterThanOrEqual(3);
-      expect(n, r.id).toBeLessThanOrEqual(5);
+  it('the roles are the registry\'s roles:, in its order and wording, with its icons', () => {
+    expect(REGISTRY_ROLES.length).toBeGreaterThan(0);
+    expect(ROLES).toEqual(REGISTRY_ROLES.map((r) => ({
+      id: r.role, icon: r.icon, label: r.title.en, desc: r.desc.en,
+    })));
+  });
+
+  it('every goal is keyed by a registry role, and every registry role has three to five goals', () => {
+    const roleIds = REGISTRY_ROLES.map((r) => r.role);
+    for (const id of Object.keys(GOALS)) {
+      expect(roleIds, `GOALS.${id} is not a role of tool-registry.yaml roles:`).toContain(id);
+    }
+    for (const id of roleIds) {
+      const goals = (GOALS as any)[id];
+      expect(goals, `registry role ${id} has no goals in journeys.js`).toBeDefined();
+      expect(goals.length, id).toBeGreaterThanOrEqual(3);
+      expect(goals.length, id).toBeLessThanOrEqual(5);
     }
   });
 
@@ -111,6 +132,13 @@ describe('GettingStartedWizard', () => {
   it('starts at the role step; later steps cannot be reached yet', () => {
     render(<GettingStartedWizard />);
     expect(current()).toBe('Role');
+    // The role cards are the registry's roles, as the registry words them.
+    for (const r of REGISTRY_ROLES) {
+      const card = screen.getByTestId(`gs-role-${r.role}`);
+      expect(card).toHaveTextContent(r.icon);
+      expect(card).toHaveTextContent(r.title.en);
+      expect(card).toHaveTextContent(r.desc.en);
+    }
     expect(screen.getByTestId('gs-step-goal')).toBeDisabled();
     // Picking a card moves on: no inert Back or disabled Next, a hint instead.
     expect(screen.queryByTestId('gs-next')).toBeNull();

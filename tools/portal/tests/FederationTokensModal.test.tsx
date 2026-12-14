@@ -437,19 +437,64 @@ describe('FederationTokensModal — expiry and rotation', () => {
     return a;
   }
 
-  it('says how long each token has left, and marks one within 7 days as expiring soon', async () => {
+  const hoursAt = (h: number) => at(h / 24);
+
+  it('says how long each token has left, and marks one with under a third of its lifetime left', async () => {
     openAt(api({
       list: vi.fn(() => Promise.resolve(ok([
-        record({ token_id: 'far', expires_at: at(30) }),
-        record({ token_id: 'near', expires_at: at(3.5) }),
-        record({ token_id: 'hours', expires_at: at(0.25) }),
+        // tenant-api's default 4h token, just issued: a whole lifetime left
+        record({ token_id: 'fresh-4h', issued_at: hoursAt(-0.25), expires_at: hoursAt(3.75) }),
+        // the same 4h token with 1h left (< 4h/3)
+        record({ token_id: 'late-4h', issued_at: hoursAt(-3), expires_at: hoursAt(1) }),
+        // a 90-day token with 80.5 days left: far from a third, so not marked
+        record({ token_id: 'long', issued_at: at(-9.5), expires_at: at(80.5) }),
+        // a 90-day token with 29 days left (< 30)
+        record({ token_id: 'long-late', issued_at: at(-61), expires_at: at(29) }),
       ]))),
     }));
     const rows = await screen.findAllByTestId('fed-row');
-    expect(within(rows[0]).getByTestId('fed-expiry').textContent).toBe('30 days left');
+    expect(within(rows[0]).getByTestId('fed-expiry').textContent).toMatch(/under a day left \(about 4 h\)/);
     expect(within(rows[0]).queryByTestId('fed-expiring')).toBeNull();
-    expect(within(rows[1]).getByTestId('fed-expiring').textContent).toBe('Expires soon: 3 days left');
-    expect(within(rows[2]).getByTestId('fed-expiring').textContent).toMatch(/under a day left \(about 6 h\)/);
+    expect(within(rows[1]).getByTestId('fed-expiring').textContent).toMatch(/^Expires soon: under a day left \(about 1 h\)/);
+    expect(within(rows[2]).getByTestId('fed-expiry').textContent).toBe('80 days left');
+    expect(within(rows[2]).queryByTestId('fed-expiring')).toBeNull();
+    expect(within(rows[3]).getByTestId('fed-expiring').textContent).toBe('Expires soon: 29 days left');
+  });
+
+  it('a third is the boundary: exactly a third left is not marked', async () => {
+    openAt(api({
+      list: vi.fn(() => Promise.resolve(ok([
+        record({ token_id: 'third', issued_at: hoursAt(-2), expires_at: hoursAt(1) }),
+      ]))),
+    }));
+    const [row] = await screen.findAllByTestId('fed-row');
+    expect(within(row).queryByTestId('fed-expiring')).toBeNull();
+    expect(within(row).getByTestId('fed-expiry')).toBeInTheDocument();
+  });
+
+  it('an expired token is marked Expired', async () => {
+    openAt(api({
+      list: vi.fn(() => Promise.resolve(ok([
+        record({ token_id: 'gone', issued_at: hoursAt(-5), expires_at: hoursAt(-1) }),
+      ]))),
+    }));
+    const [row] = await screen.findAllByTestId('fed-row');
+    expect(within(row).getByTestId('fed-expiring').textContent).toBe('Expired');
+  });
+
+  it('without a usable issued_at there is no lifetime to take a third of: time left shown, not marked', async () => {
+    openAt(api({
+      list: vi.fn(() => Promise.resolve(ok([
+        record({ token_id: 'no-issued', issued_at: undefined, expires_at: hoursAt(0.5) }),
+        record({ token_id: 'bad-issued', issued_at: 'not a time', expires_at: hoursAt(0.5) }),
+        record({ token_id: 'issued-after', issued_at: hoursAt(2), expires_at: hoursAt(0.5) }),
+      ]))),
+    }));
+    const rows = await screen.findAllByTestId('fed-row');
+    for (const row of rows) {
+      expect(within(row).queryByTestId('fed-expiring')).toBeNull();
+      expect(within(row).getByTestId('fed-expiry').textContent).toMatch(/under a day left/);
+    }
   });
 
   it('the ended section always says its record is best effort', async () => {
