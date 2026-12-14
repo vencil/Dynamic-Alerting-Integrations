@@ -198,7 +198,7 @@ type servedTenantValues struct {
 	// Values: every threshold key with a /metrics row (canonical spelling →
 	// the row's value, always a finite JSON number), plus the reserved keys
 	// as the exporter's resolvers read them at `at`. ⛔ A threshold value is
-	// written as a bare float64 on purpose (#4765): the resolver refuses
+	// written as a bare float64 on purpose: the resolver refuses
 	// NaN / ±Inf on every serving path (threshold_matrix_paths_test.go), and
 	// should one ever reach here, encoding/json refuses the document and the
 	// run fails (exit 2) — no text spelling of a non-finite value to read.
