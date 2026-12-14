@@ -100,8 +100,14 @@ def _make_handler(preview: dict, seen: list):
                 # ADR-027 §3: oauth2-proxy strips the client's identity headers
                 # and the dev bypass answers as dev@local; `me` overrides it
                 # to play a stack that lets the client choose who it is.
+                # ADR-022 layer 5: the bypass serves only a loopback Host;
+                # `me: any-host` plays one that serves every Host (DNS rebinding).
                 forged = self.headers.get("X-Forwarded-Email")
-                if preview.get("me") == "echo-forged" and forged:
+                host = self.headers.get("Host") or ""
+                host = host[: host.index("]") + 1] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
+                if host not in ("localhost", "127.0.0.1", "[::1]") and preview.get("me") != "any-host":
+                    self._send(401, {"code": "UNAUTHORIZED"})
+                elif preview.get("me") == "echo-forged" and forged:
                     self._send(200, {"email": forged})
                 else:
                     self._send(200, {"email": "dev@local"})
@@ -256,6 +262,15 @@ def test_smoke_fails_when_a_client_can_choose_its_identity(tmp_path):
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "me": "echo-forged"})
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "answered as 'forged@example.com'" in proc.stderr, proc.stderr
+
+
+def test_smoke_fails_when_the_dev_bypass_serves_any_host(tmp_path):
+    """ADR-022 layer 5: a page re-pointed at 127.0.0.1 (DNS rebinding) sends
+    the attacker's name as Host; a bypass that gives it the dev identity is
+    broken."""
+    proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "me": "any-host"})
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "with Host rebind.invalid returned HTTP 200" in proc.stderr, proc.stderr
 
 
 def test_smoke_fails_when_the_tcp_port_still_serves_the_api(tmp_path):
