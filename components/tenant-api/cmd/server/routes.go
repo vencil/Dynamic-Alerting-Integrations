@@ -260,8 +260,9 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			Method(http.MethodPost, "/tenants/batch", handler.WithQuery(handler.BatchQuery, handler.BatchTenants(deps)))
 
 		// Group management (v2.5.0) — RBAC-filtered list. Every group route
-		// decides per member (groupVisible; PUT/DELETE also need write on every
-		// member), so the write routes take the any-tenant WRITE gate (#2520).
+		// decides per member (groupVisible; DELETE needs write on every member,
+		// a PUT edit on one, a member route on that member — #4839), so the
+		// write routes take the any-tenant WRITE gate (#2520).
 		r.With(anyTenantRead).
 			Method(http.MethodGet, "/groups", handler.WithQuery(handler.NoQuery, handler.ListGroups(deps)))
 
@@ -277,6 +278,14 @@ func buildRouter(rd routerDeps) *chi.Mux {
 
 			r.With(handler.AcceptPathID(handler.Group), anyTenantRead).
 				Method(http.MethodPost, "/batch", handler.WithQuery(handler.BatchQuery, handler.GroupBatch(deps)))
+
+			// Members one at a time (#4839): write on that tenant, inside the
+			// handler; the group must be visible.
+			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(), anyTenantWrite).
+				Method(http.MethodPut, "/members/{tenant}", handler.WithQuery(handler.NoQuery, handler.PutGroupMember(deps)))
+
+			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(), anyTenantWrite).
+				Method(http.MethodDelete, "/members/{tenant}", handler.WithQuery(handler.NoQuery, handler.DeleteGroupMember(deps)))
 		})
 
 		// Saved Views (v2.5.0 Phase C). ⛔ Platform "*" gate on purpose (#2520):

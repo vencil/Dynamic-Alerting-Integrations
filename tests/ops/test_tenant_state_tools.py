@@ -339,13 +339,26 @@ def test_offboard_lists_every_state_reference(tmp_path, state_show):
     conf = _confd(tmp_path)
     can_proceed, report = ot.run_precheck("db-a", str(conf), _load(state_show(RECORDS), lang="en"))
     text = "\n".join(report)
-    assert "群組 g-fin 的成員" in text and "PUT /api/v1/groups/g-fin" in text
+    # #4839: the member is removed through its own route, not a whole-group PUT.
+    assert "群組 g-fin 的成員" in text and "DELETE /api/v1/groups/g-fin/members/db-a" in text
+    assert "PUT /api/v1/groups" not in text
     assert "g-other" not in text
     assert "view v-a 的 filters（tenant）" in text and "v-prod" not in text
     assert "federation 子集紀錄 _federation.db-a.yaml" in text
     assert "AccountID 配發 1000" in text
     assert "未判定" not in text
     assert can_proceed  # references are warnings: cleaned through the API after the file goes
+
+
+def test_offboard_points_a_sole_member_to_deleting_the_group(tmp_path, state_show):
+    """#4839: a group's only member cannot be removed (409 GROUP_LAST_MEMBER),
+    so for it the call named is the group's own DELETE."""
+    conf = _confd(tmp_path)
+    records = {**RECORDS, "_groups.yaml": "groups:\n  g-solo:\n    label: Solo\n    members: [db-a]\n"}
+    _, report = ot.run_precheck("db-a", str(conf), _load(state_show(records), lang="en"))
+    line = next(ln for ln in report if "群組 g-solo 的成員" in ln)
+    assert "DELETE /api/v1/groups/g-solo" in line and "/members/" not in line, line
+    assert "唯一成員" in line, line
 
 
 def test_offboard_without_state_is_undetermined(tmp_path):

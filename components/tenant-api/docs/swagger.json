@@ -556,7 +556,7 @@
         },
         "/api/v1/groups/{id}": {
             "get": {
-                "description": "Returns a tenant group by ID. source_hash is the base hash to send as X-DA-Base-Hash on PUT or\nDELETE (#4828); it is withheld (source_hash_withheld) when the group has members the caller cannot read.",
+                "description": "Returns a tenant group by ID, with only the members the caller can read. source_hash is the base\nhash to send as X-DA-Base-Hash on PUT or DELETE (#4828); it covers label, description and filters, not\nmembers (#4839).",
                 "produces": [
                     "application/json"
                 ],
@@ -595,6 +595,7 @@
                 }
             },
             "put": {
+                "description": "Creates the group (members required) or edits an existing one's label, description and filters, keeping\nits members (#4839, breaking: members are refused on an existing group; change them one at a time with\nPUT / DELETE /api/v1/groups/{id}/members/{tenant}).",
                 "consumes": [
                     "application/json"
                 ],
@@ -604,7 +605,7 @@
                 "tags": [
                     "groups"
                 ],
-                "summary": "Create or update a group",
+                "summary": "Create a group, or edit its label, description and filters",
                 "parameters": [
                     {
                         "type": "string",
@@ -615,7 +616,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Optimistic concurrency (#4828): the source_hash GET /api/v1/groups/{id} returned. 409 CONFLICT if the group changed since, or no longer exists; absent: no check (create, or an unconditional replace); 400 when malformed or given on two lines",
+                        "description": "Optimistic concurrency (#4828): the source_hash GET /api/v1/groups/{id} returned. 409 CONFLICT if the group's label, description or filters changed since, or it no longer exists; absent: no check; 400 when malformed or given on two lines",
                         "name": "X-DA-Base-Hash",
                         "in": "header"
                     },
@@ -636,13 +637,13 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid id or body; members must list at least one tenant (an empty group is removed with DELETE), each a writable tenant id, none twice; or a malformed X-DA-Base-Hash",
+                        "description": "Invalid id or body; or a malformed X-DA-Base-Hash. INVALID_BODY on members: creating a group needs at least one member, each a writable tenant id, none twice; an existing group's PUT carries no members (#4839)",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "403": {
-                        "description": "The caller may not write a member tenant (of the request, or of the visible stored group)",
+                        "description": "Create: the caller may not write a member the request names. Edit: the caller may write none of the group's members",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -858,6 +859,160 @@
                     },
                     "503": {
                         "description": "Service unavailable: the write plane is busy (WRITE_OVERLOADED) or the forge is degraded (FORGE_UNAVAILABLE). Also, for every write that changes a conf.d file (#2903, ADR-036 §5): code VALIDATOR_UNAVAILABLE when the route generator container cannot judge (reason unreachable, bad_response, tool_fault, generator_too_old, internal_error), or POLICY_UNAVAILABLE when its deployment policy file is unusable (reason policy_unusable, or policy_unreadable for tenant-api's own copy); Retry-After; nothing written. In PR/MR write-back mode, code GIT_PUSH_FAILED (#1724) when pushing the batch branch to the config repository failed, a timeout included: the whole batch fails, no PR/MR opened, Retry-After (the branch may be left on origin without a PR/MR). Also code UPSTREAM_ERROR (#1535, #3173) when a synchronous batch was stopped before anything of it was committed: the request was cancelled or reached its deadline, or a git command hit its own deadline (TENANT_API_GIT_TIMEOUT) and the server read the branch back unmoved; nothing written, safe to retry. And code WRITE_OUTCOME_UNKNOWN (#3202) when updating the branch failed and the server could not read the branch back: unlike the cases above the batch may already be committed, so refresh to see whether it was before retrying (an async task says the same in its error)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/groups/{id}/members/{tenant}": {
+            "put": {
+                "description": "Adds the tenant to the group (#4839); a tenant already a member is the same 200 with nothing written.\nNeeds write permission on that tenant, and a group the caller can see. Answers the group as GET does.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "summary": "Add a member to a group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Group ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Member tenant ID",
+                        "name": "tenant",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.GroupResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid group or tenant id; or the group already holds 1000 members",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "The caller may not write the tenant",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "No such group, or one the caller cannot see",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "A state write lost a race (CONFLICT; retry)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "507": {
+                        "description": "Insufficient Storage",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Removes the tenant from the group (#4839); a tenant that is not a member is the same 200 with nothing\nwritten. Needs write permission on that tenant, and a group the caller can see. The group's only member\nis refused with 409 GROUP_LAST_MEMBER: delete the group with DELETE /api/v1/groups/{id} instead.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "summary": "Remove a member from a group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Group ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Member tenant ID",
+                        "name": "tenant",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.GroupResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid group or tenant id",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "The caller may not write the tenant",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "No such group, or one the caller cannot see",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Code GROUP_LAST_MEMBER: the tenant is the group's only member — delete the group instead; nothing written. Otherwise a state write lost a race (CONFLICT; retry)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "507": {
+                        "description": "Insufficient Storage",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -2317,6 +2472,7 @@
                 "STATE_FULL",
                 "STATE_RELOAD_FAILED",
                 "GROUP_ID_UNAVAILABLE",
+                "GROUP_LAST_MEMBER",
                 "UPSTREAM_ERROR",
                 "NOT_IMPLEMENTED",
                 "SIMULATE_NOT_PROVIDED",
@@ -2369,6 +2525,7 @@
                 "StateFull",
                 "StateReloadFailed",
                 "GroupIDUnavailable",
+                "GroupLastMember",
                 "Upstream",
                 "NotImplemented",
                 "SimulateNotProvided",
@@ -3595,12 +3752,8 @@
                     }
                 },
                 "source_hash": {
-                    "description": "SourceHash is the group's base hash for optimistic concurrency\n(#4828): send it back as the X-DA-Base-Hash header of PUT or DELETE\n/api/v1/groups/{id}, which answer 409 CONFLICT when the group has\nchanged since. It covers the group as stored — every member,\nincluding those the caller cannot read — so it is shown only to a\ncaller who can read every member; for anyone else it is empty and\nsource_hash_withheld is true.",
+                    "description": "SourceHash is the group's base hash for optimistic concurrency\n(#4828): send it back as the X-DA-Base-Hash header of PUT or DELETE\n/api/v1/groups/{id}, which answer 409 CONFLICT when the group has\nchanged since. It covers label, description and filters only — not\nmembers (#4839: members change one at a time through\n/groups/{id}/members/{tenant}) — so it says nothing about members the\ncaller cannot read, and every caller who sees the group is shown it.",
                     "type": "string"
-                },
-                "source_hash_withheld": {
-                    "description": "SourceHashWithheld is true, with source_hash empty, when the group\nhas members the caller cannot read (#4828): the hash covers them, so\nit would confirm a guess of the hidden member ids offline. Such a\ncaller cannot write the group either (a write needs write permission\non every stored member), so the hash has no use to them.",
-                    "type": "boolean"
                 }
             }
         },
@@ -3734,7 +3887,7 @@
                     }
                 },
                 "id": {
-                    "description": "ID is optional (absent or null: not checked); a string must equal the\nid in the URL (else 400), so\na GroupResponse sent back as it came is a valid PUT (#4714).",
+                    "description": "ID is optional (absent or null: not checked); a string must equal the\nid in the URL (else 400) (#4714).",
                     "type": "string",
                     "x-nullable": true
                 },
@@ -3744,21 +3897,16 @@
                     "minLength": 1
                 },
                 "members": {
-                    "description": "At least one member (#3123): an empty group has nothing to authorize a\nreader or writer against. Emptying a group is a DELETE.",
+                    "description": "Members are the initial members of a group this PUT CREATES: required\nthen, at least one (#3123: an empty group has nothing to authorize a\nreader or writer against). On a group that already exists they are\nrefused (400, #4839): members change one at a time through PUT and\nDELETE /api/v1/groups/{id}/members/{tenant}.",
                     "type": "array",
                     "maxItems": 1000,
-                    "minItems": 1,
                     "items": {
                         "type": "string"
                     }
                 },
                 "source_hash": {
-                    "description": "SourceHash is accepted and IGNORED, so a GroupResponse sent back as it\ncame stays a valid PUT (#4714). The base hash a write is gated on is\nthe X-DA-Base-Hash header only (#4828), as on every other write that\ntakes one.",
+                    "description": "SourceHash is accepted and IGNORED (#4714). The base hash a write is\ngated on is the X-DA-Base-Hash header only (#4828), as on every other\nwrite that takes one.",
                     "type": "string"
-                },
-                "source_hash_withheld": {
-                    "description": "SourceHashWithheld is accepted and ignored, as source_hash is (#4714).",
-                    "type": "boolean"
                 }
             },
             "additionalProperties": false

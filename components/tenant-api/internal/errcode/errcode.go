@@ -106,14 +106,21 @@ const (
 	// not load into the snapshot it serves reads from (#1073): reads miss the
 	// write until the next periodic reload. The envelope carries committed:
 	// true. It needs no resend: the next periodic reload loads it. A resend
-	// loads it at once (these writes replace or delete by id), but a resent
-	// PUT also overwrites any change made in between, and a resent DELETE
-	// answers 404 once a reload has loaded the delete.
+	// that writes loads it at once, but a resent PUT also overwrites any
+	// change made in between, a resent group create answers 400 (the group
+	// exists; #4839) and a resent DELETE answers 404 once a reload has loaded
+	// the delete.
 	StateReloadFailed Code = "STATE_RELOAD_FAILED"
 	// GroupIDUnavailable marks the 409 of a PUT /groups/{id} whose id is
 	// held by a group the caller cannot see (#3123). It is NOT CONFLICT:
 	// retrying this one cannot succeed — the caller must pick another id.
 	GroupIDUnavailable Code = "GROUP_ID_UNAVAILABLE"
+	// GroupLastMember marks the 409 of DELETE /groups/{id}/members/{tenant}
+	// for the group's only member (#4839): a group keeps at least one member
+	// (#3123), so the request must change — delete the group itself with
+	// DELETE /groups/{id}. Not CONFLICT: a retry of the same request cannot
+	// succeed. Nothing was written.
+	GroupLastMember Code = "GROUP_LAST_MEMBER"
 	// Upstream marks a 502/503 a resend may get past: a dependency
 	// (tenant-api's state store, the forge's PR/MR creation, a proxied
 	// Prometheus, the git config read) failed this time, the server is
@@ -431,6 +438,7 @@ var codeTable = []codeRow{
 	{StateFull, RemedyOperator},
 	{StateReloadFailed, RemedyRefresh},
 	{GroupIDUnavailable, RemedyChooseOther},
+	{GroupLastMember, RemedyFixRequest},
 	{Upstream, RemedyRetryAfter},
 	{NotImplemented, RemedyOperator},
 	{SimulateNotProvided, RemedyOperator},

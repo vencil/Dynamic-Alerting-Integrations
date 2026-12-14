@@ -7,8 +7,10 @@ purpose: |
   (useGroupMutations); this only collects the input. While one is in
   flight (`busy`) the controls are off.
 
-  A group keeps one member at least (tenant-api refuses an empty group):
-  the last member has no Remove; the group is deleted instead.
+  A group keeps one member at least (tenant-api refuses an empty group). Every
+  member shown has Remove: the members shown are only those the caller can
+  read, so tenant-api judges the last one (409 GROUP_LAST_MEMBER, whose
+  message says to delete the group instead; #4839).
 
   Loaded on first use (tenant-manager.jsx lazy-imports it).
 
@@ -127,7 +129,7 @@ function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, 
         {members.map((m) => (
           <li key={m} style={memberChip} data-testid={`group-member-${m}`}>
             {m}
-            {canWrite && members.length > 1 ? (
+            {canWrite ? (
               <button
                 type="button"
                 style={removeBtn}
@@ -142,11 +144,6 @@ function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, 
           </li>
         ))}
       </ul>
-      {canWrite && members.length === 1 && (
-        <p style={hint} data-testid="group-last-member">
-          {t('群組至少要有一個成員；要清空就刪除群組。', 'A group keeps one member at least; to empty it, delete the group.')}
-        </p>
-      )}
 
       {canWrite && (
         <div style={{ ...row, marginTop: 'var(--da-space-3)', justifyContent: 'flex-start' }}>

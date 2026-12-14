@@ -334,8 +334,14 @@ def check_state_references(tenant, state, config_dir=None):
         for gid, g in sorted(state.groups().items()):
             members = [str(m) for m in (g.get("members") or [])]
             if tenant in members:
-                refs.append((f"群組 {safe_label(gid)} 的成員",
-                             f"PUT /api/v1/groups/{safe_label(gid)}（members 移除 {safe_label(tenant)}）"))
+                # #4839: a member is removed on its own; the group's only
+                # member cannot be (409 GROUP_LAST_MEMBER) — the group goes.
+                if any(m != tenant for m in members):
+                    call = (f"DELETE /api/v1/groups/{safe_label(gid)}/members/{safe_label(tenant)}")
+                else:
+                    call = (f"DELETE /api/v1/groups/{safe_label(gid)}（{safe_label(tenant)} 是唯一成員，"
+                            f"群組不能沒有成員：刪除整個群組）")
+                refs.append((f"群組 {safe_label(gid)} 的成員", call))
     if state.problem(KEY_VIEWS) is None:
         for vid, v in sorted(state.views().items()):
             filters = v.get("filters") or {}

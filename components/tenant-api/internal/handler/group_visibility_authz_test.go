@@ -70,29 +70,41 @@ func storedMembers(t *testing.T, f *orgEnfFixture, groupID string) []string {
 	return g.Members
 }
 
-// #1529: PUT may not drop a stored member the caller cannot write. The
-// two-step sequence from the issue — PUT the foreign member out, then DELETE
-// the now-"clean" group — is refused at the first step.
-func TestPutGroup_StoredMembersGateTheReplace(t *testing.T) {
+// #1529 / #4839: a stored member the caller cannot write cannot be dropped.
+// The two-step sequence from #1529 — strip the foreign member, then DELETE
+// the now-"clean" group — is refused at the first step whichever way it is
+// tried: a PUT carrying members is a 400 (an existing group's members are not
+// replaced), and removing the member through the member route needs write on
+// it (403). The DELETE still needs write on every member.
+func TestGroup_ForeignMemberCannotBeStripped(t *testing.T) {
 	t.Parallel()
 	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": visGroupsYAML})
 	d := f.deps()
 
 	w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-mixed",
 		`{"label":"x","members":["`+orgEnfTenantIn+`"]}`)
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("PUT dropping a foreign member: status = %d, want 403; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"field":"members"`) {
+		t.Fatalf("PUT dropping a foreign member: status = %d, want 400 on members; body=%s", w.Code, w.Body.String())
 	}
 	if strings.Contains(w.Body.String(), orgEnfTenantOut) {
-		t.Errorf("403 names a member the caller cannot read (#1531): %s", w.Body.String())
+		t.Errorf("400 names a member the caller cannot read (#1531): %s", w.Body.String())
 	}
-	if !strings.Contains(w.Body.String(), "cannot view") {
-		t.Errorf("403 does not say a hidden member blocked it: %s", w.Body.String())
+
+	req := newRequestWithChiParams("DELETE", "/api/v1/groups/g-mixed/members/"+orgEnfTenantOut,
+		map[string]string{"id": "g-mixed", MemberParam: orgEnfTenantOut})
+	req = orgEnfIdentity(req, orgEnfMemberOrg)
+	rec := httptest.NewRecorder()
+	wrapWithRBACMiddleware(DeleteGroupMember(d), f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("DELETE of the foreign member: status = %d, want 403; body=%s", rec.Code, rec.Body.String())
 	}
 
 	w = visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-mixed", "")
 	if w.Code != http.StatusForbidden {
 		t.Errorf("DELETE after the refused PUT: status = %d, want 403; body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "cannot view") || strings.Contains(w.Body.String(), orgEnfTenantOut) {
+		t.Errorf("DELETE's 403 should say a hidden member blocked it, without naming it (#1531): %s", w.Body.String())
 	}
 	if got := storedMembers(t, f, "g-mixed"); len(got) != 2 {
 		t.Errorf("g-mixed members on disk = %v, want both still there", got)
@@ -104,20 +116,20 @@ func TestPutGroup_StoredMembersGateTheReplace(t *testing.T) {
 
 // #1529: `members: []` used to skip the member check entirely
 // (tenantsLackingPermission returns nil for an empty list), so it could empty a
-// group the caller cannot even see. #3123: an empty member list is now refused
-// outright (400); TestIssue3123_PutGroup_InvisibleExistingGroupIs409 covers a
-// non-empty PUT over a group the caller cannot see.
+// group the caller cannot even see. #3123 / #4839: over a group the caller
+// cannot see it is the fixed 409 GROUP_ID_UNAVAILABLE, naming nothing — the
+// visibility check answers before anything about the stored group.
 func TestPutGroup_EmptyMembersCannotStripAForeignGroup(t *testing.T) {
 	t.Parallel()
 	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": visGroupsYAML})
 	d := f.deps()
 
 	w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-out", `{"label":"x","members":[]}`)
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "GROUP_ID_UNAVAILABLE") {
+		t.Fatalf("status = %d, want 409 GROUP_ID_UNAVAILABLE; body=%s", w.Code, w.Body.String())
 	}
 	if strings.Contains(w.Body.String(), orgEnfTenantOut) {
-		t.Errorf("403 names a member the caller cannot read: %s", w.Body.String())
+		t.Errorf("answer names a member the caller cannot read: %s", w.Body.String())
 	}
 	if got := storedMembers(t, f, "g-out"); len(got) != 1 || got[0] != orgEnfTenantOut {
 		t.Errorf("g-out members on disk = %v, want [%s]", got, orgEnfTenantOut)
@@ -127,20 +139,18 @@ func TestPutGroup_EmptyMembersCannotStripAForeignGroup(t *testing.T) {
 	}
 }
 
-// The new check is on STORED members only: a group whose stored members the
-// caller may all write is still replaced as before, and creating a group is
-// untouched.
-func TestPutGroup_WritableStoredMembersStillReplace(t *testing.T) {
+// #4839: an edit (label, description, filters) keeps the stored members —
+// a repeat stored before #4801 included — and creating a group is untouched.
+func TestPutGroup_EditKeepsStoredMembers(t *testing.T) {
 	t.Parallel()
-	// Stored with a repeat, as PUT allowed before #4801: a PUT repairs it.
 	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": "groups:\n  g-in:\n    label: In\n    members: [" + orgEnfTenantIn + ", " + orgEnfTenantIn + "]\n"})
 	d := f.deps()
 
-	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-in", `{"label":"y","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
-		t.Fatalf("replace with writable stored members: status = %d, want 200; body=%s", w.Code, w.Body.String())
+	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-in", `{"label":"y"}`); w.Code != http.StatusOK {
+		t.Fatalf("edit: status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
-	if got := storedMembers(t, f, "g-in"); len(got) != 1 {
-		t.Errorf("g-in members on disk = %v, want the replaced list", got)
+	if got := storedMembers(t, f, "g-in"); len(got) != 2 {
+		t.Errorf("g-in members on disk = %v, want them kept", got)
 	}
 	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new", `{"label":"n","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
 		t.Errorf("create: status = %d, want 200; body=%s", w.Code, w.Body.String())

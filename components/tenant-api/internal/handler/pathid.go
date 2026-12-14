@@ -98,12 +98,62 @@ func PathID(r *http.Request) string {
 	return id
 }
 
+type pathMemberKey struct{}
+
+// MemberParam is the name of the second path parameter of
+// /groups/{id}/members/{tenant} (#4839): the member tenant the request adds
+// or removes.
+const MemberParam = "tenant"
+
+// AcceptPathMember is the route middleware of /groups/{id}/members/{tenant}
+// (#4839): {tenant} decoded exactly once, as AcceptPathID decodes {id}, and
+// checked as a tenant a write may name (ValidateWritableTenantID — the rule
+// every member of a group is held to, memberViolations); otherwise 400. What
+// it accepts, PathMember(r) returns. TestEveryMemberRouteDeclaresIt
+// (cmd/server) fails on a {tenant} route without it.
+func AcceptPathMember() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id, err := decodedParam(r, MemberParam)
+			if err == nil {
+				err = ValidateWritableTenantID(id)
+			}
+			if err != nil {
+				WriteJSONError(w, r, http.StatusBadRequest, "member tenant: "+err.Error())
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), pathMemberKey{}, id)))
+		})
+	}
+}
+
+// PathMember returns the {tenant} AcceptPathMember accepted for this
+// request. A handler called without the route — a unit test calling it
+// directly — reads chi's value, decoded and not checked, as PathID does, but
+// never one that could leave a directory ("" instead).
+func PathMember(r *http.Request) string {
+	if id, ok := r.Context().Value(pathMemberKey{}).(string); ok {
+		return id
+	}
+	id, err := decodedParam(r, MemberParam)
+	if err != nil || strings.Contains(id, "..") || strings.ContainsAny(id, `/\`) {
+		return ""
+	}
+	return id
+}
+
 // decodedID is chi's {id} decoded exactly once. chi matches on r.URL.RawPath
 // when net/http set it — the client escaped the path otherwise than Go would
 // — and leaves the id as escaped; otherwise it matches on r.URL.Path, which
 // net/http already decoded, and decoding again would turn "%2541" into "A".
 func decodedID(r *http.Request) (string, error) {
-	raw := chi.URLParam(r, "id")
+	return decodedParam(r, "id")
+}
+
+// decodedParam is chi's path parameter name decoded exactly once (see
+// decodedID).
+func decodedParam(r *http.Request, name string) (string, error) {
+	raw := chi.URLParam(r, name)
 	if !routedOnRawPath(r) {
 		return raw, nil
 	}

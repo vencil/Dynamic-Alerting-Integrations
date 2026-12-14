@@ -384,7 +384,8 @@ func TestPutGroup_Update(t *testing.T) {
 	mgr := groups.NewDirManager(configDir)
 	writer := newTestWriter(configDir)
 
-	body := `{"label":"Updated DBA","members":["db-a","db-b","db-c"]}`
+	// #4839: an edit carries no members; the stored ones stay.
+	body := `{"label":"Updated DBA"}`
 	req := newRequestWithChiParam("PUT", "/api/v1/groups/production-dba", "id", "production-dba",
 		bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -401,8 +402,8 @@ func TestPutGroup_Update(t *testing.T) {
 	if g.Label != "Updated DBA" {
 		t.Errorf("group label = %q, want %q", g.Label, "Updated DBA")
 	}
-	if len(g.Members) != 3 {
-		t.Errorf("group members = %d, want 3", len(g.Members))
+	if len(g.Members) != 2 {
+		t.Errorf("group members = %d, want the stored 2 kept", len(g.Members))
 	}
 }
 
