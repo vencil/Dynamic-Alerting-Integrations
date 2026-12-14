@@ -27,8 +27,9 @@ purpose: |
   Undo's included, counts in `pending`, so the write buttons stay off until it
   has answered.
   A group keeps at least one member: tenant-api refuses to remove the last
-  one (409 GROUP_LAST_MEMBER), so it is not offered here — the group is
-  deleted instead.
+  one (409 GROUP_LAST_MEMBER; its message says to delete the group). That is
+  judged there, not here: the members shown are only those the caller can
+  read, so one shown member need not be the last.
 
   Optimistic concurrency (#4828): a rename and a delete send the group's
   `source_hash` as the X-DA-Base-Hash header — a rename the one its GET
@@ -255,6 +256,7 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
   const updateGroup = useCallback((groupId, change, successMessage) => track(async () => {
     const { writable: canWrite, groups: known, notify: say } = latest.current;
     if (!canWrite || !known[groupId]) return false;
+    const shownBefore = known[groupId];
     const now = await readGroup(groupId);
     if (now.gone || now.error) {
       say('error', now.error || t('群組已不存在，請重新整理。', 'The group no longer exists; reload the page.'));
@@ -300,7 +302,15 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
       }
     }
     if (!result.ok) return false;
-    latest.current.setGroups((prev) => ({ ...prev, [groupId]: withHash(next, result.data && result.data.source_hash) }));
+    // The members shown become the GET's (they may hold someone else's
+    // change) unless the list changed this group while the rename was out —
+    // an Undo of a member removal, say: then that newer list stays, as the
+    // PUT changed no member (#4839 review).
+    latest.current.setGroups((prev) => {
+      const cur = prev[groupId];
+      const members = cur && cur !== shownBefore ? cur.members : next.members;
+      return { ...prev, [groupId]: withHash({ ...next, members }, result.data && result.data.source_hash) };
+    });
     if (!result.committed && successMessage) say('success', successMessage);
     return true;
   }), [run, track, confirm]);
@@ -322,10 +332,12 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
     const add = names.filter((n) => !shown.has(n));
     if (add.length === 0) return false;
     let added = 0;
+    let committed = false;
     for (const name of add) {
       const result = await run(memberPath(groupId, name), { method: 'PUT' });
       if (!result.ok) break;
       added += 1;
+      committed = committed || Boolean(result.committed);
       latest.current.setGroups((prev) => {
         const cur = prev[groupId] || group;
         const members = Array.isArray(cur.members) ? cur.members : [];
@@ -333,8 +345,12 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
         return { ...prev, [groupId]: answeredGroup(groupId, result.data, local) };
       });
     }
-    if (added > 0) say('success', t(`已加入 ${added} 個租戶。`, `Added ${added} ${added === 1 ? 'tenant' : 'tenants'}.`));
-    return added === add.length;
+    // The refusal (or a committed STATE_RELOAD_FAILED warning) is what the
+    // one notice slot keeps: a success notice only when every add went
+    // through cleanly (#4839 review). The list shows the ones added.
+    const all = added === add.length;
+    if (all && !committed) say('success', t(`已加入 ${added} 個租戶。`, `Added ${added} ${added === 1 ? 'tenant' : 'tenants'}.`));
+    return all;
   }, [run]);
 
   // Removes one member: DELETE /members/{tenant} (#4839). Undo is the
@@ -343,7 +359,10 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
     const { writable: canWrite, groups: known } = latest.current;
     const group = known[groupId];
     const members = (group && group.members) || [];
-    if (!canWrite || !members.includes(name) || members.length <= 1) return false;
+    // Not judged on the members shown: they are only those the caller can
+    // read, and tenant-api judges the last member on the whole list
+    // (409 GROUP_LAST_MEMBER, #4839 review).
+    if (!canWrite || !members.includes(name)) return false;
     const result = await run(memberPath(groupId, name), { method: 'DELETE' });
     if (!result.ok) return false;
     latest.current.setGroups((prev) => {

@@ -176,6 +176,21 @@ func TestPutGroup_BaseHash(t *testing.T) {
 		}
 	})
 
+	t.Run("an edit (no members) with a hash for a group deleted since is 409 CONFLICT, not a create short of members", func(t *testing.T) {
+		t.Parallel()
+		f := newGroupHashFixture(t)
+		// #4839 review: the precondition is judged before the create's own
+		// checks, so the caller learns the group is gone, not that a create
+		// needs members.
+		b := decodeGroupConflict(t, f.write(t, http.MethodPut, "brand-new", `{"label":"x"}`, f.getGroupHash(t, "production-dba")))
+		if b.CurrentSourceHash != nil {
+			t.Errorf("current_source_hash = %q, want absent for a group that is not there", *b.CurrentSourceHash)
+		}
+		if _, ok := f.mgr.GetGroup("brand-new"); ok {
+			t.Error("the refused write created the group")
+		}
+	})
+
 	t.Run("a malformed or repeated header is 400", func(t *testing.T) {
 		t.Parallel()
 		f := newGroupHashFixture(t)

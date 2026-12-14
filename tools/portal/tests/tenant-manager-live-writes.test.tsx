@@ -571,13 +571,82 @@ describe('TenantManager — group rename and members', () => {
     expect(screen.queryByTestId('undo-toast')).toBeNull();
   });
 
-  it('the last member has no Remove: an empty group is deleted instead', async () => {
-    stubGroups(EXISTING_GROUPS);
+  // #4839 review: the members shown are only those the caller can read, so
+  // one shown member need not be the last — tenant-api judges that.
+  it('the only member shown still has Remove; tenant-api refusing the last member keeps it and offers no Undo', async () => {
+    stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(EXISTING_GROUPS);
+      if (u === '/api/v1/groups/existing/members/t-1' && opts?.method === 'DELETE') {
+        return json(apiFixture('ErrorResponse', {
+          error: "the tenant is the group's only member and a group keeps at least one; delete the group with DELETE /api/v1/groups/{id} instead",
+          code: 'GROUP_LAST_MEMBER',
+        }), 409);
+      }
+      return undefined;
+    }, search(['t-1']));
     const sidebar = await renderLive();
     const panel = await openGroup(sidebar, 'Existing');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-1' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(within(panel).getByTestId('group-member-t-1')).toBeInTheDocument();
-    expect(within(panel).queryByRole('button', { name: /Remove from group/ })).toBeNull();
-    expect(within(panel).getByTestId('group-last-member')).toBeInTheDocument();
+    expect(screen.queryByTestId('undo-toast')).toBeNull();
+  });
+
+  it('an add refused part-way keeps the refusal on screen, not a success notice; the ones added are listed', async () => {
+    const ONE = apiFixture('GroupResponse[]', [{ id: 'pair', label: 'Pair', description: 'kept', members: ['t-1'] }]);
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(ONE);
+      if (u === '/api/v1/groups/pair/members/t-2' && opts?.method === 'PUT') {
+        return json(apiFixture('GroupResponse', { id: 'pair', label: 'Pair', description: 'kept', members: ['t-1', 't-2'] }));
+      }
+      if (u === '/api/v1/groups/pair/members/t-3' && opts?.method === 'PUT') {
+        return json(apiFixture('ErrorResponse', { error: 'insufficient permission', code: 'FORBIDDEN' }), 403);
+      }
+      return undefined;
+    }, search(['t-1', 't-2', 't-3']));
+    const sidebar = await renderLive();
+    fireEvent.click(await screen.findByLabelText('Select t-2'));
+    fireEvent.click(screen.getByLabelText('Select t-3'));
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByTestId('group-add-selected'));
+    expect(await within(panel).findByTestId('group-member-t-2')).toBeInTheDocument();
+    await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(2));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText(/Added 1 tenant\./)).toBeNull();
+    expect(within(panel).queryByTestId('group-member-t-3')).toBeNull();
+  });
+
+  it('a member change confirmed while a rename is out is not reverted by the rename', async () => {
+    // tenant-api's group, changed by the member routes as they answer
+    let members = ['t-1', 't-2'];
+    const group = () => ({ id: 'pair', label: 'Pair', description: 'kept', members: [...members] });
+    let answerRename: (r: any) => void = () => {};
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(apiFixture('GroupResponse[]', [group()]));
+      if (u === '/api/v1/groups/pair/members/t-2') {
+        members = opts?.method === 'DELETE' ? members.filter((m) => m !== 't-2') : [...members, 't-2'];
+        return json(apiFixture('GroupResponse', group()));
+      }
+      if (u === '/api/v1/groups/pair' && !opts?.method) return json(apiFixture('GroupResponse', group()));
+      if (u === '/api/v1/groups/pair' && opts?.method === 'PUT') {
+        return new Promise((resolve) => { answerRename = resolve; });
+      }
+      return undefined;
+    }, search(['t-1', 't-2']));
+    const sidebar = await renderLive();
+    const panel = await openGroup(sidebar, 'Pair');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await waitFor(() => expect(within(panel).queryByTestId('group-member-t-2')).toBeNull());
+    const toast = await screen.findByTestId('undo-toast');
+    // the rename reads the group (t-1 alone) and its PUT is still out …
+    await rename(panel, 'Pair v2');
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u, o]: any[]) => u === '/api/v1/groups/pair' && o?.method === 'PUT')).toBe(true));
+    // … when Undo puts t-2 back
+    fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
+    expect(await within(panel).findByTestId('group-member-t-2')).toBeInTheDocument();
+    await act(async () => { answerRename(await json({})); });
+    expect(await within(sidebar).findByRole('button', { name: /Select group: Pair v2/ })).toBeInTheDocument();
+    expect(within(panel).getByTestId('group-member-t-2')).toBeInTheDocument();
   });
 });
 

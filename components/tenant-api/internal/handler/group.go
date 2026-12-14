@@ -463,15 +463,6 @@ func putGroup(d *Deps) *BodyRoute {
 		// too few).
 		carriesMembers := req.Members != nil
 
-		// v2.8.0 B-6 PR-2: a create needs PermWrite on every member it
-		// names. List ALL forbidden ids so the operator can fix them in one
-		// round-trip. These ids come from the request, so naming them tells
-		// the caller nothing they did not send.
-		if forbidden := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, req.Members, rbac.PermWrite, WriteScopeMeta(d)); len(forbidden) > 0 {
-			writeGroupMemberForbidden(w, r, d, p, "write", forbidden, nil)
-			return
-		}
-
 		// Rebuild the whole record from the STORED copy, inside the state
 		// store's read-modify-write (#2856). The groups record is a single
 		// shared object, so this write necessarily rewrites every OTHER group
@@ -483,6 +474,7 @@ func putGroup(d *Deps) *BodyRoute {
 		// the same fix WriteMerged made for the tenant batch path (#1097).
 		var written groups.Group
 		var currentHash string
+		var forbiddenInRequest []string
 		if err := d.mutateState(r.Context(), statestore.KeyGroups, "groups", email,
 			func(current []byte) ([]byte, error) {
 				gcfg, perr := parseGroupsFile(current)
@@ -504,14 +496,30 @@ func putGroup(d *Deps) *BodyRoute {
 					if !anyMemberWritable(d, p, stored.Members) {
 						return nil, errGroupEditForbidden
 					}
-				} else if len(req.Members) == 0 {
-					return nil, errGroupMembersOnCreate
 				}
 				// A store may run the transform more than once: only the
-				// last run's hash is the answer.
+				// last run's hash is the answer. Judged before the create's
+				// own checks: a hash sent for a group that is gone is the
+				// 409 its contract names, not a create short of members.
 				currentHash = ""
 				if err := groupPrecondition(baseHash, stored, present, &currentHash); err != nil {
 					return nil, err
+				}
+				if !present {
+					if len(req.Members) == 0 {
+						return nil, errGroupMembersOnCreate
+					}
+					// v2.8.0 B-6 PR-2: a create needs PermWrite on every
+					// member it names — judged once the PUT is known to be a
+					// create, so a PUT of an existing group carrying members
+					// gets the 400 above whatever they are (#4839 review).
+					// List ALL forbidden ids so the operator can fix them in
+					// one round-trip; they come from the request, so naming
+					// them tells the caller nothing they did not send.
+					forbiddenInRequest = tenantsLackingPermission(d.RBAC, d.TenantOrg, p, req.Members, rbac.PermWrite, WriteScopeMeta(d))
+					if len(forbiddenInRequest) > 0 {
+						return nil, errGroupMemberForbidden
+					}
 				}
 				written = groups.Group{
 					Label:       req.Label,
@@ -536,6 +544,8 @@ func putGroup(d *Deps) *BodyRoute {
 				WriteValidationErrors(w, r, []Violation{{Field: "members", Reason: msgGroupMembersOnCreate}})
 			case errors.Is(err, errGroupEditForbidden):
 				WriteJSONError(w, r, http.StatusForbidden, msgGroupEditForbidden)
+			case errors.Is(err, errGroupMemberForbidden):
+				writeGroupMemberForbidden(w, r, d, p, "write", forbiddenInRequest, nil)
 			default:
 				writeConfigFileError(w, r, err)
 			}
@@ -555,10 +565,18 @@ func putGroup(d *Deps) *BodyRoute {
 // filters). An empty legacy group — visible only to an unrestricted platform
 // admin (groupVisible) — has no member to judge; that admin may write it.
 func anyMemberWritable(d *Deps, p *rbac.VerifiedPrincipal, members []string) bool {
-	if len(members) == 0 {
+	// An empty id (state written outside the API) is no member to judge:
+	// tenantsLackingPermission skips "", so it would read as writable.
+	real := make([]string, 0, len(members))
+	for _, m := range members {
+		if m != "" {
+			real = append(real, m)
+		}
+	}
+	if len(real) == 0 {
 		return d.RBAC.PlatformAdminUnrestricted(p)
 	}
-	for _, m := range members {
+	for _, m := range real {
 		if len(tenantsLackingPermission(d.RBAC, d.TenantOrg, p, []string{m}, rbac.PermWrite, WriteScopeMeta(d))) == 0 {
 			return true
 		}

@@ -326,6 +326,33 @@ func TestPutGroup_MembersOnlyOnCreate(t *testing.T) {
 		}
 	})
 
+	t.Run("members on an existing group are the 400 even when the caller may not write them (#4839 review)", func(t *testing.T) {
+		t.Parallel()
+		f := newMembers4839Fixture(t)
+		for _, body := range []string{
+			`{"label":"Pair","members":["` + shared + `"]}`,
+			`{"label":"Pair","members":["` + other + `"]}`,
+		} {
+			w := f.putGroup(t, "g-pair", body)
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"field":"members"`) ||
+				!strings.Contains(w.Body.String(), "/members/{tenant}") {
+				t.Errorf("%s: status %d body %s, want 400 on members pointing to the member routes", body, w.Code, w.Body.String())
+			}
+		}
+	})
+
+	t.Run("a create naming a member the caller may not write is 403 naming it; nothing is created", func(t *testing.T) {
+		t.Parallel()
+		f := newMembers4839Fixture(t)
+		w := f.putGroup(t, "g-new", `{"label":"New","members":["`+mineA+`","`+shared+`"]}`)
+		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), shared) {
+			t.Fatalf("status %d body %s, want 403 naming %s", w.Code, w.Body.String(), shared)
+		}
+		if _, ok := f.stored(t, "g-new"); ok {
+			t.Error("a refused create wrote the group")
+		}
+	})
+
 	t.Run("an edit keeps the members and needs write on one of them, not all (#1529 is DELETE's alone)", func(t *testing.T) {
 		t.Parallel()
 		f := newMembers4839Fixture(t)
@@ -352,6 +379,21 @@ func TestPutGroup_MembersOnlyOnCreate(t *testing.T) {
 		}
 		if g, _ := f.stored(t, "g-shared"); g.Label != "Shared" {
 			t.Errorf("label %q, want unchanged", g.Label)
+		}
+	})
+
+	t.Run("an empty member id (state written outside the API) does not count as one the caller may write", func(t *testing.T) {
+		t.Parallel()
+		f := newMembers4839Fixture(t)
+		// Readable (shared) so the group is visible, writable by nobody:
+		// only "" could make the edit pass, and it must not (#4839 review).
+		setupGroupsFile(t, f.dir, fmt.Sprintf("groups:\n  g-blank:\n    label: Blank\n    members: [\"\", %s]\n", shared))
+		w := f.putGroup(t, "g-blank", `{"label":"Mine now"}`)
+		if w.Code == http.StatusOK {
+			t.Fatalf("status 200 body %s, want the edit refused", w.Body.String())
+		}
+		if g, ok := f.stored(t, "g-blank"); !ok || g.Label != "Blank" {
+			t.Errorf("stored %+v (present %v), want the label unchanged", g, ok)
 		}
 	})
 
