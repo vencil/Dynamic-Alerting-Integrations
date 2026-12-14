@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { readFileSync, existsSync } from 'node:fs';
-import yaml from 'js-yaml';
+import { load } from 'js-yaml';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import GettingStartedWizard from '../src/getting-started/wizard.jsx';
@@ -30,7 +30,7 @@ const read = (rel: string) => readFileSync(resolve(REPO, rel), 'utf8');
 // The registry's roles:, read from the YAML here (not through the build's
 // define), so a define that drifted from the registry is caught.
 type RegistryRole = { role: string; icon: string; title: { en: string; zh: string }; desc: { en: string; zh: string } };
-const REGISTRY_ROLES = (yaml.load(read('docs/assets/tool-registry.yaml')) as { roles: RegistryRole[] }).roles;
+const REGISTRY_ROLES = (load(read('docs/assets/tool-registry.yaml')) as { roles: RegistryRole[] }).roles;
 
 const REGISTRY_KEYS = new Set(
   [...read('docs/assets/tool-registry.yaml').matchAll(/^- key: ([a-z0-9-]+)$/gm)].map((m) => m[1]),
