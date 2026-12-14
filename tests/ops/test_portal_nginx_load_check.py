@@ -35,6 +35,11 @@ while [ $# -gt 0 ]; do
   if [ "$1" = "-v" ]; then src="${2%%:*}"; cp -R "$src" "$d/mount"; shift; fi
   shift
 done
+# FAKE_FAIL_RUN=<n> refuses only the n-th run (0-based); FAKE_RC refuses all.
+if [ -n "${FAKE_FAIL_RUN:-}" ]; then
+  [ "$n" = "$FAKE_FAIL_RUN" ] && exit 1
+  exit 0
+fi
 exit "${FAKE_RC:-0}"
 """
 
@@ -50,7 +55,8 @@ def _helm() -> str:
     return helm
 
 
-def _run(tmp_path: Path, *args: str, rc: str = "0", path_dirs: list[str] | None = None):
+def _run(tmp_path: Path, *args: str, rc: str = "0", path_dirs: list[str] | None = None,
+         fail_run: int | None = None):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     docker = bin_dir / "docker"
@@ -60,6 +66,8 @@ def _run(tmp_path: Path, *args: str, rc: str = "0", path_dirs: list[str] | None 
     log.mkdir(exist_ok=True)
     dirs = path_dirs if path_dirs is not None else [str(bin_dir), str(Path(_helm()).parent), "/usr/bin", "/bin"]
     env = {"PATH": os.pathsep.join(dirs), "LOG": str(log), "FAKE_RC": rc}
+    if fail_run is not None:
+        env["FAKE_FAIL_RUN"] = str(fail_run)
     proc = subprocess.run(["sh", str(SCRIPT), *args], capture_output=True, text=True,
                           encoding="utf-8", env=env, timeout=120, check=False)
     return proc, sorted(log.iterdir())
@@ -92,6 +100,16 @@ def test_a_refusal_is_exit_1(tmp_path: Path) -> None:
     proc, runs = _run(tmp_path, "img:tag", rc="1")
     assert proc.returncode == 1
     assert len(runs) == 1   # stops at the first refusal
+
+
+@pytest.mark.parametrize("fail_run", [1, 2], ids=["helm-defaults", "helm-customData"])
+def test_a_refusal_of_a_helm_render_is_exit_1(tmp_path: Path, fail_run: int) -> None:
+    # The image's own config passes; nginx refuses one of the ConfigMap
+    # renders. That refusal alone must fail the check: a leg that only
+    # logged it would pass every chart config nginx cannot load.
+    proc, runs = _run(tmp_path, "img:tag", fail_run=fail_run)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert len(runs) == fail_run + 1   # stops at that refusal
 
 
 def test_no_image_or_no_tool_is_exit_2(tmp_path: Path) -> None:
