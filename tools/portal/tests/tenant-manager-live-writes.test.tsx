@@ -609,7 +609,7 @@ describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
     fetchMock.mock.calls.filter(([, o]: any[]) => o && o.method === method);
 
   async function openPair(sidebar: HTMLElement, label = 'Pair') {
-    fireEvent.click(await within(sidebar).findByRole('button', { name: new RegExp(`Select group: ${label.replace(/[()]/g, '\\$&')}`) }));
+    fireEvent.click(await within(sidebar).findByRole('button', { name: new RegExp(`Select group: ${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }));
     return screen.findByTestId('group-detail');
   }
 
