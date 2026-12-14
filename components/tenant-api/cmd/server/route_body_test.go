@@ -140,3 +140,21 @@ func TestRouteBody_BaseHashOnlyWhereDeclared(t *testing.T) {
 		t.Errorf("/validate refused its own header: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// The route's body checks run before a permission bar written inside a
+// handler (the federation subset's admin bar here); the route middleware's
+// RBAC gate still runs first. The early answers depend on the request's bytes
+// alone, so they say nothing of the tenant.
+func TestRouteBody_BodyChecksBeforeAHandlersOwnBar(t *testing.T) {
+	t.Parallel()
+	f := newGateFixture(t, anyTenantRBACYAML)
+	const path = "/api/v1/tenants/alpha-one/federation"
+	wantAnswer(t, "read-only caller, bad body", f.do(t, prefixCaller, http.MethodPut, path, `{}`),
+		http.StatusBadRequest, "$.metrics: required, and not given")
+	wantAnswer(t, "read-only caller, wrong type", f.send(t, prefixCaller, http.MethodPut, path, `{"metrics":[]}`,
+		map[string]string{"Content-Type": "text/plain"}), http.StatusUnsupportedMediaType, "")
+	wantAnswer(t, "read-only caller, good body", f.do(t, prefixCaller, http.MethodPut, path, `{"metrics":[]}`),
+		http.StatusForbidden, "")
+	wantAnswer(t, "no grant at all", f.do(t, noRuleCaller, http.MethodPut, path, `{}`),
+		http.StatusForbidden, "")
+}

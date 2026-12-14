@@ -1457,7 +1457,7 @@
                         }
                     },
                     "403": {
-                        "description": "Forbidden: the PUT this previews would be refused with this 403 (#3062: the same body) — the proposal moves {id} outside the caller's write scope; or the caller is shown the masked preview and sent X-DA-Base-Hash (#4768: PUT's 403 at its first gate, whatever the header holds)",
+                        "description": "Forbidden: the PUT this previews would be refused with this 403 (#3062: the same body) — the proposal moves {id} outside the caller's write scope; or the caller is shown the masked preview and sent a well-formed X-DA-Base-Hash (#4768: PUT's 403 at its first gate; a malformed or two-line one is the route's 400 first, #4821)",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
