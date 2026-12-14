@@ -445,12 +445,15 @@ describe('FederationTokensModal — expiry and rotation', () => {
 
   // #4839 E1-A: "expiring soon" is less than a third of the token's own
   // lifetime (issued_at → expires_at) left, not a fixed number of days.
-  it('a 4h token just issued is not marked; with 1h of its 4h left it is', async () => {
+  // The list is always read after issue, so a fresh 4h token has a little
+  // under 4h left; the label rounds down rather than claim time it lacks.
+  it('a 4h token issued seconds ago shows 3 hours, unmarked; with 1h of its 4h left it is marked', async () => {
+    const S = 1 / 86400;
     const rows = await expiryOf([
-      { token_id: 'fresh', issued_at: at(0), expires_at: at(4 * H) },
+      { token_id: 'fresh', issued_at: at(-5 * S), expires_at: at(4 * H - 5 * S) },
       { token_id: 'late', issued_at: at(-3 * H), expires_at: at(1 * H) },
     ]);
-    expect(within(rows[0]).getByTestId('fed-expiry').textContent).toBe('4 hours left');
+    expect(within(rows[0]).getByTestId('fed-expiry').textContent).toBe('3 hours left');
     expect(within(rows[0]).queryByTestId('fed-expiring')).toBeNull();
     expect(within(rows[1]).getByTestId('fed-expiring').textContent).toBe('Expires soon: 1 hour left');
   });

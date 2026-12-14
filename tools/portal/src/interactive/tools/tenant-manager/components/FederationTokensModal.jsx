@@ -70,7 +70,9 @@ const SOON_FRACTION = 1 / 3;
 // How long a token has left, from its issued_at and expires_at (RFC3339)
 // and now (ms). soon: less than SOON_FRACTION of issued_at → expires_at is
 // left; an unreadable or missing issued_at (or one not before expires_at)
-// leaves soon false rather than guessing a lifetime.
+// leaves soon false rather than guessing a lifetime. The label rounds down,
+// so it never claims more time than the token has: a 4h token read a few
+// seconds after issue shows "3 hours left".
 function expiryOf(issuedAt, expiresAt, now) {
   const at = Date.parse(expiresAt);
   if (Number.isNaN(at)) return { label: '', soon: false, expired: false };
