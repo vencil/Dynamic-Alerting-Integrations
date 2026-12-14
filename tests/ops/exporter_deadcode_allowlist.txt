@@ -85,6 +85,7 @@ pkg/strictquery removed.read
 internal/testutil AgeSymlink
 internal/testutil CapacitySize
 internal/testutil MkTempYAML
+internal/testutil RepetitionShard
 internal/testutil RunUnprivileged
 internal/testutil SetSymlinkMtime
 internal/testutil SkipOrFail
@@ -96,6 +97,9 @@ internal/testutil WriteTree
 internal/testutil WriteYAML
 internal/testutil WriteYAMLBytes
 internal/testutil hierTenantDir
+internal/testutil repetitionCounts.next
+internal/testutil repetitionCounts.shard
+internal/testutil testCount
 internal/testutil writeFile
 
 [test-only] called only from _test.go files (this module's or tenant-api's): delete, or move into a test

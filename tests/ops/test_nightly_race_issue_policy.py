@@ -1285,11 +1285,14 @@ def test_raw_stream_is_uploaded_for_human_triage() -> None:
 # ---------------------------------------------------------------------------
 # -short split between nightly and PR CI (#2977 option A, #3180)
 # ---------------------------------------------------------------------------
-# cmd/da-guard's exhaustive matrices honour testing.Short(). Nightly runs them
-# reduced (otherwise -count=10 blows the 30m per-package timeout); PR CI runs
-# them in full, once per PR. Both halves are pinned here, because each half
-# alone is a silent regression: nightly losing -short times out again, and PR
-# CI gaining -short drops the full matrix from EVERY gate with nothing red.
+# Tests that honour testing.Short() (e.g. pkg/parsetree's byte-boundary
+# search) run reduced in the nightly (otherwise -count=10 blows the 30m
+# per-package timeout) and in full in PR CI, once per PR. cmd/da-guard's
+# exhaustive matrices no longer shrink under -short: they split themselves
+# between the -count repetitions (testutil.RepetitionShard). Both halves are
+# pinned here, because each half alone is a silent regression: nightly losing
+# -short times out again, and PR CI gaining -short drops the full sets from
+# EVERY gate with nothing red.
 
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 EXPORTER_WORKDIR = "components/threshold-exporter/app"
@@ -1474,6 +1477,40 @@ def test_slow_package_body_explains_elapsed_threshold_and_triage() -> None:
                           + f"\n--- body ---\n{body}")
 
 
+def test_slow_package_body_renders_the_leaf_cost_ranking() -> None:
+    """#4384: the ranking the triage step used to ask a human to build (wrongly,
+    from top-level events) is in the body, and the step says it sums subtests."""
+    heaviest = [{"test": "TestMatrix", "cost_s": 812.4}, {"test": "TestCheap", "cost_s": 3.0}]
+    frag = _slow_frag(slow_packages=[dict(_slow(), heaviest_tests=heaviest)])
+    body = _bodies(frag)["slow-package"]
+    triage = _section(body, "Triage")
+    problems = []
+    for row in ("| `TestMatrix` | 812.4 s |", "| `TestCheap` | 3.0 s |"):
+        if row not in _section(body, "Slow package"):
+            problems.append(f"ranking row missing: {row!r}")
+    if body.index("TestMatrix") > body.index("TestCheap"):
+        problems.append("ranking is not rendered in the fragment's order")
+    for phrase in ("already sums each top-level test's subtests", "omits its `t.Parallel()` subtests",
+                   "testutil.RepetitionShard"):
+        if phrase not in triage:
+            problems.append(f"Triage does not say {phrase!r}")
+    if "testing.Short()" in body:
+        problems.append("Triage still suggests testing.Short() for the matrix")
+    assert not problems, ("slow-package ranking:\n  " + "\n  ".join(problems)
+                          + f"\n--- body ---\n{body}")
+
+
+def test_slow_package_fragment_without_ranking_still_renders() -> None:
+    """An older parser's entry (no `heaviest_tests`) or a malformed one: no table, no crash."""
+    for entry in (_slow(), dict(_slow(), heaviest_tests="garbage"),
+                  dict(_slow(), heaviest_tests=[{"test": "", "cost_s": 1}, {"cost_s": "x"}, 7])):
+        body = _bodies(_slow_frag(slow_packages=[entry]))["slow-package"]
+        assert "| Test | Summed leaf" not in body, body
+        triage = _section(body, "Triage")
+        assert "leaf `pass`/`fail` events" in triage.lower() and "rank the tests" in triage.lower(), body
+        assert f"go test {SLOW_PKG} -race -count=10 -short" in triage, body
+
+
 def test_a_slow_package_keeps_a_green_module_green(tmp_path: Path, capsys, monkeypatch) -> None:
     calls: list[list[str]] = []
     rc = _run_main(tmp_path, _slow_frag(), _list_script([], calls), monkeypatch)
@@ -1576,6 +1613,23 @@ def test_slow_package_end_to_end_from_the_real_parser() -> None:
     assert _kinds(frag) == [("slow-package", SLOW_PKG)]
     inc = derive_incidents(frag)[0]
     assert inc["threshold_s"] == GO_TEST_TIMEOUT_S / 2 and inc["timeout_s"] == GO_TEST_TIMEOUT_S
+    assert inc["heaviest"] == []
+
+
+def test_slow_package_ranking_end_to_end_from_the_real_parser() -> None:
+    """Parallel subtests of a parent that closed at ~0 s rank first in the body."""
+    from parse_go_test_json import GO_TEST_TIMEOUT_S, parse_stream  # noqa: PLC0415
+
+    ev = [("TestSerial", 50.0), ("TestMatrix", 0.02), ("TestMatrix/a", 40.0),
+          ("TestMatrix/b", 35.0)] * 2
+    lines = [json.dumps({"Action": "pass", "Package": SLOW_PKG, "Test": t, "Elapsed": e})
+             for t, e in ev]
+    lines.append(json.dumps({"Action": "pass", "Package": SLOW_PKG,
+                             "Elapsed": GO_TEST_TIMEOUT_S * 0.6}))
+    frag = _frag(**parse_stream(lines, go_exit_code=0), failed=False)
+    section = _section(_bodies(frag)["slow-package"], "Slow package")
+    assert "| `TestMatrix` | 150.0 s |" in section and "| `TestSerial` | 100.0 s |" in section
+    assert section.index("TestMatrix") < section.index("TestSerial"), section
 
 
 def _cache_keys(steps: list) -> list[str]:

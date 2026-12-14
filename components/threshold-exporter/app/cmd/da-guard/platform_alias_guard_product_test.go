@@ -12,14 +12,12 @@ package main
 // MergedDefaults is conservative by design (it never renames a lone legacy
 // spelling, and a threshold the tenant writes twice is not judged).
 //
-// ⚠️ `-short` runs only the values 30 and 71, which cannot see the chain-
-// and profile-layer both-spellings cells (the losing spelling is 31 / 51, so
-// a tenant must write that value to be judged against it). The chain shape
-// is held in every mode by the unit row F1-chain-writes-both-spellings (and
-// the platform shape by F1-platform-entry-writes-both-spellings) in
-// platform_alias_guard_test.go; the profile layer never carries both
-// spellings (profileFor canonicalizes it — see the note in
-// pkg/config/hierarchy.go), so only the full run exercises those cells.
+// Every run checks the whole matrix: under -count=N the N repetitions split
+// it between them (testutil.RepetitionShard), so each (chain, profile)
+// subtree is checked once per invocation rather than N times. The
+// chain- and profile-layer both-spellings cells need the tenant to write the
+// losing spelling's value (31 / 51) to be judged against it, which is why
+// those values stay in the list.
 
 import (
 	"fmt"
@@ -117,13 +115,15 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 		{"aCdis", [][2]string{{C, "disable"}}}, {"aLdis", [][2]string{{L, "disable"}}}}
 	platB := []aliasLayer{{"b-", nil}, {"bC80", [][2]string{{C, "80"}}}, {"bL80", [][2]string{{L, "80"}}}}
 	values := []string{"30", "31", "50", "51", "70", "71", "80", "disable"}
-	if testing.Short() {
-		values = []string{"30", "71"}
-	}
 
 	var cells, missed atomic.Int64
+	keep := testutil.RepetitionShard(t)
+	shard := -1
 	for _, c := range chains {
 		for _, p := range profiles {
+			if shard++; !keep(shard) {
+				continue
+			}
 			t.Run(c.name+"/"+p.name, func(t *testing.T) {
 				t.Parallel()
 				for _, a := range platA {
@@ -146,10 +146,9 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 						// and rewrites before each LoadDirAt. Nothing else is
 						// written into dir, and every reader here is a cold scan
 						// (no prior, no mtime fast-path), so a cell reads the tree
-						// a fresh TempDir would have given it. Cost of the
-						// full run: 21504 cells over 672 trees (32 cells each;
-						// `-short` 8 each), each cell one LoadDirAt + one guard run,
-						// plus one LoadDirAt per (both, field) for `without`.
+						// a fresh TempDir would have given it. Cost: each cell
+						// is one LoadDirAt + one guard run, plus one LoadDirAt
+						// per (both, field) for `without`.
 						dir := t.TempDir()
 						testutil.WriteTree(t, dir, files)
 						head := "tenants:\n  tx:\n    pg_connections: 100\n"

@@ -353,8 +353,8 @@ def test_slow_packages_are_strictly_above_the_threshold_heaviest_first() -> None
     ]
     res = parse_stream(lines, go_exit_code=1)
     assert res["slow_packages"] == [
-        {"package": "m/heaviest", "elapsed_s": round(line + 50, 3)},
-        {"package": "m/above", "elapsed_s": round(line + 0.1, 3)},
+        {"package": "m/heaviest", "elapsed_s": round(line + 50, 3), "heaviest_tests": []},
+        {"package": "m/above", "elapsed_s": round(line + 0.1, 3), "heaviest_tests": []},
     ]
 
 
@@ -380,7 +380,8 @@ def test_a_slow_package_alone_does_not_fail_the_fragment(tmp_path: Path) -> None
     frag = build_fragment(module="m", input_path=raw, go_exit_code=0,
                           run_url="u", workdir="w", packages="./...")
     assert frag["slow_packages"] == [{"package": "m/slow",
-                                      "elapsed_s": pgtj.GO_TEST_TIMEOUT_S * 0.75}]
+                                      "elapsed_s": pgtj.GO_TEST_TIMEOUT_S * 0.75,
+                                      "heaviest_tests": []}]
     assert frag["failed"] is False
     assert frag["unattributed_failure"] is False
 
@@ -392,3 +393,75 @@ def test_the_ratio_moves_the_line(monkeypatch) -> None:
     assert len(parse_stream(lines, go_exit_code=0)["slow_packages"]) == 3
     monkeypatch.setattr(pgtj, "SLOW_PACKAGE_RATIO", 1.0)
     assert parse_stream(lines, go_exit_code=0)["slow_packages"] == []
+
+
+# ── heaviest_tests: leaf cost ranking of a slow package (#4384) ──────────────
+#
+# A top-level test's Elapsed omits its t.Parallel() subtests (they run after
+# the parent returns), so ranking by top-level events alone hid 69% of
+# cmd/da-guard's cost. The ranking sums LEAF events, per top-level test.
+
+SLOW_P = "m/slow"
+
+
+def _test_ev(test: str, elapsed: float, action: str = "pass", pkg: str = SLOW_P) -> str:
+    return json.dumps({"Action": action, "Package": pkg, "Test": test, "Elapsed": elapsed})
+
+
+def _ranking(lines: list[str]) -> list[dict]:
+    lines = lines + [_pkg_verdict(SLOW_P, pgtj.GO_TEST_TIMEOUT_S * 0.75)]
+    (sp,) = parse_stream(lines, go_exit_code=0)["slow_packages"]
+    return sp["heaviest_tests"]
+
+
+def test_parallel_subtests_are_counted_under_their_parent() -> None:
+    """The measured shape: the parent closes at ~0 s, its parallel children carry the cost."""
+    lines = [
+        _test_ev("TestCheap", 5.0),
+        _test_ev("TestMatrix", 0.01),          # parent returned before its children ran
+        _test_ev("TestMatrix/cell_a", 40.0),
+        _test_ev("TestMatrix/cell_b", 30.0, action="fail"),  # fail events count too
+    ]
+    assert _ranking(lines) == [{"test": "TestMatrix", "cost_s": 70.0},
+                               {"test": "TestCheap", "cost_s": 5.0}]
+
+
+def test_nested_subtests_count_only_at_the_leaves() -> None:
+    """A parent's Elapsed contains its serial children: counting both double-counts."""
+    lines = [
+        _test_ev("TestTree", 20.0),
+        _test_ev("TestTree/mid", 15.0),
+        _test_ev("TestTree/mid/leaf1", 10.0),
+        _test_ev("TestTree/mid/leaf2", 5.0),
+        _test_ev("TestTree/solo", 3.0),
+        # "TestTreeX" shares a string prefix but is not a child of TestTree.
+        _test_ev("TestTreeX", 1.0),
+    ]
+    assert _ranking(lines) == [{"test": "TestTree", "cost_s": 18.0},
+                               {"test": "TestTreeX", "cost_s": 1.0}]
+
+
+def test_repetitions_are_summed_and_ties_sort_by_name() -> None:
+    lines = [_test_ev("TestRep/x", 1.25) for _ in range(10)]
+    lines += [_test_ev("TestB", 12.5), _test_ev("TestA", 12.5)]
+    assert _ranking(lines) == [{"test": "TestA", "cost_s": 12.5},
+                               {"test": "TestB", "cost_s": 12.5},
+                               {"test": "TestRep", "cost_s": 12.5}]
+
+
+def test_ranking_is_per_package_capped_and_ignores_bad_elapsed() -> None:
+    lines = [_test_ev(f"Test{i:02d}", float(i)) for i in range(15)]
+    lines += [
+        _test_ev("Test99", 999.0, pkg="m/other"),   # another package's test
+        _test_ev("Test14", float("nan")),           # not a finite Elapsed
+        json.dumps({"Action": "pass", "Package": SLOW_P, "Test": "Test13", "Elapsed": True}),
+        json.dumps({"Action": "run", "Package": SLOW_P, "Test": "Test12", "Elapsed": 500}),
+    ]
+    got = _ranking(lines)
+    assert len(got) == pgtj.HEAVIEST_TESTS_MAX == 10
+    assert [r["test"] for r in got] == [f"Test{i:02d}" for i in range(14, 4, -1)]
+    assert got[0]["cost_s"] == 14.0
+
+
+def test_a_slow_package_without_test_events_has_an_empty_ranking() -> None:
+    assert _ranking([]) == []

@@ -112,6 +112,46 @@ GO_TEST_TIMEOUT_S = 30 * 60
 # incident than to being comfortably inside its budget. Warning-level only:
 # it never makes the fragment `failed`.
 SLOW_PACKAGE_RATIO = 0.5
+# How many entries of a slow package's `heaviest_tests` ranking the fragment
+# carries. The issue body renders them as a table; the rest are noise.
+HEAVIEST_TESTS_MAX = 10
+
+
+def leaf_cost_ranking(test_elapsed: dict[str, float],
+                      limit: int = HEAVIEST_TESTS_MAX) -> list[dict]:
+    """Rank one package's top-level tests by the summed Elapsed of their LEAVES.
+
+    `test_elapsed` maps every test name of ONE package (top-level and subtests,
+    `Parent/child/...`) to its Elapsed summed over all pass/fail events, i.e.
+    over every `-count` repetition. A name is a leaf when no other name in the
+    package has it as a `name + "/"` prefix; a top-level test without subtests
+    is its own leaf. Each leaf's cost is credited to its top-level name.
+
+    Why leaves and not the top-level event (#4384): a top-level test's Elapsed
+    does NOT include its `t.Parallel()` subtests — they are released only after
+    the parent function returns, so the parent's event closes first. Measured on
+    cmd/da-guard: two tests whose cost lived in parallel subtests were 69% of
+    the package but invisible in a top-level ranking. Summing only leaves also
+    keeps a nested subtest from being counted once at every level.
+
+    Under parallel execution a leaf's Elapsed is WALL-CLOCK, contention
+    included, not CPU time: this is a ranking signal for "where to look first",
+    and the sums of different tests may add up to more than the package's own
+    Elapsed.
+    """
+    parents: set[str] = set()
+    for name in test_elapsed:
+        parts = name.split("/")
+        for i in range(1, len(parts)):
+            parents.add("/".join(parts[:i]))
+    cost: dict[str, float] = {}
+    for name, e in test_elapsed.items():
+        if name in parents:
+            continue
+        root = name.split("/", 1)[0]
+        cost[root] = cost.get(root, 0.0) + e
+    ranked = sorted(cost.items(), key=lambda kv: (-kv[1], kv[0]))[:max(0, limit)]
+    return [{"test": n, "cost_s": round(c, 1)} for n, c in ranked]
 
 
 def package_verdict(ev: dict) -> tuple[str, float | None] | None:
@@ -163,6 +203,12 @@ def parse_stream(lines, go_exit_code: int) -> dict:
     pkg_failed: set[str] = set()
     # Package -> Elapsed of its package-level pass/fail event (`slow_packages`).
     pkg_elapsed: dict[str, float] = {}
+    # Package -> test name (any depth) -> Elapsed summed over its pass/fail
+    # events (`slow_packages[].heaviest_tests`). One float per distinct name,
+    # not per event: -count=10 adds into the same slot, so memory is bounded by
+    # the number of distinct tests, never by the stream length. Collected for
+    # every package because which package is slow is only known at its verdict.
+    test_elapsed: dict[str, dict[str, float]] = {}
 
     for raw in lines:
         line = raw.strip()
@@ -192,6 +238,13 @@ def parse_stream(lines, go_exit_code: int) -> dict:
 
         if action in ("pass", "fail"):
             name = ev.get("Test")
+            pkg_name = ev.get("Package")
+            e = ev.get("Elapsed")
+            if (isinstance(name, str) and name.strip() and isinstance(pkg_name, str)
+                    and isinstance(e, (int, float)) and not isinstance(e, bool)
+                    and math.isfinite(e) and e >= 0):
+                slot = test_elapsed.setdefault(pkg_name, {})
+                slot[name.strip()] = slot.get(name.strip(), 0.0) + float(e)
             if isinstance(name, str) and name.strip() and "/" not in name.strip():
                 counts = test_runs.setdefault(name.strip(), {"fail": 0, "pass": 0})
                 counts[action] += 1
@@ -264,8 +317,11 @@ def parse_stream(lines, go_exit_code: int) -> dict:
         ),
         # Packages over SLOW_PACKAGE_RATIO of the -timeout, heaviest first.
         # Warning-level: deliberately NOT part of `failed` below.
+        # `heaviest_tests` (#4384): top-level tests ranked by the summed Elapsed
+        # of their leaf subtests over every repetition (leaf_cost_ranking).
         "slow_packages": [
-            {"package": p, "elapsed_s": round(pkg_elapsed[p], 3)}
+            {"package": p, "elapsed_s": round(pkg_elapsed[p], 3),
+             "heaviest_tests": leaf_cost_ranking(test_elapsed.get(p, {}))}
             for p in sorted(slow_pkgs, key=lambda p: (-pkg_elapsed[p], p))
         ],
         "slow_package_threshold_s": slow_threshold,
@@ -310,12 +366,14 @@ def build_fragment(
     result.update(
         {
             # Still 1: the timeout fields (#3177), `test_runs` and the
-            # `slow_packages` fields (#3541) are additive,
+            # `slow_packages` fields (#3541) and `slow_packages[].heaviest_tests`
+            # (#4384) are additive,
             # and the only consumer (file_race_report) reads every field with
             # .get(), so a fragment without them reads as "did not time out" —
             # which is what an older parser that could not detect timeouts
             # actually measured. A fragment without `test_runs` makes the report
-            # say the repetition count is unknown, never guess one.
+            # say the repetition count is unknown, never guess one; a slow
+            # package without `heaviest_tests` renders without the ranking.
             "schema": 1,
             "module": module,
             "workdir": workdir,
