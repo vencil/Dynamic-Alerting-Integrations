@@ -83,6 +83,10 @@ _INTERNAL_TAG = re.compile(
 )
 
 
+#: A keycap emoji: a base of 0-9, # or *, an optional VS16, U+20E3.
+_KEYCAP = re.compile("[0-9#*]\ufe0f?\u20e3")
+
+
 def _bilingual(value: object) -> bool:
     return isinstance(value, dict) and all(
         isinstance(value.get(lang), str) and value[lang].strip() for lang in LANGS
@@ -152,7 +156,10 @@ def _check_roles(roles: object, tools: dict[str, dict], issues: list[str]) -> No
                 issues.append(f"{where}: `{field}` needs a non-empty `en` and `zh`")
         icon = role.get("icon")
         # The glyph itself, not a key of `icons:` (a key would show as text).
-        if not isinstance(icon, str) or not icon.strip() or re.search(r"[A-Za-z0-9]", icon):
+        # A keycap emoji (1️⃣, #️⃣) carries its ASCII base character, so
+        # keycaps are taken out before looking for a name's letters/digits.
+        if (not isinstance(icon, str) or not icon.strip()
+                or re.search(r"[A-Za-z0-9]", _KEYCAP.sub("", icon))):
             issues.append(
                 f"{where}: `icon` must be the glyph the getting-started wizard shows "
                 f"(an emoji, not a name), got {icon!r}")

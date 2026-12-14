@@ -108,6 +108,20 @@ def test_each_violation_is_named(mutate, expect):
     assert any(expect in i for i in issues), issues
 
 
+@pytest.mark.parametrize("icon", ["1\ufe0f\u20e3", "#\ufe0f\u20e3", "1\u20e3", "👥"])
+def test_a_keycap_or_emoji_icon_passes(icon):
+    reg = _registry()
+    reg["roles"][0]["icon"] = icon
+    assert _issues(reg) == []
+
+
+@pytest.mark.parametrize("icon", ["cli", "1", "1\ufe0f\u20e3x"])
+def test_an_icon_with_a_name_outside_a_keycap_is_named(icon):
+    reg = _registry()
+    reg["roles"][0]["icon"] = icon
+    assert any("`icon` must be the glyph" in i for i in _issues(reg))
+
+
 def test_a_tag_that_merely_looks_coded_passes():
     reg = _registry()
     reg["tools"][0]["tags"] = {"en": ["MTTR", "dry-run", "ci-cd"], "zh": ["MTTR", "試跑", "CI/CD"]}
