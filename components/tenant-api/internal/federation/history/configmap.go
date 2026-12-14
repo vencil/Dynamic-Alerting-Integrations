@@ -121,13 +121,21 @@ func (s *ConfigMapStore) Append(ctx context.Context, entries []Entry) error {
 				d.SchemaVersion, schemaVersion)
 		}
 		merged, dc := merge(d.Entries, entries, s.now(), s.limits)
-		merged, bc := fitBytes(merged, s.maxBytes)
-		dc.revoked += bc.revoked
-		dc.expired += bc.expired
 		d.Entries = merged
 		raw, err := json.Marshal(d)
 		if err != nil {
 			return err
+		}
+		// Sizing entry by entry only when the whole document is over budget:
+		// the usual write marshals once.
+		if len(raw) > s.maxBytes {
+			var bc dropCounts
+			d.Entries, bc = fitBytes(merged, s.maxBytes)
+			dc.revoked += bc.revoked
+			dc.expired += bc.expired
+			if raw, err = json.Marshal(d); err != nil {
+				return err
+			}
 		}
 		if cm.Data == nil {
 			cm.Data = map[string]string{}
