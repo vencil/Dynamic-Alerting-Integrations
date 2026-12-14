@@ -56,6 +56,14 @@ def _find(node, key):
             yield from _find(v, key)
 
 
+def _copy_registry(root: Path) -> None:
+    """A tree a generator is pointed at with `--root` carries its own
+    threshold registry: the presence table is read from it (#4570)."""
+    dst = root / "rule-packs" / "threshold-registry.yaml"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes((ROOT / "rule-packs" / "threshold-registry.yaml").read_bytes())
+
+
 def test_rule_exprs_are_fresh():
     exprs = po.rule_exprs()
     assert len(exprs) == sum(len(r) for r in po.PARTITION_METRICS.values()) + len(ALERTS)
@@ -77,6 +85,7 @@ def test_cli_check_mode_reports_stale_and_write_restores(tmp_path):
         dst.parent.mkdir(parents=True, exist_ok=True)
         texts[dst] = (ROOT / pack).read_text(encoding="utf-8")
         dst.write_text(texts[dst].replace("topk by(", "bottomk by("), encoding="utf-8")
+    _copy_registry(tmp_path)
     assert po.main(["--root", str(tmp_path)]) == 1
     assert po.main(["--root", str(tmp_path), "--write"]) == 0
     for dst, text in texts.items():
@@ -189,6 +198,7 @@ def test_a_refused_pack_is_rc2_and_writes_nothing(tmp_path):
         dst.write_text((ROOT / pack).read_text(encoding="utf-8").replace(
             "topk by(", "bottomk by("), encoding="utf-8")
         stale[dst] = dst.read_bytes()
+    _copy_registry(tmp_path)
     # The Oracle pack: stale (its record has the topk), and written after
     # nothing — the DB2 pack is stale too and must keep its bytes.
     target = tmp_path / "rule-packs" / "rule-pack-oracle.yaml"
@@ -203,3 +213,44 @@ def test_a_refused_pack_is_rc2_and_writes_nothing(tmp_path):
         " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
     for dst, before in stale.items():
         assert dst.read_bytes() == before, dst
+
+
+def _other_tree(tmp_path: Path) -> Path:
+    """A checkout whose registry tells Oracle's exporter by another series:
+    the rule packs as committed, the registry's Oracle presence changed."""
+    for pack in sorted({p for p, _k, _n in po.rule_exprs()}):
+        dst = tmp_path / pack
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((ROOT / pack).read_bytes())
+    _copy_registry(tmp_path)
+    reg = tmp_path / "rule-packs" / "threshold-registry.yaml"
+    text = reg.read_text(encoding="utf-8")
+    old = "'query_interval{query=\"oracle_liveness\"}'"
+    assert text.count(old) == 1
+    reg.write_text(text.replace(old, "oracledb_up"), encoding="utf-8")
+    return tmp_path
+
+
+def test_root_reads_that_trees_presence_registry(tmp_path):
+    """#4570: `--root` generates from the tree it names — its rule packs and
+    its presence registry — so InstanceUnseen in that tree is told by the
+    series that tree's registry declares, not this one's."""
+    other = _other_tree(tmp_path)
+    assert po.main(["--root", str(other)]) == 1          # stale against ITS registry
+    assert po.main(["--root", str(other), "--write"]) == 0
+    (unseen,) = [r["expr"] for r in _rules(other / po.LIVENESS_PACK)
+                 if r.get("alert") == "PartitionOwnerInstanceUnseen"]
+    assert 'oracledb_up{job="tenant-exporters"}' in unseen
+    assert 'query="oracle_liveness"' not in unseen
+    assert po.main(["--root", str(other)]) == 0
+    assert po.main(["--root", str(ROOT)]) == 0           # this tree is untouched by it
+
+
+def test_a_root_without_a_registry_is_rc2(tmp_path, capsys):
+    for pack in sorted({p for p, _k, _n in po.rule_exprs()}):
+        dst = tmp_path / pack
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((ROOT / pack).read_bytes())
+    assert po.main(["--root", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "threshold-registry.yaml" in err and len(err.strip().splitlines()) == 1, err
