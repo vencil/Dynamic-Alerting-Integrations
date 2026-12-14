@@ -206,7 +206,9 @@ graph LR
 
 ### 2.2 Stage 1: Validate
 
-在每個 PR 和 push 時自動執行。驗證項目：
+在每個 PR 和 push 時自動執行。GitLab 的 `validate-config` 在預設分支的每一次 pipeline 都跑，其他分支與 merge request 則只在改到 conf.d 等部署相關路徑時跑；apply 那幾個 job 一律等它通過才會開始。⚠️ v2.9.0 映像的 `init` 產生的 GitLab `apply` 只有 `when: manual`：任何分支與 merge request 的 pipeline 都能手動按，也不等 `validate-config`，而 `validate-config` 只在改到 conf.d／rule-packs 時才建立。只補一行規則補不完，請用新版映像重跑 `init --force`（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)）。 <!-- image-caveat: v2.9.0 -->
+
+驗證項目：
 
 | 檢查 | 工具 | 說明 | 違規時會擋下嗎 |
 |------|------|------|------|
