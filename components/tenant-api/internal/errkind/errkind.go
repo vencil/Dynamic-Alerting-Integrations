@@ -183,6 +183,9 @@ const (
 	RouteNotFound Kind = "route_not_found"
 	// MethodNotAllowed: a route matches the path, but not the method.
 	MethodNotAllowed Kind = "method_not_allowed"
+	// CrossOriginRefused: a browser sent a request with an unsafe method
+	// from another origin (#4831).
+	CrossOriginRefused Kind = "cross_origin_refused"
 	// RequestTimeout: the request reached the server's per-request deadline
 	// before its handler answered.
 	RequestTimeout Kind = "request_timeout"

@@ -109,6 +109,19 @@
       ]
     },
     {
+      "code": "CROSS_ORIGIN_REFUSED",
+      "remedy": "fix_request",
+      "retryable": "never",
+      "statuses": [
+        403
+      ],
+      "retry_after_s": null,
+      "kinds": [
+        "cross_origin_refused"
+      ],
+      "extra": []
+    },
+    {
       "code": "FEDERATION_NOT_CONFIGURED",
       "remedy": "operator",
       "retryable": "never",

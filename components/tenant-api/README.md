@@ -56,6 +56,7 @@
 - **SSE 事件**:寫入成功後廣播 `config_change`,讓 UI 即時更新
 - **Path traversal 防護**:租戶 id 驗證拒絕 `..`、`/`、`\`
 - **寫入套用 tenant id 規則**(ADR-035):寫入的 id 必須是 DNS-1123 label(小寫字母、數字與 `-`,首尾為字母或數字,長度上限見 `docs/schemas/tenant-config.schema.json` 的 `definitions.tenantId`)。`PUT`、`POST /{id}/validate`、custom-alerts `PUT`、聯邦子集 `PUT` 在 handler 先回 400,租戶 batch 則是該筆結果 `status: error`(整批拒收,見下方批次列);writer 的咽喉點 `gitops.guardTenantID` 對每個租戶寫入再判一次(`ErrInvalidTenantID`,`PUT` 等端點回 400),漏了 handler 那一關也寫不進去。讀取端點不套用,既有的不合規 id 仍可讀
+- **瀏覽器跨來源的寫入回 403 `CROSS_ORIGIN_REFUSED`**（`net/http.CrossOriginProtection`，[#4831](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4831)）：`GET`／`HEAD`／`OPTIONS` 以外的方法，`Sec-Fetch-Site` 不是 `same-origin`／`none`、或沒有它而 `Origin` 的 host 不是請求的 `Host`，在路由之前拒收；兩個標頭都沒有的請求（非瀏覽器）照常。詳見 [tenant-api 安全強化](../../docs/api/tenant-api-hardening.md) §2.9
 - **自帶輕量 Prometheus metrics**(無額外 client 函式庫依賴)、安全預設(header read timeout、1 MB body 上限、non-root 容器)
 
 ## API 參考

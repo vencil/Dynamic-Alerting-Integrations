@@ -192,6 +192,23 @@ tenant 寫入的其他錯誤也一樣：`PUT /tenants/{id}`、`PUT /tenants/{id}
 
 重讀失敗本身照舊記在 `tenant_api_config_reload_failures_total` 與 `tenant_api_config_last_reload_successful`。
 
+### 2.9 瀏覽器跨來源的寫入回 403（[#4831](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4831)，⚠️ breaking）
+
+身分來自 oauth2-proxy 的 session cookie，cookie 帶 `Secure`（chart 預設 `cookieSecure: true`）時只經 HTTPS 送；之後瀏覽器會不會在跨來源請求上帶它，取決於 `SameSite`：`lax`（預設）擋不到同一網域下的其他子網域（same-site），`none` 任何網站都帶，不設則視瀏覽器而定（Firefox、Safari 任何網站都帶，Chromium 當 `lax`）；try-local 的 dev bypass 連 cookie 都不需要。所以 tenant-api 自己拒絕：用 Go 標準庫的 `net/http.CrossOriginProtection`，在路由之前判。
+
+| 請求 | 回應 |
+|---|---|
+| `GET`／`HEAD`／`OPTIONS` | 照常（讀取交給同源政策：沒有 CORS，跨來源讀不到回應） |
+| 其他方法，`Sec-Fetch-Site: same-origin` 或 `none` | 照常 |
+| 其他方法，`Sec-Fetch-Site` 是其他任何值（`cross-site`、`same-site`、不認得的值） | **403 `CROSS_ORIGIN_REFUSED`**（`fix_request`） |
+| 其他方法，沒有 `Sec-Fetch-Site`、`Origin` 的 host 不是請求的 `Host` | **403 `CROSS_ORIGIN_REFUSED`** |
+| 兩個標頭都沒有（curl、da-tools、腳本：不是瀏覽器） | 照常 |
+
+- **不設信任來源**：portal 與 `/api/` 由同一個 oauth2-proxy listener 服務（ADR-027 §5），沒有合法的跨來源瀏覽器呼叫端。
+- **在路由之前判**：被拒的請求即使路徑不存在也回 403、不是 404，回應不透露哪些路由存在。它在 request log、metrics 與 Recoverer 之後、rate limiter 之前，所以計入錯誤數、寫進 request log（INFO 級：`TA_LOG_LEVEL` 設成 `warn`／`error` 時不留），但不消耗呼叫者的限額。
+- **要 HTTPS**：瀏覽器只在可信來源（HTTPS 或 localhost）送 `Sec-Fetch-Site`。純 HTTP、非 localhost 的部署走 `Origin` 對 `Host` 的比對，靠 oauth2-proxy 原樣轉送 `Host`；chart 預設 `cookieSecure: true`，本來就要 HTTPS。 不送 `Sec-Fetch-Site` 的舊瀏覽器（2023 年以前）只比 host、不比 scheme：同一個 host 的 `http://` 頁面對 `https://` API 的寫入會通過；API 回應帶 HSTS，瀏覽器記住後不會再載入 `http://` 頁面。
+- `GET /api/v1/events` 不再帶 `Access-Control-Allow-Origin: *`：先前任何網站都能用 `EventSource` 讀 try-local 的租戶變更串流。
+
 ---
 
 ## 3. Tenant-Scoped Authorization

@@ -13,6 +13,7 @@ definitions:
     - BAD_REQUEST
     - PAYLOAD_TOO_LARGE
     - UNSUPPORTED_MEDIA_TYPE
+    - CROSS_ORIGIN_REFUSED
     - CANDIDATE_INVALID
     - INTERNAL_ERROR
     - CONFIG_DECODE_ERROR
@@ -64,6 +65,7 @@ definitions:
     - BadRequest
     - PayloadTooLarge
     - UnsupportedMediaType
+    - CrossOriginRefused
     - CandidateInvalid
     - Internal
     - ConfigDecode

@@ -155,6 +155,7 @@ var kindTable = []KindSpec{
 	// The router's and the middleware chain's own answers (#3226).
 	{Kind: errkind.RouteNotFound, Status: http.StatusNotFound, Code: errcode.NotFound, ClientError: true},
 	{Kind: errkind.MethodNotAllowed, Status: http.StatusMethodNotAllowed, Code: errcode.MethodNotAllowed, ClientError: true},
+	{Kind: errkind.CrossOriginRefused, Status: http.StatusForbidden, Code: errcode.CrossOriginRefused, ClientError: true},
 	// Not retryable: the handler did not answer, so whether a write it ran
 	// took effect is not known here.
 	{Kind: errkind.RequestTimeout, Status: http.StatusGatewayTimeout, Code: errcode.RequestTimeout},

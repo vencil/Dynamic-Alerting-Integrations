@@ -107,8 +107,9 @@ func newGateFixture(t *testing.T, rbacYAML string) *gateFixture {
 }
 
 // newGateFixtureWith is newGateFixture with the router knobs a test sets
-// itself: RequestTimeout and RateLimit (nil = pass-through) are taken from
-// over; Deps, RBAC and Events are always the fixture's.
+// itself: RequestTimeout, RateLimit (nil = pass-through) and the dev bypass
+// (DevBypass, DevBypassEmail, DevBypassGroups) are taken from over; Deps,
+// RBAC and Events are always the fixture's.
 func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFixture {
 	t.Helper()
 	confd := t.TempDir()
@@ -172,12 +173,15 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 		rateLimit = func(next http.Handler) http.Handler { return next }
 	}
 	router := buildRouter(routerDeps{
-		Deps:           deps,
-		RBAC:           mgr,
-		Identity:       mgr.HeaderResolver(),
-		Events:         handler.EventStream(deps, hub),
-		RateLimit:      rateLimit,
-		RequestTimeout: over.RequestTimeout,
+		Deps:            deps,
+		RBAC:            mgr,
+		Identity:        mgr.HeaderResolver(),
+		Events:          handler.EventStream(deps, hub),
+		RateLimit:       rateLimit,
+		RequestTimeout:  over.RequestTimeout,
+		DevBypass:       over.DevBypass,
+		DevBypassEmail:  over.DevBypassEmail,
+		DevBypassGroups: over.DevBypassGroups,
 	})
 	return &gateFixture{router: router, hub: hub, tasks: tasks}
 }
