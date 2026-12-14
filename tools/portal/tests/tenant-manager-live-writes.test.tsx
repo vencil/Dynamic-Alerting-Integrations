@@ -12,7 +12,10 @@
  *   - /me answering neither 200 nor 401/403 says so; /prs 404 stops polling;
  *   - deleting asks first (ConfirmDialog), and Undo re-creates the group
  *     with the same content through PUT; a failed undo says so;
- *   - an error toast stays until dismissed.
+ *   - an error toast stays until dismissed;
+ *   - a change or delete sends the group's source_hash as X-DA-Base-Hash,
+ *     and a 409 CONFLICT naming current_source_hash asks, over what
+ *     differs, whether to apply the change to the current version (#4828).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, within, fireEvent, act } from '@testing-library/react';
@@ -536,5 +539,164 @@ describe('TenantManager — group rename and members', () => {
     expect(within(panel).getByTestId('group-member-t-1')).toBeInTheDocument();
     expect(within(panel).queryByRole('button', { name: /Remove from group/ })).toBeNull();
     expect(within(panel).getByTestId('group-last-member')).toBeInTheDocument();
+  });
+});
+
+// #4828 (owner ruling D6): group writes carry the group's source_hash as
+// X-DA-Base-Hash, and a 409 CONFLICT naming current_source_hash opens the
+// conflict choice (apply mine to the current version / keep the current).
+describe('TenantManager — group base hash (X-DA-Base-Hash)', () => {
+  const H1 = '1111111111111111';
+  const H2 = '2222222222222222';
+  const H3 = '3333333333333333';
+  const LISTED = apiFixture('GroupResponse[]', [
+    { id: 'pair', label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2'], source_hash: H1 },
+  ]);
+  const AT_H1 = apiFixture('GroupResponse', {
+    id: 'pair', label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2'], source_hash: H1,
+  });
+  // someone else added t-9 after our GET
+  const AT_H2 = apiFixture('GroupResponse', {
+    id: 'pair', label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-2', 't-9'], source_hash: H2,
+  });
+  const CONFLICT = (current: string) => json(apiFixture('ErrorResponse', {
+    error: 'the group was updated by someone else; refresh and retry', code: 'CONFLICT', current_source_hash: current,
+  }), 409);
+
+  const baseHashOf = (opts: any) => (opts && opts.headers ? opts.headers['X-DA-Base-Hash'] : undefined);
+  const writes = (fetchMock: any, method: string) =>
+    fetchMock.mock.calls.filter(([, o]: any[]) => o && o.method === method);
+
+  async function openPair(sidebar: HTMLElement) {
+    fireEvent.click(await within(sidebar).findByRole('button', { name: /Select group: Pair/ }));
+    return screen.findByTestId('group-detail');
+  }
+
+  it("a change sends the hash its GET returned, and the next change sends the PUT's answered hash", async () => {
+    let stored: any = AT_H1;
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
+      if (u === '/api/v1/groups/pair' && !opts?.method) return json(stored);
+      if (u === '/api/v1/groups/pair' && opts?.method === 'PUT') {
+        const body = JSON.parse(opts.body);
+        stored = { id: 'pair', ...body, source_hash: H3 };
+        return json(apiFixture('PutGroupResponse', { status: 'ok', group_id: 'pair', source_hash: H3 }));
+      }
+      return undefined;
+    }, search(['t-1', 't-2', 't-3']));
+    const sidebar = await renderLive();
+    const panel = await openPair(sidebar);
+    fireEvent.click(within(panel).getByTestId('group-rename'));
+    fireEvent.change(within(panel).getByTestId('group-rename-input'), { target: { value: 'Pair v2' } });
+    fireEvent.click(within(panel).getByTestId('group-rename-save'));
+    await waitFor(() => expect(writes(fetchMock, 'PUT')).toHaveLength(1));
+    expect(baseHashOf(writes(fetchMock, 'PUT')[0][1])).toBe(H1);
+    // the hash never rides in the body
+    expect(JSON.parse(writes(fetchMock, 'PUT')[0][1].body)).not.toHaveProperty('source_hash');
+    // the delete afterwards bases itself on the hash the PUT answered
+    fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Pair v2/ }));
+    await answerConfirm('Delete group');
+    await waitFor(() => expect(writes(fetchMock, 'DELETE')).toHaveLength(1));
+    expect(baseHashOf(writes(fetchMock, 'DELETE')[0][1])).toBe(H3);
+  });
+
+  it('a delete sends the hash of the version the list showed', async () => {
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
+      if (u === '/api/v1/groups/pair' && opts?.method === 'DELETE') return json({ status: 'ok', group_id: 'pair' });
+      return undefined;
+    }, search(['t-1', 't-2']));
+    const sidebar = await renderLive();
+    fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Pair/ }));
+    await answerConfirm('Delete group');
+    await waitFor(() => expect(within(sidebar).queryByRole('button', { name: /Select group: Pair/ })).toBeNull());
+    expect(baseHashOf(writes(fetchMock, 'DELETE')[0][1])).toBe(H1);
+  });
+
+  it('409 on a change: the dialog names what differs; Apply re-sends the change on the current version with its hash, filters kept', async () => {
+    let gets = 0;
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
+      if (u === '/api/v1/groups/pair' && !opts?.method) { gets += 1; return json(gets === 1 ? AT_H1 : AT_H2); }
+      if (u === '/api/v1/groups/pair' && opts?.method === 'PUT') {
+        return baseHashOf(opts) === H2
+          ? json(apiFixture('PutGroupResponse', { status: 'ok', group_id: 'pair', source_hash: H3 }))
+          : CONFLICT(H2);
+      }
+      return undefined;
+    }, search(['t-1', 't-2', 't-3']));
+    const sidebar = await renderLive();
+    const panel = await openPair(sidebar);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    const dialog = await screen.findByTestId('confirm-dialog');
+    expect(dialog).toHaveTextContent('Group "Pair" was updated by someone else');
+    expect(dialog).toHaveTextContent('Members added: t-9');
+    // no error toast for the conflict itself: the dialog is the answer
+    expect(screen.queryByText(/Configuration was updated by someone else/)).toBeNull();
+    await answerConfirm('Apply to the current version');
+    await waitFor(() => expect(writes(fetchMock, 'PUT')).toHaveLength(2));
+    const [, second] = writes(fetchMock, 'PUT')[1];
+    expect(baseHashOf(second)).toBe(H2);
+    expect(JSON.parse(second.body)).toEqual({
+      label: 'Pair', description: 'kept', filters: { environment: 'production' }, members: ['t-1', 't-9'],
+    });
+    expect(await within(panel).findByTestId('group-member-t-9')).toBeInTheDocument();
+    expect(within(panel).queryByTestId('group-member-t-2')).toBeNull();
+  });
+
+  it('409 on a change: Keep the current version sends nothing more and shows the current version', async () => {
+    let gets = 0;
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
+      if (u === '/api/v1/groups/pair' && !opts?.method) { gets += 1; return json(gets === 1 ? AT_H1 : AT_H2); }
+      if (u === '/api/v1/groups/pair' && opts?.method === 'PUT') return CONFLICT(H2);
+      return undefined;
+    }, search(['t-1', 't-2', 't-3']));
+    const sidebar = await renderLive();
+    const panel = await openPair(sidebar);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from group: t-2' }));
+    await answerConfirm('Keep the current version');
+    expect(await within(panel).findByTestId('group-member-t-9')).toBeInTheDocument();
+    expect(within(panel).getByTestId('group-member-t-2')).toBeInTheDocument();
+    expect(writes(fetchMock, 'PUT')).toHaveLength(1);
+  });
+
+  it('409 on a delete: asks again over the current version; Cancel keeps it and deletes nothing', async () => {
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
+      if (u === '/api/v1/groups/pair' && !opts?.method) return json(AT_H2);
+      if (u === '/api/v1/groups/pair' && opts?.method === 'DELETE') return CONFLICT(H2);
+      return undefined;
+    }, search(['t-1', 't-2']));
+    const sidebar = await renderLive();
+    fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Pair/ }));
+    await answerConfirm('Delete group');
+    const dialog = await screen.findByTestId('confirm-dialog');
+    expect(dialog).toHaveTextContent('Members added: t-9');
+    await answerConfirm('Keep the current version');
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
+    expect(writes(fetchMock, 'DELETE')).toHaveLength(1);
+    expect(within(sidebar).getByRole('button', { name: /Select group: Pair/ })).toBeInTheDocument();
+  });
+
+  it('409 on a delete: deleting the current version sends its hash, and Undo restores that version', async () => {
+    const fetchMock = stubLive((u, opts) => {
+      if (u === '/api/v1/groups' && !opts?.method) return json(LISTED);
+      if (u === '/api/v1/groups/pair' && !opts?.method) return json(AT_H2);
+      if (u === '/api/v1/groups/pair' && opts?.method === 'DELETE') {
+        return baseHashOf(opts) === H2 ? json({ status: 'ok', group_id: 'pair' }) : CONFLICT(H2);
+      }
+      if (u === '/api/v1/groups/pair' && opts?.method === 'PUT') return json(apiFixture('PutGroupResponse', { status: 'ok', group_id: 'pair', source_hash: H3 }));
+      return undefined;
+    }, search(['t-1', 't-2']));
+    const sidebar = await renderLive();
+    fireEvent.click(await within(sidebar).findByRole('button', { name: /Delete group: Pair/ }));
+    await answerConfirm('Delete group');
+    await answerConfirm('Delete the current version');
+    await waitFor(() => expect(within(sidebar).queryByRole('button', { name: /Select group: Pair/ })).toBeNull());
+    expect(writes(fetchMock, 'DELETE').map(([, o]: any[]) => baseHashOf(o))).toEqual([H1, H2]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await within(sidebar).findByRole('button', { name: /Select group: Pair/ });
+    expect(JSON.parse(writes(fetchMock, 'PUT')[0][1].body).members).toEqual(['t-1', 't-2', 't-9']);
   });
 });

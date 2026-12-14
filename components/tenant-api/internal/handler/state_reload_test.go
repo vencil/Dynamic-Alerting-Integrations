@@ -89,7 +89,7 @@ func TestGroupWrite_ErrorAfterApplyStillReloads(t *testing.T) {
 		return executeWithRBAC(t, GetGroup(d), stateReq("GET", "/api/v1/groups/"+id, id, "")).Code
 	}
 	del := func() int {
-		return executeWithRBAC(t, DeleteGroup(d), stateReq("DELETE", "/api/v1/groups/"+id, id, "")).Code
+		return executeWithRBAC(t, DeleteGroup(d).ServeHTTP, stateReq("DELETE", "/api/v1/groups/"+id, id, "")).Code
 	}
 
 	// PUT applied, answered 503: GET soon sees it, and DELETE finds it.

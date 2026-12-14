@@ -26,10 +26,23 @@ purpose: |
   buttons stay off until it has answered.
   A group keeps at least one member: tenant-api refuses an empty one, so
   the last member is not removed here — the group is deleted instead.
+
+  Optimistic concurrency (#4828): a change and a delete send the group's
+  `source_hash` as the X-DA-Base-Hash header — a change the one its GET
+  just returned, a delete the one the list showed (the version the user
+  confirmed deleting). When someone else wrote the group in between,
+  tenant-api answers 409 CONFLICT with `current_source_hash`; nothing was
+  written. The group is then read again and the same choice the
+  custom-alerts editor offers is asked in the confirmation dialog, with what
+  differs: apply this change to the current version (keep mine), or keep the
+  current version and send nothing (take theirs — the list shows it). A
+  group with no hash shown (`source_hash_withheld`: members the caller
+  cannot read, so no write would be allowed anyway) is sent without one.
 ---
 
 import { useCallback, useRef, useState } from 'react';
 import { apiRequest, useApiMutation } from '../../_common/api/api-request.js';
+import { ERROR_CODES } from '../../_common/api/classify-error.js';
 import { useConfirm, useUndoToast } from '../../_common/shell/shell-context.js';
 
 const t = window.__t || ((zh, en) => en);
@@ -52,11 +65,55 @@ function groupRecord(id, g) {
 
 const unreachable = () => t('無法連線到 tenant-api。', 'Could not reach tenant-api.');
 
-// The group as tenant-api has it now: { record }; { gone: true } when it
-// is not there (404); otherwise { error } with what to tell the user.
+// The X-DA-Base-Hash header for a write based on `hash` (#4828); none when
+// tenant-api showed no hash.
+function baseHashHeaders(hash) {
+  return hash ? { 'X-DA-Base-Hash': hash } : undefined;
+}
+
+// A write refused because the group changed since `hash` was read (#4828):
+// code CONFLICT naming the current hash. Matched by code, as the
+// custom-alerts editor matches it — a 409 is not necessarily this race.
+function isHashConflict(r) {
+  return Boolean(r && !r.ok && r.reason === 'http' && r.code === ERROR_CODES.CONFLICT
+    && r.data && r.data.current_source_hash);
+}
+
+// The list entry for a record tenant-api has just confirmed, with the hash
+// it answered (the next write's base).
+function withHash(record, hash) {
+  return hash ? { ...record, source_hash: hash } : record;
+}
+
+// What differs between two versions of a group, in words, for the
+// conflict dialog: label, description, filters, and members by name.
+function describeGroupDiff(mine, current) {
+  const lines = [];
+  if (mine.label !== current.label) {
+    lines.push(t(`名稱：「${mine.label}」→「${current.label}」`, `Label: "${mine.label}" → "${current.label}"`));
+  }
+  if ((mine.description || '') !== (current.description || '')) {
+    lines.push(t('說明不同', 'The description differs'));
+  }
+  if (JSON.stringify(mine.filters || {}) !== JSON.stringify(current.filters || {})) {
+    lines.push(t('篩選條件不同', 'The filters differ'));
+  }
+  const added = current.members.filter((m) => !mine.members.includes(m));
+  const removed = mine.members.filter((m) => !current.members.includes(m));
+  if (added.length) lines.push(t(`新加入的成員：${added.join(', ')}`, `Members added: ${added.join(', ')}`));
+  if (removed.length) lines.push(t(`被移除的成員：${removed.join(', ')}`, `Members removed: ${removed.join(', ')}`));
+  if (!lines.length) lines.push(t('內容相同（只有寫入順序不同）。', 'The content is the same (only the order of writes differs).'));
+  return lines.join(t('；', '; '));
+}
+
+// The group as tenant-api has it now: { record, hash }; { gone: true } when
+// it is not there (404); otherwise { error } with what to tell the user.
+// `hash` is its source_hash, '' when tenant-api withheld it.
 async function readGroup(id) {
   const r = await apiRequest(groupPath(id));
-  if (r.ok && r.data && Array.isArray(r.data.members)) return { record: groupRecord(id, r.data) };
+  if (r.ok && r.data && Array.isArray(r.data.members)) {
+    return { record: groupRecord(id, r.data), hash: typeof r.data.source_hash === 'string' ? r.data.source_hash : '' };
+  }
   if (!r.ok && r.status === 404) return { gone: true };
   const why = r.reason === 'network' ? unreachable() : (r.message || t('tenant-api 的回應無法使用。', 'tenant-api answered with something unusable.'));
   return { error: t(`讀不到群組目前的內容，沒有送出變更：${why}`, `Could not read the group as it is now, so nothing was sent: ${why}`) };
@@ -66,7 +123,8 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
   const confirm = useConfirm();
   const showUndo = useUndoToast();
   const { run, pending } = useApiMutation({
-    onError: (message) => notify('error', message),
+    // A base-hash conflict is not reported here: the caller asks what to do.
+    onError: (message, result) => { if (!isHashConflict(result)) notify('error', message); },
     onWarning: (message) => notify('warning', message),
   });
   // The latest values, so the callbacks below keep one identity.
@@ -99,7 +157,7 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
       body: { label: newGroup.label, description: '', members },
     });
     if (!result.ok) return false;
-    latest.current.setGroups((prev) => ({ ...prev, [newGroup.id]: { label: newGroup.label, description: '', members } }));
+    latest.current.setGroups((prev) => ({ ...prev, [newGroup.id]: withHash({ label: newGroup.label, description: '', members }, result.data && result.data.source_hash) }));
     latest.current.setActiveGroup(newGroup.id);
     if (!result.committed) say('success', t('群組已建立。', 'Group created successfully.'));
     return true;
@@ -121,11 +179,42 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
       confirmLabel: t('刪除群組', 'Delete group'),
     });
     if (!ok || !latest.current.writable) return;
-    const result = await run(groupPath(groupId), { method: 'DELETE' });
+    // #4828: delete the version the user confirmed, not a later one.
+    let deleted = group;
+    let result = await run(groupPath(groupId), { method: 'DELETE', headers: baseHashHeaders(group.source_hash) });
+    if (isHashConflict(result)) {
+      const now = await track(() => readGroup(groupId));
+      if (now.gone) {
+        result = { ok: true };
+      } else if (now.error) {
+        latest.current.notify('error', now.error);
+        return;
+      } else {
+        const again = await confirm({
+          tone: 'danger',
+          title: t(`群組「${label}」已被其他人更新`, `Group "${label}" was updated by someone else`),
+          body: describeGroupDiff(groupRecord(groupId, group), now.record),
+          consequence: t('仍要刪除，就會刪掉上面這個最新版本；取消則保留它，什麼都不刪。',
+            'Deleting anyway deletes the current version described above; Cancel keeps it and deletes nothing.'),
+          confirmLabel: t('刪除最新版本', 'Delete the current version'),
+          cancelLabel: t('保留最新版本', 'Keep the current version'),
+        });
+        if (!again || !latest.current.writable) {
+          latest.current.setGroups((prev) => ({ ...prev, [groupId]: withHash(now.record, now.hash) }));
+          return;
+        }
+        deleted = now.record;
+        result = await run(groupPath(groupId), { method: 'DELETE', headers: baseHashHeaders(now.hash) });
+        if (isHashConflict(result)) {
+          latest.current.notify('error', t('群組又被其他人更新了，沒有刪除；請重新整理頁面後再試。',
+            'The group was updated again, so it was not deleted; reload the page and try again.'));
+        }
+      }
+    }
     if (!result.ok) return;
     latest.current.setGroups((prev) => { const next = { ...prev }; delete next[groupId]; return next; });
     latest.current.setActiveGroup((prev) => (prev === groupId ? '' : prev));
-    const body = groupRecord(groupId, group);
+    const body = groupRecord(groupId, deleted);
     showUndo({
       message: t(`已刪除群組「${label}」。`, `Group "${label}" deleted.`),
       undoneMessage: t(`已重建群組「${label}」。`, `Group "${label}" restored.`),
@@ -134,7 +223,7 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
       onUndo: () => track(async () => {
         const r = await apiRequest(groupPath(groupId), { method: 'PUT', body });
         if (!r.ok) return { ok: false, message: r.reason === 'network' ? unreachable() : (r.message || '') };
-        latest.current.setGroups((prev) => ({ ...prev, [groupId]: body }));
+        latest.current.setGroups((prev) => ({ ...prev, [groupId]: withHash(body, r.data && r.data.source_hash) }));
         return { ok: true };
       }),
     });
@@ -152,16 +241,51 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
       say('error', now.error || t('群組已不存在，請重新整理。', 'The group no longer exists; reload the page.'));
       return false;
     }
-    const delta = change(now.record);
+    let base = now;
+    let delta = change(base.record);
     if (!delta) return false;
-    const body = { ...now.record, ...delta };
+    let body = { ...base.record, ...delta };
     if (body.members.length === 0) return false;
-    const result = await run(groupPath(groupId), { method: 'PUT', body });
+    let result = await run(groupPath(groupId), { method: 'PUT', body, headers: baseHashHeaders(base.hash) });
+    if (isHashConflict(result)) {
+      // #4828: someone wrote the group between the GET and the PUT.
+      const fresh = await readGroup(groupId);
+      if (fresh.gone || fresh.error) {
+        say('error', fresh.error || t('群組已不存在，請重新整理。', 'The group no longer exists; reload the page.'));
+        return false;
+      }
+      const label = fresh.record.label || groupId;
+      const apply = await confirm({
+        title: t(`群組「${label}」已被其他人更新`, `Group "${label}" was updated by someone else`),
+        body: describeGroupDiff(base.record, fresh.record),
+        consequence: t('套用：把你這次的變更套在上面這個最新版本上送出。保留最新版本：不送出你的變更。',
+          'Apply sends your change on top of the current version described above. Keep the current version sends nothing.'),
+        confirmLabel: t('套用到最新版本', 'Apply to the current version'),
+        cancelLabel: t('保留最新版本', 'Keep the current version'),
+      });
+      if (!apply || !latest.current.writable) {
+        latest.current.setGroups((prev) => ({ ...prev, [groupId]: withHash(fresh.record, fresh.hash) }));
+        return false;
+      }
+      base = fresh;
+      delta = change(base.record);
+      if (!delta) {
+        latest.current.setGroups((prev) => ({ ...prev, [groupId]: withHash(fresh.record, fresh.hash) }));
+        return false;
+      }
+      body = { ...base.record, ...delta };
+      if (body.members.length === 0) return false;
+      result = await run(groupPath(groupId), { method: 'PUT', body, headers: baseHashHeaders(base.hash) });
+      if (isHashConflict(result)) {
+        say('error', t('群組又被其他人更新了，沒有送出；請重新整理頁面後再試。',
+          'The group was updated again, so nothing was sent; reload the page and try again.'));
+      }
+    }
     if (!result.ok) return false;
-    latest.current.setGroups((prev) => ({ ...prev, [groupId]: body }));
+    latest.current.setGroups((prev) => ({ ...prev, [groupId]: withHash(body, result.data && result.data.source_hash) }));
     if (!result.committed && successMessage) say('success', successMessage);
     return true;
-  }), [run, track]);
+  }), [run, track, confirm]);
 
   const renameGroup = useCallback((groupId, label) => {
     const next = (label || '').trim();
@@ -198,9 +322,9 @@ function useGroupMutations({ writable, selected, groups, setGroups, setActiveGro
         if (now.gone) return { ok: false, message: t('群組已不存在。', 'The group no longer exists.') };
         if (now.error) return { ok: false, message: now.error };
         const body = { ...now.record, members: [...now.record.members.filter((m) => m !== name), name] };
-        const r = await apiRequest(groupPath(groupId), { method: 'PUT', body });
+        const r = await apiRequest(groupPath(groupId), { method: 'PUT', body, headers: baseHashHeaders(now.hash) });
         if (!r.ok) return { ok: false, message: r.reason === 'network' ? unreachable() : (r.message || '') };
-        latest.current.setGroups((prev) => ({ ...prev, [groupId]: body }));
+        latest.current.setGroups((prev) => ({ ...prev, [groupId]: withHash(body, r.data && r.data.source_hash) }));
         return { ok: true };
       }),
     });

@@ -90,7 +90,7 @@ func TestPutGroup_StoredMembersGateTheReplace(t *testing.T) {
 		t.Errorf("403 does not say a hidden member blocked it: %s", w.Body.String())
 	}
 
-	w = visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-mixed", "")
+	w = visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-mixed", "")
 	if w.Code != http.StatusForbidden {
 		t.Errorf("DELETE after the refused PUT: status = %d, want 403; body=%s", w.Code, w.Body.String())
 	}
@@ -155,7 +155,7 @@ func TestDeleteGroup_403DoesNotNameUnreadableMembers(t *testing.T) {
 	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": visGroupsYAML})
 	d := f.deps()
 
-	w := visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-mixed", "")
+	w := visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-mixed", "")
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
 	}
@@ -187,7 +187,7 @@ func TestDeleteGroup_403NamesReadableAndAcknowledgesHidden(t *testing.T) {
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	req.Header.Set("X-Forwarded-Groups", orgEnfGroup+",ro-extra")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(DeleteGroup(d), f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
@@ -214,8 +214,8 @@ func TestDeleteGroup_InLockVisibilityUsesTheFileNotTheSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	hidden := visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-mixed", "")
-	missing := visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-none", "")
+	hidden := visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-mixed", "")
+	missing := visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-none", "")
 	if hidden.Code != http.StatusNotFound ||
 		strings.ReplaceAll(hidden.Body.String(), "g-mixed", "<id>") != strings.ReplaceAll(missing.Body.String(), "g-none", "<id>") {
 		t.Errorf("stale-snapshot DELETE = %d %s; missing group = %d %s — want the same 404",
@@ -246,7 +246,7 @@ func TestGroupInvisible_AnsweredLikeMissing(t *testing.T) {
 	}
 	calls := []call{
 		{"GET", GetGroup(d), rbac.PermRead, "GET", ""},
-		{"DELETE", DeleteGroup(d), rbac.PermWrite, "DELETE", ""},
+		{"DELETE", DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", ""},
 		{"batch", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{"patch":{"_silent_mode":"warning"}}`},
 		{"batch empty patch", groupBatchRoute(d), rbac.PermRead, "POST+batch", `{"patch":{}}`},
 		// #4821: the route refuses a body that is not JSON before the
@@ -321,7 +321,7 @@ func TestListGroups_EmptyGroupVisibleToUnrestrictedAdminOnly(t *testing.T) {
 	if w := call(GetGroup(d), rbac.PermRead, "GET", "/api/v1/groups/g-empty", "platform-admins"); w.Code != http.StatusOK {
 		t.Errorf("GET as unrestricted admin = %d %s, want 200", w.Code, w.Body.String())
 	}
-	if w := call(DeleteGroup(d), rbac.PermWrite, "DELETE", "/api/v1/groups/g-empty", "platform-admins"); w.Code != http.StatusOK {
+	if w := call(DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "/api/v1/groups/g-empty", "platform-admins"); w.Code != http.StatusOK {
 		t.Errorf("DELETE as unrestricted admin = %d %s, want 200", w.Code, w.Body.String())
 	}
 }

@@ -79,7 +79,7 @@ func TestGroupWrite_ReloadFailureIsNot200(t *testing.T) {
 		return executeWithRBAC(t, PutGroup(d).ServeHTTP, stateReq("PUT", "/api/v1/groups/"+id, id, `{"label":"G","members":["t-one"]}`))
 	}
 	del := func() *httptest.ResponseRecorder {
-		return executeWithRBAC(t, DeleteGroup(d), stateReq("DELETE", "/api/v1/groups/"+id, id, ""))
+		return executeWithRBAC(t, DeleteGroup(d).ServeHTTP, stateReq("DELETE", "/api/v1/groups/"+id, id, ""))
 	}
 	get := func() int {
 		return executeWithRBAC(t, GetGroup(d), stateReq("GET", "/api/v1/groups/"+id, id, "")).Code

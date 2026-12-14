@@ -125,9 +125,9 @@
 | Method | Path | 權限 | 說明 |
 |--------|------|------|------|
 | `GET` | `/api/v1/groups` | read | 列出群組(自動隱藏成員全不可讀的群組) |
-| `GET` | `/api/v1/groups/{id}` | read | 取得群組 |
-| `PUT` | `/api/v1/groups/{id}` | write + 逐成員 write | 寫入;對所有 `members` 都需 write,否則回 403 + 不足清單。`members` 至少一個(清空用 DELETE),每個須是可寫入的租戶 id、不得重複(#4801);id 已被看不到的群組佔用時回 409 `GROUP_ID_UNAVAILABLE`(換 id,勿重試) |
-| `DELETE` | `/api/v1/groups/{id}` | write + 逐成員 write | 刪除(同上權限)。沒有成員的舊群組只有不受限的 platform admin 看得到、刪得掉 |
+| `GET` | `/api/v1/groups/{id}` | read | 取得群組;帶 `source_hash`(寫入時當 `X-DA-Base-Hash` 送回,#4828),有呼叫者讀不到的成員時不給、改帶 `source_hash_withheld: true` |
+| `PUT` | `/api/v1/groups/{id}` | write + 逐成員 write | 寫入;對所有 `members` 都需 write,否則回 403 + 不足清單。`members` 至少一個(清空用 DELETE),每個須是可寫入的租戶 id、不得重複(#4801);id 已被看不到的群組佔用時回 409 `GROUP_ID_UNAVAILABLE`(換 id,勿重試)。可帶 `X-DA-Base-Hash`(#4828):群組自那次 `GET` 後被改過、或已不存在時回 409 `CONFLICT`(帶 `current_source_hash`,群組已不存在時不帶),不寫入;不帶則不檢查。成功時回應帶新的 `source_hash` |
+| `DELETE` | `/api/v1/groups/{id}` | write + 逐成員 write | 刪除(同上權限)。沒有成員的舊群組只有不受限的 platform admin 看得到、刪得掉。`X-DA-Base-Hash` 同 `PUT`(#4828):群組被改過時回 409 `CONFLICT`、不刪 |
 | `POST` | `/api/v1/groups/{id}/batch` | read + 逐成員 write | 對群組全成員部分合併 patch(只改指定 key、保留其餘;同步 / 非同步);`unset` 與 `POST /tenants/batch` 同義。每個成員展開成一筆 op(重複列的成員只算一次,#4801)、走與 `POST /tenants/batch` 同一條管線:patch 值檢查(違規 400)、逐成員 RBAC + domain policy;PR 模式整組合成**一支** PR(`status: pending_review`),不直接 commit 到 base branch(#2339)。與 `POST /tenants/batch` 相同**全有全無、一次 commit**:任一成員被拒就整批 422 `rejected`、不寫入;`results` 與 `summary` 只列呼叫者讀得到的成員,讀不到的成員被拒時同樣整批拒收。不存在的成員是 `skipped`,不使整批失敗 |
 | `GET` | `/api/v1/views` | read(*,非 org-scoped) | 列出 saved view |
 | `GET` `PUT` `DELETE` | `/api/v1/views/{id}` | read / write(*,非 org-scoped) | Saved view CRUD。view 沒有擁有者、不按租戶過濾,所以仍要求 `"*"` 權限([#2520](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2520));也不屬於任何組織,所以那條規則不能帶 `org-scope`,帶了一律 403;open mode 照舊可讀([#3160](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3160)) |

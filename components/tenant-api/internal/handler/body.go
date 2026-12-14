@@ -8,6 +8,7 @@ package handler
 //	JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, req *T) { … })
 //	RawBody("application/yaml", d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, raw []byte) { … })
 //	IgnoredBody(h)
+//	NoBody(h)           // no body, but X-DA-Base-Hash declared (WithBaseHash)
 //
 // JSONBody's T is the type of the handler's own argument, so the type the
 // OpenAPI document names and the type the body is decoded into are one type
@@ -131,6 +132,13 @@ func RawBody(mediaType string, read BodyCap, h func(w http.ResponseWriter, r *ht
 	return &BodyRoute{Kind: BodyRaw, MediaType: mediaType, read: read, serve: h}
 }
 
+// NoBody is h, which takes no body — a non-empty one is a 400, as on a
+// route that declares nothing — but may declare X-DA-Base-Hash
+// (DELETE /groups/{id}, #4828).
+func NoBody(h http.Handler) *BodyRoute {
+	return &BodyRoute{Kind: BodyNone, serve: func(w http.ResponseWriter, r *http.Request, _ []byte) { h.ServeHTTP(w, r) }}
+}
+
 // IgnoredBody is h, which answers without reading whatever body is sent.
 func IgnoredBody(h http.Handler) *BodyRoute {
 	return &BodyRoute{Kind: BodyIgnored, serve: func(w http.ResponseWriter, r *http.Request, _ []byte) { h.ServeHTTP(w, r) }}
@@ -161,6 +169,12 @@ func (b *BodyRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(context.WithValue(r.Context(), baseHashKey{}, hash))
 	if b.Kind == BodyIgnored {
 		b.serve(w, r, nil)
+		return
+	}
+	if b.Kind == BodyNone {
+		if refuseBody(w, r) {
+			b.serve(w, r, nil)
+		}
 		return
 	}
 	if b.Kind == BodyJSON && !jsonContentType(w, r) {
@@ -199,12 +213,17 @@ func jsonContentType(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// refuseBodyAndBaseHash answers a request to a route that takes no body: a
-// non-empty body, or an X-DA-Base-Hash, is a 400.
+// refuseBodyAndBaseHash answers a request to a route that declares nothing:
+// a non-empty body, or an X-DA-Base-Hash, is a 400.
 func refuseBodyAndBaseHash(w http.ResponseWriter, r *http.Request) bool {
 	if _, ok := judgeBaseHash(w, r, NotAccepted); !ok {
 		return false
 	}
+	return refuseBody(w, r)
+}
+
+// refuseBody answers a non-empty body with 400; true when there is none.
+func refuseBody(w http.ResponseWriter, r *http.Request) bool {
 	empty, err := bodyIsEmpty(r)
 	if err != nil {
 		WriteJSONError(w, r, http.StatusBadRequest, "failed to read request body: "+err.Error())

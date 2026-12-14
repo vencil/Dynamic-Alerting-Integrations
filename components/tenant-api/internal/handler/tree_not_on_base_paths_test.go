@@ -161,7 +161,7 @@ func TestStateWrites_IgnoreTheGitTree(t *testing.T) {
 				h := DeleteGroup(&Deps{State: st, Groups: groups.NewManager(st), Writer: gitopstest.NewWriter(dir, dir), RBAC: permissiveRBACManager(t)})
 				req := newRequestWithChiParam("DELETE", "/api/v1/groups/staging-all", "id", "staging-all", nil)
 				setRequestIdentity(req, "op@example.com")
-				return executeWithRBAC(t, h, req)
+				return executeWithRBAC(t, h.ServeHTTP, req)
 			},
 		},
 	}

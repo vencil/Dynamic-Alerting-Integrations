@@ -616,7 +616,7 @@ func TestOrgWriteEnforce_DeleteGroup(t *testing.T) {
 		req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-out", "id", "g-out", nil)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(DeleteGroup(f.deps()), f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(DeleteGroup(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
 
 		if w.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404; body=%s", w.Code, w.Body.String())
@@ -634,7 +634,7 @@ func TestOrgWriteEnforce_DeleteGroup(t *testing.T) {
 		req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-in", "id", "g-in", nil)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(DeleteGroup(f.deps()), f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(DeleteGroup(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
 
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())

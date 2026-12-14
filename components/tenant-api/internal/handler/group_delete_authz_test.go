@@ -66,7 +66,7 @@ func TestDeleteGroup_AuthorizesStoredMembersNotSnapshot(t *testing.T) {
 
 	rbacMgr := newRBACManager(t, partialWriterRBAC)
 	d := &Deps{State: mustDirState(configDir), Writer: gitopstest.NewWriter(configDir, configDir), Groups: gm, RBAC: rbacMgr}
-	h := wrapWithRBACMiddleware(DeleteGroup(d), rbacMgr, rbac.PermRead, nil)
+	h := wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
 
 	req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(nil))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
@@ -117,7 +117,7 @@ func TestDeleteGroup_StoredMembersAllWritableDeletes(t *testing.T) {
 		Groups: groups.NewDirManager(configDir),
 		RBAC:   rbacMgr,
 	}
-	h := wrapWithRBACMiddleware(DeleteGroup(d), rbacMgr, rbac.PermRead, nil)
+	h := wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
 
 	req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(nil))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")

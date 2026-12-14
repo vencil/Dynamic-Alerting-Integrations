@@ -127,12 +127,19 @@ func TestRouteBody_BaseHashOnlyWhereDeclared(t *testing.T) {
 	f := newGateFixture(t, anyTenantRBACYAML)
 	hash := map[string]string{"X-DA-Base-Hash": "0000000000000000", "Content-Type": "application/json"}
 	const notTaken = "X-DA-Base-Hash is not taken by this endpoint"
-	wantAnswer(t, "PUT a group", f.send(t, adminCaller, http.MethodPut, "/api/v1/groups/g-h",
-		`{"label":"x","members":["alpha-one"]}`, hash), http.StatusBadRequest, notTaken)
+	wantAnswer(t, "PUT a view", f.send(t, adminCaller, http.MethodPut, "/api/v1/views/v-h",
+		`{"label":"x","filters":{}}`, hash), http.StatusBadRequest, notTaken)
 	wantAnswer(t, "GET a tenant", f.send(t, adminCaller, http.MethodGet, "/api/v1/tenants/alpha-one", "", hash),
 		http.StatusBadRequest, notTaken)
-	wantAnswer(t, "DELETE a group", f.send(t, adminCaller, http.MethodDelete, "/api/v1/groups/g-alpha-two", "", hash),
-		http.StatusBadRequest, notTaken)
+	// Group DELETE declares the header (NoBody + WithBaseHash): it judges a
+	// malformed hash, and still refuses a body it does not take.
+	wantAnswer(t, "DELETE a group, malformed hash", f.send(t, adminCaller, http.MethodDelete,
+		"/api/v1/groups/g-alpha-two", "", map[string]string{"X-DA-Base-Hash": "nothex"}),
+		http.StatusBadRequest, "X-DA-Base-Hash")
+	if w := f.send(t, adminCaller, http.MethodDelete, "/api/v1/groups/g-alpha-two", `{"x":1}`,
+		map[string]string{"Content-Type": "application/json"}); w.Code != http.StatusBadRequest {
+		t.Errorf("DELETE a group with a body: %d %s, want 400", w.Code, w.Body.String())
+	}
 	// A route that declares it judges it: a stale hash on /validate is not
 	// refused as an undeclared header.
 	if w := f.send(t, adminCaller, http.MethodPost, "/api/v1/tenants/alpha-one/validate",

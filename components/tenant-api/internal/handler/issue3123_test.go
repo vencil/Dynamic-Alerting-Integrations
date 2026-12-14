@@ -406,7 +406,7 @@ func TestIssue3123_EmptyGroup_HiddenFromScopedCaller(t *testing.T) {
 	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-empty", `{"label":"x","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusConflict || w.Body.String() != i3123GroupIDUnavailableBody() {
 		t.Errorf("PUT over the empty group = %d %s, want the GROUP_ID_UNAVAILABLE 409", w.Code, w.Body.String())
 	}
-	if w := visCall(t, f, d, DeleteGroup(d), rbac.PermWrite, "DELETE", "g-empty", ""); !asMissing(w) {
+	if w := visCall(t, f, d, DeleteGroup(d).ServeHTTP, rbac.PermWrite, "DELETE", "g-empty", ""); !asMissing(w) {
 		t.Errorf("DELETE the empty group = %d %s, want the missing-group 404", w.Code, w.Body.String())
 	}
 	stored, err := os.ReadFile(filepath.Join(f.configDir, "_groups.yaml"))

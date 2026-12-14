@@ -459,7 +459,7 @@ func TestDeleteGroup_Success(t *testing.T) {
 	setRequestIdentity(req, "test@example.com")
 
 	h := DeleteGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: permissiveRBACManager(t)})
-	w := executeWithRBAC(t, h, req)
+	w := executeWithRBAC(t, h.ServeHTTP, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("DeleteGroup() status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
@@ -487,7 +487,7 @@ func TestDeleteGroup_NotFound(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 
 	w := httptest.NewRecorder()
-	h := asUnrestrictedOn(t, DeleteGroup, &Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer})
+	h := asUnrestrictedOn(t, asHandlerFunc(DeleteGroup), &Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer})
 	h(w, req)
 
 	if w.Code != http.StatusNotFound {
