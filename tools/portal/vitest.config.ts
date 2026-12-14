@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+// The registry's roles:, defined as the build defines them (#4839).
+import { registryDefines } from './registry-entries.mjs';
 
 /**
  * Vitest config for portal unit tests — TRK-242 monorepo restructure.
@@ -39,6 +41,7 @@ function stripFrontmatter() {
 export default defineConfig({
   root: __dirname,
   plugins: [stripFrontmatter(), react()],
+  define: registryDefines(),
   test: {
     environment: 'jsdom',
     globals: true,

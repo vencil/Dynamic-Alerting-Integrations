@@ -34,8 +34,15 @@ const t = window.__t || ((zh, en) => en);
  * on screen does not leave for sign-in, and no second token is issued over
  * it until the user says it is saved ("I have saved it").
  *
- * Each row says how long the token has left; one within SOON_DAYS days is
- * marked. Rotate issues a new token of the same kind and description (there
+ * Each row says how long the token has left; one with less than a third of
+ * its lifetime (issued_at → expires_at) left is marked — a ratio, as
+ * cert-manager renews, not a fixed number of days: tenant-api's default
+ * lifetime is hours, so a fixed week would mark every token from the moment
+ * it is issued. A token whose issued_at is missing, unreadable or not before
+ * expires_at has no lifetime to take a third of, and is not marked (its time
+ * left is still shown; an expired one is still marked).
+ *
+ * Rotate issues a new token of the same kind and description (there
  * is no rotate endpoint: it is POST, then — once the new token is saved — an
  * offer to revoke the old one, which stays valid until revoked). The list
  * holds unexpired, unrevoked tokens only.
@@ -59,10 +66,12 @@ const t = window.__t || ((zh, en) => en);
 const ENDPOINT = '/api/v1/federation/tokens';
 const DESCRIPTION_MAX = 256; // characters (Go validate max counts runes)
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SOON_DAYS = 7;
+// A token is "expiring soon" once less than this share of its lifetime is left.
+const SOON_LIFETIME_SHARE = 1 / 3;
 
-// How long a token has left, from its expires_at (RFC3339) and now (ms).
-function expiryOf(expiresAt, now) {
+// How long a token has left, from its issued_at and expires_at (RFC3339)
+// and now (ms).
+function expiryOf(issuedAt, expiresAt, now) {
   const at = Date.parse(expiresAt);
   if (Number.isNaN(at)) return { label: '', soon: false, expired: false };
   const left = at - now;
@@ -72,7 +81,10 @@ function expiryOf(expiresAt, now) {
   const label = days >= 1
     ? t(`剩 ${days} 天`, `${days} day${days === 1 ? '' : 's'} left`)
     : t(`剩不到 1 天（約 ${hours} 小時）`, `under a day left (about ${hours} h)`);
-  return { label, soon: left <= SOON_DAYS * DAY_MS, expired: false };
+  const from = Date.parse(issuedAt);
+  const lifetime = at - from;
+  const soon = Number.isFinite(lifetime) && lifetime > 0 && left < lifetime * SOON_LIFETIME_SHARE;
+  return { label, soon, expired: false };
 }
 
 // An answer as the dialog reads it; no answer at all (network) is thrown,
@@ -529,7 +541,7 @@ function FederationTokensModal(props) {
                       <td style={cellStyle}>
                         {rec.expires_at}
                         {(() => {
-                          const left = expiryOf(rec.expires_at, now());
+                          const left = expiryOf(rec.issued_at, rec.expires_at, now());
                           if (!left.label) return null;
                           return left.soon
                             ? <><br /><span style={soonStyle} data-testid="fed-expiring">{left.expired ? left.label : `${t('即將到期', 'Expires soon')}: ${left.label}`}</span></>

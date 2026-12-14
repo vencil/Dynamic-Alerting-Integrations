@@ -2,7 +2,8 @@
 
 The lint checks what the Hub reads from docs/assets/tool-registry.yaml:
 en/zh texts and tags, no internal-code tags, known icons, a Hub section per
-public journey phase, and three public, visible tasks per role entry.
+public journey phase, and three public, visible tasks, a glyph icon and a
+name other than ``all`` per role entry.
 """
 from __future__ import annotations
 
@@ -47,6 +48,7 @@ def _registry():
         "icons": {"cli": "⌨️", "chart": "📈"},
         "roles": [{
             "role": "tenant",
+            "icon": "👥",
             "title": {"en": "Tenant", "zh": "租戶"},
             "desc": {"en": "Owns tenants", "zh": "負責租戶"},
             "audience": ["tenant"],
@@ -92,6 +94,13 @@ def test_the_fixture_is_clean():
     (lambda r: r["roles"][0]["tasks"][0]["label"].pop("zh"), "task 'a' `label` needs"),
     (lambda r: r["roles"][0].update(role="Tenant"), "`role` must be a lowercase name"),
     (lambda r: r["roles"].append(copy.deepcopy(r["roles"][0])), "duplicate role"),
+    # ?role=all is the Hub's "every tool" view (#4839): a role so named is unreachable
+    (lambda r: r["roles"][0].update(role="all"), "`role` 'all' is reserved"),
+    # the wizard's role card shows the icon; it comes from the registry only (#4839)
+    (lambda r: r["roles"][0].pop("icon"), "`icon` must be one short glyph"),
+    (lambda r: r["roles"][0].update(icon=" "), "`icon` must be one short glyph"),
+    (lambda r: r["roles"][0].update(icon="tenant"), "`icon` must be one short glyph"),
+    (lambda r: r["roles"][0].update(icon="⚙️⚙️⚙️"), "`icon` must be one short glyph"),
     # a mapping would be iterated as its keys and check no tool at all
     (lambda r: r.update(tools={t["key"]: t for t in r["tools"]}), "`tools:` must be a list, not dict"),
 ])

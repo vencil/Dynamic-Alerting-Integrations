@@ -22,8 +22,11 @@ What it checks
    a ``.card-icon.<key>`` style in the Hub.
 5. ``journey_phase`` is one the Hub has a section for (``internal`` tools are
    kept out of the public Hub, so they need none).
-6. ``roles``: each has ``role``, ``title``/``desc`` in both languages, an
-   ``audience`` and exactly three ``tasks``; each task names a public tool
+6. ``roles``: each has ``role`` (not ``all``: ``?role=all`` is the Hub's
+   "every tool" value), an ``icon`` (the glyph the getting-started wizard
+   shows on the role's card: one short symbol, no letters or digits),
+   ``title``/``desc`` in both languages, an ``audience`` and exactly three
+   ``tasks``; each task names a public tool
    (not ``internal``) whose ``audience`` meets the role's, with a ``label``
    in both languages. A task the role cannot see is the bug this catches:
    the tenant entry once had no tenant tool for managing tenants.
@@ -66,6 +69,11 @@ TOOL_FIELDS = {
 PUBLIC_PHASES = ("deploy", "configure", "monitor", "troubleshoot", "reference")
 INTERNAL_PHASE = "internal"
 TASKS_PER_ROLE = 3
+# ?role=all is the Hub's "every tool" (docs/interactive/index.html ALL_ROLES):
+# a role so named could never be chosen by a link.
+RESERVED_ROLE_NAMES = {"all"}
+# A role's icon is a glyph (an emoji, with its variation selector), not a name.
+ROLE_ICON_MAX_CHARS = 4
 LANGS = ("en", "zh")
 
 # Internal codes: work-package ids (c-3, c-7b, s6b), ADR / PR / tracking
@@ -131,9 +139,20 @@ def _check_roles(roles: object, tools: dict[str, dict], issues: list[str]) -> No
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9-]*", name):
             issues.append(f"{where}: `role` must be a lowercase name (it goes in ?role=)")
             continue
+        if name in RESERVED_ROLE_NAMES:
+            issues.append(
+                f"{where}: `role` {name!r} is reserved — ?role={name} is the Hub's "
+                f"\"every tool\" view")
         if name in seen:
             issues.append(f"{where}: duplicate role")
         seen.add(name)
+        icon = role.get("icon")
+        if not (isinstance(icon, str) and icon.strip()
+                and len(icon.strip()) <= ROLE_ICON_MAX_CHARS
+                and not re.search(r"[A-Za-z0-9]", icon)):
+            issues.append(
+                f"{where}: `icon` must be one short glyph (an emoji), not "
+                f"{icon!r} — the getting-started wizard shows it on the role's card")
         for field in ("title", "desc"):
             if not _bilingual(role.get(field)):
                 issues.append(f"{where}: `{field}` needs a non-empty `en` and `zh`")
@@ -207,7 +226,8 @@ def main() -> int:
         description=(
             "Check what the Hub reads from docs/assets/tool-registry.yaml: "
             "en/zh titles, descriptions and tags, no internal-code tags, known "
-            "icons, and three public tasks per role entry."
+            "icons, and three public tasks and a glyph icon per role entry "
+            "(no role named all)."
         ),
     )
     parser.parse_args()
@@ -229,7 +249,8 @@ def main() -> int:
     print(
         "\nFix: give each text an en and a zh, drop internal-code tags, use an "
         "icon listed under `icons:` (and style it in the Hub), and point each "
-        "role's three tasks at public tools that role's audience can see."
+        "role's three tasks at public tools that role's audience can see; give "
+        "each role a glyph `icon:` and a name other than `all`."
     )
     return EXIT_VIOLATION
 
