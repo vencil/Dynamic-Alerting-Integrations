@@ -844,9 +844,14 @@ def _expected_gl_job_rules(deploy: str) -> dict:
     makes the asymmetry unable to come back.
     """
     return {
+    # #4570: every default-branch pipeline first — the apply stage runs on all
+    # of them, and a `changes:`-only gate left a push that touched other files
+    # deploying without validation (held structurally by
+    # `test_every_deploy_job_waits_for_validation_wherever_it_runs`).
     "validate-config": [
+        {"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"},
         {"changes": [f"{tree}/**/*" for tree in _CLI_TRIGGER_TREES[deploy]]
-                    + list(_CLI_TRIGGER_FILES[deploy])}
+                    + list(_CLI_TRIGGER_FILES[deploy])},
     ],
     # ⛔ `exists:` is a FILE glob, not a directory. The bare
     # `rule-packs/custom/` form is resolved by GitLab with a bsearch over the
@@ -8882,3 +8887,254 @@ def test_github_helm_apply_installs_the_pinned_helm_before_using_it(
     assert steps[setup[0]].get("with", {}).get("version") == f"v{gitlab_tag}", (
         f"GitHub installs helm {steps[setup[0]].get('with')!r}, GitLab runs "
         f"{_init_pins.GITLAB_HELM_IMAGE!r} — one generated project, two helms.")
+
+
+# ============================================================
+# ── Deploy gate: validation runs wherever a deploy runs (#4570) ──
+# ============================================================
+#
+# ⛔ One invariant, both legs, derived from the generated artifact rather than
+# from a list of job names: every job that declares an `environment:` must, in
+# EVERY pipeline/run in which it exists, have the leg's validation job (a)
+# exist in that same pipeline and (b) sit in its transitive dependency closure.
+# (a) alone is what the GitLab leg lacked: `validate-config` was gated on
+# `changes:` while the apply stage was gated on the branch alone, so a
+# default-branch push that touched only other files deployed with no
+# validation in the pipeline at all — and every per-job pin above stayed green,
+# because each job's own gate was exactly what it was pinned to be.
+#
+# GitLab's dependency model is not GitHub's: a job WITHOUT `needs:` waits for
+# every job of every earlier stage that exists in the pipeline; `needs: []`
+# waits for none; a listed need that does not exist is a pipeline error unless
+# it is `optional: true`. The evaluator below is fail-closed in the same way as
+# the GitHub reachability one: an `if:` or rule key it cannot read raises.
+
+_VALIDATION_JOB = {"github": "validate", "gitlab": "validate-config"}
+
+# Whole `if:` expressions this evaluator reads, and what each means for a
+# pipeline source. Equality, not substring (same reason as
+# `_GITLAB_DEPLOY_CONDITIONS`).
+_GL_IF_SEMANTICS = {
+    "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH": lambda source: source == "default-branch",
+    '$CI_PIPELINE_SOURCE == "merge_request_event"': lambda source: source == "merge-request",
+}
+# A merge-request pipeline has no CI_COMMIT_BRANCH, so it never equals the
+# default branch; a push to any other branch is the third shape.
+_GL_SOURCES = ("default-branch", "other-branch", "merge-request")
+_GL_RULE_KEYS_READ = {"if", "changes", "exists", "when"}
+# `when:` values whose effect on the dependency model is read here. `always`
+# (run after an earlier failure) and `delayed` change what "waits for" means,
+# so they raise rather than pass as a normal job.
+_GL_WHEN_READ = {"on_success", "manual", "never"}
+
+
+class _UnreadableGitlabRule(AssertionError):
+    """Raised for a GitLab rule this evaluator has not been taught to read."""
+
+
+def _gl_contexts(jobs: dict):
+    """Every pipeline shape: source × the truth of each distinct `changes:` /
+    `exists:` list. The lists are treated as independent — an over-approximation
+    that can only add shapes, so it cannot hide a violation."""
+    keys = sorted({
+        (key, tuple(entry[key]))
+        for job in jobs.values()
+        for entry in (job.get("rules") or [])
+        for key in ("changes", "exists")
+        if isinstance(entry, dict) and key in entry
+    })
+    for source in _GL_SOURCES:
+        for bits in itertools.product((False, True), repeat=len(keys)):
+            yield {"source": source, **dict(zip(keys, bits))}
+
+
+def _gl_rule_matches(entry, ctx: dict, label: str) -> bool:
+    if not isinstance(entry, dict) or set(entry) - _GL_RULE_KEYS_READ:
+        raise _UnreadableGitlabRule(
+            f"{label}: rule entry {entry!r} — the deploy-gate evaluator reads "
+            f"only {sorted(_GL_RULE_KEYS_READ)}. Extend it; do not assume.")
+    if entry.get("when", "on_success") not in _GL_WHEN_READ:
+        raise _UnreadableGitlabRule(
+            f"{label}: `when: {entry['when']}` — the deploy-gate evaluator reads "
+            f"only {sorted(_GL_WHEN_READ)}. Extend it; do not assume.")
+    if "if" in entry:
+        holds = _GL_IF_SEMANTICS.get(entry["if"])
+        if holds is None:
+            raise _UnreadableGitlabRule(
+                f"{label}: `if: {entry['if']}` is not a shape the deploy-gate "
+                f"evaluator reads. Extend `_GL_IF_SEMANTICS`; do not assume.")
+        if not holds(ctx["source"]):
+            return False
+    return all(ctx[(key, tuple(entry[key]))]
+               for key in ("changes", "exists") if key in entry)
+
+
+def _gl_created(job: dict, ctx: dict, label: str) -> bool:
+    """GitLab: the first matching rule decides; no match, no job."""
+    rules = job.get("rules")
+    if not isinstance(rules, list) or {"only", "except"} & set(job):
+        # Every generated job carries `rules:`; `only:`/`except:` or a bare job
+        # is a shape this evaluator does not read.
+        raise _UnreadableGitlabRule(f"{label}: no `rules:` list to evaluate")
+    for entry in rules:
+        if _gl_rule_matches(entry, ctx, label):
+            return entry.get("when") != "never"
+    return False
+
+
+def _gl_closure(name: str, jobs: dict, stages: list, created: set, label: str,
+                stack: tuple = ()) -> set:
+    assert name not in stack, f"{label}: `needs` cycle {stack + (name,)}"
+    job = jobs[name]
+    if "needs" in job:
+        deps = []
+        for need in job["needs"] or []:
+            if isinstance(need, str):
+                dep, optional = need, False
+            elif isinstance(need, dict) and "job" in need:
+                dep, optional = need["job"], bool(need.get("optional"))
+            else:
+                raise _UnreadableGitlabRule(f"{label}/{name}: `needs` entry {need!r}")
+            if dep not in created:
+                assert optional, (
+                    f"{label}: {name!r} needs {dep!r}, which this pipeline does "
+                    f"not create — GitLab refuses the whole pipeline.")
+                continue
+            deps.append(dep)
+    else:
+        mine = stages.index(job["stage"])
+        deps = [j for j in created if stages.index(jobs[j]["stage"]) < mine]
+    closure: set = set()
+    for dep in deps:
+        closure |= {dep} | _gl_closure(dep, jobs, stages, created, label, stack + (name,))
+    return closure
+
+
+def _gl_gate_contexts(pipeline: dict, label: str):
+    jobs = _gitlab_jobs(pipeline)
+    stages = list(pipeline["stages"])
+    for ctx in _gl_contexts(jobs):
+        created = {n for n, j in jobs.items() if _gl_created(j, ctx, f"{label}/{n}")}
+        shape = f"{ctx['source']} pipeline, " + ", ".join(
+            f"{k[0]}={'hit' if v else 'miss'}" for k, v in ctx.items() if k != "source")
+        yield shape, created, (
+            lambda n, created=created: _gl_closure(n, jobs, stages, created, label))
+
+
+def _gh_gate_contexts(workflow: dict, label: str):
+    jobs = workflow["jobs"]
+
+    def closure(name, stack=()):
+        assert name not in stack, f"{label}: `needs` cycle {stack + (name,)}"
+        out: set = set()
+        for dep in _needs_of(jobs[name]):
+            out |= {dep} | closure(dep, stack + (name,))
+        return out
+
+    for event in _workflow_events(workflow, label):
+        created = {n for n in jobs if _runs_under(n, event, jobs, label)}
+        yield f"{event} run", created, closure
+
+
+def _deploy_gate_violations(deploy_jobs: set, validator: str, contexts) -> list[str]:
+    """The shared contract: both legs are graded by THIS function.
+
+    A deploy job created in no context at all is reported too: otherwise a
+    `when: never` (or an unreachable `if:`) would grade nothing and pass."""
+    out = []
+    seen: set = set()
+    for shape, created, closure in contexts:
+        seen |= deploy_jobs & created
+        for job in sorted(deploy_jobs & created):
+            if validator not in created:
+                out.append(f"{shape}: {job!r} runs but {validator!r} is not created")
+            elif validator not in closure(job):
+                out.append(f"{shape}: {job!r} does not wait for {validator!r}")
+    out.extend(f"{job!r} is created in no pipeline/run, so nothing graded it"
+               for job in sorted(deploy_jobs - seen))
+    return out
+
+
+@pytest.mark.parametrize("ci,deploy", sorted(set(GH_COMBOS) | set(GL_COMBOS)))
+def test_every_deploy_job_waits_for_validation_wherever_it_runs(
+    generated, ci, deploy
+) -> None:
+    label = f"--ci {ci} --deploy {deploy}"
+    legs = []
+    if (ci, deploy) in GH_COMBOS:
+        workflow = yaml.safe_load(
+            (generated[(ci, deploy)] / _GH_WORKFLOW).read_text(encoding="utf-8"))
+        deploy_jobs = {n for n, j in workflow["jobs"].items() if j.get("environment")}
+        legs.append(("github", deploy_jobs, _gh_gate_contexts(workflow, label)))
+    if (ci, deploy) in GL_COMBOS:
+        pipeline = yaml.safe_load(
+            (generated[(ci, deploy)] / _GL_PIPELINE).read_text(encoding="utf-8"))
+        deploy_jobs = {n for n, j in _gitlab_jobs(pipeline).items() if j.get("environment")}
+        legs.append(("gitlab", deploy_jobs, _gl_gate_contexts(pipeline, label)))
+    assert legs
+    for leg, deploy_jobs, contexts in legs:
+        # Floor: with no deploy job found the loop grades nothing and passes.
+        assert deploy_jobs, f"{label} ({leg}): no job declares `environment:`"
+        violations = _deploy_gate_violations(deploy_jobs, _VALIDATION_JOB[leg], contexts)
+        assert violations == [], (
+            f"{label} ({leg}): a production deploy can run without validation "
+            f"having run first in the same pipeline:\n  " + "\n  ".join(violations[:12]))
+
+
+def test_the_deploy_gate_evaluator_can_say_no() -> None:
+    """Counter-examples: the shape #4570 shipped, and a `needs:` that skips it."""
+    def pipeline(validate_rules, check_needs=None):
+        check = {"stage": "apply", "rules": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}]}
+        if check_needs is not None:
+            check["needs"] = check_needs
+        return {
+            "stages": ["validate", "apply"],
+            "validate-config": {"stage": "validate", "rules": validate_rules},
+            "check-chart": check,
+            "apply": {"stage": "apply", "needs": ["check-chart"],
+                      "environment": {"name": "production"},
+                      "rules": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}]},
+        }
+    default = {"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}
+    changes = {"changes": ["conf.d/**/*"]}
+
+    shipped = _deploy_gate_violations(
+        {"apply"}, "validate-config", _gl_gate_contexts(pipeline([changes]), "x"))
+    assert any("is not created" in v for v in shipped), shipped
+
+    skipped = _deploy_gate_violations(
+        {"apply"}, "validate-config",
+        _gl_gate_contexts(pipeline([default, changes], check_needs=[]), "x"))
+    assert any("does not wait" in v for v in skipped), skipped
+
+    fixed = _deploy_gate_violations(
+        {"apply"}, "validate-config", _gl_gate_contexts(pipeline([default, changes]), "x"))
+    assert fixed == []
+
+    with pytest.raises(_UnreadableGitlabRule):
+        list(_gl_gate_contexts(pipeline([{"if": "$CI_COMMIT_TAG"}]), "x"))
+    with pytest.raises(_UnreadableGitlabRule):
+        list(_gl_gate_contexts(pipeline([default, {**changes, "when": "always"}]), "x"))
+
+    never = pipeline([default, changes])
+    never["apply"]["rules"] = [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH",
+                                "when": "never"}]
+    vacuous = _deploy_gate_violations({"apply"}, "validate-config",
+                                      _gl_gate_contexts(never, "x"))
+    assert any("created in no pipeline" in v for v in vacuous), vacuous
+
+    # GitHub leg: `apply` that does not need `validate`.
+    workflow = {
+        "on": {"pull_request": None, "workflow_dispatch": None},
+        "jobs": {
+            "validate": {"steps": []},
+            "apply": {"if": "github.event_name == 'workflow_dispatch'",
+                      "environment": "production", "steps": []},
+        },
+    }
+    unneeded = _deploy_gate_violations(
+        {"apply"}, "validate", _gh_gate_contexts(workflow, "x"))
+    assert any("does not wait" in v for v in unneeded), unneeded
+    workflow["jobs"]["apply"]["needs"] = ["validate"]
+    assert _deploy_gate_violations(
+        {"apply"}, "validate", _gh_gate_contexts(workflow, "x")) == []

@@ -188,9 +188,9 @@ def _build_gitlab_apply_stage(
     # one you start by hand; `apply` follows it.
     # issue 4570: the namespace is {render_config}'s and the out-dir is
     # da-guard's fixed one beside it; `render-config` reads both (--print) into
-    # a dotenv report. ⛔ Its own job, not
-    # `validate-config`: that one runs only when its `changes:` match, while
-    # these jobs run on every default-branch pipeline. `check-chart` has no
+    # a dotenv report. Its own job, not a step of `validate-config`: that
+    # job also runs on merge requests and other branches, where nothing reads
+    # the report. `check-chart` has no
     # `needs:` and so takes the reports of every earlier-stage job, this one
     # included; `apply` lists it beside `apply-shards`.
     render-config:
@@ -626,6 +626,16 @@ def _gen_gitlab_ci(
         # reads `environments/prod/values.yaml` (issue 1473). An edit that
         # matches nothing here creates no job, and a merge request with no jobs
         # is green — so a missing entry is invisible, not loud.
+        #
+        # ⛔ The default-branch entry comes first and has no `changes:`. On a
+        # branch pipeline `changes:` compares against the previous push, so a
+        # push that touches only other files created no validate-config while
+        # the apply stage, gated on the branch alone, still ran — deploying a
+        # tree whose last validation was never re-run on this commit (issue
+        # 4570). The apply jobs reach this job through `check-chart`, which has
+        # no `needs:` and so waits for every earlier-stage job. Held by the
+        # deploy-gate invariant in tests/ops/test_generated_ci_artifacts.py.
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
         - changes:
     {trigger_changes}
       script:
