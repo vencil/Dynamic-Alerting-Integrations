@@ -315,11 +315,18 @@ def _trigger_source(alert: Dict[str, Any], lang: str = "en") -> str:
     """The text the trigger cell is cut from: ``platform_summary`` when the
     alert has one (written to fit the cell), else ``description``. For
     ``zh`` the same field's ``_zh`` twin, falling back to the English text
-    when the alert has none (#4570)."""
-    field = "platform_summary" if alert.get("platform_summary") else "description"
-    text = alert.get(field) or ""
+    when the alert has none (#4570).
+
+    Every key is a literal: a computed key (``alert.get(field)``) could name
+    ``expr`` as far as the PromQL text-flow ratchet can tell, so it counts
+    the result as PromQL text (tests/shared/test_promql_text_boundary.py)."""
+    if alert.get("platform_summary"):
+        text, text_zh = alert.get("platform_summary"), alert.get("platform_summary_zh")
+    else:
+        text, text_zh = alert.get("description"), alert.get("description_zh")
+    text = text or ""
     if lang == "zh":
-        return alert.get(f"{field}_zh") or text
+        return text_zh or text
     return text
 
 
