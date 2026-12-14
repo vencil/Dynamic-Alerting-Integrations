@@ -243,16 +243,21 @@ function FederationTokensModal(props) {
 
   // The history is best effort: any failure (no route, no store, refused,
   // a malformed answer, no answer) only marks this section unavailable. A
-  // 401 here does not navigate: the list request decides that.
+  // 401 here does not navigate: the list request decides that. Only the
+  // latest request may write: an older answer that arrives late is dropped,
+  // whether it succeeded or failed.
+  const historyGen = useRef(0);
   const loadHistory = useCallback(async () => {
+    const gen = ++historyGen.current;
     if (!tenantId || !api.history) { setHistoryPhase('unavailable'); return; }
     let res;
     try {
       res = await api.history(tenantId);
     } catch (_e) {
-      setHistoryPhase('unavailable');
+      if (gen === historyGen.current) setHistoryPhase('unavailable');
       return;
     }
+    if (gen !== historyGen.current) return;
     if (!res.ok || !res.data || !Array.isArray(res.data.entries)) {
       setHistoryPhase('unavailable');
       return;
@@ -348,7 +353,9 @@ function FederationTokensModal(props) {
     }
     setRevoked(tokenId);
     await load();
-    await loadHistory();
+    // Not awaited: the history is best effort and must not hold the
+    // controls disabled while it answers.
+    loadHistory();
   });
 
   return (

@@ -27,6 +27,7 @@ package history
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sort"
 	"time"
@@ -228,6 +229,52 @@ func merge(entries, incoming []Entry, now time.Time, lim Limits) ([]Entry, dropC
 		final = append(final, e)
 	}
 	return final, drops
+}
+
+// fitBytes trims entries (newest first, as merge returns them) until the
+// document they make marshals to at most maxBytes: the oldest expired entries
+// go first, then the oldest revoked ones, so a revocation outlives an expiry
+// as merge's dedup already has it. The count caps alone cannot promise this —
+// an entry's size follows its emails and tenant id — and a ConfigMap refuses
+// an update over ~1 MiB, which would turn every later write into an error.
+// Each entry is sized by marshalling it alone, plus one byte for its comma,
+// so the estimate is never smaller than the real document. Those trimmed are
+// counted with the cap evictions.
+func fitBytes(entries []Entry, maxBytes int) ([]Entry, dropCounts) {
+	var drops dropCounts
+	base, _ := json.Marshal(doc{SchemaVersion: schemaVersion, Entries: []Entry{}})
+	sizes := make([]int, len(entries))
+	total := len(base)
+	for i, e := range entries {
+		raw, _ := json.Marshal(e)
+		sizes[i] = len(raw) + 1
+		total += sizes[i]
+	}
+	if total <= maxBytes {
+		return entries, drops
+	}
+	drop := make([]bool, len(entries))
+	for _, revoked := range []bool{false, true} {
+		for i := len(entries) - 1; i >= 0 && total > maxBytes; i-- {
+			if drop[i] || (entries[i].EndReason == ReasonRevoked) != revoked {
+				continue
+			}
+			drop[i] = true
+			total -= sizes[i]
+			if revoked {
+				drops.revoked++
+			} else {
+				drops.expired++
+			}
+		}
+	}
+	out := make([]Entry, 0, len(entries))
+	for i, e := range entries {
+		if !drop[i] {
+			out = append(out, e)
+		}
+	}
+	return out, drops
 }
 
 // forTenant returns tenantID's entries within the retention as of now,

@@ -27,6 +27,11 @@ const cmKey = "history.json"
 // shorter deadline.
 const k8sCallTimeout = 10 * time.Second
 
+// maxDocBytes is the most the history document may take. A ConfigMap holds
+// at most 1 MiB (data and metadata together); this leaves the rest for the
+// object's metadata, and fitBytes trims to it whatever the count caps allow.
+const maxDocBytes = 900 * 1024
+
 // doc is the JSON document under cmKey.
 type doc struct {
 	SchemaVersion string  `json:"schema_version"`
@@ -61,12 +66,13 @@ type ConfigMapStore struct {
 	limits    Limits
 	metrics   *Metrics
 	now       func() time.Time
+	maxBytes  int // maxDocBytes; tests lower it
 }
 
 // NewConfigMapStore returns the store over namespace/name. m receives the
 // cap-eviction counts; nil counts into the process-wide Metrics.
 func NewConfigMapStore(client kubernetes.Interface, namespace, name string, lim Limits, m *Metrics) *ConfigMapStore {
-	return &ConfigMapStore{client: client, namespace: namespace, name: name, limits: lim.normalized(), metrics: m, now: time.Now}
+	return &ConfigMapStore{client: client, namespace: namespace, name: name, limits: lim.normalized(), metrics: m, now: time.Now, maxBytes: maxDocBytes}
 }
 
 // unavailable maps the two answers that mean "this deployment has no usable
@@ -115,6 +121,9 @@ func (s *ConfigMapStore) Append(ctx context.Context, entries []Entry) error {
 				d.SchemaVersion, schemaVersion)
 		}
 		merged, dc := merge(d.Entries, entries, s.now(), s.limits)
+		merged, bc := fitBytes(merged, s.maxBytes)
+		dc.revoked += bc.revoked
+		dc.expired += bc.expired
 		d.Entries = merged
 		raw, err := json.Marshal(d)
 		if err != nil {

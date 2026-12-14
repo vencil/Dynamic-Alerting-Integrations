@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -317,5 +319,106 @@ func TestRecorder_NilIsANoOp(t *testing.T) {
 	r.Record("revoked", []Entry{entry("ftk_1", "a", ReasonRevoked, t0)})
 	if _, err := r.List(context.Background(), "a"); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("nil Recorder List = %v, want ErrUnavailable", err)
+	}
+}
+
+// Two history writes can follow one request (the revocation's own entry and
+// the expired tokens its token-store write pruned), so together they must fit
+// in half the server's write timeout.
+func TestWriteTimeoutFor_FitsTwoWritesInHalfTheServerBudget(t *testing.T) {
+	t.Parallel()
+	cases := map[time.Duration]time.Duration{
+		0:                DefaultWriteTimeout, // no server limit
+		-time.Second:     DefaultWriteTimeout,
+		30 * time.Second: DefaultWriteTimeout, // the server default leaves the cap in place
+		20 * time.Second: DefaultWriteTimeout,
+		8 * time.Second:  2 * time.Second,
+		2 * time.Second:  500 * time.Millisecond,
+	}
+	for server, want := range cases {
+		got := WriteTimeoutFor(server)
+		if got != want {
+			t.Errorf("WriteTimeoutFor(%s) = %s, want %s", server, got, want)
+		}
+		if server > 0 && 2*got > server/2 {
+			t.Errorf("WriteTimeoutFor(%s) = %s: two writes exceed half the server budget", server, got)
+		}
+	}
+}
+
+// The count caps cannot bound the document's bytes (an entry's size follows
+// its emails and tenant id); fitBytes does, dropping the oldest expired
+// entries before any revoked one.
+func TestFitBytes_TrimsOldestExpiredFirst(t *testing.T) {
+	t.Parallel()
+	var es []Entry // newest first, kinds interleaved
+	for i := 0; i < 20; i++ {
+		reason := ReasonExpired
+		if i%2 == 0 {
+			reason = ReasonRevoked
+		}
+		es = append(es, entry(fmt.Sprintf("ftk_%02d", i), "a", reason, t0.Add(-time.Duration(i)*time.Minute)))
+	}
+	full, _ := json.Marshal(doc{SchemaVersion: schemaVersion, Entries: es})
+	if got, drops := fitBytes(es, len(full)+100); len(got) != len(es) || drops != (dropCounts{}) {
+		t.Fatalf("under budget: kept %d, drops %+v; want everything kept", len(got), drops)
+	}
+	budget := len(full) * 2 / 3
+	got, drops := fitBytes(es, budget)
+	raw, _ := json.Marshal(doc{SchemaVersion: schemaVersion, Entries: got})
+	if len(raw) > budget {
+		t.Fatalf("trimmed document is %d bytes, budget %d", len(raw), budget)
+	}
+	if drops.revoked != 0 || drops.expired == 0 || drops.expired+len(got) != len(es) {
+		t.Fatalf("drops %+v, kept %d of %d: want only expired entries dropped, each counted", drops, len(got), len(es))
+	}
+	// the expired entries kept are the newest ones, order unchanged
+	lastExpired := -1
+	for i, e := range es {
+		if e.EndReason == ReasonExpired && slices.ContainsFunc(got, func(g Entry) bool { return g.TokenID == e.TokenID }) {
+			lastExpired = i
+		}
+	}
+	for i, e := range es[:lastExpired+1] {
+		if !slices.ContainsFunc(got, func(g Entry) bool { return g.TokenID == e.TokenID }) {
+			t.Errorf("entry %d (%s) dropped although an older expired one was kept", i, e.TokenID)
+		}
+	}
+	// a budget no expired entry can meet eats into the revoked ones, oldest first
+	got, drops = fitBytes(es, len(full)/4)
+	if drops.expired != 10 || drops.revoked == 0 || got[0].TokenID != "ftk_00" {
+		t.Fatalf("tight budget: drops %+v, kept %v; want every expired and the oldest revoked dropped", drops, ids(got))
+	}
+}
+
+// At the schema's highest caps and long emails, an Append still produces a
+// document the API server would accept.
+func TestConfigMapStore_StaysUnderTheConfigMapCeiling(t *testing.T) {
+	t.Parallel()
+	lim := Limits{Retention: 7 * 24 * time.Hour, MaxRevoked: 2000, MaxExpired: 2000}
+	s, client, m := newCMStore(t, nil, lim)
+	long := strings.Repeat("x", 120) + "@example.com"
+	var batch []Entry
+	for i := 0; i < 4000; i++ {
+		reason := ReasonExpired
+		if i%2 == 0 {
+			reason = ReasonRevoked
+		}
+		e := entry(fmt.Sprintf("ftk_%04d", i), "tenant-"+strings.Repeat("y", 40), reason, t0.Add(-time.Duration(i)*time.Second))
+		e.IssuedBy, e.RevokedBy = long, long
+		batch = append(batch, e)
+	}
+	if err := s.Append(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	cm, err := client.CoreV1().ConfigMaps(testNS).Get(context.Background(), testName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(cm.Data[cmKey]); n > maxDocBytes {
+		t.Fatalf("history document is %d bytes, over %d", n, maxDocBytes)
+	}
+	if c := m.Snapshot(); c.DroppedExpired == 0 {
+		t.Fatalf("counts = %+v: the size trim should have dropped expired entries", c)
 	}
 }

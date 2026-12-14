@@ -9,11 +9,25 @@ import (
 	"time"
 )
 
-// DefaultWriteTimeout bounds one best-effort history write. It is the most a
-// revocation or an issuance can be delayed by a slow history ConfigMap — the
-// write runs after the token-store commit, so this is latency, never a
-// different answer.
+// DefaultWriteTimeout bounds one best-effort history write, unless the
+// server's own write timeout is short enough that WriteTimeoutFor lowers it.
+// The write runs after the token-store commit, so a slow history ConfigMap is
+// latency, never a different answer.
 const DefaultWriteTimeout = 5 * time.Second
+
+// WriteTimeoutFor returns the history write timeout for a server whose HTTP
+// write timeout is serverWrite: DefaultWriteTimeout, but never more than a
+// quarter of serverWrite. One request can wait on two history writes — a
+// revocation's own entry and the expired tokens the same token-store write
+// pruned — so the history can take at most half the response's budget and
+// the rest is left to the token-store write itself. A non-positive
+// serverWrite (no limit) is DefaultWriteTimeout.
+func WriteTimeoutFor(serverWrite time.Duration) time.Duration {
+	if serverWrite <= 0 {
+		return DefaultWriteTimeout
+	}
+	return min(DefaultWriteTimeout, serverWrite/4)
+}
 
 // Recorder is the only way the server writes the history: best effort,
 // bounded, and unable to fail its caller.

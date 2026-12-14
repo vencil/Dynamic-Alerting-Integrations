@@ -564,6 +564,54 @@ describe('FederationTokensModal — ended tokens (#4828)', () => {
   });
 });
 
+describe('FederationTokensModal — ended-token requests do not race or hold the controls (#4828)', () => {
+  function deferred<T>() {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  }
+
+  it.each([
+    ['succeeds', (d: ReturnType<typeof deferred<Answer>>) => d.resolve(ok(history([ended({ token_id: 'tok-stale' })])))],
+    ['fails', (d: ReturnType<typeof deferred<Answer>>) => d.reject(new Error('network'))],
+  ])('an older history answer that %s late does not overwrite the newer one', async (_name, settle) => {
+    const first = deferred<Answer>();
+    const a = api({
+      history: vi.fn()
+        .mockImplementationOnce(() => first.promise)
+        .mockImplementation(() => Promise.resolve(ok(history([ended({ token_id: 'tok-fresh' })])))),
+    });
+    open(a);
+    const row = (await screen.findAllByTestId('fed-row'))[0];
+    fireEvent.click(within(row).getByTestId('fed-revoke'));
+    fireEvent.click(within(row).getByTestId('fed-revoke-confirm'));
+    expect((await screen.findAllByTestId('fed-ended-row'))[0].textContent).toContain('tok-fresh');
+    settle(first);
+    await first.promise.catch(() => {});
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId('fed-ended-unavailable')).toBeNull();
+    const rows = screen.getAllByTestId('fed-ended-row');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('tok-fresh');
+  });
+
+  it('a revoke gives the controls back without waiting for the ended section', async () => {
+    const a = api({
+      history: vi.fn()
+        .mockImplementationOnce(() => Promise.resolve(ok(history([]))))
+        .mockImplementation(() => new Promise(() => {})), // never answers
+    });
+    open(a);
+    const row = (await screen.findAllByTestId('fed-row'))[0];
+    fireEvent.click(within(row).getByTestId('fed-revoke'));
+    fireEvent.click(within(row).getByTestId('fed-revoke-confirm'));
+    await waitFor(() => expect(screen.getByTestId('fed-revoked')).toBeInTheDocument());
+    await waitFor(() => expect(a.history).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('fed-issue')).toBeEnabled());
+  });
+});
+
 describe('FederationTokensModal — write controls follow the page banner (#4828 F4)', () => {
   it.each([
     ['readonly', false],

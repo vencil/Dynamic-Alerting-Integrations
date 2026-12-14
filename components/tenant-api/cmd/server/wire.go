@@ -239,6 +239,10 @@ type federationHistoryFlags struct {
 	Retention     time.Duration // --federation-history-retention
 	MaxRevoked    int           // --federation-history-max-revoked
 	MaxExpired    int           // --federation-history-max-expired
+	// ServerWriteTimeout is --write-timeout: a history write is bounded by
+	// history.WriteTimeoutFor(it), so the history cannot hold a revocation's
+	// response past the server's write deadline.
+	ServerWriteTimeout time.Duration
 }
 
 // wireFederationHistory builds the best-effort token history (#4828) in the
@@ -260,13 +264,14 @@ func wireFederationHistory(f federationHistoryFlags, namespace string, mgr *toke
 		return nil
 	}
 	lim := history.Limits{Retention: f.Retention, MaxRevoked: f.MaxRevoked, MaxExpired: f.MaxExpired}
-	rec := history.NewRecorder(history.NewConfigMapStore(client, namespace, f.ConfigMapName, lim, nil), history.DefaultWriteTimeout, nil)
+	rec := history.NewRecorder(history.NewConfigMapStore(client, namespace, f.ConfigMapName, lim, nil), history.WriteTimeoutFor(f.ServerWriteTimeout), nil)
 	if !mgr.SetExpiredObserver(func(recs []token.Record) { rec.Record("expired", history.Expired(recs)) }) {
 		slog.Warn("federation token history: the token store does not report expired tokens; only revocations are recorded")
 	}
 	slog.Info("federation token history enabled (best effort)",
 		"configmap", f.ConfigMapName, "namespace", namespace,
-		"retention", f.Retention, "max_revoked", f.MaxRevoked, "max_expired", f.MaxExpired)
+		"retention", f.Retention, "max_revoked", f.MaxRevoked, "max_expired", f.MaxExpired,
+		"write_timeout", history.WriteTimeoutFor(f.ServerWriteTimeout))
 	return rec
 }
 

@@ -519,6 +519,7 @@ func main() {
 	}
 	// #4828: after wireFederation, so the history hooks the token store's
 	// expiry prune before anything can write.
+	historyFlags.ServerWriteTimeout = *writeTimeout
 	federationHistory := wireFederationHistory(historyFlags, federationNS, federationMgr)
 	// v2.10.0 ADR-021 (#609): monotonic AccountID allocator for log
 	// federation. Shares federation's --federation-key gate — it is only
