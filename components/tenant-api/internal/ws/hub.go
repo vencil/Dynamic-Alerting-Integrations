@@ -380,7 +380,10 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, allow Filter, refuse
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	// No Access-Control-Allow-Origin (#4831): the portal reads the stream
+	// from the API's own origin, and with "*" any web page could read a
+	// stream the browser opens — try-local's dev bypass answers it without
+	// a cookie.
 
 	// Send initial connection event. A failure here means the client is already
 	// gone — bail (deferred Unsubscribe cleans up).

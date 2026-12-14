@@ -1512,6 +1512,7 @@ preview_unavailable => 503 PREVIEW_UNAVAILABLE retryable retry_after_s=5
 preview_not_configured => 503 PREVIEW_NOT_CONFIGURED
 route_not_found => 404 NOT_FOUND client_error
 method_not_allowed => 405 METHOD_NOT_ALLOWED client_error
+cross_origin_refused => 403 CROSS_ORIGIN_REFUSED client_error
 request_timeout => 504 REQUEST_TIMEOUT
 stream_unsupported => 500 INTERNAL_ERROR fault
 server_shutting_down => 503 UPSTREAM_ERROR retryable retry_after_s=1

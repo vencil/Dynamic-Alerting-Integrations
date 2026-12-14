@@ -71,6 +71,13 @@ const (
 	// Content-Type is not application/json, or none (#4821). Send the
 	// body as JSON with that Content-Type.
 	UnsupportedMediaType Code = "UNSUPPORTED_MEDIA_TYPE"
+	// CrossOriginRefused marks the 403 of a browser's cross-origin request
+	// with a method other than GET, HEAD or OPTIONS: Sec-Fetch-Site was
+	// neither same-origin nor none, or, without it, Origin named another
+	// host than the request's (#4831). Send it from the API's own origin, or not
+	// from a browser. Not FORBIDDEN: no permission the caller could be
+	// granted lets the request through.
+	CrossOriginRefused Code = "CROSS_ORIGIN_REFUSED"
 	// CandidateInvalid marks a 400 whose candidate _rbac.yaml failed the
 	// live parse/validation pipeline (POST …/access-report/dry-run, ADR-027 /
 	// LD-6 P7). Distinct from BAD_REQUEST so a client can render the echoed
@@ -416,6 +423,7 @@ var codeTable = []codeRow{
 	{BadRequest, RemedyFixRequest},
 	{PayloadTooLarge, RemedyFixRequest},
 	{UnsupportedMediaType, RemedyFixRequest},
+	{CrossOriginRefused, RemedyFixRequest},
 	{CandidateInvalid, RemedyFixRequest},
 	{Internal, RemedyOperator},
 	{ConfigDecode, RemedyFixInRepo},

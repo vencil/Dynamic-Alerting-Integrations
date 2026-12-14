@@ -47,6 +47,12 @@ package main
 // type already does this for us via the standard struct tags. The
 // resulting body is ~33% larger but always round-trips byte-exact —
 // critical because merged_hash is computed over the raw bytes.
+//
+// No cross-origin check, unlike tenant-api's router (CrossOriginProtection):
+// the exporter reads no cookie or other ambient credential and grants no
+// CORS, and simulate computes over the request body alone, writing and
+// reading nothing else — a cross-origin page sending it learns and changes
+// nothing it could not compute itself.
 
 import (
 	"bytes"

@@ -256,6 +256,10 @@ func TestSSEEndpoint(t *testing.T) {
 	if cacheControl := headers.Get("Cache-Control"); cacheControl != "no-cache" {
 		t.Errorf("expected Cache-Control: no-cache, got %q", cacheControl)
 	}
+	// #4831: no CORS grant — with "*" any web page could read the stream.
+	if acao, ok := headers["Access-Control-Allow-Origin"]; ok {
+		t.Errorf("the stream grants cross-origin reads: Access-Control-Allow-Origin %q", acao)
+	}
 
 	// Verify response contains SSE formatted events
 	lines := strings.Split(body, "\n")

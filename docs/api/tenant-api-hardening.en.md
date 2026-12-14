@@ -192,6 +192,23 @@ It is now **503 `STATE_RELOAD_FAILED`** with `committed: true`; the remedy is `r
 
 The failed re-read itself is still recorded in `tenant_api_config_reload_failures_total` and `tenant_api_config_last_reload_successful`.
 
+### 2.9 A browser's cross-origin write is a 403 ([#4831](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4831), ⚠️ breaking)
+
+The identity is oauth2-proxy's session cookie, and whether a browser attaches it to a cross-origin request depends only on its `SameSite` attribute: `lax` (the default) still sends it from a sibling subdomain (same-site), `none` from any site, an unset attribute depends on the browser (any site in Firefox and Safari, `lax` in Chromium), and try-local's dev bypass needs no cookie at all. So tenant-api refuses such requests itself, with Go's `net/http.CrossOriginProtection`, before routing.
+
+| Request | Answer |
+|---|---|
+| `GET` / `HEAD` / `OPTIONS` | As before (reads are left to the same-origin policy: without CORS, a cross-origin page cannot read the answer) |
+| Any other method, `Sec-Fetch-Site: same-origin` or `none` | As before |
+| Any other method, `Sec-Fetch-Site` with any other value (`cross-site`, `same-site`, an unknown value) | **403 `CROSS_ORIGIN_REFUSED`** (`fix_request`) |
+| Any other method, no `Sec-Fetch-Site`, an `Origin` whose host is not the request's `Host` | **403 `CROSS_ORIGIN_REFUSED`** |
+| Neither header (curl, da-tools, scripts: not a browser) | As before |
+
+- **No trusted-origin setting**: the portal and `/api/` are served by the same oauth2-proxy listener (ADR-027 §5); there is no legitimate cross-origin browser caller.
+- **Judged before routing**: a refused request to a path no route serves is a 403 too, not a 404, so the answer reveals no route. It runs after the request log, metrics and the Recoverer and before the rate limiter: a refusal is logged and counted as an error, and spends none of the caller's budget.
+- **HTTPS expected**: browsers send `Sec-Fetch-Site` only to trustworthy origins (HTTPS or localhost). A plain-HTTP, non-localhost deployment falls back to comparing `Origin` with `Host`, which relies on oauth2-proxy forwarding `Host` unchanged; the chart defaults to `cookieSecure: true`, which needs HTTPS anyway.
+- `GET /api/v1/events` no longer sends `Access-Control-Allow-Origin: *`: before, any web page could read try-local's tenant change stream with `EventSource`.
+
 ---
 
 ## 3. Tenant-Scoped Authorization

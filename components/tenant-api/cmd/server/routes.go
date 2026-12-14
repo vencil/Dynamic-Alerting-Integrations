@@ -152,6 +152,11 @@ func buildRouter(rd routerDeps) *chi.Mux {
 	}
 	r.Use(timeoutExceptStream(timeout)) // every route but the SSE stream
 	r.Use(handler.MetricsMiddleware)
+	// #4831: a browser's cross-origin request with an unsafe method is a 403
+	// before anything else reads it. After the request log, Recoverer and
+	// metrics, so a refusal is logged and counted like any answer; before
+	// the rate limiter, so a cross-origin page cannot spend a caller's budget.
+	r.Use(handler.CrossOriginProtection)
 
 	// #3226: no route / no such method answer in the error envelope too
 	// (chi's defaults: a plain-text 404, an empty 405). The 404 handler is
