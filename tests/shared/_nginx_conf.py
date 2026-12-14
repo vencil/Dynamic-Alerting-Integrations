@@ -31,6 +31,10 @@ not look (measured on nginx 1.24 for ``if`` and ``try_files … @f``: the
 looser CSP is what the browser got). ``map``/``set`` variables are not
 resolved either; a value holding ``$`` is reported as unreadable by the
 callers.
+
+That nginx itself accepts these configs is not decided here: CI loads the
+image's config and helm/da-portal's ConfigMap in the built image's nginx
+(``scripts/ops/portal_nginx_load_check.sh``, component-docker-build.yaml).
 """
 from __future__ import annotations
 
