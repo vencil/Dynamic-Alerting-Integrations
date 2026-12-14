@@ -1029,6 +1029,10 @@ generate-rule-pack-readme: $(DA_READ_PREREQ) ## 從 Rule Pack YAML 重新產生�
 byo-rulepack-table: $(DA_READ_PREREQ) ## 重新產生 BYO Prometheus 文件內的規則包表（#1267；sentinel 就地注入；規則檔經 da-read：DA_READ_BINARY，未設就建 .build/da-read（DA_READ_PREREQ／DA_READ_ENV 已含 da-crdecode）；Deployment 經 da-crdecode 讀：DA_CRDECODE_BINARY，未設就建 .build/da-crdecode）
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_byo_rulepack_table.py --generate --lang all
 
+.PHONY: datools-command-docs
+datools-command-docs: ## 依 entrypoint.py 的 STAGES／COMMANDS 重新產生 da-tools README §4 命令表，並依階段重排 cli-reference 的命令章節（#4777）
+	@python3 ./scripts/tools/dx/generate_datools_command_docs.py --generate
+
 .PHONY: platform-data
 platform-data: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 產生 docs/assets/platform-data.json（含嵌入的 Tenant Metadata；需要 da-guard：DA_GUARD_BINARY，未設就建 .build/da-guard；規則檔經 da-read：DA_READ_BINARY，未設就建 .build/da-read（DA_READ_PREREQ／DA_READ_ENV 已含 da-crdecode）；Helm／k8s 檔經 da-crdecode：DA_CRDECODE_BINARY，未設就建 .build/da-crdecode）
 	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/generate_platform_data.py $(if $(RELEASE_CHARTS),--release-charts)

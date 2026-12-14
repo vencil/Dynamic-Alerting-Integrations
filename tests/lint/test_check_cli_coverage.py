@@ -188,17 +188,17 @@ _TABLE_SRC = textwrap.dedent("""\
 
     class Cmd(NamedTuple):
         script: str
-        group: str
+        stage: str
         zh: str
         en: str
 
 
-    GROUPS = {
-        "a": ("命令 (A):", "Commands (A):"),
+    STAGES = {
+        "a": ("A", "階段 A", "Stage A"),
     }
     COMMANDS = {
         "check-alert": Cmd("check_alert.py", "a", "查詢", "Query"),
-        "diagnose": Cmd("diagnose.py", group="a", zh="健康", en="Health"),
+        "diagnose": Cmd("diagnose.py", stage="a", zh="健康", en="Health"),
     }
 """)
 
@@ -207,17 +207,17 @@ class TestCommandTable:
     """The COMMANDS table, read with ast — and every way it can be wrong."""
 
     def test_reads_rows_positional_and_keyword(self):
-        from _lint_helpers import parse_command_table_text, parse_command_groups_text
+        from _lint_helpers import parse_command_table_text, parse_command_stages_text
         table = parse_command_table_text(_TABLE_SRC)
         assert table == {
-            "check-alert": {"script": "check_alert.py", "group": "a",
+            "check-alert": {"script": "check_alert.py", "stage": "a",
                             "zh": "查詢", "en": "Query"},
-            "diagnose": {"script": "diagnose.py", "group": "a",
+            "diagnose": {"script": "diagnose.py", "stage": "a",
                          "zh": "健康", "en": "Health"},
         }
-        assert parse_command_groups_text(_TABLE_SRC) == {
-            "a": ("命令 (A):", "Commands (A):")}
-        assert cc.check_command_table(table, parse_command_groups_text(_TABLE_SRC)) == []
+        assert parse_command_stages_text(_TABLE_SRC) == {
+            "a": ("A", "階段 A", "Stage A")}
+        assert cc.check_command_table(table, parse_command_stages_text(_TABLE_SRC)) == []
 
     def test_a_syntax_error_is_named_not_reported_as_a_missing_table(self):
         from _lint_helpers import CommandTableError, parse_command_table_text
@@ -248,8 +248,8 @@ class TestCommandTable:
          "unpacking is not a row"),
         (_TABLE_SRC.replace('zh="健康", en="Health"', 'zh="健康", en="Health", lang="x"'),
          "unknown or repeated field 'lang'"),
-        (_TABLE_SRC.replace('Cmd("diagnose.py", group="a",', 'Cmd("diagnose.py", "a", group="a",'),
-         "unknown or repeated field 'group'"),
+        (_TABLE_SRC.replace('Cmd("diagnose.py", stage="a",', 'Cmd("diagnose.py", "a", stage="a",'),
+         "unknown or repeated field 'stage'"),
         # Python keeps the last of two equal keys; the reader must not.
         (_TABLE_SRC.replace('"diagnose": Cmd(', '"check-alert": Cmd('),
          "'check-alert' is given twice"),
@@ -260,25 +260,25 @@ class TestCommandTable:
         with pytest.raises(CommandTableError, match=match):
             parse_command_table_text(src)
 
-    @pytest.mark.parametrize("groups, match", [
-        ('GROUPS = {\n    **BASE,\n    "a": ("A", "A"),\n}\n', "unpacking is not a group"),
-        ('GROUPS = {\n    "a": ("only zh",),\n}\n', r"GROUPS\['a'\]: not a \(zh, en\) pair"),
-        ('GROUPS = {\n    "a": ["zh", "en"],\n}\n', r"GROUPS\['a'\]: not a \(zh, en\) pair"),
-        ('GROUPS = {\n    "a": ("zh", EN),\n}\n', r"GROUPS\['a'\] en: not a string literal"),
-    ], ids=["unpacking", "one-title", "list-not-tuple", "title-not-literal"])
-    def test_groups_it_cannot_read_raise(self, groups, match):
-        from _lint_helpers import CommandTableError, parse_command_groups_text
+    @pytest.mark.parametrize("stages, match", [
+        ('STAGES = {\n    **BASE,\n    "a": ("A", "A", "A"),\n}\n', "unpacking is not a stage"),
+        ('STAGES = {\n    "a": ("A", "zh"),\n}\n', r"STAGES\['a'\]: not a \(name, zh, en\) triple"),
+        ('STAGES = {\n    "a": ["A", "zh", "en"],\n}\n', r"STAGES\['a'\]: not a \(name, zh, en\) triple"),
+        ('STAGES = {\n    "a": ("A", "zh", EN),\n}\n', r"STAGES\['a'\]\[2\]: not a string literal"),
+    ], ids=["unpacking", "two-parts", "list-not-tuple", "gist-not-literal"])
+    def test_stages_it_cannot_read_raise(self, stages, match):
+        from _lint_helpers import CommandTableError, parse_command_stages_text
         with pytest.raises(CommandTableError, match=match):
-            parse_command_groups_text(groups)
+            parse_command_stages_text(stages)
 
-    def test_groups_absent_or_unparseable_is_none(self):
-        """None, not {}: the caller tells "no GROUPS" from "GROUPS with no
-        groups". Invalid Python is the table reader's to name (it runs
-        first and raises), so the groups reader does not raise a second time."""
-        from _lint_helpers import parse_command_groups_text
-        assert parse_command_groups_text('COMMAND_MAP = {}\n') is None
-        assert parse_command_groups_text("GROUPS = {\n") is None
-        assert parse_command_groups_text("GROUPS = {}\n") == {}
+    def test_stages_absent_or_unparseable_is_none(self):
+        """None, not {}: the caller tells "no STAGES" from "STAGES with no
+        stages". Invalid Python is the table reader's to name (it runs
+        first and raises), so the stages reader does not raise a second time."""
+        from _lint_helpers import parse_command_stages_text
+        assert parse_command_stages_text('COMMAND_MAP = {}\n') is None
+        assert parse_command_stages_text("STAGES = {\n") is None
+        assert parse_command_stages_text("STAGES = {}\n") == {}
 
     def test_parse_command_table_of_a_file_without_the_table_raises(self, tmp_path):
         """The path reader is for HEAD's entrypoint, which has the table: a
@@ -299,15 +299,15 @@ class TestCommandTable:
         # An entrypoint from before the table (a tag) still reads.
         assert parse_command_map_text(legacy) == {"check-alert": "check_alert.py"}
 
-    def test_missing_help_text_and_undeclared_group_are_errors(self):
-        table = {"x": {"script": "x.py", "group": "a", "zh": " ", "en": "X"},
-                 "y": {"script": "y.py", "group": "nope", "zh": "Y", "en": ""}}
-        groups = {"a": ("A", "A"), "empty": ("E", "E")}
-        msgs = [m for _, m in cc.check_command_table(table, groups)]
+    def test_missing_help_text_and_undeclared_stage_are_errors(self):
+        table = {"x": {"script": "x.py", "stage": "a", "zh": " ", "en": "X"},
+                 "y": {"script": "y.py", "stage": "nope", "zh": "Y", "en": ""}}
+        stages = {"a": ("A", "A", "A"), "empty": ("E", "E", "E")}
+        msgs = [m for _, m in cc.check_command_table(table, stages)]
         assert any("'x'" in m and "empty zh help" in m for m in msgs), msgs
         assert any("'y'" in m and "empty en help" in m for m in msgs), msgs
-        assert any("'nope' is not in GROUPS" in m for m in msgs), msgs
-        assert any("GROUPS['empty']: no command" in m for m in msgs), msgs
+        assert any("'nope' is not in STAGES" in m for m in msgs), msgs
+        assert any("STAGES['empty']: no command" in m for m in msgs), msgs
 
     def test_help_rows_both_directions(self):
         texts = {"zh": "    a   x\n    ghost   y\n", "en": "    a   x\n"}
@@ -316,12 +316,12 @@ class TestCommandTable:
         assert "entrypoint help text (en): missing `b`" in msgs
         assert any("(zh): lists `ghost`" in m for m in msgs), msgs
 
-    def test_a_group_with_a_blank_title_is_named_by_language(self):
-        """A group heading blank in one language prints an empty heading in
+    def test_a_stage_with_a_blank_gist_is_named_by_language(self):
+        """A stage gist blank in one language prints an empty heading in
         that language's help only — the error says which one."""
-        table = {"x": {"script": "x.py", "group": "a", "zh": "X", "en": "X"}}
-        msgs = [m for _, m in cc.check_command_table(table, {"a": ("A", "  ")})]
-        assert msgs == ["GROUPS['a']: empty en title"]
+        table = {"x": {"script": "x.py", "stage": "a", "zh": "X", "en": "X"}}
+        msgs = [m for _, m in cc.check_command_table(table, {"a": ("A", "A", "  ")})]
+        assert msgs == ["STAGES['a']: empty en"]
 
 
 class TestRunAllChecksEntrypointFaults:
@@ -344,7 +344,7 @@ class TestRunAllChecksEntrypointFaults:
         assert len(errors) == 1, errors
         sev, msg = errors[0]
         assert sev == "error"
-        assert msg.startswith("COMMANDS / GROUPS unreadable: ")
+        assert msg.startswith("COMMANDS / STAGES unreadable: ")
         assert "not valid Python" in msg
 
     def test_a_legacy_entrypoint_without_the_table_is_an_error(self, entrypoint):
@@ -353,12 +353,12 @@ class TestRunAllChecksEntrypointFaults:
             encoding="utf-8")
         assert cc.run_all_checks() == [("error", "COMMANDS is empty or missing")]
 
-    def test_a_table_without_groups_is_an_error(self, entrypoint):
+    def test_a_table_without_stages_is_an_error(self, entrypoint):
         src = _TABLE_SRC.replace(
-            'GROUPS = {\n    "a": ("命令 (A):", "Commands (A):"),\n}\n', "")
-        assert "GROUPS" not in src
+            'STAGES = {\n    "a": ("A", "階段 A", "Stage A"),\n}\n', "")
+        assert "STAGES" not in src
         entrypoint.write_text(src, encoding="utf-8")
-        assert cc.run_all_checks() == [("error", "GROUPS is missing")]
+        assert cc.run_all_checks() == [("error", "STAGES is missing")]
 
     def test_help_that_cannot_render_is_reported_not_read_as_empty(self, entrypoint):
         # _TABLE_SRC is a readable table but has no _build_help_text.

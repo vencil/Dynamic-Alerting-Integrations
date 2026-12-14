@@ -137,11 +137,11 @@ def char_col_offset(line: str, col_offset: int) -> int:
 _COMMAND_MAP_ENTRY_RE = re.compile(r'"([a-z][a-z0-9-]+)":\s*"([^"]+)"')
 
 #: The fields of entrypoint.py's ``Cmd`` row, in positional order.
-COMMAND_FIELDS = ("script", "group", "zh", "en")
+COMMAND_FIELDS = ("script", "stage", "zh", "en")
 
 
 class CommandTableError(ValueError):
-    """entrypoint.py's ``COMMANDS`` / ``GROUPS`` is not the literal table the
+    """entrypoint.py's ``COMMANDS`` / ``STAGES`` is not the literal table the
     readers can read. Raised, never answered with fewer commands: a reader that
     skipped a row it could not read would report that command as absent."""
 
@@ -167,7 +167,7 @@ def _literal_str(node: ast.AST, where: str) -> str:
 
 
 def parse_command_table_text(text: str) -> "Dict[str, Dict[str, str]] | None":
-    """entrypoint.py's ``COMMANDS`` table: {name: {script, group, zh, en}}.
+    """entrypoint.py's ``COMMANDS`` table: {name: {script, stage, zh, en}}.
 
     ⛔ THE reader of the table the dispatcher and its help are derived from
     (``COMMAND_MAP`` is ``{name: cmd.script}``). Read with ``ast``, never by
@@ -215,26 +215,27 @@ def parse_command_table_text(text: str) -> "Dict[str, Dict[str, str]] | None":
     return rows
 
 
-def parse_command_groups_text(text: str) -> "Dict[str, Tuple[str, str]] | None":
-    """entrypoint.py's ``GROUPS``: {group: (zh title, en title)}, in help
-    order; None when the source has none (see parse_command_table_text)."""
+def parse_command_stages_text(text: str) -> "Dict[str, Tuple[str, str, str]] | None":
+    """entrypoint.py's ``STAGES``: {stage: (name, zh gist, en gist)}, in
+    journey order; None when the source has none (see parse_command_table_text)."""
     try:
         tree = ast.parse(_strip_bom(text))
     except SyntaxError:
         return None
-    table = _top_level_dict(tree, "GROUPS")
+    table = _top_level_dict(tree, "STAGES")
     if table is None:
         return None
-    groups: Dict[str, Tuple[str, str]] = {}
+    stages: Dict[str, Tuple[str, str, str]] = {}
     for key, value in zip(table.keys, table.values):
         if key is None:
-            raise CommandTableError("GROUPS: a `**` unpacking is not a group")
-        name = _literal_str(key, "GROUPS key")
-        if not (isinstance(value, ast.Tuple) and len(value.elts) == 2):
-            raise CommandTableError(f"GROUPS[{name!r}]: not a (zh, en) pair")
-        groups[name] = (_literal_str(value.elts[0], f"GROUPS[{name!r}] zh"),
-                        _literal_str(value.elts[1], f"GROUPS[{name!r}] en"))
-    return groups
+            raise CommandTableError("STAGES: a `**` unpacking is not a stage")
+        name = _literal_str(key, "STAGES key")
+        if not (isinstance(value, ast.Tuple) and len(value.elts) == 3):
+            raise CommandTableError(f"STAGES[{name!r}]: not a (name, zh, en) triple")
+        stages[name] = tuple(  # type: ignore[assignment]
+            _literal_str(elt, f"STAGES[{name!r}][{i}]")
+            for i, elt in enumerate(value.elts))
+    return stages
 
 
 def parse_command_table(path: Path | None = None) -> Dict[str, Dict[str, str]]:
