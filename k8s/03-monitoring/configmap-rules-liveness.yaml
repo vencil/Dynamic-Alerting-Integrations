@@ -309,12 +309,13 @@ data:
     }), \\\"partition_instance\\\", \\\"$1\\\", \\\"instance\\\", \\\"(.*)\\\")\\\
     nunless on(tenant, partition_instance)\\nlabel_replace(max by(tenant, instance)\
     \ (up{job=\\\"tenant-exporters\\\"} == 0) and on(tenant, instance) max by(tenant,\
-    \ instance) (max_over_time(query_interval{query=\\\"oracle_liveness\\\", job=\\\
-    \"tenant-exporters\\\"}[1h]) or max_over_time(query_interval{query=\\\"db2_liveness\\\
-    \", job=\\\"tenant-exporters\\\"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack=~\\\
-    \"oracle|db2\\\"}), \\\"partition_instance\\\", \\\"$1\\\", \\\"instance\\\",\
-    \ \\\"(.*)\\\")\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\
-    \"} == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n      severity:\
+    \ instance) ((max_over_time(query_interval{query=\\\"oracle_liveness\\\", job=\\\
+    \"tenant-exporters\\\"}[1h]) and on(tenant) group by(tenant) (tenant_expected_exporter{pack=\\\
+    \"oracle\\\"})) or (max_over_time(query_interval{query=\\\"db2_liveness\\\", job=\\\
+    \"tenant-exporters\\\"}[1h]) and on(tenant) group by(tenant) (tenant_expected_exporter{pack=\\\
+    \"db2\\\"}))), \\\"partition_instance\\\", \\\"$1\\\", \\\"instance\\\", \\\"\
+    (.*)\\\")\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"\
+    } == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n      severity:\
     \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
     \ 'Tenant {{ $labels.tenant }}''s _partition_owners hands partitions of instance\
     \ {{ $labels.partition_instance }}, and no Oracle or DB2 exporter of tenant {{\

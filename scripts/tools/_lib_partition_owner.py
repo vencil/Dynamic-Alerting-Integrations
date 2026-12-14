@@ -211,14 +211,19 @@ def liveness_selectors() -> list[str]:
     (rule-packs/threshold-registry.yaml ``presence:``, read through
     _lib_exporter_presence) under the tenant-exporters job: one series per
     exporter that is scraped and answers, whether or not its database does."""
+    return [sel for sels in liveness_by_pack().values() for sel in sels]
+
+
+def liveness_by_pack() -> dict[str, list[str]]:
+    """:func:`liveness_selectors`, kept apart per pack."""
     import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
     table = presence.presence_table()
-    out = []
+    out: dict[str, list[str]] = {}
     for pack in PARTITION_METRICS:
         entries = table.get(pack, ())
         if not entries:
             raise ValueError(f"pack {pack!r} has partition metrics but no presence entry")
-        out.extend(presence.selector(entry) for entry in entries)
+        out[pack] = [presence.selector(entry) for entry in entries]
     return out
 
 
@@ -255,7 +260,7 @@ def instance_unseen_expr() -> str:
     while the owner's target there is down (``up == 0``), an Oracle or DB2
     liveness series was seen there within the lookback (so the address is
     an exporter of the pack, not some other target the port points at), and
-    the owner declares Oracle or DB2 in ``_expected_exporters``:
+    the owner declares that same pack in ``_expected_exporters``:
     TenantExporterAbsent or TenantExporterReplicaDown names that one, and
     both read the declaration; without it this alert is the only one that
     would."""
@@ -264,8 +269,14 @@ def instance_unseen_expr() -> str:
         f"max by(tenant, {INSTANCE_LABEL}) ({INFO_METRIC}{{{label}!=\"\"}})"
         for label in partition_labels())
     live = " or ".join(liveness_selectors())
-    recent = " or ".join(f"max_over_time({sel}[{presence.UNDECLARED_LOOKBACK}])"
-                         for sel in liveness_selectors())
+    # Per pack: an exporter of the pack was seen at the address within the
+    # lookback AND the owner declares that same pack, so the exporter alert
+    # that names the outage is about that exporter (not about another kind
+    # the owner declares).
+    recent = " or ".join(
+        "(" + " or ".join(f"max_over_time({sel}[{presence.UNDECLARED_LOOKBACK}])" for sel in sels)
+        + f" and on(tenant) group by(tenant) ({EXPECTED_METRIC}{{{presence.KIND_LABEL}=\"{pack}\"}}))"
+        for pack, sels in liveness_by_pack().items())
     return "\n".join([
         "(",
         _indent(rows, 1),
@@ -275,9 +286,7 @@ def instance_unseen_expr() -> str:
         f"unless on(tenant, {INSTANCE_LABEL})",
         _as_partition_instance(
             f"max by(tenant, instance) ({presence.selector('up')} == 0)"
-            f" and on(tenant, instance) max by(tenant, instance) ({recent})"
-            f" and on(tenant) group by(tenant) ({EXPECTED_METRIC}"
-            f"{{{presence.KIND_LABEL}=~\"{'|'.join(PARTITION_METRICS)}\"}})"),
+            f" and on(tenant, instance) max by(tenant, instance) ({recent})"),
         _MAINTENANCE_TAIL,
     ])
 
