@@ -224,6 +224,18 @@ spec:
             {{- fail (printf "federation.tokenTTL %q is not a Go duration (e.g. 4h, 90m)" (toString .Values.federation.tokenTTL)) }}
             {{- end }}
             {{- include "tenant-api.taEnv" (list "TA_FEDERATION_TOKEN_TTL" .Values.federation.tokenTTL "federation.tokenTTL") | nindent 12 }}
+            {{- /* #4828: the token history, in the store's namespace (the
+                 binary uses TA_FEDERATION_NAMESPACE for both). Read leniently
+                 by the binary, so the render refuses a malformed retention. */}}
+            {{- include "tenant-api.taEnv" (list "TA_FEDERATION_HISTORY_STORE" .Values.federation.history.configMapName "federation.history.configMapName") | nindent 12 }}
+            {{- if not (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$" (toString .Values.federation.history.retention)) }}
+            {{- fail (printf "federation.history.retention %q is not a Go duration (e.g. 168h)" (toString .Values.federation.history.retention)) }}
+            {{- end }}
+            {{- include "tenant-api.taEnv" (list "TA_FEDERATION_HISTORY_RETENTION" .Values.federation.history.retention "federation.history.retention") | nindent 12 }}
+            - name: TA_FEDERATION_HISTORY_MAX_REVOKED
+              value: {{ include "tenant-api.intEnv" (list "federation.history.maxRevoked" .Values.federation.history.maxRevoked) }}
+            - name: TA_FEDERATION_HISTORY_MAX_EXPIRED
+              value: {{ include "tenant-api.intEnv" (list "federation.history.maxExpired" .Values.federation.history.maxExpired) }}
             {{- end }}
             # ADR-027 §2: the API is served only on this pod-internal Unix
             # socket, the oauth2-proxy sidecar's upstream (below); port 8080

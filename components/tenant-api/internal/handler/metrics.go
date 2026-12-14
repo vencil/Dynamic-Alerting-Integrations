@@ -155,6 +155,9 @@ func MetricsHandler(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_federation_orphan_unread_files gauge\n")
 	_, _ = fmt.Fprintf(w, "tenant_api_federation_orphan_unread_files %d\n", orphan.UnreadFiles())
 
+	// #4828: the best-effort federation token history.
+	writeFederationHistoryMetrics(w)
+
 	// ADR-027 §7: decisions a scope axis denied, by axis.
 	writeScopeDeniedMetrics(w)
 

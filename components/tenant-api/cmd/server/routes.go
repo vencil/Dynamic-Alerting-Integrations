@@ -357,6 +357,10 @@ func buildRouter(rd routerDeps) *chi.Mux {
 					Method(http.MethodPost, "/", handler.WithQuery(handler.NoQuery, federation.CreateFederationToken(deps)))
 				r.With(anyTenantRead).
 					Method(http.MethodGet, "/", handler.WithQuery(federation.ListTokensQuery, federation.ListFederationTokens(deps)))
+				// #4828: ended (revoked / expired) tokens, best effort. Same
+				// route gate and in-handler admin bar as the live listing.
+				r.With(anyTenantRead).
+					Method(http.MethodGet, "/history", handler.WithQuery(federation.HistoryQuery, federation.ListFederationTokenHistory(deps)))
 				r.With(handler.AcceptPathID(handler.Opaque), anyTenantRead).
 					Method(http.MethodDelete, "/{id}", handler.WithQuery(handler.NoQuery, federation.DeleteFederationToken(deps)))
 			})

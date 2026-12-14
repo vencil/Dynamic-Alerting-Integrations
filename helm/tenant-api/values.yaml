@@ -472,6 +472,36 @@ federation:
     # `helm upgrade`, which is where the data is actually at risk.
     acknowledgeDataMove: false
 
+  # Best-effort history of ENDED tokens — revoked or expired — shown in the
+  # portal's federation dialog and served by
+  # GET /api/v1/federation/tokens/history (#4828). The chart pre-creates the
+  # ConfigMap (empty, kept on uninstall) in the SAME namespace as the token
+  # store and adds it to tenant-api's existing federation Role; gateway and
+  # reconciler do not mount it.
+  #
+  # It is NOT part of the revocation path: tenant-api writes it only after the
+  # token store has committed, bounded by a timeout, and a failure only logs a
+  # warning and counts tenant_api_federation_token_history_write_errors_total.
+  # Nor is it evidence: the same writer that owns the revoked set writes it
+  # (ADR-028). A missing ConfigMap turns the history off (the endpoint answers
+  # 503) and nothing else.
+  #
+  # ⛔ The chart never templates the runtime key (history.json) — like the
+  # token store, so `helm upgrade` cannot wipe it.
+  # Moving federation.store.namespace moves this ConfigMap too; the old history
+  # is simply left behind (no guard: it is a convenience, not data the
+  # revocation depends on).
+  history:
+    configMapName: tenant-federation-history
+    # How long an ended token stays listed (Go duration).
+    retention: 168h
+    # The most entries of each kind kept across all tenants, newest first.
+    # Separate caps: expiries are far more frequent than revocations and can
+    # never evict one. 500 + 500 entries stay far below the ~1 MiB ConfigMap
+    # ceiling; the schema caps each at 2000.
+    maxRevoked: 500
+    maxExpired: 500
+
   # Federation token lifetime, passed as --federation-token-ttl (Go duration).
   # Matches the binary default; with server-side revocation (the revoked set) an
   # operator may safely raise this.

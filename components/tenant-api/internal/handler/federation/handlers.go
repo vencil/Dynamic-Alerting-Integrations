@@ -8,6 +8,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
+	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/federation/token"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/platform"
@@ -291,6 +292,11 @@ func DeleteFederationToken(d *handler.Deps) http.HandlerFunc {
 			writeTokenNotFound(w, r, tokenID)
 			return
 		}
+		// #4828: the token history, written only now that the revocation has
+		// committed. Best effort and off the safety path: Record is bounded
+		// by its timeout, recovers a panic and never returns an error, so the
+		// answer below is the same whatever the history does.
+		d.FederationHistory.Record("revoked", []history.Entry{history.Revoked(rec, rbac.RequestEmail(r), time.Now())})
 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{

@@ -241,6 +241,12 @@ func (r Record) expired(now time.Time) bool { return now.After(r.ExpiresAt) }
 // of one interface drift apart. Both implementations are covered by the
 // same table-driven conformance test (revoked_contract_test.go); a third
 // must be added to it, not merely written.
+//
+// Expired-record reporting (the token history, #4828) is NOT part of this
+// interface: only the ConfigMap store implements it (expiredObservable), and
+// Manager.SetExpiredObserver reports whether the store took the observer. The
+// JSON-file store does not support it — it is the unit-test backend, and its
+// prune is not a committed write anyone else could observe.
 type RecordStore interface {
 	put(r Record) error
 	get(tokenID string) (Record, bool, error)
@@ -419,6 +425,26 @@ func (m *Manager) Get(tokenID string) (Record, bool, error) {
 // Reports whether a record was present.
 func (m *Manager) Delete(tokenID string, expiresAt time.Time) (bool, error) {
 	return m.store.revoke(tokenID, expiresAt)
+}
+
+// expiredObservable is a RecordStore that can report the records its
+// committed writes pruned as expired (configMapStore).
+type expiredObservable interface {
+	SetExpiredObserver(fn func([]Record))
+}
+
+// SetExpiredObserver makes the store report, after each committed write, the
+// records that write pruned because they expired unrevoked. fn runs after the
+// write (and after a revocation's event); a panic in it is recovered by the
+// store. Reports whether the store supports it (the JSON-file store does not).
+// Call it before the server serves.
+func (m *Manager) SetExpiredObserver(fn func([]Record)) bool {
+	o, ok := m.store.(expiredObservable)
+	if !ok {
+		return false
+	}
+	o.SetExpiredObserver(fn)
+	return true
 }
 
 // newTokenID returns a fresh public token handle: tokenIDPrefix plus

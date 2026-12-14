@@ -1882,6 +1882,46 @@ definitions:
       token:
         type: string
     type: object
+  internal_handler_federation.FederationTokenHistoryEntry:
+    properties:
+      account_id:
+        type: integer
+      capability:
+        enum:
+        - metrics
+        - logs
+        type: string
+      end_reason:
+        enum:
+        - revoked
+        - expired
+        type: string
+      ended_at:
+        type: string
+      expires_at:
+        type: string
+      issued_at:
+        type: string
+      issued_by:
+        type: string
+      revoked_by:
+        description: RevokedBy is the email of the admin who revoked it; revoked entries
+          only.
+        type: string
+      tenant_id:
+        type: string
+      token_id:
+        type: string
+    type: object
+  internal_handler_federation.FederationTokenHistoryResponse:
+    properties:
+      best_effort:
+        type: boolean
+      entries:
+        items:
+          $ref: '#/definitions/internal_handler_federation.FederationTokenHistoryEntry'
+        type: array
+    type: object
   internal_handler_federation.FederationTokenRecord:
     properties:
       account_id:
@@ -2304,6 +2344,50 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Revoke a federation token
+      tags:
+      - federation
+  /api/v1/federation/tokens/history:
+    get:
+      description: 'Returns the tenant''s federation tokens that were revoked or expired
+        recently, newest first (ended_at). Requires admin permission on that tenant,
+        exactly as the live listing. The history is best effort and best_effort is
+        always true: it keeps 7 days by default and at most a fixed number of revoked
+        and of expired entries across all tenants (separately, so expiries never evict
+        a revocation), and a history write that failed is not retried. It is not evidence
+        of a revocation — the revoked set is. 503 FEDERATION_NOT_CONFIGURED when this
+        deployment has no usable history (its ConfigMap is missing or tenant-api has
+        no access to it); the live listing, issuance and revocation are unaffected.'
+      parameters:
+      - description: Tenant ID
+        in: query
+        minLength: 1
+        name: tenant_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler_federation.FederationTokenHistoryResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List a tenant's ended federation tokens
       tags:
       - federation
   /api/v1/groups:

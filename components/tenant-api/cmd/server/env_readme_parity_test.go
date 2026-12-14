@@ -262,6 +262,29 @@ func collectEnvSources(t *testing.T) (map[string]envSource, map[string]constVal)
 		return v.dur, true
 	}
 
+	// intOf: an int default — a literal, or a constant (this or another
+	// package) whose value evalConst reads.
+	intOf := func(e ast.Expr) (int64, bool) {
+		var name string
+		switch x := e.(type) {
+		case *ast.Ident:
+			name = x.Name
+		case *ast.SelectorExpr:
+			name = x.Sel.Name
+		default:
+			v, ok := evalConst(e)
+			if !ok || v.isDur {
+				return 0, false
+			}
+			return v.n, true
+		}
+		v, ok := consts[name]
+		if !ok || v.isDur {
+			return 0, false
+		}
+		return v.n, true
+	}
+
 	out := map[string]envSource{}
 	add := func(name string, src envSource) {
 		prev, dup := out[name]
@@ -293,6 +316,16 @@ func collectEnvSources(t *testing.T) (map[string]envSource, map[string]constVal)
 					if ok1 && ok2 && envNameRe.MatchString(name) {
 						add(name, envSource{kind: kindString, def: def, pos: pos})
 					}
+				case isCallTo(call, "", "envIntOrDefault") && len(call.Args) == 2:
+					name, ok := strLit(call.Args[0])
+					if !ok || !envNameRe.MatchString(name) {
+						return true
+					}
+					n, ok := intOf(call.Args[1])
+					if !ok {
+						t.Fatalf("%s: cannot evaluate the default of %s; extend evalConst or list it in uncheckedDefaults", pos, name)
+					}
+					add(name, envSource{kind: kindString, def: strconv.FormatInt(n, 10), pos: pos})
 				case isCallTo(call, "", "envBool"):
 					if name, ok := strLit(call.Args[0]); ok && envNameRe.MatchString(name) {
 						add(name, envSource{kind: kindString, def: "false", pos: pos})

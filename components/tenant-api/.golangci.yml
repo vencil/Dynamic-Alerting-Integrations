@@ -248,6 +248,7 @@ linters:
             - "**/internal/errkind/**"
             - "**/internal/federation/account/**"
             - "**/internal/federation/fedpolicy/**"
+            - "**/internal/federation/history/**"
             - "**/internal/federation/logprojection/**"
             - "**/internal/federation/logvis/**"
             - "**/internal/federation/token/**"

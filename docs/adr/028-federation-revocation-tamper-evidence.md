@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-07-04
-updated_at: 2026-11-21
+updated_at: 2026-12-14
 ---
 # ADR-028: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主
 
@@ -18,6 +18,7 @@ updated_at: 2026-11-21
 ✅ **Accepted**（2026-07-04）。
 
 - 2026-11-07 修訂：日誌庫前方的 vmauth 預設強制授權，只有 Vector 能寫入日誌庫；偽造證據的門檻因此移到 Vector 的輸入面（見「後果與已知限制」）。
+- 2026-12-14 修訂：tenant-api 另存一份已結束 token 的歷史（已撤銷、已過期），保留期內可由 `token_id` 查回租戶；這份歷史與撤銷集同一個寫入者，**不是證據，事件處理不得以它判定 un-revoke**，事件本身仍不帶租戶識別碼（見「事件不帶租戶識別碼」）。
 
 > 依語言政策，ADR 自 ADR-019 起不另製 `.en.md`。
 
@@ -144,7 +145,21 @@ reconciler 每輪從頭重算指標，非零只維持一輪。若告警寫成「
 
 ### 事件不帶租戶識別碼
 
-撤銷事件與心跳只帶不透明的 `token_id` 與到期時間，不帶租戶或任何客戶識別碼；指標也只回報計數。否則稽核日誌庫本身會變成客戶識別資料的外洩點。代價是事件處理時查不回租戶：tenant-api 撤銷時會把該 token 的簽發紀錄從 `store.json` 移除，只留下 `token_id` 與到期時間，所以撤銷之後無法再以 `token_id` 從 store 查出它屬於哪個租戶。
+撤銷事件與心跳只帶不透明的 `token_id` 與到期時間，不帶租戶或任何客戶識別碼；指標也只回報計數。否則稽核日誌庫本身會變成客戶識別資料的外洩點。這一點不因下面的歷史而改變。
+
+tenant-api 撤銷時會把該 token 的簽發紀錄從 `store.json` 移除，只留下 `token_id` 與到期時間；過期的紀錄也會在寫入時被清掉。所以 `store.json` 本身查不回已結束的 token 屬於哪個租戶。為了讓租戶 admin 看得到「哪些 token 已結束、誰撤銷的」，tenant-api 另把已結束的 token 寫進 `tenant-federation-history` ConfigMap：
+
+- **內容**：`token_id`、租戶、類型（metrics／logs）、logs token 的帳號、簽發者、簽發與到期時間、結束時間、結束原因（撤銷或過期），撤銷的另記撤銷者的 email。不存 token 的說明文字。
+- **時機與失敗**：撤銷在 `store.json` 寫入成功之後才記；過期的在寫入時清掉它們、而且那次寫入成功之後才記。記錄有逾時、失敗只記警告與計數，不改變撤銷或簽發的結果，也不阻擋 tenant-api 啟動。
+- **上限**：只保留一段時間（預設 7 天），已撤銷與已過期各有筆數上限（預設各 500）。API 一律回 `best_effort: true`，portal 也一律註明「盡力保存，不保證完整」。
+- **查詢**：`GET /api/v1/federation/tokens/history?tenant_id=…`，權限與列出 token 相同（該租戶的 admin）。
+
+**這份歷史不是證據。** 它與撤銷集出自同一個寫入者（tenant-api，同一個 ServiceAccount、同一個 Role），能撤回撤銷的人也能改寫或刪掉歷史裡對應的那一筆。因此：
+
+- **事件處理不得以歷史判定 un-revoke。** 判定只看叢集外的撤銷日誌與現存撤銷集的對帳；歷史裡「有」或「沒有」某筆撤銷，都不能用來證明或否定一次撤回。
+- 歷史只用來在保留期內**輔助**查出某個 `token_id` 屬於哪個租戶、方便聯絡。查不到（過了保留期、被上限擠掉、寫入失敗、被竄改）都是預期內的狀況，事件處理照常進行。
+
+**接受的風險：租戶 ID 重用時看得到前一個租戶的 email。** 歷史以租戶 ID 歸屬。一個租戶被移除、保留期內又有新租戶用同一個 ID，新租戶的 admin 查歷史會看到前一個租戶的已結束 token，包含簽發者與撤銷者的 email。接受的理由：保留期短（預設 7 天）、重用同一個 ID 本身是平台管理員的操作，而 email 已經對同租戶的 admin 可見。若要避免，平台管理員可在重用 ID 前等過保留期。
 
 ### 範例
 
@@ -237,6 +252,7 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 |---|---|
 | 撤銷寫入、事件、`token_id` 檢查、載入時計數 | `components/tenant-api/internal/federation/token/configmap_store.go`、`manager.go` |
 | 心跳 | `components/tenant-api/internal/federation/token/heartbeat.go` |
+| 已結束 token 的歷史（輔助查詢，不是證據） | `components/tenant-api/internal/federation/history/`、`components/tenant-api/internal/handler/federation/history.go`、`helm/tenant-api/templates/configmap-federation-history.yaml` |
 | gateway 重讀與三種警告 | `helm/federation-gateway/files/revoked_check.lua` |
 | reconciler | `scripts/tools/ops/_federation_revocation_reconciler.py`、`helm/federation-reconciler/` |
 | 證據通道 | `helm/vector/values.yaml`（`evidenceChannel`）、`helm/vector/templates/configmap.yaml` |

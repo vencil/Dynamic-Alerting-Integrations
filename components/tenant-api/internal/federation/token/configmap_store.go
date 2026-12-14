@@ -100,6 +100,12 @@ type configMapStore struct {
 	// stays quiet. Per-process, so each replica reports its own first
 	// observation — which is right, that IS a new observation.
 	lastContractViolations atomic.Int64
+
+	// expiredObserver receives the records a committed write pruned because
+	// they expired unrevoked (the token history, #4828). nil — every store
+	// until SetExpiredObserver is called — reports nothing. An atomic pointer
+	// so installing it cannot race a write already in flight.
+	expiredObserver atomic.Pointer[func([]Record)]
 }
 
 // NewConfigMapStore returns a RecordStore backed by the named ConfigMap
@@ -213,8 +219,18 @@ func parseStoreDoc(raw string) (*storeDoc, error) {
 // only known once the current records are in hand). A non-conflict
 // error from apply propagates out unretried — so a check inside apply
 // is an atomic compare-and-swap, not a TOCTOU.
-func (s *configMapStore) mutate(apply func(*storeDoc) error) error {
-	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+//
+// It returns the records this write pruned because they had expired (each
+// necessarily unrevoked: revoke removes a token's record). They are collected
+// afresh on every attempt and handed out only once an update has landed — an
+// attempt that lost a conflict pruned nothing, the replica that won did. The
+// caller passes them to reportExpired AFTER everything the write is for
+// (revoke's event included): nothing about the history runs inside this
+// closure or ahead of the revocation it would otherwise delay.
+func (s *configMapStore) mutate(apply func(*storeDoc) error) ([]Record, error) {
+	var expired []Record
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		expired = nil // reset per attempt — RetryOnConflict may re-run this closure
 		ctx, cancel := context.WithTimeout(context.Background(), k8sCallTimeout)
 		defer cancel()
 
@@ -228,7 +244,7 @@ func (s *configMapStore) mutate(apply func(*storeDoc) error) error {
 		}
 
 		now := time.Now()
-		pruneDoc(doc, now)
+		expired = append(expired, pruneDoc(doc, now)...)
 		if err := apply(doc); err != nil {
 			return err
 		}
@@ -250,6 +266,42 @@ func (s *configMapStore) mutate(apply func(*storeDoc) error) error {
 		_, err = s.client.CoreV1().ConfigMaps(s.namespace).Update(ctx, cm, metav1.UpdateOptions{})
 		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return expired, nil
+}
+
+// SetExpiredObserver installs fn as the receiver of expired-unrevoked records
+// (see mutate). Call it before the server serves; a later call replaces it.
+func (s *configMapStore) SetExpiredObserver(fn func([]Record)) {
+	if fn == nil {
+		s.expiredObserver.Store(nil)
+		return
+	}
+	s.expiredObserver.Store(&fn)
+}
+
+// reportExpired hands a committed write's expired records to the observer.
+// Called last, after the write and anything it emits; a panicking observer is
+// recovered here so it can never reach put's or revoke's caller. (The
+// production observer, history.Recorder, is itself bounded and never fails —
+// this is the second wall, owned by the token store.)
+func (s *configMapStore) reportExpired(recs []Record) {
+	if len(recs) == 0 {
+		return
+	}
+	fn := s.expiredObserver.Load()
+	if fn == nil {
+		return
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			s.log().Warn("federation: expired-token observer panicked; the store write it followed is unaffected",
+				"event", "federation_token_history_observer_panic", "panic", fmt.Sprint(p))
+		}
+	}()
+	(*fn)(recs)
 }
 
 // put inserts (or idempotently replaces) a Record. The per-tenant cap
@@ -259,7 +311,7 @@ func (s *configMapStore) mutate(apply func(*storeDoc) error) error {
 // be overrun. pruneDoc has already dropped expired records, so every
 // doc.Records entry counted below is live.
 func (s *configMapStore) put(r Record) error {
-	return s.mutate(func(doc *storeDoc) error {
+	expired, err := s.mutate(func(doc *storeDoc) error {
 		live := 0
 		for i := range doc.Records {
 			if doc.Records[i].TokenID == r.TokenID {
@@ -276,6 +328,11 @@ func (s *configMapStore) put(r Record) error {
 		doc.Records = append(doc.Records, r)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	s.reportExpired(expired)
+	return nil
 }
 
 func (s *configMapStore) get(tokenID string) (Record, bool, error) {
@@ -352,7 +409,7 @@ func (s *configMapStore) revoke(tokenID string, expiresAt time.Time) (bool, erro
 	}
 	found := false
 	newlyRevoked := false
-	err := s.mutate(func(doc *storeDoc) error {
+	expired, err := s.mutate(func(doc *storeDoc) error {
 		newlyRevoked = false // reset per attempt — RetryOnConflict may re-run this closure
 		kept := doc.Records[:0]
 		for _, r := range doc.Records {
@@ -395,17 +452,26 @@ func (s *configMapStore) revoke(tokenID string, expiresAt time.Time) (bool, erro
 			"token_id", tokenID,
 			"expires_at", expiresAt.UTC().Format(time.RFC3339))
 	}
+	// Last: the token history (#4828) learns of records this write pruned
+	// as expired — after the commit AND after the revocation event, so the
+	// history can neither delay the event nor change what revoke returns.
+	s.reportExpired(expired)
 	return found, nil
 }
 
-// pruneDoc drops expired records and expired revoked entries. An
-// expired revoked entry is safe to drop — the JWT it named is already
-// rejected by the verifier's exp check.
-func pruneDoc(doc *storeDoc, now time.Time) {
+// pruneDoc drops expired records and expired revoked entries, and returns
+// the records it dropped (copies; for the token history). An expired revoked
+// entry is safe to drop — the JWT it named is already rejected by the
+// verifier's exp check. Dropped revoked entries are not returned: they carry
+// no tenant, and the revocation was recorded when it happened.
+func pruneDoc(doc *storeDoc, now time.Time) []Record {
+	var dropped []Record
 	recs := doc.Records[:0]
 	for _, r := range doc.Records {
 		if !r.expired(now) {
 			recs = append(recs, r)
+		} else {
+			dropped = append(dropped, r)
 		}
 	}
 	doc.Records = recs
@@ -417,6 +483,7 @@ func pruneDoc(doc *storeDoc, now time.Time) {
 		}
 	}
 	doc.Revoked = rev
+	return dropped
 }
 
 // revokedText renders the gateway-facing revoked.txt: one token_id per

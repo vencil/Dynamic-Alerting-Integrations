@@ -27,6 +27,7 @@ import (
 	"github.com/vencil/tenant-api/internal/boundedcall"
 	"github.com/vencil/tenant-api/internal/federation/account"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
+	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/federation/token"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/groups"
@@ -117,6 +118,14 @@ type Deps struct {
 	// main.go leaves the /federation/tokens routes unregistered, so
 	// handlers reading it are never reached with a nil value.
 	Federation *token.Manager
+
+	// FederationHistory records and lists ended (revoked / expired)
+	// federation tokens (#4828). Best effort and never on the revocation
+	// path: writes go through history.Recorder, which bounds, recovers and
+	// swallows. nil — tests that build Deps literally, or a server whose
+	// history could not be wired — makes revocations skip the history and
+	// GET /federation/tokens/history answer 503.
+	FederationHistory *history.Recorder
 
 	// Accounts allocates monotonic per-tenant AccountIDs for log
 	// federation (ADR-021 / #609), persisted commit-on-write into
