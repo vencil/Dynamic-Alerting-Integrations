@@ -395,7 +395,6 @@ DEFAULT_TIMEOUT = 600
 _EXIT_OK = 0
 _EXIT_CALLER_ERR = 2  # da-guard's own: caller error, e.g. a flag it does not know
 _EXIT_PARSE_FAILED = 3
-_NON_FINITE = {"+Inf": float("inf"), "-Inf": float("-inf"), "NaN": float("nan")}
 
 
 class Series(NamedTuple):
@@ -1094,16 +1093,20 @@ DA_GUARD_PREFIX = "  da-guard| "
 
 
 def _threshold(v: Any) -> float:
-    """A threshold value from the JSON as a float: JSON's number (an int when
-    it has no fraction), or the text da-guard writes for a value JSON has no
-    number for."""
-    if isinstance(v, str):
-        if v not in _NON_FINITE:
-            raise _ShapeError(f"not a threshold value: {shown_value(v)}")
-        return _NON_FINITE[v]
+    """A threshold value from the JSON as a float: a finite JSON number (an
+    int when it has no fraction), nothing else (#4765). The exporter serves
+    no NaN / ±Inf row and da-guard writes no text for one, so a string, or
+    the bare `NaN` / `Infinity` token Python's json module reads into a
+    float, is a document this tool does not read — never a value to compare."""
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise _ShapeError(f"not a threshold value: {shown_value(v)}")
-    return float(v)
+    try:
+        f = float(v)
+    except OverflowError:  # an int past float range
+        raise _ShapeError(f"not a finite threshold value: {shown_value(v)}") from None
+    if not math.isfinite(f):
+        raise _ShapeError(f"not a finite threshold value: {shown_value(v)}")
+    return f
 
 
 _T = TypeVar("_T")

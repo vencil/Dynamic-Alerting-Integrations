@@ -1284,8 +1284,19 @@ class TestInvalidRules:
         ("  - name: cap\n    target: x\n    when: {operator: required}\n", "`when.target`"),
         ("  - name: cap\n    target: x\n    when: {target: y, operator: nope}\n", "`when.operator` 'nope'"),
         ("  - just-a-string\n", "rule #1 is str, expected a mapping"),
+        # #4765: a non-finite value compared with a threshold the exporter
+        # always serves finite — never / always holds.
+        ("  - name: cap\n    target: x\n    operator: equals\n    value: .nan\n",
+         "`operator: equals` on 'x': nan is not a finite number"),
+        ("  - name: cap\n    target: '*_cpu'\n    operator: not_equals\n    value: 1e999\n",
+         "would always hold"),
+        ("  - name: cap\n    target: x\n    operator: one_of\n    value: [1, .inf]\n",
+         "inf is not a finite number"),
+        ("  - name: cap\n    target: _metadata.owner\n    when: {target: x, operator: equals, value: -.inf}\n",
+         "`when.operator: equals` on 'x'"),
     ], ids=["check-key", "operator", "severity", "no-target", "exclude-scalar", "when-scalar",
-            "when-key", "when-no-target", "when-operator", "rule-not-mapping"])
+            "when-key", "when-no-target", "when-operator", "rule-not-mapping",
+            "equals-nan", "wildcard-not-equals-overflow", "one-of-inf", "when-equals-minus-inf"])
     @pytest.mark.parametrize("source", ["defaults", "policy-file"])
     def test_invalid_rule_is_caller_error(self, rule, needle, source, tmp_path, capsys):
         (tmp_path / "tenant-a.yaml").write_text(_TENANT_A, encoding="utf-8")
@@ -1403,9 +1414,38 @@ class TestDocsPolicyExample:
         assert exit_code == 1
 
 
+class TestNonFiniteRuleValue:
+    """#4765: which rules the non-finite refusal reaches. A target that
+    cannot name a threshold key (a reserved `_` key, a pattern starting with
+    a literal `_`) keeps any value; a target that can, refuses one."""
+
+    @staticmethod
+    def _problem(**rule):
+        from _lib_policy_rules import _rule_problem
+        return _rule_problem(0, {"name": "r", **rule})
+
+    @pytest.mark.parametrize("target", ["_metadata.owner", "_*", "_metadata"])
+    def test_a_reserved_target_keeps_the_value(self, target):
+        assert self._problem(target=target, operator="equals", value="NaN") is None
+
+    @pytest.mark.parametrize("target", ["x", "*", "?ysql_cpu", "[_m]ysql_cpu", "mysql_cpu.x"])
+    def test_a_target_that_can_name_a_threshold_refuses_it(self, target):
+        assert "not a finite number" in self._problem(target=target, operator="equals",
+                                                       value=float("nan"))
+
+    @pytest.mark.parametrize("value", [80, "80", 0.5, "high", True])
+    def test_a_finite_or_text_value_is_kept(self, value):
+        assert self._problem(target="x", operator="equals", value=value) is None
+
+    def test_a_huge_int_is_named_short(self):
+        msg = self._problem(target="x", operator="equals", value=10 ** 400)
+        assert "..." in msg and len(msg) < 300
+
+
 class TestServedThresholdOperators:
-    """A served threshold is a float; the rule's value may be a number, a
-    numeric string or text (`+Inf`, a regex). Numbers compare as numbers,
+    """A served threshold is a finite float (the served-values reader refuses
+    anything else, #4765); the rule's value may be a number, a numeric
+    string or text (a regex). Numbers compare as numbers,
     everything else against the threshold as /metrics prints it."""
 
     @staticmethod
@@ -1421,21 +1461,13 @@ class TestServedThresholdOperators:
     def test_one_of_without_a_list_never_passes(self):
         assert self._fail("one_of", 300.0, 300) == [("300", None)]
 
-    @pytest.mark.parametrize("value, text", [
-        (float("inf"), "+Inf"), (float("-inf"), "-Inf"), (float("nan"), "NaN"),
-        (0.5, "0.5"), (900.0, "900"),
-    ])
+    @pytest.mark.parametrize("value, text", [(0.5, "0.5"), (900.0, "900")])
     def test_text_operators_read_the_threshold_as_metrics_prints_it(self, value, text):
         assert self._fail("matches", value, "^" + text.replace("+", r"\+") + "$") == []
         assert self._fail("contains", value, text) == []
         assert self._fail("matches", value, "^nope$") == [(text, None)]
-        # ⚠️ equals / not_equals with "NaN" are left out on purpose: "NaN"
-        # reads as the number NaN, which equals nothing, so `equals: NaN`
-        # never holds on a served NaN. Whether that is intended is not this
-        # test's to decide.
-        if text != "NaN":
-            assert self._fail("equals", value, text) == []
-            assert self._fail("not_equals", value, text) == [(text, None)]
+        assert self._fail("equals", value, text) == []
+        assert self._fail("not_equals", value, text) == [(text, None)]
 
     def test_a_scheduled_threshold_names_the_window_that_fails(self):
         served = pe.ServedThreshold((("00:00", "08:00", 300.0), ("08:00", "24:00", 600.0)))

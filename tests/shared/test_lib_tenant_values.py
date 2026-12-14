@@ -196,6 +196,23 @@ def test_non_finite_thresholds_become_floats(tmp_path, da_guard):
         (float, 80.0), (float, 70.0), (float, 75.0)]
 
 
+@pytest.mark.parametrize("raw", ["NaN", "+Inf", "-Inf", "Infinity", float("nan"), float("inf"),
+                                 float("-inf"), 10 ** 400, True, None, "80"])
+def test_a_threshold_that_is_not_a_finite_number_is_refused(raw):
+    """#4765: da-guard writes every served threshold as a finite JSON number;
+    the text spellings it used to write for NaN / ±Inf, and the bare tokens
+    Python's json module reads into a float, are a document this reader
+    refuses (rc 2 to the caller), never a value to compare."""
+    with pytest.raises(tv._ShapeError):
+        tv._threshold(raw)
+
+
+@pytest.mark.parametrize("raw, want", [(70, 70.0), (0.5, 0.5), (-3, -3.0)])
+def test_a_finite_threshold_reads_as_a_float(raw, want):
+    got = tv._threshold(raw)
+    assert type(got) is float and got == want
+
+
 def test_subprocess_gets_a_timeout(tmp_path, monkeypatch, da_guard):
     """repo 規則：subprocess 一律帶 timeout；呼叫端給的值要原樣傳下去。"""
     seen = {}
