@@ -21,7 +21,7 @@
  * a calculator, an editor, an animated replay. Each is scanned in a state
  * with its results on screen, not only its first paint.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Locator, Page } from '@playwright/test';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
 import { loadPortalTool } from './fixtures/portal-tool-smoke';
 
@@ -30,10 +30,12 @@ type Target = { name: string; open: (page: Page) => Promise<void> };
 // loadPortalTool() waits for the loader's title, which it sets before the
 // tool's bundle arrives: a tool that failed to load would leave the loader's
 // error page to be scanned in its place, and one that threw while rendering
-// leaves its ErrorBoundary fallback in #root. So: the tool rendered, and
-// neither error is on screen.
-async function openTool(page: Page, key: string) {
+// leaves its ErrorBoundary fallback in #root; and #root holds the shared
+// shell (a loading screen, say) before the tool's own content. So: neither
+// error is on screen, and *ready*, a part only that tool has, is visible.
+async function openTool(page: Page, key: string, ready?: (page: Page) => Locator) {
   await loadPortalTool(page, key);
+  if (ready) await expect(ready(page), `${key}: its own content is not on screen`).toBeVisible({ timeout: 10000 });
   await expect(page.locator('#root > *').first(), `${key}: nothing rendered into #root`).toBeAttached();
   await expect(page.locator('#error'), `${key}: the loader's error banner is shown`).toBeHidden();
   await expect(page.getByTestId('error-boundary-fallback'), `${key}: the tool crashed into its ErrorBoundary`).toHaveCount(0);
@@ -54,8 +56,8 @@ const TARGETS: Target[] = [
       await expect(page.locator('#task-cards a.task-card').first()).toBeVisible({ timeout: 10000 });
     },
   },
-  { name: 'wizard', open: (page) => openTool(page, 'wizard') },
-  { name: 'tenant-manager', open: (page) => openTool(page, 'tenant-manager') },
+  { name: 'wizard', open: (page) => openTool(page, 'wizard', (p) => p.getByTestId('gs-role-platform')) },
+  { name: 'tenant-manager', open: (page) => openTool(page, 'tenant-manager', (p) => p.getByTestId('stat-card').first()) },
   {
     name: 'threshold-calculator',
     open: async (page) => {
@@ -64,7 +66,7 @@ const TARGETS: Target[] = [
       await expect(page.locator('pre')).toBeVisible();
     },
   },
-  { name: 'playground', open: (page) => openTool(page, 'playground') },
+  { name: 'playground', open: (page) => openTool(page, 'playground', (p) => p.getByRole('textbox', { name: /YAML/i })) },
   {
     name: 'alert-timeline',
     open: async (page) => {
