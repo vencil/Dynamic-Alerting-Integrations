@@ -330,3 +330,86 @@ class TestLiveRepo:
             f"Live repo has {len(all_findings)} finding(s):\n"
             + "\n".join(f"  - {f.render()}" for f in all_findings[:10])
         )
+
+
+# ---------------------------------------------------------------------------
+# Scope parity — the hook's trigger and the script's scan roots agree
+# ---------------------------------------------------------------------------
+class TestScopeParity:
+    """The hook runs with ``pass_filenames: false``: its ``files:`` regex
+    decides only WHEN it runs, while ``_DEFAULT_SCAN_ROOTS`` decides WHAT
+    is scanned. CLAUDE.md non-negotiable #9 points at the root list as
+    the rule's path scope, so the two must cover the same tracked files.
+    A root added to one side only, or a regex entry that names a path no
+    root reaches (``helm/templates`` once matched no tracked file while
+    the charts' templates were never scanned), fails here.
+    """
+
+    @staticmethod
+    def _hook_files_regex():
+        import re
+
+        import yaml
+
+        cfg = yaml.safe_load(
+            (lint.PROJECT_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+        )
+        hooks = [
+            h
+            for repo in cfg["repos"]
+            for h in repo.get("hooks", [])
+            if h.get("id") == "hardcode-tenant-check"
+        ]
+        assert len(hooks) == 1, f"expected one hardcode-tenant-check hook, got {len(hooks)}"
+        assert hooks[0].get("pass_filenames") is False
+        return re.compile(hooks[0]["files"])
+
+    @staticmethod
+    def _tracked_files():
+        import subprocess
+
+        out = subprocess.run(
+            ["git", "ls-files"],
+            cwd=lint.PROJECT_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+            timeout=60,
+        ).stdout.splitlines()
+        assert out, "git ls-files returned nothing"
+        return out
+
+    def test_every_scanned_file_triggers_the_hook(self):
+        regex = self._hook_files_regex()
+        roots = tuple(f"{r}/" for r in lint._DEFAULT_SCAN_ROOTS)
+        scanned = [
+            f
+            for f in self._tracked_files()
+            if f.startswith(roots)
+            and f.endswith(lint._DEFAULT_SCAN_EXTS)
+            and not lint._is_excluded_path(lint.PROJECT_ROOT / f, lint.PROJECT_ROOT)
+        ]
+        assert scanned, "no tracked file falls under the scan roots"
+        missed = [f for f in scanned if not regex.search(f)]
+        assert missed == [], f"scanned but never triggers the hook: {missed[:10]}"
+
+    def test_every_hook_trigger_is_scanned(self):
+        regex = self._hook_files_regex()
+        roots = tuple(f"{r}/" for r in lint._DEFAULT_SCAN_ROOTS)
+        stray = [f for f in self._tracked_files() if regex.search(f) and not f.startswith(roots)]
+        assert stray == [], f"triggers the hook but no scan root reaches it: {stray[:10]}"
+
+    def test_every_scan_root_holds_a_scanned_file(self):
+        roots = {
+            r: [
+                f
+                for f in self._tracked_files()
+                if f.startswith(f"{r}/")
+                and f.endswith(lint._DEFAULT_SCAN_EXTS)
+                and not lint._is_excluded_path(lint.PROJECT_ROOT / f, lint.PROJECT_ROOT)
+            ]
+            for r in lint._DEFAULT_SCAN_ROOTS
+        }
+        empty = sorted(r for r, files in roots.items() if not files)
+        assert empty == [], f"scan roots that reach no tracked file: {empty}"

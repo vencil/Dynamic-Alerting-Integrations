@@ -1405,7 +1405,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_hardcode_tenant.py --ci
         language: python
         pass_filenames: false
-        files: ^(components|cmd|internal|pkg|scripts|rule-packs|helm/templates)/.*\.(go|py|yaml|yml|tpl)$
+        files: ^(components|scripts|rule-packs|helm)/.*\.(go|py|yaml|yml|tpl)$
         # Auto-stage, FATAL on findings (default for new lints when
         # post-rewrite violation count is 0; mirrors PR #169 / #170).
         # If existing codebase has violations, add granular `--strict-hardcode_tenant`
