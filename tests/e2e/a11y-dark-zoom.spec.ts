@@ -19,7 +19,15 @@
  * The pages: the Hub (every tool, and a two-role view), and tools that each
  * stand for a kind — a guided flow (wizard), the live/demo tenant manager,
  * a calculator, an editor, an animated replay. Each is scanned in a state
- * with its results on screen, not only its first paint.
+ * with its results on screen, not only its first paint. Then the tools
+ * #4838 brought in: the capacity planner (its estimates, and the Cost tab),
+ * config-lint (the sample's findings), the deployment wizard (its first
+ * step, and the values it generates at the end of a Tier 2 run, two
+ * different screens), the glossary (a term opened), the multi-tenant
+ * comparison (heatmap and ranking), the PromQL tester (its recording rules
+ * expanded), the rule-pack selector (a pack chosen and its YAML copied) and
+ * the self-service portal (each of its three tabs with a result: a
+ * validation run, a simulation, a routing trace).
  */
 import { test, expect, Locator, Page } from '@playwright/test';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
@@ -73,6 +81,126 @@ const TARGETS: Target[] = [
       await openTool(page, 'alert-timeline');
       await page.getByRole('button', { name: /Play/ }).click();
       await expect(page.getByRole('button', { name: /Pause/ })).toBeVisible();
+    },
+  },
+  {
+    name: 'capacity-planner',
+    open: (page) => openTool(page, 'capacity-planner', (p) => p.getByRole('heading', { name: 'Resource Estimation Details' })),
+  },
+  {
+    // The Cost tab: the deployment choices, the resource summary and the monthly cost.
+    name: 'capacity-planner, cost',
+    open: async (page) => {
+      await openTool(page, 'capacity-planner', (p) => p.getByRole('tab', { name: 'Cost' }));
+      await page.getByRole('tab', { name: 'Cost' }).click();
+      await expect(page.getByTestId('cost-total')).toBeVisible();
+    },
+  },
+  {
+    name: 'config-lint',
+    // The sample YAML is linted on load: a finding card is the result.
+    open: (page) => openTool(page, 'config-lint', (p) => p.getByRole('alert', { name: 'Lint findings' }).locator('> div').first()),
+  },
+  {
+    name: 'deployment-wizard',
+    open: (page) => openTool(page, 'deployment-wizard', (p) => p.getByRole('heading', { name: 'Choose Deployment Tier' })),
+  },
+  {
+    name: 'deployment-wizard, values generated',
+    // Through every step of Tier 2 (it adds the auth step and a second
+    // chart) to the generated values: the steps and the result are
+    // different screens, so each is scanned.
+    open: async (page) => {
+      await openTool(page, 'deployment-wizard', (p) => p.getByRole('heading', { name: 'Choose Deployment Tier' }));
+      await page.getByRole('button', { name: /Tier 2/ }).click();
+      const next = page.getByTestId('deployment-next');
+      for (const heading of ['Choose Environment', 'Choose Tenant Count', 'Choose OAuth2 Provider', 'Select Rule Packs']) {
+        await next.click();
+        await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      }
+      await page.getByRole('button', { name: /MariaDB/ }).click();
+      await next.click();
+      await expect(page.getByRole('heading', { name: 'Review Summary' })).toBeVisible();
+      await page.getByRole('button', { name: /Generate Output/ }).click();
+      await expect(page.getByRole('heading', { name: 'Generated Helm Values' })).toBeVisible();
+    },
+  },
+  {
+    name: 'glossary',
+    // One term opened: its definition, related links and "Try it" link.
+    open: async (page) => {
+      await openTool(page, 'glossary', (p) => p.getByRole('combobox', { name: 'Filter by category' }));
+      await page.getByRole('button', { name: /^Core\s*Rule Pack/ }).click();
+      await expect(page.getByRole('link', { name: /Try it/ })).toBeVisible();
+    },
+  },
+  // #4838: the heatmap, drill-down and divergence ranking render from the
+  // sample tenants on first paint; the metric picker is this tool's own.
+  {
+    name: 'multi-tenant-comparison',
+    open: (page) => openTool(page, 'multi-tenant-comparison', (p) => p.getByRole('combobox', { name: /Select metric to compare/ })),
+  },
+  {
+    name: 'promql-tester',
+    open: async (page) => {
+      await openTool(page, 'promql-tester', (p) => p.getByRole('heading', { name: /Matched Recording Rules/ }));
+      // the full recording-rule list too, not only the analysis of the sample query
+      await page.getByRole('button', { name: 'Expand' }).click();
+      await expect(page.getByRole('button', { name: 'Collapse' })).toBeVisible();
+    },
+  },
+  {
+    name: 'rule-pack-selector',
+    open: async (page) => {
+      // Copying needs the clipboard permission: the note shows only after a
+      // write succeeds.
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await openTool(page, 'rule-pack-selector', (p) => p.getByRole('checkbox', { name: /MariaDB/ }));
+      // a chosen pack: the summary, the YAML and the suggested-pack hint update
+      await page.getByRole('checkbox', { name: /MariaDB/ }).check();
+      await expect(page.getByRole('region', { name: 'YAML configuration' })).toContainText(/mariadb/i);
+      // and the YAML copied: the note that says so. It goes away 2 s after
+      // the copy (useCopyToClipboard's timeout), sooner than a scan may end,
+      // so that one timer is dropped. Not page.clock: with the clock paused,
+      // axe's own timers never fire and the scan hangs.
+      await page.evaluate(() => {
+        const w = window as any;
+        const real = w.setTimeout;
+        w.setTimeout = (fn: unknown, ms?: number, ...args: unknown[]) => (ms === 2000 ? 0 : real(fn, ms, ...args));
+      });
+      await page.getByTitle('Copy to clipboard').click();
+      await expect(page.getByText('Copied to clipboard')).toBeVisible();
+    },
+  },
+  {
+    // Runs in the browser, no tenant-api: the validator tab with a result.
+    name: 'self-service-portal',
+    open: async (page) => {
+      await openTool(page, 'self-service-portal', (p) => p.getByRole('tab', { name: /YAML Validation/ }));
+      await page.locator('#ssp-panel-validate').getByRole('button', { name: 'Validate', exact: true }).click();
+      await expect(page.locator('#ssp-panel-validate').getByText(/\d+ errors, \d+ warnings, \d+ info/)).toBeVisible();
+    },
+  },
+  {
+    // The Alert Preview tab after a simulation: the summary and a table per pack.
+    name: 'self-service-portal, alert preview',
+    open: async (page) => {
+      await openTool(page, 'self-service-portal', (p) => p.getByRole('tab', { name: /Alert Preview/ }));
+      await page.getByRole('tab', { name: /Alert Preview/ }).click();
+      const panel = page.locator('#ssp-panel-alerts');
+      await panel.getByRole('button', { name: 'Simulate All Alerts' }).click();
+      await expect(panel.getByRole('progressbar').first()).toBeVisible();
+    },
+  },
+  {
+    // The Routing Trace tab after a trace: the inhibit check and the four layers.
+    name: 'self-service-portal, routing trace',
+    open: async (page) => {
+      await openTool(page, 'self-service-portal', (p) => p.getByRole('tab', { name: /Routing Trace/ }));
+      await page.getByRole('tab', { name: /Routing Trace/ }).click();
+      const panel = page.locator('#ssp-panel-routing');
+      await panel.getByRole('button', { name: 'Trace Alert Path' }).click();
+      await expect(panel.getByText('Inhibit Rule Check')).toBeVisible();
     },
   },
 ];
