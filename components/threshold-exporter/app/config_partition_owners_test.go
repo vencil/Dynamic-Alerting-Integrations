@@ -17,7 +17,7 @@ import (
 // scrapePartitionOwners gathers the collector of m in a pedantic registry (a
 // series emitted twice, or a family with two label sets, fails it) and
 // returns each da_partition_owner series as
-// "tenant|partition_instance|tablespace|partition_tenant", sorted.
+// "tenant|db_name|tablespace|partition_tenant", sorted.
 func scrapePartitionOwners(t *testing.T, m *ConfigManager) []string {
 	t.Helper()
 	reg := prometheus.NewPedanticRegistry()
@@ -41,7 +41,7 @@ func scrapePartitionOwners(t *testing.T, m *ConfigManager) []string {
 			if metric.GetGauge().GetValue() != 1 {
 				t.Errorf("da_partition_owner %v = %v, want 1", labels, metric.GetGauge().GetValue())
 			}
-			out = append(out, strings.Join([]string{labels["tenant"], labels["partition_instance"],
+			out = append(out, strings.Join([]string{labels["tenant"], labels["db_name"],
 				labels["tablespace"], labels["partition_tenant"]}, "|"))
 		}
 	}
@@ -54,18 +54,18 @@ func TestPartitionOwnersOnMetrics(t *testing.T) {
 	dir := t.TempDir()
 	writeOverlayTree(t, dir, map[string]string{
 		"db-shared.yaml": "tenants:\n  db-shared:\n    _partition_owners:\n" +
-			"      - {instance: \"ora:9161\", label: tablespace, value: APP_A, tenant: db-a}\n" +
-			"      - {instance: \"ora:9161\", label: tablespace, value: APP_B, tenant: db-b}\n",
+			"      - {db_name: ORCL, label: tablespace, value: APP_A, tenant: db-a}\n" +
+			"      - {db_name: ORCL, label: tablespace, value: APP_B, tenant: db-b}\n",
 		"db-a.yaml": "tenants:\n  db-a: {}\n",
 		"db-b.yaml": "tenants:\n  db-b: {}\n",
 		// An owner handing a partition to a tenant no file declares serves
 		// none of its entries.
 		"db-other.yaml": "tenants:\n  db-other:\n    _partition_owners:\n" +
-			"      - {instance: \"db2:9161\", label: tablespace, value: X, tenant: db-a}\n" +
-			"      - {instance: \"db2:9161\", label: tablespace, value: Y, tenant: db-gone}\n",
+			"      - {db_name: SAMPLE, label: tablespace, value: X, tenant: db-a}\n" +
+			"      - {db_name: SAMPLE, label: tablespace, value: Y, tenant: db-gone}\n",
 	})
 	m, _ := newOverlayManager(t, dir)
-	want := []string{"db-shared|ora:9161|APP_A|db-a", "db-shared|ora:9161|APP_B|db-b"}
+	want := []string{"db-shared|ORCL|APP_A|db-a", "db-shared|ORCL|APP_B|db-b"}
 	if got := scrapePartitionOwners(t, m); !reflect.DeepEqual(got, want) {
 		t.Errorf("da_partition_owner on /metrics = %v, want %v", got, want)
 	}
@@ -83,19 +83,19 @@ func TestPartitionOwnersFollowAReload(t *testing.T) {
 	})
 	owner := filepath.Join(dir, "db-shared.yaml")
 	writeTestYAML(t, owner, "tenants:\n  db-shared:\n    _partition_owners:\n"+
-		"      - {instance: \"ora:9161\", label: tablespace, value: APP_A, tenant: db-a}\n")
+		"      - {db_name: ORCL, label: tablespace, value: APP_A, tenant: db-a}\n")
 	m, _ := newOverlayManager(t, dir)
 	requireFlatWatchPath(t, m)
-	if got := scrapePartitionOwners(t, m); !reflect.DeepEqual(got, []string{"db-shared|ora:9161|APP_A|db-a"}) {
+	if got := scrapePartitionOwners(t, m); !reflect.DeepEqual(got, []string{"db-shared|ORCL|APP_A|db-a"}) {
 		t.Fatalf("premise: before the edit = %v", got)
 	}
 
 	writeTestYAML(t, owner, "tenants:\n  db-shared:\n    _partition_owners:\n"+
-		"      - {instance: \"ora:9161\", label: tablespace, value: APP_A, tenant: db-b}\n")
+		"      - {db_name: ORCL, label: tablespace, value: APP_A, tenant: db-b}\n")
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload: %v", err)
 	}
-	if got := scrapePartitionOwners(t, m); !reflect.DeepEqual(got, []string{"db-shared|ora:9161|APP_A|db-b"}) {
+	if got := scrapePartitionOwners(t, m); !reflect.DeepEqual(got, []string{"db-shared|ORCL|APP_A|db-b"}) {
 		t.Errorf("after the owner's edit = %v, want APP_A handed to db-b", got)
 	}
 
@@ -111,24 +111,24 @@ func TestPartitionOwnersFollowAReload(t *testing.T) {
 }
 
 // ADR-040: `_partition_owners` is not read in a profile — every tenant bound
-// to it would hand the same partitions away, each serving rows for an
-// instance it may not scrape. A root platform file's `tenants:` entry for
+// to it would hand the same partitions away, each serving rows for a
+// database it may not scrape. A root platform file's `tenants:` entry for
 // one tenant is still read.
 func TestPartitionOwnersNotReadInAProfile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeOverlayTree(t, dir, map[string]string{
 		"_profiles.yaml": "profiles:\n  shared:\n    _partition_owners:\n" +
-			"      - {instance: \"ora:9161\", label: tablespace, value: APP, tenant: db-b}\n",
+			"      - {db_name: ORCL, label: tablespace, value: APP, tenant: db-b}\n",
 		"_platform.yaml": "tenants:\n  db-p:\n    _partition_owners:\n" +
-			"      - {instance: \"db2:50000\", label: tablespace, value: X, tenant: db-b}\n",
+			"      - {db_name: SAMPLE, label: tablespace, value: X, tenant: db-b}\n",
 		"db-own.yaml": "tenants:\n  db-own:\n    _profile: shared\n",
 		"db-c.yaml":   "tenants:\n  db-c:\n    _profile: shared\n",
 		"db-b.yaml":   "tenants:\n  db-b: {}\n",
 		"db-p.yaml":   "tenants:\n  db-p: {}\n",
 	})
 	m, _ := newOverlayManager(t, dir)
-	want := []string{"db-p|db2:50000|X|db-b"}
+	want := []string{"db-p|SAMPLE|X|db-b"}
 	if got := scrapePartitionOwners(t, m); !reflect.DeepEqual(got, want) {
 		t.Errorf("da_partition_owner on /metrics = %v, want %v (the profile's entry served by nobody)", got, want)
 	}

@@ -141,8 +141,9 @@ lang: zh
 | TenantExporterReplicaDown | warning | 靜音 | [tier] {{ $labels.tenant }}：target {{ $labels.instance }} 已 10 分鐘 up=0，同租戶仍有其他 target 正常  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | up |
 | TenantExporterUndeclared | warning | 靜音 | [tier] {{ $labels.tenant }}：{{ $labels.pack }} exporter 有回應，但 _expected_exporters 沒宣告它  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_up |
 | PartitionOwnerConflict | warning | 靜音 | [tier] {{ $labels.tenant }}：_partition_owners 把同一個分區同時交給多個租戶  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
-| PartitionOwnerUnmatched | warning | 靜音 | [tier] {{ $labels.tenant }}：_partition_owners 的條目寫的 tablespace 在該 instance 上沒有序列  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
-| PartitionOwnerInstanceUnseen | warning | 靜音 | [tier] {{ $labels.tenant }}：_partition_owners 寫的 instance 上沒有該租戶的 Oracle 或 DB2 exporter  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
+| PartitionOwnerUnmatched | warning | 靜音 | [tier] {{ $labels.tenant }}：_partition_owners 的條目寫的 tablespace 在該資料庫沒有序列  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
+| PartitionOwnerDatabaseUnseen | warning | 靜音 | [tier] {{ $labels.tenant }}：_partition_owners 寫的 db_name 不在任何 exporter 序列上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
+| PartitionOwnerDatabaseAmbiguous | warning | 靜音 | [tier] {{ $labels.tenant }}：_partition_owners 寫的 db_name 有多個資料庫同名  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | oracledb_tablespace_used_percent |
 
 ---
 

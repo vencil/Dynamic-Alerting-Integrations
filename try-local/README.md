@@ -140,6 +140,8 @@ bash try-local/chaos.sh <tamper|stale|drift|failopen|heal>
 
 try-local 與 production 同一個拓樸（[ADR-027](../docs/adr/027-tenant-api-caller-identity.md) §3）：API 只在 tenant-api 的 Unix socket 上，前面是 oauth2-proxy，兩者讀同一份結構化設定檔（`oauth2-proxy/oauth2-proxy.yaml`，與 Helm chart render 的是同一種檔）。差別只在登入：這裡的 oauth2-proxy 對所有請求免登入（`--trusted-ip` 涵蓋所有來源位址），所以沒有 session、不注入身分 header（client 自己帶的同名 header 照樣被清掉），由 tenant-api 的 `--dev-bypass-auth`（**僅限本機**）在 socket 上注入一個 dev 身分物件（`dev@local` / `demo-admins`），瀏覽器才打得開 Tenant Manager。旁路只替 `Host` 是本機名稱的請求補身分（`localhost`、`localhost` 底下的名稱如 `app.localhost`、`127.0.0.1`、`[::1]`）：用區網 IP 或自訂的 hosts 名稱開 portal 會拿到 401。這是為了擋 DNS rebinding——別的網站把自己的網域改解析到 `127.0.0.1` 後，瀏覽器會把它當成同源，但送來的 `Host` 仍是那個網域（ADR-022 第 5 層；`smoke.sh` 的 2d 檢查它）。portal 經這個 oauth2-proxy 呼叫 API；recipe-preview 沒有網路埠，只在與 tenant-api 共用 volume 的 Unix socket 上服務，由 tenant-api 授權後才問它（ADR-027 §5）。
 
+同一個網頁也可能操作本機的其他服務，所以：Grafana 的匿名使用者只有 Viewer（看儀表板，不能改儀表板或用 Explore），且只回應 `localhost`，用 `127.0.0.1:3000` 開會被轉到 `localhost:3000`；Prometheus 不開 lifecycle API，改了設定用 `docker compose kill -s SIGHUP prometheus` 重載；只有 portal 與 oauth2-proxy 同一個網路，其他服務連不到 API（`smoke.sh` 的 2e 與 `tests/ops/test_trylocal_rebinding.py` 檢查）。Alertmanager 的 silence 與 Pushgateway 的寫入沒有開關，這類網頁仍能改動它們的 demo 資料；Chrome 的 Local Network Access 會在網頁連本機前先問你。
+
 tenant-api 自己的 port（`EXPOSE_API_PROBE_PORT`，預設 8083）只有 `/health`、`/ready`、`/metrics`；打 API 會 404，帶身分 header 會 400。
 
 > ⚠️ 這個 flag 嚴禁進 production：在 Kubernetes 內啟動會直接 panic，且 lint 禁止它出現在本 repo 的 helm／k8s manifest。細節見 ADR-022。

@@ -30,6 +30,8 @@ Revised 2026-12-09: the saturated-token rule also follows names declared in the 
 
 Revised 2026-12-13: the portal's component-health page is retired; the decision is unchanged.
 
+Revised 2026-12-15: the scanner's px count now reads the `da/no-hardcoded-px` suppressions instead of matching the text itself. The decision is unchanged.
+
 ## Decision
 
 1. **Tier is the sum of five signals, not "how many documents reference the tool"** (the registry's `appears_in`). `appears_in` is still copied into the output but is not scored. This part is produced by `scripts/tools/dx/scan_component_health.py`, which scans every portal interactive tool registered in `docs/assets/tool-registry.yaml`.
@@ -133,7 +135,7 @@ The check reads the PR description from the `PR_BODY` environment variable: CI's
 
 The bypass holds for the whole PR, not for particular files or a number of exemptions: once it is there, exemptions the PR adds later go through as well, so the reviewer checks each listing. CI's main workflow does not rerun when the PR description is edited, and it reads the description from the triggering event: after adding the bypass, push another commit; rerunning the job does not read the new description.
 
-**How progress is read.** The suppressions' sum is what is left to migrate: 1513 occurrences in 32 files at head on 2026-12-01, file by file the same as the previous Python counter on the same tree. The scanner's `tailwind_palette` is that file's count in the suppressions (0 when absent), and `summary.palette_suppressions` reports the file count and sum, so the scanner and the lint always agree. `hex_colors_hardcoded` is likewise that file's `da/no-hardcoded-hex` count: what a hex color is has one definition, the ESLint rule's, and the scanner carries no hex pattern of its own. A hex suppressed by an exemption directive is not in the suppressions, so it is not counted (the same holds for palette classes). `token_group` (the A/B/C grouping) stays as a reference signal that blocks nothing; its rule is the code:
+**How progress is read.** The suppressions' sum is what is left to migrate: 1513 occurrences in 32 files at head on 2026-12-01, file by file the same as the previous Python counter on the same tree. The scanner's `tailwind_palette` is that file's count in the suppressions (0 when absent), and `summary.palette_suppressions` reports the file count and sum, so the scanner and the lint always agree. `hex_colors_hardcoded` is likewise that file's `da/no-hardcoded-hex` count: what a hex color is has one definition, the ESLint rule's, and the scanner carries no hex pattern of its own. `px_hardcoded` is likewise that file's `da/no-hardcoded-px` count: a `1px solid` border the rule allows is not counted, `fontSize: 12` and `px(12)` are. A hex suppressed by an exemption directive is not in the suppressions, so it is not counted (the same holds for palette classes). `token_group` (the A/B/C grouping) stays as a reference signal that blocks nothing; its rule is the code:
 
 ```python {.quote src="scripts/tools/dx/scan_component_health.py"}
     if tokens >= 80 and tailwind_palette <= 5 and hex_hardcoded <= 5:

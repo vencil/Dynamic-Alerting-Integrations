@@ -31,7 +31,7 @@ var subsetTree = map[string]string{
 		"      - {recipe: threshold, name: q, metric: qd, op: \">\", window: 5m, threshold: \"100\"}\n" +
 		"      - {recipe: threshold, name: q, metric: qd, op: \">\", window: 5m, threshold: \"200\"}\n" +
 		"    _partition_owners:\n" +
-		"      - {instance: \"ora:9161\", label: tablespace, value: TS_B, tenant: t-b}\n",
+		"      - {db_name: ORCL, label: tablespace, value: TS_B, tenant: t-b}\n",
 	"b.yaml": "tenants:\n  t-b:\n    mysql_connections: 50\n    _state_maintenance: \"on\"\n" +
 		"    _routing:\n      receiver: {type: webhook, url: https://hooks.example.com/b}\n",
 	"sub/_defaults.yaml": "defaults:\n  mysql_connections: 40\n",

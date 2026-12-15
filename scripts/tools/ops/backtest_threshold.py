@@ -227,14 +227,10 @@ def tenant_is_queryable(tenant):
 
 def _render_served(value):
     """A served threshold as the text this report carries (`None` stays None:
-    no /metrics row). Go's text for a non-finite value, an integral value
-    without a fraction."""
+    no /metrics row), an integral value without a fraction. Always finite:
+    the served-values reader refuses anything else (#4765)."""
     if value is None:
         return None
-    if value != value:
-        return "NaN"
-    if value in (float("inf"), float("-inf")):
-        return "+Inf" if value > 0 else "-Inf"
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 

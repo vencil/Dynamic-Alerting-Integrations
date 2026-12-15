@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: dx
 created_at: 2026-04-18
-updated_at: 2026-12-13
+updated_at: 2026-12-15
 ---
 # ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline
 
@@ -34,6 +34,8 @@ updated_at: 2026-12-13
 2026-12-09 修訂：飽和 token 規則也追同檔宣告的名稱（`const c = 'var(--da-color-error)'; … { color: c }`）；既有的飽和 token 違規已全數改用 `-text` 變體，suppressions 裡該規則為 0。決策不變。
 
 2026-12-13 修訂：portal 的 component-health 頁面已退役。決策不變。
+
+2026-12-15 修訂：掃描器的 px 計數改讀 `da/no-hardcoded-px` 的 suppressions，不再自己比對文字。決策不變。
 
 ## 決策
 
@@ -138,7 +140,7 @@ reason: 程式碼預覽在兩種主題下都刻意用深色底
 
 bypass 對整支 PR 有效，不綁特定檔案或數量：寫上之後，這支 PR 後續再增加的豁免也一併放行，reviewer 要對照每次的清單。CI 的主 workflow 不因編輯 PR 描述而重跑，且讀的是觸發事件裡的 PR 描述：補上 bypass 後要再 push 一個 commit，重跑 job 讀不到新的描述。
 
-**進度怎麼看。** suppressions 的加總就是剩下要遷的量；在 2026-12-01 的 head 上是 32 個檔、1513 處，與前一版 Python 計數器在同一棵樹上的結果逐檔相同。掃描器輸出的 `tailwind_palette` 就是該檔在 suppressions 裡的 count（不在檔裡為 0），`summary.palette_suppressions` 回報檔數與加總，所以掃描器與 lint 的數字一定相同。`hex_colors_hardcoded` 同樣是該檔 `da/no-hardcoded-hex` 的 count：什麼算 hex 色碼只由 ESLint 規則定義，掃描器不另寫一份 hex 的正規式。被豁免指令壓住的 hex 不在 suppressions 裡，所以不計入（色票同樣如此）。`token_group`（A／B／C 分組）保留為參考訊號，不擋任何東西，規則以程式為準：
+**進度怎麼看。** suppressions 的加總就是剩下要遷的量；在 2026-12-01 的 head 上是 32 個檔、1513 處，與前一版 Python 計數器在同一棵樹上的結果逐檔相同。掃描器輸出的 `tailwind_palette` 就是該檔在 suppressions 裡的 count（不在檔裡為 0），`summary.palette_suppressions` 回報檔數與加總，所以掃描器與 lint 的數字一定相同。`hex_colors_hardcoded` 同樣是該檔 `da/no-hardcoded-hex` 的 count：什麼算 hex 色碼只由 ESLint 規則定義，掃描器不另寫一份 hex 的正規式。`px_hardcoded` 也一樣，是該檔 `da/no-hardcoded-px` 的 count：`1px solid` 這類規則放過的邊框不算，`fontSize: 12` 與 `px(12)` 算。被豁免指令壓住的 hex 不在 suppressions 裡，所以不計入（色票同樣如此）。`token_group`（A／B／C 分組）保留為參考訊號，不擋任何東西，規則以程式為準：
 
 ```python {.quote src="scripts/tools/dx/scan_component_health.py"}
     if tokens >= 80 and tailwind_palette <= 5 and hex_hardcoded <= 5:

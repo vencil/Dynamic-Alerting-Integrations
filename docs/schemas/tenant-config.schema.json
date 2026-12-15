@@ -82,23 +82,23 @@
           "description": "Whether Vector copies the tenant's own platform logs into its log partition (ADR-021): `enable`, or `disable` (the default). Only a tenant that also holds an AccountID in tenant-api's ledger is projected."
         },
         "_partition_owners": {
-          "description": "The partitions of a shared database instance this tenant (the one its exporter's series belong to) hands to other tenants: a list of {instance, label, value, tenant}, the partition label (tablespace) matched by its exact value. Served as da_partition_owner{tenant, partition_instance, tablespace, partition_tenant}; the Oracle and DB2 tablespace rules move the matching series to partition_tenant (ADR-040).",
+          "description": "The partitions of a shared database this tenant (the one its exporter's series belong to) hands to other tenants: a list of {db_name, label, value, tenant}, db_name being the database's own name as its exporter's series carry it and the partition label (tablespace) matched by its exact value. Served as da_partition_owner{tenant, db_name, tablespace, partition_tenant}; the Oracle and DB2 tablespace rules move the matching series of every instance of that database to partition_tenant (ADR-040).",
           "title": "Partition owners (#4391)",
-          "$comment": "Written in the file of the tenant that owns the exporter, never in the partition tenant's own file. The exporter judges the value itself (pkg/config partition_owners.go): not a list, more than maxItems entries (the reader's maxPartitionOwnerEntries; a Go test holds the two equal), an entry that is not a mapping of exactly these four non-empty string fields, a label that is not a partition label, a tenant that is not a tenant id, two entries for one partition, a tenant that is the owner itself or that no conf.d file declares is the key verdict's error in a tenant file and a root platform file's `tenants:`, and then none of the owner's entries is served. Not read in a profile (`not_read_in_profile`, an error). Whether `instance` matches a scraped series is not judged here: PartitionOwnerInstanceUnseen and PartitionOwnerUnmatched say so.",
+          "$comment": "Written in the file of the tenant that owns the exporter, never in the partition tenant's own file. The exporter judges the value itself (pkg/config partition_owners.go): not a list, more than maxItems entries (the reader's maxPartitionOwnerEntries; a Go test holds the two equal), an entry that is not a mapping of exactly these four non-empty string fields, a label that is not a partition label, a tenant that is not a tenant id, two entries for one partition, a tenant that is the owner itself or that no conf.d file declares is the key verdict's error in a tenant file and a root platform file's `tenants:`, and then none of the owner's entries is served. Not read in a profile (`not_read_in_profile`, an error). Whether `db_name` matches a scraped series is not judged here: PartitionOwnerDatabaseUnseen and PartitionOwnerUnmatched say so.",
           "type": ["array", "null"],
           "maxItems": 500,
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["instance", "label", "value", "tenant"],
+            "required": ["db_name", "label", "value", "tenant"],
             "properties": {
-              "instance": { "type": "string", "minLength": 1 },
+              "db_name": { "type": "string", "minLength": 1 },
               "label": { "enum": ["tablespace"] },
               "value": { "type": "string", "minLength": 1 },
               "tenant": { "$ref": "#/definitions/tenantId" }
             }
           },
-          "examples": [[{"instance": "oracle-prod-01:9161", "label": "tablespace", "value": "APP_A_DATA", "tenant": "db-a"}]]
+          "examples": [[{"db_name": "ORCL/APP_PDB", "label": "tablespace", "value": "APP_A_DATA", "tenant": "tenant-x"}]]
         },
         "_profile": {
           "type": "string",

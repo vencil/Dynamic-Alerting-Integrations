@@ -75,13 +75,14 @@ JSX_ROOT = REPO / "tools" / "portal" / "src"
 DEFAULT_OUTPUT = REPO / "docs/internal/component-health-snapshot.json"
 
 # --- Regex / 常數 ---
-_PX_RE = re.compile(r"\b([1-9]\d*)px\b")
 _TOKEN_RE = re.compile(r"var\(\s*--da-[\w-]+\s*\)")
-# Raw Tailwind palette classes (#4292) and hex colors (#4476) are NOT defined
-# here: the counts are ESLint's, read from the portal's bulk suppressions
-# (load_rule_counts), so the scanner and the lint cannot disagree on them.
+# Raw Tailwind palette classes (#4292), hex colors (#4476) and hardcoded px
+# (#4867) are NOT defined here: the counts are ESLint's, read from the
+# portal's bulk suppressions (load_rule_counts), so the scanner and the lint
+# cannot disagree on them.
 PALETTE_RULE = "da/no-tailwind-palette"
 HEX_RULE = "da/no-hardcoded-hex"
+PX_RULE = "da/no-hardcoded-px"
 _I18N_DECL_RE = re.compile(r"=\s*window\.__t\b")
 _I18N_CALL_RE = re.compile(r"(?<![A-Za-z0-9_\.])t\(\s*['\"`]")
 _CJK_PATTERNS = [
@@ -182,6 +183,14 @@ def load_hex_counts(path: Path | None = None) -> dict[str, int]:
     a hex color is (and that an issue number is not one) is the ESLint rule's
     alone (#4476)."""
     return load_rule_counts(HEX_RULE, path)
+
+
+def load_px_counts(path: Path | None = None) -> dict[str, int]:
+    """``{repo-relative posix path: count}`` of ``da/no-hardcoded-px``: which
+    px values count (a style value, ``px(12)``, CSS in a string; not a
+    ``1px solid`` border) is the ESLint rule's alone (#4867 L3); a text
+    pattern of the scanner's own disagreed with it."""
+    return load_rule_counts(PX_RULE, path)
 
 
 def load_rule_counts(rule: str, path: Path | None = None) -> dict[str, int]:
@@ -360,6 +369,7 @@ def scan(today: datetime | None = None) -> dict:
     last_mtime_map, first_mtime_map = build_git_mtime_cache(tool_paths)
     palette_counts = load_palette_counts()
     hex_counts = load_hex_counts()
+    px_counts = load_px_counts()
 
     results = []
     for tool in tools:
@@ -383,7 +393,7 @@ def scan(today: datetime | None = None) -> dict:
         i18n_calls = len(_I18N_CALL_RE.findall(content))
         cjk_strings = count_cjk_strings(content)
         cjk_hardcoded = max(0, cjk_strings - i18n_calls)
-        px_count = len(_PX_RE.findall(content))
+        px_count = px_counts.get(file_path.relative_to(REPO).as_posix(), 0)
         design_tokens = count_design_tokens(content)
         tailwind_palette = palette_counts.get(file_path.relative_to(REPO).as_posix(), 0)
         hex_hardcoded = hex_counts.get(file_path.relative_to(REPO).as_posix(), 0)

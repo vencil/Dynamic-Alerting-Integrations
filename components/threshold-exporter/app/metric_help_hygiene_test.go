@@ -90,7 +90,7 @@ func helpFixtures(t *testing.T) []*ThresholdConfig {
 					"_metadata":           SVYAML("owner: team-a\ntier: gold"),
 					"_custom_alerts":      SVYAML("- {recipe: slo_burn_rate, name: avail, metric: err_total, denominator_metric: req_total, objective: \"99.9\"}\n"),
 					"_expected_exporters": SVYAML("[kafka]\n"),
-					"_partition_owners":   SVYAML("- {instance: \"ora:9161\", label: tablespace, value: APP_B, tenant: tenant-b}\n"),
+					"_partition_owners":   SVYAML("- {db_name: ORCL, label: tablespace, value: APP_B, tenant: tenant-b}\n"),
 				},
 				"tenant-b": {"mysql_connections": SV("70")},
 			},

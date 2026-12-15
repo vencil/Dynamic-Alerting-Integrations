@@ -22,11 +22,14 @@ Three parts:
 from __future__ import annotations
 
 import ast
+import http.server
 import json
 import math
 import os
+import socket
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -227,6 +230,47 @@ def test_prometheus_instant(monkeypatch):
     monkeypatch.setattr(lp, "http_get_json", lambda url, timeout=10: (None, "refused"))
     with pytest.raises(lp.QueryError, match="^refused$"):
         lp.prometheus_instant("http://p", "up")
+
+
+class _Reply(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802 — the handler's name
+        status, body = {"/500": (500, b"{}"), "/text": (200, b"not json")}[self.path]
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_a):
+        pass
+
+
+@pytest.fixture
+def reply_server():
+    server = http.server.HTTPServer(("127.0.0.1", 0), _Reply)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+
+
+def _closed_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def test_no_reply_tells_no_answer_from_an_answered_error(reply_server):
+    """#4764: a request that got no reply (refused, timed out, cut) is
+    `no_reply`; an HTTP error status or a body that is not JSON was a reply."""
+    def failure(url):
+        data, err = lp.http_get_json(url, timeout=5)
+        assert data is None and err
+        return lp.QueryError(err)
+    refused = failure(f"http://127.0.0.1:{_closed_port()}/")
+    assert refused.no_reply and refused.http_status is None
+    status = failure(reply_server + "/500")
+    assert not status.no_reply and status.http_status == 500
+    garbled = failure(reply_server + "/text")
+    assert not garbled.no_reply and garbled.http_status is None
+    assert lp.QueryError("refused").no_reply is False
 
 
 def test_vector_sample():
