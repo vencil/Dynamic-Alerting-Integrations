@@ -20,7 +20,14 @@ configs here, not by grepping the repo:
   the regexes of its own level only;
 * ``effective()`` — a directive's inheritance (``add_header``, ``expires``):
   a level that sets it at all replaces everything above it; a level that
-  does not inherits from the enclosing location, then server, then http.
+  does not inherits from the enclosing location, then server, then http;
+* ``headers()`` — what ``add_header`` sends for a response status: without
+  ``always``, only on 2xx/3xx codes nginx lists (``ADD_HEADER_STATUSES``),
+  so an error page goes out without it; an empty value sends nothing.
+
+In a quoted string and in a bare word alike the tokenizer reads the escapes
+nginx reads: ``\\t``, ``\\r``, ``\\n`` as the characters, ``\\"``, ``\\'``,
+``\\\\`` as themselves; any other backslash is kept.
 
 What this module does not model is refused, not skipped: ``parse()``
 raises ``ConfigError`` on ``if``, ``include`` (other than ``mime.types``),
@@ -97,6 +104,25 @@ def _unsupported(n: "Node") -> str | None:
     return None
 
 
+# ngx_conf_read_token's escapes, in a quoted string and in a bare word
+# alike: `\"`, `\'`, `\\` stand for themselves; `\t`, `\r`, `\n` for a tab,
+# carriage return and newline (#4867 L4). Any other backslash is kept as
+# written.
+_QUOTED_ESCAPES = {'"': '"', "'": "'", "\\": "\\", "t": "\t", "r": "\r", "n": "\n"}
+
+
+def _unescape(word: str) -> str:
+    out, k = [], 0
+    while k < len(word):
+        if word[k] == "\\" and k + 1 < len(word):
+            out.append(_QUOTED_ESCAPES.get(word[k + 1], word[k:k + 2]))
+            k += 2
+        else:
+            out.append(word[k])
+            k += 1
+    return "".join(out)
+
+
 def _tokens(text: str):
     i, n, line = 0, len(text), 1
     while i < n:
@@ -116,7 +142,8 @@ def _tokens(text: str):
             j, buf, start = i + 1, [], line
             while j < n and text[j] != c:
                 if text[j] == "\\" and j + 1 < n:
-                    buf.append(text[j + 1] if text[j + 1] in "\"'\\" else text[j:j + 2])
+                    nxt = text[j + 1]
+                    buf.append(_QUOTED_ESCAPES.get(nxt, text[j:j + 2]))
                     j += 2
                     continue
                 line += text[j] == "\n"
@@ -147,7 +174,7 @@ def _tokens(text: str):
                 if ch in " \t\r\n;{":
                     break
                 j += 1
-            yield "w", text[i:j], line
+            yield "w", _unescape(text[i:j]), line
             i = j
 
 
@@ -242,10 +269,19 @@ def effective(nodes: list[Node], at: int | None, name: str) -> list[tuple[str, .
     return [n.args for n in nodes if n.parent is None and n.name == name and not n.block]
 
 
-def headers(nodes: list[Node], at: int, header: str) -> list[str]:
-    """The values of the response header *header* that add_header sends at *at*."""
+# The response codes add_header applies to without `always`
+# (ngx_http_headers_filter); any other status, a 404 or 500 page included,
+# gets only the headers marked `always`.
+ADD_HEADER_STATUSES = frozenset({200, 201, 204, 206, 301, 302, 303, 304, 307, 308})
+
+
+def headers(nodes: list[Node], at: int, header: str, status: int = 200) -> list[str]:
+    """The values of the response header *header* that add_header sends at
+    *at* on a response with *status*: without `always`, only on the codes in
+    ``ADD_HEADER_STATUSES`` (#4867 L4). An empty value sends no header."""
     return [a[1] for a in effective(nodes, at, "add_header")
-            if len(a) >= 2 and a[0].lower() == header.lower()]
+            if len(a) >= 2 and a[0].lower() == header.lower() and a[1] != ""
+            and (status in ADD_HEADER_STATUSES or (len(a) >= 3 and a[2] == "always"))]
 
 
 def _nginx_texts(rendered: str) -> list[str]:
