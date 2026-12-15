@@ -1,67 +1,78 @@
 #!/usr/bin/env python3
-"""Partition ownership of a shared instance: the join the rule packs are written with (#4391, ADR-040).
+"""Partition ownership of a shared database: the join the rule packs are written with (#4391, #4581, ADR-040).
 
-One database instance can serve several tenants. Its exporter is scraped
-once, under the tenant that owns it (the namespace tenant); the tenant whose
-data lives in a partition (an Oracle or DB2 tablespace) gets the partition's
-series only through a declaration the OWNER writes in its own tenant file
+One database can serve several tenants. Its exporters are scraped under the
+tenant that owns them (the namespace tenant); the tenant whose data lives in
+a partition (an Oracle or DB2 tablespace) gets the partition's series only
+through a declaration the OWNER writes in its own tenant file
 (``_partition_owners``). The threshold-exporter serves each entry as
 
-    da_partition_owner{tenant=<owner>, partition_instance, tablespace, partition_tenant} 1
+    da_partition_owner{tenant=<owner>, db_name, tablespace, partition_tenant} 1
 
-and every partition-level recording rule of :data:`PARTITION_METRICS` reads
-its raw metric through :func:`record_expr`:
+``db_name`` is the database's own name, which the exporter's queries read
+from the database itself (rule-packs/exporters/<pack>.yaml): every instance
+of a RAC database, every member of a pureScale one, serves the same value,
+so one entry moves all of their series and a node added later needs none.
+Every partition-level recording rule of :data:`PARTITION_METRICS` reads its
+raw metric through :func:`record_expr`:
 
-* a series whose ``(tenant, instance, <label>)`` matches a row is multiplied
+* a series whose ``(tenant, db_name, <label>)`` matches a row is multiplied
   by that row (value 1), takes ``partition_tenant`` (``group_left``), keeps
   its owner in ``partition_owner``, and has ``partition_tenant`` written over
   ``tenant``. ``tenant`` is part of the key, so a row can
   only move series already attributed to the owner that wrote it.
 * a series no row matches is kept as it is (``or … unless``): an undeclared
-  partition stays with the owner.
-* the right side is reduced to ONE row per ``(tenant, instance, <label>)``
+  partition stays with the owner, and so does a series with no ``db_name``
+  (an exporter still on a queries file from before #4581).
+* the right side is reduced to ONE row per ``(tenant, db_name, <label>)``
   first — ``topk by(<key>) (1, max by(<key>, partition_tenant) (…))``. Two
   rows for one partition (two exporter replicas disagreeing for a moment
   during a reload — the chart runs two —, or the same declaration arriving
   from two clusters) would otherwise be a many-to-many match: the rule fails
   to evaluate and every tablespace alert of every tenant goes silent. With
   the reduction one of them wins (which one is not specified) and
-  PartitionOwnerConflict names the partition.
-* ``instance`` on the da_partition_owner series is the threshold-exporter
-  replica Prometheus scraped; the declared instance is ``partition_instance``,
-  copied into ``instance`` for the join after ``max by`` has dropped the
-  replica's own labels (``instance``, ``pod``, ``da_cluster``).
+  PartitionOwnerConflict names the partition. The left side may hold many
+  series per key (one per instance of the database); ``group_left`` takes
+  them all.
+* ``max by`` drops the threshold-exporter replica's own labels
+  (``instance``, ``pod``, ``da_cluster``).
 * ``da_cluster`` (ADR-006) is not in the key. A declaration is the tenant's,
   like a threshold (ADR-006 contract 3): one per owner, whichever cluster the
   threshold-exporter runs in; ``max by`` drops the cluster of the copy it came
   through, and the raw series keep their own ``da_cluster`` through the join.
 
-Three alerts (rule-packs/rule-pack-liveness.yaml) watch the declarations, all
-to the owner (their ``tenant`` is the owner). ``instance`` is a scrape address
-nothing can check before the series exist, so the last two compare it with
-what is scraped:
+Four alerts (rule-packs/rule-pack-liveness.yaml) watch the declarations, all
+to the owner (their ``tenant`` is the owner):
 
 * PartitionOwnerConflict — two rows for one partition (:func:`conflict_expr`).
-* PartitionOwnerUnmatched — the declared instance serves the owner's series
+* PartitionOwnerUnmatched — the declared database serves the owner's series
   of the partition label, but none with the declared partition
   (:func:`unmatched_expr`): a dropped or mistyped partition.
-* PartitionOwnerInstanceUnseen — no Oracle or DB2 exporter of the owner is
-  scraped at the declared instance (:func:`instance_unseen_expr`): a
-  mistyped address, a port of another exporter, a pod IP that changed. The
-  exporters are told by the liveness series the platform's presence registry
-  declares (:func:`liveness_selectors`). An exporter that answers while its
-  database does not fires neither: its liveness series stays, its partition
-  series go, and its own alerts say so. Nor does one that is scraped at the
-  declared instance and does not answer (``up == 0`` there), when a
-  liveness series of it was seen at that instance within the last hour and
-  the owner declares an Oracle or DB2 exporter in ``_expected_exporters``:
-  the address is right and the exporter is down, which TenantExporterAbsent
-  (or, with another target of the owner up, TenantExporterReplicaDown)
-  names — both read that declaration, so an owner without one keeps this
-  alert. A down target at the address that never served the liveness
-  series (a port pointing at another exporter of the owner) keeps it too;
-  so does an exporter down for longer than the hour, once its 30m ``for:``
-  has passed (1h30m after the last liveness sample).
+* PartitionOwnerDatabaseUnseen — no series of a partition metric of the
+  owner carries the declared ``db_name`` (:func:`database_unseen_expr`): a
+  mistyped name, a renamed database, an exporter still on a queries file
+  without ``db_name``. It looks back one hour at most, so the Prometheus
+  retention does not matter. Two cases hold back only the declarations of the databases an
+  exporter of the owner served within the last hour (read from
+  :data:`DATABASES_RECORD`); the owner's other declarations still fire.
+  One: that exporter's database does not answer — its DatabaseDown says
+  so. The exporters are told by the liveness series the platform's
+  presence registry declares (:func:`liveness_selectors`); a database
+  answers while its liveness query's ``query_timestamp`` moves. Two: that
+  exporter's target is down (``up == 0``), a liveness series of that pack
+  was seen at its address within the last hour, and the owner declares
+  that same pack in ``_expected_exporters``: TenantExporterAbsent (or,
+  with another target of the owner up, TenantExporterReplicaDown) names
+  that exporter — both read that declaration, so an owner without one
+  keeps this alert. A down target that never served the liveness series
+  (a port pointing at another kind of exporter) does not hold anything
+  back, and neither does an outage longer than the hour, once the 30m
+  ``for:`` has passed (1h30m after the last sample).
+* PartitionOwnerDatabaseAmbiguous — a declared ``db_name`` served with more
+  than one value of the database's id (:data:`DATABASE_ID_LABELS`; Oracle's
+  DBID): two databases of the owner share the name, and one entry moves
+  both (:func:`ambiguous_expr`). A clone keeps its source's DBID and is not
+  seen; two databases are seen only while both answer.
 
 Regenerate after editing :data:`PARTITION_METRICS` or a template::
 
@@ -91,11 +102,9 @@ from _lib_python import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 
 #: The series threshold-exporter serves per `_partition_owners` entry
 #: (internal/scrape/collector.go partitionOwnerDesc).
 INFO_METRIC = "da_partition_owner"
-#: The series threshold-exporter serves per `_expected_exporters` entry; the
-#: exporter alerts (TenantExporterAbsent, TenantExporterReplicaDown) read it.
-EXPECTED_METRIC = "tenant_expected_exporter"
-#: Its label carrying the declared DB instance.
-INSTANCE_LABEL = "partition_instance"
+#: Its label carrying the declared database — the label the raw partition
+#: metrics carry the database's own name in (rule-packs/exporters/<pack>.yaml).
+DATABASE_LABEL = "db_name"
 #: Its label carrying the tenant the partition is handed to.
 TARGET_LABEL = "partition_tenant"
 #: The label a moved series keeps its owner in before ``tenant`` is
@@ -115,6 +124,15 @@ PARTITION_METRICS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "oracle": (("tenant:oracle_tablespace_used_percent:max", "oracledb_tablespace_used_percent", "tablespace"),),
     "db2": (("tenant:db2_tablespace_used_percent:max", "db2_tablespace_used_percent", "tablespace"),),
 }
+
+#: pack → the label its partition metrics carry the database's id in, for a
+#: pack whose database has one: two databases that share a db_name differ
+#: there (PartitionOwnerDatabaseAmbiguous). DB2 has none.
+DATABASE_ID_LABELS: dict[str, str] = {"oracle": "dbid"}
+
+#: The series threshold-exporter serves per `_expected_exporters` entry; the
+#: exporter alerts (TenantExporterAbsent, TenantExporterReplicaDown) read it.
+EXPECTED_METRIC = "tenant_expected_exporter"
 
 LIVENESS_PACK = Path(RULE_PACKS.directory) / RULE_PACKS.file_name("liveness")
 
@@ -136,20 +154,17 @@ def partition_labels() -> list[str]:
 
 
 def _owner_rows(label: str) -> str:
-    """The declarations of *label*, one row per (owner, partition, target),
-    the replica's labels dropped, the declared instance in ``instance``."""
-    return "\n".join([
-        "label_replace(",
-        f"  max by(tenant, {INSTANCE_LABEL}, {label}, {TARGET_LABEL}) ({INFO_METRIC}{{{label}!=\"\"}}),",
-        f'  "instance", "$1", "{INSTANCE_LABEL}", "(.*)")',
-    ])
+    """The declarations of *label*, one row per (owner, database, partition,
+    target), the replica's labels dropped."""
+    return (f"max by(tenant, {DATABASE_LABEL}, {label}, {TARGET_LABEL}) "
+            f"({INFO_METRIC}{{{label}!=\"\"}})")
 
 
 def record_expr(metric: str, label: str) -> str:
     """The expr of a partition-level recording rule over *metric*: per
     (tenant, da_cluster), the max — each series first moved to the tenant a
     declaration hands its partition to."""
-    key = f"tenant, instance, {label}"
+    key = f"tenant, {DATABASE_LABEL}, {label}"
     moved = "\n".join([
         "label_replace(",
         "  label_replace(",
@@ -178,9 +193,9 @@ def record_expr(metric: str, label: str) -> str:
 
 
 def _all_rows() -> str:
-    """Every declaration once per (owner, instance, partition, target)."""
+    """Every declaration once per (owner, database, partition, target)."""
     labels = ", ".join(partition_labels())
-    return f"max by(tenant, {INSTANCE_LABEL}, {labels}, {TARGET_LABEL}) ({INFO_METRIC})"
+    return f"max by(tenant, {DATABASE_LABEL}, {labels}, {TARGET_LABEL}) ({INFO_METRIC})"
 
 
 def conflict_expr() -> str:
@@ -188,7 +203,7 @@ def conflict_expr() -> str:
     one tenant at once, outside the owner's maintenance."""
     labels = ", ".join(partition_labels())
     return "\n".join([
-        f"count by(tenant, {INSTANCE_LABEL}, {labels}) (",
+        f"count by(tenant, {DATABASE_LABEL}, {labels}) (",
         f"  {_all_rows()}",
         ") > 1",
         _MAINTENANCE_TAIL,
@@ -201,9 +216,16 @@ def _label_metrics(label: str) -> str:
                        for _r, m, lab in rows if lab == label)
 
 
-def _as_partition_instance(expr: str) -> str:
-    """*expr* with its ``instance`` copied into ``partition_instance``."""
-    return f'label_replace({expr}, "{INSTANCE_LABEL}", "$1", "instance", "(.*)")'
+def _all_metrics() -> str:
+    """Every raw partition metric, ``or``-ed."""
+    return " or ".join(m for rows in PARTITION_METRICS.values() for _r, m, _l in rows)
+
+
+def _declared_databases() -> str:
+    """Every declared (owner, database) once."""
+    return "\nor\n".join(
+        f"max by(tenant, {DATABASE_LABEL}) ({INFO_METRIC}{{{label}!=\"\"}})"
+        for label in partition_labels())
 
 
 def liveness_selectors() -> list[str]:
@@ -228,48 +250,36 @@ def liveness_by_pack() -> dict[str, list[str]]:
     return out
 
 
-def unmatched_expr() -> str:
-    """PartitionOwnerUnmatched: a declaration no raw series of a partition
-    metric of its label matches, while the declared instance does serve
-    series of that label under the owner (an instance with none is
-    PartitionOwnerInstanceUnseen's when its exporter is not there, and no
-    one's when only its database is down), outside the owner's maintenance."""
-    branches = []
-    for label in partition_labels():
-        metrics = _label_metrics(label)
-        branches.append("\n".join([
-            "(",
-            f"  max by(tenant, {INSTANCE_LABEL}, {label}, {TARGET_LABEL}) ({INFO_METRIC}{{{label}!=\"\"}})",
-            f"  unless on(tenant, {INSTANCE_LABEL}, {label})",
-            f"  {_as_partition_instance(metrics)}",
-            ")",
-            f"and on(tenant, {INSTANCE_LABEL})",
-            _as_partition_instance(f"max by(tenant, instance) ({metrics})"),
-        ]))
-    return "\n".join([
-        "(",
-        _indent("\nor\n".join(f"(\n{_indent(b, 1)}\n)" for b in branches), 1),
-        ")",
-        _MAINTENANCE_TAIL,
-    ])
+#: The query-exporter built-in a presence selector reads (served whenever the
+#: exporter runs) and the one that moves only when that query succeeds.
+_PRESENCE_METRIC = "query_interval"
+_SUCCESS_METRIC = "query_timestamp"
+#: How long a database may go without its liveness query succeeding before it
+#: reads as down: the window OracleDatabaseDown / DB2DatabaseDown use.
+_ANSWER_WINDOW = "90s"
 
 
-def instance_unseen_expr() -> str:
-    """PartitionOwnerInstanceUnseen: a declared instance at which no Oracle
-    or DB2 exporter of the owner is scraped (no liveness series of the
-    owner carries that instance), outside the owner's maintenance. Not
-    while the owner's target there is down (``up == 0``), an Oracle or DB2
-    liveness series was seen there within the lookback (so the address is
-    an exporter of the pack, not some other target the port points at), and
-    the owner declares that same pack in ``_expected_exporters``:
-    TenantExporterAbsent or TenantExporterReplicaDown names that one, and
-    both read the declaration; without it this alert is the only one that
-    would."""
+def database_down_expr() -> str:
+    """The owners' exporters whose database does not answer: a liveness
+    series (the exporter runs) whose query's ``query_timestamp`` has not
+    moved in :data:`_ANSWER_WINDOW`."""
+    terms = []
+    for sel in liveness_selectors():
+        if not sel.startswith(_PRESENCE_METRIC + "{"):
+            raise ValueError(f"presence selector {sel!r} is not query-exporter's {_PRESENCE_METRIC}: "
+                             "cannot tell whether its database answers")
+        ok = _SUCCESS_METRIC + sel[len(_PRESENCE_METRIC):]
+        terms.append(f"({sel} unless on(tenant, instance, da_cluster) "
+                     f"(changes({ok}[{_ANSWER_WINDOW}]) > 0))")
+    return "\nor\n".join(terms)
+
+
+def exporter_down_expr() -> str:
+    """The owners with an Oracle or DB2 exporter down that an exporter alert
+    names: a target of the owner with ``up == 0`` at whose address a
+    liveness series of a pack was seen within the lookback, the owner
+    declaring that same pack in ``_expected_exporters``."""
     import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
-    rows = "\nor\n".join(
-        f"max by(tenant, {INSTANCE_LABEL}) ({INFO_METRIC}{{{label}!=\"\"}})"
-        for label in partition_labels())
-    live = " or ".join(liveness_selectors())
     # Per pack: an exporter of the pack was seen at the address within the
     # lookback AND the owner declares that same pack, so the exporter alert
     # that names the outage is about that exporter (not about another kind
@@ -280,16 +290,113 @@ def instance_unseen_expr() -> str:
         "((" + " or ".join(f"max_over_time({sel}[{presence.UNDECLARED_LOOKBACK}])" for sel in sels)
         + f") and on(tenant) group by(tenant) ({EXPECTED_METRIC}{{{presence.KIND_LABEL}=\"{pack}\"}}))"
         for pack, sels in liveness_by_pack().items())
+    return (f"max by(tenant, instance) ({presence.selector('up')} == 0)"
+            f" and on(tenant, instance) max by(tenant, instance) ({recent})")
+
+
+def unmatched_expr() -> str:
+    """PartitionOwnerUnmatched: a declaration no raw series of a partition
+    metric of its label matches, while the declared database does serve
+    series of that label under the owner (a database with none is
+    PartitionOwnerDatabaseUnseen's), outside the owner's maintenance."""
+    branches = []
+    for label in partition_labels():
+        metrics = _label_metrics(label)
+        branches.append("\n".join([
+            "(",
+            f"  {_owner_rows(label)}",
+            f"  unless on(tenant, {DATABASE_LABEL}, {label})",
+            f"  ({metrics})",
+            ")",
+            f"and on(tenant, {DATABASE_LABEL})",
+            f"max by(tenant, {DATABASE_LABEL}) ({metrics})",
+        ]))
     return "\n".join([
         "(",
-        _indent(rows, 1),
+        _indent("\nor\n".join(f"(\n{_indent(b, 1)}\n)" for b in branches), 1),
         ")",
-        f"unless on(tenant, {INSTANCE_LABEL})",
-        _as_partition_instance(f"max by(tenant, instance) ({live})"),
-        f"unless on(tenant, {INSTANCE_LABEL})",
-        _as_partition_instance(
-            f"max by(tenant, instance) ({presence.selector('up')} == 0)"
-            f" and on(tenant, instance) max by(tenant, instance) ({recent})"),
+        _MAINTENANCE_TAIL,
+    ])
+
+
+#: The recording rule that keeps which databases each exporter serves: one
+#: series per (tenant, instance, da_cluster, db_name) a partition metric
+#: carries, so "which databases did this exporter serve within the lookback"
+#: reads a handful of series, not every tablespace series' samples.
+DATABASES_RECORD = "tenant_instance:partition_db_name:present"
+
+
+def databases_record_expr() -> str:
+    """:data:`DATABASES_RECORD`: every database a partition metric carries
+    now, per exporter. A series with no ``db_name`` names no database."""
+    metrics = " or ".join(f"{m}{{{DATABASE_LABEL}!=\"\"}}"
+                          for rows in PARTITION_METRICS.values() for _r, m, _l in rows)
+    return f"group by(tenant, instance, da_cluster, {DATABASE_LABEL}) ({metrics})"
+
+
+def _databases_at(instances: str) -> str:
+    """(tenant, db_name) of every database :data:`DATABASES_RECORD` saw at
+    one of *instances* ((tenant, instance) rows) within the lookback."""
+    import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
+    return "\n".join([
+        f"max by(tenant, {DATABASE_LABEL}) (",
+        _indent(f"max_over_time({DATABASES_RECORD}[{presence.UNDECLARED_LOOKBACK}])", 1),
+        _indent("and on(tenant, instance)", 1),
+        _indent("(", 1),
+        _indent(instances, 2),
+        _indent(")", 1),
+        ")",
+    ])
+
+
+def database_unseen_expr() -> str:
+    """PartitionOwnerDatabaseUnseen: a declared database no raw partition
+    series of the owner carries, outside the owner's maintenance. Not for a
+    database an exporter of the owner served within the lookback when that
+    exporter's database does not answer, or when the exporter is down and an
+    exporter alert names it (:func:`exporter_down_expr`): DatabaseDown or the
+    exporter alert says so. Only those databases' declarations wait; the
+    owner's others still fire."""
+    down = "max by(tenant, instance) (\n" + _indent(database_down_expr(), 1) + "\n)"
+    return "\n".join([
+        "(",
+        _indent(_declared_databases(), 1),
+        ")",
+        f"unless on(tenant, {DATABASE_LABEL})",
+        f"max by(tenant, {DATABASE_LABEL}) ({_all_metrics()})",
+        # Grouped: `unless` and `and` bind alike, left to right, so ungrouped
+        # an inner `and` would apply to everything before it.
+        f"unless on(tenant, {DATABASE_LABEL})",
+        "(",
+        _indent(_databases_at(down), 1),
+        ")",
+        f"unless on(tenant, {DATABASE_LABEL})",
+        "(",
+        _indent(_databases_at(exporter_down_expr()), 1),
+        ")",
+        _MAINTENANCE_TAIL,
+    ])
+
+
+def ambiguous_expr() -> str:
+    """PartitionOwnerDatabaseAmbiguous: a declared database whose name the
+    owner's partition series carry with more than one database id, outside
+    the owner's maintenance."""
+    terms = []
+    for pack, id_label in DATABASE_ID_LABELS.items():
+        for _r, metric, _l in PARTITION_METRICS[pack]:
+            terms.append(f"max by(tenant, {DATABASE_LABEL}, {id_label}) ({metric})")
+    ids = sorted(set(DATABASE_ID_LABELS.values()))
+    if len(ids) != 1:
+        raise ValueError(f"database id labels {ids}: the alert counts one label")
+    return "\n".join([
+        f"count by(tenant, {DATABASE_LABEL}) (",
+        _indent("\nor\n".join(terms), 1),
+        ") > 1",
+        f"and on(tenant, {DATABASE_LABEL})",
+        "(",
+        _indent(_declared_databases(), 1),
+        ")",
         _MAINTENANCE_TAIL,
     ])
 
@@ -302,9 +409,11 @@ def rule_exprs() -> dict[tuple[Path, str, str], str]:
         path = Path(RULE_PACKS.directory) / RULE_PACKS.file_name(pack)
         for record, metric, label in rows:
             out[(path, "record", record)] = record_expr(metric, label)
+    out[(LIVENESS_PACK, "record", DATABASES_RECORD)] = databases_record_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerConflict")] = conflict_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerUnmatched")] = unmatched_expr()
-    out[(LIVENESS_PACK, "alert", "PartitionOwnerInstanceUnseen")] = instance_unseen_expr()
+    out[(LIVENESS_PACK, "alert", "PartitionOwnerDatabaseUnseen")] = database_unseen_expr()
+    out[(LIVENESS_PACK, "alert", "PartitionOwnerDatabaseAmbiguous")] = ambiguous_expr()
     return out
 
 

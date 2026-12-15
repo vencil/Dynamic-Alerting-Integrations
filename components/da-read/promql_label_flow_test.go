@@ -104,9 +104,9 @@ load 1m
   up{tenant="t2", job="j2", instance="i2", ns="t2", namespace="t2"} 0 0 0 0 0 0 0 0 0 0
   c{tenant="t1", job="j1"} 0 1 2 3 4 5 6 7 8 9
   da_partition_owner{tenant="t1", job="j1", partition_tenant="t2"} 1 1 1 1 1 1 1 1 1 1
-  da_partition_owner{tenant="t1", job="tex", partition_instance="i1", tablespace="s1", partition_tenant="t2"} 1 1 1 1 1 1 1 1 1 1
-  ts{tenant="t1", instance="i1", tablespace="s1"} 5 5 5 5 5 5 5 5 5 5
-  ts{tenant="t1", instance="i1", tablespace="s2"} 7 7 7 7 7 7 7 7 7 7
+  da_partition_owner{tenant="t1", job="tex", instance="tex-0", db_name="d1", tablespace="s1", partition_tenant="t2"} 1 1 1 1 1 1 1 1 1 1
+  ts{tenant="t1", instance="i1", db_name="d1", tablespace="s1"} 5 5 5 5 5 5 5 5 5 5
+  ts{tenant="t1", instance="i1", db_name="d1", tablespace="s2"} 7 7 7 7 7 7 7 7 7 7
 `
 
 func TestCarriesMatchesTheEngine(t *testing.T) {
@@ -369,26 +369,22 @@ func TestResultIsTheWholeExpressionsVerdict(t *testing.T) {
 
 // generatorRecord is what scripts/tools/_lib_partition_owner.py record_expr
 // renders (ADR-040), over the fixture's ts / tablespace: the row reduction,
-// the instance rewrite, topk, the owner kept aside, the undeclared remainder.
+// topk, the owner kept aside, the undeclared remainder.
 const generatorRecord = `max by(tenant) (
   label_replace(
     label_replace(
       ts
-      * on(tenant, instance, tablespace) group_left(partition_tenant)
-      topk by(tenant, instance, tablespace) (1,
-        label_replace(
-          max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}),
-          "instance", "$1", "partition_instance", "(.*)")
+      * on(tenant, db_name, tablespace) group_left(partition_tenant)
+      topk by(tenant, db_name, tablespace) (1,
+        max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner{tablespace!=""})
       ),
       "partition_owner", "$1", "tenant", "(.*)"),
     "tenant", "$1", "partition_tenant", "(.+)")
   or
   (
     ts
-    unless on(tenant, instance, tablespace)
-    label_replace(
-      max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}),
-      "instance", "$1", "partition_instance", "(.*)")
+    unless on(tenant, db_name, tablespace)
+    max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner{tablespace!=""})
   )
 )`
 

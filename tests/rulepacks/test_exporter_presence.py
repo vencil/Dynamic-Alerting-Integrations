@@ -52,6 +52,7 @@ import _lib_metric_sources as ms  # noqa: E402
 import _registry_lib  # noqa: E402
 import _grar_validate  # noqa: E402
 import check_cluster_identity  # noqa: E402
+import _lib_partition_owner as po  # noqa: E402
 
 SCHEMA = ROOT / "docs" / "schemas" / "tenant-config.schema.json"
 LIVENESS = ROOT / presence.LIVENESS_PACK
@@ -440,9 +441,15 @@ def test_federation_split_central_absent_fires(tmp_path):
     assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-1500:]
     central = out / "central-rules" / presence.LIVENESS_PACK.name
     assert central.is_file()
-    # The liveness pack has no recording rule, so the split writes no edge
-    # file for it: nothing the central alerts need lives on the edge.
-    assert not (out / "edge-rules" / presence.LIVENESS_PACK.name).exists()
+    # The liveness pack's only recording rule is the partition owner's record
+    # of which databases each exporter serves: it reads raw exporter series,
+    # so the split puts it on the edge, and it carries `tenant`, so the
+    # federation brings it to the central alerts that read it. Nothing else
+    # of the pack lives on the edge.
+    edge = yaml.safe_load((out / "edge-rules" / presence.LIVENESS_PACK.name).read_text(encoding="utf-8"))
+    edge_rules = [r for g in edge["groups"] for r in g["rules"]]
+    assert [r.get("record") for r in edge_rules] == [po.DATABASES_RECORD]
+    assert po.databases_record_expr().startswith("group by(tenant, "), "the record must keep `tenant` to be federated"
     test = tmp_path / "central_test.yaml"
     test.write_text(_SPLIT_CENTRAL_TEST.format(central=central), encoding="utf-8")
     run = subprocess.run(["promtool", "test", "rules", str(test)], capture_output=True,
