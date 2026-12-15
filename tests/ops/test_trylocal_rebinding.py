@@ -64,8 +64,9 @@ def _volume_mounts(service: dict) -> list[tuple[str, str]]:
     out = []
     for v in service.get("volumes") or []:
         if isinstance(v, str):
-            src, dst = v.split(":", 2)[:2]
-            out.append((src, dst))
+            parts = v.split(":", 2)
+            # No colon: an anonymous volume, mounted at that path.
+            out.append((parts[0], parts[1]) if len(parts) > 1 else ("", parts[0]))
         else:
             out.append((v.get("source", ""), v["target"]))
     return out
@@ -144,8 +145,10 @@ def test_the_api_network_still_publishes_its_ports():
 def _env(service: dict) -> dict:
     env = service.get("environment") or {}
     if isinstance(env, list):
-        env = dict(e.split("=", 1) for e in env)
-    return {k: str(v) for k, v in env.items()}
+        # `- NAME` alone inherits the host's value, which this cannot see:
+        # read as empty, so a check that wants a value fails.
+        env = dict((e.split("=", 1) + [""])[:2] for e in env)
+    return {k: "" if v is None else str(v) for k, v in env.items()}
 
 
 def test_grafana_is_anonymous_viewer_and_answers_only_localhost():
@@ -163,7 +166,10 @@ def test_grafana_is_anonymous_viewer_and_answers_only_localhost():
     assert env.get("GF_SERVER_DOMAIN") == "localhost"
     # The redirect target must carry the port users browse; the one published.
     (published,) = [p for p in grafana["ports"] if p.endswith(":3000")]
-    host_port = published.rsplit(":", 1)[0].split(":", 1)[1]
+    assert published.startswith("127.0.0.1:"), (
+        f"grafana publishes {published!r}: bind it to 127.0.0.1 like the rest of the stack")
+    # Not split on ":": the port is `${EXPOSE_GRAFANA_PORT:-3000}`, colon included.
+    host_port = published[len("127.0.0.1:"):-len(":3000")]
     assert env.get("GF_SERVER_ROOT_URL") == f"http://localhost:{host_port}/", (
         f"GF_SERVER_ROOT_URL must be http://localhost:{host_port}/: enforce_domain "
         "redirects there, and without it to the container's :3000")
