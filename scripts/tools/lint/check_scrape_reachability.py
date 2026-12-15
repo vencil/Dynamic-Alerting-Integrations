@@ -938,7 +938,9 @@ def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) 
     every healthy tenant pages, #3720); write `tenant` from a source label
     (the namespace, or a Service / pod label where tenants share one);
     reach every pod once (one per-pod role plus the annotated-port
-    `keepequal`, as #3483 for platform jobs); and leave `instance` as
+    `keepequal`, as #3483 for platform jobs); write `namespace` from the
+    target's namespace (#4763: where the tenant's exporters are, which
+    `tenant` alone does not say once rewritten); and leave `instance` as
     Prometheus sets it — writing it (the old `instance = namespace`) merges
     two targets into one series and a healthy one masks the other (#3680).
 
@@ -980,6 +982,12 @@ def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) 
             errors.append(
                 f"TENANT-LABEL: job '{name}' writes no `tenant` label from a source "
                 "label — every tenant pack joins `on(tenant)`. (#3720)")
+        if not j["namespace_from_namespace"]:
+            errors.append(
+                f"TENANT-NAMESPACE: job '{name}' does not end its relabelling with "
+                f"source_labels [{NAMESPACE_META}] → target_label namespace — "
+                "`tenant` may be rewritten (N:1, a shared namespace), and diagnose "
+                "finds a tenant's Pods where its exporters' `namespace` says. (#4763)")
     return errors
 
 

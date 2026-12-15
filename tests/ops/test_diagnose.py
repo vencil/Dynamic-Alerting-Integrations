@@ -56,10 +56,12 @@ class TestKubectlReads:
     text; a read with no answer is KubectlError — it used to be None, which
     check() read as "Pod not found" / no log."""
 
-    def test_pod_phase_is_the_first_pods_phase(self, monkeypatch):
+    def test_pod_phase_is_running_only_when_every_pod_is(self, monkeypatch):
+        """#4763: every Pod of the namespaces, as the exporter query is
+        healthy only when every exporter is — one Pending is the phase."""
         calls = _kubectl_answers(monkeypatch, stdout=json.dumps(
             {"items": [{"status": {"phase": "Running"}}, {"status": {"phase": "Pending"}}]}))
-        assert diagnose.pod_phase("db-a") == "Running"
+        assert diagnose.pod_phase("db-a") == "Pending"
         (cmd, kw), = calls
         assert cmd == ["kubectl", "get", "pods", "-n", "db-a", "-l", "app=mariadb",
                        "-o", "json"]
@@ -647,7 +649,7 @@ class TestCheck:
         assert out["status"] == "error"
         assert len(out["recent_logs"]) <= 3
         assert all("ERROR" in log for log in out["recent_logs"])
-        logs.assert_called_once_with("db-a")
+        logs.assert_called_once_with("db-a", {"db-a": ()})
 
 
 # ============================================================
@@ -1247,7 +1249,7 @@ class TestTenantIsEscapedInPromql:
 
     def test_every_query_of_a_check_carries_the_escaped_value(self, monkeypatch):
         sent = self._capture(monkeypatch)
-        monkeypatch.setattr(diagnose, "pod_phase", lambda t: "Running")
+        monkeypatch.setattr(diagnose, "pod_phase", lambda t, ns=None: "Running")
         monkeypatch.setattr(diagnose, "tenant_expected_kind",
                             lambda t, u, d=None: (diagnose.MARIADB_KIND, None))
         diagnose._check(self.TENANT, "http://prom:9090", base=None, chain=None)

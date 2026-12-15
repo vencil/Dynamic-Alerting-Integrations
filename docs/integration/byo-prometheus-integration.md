@@ -111,6 +111,9 @@ scrape_configs:
       # ★ 核心：將 namespace 名稱注入為 tenant 標籤
       - source_labels: [__meta_kubernetes_namespace]
         target_label: tenant
+      # #4763：租戶 exporter 所在的 namespace（diagnose 依此找 Pod；tenant 改寫過時仍正確）
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
       # 標出來自哪個 Service、哪個 pod；instance 維持 Prometheus 給的 <pod IP>:<port>，不要覆寫
       - source_labels: [__meta_kubernetes_service_name]
         target_label: service

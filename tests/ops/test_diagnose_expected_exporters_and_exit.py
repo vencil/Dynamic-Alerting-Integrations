@@ -75,7 +75,7 @@ def test_mariadb_tenant_still_runs_both_checks():
     assert result["status"] == "error"
     assert any("mysql_up" in i for i in result["issues"])
     assert "skipped" not in result
-    mariadb_logs.assert_called_once_with("t1")
+    mariadb_logs.assert_called_once_with("t1", {"t1": ()})
 
 
 def test_expected_exporter_query_failure_is_reported_not_skipped_silently():

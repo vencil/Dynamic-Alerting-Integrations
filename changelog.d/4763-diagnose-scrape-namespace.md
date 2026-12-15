@@ -1,0 +1,7 @@
+---
+section: Changed
+topic: tools
+issues: [4763]
+created: 2026-12-15T01:00:00+00:00
+---
+- **`diagnose` 改從 exporter 被抓取到的 namespace 找 MariaDB Pod，不再假設 namespace 與租戶同名**：exporter 檢查的查詢改為 `min by(tenant, namespace, pod, da_cluster)`，Pod 檢查與 `kubectl logs` 依回來的 `namespace`／`pod` label 進行，N:1 租戶的每個 namespace 都會查，共用 namespace 時只看該租戶 exporter 所在的 Pod；查詢沒有序列時照舊查同名 namespace。namespace 不只同名那一個時，有問題的輸出多一個 `pod_namespaces`。⚠️ 抓取契約新增 `TENANT-NAMESPACE`：`tenant-exporters` job 必須把 `__meta_kubernetes_namespace` 寫進 `namespace`，沒寫的設定會被 `check_scrape_reachability` 擋下；BYO Prometheus 與 federation 整合文件的範例已補上這條 relabel。

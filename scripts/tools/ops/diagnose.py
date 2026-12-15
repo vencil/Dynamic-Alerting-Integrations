@@ -189,7 +189,8 @@ class Answers(NamedTuple):
     *rows*: a per-tenant PromQL of `check` (`expected_query` …) → the rows
     Prometheus answers it with, split out of one query without the tenant
     matcher. *pods*: namespace → its MariaDB Pods from one list across
-    namespaces, None when that list was not taken. A PromQL not in *rows*
+    namespaces (every namespace listed, not only those named like a
+    tenant: #4763), None when that list was not taken. A PromQL not in *rows*
     (its batched query failed, or was not needed) is queried as before, and
     so are the Pods when *pods* is None: a failure is the per-tenant one."""
 
@@ -217,23 +218,89 @@ def answering(answers: Answers | None):
 _POD_SELECTOR = "app=mariadb"
 
 
-def pod_phase(tenant: str) -> str | None:
-    """The phase of the tenant's first MariaDB Pod, None when kubectl answered
-    and lists none. #3349: a read that got no answer (forbidden, unreachable,
-    no kubectl, its budget out) is `KubectlError` (rc 2) — never "not found"."""
+#: `pod_locations`' word for namespaces the tenant's name was assumed for.
+NAMESPACE_ASSUMED = "tenant name (no namespace label on the exporter's series)"
+
+def pod_locations(tenant: str, rows: "list | None") -> "tuple[dict, str | None]":
+    """Where the tenant's MariaDB Pods are looked for — namespace → the Pods
+    its exporters were scraped from there (the `pod` label; empty when not
+    named) — and what the document says of it (#4763): None when that is
+    only the tenant's own name, as it always was.
+
+    *rows*: the answer of `up_query` (None: not answered). The
+    tenant-exporters job writes `namespace` from the target's namespace
+    (the scrape contract, TENANT-NAMESPACE) and `pod`, so the rows are where
+    the alerts found the tenant's exporters — an N:1 tenant's several
+    namespaces, a shared namespace its own Pods in it. With no row (no
+    exporter scraped now, or the query not answered), or a row without
+    `namespace` (a scrape job written before the contract named it), the
+    tenant's own name is looked in too, as before — said
+    (`NAMESPACE_ASSUMED`) only for a row without `namespace`: a tenant with
+    no exporter scraped is looked for where it always was."""
+    where: "dict[str, set]" = {}
+    unlabelled = False
+    for r in rows or []:
+        labels = r.get("metric") or {}
+        ns = labels.get("namespace")
+        if not ns:
+            unlabelled = True
+            continue
+        names = where.setdefault(ns, set())
+        if labels.get("pod"):
+            names.add(labels["pod"])
+    if not where or unlabelled:
+        where.setdefault(tenant, set())
+    found = {ns: tuple(sorted(names)) for ns, names in sorted(where.items())}
+    if unlabelled:
+        return found, NAMESPACE_ASSUMED
+    return found, None if list(found) == [tenant] else "scrape"
+
+
+def _listed(ns: str) -> list:
+    """The MariaDB Pods of namespace *ns*: from the run's one list, or read."""
     answers = _ANSWERS.get()
     if answers is not None and answers.pods is not None:
-        pods = answers.pods.get(tenant, [])
-        return ((pods[0].get("status") or {}).get("phase") or None) if pods else None
-    pods = kubectl_list("pods", namespace=tenant, selector=_POD_SELECTOR,
+        return answers.pods.get(ns, [])
+    return kubectl_list("pods", namespace=ns, selector=_POD_SELECTOR,
                         timeout=kubectl_budget())
-    return ((pods[0].get("status") or {}).get("phase") or None) if pods else None
 
 
-def mariadb_logs(tenant: str) -> str:
-    """The last 20 lines of the MariaDB container's log, or `KubectlError`."""
-    return kubectl_logs(tenant, "deploy/mariadb", container="mariadb", tail=20,
-                        timeout=kubectl_budget())
+def _tenant_pods(tenant: str, where: "dict | None") -> "list[tuple[str, dict]]":
+    """(namespace, Pod) of each of the tenant's MariaDB Pods: in each
+    namespace of *where* (default: the tenant's name), the Pods its
+    exporters were scraped from when some are listed there — the exporter
+    is the MariaDB Pod's sidecar — else every one (an exporter of its own
+    Deployment names no MariaDB Pod)."""
+    out = []
+    for ns, names in (where or {tenant: ()}).items():
+        pods = _listed(ns)
+        mine = [p for p in pods if (p.get("metadata") or {}).get("name") in names]
+        out += [(ns, p) for p in mine or pods]
+    return out
+
+
+def pod_phase(tenant: str, where: "dict | None" = None) -> str | None:
+    """The phase of the tenant's MariaDB Pods (`_tenant_pods`) — "Running"
+    when every one is, else the first other phase — None when kubectl
+    answered and lists none. #3349: a read that got no answer (forbidden,
+    unreachable, no kubectl, its budget out) is `KubectlError` (rc 2) —
+    never "not found"."""
+    phases = [(p.get("status") or {}).get("phase") or "Unknown"
+              for _ns, p in _tenant_pods(tenant, where)]
+    return next((ph for ph in phases if ph != "Running"), "Running") if phases else None
+
+
+def mariadb_logs(tenant: str, where: "dict | None" = None) -> str:
+    """The last 20 lines of the MariaDB container's log, or `KubectlError`:
+    of each of the tenant's Pods its exporters name (`_tenant_pods`), and in
+    a namespace where they name none, of `deploy/mariadb` as before."""
+    texts = []
+    for ns, names in (where or {tenant: ()}).items():
+        listed = {(p.get("metadata") or {}).get("name") for p in _listed(ns)} if names else set()
+        targets = [f"pod/{n}" for n in names if n in listed] or ["deploy/mariadb"]
+        texts += [kubectl_logs(ns, t, container="mariadb", tail=20, timeout=kubectl_budget())
+                  for t in targets]
+    return "\n".join(texts)
 
 
 # The Pod and exporter checks below are written for MariaDB (`app=mariadb`,
@@ -271,16 +338,21 @@ def expected_query(tenant: str) -> str:
     return f'tenant_expected_exporter{{tenant="{label_value(tenant)}"}}'
 
 
+#: The grouping of the exporter health query: by `tenant`, not `instance`
+#: — since #3680 the tenant-exporters job keeps the real instance (<pod
+#: IP>:<port>), one series per pod, healthy when every pod is (`min`), and
+#: the job is the one name the rule packs select (#3720). By cluster
+#: (ADR-006, #1200): `min by(tenant)` let one cluster's 1 stand for a
+#: cluster with no series at all, and named no cluster for a 0 (a
+#: Prometheus that scraped the exporters itself has no `da_cluster` on
+#: them: one row a Pod). And by `namespace` and `pod` (#4763): where the
+#: tenant's exporters are, as the scrape says it — the Pod check looks
+#: there (`pod_locations`).
+_UP_BY = f"min by(tenant, namespace, pod, {CLUSTER_IDENTITY_LABEL})"
+
+
 def up_query(tenant: str) -> str:
-    # By `tenant`, not `instance`: since #3680 the tenant-exporters job keeps
-    # the real instance (<pod IP>:<port>), one series per pod — healthy when
-    # every pod is (`min`), and the job is the one name the rule packs
-    # select (#3720). And by cluster (ADR-006, #1200): `min by(tenant)` let
-    # one cluster's 1 stand for a cluster with no series at all, and named no
-    # cluster for a 0. A Prometheus that scraped the exporters itself has no
-    # `da_cluster` on them: one row, as before.
-    return (f'min by(tenant, {CLUSTER_IDENTITY_LABEL}) '
-            f'({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER},'
+    return (f'{_UP_BY} ({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER},'
             f'tenant="{label_value(tenant)}"}})')
 
 
@@ -294,8 +366,7 @@ def silent_query(tenant: str) -> str:
 
 _BATCHED = {
     expected_query: "tenant_expected_exporter",
-    up_query: (f'min by(tenant, {CLUSTER_IDENTITY_LABEL}) '
-               f'({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER}}})'),
+    up_query: f'{_UP_BY} ({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER}}})',
     maintenance_query: 'user_state_filter{filter="maintenance"}',
     silent_query: "user_silent_mode",
 }
@@ -362,8 +433,13 @@ def prefetch_answers(tenants: "list[str]", prom_url: str) -> Answers:
         except (KubectlError, CommandTimeoutError):
             listed = None   # each tenant's own read, and its own failure
         if listed is not None:
-            pods = _by_tenant(listed, tenants,
-                              lambda p: (p.get("metadata") or {}).get("namespace"))
+            # Every namespace (#4763): a tenant's Pods are where its
+            # exporters' `namespace` says, not only in one named after it.
+            pods = {}
+            for p in listed:
+                ns = (p.get("metadata") or {}).get("namespace")
+                if isinstance(ns, str):
+                    pods.setdefault(ns, []).append(p)
     maintenance = fetch(maintenance_query)
     if maintenance is None or not all(maintenance.values()):
         fetch(silent_query)
@@ -872,21 +948,26 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
 
     per_cluster = None   # the document's `exporter_clusters`
     pod_check = None     # the document's `pod_check`
+    where = None         # where the Pod check looked (#4763)
+    said = None          # what the document says of them
     if is_mariadb:
-        # 1. 檢查 Pod 狀態（判讀在 exporter 查詢之後：要先知道租戶是否跨叢集）
-        pod_status = pod_phase(tenant)
-
-        # 2. 檢查 Exporter (透過 Prometheus API)
+        # 1. 檢查 Exporter (透過 Prometheus API)：它的列也說出 Pod 在哪個
+        #    namespace（#4763），所以先查
         states = None
+        up_results = None
         try:
             up_results, up_err = query_prometheus(prom_url, up_query(tenant))
             if up_err:
-                exporter_found = [f"{PROMETHEUS_FAILURE} ({prom_url})"]
+                up_results, exporter_found = None, [f"{PROMETHEUS_FAILURE} ({prom_url})"]
             else:
                 states = exporter_states(up_results)
                 exporter_found = []
         except Exception:
-            states, exporter_found = None, ["Metrics check failed"]
+            up_results, states, exporter_found = None, None, ["Metrics check failed"]
+
+        # 2. 檢查 Pod 狀態，在 exporter 所在的 namespace
+        where, said = pod_locations(tenant, up_results)
+        pod_status = pod_phase(tenant, where)
         if states is not None:
             exporter_found = exporter_issues(states, declared)
             per_cluster = exporter_clusters(states, declared)
@@ -965,7 +1046,7 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
         # such read, not only a timeout — it used to read as "no log" unnamed.
         logs_error = None
         try:
-            logs = mariadb_logs(tenant) if is_mariadb else None
+            logs = mariadb_logs(tenant, where) if is_mariadb else None
         except (KubectlError, CommandTimeoutError) as exc:
             logs, logs_error = None, str(exc)
         error_logs = [line for line in (logs or "").split('\n') if 'ERROR' in line]
@@ -988,6 +1069,11 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
             result["inheritance_chain"] = _format_chain_summary(inheritance)
         if skipped:
             result["skipped"] = skipped
+        if said:
+            # #4763: where the Pod check and the logs looked, when that is
+            # not just the tenant's name — the scrape's namespaces, or the
+            # name assumed beside them for a series without one.
+            result["pod_namespaces"] = {"namespaces": list(where), "from": said}
     # #1200: only for a tenant in several clusters — otherwise the document
     # is what it was.
     if pod_check:

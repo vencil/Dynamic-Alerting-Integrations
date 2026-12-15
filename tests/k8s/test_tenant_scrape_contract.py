@@ -147,6 +147,13 @@ _EXTRA = {
     "tenant written, then dropped": (
         "      - action: labeldrop\n        regex: tenant\n",
         "TENANT-LABEL"),
+    # #4763: diagnose finds a tenant's Pods where `namespace` says.
+    "namespace written from another label": (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: namespace\n",
+        "TENANT-NAMESPACE"),
+    "namespace written, then dropped": (
+        "      - action: labeldrop\n        regex: namespace\n",
+        "TENANT-NAMESPACE"),
 }
 
 
@@ -169,7 +176,9 @@ def test_the_contract_turns_red(label, snippet, code):
         "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
         "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
         "      - source_labels: [__meta_kubernetes_namespace]\n"
-        "        target_label: tenant\n")
+        "        target_label: tenant\n"
+        "      - source_labels: [__meta_kubernetes_namespace]\n"
+        "        target_label: namespace\n")
     assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text)) == []
     if snippet == 'job_name: "tenant-db-exporters"':
         text = text.replace(f'job_name: "{JOB}"', snippet)
@@ -417,7 +426,8 @@ _TENANT_JOB = (
     "        action: drop\n        regex: \"platform\"\n"
     "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
     "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
-    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: tenant\n")
+    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: tenant\n"
+    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: namespace\n")
 
 
 def test_a_tenant_job_keeping_platform_services_is_red_beside_the_platform_job():

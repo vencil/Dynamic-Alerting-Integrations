@@ -249,9 +249,9 @@ class TestSingleDiagnoseCli:
         recorded in `recent_logs_error` beside the finding (rc 1), never raised
         over it. A missing kubectl here used to reach the CLI (rc 2)."""
         monkeypatch.setattr(diagnose, "query_prometheus", _prom_mariadb_up)
-        monkeypatch.setattr(diagnose, "pod_phase", lambda tenant: "CrashLoopBackOff")
+        monkeypatch.setattr(diagnose, "pod_phase", lambda tenant, ns=None: "CrashLoopBackOff")
 
-        def logs(tenant):
+        def logs(tenant, ns=None):
             raise failure
         monkeypatch.setattr(diagnose, "mariadb_logs", logs)
         doc = diagnose.check("t1", "http://prom:9090")
