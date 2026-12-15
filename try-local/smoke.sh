@@ -14,6 +14,11 @@
 #      that is not this machine (what a page re-pointed at 127.0.0.1 by DNS
 #      rebinding sends) → 401: the dev bypass serves only a loopback Host
 #      (ADR-022 layer 5).
+#   2e. Nothing else on a loopback port acts for a rebinding page (#4843):
+#      Grafana redirects a Host that is not localhost (301) and its anonymous
+#      user cannot create a datasource (403 — one could forward any request
+#      with a Host of its choosing); Prometheus has no lifecycle API
+#      (POST /-/reload → 403).
 #   3. The API through oauth2-proxy: /api/v1/tenants — RBAC-filtered list == 2 tenants
 #      (db-demo + cache-demo). NOTE: the literal C7 AC said /me
 #      accessible_tenants==2, but the demo group's rule is tenants:["*"] (it
@@ -52,6 +57,7 @@ PROM_PORT="${EXPOSE_PROM_PORT:-9090}"
 API_PORT="${EXPOSE_API_PORT:-8080}"
 PROBE_PORT="${EXPOSE_API_PROBE_PORT:-8083}"
 PORTAL_PORT="${EXPOSE_PORTAL_PORT:-8081}"
+GRAFANA_PORT="${EXPOSE_GRAFANA_PORT:-3000}"
 # Headroom: the mariadb pack's recording rules run at interval:15s, then the
 # alert is for:30s — plus scrape/eval slack and slow CI runners.
 ALERT_TIMEOUT="${SMOKE_ALERT_TIMEOUT:-120}"
@@ -115,6 +121,19 @@ for port in "${API_PORT}" "${PORTAL_PORT}"; do
   [ "$code" = "401" ] || fail ":${port}/api/v1/me with Host rebind.invalid returned HTTP ${code} (want 401: the dev bypass serves only a loopback Host)"
 done
 echo "[smoke] OK: a non-loopback Host gets no dev identity, 401 (DNS rebinding)"
+
+# 2e. The other loopback services cannot be made to act for such a page.
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.invalid' "http://${HOST}:${GRAFANA_PORT}/")"
+[ "$code" = "301" ] || fail "grafana :${GRAFANA_PORT}/ with Host rebind.invalid returned HTTP ${code} (want 301: GF_SERVER_ENFORCE_DOMAIN redirects any Host but localhost)"
+# Host named, so the check holds when SMOKE_HOST is 127.0.0.1 (enforce_domain
+# would answer that with a redirect, not with the role's verdict).
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Host: localhost:${GRAFANA_PORT}" -H 'Content-Type: application/json' \
+  --data '{"name":"smoke","type":"graphite","access":"proxy","url":"http://smoke.invalid"}' \
+  "http://${HOST}:${GRAFANA_PORT}/api/datasources")"
+[ "$code" = "403" ] || fail "anonymous POST grafana :${GRAFANA_PORT}/api/datasources returned HTTP ${code} (want 403: the anonymous role must be Viewer)"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://${HOST}:${PROM_PORT}/-/reload")"
+[ "$code" = "403" ] || fail "prometheus POST :${PROM_PORT}/-/reload returned HTTP ${code} (want 403: no --web.enable-lifecycle)"
+echo "[smoke] OK: grafana redirects a foreign Host and refuses anonymous writes; prometheus has no lifecycle API"
 
 # 3. /api/v1/tenants → exactly 2 tenants (db-demo, cache-demo).
 tenants="$(curl -sf "http://${HOST}:${API_PORT}/api/v1/tenants")"

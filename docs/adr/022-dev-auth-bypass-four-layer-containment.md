@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-25
-updated_at: 2026-12-14
+updated_at: 2026-12-15
 ---
 # ADR-022: tenant-api Dev-Auth Bypass — Local-Dev Identity Substitute, Five-Layer Containment
 
@@ -22,6 +22,8 @@ updated_at: 2026-12-14
 2026-11-24 修訂：改寫為現行行為。決策不變。
 
 2026-12-14 修訂：加第 5 層，只替 `Host` 是本機名稱的請求補身分，擋 DNS rebinding。
+
+2026-12-15 修訂：寫明第 5 層的前提（沒有別的服務能替頁面轉送自選的 `Host`），本機試用以網路與 socket 隔離守住它。
 
 ## 決策
 
@@ -143,6 +145,7 @@ tenant-api 自己不做登入。它信任同一個 pod 裡 oauth2-proxy 經 Unix
 - **第 4 層只掃本 repo 的 `helm/` 與 `k8s/`。** `try-local/` 刻意不掃（旁路就在那裡開啟）；部署方自己的 manifest（例如另一個 GitOps repo）不經過這道檢查。
 - **第 2 層要有人看才有用。** 平台沒有隨附針對 `tenant_api_dev_auth_bypass_active` 的告警規則；要在旁路被開啟時收到通知，部署方得自己對這個 gauge 等於 `1` 設告警，或在 proxy 端檢查 `X-Dev-Auth-Bypass` header。
 - **本機試用的對外 port 只綁 `127.0.0.1`，不要改成對外開放。** 旁路替每個沒有身分的請求注入的 `demo-admins` 是平台管理員（可讀、可寫、可 commit）；對區網開放等於把這些權限交給同網段的任何人。第 5 層擋不住這種情況：它只擋瀏覽器，而瀏覽器以外的程式（例如 `curl -H 'Host: localhost'`）可以自己填 `Host`。
+- **第 5 層只在能連到 API 的服務都不替別人轉送自選的 `Host` 時成立。** Grafana 的資料來源可以設自訂的 `Host` 標頭；匿名使用者若是 Admin，DNS rebinding 的頁面就能建一個這樣的資料來源，讓 Grafana 帶著 `Host: localhost` 把任意方法與內容轉給 oauth2-proxy，於是拿到開發身分。本機試用因此做三件事：Grafana 的匿名使用者只給 Viewer，且 `Host` 不是 `localhost` 一律轉址；只有 portal 與 oauth2-proxy 同一個網路；API 的 socket volume 只有 tenant-api 與 oauth2-proxy 掛載。後兩件只擋 compose 網路內的路：Docker Desktop 上的容器能否經 `host.docker.internal` 連到宿主綁在 `127.0.0.1` 的 port，沒有量測過，所以第一件不能省。新增會轉送請求的服務時，要先確認它不能替頁面選 `Host`。
 - **只能用本機名稱開啟本機試用。** 用區網 IP、自訂的 hosts 名稱或 `0.0.0.0` 開 portal 時，旁路不補身分，Tenant Manager 拿到 `401`。改用 `localhost` 或 `127.0.0.1`；要用別的名稱，就取 `localhost` 底下的（例如 `app.localhost`）。
 - **注入的群組必須在 `_rbac.yaml` 有規則。** 名字對不上時（任一邊打錯字），Tenant Manager 看不到任何租戶；群組、租戶標記這類平台層級畫面還要求平台管理員。本機試用由 `tests/ops/test_trylocal_rbac_bypass_groups.py` 把 compose 的 `TA_DEV_BYPASS_GROUPS` 與種子 `_rbac.yaml` 綁在一起。
 - **`--dev-bypass-email` 不可為空。** 旁路開啟而 email 是空字串時拒絕啟動：沒有 email 的身分只靠群組就能通過授權，卻沒有可記錄、可限流、可記進 commit 的呼叫者。
@@ -163,6 +166,7 @@ tenant-api 自己不做登入。它信任同一個 pod 裡 oauth2-proxy 經 Unix
 |---|---|---|
 | 注入身分、不覆蓋真實身分、警示 header | `components/tenant-api/internal/rbac/devbypass.go`（`DevBypassMiddleware`） | `internal/rbac/devbypass_test.go`：`TestDevBypassMiddleware_InjectsWhenIdentityAbsent`、`TestDevBypassMiddleware_RespectsRealIdentity` |
 | 第 5 層：只服務本機的 `Host` | 同上（`isLoopbackHost`） | `internal/rbac/devbypass_test.go`：`TestDevBypassMiddleware_InjectsOnlyForALoopbackHost`、`TestDevBypassMiddleware_IgnoresForwardedHost`、`TestDevBypassMiddleware_LogsANonLoopbackHost`；`cmd/server/dev_bypass_host_test.go`：`TestDevBypass_EveryRouteRefusesANonLoopbackHost`（走訪每條 `/api/v1` 路由）、`TestDevBypass_LoopbackHostGetsTheDevIdentity`；`try-local/smoke.sh` 的反向檢查 |
+| 本機試用：沒有別的服務能替頁面轉送 `Host` | `try-local/docker-compose.yaml`（`api` 網路、Grafana 的匿名角色與 `GF_SERVER_ENFORCE_DOMAIN`） | `tests/ops/test_trylocal_rebinding.py`；`try-local/smoke.sh` 的反向檢查 |
 | 不讀 request header | 同上 | `internal/rbac/identity_arch_test.go`：`TestRateLimitLogAndBypassReadNoRequestHeader` |
 | 第 1 層：只在旗標開啟時掛上 socket 平面的路由 | `cmd/server/routes.go`（掛在身分解析之後、rate limiter 之前） | 沒有專屬測試 |
 | TCP 平面不掛旁路、只有三個探測端點 | `cmd/server/tcp_router.go` | `cmd/server/tcp_router_test.go`：`TestTCPRouter_RegistersOnlyTheProbeRoutes`、`TestTCPRouter_IdentityHeaderIs400` |

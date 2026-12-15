@@ -113,6 +113,11 @@ def _make_handler(preview: dict, seen: list):
                     self._send(200, {"email": "dev@local"})
             elif path == "/api/v1/tenants":
                 self._send(200, [{"id": "tenant-one"}, {"id": "tenant-two"}])
+            elif path == "/" and not (self.headers.get("Host") or "").startswith(
+                    ("localhost", "127.0.0.1")) and preview.get("grafana") != "any-host":
+                # #4843: Grafana's enforce_domain redirects any Host but
+                # localhost; `grafana: any-host` plays one that serves it.
+                self._send(301, {})
             elif path == "/":
                 self._send(200, {})
             else:
@@ -122,6 +127,16 @@ def _make_handler(preview: dict, seen: list):
             path = self.path.split("?", 1)[0]
             length = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(length) or b"{}")
+            if path == "/api/datasources":
+                seen.append(("CONTROL", path))
+                # #4843: anonymous Viewer; `grafana: admin` plays anonymous Admin.
+                self._send(200 if preview.get("grafana") == "admin" else 403, {})
+                return
+            if path == "/-/reload":
+                seen.append(("CONTROL", path))
+                # `prometheus: lifecycle` plays --web.enable-lifecycle.
+                self._send(200 if preview.get("prometheus") == "lifecycle" else 403, {})
+                return
             seen.append(("POST", path, body))
             m = re.fullmatch(r"/api/v1/tenants/([^/]+)/recipe-preview", path)
             if not m:
@@ -207,7 +222,7 @@ def _run_smoke(tmp_path: Path, preview: dict):
         env = {**os.environ, "SMOKE_HOST": "127.0.0.1", "SMOKE_ALERT_TIMEOUT": "5",
                "SMOKE_GENERATOR_TIMEOUT": "2",
                "EXPOSE_PROM_PORT": port, "EXPOSE_API_PORT": port,
-               "EXPOSE_PORTAL_PORT": port,
+               "EXPOSE_PORTAL_PORT": port, "EXPOSE_GRAFANA_PORT": port,
                "EXPOSE_API_PROBE_PORT": str(probe.server_address[1])}
         proc = subprocess.run([BASH, str(script)], capture_output=True, text=True,
                               encoding="utf-8", env=env, timeout=60)
@@ -271,6 +286,22 @@ def test_smoke_fails_when_the_dev_bypass_serves_any_host(tmp_path):
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "me": "any-host"})
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "with Host rebind.invalid returned HTTP 200" in proc.stderr, proc.stderr
+
+
+@pytest.mark.parametrize("stack, needle", [
+    # Grafana serves a rebinding page instead of redirecting it to localhost.
+    ({"grafana": "any-host"}, "grafana :"),
+    # Anonymous Admin: one datasource away from forwarding any request with
+    # a Host of its choosing to oauth2-proxy.
+    ({"grafana": "admin"}, "the anonymous role must be Viewer"),
+    ({"prometheus": "lifecycle"}, "no --web.enable-lifecycle"),
+])
+def test_smoke_fails_when_a_loopback_service_acts_for_a_rebinding_page(tmp_path, stack, needle):
+    """#4843: tenant-api's Host check holds only while nothing else on a
+    loopback port can be driven by a page re-pointed at 127.0.0.1."""
+    proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, **stack})
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "SMOKE FAIL" in proc.stderr and needle in proc.stderr, proc.stderr
 
 
 def test_smoke_fails_when_the_tcp_port_still_serves_the_api(tmp_path):
