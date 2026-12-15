@@ -714,7 +714,7 @@ repos:
         # exactly its tracked entries/ and src/ js/jsx/json) and the data
         # files its sources name in fetchPageData('...') or its pages and
         # sources fetch from /assets/ (#4465: flows.json); and the pages whose
-        # loads decide that (docs/assets/*.html, docs/interactive/**.html:
+        # loads decide that (docs/assets/**.html, docs/interactive/**.html:
         # is_scope_page), not scanned themselves. Held equal
         # to the scan over every tracked file by
         # tests/lint/test_check_codename_leak_portal.py: edit both together,
@@ -727,7 +727,7 @@ repos:
           | docs/(getting-started|integration|scenarios|api|design|adr)/.*
           | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
           | docs/assets/(flows|platform-data|recommendation-data|template-data)\.json
-          | docs/assets/[^/]*\.html
+          | docs/assets/.*\.html
           | docs/interactive/.*\.html
           )$
         exclude: |
@@ -843,7 +843,7 @@ repos:
         # Suffixes MUST stay in sync with _SOURCE_EXTS in the gate: a .ts/.tsx
         # load site would otherwise skip the local hook and only be caught by
         # CI's unconditional --all-files run (CodeRabbit #1241).
-        files: ^(tools/portal/(src|entries)/.*\.(js|jsx|ts|tsx)|docs/assets/[^/]+\.html|docs/interactive/.*\.html|components/da-portal/Dockerfile)$
+        files: ^(tools/portal/(src|entries)/.*\.(js|jsx|ts|tsx)|docs/assets/.*\.html|docs/interactive/.*\.html|components/da-portal/Dockerfile)$
 
       - id: aria-references-check
         name: "JSX aria-* references and htmlFor must point at an id in the same file"
@@ -1246,7 +1246,7 @@ repos:
           | docs/(getting-started|integration|scenarios|api|design|adr)/.*
           | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
           | docs/assets/(flows|platform-data|recommendation-data|template-data)\.json
-          | docs/assets/[^/]*\.html
+          | docs/assets/.*\.html
           | docs/interactive/.*\.html
           )$
         exclude: |

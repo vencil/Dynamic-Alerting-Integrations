@@ -280,9 +280,232 @@ class TestCommentsAreReadAsCode:
         assert "/assets/a.json" in urls, (text, urls)
 
     def test_a_load_in_an_html_comment_is_still_read(self):
+        """The raw text is read alongside the tokenized page (#4867 L1), so a
+        commented-out tag still counts: over-checking, by design — the
+        tokenizer may not end a comment where the browser does."""
         text = '<!-- <img src="/assets/gone.png"> -->\n<img src="/assets/kept.png">\n'
         urls = {u for _e, u in gate.extract_references("docs/assets/p.html", text)}
         assert urls == {"/assets/gone.png", "/assets/kept.png"}, urls
+
+    def test_a_fetch_the_tokenizer_misplaces_is_still_read(self):
+        """html.parser has no script double-escape state: it ends this script
+        at the first `</script>`, so the fetch after it is plain text to it.
+        The raw-text reader still reads it."""
+        text = ("<script><!--\ndocument.write('<script src=\"b.js\"></script>');\n"
+                "fetch('a.json');\n//--></script>")
+        urls = {u for _e, u in gate.extract_references("docs/assets/p.html", text)}
+        assert {"/assets/a.json", "/assets/b.js"} <= urls, urls
+
+    def test_an_old_tokenizer_cannot_hide_a_load_from_the_raw_text(self, monkeypatch):
+        """Even a tokenizer that swallows everything adds nothing and hides
+        nothing: the raw text alone reads the tag."""
+        monkeypatch.setattr(gate, "_tokenize", lambda _t: gate._PageReader())
+        text = '<!-->\n<link rel="stylesheet" href="tokens.css">\n<!-- footer -->'
+        urls = {u for _e, u in gate.extract_references("docs/assets/p.html", text)}
+        assert urls == {"/assets/tokens.css"}, urls
+
+
+class TestPageMarkupIsTokenized:
+    """#4867 L1: a page's tags are read by the HTML tokenizer. Each case is a
+    shape the tag regex read wrongly or not at all; every one yields the same
+    load, ``/assets/tokens.css``."""
+
+    PAGE = "docs/assets/shell.html"
+
+    @pytest.mark.parametrize("markup", [
+        pytest.param('<link data-href="other.css" rel="stylesheet" href="tokens.css">',
+                     id="data-href-before-href"),
+        pytest.param('<link media="(width>600px)" rel="stylesheet" href="tokens.css">',
+                     id="gt-inside-another-value"),
+        pytest.param('<link rel="stylesheet" href=" tokens.css\n">', id="whitespace-around"),
+        pytest.param('<link rel="stylesheet" href="tok&#101;ns.css">', id="entity"),
+        pytest.param('<link rel="stylesheet" href="tok%65ns.css">', id="percent-escape"),
+        pytest.param('<link rel="stylesheet" href="tokens.css?v=2#x">', id="query-fragment"),
+        pytest.param('<link rel="stylesheet" href="tokens.css" href="other.css">',
+                     id="first-of-two-hrefs"),
+        pytest.param('<LINK REL="stylesheet" HREF="tokens.css">', id="upper-case"),
+        pytest.param('<link rel="stylesheet" href="tokens.css#v2">', id="fragment-only"),
+        pytest.param('<link rel="stylesheet" href="tok&#101;ns.css" href="other.css">',
+                     id="first-of-two-decoded"),
+        pytest.param('<embed src="tokens.css">', id="embed"),
+        pytest.param('<audio src="tokens.css"></audio>', id="audio"),
+        pytest.param('<video><track src="tokens.css"></video>', id="track"),
+        pytest.param('<iframe src="tokens.css"></iframe>', id="iframe"),
+        pytest.param('<object data="tokens.css"></object>', id="object-data"),
+        pytest.param('<video><source src="tokens.css"></video>', id="source"),
+        pytest.param('<script>document.body.innerHTML = \'<img src="tokens.css">\';</script>',
+                     id="tag-string-in-a-script-body"),
+    ])
+    def test_the_load_is_read(self, markup):
+        """The tokenizer's reading is among the URLs; the raw-text reader may
+        add its own misreading next to it (over-checking, by design)."""
+        urls = [u for _e, u in gate.extract_references(self.PAGE, markup)]
+        assert "/assets/tokens.css" in urls, (markup, urls)
+
+    @pytest.mark.parametrize("markup", [
+        pytest.param('<a href="tokens.css">x</a>', id="anchor-is-navigation"),
+        pytest.param('<link rel="stylesheet" href="">', id="empty-value"),
+    ])
+    def test_text_that_is_not_a_load_is_not_read(self, markup):
+        assert gate.extract_references(self.PAGE, markup) == [], markup
+
+    def test_base_href_moves_the_resolution_base(self):
+        page = '<base href="/assets/"><link rel="stylesheet" href="tokens.css">' \
+               "<script>fetch('flows.json')</script>"
+        urls = {u for _e, u in gate.extract_references("docs/interactive/x.html", page)}
+        assert urls == {"/assets/tokens.css", "/assets/flows.json"}, urls
+
+    @pytest.mark.parametrize("base", [
+        pytest.param('<base href="https://portal.example/assets/">', id="absolute-url-path"),
+        pytest.param('<base href="//portal.example/assets/">', id="scheme-relative"),
+        pytest.param('<base href=" /assets/x.html ">', id="file-not-directory"),
+        pytest.param('<base href="https:/assets/">', id="http-path-without-host"),
+        pytest.param('<base href="https:../assets/">', id="http-relative-path"),
+    ])
+    def test_a_base_on_this_server_is_read_by_its_path(self, base):
+        page = base + "<script>fetch('flows.json')</script>"
+        urls = {u for _e, u in gate.extract_references("docs/interactive/x.html", page)}
+        assert urls == {"/assets/flows.json"}, urls
+
+    @pytest.mark.parametrize("page", [
+        pytest.param('<base href="https://cdn.example/"><link rel="stylesheet" '
+                     'href="../assets/tokens.css">', id="other-host"),
+        pytest.param('<base href="data:text/html,x"><link rel="stylesheet" '
+                     'href="../assets/tokens.css">', id="data-url"),
+        pytest.param('<base href="#top"><link rel="stylesheet" '
+                     'href="../assets/tokens.css">', id="fragment-only"),
+        pytest.param('<link rel="stylesheet" href="../assets/tokens.css">'
+                     '<base href="/x/">', id="base-after-the-tag"),
+        pytest.param('<template><base href="/x/"></template>'
+                     '<link rel="stylesheet" href="../assets/tokens.css">', id="base-in-template"),
+    ])
+    def test_a_base_never_hides_what_the_page_base_reads(self, page):
+        """Every base is a candidate (fail-closed): a `<base>` the browser may
+        not apply, or one on a host this check cannot know, adds a reading
+        and takes none away."""
+        urls = {u for _e, u in gate.extract_references("docs/interactive/x.html", page)}
+        assert "/assets/tokens.css" in urls, urls
+
+    def test_every_base_is_a_candidate(self):
+        page = '<base href="/assets/"><base href="/assets/dist/"><link href="tokens.css">'
+        urls = {u for _e, u in gate.extract_references("docs/interactive/x.html", page)}
+        assert {"/assets/tokens.css", "/assets/dist/tokens.css"} <= urls, urls
+
+    @pytest.mark.parametrize("markup", [
+        pytest.param('<button onclick="fetch(&quot;tokens.css&quot;)">x</button>',
+                     id="fetch-in-an-entity-encoded-handler"),
+        pytest.param('<script>el.innerHTML = \'<iframe src="tokens.css">\';</script>',
+                     id="iframe-string-in-a-script"),
+        pytest.param('<iframe srcdoc="<img src=\'tokens.css\'>"></iframe>', id="srcdoc"),
+        pytest.param('<button onclick="el.innerHTML=\'<img src=tokens.css>\'">x</button>',
+                     id="event-handler"),
+        pytest.param('<iframe srcdoc="&lt;img src=&quot;tokens.css&quot;&gt;"></iframe>',
+                     id="entity-encoded-srcdoc"),
+    ])
+    def test_markup_inside_an_attribute_value_is_read(self, markup):
+        urls = [u for _e, u in gate.extract_references(self.PAGE, markup)]
+        assert "/assets/tokens.css" in urls, (markup, urls)
+
+    def test_an_entity_encoded_value_is_not_read_raw(self):
+        """`src=&quot;…` is markup inside an attribute: the raw text reader
+        would read `&quot;tokens.css&quot;&gt;` as a path no EXEMPTION can name."""
+        urls = [u for _e, u in gate.extract_references(
+            self.PAGE, '<iframe srcdoc="&lt;img src=&quot;tokens.css&quot;&gt;"></iframe>')]
+        assert not [u for u in urls if "&" in u], urls
+
+    @pytest.mark.parametrize("href", [
+        pytest.param("tok\tens.css", id="tab-inside"),
+        pytest.param("tok\nen\rs.css", id="newlines-inside"),
+        pytest.param("\x0btokens.css\x01", id="c0-controls-around"),
+        pytest.param("..\\assets\\tokens.css", id="backslashes"),
+    ])
+    def test_the_url_parser_cleanup_is_applied(self, href):
+        urls = [u for _e, u in gate.extract_references(
+            self.PAGE, f'<link rel="stylesheet" href="{href}">')]
+        assert urls == ["/assets/tokens.css"], (href, urls)
+
+    def test_repeated_slashes_are_merged(self):
+        urls = [u for _e, u in gate.extract_references(
+            "docs/interactive/x.html", '<link rel="stylesheet" href="/%2Fassets//tokens.css">')]
+        assert urls == ["/assets/tokens.css"], urls
+
+    def test_non_ascii_whitespace_is_part_of_the_url(self):
+        """Only C0 controls and space are trimmed: a no-break space is a
+        character of the file name, as it is to the URL parser."""
+        urls = [u for _e, u in gate.extract_references(
+            self.PAGE, '<link rel="stylesheet" href="\u00a0tokens.css">')]
+        assert urls == ["/assets/\u00a0tokens.css"], urls
+
+    EARLY_ENDS = [
+        pytest.param('<!--><img src="tokens.css"> -->', id="empty-comment"),
+        pytest.param('<!---><img src="tokens.css"> -->', id="dash-comment"),
+        pytest.param('<![CDATA[ > <img src="tokens.css"> ]]>', id="cdata-in-html"),
+    ]
+
+    @pytest.mark.parametrize("markup", EARLY_ENDS)
+    def test_comments_end_where_the_html_standard_ends_them(self, markup):
+        urls = [u for _e, u in gate.extract_references(self.PAGE, markup)]
+        assert urls == ["/assets/tokens.css"], (markup, urls)
+
+    @pytest.mark.parametrize("markup", EARLY_ENDS)
+    def test_every_early_end_is_probed(self, markup):
+        """Each shape is in the probe, so a Python that misreads it is
+        refused instead of passing these tests only where it reads right."""
+        probed = {m.replace('"a"', '"tokens.css"') for m, _ in gate._TOKENIZER_PROBES}
+        lead = markup.split('<img', 1)[0]
+        assert any(p.startswith(lead + '<img') for p in probed), markup
+
+    def test_an_unfit_tokenizer_is_a_caller_error(self, monkeypatch, tmp_path):
+        """A Python whose html.parser reads `<!-->` as an open comment would
+        hide the tag after it: the check refuses to read pages (exit 2)."""
+        monkeypatch.setattr(gate, "_tokenizer_ok", False)
+        with pytest.raises(gate.TokenizerUnfit):
+            gate.extract_references(self.PAGE, "<p>")
+        root = _tree(tmp_path, sources={"docs/assets/p.html": "<p>"})
+        monkeypatch.setattr(gate, "REPO_ROOT", root)
+        assert gate.main([]) == gate.EXIT_CALLER_ERROR
+
+    def test_the_probe_decides_fitness(self, monkeypatch):
+        """The fitness flag comes from reading the probe, not a version."""
+        monkeypatch.setattr(gate, "_tokenizer_ok", None)
+        monkeypatch.setattr(gate, "_TOKENIZER_PROBES", (("<!-- <img src='a'> -->", "a"),))
+        with pytest.raises(gate.TokenizerUnfit):
+            gate.extract_references(self.PAGE, "<p>")
+
+    def test_a_given_base_is_not_moved_by_the_page(self):
+        """A caller that passes *base* (a bundle input) keeps it."""
+        page = '<base href="/x/"><link rel="stylesheet" href="tokens.css">'
+        urls = [u for _e, u in gate.extract_references("docs/p.html", page,
+                                                       base=gate.ASSETS_URL)]
+        assert urls == ["/assets/tokens.css"], urls
+
+    @pytest.mark.parametrize("markup, url", [
+        pytest.param('<Img data="/api/x" src="/assets/a.png" />', "/assets/a.png", id="data-before-src"),
+        pytest.param('<img title="raw data = foo" src="/assets/a.png" />', "/assets/a.png",
+                     id="data-in-another-value"),
+        pytest.param('<object data="/assets/a.svg"></object>', "/assets/a.svg", id="object-data"),
+    ])
+    def test_each_tag_is_read_by_its_own_attribute(self, markup, url):
+        urls = [u for _e, u in gate.extract_references(
+            "tools/portal/src/x.jsx", f"export const A = () => {markup};\n")]
+        assert urls == [url], urls
+
+    def test_jsx_markup_is_still_read_by_the_js_reader(self):
+        urls = [u for _e, u in gate.extract_references(
+            "tools/portal/src/x.jsx", 'export const A = () => <img src="/assets/a.png" />;\n')]
+        assert urls == ["/assets/a.png"], urls
+
+    def test_a_query_in_a_runtime_prefix_ends_the_path(self):
+        urls = [u for _e, u in gate.extract_references(
+            "tools/portal/src/x.js", "fetch('/assets/a.json?v=' + n)\n")]
+        assert urls == ["/assets/a.json"], urls
+
+    def test_a_page_in_a_subdirectory_of_docs_assets_is_scanned(self, tmp_path):
+        root = _tree(tmp_path, assets=("tokens.css",), sources={
+            "docs/assets/sub/page.html": '<link rel="stylesheet" href="../tokens.css">',
+        })
+        violations, _ = gate.audit(root)
+        assert len(violations) == 1 and "/assets/tokens.css" in violations[0], violations
 
 
 class TestReassignedNamesAreNotTraced:
@@ -465,6 +688,10 @@ class TestLiveRepoIsClean:
         assert len(patterns) == 1, f"expected exactly one hook, got {patterns}"
         rx = re.compile(patterns[0])
 
+        # Pages are scanned recursively under docs/assets/ too (#4867 L1).
+        for probe in ("docs/assets/p.html", "docs/assets/sub/p.html",
+                      "docs/interactive/sub/p.html"):
+            assert rx.match(probe), f"the hook's `files:` regex does not match {probe!r}"
         for glob in gate._SOURCE_EXTS:
             suffix = glob.lstrip("*")
             probe = f"tools/portal/src/probe{suffix}"
