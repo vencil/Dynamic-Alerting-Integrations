@@ -109,7 +109,7 @@ groups:
 | PUT | `/api/v1/groups/{id}` | 建立：對每個成員有 write；修改：對至少一個成員有 write | 建立群組（須帶成員），或修改 label、description、filters；既有群組帶 `members` 回 400 |
 | DELETE | `/api/v1/groups/{id}` | 對每個成員有 write | 刪除群組 |
 | PUT | `/api/v1/groups/{id}/members/{tenant}` | 對該租戶有 write，且看得到群組 | 加入一個成員；已是成員時同樣回 200，不寫入 |
-| DELETE | `/api/v1/groups/{id}/members/{tenant}` | 同上 | 移除一個成員；它是唯一成員時回 409 `GROUP_LAST_MEMBER`，要改成刪除整個群組 |
+| DELETE | `/api/v1/groups/{id}/members/{tenant}` | 同上 | 移除一個成員；它是唯一成員時回 409 `GROUP_LAST_MEMBER`，呼叫端須改為刪除整個群組 |
 | POST | `/api/v1/groups/{id}/batch` | read（路由）+ 逐一檢查成員的 write | 對群組成員批量操作 |
 
 **並行控制**：GET 回的 `source_hash` 只涵蓋 label、description、filters。PUT 或 DELETE 把它放在 `X-DA-Base-Hash` 送回時，若這三個欄位在讀取之後被別人改過，就回 409 `CONFLICT` 並附上 `current_source_hash`，什麼都不寫；沒帶就不檢查。成員增刪不帶雜湊：每次只動一個成員，而且重送結果相同（冪等），不會蓋掉別人同時做的變更。
