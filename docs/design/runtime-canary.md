@@ -132,7 +132,7 @@ ADR-025〈還沒做〉表原本把 canary 的信任資產寫成：「故意注�
    echo 'canary_pipeline_heartbeat{tenant="platform-canary"} 1' \
      | curl -sf --data-binary @- http://localhost:9091/metrics/job/platform-canary
    ```
-3. 讓 Prometheus 載入 canary 規則：`make runtime-canary-compile` 重產 `tests/rulepacks/runtime-canary.compiled.rules.yaml`，把它與 `tests/rulepacks/runtime-canary.meta.rules.yaml` 掛進 Prometheus 容器並加進 `try-local/prometheus.yml` 的 `rule_files`（try-local 預設只載入 mariadb 與 operational 兩個 pack），再 `docker compose kill -s SIGHUP prometheus` 讓它重載（try-local 的 Prometheus 不開 lifecycle API）。
+3. 讓 Prometheus 載入 canary 規則：`make runtime-canary-compile` 重產 `tests/rulepacks/runtime-canary.compiled.rules.yaml`，把它與 `tests/rulepacks/runtime-canary.meta.rules.yaml` 掛進 Prometheus 容器並加進 `try-local/prometheus.yml` 的 `rule_files`（try-local 預設只載入 mariadb 與 operational 兩個 pack），再 `docker compose -f try-local/docker-compose.yaml kill -s SIGHUP prometheus` 讓它重載（try-local 的 Prometheus 不開 lifecycle API）。
 
 > exporter 的**原始碼已支援** `_custom_alerts`（`custom_alert_collector_test.go`：一條合法宣告即發 `user_threshold{component="custom",…}`），production 也已用同一份 conf.d 串起整條鏈。**能力不缺**；try-local 預設不帶 canary 的租戶、序列與規則。
 

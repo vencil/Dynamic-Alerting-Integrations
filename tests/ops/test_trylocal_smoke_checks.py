@@ -207,7 +207,7 @@ def _stop(srv: ThreadingHTTPServer, t: threading.Thread) -> None:
     assert not t.is_alive(), "the test HTTP server thread did not stop"
 
 
-def _run_smoke(tmp_path: Path, preview: dict):
+def _run_smoke(tmp_path: Path, preview: dict, dotenv: str = ""):
     seen: list = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(preview, seen))
     probe = ThreadingHTTPServer(("127.0.0.1", 0), _make_probe_handler(preview, seen))
@@ -218,6 +218,8 @@ def _run_smoke(tmp_path: Path, preview: dict):
         # which would override the ports below) cannot leak in.
         script = tmp_path / "smoke.sh"
         shutil.copy(SMOKE, script)
+        if dotenv:
+            (tmp_path / ".env").write_text(dotenv, encoding="utf-8")
         port = str(srv.server_address[1])
         env = {**os.environ, "SMOKE_HOST": "127.0.0.1", "SMOKE_ALERT_TIMEOUT": "5",
                "SMOKE_GENERATOR_TIMEOUT": "2",
@@ -286,6 +288,15 @@ def test_smoke_fails_when_the_dev_bypass_serves_any_host(tmp_path):
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "me": "any-host"})
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "with Host rebind.invalid returned HTTP 200" in proc.stderr, proc.stderr
+
+
+def test_smoke_prefers_the_callers_ports_over_dotenv(tmp_path):
+    """Compose publishes the port the caller exported over the one in .env;
+    smoke must probe that same port, not .env's."""
+    wrong = "".join(f"EXPOSE_{k}_PORT=1\n" for k in
+                    ("PROM", "API", "API_PROBE", "PORTAL", "GRAFANA"))
+    proc, _ = _run_smoke(tmp_path, GOOD_PREVIEW, dotenv=wrong)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 @pytest.mark.parametrize("stack, needle", [

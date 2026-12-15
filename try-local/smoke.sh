@@ -46,10 +46,14 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 if [ -f "${SCRIPT_DIR}/.env" ]; then
+  # Compose lets the caller's environment win over .env; so does this, or the
+  # checks would probe a port Compose did not publish.
+  caller_env="$(export -p)"
   set -a
   # shellcheck disable=SC1091
   . "${SCRIPT_DIR}/.env"
   set +a
+  eval "$caller_env"
 fi
 
 HOST="${SMOKE_HOST:-localhost}"
