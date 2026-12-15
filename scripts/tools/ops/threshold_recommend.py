@@ -1043,6 +1043,8 @@ class RangeBatches:
             if value is None or not math.isfinite(value):
                 return None
             if tenant is not None:  # rows of no tenant are no batch's
+                if not isinstance(tenant, str):  # not a label value: sizes nothing
+                    return None
                 counts[tenant] = value
         return counts
 
@@ -1074,7 +1076,7 @@ class RangeBatches:
         split: "dict[str, list]" = {t: [] for t, _q in batch}
         for row in rows:
             tenant = row[0].get("tenant") if isinstance(row, tuple) and row else None
-            if tenant not in split:
+            if not isinstance(tenant, str) or tenant not in split:
                 return
             split[tenant].append(row)
         self._rows.update((q, split[t]) for t, q in batch)

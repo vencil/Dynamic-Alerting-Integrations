@@ -180,6 +180,23 @@ def test_a_batch_answering_a_tenant_it_did_not_ask_is_asked_per_tenant(tmp_path,
     assert prom.batches() and len(prom.alone()) == 15
 
 
+@pytest.mark.parametrize("where", ["count_over_time", "tenant=~"])
+def test_a_tenant_label_that_is_not_a_string_is_asked_per_tenant(tmp_path, monkeypatch, where):
+    """A `tenant` that is no label value (a list here) neither sizes nor
+    splits a batch: the series is asked per tenant, the run goes on."""
+    tree = _tree(tmp_path)
+    alone = _alone_reports(tree, monkeypatch)
+    def fix(q, rows):
+        if where not in q or not rows:
+            return rows
+        first = rows[0]
+        return [{**first, "metric": {**first["metric"], "tenant": ["t00"]}}, *rows[1:]] \
+            if isinstance(first, dict) else rows
+    prom = _answering(monkeypatch, fix)
+    assert _run(tree) == alone
+    assert len(prom.alone()) == 15
+
+
 def test_no_reply_stops_every_later_query(tmp_path, monkeypatch):
     """#4764: once Prometheus does not answer, no key waits out its own
     timeout: the rest are reported not asked, and the run is not measured."""
