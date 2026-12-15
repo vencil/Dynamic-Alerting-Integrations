@@ -480,7 +480,10 @@ def _to_comparable(value: Any) -> Union[float, str]:
         except ValueError:
             pass
         # Try duration
-        secs = parse_duration_seconds(value)
+        try:
+            secs = parse_duration_seconds(value)
+        except OverflowError:  # a duration past float range: as an int past it
+            return math.inf
         if secs is not None:
             return float(secs)
     return str(value)

@@ -1294,9 +1294,13 @@ class TestInvalidRules:
          "inf is not a finite number"),
         ("  - name: cap\n    target: _metadata.owner\n    when: {target: x, operator: equals, value: -.inf}\n",
          "`when.operator: equals` on 'x'"),
+        # A duration past float range reads as +inf, not a crash.
+        ("  - name: cap\n    target: x\n    operator: one_of\n    value: ['" + "9" * 309 + "s']\n",
+         "is not a finite number"),
     ], ids=["check-key", "operator", "severity", "no-target", "exclude-scalar", "when-scalar",
             "when-key", "when-no-target", "when-operator", "rule-not-mapping",
-            "equals-nan", "wildcard-not-equals-overflow", "one-of-inf", "when-equals-minus-inf"])
+            "equals-nan", "wildcard-not-equals-overflow", "one-of-inf", "when-equals-minus-inf",
+            "one-of-duration-overflow"])
     @pytest.mark.parametrize("source", ["defaults", "policy-file"])
     def test_invalid_rule_is_caller_error(self, rule, needle, source, tmp_path, capsys):
         (tmp_path / "tenant-a.yaml").write_text(_TENANT_A, encoding="utf-8")
