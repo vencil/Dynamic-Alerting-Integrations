@@ -148,7 +148,8 @@ _PROBE_URLS = (
 )
 # Sent on every response, assets included: X-Content-Type-Options matters
 # most for scripts. A location's own add_header silently drops these.
-_SECURITY_HEADERS = ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options")
+_SECURITY_HEADERS = ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options",
+                     "Referrer-Policy", "Permissions-Policy", "Strict-Transport-Security")
 
 
 def _policies() -> dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]]:
@@ -189,9 +190,10 @@ def test_nothing_is_immutable(conf) -> None:
 
 def test_security_headers_reach_every_kind_of_file(conf) -> None:
     nodes, servers = conf
-    missing = [f"{u} → {_where(nodes, at)}: no {h}" for s in servers for u in _PROBE_URLS
+    # An error page (404) too: without `always` nginx drops them there.
+    missing = [f"{u} {st} → {_where(nodes, at)}: no {h}" for s in servers for u in _PROBE_URLS
                for at in [nc.select(nodes, u, s)] for h in _SECURITY_HEADERS
-               if not nc.headers(nodes, at, h)]
+               for st in (200, 404) if not nc.headers(nodes, at, h, st)]
     assert not missing, "security headers dropped (a location's own add_header?):\n  " + "\n  ".join(missing)
 
 

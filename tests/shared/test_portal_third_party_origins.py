@@ -37,11 +37,12 @@ The rest is early warning, not the boundary, and is not complete:
   ``xhr.open``, values holding ``>``, and anything assembled at runtime;
   the CSP stops those.
 
-Not modelled (documented, not checked): nginx's ``\\t``/``\\r``/``\\n``
-escapes inside a quoted value (read literally, so such a value fails as
-unreadable); where ``report-uri``/``report-to`` send reports; and the
-``always`` flag — without it nginx adds the CSP to 2xx/3xx responses only,
-so a 4xx/5xx page goes out with none.
+Each page is read for a 200 and a 404 response: without ``always`` nginx
+adds the CSP to 2xx/3xx responses only, so an error page would go out with
+none. Where ``report-uri``/``report-to`` send reports is not read: a policy
+with either fails closed. nginx's ``\\t``/``\\r``/``\\n`` escapes inside a
+quoted value are read as the characters, so such a value fails as
+unreadable (a line break) or is read as nginx sends it (a tab).
 
 Not covered: the mkdocs site (mkdocs.yml, served by GitHub Pages, whose
 headers this repo does not set — its copy of docs/assets/jsx-loader.html
@@ -97,8 +98,11 @@ _CSP_SOURCE_DIRECTIVES = frozenset({
     "fenced-frame-src", "base-uri", "form-action", "frame-ancestors",
 })
 # Directives whose values are not sources.
+# Where a report goes is not read: a policy that sends reports fails closed
+# until the guard learns what an acceptable destination is (#4867 L4).
+_CSP_REPORT_DIRECTIVES = frozenset({"report-uri", "report-to"})
 _CSP_OTHER_DIRECTIVES = frozenset({
-    "report-uri", "report-to", "sandbox", "trusted-types", "require-trusted-types-for",
+    "sandbox", "trusted-types", "require-trusted-types-for",
     "upgrade-insecure-requests", "block-all-mixed-content", "webrtc",
 })
 # Files that name the header without declaring a portal CSP, each with its reason.
@@ -134,6 +138,9 @@ def policy_violations(value: str) -> list[str]:
         if not words:
             continue
         name, sources = words[0], words[1:]
+        if name in _CSP_REPORT_DIRECTIVES:
+            out.append(f"{name} sends reports to {sources}: the destination is not read (fails closed)")
+            continue
         if name not in _CSP_SOURCE_DIRECTIVES | _CSP_OTHER_DIRECTIVES:
             out.append(f"unknown directive {name!r} (fails closed)")
             continue
@@ -172,12 +179,18 @@ def csp_violations(text: str) -> list[str]:
     for s in servers:
         for url in _document_urls():
             at = nc.select(nodes, url, s)
-            values = nc.headers(nodes, at, "Content-Security-Policy")
-            where = f"server@{nodes[s].line} {url} (line {nodes[at].line})"
-            if not values:
-                out.append(f"{where}: no Content-Security-Policy")
-            for v in values:
-                out += [f"{where}: {why}" for why in policy_violations(v)]
+            # A 404 or 500 page is a document too: without `always` nginx
+            # sends it with no CSP (#4867 L4).
+            for status in (200, 404):
+                values = nc.headers(nodes, at, "Content-Security-Policy", status)
+                where = f"server@{nodes[s].line} {url} {status} (line {nodes[at].line})"
+                if nc.headers(nodes, at, "Content-Security-Policy-Report-Only", status):
+                    out.append(f"{where}: a Content-Security-Policy-Report-Only header "
+                               "sends reports this guard does not read (fails closed)")
+                if not values:
+                    out.append(f"{where}: no Content-Security-Policy")
+                for v in values:
+                    out += [f"{where}: {why}" for why in policy_violations(v)]
     return out
 
 
@@ -373,10 +386,37 @@ def _csp(policy: str, extra: str = "") -> str:
     ("more_set_headers", _csp(_GOOD, "\n  more_set_headers 'Content-Security-Policy: default-src *';"),
      "'more_set_headers' is not modelled"),
     ("add_header_inherit", _csp(_GOOD, "\n  add_header_inherit off;"), "'add_header_inherit' is not modelled"),
+    # Without `always` nginx sends the header on 200 but not on an error page.
+    ("no always: an error page has no CSP",
+     _server(f'add_header Content-Security-Policy "{_GOOD}";'), "no Content-Security-Policy"),
+    ("report-uri", _csp(_GOOD + "; report-uri https://r.example/csp"), "sends reports to"),
+    ("report-to", _csp(_GOOD + "; report-to csp-endpoint"), "sends reports to"),
+    ("report-only header",
+     _csp(_GOOD, "\n  add_header Content-Security-Policy-Report-Only \"default-src 'none'; "
+          "report-uri https://r.example/c\" always;"), "Report-Only header"),
+    # nginx sends no header for an empty value
+    ("empty value", _server('add_header Content-Security-Policy "" always;'), "no Content-Security-Policy"),
 ])
 def test_each_way_around_the_csp_fails(name: str, conf: str, reason: str) -> None:
     bad = csp_violations(conf)
     assert any(reason in b for b in bad), (name, bad)
+
+
+def test_a_quoted_escape_is_read_as_nginx_reads_it() -> None:
+    """nginx turns \\t inside a quoted string into a tab: the sources stay apart."""
+    assert csp_violations(_csp(_GOOD.replace("img-src 'self' data:", "img-src 'self'\\tdata:"))) == []
+
+
+@pytest.mark.parametrize("written, read", [
+    ('"a\\tb"', "a\tb"), ('"a\\rb\\nc"', "a\rb\nc"), ('"a\\"b"', 'a"b'), ('"a\\xb"', "a\\xb"),
+    ("a\\tb", "a\tb"), ('a\\"b', 'a"b'), ("a\\xb", "a\\xb"),
+    ('"a\\\\b"', "a\\b"), ("'a\\'b'", "a'b"),
+])
+def test_escapes_are_read_as_nginx_reads_them(written: str, read: str) -> None:
+    """Quoted or bare, `\\t` `\\r` `\\n` are control characters and `\\"` a quote
+    (nginx 1.24 sends them so); any other backslash stays."""
+    nodes = nc.parse(f"add_header X {written} always;\n")
+    assert nodes[0].args[1] == read
 
 
 def test_include_of_mime_types_is_read() -> None:
