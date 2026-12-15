@@ -49,26 +49,25 @@ to the owner (their ``tenant`` is the owner):
   of the partition label, but none with the declared partition
   (:func:`unmatched_expr`): a dropped or mistyped partition.
 * PartitionOwnerDatabaseUnseen — no series of a partition metric of the
-  owner carries the declared ``db_name``, while every Oracle and DB2
-  database of the owner answers (:func:`database_unseen_expr`): a mistyped
-  name, a renamed database, an exporter still on a queries file without
-  ``db_name``. It reads no history, so the Prometheus retention does not
-  matter. While any database of the owner is down it does not fire for any
-  of the owner's declarations: that one's own DatabaseDown says so. The
-  exporters are told by the liveness series the platform's presence
-  registry declares (:func:`liveness_selectors`); a database answers while
-  its liveness query's ``query_timestamp`` moves. Nor does it fire while an
-  Oracle or DB2 exporter target of the owner is down (``up == 0``), a
-  liveness series of that pack was seen at its address within the last
-  hour, and the owner declares that same pack in ``_expected_exporters``:
-  TenantExporterAbsent (or, with another target of the owner up,
-  TenantExporterReplicaDown) names that exporter — both read that
-  declaration, so an owner without one keeps this alert. A down target that
-  never served the liveness series (a port pointing at another kind of
-  exporter) does not silence it, and neither does an exporter down for
-  longer than the hour, once the 30m ``for:`` has passed (1h30m after the
-  last liveness sample). The owner's declarations carry no exporter, so
-  either case silences all of them.
+  owner carries the declared ``db_name`` (:func:`database_unseen_expr`): a
+  mistyped name, a renamed database, an exporter still on a queries file
+  without ``db_name``. It looks back one hour at most, so the Prometheus
+  retention does not matter. Two cases hold back only the declarations of the databases an
+  exporter of the owner served within the last hour (read from
+  :data:`DATABASES_RECORD`); the owner's other declarations still fire.
+  One: that exporter's database does not answer — its DatabaseDown says
+  so. The exporters are told by the liveness series the platform's
+  presence registry declares (:func:`liveness_selectors`); a database
+  answers while its liveness query's ``query_timestamp`` moves. Two: that
+  exporter's target is down (``up == 0``), a liveness series of that pack
+  was seen at its address within the last hour, and the owner declares
+  that same pack in ``_expected_exporters``: TenantExporterAbsent (or,
+  with another target of the owner up, TenantExporterReplicaDown) names
+  that exporter — both read that declaration, so an owner without one
+  keeps this alert. A down target that never served the liveness series
+  (a port pointing at another kind of exporter) does not hold anything
+  back, and neither does an outage longer than the hour, once the 30m
+  ``for:`` has passed (1h30m after the last sample).
 * PartitionOwnerDatabaseAmbiguous — a declared ``db_name`` served with more
   than one value of the database's id (:data:`DATABASE_ID_LABELS`; Oracle's
   DBID): two databases of the owner share the name, and one entry moves
@@ -320,26 +319,60 @@ def unmatched_expr() -> str:
     ])
 
 
+#: The recording rule that keeps which databases each exporter serves: one
+#: series per (tenant, instance, da_cluster, db_name) a partition metric
+#: carries, so "which databases did this exporter serve within the lookback"
+#: reads a handful of series, not every tablespace series' samples.
+DATABASES_RECORD = "tenant_instance:partition_db_name:present"
+
+
+def databases_record_expr() -> str:
+    """:data:`DATABASES_RECORD`: every database a partition metric carries
+    now, per exporter. A series with no ``db_name`` names no database."""
+    metrics = " or ".join(f"{m}{{{DATABASE_LABEL}!=\"\"}}"
+                          for rows in PARTITION_METRICS.values() for _r, m, _l in rows)
+    return f"group by(tenant, instance, da_cluster, {DATABASE_LABEL}) ({metrics})"
+
+
+def _databases_at(instances: str) -> str:
+    """(tenant, db_name) of every database :data:`DATABASES_RECORD` saw at
+    one of *instances* ((tenant, instance) rows) within the lookback."""
+    import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
+    return "\n".join([
+        f"max by(tenant, {DATABASE_LABEL}) (",
+        _indent(f"max_over_time({DATABASES_RECORD}[{presence.UNDECLARED_LOOKBACK}])", 1),
+        _indent("and on(tenant, instance)", 1),
+        _indent("(", 1),
+        _indent(instances, 2),
+        _indent(")", 1),
+        ")",
+    ])
+
+
 def database_unseen_expr() -> str:
     """PartitionOwnerDatabaseUnseen: a declared database no raw partition
-    series of the owner carries, while every Oracle and DB2 database of the
-    owner answers and no Oracle or DB2 exporter of the owner that an exporter
-    alert names is down, outside the owner's maintenance."""
+    series of the owner carries, outside the owner's maintenance. Not for a
+    database an exporter of the owner served within the lookback when that
+    exporter's database does not answer, or when the exporter is down and an
+    exporter alert names it (:func:`exporter_down_expr`): DatabaseDown or the
+    exporter alert says so. Only those databases' declarations wait; the
+    owner's others still fire."""
+    down = "max by(tenant, instance) (\n" + _indent(database_down_expr(), 1) + "\n)"
     return "\n".join([
         "(",
         _indent(_declared_databases(), 1),
         ")",
         f"unless on(tenant, {DATABASE_LABEL})",
         f"max by(tenant, {DATABASE_LABEL}) ({_all_metrics()})",
-        "unless on(tenant)",
-        "(",
-        _indent(database_down_expr(), 1),
-        ")",
-        "unless on(tenant)",
         # Grouped: `unless` and `and` bind alike, left to right, so ungrouped
-        # its `and` would apply to everything before it.
+        # an inner `and` would apply to everything before it.
+        f"unless on(tenant, {DATABASE_LABEL})",
         "(",
-        _indent(exporter_down_expr(), 1),
+        _indent(_databases_at(down), 1),
+        ")",
+        f"unless on(tenant, {DATABASE_LABEL})",
+        "(",
+        _indent(_databases_at(exporter_down_expr()), 1),
         ")",
         _MAINTENANCE_TAIL,
     ])
@@ -376,6 +409,7 @@ def rule_exprs() -> dict[tuple[Path, str, str], str]:
         path = Path(RULE_PACKS.directory) / RULE_PACKS.file_name(pack)
         for record, metric, label in rows:
             out[(path, "record", record)] = record_expr(metric, label)
+    out[(LIVENESS_PACK, "record", DATABASES_RECORD)] = databases_record_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerConflict")] = conflict_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerUnmatched")] = unmatched_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerDatabaseUnseen")] = database_unseen_expr()

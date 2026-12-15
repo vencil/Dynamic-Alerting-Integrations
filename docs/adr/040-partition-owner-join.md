@@ -49,7 +49,11 @@ updated_at: 2026-12-14
    左側也有一種會讓整條規則失敗的情形：兩個擁有者抓同一個資料庫（序列只差在 `tenant`），又都把同一個分區交給同一個租戶，`tenant` 被改寫後兩條序列的 label 完全相同，Prometheus 回報 `vector cannot contain metrics with the same labelset`。所以改寫 `tenant` 之前，先把原本的擁有者留在 `partition_owner`，外層的 `max by` 再把它去掉。這兩步保證的是：宣告重複、副本不一致、兩個擁有者交出同一個分區時，規則照樣評估；不保證衝突時哪個租戶拿到分區（見「後果與已知限制」）。
 4. **四條告警看宣告本身，都發給擁有者。** 資料庫名稱讀設定時無從檢查，序列出現後才知道對不對，所以後三條拿宣告和實際抓到的序列比：
    - `PartitionOwnerConflict`：同一個分區同時交給兩個以上的租戶，持續 10 分鐘（避開重載瞬間）。
-   - `PartitionOwnerDatabaseUnseen`：擁有者任何一條 tablespace 序列都不帶宣告的 `db_name`，而擁有者的 Oracle 與 DB2 資料庫都在回應，持續 30 分鐘。名稱打錯、資料庫改名、exporter 還在用沒有 `db_name` 的舊查詢設定，都是這一條。它只看當下的序列、不看歷史，所以與 Prometheus 保留資料多久無關。「資料庫在回應」看的是存活查詢（liveness，exporter 每輪都跑的固定查詢）最近 90 秒有沒有成功過；查詢名稱取自平台的 exporter 存在登錄（`threshold-registry.yaml` 的 `presence:`），與 `TenantExporterAbsent` 看的是同一組。擁有者任何一個資料庫沒在回應時，擁有者所有宣告的這條都暫時不響，由 `OracleDatabaseDown`／`DB2DatabaseDown` 回報那個資料庫。以下三件同時成立時也不響：擁有者有一個抓取目標抓不到（`up` 為 0）；一小時內在那個位址看過某一種（Oracle 或 DB2）的存活序列；擁有者在 `_expected_exporters` 宣告了同一種。這時是 exporter 停了，`TenantExporterAbsent`（擁有者還有別的 exporter 在時是 `TenantExporterReplicaDown`）已經指名它；互斥寫在告警的 expr 裡，不靠 Alertmanager 的抑制規則。
+   - `PartitionOwnerDatabaseUnseen`：擁有者任何一條 tablespace 序列都不帶宣告的 `db_name`，持續 30 分鐘。名稱打錯、資料庫改名、exporter 還在用沒有 `db_name` 的舊查詢設定，都是這一條。它最多回看一小時，所以與 Prometheus 保留資料多久無關。有兩種情況交給別的告警，只對「一小時內由那台 exporter 送出過」的資料庫的宣告不響，擁有者其餘宣告照響：
+     - 那台 exporter 的資料庫沒在回應，由 `OracleDatabaseDown`／`DB2DatabaseDown` 回報。「在回應」看的是存活查詢（liveness，exporter 每輪都跑的固定查詢）最近 90 秒有沒有成功過；查詢名稱取自平台的 exporter 存在登錄（`threshold-registry.yaml` 的 `presence:`），與 `TenantExporterAbsent` 看的是同一組。
+     - 那台 exporter 本身停了：抓取目標抓不到（`up` 為 0）、一小時內在那個位址看過某一種（Oracle 或 DB2）的存活序列、擁有者在 `_expected_exporters` 宣告了同一種。`TenantExporterAbsent`（擁有者還有別的 exporter 在時是 `TenantExporterReplicaDown`）已經指名它。
+
+     「哪台 exporter 送過哪個資料庫」讀一條記錄規則 `tenant_instance:partition_db_name:present`：每台 exporter 目前送出的分區指標帶著哪些 `db_name`，每台只有幾列，回看一小時不必掃每個 tablespace 的原始序列。互斥寫在告警的 expr 裡，不靠 Alertmanager 的抑制規則。
    - `PartitionOwnerUnmatched`：宣告的資料庫送著擁有者的 tablespace 序列，就是沒有宣告的這一個，持續 30 分鐘：分區刪了或名稱寫錯。
    - `PartitionOwnerDatabaseAmbiguous`（只有 Oracle）：擁有者的序列以同一個宣告的 `db_name` 帶著兩個以上的 DBID（Oracle 建庫時算出的資料庫識別碼，exporter 以 `dbid` label 送出），持續 15 分鐘。兩個資料庫同名，一筆宣告會把兩邊的分區一起移走；預設名稱（例如 `FREE`、`ORCL`）讓這不算罕見。
 
@@ -115,7 +119,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 - **移轉後的序列套用分區租戶的設定。** 閾值、維護模式、靜音、路由都以移轉後的 `tenant` 為準，也就是分區租戶的。擁有者進維護不會讓分區租戶的 tablespace 告警靜音。
 - **擁有者單方面決定。** 分區租戶不必同意就會開始收到這個分區的告警；平台只檢查目標租戶存在、不是擁有者自己。
 - **升級時先換 exporter 查詢設定，再改宣告。** exporter 換上帶 `db_name` 的查詢設定之前，它的序列沒有 `db_name`，任何宣告都配對不到，分區留在擁有者，`PartitionOwnerDatabaseUnseen` 在 30 分鐘後指出來。
-- **擁有者任何一個資料庫停機時，`PartitionOwnerDatabaseUnseen` 對它所有宣告都不響。** 這與「資料庫停機時不判斷分區在不在」屬於同一類取捨；停機本身由 `OracleDatabaseDown`／`DB2DatabaseDown` 回報。exporter 停了、而 exporter 的告警會指名它時（見決策 4），這條同樣對擁有者所有宣告都不響：宣告只寫資料庫、不寫 exporter，分不出停的是哪一台後面的資料庫。抓取目標整個被移除（連 `up` 都沒有）、擁有者沒宣告 `_expected_exporters`、或 exporter 停超過一小時（最後一筆存活樣本後 1 小時 30 分）時照樣會響。
+- **資料庫或 exporter 停機時，`PartitionOwnerDatabaseUnseen` 只讓那台 exporter 一小時內送過的資料庫的宣告不響。** 這與「資料庫停機時不判斷分區在不在」屬於同一類取捨；停機本身由 `OracleDatabaseDown`／`DB2DatabaseDown` 或 exporter 的告警回報（見決策 4）。同一個擁有者別的資料庫上打錯的宣告照響。抓取目標整個被移除（連 `up` 都沒有）、exporter 停了而擁有者沒宣告 `_expected_exporters`、或停超過一小時（最後一筆樣本後 1 小時 30 分）時照樣會響；從未送過分區指標的資料庫（例如還沒有 tablespace 序列就停了）也沒有東西可以對應，它的宣告照響。
 - **同名資料庫的偵測有缺口。** `PartitionOwnerDatabaseAmbiguous` 靠 DBID 區分：從另一個資料庫 clone 出來的庫 DBID 相同，看不出來；兩個資料庫要同時在線才看得到兩個值；DB2 沒有 DBID，不偵測，預設安裝下（例如 `SAMPLE`）兩個資料庫同名時一筆宣告會移走兩邊。避免的方法是讓同一個擁有者底下的資料庫名稱不重複。
 - **Data Guard 主備切換後宣告仍有效。** 用的是 `DB_NAME`，不是每個站點各自不同的 `DB_UNIQUE_NAME`。主備兩邊 `DB_NAME` 相同是依 Oracle 的定義推論，CI 沒有 Data Guard 可以量。
 - **non-CDB 的 Oracle 只用 `DB_NAME`。** 依 Oracle 文件，非多租戶架構（non-CDB）的資料庫 `CON_ID` 回 0，查詢在這種情況不接 PDB 名稱。CI 的 Oracle 是多租戶架構，non-CDB 沒有實測。

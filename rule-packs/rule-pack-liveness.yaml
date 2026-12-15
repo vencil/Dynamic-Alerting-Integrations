@@ -370,6 +370,13 @@ groups:
   # 四條的 expr 由 scripts/tools/_lib_partition_owner.py --write 生成，不要手改。
   - name: partition-owner
     rules:
+      # 每個 exporter 目前送出的分區指標帶著哪些 db_name。PartitionOwnerDatabaseUnseen
+      # 回看這份紀錄一小時，認出「資料庫或 exporter 倒下前由誰送出」的那幾個宣告；
+      # 回看紀錄而不是原始指標，是因為每個 exporter 只有幾列，原始指標則每個
+      # tablespace 一列。expr 由 scripts/tools/_lib_partition_owner.py 生成。
+      - record: tenant_instance:partition_db_name:present
+        expr: |
+          group by(tenant, instance, da_cluster, db_name) (oracledb_tablespace_used_percent{db_name!=""} or db2_tablespace_used_percent{db_name!=""})
       # 同一個分區同時交給兩個租戶。da-guard 與 tenant-api 拒收寫在同一個值裡的重複，
       # 所以這多半是兩個 threshold-exporter 副本在熱重載的瞬間讀到不同版本，或兩個
       # 叢集送上來的宣告不一致。tablespace 規則照樣能評估（每個分區先收成一列），
@@ -434,19 +441,22 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       # 宣告的資料庫不在擁有者的任何 tablespace 序列上：多半是 db_name 打錯、資料庫改名，或
       # exporter 還在用沒有 db_name 的舊查詢檔（它的序列沒有 db_name，分區暫時留在擁有者）。
-      # 不看歷史，所以與 Prometheus 保留多久無關。擁有者任何一個 Oracle／DB2 資料庫沒有回應
-      # （liveness 查詢的 query_timestamp 90 秒沒動）時，擁有者所有宣告都不響，那是各自
-      # DatabaseDown 的事；這是 owner 接受的取捨。以下三件同時成立時也不響：擁有者有一個抓取
-      # 目標 up==0；一小時內在那個位址看過某一種（Oracle 或 DB2）的 liveness 序列（位址確實是
-      # 那種 exporter，不是 port 指到別的、剛好掛著的 target）；擁有者在 _expected_exporters
-      # 宣告了同一種。這時是 exporter 掛了，TenantExporterAbsent（同租戶還有別的 target 在時是
-      # TenantExporterReplicaDown）已經指名它，這兩條都讀那個宣告。宣告不帶 exporter，所以一台
-      # 掛就讓擁有者所有宣告都不響。互斥寫在 expr 裡而不靠 Alertmanager inhibit，理由同 Rule B。
-      # 抓取目標整個被移除（連 up 都沒有）時照響；exporter 停超過一小時，在最後一筆 liveness
-      # 樣本後 1 小時 30 分照響。30 分鐘同 PartitionOwnerUnmatched。擁有者維護中時不響。
+      # 以下兩種情況，只有「一小時內由那台 exporter 送出過」的資料庫的宣告不響，擁有者其餘
+      # 宣告照響：那台 exporter 的資料庫沒有回應（liveness 查詢的 query_timestamp 90 秒沒動），
+      # 那是 DatabaseDown 的事；或那台 exporter 本身掛了：抓取目標 up==0、一小時內在那個位址
+      # 看過某一種（Oracle 或 DB2）的 liveness 序列（位址確實是那種 exporter，不是 port 指到
+      # 別的、剛好掛著的 target）、擁有者在 _expected_exporters 宣告了同一種，這時
+      # TenantExporterAbsent（同租戶還有別的 target 在時是 TenantExporterReplicaDown）已經指名
+      # 它，這兩條都讀那個宣告。「誰送過哪個資料庫」讀上面的 record。互斥寫在 expr 裡而不靠
+      # Alertmanager inhibit，理由同 Rule B。抓取目標整個被移除（連 up 都沒有）時照響；
+      # 停超過一小時的，在最後一筆樣本後 1 小時 30 分照響。30 分鐘同 PartitionOwnerUnmatched。
+      # 擁有者維護中時不響。
       # da_cluster: tenant-wide by-drops-cluster (tenant,db_name) — 宣告是租戶的、不分叢集（ADR-040）：任一叢集送著擁有者帶這個 db_name 的序列，都算這個資料庫在
       # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 抓取目標 up==0 也不分叢集：任一叢集抓這個位址失敗，就交給 exporter 告警
       # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 一小時內在任一叢集看過這個位址的 liveness 序列，就算位址是那種 exporter 的
+      # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 資料庫沒有回應也不分叢集：任一叢集上那台 exporter 的 liveness 查詢沒動，就交給 DatabaseDown
+      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name) — 資料庫沒有回應時，一小時內在任一叢集由那台 exporter 送出過的資料庫都不響
+      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name) — exporter 掛了時，一小時內在任一叢集由那台 exporter 送出過的資料庫都不響
       - alert: PartitionOwnerDatabaseUnseen
         expr: |
           (
@@ -454,15 +464,29 @@ groups:
           )
           unless on(tenant, db_name)
           max by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_used_percent)
-          unless on(tenant)
+          unless on(tenant, db_name)
           (
-            (query_interval{query="oracle_liveness", job="tenant-exporters"} unless on(tenant, instance, da_cluster) (changes(query_timestamp{query="oracle_liveness", job="tenant-exporters"}[90s]) > 0))
-            or
-            (query_interval{query="db2_liveness", job="tenant-exporters"} unless on(tenant, instance, da_cluster) (changes(query_timestamp{query="db2_liveness", job="tenant-exporters"}[90s]) > 0))
+            max by(tenant, db_name) (
+              max_over_time(tenant_instance:partition_db_name:present[1h])
+              and on(tenant, instance)
+              (
+                max by(tenant, instance) (
+                  (query_interval{query="oracle_liveness", job="tenant-exporters"} unless on(tenant, instance, da_cluster) (changes(query_timestamp{query="oracle_liveness", job="tenant-exporters"}[90s]) > 0))
+                  or
+                  (query_interval{query="db2_liveness", job="tenant-exporters"} unless on(tenant, instance, da_cluster) (changes(query_timestamp{query="db2_liveness", job="tenant-exporters"}[90s]) > 0))
+                )
+              )
+            )
           )
-          unless on(tenant)
+          unless on(tenant, db_name)
           (
-            max by(tenant, instance) (up{job="tenant-exporters"} == 0) and on(tenant, instance) max by(tenant, instance) (((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="oracle"})) or ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="db2"})))
+            max by(tenant, db_name) (
+              max_over_time(tenant_instance:partition_db_name:present[1h])
+              and on(tenant, instance)
+              (
+                max by(tenant, instance) (up{job="tenant-exporters"} == 0) and on(tenant, instance) max by(tenant, instance) (((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="oracle"})) or ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters"}[1h])) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="db2"})))
+              )
+            )
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

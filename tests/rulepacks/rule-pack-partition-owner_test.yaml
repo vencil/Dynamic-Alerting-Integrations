@@ -23,12 +23,17 @@
 #      database of the owner answers: PartitionOwnerDatabaseUnseen fires,
 #      Unmatched does not.
 #   D3. One database of the owner does not answer (its liveness query stopped
-#      succeeding), or the owner is in maintenance: neither fires.
+#      succeeding): only the declarations of what its exporter served within
+#      the hour are held back; a typo on another exporter fires. An owner in
+#      maintenance: neither fires.
 #   E. DB2 takes the same join.
 #   F. Two owners scrape one address and hand one partition to one tenant.
 #   G. The owner's exporters are not scraped at all: DatabaseUnseen fires.
 #   H. Two databases of the owner share a db_name (two Oracle DBIDs):
 #      PartitionOwnerDatabaseAmbiguous fires for a declared name only.
+#   I–I8. An exporter of the owner is down: DatabaseUnseen leaves the
+#      databases it served within the hour to the exporter alert, when the
+#      owner declares that pack in _expected_exporters, and fires for the rest.
 #
 # The expressions are generated (scripts/tools/_lib_partition_owner.py);
 # tests/rulepacks/test_partition_owner.py holds them to the generator.
@@ -306,11 +311,12 @@ tests:
               owner: ""
               tier: ""
 
-  # D3: the owner's DB2 exporter answers but its database does not (the
-  # liveness query's query_timestamp stopped moving; no tablespace series):
-  # none of the owner's declarations fires, the Oracle typo included — the
-  # owner accepts that (#4581); DB2DatabaseDown says so. t-maint's entries
-  # match nothing, but it is in maintenance. Nothing fires.
+  # D3: the owner's DB2 exporter answers but its database stops at 10m (the
+  # liveness query's query_timestamp stops moving; SAMPLE's tablespace series
+  # go). SAMPLE's declaration does not fire: that exporter served SAMPLE
+  # within the hour, and DB2DatabaseDown says so. The Oracle typo ORCLX is on
+  # another exporter, whose database answers, and fires. t-maint's entries
+  # match nothing, but it is in maintenance.
   - interval: 1m
     input_series:
       - series: 'query_interval{tenant="t-owner", instance="ora-1:9161", job="tenant-exporters", query="oracle_liveness"}'
@@ -320,7 +326,9 @@ tests:
       - series: 'query_interval{tenant="t-owner", instance="db2-1:9560", job="tenant-exporters", query="db2_liveness"}'
         values: '15x40'
       - series: 'query_timestamp{tenant="t-owner", instance="db2-1:9560", job="tenant-exporters", query="db2_liveness"}'
-        values: '0x40'
+        values: '0+60x10 600x30'
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="USERSPACE1", db_name="SAMPLE"}'
+        values: '50x10 stale'
       - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
         values: '85x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="SAMPLE", tablespace="USERSPACE1", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
@@ -336,9 +344,11 @@ tests:
       - series: 'user_state_filter{tenant="t-maint", filter="maintenance"}'
         values: '1x40'
     promql_expr_test:
-      - expr: count(ALERTS{alertname=~"PartitionOwnerUnmatched|PartitionOwnerDatabaseUnseen"})
+      - expr: count by(alertname, db_name) (ALERTS{alertstate="firing", alertname=~"PartitionOwnerUnmatched|PartitionOwnerDatabaseUnseen"})
         eval_time: 35m
-        exp_samples: []
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerDatabaseUnseen", db_name="ORCLX"}'
+            value: 1
 
   # E: DB2 takes the same join, and its threshold is the partition tenant's;
   # both pureScale members' series move.
@@ -467,24 +477,35 @@ tests:
 
   # I: the owner's Oracle exporter (serving ORCL) is scraped and stops
   # answering at 5m: ORCL's series go. TenantExporterAbsent fires (for: 3m);
-  # DatabaseUnseen (for: 30m) does not, because a target of the owner that
-  # served the Oracle liveness series is at up==0 and the owner declares
-  # oracle: the exporter alert names it.
+  # DatabaseUnseen (for: 30m) does not, because that target served the Oracle
+  # liveness series and ORCL within the hour, is at up==0, and the owner
+  # declares oracle: the exporter alert names it. An hour after the last
+  # sample that stops holding it back, and it fires 30m later (1h30m).
   - interval: 1m
     input_series:
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
-        values: '1x50'
+        values: '1x110'
       - series: 'tenant_expected_exporter{tenant="t-owner", pack="oracle", expected_cluster=""}'
-        values: '1x50'
+        values: '1x110'
       - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
-        values: '1x4 0x46'
+        values: '1x4 0x106'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+        values: '10x4 stale'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporterAbsent"})
         eval_time: 45m
         exp_samples:
           - labels: '{alertname="TenantExporterAbsent", tenant="t-owner"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PartitionOwnerDatabaseUnseen"})
+        eval_time: 93m
+        exp_samples: []
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PartitionOwnerDatabaseUnseen"})
+        eval_time: 100m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerDatabaseUnseen", tenant="t-owner"}'
             value: 1
 
   # I2: the same, but the scrape target is removed (no up series after 5m):
@@ -500,6 +521,8 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 stale'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+        values: '10x4 stale'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporterAbsent"})
         eval_time: 45m
@@ -518,6 +541,8 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x46'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+        values: '10x4 stale'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
         eval_time: 45m
@@ -537,6 +562,8 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x46'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+        values: '10x4 stale'
       - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
         values: '1x50'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
@@ -588,6 +615,8 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x46'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+        values: '10x4 stale'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
         eval_time: 45m
@@ -610,6 +639,8 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x106'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+        values: '10x4 stale'
       - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora-new:9161"}'
         values: '_x5 1x105'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora-new:9161"}'
@@ -633,4 +664,37 @@ tests:
         eval_time: 95m
         exp_samples:
           - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
+            value: 1
+
+  # I8: two Oracle exporters of the owner, ora serving ORCL and ora2 serving
+  # ORCL2; ora stops at 5m. Its declaration (ORCL) does not fire; the typo
+  # ORCLX does, because ora never served it: one down exporter holds back
+  # only the databases it served.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x50'
+      - series: 'da_partition_owner{tenant="t-owner", db_name="ORCLX", tablespace="APP_B", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x50'
+      - series: 'tenant_expected_exporter{tenant="t-owner", pack="oracle", expected_cluster=""}'
+        values: '1x50'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 stale'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
+        values: '1x4 0x46'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+        values: '10x4 stale'
+      - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
+        values: '1x50'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
+        values: '1x50'
+      - series: 'query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
+        values: '0+60x50'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL2", dbid="2"}'
+        values: '10x50'
+    promql_expr_test:
+      - expr: count by(alertname, db_name) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*"})
+        eval_time: 45m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerDatabaseUnseen", db_name="ORCLX"}'
             value: 1

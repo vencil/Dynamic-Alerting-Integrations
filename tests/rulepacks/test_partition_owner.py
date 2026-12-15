@@ -68,7 +68,8 @@ def _copy_registry(root: Path) -> None:
 
 def test_rule_exprs_are_fresh():
     exprs = po.rule_exprs()
-    assert len(exprs) == sum(len(r) for r in po.PARTITION_METRICS.values()) + len(ALERTS)
+    # One tablespace record per partition metric, the databases record, the alerts.
+    assert len(exprs) == sum(len(r) for r in po.PARTITION_METRICS.values()) + 1 + len(ALERTS)
     for (pack, kind, name), want in exprs.items():
         matches = [r for r in _rules(ROOT / pack) if r.get(kind) == name]
         assert len(matches) == 1, (pack, kind, name)
