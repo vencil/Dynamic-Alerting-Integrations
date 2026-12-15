@@ -415,6 +415,15 @@ class TestPageMarkupIsTokenized:
                      id="javascript-url-with-a-tab-inside-the-scheme"),
         pytest.param('<button ONCLICK="fetch(&quot;tokens.css&quot;)">x</button>',
                      id="uppercase-handler-name"),
+        pytest.param('<input onfocus="fetch(&quot;tokens.css&quot;)">', id="any-on-handler"),
+        # A literal C0 control: Python's decoder drops `&#1;`, so the
+        # browser's leading-control strip is only reachable this way.
+        pytest.param('<a href="\x01\x0bjavascript:fetch(&quot;tokens.css&quot;)">x</a>',
+                     id="javascript-url-after-c0-controls"),
+        pytest.param('<a href="java&#10;script:fetch(&quot;tokens.css&quot;)">x</a>',
+                     id="javascript-url-with-a-newline-inside-the-scheme"),
+        pytest.param('<form action="javascript:fetch(&quot;tokens.css&quot;)"></form>',
+                     id="javascript-url-in-form-action"),
     ])
     def test_a_value_the_browser_runs_is_decoded_and_read(self, markup):
         urls = [u for _e, u in gate.extract_references(self.PAGE, markup)]
@@ -428,6 +437,14 @@ class TestPageMarkupIsTokenized:
         pytest.param('<div data-x="fetch(&quot;tokens.css&quot;)">x</div>', id="data-attr"),
         pytest.param('<a href="notjavascript:fetch(&quot;tokens.css&quot;)">x</a>',
                      id="javascript-not-the-scheme"),
+        pytest.param('<a href="javascript-fetch(&quot;tokens.css&quot;)">x</a>',
+                     id="javascript-without-the-colon"),
+        pytest.param('<input value="javascript:fetch(&quot;tokens.css&quot;)">',
+                     id="javascript-url-in-an-attribute-never-followed"),
+        pytest.param('<meta name="x" content="&lt;link href=&quot;tokens.css&quot;&gt;">',
+                     id="content-is-not-a-handler"),
+        pytest.param('<iframe src="data:text/html,&lt;img src=&quot;tokens.css&quot;&gt;"></iframe>',
+                     id="data-url"),
     ])
     def test_a_value_the_browser_never_runs_is_not_read_as_a_load(self, markup):
         """Decoded markup in a value the browser neither runs nor renders is

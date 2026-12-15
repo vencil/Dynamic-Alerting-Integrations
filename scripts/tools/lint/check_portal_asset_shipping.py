@@ -49,7 +49,8 @@ assignments, and resource-loading tags (`_LOAD_ATTR`). Two readers run and
 either one's reading counts (#4867 L1): patterns over the raw text (the load
 sites, and tags with a tag pattern, `_JS_TAG_RE`), and the standard library's
 HTML tokenizer over a page, whose tags (quoting, entities, attribute order
-decoded), `<script>` bodies and attribute values are read too. The tokenizer
+decoded), `<script>` bodies and the attribute values a browser runs or
+renders (`_runs_or_renders`) are read too. The tokenizer
 is not a browser's (no script double-escape state; older releases misread
 `<!-->`), so it only adds: a shape it misreads still reaches the raw-text
 reader. A Python whose tokenizer fails the probe of early-ending comments is
@@ -248,15 +249,27 @@ class TokenizerUnfit(RuntimeError):
 
 
 _C0_AND_SPACE = "".join(map(chr, range(0x21)))
+# Attributes whose value is a URL a browser follows (navigates, submits,
+# frames): a `javascript:` URL in one of them runs.
+_URL_ATTRS = frozenset({"href", "src", "action", "formaction", "xlink:href"})
 
 
 def _runs_or_renders(name: str, value: str) -> bool:
     """True for an attribute value the browser executes or renders as a
-    document: an event handler (`on…`), `srcdoc`, or a `javascript:` URL.
-    The scheme is read as a browser reads it: leading C0 controls and spaces
-    are dropped and tabs / newlines inside it ignored."""
+    document: an event handler (every one is named `on…`; a non-standard
+    `on…` name is read too), `srcdoc`, or a `javascript:` URL in an attribute
+    the browser follows (:data:`_URL_ATTRS`). The scheme is read as a browser
+    reads it: leading C0 controls and spaces are dropped, tabs and newlines
+    inside it ignored, case ignored.
+
+    Not read: a value a page's own script copies into the DOM (`data-tpl`
+    then `innerHTML = el.dataset.tpl`) — the browser loads that only through
+    the script, which this gate does not trace; write such markup in the
+    script itself, where it is read."""
     if name.startswith("on") or name == "srcdoc":
         return True
+    if name not in _URL_ATTRS:
+        return False
     scheme = re.sub(r"[\t\n\r]", "", value.lstrip(_C0_AND_SPACE))
     return scheme[:11].lower() == "javascript:"
 
@@ -552,8 +565,8 @@ def extract_references(rel_path: str, text: str, *,
     ``/assets/jsx-loader.html``.
 
     An HTML page (``.html``, what :func:`scan_files` reads) is tokenized (:class:`_PageReader`): its
-    tags are read from the markup, its ``<script>`` bodies and attribute values
-    as JavaScript text, and, when *base* is not given, each ``<base href>`` adds
+    tags are read from the markup, its ``<script>`` bodies and the attribute
+    values :func:`_runs_or_renders` names as JavaScript text, and, when *base* is not given, each ``<base href>`` adds
     a base its relative URLs are also resolved against (:func:`_page_bases`).
     Raises :class:`TokenizerUnfit` when this Python's tokenizer cannot be
     trusted with comments.
@@ -605,8 +618,9 @@ def extract_references(rel_path: str, text: str, *,
 
     # Two readers, and what either reads counts. The raw text is read as
     # before (every load-site pattern and tag pattern over the whole file);
-    # a page is also tokenized, and its tags, `<script>` bodies and attribute
-    # values (decoded: `onclick="fetch(&quot;x.json&quot;)"`) are read too.
+    # a page is also tokenized, and its tags, `<script>` bodies and the
+    # attribute values a browser runs or renders (decoded:
+    # `onclick="fetch(&quot;x.json&quot;)"`) are read too.
     # html.parser is not a browser's tokenizer (no script double-escape
     # state, older releases misread `<!-->`), so it only ever adds to what
     # the raw text gives: a misreading can over-check, never hide a load
