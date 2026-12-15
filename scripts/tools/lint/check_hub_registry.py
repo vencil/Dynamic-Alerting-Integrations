@@ -5,8 +5,11 @@ The Hub (docs/interactive/index.html) draws its role entries, its task
 cards and every tool card from docs/assets/tool-registry.yaml (through the
 build's dist/tool-registry.json). The page cannot tell a missing translation
 or an unknown icon from a real value: it shows the English text in Chinese
-mode, a blank icon, or a tag like ``c-3`` that only means something inside
-the team. This lint refuses those in the registry, where they are written.
+mode, or a blank icon. This lint refuses those in the registry, where they
+are written. Internal codes in the published text (a tag like ``PR-12``) are
+the codename gates' (``check_codename_leak.py``, ``check_codename_gate.py``),
+which read every field the build publishes of the registry (#4850): one set
+of rules, not a second one here.
 
 What it checks
 --------------
@@ -16,13 +19,11 @@ What it checks
 2. Every tool's ``title`` and ``desc`` have a non-empty ``en`` and ``zh``;
    ``tags`` is ``{en: [...], zh: [...]}`` with the same number of non-empty
    tags in each language.
-3. No tag is an internal code (``c-3``, ``adr-024``, ``s6b``, ``PR-12``,
-   ``TRK-9``, ``#123``): a reader outside the team cannot use it.
-4. Every tool's ``icon`` is a key of ``icons``, and every ``icons`` key has
+3. Every tool's ``icon`` is a key of ``icons``, and every ``icons`` key has
    a ``.card-icon.<key>`` style in the Hub.
-5. ``journey_phase`` is one the Hub has a section for (``internal`` tools are
+4. ``journey_phase`` is one the Hub has a section for (``internal`` tools are
    kept out of the public Hub, so they need none).
-6. ``roles``: each has ``role`` (not ``all``: ``?role=all`` is the Hub's
+5. ``roles``: each has ``role`` (not ``all``: ``?role=all`` is the Hub's
    "every tool" value), an ``icon`` (the glyph the getting-started wizard
    shows on the role's card: one short symbol, no letters or digits),
    ``title``/``desc`` in both languages, an ``audience`` and exactly three
@@ -80,13 +81,6 @@ ROLE_ICON_MAX_CHARS = 4
 _KEYCAP = re.compile("[0-9#*]\ufe0f?\u20e3")
 LANGS = ("en", "zh")
 
-# Internal codes: work-package ids (c-3, c-7b, s6b), ADR / PR / tracking
-# numbers and bare issue references.
-_INTERNAL_TAG = re.compile(
-    r"^(c-\d+[a-z]?|s\d+[a-z]?|adr-?\d+|pr-?\d+|trk-?\d+|#\d+)$", re.IGNORECASE
-)
-
-
 def _bilingual(value: object) -> bool:
     return isinstance(value, dict) and all(
         isinstance(value.get(lang), str) and value[lang].strip() for lang in LANGS
@@ -116,10 +110,6 @@ def _check_tool(tool: dict, icons: dict, issues: list[str]) -> None:
             for tag in tags[lang]:
                 if not isinstance(tag, str) or not tag.strip():
                     issues.append(f"{where}: an empty `tags.{lang}` entry")
-                elif _INTERNAL_TAG.match(tag.strip()):
-                    issues.append(
-                        f"{where}: tag {tag!r} is an internal code — readers outside "
-                        f"the team cannot use it")
 
     icon = tool.get("icon")
     if icon not in icons:
@@ -230,8 +220,7 @@ def main() -> int:
     parser = ToolArgumentParser(
         description=(
             "Check what the Hub reads from docs/assets/tool-registry.yaml: "
-            "en/zh titles, descriptions and tags, no internal-code tags, known "
-            "icons, and three public tasks and a glyph icon per role entry "
+            "en/zh titles, descriptions and tags, known icons, and three public tasks and a glyph icon per role entry "
             "(no role named all)."
         ),
     )
@@ -252,8 +241,7 @@ def main() -> int:
     for issue in issues:
         print(f"  - {issue}")
     print(
-        "\nFix: give each text an en and a zh, drop internal-code tags, use an "
-        "icon listed under `icons:` (and style it in the Hub), and point each "
+        "\nFix: give each text an en and a zh, use an icon listed under `icons:` (and style it in the Hub), and point each "
         "role's three tasks at public tools that role's audience can see; give "
         "each role a glyph `icon:` and a name other than `all`."
     )
