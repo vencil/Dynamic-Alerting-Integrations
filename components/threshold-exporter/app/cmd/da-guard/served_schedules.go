@@ -366,7 +366,7 @@ func daySegments(cuts, ends []int, passes []map[string]map[string]reading, gathe
 		case gerr != "":
 			seg.Error = gerr
 		case served:
-			seg.Value = jsonFloat(r.value)
+			seg.Value = r.value
 			sev := r.severity
 			seg.Severity = &sev
 			seg.Series = r.series
@@ -385,7 +385,7 @@ func daySegments(cuts, ends []int, passes []map[string]map[string]reading, gathe
 func sameAsValues(tenant string, tv servedTenantValues, piece map[string]reading) error {
 	for k, sev := range tv.Severities {
 		r, ok := piece[k]
-		if !ok || r.severity != sev || jsonFloat(r.value) != tv.Values[k] || !sameSeries(r.series, tv.Series[k]) {
+		if !ok || r.severity != sev || tv.Values[k] != any(r.value) || !sameSeries(r.series, tv.Series[k]) {
 			return fmt.Errorf("internal: tenant %s: key %q: the schedule reading at --at differs from the served value", tenant, k)
 		}
 	}
