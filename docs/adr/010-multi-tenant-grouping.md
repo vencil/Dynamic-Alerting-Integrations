@@ -9,13 +9,13 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-04-06
-updated_at: 2026-11-28
+updated_at: 2026-12-15
 ---
 # ADR-010: Multi-Tenant Grouping Architecture
 
 > **Language / 語言：** **中文 (Current)** | [English](./010-multi-tenant-grouping.en.md)
 
-**決策摘要**：自訂群組定義在 `_groups.yaml`（現存於 tenant-api 的 state store，不在 conf.d/，見下方狀態），成員是一份明列的租戶 ID 清單，透過 tenant-api 的群組 API 管理，群組定義的寫入不走 PR（見 [ADR-011](011-pr-based-write-back.md)）。同時在租戶的 `_metadata` 加上 environment、region、domain 等欄位，供 API 與 UI 篩選；這些欄位不加進 `tenant_metadata_info` 的標籤。租戶跑哪些 exporter 不屬於 metadata，由頂層的 `_expected_exporters` 宣告。
+**決策摘要**：自訂群組定義在 `_groups.yaml`（現存於 tenant-api 的 state store，不在 conf.d/，見下方狀態），成員是一份明列的租戶 ID 清單，透過 tenant-api 的群組 API 管理，群組定義的寫入不走 PR（見 [ADR-011](011-pr-based-write-back.md)）。成員用 `PUT`／`DELETE /api/v1/groups/{id}/members/{tenant}` 逐一增刪；群組本身的 PUT 只用來建立群組或修改 label、description、filters。同時在租戶的 `_metadata` 加上 environment、region、domain 等欄位，供 API 與 UI 篩選；這些欄位不加進 `tenant_metadata_info` 的標籤。租戶跑哪些 exporter 不屬於 metadata，由頂層的 `_expected_exporters` 宣告。
 
 ## 狀態
 
@@ -24,6 +24,8 @@ updated_at: 2026-11-28
 **2026-10-11**：`_groups.yaml` 移出 conf.d/，改存 tenant-api 的 state store（Kubernetes 上是 `tenant-api-state` ConfigMap 的同名 key，單機是一個目錄），寫入改為對 ConfigMap `resourceVersion` 的 compare-and-swap，不再產生 git commit；群組紀錄因此沒有 git 歷史，改以每次寫入的結構化 `state_write` 日誌稽核（[#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)）。下文的儲存位置、寫入模式與後果已照此更新。
 
 **2026-11-02**：`tenant_metadata_info` 不再 join 進告警，告警的 annotation 改為查詢它（[#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)）；「名詞」一節的說明照此更新，本 ADR 的決策不變。
+
+**2026-12-14**：成員改成逐一增刪的子資源，既有群組的 PUT 不再接受 `members`；群組的 PUT 與 DELETE 可帶 `X-DA-Base-Hash` 做樂觀並行控制（[#4839](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4839)）。第 2 到 4 節與後果照此更新。
 
 ## 名詞
 
@@ -93,27 +95,33 @@ groups:
 | 面向 | 決策 | 理由 |
 |------|------|------|
 | 儲存位置 | tenant-api state store 的 `_groups.yaml` 紀錄 | 群組是 tenant-api 自己的紀錄，不是租戶設定 |
-| 成員模式 | 明列的 `members[]` 清單 | 可預測、可 review、可 diff |
-| 寫入模式 | state store 的讀改寫：對 ConfigMap `resourceVersion` 做 compare-and-swap，輸掉並行寫入就以最新內容重算 | 並行編輯不同群組不會互相覆蓋 |
+| 成員模式 | 明列的 `members[]` 清單；每個成員須是可寫入的租戶 id、不重複，群組至少有一個成員 | 可預測、可 review、可 diff |
+| 成員增刪 | 子資源，一次加入或移除一個成員，不整份取代 | 權限只看那一個成員；同時有人增刪別的成員也不會互相覆蓋 |
+| 寫入模式 | state store 的讀改寫：對 ConfigMap `resourceVersion` 做 compare-and-swap，輸掉並行寫入就以最新內容重算；群組的 PUT 與 DELETE 另可帶 `X-DA-Base-Hash`（見第 3 節） | 並行編輯不同群組不會互相覆蓋 |
 | ID 格式 | `[a-z0-9\-_]`，最長 128 字元 | 可以直接當 YAML key 與 URL 路徑片段 |
 
 ### 3. tenant-api 的群組 API
 
 | Method | Path | 權限 | 說明 |
 |--------|------|-----------|------|
-| GET | `/api/v1/groups` | read | 列出所有群組 |
-| GET | `/api/v1/groups/{id}` | read | 取得單一群組 |
-| PUT | `/api/v1/groups/{id}` | write | 建立或更新群組 |
-| DELETE | `/api/v1/groups/{id}` | write | 刪除群組 |
+| GET | `/api/v1/groups` | 對至少一個成員有 read | 列出看得到的群組，每個群組只列呼叫端讀得到的成員 |
+| GET | `/api/v1/groups/{id}` | 同上 | 取得單一群組與它的 `source_hash`；看不到的群組回 404，與不存在的群組相同 |
+| PUT | `/api/v1/groups/{id}` | 建立：對每個成員有 write；修改：對至少一個成員有 write | 建立群組（須帶成員），或修改 label、description、filters；既有群組帶 `members` 回 400 |
+| DELETE | `/api/v1/groups/{id}` | 對每個成員有 write | 刪除群組 |
+| PUT | `/api/v1/groups/{id}/members/{tenant}` | 對該租戶有 write，且看得到群組 | 加入一個成員；已是成員時同樣回 200，不寫入 |
+| DELETE | `/api/v1/groups/{id}/members/{tenant}` | 同上 | 移除一個成員；它是唯一成員時回 409 `GROUP_LAST_MEMBER`，要改成刪除整個群組 |
 | POST | `/api/v1/groups/{id}/batch` | read（路由）+ 逐一檢查成員的 write | 對群組成員批量操作 |
+
+**並行控制**：GET 回的 `source_hash` 只涵蓋 label、description、filters。PUT 或 DELETE 把它放在 `X-DA-Base-Hash` 送回時，若這三個欄位在讀取之後被別人改過，就回 409 `CONFLICT` 並附上 `current_source_hash`，什麼都不寫；沒帶就不檢查。成員增刪不帶雜湊：每次只動一個成員，而且重送結果相同（冪等），不會蓋掉別人同時做的變更。
 
 ### 4. UI 的群組管理（tenant-manager.jsx）
 
-- 群組側欄：顯示群組清單、成員數，以及建立與刪除操作。
+- 群組側欄與詳情面板：側欄顯示群組清單與成員數，並可建立群組；選定群組後，詳情面板提供改名、加入選取的租戶、移除成員與刪除群組。
 - 群組篩選：點選群組就過濾租戶清單。
 - 多維度篩選：可依 environment、domain、宣告的 exporter 種類等過濾，其中 domain 與 exporter 種類的下拉選單由租戶的資料動態產生。
 - 依權限顯示：呼叫 `/api/v1/me` 取得權限，沒有寫入權限時，群組的建立、刪除等寫入操作直接隱藏（不是灰掉）。
-- 寫入回 409 時，提示設定已被別人更新、請重新整理後再試。
+- 成員逐一加入或移除。移除成員與刪除群組在 tenant-api 確認後，提供 10 秒的 Undo，做法是送出反向請求。畫面只看得到呼叫端讀得到的成員，所以「最後一個成員」交給 tenant-api 判定，畫面不自行擋。
+- 改名與刪除會帶上 `source_hash`。回 409 時重新讀取群組，在確認對話框列出差異，讓使用者選擇把自己的修改套到目前版本，或保留對方的版本、不送出。
 
 ### 範例：群組不影響 `/metrics`，新欄位不進 `tenant_metadata_info`
 
@@ -175,13 +183,17 @@ user_threshold{component="rabbitmq",metric="node_mem_percent",severity="warning"
 **要承擔的**
 
 - 群組紀錄沒有 git 歷史，也不經 PR review。
+- 一次請求只能增刪一個成員；要換掉一整批成員得逐一呼叫。
+- 修改群組的 label、description、filters 只要對一個成員有寫入權；刪除群組則要對每個成員都有寫入權，因為它一次拿掉全部成員。
+- 群組的雜湊不涵蓋成員：讀取之後有人增刪成員，修改與刪除照樣通過。
+- 在成員格式檢查加上之前存下的不合法成員（例如 `../x`、`_defaults`）沒有 API 能單獨拿掉：成員子資源的路由不收這種 id，既有群組的 PUT 又不收 `members`。要清掉，可由對 `*` 有寫入權的管理者刪除群組再重建，或直接編輯 `tenant-api-state` ConfigMap。
 
 **風險與緩解**
 
 | 風險 | 緩解 |
 |------|------|
-| 多人同時編輯 `_groups.yaml` 造成衝突 | compare-and-swap 重試；重試用盡回 409 要求重試 |
-| 群組成員引用了不存在的租戶 ID | 寫入時不驗證（軟引用） |
+| 多人同時編輯 `_groups.yaml` 造成衝突 | 成員逐一增刪、冪等；修改與刪除可帶 `X-DA-Base-Hash`，欄位已被改過時回 409；state store 層 compare-and-swap 重試，重試用盡回 409 要求重試 |
+| 群組成員引用了不存在的租戶 ID | 寫入時只檢查 id 格式，不檢查租戶是否存在（軟引用） |
 | metadata 欄位變多讓 YAML 變冗長 | 新欄位全部選填，沒設 metadata 的租戶不受影響 |
 
 **尚未提供的**
@@ -196,6 +208,7 @@ user_threshold{component="rabbitmq",metric="node_mem_percent",severity="warning"
 - `components/tenant-api/internal/handler/group.go` — 群組 CRUD handler
 - `components/tenant-api/internal/handler/group_batch.go` — 群組批量操作 handler
 - `tools/portal/src/interactive/tools/tenant-manager.jsx` — UI
+- `tools/portal/src/interactive/tools/tenant-manager/hooks/useGroupMutations.js` — UI 的群組寫入（建立、改名、增刪成員、刪除、Undo、衝突處理）
 - `scripts/tools/dx/generate_tenant_metadata.py` — 產生租戶元資料（含多維度分組）
 
 ## 相關

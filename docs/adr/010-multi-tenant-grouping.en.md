@@ -9,7 +9,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./010-multi-tenant-grouping.md)
 
-**Decision in brief**: custom groups are defined in `_groups.yaml` (now kept in tenant-api's state store, not in conf.d/; see Status), with members given as an explicit list of tenant IDs; they are managed through tenant-api's group API, and writes of group definitions do not go through a PR (see [ADR-011](011-pr-based-write-back.md)). In addition, tenant `_metadata` gains fields such as environment, region, and domain for filtering in the API and UI; these fields are not added as labels of `tenant_metadata_info`. Which exporters a tenant runs is not metadata: it is declared in the top-level `_expected_exporters`.
+**Decision in brief**: custom groups are defined in `_groups.yaml` (now kept in tenant-api's state store, not in conf.d/; see Status), with members given as an explicit list of tenant IDs; they are managed through tenant-api's group API, and writes of group definitions do not go through a PR (see [ADR-011](011-pr-based-write-back.md)). Members are added and removed one at a time with `PUT`/`DELETE /api/v1/groups/{id}/members/{tenant}`; a PUT of the group itself only creates a group or edits its label, description and filters. In addition, tenant `_metadata` gains fields such as environment, region, and domain for filtering in the API and UI; these fields are not added as labels of `tenant_metadata_info`. Which exporters a tenant runs is not metadata: it is declared in the top-level `_expected_exporters`.
 
 ## Status
 
@@ -18,6 +18,8 @@ lang: en
 **2026-10-11**: `_groups.yaml` moved out of conf.d/ into tenant-api's state store (a key of the same name in the `tenant-api-state` ConfigMap on Kubernetes, a directory on a single host). Writes are a compare-and-swap on the ConfigMap's `resourceVersion` and no longer produce a git commit, so group records have no git history; each write is audited by a structured `state_write` log event instead ([#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)). The storage, write model and consequences below are updated to match.
 
 **2026-11-02**: `tenant_metadata_info` is no longer joined into alerts; alert annotations query it instead ([#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)). The "Terms" entry is updated to match; this ADR's decision is unchanged.
+
+**2026-12-14**: members became a sub-resource added and removed one at a time, and a PUT of an existing group no longer accepts `members`; group PUT and DELETE take `X-DA-Base-Hash` for optimistic concurrency ([#4839](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4839)). Sections 2 to 4 and the consequences are updated to match.
 
 ## Terms
 
@@ -87,27 +89,33 @@ groups:
 | Aspect | Decision | Rationale |
 |--------|----------|-----------|
 | Storage location | The `_groups.yaml` record in tenant-api's state store | Groups are tenant-api's own records, not tenant config |
-| Membership model | Explicit `members[]` list | Predictable, reviewable, diffable |
-| Write model | The state store's read-modify-write: a compare-and-swap on the ConfigMap's `resourceVersion`, recomputed on fresh content when it loses to a concurrent write | Concurrent edits to different groups do not overwrite each other |
+| Membership model | Explicit `members[]` list; each member must be a writable tenant id, listed once, and a group has at least one member | Predictable, reviewable, diffable |
+| Member changes | A sub-resource: one member added or removed at a time, never the whole list replaced | Permission is judged on that one member; concurrent changes to other members do not overwrite each other |
+| Write model | The state store's read-modify-write: a compare-and-swap on the ConfigMap's `resourceVersion`, recomputed on fresh content when it loses to a concurrent write; group PUT and DELETE can also send `X-DA-Base-Hash` (see section 3) | Concurrent edits to different groups do not overwrite each other |
 | ID format | `[a-z0-9\-_]`, at most 128 characters | Usable directly as a YAML key and a URL path segment |
 
 ### 3. tenant-api group API
 
 | Method | Path | Permission | Description |
 |--------|------|-----------|-------------|
-| GET | `/api/v1/groups` | read | List all groups |
-| GET | `/api/v1/groups/{id}` | read | Get one group |
-| PUT | `/api/v1/groups/{id}` | write | Create or update a group |
-| DELETE | `/api/v1/groups/{id}` | write | Delete a group |
+| GET | `/api/v1/groups` | read on at least one member | List the groups the caller can see, each with only the members the caller can read |
+| GET | `/api/v1/groups/{id}` | Same | Get one group and its `source_hash`; a group the caller cannot see is a 404, the same as a missing one |
+| PUT | `/api/v1/groups/{id}` | Create: write on every member; edit: write on at least one member | Create a group (members required), or edit its label, description and filters; `members` on an existing group is a 400 |
+| DELETE | `/api/v1/groups/{id}` | write on every member | Delete a group |
+| PUT | `/api/v1/groups/{id}/members/{tenant}` | write on that tenant, and a group the caller can see | Add one member; a tenant that is already a member gets the same 200 with nothing written |
+| DELETE | `/api/v1/groups/{id}/members/{tenant}` | Same | Remove one member; the group's only member is a 409 `GROUP_LAST_MEMBER`: delete the whole group instead |
 | POST | `/api/v1/groups/{id}/batch` | read (route) + write checked per member | Batch operation on the group's members |
+
+**Concurrency**: the `source_hash` GET returns covers label, description and filters only. When PUT or DELETE sends it back as `X-DA-Base-Hash` and someone has changed those three fields since, the answer is 409 `CONFLICT` with `current_source_hash`, and nothing is written; without the header there is no check. Member changes carry no hash: each touches one member and gives the same result when repeated (idempotent), so it cannot overwrite a concurrent change.
 
 ### 4. Group management in the UI (tenant-manager.jsx)
 
-- Group sidebar: shows the list of groups, member counts, and create and delete actions.
+- Group sidebar and detail panel: the sidebar lists the groups and their member counts and creates groups; for the selected group, the detail panel offers rename, adding the selected tenants, removing a member, and deleting the group.
 - Group filter: clicking a group filters the tenant list.
 - Multi-dimensional filters: the list can be filtered by environment, domain, the declared exporter kinds, and other fields; the domain and exporter-kind dropdowns are generated from the tenants' data.
 - Permission-aware display: the UI calls `/api/v1/me` for the caller's permissions, and without write permission the group create and delete actions are hidden (not greyed out).
-- When a write returns 409, the UI says the configuration was updated by someone else and asks the user to refresh and retry.
+- Members are added or removed one at a time. Once tenant-api confirms removing a member or deleting a group, the UI offers Undo for 10 seconds, which sends the reverse request. The UI shows only the members the caller can read, so tenant-api, not the UI, decides what counts as the last member.
+- Rename and delete send the `source_hash`. On a 409 the UI reads the group again, lists what differs in the confirmation dialog, and lets the user apply their change to the current version or keep the other version and send nothing.
 
 ### Example: groups leave `/metrics` unchanged, and the new fields stay out of `tenant_metadata_info`
 
@@ -169,13 +177,17 @@ Structured fields (environment, domain) suit UI filtering better than free-form 
 **What we accept**
 
 - Group records have no git history and get no PR review.
+- One request adds or removes one member; replacing a whole set of members takes one call per member.
+- Editing a group's label, description and filters needs write on one member; deleting a group needs write on every member, because it removes them all at once.
+- The group hash does not cover members: a member added or removed after the caller read the group does not stop an edit or a delete.
+- Invalid members stored before member ids were checked (for example `../x`, `_defaults`) cannot be removed on their own through the API: the member routes refuse such ids, and a PUT of an existing group refuses `members`. To clear them, an admin with write on `*` can delete the group and create it again, or the `tenant-api-state` ConfigMap can be edited directly.
 
 **Risks and mitigations**
 
 | Risk | Mitigation |
 |------|-----------|
-| Concurrent edits to `_groups.yaml` conflict | Compare-and-swap retries; once retries run out, 409 asks the caller to retry |
-| A group member refers to a tenant ID that does not exist | Not validated on write (a soft reference) |
+| Concurrent edits to `_groups.yaml` conflict | Members change one at a time, idempotently; edits and deletes can send `X-DA-Base-Hash` and get a 409 when the fields have changed; the state store compare-and-swap retries, and once retries run out, 409 asks the caller to retry |
+| A group member refers to a tenant ID that does not exist | Only the id format is checked on write, not whether the tenant exists (a soft reference) |
 | More metadata fields make the YAML verbose | All new fields are optional; tenants without metadata are unaffected |
 
 **Not yet provided**
@@ -190,6 +202,7 @@ Structured fields (environment, domain) suit UI filtering better than free-form 
 - `components/tenant-api/internal/handler/group.go` — group CRUD handlers
 - `components/tenant-api/internal/handler/group_batch.go` — group batch handler
 - `tools/portal/src/interactive/tools/tenant-manager.jsx` — the UI
+- `tools/portal/src/interactive/tools/tenant-manager/hooks/useGroupMutations.js` — the UI's group writes (create, rename, members, delete, Undo, conflicts)
 - `scripts/tools/dx/generate_tenant_metadata.py` — generates tenant metadata (including multi-dimensional grouping)
 
 ## Related
