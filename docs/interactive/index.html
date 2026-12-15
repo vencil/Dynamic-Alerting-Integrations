@@ -1459,7 +1459,8 @@
 
   launchBtn.addEventListener('click', function() {
     if (selected.length < 2) return;
-    window.location.href = '../assets/jsx-loader.html?flow=custom&tools=' + selected.join(',') + '&lang=' + lang;
+    window.location.href = '../assets/jsx-loader.html?flow=custom&tools=' +
+      encodeURIComponent(selected.join(',')) + '&lang=' + encodeURIComponent(lang);
   });
 
   render();

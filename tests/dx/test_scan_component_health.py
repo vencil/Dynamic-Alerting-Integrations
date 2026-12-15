@@ -400,3 +400,36 @@ class TestHexCountsFromSuppressions:
         rules = json.loads((sch.REPO / "tools/portal/eslint-rules/ratchet-rules.json")
                            .read_text(encoding="utf-8"))["rules"]
         assert sch.HEX_RULE in rules and sch.PALETTE_RULE in rules
+
+
+# ---------------------------------------------------------------------------
+# px counts (#4867 L3): one definition, ESLint's da/no-hardcoded-px. The
+# scanner matched `<digits>px` in the file text itself, which counted the
+# `1px solid` borders the rule allows and missed `fontSize: 12` and `px(12)`.
+# ---------------------------------------------------------------------------
+class TestPxCountsFromSuppressions:
+    def test_scanner_defines_no_px_pattern(self):
+        assert not hasattr(sch, "_PX_RE")
+        source = Path(sch.__file__).read_text(encoding="utf-8")
+        assert "px\\b" not in source and "\\d*px" not in source, (
+            "scan_component_health.py defines a px pattern again; read "
+            "da/no-hardcoded-px's counts (load_px_counts) instead")
+
+    def test_reads_the_px_rule_only(self, tmp_path):
+        p = tmp_path / "s.json"
+        p.write_text(
+            '{"src/a.jsx": {"da/no-hardcoded-px": {"count": 4},'
+            ' "da/no-hardcoded-hex": {"count": 2}}}', encoding="utf-8")
+        assert sch.load_px_counts(p) == {"tools/portal/src/a.jsx": 4}
+
+    def test_scan_uses_the_suppressions_count(self, scan_env, monkeypatch):
+        monkeypatch.setattr(sch, "load_px_counts", lambda: {
+            "docs/interactive/tools/ActiveTool.jsx": 5})
+        data = sch.scan(today=datetime(2026, 4, 19, tzinfo=timezone.utc))
+        by_key = {r["key"]: r for r in data["tools"]}
+        assert by_key["active-tool"]["px_hardcoded"] == 5
+
+    def test_the_rule_is_ratcheted(self):
+        rules = json.loads((sch.REPO / "tools/portal/eslint-rules/ratchet-rules.json")
+                           .read_text(encoding="utf-8"))["rules"]
+        assert sch.PX_RULE in rules

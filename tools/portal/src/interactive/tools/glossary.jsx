@@ -61,11 +61,11 @@ export default function GlossaryPage() {
   });
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
+    <div className="min-h-screen bg-[color:var(--da-color-bg)] p-8">
       <div className="max-w-4xl mx-auto">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">{t('互動式術語表', 'Interactive Glossary')}</h1>
-          <p className="text-slate-600">{t(`${GLOSSARY.length} 個平台術語，可搜尋、可篩選`, `${GLOSSARY.length} platform terms — searchable and filterable`)}</p>
+          <h1 className="text-3xl font-bold text-[color:var(--da-color-fg)] mb-2">{t('互動式術語表', 'Interactive Glossary')}</h1>
+          <p className="text-[color:var(--da-color-muted)]">{t(`${GLOSSARY.length} 個平台術語，可搜尋、可篩選`, `${GLOSSARY.length} platform terms — searchable and filterable`)}</p>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 mb-6">
@@ -74,45 +74,46 @@ export default function GlossaryPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('搜尋術語...', 'Search terms...')}
-            className="flex-1 px-4 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white"
+            aria-label={t('搜尋術語', 'Search terms')}
+            className="flex-1 px-4 py-2 rounded-lg border border-[color:var(--da-color-surface-border)] text-sm text-[color:var(--da-color-fg)] focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)] bg-[color:var(--da-color-surface)]"
           />
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
             aria-label={t('依分類篩選', 'Filter by category')}
-            className="px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+            className="px-3 py-2 rounded-lg border border-[color:var(--da-color-surface-border)] text-sm text-[color:var(--da-color-fg)] bg-[color:var(--da-color-surface)] focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
           >
             <option value="all">{t('所有分類', 'All Categories')}</option>
             {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
 
-        <div className="text-xs text-slate-500 mb-4">{filtered.length} / {GLOSSARY.length} {t('術語', 'terms')}</div>
+        <div className="text-xs text-[color:var(--da-color-muted)] mb-4">{filtered.length} / {GLOSSARY.length} {t('術語', 'terms')}</div>
 
         <div className="space-y-2">
           {filtered.map(g => (
-            <div key={g.term} className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div key={g.term} className="bg-[color:var(--da-color-surface)] rounded-xl border border-[color:var(--da-color-surface-border)] overflow-hidden">
               <button
                 onClick={() => toggle(g.term)}
-                className="w-full text-left p-4 flex items-center justify-between hover:bg-slate-50 transition-colors"
+                className="w-full text-left p-4 flex items-center justify-between hover:bg-[color:var(--da-color-surface-hover)] transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-500">{g.category}</span>
-                  <span className="font-semibold text-slate-900">{g.term}</span>
+                  <span className="text-xs font-medium px-2 py-0.5 rounded bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]">{g.category}</span>
+                  <span className="font-semibold text-[color:var(--da-color-fg)]">{g.term}</span>
                 </div>
-                <span className="text-slate-400 text-sm">{expanded.has(g.term) ? '▲' : '▼'}</span>
+                <span className="text-[color:var(--da-color-muted)] text-sm">{expanded.has(g.term) ? '▲' : '▼'}</span>
               </button>
               {expanded.has(g.term) && (
-                <div className="px-4 pb-4 border-t border-slate-100 pt-3">
-                  <p className="text-sm text-slate-700 leading-relaxed mb-3">{g.def}</p>
+                <div className="px-4 pb-4 border-t border-[color:var(--da-color-surface-border)] pt-3">
+                  <p className="text-sm text-[color:var(--da-color-fg)] leading-relaxed mb-3">{g.def}</p>
                   {g.related && g.related.length > 0 && (
                     <div className="mb-3">
-                      <span className="text-xs font-semibold text-slate-500">{t('相關', 'Related')}: </span>
+                      <span className="text-xs font-semibold text-[color:var(--da-color-muted)]">{t('相關', 'Related')}: </span>
                       {g.related.map(r => (
                         <button
                           key={r}
                           onClick={() => { setSearch(r); setSelectedCategory('all'); }}
-                          className="text-xs text-blue-600 hover:underline mr-2"
+                          className="text-xs text-[color:var(--da-color-accent)] hover:underline mr-2"
                         >{r}</button>
                       ))}
                     </div>
@@ -120,7 +121,7 @@ export default function GlossaryPage() {
                   {g.tryLink && (
                     <a
                       href={g.tryLink}
-                      className="inline-block text-xs px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                      className="inline-block text-xs px-3 py-1.5 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg hover:bg-[color:var(--da-color-accent-hover)] transition-colors"
                     >
                       {t('試試看 →', 'Try it →')}
                     </a>
