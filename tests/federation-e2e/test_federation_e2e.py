@@ -13,7 +13,7 @@ import json
 import re
 import time
 
-from helpers import (RENDERED, assert_eventually, expect_positive,
+from helpers import (RENDERED, REVOKED_FILE, assert_eventually, expect_positive,
                      expect_status, fresh_rsa_pem, gateway_request,
                      audit_counter, query, reconciler_read,
                      result_series, sign_token, tenants_in, write_revoked)
@@ -106,7 +106,7 @@ def test_s4_revocation_propagation(gateway_url, signer):
     gateway revocation LOGIC; the kubelet projected-volume swap is out of
     scope (README §fidelity boundary)."""
     token_id, token = signer("s4-revoke")
-    revoked_file = RENDERED / "revoked.txt"
+    revoked_file = REVOKED_FILE
 
     # The token works before revocation.
     expect_status(query(gateway_url, token, "process_open_fds"), 200)
@@ -322,7 +322,7 @@ def test_s10_contract_violating_revoked_set_is_refused(gateway_url, signer):
     """
     kept_id, kept_tok = signer("s10-contract")     # revoked BEFORE the tamper
     ghost_id, ghost_tok = signer("s10-contract")   # only ever in a bad line
-    revoked_file = RENDERED / "revoked.txt"
+    revoked_file = REVOKED_FILE
     interval = _reload_interval()
     settle = interval * 2 + 1.5
 
@@ -410,7 +410,7 @@ def test_s11_legal_revoked_set_parses_identically_on_both_ends(gateway_url,
     id_x, tok_x = signer("s11-equiv")
     id_y, tok_y = signer("s11-equiv")
     id_z, tok_z = signer("s11-equiv")   # never revoked — the negative control
-    revoked_file = RENDERED / "revoked.txt"
+    revoked_file = REVOKED_FILE
 
     # One entry LF-terminated, one CRLF-terminated: one file, both endings.
     legal = id_x + "\n" + id_y + "\r\n"
@@ -430,3 +430,64 @@ def test_s11_legal_revoked_set_parses_identically_on_both_ends(gateway_url,
         assert id_z not in tokens
     finally:
         write_revoked(revoked_file, "")
+
+
+def test_s12_missing_revoked_file_keeps_the_last_loaded_set(gateway_url,
+                                                            signer):
+    """S12 — the revoked file disappears (#996, ADR-028 §相鄰破口).
+
+    Deleting or unmounting the projected key is the documented way to
+    un-revoke tokens. Under the chart default `revokedSet.onMissing: keep` the
+    gateway keeps the set it last loaded, so a token revoked before the file
+    vanished stays 403 — the same disposition S10 asserts for a refused file.
+    Before #996 this branch cleared the set and the token went back to 200.
+
+    The harness renders the chart default, so only `keep` is observable here;
+    `deny` and `allow` differ from it only on a worker that never loaded a set
+    (cold start) or by clearing, and are not exercised against real Envoy.
+
+    Non-vacuity: the 403 during the missing phase is held across two reload
+    intervals, and the control at the end (an empty file put back takes
+    effect) shows reloads were happening throughout — so "still 403" is the
+    KEPT set, not a reload that never ran.
+    """
+    kept_id, kept_tok = signer("s12-missing")
+    _, free_tok = signer("s12-missing")      # never revoked
+    away = REVOKED_FILE.with_name("revoked.txt.away")
+    interval = _reload_interval()
+    settle = interval * 2 + 1.5
+
+    lua = (RENDERED / "revoked_check.lua").read_text(encoding="utf-8")
+    assert 'local ON_MISSING = "keep"' in lua, \
+        "S12 asserts the keep posture; the harness no longer renders it"
+
+    expect_status(query(gateway_url, kept_tok, "process_open_fds"), 200)
+    try:
+        write_revoked(REVOKED_FILE, kept_id + "\n")
+        assert_eventually(
+            lambda: expect_status(
+                query(gateway_url, kept_tok, "process_open_fds"), 403),
+            timeout=8.0, interval=1.0, desc="revoked set takes effect")
+
+        # The file vanishes from the mounted directory.
+        REVOKED_FILE.rename(away)
+        time.sleep(settle)
+        assert query(gateway_url, kept_tok, "process_open_fds"
+                     ).status_code == 403, \
+            "file gone: the previously revoked token was released (set cleared)"
+        assert query(gateway_url, free_tok, "process_open_fds"
+                     ).status_code == 200, \
+            "file gone: a token that was never revoked is refused"
+
+        # Control — an empty file put back is loaded: reloads were running.
+        away.unlink()
+        write_revoked(REVOKED_FILE, "")
+        assert_eventually(
+            lambda: expect_status(
+                query(gateway_url, kept_tok, "process_open_fds"), 200),
+            timeout=8.0, interval=1.0,
+            desc="the restored (empty) file is loaded again")
+    finally:
+        if away.exists():
+            away.unlink()
+        write_revoked(REVOKED_FILE, "")

@@ -10,6 +10,9 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 RENDERED = Path(__file__).resolve().parent / "rendered"
+# The metrics gateway mounts the DIRECTORY rendered/revoked/ at /etc/revoked
+# (docker-compose.yml), so the file can be made to disappear (S12, #996).
+REVOKED_FILE = RENDERED / "revoked" / "revoked.txt"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Client-side timeout. The gateway route timeout is 30s; allow margin.
