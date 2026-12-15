@@ -88,6 +88,9 @@ def stubs(monkeypatch):
     monkeypatch.setattr(tr, "query_prometheus_range_rows",
                         lambda url, promql, *a, **k: [({}, [
                             (1_700_000_000.0 + 60 * i, 40.0) for i in range(2000)])])
+    # The run's preflight sample count (#4764): no tenant has a series, so
+    # each batch's rows (labelled with no tenant here) send every query alone.
+    monkeypatch.setattr(tr, "prometheus_instant", lambda url, promql, *a, **k: [])
 
 
 def _args(conf_d: Path) -> argparse.Namespace:

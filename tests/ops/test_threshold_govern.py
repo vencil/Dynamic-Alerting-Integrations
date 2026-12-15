@@ -616,8 +616,9 @@ class TestNotMeasured:
         captured = capsys.readouterr()
         err = captured.err.strip().splitlines()
         assert err[-1].startswith(
-            "ERROR: 2 threshold(s) not measured (the query failed, or rows the da_cluster "
-            "label does not tell apart); the report is partial (first: db-a/mysql_connections:")
+            "ERROR: 2 threshold(s) not measured (the query failed or was not asked once "
+            "Prometheus stopped answering, or rows the da_cluster label does not tell "
+            "apart); the report is partial (first: db-a/mysql_connections:")
         if json_output:
             assert json.loads(captured.out)["status"] == "partial"
 
