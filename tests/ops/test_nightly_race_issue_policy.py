@@ -1285,14 +1285,15 @@ def test_raw_stream_is_uploaded_for_human_triage() -> None:
 # ---------------------------------------------------------------------------
 # -short split between nightly and PR CI (#2977 option A, #3180)
 # ---------------------------------------------------------------------------
-# Tests that honour testing.Short() (e.g. pkg/parsetree's byte-boundary
-# search) run reduced in the nightly (otherwise -count=10 blows the 30m
-# per-package timeout) and in full in PR CI, once per PR. cmd/da-guard's
-# exhaustive matrices no longer shrink under -short: they split themselves
-# between the -count repetitions (testutil.RepetitionShard). Both halves are
-# pinned here, because each half alone is a silent regression: nightly losing
-# -short times out again, and PR CI gaining -short drops the full sets from
-# EVERY gate with nothing red.
+# Tests that honour testing.Short() (outside benchmarks, now only the
+# vendored yaml.v3 TestLimits) run reduced in the nightly (otherwise
+# -count=10 blows the 30m per-package timeout) and in full in PR CI, once per
+# PR. threshold-exporter's exhaustive tests (cmd/da-guard's matrices,
+# pkg/parsetree's byte-boundary payloads) no longer shrink under -short: they
+# split themselves between the -count repetitions (testutil.RepetitionShard).
+# Both halves are pinned here, because each half alone is a silent
+# regression: nightly losing -short times out again, and PR CI gaining -short
+# drops the full sets from EVERY gate with nothing red.
 
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 EXPORTER_WORKDIR = "components/threshold-exporter/app"
