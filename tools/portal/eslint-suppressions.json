@@ -51,7 +51,7 @@
   },
   "src/interactive/tools/capacity-planner.jsx": {
     "da/no-tailwind-palette": {
-      "count": 55
+      "count": 10
     }
   },
   "src/interactive/tools/cicd-setup-wizard.jsx": {
@@ -79,12 +79,7 @@
   },
   "src/interactive/tools/deployment-wizard.jsx": {
     "da/no-tailwind-palette": {
-      "count": 10
-    }
-  },
-  "src/interactive/tools/glossary.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 25
+      "count": 2
     }
   },
   "src/interactive/tools/health-dashboard.jsx": {

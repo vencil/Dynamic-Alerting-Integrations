@@ -19,7 +19,11 @@
  * The pages: the Hub (every tool, and a two-role view), and tools that each
  * stand for a kind — a guided flow (wizard), the live/demo tenant manager,
  * a calculator, an editor, an animated replay. Each is scanned in a state
- * with its results on screen, not only its first paint.
+ * with its results on screen, not only its first paint. Then the tools
+ * #4838 brought in: the capacity planner (its estimates), config-lint (the
+ * sample's findings), the deployment wizard (its first step, and the values
+ * it generates at the end of a Tier 2 run, two different screens) and the
+ * glossary (a term opened).
  */
 import { test, expect, Locator, Page } from '@playwright/test';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
@@ -73,6 +77,48 @@ const TARGETS: Target[] = [
       await openTool(page, 'alert-timeline');
       await page.getByRole('button', { name: /Play/ }).click();
       await expect(page.getByRole('button', { name: /Pause/ })).toBeVisible();
+    },
+  },
+  {
+    name: 'capacity-planner',
+    open: (page) => openTool(page, 'capacity-planner', (p) => p.getByRole('heading', { name: 'Resource Estimation Details' })),
+  },
+  {
+    name: 'config-lint',
+    // The sample YAML is linted on load: a finding card is the result.
+    open: (page) => openTool(page, 'config-lint', (p) => p.getByRole('alert', { name: 'Lint findings' }).locator('> div').first()),
+  },
+  {
+    name: 'deployment-wizard',
+    open: (page) => openTool(page, 'deployment-wizard', (p) => p.getByRole('heading', { name: 'Choose Deployment Tier' })),
+  },
+  {
+    name: 'deployment-wizard, values generated',
+    // Through every step of Tier 2 (it adds the auth step and a second
+    // chart) to the generated values: the steps and the result are
+    // different screens, so each is scanned.
+    open: async (page) => {
+      await openTool(page, 'deployment-wizard', (p) => p.getByRole('heading', { name: 'Choose Deployment Tier' }));
+      await page.getByRole('button', { name: /Tier 2/ }).click();
+      const next = page.getByTestId('deployment-next');
+      for (const heading of ['Choose Environment', 'Choose Tenant Count', 'Choose OAuth2 Provider', 'Select Rule Packs']) {
+        await next.click();
+        await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      }
+      await page.getByRole('button', { name: /MariaDB/ }).click();
+      await next.click();
+      await expect(page.getByRole('heading', { name: 'Review Summary' })).toBeVisible();
+      await page.getByRole('button', { name: /Generate Output/ }).click();
+      await expect(page.getByRole('heading', { name: 'Generated Helm Values' })).toBeVisible();
+    },
+  },
+  {
+    name: 'glossary',
+    // One term opened: its definition, related links and "Try it" link.
+    open: async (page) => {
+      await openTool(page, 'glossary', (p) => p.getByRole('combobox', { name: 'Filter by category' }));
+      await page.getByRole('button', { name: /^Core\s*Rule Pack/ }).click();
+      await expect(page.getByRole('link', { name: /Try it/ })).toBeVisible();
     },
   },
 ];
