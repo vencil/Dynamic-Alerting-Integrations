@@ -180,6 +180,7 @@ function YamlValidatorTab() {
         onChange={(e) => setYaml(e.target.value)}
         className="w-full h-64 font-mono text-sm p-3 border rounded-lg bg-[color:var(--da-color-surface-hover)] focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)] focus:border-[color:var(--da-color-accent)]"
         placeholder={t('貼入 tenant YAML...', 'Paste tenant YAML...')}
+        aria-label={t('租戶設定 YAML', 'Tenant config YAML')}
       />
 
       <button

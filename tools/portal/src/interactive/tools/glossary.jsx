@@ -74,6 +74,7 @@ export default function GlossaryPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('搜尋術語...', 'Search terms...')}
+            aria-label={t('搜尋術語', 'Search terms')}
             className="flex-1 px-4 py-2 rounded-lg border border-[color:var(--da-color-surface-border)] text-sm text-[color:var(--da-color-fg)] focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)] bg-[color:var(--da-color-surface)]"
           />
           <select

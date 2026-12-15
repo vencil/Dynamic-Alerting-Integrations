@@ -24,9 +24,10 @@ export default function PromQLTester() {
 
         {/* Query input */}
         <div className="bg-[color:var(--da-color-surface)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6 mb-6">
-          <label className="text-sm font-semibold text-[color:var(--da-color-fg)] block mb-2">{t('PromQL 表達式', 'PromQL Expression')}</label>
+          <label htmlFor="promql-query-input" className="text-sm font-semibold text-[color:var(--da-color-fg)] block mb-2">{t('PromQL 表達式', 'PromQL Expression')}</label>
           <div className="flex gap-3">
             <input
+              id="promql-query-input"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
