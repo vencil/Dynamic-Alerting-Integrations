@@ -794,11 +794,16 @@ func PutGroupMember(d *Deps) http.HandlerFunc {
 // the same 200 with nothing written. Permission and the 404 as
 // PutGroupMember. The group's only member is a 409 GROUP_LAST_MEMBER and
 // nothing is written (#3123: no empty group) — delete the group instead.
+// The route takes {tenant} by the read rule, not the write rule PUT holds a
+// new member to (#4866): a stored member may be an existing tenant the write
+// rule refuses (ADR-035), and it must stay removable.
 //
 // @Summary     Remove a member from a group
 // @Description Removes the tenant from the group (#4839); a tenant that is not a member is the same 200 with nothing
 // @Description written. Needs write permission on that tenant, and a group the caller can see. The group's only member
 // @Description is refused with 409 GROUP_LAST_MEMBER: delete the group with DELETE /api/v1/groups/{id} instead.
+// @Description The tenant id is checked as a read checks it, not as adding a member does: a stored member whose id
+// @Description predates the tenant-id grammar (or is the reserved batch) can be removed, though it cannot be added.
 // @Tags        groups
 // @Produce     json
 // @Param       id     path     string true "Group ID"

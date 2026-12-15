@@ -1,7 +1,9 @@
 package groups
 
-// #4866: ParseConfig drops a stored member no write would accept, and a
-// member listed twice, logging one line per drop.
+// #4866: ParseConfig drops a stored member the read rule refuses
+// (confd.ValidateTenantID) and a member listed twice, logging one line per
+// drop. A member only the write rule refuses — an existing tenant outside the
+// id grammar, or the reserved `batch` — is a real tenant and is kept.
 
 import (
 	"bytes"
@@ -10,6 +12,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/vencil/tenant-api/internal/platform"
 )
@@ -47,7 +51,7 @@ func parseLogged(t *testing.T, data string) (*GroupsConfig, []droppedLine) {
 	return cfg, lines
 }
 
-func TestParseConfig_DropsUnwritableAndDuplicateMembers(t *testing.T) {
+func TestParseConfig_DropsInvalidAndDuplicateMembers(t *testing.T) {
 	t.Parallel()
 	cfg, lines := parseLogged(t, `groups:
   mixed:
@@ -60,12 +64,17 @@ func TestParseConfig_DropsUnwritableAndDuplicateMembers(t *testing.T) {
       - p-two
       - p-ok
       - Team_A
+      - a/b
+      - ""
+      - Team_A
   clean:
     label: Clean
     members: [a, b]
 `)
-	if got, want := cfg.Groups["mixed"].Members, []string{"p-ok", "p-two"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("mixed members = %q, want %q (first occurrence kept, order unchanged)", got, want)
+	// Team_A and batch are refused by the write rule only: tenants that may
+	// exist, kept.
+	if got, want := cfg.Groups["mixed"].Members, []string{"p-ok", platform.BatchTenantID, "p-two", "Team_A"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("mixed members = %q, want %q (read-rule refusals and repeats dropped, first occurrence kept, order unchanged)", got, want)
 	}
 	if got, want := cfg.Groups["clean"].Members, []string{"a", "b"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("clean members = %q, want %q", got, want)
@@ -78,9 +87,10 @@ func TestParseConfig_DropsUnwritableAndDuplicateMembers(t *testing.T) {
 	}{
 		{"../x", 1, "path separators"},
 		{"_defaults", 2, "reserved control file"},
-		{platform.BatchTenantID, 3, "is reserved"},
 		{"p-ok", 5, "already members[0]"},
-		{"Team_A", 6, "is not valid"},
+		{"a/b", 7, "path separators"},
+		{"", 8, "must not be empty"},
+		{"Team_A", 9, "already members[6]"},
 	}
 	if len(lines) != len(want) {
 		t.Fatalf("got %d log lines, want %d: %+v", len(lines), len(want), lines)
@@ -133,7 +143,11 @@ func TestParseConfig_CleanRecordLogsNothing(t *testing.T) {
 	if len(lines) != 0 {
 		t.Errorf("clean record logged %d lines: %+v", len(lines), lines)
 	}
-	if got := cfg.Groups["production-dba"].Members; !reflect.DeepEqual(got, []string{"db-a", "db-b"}) {
-		t.Errorf("members = %q", got)
+	var raw GroupsConfig
+	if err := yaml.Unmarshal([]byte(sampleGroupsYAML), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cfg.Groups, raw.Groups) {
+		t.Errorf("parsed groups = %+v, want them as written %+v", cfg.Groups, raw.Groups)
 	}
 }

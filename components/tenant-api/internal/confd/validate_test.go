@@ -16,7 +16,7 @@ func TestValidateTenantID(t *testing.T) {
 		wantErr bool
 	}{
 		// Valid
-		{"db-a", false},
+		{"tenant-a", false},
 		{"prod-mariadb-01", false},
 		{"tenant_123", false},
 
@@ -75,7 +75,7 @@ func TestValidateTenantID_AcceptedIDsAreTenantFiles(t *testing.T) {
 
 	// Explicit corpus — includes the shapes a hand-rolled check tends to miss.
 	corpus := []string{
-		"db-a", "prod-01", "tenant_123", // accepted, real tenants
+		"tenant-a", "prod-01", "tenant_123", // accepted, real tenants
 		"_", "_rbac", "_domain_policy", "_defaults", // reserved: must be rejected
 		".git", ".hidden", "..", // hidden / traversal
 		"a/b", "a\\b", "", "a..b", // separators / empty / embedded ".."
@@ -111,7 +111,7 @@ func TestValidateTenantID_AcceptedIDsAreTenantFiles(t *testing.T) {
 // scanned-file namespace have come apart, which is the #1911 family shape.
 func TestValidateTenantIDAgreesWithTheSharedPredicate(t *testing.T) {
 	corpus := []string{
-		"", "db-a", "Upper", "a/b", `a\b`, "..", "../x", "a/../b", "a..b", "...",
+		"", "tenant-a", "Upper", "a/b", `a\b`, "..", "../x", "a/../b", "a..b", "...",
 		"/abs", "_defaults", ".hidden", "x.yaml", "x.yml", " ", "a b", "日本語",
 		"a.", ".", "..a", "a..", "UPPER.YAML", "x/", "/", `\`, "a-b_c.d",
 	}
@@ -146,7 +146,7 @@ func TestValidateTenantIDAgreesWithTheSharedPredicate(t *testing.T) {
 func TestValidateWritableTenantID(t *testing.T) {
 	t.Parallel()
 	for id, wantErr := range map[string]bool{
-		"db-a": false, "a": false, "010": false, strings.Repeat("a", 63): false,
+		"tenant-a": false, "a": false, "010": false, strings.Repeat("a", 63): false,
 		// ADR-035: accepted by the #2341 R8 rule, refused by DNS-1123.
 		"UPPER": true, "tenant_123": true, "-x": true, "x-": true, strings.Repeat("a", 64): true,
 		"": true, "bad tenant": true, "Bad_Tenant!": true, "a.b": true, "tenänt": true,

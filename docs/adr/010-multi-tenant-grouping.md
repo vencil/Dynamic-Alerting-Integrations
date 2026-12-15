@@ -27,7 +27,7 @@ updated_at: 2026-12-15
 
 **2026-12-14**：成員改成逐一增刪的子資源，既有群組的 PUT 不再接受 `members`；群組的 PUT 與 DELETE 可帶 `X-DA-Base-Hash` 做樂觀並行控制（[#4839](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4839)）。第 2 到 4 節與後果照此更新。
 
-**2026-12-15**：讀取群組紀錄時，成員改用寫入新成員的同一條規則檢查，不合法或重複的成員在讀取時丟掉並記日誌（[#4866](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4866)）。後果與風險表照此更新。
+**2026-12-15**：讀取群組紀錄時，已存的成員以讀取租戶時的 id 規則檢查，不合法或重複的成員在讀取時丟掉並記日誌；移除單一成員的路由也改用這條規則，id 不合現行格式的既有成員因此可以移除（[#4866](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4866)）。第 3 節、後果與風險表照此更新。
 
 ## 名詞
 
@@ -111,7 +111,7 @@ groups:
 | PUT | `/api/v1/groups/{id}` | 建立：對每個成員有 write；修改：對至少一個成員有 write | 建立群組（須帶成員），或修改 label、description、filters；既有群組帶 `members` 回 400 |
 | DELETE | `/api/v1/groups/{id}` | 對每個成員有 write | 刪除群組 |
 | PUT | `/api/v1/groups/{id}/members/{tenant}` | 對該租戶有 write，且看得到群組 | 加入一個成員；已是成員時同樣回 200，不寫入 |
-| DELETE | `/api/v1/groups/{id}/members/{tenant}` | 同上 | 移除一個成員；它是唯一成員時回 409 `GROUP_LAST_MEMBER`，呼叫端須改為刪除整個群組 |
+| DELETE | `/api/v1/groups/{id}/members/{tenant}` | 同上 | 移除一個成員；它是唯一成員時回 409 `GROUP_LAST_MEMBER`，呼叫端須改為刪除整個群組。`{tenant}` 照讀取租戶的規則檢查，所以 id 不合現行格式（例如 `Team_A`）或為保留名 `batch` 的既有成員也能移除；加入成員則照寫入規則，這類 id 回 400 |
 | POST | `/api/v1/groups/{id}/batch` | read（路由）+ 逐一檢查成員的 write | 對群組成員批量操作 |
 
 **並行控制**：GET 回的 `source_hash` 只涵蓋 label、description、filters。PUT 或 DELETE 把它放在 `X-DA-Base-Hash` 送回時，若這三個欄位在讀取之後被別人改過，就回 409 `CONFLICT` 並附上 `current_source_hash`，什麼都不寫；沒帶就不檢查。成員增刪不帶雜湊：每次只動一個成員，而且重送結果相同（冪等），不會蓋掉別人同時做的變更。
@@ -181,7 +181,7 @@ user_threshold{component="rabbitmq",metric="node_mem_percent",severity="warning"
 **得到的**
 
 - 每次群組寫入留一筆結構化 `state_write` 日誌（key、author）。
-- 讀取群組紀錄時，每個成員都以寫入新成員的同一條規則檢查：必須是可寫入的租戶 id，且同一群組內不重複。不符的成員（例如 `../x`、`_defaults`、保留名 `batch`，或第二次出現的同一租戶）在讀取時丟掉，每丟一個記一行警告日誌，寫明群組 id、成員、位置與理由；重複的成員保留第一次出現的那個，其餘成員順序不變。這種成員可能來自加上成員檢查之前的寫入、手改的 `tenant-api-state` ConfigMap，或原樣匯入的 `conf.d/_groups.yaml`。不另做遷移：下一次寫入群組紀錄（任何一個群組的寫入都會重建整份紀錄）存回的就是清理後的版本。
+- 讀取群組紀錄時，每個成員都以讀取租戶時的 id 規則檢查：必須是不含路徑分隔符與 `..`、不指向保留控制檔的單純檔名，且同一群組內不重複。不符的成員（例如 `../x`、`_defaults`、空字串，或第二次出現的同一租戶）在讀取時丟掉，每丟一個記一行警告日誌，寫明群組 id、成員、位置與理由；重複的成員保留第一次出現的那個，其餘成員順序不變。這種成員可能來自加上成員檢查之前的寫入、手改的 `tenant-api-state` ConfigMap，或原樣匯入的 `conf.d/_groups.yaml`。不另做遷移：下一次寫入群組紀錄（任何一個群組的寫入都會重建整份紀錄）存回的就是清理後的版本。
 
 **要承擔的**
 
@@ -192,13 +192,14 @@ user_threshold{component="rabbitmq",metric="node_mem_percent",severity="warning"
 - 讀取時丟掉的成員不會出現在 API 回應裡，只留在日誌；要知道紀錄曾帶著哪些成員，得看日誌。
 - 丟掉不合法成員之後，刪除群組只需要對剩下的合法成員有寫入權。不合法的 id 不指向任何租戶，對它要求寫入權並沒有保護任何東西。
 - 全部成員都不合法的群組會變成空群組：只有不受任何範圍限制的平台管理者看得到，也只有這類管理者能刪除。
+- 讀取時不用寫入規則：寫入規則另外拒收 id 不合現行格式（[ADR-035](035-tenant-id-single-source.md)，例如 `Team_A`）與保留名 `batch` 的租戶，而這種租戶可能真的存在、仍讀得到。它們留在群組裡：讀得到它們的人照樣看得到群組，刪除群組照樣要求對它們有寫入權。對該租戶有寫入權的人可以用移除成員的路由把它移除，但移除後無法再加回去。
 
 **風險與緩解**
 
 | 風險 | 緩解 |
 |------|------|
 | 多人同時編輯 `_groups.yaml` 造成衝突 | 成員逐一增刪、冪等；修改與刪除可帶 `X-DA-Base-Hash`，欄位已被改過時回 409；state store 層 compare-and-swap 重試，重試用盡回 409 要求重試 |
-| 群組成員引用了不存在的租戶 ID | 寫入新成員與讀取紀錄時都以同一條規則檢查 id 格式（讀到不合法或重複的成員就丟掉並記日誌），但不檢查租戶是否存在（軟引用） |
+| 群組成員引用了不存在的租戶 ID | 新成員以寫入規則檢查 id 格式，讀取紀錄時以讀取規則檢查（讀到不合法或重複的成員就丟掉並記日誌），但都不檢查租戶是否存在（軟引用） |
 | metadata 欄位變多讓 YAML 變冗長 | 新欄位全部選填，沒設 metadata 的租戶不受影響 |
 
 **尚未提供的**
@@ -210,7 +211,7 @@ user_threshold{component="rabbitmq",metric="node_mem_percent",severity="warning"
 ## 實作位置
 
 - `components/tenant-api/internal/groups/groups.go` — 群組的載入與查詢，含讀取時的成員清理
-- `components/tenant-api/internal/confd/validate.go` — 租戶 id 規則，寫入新成員與讀取紀錄共用同一個函式
+- `components/tenant-api/internal/confd/validate.go` — 租戶 id 的讀取與寫入規則；新增成員用寫入規則，讀取紀錄與移除成員用讀取規則
 - `components/tenant-api/internal/handler/group.go` — 群組 CRUD handler
 - `components/tenant-api/internal/handler/group_batch.go` — 群組批量操作 handler
 - `tools/portal/src/interactive/tools/tenant-manager.jsx` — UI

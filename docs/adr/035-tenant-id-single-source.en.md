@@ -20,6 +20,8 @@ Revised 2026-11-24: rewritten to describe current behavior; the decisions are nu
 
 Revised 2026-12-13: names the portal pages that judge tenant ids with this rule.
 
+Revised 2026-12-15: states which rule tenant-api applies to a group member when it is added, read and removed.
+
 ## Decision
 
 1. **The rule is a DNS-1123 label**: lowercase letters, digits and `-`, 1–63 characters, starting and ending with a letter or digit (the pattern is in section 1).
@@ -85,7 +87,9 @@ The generator, da-guard, tenant-api's write path, the schema, the portal, `scaff
 
 The generator's usual convention for other problems is "log a WARN, skip the item, succeed, and fail only under `--validate`". This is an exception: skipping a route loses no alert, skipping a tenant does. Its alerts fall to the root route's receiver, and the root receiver the repository ships by default is empty, so they are silently dropped. The generator also logs a WARN when the root receiver has no integration.
 
-tenant-api applies the rule on every write path: the enforcement point is `gitops.guardTenantID`, covering PUT, batch writes, group batch writes, custom-alerts, the federation subset and dry-runs; the handler's `ValidateWritableTenantID` returns an early 400. Read paths are not affected: the rule is not put into `confd.IsAddressableTenantID`, which read paths also call. tenant-api has no endpoint to delete or rename a tenant — renames happen in git — so the rule never blocks a rename.
+tenant-api applies the rule on every write path: the enforcement point is `gitops.guardTenantID`, covering PUT, batch writes, group batch writes, custom-alerts, the federation subset and dry-runs; `confd.ValidateWritableTenantID` returns an early 400 in the handler layer. Read paths are not affected: the rule is not put into `confd.IsAddressableTenantID`, which read paths also call; reads use the looser `confd.ValidateTenantID` (the id must be a plain file name with no path separator or `..`, and must not name a reserved control file such as `_defaults`).
+
+A group member falls under one of three cases. Adding a member (the `members` of a new group, the route that adds one member) uses the new rule, so an id such as `Team_A` is refused. When the group record is read, each stored member is judged by the read rule: only a member the read rule also refuses (for example `../x`, `_defaults`, an empty string) is dropped; an existing tenant whose id does not meet the new rule stays a member, whoever can read it still sees the group, and deleting the group still requires write on it. The route that removes one member also uses the read rule, so someone with write on that tenant can remove such a member, though it cannot be added back afterwards. tenant-api has no endpoint to delete or rename a tenant — renames happen in git — so the rule never blocks a rename.
 
 ### 4. The exporter loads the tenant and logs a WARN
 

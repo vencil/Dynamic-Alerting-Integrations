@@ -138,10 +138,12 @@ func TestDeleteGroup_StoredMembersAllWritableDeletes(t *testing.T) {
 	}
 }
 
-// #4866: a stored member no write would accept ("../x", "_defaults") is
-// dropped when the record is read, so the owner of the group's one valid
-// member can delete it — before, the delete demanded write on the invalid
-// ids too, and nobody but a `*` writer could remove the group.
+// #4866: a stored member that names no tenant — the read rule
+// (confd.ValidateTenantID) refuses "../x" and "_defaults" — is dropped when
+// the record is read, so the owner of the group's one valid member can
+// delete it; before, the delete demanded write on those ids too, and nobody
+// but a `*` writer could remove the group. A member only the write rule
+// refuses is kept and still needs write: TestDeleteGroup_LegacyMemberStillNeedsWrite.
 func TestDeleteGroup_InvalidStoredMembersDoNotBlockTheOwner(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, map[string]string{

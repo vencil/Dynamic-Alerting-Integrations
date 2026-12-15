@@ -11,9 +11,11 @@ import (
 
 // The two validators below live here, not in the HTTP handler layer, because
 // the HTTP handlers are not their only caller: groups.ParseConfig judges every
-// stored group member with ValidateWritableTenantID, the same rule
-// PUT /groups judges a new member with, and groups cannot import the handler
-// layer (it is the other way round). One copy of the rule, two callers.
+// stored group member with ValidateTenantID — the rule a read holds a tenant
+// id to, the same one DELETE /groups/{id}/members/{tenant} takes its member
+// by — and groups cannot import the handler layer (it is the other way
+// round). A NEW member is held to ValidateWritableTenantID (PUT /groups, the
+// member PUT). One copy of each rule, every caller.
 
 // ValidateTenantID checks that a tenant ID is safe for use as a filename.
 // Rejects path traversal sequences, slashes, and non-base names.

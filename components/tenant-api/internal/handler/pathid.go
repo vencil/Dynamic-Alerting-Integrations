@@ -108,16 +108,29 @@ const MemberParam = "tenant"
 
 // AcceptPathMember is the route middleware of /groups/{id}/members/{tenant}
 // (#4839): {tenant} decoded exactly once, as AcceptPathID decodes {id}, and
-// checked as a tenant a write may name (confd.ValidateWritableTenantID — the rule
-// every member of a group is held to, memberViolations); otherwise 400. What
-// it accepts, PathMember(r) returns. TestEveryMemberRouteDeclaresIt
-// (cmd/server) fails on a {tenant} route without it.
-func AcceptPathMember() func(http.Handler) http.Handler {
+// checked for kind — TenantWrite or TenantRead, nothing else; otherwise 400.
+// What it accepts, PathMember(r) returns. TestEveryMemberRouteDeclaresIt
+// (cmd/server) fails on a {tenant} route without exactly one, and pins each
+// route's kind.
+//
+// The two member routes ask different things (#4866). Adding a member
+// (PUT) declares TenantWrite: the rule every new member of a group is held to
+// (confd.ValidateWritableTenantID, as memberViolations). Removing one
+// (DELETE) declares TenantRead (confd.ValidateTenantID): a stored member may
+// be an existing tenant the write rule refuses — outside the id grammar
+// (ADR-035: `Team_A`) or the reserved `batch` — and removing it must stay
+// possible; it is the same rule groups.ParseConfig keeps a stored member by.
+// The permission is unchanged: the handler still demands write on that
+// tenant.
+func AcceptPathMember(kind IDKind) func(http.Handler) http.Handler {
+	if kind != TenantRead && kind != TenantWrite {
+		panic(fmt.Sprintf("AcceptPathMember: IDKind %d is not a tenant kind", kind))
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id, err := decodedParam(r, MemberParam)
 			if err == nil {
-				err = confd.ValidateWritableTenantID(id)
+				err = checkID(kind, id)
 			}
 			if err != nil {
 				WriteJSONError(w, r, http.StatusBadRequest, "member tenant: "+err.Error())
