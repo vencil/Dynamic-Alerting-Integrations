@@ -280,11 +280,14 @@ func buildRouter(rd routerDeps) *chi.Mux {
 				Method(http.MethodPost, "/batch", handler.WithQuery(handler.BatchQuery, handler.GroupBatch(deps)))
 
 			// Members one at a time (#4839): write on that tenant, inside the
-			// handler; the group must be visible.
-			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(), anyTenantWrite).
+			// handler; the group must be visible. A new member is held to the
+			// write rule; removing one takes any id a read accepts, so a
+			// stored member the write rule refuses (ADR-035) can be removed
+			// (#4866).
+			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(handler.TenantWrite), anyTenantWrite).
 				Method(http.MethodPut, "/members/{tenant}", handler.WithQuery(handler.NoQuery, handler.PutGroupMember(deps)))
 
-			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(), anyTenantWrite).
+			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(handler.TenantRead), anyTenantWrite).
 				Method(http.MethodDelete, "/members/{tenant}", handler.WithQuery(handler.NoQuery, handler.DeleteGroupMember(deps)))
 		})
 

@@ -20,6 +20,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -139,18 +140,23 @@ func TestPutGroup_EmptyMembersCannotStripAForeignGroup(t *testing.T) {
 	}
 }
 
-// #4839: an edit (label, description, filters) keeps the stored members —
-// a repeat stored before #4801 included — and creating a group is untouched.
+// #4839: an edit (label, description, filters) keeps the stored members, and
+// creating a group is untouched. #4866: a repeat stored before #4801 is
+// dropped when the record is read, so the edit stores the member once; a
+// stored member only the write rule refuses (ADR-035: an id outside the
+// grammar, the reserved `batch`) is a tenant that may exist — the edit
+// neither refuses it nor drops it.
 func TestPutGroup_EditKeepsStoredMembers(t *testing.T) {
 	t.Parallel()
-	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": "groups:\n  g-in:\n    label: In\n    members: [" + orgEnfTenantIn + ", " + orgEnfTenantIn + "]\n"})
+	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": "groups:\n  g-in:\n    label: In\n    members: [" +
+		orgEnfTenantIn + ", " + orgEnfTenantIn + ", Team_A, " + platform.BatchTenantID + "]\n"})
 	d := f.deps()
 
 	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-in", `{"label":"y"}`); w.Code != http.StatusOK {
 		t.Fatalf("edit: status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
-	if got := storedMembers(t, f, "g-in"); len(got) != 2 {
-		t.Errorf("g-in members on disk = %v, want them kept", got)
+	if got, want := storedMembers(t, f, "g-in"), []string{orgEnfTenantIn, "Team_A", platform.BatchTenantID}; !slices.Equal(got, want) {
+		t.Errorf("g-in members on disk = %v, want %v (kept, the repeat dropped)", got, want)
 	}
 	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new", `{"label":"n","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
 		t.Errorf("create: status = %d, want 200; body=%s", w.Code, w.Body.String())

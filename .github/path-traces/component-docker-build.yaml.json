@@ -395,8 +395,6 @@
         "components/tenant-api/internal/handler/request_body_test.go",
         "components/tenant-api/internal/handler/retired_key_gate_test.go",
         "components/tenant-api/internal/handler/routing_unknown_keys_test.go",
-        "components/tenant-api/internal/handler/sanitize.go",
-        "components/tenant-api/internal/handler/sanitize_test.go",
         "components/tenant-api/internal/handler/scope_gap_planes_test.go",
         "components/tenant-api/internal/handler/scope_labels.go",
         "components/tenant-api/internal/handler/scope_metrics.go",
