@@ -86,6 +86,14 @@ const orgMarkStyle = {
   marginLeft: 'var(--da-space-1)',
 };
 
+/** Render one /me metadata axis (accessible_environments / _domains). */
+function scopeAxisText(values) {
+  if (!Array.isArray(values)) return t('（伺服器未回報）', '(not reported)');
+  if (values.includes('*')) return t('全部', 'All');
+  if (values.length === 0) return t('（無）', '(none)');
+  return values.join(t('、', ', '));
+}
+
 /**
  * @param {object} authUser  parsed /api/v1/me body (non-null — the opening
  *                           entry point only renders for an authed user)
@@ -106,15 +114,15 @@ function AccessScopePanel({ authUser, onClose }) {
   const claimKeys = Object.keys(claims).sort();
   const orgKeys = new Set(Array.isArray(authUser.org_claim_keys) ? authUser.org_claim_keys : []);
 
-  // omitempty on the server: nil (= no restriction) serialises to an
-  // absent key, so absent/empty reads as「全部」— the same "no restriction"
-  // fact the authz layer applies.
-  const envText = (authUser.accessible_environments && authUser.accessible_environments.length > 0)
-    ? authUser.accessible_environments.join(t('、', ', '))
-    : t('全部', 'All');
-  const domainText = (authUser.accessible_domains && authUser.accessible_domains.length > 0)
-    ? authUser.accessible_domains.join(t('、', ', '))
-    : t('全部', 'All');
+  // #962 wire contract (components/tenant-api/internal/handler/me.go,
+  // accessScopeWire): the server ALWAYS sends both keys. ["*"] = no
+  // restriction on that axis →「全部」; [] = no access →「（無）」;
+  // otherwise the exact values. A missing / non-array key can only come
+  // from a pre-#962 server, where absent meant EITHER "all" or "none"
+  // (omitempty collapsed both) — so it renders as "not reported" rather
+  // than guessing「全部」, which was the original bug.
+  const envText = scopeAxisText(authUser.accessible_environments);
+  const domainText = scopeAxisText(authUser.accessible_domains);
 
   return (
     <div

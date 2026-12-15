@@ -3759,16 +3759,20 @@
         },
         "internal_handler.MeResponse": {
             "type": "object",
+            "required": [
+                "accessible_domains",
+                "accessible_environments"
+            ],
             "properties": {
                 "accessible_domains": {
-                    "description": "nil = all",
+                    "description": "AccessibleDomains is always present (#962): [\"*\"] = no domain\nrestriction, [] = no access, otherwise the exact domains the caller\nmay see (sorted). Built by accessScopeWire.",
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 },
                 "accessible_environments": {
-                    "description": "nil = all",
+                    "description": "AccessibleEnvironments is always present (#962): [\"*\"] = no\nenvironment restriction, [] = no access, otherwise the exact\nenvironments the caller may see (sorted). Built by accessScopeWire.",
                     "type": "array",
                     "items": {
                         "type": "string"

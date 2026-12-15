@@ -11,13 +11,19 @@ import (
 // v2.5.0: Added AccessibleEnvironments and AccessibleDomains for UI filtering hints.
 // ADR-027 §7: Added Claims (named verified claims off the request principal).
 type MeResponse struct {
-	Email                  string              `json:"email"`
-	User                   string              `json:"user"`
-	Groups                 []string            `json:"groups"`
-	AccessibleTenants      []string            `json:"accessible_tenants"`
-	AccessibleEnvironments []string            `json:"accessible_environments,omitempty"` // nil = all
-	AccessibleDomains      []string            `json:"accessible_domains,omitempty"`      // nil = all
-	Permissions            map[string][]string `json:"permissions"`
+	Email             string   `json:"email"`
+	User              string   `json:"user"`
+	Groups            []string `json:"groups"`
+	AccessibleTenants []string `json:"accessible_tenants"`
+	// AccessibleEnvironments is always present (#962): ["*"] = no
+	// environment restriction, [] = no access, otherwise the exact
+	// environments the caller may see (sorted). Built by accessScopeWire.
+	AccessibleEnvironments []string `json:"accessible_environments" binding:"required"`
+	// AccessibleDomains is always present (#962): ["*"] = no domain
+	// restriction, [] = no access, otherwise the exact domains the caller
+	// may see (sorted). Built by accessScopeWire.
+	AccessibleDomains []string            `json:"accessible_domains" binding:"required"`
+	Permissions       map[string][]string `json:"permissions"`
 	// Claims are the named verified claims carried by the request principal
 	// (ADR-027 §7; injected per the oauth2-proxy config). omitempty:
 	// with no claim axes declared (nil map) the key is absent, keeping the
@@ -168,14 +174,39 @@ func Me(d *Deps) http.HandlerFunc {
 		sort.Strings(resp.OrgClaimKeys)
 
 		// v2.5.0: Accessible environments and domains for UI filtering hints
-		resp.AccessibleEnvironments = d.RBAC.AccessibleEnvironmentsFor(p)
-		resp.AccessibleDomains = d.RBAC.AccessibleDomainsFor(p)
-		sort.Strings(resp.AccessibleEnvironments)
-		sort.Strings(resp.AccessibleDomains)
+		resp.AccessibleEnvironments = accessScopeWire(d.RBAC.AccessibleEnvironmentsFor(p))
+		resp.AccessibleDomains = accessScopeWire(d.RBAC.AccessibleDomainsFor(p))
 
 		// Sort groups for consistent output
 		sort.Strings(resp.Groups)
 
 		writeJSON(w, http.StatusOK, resp)
 	}
+}
+
+// AccessScopeAll is the wire value of accessible_environments /
+// accessible_domains that means "no restriction on this axis" (#962). It is
+// the same "*" the tenants grammar uses for its full wildcard; rbac's
+// validateRule rejects a literal "*" in a rule's environments / domains, so
+// this value can never also be a real environment or domain name.
+const AccessScopeAll = "*"
+
+// Before #962 both fields carried omitempty over rbac's nil-vs-empty
+// result, so "no restriction" and "no access" serialised identically (an
+// absent key) and the portal showed a zero-access caller as "all".
+//
+// accessScopeWire converts rbac's in-process tri-state for one metadata axis
+// (nil = no restriction, non-nil empty = no access, else the allowed values;
+// see rbac.accessibleFieldFor) into the /me wire shape: ["*"], [] or the
+// sorted values. It is the ONLY place that encoding is decided — the rbac
+// package keeps Go's nil-vs-empty distinction, which JSON cannot carry once
+// the field is required to be an array (TRK-228: never null).
+func accessScopeWire(values []string) []string {
+	if values == nil {
+		return []string{AccessScopeAll}
+	}
+	out := make([]string, len(values))
+	copy(out, values)
+	sort.Strings(out)
+	return out
 }
