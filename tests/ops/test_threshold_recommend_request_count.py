@@ -150,6 +150,36 @@ def test_a_preflight_or_batch_that_fails_is_asked_per_tenant(tmp_path, monkeypat
     assert len(prom.alone()) == 15
 
 
+def _answering(monkeypatch, fix):
+    """`_Prometheus`, its answer to each query passed through *fix*."""
+    prom = _Prometheus(monkeypatch)
+    inner = tr.prometheus_instant
+    monkeypatch.setattr(tr, "prometheus_instant",
+                        lambda url, promql, **kw: fix(promql, inner(url, promql, **kw)))
+    return prom
+
+
+def test_a_preflight_count_that_is_not_finite_is_asked_per_tenant(tmp_path, monkeypatch):
+    """A count that is not a number of samples sizes no batch."""
+    tree = _tree(tmp_path)
+    alone = _alone_reports(tree, monkeypatch)
+    prom = _answering(monkeypatch, lambda q, rows: [
+        {**r, "value": [r["value"][0], "NaN"]} for r in rows] if "count_over_time" in q else rows)
+    assert _run(tree) == alone
+    assert not prom.batches() and len(prom.alone()) == 15
+
+
+def test_a_batch_answering_a_tenant_it_did_not_ask_is_asked_per_tenant(tmp_path, monkeypatch):
+    """Rows of a tenant outside the batch: the batch is not split on a
+    guess, its keys are asked on their own."""
+    tree = _tree(tmp_path)
+    alone = _alone_reports(tree, monkeypatch)
+    stranger = {"metric": {"__name__": "x", "tenant": "not-asked"}, "values": [[1_780_000_000, "1"]]}
+    prom = _answering(monkeypatch, lambda q, rows: [*rows, stranger] if "tenant=~" in q else rows)
+    assert _run(tree) == alone
+    assert prom.batches() and len(prom.alone()) == 15
+
+
 def test_no_reply_stops_every_later_query(tmp_path, monkeypatch):
     """#4764: once Prometheus does not answer, no key waits out its own
     timeout: the rest are reported not asked, and the run is not measured."""
