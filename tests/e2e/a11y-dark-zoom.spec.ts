@@ -30,7 +30,7 @@
  * validation run, a simulation, a routing trace).
  */
 import { test, expect, Locator, Page } from '@playwright/test';
-import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
+import { checkA11y, formatA11yViolations, shortTextContrastFailures, waitForPageReady } from './fixtures/axe-helper';
 import { loadPortalTool } from './fixtures/portal-tool-smoke';
 
 type Target = { name: string; open: (page: Page) => Promise<void> };
@@ -205,11 +205,23 @@ const TARGETS: Target[] = [
   },
 ];
 
+// A failing contrast on text of one visible character (a count of "5", say)
+// is not in axe's violations: axe files it as incomplete. It is the same
+// failure, and the colour rules in ESLint cannot see a token that reaches a
+// text colour through a prop (#4683), so it is checked here too. Only that
+// case: the rest of `incomplete` is contrast axe could not measure.
 async function scan(page: Page, what: string) {
   await waitForPageReady(page);
-  const { violations } = await checkA11y(page);
+  const results = await checkA11y(page);
+  const { violations } = results;
   if (violations.length > 0) console.error(`${what}:\n${formatA11yViolations(violations)}`);
   expect(violations, `${what}: axe violations`).toEqual([]);
+  const shortText = shortTextContrastFailures(results);
+  if (shortText.length > 0) console.error(`${what}, single-character text:\n${formatA11yViolations(shortText)}`);
+  expect(
+    shortText.flatMap((rule) => rule.nodes.map((node: any) => node.html)),
+    `${what}: contrast too low on single-character text (axe: incomplete, shortTextContent)`,
+  ).toEqual([]);
 }
 
 test.describe('dark theme: WCAG 2.1 AA (#4828) @critical', () => {

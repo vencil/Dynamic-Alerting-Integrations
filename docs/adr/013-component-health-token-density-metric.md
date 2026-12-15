@@ -200,7 +200,7 @@ hex 規則的色碼只要含 `a`–`f` 任一字母就算。只由數字組成�
 
 - 同一檔追不到的物件：函式參數（`({ s }) => <div style={s} />`）、從別的檔 import 的物件（宣告它的那一檔若名為 `styles`／`…Style` 會在那裡檢查）、宣告後又被賦值的變數、計算出來的成員（`t[k]`）、函式回傳的物件（`style={getStyle(x)}`）。
 - 名稱不是 `style`／`…Style`／`styles`／`…Styles`、也沒有在同一檔傳進 `style` 的物件。
-- 經過變數的 px 值：`padding: gap`。飽和 token 規則會追同一檔的名稱，但同樣追不到函式參數（例如別的元件傳下來的 JSX prop：`accent="var(--da-color-error)"` 傳進子元件、子元件寫 `color: accent`）與 import。
+- 經過變數的 px 值：`padding: gap`。飽和 token 規則會追同一檔的名稱，但同樣追不到函式參數（例如別的元件傳下來的 JSX prop：`accent="var(--da-color-error)"` 傳進子元件、子元件寫 `color: accent`）與 import。這種經 prop 傳到文字色的情形，另由畫面上的 axe 掃描（`tests/e2e/a11y-dark-zoom.spec.ts`，深色主題與 200% 縮放）在執行期把關：對比不足就失敗，連只有一個字元的文字（例如數字「5」，axe 把它歸為「無法判定」而不是違規）也算。它只量那支測試列出的工具與它們被掃描時的狀態，沒有掃到的工具、分頁或狀態仍只靠 review；深色主題下飽和 token 與 `-text` 是同一個顏色，這類錯誤只會在淺色的 200% 縮放那一組出現。
 - 名稱不是 `px` 的 helper（`spacing(3)`、`rem(12)`），以及 `px(n)` 這種引數不是數字字面值的呼叫。
 - 不在 `{ … }` 裡、也不在 `style="…"` 裡的 CSS 片段，例如單獨的 `'padding: 12px'` 字串，以及屬性名有大寫的宣告。巢狀 CSS（`.a { margin: 9px; .b { padding: 12px } }`）只看最內層的區塊：`padding` 會報，外層在巢狀區塊之前的 `margin` 不會。
 - 不在 style 物件裡的 px：Tailwind 任意值 `p-[42px]`、DOM 賦值 `el.style.padding = '12px'`。
