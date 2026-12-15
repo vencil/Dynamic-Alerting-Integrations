@@ -1081,6 +1081,36 @@ def test_a_registry_the_build_refuses_is_exit_2(tmp_path, monkeypatch, capsys):
     assert rc == 2 and "was not scanned" in out, out
 
 
+_PUBLIC_REGISTRY_DEF = "export function publicRegistry(tools, sections = {}) {\n"
+
+
+@pytest.mark.parametrize("layer", ["layer1", "layer2"])
+def test_a_registry_whose_published_text_cannot_be_read_is_exit_2(
+        tmp_path, monkeypatch, capsys, layer):
+    """Only the published-registry driver fails: the bundle still lists its
+    inputs (build.mjs --inputs never calls publicRegistry), so this guards the
+    registry step itself, which the build-refuses case above cannot (its
+    bundle step fails first). Skipping the registry instead would leave its
+    published text unscanned and pass."""
+    _require_bundler()
+    root = _portal_fixture(tmp_path)
+    entries = root / "tools" / "portal" / "registry-entries.mjs"
+    text = entries.read_text(encoding="utf-8")
+    assert text.count(_PUBLIC_REGISTRY_DEF) == 1, "publicRegistry's signature moved"
+    entries.write_text(text.replace(
+        _PUBLIC_REGISTRY_DEF,
+        _PUBLIC_REGISTRY_DEF + "  throw new Error('publicRegistry refused (test)');\n"),
+        encoding="utf-8")
+    if layer == "layer1":
+        _use_fixture(monkeypatch, root)
+        rc, out = _layer1(monkeypatch, capsys, "--ci")
+    else:
+        rc, out = _layer2(monkeypatch, capsys, root)
+    assert rc == 2, out
+    assert "the tool registry's published text was not scanned" in out, out
+    assert "publicRegistry refused (test)" in out, out
+
+
 def test_layer2_reads_the_registry_published_text(tmp_path, monkeypatch, capsys):
     _require_bundler()
     rc, out = _layer2(monkeypatch, capsys,

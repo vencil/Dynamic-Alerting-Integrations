@@ -81,6 +81,7 @@ ROLE_ICON_MAX_CHARS = 4
 _KEYCAP = re.compile("[0-9#*]\ufe0f?\u20e3")
 LANGS = ("en", "zh")
 
+
 def _bilingual(value: object) -> bool:
     return isinstance(value, dict) and all(
         isinstance(value.get(lang), str) and value[lang].strip() for lang in LANGS
