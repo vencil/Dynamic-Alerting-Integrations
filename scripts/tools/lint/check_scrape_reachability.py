@@ -176,6 +176,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import i18n_text  # noqa: E402
+from _lib_validation import re2_fullmatch  # noqa: E402  (RE2 as Prometheus reads it)
 import _lib_metric_sources  # noqa: E402  (the family table, #1595 D1b)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: prometheus.yml / manifests as their consumers read them)
 import _lib_cluster_identity  # noqa: E402  (the one reading of a Prometheus' cluster identity, #4097)
@@ -216,6 +217,8 @@ PLATFORM_SCRAPE_META = ("__meta_kubernetes_service_label_"
 SERVICE_NAME_META = "__meta_kubernetes_service_name"
 #: The meta label kubernetes_sd sets to the target's namespace.
 NAMESPACE_META = "__meta_kubernetes_namespace"
+#: The meta label kubernetes_sd sets to the target's Pod name (per-pod roles).
+POD_NAME_META = "__meta_kubernetes_pod_name"
 #: The meta label of the Service's `prometheus.io/port` annotation.
 SCRAPE_PORT_META = "__meta_kubernetes_service_annotation_prometheus_io_port"
 #: The endpointslice role's port of the referenced endpoint — the pod port the
@@ -335,6 +338,11 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # the platform alerts group, join and annotate on `namespace`, as
             # the ServiceMonitor path writes it)
             "namespace_from_namespace": False,
+            # True when the LAST relabel step writing `pod` copies the
+            # target's Pod name verbatim and nothing drops it after (#4763:
+            # diagnose takes a tenant's MariaDB Pod outside the namespace of
+            # its own name only when its exporter names it)
+            "pod_from_pod_name": False,
             # True when a `keepequal` keeps only the target whose __address__
             # port is the annotated scrape port (#3483: an endpoints-role job
             # otherwise scrapes each pod once per Service port)
@@ -438,6 +446,13 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                     and rc.get("replacement", "$1") == "$1")
             elif _rewrites_namespace(rc):
                 job["namespace_from_namespace"] = False
+            if action == "replace" and target == "pod":
+                job["pod_from_pod_name"] = (
+                    src == [POD_NAME_META]
+                    and rc.get("regex", "(.*)") == "(.*)"
+                    and rc.get("replacement", "$1") == "$1")
+            elif _rewrites(rc, "pod"):
+                job["pod_from_pod_name"] = False
             if (rc.get("action", "replace") == "replace"
                     and rc.get("target_label") == "job"):
                 job["job_from_service_name"] = (
@@ -463,6 +478,8 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                 # labels are attached: a step here undoes the target's
                 # `namespace` whatever relabel_configs wrote
                 job["namespace_from_namespace"] = False
+            if _rewrites(mrc, "pod"):
+                job["pod_from_pod_name"] = False
             if action not in ("keep", "drop"):
                 continue
             src = mrc.get("source_labels", [])
@@ -474,19 +491,29 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
     return jobs
 
 
-def _rewrites_namespace(rc: dict) -> bool:
-    """Whether a relabel step may overwrite or remove `namespace`: one
-    writing it as target_label (replace, lowercase, uppercase, hashmod —
-    keepequal / dropequal only compare against it), a labelmap (may write
-    any label), a labeldrop naming it or a labelkeep not naming it."""
+def _rewrites(rc: dict, label: str) -> bool:
+    """Whether a relabel step may overwrite or remove *label*: one writing
+    it as target_label (replace, lowercase, uppercase, hashmod — keepequal
+    / dropequal only compare against it), a labelmap whose replacement can
+    spell it, a labeldrop naming it or a labelkeep not naming it. A regex
+    Python cannot read as RE2 does (`re2_fullmatch` None) counts as may."""
     action = rc.get("action", "replace")
-    if rc.get("target_label") == "namespace" and action not in ("keepequal", "dropequal"):
+    if rc.get("target_label") == label and action not in ("keepequal", "dropequal"):
         return True
     if action == "labelmap":
-        return True
-    return (action in ("labeldrop", "labelkeep")
-            and (re.fullmatch(rc.get("regex", "(.*)"), "namespace") is None)
-            == (action == "labelkeep"))
+        # the replacement as a pattern: its literal text as it is, each
+        # $N / ${name} any text — `copied_$1` can never spell `namespace`
+        parts = re.split(r"\$\{?\w+\}?", rc.get("replacement", "$1"))
+        return re.fullmatch(".*".join(map(re.escape, parts)), label) is not None
+    if action in ("labeldrop", "labelkeep"):
+        matched = re2_fullmatch(rc.get("regex", "(.*)"), label)
+        return matched is None or matched == (action == "labeldrop")
+    return False
+
+
+def _rewrites_namespace(rc: dict) -> bool:
+    """`_rewrites` of `namespace`."""
+    return _rewrites(rc, "namespace")
 
 
 def _captures_port(rc: dict) -> bool:
@@ -951,7 +978,9 @@ def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) 
     reach every pod once (one per-pod role plus the annotated-port
     `keepequal`, as #3483 for platform jobs); write `namespace` from the
     target's namespace (#4763: where the tenant's exporters are, which
-    `tenant` alone does not say once rewritten); and leave `instance` as
+    `tenant` alone does not say once rewritten) and `pod` from the target's
+    Pod (#4763: which Pod in a shared namespace is the tenant's); and leave
+    `instance` as
     Prometheus sets it — writing it (the old `instance = namespace`) merges
     two targets into one series and a healthy one masks the other (#3680).
 
@@ -1000,6 +1029,13 @@ def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) 
                 "metric_relabel_configs drop or overwrite it — "
                 "`tenant` may be rewritten (N:1, a shared namespace), and diagnose "
                 "finds a tenant's Pods where its exporters' `namespace` says. (#4763)")
+        if not j["pod_from_pod_name"]:
+            errors.append(
+                f"TENANT-POD: job '{name}' does not end its relabelling with "
+                f"source_labels [{POD_NAME_META}] → target_label pod, or its "
+                "metric_relabel_configs drop or overwrite it — outside the namespace "
+                "named after the tenant, diagnose takes only the MariaDB Pods its "
+                "exporters name, never a shared namespace's other Pods. (#4763)")
     return errors
 
 

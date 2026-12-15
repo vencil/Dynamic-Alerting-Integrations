@@ -271,53 +271,57 @@ def _tenant_pods(tenant: str, where: "dict | None") -> "dict[str, list]":
     """namespace → the tenant's MariaDB Pods in it, for each namespace of
     *where* (default: the tenant's name, assumed).
 
-    Where its exporters named Pods (the `pod` label), those of them listed
-    — the exporter is the MariaDB Pod's sidecar. When none of them is a
-    MariaDB Pod, the exporter is a Deployment of its own, which names no
-    MariaDB Pod: then every one, but only in the namespace of the tenant's
-    own name, where every MariaDB Pod is the tenant's. In any other
-    namespace they may be another tenant's — a shared one — so none is
-    taken: a sidecar's Pod gone since the scrape is not answered by
-    another tenant's Pod. Where no Pod was named, every one."""
+    A Pod is the tenant's only on evidence of it: its exporters named it
+    (the `pod` label — the exporter is the MariaDB Pod's sidecar), or it is
+    in the namespace of the tenant's own name, where every MariaDB Pod is
+    the tenant's (an exporter of its own Deployment names none). In any
+    other namespace, which may be shared, a Pod its exporters did not name
+    is not taken: a sidecar's Pod gone since the scrape, an exporter that
+    names no Pod (no `pod` label, or its own Deployment) — nothing there
+    says which MariaDB Pod is the tenant's, and another tenant's never
+    stands in for it."""
     out = {}
     for ns, names in (where or {tenant: None}).items():
         pods = _listed(ns)
-        if names:
-            mine = [p for p in pods if (p.get("metadata") or {}).get("name") in names]
-            out[ns] = mine or (pods if ns == tenant else [])
-        else:
-            out[ns] = pods
+        mine = [p for p in pods if (p.get("metadata") or {}).get("name") in (names or ())]
+        out[ns] = mine or (pods if ns == tenant else [])
     return out
 
 
 def pod_phase(tenant: str, where: "dict | None" = None) -> str | None:
-    """The phase of the tenant's MariaDB Pods (`_tenant_pods`) — "Running"
-    when every one is, else the first other phase — None when kubectl
-    answered and lists none, or none in a namespace its exporters were
-    scraped from: a namespace with its Pods there does not hide another
-    without (an N:1 tenant). Only the tenant's own name when assumed
-    (None in *where*: no namespace label, or no exporter scraped) may list
-    none beside others. #3349: a read that got no answer (forbidden,
-    unreachable, no kubectl, its budget out) is `KubectlError` (rc 2) —
-    never "not found"."""
+    """The phase of the tenant's MariaDB Pods (`_tenant_pods`): the first
+    one not "Running" wherever it is; else None when kubectl answered and
+    lists none, or none in a namespace its exporters were scraped from (a
+    namespace with its Pods does not hide another without — an N:1
+    tenant; only the tenant's own name when assumed, None in *where*, may
+    list none beside others); else "Running". A phase seen is never
+    dropped for a namespace without Pods. #3349: a read that got no answer
+    (forbidden, unreachable, no kubectl, its budget out) is `KubectlError`
+    (rc 2) — never "not found"."""
     found = _tenant_pods(tenant, where)
-    if any(not pods for ns, pods in found.items()
-           if (where or {tenant: None}).get(ns) is not None):
-        return None
     phases = [(p.get("status") or {}).get("phase") or "Unknown"
               for pods in found.values() for p in pods]
-    return next((ph for ph in phases if ph != "Running"), "Running") if phases else None
+    other = next((ph for ph in phases if ph != "Running"), None)
+    if other:
+        return other
+    if not phases or any(not pods for ns, pods in found.items()
+                         if (where or {tenant: None}).get(ns) is not None):
+        return None
+    return "Running"
 
 
 def mariadb_logs(tenant: str, where: "dict | None" = None) -> str:
     """The last 20 lines of the MariaDB container's log, or `KubectlError`:
-    of each of the tenant's Pods its exporters name (`_tenant_pods`), and in
-    a namespace where they name none, of `deploy/mariadb` as before."""
+    of each Pod its exporters name and kubectl lists; where they name none
+    listed, of `deploy/mariadb` — but only in the namespace of the tenant's
+    own name (`_tenant_pods`: elsewhere it may be another tenant's, and no
+    log is read there)."""
     texts = []
     for ns, names in (where or {tenant: None}).items():
         names = names or ()
         listed = {(p.get("metadata") or {}).get("name") for p in _listed(ns)} if names else set()
-        targets = [f"pod/{n}" for n in names if n in listed] or ["deploy/mariadb"]
+        targets = ([f"pod/{n}" for n in names if n in listed]
+                   or (["deploy/mariadb"] if ns == tenant else []))
         texts += [kubectl_logs(ns, t, container="mariadb", tail=20, timeout=kubectl_budget())
                   for t in targets]
     return "\n".join(texts)

@@ -6,8 +6,9 @@ target 的 namespace 寫 `namespace`（抓取契約 TENANT-NAMESPACE），export
 健康查詢多依 `namespace`、`pod` 分組：它的列就是告警找到這個租戶 exporter
 的地方。exporter 是 MariaDB Pod 的 sidecar 時 `pod` 就是那個 Pod（共用
 namespace 裡只看自己的）；`pod` 對不上列出的 MariaDB Pod（exporter 自成一個
-Deployment）時，只在租戶同名的 namespace 看每一個；別的 namespace 可能
-共用，不拿別人的 Pod 頂替。exporter 被抓到的每個 namespace 都要有 Pod，
+Deployment）或沒有 `pod` label 時，只在租戶同名的 namespace 看每一個；
+別的 namespace 可能共用，不拿別人的 Pod 頂替，logs 也不讀那裡的
+deploy/mariadb。看到的非 Running 狀態不因別的 namespace 沒 Pod 而丟掉。exporter 被抓到的每個 namespace 都要有 Pod，
 一個有不能掩蓋另一個沒有。
 
 列沒有 `namespace`（契約之前寫的 scrape job）時，退回租戶名，並在文件
@@ -115,6 +116,21 @@ def test_another_tenants_pod_never_stands_in_for_a_missing_one(monkeypatch):
     assert diagnose.pod_phase("t1", {"shared": ("a-0",)}) is None
 
 
+def test_an_exporter_naming_no_pod_takes_none_in_a_shared_namespace(monkeypatch):
+    """沒有 `pod` label（抓取設定沒寫）：別的 namespace 裡無從得知哪個是
+    t1 的 Pod，b-0 不算——Running 不能掩蓋缺席，Pending 不能誤報給 t1。"""
+    for phase in ("Running", "Pending"):
+        _listing(monkeypatch, [_pod("shared", "b-0", phase)])
+        assert diagnose.pod_phase("t1", {"shared": ()}) is None
+
+
+def test_a_phase_seen_is_kept_beside_a_namespace_without_pods(monkeypatch):
+    """跨叢集：t1/e-0 Pending，west-db 在這個 context 沒有 Pod——Pending
+    不能因為另一個 namespace 沒 Pod 而丟掉。"""
+    _listing(monkeypatch, [_pod("t1", "e-0", "Pending")])
+    assert diagnose.pod_phase("t1", {"t1": ("e-0",), "west-db": ("w-0",)}) == "Pending"
+
+
 @pytest.mark.parametrize("names", [("m-0",), ()])
 def test_a_namespace_with_pods_does_not_hide_one_without(monkeypatch, names):
     """N:1：exporter 在 t1 與 ns-y 都被抓到，t1 的 Pod 不見了——ns-y 的
@@ -144,8 +160,9 @@ def test_logs_are_the_named_pods_else_the_deployment(monkeypatch):
                         lambda ns, target, **kw: seen.append((ns, target)) or "")
     diagnose.mariadb_logs("t1", {"ns-x": ("m-0",), "ns-y": ("exporter-7f",), "ns-z": (),
                                "t1": None})
-    assert seen == [("ns-x", "pod/m-0"), ("ns-y", "deploy/mariadb"), ("ns-z", "deploy/mariadb"),
-                    ("t1", "deploy/mariadb")]
+    # deploy/mariadb 只在租戶同名的 namespace：別處的可能是別的租戶的，
+    # 它的 ERROR 行不能進到 t1 的 recent_logs
+    assert seen == [("ns-x", "pod/m-0"), ("t1", "deploy/mariadb")]
 
 
 def test_the_batched_pod_list_answers_any_namespace(monkeypatch):

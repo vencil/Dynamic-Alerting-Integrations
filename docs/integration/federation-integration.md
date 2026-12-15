@@ -111,9 +111,12 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_namespace]
         target_label: tenant
-      # #4763：租戶 exporter 所在的 namespace（diagnose 依此找 Pod；tenant 改寫過時仍正確）
+      # #4763：租戶 exporter 所在的 namespace 與 Pod（diagnose 依此找 Pod；tenant 改寫過時仍正確，
+      # 共用 namespace 裡只認 exporter 指名的 Pod）
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
 ```
 
 **模式 2：Pod Label 映射**
@@ -135,9 +138,12 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_pod_label_tenant]
         target_label: tenant
-      # #4763：租戶 exporter 所在的 namespace（diagnose 依此找 Pod；tenant 改寫過時仍正確）
+      # #4763：租戶 exporter 所在的 namespace 與 Pod（diagnose 依此找 Pod；tenant 改寫過時仍正確，
+      # 共用 namespace 裡只認 exporter 指名的 Pod）
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
       - source_labels: [tenant]
         regex: ""
         action: drop   # 丟棄沒有 tenant label 的 pod
