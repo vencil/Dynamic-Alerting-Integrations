@@ -95,9 +95,15 @@ Deliberately NOT covered (honest boundaries):
     direct `.src =` so this gate can see the load.
   * TAG COVERAGE is the element→attribute table `_LOAD_ATTR`. A URL list
     (`srcset`), `<video poster>`, `<input type=image src>` and SVG `<use href>`
-    are not read. In a JS source only the pattern reads markup (a JSX
-    element), and it does not model `data-href=` before `href`, `>` inside a
-    value or entities. Over-checking, by design: a tag in an HTML comment,
+    are not read, and neither is CSS: a `url(…)` in a `style` attribute, a
+    `<style>` block or a stylesheet is no load to this gate. An attribute
+    value is re-read as markup or script only where the browser runs or
+    renders it (`on…`, `srcdoc`, a `javascript:` URL): entity-encoded markup
+    inside `title`, `alt` or `data-*` is text the browser never fetches from,
+    so it is not decoded and re-read (written literally, the raw-text reader
+    still reads it, as it reads a tag in a comment). In a JS source only the
+    pattern reads markup (a JSX element), and it does not model `data-href=`
+    before `href`, `>` inside a value or entities. Over-checking, by design: a tag in an HTML comment,
     in `<noscript>`, or after `<script/>` (which HTML does not close) is read
     as a load though a browser does not fetch it, and an entity-encoded
     `onclick="fetch(&quot;…&quot;)"` also yields an unresolvable `&quot`
@@ -241,10 +247,24 @@ class TokenizerUnfit(RuntimeError):
     HTML standard does, so a page read with it could hide a load (exit 2)."""
 
 
+_C0_AND_SPACE = "".join(map(chr, range(0x21)))
+
+
+def _runs_or_renders(name: str, value: str) -> bool:
+    """True for an attribute value the browser executes or renders as a
+    document: an event handler (`on…`), `srcdoc`, or a `javascript:` URL.
+    The scheme is read as a browser reads it: leading C0 controls and spaces
+    are dropped and tabs / newlines inside it ignored."""
+    if name.startswith("on") or name == "srcdoc":
+        return True
+    scheme = re.sub(r"[\t\n\r]", "", value.lstrip(_C0_AND_SPACE))
+    return scheme[:11].lower() == "javascript:"
+
+
 class _PageReader(HTMLParser):
     """Collect a page's resource loads, its ``<base href>`` values and the
-    text read as JavaScript (``<script>`` bodies and every attribute value),
-    as the HTML tokenizer reads them."""
+    text read as JavaScript (``<script>`` bodies and the attribute values
+    :func:`_runs_or_renders` names), as the HTML tokenizer reads them."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -268,9 +288,13 @@ class _PageReader(HTMLParser):
         attr = _LOAD_ATTR.get(tag)
         if attr is not None and first.get(attr) is not None:
             self.loads.append(first[attr] or "")
-        # An attribute value can hold markup or script a tag pattern sees
-        # (`srcdoc="<img src=…>"`, `onclick="el.innerHTML='<img src=…>'"`).
-        self.scripts.extend(v for _n, v in attrs if v)
+        # An attribute value the browser runs or renders can hold markup or
+        # script a tag pattern sees (`srcdoc="<img src=…>"`,
+        # `onclick="el.innerHTML='<img src=…>'"`, `href="javascript:…"`).
+        # Only those: any other value (`title`, `alt`, `data-*`) is text the
+        # browser never fetches from, and its decoded `<link …>` would be a
+        # load no EXEMPTION can clear.
+        self.scripts.extend(v for n, v in attrs if v and _runs_or_renders(n, v))
         if tag == "script":
             self._in_script = True
             self.scripts.append("")

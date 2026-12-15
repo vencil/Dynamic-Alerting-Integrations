@@ -406,6 +406,35 @@ class TestPageMarkupIsTokenized:
         urls = [u for _e, u in gate.extract_references(self.PAGE, markup)]
         assert "/assets/tokens.css" in urls, (markup, urls)
 
+    @pytest.mark.parametrize("markup", [
+        pytest.param('<a href="javascript:fetch(&quot;tokens.css&quot;)">x</a>',
+                     id="entity-encoded-javascript-url"),
+        pytest.param('<a href=" \tJavaScript:fetch(&quot;tokens.css&quot;)">x</a>',
+                     id="javascript-url-after-spaces-mixed-case"),
+        pytest.param('<a href="java&#9;script:fetch(&quot;tokens.css&quot;)">x</a>',
+                     id="javascript-url-with-a-tab-inside-the-scheme"),
+        pytest.param('<button ONCLICK="fetch(&quot;tokens.css&quot;)">x</button>',
+                     id="uppercase-handler-name"),
+    ])
+    def test_a_value_the_browser_runs_is_decoded_and_read(self, markup):
+        urls = [u for _e, u in gate.extract_references(self.PAGE, markup)]
+        assert "/assets/tokens.css" in urls, (markup, urls)
+
+    @pytest.mark.parametrize("markup", [
+        pytest.param('<span title="&lt;link rel=stylesheet href=&quot;tokens.css&quot;&gt;">x</span>',
+                     id="title"),
+        pytest.param('<img src="logo.png" alt="&lt;script src=&quot;tokens.css&quot;&gt;">',
+                     id="alt"),
+        pytest.param('<div data-x="fetch(&quot;tokens.css&quot;)">x</div>', id="data-attr"),
+        pytest.param('<a href="notjavascript:fetch(&quot;tokens.css&quot;)">x</a>',
+                     id="javascript-not-the-scheme"),
+    ])
+    def test_a_value_the_browser_never_runs_is_not_read_as_a_load(self, markup):
+        """Decoded markup in a value the browser neither runs nor renders is
+        text: read as a load it would be a false red no EXEMPTION can clear."""
+        urls = [u for _e, u in gate.extract_references(self.PAGE, markup)]
+        assert "/assets/tokens.css" not in urls, (markup, urls)
+
     def test_an_entity_encoded_value_is_not_read_raw(self):
         """`src=&quot;…` is markup inside an attribute: the raw text reader
         would read `&quot;tokens.css&quot;&gt;` as a path no EXEMPTION can name."""
