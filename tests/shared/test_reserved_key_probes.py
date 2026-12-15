@@ -77,7 +77,7 @@ _SENTINELS = {
     # #4391 (ADR-040): served as da_partition_owner; the target must be a
     # tenant the tree declares other than t2, so _tree adds t3 for this key.
     "_partition_owners": ("_partition_owners",
-                          "[{instance: 'ora:9161', label: tablespace, value: APP, tenant: t3}]"),
+                          "[{db_name: ORCL, label: tablespace, value: APP, tenant: t3}]"),
     "_profile": ("_profile", "p9"),
     "_routing": ("_routing", "{receiver: {type: webhook, url: 'https://w.example/probe'}}"),
     "_routing_profile": ("_routing_profile", "rp1"),

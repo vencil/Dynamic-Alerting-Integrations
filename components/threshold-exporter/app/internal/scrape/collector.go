@@ -181,23 +181,24 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 //
 // One series per `_partition_owners` entry the exporter serves:
 //
-//	da_partition_owner{tenant=<owner>, partition_instance, tablespace, partition_tenant} 1
+//	da_partition_owner{tenant=<owner>, db_name, tablespace, partition_tenant} 1
 //
 // The right-hand side of the partition join the Oracle and DB2 tablespace
 // rules are generated with (scripts/tools/_lib_partition_owner.py): a raw
-// series whose (tenant, instance, <label>) match a row is moved to
-// partition_tenant. The DB instance is `partition_instance`, not
-// `instance`: Prometheus writes the scrape target's own `instance` on this
-// series (the exporter replica), which the rules aggregate away. Every
+// series whose (tenant, db_name, <label>) match a row is moved to
+// partition_tenant. Prometheus also writes the scrape target's own
+// `instance` on this series (the exporter replica), which the rules
+// aggregate away; `db_name` is the database's name, the same label the
+// database's exporters serve. Every
 // partition label (config.PartitionLabels) is a label of the family; an
 // entry sets the one it names and leaves the others empty, which Prometheus
 // stores as absent — so the family keeps one label set as labels are added.
 func partitionOwnerDesc() *prometheus.Desc {
-	labels := append([]string{"tenant", "partition_instance"}, config.PartitionLabels()...)
+	labels := append([]string{"tenant", "db_name"}, config.PartitionLabels()...)
 	labels = append(labels, "partition_tenant")
 	return prometheus.NewDesc("da_partition_owner",
 		"Partition handover (always 1) for each _partition_owners entry: the series of the owner (tenant) "+
-			"on partition_instance with that partition label value belong to partition_tenant (ADR-040).",
+			"in database db_name with that partition label value belong to partition_tenant (ADR-040).",
 		labels, nil)
 }
 
@@ -209,7 +210,7 @@ func (c *Collector) collectPartitionOwners(ch chan<- prometheus.Metric, owners [
 	plabels := config.PartitionLabels()
 	for _, o := range owners {
 		for _, e := range o.Entries {
-			values := []string{o.Owner, e.Instance}
+			values := []string{o.Owner, e.DBName}
 			for _, l := range plabels {
 				v := ""
 				if l == e.Label {

@@ -204,14 +204,15 @@ jobs:
         #
         # -short (#2977 option A): the -count=10 here exists to catch isolation
         # problems BETWEEN repetitions, which a reduced matrix exposes just as
-        # well. cmd/da-guard's exhaustive matrices do not shrink under -short:
+        # well. threshold-exporter's exhaustive tests (cmd/da-guard's matrices,
+        # pkg/parsetree's byte-boundary payloads) do not shrink under -short:
         # they split themselves between the 10 repetitions
         # (testutil.RepetitionShard), so this run checks each cell once, and
         # PR CI (ci.yml, -race -count=1, no -short) checks every cell once per
         # PR — a guard test in tests/ops/test_nightly_race_issue_policy.py pins
-        # the two flags. What -short still shrinks in threshold-exporter: a
-        # pkg/parsetree judge test and the vendored yaml.v3 TestLimits;
-        # tenant-api has no testing.Short() call, so -short is a no-op there.
+        # the two flags. What -short still shrinks in threshold-exporter: the
+        # vendored yaml.v3 TestLimits; tenant-api has no testing.Short() call,
+        # so -short is a no-op there.
         # -short is PERMANENT, not a stopgap (#3541, decided 2026-11-05): this run
         # is the repeat-stress tier, PR CI is the exhaustive-coverage tier — the
         # same split Go's own builders use (race builders run -short, full runs

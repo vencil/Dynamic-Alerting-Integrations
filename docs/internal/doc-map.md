@@ -51,7 +51,7 @@ lang: zh
 | `docs/adr/037-config-diff-compares-rendered-output.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-037: config-diff 改為比較渲染結果 |
 | `docs/adr/038-unread-keys-judged-by-readers.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-038: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告 |
 | `docs/adr/039-bench-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-039: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測 |
-| `docs/adr/040-partition-owner-join.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-040: 共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶 |
+| `docs/adr/040-partition-owner-join.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-040: 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶 |
 | `docs/adr/041-explicit-instant-for-time-dependent-config.md` (.en.md) | Platform Engineers, contributors | ADR-041: 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘 |
 | `docs/adr/042-immutable-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定 |
 | `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Actionable 之後：從告警決策到自動化動作的冪等光譜 |

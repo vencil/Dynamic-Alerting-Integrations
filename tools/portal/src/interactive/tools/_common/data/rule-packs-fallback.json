@@ -18,7 +18,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 157,
+  "tenantAlertRules": 158,
   "declaredKeys": {
     "mariadb": [
       {
@@ -738,8 +738,8 @@
       "category": "infrastructure",
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-liveness",
-      "recordingRules": 0,
-      "alertRules": 6,
+      "recordingRules": 1,
+      "alertRules": 7,
       "required": true,
       "defaults": {},
       "metrics": [
