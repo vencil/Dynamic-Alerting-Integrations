@@ -386,8 +386,12 @@ def main() -> int:
         files = iter_files(scan_paths)
         # The shipped portal files, read through Layer 1's parser: only the
         # text a user sees (#4402). Line by line, every comment would count.
+        # A YAML scalar folded over two lines is judged with this glossary's
+        # templates, not Layer 1's PATTERNS: a name only the glossary knows,
+        # split by the fold, is in no single line (#4880).
         portal_text = extract_visible_text(
-            [fp for fp in files if is_portal_file(fp) and fp.resolve() not in GLOSSARY_SELF])
+            [fp for fp in files if is_portal_file(fp) and fp.resolve() not in GLOSSARY_SELF],
+            scan=lambda text: set(scan_line(text, internal, approved, discover=False)[0]))
     except ScopeUnavailable as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR

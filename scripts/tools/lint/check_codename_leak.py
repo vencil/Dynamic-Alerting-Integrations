@@ -154,6 +154,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable, Hashable, Iterable
 from pathlib import Path
 
 # Make stdout tolerate non-ASCII on Windows shells (cp950, cp1252).
@@ -1170,7 +1171,16 @@ def json_string_nodes(text: str) -> list[tuple[int, int, str]]:
     return out
 
 
-def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
+#: A scanner a multi-line YAML scalar is judged with: a string's hits, each
+#: comparable (hashable). :func:`_scalar_text_nodes` asks it whether folding
+#: the lines joins a hit no line holds alone. Layer 1's own (:func:`scan_line`)
+#: is the default; Layer 2 passes its glossary's, whose templates Layer 1's
+#: PATTERNS need not know (#4880).
+Scan = Callable[[str], Iterable[Hashable]]
+
+
+def yaml_string_nodes(text: str, *, scan: Scan | None = None,
+                      ) -> list[tuple[int, int, str]]:
     """Every string scalar of a YAML document, keys included (the reason is
     :func:`json_string_nodes`'), as ``(line, line, text)`` nodes at the line
     each piece stands on. Numbers, booleans, null and the structure are not
@@ -1179,7 +1189,8 @@ def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
     A plain, literal (``|``) or folded (``>``) scalar has no escapes, so its
     source lines are its text: each is a node at its own line. A quoted one
     may (``"a\\nb"``): its value, newlines joined by spaces, is one node at
-    the line it starts on — as is a folded value whose match spans lines."""
+    the line it starts on — as is a folded value whose match spans lines,
+    a match as *scan* (:data:`Scan`) finds it."""
     import yaml  # noqa: PLC0415 - only a portal that ships YAML needs it
     docs = _compose_yaml(text)
     lines = text.split("\n")
@@ -1194,7 +1205,7 @@ def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
         if isinstance(node, yaml.ScalarNode):
             if node.tag != "tag:yaml.org,2002:str":
                 continue
-            out.extend(_scalar_text_nodes(node, lines))
+            out.extend(_scalar_text_nodes(node, lines, scan))
         elif isinstance(node, yaml.SequenceNode):
             stack.extend(node.value)
         elif isinstance(node, yaml.MappingNode):
@@ -1214,14 +1225,21 @@ def _compose_yaml(text: str) -> list:
         raise ValueError(str(e)) from None
 
 
-def _scalar_text_nodes(node, lines: list[str]) -> list[tuple[int, int, str]]:
-    """One YAML scalar's text as :func:`yaml_string_nodes` reads it."""
+def _scalar_text_nodes(node, lines: list[str], scan: Scan | None = None,
+                       ) -> list[tuple[int, int, str]]:
+    """One YAML scalar's text as :func:`yaml_string_nodes` reads it. The
+    folded value is a node too when *scan* (default :func:`scan_line`) finds
+    a hit in it that no source line holds: judged with the caller's scanner,
+    not Layer 1's, or a name only Layer 2 knows split over two lines would be
+    read by nobody (#4880)."""
+    if scan is None:
+        scan = scan_line
     out: list[tuple[int, int, str]] = []
     first, last = node.start_mark.line, node.end_mark.line
     # a block scalar's first line is its header (`| # note`), not text
     body = first + 1 if node.style in ("|", ">") else first
     if node.style in (None, "|", ">") and last > first:
-        raw: set[tuple[str, str]] = set()
+        raw: set[Hashable] = set()
         for i in range(body, min(last, len(lines) - 1) + 1):
             seg = lines[i]
             if i == last:
@@ -1229,10 +1247,10 @@ def _scalar_text_nodes(node, lines: list[str]) -> list[tuple[int, int, str]]:
             if i == first:
                 seg = seg[node.start_mark.column:]
             out.append((i + 1, i + 1, seg))
-            raw.update(scan_line(seg))
+            raw.update(scan(seg))
         # folding joins lines: a name split over two is one only in the value
         joined = node.value.replace("\n", " ")
-        if not set(scan_line(joined)) <= raw:
+        if not set(scan(joined)) <= raw:
             out.append((first + 1, first + 1, joined))
     else:
         out.append((first + 1, first + 1, node.value.replace("\n", " ")))
@@ -1289,7 +1307,8 @@ def _published_strings(value) -> int:
     return 0
 
 
-def registry_published_nodes(text: str, published: dict) -> list[tuple[int, int, str]]:
+def registry_published_nodes(text: str, published: dict, *, scan: Scan | None = None,
+                             ) -> list[tuple[int, int, str]]:
     """The text of the registry *text* that the build publishes, as
     :func:`yaml_string_nodes` reads it: each YAML scalar that stands where
     *published* (``publicRegistry``'s output) holds a string, keys included.
@@ -1299,7 +1318,8 @@ def registry_published_nodes(text: str, published: dict) -> list[tuple[int, int,
     js-yaml reads as a string (``yes``) is read here too. Raises
     ``ValueError`` for text that is not YAML, and when the scalars found are
     not every published string (a merge key, a non-string key): the lint's
-    walk does not see what the build ships."""
+    walk does not see what the build ships. *scan* is
+    :func:`yaml_string_nodes`'."""
     import yaml  # noqa: PLC0415
     docs = [d for d in _compose_yaml(text) if d is not None]
     if len(docs) != 1:
@@ -1315,14 +1335,14 @@ def registry_published_nodes(text: str, published: dict) -> list[tuple[int, int,
                 key = k.value if isinstance(k, yaml.ScalarNode) else None
                 if key in pub:
                     found += 1
-                    out.extend(_scalar_text_nodes(k, lines))
+                    out.extend(_scalar_text_nodes(k, lines, scan))
                     walk(v, pub[key])
         elif isinstance(node, yaml.SequenceNode) and isinstance(pub, list):
             for v, p in zip(node.value, pub):
                 walk(v, p)
         elif isinstance(node, yaml.ScalarNode) and isinstance(pub, str):
             found += 1
-            out.extend(_scalar_text_nodes(node, lines))
+            out.extend(_scalar_text_nodes(node, lines, scan))
 
     walk(docs[0], published)
     want = _published_strings(published)
@@ -1333,12 +1353,18 @@ def registry_published_nodes(text: str, published: dict) -> list[tuple[int, int,
 
 
 def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
+                         scan: Scan | None = None,
                          ) -> dict[Path, list[tuple[int, int, str]]]:
     """Every user-visible piece of text of each shipped portal file in
     *paths*, as ``(start_line, end_line, text)``: a source's literals and
     JSX text (the TypeScript parser), a JSON or YAML file's strings; of the
     tool registry, only what the build publishes
     (:func:`registry_published_nodes`).
+
+    *scan* (:data:`Scan`, default Layer 1's :func:`scan_line`) is the
+    scanner a multi-line YAML scalar's folded value is judged with
+    (:func:`_scalar_text_nodes`): a caller with other patterns passes its
+    own. A source's or a JSON file's nodes do not depend on it.
 
     Raises :class:`PortalParseUnavailable` when node or the portal's
     typescript is missing, the run does not cover every file, a file cannot
@@ -1359,7 +1385,7 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
         published = _PUBLISHED.get(p.resolve())
         if published is not None:
             try:
-                out[p] = registry_published_nodes(text, published)
+                out[p] = registry_published_nodes(text, published, scan=scan)
             except ValueError as e:
                 raise PortalParseUnavailable(
                     f"{p.as_posix()}: its published text cannot be read ({e}): "
@@ -1374,7 +1400,7 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
             continue
         if suffix in PORTAL_YAML_SUFFIXES:
             try:
-                out[p] = yaml_string_nodes(text)
+                out[p] = yaml_string_nodes(text, scan=scan)
             except ValueError as e:
                 raise PortalParseUnavailable(
                     f"{p.as_posix()} is not YAML ({e}): its strings were not scanned") from None

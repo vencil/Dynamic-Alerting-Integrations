@@ -1118,6 +1118,42 @@ def test_layer2_reads_the_registry_published_text(tmp_path, monkeypatch, capsys)
     assert rc == 1 and "docs/assets/tool-registry.yaml:7:" in out, out
 
 
+#: ``Track F``: the glossary's ``Track {X}`` template knows it, Layer 1's
+#: PATTERNS (``Track [A-E]``) do not; the folded desc splits it over two lines.
+_LAYER2_ONLY = "Track F"
+
+
+def test_layer2_only_name_split_by_a_fold_is_caught_by_layer2(tmp_path, monkeypatch, capsys):
+    """#4880: whether a folded scalar's joined value is read was judged with
+    Layer 1's scan_line, so a name only Layer 2's glossary knows, split over
+    two lines, was read by neither layer. Layer 2 judges with its own."""
+    _require_bundler()
+    assert not ccl.scan_line(_LAYER2_ONLY), "Layer 1 learned it: pick another name"
+    registry = _reg(None).replace("      Checks the\n      config\n",
+                                  "      Checks the Track\n      F config\n")
+    assert registry != _reg(None), "the fixture's folded desc moved"
+    root = _portal_fixture(tmp_path, registry=registry)
+    rc, out = _layer2(monkeypatch, capsys, root)
+    assert rc == 1, out
+    # the folded value is reported where the scalar starts (its `>-` line)
+    assert "docs/assets/tool-registry.yaml:9: 'Track F' matches [Track {X}]" in out, out
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 0, out
+
+
+@pytest.mark.parametrize("scanner,joined", [
+    (None, False),                                   # Layer 1: no hit anywhere
+    (lambda t: {m.group(0) for m in re.finditer(r"Track [A-Z]", t)}, True),
+])
+def test_the_folded_value_is_judged_with_the_callers_scanner(scanner, joined):
+    body = "desc: >\n  the Track\n  F config\n"
+    nodes = ccl.yaml_string_nodes(body, scan=scanner)
+    assert any(t.strip() == "the Track F config" for _l, _e, t in nodes) is joined, nodes
+    # each source line is a node whichever scanner judges the fold
+    assert [t for ln, _e, t in nodes if ln in (2, 3)] == ["  the Track", "  F config"], nodes
+
+
 # ── no verdict ─────────────────────────────────────────────────────────────
 
 _ENV = {k: v for k, v in os.environ.items()
