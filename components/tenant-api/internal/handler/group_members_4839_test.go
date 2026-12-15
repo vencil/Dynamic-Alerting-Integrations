@@ -105,7 +105,7 @@ func (f members4839Fixture) serve(h http.Handler, req *http.Request) *httptest.R
 
 func (f members4839Fixture) member(t *testing.T, method, group, tenant string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParams(method, "/api/v1/groups/"+group+"/members/"+tenant, map[string]string{"id": group, MemberParam: tenant})
+	req := newRequestWithChiParams(method, "/api/v1/groups/"+group+"/members/"+tenant, map[string]string{"id": group, "tenant": tenant})
 	h := PutGroupMember(f.deps)
 	if method == http.MethodDelete {
 		h = DeleteGroupMember(f.deps)

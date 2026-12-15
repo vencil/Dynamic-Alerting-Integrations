@@ -281,10 +281,10 @@ func buildRouter(rd routerDeps) *chi.Mux {
 
 			// Members one at a time (#4839): write on that tenant, inside the
 			// handler; the group must be visible.
-			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(), anyTenantWrite).
+			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantWrite), anyTenantWrite).
 				Method(http.MethodPut, "/members/{tenant}", handler.WithQuery(handler.NoQuery, handler.PutGroupMember(deps)))
 
-			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(), anyTenantWrite).
+			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantWrite), anyTenantWrite).
 				Method(http.MethodDelete, "/members/{tenant}", handler.WithQuery(handler.NoQuery, handler.DeleteGroupMember(deps)))
 		})
 

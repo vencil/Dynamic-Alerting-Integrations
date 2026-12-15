@@ -1,27 +1,31 @@
 package handler
 
-// One reading of the {id} path parameter, the path's counterpart of
+// One reading of a route's path parameters, the path's counterpart of
 // WithQuery (query.go) and the body declaration (body.go).
 //
 // Each handler used to read chi.URLParam(r, "id") itself and pick its own
 // check, and one picked none: GET /tenants/{id}/metrics sent ".." on to
-// Prometheus while every other tenant route refused it. chi also decodes the
-// id only when the client encoded it the way Go would: "a%20b" arrives as
-// "a b", but "%5Fdefaults" and "%2E%2E" arrive as written, so two spellings
-// of one id got two answers (RFC 3986 §6.2.2.2 makes them the same id).
+// Prometheus while every other tenant route refused it. chi also decodes a
+// parameter only when the client encoded it the way Go would: "a%20b"
+// arrives as "a b", but "%5Fdefaults" and "%2E%2E" arrive as written, so two
+// spellings of one id got two answers (RFC 3986 §6.2.2.2 makes them the same
+// id).
 //
-// Every route with {id} says what the id names, where it is registered:
+// Every route says what each parameter of its pattern names, where it is
+// registered:
 //
-//	r.With(handler.AcceptPathID(handler.TenantWrite), gate, ...).Put(...)
+//	r.With(handler.AcceptPathID(handler.Group),
+//		handler.AcceptPathParam("tenant", handler.TenantWrite), gate, ...).Put("/members/{tenant}", ...)
 //
-// and AcceptPathID decodes the id once, checks it for that kind and answers
-// 400 before the gate and the handler run. TestEveryIDRouteDeclaresItsKind
-// (cmd/server) walks both routers and fails on an {id} route without exactly
-// one declaration, or a route without {id} with one.
+// and the declaration decodes the value once, checks it for that kind and
+// answers 400 naming the parameter before the gate and the handler run.
+// TestEveryPathParamIsDeclaredOnce (cmd/server) walks both routers and fails
+// on a parameter of a pattern without exactly one declaration, or a
+// declaration of a name the pattern does not have.
 //
-// ⛔ The gate and the handler then read through PathID(r) — never
-// chi.URLParam, which forbidigo refuses in internal/handler and internal/rbac
-// outside this file.
+// ⛔ The gate and the handler then read through PathParam(r, name) or
+// PathID(r) — never chi.URLParam, which forbidigo refuses in internal/handler
+// and internal/rbac outside this file.
 
 import (
 	"context"
@@ -37,7 +41,7 @@ import (
 	"github.com/vencil/tenant-api/internal/views"
 )
 
-// IDKind is what a route's {id} names, and so how it is checked.
+// IDKind is what a route's path parameter names, and so how it is checked.
 type IDKind int
 
 const (
@@ -57,111 +61,89 @@ const (
 	Opaque
 )
 
-type pathIDKey struct{}
+type pathParamKey struct{ name string }
 
-// AcceptPathID is the route middleware that declares what the route's {id}
-// names. The id is percent-decoded exactly once (decodedID) and checked for
-// kind; an id that does not decode or does not pass is a 400. What it
-// accepts, PathID(r) returns.
-func AcceptPathID(kind IDKind) func(http.Handler) http.Handler {
+// PathParamDecl is the handler AcceptPathParam wraps a route in: the declaration
+// of one path parameter. It is a type of its own, not a closure, so a guard
+// walking the router (chi.Walk) reads which parameter a route declares and as
+// what (TestEveryPathParamIsDeclaredOnce, cmd/server).
+type PathParamDecl struct {
+	Name string
+	Kind IDKind
+	next http.Handler
+}
+
+// AcceptPathParam declares, where a route is registered, what its path
+// parameter name names. The value is percent-decoded exactly once
+// (decodedParam) and checked for kind; one that does not decode or does not
+// pass is a 400 naming the parameter. What it accepts, PathParam(r, name)
+// returns.
+func AcceptPathParam(name string, kind IDKind) func(http.Handler) http.Handler {
 	if kind < TenantRead || kind > Opaque {
-		panic(fmt.Sprintf("AcceptPathID: unknown IDKind %d", kind))
+		panic(fmt.Sprintf("AcceptPathParam(%q): unknown IDKind %d", name, kind))
+	}
+	if name == "" || strings.ContainsAny(name, "{}/:") {
+		panic(fmt.Sprintf("AcceptPathParam: %q is not a path parameter name", name))
 	}
 	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			id, err := decodedID(r)
-			if err == nil {
-				err = checkID(kind, id)
-			}
-			if err != nil {
-				WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), pathIDKey{}, id)))
-		})
+		return &PathParamDecl{Name: name, Kind: kind, next: next}
 	}
 }
 
-// PathID returns the {id} AcceptPathID accepted for this request. Every {id}
-// route declares one (TestEveryIDRouteDeclaresItsKind); a handler called
-// without the route — a unit test calling it directly — reads chi's value,
-// decoded and not checked for any kind, but never one that could leave the
-// directory it names a file in ("" instead).
+// AcceptPathID is AcceptPathParam("id", kind).
+func AcceptPathID(kind IDKind) func(http.Handler) http.Handler {
+	return AcceptPathParam("id", kind)
+}
+
+func (p *PathParamDecl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	v, err := decodedParam(r, p.Name)
+	if err == nil {
+		err = checkID(p.Kind, v)
+	}
+	if err != nil {
+		WriteJSONError(w, r, http.StatusBadRequest, "path parameter {"+p.Name+"}: "+err.Error())
+		return
+	}
+	p.next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), pathParamKey{p.Name}, v)))
+}
+
+// PathParam returns the path parameter name AcceptPathParam accepted for
+// this request. Every route declares each parameter of its pattern
+// (TestEveryPathParamIsDeclaredOnce); a handler called without the route — a
+// unit test calling it directly — reads chi's value, decoded and not checked
+// for any kind, but never one that could leave the directory it names a file
+// in ("" instead).
+func PathParam(r *http.Request, name string) string {
+	if v, ok := r.Context().Value(pathParamKey{name}).(string); ok {
+		return v
+	}
+	v, err := decodedParam(r, name)
+	if err != nil || strings.Contains(v, "..") || strings.ContainsAny(v, `/\`) {
+		return ""
+	}
+	return v
+}
+
+// PathID is PathParam(r, "id").
 func PathID(r *http.Request) string {
-	if id, ok := r.Context().Value(pathIDKey{}).(string); ok {
-		return id
-	}
-	id, err := decodedID(r)
-	if err != nil || strings.Contains(id, "..") || strings.ContainsAny(id, `/\`) {
-		return ""
-	}
-	return id
+	return PathParam(r, "id")
 }
 
-type pathMemberKey struct{}
-
-// MemberParam is the name of the second path parameter of
-// /groups/{id}/members/{tenant} (#4839): the member tenant the request adds
-// or removes.
-const MemberParam = "tenant"
-
-// AcceptPathMember is the route middleware of /groups/{id}/members/{tenant}
-// (#4839): {tenant} decoded exactly once, as AcceptPathID decodes {id}, and
-// checked as a tenant a write may name (ValidateWritableTenantID — the rule
-// every member of a group is held to, memberViolations); otherwise 400. What
-// it accepts, PathMember(r) returns. TestEveryMemberRouteDeclaresIt
-// (cmd/server) fails on a {tenant} route without it.
-func AcceptPathMember() func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			id, err := decodedParam(r, MemberParam)
-			if err == nil {
-				err = ValidateWritableTenantID(id)
-			}
-			if err != nil {
-				WriteJSONError(w, r, http.StatusBadRequest, "member tenant: "+err.Error())
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), pathMemberKey{}, id)))
-		})
-	}
-}
-
-// PathMember returns the {tenant} AcceptPathMember accepted for this
-// request. A handler called without the route — a unit test calling it
-// directly — reads chi's value, decoded and not checked, as PathID does, but
-// never one that could leave a directory ("" instead).
-func PathMember(r *http.Request) string {
-	if id, ok := r.Context().Value(pathMemberKey{}).(string); ok {
-		return id
-	}
-	id, err := decodedParam(r, MemberParam)
-	if err != nil || strings.Contains(id, "..") || strings.ContainsAny(id, `/\`) {
-		return ""
-	}
-	return id
-}
-
-// decodedID is chi's {id} decoded exactly once. chi matches on r.URL.RawPath
-// when net/http set it — the client escaped the path otherwise than Go would
-// — and leaves the id as escaped; otherwise it matches on r.URL.Path, which
-// net/http already decoded, and decoding again would turn "%2541" into "A".
-func decodedID(r *http.Request) (string, error) {
-	return decodedParam(r, "id")
-}
-
-// decodedParam is chi's path parameter name decoded exactly once (see
-// decodedID).
+// decodedParam is chi's path parameter name decoded exactly once. chi
+// matches on r.URL.RawPath when net/http set it — the client escaped the path
+// otherwise than Go would — and leaves the value as escaped; otherwise it
+// matches on r.URL.Path, which net/http already decoded, and decoding again
+// would turn "%2541" into "A".
 func decodedParam(r *http.Request, name string) (string, error) {
 	raw := chi.URLParam(r, name)
 	if !routedOnRawPath(r) {
 		return raw, nil
 	}
-	id, err := url.PathUnescape(raw)
+	v, err := url.PathUnescape(raw)
 	if err != nil {
-		return "", fmt.Errorf("path id does not decode: %v", err)
+		return "", fmt.Errorf("does not decode: %v", err)
 	}
-	return id, nil
+	return v, nil
 }
 
 // IDParam declares a query parameter whose value is an id of kind, checked

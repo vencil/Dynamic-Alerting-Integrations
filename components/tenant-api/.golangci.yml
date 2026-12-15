@@ -166,13 +166,14 @@ linters:
           msg: 'declare the parameters on the route with handler.WithQuery and read them through the declarations (p.From(handler.QueryValues(r))): r.URL.Query() keeps the first duplicate, ignores case and drops what does not parse (#4733).'
         - pattern: '^url\.ParseQuery$'
           msg: 'declare the parameters on the route with handler.WithQuery and read them through the declarations (p.From(handler.QueryValues(r))) (#4733).'
-        # #4758: the gate and the handler read {id} through handler.PathID(r),
-        # which returns what the route's handler.AcceptPathID(kind) decoded and
-        # checked. chi.URLParam leaves a non-canonical escape undecoded and
+        # #4758, #4870: the gate and the handler read a path parameter through
+        # handler.PathParam(r, name) (handler.PathID(r) for {id}), which
+        # returns what the route's handler.AcceptPathParam(name, kind) decoded
+        # and checked. chi.URLParam leaves a non-canonical escape undecoded and
         # checks nothing, so it is refused in internal/handler (and its
         # subpackages) and internal/rbac, outside pathid.go and tests.
         - pattern: '^chi\.URLParam$'
-          msg: 'read {id} through handler.PathID(r), and declare what it names on the route with handler.AcceptPathID(kind): chi.URLParam is undecoded for some spellings and unchecked (#4758).'
+          msg: 'read a path parameter through handler.PathParam(r, name), and declare what it names on the route with handler.AcceptPathParam(name, kind): chi.URLParam is undecoded for some spellings and unchecked (#4758).'
         # #4756, #4768: a request header tenant-api acts on — the identity
         # headers (internal/rbac), X-DA-Base-Hash (internal/handler) — is read
         # through httphdr.Line, which returns a value only when exactly one
@@ -372,7 +373,7 @@ linters:
         linters:
           - forbidigo
       # #4758 reports only in non-test files of internal/handler and
-      # internal/rbac, never in pathid.go — AcceptPathID and PathID.
+      # internal/rbac, never in pathid.go — AcceptPathParam and PathParam.
       - path-except: internal/(handler|rbac)/
         text: '#4758'
         linters:
