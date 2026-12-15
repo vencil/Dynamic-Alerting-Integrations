@@ -279,7 +279,8 @@ function AlertPreviewTab() {
                 <span>{group}</span>
                 <span className="text-xs text-[color:var(--da-color-muted)]">({groupAlerts.length} {t('指標', 'metrics')})</span>
               </div>
-              <div className="overflow-x-auto">
+              {/* Scrolls sideways when narrow (200% zoom): focusable so a keyboard can scroll it (WCAG 2.1.1). */}
+              <div tabIndex={0} role="region" aria-label={t(`${group} 告警`, `${group} alerts`)} className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-[color:var(--da-color-surface-hover)]">
@@ -296,6 +297,11 @@ function AlertPreviewTab() {
                       // A threshold of 0 (Kafka URP's platform value) would divide by 0.
                       const barScale = (a.threshold || 1) * 1.5;
                       const barWidthStyle = { width: `${Math.min(100, (a.current / barScale) * 100)}%` };
+                      // The bar stops at barScale, but the simulated value can go past it
+                      // (the slider runs to max(threshold*2, 200)): aria-valuenow is clamped
+                      // like the bar, and aria-valuetext still reads the real value.
+                      const barValueNow = a.current != null ? Math.max(0, Math.min(barScale, a.current)) : undefined;
+                      const barValueText = a.current != null ? `${a.current}` : undefined;
                       const thresholdMarkerStyle = { left: `${Math.min(100, (a.threshold / barScale) * 100)}%` };
                       const criticalMarkerStyle = { left: `${Math.min(100, (a.critical_threshold / barScale) * 100)}%` };
                       return (
@@ -361,7 +367,8 @@ function AlertPreviewTab() {
                             <div
                               className="relative h-3 bg-[color:var(--da-color-surface-hover)] rounded-full overflow-hidden w-32"
                               aria-label={a.metric}
-                              aria-valuenow={a.current}
+                              aria-valuenow={barValueNow}
+                              aria-valuetext={barValueText}
                               aria-valuemin={0}
                               aria-valuemax={barScale}
                               role="progressbar"

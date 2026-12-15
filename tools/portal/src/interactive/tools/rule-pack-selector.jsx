@@ -318,7 +318,7 @@ ${generateHelmValues()}`;
                 <h3 className="text-lg font-semibold text-slate-900 mb-4">{t('YAML 配置', 'YAML Configuration')}</h3>
                 <div className="relative">
                   {/* Scrolls when long: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
-                  <pre tabIndex={0} aria-label={t('YAML 配置', 'YAML configuration')} className="bg-slate-900 text-slate-100 p-4 rounded text-xs overflow-x-auto max-h-64 overflow-y-auto">
+                  <pre tabIndex={0} role="region" aria-label={t('YAML 配置', 'YAML configuration')} className="bg-slate-900 text-slate-100 p-4 rounded text-xs overflow-x-auto max-h-64 overflow-y-auto">
 {yamlOutput}
                   </pre>
                   <button
@@ -334,7 +334,7 @@ ${generateHelmValues()}`;
                   </button>
                 </div>
                 {copied && (
-                  <p className="mt-2 text-sm text-green-600 font-medium"><span aria-hidden="true">✓</span> {t('已複製到剪貼簿', 'Copied to clipboard')}</p>
+                  <p className="mt-2 inline-block px-2 py-1 rounded text-sm font-medium bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)]"><span aria-hidden="true">✓</span> {t('已複製到剪貼簿', 'Copied to clipboard')}</p>
                 )}
                 <p className="mt-4 text-xs text-slate-600">
                   {t('將此配置應用到您的 Prometheus 部署並重啟服務。', 'Apply this configuration to your Prometheus deployment and restart the service.')}
