@@ -48,7 +48,7 @@ updated_at: 2026-12-03
 
 N:1 的一個常見情形是同一個租戶跑在好幾個叢集。這時每台 Prometheus 另外標出自己在哪個叢集，規則逐（租戶、叢集）計算，見下方「多叢集同租戶」。
 
-**一個實例裡有好幾個租戶（1:N，例如一台 Oracle 的多個 schema）時，分區層級的指標由實例擁有者宣告歸屬，在規則評估時移轉租戶，見 [ADR-040](./040-partition-owner-join.md)。** 共用實例的指標分兩種：帶分區 label（`tablespace`、`schema` 這類）的可以分給各租戶，實例層級的（連線數、記憶體、等待事件、存活判定）屬於整台實例，歸給實例的擁有者，也就是 namespace 那個租戶。目前支援的是 Oracle 與 DB2 的 tablespace 使用率：擁有者在自己的 `_partition_owners` 寫「哪個實例的哪個 tablespace 交給哪個租戶」，threshold-exporter 送出 `da_partition_owner`，tablespace 的 recording rule 以 join 把序列移給該租戶，沒宣告的留給擁有者。
+**一個實例裡有好幾個租戶（1:N，例如一台 Oracle 的多個 schema）時，分區層級的指標由實例擁有者宣告歸屬，在規則評估時移轉租戶，見 [ADR-040](./040-partition-owner-join.md)。** 共用實例的指標分兩種：帶分區 label（`tablespace`、`schema` 這類）的可以分給各租戶，實例層級的（連線數、記憶體、等待事件、存活判定）屬於整台實例，歸給實例的擁有者，也就是 namespace 那個租戶。目前支援的是 Oracle 與 DB2 的 tablespace 使用率：擁有者在自己的 `_partition_owners` 寫「哪個資料庫（`db_name`）的哪個 tablespace 交給哪個租戶」，threshold-exporter 送出 `da_partition_owner`，tablespace 的 recording rule 以 join 把序列移給該租戶，沒宣告的留給擁有者。
 
 規則包讀的是抓到的序列上的 `tenant`，所以另外產生一條帶 `tenant` 的平行序列不會改變告警落在哪個租戶（見「考慮過的替代方案」）。也不能讓每個 schema 各跑一個 exporter：平台附的 Oracle 與 DB2 exporter 設定（`rule-packs/exporters/`）讀的是整台實例的視圖（Oracle 的 `v$session`、`dba_tablespace_usage_metrics`，DB2 的 `MON_GET_DATABASE`），每個 exporter 都會送出同一份數字，告警重複、連線倍增。
 
@@ -58,7 +58,7 @@ N:1 的一個常見情形是同一個租戶跑在好幾個叢集。這時每台 
 
 加在抓共用實例的那個 scrape job 下。`metric_relabel_configs` 在 `relabel_configs` 之後套用，所以會蓋過從 namespace 寫進去的 `tenant`。
 
-範例沿用 tablespace 序列只為示範寫法。Oracle 與 DB2 的 tablespace 使用率請改用 `_partition_owners`，**兩者不能用在同一批序列上**：relabel 在抓取時就改掉 `tenant`，宣告的鍵（擁有者、instance、tablespace）對不上任何序列，分區不會移轉；擁有者在那個 instance 上還有其他 tablespace 序列時（例如下面留給擁有者的 `SYSTEM`），`PartitionOwnerUnmatched` 會對擁有者告警。
+範例沿用 tablespace 序列只為示範寫法。Oracle 與 DB2 的 tablespace 使用率請改用 `_partition_owners`，**兩者不能用在同一批序列上**：relabel 在抓取時就改掉 `tenant`，宣告的鍵（擁有者、`db_name`、tablespace）對不上任何序列，分區不會移轉；擁有者在那個資料庫上還有其他 tablespace 序列時（例如下面留給擁有者的 `SYSTEM`），`PartitionOwnerUnmatched` 會對擁有者告警。
 
 
 ```yaml
