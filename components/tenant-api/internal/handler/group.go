@@ -10,6 +10,7 @@ import (
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 
+	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/groups"
@@ -309,7 +310,7 @@ type PutGroupResponse struct {
 }
 
 // memberViolations reads members as the set of tenants it is (#4801): each
-// one a tenant id a write may name — ValidateWritableTenantID, the rule group
+// one a tenant id a write may name — confd.ValidateWritableTenantID, the rule group
 // batch holds each member to when it runs — and none listed twice. Before,
 // "../x", "_defaults" or a tenant listed twice were stored, and only the
 // batch over the group refused them, one op at a time.
@@ -318,7 +319,7 @@ func memberViolations(members []string) []Violation {
 	first := make(map[string]int, len(members))
 	for i, m := range members {
 		field := fmt.Sprintf("members[%d]", i)
-		if err := ValidateWritableTenantID(m); err != nil {
+		if err := confd.ValidateWritableTenantID(m); err != nil {
 			out = append(out, Violation{Field: field, Reason: err.Error()})
 			continue
 		}
@@ -448,7 +449,7 @@ func putGroup(d *Deps) *BodyRoute {
 			// Unless the tags refused members — too many, or one over the
 			// length cap, which this must not echo — in the same answer as
 			// any other field's refusal. An empty member is not a tag
-			// refusal: ValidateWritableTenantID names it here, beside the
+			// refusal: confd.ValidateWritableTenantID names it here, beside the
 			// other members' violations (#4811 review).
 			violations = append(violations, memberViolations(req.Members)...)
 		}
@@ -823,8 +824,9 @@ func DeleteGroupMember(d *Deps) http.HandlerFunc {
 				next.Members = append(next.Members, m)
 			}
 		}
-		// Judged on what would remain, not on the count: a group stored
-		// before #4801 may list the tenant twice.
+		// Judged on what would remain, not on the count. A repeat stored
+		// before #4801 is already dropped by groups.ParseConfig (#4866);
+		// this stays right whether or not it is.
 		if len(next.Members) == 0 {
 			return stored, false, errGroupLastMember
 		}

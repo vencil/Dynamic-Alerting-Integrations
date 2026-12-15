@@ -612,7 +612,7 @@ SSE Hub 廣播是 **at-most-once**：per-client buffer 16（`internal/ws/hub.go:
 
 - 中介層實作：`components/tenant-api/internal/handler/middleware.go`
 - 授權 helper：`components/tenant-api/internal/handler/authz.go`
-- 租戶 ID 驗證（pre-existing）：`components/tenant-api/internal/handler/sanitize.go`
+- 租戶 ID 驗證（pre-existing）：`components/tenant-api/internal/confd/validate.go`
 - RBAC 核心：`components/tenant-api/internal/rbac/`（v2.5.0 起）
 - ADR-009：oauth2-proxy sidecar 整合
 - 測試：`components/tenant-api/internal/handler/middleware_test.go`（15 cases，middleware bundle）+ `authz_test.go`（14 cases，tenant-scoped authz）

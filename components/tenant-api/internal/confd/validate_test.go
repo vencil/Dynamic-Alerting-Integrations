@@ -1,10 +1,12 @@
-package handler
+package confd
 
 import (
+	"strings"
 	"testing"
 	"testing/quick"
 
-	"github.com/vencil/tenant-api/internal/confd"
+	"github.com/vencil/tenant-api/internal/platform"
+	"github.com/vencil/threshold-exporter/pkg/tenantid"
 )
 
 func TestValidateTenantID(t *testing.T) {
@@ -58,7 +60,7 @@ func TestValidateTenantID(t *testing.T) {
 
 // TestValidateTenantID_AcceptedIDsAreTenantFiles pins the load-bearing security
 // implication: every id ValidateTenantID ACCEPTS must map to a file the conf.d
-// scanners would pick up as a tenant (confd.IsTenantConfigFile) — i.e. no
+// scanners would pick up as a tenant (IsTenantConfigFile) — i.e. no
 // accepted id can name a reserved control file. It is a one-directional
 // implication, NOT equality: ValidateTenantID is stricter (it also rejects
 // separators / ".." / non-base names), so many ids are rejected by the
@@ -80,7 +82,7 @@ func TestValidateTenantID_AcceptedIDsAreTenantFiles(t *testing.T) {
 		"_x.disabled", ".config", "foo.yaml", // extension / prefix edge shapes
 	}
 	assertImplication := func(id string) {
-		if ValidateTenantID(id) == nil && !confd.IsTenantConfigFile(id+".yaml") {
+		if ValidateTenantID(id) == nil && !IsTenantConfigFile(id+".yaml") {
 			t.Errorf("id %q: ValidateTenantID ACCEPTS it but confd would NOT scan %q.yaml as a tenant — an accepted id names a control file (namespaces diverged)", id, id)
 		}
 	}
@@ -92,7 +94,7 @@ func TestValidateTenantID_AcceptedIDsAreTenantFiles(t *testing.T) {
 	// implication either. quick returns false to signal a counterexample.
 	if err := quick.Check(func(id string) bool {
 		if ValidateTenantID(id) == nil {
-			return confd.IsTenantConfigFile(id + ".yaml")
+			return IsTenantConfigFile(id + ".yaml")
 		}
 		return true
 	}, nil); err != nil {
@@ -116,7 +118,7 @@ func TestValidateTenantIDAgreesWithTheSharedPredicate(t *testing.T) {
 	agreed := 0
 	for _, id := range corpus {
 		accepted := ValidateTenantID(id) == nil
-		predicate := confd.IsAddressableTenantID(id)
+		predicate := IsAddressableTenantID(id)
 		if accepted != predicate {
 			t.Errorf("id %q: ValidateTenantID accepts=%v but IsAddressableTenantID=%v",
 				id, accepted, predicate)
@@ -136,5 +138,44 @@ func TestValidateTenantIDAgreesWithTheSharedPredicate(t *testing.T) {
 	}
 	if accepts < 3 {
 		t.Fatalf("corpus has only %d accepted ids — it cannot show agreement on the accept side", accepts)
+	}
+}
+
+// #2341 R8 / ADR-035: a write to a tenant id the tenant-id rule refuses
+// (tenantid.Valid: a DNS-1123 label) is refused; reads keep ValidateTenantID.
+func TestValidateWritableTenantID(t *testing.T) {
+	t.Parallel()
+	for id, wantErr := range map[string]bool{
+		"db-a": false, "a": false, "010": false, strings.Repeat("a", 63): false,
+		// ADR-035: accepted by the #2341 R8 rule, refused by DNS-1123.
+		"UPPER": true, "tenant_123": true, "-x": true, "x-": true, strings.Repeat("a", 64): true,
+		"": true, "bad tenant": true, "Bad_Tenant!": true, "a.b": true, "tenänt": true,
+		"_rbac": true, // ValidateTenantID's own refusal still applies
+	} {
+		err := ValidateWritableTenantID(id)
+		if (err != nil) != wantErr {
+			t.Errorf("ValidateWritableTenantID(%q) error = %v, wantErr %v", id, err, wantErr)
+		}
+		// The message cites the rule's one description, not its own wording.
+		if err != nil && id != "_rbac" && id != "" && !strings.Contains(err.Error(), tenantid.Description) {
+			t.Errorf("ValidateWritableTenantID(%q) = %q, want it to cite tenantid.Description", id, err)
+		}
+	}
+	// A read keeps the old rule: an existing tenant with such an id can be looked at.
+	for _, id := range []string{"bad tenant", "UPPER", "Team_A"} {
+		if err := ValidateTenantID(id); err != nil {
+			t.Errorf("ValidateTenantID(%q) = %v, want nil (reads are not narrowed)", id, err)
+		}
+	}
+}
+
+// #3123 item 2: "batch" is reserved as a tenant id on the write plane only.
+func TestValidateWritableTenantID_BatchIsReserved(t *testing.T) {
+	t.Parallel()
+	if err := ValidateWritableTenantID(platform.BatchTenantID); err == nil {
+		t.Errorf("ValidateWritableTenantID(%q) = nil, want an error", platform.BatchTenantID)
+	}
+	if err := ValidateTenantID(platform.BatchTenantID); err != nil {
+		t.Errorf("reads must keep accepting an existing tenant of that name: %v", err)
 	}
 }

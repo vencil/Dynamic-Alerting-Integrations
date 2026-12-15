@@ -28,7 +28,7 @@ func TestIsAddressableTenantIDRejectsSeparators(t *testing.T) {
 		// so they are the only inputs the ".." clause decides on its own —
 		// measured: deleting that clause turned nothing red until these rows
 		// existed. They are rejected to keep this predicate's accept set
-		// identical to handler.ValidateTenantID's, which has always refused
+		// identical to ValidateTenantID's, which has always refused
 		// them (#1911 family: two planes, one namespace).
 		{"a..b", false},
 		{"..a", false},
@@ -51,7 +51,7 @@ func TestIsAddressableTenantIDRejectsSeparators(t *testing.T) {
 //
 // The enumerators pass a real directory entry name, so folding the extension
 // really did change their answer — that is the fix. The VALIDATORS
-// (handler.ValidateTenantID, gitops.Writer) instead synthesise `id + ".yaml"`,
+// (ValidateTenantID, gitops.Writer) instead synthesise `id + ".yaml"`,
 // whose suffix is already lowercase, so the extension half of the name rule
 // (confdname.TenantNamedBy) succeeds for EVERY id and acceptance is decided by
 // the reserved and hidden prefixes alone. That is what "the write-accepted

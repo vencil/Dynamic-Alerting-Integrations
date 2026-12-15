@@ -149,7 +149,18 @@ func MarshalConfig(cfg *GroupsConfig) ([]byte, error) {
 // even an empty one, a `!!binary` or `!` tag, a null key — is a parse error
 // here (the watcher keeps its last good snapshot; a write refuses to rebuild
 // the record from it), never the empty config.
+//
+// Then every group's members are cleaned (#4866): a member no write would
+// accept, or one listed a second time, is dropped and logged. See
+// dropUnwritableMembers.
 func ParseConfig(data []byte) (*GroupsConfig, error) {
+	return parseConfig(data, slog.Default())
+}
+
+// parseConfig is ParseConfig with the logger the dropped members are reported
+// to — the seam a test asserts the log lines through, without swapping the
+// process-wide default.
+func parseConfig(data []byte, log *slog.Logger) (*GroupsConfig, error) {
 	if err := confd.Judge(data); err != nil {
 		return nil, err
 	}
@@ -160,5 +171,54 @@ func ParseConfig(data []byte) (*GroupsConfig, error) {
 	if cfg.Groups == nil {
 		cfg.Groups = make(map[string]Group)
 	}
+	dropUnwritableMembers(&cfg, log)
 	return &cfg, nil
+}
+
+// dropUnwritableMembers holds every stored member to the rule a write holds a
+// new one to (#4866): confd.ValidateWritableTenantID, and no tenant listed
+// twice — the same two refusals PUT /groups answers 400 with. A record can
+// still carry such a member: one written before PUT judged members, a
+// ConfigMap edited by hand, or a conf.d/_groups.yaml that statemigrate
+// imported verbatim. Such a member names no tenant, yet the member route
+// cannot address it (it is not a single valid path segment) and DELETE of the
+// group demands write permission on it, so without this nobody but an admin
+// could get rid of it.
+//
+// Each drop is one log line naming the group, the member, its position and
+// why. Nothing is migrated: the next write of the record — any group's, as a
+// write rebuilds the whole record from this parse — stores the cleaned list.
+// The first occurrence of a duplicate is the one kept, so the order of the
+// remaining members does not change. A group left with no member is an empty
+// group, which only an unrestricted platform admin can see (and so delete).
+func dropUnwritableMembers(cfg *GroupsConfig, log *slog.Logger) {
+	ids := make([]string, 0, len(cfg.Groups))
+	for id := range cfg.Groups {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids) // one log order for one record
+	for _, id := range ids {
+		g := cfg.Groups[id]
+		kept := make([]string, 0, len(g.Members))
+		first := make(map[string]int, len(g.Members))
+		for i, m := range g.Members {
+			reason := ""
+			if err := confd.ValidateWritableTenantID(m); err != nil {
+				reason = err.Error()
+			} else if j, dup := first[m]; dup {
+				reason = fmt.Sprintf("tenant %q is already members[%d]; a group lists each tenant once", m, j)
+			}
+			if reason != "" {
+				log.Warn("groups: dropped a stored member no write would accept",
+					"group", id, "member", m, "index", i, "reason", reason)
+				continue
+			}
+			first[m] = i
+			kept = append(kept, m)
+		}
+		if len(kept) != len(g.Members) {
+			g.Members = kept
+			cfg.Groups[id] = g
+		}
+	}
 }

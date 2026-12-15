@@ -33,6 +33,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/vencil/threshold-exporter/pkg/strictquery"
 
+	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/views"
 )
@@ -42,11 +43,11 @@ type IDKind int
 
 const (
 	// TenantRead: a tenant to read — any id that names a tenant file
-	// (ValidateTenantID), so a tenant whose name predates the id grammar
+	// (confd.ValidateTenantID), so a tenant whose name predates the id grammar
 	// can still be read.
 	TenantRead IDKind = iota + 1
 	// TenantWrite: a tenant to write, or a write to check or preview —
-	// ValidateWritableTenantID, the id grammar and the reserved names too.
+	// confd.ValidateWritableTenantID, the id grammar and the reserved names too.
 	TenantWrite
 	// Group: a group id (groups.ValidateGroupID).
 	Group
@@ -107,7 +108,7 @@ const MemberParam = "tenant"
 
 // AcceptPathMember is the route middleware of /groups/{id}/members/{tenant}
 // (#4839): {tenant} decoded exactly once, as AcceptPathID decodes {id}, and
-// checked as a tenant a write may name (ValidateWritableTenantID — the rule
+// checked as a tenant a write may name (confd.ValidateWritableTenantID — the rule
 // every member of a group is held to, memberViolations); otherwise 400. What
 // it accepts, PathMember(r) returns. TestEveryMemberRouteDeclaresIt
 // (cmd/server) fails on a {tenant} route without it.
@@ -116,7 +117,7 @@ func AcceptPathMember() func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id, err := decodedParam(r, MemberParam)
 			if err == nil {
-				err = ValidateWritableTenantID(id)
+				err = confd.ValidateWritableTenantID(id)
 			}
 			if err != nil {
 				WriteJSONError(w, r, http.StatusBadRequest, "member tenant: "+err.Error())
@@ -184,9 +185,9 @@ func IDParam(name string, kind IDKind) *strictquery.Param[string] {
 func checkID(kind IDKind, id string) error {
 	switch kind {
 	case TenantRead:
-		return ValidateTenantID(id)
+		return confd.ValidateTenantID(id)
 	case TenantWrite:
-		return ValidateWritableTenantID(id)
+		return confd.ValidateWritableTenantID(id)
 	case Group:
 		return groups.ValidateGroupID(id)
 	case View:

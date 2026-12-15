@@ -612,7 +612,7 @@ SSE Hub broadcast is **at-most-once**: per-client buffer 16 (`internal/ws/hub.go
 
 - Middleware implementation: `components/tenant-api/internal/handler/middleware.go`
 - Authz helper: `components/tenant-api/internal/handler/authz.go`
-- Tenant ID validation (pre-existing): `components/tenant-api/internal/handler/sanitize.go`
+- Tenant ID validation (pre-existing): `components/tenant-api/internal/confd/validate.go`
 - RBAC core: `components/tenant-api/internal/rbac/` (since v2.5.0)
 - ADR-009: oauth2-proxy sidecar integration
 - Tests: `components/tenant-api/internal/handler/middleware_test.go` (15 cases, middleware bundle) + `authz_test.go` (14 cases, tenant-scoped authz)

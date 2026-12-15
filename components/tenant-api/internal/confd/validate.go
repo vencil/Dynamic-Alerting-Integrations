@@ -1,14 +1,19 @@
-package handler
+package confd
 
 import (
 	"fmt"
 	"path/filepath"
 	"strings"
 
-	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/threshold-exporter/pkg/tenantid"
 )
+
+// The two validators below live here, not in the HTTP handler layer, because
+// the HTTP handlers are not their only caller: groups.ParseConfig judges every
+// stored group member with ValidateWritableTenantID, the same rule
+// PUT /groups judges a new member with, and groups cannot import the handler
+// layer (it is the other way round). One copy of the rule, two callers.
 
 // ValidateTenantID checks that a tenant ID is safe for use as a filename.
 // Rejects path traversal sequences, slashes, and non-base names.
@@ -27,16 +32,16 @@ func ValidateTenantID(id string) error {
 		return fmt.Errorf("tenant ID must be a simple filename")
 	}
 	// The id must name a file the conf.d scanners would pick up as a tenant.
-	// Gating on the SAME predicate the scanners skip on (confd) keeps the
+	// Gating on the SAME predicate the scanners skip on keeps the
 	// write-accepted namespace structurally equal to the scanned one: a
 	// reserved control file (_defaults.yaml, _rbac.yaml, _domain_policy.yaml,
 	// ...) can never be addressed as a tenant — a writable "_" id would let a
 	// caller overwrite platform config (e.g. blank out the domain policy gate)
 	// — and any future scanner skip rule propagates here for free.
-	if !confd.IsTenantConfigFile(id + ".yaml") {
+	if !IsTenantConfigFile(id + ".yaml") {
 		return fmt.Errorf("tenant ID must not name a reserved control file")
 	}
-	// These checks must keep agreeing with confd.IsAddressableTenantID, the
+	// These checks must keep agreeing with IsAddressableTenantID, the
 	// predicate the write plane gates on; that is asserted by
 	// TestValidateTenantIDAgreesWithTheSharedPredicate, not by a branch here.
 	return nil
@@ -44,8 +49,8 @@ func ValidateTenantID(id string) error {
 
 // ValidateWritableTenantID is ValidateTenantID for a request that writes the
 // tenant (PUT, its dry-run, custom-alerts PUT, batch ops, the federation
-// subset PUT), plus one more refusal (#2341 R8, ADR-035): an id the tenant-id
-// rule refuses — tenantid.Valid, the predicate da-guard
+// subset PUT, a group member), plus one more refusal (#2341 R8, ADR-035): an
+// id the tenant-id rule refuses — tenantid.Valid, the predicate da-guard
 // reports as invalid_tenant_id; the route generator refuses a tree that
 // declares one. It is the early 400; the writer enforces the same rule again
 // (gitops.ErrInvalidTenantID). Reads keep ValidateTenantID alone, so an

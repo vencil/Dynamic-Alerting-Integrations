@@ -139,8 +139,9 @@ func TestPutGroup_EmptyMembersCannotStripAForeignGroup(t *testing.T) {
 	}
 }
 
-// #4839: an edit (label, description, filters) keeps the stored members —
-// a repeat stored before #4801 included — and creating a group is untouched.
+// #4839: an edit (label, description, filters) keeps the stored members, and
+// creating a group is untouched. #4866: a repeat stored before #4801 is
+// dropped when the record is read, so the edit stores the member once.
 func TestPutGroup_EditKeepsStoredMembers(t *testing.T) {
 	t.Parallel()
 	f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": "groups:\n  g-in:\n    label: In\n    members: [" + orgEnfTenantIn + ", " + orgEnfTenantIn + "]\n"})
@@ -149,8 +150,8 @@ func TestPutGroup_EditKeepsStoredMembers(t *testing.T) {
 	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-in", `{"label":"y"}`); w.Code != http.StatusOK {
 		t.Fatalf("edit: status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
-	if got := storedMembers(t, f, "g-in"); len(got) != 2 {
-		t.Errorf("g-in members on disk = %v, want them kept", got)
+	if got := storedMembers(t, f, "g-in"); len(got) != 1 || got[0] != orgEnfTenantIn {
+		t.Errorf("g-in members on disk = %v, want [%s] (kept, the repeat dropped)", got, orgEnfTenantIn)
 	}
 	if w := visCall(t, f, d, PutGroup(d).ServeHTTP, rbac.PermWrite, "PUT", "g-new", `{"label":"n","members":["`+orgEnfTenantIn+`"]}`); w.Code != http.StatusOK {
 		t.Errorf("create: status = %d, want 200; body=%s", w.Code, w.Body.String())
