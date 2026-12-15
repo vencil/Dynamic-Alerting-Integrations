@@ -26,6 +26,9 @@
 #      succeeding): only the declarations of what its exporter served within
 #      the hour are held back; a typo on another exporter fires. An owner in
 #      maintenance: neither fires.
+#   D4. One Oracle database of the owner does not answer while another
+#      exporter answers but stopped serving a database it served within the
+#      hour: only the former's declaration is held back, the latter fires.
 #   E. DB2 takes the same join.
 #   F. Two owners scrape one address and hand one partition to one tenant.
 #   G. The owner's exporters are not scraped at all: DatabaseUnseen fires.
@@ -288,8 +291,8 @@ tests:
             exp_annotations:
               summary: "Tenant t-owner hands partitions of database ORCLX, but none of its exporters serves that database"
               summary_zh: "租戶 t-owner 交出了資料庫 ORCLX 的分區，但它的 exporter 都沒有送出這個資料庫"
-              description: "Tenant t-owner's _partition_owners hands partitions of database ORCLX, every Oracle and DB2 database of tenant t-owner answers, and no tablespace series of it carries db_name ORCLX. The tenants it hands them to get no alert for any partition of it. Compare the entry's db_name with the db_name labels the exporter's series carry: look for a typing mistake or a renamed database. An exporter whose series carry no db_name at all runs a queries file from before db_name was added: deploy the current rule-packs/exporters/<pack>.yaml."
-              description_zh: "租戶 t-owner 的 _partition_owners 交出了資料庫 ORCLX 的分區，租戶 t-owner 的 Oracle 與 DB2 資料庫都有回應，但沒有任何 tablespace 序列帶 db_name ORCLX。拿到這些分區的租戶收不到其中任何一個的告警。請拿條目的 db_name 和 exporter 序列的 db_name label 比對：查是否打錯，或資料庫改了名。exporter 的序列完全沒有 db_name 時，它用的是加入 db_name 之前的查詢檔：請換上目前的 rule-packs/exporters/<pack>.yaml。"
+              description: "Tenant t-owner's _partition_owners hands partitions of database ORCLX, but no tablespace series of tenant t-owner carries db_name ORCLX, and no exporter that served it within the hour is down or has a database that does not answer. The tenants it hands them to get no alert for any partition of it. Compare the entry's db_name with the db_name labels the exporter's series carry: look for a typing mistake or a renamed database. An exporter whose series carry no db_name at all runs a queries file from before db_name was added: deploy the current rule-packs/exporters/<pack>.yaml."
+              description_zh: "租戶 t-owner 的 _partition_owners 交出了資料庫 ORCLX 的分區，但租戶 t-owner 沒有任何 tablespace 序列帶 db_name ORCLX，一小時內送過它的 exporter 也沒有停機、資料庫也都有回應。拿到這些分區的租戶收不到其中任何一個的告警。請拿條目的 db_name 和 exporter 序列的 db_name label 比對：查是否打錯，或資料庫改了名。exporter 的序列完全沒有 db_name 時，它用的是加入 db_name 之前的查詢檔：請換上目前的 rule-packs/exporters/<pack>.yaml。"
               platform_summary: "[] t-owner: a _partition_owners db_name no exporter series carries — compare it with the exporter series' db_name label"
               platform_summary_zh: "[] t-owner：_partition_owners 寫的 db_name 不在任何 exporter 序列上 — 拿它和 exporter 序列的 db_name label 比對"
               runbook_url: ""
@@ -303,8 +306,8 @@ tests:
             exp_annotations:
               summary: "Tenant t-owner hands partitions of database SAMPLE, but none of its exporters serves that database"
               summary_zh: "租戶 t-owner 交出了資料庫 SAMPLE 的分區，但它的 exporter 都沒有送出這個資料庫"
-              description: "Tenant t-owner's _partition_owners hands partitions of database SAMPLE, every Oracle and DB2 database of tenant t-owner answers, and no tablespace series of it carries db_name SAMPLE. The tenants it hands them to get no alert for any partition of it. Compare the entry's db_name with the db_name labels the exporter's series carry: look for a typing mistake or a renamed database. An exporter whose series carry no db_name at all runs a queries file from before db_name was added: deploy the current rule-packs/exporters/<pack>.yaml."
-              description_zh: "租戶 t-owner 的 _partition_owners 交出了資料庫 SAMPLE 的分區，租戶 t-owner 的 Oracle 與 DB2 資料庫都有回應，但沒有任何 tablespace 序列帶 db_name SAMPLE。拿到這些分區的租戶收不到其中任何一個的告警。請拿條目的 db_name 和 exporter 序列的 db_name label 比對：查是否打錯，或資料庫改了名。exporter 的序列完全沒有 db_name 時，它用的是加入 db_name 之前的查詢檔：請換上目前的 rule-packs/exporters/<pack>.yaml。"
+              description: "Tenant t-owner's _partition_owners hands partitions of database SAMPLE, but no tablespace series of tenant t-owner carries db_name SAMPLE, and no exporter that served it within the hour is down or has a database that does not answer. The tenants it hands them to get no alert for any partition of it. Compare the entry's db_name with the db_name labels the exporter's series carry: look for a typing mistake or a renamed database. An exporter whose series carry no db_name at all runs a queries file from before db_name was added: deploy the current rule-packs/exporters/<pack>.yaml."
+              description_zh: "租戶 t-owner 的 _partition_owners 交出了資料庫 SAMPLE 的分區，但租戶 t-owner 沒有任何 tablespace 序列帶 db_name SAMPLE，一小時內送過它的 exporter 也沒有停機、資料庫也都有回應。拿到這些分區的租戶收不到其中任何一個的告警。請拿條目的 db_name 和 exporter 序列的 db_name label 比對：查是否打錯，或資料庫改了名。exporter 的序列完全沒有 db_name 時，它用的是加入 db_name 之前的查詢檔：請換上目前的 rule-packs/exporters/<pack>.yaml。"
               platform_summary: "[] t-owner: a _partition_owners db_name no exporter series carries — compare it with the exporter series' db_name label"
               platform_summary_zh: "[] t-owner：_partition_owners 寫的 db_name 不在任何 exporter 序列上 — 拿它和 exporter 序列的 db_name label 比對"
               runbook_url: ""
@@ -316,38 +319,78 @@ tests:
   # go). SAMPLE's declaration does not fire: that exporter served SAMPLE
   # within the hour, and DB2DatabaseDown says so. The Oracle typo ORCLX is on
   # another exporter, whose database answers, and fires. t-maint's entries
-  # match nothing, but it is in maintenance.
+  # match nothing, but it is in maintenance. SAMPLE's series are gone from
+  # 11m, so without the hold-back it would fire from 41m: 50m tells them apart.
   - interval: 1m
     input_series:
       - series: 'query_interval{tenant="t-owner", instance="ora-1:9161", job="tenant-exporters", query="oracle_liveness"}'
-        values: '15x40'
+        values: '15x60'
       - series: 'query_timestamp{tenant="t-owner", instance="ora-1:9161", job="tenant-exporters", query="oracle_liveness"}'
-        values: '0+60x40'
+        values: '0+60x60'
       - series: 'query_interval{tenant="t-owner", instance="db2-1:9560", job="tenant-exporters", query="db2_liveness"}'
-        values: '15x40'
+        values: '15x60'
       - series: 'query_timestamp{tenant="t-owner", instance="db2-1:9560", job="tenant-exporters", query="db2_liveness"}'
-        values: '0+60x10 600x30'
+        values: '0+60x10 600x50'
       - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="USERSPACE1", db_name="SAMPLE"}'
         values: '50x10 stale'
       - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
-        values: '85x40'
+        values: '85x60'
       - series: 'da_partition_owner{tenant="t-owner", db_name="SAMPLE", tablespace="USERSPACE1", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
-        values: '1x40'
+        values: '1x60'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCLX", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
-        values: '1x40'
+        values: '1x60'
       - series: 'oracledb_tablespace_used_percent{tenant="t-maint", instance="ora-9:9161", tablespace="X", type="PERMANENT", db_name="M1", dbid="1"}'
-        values: '50x40'
+        values: '50x60'
       - series: 'da_partition_owner{tenant="t-maint", db_name="M1", tablespace="GONE", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
-        values: '1x40'
+        values: '1x60'
       - series: 'da_partition_owner{tenant="t-maint", db_name="M2", tablespace="Y", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
-        values: '1x40'
+        values: '1x60'
       - series: 'user_state_filter{tenant="t-maint", filter="maintenance"}'
-        values: '1x40'
+        values: '1x60'
     promql_expr_test:
       - expr: count by(alertname, db_name) (ALERTS{alertstate="firing", alertname=~"PartitionOwnerUnmatched|PartitionOwnerDatabaseUnseen"})
         eval_time: 35m
         exp_samples:
           - labels: '{alertname="PartitionOwnerDatabaseUnseen", db_name="ORCLX"}'
+            value: 1
+      - expr: count by(alertname, db_name) (ALERTS{alertstate="firing", alertname=~"PartitionOwnerUnmatched|PartitionOwnerDatabaseUnseen"})
+        eval_time: 50m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerDatabaseUnseen", db_name="ORCLX"}'
+            value: 1
+
+  # D4: two Oracle exporters of the owner. ora-1's database stops answering at
+  # 10m (its liveness query_timestamp stops moving) and ORCL's series go;
+  # ora-2 answers throughout, but its database was renamed at 10m: ORCL2's
+  # series go and ORCL3's begin. ORCL is held back (its exporter's database is
+  # down, OracleDatabaseDown says so); ORCL2 fires from 41m, because the
+  # exporter that served it answers. Holding back every database the owner
+  # served (rather than only the down exporter's) would silence ORCL2.
+  - interval: 1m
+    input_series:
+      - series: 'query_interval{tenant="t-owner", instance="ora-1:9161", job="tenant-exporters", query="oracle_liveness"}'
+        values: '15x60'
+      - series: 'query_timestamp{tenant="t-owner", instance="ora-1:9161", job="tenant-exporters", query="oracle_liveness"}'
+        values: '0+60x10 600x50'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+        values: '50x10 stale'
+      - series: 'query_interval{tenant="t-owner", instance="ora-2:9161", job="tenant-exporters", query="oracle_liveness"}'
+        values: '15x60'
+      - series: 'query_timestamp{tenant="t-owner", instance="ora-2:9161", job="tenant-exporters", query="oracle_liveness"}'
+        values: '0+60x60'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL2", dbid="2"}'
+        values: '50x10 stale'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL3", dbid="2"}'
+        values: '_x10 50x50'
+      - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x60'
+      - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL2", tablespace="APP_B", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x60'
+    promql_expr_test:
+      - expr: count by(alertname, db_name) (ALERTS{alertstate="firing", alertname="PartitionOwnerDatabaseUnseen"})
+        eval_time: 50m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerDatabaseUnseen", db_name="ORCL2"}'
             value: 1
 
   # E: DB2 takes the same join, and its threshold is the partition tenant's;
@@ -664,6 +707,31 @@ tests:
         eval_time: 95m
         exp_samples:
           - labels: '{alertname="TenantExporterReplicaDown", tenant="t-owner"}'
+            value: 1
+
+  # I9: I for DB2: the owner's DB2 exporter (serving SAMPLE) stops answering
+  # at 5m and the owner declares db2. DatabaseUnseen is held back for the
+  # hour, then fires at 1h30m.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", db_name="SAMPLE", tablespace="USERSPACE1", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x110'
+      - series: 'tenant_expected_exporter{tenant="t-owner", pack="db2", expected_cluster=""}'
+        values: '1x110'
+      - series: 'query_interval{query="db2_liveness", job="tenant-exporters", tenant="t-owner", instance="db2:9560"}'
+        values: '1x4 stale'
+      - series: 'up{job="tenant-exporters", tenant="t-owner", instance="db2:9560"}'
+        values: '1x4 0x106'
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2:9560", tablespace="USERSPACE1", bound="fs", db_name="SAMPLE"}'
+        values: '10x4 stale'
+    promql_expr_test:
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PartitionOwnerDatabaseUnseen"})
+        eval_time: 45m
+        exp_samples: []
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PartitionOwnerDatabaseUnseen"})
+        eval_time: 100m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerDatabaseUnseen", tenant="t-owner"}'
             value: 1
 
   # I8: two Oracle exporters of the owner, ora serving ORCL and ora2 serving
