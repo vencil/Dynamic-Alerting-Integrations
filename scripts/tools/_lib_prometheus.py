@@ -204,10 +204,11 @@ def http_get_json(
             return data, None
     except urllib.error.HTTPError as exc:
         return None, HttpErrorText(transport_error_text(exc), exc.code)
-    except (OSError, http.client.HTTPException) as exc:
-        return None, NoReplyText(transport_error_text(exc))
     except TRANSPORT_ERRORS as exc:
-        return None, transport_error_text(exc)
+        # A body that does not decode (ValueError) was a reply; the rest of
+        # the list is a request that got none.
+        text = transport_error_text(exc)
+        return None, text if isinstance(exc, ValueError) else NoReplyText(text)
 
 
 def probe_health(
