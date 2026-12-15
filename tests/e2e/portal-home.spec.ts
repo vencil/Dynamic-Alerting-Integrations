@@ -540,6 +540,20 @@ test.describe('Portal Home — control names and targets (#4828) @critical', () 
       expect(box.width).toBeGreaterThanOrEqual(24);
     }
   });
+
+  // #4669: the Hub requests the loader with the keys URL-encoded (the comma
+  // as %2C); the loader's URLSearchParams decodes them, so the flow has both
+  // steps. The request, not page.url(): the loader rewrites its own URL
+  // through URLSearchParams, which encodes the comma either way.
+  test('launching a custom flow opens the loader with the chosen tools as steps', async ({ page }) => {
+    const tools = await openBuilder(page);
+    await tools.nth(0).click();
+    await tools.nth(1).click();
+    const loader = page.waitForRequest(/jsx-loader\.html\?flow=custom/);
+    await page.locator('#builder-launch').click();
+    expect((await loader).url()).toMatch(/\?flow=custom&tools=[^&,]+%2C[^&,]+&lang=[a-z]+$/);
+    await expect(page.locator('.flow-step-label')).toHaveCount(2);
+  });
 });
 
 test.describe('Portal Home — touch targets on a touch screen (#4828) @critical', () => {

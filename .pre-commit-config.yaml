@@ -699,8 +699,10 @@ repos:
         name: Codename leak guard (Phase .c / Track A / TD-NNN in user-facing files)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser;
+        # pyyaml reads the tool registry's published text (#4850)
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0',
+                                  'pyyaml']
         pass_filenames: false
         # Re-run only when a file the script scans changes, so unrelated
         # commits don't pay the cost (the portal parse starts node). The
@@ -713,7 +715,9 @@ repos:
         # portal ships: its bundle's inputs (#4402, esbuild's metafile; today
         # exactly its tracked entries/ and src/ js/jsx/json) and the data
         # files its sources name in fetchPageData('...') or its pages and
-        # sources fetch from /assets/ (#4465: flows.json); and the pages whose
+        # sources fetch from /assets/ (#4465: flows.json); the tool registry,
+        # whose published fields the build ships (#4850: only those are read,
+        # by publicRegistry in tools/portal/registry-entries.mjs); and the pages whose
         # loads decide that (docs/assets/*.html, docs/interactive/**.html:
         # is_scope_page), not scanned themselves. Held equal
         # to the scan over every tracked file by
@@ -727,6 +731,7 @@ repos:
           | docs/(getting-started|integration|scenarios|api|design|adr)/.*
           | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
           | docs/assets/(flows|platform-data|recommendation-data|template-data)\.json
+          | docs/assets/tool-registry\.yaml
           | docs/assets/[^/]*\.html
           | docs/interactive/.*\.html
           )$
@@ -1232,8 +1237,10 @@ repos:
         name: Codename gate Layer 2 (glossary-driven, internal-leak blocking)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser;
+        # pyyaml reads the tool registry's published text (#4850)
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0',
+                                  'pyyaml']
         pass_filenames: false
         # The script scans Layer 1's scope (#4402, #4457): the same files:
         # and exclude: as codename-leak-check; both are held equal to the
@@ -1246,6 +1253,7 @@ repos:
           | docs/(getting-started|integration|scenarios|api|design|adr)/.*
           | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
           | docs/assets/(flows|platform-data|recommendation-data|template-data)\.json
+          | docs/assets/tool-registry\.yaml
           | docs/assets/[^/]*\.html
           | docs/interactive/.*\.html
           )$

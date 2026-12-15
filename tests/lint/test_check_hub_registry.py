@@ -1,8 +1,7 @@
 """Unit tests for check_hub_registry.py.
 
 The lint checks what the Hub reads from docs/assets/tool-registry.yaml:
-en/zh texts and tags, no internal-code tags, known icons, a Hub section per
-public journey phase, and three public, visible tasks, a glyph icon and a
+en/zh texts and tags, known icons, a Hub section per public journey phase, and three public, visible tasks, a glyph icon and a
 name other than ``all`` per role entry.
 """
 from __future__ import annotations
@@ -80,9 +79,6 @@ def test_the_fixture_is_clean():
     (lambda r: r["tools"][0]["desc"].update(zh=" "), "`desc` needs a non-empty `en` and `zh`"),
     (lambda r: r["tools"][0].update(tags=["yaml"]), "`tags` must be {en: [...], zh: [...]}"),
     (lambda r: r["tools"][0]["tags"]["en"].append("lint"), "translate each tag"),
-    (lambda r: r["tools"][0]["tags"].update(en=["c-3"], zh=["c-3"]), "tag 'c-3' is an internal code"),
-    (lambda r: r["tools"][0]["tags"].update(en=["ADR-024"], zh=["x"]), "tag 'ADR-024' is an internal code"),
-    (lambda r: r["tools"][0]["tags"].update(en=["s6b"], zh=["x"]), "tag 's6b' is an internal code"),
     (lambda r: r["tools"][0].update(icon="gear"), "icon 'gear' is not a key of `icons:`"),
     (lambda r: r["icons"].update(gear="⚙️"), "icon 'gear' has no `.card-icon.gear` style"),
     (lambda r: r["tools"][0].update(journey_phase="advanced"), "journey_phase 'advanced' is none of"),
@@ -125,9 +121,12 @@ def test_an_icon_with_a_name_outside_a_keycap_is_named(icon):
     assert any("`icon` must be one short glyph" in i for i in _issues(reg))
 
 
-def test_a_tag_that_merely_looks_coded_passes():
+def test_internal_codes_are_left_to_the_codename_gates():
+    """#4850: a codename in the published text (a tag among it) is the
+    codename gates' to refuse, by one set of rules
+    (tests/lint/test_check_codename_leak_portal.py); this lint keeps none."""
     reg = _registry()
-    reg["tools"][0]["tags"] = {"en": ["MTTR", "dry-run", "ci-cd"], "zh": ["MTTR", "試跑", "CI/CD"]}
+    reg["tools"][0]["tags"] = {"en": ["PR-12", "MTTR"], "zh": ["PR-12", "試跑"]}
     assert _issues(reg) == []
 
 
