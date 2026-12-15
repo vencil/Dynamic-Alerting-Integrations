@@ -22,8 +22,10 @@
  * with its results on screen, not only its first paint. Then the tools
  * #4838 brought in: the capacity planner (its estimates), config-lint (the
  * sample's findings), the deployment wizard (its first step, and the values
- * it generates at the end of a Tier 2 run, two different screens) and the
- * glossary (a term opened).
+ * it generates at the end of a Tier 2 run, two different screens), the
+ * glossary (a term opened), the multi-tenant comparison (heatmap and
+ * ranking), the PromQL tester (its recording rules expanded), the rule-pack
+ * selector (a pack chosen) and the self-service portal (a validation run).
  */
 import { test, expect, Locator, Page } from '@playwright/test';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
@@ -119,6 +121,39 @@ const TARGETS: Target[] = [
       await openTool(page, 'glossary', (p) => p.getByRole('combobox', { name: 'Filter by category' }));
       await page.getByRole('button', { name: /^Core\s*Rule Pack/ }).click();
       await expect(page.getByRole('link', { name: /Try it/ })).toBeVisible();
+    },
+  },
+  // #4838: the heatmap, drill-down and divergence ranking render from the
+  // sample tenants on first paint; the metric picker is this tool's own.
+  {
+    name: 'multi-tenant-comparison',
+    open: (page) => openTool(page, 'multi-tenant-comparison', (p) => p.getByRole('combobox', { name: /Select metric to compare/ })),
+  },
+  {
+    name: 'promql-tester',
+    open: async (page) => {
+      await openTool(page, 'promql-tester', (p) => p.getByRole('heading', { name: /Matched Recording Rules/ }));
+      // the full recording-rule list too, not only the analysis of the sample query
+      await page.getByRole('button', { name: 'Expand' }).click();
+      await expect(page.getByRole('button', { name: 'Collapse' })).toBeVisible();
+    },
+  },
+  {
+    name: 'rule-pack-selector',
+    open: async (page) => {
+      await openTool(page, 'rule-pack-selector', (p) => p.getByRole('checkbox', { name: /MariaDB/ }));
+      // a chosen pack: the summary, the YAML and the suggested-pack hint update
+      await page.getByRole('checkbox', { name: /MariaDB/ }).check();
+      await expect(page.getByLabel('YAML configuration')).toContainText(/mariadb/i);
+    },
+  },
+  {
+    // Runs in the browser, no tenant-api: the validator tab with a result.
+    name: 'self-service-portal',
+    open: async (page) => {
+      await openTool(page, 'self-service-portal', (p) => p.getByRole('tab', { name: /YAML Validation/ }));
+      await page.locator('#ssp-panel-validate').getByRole('button', { name: 'Validate', exact: true }).click();
+      await expect(page.locator('#ssp-panel-validate').getByText(/\d+ errors, \d+ warnings, \d+ info/)).toBeVisible();
     },
   },
 ];

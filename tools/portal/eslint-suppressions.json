@@ -1,19 +1,4 @@
 {
-  "src/interactive/tools/AlertPreviewTab.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 62
-    }
-  },
-  "src/interactive/tools/RoutingTraceTab.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 95
-    }
-  },
-  "src/interactive/tools/YamlValidatorTab.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 30
-    }
-  },
   "src/interactive/tools/_common/components/EmptyState.jsx": {
     "da/no-hardcoded-px": {
       "count": 12
@@ -117,16 +102,6 @@
       "count": 76
     }
   },
-  "src/interactive/tools/portal-shared.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 21
-    }
-  },
-  "src/interactive/tools/promql-tester.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 74
-    }
-  },
   "src/interactive/tools/rbac-setup-wizard.jsx": {
     "da/no-tailwind-palette": {
       "count": 9
@@ -170,11 +145,6 @@
   "src/interactive/tools/schema-explorer.jsx": {
     "da/no-tailwind-palette": {
       "count": 42
-    }
-  },
-  "src/interactive/tools/self-service-portal.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 12
     }
   },
   "src/interactive/tools/template-gallery.jsx": {

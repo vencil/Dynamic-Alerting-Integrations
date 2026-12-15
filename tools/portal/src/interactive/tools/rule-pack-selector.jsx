@@ -317,7 +317,8 @@ ${generateHelmValues()}`;
               <div className="bg-white rounded-lg shadow-lg p-6">
                 <h3 className="text-lg font-semibold text-slate-900 mb-4">{t('YAML 配置', 'YAML Configuration')}</h3>
                 <div className="relative">
-                  <pre className="bg-slate-900 text-slate-100 p-4 rounded text-xs overflow-x-auto max-h-64 overflow-y-auto">
+                  {/* Scrolls when long: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
+                  <pre tabIndex={0} aria-label={t('YAML 配置', 'YAML configuration')} className="bg-slate-900 text-slate-100 p-4 rounded text-xs overflow-x-auto max-h-64 overflow-y-auto">
 {yamlOutput}
                   </pre>
                   <button

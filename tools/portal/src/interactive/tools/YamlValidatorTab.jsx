@@ -118,16 +118,16 @@ function YamlValidatorTab() {
       <h3 className="text-lg font-semibold mb-3">
         {t('YAML 驗證', 'YAML Validation')}
       </h3>
-      <p className="text-sm text-gray-600 mb-4">
+      <p className="text-sm text-[color:var(--da-color-muted)] mb-4">
         {t('選擇 Rule Pack，自動帶入 metric key。貼入或編輯 tenant YAML，即時檢查 schema、routing、policy 問題。',
            'Select Rule Packs for metric key suggestions. Paste or edit tenant YAML to check schema, routing, and policy issues.')}
       </p>
 
       {/* Rule Pack Selector */}
-      <div className="mb-4 p-3 bg-gray-50 rounded-lg border">
-        <div className="text-sm font-medium text-gray-700 mb-2">
+      <div className="mb-4 p-3 bg-[color:var(--da-color-surface-hover)] rounded-lg border">
+        <div className="text-sm font-medium text-[color:var(--da-color-fg)] mb-2">
           {t('選擇 Rule Pack', 'Select Rule Packs')}
-          <span className="ml-2 text-gray-400 text-xs font-normal">
+          <span className="ml-2 text-[color:var(--da-color-muted)] text-xs font-normal">
             {t(`已選 ${selectedPacks.length} 個`, `${selectedPacks.length} selected`)}
           </span>
         </div>
@@ -136,7 +136,7 @@ function YamlValidatorTab() {
 
       {/* Metric autocomplete */}
       <div className="mb-3">
-        <div className="text-sm font-medium text-gray-700 mb-1">
+        <div className="text-sm font-medium text-[color:var(--da-color-fg)] mb-1">
           {t('插入 Metric Key', 'Insert Metric Key')}
         </div>
         {/* platform values and declared keys alike (#4195); an inserted
@@ -148,11 +148,11 @@ function YamlValidatorTab() {
       <div className="flex gap-2 mb-2">
         <button
           onClick={() => setYaml(generateSampleYaml(selectedPacks, false))}
-          className="text-xs px-2 py-1 bg-gray-200 hover:bg-gray-300 rounded"
+          className="text-xs px-2 py-1 bg-[color:var(--da-color-surface-hover)] hover:bg-[color:var(--da-color-accent-soft)] rounded"
         >{t('產生範例：直接 routing', 'Generate: Direct routing')}</button>
         <button
           onClick={() => setYaml(generateSampleYaml(selectedPacks, true))}
-          className="text-xs px-2 py-1 bg-gray-200 hover:bg-gray-300 rounded"
+          className="text-xs px-2 py-1 bg-[color:var(--da-color-surface-hover)] hover:bg-[color:var(--da-color-accent-soft)] rounded"
         >{t('產生範例：Routing Profile', 'Generate: Routing Profile')}</button>
       </div>
 
@@ -178,13 +178,13 @@ function YamlValidatorTab() {
       <textarea
         value={yaml}
         onChange={(e) => setYaml(e.target.value)}
-        className="w-full h-64 font-mono text-sm p-3 border rounded-lg bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+        className="w-full h-64 font-mono text-sm p-3 border rounded-lg bg-[color:var(--da-color-surface-hover)] focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)] focus:border-[color:var(--da-color-accent)]"
         placeholder={t('貼入 tenant YAML...', 'Paste tenant YAML...')}
       />
 
       <button
         onClick={validate}
-        className="mt-3 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+        className="mt-3 px-4 py-2 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg hover:bg-[color:var(--da-color-accent-hover)] transition-colors"
       >
         {t('驗證', 'Validate')}
       </button>
@@ -192,25 +192,25 @@ function YamlValidatorTab() {
       {result && (
         <div className="mt-4 space-y-2">
           {result.issues.length === 0 ? (
-            <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-green-800">
+            <div className="p-3 bg-[color:var(--da-color-success-soft)] border border-[color:var(--da-color-success)] rounded-lg text-[color:var(--da-color-success-text)]">
               <><span aria-hidden="true">✓</span> {t('所有檢查通過', 'All checks passed')}</>
             </div>
           ) : (
             result.issues.map((issue, i) => (
-              <div key={i} className={`p-3 rounded-lg border ${
-                issue.level === 'error' ? 'bg-red-50 border-red-200 text-red-800' :
-                issue.level === 'warning' ? 'bg-yellow-50 border-yellow-200 text-yellow-800' :
-                'bg-blue-50 border-blue-200 text-blue-800'
+              <div key={i} data-issue-level={issue.level} className={`p-3 rounded-lg border ${
+                issue.level === 'error' ? 'bg-[color:var(--da-color-error-soft)] border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]' :
+                issue.level === 'warning' ? 'bg-[color:var(--da-color-warning-soft)] border-[color:var(--da-color-warning)] text-[color:var(--da-color-warning-text)]' :
+                'bg-[color:var(--da-color-accent-soft)] border-[color:var(--da-color-accent-border-soft)] text-[color:var(--da-color-info-text)]'
               }`}>
                 <span className="mr-2">{issueIcon(issue.level)}</span>
-                <code className="text-xs font-mono bg-white bg-opacity-50 px-1 rounded">{issue.field}</code>
+                <code className="text-xs font-mono bg-[color:var(--da-color-surface)] px-1 rounded">{issue.field}</code>
                 <span className="ml-2">{issue.msg}</span>
               </div>
             ))
           )}
 
-          <div className="mt-3 p-3 bg-gray-50 rounded-lg">
-            <span className="text-sm font-medium text-gray-700">
+          <div className="mt-3 p-3 bg-[color:var(--da-color-surface-hover)] rounded-lg">
+            <span className="text-sm font-medium text-[color:var(--da-color-fg)]">
               {t(`共 ${result.issues.filter(i => i.level === 'error').length} 錯誤、` +
                  `${result.issues.filter(i => i.level === 'warning').length} 警告、` +
                  `${result.issues.filter(i => i.level === 'info').length} 建議`,
