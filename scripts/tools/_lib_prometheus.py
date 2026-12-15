@@ -54,6 +54,16 @@ class HttpErrorText(str):
         return self
 
 
+class NoReplyText(str):
+    """The error text of a request that got no reply to read — the
+    connection failed, timed out or was cut, or what came back was not
+    HTTP — a ``str`` like every other error text, that also says so
+    (``no_reply``). A reply that was HTTP is never one: an error status is
+    :class:`HttpErrorText`, a body that is not JSON a plain text."""
+
+    no_reply = True
+
+
 def _answered_error(body: dict) -> str:
     """The ``error`` a Prometheus answered with, through :func:`peer_text`;
     never empty — a caller tells failure by a truthy error (an ``error`` of
@@ -110,6 +120,9 @@ class QueryError(CallerError):
         #: The HTTP error status the server answered with, when that is why
         #: (:class:`HttpErrorText`); None for every other failure.
         self.http_status: Optional[int] = getattr(message, "http_status", None)
+        #: True when the request got no reply to read (:class:`NoReplyText`):
+        #: the source did not answer, as against answering with an error.
+        self.no_reply: bool = getattr(message, "no_reply", False)
 
     @property
     def error_line(self) -> str:
@@ -192,7 +205,10 @@ def http_get_json(
     except urllib.error.HTTPError as exc:
         return None, HttpErrorText(transport_error_text(exc), exc.code)
     except TRANSPORT_ERRORS as exc:
-        return None, transport_error_text(exc)
+        # A body that does not decode (ValueError) was a reply; the rest of
+        # the list is a request that got none.
+        text = transport_error_text(exc)
+        return None, text if isinstance(exc, ValueError) else NoReplyText(text)
 
 
 def probe_health(

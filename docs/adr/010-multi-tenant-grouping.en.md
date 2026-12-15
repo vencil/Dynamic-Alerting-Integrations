@@ -21,6 +21,8 @@ lang: en
 
 **2026-12-14**: members became a sub-resource added and removed one at a time, and a PUT of an existing group no longer accepts `members`; group PUT and DELETE take `X-DA-Base-Hash` for optimistic concurrency ([#4839](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4839)). Sections 2 to 4 and the consequences are updated to match.
 
+**2026-12-15**: when a group record is read, its stored members are checked with the tenant id rule reads use, and an invalid or duplicate member is dropped on read and logged; the route that removes one member uses the same rule, so an existing member whose id does not meet the current format can be removed ([#4866](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4866)). Section 3, the consequences and the risk table are updated to match.
+
 ## Terms
 
 - **conf.d/**: the directory holding tenant config YAML. Files whose names start with `_` are platform-level files (for example `_defaults.yaml`, `_rbac.yaml`), not the config of any one tenant.
@@ -103,7 +105,7 @@ groups:
 | PUT | `/api/v1/groups/{id}` | Create: write on every member; edit: write on at least one member | Create a group (members required), or edit its label, description and filters; `members` on an existing group is a 400 |
 | DELETE | `/api/v1/groups/{id}` | write on every member | Delete a group |
 | PUT | `/api/v1/groups/{id}/members/{tenant}` | write on that tenant, and a group the caller can see | Add one member; a tenant that is already a member gets the same 200 with nothing written |
-| DELETE | `/api/v1/groups/{id}/members/{tenant}` | Same | Remove one member; the group's only member is a 409 `GROUP_LAST_MEMBER`: delete the whole group instead |
+| DELETE | `/api/v1/groups/{id}/members/{tenant}` | Same | Remove one member; the group's only member is a 409 `GROUP_LAST_MEMBER`: delete the whole group instead. `{tenant}` is checked by the rule reads use, so an existing member whose id does not meet the current format (for example `Team_A`) or is the reserved name `batch` can be removed; adding a member uses the write rule, and such an id is a 400 |
 | POST | `/api/v1/groups/{id}/batch` | read (route) + write checked per member | Batch operation on the group's members |
 
 **Concurrency**: the `source_hash` GET returns covers label, description and filters only. When PUT or DELETE sends it back as `X-DA-Base-Hash` and someone has changed those three fields since, the answer is 409 `CONFLICT` with `current_source_hash`, and nothing is written; without the header there is no check. Member changes carry no hash: each touches one member and gives the same result when repeated (idempotent), so it cannot overwrite a concurrent change.
@@ -173,6 +175,7 @@ Structured fields (environment, domain) suit UI filtering better than free-form 
 **What we get**
 
 - Every group write leaves a structured `state_write` log event (key, author).
+- When a group record is read, each member is checked with the tenant id rule reads use: it must be a plain file name with no path separator or `..` that names no reserved control file, and appear only once in the group. A member that fails (for example `../x`, `_defaults`, an empty string, or the same tenant a second time) is dropped on read, and each drop logs one warning naming the group id, the member, its position and the reason; of a duplicate, the first occurrence is kept, and the remaining members keep their order. Such members can come from writes made before members were checked, a hand-edited `tenant-api-state` ConfigMap, or a `conf.d/_groups.yaml` imported as is. There is no separate migration: the next write of the group record (a write to any group rebuilds the whole record) stores the cleaned version.
 
 **What we accept**
 
@@ -180,14 +183,17 @@ Structured fields (environment, domain) suit UI filtering better than free-form 
 - One request adds or removes one member; replacing a whole set of members takes one call per member.
 - Editing a group's label, description and filters needs write on one member; deleting a group needs write on every member, because it removes them all at once.
 - The group hash does not cover members: a member added or removed after the caller read the group does not stop an edit or a delete.
-- Invalid members stored before member ids were checked (for example `../x`, `_defaults`) cannot be removed on their own through the API: the member routes refuse such ids, and a PUT of an existing group refuses `members`. To clear them, an admin with write on `*` can delete the group and create it again, or the `tenant-api-state` ConfigMap can be edited directly.
+- A member dropped on read does not appear in any API response, only in the log; to learn which members a record carried, read the log.
+- Once invalid members are dropped, deleting a group needs write only on the valid members that remain. An invalid id points to no tenant, so requiring write on it protected nothing.
+- A group whose members are all invalid becomes an empty group: only a platform admin restricted on no scope can see it, and only that admin can delete it.
+- Reads do not use the write rule: it also refuses tenants whose id does not meet the current format ([ADR-035](035-tenant-id-single-source.en.md), for example `Team_A`) and the reserved name `batch`, and such a tenant may really exist and still be readable. Those members stay in the group: whoever can read them still sees the group, and deleting the group still requires write on them. Someone with write on such a tenant can remove it with the member removal route, but it cannot be added back afterwards.
 
 **Risks and mitigations**
 
 | Risk | Mitigation |
 |------|-----------|
 | Concurrent edits to `_groups.yaml` conflict | Members change one at a time, idempotently; edits and deletes can send `X-DA-Base-Hash` and get a 409 when the fields have changed; the state store compare-and-swap retries, and once retries run out, 409 asks the caller to retry |
-| A group member refers to a tenant ID that does not exist | Only the id format is checked on write, not whether the tenant exists (a soft reference) |
+| A group member refers to a tenant ID that does not exist | The id format of a new member is checked by the write rule, and of a stored member by the read rule when the record is read (an invalid or duplicate member read is dropped and logged); neither checks whether the tenant exists (a soft reference) |
 | More metadata fields make the YAML verbose | All new fields are optional; tenants without metadata are unaffected |
 
 **Not yet provided**
@@ -198,7 +204,8 @@ Structured fields (environment, domain) suit UI filtering better than free-form 
 
 ## Implementation
 
-- `components/tenant-api/internal/groups/groups.go` — loading and querying groups
+- `components/tenant-api/internal/groups/groups.go` — loading and querying groups, including the member cleanup on read
+- `components/tenant-api/internal/confd/validate.go` — the read and write rules for tenant ids; adding a member uses the write rule, reading the record and removing a member use the read rule
 - `components/tenant-api/internal/handler/group.go` — group CRUD handlers
 - `components/tenant-api/internal/handler/group_batch.go` — group batch handler
 - `tools/portal/src/interactive/tools/tenant-manager.jsx` — the UI

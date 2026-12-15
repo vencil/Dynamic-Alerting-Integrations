@@ -227,20 +227,40 @@ func declaresPathMember(mw func(http.Handler) http.Handler) bool {
 	return !reached && strings.Contains(rec.Body.String(), "member tenant: path id does not decode")
 }
 
+// memberKindOf tells which tenant kind a handler.AcceptPathMember checks
+// {tenant} for, by what it does with an id only the write rule refuses
+// (ADR-035: outside the tenant-id grammar).
+func memberKindOf(mw func(http.Handler) http.Handler) handler.IDKind {
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add(handler.MemberParam, "A_B")
+	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+	reached := false
+	mw(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })).ServeHTTP(httptest.NewRecorder(), req)
+	if reached {
+		return handler.TenantRead
+	}
+	return handler.TenantWrite
+}
+
 // TestEveryMemberRouteDeclaresIt (#4839): a route with {tenant} declares
 // handler.AcceptPathMember exactly once, and no other route declares it —
 // so the member a handler reads through handler.PathMember was decoded once
-// and checked as a writable tenant id before the gate and the handler.
+// and checked before the gate and the handler. #4866: and with the kind
+// pinned here — adding a member checks the write rule, removing one the read
+// rule (a stored member may be an existing tenant the write rule refuses).
 func TestEveryMemberRouteDeclaresIt(t *testing.T) {
 	t.Parallel()
 	r := buildRouterAllRoutes(t)
 	shared := len(r.Middlewares())
-	got := map[string]bool{}
+	got := map[string]handler.IDKind{}
 	err := chi.Walk(r, func(method, route string, _ http.Handler, mws ...func(http.Handler) http.Handler) error {
 		n := 0
+		var kind handler.IDKind
 		for _, mw := range mws[shared:] {
 			if declaresPathMember(mw) {
 				n++
+				kind = memberKindOf(mw)
 			}
 		}
 		has := strings.Contains(route, "{"+handler.MemberParam+"}")
@@ -250,31 +270,47 @@ func TestEveryMemberRouteDeclaresIt(t *testing.T) {
 		case !has && n != 0:
 			t.Errorf("%s %s: handler.AcceptPathMember on a route without {%s}", method, route, handler.MemberParam)
 		case has:
-			got[method+" "+route] = true
+			got[method+" "+route] = kind
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("chi.Walk: %v", err)
 	}
-	for _, want := range []string{"PUT /api/v1/groups/{id}/members/{tenant}", "DELETE /api/v1/groups/{id}/members/{tenant}"} {
-		if !got[want] {
-			t.Errorf("%s: no such member route", want)
+	want := map[string]handler.IDKind{
+		"PUT /api/v1/groups/{id}/members/{tenant}":    handler.TenantWrite,
+		"DELETE /api/v1/groups/{id}/members/{tenant}": handler.TenantRead,
+	}
+	for route, kind := range want {
+		k, ok := got[route]
+		switch {
+		case !ok:
+			t.Errorf("%s: no such member route", route)
+		case k != kind:
+			t.Errorf("%s: {tenant} checked as kind %d, want %d", route, k, kind)
+		}
+	}
+	for route := range got {
+		if _, ok := want[route]; !ok {
+			t.Errorf("%s: a member route this table does not pin — add it with its kind", route)
 		}
 	}
 }
 
-// TestPathMemberThroughTheRouter: a member the tenant-write grammar refuses
-// is a 400 on both member routes, in either spelling, before any handler.
+// TestPathMemberThroughTheRouter: a member the route's rule refuses is a 400
+// on the member routes, in either spelling, before any handler. An id only
+// the write rule refuses is a 400 on PUT (add) and reaches the handler on
+// DELETE (remove; #4866) — here the platform admin removing a tenant that is
+// not a member, the idempotent 200.
 func TestPathMemberThroughTheRouter(t *testing.T) {
 	t.Parallel()
 	f := newGateFixture(t, anyTenantRBACYAML)
 	for _, method := range []string{"PUT", "DELETE"} {
 		for id, msg := range map[string]string{
 			"%2E%2E":      "must not contain '..'",
+			"..%2Fx":      "path separators",
 			"_defaults":   "reserved control file",
 			"%5Fdefaults": "reserved control file",
-			"A_B":         "is not valid",
 		} {
 			path := "/api/v1/groups/g-alpha-one/members/" + id
 			w := f.do(t, adminCaller, method, path, "")
@@ -282,6 +318,13 @@ func TestPathMemberThroughTheRouter(t *testing.T) {
 				t.Errorf("%s %s: %d %s, want 400 %q", method, path, w.Code, w.Body, msg)
 			}
 		}
+	}
+	const legacy = "/api/v1/groups/g-alpha-one/members/A_B"
+	if w := f.do(t, adminCaller, "PUT", legacy, ""); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "is not valid") {
+		t.Errorf("PUT %s: %d %s, want 400 \"is not valid\"", legacy, w.Code, w.Body)
+	}
+	if w := f.do(t, adminCaller, "DELETE", legacy, ""); w.Code != http.StatusOK {
+		t.Errorf("DELETE %s: %d %s, want 200 (not a member: nothing to remove)", legacy, w.Code, w.Body)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/history"
@@ -318,12 +319,12 @@ const maxIssuableTenantIDLen = 128
 // commits an id for a tenant that could never hold a logs token.
 //
 //   - at most maxIssuableTenantIDLen bytes: the token request's own cap
-//     (its `max=128` tag), which ValidateTenantID does not hold. A longer
+//     (its `max=128` tag), which confd.ValidateTenantID does not hold. A longer
 //     declared id would get an AccountID no token could ever use (#4625
 //     review).
-//   - handler.ValidateTenantID: a bare, non-reserved file-name stem.
+//   - confd.ValidateTenantID: a bare, non-reserved file-name stem.
 //   - #3123: not the id reserved by the batch PR branch namespace. Only the
-//     reservation, not all of ValidateWritableTenantID: its tenant-id rule
+//     reservation, not all of confd.ValidateWritableTenantID: its tenant-id rule
 //     (ADR-035) refuses ids an existing tenant may still carry, and
 //     reads/issuance keep accepting those. Revoking an existing token stays
 //     allowed.
@@ -331,7 +332,7 @@ func issuableTenantID(tenantID string) string {
 	if len(tenantID) > maxIssuableTenantIDLen {
 		return fmt.Sprintf("tenant ID is %d bytes long; a federation token is issued for at most %d", len(tenantID), maxIssuableTenantIDLen)
 	}
-	if err := handler.ValidateTenantID(tenantID); err != nil {
+	if err := confd.ValidateTenantID(tenantID); err != nil {
 		return err.Error()
 	}
 	if platform.ReservedTenantID(tenantID) {

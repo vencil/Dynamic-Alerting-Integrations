@@ -187,7 +187,7 @@ func TestAuditReverse_RedactedView(t *testing.T) {
 // TestAuditReverse_BarConstant403 pins the enumeration-oracle defense: a
 // caller failing the bar gets 403 with a byte-identical body whether the id
 // exists, was never onboarded, or is malformed — the bar runs BEFORE
-// ValidateTenantID, so even the malformed id answers 403, never 400.
+// confd.ValidateTenantID, so even the malformed id answers 403, never 400.
 func TestAuditReverse_BarConstant403(t *testing.T) {
 	t.Parallel()
 	d := newAuditReverseFixture(t)

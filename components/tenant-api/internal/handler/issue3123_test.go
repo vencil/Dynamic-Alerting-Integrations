@@ -288,17 +288,6 @@ func TestIssue3123_PutTenant409NamesOnlyAVisiblePR(t *testing.T) {
 	}
 }
 
-// #3123 item 2: "batch" is reserved as a tenant id on the write plane.
-func TestIssue3123_BatchIsAReservedTenantID(t *testing.T) {
-	t.Parallel()
-	if err := ValidateWritableTenantID(platform.BatchTenantID); err == nil {
-		t.Errorf("ValidateWritableTenantID(%q) = nil, want an error", platform.BatchTenantID)
-	}
-	if err := ValidateTenantID(platform.BatchTenantID); err != nil {
-		t.Errorf("reads must keep accepting an existing tenant of that name: %v", err)
-	}
-}
-
 // #3123 review F4: a PUT of the reserved id is refused (400) on the write
 // plane, while an existing tenant of that name stays readable. (tenant-api has
 // no tenant DELETE: removing a tenant is a git operation on conf.d, which the

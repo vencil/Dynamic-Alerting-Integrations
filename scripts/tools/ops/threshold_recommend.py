@@ -50,6 +50,7 @@ import math
 import os
 import re
 import sys
+import urllib.parse
 from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import datetime, timezone
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
@@ -69,7 +70,7 @@ from _lib_python import (  # noqa: E402
 # #3133: a query not answered raises QueryError — never an empty result; a
 # sample is read once, by the lib (#3213).
 from _lib_prometheus import (  # noqa: E402
-    QueryError, finite_row_samples, prometheus_instant, row_samples)
+    QueryError, finite_row_samples, prometheus_instant, row_samples, vector_sample)
 from _lib_cluster_identity import (  # noqa: E402  (#1200: one statistic per cluster)
     cluster_text, in_time_order, markdown_text, repeated_rows, rows_by_cluster)
 # #2116: the tenants, their values and who owns each key come from Go
@@ -920,12 +921,21 @@ def query_prometheus_range_rows(
     return out
 
 
-#: How many tenants one batched range query asks for (`RangeBatches`): an
-#: answer holds every sample of the lookback of each — at a 1m recording
-#: interval over 7d about 10k samples a series, so 25 tenants keep one answer
-#: near the size of a few per-tenant ones, and 2500 tenants planned on one
-#: observed series are 100 queries instead of 2500.
-RANGE_BATCH_TENANTS = 25
+#: The samples one batched range query may hold (`RangeBatches`). The
+#: client parses an answer whole, and its cost is linear in samples:
+#: measured (#4764) at about 350 bytes of peak memory and 1.6 µs a sample
+#: (1M samples: 340 MB, 1.6 s; 4M: 1.3 GB, 6.2 s), while a request's fixed
+#: cost is small beside that — so a smaller budget costs little time and
+#: bounds the memory. A tenant whose own rows hold more is asked alone,
+#: as it always was.
+RANGE_SAMPLE_BUDGET = 1_000_000
+
+#: The longest a batched query may be once URL-encoded: it is sent in the
+#: request line of a GET, which common front proxies cap at 8 KiB (nginx
+#: ``large_client_header_buffers``, Apache ``LimitRequestLine``). Tenants
+#: with few samples would otherwise fill one batch with as many names as
+#: the sample budget lets in.
+BATCH_QUERY_BYTES = 6000
 
 #: The tenant ids a batched query names in a regex matcher as they are:
 #: no character of them is special to RE2 but `.`, escaped. Any other id is
@@ -934,29 +944,58 @@ RANGE_BATCH_TENANTS = 25
 _PLAIN_TENANT = re.compile(r"[A-Za-z0-9_.:-]+")
 
 
+def _batch_query(series: str, tenants: "list[str]", lookback: str) -> str:
+    """The range query that reads *series* for every one of *tenants*."""
+    # `.` → `\.` for RE2, its backslash doubled for the PromQL string.
+    alternatives = "|".join(t.replace(".", "\\\\.") for t in tenants)
+    return f'{series}{{tenant=~"{alternatives}"}}[{lookback}]'
+
+
+def _query_bytes(promql: str) -> int:
+    return len(urllib.parse.urlencode({"query": promql}))
+
+
+def stops_the_run(exc: QueryError) -> bool:
+    """Whether a failed query means Prometheus is not answering, so no
+    later query of the run is asked (`RangeBatches`): no reply at all (the
+    connection failed or timed out), or a 5xx — the server, or a proxy in
+    front of it, could not serve. An answer that names the query's own
+    fault (a 4xx, a body that is not what it asked for) stops nothing."""
+    return exc.no_reply or (exc.http_status or 0) >= 500
+
+
 class RangeBatches:
-    """The rows of the run's planned queries, read in batches (W4).
+    """The run's reads of Prometheus (W4, #4764): batched, and stopped
+    once Prometheus stops answering.
 
     *planned* is every ``(tenant, query)`` the run will make, each query
     `build_metric_query(series, tenant, lookback)` — as a dry run names
-    them. The tenants planned on one series are asked
-    `RANGE_BATCH_TENANTS` at a time (``series{tenant=~"a|b"}[lookback]``),
-    a batch when the first of its queries is taken; its rows are split by
-    each row's `tenant` label, and each query's rows are held only until the
-    run has taken them as often as it planned to — so at most one batch per
-    series is held at once.
+    them. For a series planned for more than one tenant, one preflight
+    ``sum by (tenant) (count_over_time(series[lookback]))`` gives each
+    tenant's samples, and the tenants, in name order, are packed into
+    batches (``series{tenant=~"a|b"}[lookback]``) that hold at most
+    `RANGE_SAMPLE_BUDGET` samples and `BATCH_QUERY_BYTES` of query. A batch
+    is read when the first of its queries is taken; its rows are split by
+    each row's `tenant` label, and each query's rows are held only until
+    the run has taken them as often as it planned to — so at most one batch
+    per series is held at once.
 
     ⛔ Fetching only: each key is still measured on its own tenant's rows,
-    client-side, by the same engine (a server-side `quantile_over_time`
-    would interpolate otherwise). `take` answers None — the query is then
-    asked on its own, as before — for a query not planned, one alone in its
-    batch, and every query of a batch that failed (`QueryError`) or whose
-    rows do not each name a tenant of the batch: a failure reads as it
-    always did."""
+    client-side, by the same engine — a server-side `quantile_over_time`
+    would sort NaN in among the values, where the engine leaves non-finite
+    samples out first (an idle hit-ratio is 0/0). A query is asked on its
+    own, as before, when it was not planned, is alone in its batch, or its
+    batch failed or held a row that names no tenant of the batch; a failed
+    preflight leaves each tenant of its series alone.
+
+    Once any query fails in a way `stops_the_run`, no further query is
+    asked: each key still to be measured gets a `QueryError` naming that
+    failure, without waiting out its own timeout."""
 
     def __init__(self, prometheus_url: Optional[str],
                  planned: "list[tuple[str, str]]", lookback: str) -> None:
         self._url, self._lookback = prometheus_url, lookback
+        self._stopped: Optional[str] = None
         self._uses: "dict[str, int]" = {}
         by_series: "dict[str, dict[str, str]]" = {}
         for tenant, promql in planned:
@@ -967,33 +1006,83 @@ class RangeBatches:
         #: query → (series, its batch's (tenant, query) pairs), until read.
         self._batch_of: "dict[str, tuple[str, tuple[tuple[str, str], ...]]]" = {}
         for series, queries in by_series.items():
-            tenants = sorted(queries)
-            for i in range(0, len(tenants), RANGE_BATCH_TENANTS):
-                batch = tuple((t, queries[t]) for t in tenants[i:i + RANGE_BATCH_TENANTS])
+            if len(queries) < 2:
+                continue
+            counts = self._counts(series)
+            if counts is None:
+                continue
+            for batch in self._pack(series, sorted(queries), counts):
                 if len(batch) > 1:
-                    self._batch_of.update((q, (series, batch)) for _t, q in batch)
+                    pairs = tuple((t, queries[t]) for t in batch)
+                    self._batch_of.update((q, (series, pairs)) for _t, q in pairs)
         self._rows: "dict[str, list]" = {}
+
+    def _ask(self, promql: str, ask):
+        if self._stopped is not None:
+            raise QueryError(f"not asked: Prometheus stopped answering earlier "
+                             f"in this run ({self._stopped})")
+        try:
+            return ask(promql)
+        except QueryError as exc:
+            if stops_the_run(exc):
+                self._stopped = str(exc)[:120]
+            raise
+
+    def _counts(self, series: str) -> "Optional[dict[str, float]]":
+        """Each tenant's samples of *series* over the lookback (a tenant
+        with none is absent), or None when the preflight failed."""
+        promql = f"sum by (tenant) (count_over_time({series}[{self._lookback}]))"
+        try:
+            rows = self._ask(promql, lambda q: prometheus_instant(self._url, q))
+        except QueryError:
+            return None
+        counts: "dict[str, float]" = {}
+        for row in rows:
+            tenant = (row.get("metric") or {}).get("tenant")
+            value = vector_sample(row)
+            if value is None or not math.isfinite(value):
+                return None
+            if tenant is not None:  # rows of no tenant are no batch's
+                if not isinstance(tenant, str):  # not a label value: sizes nothing
+                    return None
+                counts[tenant] = value
+        return counts
+
+    def _pack(self, series: str, tenants: "list[str]",
+              counts: "dict[str, float]") -> "Iterator[list[str]]":
+        """*tenants*, in order, cut into batches within both budgets."""
+        batch: "list[str]" = []
+        held = 0.0
+        for tenant in tenants:
+            n = counts.get(tenant, 0.0)
+            if batch and (held + n > RANGE_SAMPLE_BUDGET or _query_bytes(
+                    _batch_query(series, batch + [tenant], self._lookback)) > BATCH_QUERY_BYTES):
+                yield batch
+                batch, held = [], 0.0
+            batch.append(tenant)
+            held += n
+        if batch:
+            yield batch
 
     def _read(self, series: str, batch: "tuple[tuple[str, str], ...]") -> None:
         for _t, q in batch:
             self._batch_of.pop(q, None)
-        # `.` → `\.` for RE2, its backslash doubled for the PromQL string.
-        alternatives = "|".join(t.replace(".", "\\\\.") for t, _q in batch)
         try:
-            rows = query_prometheus_range_rows(
-                self._url, f'{series}{{tenant=~"{alternatives}"}}[{self._lookback}]')
+            rows = self._ask(
+                _batch_query(series, [t for t, _q in batch], self._lookback),
+                lambda q: query_prometheus_range_rows(self._url, q))
         except QueryError:
             return
         split: "dict[str, list]" = {t: [] for t, _q in batch}
         for row in rows:
             tenant = row[0].get("tenant") if isinstance(row, tuple) and row else None
-            if tenant not in split:
+            if not isinstance(tenant, str) or tenant not in split:
                 return
             split[tenant].append(row)
         self._rows.update((q, split[t]) for t, q in batch)
 
     def take(self, promql: str) -> "Optional[list]":
-        """*promql*'s rows, or None: ask it."""
+        """*promql*'s rows from its batch, or None: ask it (`rows`)."""
         if promql in self._batch_of:
             self._read(*self._batch_of[promql])
         rows = self._rows.get(promql)
@@ -1001,6 +1090,14 @@ class RangeBatches:
             self._uses[promql] -= 1
             if not self._uses[promql]:
                 del self._rows[promql]
+        return rows
+
+    def rows(self, promql: str) -> list:
+        """*promql*'s rows: from its batch, else asked on its own — or
+        `QueryError`, also when the run has stopped asking."""
+        rows = self.take(promql)
+        if rows is None:
+            rows = self._ask(promql, lambda q: query_prometheus_range_rows(self._url, q))
         return rows
 
 
@@ -1298,7 +1395,8 @@ _CONFIDENCE_ORDER = (CONFIDENCE_LOW, CONFIDENCE_MEDIUM, CONFIDENCE_HIGH)
 
 #: What a not-measured outcome says wherever it is counted (#3133, #1200):
 #: true of both causes.
-NOT_MEASURED_CAUSES = "the query failed, or rows the da_cluster label does not tell apart"
+NOT_MEASURED_CAUSES = ("the query failed or was not asked once Prometheus stopped answering, "
+                       "or rows the da_cluster label does not tell apart")
 
 #: A cluster's entry in `ClusteredKeyRecommendation.clusters` when its rows
 #: could not be read as one series: nothing was measured there.
@@ -1545,9 +1643,8 @@ def _query_key(
         # cluster (#1200): each is measured on its own, never added up —
         # there is no path here that reads several rows as one series.
         series = []
-        rows = range_rows.take(promql) if range_rows is not None else None
-        if rows is None:
-            rows = query_prometheus_range_rows(prometheus_url, promql)
+        rows = (range_rows.rows(promql) if range_rows is not None
+                else query_prometheus_range_rows(prometheus_url, promql))
         for row in rows:
             # (labels, samples[, span]); the span of a row given without one
             # is its samples'. Anything else — a flat list of samples among
@@ -1685,9 +1782,10 @@ def run_analysis(
     names = sorted(effective)
     # W4: the queries the run makes, as a dry run names them, read in
     # batches of tenants per observed series (`RangeBatches`) instead of
-    # one per tenant and key. One tenant is asked as before.
+    # one per tenant and key, and stopped once Prometheus stops answering
+    # (#4764). One tenant is asked as before.
     range_rows = None
-    if not dry_run and len(names) > 1:
+    if not dry_run:
         range_rows = RangeBatches(prometheus_url, [
             (t, r.promql) for t in names for r in analyze(t, dry=True).keys if r.promql],
             lookback)

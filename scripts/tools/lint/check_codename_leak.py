@@ -64,6 +64,15 @@ the Hub's ``fetch('flows.json')``), read off their load sites by
 ``check_portal_asset_shipping``; a load site whose URL cannot be told, and
 that lint has not registered as not an asset, is exit 2.
 
+The tool registry (``docs/assets/tool-registry.yaml``, #4850) ships as
+build output (``dist/tool-registry.json``, and its ``roles:`` defined into
+the bundles), so it is read at the source, and only what the build
+publishes of it: each tool's public fields and the Hub's sections, as
+``publicRegistry`` in ``tools/portal/registry-entries.mjs`` returns them,
+asked of node at run time (no field list is kept here). ``file:`` paths,
+build-only fields and comments are not read. A registry the build cannot
+load, or whose published strings the YAML walk does not all find, is exit 2.
+
 When the inputs cannot be listed (no node, esbuild missing, a build that
 fails, no portal file among them), or one of them is not a repo file whose
 text can be read (outside the repo, a ``?`` / ``#`` import suffix, a
@@ -145,6 +154,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable, Hashable, Iterable
 from pathlib import Path
 
 # Make stdout tolerate non-ASCII on Windows shells (cp950, cp1252).
@@ -871,7 +881,8 @@ _RESOLVE_SUFFIXES = ("", ".js", ".jsx", ".ts", ".tsx",
 PORTAL_BUNDLE_URL_DIR = "/assets/dist/"
 #: Runtime-loaded files read here: JSON. A load under PORTAL_BUNDLE_URL_DIR
 #: is build output and skipped (the Hub's and loader's dist/tool-registry.json,
-#: built from docs/assets/tool-registry.yaml, which is not scanned).
+#: built from docs/assets/tool-registry.yaml, whose published fields are
+#: scanned at the source: registry_published_nodes, #4850).
 _LOADED_DATA_SUFFIXES = (".json",)
 #: The pages ``check_portal_asset_shipping.scan_files`` reads beside the
 #: sources: the portal's HTML shells and loaders.
@@ -1077,7 +1088,9 @@ def _loaded_data_files(sources: list[Path], unknown: list[str]) -> set[Path]:
                 # Build output, not a repo file (gitignored, #3738): whether
                 # it is on disk depends on whether a build ran, so it cannot
                 # decide the scope. Its text is the bundle inputs' and, for
-                # dist/tool-registry.json, docs/assets/tool-registry.yaml's.
+                # dist/tool-registry.json, the published fields of
+                # docs/assets/tool-registry.yaml (in the scope through
+                # portal_shipped_files, #4850).
                 continue
             elif url.lower().endswith(_LOADED_DATA_SUFFIXES):
                 f = assets / url[len(_asset_shipping.ASSETS_URL):]
@@ -1116,11 +1129,15 @@ def runtime_data_files(sources: list[Path]) -> list[Path]:
 
 def portal_shipped_files() -> list[Path]:
     """The repo files the portal ships to a reader (the scan's portal scope),
-    wherever in the repo they live: its production bundle's inputs, and the
-    data files those sources fetch at run time (:func:`runtime_data_files`).
-    Raises :class:`PortalParseUnavailable` when they cannot be listed: an
-    empty scope would read as a clean one."""
+    wherever in the repo they live: its production bundle's inputs, the
+    data files those sources fetch at run time (:func:`runtime_data_files`),
+    and the tool registry, whose published fields the build writes to
+    dist/tool-registry.json and defines into the bundles (#4850; only those
+    are read: :func:`registry_published_nodes`). Raises
+    :class:`PortalParseUnavailable` when they cannot be listed: an empty
+    scope would read as a clean one."""
     global _SHIPPED
+    _PUBLISHED.clear()
     try:
         files = _lib_portal_bundle.shipped_files(PORTAL_DIR, repo_root=REPO_ROOT)
     except _lib_portal_bundle.PortalBundleUnavailable as e:
@@ -1128,6 +1145,12 @@ def portal_shipped_files() -> list[Path]:
     data = runtime_data_files([f for f in files if f.suffix.lower() in PORTAL_SOURCE_SUFFIXES])
     bundled = set(files)
     files = files + [d for d in data if d not in bundled]
+    registry, published = published_registry(PORTAL_DIR)
+    if registry not in set(files):
+        # A registry the portal also loads whole is read whole; otherwise
+        # only what the build publishes of it.
+        _PUBLISHED[registry] = published
+        files.append(registry)
     _SHIPPED = frozenset(files)
     return files
 
@@ -1151,7 +1174,16 @@ def json_string_nodes(text: str) -> list[tuple[int, int, str]]:
     return out
 
 
-def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
+#: A scanner a multi-line YAML scalar is judged with: a string's hits, each
+#: comparable (hashable). :func:`_scalar_text_nodes` asks it whether folding
+#: the lines joins a hit no line holds alone. Layer 1's own (:func:`scan_line`)
+#: is the default; Layer 2 passes its glossary's, whose templates Layer 1's
+#: PATTERNS need not know (#4880).
+Scan = Callable[[str], Iterable[Hashable]]
+
+
+def yaml_string_nodes(text: str, *, scan: Scan | None = None,
+                      ) -> list[tuple[int, int, str]]:
     """Every string scalar of a YAML document, keys included (the reason is
     :func:`json_string_nodes`'), as ``(line, line, text)`` nodes at the line
     each piece stands on. Numbers, booleans, null and the structure are not
@@ -1160,13 +1192,10 @@ def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
     A plain, literal (``|``) or folded (``>``) scalar has no escapes, so its
     source lines are its text: each is a node at its own line. A quoted one
     may (``"a\\nb"``): its value, newlines joined by spaces, is one node at
-    the line it starts on — as is a folded value whose match spans lines."""
+    the line it starts on — as is a folded value whose match spans lines,
+    a match as *scan* (:data:`Scan`) finds it."""
     import yaml  # noqa: PLC0415 - only a portal that ships YAML needs it
-    from _lib_yaml_strict import strict_compose_all  # noqa: PLC0415
-    try:
-        docs = strict_compose_all(text)
-    except yaml.YAMLError as e:   # a repeated key included (#4111)
-        raise ValueError(str(e)) from None
+    docs = _compose_yaml(text)
     lines = text.split("\n")
     out: list[tuple[int, int, str]] = []
     seen: set[int] = set()
@@ -1179,26 +1208,7 @@ def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
         if isinstance(node, yaml.ScalarNode):
             if node.tag != "tag:yaml.org,2002:str":
                 continue
-            first, last = node.start_mark.line, node.end_mark.line
-            # a block scalar's first line is its header (`| # note`), not text
-            body = first + 1 if node.style in ("|", ">") else first
-            if node.style in (None, "|", ">") and last > first:
-                raw: set[tuple[str, str]] = set()
-                for i in range(body, min(last, len(lines) - 1) + 1):
-                    seg = lines[i]
-                    if i == last:
-                        seg = seg[:node.end_mark.column]
-                    if i == first:
-                        seg = seg[node.start_mark.column:]
-                    out.append((i + 1, i + 1, seg))
-                    raw.update(scan_line(seg))
-                # folding joins lines: a name split over two is one only in
-                # the value
-                joined = node.value.replace("\n", " ")
-                if not set(scan_line(joined)) <= raw:
-                    out.append((first + 1, first + 1, joined))
-            else:
-                out.append((first + 1, first + 1, node.value.replace("\n", " ")))
+            out.extend(_scalar_text_nodes(node, lines, scan))
         elif isinstance(node, yaml.SequenceNode):
             stack.extend(node.value)
         elif isinstance(node, yaml.MappingNode):
@@ -1207,11 +1217,157 @@ def yaml_string_nodes(text: str) -> list[tuple[int, int, str]]:
     return sorted(out)
 
 
+def _compose_yaml(text: str) -> list:
+    """The node trees of *text*, a repeated key refused (#4111). Raises
+    ``ValueError`` for text that is not YAML."""
+    import yaml  # noqa: PLC0415
+    from _lib_yaml_strict import strict_compose_all  # noqa: PLC0415
+    try:
+        return strict_compose_all(text)
+    except yaml.YAMLError as e:   # a repeated key included
+        raise ValueError(str(e)) from None
+
+
+def _scalar_text_nodes(node, lines: list[str], scan: Scan | None = None,
+                       ) -> list[tuple[int, int, str]]:
+    """One YAML scalar's text as :func:`yaml_string_nodes` reads it. The
+    folded value is a node too when *scan* (default :func:`scan_line`) finds
+    a hit in it that no source line holds: judged with the caller's scanner,
+    not Layer 1's, or a name only Layer 2 knows split over two lines would be
+    read by nobody (#4880)."""
+    if scan is None:
+        scan = scan_line
+    out: list[tuple[int, int, str]] = []
+    first, last = node.start_mark.line, node.end_mark.line
+    # a block scalar's first line is its header (`| # note`), not text
+    body = first + 1 if node.style in ("|", ">") else first
+    if node.style in (None, "|", ">") and last > first:
+        raw: set[Hashable] = set()
+        for i in range(body, min(last, len(lines) - 1) + 1):
+            seg = lines[i]
+            if i == last:
+                seg = seg[:node.end_mark.column]
+            if i == first:
+                seg = seg[node.start_mark.column:]
+            out.append((i + 1, i + 1, seg))
+            raw.update(scan(seg))
+        # folding joins lines: a name split over two is one only in the value
+        joined = node.value.replace("\n", " ")
+        if not set(scan(joined)) <= raw:
+            out.append((first + 1, first + 1, joined))
+    else:
+        out.append((first + 1, first + 1, node.value.replace("\n", " ")))
+    return out
+
+
+# ── the tool registry's published text (#4850) ─────────────────────────────
+#: The node driver that asks the build what it publishes of the registry:
+#: ``publicRegistry(loadRegistry(), loadHubSections())`` from
+#: tools/portal/registry-entries.mjs, the same call build.mjs makes for
+#: dist/tool-registry.json (whose ``roles`` the bundles also get through
+#: registryDefines). The fields (PUBLIC_FIELDS) and sections (HUB_SECTIONS)
+#: are the build's, read at run time: none is listed here.
+PUBLISHED_REGISTRY_DRIVER = r"""
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+const m = await import(pathToFileURL(join(process.env.DA_PORTAL_DIR, 'registry-entries.mjs')).href);
+const published = m.publicRegistry(m.loadRegistry(), m.loadHubSections());
+process.stdout.write(JSON.stringify({ file: m.REGISTRY_FILE, published }));
+"""
+
+#: {registry file: what the build publishes of it}, set by portal_shipped_files.
+_PUBLISHED: dict[Path, dict] = {}
+
+
+def published_registry(portal_dir: Path = PORTAL_DIR) -> tuple[Path, dict]:
+    """The registry file (registry-entries.mjs ``REGISTRY_FILE``) and what the
+    build publishes of it (``publicRegistry``). Raises
+    :class:`PortalParseUnavailable` when node cannot tell: the registry's
+    published text would go unscanned."""
+    node = _lib_engine.locate("node")
+    if isinstance(node, _lib_engine.NoVerdict):
+        raise PortalParseUnavailable(
+            f"{node.reason}; the tool registry's published text was not scanned")
+    portal = str(portal_dir.resolve())
+    result = _lib_engine.run(node, "published-registry",
+                             ["--input-type=module", "-e", PUBLISHED_REGISTRY_DRIVER],
+                             env=dict(os.environ, DA_PORTAL_DIR=portal), cwd=portal,
+                             timeout=120, no_stdin=True)
+    if isinstance(result, _lib_engine.NoVerdict):
+        raise PortalParseUnavailable(
+            f"{result.message()}\nthe tool registry's published text was not scanned")
+    return Path(result.data["file"]).resolve(), result.data["published"]
+
+
+def _published_strings(value) -> int:
+    """How many strings *value* (JSON) holds, object keys included."""
+    if isinstance(value, str):
+        return 1
+    if isinstance(value, list):
+        return sum(_published_strings(v) for v in value)
+    if isinstance(value, dict):
+        return sum(1 + _published_strings(v) for v in value.values())
+    return 0
+
+
+def registry_published_nodes(text: str, published: dict, *, scan: Scan | None = None,
+                             ) -> list[tuple[int, int, str]]:
+    """The text of the registry *text* that the build publishes, as
+    :func:`yaml_string_nodes` reads it: each YAML scalar that stands where
+    *published* (``publicRegistry``'s output) holds a string, keys included.
+    What is not published (``file:``, ``shell:``, comments) is not read.
+
+    Which scalars are text is the build's call, not PyYAML's: a scalar
+    js-yaml reads as a string (``yes``) is read here too. Raises
+    ``ValueError`` for text that is not YAML, and when the scalars found are
+    not every published string (a merge key, a non-string key): the lint's
+    walk does not see what the build ships. *scan* is
+    :func:`yaml_string_nodes`'."""
+    import yaml  # noqa: PLC0415
+    docs = [d for d in _compose_yaml(text) if d is not None]
+    if len(docs) != 1:
+        raise ValueError(f"{len(docs)} YAML documents, not one")
+    lines = text.split("\n")
+    out: list[tuple[int, int, str]] = []
+    found = 0
+
+    def walk(node, pub) -> None:
+        nonlocal found
+        if isinstance(node, yaml.MappingNode) and isinstance(pub, dict):
+            for k, v in node.value:
+                key = k.value if isinstance(k, yaml.ScalarNode) else None
+                if key in pub:
+                    found += 1
+                    out.extend(_scalar_text_nodes(k, lines, scan))
+                    walk(v, pub[key])
+        elif isinstance(node, yaml.SequenceNode) and isinstance(pub, list):
+            for v, p in zip(node.value, pub):
+                walk(v, p)
+        elif isinstance(node, yaml.ScalarNode) and isinstance(pub, str):
+            found += 1
+            out.extend(_scalar_text_nodes(node, lines, scan))
+
+    walk(docs[0], published)
+    want = _published_strings(published)
+    if found != want:
+        raise ValueError(f"the build publishes {want} string(s) of it and {found} were "
+                         "found in the YAML (a merge key or a non-string key?)")
+    return sorted(out)
+
+
 def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
+                         scan: Scan | None = None,
                          ) -> dict[Path, list[tuple[int, int, str]]]:
     """Every user-visible piece of text of each shipped portal file in
     *paths*, as ``(start_line, end_line, text)``: a source's literals and
-    JSX text (the TypeScript parser), a JSON or YAML file's strings.
+    JSX text (the TypeScript parser), a JSON or YAML file's strings; of the
+    tool registry, only what the build publishes
+    (:func:`registry_published_nodes`).
+
+    *scan* (:data:`Scan`, default Layer 1's :func:`scan_line`) is the
+    scanner a multi-line YAML scalar's folded value is judged with
+    (:func:`_scalar_text_nodes`): a caller with other patterns passes its
+    own. A source's or a JSON file's nodes do not depend on it.
 
     Raises :class:`PortalParseUnavailable` when node or the portal's
     typescript is missing, the run does not cover every file, a file cannot
@@ -1229,6 +1385,15 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
             raise PortalParseUnavailable(
                 f"{p.as_posix()} ships in the portal bundle and cannot be read as UTF-8 "
                 f"({e}): its text was not scanned") from None
+        published = _PUBLISHED.get(p.resolve())
+        if published is not None:
+            try:
+                out[p] = registry_published_nodes(text, published, scan=scan)
+            except ValueError as e:
+                raise PortalParseUnavailable(
+                    f"{p.as_posix()}: its published text cannot be read ({e}): "
+                    "it was not scanned") from None
+            continue
         if suffix == PORTAL_JSON_SUFFIX:
             try:
                 out[p] = json_string_nodes(text)
@@ -1238,7 +1403,7 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
             continue
         if suffix in PORTAL_YAML_SUFFIXES:
             try:
-                out[p] = yaml_string_nodes(text)
+                out[p] = yaml_string_nodes(text, scan=scan)
             except ValueError as e:
                 raise PortalParseUnavailable(
                     f"{p.as_posix()} is not YAML ({e}): its strings were not scanned") from None

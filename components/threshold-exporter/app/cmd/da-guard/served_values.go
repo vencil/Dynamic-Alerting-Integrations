@@ -196,8 +196,12 @@ type skippedFile struct {
 // servedTenantValues is one tenant's reading.
 type servedTenantValues struct {
 	// Values: every threshold key with a /metrics row (canonical spelling →
-	// the row's value), plus the reserved keys as the exporter's resolvers
-	// read them at `at`.
+	// the row's value, always a finite JSON number), plus the reserved keys
+	// as the exporter's resolvers read them at `at`. ⛔ A threshold value is
+	// written as a bare float64 on purpose: the resolver refuses
+	// NaN / ±Inf on every serving path (threshold_matrix_paths_test.go), and
+	// should one ever reach here, encoding/json refuses the document and the
+	// run fails (exit 2) — no text spelling of a non-finite value to read.
 	Values map[string]any `json:"values"`
 	// Severities: the severity label of each threshold key in Values.
 	Severities map[string]string `json:"severities"`
@@ -1345,7 +1349,7 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 			if err != nil {
 				return nil, err
 			}
-			tv.Values[name] = jsonFloat(r.value)
+			tv.Values[name] = r.value
 			tv.Severities[name] = r.severity
 			tv.Series[name] = seriesBy[tenant][name]
 			if len(tv.Series[name]) != len(rows) {
@@ -2026,19 +2030,6 @@ func sameFloat(a, b float64) bool {
 	return a == b || (math.IsNaN(a) && math.IsNaN(b))
 }
 
-// jsonFloat is v, or its Prometheus text when JSON has no number for it.
-func jsonFloat(v float64) any {
-	switch {
-	case math.IsNaN(v):
-		return "NaN"
-	case math.IsInf(v, 1):
-		return "+Inf"
-	case math.IsInf(v, -1):
-		return "-Inf"
-	}
-	return v
-}
-
 // customAlertRows renders the custom-alert rows, sorted for a stable output.
 func customAlertRows(rows []config.ResolvedThreshold) []map[string]any {
 	sorted := append([]config.ResolvedThreshold(nil), rows...)
@@ -2052,7 +2043,7 @@ func customAlertRows(rows []config.ResolvedThreshold) []map[string]any {
 		out = append(out, map[string]any{
 			"metric":   r.Metric,
 			"severity": r.Severity,
-			"value":    jsonFloat(r.Value),
+			"value":    r.Value,
 			"labels":   labels,
 		})
 	}

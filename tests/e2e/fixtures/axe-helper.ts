@@ -79,3 +79,54 @@ ${nodes}${violation.nodes.length > 3 ? `\n    ... and ${violation.nodes.length -
 
   return `Found ${violations.length} accessibility violation(s):\n\n${violationDetails}`;
 }
+
+/**
+ * Single-character text whose contrast axe measured and found too low.
+ *
+ * axe-core does not report these as violations: when the visible text is one
+ * character (a count such as "5", an arrow, a bullet) and its contrast fails,
+ * color-contrast puts the node in `incomplete` with messageKey
+ * `shortTextContent` ("too short to determine if it is actual text"), so a
+ * check that reads only `violations` passes it. A one-digit number is text, so
+ * this picks those nodes out, as failures. Nothing else from `incomplete`:
+ * the other reasons (a background image or gradient, a pseudo-element, an
+ * overlapping element, a colour that would not parse) mean axe could not
+ * measure the contrast at all. A node also counts only when axe resolved both
+ * colours: with the background unknown the contrast is not a measurement,
+ * yet axe still writes `shortTextContent` over the reason when the text is
+ * one character.
+ *
+ * Returns the same shape as `violations`, one entry per rule, so
+ * formatA11yViolations() prints it.
+ */
+export function shortTextContrastFailures(results: { incomplete?: any[] }): any[] {
+  const failures: any[] = [];
+  for (const rule of results.incomplete ?? []) {
+    if (rule.id !== 'color-contrast') continue;
+    // the rule's one check, color-contrast, is an `any` check
+    const measured = (node: any) =>
+      (node.any ?? []).find(
+        (check: any) =>
+          check.id === 'color-contrast' &&
+          check.data?.messageKey === 'shortTextContent' &&
+          check.data.fgColor &&
+          check.data.bgColor &&
+          typeof check.data.contrastRatio === 'number',
+      )?.data;
+    const nodes = (rule.nodes ?? []).filter(measured);
+    if (nodes.length === 0) continue;
+    failures.push({
+      ...rule,
+      description:
+        'color-contrast on single-character text: axe files it as incomplete (shortTextContent), not as a violation, but it measured the contrast as too low',
+      nodes: nodes.map((node: any) => {
+        const data = measured(node);
+        return {
+          ...node,
+          html: `${node.html} (contrast ${data.contrastRatio}:1, expected ${data.expectedContrastRatio}; fg ${data.fgColor} on bg ${data.bgColor})`,
+        };
+      }),
+    });
+  }
+  return failures;
+}

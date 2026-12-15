@@ -808,6 +808,28 @@ def test_identity_a_metric_without_identity_labels_is_not_judged():
                                  [("m", {"tablespace": "X"}, 1.0)]) == []
 
 
+def test_compare_served_judges_the_identity_of_a_declared_metric(tree, tmp_path):
+    """The runtime half runs the identity check on what the exporter served:
+    the unit tests above call identity_findings directly, so only this one
+    fails when compare_served stops calling it."""
+    q = yaml.safe_load(yaml.safe_dump(QUERIES))
+    q["metrics"]["x_sessions"]["labels"] = ["db_name"]
+    tree(["x_up == 0"], queries=q)
+    base = [
+        'x_up{database="db"} 1.0', 'x_sessions{database="db",db_name="DB1"} 3.0',
+        'x_waits_total{database="db"} 2.0', 'x_waits_created{database="db"} 1.0',
+        'queries_total{database="db",query="x_liveness",status="success"} 2.0',
+        'queries_total{database="db",query="x_main",status="success"} 2.0',
+    ]
+    assert ceq.compare_served("x", _scrape(base, tmp_path)) == []
+    two = base + ['x_sessions{database="db2",db_name="DB2"} 1.0']
+    found = ceq.compare_served("x", _scrape(two, tmp_path))
+    assert any("2 values of db_name" in f for f in found), found
+    empty = base + ['x_sessions{database="db2",db_name=""} 1.0']
+    found = ceq.compare_served("x", _scrape(empty, tmp_path))
+    assert "x_sessions: 1 series serve an empty db_name" in found, found
+
+
 @pytest.mark.parametrize("pack", ["oracle", "db2"])
 def test_identity_the_tablespace_metric_declares_db_name(pack):
     """The partition-owner join (ADR-040) keys on db_name: the shipped queries

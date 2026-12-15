@@ -35,7 +35,7 @@ import (
 //
 //   - ENUMERATORS pass a real directory entry name, so `upper.YAML` went from
 //     skipped to scanned. That is the fix.
-//   - VALIDATORS (handler.ValidateTenantID, gitops.Writer) pass a synthesised
+//   - VALIDATORS (ValidateTenantID, gitops.Writer) pass a synthesised
 //     `id + ".yaml"`, whose suffix is already lowercase — so the folded test
 //     and the exact test decide identically and the write-accepted id
 //     namespace did NOT widen. That is not an argument, it is measured, and
