@@ -649,7 +649,7 @@ class TestCheck:
         assert out["status"] == "error"
         assert len(out["recent_logs"]) <= 3
         assert all("ERROR" in log for log in out["recent_logs"])
-        logs.assert_called_once_with("db-a", {"db-a": ()})
+        logs.assert_called_once_with("db-a", {"db-a": None})
 
 
 # ============================================================

@@ -154,7 +154,22 @@ _EXTRA = {
     "namespace written, then dropped": (
         "      - action: labeldrop\n        regex: namespace\n",
         "TENANT-NAMESPACE"),
+    # Metric relabelling runs on the samples after the target's labels are
+    # attached: it undoes what relabel_configs wrote.
+    "namespace dropped from the samples": (
+        "    metric_relabel_configs:\n      - action: labeldrop\n        regex: namespace\n",
+        "TENANT-NAMESPACE"),
+    "namespace overwritten on the samples": (
+        "    metric_relabel_configs:\n      - source_labels: [pod]\n"
+        "        target_label: namespace\n",
+        "TENANT-NAMESPACE"),
 }
+
+#: Metric relabelling that leaves `namespace` alone keeps the contract.
+_HARMLESS_METRIC_RELABEL = (
+    "    metric_relabel_configs:\n"
+    "      - source_labels: [__name__]\n        action: drop\n        regex: go_.+\n"
+    "      - action: labeldrop\n        regex: le_old\n")
 
 
 @pytest.mark.parametrize("label,snippet,code", [
@@ -188,6 +203,23 @@ def test_the_contract_turns_red(label, snippet, code):
         text += _EXTRA[label][0]
     errors = gate.tenant_scrape_contract(gate.parse_scrape_jobs(text))
     assert any(e.startswith(code) for e in errors), (label, errors)
+
+
+def test_metric_relabelling_that_leaves_namespace_alone_keeps_the_contract():
+    text = (
+        "scrape_configs:\n"
+        f"  - job_name: \"{JOB}\"\n"
+        "    kubernetes_sd_configs:\n"
+        "      - role: endpointslice\n"
+        "    relabel_configs:\n"
+        "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
+        "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
+        "      - source_labels: [__meta_kubernetes_namespace]\n"
+        "        target_label: tenant\n"
+        "      - source_labels: [__meta_kubernetes_namespace]\n"
+        "        target_label: namespace\n"
+        + _HARMLESS_METRIC_RELABEL)
+    assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text), every_tenant_job=True) == []
 
 
 # ── platform components (#4553) ─────────────────────────────────────────────

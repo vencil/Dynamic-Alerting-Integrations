@@ -436,16 +436,7 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                     src == [NAMESPACE_META]
                     and rc.get("regex", "(.*)") == "(.*)"
                     and rc.get("replacement", "$1") == "$1")
-            elif target == "namespace" and action not in ("keepequal", "dropequal"):
-                # lowercase / uppercase / hashmod write target_label too
-                # (keepequal / dropequal only compare against it)
-                job["namespace_from_namespace"] = False
-            elif action == "labelmap" or (
-                    action in ("labeldrop", "labelkeep")
-                    and (re.fullmatch(rc.get("regex", "(.*)"), "namespace") is None)
-                    == (action == "labelkeep")):
-                # a labelmap may overwrite it; a drop (or a keep not naming
-                # it) removes it
+            elif _rewrites_namespace(rc):
                 job["namespace_from_namespace"] = False
             if (rc.get("action", "replace") == "replace"
                     and rc.get("target_label") == "job"):
@@ -467,6 +458,11 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                 job["ns_keep_regex"] = rc.get("regex", "(.*)")
         for mrc in sc.get("metric_relabel_configs", []) or []:
             action = mrc.get("action", "replace")
+            if _rewrites_namespace(mrc):
+                # metric relabelling runs on every sample after the target's
+                # labels are attached: a step here undoes the target's
+                # `namespace` whatever relabel_configs wrote
+                job["namespace_from_namespace"] = False
             if action not in ("keep", "drop"):
                 continue
             src = mrc.get("source_labels", [])
@@ -476,6 +472,21 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                 job["label_rules"].append((action, src, mrc.get("regex", "(.*)")))
         jobs.append(job)
     return jobs
+
+
+def _rewrites_namespace(rc: dict) -> bool:
+    """Whether a relabel step may overwrite or remove `namespace`: one
+    writing it as target_label (replace, lowercase, uppercase, hashmod —
+    keepequal / dropequal only compare against it), a labelmap (may write
+    any label), a labeldrop naming it or a labelkeep not naming it."""
+    action = rc.get("action", "replace")
+    if rc.get("target_label") == "namespace" and action not in ("keepequal", "dropequal"):
+        return True
+    if action == "labelmap":
+        return True
+    return (action in ("labeldrop", "labelkeep")
+            and (re.fullmatch(rc.get("regex", "(.*)"), "namespace") is None)
+            == (action == "labelkeep"))
 
 
 def _captures_port(rc: dict) -> bool:
@@ -985,7 +996,8 @@ def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) 
         if not j["namespace_from_namespace"]:
             errors.append(
                 f"TENANT-NAMESPACE: job '{name}' does not end its relabelling with "
-                f"source_labels [{NAMESPACE_META}] → target_label namespace — "
+                f"source_labels [{NAMESPACE_META}] → target_label namespace, or its "
+                "metric_relabel_configs drop or overwrite it — "
                 "`tenant` may be rewritten (N:1, a shared namespace), and diagnose "
                 "finds a tenant's Pods where its exporters' `namespace` says. (#4763)")
     return errors

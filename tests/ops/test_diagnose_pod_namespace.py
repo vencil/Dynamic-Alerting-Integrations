@@ -6,7 +6,9 @@ target 的 namespace 寫 `namespace`（抓取契約 TENANT-NAMESPACE），export
 健康查詢多依 `namespace`、`pod` 分組：它的列就是告警找到這個租戶 exporter
 的地方。exporter 是 MariaDB Pod 的 sidecar 時 `pod` 就是那個 Pod（共用
 namespace 裡只看自己的）；`pod` 對不上列出的 MariaDB Pod（exporter 自成一個
-Deployment）時看該 namespace 的每一個。
+Deployment）時，只在租戶同名的 namespace 看每一個；別的 namespace 可能
+共用，不拿別人的 Pod 頂替。exporter 被抓到的每個 namespace 都要有 Pod，
+一個有不能掩蓋另一個沒有。
 
 列沒有 `namespace`（契約之前寫的 scrape job）時，退回租戶名，並在文件
 `pod_namespaces` 寫明是假設的；沒有任何列（exporter 沒被抓到）時照舊看
@@ -70,7 +72,7 @@ def test_the_tenants_own_namespace_reads_as_before():
 def test_a_series_without_namespace_falls_back_and_says_so():
     """契約之前寫的 scrape job：退回租戶名，並寫明是假設的。"""
     doc, phase, _ = _run([_row("0", namespace="ns-x"), _row("0")])
-    assert phase == [mock.call("t1", {"ns-x": (), "t1": ()})]
+    assert phase == [mock.call("t1", {"ns-x": (), "t1": None})]
     assert doc["pod_namespaces"] == {"namespaces": ["ns-x", "t1"],
                                      "from": diagnose.NAMESPACE_ASSUMED}
 
@@ -79,7 +81,7 @@ def test_a_series_without_namespace_falls_back_and_says_so():
 def test_no_exporter_series_looks_where_it_always_did(up, err):
     """沒有列（exporter 沒被抓到）或查詢沒回答：照舊看租戶名，不另外說明。"""
     doc, phase, _ = _run(up, up_err=err)
-    assert phase == [mock.call("t1", {"t1": ()})]
+    assert phase == [mock.call("t1", {"t1": None})]
     assert "pod_namespaces" not in doc
 
 
@@ -98,9 +100,34 @@ def test_in_a_shared_namespace_only_the_tenants_own_pods_count(monkeypatch):
 
 
 def test_an_exporter_of_its_own_deployment_reads_every_pod_there(monkeypatch):
-    """`pod` 對不上任何 MariaDB Pod：看那個 namespace 的每一個。"""
-    _listing(monkeypatch, [_pod("ns-x", "m-0"), _pod("ns-x", "m-1", "Pending")])
-    assert diagnose.pod_phase("t1", {"ns-x": ("exporter-7f",)}) == "Pending"
+    """`pod` 對不上任何 MariaDB Pod（exporter 自成 Deployment）：在租戶同名
+    的 namespace 看每一個——那裡的 MariaDB Pod 都是這個租戶的。"""
+    _listing(monkeypatch, [_pod("t1", "m-0"), _pod("t1", "m-1", "Pending")])
+    assert diagnose.pod_phase("t1", {"t1": ("exporter-7f",)}) == "Pending"
+
+
+def test_another_tenants_pod_never_stands_in_for_a_missing_one(monkeypatch):
+    """別的 namespace（可能是共用的）裡 `pod` 對不上：不拿別的租戶的 Pod 頂替
+    ——sidecar 的 Pod 在抓取後被刪了，b-0 不是 t1 的。"""
+    _listing(monkeypatch, [_pod("shared", "b-0")])
+    assert diagnose.pod_phase("t1", {"shared": ("a-0",)}) is None
+    _listing(monkeypatch, [_pod("shared", "b-0", "Pending")])
+    assert diagnose.pod_phase("t1", {"shared": ("a-0",)}) is None
+
+
+@pytest.mark.parametrize("names", [("m-0",), ()])
+def test_a_namespace_with_pods_does_not_hide_one_without(monkeypatch, names):
+    """N:1：exporter 在 t1 與 ns-y 都被抓到，t1 的 Pod 不見了——ns-y 的
+    Running 不能讓它讀成 Running。"""
+    _listing(monkeypatch, [_pod("ns-y", "m-1")])
+    assert diagnose.pod_phase("t1", {"t1": names, "ns-y": ("m-1",)}) is None
+
+
+def test_the_assumed_own_namespace_may_be_empty_beside_others(monkeypatch):
+    """租戶同名 namespace 只是假設的（有列不帶 namespace）：沒 Pod 不算缺。"""
+    _listing(monkeypatch, [_pod("ns-x", "m-0")])
+    assert diagnose.pod_phase("t1", {"ns-x": ("m-0",), "t1": None}) == "Running"
+    assert diagnose.pod_phase("t1", {"t1": None}) is None
 
 
 def test_pod_phase_is_running_only_when_every_pod_is(monkeypatch):
@@ -115,8 +142,10 @@ def test_logs_are_the_named_pods_else_the_deployment(monkeypatch):
     seen = []
     monkeypatch.setattr(diagnose, "kubectl_logs",
                         lambda ns, target, **kw: seen.append((ns, target)) or "")
-    diagnose.mariadb_logs("t1", {"ns-x": ("m-0",), "ns-y": ("exporter-7f",), "ns-z": ()})
-    assert seen == [("ns-x", "pod/m-0"), ("ns-y", "deploy/mariadb"), ("ns-z", "deploy/mariadb")]
+    diagnose.mariadb_logs("t1", {"ns-x": ("m-0",), "ns-y": ("exporter-7f",), "ns-z": (),
+                               "t1": None})
+    assert seen == [("ns-x", "pod/m-0"), ("ns-y", "deploy/mariadb"), ("ns-z", "deploy/mariadb"),
+                    ("t1", "deploy/mariadb")]
 
 
 def test_the_batched_pod_list_answers_any_namespace(monkeypatch):
