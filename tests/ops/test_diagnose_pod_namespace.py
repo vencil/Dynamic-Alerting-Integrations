@@ -131,6 +131,40 @@ def test_a_phase_seen_is_kept_beside_a_namespace_without_pods(monkeypatch):
     assert diagnose.pod_phase("t1", {"t1": ("e-0",), "west-db": ("w-0",)}) == "Pending"
 
 
+def test_in_several_clusters_an_empty_namespace_keeps_the_local_running(monkeypatch):
+    """跨叢集（here_only）：west-db 是另一個叢集的、目前 context 列不到——
+    本地 t1/e-0 的 Running 不能因此讀成「沒有 Pod」；單叢集時照舊算缺。"""
+    _listing(monkeypatch, [_pod("t1", "e-0")])
+    where = {"t1": ("e-0",), "west-db": ("w-0",)}
+    assert diagnose.pod_phase("t1", where, here_only=True) == "Running"
+    assert diagnose.pod_phase("t1", where) is None
+    _listing(monkeypatch, [])
+    assert diagnose.pod_phase("t1", where, here_only=True) is None
+
+
+def test_check_reads_a_several_cluster_tenants_local_pod_as_running(monkeypatch):
+    """整條鏈：兩個叢集各有一列，west 的 namespace 在目前 context 沒有 Pod
+    ——pod_check.phase 是 Running，沒有「no MariaDB Pod」的 note。"""
+    declared = [{"metric": {"tenant": "t1", "pack": "mariadb", "expected_cluster": c},
+                 "value": [0, "1"]} for c in ("east", "west")]
+    up = [_row(namespace="t1", pod="e-0", da_cluster="east"),
+          _row(namespace="west-db", pod="w-0", da_cluster="west")]
+
+    def fake(_url, query):
+        if query.startswith("tenant_expected_exporter"):
+            return declared, None
+        if "mysql_up{" in query:
+            return up, None
+        return [], None
+
+    _listing(monkeypatch, [_pod("t1", "e-0")])
+    with mock.patch.object(diagnose, "query_prometheus", side_effect=fake), \
+            mock.patch.object(diagnose, "mariadb_logs", return_value=""):
+        doc = diagnose.check("t1", PROM)
+    assert doc["pod_check"]["phase"] == "Running", doc
+    assert "note" not in doc["pod_check"], doc
+
+
 @pytest.mark.parametrize("names", [("m-0",), ()])
 def test_a_namespace_with_pods_does_not_hide_one_without(monkeypatch, names):
     """N:1：exporter 在 t1 與 ns-y 都被抓到，t1 的 Pod 不見了——ns-y 的

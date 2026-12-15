@@ -503,7 +503,7 @@ def _rewrites(rc: dict, label: str) -> bool:
     if action == "labelmap":
         # the replacement as a pattern: its literal text as it is, each
         # $N / ${name} any text — `copied_$1` can never spell `namespace`
-        parts = re.split(r"\$\{?\w+\}?", rc.get("replacement", "$1"))
+        parts = re.split(r"(?:\$\{?\w+\}?)+", rc.get("replacement", "$1"))
         return re.fullmatch(".*".join(map(re.escape, parts)), label) is not None
     if action in ("labeldrop", "labelkeep"):
         matched = re2_fullmatch(rc.get("regex", "(.*)"), label)

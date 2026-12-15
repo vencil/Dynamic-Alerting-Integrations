@@ -288,14 +288,18 @@ def _tenant_pods(tenant: str, where: "dict | None") -> "dict[str, list]":
     return out
 
 
-def pod_phase(tenant: str, where: "dict | None" = None) -> str | None:
+def pod_phase(tenant: str, where: "dict | None" = None, *,
+              here_only: bool = False) -> str | None:
     """The phase of the tenant's MariaDB Pods (`_tenant_pods`): the first
     one not "Running" wherever it is; else None when kubectl answered and
     lists none, or none in a namespace its exporters were scraped from (a
     namespace with its Pods does not hide another without — an N:1
     tenant; only the tenant's own name when assumed, None in *where*, may
     list none beside others); else "Running". A phase seen is never
-    dropped for a namespace without Pods. #3349: a read that got no answer
+    dropped for a namespace without Pods. *here_only* (a tenant in several
+    clusters: a namespace may be another cluster's, which the current
+    context does not list) drops that rule — a namespace without Pods
+    does not take away the phase of the Pods listed here. #3349: a read that got no answer
     (forbidden, unreachable, no kubectl, its budget out) is `KubectlError`
     (rc 2) — never "not found"."""
     found = _tenant_pods(tenant, where)
@@ -304,8 +308,9 @@ def pod_phase(tenant: str, where: "dict | None" = None) -> str | None:
     other = next((ph for ph in phases if ph != "Running"), None)
     if other:
         return other
-    if not phases or any(not pods for ns, pods in found.items()
-                         if (where or {tenant: None}).get(ns) is not None):
+    if not phases or (not here_only and any(
+            not pods for ns, pods in found.items()
+            if (where or {tenant: None}).get(ns) is not None)):
         return None
     return "Running"
 
@@ -991,7 +996,6 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
 
         # 2. 檢查 Pod 狀態，在 exporter 所在的 namespace
         where, said = pod_locations(tenant, up_results)
-        pod_status = pod_phase(tenant, where)
         if states is not None:
             exporter_found = exporter_issues(states, declared)
             per_cluster = exporter_clusters(states, declared)
@@ -1004,6 +1008,8 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
         # labelled row or the unlabelled row: nothing there says the tenant
         # is anywhere else, and a missing Pod stays the issue it was.
         several = len(declared - {""}) > 1 or len(set(states or {}) - {""}) > 1
+        pod_status = (pod_phase(tenant, where, here_only=True) if several
+                      else pod_phase(tenant, where))
         if several:
             pod_check = {"scope": POD_CHECK_SCOPE, "phase": pod_status}
         if not pod_status:
