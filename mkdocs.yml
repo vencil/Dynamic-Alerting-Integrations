@@ -218,7 +218,7 @@ plugins:
             "ADR-037 config-diff 改為比較渲染結果": "ADR-037 config-diff Compares Rendered Output"
             "ADR-038 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告": "ADR-038 Keys No Reader Reads Are Judged by Measurement; Reserved Keys Are Declared in One Registry"
             "ADR-039 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測": "ADR-039 Deliberate performance costs go into an in-repo acceptance ledger that the bench gates check against measurements"
-            "ADR-040 共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶": "ADR-040 The owner of a shared instance hands its partitions to other tenants; rules move the tenant with a join at evaluation time"
+            "ADR-040 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶": "ADR-040 The owner of a shared database hands its partitions to other tenants; rules move the tenant with a join at evaluation time"
             "ADR-041 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘": "ADR-041 Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock"
             "ADR-042 設定拆成多個不可變 ConfigMap，以滾動重啟換設定": "ADR-042 Configuration split into immutable ConfigMaps, changed by a rolling restart"
             # ADR_NAV_EN_END
@@ -381,7 +381,7 @@ nav:
       - "ADR-037 config-diff 改為比較渲染結果": adr/037-config-diff-compares-rendered-output.md
       - "ADR-038 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告": adr/038-unread-keys-judged-by-readers.md
       - "ADR-039 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測": adr/039-bench-acceptance-ledger.md
-      - "ADR-040 共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶": adr/040-partition-owner-join.md
+      - "ADR-040 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶": adr/040-partition-owner-join.md
       - "ADR-041 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘": adr/041-explicit-instant-for-time-dependent-config.md
       - "ADR-042 設定拆成多個不可變 ConfigMap，以滾動重啟換設定": adr/042-immutable-configmap-shards.md
       # ADR_NAV_END

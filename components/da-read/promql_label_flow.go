@@ -514,7 +514,7 @@ func (f *flowReader) binaryCarries(n *parser.BinaryExpr) flow {
 // the same <label> value as the series it lands on — no series of another
 // tenant can be the match, the #4098 concern — so what the alias holds is
 // the "one" side's to judge (ADR-040: the owner's own declaration hands its
-// partition to partition_tenant, matched on(tenant, instance, tablespace)).
+// partition to partition_tenant, matched on(tenant, db_name, tablespace)).
 //
 // Only partitionTenantLabel: the rows declare it and nothing else (a
 // group_left(namespace) from them copies "", CodeRabbit 4803365244). The

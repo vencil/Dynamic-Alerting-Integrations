@@ -50,7 +50,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fnmatch
-import math
 import os
 import re
 import sys
@@ -461,11 +460,8 @@ def _evaluate_operator(operator: str, actual: Any, expected: Any, *,
 
 
 def _threshold_text(value: float) -> str:
-    """A served threshold as text: `900` for 900.0, `0.5`, `+Inf` / `-Inf` / `NaN`."""
-    if math.isnan(value):
-        return "NaN"
-    if math.isinf(value):
-        return "+Inf" if value > 0 else "-Inf"
+    """A served threshold as text: `900` for 900.0, `0.5`. Always finite: the
+    served-values reader refuses anything else (#4765)."""
     return str(int(value)) if value.is_integer() else repr(value)
 
 
