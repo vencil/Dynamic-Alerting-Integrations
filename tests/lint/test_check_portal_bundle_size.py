@@ -347,7 +347,9 @@ def _limit_pattern(limit: int) -> re.Pattern[str]:
 
 def _block(lines: list[str], start: str, stop: re.Pattern[str]) -> list[tuple[int, str]]:
     """從含 *start* 的那行起，到 *stop* 比中的下一行前為止（不含）。"""
-    first = next(i for i, ln in enumerate(lines) if start in ln)
+    first = next((i for i, ln in enumerate(lines) if start in ln), None)
+    if first is None:
+        return []
     out = [(first + 1, lines[first])]
     for i in range(first + 1, len(lines)):
         if stop.match(lines[i]):
