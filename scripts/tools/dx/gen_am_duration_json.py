@@ -132,8 +132,8 @@ def main() -> int:
         # process may not write, a FIFO, a directory or a standard stream
         # stops the run with none rewritten; what only the write meets (a
         # full disk) names the copies already written. The artifact entry
-        # writes LF on every platform (CRLF would taint the portal bundle's
-        # sourcemap; see gen_recipe_contract.py).
+        # writes LF on every platform (CRLF would taint the portal's
+        # watch-mode sourcemap; see gen_recipe_contract.py).
         write_repo_artifacts([(path, generated) for _rel, path in targets], make_dirs=True)
     except OutputWriteError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
