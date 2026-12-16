@@ -2962,14 +2962,33 @@ class TestPlatformRunbookCoverageContract:
         dupes = sorted({n for n in names if names.count(n) > 1})
         assert not dupes, f"duplicate platform alertname(s) {dupes}"
 
+    def _repo_runbook_links(self):
+        """Every runbook link this repo ships, as (where, rule, key, url).
+
+        Every annotation whose NAME ends in `runbook_url`, on every alert of
+        every rule pack, not only platform alerts' `runbook_url` (#4873): the
+        kubernetes pack's sentinels carry `platform_runbook_url`, which the
+        platform-only scan never reached, so renaming the heading it links
+        rotted it with no gate red. A templated value is the tenant's own
+        runbook, resolved per tenant from tenant metadata at alert time; it is
+        not a link into this repo and is out of scope here."""
+        for where, rule in _iter_repo_alert_rules():
+            for key, url in (rule.get("annotations") or {}).items():
+                if not key.endswith("runbook_url") or not url:
+                    continue
+                if "{{" in str(url):
+                    continue
+                yield where, rule, key, str(url)
+
     def test_runbook_urls_resolve_inside_this_repo(self):
         broken = []
         checked = 0
-        for where, rule in self._platform_alerts():
-            url = (rule.get("annotations") or {}).get("runbook_url")
-            if not url:
-                continue
-            checked += 1
+        platform_keys = 0
+        for where, rule, key, url in self._repo_runbook_links():
+            if key == "runbook_url" and _is_platform_deployment(where):
+                checked += 1
+            if key == "platform_runbook_url":
+                platform_keys += 1
             if not url.startswith(_RUNBOOK_URL_PREFIX):
                 broken.append((where, rule["alert"], url, "not a blob/main URL "
                                "for this repo"))
@@ -3057,8 +3076,12 @@ class TestPlatformRunbookCoverageContract:
         assert checked >= _MIN_PLATFORM_ALERTS, (
             f"only {checked} runbook_url(s) checked — the scan did not reach "
             "the platform tree, so this gate is vacuous")
+        assert platform_keys >= 1, (
+            "no platform_runbook_url was checked — the kubernetes pack's "
+            "sentinel runbook links fell out of the scan, so this gate no "
+            "longer guards them (#4873)")
         assert broken == [], (
-            "these platform runbook_url(s) point at something that is not "
+            "these runbook link(s) point at something that is not "
             "there. A 404 runbook is worse than no runbook: it burns the "
             "on-call's first click and leaves them unsure whether the link or "
             "their diagnosis is wrong. FIX: repoint the URL, or restore the "
