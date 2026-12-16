@@ -196,7 +196,8 @@ func TestPathParam_UndeclaredInsideARouterPanics(t *testing.T) {
 		func() {
 			defer func() {
 				p := recover()
-				if p == nil || !strings.Contains(p.(string), "before any handler.AcceptPathParam") {
+				msg, _ := p.(string) // another panic (a nil dereference) is reported, not re-panicked
+				if !strings.Contains(msg, "before any handler.AcceptPathParam") {
 					t.Errorf("%s: recovered %v, want the undeclared-read panic", name, p)
 				}
 			}()
