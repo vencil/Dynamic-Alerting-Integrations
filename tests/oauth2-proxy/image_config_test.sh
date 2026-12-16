@@ -38,7 +38,10 @@ chmod 0644 "$tmp/client-secret"
 # digest actually runs: a tag bump that forgets the digest would otherwise
 # pass here while the cluster keeps running the old release.
 gomod="$(dirname "$0")/go.mod"
-want="$(sed -n 's#^[[:space:]]*\(require[[:space:]]\+\)\{0,1\}github.com/oauth2-proxy/oauth2-proxy/v7 \(v[^[:space:]]*\)$#\2#p' "$gomod" | head -n 1)"
+# No `| head`: under pipefail a writer still writing when head exits ends this
+# script 141 (#4897). sed stops at the first match itself (`q`); the other
+# first-line reads below slice a captured value instead.
+want="$(sed -n '\#^[[:space:]]*\(require[[:space:]]\+\)\{0,1\}github.com/oauth2-proxy/oauth2-proxy/v7 \(v[^[:space:]]*\)$#{s##\2#p;q;}' "$gomod")"
 if [ -z "$want" ]; then
   echo "::error::$gomod: no direct require of github.com/oauth2-proxy/oauth2-proxy/v7" >&2
   exit 2
@@ -60,7 +63,10 @@ probe_unauthenticated() {
     -v "$tmp/client-secret:$secret_path:ro" \
     "$image" "$@")" || { echo "::error::$image: docker run failed" >&2; return 1; }
   probe_cids="$probe_cids $cid"
-  port="$(docker port "$cid" 4180/tcp | head -n 1 | sed 's/.*://')"
+  # One line per address family (IPv4, IPv6); the first one's port.
+  port="$(docker port "$cid" 4180/tcp)" || port=""
+  port="${port%%$'\n'*}"
+  port="${port##*:}"
   if [ -z "$port" ]; then
     echo "::error::$image: no published port for 4180 (container exited?)" >&2
     docker logs "$cid" >&2 || true
@@ -115,7 +121,8 @@ for v in "$dir"/*/; do
   case " $checked_images " in
     *" $image "*) ;;
     *)
-      got="$(docker run --rm "$image" --version 2>&1 | sed -n 's/^oauth2-proxy \(v[^[:space:]]*\).*/\1/p' | head -n 1)"
+      got="$(docker run --rm "$image" --version 2>&1)" || true
+      got="$(sed -n '/^oauth2-proxy v/{s/^oauth2-proxy \(v[^[:space:]]*\).*/\1/p;q;}' <<<"$got")"
       if [ "$got" != "$want" ]; then
         echo "::error::$image reports ${got:-no version}; tests/oauth2-proxy/go.mod loads $want" >&2
         fail=1
