@@ -25,7 +25,7 @@ directory disagree, and when a file this README names does not exist.
 |---|---|
 | `api/` | The tenant-api request layer: `api/api-fetch.js` is the only place that sends a request (ADR-027 §9 item 4); `api/api-request.js` gives one answer shape (`apiRequest`／`useApiMutation`: ok, http, network or aborted; 429 retry; never a local-only success); `api/classify-error.js` maps an error code to a remedy and a UI message |
 | `auth/` | Sign-in redirect handling for the logged-in portal |
-| `components/` | Presentational components: all state comes in through props, no data fetching (that is a hook's job) |
+| `components/` | Presentational components: all state comes in through props, no data fetching (that is a hook's job). One exception, `components/lazy-chunk.jsx`: it loads code on demand (`lazyChunk`, rule 4), and the notice it shows in place of a part that could not load keeps its own open/closed state |
 | `data/` | Static catalogs and enums, JS and JSON |
 | `format/` | Display formatting shared by tools (severity labels and the like) |
 | `hooks/` | Reusable React hooks |
@@ -70,6 +70,15 @@ Only what a gate enforces is stated as a rule; each names its gate.
    occur in them.
 3. **Line caps** for `.jsx` files — `jsx-linecount-check`; the thresholds
    are in the pattern doc's gate table.
+4. **Code loaded on demand is listed in the tool's `lazy-parts.js`**, one
+   line per part: `export const X = lazyChunk(() => import('./components/X.jsx'), 'X')`
+   (`lazyChunk` from `components/lazy-chunk.jsx`). When a deploy has renamed
+   the chunk, the part renders a reload prompt instead of throwing into the
+   tool's ErrorBoundary, and the page never reloads by itself (#4868). The
+   portal ESLint config refuses `import()` in any other file
+   (`no-restricted-syntax`), and
+   `tools/portal/tests/no-direct-dynamic-import.test.ts` refuses a
+   `lazy-parts.js` with anything but the helper's import and such lines.
 
 A YAML front matter block (`purpose:` and so on) is optional; the build
 strips it and nothing reads it.
