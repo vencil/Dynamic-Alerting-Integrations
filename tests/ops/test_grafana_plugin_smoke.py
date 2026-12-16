@@ -1,0 +1,233 @@
+"""scripts/ops/grafana_plugin_smoke.py and its workflow (#4874).
+
+The end-to-end question — does Grafana refuse an incompatible pinned plugin —
+needs Grafana and grafana.com, so it is answered by the workflow itself and by
+the measurement in the script's docstring. What is checked here is what can
+go wrong without either: discovery of the pins, the answer read back from a
+Grafana API, and that the workflow is triggered by every manifest the script
+would start — the latter now by construction: the workflow has no `paths`
+and the script reads the PR's diff itself.
+"""
+from __future__ import annotations
+
+import http.server
+import json
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/ops"))
+
+import grafana_plugin_smoke as smoke  # noqa: E402
+
+WORKFLOW = ROOT / ".github/workflows/grafana-plugin-smoke.yaml"
+SCRIPT = "scripts/ops/grafana_plugin_smoke.py"
+
+
+def _manifest(tmp: Path, env: list[dict], image: str = "grafana/grafana:12.4.16@sha256:" + "0" * 64) -> Path:
+    path = tmp / "k8s" / "mon" / "deployment.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = {"kind": "Deployment", "spec": {"template": {"spec": {"containers": [
+        {"name": "grafana", "image": image, "env": env},
+        {"name": "sidecar", "image": "busybox:1", "env": env},
+    ]}}}}
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    return path
+
+
+# ── discovery ────────────────────────────────────────────────────────
+
+
+def test_the_repo_pins_at_least_one_plugin_to_smoke() -> None:
+    """Vacuity floor: the deployed VictoriaLogs datasource is a pinned plugin;
+    if discovery finds nothing, the workflow would check nothing."""
+    found = smoke.targets()
+    assert found, "no Grafana under k8s/ pins a plugin"
+    ids = {pid for t in found for pid, _ in t["pins"]}
+    assert "victoriametrics-logs-datasource" in ids, found
+
+
+def test_only_grafana_containers_and_only_plugin_env_are_taken(tmp_path: Path) -> None:
+    _manifest(tmp_path, [
+        {"name": "GF_PLUGINS_PREINSTALL_SYNC", "value": "a-b-datasource@1.2.3, c-app@0.1.0"},
+        {"name": "GF_PLUGINS_DISABLE_PLUGINS", "value": "x-app"},
+        {"name": "GF_SECURITY_ADMIN_PASSWORD", "valueFrom": {"secretKeyRef": {"name": "s"}}},
+        {"name": "OTHER", "value": "v"},
+    ])
+    [t] = smoke.targets(tmp_path)
+    assert t["pins"] == [("a-b-datasource", "1.2.3"), ("c-app", "0.1.0")]
+    assert t["env"] == {"GF_PLUGINS_PREINSTALL_SYNC": "a-b-datasource@1.2.3, c-app@0.1.0",
+                        "GF_PLUGINS_DISABLE_PLUGINS": "x-app"}
+
+
+def test_a_grafana_without_pins_is_not_a_target(tmp_path: Path) -> None:
+    _manifest(tmp_path, [{"name": "GF_PLUGINS_DISABLE_PLUGINS", "value": "x-app"}])
+    assert smoke.targets(tmp_path) == []
+
+
+@pytest.mark.parametrize("entry", ["a-datasource", "a-datasource@latest",
+                                   "a-datasource@1.2.3@https://x/y.zip"])
+def test_an_unpinned_entry_is_refused(tmp_path: Path, entry: str) -> None:
+    _manifest(tmp_path, [{"name": "GF_PLUGINS_PREINSTALL_SYNC", "value": entry}])
+    with pytest.raises(ValueError, match="is not <id>@<X.Y.Z>"):
+        smoke.targets(tmp_path)
+
+
+def test_no_target_is_exit_2(monkeypatch) -> None:
+    monkeypatch.setattr(smoke, "targets", lambda: [])
+    assert smoke.main([]) == 2
+
+
+# ── reading the answer from Grafana ──────────────────────────────────
+
+
+@pytest.fixture()
+def grafana_api():
+    """A stand-in for Grafana's /api/plugins/<id>/settings."""
+    plugins: dict[str, dict] = {}
+    seen_auth: list[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            seen_auth.append(self.headers.get("Authorization", ""))
+            if self.path == "/api/health":
+                body, code = b"{}", 200
+            else:
+                pid = self.path.removeprefix("/api/plugins/").removesuffix("/settings")
+                if pid in plugins:
+                    body, code = json.dumps(plugins[pid]).encode(), 200
+                else:
+                    body, code = b'{"message":"Plugin not found"}', 404
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}", plugins, seen_auth
+    srv.shutdown()
+
+
+def test_the_pinned_version_installed_passes(grafana_api) -> None:
+    base, plugins, seen = grafana_api
+    plugins["a-datasource"] = {"type": "datasource", "enabled": True, "info": {"version": "1.2.3"}}
+    assert smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p")) == []
+    assert seen[-1].startswith("Basic "), seen
+
+
+def test_another_version_installed_fails(grafana_api) -> None:
+    base, plugins, _ = grafana_api
+    plugins["a-datasource"] = {"type": "datasource", "enabled": True, "info": {"version": "1.2.2"}}
+    [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"))
+    assert "'1.2.2'" in problem and "'1.2.3'" in problem, problem
+
+
+def test_a_missing_plugin_fails(grafana_api) -> None:
+    base, _, _ = grafana_api
+    [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"))
+    assert "not installed" in problem and "404" in problem, problem
+
+
+def test_base_url_mode_end_to_end(grafana_api, monkeypatch) -> None:
+    base, plugins, _ = grafana_api
+    monkeypatch.setattr(smoke, "targets", lambda: [
+        {"file": "k8s/x.yaml", "image": "grafana/grafana:1", "env": {},
+         "pins": [("a-datasource", "1.2.3")]}])
+    plugins["a-datasource"] = {"type": "datasource", "enabled": True, "info": {"version": "1.2.3"}}
+    assert smoke.main(["--base-url", base, "--deadline", "5"]) == 0
+    plugins["a-datasource"]["info"]["version"] = "9.9.9"
+    assert smoke.main(["--base-url", base, "--deadline", "5"]) == 1
+
+
+def test_a_grafana_that_never_comes_up_fails(monkeypatch) -> None:
+    monkeypatch.setattr(smoke, "targets", lambda: [
+        {"file": "k8s/x.yaml", "image": "grafana/grafana:1", "env": {},
+         "pins": [("a-datasource", "1.2.3")]}])
+    # Port 9 (discard) on loopback: nothing answers.
+    assert smoke.main(["--base-url", "http://127.0.0.1:9", "--deadline", "1"]) == 1
+
+
+# ── when it runs ─────────────────────────────────────────────────────
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True,
+                   timeout=60)
+
+
+def test_only_a_target_or_the_smoke_itself_makes_it_relevant() -> None:
+    found = [{"file": "k8s/mon/grafana.yaml"}]
+    assert smoke.relevant(found, {"README.md", "k8s/other.yaml"}) == []
+    assert smoke.relevant(found, {"README.md", "k8s/mon/grafana.yaml"}) == ["k8s/mon/grafana.yaml"]
+    for own in smoke.SELF_FILES:
+        assert smoke.relevant(found, {own}) == [own]
+
+
+def test_self_files_are_the_smokes_own_files() -> None:
+    for own in smoke.SELF_FILES:
+        assert (ROOT / own).is_file(), own
+    assert SCRIPT in smoke.SELF_FILES
+
+
+def test_changed_files_reads_the_diff(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+         "--allow-empty", "-m", "base")
+    (tmp_path / "a.txt").write_text("x", encoding="utf-8")
+    _git(tmp_path, "add", "a.txt")
+    _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c")
+    assert smoke.changed_files("HEAD^1", tmp_path) == {"a.txt"}
+
+
+def test_an_unrelated_pr_ends_without_contacting_grafana(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(smoke, "changed_files", lambda since: {"README.md"})
+
+    def boom(*a, **k):
+        raise AssertionError("Grafana was contacted for an unrelated PR")
+
+    monkeypatch.setattr(smoke, "run_in_docker", boom)
+    monkeypatch.setattr(smoke, "check_plugins", boom)
+    assert smoke.main(["--changed-since", "HEAD^1"]) == 0
+    assert "nothing to check" in capsys.readouterr().out
+
+
+def test_a_pin_bump_goes_on_to_grafana(monkeypatch) -> None:
+    [t] = smoke.targets()
+    monkeypatch.setattr(smoke, "changed_files", lambda since: {t["file"]})
+    called = []
+    monkeypatch.setattr(smoke, "run_in_docker", lambda target, d: called.append(target) or [])
+    assert smoke.main(["--changed-since", "HEAD^1"]) == 0
+    assert called == [t]
+
+
+# ── the workflow ─────────────────────────────────────────────────────
+
+
+def _workflow() -> dict:
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+
+
+def test_the_workflow_starts_on_every_pr() -> None:
+    """No `paths`: what counts is decided by the script from the diff, so a new
+    plugin-pinning manifest needs no edit here."""
+    wf = _workflow()
+    on = wf.get("on", wf.get(True))
+    assert "pull_request" in on
+    assert not (on["pull_request"] or {}).get("paths"), on
+
+
+def test_the_workflow_runs_the_script_against_the_base_tip() -> None:
+    wf = _workflow()
+    [job] = wf["jobs"].values()
+    checkout = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
+    assert checkout and checkout[0]["with"]["fetch-depth"] == 2, checkout
+    runs = "\n".join(s.get("run", "") for s in job["steps"])
+    assert f"{SCRIPT} --changed-since HEAD^1" in runs, runs
