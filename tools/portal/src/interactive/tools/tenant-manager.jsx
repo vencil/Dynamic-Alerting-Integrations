@@ -322,6 +322,10 @@ export default function TenantManager() {
           {activeGroup && (
             <Suspense fallback={null}>
               <GroupDetailPanel
+                // One instance per group: its state (a rename in
+                // progress, a closed load-failed prompt) belongs to
+                // that group, not to the next one selected.
+                key={filters.group}
                 groupId={filters.group}
                 group={activeGroup}
                 selected={selected}

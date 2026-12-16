@@ -72,6 +72,37 @@ test.describe('chunk missing after a deploy (#4868)', () => {
     expect(navigations()).toBe(0);
   });
 
+  test('the group panel prompt, once closed, comes back for the next group', async ({ page }) => {
+    // The panel is keyed by group: without the key, closing the prompt
+    // for one group left the next group with neither its panel nor the
+    // prompt.
+    await page.route('**/api/v1/tenants/search**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(TENANTS) }));
+    await page.route('**/api/v1/groups', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 'grp-one', label: 'Group One', members: ['api-tenant-alpha'] },
+          { id: 'grp-two', label: 'Group Two', members: [] },
+        ]),
+      }));
+    const hits = await notFound(page, '**/assets/dist/GroupDetailPanel-*.js');
+
+    await page.goto('../assets/jsx-loader.html?component=tenant-manager');
+    await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 });
+    const prompt = page.getByTestId('chunk-load-failed');
+
+    await page.getByRole('button', { name: /Select group: Group One/ }).click();
+    await expect(prompt).toBeVisible({ timeout: 15000 });
+    expect(hits.length).toBeGreaterThan(0);
+    await prompt.getByRole('button', { name: 'Close' }).click();
+    await expect(prompt).toHaveCount(0);
+
+    await page.getByRole('button', { name: /Select group: Group Two/ }).click();
+    await expect(prompt).toBeVisible({ timeout: 15000 });
+  });
+
   test('a chunk the entry imports 404s: the loader says the portal may have been updated', async ({ page }) => {
     const hits = await notFound(page, '**/assets/dist/chunk-*.js');
     const navigations = countNavigations(page);
