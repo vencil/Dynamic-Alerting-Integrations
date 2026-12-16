@@ -200,7 +200,7 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 ```
 
 - **比對**：同一支 lint、發現所在檔案的路徑與 `path` 完全相同、`match` 是該 lint 回報文字（行、片段或 token，各 lint 的 docstring 寫明是哪一個）的子字串。不收 glob：pattern 會一直放行沒人審過的新檔。省略 `match` 的整檔豁免給「發現就是那個檔本身」的 lint 用（比照 ruff 的 `per-file-ignores`）。
-- **讀取器**：[`scripts/tools/lint/_lint_exemptions.py`](../../scripts/tools/lint/_lint_exemptions.py)（`LintExemptions("<lint 名稱>")`，名稱要寫字面字串）。檔案讀不了或違反 schema 時 lint 回 rc 2，不會讀成「沒有豁免」或「全部豁免」。
+- **讀取器**：[`scripts/tools/lint/_lint_exemptions.py`](../../scripts/tools/lint/_lint_exemptions.py)。每支 lint 以 `LintExemptions("<lint 名稱>", scope="full"|"diff", whole_file=False)` 宣告自己，三個參數都寫字面值：`scope="full"` 是完整讀檔的 lint，必須呼叫 `.unmatched(...)`；`scope="diff"` 是只看新增行的 lint；只有發現就是檔案本身的 lint 宣告 `whole_file=True`，其他 lint 的整檔條目一律拒收（那等於永久關掉該檔的這支 lint）。檔案讀不了或違反 schema 時 lint 回 rc 2，不會讀成「沒有豁免」或「全部豁免」。
 
 ### 怎麼守住不飄
 
@@ -208,9 +208,9 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 
 | 層 | 檢查 | 何時 |
 |---|---|---|
-| schema | 鍵只能是上面五個；`reason` 要有看得到的字、不能是 `<...>` 佔位；`path` 是單一檔案路徑；不重複；依 (lint, path, match) 排序 | 每支讀它的 lint、`lint-exemptions-check` |
-| 對樹 | `lint` 是某支 lint 真的在讀的名稱（從 `LintExemptions(...)` 呼叫點以 AST 收集，不另建名單）；`path` 是 tracked 檔；`match` 還在檔案裡 | `lint-exemptions-check`（pre-commit 每次 commit、CI Lint） |
-| 對發現 | 該次執行完整讀過的檔上，沒比對到任何發現的條目算過期（比照 PHPStan baseline 的 `reportUnmatchedIgnoredErrors`） | 掃全樹的 lint（只看 diff 的 lint 合併後就看不到那一行，這層對它們量不到，靠「對樹」那層） |
+| schema | 鍵只能是上面五個；`reason` 要有看得到的字、不能是 `<...>` 佔位；`path` 是單一檔案路徑；`match` 單行；不重複；同一檔不能同時有整檔與帶 `match` 的條目；依 (lint, path, match) 排序 | 每支讀它的 lint、`lint-exemptions-check` |
+| 對樹 | `lint` 是某支 lint 真的在讀的名稱，`scope`／`whole_file` 照它的宣告（從 `LintExemptions(...)` 呼叫點以 AST 收集，不另建名單；呼叫點讀不懂就 rc 2）；`path` 是 tracked 檔；`match` 還在檔案裡，`scope="diff"` 的 lint 要求**恰好一次**——只出現一次才指得是一個位置，否則日後新增一行同樣文字的發現會被舊條目放過 | `lint-exemptions-check`（pre-commit 每次 commit、CI Lint） |
+| 對發現 | 該次執行完整讀過的檔上，沒比對到任何發現的條目算過期（比照 PHPStan baseline 的 `reportUnmatchedIgnoredErrors`） | 宣告 `scope="full"` 的 lint（`lint-exemptions-check` 確認它的檔案有呼叫 `.unmatched(`）；只看 diff 的 lint 合併後就看不到那一行，這層對它們量不到，靠「對樹」那層的「恰好一次」 |
 | 票的狀態 | `tracking` 指的票必須開著；關了而豁免還在 ⇒ 暫時變永久，沒人審過 | `check_blocker_tracking_open.py` 排程（票的開關發生在 repo 外，PR 閘門看不到） |
 
 不設理由最低長度與過期日：字數擋不住湊數，日期到了沒人處理只會變成定期紅燈；把關的是 reviewer 在 diff 裡讀理由，以及上面這幾層讓沒用的條目留不住。

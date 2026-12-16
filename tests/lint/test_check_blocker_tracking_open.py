@@ -86,6 +86,9 @@ def test_the_committed_registry_has_owned_tracking():
 def run(monkeypatch, capsys):
     monkeypatch.setenv("GH_TOKEN", "t")
     monkeypatch.setattr(mod._registry_lib, "load_registry", lambda _p=None: DOC)
+    # The committed lint-exemptions.toml is not this fixture's input: an entry
+    # with tracking there must not change what these tests ask GitHub about.
+    monkeypatch.setattr(mod._lint_exemptions, "load_exemptions", lambda: ())
 
     def _run(answers, *argv):
         def fetch(n, owner, repo, token):

@@ -70,6 +70,8 @@ def test_an_empty_file_is_no_exemptions():
     (_one(path='" a.md"'), "surrounding spaces"),
     (_one(match='"  "'), "match must be"),
     (_one(match='"a\\nb"'), "match must be"),
+    (_one(match='"a\\u2028b"'), "match must be"),
+    (_one(match='"a\\u000bb"'), "match must be"),
     (_one(reason='""'), "visible text"),
     (_one(reason='"\\u200b\\u3164 "'), "visible text"),
     (_one(reason='"two\\nlines"'), "visible text"),
@@ -108,7 +110,7 @@ ENTRIES = lx.parse_exemptions(GOOD)
 
 
 def test_match_is_a_substring_of_the_finding_text_in_that_exact_file():
-    ex = lx.LintExemptions("codename-gate", entries=ENTRIES)
+    ex = lx.LintExemptions("codename-gate", scope="full", whole_file=True, entries=ENTRIES)
     assert ex.exempt("docs/a.md", "see TD-42 for the history").match == "TD-42"
     assert ex.exempt("docs/a.md", "see TD-43") is None
     assert ex.exempt("docs/a.md.bak", "TD-42") is None
@@ -116,18 +118,18 @@ def test_match_is_a_substring_of_the_finding_text_in_that_exact_file():
 
 
 def test_no_match_covers_every_finding_in_the_file():
-    ex = lx.LintExemptions("codename-gate", entries=ENTRIES)
+    ex = lx.LintExemptions("codename-gate", scope="full", whole_file=True, entries=ENTRIES)
     assert ex.exempt("docs/b.md", "anything").path == "docs/b.md"
 
 
 def test_another_lints_entries_cover_nothing():
-    ex = lx.LintExemptions("codename-leak", entries=ENTRIES)
+    ex = lx.LintExemptions("codename-leak", scope="diff", entries=ENTRIES)
     assert ex.exempt("docs/a.md", "TD-42") is None
     assert ex.exempt("docs/b.md", "x") is None
 
 
 def test_unmatched_reports_only_files_the_run_read_whole():
-    ex = lx.LintExemptions("codename-gate", entries=ENTRIES)
+    ex = lx.LintExemptions("codename-gate", scope="full", whole_file=True, entries=ENTRIES)
     ex.exempt("docs/b.md", "x")
     assert ex.unmatched(["docs/a.md", "docs/b.md"]) == [ENTRIES[0]]
     # A diff-only run never read docs/a.md whole: no verdict on its entry.
@@ -137,7 +139,25 @@ def test_unmatched_reports_only_files_the_run_read_whole():
 
 def test_the_default_entries_are_the_committed_file(monkeypatch):
     monkeypatch.setattr(lx, "load_exemptions", lambda root: ENTRIES)
-    assert lx.LintExemptions("codename-gate").exempt("docs/a.md", "TD-42")
+    assert lx.LintExemptions("codename-gate", scope="full", whole_file=True).exempt(
+        "docs/a.md", "TD-42")
+
+
+def test_a_whole_file_entry_for_a_lint_with_in_file_findings_is_refused():
+    with pytest.raises(lx.ExemptionFileError, match="needs match"):
+        lx.LintExemptions("codename-gate", scope="full", entries=ENTRIES)
+
+
+def test_scope_is_required_and_checked():
+    with pytest.raises(TypeError):
+        lx.LintExemptions("codename-gate", entries=())
+    with pytest.raises(ValueError, match="scope"):
+        lx.LintExemptions("codename-gate", scope="tree", entries=())
+
+
+def test_a_match_entry_shadowed_by_a_whole_file_entry_is_refused():
+    with pytest.raises(lx.ExemptionFileError, match="can never apply"):
+        lx.parse_exemptions(_one(match=None) + _one(match='"m"'))
 
 
 # --- check_lint_exemptions: entries against the tree ----------------------
@@ -150,47 +170,89 @@ def _read(files):
     return read
 
 
+FULL = {"codename-gate": chk.Consumer(scope="full", whole_file=True, files=("x.py",))}
+DIFF = {"codename-gate": chk.Consumer(scope="diff", whole_file=False, files=("x.py",))}
+MATCH_ONLY = ENTRIES[:1]
+
+
 def test_an_entry_for_a_lint_nobody_consumes_is_a_violation():
-    found = chk.problems(ENTRIES, {"codename-leak": ["x.py"]},
-                         {"docs/a.md", "docs/b.md"}, _read({"docs/a.md": "TD-42"}))
+    other = {"codename-leak": FULL["codename-gate"]}
+    found = chk.problems(ENTRIES, other, {"docs/a.md", "docs/b.md"},
+                         _read({"docs/a.md": "TD-42"}))
     assert len(found) == 2 and all("no lint reads exemptions" in f for f in found)
 
 
 def test_an_untracked_path_is_a_violation():
-    found = chk.problems(ENTRIES, {"codename-gate": ["x.py"]}, {"docs/a.md"},
-                         _read({"docs/a.md": "TD-42"}))
+    found = chk.problems(ENTRIES, FULL, {"docs/a.md"}, _read({"docs/a.md": "TD-42"}))
     assert found == [f"{ENTRIES[1].describe()}: path is not a tracked file — delete the "
                      "entry or point it at the file's new path"]
 
 
 def test_a_match_no_longer_in_the_file_is_a_violation():
-    found = chk.problems(ENTRIES, {"codename-gate": ["x.py"]}, {"docs/a.md", "docs/b.md"},
+    found = chk.problems(ENTRIES, FULL, {"docs/a.md", "docs/b.md"},
                          _read({"docs/a.md": "TD-43 only"}))
     assert len(found) == 1 and "match no longer occurs" in found[0]
 
 
 def test_live_entries_pass():
-    assert chk.problems(ENTRIES, {"codename-gate": ["x.py"]}, {"docs/a.md", "docs/b.md"},
+    assert chk.problems(ENTRIES, FULL, {"docs/a.md", "docs/b.md"},
                         _read({"docs/a.md": "x TD-42 y"})) == []
+
+
+def test_a_diff_lint_match_must_name_one_place():
+    tracked = {"docs/a.md"}
+    assert chk.problems(MATCH_ONLY, DIFF, tracked, _read({"docs/a.md": "TD-42"})) == []
+    found = chk.problems(MATCH_ONLY, DIFF, tracked, _read({"docs/a.md": "TD-42\nTD-42"}))
+    assert len(found) == 1 and "occurs 2 times" in found[0]
+    # A full-scan lint judges entries against findings; repeats are fine there.
+    assert chk.problems(MATCH_ONLY, FULL, tracked, _read({"docs/a.md": "TD-42 TD-42"})) == []
+
+
+def test_a_whole_file_entry_needs_a_whole_file_lint():
+    found = chk.problems(ENTRIES, DIFF, {"docs/a.md", "docs/b.md"},
+                         _read({"docs/a.md": "TD-42"}))
+    assert len(found) == 1 and "needs match" in found[0]
 
 
 CONSUMER_SRC = '''
 from _lint_exemptions import LintExemptions
+from _lint_exemptions import LintExemptions as LE
 import _lint_exemptions as lx
-a = LintExemptions("codename-gate")
-b = lx.LintExemptions("iac-vibe-rules", entries=())
+a = LintExemptions("codename-gate", scope="full", whole_file=True)
+b = lx.LintExemptions("iac-vibe-rules", scope="full")
+c = LE(lint="repo-name", scope="diff")
+def f(ex: LintExemptions) -> LE:
+    return ex.unmatched([])
 '''
 
 
-def test_consumers_are_found_by_their_literal_name():
-    assert chk.consumer_names({"s.py": CONSUMER_SRC}) == {
-        "codename-gate": ["s.py"], "iac-vibe-rules": ["s.py"]}
+def test_consumers_and_their_declarations_are_read():
+    found, errors = chk.scan_consumers({"s.py": CONSUMER_SRC})
+    assert errors == []
+    assert found == {
+        "codename-gate": chk.Consumer("full", True, ("s.py",)),
+        "iac-vibe-rules": chk.Consumer("full", False, ("s.py",)),
+        "repo-name": chk.Consumer("diff", False, ("s.py",)),
+    }
 
 
-def test_a_non_literal_name_is_reported_so_no_consumer_hides():
-    src = "NAME = 'x'\nLintExemptions(NAME)\n"
-    assert chk.non_literal_consumers({"s.py": src}) == ["s.py:2"]
-    assert chk.consumer_names({"s.py": src}) == {}
+@pytest.mark.parametrize("src,why", [
+    ("NAME = 'x'\nLintExemptions(NAME, scope='diff')\n", "must be literals"),
+    ("LintExemptions(3, scope='diff')\n", "string literal"),
+    ("LintExemptions('x')\n", "scope must be"),
+    ("LintExemptions('x', scope=S)\n", "must be literals"),
+    ("LintExemptions('x', scope='diff', whole_file=1)\n", "True or False"),
+    ("LintExemptions('x', scope='full')\n", "never calls .unmatched"),
+    ("f = LintExemptions\nf('x', scope='diff')\n", "other than as a direct call"),
+    ("import m\ng = m.LintExemptions\n", "other than as a direct call"),
+    ("from m import LintExemptions as LE\nh = LE\n", "other than as a direct call"),
+    ("LintExemptions('x', scope='diff')\nLintExemptions('x', scope='diff', whole_file=True)\n",
+     "declared differently"),
+], ids=["name-var", "name-int", "no-scope", "scope-var", "whole-int", "full-no-unmatched",
+        "alias-name", "alias-attr", "alias-import-as", "two-declarations"])
+def test_a_call_site_that_cannot_be_read_is_an_error(src, why):
+    _, errors = chk.scan_consumers({"s.py": src})
+    assert errors and why in errors[0]
 
 
 def _git_repo(tmp_path, toml: str, files: dict) -> Path:
@@ -204,7 +266,8 @@ def _git_repo(tmp_path, toml: str, files: dict) -> Path:
 
 def test_main_is_rc1_under_ci_for_a_stale_entry(tmp_path, capsys):
     root = _git_repo(tmp_path, GOOD, {
-        "scripts/tools/lint/check_x.py": 'LintExemptions("codename-gate")\n',
+        "scripts/tools/lint/check_x.py":
+            'LintExemptions("codename-gate", scope="full", whole_file=True).unmatched([])\n',
         "docs/a.md": "nothing here\n", "docs/b.md": "x\n"})
     assert chk.main(["--ci", "--root", str(root)]) == 1
     assert "match no longer occurs" in capsys.readouterr().out
@@ -213,7 +276,8 @@ def test_main_is_rc1_under_ci_for_a_stale_entry(tmp_path, capsys):
 
 def test_main_is_rc0_when_every_entry_is_live(tmp_path):
     root = _git_repo(tmp_path, GOOD, {
-        "scripts/tools/lint/check_x.py": 'LintExemptions("codename-gate")\n',
+        "scripts/tools/lint/check_x.py":
+            'LintExemptions("codename-gate", scope="full", whole_file=True).unmatched([])\n',
         "docs/a.md": "TD-42\n", "docs/b.md": "x\n"})
     assert chk.main(["--ci", "--root", str(root)]) == 0
 
@@ -227,7 +291,7 @@ def test_main_is_rc2_for_a_broken_file(tmp_path, capsys):
 def test_main_is_rc2_for_a_hidden_consumer(tmp_path, capsys):
     root = _git_repo(tmp_path, "", {"scripts/tools/lint/check_x.py": "LintExemptions(N)\n"})
     assert chk.main(["--ci", "--root", str(root)]) == 2
-    assert "string literal" in capsys.readouterr().err
+    assert "cannot be read" in capsys.readouterr().err
 
 
 def test_the_committed_file_is_live():

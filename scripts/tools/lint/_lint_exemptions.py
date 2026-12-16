@@ -29,10 +29,11 @@ What keeps the file from drifting
    :class:`ExemptionFileError` into rc 2 — an unreadable exemption file never
    reads as "nothing exempted" or "everything exempted".
 2. ``check_lint_exemptions.py`` (pre-commit, every commit) checks each entry
-   against the tree: ``path`` is a tracked file, ``match`` still occurs in it,
-   and ``lint`` is a name some lint actually consumes. This is the staleness
-   test that works for diff-only lints, which never see a line again once it
-   is merged.
+   against the tree: ``lint`` is a name some lint consumes, ``path`` is a
+   tracked file, and ``match`` still occurs in it — for a diff-only lint
+   exactly once, so an entry names one place and cannot drift onto a new line
+   that happens to share a word. This is the staleness test that works for
+   diff-only lints, which never see a line again once it is merged.
 3. A lint that scanned a file *whole* passes that file to
    :meth:`LintExemptions.unmatched`; an entry for such a file that covered no
    finding is stale and fails the run, as PHPStan's
@@ -48,7 +49,7 @@ from __future__ import annotations
 import re
 import tomllib
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -96,7 +97,9 @@ def _shows_a_glyph(text: str) -> bool:
 
 
 def _one_line(value: str) -> bool:
-    return "\n" not in value and "\r" not in value
+    # splitlines() also breaks on \v, \f, \x1c-\x1e, \x85, U+2028/2029: a match
+    # spanning one of those never appears in a lint's per-line text.
+    return len(value.splitlines()) <= 1 and not value.endswith(("\n", "\r"))
 
 
 def _check_path(where: str, path: str) -> None:
@@ -165,6 +168,12 @@ def parse_exemptions(text: str) -> tuple[Exemption, ...]:
         if e.key in seen:
             raise ExemptionFileError(f"{EXEMPTIONS_FILE}: duplicate entry {e.describe()}")
         seen.add(e.key)
+    whole = {(e.lint, e.path) for e in entries if e.match is None}
+    for e in entries:
+        if e.match is not None and (e.lint, e.path) in whole:
+            raise ExemptionFileError(
+                f"{EXEMPTIONS_FILE}: {e.describe()} can never apply: a whole-file entry "
+                "for the same lint and file already covers it")
     keys = [e.key for e in entries]
     if keys != sorted(keys):
         first = next(i for i in range(1, len(keys)) if keys[i] < keys[i - 1])
@@ -183,22 +192,42 @@ def load_exemptions(root: Path = REPO_ROOT) -> tuple[Exemption, ...]:
     return parse_exemptions(text)
 
 
-@dataclass
+SCOPES = ("full", "diff")
+
+
 class LintExemptions:
     """One lint's view of the exemption file, remembering which entries it used.
 
-    ``LintExemptions("<lint-name>")`` — the string literal is how the
-    exemption checker and the tests find every consumer, so pass it literally.
-    """
-    lint: str
-    entries: Optional[Iterable[Exemption]] = None
-    root: Path = REPO_ROOT
-    _mine: tuple = field(init=False, repr=False)
-    _used: set = field(init=False, repr=False, default_factory=set)
+    ``LintExemptions("<lint-name>", scope="full"|"diff", whole_file=False)``,
+    every argument written literally: ``check_lint_exemptions.py`` reads the
+    call sites with ``ast`` to learn each lint's name and declarations.
 
-    def __post_init__(self) -> None:
-        source = load_exemptions(self.root) if self.entries is None else self.entries
-        self._mine = tuple(e for e in source if e.lint == self.lint)
+    * ``scope="full"`` — the lint reads files whole and must call
+      :meth:`unmatched` (the checker asserts the call is in the same file).
+    * ``scope="diff"`` — the lint sees only added lines, so an entry cannot be
+      judged against findings; ``match`` must then occur exactly once in the
+      file (checked by the checker), so it names one place, not a word.
+    * ``whole_file=True`` — the lint's finding *is* the file, so an entry
+      without ``match`` is meaningful. Without it such an entry is refused
+      here (rc 2) and by the checker: it would switch the lint off for that
+      file for good.
+    """
+
+    def __init__(self, lint: str, *, scope: str, whole_file: bool = False,
+                 entries: Optional[Iterable[Exemption]] = None,
+                 root: Path = REPO_ROOT) -> None:
+        if scope not in SCOPES:
+            raise ValueError(f"scope must be one of {SCOPES}, not {scope!r}")
+        self.lint, self.scope, self.whole_file = lint, scope, whole_file
+        source = load_exemptions(root) if entries is None else entries
+        self._mine = tuple(e for e in source if e.lint == lint)
+        self._used: set = set()
+        if not whole_file:
+            bad = [e.describe() for e in self._mine if e.match is None]
+            if bad:
+                raise ExemptionFileError(
+                    f"{EXEMPTIONS_FILE}: {lint} reports findings inside files, so an entry "
+                    f"needs match (a whole-file entry would switch the lint off): {bad}")
 
     def exempt(self, path: str, text: str = "") -> Optional[Exemption]:
         """The entry covering this finding, or None. Records the use."""

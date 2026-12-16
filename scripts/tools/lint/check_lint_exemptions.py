@@ -6,10 +6,19 @@ finding is excused. This hook keeps the file from drifting: an entry is a
 violation when
 
 * its ``lint`` is not a name any lint consumes — found by reading every
-  ``LintExemptions("<name>")`` call under ``scripts/tools/lint/``, so there is
-  no hand-kept list of lint names to fall out of step;
+  ``LintExemptions("<name>", scope=..., whole_file=...)`` call under
+  ``scripts/tools/lint/``, so there is no hand-kept list of lint names to
+  fall out of step;
+* it has no ``match`` but its lint did not declare ``whole_file=True`` (the
+  entry would switch the lint off for that file);
 * its ``path`` is not a tracked file (deleted, renamed, or never added);
-* its ``match`` no longer occurs in that file's text.
+* its ``match`` no longer occurs in that file's text, or — for a lint that
+  declared ``scope="diff"`` — occurs more than once, so it no longer names one
+  place and would excuse a new line that merely shares the text.
+
+A call site that cannot be read (non-literal arguments, no ``scope``, the
+class passed around instead of called, a ``scope="full"`` lint whose file
+never calls ``.unmatched(``) is rc 2.
 
 The last two are what make an entry for a diff-only lint go away: such a lint
 never sees a merged line again, so "the entry matched no finding" cannot be
@@ -33,6 +42,7 @@ from __future__ import annotations
 
 import ast
 import os
+from dataclasses import dataclass
 import subprocess  # nosec B404  # fixed argv, no shell
 import sys
 from pathlib import Path
@@ -46,6 +56,7 @@ from _lint_exemptions import (  # noqa: E402
     EXEMPTIONS_FILE,
     REPO_ROOT,
     Exemption,
+    SCOPES,
     ExemptionFileError,
     load_exemptions,
 )
@@ -54,38 +65,99 @@ LINT_DIR = Path("scripts") / "tools" / "lint"
 CONSUMER_CLASS = "LintExemptions"
 
 
-def consumer_names(sources: dict[str, str]) -> dict[str, list[str]]:
-    """{lint name: [file, ...]} for every ``LintExemptions("<name>")`` call.
+@dataclass(frozen=True)
+class Consumer:
+    """What a lint declared at its ``LintExemptions(...)`` call."""
+    scope: str
+    whole_file: bool
+    files: tuple[str, ...]
 
-    A call whose first argument is not a string literal is reported by
-    :func:`non_literal_consumers`; it would hide a name from this scan.
+
+def _literal(node: ast.AST) -> object:
+    if isinstance(node, ast.Constant):
+        return node.value
+    raise ValueError("not a literal")
+
+
+def _annotations(node: ast.AST) -> list:
+    if isinstance(node, ast.arg):
+        return [node.annotation] if node.annotation else []
+    if isinstance(node, ast.AnnAssign):
+        return [node.annotation]
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return [node.returns] if node.returns else []
+    return []
+
+
+def scan_consumers(sources: dict[str, str]) -> tuple[dict[str, Consumer], list[str]]:
+    """({lint name: Consumer}, [errors]) from every ``LintExemptions`` call.
+
+    An error is anything that would hide a consumer or its declarations from
+    this scan: an argument that is not a literal, a missing ``scope``, the
+    class referenced other than as the function of a call (passed around,
+    assigned to a variable), a ``scope="full"`` lint whose file never calls
+    ``.unmatched(``, or one name declared two different ways.
     """
-    names: dict[str, list[str]] = {}
+    found: dict[str, Consumer] = {}
+    errors: list[str] = []
     for rel, text in sorted(sources.items()):
-        for node in ast.walk(ast.parse(text, filename=rel)):
-            if _is_consumer_call(node) and node.args and isinstance(node.args[0], ast.Constant) \
-                    and isinstance(node.args[0].value, str):
-                names.setdefault(node.args[0].value, []).append(rel)
-    return names
-
-
-def non_literal_consumers(sources: dict[str, str]) -> list[str]:
-    out = []
-    for rel, text in sorted(sources.items()):
-        for node in ast.walk(ast.parse(text, filename=rel)):
-            if _is_consumer_call(node) and not (
-                    node.args and isinstance(node.args[0], ast.Constant)
-                    and isinstance(node.args[0].value, str)):
-                out.append(f"{rel}:{node.lineno}")
-    return out
-
-
-def _is_consumer_call(node: ast.AST) -> bool:
-    if not isinstance(node, ast.Call):
-        return False
-    f = node.func
-    return (isinstance(f, ast.Name) and f.id == CONSUMER_CLASS) or (
-        isinstance(f, ast.Attribute) and f.attr == CONSUMER_CLASS)
+        tree = ast.parse(text, filename=rel)
+        names = {CONSUMER_CLASS}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                names |= {a.asname for a in node.names
+                          if a.name == CONSUMER_CLASS and a.asname}
+        calls_unmatched = any(
+            isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "unmatched" for n in ast.walk(tree))
+        call_funcs = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+        # A type annotation names the class without hiding a call site.
+        annotations = {id(sub) for n in ast.walk(tree)
+                       for ann in _annotations(n) for sub in ast.walk(ann)}
+        for node in ast.walk(tree):
+            is_ref = (isinstance(node, ast.Name) and node.id in names) or (
+                isinstance(node, ast.Attribute) and node.attr == CONSUMER_CLASS)
+            if is_ref and id(node) not in call_funcs and id(node) not in annotations:
+                errors.append(f"{rel}:{node.lineno}: {CONSUMER_CLASS} used other than "
+                              "as a direct call; call it directly so it can be read")
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            f = node.func
+            if not ((isinstance(f, ast.Name) and f.id in names) or (
+                    isinstance(f, ast.Attribute) and f.attr == CONSUMER_CLASS)):
+                continue
+            where = f"{rel}:{node.lineno}"
+            kw = {k.arg: k.value for k in node.keywords}
+            lint_node = node.args[0] if node.args else kw.get("lint")
+            try:
+                lint = _literal(lint_node) if lint_node is not None else None
+                scope = _literal(kw["scope"]) if "scope" in kw else None
+                whole = _literal(kw["whole_file"]) if "whole_file" in kw else False
+            except ValueError:
+                errors.append(f"{where}: lint, scope and whole_file must be literals")
+                continue
+            if not isinstance(lint, str):
+                errors.append(f"{where}: the lint name must be a string literal")
+                continue
+            if scope not in SCOPES:
+                errors.append(f"{where}: scope must be one of {SCOPES}, written literally")
+                continue
+            if not isinstance(whole, bool):
+                errors.append(f"{where}: whole_file must be True or False")
+                continue
+            if scope == "full" and not calls_unmatched:
+                errors.append(f"{where}: {lint} declares scope=\"full\" but {rel} never "
+                              "calls .unmatched(...): stale entries would go unreported")
+                continue
+            prev = found.get(lint)
+            if prev and (prev.scope, prev.whole_file) != (scope, whole):
+                errors.append(f"{where}: {lint} is declared differently in "
+                              f"{', '.join(prev.files)}")
+                continue
+            files = (prev.files if prev else ()) + (rel,)
+            found[lint] = Consumer(scope=scope, whole_file=whole, files=files)
+    return found, errors
 
 
 def lint_sources(root: Path) -> dict[str, str]:
@@ -107,29 +179,40 @@ def tracked_files(root: Path) -> set[str]:
     return {p for p in res.stdout.decode("utf-8", "surrogateescape").split("\0") if p}
 
 
-def problems(entries: tuple[Exemption, ...], consumers: dict[str, list[str]],
+def problems(entries: tuple[Exemption, ...], consumers: dict[str, Consumer],
              tracked: set[str], read) -> list[str]:
     """Violations, one line each. *read(path)* returns the file's text."""
     out = []
     for e in entries:
-        if e.lint not in consumers:
+        c = consumers.get(e.lint)
+        if c is None:
             known = ", ".join(sorted(consumers)) or "none yet"
             out.append(f"{e.describe()}: no lint reads exemptions under this name "
                        f"(consumers: {known})")
+            continue
+        if e.match is None and not c.whole_file:
+            out.append(f"{e.describe()}: {e.lint} reports findings inside files, so the "
+                       "entry needs match (without it the lint is off for the whole file)")
             continue
         if e.path not in tracked:
             out.append(f"{e.describe()}: path is not a tracked file — delete the entry "
                        "or point it at the file's new path")
             continue
-        if e.match is not None:
-            try:
-                text = read(e.path)
-            except (OSError, UnicodeDecodeError) as exc:
-                out.append(f"{e.describe()}: cannot read the file as UTF-8 text ({exc})")
-                continue
-            if e.match not in text:
-                out.append(f"{e.describe()}: match no longer occurs in the file — "
-                           "delete the entry")
+        if e.match is None:
+            continue
+        try:
+            text = read(e.path)
+        except (OSError, UnicodeDecodeError) as exc:
+            out.append(f"{e.describe()}: cannot read the file as UTF-8 text ({exc})")
+            continue
+        n = text.count(e.match)
+        if n == 0:
+            out.append(f"{e.describe()}: match no longer occurs in the file — "
+                       "delete the entry")
+        elif n > 1 and c.scope == "diff":
+            out.append(f"{e.describe()}: match occurs {n} times; {e.lint} only sees added "
+                       "lines, so the entry must name one place — lengthen match until "
+                       "it is unique in the file")
     return out
 
 
@@ -150,16 +233,16 @@ def main(argv: list[str] | None = None) -> int:
     try:
         entries = load_exemptions(root)
         sources = lint_sources(root)
-        hidden = non_literal_consumers(sources)
-        consumers = consumer_names(sources)
+        consumers, hidden = scan_consumers(sources)
         tracked = tracked_files(root)
     except (ExemptionFileError, OSError, SyntaxError, UnicodeDecodeError,
             subprocess.TimeoutExpired) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     if hidden:
-        print(f"ERROR: {CONSUMER_CLASS}(...) must be called with a string literal lint "
-              f"name so its consumers can be found: {', '.join(hidden)}", file=sys.stderr)
+        print(f"ERROR: {CONSUMER_CLASS}(...) call sites cannot be read:", file=sys.stderr)
+        for line in hidden:
+            print(f"  - {line}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
     found = problems(entries, consumers, tracked,
